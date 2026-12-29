@@ -126,8 +126,11 @@ describe('marketing site serving contract', () => {
   })
 
   it('census: keeps MEDIA_ASSET_SIZES 100% aligned with the exact stat.size of every media file under marketing/', () => {
+    // 活演示 /assets/demo/ 不进仓、文件名带构建哈希，build-marketing-site.mjs 明确跳过它。
     const actualSizes = Object.fromEntries(
-      mediaPaths.map((pathname) => [pathname, statSync(path.join(siteDir, pathname.slice(1))).size]),
+      mediaPaths
+        .filter((pathname) => !pathname.startsWith('/assets/demo/'))
+        .map((pathname) => [pathname, statSync(path.join(siteDir, pathname.slice(1))).size]),
     )
     expect(Object.keys(actualSizes).length).toBeGreaterThan(0)
     expect(MEDIA_ASSET_SIZES).toEqual(actualSizes)

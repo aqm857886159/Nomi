@@ -85,8 +85,9 @@ try {
   await sandbox.close()
   // 「解包了没有」只有在**同时看得见归档内外**的进程里才问得出来。Electron 的 fs 层
   // 会把 app.asar 里的路径读进来（不管那条目解没解包），而 app.asar.unpacked 是真盘上的路径。
-  // 于是判据是一条蕴含：归档里有 ⇒ 解包处也必须有真文件。只有归档里有、解包处没有的那个，
-  // 才是「读得到但 exec 不了」的那一族。平台裁掉的资产（mac 包里的 .exe）两边都没有，不算违规。
+  // 于是判据是一条蕴含：本进程经归档能读到文件（inArchive）⇒ 解包处也必须有真文件（unpacked）。
+  // 只有归档里真有字节、解包处没有的那个，才是「读得到但 exec 不了」的那一族；
+  // afterPack 剪掉的异平台/异架构解包文件（如 mac 包里剪掉的 Linux apply-seccomp）在两边都不再是文件，不算卡在归档里。
   const runtimeRoot = path.dirname(path.dirname(runtimeEntry))
   const unpackedRoot = runtimeRoot.replace(\`\${path.sep}app.asar\${path.sep}\`, \`\${path.sep}app.asar.unpacked\${path.sep}\`)
   const vendorAssets = []
@@ -96,8 +97,18 @@ try {
       const next = relative ? relative + '/' + entry.name : entry.name
       if (entry.isDirectory()) { walkVendor(next); continue }
       if (/\\.ts$/.test(entry.name)) continue
-      vendorAssets.push({ asset: next,
-        unpacked: fs.statSync(path.join(unpackedRoot, next), { throwIfNoEntry: false })?.isFile() === true })
+      // Electron 的 fs.statSync 只读 app.asar 头部索引，哪怕条目是 unpacked:true 且已被 afterPack 剪掉仍回 size；
+      // 只有真正 openSync('r') 才能区分「归档里真藏着字节（unpacked:false）」与「已解包后被 afterPack 剪掉（ENOENT）」。
+      let inArchiveFile = false
+      try {
+        const fd = fs.openSync(path.join(runtimeRoot, next), 'r')
+        fs.closeSync(fd)
+        inArchiveFile = true
+      } catch {
+        inArchiveFile = false
+      }
+      const unpackedFile = fs.statSync(path.join(unpackedRoot, next), { throwIfNoEntry: false })?.isFile() === true
+      vendorAssets.push({ asset: next, inArchive: inArchiveFile, unpacked: unpackedFile })
     }
   }
   walkVendor('vendor')
@@ -155,21 +166,29 @@ if (!report.active) {
 // **解包本身要另证**：`require.resolve` 返回的永远是 `app.asar/...` 这个名字——归档里
 // 解没解包的条目长得一模一样，读的时候由 Electron 的 fs 层悄悄改道到 `app.asar.unpacked`。
 // 真正能 exec、能交给 JVM 打开的，只有 `app.asar.unpacked` 下那个真文件。
-const trapped = (report.vendorAssets ?? []).filter((entry) => !entry.unpacked)
-console.log(`packaged sandbox vendor assets: ${(report.vendorAssets ?? []).length} in archive, ${trapped.length} trapped inside app.asar`)
+const vendorAssets = report.vendorAssets ?? []
+const trapped = vendorAssets.filter((entry) => entry.inArchive && !entry.unpacked)
+const pruned = vendorAssets.filter((entry) => !entry.inArchive && !entry.unpacked)
+console.log(`packaged sandbox vendor assets: ${vendorAssets.length} indexed, ${trapped.length} trapped inside app.asar, ${pruned.length} pruned foreign-platform`)
 if (trapped.length > 0) {
   throw new Error('PACKAGED SANDBOX EVIDENCE FAIL: 这些资产卡在 app.asar 里（读得到，但 exec 不了）：\n'
     + trapped.map((entry) => entry.asset).join('\n'))
 }
-// 第三条证据：生产代码交给运行时的那几条路径。空集合本身就是失败——
-// jar 没有平台条件，三个平台都该有一条，一条都没有 = 解析链断了。
+// 第三条证据：生产代码交给运行时的那几条路径。按当前平台逐项要求必须齐全，
+// 防止 Linux/Windows 只交出 jar、丢掉本平台 helper 时静默放过。
+const expectedLabels = process.platform === 'linux'
+  ? ['javaAgentJarPath', 'seccomp.applyPath']
+  : process.platform === 'win32'
+    ? ['javaAgentJarPath', 'windows.srtWin.path']
+    : ['javaAgentJarPath']
 const handedOut = report.handedOut ?? []
 console.log(`packaged sandbox vendor paths handed to runtime: ${handedOut.length}`)
 for (const entry of handedOut) {
   console.log(`  ${entry.label} -> ${entry.value}`)
 }
-if (handedOut.length === 0) {
-  throw new Error('PACKAGED SANDBOX EVIDENCE FAIL: 一条 vendor 路径都没交出去——包解析不到，二进制等于没带')
+const missingLabels = expectedLabels.filter((label) => !handedOut.some((entry) => entry.label === label))
+if (missingLabels.length > 0) {
+  throw new Error(`PACKAGED SANDBOX EVIDENCE FAIL: 当前平台（${process.platform}）缺少必需 vendor 路径：${missingLabels.join(', ')}`)
 }
 for (const entry of handedOut) {
   if (!entry.value.includes('app.asar.unpacked')) {

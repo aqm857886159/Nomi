@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>资产连续性与群像体系（Continuity &amp; Crowd · 场景 / 道具 / 群像资产 / 人群调度） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-asset-engine/continuity-and-crowd" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-5">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>资产连续性与群像体系（Continuity &amp; Crowd · 场景 / 道具 / 群像资产 / 人群调度）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-5" data-ref-lang="zh-CN" data-ref-title="资产连续性与群像体系（Continuity &amp; Crowd · 场景 / 道具 / 群像资产 / 人群调度）"><blockquote>
+<p>ℹ️ <strong>V9.0.0 归属与从属声明</strong>：本文件为空间站位体系的细分工具/台账格式参考；<strong>段内站位决策唯一权威见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>short-drama-director/references/blocking-direction.md</code></a></strong>，<strong>跨段衔接唯一权威见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a></strong>，口径冲突时以两份主权威为准。</p>
+</blockquote>
+<blockquote>
+<p><strong>本文档是资产引擎规则库 · 权威文件</strong>
+融合来源：script-writing-studio 05 模块（场景连续性 + 道具单实例锁 + 人群调度）
+<strong>换算</strong>：外部包英文编号（SC/SCV/SB/CL/CR/PR/FF/ST/NP）→ 全部改为总控「图N」体系 + 中文功能名。</p>
+</blockquote>
+<hr>
+<h2 id="〇-为什么需要这份文件">〇、为什么需要这份文件</h2>
+<p><strong>问题</strong>：资产图做好之后，跨段使用时会出三类问题——① 场景空间方向前后不一致（穿帮）；② 同一道具在多张图里出现 → 模型生成两个实例；③ 人群在每段都不一样 → 无连续性。</p>
+<p><strong>本文件提供四个连续性工具</strong>：场景空间锁定、道具单实例锁、<strong>群像资产卡</strong>、人群调度卡。</p>
+<hr>
+<h2 id="一-场景空间连续性-防穿帮">一、场景空间连续性（防穿帮）</h2>
+<h3 id="1-1-空间方向锁定-必写">1.1 空间方向锁定（必写）</h3>
+<p>同一场景多次出现时，<strong>空间方位必须一致</strong>：</p>
+<pre><code>必写内容：
+① 分界面定义：这个空间的&quot;门/窗/主光源&quot;在哪个方向
+② 侧别命名：面向某个参照物时，左右各是什么
+③ 人物允许区：人物可以站在哪些位置
+④ 人物禁止区：不该出现的位置（如穿墙、悬空）
+⑤ 硬约束句：交给分镜/投喂的固定句
+</code></pre>
+<h3 id="1-2-场景多角度包-图n-口径">1.2 场景多角度包（图N 口径）</h3>
+<p>需要多角度展示同一场景时，<strong>每个角度单独一个图号</strong>，并写清&quot;只参考什么 / 不参考什么&quot;：</p>
+<pre><code>图N（V01 正向）：只参考拍摄方向、空间透视、门窗家具相对位置、固定光源
+图N+1（V02 反向）：同上，方向相反
+图N+2（PLAN 俯视）：只参考平面布局与人物可站立区域
+</code></pre>
+<p>⚠️ <strong>角度图不替代场景母版</strong>——母版定结构，角度图定方向。</p>
+<h3 id="1-3-场景光影连续性">1.3 场景光影连续性</h3>
+<p>同一场景在不同场次若光线变化（白天→夜晚），<strong>必须写清变化理由</strong>（时间推移/剧情事件），且<strong>光源结构保持一致</strong>（窗在哪、主光从哪来不能变，只能变强度和色温）。</p>
+<hr>
+<h2 id="二-道具单实例锁-高频出错点">二、道具单实例锁（★ 高频出错点）</h2>
+<h3 id="2-1-问题场景">2.1 问题场景</h3>
+<p><strong>同一件道具已经在场景图、角度图或首帧图里可见，同时资产库又提供了这件道具的参考图</strong> → 模型容易生成<strong>两个实例</strong>（桌上一个、手里一个）。</p>
+<h3 id="2-2-锁定写法-必写四要素">2.2 锁定写法（必写四要素）</h3>
+<pre><code>① 对应关系：图N 对应的是画面里哪一件可见道具
+② 数量限制：本段/全片只允许出现几个
+③ 用途限定：图N 只用于外观/材质/颜色/屏幕状态，不新增第二件
+④ 状态互斥：角色拿起后，原位置必须变为空
+</code></pre>
+<h3 id="2-3-小道具朝向规则-手机-照片-证件">2.3 小道具朝向规则（手机/照片/证件）</h3>
+<p><strong>AI 模型经常把手机自动转成&quot;正面朝镜头&quot;</strong>，甚至把背面也生成成屏幕。凡道具有正反面/信息面，<strong>必须写清朝向</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>道具状态</th>
+<th>写法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>不需要看屏幕</td>
+<td>优先让屏幕朝向手心/桌面/角色身体；&quot;限制：手机背面朝镜头，屏幕朝手心不可见&quot;</td>
+</tr>
+<tr>
+<td>需要看 UI</td>
+<td>必须明确&quot;屏幕正面朝镜头&quot;，并写清只允许出现哪些中文 UI/数字/图标</td>
+</tr>
+<tr>
+<td>照片/证件</td>
+<td>写清正面是否可见；&quot;限制：照片正面贴在桌面上不可见，观众只看到照片背面&quot;</td>
+</tr>
+</tbody></table>
+<p><strong>必须禁止</strong>：手机背面变屏幕、正反面同时是屏幕、随机 UI、随机文字。</p>
+<hr>
+<h2 id="三-群像资产卡-人群调度卡-两层-升格为两层">三、群像资产卡 + 人群调度卡（两层 · ★ 升格为两层）</h2>
+<blockquote>
+<p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验属实）</strong>：本包资产体系<strong>只有三族</strong>——角色 <code>CHR</code> / 场景 <code>SCN</code> / 关键道具 <code>PRP</code>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>short-drama-director/references/asset-first-pipeline.md</code></a> §P2：分批出图「①角色 4 View 资产板 ②场景资产图 ③道具图」）。<strong>&quot;一群人&quot;没有资产位</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/three-list-extraction" data-ref-id="资料-8"><code>three-list-extraction.md</code></a> §七 的「群像/群体角色」只给一段<strong>文字描述</strong>（无图号、无出图规范），本节原有的「人群调度卡」又是<strong>投喂层的密度句</strong>（且明文&quot;无路人需求时不新增字段&quot;）——两者都<strong>不是可跨段复用的资产</strong>。结果：<strong>家族 / 侍卫队 / 围观村民 / 朝堂百官</strong>这类群体，每段长相都可能变，与&quot;每段零记忆&quot;的模型特性叠加 = 必然群像漂移。本节把群像补成<strong>资产层 + 投喂层两层</strong>。</p>
+</blockquote>
+<h3 id="3-0-两层分工-先判-quot-要不要资产化-quot-再决定写法">3.0 两层分工（先判&quot;要不要资产化&quot;，再决定写法）</h3>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>产物</th>
+<th>阶段</th>
+<th>编号</th>
+<th>职责</th>
+<th>何时用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>① 群像资产卡</strong>（★ 新增）</td>
+<td>《资产图册》第四族 <strong><code>GRP-N</code></strong> + 群像参考图</td>
+<td>P2 资产层（出图）</td>
+<td><code>GRP-N</code></td>
+<td>锁<strong>长相</strong>：统一制式 / 体态 / 年龄构成 —— 跨段复用</td>
+<td><strong>有辨识度的固定群体</strong>（家族、门派弟子、侍卫队、朝堂百官、固定班底）</td>
+</tr>
+<tr>
+<td><strong>② 人群调度卡</strong>（既有）</td>
+<td>投喂层<strong>人群密度句</strong></td>
+<td>P4 投喂层（写句）</td>
+<td>无编号</td>
+<td>锁<strong>分布</strong>：前景/中景/远景几人、人流方向、遮挡</td>
+<td><strong>无辨识度的背景人群</strong>（街头路人、顾客、乘客）</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>一句话判据</strong>：<strong>这群人&quot;要不要长得一样&quot;？</strong> 要 → 建 <code>GRP-N</code> 群像资产卡；不要 → 只写人群密度句，<strong>不建资产</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>★ 第三维（P7 新增）</strong>：上述两层只覆盖「<strong>长相</strong>」与「<strong>分布</strong>」，<strong>不覆盖「行为」</strong>。
+一群长相一致、分布合理的人，照样可以人人站桩不动（用户实测：教室后排「像僵尸一样在那儿看着」）。
+<strong>行为是独立维度，权威在分镜引擎</strong> <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/crowd-behavior-direction" data-ref-id="资料-104"><code>short-drama-director/references/crowd-behavior-direction.md</code></a>——
+本文件 §3.2 的 ⑧ 行为字段只是它在<strong>资产/调度侧的落点</strong>，完整判据（A/B/C 开关 + R/P/S 三型 + 停顿恢复曲线）以该文件为准。</p>
+</blockquote>
+<h3 id="3-1-群像资产卡-新增-第四族资产">3.1 群像资产卡（★ 新增 · 第四族资产）</h3>
+<p><strong>触发门（命中任一即建卡）</strong>：① 同一群体<strong>跨 ≥2 段</strong>出现；② 群体承担<strong>叙事功能</strong>（侍卫护驾 / 家族列席 / 百官朝拜）；③ 群体在<strong>特写或中近景</strong>里入画（景别越紧，长相越要锁）。</p>
+<p><strong>卡模板（7 字段 · 缺一即不合格）</strong>：</p>
+<pre><code>【群像资产 GRP-〔编号〕】〔群体名，如：宋府家丁〕
+① 统一制式：服装/甲胄/发式/配饰的统一规格（逐项写清，禁&quot;统一着装&quot;这类空话）
+② 年龄与性别构成：如&quot;25~40 岁男性为主，混 1~2 名中年女性&quot;
+③ 体态与身高带：如&quot;170~180cm，体格偏壮；无过瘦/过高者&quot;
+④ 可辨识度分级：**A 级**（有个体脸，须逐个 4 View）/ **B 级**（统一制式无个体脸，一张群体参考图即可）
+⑤ 数量与密度基准：默认同框人数带 + 允许的稀疏/密集档
+⑥ 场景绑定：常出现于哪些场景（对应 `SCN-`）
+⑦ 状态轨迹：有无换装/受伤/溃散等跨段状态变化（`→` 连写，无变化写&quot;无状态变化&quot;）
+</code></pre>
+<p><strong>出图规范（B 级主力 · 与角色 4 View 同源）</strong>：</p>
+<ul>
+<li><strong>一张群像参考图 = 3 格横向并排</strong>：① <strong>制式细节格</strong>（甲胄/服装正面特写）② <strong>3~5 人合影格</strong>（交代体态带与年龄构成）③ <strong>远景群像格</strong>（交代密度与遮挡关系）；</li>
+<li><strong>B 级群体</strong>：②③ 格内<strong>不刻画个体五官</strong>（统一制式、脸部弱化），避免模型&quot;发明&quot;个体脸 → 下一段变脸；</li>
+<li><strong>A 级群体</strong>：<strong>必须先按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/character-lineage-and-sheets" data-ref-id="资料-98"><code>character-lineage-and-sheets.md</code></a> 把其中出戏的个体升为 <code>CHR-</code> 角色</strong>（逐个 4 View）——<strong>禁用一张群像图硬扛有台词的个体</strong>；</li>
+<li>统一参数：〔画幅〕〔焦段 50mm〕等效无畸变；<strong>禁</strong>在群像图里出现主角（主角走自己的 <code>CHR-</code> 资产）。</li>
+</ul>
+<p><strong>投喂层锚点</strong>：<code>@群体名</code>（如 <code>@宋府家丁</code>）——<strong>与 <code>@人名</code> 同栏同待遇</strong>，写在【核心人物】栏末（七段式<strong>不增段</strong>，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5）；<strong>M0 形态</strong>（无图）时按 §三 文字锁口径<strong>逐段复述制式</strong>，禁写&quot;同上/同前&quot;。</p>
+<p><strong>与三族锚点的关系</strong>：<code>GRP-N</code> 是<strong>资产层编号</strong>（进《资产图册》），<strong>不新增行内锚点前缀族</strong>——投喂层仍走 <code>@群体名</code>（与 <code>@周慕</code> 同形），故 <code>@CHR-</code> / <code>@SCN-</code> / <code>@PRP-</code> 三族口径<strong>不变</strong>。</p>
+<h3 id="3-2-人群调度卡-既有-仅用于无辨识度背景人群">3.2 人群调度卡（既有 · 仅用于无辨识度背景人群）</h3>
+<p><strong>何时启用</strong>：公共空间、街道、商场、车站、学校、医院、营业餐厅等<strong>需要路人真实感</strong>的场景。</p>
+<p><strong>调度卡必写内容</strong>：</p>
+<pre><code>① 绑定信息：对应哪个场景（图N）
+② 密度等级：稀疏/中等/密集
+③ 景深层次分布：前景几人、中景几人、远景几人
+④ 人群类型：路人/顾客/学生/乘客……（与场景匹配）
+⑤ 移动与遮挡规则：人流方向、是否遮挡主体
+⑥ 声音与氛围：环境人声层次
+⑦ 禁止项：不允许出现的元素
+⑧ 行为字段（★ P7 新增 · 治「背景人僵尸化」）：每人/每层正在做的事——
+   前景写具体事务（动词+宾语），中景写事务+穿画方向，远景只写整体倾向；
+   禁「站着/看着/在旁/围观」等状态词，必须落到手上动作
+</code></pre>
+<blockquote>
+<p><strong>⑧ 是必填项，不是可选项</strong>：①~⑦ 全是「<strong>有多少人在哪</strong>」，⑧ 是「<strong>他们在干什么</strong>」。
+缺 ⑧ ＝ 模型自配行为，默认产物就是站桩僵尸（用户 实测：教室后排「像僵尸一样在那儿看着」）。
+⑧ 的完整写法、三型分级（R 反应人 / P 事务人 / S 密度人）、字数预算与正反示例，
+权威 = <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/crowd-behavior-direction" data-ref-id="资料-104"><code>short-drama-director/references/crowd-behavior-direction.md</code></a> §三。</p>
+</blockquote>
+<h3 id="3-3-与投喂的衔接-关键">3.3 与投喂的衔接（★ 关键）</h3>
+<p><strong>人群卡必须被翻译成模型能直接理解的&quot;人群密度&quot;句子</strong>：</p>
+<p>❌ <strong>不要只写</strong>：&quot;人群卡001 / 同上一段人群 / 保持之前人流&quot;
+✅ <strong>必须写</strong>：&quot;本段可见：前景 2 名路人（模糊）、中景 5 名顾客走动、远景 10 余人，人流自画面左向右移动，不遮挡主角面部&quot;</p>
+<p>⚠️ 场景母版如果是<strong>空场图</strong>，只作为空间结构/灯光/透视/固定物参考；启用人群时<strong>直接写本段可见人群</strong>，不写&quot;不继承空无一人状态&quot;这类管理说明。</p>
+<p>⚠️ <strong>无路人需求时</strong>，<strong>不新增人群字段</strong>，只在限制里写&quot;不允许出现额外人物、路人、群演&quot;。</p>
+<hr>
+<h2 id="四-视觉风格锁-简要-图n-口径">四、视觉风格锁（简要 · 图N 口径）</h2>
+<blockquote>
+<p>已有 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>short-drama-director/references/aspect-ratio-adaptation.md</code></a> 等风格规范，此处仅补充&quot;风格锁&quot;的写法。</p>
+</blockquote>
+<p>需要固定项目视觉风格时，建立<strong>风格锁</strong>（可给图号），包含：</p>
+<pre><code>① 风格身份：媒介质感、整体调性
+② 人物审美锁：脸型/体态/皮肤质感标准
+③ 场景审美锁：空间质感/材质/年代感
+④ 画面质感锁：颗粒/渲染方式/反差
+⑤ 正向词：必须投喂的词
+⑥ 负面词：防跑偏词包
+⑦ 转译短句：交给分镜/投喂的短句
+</code></pre>
+<p>⚠️ <strong>风格锁编号不进最终投喂提示词</strong>——必须翻译成自然语言（详见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/engineering-language-cleanup" data-ref-id="资料-31"><code>sd-feed-engine/references/engineering-language-cleanup.md</code></a> §三）。</p>
+<p>⚠️ <strong>风格光影冲突时融合不覆盖</strong>：风格锁的默认光影与当前分镜真实光源冲突时，<strong>以当前镜头真实光源为准</strong>，但保留风格的媒介质感、反差控制、颗粒方式。</p>
+<hr>
+<h2 id="五-资产红线">五、资产红线</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>红线</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>场景空间方向前后段必须一致，不能&quot;这一段门在左、下一段门在右&quot;</td>
+</tr>
+<tr>
+<td>2</td>
+<td>角度图不替代场景母版；每张图说明&quot;只参考什么/不参考什么&quot;</td>
+</tr>
+<tr>
+<td>3</td>
+<td>道具已在其他图可见时，必须启用单实例锁，不得新增第二件</td>
+</tr>
+<tr>
+<td>4</td>
+<td>小道具朝向必须写清（手机/照片/证件类）</td>
+</tr>
+<tr>
+<td>5</td>
+<td>人群卡必须翻译成&quot;人群密度&quot;句，不写内部编号</td>
+</tr>
+<tr>
+<td>6</td>
+<td>无路人需求时不新增人群字段，只写禁止项</td>
+</tr>
+<tr>
+<td>7</td>
+<td>风格锁编号不进最终投喂稿，必须翻译成自然语言</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>有辨识度的固定群体（跨 ≥2 段 / 承担叙事功能 / 入中近景以上）必须建 <code>GRP-N</code> 群像资产卡</strong>——只写密度句＝群像每段变脸</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>群像资产卡不得替代角色资产</strong>：有台词/有特写的个体必须先升为 <code>CHR-</code> 走 4 View，禁用一张群像图硬扛</td>
+</tr>
+<tr>
+<td>10</td>
+<td><strong>人群调度卡必须填 ⑧ 行为字段</strong>（每人/每层正在做的事）——只填①~⑦（密度/层次/方向）＝模型自配行为，默认产物是站桩僵尸；权威 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/crowd-behavior-direction" data-ref-id="资料-104"><code>short-drama-director/references/crowd-behavior-direction.md</code></a></td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="六-与总控体系衔接">六、与总控体系衔接</h2>
+<table>
+<thead>
+<tr>
+<th>机制</th>
+<th>关系</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>short-drama-director/references/asset-spatial-ledger.md</code></a>（总控）</td>
+<td><strong>互补</strong>：该文件是空间台账，本文件是<strong>跨段使用的连续性规则</strong></td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/character-lineage-and-sheets" data-ref-id="资料-98"><code>short-drama-director/references/character-lineage-and-sheets.md</code></a>（总控）</td>
+<td>本文件引用其「图N」台账结构</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/asset-mapping-and-rules" data-ref-id="资料-30"><code>sd-feed-engine/references/asset-mapping-and-rules.md</code></a></td>
+<td>本文件产出的&quot;限制字段&quot;由投喂引擎消费</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>short-drama-director/references/asset-first-pipeline.md</code></a> §P2</td>
+<td><strong>群像资产卡（<code>GRP-N</code>）挂 P2 分批出图</strong>——与「①角色 ②场景 ③道具」并列的第四批（本文件定义卡模板与出图规范，流程位置以该文件为准）</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/character-lineage-and-sheets" data-ref-id="资料-98"><code>short-drama-director/references/character-lineage-and-sheets.md</code></a></td>
+<td><strong>A 级群体中出戏的个体在此升为 <code>CHR-</code></strong>（本文件 §3.1 只判&quot;要不要建群像卡&quot;，不替代角色推导）</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>sd-storyboard-engine/references/short-drama-camera-system.md</code></a> §六</td>
+<td><strong>同源</strong>：该节管&quot;群像怎么拍&quot;（A/B 档景别 + 群像镜头占比 ≥40%），本文件管&quot;群像怎么建资产&quot;</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/segment-linkage" data-ref-id="资料-70"><code>sd-storyboard-engine/references/segment-linkage.md</code></a> §一 D2/D3</td>
+<td><strong>同源</strong>：分镜层的道具朝向/单实例锁，与本文件是&quot;资产侧定义 + 分镜侧执行&quot;的关系</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="七-快速调用语">七、快速调用语</h2>
+<ul>
+<li>&quot;场景空间帮我锁一下&quot; → 按 §1.1 输出</li>
+<li>&quot;这个道具会不会生成两个&quot; → 按 §二 单实例锁处理</li>
+<li>&quot;手机朝向怎么写&quot; → 按 §2.3</li>
+<li>&quot;人群怎么描述&quot; → 按 §3.3 翻译成密度句</li>
+<li>&quot;这群人要不要建资产&quot; → 按 §3.0 判据（要不要长得一样）；要 → 按 §3.1 出 <code>GRP-N</code> 卡</li>
+<li>&quot;群像每段长得不一样&quot; → 按 §3.1 建卡 + §3.0 分层，别只用密度句兜</li>
+<li>&quot;背景人站着不动像僵尸&quot; → 按 §3.2 ⑧ 行为字段写事务；完整判据在 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/crowd-behavior-direction" data-ref-id="资料-104"><code>short-drama-director/references/crowd-behavior-direction.md</code></a></li>
+<li>&quot;风格锁帮我建一个&quot; → 按 §四 输出</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

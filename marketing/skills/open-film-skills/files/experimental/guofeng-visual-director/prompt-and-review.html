@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>提示词、连续性与检查 · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/experimental/guofeng-visual-director/prompt-and-review" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-26">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>提示词、连续性与检查</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-26" data-ref-lang="zh-CN" data-ref-title="提示词、连续性与检查"><p>用于把已设计的视觉关系变成可用提示词，并核对实际图片。字段是内部覆盖工具，用户未指定时不强制机械分段。</p>
+<h2 id="编译一份有效提示词">编译一份有效提示词</h2>
+<p>用自然语言按观看顺序组织适用内容：</p>
+<ol>
+<li>输出媒介、画幅与画面主张；用户锁定的内容放在清楚位置。</li>
+<li>主体身份、当前状态或单一动作时刻，人与物之间的关键关系。</li>
+<li>必要的时代文化基础、服饰结构或空间形态；只写这幅图会表现的部分。</li>
+<li>主体位置、景别、观察方向、距离关系和遮挡；把“好看的构图”具体化。</li>
+<li>大面积明暗与色块、光源方向和重点落点、焦点及材质差异。</li>
+<li>少量必要的生活痕迹、环境响应及连续性锁定。</li>
+<li>针对本图的禁止变化和已知失败项。</li>
+</ol>
+<p>按需求省略不适用内容。中性器物图无需人物故事；空景无需捏造主角；浅景深遮住必要信息时改用适当清晰范围。避免互相冲突的摄影、插画、三维渲染词同时控制同一画面。</p>
+<p>负向约束只处理真实风险：服装层次粘连、错误手物接触、重复人群、结构断裂、关键部位裁切、未经允许的时代或身份变化等。不要把“无艳色、无CG、无夸张”写成跨媒介通用禁令。图片中的字若必须精确，保留单独核对或后期排版的余地。</p>
+<p>不虚构任何平台的参数、模型能力或参考图权重。目标平台未知时交平台中性描述；用户点名平台时核实当前支持方式再适配。比例请求若工具不能精确支持，说明实际结果，不把近似像素比例标成严格一致。</p>
+<h2 id="三种多图关系">三种多图关系</h2>
+<ul>
+<li><strong>同画面视觉变体</strong>：保留人物、地点、动作和已定身份；只改用户允许的构图、色光、时段或媒介等变量。对照要能解释差异。</li>
+<li><strong>同故事不同画面</strong>：维护人物外观、服装结构、核心道具、空间拓扑和时间线。允许有因果的状态变化，不要求每图同一姿势、光线和构图。</li>
+<li><strong>独立故事／独立方案</strong>：各自建立主体、关系或活动、空间用途、视觉重心和审美主张。不能只给同一名女子换五个背景，也不强求每张都出现冲突。</li>
+</ul>
+<p>参考图按用途指定：身份、服装、空间、器物、光色或构图。一次参考不默认锁定全部属性。没有参考支持时不要承诺精确跨图一致性。</p>
+<h2 id="实际生成与编辑">实际生成与编辑</h2>
+<p>用户明确要图后，检查当前可用工具并遵循该工具的输入要求。查看用户参考，再提交完整、与最终设计一致的实际提示词；不能在工具调用时删掉关键身份和空间信息。</p>
+<p>生成后打开输出并逐图查看；文件存在、分辨率合格和文字提示词齐全不等于视觉成功。局部修正先列清要改什么、保留什么，再提交编辑。没有匹配的编辑能力时说明限制，不假装用文字已完成修图。</p>
+<p>一次明确请求授权范围内的明显偏差可定向修订。连续失败时重新判断成因，避免重复同一提示词；涉及额外付费、未授权外发或扩大批量时按当前权限处理。内部检查通过且已满足范围时交付；残留限制如实指出，不无上限生成。</p>
+<h2 id="验收看真实关系">验收看真实关系</h2>
+<p>按本次任务选用以下检查：</p>
+<ul>
+<li><strong>事实与范围</strong>：用户指定的身份、人数、时期、动作、空景/人像/资产版式和画幅目标是否保留；是否擅自加入仙侠机制或新剧情。</li>
+<li><strong>文化一致性</strong>：形制与选定依据一致吗；混合设计有无说明；未经考据的细节是否被误标为准确还原。</li>
+<li><strong>审美与可读性</strong>：缩小观看是否仍有清楚的主形、节奏和视觉重心；重要神态、手势、器物和关系是否看得见；装饰有没有压过主题。</li>
+<li><strong>空间与身体</strong>：透视、相对尺度、门窗通路、支撑、重心、手物接触、衣物穿着与饰物固定是否成立。</li>
+<li><strong>光与材质</strong>：光向和遮挡一致吗；皮肤、织物、漆木、金属等是否有区别；暗部、雾和高光是否遮没重要内容。</li>
+<li><strong>现场摄影可信度</strong>：在同一光照与曝光下，脸、手、服装和环境是否相容；有没有美容补光、蜡色肤面、夸大汗光、雕刻纹理或远近同锐。不能只因写了光源、毛孔、摄影机和“写实”就判通过。</li>
+<li><strong>媒介成立</strong>：摄影路线是否像可信摄影；绘画、动画或风格化路线是否遵守自身语言，未被不适用的写实要求拉回去。</li>
+<li><strong>多图关系</strong>：同故事锚点有没有漂移；独立故事有没有退化为换色换景；变体有没有越界改身份。</li>
+</ul>
+<p>只报告实际检查过的项目。发现主要问题时说明失败位置与修正原因，不用总分掩盖未通过的关键项。</p>
+<p>按用户反馈分别记录接受维度与否定维度，例如“色彩与故事感接受，光影、肤色和环境真实感未通过”。部分接受不能转成整图通过。对照修订前后查看实际像素：保留项是否改变，否定项是否改善，有没有新增反光或曝光问题；变柔、变亮、变细致本身都不是通过证据。修订图仍由用户验收，不让内审自动替代审美接受。</p>
+<h2 id="状态与交接">状态与交接</h2>
+<p>区分“提示词已完成”“图片已生成”“内部可见审查通过”“用户已接受”。文字自检不等于真实图像测试，单张图通过不等于系列连续性或技能稳定。</p>
+<p>后续制作需要的最小交接是：已确认的主体与空间、媒介和视觉主张、形体/服饰/器物识别锚点、光色材质关系、允许变化、尚未确认项。只有获用户确认的决定才成为后续锁定；不要求对方安装本包之外的文件或技能。</p>
+</article>
+</main>
+</body>
+</html>

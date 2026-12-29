@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>打戏激烈度硬护栏与节奏零件库（拉片实证层） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-intensity-guardrails" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-12">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>打戏激烈度硬护栏与节奏零件库（拉片实证层）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-12" data-ref-lang="zh-CN" data-ref-title="打戏激烈度硬护栏与节奏零件库（拉片实证层）"><blockquote>
+<p><strong>定位</strong>：本库是<strong>打戏&quot;到底打没打起来&quot;的工程底线</strong>，管的是<strong>节奏与激烈度</strong>——
+我们已有的一整套（完播率黄金律 / 2<del>3 秒细切 / 模式 K 双向受力 / 收束协议 A</del>D / 尺度四件套）
+管的是&quot;<strong>每一镜怎么写</strong>&quot;；本库管的是&quot;<strong>整场打戏的骨架有没有塌</strong>&quot;。</p>
+<p><strong>来源</strong>：吸收自外部包 <code>huhe-combat-director V2.1</code> 的<strong>拉片实证层</strong>（该层是对实际出片逐帧复盘后
+校正出的手感规则）。该包的&quot;工程底座层&quot;承袭 <code>xuanhuan-combat-director V2.6.0 Ultimate</code>——
+<strong>与本套装同源</strong>，故其底座规则（黄金颗粒度 / 模式 K / 协议 A~D / 镜头五要素 / 双档引擎）
+本包已全部具备且更全，<strong>不重复收录</strong>；本库只收它<strong>多出来的实测校正部分</strong>。</p>
+</blockquote>
+<hr>
+<h2 id="一-第一原则-分层管理-能变的-和-不能变的">一、第一原则：分层管理「能变的」和「不能变的」</h2>
+<blockquote>
+<p><strong>实测痛点</strong>：把配比写死后生成物反而僵（节奏被公式框住、每场打戏长得一样）；完全不给约束又会退回&quot;不激烈 / 穿帮&quot;。
+解法不是二选一，而是<strong>分层</strong>——</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>自由组合区（随戏份自由变）</strong></th>
+<th><strong>硬护栏区（工程底线 · 不可动）</strong></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>节奏零件</strong></td>
+<td>取用哪几个零件、顺序、次数、各自占比；情感段有无；反转几次</td>
+<td>起手有形 / 中段有来有回 / 结尾有落点（§四·三铁律）</td>
+</tr>
+<tr>
+<td><strong>时长</strong></td>
+<td>各零件时长分配、快慢交替的具体落点</td>
+<td>整数秒时间戳、2~3 秒细切、<strong>【快】总时长 ≥ 片长 40%</strong>（下限护栏，§四·二）</td>
+</tr>
+<tr>
+<td><strong>减速器</strong></td>
+<td>慢镜 / 定格放在哪一拍</td>
+<td><strong>黑白闪、定格帧、慢镜的次数配额上限</strong>（§三）</td>
+</tr>
+<tr>
+<td><strong>收束</strong></td>
+<td>四协议 A~D 择一（玄幻档另见 <code>sd-xuanhuan-engine</code> 收束四协议）</td>
+<td>必须有收束协议、严禁平缓收尾</td>
+</tr>
+<tr>
+<td><strong>时序</strong></td>
+<td>大招何时起手（按比例）</td>
+<td>大招释放完整展开、视觉主客反超不压缩</td>
+</tr>
+<tr>
+<td><strong>激烈度</strong></td>
+<td>每一段具体怎么打、怎么位移</td>
+<td><strong>§二 六条硬护栏——一条都不许破</strong></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>⚠️ <strong>别把下限当上限用</strong>：【快】≥40% 是<strong>防&quot;打斗不激烈&quot;的下限</strong>，不是目标值。
+快打碾压型天然能到 70%+，完全合法；蓄势一击型靠&quot;静&quot;造压强，只要【快】总量仍 ≥40% 即可。</p>
+</blockquote>
+<hr>
+<h2 id="二-对抗激烈度硬护栏-实测校正-治-quot-站桩摆拍-quot-机检-c21-载体">二、★ 对抗激烈度硬护栏【实测校正 · 治&quot;站桩摆拍&quot; · 机检 C21 载体】</h2>
+<blockquote>
+<p><strong>实测病征</strong>：出片后逐帧看，<strong>每 2~3 秒只有一个静态构图</strong>——<code>对峙 → 特效 → 对峙 → 特效</code>，
+全程零贴身对招，看着&quot;燃&quot;其实什么都没发生。
+<strong>根因</strong>：提示词给了时码分段，但<strong>没强制&quot;同一段内必须有位移与接触&quot;</strong>，模型遂把每个时间区间理解成一张画。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>护栏</th>
+<th>判据</th>
+<th>机检</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>①</td>
+<td><strong>每段必含&quot;位移 + 接触&quot;</strong></td>
+<td>每个时间区间内，攻守双方<strong>都必须发生身体位移</strong>（冲刺 / 滑退 / 翻滚 / 腾空 / 被击飞），且<strong>至少一次实体接触</strong>（兵器交击 / 拳脚着肉 / 抓握 / 撞击）。⛔ 严禁某区间只有&quot;站着 + 发光&quot;</td>
+<td>C21a / C21b</td>
+</tr>
+<tr>
+<td>②</td>
+<td><strong>相邻两段不许同构图</strong></td>
+<td>相邻时间区间的<strong>机位或双方相对位置必须变化</strong>。⛔ 严禁连续两段都是&quot;两人隔着距离对视&quot;</td>
+<td>C21d</td>
+</tr>
+<tr>
+<td>③</td>
+<td><strong>贴身对招占比下限</strong></td>
+<td>15 秒片<strong>真正贴身缠斗</strong>（身体距离 &lt; 1 个身位、有接触）<strong>不得少于 5 秒</strong>；30 秒片不得少于 10 秒。<strong>&quot;隔空对波&quot;不计入贴身对招时长</strong></td>
+<td>C21c</td>
+</tr>
+<tr>
+<td>④</td>
+<td><strong>禁止摆拍动词</strong></td>
+<td>⛔ 严禁「兵器抵住对手面部」（纯摆拍）→ ✅ 改为「兵器捅入对手肋下，对手横飞撞塌半面墙」</td>
+<td>AI 自检</td>
+</tr>
+<tr>
+<td>⑤</td>
+<td><strong>自检判据：抽掉特效</strong></td>
+<td><strong>抽掉所有特效后，剩下的纯动作应能连成一段打得起来的武打</strong>；若抽掉特效后只剩俩人站着 → 激烈度不达标</td>
+<td>AI 自检</td>
+</tr>
+<tr>
+<td>⑥</td>
+<td><strong>&quot;隔空对波&quot;的定位</strong>（术语澄清）</td>
+<td><strong>隔空对波 = 双方站立不动、各放能量光束在空中相撞</strong>（Beam Struggle）。它看着燃，实则零接触、零位移，属&quot;用特效冒充激烈&quot;。<strong>仅允许用在两处</strong>：㈠ 高潮大招释放瞬间（1~2 秒，作收束点）；㈡ 短暂反制瞬间（≤0.5 秒，且<strong>紧接着必须贴身</strong>）。⛔ 严禁用它填充前中段本该贴身对招的时间</td>
+<td>AI 自检</td>
+</tr>
+<tr>
+<td>⑦</td>
+<td><strong>【快】拍占比下限</strong></td>
+<td><strong>【快】拍总时长 ≥ 片长 40%</strong>（防&quot;打斗不激烈&quot;的通病）。意即：全片至少 <strong>4 成时长</strong>处于近身攻防对拆状态</td>
+<td>AI 自检</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>C21 触发门</strong>：本组护栏<strong>只对打戏稿生效</strong>。机检脚本自动探测打戏信号词，也支持 <code>--combat on</code>
+强制启用 / <code>--combat off</code> 关闭——<strong>文戏稿不跑本组</strong>（防误报拖垮整包机检可信度）。</p>
+</blockquote>
+<hr>
+<h2 id="三-减速器配额-上限护栏-与下限成对">三、减速器配额（上限护栏 · 与下限成对）</h2>
+<blockquote>
+<p><strong>黑白闪、定格帧、慢镜都是&quot;减速器&quot;</strong>——用一处就从【快】拍时间里扣一处。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>片长</th>
+<th>黑白闪</th>
+<th>定格帧</th>
+<th>慢镜</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>15 秒片</td>
+<td>≤1</td>
+<td>≤1</td>
+<td>≤1</td>
+</tr>
+<tr>
+<td>30 秒片</td>
+<td>≤2</td>
+<td>≤2</td>
+<td>≤2</td>
+</tr>
+<tr>
+<td>短于 8 秒</td>
+<td>允许 1（招牌不省）</td>
+<td>建议全砍</td>
+<td>建议全砍</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>黑白闪写法硬条</strong>：必须写成<strong>自然画面句</strong>且带<strong>手绘墨线属性</strong>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/vfx-rendering-mandate" data-ref-id="资料-24"><code>vfx-rendering-mandate.md</code></a> §五）；
+严禁术语标签 ⛔ <code>★插入黑白闪 #1</code>、<code>&lt;黑白闪 2帧&gt;</code>。</li>
+<li>上限护栏（本条）与下限护栏（§二·⑦ 【快】≥40%、§四·二 中段双向受力）<strong>成对使用</strong>：
+只压下限 → 节奏失控；只压上限 → 打戏发闷。两者缺一不可。</li>
+</ul>
+<hr>
+<h2 id="四-打戏节奏零件库-本包命名-勿与-情绪节拍-混用">四、打戏节奏零件库（本包命名 · 勿与「情绪节拍」混用）</h2>
+<blockquote>
+<p>⚠️ <strong>术语避撞声明（重要）</strong>：外部原名为&quot;七段式情绪节拍元件库&quot;。本包内
+<strong>&quot;节拍&quot;一词已被 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-decision-engine/emotion-anchor-table" data-ref-id="资料-27"><code>sd-decision-engine/references/emotion-anchor-table.md</code></a> 的「情绪节拍」占用</strong>
+（闲聊试探 / 害羞犹豫 / 鼓起勇气… 文戏情绪锚点，二义会造成同一个词两种法律）。
+故本库统一命名为 <strong>「打戏节奏零件」</strong>，与情绪节拍<strong>井水不犯河水</strong>：一个管打戏骨架，一个管文戏情绪。</p>
+</blockquote>
+<h3 id="4-1-零件表-看清-quot-必选-可选-quot">4.1 零件表（看清&quot;必选 / 可选&quot;）</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>零件</th>
+<th>功能</th>
+<th>内容要点</th>
+<th>取用建议</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>蓄</strong></td>
+<td>对峙蓄势</td>
+<td>低机位暗部起画、环境先到、气机锁死；<strong>0.5 秒内兵刃必须已破空逼近</strong>（严禁风景慢热铺垫）</td>
+<td>◇ 推荐起手；<strong>很短的片可直接用【快】起手</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>快</strong></td>
+<td>贴身交锋</td>
+<td>近身攻防对拆、火花飞溅、<strong>双向受力（模式 K 强制）</strong></td>
+<td>★ <strong>必选</strong>，且<strong>可重复取用多次</strong>（连招加剧 = 再次取用【快】）</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>停</strong></td>
+<td>战局反转</td>
+<td>变招破防 / 主角挂彩 / 底牌掀开，台词点火</td>
+<td>◇ 可选——<strong>有反转才用</strong>；势均力敌可停—快—停反复取用</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>慢</strong></td>
+<td>情感升华</td>
+<td>升格慢镜聚焦决然眼神，色彩压深/切红，悲壮感</td>
+<td>◇ 可选——<strong>属&quot;减速器&quot;</strong>，15 秒以内建议不用或 ≤1 秒；30 秒以上才给足额空间</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>静</strong></td>
+<td>万籁俱寂</td>
+<td>完全静止定格 + <strong>黑白闪</strong> + 虚空银线起笔，声浪归零</td>
+<td>◇ 可选——<strong>大招前想制造压强就用</strong>；短平快的秒杀戏允许【快】直接切【爆】</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>爆</strong></td>
+<td>绝杀降临</td>
+<td>全屏闪白 + 空间贯穿 + <strong>收束协议（A~D 择一）</strong>，定格最燃瞬间</td>
+<td>★ <strong>必选</strong></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>没有第 7 个独立零件</strong>——<strong>【快】会在中段被第二次取用</strong>（连招加剧 / 大范围身法 / 器物形变 / 场景大破坏），
+它仍是同一个零件，只是加码。<strong>戏需要就取用 1 次，需要就连用 3 次。</strong></p>
+</blockquote>
+<h3 id="4-2-组合三铁律-唯一不可动的骨架-只管首中尾">4.2 组合三铁律（★唯一不可动的骨架 · 只管首中尾）</h3>
+<p>任何时长、任何戏，只要求这三条成立，<strong>其余全部自由</strong>：</p>
+<ol>
+<li><strong>起手必须有形</strong>：开场 0.5~1.5 秒内必须出现<strong>兵刃破空逼近或双人同框的物理接触</strong>——禁止全景无人风景慢热；</li>
+<li><strong>中段必须有来有回</strong>：至少取用 1 段【快】，且必须<strong>双向受力（模式 K）</strong>——禁止单向殴打沙包；</li>
+<li><strong>结尾必须有落点</strong>：必须取用【爆】并配收束协议（A~D 择一）——<strong>严禁平缓收尾帧</strong>（收刀入鞘、微风吹发）。</li>
+</ol>
+<h3 id="4-3-参考组合范式-可拆可改-按戏份选用-禁止当模板照套">4.3 参考组合范式（★可拆可改 · 按戏份选用，禁止当模板照套）</h3>
+<p><strong>以下范式只是若干条合法组合，不是必答题</strong>——出稿时可跨范式混拼，也可自创（满足 §4.2 三铁律即可）。</p>
+<table>
+<thead>
+<tr>
+<th>范式</th>
+<th>零件序列</th>
+<th>适合什么戏</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>A. 经典反杀型</strong></td>
+<td>蓄 → 快 → 停 → 快 → 慢 → 静 → 爆</td>
+<td>强者压境 → 主角受创 → 绝境觉醒 → 大招终结</td>
+<td>六件齐全的重装组合，信息量最大，适合 15~30 秒；<strong>不是唯一解</strong></td>
+</tr>
+<tr>
+<td><strong>B. 快打碾压型</strong></td>
+<td>快 → 快 → 停 → 爆</td>
+<td>实力碾压、秒杀、开场立威</td>
+<td>几乎全程对攻，无情感段；&quot;打来打去&quot;感最强</td>
+</tr>
+<tr>
+<td><strong>C. 双强对攻型</strong></td>
+<td>快 → 停 → 快 → 停 → 爆</td>
+<td>势均力敌的宿敌对决</td>
+<td>多轮攻防互换，【停】可循环多次</td>
+</tr>
+<tr>
+<td><strong>D. 蓄势一击型</strong></td>
+<td>蓄 → 静 → 爆</td>
+<td>极短杀手锏、一击必杀、狙击式偷袭</td>
+<td>靠极静制造压强、靠爆释放；<strong>适合 5~8 秒超短片</strong></td>
+</tr>
+<tr>
+<td><strong>E. 群战乱斗型</strong></td>
+<td>快 → 快 → 快 → 停 → 爆</td>
+<td>多人混战、围杀、突围</td>
+<td>靠镜头快切与空间调度替代情感段</td>
+</tr>
+</tbody></table>
+<p><strong>组合的三个自由度</strong>：</p>
+<ul>
+<li><strong>循环</strong>：<code>快-停-快-停-…-爆</code>——势均力敌的戏就该这么排，不必凑齐慢/静；</li>
+<li><strong>合并</strong>：<code>慢+静</code> 可合为一拍（短片常见）；<code>静+爆</code> 直连是最凶的排列（压强最大）；</li>
+<li><strong>省略</strong>：没有情感诉求就砍【慢】；没有反转就砍【停】；追求极速就砍【蓄】——<strong>砍掉的时长全部并进【快】</strong>。</li>
+</ul>
+<hr>
+<h2 id="五-交付前自检-本库专属四问">五、交付前自检（本库专属四问）</h2>
+<p>出稿前逐条过一遍，<strong>任一条答&quot;否&quot;即回炉</strong>：</p>
+<ol>
+<li><strong>抽掉全部特效</strong>，剩下的纯动作能连成一段打得起来的武打吗？（§二·⑤）</li>
+<li><strong>逐个时间区间</strong>数位移与接触：有没有哪个区间只有&quot;站着 + 发光&quot;？（§二·①）</li>
+<li><strong>相邻区间</strong>的机位/相对位置变了吗？有没有连续两段都是&quot;隔空对视&quot;？（§二·②）</li>
+<li><strong>贴身缠斗总时长</strong>够不够片长的 1/3 吗？&quot;隔空对波&quot;是不是混进来充数了？（§二·③⑥）</li>
+</ol>
+<blockquote>
+<p>机检：（原仓脚本已剥离，仅保留规则知识）（C21a~d 兜底可机械判定的三项）</p>
+</blockquote>
+<hr>
+<blockquote>
+<p>本节规则来自实际出片逐帧复盘校正（§二·①~④⑤⑥ 与 §三、§四）
+· 与本包既有 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/core-combat-laws" data-ref-id="资料-80"><code>sd-xuanhuan-engine/references/core-combat-laws.md</code></a>（颗粒度/模式 K/收束协议）、<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-iron-laws" data-ref-id="资料-13"><code>combat-iron-laws.md</code></a>（铁律全表）
+<strong>互不替代、各管一层</strong>：那两份管&quot;每一镜怎么写&quot;，本库管&quot;整场骨架塌没塌&quot;。</p>
+</blockquote>
+<hr>
+<h2 id="六-档位豁免-让行-用户裁定">六、档位豁免（★让行 · 用户裁定）</h2>
+<blockquote>
+<p><strong>本库 §二 是「默认参考护栏」，不是打戏引擎之上的硬闸</strong>。§二 的判据原型全部取自
+<strong>现代近身肉搏</strong>（见 §〇 病征：<code>对峙 → 特效 → 对峙 → 特效</code>），对<strong>非肉搏戏型</strong>外推会失真。
+与打戏引擎本档规则冲突时，<strong>以引擎本档为准</strong>（联动条款见
+<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>combat-rhythm-and-load-guardrails.md</code></a> §七「档位豁免与放行条款」）。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>戏型（先定档）</th>
+<th>不适用的护栏</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>R1 写实 · 枪战 / 狙击 / 暗杀 / 追车 / 儿童向</strong></td>
+<td>§二·① 相对位移+接触、§二·③ 贴身下限、§二·⑥ 隔空对波定位</td>
+<td>交火本质是<strong>中远距</strong>：允许一方静止（据枪/瞄准/潜行），允许<strong>零实体接触</strong>；不得硬塞贴身</td>
+</tr>
+<tr>
+<td><strong>R1 写实 · 多人轮转</strong>（1v2/1v3/2v2/3v3）</td>
+<td>§二·③ 贴身下限</td>
+<td>按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/multi-opponent-rules" data-ref-id="资料-48"><code>sd-real-engine/references/multi-opponent-rules.md</code></a> 的三拍轮转与景别策略</td>
+</tr>
+<tr>
+<td><strong>R3 玄幻 · 术法对轰 / 远程法术 / 法阵 / 万剑归宗</strong></td>
+<td>§二·③ 贴身下限、§二·⑥ 对波&quot;仅两处&quot;</td>
+<td>对波/对轰是玄幻档<strong>合法主武器</strong>；只保留&quot;不得整篇只有对波、必须有点上活&quot;</td>
+</tr>
+<tr>
+<td><strong>R3 玄幻 · 大场面档</strong>（法相 / 法天象地 / 巨兽 / 对军清场）</td>
+<td>§二·①、§二·③</td>
+<td>大场面是<strong>宏观调度</strong>：允许整段大远景/全景；&quot;站定施展术法&quot;是<strong>施法</strong>，不判&quot;站着发光&quot;</td>
+</tr>
+<tr>
+<td><strong>R2 通用武侠 · 群战乱斗 / 对军</strong></td>
+<td>§二·①、§二·③</td>
+<td>靠镜头快切与空间调度，不按单人贴身戏模板</td>
+</tr>
+<tr>
+<td><strong>全部档位 ·【静】【慢】零件</strong>（本库 §四）</td>
+<td>§二·① &quot;站着发光&quot;</td>
+<td>【静】＝完全静止定格、【慢】＝升格——<strong>是设计</strong>，不判躺平</td>
+</tr>
+</tbody></table>
+<p><strong>保底（不放行）</strong>：① 不得整场零位移、零接触、无收束（空转模板）；② 相邻区间机位不得完全相同连排 ≥3 段。
+<strong>一句话</strong>：豁免的是&quot;<strong>肉搏几何模板</strong>&quot;，不是&quot;<strong>打得起来</strong>&quot;。</p>
+</article>
+</main>
+</body>
+</html>

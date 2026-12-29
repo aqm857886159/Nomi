@@ -6,10 +6,11 @@ import { changelogMediaFiles } from './marketing/changelog-page.mjs'
 import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
-import { listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
+import { isSkillReferenceSubpage, listHtmlFiles, listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
 import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from './marketing/indexnow.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
+import { skillReferenceOutputs } from './marketing/library/skill-references.mjs'
 import { renderLlmsFullTxt, renderLlmsTxt } from './marketing/llms.mjs'
 import { renderSiteOutputs } from './marketing/pages.mjs'
 import { lessonTracks } from './marketing/watch-pages.mjs'
@@ -73,9 +74,12 @@ assertFeaturesParity()
 // 「官网有哪些页面」只有一份 owner：marketing/pages.mjs 的 sitePages()（站点地图也读它，见 build-marketing-sitemap.mjs）。
 const siteData = loadSiteData()
 const allOutputs = renderSiteOutputs(siteData, runtimeFacts)
+const skillRefOutputs = skillReferenceOutputs(siteData, runtimeFacts)
+const expectedSkillRefPaths = new Set(skillRefOutputs.map(({ relativePath }) => relativePath))
 // 教程站页面（prebuilt）由 build-marketing-docs.mjs 写盘、由 --check 的 docs 构建核对；这里只把它们算进「应有页面」，不重写。
 const outputs = [
   ...allOutputs.filter(({ prebuilt }) => !prebuilt),
+  ...skillRefOutputs,
   ...lessonTracks(),
   { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
   { relativePath: INDEXNOW_KEY_FILE, contents: INDEXNOW_KEY },
@@ -152,6 +156,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // --check 把它们报出来，生成时直接删掉（加新必删旧）；且孤儿页必须在 marketing/_redirects 有有效 301；与已上线基线的比对在 CI（check-retired-page-redirects.mjs），构建不读 git。
   const expected = expectedOutputPaths
   const orphans = listIndexableHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
+  const staleSkillRefs = listHtmlFiles(root).filter((relativePath) => isSkillReferenceSubpage(relativePath) && !expectedSkillRefPaths.has(relativePath))
   const redirectsPath = path.join(siteDir, '_redirects')
   const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''
   const redirectProblems = validateRetiredPageRedirects({
@@ -168,10 +173,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       })
       .map(({ relativePath }) => relativePath)
       .concat(staleReleaseMedia.map(({ relativePath }) => relativePath))
+    const allOrphans = [...orphans, ...staleSkillRefs]
     if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
-    if (orphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${orphans.map((item) => `- ${item}`).join('\n')}`)
+    if (allOrphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${allOrphans.map((item) => `- ${item}`).join('\n')}`)
     if (redirectProblems.length) console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
-    if (stale.length || orphans.length || redirectProblems.length) {
+    if (stale.length || allOrphans.length || redirectProblems.length) {
       process.exitCode = 1
     } else {
       console.log('MARKETING SITE CHECK PASS')
@@ -185,7 +191,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       writeFileAtomicSync(target, contents, { fsync: false })
       console.log(`Generated ${relativePath}`)
     }
-    for (const relativePath of orphans) {
+    for (const relativePath of [...orphans, ...staleSkillRefs]) {
       fs.rmSync(path.join(root, relativePath))
       console.log(`Removed ${relativePath} (no longer generated)`)
     }

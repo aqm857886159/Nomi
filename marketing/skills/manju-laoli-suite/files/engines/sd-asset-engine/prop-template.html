@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>关键道具提示词模板 · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-6">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>关键道具提示词模板</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-6" data-ref-lang="zh-CN" data-ref-title="关键道具提示词模板"><blockquote>
+<p>精编自《场景·人物·道具 生图提示词生成器》
+归属技能：sd-asset-engine（资产生图引擎）｜工作流 Step 4 道具模板
+资产编号沿用总控「图N」体系；道具延续由工作流 Step 2「跨集延续触发」判定。</p>
+</blockquote>
+<h2 id="一-使用说明">一、使用说明</h2>
+<ul>
+<li>关键道具指剧本中承担叙事功能、需跨镜头保持一致的道具（如信物、武器、容器、饰品、传家宝）。</li>
+<li>每个道具输出一张设定图提示词，风格必须与所属场景/人物一致（3D / 2D / 写实）。</li>
+<li><strong>道具默认单张 16:9 横版纯净单体静物图</strong>（全画幅仅呈现唯一一件道具，分辨率最高且垫入白模/喂视频零分身、零人手风险；仅当道具正反两面纹样迥异或含复杂机关展开结构时，才按需选用 4 格多视角板）；成片仍跟 B 锁。M0/M1 验收提示词规格，M2 核实实际图面与尺寸，不能用提示词验收冒充图像核验。</li>
+<li>道具名称与资产图编号完全一致（如 图8=绣花帕子），左上角标注。</li>
+<li>从剧本中识别道具出现的场景与持有角色，写入提示词保证一致性。</li>
+<li>道具设定图为纯道具展示图：画面中禁止出现任何人物、手、肢体或人物剪影；道具独立呈现，禁止手持展示。</li>
+<li>道具来源建议：优先取自 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/three-list-extraction" data-ref-id="资料-8"><code>three-list-extraction.md</code></a> 文档B「道具设计清单」的设计卡片（视觉描述/状态变化轨迹），转为提示词。</li>
+</ul>
+<h2 id="二-模板正文">二、模板正文</h2>
+<h2 id="道具名-道具设定图">〔道具名〕道具设定图</h2>
+<h2 id="左上角标注-道具名"><strong>（左上角标注：〔道具名〕）</strong></h2>
+<h3 id="道具提示词">道具提示词</h3>
+<p>〔若为道具延续：本道具为第〔X〕集「〔道具名〕」的延续，与第〔X〕集同名道具完全一致，外观、颜色、材质、尺寸、细节全部不变，禁止重新设计。以下描述复用首次出现集的道具描述。〕
+〔若为新增道具：〕〔道具名〕，〔材质〕，〔尺寸与比例参考，如：掌心大小〕，〔造型结构细节〕，〔色彩/纹样〕，〔年代/风格，如：宋代器物〕，〔使用痕迹，如：边缘轻微磨损、常年摩挲的包浆〕。</p>
+<p>与〔所属场景/角色〕统一风格体系：〔3D / 2D / 写实〕。
+〔风格专属描述，三选一：</p>
+<ul>
+<li>3D → PBR高模材质，金属/布料/玉石质感区分明确，电影级布光，边缘光，8K细节，与角色手持比例协调；</li>
+<li>2D → 线稿与色块分层，风格化配色，纹样与结构清晰，与角色画风统一；</li>
+<li>写实 → 真实材质纹理，物理光影，自然磨损与岁月痕迹，不出现CG感、不出现塑料感〕</li>
+</ul>
+<p>背景：纯白背景（或〔指定场景背景，与持有角色所在场景一致〕；背景中不得出现人物或手）。</p>
+<h2 id="画面纯净要求-图中只呈现道具本身-禁止出现任何人物-人手-肢体-人物剪影或倒影中的手-禁止手持展示">画面纯净要求：图中只呈现道具本身，禁止出现任何人物、人手、肢体、人物剪影或倒影中的手；禁止手持展示。</h2>
+<h3 id="构图与细节要求-默认单张单体静物图-复杂双面-机关道具按需选-4-格">构图与细节要求（<strong>默认单张单体静物图</strong> · 复杂双面/机关道具按需选 4 格）</h3>
+<ul>
+<li><strong>默认形态（90% 常规道具首选）</strong>：16:9 横屏单张完整单体静物实拍图，纯中性哑光单色背景，45° 轻微俯拍或水平平拍将道具主体完整居中展示（如唯一半截残剑、文件袋、信物），<strong>全画幅仅此一件物体，绝不拆分四宫格、绝不出现人手或手持展示</strong>；所有禁止项收口文末 <code>【负向约束】</code>。</li>
+</ul>
+<h4 id="备选形态-仅限双面纹样不同或含复杂内部机关的道具-全图共-4-格">备选形态（仅限双面纹样不同或含复杂内部机关的道具 · 全图共 4 格）</h4>
+<p>本图为<strong>整板固定 16:9 横版的单张设定图内四格合集</strong>——<strong>全图共 4 格，不多不少</strong>（2×2 四宫格或四栏横排；四格等大，共享完全相同的造型 / 材质 / 色彩 / 尺寸比例）：</p>
+<ul>
+<li><strong>① 正面视图</strong>：道具正对镜头，完整展示整体形态与轮廓。</li>
+<li><strong>② 45° 侧视图</strong>：展示侧向体量与结构层级。</li>
+<li><strong>③ 顶部俯视图</strong>：展示顶部结构、开口与纹样分布。</li>
+<li><strong>④ 关键细节特写</strong>：〔纹样 / 结构部件 / 磨损痕迹 / 特殊工艺〕。</li>
+</ul>
+<p>⛔ <strong>总数纪律（硬性）</strong>：<strong>不设独立大主图、同一视角不得重复出现、不得出现第 5 格</strong> —— 在四格之外再画一遍正面、或另出一张大图，均视为版式违规。（与角色立绘<strong>同源病灶</strong>：写成「主图 + 多视角图」会被模型按加法出成多格。）</p>
+<p>negative prompt: duplicate view angle panel, extra fifth panel, five-panel layout, standalone oversized prop render beside the four-panel sheet, repeated front view, human hand, person, silhouette</p>
+<ul>
+<li>标注道具的尺寸比例（如相对成人手掌或人物身高的参考比例），保证跨镜头一致；不得以手持方式展示。</li>
+</ul>
+<h2 id="三-素材清单状态表-道具行填写规范">三、素材清单状态表（道具行填写规范）</h2>
+<p>素材清单状态汇总表整体规范见 SKILL.md 工作流 Step 3.5；道具图行填写约定：</p>
+<table>
+<thead>
+<tr>
+<th>序号</th>
+<th>图号</th>
+<th>素材类型</th>
+<th>内容</th>
+<th>状态</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>〔N〕</td>
+<td>图〔N〕</td>
+<td>道具图</td>
+<td>〔道具名〕（〔外观简述〕）</td>
+<td>⏳待生成</td>
+<td>状态：〔状态变化轨迹，如：卷起→展开→卷起收走〕</td>
+</tr>
+</tbody></table>
+<ul>
+<li>道具备注：<code>状态：〔初始状态〕→〔中间状态〕→〔最终状态〕</code>（无状态变化则写<code>无状态变化</code>）。</li>
+<li>状态枚举统一：⏳待生成 / 🔄沿用已有 / ✅已生成 / ❌待确认，禁止自造。</li>
+</ul>
+<h2 id="四-道具延续与命名一致-硬性">四、道具延续与命名一致（硬性）</h2>
+<ul>
+<li>延续道具：提示词开头写入&quot;与第〔X〕集「〔道具名〕」完全一致&quot;，复用首次出现集的道具描述，不重新撰写（对应 SKILL.md 工作流 Step 2 跨集延续触发）。</li>
+<li>名称标注与资产图编号完全一致，提示词标题、图内左上角标注、总控《资产图册》台账三处同一写法。</li>
+<li>道具的状态变化轨迹（初始→中间→最终）取自三清单文档B设计卡片，跨镜头保持一致。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

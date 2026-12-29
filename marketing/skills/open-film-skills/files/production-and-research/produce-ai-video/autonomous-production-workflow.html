@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>自主成片可审计判断链 · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/production-and-research/produce-ai-video/autonomous-production-workflow" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-133">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>自主成片可审计判断链</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-133" data-ref-lang="zh-CN" data-ref-title="自主成片可审计判断链"><h2 id="目录">目录</h2>
+<ol>
+<li>目标与事实</li>
+<li>剧本理解</li>
+<li>导演判断</li>
+<li>镜头组设计</li>
+<li>提示词映射</li>
+<li>生成与剪辑</li>
+<li>返工闭环</li>
+</ol>
+<h2 id="1-目标与事实">1. 目标与事实</h2>
+<p>先确认用户明确要求实际视频，再把点名范围压缩为可观察结果：完整成片、局部视频修订或实际镜头测试。创意拍法建议、工作流或Skill测试仍按当前文字阶段交付，不启动本制作链。已定导演方案和镜头直接继承，只补执行必需的缺口。</p>
+<p>建立四栏：</p>
+<ul>
+<li><strong>已验证事实</strong>：当前剧本、人物、场景、道具、时间、批准资产、用户锁定结构。</li>
+<li><strong>未知项</strong>：尚未确定但会影响剧情、费用、权限或交付的内容。</li>
+<li><strong>假设</strong>：为了推进而暂定、可被后续画面证伪的判断。</li>
+<li><strong>惯例</strong>：旧项目和行业方法只能作为候选方法，不能替代当前剧情判断。</li>
+</ul>
+<p>当前包内合同提供经验、失败样本和方法；剧本提供本次事实；导演判断拥有镜头设计权。</p>
+<h2 id="2-剧本理解">2. 剧本理解</h2>
+<p>对每个可生成片段回答：</p>
+<ol>
+<li>这一段唯一的戏剧事件是什么？</li>
+<li>每个人物此刻想得到什么？</li>
+<li>谁控制空间，控制权何时变化？</li>
+<li>哪个动作真正改变局面？</li>
+<li>哪个信息必须让观众明确看见？</li>
+<li>情绪在哪一刻转向？</li>
+<li>声音在哪一刻进入、打断或延续？</li>
+<li>片段首态与尾态分别是什么？</li>
+</ol>
+<p>若这些答案不清楚，禁止进入提示词阶段。</p>
+<h2 id="3-导演判断">3. 导演判断</h2>
+<p>先决定观众的观看路径，再决定摄影机：</p>
+<ul>
+<li>观众先知道空间、人物、动作、物件还是反应？</li>
+<li>哪个信息需要隐藏，何时揭示？</li>
+<li>哪个人物拥有画面中心，何时失去？</li>
+<li>哪个动作适合完整展示，哪个动作适合用细节、反应或遮挡完成？</li>
+<li>哪个切点能减少生成模型必须同时维持的可见状态？</li>
+</ul>
+<p>连续性不是像素连续。连续性是世界坐标、人物身份、动作因果、道具状态、光源方向和声音空间保持可信。镜头可以频繁变化，但每次换机位必须重新推导画面左右、纵深、遮挡、出入画和受光。</p>
+<h2 id="4-镜头组设计">4. 镜头组设计</h2>
+<h3 id="层级">层级</h3>
+<p><code>剧本事件 → 观众经历与调度 → 按需要选连续长镜、切镜或混合结构 → 生成材料 → 剪辑后的片段 → 成片</code></p>
+<p>一个有效镜头必须同时满足：</p>
+<ul>
+<li>是一次明确、不间断的观看位置；</li>
+<li>有独立的景别、角度、摄影机行为或视觉对象；</li>
+<li>给观众增加新信息、动作阶段、情绪反应或空间关系；</li>
+<li>有进入理由和离开理由。</li>
+</ul>
+<p>重复裁切、无信息变化的推拉、同机位换文字描述，不计作新镜头。</p>
+<h3 id="常见覆盖功能">常见覆盖功能</h3>
+<p>以下是可用观看功能，不是八镜清单；按当前行动、信息和关系选择，同一镜可以承担多项，也可以持续观察同一表演的变化：</p>
+<ol>
+<li>空间或关系建立；</li>
+<li>主体意图或动作启动；</li>
+<li>关键动作关系；</li>
+<li>身体、道具或环境细节；</li>
+<li>另一人物的反应；</li>
+<li>反打、视线落点或权力变化；</li>
+<li>动作结果或情绪转折；</li>
+<li>下一片段的视觉或声音交接。</li>
+</ol>
+<p>镜头时长由观众读取、表演、动作、台词、情绪停顿和剪辑节奏决定，不机械等分；有叙事依据或用户已锁定的等长安排可以保留。模型时长只约束提交方式，不拥有导演时间决定权。</p>
+<h3 id="directorshotpackage">DIRECTOR_SHOT_PACKAGE</h3>
+<p>每个片段至少记录：</p>
+<ul>
+<li>片段戏剧目标；</li>
+<li>总时长；</li>
+<li>首态与尾态；</li>
+<li>世界空间与光源锁；</li>
+<li>镜头编号、由内容支持的时间与用户锁定时长；</li>
+<li>景别、机位、焦段和运镜；</li>
+<li>可见动作与表演；</li>
+<li>台词、声音和停顿；</li>
+<li>剪辑动机；</li>
+<li>与前后片段的连续性交接。</li>
+</ul>
+<h2 id="5-提示词映射">5. 提示词映射</h2>
+<p>提示词只编码已经完成的导演判断，不负责临时发明镜头。</p>
+<p>使用本 Skill 内置的六大模块与数字10信息内核：</p>
+<ol>
+<li>生成任务：保留已选连续、切镜或混合结构及总时长，不设最低镜数；</li>
+<li>主要主体：只写画面可见的身份、状态和表演约束；</li>
+<li>场景状态：写世界空间、方位、道具和光源；</li>
+<li>情绪目标：写可观察的情绪进展和权力变化；</li>
+<li>视觉风格：写摄影、材质、色彩、运动和负向边界；</li>
+<li>分段脚本：逐镜映射时间、景别/机位、摄影机、动作、声音、切点和交接。</li>
+</ol>
+<p>分段脚本中的一个时间块必须对应一个真实镜头。不得把同机位的光线渐强、石粉下落等动作阶段伪装成多个镜头。</p>
+<h2 id="6-生成与剪辑">6. 生成与剪辑</h2>
+<p>先保留导演方案，再适配工具：</p>
+<ul>
+<li>模型能稳定执行多镜头：用一条片段级提示词生成并检查每个内部镜头是否真实出现。</li>
+<li>模型不能稳定执行：按单镜或小镜头组生成，保留身份、空间和光源锁，再剪成原设计片段。</li>
+<li>平台限制导致需要拆段：拆的是执行批次，不是戏剧结构。</li>
+</ul>
+<p>剪辑优先使用动作、视线、物件、遮挡、声音和信息变化作为切点。相邻镜头只需可靠传递当前必要状态，不强迫模型维持所有像素。</p>
+<h2 id="7-返工闭环">7. 返工闭环</h2>
+<p>完整看片后，按观众最早失去信任的位置排序：</p>
+<ol>
+<li>剧情看不懂；</li>
+<li>人物或空间断裂；</li>
+<li>动作因果不成立；</li>
+<li>表演和节奏失效；</li>
+<li>明显生成穿帮；</li>
+<li>声音后贴或不连续；</li>
+<li>次要画面瑕疵。</li>
+</ol>
+<p>每轮只先解决最早、影响最大的劝退点，再重新完整看片。局部通过不等于全片通过。</p>
+</article>
+</main>
+</body>
+</html>

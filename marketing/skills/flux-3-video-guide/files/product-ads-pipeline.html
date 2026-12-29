@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Reference design: assembly pipeline · FLUX 3 视频官方指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/flux-3-video-guide/files/product-ads-pipeline" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/flux-3-video-guide">← 返回「FLUX 3 视频官方指南」</a>
+    <a href="/skills/flux-3-video-guide#资料-7">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Reference design: assembly pipeline</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-7" data-ref-lang="en" data-ref-title="Reference design: assembly pipeline"><p>This document is a <strong>reference design and implementation blueprint</strong> for the
+process in <code>SKILL.md</code>. It is not runnable code shipped by this repo. The paths,
+module names, and commands below are <strong>proposed interfaces</strong>; the
+implementation pieces are not present in this checkout.</p>
+<p>The measured findings, schemas, and gate thresholds were observed on real spot
+builds during skill development. They are recorded here as contracts and
+calibration data, not as output from code in this repository.</p>
+<h2 id="proposed-layout">Proposed layout</h2>
+<pre><code>pipeline/spotkit.py          measurement + ffmpeg assembly + QC gates
+pipeline/build_spot.py       manifest -&gt; masters (base and rich)
+pipeline/action_sync.py      where each plate&#39;s action is, in seconds
+pipeline/extract_words.py    VO -&gt; word-level caption timings
+pipeline/export_timing.py    manifest + graphics -&gt; timing.json for Remotion
+pipeline/check_copy.py       every on-screen line has evidence
+pipeline/check_graphics.py   graphics layout against real geometry
+spots.manifest.json          content only
+spots.graphics.json          graphics layer: callouts, cuts, camera
+remotion/                    React renderer consuming the same timing
+</code></pre>
+<h2 id="what-this-repo-does-not-ship">What this repo does not ship</h2>
+<p>This skills repo documents the ad workflow; it does <strong>not</strong> include the core
+assembly modules. An agent implementing a spot builder from this blueprint would
+need to write:</p>
+<ul>
+<li><strong>DP cut scorer</strong> — dynamic-programming search over pause candidates (see
+section 4 in <code>SKILL.md</code>)</li>
+<li><strong>Action measurement</strong> — per-frame luma delta to locate when each plate&#39;s
+motion peaks</li>
+<li><strong>Word alignment</strong> — VO transcription to word-level caption timings</li>
+<li><strong>Deterministic assembly</strong> — manifest-driven ffmpeg <code>filter_complex</code> build</li>
+<li><strong>Remotion renderer</strong> — React compositions consuming exported <code>timing.json</code></li>
+<li><strong>QC gates</strong> — duration, loudness, tail, action sync, copy evidence, graphics
+layout (thresholds below)</li>
+</ul>
+<p>The contracts in the sections that follow are the spec those modules should
+implement against.</p>
+<h2 id="manifest">Manifest</h2>
+<p>Content only. Every number is derived at build time.</p>
+<pre><code class="language-json">{
+  &quot;root&quot;: &quot;refs/fake/spots&quot;,
+  &quot;out&quot;: &quot;refs/fake/spots/masters&quot;,
+  &quot;spots&quot;: {
+    &quot;tenrove&quot;: {
+      &quot;vo&quot;: &quot;tenrove/vo/tenrove-vo-b-dry-m.wav&quot;,
+      &quot;shots&quot;: [
+        &quot;tenrove/picture/tenrove-01-reveal.mp4&quot;,
+        &quot;tenrove/picture/tenrove-02-proof.mp4&quot;,
+        &quot;tenrove/picture-retry/tenrove-03-payoff-handle.mp4&quot;
+      ],
+      &quot;wordmark&quot;: &quot;tenrove&quot;,
+      &quot;line&quot;: &quot;Frame 38&quot;,
+      &quot;endline&quot;: &quot;Opens flat. Packs honestly.&quot;,
+      &quot;endline_evidence&quot;: &quot;said&quot;,
+      &quot;anchors&quot;: [&quot;shell&quot;, &quot;honestly&quot;, &quot;still&quot;],
+      &quot;script&quot;: &quot;38 litres. One shell. The Tenrove Frame 38 opens flat...&quot;
+    }
+  }
+}
+</code></pre>
+<p><code>anchors</code> is one spoken word per shot: the word that shot&#39;s action is <em>about</em>.
+<code>script</code> is the VO text; the copy gate would use it to decide whether a line
+claiming evidence <code>said</code> is telling the truth.</p>
+<p>Any shot count of two or more works; the transition chain is built to length.
+Slugs, paths and copy are validated before reaching a shell command, because
+<code>filter_complex</code> strings are assembled as text.</p>
+<h2 id="build-illustrative-interface">Build (illustrative interface)</h2>
+<p>Once implemented, a spot builder would expose something like:</p>
+<pre><code class="language-bash">python3 pipeline/build_spot.py spots.manifest.json            # base + QC
+python3 pipeline/build_spot.py spots.manifest.json --rich     # + graphics layer
+python3 pipeline/build_spot.py spots.manifest.json --dry-run  # timing only
+python3 pipeline/build_spot.py spots.manifest.json --only tenrove
+</code></pre>
+<p>These commands are <strong>not runnable in this checkout</strong>. They describe the intended
+CLI for a local implementation.</p>
+<p><code>--dry-run</code> would report derived cuts without rendering: the fast way to see
+whether a read and a set of plates can produce a spot at all.</p>
+<p><code>--rich</code> would export the derived timing, run the copy and graphics gates,
+render the Remotion compositions, and put them through the same QC as the base
+masters. One command, because the alternative (a hand-typed render plus a
+scratch script to measure it) is the manual step this pipeline exists to remove.
+The base master is the intermediate; the rich render is the deliverable.</p>
+<h2 id="what-gets-derived">What gets derived</h2>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>End of speech</td>
+<td>silence detection at a true floor, counting only silence that runs to EOF, plus 0.12s for decay</td>
+</tr>
+<tr>
+<td>Spot length</td>
+<td>speech end + 0.70s tail</td>
+</tr>
+<tr>
+<td>Cut points</td>
+<td>pause centres scored on gap width minus pacing imbalance minus anchor miss, constrained by plate length</td>
+</tr>
+<tr>
+<td>Action position</td>
+<td>smoothed per-frame luma delta (<code>signalstats</code> YDIF), ignoring 4 frames at each end</td>
+</tr>
+<tr>
+<td>Segment source window</td>
+<td>slipped so the action lands on its anchor word; centred only when no anchor is declared</td>
+</tr>
+<tr>
+<td>Flash tint</td>
+<td>mean colour of the incoming plate&#39;s bright region, lifted toward white</td>
+</tr>
+<tr>
+<td>End-card scrim</td>
+<td>mean luminance of the text region against a threshold of 95</td>
+</tr>
+<tr>
+<td>Loudness target</td>
+<td>the normaliser&#39;s first-pass report of what it can deliver under a -1.5 dBTP ceiling</td>
+</tr>
+</tbody></table>
+<p>Observed on the reference material during skill development: both spots at
+10.708s. Cuts derived at 3.30s/7.65s and 4.12s/7.56s. Scrim on for the light
+product (luma 136), off for the dark one (luma 39). Loudness targets -16.6 and
+-17.7 LUFS, both stems peak-limited well below a nominal -16.</p>
+<p>The first product&#39;s derived cuts reproduced values that had been measured by
+hand. That match is the check worth running when you replace judgement with
+measurement.</p>
+<h2 id="qc-gates">QC gates</h2>
+<p>A <code>spotkit.qc</code> module would report every gate and fail on any.</p>
+<table>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Threshold</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>duration</td>
+<td>within 0.15s of intended</td>
+</tr>
+<tr>
+<td>audio present</td>
+<td>AAC stream exists</td>
+</tr>
+<tr>
+<td>loudness</td>
+<td>within 1.0 LU of the achievable target</td>
+</tr>
+<tr>
+<td>true peak</td>
+<td>at or below -1.0 dBFS</td>
+</tr>
+<tr>
+<td>tail intact</td>
+<td>final 250ms before the closing fade below -60 dB</td>
+</tr>
+<tr>
+<td>no body black</td>
+<td>no black run of 0.15s+ before the closing fade</td>
+</tr>
+<tr>
+<td>action sync</td>
+<td>every anchored action within 0.60s of its word</td>
+</tr>
+<tr>
+<td>copy evidence</td>
+<td>every on-screen line declares seen / spec / said, and <code>said</code> matches the script</td>
+</tr>
+<tr>
+<td>graphics layout</td>
+<td>no label off frame, no two graphics overlapping in time and space, nothing surviving into the end card, no callout outliving its shot, no spec hold under 0.9s</td>
+</tr>
+</tbody></table>
+<p>The tail threshold came from a negative control: a master hard-cut mid-word
+measured -34.1 dB in that window, an intact one -91.0 dB. -30 dB would have
+passed the broken file.</p>
+<h2 id="the-graphics-layer">The graphics layer</h2>
+<p><code>spots.graphics.json</code> carries everything the base master does not: what each
+callout points at, how the edit arrives at each shot, and how the camera moves.</p>
+<pre><code class="language-json">{
+  &quot;tenrove&quot;: {
+    &quot;accent&quot;: &quot;#C8A272&quot;,
+    &quot;emphasis&quot;: [{&quot;word&quot;: &quot;Tenrove&quot;}],
+    &quot;shots&quot;: {
+      &quot;0&quot;: {
+        &quot;cut&quot;: &quot;hard&quot;,
+        &quot;reframe&quot;: {&quot;from&quot;: 1.0, &quot;to&quot;: 1.055, &quot;panX&quot;: -0.004, &quot;panY&quot;: 0.0,
+                    &quot;moveSec&quot;: 2.2, &quot;seed&quot;: &quot;t0&quot;},
+        &quot;sweep&quot;: {&quot;from&quot;: 1.1, &quot;angle&quot;: 18, &quot;strength&quot;: 0.42},
+        &quot;counter&quot;: {&quot;to&quot;: 38, &quot;unit&quot;: &quot;litres&quot;, &quot;from&quot;: 0.3},
+        &quot;callouts&quot;: [{
+          &quot;anchor&quot;: [0.48, 0.19], &quot;label&quot;: [0.62, 0.42],
+          &quot;title&quot;: &quot;Telescoping handle&quot;, &quot;sub&quot;: &quot;TWO STAGES&quot;,
+          &quot;evidence&quot;: &quot;seen&quot;, &quot;sub_evidence&quot;: &quot;seen&quot;,
+          &quot;from&quot;: 1.45, &quot;hold&quot;: 0.9, &quot;side&quot;: &quot;left&quot;
+        }]
+      }
+    }
+  }
+}
+</code></pre>
+<p><code>anchor</code> and <code>label</code> are normalised frame coordinates read off gridded stills of
+the real plates. <code>cut</code> is how the edit arrives <em>at</em> this shot: <code>hard</code> between
+two views of the same object, <code>dissolve</code> for a change of scale or subject,
+<code>flash</code> for the arrival into the payoff. <code>evidence</code> is what makes the line
+sayable at all.</p>
+<p><code>export_timing.py</code> would merge this with the derived timing into
+<code>remotion/src/timing.json</code> and link the plate tree into <code>public/</code>. Remotion
+would re-derive nothing.</p>
+<p>Because <code>timing.json</code> is the merged artifact, editing <code>spots.graphics.json</code>
+alone leaves the checkers validating data nobody renders. The graphics checker
+would refuse to run when the graphics file is newer than the export, rather than
+reporting green on stale numbers.</p>
+<pre><code class="language-bash">cd remotion &amp;&amp; npm ci
+# preview with your local video editor (upstream CLI command stripped)
+</code></pre>
+<p>(Remotion setup is part of the proposed implementation, not present here.)</p>
+<p>Both renderers passed identical gates on the reference material: 960x960, 24 fps,
+matching loudness, tail intact, no body black. Remotion files are roughly 25 to
+30 percent larger at the same CRF.</p>
+<p>Three differences cost time to reconcile, and all three are worth knowing before
+you try it:</p>
+<ol>
+<li><strong>Audio.</strong> The browser has no loudness normalisation. Handing Remotion the
+raw approved takes rendered at -21.0 and -27.1 LUFS against a -16 spec, and
+both passed picture and duration gates while failing loudness. Master the
+stem in ffmpeg first, then point Remotion at the mastered file.</li>
+<li><strong>Text position.</strong> A caption filter positions the glyph bounding box; a CSS
+block includes the font&#39;s internal ascent leading. Same nominal coordinates
+rendered 8px lower, confirmed by scanning white-pixel rows (peak row 591 vs
+599) rather than by eye.</li>
+<li><strong>Transition phase.</strong> A cross-dissolve at <code>offset=cut</code> runs from the cut
+forward. Starting the incoming layer&#39;s fade early instead finishes it at the
+cut, and the two renderers disagree through the whole transition.</li>
+</ol>
+</article>
+</main>
+</body>
+</html>

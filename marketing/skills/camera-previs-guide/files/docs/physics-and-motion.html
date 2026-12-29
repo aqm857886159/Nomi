@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Physics and motion · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/docs/physics-and-motion" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-12">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Physics and motion</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-12" data-ref-lang="en" data-ref-title="Physics and motion"><p>The previs is about camera craft, but broken physics on the placeholders makes every shot look wrong, and the video model copies the motion it is shown. Five faults recur: motion that looks like slow motion, feet that slide, bodies that pass through cars or each other, ghosted or doubled heads, and a body that sinks into the ground. This page records how each was caused, measured and fixed, and what the motion check tests. Commands that start with <code>tools/</code> run from <code>engine/cinematic</code> and mean <code>engine/cinematic/tools/</code>.</p>
+<p>Rule: before showing any moving render, measure it. Check the planted-foot slide against body speed, the contact of bodies with the set and with each other, and the head across the sub-frames. Look at real frames of the new render, never at the old one.</p>
+<h2 id="1-how-the-bodies-move">1. How the bodies move</h2>
+<p>A person is a faceless mannequin from the Quaternius Universal Animation Library 1 and 2 (CC0, one 65-bone skeleton, about 80 captured clips). The clips are sampled, never played. Every frame sets each clip&#39;s time from the actor&#39;s own clock, sets the blend weights and evaluates the skeleton once (<code>src/kit/rig.ts</code>). The walk takes its time from the distance walked. The skeleton is never rendered in a stand-in render; the striped pin is fitted to it instead.</p>
+<p>Even so, the body matters. It sets how tall the pin is, where the eyes are for the framer, and what the motion check measures.</p>
+<h2 id="2-the-stride-is-measured-not-typed">2. The stride is measured, not typed</h2>
+<p>The first stride was typed in: 1.86 m per walk cycle. It was about 45 percent too long, so the bodies moved faster than their feet and the walk looked like slow motion.</p>
+<p>The stride is now measured from each clip with a foot held planted. The values in the code:</p>
+<table>
+<thead>
+<tr>
+<th>Gait</th>
+<th>Clip length</th>
+<th>Stride per cycle</th>
+<th>Speed at the clip&#39;s own pace</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>walk</td>
+<td>1.333 s</td>
+<td>1.3 m</td>
+<td>0.975 m/s</td>
+</tr>
+<tr>
+<td>jog</td>
+<td>0.933 s</td>
+<td>4.8 m</td>
+<td>5.1 m/s</td>
+</tr>
+<tr>
+<td>sprint</td>
+<td>0.667 s</td>
+<td>4.1 m</td>
+<td>6.15 m/s</td>
+</tr>
+</tbody></table>
+<p>(<code>STRIDE</code> and <code>CLIP_LEN</code> in <code>src/kit/rig.ts</code>; the speeds are the stride divided by the clip length.) Planted-foot slide fell from 30 to 50 percent of body speed to 6 percent, which is the noise floor from the rolling heel. An FPV runner went from 25 percent to 13 percent and then to clean.</p>
+<p>Rules that keep the feet planted:</p>
+<ul>
+<li><strong>A slow walk takes shorter steps. It never plays the clip slowed down.</strong> The cycle rate has a floor of 80 percent of the clip&#39;s own cadence (72 percent for the long-stride jog), ramped in between 0.55 and 0.9 m/s. Below about 0.6 m/s the stepping is locked to the ground so the feet cannot skate while starting and stopping. The probe that found it: actors at 0.4 m/s played a slowed walk in CAM01 and CAM02.</li>
+<li><strong>Walk, jog and sprint share one stepping clock.</strong> Each clip is offset so its left foot lands at the same moment (<code>rig.landing</code>). On separate clocks, a blend mixes two points of the stride, and the feet slide or drag. The separate clocks left the FPV runner at 25 percent slide and the rooftop chase at 15 percent.</li>
+<li><strong>The gaits crossfade by speed.</strong> Weights: walk comes in between 0.03 and 0.2 m/s and goes out between 2.4 and 3.4; jog comes in between 2.4 and 3.4 and goes out between 5.4 and 6.2; sprint is above. The standing pose has its feet fixed to the body, so the walk takes over within 0.2 m/s.</li>
+<li><strong>Natural speeds.</strong> Keep walkers near the clip&#39;s pace: the walk clip covers 0.97 m/s and the run clip about 5 m/s. The story film walks at 0.8 m/s at most; that is the top speed in the director&#39;s pacing note.</li>
+</ul>
+<h2 id="3-locked-feet">3. Locked feet</h2>
+<p>A planted foot must stay where it landed. Four fixes, in the order they were found:</p>
+<ol>
+<li><strong>Idle to walk.</strong> In CAM01, frames at 0.72 to 0.97 s showed 130 to 320 percent slide during the idle-to-walk blend. The blend was shortened, and no frame over 100 percent remained.</li>
+<li><strong>Ankle pin.</strong> Pinning the planted ankle with inverse kinematics made it worse (median slide 22 to 26 percent, against 6 percent). It was replaced by a measured correction.</li>
+<li><strong>Measured skid correction.</strong> For each gait the engine samples the clip 240 times per cycle (<code>TABLE_N</code>), finds when each foot is down, and measures how far the planted point slides, since the clip&#39;s heel touches down still moving. The correction holds that point still through the stance and lets go over the swing. It brought the median slide to 1 to 2 percent. It is applied to the leg through a two-bone solve (<code>pinFoot</code>), with the foot keeping the clip&#39;s own angle so the sole stays flat. A foot counts as down when its lowest sole vertex is within 5 cm of the floor, so the heel is slowed into the ground over its last 5 cm and lands still. Heel strikes went from 1.4 to 1.6 m/s to 0.02 to 0.3 m/s. A slow-in of 3 cm was not enough for ONE01; 5 cm was.</li>
+<li><strong>Jumps leave on the toe-off.</strong> The body holds still until the clip&#39;s own toe-off and then leaves. ACT01 used to creep forward and launch early. A &quot;plant&quot; feature that moved the root was tried and removed because it swept sideways by about 0.1 m.</li>
+</ol>
+<p>Other clip rules:</p>
+<ul>
+<li>A clip switch blends over at least two frames. An abrupt switch snapped the head 27 degrees in the rooftop chase.</li>
+<li>A toe that drags in a run is cleared by the swing foot lifting.</li>
+<li>Frame counts must be whole. One non-whole count broke rendering for every template.</li>
+</ul>
+<h2 id="4-ghost-heads">4. Ghost heads</h2>
+<p>Symptom: a doubled head in a motion-blurred frame. Cause: the head turn toward the other character piled up across the blur sub-frames. The head yaw read 113 degrees, then 46, then minus 23 across sub-frames 1/192 s apart, which is about 67 degrees per sample. Fix: <code>RigFigure.pose</code> restores the neck and head rotations to the clip&#39;s own values before every pose (<code>beforeLook</code>), because the animation mixer rewrites a bone only when the clip value changed, so a look left on the bones stacks up. After the fix the probe read 113.6 degrees steady.</p>
+<p>Related fixes on the render side:</p>
+<ul>
+<li>The sub-frame count scales with measured screen motion, up to 48. At 5 sub-frames, FPV pillars sweeping about 60 px per frame at 18 mm smeared into copies.</li>
+<li>A stand-in render swaps the pin in for every sub-frame and hides the body, so a blend never draws the mannequin. Before the fix, extra blend frames drew the mannequin first.</li>
+<li>Animation phases are integrated over time, not computed as speed times time. Wing flaps fluttered at near frame rate whenever the creature slowed down.</li>
+</ul>
+<h2 id="5-floors-sinking-and-standing-on-the-surface">5. Floors, sinking and standing on the surface</h2>
+<p>Symptoms: toes dipped 3 to 7 cm under the ground at every step; bodies walked 8 cm inside the plaza paving and 16 cm inside the street kerbs; the back dipped 2 cm into the roof in a rooftop roll. Fixes:</p>
+<ul>
+<li><strong>The ground pass.</strong> After every pose the engine lifts the body by exactly the lowest point of the skin below the floor (<code>ground()</code> in <code>rig.ts</code>), over the whole body, not only the soles. The lowest skin point stays within 0.5 cm.</li>
+<li><strong>Every set declares its floor.</strong> <code>w.paving(x, z)</code> is the height of the walking surface. Bodies, cameras and checks all use it. Raising the walkers by 16 cm broke the framing in both street scenes until the planner (<code>planner()</code>) also used the paving height. Cameras plan from the same floor heights the render uses.</li>
+<li><strong>Paving strips lie flush.</strong> They stood 1 cm proud and cut into the soles.</li>
+<li><strong>Bodies stand on the surface they are over.</strong> The floor under a body is found with a ray under the hips, so a roof, a step or the ground all work.</li>
+</ul>
+<h2 id="6-nothing-passes-through-anything">6. Nothing passes through anything</h2>
+<p>Symptom: bodies looked as if they merged into cars or other components. The measured check found no body passing through a car, a prop or another body. The closest approach between street walkers was 0.30 m. The merging that was seen was most likely the ghost heads. One real hit existed: the arm of the parkour runner clipped a lamp post by 1 cm. The fix was to dress the set (the post moved 1.2 m), not to change the run or the camera.</p>
+<p>Hands must grip what they hold. The driver&#39;s hands in the car interior floated 0.52 m behind the wheel. The wheel was moved into the grip and a steering column added. A camera must never start inside geometry (a follow camera that began inside a ship hull rendered a flat grey frame), and a bounding-box framer must not place the camera inside a wall.</p>
+<h2 id="7-the-motion-check">7. The motion check</h2>
+<p><code>tools/motion.sh</code> (source <code>tools/motion-check.ts</code>) samples every rigged body every 0.1 s over the whole piece and prints one line per template: <code>clean</code>, or the notes.</p>
+<table>
+<thead>
+<tr>
+<th>Note</th>
+<th>Fires when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TOUCH</td>
+<td>a joint is inside a solid set piece (a mesh at least 12 cm tall, under 60 m wide, with its base below 2.4 m), or inside another body&#39;s trunk (within 0.15 x scale of its waist, between its ankle and its crown). Sitting and driving bodies may touch their seat and wheel.</td>
+</tr>
+<tr>
+<td>SINK</td>
+<td>the lowest skin point is more than 1.5 cm under the floor beneath it (floor found by a ray under the hips). Seated bodies are exempt.</td>
+</tr>
+<tr>
+<td>SLIDE</td>
+<td>the sole vertices on the floor move faster than 15 percent of the body&#39;s speed, as a median over the walk. Any single frame over 100 percent is listed as a skate. A foot counts as planted with 3 or more vertices on the floor, and the check applies above 0.3 m/s.</td>
+</tr>
+<tr>
+<td>HEAD</td>
+<td>the head turns more than 25 degrees between two renders 1/192 s apart (a ghost in the motion blur).</td>
+</tr>
+</tbody></table>
+<p>Run <code>tools/motion.sh</code> for every template, <code>ONLY=SC06 tools/motion.sh</code> for the ids that start with SC06. The speed it uses is read in world time, so a slowed scene is judged correctly.</p>
+<p>Results: 47 of the first 54 templates were clean on the first run and all 54 on a later run (measured on the author&#39;s runs, not included). The Handoff run showed two false alarms from bounding boxes: a knee near the case in three frames, and a landing-roll slide that the parkour template also has. Run over all 137 ids, 11 templates carry notes (CAM35, CAM46, CAM48, ANG11, ANG12, ANG24, ANG32, FAM02, FAM04, STORY03, SHOW01): contacts or slides that are not proof of a visible fault (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/known-limits" data-ref-id="资料-11"><code>docs/known-limits.md</code></a>).</p>
+<h3 id="the-check-39-s-own-bugs">The check&#39;s own bugs</h3>
+<p>Fix the check as well as the shot. Five bugs were found in the check itself:</p>
+<ol>
+<li>It measured &quot;on the floor&quot; against the path height. In a jump the path height is mid-air, so a bullet-time leap read as a 58 percent slide.</li>
+<li>It counted paving joints 1 cm proud as floors, and then as sinking.</li>
+<li>It counted a single lifting toe as a planted foot (ONE01&#39;s landing stayed flagged until the 3-vertex rule).</li>
+<li>It read slowed scenes in film time instead of world time.</li>
+<li>It reported any figure more than 9 m above the ground as sinking. The floor is now found with a ray under the hips.</li>
+</ol>
+<h3 id="what-it-covers">What it covers</h3>
+<p>The id filter is <code>/^[A-Z]{2,6}\d/</code> (<code>motion-check.ts</code>), so every template id is checked, ANG, FAM, PRD and STORY included. Without <code>STRICT=1</code> the script exits 0 even when it prints notes; set <code>STRICT=1</code> in CI so a note fails the run. If no id matches, it stops with an error.</p>
+<p>The check measures the mannequin, not the pin. The pin follows the body, so the body&#39;s result carries over.</p>
+<h2 id="8-physics-of-things">8. Physics of things</h2>
+<p>Debris, crates, kegs and barrels are simulated once with Rapier and read from a table at render time, so the physics is identical in every render. Details and the three baked scenes are in <code>docs/engine.md</code>, section 13. A frame is a pure function of time.</p>
+<p>Other measured checks from the famous-shot builds (measured on the author&#39;s runs, not included): the leap of faith keeps gravity at minus 9.81 m/s2 with zero deviation, and the explosion walk&#39;s foot slide had a median of 0.4 percent of body speed. A 240 Hz camera probe on those templates reported the path length, peak speed, peak acceleration, peak view-turn rate and the largest step between samples, which should equal the peak rate divided by 240, so there is no pop. The probe scripts are not in the repo; <code>tools/camera-path.sh</code> prints the camera second by second.</p>
+<h2 id="9-speed-ramps-and-frozen-time">9. Speed ramps and frozen time</h2>
+<p>A scene may run on its own clock while the camera runs in real time (<code>clock</code> in <code>SceneSpec</code>, built with <code>speedRamp</code>). The ramp is a table of times and rates, eased between marks and integrated, so the world&#39;s clock never jumps. It makes frozen time (bullet time) and slow motion possible. The motion check reads actors in world time, and the camera plans in the same time.</p>
+<p>Do not put slow motion on a part that is real speed in the film. In the leap of faith the fall plays at about real speed; slowing everything to 14 percent after the push-off was wrong. The fix was real speed for 3.3 s, then the clock eased over 0.7 s to 0.035 only as the camera lands on the upside-down wide.</p>
+<h2 id="10-motion-in-the-prompt">10. Motion in the prompt</h2>
+<p>The video model copies the stiffness of the body it is shown. A clay mannequin gave the right camera and a stiff, game-like fight. That is why the reference shows a striped pin, which has no body to copy, and why the prompt carries the performance.</p>
+<ul>
+<li>Write the walk as a natural pace. A limp, a dragging foot and &quot;slow and labored&quot; were written into a prompt and produced a dragging, odd walk. Keep the gait natural, steady and planted, and add &quot;never in slow motion&quot;.</li>
+<li>Do not rely on marks on the ground to show a stride. Footprints and a drag scrape were tried in STORY02, then removed. The code for them still sits in <code>story.ts</code> and is no longer used.</li>
+<li>A stand-in has no limbs. A shot about feet or hands is a camera move and a pin. The stride, the stumble and the hands come from the prompt.</li>
+<li>Do not write &quot;stands very still&quot; for a person who should breathe, blink and move. It makes a statue.</li>
+<li>Fast moves are a camera problem. If the reference camera is too fast, fix it in three.js (section 7 of <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>).</li>
+</ul>
+<h2 id="11-not-in-the-engine">11. Not in the engine</h2>
+<p>The engine has no inertialization (clip blends are linear), no speed-limited smooth paths, no lean, bank or counter-swing layers, no root-motion one-shot clips, no turn-in-place clips with hand IK, no spring-damped camera operator (the code exists and is switched off, <code>docs/engine.md</code>, section 18), no operator profiles measured from the 33 real-film moves and no camera smoothness check (jerk limits, micro-jitter). Full inverse kinematics for hands and feet is not built; the fix for sliding feet is the measured skid correction plus the two-bone solve above.</p>
+</article>
+</main>
+</body>
+</html>

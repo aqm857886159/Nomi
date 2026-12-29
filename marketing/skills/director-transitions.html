@@ -3,33 +3,34 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>创意转场：AI 视频导演技能｜Nomi 技能库</title>
-<meta name="description" content="创意转场方法论。AI 视频逐条生成、帧天然对不齐，硬切会露缝——用遮挡/甩镜/入暗/匹配剪辑/物体擦过镜头等创意转场把相邻两条缝合成一气呵成，同时把转场当叙事工具用（场景切换/时间跳转/角色替换/情绪转折）。Nomi 里设计跨镜衔接、给相邻 shot 写首尾帧提示词时参考。" />
+<title>创意转场：剪和声音阶段的 AI 视频技能｜Nomi 技能库</title>
+<meta name="description" content="创意转场：用遮挡、甩镜、入暗与匹配剪辑自然衔接相邻镜头，消除独立生成片段间的割裂感。属于「剪和声音」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
 <meta name="theme-color" content="#0b0b0c" />
 <link rel="canonical" href="https://nomiaqm.com/skills/director-transitions" />
 <link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-transitions" />
 <link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/director-transitions" />
+<link rel="alternate" hreflang="ja" href="https://nomiaqm.com/ja/skills/director-transitions" />
 <link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/director-transitions" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Nomi" />
 <meta property="og:locale" content="zh_CN" />
-<meta property="og:title" content="创意转场：AI 视频导演技能｜Nomi 技能库" />
-<meta property="og:description" content="创意转场方法论。AI 视频逐条生成、帧天然对不齐，硬切会露缝——用遮挡/甩镜/入暗/匹配剪辑/物体擦过镜头等创意转场把相邻两条缝合成一气呵成，同时把转场当叙事工具用（场景切换/时间跳转/角色替换/情绪转折）。Nomi 里设计跨镜衔接、给相邻 shot 写首尾帧提示词时参考。" />
+<meta property="og:title" content="创意转场：剪和声音阶段的 AI 视频技能｜Nomi 技能库" />
+<meta property="og:description" content="创意转场：用遮挡、甩镜、入暗与匹配剪辑自然衔接相邻镜头，消除独立生成片段间的割裂感。属于「剪和声音」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。" />
 <meta property="og:url" content="https://nomiaqm.com/skills/director-transitions" />
 <meta property="og:image" content="https://nomiaqm.com/assets/library/director-transitions-1280.webp" />
 <meta property="og:image:alt" content="创意转场" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="创意转场：AI 视频导演技能｜Nomi 技能库" />
-<meta name="twitter:description" content="创意转场方法论。AI 视频逐条生成、帧天然对不齐，硬切会露缝——用遮挡/甩镜/入暗/匹配剪辑/物体擦过镜头等创意转场把相邻两条缝合成一气呵成，同时把转场当叙事工具用（场景切换/时间跳转/角色替换/情绪转折）。Nomi 里设计跨镜衔接、给相邻 shot 写首尾帧提示词时参考。" />
+<meta name="twitter:title" content="创意转场：剪和声音阶段的 AI 视频技能｜Nomi 技能库" />
+<meta name="twitter:description" content="创意转场：用遮挡、甩镜、入暗与匹配剪辑自然衔接相邻镜头，消除独立生成片段间的割裂感。属于「剪和声音」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。" />
 <meta name="twitter:image" content="https://nomiaqm.com/assets/library/director-transitions-1280.webp" />
 <meta name="twitter:image:alt" content="创意转场" />
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/director-transitions","url":"https://nomiaqm.com/skills/director-transitions","name":"创意转场：AI 视频导演技能｜Nomi 技能库","description":"创意转场方法论。AI 视频逐条生成、帧天然对不齐，硬切会露缝——用遮挡/甩镜/入暗/匹配剪辑/物体擦过镜头等创意转场把相邻两条缝合成一气呵成，同时把转场当叙事工具用（场景切换/时间跳转/角色替换/情绪转折）。Nomi 里设计跨镜衔接、给相邻 shot 写首尾帧提示词时参考。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/director-transitions-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/director-transitions#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.1","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/director-transitions#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"导演","item":"https://nomiaqm.com/skills#directing"},{"@type":"ListItem","position":4,"name":"创意转场","item":"https://nomiaqm.com/skills/director-transitions"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/director-transitions#skill","name":"创意转场","description":"创意转场方法论。AI 视频逐条生成、帧天然对不齐，硬切会露缝——用遮挡/甩镜/入暗/匹配剪辑/物体擦过镜头等创意转场把相邻两条缝合成一气呵成，同时把转场当叙事工具用（场景切换/时间跳转/角色替换/情绪转折）。Nomi 里设计跨镜衔接、给相邻 shot 写首尾帧提示词时参考。","license":"AGPL-3.0-only","codeRepository":"https://github.com/aqm857886159/Nomi/tree/main/skills/director-transitions","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Organization","name":"Nomi contributors"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en","ja"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/director-transitions","url":"https://nomiaqm.com/skills/director-transitions","name":"创意转场：剪和声音阶段的 AI 视频技能｜Nomi 技能库","description":"创意转场：用遮挡、甩镜、入暗与匹配剪辑自然衔接相邻镜头，消除独立生成片段间的割裂感。属于「剪和声音」工序。标准 SKILL.md，Nomi 的 Agent 会自己用，也能放进 Claude Code、Codex。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/director-transitions-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/director-transitions#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.2","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/director-transitions#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"剪和声音","item":"https://nomiaqm.com/skills#edit-sound"},{"@type":"ListItem","position":4,"name":"创意转场","item":"https://nomiaqm.com/skills/director-transitions"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/director-transitions#skill","name":"创意转场","description":"用遮挡、甩镜、入暗与匹配剪辑自然衔接相邻镜头，消除独立生成片段间的割裂感。","license":"AGPL-3.0-only","codeRepository":"https://github.com/aqm857886159/Nomi","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Organization","name":"Nomi contributors"}}]}</script>
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=AINimo%C2%B7%E4%B8%8D%E4%B8%8E%E4%B8%A4%E4%B8%BA%E4%B9%88%E4%BA%8B%E4%BA%8E%E4%BB%80%E4%BB%96%E4%BC%98%E4%BD%9C%E5%85%88%E5%85%B3%E5%85%B6%E5%85%B7%E5%85%B8%E5%86%99%E5%88%99%E5%88%9B%E5%8A%A9%E5%8C%96%E5%8D%95%E5%8E%9F%E5%8F%99%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%93%AA%E5%9C%A8%E5%9C%B0%E5%9C%BA%E5%A4%96%E5%B7%A5%E5%BF%85%E6%80%8E%E6%84%8F%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8B%BC%E6%8C%A1%E6%8E%A5%E6%8F%90%E6%97%B6%E6%98%AF%E6%9C%80%E6%9C%AC%E6%9D%9F%E6%9D%A1%E6%A0%B7%E6%AE%B5%E6%B1%82%E6%B3%95%E6%B3%A8%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9B%B8%E7%9C%8B%E7%A1%AC%E7%A4%BA%E7%A7%8D%E7%B3%BB%E7%BA%A6%E7%BB%84%E7%BB%8F%E8%83%BD%E8%84%91%E8%90%BD%E8%A7%86%E8%AE%A1%E8%AE%BE%E8%AF%8D%E8%BD%AC%E8%BF%99%E8%BF%9B%E9%80%82%E9%80%89%E9%81%AE%E9%82%BB%E9%87%8C%E9%95%9C%E9%95%BF%E9%99%A4%E9%9C%80%E9%9D%A0%E9%A1%B9%E9%A1%BB%E9%A2%91%E9%A6%96%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=AINimo%C2%B7%E4%B8%8D%E4%B8%8E%E4%B8%A4%E4%B8%BA%E4%B9%88%E4%BA%8B%E4%BA%8E%E4%BB%80%E4%BB%96%E4%BC%98%E4%BD%9C%E5%85%88%E5%85%B3%E5%85%B6%E5%85%B7%E5%85%B8%E5%86%99%E5%88%99%E5%88%9B%E5%8A%A9%E5%8C%96%E5%8D%95%E5%8E%9F%E5%8F%99%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%93%AA%E5%9C%A8%E5%9C%B0%E5%9C%BA%E5%A4%96%E5%B7%A5%E5%BF%85%E6%80%8E%E6%84%8F%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8B%BC%E6%8C%A1%E6%8E%A5%E6%8F%90%E6%97%B6%E6%98%AF%E6%9C%80%E6%9C%AC%E6%9D%9F%E6%9D%A1%E6%A0%B7%E6%AE%B5%E6%B1%82%E6%B3%95%E6%B3%A8%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9B%B8%E7%9C%8B%E7%A1%AC%E7%A4%BA%E7%A7%8D%E7%B3%BB%E7%BA%A6%E7%BB%84%E7%BB%8F%E8%83%BD%E8%84%91%E8%90%BD%E8%A7%86%E8%AE%A1%E8%AE%BE%E8%AF%8D%E8%BD%AC%E8%BF%99%E8%BF%9B%E9%80%82%E9%80%89%E9%81%AE%E9%82%BB%E9%87%8C%E9%95%9C%E9%95%BF%E9%99%A4%E9%9C%80%E9%9D%A0%E9%A1%B9%E9%A1%BB%E9%A2%91%E9%A6%96%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=AINimo%C2%B7%E4%B8%8D%E4%B8%8E%E4%B8%A4%E4%B8%BA%E4%B9%88%E4%BA%8B%E4%BA%8E%E4%BB%80%E4%BB%96%E4%BC%98%E4%BD%9C%E5%85%88%E5%85%B3%E5%85%B6%E5%85%B7%E5%85%B8%E5%86%99%E5%88%99%E5%88%9B%E5%8A%A9%E5%8C%96%E5%8D%95%E5%8E%9F%E5%8F%99%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%93%AA%E5%9C%A8%E5%9C%B0%E5%9C%BA%E5%A4%96%E5%B7%A5%E5%BA%8F%E5%BF%85%E6%80%8E%E6%84%8F%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8B%BC%E6%8C%A1%E6%8E%A5%E6%8F%90%E6%97%B6%E6%98%AF%E6%9C%80%E6%9C%AC%E6%9D%9F%E6%9D%A1%E6%A0%B7%E6%AE%B5%E6%B1%82%E6%B3%95%E6%B3%A8%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9B%B8%E7%9C%8B%E7%A1%AC%E7%A4%BA%E7%A7%8D%E7%B3%BB%E7%BA%A6%E7%BB%8F%E8%83%BD%E8%84%91%E8%90%BD%E8%A7%86%E8%AE%A1%E8%AE%BE%E8%AF%8D%E8%BD%AC%E8%BF%99%E8%BF%9B%E9%80%82%E9%80%89%E9%81%AE%E9%82%BB%E9%87%8C%E9%95%9C%E9%95%BF%E9%99%A4%E9%9C%80%E9%9D%A0%E9%A1%B9%E9%A1%BB%E9%A2%91%E9%A6%96%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=AINimo%C2%B7%E4%B8%8D%E4%B8%8E%E4%B8%A4%E4%B8%BA%E4%B9%88%E4%BA%8B%E4%BA%8E%E4%BB%80%E4%BB%96%E4%BC%98%E4%BD%9C%E5%85%88%E5%85%B3%E5%85%B6%E5%85%B7%E5%85%B8%E5%86%99%E5%88%99%E5%88%9B%E5%8A%A9%E5%8C%96%E5%8D%95%E5%8E%9F%E5%8F%99%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%93%AA%E5%9C%A8%E5%9C%B0%E5%9C%BA%E5%A4%96%E5%B7%A5%E5%BA%8F%E5%BF%85%E6%80%8E%E6%84%8F%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8B%BC%E6%8C%A1%E6%8E%A5%E6%8F%90%E6%97%B6%E6%98%AF%E6%9C%80%E6%9C%AC%E6%9D%9F%E6%9D%A1%E6%A0%B7%E6%AE%B5%E6%B1%82%E6%B3%95%E6%B3%A8%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9B%B8%E7%9C%8B%E7%A1%AC%E7%A4%BA%E7%A7%8D%E7%B3%BB%E7%BA%A6%E7%BB%8F%E8%83%BD%E8%84%91%E8%90%BD%E8%A7%86%E8%AE%A1%E8%AE%BE%E8%AF%8D%E8%BD%AC%E8%BF%99%E8%BF%9B%E9%80%82%E9%80%89%E9%81%AE%E9%82%BB%E9%87%8C%E9%95%9C%E9%95%BF%E9%99%A4%E9%9C%80%E9%9D%A0%E9%A1%B9%E9%A1%BB%E9%A2%91%E9%A6%96%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%9A" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -556,6 +557,66 @@ body.mp-lock { overflow: hidden; }
   .mp-band-inner { padding-inline: 20px; }
   .mp-sources { padding-inline: 20px; }
 }
+
+.group-anchors a.is-active { border-color: var(--ink); background: var(--ink); color: var(--ground); font-weight: 600; }
+.group-anchors a.is-active span { color: var(--ground); }
+.skill-stage-bar { position: sticky; top: var(--header-stuck); z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 12px; }
+.skill-stage-bar .group-anchors { margin-top: 0; }
+.stage-count { font-family: var(--font-mono, var(--font-ui)); font-size: 15px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.stage-intro { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); line-height: 1.6; max-width: 48em; }
+.prompt-explain { margin: 0 0 10px; font-size: 15px; color: var(--ink-2); line-height: 1.65; }
+.skill-lang-links { margin-top: 14px; font-size: 15px; }
+
+.card-grid[data-folded="true"] > .lib-card:nth-child(n+7) { display: none; }
+.stage-more-wrap { margin-top: 24px; }
+.stage-more { min-height: 44px; padding-inline: 22px; transition: border-color .16s ease, color .16s ease, transform .1s ease; }
+.stage-more:active { transform: scale(0.98); }
+
+/* 技能页「里面的资料」：左侧吸顶分组目录（手机端收成下拉），右侧正文与文档页同宽同字号（760px / 17px）。 */
+.skill-refs { padding-block: 44px; border-top: 1px solid var(--line); }
+.ref-mobile-bar { display: none; margin-top: 18px; min-width: 0; max-width: 100%; }
+.ref-select { display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper); color: var(--ink); font: 500 15px/1.4 var(--font-ui); text-overflow: ellipsis; }
+.ref-reader { margin-top: 24px; display: grid; grid-template-columns: 272px minmax(0, 760px); gap: 40px; align-items: start; justify-content: start; }
+.ref-toc { position: sticky; top: calc(var(--header-stuck) + 16px); max-height: calc(100vh - var(--header-stuck) - 40px); overflow-y: auto; padding-right: 12px; border-right: 1px solid var(--line); }
+.ref-group + .ref-group { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.ref-group-title { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--ink); line-height: 1.4; }
+.ref-toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ref-toc li { scroll-margin-top: calc(var(--header-stuck) + 16px); }
+.ref-toc-link { display: block; padding: 7px 10px; border-radius: 8px; font-size: 14px; line-height: 1.45; color: var(--ink-3); text-decoration: none; overflow-wrap: anywhere; transition: background .15s ease, color .15s ease; }
+.ref-toc-link:hover { color: var(--ink); background: var(--line-soft); }
+.ref-toc-link.is-active { color: var(--ink); background: var(--paper); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+.ref-pane { min-width: 0; max-width: 760px; scroll-margin-top: calc(var(--header-stuck) + 16px); }
+.ref-pane-head { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ref-pane-title { margin: 0; font-size: clamp(22px, 2.4vw, 28px); line-height: 1.3; color: var(--ink); }
+.skill-refs-single .ref-pane-title { margin-top: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ref-lang-tag { display: inline-block; margin: 14px 0 0; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.ref-pane-body { margin-top: 20px; overflow-wrap: break-word; }
+.ref-pane-body[aria-busy="true"] { opacity: 0.55; transition: opacity .15s ease; }
+.ref-code-link { text-decoration: none; }
+.ref-code-link code { color: var(--accent); border-bottom: 1px dashed rgba(125, 180, 255, 0.45); transition: background .15s ease; }
+.ref-code-link:hover code { background: var(--accent-soft); }
+@media (max-width: 960px) {
+  .ref-mobile-bar { display: block; }
+  .ref-reader { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 18px; }
+  .ref-toc { display: none; }
+}
+@media (max-width: 760px) {
+  .ref-pane-body { font-size: 16px; }
+  .ref-pane-body table td, .ref-pane-body table th { min-width: 14em; }
+}
+
+@media (max-width: 480px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .site-header .nav { padding-inline: 10px; }
+  .site-header .nav, .nav-actions { gap: 5px; }
+  .nav-actions .button.small, .menu-toggle { padding-inline: 7px; }
+}
 </style>
 </head>
 <body class="page-skills">
@@ -573,7 +634,7 @@ body.mp-lock { overflow: hidden; }
       <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
     </div>
     <div class="nav-actions" data-board="topbar.actions">
-      <a class="locale" href="/en/skills/director-transitions" data-locale-choice="en" aria-label="切换到英文">EN</a>
+      <a class="locale" href="/en/skills/director-transitions" data-locale-choice="en" aria-label="切换到英文">EN</a> <a class="locale" href="/ja/skills/director-transitions" data-locale-choice="ja" aria-label="日本語に切り替える">日本語</a>
       <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
@@ -582,10 +643,10 @@ body.mp-lock { overflow: hidden; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">创意转场</span></li></ol></nav>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#edit-sound">剪和声音</a></li><li><span aria-current="page">创意转场</span></li></ol></nav>
     <h1 class="display lib-title"><span>创意转场</span></h1>
-    <p class="lede">创意转场方法论。AI 视频逐条生成、帧天然对不齐，硬切会露缝——用遮挡/甩镜/入暗/匹配剪辑/物体擦过镜头等创意转场把相邻两条缝合成一气呵成，同时把转场当叙事工具用（场景切换/时间跳转/角色替换/情绪转折）。Nomi 里设计跨镜衔接、给相邻 shot 写首尾帧提示词时参考。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <p class="lede">用遮挡、甩镜、入暗与匹配剪辑自然衔接相邻镜头，消除独立生成片段间的割裂感。</p>
+    <ul class="chips hero-chips"><li>工序：剪和声音</li><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">下载 Nomi</a>
     </div>
@@ -801,23 +862,63 @@ body.mp-lock { overflow: hidden; }
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-transitions" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  
   
 </aside>
     </div>
   </div>
 </section>
+
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同工序的其他技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字 · 图片 · 视频</p>
-  <a class="card-frame" href="/skills/camera-previs-guide">
-    <div class="card-media"><img src="/assets/library/camera-previs-guide-640.webp" alt="运镜与灰模预演指南" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <a class="card-frame" href="/skills/director-beat-edit-kit">
+    <div class="card-media"><img src="/assets/library/director-beat-edit-kit-640.webp" alt="导演节拍与剪辑模板包" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>运镜与灰模预演指南</h3>
+      <h3>导演节拍与剪辑模板包</h3>
       
-      <p class="card-text">纯 Markdown 运镜控制与 3D 灰模预演方法论：137 张模板目录、提示词解剖学、静帧 QA、失败阶梯与机位物理规则（不含大体积视频）。</p>
+      <p class="card-text">导演与剪辑全套参考模板：节拍表、分镜表、时间轴规划、20 种导演风格与成片自查。</p>
+      
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/director-sound">
+    <div class="card-media"><img src="/assets/library/director-sound-640.webp" alt="声音设计" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>声音设计</h3>
+      
+      <p class="card-text">规划环境音、音效、配乐情绪与留白，供时间轴后期配音与混音参考。</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/director-style-otomo-wright">
+    <div class="card-media"><img src="/assets/library/director-style-otomo-wright-640.webp" alt="动作剪辑风格" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>动作剪辑风格</h3>
+      
+      <p class="card-text">结合利落动作运镜与踩点剪辑节奏，打造时髦明快的动作与轻喜视觉质感。</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">视频</p>
+  <a class="card-frame" href="/skills/effect-camera-01">
+    <div class="card-media"><img src="/assets/library/effect-camera-01-640.webp" alt="空镜转场" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>空镜转场</h3>
+      
+      <p class="card-text">用无人空镜缓慢平移并停顿，借同色调自然过渡到下一场戏。</p>
       
       <p class="card-meta">MIT</p>
     </div>
@@ -825,66 +926,27 @@ body.mp-lock { overflow: hidden; }
 </article>
 <article class="lib-card linked">
   <p class="node-title">视频</p>
-  <a class="card-frame" href="/skills/director-3dbox">
-    
+  <a class="card-frame" href="/skills/effect-camera-22">
+    <div class="card-media"><img src="/assets/library/effect-camera-22-640.webp" alt="蒙太奇剪辑" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>3D-BOX 预演</h3>
+      <h3>蒙太奇剪辑</h3>
       
-      <p class="card-text">一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/director-action">
-    <div class="card-media"><img src="/assets/library/director-action-640.webp" alt="动作编排" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>动作编排</h3>
-      
-      <p class="card-text">非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/director-art-design">
-    <div class="card-media"><img src="/assets/library/director-art-design-640.webp" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>服化道设计</h3>
-      
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景/道具参考卡写生图 prompt 时参考。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字 · 图片 · 视频</p>
-  <a class="card-frame" href="/skills/director-beat-edit-kit">
-    <div class="card-media"><img src="/assets/library/director-beat-edit-kit-640.webp" alt="导演节拍与剪辑模板包" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>导演节拍与剪辑模板包</h3>
-      
-      <p class="card-text">纯 Markdown 导演与预演模板：节拍表、导演书、分镜表、关键帧、剪辑时间轴、20 位导演风格透镜与故障诊断手册。</p>
+      <p class="card-text">用短促快切串联多个相关动作片段，几秒内浓缩时间跨度或情绪升级。</p>
       
       <p class="card-meta">MIT</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/director-cinematography">
-    <div class="card-media"><img src="/assets/library/director-cinematography-640.webp" alt="镜头语言" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <p class="node-title">视频</p>
+  <a class="card-frame" href="/skills/effect-camera-23">
+    <div class="card-media"><img src="/assets/library/effect-camera-23-640.webp" alt="叠化转场" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>镜头语言</h3>
+      <h3>叠化转场</h3>
       
-      <p class="card-text">镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。</p>
+      <p class="card-text">前一镜淡出、后一镜同步淡入叠加过渡，柔化时间流逝或记忆切换。</p>
       
-      <p class="card-meta">AGPL-3.0-only</p>
+      <p class="card-meta">MIT</p>
     </div>
   </a>
 </article></div>
@@ -912,23 +974,23 @@ body.mp-lock { overflow: hidden; }
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>
     <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">AGPL-3.0 开源</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/en/skills/director-transitions" data-locale-choice="en">English</a>
+    <a href="/en/skills/director-transitions" data-locale-choice="en">English</a> <a href="/ja/skills/director-transitions" data-locale-choice="ja">日本語</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title" tabindex="-1"><span class="when-choosing">选择适合这台电脑的版本</span><span class="when-started">安装包开始下载了</span></strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>下错了？换一个版本</summary><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div></details><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>下错了？换一个版本</summary><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 13+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 13+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div></details><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">macOS 第一次打开</strong>
   <p>安装包没有苹果签名，请只从本页或 Nomi 的 GitHub 下载。</p>
-  <ol><li>打开下载好的 DMG，把 Nomi 拖到“应用程序”。</li><li>打开 Nomi。被系统拦下就关掉提示，别点“移到废纸篓”。</li><li>到“系统设置 → 隐私与安全性”往下找，点“仍要打开”（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
+  <ol><li>打开下载好的 DMG，把 Nomi 拖到“应用程序”。</li><li>打开 Nomi。被系统拦下就关掉提示，别点“移到废纸篓”。</li><li>到“系统设置 → 隐私与安全性”往下找，点“仍要打开”。</li></ol>
   <p>提示“已损坏”时：确认包来自官方链接，在“终端”运行</p>
   <div class="mac-install-copy"><code class="mac-install-command" id="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code><button class="copy-button" type="button" data-copy="mac-install-command"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 13+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 13+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">macOS 第一次打开</strong>
   <p>安装包没有苹果签名，请只从本页或 Nomi 的 GitHub 下载。</p>
-  <ol><li>打开下载好的 DMG，把 Nomi 拖到“应用程序”。</li><li>打开 Nomi。被系统拦下就关掉提示，别点“移到废纸篓”。</li><li>到“系统设置 → 隐私与安全性”往下找，点“仍要打开”（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
+  <ol><li>打开下载好的 DMG，把 Nomi 拖到“应用程序”。</li><li>打开 Nomi。被系统拦下就关掉提示，别点“移到废纸篓”。</li><li>到“系统设置 → 隐私与安全性”往下找，点“仍要打开”。</li></ol>
   <p>提示“已损坏”时：确认包来自官方链接，在“终端”运行</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
 </section></div></section></noscript>

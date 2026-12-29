@@ -75,18 +75,22 @@ export function findAttributionProblems({ data, pages }) {
 
   for (const item of data.library) {
     if (item.license === 'AGPL-3.0-only' || !VETTED_LICENSES.has(item.license)) continue
-    const route = item.kind === 'skill' ? libraryPaths.skill(item.name) : libraryPaths.effectGroup(item.groupId)
-    for (const locale of LOCALES) {
-      checkPage({
-        pages,
-        pagePath: outputPathFromRoute(localizedPath(locale, route)),
-        label: `${item.kind === 'skill' ? '技能' : '效果'} ${item.name}（${locale}）`,
-        sourceUrl: item.source.url,
-        author: item.source.author,
-        license: item.license,
-        licenseText: item.licenseText,
-        problems,
-      })
+    const routes = item.kind === 'skill'
+      ? [libraryPaths.skill(item.name)]
+      : [libraryPaths.effectGroup(item.groupId), libraryPaths.skill(item.name)]
+    for (const route of routes) {
+      for (const locale of LOCALES) {
+        checkPage({
+          pages,
+          pagePath: outputPathFromRoute(localizedPath(locale, route)),
+          label: `${item.kind === 'skill' ? '技能' : '效果'} ${item.name}（${locale}）`,
+          sourceUrl: item.source.url,
+          author: item.source.author,
+          license: item.license,
+          licenseText: item.licenseText,
+          problems,
+        })
+      }
     }
   }
 

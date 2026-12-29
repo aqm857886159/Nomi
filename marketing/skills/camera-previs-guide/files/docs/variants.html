@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>The variants: every way a previs was sent to Seedance · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/docs/variants" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-20">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>The variants: every way a previs was sent to Seedance</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-20" data-ref-lang="en" data-ref-title="The variants: every way a previs was sent to Seedance"><p>A &quot;variant&quot; is what the previs looks like when it goes into Seedance, as a video or as a sheet of frames. Thirteen are listed, and 11 of them were sent to Seedance. One is the default (the pill video), one is the fallback (the drawn sheet with no scenery) and one is a special case (camera only). The rest are on the failure ladder (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/failure-ladder" data-ref-id="资料-8"><code>docs/failure-ladder.md</code></a>).</p>
+<p>Clips are in <code>release-media/&lt;ID&gt;/</code> (release download) or <code>gallery/media/&lt;ID&gt;/</code>. Engine files start with <code>engine/</code>. The four moves shown in every look are ACT01 bullet-time orbit, CAM06 orbit, ONE01 crane to follow to whip, and SC07 alley fight (<code>release-media/&lt;ID&gt;/looks/</code>). Stand-ins are defined in <code>docs/engine.md</code>, section 11.</p>
+<h2 id="table">Table</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Variant</th>
+<th>Render flag</th>
+<th>What it keeps</th>
+<th>What it loses or leaks</th>
+<th>When to use</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>Pill video</strong> (the default)</td>
+<td><code>--boxes</code>, with <code>--no-scenery</code> for object shots</td>
+<td>exact camera, cuts, clock, spot, size, facing</td>
+<td>needs the three realism lines in the prompt</td>
+<td>any shot where the cut must land on a frame</td>
+<td>the method; 9 of 9 cuts on the 30 s film; 53 of 54 templates passed (measured on the author&#39;s runs, not included)</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Pin video</strong></td>
+<td>same, current stand-in</td>
+<td>as 1, with a person-sized read</td>
+<td>none found</td>
+<td>every new clip</td>
+<td>replaces the fitted capsule</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Clay mannequin video</td>
+<td>none (the old default)</td>
+<td>camera, cuts, timing</td>
+<td>copies stiff body motion, set shapes, specks</td>
+<td>do not use for people</td>
+<td>robotic motion; replaced</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Clay video plus photo</td>
+<td>none</td>
+<td>adds the face and a real place</td>
+<td>motion still stiff</td>
+<td>do not use</td>
+<td>fixes the face only</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Plain tall boxes</td>
+<td>none</td>
+<td>placement</td>
+<td>never sent; rejected on sight as too like set crates</td>
+<td>do not use</td>
+<td>design rejection, not a measured result</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Striped box with a black facing bar</td>
+<td>none</td>
+<td>placement, facing</td>
+<td>never sent; rejected on sight as unexplained</td>
+<td>do not use</td>
+<td>replaced by the white dot</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Ghost silhouette video</td>
+<td><code>--ghost</code></td>
+<td>places, size, timing</td>
+<td>the silhouette keeps the pose, so motion is preserved; one copyright rejection that passed on retry</td>
+<td>do not use</td>
+<td>judged a good balance at first, rejected after the pill tests</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>Camera-only plate</strong></td>
+<td><code>--plate</code></td>
+<td>the freest, most natural movement</td>
+<td>the subject lands in the wrong place</td>
+<td>only when the subject&#39;s spot does not matter</td>
+<td>usable, a little unpredictable</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Pencil on the figures, video</td>
+<td><code>--pencil</code></td>
+<td>camera</td>
+<td>stiff joints still copied</td>
+<td>do not use</td>
+<td>no fix</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Whole-frame ink video</td>
+<td><code>--storyboard</code></td>
+<td>camera equal to the clay video</td>
+<td>unclothed outlines in a fight were blocked as NSFW</td>
+<td>no</td>
+<td>option, rarely</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Ink sheet with scenery</td>
+<td><code>--storyboard --boxes</code></td>
+<td>look and angles</td>
+<td>traces drawn trees as cones</td>
+<td>no</td>
+<td>rejected</td>
+</tr>
+<tr>
+<td>12</td>
+<td><strong>Ink sheet with no scenery</strong></td>
+<td><code>--storyboard --boxes</code>, scenery tagged <code>dressing</code></td>
+<td>angles, people, look, story; cheaper</td>
+<td>no clock: cuts drift 0.2 to 0.8 s</td>
+<td>free interpretation, rough 3D, lower cost</td>
+<td>the sheet route; scenery is what the model copies</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Clay frame sheet (6, 9 or 12 frames)</td>
+<td>stills of the clay render</td>
+<td>loose arc of the move</td>
+<td>copies clay look, cones, specks as snow</td>
+<td>do not use</td>
+<td>copies the clay look</td>
+</tr>
+</tbody></table>
+<p>Also tried and not on the list: a hand-redrawn storyboard made with an image model (best-looking poses, no camera move), an edge-traced sheet (blobs), the 4-panel environment sheet (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-words-beat-a-specific-video" data-ref-id="资料-27"><code>docs/why/why-words-beat-a-specific-video.md</code></a>).</p>
+<h2 id="the-details-that-matter-for-each">The details that matter for each</h2>
+<p><strong>Pill video.</strong> <code>engine/cinematic/tools/render-pill.sh &lt;ID&gt;</code> renders with <code>--boxes --clean --subframes 5 --scale 0.6667</code> and crops to 1280 x 534 at 24 fps, no sound (<code>crop=1280:534</code>, centred, which is the same as <code>crop=1280:534:0:93</code>). The first gallery clips were rendered with <code>--no-blur</code> instead of sub-frames. Check that no black row is left at the top after the crop. Keep references under 29 s (the earlier hosted API used in the original tests refused exactly 30.00 s). The pills carry fixed colours, so prompts can name them. See <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-capsules" data-ref-id="资料-21"><code>docs/why/why-capsules.md</code></a>.</p>
+<p><strong>Pin.</strong> A small striped head with a dot on a shoulder-width striped body, body width capped at 0.5 m and depth at 0.34 m. Re-render every blockout after a stand-in change: do not reuse an old dome (capsule) clip for a close shot. The motion-blur sub-frames swap in the pin too; before that was fixed the mannequin showed in the blend frames.</p>
+<p><strong>Camera-only plate.</strong> Camera-only clips gave the best movement and realism of all the video tries, and the subjects landed in the wrong places. In the bullet-time plate the jump started early, in the air at 1 s while the clay figure was still crouched. In the orbit plate the person was bigger and further right at 3.5 s. Use it only when the subject&#39;s spot does not matter. The clips are <code>release-media/CAM06-Orbit/plate.mp4</code> (the empty previs) and <code>plate-made.mp4</code> (what it made), and the same for ACT01 and SC07.</p>
+<p><strong>Ink sheet with no scenery: the recipe.</strong></p>
+<ul>
+<li>Render: <code>--storyboard --boxes</code>. Ink line on white paper. No scenery (trees, rocks, bushes, lamps and benches are tagged <code>dressing</code> and left out). No rendered shadows. No colour wash. Ground, the structures the action uses and the pills stay.</li>
+<li>Each person is a pill filled with its own colour and stripes, a full black outline of its own (without it two overlapping pills merge into one colour), and a drawn face circle that shows only when the camera is in front. A pill in front of the lens still gets its colour, and stays drawn even when the camera sits inside it. In a dark room the colour test uses relative strength.</li>
+<li>Props get a flat label colour, not stripes (case orange, drone cyan), and the prompt maps &quot;the orange shape&quot; to the real object.</li>
+<li>Layout: 12 panels for a single shot, cut 3 across by 4 down so the aspect is 1.77. Aspect must stay between 0.40 and 2.50. A first 4 x 3 sheet of 2590 x 825 (aspect 3.14) was refused by the earlier hosted API used in the original tests. For the 30 s film the sheet had 30 panels, 3 per shot (start, middle, end), one row per shot, 3880 x 5450, aspect 0.71.</li>
+<li>The face photo is always attached.</li>
+<li>The prompt opens with the real place, says the drawing shows only where the camera is and where people stand, names every drawn shape as its real object, writes each panel as real footage, and reads left to right, top to bottom.</li>
+<li>Builder: <code>tools/seedance/drawn_batch.py</code> (repo level).</li>
+</ul>
+<p><strong>Pencil, ink and ghost as video.</strong> All three followed the camera as well as the clay video did and copied the body motion just as much. The gallery shows each next to what it made.</p>
+<h2 id="what-each-look-made-on-the-four-moves">What each look made, on the four moves</h2>
+<p>Shown on the gallery&#39;s &quot;Sketches&quot; cards. Present means the folder <code>release-media/&lt;ID&gt;/looks/</code> has the input and the result.</p>
+<table>
+<thead>
+<tr>
+<th>Look</th>
+<th>ACT01</th>
+<th>CAM06</th>
+<th>ONE01</th>
+<th>SC07</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>pills (main card)</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>ink video</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no (blocked)</td>
+</tr>
+<tr>
+<td>ink sheet</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>pencil video and sheet</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>ghost</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>empty plate</td>
+<td>yes</td>
+<td>no (own camera-only card)</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>clay video, 6-frame and 12-frame sheets</td>
+<td>yes</td>
+<td>yes</td>
+<td>video and sheet</td>
+<td>video and sheet</td>
+</tr>
+<tr>
+<td>hand-drawn storyboard</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>pill (<code>boxes</code>) look</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+</tbody></table>
+<p>Plain boxes and the black bar have no row because nothing was sent.</p>
+<h2 id="contact-sheets">Contact sheets</h2>
+<p>Two things are called a contact sheet. The review sheet (12 panels, labelled with shot, lens and move) is for people and was never sent. The sheet that was sent to the model is the plain drawn sheet (30 panels for the 30 s film). The gallery shows the sent file wherever one exists.</p>
+<h2 id="cost-of-the-two-main-routes">Cost of the two main routes</h2>
+<p>A video bills input plus output seconds. A sheet bills output seconds only. A 7 s draft is 1,021 credits from video and 855 from a sheet. A 30 s draft is 4,228 and 3,544. Details are in <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-video-first-sheet-second" data-ref-id="资料-26"><code>docs/why/why-video-first-sheet-second.md</code></a>.</p>
+<h2 id="run-it">Run it</h2>
+<p>From the ink and pill clips of a template to a 12 or 30 panel sheet: <code>tools/seedance/drawn_batch.py</code> (the commands for CAM06-Orbit are in <code>tools/seedance/README.md</code>, &quot;Sketch sheet&quot;). It refuses a sheet whose aspect is outside 0.40 to 2.50. The builders <code>tools/seedance/lean_v3.py</code> and <code>gallery_v4.py</code> and the gates <code>qa3.py</code> and <code>qa4.py</code> take a template id and a scene JSON.</p>
+</article>
+</main>
+</body>
+</html>

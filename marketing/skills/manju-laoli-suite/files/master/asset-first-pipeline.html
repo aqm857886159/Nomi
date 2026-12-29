@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>AI 短剧全流程 Asset-First 六阶段生产管线 (Asset-First Pipeline) · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/master/asset-first-pipeline" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-91">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>AI 短剧全流程 Asset-First 六阶段生产管线 (Asset-First Pipeline)</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-91" data-ref-lang="zh-CN" data-ref-title="AI 短剧全流程 Asset-First 六阶段生产管线 (Asset-First Pipeline)"><blockquote>
+<p>⭐ <strong>全局总控流程（★权威）</strong>：本文件定义本 skill 从立项到成片的<strong>唯一生产顺序</strong>。所有模块（剧本/资产/分镜/渲染/质检）都挂载在这六阶段上，禁止跳步。</p>
+<p>⚠️ <strong>两条正交轴，别混谈</strong>：本文件管 <strong>A 轴（任务复杂度 → 走不走资产链）</strong>；<strong>图在不在手里（M0/M1/M2 素材形态）</strong> 由 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a>（★权威）管——<strong>两者正交</strong>，A 轴判不清按 A3 处理，<strong>M 轴按用户实际条件处理，不取最高档</strong>。</p>
+<p>🔗 联动：<strong>素材形态与门禁改判 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a>（★权威，本文件所有门禁的判定细则以它为准）</strong>；画幅/风格/平台锁定 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>aspect-ratio-adaptation.md</code></a>；剧本门控 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/screenplay-gate-engine" data-ref-id="资料-121"><code>screenplay-gate-engine.md</code></a>；资产图执行 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/character-lineage-and-sheets" data-ref-id="资料-98"><code>character-lineage-and-sheets.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/production-ledger-handbook" data-ref-id="资料-117"><code>production-ledger-handbook.md</code></a>；分镜 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>blocking-direction.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/spatial-topview-camera" data-ref-id="资料-126"><code>spatial-topview-camera.md</code></a> / <code>sd-combat-engine</code>；渲染 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/seedance-render-engine" data-ref-id="资料-122"><code>seedance-render-engine.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a>；质检 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>quality-gate-review.md</code></a>。</p>
+</blockquote>
+<hr>
+<h2 id="〇-核心原则-铁律">〇、 核心原则（铁律）</h2>
+<ol>
+<li><strong>生产顺序先于一切</strong>：P0 立项锁定 → P1 剧本门控 → P2 数字资产包 → P3 空间调度+分镜 → P4 投喂生成 → P5 质检，<strong>禁止跳步、禁止倒序</strong>；</li>
+<li><strong>默认只出提示词，不直接出图（用户确认 · 最高优先级）</strong>：本管线默认交付 = 出图提示词/文档，<strong>不调用出图工具直接生成图片</strong>（含角色 4 View、场景母版、道具图、分镜关键帧/首帧图）。只有用户<strong>明确逐次下发出图口令</strong>（&quot;出图/生成图片/跑图&quot;）才执行；执行仍须先过下方门禁 1（资产清单确认）+ 门禁 2（分批逐批确认），禁止把&quot;开始 P2 资产出图&quot;当默认动作；</li>
+<li><strong>图在哪儿，决定门禁怎么判（与第 2 条配对）</strong>：本包<strong>不持有图</strong>——图由用户在外部平台自行生成并持有。因此「资产」的合格形态<strong>分三级</strong>：<strong>M0 纯提示词</strong>（不写图号）/ <strong>M1 编号占位</strong>（写 <code>图N</code> + 必附《素材接线单》，<strong>默认</strong>）/ <strong>M2 已入库</strong>（用户交回、登记图册）。<strong>每次交付首行必须声明当前形态</strong>。判定细则与门禁改判表见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a>（★权威）；</li>
+<li><strong>&quot;名字+装扮&quot;是否算资产，按形态定</strong>：<strong>M2</strong> 下资产 = 可直接投喂的资产参考图（角色 4 View / 场景资产图 / 道具图），文字描述只是索引标签；<strong>M1</strong> 下资产 = <strong>编号 + 用途 + 外观要素档案 + 接线单一行</strong>；<strong>M0</strong> 下资产 = <strong>外观档案复述块本身</strong>（文字即资产）。<strong>三种形态都算&quot;有资产&quot;，不存在&quot;M0 就等于没资产&quot;</strong>；</li>
+<li><strong>无图不进分镜 → 改判为条件门</strong>：分镜引用的锚点必须有<strong>对应物</strong>，但&quot;对应物&quot;按形态定义——M2 指向已锁定资产图；<strong>M1 指向已登记的图号（在接线单/素材映射表内）</strong>；<strong>M0 指向已写出的文字档案</strong>。<strong>&quot;没有图&quot;本身永不构成阻断理由</strong>（原&quot;无图不进分镜&quot;绝对门已废止）；</li>
+<li><strong>不索要 · 不阻塞 · 不假装 · 要声明</strong>：禁止索要图片作为继续流程的条件；禁止因缺图阻断任何阶段；<strong>禁止写不存在的图号、禁止声称&quot;与资产图册一致/已核验&quot;而实际从未见过图</strong>；每次交付首行声明形态。详见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a> §五；</li>
+<li><strong>画幅、风格、平台在 P0 一次锁定</strong>，全流程沿用（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>aspect-ratio-adaptation.md</code></a>）；</li>
+<li><strong>分批出图 + 逐批确认</strong>（<strong>仅用户下发出图口令后适用</strong>）：资产不一次性堆砌，按 角色→场景→道具 分批产出，每批锁定后才进下一批；</li>
+<li><strong>资产依赖分级（A0~A3 · A 轴）</strong>：Asset-First 能力全保留，但按任务复杂度触发——<strong>A0</strong> 纯文字/单镜/无角色一致性要求：不强制资产链，文字描述可直投（禁用图号即不受门禁 3/4 约束）；<strong>A1</strong> 单角色单镜：资产可选（有参考图更稳）；<strong>A2</strong> 跨镜角色/场景一致性：启用相关角色/场景资产；<strong>A3</strong> 多人/多场景/连续剧集/高一致性项目：完整执行六阶段（默认档）。<strong>判定不清按 A3 处理（宁全勿缺）</strong>。</li>
+</ol>
+<hr>
+<h2 id="一-六阶段总览">一、 六阶段总览</h2>
+<pre><code class="language-text">P0 立项锁定（画幅 / 风格 / 平台 / 时长）+ ★素材形态初判（M0/M1/M2，默认 M1）
+  ↓
+P1 剧本五阶门控（前提 → 结构 → 节拍 → 实体 → 专业剧本页）
+  ↓
+P2 【数字资产包】（本 skill 核心阶段 · 按 M 形态分流）
+  ├─ 2a 实体提取：从剧本自动提取全部 角色(CHR)/场景(SCN)/道具(PRP)/声音(AUD)
+  ├─ 2b 资产清单：全量编码 + 16项五官 + 6项材质 + 亲缘推导表(T1→T2→T3) + 用户确认无遗漏
+  ├─ 2c 出图/出词（★按形态分流）
+  │     M0 → 产出「外观档案复述块」供各段复用（不写图号）
+  │     M1 → 产出「出图提示词（用户外部跑图）+ 图号编号 + 《素材接线单》」（默认）
+  │     M2 → 分批出图：①角色 4 View 资产板 ②场景资产图 ③道具图，每批确认锁定
+  └─ 2d 交付《资产图册》（★按形态降级）
+        M0 → 《外观档案册》（无图，纯文字档案）
+        M1 → 《资产编号册 + 素材接线单》（编号 + 用途 + 外观要素 + 该挂哪张）
+        M2 → 《资产图册》（附资产参考图，单一事实源）
+  ↓
+P3 空间调度 + 分镜（锚点按形态指向：M0 文字档案 / M1 已登记图号 / M2 已锁定资产图；CAM1~4 / 180°轴线）
+  ↓
+P4 投喂生成（Seedance 2.6 / 2.5 / 2.0 强制二选一，每单元 ≤15s，三层解耦提示词）
+  ↓
+P5 质检（P0/P1/P2 + 一致性：M2 可比图像；**M0/M1 改判为&quot;与文字档案一致&quot;**；**修改稿另须跑改动后三步复验并附《改动复验报告》，见门禁 6**）
+</code></pre>
+<hr>
+<h2 id="二-p2-数字资产包执行细则">二、 P2 数字资产包执行细则</h2>
+<h3 id="2a-实体提取-从剧本自动派生">2a 实体提取（从剧本自动派生）</h3>
+<ul>
+<li>扫描定稿剧本，提取全部<strong>有跨镜复用</strong>的实体：<ul>
+<li>角色 CHR：A（核心）/ B（常驻）/ C（群众，仅需文字描述）；</li>
+<li>场景 SCN：核心场景（多集出现 / 关键打斗 / 重场戏）必须建档；一次性过场场景可仅文字；</li>
+<li>道具 PRP：剧情关键物证 / 多镜出现 / 有防穿模风险的道具必须建档；</li>
+<li>声音 AUD：OS / 对白 / SFX / BGM 四类，进产出册声音资产表。</li>
+</ul>
+</li>
+<li><strong>判定标准</strong>：该实体是否在 2 个以上镜头/场景出现，或在后续剧情中复用 → 是则建档（<strong>M0 建文字档 / M1 建编号档 / M2 建图档</strong>）。</li>
+</ul>
+<h3 id="2b-建档清单-用户确认门禁-1">2b 建档清单（用户确认门禁 1）</h3>
+<ul>
+<li>输出《完整资产清单》：所有实体编码 + 角色 16 项五官 + 6 项材质 + 亲缘推导表（T1→T2→T3 骨相继承 40%~60%）+ 场景空间属性 + 道具特征；</li>
+<li><strong>必须让用户确认&quot;无遗漏、无错位&quot;后才进入 2c</strong>；</li>
+<li>⚠️ <strong>本步与出图无关</strong>：清单是<strong>文字/编号层</strong>的确认，<strong>不要求用户此时提供任何图片</strong>（原&quot;未确认禁出图&quot;在 M0/M1 下改判为&quot;未确认禁进入 2c 建档&quot;）。</li>
+</ul>
+<h3 id="2c-出图-出词-按-m-形态分流-每批确认门禁-2">2c 出图 / 出词（按 M 形态分流 · 每批确认门禁 2）</h3>
+<table>
+<thead>
+<tr>
+<th>形态</th>
+<th>本步产出</th>
+<th>门禁 2 判定</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>M0</strong></td>
+<td><strong>外观档案复述块</strong>（发/服装/体态/年龄感/标志物五要素，供各段直接复用）+ 场景坐标系与 <code>SET_STATE</code> 登记</td>
+<td>复述块是否<strong>五要素齐全</strong>（缺项 → 回补）</td>
+</tr>
+<tr>
+<td><strong>M1</strong>（默认）</td>
+<td><strong>出图提示词</strong>（用户拿去外部平台跑图）+ <strong>图号编号</strong> + <strong>《素材接线单》</strong></td>
+<td>每个图号是否有接线单行 + &quot;只控制什么/不控制什么&quot;是否写全</td>
+</tr>
+<tr>
+<td><strong>M2</strong></td>
+<td>①角色（A/B 级 4 View 资产板）②场景（核心场景资产图）③道具（关键道具图），每批确认锁定</td>
+<td>分批资产图是否全部锁定</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>⚠️ <strong>M0 / M1 下不存在&quot;分批出图&quot;</strong>——本包不出图，用户也不把图交回，<strong>禁止以&quot;资产图未锁定&quot;为由卡住 P3</strong>。</p>
+</blockquote>
+<h3 id="2d-交付台账-按形态降级命名-禁止混称">2d 交付台账（★按形态降级命名，禁止混称）</h3>
+<ul>
+<li><strong>M0</strong> → 产 <code>《[剧名]_外观档案册.md</code>：每条 CHR / SCN / PRP 附<strong>外观档案复述块 + 场景坐标系 + 状态变体</strong>，<strong>不含任何图号</strong>；</li>
+<li><strong>M1</strong>（默认）→ 产 <code>《[剧名]_资产编号册.md</code> + 《素材接线单`：每条附<strong>编号 + 用途 + 外观要素 + 该挂哪张 + 只控制什么/不控制什么</strong>；<strong>接线单是交付必备件</strong>；</li>
+<li><strong>M2</strong> → 产 <code>《[剧名]_资产图册.md</code>：CHR / SCN / PRP 全部附<strong>资产参考图</strong> + 短锚点，成为 P3/P4 唯一权威事实来源（Single Source of Truth）；</li>
+<li><strong>三种交付物共同点</strong>：都是 P3/P4 的权威依据——<strong>&quot;有依据&quot;不等于&quot;必须是有图的依据&quot;</strong>。命名<strong>不得混称</strong>（M0/M1 稿里写成《资产图册》即为形态违约）。</li>
+</ul>
+<hr>
+<h2 id="三-门禁与确认点">三、 门禁与确认点</h2>
+<blockquote>
+<p>⚠️ <strong>门禁按素材形态改判</strong>：下表是<strong>速查版</strong>；<strong>逐形态的完整判定细则以 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a> §二 为准</strong>（本表与它冲突时以它为准）。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>门禁</th>
+<th>位置</th>
+<th>规则（速查）</th>
+<th>形态影响</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>门禁 1</strong></td>
+<td>P2b → P2c</td>
+<td>建档清单未获用户确认 → 禁止进入 2c</td>
+<td>M0/M1 下 = 文字/编号层确认，<strong>不涉及图片</strong></td>
+</tr>
+<tr>
+<td><strong>门禁 2</strong></td>
+<td>P2c → P3</td>
+<td>本批产出未确认 → 禁止进入分镜</td>
+<td>M0/M1 下改判为&quot;复述块齐全 / 接线单齐全&quot;；<strong>不存在&quot;资产图未锁定&quot;阻断</strong></td>
+</tr>
+<tr>
+<td><strong>门禁 3</strong></td>
+<td>P3</td>
+<td>分镜锚点无对应物 → 阻断并回补</td>
+<td><strong>对应物按形态定义</strong>：M0 文字档案 / M1 已登记图号 / M2 已锁定资产图</td>
+</tr>
+<tr>
+<td><strong>门禁 4</strong></td>
+<td>P4</td>
+<td>投喂稿锚点与映射不一致 → 阻断</td>
+<td>M0 无图号；M1 图号槽位须与接线单<strong>逐条对应</strong>；M2 原样</td>
+</tr>
+<tr>
+<td><strong>门禁 5</strong></td>
+<td>P5</td>
+<td>一致性不符 → P0 阻断</td>
+<td>M0/M1 改判为**&quot;与文字档案一致&quot;**（发/服装/体态/年龄感/标志物逐项）；<strong>M2 才做图像级核验</strong></td>
+</tr>
+<tr>
+<td><strong>门禁 6</strong></td>
+<td>P5（修改类交付）</td>
+<td>修改稿未跑「局部验证 → 联动冲突检查 → 全量审核」三步复验 / 未附《改动复验报告》 → 阻断交付（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>quality-gate-review.md</code></a> §三）</td>
+<td><strong>不受形态影响，始终全量适用</strong></td>
+</tr>
+</tbody></table>
+<p><strong>形态声明为交付前置</strong>：交付稿<strong>首行未声明素材形态（M0/M1/M2）</strong> → 视为形态未定，机检告警（（原仓校验脚本已剥离） 闸门 6），<strong>不得交付</strong>。</p>
+<hr>
+<h2 id="四-与其他模块联动">四、 与其他模块联动</h2>
+<ul>
+<li><code>SKILL.md</code>：核心法则第 0 条引用本文件；指令路由含 <code>/数字资产包</code>、<code>/资产图册</code>、<code>/素材形态</code>、<code>/接线单</code>；</li>
+<li><strong><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a></strong>：素材形态 M0/M1/M2、门禁改判表、<strong>文字锁 Text-Lock</strong>、<strong>《素材接线单》模板</strong>、三不一要——<strong>本文件所有门禁的判定细则归它</strong>；</li>
+<li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/production-ledger-handbook" data-ref-id="资料-117"><code>production-ledger-handbook.md</code></a>：《剧组产出册》台账按形态命名（外观档案册 / 资产编号册 / 资产图册），CHR/SCN/PRP 按形态附&quot;外观要素 / 编号 / 参考图&quot;字段；</li>
+<li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a>：提供外观要素清单（§二）与场景空间事实五件事（§四），是<strong>文字锁的要素来源</strong>；</li>
+<li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/character-lineage-and-sheets" data-ref-id="资料-98"><code>character-lineage-and-sheets.md</code></a>：T1→T2→T3 亲缘推导<strong>在三种形态下都要做</strong>（M0/M1 输出文字推导，M2 才直接出图）；</li>
+<li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/agent-platform-adapters" data-ref-id="资料-87"><code>agent-platform-adapters.md</code></a>：WorkBuddy 状态机 P1<del>P4 升级为 P0</del>P5。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Continuity Bible · 导演节拍与剪辑模板包｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/director-beat-edit-kit/files/continuity-bible" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/director-beat-edit-kit">← 返回「导演节拍与剪辑模板包」</a>
+    <a href="/skills/director-beat-edit-kit#资料-4">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Continuity Bible</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-4" data-ref-lang="en" data-ref-title="Continuity Bible"><p>Load this file when the project has a recurring character, location, or prop across more than one generated clip, or when a new shot must cut against footage that already exists. This is the Mode G deliverable and the state store that pipeline steps 6–13 read from.</p>
+<p>A continuity bible is not documentation. It is (a) the strings you paste verbatim into prompts and (b) the questions you ask before approving a take. If a field is never pasted and never checked, delete it.</p>
+<h2 id="the-continuity-axes">The continuity axes</h2>
+<p>Fifteen things drift. Walk this list twice per shot: once when writing the prompt, once when reviewing the return. This list owns the question you ask. The repair manual — symptom, ranked causes, ranked fixes — is <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a>; the last section here maps each axis onto its code there.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Axis</th>
+<th>Ask before approving</th>
+<th>Highest risk when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Face</td>
+<td>Same person or a sibling? Check mole/scar side, jaw width, eye spacing, hairline</td>
+<td>Clips over ~6 s, head turns past 45°, size jumps bigger than one step</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Hair</td>
+<td>Same length, same parting side, same tie-up state, same wetness</td>
+<td>Wind, wet transitions, hats on/off</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Wardrobe (per layer)</td>
+<td>Same layers present, same closure state, same sleeve/collar position</td>
+<td>Outer layer added or removed; models silently re-button and un-roll</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Props</td>
+<td>Same object, same hand, same orientation, same fill level</td>
+<td>Handoffs, eating/drinking, anything held for more than one shot</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Wet / dirt / blood</td>
+<td>Same coverage area and same darkness of soak</td>
+<td>Rain and mud scenes; these states are monotonic and models reset them</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Injury / makeup</td>
+<td>Same side, same size, same age of the wound</td>
+<td>Any progressive scene; a bruise cannot un-bruise</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Light direction</td>
+<td>Key on which side, from what height, how hard</td>
+<td>Reverse angles; models default to flattering frontal light</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Time of day</td>
+<td>Same sun height, same lamp on/off state, same shadow length</td>
+<td>Scenes over 6 shots; exteriors</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Weather</td>
+<td>Same intensity, same wind direction, same puddle state</td>
+<td>Rain/snow progressions</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Geography</td>
+<td>Is the door still on the same wall relative to the window?</td>
+<td>Wide → close → wide sandwiches</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Screen direction</td>
+<td>Does the subject still face and travel the same way?</td>
+<td>Crossing the line; see <a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a> for the 180°/30° rules</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Eyeline</td>
+<td>Is the look aimed where the other subject actually is, at the right height?</td>
+<td>Height differences between characters; over-the-shoulder pairs</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Camera height</td>
+<td>Same height as the last coverage of this subject, unless the change was a decision you wrote down?</td>
+<td>Model reinterpreting &quot;low angle&quot; as &quot;floor level&quot;</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Color palette</td>
+<td>Same dominant and accent, same saturation</td>
+<td>Multi-session generation; see <a class="ref-link" href="/skills/director-beat-edit-kit/files/lighting-and-color" data-ref-id="资料-9">lighting-and-color.md</a></td>
+</tr>
+<tr>
+<td>15</td>
+<td>Lens feel</td>
+<td>Same compression, same edge distortion</td>
+<td>Mixing a wide keyframe with a long-lens keyframe inside one scene</td>
+</tr>
+</tbody></table>
+<h2 id="the-identity-string-contract">The identity string contract</h2>
+<p>This section owns the identity string for the whole skill. Every other file links here rather than restating the budget or the rules, so if you meet a second word count anywhere, this one wins.</p>
+<p>The identity string is one noun phrase, 30–50 words, that fully re-specifies a character to a model that has no memory. It is <strong>pasted verbatim</strong> into every keyframe prompt and every video prompt for that character. It is never paraphrased, never shortened for a close-up, never &quot;improved&quot; between shots. Write it once, at pipeline step 5, store it in the character record below, and from then on copy it — do not retype it, because retyping is how paraphrase gets in.</p>
+<p>Divide the two drifts. <em>Inside</em> a clip, identity is lost mainly to length and head rotation — see F1 in <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a>. <em>Between</em> clips, it is lost mainly to paraphrase, because each rewording moves the model to a different point in identity space. The identity string is the fix for the second kind, and it is the one you control completely.</p>
+<h3 id="why-the-budget-is-30-50-words">Why the budget is 30–50 words</h3>
+<p>Both bounds are load-bearing, and for different reasons.</p>
+<ul>
+<li><strong>Under 30 words it stops being reproducible.</strong> Fewer than three independent face-structure facts plus one checkable landmark leaves enough slack for the same words to resolve to a different person on every generation, and leaves you nothing to audit the return against. A short string is not a safer string; it is an underspecified one.</li>
+<li><strong>Over 50 words the tail starts losing attention</strong> in most models, so the last clause is the one that quietly stops arriving. That is why the wardrobe anchor goes last on purpose — it is the part a reference image or a dedicated wardrobe slot can carry if the words are dropped, whereas a dropped jawline cannot be recovered from anywhere.</li>
+</ul>
+<p>Count the words when you write it, once. A string that is 28 or 56 is a defect, not a style choice.</p>
+<h3 id="what-goes-in-it">What goes in it</h3>
+<p>3–6 fixed physical facts that survive any lighting, plus exactly one wardrobe anchor with a colour and a material, as a present-tense noun phrase so it drops into any sentence. Build it as a recipe you can audit by counting, in this order:</p>
+<ol>
+<li>One or two demographic anchors — one age as a number, and ethnicity where it is a fact about the face.</li>
+<li>Two or three face-structure facts — jaw, eye set, brow, nose, hairline. These are what the model actually reconstructs.</li>
+<li>Exactly one unique checkable landmark — a mole with a side, a scar with a length, a chipped tooth, a cowlick. This clause earns its words twice: it is the QC handle, the one item that proves drift in half a second rather than merely suggesting it.</li>
+<li>One hair spec — length, cut, and parting or tie-up side.</li>
+<li>One wardrobe anchor, last — garment, colour, material, and one detail that can be checked at a distance.</li>
+</ol>
+<p>Audit a candidate against the same counts before it is pasted anywhere: 30–50 words · 1–2 demographic · 2–3 structure · exactly 1 landmark · 1 hair · 1 wardrobe anchor, last. An empty slot, a doubled slot, or a slot out of order is a defect, and the landmark slot is the one to check first — at zero, nothing in the string proves drift. Fix it before the string enters a single prompt; after that it propagates by copy, and so does the defect.</p>
+<p>Where a tool splits wardrobe into its own prompt slot — the keyframe slot anatomy in <a class="ref-link" href="/skills/director-beat-edit-kit/files/image-model-adapters" data-ref-id="资料-8">image-model-adapters.md</a> does — the face-only portion is the first 15–25 words of this same string and the wardrobe anchor moves to its slot. That is a split of one string, not a second string; do not rewrite either half.</p>
+<p>If the target tool takes a Chinese prompt, write one Chinese identity string and freeze it the same way. Translating the English string ad hoc per shot is paraphrase by another route, and it drifts exactly as fast. Craft terms in <a class="ref-link" href="/skills/director-beat-edit-kit/files/prompt-lexicon" data-ref-id="资料-12">prompt-lexicon.md</a>.</p>
+<h3 id="what-must-never-go-in-it">What must never go in it</h3>
+<table>
+<thead>
+<tr>
+<th>Never</th>
+<th>The way it usually appears</th>
+<th>Why it fails</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Mood or judgment adjectives</td>
+<td>beautiful, mysterious, intense, striking eyes</td>
+<td>Not geometry. The model averages them, and the average lands somewhere new each generation</td>
+</tr>
+<tr>
+<td>Camera, lens or lighting words</td>
+<td>close-up, 85mm, backlit, moody, cinematic</td>
+<td>Those slots are owned elsewhere in the prompt; two sources for one slot is drift, and the string is pasted into shots at every size</td>
+</tr>
+<tr>
+<td>Celebrity or lookalike comparisons</td>
+<td>looks like a young Tony Leung</td>
+<td>Resolves to a different blend in every model, every version, and every tool. The fastest way to lose a face when you change platforms</td>
+</tr>
+<tr>
+<td>An age range</td>
+<td>30s, mid-40s, around fifty</td>
+<td>A range is a free parameter. Pick one number</td>
+</tr>
+<tr>
+<td>Era or setting words doing wardrobe&#39;s work</td>
+<td>period clothing, traditional dress, workwear</td>
+<td>A research task, not a garment. Name the garment, its colour and its material</td>
+</tr>
+<tr>
+<td>Negative or memory instructions</td>
+<td>do not change her face, same as the reference image</td>
+<td>Addresses a memory the model does not have — see the second bad example below</td>
+</tr>
+<tr>
+<td>Anything that changes during the story</td>
+<td>wet hair, muddy sleeve, the cut on his lip, the parcel</td>
+<td>Progressive state belongs in the state-change ledger; a string that must never change cannot carry a value that must</td>
+</tr>
+<tr>
+<td>A second character</td>
+<td>…standing beside her husband</td>
+<td>One string, one person. Blocking and relationships are the shot plan&#39;s job</td>
+</tr>
+</tbody></table>
+<p>Good — 46, 41 and 37 words:</p>
+<pre><code class="language-text">MEI, 24, a Chinese woman with an oval face, thin straight eyebrows, a small mole below the left corner of her mouth, black hair cut blunt at the jaw and tucked behind her right ear, in an army-green cotton postal jacket with a red collar tab
+</code></pre>
+<pre><code class="language-text">LU, 58, a heavy-set Chinese man with a broad flat nose, deep vertical lines between the brows, grey stubble on a square jaw, close-cropped grey hair receding at the temples, in a navy quilted work coat with a torn right cuff
+</code></pre>
+<pre><code class="language-text">The BOY, 9, thin, protruding ears, a chipped upper front tooth, straight black hair cut short with a cowlick at the crown, wearing a mustard wool sweater two sizes too large with the cuffs turned back twice
+</code></pre>
+<p>Each one audits the same way: an age as a number, two or three structure facts, exactly one landmark you can look for (the mole and its side, the brow lines between the eyes, the chipped upper tooth), a hair spec with a side or a shape, and a garment carrying a colour, a material and one checkable detail. Note that the BOY&#39;s string carries no ethnicity clause and is still inside budget — that anchor is optional where it is not a fact about the face, and the words it frees up went into the sweater&#39;s fit, which is what actually identifies him at a distance.</p>
+<p>Bad:</p>
+<pre><code class="language-text">a beautiful mysterious young woman with striking eyes, wearing period clothing, cinematic look
+</code></pre>
+<p>Nothing here is reproducible. &quot;Striking eyes&quot; is a judgment, not geometry; &quot;period clothing&quot; is a research task, not a garment; &quot;cinematic&quot; is noise. There is no landmark, so nothing to check on return. Two generations from this string are two different people.</p>
+<pre><code class="language-text">MEI (same as the reference image, keep her consistent, do not change her face)
+</code></pre>
+<p>This addresses a memory the model does not have. Reference-image binding is a control surface, not a sentence — see <a class="ref-link" href="/skills/director-beat-edit-kit/files/image-model-adapters" data-ref-id="资料-8">image-model-adapters.md</a>. Negative instructions about identity do not preserve identity; the positive description does.</p>
+<h2 id="character-schema">Character schema</h2>
+<p>Filled, not a skeleton. Every field below carries a real value so you can see what &quot;specific enough&quot; looks like.</p>
+<pre><code class="language-yaml">characters:
+  - id: char_boy                 # stable slug, used in every filename and prompt log
+    name: BOY
+    # the verbatim clause from the section above; the ONLY identity text ever used
+    identity_string: &quot;The BOY, 9, thin, protruding ears, a chipped upper front tooth, straight black hair cut short with a cowlick at the crown, wearing a mustard wool sweater two sizes too large with the cuffs turned back twice&quot;
+    age: 9                       # one number, not a range
+    height_build: &quot;132 cm, thin, narrow shoulders, eye height 122 cm&quot;   # eye height drives eyeline math
+    face: &quot;chipped upper front tooth, right of centre; ears protrude, both sides; round chin; no freckles&quot;
+    hair:
+      cut: &quot;short back and sides, no parting, cowlick at the crown&quot;     # fixed; copy-paste
+      state: dry                 # dry | damp | soaked | windblown | pinned — CHANGES, track per shot
+    wardrobe:                    # by layer, outermost first; each layer named with color + material
+      outer: null                # no coat in this scene; write null, never an empty string
+      mid: &quot;mustard wool sweater, crew neck, two sizes large, cuffs turned back twice&quot;
+      base: &quot;white cotton undershirt, visible at the neck&quot;
+      lower: &quot;grey school shorts, ending above the knee&quot;
+      feet: &quot;white canvas lace-ups, grey at the toe, laces knotted not bowed&quot;
+      accessories: []
+    wardrobe_state: dusty        # clean | dusty | wet-shoulders | soaked-front | soaked-through | muddy-hem | torn-&lt;where&gt;
+    props_carried: []            # prop ids + which hand
+    injury_makeup: &quot;scab on the LEFT knee, about a week old, edges lifting&quot;   # what, which side, how old
+    performance_baseline: &quot;fast unfinished movements; looks at his hands when spoken to; stands with weight on one hip&quot;
+    reference_assets: [RAIN_CHAR-boy_v01_ref-face, RAIN_CHAR-boy_v01_ref-body]
+    seed: 771204                 # integer if the image model exposes one; null if not
+    must_keep: [&quot;chipped front tooth&quot;, &quot;cowlick at the crown&quot;, &quot;cuffs turned back twice&quot;, &quot;scab on the LEFT knee&quot;]
+    must_avoid: [&quot;adult proportions&quot;, &quot;new clothes&quot;, &quot;coat&quot;, &quot;open smile showing a full set of teeth&quot;]
+</code></pre>
+<p><code>must_avoid</code> is the negative-prompt feed; word it from the library in <a class="ref-link" href="/skills/director-beat-edit-kit/files/prompt-lexicon" data-ref-id="资料-12">prompt-lexicon.md</a> rather than inventing phrasing per character.</p>
+<p>The split between <code>wardrobe</code> (permanent, describes the garment) and <code>wardrobe_state</code> (transient, describes its condition) is the whole point. The garment lines are copy-paste; the state line is rewritten every shot from the state-change ledger.</p>
+<h2 id="wardrobe-schema">Wardrobe schema</h2>
+<p>Use a separate wardrobe entry when a costume is shared across characters, changes between scenes, or has a state progression worth tracking on its own.</p>
+<pre><code class="language-yaml">wardrobe:
+  - id: fit_mei_postal
+    worn_by: char_mei
+    scenes: [SC01, SC02, SC03]
+    layers:
+      outer: &quot;army-green heavy cotton canvas postal jacket, red collar tab, brass buttons, hip length&quot;
+      mid: &quot;grey wool knit sweater, crew neck, visible at collar and cuffs&quot;
+      lower: &quot;dark blue cotton work trousers, straight leg, no crease&quot;
+      feet: &quot;black canvas lace-up shoes, thin rubber sole&quot;
+    closure_state: &quot;top two buttons open, collar folded down&quot;
+    state_track: [clean, wet-shoulders, soaked-front, soaked-through]
+    fit_notes: &quot;one size large; sleeves reach the second knuckle&quot;
+    forbidden: [&quot;zippers&quot;, &quot;synthetic sheen&quot;, &quot;logos&quot;, &quot;modern athletic cut&quot;]
+    reference_assets: [RAIN_FIT-mei-postal_v01_ref-fit]
+</code></pre>
+<h2 id="prop-schema">Prop schema</h2>
+<pre><code class="language-yaml">props:
+  - id: prop_parcel
+    name: &quot;oilcloth parcel&quot;
+    description: &quot;shoebox-sized brown paper parcel wrapped in dark green oilcloth, tied crosswise with hemp twine, knot on top&quot;
+    scale_ref: &quot;roughly two hand-widths long&quot;
+    # ordered; adjacent shots step one band, never skip. Oilcloth beads and never soaks
+    # through — the hemp twine is what darkens, and that is the visible progression
+    state_track: [dry, spotted, beaded, twine-dark]
+    held_by: char_mei             # UPDATE on every handoff; this field is the bug source
+    hand: right
+    orientation: &quot;knot up, long side across the body&quot;
+    story_function: &quot;the thing being given away&quot;
+    continuity_risk: &quot;changes hands in SH05; models tend to duplicate it into both pairs of hands&quot;
+    reference_assets: [RAIN_PROP-parcel_v01_ref-detail]
+    must_avoid: [&quot;plastic wrap&quot;, &quot;printed labels&quot;, &quot;tape&quot;, &quot;second parcel&quot;]
+</code></pre>
+<h2 id="location-schema">Location schema</h2>
+<pre><code class="language-yaml">locations:
+  - id: loc_shelter
+    name: &quot;highway bus shelter&quot;
+    era_lock: &quot;autumn 1994, provincial highway, southern China&quot;
+    geography: &quot;shelter sits on the north verge; highway runs left-to-right across frame; the town is screen-left, the truck depot screen-right&quot;
+    orientation_rule: &quot;camera stays north of the road; the road always runs L-R; anyone heading to the depot exits screen-right&quot;
+    architecture: &quot;open-sided concrete shelter, corrugated tin roof, three-slat wooden bench, peeling blue paint on the back wall, hand-painted timetable board&quot;
+    light_sources:
+      - &quot;sodium-vapour street lamp, head at 4 m on a pole standing clear of the shelter, camera-left — hard, amber; the key on every shot&quot;
+      - &quot;the bench is about 7 m from the pole: the key rakes in under the roof edge at about 20 degrees elevation, camera-left&quot;
+      - &quot;the roadside position is about 3 m from the pole: same key, about 40 degrees, and about two and a half stops brighter by inverse square&quot;
+      - &quot;sky ambient, blue-grey, the only fill; about 8:1 lit-side to shadow-side on the face&quot;
+      - &quot;truck headlights raking from screen-right — SH03 only, motivated by LU&#39;s arrival, never repeated&quot;
+    key_direction: &quot;camera-left on every shot; ~20 degrees elevation at the bench, ~40 degrees at the roadside; never camera-right&quot;
+    exposure_rule: &quot;expose for the roadside position; the bench then sits about two and a half stops down, so a character brightens as they step out to commit&quot;
+    time_of_day: &quot;21:00–21:20, full dark, no residual sky glow&quot;
+    weather_track: [light-rain, moderate-rain, heavy-rain]
+    ambient_sound: &quot;rain on tin roof, wet tyre hiss at distance, no birds, no insects, no traffic horns&quot;
+    set_dressing: [&quot;cigarette ends by the bench leg&quot;, &quot;a cracked enamel basin catching a roof leak&quot;, &quot;faded paper notice, half torn&quot;]
+    forbidden_anachronisms: [&quot;mobile phones&quot;, &quot;LED or white light sources&quot;, &quot;plastic wheeled luggage&quot;, &quot;reflective road markings&quot;, &quot;logo sportswear&quot;, &quot;disposable cups&quot;, &quot;modern signage fonts&quot;]
+    palette: &quot;amber key, blue-grey fill, desaturated except the red collar tab&quot;
+    plate_assets: [RAIN_LOC-shelter_v01_plate-wide, RAIN_LOC-shelter_v01_plate-bench]
+    must_avoid: [&quot;daylight&quot;, &quot;second street lamp&quot;, &quot;dry ground&quot;, &quot;crowd&quot;]
+</code></pre>
+<p>Two fields do most of the work here. <code>orientation_rule</code> is the one people skip and then regret — write it as a sentence a stranger could obey.</p>
+<p><code>key_direction</code> must survive a geometry check before you paste it into anything. Draw the ray from the source head to the subject&#39;s head and ask what is in the way: a roof, a brim, a doorway, an awning. If the obstruction clips the ray, the key you wrote does not exist and the keyframe will come back lit some other way. Then check the distance ratio, because a single practical is a point source and the falloff is brutal — here the bench is 7 m from the pole and the roadside 3 m, so the same lamp is about two and a half stops apart between the two positions. That is not a continuity error to suppress; it is the light event of the scene, and MEI steps into it. Ratio conventions, falloff, and how to word a ratio in a prompt are in <a class="ref-link" href="/skills/director-beat-edit-kit/files/lighting-and-color" data-ref-id="资料-9">lighting-and-color.md</a>.</p>
+<h2 id="shot-to-shot-continuity-schema">Shot-to-shot continuity schema</h2>
+<pre><code class="language-yaml">shots:
+  - shot_id: SC02_SH04
+    screen_direction: &quot;MEI frame-left facing screen-right; LU frame-right facing screen-left; no travel across frame&quot;
+    # the angle is NOT a property of the height difference alone. 14 cm of eye-height
+    # difference at 0.7 m of separation is ~11 degrees up; at 1.0 m it is ~8. Recompute
+    # whenever you change the separation, and write the separation next to the angle
+    eyeline_target: &quot;MEI looks up to LU&#39;s eyes: 14 cm difference at 0.7 m separation, ~11 degrees up&quot;
+    camera_height_m: 1.5
+    camera_angle: &quot;level on MEI, whose eye height is 1.52 m; slightly low on LU, whose eye height is 1.66 m&quot;
+    light_direction: &quot;key camera-left, hard, amber; ~40 degrees on MEI now that she is at the roadside, still ~20 degrees on LU at the bench line, and she is ~2.5 stops up on him&quot;
+    subject_state:
+      char_mei: { hair: &quot;flattening, wet at the crown&quot;, wardrobe_state: wet-shoulders, props: [prop_parcel] }
+      char_lu: { hair: dry, wardrobe_state: clean, props: [prop_umbrella] }
+    prop_state: { prop_parcel: &quot;dry on the cut in, spotted by the cut out; still in MEI&#39;s RIGHT hand, knot up&quot; }
+    weather: heavy-rain
+    time_of_day: &quot;21:12&quot;
+    start_state: &quot;MEI is under the roof, parcel held at her chest; LU&#39;s hands are at his sides&quot;
+    end_state: &quot;MEI has stepped clear of the roof and holds the parcel out at chest height; LU&#39;s left hand is rising into frame-right, not yet touching it&quot;
+    must_match_prev: [&quot;MEI dry at SH03 end&quot;, &quot;key from camera-left&quot;, &quot;parcel knot up in her RIGHT hand&quot;, &quot;LU&#39;s umbrella in his RIGHT hand&quot;]
+    must_match_next: [&quot;parcel still in MEI&#39;s RIGHT hand at the cut&quot;, &quot;LU&#39;s left hand entering from screen-right&quot;, &quot;heavy rain&quot;, &quot;MEI&#39;s shoulders dark, hair not yet flat&quot;]
+</code></pre>
+<p>Two things in that block are decisions, not bookkeeping. The contact is deliberately withheld: the shot ends on the offer and the next shot completes the transfer, so no single clip has to render two hands meeting around an object. That split is scored in <a class="ref-link" href="/skills/director-beat-edit-kit/files/production-workflow" data-ref-id="资料-11">production-workflow.md</a>. And the near-hand check — MEI faces screen-right so her right hand is the camera-side hand, LU faces screen-left so his left is — is what keeps the transfer in front of both bodies instead of hidden behind them. Run that check before you write the hands into a prompt; if both giving hands come out far-side, restage or flip the coverage. The line rules that constrain the flip are in <a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a>.</p>
+<h2 id="asset-naming-convention">Asset naming convention</h2>
+<p>One grammar, applied to every file. The name must be readable in a directory listing and sortable into shot order. Version always sits immediately before the role, so a sort groups a shot&#39;s versions together.</p>
+<pre><code class="language-text">PROJ_SCnn_SHnn_vNN_role.ext        shot assets
+PROJ_SCnn_vNN_role.ext             scene-level assets (ambience bed, edit timeline, scene grade)
+PROJ_SUBJ-slug_vNN_role.ext        non-scene assets (character, location, prop, costume refs)
+PROJ_SCnn_SHnn_log.md              the prompt log — the only file with no version, because it holds all of them
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Token</th>
+<th>Grammar</th>
+<th>Example</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PROJ</code></td>
+<td>3–6 uppercase chars, no internal separator</td>
+<td><code>RAIN</code></td>
+<td>Chosen once per project, never changed</td>
+</tr>
+<tr>
+<td><code>SCnn</code></td>
+<td><code>SC</code> + 2 digits</td>
+<td><code>SC02</code></td>
+<td>Scene numbers come from the shot plan, zero-padded</td>
+</tr>
+<tr>
+<td><code>SHnn</code></td>
+<td><code>SH</code> + 2 digits</td>
+<td><code>SH05</code></td>
+<td>Shot within scene; a late insert gets <code>SH05a</code>, never a renumber</td>
+</tr>
+<tr>
+<td><code>SUBJ-slug</code></td>
+<td><code>CHAR-</code>, <code>LOC-</code>, <code>PROP-</code>, <code>FIT-</code> + lowercase slug</td>
+<td><code>CHAR-mei</code></td>
+<td>Matches the <code>id</code> in the schema above</td>
+</tr>
+<tr>
+<td><code>vNN</code></td>
+<td><code>v</code> + 2 digits</td>
+<td><code>v03</code></td>
+<td>Starts at <code>v01</code>, monotonic, never reused, never overwritten. Two sibling options generated from the same decision point take a letter suffix (<code>v03a</code>, <code>v03b</code>); iterations never do</td>
+</tr>
+<tr>
+<td><code>role</code></td>
+<td>lowercase kebab from the fixed vocabulary</td>
+<td><code>kf-first</code></td>
+<td>See list below</td>
+</tr>
+<tr>
+<td><code>ext</code></td>
+<td>lowercase</td>
+<td><code>.png</code></td>
+<td>Stills <code>.png/.jpg</code>, clips <code>.mp4</code>, audio <code>.wav</code>, edit <code>.fcpxml/.edl</code></td>
+</tr>
+</tbody></table>
+<p>Role vocabulary: <code>ref-face</code>, <code>ref-body</code>, <code>ref-fit</code>, <code>ref-detail</code>, <code>plate-wide</code>, <code>plate-detail</code>, <code>kf-first</code>, <code>kf-last</code>, <code>kf-alt</code>, <code>clip</code>, <code>clip-FAIL-&lt;axis&gt;</code>, <code>vo-&lt;char&gt;</code>, <code>amb</code>, <code>sfx-&lt;name&gt;</code>, <code>mus</code>, <code>cut</code>, <code>log</code>.</p>
+<pre><code class="language-text">RAIN_SC02_SH04_v03_kf-first.png       approved first frame
+RAIN_SC02_SH04_v03_kf-last.png        matching last frame for a first/last-frame tool
+RAIN_SC02_SH04_v05_clip.mp4           the take that got approved
+RAIN_SC02_SH04_v04_clip-FAIL-face.mp4 kept on purpose; the axis is in the name
+RAIN_SC02_SH04_v03a_kf-first.png      sibling option, not an iteration; v03b is its pair
+RAIN_CHAR-mei_v02_ref-face.png        character reference
+RAIN_FIT-mei-postal_v01_ref-fit.png   costume reference
+RAIN_LOC-shelter_v01_plate-wide.png   location plate
+RAIN_SC02_SH04_v01_vo-mei.wav         dialogue take
+RAIN_SC02_v01_amb.wav                 scene ambience bed
+RAIN_SC02_v04_cut.fcpxml              edit timeline
+RAIN_SC02_SH04_log.md                 every prompt sent for this shot, in order
+</code></pre>
+<p>Do not encode approval in the filename. Approval lives in the log — see <a class="ref-link" href="/skills/director-beat-edit-kit/files/production-workflow" data-ref-id="资料-11">production-workflow.md</a>. Renaming a file to mark it approved breaks every reference already written.</p>
+<h2 id="seed-and-reference-registry">Seed and reference registry</h2>
+<p>One table per project. This is what you consult when a shot generated three weeks ago must be matched today.</p>
+<table>
+<thead>
+<tr>
+<th>asset_id</th>
+<th>subject</th>
+<th>model class</th>
+<th>seed</th>
+<th>reference inputs</th>
+<th>prompt file</th>
+<th>locked</th>
+<th>notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RAIN_CHAR-mei_v02_ref-face</code></td>
+<td>char_mei</td>
+<td>image, ref-image binding</td>
+<td>4417823</td>
+<td>none (origin asset)</td>
+<td><code>RAIN_CHAR-mei_log.md</code></td>
+<td>yes</td>
+<td>canonical face; all later shots reference this</td>
+</tr>
+<tr>
+<td><code>RAIN_FIT-mei-postal_v01_ref-fit</code></td>
+<td>fit_mei_postal</td>
+<td>image, ref-image binding</td>
+<td>4417823</td>
+<td><code>CHAR-mei_v02_ref-face</code></td>
+<td><code>RAIN_FIT-mei-postal_log.md</code></td>
+<td>yes</td>
+<td>full-length, neutral light, arms clear of the body</td>
+</tr>
+<tr>
+<td><code>RAIN_LOC-shelter_v01_plate-wide</code></td>
+<td>loc_shelter</td>
+<td>image, text-to-image</td>
+<td>903112</td>
+<td>none</td>
+<td><code>RAIN_LOC-shelter_log.md</code></td>
+<td>yes</td>
+<td>night, light rain; all coverage derives from this</td>
+</tr>
+<tr>
+<td><code>RAIN_SC02_SH04_v03_kf-first</code></td>
+<td>SC02_SH04</td>
+<td>image, 2 ref inputs</td>
+<td>4417823</td>
+<td><code>CHAR-mei_v02_ref-face</code>, <code>LOC-shelter_v01_plate-wide</code></td>
+<td><code>RAIN_SC02_SH04_log.md</code></td>
+<td>yes</td>
+<td>approved 3rd attempt</td>
+</tr>
+</tbody></table>
+<p>Seed rules, in order of how much they buy you. Change the seed only when you have decided the identity itself is wrong, never as a way to fix a framing or a light. Reuse the character&#39;s seed on keyframes that differ little from the origin asset — same size, same angle, same light — where it removes one source of variance. Expect it to buy almost nothing when the framing changes a lot, because a fresh composition puts the sampler somewhere else regardless. If the tool exposes no seed field, write <code>null</code> and lean harder on reference-image binding, which is the stronger control anyway; the control surfaces are in <a class="ref-link" href="/skills/director-beat-edit-kit/files/image-model-adapters" data-ref-id="资料-8">image-model-adapters.md</a>. A seed is not a guarantee of identity across prompt changes, and treating it as one is why people stop checking the face.</p>
+<h2 id="state-change-ledger">State-change ledger</h2>
+<p>The ledger is the working half of the bible. One row per shot, written <em>before</em> generation, corrected after approval. The discipline it enforces: every tracked state moves at most one band between adjacent shots. A progression that jumps two bands reads as a missing shot, and a progression that runs backwards reads as a different day.</p>
+<table>
+<thead>
+<tr>
+<th>Shot</th>
+<th>What changed inside this shot</th>
+<th>Carries into next as</th>
+<th>Verify in next shot</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SC02_SH01</td>
+<td>Nothing changes; this row exists to fix the baseline</td>
+<td>rain light, ground already wet, MEI dry under the roof</td>
+<td>puddle coverage and rain density match</td>
+</tr>
+<tr>
+<td>SC02_SH02</td>
+<td>Rain light → moderate; MEI still under the roof</td>
+<td>MEI dry including shoulders, parcel dry, moderate rain</td>
+<td>MEI&#39;s shoulders still dry</td>
+</tr>
+<tr>
+<td>SC02_SH03</td>
+<td>LU arrives from screen-right, umbrella up in his RIGHT hand; rain moderate → heavy</td>
+<td>LU dry under the umbrella, heavy rain</td>
+<td>zero water on LU&#39;s coat or hair</td>
+</tr>
+<tr>
+<td>SC02_SH04</td>
+<td>MEI steps clear of the roof: key 20° → 40° and ~2.5 stops up on her, wardrobe clean → wet-shoulders, hair flattening; parcel dry → spotted. The parcel is offered, not taken</td>
+<td>MEI wet-shoulders, parcel still in her RIGHT hand</td>
+<td>the parcel has NOT changed hands yet</td>
+</tr>
+<tr>
+<td>SC02_SH05</td>
+<td>Transfer completes into LU&#39;s LEFT hand; oilcloth spotted → beaded, hemp twine darkening</td>
+<td>parcel with LU, MEI&#39;s hands empty</td>
+<td>exactly one parcel, knot still on top</td>
+</tr>
+<tr>
+<td>SC02_SH06</td>
+<td>MEI does not go back under the roof: wet-shoulders → soaked-front; LU exits screen-right</td>
+<td>into SC03: MEI soaked-front, parcel offscreen with LU</td>
+<td>SC03 opens at soaked-front, never at clean</td>
+</tr>
+</tbody></table>
+<p>The last row is the one people forget to write. A scene&#39;s exit state is the next scene&#39;s entry state, and <code>soaked-through</code> — the fourth band on MEI&#39;s track — is not reached in SC02 at all. Do not let SC03 open there just because it feels like the end of the story.</p>
+<h2 id="worked-example-rain-sc02-the-bus-shelter-handoff">Worked example: RAIN / SC02, the bus shelter handoff</h2>
+<p>Two characters, one location, three progressions running at once: rain light → heavy, MEI clean → soaked-front, parcel from MEI&#39;s right hand to LU&#39;s left. This is the scene the rest of the skill scores and budgets against — <a class="ref-link" href="/skills/director-beat-edit-kit/files/production-workflow" data-ref-id="资料-11">production-workflow.md</a> uses these same six shots.</p>
+<pre><code class="language-yaml">project: RAIN
+scene: SC02
+characters:
+  - id: char_mei
+    name: MEI
+    identity_string: &quot;MEI, 24, a Chinese woman with an oval face, thin straight eyebrows, a small mole below the left corner of her mouth, black hair cut blunt at the jaw and tucked behind her right ear, in an army-green cotton postal jacket with a red collar tab&quot;
+    age: 24
+    height_build: &quot;162 cm, slight, narrow shoulders, stands with weight on the left foot&quot;
+    face: &quot;oval; mole below LEFT mouth corner; thin straight brows; no makeup; wide-set dark eyes&quot;
+    hair: { cut: &quot;blunt bob at the jaw, no fringe, parted slightly right&quot;, state: &quot;dry SH01-SH03; flattening at SH04; flat and dripping SH05-SH06&quot; }
+    wardrobe:
+      outer: &quot;army-green heavy cotton postal jacket, red collar tab, brass buttons, top two open&quot;
+      mid: &quot;grey wool crew-neck sweater, visible at collar and cuffs&quot;
+      lower: &quot;dark blue cotton work trousers, straight leg&quot;
+      feet: &quot;black canvas lace-up shoes&quot;
+      accessories: [&quot;canvas satchel, worn cross-body, hanging at her left hip&quot;]
+    wardrobe_state: clean          # walks clean → wet-shoulders → soaked-front across SH04-SH06
+    props_carried: [prop_parcel]
+    injury_makeup: &quot;&quot;
+    performance_baseline: &quot;still, minimal gesture; looks at the road, not at people; speaks after a half-second delay&quot;
+    reference_assets: [RAIN_CHAR-mei_v02_ref-face, RAIN_FIT-mei-postal_v01_ref-fit]
+    seed: 4417823
+    must_keep: [&quot;mole on the LEFT&quot;, &quot;blunt jaw-length bob&quot;, &quot;red collar tab&quot;, &quot;cross-body satchel on the left hip&quot;]
+    must_avoid: [&quot;makeup&quot;, &quot;smile&quot;, &quot;jewellery&quot;, &quot;long hair&quot;, &quot;modern jacket cut&quot;]
+  - id: char_lu
+    name: LU
+    identity_string: &quot;LU, 58, a heavy-set Chinese man with a broad flat nose, deep vertical lines between the brows, grey stubble on a square jaw, close-cropped grey hair receding at the temples, in a navy quilted work coat with a torn right cuff&quot;
+    age: 58
+    height_build: &quot;176 cm, heavy through the chest, stands square&quot;
+    face: &quot;square jaw; broad flat nose; deep glabellar lines; grey stubble; heavy upper lids&quot;
+    hair: { cut: &quot;close-cropped grey, receding at the temples&quot;, state: &quot;dry throughout&quot; }
+    wardrobe:
+      outer: &quot;navy quilted work coat, oil-stained at the right hip, right cuff torn open&quot;
+      lower: &quot;brown corduroy trousers&quot;
+      feet: &quot;black rubber boots, mud to the ankle&quot;
+      accessories: []
+    wardrobe_state: clean
+    props_carried: [prop_umbrella]
+    performance_baseline: &quot;slow, economical; takes objects with the left hand; does not make eye contact while receiving&quot;
+    reference_assets: [RAIN_CHAR-lu_v01_ref-face]
+    seed: 5560194
+    must_keep: [&quot;torn RIGHT cuff&quot;, &quot;oil stain at the right hip&quot;, &quot;muddy boots&quot;, &quot;dry throughout&quot;]
+    must_avoid: [&quot;wet coat&quot;, &quot;clean boots&quot;, &quot;hat&quot;, &quot;glasses&quot;]
+props:
+  - id: prop_parcel
+    description: &quot;shoebox-sized brown paper parcel in dark green oilcloth, tied crosswise with hemp twine, knot on top&quot;
+    state_track: [dry, spotted, beaded, twine-dark]
+    held_by: char_mei
+    hand: right
+    continuity_risk: &quot;changes hands at SH05; models duplicate it into both pairs of hands&quot;
+  - id: prop_umbrella
+    description: &quot;black cloth umbrella, one bent rib on the left side, wooden crook handle&quot;
+    held_by: char_lu
+    hand: right                   # right, so his LEFT is free to receive; this is why the handoff works
+    continuity_risk: &quot;the bent rib flips sides; state it as the LEFT-side rib every time&quot;
+</code></pre>
+<p>Shot rows for the same scene. The camera stays north of the road on every shot, so the road runs left-right in every frame; MEI is frame-left facing screen-right, LU is frame-right facing screen-left.</p>
+<table>
+<thead>
+<tr>
+<th>Shot</th>
+<th>Size / height</th>
+<th>Screen direction</th>
+<th>Eyeline</th>
+<th>Key</th>
+<th>Weather</th>
+<th>MEI state</th>
+<th>LU state</th>
+<th>Parcel</th>
+<th>must_match_next</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SH01</td>
+<td>EWS, 1.6 m, locked</td>
+<td>road L-R; town screen-left, depot screen-right</td>
+<td>none</td>
+<td>camera-left, lamp in frame</td>
+<td>light rain</td>
+<td>dry, seated under the roof</td>
+<td>absent</td>
+<td>dry, on her lap</td>
+<td>ground already wet</td>
+</tr>
+<tr>
+<td>SH02</td>
+<td>MS, 1.5 m, locked</td>
+<td>MEI frame-left, faces screen-right</td>
+<td>out to the road, level</td>
+<td>camera-left, ~20° at the bench</td>
+<td>light → moderate</td>
+<td>dry, parcel held to her chest</td>
+<td>absent</td>
+<td>dry, both hands</td>
+<td>MEI&#39;s shoulders still dry</td>
+</tr>
+<tr>
+<td>SH03</td>
+<td>WS, 1.6 m, slow push-in（推镜）</td>
+<td>LU enters from screen-right</td>
+<td>MEI up to LU</td>
+<td>camera-left ~20°, plus a headlight rake from screen-right</td>
+<td>moderate → heavy</td>
+<td>dry, standing</td>
+<td>dry, umbrella up in his RIGHT hand</td>
+<td>dry, her right hand</td>
+<td>LU&#39;s coat and hair bone dry</td>
+</tr>
+<tr>
+<td>SH04</td>
+<td>MCU 2-shot, 1.5 m, locked</td>
+<td>MEI screen-right, LU screen-left</td>
+<td>MEI ~11° up to LU at 0.7 m</td>
+<td>camera-left; ~40° on MEI at the roadside, ~20° on LU, she is ~2.5 stops up</td>
+<td>heavy</td>
+<td>clean → wet-shoulders, hair flattening</td>
+<td>dry under the umbrella</td>
+<td>dry → spotted, still her RIGHT hand</td>
+<td>parcel NOT yet transferred</td>
+</tr>
+<tr>
+<td>SH05</td>
+<td>CU insert on hands, 1.25 m, locked</td>
+<td>MEI&#39;s hand from screen-left, LU&#39;s from screen-right</td>
+<td>no faces in frame</td>
+<td>camera-left, ~40°, hands in the open</td>
+<td>heavy</td>
+<td>offscreen; wet cuff visible</td>
+<td>offscreen; left hand only, umbrella above frame</td>
+<td>spotted → beaded, twine darkening; into LU&#39;s LEFT hand</td>
+<td>one parcel, now with LU</td>
+</tr>
+<tr>
+<td>SH06</td>
+<td>WS, MEI&#39;s shoulder frame-left foreground, camera still north of the road, 1.6 m, locked</td>
+<td>LU exits screen-right</td>
+<td>MEI after LU</td>
+<td>camera-left, ~40°</td>
+<td>heavy</td>
+<td>wet-shoulders → soaked-front, in the open</td>
+<td>dry, receding</td>
+<td>with LU, offscreen</td>
+<td>SC03 opens at soaked-front</td>
+</tr>
+</tbody></table>
+<p>Four traps this scene sets, and the answer in each case.</p>
+<ul>
+<li>The parcel. Name the holder and the hand in every prompt from SH04 on, and put &quot;only one parcel&quot; in the negative list. The transfer is split across the SH04/SH05 cut precisely so that no clip has to render two hands closing on one object.</li>
+<li>LU&#39;s dryness. The model wants to wet everyone in heavy rain, so restate &quot;his coat and hair are completely dry, he is under a black umbrella&quot; as a positive fact in SH04–SH06. A negative (&quot;not wet&quot;) does not do this job.</li>
+<li>The lamp. At SH04 the reverse-angle instinct is to flip the key to camera-right. Write <code>key from camera-left</code> into the keyframe prompt, not just the video prompt, because the still is where the light gets decided. The elevation changes when MEI steps out; the side never does.</li>
+<li>SH06&#39;s camera. It is tempting to put the camera behind MEI and shoot down the road after LU. Do not — that rotates the axis roughly 90°, the road stops running left-right, and LU no longer exits screen-right. Keep the camera north of the road and let MEI&#39;s shoulder sit in the frame-left foreground instead.</li>
+</ul>
+<h2 id="drift-prevention-map">Drift prevention map</h2>
+<p>Diagnose the axis, then leave. Repair itself belongs to <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a> — go there for ranked causes, ranked fixes, and before/after prompt pairs under the code in column three. <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/qc-checklist" data-ref-id="资料-40">../assets/qc-checklist.md</a> is the pass you run before any of it. What this table owns is the last column: the field in this file that stops the same drift returning.</p>
+<table>
+<thead>
+<tr>
+<th>Axis</th>
+<th>Drift you see</th>
+<th>Code</th>
+<th>The field here that prevents a repeat</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1 Face</td>
+<td>A sibling rather than the same person, or the face holds and then goes in the last second</td>
+<td>F1</td>
+<td><code>identity_string</code> pasted verbatim, one locked <code>ref-face</code> in <code>reference_assets</code>, <code>seed</code> recorded</td>
+</tr>
+<tr>
+<td>2 Hair</td>
+<td>Length, parting side, or wetness changes between shots</td>
+<td>F1, F7</td>
+<td><code>hair.cut</code> (fixed, copy-paste) held separate from <code>hair.state</code> (rewritten per shot)</td>
+</tr>
+<tr>
+<td>3 Wardrobe</td>
+<td>A layer appears, disappears, or silently re-buttons</td>
+<td>F1</td>
+<td><code>wardrobe</code> layer stack with color and material per layer, plus <code>closure_state</code> and <code>forbidden</code></td>
+</tr>
+<tr>
+<td>4 Props</td>
+<td>Two of them, or the right object in the wrong hand</td>
+<td>F7, F9</td>
+<td><code>held_by</code> and <code>hand</code> updated at the handoff <em>before</em> the prompt is written; <code>must_avoid: ["second &lt;prop&gt;"]</code></td>
+</tr>
+<tr>
+<td>5 Wet / dirt / blood</td>
+<td>The state resets to clean</td>
+<td>F7</td>
+<td><code>state_track</code> walked one band per shot, with a ledger row carrying the exit state forward</td>
+</tr>
+<tr>
+<td>6 Injury / makeup</td>
+<td>The wound swaps sides or changes age</td>
+<td>F7</td>
+<td><code>injury_makeup</code> naming the side and the age, restated as a positive fact each shot</td>
+</tr>
+<tr>
+<td>7 Light direction</td>
+<td>The key flips on the reverse angle</td>
+<td>F12</td>
+<td><code>key_direction</code> in the location, pasted into the keyframe prompt and not only the video prompt</td>
+</tr>
+<tr>
+<td>8 Time of day</td>
+<td>&quot;Night&quot; drifts across the scene</td>
+<td>F12</td>
+<td><code>time_of_day</code> with a real clock time, plus a locked location plate to match against</td>
+</tr>
+<tr>
+<td>9 Weather</td>
+<td>Intensity jumps backwards or skips a band</td>
+<td>F7</td>
+<td><code>weather_track</code> as an ordered list; adjacent shots never skip</td>
+</tr>
+<tr>
+<td>10 Geography</td>
+<td>The door changes walls between wide and close</td>
+<td>F7, F8</td>
+<td><code>plate_assets</code>: lock a wide before any coverage, then reference it from every angle</td>
+</tr>
+<tr>
+<td>11 Screen direction</td>
+<td>The subject flips which way they face or travel</td>
+<td>F7</td>
+<td><code>orientation_rule</code> as an obeyable sentence, checked at storyboard rather than at QC; the line rules are in <a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a></td>
+</tr>
+<tr>
+<td>12 Eyeline</td>
+<td>The look passes through or over the other person</td>
+<td>F7</td>
+<td><code>height_build</code> for both parties, and <code>eyeline_target</code> computed from eye-height difference <em>and</em> separation, not from height alone</td>
+</tr>
+<tr>
+<td>13 Camera height</td>
+<td>Wanders because the angle was written as a mood word</td>
+<td>F6, F17</td>
+<td><code>camera_height_m</code> as a number in every shot row, with what sits at frame centre</td>
+</tr>
+<tr>
+<td>14 Color palette</td>
+<td>Shifts between working sessions</td>
+<td>F16</td>
+<td><code>palette</code> line in the location; generate a scene&#39;s stills in one session; grading language in <a class="ref-link" href="/skills/director-beat-edit-kit/files/lighting-and-color" data-ref-id="资料-9">lighting-and-color.md</a></td>
+</tr>
+<tr>
+<td>15 Lens feel</td>
+<td>A wide keyframe cut against a long-lens one inside a scene</td>
+<td>F16</td>
+<td>One focal length fixed per scene in the director&#39;s book and restated in every keyframe prompt</td>
+</tr>
+</tbody></table>
+</article>
+</main>
+</body>
+</html>

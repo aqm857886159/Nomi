@@ -1,0 +1,1129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MiniMax メディア公式ガイド｜カット生成・撮影のAI映像スキル｜Nomi</title>
+<meta name="description" content="MiniMax メディア公式ガイド：MiniMax公式の動画カメラコマンド、複数画像編集、再利用アセット設定、Music 3楽曲プロンプトの要点集です。" />
+<meta name="robots" content="index,follow,max-image-preview:large" />
+<meta name="theme-color" content="#0b0b0c" />
+<link rel="canonical" href="https://nomiaqm.com/ja/skills/minimax-media-official-guide" />
+<link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/minimax-media-official-guide" />
+<link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/minimax-media-official-guide" />
+<link rel="alternate" hreflang="ja" href="https://nomiaqm.com/ja/skills/minimax-media-official-guide" />
+<link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/minimax-media-official-guide" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Nomi" />
+<meta property="og:locale" content="ja_JP" />
+<meta property="og:title" content="MiniMax メディア公式ガイド｜カット生成・撮影のAI映像スキル｜Nomi" />
+<meta property="og:description" content="MiniMax メディア公式ガイド：MiniMax公式の動画カメラコマンド、複数画像編集、再利用アセット設定、Music 3楽曲プロンプトの要点集です。" />
+<meta property="og:url" content="https://nomiaqm.com/ja/skills/minimax-media-official-guide" />
+<meta property="og:image" content="https://nomiaqm.com/assets/library/minimax-media-official-guide-1280.webp" />
+<meta property="og:image:alt" content="MiniMax メディア公式ガイド" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="MiniMax メディア公式ガイド｜カット生成・撮影のAI映像スキル｜Nomi" />
+<meta name="twitter:description" content="MiniMax メディア公式ガイド：MiniMax公式の動画カメラコマンド、複数画像編集、再利用アセット設定、Music 3楽曲プロンプトの要点集です。" />
+<meta name="twitter:image" content="https://nomiaqm.com/assets/library/minimax-media-official-guide-1280.webp" />
+<meta name="twitter:image:alt" content="MiniMax メディア公式ガイド" />
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en","ja"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/ja/skills/minimax-media-official-guide","url":"https://nomiaqm.com/ja/skills/minimax-media-official-guide","name":"MiniMax メディア公式ガイド｜カット生成・撮影のAI映像スキル｜Nomi","description":"MiniMax メディア公式ガイド：MiniMax公式の動画カメラコマンド、複数画像編集、再利用アセット設定、Music 3楽曲プロンプトの要点集です。","inLanguage":"ja","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/minimax-media-official-guide-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/ja/skills/minimax-media-official-guide#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.2","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"脚本から絵コンテ、カットの生成、MP4の書き出しまで、Nomiひとつで。手持ちのAPIキーやローカルのComfyUIを使えて、生成前にカットごとの概算料金も確認できます。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/ja/skills/minimax-media-official-guide#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"ホーム","item":"https://nomiaqm.com/ja/"},{"@type":"ListItem","position":2,"name":"スキル集","item":"https://nomiaqm.com/ja/skills"},{"@type":"ListItem","position":3,"name":"カット生成・撮影","item":"https://nomiaqm.com/ja/skills#shoot"},{"@type":"ListItem","position":4,"name":"MiniMax メディア公式ガイド","item":"https://nomiaqm.com/ja/skills/minimax-media-official-guide"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/ja/skills/minimax-media-official-guide#skill","name":"MiniMax メディア公式ガイド","description":"MiniMax公式の動画カメラコマンド、複数画像編集、再利用アセット設定、Music 3楽曲プロンプトの要点集です。","license":"MIT","codeRepository":"https://github.com/aqm857886159/Nomi","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Person","name":"MiniMax"},"isBasedOn":"https://github.com/MiniMax-AI/skills/blob/02853d885acb1abc157477ce00c4d98a8ed14a71/skills/frontend-dev/references/asset-prompt-guide.md"}]}</script>
+<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700&amp;display=swap&amp;text=MNaimnox%E3%81%84%E3%81%86%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%93%E3%81%95%E3%81%98%E3%81%9F%E3%81%A0%E3%81%A3%E3%81%A7%E3%81%A8%E3%81%AB%E3%81%AE%E3%81%BB%E3%82%8B%E3%82%92%E3%82%93%E3%82%A2%E3%82%A3%E3%82%A4%E3%82%AC%E3%82%AD%E3%82%B3%E3%82%B9%E3%82%BD%E3%83%84%E3%83%87%E3%83%89%E3%83%91%E3%83%A1%E3%83%AB%E3%83%B3%E3%83%BB%E3%83%BC%E4%B8%AD%E4%BB%96%E4%BB%98%E4%BD%BF%E5%85%AC%E5%8F%82%E5%90%88%E5%90%8C%E5%9B%BD%E5%B1%9E%E5%B7%A5%E5%BC%8F%E6%96%99%E7%89%88%E7%A8%8B%E7%B4%B0%E8%80%83%E8%8B%B1%E8%A9%B3%E8%AA%9E%E8%B3%87%E9%81%B8%EF%BC%88%EF%BC%89" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700&amp;display=swap&amp;text=MNaimnox%E3%81%84%E3%81%86%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%93%E3%81%95%E3%81%98%E3%81%9F%E3%81%A0%E3%81%A3%E3%81%A7%E3%81%A8%E3%81%AB%E3%81%AE%E3%81%BB%E3%82%8B%E3%82%92%E3%82%93%E3%82%A2%E3%82%A3%E3%82%A4%E3%82%AC%E3%82%AD%E3%82%B3%E3%82%B9%E3%82%BD%E3%83%84%E3%83%87%E3%83%89%E3%83%91%E3%83%A1%E3%83%AB%E3%83%B3%E3%83%BB%E3%83%BC%E4%B8%AD%E4%BB%96%E4%BB%98%E4%BD%BF%E5%85%AC%E5%8F%82%E5%90%88%E5%90%8C%E5%9B%BD%E5%B1%9E%E5%B7%A5%E5%BC%8F%E6%96%99%E7%89%88%E7%A8%8B%E7%B4%B0%E8%80%83%E8%8B%B1%E8%A9%B3%E8%AA%9E%E8%B3%87%E9%81%B8%EF%BC%88%EF%BC%89" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
+<style>
+:root {
+  --ground: #0b0b0c;
+  --paper: #141416;
+  --ink: #f2efe8;
+  --ink-2: #b9b4aa;
+  --ink-3: #8e897f;
+  --ink-4: #858076;
+  --line: #24231f;
+  --line-soft: #1e1d1a;
+  --line-strong: #3a3833;
+  --accent: #7db4ff;
+  --accent-soft: rgb(125 180 255 / 0.12);
+  --shadow-node: 0 0 0 1px var(--line);
+  --shadow-window: 0 0 0 1px var(--line), 0 30px 90px rgb(0 0 0 / 0.6);
+  --font-serif: "Noto Serif SC", "Noto Serif SC Fallback", "Songti SC", "STSong", "SimSun", serif;
+  --font-ui: "Inter", "Inter Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius: 10px;
+  --radius-lg: 16px;
+  color-scheme: dark;
+}
+/* 字体换上之前先用本机字顶着：宋体汉字都是一个全角宽；标题里的拉丁字母走 Georgia，按 Noto Serif SC 的字宽与上下沿缩放（本机量过）；Arial 按 Inter 的字宽缩放。换字时不跳行。 */
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Songti SC Bold"), local("STSongti-SC-Bold"), local("SimSun"), local("Noto Serif CJK SC Bold"); font-weight: 700; size-adjust: 100%; }
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Georgia Bold"), local("Georgia-Bold"); font-weight: 700; size-adjust: 98.6%; ascent-override: 92%; descent-override: 25.4%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2010-2027; }
+@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 105.9%; ascent-override: 91.5%; descent-override: 22.8%; line-gap-override: 0%; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body.modal-open { overflow: hidden; }
+a { color: inherit; }
+a:hover { color: var(--accent); }
+img, video { max-width: 100%; display: block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 16px; top: -48px; z-index: 50; background: var(--ink); color: var(--ground); padding: 8px 14px; border-radius: 8px; }
+.skip-link:focus { top: 12px; }
+.wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
+@media (max-width: 560px) { .wrap { padding-inline: 20px; } }
+
+h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
+.eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.title-line { display: block; }
+.display em { font-style: normal; color: var(--accent); }
+.lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
+.body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--font-ui); font-weight: 600; font-size: 16px; line-height: 1;
+  padding: 15px 28px; border-radius: 999px; text-decoration: none; cursor: pointer; border: 1px solid transparent;
+  background: none; color: var(--ink);
+  transition: transform 140ms cubic-bezier(.2,.7,.3,1), background-color 140ms, border-color 140ms;
+}
+.button:active { transform: translateY(1px); }
+.button.primary { background: var(--ink); color: var(--ground); }
+.button.primary:hover { background: #ffffff; color: var(--ground); }
+.button.quiet { border-color: var(--line-strong); font-weight: 500; }
+.button.quiet:hover { border-color: var(--ink-3); color: var(--ink); }
+.button.small { padding: 10px 18px; font-size: 15px; }
+
+/* 顶栏滚下去还在：top 取负数，停住时只收掉一部分上下留白，首屏位置一点不动。 */
+.site-header { position: sticky; top: -12px; z-index: 30; background: var(--ground); }
+:root { --header-stuck: 74px; }
+html { scroll-padding-top: var(--header-stuck); }
+.site-header .nav { display: flex; align-items: center; gap: 28px; padding-block: 24px; }
+.wordmark { font-size: 22px; line-height: 1; text-decoration: none; color: var(--ink); flex-shrink: 0; }
+.nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
+.nav-links a { text-decoration: none; white-space: nowrap; }
+.nav-links a[aria-current="page"] { color: var(--ink); }
+.nav-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.locale { font-size: 14px; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
+.menu-toggle { display: none; font-family: var(--font-ui); font-size: 14px; background: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; color: var(--ink); cursor: pointer; }
+/* 英文导航最宽（七项），要 1060px 才放得下；以下收成「菜单」按钮，中英文用同一个断点。 */
+@media (max-width: 1060px) {
+  .menu-toggle { display: inline-flex; }
+  .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
+  :root { --header-stuck: 60px; }
+  .site-header { top: -6px; }
+  .nav-actions { margin-left: auto; gap: 10px; }
+  .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; flex-direction: column; gap: 0; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 20px 16px; }
+  .nav-links.open { display: flex; }
+  .nav-links a { padding: 10px 0; font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+
+.block { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .block { padding-block: 72px; } }
+.block-head { max-width: 44rem; }
+
+.download-band { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .download-band { padding-block: 72px; } }
+.download-band-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
+.download-band h2 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); }
+
+.footer { border-top: 1px solid var(--line-soft); padding-block: 40px 56px; font-size: 14px; color: var(--ink-3); }
+.footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+.footer a { text-decoration: none; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 12px 22px; }
+
+.download-options { display: grid; gap: 8px; margin-top: 14px; }
+.download-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); text-decoration: none; }
+.download-option:hover { border-color: var(--line-strong); color: var(--ink); }
+.download-option strong { display: block; font-size: 15px; }
+.download-option small { display: block; color: var(--ink-3); font-size: 12px; }
+.download-option > span:last-child { color: var(--accent); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); text-wrap: wrap; }
+.mac-install-guide p, .mac-install-guide ol { margin: 8px 0 0; }
+.mac-install-guide ol { padding-left: 20px; }
+.mac-install-command { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ground); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mac-install-copy { display: flex; align-items: flex-start; gap: 8px; }
+.mac-install-copy .mac-install-command { flex: 1; min-width: 0; }
+.copy-button { margin-top: 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
+.copy-button:hover { border-color: var(--accent); color: var(--ink); }
+.copy-done { display: none; }
+.copy-button[data-copied] .copy-idle { display: none; }
+.copy-button[data-copied] .copy-done { display: inline; color: var(--accent); }
+.download-fallback { padding-block: 40px; }
+
+dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--ground); color: var(--ink); box-shadow: var(--shadow-window); }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.dialog-close { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 4px 8px; }
+.dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
+/* 安装包开下之后：标题换成「开始下载了」，第一次打开那三步排到最前。 */
+#download-dialog:not([data-started]) .when-started, #download-dialog[data-started] .when-choosing { display: none; }
+#download-dialog[data-started] .download-dialog-body { display: flex; flex-direction: column; }
+#download-dialog[data-started] .mac-install-guide { order: -1; margin-top: 0; font-size: 15px; color: var(--ink); }
+#download-title:focus { outline: none; }
+#download-dialog:not([data-started]) .download-switch > summary { display: none; }
+.download-switch > summary { margin-top: 12px; font-size: 13px; color: var(--ink-3); cursor: pointer; }
+.note { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.note a { color: var(--ink-2); }
+
+/* 两栏只有两个外壳。.pair = 图文行：两栏内容块竖直居中对齐。.cols = 长内容并排（价格表+注意事项这类各自很长的栏）：顶对齐。图文两栏的外壳：两栏等高（外框上沿、下沿对齐），≤768px 单栏。图是界面截图时放进 .pair-panel：垫底面板撑满栏高，截图在里面居中、不裁切。 */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 64px; align-items: stretch; }
+.pair.flip > :first-child { order: 2; }
+.pair > * { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 40px; align-items: start; }
+.pair-panel { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.pair-panel img { width: 100%; height: auto; border-radius: 10px; }
+@media (max-width: 768px) { .pair { grid-template-columns: 1fr; gap: 40px; } .pair.flip > :first-child { order: 0; } }
+
+.lib-hero { padding-block: 44px 12px; }
+.lib-hero .hero-actions { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 14px; }
+.library-download { display: flex; justify-content: center; padding-bottom: 56px; }
+.crumbs ol { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-4); }
+.crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--ink-4); }
+.crumbs a { text-decoration: none; color: var(--ink-3); }
+.crumbs a:hover { color: var(--ink); }
+.lib-title { font-size: clamp(34px, 4.4vw, 56px); }
+.group-anchors { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 8px; }
+.group-anchors a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-family: var(--font-ui); font-size: 14px; text-decoration: none; color: var(--ink-2); transition: border-color .16s ease, color .16s ease, background .16s ease; }
+.group-anchors a span { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.group-anchors a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
+
+.lib-section { padding-block: 40px; }
+.section-head { display: flex; align-items: baseline; gap: 12px; }
+.section-head h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); }
+.card-grid { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px 22px; }
+.card-grid.compact { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px 16px; }
+.measure { max-width: 760px; }
+
+/* 节点卡：标题在框外左上，框左右各一个连接点（暗房工作台节点质感）。 */
+.lib-card { display: flex; flex-direction: column; min-width: 0; }
+.lib-card .node-title { margin: 0 0 6px 2px; min-height: 18px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-frame { position: relative; flex: 1; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-node); text-decoration: none; color: inherit; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.card-frame::before, .card-frame::after { content: ""; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--paper); border: 1px solid var(--ink-4); transition: border-color .18s ease, background .18s ease; }
+.card-frame::before { left: -5px; }
+.card-frame::after { right: -5px; }
+a.card-frame:hover { border-color: var(--accent); box-shadow: var(--shadow-node), 0 0 36px rgba(125, 180, 255, 0.12); transform: translateY(-1px); }
+a.card-frame:hover::before, a.card-frame:hover::after { border-color: var(--accent); background: var(--accent); }
+a.card-frame:hover h3 { color: var(--accent); }
+.card-media { aspect-ratio: 16 / 9; max-width: 100%; overflow: hidden; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; background: var(--line-soft); }
+.card-media img { width: 100%; height: 100%; object-fit: cover; }
+.card-body { flex: 1; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
+.card-body h3 { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.35; }
+html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
+.card-subtitle { margin: 0; font-size: 13px; color: var(--ink-4); }
+.card-text { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chips { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; line-height: 1.5; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.card-meta { margin: auto 0 0; white-space: pre-line; padding-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--ink-4); }
+
+/* 能力参数行（对比页与模型页「详细介绍」共用） */
+.spec-head { margin: 0 0 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.spec-rows { margin: 0; }
+.spec-rows div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.spec-rows div:first-child { border-top: 0; }
+.spec-rows dt { font-size: 14px; color: var(--ink-3); }
+.spec-rows dd { margin: 0; display: flex; flex-wrap: wrap; row-gap: 2px; font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.spec-rows dd span { max-width: 100%; }
+.spec-rows dd span:not(:last-child)::after { content: "·"; margin: 0 7px; color: var(--ink-4); }
+
+/* 正文排版：技能正文与模型页收起的「详细介绍」共用。 */
+.prose-wrap { max-width: 760px; }
+.prose { font-size: 17px; line-height: 1.8; color: var(--ink-2); min-width: 0; }
+.prose h2 { margin: 40px 0 12px; font-size: 26px; line-height: 1.3; color: var(--ink); }
+.prose h2:first-child { margin-top: 0; }
+.prose h3 { margin: 28px 0 8px; font-size: 19px; color: var(--ink); }
+.prose h4 { margin: 20px 0 6px; font-size: 17px; color: var(--ink); }
+.prose p, .prose ul, .prose ol { margin: 12px 0 0; }
+.prose ul, .prose ol { padding-left: 1.3em; }
+.prose li + li { margin-top: 6px; }
+.prose strong { color: var(--ink); }
+.prose a { color: var(--accent); }
+.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+.prose pre { margin: 16px 0 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose pre code { background: none; padding: 0; font-size: inherit; }
+.prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
+.prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+/* 四列以上的表：字多的列最多按 36 个字宽抢列宽，不把第一列挤到折不折行全看字体。手机上不套。 */
+@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: 36em; } }
+.prose th { color: var(--ink); font-weight: 700; }
+.prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
+.prose .prompt-block { margin-top: 12px; }
+.prose pre.prompt-text { margin: 0; padding: 14px 16px 44px; background: var(--ground); border-color: var(--line); max-height: none; font-size: 14px; }
+
+/* 技能页：左侧目录吸顶，右侧正文。 */
+.skill-hero { padding-bottom: 0; }
+.hero-chips { margin-top: 18px; }
+.skill-use { padding-block: 28px 8px; }
+.use-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .use-grid { grid-template-columns: 1fr; } }
+.use-box { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.use-box h2 { margin: 0; font-family: var(--font-ui); font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.use-box p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
+.skill-preview { margin: 24px 0 0; }
+.skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
+.skill-preview.compact-preview { max-width: 680px; }
+.skill-preview .attribution { margin: 8px 0 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.skill-body { padding-block: 32px; }
+.skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
+.skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+.skill-main { min-width: 0; }
+.skill-main .attribution { margin-top: 36px; }
+.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
+.toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
+.toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
+.toc li a:hover { color: var(--ink); }
+
+/* 效果、表情预设、合集：一条一块，可复制。 */
+.effect-list { padding-block: 28px; }
+.effect-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; margin-top: 18px; }
+.effect-entry { display: flex; flex-direction: column; min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.effect-entry:target { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.effect-media { aspect-ratio: 16 / 9; max-width: 100%; background: var(--line-soft); }
+.effect-media.square { aspect-ratio: 1 / 1; }
+.effect-media img { width: 100%; height: 100%; object-fit: cover; }
+.effect-body { flex: 1; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.effect-body h3 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.alt-name { margin-left: 6px; font-family: var(--font-ui); font-size: 13px; font-weight: 400; color: var(--ink-4); }
+.effect-summary { margin: 0; font-size: 14px; color: var(--ink-3); }
+.prompt-block { position: relative; margin-top: auto; }
+.prompt-text { margin: 0; padding: 12px 14px 40px; background: var(--ground); border: 1px solid var(--line-soft); border-radius: 8px; font-family: var(--font-mono); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); max-height: 280px; overflow: auto; }
+.slot { background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 3px; }
+.copy-button { position: absolute; right: 8px; bottom: 8px; margin-top: 0; }
+.effect-open { align-self: flex-start; margin-top: 4px; font-family: var(--font-ui); font-size: 13px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.effect-open:hover { text-decoration: underline; }
+.collection-list { display: grid; gap: 18px; margin-top: 24px; }
+.collection-entry h3 { margin: 0 0 8px; font-size: 16px; line-height: 1.4; }
+
+/* 出处与许可证。 */
+.attribution { margin-top: 20px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; font-size: 14px; }
+.attribution dl { margin: 0; display: grid; gap: 6px; }
+.attribution dl div { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 12px; }
+@media (max-width: 560px) { .attribution dl div { grid-template-columns: 1fr; gap: 0; } }
+.attribution dt { color: var(--ink-4); }
+.attribution dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.attribution a { color: var(--accent); }
+aside.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
+.license-text { margin-top: 10px; }
+.license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
+.license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
+
+/* 对比页矩阵 */
+.compare-picks { margin-top: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 960px) { .compare-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .compare-picks { grid-template-columns: 1fr; } }
+.compare-pick { display: flex; flex-direction: column; gap: 8px; padding: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: inherit; transition: border-color .16s ease, transform .16s ease; }
+.compare-pick:hover { border-color: var(--accent); transform: translateY(-1px); }
+.compare-pick-tag { margin: 0; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.compare-pick h3 { margin: 0; font-size: 18px; line-height: 1.35; color: var(--ink); }
+.compare-pick p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.compare-pick-open { margin-top: auto; padding-top: 6px; font-size: 13px; font-weight: 500; color: var(--accent); }
+
+.compare-table-wrap { margin-top: 20px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper); }
+.compare-matrix { width: 100%; min-width: 820px; border-collapse: collapse; text-align: left; font-size: 14px; }
+.compare-matrix th, .compare-matrix td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: top; line-height: 1.55; }
+.compare-matrix tbody tr:last-child th, .compare-matrix tbody tr:last-child td { border-bottom: 0; }
+.compare-matrix thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); background: var(--ground); }
+.compare-matrix tbody th { font-weight: 600; color: var(--ink); min-width: 150px; }
+.compare-matrix tbody th a { color: var(--accent); text-decoration: none; }
+.compare-matrix tbody th a:hover { text-decoration: underline; }
+.compare-tier { display: block; margin-top: 3px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 400; color: var(--ink-4); }
+.compare-faq-list { margin-top: 22px; }
+@media (max-width: 720px) {
+  .cmp-wrap { overflow: visible; }
+  .cmp-wrap .cmp-table, .cmp-wrap .cmp-table tbody, .cmp-wrap .cmp-table tr, .cmp-wrap .cmp-table th, .cmp-wrap .cmp-table td { display: block; width: auto; min-width: 0; }
+  .cmp-wrap .cmp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cmp-wrap .cmp-table tr { padding: 16px; border-bottom: 1px solid var(--line); }
+  .cmp-wrap .cmp-table tbody tr:last-child { border-bottom: 0; }
+  .cmp-wrap .cmp-table th, .cmp-wrap .cmp-table td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .cmp-wrap .cmp-table th { margin-bottom: 8px; font-weight: 600; color: var(--ink); }
+  .cmp-wrap .cmp-table td + td { margin-top: 10px; }
+  .cmp-wrap .cmp-table td::before { content: attr(data-label); font-weight: 600; color: var(--ink); }
+  .cmp-wrap .cmp-table td > strong { display: inline; }
+}
+.compare-faq-list .faq-item { border-top: 1px solid var(--line); padding-block: 16px; }
+.compare-faq-list .faq-item:last-child { border-bottom: 1px solid var(--line); }
+.compare-faq-list .faq-item summary { cursor: pointer; font-weight: 600; font-size: 17px; line-height: 1.5; list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: var(--ink); }
+.compare-faq-list .faq-item summary::-webkit-details-marker { display: none; }
+.compare-faq-list .faq-item summary::after { content: "+"; font-family: var(--font-mono, var(--font-ui)); font-weight: 500; color: var(--accent); flex-shrink: 0; }
+.compare-faq-list .faq-item[open] summary::after { content: "–"; }
+.compare-faq-list .faq-item p { margin: 10px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.75; max-width: 56em; }
+
+/* 模型详情页 v2（方案 A「作品在前」）：与顶栏同宽 1280px，88px 节律 */
+.mp-shell { width: 100%; max-width: 1280px; margin: 0 auto; padding: 8px 32px 0; display: flex; flex-direction: column; gap: 88px; }
+.mp-anchor-alias { position: relative; display: block; height: 0; overflow: hidden; scroll-margin-top: 68px; }
+.mp-top { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
+.mp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 48px; align-items: center; }
+.mp-hero.is-band { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: end; }
+.mp-hero.is-text-only { grid-template-columns: minmax(0, 760px); }
+.mp-hero.is-single .mp-hero-copy { grid-column: 1; grid-row: 1; align-self: end; }
+.mp-hero.is-single .mp-hero-aside { grid-column: 1; grid-row: 2; align-self: start; }
+.mp-hero.is-single .mp-works { grid-column: 2; grid-row: 1 / span 2; }
+.mp-hero-copy, .mp-hero-aside { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.mp-hero-topmeta { display: flex; flex-direction: column; gap: 6px; }
+.mp-hero-topmeta .crumbs ol { margin: 0; }
+.mp-maker-line { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.5; }
+.mp-h1 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 68px; line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.mp-lede { margin: 0; font-size: 20px; color: #d8d3c9; line-height: 1.55; max-width: 28em; }
+.mp-stats { display: flex; gap: 36px; flex-wrap: wrap; }
+.mp-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mp-stat-val { font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.mp-stat-lbl { font-size: 14px; color: var(--ink-3); line-height: 1.4; }
+.mp-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.mp-pill { display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1.2; border-radius: 999px; text-decoration: none; white-space: nowrap; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.mp-pill.is-primary { background: var(--ink); color: var(--ground); font-weight: 600; padding: 12px 22px; border: 1px solid transparent; }
+.mp-pill.is-primary:hover { background: #ffffff; color: var(--ground); }
+.mp-pill.is-quiet { border: 1px solid var(--line-strong); color: var(--ink); font-weight: 500; padding: 11px 20px; background: transparent; }
+.mp-pill.is-quiet:hover { border-color: var(--accent); color: var(--ink); }
+
+.mp-toc { position: sticky; top: var(--header-stuck); z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); margin: -48px 0; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15px; scrollbar-width: none; }
+.mp-toc::-webkit-scrollbar { display: none; }
+.mp-toc a { flex: 0 0 auto; padding: 6px 14px; border-radius: 999px; text-decoration: none; color: var(--ink-2); background: transparent; line-height: 1.35; transition: background .15s ease, color .15s ease; }
+.mp-toc a:first-child { color: var(--ground); background: var(--ink); font-weight: 500; }
+.mp-toc a:hover { color: var(--ink); }
+.mp-toc a:first-child:hover { color: var(--ground); }
+
+.mp-sec { display: flex; flex-direction: column; gap: 24px; min-width: 0; scroll-margin-top: 68px; }
+.mp-sec-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
+.mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
+.mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
+.mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
+
+/* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
+.mp-works { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mp-works > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mp-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.mp-clip { position: relative; display: block; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #1b1b1e; cursor: pointer; aspect-ratio: 16 / 9; grid-column: span 2; color: inherit; }
+.mp-clip.is-span-3 { grid-column: span 3; }
+.mp-clip.is-span-2 { grid-column: span 2; }
+.mp-works.is-single .mp-clip { border-radius: 16px; width: 100%; }
+.mp-clip:hover { border-color: var(--line-strong); }
+.mp-clip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mp-clip video { width: 100%; height: 100%; display: block; object-fit: cover; pointer-events: none; }
+.mp-clip-chip { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.3 var(--font-ui); color: var(--ink); background: rgba(11, 11, 12, 0.74); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 10px; }
+
+/* 点开：页面内原生 dialog；片子宽不超过源宽 1.25 倍（--mp-clip-w 由脚本按源宽算） */
+body.mp-lock { overflow: hidden; }
+.mp-clip-dialog { position: fixed; padding: 0; margin: auto; width: min(calc(var(--mp-clip-w, 960px) + 300px), calc(100vw - 64px)); max-width: none; max-height: calc(100vh - 64px); border: 1px solid var(--line); border-radius: 16px; background: var(--ground); color: var(--ink); overflow: hidden; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); }
+.mp-clip-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.mp-clip-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.mp-clip-stage { display: flex; align-items: center; justify-content: center; min-width: 0; background: #1b1b1e; }
+.mp-clip-stage video { width: 100%; aspect-ratio: var(--mp-clip-ratio, 16 / 9); object-fit: contain; display: block; }
+.mp-clip-info { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 76px 22px 22px; border-left: 1px solid var(--line); }
+.mp-clip-close { position: absolute; right: 14px; top: 14px; }
+.mp-clip-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); cursor: pointer; }
+.mp-clip-btn:hover { border-color: var(--accent); }
+.mp-clip-author { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.mp-clip-meta { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.mp-clip-range { margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-clip-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.mp-clip-nav { margin-top: auto; display: flex; align-items: center; gap: 8px; }
+.mp-clip-count { margin-left: 6px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* 分数和价钱：双尺寸 SVG + 收起的对比表 */
+.mp-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 24px; }
+.mp-chart-card { margin: 0; padding: 22px 24px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mp-chart-cap { display: flex; flex-direction: column; gap: 2px; }
+.mp-chart-title { font-size: 17px; font-weight: 600; color: var(--ink); line-height: 1.35; }
+.mp-chart-sub { font-size: 14px; color: var(--ink-3); line-height: 1.45; }
+.mp-svg { width: 100%; height: auto; display: block; }
+.c-narrow { display: none; }
+
+.mp-details-box { border: 1px solid var(--line); border-radius: 14px; padding: 0 20px; background: transparent; min-width: 0; }
+.mp-details-box > summary { cursor: pointer; padding: 14px 0; font-weight: 600; font-size: 16px; color: var(--ink); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mp-details-box > summary::-webkit-details-marker { display: none; }
+.mp-details-box > summary::after { content: "+"; font-family: var(--font-mono); font-weight: 500; color: var(--ink-3); flex-shrink: 0; }
+.mp-details-box[open] > summary::after { content: "–"; }
+.mp-details-body { padding: 4px 0 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.mp-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; }
+.mp-table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.mp-compare-table { min-width: 540px; }
+.mp-table thead tr { background: var(--paper); }
+.mp-table th, .mp-table td { padding: 11px 16px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.mp-table thead th, .mp-table thead td { font-weight: 500; color: var(--ink-3); }
+.mp-table tbody th { font-weight: 500; color: var(--ink); }
+.mp-table tbody tr:last-child th, .mp-table tbody tr:last-child td { border-bottom: 0; }
+.mp-table th.is-cur-head { color: var(--ink); font-weight: 600; background: #111821; box-shadow: inset 0 2px 0 var(--accent); }
+.mp-table td.is-cur { background: #111821; }
+.mp-table td.is-best { color: var(--accent); font-weight: 600; }
+.mp-table thead th a { color: var(--ink-2); }
+.mp-table thead th a:hover { color: var(--accent); }
+
+/* 提示词怎么写 + 多少钱与要注意 */
+.mp-col-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mp-tips-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.mp-tips-list li { display: flex; flex-direction: column; gap: 3px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.mp-tip-lead { font-weight: 600; color: var(--ink); font-size: 16px; line-height: 1.45; }
+.mp-tip-desc { color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.mp-tip-desc code, .mp-tip-lead code { font-family: var(--font-mono); font-size: 0.9em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+.mp-prompt-card { padding: 22px 24px; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.mp-prompt-title { margin: 0; font-weight: 600; font-size: 16px; color: var(--ink); line-height: 1.45; }
+.mp-prompt-meta { font-weight: 400; font-size: 14px; color: var(--ink-3); }
+.mp-prompt-code { margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; max-height: none; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; color: #d8d3c9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mp-prompt-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.mp-btn-copy { font: 600 14px var(--font-ui); color: var(--ground); background: var(--ink); border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+.mp-btn-copy:hover { background: #ffffff; }
+.mp-btn-copy .copy-done { display: none; }
+.mp-btn-copy[data-copied] .copy-idle { display: none; }
+.mp-btn-copy[data-copied] .copy-done { display: inline; color: var(--ground); }
+.mp-btn-open { font-size: 14px; font-weight: 500; border: 1px solid var(--line-strong); border-radius: 999px; padding: 7px 15px; text-decoration: none; color: var(--ink); }
+.mp-btn-open:hover { border-color: var(--accent); color: var(--ink); }
+.mp-more-prompts { display: grid; gap: 14px; }
+
+.mp-price-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.mp-vendor-head { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink-2); }
+.mp-caution-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding-top: 56px; }
+.mp-caution-col.is-standalone { padding-top: 0; max-width: 760px; }
+.mp-caution-head { margin: 0; font-weight: 600; font-size: 17px; color: var(--ink); }
+.mp-caution-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: #d8d3c9; font-size: 15px; line-height: 1.65; }
+
+/* 常见问题双列 */
+.mp-faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 0 40px; }
+.mp-faq-item { border-bottom: 1px solid var(--line); padding: 4px 0 12px; }
+.mp-faq-item summary { cursor: pointer; font-weight: 600; font-size: 16px; padding: 10px 0; color: var(--ink); list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.mp-faq-item summary::-webkit-details-marker { display: none; }
+.mp-faq-item summary::after { content: "+"; font-family: var(--font-mono); font-weight: 500; color: var(--ink-3); flex-shrink: 0; }
+.mp-faq-item[open] summary::after { content: "–"; }
+.mp-faq-item p { margin: 4px 0 0; color: #d8d3c9; font-size: 15px; line-height: 1.65; }
+
+/* 页底下载横条 + 一行出处 + 手机底栏 */
+.mp-band { margin-top: 88px; border-top: 1px solid var(--line); background: var(--paper); }
+.mp-band-inner { max-width: 1280px; margin: 0 auto; padding: 56px 32px 36px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 32px; align-items: center; }
+.mp-band-copy { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mp-band-title { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 32px; line-height: 1.3; color: var(--ink); }
+.mp-band-sub { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
+.mp-band-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-start; }
+.mp-sources { max-width: 1280px; margin: 0 auto; padding: 0 32px 32px; overflow-wrap: anywhere; }
+.mp-sources .attribution { margin: 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-sources .attribution a { color: var(--ink-2); }
+
+.mp-phonebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(100%); transition: opacity .18s ease, transform .18s ease; }
+.mp-phonebar.is-stuck { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.mp-phonebar .mp-phone-dl { flex: 1; text-align: center; background: var(--ink); color: var(--ground); font-weight: 600; font-size: 15px; padding: 11px 14px; border-radius: 999px; text-decoration: none; }
+.mp-phonebar .mp-phone-gh { flex: 0 0 auto; text-align: center; border: 1px solid var(--line-strong); color: var(--ink); font-size: 14px; font-weight: 500; padding: 10px 16px; border-radius: 999px; text-decoration: none; }
+
+@media (max-width: 960px) {
+  .mp-hero, .mp-hero.is-band { grid-template-columns: 1fr; gap: 28px; align-items: start; }
+  .mp-hero.is-single .mp-hero-copy, .mp-hero.is-single .mp-hero-aside, .mp-hero.is-single .mp-works { grid-column: 1; grid-row: auto; }
+  .mp-caution-col { padding-top: 0; }
+}
+@media (max-width: 640px) {
+  .mp-shell { gap: 56px; }
+  .mp-hero.is-single .mp-works { order: -1; }
+  .mp-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mp-clip, .mp-clip.is-span-2, .mp-clip.is-span-3 { grid-column: auto; }
+  .mp-clip:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .mp-clip-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: 0; }
+  .mp-clip-dialog[open] { display: flex; flex-direction: column; }
+  .mp-clip-stage { order: 1; }
+  .mp-clip-info { position: static; order: 2; border-left: 0; padding: 18px 20px 20px; flex: 1; }
+  .mp-clip-close { position: absolute; right: 12px; top: 12px; z-index: 2; }
+  .mp-clip-close .mp-clip-btn { background: rgba(11, 11, 12, 0.72); }
+  .mp-h1 { font-size: 44px; }
+  .mp-lede { font-size: 18px; }
+  .mp-stats { gap: 18px 24px; }
+  .mp-stat-val { font-size: 22px; }
+  .mp-toc { margin: -28px 0; }
+  .mp-sec-head h2 { font-size: 28px; }
+  .mp-chart-card { padding: 18px 16px 14px; }
+  .c-wide { display: none; }
+  .c-narrow { display: block; }
+  .mp-prompt-card { padding: 18px 16px; }
+  .mp-details-box { padding: 0 14px; }
+  .mp-band { margin-top: 56px; }
+  .mp-band-inner { padding-block: 40px 24px; gap: 20px; }
+  .mp-band-title { font-size: 26px; }
+  .mp-sources { padding-bottom: 24px; }
+  .mp-phonebar { display: flex; }
+}
+@media (max-width: 560px) {
+  .mp-shell { padding-inline: 20px; }
+  .mp-band-inner { padding-inline: 20px; }
+  .mp-sources { padding-inline: 20px; }
+}
+
+.group-anchors a.is-active { border-color: var(--ink); background: var(--ink); color: var(--ground); font-weight: 600; }
+.group-anchors a.is-active span { color: var(--ground); }
+.skill-stage-bar { position: sticky; top: var(--header-stuck); z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 12px; }
+.skill-stage-bar .group-anchors { margin-top: 0; }
+.stage-count { font-family: var(--font-mono, var(--font-ui)); font-size: 15px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.stage-intro { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); line-height: 1.6; max-width: 48em; }
+.prompt-explain { margin: 0 0 10px; font-size: 15px; color: var(--ink-2); line-height: 1.65; }
+.skill-lang-links { margin-top: 14px; font-size: 15px; }
+
+.card-grid[data-folded="true"] > .lib-card:nth-child(n+7) { display: none; }
+.stage-more-wrap { margin-top: 24px; }
+.stage-more { min-height: 44px; padding-inline: 22px; transition: border-color .16s ease, color .16s ease, transform .1s ease; }
+.stage-more:active { transform: scale(0.98); }
+
+/* 技能页「里面的资料」：左侧吸顶分组目录（手机端收成下拉），右侧正文与文档页同宽同字号（760px / 17px）。 */
+.skill-refs { padding-block: 44px; border-top: 1px solid var(--line); }
+.ref-mobile-bar { display: none; margin-top: 18px; min-width: 0; max-width: 100%; }
+.ref-select { display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper); color: var(--ink); font: 500 15px/1.4 var(--font-ui); text-overflow: ellipsis; }
+.ref-reader { margin-top: 24px; display: grid; grid-template-columns: 272px minmax(0, 760px); gap: 40px; align-items: start; justify-content: start; }
+.ref-toc { position: sticky; top: calc(var(--header-stuck) + 16px); max-height: calc(100vh - var(--header-stuck) - 40px); overflow-y: auto; padding-right: 12px; border-right: 1px solid var(--line); }
+.ref-group + .ref-group { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.ref-group-title { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--ink); line-height: 1.4; }
+.ref-toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ref-toc li { scroll-margin-top: calc(var(--header-stuck) + 16px); }
+.ref-toc-link { display: block; padding: 7px 10px; border-radius: 8px; font-size: 14px; line-height: 1.45; color: var(--ink-3); text-decoration: none; overflow-wrap: anywhere; transition: background .15s ease, color .15s ease; }
+.ref-toc-link:hover { color: var(--ink); background: var(--line-soft); }
+.ref-toc-link.is-active { color: var(--ink); background: var(--paper); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+.ref-pane { min-width: 0; max-width: 760px; scroll-margin-top: calc(var(--header-stuck) + 16px); }
+.ref-pane-head { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ref-pane-title { margin: 0; font-size: clamp(22px, 2.4vw, 28px); line-height: 1.3; color: var(--ink); }
+.skill-refs-single .ref-pane-title { margin-top: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ref-lang-tag { display: inline-block; margin: 14px 0 0; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.ref-pane-body { margin-top: 20px; overflow-wrap: break-word; }
+.ref-pane-body[aria-busy="true"] { opacity: 0.55; transition: opacity .15s ease; }
+.ref-code-link { text-decoration: none; }
+.ref-code-link code { color: var(--accent); border-bottom: 1px dashed rgba(125, 180, 255, 0.45); transition: background .15s ease; }
+.ref-code-link:hover code { background: var(--accent-soft); }
+@media (max-width: 960px) {
+  .ref-mobile-bar { display: block; }
+  .ref-reader { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 18px; }
+  .ref-toc { display: none; }
+}
+@media (max-width: 760px) {
+  .ref-pane-body { font-size: 16px; }
+  .ref-pane-body table td, .ref-pane-body table th { min-width: 14em; }
+}
+
+@media (max-width: 480px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .site-header .nav { padding-inline: 10px; }
+  .site-header .nav, .nav-actions { gap: 5px; }
+  .nav-actions .button.small, .menu-toggle { padding-inline: 7px; }
+}
+
+:root {
+  --font-serif: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --font-ui: Inter, "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+}
+</style>
+</head>
+<body class="page-skills">
+<a class="skip-link" href="#main">本文へ移動</a>
+<header class="site-header" data-board="topbar.shell">
+  <nav class="nav wrap" aria-label="メインメニュー">
+    <a class="wordmark" data-board="topbar.wordmark" href="/ja/">Nomi</a>
+    <div class="nav-links" id="nav-links" data-board="topbar.links">
+      <a href="/ja/features">機能</a>
+      <a href="/ja/models">モデル</a>
+      <a href="/en/prompts">プロンプト（英語）</a>
+      <a href="/ja/skills" aria-current="page">スキル</a>
+      <a href="/ja/pricing">料金</a>
+      <a href="/ja/quickstart">使い方</a>
+      <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+    <div class="nav-actions" data-board="topbar.actions">
+      <a class="locale" href="/skills/minimax-media-official-guide" data-locale-choice="zh-CN" aria-label="中国語に切り替える">中文</a> <a class="locale" href="/en/skills/minimax-media-official-guide" data-locale-choice="en" aria-label="英語に切り替える">EN</a>
+      <a class="button primary small" data-download-nomi href="#download-options">無料で入手</a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">メニュー</button>
+    </div>
+  </nav>
+</header>
+<main id="main">
+<section class="lib-hero skill-hero">
+  <div class="wrap">
+    <nav class="crumbs" aria-label="パンくずリスト"><ol><li><a href="/ja/">ホーム</a></li><li><a href="/ja/skills">スキル集</a></li><li><a href="/ja/skills#shoot">カット生成・撮影</a></li><li><span aria-current="page">MiniMax メディア公式ガイド</span></li></ol></nav>
+    <h1 class="display lib-title"><span>MiniMax メディア公式ガイド</span></h1>
+    <p class="lede">MiniMax公式の動画カメラコマンド、複数画像編集、再利用アセット設定、Music 3楽曲プロンプトの要点集です。</p>
+    <ul class="chips hero-chips"><li>工程：カット生成・撮影</li><li>対応メディア：動画 · 画像</li><li>ライセンス：MIT</li></ul>
+    <div class="hero-actions">
+      <a class="button primary" data-download-nomi href="#download-options">Nomiをダウンロード</a>
+    </div>
+  </div>
+</section>
+<section class="block skill-use">
+  <div class="wrap">
+    <div class="use-grid" aria-label="使い方">
+      <div class="use-box"><h2>Nomiで使う</h2><p>作業に合わせてエージェントが自動で読み込みます。左の「スキル」一覧から開いて、この手順に沿って進めるよう指定することもできます。</p></div>
+      <div class="use-box"><h2>他のツールで使う</h2><p>標準のSKILL.mdパッケージです。フォルダーごとClaude CodeやCodexなどスキル対応ツールのディレクトリに入れるだけで使えます。</p></div>
+    </div><figure class="skill-preview"><img src="/assets/library/minimax-media-official-guide-1280.webp" alt="MiniMax メディア公式ガイド" width="1280" height="720" decoding="async" /><figcaption class="attribution">公開リポジトリに掲載されている参考画像であり、Nomi上での実測結果ではありません。</figcaption></figure>
+  </div>
+</section>
+<section class="block skill-body">
+  <div class="wrap skill-layout no-toc">
+
+    <div class="skill-main">
+      <article class="prose"><h2 id="overview">このスキルでできること</h2>
+<p>MiniMax公式の動画カメラコマンド、複数画像編集、再利用アセット設定、Music 3楽曲プロンプトの要点集です。</p>
+<p>制作ワークフロー・ガイド（SKILL.md）（カット生成・撮影 · 動画 · 画像）</p>
+<h2 id="original-spec">詳細ガイド（英語・中国語）</h2>
+<p>詳細なプロンプトや手順の全文（SKILL.md）は、英語版または中国語版の詳細ページからそのまま確認・コピーできます。</p>
+<p class="skill-lang-links"><a href="/en/skills/minimax-media-official-guide">英語の詳細ページを見る</a> · <a href="/skills/minimax-media-official-guide">中国語の詳細ページを見る</a></p></article>
+      <aside class="attribution" aria-label="出典">
+  <dl>
+    <div><dt>出典</dt><dd><a href="https://github.com/MiniMax-AI/skills/blob/02853d885acb1abc157477ce00c4d98a8ed14a71/skills/frontend-dev/references/asset-prompt-guide.md" target="_blank" rel="noreferrer">MiniMax（出典）</a> · <code>02853d8</code></dd></div>
+
+    <div><dt>ライセンス</dt><dd>MIT</dd></div>
+    <div><dt>Nomiでの整理</dt><dd>公開リポジトリの知見をNomi標準のSKILL.md形式に整理し、出典とライセンスを明記しています。</dd></div>
+  </dl>
+
+  <details class="license-text"><summary>ライセンス全文</summary><pre><code>MIT License
+
+Copyright (c) 2026 MiniMax
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</code></pre></details>
+</aside>
+    </div>
+  </div>
+</section>
+<section class="block skill-refs" id="skill-refs" aria-labelledby="skill-refs-title" data-ref-reader data-ref-locale="ja">
+  <div class="wrap">
+    <div class="section-head"><h2 id="skill-refs-title">付属の参考資料</h2><span class="stage-count">7</span></div>
+    <div class="ref-mobile-bar">
+      <label class="visually-hidden" for="ref-select">読む資料を選ぶ</label>
+      <select id="ref-select" class="ref-select" data-ref-select><option value="资料-1" data-url="/skills/minimax-media-official-guide/files/asset-prompt-guide" data-lang="en">Prompt Engineering Guide（原文ガイド）</option><option value="资料-2" data-url="/skills/minimax-media-official-guide/files/gif-image-prompt-template" data-lang="zh-CN">3D 盲盒手办表情静帧提示词模板（原文ガイド）</option><option value="资料-3" data-url="/skills/minimax-media-official-guide/files/gif-video-prompt-template" data-lang="zh-CN">3D 盲盒手办表情动画提示词模板（原文ガイド）</option><option value="资料-4" data-url="/skills/minimax-media-official-guide/files/minimax-image-guide" data-lang="en">MiniMax Image Generation — Prompt Referen…</option><option value="资料-5" data-url="/skills/minimax-media-official-guide/files/minimax-music-guide" data-lang="en">MiniMax Music Generation — Prompt Referen…</option><option value="资料-6" data-url="/skills/minimax-media-official-guide/files/minimax-music-prompt-guide" data-lang="en">Prompt Writing Guide（原文ガイド）</option><option value="资料-7" data-url="/skills/minimax-media-official-guide/files/minimax-video-guide" data-lang="en">MiniMax Video Generation — Prompt Referen…</option></select>
+    </div>
+    <div class="ref-reader cols">
+      <nav class="ref-toc" aria-label="付属の参考資料"><ul><li id="资料-1"><a href="/skills/minimax-media-official-guide/files/asset-prompt-guide" class="ref-toc-link is-active" data-ref-id="资料-1" data-ref-lang="en" data-ref-title="Prompt Engineering Guide（原文ガイド）" aria-current="true">Prompt Engineering Guide（原文ガイド）</a></li><li id="资料-2"><a href="/skills/minimax-media-official-guide/files/gif-image-prompt-template" class="ref-toc-link" data-ref-id="资料-2" data-ref-lang="zh-CN" data-ref-title="3D 盲盒手办表情静帧提示词模板（原文ガイド）">3D 盲盒手办表情静帧提示词模板（原文ガイド）</a></li><li id="资料-3"><a href="/skills/minimax-media-official-guide/files/gif-video-prompt-template" class="ref-toc-link" data-ref-id="资料-3" data-ref-lang="zh-CN" data-ref-title="3D 盲盒手办表情动画提示词模板（原文ガイド）">3D 盲盒手办表情动画提示词模板（原文ガイド）</a></li><li id="资料-4"><a href="/skills/minimax-media-official-guide/files/minimax-image-guide" class="ref-toc-link" data-ref-id="资料-4" data-ref-lang="en" data-ref-title="MiniMax Image Generation — Prompt Reference（原文ガイド）">MiniMax Image Generation — Prompt Reference（原文ガイド）</a></li><li id="资料-5"><a href="/skills/minimax-media-official-guide/files/minimax-music-guide" class="ref-toc-link" data-ref-id="资料-5" data-ref-lang="en" data-ref-title="MiniMax Music Generation — Prompt Reference（原文ガイド）">MiniMax Music Generation — Prompt Reference（原文ガイド）</a></li><li id="资料-6"><a href="/skills/minimax-media-official-guide/files/minimax-music-prompt-guide" class="ref-toc-link" data-ref-id="资料-6" data-ref-lang="en" data-ref-title="Prompt Writing Guide（原文ガイド）">Prompt Writing Guide（原文ガイド）</a></li><li id="资料-7"><a href="/skills/minimax-media-official-guide/files/minimax-video-guide" class="ref-toc-link" data-ref-id="资料-7" data-ref-lang="en" data-ref-title="MiniMax Video Generation — Prompt Reference（原文ガイド）">MiniMax Video Generation — Prompt Reference（原文ガイド）</a></li></ul></nav>
+      <div class="ref-pane" data-ref-pane>
+        <div class="ref-pane-head">
+          <h3 class="ref-pane-title" data-ref-heading>Prompt Engineering Guide（原文ガイド）</h3>
+        </div>
+
+        <div class="prose ref-pane-body" data-ref-body data-ref-current="资料-1" data-ref-autoload-url="/skills/minimax-media-official-guide/files/asset-prompt-guide"><p><a class="ref-link" href="/skills/minimax-media-official-guide/files/asset-prompt-guide" data-ref-id="资料-1">この資料を開く</a></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="block lib-section" aria-labelledby="related-title">
+  <div class="wrap">
+    <div class="section-head"><h2 id="related-title">同じ工程のほかのスキル</h2></div>
+    <div class="card-grid"><article class="lib-card linked">
+  <p class="node-title">文章</p>
+  <a class="card-frame" href="/ja/skills/director-action">
+    <div class="card-media"><img src="/assets/library/director-action-640.webp" alt="アクション演出・殺陣設計" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>アクション演出・殺陣設計</h3>
+
+      <p class="card-text">パルクールや追跡、格闘の動きを具体的な身体動作と環境の反応に分解して、映像向けのカット指示にします。</p>
+
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文章</p>
+  <a class="card-frame" href="/ja/skills/director-performance">
+    <div class="card-media"><img src="/assets/library/director-performance-640.webp" alt="演技・微表情ディレクション" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>演技・微表情ディレクション</h3>
+
+      <p class="card-text">抽象的な感情を視線、微表情、手元の仕草、呼吸の間合いに分解し、会話劇で自然な芝居を引き出します。</p>
+
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">動画</p>
+  <a class="card-frame" href="/ja/skills/flux-3-video-guide">
+
+    <div class="card-body">
+      <h3>FLUX 3 動画公式プロンプト指針</h3>
+
+      <p class="card-text">Black Forest Labs公式のFLUX 3動画ガイド。広告、キーフレーム、年代調、音声、不調診断の6分野を網羅します。</p>
+
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">動画 · 文章</p>
+  <a class="card-frame" href="/ja/skills/h3-acting-facs">
+    <div class="card-media"><img src="/assets/library/h3-acting-facs-640.webp" alt="H3 四区域・微表情演技レシピ" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>H3 四区域・微表情演技レシピ</h3>
+
+      <p class="card-text">MiniMax H3向けに眉・目・口・顎の筋肉動作で30種の感情を描き分け、聞き手のリアクションまで精密に指定します。</p>
+
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">動画 · 画像</p>
+  <a class="card-frame" href="/ja/skills/kling-official-guide">
+    <div class="card-media"><img src="/assets/library/kling-official-guide-640.webp" alt="Kling 公式プロンプトガイド" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>Kling 公式プロンプトガイド</h3>
+
+      <p class="card-text">Kling AI公式の動画・画像・音声プロンプト指針。動き優先の記述順、参照素材の役割分担、複数カット構成を整理します。</p>
+
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">動画 · 画像</p>
+  <a class="card-frame" href="/ja/skills/pixverse-official-guide">
+    <div class="card-media"><img src="/assets/library/pixverse-official-guide-640.webp" alt="PixVerse 公式プロンプトガイド" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>PixVerse 公式プロンプトガイド</h3>
+
+      <p class="card-text">PixVerse公式のタイムライン分割、ワンカット長回し、参照指定、演技・照明テクニック、ポスター構図を解説する指針です。</p>
+
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article></div>
+  </div>
+</section>
+<div class="wrap library-download"><a class="button primary" data-download-nomi href="#download-options">無料ダウンロード</a></div>
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <span class="wordmark">Nomi</span>
+    <nav class="footer-links" aria-label="サイト内のリンク">
+      <a href="/ja/features">機能</a>
+      <a href="/ja/models">モデル</a>
+      <a href="/en/prompts">プロンプト（英語）</a>
+      <a href="/ja/skills">スキル</a>
+      <a href="/ja/quickstart">使い方</a>
+      <a href="/ja/pricing">料金</a>
+      <a href="/en/tools/ai-video-cost-calculator">費用計算（英語）</a>
+      <a href="/en/changelog">更新履歴（英語）</a>
+      <a href="/ja/faq">よくある質問</a>
+      <a href="/en/alternatives/libtv" data-board="alt.footer-link">LibTVとの比較（英語）</a>
+      <a href="/ja/docs">ガイド</a>
+      <a href="/ja/#community" data-board="topbar.community-in-footer">コミュニティ</a>
+    </nav>
+    <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHubでソースを見る</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">オープンソース · AGPL-3.0</a>
+    <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
+    <a href="/skills/minimax-media-official-guide" data-locale-choice="zh-CN">简体中文</a> <a href="/en/skills/minimax-media-official-guide" data-locale-choice="en">English</a>
+  </div>
+</footer>
+<dialog id="download-dialog" aria-labelledby="download-title">
+  <div class="dialog-head"><strong id="download-title" tabindex="-1"><span class="when-choosing">パソコンに合った版を選んでください</span><span class="when-started">ダウンロードを開始しました</span></strong><button class="dialog-close" type="button" aria-label="閉じる">×</button></div>
+  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>違う版ですか？ 別の版を選ぶ</summary><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe形式</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Appleシリコン搭載Mac</strong><small>macOS 13以降 · M1 / M2 / M3 / M4 · .dmg形式</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Intel搭載Mac</strong><small>macOS 13以降 · Intelプロセッサ · .dmg形式</small></span><span aria-hidden="true">X64 ↓</span></a></div></details><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">Macで初めて起動するとき</strong>
+  <p>Appleの署名はありません。このサイトかNomiのGitHubからのみ入手してください。</p>
+  <ol><li>DMGを開き、Nomiを「アプリケーション」にドラッグします。</li><li>Nomiを開きます。警告が出たら閉じてください（ゴミ箱に移さない）。</li><li>「システム設定」→「プライバシーとセキュリティ」で「このまま開く」を選びます。</li></ol>
+  <p>「壊れている」と出たら、公式の配布元か確認して「ターミナル」で実行します</p>
+  <div class="mac-install-copy"><code class="mac-install-command" id="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code><button class="copy-button" type="button" data-copy="mac-install-command"><span class="copy-idle">コピー</span><span class="copy-done">コピーしました</span></button></div>
+</section></div>
+</dialog>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>パソコンに合った版を選んでください</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe形式</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Appleシリコン搭載Mac</strong><small>macOS 13以降 · M1 / M2 / M3 / M4 · .dmg形式</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Intel搭載Mac</strong><small>macOS 13以降 · Intelプロセッサ · .dmg形式</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">Macで初めて起動するとき</strong>
+  <p>Appleの署名はありません。このサイトかNomiのGitHubからのみ入手してください。</p>
+  <ol><li>DMGを開き、Nomiを「アプリケーション」にドラッグします。</li><li>Nomiを開きます。警告が出たら閉じてください（ゴミ箱に移さない）。</li><li>「システム設定」→「プライバシーとセキュリティ」で「このまま開く」を選びます。</li></ol>
+  <p>「壊れている」と出たら、公式の配布元か確認して「ターミナル」で実行します</p>
+  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
+</section></div></section></noscript>
+<script>(() => {
+  const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}
+  const selectDownload = function selectDownload({ platform = '', userAgent = '', architecture = '' } = {}) {
+  const platformText = `${platform} ${userAgent}`.toLowerCase()
+  const architectureText = String(architecture).toLowerCase()
+
+  if (/\b(?:win32|win64|windows)\b/.test(platformText) && !/arm/.test(architectureText)) return downloadUrls.windowsX64
+  if (!/mac|darwin|iphone|ipad/.test(platformText)) return null
+  if (/arm|aarch64/.test(architectureText) || /arm64/.test(platformText)) return downloadUrls.macArm64
+  if (/x86|x64|intel/.test(architectureText)) return downloadUrls.macX64
+  return null
+}
+  const resolveDownloadRequest = function resolveDownloadRequest({ search = '', platform = '', userAgent = '', architecture = '' } = {}) {
+  const params = new URLSearchParams(search)
+  const requestedPlatform = params.get('platform') || ''
+  const requestedArchitecture = params.get('arch') || ''
+  const hasExplicitTarget = params.has('platform') || params.has('arch')
+  const url = hasExplicitTarget
+    ? selectDownload({ platform: requestedPlatform, architecture: requestedArchitecture })
+    : selectDownload({ platform, userAgent, architecture })
+
+  return {
+    autoDownload: params.get('download') === '1',
+    hasExplicitTarget,
+    url,
+  }
+}
+  const localeKey = 'nomi_locale'
+  document.querySelectorAll('[data-locale-choice]').forEach((link) => {
+    if (location.hash) {
+      const destination = new URL(link.href, location.href)
+      destination.hash = location.hash
+      link.href = destination.pathname + destination.search + destination.hash
+    }
+    link.addEventListener('click', () => {
+      try { localStorage.setItem(localeKey, link.dataset.localeChoice) } catch {}
+    })
+  })
+
+  const menuToggle = document.querySelector('.menu-toggle')
+  const navLinks = document.querySelector('#nav-links')
+  const closeMenu = () => {
+    navLinks?.classList.remove('open')
+    menuToggle?.setAttribute('aria-expanded', 'false')
+  }
+  menuToggle?.addEventListener('click', () => {
+    const open = navLinks?.classList.toggle('open') || false
+    menuToggle.setAttribute('aria-expanded', String(open))
+  })
+  navLinks?.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu))
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && navLinks?.classList.contains('open')) {
+      closeMenu()
+      menuToggle?.focus()
+    }
+  })
+
+  // 库页面的「复制」：复制按钮指向的那块提示词原文；剪贴板被拒时退回「选中它」，让人自己按复制。
+  document.querySelectorAll('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
+    const source = document.getElementById(button.dataset.copy)
+    if (!source) return
+    try {
+      await navigator.clipboard.writeText(source.innerText.trim())
+      button.dataset.copied = 'true'
+      setTimeout(() => { delete button.dataset.copied }, 1600)
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(source)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+  }))
+
+  document.querySelectorAll('dialog').forEach((dialog) => {
+    dialog.querySelector('.dialog-close')?.addEventListener('click', () => dialog.close())
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })
+    dialog.addEventListener('close', () => {
+      if (!document.querySelector('dialog[open]')) document.body.classList.remove('modal-open')
+    })
+  })
+
+  // 下载只走这一条路。Mac 安装包没有苹果签名，不照「第一次打开」那三步打不开，
+  // 所以开下的同时一定把三步留在眼前（data-started）；认不出芯片时先让人选。Windows 直接开下。
+  const downloadDialog = document.querySelector('#download-dialog')
+  const needsFirstOpenSteps = (url) => url === downloadUrls.macArm64 || url === downloadUrls.macX64
+  const showDownloadDialog = (started) => {
+    if (!downloadDialog || typeof downloadDialog.showModal !== 'function') return
+    downloadDialog.toggleAttribute('data-started', started)
+    // 开下之后三个版本收起来，只留一行「换一个版本」；还在选版本时摊开。
+    const versions = downloadDialog.querySelector('.download-switch')
+    if (versions) versions.open = !started
+    if (!downloadDialog.open) downloadDialog.showModal()
+    document.body.classList.add('modal-open')
+    // 焦点放标题上：默认会落在 × 上，看着像让人关掉。
+    downloadDialog.querySelector('#download-title')?.focus()
+  }
+  // Mac 上两个 Mac 版排前面，Windows 放最后（改的是元素顺序，Tab 顺序跟着走）。
+  if (/Mac/.test(navigator.platform || '')) {
+    const windowsOption = downloadDialog?.querySelector('[data-direct-download][href="' + downloadUrls.windowsX64 + '"]')
+    windowsOption?.parentElement.append(windowsOption)
+  }
+  const startDownload = (url) => {
+    if (!url) return showDownloadDialog(false)
+    if (needsFirstOpenSteps(url)) showDownloadDialog(true)
+    location.href = url
+  }
+  downloadDialog?.addEventListener('close', () => downloadDialog.removeAttribute('data-started'))
+  downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => {
+    if (needsFirstOpenSteps(link.getAttribute('href'))) showDownloadDialog(true)
+    else downloadDialog.close()
+  }))
+
+  const resolvePlatformDownload = async () => {
+    const platform = navigator.platform || ''
+    const userAgent = navigator.userAgent || ''
+    let architecture = ''
+    if (navigator.userAgentData?.getHighEntropyValues) {
+      try { architecture = (await navigator.userAgentData.getHighEntropyValues(['architecture'])).architecture || '' } catch {}
+    }
+    return resolveDownloadRequest({ search: location.search, platform, userAgent, architecture })
+  }
+  const applyPlatformDownload = (url) => {
+    if (!url) return
+    document.querySelectorAll('[data-download-nomi]').forEach((link) => {
+      link.href = url
+    })
+  }
+  document.querySelectorAll('[data-download-nomi]').forEach((link) => link.addEventListener('click', async (event) => {
+    event.preventDefault()
+    startDownload((await resolvePlatformDownload()).url)
+  }))
+  void resolvePlatformDownload().then((request) => {
+    applyPlatformDownload(request.url)
+    if (!request.autoDownload) return
+    const cleanUrl = new URL(location.href)
+    for (const key of ['download', 'source', 'platform', 'arch']) cleanUrl.searchParams.delete(key)
+    history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash)
+    startDownload(request.url)
+  })
+})()</script>
+<script>(() => {
+  const fetchSubpage = async (url) => {
+    let res = await fetch(url);
+    if (!res.ok && !url.endsWith('.html')) res = await fetch(url + '.html');
+    return res.ok ? res.text() : '';
+  };
+
+  const single = document.querySelector('[data-ref-single]');
+  if (single) {
+    const body = single.querySelector('[data-ref-autoload-url]');
+    if (body) {
+      fetchSubpage(body.dataset.refAutoloadUrl).then((text) => {
+        if (!text) return;
+        const doc = new DOMParser().parseFromString(text, 'text/html');
+        const article = doc.querySelector('.ref-doc-body');
+        if (!article) return;
+        body.innerHTML = article.innerHTML;
+        const lang = article.dataset.refLang;
+        if (lang) body.setAttribute('lang', lang);
+      }).catch(() => {});
+    }
+    document.addEventListener('click', (event) => {
+      const link = event.target.closest('a[data-ref-id]');
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      history.replaceState(null, '', '#' + link.dataset.refId);
+      single.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return;
+  }
+
+  const root = document.querySelector('[data-ref-reader]');
+  if (!root) return;
+  const links = [...root.querySelectorAll('.ref-toc a[data-ref-id]')];
+  const byId = new Map(links.map((a) => [a.dataset.refId, a]));
+  const select = root.querySelector('[data-ref-select]');
+  const titleEl = root.querySelector('[data-ref-heading]');
+  const langTag = root.querySelector('[data-ref-lang-tag]');
+  const bodyEl = root.querySelector('[data-ref-body]');
+  const locale = root.dataset.refLocale || 'zh-CN';
+  const cache = new Map();
+
+  if (bodyEl && bodyEl.dataset.refCurrent && !bodyEl.dataset.refAutoloadUrl) {
+    const initialLink = byId.get(bodyEl.dataset.refCurrent);
+    if (initialLink) {
+      cache.set(bodyEl.dataset.refCurrent, {
+        html: bodyEl.innerHTML,
+        lang: initialLink.dataset.refLang || 'en',
+      });
+    }
+  }
+
+  let seq = 0;
+  const openRef = async (refId, { push = false, scroll = false, interactive = false } = {}) => {
+    const link = byId.get(refId);
+    if (!link) return;
+    const mySeq = ++seq;
+    for (const a of links) {
+      const active = a === link;
+      a.classList.toggle('is-active', active);
+      if (active) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+    }
+    if (select && select.value !== refId) select.value = refId;
+    if (titleEl) titleEl.textContent = link.dataset.refTitle || link.textContent.trim();
+    const nextHash = '#' + refId;
+    if (push && decodeHash() !== refId) history.pushState(null, '', nextHash);
+    else if (!push && decodeHash() === refId) history.replaceState(null, '', nextHash);
+    const url = link.getAttribute('href');
+    let entry = cache.get(refId);
+    if (!entry) {
+      bodyEl.setAttribute('aria-busy', 'true');
+      try {
+        const text = await fetchSubpage(url);
+        if (!text) { if (interactive) location.href = url; return; }
+        const doc = new DOMParser().parseFromString(text, 'text/html');
+        const article = doc.querySelector('.ref-doc-body');
+        if (!article) { if (interactive) location.href = url; return; }
+        entry = { html: article.innerHTML, lang: article.dataset.refLang || link.dataset.refLang || 'en' };
+        cache.set(refId, entry);
+      } catch {
+        if (interactive) location.href = url;
+        return;
+      } finally {
+        bodyEl.removeAttribute('aria-busy');
+      }
+    }
+    if (mySeq !== seq) return;
+    bodyEl.innerHTML = entry.html;
+    bodyEl.dataset.refCurrent = refId;
+    if (entry.lang && entry.lang !== locale) bodyEl.setAttribute('lang', entry.lang);
+    else bodyEl.removeAttribute('lang');
+    if (langTag) langTag.hidden = entry.lang !== 'en';
+    if (scroll) {
+      const target = root.querySelector('[data-ref-pane]') || root;
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const decodeHash = () => {
+    if (!location.hash) return '';
+    try { return decodeURIComponent(location.hash.slice(1)); } catch { return location.hash.slice(1); }
+  };
+
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-ref-id]');
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const refId = link.dataset.refId;
+    if (!byId.has(refId)) return;
+    event.preventDefault();
+    const fromToc = Boolean(link.closest('.ref-toc'));
+    openRef(refId, { push: true, scroll: !fromToc, interactive: true });
+  });
+
+  if (select) {
+    select.addEventListener('change', () => {
+      openRef(select.value, { push: true, scroll: false, interactive: true });
+    });
+  }
+
+  window.addEventListener('hashchange', () => {
+    const id = decodeHash();
+    if (byId.has(id)) openRef(id, { push: false, scroll: false, interactive: false });
+  });
+
+  const initialHash = decodeHash();
+  if (byId.has(initialHash)) {
+    openRef(initialHash, { push: false, scroll: true, interactive: false });
+  } else if (bodyEl && bodyEl.dataset.refAutoloadUrl && links[0]) {
+    openRef(links[0].dataset.refId, { push: false, scroll: false, interactive: false });
+  }
+})();</script>
+</body>
+</html>

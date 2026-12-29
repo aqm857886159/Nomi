@@ -154,26 +154,29 @@ const repositoryLabel = (url) => /^https:\/\/github\.com\/([^/]+\/[^/]+)/.exec(u
  * 出处与许可证：原仓库（钉到提交）、作者、Nomi 改了什么；非 AGPL 的附许可证全文（折叠）。
  * `authors` 是这一块署名对应的全部作者（同一个来源地址下可能有好几位，页面按来源地址合并成一块，一位都不能丢）。
  */
-export function renderAttribution({ source, authors = [source.author], license, licenseText, repositoryPath, locale, shared }) {
+export function renderAttribution({ source, authors = [source.author], license, licenseText, repositoryPath, locale, shared, changes = source.changes }) {
   const copy = copyFor(locale)
   const credits = [...new Set(authors)].map(authorCredit)
   const named = credits.filter((credit) => !credit.url)
   const posted = credits.filter((credit) => credit.url)
-  const sourceLabel = named.length ? named.map((credit) => credit.name).join(' · ') : repositoryLabel(source.url)
+  const rawSourceLabel = named.length ? named.map((credit) => credit.name).join(' · ') : repositoryLabel(source.url)
+  const sourceLabel = locale === 'ja'
+    ? (rawSourceLabel === 'Nomi contributors' ? 'Nomi コントリビューター' : `${rawSourceLabel}（出典）`)
+    : rawSourceLabel
   const postedRow = posted.length
     ? `<div><dt>${escapeText(copy.authors)}</dt><dd>${posted.map((credit) => `<a href="${escapeAttr(credit.url)}" ${externalAttrs}>${escapeText(credit.name)}</a>`).join(' · ')}</dd></div>`
     : ''
   const revision = source.revision ? ` · <code>${escapeText(source.revision.slice(0, 7))}</code>` : ''
   const fileLink = repositoryPath ? `<a href="${escapeAttr(`${shared.repositoryUrl}/tree/main/${repositoryPath}`)}" ${externalAttrs}>${escapeText(copy.viewOnGithub)} ↗</a>` : ''
   const fullText = licenseText && license !== 'AGPL-3.0-only'
-    ? `<details class="license-text"><summary>${escapeText(copy.licenseText)}</summary><pre>${escapeText(licenseText)}</pre></details>`
+    ? `<details class="license-text"><summary>${escapeText(copy.licenseText)}</summary><pre><code>${escapeText(licenseText)}</code></pre></details>`
     : ''
   return `<aside class="attribution" aria-label="${escapeAttr(copy.source)}">
   <dl>
     <div><dt>${escapeText(copy.source)}</dt><dd><a href="${escapeAttr(source.url)}" ${externalAttrs}>${escapeText(sourceLabel)}</a>${revision}</dd></div>
     ${postedRow}
     <div><dt>${escapeText(copy.license)}</dt><dd>${escapeText(license)}</dd></div>
-    ${source.changes ? `<div><dt>${escapeText(copy.changes)}</dt><dd>${escapeText(source.changes)}</dd></div>` : ''}
+    ${changes ? `<div><dt>${escapeText(copy.changes)}</dt><dd>${escapeText(changes)}</dd></div>` : ''}
   </dl>
   ${fileLink}
   ${fullText}

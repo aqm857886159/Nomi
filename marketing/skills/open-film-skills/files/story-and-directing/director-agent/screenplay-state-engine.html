@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Screenplay State And Causality Engine · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-state-engine" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-170">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Screenplay State And Causality Engine</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-170" data-ref-lang="en" data-ref-title="Screenplay State And Causality Engine"><p>Use this engine after the primary writing pass in <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-writing-core" data-ref-id="资料-171"><code>screenplay-writing-core.md</code></a>. It verifies continuity, causality, character information, strategy, and setup/payoff. It must not generate the premise by assembling ledgers, props, or checkpoints.</p>
+<p>This is an audit contract, not a form that must be shown to the user. Keep the ledgers internal; deliver the script, rewrite, or diagnosis the user requested. Show a ledger only when it helps the user judge a disputed continuity decision.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li>Evidence Status And Honesty</li>
+<li>Mandatory Order</li>
+<li>Freeze The Single Source Of Truth</li>
+<li>Prove The Story Engine</li>
+<li>Build The Causal Spine</li>
+<li>Run Character State Machines</li>
+<li>Build Scene State Cards</li>
+<li>Prove The Silent Action Spine</li>
+<li>Build Dialogue Response Chains</li>
+<li>Track Information, Props, And Motifs</li>
+<li>Run The Independent Cold-Read Gate</li>
+<li>Mode-Specific Execution</li>
+<li>Completion And Status</li>
+</ul>
+<h2 id="evidence-status-and-honesty">Evidence Status And Honesty</h2>
+<p>These rules are operational constraints distilled from cross-work screenplay reading and single-variable counterfactual tests. Treat them as strong working rules, not universal laws.</p>
+<ul>
+<li>Structural validation proves only that the Skill can load.</li>
+<li>An internal forward test proves only that one sample passed.</li>
+<li>Do not call the engine stable until different real tasks pass and the user accepts them.</li>
+<li>Do not preserve a rule merely because it is written here; revise it when a real failure falsifies it.</li>
+</ul>
+<h2 id="mandatory-order">Mandatory Order</h2>
+<p>Enter this engine only after the story can be retold in plain language and the character-action logic has passed the obvious-alternative test in <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-writing-core" data-ref-id="资料-171"><code>screenplay-writing-core.md</code></a>. Then audit in this order:</p>
+<pre><code class="language-text">plain-language story and bundled behavior/dialogue pass already complete
+-&gt; single source of truth
+-&gt; causal spine
+-&gt; character state machines
+-&gt; scene state cards
+-&gt; silent action spine
+-&gt; dialogue response chains
+-&gt; setup/payoff and knowledge audit
+-&gt; revised screenplay prose
+-&gt; cold-read protocol with an honest evidence label
+</code></pre>
+<p>Do not start with polished dialogue, visual style, theme speeches, or shot design. If a downstream layer fails, return to the earliest broken upstream layer instead of adding exposition or decorative detail.</p>
+<h2 id="1-freeze-the-single-source-of-truth">1. Freeze The Single Source Of Truth</h2>
+<p>Record only facts supported by the user&#39;s material or explicitly marked <code>ASSUMED</code>:</p>
+<ul>
+<li>World rules and physical constraints.</li>
+<li>Time, place, geography, travel, access, and available resources.</li>
+<li>Character identities, relationships, commitments, injuries, possessions, and prior actions.</li>
+<li>What each character knows, believes, suspects, hides, or misunderstands.</li>
+<li>User-locked events, exclusions, tone, format, duration, and ending conditions.</li>
+</ul>
+<p>Hard gate:</p>
+<ul>
+<li>A fact may not change merely to enable a scene.</li>
+<li>A character may not use information they have not obtained.</li>
+<li>A missing fact must stay unknown or be labeled <code>ASSUMED</code>; do not silently complete it.</li>
+<li>A later reveal must be compatible with every earlier observable fact.</li>
+<li>Any consequential off-screen change must have a cause, actor or mechanism, time window, and textual evidence; otherwise keep the prior state.</li>
+</ul>
+<h2 id="2-prove-the-story-engine">2. Prove The Story Engine</h2>
+<p>Confirm the already designed story in this compact form:</p>
+<pre><code class="language-text">protagonist&#39;s concrete want
++ why action is required now
++ active opposition or constraint
++ cost of delay/failure/success
++ current strategy
++ irreversible choice the pressure is moving toward
+</code></pre>
+<p>Also define:</p>
+<ul>
+<li>The dramatic question the audience is following.</li>
+<li>The value or relationship the protagonist cannot preserve together with the want.</li>
+<li>The protagonist&#39;s default strategy or false solution.</li>
+<li>How that strategy first works, then creates a larger cost, then becomes unusable.</li>
+</ul>
+<p>Hard gates:</p>
+<ul>
+<li>If the protagonist can do nothing and the main events still occur, return to the plain-language story before outlining.</li>
+<li>If the character ignores an available safer, cheaper, easier, or more direct action that would solve the problem, the story fails unless the text establishes why that option is unavailable, rejected, misunderstood, or more costly.</li>
+</ul>
+<h2 id="3-build-the-causal-spine">3. Build The Causal Spine</h2>
+<p>Represent every major beat as:</p>
+<pre><code class="language-text">prior condition
+-&gt; character action or deliberate refusal
+-&gt; immediate result
+-&gt; state change
+-&gt; newly forced, enabled, or blocked next action
+</code></pre>
+<p>Use coincidence only to create a problem, never to conveniently solve the central problem.</p>
+<p>Every apparent success must update future conditions. It does not have to create disaster, but it must enable, force, block, price, or reframe a later option. A success that leaves all later choices unchanged is decorative rather than causal.</p>
+<p>For each transition, ask:</p>
+<ol>
+<li>Whose action made this possible or necessary?</li>
+<li>What new fact, loss, deadline, obligation, or physical condition changed the option set?</li>
+<li>Why does the next event happen now?</li>
+<li>What would become impossible or unmotivated if the previous beat were deleted?</li>
+</ol>
+<p>Hard gate: if two beats connect only through <code>and then</code>, time passage, a phone call, a sudden arrival, or author convenience, the chain fails. Add a real causal condition or remove the beat.</p>
+<p>Counterfactual deletion test: remove one beat while holding everything else constant. If all later choices remain equally plausible, that beat is not carrying story causality.</p>
+<h2 id="4-run-character-state-machines">4. Run Character State Machines</h2>
+<p>For every active character in a scene, track:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Required question</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Current goal</td>
+<td>What do they want from this moment or person?</td>
+</tr>
+<tr>
+<td>Knowledge/belief</td>
+<td>What do they know, suspect, or falsely believe now?</td>
+</tr>
+<tr>
+<td>Perceived threat/opportunity</td>
+<td>What meaning do they assign to the newest stimulus?</td>
+</tr>
+<tr>
+<td>Relationship/power</td>
+<td>What can they grant, withhold, expose, or destroy?</td>
+</tr>
+<tr>
+<td>Current tactic</td>
+<td>What are they doing to get the response they want?</td>
+</tr>
+<tr>
+<td>Tactic-shift trigger</td>
+<td>What new evidence, failure, cost, or deadline makes them change approach?</td>
+</tr>
+<tr>
+<td>Boundary</td>
+<td>What will they not yet do, and what could force them across it?</td>
+</tr>
+</tbody></table>
+<p>Character voice follows from what a person notices, how they interpret it, what they protect, and how they attack or defend. Vocabulary, catchphrases, and sentence length are secondary.</p>
+<p>Hard gates:</p>
+<ul>
+<li>No strategy change without a new stimulus, failed tactic, changed cost, or changed option set.</li>
+<li>No sudden stupidity, cruelty, courage, confession, or competence merely because the plot needs it.</li>
+<li>A wound, flaw, or backstory detail is valid only if it causes an observable decision under pressure.</li>
+<li>Do not defend an implausible action by labeling it a flaw after the fact. The text must establish the fear, belief, protection behavior, or constraint that makes the action credible in the moment.</li>
+</ul>
+<h2 id="5-build-scene-state-cards">5. Build Scene State Cards</h2>
+<p>For every scene, create this compact internal card:</p>
+<pre><code class="language-text">Scene ID / time / place
+Entry state: facts, knowledge, relationships, power, physical conditions, locations/holders of causal props
+Immediate objective:
+Obstacle/opposition:
+Initial tactic:
+New stimulus or pressure:
+Tactic shift:
+Turn:
+Irreversible result:
+Exit state:
+Direct trigger for the next scene:
+Audience knows / character knows / withheld:
+</code></pre>
+<p>At least one consequential state must change: goal, knowledge, belief, relationship, power, commitment, physical condition, resource, option, deadline, or cost.</p>
+<p>Hard gates:</p>
+<ul>
+<li>The next scene must inherit the previous exit state. Do not reset characters to a convenient default.</li>
+<li>If the scene can be deleted without changing any later decision, merge it, rebuild it, or remove it.</li>
+<li>Enter late and leave after the consequential change, not after every topic has been discussed.</li>
+<li>A scene may end unresolved, but it may not end unchanged.</li>
+</ul>
+<h2 id="6-prove-the-silent-action-spine">6. Prove The Silent Action Spine</h2>
+<p>Before polishing dialogue, summarize the scene through actions, refusals, objects, spatial changes, discoveries, and consequences.</p>
+<p>This does not mean every scene should be silent. Negotiation, interrogation, seduction, testimony, and confession may use speech as the principal action. The test is whether the scene still has an action-and-state spine without explanatory dialogue.</p>
+<p>Hard gate: if dialogue is carrying facts, motives, emotions, and theme that produce no immediate choice or reaction, repair the scene action before rewriting the lines.</p>
+<h2 id="7-build-dialogue-response-chains">7. Build Dialogue Response Chains</h2>
+<p>Treat dialogue as action, not alternating statements. For every consequential line or dialogue beat, identify:</p>
+<pre><code class="language-text">stimulus: words / action / silence / object / environmental change
+-&gt; perceived meaning, threat, or opportunity
+-&gt; speaker objective: what they want the other person to do, believe, reveal, or stop
+-&gt; tactic: ask / test / soothe / redefine / evade / shame / threaten / bargain / stall / expose / withdraw
+-&gt; listener reaction or counter-tactic
+-&gt; state delta: information / power / relationship / commitment / next action
+</code></pre>
+<p>A character may evade the literal question only when the evasion is a motivated tactic. The other character must be able to notice, exploit, reject, or be affected by that evasion.</p>
+<p>Hard gates:</p>
+<ul>
+<li>Every consequential line must answer a prior stimulus, including a meaningful silence or action.</li>
+<li>A line that has no trigger, objective, tactic, or effect is deleted unless it is essential rhythm with a clear listener effect.</li>
+<li>Two consecutive uses of the same tactic with no changed response require escalation, retreat, reframing, or deletion.</li>
+<li>Exposition is allowed only when it changes the listener&#39;s decision, leverage, or interpretation in the current scene.</li>
+<li>Do not give every character the same wit, abstraction level, metaphor density, or explanatory clarity.</li>
+</ul>
+<p>Escalation should normally move through earned layers:</p>
+<pre><code class="language-text">specific fact
+-&gt; dispute over meaning
+-&gt; threat to relationship, status, or identity
+-&gt; costly statement or action that cannot be taken back
+</code></pre>
+<p>Do not jump directly from a minor disagreement to total humiliation, violence, confession, or thematic declaration without pressure and prior history capable of carrying the jump.</p>
+<h2 id="8-track-information-props-and-motifs">8. Track Information, Props, And Motifs</h2>
+<p>Use a lifecycle ledger:</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Establish</th>
+<th>Function/meaning changes</th>
+<th>Payoff</th>
+<th>Choice or result changed</th>
+</tr>
+</thead>
+</table>
+<p>An effective payoff does more than repeat an element. It changes function, meaning, power, or physical possibility.</p>
+<p>Hard gates:</p>
+<ul>
+<li>A climax solution may not depend on a capability, object, rule, or fact introduced only when needed.</li>
+<li>For every sensory clue, track the physical source, path to the perceiver, and location at the moment it is noticed. A later inference may not silently relocate a sound, image, signal, smell, or object.</li>
+<li>For every powered, damaged, opened, or disassembled device, preserve its power and assembly state. It may not produce a later display, sound, transmission, or action unless reconnection or an alternate source is established on the page.</li>
+<li>For digital material, show or establish the source device, transfer/import action, destination, and resulting file or output. Playing a recording near another device does not silently move the data.</li>
+<li>A twist must explain or reclassify earlier evidence, change current power, and constrain later choices.</li>
+<li>A symbol that never affects action remains decoration; do not treat it as causal proof.</li>
+<li>A repeated object is not a payoff unless its later use changes a choice or result.</li>
+</ul>
+<h2 id="9-run-the-independent-cold-read-gate">9. Run The Independent Cold-Read Gate</h2>
+<p>Use <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-cold-read-protocol" data-ref-id="资料-168"><code>screenplay-cold-read-protocol.md</code></a> with a fresh reader or isolated context only when that capability is explicitly available and allowed. Give that reader only the raw screenplay, the user&#39;s locked constraints, and necessary format information. Do not give them this engine&#39;s ledgers, intended meaning, suspected bugs, or expected answer.</p>
+<p>When no allowed isolated reader exists, run the protocol in the current context and label it <code>SELF-AUDIT ONLY</code>; lack of an independent reader must not be hidden or used to fabricate an independent PASS. Route every cold-read failure to the earliest broken layer, rewrite there, and submit a clean text for a new read when possible.</p>
+<h2 id="10-mode-specific-execution">10. Mode-Specific Execution</h2>
+<h3 id="script-creation">Script Creation</h3>
+<ol>
+<li>Confirm that <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/story-and-directing/director-agent/screenplay-writing-core" data-ref-id="资料-171"><code>screenplay-writing-core.md</code></a> and its routed local sections were actually read and applied.</li>
+<li>Audit facts and assumptions.</li>
+<li>Audit the causal spine through the requested scope.</li>
+<li>Audit character knowledge, options, behavior, and scene exit states.</li>
+<li>Audit consequential dialogue response chains without forcing literal, over-complete replies.</li>
+<li>Audit setup/payoff and ending conditions.</li>
+<li>Revise the requested screenplay text at the earliest broken layer.</li>
+<li>Run the cold-read protocol before delivery and report <code>SELF-AUDIT ONLY</code> unless a genuinely isolated read occurred.</li>
+</ol>
+<p>Do not expose all internal ledgers unless the user asks. Lead with the usable script or requested creative artifact.</p>
+<h3 id="script-diagnosis">Script Diagnosis</h3>
+<ol>
+<li>Identify the earliest upstream break, not the largest number of symptoms.</li>
+<li>Cite the exact scene, transition, action, or line where continuity becomes unreconstructable.</li>
+<li>Explain the missing cause or state inheritance.</li>
+<li>Repair the upstream layer.</li>
+<li>Provide directly replaceable text when the user asked for revision.</li>
+<li>Recheck downstream scenes affected by the repair.</li>
+</ol>
+<p>Do not line-polish dialogue while its scene objective, causal trigger, or character knowledge is broken.</p>
+<h3 id="dialogue-repair">Dialogue Repair</h3>
+<ol>
+<li>Freeze what each character knows and wants.</li>
+<li>Map the existing stimulus-response chain.</li>
+<li>Mark random topic changes, repeated tactics, author exposition, and voice convergence.</li>
+<li>Repair the scene action or strategy ladder first.</li>
+<li>Rewrite only after the dramatic chain is stable.</li>
+</ol>
+<h2 id="completion-and-status">Completion And Status</h2>
+<p>Before claiming internal completion, verify:</p>
+<ul>
+<li>Every scene has a traceable prior trigger and consequential exit state.</li>
+<li>Every later scene inherits changed facts, knowledge, relationships, and physical conditions.</li>
+<li>Every strategy shift has a new stimulus or failed tactic.</li>
+<li>Every consequential dialogue beat has a response chain.</li>
+<li>Every climax mechanism was established earlier and requires protagonist action.</li>
+<li>A cold reader can reconstruct the chain without author explanation.</li>
+<li>Assumptions and unresolved facts remain visible.</li>
+</ul>
+<p>Label validation honestly:</p>
+<ul>
+<li><code>structure valid</code>: files and frontmatter load.</li>
+<li><code>internal forward test passed</code>: one isolated task produced a reconstructable result.</li>
+<li><code>delivered for user review</code>: the user can judge the actual script.</li>
+<li><code>user accepted</code>: only after explicit acceptance.</li>
+<li><code>stable in practice</code>: only after repeated different real tasks are accepted.</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

@@ -253,7 +253,7 @@ const japanese = {
     },
     {
       id: 'storyboard-table', kicker: 'ポスターの部分修正', film: 'kite',
-      link: { label: '演出スキル集（英語）', path: libraryPaths.skills },
+      link: { label: '演出スキル集', path: libraryPaths.skills },
     },
     {
       id: 'canvas-versions', kicker: '参照とテイク管理', film: 'pelagic',
@@ -277,7 +277,7 @@ const japanese = {
       id: 'agent-ask-cards', kicker: 'エージェントとの対話', title: 'まとめて生成する前に方針を確認',
       body: 'エージェントが脚本や絵コンテ、選択中のノードを読み取り、判断が必要なところで右側のパネルに質問を表示します。',
       points: ['既存のカットを生かして続きを作成', '推論モデルや制作スキルを自分で選択', '接続が切れた場合も完了済みの結果を再取得'],
-      link: { label: 'スキル一覧（英語）', path: libraryPaths.skills },
+      link: { label: 'スキル一覧', path: libraryPaths.skills },
     },
     {
       id: 'agent-permission', kicker: '実行権限', title: '生成の前に確認するかを選べる',

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Visual continuity for multi-image and multi-shot work · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/experimental/hard-sci-fi-visual-director/visual-continuity" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-47">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Visual continuity for multi-image and multi-shot work</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-47" data-ref-lang="en" data-ref-title="Visual continuity for multi-image and multi-shot work"><p>Load this reference whenever two or more images belong to the same scene, sequence, location, asset family, or story state; when deriving from an approved image; or when the deliverable includes a scene bible or CONTACT-SHEET.</p>
+<p>Continuity means every frame is a recorded state of the same physical world. It does not freeze camera position, performance, or every deployable part.</p>
+<h2 id="contents">Contents</h2>
+<ol>
+<li>Authority and versioning</li>
+<li>Minimum scene bible</li>
+<li>Invariant and variable contract</li>
+<li>Shot state card</li>
+<li>Color and material continuity</li>
+<li>Spatial direction</li>
+<li>Equipment-family continuity</li>
+<li>CONTACT-SHEET bridge</li>
+<li>Workflow and gates</li>
+</ol>
+<h2 id="authority-and-versioning">Authority and versioning</h2>
+<p>Use this order:</p>
+<ol>
+<li>current explicit user locks and corrections;</li>
+<li>named current screenplay/version and selected scene/beat;</li>
+<li>approved project and scene bibles within their declared scope;</li>
+<li>approved anchor frames and state cards;</li>
+<li>generated candidates;</li>
+<li>CONTACT-SHEET overview.</li>
+</ol>
+<p>A candidate cannot silently rewrite the screenplay or bible. Promote a deviation only after explicit approval, record its scope, increment the affected version, and propagate it forward. A CONTACT-SHEET is an audit artifact, never a replacement for full-resolution frames or state records.</p>
+<h2 id="minimum-scene-bible">Minimum scene bible</h2>
+<p>Record only fields applicable to the current source, production route, asset set, and requested continuity scope; mark intentionally absent states instead of inventing people, costume, props, wear, damage, pollution, or a camera:</p>
+<ul>
+<li><code>scene_bible_id</code> and <code>version</code>;</li>
+<li>story time, elapsed-time assumption, and operating state;</li>
+<li>gravity, pressure, medium, temperature, weather, reference frame, and motion rules;</li>
+<li>spatial topology, axes, landmarks, entrances, exits, and fixed interfaces;</li>
+<li>scale anchors and stable proportions;</li>
+<li>environmental light, practical sources, exposure logic, and functional color semantics;</li>
+<li>principal bodies/agents, costume or surface state, carried/attached objects, and equipment identity when present;</li>
+<li>asset/equipment-family grammar;</li>
+<li>applicable material history and any persistent wear, repair, contamination, growth, or damage;</li>
+<li><code>invariant_set</code>, <code>allowed_variables</code>, and the event that may change each variable.</li>
+</ul>
+<p>Generated text, logos, and serial numbers are unreliable identity anchors. Prefer geometry, interface placement, patch shape, material region, functional color block, or occupied scale relationship.</p>
+<h2 id="invariant-and-variable-contract">Invariant and variable contract</h2>
+<h3 id="normally-invariant">Normally invariant</h3>
+<p>Apply only to elements declared present in the approved bible; do not invent a door, interface, manufacture, damage, character, costume, light, or material state merely to fill the list.</p>
+<ul>
+<li>physical environment and reference frame;</li>
+<li>architecture topology and landmark order;</li>
+<li>vehicle or habitat proportions;</li>
+<li>handedness and location of doors, hatches, windows, radiators, thrusters, controls, and service interfaces;</li>
+<li>declared equipment/asset-family interface or relationship grammar and origin/manufacturing/growth generation when present;</li>
+<li>base materials and source-motivated color relationships;</li>
+<li>any existing persistent damage, repair/healing, contamination, and wear;</li>
+<li>character identity, base costume, essential objects, and unit assignment;</li>
+<li>dominant light geometry unless the story changes time, weather, orientation, or power state.</li>
+</ul>
+<h3 id="normally-variable">Normally variable</h3>
+<ul>
+<li>camera, lens, crop, focus, and foreground occlusion;</li>
+<li>pose, gaze, gesture, task phase, and emotion;</li>
+<li>deployable mechanism and interface state;</li>
+<li>heat, power, fault, coolant, consumable, or authorization state;</li>
+<li>local dust, condensation, wetness, ice, debris, or biological response when caused by the event;</li>
+<li>background work and traffic;</li>
+<li>practical lights whose devices change state.</li>
+</ul>
+<p>Every variable change needs a trigger. Every invariant change needs a declared bible revision or visible transition.</p>
+<h2 id="shot-state-card">Shot state card</h2>
+<p>Create one per frame:</p>
+<ul>
+<li><code>shot_id</code>, beat, and time gap;</li>
+<li><code>scene_bible_id/version</code> and approved anchor-frame IDs;</li>
+<li>viewer/camera/sensor anchor, projection or lens where applicable, view direction, and relevant spatial/action-relation side;</li>
+<li><code>continuity_in</code>: positions, orientations, tasks, props, damage, power, heat, light, and background motion;</li>
+<li><code>beat/change</code>: the selected function-specific beat and any intentional state change; an establishing, relationship, discovery, aftermath, or asset frame need not invent an action event;</li>
+<li><code>continuity_out</code>: resulting state inherited by the next frame;</li>
+<li>persistent anchors, intentional changes, and unresolved drift.</li>
+</ul>
+<p>Do not write only <code>same as previous</code>. Restate the few invariants and entering states that must be visible.</p>
+<h2 id="color-and-material-continuity">Color and material continuity</h2>
+<p>For each story beat record dominant source/direction, practical-light state, exposure/contrast, environmental neutral, material colors, functional accents, and the cause of any transition.</p>
+<p>Keep color changes source-motivated. A grade cannot substitute for a changed light, atmosphere, material, power state, or event. Preserve relative skin, material, light, and shadow relationships unless the color script records a cause.</p>
+<p>Track important surfaces by component or zone:</p>
+<p><code>base material/function → exposure/age → contact/heat/load/fluid/radiation/biology cause → localized wear → repair/retrofit → current state → event required to change it</code></p>
+<p>Damage does not disappear. Dust, fluid, frost, residue, and debris follow gravity, flow, shielding, temperature, and contact. A repair leaves a new persistent trace.</p>
+<h2 id="spatial-direction">Spatial direction</h2>
+<p>Choose one coordinate convention before the first shot.</p>
+<ul>
+<li>Surface scene: world direction, action axis, main travel vector, entry/exit, camera side, and landmark order.</li>
+<li>Microgravity or rotation: vehicle/habitat axes and named anchor surfaces; never invent one global down in free fall.</li>
+</ul>
+<p>For each frame record the applicable viewer/camera/sensor location or projection, subject travel/attention, landmark ordering, depth relation, and spatial/action-relation side. For photographic or continuity-edited narrative shots, motivate or bridge a camera crossing when screen direction matters. For illustration, animation, diagrams, sensor views, or asset turnarounds, use the declared projection/view sequence instead of forcing cinematic over-axis grammar. Reject only unexplained reversals of facts, handedness when relevant, landmarks, interfaces, or travel.</p>
+<h2 id="equipment-family-continuity">Equipment-family continuity</h2>
+<p>A family is shared operating logic, not identical shells. Choose and keep stable only the invariants that define the source&#39;s family; a biological, passive, continuous, bespoke, disposable, self-growing, or non-serviceable family need not acquire modular industrial hardware:</p>
+<ul>
+<li>interface, attachment, sensing, or relationship grammar when present;</li>
+<li>applicable power/data/material/biological distribution;</li>
+<li>joining, growth, access, replacement, or sealed-boundary logic;</li>
+<li>compatible modules or role/body variants when modularity exists;</li>
+<li>applicable handling, service, regeneration, disposal, or lifecycle method;</li>
+<li>protection logic, functional color semantics, origin/manufacturing/growth generation, and repair/healing/replacement culture when relevant.</li>
+</ul>
+<p>Allow the role-, body-, or function-specific differences the source needs. Use family/unit IDs only when the project has such a registry. Carry forward only the deployment, thermal, consumable, governance, damage, growth, healing, and replacement states that exist. Avoid cloned condition and preserve the non-actionable weapon boundary.</p>
+<h2 id="contact-sheet-bridge">CONTACT-SHEET bridge</h2>
+<ol>
+<li>Arrange sequence frames in story order, not quality ranking.</li>
+<li>Put alternate routes in separate labeled lanes; do not present mutually exclusive variants as consecutive time.</li>
+<li>Preserve aspect ratio and composition. Fit or letterbox; never stretch or hide continuity evidence with inconsistent crops.</li>
+<li>Put IDs and status in the margin, never inside the image.</li>
+<li>For each adjacent pair record persistent anchor, elapsed time, declared change, axis/screen direction, light/color state, material/damage state, family/scale consistency, and unexplained drift.</li>
+<li>Review the sheet at thumbnail scale for silhouette, geography, color, scale, and rhythm.</li>
+<li>Review originals for interfaces, handedness, material history, damage, costume, and optical integration.</li>
+<li>Use only approved frames and cards as references for the next generation. The sheet guides overview, not fine-detail inheritance.</li>
+</ol>
+<p>Preserve existing project batch and shot IDs. Append the next unused IDs according to the current project&#39;s declared namespace; never renumber, overwrite, or silently replace prior assets.</p>
+<p>If adjacent frames share no spatial, identity, material, equipment, light, or state anchor, declare a new scene or insert a bridge.</p>
+<h2 id="continuity-workflow">Continuity workflow</h2>
+<ol>
+<li>Freeze a bible version and invariant set.</li>
+<li>Select approved anchor frames; keep candidates separate.</li>
+<li>Plan each frame as <code>continuity_in → selected beat or intentional change → continuity_out</code>.</li>
+<li>Generate from the same bible version and incoming state.</li>
+<li>Inspect the full-resolution result; reject drift before propagation.</li>
+<li>Record accepted outgoing state.</li>
+<li>Assemble the CONTACT-SHEET in story order and audit adjacent pairs.</li>
+<li>If approval changes an invariant, increment the version and update only downstream frames.</li>
+</ol>
+<h2 id="continuity-gates">Continuity gates</h2>
+<p>Reject or revise if:</p>
+<ul>
+<li>a narrative shot lacks bible version, ID, or applicable incoming/outgoing state; an asset/view/state alternative instead lacks its declared variant identity and invariant set;</li>
+<li>physics, topology, scale, handedness, landmark order, or interface placement changes without cause;</li>
+<li>travel direction or axis crossing is unexplained;</li>
+<li>light/color changes through arbitrary grading;</li>
+<li>an existing damage, wear, contamination, deployment, power, heat, biological, or consumable state resets without an event;</li>
+<li>a family loses its declared shared interface/relationship/lifecycle grammar when one exists, or becomes a line of clones;</li>
+<li>a candidate silently becomes authority;</li>
+<li>a CONTACT-SHEET hides drift at thumbnail size;</li>
+<li>individual originals were not inspected after sheet review.</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

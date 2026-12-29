@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>道具持握锁（PROP-GRIP-LOCK · 治「手机一直在漂移」） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/master/prop-grip-lock" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-119">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>道具持握锁（PROP-GRIP-LOCK · 治「手机一直在漂移」）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-119" data-ref-lang="zh-CN" data-ref-title="道具持握锁（PROP-GRIP-LOCK · 治「手机一直在漂移」）"><blockquote>
+<p><strong>版本</strong>：V1.1.4 新增（2026-10-23 同源仿真人版四修回灌 · 本版改造为 16:9 电影级超写实仿真人实拍感 / Seedance 2.5 / 全固定机位硬切口径）
+<strong>由来</strong>：同源仿真人版《雨夜电话》前 30 秒逐格对稿（25 帧/秒）+ 《三天》段1 成片拉片，两条线同一病根。
+<strong>本文件专治一件事</strong>：<strong>稿子把道具当名词用，没当状态机用。</strong></p>
+<p>🔗 <strong>上游资产</strong>：道具外观、状态变化轨迹、图号 → <code>asset-prompt-spec.md</code> 道具段 + <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>sd-asset-engine/references/prop-template.md</code></a>。本文件只管<strong>它此刻在谁手里、怎么握、朝哪</strong>。
+🔗 <strong>同层规则</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0.4b 死律 6（禁用悬空局部词「伞尖悬在雨里」）是本文件的<strong>短句版</strong>；两者不冲突，死律 6 管&quot;这一句不许悬空&quot;，本文件管&quot;整段状态机不许断&quot;。</p>
+</blockquote>
+<hr>
+<h2 id="〇-病根与第一性原则">〇、病根与第一性原则</h2>
+<h3 id="实测案例-同源仿真人版-雨夜电话-前-30-秒-25-帧逐格对稿">实测案例（同源仿真人版《雨夜电话》前 30 秒 · 25 帧逐格对稿）</h3>
+<p><strong>五处跳变，对应稿子五处没写死。</strong> 不是模型随机发疯，是稿子把解释权留给了模型。</p>
+<h3 id="第四条第一性原则-本文件存在的理由">第四条第一性原则（本文件存在的理由）</h3>
+<blockquote>
+<p>前三条见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blooper-prevention-playbook" data-ref-id="资料-95"><code>blooper-prevention-playbook.md</code></a> 〇节。第四条是道具专属：</p>
+</blockquote>
+<p><strong>④ 模型对道具只记「有没有」，不记「在哪只手」。</strong></p>
+<p>道具在模型潜空间里是一张<strong>贴图实例</strong>，不是一个<strong>带位置的状态对象</strong>。它会：</p>
+<ul>
+<li>记住&quot;画面里应该有个手机&quot;（有/没有）；</li>
+<li>但<strong>不记得</strong>这个手机是左手还是右手、屏幕朝里还是朝外、贴耳还是垂在体侧；</li>
+<li>于是每镜<strong>重新抽一个最合理的默认态</strong>——而&quot;最合理&quot;在不同景别下不一样（特写=竖持、中景=贴耳、过肩=垂手），所以<strong>越切镜越漂</strong>。</li>
+</ul>
+<p><strong>推论</strong>：只在段首写一次「手持手机」＝没写。<strong>道具状态必须逐镜复述或写明迁移</strong>，跟姿态完全同理。</p>
+<h3 id="为什么硬切版更严重">为什么硬切版更严重</h3>
+<ul>
+<li>本版全片<strong>固定机位 + 硬切</strong>，一镜一个独立构图，<strong>镜与镜之间没有任何运动可以遮掩</strong>（运镜版还能靠摇移把漂移糊过去）；</li>
+<li>固定机位下，道具会<strong>卡在画框同一位置</strong>——一旦从右手漂到左手，观众看到的是&quot;同一格画面里手换了&quot;，比运动镜头刺眼得多；</li>
+<li>硬切使<strong>接缝数量翻倍</strong>（2.28s 一刀，30s 一段就有 12 次以上的道具状态交接点）。<strong>接缝越多，道具状态机断的次数越多。</strong></li>
+</ul>
+<hr>
+<h2 id="一-持握五要素-道具在场即须齐">一、持握五要素（道具在场即须齐）</h2>
+<blockquote>
+<p>一句话口诀：<strong>谁的 · 哪只手 · 掐哪儿 · 贴哪儿 · 朝哪儿</strong>。五个空，一镜五个空全填。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>要素</th>
+<th>写什么</th>
+<th>❌ 反例</th>
+<th>✅ 正例（16:9 国漫 3D）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>①</td>
+<td><strong>归属</strong></td>
+<td>这是<strong>谁</strong>的手 / 谁身上</td>
+<td><code>长剑横在画面前</code></td>
+<td><code>@角色A 的右手握着走廊尽头剑</code></td>
+</tr>
+<tr>
+<td>②</td>
+<td><strong>持手</strong></td>
+<td>左手 / 右手 / 双手</td>
+<td><code>手握长剑</code></td>
+<td><code>右手</code>（双手写 <code>双手合握</code>）</td>
+</tr>
+<tr>
+<td>③</td>
+<td><strong>接触点</strong></td>
+<td>掐在<strong>哪一段</strong> + <strong>几根手指</strong></td>
+<td><code>捏着剑</code></td>
+<td><code>右手虎口卡住剑柄上段，拇指压在柄首盘面上，其余四指扣住缠绳段</code></td>
+</tr>
+<tr>
+<td>④</td>
+<td><strong>相对位置</strong></td>
+<td>贴哪 / 垂哪 / 举哪 / 压哪</td>
+<td><code>拿着剑</code></td>
+<td><code>剑身垂在右腿外侧，剑尖距地面约一掌</code></td>
+</tr>
+<tr>
+<td>⑤</td>
+<td><strong>朝向</strong></td>
+<td>刃面朝哪 / 屏朝哪 / 尖朝哪</td>
+<td>（不写）</td>
+<td><code>剑脊正对镜头，刃口朝画左，剑尖朝下偏后</code></td>
+</tr>
+</tbody></table>
+<h3 id="1-1-适用范围-不是所有东西都要五要素">1.1 适用范围（不是所有东西都要五要素）</h3>
+<table>
+<thead>
+<tr>
+<th>道具类型</th>
+<th>判定</th>
+<th>要求</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>承重道具</strong></td>
+<td>贯穿本段 / 有状态变化 / 会被交接 / 是关键信物</td>
+<td><strong>五要素逐镜全填</strong>（可省&quot;归属&quot;当持有人没变时，但②③④⑤必填）</td>
+</tr>
+<tr>
+<td><strong>一般手持道具</strong></td>
+<td>只在一两镜出现、无交接</td>
+<td>本段<strong>首次出场镜</strong>填满五要素，后续镜复述 ②④（持手 + 相对位置）即可</td>
+</tr>
+<tr>
+<td><strong>背景陈设 / 他人配饰</strong></td>
+<td>桌上茶盏、路人腰间刀</td>
+<td><strong>不填五要素</strong>，只要求&quot;在场/不在场&quot;前后一致（别第 2 镜有茶盏第 3 镜没了）</td>
+</tr>
+<tr>
+<td><strong>可开合道具</strong></td>
+<td>伞 / 折扇 / 卷轴 / 刀鞘 / 面具</td>
+<td>五要素 <strong>+ 开合态锁死</strong>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> 死律 5 / C20i）——<code>已撑开的黑伞</code> 或 <code>收拢捆紧的黑伞</code>，二选一，不许不写</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>⚠️ <strong>别把五要素套到全场每个杯子碗上</strong>——镜行字数有限，堆满五要素会稀释真正承重的那件。<strong>只锁承重道具，其余锁&quot;在不在&quot;。</strong></p>
+</blockquote>
+<h3 id="1-2-国漫-3d-特有-三类必须额外写的道具">1.2 国漫 3D 特有：三类必须额外写的道具</h3>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>为什么</th>
+<th>额外必写</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>长兵器</strong>（枪/戟/长棍/大刀）</td>
+<td>半写实 3D 下长物最易穿模、易与身体穿插</td>
+<td><strong>杆身穿过身体的哪一侧</strong>（<code>枪杆贴右肋外侧</code>）+ <strong>两端出画情况</strong>（<code>枪尖在画右外，枪尾在画左下沿</code>）</td>
+</tr>
+<tr>
+<td><strong>法器 / 灵器</strong>（剑、铃、镜、符、珠）</td>
+<td>模型默认让法器<strong>自发光悬浮</strong>（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0.3 道具光效条同病根）</td>
+<td><strong>谁的手托着/握着</strong> + <strong>零光效材质本色</strong>（<code>玉面呈青玉原色</code>）。⛔ 禁写&quot;悬浮/环绕/飘浮&quot;——写了必飘</td>
+</tr>
+<tr>
+<td><strong>双持 / 副手道具</strong>（双剑、剑+盾、剑+符）</td>
+<td>模型只跟住一件，另一件半路消失</td>
+<td><strong>两件各自独立写一遍持手与位置</strong>，⛔ 禁&quot;两手各持一剑&quot;这种合并句</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="二-迁移三律-道具只允许这三种状态变化">二、迁移三律（道具只允许这三种状态变化）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>律</th>
+<th>判据</th>
+<th>写法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>2.1</strong></td>
+<td><strong>原地不动</strong>：跨镜位置不变时，<strong>必须复述一次</strong></td>
+<td>不复述 = 模型回退默认态</td>
+<td><code>剑仍在右手，剑身垂在右腿外侧</code></td>
+</tr>
+<tr>
+<td><strong>2.2</strong></td>
+<td><strong>同一手内连续变化</strong>：允许，但必须写<strong>从哪到哪</strong></td>
+<td>只写终点 = C20j 悬空局部词</td>
+<td><code>右手把剑从腿侧提到胸前，剑尖由朝下转为朝画右</code></td>
+</tr>
+<tr>
+<td><strong>2.3</strong></td>
+<td><strong>换手 / 换位 / 离手</strong>：<strong>必须单独给一镜&quot;交接动作&quot;</strong>（2s 即可）</td>
+<td>不拍交接 = <strong>道具瞬移</strong>（C42b）</td>
+<td><code>[镜头5] 2s：@角色A 右手把剑递向 @角色B 摊开的左手，剑柄中段交到掌心</code></td>
+</tr>
+</tbody></table>
+<h3 id="2-4-迁移三律的硬边界">2.4 迁移三律的硬边界</h3>
+<ul>
+<li>⛔ <strong>相邻两镜之间，不许直接改变「持有人 / 持手 / 高度 / 所在侧 / 刃面朝向」而中间没有一镜拍出迁移</strong>——这是<strong>道具瞬移</strong>，C42b 拦。</li>
+<li>✅ <strong>允许的变化（不用交接镜）</strong>：同一只手内的<strong>小幅移动</strong>（抬 10cm、腕部内旋）、<strong>人的整体位移</strong>带着道具一起走（写&quot;人&quot;的位移即可，道具跟随）。</li>
+<li>⛔ <strong>高度变化也算迁移</strong>：<code>贴耳 → 垂在体侧</code> 是 40cm 的高度跃迁，<strong>必须有过程</strong>，不许两镜之间直接换。</li>
+<li>⛔ <strong>朝向变化也算迁移</strong>：<code>剑尖朝下 → 剑尖朝画右</code>，中间没有翻转动作就是穿帮。</li>
+</ul>
+<blockquote>
+<p><strong>2s 交接镜的成本远低于一次穿帮</strong>。硬切版一段 12 镜，为一件承重道具多给 1 镜完全值得——这就是&quot;超了拆段&quot;而不是&quot;删掉这一镜&quot;（见 <code>delivery-contract.md</code> 字数口径）。</p>
+</blockquote>
+<hr>
+<h2 id="三-离场与落地死律-治-凭空掉地上-凭空消失">三、离场与落地死律（治「凭空掉地上」「凭空消失」）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>死律</th>
+<th>必须怎么写</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>3.1</strong></td>
+<td><strong>离手必须拍「脱手瞬间」</strong></td>
+<td>手指松开 / 被打落 / 滑出掌心——<strong>单独一镜，1~2s，不许省略</strong>。写成 <code>右手五指松开，剑柄脱离掌心开始下坠</code>（写清&quot;开始下坠&quot;，别直接写&quot;落在地上&quot;）</td>
+</tr>
+<tr>
+<td><strong>3.2</strong></td>
+<td><strong>落地必须拍「落点 + 落姿」</strong></td>
+<td>三件缺一不可：<strong>地面材质</strong>（<code>湿青石板</code>）+ <strong>落点位置</strong>（<code>画右·@角色A 脚尖前半步</code>）+ <strong>落下的姿态</strong>（<code>剑脊朝上，刃口朝画左</code>）</td>
+</tr>
+<tr>
+<td><strong>3.3</strong></td>
+<td><strong>落地后不许「复活」</strong></td>
+<td>后续镜若又有人握着它，<strong>必须先有一镜&quot;弯腰拾起&quot;</strong>。不写拾起直接写握着 = <strong>双实例穿帮</strong>（C42c 拦）</td>
+</tr>
+<tr>
+<td><strong>3.4</strong></td>
+<td><strong>本段内消失必须交代去向</strong></td>
+<td>三选一写死：<code>被 @X 拾走</code> / <code>留在原地·画右湿青石板上</code> / <code>收入 @X 左腰革囊</code>。<strong>⛔ 不许&quot;下一段自然没有&quot;</strong></td>
+</tr>
+<tr>
+<td><strong>3.5</strong></td>
+<td><strong>打飞 ≠ 消失</strong></td>
+<td>打戏里武器被打飞是<strong>位移</strong>不是消失：必须写<strong>飞向哪、落在哪、谁去捡</strong>。<code>剑被打得脱手飞出画右，落在桥栏外湿地</code> 是合格的；<code>剑被打飞</code> 后面就没有，不合格</td>
+</tr>
+</tbody></table>
+<h3 id="3-6-交接镜的三个写法坑">3.6 交接镜的三个写法坑</h3>
+<ul>
+<li>❌ <code>两人交接长剑</code>——没写谁给谁、哪只手、掐哪段 → 模型会生成一只<strong>第三只手</strong>（《雨夜电话》4-7s 的粗大湿手就是这么来的）；</li>
+<li>✅ <code>@A 右手把剑柄上段递向 @B 摊开的左手掌心，两指相接，@A 右手离柄</code> ——<strong>给方 + 收方 + 接触点 + 谁先松手</strong>，四件齐；</li>
+<li>⛔ <strong>禁写&quot;递过/接过/交给&quot;这种动词裸用</strong>——它是过程词、不是终态；模型只看终态（第一性原则③），裸动词等于没写。</li>
+</ul>
+<hr>
+<h2 id="四-手部特写归属锁-治-换了一只手">四、手部特写归属锁（治「换了一只手」）</h2>
+<p>只拍手、不拍脸的特写镜（<code>一只手</code> / <code>指节</code> / <code>手掌</code> / <code>手指</code> / <code>握拳</code>），<strong>画面段必须写两件事</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>写什么</th>
+<th>✅ 正例</th>
+<th>❌ 反例（本次直接换成男性粗手）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>①</td>
+<td><strong>这是谁的手</strong></td>
+<td><code>@苏念 的右手特写</code></td>
+<td><code>一只手捏着手机，水珠顺着指节淌下</code></td>
+</tr>
+<tr>
+<td>②</td>
+<td><strong>这只手的特征</strong>（1~2 个可画特征）</td>
+<td><code>手指细白、指甲剪短、无名指根有薄茧</code></td>
+<td>（不写特征）</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>特征一写，模型就不敢换人</strong>——特征是这只手的&quot;身份证&quot;，模型换手时无法同时满足特征约束；</li>
+<li><strong>电影级超写实仿真人实拍感额外一条</strong>：写<strong>可见手指数</strong>（<code>四指可见，小指被机身挡住</code>）。3D 半写实最常崩的是<strong>六指/指节融合</strong>，写明可见数量能显著降低崩指率；</li>
+<li>与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> C20k（手部局部镜头排画内台词冲突）<strong>互补</strong>：C20k 管&quot;手部特写别塞台词&quot;，本节管&quot;手部特写别丢归属&quot;；</li>
+<li>与 §5.0.2 单主体铁律<strong>一致</strong>：手部特写<strong>只许一个具名主体</strong>，<code>一只手</code> 是悬空指代（C20b），<code>她的一只手</code> 才合格。</li>
+</ul>
+<hr>
+<h2 id="五-站位声明-道具锁定行-道具宪法-承重道具必写">五、【站位声明】道具锁定行（道具宪法 · 承重道具必写）</h2>
+<p>【站位声明】除了人物，<strong>逐个承重道具登记一行</strong>。这一行写死了，跨镜跨段才有&quot;上一段交出来的状态&quot;可接。</p>
+<h3 id="5-1-道具锁定行三形态">5.1 道具锁定行三形态</h3>
+<table>
+<thead>
+<tr>
+<th>形态</th>
+<th>写法</th>
+<th>何时用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>全程持有</strong></td>
+<td><code>@道具名 全程 @角色 右手持有（五要素·用 · 分隔）</code></td>
+<td>本段道具不换手、不离手</td>
+</tr>
+<tr>
+<td><strong>段内迁移</strong></td>
+<td><code>@道具名 @角色A 右手持有（…），镜N 交 @角色B 左手，此后 @角色B 持有（…）</code></td>
+<td>段内有换手，镜号必须落在真实镜行上</td>
+</tr>
+<tr>
+<td><strong>离场</strong></td>
+<td><code>@道具名 @角色 右手持有（…），镜N 脱手落地（落点·材质·落姿），此后无人持有</code> / <code>…收入 @角色 左腰革囊</code></td>
+<td>道具本段离场</td>
+</tr>
+</tbody></table>
+<h3 id="5-2-五条纪律">5.2 五条纪律</h3>
+<ol>
+<li><strong>只登记承重道具</strong>——不是每件道具都写一行，一段通常 1~2 行；</li>
+<li><strong>必须用 <code>@</code> 锚</strong>，与【场景资产】栏的道具锚<strong>同名</strong>（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5「三族行内锚点」）；</li>
+<li><strong>道具锁定行是本段道具状态的唯一权威源</strong>（与 §5.0「单一方位权威」同构）——<strong>镜行只写增量与迁移动作，不重复写绝对状态</strong>；镜行写&quot;剑还在右腿外侧&quot;可以，写&quot;剑在画面右下角&quot;不行（那是画面方位，会跟固定机位打架）；</li>
+<li><strong>跨段承接必对齐</strong>：上段末态 = 下段初态，⛔ 不许下段重抽默认态（C42b 跨段也判）；</li>
+<li><strong>与段缝桥接四件连写</strong>：段缝「① 承接什么」里点明道具末态，与这里的行<strong>逐字对齐</strong>（<code>storyboard-prompt-spec.md</code> §5.3.1）。</li>
+</ol>
+<hr>
+<h2 id="六-打戏特化-r2-r3-高发区">六、打戏特化（R2 / R3 高发区）</h2>
+<p>打戏是道具状态机最容易崩的段落——<strong>2s 一刀、武器在手、每镜都在动</strong>，接缝密度是文戏的两倍以上。</p>
+<table>
+<thead>
+<tr>
+<th>情形</th>
+<th>病根</th>
+<th>写法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>夺刃 / 缴械</strong></td>
+<td>只写&quot;夺过剑&quot;→ 模型让剑瞬间换手或生成两把</td>
+<td><strong>必给交接镜</strong>：<code>@A 剑被格开后脱手飞出 → 独立 1 镜空中翻转 → @B 左手在空中接住剑柄中段</code>。⛔ 不许&quot;一镜内完成夺+接&quot;</td>
+</tr>
+<tr>
+<td><strong>抛接 / 换手</strong></td>
+<td>同手内换握点是允许的，但换手不许</td>
+<td>换握点写 <code>右手滑到剑柄下段</code>（2.2 同手内）；换手走 2.3</td>
+</tr>
+<tr>
+<td><strong>副手武器</strong></td>
+<td>模型只跟主手，副手武器半路蒸发</td>
+<td>每镜<strong>两件各写一遍</strong>（§1.2 第三类），或用「道具锁定行」把副手也登记</td>
+</tr>
+<tr>
+<td><strong>武器被打断</strong></td>
+<td>断剑后模型又抽出一把完整的</td>
+<td>断口状态写进道具锁定行：<code>镜7 起 @道具名 为断剑态（断口距柄三指·茬口毛糙）</code>，且与 <code>CHAR_STATE</code>/道具状态变体图对齐</td>
+</tr>
+<tr>
+<td><strong>法宝 / 灵器出手</strong></td>
+<td>默认悬浮、默认自发光</td>
+<td>出手必写<strong>谁的手怎么扔/托/按</strong>；飞行态写<strong>轨迹与是否回手</strong>（<code>回旋后落回 @A 右手，虎口重新卡住柄上段</code>），⛔ 禁&quot;环绕周身&quot;</td>
+</tr>
+<tr>
+<td><strong>倒地/击飞时道具</strong></td>
+<td>人飞出去，武器留在原地或跟着飘</td>
+<td>写 <code>@A 被击退三步，右手仍紧握 @道具名，剑身随身体后仰</code>——<strong>道具跟随人</strong>要明写</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="七-反例库-照抄即穿帮">七、反例库（照抄即穿帮）</h2>
+<table>
+<thead>
+<tr>
+<th>❌ 反例</th>
+<th>病在哪</th>
+<th>✅ 最小改法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>手持长剑而立</code></td>
+<td>五要素全缺</td>
+<td><code>右手虎口卡住剑柄上段，剑身垂在右腿外侧，刃口朝画左</code></td>
+</tr>
+<tr>
+<td><code>剑尖悬在雨里</code>（死律 6 同源）</td>
+<td>悬空局部词，无手无归属</td>
+<td><code>@沈叙 右手握剑柄中段，剑尖指向画右下湿石板</code></td>
+</tr>
+<tr>
+<td><code>一只手捏着手机，水珠顺着指节淌下</code></td>
+<td>手部特写无归属</td>
+<td><code>@苏念 的右手特写：手指细白、指甲剪短，四指可见，拇指压住机身边沿</code></td>
+</tr>
+<tr>
+<td><code>他把玉佩举向灯火</code></td>
+<td>光路触发器（道具点火）+ 无朝向</td>
+<td><code>他把玉佩抬到胸前，玉面呈青玉原色，背面朝镜头</code></td>
+</tr>
+<tr>
+<td><code>法器环绕周身飞旋</code></td>
+<td>3D 国漫头号坑——必飘必发光</td>
+<td><code>三枚铜铃由 @A 左手托着，铃身哑光，铃口朝上</code></td>
+</tr>
+<tr>
+<td><code>她放下杯子</code></td>
+<td>过程词裸用，终态未写</td>
+<td><code>她把杯子放到桌面右上角，杯底贴住木纹，杯柄朝画左</code></td>
+</tr>
+<tr>
+<td><code>刀被打飞</code>（后面没了）</td>
+<td>打飞 ≠ 消失</td>
+<td><code>刀脱手飞出画右，落在湿地，刀刃朝上</code> + 后续拾起镜</td>
+</tr>
+<tr>
+<td><code>两手各持一剑</code></td>
+<td>合并句，模型只跟一件</td>
+<td><code>右手握长剑（虎口卡柄上段），左手反握短刃（刃口朝身后）</code></td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="八-判据对照与自检">八、判据对照与自检</h2>
+<table>
+<thead>
+<tr>
+<th>判据</th>
+<th>查什么</th>
+<th>级别</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>C42a</strong></td>
+<td><strong>手部特写无归属</strong>——镜行出现 <code>一只手/指节/手掌/手指/握拳</code> 等裸手部词，且该镜无 <code>@人名</code>/<code>他/她 + 的 + 手</code> 归属定语</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C42b</strong></td>
+<td><strong>跨镜 / 跨段道具瞬移无交接</strong>——同一 <code>@</code> 锚在相邻镜之间持手（左/右）或高度档（贴脸/胸前/体侧/地面）发生跳变，中间既无交接镜也无迁移句</td>
+<td>WARN → 承重道具 FAIL</td>
+</tr>
+<tr>
+<td><strong>C42c</strong></td>
+<td><strong>掉落后未拾起仍持握</strong>——道具曾写&quot;落地/脱手/坠地&quot;，其后镜行又出现有人持有，且中间无&quot;拾起/捡/拿回&quot;动作</td>
+<td>WARN</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>机检只拦&quot;明显没想过&quot;的情形</strong>；五要素填得全不全靠人读——<strong>机检不冒充完整</strong>（这是本文件与 <code>model-adapters.md §5.0.5</code> 示范句纪律的共同口径）。</p>
+</blockquote>
+<h3 id="出稿前十问-道具版">出稿前十问（道具版）</h3>
+<ol>
+<li>本段<strong>承重道具</strong>是哪几件？（超过 2 件基本是设计问题，考虑拆段）</li>
+<li>【站位声明】有没有「道具锁定：」行？行里的五要素齐不齐？</li>
+<li>每一镜的承重道具有没有复述 ②持手 + ④相对位置？</li>
+<li>有没有换手 / 高度跃迁 / 朝向翻转？<strong>中间那一镜交接动作</strong>在哪？</li>
+<li>有离手吗？<strong>脱手瞬间</strong>那镜在哪？</li>
+<li>有落地吗？<strong>落点 + 地面材质 + 落姿</strong>三件齐不齐？</li>
+<li>落地后有人再握它吗？<strong>拾起镜</strong>在哪？</li>
+<li>本段内消失的道具<strong>去向</strong>写死了吗？（拾走 / 留原地 / 收入囊）</li>
+<li>有没有手部特写？<strong>归属 + 手部特征</strong>写了没？</li>
+<li>段缝处道具末态，与下段初态<strong>逐字对齐</strong>了吗？</li>
+</ol>
+<hr>
+<h2 id="九-与其他规则的关系">九、与其他规则的关系</h2>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>关系</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0.4b 死律 6（C20j）</td>
+<td><strong>短句版</strong>：禁&quot;伞尖悬在雨里&quot;类悬空局部词。本文件是<strong>整段状态机版</strong></td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> 死律 5（C20i）</td>
+<td>可开合道具的<strong>开合态</strong>锁——本文件 §1.1 第四行直接引用</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0.3（C20d）</td>
+<td>反光/法器道具<strong>零光效</strong>——本文件 §1.2 第二类直接引用</td>
+</tr>
+<tr>
+<td><code>storyboard-prompt-spec.md</code> §5.3.1</td>
+<td>段缝<strong>道具承接</strong>写法，与 §五 道具锁定行逐字对齐</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blooper-prevention-playbook" data-ref-id="资料-95"><code>blooper-prevention-playbook.md</code></a> §十一</td>
+<td>军规手册侧的<strong>浓缩版</strong>，执行时看那里，写稿查这里</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>sd-asset-engine/references/prop-template.md</code></a></td>
+<td>道具<strong>设定图</strong>层（长什么样、状态变化轨迹）；本文件是<strong>投喂层</strong>（此刻在谁手里）</td>
+</tr>
+<tr>
+<td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> §三</td>
+<td>人物站位与位移；本文件是<strong>道具版</strong>的同构规则</td>
+</tr>
+</tbody></table>
+<hr>
+<blockquote>
+<p><strong>一句话总结</strong>：<strong>人物的姿态要逐镜复述或写明迁移，道具一模一样——它不是名词，是一个只有五种状态的手持对象：谁的、哪只手、掐哪儿、贴哪儿、朝哪儿。</strong></p>
+</blockquote>
+<h3 id="3-7-物理接触与承重因果硬律-v2-5-0-增补-治法宝交接与受击失重穿帮">3.7 物理接触与承重因果硬律（★V2.5.0 增补 · 治法宝交接与受击失重穿帮）</h3>
+<ol>
+<li><strong>接触先于形变与声响</strong>：手掌、兵器或令牌必须先实际触及桌面、衣襟或对手护甲，随后才出现压痕、震颤、灵光溅射与碰撞声；未接触前不得提前产生受压形变或击打音效。</li>
+<li><strong>承重与交接先后律</strong>：递交令牌、卷轴或法器时，必须先经历「双方手指共同承托 → 接收方握稳承重 → 原持物方松手」的先后因果；重物离地前先有肩臂发力与重心下沉，杜绝物体在半空凭空交接或触手即消失。</li>
+<li><strong>连续运动路径与画框边界诚实律</strong>：物品收入袖袋/腰囊或拔剑出鞘，必须沿连续可见路径运动；中近景已裁掉下半身时，不假装描述画外双脚踩地细节（若踩地/震碎青砖是核心戏眼，必须改用中景或低位全景容纳双脚）。</li>
+</ol>
+<h3 id="3-8-刚性建筑参照-左右手留空掌-兵器出鞘硬锁-v2-6-0-增补">3.8 刚性建筑参照 + 左右手留空掌 + 兵器出鞘硬锁（★V2.6.0 增补）</h3>
+<ol>
+<li><strong>刚性建筑参照</strong>：人物位置一律绑定场景固定建筑/地形（如“三级石阶中段”“左侧石柱旁”），减少纯平面“画面左/右”漂移。</li>
+<li><strong>左右手归属与留空掌</strong>：写清持物手与空掌手（如“右手持残缺青铜牌，左手垂侧空掌”）；道具残缺/破损形态从首次亮出即固定一致，禁止先完整后凭空裂开。</li>
+<li><strong>兵器出鞘状态硬锁</strong>：若前镜兵器在鞘中、手未拔剑，下一镜严禁直接出现“双手已横持出鞘长剑”——必须先有明确的拔剑出鞘动作或保持入鞘手按剑柄状态。</li>
+</ol>
+<hr>
+<h2 id="六-道具破损态强锁定铁律-v9-0-0-新增-根治碎道具被参考图自动修复复原">六、 道具破损态强锁定铁律（V9.0.0 新增 · 根治碎道具被参考图自动修复复原）</h2>
+<blockquote>
+<p><strong>实片复盘病根</strong>：资产图里挂的是「完整带红绳玉简」，段内第 5 镜把玉简捏碎成三瓣后，第 12 镜只写「捡起残玉」——模型自动向完整参考图对齐，当场把三瓣碎玉<strong>自动修复成四边齐整带红绳的完整玉牌</strong>，形成严重穿帮。</p>
+</blockquote>
+<ol>
+<li><strong>不可逆破损几何形态强写死</strong>：凡道具发生<strong>碎裂 / 折断 / 沾血 / 烧焦</strong>后，后续所有涉及该道具的镜行<strong>必须显式写死破损后的几何特征</strong>（如「仅剩半块呈锯齿状锐利断口的青玉残片、缺损一半、无红绳挂孔」），严禁只用「残玉 / 玉简 / 剑」等泛称。</li>
+<li><strong>物理转移过程链闭环</strong>：若道具从「掌中捏碎」变为「地上拾起」，必须拍出或交代「<strong>松手甩落、碎块砸砖弹跳</strong>」的落地动作，严禁上一镜碎在掌心、下一镜凭空躺在地上。</li>
+<li><strong>2.0 / 2.5 同权生效（★ 2026-12-09 明确 · 本条不因模型降本而放宽）</strong>：破损几何锁是<strong>画面对齐问题，不是模型能力问题</strong>——2.0 与 2.5 都挂着同一套完整态资产图，也同样会自动向参考图对齐修复。机检 <code>C1b-PROP-HEAL</code> 已从「2.5 专属」改为<strong>双版本通用执行</strong>，2.0 稿同样逐镜判。</li>
+<li><strong>跨段延续同样锁死</strong>：破损态<strong>跨段不重置</strong>——第 5 段碎的，第 9、10 段提到它时仍须写死「五块断口灰白的碎玉残片 / 半块锯齿断口令印」，不得因为「换了一段」就退回泛称（机检按段判，跨段靠人工与 <code>C1b-PROP-HEAL</code> 双查）。</li>
+</ol>
+</article>
+</main>
+</body>
+</html>

@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { libtv } from './alternatives/libtv.mjs'
 import { contentByLocale } from './content.mjs'
 import { note } from './note.mjs'
-import { libraryGroups, publicModels } from './library/data.mjs'
+import { publicModels } from './library/data.mjs'
+import { totalSiteSkills } from './library/skill-stages.mjs'
 import { renderBreadcrumbs, renderCompareTable } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
@@ -30,7 +31,7 @@ export function nomiFacts(siteData) {
   return {
     license: pkg.license,
     modelCount: publicModels(siteData).length,
-    skillCount: libraryGroups(siteData, 'skill').reduce((sum, group) => sum + group.items.length, 0),
+    skillCount: totalSiteSkills(siteData),
     maxExportP: Math.max(...heights),
   }
 }

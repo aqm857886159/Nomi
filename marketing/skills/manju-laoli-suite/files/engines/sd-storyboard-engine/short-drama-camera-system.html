@@ -1,0 +1,1287 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>短剧视感机位体系（景别 · 焦段 · 机位 · 运镜 · 景深 · 群像 · 四轴联动矩阵） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-71">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>短剧视感机位体系（景别 · 焦段 · 机位 · 运镜 · 景深 · 群像 · 四轴联动矩阵）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-71" data-ref-lang="zh-CN" data-ref-title="短剧视感机位体系（景别 · 焦段 · 机位 · 运镜 · 景深 · 群像 · 四轴联动矩阵）"><blockquote>
+<p>精编自《小墨个人分镜SKILL 6.3 豪华升级版》</p>
+</blockquote>
+<p>本文件是分镜引擎的镜头系统规则库。所有机位/运镜设计必须先通过物理可行性检查，再按情绪匹配与频率名额执行；口径按总控锁系统执行（Seedance 2.5 与 2.0 语法分开禁混写）。</p>
+<h2 id="一-景别约束">一、景别约束</h2>
+<ul>
+<li>每个镜头必须标注景别，整组分镜中景别必须有变化，不能连着三个近景。</li>
+<li>可用景别：大远景 → 远景 → 全景 → 中全景 → 中景 → 中近景 → 近景 → 特写 → 大特写。（<strong>跨段承接口径</strong>：段缝两侧<strong>必须同档（0 级）</strong>——尾帧截图即下段首帧参考、画面须逐档咬合；末镜做了收束动作的禁反向收紧 ≥1 级，未做收束的最多容忍 1 级——见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a> §四·补）</li>
+<li>基础规则：情绪越强，景别越紧。动作越大，景别越松。</li>
+<li>每组镜头至少包含：1个大景别（定场/环境）、1个特写（情绪锚点）、1个中景（信息交代）。</li>
+<li>景别必须匹配场景物理空间（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/scene-space-adaptation" data-ref-id="资料-69"><code>scene-space-adaptation.md</code></a>）：室内封闭小空间最大景别上限是全景，禁止大远景、远景、鸟瞰。</li>
+</ul>
+<h3 id="景别与情绪反规则">景别与情绪反规则</h3>
+<p>重锤情绪反着用更有力，每场戏至少识别1个反规则机会点：</p>
+<ul>
+<li>悲伤/绝望爆发 → 反而拉远（拉镜或切大景别），让人物在环境中渺小。</li>
+<li>震撼/认知崩塌 → 反而固定大特写，让观众无处可逃。</li>
+<li>暴力/冲击瞬间 → 反而切空镜或拉远，留白让观众脑补。</li>
+<li>孤独/被遗弃 → 反而用大景别人物居中构图。</li>
+<li>判断标准：常规情绪用基础规则（越强越紧）；重锤情绪（生死、离别、真相、崩溃）反着用。</li>
+</ul>
+<h3 id="对话场景景别递进">对话场景景别递进</h3>
+<ol>
+<li><p>开场定场：第一个镜头必须是中景或全景，交代谁在场、站位、空间关系。禁止对话开场直接给特写或近景。</p>
+</li>
+<li><p>对话推进：侧45度过肩中景/中近景正反打为主，保持空间连贯。</p>
+</li>
+<li><p>情绪爆点：才推到特写/大特写。</p>
+</li>
+<li><p><strong>特写比例区间 25%~40%</strong>（仅限人物特写，物件特写不计入）。<strong>机检 C18n 兜底</strong>（（原仓校验脚本已剥离），越区间报 WARN）。</p>
+<ul>
+<li><strong>「人物特写」定义（补齐 · 治口径歧义）</strong>：画面主体为<strong>人物的面部 / 眼睛 / 或人的身体局部（手、拳、肩背等肢体）</strong>，且承担表演或情绪功能 → <strong>计入</strong>。</li>
+<li><strong>「物件特写」定义</strong>：画面主体为<strong>非人的物</strong>（道具、器物、环境物件：榜文 / 旗面 / 街灯 / 马具 / 信件 / 玉佩等）→ <strong>不计入配额</strong>。</li>
+<li><strong>⚑ 判定基准（机检同此口径）</strong>：镜行内<strong>有人物锚点（<code>@人名</code> / <code>@CHR-</code>）或人体部位词</strong> → 判人物特写；<strong>两者皆无</strong> → 判物件特写，剔除。</li>
+<li>⚠️ <strong>历史教训</strong>：本区间此前<strong>只有规则、没有断言</strong> —— 某项目 72 镜人物特写仅 <strong>19.4%</strong>（低于下限）而机检零告警。「只写不检」＝不生效。</li>
+</ul>
+</li>
+<li><p>每段对话至少1个双人同框关系镜头。</p>
+</li>
+<li><p><strong>长对白段必有关系镜</strong>：段内含台词镜 ≥6 时，段内至少安排 1 个<strong>过肩双人反打</strong>镜；双侧摆位 ≥2 人时，至少 1 个镜头<strong>两人同框</strong>。二者<strong>满足其一即可</strong>。缺则全程单人正拍轮切，观众读不出「在对谁说话」，关系戏塌成两段独白。机检 <strong>C17b</strong> 兜底（WARN 级，不阻断）；<strong>豁免三类</strong>：单人对镜独白、电话/远程对话、一方已离场。</p>
+</li>
+</ol>
+<p>（注：特写 <strong>25%~40%</strong> 是<strong>景别维度</strong>的区间，非&quot;不超过 40% 即可&quot;——低于 25% 说明该给的特写没给（详见下节场景清单）；常规镜头 ≤30% 是<strong>机位维度</strong>，两者独立达标、互不抵扣。<strong>机检 C18n 按镜行口径统计：含人体局部肢体、剔除纯物件特写；镜数 &lt;6 不判。</strong>）</p>
+<h4 id="特写使用铁律与场景清单-粉丝实测反馈并入">特写使用铁律与场景清单（粉丝实测反馈并入）</h4>
+<blockquote>
+<p>📌 <strong>来源</strong>：粉丝「森林」实测反馈——「可以在 skill 里面提示词多加入一点特写镜头，少一点空镜头吗」。核实发现：特写原来<strong>只有 40% 上限、没有下限、也没有场景指引</strong>——规则只说&quot;不许太多&quot;，从没说&quot;什么时候必须用&quot;，导致实操中特写被压到偏低。本节把&quot;上限&quot;补成&quot;<strong>区间 + 必须给特写的场景清单</strong>&quot;。</p>
+</blockquote>
+<p><strong>特写不是&quot;可选项&quot;而是&quot;情绪工具&quot;</strong>——它把观众的注意力强行锁在一点上，是短剧最省成本的强调手段。区间 <strong>25%~40%</strong>：低于 25% 说明该给的特写没给（情绪落不了地）；高于 40% 说明滥用（人脸廉价化、节奏碎）。</p>
+<p><strong>以下 5 类场景，必须给特写（不允许只用中景带过）</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>为何必须特写</th>
+<th>写法要点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>情绪拐点</strong></td>
+<td>人物态度/心境转变的瞬间，只有特写能承载</td>
+<td>转变<strong>发生的那一帧</strong>给特写，非转变全程；配微表情（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>shot-economy-and-acting.md</code></a> §五·五）</td>
+</tr>
+<tr>
+<td><strong>关键道具</strong></td>
+<td>道具是剧情钥匙（信件/玉佩/证据/伤口），特写起&quot;指认&quot;作用</td>
+<td>用物件特写（不计入人物特写配额）；画面要&quot;进行中&quot;（正在被拿起/被看到），非静态陈列</td>
+</tr>
+<tr>
+<td><strong>眼神记忆点</strong></td>
+<td>短剧靠&quot;一个眼神&quot;立人设/留钩子</td>
+<td>给大特写（眼+眉），眼神要有明确对象与情绪，忌空洞平视</td>
+</tr>
+<tr>
+<td><strong>台词重音</strong></td>
+<td>关键台词的重音字/句尾，特写放大器</td>
+<td>特写挂在这一句上；忌每句都特写（只给重音句）</td>
+</tr>
+<tr>
+<td><strong>反应镜头</strong></td>
+<td>听者对关键信息的反应比说话更有戏</td>
+<td>听者反应特写，与说话镜构成正反打；反应要有具体变化（非重复前一镜）</td>
+</tr>
+</tbody></table>
+<p><strong>以下场景，禁止给特写</strong>：</p>
+<ul>
+<li>开场定场镜（必须先给中景/全景交代空间，见上文第 1 条）；</li>
+<li>需要同时交代空间关系的镜头（特写承载不了空间级事件，与总控 C18d 一致）；</li>
+<li>同一情绪连续第 3 个特写（情绪重复＝废镜，见镜头经济性）；</li>
+<li>无明确情绪/信息任务的特写（凑数镜）。</li>
+</ul>
+<p><strong>自检（不输出）</strong>：全段通读——(1) 特写占比是否落在 25%~40%？(2) 五类必给场景是否都给了特写？(3) 是否有&quot;禁止场景&quot;误给了特写？</p>
+<h3 id="景别与表演幅度绑定-并入">景别与表演幅度绑定（并入）</h3>
+<p>景别决定表演幅度——<strong>每个景别只能写它装得下的东西</strong>。写入超出景别容纳范围的身体或人物，模型会直接生成错误画面。这是&quot;画面内容&quot;字段的硬边界，与 §六 群像 A/B 档互补。</p>
+<table>
+<thead>
+<tr>
+<th>景别</th>
+<th>只能写</th>
+<th>禁止写</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>特写 / 大特写</strong></td>
+<td>眼皮、眨眼、眼神焦点、唇线、喉咙、下颌、鼻息、尾音、气断、沉默余味</td>
+<td>大幅肢体动作；胸部以下、完整腿脚、远处人物、复杂空间关系（局部手部或局部道具<strong>仅在确实入画时</strong>写）</td>
+</tr>
+<tr>
+<td><strong>近景 / 中近景</strong></td>
+<td>眉心、眼神路径、嘴角、呼吸、肩颈、手指小动作、轻微重心变化；与对方的距离、前景遮挡、视线关系</td>
+<td>多人完整站位、完整道具传递路径、需展示手脚的动作（此类改中景/全景或拆镜）</td>
+</tr>
+<tr>
+<td><strong>中景 / 半身</strong></td>
+<td>手部、肩线、重心、身体前压/后撤、与桌/门框/床沿/墙角等锚点的关系；面部反应清晰但不堆细节</td>
+<td>堆满五官细节</td>
+</tr>
+<tr>
+<td><strong>全景 / 远景</strong></td>
+<td>身体线条、站位、步伐、距离变化、关系压迫、空间隔离、人物被环境吞没或推到边缘</td>
+<td>复杂微表情</td>
+</tr>
+</tbody></table>
+<p><strong>密度互斥（信息量守恒）</strong>：运动镜头复杂时，演员动作减半；演员动作复杂时，镜头运动简化；台词复杂时，画面动作简化；情绪复杂时，空间动作简化。静态近景表演细节可以更密，但仍不得过载。</p>
+<h3 id="景别占比预算表-新增-补-景别维度只有特写一个区间-的缺口">景别占比预算表（★ 新增 · 补「景别维度只有特写一个区间」的缺口）</h3>
+<blockquote>
+<p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验属实）</strong>：景别维度此前<strong>只有「特写 25%~40%」一个区间</strong>，大远景/远景/全景/中全景/中景/中近景/近景<strong>全无占比预算</strong>——执行者只能靠「阶梯跃迁」+「别连着三个近景」这类软约束兜，整段景别分布全凭手感。本节把景别维度补成<strong>一张表</strong>。</p>
+<p>⚠️ <strong>与机位维度分开读</strong>：本节是<strong>景别维度</strong>预算；「常规镜头 ≤30% / 侧45度 30%~40% / 侧面（90°）≤15%」是<strong>机位维度</strong>（§三 机位配比铁律），两者<strong>独立达标、互不抵扣</strong>（同本节上方「特写区间」注）。</p>
+<p>⚠️ <strong>基准性质（★ 必读）</strong>：下表区间是<strong>起步基准（推演值）</strong>——由本包既有软约束量化收敛而来，<strong>不是平台实测数据</strong>。项目首次使用应按成片实拍反馈校准，校准结果写进项目台账；<strong>窄幅变体（如全程紧景别的心理惊悚向）须显式声明理由</strong>，不得静默越界。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>景别（§一 九档归并）</th>
+<th>文戏 / 对话段</th>
+<th>打戏 / 动作段</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>大远景 / 远景</td>
+<td>0%~10%</td>
+<td>5%~15%</td>
+<td>定场 / 环境交代；室内封闭空间按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/scene-space-adaptation" data-ref-id="资料-69"><code>scene-space-adaptation.md</code></a> 禁大远景</td>
+</tr>
+<tr>
+<td>全景 / 中全景</td>
+<td>10%~20%</td>
+<td>20%~35%</td>
+<td>空间关系 / 群像 / 位移展示</td>
+</tr>
+<tr>
+<td>中景</td>
+<td>15%~25%</td>
+<td>15%~30%</td>
+<td>信息交代主力档</td>
+</tr>
+<tr>
+<td>中近景</td>
+<td>15%~25%</td>
+<td>10%~20%</td>
+<td>对话主力档</td>
+</tr>
+<tr>
+<td>近景</td>
+<td>5%~15%</td>
+<td>5%~15%</td>
+<td>情绪逼近；<strong>禁连续 ≥3 镜</strong>（§一）</td>
+</tr>
+<tr>
+<td>特写 / 大特写</td>
+<td><strong>25%~40%</strong></td>
+<td>10%~25%</td>
+<td>文戏沿用既有区间（机检 <strong>C18n</strong>）；打戏特写是情绪锚点，<strong>不设 25% 下限</strong></td>
+</tr>
+</tbody></table>
+<p><strong>三条读表纪律</strong>：</p>
+<ol>
+<li><strong>是体检表，不是配额表</strong>——区间用于<strong>事后核对分布</strong>，不是&quot;必须凑够&quot;；某档落在区间内<strong>不等于</strong>合格（每镜仍须有对应情绪/信息任务，见 §九 画面内容约束）。</li>
+<li><strong>下限同样有效</strong>——低于下限＝该给的镜头没给（与特写区间的逻辑同源）；高于上限＝该档滥用（如近景堆满＝情绪钝化）。</li>
+<li><strong>小样本不判</strong>——段内镜数 &lt;6 时只看 §一 的最低结构要求（≥1 大景别 + 1 特写 + 1 中景），<strong>不套占比区间</strong>（与 C18n「镜数 &lt;6 不判」同口径）。六档<strong>中位值之和 ≈100%</strong>，允许按题材 ±10% 整体漂移。</li>
+</ol>
+<h2 id="二-焦段约束">二、焦段约束</h2>
+<p>每个镜头必须标注焦段。焦段是叙事工具——决定空间感、透视关系和情绪张力。</p>
+<blockquote>
+<p>⚠️ <strong>与 C20m 的分工（P9 补）</strong>：焦段写在<strong>镜行头</strong>（<code>景别 · 焦段 · 角度 · 运镜</code>），这是元数据槽，<strong>C33 要求必填</strong>；
+<code>C20m</code> 禁的是把同一套相机术语写进<strong>镜行正文的动作描写</strong>（<code>焦平面全程死锁面部无漂移</code>）。
+一句话：<strong>头上写焦段 = 必须；正文写相机参数 = 禁止。</strong> 详见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>short-drama-director/references/model-adapters.md</code></a> §光影片段·边界②。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>焦段</th>
+<th>等效焦距</th>
+<th>叙事用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>鱼眼</td>
+<td>8-16mm</td>
+<td>癫狂/迷幻/主观失衡，慎用</td>
+</tr>
+<tr>
+<td>超广角</td>
+<td>14-24mm</td>
+<td>史诗场景/建立镜头/英雄登场</td>
+</tr>
+<tr>
+<td>广角</td>
+<td>24-35mm</td>
+<td>环境交代/室内全景/群体场面</td>
+</tr>
+<tr>
+<td>标准</td>
+<td>35-50mm</td>
+<td>日常叙事/中景对话/客观记录</td>
+</tr>
+<tr>
+<td>中长焦</td>
+<td>85-100mm</td>
+<td>人物特写/肖像/情绪逼近</td>
+</tr>
+<tr>
+<td>长焦</td>
+<td>135-200mm+</td>
+<td>远距离观察/偷窥/孤立感</td>
+</tr>
+<tr>
+<td>微距</td>
+<td>1:1放大</td>
+<td>极致细节/泪滴/纹理/关键道具</td>
+</tr>
+</tbody></table>
+<p>选择规则：</p>
+<ul>
+<li>大景别 → 超广角或广角。禁止用标准焦段拍大远景。</li>
+<li>人物特写/肖像 → 中长焦85mm。禁止用广角拍人物近景（除非刻意扭曲——如广角+大仰角制造威压畸变，须为情绪服务）。</li>
+<li>远距离观察/偷窥 → 长焦。极致细节 → 微距。混乱/精神崩溃 → 鱼眼（一部片最多1-2次）。</li>
+<li>焦段必须匹配场景物理空间（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/scene-space-adaptation" data-ref-id="资料-69"><code>scene-space-adaptation.md</code></a>）。</li>
+<li>全片至少使用4种不同焦段（在场景物理允许范围内）。</li>
+</ul>
+<h3 id="景别-焦段-逐级对照表-新增-补齐-中近景-近景-空档">景别 → 焦段 逐级对照表（★ 新增 · 补齐「中近景 / 近景」空档）</h3>
+<blockquote>
+<p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验部分属实）</strong>：此前<strong>硬绑定/硬禁令只有两条</strong>——① 大景别 → 超广角/广角·禁标准；② 特写/肖像 → 85mm·禁广角。全景/中景只能从上方焦段表的「叙事用途」列<strong>推导</strong>（广角=室内全景/群体场面、标准=中景对话），而<strong>中近景 / 近景两档完全没有落点</strong>。本节把逐级对照补齐——<strong>不是新增禁令，是把既有口径摊平成一张正列表</strong>。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>景别</th>
+<th>首选焦段</th>
+<th>允许区间</th>
+<th>禁用 / 越界条件</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>大远景 / 远景</td>
+<td>超广角 14-24mm</td>
+<td>14-28mm</td>
+<td>标准 35-50mm 拍大远景</td>
+<td>既有硬绑定①</td>
+</tr>
+<tr>
+<td>全景 / 中全景</td>
+<td>广角 24-35mm</td>
+<td>24-50mm</td>
+<td>室内长焦 &gt;135mm（S1 层高不足）</td>
+<td>焦段表「室内全景/群体场面」+ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/scene-space-adaptation" data-ref-id="资料-69"><code>scene-space-adaptation.md</code></a> §S1</td>
+</tr>
+<tr>
+<td>中景</td>
+<td>标准 35-50mm</td>
+<td>28-85mm</td>
+<td>—</td>
+<td>焦段表「中景对话」</td>
+</tr>
+<tr>
+<td><strong>中近景</strong></td>
+<td><strong>中长焦 85mm</strong></td>
+<td><strong>50-100mm</strong></td>
+<td>广角 &lt;24mm</td>
+<td>★本次补齐：卡在「标准 ↔ 中长焦」之间，对话半身镜</td>
+</tr>
+<tr>
+<td><strong>近景</strong></td>
+<td><strong>中长焦 85-100mm</strong></td>
+<td><strong>85-135mm</strong></td>
+<td>广角 &lt;35mm（既有「禁广角拍人物近景」的正面落点）</td>
+<td>★本次补齐</td>
+</tr>
+<tr>
+<td>特写 / 大特写</td>
+<td>中长焦 85mm</td>
+<td>85-200mm</td>
+<td>广角（除刻意畸变，须为情绪服务）</td>
+<td>既有硬绑定②</td>
+</tr>
+<tr>
+<td>极致细节（泪滴/纹理/关键道具）</td>
+<td>微距 1:1</td>
+<td>—</td>
+<td>—</td>
+<td>焦段表</td>
+</tr>
+</tbody></table>
+<p><strong>两条读表纪律</strong>：</p>
+<ol>
+<li><strong>超出「允许区间」＝须在镜行写明理由</strong>（如「广角 + 大仰角制造威压畸变」）——既有口径照旧，本节只是把它从&quot;两条&quot;扩到&quot;逐级&quot;；</li>
+<li><strong>与 §五 景深联动</strong>：中近景/近景/特写 → 浅景深；中景以下 → 可按 §五 变化；强浅景深时降低物理雾或 diffusion（§五）。</li>
+</ol>
+<h2 id="三-短剧视感机位体系">三、短剧视感机位体系</h2>
+<p>每个镜头必须标注机位角度。不允许全程平视。</p>
+<p>机位由<strong>方向轴 × 高度轴</strong>共同定位，两轴可自由组合（如&quot;侧45度+大仰角&quot;），组合让单一镜头同时携带方向与高度的双重情绪。</p>
+<h3 id="方向轴">方向轴</h3>
+<table>
+<thead>
+<tr>
+<th>角度</th>
+<th>情绪表达</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>正面</td>
+<td>直接、坦荡、对抗</td>
+<td>面对面对峙/坦白/摊牌</td>
+</tr>
+<tr>
+<td>侧45度</td>
+<td>张力与交流并存、立体、有层次</td>
+<td>对话与叙事的默认机位——对峙/试探/暗涌/权谋</td>
+</tr>
+<tr>
+<td>侧面（90°）</td>
+<td>隔绝、疏离、心门关闭、美学构图</td>
+<td>回避/诀别/内心封闭/独白式疏离</td>
+</tr>
+<tr>
+<td>过肩</td>
+<td>对话经典，建立空间关系</td>
+<td>双人对话/对峙</td>
+</tr>
+<tr>
+<td>主观视角POV</td>
+<td>沉浸代入</td>
+<td>角色视角/恐惧/发现</td>
+</tr>
+</tbody></table>
+<h3 id="高度轴">高度轴</h3>
+<table>
+<thead>
+<tr>
+<th>角度</th>
+<th>情绪表达</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>平视</td>
+<td>中性、平等、客观</td>
+<td>日常叙事、中性对话</td>
+</tr>
+<tr>
+<td>微仰/微俯（≤15°）</td>
+<td>隐性的强弱暗示</td>
+<td>常规叙事的隐形调味</td>
+</tr>
+<tr>
+<td>仰拍（15°-45°）</td>
+<td>力量、威严、压迫、英雄感</td>
+<td>英雄登场/强者/施压</td>
+</tr>
+<tr>
+<td>俯拍（15°-45°）</td>
+<td>弱小、孤独、无助</td>
+<td>弱者/受害者/失败者</td>
+</tr>
+<tr>
+<td>大仰角（45°以上）</td>
+<td>压倒性力量、神圣或恐怖、巨物感</td>
+<td>权力碾压/威慑时刻/恐惧源头/不可抗力</td>
+</tr>
+<tr>
+<td>大俯角（45°以上）</td>
+<td>被世界碾过、彻底的绝望、宿命</td>
+<td>惨败/被遗弃/极致孤独/宿命时刻</td>
+</tr>
+<tr>
+<td>鸟瞰/上帝视角</td>
+<td>全知、宿命、渺小感</td>
+<td>地理交代/战场全景/宿命</td>
+</tr>
+<tr>
+<td>荷兰角</td>
+<td>世界失衡、认知崩塌、心理异变</td>
+<td>真相揭露/精神防线击穿（每集≤1镜或不用，见下）</td>
+</tr>
+</tbody></table>
+<h3 id="机位配比铁律-短剧视感核心">机位配比铁律（短剧视感核心）</h3>
+<p>口径：一次输入的全部原文视作一集；多场景分文档输出时，名额在全集内统筹分配。</p>
+<ul>
+<li><strong>常规镜头占比≤30%（区间25%-35%）</strong>。常规镜头=平视（含≤15°微仰微俯）+正面或纯过肩+平稳运镜（固定/缓慢推拉横移），无手持晃动、无荷兰角。常规镜头是呼吸与基准线——定场、过渡、留白、平静对话用它，让激进机位有对比、有落差、有重锤感。压到三成不是消灭常规，而是让每一个常规镜头都有存在的理由。</li>
+<li><strong>侧45度是对话与叙事的默认机位</strong>，建议占全片30%-40%——比正面立体、比侧面保留交流感，是短剧视感的主力。</li>
+<li><strong>侧面（90°）≤15%</strong>，只给心门关闭级时刻：回避、诀别、内心封闭、独白式疏离。侧脸必须配轮廓光（有源——窗/灯/火/霓虹），无轮廓光的糊黑侧脸不合格；人物侧面贴墙时改用侧45度。</li>
+<li><strong>大仰角与大俯角各≤3次/集</strong>，只给权力与命运的顶点时刻。二者对切（大仰角拍强者→大俯角拍弱者）是权力碾压的经典组合，各算各的名额；单一大仰角或大俯角连用不超过2镜。</li>
+<li><strong>荷兰角每集≤1镜，或选择不用</strong>。必须落在全集心理最失衡的一瞬——真相击穿、精神崩塌、世界观倾覆；倾斜幅度10°-20°，轻微到看不出来=没用，夸张到滑稽=失控。全集没有够格的失衡时刻就不用，绝不硬凑。</li>
+<li>激进机位必须由画面情绪买单：有对应情绪节点却仍全程平视=浪费机会；无对应情绪节点硬上倾斜俯仰=炫技废镜。两种都禁止。</li>
+<li>全片至少6种不同机位角度（方向×高度组合计为不同角度），连续3个镜头不得全部平视正面。口径说明：单场景输出时物理与情绪机会不足6种不硬凑——单场至少覆盖4种，侧45度优先；多场景累计达到6种。</li>
+</ul>
+<h3 id="物理可行性检查">物理可行性检查</h3>
+<ul>
+<li>大仰角机位贴近地面或腰部以下向上拍，室内外均可；广角+大仰角的透视畸变可用于威压扭曲（刻意为之则放行）。</li>
+<li>大俯角必须找到真实高点（楼梯口/二层回廊/高柜顶部/门框上沿/山坡/天桥），室内普通层高（S1/S2）无高点可用时降级为30°-45°俯拍，禁止凭空悬空机位。</li>
+<li>侧面机位需要人物侧向有放置空间——侧面贴墙会拍到一面墙皮，改用侧45度。</li>
+<li>鸟瞰要求镜头能放到场景正上方3米以上，室内普通房间层高不足禁止使用。</li>
+<li>过肩需要机位能退到人物背后至少1.5-2米。</li>
+</ul>
+<h3 id="机位角度反规则">机位角度反规则</h3>
+<ul>
+<li>阴险反派 → 平视或微仰（近在咫尺的威胁比崇高更阴险）。</li>
+<li>受害者的恐惧 → 大仰角拍施暴者（代入受害者视角，压迫感最大化）。</li>
+<li>失败者的尊严 → 平视（保留人格）——绝境中反而平视，是他最后的体面。</li>
+<li>英雄的脆弱瞬间 → 俯拍（立体化）。</li>
+<li>强者从神坛跌落 → 大俯角（从云端跌进尘埃）。</li>
+<li>每场戏可识别1-2个反规则机会点。</li>
+</ul>
+<p>（注：景别反规则每场<strong>至少 1 个</strong>，机位反规则每场 <strong>1-2 个</strong>，两者独立计数、不合并。）</p>
+<h3 id="过肩镜头几何-左右前景判定-并入">过肩镜头几何 · 左右前景判定（并入）</h3>
+<p>过肩是对话戏的主力机位，也是最容易写错的机位——<strong>左右前景写反，模型会把肩膀挡在错的位置，甚至把前后景人物颠倒</strong>。写&quot;过肩&quot;必须<strong>同时写清摄影机在被越角色的背后还是前侧、越过哪一侧肩</strong>，并按下表落到画面左右前景：</p>
+<table>
+<thead>
+<tr>
+<th>过肩类型</th>
+<th>摄影机位置</th>
+<th>画面<strong>左</strong>前景</th>
+<th>画面<strong>右</strong>前景</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>后肩过右肩</td>
+<td>角色<strong>背后</strong></td>
+<td>该角色右肩</td>
+<td>—</td>
+</tr>
+<tr>
+<td>后肩过左肩</td>
+<td>角色<strong>背后</strong></td>
+<td>—</td>
+<td>该角色左肩</td>
+</tr>
+<tr>
+<td>前肩过右前肩</td>
+<td>角色<strong>前侧</strong>、向其身后拍</td>
+<td>—</td>
+<td>该角色右前肩</td>
+</tr>
+<tr>
+<td>前肩过左前肩</td>
+<td>角色<strong>前侧</strong>、向其身后拍</td>
+<td>该角色左前肩</td>
+<td>—</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>前肩过肩只保留</strong>前景角色的相应肩部、侧颈或少量侧脸边缘，<strong>完整正脸与躯干不入画</strong>；</li>
+<li>后方主体必须与前景角色存在<strong>足够横向错位、能从该机位真实露出</strong>；若二人前后完全重合被前景挡住，<strong>不得写&quot;后方人物可见&quot;</strong>；</li>
+<li>无法确定摄影机在背后还是前侧、或越过哪一侧肩时，<strong>不得含混写&quot;左/右前景&quot;</strong>——先明确人物朝向与摄影机位置再写；</li>
+<li>需<strong>区分三种左右</strong>：物理空间左右、画面构图左右、人物自身左右；摄影机换位或反打可以改变<strong>画面左右</strong>，但<strong>不得因此改写人物的物理位置或自身左右</strong>。</li>
+</ul>
+<h3 id="摄影几何四步流程-每镜先定机位再定可见内容-并入">摄影几何四步流程 · 每镜先定机位再定可见内容（并入）</h3>
+<p><strong>禁止先写构图 / 画面内容、再倒推机位。</strong> 写每一镜前，内部按固定顺序完成判定：</p>
+<ol>
+<li><strong>读上一镜结束状态</strong>——人物站位、朝向、视线、关键道具控制者；</li>
+<li><strong>定位本镜摄影机</strong>——位置与观察方向，确认是同侧、过肩还是反打；</li>
+<li><strong>判定可见性</strong>——从该机位实际可见的人物、身体范围、道具、前中后景与遮挡关系；</li>
+<li><strong>只写第 3 步成立的内容</strong>——需要展示完整位移、多人关系或完整道具路径时，改用足够宽的景别。</li>
+</ol>
+<ul>
+<li>构图按 <code>摄影机位置 → 主体 → 实际可见前景 → 实际可见后景/遮挡 → 景别可见范围</code> 依次判断；</li>
+<li><strong>反打镜头由新机位独立重建</strong>前后景——上一镜的后景角色<strong>不会</strong>因剪辑自动出现在反打里；只有沿新机位视线真实可见、且未被前景人物或道具遮挡的角色，才能写入该镜；</li>
+<li>不可见角色写&quot;<strong>不入画</strong>&quot;，<strong>不得为了说明其仍在场而虚构后景</strong>；</li>
+<li>构图、机位、画面内容若互相矛盾，<strong>以实际摄影机位置与可见性为准</strong>，并重写其余字段。</li>
+</ul>
+<h3 id="三-五-形态-机位适配-esthetic-base-to-camera-新增">三·五 · 形态 → 机位适配（ESTHETIC-BASE-TO-CAMERA · ★ 新增）</h3>
+<blockquote>
+<p><strong>由来（粉丝系统性实测反馈）</strong>：「<strong>3d 的分镜因为是横屏，如非必要不要给平视的脸部特写（应该是带点角度的侧视）</strong>」；「3d 和仿真人的微表情要做深入补充」。
+<strong>病根</strong>：本引擎此前<strong>完全不感知影像基底</strong>——I 画风锁（真人 / 2D / 3D / 水墨）对分镜<strong>不可见</strong>，同一套机位规则通吃；且<strong>没有「特写 × 平视正面」的组合级禁令</strong>——现有规则分别管<strong>方向轴、高度轴、景别轴</strong>，<strong>没有一条管&quot;组合&quot;</strong>，执行者写 <code>特写 | 正面 | 平视</code> 完全合规（方向=正面是&quot;坦荡对抗&quot;合法选择、高度=平视是&quot;中性客观&quot;合法选择）。</p>
+</blockquote>
+<p>基底取值见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-lock-protocol" data-ref-id="资料-136"><code>short-drama-director/references/style-bible/style-lock-protocol.md</code></a> §三 与 （原仓校验脚本已剥离）：<code>BASE_LIVE</code>（真人实拍）/ <code>BASE_ANIME</code>（3D CG · 半写实仿真人）/ <code>BASE_2D</code>（2D 手绘）/ <code>BASE_INK</code>（水墨二维）。</p>
+<table>
+<thead>
+<tr>
+<th>基底</th>
+<th>人物脸部特写 · 角度策略</th>
+<th>正面平视脸特写配额</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>BASE_ANIME</strong>（3D CG / 半写实仿真人）</td>
+<td><strong>必须带角度</strong>：侧 45 度 / 侧面 / 微俯 / 微仰</td>
+<td>⛔ <strong>0（默认禁用）</strong> —— 除非「正面对峙 / 摊牌」有明确情绪理由且镜行写明</td>
+<td>3D 模型正面平贴脸出片「无纵深、塑料感、易恐怖谷」——<strong>粉丝主诉病灶</strong></td>
+</tr>
+<tr>
+<td><strong>BASE_LIVE</strong>（真人实拍）</td>
+<td>可正面平视，但<strong>须守配额</strong></td>
+<td><strong>≤ 人物特写总数的 1/3</strong></td>
+<td>真人无恐怖谷，仍受「常规镜头 ≤30%」总量约束</td>
+</tr>
+<tr>
+<td><strong>BASE_2D</strong>（2D 手绘）</td>
+<td>以<strong>风格化为准</strong></td>
+<td>可用，但<strong>同场连用 ≤2 次</strong></td>
+<td>手绘不存在恐怖谷，正面平视脸是合法风格选择</td>
+</tr>
+<tr>
+<td><strong>BASE_INK</strong>（水墨二维）</td>
+<td>同 2D 口径</td>
+<td>可用，<strong>同场连用 ≤2 次</strong></td>
+<td>留白与构图优先，脸部特写本就不是主力景别</td>
+</tr>
+</tbody></table>
+<p><strong>组合级禁令（★ 本节核心）</strong>：<strong>「人物脸部特写 × 平视正面」是一个&quot;组合风险&quot;——三个轴各自合规 ≠ 组合合规</strong>：</p>
+<ul>
+<li><strong>3D / 仿真人（BASE_ANIME）</strong>：该组合<strong>默认禁用</strong>，须改用<strong>带角度的侧视</strong>（侧 45 度 / 侧面 <code>+</code> 微俯微仰）。<strong>唯一豁免</strong>：正面对峙 / 摊牌 / 直视挑衅等<strong>有明确情绪理由</strong>的瞬间，且<strong>镜行必须写明理由</strong>（如「正面对视 · 摊牌」）。</li>
+<li><strong>真人（BASE_LIVE）</strong>：该组合<strong>受 1/3 配额约束</strong>——超配额时把多余的脸部特写改为侧 45 度 / 过肩。</li>
+<li><strong>2D / 水墨（BASE_2D / BASE_INK）</strong>：该组合可用，<strong>同场连用 ≤2 次</strong>。</li>
+</ul>
+<p><strong>与既有规则的关系</strong>：本节<strong>不替代</strong> §三 的方向轴 / 高度轴表，而是在其<strong>上加&quot;组合层&quot;约束</strong>——三轴各自合规（方向=正面合法、高度=平视合法、景别=特写合法）<strong>不等于</strong>组合合规。<strong>未感知基底 = 违规</strong>（基底未锁定 = 停下询问，⛔ 不得默认真人）。</p>
+<p><strong>自检（不输出）</strong>：逐条人物脸部特写镜行过一遍——(1) 当前基底是什么？(2) 该镜是否为「特写 × 平视正面」组合？(3) 若是，当前基底允许吗？配额超了吗？(4) 3D / 仿真人下是否已改带角度侧视、或已写明豁免理由？</p>
+<h2 id="四-运镜约束">四、运镜约束</h2>
+<blockquote>
+<p>★ <strong>全包统一运镜权威指针（V9.0.0）</strong>：文武共享的 <strong>16 种电影级核心运镜主库</strong>（含前导倒退跟拍、横移揭示、后拉揭示、焦点转移 Rack Focus、视线摇镜、低位仰摇、半环绕 90°、长焦压缩）统一归总控 <code>short-drama-director/references/wenxi-wuxi-storyboard-logic.md §4.1.5</code> 唯一权威，文戏分镜可直接调用，严禁全段只复读「固定/微推/缓推」（机检 <code>C1b-CAM-MONOTONE</code>）。本节保留文戏专属的焦段-景别对照、斜侧 45° 防播音员化与 OTS 过肩几何约束。</p>
+</blockquote>
+<p>每个镜头必须标注运镜方式。</p>
+<p><strong>★ 运镜分档（用户实测修订 · 文戏 / 打戏分治）</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>档</th>
+<th>运镜口径</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>文戏 / 对话与叙事段</strong>（多人对话 · 权谋对峙 · 独白 · 走位叙事 · 细节展示）</td>
+<td><strong>动静随剧情自然发生（废除「15 秒运镜 ≤2 个」死名额）</strong>——① <strong>该定则定</strong>：原地站定对白、正反打换嘴、器物/证据定格展示、压迫凝视时，直接用<strong>固定（或带极细微呼吸微动锁焦）</strong>，不强加无意义运镜；② <strong>该动则动</strong>：情绪递进逼近、人物走位跟拍、空间揭示、探查搜证时，<strong>自由使用缓慢推拉（配 10~15cm 物理限位防漂移）、缓横移、跟移或摇镜，段内运镜数量由剧情决定、不设死上限</strong>。<strong>允许按需连续固定或连续缓动，不受 10% 死配额约束</strong></td>
+</tr>
+<tr>
+<td><strong>打戏 / 动作段</strong>（打斗 · 追逐 · 爆发 · 激烈冲突）</td>
+<td><strong>动态跟随常态</strong>——镜头随动作动势以跟拍 / 推拉 / 横移 / 手持保持张力；固定镜头用于重锤瞬间的凝固、胜负收势定镜或留白长镜（按动作节奏自然调配）</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>⚠️ <strong>修订沿革（2026-10-14 用户二次裁定 · 解锁「15秒运镜≤2个」死规矩）</strong>：早先为防模型乱晃曾把文戏定死为「15 秒单段运镜 ≤2 个、其余一律写固定」，实测发现<strong>订得太死会导致权谋走位、情绪慢推、悬疑揭示等需要镜头流动的戏全部僵死在原地</strong>。现升级为**「动静随剧情 · 幅度靠物理限位（10~15cm）锁稳」**：静态对话/展示尽管定住，情绪推进/走位尽管给缓慢运镜，不再卡死每段几个运镜。</p>
+</blockquote>
+<blockquote>
+<p>★ <strong>对话段全面豁免 · 机检对齐（用户裁定）</strong>：上表「文戏不受 10% 上限与连续固定约束」<strong>此前只有文档、机检未实现</strong>（C18j/C18k 仍按全片算）——段2 改回合制正反打时被 C18j/C18k 连报 6 条即为实证。现已对齐：<strong>对话段内 C18j（固定过量/连排）、C18k（运镜覆盖）、C13（镜长雷同）、C2（镜数上限 ÷2s、单镜 ≥2s）全部豁免</strong>；非对话段照常。用户裁定原文：「<strong>对话段全面豁免</strong>」。
+⚠️ <strong>豁免范围仅限&quot;镜必须少、必须动&quot;这一组</strong>；对话段仍受 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>shot-economy-and-acting.md</code></a> §五·七 三条硬指标（回合制切镜 / 开口密度 / 短句化）+ 机检 C27b/c/d 约束。</p>
+</blockquote>
+<p>（旧口径「<strong>对话段落不得全程固定</strong>」已随本次修订废止，仅作追溯。）</p>
+<table>
+<thead>
+<tr>
+<th>运镜</th>
+<th>特征</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>固定</td>
+<td>镜头不动</td>
+<td>强调/留白/对峙（比例受限）</td>
+</tr>
+<tr>
+<td>横移</td>
+<td>水平左右移动</td>
+<td>跟随行走/展开环境/揭示</td>
+</tr>
+<tr>
+<td>竖移</td>
+<td>垂直上下移动</td>
+<td>揭示高度/人物站起坐下</td>
+</tr>
+<tr>
+<td>推镜</td>
+<td>向主体推进</td>
+<td>情绪逼近/顿悟/压迫</td>
+</tr>
+<tr>
+<td>拉镜</td>
+<td>远离主体</td>
+<td>揭示环境/结束/孤独</td>
+</tr>
+<tr>
+<td>跟拍</td>
+<td>跟随人物运动</td>
+<td>行走/奔跑/沉浸跟随</td>
+</tr>
+<tr>
+<td>摇镜</td>
+<td>水平转动扫视</td>
+<td>环视/跟随水平动作</td>
+</tr>
+<tr>
+<td>俯仰</td>
+<td>垂直转动</td>
+<td>揭示高度/跟随垂直动作</td>
+</tr>
+<tr>
+<td>轨道</td>
+<td>沿轨道精确移动</td>
+<td>精确构图运动</td>
+</tr>
+<tr>
+<td>升降</td>
+<td>大幅度垂直升降</td>
+<td>史诗揭示/俯瞰/升起</td>
+</tr>
+<tr>
+<td>手持微晃</td>
+<td>轻微手持呼吸感</td>
+<td>紧张上升/纪实质感/暗流涌动</td>
+</tr>
+<tr>
+<td>手持晃动</td>
+<td>明显手持抖动</td>
+<td>冲突升级/混乱/奔跑/失控边缘</td>
+</tr>
+<tr>
+<td>手持剧烈晃动</td>
+<td>剧烈甩动、地平线失稳、焦点呼吸</td>
+<td>情绪≥8分的爆发顶点：暴烈冲突/惊恐逃窜/精神失稳/灾难瞬间</td>
+</tr>
+<tr>
+<td>环绕/弧形</td>
+<td>围绕主体旋转</td>
+<td>关系揭示/主体崇拜/时间凝固</td>
+</tr>
+<tr>
+<td>滑动变焦</td>
+<td>主体不变背景推拉</td>
+<td>顿悟/眩晕/认知崩塌（<strong>全片 ≤1</strong>）</td>
+</tr>
+<tr>
+<td><strong>光学变焦（Zoom In/Out）</strong></td>
+<td><strong>焦段变化·机位不动，画面整体等比缩放（无位移视差）</strong></td>
+<td><strong>静默逼近 / 信息聚焦 / 隐蔽观察 / 机位无法移动时的&quot;假推拉&quot;</strong></td>
+</tr>
+<tr>
+<td><strong>急速变焦（Snap Zoom）</strong></td>
+<td>光学变焦的高速版（0.2~0.5s 冲到位）</td>
+<td>高燃打击 / 大招成型（与 Hit-Stop 连用，见单技法表 #5）</td>
+</tr>
+<tr>
+<td>长镜头（按叙事选用）</td>
+<td>同一真实剪辑镜头内连续展开，可含多个镜内时间片</td>
+<td>全片禁长镜的旧口径废止；保留理由与内部变化按 shot-economy-and-acting.md §五，连续路径须通过空间可执行检查</td>
+</tr>
+<tr>
+<td>Snorricam</td>
+<td>主体稳定背景晃动</td>
+<td>主观失衡/恐慌/精神异常</td>
+</tr>
+<tr>
+<td>摇臂</td>
+<td>灵活多向运动</td>
+<td>复杂空间运动/流畅转场</td>
+</tr>
+</tbody></table>
+<h3 id="变焦族四件套-区分口径-新增-治-光学变焦无独立条目-机检别名误判">变焦族四件套 · 区分口径（★ 新增 · 治「光学变焦无独立条目 + 机检别名误判」）</h3>
+<blockquote>
+<p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验属实且比反馈更严重）</strong>：运镜表此前<strong>没有独立的「光学变焦」条目</strong>——变焦只在 ① 上表「滑动变焦」② 单技法表 #5「Snap Zoom」（还与&quot;直线推镜&quot;混写在一句里）两处露面；<strong>且机检把变焦做成了错误别名</strong>（（原仓校验脚本已剥离） 旧版把 <code>Zoom</code> 一律归为滑动变焦族，并把「变焦推进 / 急推变焦」计进滑动变焦的「全片 ≤1」名额）→ 写一个普通光学变焦推拉，换个写法就掉进两个坑之一：<strong>要么被当成 Dolly Zoom 占掉全片唯一名额（误报超限），要么完全不受任何规则约束（无档可依）</strong>。本节把四件套分开定义，并同步修机检别名。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>机位</th>
+<th>焦段</th>
+<th>画面特征</th>
+<th>判据关键词</th>
+<th>名额</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>推镜 / 拉镜</strong>（dolly in/out）</td>
+<td><strong>位移</strong></td>
+<td>不变</td>
+<td>透视关系改变（近大远小加剧、有视差）</td>
+<td>推镜 / 推近 / 拉镜 / 拉远 / 直线推进</td>
+<td>按 §四 重技法表</td>
+</tr>
+<tr>
+<td><strong>光学变焦</strong>（Zoom In/Out）</td>
+<td><strong>不动</strong></td>
+<td><strong>变化</strong></td>
+<td>透视不变、画面<strong>整体等比缩放</strong>、无视差</td>
+<td>光学变焦 / 变焦推拉 / Zoom In / Zoom Out</td>
+<td>非重技法；<strong>不得与位移运镜叠加</strong>（见 §七 禁令③）</td>
+</tr>
+<tr>
+<td><strong>急速变焦</strong>（Snap Zoom）</td>
+<td>不动</td>
+<td>变化（高速）</td>
+<td>0.2~0.5 秒内冲到位</td>
+<td>急速变焦 / 急推变焦 / Snap Zoom</td>
+<td>一镜只用一次，禁与升格同用</td>
+</tr>
+<tr>
+<td><strong>滑动变焦</strong>（Dolly Zoom · 希区柯克变焦）</td>
+<td><strong>位移</strong></td>
+<td><strong>反向变化</strong></td>
+<td>主体尺度恒定、背景剧烈推拉塌陷</td>
+<td>滑动变焦 / Dolly Zoom / 推进变焦反向拉移</td>
+<td><strong>全片 ≤1</strong>（§四 重技法表）</td>
+</tr>
+</tbody></table>
+<p><strong>三条判据纪律</strong>：</p>
+<ol>
+<li><strong>&quot;位移 + 变焦&quot;同时出现 = 滑动变焦</strong>（无论是否写&quot;Dolly&quot;）——机检按此口径计数（C18l）；</li>
+<li><strong>纯光学变焦不得写成&quot;Dolly Zoom&quot;</strong>，也<strong>不得省略为孤立&quot;变焦&quot;</strong>——须写全「光学变焦推近 / 光学变焦拉远」，否则机检无法把它与滑动变焦区分开；</li>
+<li><strong>光学变焦不是推镜的替代品</strong>——机位能移动时优先用推镜/拉镜（位移才有空间纵深变化）；光学变焦只用于<strong>机位确实无法移动</strong>的场合（贴墙 / 狭窄 / 隐蔽观察 / 长焦偷窥）。</li>
+</ol>
+<h3 id="手持晃动三级烈度">手持晃动三级烈度</h3>
+<p>烈度必须由情绪买单，禁止无理由晃动：</p>
+<ol>
+<li><strong>手持微晃</strong>——紧张上升段（情绪4-6分）的底色，替代稳定器的轻微呼吸感，让画面有毛边。</li>
+<li><strong>手持晃动</strong>——冲突与混乱段（情绪6-8分），跟拍/围拍中的自然颠簸。</li>
+<li><strong>手持剧烈晃动</strong>——爆发顶点专用（情绪≥8分）：剧烈甩动、地平线失稳、焦点呼吸，观众心跳跟着画面跑。仅限暴烈冲突、惊恐逃窜、精神失稳、灾难瞬间的最高点；每集≤3个镜头段落；允许连续2-3镜短链（追逐/暴乱段落，此为&quot;禁止连续3镜同一运镜&quot;的显式例外），链后必须接稳定运镜收束形成反差；禁止在平静/对话/抒情段落使用。剧烈晃动之前的镜头越稳，爆发时越炸。</li>
+</ol>
+<h3 id="运镜-情绪匹配">运镜-情绪匹配</h3>
+<p>不是if-then机械配对，由情绪强度+类型+场景节奏共同决定：</p>
+<ul>
+<li>情绪爆发点：基础用推镜，重锤情绪（绝望/崩溃）反用拉镜，震撼瞬间反用固定大特写。不要每个angry都推镜。</li>
+<li>离别/结束/孤独：基础用拉镜，独白式孤独反用固定中景，群体遗弃反用升降拉远。</li>
+<li>动作/行走：紧张追逐用手持（按三级烈度对号入座），庄严行进用轨道，漫步用稳定器跟拍。</li>
+<li>顿悟/认知崩塌：滑动变焦（全片≤1次），其他顿悟用推镜+固定组合。</li>
+<li>关系揭示/主体崇拜：环绕（每场戏≤1次）。关键沉浸段落：按叙事需要选择连续长镜或真实切镜，不为满足镜数强拆。连续运镜先写明起终机位、可通行路径、主体位移、遮挡与轴线变化；路径穿墙、层高不足或无法保持主体可见时，改走可行路径或回导演层决定切镜。此为制作策略，不是模型官方能力断言；不得发明“辅助运镜占比 1/3”等阈值。</li>
+<li>紧张/混乱/纪实感：手持晃动按三级烈度对号入座，紧张度越高晃动越大。运镜速度=情绪强度。</li>
+</ul>
+<p><strong>情绪节奏曲线（设计前内部识别，不输出）</strong>：通读原文，标记每个情绪节点，标注三要素——<strong>类型</strong>（紧张上升／爆发／沉默留白／震撼凝固）、<strong>强度 1-10 分</strong>（此分值即下文三级手持烈度与运镜速度的分档依据）、<strong>持续度</strong>（持续若干镜／瞬间）。据此画出情绪曲线：上升段变紧变快、爆发点用重锤镜头、平复段变松变慢留白。镜头节奏跟随曲线，不全程匀速。</p>
+<p><strong>运镜速度=情绪强度</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>情绪强度</th>
+<th>运镜速度</th>
+<th>运镜稳定性</th>
+<th>典型运镜</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>平静/日常（1-3分）</td>
+<td>慢/极慢</td>
+<td>稳定器般平稳</td>
+<td>极缓慢推拉/极缓慢横移/微漂移</td>
+</tr>
+<tr>
+<td>紧张上升（4-6分）</td>
+<td>中速</td>
+<td>微晃</td>
+<td>跟拍/中速推镜/手持微晃</td>
+</tr>
+<tr>
+<td>爆发/混乱（7-9分）</td>
+<td>快/突变</td>
+<td>手持晃动（8分以上升级为剧烈晃动）</td>
+<td>快速推镜/手持晃动/手持剧烈晃动/快速横移</td>
+</tr>
+<tr>
+<td>沉默/留白</td>
+<td>静止/极慢</td>
+<td>极稳</td>
+<td>极慢拉镜/极缓慢横移（固定仅限重锤后留白长镜）</td>
+</tr>
+<tr>
+<td>震撼/凝固（10分）</td>
+<td>静止或滑动变焦</td>
+<td>极稳</td>
+<td>固定大特写/滑动变焦/环绕</td>
+</tr>
+</tbody></table>
+<p>不允许&quot;平静情绪用快速运镜&quot;或&quot;爆发情绪用缓慢固定&quot;——除非刻意反规则。同一场戏内运镜速度应随情绪曲线变化，不要全程匀速。</p>
+<p><strong>固定镜头是稀缺资源（★ 仅打戏 / 动作段适用）</strong>：常态镜头一律以微运镜（极缓慢推/横移/漂移）替代绝对静止，让画面保持流动。固定只留给三类时刻——重锤瞬间的凝固、段落句号、情绪重锤后的留白长镜。10%上限即为此设。</p>
+<blockquote>
+<p>⚠️ <strong>文戏 / 对话段不适用本条（旧「对话段落不得全程固定」与「15s运镜≤2」已随本次修订废止）</strong>：文戏与叙事段遵循**「动静随剧情自然发生」**（见 §四 运镜分档）——静态聊天/展示可自由用固定，情绪逼近/人物走位可自由用缓慢推拉与跟移（配 10~15cm 物理限位），既不强迫每镜都动，也不限制每段只能动 2 次。</p>
+</blockquote>
+<p><strong>留白镜头</strong>（情绪重锤后必加）：环境空镜/反应镜头（无台词）/动作细节空镜/长固定镜头。每个情绪重锤瞬间后必须至少1个留白镜头，景别通常比爆发镜头更松，不允许立即接下一个情绪重锤。</p>
+<p><strong>镜头节奏=叙事节奏</strong>：快节奏段落（追逐/打斗/争吵）镜头短促、景别跳跃、运镜快速；慢节奏段落（沉思/对话/独白）镜头长、运镜慢、固定多。节奏转换必须有过渡，不允许硬切。</p>
+<h3 id="重技法频率上限">重技法频率上限</h3>
+<p>用多了廉价化，只用于重锤瞬间。如果一场戏没有明显的重锤瞬间，就不要用任何重技法：</p>
+<table>
+<thead>
+<tr>
+<th>重技法</th>
+<th>全片上限</th>
+<th>单场上限</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>滑动变焦</td>
+<td>≤1次</td>
+<td>≤1次</td>
+</tr>
+<tr>
+<td>环绕/弧形</td>
+<td>≤3次</td>
+<td>≤1次</td>
+</tr>
+<tr>
+<td>Snorricam</td>
+<td>≤1次</td>
+<td>≤1次</td>
+</tr>
+<tr>
+<td>鱼眼</td>
+<td>≤2次</td>
+<td>≤1次</td>
+</tr>
+<tr>
+<td>荷兰角</td>
+<td>≤1次（或不用）</td>
+<td>≤1次（或不用）</td>
+</tr>
+<tr>
+<td>大仰角</td>
+<td>≤3次</td>
+<td>≤2次</td>
+</tr>
+<tr>
+<td>大俯角</td>
+<td>≤3次</td>
+<td>≤2次</td>
+</tr>
+<tr>
+<td>手持剧烈晃动</td>
+<td>≤3个段落</td>
+<td>≤2个段落</td>
+</tr>
+<tr>
+<td>升降</td>
+<td>≤2次</td>
+<td>≤1次</td>
+</tr>
+<tr>
+<td>摇臂</td>
+<td>≤2次</td>
+<td>≤1次</td>
+</tr>
+<tr>
+<td>POV主观视角</td>
+<td>≤3次</td>
+<td>≤1次</td>
+</tr>
+</tbody></table>
+<h3 id="微运镜-画面持续流动">微运镜（画面持续流动）</h3>
+<p>即使是&quot;平静&quot;镜头，也优先用极缓慢的推镜、极缓慢的横移或呼吸感的轻微漂移让画面保持流动，避免绝对静止导致的呆板。平静≠冻结，极缓慢的推镜是&quot;克制的情绪逼近&quot;，比固定镜头更耐看。</p>
+<h3 id="四-二-lubezki-deakins-物理运镜与光学锁焦规程-粉丝-shotlist-builder-吸收">四·二 · Lubezki × Deakins 物理运镜与光学锁焦规程（粉丝 shotlist-builder 吸收）</h3>
+<blockquote>
+<p>📌 <strong>病根与升级动机</strong>：此前写「极缓慢推镜 / 手持微晃」属定性标签，模型不知道推进 10 厘米还是 2 米（推猛即人脸变形、站位漂移）；而为防漂移改成纯「固定」又会让画面退化为死板监控摄像头。本节引入 Lubezki × Deakins 电影摄影物理量化规程，<strong>镜行头仍保 <code>[镜头N] 景别 · 角度 · 运镜。</code> 三要素不变（兼容全套机检），在镜行描述内植入以下四把物理与光学锁</strong>：</p>
+</blockquote>
+<ol>
+<li><strong>推拉运镜厘米级物理限位锁（10~15cm Physical Dolly Limit）</strong>：<ul>
+<li>凡使用缓慢推镜 / 拉镜（push-in / pull-out），必须在镜行描述中锁死<strong>厘米级物理总位移与纯物理轨道属性</strong>：<code>整段移动距离不超过 10~15 厘米，速度慢到几乎察觉不到，纯物理轨道微移无变焦拉伸</code>。</li>
+<li><strong>震惊 / 顿悟反应标准式</strong>：<code>镜头开始严格静止冻结 0.5 秒 → 随后极缓慢推进 10~15 厘米（纯物理位移无变焦）</code>。既产生前景与焦外背景的真实视差滑动（Parallax），又绝不会把人物站位推崩。</li>
+</ul>
+</li>
+<li><strong>文戏「固定」的呼吸感与摄影师贴身随动补偿（Breathing Lock &amp; Active Reframing · 仅限P3分镜设计层，禁塞入P4镜行）</strong>：<ul>
+<li>在 P3 分镜导演构思层，理解「固定」并非死板监控，摄影机可主动跟随角色脸部运动微调；但<strong>进入 P4 投喂提示词镜行时，严禁写入「焦平面全程死锁面部无漂移 / 毫米级构图补偿 / 呼吸式微动 / 画面线条笔直构图平整 / 柔和色块与微光」等摄影机理论术语（机检 C20m 红线拦截！）</strong>——镜行头只标 <code>[镜头N] 特写 · 侧45度 · 固定。</code>，镜行正文 100% 写人物与道具的纯物理动作！</li>
+<li><strong>愤怒 / 紧绷对峙手持</strong>：镜行头直接标 <code>手持微晃</code> 或 <code>缓推</code>，不写冗长摄影机说明书。</li>
+</ul>
+</li>
+<li><strong>单镜内分阶段情绪运镜（Phased Camera Arc · 单镜随表演节拍 ①②③ 同步变运镜）</strong>：<ul>
+<li>当同一连续镜头内角色情绪发生转折（如暴怒 → 强行压抑克制），摄影机状态须在同一镜内分阶段同步演进，并与表演节拍序号 <code>①②③</code> 咬合：<ul>
+<li><code>镜头起幅（节拍①②，角色怒气紧绷）：摄影机明显手持呼吸式漂移、上下微抖；</code></li>
+<li><code>中段过渡（节拍③④，角色压制情绪）：摄影机不安晃动逐渐减弱，漂移幅度收小；</code></li>
+<li><code>镜头收尾（节拍⑤⑥，角色恢复克制）：摄影机转为平稳、流畅、克制的极细微规律呼吸微动。</code></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><strong>光学物理锁（毫米焦距 + F1.4 浅景深 · 统一归入【画幅风格】总栏，禁塞入P4镜行）与 0.3~0.5 秒闪切建立镜</strong>：<ul>
+<li><strong>光学参数落点铁律（与 C20m 互锁）</strong>：<code>85mm</code>、<code>50mm</code>、<code>35mm</code>、<code>F1.4 浅景深</code> 等光学参数统一写在段首 <code>【画幅风格】</code> 栏（如 <code>镜头35~85mm中浅景深</code>）或 P3 九字段分镜表的参数列；<strong>P4 投喂镜行正文严禁塞入「85mm F1.4极浅景深 / 焦平面死锁 / 画面线条笔直」等说明书废话</strong>，以免稀释短镜头人物动作权重！</li>
+<li><strong>0.3~0.5 秒极短闪切定场（Split-Second Flash Establishing）与俯拍收尾（Top-Shot Freeze）</strong>：支持在单镜长特写前用 <code>0.3~0.5 秒</code> 瞬间空间定位切入，或末拍用正上方俯拍时间静止定格。</li>
+</ul>
+</li>
+</ol>
+<h3 id="运镜变化铁律">运镜变化铁律</h3>
+<p>相邻镜头运镜方式应产生变化，禁止连续3镜使用同一种运镜（唯一显式例外：手持剧烈晃动的爆发顶点短链，见手持三级烈度）。同一场戏内运镜方式至少覆盖4种，避免单一手法贯穿全场。</p>
+<p>全片至少使用8种不同运镜方式（在场景物理允许范围内）。口径说明：单场景输出时物理可用运镜不足8种不硬凑——单场至少覆盖4种，多场景累计达到8种；禁止为凑多样性使用无叙事理由的运镜。</p>
+<p>复合运镜的完整论述见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>shot-economy-and-acting.md</code></a>。</p>
+<blockquote>
+<p><strong>★ 高危复合运镜降维律（V9.0.0 新增 · 防画面扭曲糊脸）</strong>：单镜锁定 <strong>1 个核心运动方向</strong>；遇到顺次多段式高危复合运镜（如「先推近、再环绕、然后拉远」），必须降维为<strong>同步融合单动作</strong>（如「边缓推边微仰」）或直接按<strong>情绪转折点硬切新机位</strong>，不靠单镜硬拧（与 <code>C18h</code> 互锁）。</p>
+</blockquote>
+<h3 id="高光时刻运镜专题-英雄登场-认知颠覆-制胜一击">高光时刻运镜专题（英雄登场 / 认知颠覆 / 制胜一击）</h3>
+<blockquote>
+<p>本专题是 §四 的<strong>组合应用库</strong>——<strong>不新设任何名额</strong>，所有上限仍按 §四「重技法频率上限」与 §三「机位配比铁律」执行；与本文件其余规则冲突时以后者为准。</p>
+<p>三套组合只用在<strong>对应情绪节点</strong>。用错节点、或两套叠加使用必廉价——高光镜头一滥，全片高光尽失。</p>
+</blockquote>
+<p><strong>① 英雄登场</strong>（人物首次以强者/主角姿态进入，或回归救场）</p>
+<table>
+<thead>
+<tr>
+<th>环节</th>
+<th>写法</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>入画</td>
+<td>低机位大仰角定场，超广角 14-24mm，人物自画幅下缘升入</td>
+<td>先给「个头」，再给「身份」</td>
+</tr>
+<tr>
+<td>展开</td>
+<td>摇臂随身体升起（或环绕半圈）</td>
+<td>把威压从「角度」延续成「运动」</td>
+</tr>
+<tr>
+<td>收束</td>
+<td>缓推至面部中近景/近景</td>
+<td>落到「人」，不落到「神」</td>
+</tr>
+</tbody></table>
+<ul>
+<li>名额：每场戏 ≤1 组；大仰角、摇臂、环绕各自照 §三/§四 名额计入，不额外开恩。</li>
+<li>禁：全套连用超过 4 镜（一过 4 镜就变慢动作宣传片）；人物尚未站稳就切环绕（像在转圈，不像登场）。</li>
+</ul>
+<p><strong>② 认知颠覆</strong>（真相击穿、背叛、世界观倾覆）</p>
+<ul>
+<li>组合：滑动变焦（Dolly Zoom · 主体不动、背景急推或急拉）→ 荷兰角定格 → 焦点转移（从人脸拉出到背景物证）。</li>
+<li>名额：滑动变焦全片 ≤1、荷兰角每集 ≤1（见 §三/§四）；三者<strong>不得叠加在同一镜</strong>。</li>
+<li>禁：与英雄登场的推镜/环绕混用——两套情绪方向相反，混用互相抵消。</li>
+</ul>
+<p><strong>③ 制胜一击</strong>（打戏终结帧、逆转的最后一击）</p>
+<ul>
+<li>组合：升格（高帧率慢放）→ 螺旋环绕半圈 → <strong>固定大特写凝固</strong>（命中瞬间的「顿」拍）→ 缓拉收束。</li>
+<li>名额：每场打戏 ≤1 组；打戏侧「起-爆-顿-收」四拍细则见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>sd-combat-engine/references/combat-rhythm-and-load-guardrails.md</code></a>。</li>
+<li>禁：命中帧用晃动或甩镜——「顿」拍必须稳定凝固，观众判断「打到没打到」就看这一帧。</li>
+</ul>
+<h4 id="单技法镜行参考写法-8-套-可直接取句式-参数按当次填">单技法镜行参考写法（8 套 · 可直接取句式，参数按当次填）</h4>
+<blockquote>
+<p>上面三套是「<strong>组合</strong>」（一套走完一个情绪节点）；下表是「<strong>单技法</strong>」——任取一条写进<strong>一个镜行</strong>，用在三套组合的对应环节里，或单独用在某个需要强调的单镜。<strong>两套叠加使用必廉价</strong>（同一镜不许既是滑动变焦又是螺旋环绕）。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>技法</th>
+<th>用在哪</th>
+<th>镜行参考写法（照句式换主体 / 场景）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>贴地低角度垂直仰冲升镜</td>
+<td>英雄登场（起幅）</td>
+<td><code>极端低角度贴地起幅 → 垂直升降机极速抬升伴随仰角上倾 → 终幅定格于胸部以上微仰视中景。主体自地面稳步站立，镜头自脚底战靴连贯扫至冷峻下颌，逆光边缘光勾勒身形。</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>360° 动态螺旋环绕升降</td>
+<td>拔刀 / 群敌环伺</td>
+<td><code>以主体为圆心顺时针 360 度快速螺旋环绕 → 机位自腰部平视提升至 45 度斜俯视 → 正面特写处急停阻尼定格。主体拔刀出鞘，刃身寒芒随环绕掠过镜头反光。</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>滑动变焦视差冲击（Dolly Zoom）</td>
+<td>认知颠覆（核心镜）</td>
+<td><code>经典滑动变焦（推进变焦反向拉移 / Dolly Zoom）→ 景深剧烈拉伸变幻。主体面部在画面中心尺度恒定，背景长廊 / 群山以肉眼可见速度向后塌陷压缩，双眸锋芒毕露。</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>前景遮挡破框横移突现</td>
+<td>刺客突袭 / 神秘救场</td>
+<td><code>前景焦外断壁全遮挡起幅 → 摄影机向右横移飞掠过障碍物（Reveal Shot）→ 景深瞬间合焦至中景主体。主体自阴影中显露，眼神凌厉，周身气流排开飘尘。</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>极速推镜与微距打击急停（Snap Zoom + Hit-Stop）</td>
+<td>高燃打击 / 大招成型</td>
+<td><code>全景急骤直线推镜（Snap Zoom）→ 0.2 秒画面物理阻尼停顿震颤（Hit-Stop）→ 极端微距特写锁定眼眸。主体瞳孔骤缩。</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>焦点纵深转移英雄步入（Rack Focus）</td>
+<td>绝境救场 / 强者漫步</td>
+<td><code>深景深固定机位 → 焦点由前向后纵深拉移（Rack Focus）→ 前景败退者转虚、后景漫步者转实。主体自浓烟中穿行而出，步伐稳重，长兵器拖地带出火星。</code></td>
+</tr>
+<tr>
+<td>7</td>
+<td>变速掠影与砸地冲击（Speed Ramping）</td>
+<td>速度型位移 / 凌空落地</td>
+<td><code>速度升降格切换（快起 → 慢速空中定格 → 原速砸地冲击）→ 广角贴地微仰震颤。主体单膝顿地降落，地面震碎冲击波环形扩散。</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td>逆光剪影渐显与边缘光剥离</td>
+<td>幕后大能现身 / 至尊登场</td>
+<td><code>慢速推近正面机位 → 起幅强逆光纯黑剪影 → 迈步出光带出高反差轮廓光。主体自强逆光源中走出，面部冷酷阴影分明。</code></td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>名额与冲突</strong>：技法 3 / 5 / 7 属<strong>重技法</strong>，各自照 §四 名额计；技法 5 与 7 <strong>不得与升格慢镜同时用</strong>（同一镜只能有一个时间轴异常）。</li>
+<li><strong>打戏域边界</strong>：技法 5 / 6 / 7 用在<strong>打斗 / 武打</strong>场合时，节奏与打击反馈细则<strong>以 <code>sd-combat-engine</code> 为准</strong>（本表只管运镜句怎么写，不管打戏节拍）。</li>
+<li><strong>技法 1 / 8 的逆光</strong>必须有<strong>光源动机</strong>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/lighting-and-antifake" data-ref-id="资料-114"><code>short-drama-director/references/lighting-and-antifake.md</code></a> §一），无源的「黑剪影」不合格。</li>
+</ul>
+<p><strong>自检（不输出 · 四条）</strong>：① 本场是否真有对应情绪节点（没有就别用）？② 三套组合里是否只用该用的那一套？③ 名额是否超（大仰角 / 环绕 / 摇臂 / 滑动变焦 / 荷兰角各自数）？④ 单技法是否<strong>两套以上叠在同一镜</strong>（是 → 删到一个）？</p>
+<h2 id="五-景深约束">五、景深约束</h2>
+<p>每个镜头必须标注景深策略。</p>
+<table>
+<thead>
+<tr>
+<th>景深</th>
+<th>特征</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>浅景深</td>
+<td>主体清晰，背景虚化</td>
+<td>人物特写/肖像/情绪聚焦/孤立主体</td>
+</tr>
+<tr>
+<td>深景深</td>
+<td>全画面清晰</td>
+<td>大景别/环境交代/多人物关系/全景清晰</td>
+</tr>
+<tr>
+<td>焦点转换</td>
+<td>焦点从A转到B</td>
+<td>视线引导/关系转换/揭示/反应</td>
+</tr>
+</tbody></table>
+<ul>
+<li>人物特写 → 浅景深（配合中长焦85mm）。大景别/环境交代 → 深景深（配合广角，小光圈）。</li>
+<li>需要引导观众视线从A转到B时 → 焦点转换。</li>
+<li>全片景深策略需有变化。浅景深时降低物理雾或diffusion，避免背景被抹糊。</li>
+</ul>
+<h3 id="关系戏浅景深的前提-并入">关系戏浅景深的前提（并入）</h3>
+<ul>
+<li>暧昧、亲密距离缩短或关系拉扯场景<strong>可用</strong>浅景深与明显背景虚化（可写&quot;浅景深，背景明显虚化成柔和焦外&quot;），加强人物隔离、视觉亲近感与注意力集中；</li>
+<li><strong>前提</strong>：出口、人物站位、多人关系或关键道具连续性<strong>必须清晰时，不得使用过强虚化</strong>——双人镜头须保持<strong>双方</strong>必要面部反应、手部动作与听戏反应可读；</li>
+<li>单人镜头保持主体面部与关键手部清晰；</li>
+<li><strong>浅景深不是所有场景的默认风格</strong>——不得全片套用。</li>
+</ul>
+<h3 id="镜面-玻璃-反射-高风险构图-并入">镜面 / 玻璃 / 反射 · 高风险构图（并入）</h3>
+<ul>
+<li>镜面、玻璃、反射<strong>只在剧情或视觉任务必要时使用</strong>，优先<strong>直接拍摄人物</strong>；</li>
+<li>使用时<strong>只保留单一反射面与简单、静止、可判断的空间关系</strong>；</li>
+<li><strong>关键身份、动作方向、人物交互与连续性结果，不得只依赖反射表达</strong>；</li>
+<li>除非用户指定，避免：多层倒影、镜内镜、反射中的复杂动作、依赖镜像方向的关键表演。</li>
+</ul>
+<h2 id="六-人物群像管理">六、人物群像管理</h2>
+<p>按景别分两级管理：</p>
+<table>
+<thead>
+<tr>
+<th>档位</th>
+<th>景别</th>
+<th>多人管理要求</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>A档（严格）</strong></td>
+<td>大远景/远景/全景/中全景/中景</td>
+<td>必须数人头、必须带齐在场角色、画面描述覆盖所有人</td>
+</tr>
+<tr>
+<td><strong>B档（宽松）</strong></td>
+<td>中近景/近景/特写/大特写</td>
+<td>不强制多人、聚焦主体即可、背景人物可虚化或不在画面</td>
+</tr>
+</tbody></table>
+<ul>
+<li>每个场景必须列出完整人物清单（主要角色+次要角色+功能性角色）。次要角色是否出镜按叙事需求确定。</li>
+<li>A档景别镜头必须逐一写出每个在场角色的位置和动作，主要角色一个都不许漏。次要角色标注&quot;出镜&quot;的也必须出现。</li>
+<li><strong>★ 群像行为（P7 新增）</strong>：A 档镜头除&quot;位置和动作&quot;外，还必须给<strong>每个无名可见人一件自己的事</strong>（事务句三件套：手上事务 + 幅度 + 视线归属）。判&quot;本段要不要群像&quot;走 A/B/C 开关，判&quot;写到哪一型&quot;走 R/P/S 三型——<strong>权威 = 总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/crowd-behavior-direction" data-ref-id="资料-104"><code>short-drama-director/references/crowd-behavior-direction.md</code></a></strong>。禁「众人围观/大家在旁/周围人群」这类聚合词（= 模型自由发挥 → 全员同步站桩）。<ul>
+<li>同镜 ≥3 人时，事务必须<strong>每人各异</strong>；景别越紧、人离主体越近，事务细节越要写到 R 型；远景一律 S 型一句封顶。</li>
+<li><strong>打戏段、纯特写段、密闭双人戏不适用</strong>（C 类）——这三类直接写「除 @XX 外无其他人物」，走 C20h 原句式。</li>
+</ul>
+</li>
+<li>B档景别镜头只需写清主体，背景人物写&quot;虚化&quot;即可，不需要逐一罗列。</li>
+<li>3人及以上场景，A档群像镜头（画面内≥2人）占比不得低于该场景镜头总数的40%。</li>
+<li>角色中途离开必须交代离开动作，下一个A档镜头才允许消失。</li>
+<li>从A档切到B档再切回A档：A档镜头必须恢复群像，B档期间次要角色&quot;消失&quot;是正常的。</li>
+</ul>
+<hr>
+<h2 id="七-四轴联动矩阵-景别-焦段-机位-运镜-新增-本节是四轴唯一汇总入口">七、四轴联动矩阵（景别 × 焦段 × 机位 × 运镜 · ★ 新增 · 本节是四轴唯一汇总入口）</h2>
+<blockquote>
+<p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验属实）</strong>：§一~§四 此前是<strong>四节平铺、互不交叉</strong>——「写镜时四轴如何一次性协同」全靠执行者临时拼装；包内只有零散双轴（形态×机位组合见 §三·五 / 景别×人数见 §六 / 景别·焦段×景深见 §五），<strong>且部分双轴只存在于支线引擎</strong>——「运镜 × 景别建议」在 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/camera-specs-15modes" data-ref-id="资料-77"><code>sd-xuanhuan-engine/references/camera-specs-15modes.md</code></a> §二（仅玄幻打戏）、「机位 × 动作语义」在 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/camera-action-specs" data-ref-id="资料-43"><code>sd-real-engine/references/camera-action-specs.md</code></a> §五（仅真人打戏）。<strong>通用分镜域连&quot;景别 × 运镜&quot;这种双轴都没有</strong>（§四 只并列了运镜表与景别表，未做交叉）。本节补齐。</p>
+</blockquote>
+<h3 id="7-1-主表-八档-镜头档位-四轴装配-先选档位-再整行取齐">7.1 主表：八档「镜头档位」四轴装配（★ 先选档位，再整行取齐）</h3>
+<blockquote>
+<p><strong>用法</strong>：按<strong>情绪 / 信息任务</strong>先选一行「档位」→ 四轴取值<strong>整行一次取齐</strong>（<strong>不要逐轴拼</strong>）→ 再按 §7.2 三条禁令 + §三·五 基底配比 + §五 景深做<strong>组合级复核</strong>。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>档位</th>
+<th>景别</th>
+<th>焦段</th>
+<th>机位（方向 × 高度）</th>
+<th>运镜</th>
+<th>景深</th>
+<th>典型任务</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>定场</strong></td>
+<td>全景 / 中全景</td>
+<td>广角 24-35mm</td>
+<td>侧45° × 平视或微俯</td>
+<td>缓慢横移 或 升降（择一）</td>
+<td>深景深</td>
+<td>交代空间·人物站位（<strong>禁</strong>开场直接给特写/近景，§一）</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>常规对话</strong></td>
+<td>中景 / 中近景</td>
+<td>标准 35-50mm</td>
+<td>侧45° × 平视（≤15°微仰微俯）</td>
+<td><strong>固定</strong></td>
+<td>中深景深</td>
+<td>对话主体·信息交代（机位维度「常规 ≤30%」即指本行）</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>过肩关系</strong></td>
+<td>中近景</td>
+<td>中长焦 85mm</td>
+<td>过肩 × 平视（左右前景按 §三 过肩几何表）</td>
+<td><strong>固定</strong></td>
+<td>浅景深（双方面部与手部须可读，§五）</td>
+<td>双人关系·正反打</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>情绪逼近</strong></td>
+<td>近景</td>
+<td>中长焦 85-100mm</td>
+<td><strong>带角度</strong>（侧45°/侧面）× 微仰或微俯</td>
+<td>缓推</td>
+<td>浅景深</td>
+<td>情绪上升·态度转变前</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>情绪爆点</strong></td>
+<td>特写 / 大特写</td>
+<td>中长焦 85mm</td>
+<td><strong>带角度</strong>（3D 禁平视正面，§三·五）× 微俯或微仰</td>
+<td>固定 或 滑动变焦（全片 ≤1）</td>
+<td>浅景深</td>
+<td>重锤·认知崩塌·真相击穿</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>权力顶点</strong></td>
+<td>中景 / 全景</td>
+<td>广角 24-35mm</td>
+<td>大仰角 或 大俯角（各 ≤3 次/集，单侧禁连用 ≥2 镜）</td>
+<td>升降 或 摇臂</td>
+<td>依任务</td>
+<td>权力碾压·宿命·弱者视角</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>动作主体</strong></td>
+<td>全景 / 中景</td>
+<td>广角 24-35mm</td>
+<td>低机位贴地 × 仰</td>
+<td>跟拍 / 手持（按 §四 三级烈度）</td>
+<td>深景深</td>
+<td>打斗位移·招式展示（打戏档，节奏口径见 §四 打戏行）</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>极致细节</strong></td>
+<td>特写 / 微距</td>
+<td>微距 1:1 或 中长焦 85mm</td>
+<td>俯拍 或 平视</td>
+<td>固定 或 极缓推</td>
+<td>极浅景深</td>
+<td>关键道具·泪滴·发力微观·纹理</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>⚠️ <strong>本表不新设名额</strong>——所有上限（大仰/大俯各 ≤3 次、荷兰角 ≤1、滑动变焦 ≤1、环绕 ≤3…）仍按 §三 / §四 执行；本表与 §三 / §四 冲突时<strong>以后者为准</strong>。</p>
+</blockquote>
+<h3 id="7-2-三条组合级禁令-本节核心-quot-三轴各自合规-组合合规-quot">7.2 三条组合级禁令（★ 本节核心 · &quot;三轴各自合规 ≠ 组合合规&quot;）</h3>
+<blockquote>
+<p><strong>原理</strong>：§一 / §二 / §三 / §四 <strong>各管一个轴</strong>，四条各自合规的组合<strong>仍可能违规</strong>——<strong>&quot;组合&quot;本身要有一条规则</strong>。以下三条是当前已识别的高频组合风险。</p>
+</blockquote>
+<p><strong>禁令①：「紧景别（近景/特写）× 平视正面」组合</strong> —— 受 §三·五「形态 → 机位适配」的基底配额约束（<strong>配额权威见 §三·五，本节只给落地口径</strong>）：</p>
+<ul>
+<li><strong>3D / 半写实仿真人（BASE_ANIME）</strong>：<strong>默认禁用</strong>；唯一豁免＝正面对峙 / 摊牌有明确情绪理由且镜行写明理由；</li>
+<li><strong>真人（BASE_LIVE）</strong>：受「≤ 人物特写总数的 1/3」配额约束；</li>
+<li><strong>2D / 水墨（BASE_2D / BASE_INK）</strong>：可用，同场连用 ≤2 次；</li>
+<li><strong>落地口径</strong>：矩阵 <strong>第 4 / 第 5 行默认给「带角度」</strong>——照矩阵取即可，不要临时改回平视正面。<strong>基底未锁定 = 停下询问</strong>，⛔ 不得默认真人。</li>
+</ul>
+<p><strong>禁令②：「大景别（全景及以上）× 长焦（&gt;135mm）」组合</strong> —— 长焦压缩空间，与&quot;交代空间 / 建立关系 / 展示站位&quot;的任务直接相冲；室内层高不足时更直接穿帮（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/scene-space-adaptation" data-ref-id="资料-69"><code>scene-space-adaptation.md</code></a> §S1）。<strong>要&quot;宏大&quot;用广角 + 低机位仰拍，不是用长焦。</strong></p>
+<p><strong>禁令③：「位移运镜（推/拉/移/升降/跟拍）× 光学变焦」在同一镜内叠加</strong> —— 二者同时作用 = <strong>无声明滑动变焦</strong>（Dolly Zoom，全片 ≤1）；<strong>非刻意不得叠</strong>。需要&quot;主体不变、背景塌陷&quot;就写滑动变焦并占名额；否则<strong>二选一</strong>（机位能移动 → 用位移运镜；不能移动 → 用光学变焦，见 §四 变焦族四件套）。</p>
+<h3 id="7-3-自检-不输出-每镜四问">7.3 自检（不输出 · 每镜四问）</h3>
+<ol>
+<li>本镜属于哪个<strong>档位</strong>（7.1 八行之一）？四轴是否<strong>整行取齐</strong>、有没有某一轴被临时改值？</li>
+<li>是否踩到<strong>三条禁令</strong>之一？踩到的话是否满足豁免条件、且<strong>已在镜行写明理由</strong>？</li>
+<li>本镜景别是否落在 <strong>§一 景别占比预算表</strong>的区间内？（段内镜数 ≥6 时才自检，小样本不判）</li>
+<li>本镜焦段是否落在 <strong>§二 景别→焦段逐级表</strong>的「允许区间」内？越界是否写明理由？</li>
+</ol>
+<hr>
+<h2 id="漫剧硬切节奏与运镜稳态分级铁律-去正剧慢感-吸纳-v3-1-1-实战定案">★ 漫剧硬切节奏与运镜稳态分级铁律（去正剧慢感 · 吸纳 V3.1.1 实战定案）</h2>
+<blockquote>
+<p><strong>核心原理</strong>：漫剧的爽感与快节奏，不是靠花哨乱晃的镜头，而是靠 <strong>「被摄体干脆动作 + 高频切点 + 景别锯齿波大跳变 + 稳态单维运镜点睛」</strong>。</p>
+</blockquote>
+<ol>
+<li><p><strong>景别「锯齿波」交替铁律（告别正剧爬楼梯式慢切）</strong>：</p>
+<ul>
+<li><strong>景别阶梯</strong>：大特写① &lt; 特写② &lt; 近景③ &lt; 中近景④ &lt; 中景⑤ &lt; 中全景⑥ &lt; 全景⑦ &lt; 大远景⑧。</li>
+<li><strong>同主体连切必跨 ≥2 级景别 + 换焦段</strong>：相邻两镜拍同一个人时，必须跨 ≥2 级景别（如 <code>全景(24mm) ↔ 中景(50mm)</code>、<code>中景(50mm) ↔ 特写(85mm)</code>、<code>中全景(35mm) ↔ 近景(85mm)</code>），严禁同人 <code>中近景→近景</code> 或 <code>近景→特写</code>（阶差 1 会产生恶性 Jump Cut 卡顿感）。</li>
+<li><strong>全段呈锯齿波大幅拉锯</strong>：在「85mm 浅景深特写/近景」与「24–50mm 全景/中景」之间反复大跳，绝不顺着 <code>全景→中全景→中景→中近景→近景→特写</code> 一格一格慢慢爬坡。</li>
+<li><strong>跨段首尾镜错开 ≥1–2 级景别</strong> 且机位角度变化 ≥30°。</li>
+</ul>
+</li>
+<li><p><strong>60<del>70% 固定稳骨相 + 30</del>40% 顺滑单维运镜白名单（单段动态占比上限 45%）</strong>：</p>
+<ul>
+<li><strong><code>固定</code> 主力（60~70%）</strong>：多人同框对峙、正反打对话、手部道具交接/按印、双人夺械拦截优先用 <code>固定</code> 锁死脸型、空间与参考图锚点。</li>
+<li><strong>顺滑单维运镜白名单（30~40%，单镜只写 1 个单维词）</strong>：<code>稳步推近</code> / <code>缓慢拉远</code> / <code>顺滑横移</code> / <code>紧跟平跟</code> / <code>后拉跟拍</code> / <code>缓摇上/下</code> / <code>缓升/缓降</code> / <code>≤30° 小幅弧移</code>（错开使用，避免满屏全是推近）。</li>
+<li><strong>高危必崩运镜黑名单</strong>：禁用大角度 <code>环绕 / 旋转</code>（转过 45° 必换脸）、<code>甩镜 / 急推急拉</code>、<code>手持轻晃 / 呼吸感漂移</code>（AI 会渲染成果冻抖动）、<code>滑动变焦 / 鱼眼 / 荷兰角</code> 及 <code>一镜复合运镜</code>（如缓推+横摇）。</li>
+</ul>
+</li>
+</ol>
+</article>
+</main>
+</body>
+</html>

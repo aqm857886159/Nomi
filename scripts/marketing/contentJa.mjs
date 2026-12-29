@@ -9,7 +9,7 @@ export const japanese = {
     imageAlt: 'Nomiの映像制作キャンバス（英語版）',
   },
   nav: {
-    ariaLabel: 'メインメニュー', features: '機能', models: 'モデル', prompts: 'プロンプト（英語）', skills: 'スキル（英語）',
+    ariaLabel: 'メインメニュー', features: '機能', models: 'モデル', prompts: 'プロンプト（英語）', skills: 'スキル',
     pricing: '料金', quickstart: '使い方', github: 'GitHub', download: '無料で入手', menu: 'メニュー',
     locale: '中文', localeLabel: '中国語に切り替える',
     localeHint: { text: '查看中文版 →', close: '关闭', lang: 'zh-CN', prefix: 'zh' },
@@ -101,7 +101,7 @@ export const japanese = {
     nextTitle: '次に試すこと',
     next: [
       { path: '/features', label: '機能一覧' }, { path: '/models', label: 'モデル一覧' },
-      { path: '/prompts', label: 'プロンプト集（英語）' }, { path: '/skills', label: 'スキル集（英語）' },
+      { path: '/prompts', label: 'プロンプト集（英語）' }, { path: '/skills', label: 'スキル集' },
     ],
     mcpGuide: 'MCPガイド（中国語）',
   },

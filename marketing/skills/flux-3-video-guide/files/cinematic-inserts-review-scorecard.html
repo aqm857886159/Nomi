@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Review scorecard · FLUX 3 视频官方指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/flux-3-video-guide/files/cinematic-inserts-review-scorecard" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/flux-3-video-guide">← 返回「FLUX 3 视频官方指南」</a>
+    <a href="/skills/flux-3-video-guide#资料-4">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Review scorecard</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-4" data-ref-lang="en" data-ref-title="Review scorecard"><p>Judge the full clip at speed, then frame by frame around the event. A request that returned successfully is not the same as a shot worth using.</p>
+<h2 id="drafts-and-full-renders-are-judged-differently">Drafts and full renders are judged differently</h2>
+<p>A draft is a low-step preview. It will look rougher than the final: less fine material detail, softer texture, coarser grain. That is the trade it makes for speed and cost.</p>
+<ul>
+<li><strong>On a draft</strong>, judge sections 1–4 only: editorial utility, physical legibility, composition and camera, continuity. These carry through to the full render, because <code>draft_enhance</code> replays the same prompt and settings.</li>
+<li><strong>Defer sections 5 and 6</strong> (material and light, audio finish) until the full-quality render. A draft cannot answer them fairly.</li>
+</ul>
+<p>Rejecting a draft for softness discards a concept that would have worked. Rejecting it for a broken event, an unreadable frame, or a continuity jump is correct; those do not improve with more steps.</p>
+<h2 id="1-editorial-utility">1. Editorial utility</h2>
+<ul>
+<li>Does the clip work as B-roll, a bridge, a material detail, or a focused test shot?</li>
+<li>Is there a clear setup, event, and payoff?</li>
+<li>Is the concept interesting, not merely correct or attractive?</li>
+<li>Is there a usable opening or ending frame?</li>
+</ul>
+<h2 id="2-physical-legibility">2. Physical legibility</h2>
+<ul>
+<li>Is the cause visible?</li>
+<li>Does contact occur in the right place?</li>
+<li>Does the response travel in a plausible direction?</li>
+<li>Do liquid level, reflection, flame, material, and gravity behave coherently?</li>
+<li>Are spectacle and sound cues motivated?</li>
+</ul>
+<p>One broken physics beat can sink the clip.</p>
+<h2 id="3-composition-and-camera">3. Composition and camera</h2>
+<ul>
+<li>Does the frame have a deliberate center of attention?</li>
+<li>Does the event stay readable throughout?</li>
+<li>Is camera movement motivated and restrained?</li>
+<li>Does the aspect ratio strengthen the composition?</li>
+<li>Is there unwanted reframing, zoom, duplicate geometry, or subject drift?</li>
+</ul>
+<h2 id="4-continuity">4. Continuity</h2>
+<ul>
+<li>Same set and object geometry throughout?</li>
+<li>Continuous real time?</li>
+<li>No frozen or repeated frames, stutter, teleportation, reset, unexplained cut, or late scene switch?</li>
+</ul>
+<h2 id="5-material-and-light">5. Material and light</h2>
+<ul>
+<li>Does light reveal the medium or surface rather than merely decorate it?</li>
+<li>Does the material transformation have a visible before and after?</li>
+<li>Is density restrained enough to stay plausible?</li>
+</ul>
+<h2 id="6-audio">6. Audio</h2>
+<ul>
+<li>Does the sound palette fit the visible materials?</li>
+<li>Are effects motivated by visible contact or action?</li>
+<li>Are the requested layers present?</li>
+<li>Is any pre-lap, missing foley, or decoupled transient acceptable for the intended edit?</li>
+</ul>
+<p>Generated audio adds texture. Production-critical timing and finishing belong in post.</p>
+<h2 id="verdicts">Verdicts</h2>
+<ul>
+<li><strong>Ship</strong>: compelling, useful, and physically coherent. Record any tolerated defect.</li>
+<li><strong>Usable with a defect</strong>: strong enough for an edit, with a named limitation or post fix.</li>
+<li><strong>Experimental</strong>: teaches a capability boundary but is not production-safe.</li>
+<li><strong>Reject</strong>: physics, continuity, concept, or utility fails.</li>
+</ul>
+<p>Judge against these criteria rather than against a preference for the clip you just made. Confirm a shot with whoever owns the edit before treating it as final.</p>
+</article>
+</main>
+</body>
+</html>

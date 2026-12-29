@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>人物调度与连续性 · 分镜规划｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/blocking-and-continuity" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/workbench-storyboard-planner">← 返回「分镜规划」</a>
+    <a href="/skills/workbench-storyboard-planner#资料-4">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>人物调度与连续性</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-4" data-ref-lang="zh-CN" data-ref-title="人物调度与连续性"><p>先安排人物行动和空间关系，再安排摄影机。把站位、路线、视线、轴线、遮挡、动作相位和状态变化写成可追踪数据，保证相邻镜头能接、演员能走、摄影机能拍。</p>
+<h2 id="目录">目录</h2>
+<ul>
+<li><a href="#适用范围">适用范围</a></li>
+<li><a href="#工作顺序">工作顺序</a></li>
+<li><a href="#建立场景坐标系">建立场景坐标系</a></li>
+<li><a href="#演员-mark-与行动路线">演员 Mark 与行动路线</a></li>
+<li><a href="#动作相位">动作相位</a></li>
+<li><a href="#轴线视线与画面方向">轴线、视线与画面方向</a></li>
+<li><a href="#遮挡与画面层次">遮挡与画面层次</a></li>
+<li><a href="#道具服装和身体状态">道具、服装和身体状态</a></li>
+<li><a href="#镜头间状态交接">镜头间状态交接</a></li>
+<li><a href="#越轴与方向重建">越轴与方向重建</a></li>
+<li><a href="#多人和移动场景">多人和移动场景</a></li>
+<li><a href="#高频好坏例">高频好坏例</a></li>
+<li><a href="#硬失败">硬失败</a></li>
+<li><a href="#软警告">软警告</a></li>
+<li><a href="#交付检查表">交付检查表</a></li>
+</ul>
+<h2 id="适用范围">适用范围</h2>
+<p>在以下情况加载本手册：</p>
+<ul>
+<li>场景中有两名以上人物。</li>
+<li>人物需要走位、交接道具、坐下、起身、进出门或发生身体接触。</li>
+<li>镜头需要正反打、过肩、反应镜头或动作匹配。</li>
+<li>已有分镜出现左右位置、视线、道具所在手或动作状态跳变。</li>
+<li>竖屏多人构图、移动轴线、越轴或遮挡可能影响信息读取。</li>
+</ul>
+<p>本手册产出 <code>Blocking Plan</code> 和连续性状态，不负责决定最终 Coverage 数量，也不替代 Camera Setup 的技术参数。</p>
+<h2 id="工作顺序">工作顺序</h2>
+<p>严格按以下顺序设计：</p>
+<pre><code class="language-text">平台与画幅约束
+→ 场景平面与坐标系
+→ 人物目标和行动
+→ Mark、路线与动作相位
+→ 人物之间的空间关系
+→ 视线和轴线
+→ 遮挡与画面层次
+→ Provisional Shot Intent
+→ Camera Setup
+→ 最终 Shot
+</code></pre>
+<p>不要先选近景、特写或运镜，再强迫演员适应机位。</p>
+<p>每个 Blocking Plan 至少回答：</p>
+<ol>
+<li>人物从哪里开始。</li>
+<li>人物面对哪里、看向谁或什么。</li>
+<li>人物沿什么路线移动。</li>
+<li>在哪个 Mark 完成关键动作。</li>
+<li>动作分成哪些可匹配相位。</li>
+<li>人物在哪里结束。</li>
+<li>哪些物体会遮挡人物或关键信息。</li>
+<li>轴线在哪里，是否会移动。</li>
+<li>上一镜尾帧如何接入，下一镜首帧如何承接。</li>
+</ol>
+<h2 id="建立场景坐标系">建立场景坐标系</h2>
+<h3 id="固定坐标">固定坐标</h3>
+<p>为场景建立一个稳定坐标系，不用“左边”“右边”这种随镜头改变的模糊描述。</p>
+<p>推荐：</p>
+<pre><code class="language-text">原点：房间中心或主要桌面中心
+X 轴：门口指向窗户
+Y 轴：沙发指向会议桌
+Z 轴：地面向上
+</code></pre>
+<p>记录：</p>
+<ul>
+<li>门、窗、走廊和出入口。</li>
+<li>固定家具和不可移动物。</li>
+<li>可移动道具的初始位置。</li>
+<li>台阶、玻璃、镜面、狭窄通道和危险区域。</li>
+<li>光源方向和环境声来源。</li>
+<li>平台安全区、字幕区和界面遮挡区。</li>
+</ul>
+<h3 id="平面图最小要求">平面图最小要求</h3>
+<p>平面图不必精美，但必须能判断：</p>
+<ul>
+<li>两条路线是否相撞。</li>
+<li>人物是否能从 Mark A 到 Mark B。</li>
+<li>摄影机是否被墙、桌或另一人物挡住。</li>
+<li>关键道具是否在人物可触及范围。</li>
+<li>演员视线是否能落到实际目标。</li>
+<li>正反打是否保持同一空间方向。</li>
+</ul>
+<h3 id="竖屏约束前置">竖屏约束前置</h3>
+<p>竖屏不是最终裁切。先把平台 Profile 写入 Blocking Plan：</p>
+<ul>
+<li>将关键主体和关键道具放入有效安全区。</li>
+<li>为字幕和交互按钮预留空间。</li>
+<li>多人场景优先使用前后景、上下层次和纵深。</li>
+<li>避免人物长期贴在画面两侧边缘。</li>
+<li>避免关键手部动作落在字幕区。</li>
+</ul>
+<h2 id="演员-mark-与行动路线">演员 Mark 与行动路线</h2>
+<h3 id="mark-规则">Mark 规则</h3>
+<p>为每个稳定站位建立 ID：</p>
+<pre><code class="language-yaml">mark_id:
+character_id:
+position:
+facing_direction:
+pose:
+reachable_props:
+visibility_requirements:
+</code></pre>
+<p>Mark 必须是演员能够找到并重复到达的位置。不要使用“站在一个有压迫感的位置”。</p>
+<h3 id="路线规则">路线规则</h3>
+<p>每条移动路线至少包含：</p>
+<pre><code class="language-yaml">path_id:
+character_id:
+start_mark:
+end_mark:
+waypoints:
+start_trigger:
+end_trigger:
+crosses_axis:
+occlusion_windows:
+prop_state_during_move:
+</code></pre>
+<p>检查：</p>
+<ul>
+<li>路线是否穿过桌椅、墙或其他人物。</li>
+<li>人物移动是否与对白和动作同步。</li>
+<li>人物是否在关键台词时背对需要看到其反应的机位。</li>
+<li>交接道具时，两人的手和站位是否够近。</li>
+<li>移动结束后，人物是否仍在下一镜的连续位置。</li>
+</ul>
+<h3 id="行动优先">行动优先</h3>
+<p>让走位来自动机和任务，不要为“丰富画面”让演员无目的移动。</p>
+<pre><code class="language-text">坏：她说话时从房间左边走到右边，增加动感。
+好：她边说边绕到桌后，伸手拿走经理面前的合同；路线改变了文件控制权。
+</code></pre>
+<h2 id="动作相位">动作相位</h2>
+<p>把连续动作拆成可匹配的阶段。动作相位用于切镜、重拍和生成衔接，不等于把一个动作机械拆成多个镜头。</p>
+<h3 id="基本相位">基本相位</h3>
+<pre><code class="language-text">准备 → 启动 → 接触 → 作用 → 结果 → 恢复
+</code></pre>
+<p>例如“把钥匙放到桌上”：</p>
+<pre><code class="language-text">P0：钥匙在右手掌心
+P1：右手从身体侧面抬起
+P2：手移动到桌面上方
+P3：钥匙接触桌面
+P4：手指松开
+P5：右手离开，钥匙留在桌面
+</code></pre>
+<p>相邻镜头若在同一动作上切换，必须指定共同相位：</p>
+<pre><code class="language-text">Shot A 结束：P2
+Shot B 开始：P2 或可容忍的重叠区间 P1–P2
+</code></pre>
+<h3 id="动作重叠">动作重叠</h3>
+<p>真人 Coverage 应重复关键动作的一段，给剪辑留余量：</p>
+<pre><code class="language-text">主镜头记录 P0–P5
+插入镜头记录 P1–P5
+反应镜头至少覆盖 P3–P5 和对手反应
+</code></pre>
+<p>AI 生成衔接也要保存首尾状态，不要只写“继续上个动作”。</p>
+<h3 id="表演强度">表演强度</h3>
+<p>记录可观察的强度，不只写“更生气”：</p>
+<pre><code class="language-text">声音音量
+说话速度
+呼吸频率
+身体与对手距离
+手部动作幅度
+是否保持或打断视线
+</code></pre>
+<h2 id="轴线-视线与画面方向">轴线、视线与画面方向</h2>
+<h3 id="180-度轴线">180 度轴线</h3>
+<p>在两人关系场景中，把连接两人视线的线作为基础轴线。把主要 Camera Setup 放在轴线同一侧，使人物保持稳定画面方向。</p>
+<p>例如：</p>
+<pre><code class="language-text">人物 A 看画面右侧。
+人物 B 看画面左侧。
+</code></pre>
+<p>正反打切换后应维持这一关系，除非明确重建方向。</p>
+<h3 id="行进轴线">行进轴线</h3>
+<p>人物或车辆持续移动时，行进方向形成轴线：</p>
+<pre><code class="language-text">从画面左向右离开
+→ 下一镜默认继续从左向右移动
+</code></pre>
+<p>若下一镜无说明地变成右向左，观众可能理解为人物折返。</p>
+<h3 id="视线目标">视线目标</h3>
+<p>不要只写“看向旁边”。记录：</p>
+<pre><code class="language-yaml">viewer_character:
+target_type: character | prop | screen_point | offscreen_source
+target_id:
+screen_direction:
+vertical_angle:
+distance_class:
+</code></pre>
+<p>视线匹配至少检查：</p>
+<ul>
+<li>人物看向的画面侧是否正确。</li>
+<li>高低角是否符合两者实际高度。</li>
+<li>目标距离是否与眼球聚焦和头部角度一致。</li>
+<li>画外声音的方向是否与人物转头方向一致。</li>
+</ul>
+<h3 id="视线转移">视线转移</h3>
+<p>视线变化本身可以成为切镜动机：</p>
+<pre><code class="language-text">人物看向门外
+→ 切到门外出现的人
+</code></pre>
+<p>不要让人物看向画面左侧，却切到位于其右侧的目标，除非空间已建立。</p>
+<h2 id="遮挡与画面层次">遮挡与画面层次</h2>
+<h3 id="前中后景">前中后景</h3>
+<p>为每个关键时刻记录主体位于前景、中景或后景，以及谁会遮挡谁。</p>
+<p>竖屏多人场景优先：</p>
+<ul>
+<li>用前后距离区分权力。</li>
+<li>用门框、玻璃或肩部形成层次。</li>
+<li>让关键反应在无遮挡区域发生。</li>
+<li>控制前景人物占画比例，避免完全挡住后方行动。</li>
+</ul>
+<h3 id="有效遮挡">有效遮挡</h3>
+<p>允许遮挡用于：</p>
+<ul>
+<li>隐藏转场或拼接。</li>
+<li>延迟揭示人物或道具。</li>
+<li>表现控制、隔离或窥视。</li>
+<li>为混合制作提供切换点。</li>
+</ul>
+<p>遮挡必须记录开始、完全遮挡和结束相位。</p>
+<h3 id="无效遮挡">无效遮挡</h3>
+<p>以下情况需要调整：</p>
+<ul>
+<li>关键证据在台词提到时被人物手臂挡住。</li>
+<li>反应镜头中前景肩部遮住眼睛和嘴。</li>
+<li>竖屏字幕覆盖关键手部动作。</li>
+<li>角色走到灯外，后续仍要求读取细微表情。</li>
+<li>镜中反射暴露摄影机或产生错误人物数量。</li>
+</ul>
+<h2 id="道具-服装和身体状态">道具、服装和身体状态</h2>
+<h3 id="道具连续性">道具连续性</h3>
+<p>对关键道具记录：</p>
+<pre><code class="language-text">位置
+朝向
+开关或完整状态
+所属人物
+所在手
+是否可见
+状态改变发生在哪个动作相位
+</code></pre>
+<p>例如：</p>
+<pre><code class="language-text">Shot 12 结束：录音笔在 A 的右手，红灯亮。
+Shot 13 开始：录音笔仍在 A 的右手，红灯亮。
+Shot 13 P3：A 把录音笔放到桌面中央。
+Shot 14 开始：录音笔在桌面中央，红灯亮。
+</code></pre>
+<h3 id="服装-伤势和污渍">服装、伤势和污渍</h3>
+<p>记录：</p>
+<ul>
+<li>外套是否穿着、敞开或脱下。</li>
+<li>袖口、领带、纽扣和饰品状态。</li>
+<li>头发干湿和凌乱程度。</li>
+<li>伤口位置、血迹面积和流向。</li>
+<li>污渍、雨水、灰尘和妆容变化。</li>
+</ul>
+<p>状态变化必须有来源动作或明确时间跳跃。</p>
+<h3 id="身体状态">身体状态</h3>
+<p>记录：</p>
+<ul>
+<li>坐、站、跪、躺。</li>
+<li>重心落在哪只脚。</li>
+<li>哪只手被占用。</li>
+<li>朝向和头部角度。</li>
+<li>是否受伤、疲劳或被限制行动。</li>
+</ul>
+<h2 id="镜头间状态交接">镜头间状态交接</h2>
+<p>每个 Shot 必须有 <code>start_state</code> 和 <code>end_state</code>。连续性账本至少覆盖：</p>
+<pre><code class="language-yaml">character_positions:
+screen_directions:
+eyelines:
+axis_side:
+poses:
+action_phase:
+performance_intensity:
+prop_owners_and_hands:
+wardrobe_states:
+injury_and_dirt_states:
+doors_windows_and_lights:
+time_weather_state:
+environment_audio_state:
+</code></pre>
+<p>执行状态交接：</p>
+<ol>
+<li>比较上一镜 <code>end_state</code> 与下一镜 <code>start_state</code>。</li>
+<li>区分允许变化、镜外完成变化和无来源跳变。</li>
+<li>对镜外变化要求明确时间或动作依据。</li>
+<li>对有意不连续标记创作授权和叙事目的。</li>
+<li>对每个差异记录修复责任人。</li>
+</ol>
+<p>允许的镜外变化：</p>
+<ul>
+<li>已明确经过时间。</li>
+<li>动作在上一镜结束后继续，且下一镜通过声音或状态可合理承接。</li>
+<li>场景转换允许重新建立状态。</li>
+</ul>
+<p>不允许用“镜头之间他应该已经换手了”掩盖缺失。</p>
+<h2 id="越轴与方向重建">越轴与方向重建</h2>
+<p>默认保持轴线同侧。只有以下方式允许越轴：</p>
+<h3 id="镜头内连续越轴">镜头内连续越轴</h3>
+<p>摄影机在连续画面中穿过轴线，观众看见方向变化。记录路径和越轴时刻。</p>
+<h3 id="中性镜头">中性镜头</h3>
+<p>使用接近轴线的正面、背面或主观镜头弱化左右关系，再切到另一侧。</p>
+<h3 id="建立镜头重建">建立镜头重建</h3>
+<p>用能够同时看见人物和空间的新建立镜头，重新定义左右关系。</p>
+<h3 id="人物移动重建轴线">人物移动重建轴线</h3>
+<p>人物绕到对方另一侧，新的站位形成新轴线。必须让观众看见移动或用建立镜头确认结果。</p>
+<h3 id="有意方向混乱">有意方向混乱</h3>
+<p>只有用户明确选择空间混乱作为表达手段时使用，并标记例外。不要把拍错轴线事后解释成风格。</p>
+<h2 id="多人和移动场景">多人和移动场景</h2>
+<h3 id="三人及以上">三人及以上</h3>
+<p>不要只画一条轴线。建立：</p>
+<ul>
+<li>主关系轴。</li>
+<li>次关系轴。</li>
+<li>发言者与听者组合。</li>
+<li>关键反应人物。</li>
+<li>可能造成越轴的移动。</li>
+</ul>
+<p>优先为每个 Beat 指定当前主关系，避免观众同时追踪所有人。</p>
+<h3 id="圆桌和会议室">圆桌和会议室</h3>
+<p>记录座位编号和面朝方向。不要用“大家围坐”代替空间数据。</p>
+<h3 id="追逐和车辆">追逐和车辆</h3>
+<p>记录：</p>
+<ul>
+<li>总体移动方向。</li>
+<li>每次转弯后新方向。</li>
+<li>进入和离开画面的边。</li>
+<li>超车、掉头或换道发生的明确节点。</li>
+<li>车内外镜头的视线和道路背景方向。</li>
+</ul>
+<h3 id="打斗和身体接触">打斗和身体接触</h3>
+<p>把动作拆成安全、可重复的相位。记录接触点、错位角度、反应方向和道具安全状态。高风险动作必须进入安全审核，不要只用分镜描述视为已解决。</p>
+<h2 id="高频好坏例">高频好坏例</h2>
+<h3 id="站位">站位</h3>
+<pre><code class="language-text">坏：经理站在她旁边，气势逼人。
+好：经理站在她座椅后方半步，右手撑住椅背，挡住她向门口后退的路线。
+</code></pre>
+<pre><code class="language-text">坏：两人面对面争吵。
+好：A 站在桌南侧 Mark-A1，面向北；B 站在桌北侧 Mark-B1，面向南。桌面合同位于两人中线。
+</code></pre>
+<pre><code class="language-text">坏：他从远处走来。
+好：他从走廊东端入口进入，沿 X 轴走到门前 Mark-C2，在门把手右侧停下。
+</code></pre>
+<h3 id="路线">路线</h3>
+<pre><code class="language-text">坏：她绕着桌子走了一圈，情绪越来越强。
+好：她从桌外侧绕到经理身后，拿走投影遥控器，在屏幕旁停下并切换到转账记录。
+</code></pre>
+<pre><code class="language-text">坏：两个人同时走向门口。
+好：A 先从 Mark-A2 向门口移动；A 越过桌角后，B 才从 Mark-B1 启动，避免路线相撞。
+</code></pre>
+<pre><code class="language-text">坏：他突然出现在她身后。
+好：上一镜中他从画面右侧出口离开；本镜先显示同一走廊入口，再让他从后景进入她身后。
+</code></pre>
+<h3 id="动作相位-2">动作相位</h3>
+<pre><code class="language-text">坏：上一镜她正要坐下，下一镜已经站在窗前。
+好：上一镜结束于她手扶椅背但没有坐下；下一镜从同一姿势开始，她松开椅背走向窗边。
+</code></pre>
+<pre><code class="language-text">坏：主镜头中杯子已落地，插入镜头中杯子又在手里。
+好：主镜头和插入镜头都从手指松开前的 P2 开始，均完整覆盖杯子落地的 P3–P5。
+</code></pre>
+<pre><code class="language-text">坏：切镜后拳头落点和身体方向改变。
+好：Shot A 结束于出拳启动 P1；Shot B 从相同肩线和 P1 重叠开始，再完成错位接触 P2。
+</code></pre>
+<h3 id="视线">视线</h3>
+<pre><code class="language-text">坏：A 看画面左侧，切到同样看画面左侧的 B，文本称两人对视。
+好：A 看画面右侧，B 看画面左侧；两人的眼线高度与实际身高差一致。
+</code></pre>
+<pre><code class="language-text">坏：她听到楼上传来响声，却低头看向地面。
+好：楼上传来撞击声，她抬眼看向画面右上方；下一镜沿其视线切到二楼栏杆。
+</code></pre>
+<pre><code class="language-text">坏：孩子看向桌上手机，视线却越过成人肩膀。
+好：孩子眼线向下落到成人前臂下方；手机放在与该视线一致的桌面位置。
+</code></pre>
+<h3 id="轴线">轴线</h3>
+<pre><code class="language-text">坏：正反打中 A、B 都突然出现在画面右侧，没有重建。
+好：所有正反打保持 A 在画面左、B 在画面右；越轴前插入正面双人中性镜头。
+</code></pre>
+<pre><code class="language-text">坏：汽车上一镜向右行驶，下一镜向左行驶，却仍说在追同一目标。
+好：保持右向行驶；若发生掉头，先用建立镜头展示 U 形转弯。
+</code></pre>
+<pre><code class="language-text">坏：摄影机偷偷换到轴线另一侧，再用“制造混乱”解释。
+好：摄影机在连续移动中从 A 肩后绕过两人中线，观众看见左右关系交换。
+</code></pre>
+<h3 id="道具">道具</h3>
+<pre><code class="language-text">坏：Shot 5 文件在她左手，Shot 6 她用空着的左手开门，文件没有去向。
+好：Shot 5 尾部她把文件换到右手；Shot 6 从右手持文件、左手开门开始。
+</code></pre>
+<pre><code class="language-text">坏：录音笔在桌中央，特写中突然靠近桌边。
+好：特写保持录音笔在坐标 (0, 0)，红灯朝向人物 B。
+</code></pre>
+<pre><code class="language-text">坏：杯中水量每个反应镜头都不同。
+好：在连续性账本记录水位 60%；若人物喝水，标记动作后更新为 40%。
+</code></pre>
+<h3 id="遮挡与竖屏">遮挡与竖屏</h3>
+<pre><code class="language-text">坏：关键戒指交接发生在画面底部，被字幕覆盖。
+好：两人在胸口高度完成戒指交接，字幕区以下不承载关键动作。
+</code></pre>
+<pre><code class="language-text">坏：前景人物肩膀完全挡住后景人物揭示证据的手。
+好：前景人物向左移动半个 Mark，留出后景人物手部和文件的可读窗口。
+</code></pre>
+<pre><code class="language-text">坏：三人横向排开，竖屏中两侧人物被裁掉。
+好：主导人物在中景中央，两名对手分处前景边缘和后景门口，形成纵深关系。
+</code></pre>
+<h2 id="硬失败">硬失败</h2>
+<p>出现以下任一项，退回调度或连续性阶段：</p>
+<ul>
+<li>未建立坐标系，却使用相互矛盾的“左、右、前、后”。</li>
+<li>人物路线穿过固定物体、危险区域或其他人物，且无动作说明。</li>
+<li>关键 Mark 不可达，或道具不在人物可触及范围。</li>
+<li>相邻镜头人物位置、姿势、面向、视线或道具状态无来源跳变。</li>
+<li>同一连续动作在切镜前后处于不兼容相位。</li>
+<li>正反打越轴导致人物画面方向反转，且没有方向重建。</li>
+<li>人物出画方向与下一镜入画方向产生无意折返。</li>
+<li>关键反应、证据或动作被遮挡、字幕区或平台界面覆盖。</li>
+<li>道具无交接过程地换手、换人、换位置或改变开关状态。</li>
+<li>伤势、污渍、衣着、门窗、灯光、天气或时间无来源跳变。</li>
+<li>视线目标在空间中不存在，或画面方向与目标位置相反。</li>
+<li>打斗、车辆或危险路线没有安全相位和审核出口。</li>
+</ul>
+<h2 id="软警告">软警告</h2>
+<p>以下情况允许保留，但必须评估：</p>
+<ul>
+<li>使用越轴例外，且已给出重建方式。</li>
+<li>人物短暂被遮挡，但不影响关键信息。</li>
+<li>多人场景存在两条以上关系轴。</li>
+<li>角色在镜外完成普通状态变化，但时间依据不够明显。</li>
+<li>视线目标位于画外，尚无建立镜头。</li>
+<li>竖屏中多人横向展开接近安全区边界。</li>
+<li>表演强度仅用形容词描述，缺少可观察指标。</li>
+<li>移动路线在对白最密集处经过复杂障碍。</li>
+<li>动作相位重叠不足，剪辑余量偏小。</li>
+<li>Setup 可拍，但换机、重新布光或重新对焦成本过高。</li>
+<li>人物持续背对镜头，关键表情无法读取。</li>
+<li>镜面、玻璃或反射面可能暴露设备或制造错误空间关系。</li>
+</ul>
+<h2 id="交付检查表">交付检查表</h2>
+<p>提交给 Coverage、Camera Setup 和 Shot 阶段前逐项确认：</p>
+<ul>
+<li><input disabled="" type="checkbox"> 已建立稳定坐标系和最低可用平面图。</li>
+<li><input disabled="" type="checkbox"> 已写入平台安全区、字幕区和界面遮挡区。</li>
+<li><input disabled="" type="checkbox"> 每名人物都有开始 Mark、结束 Mark、面向和姿势。</li>
+<li><input disabled="" type="checkbox"> 每条移动路线都有触发、路径、终点和遮挡窗口。</li>
+<li><input disabled="" type="checkbox"> 关键动作已拆成可匹配相位。</li>
+<li><input disabled="" type="checkbox"> 正反打、视线和行进方向保持一致。</li>
+<li><input disabled="" type="checkbox"> 移动轴线和越轴方式已明确。</li>
+<li><input disabled="" type="checkbox"> 前中后景和关键遮挡关系可读。</li>
+<li><input disabled="" type="checkbox"> 关键道具的位置、所属、所在手和状态变化已记录。</li>
+<li><input disabled="" type="checkbox"> 服装、伤势、污渍、门窗、灯光和天气状态已记录。</li>
+<li><input disabled="" type="checkbox"> 每个 Shot Intent 的进入状态和退出状态可衔接。</li>
+<li><input disabled="" type="checkbox"> 连续性差异都有来源、授权或修复责任人。</li>
+<li><input disabled="" type="checkbox"> 竖屏多人关系和关键动作没有落入遮挡区。</li>
+<li><input disabled="" type="checkbox"> 高风险动作已转入安全审核，不把分镜当作安全批准。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

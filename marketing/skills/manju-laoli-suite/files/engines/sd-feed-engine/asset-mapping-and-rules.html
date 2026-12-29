@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>素材映射与引用红线（Asset Mapping &amp; Reference Rules） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-feed-engine/asset-mapping-and-rules" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-30">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>素材映射与引用红线（Asset Mapping &amp; Reference Rules）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-30" data-ref-lang="zh-CN" data-ref-title="素材映射与引用红线（Asset Mapping &amp; Reference Rules）"><blockquote>
+<p><strong>本文档是交付层核心规则库 · 权威文件</strong>
+融合来源：script-writing-studio 06-core-format 第五节（素材引用映射 + 首帧/调度/参考图优先级）
+<strong>换算</strong>：外部包 <code>@图片N / @ImageN</code> 写法 → 统一为总控「图N」体系。</p>
+<p>⚠️ <strong>前置（先读，否则本文件全部规则都判错）</strong>：<strong>本包不持有图</strong> —— 图由用户在外部平台生成并持有。素材形态三档 <strong>M0 纯提示词 / M1 编号占位（默认）/ M2 已入库</strong>，<strong>权威 = 总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a></strong>。本文件所有关于&quot;图号 / 参考图 / 优先级 / 冲突&quot;的规则，<strong>只在 M1 / M2 下适用；M0 下整体不适用</strong>（M0 不写任何图号）。</p>
+</blockquote>
+<hr>
+<h2 id="〇-核心原则-先素材-后画面">〇、核心原则：先素材，后画面</h2>
+<p>写提示词时<strong>先说明素材是谁</strong>，再写画面动作。多主体或需跨镜头复用时，人物锚定固定写：</p>
+<pre><code>将 图1 中的[身份/外观/服装]定义为 &lt;角色名&gt;
+</code></pre>
+<p>锚定后，后续镜头只用 <code>&lt;角色名&gt;</code> 指代。锚定句<strong>只写定义，不追加说明</strong>。</p>
+<blockquote>
+<p>⚠️ <strong>防踩坑（与机检 C26e 对齐）</strong>：M1/M2 已绑参考图时，锚定句<strong>照写固定句式原词</strong>（<code>将 图2 中的身份/外观/服装定义为 沈砚</code>），⛔ <strong>不要把人名替换成具体年龄/发型/服装形容词</strong>（如「24 岁、湿透灰黑劲装」）——那会被 <code>validate_prompt.py</code> <strong>C26e</strong> 判为「已绑参考图却二次介绍年龄与服装外貌（干扰图片权重）」。外貌/衣着/年龄锚只写在 P1《人物锚卡》与 P2 角色四格提示词里，<strong>进投喂稿时只留句式 + <code>@CHR-角色（参考图N）</code></strong>。</p>
+</blockquote>
+<p><strong>关键道具锚定（新补 · 治「道具在投喂层无 @ 位」）</strong>：道具与人物同理，<strong>先锚定再引用</strong>，但<strong>不新增栏位</strong>——写在【场景资产】栏、与 <code>@SCN-</code> 并列：</p>
+<pre><code>【场景资产】@SCN-xxx（参考图N）；@PRP-xxx（参考图M）  ← M1/M2全能参考极简写法：只@资产与参考图号，严禁二次介绍场景陈设、人物外貌衣着或道具材质（防止文字覆盖/干扰参考图）；随身核心道具（如主角佩剑/法宝/信物）须在持有角色出场的所有段落全程 @ 跟随！（兼容旧式「外观以场景/道具参考图锁定；状态…」）
+</code></pre>
+<ul>
+<li><strong>只锚关键道具</strong>（承担叙事功能 / 跨镜一致 / 有状态变化）；场景固定陈设随场景母版出图，<strong>不写 <code>@PRP-</code></strong>；</li>
+<li><strong>M0 无图时</strong>改「道具外观复述」（材质·造型·尺寸基准·色彩/纹样 + 状态轨迹），逐段复述、禁&quot;同上&quot;；</li>
+<li>判定与完整纪律见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5「道具锚定纪律」；道具出图归 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>sd-asset-engine/references/prop-template.md</code></a>。</li>
+</ul>
+<blockquote>
+<p>⚠️ <strong>M0 替代写法（无图时）</strong>：<code>&lt;角色名&gt;</code> 的指代照用，但<strong>不写&quot;将 图N 中的…&quot;</strong>，改为<strong>外观档案复述块</strong>——即每次（每段）首次提及时完整复述该角色的外观五要素（发/服装/体态/年龄感/标志物），<strong>禁止写&quot;同上 / 同前 / 照旧&quot;</strong>。理由：模型每段零记忆，&quot;同上&quot;等于没写（权威与理由见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a> §三 文字锁）。</p>
+</blockquote>
+<hr>
+<h2 id="一-素材编号体系">一、素材编号体系</h2>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>对应角色</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>图1 / 图2 / 图3 …</strong></td>
+<td>总控「图N」体系</td>
+<td><strong>唯一写法</strong></td>
+</tr>
+<tr>
+<td>视频N</td>
+<td>视频参考</td>
+<td>动作/运镜参考或被延长视频</td>
+</tr>
+<tr>
+<td>音频N</td>
+<td>音频参考</td>
+<td>环境声/语气/同步音效</td>
+</tr>
+</tbody></table>
+<p>⚠️ <strong>禁用写法</strong>：<code>@图片N</code> / <code>@ImageN</code> / <code>@Video N</code> / <code>asset-xxx</code> / <code>CH001</code> / <code>SC001</code> / <code>ST001</code> —— 这些是外部包或内部管理编号，<strong>不得出现在最终可投喂提示词里</strong>。</p>
+<hr>
+<h2 id="二-素材映射表模板">二、素材映射表模板</h2>
+<pre><code class="language-markdown">## 素材映射表
+
+| 图号 | 素材类型 | 用途 | 状态 | 风险 |
+|---|---|---|---|---|
+| 图1 | 场景参考图 | 固定环境、光线、空间 | 定稿 | 无 |
+| 图2 | 角色参考图 | 固定角色外貌、服装；锚定为 `&lt;角色名&gt;` | 定稿 | 无 |
+| 图3 | 角色参考图 | 固定角色外貌、服装；锚定为 `&lt;角色名&gt;` | 参考 | 未定稿，可能漂移 |
+| 图4 | 道具参考图 | 固定关键道具外观、材质；若已在场景/角度/首帧图出现，只修正同一件，不新增实例 | 定稿 | 文字风险 |
+| 图5 | 场景角度图 | 只参考当前镜头拍摄方向、空间透视、固定光源 | 定稿/参考 | 不替代场景母版 |
+| 图6 | 首帧图 | 只锁定第 0 秒构图、人物初始位置、道具位置、光影 | 定稿/候选 | 与调度图冲突时先重做 |
+| 图7 | 调度/侧别参考 | 只参考点位、移动路线、摄影机安全区、内外侧和轴线 | 参考 | 不参考画风和人物外观 |
+| 视频1 | 动作/运镜参考或上一段成片 | 参考运动方式；延长任务时作为被延长视频 | 候选/成片 | 参考与延长不能混写 |
+| 音频1 | 声音参考 | 环境声/语气/同步音效 | 参考 | 注意版权 |
+</code></pre>
+<hr>
+<h2 id="二-五-参考图投喂顺序约定-战斗-特效重场首选">二·五、参考图投喂顺序约定（战斗/特效重场首选）</h2>
+<blockquote>
+<p><strong>来源</strong>：吸收自用户玄幻一镜到底参考稿的&quot;参考图顺序&quot;写法。<strong>顺序本身就是优先级声明</strong>——把最需要&quot;锁死&quot;的素材排在前面。</p>
+</blockquote>
+<p><strong>推荐顺序（场景优先 · 敌人可省）</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>序</th>
+<th>素材</th>
+<th>为什么排这里</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>①</td>
+<td><strong>场景</strong></td>
+<td>空间与光是<strong>刚性锚点</strong>——模型会重绘人物，但不会重绘空间结构；先定空间，后续镜头才有立足点</td>
+</tr>
+<tr>
+<td>②</td>
+<td><strong>主角/核心角色</strong></td>
+<td>全片出镜最多、最不能漂的资产</td>
+</tr>
+<tr>
+<td>③</td>
+<td><strong>初始武器 / 关键道具</strong></td>
+<td>与主角同框的稳定物；有形态变化时用初始形态</td>
+</tr>
+<tr>
+<td>④</td>
+<td><strong>进阶形态</strong>（武器第二形态 / 变身后形象）</td>
+<td>与③<strong>相邻编号</strong>，帮模型建立&quot;同一角色/同一件器物的两个形态&quot;关联</td>
+</tr>
+<tr>
+<td>⑤</td>
+<td><strong>敌人 / 群演 / 龙套</strong></td>
+<td><strong>可无参考图，纯文字描述</strong>——把有限的图位留给更需一致的资产</td>
+</tr>
+</tbody></table>
+<p><strong>五条铁律</strong>：</p>
+<ol>
+<li><strong>场景永远排第一</strong>——顺序不是&quot;想到哪张写哪张&quot;，场景优先是硬序；</li>
+<li><strong>顺序写进《素材接线单》的排列</strong>——用户在平台素材区按单子顺序挂图，顺序 = 接线单行序；</li>
+<li><strong>群像/敌人可省图</strong>——省下的图位（按该模型上限：2.0 ≤9 / 2.5 ≤30，红线 2）留给更需要一致性的资产；</li>
+<li><strong>同角色多形态相邻编号</strong>——避免模型把两个形态当成两个无关主体；</li>
+<li><strong>同角色多形态分组建</strong>（★ 2026-10-17 新增 · 粉丝「森林」实测反馈）——第 4 条解决&quot;这俩是<strong>同一主体</strong>&quot;，本条解决&quot;<strong>一次生成里别同时出现</strong>&quot;：同一角色的不同形态 / 年龄 / 服装版本<strong>不得落在同一个投喂单元（组）</strong>，否则两版形象会在同一段里互相揉脸（＝污染）。<strong>两条并存、分层生效：编号照样相邻，组必须分开</strong>；判定与例外见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/feed-mode-and-gates" data-ref-id="资料-32"><code>sd-feed-engine/references/feed-mode-and-gates.md</code></a> §闸门 5·补 门槛 C。</li>
+</ol>
+<hr>
+<h2 id="三-素材引用红线-11-条">三、素材引用红线（11 条）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>红线</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>图号只能有两个来源</strong>：① <strong>用户提供</strong>；② <strong>本次交付的《素材接线单》显式定义</strong>。<strong>除此之外禁止凭空写图号</strong>——尤其禁止&quot;为了提示词看起来完整&quot;补一个编号进去。图号是<strong>给用户的接线说明书</strong>，凭空写＝让用户去挂一张不存在的图</td>
+</tr>
+<tr>
+<td>2</td>
+<td>每组/每单元实际使用的<strong>图片参考总数</strong>按 A 锁模型取上限：<strong>Seedance 2.0 ≤9 张</strong> / <strong>Seedance 2.5 ≤30 张</strong>（总数 ≤50；接入外部模型接口时按各模型实时 <code>max_refs</code> 能力动态放开，不写死 10 张）（★2026-10-17 修订：原写「单图 1 张」，与粉丝实测不符——其 2.0 投喂稿挂 3~4 张资产图正常跑通；官方参考图槽为单参考图锁形象、<strong>无首尾帧</strong>，平台侧多锚点上传可多图，故机检取保守上限 9）。⚠️ <strong>9 张是 2.0 的上限，不得套到 Seedance 2.5</strong>（2.5 支持 30 图）（原写死 9 张会人为压制 2.5 的多图一致性能力，2026-10-12 修订）</td>
+</tr>
+<tr>
+<td>3</td>
+<td>参考图状态不是&quot;定稿&quot;时，<strong>必须标注风险</strong></td>
+</tr>
+<tr>
+<td>4</td>
+<td>同一角色多段尽量用同一图号；锚定后优先用稳定 <code>&lt;角色名&gt;</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>视频N</code> <strong>不得同时承担角色/动作/风格/构图四种任务</strong>，必须说明只参考哪一项；延长任务直接写&quot;向后延长 视频1&quot;</td>
+</tr>
+<tr>
+<td>6</td>
+<td>音频参考<strong>必须提醒版权/可商用性</strong></td>
+</tr>
+<tr>
+<td>7</td>
+<td>启用首帧图时，写清<strong>只控制第 0 秒</strong>，不控制整段动作和结尾状态</td>
+</tr>
+<tr>
+<td>8</td>
+<td>启用场景角度图时，写清<strong>只控制当前镜头空间方向和透视</strong></td>
+</tr>
+<tr>
+<td>9</td>
+<td>场景母版/角度图/角色图/道具图/首帧图/调度图<strong>不能互相替代</strong>；每张图都说明&quot;只参考什么/不参考什么&quot;</td>
+</tr>
+<tr>
+<td>10</td>
+<td>首帧图与场景角度/调度图冲突时，<strong>不要输出最终提示词</strong>，先提示重做</td>
+</tr>
+<tr>
+<td>11</td>
+<td>不把 <code>asset-xxx</code>、<code>CH001</code>、<code>ST001</code> 等内部 ID 直接写进可投喂描述；必须通过图号、<code>&lt;角色名&gt;</code> 或自然语言桥接</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="四-首帧-调度-参考图优先级">四、首帧 / 调度 / 参考图优先级</h2>
+<blockquote>
+<p>⚠️ <strong>M0 不适用</strong>：本节整体以&quot;图确实存在&quot;为前提。<strong>M0（纯提示词）下不启用任何一条</strong>——本包看不到图，无法核对优先级与冲突，硬写只会产生虚假断言。</p>
+</blockquote>
+<p>同时存在多种素材时，按以下优先级理解：</p>
+<table>
+<thead>
+<tr>
+<th>优先级</th>
+<th>素材</th>
+<th>锁定内容</th>
+<th>不继承</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>首帧图</strong></td>
+<td>第 0 秒构图、人物初始位置、道具位置、空间侧别、摄影机侧、光影方向</td>
+<td>整段动作、结尾状态</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>调度图 / 侧别锁定卡</strong></td>
+<td>空间逻辑、点位、移动路线、摄影机安全区、轴线、内外侧、禁止区</td>
+<td>画风、人物外观</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>场景角度图</strong></td>
+<td>当前镜头从哪个方向看同一空间、空间透视、门窗家具相对位置、固定光源方向</td>
+<td>人物、人群、剧情动作、第 0 秒构图</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>场景母版</strong></td>
+<td>空间结构、固定家具、门窗、光源、透视、环境风格</td>
+<td>人物、人群、剧情动作</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>角色图</strong></td>
+<td>脸型、发型、服装、体态、年龄感</td>
+<td>场景、临时表情、姿态</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>道具图</strong></td>
+<td>外观、材质、颜色、状态；文字内容须在提示词另写</td>
+<td>—</td>
+</tr>
+</tbody></table>
+<h3 id="冲突处理规则">冲突处理规则</h3>
+<blockquote>
+<p>⚠️ <strong>M1 下的根本限制</strong>：本包<strong>看不到图</strong>——因此本节所有&quot;冲突判定&quot;在 M1 下<strong>只能基于文字信息推导</strong>，<strong>不得声称&quot;已比对确认冲突&quot;</strong>。正确动作是<strong>向用户提出需要核对的点</strong>（附&quot;怎么核对&quot;），而不是给出一个基于想象的结论。<strong>M2（图已入库）才可做图像级判定。</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>冲突</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>首帧图 ↔ 调度图</td>
+<td><strong>停止输出</strong>，要求先重做首帧或修正调度图</td>
+</tr>
+<tr>
+<td>首帧图 ↔ 场景角度图</td>
+<td>先确认角度图是否与场景母版一致；角度图正确 → 重做首帧；角度图与母版冲突 → 重做角度图</td>
+</tr>
+<tr>
+<td>首帧图 ↔ 场景母版</td>
+<td>优先保留场景母版的空间结构，重做首帧</td>
+</tr>
+<tr>
+<td>场景角度图 ↔ 场景母版</td>
+<td>优先保留用户确认的场景母版，重做冲突角度图</td>
+</tr>
+<tr>
+<td>首帧图 ↔ 角色/道具外观</td>
+<td>优先保留角色/道具图，重做首帧或在限制中明确修正</td>
+</tr>
+<tr>
+<td>道具已在场景/角度/首帧可见 + 又引用道具图</td>
+<td><strong>不视为冲突</strong>，但必须启用<strong>道具单实例锁</strong>；无法判断是否同一件 → 要求用户确认或标注高风险</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="五-人物-道具锚定细则">五、人物 / 道具锚定细则</h2>
+<p><strong>标准句式</strong>：</p>
+<pre><code>将 图N 中的[身份/外观/服装]定义为 &lt;角色名&gt;
+</code></pre>
+<p><strong>道具写法（不新增栏，并入【场景资产】栏）</strong>：</p>
+<pre><code>@PRP-道具名（外观以道具参考图锁定；状态：〔初始〕→〔终态〕）
+</code></pre>
+<p><strong>规则</strong>：</p>
+<ol>
+<li>锚定句<strong>只写定义，不追加说明</strong>。</li>
+<li>没有正式角色名时，临时命名 <code>&lt;角色A&gt;</code> / <code>&lt;角色B&gt;</code>，仍按同一句式锚定。</li>
+<li><strong>不使用编号主体标签</strong>做人物锚定。</li>
+<li>如果图号后紧接动词或方位词，必须改成 <code>&lt;角色名&gt;</code> 或补名词隔断，<strong>避免数字粘连歧义</strong>。</li>
+<li>一致性细节放进素材锚定、镜头限制或段末状态。</li>
+<li><strong>道具锚点族 = <code>@PRP-</code></strong>：与 <code>@CHR-</code>（人物）、<code>@SCN-</code>（场景）并列；<strong>仅关键道具登记</strong>，同一道具跨段/跨集<strong>沿用同一 <code>@PRP-</code> 名</strong>（对齐 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>prop-template.md</code></a> §四 三处同名）；道具的<strong>持握/位移/状态变化</strong>写镜行，锚定行<strong>只锁外观与状态</strong>。</li>
+</ol>
+<hr>
+<h2 id="六-与总控体系衔接">六、与总控体系衔接</h2>
+<table>
+<thead>
+<tr>
+<th>机制</th>
+<th>关系</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>素材形态 M0/M1/M2</strong></td>
+<td><strong>本文件的前置条件</strong>——权威 = 总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a>。<strong>M0 下本文件的编号/优先级/冲突三节整体不适用</strong></td>
+</tr>
+<tr>
+<td><strong>《素材接线单》</strong></td>
+<td><strong>本文件的产出载体（M1）</strong>：素材映射表是&quot;内部工作底稿&quot;，接线单是&quot;给用户的交付件&quot;——<strong>同一批图号，两个视角</strong>。接线单模板与硬约束见权威文件 §四</td>
+</tr>
+<tr>
+<td>「图N」编号 + 台账</td>
+<td><strong>本文件引用其编号</strong>；台账结构以总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/character-lineage-and-sheets" data-ref-id="资料-98"><code>short-drama-director/references/character-lineage-and-sheets.md</code></a> 为权威；<strong>台账名按形态区分</strong>（M0 外观档案册 / M1 资产编号册 + 接线单 / M2 资产图册）</td>
+</tr>
+<tr>
+<td>七段式【核心人物】栏</td>
+<td>人物锚定句落在该栏</td>
+</tr>
+<tr>
+<td>素材红线 vs C 系机检</td>
+<td>本文件红线条目与机检 C 系<strong>互补</strong>；机检是自动兜底；<strong>形态一致性由 （原仓校验脚本已剥离） 闸门 6 兜底</strong>（不占用 C 系编号）</td>
+</tr>
+<tr>
+<td><code>sd-asset-engine</code> 资产产出</td>
+<td>本文件消费资产引擎的产出（三清单/编号册/接线单/图册），<strong>不重复定义资产结构</strong>，也<strong>不向资产引擎索要图片</strong></td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="七-快速调用语">七、快速调用语</h2>
+<ul>
+<li>&quot;素材映射表帮我列一下&quot; → 输出 §二 表格</li>
+<li>&quot;帮我做人物锚定&quot; → 按 §五 句式输出</li>
+<li>&quot;首帧图和调度图冲突了&quot; → 按 §四 冲突处理</li>
+<li>&quot;这组图怎么分工&quot; → 按优先级表说明&quot;只参考什么/不参考什么&quot;</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

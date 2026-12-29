@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>来源目录与证据治理 · 分镜规划｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/source-catalog" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/workbench-storyboard-planner">← 返回「分镜规划」</a>
+    <a href="/skills/workbench-storyboard-planner#资料-16">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>来源目录与证据治理</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-16" data-ref-lang="zh-CN" data-ref-title="来源目录与证据治理"><blockquote>
+<p>本文件规定如何登记、核验和引用来源。目录中的链接或摘要不构成法律意见，也不保证来源在未来仍有效。任何快速变化的模型能力、价格、平台政策和地区规则都必须在实际项目中重新核验。</p>
+</blockquote>
+<h2 id="目录">目录</h2>
+<ul>
+<li><a href="#目标">目标</a></li>
+<li><a href="#证据等级">证据等级</a></li>
+<li><a href="#来源记录契约">来源记录契约</a></li>
+<li><a href="#canonical-id">Canonical ID</a></li>
+<li><a href="#身份核验">身份核验</a></li>
+<li><a href="#内容哈希与版本固定">内容哈希与版本固定</a></li>
+<li><a href="#可借鉴与不可借鉴">可借鉴与不可借鉴</a></li>
+<li><a href="#生命周期与陈旧策略">生命周期与陈旧策略</a></li>
+<li><a href="#引用规则">引用规则</a></li>
+<li><a href="#发布前审计">发布前审计</a></li>
+<li><a href="#核心来源种子目录">核心来源种子目录</a></li>
+<li><a href="#计划来源迁移队列">计划来源迁移队列</a></li>
+</ul>
+<h2 id="目标">目标</h2>
+<p>使用来源目录回答四个问题：</p>
+<ol>
+<li>这份资料到底是谁发布的？</li>
+<li>当前引用的是哪个确定版本？</li>
+<li>它能支持什么结论，不能支持什么结论？</li>
+<li>将来如何发现内容漂移、链接替换或身份错配？</li>
+</ol>
+<p>不要把“链接能打开”当作身份核验完成。</p>
+<h2 id="证据等级">证据等级</h2>
+<table>
+<thead>
+<tr>
+<th>等级</th>
+<th>定义</th>
+<th>可支持的结论</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>S</code></td>
+<td>官方法规、官方标准、官方产品文档、原始论文、官方仓库或正式规范</td>
+<td>对应版本的明示规则、规格或方法</td>
+</tr>
+<tr>
+<td><code>A</code></td>
+<td>论文作者项目页、维护者仓库、专业机构培训或一手生产资料</td>
+<td>方法实现、工作流与专业职责</td>
+</tr>
+<tr>
+<td><code>B</code></td>
+<td>可信生产工具、成熟开源项目、行业实践资料</td>
+<td>工程组织、接口和可参考做法</td>
+</tr>
+<tr>
+<td><code>C</code></td>
+<td>聚合站、Skill 市场、博客、媒体报道、社区讨论</td>
+<td>发现线索，不单独支持关键事实</td>
+</tr>
+<tr>
+<td><code>R</code></td>
+<td>身份错配、内容不可访问、来源被替换或用途误导</td>
+<td>拒绝使用</td>
+</tr>
+</tbody></table>
+<p>执行规则：</p>
+<ul>
+<li>用 <code>S</code> 级来源确认模型能力、法律文本、标准版本和官方平台规则。</li>
+<li>用 <code>A</code> 或 <code>B</code> 级来源参考工作流，但不要将项目自述当作效果证明。</li>
+<li>只用 <code>C</code> 级来源发现候选资料，随后找到原始来源。</li>
+<li>将研究论文的实验结论与供应商生产稳定性分开。</li>
+<li>将官方演示与普通用户成功率分开。</li>
+<li>将电影语法、软件数据模型、短剧经验和 AI 模型能力分开引用。</li>
+</ul>
+<h2 id="来源记录契约">来源记录契约</h2>
+<p>为每条来源保存：</p>
+<pre><code class="language-yaml">source_id: src-0001
+title:
+category: regulation | standard | official_product_doc | research_paper |
+  official_repository | maintainer_repository | professional_training |
+  production_tool | discovery_only
+
+identity:
+  authors: []
+  publishing_organization:
+  canonical_identifier:
+  canonical_url:
+  alternate_urls: []
+  source_level: S | A | B | C | R
+  identity_status: discovered | identity_verified | rejected
+  identity_check_method: []
+  identity_checked_by:
+  identity_checked_at:
+
+version:
+  version_label:
+  publication_date:
+  revision_date:
+  commit_or_tag:
+  supersedes_source_id:
+  superseded_by_source_id:
+
+fetch:
+  fetched_at:
+  final_resolved_url:
+  http_status:
+  mime_type:
+  content_length:
+  etag:
+  last_modified:
+  archive_uri:
+
+hashes:
+  raw_content_hash_algorithm: sha256
+  raw_content_hash:
+  normalized_text_hash_algorithm: sha256
+  normalized_text_hash:
+  hash_scope:
+
+evidence_scope:
+  direct_relevance:
+  usable_for: []
+  not_evidence_for: []
+  quoted_claims: []
+  limitations: []
+
+license:
+  license_id:
+  license_url:
+  redistribution_allowed:
+  quotation_constraints:
+
+governance:
+  status: active | stale | superseded | unreachable | disputed | rejected
+  review_interval_days:
+  next_review_at:
+  notes:
+</code></pre>
+<p>不要使用标题或 URL 作为唯一主键。</p>
+<h2 id="canonical-id">Canonical ID</h2>
+<p>按来源类型生成稳定标识：</p>
+<table>
+<thead>
+<tr>
+<th>来源类型</th>
+<th>Canonical ID 格式</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>arXiv 论文</td>
+<td><code>arxiv:&lt;编号&gt;@&lt;版本&gt;</code>，例如 <code>arxiv:2604.14148@v1</code></td>
+</tr>
+<tr>
+<td>DOI 论文</td>
+<td><code>doi:&lt;小写 DOI&gt;</code></td>
+</tr>
+<tr>
+<td>GitHub 仓库</td>
+<td><code>github:&lt;owner&gt;/&lt;repo&gt;@&lt;commit-sha-or-tag&gt;</code></td>
+</tr>
+<tr>
+<td>官方网页文档</td>
+<td><code>&lt;机构域名&gt;:&lt;产品或文档路径&gt;@&lt;页面版本或抓取日期&gt;</code></td>
+</tr>
+<tr>
+<td>法规</td>
+<td><code>&lt;发布机关&gt;:&lt;正式标题&gt;@&lt;公布日期或文号&gt;</code></td>
+</tr>
+<tr>
+<td>标准</td>
+<td><code>&lt;标准组织&gt;:&lt;标准编号&gt;@&lt;版本&gt;</code></td>
+</tr>
+<tr>
+<td>软件文档</td>
+<td><code>&lt;vendor&gt;:&lt;product&gt;:&lt;doc-id&gt;@&lt;product-version&gt;</code></td>
+</tr>
+<tr>
+<td>训练课程</td>
+<td><code>&lt;机构&gt;:&lt;课程标识&gt;@&lt;发布日期或版本&gt;</code></td>
+</tr>
+</tbody></table>
+<p>执行规则：</p>
+<ul>
+<li>优先使用 DOI、arXiv ID、标准编号、法规文号、仓库 commit 等非标题标识。</li>
+<li>对会重定向的网页同时记录初始 URL 和最终 URL。</li>
+<li>对 Git 仓库固定 commit 或 release tag；不要只记录默认分支。</li>
+<li>对动态官方文档缺少版本号时，将抓取日期写入 Canonical ID，并保存内容哈希。</li>
+<li>对同名项目先核对作者、机构、论文链接和仓库归属，再建立 ID。</li>
+<li>发现链接被出售、重定向到其他项目或仓库改名时，不要静默替换；建立新记录并将旧记录设为 <code>disputed</code> 或 <code>superseded</code>。</li>
+</ul>
+<h2 id="身份核验">身份核验</h2>
+<p>至少完成以下检查：</p>
+<ol>
+<li>打开来源并记录最终解析 URL、HTTP 状态和 MIME 类型。</li>
+<li>核对页面标题、作者、发布机构、发布日期和版本。</li>
+<li>对论文核对摘要页、PDF 首页、作者和 DOI/arXiv ID。</li>
+<li>对 GitHub 核对 owner、仓库描述、论文/项目页互链、release 和 commit。</li>
+<li>对法规核对发布机关、正式标题、公布日期、施行日期和附件。</li>
+<li>对标准核对标准组织、版本、发布日期和规范状态。</li>
+<li>对产品文档核对产品入口、地区、账号级别和模型版本。</li>
+<li>检查来源能否支持拟引用的具体结论。</li>
+<li>记录核验人、核验时间和使用的核验方法。</li>
+<li>对身份或用途不一致的来源设为 <code>R</code>，不要为了保留数量而降格使用。</li>
+</ol>
+<p>推荐 <code>identity_check_method</code>：</p>
+<pre><code class="language-yaml">- official_domain_match
+- canonical_id_match
+- title_match
+- author_match
+- organization_match
+- cross_link_match
+- repository_owner_match
+- pdf_front_page_match
+- regulation_metadata_match
+- standard_version_match
+</code></pre>
+<p>仅通过下列检查仍不算完成身份核验：</p>
+<ul>
+<li>URL 返回 200。</li>
+<li>搜索结果标题相似。</li>
+<li>README 自称官方。</li>
+<li>同名仓库星标很多。</li>
+<li>聚合站提供了下载链接。</li>
+</ul>
+<h2 id="内容哈希与版本固定">内容哈希与版本固定</h2>
+<p>至少保存 SHA-256 原始内容哈希：</p>
+<pre><code class="language-text">raw_content_hash = SHA256(实际抓取并保存的原始字节)
+</code></pre>
+<p>可同时保存规范化文本哈希：</p>
+<pre><code class="language-text">normalized_text_hash = SHA256(明确记录规范化步骤后的文本)
+</code></pre>
+<p>执行规则：</p>
+<ul>
+<li>不要计算 URL 字符串的哈希来冒充内容哈希。</li>
+<li>对 PDF 保存原始 PDF 字节哈希。</li>
+<li>对 Git 仓库优先保存 commit SHA，并对关键文件另存内容哈希。</li>
+<li>对动态网页保存 HTML、打印版、官方 PDF 或受控快照；记录哈希范围。</li>
+<li>记录重定向后的 URL、抓取时间、ETag、Last-Modified 和 MIME 类型。</li>
+<li>将页面导航、广告或个性化区域排除在规范化文本前，必须记录规范化算法版本。</li>
+<li>当内容哈希变化时，重新进行身份与用途审核；不要只更新哈希。</li>
+<li>若无法合法保存原文，保存受控引用、元数据、哈希和可验证的抓取记录。</li>
+</ul>
+<p>建议 <code>hash_scope</code> 使用：</p>
+<pre><code class="language-yaml">hash_scope:
+  raw: full_response_body
+  normalized: main_article_text
+  normalization_version: text-normalizer-1
+</code></pre>
+<p>没有实际抓取字节时，将哈希字段设为 <code>pending-fetch</code>，不要伪造值。<code>pending-fetch</code> 来源不得支撑发布门禁中的关键事实。</p>
+<h2 id="可借鉴与不可借鉴">可借鉴与不可借鉴</h2>
+<p>每条来源必须同时填写 <code>usable_for</code> 与 <code>not_evidence_for</code>。</p>
+<p>示例：</p>
+<pre><code class="language-yaml">usable_for:
+  - 确认 Seedance 2.0 在该版本报告中声明的输入类型
+  - 设计模型注册表字段
+not_evidence_for:
+  - 独立第三方生产成功率
+  - 所有账号和地区均已开放
+  - 专业短剧镜头语法
+</code></pre>
+<p>常见边界：</p>
+<ul>
+<li>官方产品页可证明官方声明，不能证明普通任务稳定成功。</li>
+<li>原始论文可证明方法与实验设置，不能直接证明商业入口规格。</li>
+<li>GitHub README 可证明项目自述，不能证明独立效果或长期维护。</li>
+<li>生产工具可参考流水线，不能证明电影理论或短剧留存规律。</li>
+<li>电影培训资料可支持专业流程，不能证明 AI 模型能力。</li>
+<li>平台政策可支持该平台规则，不能外推到其他平台或地区。</li>
+<li>法规文本可支持适用规则内容，不能由 SKILL 自动判断复杂案件的法律结论。</li>
+<li>C2PA 可支持来源凭证结构，不能证明内容真实或已获得权利。</li>
+</ul>
+<h2 id="生命周期与陈旧策略">生命周期与陈旧策略</h2>
+<p>使用以下状态转换：</p>
+<pre><code class="language-text">discovered
+→ identity_verified
+→ content_pinned
+→ active
+→ stale / superseded / unreachable / disputed / rejected
+</code></pre>
+<p>建议复核间隔：</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th align="right">默认复核间隔</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>模型能力、价格、账号和平台政策</td>
+<td align="right">30 天以内</td>
+</tr>
+<tr>
+<td>软件文档、仓库默认分支</td>
+<td align="right">90 天以内</td>
+</tr>
+<tr>
+<td>标准和法规</td>
+<td align="right">180 天以内，并在重大修订时立即复核</td>
+</tr>
+<tr>
+<td>固定论文版本和固定 commit</td>
+<td align="right">身份固定；用途在模型升级或流程改变时复核</td>
+</tr>
+</tbody></table>
+<p>执行规则：</p>
+<ul>
+<li>到达 <code>next_review_at</code> 后标记 <code>stale</code>。</li>
+<li><code>stale</code> 来源可保留历史解释，但不得作为当前规格或价格的唯一依据。</li>
+<li>发现新版本时保留旧记录，使用 <code>superseded_by_source_id</code> 关联。</li>
+<li>失效链接不要自动换成搜索结果中的同名页面。</li>
+<li>将供应商入口、地区和账号能力放入运行快照，不只放在全局目录。</li>
+</ul>
+<h2 id="引用规则">引用规则</h2>
+<ul>
+<li>对每个可变数字附来源 ID、版本和核验日期。</li>
+<li>对推断明确标记“推断”，不要写成来源原话。</li>
+<li>对同一结论优先引用原始来源；二手来源只补充背景。</li>
+<li>不要长段复制受版权保护的内容；保存短引用和自己的摘要。</li>
+<li>引用法规或标准时保留正式标题、版本和适用地区。</li>
+<li>引用仓库时固定 commit/tag；引用论文时固定版本。</li>
+<li>不要用 Skill 市场页面代替技能作者仓库或官方文档。</li>
+</ul>
+<h2 id="发布前审计">发布前审计</h2>
+<p>发布前执行：</p>
+<ol>
+<li>检查所有主 URL 和备用 URL 的可访问性。</li>
+<li>检查重定向是否改变身份。</li>
+<li>核对 Canonical ID、标题、作者、机构和版本。</li>
+<li>核对内容哈希是否与固定快照一致。</li>
+<li>确认关键结论均由足够等级的来源支持。</li>
+<li>确认每条来源填写 <code>not_evidence_for</code>。</li>
+<li>将过期、不可访问、身份漂移和用途错配列为阻断问题。</li>
+<li>确认许可证与引用方式允许当前使用。</li>
+<li>计算 <code>source_catalog_hash</code> 并写入项目运行快照。</li>
+<li>让人工复核法律、模型规格、价格和高风险生产结论。</li>
+</ol>
+<h2 id="核心来源种子目录">核心来源种子目录</h2>
+<p>以下是待固化到项目目录的种子记录。<code>核验状态</code> 仅描述本参考文件的初始登记状态；发布前必须抓取实际内容、生成哈希并重新核验。</p>
+<table>
+<thead>
+<tr>
+<th>Source ID</th>
+<th align="right">等级</th>
+<th>Canonical ID</th>
+<th>用于</th>
+<th>不可用于</th>
+<th>核验状态</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src-seedance-official</code></td>
+<td align="right">S</td>
+<td><code>seed.bytedance.com:seedance2_0@2026-06-25</code></td>
+<td>官方产品能力声明、入口说明</td>
+<td>独立成功率、所有地区可用性</td>
+<td><code>identity_verified; content_hash_pending</code></td>
+</tr>
+<tr>
+<td><code>src-seedance-report</code></td>
+<td align="right">S</td>
+<td><code>arxiv:2604.14148@v1</code></td>
+<td>Seedance 2.0 方法、评测、声明能力和限制</td>
+<td>第三方生产稳定性、永久产品规格</td>
+<td><code>identity_verified; version_pinned; content_hash_pending</code></td>
+</tr>
+<tr>
+<td><code>src-openai-codex-skills</code></td>
+<td align="right">S</td>
+<td><code>developers.openai.com:codex/skills@2026-06-24</code></td>
+<td>SKILL 结构、触发描述、渐进披露</td>
+<td>影视专业规则</td>
+<td><code>identity_verified; content_hash_pending</code></td>
+</tr>
+<tr>
+<td><code>src-json-schema-2020-12</code></td>
+<td align="right">S</td>
+<td><code>json-schema.org:draft-2020-12@2020-12</code></td>
+<td>JSON Schema 数据契约</td>
+<td>剧情语义、权利判断</td>
+<td><code>identity_verified; content_hash_pending</code></td>
+</tr>
+<tr>
+<td><code>src-c2pa</code></td>
+<td align="right">S</td>
+<td><code>c2pa:c2pa-specification@pinned-version</code></td>
+<td>内容凭证、来源和编辑历史结构</td>
+<td>内容真实性、版权或授权证明</td>
+<td><code>identity_verified; version_and_hash_pending</code></td>
+</tr>
+<tr>
+<td><code>src-cn-aigc-label</code></td>
+<td align="right">S</td>
+<td><code>cac.gov.cn:人工智能生成合成内容标识办法@2025-03-14</code></td>
+<td>中国 AIGC 标识制度和施行信息</td>
+<td>其他地区规则、个案法律意见</td>
+<td><code>identity_verified; content_hash_pending</code></td>
+</tr>
+<tr>
+<td><code>src-usco-ai-copyrightability</code></td>
+<td align="right">S</td>
+<td><code>copyright.gov:ai-report-part-2-copyrightability@pinned-edition</code></td>
+<td>美国版权局关于 AI 生成内容可版权性的官方分析</td>
+<td>全球版权结论、个案权属判断</td>
+<td><code>identity_verified; version_and_hash_pending</code></td>
+</tr>
+<tr>
+<td><code>src-movielabs-omc</code></td>
+<td align="right">S</td>
+<td><code>movielabs.com:ontology-for-media-creation@pinned-version</code></td>
+<td>媒体对象、任务、版本和可追溯关系</td>
+<td>短剧钩子和 Seedance 提示词</td>
+<td><code>identity_recheck_required</code></td>
+</tr>
+<tr>
+<td><code>src-opentimelineio</code></td>
+<td align="right">S</td>
+<td><code>github:AcademySoftwareFoundation/OpenTimelineIO@commit-to-pin</code></td>
+<td>Clip、Track、Timeline 数据模型</td>
+<td>剧情语义和生成稳定性</td>
+<td><code>identity_verified; commit_and_hash_pending</code></td>
+</tr>
+<tr>
+<td><code>src-screenskills-script-supervisor</code></td>
+<td align="right">A</td>
+<td><code>screenskills.com:script-supervisor@2026-06-24</code></td>
+<td>连戏职责、对白、动作、服装和道具记录</td>
+<td>AI 模型能力、法律结论</td>
+<td><code>identity_recheck_required</code></td>
+</tr>
+<tr>
+<td><code>src-blackmagic-training</code></td>
+<td align="right">S</td>
+<td><code>blackmagicdesign.com:davinci-resolve-training@2026-06-24</code></td>
+<td>剪辑、声音和后期流程</td>
+<td>自动剧本转分镜效果</td>
+<td><code>identity_recheck_required</code></td>
+</tr>
+<tr>
+<td><code>src-vbench</code></td>
+<td align="right">S</td>
+<td><code>github:Vchitect/VBench@commit-to-pin</code></td>
+<td>视频生成质量评价维度</td>
+<td>剧情保真、短剧留存和法律合规</td>
+<td><code>identity_verified; commit_and_hash_pending</code></td>
+</tr>
+</tbody></table>
+<h3 id="关键来源地址">关键来源地址</h3>
+<ul>
+<li>Seedance 2.0 官方页：<a href="https://seed.bytedance.com/en/seedance2_0" target="_blank" rel="noreferrer">https://seed.bytedance.com/en/seedance2_0</a></li>
+<li>Seedance 2.0 Technical Report：<a href="https://arxiv.org/abs/2604.14148" target="_blank" rel="noreferrer">https://arxiv.org/abs/2604.14148</a></li>
+<li>OpenAI Codex Skills：<a href="https://developers.openai.com/codex/skills" target="_blank" rel="noreferrer">https://developers.openai.com/codex/skills</a></li>
+<li>JSON Schema Draft 2020-12：<a href="https://json-schema.org/draft/2020-12/json-schema-core" target="_blank" rel="noreferrer">https://json-schema.org/draft/2020-12/json-schema-core</a></li>
+<li>C2PA 规范入口：<a href="https://spec.c2pa.org/" target="_blank" rel="noreferrer">https://spec.c2pa.org/</a></li>
+<li>中国 AIGC 标识办法：<a href="https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm" target="_blank" rel="noreferrer">https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm</a></li>
+<li>美国版权局 AI 专题：<a href="https://www.copyright.gov/ai/" target="_blank" rel="noreferrer">https://www.copyright.gov/ai/</a></li>
+<li>MovieLabs Ontology for Media Creation：<a href="https://movielabs.com/prod-tech/ontology-for-media-creation/" target="_blank" rel="noreferrer">https://movielabs.com/prod-tech/ontology-for-media-creation/</a></li>
+<li>OpenTimelineIO：<a href="https://github.com/AcademySoftwareFoundation/OpenTimelineIO" target="_blank" rel="noreferrer">https://github.com/AcademySoftwareFoundation/OpenTimelineIO</a></li>
+<li>ScreenSkills Script Supervisor：<a href="https://www.screenskills.com/job-profiles/browse/film-and-tv-drama/technical/script-supervisor/" target="_blank" rel="noreferrer">https://www.screenskills.com/job-profiles/browse/film-and-tv-drama/technical/script-supervisor/</a></li>
+<li>Blackmagic Design Training：<a href="https://www.blackmagicdesign.com/products/davinciresolve/training" target="_blank" rel="noreferrer">https://www.blackmagicdesign.com/products/davinciresolve/training</a></li>
+<li>VBench：<a href="https://github.com/Vchitect/VBench" target="_blank" rel="noreferrer">https://github.com/Vchitect/VBench</a></li>
+</ul>
+<h2 id="计划来源迁移队列">计划来源迁移队列</h2>
+<p>将建设计划中的其余来源按以下批次迁移，不要直接继承“已核验”结论：</p>
+<h3 id="剧本-叙事与分镜">剧本、叙事与分镜</h3>
+<pre><code class="language-text">FilmAgent
+MovieAgent
+DirectorLLM
+Story2Board
+GenMAC
+Camera Artist
+Dramatron
+Storyboarder
+Fountain Syntax
+AutoStudio
+</code></pre>
+<h3 id="ai-视频与跨镜连续性">AI 视频与跨镜连续性</h3>
+<pre><code class="language-text">StoryDiffusion
+SkyReels-V2
+LTX-Video
+HunyuanVideo
+Wan2.1
+CogVideo
+</code></pre>
+<h3 id="视频质量与组合评估">视频质量与组合评估</h3>
+<pre><code class="language-text">VBench-2.0
+EvalCrafter
+T2V-CompBench
+</code></pre>
+<h3 id="短视频与后期工具">短视频与后期工具</h3>
+<pre><code class="language-text">MoneyPrinterTurbo
+ShortGPT
+NarratoAI
+Remotion
+MoviePy
+FFmpeg
+</code></pre>
+<h3 id="skill-制作规范与治理">SKILL、制作规范与治理</h3>
+<pre><code class="language-text">OpenAI Plugins
+Anthropic Skills
+Adobe 180-degree rule
+Semantic Versioning 2.0.0
+</code></pre>
+<p>对每条迁移记录执行：</p>
+<ol>
+<li>找到原始来源，不以聚合页作为主来源。</li>
+<li>验证 Canonical ID、作者、机构和用途。</li>
+<li>固定论文版本、仓库 commit 或文档抓取日期。</li>
+<li>保存原始内容哈希。</li>
+<li>填写可借鉴项与不可作为证据项。</li>
+<li>检查许可证和引用限制。</li>
+<li>发现编号、标题、仓库或用途错配时设为 <code>rejected</code>，不要静默纠正后沿用旧 ID。</li>
+<li>完成后才将状态从 <code>pending</code> 改为 <code>active</code>。</li>
+</ol>
+</article>
+</main>
+</body>
+</html>

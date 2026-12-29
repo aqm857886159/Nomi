@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>规则三分类与统一裁决（rule-taxonomy-and-verdict） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-qc-engine/rule-taxonomy-and-verdict" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-39">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>规则三分类与统一裁决（rule-taxonomy-and-verdict）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-39" data-ref-lang="zh-CN" data-ref-title="规则三分类与统一裁决（rule-taxonomy-and-verdict）"><blockquote>
+<p>定位：本包规则散落在<strong>总控 + 10 个子技能 + 51 份总控规则库（全包 129 份）<strong>里，数量已过千条。<strong>规则越多，&quot;两条规则打架时听谁的&quot;就越常发生</strong>。本文件只解决两件事：① 给每条规则</strong>定级</strong>（硬约束 / 条件约束 / 创作建议）；② 给每次判定<strong>定态</strong>（PASS / WARN / FAIL）。<strong>不新增业务规则</strong>，只做治理。</p>
+<p>权威边界：本文件是<strong>分类与裁决口径</strong>的唯一权威；具体规则内容仍以各自规则库为准。</p>
+</blockquote>
+<hr>
+<h2 id="一-为什么必须三分类">一、为什么必须三分类</h2>
+<p>现状（治理前的三类典型事故）：</p>
+<table>
+<thead>
+<tr>
+<th>事故</th>
+<th>病根</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>执行者被一条&quot;建议&quot;卡住，反复问用户</td>
+<td>建议<strong>被当成硬约束</strong></td>
+</tr>
+<tr>
+<td>两条规则冲突，执行者自行选了一条，出片才发现选错</td>
+<td>缺<strong>裁决顺序</strong></td>
+</tr>
+<tr>
+<td>一个必须修的项只报了 WARN，交付后翻车</td>
+<td>判定<strong>状态用错</strong></td>
+</tr>
+</tbody></table>
+<p><strong>三分类解决&quot;该不该停&quot;，裁决顺序解决&quot;听谁的&quot;，三态解决&quot;能不能交付&quot;。</strong></p>
+<hr>
+<h2 id="二-三分类-定义-判定法-包内实例">二、三分类：定义 · 判定法 · 包内实例</h2>
+<table>
+<thead>
+<tr>
+<th>级别</th>
+<th>定义</th>
+<th>违反后果</th>
+<th>判定三问</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>硬约束</strong>（Hard）</td>
+<td>不满足即<strong>产出不可用 / 违规 / 不可交付</strong></td>
+<td><strong>FAIL</strong>，禁止进入下一阶段</td>
+<td>① 违反它会不会让产物<strong>无法使用</strong>？② 它是不是<strong>前置锁/红线</strong>？③ 它有没有写&quot;禁止/必须/不得&quot;且<strong>无例外分支</strong>？——任一为是 → 硬约束</td>
+</tr>
+<tr>
+<td><strong>条件约束</strong>（Conditional）</td>
+<td><strong>触发门满足时</strong>等价于硬约束；门不满足时<strong>完全不适用</strong></td>
+<td>门内 FAIL，门外不判</td>
+<td>① 它有没有明确的<strong>触发条件</strong>（如&quot;仅打戏稿&quot;&quot;仅 2.5&quot;&quot;仅 M2&quot;）？② 门外出现是否属于<strong>误报</strong>？——两问皆是为是 → 条件约束</td>
+</tr>
+<tr>
+<td><strong>创作建议</strong>（Advisory）</td>
+<td>影响<strong>质量高低</strong>，不影响<strong>能否交付</strong></td>
+<td><strong>WARN</strong>，可修复也可写明依据不改</td>
+<td>① 不采纳它产品还能不能用？② 它是不是&quot;推荐/建议/优先&quot;措辞？——皆是为是 → 创作建议</td>
+</tr>
+</tbody></table>
+<p><strong>包内实例对照</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>规则</th>
+<th>级别</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>前置锁定 A（模型版本）/ B（画幅）未指定 = 任务不开始</td>
+<td><strong>硬约束</strong></td>
+<td>前置锁，无例外分支</td>
+</tr>
+<tr>
+<td>七段式七栏齐备</td>
+<td><strong>硬约束</strong></td>
+<td>缺栏则投喂稿件结构不成立</td>
+</tr>
+<tr>
+<td>平台红线（血腥 / 断肢 / 裸露类直白词）</td>
+<td><strong>硬约束</strong></td>
+<td>违规即不可交付</td>
+</tr>
+<tr>
+<td>打戏激烈度下限（位移 / 接触 / 贴身占比）</td>
+<td><strong>条件约束</strong></td>
+<td>触发门＝打戏稿；文戏稿完全不判</td>
+</tr>
+<tr>
+<td>画风锁机检</td>
+<td><strong>条件约束</strong></td>
+<td>触发门＝稿内含画风锁块或登记了来源风格</td>
+</tr>
+<tr>
+<td>镜长雷同告警（节奏缺乏呼吸）</td>
+<td><strong>创作建议</strong></td>
+<td>不改也能出片，改了更好</td>
+</tr>
+<tr>
+<td>无台词镜时长上限</td>
+<td><strong>创作建议</strong></td>
+<td>属&quot;防拉伸凑时&quot;的优化项</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>🔴 <strong>误分级的代价</strong>：把条件约束当硬约束 → 文戏稿被&quot;打戏规则&quot;无谓拦截；把硬约束当建议 → 该停的不停，错误累积到成片。</p>
+</blockquote>
+<hr>
+<h2 id="三-冲突裁决顺序-四级优先链">三、冲突裁决顺序（四级优先链）</h2>
+<p>两条规则打架时，<strong>按序判定，高序胜低序</strong>：</p>
+<pre><code>① 用户当轮明确指令
+       ↓ 无
+② 前置锁定（A 模型版本 / B 画幅 / C 交付形态 / D 段缝 + 〇·1 素材来源锁）
+       ↓ 未涉及
+③ 级别比较：硬约束  &gt;  条件约束  &gt;  创作建议
+       ↓ 同级
+④ 权威比较：专档 &gt; 总纲；「唯一权威」声明方 &gt; 引用方
+       ↓ 仍不可判
+⑤ 停下，写进报告，由用户裁定 —— 禁止执行者自行选边
+</code></pre>
+<p><strong>第 ④ 级的操作口径</strong>：</p>
+<ul>
+<li>文件里写了「<strong>本文件是……的唯一权威</strong>」「以本文件为准」的，是<strong>声明方</strong>，冲突时它胜；其余为引用方。</li>
+<li>总控与子技能冲突：<strong>术语与口径以总控为准</strong>（机检码 / 时间轴 / 语法分离等），<strong>领域专精规则以子技能为准</strong>（如打戏档位路由、剧本六阶段链）。</li>
+<li>同文件内条目冲突：以<strong>更具体者</strong>为准（如&quot;共 6 条铁律&quot;与&quot;仅打戏稿生效的 3 档&quot;冲突时，后者更具体）。</li>
+</ul>
+<blockquote>
+<p>⚠️ <strong>第 ⑤ 级不是失败</strong>。规则覆盖不到的现实情形，正确动作是<strong>停下来问</strong>，不是挑一条凑合——凑合出来的产物无法验收。</p>
+</blockquote>
+<hr>
+<h2 id="四-pass-warn-fail-三态定义-跨阶段统一">四、PASS / WARN / FAIL 三态定义（跨阶段统一）</h2>
+<table>
+<thead>
+<tr>
+<th>状态</th>
+<th>含义</th>
+<th>处置</th>
+<th>能否进入下一阶段</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>PASS</strong></td>
+<td>无可执行问题</td>
+<td>直接放行</td>
+<td>✅ 可以</td>
+</tr>
+<tr>
+<td><strong>WARN</strong></td>
+<td>存在风险，但<strong>可控或可豁免</strong></td>
+<td><strong>逐条二选一</strong>：① 修复；② 写明&quot;不改的依据&quot;（如触发门不适用 / 已在别处满足）。<strong>禁止不写依据就放过</strong></td>
+<td>✅ 可以（依据必须留档）</td>
+</tr>
+<tr>
+<td><strong>FAIL</strong></td>
+<td>违反硬约束或前置锁</td>
+<td>必须修复并<strong>复验</strong>；不得带 FAIL 交付</td>
+<td>❌ 不可以</td>
+</tr>
+</tbody></table>
+<p><strong>各阶段三态落点</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>主要判什么</th>
+<th>典型 FAIL</th>
+<th>典型 WARN</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>剧本门</td>
+<td>结构 / 卡点 / 台词念得完</td>
+<td>剧情矛盾、台词明显超长</td>
+<td>钩子偏弱、情绪节拍偏平</td>
+</tr>
+<tr>
+<td>资产门</td>
+<td>三清单齐备 / 编号连续 / 与文字档案一致</td>
+<td>锚点无对应物</td>
+<td>资产描述可再细</td>
+</tr>
+<tr>
+<td>分镜门</td>
+<td>站位 / 轴线 / 景别阶梯</td>
+<td>轴线未声明、摆位不入画</td>
+<td>镜长雷同、单镜偏长</td>
+</tr>
+<tr>
+<td>投喂门</td>
+<td>七段式 / 机检码 / 红线</td>
+<td>缺栏、平台红线词、<strong>接续状态残留（C11 反转：出现即 FAIL）</strong></td>
+<td>语气位缺失、否定式残留</td>
+</tr>
+<tr>
+<td>成片门</td>
+<td>连续性 / 转场 / 声音</td>
+<td>跨段穿帮、切点非法</td>
+<td>混音比例可优化</td>
+</tr>
+</tbody></table>
+<p><strong>与机检的映射</strong>：<code>validate_prompt.py</code> 的 <code>issues</code> 对应 <strong>FAIL</strong>，<code>warnings</code> 对应 <strong>WARN</strong>，二者皆空即 <strong>PASS</strong>。<strong>注意</strong>：机检只覆盖可机械判定项——机检 PASS 不等于阶段 PASS，语义门（轴线 / 遮挡 / 物理）仍须人工过。</p>
+<hr>
+<h2 id="五-怎么用-执行者三步">五、怎么用（执行者三步）</h2>
+<ol>
+<li><strong>定级</strong>：拿到一条规则，先用 §二 的「判定三问」定级；定不出级别 = 规则本身写得不清，提 issue。</li>
+<li><strong>定态</strong>：判定结果按 §四 落成 PASS / WARN / FAIL；WARN 必附依据。</li>
+<li><strong>冲突走链</strong>：遇到两条规则打架，按 §三 四级链走；走到 ⑤ 就停下问，别自行选边。</li>
+</ol>
+<blockquote>
+<p>🔗 <strong>配套</strong>：机检码的完整说明见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/machine-check-manual" data-ref-id="资料-37"><code>machine-check-manual.md</code></a>（判据码清单、触发门、P0~P2 与机检先后关系）。判据的<strong>行为验证</strong>由使用方按需自建回归样本，本包不随带测试资产。</p>
+</blockquote>
+</article>
+</main>
+</body>
+</html>

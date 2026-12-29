@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>12 节拍全片情绪张力与可视化曲线引擎 (Emotion Beat Curve Engine) · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/master/emotion-beat-curve" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-110">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>12 节拍全片情绪张力与可视化曲线引擎 (Emotion Beat Curve Engine)</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-110" data-ref-lang="zh-CN" data-ref-title="12 节拍全片情绪张力与可视化曲线引擎 (Emotion Beat Curve Engine)"><p>本引擎负责对短剧/漫剧剧本进行 12 关键节拍点的情绪张力与戏剧压力进行量化计算，输出全片情绪波折曲线，辅助导演直观评估剧本节奏与“含金量”。</p>
+<hr>
+<h2 id="一-12-关键节拍点量化模型-0-10-分">一、 12 关键节拍点量化模型（0 ~ 10 分）</h2>
+<p>标准 3 分钟爆款短剧剧本包含 12 个因果驱动的节拍点：</p>
+<table>
+<thead>
+<tr>
+<th>节拍序号</th>
+<th>节拍名称</th>
+<th>标准参考分值</th>
+<th>核心戏剧任务</th>
+<th>剧作区域</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>1</strong></td>
+<td>悬疑·起势</td>
+<td>3.0 ~ 4.0</td>
+<td>抛出钩子，打破平衡，建立第一悬念</td>
+<td>起势区</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td>冲突破局</td>
+<td>5.0 ~ 5.5</td>
+<td>外部阻力介入，主角被迫应战</td>
+<td>发展区</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td>动作·硬刚</td>
+<td>6.5 ~ 7.0</td>
+<td>首轮硬碰硬对抗，展示实力与代价</td>
+<td>动作区</td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td>极限对峙</td>
+<td>7.0 ~ 6.5</td>
+<td>心理施压，台词交锋，利益博弈</td>
+<td>对峙区</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td>惊悚·发酵</td>
+<td>4.0 ~ 4.5</td>
+<td>节奏暂缓，暗流涌动，为大危机蓄力</td>
+<td>蓄势区</td>
+</tr>
+<tr>
+<td><strong>6</strong></td>
+<td>危机·陷阱</td>
+<td>8.0 ~ 8.5</td>
+<td>反派底牌揭开，主角落入死局</td>
+<td>危机区</td>
+</tr>
+<tr>
+<td><strong>7</strong></td>
+<td>搏杀·高潮</td>
+<td>9.0 ~ 9.2</td>
+<td>最强武力/智力全面对撞，生理极度承压</td>
+<td>高潮区</td>
+</tr>
+<tr>
+<td><strong>8</strong></td>
+<td>绝境边缘</td>
+<td>6.0 ~ 6.5</td>
+<td>致命创伤，退无可退，信念抉择</td>
+<td>绝境区</td>
+</tr>
+<tr>
+<td><strong>9</strong></td>
+<td>反击·反杀</td>
+<td>9.5 ~ 9.8</td>
+<td>终极逆转，绝杀破局，戏剧爽点爆发</td>
+<td>反击区</td>
+</tr>
+<tr>
+<td><strong>10</strong></td>
+<td>终局清算</td>
+<td>8.0 ~ 8.5</td>
+<td>宿敌倒下，真相大白，情绪释放</td>
+<td>终局区</td>
+</tr>
+<tr>
+<td><strong>11</strong></td>
+<td>余波震荡</td>
+<td>7.0 ~ 6.5</td>
+<td>命运改变，世界重构，情感发酵</td>
+<td>余波区</td>
+</tr>
+<tr>
+<td><strong>12</strong></td>
+<td>悬念·收尾</td>
+<td>4.5 ~ 5.0</td>
+<td>下一季/下一集终极钩子埋下</td>
+<td>尾钩区</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="二-剧本含金量判定法则">二、 剧本含金量判定法则</h2>
+<ol>
+<li><strong>波峰波谷法则</strong>：全片波峰（≥ 9.0 分）不得少于 2 次，且高潮之间必须有适度回落（如第 5 节拍 4.0<del>4.5 分），严禁持续平庸（全片 5</del>6 分平铺）或持续高压无喘息。</li>
+<li><strong>黄金 3 秒开局</strong>：第 1 节拍点必须在 3.0 分以上且伴随即时冲突，拒绝无事件铺垫。</li>
+<li><strong>9 节拍大反转</strong>：第 9 节拍必须达到全片最高峰值（9.5+），实现戏剧张力的绝对释放。</li>
+</ol>
+<hr>
+<h2 id="三-可视化与输出形式">三、 可视化与输出形式</h2>
+<p>当用户输入 <code>/情绪曲线</code> 或 <code>/情绪节拍</code> 时，系统将：</p>
+<ol>
+<li>分析剧本 12 节拍对应的情节与情绪数值；</li>
+<li>输出 ASCII / Markdown 格式的节拍诊断表与区域划分；</li>
+<li>支持通过 Python 脚本 （原仓校验脚本已剥离） 自动绘制高保真折线图（PNG），标注“对峙区”、“高潮区”、“反击区”。</li>
+</ol>
+</article>
+</main>
+</body>
+</html>

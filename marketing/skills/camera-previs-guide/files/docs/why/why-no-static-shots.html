@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Why the camera moves in every clip you send · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/docs/why/why-no-static-shots" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-23">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Why the camera moves in every clip you send</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-23" data-ref-lang="en" data-ref-title="Why the camera moves in every clip you send"><p>Move the camera in every clip you send. Locked-off templates (CAM01, CAM26, CAM29, CAM30, CAM46, FAM03 and the ANG family) are kept as camera studies: drafts from them were stiff, so they are not recommended. A single still frame is not a shot either. Give every shot and camera effect at least 2 seconds (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/camera-language" data-ref-id="资料-7"><code>docs/camera-language.md</code></a>, section 7).</p>
+<p>Clips are in <code>release-media/&lt;ID&gt;/</code> (release download) or <code>gallery/media/&lt;ID&gt;/</code>. Engine files start with <code>engine/</code>.</p>
+<h2 id="what-happened">What happened</h2>
+<p>When the 68 newer templates (32 camera moves CAM17 to CAM48 and the ANG angles) went to Seedance, sending one frame for the static ones was considered and rejected: a frame that does not move gives the model nothing to follow.</p>
+<p>Four locked-off drafts were made before the rule: ANG06, ANG07, ANG10 and ANG13 (café, bedroom, apartment and concrete window; the pairing of place to number was not re-checked). They were the stiff ones. A frame of one showed the person posed at the window. They are kept as examples of the stiff result in <code>release-media/ANG06-MediumCloseUp/</code>, <code>ANG07-CloseUp/</code>, <code>ANG10-EyeLevel/</code> and <code>ANG13-Profile/</code>.</p>
+<h2 id="how-it-is-enforced">How it is enforced</h2>
+<p><code>tools/seedance/qa4.py</code> (repo level), rule Q0, refuses a job whose blockout clip has no camera motion; <code>qa3.py</code> has the same rule, and <code>engine/cinematic/tools/clip-motion.py</code> runs it on one clip. It takes three frames of the clip (at 0.3 s, the middle and 0.3 s before the end), shrinks them to 320 px wide, converts them to grey and takes the largest mean difference between any two. The calibration: the ANG templates change by 2 to 4, every moving camera by 16 or more, and the pass line is 8.0.</p>
+<p>Results of the gate (measured on the author&#39;s runs, not included):</p>
+<ul>
+<li>All 7 locked angle shots failed it (café, bedroom, apartment, concrete window, kitchen, upside-down room, bathroom overhead).</li>
+<li>CAM26, CAM29, CAM30 and CAM46 were found to be locked too. They have no Seedance result in this repo for that reason.</li>
+<li>CAM38 (push to close-up) failed on the pin version with 7.9, 7.22 and 7.53 against 17.2, 12.72 and 18.0 on the old capsule. It was re-rendered to end on an extreme close-up, so the dot fills the last frame, and passed. The template file did not change.</li>
+</ul>
+<p>The video check <code>tools/seedance/qa_video.py</code> scores the result too. Locked-off shots that had looked stiff scored energy 0.12 to 0.54 with dead stretches of 1.7 to 4.7 s. The floors are 0.75 energy, 0.55 micro-motion and 1.0 s of dead time for a locked shot, and 1.2, 0 and 1.0 s for a moving one. After the lean prompt the longest dead stretch fell to 0.6 s.</p>
+<h2 id="what-the-rule-does-not-say">What the rule does not say</h2>
+<ul>
+<li>A locked shot inside a moving film is fine. In the 30 second Handoff the locked close-up with a rack focus to the drone is shot 6 of 10, and the crash zoom ends in a locked hold on the eyes. The rule is about a clip with no camera motion at all.</li>
+<li>Old results stay. CAM01 Locked-off was generated before the rule, and its result is in <code>release-media/CAM01-LockedOff/result.mp4</code>.</li>
+<li>The ANG templates stay in the repo as pill clips and stills. Four of them have drafts (above); the others were not sent.</li>
+</ul>
+<h2 id="why-the-static-drafts-were-stiff">Why the static drafts were stiff</h2>
+<p>UNPROVEN. The stiffness has two possible causes at once: no camera motion, and prompt words such as &quot;stands very still&quot;. The ban list was widened to &quot;still&quot;, &quot;motionless&quot; and &quot;stands very still&quot; at the same time. A test that would separate them: send one locked angle once with the old &quot;stands very still&quot; wording and once with a performance block that has breath, blinks and micro-expressions.</p>
+<h2 id="when-your-case-differs">When your case differs</h2>
+<ul>
+<li><strong>You want a locked-off shot on purpose.</strong> UNPROVEN as a good idea with this pipeline. The only tests were stiff. Try a locked shot with a rich performance block and measure it against the 0.75 energy floor before spending credits on more.</li>
+<li><strong>A tiny move.</strong> A slow push-in of a few centimetres may not pass the 8.0 gate. The gate is a mean pixel difference and was calibrated on the ANG and CAM clips only.</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

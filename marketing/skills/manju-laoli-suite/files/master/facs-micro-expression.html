@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>FACS 微表情引擎：情绪 = 可测量的面部肌肉动作 (FACS Micro-Expression Engine) · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/master/facs-micro-expression" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-113">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>FACS 微表情引擎：情绪 = 可测量的面部肌肉动作 (FACS Micro-Expression Engine)</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-113" data-ref-lang="zh-CN" data-ref-title="FACS 微表情引擎：情绪 = 可测量的面部肌肉动作 (FACS Micro-Expression Engine)"><blockquote>
+<p>ℹ️ <strong>V9.0.0 归属声明</strong>：本文件归属表演词库/专项细则层，<strong>总控表演调度唯一权威见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/acting-direction" data-ref-id="资料-86"><code>short-drama-director/references/acting-direction.md</code></a></strong>。</p>
+</blockquote>
+<blockquote>
+<p>⭐ <strong>★权威（表情与微表情域）</strong>：凡写人物表情、微表情、眼神、哭笑怒隐忍玩味克制等表演提示词，一律按本引擎执行。与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/wenxi-micro-expression" data-ref-id="资料-128"><code>wenxi-micro-expression.md</code></a>（文戏情绪六阶段·管情绪弧线与对白保护）协同：六阶段定&quot;这一拍情绪走到哪&quot;，本引擎定&quot;脸上肌肉具体怎么动&quot;。</p>
+<p>🔗 流程位置：P3 分镜表演位 / P4 投喂提示词表演段 · 上游：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/emotion-beat-curve" data-ref-id="资料-110"><code>emotion-beat-curve.md</code></a>（情绪节拍）· 下游：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/prompt-feeding-checklist" data-ref-id="资料-118"><code>prompt-feeding-checklist.md</code></a>（出稿质检）</p>
+</blockquote>
+<p>核心信念（Ekman FACS）：<strong>人脸表情由彼此独立的动作单元 AU（Action Unit）组成；不写&quot;开心/难过/凶狠&quot;这种结果词，而是写哪块肌肉、做出什么肉眼可见的动作、多大幅度、持续多久。</strong> AI 对&quot;颧大肌把一侧嘴角向斜上拉起 20%&quot;的执行，远比对&quot;邪魅一笑&quot;稳定。</p>
+<hr>
+<h2 id="〇-触发分级-facs-是增强模块-不是所有任务的固定表单">〇、 触发分级（FACS 是增强模块，不是所有任务的固定表单）</h2>
+<ul>
+<li><strong>默认（简单文戏）</strong>：表演位用正常影视表演语言描述（动作+神态+可见生理反应），<strong>不展开 AU 配方、不产出 cue 表</strong>；空泛结果词禁令（禁&quot;开心/难过/邪魅&quot;）仍然全局有效；</li>
+<li><strong>触发条件（满足其一才全量调用本引擎）</strong>：① 特写/大特写镜头；② 微表情、口是心非、隐忍克制类表演；③ 情绪转折关键拍（台词重音/金句发酵）；④ 该角色历史上表情易崩、需精细面部控制；</li>
+<li>触发后仍执行 §二 分层铁律（AU 编号/强度档/kernel 不进投喂正文）；整项目 A2 以上资产级才建角色情绪库（见 §五）。</li>
+</ul>
+<h2 id="一-五步工作流">一、 五步工作流</h2>
+<ol>
+<li><strong>定情绪与潜台词</strong>：这一拍角色真正想表达/想隐藏什么（说出口的话 vs 真实情绪，常用微表情制造&quot;口是心非&quot;）。</li>
+<li><strong>选 AU 配方</strong>：到 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/facs-emotion-recipes" data-ref-id="资料-112"><code>facs-emotion-recipes.md</code></a> 查对应配方；不确定单个 AU 时查 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/facs-au-dictionary" data-ref-id="资料-111"><code>facs-au-dictionary.md</code></a>。真笑/假笑、惊讶/恐惧这类易混组合必须查，不要凭印象。</li>
+<li><strong>逐区拆解</strong>：按「眉区 → 眼区 → 颧颊 → 嘴/下颌」四区写全，缺区会导致表情发空或模型自由发挥崩脸。</li>
+<li><strong>定强度与时序</strong>：套〔痕/显/强〕三档和&quot;起—hold—落&quot;时间（见 §三），让表情峰值对齐台词重音字。</li>
+<li><strong>分层产出并自检</strong>：<strong>投喂正文只写肌肉动作的画面语言</strong>，AU 编号、<code>〔痕/显/强〕</code>、English kernel 一律只进内部 FACS cue 表（见 §二·分层铁律），再过 §七 自检清单与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/prompt-feeding-checklist" data-ref-id="资料-118"><code>prompt-feeding-checklist.md</code></a> Step 4。</li>
+</ol>
+<h2 id="二-必记铁律-高频翻车点">二、 必记铁律（高频翻车点）</h2>
+<ul>
+<li>🔴 <strong>分层铁律（最高优先级，违反即返工）</strong>：<strong>AU 编号、<code>〔痕/显/强〕</code>、English kernel 是给创作者看的内部标注，不是视频模型的词汇，禁止出现在投喂正文。</strong> 正文只写画面语言：哪块肌肉 + 做什么可见动作 + 幅度 + 持续秒数。<ul>
+<li><strong>为什么禁</strong>：① 模型不识别 FACS 编码，<code>AU23</code> 会被当无意义 token 忽略，或更糟——被当字面字符串渲染成画面上可读的文字，与本包&quot;禁止任何可读文字/UI/水印/字幕&quot;正面冲突；② 中文稿里插一整句英文 kernel 会造成语义重复、token 浪费、中英各执行一半导致动作加倍或打架；③ 这几项本就在吃紧的字数预算里，删掉不损失任何画面信息。</li>
+<li><strong>强度档怎么翻译进正文</strong>：〔痕〕→「轻微地／极浅地／一丝／几乎看不出地」；〔显〕→「明显地／清晰地」；〔强〕→「大幅度／剧烈地」。</li>
+<li><strong>English kernel 的唯一正当用法</strong>：整条提示词本来就写成<strong>全英文</strong>时；中英混排一律禁止。</li>
+<li><strong>AU 编号的正确归属地</strong>：内部 FACS cue 表 / QC 表 / 情绪说明（明确标注&quot;不进投喂正文&quot;的位置）。</li>
+</ul>
+</li>
+<li><strong>真笑 vs 假笑</strong>：杜乡真笑＝<strong>AU6（眼轮匝肌外圈，眼尾眯、眼下隆起）＋AU12（嘴角上提）</strong>，眼一定参与；只动 AU12、眼睛不眯＝社交假笑。要&quot;假笑/职业笑/皮笑肉不笑&quot;时恰恰只给 AU12。</li>
+<li><strong>情绪靠组合，不靠单点</strong>：AU1+2+5 是惊讶（抬眉+瞪眼）；再叠 AU4（眉心拧住）才是恐惧。单一 AU 常含义中性。</li>
+<li><strong>AU10 ≠ AU15</strong>：AU10 提上唇＝轻蔑/厌恶/嫌；AU15 降口角＝难过/委屈的嘴角下撇，写反情绪就错。</li>
+<li><strong>强度宁小勿大</strong>：默认〔痕〕；〔强〕只给爆点，且不超过 80%，满格易成鬼脸/崩脸。</li>
+<li><strong>表情不能比台词先结束</strong>：峰值对齐重音字、句尾留半拍余韵，防止&quot;话没说完脸先松＝台词被吞&quot;。</li>
+<li><strong>左右要指定、不中途换边</strong>：单侧 AU（玩味笑、挑眉、wink）必须写明哪一侧，并与镜头/站位轴线一致（轴线规则见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> §三）。</li>
+<li><strong>不叠互相矛盾的 AU</strong>：如同侧嘴角同时上扬 AU12 和下压 AU15。</li>
+<li><strong>遮挡就写看得见的部分</strong>：戴墨镜/侧脸/背对/阴影遮眼时，眼区 AU 拍不出来，改写镜上缘露出的眉（AU2/AU4）与下半张脸（AU12/AU24/AU10/AU20）、下颌、头部角度；只在眼睛真正露出时写眼区 AU。背影、纯物体、字幕卡可豁免表情。</li>
+</ul>
+<h2 id="三-强度三档与时序">三、 强度三档与时序</h2>
+<table>
+<thead>
+<tr>
+<th>档</th>
+<th>肌肉幅度</th>
+<th>时长</th>
+<th>用于</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>〔痕〕trace</td>
+<td>10–25%，仅特写可读</td>
+<td>起 0.2–0.3s，hold 0.3–0.8s</td>
+<td>藏情绪、日常、克制型角色、微表情</td>
+</tr>
+<tr>
+<td>〔显〕clear</td>
+<td>30–55%，中景可读</td>
+<td>1–2s</td>
+<td>主要情绪、态度转折</td>
+</tr>
+<tr>
+<td>〔强〕strong</td>
+<td>60–80%，远景可感</td>
+<td>爆发后 0.5–1.5s 回落</td>
+<td>爆点、群像、惊恐/大笑</td>
+</tr>
+</tbody></table>
+<ul>
+<li>任何表情都要有&quot;起—hold—落&quot;，不全程绷在峰值；真笑可让嘴角先动、延迟约 0.3s 笑意才到眼睛（更真实）。</li>
+<li><strong>与语速自检联动</strong>：表情 hold 时长不得侵吞台词预算（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/dialogue-speed-check" data-ref-id="资料-108"><code>dialogue-speed-check.md</code></a>），金句后的 0.3~0.8s 发酵气口正好承载余韵微表情。</li>
+</ul>
+<h2 id="四-最常用-au-速查-完整表见-facs-au-dictionary-md">四、 最常用 AU 速查（完整表见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/facs-au-dictionary" data-ref-id="资料-111"><code>facs-au-dictionary.md</code></a>）</h2>
+<ul>
+<li>上半脸：AU1 内眉抬、AU2 外眉抬/挑眉、AU4 皱眉压眉、AU5 上眼睑提（睁眼）、AU6 脸颊提（真笑之眼）、AU7 眼睑收紧（目光变锐）。</li>
+<li>下半脸：AU10 提上唇（嫌/轻蔑）、AU12 嘴角上提（笑）、AU14 嘴角绷紧/单侧讥笑、AU15 嘴角下垂、AU20 嘴角横拉（隐忍）、AU24 抿唇（克制/决心）、AU25/26 嘴微张/下颌松（愣住、惊讶）。</li>
+<li>其他：AU45 自然眨眼、AU46 单眼 wink；非 AU 的自主神经信号（耳尖泛红、喉结吞咽、出汗、呼吸、瞳孔）极适合做&quot;藏不住的真实&quot;。</li>
+</ul>
+<h2 id="五-交付物形态">五、 交付物形态</h2>
+<ul>
+<li><strong>单镜头</strong>：分镜的表演/表情位内嵌<strong>四区肌肉动作的画面描述（可见动作＋幅度＋起落秒数）</strong>；AU 编号与强度档另列在内部 FACS cue 表备查，English kernel 仅在整条提示词全英文时使用（见 §二·分层铁律）；</li>
+<li><strong>整项目</strong>：可额外产出一份<strong>角色情绪库 / FACS cue 表</strong>（角色 × 情绪 × AU 配方 × 强度），保证同一角色全片表情一致、不漂移（与《资产图册》同源锁定，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>asset-first-pipeline.md</code></a>）；</li>
+<li><strong>只审查不改写</strong>：按 §七 清单逐条标出&quot;空泛情绪词 / 假笑风险 / 矛盾 AU / 左右未指定 / 遮挡误写眼区 / 表情吞台词&quot;并给替换 AU。</li>
+</ul>
+<h2 id="六-与本-skill-其他模块的联动">六、 与本 skill 其他模块的联动</h2>
+<ul>
+<li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/wenxi-micro-expression" data-ref-id="资料-128"><code>wenxi-micro-expression.md</code></a>：六阶段管情绪弧线递进，本引擎把每阶段落成 AU 肌肉动作，两者叠加使用；</li>
+<li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/emotion-beat-curve" data-ref-id="资料-110"><code>emotion-beat-curve.md</code></a>：12 节拍定全片情绪点位，点位峰值用〔显/强〕档，过渡用〔痕〕档；</li>
+<li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> 〇节：模型版本锁定后 AU 语法仍全版本可用；Seedance 2.0 文戏表演指令简化时，AU 配方<strong>保留但幅度一律从〔痕〕起</strong>、逐拍极简（配合 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/wenxi-micro-expression" data-ref-id="资料-128"><code>wenxi-micro-expression.md</code></a> §三 逐拍分解语法）；</li>
+<li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/prompt-feeding-checklist" data-ref-id="资料-118"><code>prompt-feeding-checklist.md</code></a>：Step 4 有&quot;表情 FACS 化&quot;检查项；负面排除用其 §二 标准负面词清单（脸崩/磨皮塑料感等）；</li>
+<li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/platform-safety-compliance-guide" data-ref-id="资料-116"><code>platform-safety-compliance-guide.md</code></a>：痛苦/哭/伤害类表情按合规转译，禁血腥细节。</li>
+</ul>
+<h2 id="七-输出前自检清单">七、 输出前自检清单</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 每个正脸/有台词的镜头都用了具体 AU，没有残留&quot;开心/难过/邪魅&quot;等空泛词。</li>
+<li><input disabled="" type="checkbox"> 眉/眼/颧颊/嘴四区写全，或明确说明某区被遮挡及其替代信号。</li>
+<li><input disabled="" type="checkbox"> 真笑带 AU6；假笑刻意只给 AU12；惊讶与恐惧区分（有无 AU4）。</li>
+<li><input disabled="" type="checkbox"> AU10 与 AU15 未用反；无相互矛盾的 AU 叠加。</li>
+<li><input disabled="" type="checkbox"> 单侧动作指定了左右且不换边、与轴线一致；wink 轻柔不抽搐。</li>
+<li><input disabled="" type="checkbox"> 标了〔痕/显/强〕与起落时间，峰值对齐台词重音、句尾有余韵，未侵吞台词预算。</li>
+<li><input disabled="" type="checkbox"> 幅度未拉满成鬼脸；遮挡镜头没写拍不到的眼区。</li>
+<li><input disabled="" type="checkbox"> <strong>投喂正文零 FACS 标注</strong>：无 AU 编号（如 AU12/AU23+24）、无 <code>〔痕/显/强〕</code> 强度标记、无 English kernel（除非全英文稿）——表演已全部翻译成肌肉动作的画面语言；</li>
+<li><input disabled="" type="checkbox"> 解剖合理、无多肢/脸崩/磨皮塑料感负面项。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>提示词 3D 白模预演器 · Open Film 22 项影视技能｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/open-film-skills/files/experimental/whitebox-previs-executor/GUIDE" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/open-film-skills">← 返回「Open Film 22 项影视技能」</a>
+    <a href="/skills/open-film-skills#资料-48">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>提示词 3D 白模预演器</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-48" data-ref-lang="zh-CN" data-ref-title="提示词 3D 白模预演器"><p><strong>Public experimental package.</strong> This package is an explicit test executor, not a stable promise of arbitrary choreography. It contains the twelve runtime files only; the local workbench and Blender binaries are not bundled.</p>
+<h2 id="可配置运行依赖">可配置运行依赖</h2>
+<ul>
+<li>普通或关节预演需要已安装的 Blender。定位顺序是 <code>--blender</code>、<code>WHITEBOX_BLENDER</code> 环境变量、<code>PATH</code>，最后是当前任务下的 <code>_runtime/blender-*-windows-x64/blender.exe</code>。指定的路径无效时直接报错，不暗换版本。</li>
+<li>两个启动器要求显式 <code>--runtime-dir</code>，并将子进程临时目录及应用配置定向其中；在结构、后端路由或依赖检查失败时不创建运行缓存。</li>
+<li>历史软件渲染器的 FFmpeg 定位顺序为 <code>--ffmpeg</code>、<code>WHITEBOX_FFMPEG</code>、<code>PATH</code>；探测器为 <code>--ffprobe</code>、<code>WHITEBOX_FFPROBE</code>、<code>PATH</code> 或 FFmpeg 同目录的对应可执行文件。公开包不查找作者电脑的软件路径。</li>
+<li>相较本地副本，公开包仅增加依赖环境变量、移除本机 FFmpeg 兜底，并在启动前拒绝无效规格及错误打斗后端；这不是新版动作能力。缺少依赖或实际可播放视频时仍须报告未完成。</li>
+</ul>
+<p>只有当前请求明确要实际白模预演时才执行；已有提示词、创意思路或“看看方案效果”不单独构成渲染授权。创意讨论按当前文字阶段交思路，不因缺Blender或视频平台而阻塞。</p>
+<p>进入预演后，用户只需提供已经写好的视频提示词或镜头。第一交付层是用户可直接播放的 <code>MP4</code>；不要先让用户操作Blender、查看编辑器、填写坐标或审查JSON。</p>
+<h2 id="输出合同">输出合同</h2>
+<p>每次执行至少产生：</p>
+<ul>
+<li>可播放的3D白模 <code>MP4</code>；</li>
+<li><code>previs_compiled.json</code>：提示词的可审计3D执行解释；</li>
+<li><code>previs_validation.json</code>：时长、帧数、分辨率、切点、实际解码和观看检查；</li>
+<li>可选 <code>.blend</code> 工程，只作为可编辑后台产物，不代替视频。</li>
+</ul>
+<p>截图、编辑器界面、工程文件、参数表、静态关键帧、2.5D推拉、软件功能说明或内存编码探针均不能替代MP4。</p>
+<h2 id="执行流程">执行流程</h2>
+<ol>
+<li>完整保留用户原提示词。输入可为一句提示词、单镜、多镜、任意时长或无明确时长。</li>
+<li>按 <a class="ref-link" href="/skills/open-film-skills/files/experimental/whitebox-previs-executor/prompt-to-previs" data-ref-id="资料-50">prompt-to-previs.md</a> 编译为 <code>previs-compiler/1.0</code> 合同。只执行提示词中已有的镜头意图；默认值必须可追踪，不得冒充正式视频模型的预测。</li>
+<li>运行 （原仓校验脚本已剥离）。时间重叠、镜头空档、缺摄影机、人物引用错误或不可执行关键歧义必须在渲染前拒绝。</li>
+<li>普通走位与摄影机预演用 （原仓校验脚本已剥离） 调用 （原仓校验脚本已剥离）。包含合格 <code>previs-action/1.0</code> 动作扩展的打斗规格改用 （原仓校验脚本已剥离） 调用 （原仓校验脚本已剥离）；该后端逐帧求解肩肘腕、髋膝踝、双手握点、武器和共享接触。动作后端失败时必须停止，不能暗中回退到普通体块路径。</li>
+<li>用实际解码器核对MP4的帧数、帧率、分辨率和时长；再检查每镜首帧、中点、尾帧及切镜前后。</li>
+<li>第一回复直接展示或链接MP4，再说明默认值和边界。缺少可播放视频时，只能报告未完成。</li>
+</ol>
+<h2 id="编译边界">编译边界</h2>
+<ul>
+<li>明确时长按原文执行；未写时长时，单镜默认4秒，多镜默认每镜3秒，并标记 <code>deterministic_default</code>。</li>
+<li>只有镜号、时间码、硬切、切到或明确转场才自动拆镜。“随后、然后、接着”默认只是同镜动作先后。</li>
+<li>未写摄影机运动时保持静止，不自动添加电影感漂移。</li>
+<li>未写场景时只生成地面网格和必要空间参照，不编造环境美术。</li>
+<li>当前公开包已实现人形／人形机甲和双臂悬浮类代理。四足、车辆或其他未实现类别须在编译阶段报出能力缺口，不承诺已有对应后端，也不得改成人形或球体冒充原主体。除非提示词主体就是球体，不得用球替代人形主体。</li>
+<li>人物和场景可以粗糙，火柴人级精度允许；但请求了运镜时，前中后景必须提供足够参照，让视差和摄影机运动在视频中肉眼可见。</li>
+<li>预演证明的是当前编译解释中的镜头、空间、走位、切镜和节奏，不证明正式模型会生成相同像素、表演、材质或特效。</li>
+</ul>
+<h2 id="动作密集打斗门">动作密集打斗门</h2>
+<p>普通走位与摄影机预演可以使用粗代理；打斗不能只移动人物根节点和切换摄影机。动作密集提示词在渲染前必须证明执行层具备：</p>
+<ul>
+<li>有关节枢轴或骨骼的进攻、格挡和受击姿势；</li>
+<li>武器与双手的握持约束，武器不能漂浮；</li>
+<li>进攻武器和防守肢体共享同一个实际接触点；</li>
+<li>接触前蓄力与减速、接触时冻结、恢复后的双向反作用；</li>
+<li>未读提示词的观看者仅凭视频就能说清“谁用什么攻击、谁如何格挡、在哪里接触、双方如何弹开”。</li>
+</ul>
+<p>上述任一项缺失时，只允许输出失败诊断，不得称为打斗预演。完整打斗序列开始前，先用一个2—4秒单动作镜头过门；单动作门未通过，不得扩成长打戏或多镜头全片。</p>
+<p>动作规格必须按 <a class="ref-link" href="/skills/open-film-skills/files/experimental/whitebox-previs-executor/prompt-to-previs" data-ref-id="资料-50">prompt-to-previs.md</a> 的 <code>previs-action/1.0</code> 扩展明确列出动作节拍、两处武器握点、进攻与防守接触插口、唯一共享接触、冻结帧和反作用段。验证器必须对实际渲染关节、武器和索线几何做检查；只测原始控制点、动作名称或碰撞标记不算通过。当前后端没有实现的新动作类型必须先补执行与单动作门，不能因存在“打斗”字样而套用相似动作。</p>
+<h2 id="完成门">完成门</h2>
+<p>只有同时满足以下条件才能写“提示词预演视频已生成”：</p>
+<ul>
+<li>MP4存在、非空并由实际解码器打开；</li>
+<li>时长、帧率、分辨率和镜头边界与编译合同一致；</li>
+<li>请求的摄影机运动来自真实3D相机位移或旋转，不是二维平移或变焦冒充；</li>
+<li>人物起点、中点、终点以及切镜前后状态可见；</li>
+<li>场景参照产生可感知的三维视差；</li>
+<li>已观看完整视频或逐镜检查首帧、中点和尾帧；</li>
+<li>已明确所有默认值、未解决项和不证明的边界。</li>
+<li>若内容是打斗，未读提示词的独立观看者能辨认进攻方、武器、格挡方、接触点和反作用；只看见方块靠近、穿插或弹开不算通过。</li>
+<li>若内容包含持物、缠绕或抓取，握点与接触点必须落在最终渲染几何上，并跨相关帧保持；控制点坐标正确但最终线段、手或武器在画面中脱离，仍判失败。</li>
+</ul>
+<p>旧版 <a class="ref-link ref-code-link" href="/skills/open-film-skills/files/experimental/whitebox-previs-executor/previs-spec" data-ref-id="资料-49"><code>previs-spec.md</code></a>、（原仓校验脚本已剥离） 和 （原仓校验脚本已剥离） 仅用于读取历史 <code>0.1</code> 合同和失败回归，不再作为新提示词预演的首选生产路线。</p>
+</article>
+</main>
+</body>
+</html>

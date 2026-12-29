@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>台词语速自检引擎 (Dialogue Speed Check Engine) · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/master/dialogue-speed-check" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-108">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>台词语速自检引擎 (Dialogue Speed Check Engine)</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-108" data-ref-lang="zh-CN" data-ref-title="台词语速自检引擎 (Dialogue Speed Check Engine)"><blockquote>
+<p>🔎 导航（自检新增）：本模块为<strong>台词语速与对白时长的唯一自检流程</strong>，与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/wenxi-micro-expression" data-ref-id="资料-128"><code>wenxi-micro-expression.md</code></a>（对白时间预算）<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/dialogue-doctor-7d" data-ref-id="资料-107"><code>dialogue-doctor-7d.md</code></a>（七维第6维节奏）协同。<strong>每条台词投喂前必须过本自检</strong>，尤其是有对白的分镜/视频提示词。</p>
+<p>🔥 <strong>2026-12-22 实测硬上限（与 <code>validate_prompt.py</code> C1b-DLG-MISMATCH 统一）</strong>：所有 &gt;1.2s 镜头口播语速统一锁死 <strong><code>≤6.0 字/秒</code></strong>（超 6.0 字/秒直接 FAIL 阻断，防角色念不完吞尾）。</p>
+<p>⚠️ <strong>关键修正（用户实测反馈）</strong>：旧版把「快速爆发」写作 <code>&gt; 5 字/秒</code> 并附「单段连续 &gt;5字/s 不得超过 3 秒」——<strong>这条限制过严且不成立</strong>。真人快念 <strong>5.5~7 字/秒</strong> 完全做得到（生活化短剧对白常态即落在 5<del>7 字/秒），只有 &gt;7 字/秒 才需授权。**因此&quot;这句台词塞得进这个镜吗&quot;的判定必须以最快档 7 字/秒为基准，不得拿标准档中值（4</del>4.5 字/秒）硬卡**——后者会把大量本可快念完的台词误判成&quot;念不完&quot;，进而误触发&quot;精简台词&quot;。</p>
+</blockquote>
+<hr>
+<h2 id="一-语速四档标准">一、 语速四档标准</h2>
+<table>
+<thead>
+<tr>
+<th>档位</th>
+<th>语速</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>慢速重音</strong></td>
+<td><strong>2.5 ~ 3.5 字 / 秒</strong></td>
+<td>金句宣言、临终遗言、情绪顶点、威慑台词（一字一顿、哽咽、气音）</td>
+</tr>
+<tr>
+<td><strong>标准语速</strong></td>
+<td><strong>3.5 ~ 5 字 / 秒</strong></td>
+<td>普通对白、文戏推进、信息交代</td>
+</tr>
+<tr>
+<td><strong>快速</strong></td>
+<td><strong>5 ~ 5.5 字 / 秒</strong></td>
+<td>情绪失控、争吵、紧张逼问、连珠炮</td>
+</tr>
+<tr>
+<td><strong>高速</strong></td>
+<td><strong>5.5 ~ 7 字 / 秒</strong></td>
+<td>短剧常态快念——<strong>这是完全可行的语速，不是极限</strong>。日常口语、生活化对白、急促追问、演员个人语速偏快，均可覆盖</td>
+</tr>
+<tr>
+<td>（极限，需授权）</td>
+<td>&gt; 7 字 / 秒</td>
+<td>抢话、急辩、快嘴喜剧——仅短句授权，须在提示词写明快念</td>
+</tr>
+</tbody></table>
+<p><strong>速算公式：</strong>
+$$\text{口播时长} = \frac{\text{可发音字符数}}{\text{语速（字/秒）}}$$
+$$\text{对白总时长} = \text{口播时长} + \text{标点/句读停顿} + \text{情绪停顿} + \text{金句余韵}$$</p>
+<ul>
+<li><strong>最快可行时长（★ 判定基准）</strong>：<code>字数 ÷ 7</code> ← <strong>&quot;这句念得完吗&quot;只看这一条</strong></li>
+<li><strong>最慢舒适时长</strong>：<code>字数 ÷ 3.5</code></li>
+<li><strong>判定区间</strong>：口播部分落在 <code>[字数/7, 字数/3.5]</code> 秒内即为<strong>合法区间</strong>。<ul>
+<li>只要 <code>字数÷7 + 停顿 ≤ 镜长</code> → <strong>一定念得完</strong>（演员加速即可）→ <strong>不得判为超载、不得建议精简</strong>；</li>
+<li>只有连 <code>字数÷7 + 停顿</code> 都塞不进镜长，才叫<strong>真念不完</strong>（P0）。</li>
+</ul>
+</li>
+<li><strong>总对白时长</strong>须再叠加停顿与余韵，且整组 ≤ 单组上限（按 A 锁模型契约：Seedance 2.5 ≤30s / Seedance 2.0 ≤15s，且整段总时长收口为 5 的整数倍）。</li>
+<li><strong>字数口径</strong>：只数可发音字符（汉字、数字、外文字母），标点符号不计入语速公式，另按独立停顿预算处理（顿号/逗号 ≈ 0.1<del>0.3s，句号/感叹/问号 ≈ 0.3</del>0.6s）。</li>
+</ul>
+<hr>
+<h2 id="一-补-语气-语速档联动">一·补、 语气 → 语速档联动</h2>
+<p>台词语气位（<code>台词：角色（语气）："…"</code>，规范见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.2）里的<strong>力度维与节奏维直接决定语速档</strong>——语气不是纯音频描述，它会改动镜长预算：</p>
+<table>
+<thead>
+<tr>
+<th>语气词类型</th>
+<th>语速档</th>
+<th>对镜长的影响</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>气音 / 低语 / 断续 / 一字一顿 / 拖长音</td>
+<td><strong>慢速重音 2.5~3.5 字/s</strong></td>
+<td>按慢档下限算时长（<code>字数÷3.5</code> 起）</td>
+</tr>
+<tr>
+<td>急促 / 连珠 / 拔高 / 抢话 / 快</td>
+<td><strong>快速·高速 5~6 字/s</strong></td>
+<td>按快档上限算（<code>字数÷7</code>）——<strong>不再限定&quot;3 秒内&quot;</strong>，短剧快念可覆盖整段</td>
+</tr>
+<tr>
+<td>冷笑 / 嗤笑 / 讥诮 / 平直</td>
+<td>标准 3.5~5 字/s</td>
+<td>冷嘲类&quot;说半句停半句&quot;，句内停顿时长按 ×1.5 估</td>
+</tr>
+<tr>
+<td>（无语气位）</td>
+<td>标准 3.5~5 字/s</td>
+<td>默认标准档</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>必做</strong>：语气位里出现慢档词（气音/低语/一字一顿）时，<strong>不得再按标准档 4 字/s 倒推镜长</strong>——这是&quot;台词塞不进镜、被迫拉伸凑时&quot;的常见根因（与法则 17 时长守恒联动）；</li>
+<li><strong>反过来说</strong>：镜长按法则 17 由剧情倒推时，语气档是&quot;剧情&quot;的一部分，必须参与计算。</li>
+<li>判&quot;塞不塞得进&quot;时，<strong>慢档词用慢档下限（÷3.5）算，快档/无标记的用最快档（÷7）算</strong>——即只有慢档词才会真正需要长镜，普通对白一律按 7 字/秒判是否超载。</li>
+</ul>
+<hr>
+<h2 id="一-补二-每镜字数密度互校表-并入-与语速档互校">一·补二、 每镜字数密度互校表（并入 · 与语速档互校）</h2>
+<p>除按语速档倒推外，另用**&quot;每镜字数密度上限&quot;<strong>做</strong>第二把尺**——两把尺同时过，取<strong>更保守者</strong>作为拆镜提示。<strong>但判定&quot;真念不完&quot;仍只认 <code>字数÷7 + 停顿 &gt; 镜长</code> 这一条（见 §一）</strong>，本表是<strong>密度提示</strong>，不是硬性字数上限，不得取代自然口型、停顿与情绪时长的判断。</p>
+<table>
+<thead>
+<tr>
+<th>镜长</th>
+<th>台词上限</th>
+<th>内心独白上限</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>2 秒</strong></td>
+<td>≤6 字</td>
+<td>≤8 字</td>
+<td>动作镜头 / 特写</td>
+</tr>
+<tr>
+<td><strong>3 秒</strong></td>
+<td>≤10 字</td>
+<td>≤12 字</td>
+<td>快节奏衔接</td>
+</tr>
+<tr>
+<td><strong>4 秒</strong>（最常用）</td>
+<td>≤15 字</td>
+<td>≤16 字</td>
+<td>标准对白</td>
+</tr>
+<tr>
+<td><strong>5 秒</strong></td>
+<td>≤20 字</td>
+<td>≤25 字</td>
+<td>慢情绪 / 长句尾</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>超过本表密度 → 优先拆镜</strong>：说话人换景别/机位、听者反应、关键道具特写（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>sd-storyboard-engine/references/shot-economy-and-acting.md</code></a> §四 拆镜优先级），<strong>台词逐字保留、不得删改</strong>；</li>
+<li><strong>无台词 / 无内心独白</strong>的镜头时长 ≤3 秒；</li>
+<li><strong>节奏适配</strong>：高燃打斗、快节奏剧情多用 2–3 秒短镜衔接动作；慢情绪、重对话、叙事桥段多用 3–4 秒镜过肩对打。</li>
+</ul>
+<hr>
+<h2 id="一-补四-镜末硬收口-0-3s-与标点零成本控节奏法-v9-0-0-新增">一·补四、 镜末硬收口（≥0.3s）与标点零成本控节奏法（V9.0.0 新增）</h2>
+<ol>
+<li><strong>单镜台词硬收口（防切镜吞尾字）</strong>：<ul>
+<li>每条常规台词必须在<strong>当前镜头结束前 <code>≥ 0.3s</code></strong> 说完，留出闭口与声尾衰减余量，严禁字数顶满镜尾导致切镜吞掉最后 1~2 个字。</li>
+<li><strong>与 D 锁尾帧硬定格的层级分工</strong>：普通镜头结尾守 <code>≥0.3s</code> 收口；若本镜是段末且启用 D 锁「② 尾帧定格承接」，则仍按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a> 守<strong>末 0.5s 稳停静默定格窗（兼容 0.3–1s 裁切）</strong>（两者不冲突，段末更严）。</li>
+</ul>
+</li>
+<li><strong>标点零成本控节奏与口型（直接写进台词引号内）</strong>：</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>标点符号</th>
+<th>听觉与表演效果</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong><code>、</code></strong>（顿号连吐）</td>
+<td>极速不换气连发，压迫感拉满</td>
+<td>连珠炮质问、甩证据、情绪失控</td>
+</tr>
+<tr>
+<td><strong><code>……</code></strong>（省略号）</td>
+<td>哽咽、吞咽、呼吸停顿（约 0.3~0.5s 气口）</td>
+<td>委屈隐忍、欲言又止、心虚卡壳</td>
+</tr>
+<tr>
+<td><strong><code>——</code></strong>（破折号）</td>
+<td>情绪骤转、话题急拐或被强行打断</td>
+<td>话锋突变、当场打断、反转亮底牌</td>
+</tr>
+<tr>
+<td><strong><code>……！</code></strong>（顿后爆发）</td>
+<td>先蓄压 0.3s 死寂停顿，再陡然拔高炸出</td>
+<td>忍无可忍反击、核心金句拍案</td>
+</tr>
+<tr>
+<td><strong><code>~</code></strong>（波浪尾音）</td>
+<td>尾音轻佻上扬、阴阳怪气或撒娇试探</td>
+<td>绿茶挑衅、反派嘲讽、轻挑调情</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="一-补三-台词密度下限-对话段专用-用户实测反馈新增">一·补三、 台词密度<strong>下限</strong>（对话段专用 · 用户实测反馈新增）</h2>
+<blockquote>
+<p>📌 <strong>由来</strong>：用户实测反馈——「<strong>我们的台词量比较少，这是非常多人反馈的一个问题</strong>……这个台词量不是为了加而加，比如说我在<strong>空镜的时候、在打斗的时候肯定不需要台词量</strong>，我可能就需要几句话，但是<strong>正常的台词量这个要给别人补上，我们现在的台词量就太少了</strong>」。</p>
+<p><strong>病根</strong>：本套此前<strong>只有上限、没有下限</strong>——§一 语速档、§一·补二 密度表、闸门2、闸门3 全在防&quot;超载&quot;。结果：<strong>描述是&quot;必须写&quot;、台词是&quot;可以少写&quot; → 被牺牲的必然是台词</strong>。包内实测：一分钟四段稿初版 60s 只有 <strong>55 字台词（0.9 字·秒⁻¹）</strong>，读起来像技术说明书（正常短剧对白 <strong>2.5~4 字·秒⁻¹</strong>）。</p>
+</blockquote>
+<p><strong>下限适用于「对话段」，其余段落类型一律放行</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>段落类型</th>
+<th>台词密度下限</th>
+<th>开口次数下限</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>对话段（文戏核心）</strong></td>
+<td><strong>2.0 字·秒⁻¹</strong>（15s ≥30 字）</td>
+<td><strong>15s ≥3 次</strong></td>
+<td>正反打回合制，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>shot-economy-and-acting.md</code></a> §五·七</td>
+</tr>
+<tr>
+<td>混合段（对话 + 行动）</td>
+<td>1.2 字·秒⁻¹（15s ≥18 字）</td>
+<td>15s ≥3 次</td>
+<td>行动本身占时间</td>
+</tr>
+<tr>
+<td><strong>打斗段</strong></td>
+<td><strong>不设下限</strong>（0~2 句）</td>
+<td><strong>不设下限</strong></td>
+<td>打斗靠动作与音效，喊两声即可</td>
+</tr>
+<tr>
+<td><strong>空镜段 / 转场段</strong></td>
+<td><strong>不设下限</strong>，⛔ <strong>但也不禁言</strong>（可为 0，也可带台词）</td>
+<td>不设下限</td>
+<td>⚠️ <strong>见下方「空镜带声是合法且常用的手法」</strong></td>
+</tr>
+</tbody></table>
+<h3 id="空镜带声是合法且常用的手法-用户补充-改前必读">⚠️ 空镜带声是合法且常用的手法（用户补充 · 改前必读）</h3>
+<blockquote>
+<p><strong>用户原话</strong>：「有时候<strong>空镜的时候它是声音先入画</strong>——比如两个人在那儿散步，我拍一个<strong>公园的空镜</strong>，那这个时候它是有那个比如<strong>女生在那儿说话那个声音</strong>，然后再马上再切过来，然后发现他们两个在那儿对话，<strong>这种是可以的</strong>……<strong>你灵活一点，不要说我说啥就把它完全定死了，这个东西它本身是服务着剧情走的</strong>」。</p>
+</blockquote>
+<p><strong>「空镜段不设下限」的意思是「不强制、不考核」，不是「禁止写台词」。</strong> 两种写法都合法：</p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>说明</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>纯空镜</strong>（无声或只有环境音）</td>
+<td>情绪留白、空间交代、时间流逝</td>
+<td>灵堂供桌扫过，只有烛火轻响</td>
+</tr>
+<tr>
+<td><strong>空镜 + 先声（声桥）</strong></td>
+<td><strong>声音先于画面出现</strong>——观众先听见人声，画面还在公园空镜上，随即切到说话人</td>
+<td>公园长椅空镜 → 传来女生声音「……你说他到底知不知道」 → 切到两人并走</td>
+</tr>
+</tbody></table>
+<p><strong>这正是「③ 声音桥」过渡的标准实现</strong>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/episode-planning" data-ref-id="资料-59"><code>sd-script-engine/references/episode-planning.md</code></a> § TRANSITION_AS_BEAT）。<strong>写作要点</strong>：</p>
+<ol>
+<li><strong>声音要写进【音效】行 + 该镜行</strong>，并写明<strong>说话人身份与画外属性</strong>（如「女声由画面外传来」「人声先于人物入画」）——声画分离口径见 §五·七 与 C14（OS 走「声音：」段）；</li>
+<li><strong>切过来的那一镜，人物要&quot;接着话音&quot;出场</strong>——声音不能凭空断掉，要有承接感；</li>
+<li><strong>空镜 + 先声的段落，判为「混合段」而非纯空镜段</strong>（既有环境承载、又有台词承载），密度下限按 1.2 字·秒⁻¹ 参考，<strong>不强制</strong>。</li>
+</ol>
+<p>⚠️ <strong>机检口径</strong>：C27 段落类型识别里，「空镜」一词会让该段<strong>跳过密度与开口考核</strong>——这是<strong>为了不误伤纯空镜</strong>，<strong>不代表空镜带声违规</strong>。若你的空镜确实带先声台词，<strong>不必改段落标签迁就机检</strong>（机检是 WARN 参考级、不产 FAIL）。</p>
+<p><strong>三条铁律</strong>：</p>
+<ol>
+<li><strong>对话段按密度下限自检</strong>——15 秒对话段台词 &lt;30 字，或开口次数 &lt;3 次，<strong>判&quot;台词量不足&quot;、必须补</strong>（补法见下）。</li>
+<li><strong>⛔ 不是&quot;为加而加&quot;，也不是&quot;为省而省&quot;</strong>——下限<strong>只对对话段生效</strong>；其余段落<strong>既不强制、也不禁止</strong>。<strong>唯一的判准是&quot;这段剧情需不需要台词&quot;</strong>，而不是&quot;规则说该不该有&quot;。</li>
+<li><strong>补台词的正确来源（按优先级）</strong>：<ul>
+<li>① <strong>OS（内心独白）补位</strong>——零口型成本，可在任何镜行叠加（详见 §五·七·③）；</li>
+<li>② <strong>短句化拆解</strong>——把一句 25 字长台词拆成&quot;两次短开口 + 中间一个反应镜&quot;，<strong>字数不减但开口翻倍</strong>；</li>
+<li>③ <strong>加上对方的回嘴/追问</strong>——把&quot;宣判式长句&quot;改成&quot;你问一句、我答半句&quot;的来回；</li>
+<li>④ ⛔ <strong>不得靠&quot;拉长台词文采&quot;凑字</strong>——补的是<strong>回合</strong>，不是<strong>辞藻</strong>。</li>
+</ul>
+</li>
+</ol>
+<p>⚠️ <strong>与上限的关系</strong>：<strong>下限管&quot;够不够&quot;，上限管&quot;塞不塞得进&quot;</strong>。两把尺同时生效——一条 15 秒对话段既要有 <strong>≥30 字 / ≥3 次开口</strong>（下限），又要保证<strong>单镜不超载</strong>（上限 §一 + 闸门2）。<strong>同时不满足 = 段落切分有问题</strong>（不是台词写少了，是<strong>回合没设计好</strong>），须回 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>shot-economy-and-acting.md</code></a> §五·七 重做回合制切镜。</p>
+<blockquote>
+<p>🧭 <strong>总原则（用户申明 · 贯穿本节与 §五·七）</strong>：<strong>这些是服务剧情的工具，不是必须套用的模板。</strong></p>
+<ul>
+<li>有些剧情适合快速正反打（争产、质问、斗嘴）；<strong>有些剧情就不适合来回切</strong>（沉默对峙、宣判、留白、长镜头情绪积累）——<strong>用户原话：「我也不知道你为了切而切，像有一些剧情就不适合这种来回的切，灵活懂吗？是服务剧情的」</strong>。</li>
+<li><strong>下限是&quot;常见对话戏别写太少&quot;的提醒，不是&quot;每段都得塞够 30 字&quot;的硬指标</strong>。若一段确实该用沉默/留白/单镜压迫感表达，<strong>照做，不必迁就下限</strong>——但要在段落里明确标注段落意图（如「本段为长镜头宣判段」「本段为静场留白段」），机检自会跳过。</li>
+</ul>
+</blockquote>
+<hr>
+<h2 id="二-三档自检判定-p0p2-级">二、 三档自检判定（P0~P2 级）</h2>
+<table>
+<thead>
+<tr>
+<th>判定</th>
+<th>条件</th>
+<th>处置</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>✅ <strong>合规</strong></td>
+<td>语速在 3.5~6 字/s（含高速档），且单句 ≤24 字</td>
+<td>通过，按预算时长投喂</td>
+</tr>
+<tr>
+<td>⚠️ <strong>超长句（P1）</strong></td>
+<td>单句 &gt; 24 字</td>
+<td><strong>强制拆镜</strong>：通过正反打/过肩/切入反应镜头拆 2~3 镜，每镜 ≤18 字</td>
+</tr>
+<tr>
+<td>⚠️ <strong>金句缺发酵（P2）</strong></td>
+<td>关键台词/高潮金句后无 0.3~0.8s 无对白反应镜头</td>
+<td>补 0.3~0.8s 微表情/旁观者反应镜头（瞳孔骤缩/倒吸凉气/静场）</td>
+</tr>
+<tr>
+<td>🔴 <strong>真念不完（P0）</strong></td>
+<td>连 <code>字数÷7 + 停顿</code> 都塞不进该镜预算</td>
+<td>重构台词或调整镜次分配，严禁超镜时长。<strong>注意：镜长 ≥ 字数÷7+停顿 即不算超载——不得因&quot;按 4 字/秒算不够&quot;而误判精简</strong></td>
+</tr>
+<tr>
+<td>ℹ️ <strong>偏快提示（非缺陷）</strong></td>
+<td>实际语速落在 5~6 字/s</td>
+<td>仅提示&quot;此处需快念&quot;——<strong>不是缺陷、不触发精简</strong>；若表演需要停顿呼吸，自行加 0.5~1s 即可</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="三-五步自检流程">三、 五步自检流程</h2>
+<ol>
+<li><strong>拆句</strong>：把台词按逗号/句号/感叹/问号拆成独立小句；</li>
+<li><strong>计数</strong>：每句只数<strong>可发音字符</strong>（汉字/数字/字母），标点不计入字数；</li>
+<li><strong>停顿预算</strong>：按句内逗号（≈0.1<del>0.3s）与句末符号（≈0.3</del>0.6s）估算标点停顿；</li>
+<li><strong>套档</strong>：按场景情绪选定语速档（慢速重音/标准/快速/高速）；</li>
+<li><strong>速算</strong>：先按<strong>最快档 7 字/秒</strong>算 <code>字数÷7 + 停顿</code> 得<strong>最短可行时长</strong>——镜长 ≥ 此值即判&quot;念得完、合规&quot;；再按 3.5~5 字/秒算舒适时长作参考，对照该镜时间轴预算；</li>
+<li><strong>判定</strong>：套用二、三档判定 → 输出结论 + 建议。</li>
+</ol>
+<hr>
+<h2 id="四-输出契约-每条台词自检卡">四、 输出契约（每条台词自检卡）</h2>
+<pre><code class="language-markdown">* **台词**：“[台词文本]”
+* **字数**：N 字
+* **语速档**：慢速重音 2.5~3.5 / 标准 3.5~5 / 快速 5~5.5 / 高速 5.5~6 字/s
+* **语气档来源**：语气位（如 `气音·发颤`）→ 判慢速重音（无语气位或标准档语气词则写&quot;标准档&quot;）
+* **所需时长**：约 X ~ Y 秒（N÷7 ~ N÷3.5；**N÷7 为最快可行、判定用**）
+* **判定**：✅ 合规 / ⚠️ 超长句需拆镜 / ⚠️ 缺金句发酵 / 🔴 真念不完（连 N÷7 都塞不进）/ ℹ️ 偏快提示
+* **建议**：[拆镜方案 / 补反应镜头 / 重构]
+</code></pre>
+<hr>
+<h2 id="五-常见字数速查表-判定看-最快可行-列">五、 常见字数速查表（判定看「最快可行」列）</h2>
+<table>
+<thead>
+<tr>
+<th>字数</th>
+<th>最快可行（÷7）</th>
+<th>舒适区间（÷5 ~ ÷3.5）</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>≤8 字</td>
+<td>≤1.4 s</td>
+<td>1.6~2.3 s</td>
+<td>✅ 短句，适合金句/威慑</td>
+</tr>
+<tr>
+<td>10 字</td>
+<td>1.7 s</td>
+<td>2.0~2.9 s</td>
+<td>✅ 标准句</td>
+</tr>
+<tr>
+<td>14 字</td>
+<td>2.4 s</td>
+<td>2.8~4.0 s</td>
+<td>✅ 标准句</td>
+</tr>
+<tr>
+<td>18 字</td>
+<td>3.0 s</td>
+<td>3.6~5.1 s</td>
+<td>✅ 上限附近（建议拆分）</td>
+</tr>
+<tr>
+<td>24 字</td>
+<td>4.0 s</td>
+<td>4.8~6.9 s</td>
+<td>⚠️ 触发拆镜阈值</td>
+</tr>
+<tr>
+<td>30 字</td>
+<td>5.0 s</td>
+<td>6.0~8.6 s</td>
+<td>⚠️ 单镜承载需 ≥5s（30 字塞 5s 可行，塞 4s 才超载）</td>
+</tr>
+<tr>
+<td>38 字</td>
+<td>6.4 s</td>
+<td>7.6~10.9 s</td>
+<td>⚠️ 单镜需 ≥6.5s；&gt;6s 单镜触 C10 告警，优先拆两镜</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="六-拆镜方法-超长句处理">六、 拆镜方法（超长句处理）</h2>
+<blockquote>
+<p>〔P14 · 案例示例已剔除：本节原附成稿示范，已整体移除。判据以本文件前述条文及对应机检项为准，不再提供可照抄范本。〕</p>
+</blockquote>
+<h2 id="七-与质检门禁联动">七、 与质检门禁联动</h2>
+<ul>
+<li>在 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>quality-gate-review.md</code></a> 的 P0/P1 检查项中<strong>并入语速维度</strong>：<ul>
+<li>有对白的提示词组，在交付前须先过本自检（拆句→计数→停顿→套档→速算→判定）；</li>
+<li>单组对白总时长 + 镜头动作时长 ≤ 单组上限（15s）；</li>
+<li><strong>语速自检卡作为内部 QC 附件</strong>，默认不写入最终视频生成提示词正文（避免污染投喂文本，也避免增加模型负担）。</li>
+</ul>
+</li>
+<li>声音三层架构中，对白（0dB 相对优先）按自检时长落在时间轴上，不得与 SFX/BGM 抢时段。</li>
+<li><strong>联动</strong>：（原仓校验脚本已剥离） 闸门2 已同步改为「最快档 7 字/秒判定」——机检报出的&quot;念不完风险&quot;即为<strong>真念不完</strong>，不再包含&quot;按标准档算不够&quot;的误报。</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

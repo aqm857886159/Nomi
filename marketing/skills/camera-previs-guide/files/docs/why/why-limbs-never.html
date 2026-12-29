@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>Why the pill never gets limbs · 运镜与灰模预演指南｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/camera-previs-guide/files/docs/why/why-limbs-never" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/camera-previs-guide">← 返回「运镜与灰模预演指南」</a>
+    <a href="/skills/camera-previs-guide#资料-22">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>Why the pill never gets limbs</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-22" data-ref-lang="en" data-ref-title="Why the pill never gets limbs"><p>No legs, arms, hands or boots on the pill. The pill carries position, size and facing. The stride, the hands and the feet come from the prompt. This is a fixed rule of the method.</p>
+<p>Clips are in <code>release-media/&lt;ID&gt;/</code> (release download) or <code>gallery/media/&lt;ID&gt;/</code>. Engine files start with <code>engine/</code>.</p>
+<h2 id="where-it-came-from">Where it came from</h2>
+<p>The pill exists because a body in the reference gets copied (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/why/why-not-people" data-ref-id="资料-24"><code>docs/why/why-not-people.md</code></a>). A pill with two legs, boots and hand spheres was tried for a feet shot and rejected: the stand-in must carry position, size and facing only. A limbless gait cue was tried next (footprints, a scrape and a crack in the sand) and removed too, because marks on the ground are read as real objects (the <code>--marks</code> checker made references leak a chessboard, <code>docs/engine.md</code>, section 5). The final feet shot is a low camera beside the pill with the ground sliding past. Walking, a limp or a hand on the knee come from the prompt only.</p>
+<p>The engine has no limb option: <code>engine/cinematic/src/standins.ts</code> draws a head and a body only.</p>
+<h2 id="what-carries-the-action-instead">What carries the action instead</h2>
+<ul>
+<li><strong>Hands.</strong> The Handoff prompt has one sentence for them, because the pill shows no arms: the case is held by its handle in the right hand, Mara&#39;s hands stay in her coat pockets until she points, both arms hug the case from the run through the leap, and every shot has real fingers and grip.</li>
+<li><strong>Carried props.</strong> A prop that is an object may stay (a key, a lock plate, a suitcase). A suitcase is its own prop actor placed from the hand bone each frame, and the person&#39;s pill is fitted to the trunk only, so the case stays outside the pill (<code>engine/cinematic/src/standins.ts</code>, <code>capsule: "trunk"</code>).</li>
+<li><strong>Gait.</strong> Do not write a limp or a dragged foot unless it is wanted. &quot;Bad left leg, dragging foot, scrape, slow and labored&quot; written into a prompt appeared on screen as a person dragging his feet. The fix was a steady natural pace bent into the wind, &quot;never in slow motion&quot;.</li>
+<li><strong>A prop that looks like a body part is confusing.</strong> A plain sphere for a fist and an orange block for a lock produced a huge circle in the last frames. They were replaced by a brass plate with a keyhole and a small key.</li>
+</ul>
+<h2 id="what-the-rule-costs">What the rule costs</h2>
+<p>The trunk shot (FAM03) shows the limit. From below, three pills look like barrels, the white dots look like lids, nobody has arms so the lid opens by itself, and a reach shows only as a pill getting shorter. The template was rendered as clay and as pill for that reason, because clay shows lean, a hand on the lid and a reach. The pill version is the one that was sent; the result is <code>release-media/FAM03-TrunkShot/result.mp4</code> and the capsule video is <code>video-capsule.mp4</code> in the same folder.</p>
+<h2 id="when-your-case-differs">When your case differs</h2>
+<ul>
+<li><strong>The shot is about hands or feet.</strong> Build only the camera move and the pill. Write the hands in the prompt, in detail.</li>
+<li><strong>A small object must show motion.</strong> Use a labelled object (an orange block for a case), not a shape that reads as a body part.</li>
+<li><strong>Would limbs copy motion?</strong> UNPROVEN as a test. No limbed pill was ever sent to Seedance. The reasoning comes from the clay mannequin result. A test: send the same shot with the pill and with a pill that has two stub legs, and compare gait stiffness.</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

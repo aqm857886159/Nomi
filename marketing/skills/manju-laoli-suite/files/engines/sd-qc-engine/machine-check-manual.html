@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>出稿机检使用手册（C1~C26） · 漫剧老李 V9 工业化套件｜Nomi</title>
+<link rel="canonical" href="https://nomiaqm.com/skills/manju-laoli-suite/files/engines/sd-qc-engine/machine-check-manual" />
+<style>:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:3px}
+.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.ref-topbar a{text-decoration:none;font-weight:500}
+.ref-topbar a:hover{text-decoration:underline}
+.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
+.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
+.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
+.prose h2:first-child,.prose h1:first-child{margin-top:0}
+.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
+.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
+.prose p,.prose ul,.prose ol{margin:12px 0 0}
+.prose ul,.prose ol{padding-left:1.35em}
+.prose li+li{margin-top:6px}
+.prose strong{color:var(--ink)}
+.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
+.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.prose th{color:var(--ink);font-weight:700}
+.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}</style>
+</head>
+<body>
+<header class="ref-topbar">
+  <div class="ref-topbar-inner">
+    <a href="/skills/manju-laoli-suite">← 返回「漫剧老李 V9 工业化套件」</a>
+    <a href="/skills/manju-laoli-suite#资料-37">在技能页中阅读</a>
+  </div>
+</header>
+<main id="main" class="ref-subpage-wrap">
+  <header class="ref-subpage-head">
+    <h1>出稿机检使用手册（C1~C26）</h1>
+  </header>
+  <article class="prose ref-doc-body" data-ref-id="资料-37" data-ref-lang="zh-CN" data-ref-title="出稿机检使用手册（C1~C26）"><blockquote>
+<p>本文档编写遵循总控 C1~C26 机检体系；子检查码与触发门口径见下。</p>
+</blockquote>
+<h2 id="〇-定位">〇、定位</h2>
+<blockquote>
+<p>★<strong>P14 单一实现声明（用户裁定「同一内容别反复查」）</strong>：
+本手册登记的 C 系判据，<strong>在包内只有 <code>validate_prompt.py</code> 一处实现</strong>。投喂层 <code>gate_check.py</code> 原先重复实现的
+「七段缺栏（C7）/ 接续状态残留（C11）/ 镜长雷同（C13）/ 台词缺语气位（C16b）」已全部摘除，
+改由 <code>gate_check.py --syntax auto</code> 一次性调用本引擎取得结果。
+<strong>出稿质检只跑一次</strong>：（原仓脚本已剥离，仅保留规则知识）（包根执行）（内含本手册全部 C 系判据）
+＋ （原仓脚本已剥离，仅保留规则知识）（契约核销，与语法判据不重叠）。
+分工表权威 = <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/feed-mode-and-gates" data-ref-id="资料-32"><code>sd-feed-engine/references/feed-mode-and-gates.md</code></a> §二·闸门分工表。</p>
+</blockquote>
+<ul>
+<li>出稿机检脚本 <strong><code>validate_prompt.py</code></strong> 位于<strong>总控</strong> <code>scripts/</code> 目录（本引擎不复制、不改动脚本本体），是稿件级结构自检门禁：只查可机械判定的结构/版本问题；空间/遮挡/轴线/动作物理/视线仍由 AI 语义推演（总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/spatial-topview-camera" data-ref-id="资料-126"><code>short-drama-director/references/spatial-topview-camera.md</code></a> 与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>short-drama-director/references/quality-gate-review.md</code></a>），脚本不越权。</li>
+<li>术语口径与总控完全一致：<code>--model 2.5 / 2.0</code> → <strong>C1~C26</strong>（Seedance 侧）。</li>
+<li><strong><code>--combat</code>（打戏护栏触发门）</strong>：C21 只对<strong>打戏稿</strong>生效（<code>on</code> 强制 / <code>off</code> 关闭 / 默认 <code>auto</code> 自动探测打戏信号词，文戏稿自动跳过）。规则权威在 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-intensity-guardrails" data-ref-id="资料-12"><code>sd-combat-engine/references/combat-intensity-guardrails.md</code></a> §二。</li>
+<li><strong>C22 共用同一触发门</strong>（未新增独立参数）：C22 规则权威在 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>sd-combat-engine/references/combat-rhythm-and-load-guardrails.md</code></a>，与 C21 <strong>共用 <code>--combat on|off|auto</code></strong>。二者分工——<strong>C21 管激烈度（下限型·不许躺平），C22 管渲染负载与节奏（含上限型·不许过载）</strong>，缺一则打戏必在「呆板站桩」与「小孩打架」两档之间摆动。</li>
+<li><strong><code>--c23</code> 与 <code>--style-source</code>（画风锁机检触发门）</strong>：C23 只对<strong>启用 I 画风锁的稿</strong>生效（<code>on</code> 强制 / <code>off</code> 关闭 / 默认 <code>auto</code>——稿内存在【STYLE/【PERFORMANCE 行首段标记或 <code>--style-source</code> 登记来源即启用，未启用画风锁的旧稿不追溯）。规则权威在总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-to-prompt-protocol" data-ref-id="资料-132"><code>short-drama-director/references/style-bible/director-to-prompt-protocol.md</code></a> §六；判据速查与实拍复盘教训见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-bible-spec" data-ref-id="资料-134"><code>short-drama-director/references/style-bible/style-bible-spec.md</code></a> §四/§五。</li>
+<li><strong><code>--aspect</code>（画幅任务锁回填）</strong>：传入本次任务的画幅三选一（<code>16:9</code> / <code>9:16</code> / <code>21:9</code>），供 <strong>C6b</strong> 做「<code>aspect_ratio=</code> 字段 ↔【画幅风格】行声明 ↔ 任务锁」<strong>三处互校</strong>；并据此判「横竖构图词越界」。<strong>多段稿建议逐段跑并带上本参数</strong>（画幅锁是 B 锁，全片一致，漏传仅少一道比对）。</li>
+<li><strong>逐段判定（多段稿 · 六维审计并入）</strong>：脚本以 <strong><code>【画幅风格】</code>行</strong>为界把稿件切成 N 段（真实交付稿＝「提示词组 × N 组」，3 分钟剧 ≈14 段，每段从 00:00 起、≤15s）。<strong>C1 / C2 / C3 / C4 / C17 / C24 按段独立判定</strong>——此前的「单段假设」会把合规多段稿全线误报、且<strong>第 2 段起的人物遗漏抓不到</strong>（&quot;B 在下一镜不见了&quot;的结构性盲区）。单段稿行为不变。<strong>投喂正文口径</strong>：含 <code>```</code> 围栏时只取围栏内容（C11/C12/C12b），避免稿件自带的说明散文/自检表被当成投喂正文误报。</li>
+</ul>
+<h2 id="一-命令行用法">一、命令行用法</h2>
+<pre><code class="language-bash"># [upstream script command stripped in Nomi knowledge-only pack]
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>&lt;提示词文件&gt;</code></td>
+<td>待检的投喂稿（md/txt，UTF-8），通常为七段式投喂稿</td>
+</tr>
+<tr>
+<td><code>--model 2.5</code></td>
+<td>Seedance 2.5 侧检查（C1~C26），段上限 30s</td>
+</tr>
+<tr>
+<td><code>--model 2.0</code></td>
+<td>Seedance 2.0 侧检查（C1~C26），段上限 15s</td>
+</tr>
+<tr>
+<td><code>--mode new|extend</code></td>
+<td>new=完整新稿；extend=续写稿</td>
+</tr>
+<tr>
+<td><code>--combat on|off|auto</code></td>
+<td><strong>C21 打戏护栏触发门</strong>，默认 <code>auto</code>：打戏信号词达阈值即启用 C21，文戏稿自动跳过；<code>on</code> / <code>off</code> 为强制开关</td>
+</tr>
+<tr>
+<td><code>--c23 on|off|auto</code></td>
+<td><strong>C23 画风锁机检触发门</strong>，默认 <code>auto</code>：稿内存在行首【STYLE/【PERFORMANCE 段标记即启用（I 锁已启用），未启用画风锁的旧稿不追溯；<code>on</code> / <code>off</code> 为强制开关（<code>on</code> 时缺段8/9 即报 C23a）</td>
+</tr>
+<tr>
+<td><code>--style-source 导演名</code></td>
+<td><strong>STYLE_BIBLE 来源风格登记</strong>（如 <code>徐克</code>/<code>王家卫</code>）：登记后启用 C23d② 转译丢失与 C23e 题材越界判据；名字本身是选项层信息，<strong>不得出现在稿内</strong>（出现即 C23d1）</td>
+</tr>
+<tr>
+<td><code>--aspect 16:9|9:16|21:9</code></td>
+<td><strong>画幅任务锁回填</strong>（B 锁）：供 <strong>C6b</strong> 做「<code>aspect_ratio=</code> 字段 ↔【画幅风格】声明 ↔ 任务锁」三处互校；与稿内声明不符即 FAIL。格式须形如 <code>16:9</code>（含全角冒号亦可），否则退出码 2</td>
+</tr>
+<tr>
+<td><code>--by-segment</code></td>
+<td><strong>分单元校验</strong>（新增 · <strong>多段稿必加</strong>）：按稿内「段N/M」标题切段，<strong>逐段独立跑全部判据</strong>，结果带 <code>[段N]</code> 前缀，末尾输出「段数N（分单元校验）」；整份文本仍走 C31 契约核销。<strong>不加的后果</strong>：3×30s 的 90s 稿会被累计成「90s / 多镜」，<strong>误判打戏档触发 C21/C22</strong>，C10 单镜时长与 C15 特写占比同时失真</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>以 JSON 输出结果（含 <code>combat_checked</code>、<code>c23_checked</code>、<code>style_source</code> 字段）</td>
+</tr>
+<tr>
+<td><code>--self-test</code></td>
+<td>脚本自带自检（验证机检器本身健康）</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>多段稿必带 <code>--by-segment</code></strong>：只要一稿含 ≥2 个「段N/M」，正式结论一律用分单元口径出。实测教训：《兽瞳》第01集 3×30s 整份送检时，脚本按全文判「打戏档」并连续报 C21a/c、C22 位移与贴身占比不足——<strong>拆段后段2/段3 零 WARN、段1 只剩拆段导致的契约指纹报缺</strong>，那些「打戏不够激烈」全是解析粒度造成的误报。</p>
+<p><strong>资产段另有专用门禁</strong>：（原仓脚本已剥离，仅保留规则知识）（自包含 A1 / 16:9 A2 / 九宫格八字段 A3 / 角色四格 A4·A5 / 道具四格 A6）。<code>validate_prompt.py</code> 不管资产提示词，<strong>别用它的 PASSED 当作资产段合规的证明</strong>。</p>
+</blockquote>
+<p><strong>退出码与交付铁律</strong>：脚本发现 FAIL 类问题退出码 1，无问题退出码 0。<strong>FAIL 清零才交付</strong>；WARN 逐条修复或在交付说明中写明判定依据，禁止带 FAIL 出稿。</p>
+<h2 id="二-c1c26-门禁清单-seedance-侧">二、C1~C26 门禁清单（Seedance 侧）</h2>
+<h3 id="结构与预算-fail-级为主">结构与预算（FAIL 级为主）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>C1</td>
+<td>时长预算</td>
+<td>段时长 ≤ 模型上限（2.5=30s / 2.0=15s）</td>
+</tr>
+<tr>
+<td>C1b</td>
+<td>分段粒度</td>
+<td>2.5 按整 5 秒倍数对齐（5/10/15/20/25/30s，默认 25~30s 吃满上限，开篇强钩子允许 15s/20s）；非 5 秒倍数碎段告警</td>
+</tr>
+<tr>
+<td>C2</td>
+<td>切镜上限</td>
+<td>镜头数 ≤ ceil(段长/3s)；单镜 &lt;3s 告警</td>
+</tr>
+<tr>
+<td>C3</td>
+<td>时间轴</td>
+<td>相邻镜头无断档/重叠；time 倒挂拦截</td>
+</tr>
+<tr>
+<td>C4</td>
+<td>字符预算</td>
+<td><strong>单文件</strong> ≤6000 字符（篇级工程兜底 · 按整份投喂稿文件的字符数计；段级字数上限<strong>按模型分档</strong>——2.0 ≤2900 字 / 3000 硬上限、2.5 ≤3600 字 / 4000 硬上限，由 （原仓校验脚本已剥离）「闸门3」逐投喂单元判。篇级兜底 = 段级最高硬上限 × 1.5）</td>
+</tr>
+<tr>
+<td>C5</td>
+<td>版本语法</td>
+<td>2.0 禁 [SFX:] 与顿挫词；2.5 建议 [SFX:]</td>
+</tr>
+<tr>
+<td>C6</td>
+<td>画幅回填</td>
+<td>含 aspect_ratio= 或含画幅的【画幅风格】栏（<strong>段名独立成行亦认</strong>：<code>【画幅风格】</code> 换行后下一行写画幅值——2026-10-12 修复，此前该写法必被误判 FAIL） / <strong>b</strong> 画幅自相矛盾或不一致（① <code>aspect_ratio=</code> 字段出现互斥多值；② 字段值与【画幅风格】行声明不符；③ 与任务锁 <code>--aspect</code> 不符 → 均 <strong>FAIL</strong>）；构图词越界（<strong>16:9·21:9 稿</strong>写「垂直安全区／竖向安全区／上下叠压／上下对峙／纵向落差」，或 <strong>9:16 稿</strong>写「三分线左右站位／左右对峙／横向位移／左右推进／水平展开」→ <strong>WARN</strong>——横竖画幅的构图语汇不可混用）※2026-10-10 六维审计并入 · P2-A</td>
+</tr>
+<tr>
+<td>C7</td>
+<td>七段式</td>
+<td>核实七段式核心栏齐备（【画幅风格】【场景资产】【核心人物】【站位声明】【时间轴分镜】【音效】【强制禁止项】）段7 可由前置【强制禁止项｜前置】<strong>等价满足</strong>（禁项单点二选一） / <strong>b</strong> 镜行解析失效 → FAIL（新增 · <strong>元检查</strong>：时间轴行存在但无一能解析出镜行头「<code>[镜头N]</code> 景别 · 视角 · 运镜」→ 说明镜级判据〔C18g~l 运镜门 / C13 镜长 / C11b 末镜定格 / C2 单镜时长〕<strong>全部未生效、本次 PASS 不可信</strong>；解析率 &lt;60% → WARN。治「检查器静默失效仍报绿灯」——假 PASS 比假 FAIL 危险一个量级） / <strong>c</strong> 站位人物账解析失效 → <strong>FAIL</strong>／WARN（新增 · <strong>元检查</strong>：【站位声明】里一个人名都解析不出〔规范为 <code>@人名（画面位置 · …）</code>〕→ C17 摆位必入画／C17b 关系镜／C17c 背景锚点／C17d 跨段站位漂移／C19c 首镜主体优先 <strong>五条判据全部未生效、本次 PASS 不可信</strong>；解析为空但<strong>宽松兜底解析成功</strong>〔写成 <code>A（…）</code> 漏 <code>@</code>〕→ WARN，判据仍生效但请补 <code>@</code>。治「检查器静默失效仍报绿灯」）</td>
+</tr>
+<tr>
+<td>C8</td>
+<td>首尾帧禁用</td>
+<td>2.0 出现 首帧:/尾帧:/参考图绑定/Start Frame/End Frame 即拦截（2.0 全面禁用）</td>
+</tr>
+<tr>
+<td>C9</td>
+<td>平台高危词</td>
+<td>血腥/断肢/裸露/自伤/违法等高危词 → 拦截，走 platform-safety 替代表</td>
+</tr>
+</tbody></table>
+<h3 id="节奏与画外声-warn-级为主">节奏与画外声（WARN 级为主）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>C10</td>
+<td>单镜过长</td>
+<td>单镜 &gt;6s 告警（talking head 风险）</td>
+</tr>
+<tr>
+<td>C11</td>
+<td>接续状态<strong>残留拦截</strong>（反转）</td>
+<td>⛔ 该栏已<strong>废止</strong>——正文出现 <code>【接续状态】</code> 字样即 <strong>FAIL</strong>（原判据&quot;末镜后必带尾行&quot;作废）；段末定格改写进<strong>末镜行内</strong> / <strong>b</strong> 段末镜未写定格 → WARN（并入 · <strong>末帧可截性</strong>：末镜行内须写「末 0.5s 全体人物保持姿态与站位、动作完全稳停定格（12 帧无运动模糊）」，供截帧作下一段画面依据；前置 0.5 秒为<strong>收束窗</strong>（软：运动收束）；空镜结尾豁免。<strong>2026-10-12 用户裁定改为「末 0.5s 稳停定格（兼容 0.3–1s 裁切）」</strong>——该秒在剪辑时整秒剪除，余下末帧即定格帧。见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a> §二）</td>
+</tr>
+<tr>
+<td>C12</td>
+<td>否定式/规则词</td>
+<td>正文出现&quot;没有X/不要X&quot;硬删除或&quot;末态继承/拼接节点/换机位&quot;等工作流规则名词 → 告警；<strong>转场术语裸写进投喂正文 → WARN</strong>（J-cut / L-cut / Whip Pan / Match Cut / Sound Bridge / 视线匹配 / 抽帧——术语只在分镜层标注〔段缝两侧逐对标接缝式别〕，投喂稿转译成「画面怎么接」的可执行描述；<strong>2026-10-13 体检修复 A1 补机检兜底</strong>：文档三处〔creative-transition-library.md §1.3/§六 · SKILL.md D锁④ · prompt-feeding-checklist.md 第 33 项〕此前声称拦、机检词表未覆盖，全链静默放过。收窄口径：「甩镜」＝C18g~l 合法运镜词、「Nfps 抽帧 / 抽帧感」＝C23 合法风格参数写法（裸「抽帧」缺帧率上下文仍拦）、「音桥入/音桥出」＝音效字段法定标注，误伤合法用法故不收；与工作流规则词同报 C12 码、不设新子码）/ <strong>b</strong> 跨项目污染 → WARN（占位语「某角色/待补充/待定/TBD/TODO/占位符/示例角色」、样例残留、调色板默认词「△0.0/palette 默认」——不是「画面长什么样」，不得进投喂正文；2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>quality-gate-review.md</code></a> §一·补）</td>
+</tr>
+<tr>
+<td>C13</td>
+<td>镜长雷同</td>
+<td>同段 ≥4 镜时，同值镜长占比 ≥70% → 告警（镜长应由台词÷语速倒推，快慢呼吸）</td>
+</tr>
+<tr>
+<td>C14</td>
+<td>画外声</td>
+<td>FAIL：OS 镜行画面段含开口词（声画分离红线）/ OS·VO 写进台词字段 / OS·VO 使用 {} 锁口型。WARN：段内 OS 镜数 &gt;2 或 VO 镜数 &gt;1；VO+OS 总字数超折算上限（≈20 字/15s 段）</td>
+</tr>
+<tr>
+<td>C15</td>
+<td>拉伸凑时</td>
+<td>WARN：无台词镜单镜 &gt;5s / 全段无台词（纯氛围段）时长 &gt;10s；总时长允许比剧本标注短至 -25%，宁短勿拉。<strong>「全段无台词」项对打戏稿豁免</strong>（<code>--combat on</code>）——动作段全程无台词是常态，2026-10-12 修复</td>
+</tr>
+</tbody></table>
+<h3 id="对白与人物账-warn-级">对白与人物账（WARN 级）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>C16</td>
+<td>对白语气</td>
+<td>a 声音词错位（有台词镜行画面段出现声音词）/ b 语气缺失（有台词镜行未写 <code>【角色（语气）："…"】</code> 占比 &gt;50%）/ c 语气位空泛结果词（开心/难过/愤怒）/ d 道具动作与语气冲突（宣判类强情绪配把玩/摩挲）</td>
+</tr>
+<tr>
+<td>C17</td>
+<td>摆位必入画</td>
+<td>站位声明摆位 ≥2 人时，某人名在全段镜行一次未出现且无离画/退场标记 → 人物凭空消失告警（单人站位段不触发） / <strong>b</strong> 长对白段关系镜缺失（含台词镜 ≥6 且摆位 ≥2 人时，全段既无过肩反打、也无同框关系镜 → 两人各自念稿；豁免 对镜独白/电话远程/一方已离场） / <strong>c</strong> 站位声明缺背景锚点（某人未绑「身后/背后/侧后/后方/背靠 + 背景物」→ WARN；站位连续性命脉＝<strong>人物相对背景不动</strong>、非画面坐标；2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a> §二 背景锚点锁） / <strong>d</strong> 跨段站位漂移（同名人物在相邻两段的【站位声明】中<strong>位置或背景锚点发生变化</strong>，且该人未在后一段【位移】行写明移动 → WARN；<strong>法则 20·③「相邻段没写移动的人位置不得改变」的机器载体</strong>——此前只有散文规则、零机检；2026-10-10 六维审计并入 · P2-B）</td>
+</tr>
+<tr>
+<td>C18</td>
+<td>首镜锚定·景别·姿态·视线</td>
+<td>a 段首镜无站位人名且未声明空镜（出空场景）/ b 姿态回退（已坐起又躺回且无交代）/ c 视线黏道具（把玩道具说话未写视线对象）/ d 景别冲突（特写承载空间级事件）/ e 反光道具镜行无光效声明 / <strong>f</strong> 景别与表演幅度越界（<strong>特写</strong>承载胸部以下身体「胸/腰/腹/臀/腿/膝/脚/鞋/下半身/全身」、或<strong>近景/中近景</strong>承载「全身/完整站位/整个人」→ WARN；景别只能写它装得下的东西；2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>short-drama-camera-system.md</code></a> §一） / <strong>g</strong> 镜行未标注运镜（镜行头「[镜头N] 景别 · 视角 · 运镜。」缺运镜词）→ WARN / <strong>h</strong> 一镜多主运镜（单镜并列 &gt;2 种运镜族，读作运镜指令冲突）→ WARN / <strong>i</strong> 无动机运镜（无动机／毫无动机／没有动机／乱晃／胡乱晃动／随机甩／疯狂甩动／乱切…）→ <strong>FAIL</strong>（§四：运镜必须有动机） / <strong>j</strong> 固定镜头过量（纯固定占比 &gt;10%〔镜数≥6 时〕，或连续 ≥3 镜全固定）→ WARN / <strong>k</strong> 运镜单调（连续 ≥3 镜同族，或段内〔镜数≥6〕运镜族覆盖 &lt;4）→ WARN / <strong>l</strong> 重技法名额超限（滑动变焦≤1 · 环绕/弧形≤3 · Snorricam≤1 · 鱼眼≤2 · 荷兰角≤1 · 升降≤2 · 摇臂≤2 · POV≤3 · 手持剧烈晃动≤3 段）→ WARN / <strong>m</strong> 段缝景别落差（相邻两段「前段末镜<strong>终点</strong>景别 → 后段首镜<strong>起点</strong>景别」——<strong>末镜做了收束动作〔后拉/拉远/推近…至 X〕的：要求同档〔落差 0〕，反向收紧 ≥1 级即报</strong>；<strong>未做收束的：要求 ≤1 级，≥2 级即报</strong>；且两侧镜行内都无过渡手段〔遮挡/甩镜/运动模糊/叠化/黑场〕→ WARN；治「末镜拉全景收束后又切回中景」这类<strong>尾帧参考对不上</strong>的病征——尾帧截图即下段首帧参考图，2026-10-11 并入 · 当日二次确权 · 规则权威 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a> §四·补） ※<strong>2026-10-10 六维审计并入（P0-B 运镜机检门）</strong>· 规则权威 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>sd-storyboard-engine/references/short-drama-camera-system.md</code></a> §四</td>
+</tr>
+<tr>
+<td>C19</td>
+<td>禁令失效三改法 + 栏目纪律</td>
+<td>a 裸禁令词污染（不发光/面无笑意等否定式写法）/ b 光路触发器（道具举向灯或光）/ c 首镜主体优先（段镜1环境开头人物在后）/ d 具象光源映射污染（映出+火苗灯火）/ e 禁止项栏目纪律（正向指令或裸禁令词混入【强制禁止项】）</td>
+</tr>
+<tr>
+<td>C20</td>
+<td>首镜单主体锚定 + 抽象形容·视线防克隆与道具物理因果链（含 C20f 单人镜禁点名画外他角 / C20g 禁单镜多重视线扫视 / C20h 群像朝向矛盾拦截 / C20i 跨窗递物穿模与伞扇开合态锁 / C20j 悬空局部词与小说废词拦截 / C20k 手部局部镜头排画内台词冲突 / C20l 单镜爆炸与慢速收招时间悖论 / C20m 镜行摄影机理论废话拦截）</td>
+<td>a 并列主体/同框句式（「X 与 Y 同框」→ 渲染两张脸）/ b 悬空指示代词（这只手/那张脸无归属定语）/ c 抽象形态形容（成线/成串/如注/轻蜷，改可命名具象形态）/ d 道具光效描写（反光道具与光斑/受光/照射共现或贴近光源——零光效描写，只写材质本色）/ <strong>e</strong> 过肩镜头左右前景写反或未写前景（判据：<code>后肩过左肩</code>→画面<strong>右</strong>前景、<code>后肩过右肩</code>→画面<strong>左</strong>前景；<code>前肩过左前肩</code>→画面<strong>左</strong>前景、<code>前肩过右前肩</code>→画面<strong>右</strong>前景 → WARN；左右写反会让模型把肩膀挡在错位置、前后景人物颠倒；2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>short-drama-camera-system.md</code></a> §三）</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>C18<del>C20 的病根与改法详见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>short-drama-director/references/model-adapters.md</code></a> §5.0.1</del>§5.0.6（注意：光影单一基准为 <strong>§5.0.5b</strong>，§5.0.5 为示范句验证纪律）；WARN 不是放行许可，逐条修复。</p>
+</blockquote>
+<h3 id="表演层-warn-级-全稿适用-新增">表演层（WARN 级 · 全稿适用 · 新增）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>C25</td>
+<td>表演指导层</td>
+<td>a 画面段抽象神态结果词（表情平静 / 神色复杂 / 面目表情 / 面露… / 眼神凌厉 / 面无表情 / 神情凝重——写了「什么状态」却没写「哪块肌肉在动」）/ b 群演反应同步词（众人同时 / 齐声 / 异口同声 / 整齐划一 / 不约而同——群体反应成「排」不成「波」，缺先后与强度差）/ <strong>c</strong> AIGC 假表演词（突然瞪眼 / 机械微笑 / 大幅点头 / 频繁摇头 / 五官同时用力 / 假哭 / 眼神乱飘 / 傻笑 / 无意义甩头 / 舞台剧式 / 张嘴瞪眼 / 默认爆哭 / 默认吼 → WARN，出现即视为该镜行需重写；2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>sd-storyboard-engine/references/shot-economy-and-acting.md</code></a> §六·补）</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>C25 规则权威</strong>在总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/acting-direction" data-ref-id="资料-86"><code>short-drama-director/references/acting-direction.md</code></a>（<strong>表演指导层</strong> · 随 ACTING SKILL 中文化接入新建）：本层管<strong>行为与动机</strong>（目标/障碍与代价/战术/节拍/潜台词 · 身体四参 · Business · Status · Proxemics · 听与反应 · 角色表演档案 · 眼戏 · Voice 声线锁 · 表演刻度）；与 <strong>FACS 微表情层</strong>（<code>facs-*</code> 三份，管「情绪=AU 动作单元」）、<strong>神态纪律层</strong>（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>sd-storyboard-engine/references/shot-economy-and-acting.md</code></a>，管「每句台词必带具体神态+动作」）<strong>三者正交互补、互不替代</strong>。
+C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong>（语气位空泛结果词），<strong>C25a 查画面段</strong>（画面段抽象神态词）；两处都犯才两条齐报。</p>
+</blockquote>
+<h3 id="画风锁-仅启用-i-画风锁的稿-触发门见-一-c23-style-source">画风锁（<strong>仅启用 I 画风锁的稿</strong> · 触发门见 §一 <code>--c23</code> / <code>--style-source</code>）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>C23</td>
+<td>画风锁机检</td>
+<td>/ a 缺段8【STYLE】/段9【PERFORMANCE】或区间不可解析 / b 区间越界（镜头段光比/焦段/帧率掉出段8/9 区间） / c 单镜并列视觉特效类 &gt;3 / d1 交付层零人名（导演/工作室/摄影师/影片名） / d2 转译丢失（登记来源但段8 无成组参数组） / e 题材越界（打斗稿 × 打斗★0 风格；高特效 × 承载 ≤★1） / f 单镜超载（B1 一镜建立 ≥2 全身人物；B2 动作意图 &gt;2）</td>
+</tr>
+<tr>
+<td>C24</td>
+<td>禁项单点纪律</td>
+<td>/ a 禁项重复（全稿 ≥2 处禁项块：段7+前置双写、段7+「补充」变体——只保留一处，前置则删段尾） / b 禁项缺失 / c 镜行内嵌禁项重复（段7 已写、镜行又写 → 镜行只写正面结果） / d 禁项条目超限（极简四项 + ≤2 条该段特有致命伤，共 ≤6）（连前置变体也没有；前置写法【强制禁止项｜前置】放稿件最前可等价满足 C7 段7）</td>
+</tr>
+<tr>
+<td>C26</td>
+<td><strong>锚点继承门与全能参考极简 @ 门</strong>（新增 · 补 C26e 全能参考禁二次介绍外观 / C26f 随身核心道具跨段全程 @ 跟随）</td>
+<td>/ a 世界锚缺失（【画幅风格】+【场景资产】均无年代锚） / b 年代锚与正文物证冲突 / c 人物年龄锚缺失 / d 人物身份可渲染外观缺失。<strong>规则权威</strong>：剧本层 = <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/story-bible-and-ip" data-ref-id="资料-65"><code>sd-script-engine/references/story-bible-and-ip.md</code></a>《世界锚卡》+ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/episode-planning" data-ref-id="资料-59"><code>episode-planning.md</code></a>《因果与关系表》；资产层 = <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>short-drama-director/references/asset-spatial-ledger.md</code></a> §四·E 年代锚 + §角色锚点</td>
+</tr>
+<tr>
+<td>C27</td>
+<td><strong>对话戏节奏与台词密度下限</strong>（新增 · <strong>只对对话段生效</strong> · 增量主码 · 编号不重排）</td>
+<td>/ C27a 段落类型识别（空镜段 / 转场段 / 打斗段 / 独白段一律跳过；含「对话/对白/文戏/谈判/争执/争吵/商议/聊」或有 ≥2 条台词 → 判对话段；分不清则不报） / C27b 台词密度 &lt;2.0 字·秒⁻¹（15s 段 &lt;30 字） / C27c 开口次数 &lt;3 次/15s（按段长等比折算、下限 3 次） / C27d 同一说话人连续 ≥2 个完整镜行独占开口（站桩式对话） / C27x 段落类型识别跳过率 100% 元告警（段数 ≥2 且全被判非对话段时报出，防静默全绿）。<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>sd-storyboard-engine/references/shot-economy-and-acting.md</code></a> §五·七「对话戏节奏律」+ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/dialogue-speed-check" data-ref-id="资料-108"><code>references/dialogue-speed-check.md</code></a> §一·补三「台词密度下限」</td>
+</tr>
+<tr>
+<td>C28</td>
+<td><strong>台词机械化探测</strong>（新增 · <strong>只报不改</strong> · 增量主码 · 编号不重排）</td>
+<td>/ C28a 台词文本出现现代书面虚词（是否 / 因此 / 从而 / 鉴于 / 予以 / 加以 / 可否 / 何以 / 颇为 / 甚为 / 以及 / 然而 / 由于 / 进行） / C28b 对话段台词 ≥40 字且语气词数为 0（机械化最典型指纹） / C28c 单句 ≥20 字且句内无任何停顿标点。⛔ <strong>只报不改</strong>——下游铁律「台词逐字保留、不得删改」；报出即触发<strong>回阶段⑤ 过《台词拟人化过站》</strong>。<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/dialogue-naturalization" data-ref-id="资料-58"><code>sd-script-engine/references/dialogue-naturalization.md</code></a> §八（台词拟人化引擎 · 台词语感唯一权威）</td>
+</tr>
+<tr>
+<td>C29</td>
+<td><strong>资产状态偏离探测</strong>（新增 · <strong>只报不改</strong> · 增量主码 · 编号不重排 · <strong>无子码</strong>）</td>
+<td>镜行出现「脱离动词 + 名词」，该名词在【核心人物】行出现过（＝角色锁定项），且本段无偏离声明（偏离 / 以本段为准 / 覆盖角色参考图）→ WARN。<strong>病根</strong>：参考图锁定是「静态基准」、剧情需要「动态状态」，冲突且无优先级声明时模型<strong>叠加而非替换</strong>（用户实测：外卖员头盔「头上一个 + 怀里一个」双现）。<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>references/model-adapters.md</code></a> §5.0.6（资产偏离声明三件套）+ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>references/asset-spatial-ledger.md</code></a> §四·B·补（<code>CHAR_STATE</code> 人物持续状态变体）</td>
+</tr>
+<tr>
+<td>C30</td>
+<td><strong>外挂指纹与跨阶段交接探针</strong>（新增 · <code>--plugin auto|real|xuanhuan|combat|off</code> · 增量主码 · 编号不重排）</td>
+<td>/ C30a R3 玄幻外挂未生效告警：玄幻打戏稿未检出「尺度四件套（画框占比+宏观量级+参照物+人物占比）」或「三层复合元素（主体层/边缘层/表面层）」指纹 / C30b R1 真武外挂未生效告警：写实打戏稿未检出「11 环动力链发力动词（蹬/拧/转胯/送肩/沉腰…）」或「防守三态+受击物理反馈（格挡/卸力/闪避/凹陷/弓身/滑退…）」指纹 / C30c 表演档案声线锁未交接告警：对话段（M0 文字锁或 <code>--plugin</code> 强制时）【核心人物】未落 Voice 声线/音色描述 / C30d 外挂激活回执头缺失告警：<code>--plugin</code> 显式指定时稿件顶部未写 <code>激活外挂</code> / <code>已读子库</code> / <code>本段调用外挂指纹</code> 回执头。<strong>规则权威</strong>：总控 <code>SKILL.md</code> ★强制读取清单 + <code>sd-xuanhuan-engine</code> + <code>sd-real-engine</code> + <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/acting-direction" data-ref-id="资料-86"><code>acting-direction.md</code></a></td>
+</tr>
+<tr>
+<td>C31</td>
+<td><strong>全流程交付契约与权威源防糊弄门</strong>（新增 · <code>--contract</code> + （原仓校验脚本已剥离） 联动 · 增量主码 · 编号不重排）</td>
+<td>治外部 Agent「拿 P4 格式 PASSED 当全流程任务完成」与「拿简笔摘要/常识手搓替代权威源模板」：自动调用 <code>audit_contract.py</code> 核验 CT1（P0B 情绪锚点表 / P1 世界锚与人物锚 / 角色表演档案）、CT2（P2/P2.5 角色四格无脸立绘 / 场景母版+九宫格8字段 / 道具四格板权威模板指纹，拦截两三行简笔摘要）、CT3（I 锁导演卡正主槽位词核验，拦截凭常识手搓假风格短语）、CT4（P3 场面调度层 / 故事板图 CLEAN_GRID / 图形化交付清单）、CT6（P5 素材接线单 / 跨镜连续性台账）。带 <code>--contract</code> 时任一缺项即 FAIL。<strong>规则权威</strong>：总控 <code>SKILL.md</code> ★强制读取清单 + （原仓校验脚本已剥离）</td>
+</tr>
+<tr>
+<td>C32</td>
+<td><strong>画面段最低三要素</strong>（新增 · <strong>无子码</strong> · 增量主码 · 编号不重排 · 治「画面提示词没有背景描述」）</td>
+<td>镜行「画面段」（<code>台词：</code> 之前）未同时含 ② <strong>背景元素</strong>（前景/背景各 ≥1 处<strong>场景真实存在</strong>的物件或环境行为）③ <strong>光线方向</strong>（绑光源锚点）→ WARN（① 人物位置/姿态由 <code>C18f</code> + <code>C17</code> 摆位必入画管，本码不重复判）。<strong>豁免</strong>：纯空镜（写明「无人物」）/ 微距大特写（材质或光线二者其一即可）/ 模板骨架行与占位符行（<code>C32_PLACEHOLDER</code> 黑名单）。<strong>不设镜数下限</strong>——逐镜缺陷，一镜到底的单镜段同样适用。<strong>★ ③ 光线方向的继承口径（修正 · 与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0.5b「光影单一基准」对齐）</strong>：段首【场景资产】已立「时段光影」基准时，<strong>③ 由段级基准继承、镜行只写增量</strong> → 逐镜<strong>只判 ② 背景元素</strong>；段内未立基准时才逐镜要求 ②③ 齐备（判定与 C18o 同正则、同保守口径）。修正前逐镜强求光线方向，与 §5.0.5b「镜行只写增量」互锁夹杀。<strong>病根</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>shot-economy-and-acting.md</code></a> §九 早有规则却<strong>全脚本零断言</strong> → 执行者只写人物动作、背景全空，模型自配背景 = <strong>每镜背景不一致（跨镜穿帮）</strong>。<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>sd-storyboard-engine/references/shot-economy-and-acting.md</code></a> §九 画面内容约束。★ <strong>编号说明</strong>：<code>C30</code> 已用于外挂指纹探针，故本码取 <code>C32</code>（编号不重排）。<strong><code>C31</code> 为本行前置主码（交付契约门，2026-10-14）</strong></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>📌 <strong>主码口径说明（审计补丁P3 追加 C35）</strong>：<strong>C35 多人物镜未标层次</strong>（无子码 · ）——同一镜行的「画面主体」段出现 ≥2 个具名人物（<code>@人名</code>），却无「虚焦 / 前景 / 后景 / 散焦」任一 → WARN。<strong>病根（实测）</strong>：过肩镜里给两个人都写了独立动作与位置（「A 趴着探身；B 坐在她左手边低头看卷子」），模型读到两个都是主体，就把两人铺成<strong>并排</strong>——故事板里「一前一后」的过肩关系在成片里变成「两个人并肩站着」，表现为「人物位置和故事板对不上」。<strong>修法</strong>：同镜多人物必须标「清晰主体 + 虚焦陪衬」（<code>画面左前景是 @苏念 虚焦的肩背</code> / <code>@苏念 在前景清晰，@江野 在后景</code>）；<strong>陪衬者只写虚焦形态，禁写独立动作与「坐在某身旁」这类并排定位</strong>——后者等于直接给模型一个并排的坐标。</p>
+<p>📌 <strong>主码口径说明（审计补丁P5 追加 C36 · P6 修订口径）</strong>：<strong>C36 连续动作一句带过</strong>（无子码 · ）——<strong>单镜 ≥6s（长镜）<strong>的「画面主体」段出现「<code>从A摸/抚/蹭/拂/扫/划到B</code>」连续路径 → WARN；<strong>单镜 &lt;6s 不触发</strong>（SD 2.5 单镜 3~5s 物理上装不下「从A到B」的完整过程，写了也只会被压成硬切，C10 已管超时）。<strong>病根（实测）</strong>：长镜里写「从门框一路摸到窗沿」一句带过，成片上一秒手在门框、下一秒已在窗沿，中间瞬移——<strong>模型看不懂连续路径，只看终态</strong>，中间过程直接跳帧。<strong>修法</strong>：拆成带路径的离散镜（一区一镜：门框→门板→墙裙→窗台→窗沿，每落点一镜），每镜写全三件套（当前接触点 + 主动方手位 + 对手方身体反应），禁止项点名禁跳帧/禁瞬移。<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blooper-prevention-playbook" data-ref-id="资料-95"><code>short-drama-director/references/blooper-prevention-playbook.md</code></a> §一（P6 已注明适用面：长镜模型；SD 2.5 常规镜长不适用）。※ 动词表只收</strong>接触类移动动词</strong>（摸/抚/蹭/拂/扫/划），不含任何亲密动作词——本码治「连续路径被跳帧」，与题材无关；「镜头从画左移到画右」这类机位路径合法，不误伤。</p>
+<p>📌 <strong>主码口径说明（审计补丁P5 追加 C37）</strong>：<strong>C37 背景多人同动未点名</strong>（无子码 · ）——单镜「画面主体」段出现「<code>两个/N个 + 同学/男生/人/…</code>」群体词、其后 24 字内又出现群体动作词（抬手/比划/点头/起哄/同时…），且群体词与动作词之间<strong>没有具名人物</strong>、全行也无「仅X一人 / 其余静坐」类分配证据 → WARN。<strong>病根（实测）</strong>：镜4 写「@周越 与两个男生虚焦的侧影，只抬手起哄」——「只抬手」是人家的<strong>动作</strong>、不是<strong>人数</strong>，成片 12-13 秒两个男生同时比划。<strong>修法</strong>：群体动作点到人头——「仅 @周越 一人抬手起哄，另两个男生静坐不动」；一个声音 + 一个动作，其余是静。<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blooper-prevention-playbook" data-ref-id="资料-95"><code>short-drama-director/references/blooper-prevention-playbook.md</code></a> §三。※ 群体词与动作词之间出现 <code>@人名</code> 即视为动作已有主（不报）；「三个同学的脖子一起转过来」这类<strong>明写集体反应节拍</strong>的镜头不误伤（动作词表不含「一起/转过来」）。</p>
+<p>📌 <strong>主码口径说明（审计补丁P6 追加 C38）</strong>：<strong>C38 段间缺桥接声明</strong>（无子码 · ）——多段稿中，相邻两段之间（非首段）标题到围栏之间的「段缝说明」区，既无桥接词（承接/接住/接过/桥接/声音桥/反应镜/反应者/先入/时间锚/话头/递进/因果/于是/顺势/因此/所以/紧接/铃/广播/脚步/未回应/未解决/动因/动机/缘由/衔接/余韵/遗留），也无显式「硬切跳/刻意跳切」声明 → WARN。<strong>病根（实测）</strong>：多段稿每段内部都写死了，段与段之间却各生成各的——上一段话音落下，下一段主角直接空降开讲，情绪断在半空、动作没有由来（用户原话：「太跳脱了」「连个空镜都没有」「前后的关联性有点差」）。<strong>本质</strong>：段内管「这一秒发生什么」，段间接管「观众凭什么走到下一秒」——后者不写，生成端不会补。<strong>修法任选</strong>：① 段尾反应镜（场内第三者一拍：捅肘/对视/笔停在半空——最便宜的衔接，一两秒承接一整段）；② 声音先入作桥（铃/广播/脚步，下一段首镜从该声音的延续开始）；③ 时间锚（铃响/天色/来人——段间跳跃超过「即刻」时必须给）；④ 确实是刻意跳切就写明「硬切跳」。<strong>机检不拦刻意，只拦没想过</strong>。<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blooper-prevention-playbook" data-ref-id="资料-95"><code>short-drama-director/references/blooper-prevention-playbook.md</code></a> §十（段间衔接军规 · 接力棒原则/段尾三问/禁空降/反应者缓冲/声音桥梁/时间锚点）。⚠️ 本码查的是<strong>声明存在性</strong>（段缝说明写没写桥接），不是桥接质量——质量由 §十 的段尾三问人工把关；<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a> 管段缝技术参数（景别/焦段/定格），本章管内容桥接，两件事写在段缝说明同一行里。
+📌 <strong>主码口径说明（审计补丁P6.4 追加 C39）</strong>：<strong>C39 竖屏空镜冗余</strong>（无子码 · ）——稿内 <code>aspect_ratio=</code> 或【画幅风格】锁定 <strong>9:16</strong>，且某镜行标注「空镜／无人物入画／无人物出场／一个人都没有」且未标「刻意空镜／必要空镜」→ WARN。<strong>16:9 / 21:9 稿永不触发。</strong>
+<strong>病根（用户口径 · ）</strong>：「红果那种 9:16 的剧基本用不到空镜过渡，因为它节奏堆得很快；横屏这种算半精品剧，它需要意境、需要唯美。你要把这两块区分开，不然他们拿红屏做短剧的时候会发现又多了很多无意义的镜头。」→ <strong>同一条段间衔接规则不能两档通吃</strong>：空镜/留白/反应镜/意境镜是 16:9 半精品的表现手段，在 9:16 快节奏短剧里是<strong>负资产</strong>（拖节奏 → 划走）。
+<strong>修法</strong>：竖屏的段间衔接只保留<strong>内容接力</strong>（接力棒/段尾三问/禁空降，见军规 §10.1~10.3），手段换成<strong>台词钩 / 抢白 / 打断 / 矛盾升级</strong>；时间跳用台词交代（「都放学了」），不给天色空镜；确需道具空镜则标「刻意空镜」并压到 ≤1s（机检认此标记放行）。<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blooper-prevention-playbook" data-ref-id="资料-95"><code>blooper-prevention-playbook.md</code></a> §十·10.0（画幅-剧型分档表）。</p>
+<p>📌 <strong>主码口径说明（审计补丁P7 追加 C40）</strong>：<strong>C40 群像行为缺失</strong>（无子码 · <strong>条件触发 · 无全局默认值</strong>）——<strong>C25b 的正面对偶</strong>。
+<strong>病根（用户实测）</strong>：男女主对话时背景人物「呆滞、站着不动、一点反应都没有」；教室戏后排同学「像僵尸一样在那儿看着」；闹市一男一女走过，「背后的人不知道在干嘛」。
+⚠️ <strong>病根表述（严禁写错 · check_package 有档案校验）</strong>：<strong>原则层不缺</strong>——<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>blocking-direction.md</code></a> §4.2 已有「背景行为」三级（禁静止的人形立牌）、<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/acting-direction" data-ref-id="资料-86"><code>acting-direction.md</code></a> §十一 已有「群体反应成波不成排」「焦外听者非静止」，但它们<strong>全部止步于原则层</strong>，缺三件事：① <strong>投喂层无槽位</strong>（<code>（在场）</code> 明文允许无反应；站位声明四要素无「手头事务」）；② <strong>无冲突裁决</strong>（C35 禁写独立动作 / C37 示范句「其余是静」/ C20h 必写「无其他人物」三条反向规则无裁决说明 → 执行者必然选最省力那条，背景人被按死）；③ <strong>机检零断言</strong>（C25b 只禁同步词，是反面）。<strong>禁止一群人「齐动」（C25b）≠ 允许一群人「齐不动」</strong>——缺口就在这个不对称上。
+<strong>触发门（本码的生命线 · 不得写成全局默认）</strong>：</p>
+<ul>
+<li><strong>开（A/B）门</strong>：命中任一即判——<code>（在场</code> 出现 / 场景词命中公共空间词表（教室|食堂|闹市|大街|街道|广场|集市|朝堂|客栈|车站|商场|礼堂|操场|会场|酒馆|茶馆|铺子|庙会）/ 已有「手头事务」字段 / 站位声明摆位 ≥3 人；</li>
+<li><strong>关（C）门</strong>：打戏段、纯特写段、密闭双人戏、声明「四下无人」——<strong>一条群像行为都不查</strong>，只查 C40d。
+<strong>子码</strong>：<strong>C40a</strong> 裸 <code>（在场）</code>（未带 <code>·事务：</code>）→ 逐个点名 · <strong>C40b</strong> 群像镜行出现「众人/大家/围观/在旁/周围人群/路人若干」聚合词且<strong>同一镜行</strong>无事务动词 → 逐行点名 · <strong>C40c</strong> 站位声明摆位 ≥3 人而「手头事务」缺失率 ≥50% · <strong>C40d</strong> 摆位 ≥2 人却既未写 <code>无其他人物</code> 也未派任何事务（<strong>沉默</strong>）。
+<strong>修法</strong>：① <code>（在场）</code> → <code>（在场·事务：〔2~6 字〕）</code>；② 站位声明四要素升<strong>五要素</strong>（加「手头事务」）；③ 聚合词拆成「每人一件不同的事」；④ C 类段显式写 <code>除 @XX 外无其他人物</code>（复用 C20h 句式）。
+<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/crowd-behavior-direction" data-ref-id="资料-104"><code>short-drama-director/references/crowd-behavior-direction.md</code></a>（群像行为层唯一权威 · P7 新增）。
+⚠️ <strong>不得把 C40 写成全局默认</strong>：那样等于把病从「全静」搬到「全动」，两头都错——<strong>用户要的是&quot;需要时有、不需要时没有&quot;，机检必须只查开（A/B）门。</strong></li>
+</ul>
+<p>📌 <strong>主码口径说明（审计补丁P8 追加 C41）</strong>：<strong>C41 已废除旧口径残留</strong>（无子码 · ）——稿内仍在引用 V6.x 的<strong>硬性节奏约束</strong>：<code>一组 3~4 镜</code> / <code>一组 4~8 镜</code>（无条件判），或 <code>单镜 3~5s / 3~6s</code> <strong>且前后 12 字内出现约束词</strong>（约束/限制/规定/预算/上限/不得超过/必须/须/要求/控制在）→ WARN。
+<strong>病根（采纳网友 <code>check_storyboard.py</code> 判据 1，判据内容核验可用、原脚本口径全属 V6.5 已废，故只收这一条）</strong>：V6.x 把「单镜 3<del>5 秒、一组 3</del>4 镜」当硬约束，现行口径已改为「镜长由台词字数÷语速(3.5<del>6 字/秒) + 情绪节拍倒推，机检只管单镜 &gt;6s」（C10）。但历史稿、模板、网上转载的旧提示词里仍在写这两句，执行者照抄的后果是<strong>双杀</strong>：① 机械等分镜长 → C13 镜长雷同；② 为凑「一组 3</del>4 镜」把该分开的回合硬并进一镜 → C27d 站桩式对话。
+<strong>防误报（本码的生命线）</strong>：① 前后 20 字内出现 <code>已废/废止/废弃/不再/旧版/旧口径/弃用/禁写/不采用/作废/历史</code> → 视为<strong>讨论旧口径</strong>，不报（否则本包的补丁说明自己就会踩雷）；② <code>单镜 3~5s</code> 不带约束词时按<strong>描述性提及</strong>放行（「SD2.5 常规镜长 3~5s」是真实事实，不是规则）。
+<strong>修法</strong>：删掉硬约束句，改写成「本段节奏：快切/中速/长镜」的<strong>意图声明</strong>，让镜长跟着台词走。规则权威：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>sd-storyboard-engine/references/shot-economy-and-acting.md</code></a> §一 / §五·七。</p>
+<p>📌 <strong>主码口径说明（审计补丁P5 · C35/C36/C37 同址补自测）</strong>：三条判据实现在 <code>finalize_checks()</code>，而 <code>_self_test()</code> 历来只直调 <code>validate()</code>——<strong>C35 自诞生起就没有任何自测覆盖</strong>（静默失效也无人知晓，与 C26c 的 <code>@//</code> 事故同根）。P5 已补：self-test 新增直调 <code>finalize_checks</code> 的 75a<del>75f 六例（C36/C37 各正负例 + C37 误报回归 + C35 正负例），全部 PASSED。<strong>教训沉淀</strong>：凡新增在 <code>finalize_checks</code>（而非 <code>validate</code>）里的判据，<strong>必须</strong>在 self-test 里直调 <code>finalize_checks</code> 造正反例，否则等于没写机检。（P6 的 C38 同属 <code>finalize_checks</code>，已按本条教训补 76a</del>76d 四例。）</p>
+<p>📌 <strong>主码口径说明（审计补丁P2 追加 C34）</strong>：<strong>C34 引用资产但未附资产段</strong>（无子码 · ）——稿件出现 <code>@//chr/</code> / <code>@//scn/</code> / <code>@//prp/</code>（或旧写法 <code>@CHR-</code>/<code>@SCN-</code>/<code>@PRP-</code>）资产引用，但正文无任何资产提示词段（无「全图共 4 格」/「【九宫格内容分配】」/「道具设定图」），且未声明「资产另册：{文件名}」→ WARN。<strong>配套硬门</strong>：<code>audit_contract.py</code> 的 <code>feed-only</code> 不再豁免 <code>CT2-*</code>（此前 <code>CT2-CHR/SCN/PRP</code> 被整体过滤，实测「只交投喂稿」永远 PASS）——未声明另册即缺资产 → 契约 FAIL。病根：投喂稿会写完整的图号速查 + 素材接线单，<strong>所有引用都在、被引用的东西不存在</strong>；SKILL「md 正文只放两样：资产提示词 + 分镜提示词」此前无任何机检。</p>
+<p>📌 <strong>主码口径说明（审计补丁追加 C33）</strong>：<strong>C33 镜行未标注焦段</strong>（无子码 · ）——镜行头缺 <code>\d+mm</code> 焦段 → WARN；权威 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>short-drama-camera-system.md</code></a> §二「每个镜头必须标注焦段」+「景别→焦段逐级对照表」。病根：该规则只写在机位体系文件里，<strong>总控 §5 镜行范式长期没有焦段字段</strong> → 照模板写必然漏，模型自选镜头（实测「特写」被拍成 1:1 微距、正脸大特写裁掉半张脸）。</p>
+<p>📌 <strong>主码口径说明</strong>：对外报 <strong>C1~C26</strong>（<strong>编号不重排</strong>，保证既有产物与手册口径长期稳定）；**C26 锚点继承门/ C27 对话戏节奏与台词密度下限/ C28 台词机械化探测/ C29 资产状态偏离探测（无子码）/ C30 外挂指纹与跨阶段交接探针/ C31 全流程交付契约与权威源防糊弄门（无子码）/ C32 画面段最低三要素（无子码）/ C33 镜行未标注焦段（无子码）/ C34 引用资产但未附资产段（无子码）/ C35 多人物镜未标层次（无子码）/ C36 连续动作一句带过（无子码）/ C37 背景多人同动未点名（无子码）/ C38 段间缺桥接声明（无子码）/ **C39 竖屏空镜冗余（无子码 · 画幅-剧型分档：9:16 不判空镜，16:9/21:9 永不触发）/ C40 群像行为缺失（C40a~d 四个子码 · 条件触发 · C25b 的正面对偶）/ C41 已废除旧口径残留（无子码 · 带追述豁免）<strong>为增量追加主码</strong>——同属 C 系、同受 <code>validate_prompt.py</code> 校验，只是编号延续在稳定区间之后。分组仅用于组织与扩展，不作为稳定契约。</p>
+</blockquote>
+<blockquote>
+<p>C23a~f 判据细则与实拍复盘教训见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-to-prompt-protocol" data-ref-id="资料-132"><code>short-drama-director/references/style-bible/director-to-prompt-protocol.md</code></a> §六 与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-bible-spec" data-ref-id="资料-134"><code>style-bible-spec.md</code></a> §四/§五；子码逐条登记见下方「子检查码登记」表。</p>
+</blockquote>
+<h3 id="打戏激烈度-仅打戏稿-触发门见-一-combat">打戏激烈度（<strong>仅打戏稿</strong> · 触发门见 §一 <code>--combat</code>）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>C21</td>
+<td>打戏激烈度硬护栏</td>
+<td>a 位移缺失（连续 ≥3 个时间区间攻守双方均无身体位移 → 站着发光）/ b 零实体接触（全片无兵器交击·拳脚着肉·抓握·撞击 → 全程隔空对波）/ c 贴身时长不足（含接触区间<strong>并集</strong>时长 &lt; 片长 33%，15s 片 ≈5s 下限）/ d 构图未变（连续 ≥3 个区间机位签名〔景别+角度〕完全相同）</td>
+</tr>
+<tr>
+<td>C22</td>
+<td>打戏节奏与渲染负载护栏（与 C21 共用 --combat 门）</td>
+<td>/ a 上限型渲染负载过载（单镜独立动作单元超时上限） / b 一镜多任务（≥3 类动作技术） / c 镜内速度四拍缺拍（起爆顿收） / d 全身景别不足或贴脸档连续</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>C21 只对打戏稿生效</strong>（<code>--combat on|off|auto</code>，默认 auto 自动探测打戏信号词）——<strong>文戏稿不跑本组</strong>，避免误报拖垮整包机检可信度。四条均为 <strong>WARN 级</strong>。
+⚠️ <strong>C21/C22 为 WARN 参考 · 打戏档可豁免（用户裁定）</strong>：本组判据原型取自<strong>现代近身肉搏</strong>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-intensity-guardrails" data-ref-id="资料-12"><code>combat-intensity-guardrails.md</code></a> §〇、<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>combat-rhythm-and-load-guardrails.md</code></a> §〇 病根档案）。<strong>与打戏引擎本档规则冲突时以引擎为准</strong>；<strong>R1 写实（枪战/狙击/暗杀/追车/儿童向/多人轮转）</strong>、<strong>R3 玄幻（大场面档 / 术法对轰·远程档）</strong>、<strong>群战乱斗</strong> 三类场面按 <strong>豁免表放行</strong>——豁免表唯一权威 = <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>sd-combat-engine/references/combat-rhythm-and-load-guardrails.md</code></a> §七（+ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-intensity-guardrails" data-ref-id="资料-12"><code>combat-intensity-guardrails.md</code></a> §六）。<strong>豁免后仍成立的只有两条保底</strong>：不得整场零位移零接触无收束、相邻区间机位不得连排 ≥3 段相同。<strong>禁止为消 C21/C22 告警而把打戏改呆</strong>（拆招式序列 / 近景对招拉远景 / 每镜硬塞慢动作）。
+<strong>C21b 与 C21c 互斥</strong>：全片无接触时报 b（并说明对波的两处合法用法）；有接触但占比不足时报 c。
+<strong>规则权威</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-intensity-guardrails" data-ref-id="资料-12"><code>sd-combat-engine/references/combat-intensity-guardrails.md</code></a> §二。
+<strong>另四条（④ 禁止摆拍动词 / ⑤ 抽掉特效纯动作自检 / ⑥ 隔空对波定位 / ⑦【快】拍占比下限）为 AI 语义自检项，脚本不判</strong>——§二·⑥ 已明确&quot;隔空对波&quot;仅允许用在①高潮大招释放瞬间（1<del>2s）②短暂反制（≤0.5s 且紧接贴身）两处。
+⚠️ <strong>解析口径提示（<code>◑15</code> 升级）</strong>：总控 <code>TIME_RE</code>（C1</del>C3 及全套镜级判据用）与 C21 的 <code>COMBAT_RANGE_RE</code>、<code>gate_check.py</code>、<code>build_board_lite.py</code> <strong>现已全面打通三种时码形态</strong>——<code>00:00-00:04</code>（冒号时码）/ <code>0s-3s</code>（英文秒）/ <code>0-3秒</code>（中文整数秒，带行首或括号守卫 + <code>秒</code> 字紧写判别，防散文误判），并兼容 <code>[镜头1] 0-3秒</code>（镜号在前）与 <code>0-3秒 [镜头1]</code>（时码在前）两种语序，详见 §八。</p>
+</blockquote>
+<h3 id="子检查码登记-补登-治-脚本有-手册无">子检查码登记（补登 · 治「脚本有、手册无」）</h3>
+<blockquote>
+<p><strong>病因</strong>：<code>validate_prompt.py</code> 对 C16/C18/C19/C20 的子判据<strong>逐条报码</strong>（报出的是 <code>C19a</code>、<code>C20c</code> 这样的码），但上表此前只用「a 裸禁令词污染」这类<strong>自然语言</strong>描述，<strong>未登记可检索的子码 token</strong>——按手册逐条核查时会<strong>整片漏掉这 16 项</strong>（C16a<del>d / C17b / C18b</del>e / C19a<del>e / C20c</del>d）。
+子码在下方<strong>显式登记</strong>；<code>check_package.py</code> <strong>㉛ 域</strong>断言「<strong>脚本实现的 C 码 ⊆ 本表登记的 C 码</strong>」——<strong>任一侧新增子码而另一侧未同步，打包即 FAIL</strong>。总控 <code>SKILL.md</code> §三·机检维度分组同步列出同一份清单。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>子码</th>
+<th>判据（一句话）</th>
+<th>级别</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>C6b</strong></td>
+<td>画幅自相矛盾／不一致（<code>aspect_ratio=</code> 字段互斥多值 / 字段值与【画幅风格】声明不符 / 与任务锁 <code>--aspect</code> 不符 → <strong>FAIL</strong>）；构图词越界（16:9·21:9 稿写竖屏构图词、9:16 稿写横屏构图词 → WARN）※2026-10-10 六维审计并入 · P2-A</td>
+<td>FAIL／WARN</td>
+</tr>
+<tr>
+<td><strong>C7c</strong></td>
+<td><strong>站位人物账解析失效（元检查）</strong>——【站位声明】里一个人名都解析不出（规范为 <code>@人名（画面位置 · …）</code>）→ <strong>FAIL</strong>（C17 摆位必入画／C17b 关系镜／C17c 背景锚点／C17d 跨段站位漂移／C19c 首镜主体优先 <strong>五条判据全部未生效，本次 PASS 不可信</strong>）；解析为空但<strong>宽松兜底解析成功</strong>（写成 <code>A（…）</code> 漏 <code>@</code>）→ <strong>WARN</strong>（人物账判据仍生效，但请补 <code>@</code>）。治「检查器静默失效仍报绿灯」；2026-10-11 用户实稿复核实测并入（两份「修表铺」稿站位声明均漏 <code>@</code>，五条人物账判据静默归零而脚本照打 PASSED）</td>
+<td><strong>FAIL</strong>／WARN</td>
+</tr>
+<tr>
+<td><strong>C7b</strong></td>
+<td><strong>镜行解析失效（元检查）</strong>——时间轴行存在但无一能解析出镜行头「<code>[镜头N]</code> 景别 · 视角 · 运镜」→ <strong>FAIL</strong>（镜级判据 C18g~l／C13／C11b／C2 全部未生效，本次 PASS 不可信）；解析率 &lt;60% → WARN。治「检查器静默失效仍报绿灯」；镜号识别已放宽至半角 <code>[镜头N]</code>／全角 <code>【镜头N】</code>／无括号 <code>镜头N</code> 三种。※2026-10-11 第三方审计复核实测并入：全角镜号曾致整套镜级检查静默归零而脚本照打 PASSED</td>
+<td><strong>FAIL</strong>／WARN</td>
+</tr>
+<tr>
+<td><strong>C11b</strong></td>
+<td>段末镜未写定格（末帧可截性缺失：末镜行内须写「末 0.5s 全体人物保持姿态与站位、动作完全稳停定格（12 帧无运动模糊）」；前置 0.5 秒为<strong>收束窗</strong>〔软：运动收束〕；空镜结尾豁免。<strong>2026-10-12 用户裁定改为「末 0.5s 稳停定格（兼容 0.3–1s 裁切）」</strong>——整秒静止 = 24 帧任选、截帧必然锐利；该秒在剪辑时整秒剪除，不进成片。<strong>★2026-10-18 修：<code>硬切</code> 已移出定格词表 <code>TAIL_FREEZE_WORDS</code>，另立 <code>SEAM_MARGIN_WORDS</code> 豁免词表</strong>——末镜含「接口余量 / 硬切」即按 <strong>D锁①换机位硬切</strong>执行，②<strong>法定不写末 0.5s 稳停定格</strong>（保留 0.5 秒运动供剪辑吃转场），本项豁免。旧版双向误判：②末镜写「硬切」→ 假 PASS（撞进定格词表其实没定格）；②末镜只写「接口余量」→ 假 FAIL（合法②稿被报警退回改写①）。见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a> §四·甲）※2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a> §二</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C12b</strong></td>
+<td>跨项目污染（占位语「某角色 / 待补充 / 待定 / TBD / TODO / 占位符 / 示例角色」、样例残留、调色板默认词「△0.0 / palette 默认」进了投喂正文）※2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>quality-gate-review.md</code></a> §一·补</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C16a</strong></td>
+<td>有台词镜行<strong>画面段</strong>出现声音词（声音词错位进画面段）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C16b</strong></td>
+<td>有台词镜行未按 <code>【角色（语气）："…"】</code> 写语气位，占比 &gt;50%</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C16c</strong></td>
+<td>语气位用<strong>空泛结果词</strong>（开心 / 难过 / 愤怒）而非可执行的语气四维描述</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C16d</strong></td>
+<td>道具动作与语气冲突（宣判 / 强情绪语气位配「把玩 / 摩挲」等闲适动作）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C17b</strong></td>
+<td>长对白段关系镜缺失（含台词镜 ≥6 且摆位 ≥2 人时，全段既无过肩反打、也无同框关系镜 → 两人各自念稿）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C17c</strong></td>
+<td>站位声明缺背景锚点（某人未绑「身后 / 背后 / 侧后 / 后方 / 背靠 + 背景物」——站位连续性靠<strong>人物相对背景不动</strong>，非画面坐标；跨段不得变位／消失／增生／改比例）※2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a> §二 背景锚点锁</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C17d</strong></td>
+<td>跨段站位漂移（同名人物在相邻两段【站位声明】中位置或背景锚点发生变化，且该人未在后段【位移】行写明移动——<strong>法则 20·③「相邻段没写移动的人位置不得改变」的机器载体</strong>，逐段比对）※2026-10-10 六维审计并入 · P2-B</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C17e</strong></td>
+<td><strong>人数变化未交代</strong>（相邻两段【核心人物】名单比对：<strong>后段出现前段没有的新具名人物</strong>，且该段全文无 <strong>①画内入画 / ②画外先声 / ③空镜转场 / ④末镜行句尾过渡</strong> 任一过渡类词〔入画 / 走进 / 进门 / 跨门槛 / 推门 / 从外 / 声先入 / 传来 / 空镜 / 转场〕→ WARN，点到人名）——<strong>法则 20·②b「新面孔首现要交代」的机器载体</strong>；<code>（在场）</code>静默人物与段间时间跳有天然误报，<strong>WARN 参考级、人工复核</strong>。逐段比对口径同 C17d（单文件模式不触发）；规程见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a> §四·补二「段缝人物进出场律」 ※2026-10-13 用户实测并入（段1 两人 → 段2 四人围桌无过渡）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C17f</strong></td>
+<td><strong>单一方位权威</strong>（段首【站位声明】已明确摆位（画面左/右）的角色，其名字在某镜行 ~14 字窗口内又出现画面方位词〔画面左/右/左前/右后…〕→ WARN）——<strong>治「东一个西一个、突然出现在身后」</strong>：段首锁&quot;画面左&quot;、镜行又写&quot;画面右&quot;＝喂矛盾左右指令。镜行只写位移增量 + 依托物，禁重复绝对画面左右（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0 单一方位权威）。只查段首已摆位角色（新入画者首次给方位不拦）、只认&quot;画面左/右&quot;全词（避开&quot;左侧招牌&quot;等光源方向），<strong>WARN 参考级</strong>。※2026-10-15 用户实测并入</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18a</strong></td>
+<td>段首镜无站位人名且未声明空镜（渲染出空场景）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18b</strong></td>
+<td>姿态回退（已坐起又躺回，且无交代）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18c</strong></td>
+<td>视线黏道具（把玩道具说话，未写视线对象）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18d</strong></td>
+<td>景别冲突（特写承载空间级事件）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18e</strong></td>
+<td>反光道具镜行的光效声明（应零光效描写，只写材质本色）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18f</strong></td>
+<td>景别与表演幅度越界（<strong>特写</strong>承载胸部以下身体「胸／腰／腹／臀／腿／膝／脚／鞋／下半身／全身」，或<strong>近景／中近景</strong>承载「全身／完整站位／整个人」——景别只能写它装得下的东西）。<strong>发力链豁免</strong>：命中词紧前 4 字为发力动词（拧／蹬／转／挺／沉／送／折／弓／弹…）时不算越界——「拧腰／蹬地／送肩」是动作链不是构图越界（修复，官方示例曾连报 2 条假告警）※2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>short-drama-camera-system.md</code></a> §一</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18g</strong></td>
+<td>镜行未标注运镜（镜行头「<code>[镜头N] 景别 · 视角 · 运镜。</code>」缺运镜词——§四「每个镜头必须标注运镜方式」）。运镜词表含<strong>方向+摇/移复合词</strong>：平摇／横摇／直摇／摇摄／纵摇／跟摇／侧移／斜移／前移／后移／推移／拉升／跟随（补全，此前「快速平摇」被漏认）；<strong>定格族</strong>：命中瞬间定格／命中定格／定格／定镜／定镜收束／凝固／凝住／定住／顿帧／Hit-Stop／微停顿（<strong>★2026-10-16 补 · 独立成族「定格」、不并入「固定」</strong>——<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/camera-specs-15rules" data-ref-id="资料-96"><code>camera-specs-15rules.md</code></a> §二 五要素把「命中瞬间定格（Hit-Stop 微停顿，1~2 帧）」列为法定运镜槽，原词表只收&quot;运动类&quot;技法 → 照文档写必被误报；独立成族可避免污染 C18j 固定配额）；及 <strong>环移／甩摇／Whip Pan／SPIN／TILT-up／TILT-down／轨迹跟焦／焦点纵深拉移／弹性后弹</strong>（同批&quot;文档法定词 × 词表&quot;反向核对补录）※2026-10-10 六维审计并入 · P0-B 运镜门</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18h</strong></td>
+<td>一镜多主运镜（单镜并列 &gt;2 种运镜族，读作运镜指令冲突）※P0-B</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18i</strong></td>
+<td>无动机运镜（无动机／毫无动机／没有动机／无理由晃动／乱晃／胡乱晃动／随机甩／胡乱甩／疯狂甩动／乱切——§四「禁无理由晃动」）※P0-B</td>
+<td><strong>FAIL</strong></td>
+</tr>
+<tr>
+<td><strong>C18j</strong></td>
+<td>固定镜头过量（纯固定占比 &gt;10%〔镜数≥6 时〕，或连续 ≥3 镜全固定——§四 固定镜硬性上限 10% + 禁连排）※P0-B</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18k</strong></td>
+<td>运镜单调（连续 ≥3 镜同族，或段内〔镜数≥6〕运镜族覆盖 &lt;4——§四 运镜变化铁律）※P0-B</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18l</strong></td>
+<td>重技法名额超限（滑动变焦≤1 · 环绕/弧形≤3 · Snorricam≤1 · 鱼眼≤2 · 荷兰角≤1 · 升降≤2 · 摇臂≤2 · POV≤3 · 手持剧烈晃动≤3 段——§四 重技法频率上限表；全稿型超全稿、段型超覆盖段数）※P0-B</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18m</strong></td>
+<td><strong>段缝景别落差</strong>（相邻两段「前段末镜<strong>终点</strong>景别 → 后段首镜<strong>起点</strong>景别」〔景别阶梯 9 级：大远景/远景/全景/中全景/中景/中近景/近景/特写/大特写〕——<strong>末镜做了收束动作〔后拉/拉远/推近…至 X〕的：要求同档〔落差 0〕，反向收紧 ≥1 级即 WARN</strong>；<strong>未做收束的：要求 ≤1 级，≥2 级即 WARN</strong>；且末镜行与首镜行内都无过渡手段〔遮挡/甩镜/运动模糊/叠化/黑场〕。原理：<strong>尾帧截图即下段首帧参考图，画面必须逐档咬合</strong>——尤治「末镜拉全景收束后又切回中景」。<strong>同档 ≠ 整段同档</strong>：下段只有首帧那一格受约束，段内可自由推进）※2026-10-11 并入 · 当日二次确权 · 规则权威 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a> §四·补 段缝景别承接律</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18n</strong></td>
+<td><strong>人物特写占比</strong>（全篇「人物特写」÷ 全部镜行须落在 <strong>25%~40%</strong>——<strong>含人体局部肢体</strong>〔手／拳／肩背等〕，<strong>仅纯物件特写</strong>〔道具／器物／环境物件：榜文／旗面／街灯／马具…〕<strong>不计入配额</strong>；低于 25% ＝ 该给的特写没给〔情绪落不了地〕，高于 40% ＝ 滥用〔人脸廉价化〕；镜数 &lt;6 不判。判据：镜行头景别命中特写／大特写，且镜行内有人物锚点〔<code>@人名</code> / <code>@CHR-</code>〕或人体部位词 → 计入人物特写；两者皆无 → 判物件特写，剔除）※2026-10-13 新增 · <strong>项目体检修复</strong>〔硬指标此前只有规则、没有断言：某项目 72 镜人物特写仅 19.4% 而机检 PASSED〕· 规则权威 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>sd-storyboard-engine/references/short-drama-camera-system.md</code></a> §一·4 特写使用铁律与场景清单</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18o</strong></td>
+<td><strong>时段光影基准在段</strong>（整段既无【场景资产】「时段光影」基准、镜行也无任何光影词〔主光/侧光/逆光/顶光/底光/轮廓光/眼神光/硬光/柔光/冷暖/暖金/冷蓝/色温/天光/霓虹/钨丝/丁达尔/光斑/光影/补色…〕→ WARN）——<strong>治「AI 光不知从哪打」</strong>：时段光影立【场景资产】为唯一基准源（主光方向·光质·光色冷暖·天空/时段·暗部补色），镜行只写增量/特写眼神光。保守判据：段内任一处光影信号即放行（宁漏勿误）。反光道具禁光效、禁&quot;光比 X:1&quot;参数 ※2026-10-15 用户投产实测并入 · 规则权威 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0.5b</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C18p</strong></td>
+<td><strong>景别占比越界</strong>（按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>short-drama-camera-system.md</code></a> §一「景别占比预算表」六组归并〔远/全/中/中近/近/特〕判占比，<strong>文戏档 / 打戏档分列</strong>〔打戏档按 ≥3 个打斗词命中识别〕；<strong>文戏「特」档交 C18n 独管</strong>〔防双报〕；<strong>镜数 &lt;10 不判</strong>、期望镜数 &lt;1 的档跳过、偏差 &lt;5pp 不报〔防噪声〕；区间为起步基准·推演值 → WARN）——<strong>治「景别维度只有特写一个区间」</strong>（粉丝反馈并入）。★ <strong>编号说明</strong>：<code>C18o</code> 已用于「时段光影基准在段」，故本码取 <code>C18p</code>（编号不重排）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C19a</strong></td>
+<td>裸禁令词污染（「不发光 / 面无笑意」等否定式写法留在正文）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C19b</strong></td>
+<td>光路触发器（道具「举向灯 / 举向光」）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C19c</strong></td>
+<td>首镜主体优先缺失（段镜 1 以环境开头，人物在后）。<strong>群体主语算主体</strong>：首分句以「两人／二人／双方／对阵／对峙／缠斗／交手／对打／搏斗」开头不算环境前置——打戏开场惯用群体主语（修复）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C19d</strong></td>
+<td>具象光源映射污染（「映出」+ 火苗 / 灯火同现）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C19e</strong></td>
+<td>【强制禁止项】栏目纪律违规（正向执行指令或裸禁令词混入该栏）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C20a</strong></td>
+<td>首镜并列主体 / 同框句式（「X 与 Y 同框」→ 渲染两张脸）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C20b</strong></td>
+<td>悬空指示代词（「这只手 / 那张脸」无归属定语）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C20c</strong></td>
+<td>抽象形态形容（成线 / 成串 / 如注 / 轻蜷，未改可命名具象形态）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C20d</strong></td>
+<td>道具光效描写（反光道具与光斑 / 受光 / 照射共现，或贴近光源）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C20e</strong></td>
+<td>过肩镜头左右前景写反或未写前景（<code>后肩过左肩</code>→画面<strong>右</strong>前景 · <code>后肩过右肩</code>→画面<strong>左</strong>前景 · <code>前肩过左前肩</code>→画面<strong>左</strong>前景 · <code>前肩过右前肩</code>→画面<strong>右</strong>前景——左右写反会让模型把肩膀挡在错位置、前后景人物颠倒）※2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/short-drama-camera-system" data-ref-id="资料-71"><code>short-drama-camera-system.md</code></a> §三</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C21a</strong></td>
+<td>位移缺失（连续 ≥3 个时间区间攻守双方均无身体位移 → 站着发光，不是打斗）※打戏稿专属</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C21b</strong></td>
+<td>零实体接触（全片无兵器交击 / 拳脚着肉 / 抓握 / 撞击 → 全程隔空对波）※打戏稿专属</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C21c</strong></td>
+<td>贴身时长不足（含接触区间并集时长 &lt; 片长 33%）※打戏稿专属</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C21d</strong></td>
+<td>构图未变（连续 ≥3 个区间机位签名〔景别+角度〕完全相同）※打戏稿专属</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C22a</strong></td>
+<td><strong>★上限型</strong> 渲染负载过载（单镜独立动作单元 IAU 数 &gt; 按时长的上限；3s 镜 ≤2 个）※打戏稿专属</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C22b</strong></td>
+<td>一镜多任务（单镜覆盖 ≥3 类动作技术 → 违反铁律0 第1步「一镜一主任务，不贪多」）※打戏稿专属</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C22c</strong></td>
+<td>镜内速度四拍缺拍（逐镜查『起(慢)→爆(快)→顿(停)→收(慢)』；<strong>顿拍=命中瞬间定住 2~3 帧</strong>，缺失则再多动作也读作「在乱动」）※打戏稿专属</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C22d</strong></td>
+<td>全身景别不足（全身档 &lt; 半数镜）或贴脸档连续 &gt;2 镜（看不见重心与位移幅度）※打戏稿专属</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C23a</strong></td>
+<td>缺段8【STYLE｜视觉风格·全片锁死】/ 段9【PERFORMANCE｜表演与动作·全片锁死】，或段8 无可解析「光比/镜头」区间、出现「适度的光比」类模糊表述 ※画风锁稿专属</td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td><strong>C23b</strong></td>
+<td>区间越界（镜头段光比/焦段/帧率取值掉出段8/9 声明区间——镜头取值必须落在段8 笼子内）※画风锁稿专属</td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td><strong>C23c</strong></td>
+<td>单镜并列视觉特效类 &gt;3（体积光/雾/尘/炫光/暗角/色散/焦散/流体/电弧…渲染负载超支）※画风锁稿专属</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C23d1</strong></td>
+<td>交付层零人名（全稿出现导演/工作室/摄影师/影片名——选项层名字不进交付层，只写参数组）※画风锁稿专属</td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td><strong>C23d2</strong></td>
+<td>转译丢失（STYLE_BIBLE 记了来源风格，但段8 未落到成组参数组：参数维度 &lt;4/9 · 无数值区间 · 特征词 &lt;5——只写「电影感画风」不算转译）※登记来源时</td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td><strong>C23e</strong></td>
+<td>题材越界（稿含打斗信号但来源风格打斗承载 ★0；或声明高特效但承载 ≤★1——风格×题材匹配的唯一机检道）※登记来源时</td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td><strong>C23f</strong></td>
+<td>单镜超载（<strong>f-B1</strong> 一镜建立 ≥2 全身人物〔入画/交接语义；显式互动或单人声明放行〕；<strong>f-B2</strong> 单镜动作意图 &gt;2〔位移/换位/环境崩裂一并计入〕——10 秒实拍复盘病机检化）※画风锁稿专属</td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td><strong>C24a</strong></td>
+<td>禁项重复（全稿 ≥2 处禁项块：段7【强制禁止项】+ 前置【强制禁止项｜前置】双写，或段7 + 「【强制禁止项补充】」类变体——<strong>禁项单点纪律：调在前面，后面就不要</strong>，双写=模型读到两份规则、后一份近似噪声）</td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td><strong>C24b</strong></td>
+<td>禁项缺失（连前置变体也没有——与 C7 缺段7 互补：C7 管结构命名，C24 管禁项存在性）</td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td><strong>C24c</strong></td>
+<td><strong>镜行内嵌禁项</strong>：非段7 的镜行「画面主体」段出现 <code>禁X</code>（如「（禁转身）」「（禁横穿教室）」）→ WARN。段7 已写过禁令，镜行只该写<strong>正面的画面结果</strong>；重复的禁项会被模型当成画面内容读，抢正面描述的权重（用户实测：「后面放了禁止项，前面就不要放了」）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C24d</strong></td>
+<td><strong>禁项条目超限</strong>：段7 单行 <code>禁X</code> 条目 &gt; 6 → WARN。权威口径「极简四项（字幕/水印/背景音乐/旁白）+ ≤2 条该段特有致命伤」；长清单每条都在稀释真正的致命伤，能靠正面描述写死的（服装状态/姿态/位移）不塞禁项（model-adapters.md「禁项极简 · 禁再加长清单」）</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C25a</strong></td>
+<td>画面段抽象神态结果词（表情平静 / 神色复杂 / 面露… / 眼神凌厉 / 面无表情 / 神情凝重等——写成「什么状态」而非「哪块肌肉在动」）※全稿适用</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C25b</strong></td>
+<td>群演反应同步词（众人同时 / 齐声 / 异口同声 / 整齐划一 / 不约而同——群体反应须成「波」不成「排」）※全稿适用</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C25c</strong></td>
+<td>AIGC 假表演词（突然瞪眼 / 机械微笑 / 大幅点头 / 频繁摇头 / 五官同时用力 / 假哭 / 眼神乱飘 / 傻笑 / 无意义甩头 / 舞台剧式 / 张嘴瞪眼 / 默认爆哭 / 默认吼——出现即视为该镜行需重写，改为具体可见的肌肉动作与呼吸）※2026-10-10 并入 · 见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>sd-storyboard-engine/references/shot-economy-and-acting.md</code></a> §六·补</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C26a</strong></td>
+<td><strong>世界锚缺失</strong>——【画幅风格】与【场景资产】两处均无年代锚（年份 / 朝代 / 技术时代：2035年、民国、近未来、赛博朋克…）→ 模型回落默认年代。※2026-10-12 新增 · 粉丝实测：「明确 2035 年南京…出来的是 80 年代的破街烂车」</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C26b</strong></td>
+<td><strong>年代锚与正文物证冲突</strong>——声明未来/现代年代却出现旧时代元素（马车 / 青砖 / 煤油灯 / 旗袍 / 竹简…），或声明古代/近代却出现现代元素（玻璃幕墙 / 电线杆 / 运动鞋 / 智能手机 / 二维码…）＝ 锚点没传下去。※2026-10-12 新增</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C26c</strong></td>
+<td><strong>人物年龄锚缺失</strong>——【核心人物】条目无年龄段（<code>28~32岁</code> / <code>青年</code> / <code>中年</code>…）→ 模型自填年龄、跨镜漂移。※2026-10-12 新增 · 粉丝实测：「人物年龄、人物身材比例都卡不到」</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td><strong>C26d</strong></td>
+<td><strong>人物身份可渲染外观缺失</strong>——【核心人物】条目只有姓名与身份词、无任何可画的外观要素（服装形制 / 职业标识物 / 气质体态…）→ 模型给泛化人像。※2026-10-12 新增 · 粉丝实测：「外卖员出来像协警，和外卖员的特征没有关系」</td>
+<td>WARN</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>⚠️ <strong>非投喂稿件早退（exit 3 · 新增）</strong>：机检只校验 <strong>P4 产出的投喂稿</strong>。
+把规则库文档（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/WIKI_INDEX" data-ref-id="资料-1"><code>references/*.md</code></a>）、README/CHANGELOG、项目看板或含反例的说明文档喂给机检时，
+必报出 <code>C4 字数超预算 / C6 缺画幅 / C7 七段式缺栏 / C24b 缺禁项块</code> 一串 FAIL——<strong>这些 FAIL 与文档里的
+反例内容无关</strong>，纯粹是&quot;规则文件不是七段式稿件&quot;的错配（实测删光反例也照样超字数）。
+故新增形态预检：<strong>无「时间轴镜行 / 七段式栏≥6」二者其一 → 拒绝跑判据并打印指引，exit 3</strong>。
+安全性已实测：以整段七段式稿件为输入时，判定为稿件<strong>零漏杀</strong>（P14 起包内不再随附示例稿，该项由 <code>--self-test</code> 内建语料承担回归）。</p>
+</blockquote>
+<blockquote>
+<p><strong>子码计数唯一口径</strong>：以下机器可读清单即唯一权威（<code>check_package.py</code> ㊾ 断言其条数 == 声明的子码总数，且与脚本实现双向集合相等）。
+<strong>不要手工维护第二份带数字的枚举</strong>——2026-10-14 曾因 C26 由 a<del>d 扩到 a</del>g 时只改枚举、忘改总数，造成「自称 68 / 实际 71 / 脚本 94」三方打架而无人拦下。</p>
+</blockquote>
+&lt;!-- SUBCODE-Registry:START（唯一计数口径 · 勿手改 · 改码后由 check_package.py ㊾ 校验）--&gt;
+<p>C1b C2d C6b C7b C7c C11b C12b C16a C16b C16c C16d C17b C17c C17d C17e C17f C18a C18b C18c C18d C18e C18f C18g C18h C18i C18j C18k C18l C18m C18n C18o C18p C19a C19b C19c C19d C19e C20a C20b C20c C20d C20e C20f C20g C20h C20i C20j C20k C20l C20m C21a C21b C21c C21d C22a C22b C22c C22d C23a C23b C23c C23d1 C23d2 C23e C23f C24a C24b C24c C24d C25a C25b C25c C25d C25e C26a C26b C26c C26d C26e C26f C26g C27a C27b C27c C27d C27x C28a C28b C28c C30a C30b C30c C30d C30e C30f C30g C30i C30j C30k C30l C40a C40b C40c C40d</p>
+&lt;!-- SUBCODE-Registry:END --&gt;<blockquote>
+<p>登记口径与脚本实现一一对应（共 <strong>104 个子码</strong>，权威清单见上方 <code>SUBCODE-Registry</code> 块）：
+分布 = <strong>C1b</strong> · <strong>C2d</strong> · <strong>C6b</strong> · <strong>C7b / C7c</strong> · <strong>C11b</strong> · <strong>C12b</strong> · C16a<del>d · C17b</del>e · <strong>C18a~p</strong> · C19a<del>e · **C20a</del>m** · C21a<del>d · C22a</del>d · <strong>C23a~f（含 C23d1 / C23d2）</strong> · C24a/b · <strong>C25a~e</strong> · <strong>C26a~g</strong> · C27a<del>d / C27x〔x 为&quot;解析失败&quot;元告警〕 · C28a</del>c · <strong>C30a<del>g 与 C30i</del>l</strong>（h 位留空未启用）。
+⚠️ 本行只作<strong>人类可读分布说明</strong>，不含任何加总运算——<strong>数字只认上方清单条数与本行「99」</strong>，两者不等即 <code>check_package.py</code> 报 FAIL。
+<strong>C21a~d 为打戏稿专属</strong>：由 <code>--combat</code> 触发门控制（默认 auto，文戏稿不参与），故不参与&quot;文戏稿门禁&quot;统计。
+<strong>C22a~d 同为打戏稿专属</strong>，共用 <code>--combat</code> 触发门。⚠️ <strong>机检 PASSED ≠ 出片好看</strong>：一份稿机检 <code>PASSED / 0 error / 0 warning</code>，出片仍是「呆滞·像小孩打架」（实拍逐帧复盘）。故 C22 补上<strong>上限型 + 镜内节奏 + 全身景别</strong>三个此前无人管的维度。
+⚠️ <strong>C22 为 WARN 参考 · 按档放行</strong>：C22a<del>d 的量化口径来自<strong>单样本</strong>（一次 UE5.5 · 15s · 单场一对一对拆稿），<strong>不外推为全戏型法规</strong>；R1 机枪对招/连招段、枪战/暗杀/追车、R3 大场面/对轰、群战乱斗按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>combat-rhythm-and-load-guardrails.md</code></a> §七 豁免。<strong>出稿时先判档、再决定是否采纳告警</strong>，豁免理由写进《改动复验报告》。
+**C23a</del>f 为画风锁稿专属**：由 <code>--c23</code> 触发门控制（默认 auto——行首段标记或 <code>--style-source</code> 即启用，旧稿不追溯）。规则权威在总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-to-prompt-protocol" data-ref-id="资料-132"><code>short-drama-director/references/style-bible/director-to-prompt-protocol.md</code></a> §六；实拍复盘教训（C23f-B1「丢角色」/ B2「动作过载」）见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-bible-spec" data-ref-id="资料-134"><code>short-drama-director/references/style-bible/style-bible-spec.md</code></a> §五。</p>
+</blockquote>
+<h2 id="三-p0p2-门禁与机检的先后关系">三、P0~P2 门禁与机检的先后关系</h2>
+<p>出稿按以下顺序双门联审，<strong>两门都过才交付</strong>：</p>
+<pre><code>第 1 门（语义门禁，AI 审）：总控 short-drama-director/references/quality-gate-review.md P0~P2
+    P0 致命缺陷（阻断交付）：单组超模型契约上限（2.5&gt;30s / 2.0&gt;15s） / 篡改台词 / 五官服装漂移 / 严重跳轴 / 混入代码乱码 / **锚点无对应物**（按素材形态：M0 文字档案 / M1 已登记图号 / M2 已锁定资产图）/ **虚假核验断言**（非 M2 却称&quot;已与资产图册一致&quot;）
+    P1 结构缺陷（自动修复）：光污染对波 / 镜长雷同 / 光源无源 / OS 声画分离 / 空镜替代冲突戏 …
+    P2 审美缺陷（优化建议）：无任务空镜 / 空泛形容词 / 声音层次不清 / VO·OS 超配额…
+    ↓ 通过后
+第 2 门（结构机检，脚本兜底）：validate_prompt.py --model 2.5|2.0
+    FAIL 清零 → 交付；有 FAIL → 修复 → 重跑（两门都要重跑，见下方改动复验铁律）
+</code></pre>
+<ul>
+<li>先语义后机检：语义门禁拦截脚本测不了的创作缺陷，机检兜底拦结构回退；机检 PASS 不等于语义 PASS，反之亦然。</li>
+<li><strong>改动复验铁律</strong>：改稿禁止只复验改动处，必须跑总控三步闭环——① 局部验证（改动处自检）→ ② 联动冲突检查（伏笔/角色/信息量/因果/资产锚点/时长/画幅七项交叉扫描）→ ③ 全量审核（整片重跑 P0~P2 + 机检）；修改类交付物文末必须附《改动复验报告》（改动清单+联动结论+全量结论），未附 = 禁止交付。</li>
+</ul>
+<p><strong>质检问题条目必填字段（每项一条，缺项视为报告无效）</strong>：<code>issue_id</code>、证据路径/ID、影响、责任阶段（路由到哪个子技能）、最小返修范围、<strong>需重验的下游</strong>、对应的门禁项（P0/P1/P2 或 C?/H?）。</p>
+<p><strong>放行结论只允许三值</strong>：<code>PASS</code> / <code>PASS_WITH_MINOR_RISKS</code> / <code>FAIL_RETURN_TO_STAGE</code>；只有 <code>PASS</code> 或用户明确接受的 <code>PASS_WITH_MINOR_RISKS</code> 才可进入实际生成。<strong>结构校验通过一律不得写成「成片已通过」。</strong></p>
+<h2 id="四-checkpackage-py-包自检">四、check_package.py 包自检</h2>
+<p>位于总控 （原仓校验脚本已剥离），是<strong>技能包级</strong>自检（区别于稿件级 validate_prompt.py），检查：SKILL frontmatter、references 规则库完整性、模型支持口径、七段式唯一命名、机检脚本挂线、版本一致性等静态结构。增补 ⑲ 组套装完整性检查（5 子技能存在性 + frontmatter 规范）；㉗~㉘ 组（㉗ 方言外挂 / ㉘ 打斗规程吸收）；㉚ / ㉛ 组（<strong>㉚ 三份出图模板完整性</strong>——九宫格 / 立绘 / 道具，<strong>㉛ 机检 C 码一致性</strong>——<code>validate_prompt.py</code> 实现的 C 系码 ⊆ 本手册登记的 C 系码）；<strong>㉜ 组</strong>（<strong>打戏护栏域</strong>：两份打戏新库存在性 + 关键条款 + <strong>C21 三处互锁</strong>——引擎声明 ↔ <code>validate_prompt.py</code> 实现 ↔ 本手册登记）；<strong>㊵ 组</strong>（新增能力「规则化」四互锁：SHOT_TEXT / 剧情分镜格 / M1 出图三件套）；<strong>㊶ 组</strong>（<strong>角色资产板图面纪律四互锁</strong>——立绘模板 §七 ↔ <code>sd-asset-engine/SKILL.md</code> ↔ 总控 4View 块 ↔ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a> §4.4；含四条防回归断言：「旧 65%-75% 中景口径须清零」「旧『无头』口径须清零」「旧『Voice 入图三件套』须清零」「旧『膝盖以下至鞋』图格口径须清零」；另含<strong>音色口径互锁三条</strong>（2026-10-10 第四轮修正 / <strong>2026-10-12 第五轮口径同步</strong>）：① 模板音色为「<strong>必须入图 · 渲染于图底部</strong>」（图底文字 = <strong>≤8 词音色速览标签</strong>），旧「禁止入图」写法须清零；② 模板 §七 明确「<strong>图底音色速览标签 = 唯一入图文字</strong>」且 §7.10 保留该指令句；③ 总控 §二 ★条含「<strong>图底音色速览标签必须入图</strong>」+「第四轮修正」；<strong>另含声纹锚互锁四条</strong>（<strong>2026-10-12 第五轮 · B 方案</strong>）：① 立绘模板底部细节条 = <strong>声纹波形（非文字图形 · 不占入图文字名额）＋ ≤8 词英文速览标签</strong>，完整版 Voice Description 转纯文本<strong>不进图</strong>；② 子技能 <code>sd-asset-engine/SKILL.md</code> 形态自检⑥ 含 <strong>(h) 声纹锚条</strong> + <strong>术语正名</strong>（音色交接文本 timbre ≠ 声纹 voiceprint）；③ 总控 §二 图面纪律条含「<strong>声纹波形</strong>」+「<strong>不占入图文字名额</strong>」；④ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a> §4.4 人物行含「<strong>声纹波形锚</strong>」且完整版标「<strong>不进图</strong>」；以及<strong>两条防过度外推断言</strong>：① 立绘模板 §7.11 边界表须登记「道具设定图」行 + 显式免责段（<code>只适用于角色四格纯图板</code>）；② <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>prop-template.md</code></a> 仍须保留「左上角标注」「关键细节特写」法定写法——即**「除图底音色外零文字 + 只出四格」只约束角色资产板，不得蔓延到道具图 / 场景九宫格**）。<strong>另含道具四格互锁四条</strong>（<strong>2026-10-12 第七轮 · 与角色板「主图 + 四格板」同源病灶一并收口</strong>）：① <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>prop-template.md</code></a> 含「全图共 4 格」总数声明 +「不设独立大主图」+「不得出现第 5 格」+ 防重复负向词（<code>duplicate view angle panel</code>）；② 子技能 <code>sd-asset-engine/SKILL.md</code> 道具行含「全图共 4 格」+ 新增「<strong>形态自检⑦ 道具图版式</strong>」；③ 总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> §五 道具执行规范给出「单图四格：正面 / 45°侧视 / 顶部俯视 / 关键细节特写」骨架，且旧「抓握方式 / 与手部相对大小」行清零、改「尺寸基准」；④ 立绘模板 §7.11 边界表登记「<strong>道具图同为 4 格</strong>」区分句——<strong>道具图允许格内标注、含细节特写格，与角色板「零文字 + 不出特写格」不是同一套纪律，只是格数碰巧相同</strong>；⑤ 交付配套纪律 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a> §4.4 道具行含「<strong>全图共 4 格</strong>」四格枚举 + 「不出第 5 格」（旧「三视角 + 关键细节特写」歧义表述已清）。</p>
+<pre><code class="language-bash"># [upstream script command stripped in Nomi knowledge-only pack]
+</code></pre>
+<ul>
+<li>在总控技能根目录运行；全量 PASS 才可打包分发。</li>
+<li>套装发布前按序跑：各子技能包自检（本引擎文件齐全性）→ 总控 <code>check_package.py</code> 全量（含 ⑲ 组）→ 打包。</li>
+</ul>
+<h2 id="五-出稿机检操作卡-速查">五、出稿机检操作卡（速查）</h2>
+<ol>
+<li>投喂稿写完 → 过总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/prompt-feeding-checklist" data-ref-id="资料-118"><code>short-drama-director/references/prompt-feeding-checklist.md</code></a> 挂线审查（含 P0~P2 语义门禁）。</li>
+<li>（原仓脚本已剥离，仅保留规则知识）（Seedance 侧）；<strong>画幅锁定时加 <code>--aspect 16:9|9:16|21:9</code></strong> 供 C6b 三处互校。<strong>多段稿（N 组提示词）建议逐段跑</strong>——脚本已按 <code>【画幅风格】</code> 行自动切段，C1/C2/C3/C4/C17/C24 逐段判定。</li>
+<li>FAIL 逐条修复 → 重跑至 FAIL 清零；WARN 逐条修复或写明判定依据。</li>
+<li>修改过稿 → 跑三步复验闭环 + 附《改动复验报告》。</li>
+<li><strong>FAIL 清零才交付。</strong></li>
+</ol>
+<h2 id="六-生产包结构校验-原-v3-9-validateproductionpack-能力-以清单形式内联">六、生产包结构校验（原 V3.9 validate_production_pack 能力 · 以清单形式内联）</h2>
+<blockquote>
+<p>原 V3.9 生产包结构校验脚本未随包迁移，其校验项以清单形式在此承接，出稿时逐项对账：</p>
+</blockquote>
+<ol>
+<li><strong>根字段</strong>：<code>schema_version="3.0"</code>、<code>artifact_type="VIDEO_PROMPT_PACK"</code>、<code>stage_id="18"</code>、<code>artifact_version ≥ 1</code>、<code>status</code> 非空。</li>
+<li><strong>目标档</strong>：<code>target_profile.max_segment_seconds ≤ 15</code>；<code>name=="SEEDANCE_2"</code> 时 <code>reference_mode=="OMNI_REFERENCE"</code>（违者拦截）；SEEDANCE 段 <code>duration &gt; 15</code> 拦截（不做 15.01s／四舍五入／&quot;生成后再裁掉&quot;规避）。</li>
+<li><strong>全局视觉 DNA 锁</strong> <code>global_locks.cinematic_visual_dna_lock</code> 11 项齐全非空：style_id / style_version / capture_render_baseline / color_thesis / material_response / atmosphere_policy / optical_policy / scale_grammar / physical_vfx_policy / effect_budget / reference_translation_policy。</li>
+<li><strong>效果预算</strong>：<code>effect_budget</code> 各计数为 ≥0 整数、<code>stack_requires_reason</code> 为布尔；实际使用效果家族数超 <code>max_families</code> 时必须给出 <code>stack_reason</code>（对应 P2「特效超预算叠加须有上游理由」）。</li>
+<li><strong>导演策略锁</strong> <code>director_shot_strategy_locks</code>：<code>directive_version</code> 为 ≥1 整数、<code>mode</code> ∈ {TRUE_ONE_TAKE, SIMULATED_ONE_TAKE, CUT_COVERAGE, HYBRID}；TRUE_ONE_TAKE → <code>no_cut_zones</code> 非空、不得含切镜指令、必须关闭剪辑切点与隐藏缝；SIMULATED_ONE_TAKE → 禁用可见剪辑切点、必须允许已批准隐藏缝且 <code>seam_conditions</code> 非空；CUT_COVERAGE / HYBRID → 必须各含至少一个已批准切点；HYBRID 另需 <code>no_cut_zones</code> 非空。</li>
+<li><strong>每段导演引用</strong> <code>director_strategy_ref</code>：<code>directive_version</code> 与 <code>mode</code> 必须与所引策略锁一致；所引 cut/movement 指令 ID 必须在策略锁 <code>cut_directive_ids</code>/<code>movement_directive_ids</code> 内（禁止未经授权的切镜）；TRUE_ONE_TAKE 段必须恰好含 1 个 <code>shot_id</code> 且必填 <code>continuous_take_unit_id</code>。</li>
+<li><strong>每镜五问因果</strong>：<code>story_intent / camera_position / angle_reason / subject_environment_relation / motivated_light / atmosphere / visible_result</code> 七项齐全；<code>camera_position</code> 含 spatial_anchor/height/distance/side/orientation；<code>motivated_light</code> 含 source/source_position/direction/existence_reason/visible_effect；<code>atmosphere</code> 含 medium/contents/density/motion/light_interaction/visibility_effect。</li>
+<li><strong>视线流量</strong> <code>visual_traffic</code> 四项齐全：entry / slow_block_or_accelerate / decisive_landing / exit_and_aftertaste。</li>
+<li><strong>效果账本</strong> <code>visual_effect_ledger</code> 每项六字段：family / source_or_condition / frame_region / visible_function / intensity / continuity_scope。</li>
+<li><strong>段间闭合</strong>：末段必须 <code>SCENE_END</code>；<code>entry_transition</code> 与前段出口类型一致（首段必须 <code>SCENE_ENTRY</code>）。</li>
+<li><strong>并发证据</strong>：<code>pipeline_version=="3.9.0"</code> 时 <code>orchestration.active_batch_id</code> 必须为空、<code>requires_sync == false</code>、批次索引无未终态批次、每 <code>COMPLETED</code> 批次任务全集 <code>ACCEPTED</code>、<code>AGGREGATION_REPORT</code> 为 PASS 且 canonical 输出哈希未变；<code>STALE/CANCELLED/REWORK/BLOCKED</code> worker 结果未进入 canonical 产物。</li>
+</ol>
+<p><strong>结构通过 ≠ 语义通过</strong>：以上 11 项全过后仍须逐项审读体积光、雾、尘、色温、炫光、暗角、色散、焦散、流体、电弧、特殊焦段、尺度和身份层是否真的来自上游。</p>
+<h2 id="七-解析口径备忘-时间轴格式-c1c30-闸门-看板全链路统一">七、解析口径备忘：时间轴格式（C1~C30 / 闸门 / 看板全链路统一）</h2>
+<table>
+<thead>
+<tr>
+<th>格式</th>
+<th>样例</th>
+<th><code>TIME_RE</code>（<code>validate_prompt.py</code> 全门禁用）</th>
+<th><code>COMBAT_RANGE_RE</code>（C21/C22 用）</th>
+<th><code>gate_check.py</code> / <code>build_board_lite.py</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>冒号时码</td>
+<td><code>00:00-00:04</code></td>
+<td>✅ 识别</td>
+<td>✅ 识别</td>
+<td>✅ 识别</td>
+</tr>
+<tr>
+<td>英文字母秒</td>
+<td><code>0s-3s</code></td>
+<td>✅ 识别</td>
+<td>✅ 识别</td>
+<td>✅ 识别</td>
+</tr>
+<tr>
+<td><strong>中文整数秒</strong></td>
+<td><code>0-3秒</code> / <code>[镜头1] 0-3秒</code></td>
+<td>✅ <strong>识别（守卫+紧写判别）</strong></td>
+<td>✅ 识别</td>
+<td>✅ <strong>识别（全链路打通）</strong></td>
+</tr>
+</tbody></table>
+<ul>
+<li>打戏三引擎（<code>sd-combat-engine</code> / <code>sd-xuanhuan-engine</code> / <code>sd-real-engine</code>）的分镜稿惯用 <code>0-3秒</code> 或 <code>[镜头1] 0-3秒</code> 整数秒；<strong>自 （<code>◑15</code> + 全链路统一）起，<code>TIME_RE</code>、<code>parse_time_ranges</code>、<code>_c27_shot_span</code>、<code>_shot_head</code>、<code>C19c</code>、<code>C23_SHOT_LINE</code>、<code>gate_check.py</code>、<code>build_board_lite.py</code> 全部原生支持该格式</strong>，不再出现「打戏稿跳过时间轴检查直接假 PASS」的盲区。</li>
+<li><strong>散文防误判守卫</strong>：<code>TIME_RE</code> 第三形态要求行首或紧跟空白/括号（<code>[\s\[【\]】]</code>）且 <code>秒</code> 字紧贴数字（不接受 <code>1~2 秒</code> 带空格的散文写法），单段秒数上限 59s。</li>
+<li><strong>C21 不受影响</strong>：它自带解析器（<code>COMBAT_RANGE_RE</code>），三种格式全认——这正是 C21 能对打戏分镜稿<strong>直接生效</strong>的前提。</li>
+<li><strong>C23 亦不受影响</strong>：画风锁镜块解析器（<code>C23_SHOT_LINE</code>）三种格式全认（<code>0s-3s</code> / <code>0-3秒</code> / <code>00:00-00:04</code>），且<strong>兼容小数秒</strong>（<code>0s-2.5s</code>）——小数秒漏判曾导致 C23b/c/f 全线静默失效（自检第 1 轮抓到后修复）。</li>
+<li>另：C21 的区间解析会<strong>自动排除说明文字行</strong>（如「三轮攻守：0-6 秒…」）并对<strong>重复时间轴去重</strong>（分镜稿 + 投喂稿同稿时），防止片长被算成 2~3 倍。</li>
+<li><strong>逐段解析（六维审计并入 · 修「单段假设」）</strong>：脚本以 <code>【画幅风格】</code> 行为界把稿件切成 N 段；<strong>C1（段时长）/ C2（镜数上限）/ C3（时间轴连续性）/ C4（字符预算）/ C17（摆位必入画）/ C24（禁项单点）按段独立判定</strong>。切口成因：真实交付稿是「提示词组 × N 组」（3 分钟剧 ≈14 段），而旧实现把整份文件当<strong>一段</strong>读——后果是① 合规多段稿被误报（C1 段时长按全篇累加、C2 镜头数按全篇比、C4 字符按全篇算、C24 看到 N 处禁项即判重复）；② <strong>第 2 段起的人物遗漏、站位漂移全部漏检</strong>（正是用户反复反馈的&quot;B 在下一镜不见了&quot;）。单段稿行为不变；<code>tr</code> 的行号仍为<strong>全篇全局行号</strong>，故 C15 的镜行回溯不受影响。</li>
+<li><strong>投喂正文口径（<code>_feed_body</code>）</strong>：稿件含 <code>```</code> 围栏时，<strong>C11（接续状态残留）/ C12（规则词混入）/ C12b（跨项目污染）只扫围栏内的投喂正文</strong>，不扫围栏外自带的说明散文/自检表（否则文档里&quot;无 palette 默认化&quot;&quot;强制换机位&quot;这类<strong>自我描述</strong>会被当成稿件污染误报）。无围栏稿按整篇为正文（旧行为）。</li>
+</ul>
+<blockquote>
+<p>实测拉片增补子码登记：C2d（2秒短镜全身位移+长句台词过载）、C20f<del>C20m（视线防克隆/群像左1右2防对称克隆/跨窗递伞穿模/悬空局部词/手部局部排台词冲突/单镜快慢时间悖论/镜行摄影机理论废话拦截）、C26e</del>C26g（全能参考极简@禁二次复述/随身核心道具全程跟随/复合双独立道具拼图拦截）。</p>
+</blockquote>
+<blockquote>
+<p>玄幻打戏 V2.6.0 Ultimate 完整继承增补子码登记：C30a（尺度四件套4维全齐 AND 三层复合元素硬核校验）、C30b（法武合一11环动力链+受击回执覆盖R1与R3）、C30e（打戏禁长时相持架招状态词）、C30f（打戏禁轻松闪过假攻击与单向沙包）、C30g（打戏终结收束四大协议A/B/C/D闭环与禁平缓收刀消散）、C30i（打戏空间感铁律：中景/全景禁90°侧面正拍）。</p>
+</blockquote>
+<p>| C25d | 特写动作过载（ACTING SKILL.md §12 #14：镜头越紧动得越少，特写禁挥臂/跨步/五官扭曲/咆哮大吼） | CLI 阻断 |
+| C25e | 单镜连续三步掏取过程链穿模拦截（ACTING SKILL.md §10：拍状态不拍过程，禁同镜伸手→摸索→展开） | CLI 阻断 |
+| C30j | R1 真人写实打斗特效越界污染（sd-real-engine 严禁混入剑气/法阵/灵力/光波对轰等仙侠词） | CLI 阻断 |
+| C30k | R1 真人写实打斗腾空/旋转超限（r1-combat-core.md §八：禁空中不落地/凌空悬浮/超360度多周旋转） | CLI 阻断 |
+| C30l | 多人打戏「站等（P0阻断）」与「特写禁 ≥3 人」（multi-opponent-rules.md §四 &amp; §六） | CLI 阻断 |</p>
+<hr>
+<h2 id="八-p4-5-预演故事板机检-checkp45-py-合并保留">八、P4.5 预演故事板机检（<code>check_p45.py</code> · 合并保留）</h2>
+<blockquote>
+<p>P1 只把 P4.5 接进契约层（CT5-P45），没有结构机检。本仓保留专用结构检查：<strong>附件写完必须跑，FAIL 清零才交付</strong>。</p>
+</blockquote>
+<pre><code class="language-bash"># [upstream script command stripped in Nomi knowledge-only pack]
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>规则</th>
+<th>判据</th>
+<th>级别</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>P450</td>
+<td>文件名以 <code>-预演故事板.md</code> 结尾</td>
+<td>WARN</td>
+</tr>
+<tr>
+<td>P451</td>
+<td>每段含「本段要验什么 / 风险提示 / 故事板提示词 / 看图先看这三点」</td>
+<td>ERROR</td>
+</tr>
+<tr>
+<td>P452</td>
+<td>声明「（N 格）」与实际格数、格号连续一致</td>
+<td>ERROR</td>
+</tr>
+<tr>
+<td>P453</td>
+<td>每格六问（谁在哪 / 朝哪 / 看哪 / 做什么 / 镜头在哪 / 光从哪来）</td>
+<td>ERROR(缺≥2) / WARN(缺1)</td>
+</tr>
+<tr>
+<td>P454</td>
+<td>故事板提示词内无本包术语（九宫格 / CLEAN_GRID / SHOT_TEXT / D锁 / R1~R3 / 图STB / 七段式）</td>
+<td>ERROR</td>
+</tr>
+<tr>
+<td>P455</td>
+<td>无「同上 / 见上 / 略 / TBD / 待补」</td>
+<td>ERROR</td>
+</tr>
+<tr>
+<td>P456</td>
+<td>M0/M1 不得写「已核验 / 已看图 / 图面一致」</td>
+<td>ERROR</td>
+</tr>
+<tr>
+<td>P457</td>
+<td><code>--segments N</code> 时缺段且无 ⛔ 豁免说明</td>
+<td>ERROR</td>
+</tr>
+<tr>
+<td>P458</td>
+<td>交付清单行「预演故事板：段n~段m ✅ / ⛔未附（理由）」</td>
+<td>WARN</td>
+</tr>
+</tbody></table>
+<p><code>--m2</code> 才允许「已核验 / 看图」类表述。本检查只管 P4.5 附件，<strong>不替代</strong> §二 的 <code>validate_prompt.py</code>（投喂稿文字层）。</p>
+</article>
+</main>
+</body>
+</html>
