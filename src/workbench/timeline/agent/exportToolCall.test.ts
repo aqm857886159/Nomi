@@ -248,7 +248,7 @@ describe('export completion facts', () => {
       expect(summary).toContain(expected)
       expect(Boolean(row.checkWarning)).toBe(warningCount > 0)
       expect(renderToStaticMarkup(createElement(TaskRow, { row }))).toContain(summary)
-      reportPreviewExportSuccess({ projectId: snapshot.projectId, relativePath: relativeOutputPath, selfCheck, actionLabel: 'Show file' })
+      reportPreviewExportSuccess({ projectId: snapshot.projectId, relativePath: relativeOutputPath, selfCheck, actionLabel: 'Show file', page: null })
       const toast = notificationsStore.getState().notifications[0].message as ReactElement<{ message: string }>
       expect(toast.props.message).toBe(summary)
       for (const operation of ['inspect_export_job', 'verify_render'] as const) {

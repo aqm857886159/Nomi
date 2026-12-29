@@ -3,13 +3,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { importLocalFilePaths } from '../assets/localFileCopy'
 import { listProjectAssets, writeAsset } from '../assets/projectAssetStore'
-import { probeMediaMetadata } from '../export/mediaProbe'
+import { startExportJob, verifyExportJob, waitForExportJob } from '../export/exportJobs'
+import { resolveFfmpegPath } from '../export/ffmpegRunner'
+import { probeMediaMetadata, runBoundedProcess } from '../export/mediaProbe'
 import { buildWorld, type World } from '../../tests/world'
 import { projectDirById } from '../projects/repository'
 import type { BundledTurn } from '../shared/agentLane/bundledConversationContract'
-import { FIRST_FILM_ASSET_KIND, FIRST_FILM_CONVERSATION, FIRST_FILM_FILE_NAMES, FIRST_FILM_MEDIA, FIRST_FILM_MEDIA_KEYS } from '../shared/firstFilm'
+import { FIRST_FILM_ASSET_KIND, FIRST_FILM_CONVERSATION, FIRST_FILM_FILE_NAMES, FIRST_FILM_FRAMES, FIRST_FILM_MEDIA, FIRST_FILM_MEDIA_KEYS, FIRST_FILM_SHOTS } from '../shared/firstFilm'
 import { DEMO_ASSET_FILE_NAMES } from '../shared/onboardingDemoAssets'
+import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
 import { seedFirstFilm } from './demoAssetSeed'
 
 vi.mock('../assets/assetEvents', () => ({ broadcastAssetsUpdated: vi.fn(), broadcastAssetLocalizationStarted: vi.fn(), broadcastAssetImportProgress: vi.fn() }))
@@ -90,5 +95,65 @@ describe('把片子写进他的项目', () => {
 
   it('项目不在了就照实说建不成，不交半条片子', async () => {
     await expect(seedFirstFilm({ projectId: 'gone', locale: 'zh-CN' }, silentConversation)).rejects.toThrow('project_identity_unavailable')
+  })
+
+  it('随包片子换上手机竖拍 HEIC 照片后导出：MP4 能完整解码播放、竖屏不躺倒、有配乐无黑帧', async () => {
+    const projectId = hisProject()
+    const assets = await seedFirstFilm({ projectId, locale: 'zh-CN' }, silentConversation)
+    const desktop = makeTempDir('nomi-first-film-export-')
+    try {
+      const phoneCopy = path.join(desktop, 'IMG_0412.HEIC')
+      fs.copyFileSync(path.join(REPO_ROOT, 'electron/assets/__fixtures__/phone-photo.heic'), phoneCopy)
+      const { created, rejected, failedCount } = await importLocalFilePaths(projectId, [phoneCopy])
+      expect({ rejected, failedCount }).toEqual({ rejected: [], failedCount: 0 })
+      const photoUrl = (created[0] as { data: { url: string } }).data.url
+
+      const identity = await ensureWorkspaceProjectIdentity(projectDirById(projectId)!)
+      let cursor = 0
+      const imageClips = FIRST_FILM_SHOTS.map((shot) => {
+        const startFrame = cursor
+        cursor += shot.frames
+        return { id: shot.nodeId, assetId: 'phone-photo', startFrame, endFrame: cursor, transform: { fit: 'cover' as const, scale: 1, offsetX: 0, offsetY: 0 } }
+      })
+      const { jobId } = await startExportJob({
+        projectId,
+        manifest: {
+          version: 1, projectId, createdAt: '2026-12-29T00:00:00.000Z',
+          timeline: {
+            fps: 30, durationFrames: FIRST_FILM_FRAMES, range: { startFrame: 0, endFrame: FIRST_FILM_FRAMES },
+            tracks: [
+              { id: 'imageTrack', kind: 'image', clips: imageClips },
+              { id: 'audioTrack', kind: 'audio', clips: [{ id: 'music', assetId: 'music', startFrame: 0, endFrame: FIRST_FILM_FRAMES }] },
+            ],
+          },
+          profile: {
+            preset: 'publish', container: 'mp4', videoCodec: 'h264', audioCodec: 'aac', audioMode: 'mix',
+            width: 180, height: 320, fps: 30, pixelFormat: 'yuv420p', quality: 'small',
+          },
+          assets: {
+            'phone-photo': { id: 'phone-photo', kind: 'image', url: photoUrl },
+            music: { id: 'music', kind: 'audio', url: assets.music.url },
+          },
+          diagnostics: { warnings: [] },
+        },
+      }, identity)
+
+      const result = await waitForExportJob(identity, jobId)
+      expect(result.selfCheck).toMatchObject({ contentDecoded: true, width: 180, height: 320, audioExpected: true, audio: 'present', black: 'none' })
+      expect(result.selfCheck.contentDecoded ? result.selfCheck.durationSeconds : 0).toBeCloseTo(FIRST_FILM_FRAMES / 30, 1)
+      expect(verifyExportJob(identity, jobId)).toMatchObject({ verified: true, contentDecoded: true })
+
+      // 从成片解第一帧核对四角颜色：竖拍照片铺满后左上绿、右上黄、下半蓝，没躺倒也没留黑边。
+      const raw = path.join(desktop, 'frame.rgb')
+      await runBoundedProcess(resolveFfmpegPath(), ['-v', 'error', '-y', '-i', result.absolutePath, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', raw], { timeoutMs: 20_000, maxStdoutBytes: 1024, maxStderrBytes: 4096 })
+      const pixels = fs.readFileSync(raw)
+      const color = (x: number, y: number): string => {
+        const [r, g, b] = pixels.subarray((y * 180 + x) * 3)
+        return b > 140 ? '蓝' : r > 170 ? '黄' : g > 170 ? '绿' : `${r},${g},${b}`
+      }
+      expect([color(10, 10), color(170, 10), color(10, 310), color(170, 310)]).toEqual(['绿', '黄', '蓝', '蓝'])
+    } finally {
+      cleanupTestTemp(desktop)
+    }
   })
 })

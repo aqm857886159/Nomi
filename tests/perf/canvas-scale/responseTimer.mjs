@@ -224,6 +224,17 @@ const INSTALL_SOURCE = `(() => {
       const page = document.querySelector('[data-apimart-connect-page]')
       return visible(page) && visible(document.querySelector('[data-apimart-open-site]')) && visible(document.querySelector('#apimart-connect-key-input'))
     },
+    // 随包片子点开：光标已经在结尾那句里，提示也出来了。
+    firstFilmWriting() {
+      return Boolean(document.activeElement?.matches('[data-preview-text="editing"]')) && visible(document.querySelector('[data-film-hint="type"]'))
+    },
+    // 换照片：提示说换好了，时间轴上三段都是照片，画面上那张也解码画出来了。
+    firstFilmPhotosIn(count) {
+      const shown = [...document.querySelectorAll('.workbench-preview-player__stage img')].filter(visible)
+      return visible(document.querySelector('[data-film-hint="swapped"]'))
+        && document.querySelectorAll('.workbench-preview [data-clip-id][data-clip-type="image"]').length === count
+        && shown.length > 0 && shown.every((image) => image.complete && image.naturalWidth > 0)
+    },
   }
   window.__nomiPerfResponse = {
     arm({ trigger, predicate, arg, early, timeoutMs }) {

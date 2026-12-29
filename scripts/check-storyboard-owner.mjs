@@ -135,7 +135,6 @@ const wholePlanAuthors = new Map([
   ['src/workbench/creation/storyboard/agentStoryboardDesign.ts', '助手交来一整份新方案（upsert）'],
   ['src/workbench/generationCanvas/agent/applyCanvasToolCall.ts', '助手提一整份方案；等目录期间目标变了就拒收'],
   ['src/workbench/onboarding/demoCanvasLanding.ts', '示例项目：从无到有放一份'],
-  ['src/workbench/onboarding/journeyTourStore.ts', '导览：传 null 清掉当前指向'],
 ])
 for (const file of files) {
   const relative = repoRelativePosix(file, root)

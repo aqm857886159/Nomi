@@ -402,9 +402,9 @@ async function confirmStoryboardBatch(
   if (ctx.targetCurrent) await ctx.assertCurrent?.()
   const ok = await confirmStoryboardPlanBatch({
     project,
-    labelsFor: (ticked) => ({
-      title: i18n.t(sendable ? 'storyboardEditor.batch.title' : 'storyboardEditor.batch.noneSendable', { count: ticked }),
-      confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: ticked }),
+    labelsFor: (count) => ({
+      title: i18n.t(sendable ? 'storyboardEditor.batch.title' : 'storyboardEditor.batch.noneSendable', { count }),
+      confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count }),
     }),
     cancelLabel: i18n.t('storyboardEditor.batch.cancel'),
     planRows,

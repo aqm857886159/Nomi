@@ -1,4 +1,4 @@
-import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
+import { taskRequestOutputCount } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { aspectRatioControlKey, imageDimensionRatio, isAutoOptionValue, parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
@@ -384,34 +384,33 @@ export function buildCatalogTaskRequest(
     : {}
 
   // The confirmation counts only output controls declared by the resolved image mode,
-  // plus batch upscale where each input image yields one output image (no count slider).
+  // plus batch upscale / unmapped custom models via the shared canonical request counter.
   const outputCountControl = sendArchetype?.kind === 'image'
     ? sendMode?.mode.params.find(param => param.key === 'n' || param.key === 'num_images' || param.key === 'output_count')
     : undefined
-  const sentUpscaleCount = !outputCountControl && sendArchetype?.kind === 'image' && sendMode?.mode.id === 'upscale'
-    ? readStringArray(referenceExtras.referenceImages).length
-    : 0
-  const outputCount = outputCountControl
-    ? admitNumber(meta[outputCountControl.key]) ?? 1
-    : (sentUpscaleCount >= 1 ? sentUpscaleCount : 1)
+  const builtRequest: TaskRequestDto = {
+    kind,
+    prompt: finalPrompt,
+    ...(typeof seed === 'number' ? { seed } : {}),
+    ...(typeof width === 'number' ? { width } : {}),
+    ...(typeof height === 'number' ? { height } : {}),
+    ...(typeof steps === 'number' ? { steps } : {}),
+    ...(typeof cfgScale === 'number' ? { cfgScale } : {}),
+    // 主进程根据这个 allowlist 只上传仍然活跃的本地素材；过期/残留引用不再把生成卡死。
+    extras: {
+      ...extras,
+      ...(activeAssetUrls.length ? { activeAssetUrls } : {}),
+      ...exactParameterInputs,
+    },
+  }
+  const outputCount = taskRequestOutputCount(builtRequest, {
+    ...(outputCountControl ? { declaredControlKey: outputCountControl.key } : {}),
+    ...(sendMode ? { modeId: sendMode.mode.id } : {}),
+  })
   return {
     vendor,
     ...(outputCount > 1 ? { outputCount } : {}),
-    request: {
-      kind,
-      prompt: finalPrompt,
-      ...(typeof seed === 'number' ? { seed } : {}),
-      ...(typeof width === 'number' ? { width } : {}),
-      ...(typeof height === 'number' ? { height } : {}),
-      ...(typeof steps === 'number' ? { steps } : {}),
-      ...(typeof cfgScale === 'number' ? { cfgScale } : {}),
-      // 主进程根据这个 allowlist 只上传仍然活跃的本地素材；过期/残留引用不再把生成卡死。
-      extras: {
-        ...extras,
-        ...(activeAssetUrls.length ? { activeAssetUrls } : {}),
-        ...exactParameterInputs,
-      },
-    },
+    request: builtRequest,
   }
 }
 
@@ -488,7 +487,8 @@ export function runCatalogGenerationTask(
   const clock = createPhaseClock()
   const onProgress: NonNullable<CatalogTaskRunOptions['onProgress']> = (progress) => {
     // 运行器的心跳换格并重新起算；上游报的数是「还在动」的证据，同一格里重新起算。
-    if (progress.heartbeat) clock.report(progress.heartbeat.phase)
+    // A queued Run with a polling handle may be accepted while IPC is pending.
+    if (progress.heartbeat) clock.report(progress.heartbeat.phase === 'queued' && progress.taskId ? 'waiting' : progress.heartbeat.phase)
     else if (progress.report) clock.heartbeat()
     // 开始落地（结果在往项目里存）就停不了了：运行器在这一报里收回自己声明的停的路，停止钮跟着消失。
     // 三处报「正在保存」（文本流收尾、轮询收尾、主进程开始落地的广播）都经过这里，不会有一处漏收。
