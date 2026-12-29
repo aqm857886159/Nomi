@@ -181,7 +181,8 @@ describe('项目在 exFAT 移动硬盘上（硬链接一律报 ENOTSUP）', () =
     }
   }, 30_000)
 
-  it('目标名字被占时不盖掉别人的文件，也不留孤零零的 .meta', async () => {
+  it.each(process.platform === 'win32' ? ['通常', '关闭才更新时间', '关闭时等长改写'] : ['通常'])(
+    '目标名字被占时不盖掉别人的文件，也不留孤零零的 .meta（%s）', async closeMode => {
     const id = projectId(0)
     const root = projectDirById(id)!
     const source = copyToSource(PHOTO_JPG, 'occupied.jpg')
@@ -190,12 +191,29 @@ describe('项目在 exFAT 移动硬盘上（硬链接一律报 ENOTSUP）', () =
     // 路径一：uploadContentStore（内容寻址上传）—— .meta 刚占住名，别人先把目标名占了。
     const existingUploadBytes = Buffer.from('existing-upload-do-not-overwrite')
     let occupiedUploadTarget = ''
+    let sidecarFd: number | undefined
+    let foreign: Buffer | undefined
+    const realCloseSync = fs.closeSync.bind(fs)
+    const closeSpy = vi.spyOn(fs, 'closeSync').mockImplementation(fd => {
+      realCloseSync(fd)
+      if (fd !== sidecarFd) return
+      sidecarFd = undefined
+      const file = occupiedUploadTarget + '.meta'
+      if (closeMode === '关闭时等长改写') {
+        foreign = Buffer.alloc(fs.statSync(file).size, 97)
+        fs.writeFileSync(file, foreign)
+      }
+      fs.utimesSync(file, 1_700_000_000, 1_700_000_000)
+    })
     const realOpenSync = fs.openSync.bind(fs)
     const openSpy = vi.spyOn(fs, 'openSync').mockImplementation(((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode | null) => {
       const target = String(file)
       if (!occupiedUploadTarget && flags === 'wx' && target.endsWith('occupied.jpg.meta')) {
         occupiedUploadTarget = target.slice(0, -'.meta'.length)
         fs.writeFileSync(occupiedUploadTarget, existingUploadBytes)
+        const fd = realOpenSync(file, flags, mode)
+        if (closeMode !== '通常') sidecarFd = fd
+        return fd
       }
       return realOpenSync(file, flags, mode)
     }) as typeof fs.openSync)
@@ -203,11 +221,15 @@ describe('项目在 exFAT 移动硬盘上（硬链接一律报 ENOTSUP）', () =
       await expect(copyAssetFile(id, source, 'occupied.jpg', 'image/jpeg', { kind: 'upload' }, null)).rejects.toMatchObject({ code: 'EEXIST' })
     } finally {
       openSpy.mockRestore()
+      closeSpy.mockRestore()
     }
     expect(occupiedUploadTarget).not.toBe('')
     expect(fs.readFileSync(occupiedUploadTarget)).toEqual(existingUploadBytes)
-    expect(fs.existsSync(`${occupiedUploadTarget}.meta`)).toBe(false)
+    if (closeMode === '关闭时等长改写') expect(fs.readFileSync(occupiedUploadTarget + '.meta')).toEqual(foreign)
+    else expect(fs.existsSync(occupiedUploadTarget + '.meta')).toBe(false)
     expect(stagingDirs(root)).toEqual([])
+
+    if (closeMode !== '通常') return
 
     // 路径二：projectAssetStore.copyNativeFileToBucket（非内容寻址桶）—— 查重之后、落盘之前名字被占。
     const existingBucketBytes = Buffer.from('existing-bucket-do-not-overwrite')

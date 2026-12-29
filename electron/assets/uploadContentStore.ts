@@ -78,7 +78,7 @@ function uploadPath(context: AssetWriteContext, { fileName, contentType, hash, m
   return target
 }
 
-type PublishedFile = { file: string; owned: fs.BigIntStats }
+type PublishedFile = { file: string; owned: fs.BigIntStats; data?: string | Buffer }
 
 // Called only in the serialized commit section, after authorization and all reuse lookups.
 async function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGeneratedOriginal, created: PublishedFile[]) {
@@ -87,7 +87,7 @@ async function publish(context: AssetWriteContext, upload: PreparedUpload | Prep
     const fd = fs.openSync(file, 'wx')
     try { fs.writeFileSync(fd, data) } finally {
       // ENOSPC 也可能只写入一部分。关闭前记住实际写下的文件，回滚时不能只认名字。
-      try { created.push({ file, owned: fs.fstatSync(fd, { bigint: true }) }) }
+      try { created.push({ file, data, owned: fs.fstatSync(fd, { bigint: true }) }) }
       finally { fs.closeSync(fd) }
     }
   }
@@ -220,7 +220,7 @@ function commitUpload(context: AssetWriteContext, original: PreparedUpload | Pre
       broadcastAssetsUpdated(context.projectId)
       return { source, receipt }
     } catch (error) {
-      for (const { file, owned } of created.reverse()) await safeUnlink(file, owned)
+      for (const { file, owned, data } of created.reverse()) await safeUnlink(file, owned, data)
       throw error
     }
   }).finally(() => {

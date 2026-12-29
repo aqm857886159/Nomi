@@ -8,13 +8,14 @@
 // 2. 「验过的字节就是落下的字节」：普通路径直接把已校验的同卷暂存件 rename 过去（支持 beforePublish / verifyTarget）；
 //    keepStaged 路径先独占复制到同暂存目录下的 publish-copy，再走同一套 wx 占名 + rename 落到 target——
 //    既保住暂存件不动，又保证 target 永不出现半个文件或 EBUSY 重试撞 EEXIST。
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 import { renameOnce, retryOnSharingViolationAsync } from "../jsonFile";
 import { logWarn } from "../logging/logger";
 import { openAssetSource } from "./assetBytes";
-import { sameScratchFile, type VerifyStagedFile } from "./scratchCleanup";
+import { closedWriteSnapshot, sameScratchFile, type VerifyStagedFile } from "./scratchCleanup";
 
 export const STAGED_PUBLISH_COPY = "publish-copy";
 
@@ -40,8 +41,17 @@ function eexistError(target: string): NodeJS.ErrnoException {
   return Object.assign(new Error(`EEXIST: file already exists, '${target}'`), { code: "EEXIST" });
 }
 
-export async function safeUnlink(file: string, owned: fs.BigIntStats): Promise<void> {
+export async function safeUnlink(file: string, owned: fs.BigIntStats, data?: string | Buffer): Promise<void> {
   try {
+    if (process.platform === "win32" && data !== undefined) {
+      const closed = await closedWriteSnapshot(file, owned, () => {
+        // A short write owns only the prefix that reached the file.
+        const bytes = typeof data === "string" ? Buffer.from(data) : data;
+        return crypto.createHash("sha256").update(bytes.subarray(0, Number(owned.size))).digest("hex");
+      });
+      if (!closed) return;
+      owned = closed;
+    }
     await retryOnSharingViolationAsync(async () => {
       if (sameScratchFile(owned, await lstatOrUndefined(file))) await fs.promises.unlink(file);
     });

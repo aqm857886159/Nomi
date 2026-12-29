@@ -151,18 +151,23 @@ export async function writePhotoScratch<T>(
       writer = await handle.stat({ bigint: true });
       if (process.platform === "win32") digest = (await hashSnapshot(handle)).hash;
     } finally { await handle.close(); }
-    const closed = identityAt(file, "file");
-    if (closed && sameFileIdentity(writer, closed) && writer.birthtimeNs === closed.birthtimeNs && writer.size === closed.size) {
-      if (writer.mtimeNs === closed.mtimeNs || (digest &&
-        (await withAssetSource(file, undefined, closed, handle => hashSnapshot(handle))).hash === digest)) {
-        claims.set(name, closed);
-      }
-    }
+    const closed = await closedWriteSnapshot(file, writer, () => digest);
+    if (closed) claims.set(name, closed);
   }
   if (active !== activeScratch(directory) || !unchangedFile(file, claims.get(name))) {
     throw new Error("Photo scratch file no longer owned");
   }
   return { file, value };
+}
+
+// Windows may publish the final mtime only when the write handle closes.
+// Accept a late timestamp only after proving the file and the bytes still match.
+export async function closedWriteSnapshot(file: string, writer: fs.BigIntStats, digest: () => string | undefined) {
+  const closed = identityAt(file, "file");
+  if (!closed || !sameFileIdentity(writer, closed) || writer.birthtimeNs !== closed.birthtimeNs || writer.size !== closed.size) return;
+  if (writer.mtimeNs === closed.mtimeNs) return closed;
+  const expected = digest();
+  if (expected && (await withAssetSource(file, undefined, closed, handle => hashSnapshot(handle))).hash === expected) return closed;
 }
 
 function unchangedFile(file: string, expected?: fs.BigIntStats): boolean {
