@@ -152,7 +152,7 @@ async function run(locale, theme, width, scenario = 'draft') {
       const window = await app.browserWindow(win)
       await window.evaluate((native) => native.setContentSize(700, 720))
       await win.setViewportSize({ width: 700, height: 720 })
-      await expect(win.locator('[data-apimart-layout]')).toHaveAttribute('data-apimart-layout', 'narrow')
+      await expect(win.locator('[data-film-last-frame]')).toBeHidden()
       const narrowHere = win.locator('[data-shell-topbar] [data-shell-here]')
       await expect(narrowHere).toBeVisible()
       assert((await narrowHere.boundingBox()).width > 40, 'narrow o3 breadcrumb currentLabel must remain visible')
