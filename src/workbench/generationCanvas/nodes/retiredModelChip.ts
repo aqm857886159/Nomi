@@ -5,9 +5,9 @@ import { useSyncExternalStore } from 'react'
 import i18n from '../../../i18n'
 import { storedModelName } from './storedModelName'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { getCatalogStoreState, peekCatalogLabelByModelOnly, peekExactCatalogRowLabel, subscribeCatalogStore } from '../../../config/modelCatalogCache'
+import { getCatalogStoreState, isCatalogRowPaused, peekCatalogLabelByModelOnly, peekExactCatalogRowLabel, subscribeCatalogStore } from '../../../config/modelCatalogCache'
 
-export type UnavailableModelChip = { label: string; retired: boolean; icon?: NomiSelectOption['icon'] }
+export type UnavailableModelChip = { label: string; retired: boolean; /** 被名单停住：修好会回来，和「已下架」不是一回事。 */ paused?: boolean; icon?: NomiSelectOption['icon'] }
 
 export type ModelSelection = {
   selectedOption: ModelOption | null | undefined
@@ -55,5 +55,7 @@ export function useSavedModelChip(input: Omit<ModelSelection, 'catalogLabel' | '
     ? peekCatalogLabelByModelOnly(input.vendorKey, modelKey)
     : peekExactCatalogRowLabel(input.vendorKey, modelKey)
   const chip = resolveUnavailableModelChip({ ...input, storedName, catalogLabel })
-  return chip && !chip.retired && catalog.status !== 'ready' ? undefined : chip
+  if (!chip || chip.retired) return chip
+  if (catalog.status !== 'ready') return undefined
+  return input.vendorKey && isCatalogRowPaused(input.vendorKey, modelKey) ? { ...chip, paused: true } : chip
 }

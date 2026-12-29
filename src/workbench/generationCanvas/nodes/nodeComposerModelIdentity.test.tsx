@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { expect, it, vi } from 'vitest'
+import { PAUSED_MODEL_SENTENCE, PAUSED_WORD } from '../../../../electron/shared/contracts/pausedFeatures'
 import { RETIRED_MODELS } from '../../../../electron/shared/modelRetirement'
 import i18n from '../../../i18n'
 import { buildNomiTheme } from '../../../theme/nomiTheme'
@@ -18,7 +19,10 @@ const row = (vendorKey: string, modelKey: string, labelZh: string, kind: 'image'
   vendorKey, modelKey, labelZh, kind, enabled: false, published: false, publishedModes: [],
   availability: { usable: false, reason: 'vendor_disabled' }, createdAt: '2026-01-01', updatedAt: '2026-01-01',
 })
-beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] }, [], [row('relay', 'seedream-4-0', 'Seedream 4.0')]))
+beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] }, [], [
+  row('relay', 'seedream-4-0', 'Seedream 4.0'),
+  { ...row('relay', 'stopped', 'Stopped Paint'), enabled: true, availability: { usable: false, reason: 'model_paused' } },
+]))
 
 const sendLabel = i18n.t('generationCommon.composer.generateAsset')
 
@@ -96,5 +100,38 @@ it('shows Connect Model instead of a clickable send button when the catalog is e
   } finally {
     await act(async () => root.unmount())
     vi.unstubAllGlobals()
+  }
+})
+
+const priced = { ariaLabel: sendLabel, onClick: () => undefined, cost: { credits: '12', description: sendLabel } }
+const otherUsable = [{ value: 'paint-two', label: 'Paint Two', vendor: 'relay' }]
+function footerOf(modelKey: string, send: React.ComponentProps<typeof InlineParameterBar>['footer'] = { send: priced }) {
+  const container = document.createElement('div')
+  container.innerHTML = renderToStaticMarkup(<MantineProvider theme={buildNomiTheme()}>
+    <InlineParameterBar modelOptions={otherUsable} modelCatalogStatus={{ status: 'ready', message: '' }} selectedModelOption={null}
+      savedModel={{ vendorKey: 'relay', modelKey }} renderedControls={[]} archetype={null}
+      meta={{}} onModelChange={vi.fn()} onCatalogControlChange={vi.fn()} onParameterControlChange={vi.fn()} footer={send} />
+  </MantineProvider>)
+  return container
+}
+
+it.each(['zh-CN', 'en'])('says the chosen model is paused next to its name, greys the send button and keeps the price (%s)', async (locale) => {
+  await i18n.changeLanguage(locale)
+  try {
+    const stopped = footerOf('stopped')
+    const chip = stopped.querySelector('[data-board="paused.model-chip"]')
+    expect(chip?.textContent).toContain('Stopped Paint')
+    // 钮上只放得下一个词；整句在点开的菜单和悬停里，走查看。
+    const spoken = locale === 'en' ? 'en' : 'zh'
+    expect(chip?.textContent).toContain(PAUSED_WORD[spoken])
+    expect(chip?.textContent).not.toContain(PAUSED_MODEL_SENTENCE[spoken])
+    expect(stopped.querySelector<HTMLButtonElement>(`button[aria-label^="${sendLabel}"]`)?.disabled).toBe(true)
+    expect(stopped.textContent).toContain('12')
+    // 没被停的那个：钮照常能点，不出现那句话。
+    const fine = footerOf('seedream-4-0')
+    expect(fine.querySelector('[data-board="paused.model-chip"]')).toBeNull()
+    expect(fine.querySelector<HTMLButtonElement>(`button[aria-label^="${sendLabel}"]`)?.disabled).toBe(false)
+  } finally {
+    await i18n.changeLanguage('zh-CN')
   }
 })

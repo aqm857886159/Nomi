@@ -82,13 +82,17 @@ export function createAutoCheckScheduler(deps: AutoCheckDeps): { start: () => vo
 }
 
 /** 同一版本本次运行内只通知一次（用户点过「稍后」不再反复冒角标）；手动检查永远通知。 */
-export function createVersionNotifyGate(): { shouldNotify: (version: string, silent: boolean) => boolean } {
+export function createVersionNotifyGate(): { shouldNotify: (version: string, silent: boolean) => boolean; forget: () => void } {
   let lastNotified: string | null = null
   return {
     shouldNotify(version, silent) {
       if (silent && version === lastNotified) return false
       lastNotified = version
       return true
+    },
+    /** 那一版被收回了：解除以后它再来，要重新说一次。 */
+    forget() {
+      lastNotified = null
     },
   }
 }
