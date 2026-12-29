@@ -226,6 +226,7 @@ export const NOT_SOURCE_SCANS = Object.freeze({
  *   · 按文件的名单里的测试若已被模块覆盖，也红（多余，删掉那一条）。
  */
 export const SCAN_MODULES = Object.freeze({
+  'scripts/marketing/library/skill-references.mjs': { roots: ['skills'], exts: '*', reason: '技能附属资料收集器：只遍历 skills/<skill>/references 与 assets 下的参考文档，不遍历仓库源码' },
   'tests/fixtures/skills/repoSkillTruth.ts': { roots: ['skills'], exts: '*', reason: '内置技能数量真源：只数 skills/ 下带 SKILL.md 的目录并读 frontmatter 的 kind，不遍历仓库源码' },
   'tests/world/oldUserData.mjs': { roots: ['tests/fixtures/old-user-data'], exts: '*', reason: '旧用户数据名册：只列旧数据夹具目录（tests/fixtures/old-user-data），不遍历仓库源码' },
 })
