@@ -23,10 +23,10 @@ function Resolve-LocalPath([string]$Path) {
 
 function Assert-LocalItem([string]$Path, [switch]$Directory) {
     $item = Get-Item -LiteralPath $Path -Force
-    if ($item.PSIsContainer -ne $Directory.IsPresent) { throw 'Unexpected item type.' }
+    if (($item -is [IO.DirectoryInfo]) -ne $Directory.IsPresent) { throw 'Unexpected item type.' }
     while ($null -ne $item) {
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Refusing a redirected path.' }
-        if ($item.PSIsContainer) { $item = $item.Parent } else { $item = $item.Directory }
+        if ($item -is [IO.DirectoryInfo]) { $item = $item.Parent } else { $item = $item.Directory }
     }
 }
 
