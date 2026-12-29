@@ -248,7 +248,7 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
     const rows = latest.rows.map(item => item.rowId !== rowId ? item : {
       ...fresh, rowId: item.rowId, order: item.order, startSeconds: item.startSeconds, endSeconds: item.endSeconds,
       durationSeconds: item.durationSeconds, keyframeRef: item.keyframeRef ?? fresh.keyframeRef,
-      cells: { ...fresh.cells, dialogue: item.cells.dialogue }, carriedOver: item.carriedOver,
+      cells: { ...fresh.cells, dialogue: item.cells.dialogue ?? '' }, carriedOver: item.carriedOver,
     })
     return { ...latest, rows, source: { ...latest.source, failedShotIndexes: rows.filter(item => item.visionFailed).map(item => item.order) },
       revision: latest.revision + 1, updatedAt: new Date().toISOString() }

@@ -130,6 +130,20 @@ it('旧表重读传原时段，保留原对白、承接标记与其他镜', asyn
     cells: { dialogue: '原对白', visual: '再读成功' } })
 })
 
+it('旧表没有对白格时，重读后仍可读取这张表', async () => {
+  const id = ensureDeconstructionShotTable(source(true))!
+  const store = useGenerationCanvasStore.getState()
+  const node = store.nodes.find(item => item.id === id)!
+  const table = readShotTable(node.meta)!
+  const row = { ...table.rows[0]!, visionFailed: true, cells: { visual: '' } }
+  store.updateNode(id, { meta: { ...node.meta, shotTable: { ...table, rows: [row] } } })
+  const savedCells = () => readShotTable(useGenerationCanvasStore.getState().nodes.find(item => item.id === id)?.meta)?.rows[0]?.cells
+  expect(savedCells()).toEqual({ visual: '' })
+  bridge.deconstruct.mockResolvedValueOnce({ ...evidence, retryShot: true })
+  await retryShot(id, 'fact-1', originProject())
+  expect(savedCells()).toMatchObject({ visual: 'Door opens', dialogue: '' })
+})
+
 it('makes one retry one undo step and preserves the table', async () => {
   const sourceId = source(true)
   const id = ensureDeconstructionShotTable(sourceId)!
