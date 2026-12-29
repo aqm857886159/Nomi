@@ -1,5 +1,7 @@
 // 重开项目不再重抽、缓存不堆积：走三个真实调用方和打开项目那一步；「重开」= vi.resetModules()（进程内的记忆全丢）。
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { DETECT_STDOUT, DETECT_STDERR } from "./shotDecode.testFixtures";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,22 +17,17 @@ vi.mock("../logging/logger", async (importOriginal) => ({
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
   spawn: (_bin: string, args: string[]) => {
-    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new PassThrough() });
     mock.spawns.push(args);
     setTimeout(() => {
       const out = args[args.length - 1];
       if (mock.fail) return void child.emit("close", 1);
       if (out === "-") {
-        const frameBytes = 96 * 54 * 3;
-        const red = Buffer.alloc(frameBytes);
-        const blue = Buffer.alloc(frameBytes);
-        for (let i = 0; i < frameBytes; i += 3) {
-          red[i] = 210; red[i + 1] = 30; red[i + 2] = 30;
-          blue[i] = 30; blue[i + 1] = 60; blue[i + 2] = 220;
-        }
-        child.stdout.emit("data", Buffer.concat([...Array.from({ length: 50 }, () => red), ...Array.from({ length: 25 }, () => blue)]));
+        child.stdout.emit("data", DETECT_STDOUT);
+        child.stderr.write(DETECT_STDERR);
       }
       else fs.writeFileSync(out, `made from ${fs.readFileSync(args[args.indexOf("-i") + 1], "utf8")}`);
+      child.stderr.end();
       child.emit("close", 0);
     }, 5);
     return child;

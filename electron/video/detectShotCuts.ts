@@ -5,7 +5,7 @@
 // 这里是对**已有视频**做画面级切分。
 //
 // 两趟 ffmpeg，就两趟（不随切点数量增长）：
-//   ① 检测：单趟 rawvideo 管道把 `0:V:0` 缩到 96px 宽 RGB24 小图，在主进程流式算 HSV 颜色直方图距离、
+//   ① 检测：单趟 rawvideo 管道把 `0:V:0` 缩到不超过 96px 宽的 RGB24 小图，在主进程流式算 HSV 颜色直方图距离、
 //     亮度像素差与局部中位数基线（见 shotTrack / shotBoundaryDetect / shotTransitions），
 //     压住快摇、闪光、频闪，同时检出硬切、跳切、黑/白场淡入淡出、叠化与划像。
 //   ② 缩略图：select='<平衡树 eq(n\,frame)>' + tile → 按①定下来的**整数帧号**点名选帧拼成联系表。
@@ -13,6 +13,8 @@
 // 「第 i 格 = 第 i 刀」怎么保证：两趟都走 `-map 0:V:0 -fps_mode passthrough`，第二趟按整数帧号 `n`
 // 点名选帧，没有浮点舍入缝隙；平衡树把 120 刀的表达式嵌套深度压到 7 层，不撞 ffmpeg 的 100 层上限。
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import pLimit from "p-limit";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,8 +25,9 @@ import { probeMediaMetadata, type MediaProbeMetadata } from "../export/mediaProb
 import { projectCacheFile } from "../assets/projectCacheFile";
 import { resolveVideoLocalPath } from "./extractVideoFrame";
 import { logInfo } from "../logging/logger";
-import { createFrameTrackBuilder, scaledThumbSize } from "./shotTrack";
-import { DEFAULT_CUT_THRESHOLD, detectShotBoundaries } from "./shotBoundaryDetect";
+import { createFrameTrackBuilder, planShotTrack } from "./shotTrack";
+import { DEFAULT_CUT_THRESHOLD } from "./shotBoundaryDetect";
+import { analyzeShotBoundaries } from "./shotBoundaryThread";
 // 「给全了没有」这份状态的 owner 在 shared（三个跨进程读侧共用同一份类型与 schema）。
 import type { ShotCutCoverage } from "../shared/canvas/shotTable";
 
@@ -136,10 +139,10 @@ export function buildSheetFilter(frameList: readonly number[], columns: number, 
  */
 export function buildThumbDecodeArgs(filePath: string, width: number, height: number): string[] {
   return [
-    "-v", "error", "-nostdin", "-noautorotate",
+    "-hide_banner", "-nostats", "-v", "info", "-nostdin", "-noautorotate",
     "-i", filePath,
     "-map", "0:V:0", "-an", "-sn",
-    "-vf", `scale=${width}:${height}:flags=area`,
+    "-vf", `scale=${width}:${height}:flags=area,showinfo=checksum=0`,
     "-fps_mode", "passthrough",
     "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
   ];
@@ -158,21 +161,36 @@ function runFfmpegCapture(ffmpegPath: string, args: string[], signal?: AbortSign
   });
 }
 
+// 主进程同一时间只保留一份帧轨。轮到时再查取消，已撤回的任务不启动新进程。
+const analyzeOneTrack = pLimit(1);
+type TrackMetadata = Pick<MediaProbeMetadata, "width" | "height" | "fps" | "durationSeconds" | "pictureSeconds">;
+
 /**
  * 从本地视频文件流式解码小图并检测切点（供 `detectShotCuts` 与实测/测试共用）。
  */
 export async function detectShotCutsFromFile(
   filePath: string,
-  meta: Pick<MediaProbeMetadata, "width" | "height" | "fps" | "durationSeconds">,
+  meta: TrackMetadata,
   ffmpegPath: string,
   signal?: AbortSignal,
 ): Promise<RawShotCut[]> {
   signal?.throwIfAborted();
-  const { width, height } = scaledThumbSize(meta.width, meta.height);
+  return analyzeOneTrack(() => analyzeVideoTrack(filePath, meta, ffmpegPath, signal));
+}
+
+async function analyzeVideoTrack(filePath: string, meta: TrackMetadata, ffmpegPath: string, signal?: AbortSignal): Promise<RawShotCut[]> {
+  signal?.throwIfAborted();
+  // 画面时长只决定小图尺寸。总时长可能含音频尾巴，真正的上限按收到的完整帧执行。
+  const expectedFrames = (meta.pictureSeconds ?? 0) * (meta.fps ?? 0);
+  const { width, height, maxFrames } = planShotTrack(meta.width, meta.height, expectedFrames);
+  const tooLong = () => new ShotCutError("视频太长，先剪短再拆。");
+  if (!(maxFrames > 0)) throw tooLong();
   const fps = typeof meta.fps === "number" && Number.isFinite(meta.fps) && meta.fps > 0 ? meta.fps : 30;
   const duration = typeof meta.durationSeconds === "number" && Number.isFinite(meta.durationSeconds) ? meta.durationSeconds : 0;
   const frameBytes = width * height * 3;
   const builder = createFrameTrackBuilder(width, height, fps, duration);
+  // 联系表按帧号取图。变帧率视频的秒数也必须来自这一趟解码的同一帧。
+  const frameTimes: number[] = [];
 
   await new Promise<void>((resolve, reject) => {
     ensureExecutable(ffmpegPath);
@@ -182,21 +200,38 @@ export async function detectShotCutsFromFile(
     });
     let stderr = "";
     let carry = Buffer.alloc(0);
+    let received = 0;
+    let failure: Error | undefined;
+    const stop = (error: Error) => {
+      if (failure) return;
+      failure = error;
+      child.kill();
+    };
     child.stdout?.on("data", (raw: Buffer | string) => {
+      if (failure) return;
       const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
       const combined = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk;
       let offset = 0;
       while (offset + frameBytes <= combined.length) {
+        if (++received > maxFrames) return stop(tooLong());
         builder.pushRgbFrame(combined.subarray(offset, offset + frameBytes));
         offset += frameBytes;
       }
       carry = offset < combined.length ? Buffer.from(combined.subarray(offset)) : Buffer.alloc(0);
     });
-    child.stderr?.on("data", (chunk) => {
-      stderr = (stderr + String(chunk)).slice(-4000);
+    createInterface({ input: child.stderr, crlfDelay: Infinity }).on("line", (line) => {
+      if (failure) return;
+      const stamp = /\[Parsed_showinfo_\d+ .*?\]\s+n:\s*(\d+).*?\bpts_time:\s*(\S+)/.exec(line);
+      if (stamp && Number(stamp[1]) === frameTimes.length && Number.isFinite(Number(stamp[2]))) {
+        if (frameTimes.length >= maxFrames) return stop(tooLong());
+        frameTimes.push(Number(stamp[2]));
+      } else if (!line.includes("Parsed_showinfo_")) {
+        stderr = (stderr + line + "\n").slice(-4000);
+      }
     });
-    child.on("error", reject);
+    child.on("error", (error) => { failure ??= error; });
     child.on("close", (code) => {
+      if (failure) return reject(failure);
       if ((code ?? -1) !== 0) {
         reject(new ShotCutError(`镜头切点检测失败（code ${code ?? -1}）：${stderr.trim().slice(-300) || "(无 stderr)"}`));
         return;
@@ -207,8 +242,11 @@ export async function detectShotCutsFromFile(
 
   signal?.throwIfAborted();
   const track = builder.finish();
-  return detectShotBoundaries(track).map((b) => ({
-    seconds: b.seconds,
+  if (frameTimes.length !== track.n) throw new ShotCutError("镜头切点与视频时间戳未能对齐");
+  const cuts = await analyzeShotBoundaries(track, signal);
+  signal?.throwIfAborted();
+  return cuts.map((b) => ({
+    seconds: Math.round(frameTimes[b.frame]! * 1000) / 1000,
     score: b.score,
     frame: b.frame,
   }));

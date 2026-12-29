@@ -51,8 +51,6 @@ export const DEFAULT_CUT_THRESHOLD = 0.30;
 export type DetectedShotBoundary = {
   /** 切点所在的 0-based 解码帧号（新镜的第一帧）。 */
   frame: number;
-  /** 切点在源视频里的秒数。 */
-  seconds: number;
   /** 边界置信/强度分（0..1）。 */
   score: number;
   /** 切入类型：cut / jump / fade / flash / dissolve / wipe / slide / whip / zoom / spin / blur / glitch / shake。 */
@@ -62,7 +60,7 @@ export type DetectedShotBoundary = {
 function localMedian(x: Float32Array, radius: number): Float32Array {
   const n = x.length;
   const out = new Float32Array(n);
-  const win = new Float64Array(2 * radius + 1);
+  const win = new Float64Array(Math.min(n, 2 * radius + 1));
   for (let i = 0; i < n; i += 1) {
     const lo = Math.max(0, i - radius);
     const hi = Math.min(n, i + radius + 1);
@@ -149,7 +147,7 @@ function computeRestBreaks(track: FrameTrack, radius: number): RestBreak[] {
     for (let k = 0; k < cells; k += 1) diff[k] = Math.abs(B[i][k] - B[i - 1][k]);
     D.push(diff);
   }
-  const vals = new Float64Array(2 * radius + 1);
+  const vals = new Float64Array(Math.min(n, 2 * radius + 1));
   for (let i = 1; i < n; i += 1) {
     const around: number[] = [];
     for (let j = Math.max(1, i - radius); j < Math.min(n, i + radius + 1); j += 1) {
@@ -541,7 +539,6 @@ export function detectShotBoundaries(
     }
     return {
       frame,
-      seconds: Math.round((frame / fps) * 1000) / 1000,
       score: Math.round(Math.min(1, Math.max(0, entry.strength)) * 1000) / 1000,
       kind,
     };

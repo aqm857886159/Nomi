@@ -107,6 +107,21 @@ function grayStats(gray: Uint8Array): { mean: number; std: number } {
   return { mean, std: Math.sqrt(sq / n) };
 }
 
+// 预留原灰度图和裁边副本，另给渐变小图、时间戳和特征列每帧 2 KiB。
+// 预算只管检测用帧轨，不代表整个进程的 RSS。长片先缩小分析图，不能跳帧导致联系表错位。
+const TRACK_BUDGET_BYTES = 512 * 1024 * 1024;
+const MIN_ANALYSIS_WIDTH = 32;
+
+export function planShotTrack(sourceWidth?: number, sourceHeight?: number, expectedFrames = 0) {
+  let bound = THUMB_WIDTH;
+  for (;;) {
+    const { width, height } = scaledThumbSize(sourceWidth, sourceHeight, bound);
+    const maxFrames = Math.floor(TRACK_BUDGET_BYTES / (2 * width * height + 2048));
+    if (maxFrames >= expectedFrames || bound <= MIN_ANALYSIS_WIDTH) return { width, height, maxFrames };
+    bound -= 2;
+  }
+}
+
 export type FrameTrackBuilder = {
   pushRgbFrame: (rgb: Uint8Array) => void;
   finish: () => FrameTrack;

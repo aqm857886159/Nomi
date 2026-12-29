@@ -110,6 +110,26 @@ it('rejects an old completion when the same project canvas is restored', async (
 })
 
 
+it('旧表重读传原时段，保留原对白、承接标记与其他镜', async () => {
+  const first = { ...evidence.shots[0], index: 1, endSeconds: 4, durationSeconds: 4 }
+  const second = { ...first, index: 2, startSeconds: 4, endSeconds: 6, durationSeconds: 2,
+    dialogue: '原对白', carriedOver: true, visionFailed: true, visual: '' }
+  const saved = { ...evidence, shots: [first, second], hasAudio: true, durationSeconds: 6, failedShotIndexes: [2] }
+  bridge.deconstruct.mockResolvedValueOnce(saved)
+  const id = (await deconstructToShotTable(source(), originProject()))!
+  const rows = () => readShotTable(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.meta)?.rows
+  const before = rows()?.[0]
+  bridge.deconstruct.mockResolvedValueOnce({ ...saved, failedShotIndexes: [],
+    shots: [{ ...second, visual: '再读成功', dialogue: '', carriedOver: false, visionFailed: false }] })
+  await retryShot(id, 'fact-2', originProject())
+  expect(bridge.deconstruct).toHaveBeenLastCalledWith(expect.objectContaining({
+    nodeId: id, shotIndexes: [2], retryShotRange: { startSeconds: 4, endSeconds: 6 },
+  }))
+  expect(rows()?.[0]).toEqual(before)
+  expect(rows()?.[1]).toMatchObject({ startSeconds: 4, endSeconds: 6, carriedOver: true,
+    cells: { dialogue: '原对白', visual: '再读成功' } })
+})
+
 it('makes one retry one undo step and preserves the table', async () => {
   const sourceId = source(true)
   const id = ensureDeconstructionShotTable(sourceId)!

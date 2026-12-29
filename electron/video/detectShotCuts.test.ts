@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
-import { probeMediaMetadata } from "../export/mediaProbe";
+import { probeMediaMetadata, resolveFfprobePath } from "../export/mediaProbe";
 import {
   MAX_CUTS,
   buildFrameSelectExpr,
@@ -12,7 +12,8 @@ import {
   buildThumbDecodeArgs,
   detectShotCutsFromFile,
 } from "./detectShotCuts";
-import { scaledThumbSize } from "./shotTrack";
+import { createFrameTrackBuilder, planShotTrack, scaledThumbSize } from "./shotTrack";
+import { analyzeShotBoundaries } from "./shotBoundaryThread";
 
 const FFMPEG_PATH = resolveFfmpegPath();
 
@@ -21,6 +22,18 @@ function runFfmpeg(args: string[]): void {
   execFileSync(FFMPEG_PATH, ["-y", "-hide_banner", "-loglevel", "error", ...args], { stdio: "pipe" });
 }
 
+it("切点计算接管灰度小图，撤回后不交付切点", async () => {
+  const builder = createFrameTrackBuilder(96, 54, 30, 1);
+  builder.pushRgbFrame(new Uint8Array(96 * 54 * 3));
+  const track = builder.finish();
+  const controller = new AbortController();
+  const pending = analyzeShotBoundaries(track, controller.signal);
+  const transferredBytes = track.thumbs[0]!.byteLength;
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  expect(transferredBytes).toBe(0);
+});
+
 describe("thumbnail geometry & filtergraph", () => {
   it("scaledThumbSize 保持偶数宽高并尊重原始比例", () => {
     expect(scaledThumbSize(1920, 1080)).toEqual({ width: 96, height: 54 });
@@ -28,10 +41,22 @@ describe("thumbnail geometry & filtergraph", () => {
     expect(scaledThumbSize(undefined, undefined)).toEqual({ width: 96, height: 54 });
   });
 
+  it("短片不减细节，长竖片缩小分析小图，帧号不抽稀", () => {
+    const short = planShotTrack(1080, 1920, 11_000);
+    expect(short).toMatchObject({ width: 96, height: 170 });
+    expect(short.maxFrames).toBeGreaterThanOrEqual(11_000);
+    const long = planShotTrack(1080, 1920, 36_000);
+    expect(long.width).toBeLessThan(short.width);
+    expect(long.width % 2).toBe(0);
+    expect(long.height % 2).toBe(0);
+    expect(long.maxFrames).toBeGreaterThanOrEqual(36_000);
+    expect(planShotTrack(1920, 1080, 0).width).toBe(96);
+  });
+
   it("Pass 1 解码参数固定 0:V:0 + passthrough + noautorotate + rgb24", () => {
     const args = buildThumbDecodeArgs("/clip.mp4", 96, 54);
     expect(args).toContain("-noautorotate");
-    expect(args).toContain("scale=96:54:flags=area");
+    expect(args).toContain("scale=96:54:flags=area,showinfo=checksum=0");
     expect(args).toContain("-fps_mode");
     expect(args).toContain("passthrough");
     expect(args).toContain("rgb24");
@@ -66,9 +91,10 @@ describe("ffmpeg 合成小片端到端切点验证（快摇 / 闪光 / 叠化 / 
     dissolve: "",
   };
 
+  const encode = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p", "-an"];
+
   beforeAll(() => {
     workDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-shotcut-synth-"));
-    const encode = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p", "-an"];
 
     // 1) 硬切：1.5s testsrc2 硬切到 1.5s smptebars（真切点 = 1 刀，在 1.5s）
     clips.hardCut = path.join(workDir, "hard-cut.mp4");
@@ -116,6 +142,32 @@ describe("ffmpeg 合成小片端到端切点验证（快摇 / 闪光 / 叠化 / 
     expect(cuts[0]!.seconds).toBeGreaterThanOrEqual(1.4);
     expect(cuts[0]!.seconds).toBeLessThanOrEqual(1.65);
     expect(cuts[0]!.score).toBeGreaterThan(0.3);
+  });
+
+  it("变帧率 12→48 fps：联系表的首个蓝帧与切点秒数在同一时刻", async () => {
+    const clip = path.join(workDir, "vfr-cut.mp4");
+    // 保留输入时间戳。前一秒每四帧留一帧，后一秒全留，第一张蓝帧的下标是 12。
+    runFfmpeg([
+      "-f", "lavfi", "-i", "color=c=red:s=320x180:r=48:d=2",
+      "-vf", "drawbox=x=0:y=0:w=iw:h=ih:color=blue:t=fill:enable='gte(n,48)',select='if(lt(n,48),not(mod(n,4)),1)'",
+      "-fps_mode", "passthrough", "-enc_time_base", "1:48", ...encode, clip,
+    ]);
+    const probe = execFileSync(resolveFfprobePath(undefined, FFMPEG_PATH), [
+      "-v", "error", "-select_streams", "V:0", "-show_entries", "frame=best_effort_timestamp_time",
+      "-of", "json", clip,
+    ], { encoding: "utf8" });
+    const { frames } = JSON.parse(probe) as { frames: { best_effort_timestamp_time: string }[] };
+    const pts = frames.map((f) => Number(f.best_effort_timestamp_time));
+    expect(pts).toHaveLength(60);
+    expect(pts[1]! - pts[0]!).toBeCloseTo(1 / 12, 5);
+    expect(pts[12]).toBeCloseTo(1, 5);
+    expect(pts[13]! - pts[12]!).toBeCloseTo(1 / 48, 5);
+
+    const meta = await probeMediaMetadata(clip);
+    const cuts = await detectShotCutsFromFile(clip, meta, FFMPEG_PATH);
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0]!.frame).toBe(12);
+    expect(cuts[0]!.seconds).toBeCloseTo(pts[cuts[0]!.frame]!, 3);
   });
 
   it("快摇：高速横移不被误数成多刀（0 刀）", async () => {
