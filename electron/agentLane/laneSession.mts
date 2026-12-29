@@ -341,7 +341,6 @@ export interface LaneSession {
   ): Promise<string>;
   appendContextEdit(targetId: string, replacement: { content: Array<{ type: 'text'; text: string }> } | null): Promise<string>;
   appendModelChange(provider: string, modelId: string): Promise<string>;
-  appendThinkingLevelChange(thinkingLevel: string): Promise<string>;
   /** 记一笔不属于任何一条回复的花费（后台写要点）。只进「已花」，不进发给模型的内容。 */
   appendUsage(kind: string, model: Readonly<{ provider: string; id: string }>, usage: Usage): Promise<string>;
   close(): Promise<void>;
@@ -499,10 +498,6 @@ function createLaneSessionAdapter(
     appendModelChange: async (provider, modelId) => {
       await beforeAppend();
       return manager.appendModelChange(provider, modelId);
-    },
-    appendThinkingLevelChange: async (thinkingLevel) => {
-      await beforeAppend();
-      return manager.appendThinkingLevelChange(thinkingLevel);
     },
     appendUsage: async (kind, model, usage) => {
       await beforeAppend();

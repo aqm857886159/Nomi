@@ -19,7 +19,7 @@ import type { LaneContextMeter } from './laneContextMeter.mjs';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import {
   continuationTurnId, interruptedToolCalls, replayInterruptedToolCalls, trackRunningTool,
-  type LaneOrderObservation, type LiveLaneOperation, type QueuedMessageRecord,
+  type LiveLaneOperation, type QueuedMessageRecord,
 } from './laneHostRecovery.mjs';
 import { wrapTimedExecutableTools } from './lanePhaseTiming.mjs';
 import { openLanePiSession } from './lanePiSession.mjs';
@@ -39,13 +39,7 @@ import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
 
 export { interruptedToolCalls };
-export type { LaneOrderObservation, LiveLaneOperation, QueuedMessageRecord };
-
-const PART_TYPE_BY_EVENT: Readonly<Record<string, string>> = {
-  text_start: 'text', text_delta: 'text', text_end: 'text',
-  thinking_start: 'thinking', thinking_delta: 'thinking', thinking_end: 'thinking',
-  toolcall_start: 'toolCall', toolcall_delta: 'toolCall', toolcall_end: 'toolCall',
-};
+export type { LiveLaneOperation, QueuedMessageRecord };
 
 type LaneInput = Pick<QueuedMessageRecord, 'message' | 'submittedAt'>;
 
@@ -85,7 +79,6 @@ export function createLaneHostDrive(deps: {
   const pendingSteer: QueuedMessageRecord[] = [];
   const pendingFollowUp: QueuedMessageRecord[] = [];
   const consumedQueueIds = new Set<string>();
-  const observations: LaneOrderObservation[] = [];
   let liveOperation: LiveLaneOperation | null = null;
   let active: Promise<void> | null = null;
   let pi: AgentSession | undefined;
@@ -227,8 +220,6 @@ export function createLaneHostDrive(deps: {
       case 'message_update': {
         const inner = event.assistantMessageEvent;
         if (inner.type === 'text_delta' || inner.type === 'thinking_delta' || inner.type === 'toolcall_delta') trace.phase?.delta();
-        const partType = PART_TYPE_BY_EVENT[inner.type];
-        if (partType !== undefined && 'contentIndex' in inner) observations.push({ reported: inner.contentIndex, partType });
         if (event.message.role !== 'assistant') return;
         // 重发的请求开口了：「正在重试」到这里为止（开口之前它一直在）。
         op.retry = undefined;
@@ -500,7 +491,6 @@ export function createLaneHostDrive(deps: {
   }
 
   return {
-    observations,
     getLiveOperation: () => liveOperation,
     isRestartRecovery: () => liveOperation?.isRestartRecovery === true,
     isBusy: () => active !== null,

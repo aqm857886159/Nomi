@@ -25,7 +25,7 @@ import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing
 import { isComfyuiVendor, type Model } from "../../catalog/types";
 import { tokenCostUsd } from "../modelCallBridge";
 import { LOCAL_SPEECH_VENDOR_KEY } from "../../catalog/localSpeech";
-import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, selectPriceRequest, validateDynamicRangeRequest } from "./vendorPriceRequest";
+import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, seededCatalogModelOf, selectPriceRequest, validateDynamicRangeRequest } from "./vendorPriceRequest";
 
 /**
  * 价格的唯一主人（按最终请求体报价）：
@@ -480,9 +480,16 @@ function officialSnapshot(vendorKey: string, catalog: CatalogState, file = snaps
 function resolveEffectiveCatalogPricing(payload: VendorPriceRequest, catalog: CatalogState) {
   const model = priceModelOf(payload, catalog);
   const selection = selectPriceRequest(payload, catalog, model);
-  const pricingModel = model?.pricing?.enabled ? model : selection?.model;
+  const pricingModel = model?.pricing?.enabled
+    ? model
+    : selection?.sampleBilling?.parentModel?.pricing?.enabled
+      ? selection.sampleBilling.parentModel
+      : undefined;
+  const parameters = selection?.sampleBilling
+    ? selection.sampleBilling.billingExtras
+    : (selection?.request ?? payload.request).extras;
   const unitPrice: ShotPrice = pricingModel?.pricing?.enabled ? deriveShotPrice({
-    candidate: { providerId: payload.vendorKey, modelId: pricingModel.modelKey, parameters: (selection?.request ?? payload.request).extras },
+    candidate: { providerId: payload.vendorKey, modelId: pricingModel.modelKey, parameters },
     resolvePricing: createCatalogModelPricingResolver([pricingModel]),
   }) : { known: false };
   const basis = unitPrice.known && selection ? catalogPriceSelection(selection) : { count: 1, partial: false };
@@ -557,8 +564,9 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
   if (requestKind === "audio" && (!model || snapshot.models[snapshotModelId(snapshot, model.modelKey)]?.category !== "audio")) return null;
   const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;
-  // 仅有快照行、未种入目录的型号也可显示预扣参考。已选映射若不符合地址或变换约束，仍拒绝套用。
-  if (!final && (selection || model?.customCall)) return unknown("not-listed", model?.modelKey);
+  // 仅有快照行、未种入目录的型号也可显示预扣参考。已种入目录但模型或映射禁用 / 脚本 / 形态受限或不符合约束，拒绝套用未编译原参。
+  const seededModel = model ?? seededCatalogModelOf(payload, catalog);
+  if (!final && (selection || seededModel)) return unknown("not-listed", seededModel?.modelKey);
   const rendered = final && !("reason" in final) ? final : null;
   const body: Record<string, unknown> = rendered?.body ?? payload.request.extras ?? {};
   const id = rendered?.modelId ?? model?.modelKey ?? body.modelKey;

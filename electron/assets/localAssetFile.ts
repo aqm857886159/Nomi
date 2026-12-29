@@ -16,7 +16,6 @@ import { maybeResolveVendorBase, rewriteVendorUrl } from "../vendor/vendorBaseFa
 import { PUBLIC_HOST_DOMAINS } from "../catalog/assetIngestionRegistry";
 import type { LocalAsset } from "../catalog/assetLocalization";
 
-export { readLocalAssetAddress };
 /** nomi-local URL → 项目内文件绝对路径(校验 projectId 一致 + 是真实文件);否则 null。 */
 export function absolutePathFromLocalAssetUrl(url: unknown, projectId: string): string | null {
   const address = readLocalAssetAddress(url);

@@ -15,8 +15,8 @@ import path from "node:path";
 import { writeJsonBytesAtomicAsync } from "../jsonFile";
 import { logInfo } from "../logging/logger";
 import { projectDirById } from "../projects/repository";
-import { localAssetUrl } from "./assetPaths";
-import { absolutePathFromLocalAssetUrl, readLocalAssetAddress } from "./localAssetFile";
+import { localAssetUrl, readLocalAssetAddress } from "./assetPaths";
+import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
 
 const EXTENSIONS = { filmstrip: "jpg", "shot-cuts": "jpg", "audio-track": "mp3", "film-frames": "jpg" } as const;
 
