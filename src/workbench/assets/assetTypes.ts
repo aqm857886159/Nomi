@@ -148,14 +148,6 @@ export function assetAspectRatioFromMetadata(metadata: unknown, kind?: AssetKind
   return assetMetadataFieldsFromMetadata(metadata, kind).aspectRatio
 }
 
-/** Resolve a safe CSS aspect ratio for an asset card. */
-export function assetAspectRatio(asset: Pick<AssetRef, 'dimensions' | 'aspectRatio'>): number | undefined {
-  const fromDimensions = asset.dimensions && asset.dimensions.height > 0
-    ? asset.dimensions.width / asset.dimensions.height
-    : undefined
-  return finiteAspectRatio(fromDimensions ?? asset.aspectRatio)
-}
-
 /** 这份结果存着多长：生成时记在结果上；上传、播放时量到的记在节点上，只算当前这一份。 */
 function storedDurationSeconds(node: GenerationCanvasNode, result: GenerationNodeResult): number | undefined {
   const measured = result.url === node.result?.url ? node.meta?.[result.type === 'audio' ? 'durationSec' : 'videoDuration'] : undefined
