@@ -462,7 +462,13 @@ async function runCombo(size, track) {
           }
           // 默认窗口所有节点落点和主干差都不超过 20 像素（视频出生即 420×236、图片 340×340，不再按避让足迹虚抬）。
           if (want && m.node && want.y - m.node.y > 20) fail(`${label}：1440×960 落点 y ${m.node.y} 比主干基线 ${want.y} 提高了 ${(want.y - m.node.y).toFixed(1)}，超过 20`)
-          if (m.card && m.topDock !== null && m.card.bottom > m.topDock + 0.5) fail(`${label}：1440×960 底栏下沿 ${m.card.bottom.toFixed(1)} 压到停靠条上沿 ${m.topDock.toFixed(1)} 下面`)
+          // 只核底栏卡正下方的停靠条，横向哪怕仅重叠一小截也要核。
+          if (m.card) {
+            for (const dock of m.docks) {
+              if (dock.right <= m.card.x || dock.left >= m.card.x + m.card.w) continue
+              if (m.card.bottom > dock.top + 0.5) fail(`${label}：1440×960 底栏下沿 ${m.card.bottom.toFixed(1)} 压到停靠条上沿 ${dock.top.toFixed(1)} 下面（${dock.cls}）`)
+            }
+          }
         }
       }
       // 撤销这次新建，回到空画布再量下一种（Cmd/Ctrl+Z 是产品的撤销，不是绕过界面写 store）。

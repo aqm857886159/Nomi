@@ -1,9 +1,7 @@
 const APP_ROUTES = [
   { path: '/studio/*', component: 'NomiStudioApp' },
-  { path: '/share/*', component: 'ShareFullPage' },
   { path: '/', component: 'RedirectToStudio' },
   { path: '/workspace/*', component: 'RedirectToStudio' },
-  { path: '/oauth/github', component: 'RedirectToStudio' },
   { path: '*', component: 'RedirectToStudio' },
 ] as const
 

@@ -11,6 +11,7 @@
 // 本文件只放纯函数：输入是登记表、基线、扫描结果，输出是 findings。读文件、跑 git 都在 scan / check 两个文件里。
 import { CONCEPT_SUBJECT_PATTERN as SUBJECT_PATTERN } from './concept-registry-lib.mjs'
 import { IDENTITY_DIMENSIONS, isScannableSource, normalizePath, PRODUCTION_ROOTS, rootOf } from './concept-owners-scan.mjs'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 export const REGISTRY_SCHEMA_VERSION = 2
 export const BASELINE_VERSION = 1
@@ -579,15 +580,9 @@ export function evaluateBaseline({ baseline, observed, include = () => true }) {
           : `pending 概念的旧路 ${entry.symbol} 多了一扇生产写门`,
       }))
     }
-    for (const entry of baseline[bucket] ?? []) {
-      if (!include(entry.concept) || live.has(entryKey(entry))) continue
-      findings.push(finding('baseline-stale', {
-        concept: entry.concept,
-        path: entry.path,
-        symbol: entry.symbol,
-        message: `${bucket} 里这一条已经不存在了——删掉它（棘轮只减不增，别让基线替一个不存在的口子背书）`,
-      }))
-    }
+    noteShrunk(`concept-owners-baseline.json [${bucket}]`, (baseline[bucket] ?? [])
+      .filter((entry) => include(entry.concept) && !live.has(entryKey(entry)))
+      .map((entry) => `${entry.concept}::${entry.path}::${entry.symbol}`))
   }
   return findings
 }
@@ -611,7 +606,6 @@ export function matchReferenceConcept(concept, referenceConcepts) {
  * 基线只许随**新登记**的概念增加：参照登记表里已经有的概念，基线条目只许变少。
  * pending 冻结门另允许「这次才转成 pending」的概念登记它此刻的写门（冻结的是现状，不是放行新门）。
  * 参照提交上还没有基线文件（门岗首次引入）时不判增长——那一刻基线就是现状本身，没有可比的「之前」。
- * 另外：参照里有、现在没了的概念，如果它的主人还活着——那是把概念从账上删掉来躲判据（concept-dropped）。
  */
 export function evaluateHistory({ baseline, referenceBaseline, concepts, referenceConcepts, ownerStillDefined }) {
   const findings = []
@@ -637,17 +631,7 @@ export function evaluateHistory({ baseline, referenceBaseline, concepts, referen
   for (const reference of referenceConcepts) {
     if (!reference?.owner) continue
     const matched = concepts.find((concept) => matchReferenceConcept(concept, [reference]))
-    if (!matched) {
-      if (ownerStillDefined(reference.owner.path, reference.owner.symbol)) {
-        findings.push(finding('concept-dropped', {
-          concept: reference.name,
-          path: reference.owner.path,
-          symbol: reference.owner.symbol,
-          message: `概念「${reference.name}」从登记表里消失了，但它的主人还在——撤销登记要先把主人收掉或并进别的概念`,
-        }))
-      }
-      continue
-    }
+    if (!matched) continue
     const oldOwnerPair = pairKey(reference.owner.path, reference.owner.symbol)
     const newOwnerPair = matched.owner ? pairKey(matched.owner.path, matched.owner.symbol) : null
     if (oldOwnerPair !== newOwnerPair

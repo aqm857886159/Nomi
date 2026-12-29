@@ -5,10 +5,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import tailwindConfig from '../../tailwind.config'
 import { bundleProduct, openProductPage } from './productPage.testkit'
 
-// 换行名单（src/design/unbalancedText.json）里的两种字，在真浏览器里用真 CSS（tailwind.config.ts 编出的 base 层）量，368px 宽。
+// 换行名单（src/design/unbalancedText.json）里的两种字，在真浏览器里用真 CSS（tailwind.config.ts 编出的 base 与 utilities）量，368px 宽。
 // ① 助手的回答（真组件 MessageResponse）：每行写满这一栏，逐字流入时第一行断点一次都不挪，说完那一下整段也不动。
 // ② 还在变的文字（流式中的思考与写作，`data-streaming="true"`）：流式中断点不挪，结束后整段只重排一次。
 // 反证（量具没瞎）：同一句放进普通段落，平衡会把每行缩短、断点来回挪。
+
+// 把编辑条的真实类名和四种故意写入的换行类一并交给 Tailwind 扫描。
+const WRAP_CLASSES = 'workbench-ai-rewrite-bar text-pretty text-balance text-wrap text-nowrap whitespace-nowrap'
 
 const HOST = `
 import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
@@ -16,7 +19,7 @@ import { MessageResponse } from './src/workbench/ai/v4/vendor/aiElementsPrimitiv
 const root = createRoot(document.getElementById('root'));
 const P = ({ text }) => <p id="t" style={{ margin: 0 }}>{text}</p>;
 window.__render = (text, kind) => flushSync(() => root.render(
-  <div style={{ width: 368, font: '14px/21px sans-serif' }}>{kind === 'answer' ? <MessageResponse><P text={text} /></MessageResponse> : <div data-streaming={kind === 'streaming' ? 'true' : undefined}><P text={text} /></div>}</div>));
+  <div style={{ width: 368, font: '14px/21px sans-serif' }}>{kind === 'answer' ? <MessageResponse><P text={text} /></MessageResponse> : <div data-streaming={kind === 'streaming' ? 'true' : undefined} data-v4-panel={kind === 'panel' ? 'true' : undefined}><P text={text} /></div>}</div>));
 `
 
 const SENTENCES = {
@@ -24,8 +27,8 @@ const SENTENCES = {
   en: 'Let me read the timeline first, then swap the third shot for a night scene and slow the music down a little so the whole cut feels calmer and more patient.'.split(/(?<= )/),
 }
 
-/** answer = 助手的回答；streaming = 流式中的思考与写作；plain = 别的文字。 */
-type Kind = 'answer' | 'streaming' | 'plain'
+/** answer = 助手的回答；streaming = 流式中的思考与写作；panel = 助手面板里的段落（没成的原因、红条）；plain = 别的文字。 */
+type Kind = 'answer' | 'streaming' | 'panel' | 'plain'
 /** gap：除最后一行外，最短的那行离右边还差几像素（只有一行 = 0）。 */
 type Frame = { firstBreak: number | null; wrapStyle: string; gap: number }
 
@@ -33,8 +36,8 @@ let browser: Browser
 let page: Page
 beforeAll(async () => {
   const script = await bundleProduct(HOST)
-  const css = await postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: '', extension: 'html' }], safelist: [] })])
-    .process('@tailwind base;', { from: undefined })
+  const css = await postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: WRAP_CLASSES, extension: 'html' }], safelist: [] })])
+    .process('@tailwind base; @tailwind utilities;', { from: undefined })
   browser = await chromium.launch()
   page = await browser.newPage()
   await openProductPage(page, { styles: [css.css], scripts: [script] })
@@ -70,6 +73,34 @@ async function stream(units: string[], kind: Kind): Promise<{ moves: number; fra
 /** 一行最多空出一个词：英文最长的词 6 个字母，中文一个字加标点。 */
 const ONE_WORD = 60
 
+it('换行只由根与编辑区决定，临时写上换行类也不接管', async () => {
+  const result = await page.evaluate(() => {
+    const probe = (className: string, parent = document.body) => {
+      const el = document.createElement('p')
+      el.className = className
+      parent.append(el)
+      const style = getComputedStyle(el)
+      const wrap = [style.textWrapStyle, style.getPropertyValue('text-wrap-mode')]
+      el.remove()
+      return wrap
+    }
+    const editor = document.createElement('div')
+    editor.contentEditable = 'true'
+    document.body.append(editor)
+    const rules = [
+      probe('text-pretty'), probe('text-wrap'), probe('text-nowrap'),
+      probe('text-balance', editor), probe('workbench-ai-rewrite-bar', editor),
+      probe('whitespace-nowrap'),
+    ]
+    editor.remove()
+    return rules
+  })
+  expect(result).toEqual([
+    ['balance', 'wrap'], ['balance', 'wrap'], ['balance', 'wrap'],
+    ['auto', 'wrap'], ['balance', 'wrap'], ['balance', 'nowrap'],
+  ])
+})
+
 describe('助手的回答写满这一栏', () => {
   for (const [lang, units] of Object.entries(SENTENCES)) {
     it(`${lang}：每行都写到右边，流入时和说完那一下第一行都不挪`, async () => {
@@ -84,6 +115,7 @@ describe('助手的回答写满这一栏', () => {
     const short = '先把第三个镜头换成夜景，再把配乐放慢一些，这样结尾会更安静。'
     expect((await frame(short, 'plain')).gap).toBeGreaterThan(ONE_WORD)
     expect((await frame(short, 'answer')).gap).toBeLessThan(ONE_WORD)
+    expect((await frame(short, 'panel')).gap).toBeLessThan(ONE_WORD)
   })
 })
 

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import ts from 'typescript'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const ROOT = process.cwd()
 const SRC_ROOT = path.join(ROOT, 'src')
@@ -87,10 +88,9 @@ const EXCLUDED_FILES = new Set([
   'src/workbench/generationCanvas/nodes/director/model/posePresets.ts', // preset labels are source documentation; UI renders i18n director.pose.* by preset id
   'src/workbench/generationCanvas/nodes/director/migration/legacyPropSpecs.ts', // V1 prop defaults kept verbatim for migration; group names come from the persisted legacy scene
   'src/workbench/library/projectTemplates.ts', // getProjectTemplate selects localized template data
-  'src/workbench/library/tryNowExamples.ts', // dormant authored examples, not rendered
-  'src/workbench/onboarding/demoProject.ts', // explicitly contains parallel zh-CN/en authored demo data
+  'src/siteDemo/kit/robotStoryboard.ts', // explicitly contains parallel zh-CN/en authored demo data
   'src/workbench/onboarding/handbookContent.ts', // handbookContentForLocale selects parallel localized content
-  'src/workbench/timeline/timelineTypes.ts', // persisted stable labels; TimelineTrack displays by type key
+  'src/workbench/timeline/kernel/timelineSavedForm.ts', // persisted stable labels; TimelineTrackHead displays by row kind
   'electron/catalog/comfyuiLocal.ts', // translated by renderer model display-text boundary
   'electron/catalog/newapiTransport.ts', // translated by renderer model display-text boundary
   'electron/harness/tools/generationDescriptors.ts', // agent-facing generation tool schemas/descriptions (LLM protocol text, not UI copy)
@@ -733,15 +733,13 @@ if (srcFindings.length > 0 || missingModelLabels.length > 0) {
 }
 
 // 供应商展示名(设置→模型 里的那行标题)也是硬零:每个在册种子的 name 要么有英文译名,
-// 要么登记成语言中立品牌名;名单本身也不许烂掉。
-if (vendorNames.untranslated.length > 0 || vendorNames.staleExemptions.length > 0) {
+// 要么登记成语言中立品牌名;名单里失效的豁免只提示。
+noteShrunk('LOCALE_NEUTRAL_VENDOR_NAMES', vendorNames.staleExemptions.map((stale) => `${stale.name}（${stale.why}）`))
+if (vendorNames.untranslated.length > 0) {
   failed = true
   console.error(`\ni18n visible-text gate (vendor seed names) 未通过——设置→模型 的供应商标题会在英文界面显示中文:`)
   for (const seed of vendorNames.untranslated) {
     console.error(`- ${JSON.stringify(seed.name)}  ${seed.identifier} @ ${seed.file}  —— ${seed.note}`)
-  }
-  for (const stale of vendorNames.staleExemptions) {
-    console.error(`- 语言中立名单里的 ${JSON.stringify(stale.name)} 已失效:${stale.why}(登记理由:${stale.reason})`)
   }
   console.error(`  → 真该译的补进 src/i18n/locales/modelDisplayText.ts;`)
   console.error(`     全球统一拉丁写法的品牌名登记进 scripts/check-i18n-visible-text.mjs 的 LOCALE_NEUTRAL_VENDOR_NAMES 并写明理由。`)

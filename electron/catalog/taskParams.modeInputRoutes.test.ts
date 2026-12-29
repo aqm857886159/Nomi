@@ -57,7 +57,7 @@ import { selectTaskMapping, type ProfileKind } from "./types";
 import { definiteSendRefusalOf } from "../shared/generationDefiniteSendRefusal";
 import { driveEngineA, driveEngineB, installFetchCapture, seedParityCatalog } from "../parity/generationParityTestUtils";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
-import { upsertModelCatalogMapping, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalogStore";
+import { mutateCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalogStore";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
 import { setDesktopLocale } from "../desktopLocale";
 import { desktopT } from "../desktopStrings";
@@ -188,7 +188,7 @@ function seedCustomVendor(vendorKey: string) {
 function seedRelayEdit(vendorKey: string, body: Record<string, unknown>) {
   seedCustomVendor(vendorKey);
   upsertModelCatalogModel({ vendorKey, modelKey: "seedream", kind: "image", enabled: true });
-  upsertModelCatalogMapping({ vendorKey, modelKey: "seedream", taskKind: "image_edit", name: "relay edit", create: { method: "POST", path: "/images/edit", body } });
+  mutateCatalog((tx) => tx.upsertMapping({ vendorKey, modelKey: "seedream", taskKind: "image_edit", name: "relay edit", create: { method: "POST", path: "/images/edit", body } }));
 }
 const relayEdit = (vendorKey: string, withImage: boolean) => driveEngineA(capture, {
   vendorKey, kind: "image_edit", prompt: "保留主体",
@@ -228,7 +228,7 @@ describe("自定义脚本接管（目录里留着不带图的旧 mapping）", ()
   it("给了图 → 不被发送前核输入拒（判定看不清：旧 body 不是派发那份）", async () => {
     seedCustomVendor("script-cc");
     upsertModelCatalogModel({ vendorKey: "script-cc", modelKey: "seedream", kind: "image", enabled: true, customCall: { modes: { edit: { script: "return 'data:image/png;base64,eA=='" } } } });
-    upsertModelCatalogMapping({ vendorKey: "script-cc", modelKey: "seedream", taskKind: "image_edit", name: "legacy", create: { method: "POST", path: "/legacy", body: { prompt: "{{request.prompt}}" } } });
+    mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "script-cc", modelKey: "seedream", taskKind: "image_edit", name: "legacy", create: { method: "POST", path: "/legacy", body: { prompt: "{{request.prompt}}" } } }));
     const record = await relayEdit("script-cc", true);
     expect(DEFINITE, JSON.stringify(record.failure)).not.toContain(record.failure?.code);
   });
@@ -248,13 +248,13 @@ describe("自定义脚本接管（目录里留着不带图的旧 mapping）", ()
       enabled: true,
       customCall: { modes: { layers: { script: "return 'data:image/png;base64,eA=='" } } },
     });
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: "script-layers",
       modelKey: "seedream-5-5",
       taskKind: "image_edit",
       name: "layers",
       create: { method: "POST", path: "/layers", body: { prompt: "{{request.prompt}}", image_urls: "{{request.params.image_urls}}", layer_decomposition: "{{request.params.layer_decomposition}}" } },
-    });
+    }));
     const record = await driveEngineA(capture, {
       vendorKey: "script-layers",
       kind: "image_edit",
@@ -271,7 +271,7 @@ describe("ComfyUI / 自定义工作流（没有档案、没有方式记录）", 
   it("给了图 / 没给图 → 判定都不跑（没有方式可判），不出确定拒收", async () => {
     seedCustomVendor("workflow-local");
     upsertModelCatalogModel({ vendorKey: "workflow-local", modelKey: "my-workflow", kind: "image", enabled: true });
-    upsertModelCatalogMapping({ vendorKey: "workflow-local", modelKey: "my-workflow", taskKind: "text_to_image", name: "workflow", create: { method: "POST", path: "/prompt", body: { prompt: { "1": { inputs: { text: "{{request.prompt}}", image: "{{request.params.comfy_image_1}}" } } } } } });
+    mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "workflow-local", modelKey: "my-workflow", taskKind: "text_to_image", name: "workflow", create: { method: "POST", path: "/prompt", body: { prompt: { "1": { inputs: { text: "{{request.prompt}}", image: "{{request.params.comfy_image_1}}" } } } } } }));
     for (const extras of [{ comfy_image_1: IMG }, {}]) {
       const record = await driveEngineA(capture, { vendorKey: "workflow-local", kind: "text_to_image", prompt: "一张图", extras: { modelKey: "my-workflow", nodeId: "parity-node", ...extras } });
       expect(DEFINITE, JSON.stringify(record.failure)).not.toContain(record.failure?.code);

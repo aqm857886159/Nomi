@@ -1,0 +1,59 @@
+name: Release Please
+
+# 只维护一份「改版本号 + CHANGELOG.md 草稿」的草稿 PR（release-please--branches--main → main）。
+# 打标签、出安装包、双语 docs/release-notes/ 和 GitHub Release 仍 100% 归 desktop-rc.yml 与 desktop-release.yml，
+# 本工作流不创建任何 tag 或 GitHub Release（skip-github-release: true，同时在 release-please-config.json 锁死）。
+#
+# 零新增密钥：只用 GitHub 自带的 GITHUB_TOKEN。按 GitHub 防递归规则，GITHUB_TOKEN 推分支/开 PR 不会在每次合入 main
+# 时反复触发全套 CI（省掉攒批期间的无效 Mac Package 与完整门岗）；真正发版需要跑检查时，在 PR 分支推入发版说明/夹具
+# 或由维护者执行 `gh pr ready <PR>`（如已非草稿则 `gh pr close && gh pr reopen`），Quality Gate 与 PR Body 均监听
+# ready_for_review / reopened / synchronize，全部必过检查会以真实 PR 合并提交直接跑起。
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  release-pr:
+    name: Release Version PR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+      # skip-github-release: true 跳过 release-please 自己的打标和换标；desktop-release.yml 正式打完 vX.Y.Z 标签后，
+      # 由这一步把已合入且对应标签已落地的旧版本 PR 从 autorelease: pending 翻成 autorelease: tagged，
+      # 不扩 desktop-release.yml 权限，也不堵死下一版 PR 的自动创建。
+      - name: Sync labels for merged release PRs already tagged by desktop-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/ci/releasePleaseSyncLabels.mjs
+      - name: Open or update version-bump PR (no tags or GitHub Releases)
+        id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true

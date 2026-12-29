@@ -25,7 +25,7 @@ vi.mock("electron", () => ({
 }));
 
 import {
-  upsertModelCatalogMapping,
+  mutateCatalog,
   upsertModelCatalogModel,
   upsertModelCatalogVendor,
   upsertModelCatalogVendorApiKey,
@@ -123,7 +123,7 @@ return 'data:image/png;base64,eA=='`,
 return 'data:image/png;base64,eA=='`);
     // 模型从声明式 mapping 切到自定义脚本后，旧 mapping 仍可能留在目录里。它的 body 不携带图片，
     // 但脚本会自己读取 params.referenceImages；护栏必须检查实际派发路径，而不是已失效的旧 body。
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: "custom-cc",
       modelKey: "seedream",
       taskKind: "image_edit",
@@ -133,7 +133,7 @@ return 'data:image/png;base64,eA=='`);
         path: "/legacy",
         body: { prompt: "{{request.prompt}}", seed: "{{request.params.seed}}" },
       },
-    });
+    }));
 
     const result = await runTask(...approvedSend({
       vendor: "custom-cc",

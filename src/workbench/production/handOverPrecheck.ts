@@ -16,6 +16,7 @@ import { generationNodeLedger } from '../generationCanvas/spend/spendConfirm'
 // 这里只把它们的结论换成交接失败的语义码（卡据此选文案与「去改镜 N」/「再试一次」）。
 import type { GenerationHandOverFailure } from '../../desktop/productionRunBridgeTypes'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { hasUsableModelForGenerationNode } from '../generationCanvas/adapters/modelOptionsAdapter'
 import { selectedModelKey, selectedVendor } from '../generationCanvas/runner/catalogTaskResolve'
 import { generationNodeInputsReady, unmetReferenceDependencyForNode } from '../generationCanvas/runner/generationRunController'
 import { promptRequiredForNode } from '../generationCanvas/runner/promptRequirement'
@@ -56,6 +57,7 @@ function nodeHandOverFailure(node: GenerationCanvasNode | undefined, graph: Hand
   // 下面几个判据只读不写；按它们的参数形状借用同一份数组，不为每个节点拷一遍整张画布（卡在渲染期每次画布变都会问）。
   const context = graph as { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] }
   if (directorPreviewSpendBlock(node.id, graph.nodes)) return rejected('director_preview_blocked')
+  if (!hasUsableModelForGenerationNode(node, context)) return rejected('model_not_selected')
   if (!waveDecidesReferences && !generationNodeInputsReady(node, context)) {
     return rejected(unmetReferenceDependencyForNode(node, context) ? 'reference_combination_invalid' : 'reference_required')
   }

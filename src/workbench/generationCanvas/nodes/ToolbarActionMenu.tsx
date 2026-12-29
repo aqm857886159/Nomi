@@ -1,3 +1,4 @@
+import { useNodePromptFocusRequest } from './nodePromptFocus'
 import { canvasDocumentInput } from '../../shortcutSurface'
 import React, { type JSX } from 'react'
 import { IconChevronDown } from '@tabler/icons-react'
@@ -51,6 +52,7 @@ type ToolbarMenuContent =
 export type ToolbarActionMenuProps = ToolbarMenuContent & {
   /** 走查锚点与互斥用的名字（同一条浮条里唯一），落在触发钮的 `data-toolbar-action-menu` 上。 */
   id: string
+  refineNodeId?: string
   icon: React.ReactNode
   label: string
   /** 点开的东西的无障碍名（比触发钮的字长一点，说清这一组是干什么的）。 */
@@ -138,6 +140,12 @@ export function ToolbarActionMenu(props: ToolbarActionMenuProps): JSX.Element {
     props.onOpen?.()
     setOpen(true)
   }
+
+  useNodePromptFocusRequest(props.refineNodeId ?? '', props.refineNodeId && !disabled && side === 'top' ? () => {
+    if (!zone()) return false
+    toggle()
+    return true
+  } : null, 'refine')
 
   const trigger = (
     <button

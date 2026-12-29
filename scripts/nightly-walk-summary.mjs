@@ -233,8 +233,8 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
 /**
  * 夜跑红了要有图可看（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志，
  * 定不了是「卡没出」还是「卡出了但确认 / 收起卡住」——截图留在跑完就销毁的机器上，没人传上去。
- * 每条走查跑完由工作流调一次：只有红的（非 0、非跳过 125）才把它跑的那段时间里写下的截图证据
- * 按走查名归档到 into；绿的、跳过的一张不收，全绿的批就没有这个目录、什么都不传。
+ * 每条走查跑完由工作流调一次。定时跑只有红的（非 0、非跳过 125）才把它跑的那段时间里写下的截图证据
+ * 按走查名归档到 into。点名跑保留所有结论的截图，归档不改变结论。
  * 收哪几处：
  * - 检出目录里的 artifacts/feel、tests/ux/shots；
  * - 感受观察器 contact-sheet.json 点到的、在检出目录里的图（lock-exit 的失败帧写在 .tmp/generation-lock-exit/<语言>-FAIL.png）；
@@ -431,7 +431,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else if (mode === '--failure-shots') {
     const [walk, status, since] = process.argv.slice(4)
     const copied = collectFailureShots({ walk, status, since, into: target })
-    if (copied.length) console.log(`[failure-shots] ${walk} 红了（退出码 ${status}）：${copied.length} 个截图证据文件归档进 ${target}，随 nightly-walk-failure-shots-* 上传、保留 7 天`)
+    if (copied.length) {
+      const label = { green: '本条通过', skipped: '已跳过', red: '红了' }[walkVerdict(status)]
+      console.log(`[failure-shots] ${walk} ${label}（退出码 ${status}）：${copied.length} 个截图证据文件归档进 ${target}，随 nightly-walk-failure-shots-* 上传、保留 7 天`)
+    }
   } else if (mode === '--manifest' || mode === '--finish') {
     if (!BATCHES.includes(batch)) throw new Error('Invalid nightly batch')
     fs.mkdirSync(target, { recursive: true })

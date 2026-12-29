@@ -1,4 +1,4 @@
-export { ActionCard, DesignButton, IconActionButton, WorkbenchButton, WorkbenchIconButton } from './actions'
+export { DesignButton, IconActionButton, WorkbenchButton, WorkbenchIconButton } from './actions'
 export { WORKBENCH_BUTTON_PRIMARY_CLASS } from './tokens'
 
 export { DecisionBar } from './decisionBar'
@@ -28,7 +28,7 @@ export { ConfirmDialogHost } from './confirmDialog'
 export {  confirmDialog,  promptDialog } from './confirmDialogStore'
 export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip'
 export { HoverCard, HoverCardContent, HoverCardTrigger } from './hoverCard'
-export { WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchContextMenu, WorkbenchMenu } from './menu'
+export { WORKBENCH_MENU_PANEL_CLASS, WORKBENCH_MENU_SEPARATOR_CLASS, WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchContextMenu, WorkbenchMenu } from './menu'
 export type {
   
   WorkbenchMenuAction,

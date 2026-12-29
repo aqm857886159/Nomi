@@ -139,6 +139,7 @@
 - [Windows 上跑 agent 与门岗的一组已踩过的坑](windows-agent-toolchain-traps.md) — 本机门岗零输出 / 莫名红 / 乱码 / python3 别名 / CRLF / BOM / 推送闸门误拦命令文字时；九条独立成因
 - [遗留的开发服务器会漏到几十 GB 内存](leftover-dev-server-eats-all-memory.md) — 并行线里 tsc / vite 起不来、OOM、提交内存接近上限时；用 `&` 甩后台的 vite 是首嫌
 - [worktree 不清理会撑满两个盘](worktree-sprawl-fills-both-drives.md) — 开新 worktree 前、出现 ENOSPC 时；清理脚本要纯 ASCII + CRLF
+- [本机听写：标点与认语言留给同一引擎，只收词级时间，VAD 先问不在听写里开](local-speech-word-times-punctuation-and-vad.md) — 改 `electron/localSpeech/` 或字幕断句、丢句、音乐幻听时；整句起止会漂移不可收，回归用三分钟公开朗读 `localSpeechHeard.test.ts`
 
 ## E. 产品判断与对外表达
 
@@ -178,7 +179,7 @@
 
 - [两个各自绿的 PR 合到一起会红](two-green-prs-merge-red.md) — 连合同一区域 PR 前先 update-branch 等 CI；分类器 skip 的门不算绿
 - [合并收据只认 main 的 tip](merge-receipts-need-exact-tip.md) — 合一个等 CI 记一个再合下一个；probe worktree 分离 HEAD 跑 verify-merged
-- [Docs Gate Autosync 必须有正式 CI](docs-autosync-cannot-push-protected-main.md) — GH006 与跳过 CI 是写回链故障；固定 action PR + 默认 token 防循环，CI 批准边界明确
+- [文档自动回写的历史教训](docs-autosync-cannot-push-protected-main.md) — 受保护分支、CI 检查与已停用的文档 PR
 - [样张两条硬纪律：真字形、真比例](mockups-need-real-glyphs-and-true-proportions.md) — 图标从 @tabler 包抽真实路径；布局线框按 1680×842 真比例并自己看过
 
 - [省额度：重复的事写脚本，有界的机械活给 Codex，要判断的才用最贵的模型](save-quota-script-the-repeats-codex-the-mechanical.md) — 派工前三问（做过吗·有界有判官吗·上下文是不是太大了）；Codex 外发姿势与四条硬约束；哪些验收绝不能省
@@ -197,7 +198,7 @@
 
 ## 🤖 自动收录（待人工归位）
 
-> 这些链接由 `.github/workflows/docs-autosync.yml` 在 main 上自动补登，只保证「能被搜到」，
+> 这里只补登链接，方便查找，
 > 不代表已归好类。顺手把某一行挪进上面对应主题的表里即可——挪走后本区自然变短。
 
 - [2026-09-09-feel-regression](2026-09-09-feel-regression.md)

@@ -21,7 +21,7 @@ const vendor = "apimart";
 const nodeId = "sample-node";
 const host = () => setupCanvasShots({ root: world.rootDir, vendorKey: vendor, transport: lazyCanvasTransport() });
 
-const scriptModel = "nomi-audio";
+const scriptModel = "whisper-1";
 beforeEach(() => {
   const now = new Date().toISOString();
   world = buildWorld({ projects: [], encryptedApiKeys: { [vendor]: makeApiKeyRecordFromPlain("test-key", vendor, true, now, now) },
@@ -56,7 +56,7 @@ it("materializes a script transcript and replays the same text and receipt after
   upstream.respondWith(() => ({ status: 200, payload: { text: "blue cloud" } }));
   const h = host();
   const input = { projectId, nodeId, runRecordId: "first", vendor, senderId: h.senderId, gesture: h.gesture,
-    request: { kind: "transcribe", prompt: "transcribe this", extras: { modelKey: scriptModel, archetype: { id: "nomi-audio", modeId: "transcribe" }, reference_audio_urls: ["https://fixture.example/audio.mp3"] } } };
+    request: { kind: "transcribe", prompt: "transcribe this", extras: { modelKey: scriptModel, archetype: { id: "apimart-whisper", modeId: "transcribe" }, reference_audio_urls: ["https://fixture.example/audio.mp3"] } } };
   await h.runs.submit(input);
   const online = await h.runs.poll(input);
   expect(online).toMatchObject({ status: "succeeded", raw: { text: "blue cloud", customCall: true,

@@ -1,7 +1,8 @@
 import { reducedMotionQuery } from '../../../design/motion'
 import React, { type JSX } from 'react'
-import { IconX } from '@tabler/icons-react'
-import { WorkbenchIconButton } from '../../../design'
+import { IconDots, IconX } from '@tabler/icons-react'
+import { IconHistory } from './AgentPanelV4Icons'
+import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import type { AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { cn } from '../../../utils/cn'
 import type { V4DockStatus } from './agentPanelV4DockStatus'
@@ -78,5 +79,64 @@ export function V4DockDragHint({ hint }: { hint: NonNullable<AgentPanelHeaderSlo
         className="size-5 shrink-0 text-nomi-info-ink opacity-80 hover:bg-nomi-ink-05 hover:text-nomi-info-ink hover:opacity-100"
       />
     </V4Row>
+  )
+}
+
+/**
+ * 外壳插口给了形态切换时的头部右端（10-08 外壳拍板稿 CanvasAgent / CreationDoc）：历史 · 小球 / 浮窗 / 停靠。
+ * 浮窗被拖窄（< AGENT_HEADER_COMPACT_WIDTH）时两样一起收进一颗「⋯」，菜单里是同几件事（协调裁决第 57 项）。
+ */
+export function V4HeaderShellActions({ slot, compact, onHistory, historyAnchorRef, historyLabel, moreLabel }: {
+  slot: AgentPanelHeaderSlot
+  compact: boolean
+  onHistory?: () => void
+  historyAnchorRef?: React.RefObject<HTMLButtonElement | null>
+  historyLabel: string
+  moreLabel: string
+}): JSX.Element {
+  const moreButton = React.useRef<HTMLButtonElement>(null)
+  const setMoreRef = React.useCallback((node: HTMLButtonElement | null) => {
+    moreButton.current = node
+    if (historyAnchorRef) historyAnchorRef.current = node
+  }, [historyAnchorRef])
+  if (compact) {
+    const items: WorkbenchMenuNode[] = [
+      { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => {
+        // 菜单项随下拉消失。和宽栏一样，把焦点留在面板内，让下一次 Esc 交给这里的历史会话。
+        moreButton.current?.focus({ preventScroll: true })
+        onHistory?.()
+      } },
+      { kind: 'separator', id: 'sep' },
+      ...(slot.menuItems ?? []).map((item) => ({ id: item.id, label: item.label, onSelect: item.onSelect, disabled: item.disabled, disabledReason: item.disabledReason })),
+    ]
+    return (
+      <WorkbenchMenu
+        trigger={(
+          <WorkbenchIconButton
+            ref={setMoreRef}
+            size="sm"
+            icon={<IconDots />}
+            label={moreLabel}
+            data-v4-control="more"
+          />
+        )}
+        items={items}
+        ariaLabel={moreLabel}
+        align="end"
+      />
+    )
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-0.5">
+      <WorkbenchIconButton
+        ref={historyAnchorRef}
+        size="sm"
+        icon={<IconHistory />}
+        label={historyLabel}
+        onClick={onHistory}
+        data-v4-control="history"
+      />
+      {slot.actions}
+    </span>
   )
 }

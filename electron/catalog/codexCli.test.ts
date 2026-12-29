@@ -169,6 +169,7 @@ describe("Codex CLI image bridge", () => {
     const root = path.join(os.tmpdir(), `nomi-codex-default-home-test-${Date.now()}-${process.pid}`);
     tempRoots.push(root);
     vi.stubEnv("HOME", root);
+    vi.stubEnv("USERPROFILE", root);
     vi.stubEnv("CODEX_HOME", undefined);
     const imageDir = path.join(root, ".codex", "generated_images", "thread-default");
     mkdirSync(imageDir, { recursive: true });
@@ -182,6 +183,7 @@ describe("Codex CLI image bridge", () => {
     const root = path.join(os.tmpdir(), `nomi-codex-empty-home-test-${Date.now()}-${process.pid}`);
     tempRoots.push(root);
     vi.stubEnv("HOME", root);
+    vi.stubEnv("USERPROFILE", root);
     vi.stubEnv("CODEX_HOME", "");
     const imageDir = path.join(root, ".codex", "generated_images", "thread-empty");
     mkdirSync(imageDir, { recursive: true });

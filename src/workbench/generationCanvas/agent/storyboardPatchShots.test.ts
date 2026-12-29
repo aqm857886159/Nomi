@@ -67,7 +67,7 @@ describe('storyboardPatchShots scoped production coverage', () => {
     expect([other.modelKey, other.variantId]).toEqual(['new-model', undefined])
   })
 
-  it('resets incompatible fields on kind change before applying explicit overrides', () => {
+  it('resets incompatible fields on kind change, keeps the shot’s own aspect, then applies explicit overrides', () => {
     const image = { ...basePlan.shots[1], shotKind: 'image' as const, durationSec: 0 }
     const plan = { ...basePlan, shots: [image] }
     const select = { kind: 'all' } as const
@@ -76,7 +76,7 @@ describe('storyboardPatchShots scoped production coverage', () => {
     expect(video.modelKey).toBeUndefined()
     expect(video.modelVendor).toBeUndefined()
     expect(video.modeId).toBeUndefined()
-    expect(video.params).toBeUndefined()
+    expect(video.params).toEqual({ aspect_ratio: image.params?.aspect_ratio })
 
     const patch = { shotKind: 'video' as const, durationSec: 9, modelKey: 'movie', modelVendor: 'studio', aspectRatio: '9:16' }
     const explicit = previewStoryboardPatchShots(plan, input({ select, patch })).nextPlan.shots[0]

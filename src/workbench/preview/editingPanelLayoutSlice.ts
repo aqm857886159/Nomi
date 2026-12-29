@@ -9,6 +9,7 @@ import {
   restoredEditingLayout,
   type EditingLayoutNow,
   type EditingPanelLayout,
+  type SavedEditingPanelLayout,
   type EditingPanelPreset,
   type EditingPanelSizeKey,
   type EditingPanelVisibility,
@@ -25,6 +26,7 @@ export type EditingPanelLayoutPatch = Partial<Omit<EditingLayoutNow, 'visibility
 
 export type EditingPanelLayoutSlice = {
   editingPanelLayout: EditingPanelLayout
+  editingLegacyCustom: boolean
   /** 此刻这一页的 Nomi 收起没有。外壳从 agentFormStore 的 shownForm 单向同步过来；改它不让项目存盘。 */
   projectAgentDockCollapsed: boolean
   setProjectAgentDockCollapsed: (collapsed: boolean) => void
@@ -34,7 +36,7 @@ export type EditingPanelLayoutSlice = {
    */
   agentRecallNonce: number
   previewSourceTab: PreviewSourceTab
-  /** 时间轴点名要看哪几种素材（「添加配乐」只列声音）。每次点名都是一份新的：最左边的「素材」据此打开，并重新筛一次。 */
+  /** 时间轴点名要看哪几种素材（「＋ → 声音」只列声音）。每次点名都是一份新的：最左边的「素材」据此打开，并重新筛一次。 */
   previewAssetKinds: readonly AssetKind[] | null
   /** 切 tab；顺带保证片库是展开的——收起时切 tab 等于什么都没发生。 */
   askTimelineAssets: (kinds: readonly AssetKind[] | null) => void
@@ -49,11 +51,10 @@ export type EditingPanelLayoutSlice = {
   setTimelineSnapEnabled: (next: boolean | ((previous: boolean) => boolean)) => void
   editingPanelHistory: ReturnType<typeof createLayoutHistory>
   /** 打开项目时换上存着的那份：不算编辑，不进撤销、不落盘。 */
-  restoreEditingPanelLayout: (saved: EditingPanelLayout) => void
+  restoreEditingPanelLayout: (saved: SavedEditingPanelLayout) => void
   /** Agent 的 `layout.write`：和用户改布局同一套规则，登记成 Agent 动作。 */
   writeEditingPanelLayoutFromAgent: (patch: EditingPanelLayoutPatch) => void
   setEditingPanelPreset: (preset: EditingPanelPreset) => void
-  resetEditingPanelLayout: () => void
   toggleEditingPanel: (panel: keyof EditingPanelVisibility) => void
   undoEditingPanelLayout: () => boolean
   /**
@@ -90,7 +91,6 @@ export const LAYOUT_ACTION_LAYERS = {
   toggleEditingPanel: 'user',
   writeEditingPanelLayoutFromAgent: 'agent',
   setEditingPanelPreset: 'user',
-  resetEditingPanelLayout: 'user',
   undoEditingPanelLayout: 'user',
   syncEditingPanelSize: 'user',
 } as const satisfies Record<LayoutActionName, LayoutActionLayer>
@@ -107,9 +107,10 @@ export function editingLayoutNow({ editingPanelLayout: saved }: Pick<EditingPane
 const sameLayout = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** 布局这一片**唯一**的落盘口：真变了才 bump `persistRevision`。右卡那两样进不来，它们不归项目。 */
-function commitEditingLayout(state: LayoutHostState, _action: PersistingLayoutAction, next: EditingPanelLayout): Partial<LayoutHostState> {
+function commitEditingLayout(state: LayoutHostState, action: PersistingLayoutAction, next: EditingPanelLayout): Partial<LayoutHostState> {
   const saved = clampEditingPanelLayout(next)
-  return sameLayout(saved, state.editingPanelLayout) ? {} : { editingPanelLayout: saved, persistRevision: state.persistRevision + 1 }
+  if (!sameLayout(saved, state.editingPanelLayout)) return { editingPanelLayout: saved, persistRevision: state.persistRevision + 1, editingLegacyCustom: false }
+  return state.editingLegacyCustom && action !== 'syncEditingPanelSize' ? { editingLegacyCustom: false } : {}
 }
 
 export const createEditingPanelLayoutSlice: StateCreator<
@@ -139,6 +140,7 @@ export const createEditingPanelLayoutSlice: StateCreator<
 
   return {
     editingPanelLayout: EDITING_PANEL_DEFAULTS,
+    editingLegacyCustom: false,
     projectAgentDockCollapsed: false,
     agentRecallNonce: 0,
     setProjectAgentDockCollapsed: (collapsed) => set((state) => (
@@ -168,13 +170,16 @@ export const createEditingPanelLayoutSlice: StateCreator<
       timelineSnapEnabled: typeof next === 'function' ? next(state.timelineSnapEnabled) : next,
     })),
 
-    restoreEditingPanelLayout: (saved) => set({ editingPanelLayout: clampEditingPanelLayout(restoredEditingLayout(saved)), editingSourceOpenedNow: false }),
+    restoreEditingPanelLayout: (saved) => set({
+      editingPanelLayout: clampEditingPanelLayout(restoredEditingLayout(saved)),
+      editingLegacyCustom: saved.preset === 'custom',
+      editingSourceOpenedNow: false,
+    }),
 
     writeEditingPanelLayoutFromAgent: (patch) => applyPatch('writeEditingPanelLayoutFromAgent', patch),
 
-    // 四种布局只摆剪辑页：另外三页的 Nomi 多宽、右卡拖过的宽都不动；「恢复默认」连右卡的宽一起放回。
+    // 预设只摆剪辑页：另外三页的 Nomi 多宽、右卡拖过的宽都不动。
     setEditingPanelPreset: (preset) => applyNow('setEditingPanelPreset', { ...editingLayoutNow(get()), ...EDITING_PANEL_PRESETS[preset] }),
-    resetEditingPanelLayout: () => applyNow('resetEditingPanelLayout', { ...editingLayoutNow(get()), ...EDITING_PANEL_PRESETS.default, rightCardWidth: null }),
 
     undoEditingPanelLayout: () => {
       const next = get().editingPanelHistory.travel(editingLayoutNow(get()), 'undo', true)

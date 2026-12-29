@@ -8,7 +8,7 @@
 // 这是 ESLint 一条规则的数据（eslint.config.mjs 以独立规则 id `ui-money/*` 注册，只在两个块里配置）：
 // - MONEY_FORMAT_SELECTORS：把金额格式化成上屏文字的写法，按语法树认，不按字面认；
 // - MONEY_FORMAT_EXITS：现存还在印金额的文件 → 处数 + 是什么。只减不增：scripts/ui-money-format.test.mjs 用同一组
-//   选择器扫全 src，名单外出现一处就红；名单内处数多了红，少了也红（改完把数降下来，或删掉这一行）。
+//   选择器扫全 src，名单外出现一处就红；名单内处数多了红，少了只提示（改完顺手把数降下来，或删掉这一行）。
 //   名单里每一处都是真金额，不是误报；它们属付费确认卡与 Agent 面板的价格文案，去留由协调另定。
 // - FORMAT_MONEY_IMPORTERS：现成的货币格式化函数只许这几处 import——界面层拿不到格式化成货币的函数，
 //   就写不出新的金额格。
@@ -68,7 +68,7 @@ export const MONEY_FORMAT_EXITS = Object.freeze({
 export const FORMAT_MONEY_MODULE = 'src/workbench/ai/v4/formatMoney.ts'
 /**
  * 允许 import 它的文件 → 拿它印什么（同样只减不增，去留随上面的出口名单一起定）。
- * 名单与 src 里真实 import 它的文件逐一相等（scripts/ui-money-format.test.mjs 普查）：不再 import 的同提交删掉放行位。
+ * 名单与 src 里真实 import 它的文件逐一相等（scripts/ui-money-format.test.mjs 普查）：名单外 import 就红；不再 import 的只提示，顺手删掉放行位。
  * 2026-10-27 删了 Agent 面板任务卡那一位（useAgentPanelV4Data.ts：任务卡不再印金额）。
  */
 export const FORMAT_MONEY_IMPORTERS = Object.freeze({

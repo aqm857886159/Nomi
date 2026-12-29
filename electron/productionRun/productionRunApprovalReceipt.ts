@@ -123,9 +123,8 @@ function gateExpectations(command: RunCommand): ReceiptExpectations {
  *     真人点了确认卡）。这个字段**只在主进程内部装配**，不从渲染层 payload 抄，MCP 客户端够不着。
  * 免费门（创意门 / 定妆检查点 / 导出 / 发布）语义不变：不要求收据；带了收据仍照常验。
  *
- * 2026-09-10 21:00 用户拍板补一条：**「以后 ¥X 内别再逐镜问」（降到 budget_only）也是一次付费放行**，
- * 走 `verifyTrustGrant`，同样只认这两种凭证。确认弹在**调用方客户端**（elicitation）还是 Nomi 窗口里
- * 不影响判据——Nomi 只坚持「每笔付费放行都对应一次真人答过的确认」，不坚持「必须回 Nomi 点」。
+ * 降到 budget_only（创意方向和样片不再停下来问，付费门照样每次问）走 `verifyTrustGrant`，同样只认这
+ * 两种凭证。确认弹在**调用方客户端**（elicitation）还是 Nomi 窗口里不影响判据（2026-09-10 21:00 用户拍板）。
  *
  * 装配不变量：service 构造时若没拿到收据权威，持有的就是 fail-closed 的这份（`createGateApprovalOwner(undefined)`），
  * 而不是「undefined 于是跳过校验」。缺权威 ⇒ 途径①不可用 ⇒ 除了 Nomi 窗口里的真人手势，谁都批不动付费门。
@@ -135,7 +134,7 @@ export type GateApprovalOwner = {
   /** 校验一次 gate.decide 的人证。返回待消费的收据（没有则 undefined）；不合格必抛。 */
   verifyGateDecision(projectId: string, runId: string, current: ProductionRun, command: RunCommand): GateApprovalReceipt | undefined
   /**
-   * 校验一次「降到 budget_only」的人证（= 以后 ¥X 内不再逐镜问）。同样两种凭证：主进程手势章，
+   * 校验一次「降到 budget_only」的人证（创意方向和样片不再停下来问）。同样两种凭证：主进程手势章，
    * 或一张绑死「预算上限 + runId」的 elicitation 收据。返回待消费的收据（手势路径 undefined）；不合格必抛。
    */
   verifyTrustGrant(projectId: string, runId: string, current: ProductionRun, command: RunCommand): GateApprovalReceipt | undefined
@@ -170,8 +169,8 @@ export function createGateApprovalOwner(
   }
 
   /**
-   * 降到 budget_only = 一次付费放行：此后逐镜确认门不再生成，剩余镜头直接提交给供应商。所以它与
-   * 付费门同权——必须有一次真人答过的确认。两条路（与付费门逐字同构）：
+   * 降到 budget_only 会少问创意方向和样片，付费门照样每次问。少问也得真人自己答应，所以它与付费门
+   * 用同一种凭证——必须有一次真人答过的确认。两条路（与付费门逐字同构）：
    *  ① `humanGesture`：Nomi 自己窗口里的真人操作（受信 IPC 边界自己盖的章）；
    *  ② 一张收据：绑死 runId + 币种 + 上限（costScope）与已封存授权的 digest（contractHash）——
    *     改上限、改计划或换 run 都会失配。收据由主进程签发（HMAC + TTL + 一次性），客户端只是
@@ -183,8 +182,7 @@ export function createGateApprovalOwner(
    * 钱门一道不跳」。但跳过创意门本身就是用户拍板过的那件事：**全自动档要不要开，由用户的设置或
    * 一次真人答过的确认决定，不是调用方在参数里说了算**（09-21）。真机已证：一个只持裸 bearer 的
    * 本机进程能把一个 Run 的方向门批掉而没有任何人看见。所以证据标准对齐——任何往 budget_only 的
-   * 降档都要 ① 手势章 或 ② 一张收据；只有 confirm_all → budget_only 额外绑死花费范围
-   * （那一档真的拿掉了逐镜付费确认）。
+   * 降档都要 ① 手势章 或 ② 一张收据。
    */
   function verifyTrustGrant(projectId: string, runId: string, current: ProductionRun, command: RunCommand): GateApprovalReceipt | undefined {
     if (command.type !== 'run.control' || command.payload.action !== 'set_trust') return undefined

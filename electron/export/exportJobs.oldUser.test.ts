@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 import { buildWorld } from "../../tests/world";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
 import type { ExportJobProjectIdentity } from "./exportJobManager";
@@ -18,7 +18,7 @@ const old = JSON.parse(fs.readFileSync(path.join(fixture, "manifest.json"), "utf
 let root: string;
 let identity: ExportJobProjectIdentity;
 beforeEach(async () => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-old-export-")));
+  root = makeTempDir("nomi-old-export-");
   vi.stubEnv("NOMI_PROJECTS_DIR", root);
   vi.stubEnv("NOMI_SETTINGS_DIR", path.join(root, ".settings"));
   buildWorld({ rootDir: root, projectsDir: root, settingsDir: path.join(root, ".settings"), builtinSeeds: false,
@@ -30,14 +30,19 @@ beforeEach(async () => {
   for (const id of [old.finishedJobId, old.interruptedJobId]) for (const name of fs.readdirSync(path.join(root, ".nomi", "jobs", id))) {
     if (!name.endsWith(".json")) continue;
     const file = path.join(root, ".nomi", "jobs", id, name);
-    const text = fs.readFileSync(file, "utf8").replaceAll(`/private${old.projectRoot}`, root).replaceAll(old.projectRoot, root);
-    const data = JSON.parse(text);
+    // 先解码再搬路径。把 Windows 的反斜杠写进 JSON 源文本会变成转义符。
+    const data = JSON.parse(fs.readFileSync(file, "utf8"), (_key, value: unknown) => {
+      if (typeof value !== "string") return value;
+      const source = value.startsWith("/private/") ? value.slice("/private".length) : value;
+      if (source === old.projectRoot) return root;
+      return source.startsWith(`${old.projectRoot}/`) ? path.join(root, source.slice(old.projectRoot.length + 1)) : value;
+    });
     if (data.projectIdentity) data.projectIdentity = identity;
     if (data.result?.outputPath) data.result.outputMtimeMs = fs.statSync(data.result.outputPath).mtimeMs;
     fs.writeFileSync(file, JSON.stringify(data, null, 2));
   }
 });
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => cleanupTestTemp(root));
 
 it("升级后打开项目：没做完的录屏导出有明确结局，做完的照样在，还能再导一次", async () => {
   const interruptedDir = path.join(root, ".nomi", "jobs", old.interruptedJobId);

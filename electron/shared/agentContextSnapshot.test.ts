@@ -350,6 +350,22 @@ describe('formatAgentContextSnapshot · 选区投影的账', () => {
 })
 
 describe('projectAgentContextSnapshot · 给渲染层的事实', () => {
+  it('12 张同名卡压到短标题仍保留每张自己的版本和单节点定位，海报不进模型', () => {
+    const handles = canvasSnapshot(12, () => '同名'.repeat(150)).handles.map((handle, i) => ({
+      ...handle, locator: { type: 'canvasSelection' as const, nodeIds: [handle.targetId] },
+      canvasResult: { resultId: 'result-' + i, versionNo: i + 1 },
+      display: { ...handle.display, posterUrl: 'https://private.invalid/poster' },
+    }))
+    const snapshot = { version: 1, handles } as const
+    const projection = projectAgentContextSnapshot(snapshot)
+    expectBalanced(snapshot, projection.text)
+    expect(projection.listed).toBe(12)
+    expect(projection.text).not.toContain('private.invalid')
+    handles.forEach(({ targetId, revision, locator, canvasResult }, i) => {
+      expect(projection.listedHandles[i]).toMatchObject({ targetId, revision, locator, canvasResult })
+    })
+  })
+
   it('列全时 truncated=false、omitted=0，text 与 formatAgentContextSnapshot 逐字一致', () => {
     const snapshot = canvasSnapshot(12)
     const projection = projectAgentContextSnapshot(snapshot)

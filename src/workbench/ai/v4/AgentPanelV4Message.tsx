@@ -14,10 +14,13 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { useSpokenClipName, useTimelineClipName } from '../../timeline/useTimelineClipName'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { AttachmentFace } from './AttachmentFace'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
+import { CanvasSelectionChips } from './CanvasSelectionChips'
 import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
 
 /**
@@ -28,13 +31,10 @@ import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
  * （2026-09-10）：他挂技能时在 composer 上看见的是封面，发出去就变成一个色块，
  * 同一颗 chip 长成两副样子。没封面的技能仍落到 `SkillMedia` 自己的图标占位。
  */
-function BubbleChip({ chip, onDark }: { chip: V4Chip; onDark: boolean }): JSX.Element {
+function BubbleChip({ chip }: { chip: V4Chip }): JSX.Element {
   return (
     <span
-      className={cn(
-        'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-nomi-sm px-2 py-0 pl-1 text-micro',
-        onDark ? 'bg-nomi-paper/15' : 'border border-nomi-line text-nomi-ink-80',
-      )}
+      className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-nomi-sm border border-nomi-line px-2 py-0 pl-1 text-micro text-nomi-ink-80"
       data-v4-chip={chip.kind}
     >
       {chip.kind === 'skill' ? (
@@ -43,14 +43,10 @@ function BubbleChip({ chip, onDark }: { chip: V4Chip; onDark: boolean }): JSX.El
           : <IconBooks size={13} stroke={1.6} className="shrink-0" aria-hidden="true" />
       ) : chip.kind === 'prompt' ? (
         <IconBulb size={13} stroke={1.6} className="shrink-0" aria-hidden="true" />
+      ) : chip.kind === 'clip' ? (
+        <span className="h-3 w-4 shrink-0 rounded-sm bg-nomi-track-video" aria-hidden="true" />
       ) : (
-        <span
-          className={cn(
-            'h-3 w-4 shrink-0 rounded-sm',
-            chip.kind === 'clip' ? 'bg-nomi-track-video' : onDark ? 'bg-nomi-paper/40' : 'bg-nomi-ink-20',
-          )}
-          aria-hidden="true"
-        />
+        <AttachmentFace chip={chip} />
       )}
       <span className="truncate">{chip.label}</span>
     </span>
@@ -93,9 +89,10 @@ export function V4UserBubble({
     >
       {visibleChips?.length ? (
         <div className="mb-1.5 flex flex-wrap gap-1.5">
-          {visibleChips.map((chip) => (
-            <BubbleChip key={chip.id ?? chip.label} chip={chip} onDark={false} />
+          {visibleChips.filter(chip => chip.kind !== 'node').map((chip) => (
+            <BubbleChip key={chip.id ?? chip.label} chip={chip} />
           ))}
+          <CanvasSelectionChips nodes={visibleChips.filter(chip => chip.kind === 'node')} />
         </div>
       ) : null}
       {lines.length > 12 ? (
@@ -156,9 +153,6 @@ export function V4AssistantMessage({
     const timer = window.setTimeout(() => setCopied(false), 1_600)
     return () => window.clearTimeout(timer)
   }, [copied])
-  // 一次在模型吐出第一个字之前就被叫停的回合正文是空的。有半句话时那半句话自己就是回执；
-  // 没有话时必须由这一行来当回执，否则「停止」在界面上不留任何痕迹。
-  const stoppedWithoutProse = status === 'interrupted' && !text.trim()
   return (
     <div className="group" data-v4-block="assistant" data-status={status}>
       <Message role="assistant">
@@ -196,18 +190,17 @@ export function V4AssistantMessage({
             ) : null}
           </MessageActions>
         ) : null}
-        {stoppedWithoutProse ? (
-          <p className="m-0 text-caption text-nomi-ink-60" data-v4-stopped="true">{labels.stopped}</p>
-        ) : null}
-        {status === 'interrupted' && !stoppedWithoutProse ? (
-          <button
-            type="button"
-            onClick={onContinue}
-            className="mt-1 inline-flex items-center gap-1 text-caption text-nomi-ink-60"
-          >
-            {labels.continue}
-            <IconChevronRight size={12} />
-          </button>
+        {/* 被叫停的那一轮：停了这件事和接下来能点什么在同一行。有半句话就接着说，一个字都没说就重来。 */}
+        {status === 'interrupted' ? (
+          <p className="m-0 mt-1 flex items-center gap-2 text-caption text-nomi-ink-60" data-v4-stopped="true">
+            {labels.stopped}
+            {onContinue ?? onRetry ? (
+              <button type="button" onClick={onContinue ?? onRetry} className="inline-flex items-center gap-0.5 text-nomi-ink hover:underline" data-v4-control="resume">
+                {onContinue ? labels.continue : labels.retry}
+                <IconChevronRight size={12} aria-hidden="true" />
+              </button>
+            ) : null}
+          </p>
         ) : null}
       </Message>
     </div>
@@ -218,11 +211,13 @@ export function V4AssistantMessage({
  * 思考行（Process 板时刻 2）。`brain` icon **只在这一行出现**，秒数与 esc 提示在同一行右端。
  * shimmer 走背景渐变裁字，不是骨架屏。
  */
-export function V4Thinking({ label, meta, text, streaming }: {
+export function V4Thinking({ label, meta, text, streaming, retry }: {
   label: string
   meta: string
   text?: string
   streaming?: boolean
+  /** 这一轮刚失败、正等着重发：这一行改说「几秒后再试」，不装成在思考。 */
+  retry?: LaneRetry
 }): JSX.Element {
   const { t } = useTranslation()
   // Only measure the live interval we actually observed. Restored history has no duration.
@@ -234,18 +229,22 @@ export function V4Thinking({ label, meta, text, streaming }: {
     const timer = window.setInterval(() => setSeconds(Math.floor((performance.now() - started) / 1000)), 1000)
     return () => window.clearInterval(timer)
   }, [streaming])
+  // 秒表每秒重画一次，倒计时跟着它走；到点以后这一行说「正在重试」。
+  const wait = retry ? Math.ceil((retry.nextAttemptAt - Date.now()) / 1000) : 0
   const row = (
     <>
-      <span className="shrink-0"><ActionIcon action="think" /></span>
-      {streaming === false ? <span className="min-w-0 truncate">{t('agentPanelV4.thinkingDone')}</span> : <V4Shimmer>{label}</V4Shimmer>}
+      <span className="shrink-0">{retry ? <IconRefresh size={14} aria-hidden="true" /> : <ActionIcon action="think" />}</span>
+      {streaming === false ? <span className="min-w-0 truncate">{t('agentPanelV4.thinkingDone')}</span>
+        : retry ? <span className="min-w-0 tabular-nums">{wait > 0 ? t('agentPanelV4.retryingIn', { ...retry, seconds: wait }) : t('agentPanelV4.retrying', { ...retry })}</span>
+          : <V4Shimmer>{label}</V4Shimmer>}
       <span className="shrink-0 whitespace-nowrap font-nomi-mono text-micro text-nomi-ink-40">
-        {seconds === undefined ? meta : t('agentPanelV4.thinkingSeconds', { count: seconds })}
+        {retry ? null : seconds === undefined ? meta : t('agentPanelV4.thinkingSeconds', { count: seconds })}
       </span>
       {text ? <IconChevronRight size={12} className="shrink-0 transition-transform group-open:rotate-90" /> : null}
     </>
   )
   return (
-    <div className="min-w-0 text-caption text-nomi-ink-60" data-v4-block="thinking" data-streaming={streaming}>
+    <div className="min-w-0 text-caption text-nomi-ink-60" data-v4-block="thinking" data-streaming={streaming} data-retrying={retry ? 'true' : undefined}>
       {text ? (
         <details className="group">
           <V4Row as="summary" className="min-h-7 cursor-pointer list-none [&::-webkit-details-marker]:hidden">{row}</V4Row>

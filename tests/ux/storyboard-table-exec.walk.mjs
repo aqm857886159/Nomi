@@ -19,7 +19,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import storyboardIntentContract from '../../docs/design/mockups/contracts/2026-09-01-storyboard-table-image-first.intent.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const tempRoot = makeTempDir('nomi-storyboard-exec-')
@@ -237,7 +237,7 @@ try {
   const anchorChip = (id) => win.locator(`[data-storyboard-anchor-chip="${id}"]`)
   await expectText(anchorChip('hero'), /已生成/, '已生成锚 chip 状态不对')
   await expectText(anchorChip('villain'), /未生成/, '未生成锚 chip 状态不对')
-  await expectText(anchorChip('mood'), /不生成图/, '文本锚 chip 应显不生成图')
+  await expectText(anchorChip('mood'), /不会发送/, '文本锚 chip 应显不会发送')
   await snap('03a-anchor-strip.png')
   await clickOrFail(win.getByRole('button', { name: '全部展开', exact: true }), '展开参考卡区')
   const anchorStat = (id) => win.locator(`[data-anchor-stat="${id}"]`)
@@ -327,9 +327,28 @@ try {
   await expectVisible(spendDialog(), '批量后没有弹花钱确认卡')
   if (fixture.images.length !== imagesBeforeBatch) failures.push('批量确认卡确认前不得有任何出站请求')
   // 陈默那张空卡没有哪一镜会真的带上（镜 2 只有遗留 anchorIds，不出站）：不出图、不扣钱，也就不在卡上。
-  await expectText(spendDialog(), /[≈≥≤]\s*[\d.]+|价未知/, '批量确认卡没有读回价格')
+  await expectText(spendDialog(), /(约|至少|最多)\s*[\d.]+|价未知/, '批量确认卡没有读回价格')
   const batchCard = (await spendDialog().innerText()).replace(/\s+/g, ' ')
-  if (!/生成这 3 项.*镜头 3 个/.test(batchCard) || batchCard.includes('陈默')) failures.push(`真跑镜 4 与天台、排除缺必填的镜 3 后只剩 3 个镜头，没有镜头用得上的参考卡不该算进来；确认卡实为「${batchCard}」`)
+  // 保留无模型的失败镜 5。条目有三行，能勾选、计入价格和确认的只有镜 1、2。
+  const batch = spendDialog()
+  const batchRows = batch.locator('[data-v4-block="plan-rows"]')
+  await expect(batchRows.getByRole('checkbox')).toHaveCount(3)
+  for (const index of [1, 2, 5]) {
+    const name = uiTextWith('zh-CN', 'storyboardEditor.batch.shotLabel', { index, text: plan.shots[index - 1].prompt })
+    const checkbox = batchRows.getByRole('checkbox', { name, exact: true })
+    if (index === 5) {
+      await expect(checkbox).toBeDisabled()
+      await expect(checkbox).not.toBeChecked()
+      await expect(batchRows.getByText(uiText('zh-CN', 'generationCommon.runner.vendorRequired'), { exact: true })).toBeVisible()
+    } else {
+      await expect(checkbox).toBeEnabled()
+      await expect(checkbox).toBeChecked()
+    }
+  }
+  const title = uiTextWith('zh-CN', 'storyboardEditor.batch.title', { count: 2 })
+  const group = uiTextWith('zh-CN', 'storyboardEditor.batch.groupShots', { count: 3 })
+  if (!batchCard.includes(title) || !batchCard.includes(group) || batchCard.includes('陈默')) failures.push(`确认卡应有三镜，仅镜 1、2 可发送，不含陈默，实为「${batchCard}」`)
+  await expect(batch.locator('[data-spend-confirm-action="confirm"]')).toContainText(uiTextWith('zh-CN', 'storyboardEditor.batch.confirm', { count: 2 }))
   await snap('13-batch-spend-confirm.png')
   await clickOrFail(spendDialog().getByRole('button', { name: /取消|先不/ }).first(), '取消批量（不花钱路径）')
   await expect(spendDialog()).toBeHidden({ timeout: stationTimeout() })
@@ -449,7 +468,7 @@ try {
   await openStoryboardEditor(win, /operationId=(op-[\w-]+)/.exec(receipt)[1], '打开助手写的六段')
   await snap('26-said-table.png')
   await clickOrFail(win.locator('[data-storyboard-editor="true"]:visible [data-storyboard-batch="true"]'), '六段一起生成')
-  await expectText(spendDialog(), /[≈≥≤]\s*[\d.]+|价未知/, '确认卡上没有读回价格')
+  await expectText(spendDialog(), /(约|至少|最多)\s*[\d.]+|价未知/, '确认卡上没有读回价格')
   const card = await spendDialog().innerText()
   await snap('27-said-quoted.png')
   if (fixture.videos.length !== 0) failures.push('六段的确认卡点确认前不得有任何出站请求')
@@ -462,9 +481,10 @@ try {
   const sentPrice = Math.round(100 * apimartPrices.creditsPerUsd.rate
     * sent.reduce((sum, one) => sum + apimartPrices.models[one.model].unitRates[one.resolution] * one.duration, 0)) / 100
   const cardModels = card.match(/Seedance 2\.0[^\n]*/g) ?? []
-  const cardPrice = Number(/≈\s*([\d.]+)/.exec(card)?.[1])
+  const cardPrice = Number(/约\s*([\d.]+)/.exec(card)?.[1])
   if (sent.some((one) => JSON.stringify(one) !== JSON.stringify(said))) failures.push(`说的是 ${JSON.stringify(said)}，真发出去的是 ${JSON.stringify(sent)}`)
-  if (cardModels.length !== 6 || cardModels.some((line) => line !== 'Seedance 2.0 Mini · 480p')) failures.push(`确认卡上应是六行「Seedance 2.0 Mini · 480p」，实为 ${JSON.stringify(cardModels)}`)
+  const expectedModelLine = `Seedance 2.0 Mini · ${said.size} · ${said.resolution} · ${uiTextWith('zh-CN', 'generationCommon.composerBarV1.seconds', { value: said.duration })}`
+  if (cardModels.length !== 6 || cardModels.some((line) => line !== expectedModelLine)) failures.push(`确认卡上应是六行「${expectedModelLine}」，实为 ${JSON.stringify(cardModels)}`)
   if (cardPrice !== sentPrice) failures.push(`确认卡报 ${cardPrice} 点，按真发出去的六份算是 ${sentPrice} 点`)
   console.log(`  · 说的 = 报的 = 发的：卡上 ${cardModels[0]} × ${cardModels.length}、${cardPrice} 点；真发 ${JSON.stringify(sent[0])} × ${sent.length}、${sentPrice} 点`)
 

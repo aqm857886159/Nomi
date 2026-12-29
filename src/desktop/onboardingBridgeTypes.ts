@@ -2,7 +2,7 @@ import type { ExistingConnectionErrorCode, ModelListFailureKind } from '../../el
 import type { ProviderKind } from './providerKind'
 import type { VendorAuthType } from '../../electron/shared/catalog/vendorAuth'
 import type { AntigravityConnectionStatus, AntigravityTestRequest } from '../../electron/shared/antigravity'
-import type { AdapterRunStage } from '../../electron/shared/contracts/providerAdapterContract'
+import type { AdapterRunStage, CertificationSubmissionState } from '../../electron/shared/contracts/providerAdapterContract'
 export type { AntigravityConnectionStatus } from '../../electron/shared/antigravity'
 
 /** 集成握手 DTO（integrationHandoffList/subscribe 的投影形状；跨凭据/连接/工作流/验证四类目标）。 */
@@ -61,6 +61,10 @@ export type DesktopProviderAdapterRun = {
   sourceUrls: string[]
   activeRevision?: string
   error?: string
+  certificationOperations?: Readonly<Record<string, {
+    operationKey: string
+    submissionState: CertificationSubmissionState
+  }>>
   recovery?: {
     reasonCode: 'submission_unknown' | 'submission_reconcile_unavailable' | 'promotion_commit_unknown' | 'certification_start_rolled_back'
     userAction: 'reconcile_or_contact_provider' | 'restart_certification'
@@ -157,19 +161,6 @@ export type DesktopOnboardingBridge = {
     proxyUrl?: string
     models: Array<{ modelKey: string; labelZh?: string; kind: 'text' | 'image' | 'video' | 'audio' | 'model3d' }>
   }) => AdapterRegistrationResponse
-  httpCertificationStart: (payload: {
-    entryPoint: 'manual-ui'
-    idempotencyKey: string
-    vendorName: string
-    baseUrl: string
-    apiKey: string
-    authType?: VendorAuthType
-    providerKind?: ProviderKind
-    headers?: Record<string, string>
-    proxyUrl?: string
-    models: Array<{ modelKey: string; labelZh?: string; kind: 'text' | 'image' | 'video' | 'audio' | 'model3d' }>
-  }) => AdapterResponse
-  certificationGet: (payload: { runId: string }) => AdapterResponse
   certificationCancel: (payload: { runId: string }) => AdapterResponse
   certificationList: (payload?: { vendorKey?: string; activeOnly?: boolean; limit?: number }) => AdapterListResponse
   httpConnectionListModels: (payload: { vendorKey: string }) => Promise<

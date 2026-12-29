@@ -25,7 +25,9 @@
       "@anthropic-ai/sandbox-runtime",
       "use-stick-to-bottom",
       "@modelcontextprotocol/server",
-      "@agentclientprotocol/sdk"
+      "@agentclientprotocol/sdk",
+      "@floating-ui/dom",
+      "@floating-ui/react"
     ]
   },
   "advisory": {
@@ -157,8 +159,8 @@
         },
         {
           "id": "context-compaction",
-          "provides": "自动压缩 compaction（reserveTokens / keepRecentTokens）+ appendContextEdit：超阈值时用 prepareCompaction + compact 摘要旧消息、保留尾巴、落可回放条目；重复读经 appendContextEdit 原生替换模型投影",
-          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/core/compaction/compaction.d.ts:55 `estimateProjectedContextTokens` / :59 `shouldCompact` / :135 `prepareCompaction` / :144 `compact`；我们的唯一设置入口 electron/agentLane/laneContextBudget.mts `laneCompactionSettings`",
+          "provides": "自动压缩 compaction（reserveTokens / keepRecentTokens）+ appendContextEdit：超阈值时用 prepareCompaction + compact 摘要旧消息、保留尾巴、落可回放条目；快到线时重复读经 appendContextEdit 原生替换模型投影",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/core/compaction/compaction.d.ts:55 `estimateProjectedContextTokens` / :59 `shouldCompact` / :135 `prepareCompaction` / :144 `compact`；我们的唯一设置入口 electron/agentLane/laneTidying.mts `settings`（pi 每次要决定时来问），线在 electron/agentLane/laneContextMeter.mts `laneContextLimits`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
@@ -667,6 +669,22 @@
               "why": "另建第二个通知 store 会绕开全仓唯一的右上角容器、限流（limit=2）与 occurrence 去重/失效撤回机制。"
             }
           ]
+        },
+        {
+          "id": "attachment-file-selection",
+          "provides": "FileButton 管理隐藏文件输入、原生选择、单选与多选，resetRef 支持重新选择同一个文件。",
+          "evidence": "node_modules/@mantine/core/esm/components/FileButton/FileButton.mjs:25-74 · docs/research/2026-12-27-composer-file-entry.md",
+          "scope": [
+            "src/workbench/ai/",
+            "src/workbench/assets/"
+          ],
+          "forbidden": [
+            {
+              "id": "duplicate-picker",
+              "pattern": "<input\\b[^>]*\\bref=\\{\\s*[\\w$]+\\.inputRef\\s*\\}[^>]*\\btype\\s*=\\s*['\\x22]file['\\x22]",
+              "why": "助手附件和分镜引用共用 FileButton。另挂输入会重新分叉文件筛选、选择数量与复位。"
+            }
+          ]
         }
       ]
     },
@@ -713,6 +731,61 @@
               "id": "no-hand-rolled-acp-jsonrpc",
               "pattern": "(?:JSON\\.stringify\\(\\{\\s*jsonrpc|\\bjsonrpc\\s*:\\s*['\"]2\\.0['\"]|Content-Length:)",
               "why": "Hand-rolling JSON-RPC framing bypasses ndJsonStream size limits, protocol validation, and cancellation."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "floating-ui",
+      "packages": [
+        "@floating-ui/dom",
+        "@floating-ui/react"
+      ],
+      "version": "1.8.0",
+      "fourColumnTable": "docs/research/2026-12-27-floating-ui-reference-implementation-conformance.md",
+      "why": "2026-12-27 #85 S0：锚定浮层（Portal 弹层/气泡）的相对摆位、视口/舞台边界夹取、自动翻边、可用宽高收缩与点外关闭统一委托已装的 @floating-ui/dom（1.8.0）与 @floating-ui/react（0.27.20）。上下文用量气泡（AgentPanelV4Context.tsx）已迁入 useFloating + offset / flip / shift / size 并删除手写 anchoredPlacement.ts；注：画布节点随视口 60fps 反向缩放的浮条（floatingToolbarClamp.ts）必须在 useLayoutEffect 同步收敛不动点，@floating-ui/dom 的异步 computePosition 会在贴边节点引发首帧闪烁与 ToolbarActionMenu 快照错位/盖条（Design Lab qa-20..26 实测），保留为显式领域豁免。",
+      "referenceConformance": {
+        "doc": "docs/research/2026-12-27-floating-ui-reference-implementation-conformance.md",
+        "verifiedAt": "2026-12-27",
+        "upstreamVersion": "1.8.0",
+        "layers": [
+          "控制流",
+          "扩展 API",
+          "观测与测试"
+        ],
+        "note": "参考实现 = @floating-ui/dom@1.8.0（computePosition / autoUpdate / offset / flip / shift / size / detectOverflow / platform）与 @floating-ui/react@0.27.20（useFloating / useDismiss / useInteractions / FloatingTree / FloatingNode / FloatingPortal）。九层裁掉工具、转录渲染、会话、上下文、模型与花费、安全六层（渲染层浮层定位与交互原语库不涉及模型调用、持久化会话、付费授权或沙箱）。"
+      },
+      "capabilities": [
+        {
+          "id": "floating-positioning-and-clamp",
+          "provides": "computePosition / useFloating 与 offset / flip / shift / size 中间件统一负责锚定浮层的相对摆位、视口/容器边界夹取、自动翻边与可用宽高收缩；autoUpdate 经 AnchoredPopover.trackAnchoredPopover 单入口跟踪位置变化。",
+          "evidence": "https://floating-ui.com/docs/computePosition; https://floating-ui.com/docs/shift; https://floating-ui.com/docs/size; node_modules/@floating-ui/dom/dist/floating-ui.dom.d.ts:119 (computePosition); node_modules/@floating-ui/react/dist/floating-ui.react.d.ts (useFloating)",
+          "scope": [
+            "src/workbench/generationCanvas/nodes/",
+            "src/workbench/ai/v4/"
+          ],
+          "forbidden": [
+            {
+              "id": "hand-rolled-floating-clamp",
+              "pattern": "\\bresolveAnchoredPlacement\\b",
+              "why": "手写锚定气泡边界夹取与翻边算式（anchoredPlacement.ts）重复造 @floating-ui 的 shift / flip / size 轮子；锚定气泡统一由 @floating-ui/react 承担。"
+            }
+          ]
+        },
+        {
+          "id": "outside-press-dismiss",
+          "provides": "useFloating + useDismiss + useInteractions（经 src/design/overlayLayers.ts 的 useFloatingOutsideDismiss 统一挂载）负责浮层点外关闭（pointerdown capture）与嵌套 FloatingTree 逐层关闭。",
+          "evidence": "https://floating-ui.com/docs/useDismiss; docs/plan/2026-11-24-floating-ui-outside-press.md; src/design/overlayLayers.ts#useFloatingOutsideDismiss",
+          "scope": [
+            "src/design/",
+            "src/workbench/generationCanvas/nodes/director/panels/"
+          ],
+          "forbidden": [
+            {
+              "id": "hand-rolled-outside-press-listener",
+              "pattern": "\\blistenOutsidePress\\b",
+              "why": "手写 document 外部按下监听会绕开 @floating-ui/react useDismiss 对 Portal 合成树、滚动条拖拉与画布 d3-zoom capture 时机的统一处理。"
             }
           ]
         }

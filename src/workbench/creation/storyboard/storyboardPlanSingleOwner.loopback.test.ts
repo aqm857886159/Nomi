@@ -13,6 +13,7 @@ import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } fr
 import { normalizePayload } from '../../project/projectNormalize'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { enStoryboardEditor } from '../../../i18n/locales/storyboardEditor'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { intentStampMeta } from '../../capability/landedShotIntent'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -175,7 +176,7 @@ const LANGS = [
 for (const { lang, t } of LANGS) {
   // 同一次请求内两次写入，验证锚和镜共用一份方案。
   const anchor = (title: string, prompt: string, kind: 'character' | 'scene') =>
-    ({ title, prompt, kind, carrier: 'visual', scope: 'selective' })
+    ({ title, prompt, kind })
   const shot = (title: string, prompt: string) => ({ title, prompt })
 
   const cast = (t: (typeof LANGS)[number]['t']) => ({ model: img, anchors: [
@@ -302,8 +303,8 @@ for (const { lang, t } of LANGS) {
 // 对每一扇门核同三条不变量：镜号只数镜头（1..N）、锚的 id 不在镜号段里、「第 1 镜」（shot-1）落到第一个镜头。
 type Entrance = { id: string; build: (lang: (typeof LANGS)[number]) => Promise<string> }
 const cardsOf = (t: (typeof LANGS)[number]['t']) => ({ model: img, anchors: [
-  { title: t('甲', 'A'), prompt: t('角色甲', 'Character A'), kind: 'character', carrier: 'visual' },
-  { title: t('乙', 'B'), prompt: t('场景乙', 'Scene B'), kind: 'scene', carrier: 'visual' },
+  { title: t('甲', 'A'), prompt: t('角色甲', 'Character A'), kind: 'character' },
+  { title: t('乙', 'B'), prompt: t('场景乙', 'Scene B'), kind: 'scene' },
 ] })
 const scenesOf = (t: (typeof LANGS)[number]['t']) => ({ model: img, media: 'image', shots: [
   { title: t('一', 'One'), prompt: t('第一镜', 'First shot') },
@@ -361,7 +362,8 @@ for (const lang of LANGS) {
 
 // The existing renderer fixture goes through production stores and production planning.
 
-function guardedDraft(afterInspect?: () => void, canvas = false, afterValidation?: () => void, library = false) {
+function guardedDraft(afterInspect?: () => void, canvas = false, afterValidation?: () => void, library = false,
+  documentFallback = false, landing?: () => Promise<import('../../../../electron/shared/agentLane/draftCanvasLanding').DraftCanvasLanding | undefined>) {
   const operations = createInMemoryGenerationOperationStore()
   let pending = afterInspect
   const requestRenderer: typeof renderer = async (op, data) => {
@@ -380,7 +382,11 @@ function guardedDraft(afterInspect?: () => void, canvas = false, afterValidation
     resolveAssetReferenceIdentity: library ? (projectId, id) => projectId === binding.projectId && /^asset-[abc]$/.test(id)
       ? { kind: 'image', version: 1, contentHash: id.slice(-1).repeat(64) } : undefined : undefined,
     now: () => '2026-10-05T00:00:00.000Z' }))
-  const generation = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease })
+  const generation = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease,
+    // 文稿 Run 无 nodeId，只知道这份方案由文稿起草。真实节点绑定在渲染层。
+    ...(landing ? { draftLanding: landing } : {}),
+    ...(documentFallback ? { draftLanding: async () => ({ state: 'not_placed' as const, reason: 'document_plan' as const }) } : {}),
+  })
   const memory = createLaneEditMemory(binding)
   let seq = 0
   let turn = 1
@@ -402,7 +408,7 @@ function guardedDraft(afterInspect?: () => void, canvas = false, afterValidation
       await ports.toolLifecycle.prepare(wire, signal)
       await ports.toolLifecycle.approved(wire, async () => undefined, { turnId: 'story-turn-' + turn } as Parameters<typeof ports.toolLifecycle.approved>[2])
       const result = await tools.find(tool => tool.name === toolName)!.execute(args, { signal, toolCallId: wire.toolCallId })
-      return { ok: result.ok, text: result.ok ? result.text : renderLaneToolFailure(result.failure) }
+      return { ok: result.ok, text: result.ok ? result.text : renderLaneToolFailure(result.failure), userSees: result.ok ? result.nextAction?.userSees : undefined }
     } catch (error) {
       if (!(error instanceof LaneDomainFailure)) throw error
       return { ok: false, text: renderLaneToolFailure(error.failure) }
@@ -507,6 +513,64 @@ describe('Preserve manual changes in a document plan', () => {
     } finally { lane.dispose() }
   })
 
+  it('文稿重做 · 文稿镜有画布绑定，改到标题截断后的内容也要认出这张卡和改动', async () => {
+    const lane = guardedDraft(undefined, false, undefined, false, true)
+    const graph = () => useGenerationCanvasStore.getState()
+    graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    try {
+      const id = await lane.create()
+      const lead = '午后的旧书店，蓝瓷杯放在胡桃木书桌上，保持杯身颜色、图案和文字完全不变，右边留白，'
+      const original = lead + '一大束绿叶，冷光'
+      expect(await lane.edit(id, next(original))).toMatchObject({ ok: true })
+      const node = graph().addNode({ kind: 'image', prompt: original, meta: { storyboardDesignId: id, shotId: 'shot-1' } })
+      graph().addNodeResult(node.id, { id: 'v1', createdAt: 1, type: 'image', url: 'https://fixture.invalid/v1.png' })
+      lane.nextTurn()
+      const reply = await lane.edit(id, next(lead + '两三枝绿叶，暖光'))
+      expect(reply, reply.text).toMatchObject({ ok: true })
+      expect(graph().nodes.find(n => n.id === node.id)?.prompt).toContain('两三枝绿叶')
+      const message = [reply.text, reply.userSees].join('\n')
+      expect(message).not.toMatch(/NOT on the canvas/i)
+      expect(message.toLowerCase()).not.toContain(enStoryboardEditor.placeOnCanvas.toLowerCase())
+      expect(reply.userSees).toContain(node.id)
+      expect(message).toContain('shot-1')
+      expect(message).toContain(node.id)
+      expect(message).toContain('两三枝绿叶')
+      expect(message).not.toContain('shot-2')
+      expect(message).not.toContain(original)
+      expect(message).not.toMatch(/sha256-|fixture\.invalid|overriddenFields|story-turn-/)
+    } finally {
+      lane.dispose()
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    }
+  })
+
+  it('文稿重做 · 文稿的两镜都保存，画布只更新一镜，另一张保留手改', async () => {
+    const lane = guardedDraft(undefined, false, undefined, false, true)
+    const graph = () => useGenerationCanvasStore.getState()
+    graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    try {
+      const id = await lane.create()
+      const placed = graph().addNode({ kind: 'image', prompt: planOf(id).shots[0].prompt, meta: { storyboardDesignId: id, shotId: 'shot-1' } })
+      const held = graph().addNode({ kind: 'image', prompt: planOf(id).shots[1].prompt, meta: { storyboardDesignId: id, shotId: 'shot-2' } })
+      graph().updateNode(held.id, { prompt: '我手改的第二镜' })
+      const reply = await lane.edit(id, next('巷口亮起一盏灯'), { shotId: 'shot-2', prompt: '灯灭了' })
+      expect(reply, reply.text).toMatchObject({ ok: true })
+      expect(planOf(id).shots.map(shot => shot.prompt)).toEqual(['巷口亮起一盏灯', '灯灭了'])
+      expect(graph().nodes.find(node => node.id === placed.id)?.prompt).toContain('巷口亮起一盏灯')
+      expect(graph().nodes.find(node => node.id === held.id)?.prompt).toBe('我手改的第二镜')
+      const lines = reply.text.split('\n')
+      expect(lines.find(line => line.includes(placed.id))).toMatch(/updated/i)
+      expect(reply.text).toContain('shot-1 prompt 原稿有、新稿没有 ["阿桥跑进巷子"]')
+      expect(reply.text).not.toMatch(/停在门外|我手改的第二镜|shot-2 prompt 原稿有、新稿没有/)
+      expect(lines.find(line => line.includes(held.id))).toMatch(/kept|protected/i)
+      expect(reply.userSees).not.toMatch(/NOT on the canvas/i)
+      expect(reply.userSees?.toLowerCase()).not.toContain(enStoryboardEditor.placeOnCanvas.toLowerCase())
+    } finally {
+      lane.dispose()
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    }
+  })
+
   it('S03 allows three consecutive writes on an unmodified row in the same turn', async () => {
     const lane = guardedDraft()
     try {
@@ -529,6 +593,27 @@ describe('Preserve manual changes in a document plan', () => {
       expect(reply, reply.text).toMatchObject({ ok: true })
       expect(planOf(id).shots[0]).toMatchObject({ prompt: stale, durationSec: 7 })
       expect(reply.text).toMatch(/(?:user|creator|manually|you|手动|刚改).{0,85}(?:duration|length|时长)|(?:duration|length|时长).{0,85}(?:user|creator|manually|you|手动|刚改)/i)
+    } finally { lane.dispose() }
+  })
+
+  it('原稿有、新稿没有 · 十二镜改稿逐镜列原句，字幕和无冒号的对白都找得到', async () => {
+    const lane = guardedDraft()
+    try {
+      const shots = Array.from({ length: 12 }, (_, i) => ({
+        prompt: '雨夜，林夏推门。女主低声说你终于来了，男主沉默。【字幕：第' + (i + 1) + '张】',
+      }))
+      const created = await lane.call('add_shots', { media: 'image', model: img, shots })
+      expect(created, created.text).toMatchObject({ ok: true })
+      expect(created.text).not.toContain('原稿有、新稿没有')
+      const id = designs()[0].id
+      const next = shots.map((_, i) => ({ shotId: 'shot-' + (i + 1), prompt: '男主沉默。雨夜，林夏推门。' }))
+      const saved = await lane.edit(id, ...next)
+      expect(saved, saved.text).toMatchObject({ ok: true })
+      expect(planOf(id).shots.map(shot => shot.prompt)).toEqual(next.map(row => row.prompt))
+      for (const { shotId } of next) {
+        const number = shotId.slice('shot-'.length)
+        expect(saved.text).toContain(shotId + ' prompt 原稿有、新稿没有 ' + JSON.stringify(['女主低声说你终于来了', '字幕：', '第' + number + '张']))
+      }
     } finally { lane.dispose() }
   })
 
@@ -976,6 +1061,52 @@ describe('Canvas drafts have a current operation and may have a hand-edited land
       expect(reply, reply.text).toMatchObject({ ok: true })
       expect((await lane.operations.read(binding.projectId, id))!.shots![0].candidate.prompt).toBe('夜里，' + old)
       expect(graph().nodes.find(n => n.id === node.id)?.title).toBe(title)
+    } finally {
+      lane.dispose()
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    }
+  })
+
+  it('原稿有、新稿没有 · 混改只报未保留的镜和字段，另一镜手改不串入回执', async () => {
+    let placed = false
+    const lane = guardedDraft(undefined, true, undefined, false, false, async () => placed ? {
+      state: 'placed', shotCount: 2, nodes: [{ shotId: 'shot-1', nodeId: 'one' }, { shotId: 'shot-2', nodeId: 'two' }],
+      editEffects: [
+        { effect: 'kept', shotId: 'shot-1', nodeId: 'one', fields: ['parameters.duration'] },
+        { effect: 'kept', shotId: 'shot-2', nodeId: 'two', fields: ['prompt'] },
+      ],
+    } : undefined)
+    graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    try {
+      const id = await lane.create()
+      placed = true
+      const saved = await lane.edit(id, edit('暗巷亮灯'), { shotId: 'shot-2', prompt: '灯灭了' })
+      expect(saved, saved.text).toMatchObject({ ok: true })
+      expect(saved.text).toContain('kept')
+      expect(saved.text).toContain('shot-1 prompt 原稿有、新稿没有 ["阿桥跑进巷子"]')
+      expect(saved.text).not.toMatch(/停在门外|shot-2 prompt 原稿有、新稿没有/)
+    } finally {
+      lane.dispose()
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    }
+  })
+
+  it('原稿有、新稿没有 · 按句对照画布稿，时间和景别标签不猜人名，保留英文空格', async () => {
+    const lane = guardedDraft(undefined, true)
+    graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    try {
+      const id = await lane.create()
+      const prior = '0-3秒：镜头缓慢推近，雨夜街道\n前景：红伞。林夏：这张小票是谁的？Say  it again.'
+      expect(await lane.edit(id, edit(prior))).toMatchObject({ ok: true })
+      const after = '林夏：红伞在前。雨夜街道，镜头缓慢推近。'
+      const saved = await lane.edit(id, edit(after))
+      expect(saved, saved.text).toMatchObject({ ok: true })
+      expect((await lane.operations.read(binding.projectId, id))!.shots![0].candidate.prompt).toBe(after)
+      expect(saved.text).toContain('shot-1 prompt 原稿有、新稿没有 ' + JSON.stringify(['0-3秒：', '前景：', '这张小票是谁的', 'Say  it again']))
+      expect(saved.text).not.toMatch(/name (0-3秒|前景)|dialogue |onScreenText /)
+      const reordered = await lane.edit(id, edit('镜头缓慢推近，雨夜 街道。林夏：红伞在前。'))
+      expect(reordered, reordered.text).toMatchObject({ ok: true })
+      expect(reordered.text).not.toContain('原稿有、新稿没有')
     } finally {
       lane.dispose()
       graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })

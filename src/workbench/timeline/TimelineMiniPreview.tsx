@@ -57,6 +57,7 @@ const keepPlaying = () => undefined
 function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JSX.Element {
   const { t } = useTranslation()
   const playheadFrame = useWorkbenchStore((state) => state.timelinePlayheadFrame)
+  const trimFrame = useWorkbenchStore((state) => state.timelinePlaying ? null : state.timelineTrimFrame)
   const seekEpoch = useWorkbenchStore((state) => state.timelinePlayheadSeekEpoch)
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const timeline = useWorkbenchStore((state) => state.timeline)
@@ -64,7 +65,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
   const aspectRatio = selectViewedAspect({ timeline })
   const ratio = previewRatioOf(aspectRatio)
   const isEmpty = isTimelineBlank(timeline)
-  const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(usePlayableTimeline(timeline), shownFrameAt(timeline, playheadFrame), playing)
+  const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(usePlayableTimeline(timeline), shownFrameAt(timeline, trimFrame ?? playheadFrame), playing)
   const timecode = timelineTimecodePrecise(playheadFrame, fps)
 
   return (

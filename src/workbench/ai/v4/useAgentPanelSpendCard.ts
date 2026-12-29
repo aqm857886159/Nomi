@@ -18,6 +18,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { productionRunApi, type ProductionActionResult } from '../../production/productionRunApi'
+import { captureApprovedGenerationInputs } from '../../generationCanvas/runner/runProjectDelivery'
 import { handOverPrecheck } from '../../production/handOverPrecheck'
 import { toast, useToastStore } from '../../../ui/toast'
 import { logRendererWarn } from '../../../desktop/rendererLog'
@@ -109,7 +110,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const optionOf = useNodeModelOption()
   // 逐镜价：每一镜问的就是它发送键问的那一份请求（同一条 IPC、同一个价目主人），印法也跟着键上选的单位走。
-  const priced = useNodesPricePreview(nodeIds)
+  const { items: priced, currentFor } = useNodesPricePreview(nodeIds)
   const [priceUnit] = useSendCostUnit()
 
   const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
@@ -180,8 +181,8 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const modelRef = React.useRef(model)
   modelRef.current = model
   // 卡上此刻摆着的那几镜节点（按下那一刻拿来和画布比：卡上看到的 = 交出去的）。
-  const shownNodes = React.useRef(nodes)
-  shownNodes.current = nodes
+  const shownCard = React.useRef({ nodes, currentFor, canvasReady })
+  shownCard.current = { nodes, currentFor, canvasReady }
 
   const slot = React.useMemo<InterventionData | undefined>(() => {
     // 读不到的时候**先**出那张会说话的卡：此刻我们并不知道有没有待确认的一笔，而「不知道」正是必须说出口的那一种。
@@ -193,8 +194,11 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     if (pending.error) {
       return missingInterventionCard({ reason: missingCardReasonOfUnreadable('projection-failed'), announcer: 'spend-confirm', detail: `pending spend projection failed: ${pending.error.code}` }, t)
     }
+    if (!canvasReady && (model?.primary.kind === 'generate' || model?.primary.kind === 'retry')) {
+      return { ...model.slot, actionsDisabled: true, confirmLabel: t('studio.generationCanvasLoading') }
+    }
     return model?.slot ?? missingInterventionCard({ reason: 'unknown-kind', announcer: 'spend-confirm', detail: `pending spend projected no card: ${pending.operationId}` }, t)
-  }, [readFailure, read, pending, model, t])
+  }, [readFailure, read, pending, model, canvasReady, t])
 
   /**
    * 卡上一下动作（交给画布 / 不生成 / 恢复）。**宿主说不行就必须让用户看见**：按了没反应是最贵的一种沉默。
@@ -221,15 +225,33 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   }, [t])
 
   /** 按下那一刻，卡上画着的那几镜节点和画布上此刻的是不是同一份（模型 / 参数 / 提示词 / 种类）。不是就不交：卡刚变了，看一眼再按。 */
-  const shownIsCurrent = (target: PendingSpendConfirm, shotIds: readonly string[]): boolean => {
+  const shownInputs = (target: PendingSpendConfirm, shotIds: readonly string[]): Record<string, string> | undefined => {
     const state = useGenerationCanvasStore.getState()
-    return target.shots.every((shot, index) => {
+    if (!shownCard.current.canvasReady || !state.isReady || state.projectId !== target.projectId) return
+    const selected = new Set<string>()
+    const matches = target.shots.every((shot, index) => {
       if (!shotIds.includes(shot.shotId) || !shot.nodeId) return true
-      const shown = shownNodes.current[index]
+      selected.add(shot.nodeId)
+      const shown = shownCard.current.nodes[index]
       const now = selectCanvasNodeById(state, shot.nodeId)
       if (!shown || !now) return shown === now
       return shown.meta === now.meta && shown.prompt === now.prompt && shown.kind === now.kind
     })
+    if (!matches || !shownCard.current.currentFor(selected)) return
+    // 同步取下点击当时的批准输入。IPC 等待期间用户仍可编辑，回到画布后只比摘要。
+    try {
+      const approved = captureApprovedGenerationInputs([...selected])
+      const stamps = new Map<string, string>()
+      for (const shot of target.shots) {
+        if (!shotIds.includes(shot.shotId)) continue
+        const value = shot.nodeId && approved.inputStamp(shot.nodeId)
+        if (!value) return
+        stamps.set(shot.shotId, value)
+      }
+      return stamps.size === shotIds.length ? Object.fromEntries(stamps) : undefined
+    } catch {
+      return undefined
+    }
   }
 
   const primary = React.useCallback((): void => {
@@ -242,8 +264,9 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       if (action.nodeId) void revealNodeFromChat({ nodeId: action.nodeId, label: action.label })
       return
     }
-    if (action.shotIds.length === 0) return
-    if (!shownIsCurrent(target, action.shotIds)) {
+    if (!shownCard.current.canvasReady || action.shotIds.length === 0) return
+    const inputStamps = shownInputs(target, action.shotIds)
+    if (!inputStamps) {
       toast(t('agentPanelV4.spendActionCardChanged'), 'error')
       return
     }
@@ -256,7 +279,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     }
     act(target, () => productionRunApi.handOverSpend({
       projectId: target.projectId, operationId: target.operationId, quoteId: target.quoteId,
-      handOverRevision: target.handOverRevision, shotIds: action.shotIds, ...cardIdentity(target),
+      handOverRevision: target.handOverRevision, shotIds: action.shotIds, inputStamps, ...cardIdentity(target),
     }).then((result) => {
       if (!result.ok) unpress()
       return result

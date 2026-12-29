@@ -1,7 +1,7 @@
 // C66–C68: isolated real Electron, prompt-driven tools, computed hierarchy and focus.
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { expect, applyColorSchemeForShot, screenshotSettled } from './_assert.mjs'
+import { expect, applyColorSchemeForShot, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { measureDisclosureHierarchy } from './_feel.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, chooseAssistantModel, sendCreation, recorded, hasToolResult, waitForV4TurnIdle, CREATION_PANEL, DOCUMENT } from './agent-runtime-walk-support.mjs'
@@ -41,6 +41,8 @@ try {
     // 2026-10+ 失败工具收据保留 <details><summary>，成功收据为紧凑单行（无 <summary>）。
     const receipt = processRow.locator('details[data-v4-block="tool"] > summary').first()
     if (await receipt.evaluate(el => el.parentElement.open)) await receipt.click()
+    // 展开会把摘要从 ink-40 过渡到 ink-60。等点击引起的过渡结束，再比较同一帧的文字层级。
+    await waitForVisualQuiescence(win)
     const hierarchy = await measureDisclosureHierarchy(processRow, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"], [data-v4-block="tool-error"]' })
     console.log(scheme, 'hierarchy', JSON.stringify(hierarchy))
     expect(hierarchy.violations, 'C66: children must not be darker or bolder than summary').toEqual([])
@@ -103,7 +105,7 @@ try {
   await expect(formattedReceipt.locator('[data-v4-markdown]').last()).not.toBeEmpty()
   for (const scheme of ['light', 'dark']) {
     await applyColorSchemeForShot(win, scheme)
-    const hierarchy = await measureDisclosureHierarchy(formatted, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"], [data-v4-block="tool-error"]' })
+    const hierarchy = await measureDisclosureHierarchy(formatted, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"]' })
     expect(hierarchy.violations, 'C66 includes Markdown/detail body in ungrouped expandable receipts').toEqual([])
     evidence[scheme].formatted = hierarchy
   }

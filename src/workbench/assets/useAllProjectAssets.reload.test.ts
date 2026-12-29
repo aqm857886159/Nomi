@@ -104,4 +104,20 @@ describe('所有项目的素材：作废时正在路上的那一趟重载', () =
     expect(names()).toEqual(['b.png', 'c.png'])
     expect(disk.scans - scansBefore).toBe(1)
   })
+
+  it('测试重置后，上一个用例还在路上的扫盘落定时不再重启新一轮载入', async () => {
+    disk.hold = true
+    const abandoned = loadAllProjectAssets()
+    await vi.waitFor(() => expect(disk.held).toHaveLength(1))
+    const scansBeforeReset = disk.scans
+
+    resetAllProjectAssetsForTest()
+    disk.hold = false
+    for (const release of disk.held.splice(0)) release()
+    await abandoned
+    await new Promise((resolve) => setTimeout(resolve, 10))
+
+    expect(disk.scans).toBe(scansBeforeReset)
+    expect(peekAllProjectAssets()).toBeNull()
+  })
 })

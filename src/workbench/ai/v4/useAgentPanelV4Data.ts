@@ -6,6 +6,7 @@ import type { LanePendingApproval, LaneThinking, LaneWorkspaceProjection } from 
 import { getCommittedProposal, subscribeCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
 import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { laneClient } from '../lane/laneClient'
+import { useSentCanvasMedia } from '../resident/sentCanvasMedia'
 import { providerFailureText } from '../lane/laneCommandFailure'
 import { useLogUnclassifiedProviderFailures } from './useLogUnclassifiedProviderFailures'
 import { laneInterventionSource, laneViewModel, showsLaneWaitingRow } from '../lane/laneViewModel'
@@ -260,8 +261,12 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     void laneClient.setModel(nextModel).catch(() => undefined)
   }, [snapshot.workspaceId, selectedVendorKey, selectedModelKey])
 
+  const owner = laneClient.context()
+  const projectId = owner && owner.subscriptionId === snapshot.workspaceId ? owner.binding.projectId : undefined
+  const canvasMedia = useSentCanvasMedia(snapshot.active.parts, projectId)
   const view = React.useMemo(() => { void timelineHead // 撤销栈顶一变就重算回执状态
     return laneViewModel(snapshot.active, {
+    canvasMedia,
     toolLabel: toolDisplayCache.label,
     toolSummary: toolDisplayCache.summary,
     // C5：有结构化信封就按 `code` 查本地词条；没有就不说——**不按正文猜**（2026-11-07 删掉了那条正则老路：
@@ -273,8 +278,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     thinkingLabel: t('agentPanelV4.thinkingLabel'),
     formatTokens: formatV4Tokens,
     formatCost: (amount) => t('agentPanelV4.costUsd', { amount: amount.toFixed(2) }),
-    retryLabel: (attempt, maxAttempts) => t('agentPanelV4.retrying', { attempt, maxAttempts }),
-    unknown: t('agentPanelV4.contextUnknown'),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
     rereadAfterHandEdit: t('agentPanelV4.rereadAfterHandEdit'),
@@ -287,14 +290,14 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       return found ? { cover: found.cover, preview: found.preview } : undefined
     },
   }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)) },
-  [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead])
+  [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
   useLogUnclassifiedProviderFailures(view.items)
   const flow = React.useMemo(() => {
     const items = [...view.items]
     const last = items.at(-1)
     if (showsLaneWaitingRow(last, view, Boolean(primaryPending))) {
       // `streaming` = 用组件自带的秒表；固定的 identity 让「正在想」换成「正在重试」时还是同一行、秒数不归零。
-      items.push({ kind: 'thinking', identity: 'lane-waiting', label: view.retry ?? t('agentPanelV4.thinkingLabel'), meta: '', streaming: true })
+      items.push({ kind: 'thinking', identity: 'lane-waiting', label: t('agentPanelV4.thinkingLabel'), meta: '', streaming: true, retry: view.retry })
     }
     const next = collapseV4Flow(items, t, undefined, view.running)
     const shared = shareFlowItems(previousFlowRef.current, next)

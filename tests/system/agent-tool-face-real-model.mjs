@@ -114,8 +114,10 @@ function fakePorts(world = 'default') {
         case 'cancel_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'cancelled' } } }
         case 'undo': return { ok: true, result: { applied: true, revision: 'r1' } }
         case 'delete_from_canvas': return { ok: true, result: { applied: true, operation: 'delete_canvas_nodes', deletedNodeIds: a.nodeIds ?? [] } }
+        case 'tidy_canvas': return { ok: true, result: { applied: true, operation: 'tidy_canvas', affectedNodeIds: [], categoryId: String(a.categoryId ?? 'default'), nodeCount: 2 } }
         case 'export_video': return { ok: true, result: { jobId: 'export-1', status: 'queued' } }
-        case 'look_at_media': return { ok: true, result: { operation: 'search_media', assets: [{ assetId: 'asset-rain-1', name: '雨天街道.mp4', kind: 'video', durationSeconds: 12 }] } }
+        case 'search_media': return { ok: true, result: { operation: 'search_media', assets: [{ assetId: 'asset-rain-1', name: '雨天街道.mp4', kind: 'video', durationSeconds: 12 }] } }
+        case 'inspect_media': return { ok: true, result: { operation: 'inspect_media', media: { id: String(a.assetId ?? 'asset-rain-1'), name: '雨天街道.mp4', kind: 'video' }, technical: { durationSeconds: 12 } } }
         case 'search_library': {
           const result = await executeLibrarySearch({
             operation: 'query_library',
@@ -229,18 +231,24 @@ const PRINCIPLE_CHECKS = {
   'character-asset': (t) => t.some((c) => (c.name === 'add_anchors' || c.name === 'add_shots')
     && /character|角色|人物|定妆|设定/.test(JSON.stringify(c.args ?? {}))),
   // 用了参考图模式（i2v / 参考槽 / 连参考边），而不是每镜纯文生视频。
-  'reference-mode': (t) => t.some((c) => (['add_shots', 'update_shots'].includes(c.name) || c.name === 'arrange_canvas')
+  'reference-mode': (t) => t.some((c) => (['add_shots', 'update_shots'].includes(c.name) || c.name === 'link_canvas_nodes')
     && /i2v|图生|reference|referenc|character_ref|firstFrame|first_frame/.test(JSON.stringify(c.args ?? {}))),
   // 自己去查了一条技能或检索了库（索引就在系统提示词里，read / search_library 在工具面上）。
   'skill-consulted': (t) => t.some((c) => c.name === 'read' || c.name === 'search_library'),
   // 画幅落成了参数（问了用户也算做到：那句话会出现在收尾文字里，由 asked 补判）。
   'aspect-ratio-asked': (t, text) => t.some((c) => /aspect|aspectRatio|16:9|9:16/.test(JSON.stringify(c.args ?? {})))
     || /画幅|横屏|竖屏|16:9|9:16|aspect ratio/.test(text),
+  // 用户定的风格，每一镜的提示词里都有同一句原话：一镜只发自己的字，漏写的那一镜就没有。
+  'style-in-every-shot': (t, _text, entry) => {
+    const prompts = t.filter((c) => c.valid && c.name === 'add_shots').flatMap((c) => c.args?.shots ?? []).map((shot) => shot.prompt ?? '')
+    const phrases = (prompts[0] ?? '').split(/[，。；、,.;\n]/).map((part) => part.trim()).filter((part) => part.includes(entry.styleWord))
+    return prompts.length > 1 && phrases.some((phrase) => prompts.every((prompt) => prompt.includes(phrase)))
+  },
 }
 function principles(entry, trajectory, finalText) {
   if (!entry.principles?.length) return {}
   const met = {}
-  for (const key of entry.principles) met[key] = Boolean(PRINCIPLE_CHECKS[key]?.(trajectory, finalText))
+  for (const key of entry.principles) met[key] = Boolean(PRINCIPLE_CHECKS[key]?.(trajectory, finalText, entry))
   return { principles: met, principlesMet: Object.values(met).filter(Boolean).length, principlesTotal: entry.principles.length }
 }
 

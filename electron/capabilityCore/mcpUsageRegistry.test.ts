@@ -44,6 +44,20 @@ describe('mcp usage registry', () => {
     expect(registry.snapshot().claude.inFlight).toBe(0)
   })
 
+  it('keeps later successful sessions, even when openings race within one millisecond', () => {
+    const { registry, advance } = fixture()
+    const slow = registry.sessionOpening('codex')
+    const fast = registry.sessionOpening('codex')
+    fast('Starfield')
+    advance(10)
+    slow('Old project')
+    registry.connected('codex', 'claimed name')
+    registry.callStarted('codex', { tool: 'nomi_session_open', id: 'failure' })()
+    expect(registry.snapshot().codex.lastProjectSession).toEqual({ name: 'Starfield', at: 1_000 })
+    registry.sessionOpening('codex')(null)
+    expect(registry.snapshot().codex.lastProjectSession).toEqual({ name: null, at: 1_010 })
+  })
+
   it('keeps assistants separate', () => {
     const { registry } = fixture()
     registry.callStarted('claude', { tool: 'nomi_read', id: 'a' })()

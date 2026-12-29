@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { quoteFinalRequest, quoteSpendLine } from "../ai/onboarding/vendorPricePreview";
 import { localAssetUrl } from "../assets/assetPaths";
 import { requestRendererDecision } from "../capabilityCore/rendererBridge";
-import { readCatalog } from "../catalog/catalogStore";
+import { readCatalog, type CatalogView } from "../catalog/catalogStore";
 import { desktopT } from "../i18n";
 import { fillApprovedRequest, type ApprovedRequest } from "../shared/canvas/approvedRequest";
 import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
@@ -42,7 +42,7 @@ export async function askForAppSpend(
   if (source?.kind === "text" || source?.kind === "adapter-compile" || source?.kind === "connector" || (source?.kind === "script-trial" && source.nth === 1)) return true;
   const browser = source?.kind === "browser" ? source : undefined;
   const mustAsk = !!browser || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
-  const price = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog());
+  const price = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog("shared"));
   if (!mustAsk && (price?.kind === "local" || order.spendDecidedBy === "policy:full_auto")) return true;
   const lines = [{ vendorKey: vendor, modelKey, price }];
   const reply = await requestRendererDecision("spend.confirm", {
@@ -98,9 +98,9 @@ export async function askForAppBatch(input: {
   nodeId: string;
   lines: readonly AppBatchLine[];
 }): Promise<BatchAgreement | null> {
-  const catalog = readCatalog();
-  const quoteOf = (line: AppBatchLine, request: TaskRequest, now = catalog) => quoteSpendLine({ vendorKey: line.vendorKey, modelKey: line.modelKey, request }, now);
-  const quoted = new Map(input.lines.map((line) => [line.key, { line, quote: quoteOf(line, line.approved.requests[0]) }]));
+  const catalog = readCatalog("shared");
+  const quoteOf = (line: AppBatchLine, request: TaskRequest, now: CatalogView) => quoteSpendLine({ vendorKey: line.vendorKey, modelKey: line.modelKey, request }, now);
+  const quoted = new Map(input.lines.map((line) => [line.key, { line, quote: quoteOf(line, line.approved.requests[0], catalog) }]));
   const lines = [...quoted.values()].map(({ quote }) => quote);
   const [first] = input.lines;
   if (first && (input.origin.kind === "remote" || lines.length > DECONSTRUCT_ASK_ABOVE_CALLS)) {
@@ -128,7 +128,7 @@ export async function askForAppBatch(input: {
       const { line, quote } = entryOf(key);
       const ours = localAssetUrl(input.projectId, "");
       const request = fillApprovedRequest(line.approved, { request: 0, values: files }, (_slot, file) => file.startsWith(ours));
-      if (!priceStillApproved(ledgerShotPriceOf(quote.price), ledgerShotPriceOf(quoteOf(line, request, readCatalog()).price))) {
+      if (!priceStillApproved(ledgerShotPriceOf(quote.price), ledgerShotPriceOf(quoteOf(line, request, readCatalog("shared")).price))) {
         throw new Error(desktopT("deconstruct.priceChanged"));
       }
       const order: AppSpendRequest = { vendor: line.vendorKey, model: line.modelKey, kind: request.kind, prompt: request.prompt,

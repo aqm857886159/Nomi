@@ -7,7 +7,14 @@ import { buildTelemetryEnvelope } from './telemetryEvents'
 const success = { capability: 'image', durationBucket: '1-5s', result: 'success', mode: 'text', modelClass: 'builtin', submitDuration: '1-5s', waitDuration: 'none', upstreamStatus: 'ok' } as const
 
 const roots: string[] = []
-afterEach(() => { vi.restoreAllMocks(); const root = roots.pop(); if (root) fs.rmSync(root, { recursive: true, force: true }) })
+afterEach(async () => {
+  const outbox = await import('./telemetryOutbox')
+  outbox.deleteTelemetryData()
+  await outbox.flushTelemetry()
+  vi.restoreAllMocks()
+  const root = roots.pop()
+  if (root) fs.rmSync(root, { recursive: true, force: true })
+})
 
 describe('telemetry outbox', () => {
   it('does not make a network request while disabled', async () => {

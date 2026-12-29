@@ -92,6 +92,7 @@ const APIMART_SOURCE_COVERS =
   "resolution **小写** 1k(默认)|2k|4k；quality low|medium|high|xhigh|max|auto(默认，**按 max 档预扣款**)；" +
   "n 1–4(默认 1)；output_format png(默认)|jpeg|webp；output_compression 0–100；background transparent|opaque|auto；" +
   "moderation auto|low(默认)；image_urls **最多 16 张**（仅公网 HTTP(S) URL，本地图先走 POST /v1/uploads/images）；" +
+  "mask_url 带透明通道的 PNG 标出要改处（全透明 = 改，与第一张同尺寸，单张）；" +
   "响应 data[0].task_id 异步轮询，结果在 data.result.images[].url[]";
 
 /** Flare 与 Sunburst 的模式形状逐字相同（两家文档都如此），只差 id / label / model 串。 */
@@ -140,6 +141,7 @@ export const GPT_IMAGE_25_FLARE_ARCHETYPE: ModelArchetype = {
     { url: "https://docs.kie.ai/market/gpt/gpt-image-2-5-flare-text-to-image.md", checkedAt: "2026-09-18", vendorKey: "kie", covers: KIE_SOURCE_COVERS("flare") },
     { url: "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.5/generation.md", checkedAt: "2026-09-18", vendorKey: "apimart", covers: APIMART_SOURCE_COVERS },
   ],
+  regionEdit: { key: "mask_url", paint: "erase" },
   modes: gptImage25Modes("flare"),
 };
 
@@ -156,5 +158,6 @@ export const GPT_IMAGE_25_SUNBURST_ARCHETYPE: ModelArchetype = {
     { url: "https://docs.kie.ai/market/gpt/gpt-image-2-5-sunburst-text-to-image.md", checkedAt: "2026-09-18", vendorKey: "kie", covers: KIE_SOURCE_COVERS("sunburst") },
     { url: "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.5/generation.md", checkedAt: "2026-09-18", vendorKey: "apimart", covers: APIMART_SOURCE_COVERS },
   ],
+  regionEdit: { key: "mask_url", paint: "erase" },
   modes: gptImage25Modes("sunburst"),
 };

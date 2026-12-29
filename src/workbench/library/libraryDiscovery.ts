@@ -139,14 +139,18 @@ export function markLibraryUsed(kind: LibraryKind, id: string, at = Date.now()):
   notifyLibraryUsageChanged()
 }
 
+export function libraryUsageSnapshot(kind: LibraryKind): Readonly<Record<string, LibraryUsage>> {
+  return readUsageIndex()[kind] ?? {}
+}
+
 /** Most recently used first; preserve source order when usage timestamps tie. */
 export function sortByLibraryUsage<T>(
   items: readonly T[],
   kind: LibraryKind,
   getId: (item: T) => string,
   getFallbackTime?: (item: T) => number | undefined,
+  usage = libraryUsageSnapshot(kind),
 ): T[] {
-  const usage = readUsageIndex()[kind] ?? {}
   const safeTime = (value: number | undefined): number => Number.isFinite(value) && (value ?? 0) >= 0 ? value ?? 0 : 0
   return items
     .map((item, index) => ({ item, index }))

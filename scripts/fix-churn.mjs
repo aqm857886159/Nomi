@@ -68,7 +68,6 @@ const DICTIONARY_FILES = [
 ]
 export const dictionaryFor = (rel) => DICTIONARY_FILES.find((entry) => entry.test(norm(rel)))
 export const isDictionaryFile = (rel) => Boolean(dictionaryFor(rel))
-export const isLocaleDict = (rel) => dictionaryFor(rel)?.name === 'locale'
 export const ROOT_NS = '(根)'
 const NS_OPEN = /^  (?:([A-Za-z0-9_$]+)|'([^']+)'|"([^"]+)")\s*:\s*[{[]\s*(?:\/\/.*)?$/
 const NS_CLOSE = /^  [}\]][,)]*\s*(?:\/\/.*)?$/
@@ -313,12 +312,6 @@ export function evaluateUnits(history, afterIndex, nowMs, files, units) {
     if (reasons.length) hits.push({ path: unit.label, unit: { kind: unit.kind, id: unit.id }, reasons, hot: true })
   }
   return hits
-}
-
-/** 兼容旧调用：文件近 N 天 fix 数。 */
-export function countRecentFixes(root, rel, opts = {}) {
-  const file = norm(rel)
-  return tally(loadHistory(root, { ...opts, pathspecs: [file] }), -1, Date.now(), file).fixes
 }
 
 /** 单个路径的体检（给 edit-time-reminder 用）。 */

@@ -6,17 +6,17 @@ import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const ROOT = process.cwd()
+import { expect } from '@playwright/test'
+import { runLockExitRehearsal } from './_generationLockExitRehearsal.mjs'
+import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
+import { readProject, openCanvas } from './agent-runtime-walk-support.mjs'
+import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { collapseAgentPanel, closeRailDrawer } from './_shell.mjs'
+import { waitForVisualQuiescence } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+
 const DELAY = Number(process.argv[2] ?? 0)
 const CONCURRENCY = Number(process.argv[3] ?? 1)
-const { expect } = await import(`${ROOT}/node_modules/@playwright/test/index.mjs`)
-const { runLockExitRehearsal } = await import(`${ROOT}/tests/ux/_generationLockExitRehearsal.mjs`)
-const { prepareLockExitStoryboard } = await import(`${ROOT}/tests/ux/_generationLockExitSteps.mjs`)
-const { readProject, openCanvas } = await import(`${ROOT}/tests/ux/agent-runtime-walk-support.mjs`)
-const { openStoryboardEditor } = await import(`${ROOT}/tests/ux/_creationResourceTree.mjs`)
-const { collapseAgentPanel, closeRailDrawer } = await import(`${ROOT}/tests/ux/_shell.mjs`)
-const { waitForVisualQuiescence } = await import(`${ROOT}/tests/ux/_assert.mjs`)
-const { stationTimeout } = await import(`${ROOT}/tests/ux/_station-budget.mjs`)
 
 async function t4Seam(input) {
   const { page, projectId, fixture, proxy, locale, screenshotDir } = input

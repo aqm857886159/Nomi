@@ -111,6 +111,11 @@ export function V4SpendBar({
       ) : (
         // 安静次按钮在左、深色主按钮在右；否定钮是这一组最左的文字「取消」（设计系统 §1.9.1，右上角没有 ×）。
         <span className="flex grow items-center justify-end gap-1.5" data-v4-block="card-actions">
+          {data.estimate ? (
+            <span className="mr-auto inline-flex items-center gap-0.5 text-caption font-semibold tabular-nums text-nomi-ink" data-v4-block="spend-estimate">
+              <SendCostAmount text={data.estimate.text} unit={data.estimate.unit} />
+            </span>
+          ) : null}
           {dismiss}
           <WorkbenchButton
             ref={waiting ? confirmRef : undefined}

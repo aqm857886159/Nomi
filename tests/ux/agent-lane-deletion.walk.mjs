@@ -2,7 +2,7 @@
 // Delete real native tool history, including the default lane, then cold-open.
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
-import { CREATION_PANEL, DOCUMENT, HISTORY_BUTTON, THREAD_ROW, chooseAssistantModel,
+import { CREATION_PANEL, DOCUMENT, HISTORY_BUTTON, THREAD_ROW, threadRow, chooseAssistantModel,
   createRuntimeWalk, hasToolResult, newConversation, recorded, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { laneDiskSnapshot, laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
@@ -49,11 +49,11 @@ try {
   await clickOrFail(win.locator(`${CREATION_PANEL} ${HISTORY_BUTTON}`), '打开对话列表')
   const rows = win.locator(THREAD_ROW)
   await expect(rows).toHaveCount(2)
-  const oldRow = rows.filter({ has: win.getByRole('button', { name: '未命名对话', exact: true }) })
+  const oldRow = win.locator(threadRow(original.laneName))
   await clickOrFail(oldRow.getByRole('button', { name: '删除对话' }), '删除含真实工具历史的默认对话')
   await expect.poll(() => lanes().map((session) => session.sessionId), { timeout: DEFAULT_TIMEOUT_MS }).toEqual([secondLane.sessionId])
   await expect(rows).toHaveCount(1)
-  const secondRow = rows.filter({ has: win.getByRole('button', { name: secondLane.laneName, exact: true }) })
+  const secondRow = win.locator(threadRow(secondLane.laneName))
   await clickOrFail(secondRow.getByRole('button', { name: '删除对话' }), '删除当前独立对话')
   await expect.poll(() => ({ count: lanes().length, original: lanes().some((session) => [original.sessionId, secondLane.sessionId].includes(session.sessionId)) }), { timeout: DEFAULT_TIMEOUT_MS })
     .toEqual({ count: 1, original: false })

@@ -27,6 +27,7 @@ export const PERMISSION_FILES = Object.freeze([
   'electron/agentLane/laneCodingTools.mts',
   'electron/agentLane/laneNativeDesktop.mts',
   'electron/agentLane/laneToolHooks.mts',
+  'electron/agentLane/laneWindowsAcl.mts',
   'electron/browser/core/browserViews.ts',
   'electron/capabilityCore/importAssetGuard.ts',
   'electron/capabilityCore/localProjectSessionTransportPolicy.ts',
@@ -45,6 +46,9 @@ export const PERMISSION_FILES = Object.freeze([
   'electron/shared/localArtifactPolicy.ts',
   'electron/vendor/vendorOutboundGuard.ts',
   'electron/windowNavigation.ts',
+  // 密钥与隐私脱敏：改坏会把密钥或隐私写进日志，收不回来
+  'electron/logging/redact.ts',
+  'electron/shared/redaction/redactKernel.ts',
   // 要不要真人点头：判要不要问、记下点过的头、把头和那件事绑在一起
   'electron/agentHost/acpHost.ts',
   'electron/agentLane/laneApprovalGate.ts',
@@ -81,29 +85,49 @@ export const PERMISSION_FILES = Object.freeze([
   'src/workbench/settings/AutomationPermissionsSection.tsx',
 ])
 
+// 修改 PR Body 工作流、判据脚本或自动合并入口，相当于修改权限放行门岗本身，必须计入「放行权限」由非作者「通过」。
+export const GOVERNANCE_PERMISSION_PATTERNS = Object.freeze([
+  /^\.github\/workflows\/(?:pr-body|pr-veto|quality-gate)\.yml$/i,
+  /^scripts\/(?:check-pr-judgement|pr-body-criteria|pr-judgement-lib|perf-scenarios-lib|self-written-lib|check-board-parity|escape-ledger-lib|merge-pr|pr-open)\.mjs$/i,
+  /^scripts\/lib\/(?:bottomLinePaths|prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup)\.mjs$/i,
+])
+
 export const BOTTOM_LINE_RULES = Object.freeze([
   {
     category: 'spend',
     label: '扣钱',
     patterns: [
-      /^electron\/(?:providerAdapter|productionRun)\//i,
-      /^src\/workbench\/generationCanvas\/spend\//i,
+      // 目录优先（重命名/搬家也兜得住）
+      /^electron\/(?:tasks|vendor|billing|providerAdapter|productionRun)\//i,
+      /^src\/workbench\/generationCanvas\/(?:runner|spend)\//i,
+      // 明确入口与通用扣费/报价/外发模式
+      /^electron\/capabilityCore\/(?:appIntegrationCanvasShot|canvasResendDecision)\.[cm]?[jt]s$/i,
+      /^electron\/shared\/canvas\/canvasResendDecide\.[cm]?[jt]s$/i,
+      /^electron\/shared\/productionDispatchConsent\.[cm]?[jt]s$/i,
+      /^src\/workbench\/capability\/storyboardPresent\.[cm]?[jt]sx?$/i,
       /^electron\/shared\/contracts\/.*(?:spend|billing|pricing|quote|charge|credit).*\.ts$/i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:spend|pricing|price|quote|billing|credits|charge|payment|paywall|generationScheduler)[^/]*\.[cm]?[jt]sx?$/i,
+      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:spend|pricing|price|quote|billing|credits|charge|payment|paywall|generationScheduler|paidOutbound|paid-outbound)[^/]*\.[cm]?[jt]sx?$/i,
     ],
   },
   {
     category: 'permission',
     label: '放行权限',
-    patterns: [/^electron\/(?:security|preload)\//i],
+    patterns: [
+      /^electron\/(?:security|preload|diagnostics|feedback)\//i,
+      /^electron\/preload\.[cm]?[jt]s$/i,
+    ],
     files: new Set(PERMISSION_FILES),
   },
   {
     category: 'save-format',
     label: '改存盘格式',
     patterns: [
-      /^electron\/(?:catalog\/|jsonFile\.ts$|shared\/(?:document|catalog)\/)/i,
-      /^electron\/(?:projects|workspace)\/.*(?:schema|migrat|persist|manifest|changelog|repository|open|save|write|repair|version|legacy|format)/i,
+      // 目录优先
+      /^electron\/(?:workspace|catalog|agentLane)\//i,
+      /^src\/workbench\/generationCanvas\/store\//i,
+      /^electron\/(?:jsonFile\.ts$|configFileStore\.[cm]?[jt]s$|shared\/(?:document|catalog)\/)/i,
+      /^src\/workbench\/timeline\/timelineTypes\.[cm]?[jt]s$/i,
+      /^electron\/projects\/.*(?:schema|migrat|persist|manifest|changelog|repository|open|save|write|repair|version|legacy|format)/i,
       /^electron\/shared\/(?:canvas|timeline|storyboard)\/.*(?:schema|migrat|persist|format|serializ|codec|version)/i,
       /^(?:src|electron)\/(?:.+\/)?[^/]*(?:schema|migrat|persist|projectFile|projectStore|projectVersion|saveFormat|storageFormat|canvasChangeLog|workspaceManifest)[^/]*\.[cm]?[jt]sx?$/i,
     ],
@@ -112,10 +136,11 @@ export const BOTTOM_LINE_RULES = Object.freeze([
     category: 'user-files',
     label: '动用户文件',
     patterns: [
+      // 目录优先
       /^electron\/(?:assets|files|export|downloads)\//i,
-      /^electron\/(?:projects|workspace)\/.*(?:delete|trash|quarantine|location|file|ipc)/i,
       /^src\/workbench\/export\//i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:jianying|draftWrite|assetStore|mediaImport|fileDelete)[^/]*\.[cm]?[jt]sx?$/i,
+      /^electron\/(?:projects|workspace)\/.*(?:delete|trash|quarantine|location|file|ipc|overwrite|write)/i,
+      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:jianying|draftWrite|assetStore|mediaImport|fileDelete|fileOverwrite|fileWrite)[^/]*\.[cm]?[jt]sx?$/i,
     ],
   },
 ])
@@ -124,7 +149,10 @@ const isProductFile = (file) => PROD_SOURCE_RE.test(file) && !TEST_OR_FIXTURE_RE
 
 /** 一个仓内路径碰到哪几类底线。 */
 export function bottomLineRulesOf(file) {
-  if (file === BOTTOM_LINE_PATHS_FILE) return BOTTOM_LINE_RULES.filter((rule) => rule.category === 'permission')
+  if (!file || TEST_OR_FIXTURE_RE.test(file)) return []
+  if (file === BOTTOM_LINE_PATHS_FILE || GOVERNANCE_PERMISSION_PATTERNS.some((re) => re.test(file))) {
+    return BOTTOM_LINE_RULES.filter((rule) => rule.category === 'permission')
+  }
   if (!isProductFile(file)) return []
   return BOTTOM_LINE_RULES.filter((rule) => rule.files?.has(file) || rule.patterns.some((re) => re.test(file)))
 }

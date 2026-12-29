@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   WINDOW_SIZED_SURFACES,
   agentFormViewStoreLifetime,
+  declineCanvasFollow,
   useAgentFormViewStore,
+  writeCanvasFollows,
   writeMachineHold,
   writeNarrow,
   writeNarrowShown,
@@ -51,13 +53,16 @@ describe('agentFormViewStore', () => {
     expect(after.narrowMotion).toEqual({ creation: 'restore', storyboard: 'restore', generation: 'restore', preview: null })
   })
 
-  it('离开项目：机器让位清掉（它指着这个项目的节点），窗宽和窄窗点开跟着窗口不动', () => {
+  it('离开项目：机器让位和「画布跟着开」清掉（都是这个项目的），窗宽、窄窗点开、他亲手收过不动', () => {
+    declineCanvasFollow()
+    writeCanvasFollows(true)
     writeNarrow(WINDOW_SIZED_SURFACES, true, false)
     writeNarrowShown('creation', 'open')
     writeMachineHold('generation', 'collapsed')
     agentFormViewStoreLifetime.releaseProject?.()
     const state = useAgentFormViewStore.getState()
     expect(state.machineBySurface.generation).toBeNull()
+    expect(state).toMatchObject({ canvasFollows: false, canvasFollowDeclined: true })
     expect(state.narrow).toEqual({ creation: true, storyboard: true, generation: true, preview: false })
     expect(state.narrowBySurface.creation).toBe('open')
   })

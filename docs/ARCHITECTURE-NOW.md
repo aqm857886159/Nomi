@@ -1,7 +1,7 @@
 # 现在真正跑的是什么
 
 > 状态：🚧 长期维护
-> 最后核对：2026-12-27 · 代码基线 `origin/main@103a944a42`
+> 最后核对：2026-12-29 · 代码基线 `origin/main@7da1d45e5c`
 
 动手前先读你要改的那一块：归谁、从哪进、别碰什么、怎么验。每一条都从代码里核过；写成 `文件#名字` 的直接搜名字。
 在做什么看 `gh pr list --state open --limit 50`，计划在 `docs/plan/`，都不算现在跑的。
@@ -36,7 +36,7 @@
 - **归谁**：节点、连线、分组都在 `src/workbench/generationCanvas/store/generationCanvasStore.ts#useGenerationCanvasStore`；React Flow 只管画，数据怎么递过去在 `src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowAdapter.ts#toGenerationFlowNodes`。
 - **从哪进**：界面是 `src/workbench/generationCanvas/components/GenerationCanvas.tsx#GenerationCanvas`；撤销、外部整张写回、装载都过 `src/workbench/generationCanvas/store/canvasDocumentCommit.ts#createCanvasDocumentActions`；没打开的项目由主进程 `electron/projects/projectCanvasWrite.ts#withCanvasOnDisk` 写。
 - **判断各有一处**：能不能连线 `electron/shared/canvas/edgeAdmission.ts#validateReferenceEdge`，节点多大 `src/workbench/generationCanvas/nodes/nodeSizing.ts#resolveNodeVisualSize`，画整卡还是轻卡 `src/workbench/generationCanvas/components/canvasNodeLevelOfDetail.ts#shouldRenderFullNodeContent`，谁盖住谁 `src/workbench/generationCanvas/reactFlow/canvasLayerOrder.ts#CANVAS_LAYER`。
-- **和时间轴**：节点删了、放回、换主图，片段跟着变只走 `src/workbench/generationCanvas/store/canvasTimelineBridge.ts#reconcileTimelineForNodeSetChange`。
+- **和时间轴 / 分镜**：节点变动同步片段走 `src/workbench/generationCanvas/store/canvasTimelineBridge.ts#reconcileTimelineForNodeSetChange`；一镜字段单源 `electron/shared/storyboard/shotFields.ts#SHOT_FIELDS`（盘上留未知格，助手入参不留）。
 - **别碰**：整写时位置和提示词取传进来的，生成状态和已经花钱得到的结果取此刻的，不许被撤销盖掉；别往 React Flow 自己的状态里存东西。
 - **怎么验**：改到的那几份测试；真窗 `pnpm run test:canvas:critical`；动了拖动或缩放加 `pnpm run test:canvas-perf`。
 
@@ -52,7 +52,7 @@
 
 ## 存盘
 
-- **归谁**：项目文件的主进程写口只有 `electron/workspace/workspaceRepository.ts#updateWorkspaceProject`，锁里拿到现值再改；落到硬盘由 `electron/workspace/workspaceManifestTransaction.ts#withWorkspaceManifestTransaction` 一次换上。
+- **归谁**：项目文件的主进程写口只有 `electron/workspace/workspaceRepository.ts#updateWorkspaceProject`，锁里拿到现值再改；落到硬盘由 `electron/workspace/workspaceManifestTransaction.ts#withWorkspaceManifestStagedTransaction` 一次换上。
 - **从哪进**：界面哪些改动要存 `src/workbench/project/workbenchProjectSession.ts#subscribeWorkbenchProjectPersistence`；存进去的内容 `src/workbench/project/workbenchProjectContent.ts#readCurrentWorkbenchProjectContent`；跨进程 `electron/projects/projectsIpc.ts#registerProjectsIpc`。
 - **读进来**：`src/workbench/project/projectNormalize.ts#normalizePayloadWithQuarantine`，一项坏了只隔离那一项；认不出的内容由 `src/workbench/project/savedFormMerge.ts#patchSaved` 原样写回。
 - **项目在哪、是哪个**：`electron/workspace/workspaceProjectIdentity.ts#ensureWorkspaceProjectIdentity`。
@@ -73,9 +73,9 @@
 | 子系统 | 现在跑的是什么 | 权威锚点 | 常见误解 |
 |---|---|---|---|
 | 文本调用 | 文本任务经 executeTextTask，单次模型调用归 pi-ai 接口 callModelOnce。 | `electron/ai/textStreamIpc.ts#registerTextStreamIpc`、`electron/textTaskRunner.ts#executeTextTask`、`electron/agentLane/laneModelCall.mts#callModelOnce` | 流式事件通道不拥有模型实现。 |
-| O-loop 遥测 · 授权与生产 | 地区策略和设置决定授权。主进程接收结算回合，按授权版本和内容开关投影，渲染进程不能代发轨迹或任务终态。 | `electron/telemetry/regionPolicy.ts#telemetryRegionPolicy`、`electron/settings/telemetryIpc.ts#registerTelemetryIpc`、`electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies`、`electron/telemetry/recordLaneTrajectory.ts#recordLaneTrajectory`、`electron/telemetry/trajectoryProjection.ts#projectTrajectorySubmission` | 手动反馈附件和独立轨迹是不同入口。 |
-| O-loop 遥测 · 送达与分诊 | Outbox 单发到 `/v1/trajectories`，Worker 按共用 Schema 校验、清洗。雷达读 `trajectories/`，分别汇总任务终态和轨迹。 | `electron/telemetry/telemetryOutbox.ts#drain`、`electron/shared/contracts/trajectorySubmission.ts#trajectoryEnvelopeSchema`、`infra/feedback-worker/src/worker.mjs#fetch`、`scripts/intake-radar.mjs#run`、`scripts/lib/intake-radar/aggregate.mjs#buildIntakeReport` | 轨迹不能混入批量 events。缺样本不能推断成功。 |
-| UI 设计系统 | 复用 src/design/ 的按钮等组件。业务引入 `@tabler/icons-react`，Vite alias 到精选白名单 `src/vendor/tablerIcons.ts`（控包体）。容器从 ICON_TIERS 对应档位设置尺寸、描边。 | `src/design/actions.tsx#WorkbenchIconButton`、`vite.config.ts`、`src/vendor/tablerIcons.ts#Icon360`、`src/design/iconTiers.ts#ICON_TIERS`、`src/design/iconTiers.ts#ICON_TIER_CLASSES` | 按钮内图标不单独传 size 和 stroke；业务代码不绕过 alias 新增未登记图标。 |
+| O-loop 遥测 · 授权与生产 | 地区与设置定授权。主进程按版本和开关投影结算回合，渲染层不代发轨迹或终态。 | `electron/telemetry/regionPolicy.ts#telemetryRegionPolicy`、`electron/settings/telemetryIpc.ts#registerTelemetryIpc`、`electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies`、`electron/telemetry/recordLaneTrajectory.ts#recordLaneTrajectory`、`electron/telemetry/trajectoryProjection.ts#projectTrajectorySubmission` | 手动反馈与独立轨迹是不同入口。 |
+| O-loop 遥测 · 送达与分诊 | Outbox 发 `/v1/trajectories`，Worker 按 Schema 校验清洗，雷达汇总终态和轨迹。 | `electron/telemetry/telemetryOutbox.ts#drain`、`electron/shared/contracts/trajectorySubmission.ts#trajectoryEnvelopeSchema`、`infra/feedback-worker/src/worker.mjs#fetch`、`scripts/intake-radar.mjs#run`、`scripts/lib/intake-radar/aggregate.mjs#buildIntakeReport` | 不混入批量 events；缺样本不算成功。 |
+| UI 设计系统 | 复用 `src/design/`；`@tabler/icons-react` 经 Vite alias 到 `src/vendor/tablerIcons.ts`，尺寸描边取 `ICON_TIERS`。 | `src/design/actions.tsx#WorkbenchIconButton`、`vite.config.ts`、`src/vendor/tablerIcons.ts#Icon360`、`src/design/iconTiers.ts#ICON_TIERS`、`src/design/iconTiers.ts#ICON_TIER_CLASSES` | 按钮图标不手写 size/stroke，不绕 alias。 |
 | 3D 导演台工作区 | DirectorEditor 统筹视口和镜头时间轴，编辑器持久化层写回画布节点。手机虚拟相机经单独 IPC。 | `src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor`、`src/workbench/generationCanvas/nodes/director/DirectorViewShell.tsx#DirectorViewShell`、`src/workbench/generationCanvas/nodes/director/timeline/DirectorTimeline.tsx#DirectorTimeline`、`src/workbench/generationCanvas/nodes/director/directorEditorPersistence.ts#createDirectorEditorPersistence`、`electron/director/mobileBridgeIpc.ts#registerDirectorMobileIpc` | 旧 scene3d 只走迁移 `src/workbench/generationCanvas/nodes/director/migration/migrateScene3dNode.ts#migrateScene3DNode`，Agent 写入见 `src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#applyDirectorWrite`。 |
 | 资源库与上传 | 资源库共用检索和最近使用排序。供应商调用前由资产接入层判断链接是否需要上传、选择候选。 | `src/workbench/library/libraryDiscovery.ts#matchesLibraryQuery`、`src/workbench/library/libraryDiscovery.ts#sortByLibraryUsage`、`electron/catalog/assetLocalization.ts#referenceNeedsUpload`、`electron/catalog/assetLocalization.ts#resolveAssetIngestionWithFallback` | 本地可见不代表供应商可读。 |
 | 制作流程 | 阶段模板包含 assemble，运行与作业各有状态转移。 | `electron/productionRun/productionPlaybooks.ts#BRAND_PROMO`、`electron/productionRun/productionRunState.ts#transitionJob`、`electron/productionRun/productionRunState.ts#transitionRun` | 有阶段定义不代表所有任务都经过该阶段。 |

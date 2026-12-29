@@ -86,19 +86,9 @@ vi.mock("electron", () => ({
 
 // 主进程：目录只有一条启用着的文本模型，指向本机假上游；其余（准入、钱闸、执行器、错误编码）全是真的。
 vi.mock("../../events/vendorCallTrace", () => ({ traceVendorCompleted: () => undefined, traceVendorRequested: () => undefined }));
-vi.mock("../../catalog/executableModel", () => {
-  // 不论问的是正名还是别名，都解到同一行（runtime 与报价都经它：报价身份 = 执行身份）。
-  const selection = () => ({
-    vendor: { key: "fixture-text", name: "fixture", enabled: true, baseUrlHint: harness.upstreamBaseURL, providerKind: "openai-compatible", authType: "bearer" },
-    model: { modelKey: "fixture-model", vendorKey: "fixture-text", kind: "text", enabled: true },
-    apiKey: "sk-fixture-key",
-    customConfig: {},
-  });
-  return { findExecutableModel: selection, findExecutableModelForTask: selection };
-});
 vi.mock("../../catalog/catalogStore", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../catalog/catalogStore")>()),
-  readCatalog: () => ({ vendors: [], models: [], mappings: [], apiKeysByVendor: {} }),
+  readCatalog: () => textUpstreamCatalog(harness.upstreamBaseURL),
 }));
 // 问人的那一步（主进程 → 渲染层的付费确认卡）：记下每一次弹卡请求，交给 harness.decide（缺省 = 渲染层真 handler）。
 vi.mock("../../capabilityCore/rendererBridge", async (importOriginal) => ({
@@ -145,7 +135,7 @@ vi.mock("../../../src/workbench/project/projectCanvasReadSurface", async (import
 // （只单跑故障格时，第一格之后全红；整份按序跑时前面的格子早已把它加载过，所以一直是绿的）。这里静态 import 一次（只为跑工厂），
 // 让快照和执行顺序无关；不能放进钩子里 await import（lint 禁：冷转译算在钩子的超时里）。
 import "../../agentLane/laneProviderGuard.mjs";
-import { startTextUpstream, reply, type UpstreamReply } from "../../../tests/fixtures/textTasks/textUpstream";
+import { startTextUpstream, textUpstreamCatalog, reply, type UpstreamReply } from "../../../tests/fixtures/textTasks/textUpstream";
 import * as runtime from "../../runtime";
 import { registerAppWindow, setMainWindow } from "../../appWindowRegistry";
 import { RendererUnavailableError } from "../../capabilityCore/rendererBridge";

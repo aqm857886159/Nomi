@@ -18,7 +18,7 @@ function setup(clips: TimelineClip[], transitions: TimelineTransition[] = []) {
   timeline.tracks.find(track => track.id === 'videoTrack')!.clips = clips
   timeline.transitions = transitions
   const plan = createPreviewVideoStagePlanner(timeline)
-  return (frame: number, playing = true) => plan(frame, playing)
+  return (frame: number, playing = true) => plan(frame, playing).rows[0]
 }
 
 const a = clip('a', 0)

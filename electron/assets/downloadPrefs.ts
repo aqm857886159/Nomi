@@ -3,7 +3,8 @@
 //（2026-08-01，生成完自动复制一份到用户目录）。所有写都走 writePrefs 做 merge——写一个字段绝不抹掉另一个。
 import path from "node:path";
 import { ensureDir, getSettingsRoot } from "../runtimePaths";
-import { readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
+import { configReadFailure, quarantineUnreadableConfigFile, readConfigFile, writeConfigFileAtomic } from "../configFileStore";
+import type { AutoSavePrefs } from "../shared/contracts/autoSave";
 
 const PREFS_FILE = "download-prefs.json";
 
@@ -13,43 +14,53 @@ function prefsPath(): string {
   return path.join(getSettingsRoot(), PREFS_FILE);
 }
 
-function readPrefs(): DownloadPrefs {
-  const prefs = readConfigFileOrDefault<DownloadPrefs>(prefsPath(), () => ({}));
-  return prefs && typeof prefs === "object" ? prefs : {};
+// 首次使用才是默认关。文件被占用时无法知道开关位置，不把空值交给设置页或生成收尾。
+function readPrefs(): DownloadPrefs | null {
+  const file = prefsPath();
+  const result = readConfigFile<DownloadPrefs>(file, (value) => !!value && typeof value === "object" && !Array.isArray(value));
+  if (result.status === "ok") return result.value;
+  if (result.status === "missing") return configReadFailure(file) ? null : {};
+  quarantineUnreadableConfigFile(file); // 只给损坏的 JSON 留底，临时锁定的原件不动。
+  return null;
 }
 
-/** merge 写：同一份 JSON 同时存 lastDir 与自动另存字段，改一处绝不覆盖另一处。best-effort。 */
+function requirePrefs(): DownloadPrefs {
+  const prefs = readPrefs();
+  if (!prefs) throw new Error("download_prefs_unreadable");
+  return prefs;
+}
+
+/** merge 写：同一份 JSON 同时存 lastDir 与自动另存字段，改一处绝不覆盖另一处。写不进就抛，由调用方决定要不要说。 */
 function writePrefs(patch: DownloadPrefs): void {
-  try {
-    ensureDir(getSettingsRoot());
-    writeConfigFileAtomic(prefsPath(), { ...readPrefs(), ...patch });
-  } catch {
-    /* 写失败只是下次回退默认，不影响本次操作 */
-  }
+  ensureDir(getSettingsRoot());
+  writeConfigFileAtomic(prefsPath(), { ...requirePrefs(), ...patch });
 }
 
 export function getLastDownloadDir(): string {
-  const dir = readPrefs().lastDir;
+  const dir = readPrefs()?.lastDir;
   return typeof dir === "string" ? dir : "";
 }
 
 export function rememberDownloadDir(dir: string): void {
   const trimmed = String(dir || "").trim();
   if (!trimmed) return;
-  writePrefs({ lastDir: trimmed });
+  try {
+    writePrefs({ lastDir: trimmed });
+  } catch {
+    /* 没记住只是下次回退到系统下载夹，这次下载已经好了 */
+  }
 }
-
-export type AutoSavePrefs = { enabled: boolean; dir: string };
 
 /** 自动另存偏好：默认关、目录空。enabled 严格布尔（缺省/脏值 → false，绝不误开自动写盘）。 */
 export function getAutoSavePrefs(): AutoSavePrefs {
-  const prefs = readPrefs();
+  const prefs = requirePrefs();
   return {
     enabled: prefs.autoSaveEnabled === true,
     dir: typeof prefs.autoSaveDir === "string" ? prefs.autoSaveDir : "",
   };
 }
 
+/** 这是用户亲手拨的开关：写不进就抛，设置页要如实说「没改成」。 */
 export function setAutoSavePrefs(next: AutoSavePrefs): void {
   writePrefs({ autoSaveEnabled: Boolean(next.enabled), autoSaveDir: String(next.dir || "").trim() });
 }

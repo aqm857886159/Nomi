@@ -1,5 +1,6 @@
 import React from 'react'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { COMPOSER_ROOT_SELECTOR } from '../reactFlow/canvasLayerOrder'
 import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 
@@ -153,10 +154,9 @@ export function createFrameCoalescer(measure: () => void, requestFrame: (cb: () 
  */
 export function useCanvasChromeOcclusion(ref: React.RefObject<HTMLElement | null>): void {
   const controller = useCanvasChromeOcclusionController()
-  const selectionKey = useGenerationCanvasStore((state) => state.selectedNodeIds.join('|'))
+  const selectionKey = useGenerationCanvasStore((state) => (state.selectedNodeIds.length === 1 ? state.selectedNodeIds[0]! : ''))
   const selectedGeometryKey = useGenerationCanvasStore((state) => {
-    if (state.selectedNodeIds.length !== 1) return ''
-    const selected = state.nodes.find((candidate) => candidate.id === state.selectedNodeIds[0])
+    const selected = state.selectedNodeIds.length === 1 ? selectCanvasNodeById(state, state.selectedNodeIds[0]) : undefined
     if (!selected) return ''
     const size = resolveNodeVisualSize(selected)
     const position = safeNodePosition(selected)

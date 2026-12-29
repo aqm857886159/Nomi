@@ -22,7 +22,8 @@ import {
   type MediaProbeMetadata,
 } from "../export/mediaProbe";
 import { registerInflightProbe } from "../inflightProbe";
-import { createUploadStagingDir, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
+import { logWarn } from "../logging/logger";
+import { createPreviewScratchDir, createUploadStagingDir, prepareVideoOutput, removeScratchAfterUse, VIDEO_OUTPUT } from "./scratchCleanup";
 import { playableVideoCodecs } from "./videoPlaybackSupport";
 import { inspectMediaDecode } from "./generatedMediaDecode";
 import { readAssetHeader } from "./assetBytes";
@@ -104,7 +105,7 @@ export function transcodeTimeoutMs(durationSeconds: number | undefined): number 
 /** 整段重编码参数（H.264+AAC MP4，faststart 便于流式预览；奇数边夹到偶数满足 libx264）。纯函数，可单测。 */
 export function transcodeArgsForPlayableMp4(inputPath: string, outputPath: string, threads = maxTranscodeThreads()): string[] {
   return [
-    "-y",
+    "-n",
     "-i", inputPath,
     "-threads", String(Math.max(1, Math.floor(threads))),
     "-c:v", "libx264",
@@ -125,7 +126,7 @@ export function transcodeArgsForPlayableMp4(inputPath: string, outputPath: strin
  */
 export function remuxArgsForPlayableMp4(inputPath: string, outputPath: string, audioCopy: boolean): string[] {
   return [
-    "-y",
+    "-n",
     "-i", inputPath,
     "-map", "0:v:0",
     "-map", "0:a:0?",
@@ -197,21 +198,24 @@ async function trackImportTranscode<T>(callerSignal: AbortSignal | undefined, wo
   }
 }
 
+declare const allocatedVideoDirectory: unique symbol;
+type VideoScratchDir = string & { readonly [allocatedVideoDirectory]: true };
+
 /**
  * 导入使用项目同卷暂存，临时预览用系统目录。建、用、删整段登记在在途表里，退出排空等它连目录一起删完才算落定。
  * 产物还要拿去落进项目（读字节 / 拷进项目）的调用方用它，不要自己 mkdtemp——自己建的目录退出时没人等。
  */
 export function withVideoImportScratchDir<T>(
-  location: string | { projectRoot: string },
+  location: "nomi-canvas-preview-" | { projectRoot: string },
   signal: AbortSignal | undefined,
-  work: (scratchDir: string, signal: AbortSignal) => Promise<T>,
+  work: (scratchDir: VideoScratchDir, signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   return trackImportTranscode(signal, async (scoped) => {
     const scratchDir = typeof location === "string"
-      ? await fs.promises.mkdtemp(path.join(os.tmpdir(), location))
+      ? await createPreviewScratchDir()
       : await createUploadStagingDir(location.projectRoot);
     try {
-      return await work(scratchDir, scoped);
+      return await work(scratchDir as VideoScratchDir, scoped);
     } finally {
       await removeScratchAfterUse(scratchDir);
     }
@@ -224,21 +228,18 @@ function ffmpegFailureMessage(stderr: string, code: number | null): string {
   return lines.slice(-3).join(" ") || `ffmpeg exited with code ${code}`;
 }
 
-/**
- * 磁盘上的视频文件 → 可播放判定 + 需要则只换容器或整段重编码。返回产物路径与原因；本就可播 → null。
- * 探测失败按「未知即转」处理（转不动再由调用方回退）：探测挂掉的文件多半 <video> 也解不了。
- * 这是导入 ffmpeg 的唯一启动口；每一次都登记在在途表里，退出时不论从哪扇门来都停得掉。
- */
-export function transcodeFileToPlayableMp4IfNeeded(
+/** 旧片与普通导入共用同一份分配和退出登记，副本入库完成后才收尾。 */
+export function transcodeFileToPlayableMp4IfNeeded<T>(
   inputPath: string,
   fileName: string,
-  outputDir = path.dirname(inputPath),
-  options: VideoNormalizeOptions = {},
-): Promise<{ outputPath: string; reason: string } | null> {
-  return trackImportTranscode(options.signal, async (signal) => {
+  options: VideoNormalizeOptions & { projectRoot: string },
+  consume: (copy: NonNullable<Awaited<ReturnType<typeof normalizeToPlayableMp4>>>, signal: AbortSignal) => Promise<T>,
+): Promise<T | null> {
+  return withVideoImportScratchDir(options, options.signal, async (directory, signal) => {
     const source = await inspectVideoForImport(inputPath, fileName, signal);
     if (source.verdict !== "decodable") return null;
-    return normalizeToPlayableMp4(source, fileName, outputDir, { ...options, signal });
+    const copy = await normalizeToPlayableMp4(source, fileName, directory, { ...options, signal });
+    return copy ? consume(copy, signal) : null;
   });
 }
 
@@ -253,9 +254,9 @@ export async function inspectVideoForImport(inputPath: string, fileName: string,
 export async function normalizeToPlayableMp4(
   source: Extract<Awaited<ReturnType<typeof inspectVideoForImport>>, { verdict: "decodable" }>,
   fileName: string,
-  outputDir: string,
+  outputDir: VideoScratchDir,
   options: VideoNormalizeOptions & { signal: AbortSignal },
-): Promise<{ outputPath: string; reason: string } | null> {
+): Promise<{ outputPath: string; reason: string; verify: (file?: string) => void } | null> {
   const { signal } = options;
   const { inputPath } = source;
   signal.throwIfAborted();
@@ -273,10 +274,7 @@ export async function normalizeToPlayableMp4(
   }
   if (!reason) return null;
 
-  const outputPath = path.join(
-    outputDir,
-    `${path.basename(inputPath, path.extname(inputPath))}-playable.mp4`,
-  );
+  const outputPath = path.join(outputDir, VIDEO_OUTPUT);
   const plan = playableMp4Plan(reason, probe, playableCodecs);
   const args = plan.video === "encode"
     ? transcodeArgsForPlayableMp4(inputPath, outputPath)
@@ -287,6 +285,15 @@ export async function normalizeToPlayableMp4(
 
   try {
     options.onProgress?.(0);
+    if (signal.aborted) throw new BoundedProcessError("cancelled");
+    const output = await prepareVideoOutput(outputDir);
+    const releasePartial = async () => {
+      try {
+        await output.closed();
+      } catch (error) {
+        logWarn("assets", "video-scratch-cleanup-deferred", undefined, error);
+      }
+    };
     // -loglevel error：只留真正的错误，警告刷屏不再挤占 stderr；进度走 -progress，tail 模式不因量杀进程。
     // 坏包不能被换封装或重编码抹掉。转换失败时导入原件，由上传回执给出播放提醒。
     const result = await runBoundedProcess(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror", ...args], {
@@ -296,24 +303,30 @@ export async function normalizeToPlayableMp4(
       stderrMode: "tail",
       lowPriority: plan.video === "encode",
       signal,
-      ...(options.onProgress && durationMs !== undefined
-        ? { onProgress: (progress: { outTimeMs?: number }) => {
-          if (progress.outTimeMs !== undefined) options.onProgress?.(progressFromOutTime(progress.outTimeMs, durationMs));
-        } }
-        : {}),
+      onProgress: (progress) => {
+        output.observe();
+        if (durationMs !== undefined && progress.outTimeMs !== undefined) options.onProgress?.(progressFromOutTime(progress.outTimeMs, durationMs));
+      },
+    }).catch(async (error: unknown) => {
+      // These failures are delivered only after close. A cleanup deadline is not close.
+      if (error instanceof BoundedProcessError && ["cancelled", "timeout", "output_limit"].includes(error.code)) await releasePartial();
+      throw error;
     });
+    if (result.code !== 0) {
+      // -n can refuse a name claimed after our preflight. A refusal cannot confer ownership.
+      if (!/already exists|not overwriting|file exists/i.test(result.stderr)) await releasePartial();
+      throw new Error(ffmpegFailureMessage(result.stderr, result.code));
+    }
+    const stat = await output.closed();
     if (signal.aborted) throw new BoundedProcessError("cancelled");
-    if (result.code !== 0) throw new Error(ffmpegFailureMessage(result.stderr, result.code));
-    const stat = fs.statSync(outputPath);
-    if (!stat.isFile() || stat.size <= 0) throw new Error("transcoded mp4 is empty");
-    const derivative = await inspectMediaDecode({ kind: "video", stagedPath: outputPath, byteLength: stat.size, contentType: "video/mp4", signal });
+    if (!stat || stat.size <= 0n) throw new Error("transcoded mp4 is empty");
+    const derivative = await inspectMediaDecode({ kind: "video", stagedPath: outputPath, byteLength: Number(stat.size), contentType: "video/mp4", signal });
     if (derivative.verdict !== "decodable") throw new Error(`Playback copy verification failed (${derivative.reason})`);
     if (durationMs !== undefined) options.onProgress?.(1);
-    return { outputPath, reason };
+    output.verify();
+    return { outputPath, reason, verify: output.verify };
   } catch (error) {
-    // 失败和取消都不留半成品；取消时 runBoundedProcess 已经杀掉整个进程组（拒成 cancelled）。
-    // 清理失败（Windows 上被杀毒 / 同步盘短暂占用）只记日志，不改写上面那个错误。
-    removeScratchAfterUseSync(outputPath);
+    // 统一由分配者在消费回调结束后释放，失败时也绝不按目标名删文件。
     if (signal.aborted) throw new BoundedProcessError("cancelled");
     throw error;
   }

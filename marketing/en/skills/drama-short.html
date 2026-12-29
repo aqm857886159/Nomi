@@ -609,14 +609,14 @@ body.mp-lock { overflow: hidden; }
 <p>宣传片是「卖点并列」，镜与镜之间可以各自独立；<strong>短剧是「同一个人在连续时空里发生了什么」</strong>——所以：</p>
 <ul>
 <li><strong>角色一致性是命门</strong>，不是加分项。观众一眼就看出第 3 镜和第 7 镜不是同一个人，整条片子就废了。</li>
-<li><strong>必须先立角色圣经、先冻结定妆卡，再批量生成</strong>。这是全行业公认的 make-or-break 第一步；跳过它，
+<li><strong>必须先立角色圣经、先请用户定妆，再批量生成</strong>。这是全行业公认的 make-or-break 第一步；跳过它，
 后面几十个镜头都在赌运气（业界实测约 1/4 镜头要返工）。</li>
-<li><strong>每镜从冻结的定妆图走图生视频</strong>，不要纯文生视频——「给模型照片让它动起来」比「让它凭文字想象一个人」
+<li><strong>每镜从定好的定妆图走图生视频</strong>，不要纯文生视频——「给模型照片让它动起来」比「让它凭文字想象一个人」
 稳一个数量级。</li>
 </ul>
 <h2 id="流程规划">流程规划</h2>
 <ol>
-<li><p><strong>script 剧本审阅</strong> —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。</p>
+<li><p><strong>script 剧本审阅</strong> —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子；每场须承接前因（无纯「然后」场）、对白像真人口语，交稿前照 <code>skill://pre-shoot-check/SKILL.md</code> 过一遍第 3 条因果与口语检查。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。</p>
 </li>
 <li><p><strong>storyboard 立圣经 + 拆镜头</strong> —— 基于已确认剧本，从故事里拎出主要角色，为每个角色写<strong>圣经</strong>：</p>
 <ul>
@@ -628,12 +628,13 @@ body.mp-lock { overflow: hidden; }
 </ol>
 <p>然后按「钩子 → 升级 → 反转」切镜。用 <code>add_anchors</code> 建反复出现的角色与场景，拿到卡号后用 <code>add_shots</code> 写分镜。用户要求修改时用 <code>update_shots</code> 改已有镜头。</p>
 <ol start="3">
-<li><p><strong>build 落画布 + 冻结定妆</strong> —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
-每镜用 <code>arrange_canvas</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户冻结</strong>——
-冻结后整批镜头才放行。如果系统提示「未冻结锚拒发批量」，那是保护你：先让用户看过脸、点头，再往下走。</p>
+<li><p><strong>build 落画布 + 定妆</strong> —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
+每镜用 <code>link_canvas_nodes</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户看过脸、在卡上点「定妆」</strong>，
+引用它的镜头才放行。系统提示镜头在等参考卡定妆，就是差这一步，等用户点完再往下走。
+风格、色调没有卡：定一句原话，一字不改地写进每一镜的提示词，系统不会替你带过去。</p>
 </li>
-<li><p><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次跑：先出并冻结定妆卡，再逐镜从冻结参考图生成。
-系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。
+<li><p><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次跑：先出定妆卡、请用户定妆，再逐镜从定妆图生成。
+出来以后用 <code>inspect_media</code> 核对文件技术信息，并请用户确认画面身份、构图、和上一镜接不接得上。不对的说清是哪一镜、哪里不对，用户同意了再重出那一镜。
 <strong>这一步花额度</strong>，确认后才跑。</p>
 </li>
 <li><p><strong>assemble 排时间轴</strong> —— 做法照 <code>workbench-generation</code> 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。</p>
@@ -672,11 +673,10 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <h2 id="写镜头提示词时">写镜头提示词时</h2>
-<p>镜头语言方法论查 <code>director.shot-translation</code>（运镜翻译表、污染词铁律）与 <code>director.consistency</code>（跨镜一致性五维）。
+<p>镜头语言方法论查 <code>director-shot-translation</code>（运镜翻译表、污染词铁律）与 <code>director-consistency</code>（跨镜一致性六维）。
 最容易翻车的两条，这里重复一次：</p>
 <ul>
-<li><strong>运动描述里不要写角色名</strong>——视频模型认不出专有名词。写「短发圆脸的女性抬头」，不要写「小周抬头」。
-身份靠参考图锚定，不靠名字。</li>
+<li><strong>角色指代对齐 <code>director-consistency</code>（连卡用卡名、不重描外貌）</strong>——该镜在 <code>anchorIds</code> 里连上了角色参考卡时，直接用卡名指代（如「小周抬头」），让系统把参考图绑定到对应主体，<strong>绝不整段重描脸和衣服</strong>；仅在纯文生或该镜未接上参考卡时，才用简短固定外观特征词兜底（如「短发圆脸的女性抬头」）。</li>
 <li><strong>不要写「望向 / 注视 / 凝视」</strong>——模型会强行出正脸，把你要的背影镜毁掉。拆成「身体朝向 + 视线所及物体的
 具体描述」，比如「背对镜头站立，画面右侧出现那扇亮着的窗」。</li>
 </ul>
@@ -684,7 +684,7 @@ body.mp-lock { overflow: hidden; }
 <ul>
 <li>故事里人物关系不清楚（谁是谁的什么人）——猜错了整条情感线都错。</li>
 <li>年代/地域不明确（现代都市？民国？）——影响服化道全套。</li>
-<li>定妆卡出来了——<strong>必须让用户看过并冻结</strong>，这是唯一一次「多问一句省下十几个镜头返工」的机会。</li>
+<li>定妆卡出来了——<strong>必须让用户看过并点「定妆」</strong>，这是唯一一次「多问一句省下十几个镜头返工」的机会。</li>
 </ul>
 <h2 id="输入">输入</h2>
 <ul>
@@ -719,19 +719,6 @@ body.mp-lock { overflow: hidden; }
   <div class="wrap">
     <div class="section-head"><h2 id="related-title">More in this group</h2></div>
     <div class="card-grid"><article class="lib-card linked">
-  <p class="node-title">text</p>
-  <a class="card-frame" href="/en/skills/brand-promo">
-    <div class="card-media"><img src="/assets/library/brand-promo-640.webp" alt="Brand promo" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>Brand promo</h3>
-      
-      <p class="card-text">Product promo film. For ads that explain first, use Explain-first ad.</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
   <p class="node-title">text</p>
   <a class="card-frame" href="/en/skills/creation-edit">
     <div class="card-media"><img src="/assets/library/creation-edit-640.webp" alt="Document editing" loading="lazy" decoding="async" width="640" height="360" /></div>
@@ -791,6 +778,19 @@ body.mp-lock { overflow: hidden; }
       <h3>MiniMax media official guide</h3>
       
       <p class="card-text">Official MiniMax media guide for Hailuo bracket camera commands, H3-Image multi-ref editing, asset presets, and Music 3 prompting.</p>
+      
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">video · image</p>
+  <a class="card-frame" href="/en/skills/pixverse-official-guide">
+    <div class="card-media"><img src="/assets/library/pixverse-official-guide-640.webp" alt="PixVerse official prompt guide" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>PixVerse official prompt guide</h3>
+      
+      <p class="card-text">Official PixVerse V6/V7 prompting guide for shot timing, continuous takes, @ references, performance/lighting craft, and poster composition.</p>
       
       <p class="card-meta">MIT</p>
     </div>

@@ -23,7 +23,7 @@ export const DESIGN_BYPASS_SECTIONS = Object.freeze(['nativeButtons', 'loadingSp
  * 「design 里有没有现成的」。（原子之外的调用方不在此列，一律走基线。）
  */
 export const NATIVE_BUTTON_ATOM_FILES = Object.freeze({
-  'src/design/actions.tsx': 'WorkbenchButton / WorkbenchIconButton / ActionCard 的宿主：原子本体，必须自己渲染 <button>',
+  'src/design/actions.tsx': 'WorkbenchButton / WorkbenchIconButton 的宿主：原子本体，必须自己渲染 <button>',
   'src/design/NomiSegmented.tsx': '分段控件原子：每一段是一个 <button>（role=radio 语义由原子保证）',
   'src/design/NomiSelect.tsx': '下拉选择原子：触发器与选项行是 <button>（combobox 语义由原子保证）',
   'src/design/NomiOverflowRow.tsx': '溢出行原子：「更多」触发器是 <button>',

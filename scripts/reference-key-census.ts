@@ -8,7 +8,7 @@ import { bodyReferencedParamKeys } from "../electron/catalog/paramTranslate";
 import { referenceKeyDeclarationFor, referenceKeyCapacityDeclarationFor } from "../electron/shared/modelArchetypes/referenceKeys";
 import { applyBuiltinSeeds } from "../electron/catalog/seedBuiltins";
 import type { CatalogState } from "../electron/catalog/types";
-import { GENERIC_REFERENCE_KEYS } from "../electron/shared/modelArchetypes/referenceKeys";
+import { GENERIC_REFERENCE_KEYS, unslottedReferenceKeys } from "../electron/shared/modelArchetypes/referenceKeys";
 import { EVERY_VARIANT, resolveModelArchetype } from "../electron/shared/modelArchetypes";
 import { getArchetypeById } from "../electron/shared/modelArchetypes/builtInCatalog";
 import type { ModelParameterControl } from "../electron/shared/videoCapabilities/types";
@@ -49,7 +49,7 @@ function actualClassification(archetypeId: string | undefined, key: string): Cen
   if (GENERIC_REFERENCE_KEYS.has(key)) {
     return {
       role: "reference-input",
-      detail: "档案槽或 headlessReferenceKeys 声明的参考输入",
+      detail: "档案槽、headlessReferenceKeys 或 regionEdit 声明的参考输入",
       basis: "GENERIC_REFERENCE_KEYS",
     };
   }
@@ -88,7 +88,7 @@ export function buildReferenceKeyCensus() {
     }, { variant: EVERY_VARIANT }),
   }));
   const modelsWithReferenceDeclarations = modelContexts.filter(({ archetype }) =>
-    Boolean(archetype?.headlessReferenceKeys?.length || archetype?.modes.some((mode) => mode.slots.length > 0 || mode.combineSlotsInto)),
+    Boolean((archetype && unslottedReferenceKeys(archetype).length) || archetype?.modes.some((mode) => mode.slots.length > 0 || mode.combineSlotsInto)),
   ).length;
   const rows = state.mappings.flatMap((mapping) => {
     const referencedKeys = bodyReferencedParamKeys(mapping.create?.body)

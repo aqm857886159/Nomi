@@ -1,13 +1,15 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import fsp from "node:fs/promises";
+import path from "node:path";
 
+import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
+import type { WorkspaceReadRecord } from "./workspaceProjectSummary";
+import { findRegisteredWorkspaceRootAsync } from "./workspaceRegistry";
+import { hasWorkspaceReadTarget, nativeDirectoryInstanceAsync } from "./workspaceSyncBaseline";
 import { getSettingsRoot } from "../settings/settingsRoot";
-import { readSettledWorkspaceIdentity, withWorkspaceManifestMutation } from "./workspaceManifest";
+import { readSettledWorkspaceIdentity, withWorkspaceManifestStagedMutation } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
 import type { WorkspaceManifestLockOptions } from "./workspaceManifestLock";
-import { workspaceProjectFile } from "./workspacePaths";
-import { followWorkspaceSyncBaselineAfterOwnWrite } from "./workspaceSyncBaseline";
 import { WorkspaceProjectIdentityUnavailableError, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 export { WorkspaceProjectIdentityUnavailableError } from "./workspaceTypes";
@@ -31,41 +33,6 @@ export type EnsureWorkspaceProjectIdentityOptions = {
   /** 同步基线所在的设置根；默认 getSettingsRoot()（测试传临时目录）。 */
   settingsRoot?: string;
 };
-
-const sha256 = (bytes: Buffer): string => crypto.createHash("sha256").update(bytes).digest("hex");
-const canonicalJson = (bytes: Buffer): string | null => {
-  try {
-    return JSON.stringify(JSON.parse(bytes.toString("utf8")));
-  } catch {
-    return null;
-  }
-};
-
-/**
- * 补身份是这台机器自己写的项目文件，不是别处改的：写完让同步基线跟上，否则下次打开项目卡会报
- * 「另一台电脑有新版本」（2026-11-13 打开不写：老项目打开不点就关，第二次打开冒假冲突）。
- * 只在基线就是写前那份时才跟（followWorkspaceSyncBaselineAfterOwnWrite），真冲突照报。
- * 设置根拿不到（测试里没配）或读写失败就不跟——基线只是缓存，不跟 = 维持原样。
- */
-async function followSyncBaselineAfterIdentityWrite(
-  options: EnsureWorkspaceProjectIdentityOptions,
-  manifestPath: string,
-  projectId: string,
-  beforeHash: string,
-): Promise<void> {
-  try {
-    const settingsRoot = options.settingsRoot ?? getSettingsRoot();
-    const after = await fsp.readFile(manifestPath);
-    const raw = JSON.parse(after.toString("utf8")) as { revision?: unknown };
-    followWorkspaceSyncBaselineAfterOwnWrite(settingsRoot, projectId, {
-      beforeHash,
-      after: { revision: typeof raw.revision === "number" ? raw.revision : 0, contentHash: sha256(after) },
-    });
-  } catch (error) {
-    // 身份已经落定；基线跟不上只等于今天的样子（下次打开可能提示一次，用户「重新检查」即可采纳），不让补身份失败。
-    logWarn("workspace", "sync-baseline-follow-after-identity-failed", { projectId }, error);
-  }
-}
 
 function identityUnavailable(message: string, cause?: unknown): WorkspaceProjectIdentityUnavailableError {
   return new WorkspaceProjectIdentityUnavailableError(message, cause === undefined ? undefined : { cause });
@@ -117,20 +84,76 @@ function readSettledWorkspaceProjectIdentity(actualRootPath: string): WorkspaceP
   };
 }
 
+type OpenedWorkspace = Readonly<{ projectId: string; rootPath: string } & (
+  | { binding: ProjectBinding; instance?: string }
+  | { instance: string }
+)>;
+
+function openedWorkspace(projectId: string, opened: unknown): OpenedWorkspace | null {
+  if (!opened || typeof opened !== "object" || Array.isArray(opened)) return null;
+  const { id, lastKnownRootPath: rootPath, immutableProjectUuid, projectGeneration, nativeDirectoryInstance: instance } = opened as Partial<WorkspaceReadRecord>;
+  if (id !== projectId || typeof rootPath !== "string" || path.resolve(rootPath) !== rootPath) return null;
+  if (immutableProjectUuid === undefined && projectGeneration === undefined) {
+    return typeof instance === "string" && instance ? { projectId, rootPath, instance } : null;
+  }
+  if (typeof immutableProjectUuid !== "string" || typeof projectGeneration !== "number") return null;
+  const binding = { projectId, immutableProjectUuid, projectGeneration };
+  try {
+    assertProjectAgentBinding(binding);
+    return { projectId, rootPath, binding, ...(instance ? { instance } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+async function checkOpenedRoot(settingsRoot: string, expected: OpenedWorkspace): Promise<void> {
+  const { projectId, rootPath } = expected;
+  let observed: string | undefined;
+  if (await findRegisteredWorkspaceRootAsync(settingsRoot, projectId) !== rootPath
+    || !await hasWorkspaceReadTarget(settingsRoot, projectId, rootPath, value => { observed = value; })
+    || ("instance" in expected && (observed ?? await nativeDirectoryInstanceAsync(rootPath)) !== expected.instance)) {
+    throw identityUnavailable("Workspace project directory changed while opening");
+  }
+}
+
+/** 只留这次主进程读到的标量。没有原件证据时仍可读，不能借提交按同号重找一份来补身份。 */
+export function prepareOpenedWorkspaceIdentity(projectId: string, opened: unknown): () => Promise<WorkspaceProjectIdentity> {
+  const expected = openedWorkspace(projectId, opened);
+  return async () => {
+    if (!expected) throw identityUnavailable("Workspace project opening has no verified identity");
+    try {
+      const settingsRoot = getSettingsRoot();
+      await checkOpenedRoot(settingsRoot, expected);
+      return await ensureWorkspaceProjectIdentity(expected.rootPath, { settingsRoot, expected });
+    } catch (error) {
+      if (error instanceof WorkspaceProjectIdentityUnavailableError) throw error;
+      throw identityUnavailable("Workspace project opening could not be verified", error);
+    }
+  };
+}
+
 export async function ensureWorkspaceProjectIdentity(
   actualRootPath: string,
-  options: EnsureWorkspaceProjectIdentityOptions = {},
+  options: EnsureWorkspaceProjectIdentityOptions & { expected?: OpenedWorkspace } = {},
 ): Promise<WorkspaceProjectIdentity> {
+  const { expected } = options;
   const settled = readSettledWorkspaceProjectIdentity(actualRootPath);
-  if (settled) return settled;
-  // 写前那份的字节（拿锁前异步读；锁里只比「锁里读到的内容就是它」，对不上就不跟基线）。
-  const manifestPath = workspaceProjectFile(actualRootPath);
-  const before = await fsp.readFile(manifestPath).catch(() => null);
-  const beforeHash = before ? sha256(before) : null;
-  const beforeJson = before ? canonicalJson(before) : null;
-  const ownWrite: { projectId: string | null } = { projectId: null };
+  if (settled) {
+    if (expected && (!("binding" in expected) || !sameProjectAgentBinding(expected.binding, settled))) {
+      throw identityUnavailable("Workspace project identity changed while opening");
+    }
+    return settled;
+  }
+  let settingsRoot: string | undefined;
   try {
-    const identity = await withWorkspaceManifestMutation(
+    settingsRoot = options.settingsRoot ?? getSettingsRoot();
+  } catch (error) {
+    logWarn("workspace", "sync-baseline-settings-unavailable", {}, error);
+  }
+  try {
+    const openedRoot = expected && await fs.promises.realpath(expected.rootPath);
+    const verify = settingsRoot && expected ? checkOpenedRoot.bind(null, settingsRoot, expected) : undefined;
+    const identity = await withWorkspaceManifestStagedMutation<WorkspaceProjectIdentity>(
       actualRootPath,
       (context) => {
         if (!context.current || !context.currentRaw) {
@@ -138,6 +161,13 @@ export async function ensureWorkspaceProjectIdentity(
         }
 
         const mainIdentity = requireCompleteOrLegacy(context.current);
+        // 老档等锁期间不应已有另一身份。这里只暂存，目录实例在 beforeCommit 核准后才写盘。
+        if (expected && (context.current.id !== expected.projectId || context.canonicalRootPath !== openedRoot
+          || ("binding" in expected
+            ? !mainIdentity || !sameProjectAgentBinding(expected.binding, projectIdentity(mainIdentity, context.canonicalRootPath))
+            : mainIdentity !== null))) {
+          throw identityUnavailable("Workspace project identity changed while opening");
+        }
         const backupIdentity = context.currentBackup ? requireCompleteOrLegacy(context.currentBackup) : null;
 
         if (mainIdentity) {
@@ -151,7 +181,6 @@ export async function ensureWorkspaceProjectIdentity(
           return projectIdentity(mainIdentity, context.canonicalRootPath);
         }
 
-        ownWrite.projectId = beforeJson !== null && JSON.stringify(context.currentRaw) === beforeJson ? context.current.id : null;
         const selectedIdentity = backupIdentity ?? {
           ...context.current,
           immutableProjectUuid: (options.randomUuid ?? (() => crypto.randomUUID()))(),
@@ -180,9 +209,12 @@ export async function ensureWorkspaceProjectIdentity(
         return projectIdentity(persistedComplete, context.canonicalRootPath);
       },
       options.lockOptions,
-      { localizeEmbeddedMedia: false },
+      { localizeEmbeddedMedia: false, sync: settingsRoot ? { settingsRoot, rootPath: actualRootPath, kind: "identity", beforeCommit: verify } : undefined },
     );
-    if (ownWrite.projectId && beforeHash) await followSyncBaselineAfterIdentityWrite(options, manifestPath, ownWrite.projectId, beforeHash);
+    if (verify) await verify();
+    if (expected && await fs.promises.realpath(expected.rootPath) !== identity.canonicalRootPath) {
+      throw identityUnavailable("Workspace project root changed while opening");
+    }
     return identity;
   } catch (error) {
     if (error instanceof WorkspaceProjectIdentityUnavailableError) throw error;
