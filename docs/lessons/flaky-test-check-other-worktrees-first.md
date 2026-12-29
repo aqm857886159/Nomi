@@ -33,4 +33,4 @@ uptime              # load average
 - 反过来：如果有人报 `pnpm run gates` 偶发红，**先查当时是不是有并行 worktree 在跑**，别一上来就假定代码有竞态。
 - 另注意一条**无关**的干扰项：并行全量 suite 偶发一条 unhandled EPIPE（`capabilityCore/mcpVerify.test.ts`，3047 全过但 exit 1）——spawn 探针写死管道，属另一族，别混进 flake 的验证结论里。
 
-**出处**：`docs/plan/2026-08-25-production-run-test-flake-fsync.md`；`electron/durability.ts`、`tests/setup/durability.ts`、`vitest.config.ts`。相关：[`production-run-tests-are-flaky`](production-run-tests-are-flaky.md)、[`check-open-prs-before-fixing-reported-bugs`](check-open-prs-before-fixing-reported-bugs.md)、[`race-repro-needs-positive-control`](race-repro-needs-positive-control.md)。
+**出处**：`docs/plan/2026-08-25-production-run-test-flake-fsync.md`；`electron/durability.ts`、`tests/setup/durability.ts`、`vitest.config.ts`。相关：[`check-open-prs-before-fixing-reported-bugs`](check-open-prs-before-fixing-reported-bugs.md)、[`race-repro-needs-positive-control`](race-repro-needs-positive-control.md)。

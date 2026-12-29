@@ -14,6 +14,9 @@ metadata:
         zh-CN: 把「镜头意图」翻译成视频提示词的手册——运镜翻译表（推/拉/摇/跟/环绕…→提示词措辞）、焦点翻译、复合镜头(多 clip)模式、污染词替换铁律、把抽象动作/情绪换成物理动作。Nomi 写视频 shot 的 `prompt`
           字段时参考。
         en: Translate a shot intention into precise visual generation instructions.
+      creatorSummary:
+        zh-CN: "把想拍的画面、景别和运镜转成视频模型听得懂的具体动作描述，减少画面跑偏。"
+        en: "Translate shot ideas and camera moves into concrete visual descriptions models follow accurately."
       appliesTo:
       - text
       group:

@@ -36,7 +36,9 @@ import { V4EmptyState } from './v4/AgentPanelV4Empty'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
 import { useFollowStoryboardWriting } from './followStoryboardWriting'
-import { discardRecoveredAgentDraft, takeRecoveredAgentDraft, settleProjectAgentAttachment } from './projectAgentDraftRecovery'
+import { discardRecoveredAgentDraft, draftsOfConversation, isHeldSentence, settleProjectAgentAttachment, takeRecoveredAgentDraft } from './projectAgentDraftRecovery'
+import { FIRST_FILM_LANE_NAMES } from '../../../electron/shared/firstFilm'
+import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
 import { V4ModelPopover, V4PermissionPopover, V4SkillPopover } from './v4/AgentPanelV4Composer'
@@ -60,7 +62,8 @@ import { buildV4ModelRows, selectedChatModelIcon } from './v4/agentPanelV4ModelR
 import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
-import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
+import { usePausedFeature } from '../../desktop/pausedFeatureStore'
+import { useSentencesAwaitingModel } from './firstFilm/useSentencesAwaitingModel'
 
 export default function ProjectAgentResidentShell({ surface }: { surface: ResidentSurface }): JSX.Element {
   const { t } = useTranslation()
@@ -93,9 +96,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const recoveredDrafts = useWorkbenchStore(state => state.projectAgentRecoveredDrafts)
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
   const conversation = laneConversationOf(data.snapshot)
-  const project = laneClient.context()
-  const recovered = recoveredDrafts.filter(entry => entry.projectUuid === project?.binding.immutableProjectUuid
-    && entry.conversation.sessionId === conversation?.sessionId && entry.conversation.laneName === conversation.laneName)
+  const projectUuid = laneClient.context()?.binding.immutableProjectUuid
+  const inConversation = draftsOfConversation(recoveredDrafts, projectUuid, conversation)
+  const recovered = inConversation.filter(entry => !isHeldSentence(entry))
   const queue: readonly QueueRowData[] = [...data.queue, ...recovered.map(entry => ({
     title: entry.displayText || entry.text || (entry.skill ? data.skillLabel(entry.skill.key) : '') || t('agentPanelV4.queueUntitled'), status: 'draft' as const,
     actions: [t('agentPanelV4.recoveredDraftTakeBack')], destructiveAction: t('agentPanelV4.recoveredDraftDiscard'),
@@ -104,10 +107,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const recoveryAction = (index: number, discard: boolean) => {
     const entry = recovered[index - data.queue.length]
     const current = laneClient.conversation()
-    if (!entry || !project || !conversation || !current || current.workspaceId !== data.snapshot.workspaceId
+    if (!entry || !projectUuid || !conversation || !current || current.workspaceId !== data.snapshot.workspaceId
       || current.laneName !== conversation.laneName || current.sessionId !== conversation.sessionId) return
-    if (discard) discardRecoveredAgentDraft(entry.id, project.binding.immutableProjectUuid, conversation)
-    else takeRecoveredAgentDraft(entry.id, project.binding.immutableProjectUuid, conversation)
+    if (discard) discardRecoveredAgentDraft(entry.id, projectUuid, conversation)
+    else takeRecoveredAgentDraft(entry.id, projectUuid, conversation)
   }
   const queueHandlers = {
     onAction: (index: number, action: string) => index < data.queue.length ? actions.queueAction(index, action) : recoveryAction(index, false),
@@ -182,6 +185,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         ...planSlotHandlers,
       }
   const compacting = data.snapshot.active.compacting === true
+  const tidyPaused = usePausedFeature('tidy')
   const [editingNotes, setEditingNotes] = React.useState(false)
   const shotVerifyFeedback = useShotVerifyFeedback(surface, actions.send)
   // 面板据它判断「进了另一条对话」→ 落到那条的最新一条（换项目 / 换面 / 切线程都算）。
@@ -210,9 +214,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     userPromptItems: userPromptLibrary.items,
     activeSkillKey: activeSkill?.key ?? null,
     selectedPromptId: actions.selectedLibraryPrompt?.id ?? null,
-    getDraft: () => useWorkbenchStore.getState().projectAgentDraft,
-    clearSlashDraft: () => setDraft(''),
-    focusComposer: requestResidentComposerFocus,
     onSelectSkill: (key) => {
       // 技能与提示词互斥：一次对话只装一套说法。
       actions.setSelectedLibraryPrompt(null)
@@ -231,7 +232,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       if (!target) return
       if (target.closest('[data-v4-popover-anchor]')) return
       if (target.closest('[data-v4-control="model"], [data-v4-control="skill"], [data-v4-control="permission"]')) return
-      if (slashMenu.openedBySlash && target.closest('[data-v4-control="input"]')) return
+      if (popover === 'skill' && target.closest('[data-v4-control="input"]')) return
       // 下拉整块（含推理行那句共用提示，它在 listbox 外面）都算弹层内。
       if (target.closest('[data-nomi-select-dropdown], [role="listbox"], [data-radix-popper-content-wrapper]')) return
       slashMenu.dismissPopover()
@@ -389,12 +390,24 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     requestResidentComposerFocus()
   }, [actions, flow, setDraft, t])
 
+  /** 对话太长那条错误上的「新对话」：开一段新的，没答上的那句带过去等他按发送；他正写着别的就不动。 */
+  const continueInNewThread = React.useCallback((index: number) => {
+    const unanswered = flow.slice(0, index).reverse().find(row => row.kind === 'user')
+    actions.newThread()
+    if (!draft.trim() && unanswered?.kind === 'user') setDraft(unanswered.text)
+    requestResidentComposerFocus()
+  }, [actions, draft, flow, setDraft])
+
+  const { submit: submitSentence, ...awaitingModel } = useSentencesAwaitingModel({
+    draft, drafts: inConversation, projectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel, busy: admitting || data.running, send: actions.send,
+  })
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
-    const text = draft.trim()
-    if (!text) return
+    if (!draft.trim()) return
     setReferenceError('')
-    void actions.send(text, { choice })
-  }, [actions, draft])
+    submitSentence(choice)
+  }, [draft, submitSentence])
+  const replaceEmptyWithAwaiting = Boolean(awaitingModel.tail)
+    && (inConversation.length > recovered.length || FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane))
 
   /**
    * 输入框的焦点只在这里落（residentComposerFocus）：外壳的 Mod+J / 顶栏入口 / 形态切换、下面的起手句都只发请求。
@@ -469,14 +482,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       ? (
         <V4SkillPopover
           rows={slashMenu.commandRows}
-          categories={slashMenu.categories}
-          query={slashMenu.commandQuery}
           loading={promptLibrary.loading || userPromptLibrary.loading}
-          autoFocus={!slashMenu.openedBySlash}
           pickerRef={slashMenu.pickerRef}
-          onQueryChange={slashMenu.setCommandQuery}
           onSelect={slashMenu.selectRow}
-          onClose={slashMenu.dismissPopover}
           onManage={() => { window.dispatchEvent(new Event('nomi-focus-skill-library')); slashMenu.dismissPopover() }}
         />
       )
@@ -528,8 +536,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           await data.loadOlder!()
           return laneClient.projection().history?.before
         } : undefined}
-        flowTail={hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
-        empty={collapsed ? null : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height}
+        flowTail={flow.length > 0 ? <>{shotVerifyFeedback}{awaitingModel.tail}</> : shotVerifyFeedback}
+        empty={collapsed ? null : replaceEmptyWithAwaiting ? awaitingModel.tail : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height}
           connect={hasTextModel === false ? <NoTextModelRecoveryCard /> : undefined} />}
         card={card}
         slot={activeSlot}
@@ -566,6 +574,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onSaveNotes: actions.editNotes,
           onEditNotes: setEditingNotes,
           onErrorAction: recoverFromFailure,
+          onNewThread: continueInNewThread,
           // 失败面之一（四处共用同一张卡）。那句人话**已经是** Agent 域自己 owner 的产物：
           // `laneFailureText()` 按码取的本地化文案，走投影落到了 `item.reason`。
           // 反馈这一侧不再翻一次码，也不做第六张码表（src/ui/community/feedbackSummary.ts）。
@@ -587,6 +596,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           mentionSearch: mentions.mentionSearch,
           onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
+          ...awaitingModel.placeholder,
           onStop: actions.stop,
           ...attachmentApi.composerEntry,
           onAddReference: pickReferenceOnCanvas,
@@ -602,7 +612,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           awaitingAnswer: activeSlot?.kind === 'question',
           context: {
             usage: data.context,
-            tidy: { ...actions.tidy, busy: compacting, disabled: data.running || editingNotes },
+            tidy: { ...actions.tidy, busy: compacting, disabled: data.running || editingNotes, paused: tidyPaused },
           },
           // 用量弹窗挂在页面最上层：面板收起时得一起不见。
           openPopover: collapsed && popover === 'context' ? null : popover,

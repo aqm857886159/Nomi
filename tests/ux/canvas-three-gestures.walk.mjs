@@ -139,11 +139,13 @@ try {
   expect(secondHit).not.toBeNull()
   await win.mouse.click(secondHit.x, secondHit.y)
   await win.keyboard.up('Shift')
-  const handle = win.locator(`.react-flow__node[data-id="${textIds[1]}"] .react-flow__handle.source[data-side="right"]`).first()
-  await expect(handle).toBeVisible()
-  const handleBox = await handle.boundingBox()
+  // 多选时不常驻圈：先移到卡上浮现「+」圈，再从圈拉出去一次连 2 条。
+  await win.mouse.move(secondHit.x, secondHit.y)
+  const handleIcon = win.locator(`.react-flow__node[data-id="${textIds[1]}"] .react-flow__handle.source[data-side="right"] .generation-canvas-react-flow__handle-icon`).first()
+  await expect(handleIcon).toBeVisible()
+  const handleBox = await handleIcon.boundingBox()
   const targetBox = await node(original).boundingBox()
-  await win.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2)
+  await win.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2, { steps: 6 })
   await win.mouse.down()
   await win.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 20 })
   await expect(win.locator('[data-batch-connection-count="2"]')).toBeVisible()
@@ -160,24 +162,32 @@ try {
   await expect(nodes()).toHaveCount(3)
   console.log('PASS: ×2 connection gesture creates both edges and undoes once')
   // Reverse handle direction: the selected destination body must show ×2 before release too.
-  // 若目标卡的左侧把手恰巧落在选区浮条下方（如左右各摆一张文本卡时），取另一侧不被遮挡的真实把手起线。
+  // 未选中卡先移到卡上浮现「+」圈，再挑一侧没被浮条遮挡的圈起线。
+  const originalHit = await findNodeHitPoint(win, { nodeSelector: `.generation-canvas-v2-node[data-node-id="${original}"]` })
+  expect(originalHit, 'reverse source card is hittable to hover').not.toBeNull()
+  await win.mouse.move(originalHit.x, originalHit.y)
+  await expect(win.locator(`.react-flow__node[data-id="${original}"] .generation-canvas-react-flow__handle-icon`).first()).toBeVisible()
   let inputHandle = null
+  let inputIcon = null
   for (const side of ['left', 'right']) {
     const candidate = win.locator(`.react-flow__node[data-id="${original}"] .react-flow__handle.source[data-side="${side}"]`).first()
+    const icon = candidate.locator('.generation-canvas-react-flow__handle-icon')
     const exposed = await candidate.evaluate(element => {
-      const box = element.getBoundingClientRect()
+      const iconEl = element.querySelector('.generation-canvas-react-flow__handle-icon')
+      const box = iconEl?.getBoundingClientRect()
+      if (!box || !box.width) return false
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
       return Boolean(hit && element.contains(hit))
     }).catch(() => false)
-    if (exposed) { inputHandle = candidate; break }
+    if (exposed) { inputHandle = candidate; inputIcon = icon; break }
   }
   expect(inputHandle, 'reverse gesture starts on an actual exposed handle, not an overlaid rail or toolbar').not.toBeNull()
-  const inputBox = await inputHandle.boundingBox()
+  const inputBox = await inputIcon.boundingBox()
   const selectedBox = await node(textIds[0]).boundingBox()
-  await win.mouse.move(inputBox.x + inputBox.width / 2, inputBox.y + inputBox.height / 2)
+  await win.mouse.move(inputBox.x + inputBox.width / 2, inputBox.y + inputBox.height / 2, { steps: 6 })
   expect(await inputHandle.evaluate(element => {
-    const box = element.getBoundingClientRect()
-    return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+    const box = element.querySelector('.generation-canvas-react-flow__handle-icon')?.getBoundingClientRect()
+    return Boolean(box && element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)))
   }), 'reverse gesture starts on the actual handle, not the overlaid rail').toBe(true)
   await win.mouse.down()
   await win.mouse.move(selectedBox.x + selectedBox.width / 2, selectedBox.y + selectedBox.height / 2, { steps: 20 })

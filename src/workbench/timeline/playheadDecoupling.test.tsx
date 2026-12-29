@@ -24,7 +24,6 @@ vi.mock('../../design', async (importOriginal) => ({
 }))
 
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultWorkbenchDocument } from '../workbenchTypes'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
@@ -93,7 +92,7 @@ describe('playheadFrame decoupling from state.timeline', () => {
     store().setTimeline(saved)
     expect(store().timelinePlayheadFrame).toBe(1711)
     store().setTimelinePlayhead(0)
-    store().restoreProjectWorkbenchState({ workbenchDocument: createDefaultWorkbenchDocument(), timeline: saved })
+    store().setTimeline(saved)
     const { timeline, timelinePlayheadSeekEpoch } = store()
     expect(timeline.playheadFrame).toBe(1711)
     expect(store().timelinePlayheadFrame).toBe(1711)

@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 结构师（John Truby 方法论）——故事有机结构设计 / 对手网络构建 / 场景编织 / 节奏控制 / 钩子编排。Nomi 创作区搭故事骨架时参考。
         en: Build causal story structure from character needs and opposition.
+      creatorSummary:
+        zh-CN: "从主角需求与对手冲突长出有机故事骨架，把控全片节奏与悬念钩子。"
+        en: "Build a causal story spine from character needs, opposition, pacing, and narrative hooks."
       appliesTo:
       - text
       group:
@@ -23,7 +26,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-structure/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and strengthens scene-level BECAUSE causality rules.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-structure/SKILL.md
       preview:
@@ -54,7 +57,7 @@ Truby 明确反对把三幕结构当作模板填充。他的方法是让结构�
 故事结构 = 角色弱点 → 产生欲望 → 遭遇对手 → 制定计划 → 计划破碎 → 战斗 → 自我揭示 → 新平衡
 ```
 
-这不是"第几分钟该发生什么"，而是"因为 A 所以 B"的因果链。在 Nomi 创作区搭骨架时，先钉住角色的弱点与欲望，让后续每一步都由前一步逼出来。
+这不是"第几分钟该发生什么"，而是"因为 A 所以 B / 但是 C"的因果链。在 Nomi 创作区搭骨架时，先钉住角色的弱点与欲望，让每一场和每一步转折都由前一场逼出来，删掉只靠「然后」接上的场。
 
 ### 七大结构要素
 

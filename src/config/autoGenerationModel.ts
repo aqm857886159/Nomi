@@ -29,11 +29,12 @@ export const IMAGE_AUTO_MODEL_LADDER: readonly string[] = [
   'gpt-image-2.6-flare',
   'gpt-image-2.5-sunburst',
   'gemini-nano-banana-2.1',
+  'gemini-nano-banana-2.1-ext',
   'gemini-3-pro-image-preview',
   'doubao-seedream-5-0-pro',
   'gpt-image-2.5-flare',
   'gpt-image-2',
-  'gemini-3.1-flash-image-preview',
+  'nano-banana-2',
   'doubao-seedream-4.5',
 ]
 

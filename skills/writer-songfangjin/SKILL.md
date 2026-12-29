@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 宋方金编剧方法论（中国编剧《手机》《给青年编剧的信》）——人物先于情节 / 生活质感 / 关系即戏剧 / 对白零废话。Nomi 创作区写剧本时参考，尤其中式现实题材。
         en: Build grounded drama from character relationships and everyday life.
+      creatorSummary:
+        zh-CN: "以人物关系与真实生活细节驱动剧情，写出自然接地气、少废话的中文对白。"
+        en: "Drive stories through grounded character relationships, everyday detail, and crisp dialogue."
       appliesTo:
       - text
       group:
@@ -23,7 +26,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-songfangjin/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and aligns scene transitions with BECAUSE causality.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-songfangjin/SKILL.md
       preview:
@@ -84,7 +87,7 @@ license: AGPL-3.0-only
 人物关系网络是故事的核心引擎。中国故事的核心不是个人英雄，是人与人之间的关系——家庭、师徒、战友、对手。
 
 ### 7. 每场有转变
-角色在场景入口和出口的状态必须不同。进入时的关系、信息、情绪状态 ≠ 离开时。
+每场须承接前因，且角色在入口和出口的状态必须不同（关系、信息、处境 ≠ 进入时），由此逼出下一场；删掉纯「然后」场。
 
 ### 8. 取神舍形
 改编找精神内核，不做表面复制。用影视思维重新解构原著。

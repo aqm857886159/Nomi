@@ -96,6 +96,28 @@ export function checkDirectorSoundModelRouting(body: string): string[] {
   return issues;
 }
 
+/** 冲突 6（#474）：场间因果规则不得在内置技能之间互相打架（反例：允许纯「然后」或免查卖点/排名因果）。 */
+export function checkScreenplayCausalityContract(skills: {
+  screenwriter: string;
+  schrader: string;
+  preShoot: string;
+}): string[] {
+  const issues: string[] = [];
+  for (const forbidden of [/偶遇之间不需要因果链/, /A 发生了，然后 B 也发生了/, /多个偶遇之间是否避免了/]) {
+    if (forbidden.test(skills.schrader)) issues.push(`writer-style-schrader 仍含反因果指令: ${forbidden.source}`);
+  }
+  for (const forbidden of [/排名一名一名往上数，也算/, /第 2、3、4、9 条不用查/]) {
+    if (forbidden.test(skills.preShoot)) issues.push(`pre-shoot-check 仍豁免纯「然后」/排名场景: ${forbidden.source}`);
+  }
+  if (!/因为/.test(skills.screenwriter) || !skills.screenwriter.includes("pre-shoot-check")) {
+    issues.push("writer-screenwriter 缺少场间因果规则或 pre-shoot-check 交接");
+  }
+  if (!/遮名/.test(skills.screenwriter)) {
+    issues.push("writer-screenwriter 缺少遮名辨人/真人口语对白自查");
+  }
+  return issues;
+}
+
 describe("built-in skill cross-rule consistency (#492)", () => {
   it("1. workbench-fixation-planner mandates clean text-free reference anchors aligned with director-art-design", () => {
     expect(checkFixationAnchorClean(readSkill("workbench-fixation-planner"))).toEqual([]);
@@ -148,5 +170,24 @@ describe("built-in skill cross-rule consistency (#492)", () => {
     expect(fs.existsSync(path.join(SKILLS_DIR, "pre-shoot-script-check"))).toBe(false);
     const writerReview = readSkill("writer-review");
     expect(writerReview).toMatch(/写稿期/);
+  });
+
+  it("6. screenplay skills share BECAUSE causality without Schrader or pre-shoot-check contradictions (#474)", () => {
+    const current = {
+      screenwriter: readSkill("writer-screenwriter"),
+      schrader: readSkill("writer-style-schrader"),
+      preShoot: readSkill("pre-shoot-check"),
+    };
+    expect(checkScreenplayCausalityContract(current)).toEqual([]);
+    // 反例：恢复旧版反因果指令或第 3 条豁免必须红
+    expect(
+      checkScreenplayCausalityContract({
+        ...current,
+        schrader: "- 偶遇之间不需要因果链。A 发生了，然后 B 也发生了。",
+      }),
+    ).not.toEqual([]);
+    expect(
+      checkScreenplayCausalityContract({ ...current, preShoot: "排名一名一名往上数，也算。第 2、3、4、9 条不用查。" }),
+    ).not.toEqual([]);
   });
 });

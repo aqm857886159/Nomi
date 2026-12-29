@@ -120,6 +120,7 @@ const HTTP_SENDERS: Record<string, HttpSender> = {
   "electron/promptLibrary/promptLibraryStore.ts": PUBLIC_PAGE,
   "electron/providerAdapter/docsDiscovery.ts": PUBLIC_PAGE,
   "electron/providerAdapter/providedDocs.ts": PUBLIC_PAGE,
+  "electron/update/pausedFeaturesFeed.ts": PUBLIC_PAGE,
   "electron/proxyProbe.ts": { free: "测代理通不通，打公开的连通性地址" },
   "electron/telemetry/intakeClient.ts": { free: "发到 Nomi 自己的反馈接收端" },
 

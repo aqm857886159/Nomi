@@ -1,6 +1,7 @@
 import { gateDecisionLapsed } from "./anchorCheckpoint";
 import { applyBudgetEntry, summarizeBudgetLedger, type BudgetLedger, type BudgetLedgerEntry } from "./budgetLedger";
 import { assertProductionPolicyReady } from "./productionPolicyReadiness";
+import { queuedForProvider } from "../shared/productionShotJobs";
 import type { Approval, ProductionRun, RunCommand } from "./productionRunTypes";
 
 export type BatchSideLedgers = {
@@ -60,6 +61,34 @@ function stageBudgetEntry(
     sideLedgers.newBudgetEntries.push(entry);
   }
   return nextLedger;
+}
+
+export function bufferCancelledQueueReleases(
+  sideLedgers: BatchSideLedgers,
+  readers: SideLedgerReaders,
+  run: ProductionRun,
+  timestamp: string,
+): ProductionRun {
+  if (run.status !== "cancelled") return run;
+  let changed = false;
+  for (const job of run.jobs) {
+    if (!queuedForProvider(job)) continue;
+    const reservationId = `${run.runId}:${job.jobId}:${job.attempt}`;
+    const ledger = (sideLedgers.ledger ??= readers.replayBudget(run.budget.currency));
+    const reservation = ledger.reservations[reservationId];
+    if (reservation?.status !== "reserved" || reservation.jobId !== job.jobId) continue;
+    stageBudgetEntry(sideLedgers, readers.replayBudget, run.budget.currency, {
+      billingEntryId: `${reservationId}:release-cancelled-queue`,
+      kind: "release",
+      reservationId,
+      providerSafe: true,
+      occurredAt: timestamp,
+    });
+    changed = true;
+  }
+  return changed && sideLedgers.ledger
+    ? { ...run, budget: summarizeBudgetLedger(sideLedgers.ledger) }
+    : run;
 }
 
 export function bufferApprovalRecordCommand(

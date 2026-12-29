@@ -36,14 +36,18 @@ export async function runGenerationNodesByPlan(
   const canvas = options.assertApprovedInputs?.inspect
   const author = options.assertAuthorCurrent?.inspect
   if (options.canvasConsents?.size || canvas || author) {
-    useGenerationQueueStore.getState().attachCanvasConsent(batchId, consentRecordIds(options.canvasConsents), (graph, id, plan) => {
-      const row = author?.(graph, id, plan)
-      if (row === 'content') return row
-      const node = canvas?.(graph, id)
-      if (node === 'content' || node === 'upstream') return node
-      if ((options.assertAuthorCurrent && !row) || (options.assertApprovedInputs && !node)) return undefined
-      return row ?? node
-    })
+    const inspectApproval = Object.assign(
+      (graph: Parameters<NonNullable<typeof canvas>>[0], id: string, plan?: Parameters<NonNullable<typeof author>>[2]) => {
+        const row = author?.(graph, id, plan)
+        if (row === 'content') return row
+        const node = canvas?.(graph, id)
+        if (node === 'content' || node === 'upstream') return node
+        if ((options.assertAuthorCurrent && !row) || (options.assertApprovedInputs && !node)) return undefined
+        return row ?? node
+      },
+      { approvedPrompt: (id: string) => canvas?.approvedPrompt?.(id) ?? author?.approvedPrompt?.(id) },
+    )
+    useGenerationQueueStore.getState().attachCanvasConsent(batchId, consentRecordIds(options.canvasConsents), inspectApproval)
   }
   const { unsendable, ...batchOptions } = options
   const runOptions: RunGenerationNodesBatchOptions = { ...batchOptions, batchId }

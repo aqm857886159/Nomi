@@ -42,8 +42,8 @@ function renderShot(modelKey: string, modelOptions: ModelOption[] = [GPT_IMAGE])
   return { select, html }
 }
 
-const row = (vendorKey: string, modelKey: string, labelZh: string, kind: 'image' | 'video' = 'image') => ({ vendorKey, modelKey, labelZh, kind, enabled: false, createdAt: '', updatedAt: '' }) as unknown as ModelCatalogModelDto
-beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 2, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [row('apimart', 'doubao-seedance-2.5', 'Seedance 2.5', 'video'), row('relay-b', 'zz-shared', 'Shared B')]))
+const row = (vendorKey: string, modelKey: string, labelZh: string, kind: 'image' | 'video' = 'image', availability?: { usable: boolean; reason?: string }) => ({ vendorKey, modelKey, labelZh, kind, enabled: Boolean(availability), ...(availability ? { availability } : {}), createdAt: '', updatedAt: '' }) as unknown as ModelCatalogModelDto
+beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 3, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [row('apimart', 'doubao-seedance-2.5', 'Seedance 2.5', 'video'), row('relay-b', 'zz-shared', 'Shared B'), row('apimart', 'paused-img', 'Paused Img', 'image', { usable: false, reason: 'model_paused' })]))
 
 describe('分镜行：记着的模型已下架 → 原名 +「已下线」', () => {
   it('正例：Nano Banana 第一代（下架表登记、目录已无）→ 格子印原名带小标，下拉顶上一行置灰', () => {
@@ -109,5 +109,13 @@ describe('分镜行：模型胶囊只显示目录显示名（没接供应商也�
   it('目录里找不到（真下架 / 第三方已删）写「原来的模型」，不露 id', () => {
     const { select } = renderShot('some-removed-third-party-model', [])
     expect(select.options.find((option) => option.value === select.value)?.label).toBe(i18n.t('generationCommon.parameters.originalModel'))
+  })
+
+  it('分镜行选中的模型被名单停住：胶囊带停用标，按张出图按钮置灰且写停用原因', () => {
+    const { select, html } = renderShot('paused-img', [GPT_IMAGE])
+    expect(select.triggerBadge?.text).toBe('common.pausedWord')
+    expect(select.options[0]).toMatchObject({ label: 'Paused Img', disabled: true })
+    expect(html).toContain('disabled=""')
+    expect(html).toContain('title="common.modelPaused"')
   })
 })

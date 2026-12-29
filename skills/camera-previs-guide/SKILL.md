@@ -19,6 +19,9 @@ metadata:
       summary:
         zh-CN: "纯 Markdown 运镜控制与 3D 灰模预演方法论：137 张模板目录、提示词解剖学、静帧 QA、失败阶梯与机位物理规则（不含大体积视频）。"
         en: "Pure Markdown camera-control & clay previs guide: 137-template catalog, prompt anatomy, stills-first QA, failure ladder & rig physics (no bulk media)."
+      creatorSummary:
+        zh-CN: "用 3D 灰模预演先定好机位与运镜，附 137 套常见运镜模板与静态画面自查方法。"
+        en: "Plan camera moves with 3D clay previs, 137 camera templates, and stills-first quality checks."
       appliesTo:
         - text
         - image

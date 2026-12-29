@@ -325,6 +325,36 @@ describe('rehearsalVerdict', () => {
     expect(rehearsalVerdict({ entries: [loaded, vendorPost, standInPost], lockedAtEntry: 1, judgedAllow, hold: true, stoppedBy: 'guard-block' }).passed).toBe(false)
     expect(rehearsalShouldStop([loaded, elsewhere], { lockedAtEntry: null, judgedAllow })).toBe('foreign')
   })
+  it.each([
+    ['generateContent', false],
+    ['streamGenerateContent', true],
+  ])('Gemini HTTP stand-in supports %s', async (method, stream) => {
+    const { answerRehearsalChat } = await import('./agent-runtime-fixture.mjs')
+    const dir = makeTempDir('nomi-gemini-http-')
+    const netLog = path.join(dir, 'net.jsonl')
+    const answerChat = answerRehearsalChat('test', 'fallback', () => ({ type: 'text', text: 'ok' }))
+    const server = await startRehearsalStandIn({ origin: 'https://api.apimart.ai', netLog, answerChat })
+    try {
+      const route = `/v1beta/models/gemini-4-neon:${method}`
+      const post = (url) => fetch(server.origin + url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Edit' }] }] }),
+      })
+      const res = await post(route + (stream ? '?alt=sse' : ''))
+      expect(res.status).toBe(200)
+      const wire = await res.text()
+      expect(wire.startsWith('data: ')).toBe(stream)
+      const chunk = JSON.parse(stream ? wire.slice(6) : wire)
+      expect(chunk.modelVersion).toBe('gemini-4-neon')
+      expect(chunk.candidates[0].content.parts).toEqual([{ text: 'ok' }])
+      expect((await post('/v1/videos/generations')).status).toBe(400)
+      expect((await post(`/prefix${route}`)).status).toBe(400)
+    } finally {
+      await server.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
   it('stand-in vendor (no-key tier): answers only the declared free probe and upload, records every other request with method + path + scrubbed body, never logs headers', async () => {
     const dir = makeTempDir('nomi-stand-in-')
     const netLog = path.join(dir, 'net.jsonl')
@@ -455,6 +485,14 @@ describe('paidRunVerdict · 真付费总闸判据（按产品 decideProblem 归�
     // 400 没有点名参数的码：产品说「服务商拒绝了这次请求」（不猜参数），判据跟着产品走。
     expect(classifyAllowedVendorResponse(responseRow(400, { error: { message: 'Invalid input: replay rejected' } }))).toMatchObject({ kind: 'request-rejected', vendorSide: true })
     expect(classifyAllowedVendorResponse(responseRow(200, { id: 'resp_1', status: 'completed' }))).toBeNull()
+  })
+
+  it('keeps a busy provider distinct from exhausted quota in the paid run verdict', () => {
+    const busy = responseRow(429, { error: { message: 'concurrent video task limit reached, please retry later (1002)' } })
+    expect(classifyAllowedVendorResponse(busy)?.kind).toBe('concurrency_busy')
+    const entries = [loaded, busy, responseRow(200, { id: 'accepted' })]
+    expect(paidRunVerdict({ entries, lockedAtEntry: 1, allow, vendorAllow }).passed).toBe(true)
+    expect(paidRunVerdict({ entries, lockedAtEntry: 1, allow, vendorAllow, scriptError: new Error('unfinished') }).status).toBe('failed')
   })
 
   it.each([

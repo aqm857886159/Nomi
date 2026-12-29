@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { marked } from "marked";
 import { describe, expect, it } from "vitest";
-import { deriveHotfixBanner, showcaseForRelease, updatedFromVersion, isHotfixVersion, shortVersion, UPDATER_INITIAL_STATE } from "./updateReminder";
+import { deriveHotfixBanner, EMPTY_UPDATE_MEMORY, showcaseForRelease, updatedFromVersion, isHotfixVersion, shortVersion, UPDATER_INITIAL_STATE } from "./updateReminder";
 import { digestReleaseNotesHtml } from "./releaseNotesDigest";
 
 // 真实发版说明做输入：生产里 electron-updater 给的是 GitHub 把这份 md 渲染出来的 HTML，
@@ -103,7 +103,7 @@ describe("digestReleaseNotesHtml · 结构对不上", () => {
 
 describe("热修横幅与更新后卡片的取舍", () => {
   const v231 = digestOf("0.23.1");
-  const memory = { dismissedBanners: [], updatedCard: null };
+  const memory = EMPTY_UPDATE_MEMORY;
   const available = { ...UPDATER_INITIAL_STATE, phase: "available" as const, latestVersion: "0.23.1", notes: [v231] };
 
   it("热修版 + 适用本平台 + 没 ✕ 过 → 出，文字是当前语言的标题句", () => {
@@ -113,7 +113,7 @@ describe("热修横幅与更新后卡片的取舍", () => {
 
   it("只修 Mac 的热修在 Windows 不出；✕ 过不再出；攒批版不出；不是 available 不出", () => {
     expect(deriveHotfixBanner(available, memory, "win32", "zh")).toBeNull();
-    expect(deriveHotfixBanner(available, { dismissedBanners: ["0.23.1"], updatedCard: null }, "darwin", "zh")).toBeNull();
+    expect(deriveHotfixBanner(available, { ...memory, dismissedBanners: ["0.23.1"] }, "darwin", "zh")).toBeNull();
     expect(deriveHotfixBanner({ ...available, latestVersion: "0.24.0", notes: [{ ...v231, version: "0.24.0" }] }, memory, "darwin", "zh")).toBeNull();
     expect(deriveHotfixBanner({ ...available, phase: "downloading" }, memory, "darwin", "zh")).toBeNull();
   });

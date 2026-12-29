@@ -671,6 +671,29 @@ describe('runCatalogGenerationTask — 轮询硬超时抛 RecoverableTimeoutErro
     meta: { modelKey: 'vid', vendor: 'asyncv' },
   }
 
+  it('shows the local provider queue until acceptance without spending the poll budget', async () => {
+    const phases: string[] = []
+    const waiting = { id: 'local-run', kind: 'text_to_video' as const, status: 'queued' as const, providerQueued: true, assets: [], raw: {} }
+    const runTask = vi.fn(async () => waiting)
+    let polls = 0
+    const pending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask,
+      fetchTaskResult: async () => ({
+        vendor: 'asyncv',
+        result: ++polls < 8 ? waiting : { ...waiting, providerQueued: false, status: 'running' as const },
+      }),
+      pollIntervalMs: 1,
+      pollTimeoutMs: 4,
+      onProgress: p => { if (p.heartbeat) phases.push(p.heartbeat.phase) },
+    }).catch(error => error)
+    await vi.advanceTimersByTimeAsync(30)
+    await pending
+    expect(phases.filter(phase => phase === 'queued')).toHaveLength(8)
+    expect(phases).toContain('generating')
+    expect(runTask).toHaveBeenCalledTimes(1)
+  })
+
   it('超时抛 RecoverableTimeoutError，detail 带 taskId/vendor/taskKind，且软超时后回报 still-generating', async () => {
     const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
     const phases: string[] = []

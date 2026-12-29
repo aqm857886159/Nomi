@@ -21,6 +21,7 @@ import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
 import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
 import type { SendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -153,7 +154,7 @@ export type ToolReceipt = Readonly<{
    * 这一行下面挂这一次生成的那一组镜头（一行一个，实时读节点，点了照样定位；SpendAskSplit 板 chat.rows / chat.receipt），
    * 画在流水行外面、不随过程行收起：出价开着时是等确认的那一批，关了以后同一组下面加一行「✓ 已发出 N 段」。
    */
-  generation?: Readonly<{ operationId: string }>
+  generation?: Readonly<{ operationId: string; stopped?: true }>
   /** 这一行写成（或改过）的那份分镜。这一回合末尾挂着指到它的那一条（`StoryboardPointer`）。 */
   storyboard?: WrittenStoryboard
 }>
@@ -205,7 +206,9 @@ export type InterventionData = Readonly<{
    */
   answerDraft?: string
   plan?: readonly PlanRow[]
-  /** 这一下大约多少钱（写在「取消 / 生成」那一行左边）：就是图上发送键印的那一格，字和单位都不另算。 */
+  /** 付费确认条操作行左侧的整批预估合计（与画布确认卡 / 批量条共用 `PriceTotalsEstimate`，同价整批也始终展示）。 */
+  cost?: PriceTotals
+  /** 这一下大约多少钱（单次改图等无批量汇总时写在「取消 / 生成」那一行左边，与 `cost` 二选一渲染）。 */
   estimate?: Readonly<{ text: string; unit: SendCostAmountUnit }>
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
@@ -395,6 +398,8 @@ export type V4FlowHandlers = Readonly<{
   onUndoTool?: (toolCallId: string) => void
   onShowTool?: (toolCallId: string) => void
   onErrorAction?: (index: number) => void
+  /** 对话太长那条错误上的「新对话」。 */
+  onNewThread?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
   onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
   /** 存他改过的要点。存成了才返回 true。 */

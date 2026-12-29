@@ -208,6 +208,7 @@ function V4FlowRowImpl({
       identity={assistantFaultProblem(item.fault)}
       action={item.action}
       onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+      onNewThread={item.fault?.kind === 'context-overflow' && handlers?.onNewThread ? () => handlers.onNewThread?.(at) : undefined}
       onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
     />
   )
@@ -311,7 +312,7 @@ export function AgentPanelV4Panel({
   const blank = flow.length === 0 && !quiet
   const drawRow = (row: (typeof rows)[number]): JSX.Element => {
     if ('storyboard' in row) return <StoryboardPointer key={`storyboard-${row.storyboard.operationId}`} {...row.storyboard} handedOver={row.handedOver} />
-    if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
+    if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} stopped={row.stopped} />
     const { item, index } = row
     return (
       <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>

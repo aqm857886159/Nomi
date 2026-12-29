@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { timelineEditOf } from '../../../../electron/shared/timeline/timelineTools'
-import { timelineOperationSchema } from '../../../../electron/shared/timeline/timelineOperations'
+import { inAppTimelineOperationSchema, timelineOperationSchema } from '../../../../electron/shared/timeline/timelineOperations'
 import i18n from '../../../i18n'
 import { editTimeline, type TimelineOperation } from '../kernel/timelineKernel'
 import { loadTimeline } from '../kernel/timelineSavedForm'
@@ -68,5 +68,18 @@ describe('助手把一段放到别的行', () => {
     ])
     for (const operation of edited?.operations ?? []) expect(timelineOperationSchema.safeParse(operation).success).toBe(true)
     expect(timelineEditOf('move_clips', { moves: [{ clipId: 'c', startFrame: 5, layer: -1 }] })?.operations).toEqual([{ kind: 'move', clipId: 'c', startFrame: 5, layer: -1 }])
+  })
+
+  it('add_voiceovers 与 replace_clip_audio 只进入应用内计划 schema，不暴露给外部 MCP schema', () => {
+    const voice = timelineEditOf('add_voiceovers', { items: [{ sourceId: 'n1', startFrame: 30 }] })
+    const replace = timelineEditOf('replace_clip_audio', { clipId: 'a', sourceId: 'n1' })
+    expect(voice?.operations).toEqual([{ kind: 'place-voiceovers', items: [{ sourceId: 'n1', startFrame: 30 }] }])
+    expect(replace?.operations).toEqual([{ kind: 'replace-clip-audio', clipId: 'a', sourceId: 'n1' }])
+    for (const op of [...(voice?.operations ?? []), ...(replace?.operations ?? [])]) {
+      expect(inAppTimelineOperationSchema.safeParse(op).success).toBe(true)
+      expect(timelineOperationSchema.safeParse(op).success).toBe(false)
+    }
+    expect(() => timelineEditOf('add_voiceovers', { items: [{ sourceId: 'n1', startFrame: 30, sourceEndFrame: 90 }] })).toThrow(/Unrecognized key/)
+    expect(() => timelineEditOf('replace_clip_audio', { clipId: 'a', sourceId: 'n1', sourceStartFrame: 15 })).toThrow(/Unrecognized key/)
   })
 })

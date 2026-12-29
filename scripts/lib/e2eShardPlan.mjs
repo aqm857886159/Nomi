@@ -94,5 +94,4 @@ export function parseShardArg(text) {
   return { index, total }
 }
 
-export const unitsForShard = (index, total) => assertPartition(total)[index - 1].units
 export const censusCellsForShard = (index, total) => assertPartition(total)[index - 1].census

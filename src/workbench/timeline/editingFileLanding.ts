@@ -15,14 +15,23 @@ import type { TimelineDrop } from './timelineDropIn'
 import type { TimelineClip } from './timelineTypes'
 
 /** Before a drop only the MIME type is available. A folder has no declared duration or media type. */
-export function incomingFileKind(data: DataTransfer): TimelineClip['type'] {
-  for (const item of data.items ?? []) {
-    if (item.kind !== 'file') continue
-    if (item.type.startsWith('audio/')) return 'audio'
-    if (item.type.startsWith('image/')) return 'image'
-    break
+export function incomingFileKind(
+  data: { items?: ArrayLike<Pick<DataTransferItem, 'kind' | 'type'>> | null; files?: ArrayLike<Pick<File, 'type'>> | null },
+): TimelineClip['type'] {
+  const fileItems = Array.from(data.items ?? []).filter((item) => item.kind === 'file')
+  const types = fileItems.length > 0
+    ? fileItems.map((item) => item.type)
+    : Array.from(data.files ?? [], (file) => file.type)
+  let sawImage = false
+  let sawAudio = false
+  for (const raw of types) {
+    const type = raw.trim().toLowerCase()
+    if (!type || type.startsWith('video/')) return 'video'
+    if (type.startsWith('image/')) sawImage = true
+    else if (type.startsWith('audio/')) sawAudio = true
   }
-  return 'video'
+  if (sawImage) return 'image'
+  return sawAudio ? 'audio' : 'video'
 }
 
 export type EditingFilePlacement = { placed: number; skipped: string[] } & (
@@ -35,18 +44,20 @@ export type EditingFileLanding = {
   place(assets: readonly EditingFileReceipt[], signal?: AbortSignal): Promise<EditingFilePlacement>
 }
 
-async function clipFromReceipt(dto: WorkbenchAssetDto, fps: number) {
+/** 文件夹按落点新增，换件交回原片段。这里只核素材并建片，不写入时间轴。 */
+export async function clipFromReceipt(dto: WorkbenchAssetDto, fps: number, target?: Pick<TimelineClip, 'type' | 'startFrame'>) {
   const ref = assetRefFromDesktopAsset(dto)
-  if (!ref) return null
+  if (!ref || ref.origin.source !== 'project' || (target && ref.kind !== target.type)) return null
+  const startFrame = target?.startFrame ?? 0
   const media = assetRefFromDragPayload(ref)
   if (!media) return null
   const asset = { ...ref, ...media }
   // 入库已量好的素材不用再开一次。未知时长交回原来的探测口，不能把默认秒数当实测。
   if ((asset.kind === 'image' || asset.durationSeconds !== undefined) && (asset.kind === 'audio' || asset.aspectRatio)) {
-    const clip = buildClipFromAssetRef(asset, { fps, startFrame: 0, durationSeconds: asset.durationSeconds })
+    const clip = buildClipFromAssetRef(asset, { fps, startFrame, durationSeconds: asset.durationSeconds })
     return clip && asset.aspectRatio ? { ...clip, sourceAspectRatio: asset.aspectRatio } : clip
   }
-  return buildAssetTimelineClip(asset, { fps, startFrame: 0 })
+  return buildAssetTimelineClip(asset, { fps, startFrame })
 }
 
 /** 松手时调用。闭包只留语义落点与项目/时间轴身份，不带事件、DOM 或全局的最后一次拖放。 */

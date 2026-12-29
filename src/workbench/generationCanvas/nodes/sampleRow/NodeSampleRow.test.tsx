@@ -2,7 +2,9 @@
 // sample.hd-failure / sample.price-unknown）。行在不在、写什么只读样片事实；价只是显示。
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../../config/modelCatalogCache'
+import type { ModelCatalogModelDto } from '../../../api/modelCatalogApi'
 import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord } from '../../model/generationCanvasTypes'
 import type { SendCost } from '../../spend/useSendCost'
 
@@ -57,6 +59,9 @@ beforeEach(() => {
   env.now = T0 + HOUR
   env.cost = { credits: '21.6', description: '这次约 21.6 积分（$2.16）。' }
   env.retiredSuccessor = null
+})
+afterEach(() => {
+  resetCatalogStoreForTests()
 })
 
 describe('这一行在不在：只读样片事实（★9-5 反例）', () => {
@@ -144,6 +149,17 @@ describe('出高清在路上 / 没成', () => {
     expect(html).toContain('data-sample-make-final=""')
     expect(html).toContain('data-sample-final-failure=""')
     expect(html).toContain('generationCommon.sample.failed{&quot;reason&quot;:')
+    expect(html).not.toContain('data-sample-failure-top-up')
+  })
+
+  it('余额不足出高清没成：下面原因行给出「去充值」主动作', () => {
+    const failed: GenerationNodeRunRecord = {
+      id: 'r2', status: 'error', error: 'HTTP 402 insufficient balance', startedAt: T0, updatedAt: T0,
+      attempt: { vendorKey: 'apimart', modelKey: 'm', draftTaskId: 'draft-1' },
+    }
+    const html = render(node({ runs: [failed] }))
+    expect(html).toContain('data-sample-final-failure=""')
+    expect(html).toContain('data-sample-failure-top-up=""')
   })
 })
 
@@ -162,5 +178,30 @@ describe('NodeBelowFailureStrip：已有结果的老配音卡下线后给「换�
     expect(html).toContain('data-board="retired.fail-switch-successor"')
     expect(html).toContain('generationCommon.observability.error.modelRetired.hintSuccessorVoice')
     expect(html).toContain('Seed Audio 1.5')
+  })
+})
+
+describe('样片模型被名单停住时：出高清与过期重拍均置灰并给停用原因', () => {
+  const seedPaused = () => seedModelCatalogForTests(
+    { ok: true, counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0],
+    [],
+    [{ vendorKey: 'apimart', modelKey: 'doubao-seedance-2.5-sample', labelZh: 'Seedance 2.5 样片', kind: 'video', enabled: true, availability: { usable: false, reason: 'model_paused' } } as unknown as ModelCatalogModelDto],
+  )
+
+  it('未过期：出高清按钮置灰且带 common.modelPaused 原因', () => {
+    seedPaused()
+    const html = render(node())
+    expect(html).toContain('data-sample-make-final=""')
+    expect(html).toContain('disabled=""')
+    expect(html).toContain('title="common.modelPaused"')
+  })
+
+  it('已过期：重拍样片按钮置灰且带 common.modelPaused 原因', () => {
+    seedPaused()
+    env.now = T0 + 72 * HOUR
+    const html = render(node())
+    expect(html).toContain('data-sample-redraft=""')
+    expect(html).toContain('disabled=""')
+    expect(html).toContain('title="common.modelPaused"')
   })
 })

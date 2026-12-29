@@ -13,6 +13,7 @@ import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolF
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { FIVE_FAILURE_CASES, fiveFailureRaws, type FiveFailureCase } from '../../observability/testSupport/fiveFailures'
+import { V4FlowRow } from './AgentPanelV4Panel'
 import { V4ErrorBar, V4ToolFailureRow } from './AgentPanelV4Receipt'
 
 let raws: Record<FiveFailureCase, string>
@@ -24,8 +25,10 @@ const SDK_UNKNOWN = 'Cannot convert argument to a ByteString because the charact
 const tx = (key: string, options?: Record<string, unknown>) => String(i18n.t(key, options))
 const label = {
   switchModel: () => tx('generationCommon.observability.action.switchModel.main'),
+  retry: () => tx('generationCommon.observability.action.retry.main'),
   retryAnyway: () => tx('generationCommon.observability.action.retry.alt'),
   modelAccess: () => tx('generationCommon.observability.action.modelAccess.main'),
+  topUp: () => tx('generationCommon.observability.action.topUp.main'),
   agentRetry: () => tx('agentPanelV4.retry'),
   openSettings: () => tx('agentPanelV4.errorOpenSettings'),
   copy: () => tx('generationCommon.error.copyDetails'),
@@ -69,7 +72,7 @@ async function renderBar(props: React.ComponentProps<typeof V4ErrorBar>) {
 }
 
 describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 守卫拦下（%s）', (locale) => {
-  it('#22/#23 标题中性；#24 说明 = T3 全文；#25 主「换个模型」打开输入框旁模型选择器；#26 次「仍要重试」走 onAction；按钮共 5 颗', async () => {
+  it('#22/#23 标题中性；#24 说明 = T3 全文；#25 主「重试」走 onAction；#26 次「换个模型」打开输入框旁模型选择器；按钮共 5 颗', async () => {
     await i18n.changeLanguage(locale)
     const onAction = vi.fn()
     const { bar, buttons, names } = await renderBar({ reason: raws.guard, raw: raws.guard, onAction })
@@ -82,24 +85,25 @@ describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 守卫拦下（%s）
     expect(hint).toBe(T3())
     for (const banned of ['处理好之后可以换个模型，或直接重试', '扣费', '收费', 'charge', label.details()]) expect(hint).not.toContain(banned)
 
-    expect(names).toEqual([label.switchModel(), label.retryAnyway(), label.copy(), label.feedback(), label.details()])
+    expect(names).toEqual([label.retry(), label.switchModel(), label.copy(), label.feedback(), label.details()])
     expect(buttons[0].className).toMatch(/\bbg-nomi-danger\b/)
-    for (const stale of [label.agentRetry(), label.openSettings()]) expect(names).not.toContain(stale)
+    expect(names).not.toContain(label.openSettings())
+    expect(names).not.toContain(label.retryAnyway())
 
-    await act(async () => buttons[0].click())
+    await act(async () => buttons[1].click())
     expect(modelTriggerClicks, '换个模型 = 打开输入框旁的模型选择器').toBe(1)
     expect(onAction, '换个模型不重来').not.toHaveBeenCalled()
-    await act(async () => buttons[1].click())
+    await act(async () => buttons[0].click())
     expect(onAction).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡同一份主次', () => {
-  /** Agent 条接得上的动作（换个模型 / 重试 / 去模型接入）照节点卡同一份主次；重试当主钮时仍读「重来」（今天的 onAction 文字）。 */
+  /** Agent 条接得上的动作（换个模型 / 重试 / 去充值 / 去模型接入）照节点卡同一份主次；重试当主钮时仍读「重来」（今天的 onAction 文字）。 */
   const expected: Record<Exclude<FiveFailureCase, 'guard'>, () => string[]> = {
     rejected: () => [label.switchModel(), label.retryAnyway()],
     ratelimit: () => [label.agentRetry(), label.switchModel()],
-    'insufficient-balance': () => [label.modelAccess(), label.retryAnyway()],
+    'insufficient-balance': () => [label.topUp(), label.retryAnyway()],
     // 结果不明（nomi.submission-unknown）不是生成类身份：维持今天的「重来」，不加次动作
     'unknown-result': () => [label.agentRetry()],
   }
@@ -122,12 +126,13 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
     }
   })
 
-  it('余额不足主「检查模型」= 原地开设置 › 模型', async () => {
+  it('余额不足主「去充值」：无供应商充值地址时回退原地开设置 › 模型', async () => {
     const opened: unknown[] = []
     const listener = (event: Event) => opened.push((event as CustomEvent).detail)
     window.addEventListener('nomi-open-settings', listener)
     try {
       const { buttons } = await renderBar({ reason: raws['insufficient-balance'], raw: raws['insufficient-balance'], onAction: vi.fn() })
+      expect(buttons[0].textContent?.trim()).toBe(label.topUp())
       await act(async () => buttons[0].click())
       expect(opened).toEqual([{ tab: 'models' }])
     } finally {
@@ -168,7 +173,7 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
     const listener = (event: Event) => opened.push((event as CustomEvent).detail)
     window.addEventListener('nomi-open-settings', listener)
     try {
-      await act(async () => host.querySelector<HTMLButtonElement>('[data-v4-failure-primary="switch-model"]')!.click())
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-v4-failure-secondary="switch-model"]')!.click())
       expect(opened).toEqual([{ tab: 'models' }])
     } finally {
       window.removeEventListener('nomi-open-settings', listener)
@@ -225,5 +230,29 @@ describe('Agent 错误条 · 模型超时用投影事实的码，不拿报文重
     expect(bar.textContent).not.toContain(networkHint)
     await act(async () => buttons.find((button) => button.textContent?.trim() === label.feedback())!.click())
     expect(onFeedback).toHaveBeenCalledWith(identity, sentence)
+  })
+})
+
+describe.each(['zh-CN', 'en'] as const)('对话太长、模型装不下（%s）', (locale) => {
+  const row = async (fault: React.ComponentProps<typeof V4FlowRow>['item'], handlers: React.ComponentProps<typeof V4FlowRow>['handlers']) => {
+    await act(async () => root.render(<MantineProvider env="test"><V4FlowRow item={fault} index={4} darkMode={false} handlers={handlers} /></MantineProvider>))
+    const bar = host.querySelector<HTMLElement>('[data-v4-block="errorbar"]')!
+    return { bar, buttons: Array.from(bar.querySelectorAll<HTMLButtonElement>('button')) }
+  }
+
+  it('说清先开新对话、这段还在，主钮就是「新对话」；别的错误没有这颗钮', async () => {
+    await i18n.changeLanguage(locale)
+    const onNewThread = vi.fn()
+    const onErrorAction = vi.fn()
+    const said = tx('agentResident.faultContextOverflow')
+    const { bar, buttons } = await row({ kind: 'error', reason: said, raw: 'Your input exceeds the context window of this model', fault: { kind: 'context-overflow' } }, { onNewThread, onErrorAction })
+    expect(bar.textContent).toContain(said)
+    expect(buttons[0].textContent?.trim()).toBe(tx('agentResident.newThread'))
+    await act(async () => buttons[0].click())
+    expect(onNewThread).toHaveBeenCalledExactlyOnceWith(4)
+    expect(onErrorAction).not.toHaveBeenCalled()
+
+    const other = await row({ kind: 'error', reason: tx('agentResident.faultStreamCut'), raw: 'terminated', fault: { kind: 'stream-cut' } }, { onNewThread, onErrorAction })
+    expect(other.bar.textContent).not.toContain(tx('agentResident.newThread'))
   })
 })

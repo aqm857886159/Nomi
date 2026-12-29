@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 208,
-  "archetypes": 28,
+  "samples": 204,
+  "archetypes": 27,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -268,10 +268,6 @@
   "nano-banana-2-lite|kie|nano-banana-2-lite|t2i->edit",
   "nano-banana-2|kie|nano-banana-2|edit->t2i",
   "nano-banana-2|kie|nano-banana-2|t2i->edit",
-  "nano-banana|kie|nano-banana|edit->t2i",
-  "nano-banana|kie|nano-banana|t2i->edit",
-  "nano-banana|runway|gemini_2.5_flash|edit->t2i",
-  "nano-banana|runway|gemini_2.5_flash|t2i->edit",
   "runway-gen4-image|runway|gen4_image|i2i->t2i",
   "runway-gen4-image|runway|gen4_image|t2i->i2i",
   "runway-gen4.5|runway|gen4.5|i2v->t2v",

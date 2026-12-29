@@ -6,7 +6,12 @@ import { arrangeMenuItem } from './arrangeableShots'
 import { resolveOpenSeams } from './timelineVisualFeedback'
 import { requestTimelineCopy, timelineKeyLabel } from './timelineShortcuts'
 import { spansFrame } from './kernel/timelineGeometry'
-import { rowBeside } from './kernel/timelineClips'
+import { hasSpokenCaptions } from './kernel/timelineFollow'
+import type { TimelineFileChoice } from './useTimelineFilePicker'
+import { isFileClip } from './clipSource'
+import { useClipSourceNode } from './useTimelineClipName'
+import { getGenerationNodeExecutionKind } from '../generationCanvas/model/generationNodeKinds'
+import { findClip, rowBeside } from './kernel/timelineClips'
 import { gapAt } from './kernel/timelineKernel'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { pictureRows } from './timelineTypes'
@@ -40,6 +45,7 @@ export function TimelineContextMenu({
   y,
   onClose,
   onRegenerate,
+  onChooseFile,
   onChangeTransition,
   onArrange,
   onAddAssets,
@@ -50,6 +56,7 @@ export function TimelineContextMenu({
   y: number
   onClose: () => void
   onFeedback: (message: string) => void
+  onChooseFile?: (choice: TimelineFileChoice) => void
   onRegenerate?: (clipId: string) => void
   onChangeTransition?: (fromClipId: string, toClipId: string) => void
   /** 空轨上的「按顺序排好镜头」= 工具条「更多」里那一项，不是第二条链路。 */
@@ -95,8 +102,23 @@ export function TimelineContextMenu({
   // id 只做 React key 与走查锚点（`data-menu-item`），不进界面。
   type MenuItem = { id: string; label: string; shortcut?: string; danger?: boolean; disabled?: boolean; disabledReason?: string; onClick: () => void }
   const menuItems: Array<MenuItem | { kind: 'separator'; id: string }> = []
+  const clip = target.kind === 'clip' ? findClip(timeline, target.clipId)?.clip : undefined
+  const node = useClipSourceNode(clip)
   if (target.kind === 'clip') {
-    const clip = timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === target.clipId)
+    const sourceActions: MenuItem[] = []
+    if (clip && isFileClip(clip, node) && onChooseFile) {
+      const spoken = hasSpokenCaptions(timeline, clip)
+      const trackId = target.trackId
+      if (spoken) sourceActions.push({
+        id: 'relink-file', label: t('timelineEditor.relinkFile'), onClick: () => onChooseFile({ clip, trackId, relink: true }),
+      })
+      sourceActions.push({
+        id: 'choose-file', label: t(spoken ? 'timelineEditor.replaceFile' : 'timelineEditor.chooseFile'),
+        onClick: () => onChooseFile({ clip, trackId, relink: false }),
+      })
+    } else if (node && getGenerationNodeExecutionKind(node.kind) && onRegenerate) {
+      sourceActions.push({ id: 'regenerate', label: t('timelineEditor.regenerate'), onClick: () => onRegenerate(target.clipId) })
+    }
     // 打开菜单那一刻的播放头压不压得着这一段。
     const under = clip ? spansFrame(clip, useWorkbenchStore.getState().timelinePlayheadFrame) : false
     const cutItem = (side: 'left' | 'right', row: 'trimLeft' | 'trimRight'): MenuItem => ({
@@ -118,8 +140,8 @@ export function TimelineContextMenu({
       { kind: 'separator', id: 'row-separator' },
       rowItem('up'),
       rowItem('down'),
-      { kind: 'separator', id: 'clip-separator' },
-      { id: 'regenerate', label: t('timelineEditor.regenerate'), onClick: () => onRegenerate?.(target.clipId) },
+      ...(sourceActions.length || clip?.type !== 'image' ? [{ kind: 'separator' as const, id: 'clip-separator' }] : []),
+      ...sourceActions,
       // 菜单是从**这一段**上点开的，静音就只静这一段（写 clip.audio，合同 §④#4）。
       // 上一版这里调的是 setTimelineTrackMuted：菜单写「静音」，动作却把整条轨都静了——
       // 名实不符，而且整轨静音在轨道头本来就有自己的按钮。

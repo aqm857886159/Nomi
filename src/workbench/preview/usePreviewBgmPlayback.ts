@@ -39,3 +39,26 @@ export function usePreviewBgmPlayback(
 
   return { audioRef, audioUrl }
 }
+
+type AudioSlot = { key: string; clip: TimelineClip }
+
+/** 只用播放器已读出的时长。轨道换片时，旧地址的回执不能用于新文件。 */
+export function useShortAudioSlots(slots: readonly AudioSlot[], fps: number) {
+  const [measured, setMeasured] = React.useState<Map<string, { url: string; seconds: number }>>(() => new Map())
+  const measure = React.useCallback((key: string, media: HTMLAudioElement) => {
+    const url = media.getAttribute('src')
+    if (!url || (media.currentSrc && media.currentSrc !== media.src)) return
+    const seconds = media.duration
+    setMeasured(before => {
+      const old = before.get(key)
+      if (old?.url === url && Object.is(old.seconds, seconds)) return before
+      return new Map(before).set(key, { url, seconds })
+    })
+  }, [])
+  const short = slots.filter(({ key, clip }) => {
+    const entry = measured.get(key)
+    return !clip.audio?.muted && entry && entry.url === clip.url && Number.isFinite(entry.seconds) && entry.seconds > 0
+      && Math.round(entry.seconds * fps) < clip.offsetStartFrame + clip.endFrame - clip.startFrame
+  })
+  return { short, measure }
+}

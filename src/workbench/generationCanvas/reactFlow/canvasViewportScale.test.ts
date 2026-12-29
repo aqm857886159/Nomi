@@ -76,9 +76,27 @@ describe('canvas viewport scale', () => {
   })
 })
 
-it.each([0.2, 0.38])('keeps the selected outline at least two screen pixels at %s', zoom => {
+it.each([0.2, 0.38])('boosts low-zoom selection outline with offset and neutral token halo at %s', zoom => {
+  const style = selectionOutline(zoom)
+  expect(style?.outlineColor).toBe('var(--nomi-ink)')
+  expect((style?.outlineWidth ?? 0) * zoom).toBeGreaterThanOrEqual(3)
+  expect((style?.outlineOffset ?? 0) * zoom).toBeGreaterThanOrEqual(1)
+  expect(style?.boxShadow).toContain('var(--nomi-paper)')
+  expect(style?.boxShadow).toContain('color-mix(in oklab, var(--nomi-ink) 16%, transparent)')
+  expect(style?.boxShadow).not.toMatch(/nomi-accent|oklch/)
+  const withoutHalo = selectionOutline(zoom, { halo: false })
+  expect(withoutHalo?.outlineWidth).toBe(style?.outlineWidth)
+  expect(withoutHalo?.outlineOffset).toBe(style?.outlineOffset)
+  expect(withoutHalo && 'boxShadow' in withoutHalo).toBe(false)
+})
+
+it.each([0.5, 0.75])('keeps a crisp two-pixel screen outline without halo between 50% and 100% (%s)', zoom => {
   const style = selectionOutline(zoom)
   expect(style?.outlineColor).toBe('var(--nomi-ink)')
   expect((style?.outlineWidth ?? 0) * zoom).toBeGreaterThanOrEqual(2)
+  expect(style && 'outlineOffset' in style).toBe(false)
+  expect(style && 'boxShadow' in style).toBe(false)
   expect(selectionOutline(1)).toBeUndefined()
+  expect(selectionOutline(0)).toBeUndefined()
+  expect(selectionOutline(Number.NaN)).toBeUndefined()
 })

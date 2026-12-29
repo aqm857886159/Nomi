@@ -17,7 +17,7 @@ import {
   nodeSelectedModelAddress,
   controlStoredKeys,
 } from './controls/parameterControlModel'
-import { applyHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode } from './controls/archetypeMeta'
+import { applyHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode, ensureArchetypeNodeMeta } from './controls/archetypeMeta'
 import { resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
 import { applyVideoAspectSeed, seedVideoAspectForModeSwitch, videoAspectSeedPatch } from './videoAspectSeed'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
@@ -134,8 +134,9 @@ export function buildNodeModelChangePatch({
     nextMeta = applyVideoAspectSeed(nextMeta, aspectPatch)
   }
 
+  const carriedMeta = carryRetiredVoice(currentAddress, nextOption, nextMeta)
   return {
-    meta: carryRetiredVoice(currentAddress, nextOption, nextMeta),
+    meta: nextArchetype ? ensureArchetypeNodeMeta(carriedMeta, nextArchetype, 'selection') ?? carriedMeta : carriedMeta,
     ...(nextOption ? clearRetiredFailure(node) : {}),
   }
 }

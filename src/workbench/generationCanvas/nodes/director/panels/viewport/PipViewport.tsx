@@ -65,7 +65,6 @@ export function PipViewport({ rectRef, canvasHostRef, presentation, onRectChange
   const isLive = useDirectorStore((state) => state.timeline.isPlaying || Boolean(state.recording))
   const recording = useDirectorStore((state) => Boolean(state.recording))
   const closeupBlocked = useDirectorStore((state) => (shownCameraId ? state.isCameraInCloseupAt(shownCameraId) : false))
-  const showPreview = useDirectorStore((state) => state.showCameraPreview)
   const [layout, setLayout] = React.useState<PipLayout>(readLayout)
   const screenRef = React.useRef<HTMLDivElement>(null)
   const rootRef = React.useRef<HTMLDivElement>(null)
@@ -75,11 +74,11 @@ export function PipViewport({ rectRef, canvasHostRef, presentation, onRectChange
     writeLayout(next)
   }, [])
 
-  // 父宿主 ref 在子 layout effect 之后挂载，整次提交后再量；隐藏 / 折叠 / 无机位时清空。
+  // 父宿主 ref 在子 layout effect 之后挂载，整次提交后再量；折叠 / 无机位时清空。
   React.useEffect(() => {
     const screen = screenRef.current
     const host = canvasHostRef.current
-    if (!showPreview || !screen || !host || (layout.collapsed && !directorMode) || !shownCameraId) {
+    if (!screen || !host || (layout.collapsed && !directorMode) || !shownCameraId) {
       rectRef.current = null
       onRectChange?.()
       return undefined
@@ -99,7 +98,7 @@ export function PipViewport({ rectRef, canvasHostRef, presentation, onRectChange
       rectRef.current = null
       onRectChange?.()
     }
-  }, [canvasHostRef, directorMode, layout, onRectChange, rectRef, shownCameraId, showPreview])
+  }, [canvasHostRef, directorMode, layout, onRectChange, rectRef, shownCameraId])
 
   const beginDrag = (event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return
@@ -154,7 +153,6 @@ export function PipViewport({ rectRef, canvasHostRef, presentation, onRectChange
     target.addEventListener('pointercancel', onUp)
   }
 
-  if (!showPreview) return null
   const aspect = exportAspectRatio(exportRatio) ?? 16 / 9
   const shown = cameras.find((camera) => camera.id === shownCameraId) ?? null
   const inPovOfShown = shown !== null && activeCameraId === shown.id

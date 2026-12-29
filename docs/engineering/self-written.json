@@ -11,6 +11,26 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
+      "path": "electron/shared/contracts/pausedFeatures.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "electron/update/pausedFeatures.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "electron/update/pausedFeaturesFeed.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "electron/catalog/pausedModelRefusal.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "src/desktop/pausedFeatureStore.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
       "path": "electron/export/jianying/jianying*",
       "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
     },
@@ -2678,10 +2698,6 @@
       "reason": "常驻 Agent 外壳：把项目、画布与对话接在一起"
     },
     {
-      "path": "src/workbench/ai/workbenchAiTypes*",
-      "reason": "Agent 面板的领域类型"
-    },
-    {
       "path": "electron/connectors/tikhub*",
       "reason": "TikHub 数据源接入：拆解参考片与自媒体来源，只有我们接的这家才有"
     },
@@ -2748,6 +2764,10 @@
     {
       "path": "src/workbench/generationCanvas/reactFlow/CanvasNodeErrorBoundary.tsx",
       "reason": "画布节点：单节点双层错误隔离外壳与卡面，保留连线锚点与画布选删撤销闭环，Nomi 画布独有"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationFlowConnectionHandle.tsx",
+      "reason": "画布节点：单一「+」圈连线把手（唯一选中磁吸、未选中/多选悬停紧凑热区、20px 紧邻骑边与零空闲订阅），从 GenerationCanvasReactFlowNodes.tsx 按职责拆分，Nomi 画布独有"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
@@ -4098,6 +4118,10 @@
       "reason": "画布节点与连线的领域模型"
     },
     {
+      "path": "src/workbench/generationCanvas/model/localImportState.ts",
+      "reason": "画布本机导入的尝试归属与失败状态。按本次导入和项目寿命收口重开、重选与撤销。"
+    },
+    {
       "path": "src/workbench/generationCanvas/model/localProcessingPhase.ts",
       "reason": "画布节点与连线的领域模型"
     },
@@ -5047,14 +5071,6 @@
     },
     {
       "path": "src/workbench/creation/aiRewrite/rewriteSession.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
-      "path": "src/workbench/creation/assetMasterPrompt.en.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
-      "path": "src/workbench/creation/assetMasterPrompt.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
@@ -7314,6 +7330,22 @@
       "reason": "官网活演示：把「修好一个小机器人」的分镜落到生产画布，内容从 src/workbench/onboarding 原样搬来"
     },
     {
+      "path": "src/workbench/ai/firstFilm/AskForNewShot.tsx",
+      "reason": "随包片子那段对话的末尾：先指他自己能改的字，再说这一段多少钱、去哪连；价走共用的报价函数"
+    },
+    {
+      "path": "src/workbench/ai/firstFilm/FirstShotOffer.tsx",
+      "reason": "「这一段几秒、约多少钱、什么时候才扣」这句话，对话那张卡和开户页共用一份"
+    },
+    {
+      "path": "src/workbench/ai/firstFilm/firstShotPrice.ts",
+      "reason": "刚开户的人拍的第一段是哪个模型、哪一档、几秒；只有这份请求，没有价"
+    },
+    {
+      "path": "src/workbench/ai/firstFilm/shotAwaitingModel.ts",
+      "reason": "留着的那几句里有没有要新画面的；对话和开户页读同一个判断"
+    },
+    {
       "path": "src/workbench/library/firstFilm/FilmLine.tsx",
       "reason": "项目库第一屏：片子最后那句字的样子，选中框用预览页同一套"
     },
@@ -7340,6 +7372,38 @@
     {
       "path": "src/workbench/onboarding/firstFilmProject.ts",
       "reason": "随包片子落成一个真项目：画布卡片与时间轴都用生产的建法"
+    },
+    {
+      "path": "src/workbench/onboarding/firstFilmWords.ts",
+      "reason": "随包片子的字改到哪一步，从时间轴此刻的样子算，不另记进度"
+    },
+    {
+      "path": "src/workbench/onboarding/FilmHintBubble.tsx",
+      "reason": "随包片子那一条提示的气泡：摆位和箭头用 @floating-ui 现成的，这里只有本片的样子"
+    },
+    {
+      "path": "src/workbench/onboarding/FilmLastFrame.tsx",
+      "reason": "开户页左边：他那条片子的最后一眼，画面和字用预览那套现成画法"
+    },
+    {
+      "path": "src/workbench/onboarding/FirstFilmHint.tsx",
+      "reason": "随包片子下一步说哪一句、按钮接哪个动作"
+    },
+    {
+      "path": "src/workbench/onboarding/firstFilmPhotoSwap.ts",
+      "reason": "随包片子换照片：存进项目、一步换上、打不开的点名"
+    },
+    {
+      "path": "src/workbench/onboarding/firstFilmPhotos.ts",
+      "reason": "随包片子换照片时时间轴动哪几处：长短先后不动，只换画面"
+    },
+    {
+      "path": "src/workbench/onboarding/firstFilmProgress.ts",
+      "reason": "随包片子的下一步提示，从时间轴此刻的样子算"
+    },
+    {
+      "path": "src/workbench/timeline/filesToTimeline.ts",
+      "reason": "电脑里的文件存进项目素材、备成时间轴片段：两头都用现成的导入和建片段"
     },
     {
       "path": "electron/assets/landTaskLastFrame.ts",
@@ -7465,6 +7529,26 @@
     }
   ],
   "entries": [
+    {
+      "id": "provider-submission-queue",
+      "capability": "供应商明确拒绝并发提交后，按原授权排队并恢复单镜头提交",
+      "status": "justified",
+      "paths": [
+        "electron/productionRun/providerSubmissionQueue.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "p-limit 3.1.0",
+          "source": "https://github.com/sindresorhus/p-limit/blob/v3.1.0/index.js"
+        },
+        {
+          "name": "retryWithBackoff",
+          "source": "electron/shared/retryPolicy.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：已复用 p-limit 排队和 retryWithBackoff 退避。只有制作流程能判断镜头仍有原授权、供应商未返回任务 ID 且镜头落点仍在，恢复提交时还须保留该镜头的发送前检查。",
+      "revisitWhen": "制作流程调度器统一支持按供应商动态限流并从原授权恢复镜头提交时合并"
+    },
     {
       "id": "rename-open-project",
       "capability": "从顶栏和项目库修改名称，保留这次打开时的标题与目录依据，冲突后可继续改，撤销仅作用于刚改的名字",
@@ -8581,6 +8665,30 @@
       ],
       "whyNotIntegrated": "领域约束：镜头焦点来自导演台的计划镜头选择，覆盖提示来自导演计划的手改覆盖层（按稳定 id 的手调差）；两者都是 3D-BOX 独有的事实，文件以 use 开头只因为是 React hook，里面没有通用能力。",
       "revisitWhen": "Agent 面板有了统一的「宿主提示」槽或统一的上下文标签时，把这两样并进去；或 3D-BOX 开关到期（2026-11-15）随开关一起复查"
+    },
+    {
+      "id": "canvas-local-file-picker",
+      "capability": "画布工具栏、空场试样共用多选，导入中断的原卡只重选一份。文件类型按画布导入策略提示。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/components/useLocalFilePicker.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用原生文件输入，按画布策略设置 accept，选择后清空值以便重选同一文件",
+          "source": "electron/shared/contracts/mediaImportPolicy.ts:229"
+        },
+        {
+          "name": "Mantine FileButton 给子元素提供点击入口和重置，现有附件按钮选用的是助手或分镜的媒体范围",
+          "source": "src/workbench/assets/AssetReferenceButton.tsx:26"
+        },
+        {
+          "name": "Mantine useFileDialog 在 body 创建文件输入，打开时绑定一次 change 回调",
+          "source": "https://github.com/mantinedev/mantine/blob/8.3.18/packages/@mantine/hooks/src/use-file-dialog/use-file-dialog.ts#L102-L129"
+        }
+      ],
+      "whyNotIntegrated": "画布试样和工具栏分开渲染，却要打开同一个多选框。单选框只随可重选的原卡挂载，返回文件时要用当前卡核对选择前的卡和项目。FileButton 只向子元素提供打开动作，useFileDialog 脱离卡片且保留打开时的回调。沿用原生输入，取消不导入，是否接收由画布导入流程判断。",
+      "revisitWhen": "已有文件组件能在工具栏与试样间共享打开动作，并在原卡内按需挂载、用最新卡片处理选择时，改用该组件。"
     },
     {
       "id": "canvas-group-toolbar-actions",
@@ -9800,6 +9908,7 @@
         "src/workbench/timeline/TimelineClip.tsx",
         "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
+        "src/workbench/timeline/TimelineFileInput.tsx",
         "src/workbench/timeline/useTimelineViewport.ts",
         "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
@@ -9820,6 +9929,7 @@
         "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useClipState.ts",
         "src/workbench/timeline/useTimelineClipName.ts",
+        "src/workbench/timeline/useTimelineFilePicker.tsx",
         "src/workbench/timeline/useTimelineMarquee.ts"
       ],
       "alternativesChecked": [
@@ -10366,6 +10476,7 @@
       "capability": "把剪辑表面的文件选择与目录拖放绑定到一次项目会话，按原输入顺序展示已入库素材，保留逐项失败名称和停止后的成功回执",
       "status": "justified",
       "paths": [
+        "src/workbench/assets/importFileNotice.ts",
         "src/workbench/assets/useEditingBatch.ts"
       ],
       "alternativesChecked": [
@@ -10466,6 +10577,50 @@
       ],
       "whyNotIntegrated": "ACP 规范把「Agent 是客户端子进程」的管理职责划给客户端，官方 TS SDK 只提供流上的协议连接，没有现成的 Electron 通用进程监管 + 零 spawn 跨系统 CLI 定位库；先以最薄一层落地（< 200 行）并设 30 天内复核。",
       "revisitWhen": "官方 @agentclientprotocol/sdk 或成熟 Electron 辅助库提供内置子进程监管、Windows 进程树回收与跨系统 CLI 发现时评估替换。"
+    },
+    {
+      "id": "first-film-session",
+      "capability": "开着的是随包那条片子时：存成过视频没有、从头看完的是哪一版、片子名跟着结尾那句走",
+      "status": "justified",
+      "paths": [
+        "src/workbench/onboarding/useFirstFilmSession.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "zustand 的 subscribe / persist：已接入，订阅和存盘都用它，没有自写事件总线",
+          "source": "node_modules/zustand/middleware/subscribeWithSelector.d.ts"
+        },
+        {
+          "name": "导出任务的主人（主进程导出队列）：已接入，存过没有从它的任务清单读，不另记一份",
+          "source": "electron/export/exportJobManager.ts"
+        },
+        {
+          "name": "react-joyride 这类引导库：按写死的步骤往下走，记的是第几步，创作者绕着走就对不上",
+          "source": "https://github.com/gilbarbara/react-joyride"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：提示说哪一句要从这条片子此刻的画面、字幕、导出任务和播放位置算出来，跳着做、倒着做、撤销之后都得对；这几样只有本仓的时间轴和导出任务知道。这个 hook 只把它们接到一起，没有新的计时器、队列或步骤机。",
+      "revisitWhen": "时间轴或导出任务自己就能回答「存过没有、看完的是哪一版」时，把对应的那条订阅删掉。"
+    },
+    {
+      "id": "sentences-awaiting-model",
+      "capability": "没连模型时他按了发送的那几句：留在对话里、回他一段话，连上模型就替他发出去",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/firstFilm/useSentencesAwaitingModel.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 会话自己的 prompt / followUp：连上以后就走它发；没连模型时 prompt 当场报「没选模型」，那句话留不下来",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js"
+        },
+        {
+          "name": "本仓收着的草稿（切走时留下的那份）：已接入，留着的话就存在它里面，不另开一份",
+          "source": "src/workbench/ai/projectAgentDraftRecovery.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：回他哪一段话要看这条片子里还有没有他自己就能改的字、要不要拍新画面、这一段约多少钱，只有本仓的时间轴和报价知道。这个 hook 只把草稿、对话和回话接到一起，没有新的队列或计时器。",
+      "revisitWhen": "pi 会话能在没有模型时先收下一句、连上再发时，把留话这一段换成它的。"
     }
   ]
 }

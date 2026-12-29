@@ -64,12 +64,35 @@ describe('successful preview export', () => {
     vi.stubGlobal('window', { nomiDesktop: { exports: { showInFolder } } })
     reportPreviewExportSuccess({ projectId: 'original', relativePath: 'exports/final.mp4',
       selfCheck: { contentDecoded: true, width: 1920, height: 1080, durationSeconds: 2, audioExpected: false, audio: 'none', black: 'none' },
-      actionLabel: 'Show file' })
+      actionLabel: 'Show file', page: null })
     expect(showInFolder).not.toHaveBeenCalled()
     const notice = notificationsStore.getState().notifications[0]
     const message = notice.message as React.ReactElement<{ message: string; actionLabel: string; onAction: () => void }>
     expect(message.props).toMatchObject({ message: expect.stringContaining('1920×1080'), actionLabel: 'Show file' })
     message.props.onAction()
     expect(showInFolder).toHaveBeenCalledExactlyOnceWith({ projectId: 'original', relativePath: 'exports/final.mp4' })
+  })
+  it('goes away with the editing page, but still tells a creator who had already left', () => {
+    let changed = (): void => undefined
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: () => void) { changed = callback }
+      observe = vi.fn(); disconnect = vi.fn()
+    })
+    let onScreen = true
+    const page = { checkVisibility: () => onScreen } as unknown as Element
+    const done = (name: string) => reportPreviewExportSuccess({ projectId: 'original', relativePath: `exports/${name}.mp4`,
+      selfCheck: { contentDecoded: true, width: 1080, height: 1920, durationSeconds: 2, audioExpected: false, audio: 'none', black: 'none' },
+      actionLabel: 'Show file', page })
+    const shown = () => notificationsStore.getState().notifications.map((notice) => notice.id)
+
+    done('watched')
+    changed()
+    expect(shown()).toEqual(['export:original:exports/watched.mp4'])
+    onScreen = false
+    changed()
+    expect(shown()).toEqual([])
+
+    done('elsewhere')
+    expect(shown()).toEqual(['export:original:exports/elsewhere.mp4'])
   })
 })

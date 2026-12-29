@@ -63,6 +63,7 @@ export const addShotsSchema = z.object({
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
   firstFrameModel: text.optional().describe("Image model for first frame"),
+  beforeShotId: text.optional().describe("Insert before id"),
   operationId: newPlan,
 }).strict();
 export const addAnchorsSchema = z.object({
@@ -79,6 +80,7 @@ export const updateShotsSchema = z.object({
   items: z.array(z.object({
     shotId: text.describe("Shot, card or node id"),
     title: title.optional().describe("Title"),
+    kind: authoredPlanAnchorSchema.shape.kind.optional().describe("Card kind"),
     prompt: prompt.optional().describe("Prompt"),
     durationSec: shotFields.durationSec,
     references: references.describe("Replaces list"),
@@ -92,6 +94,19 @@ export const updateShotsSchema = z.object({
   }).strict()).min(1).max(40).describe("One per shot"),
   operationId: planId.optional().describe("Plan id (omit for canvas ids)"),
 }).strict();
+export const arrangeShotsSchema = z.object({
+  operationId: planId.optional().describe("Plan id"),
+  remove: names.max(40).optional().describe("Remove ids"),
+  move: z.object({
+    shotId: text.describe("Id"),
+    toPosition: z.number().int().min(1).describe("Row"),
+  }).strict().optional().describe("Move"),
+  duplicate: text.optional().describe("Copy id"),
+  title: title.optional().describe("Title"),
+}).strict().refine(
+  (value) => Boolean(value.remove?.length || value.move || value.duplicate || value.title),
+  "Supply remove, move, duplicate or title.",
+);
 
 /**
  * 三个画布写动词的共同前置：模型想借它们造生成类节点 → `wrong_verb` 拒绝并点名 `add_shots`。
@@ -137,7 +152,11 @@ const CANVAS_WRITE_GUIDELINES = Object.freeze([
   "Local and reversible. Report only what userSees confirms.",
 ]);
 
-const APPENDED_TIMELINE_TOOLS: ReadonlySet<TimelineToolName> = new Set(["set_aspect_ratio"]);
+const APPENDED_TIMELINE_TOOLS: ReadonlySet<TimelineToolName> = new Set([
+  "set_aspect_ratio",
+  "add_voiceovers",
+  "replace_clip_audio",
+]);
 
 const toTimelineVerbDeclaration = ({ name, describe, schema, example }: (typeof TIMELINE_TOOLS)[TimelineToolName]): VerbDeclaration => ({
   name, profiles: ["internal"], profileReason: "headlessHost", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
@@ -440,4 +459,21 @@ export function appendedWriteVerbs(): VerbDeclaration[] {
     semanticInputOf: (args) => canvasWriteInputOf("tidy_canvas", args),
   };
   return [tidyCanvas];
+}
+
+/** 分镜结构性编辑（删镜/删参考卡、挪镜、复制镜、改方案名）挂在 `VERB_DECLARATIONS` 最末尾，不挪动既有前缀缓存。 */
+export function appendedStoryboardVerbs(): VerbDeclaration[] {
+  const arrangeShots: VerbDeclaration = {
+    name: "arrange_shots", profiles: ["internal"], profileReason: "headlessHost", contractId: "generation.plan",
+    effect: "reversible_local", nextAction: "none", internalGroup: "generation",
+    describe: {
+      does: "Remove shots/cards, move/copy a shot, or rename plan.",
+      useWhen: "Deleting, moving, duplicating, or renaming.",
+      notWhen: "Add: add_shots; edit/kind: update_shots; canvas: delete_from_canvas.",
+    },
+    schema: arrangeShotsSchema,
+    examples: [],
+    prepareArguments: modelArgumentTolerance({ arrayFields: ["remove"] }),
+  };
+  return [arrangeShots];
 }

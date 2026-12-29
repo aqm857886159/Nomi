@@ -210,19 +210,19 @@ describe('DefaultGenerationModelsSection (AutoModel board parity)', () => {
   describe('记着的默认图片模型已下架（2026-12-06 用户拍板 RetiredModels 板）', () => {
     const RETIRED_DEFAULT: GenerationModelDefaultMap = { image: { vendorKey: 'apimart', modelKey: 'gemini-2.5-flash-image-preview' } }
     const sunburst = catalogRow({ vendorKey: 'apimart', modelKey: 'gpt-image-2.6-sunburst', labelZh: 'GPT Image 2.6 Sunburst', kind: 'image' })
-    const nanoBanana2 = catalogRow({ vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview', labelZh: 'Nano Banana 2', kind: 'image' })
+    const nanoBanana21Ext = catalogRow({ vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext', labelZh: 'Nano Banana 2.1 Ext', kind: 'image' })
     const imageTrigger = () => container.querySelector('[data-board="policy.default-image-row"] button')?.textContent
     const switchButton = () => container.querySelector<HTMLButtonElement>('[data-board="retired.settings-switch"]')
 
-    it('正例：触发器写「已下线 · 用自动（X）」；后继在目录里 → 「换成 Nano Banana 2」，点了才改偏好', async () => {
+    it('正例：触发器写「已下线 · 用自动（X）」；后继在目录里 → 「换成 Nano Banana 2.1 Ext」，点了才改偏好', async () => {
       const onChange = vi.fn()
-      await renderSection([sunburst, nanoBanana2], RETIRED_DEFAULT, onChange)
+      await renderSection([sunburst, nanoBanana21Ext], RETIRED_DEFAULT, onChange)
       expect(imageTrigger()).toBe(i18n.t('settings.ai.defaultModels.retired', { model: 'GPT Image 2.6 Sunburst' }))
-      expect(switchButton()?.textContent).toBe(i18n.t('settings.ai.defaultModels.switchTo', { model: 'Nano Banana 2' }))
+      expect(switchButton()?.textContent).toBe(i18n.t('settings.ai.defaultModels.switchTo', { model: 'Nano Banana 2.1 Ext' }))
       expect(onChange, '只看不改').not.toHaveBeenCalled()
       await act(async () => switchButton()!.click())
       expect(onChange).toHaveBeenCalledTimes(1)
-      expect(onChange.mock.calls[0]![0].image).toEqual({ vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' })
+      expect(onChange.mock.calls[0]![0].image).toEqual({ vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext' })
     })
 
     it('反例：后继不在目录里 → 只说已下线，没有「换成」钮', async () => {
@@ -232,13 +232,13 @@ describe('DefaultGenerationModelsSection (AutoModel board parity)', () => {
     })
 
     it('反例：下架了但没后继（Imagen 4）→ 已下线，没有「换成」钮', async () => {
-      await renderSection([sunburst, nanoBanana2], { image: { vendorKey: 'apimart', modelKey: 'imagen-4.0-apimart' } })
+      await renderSection([sunburst, nanoBanana21Ext], { image: { vendorKey: 'apimart', modelKey: 'imagen-4.0-apimart' } })
       expect(imageTrigger()).toBe(i18n.t('settings.ai.defaultModels.retired', { model: 'GPT Image 2.6 Sunburst' }))
       expect(switchButton()).toBeNull()
     })
 
     it('反例：目录里没有、下架表也没登记 → 原样「已不可用」，没有「换成」钮', async () => {
-      await renderSection([sunburst, nanoBanana2], { image: { vendorKey: 'apimart', modelKey: 'some-unknown-model' } })
+      await renderSection([sunburst, nanoBanana21Ext], { image: { vendorKey: 'apimart', modelKey: 'some-unknown-model' } })
       expect(imageTrigger()).toBe(i18n.t('settings.ai.defaultModels.unavailable', { model: 'GPT Image 2.6 Sunburst' }))
       expect(switchButton()).toBeNull()
     })

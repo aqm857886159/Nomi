@@ -4,6 +4,9 @@ import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../production
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createCatalogGenerationProvider as createProvider } from "./apimartGenerationProvider";
 import { ApimartGenerationProviderError as CatalogGenerationProviderError } from "./apimartGenerationErrors";
+import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
+import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
+import { adoptPausedList } from "../update/pausedFeatures";
 import type { CatalogState } from "../catalog/types";
 import { APIMART_VIDEO_QUERY_OP } from "../catalog/apimartVendor";
 import { installVariantFixture, VARIANT_FIXTURE } from "../parity/modeParamsVariantFixture";
@@ -304,6 +307,26 @@ describe("APIMart observe-only generation provider", () => {
     expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe('{"model":"gpt-image-2","prompt":"x","size":"1:1","resolution":"1k"}');
   });
 
+  it("keeps an encoded APIMart task handle on a busy 429", async () => {
+    const fetchImpl = vi.fn(async () => Response.json({
+      message: "concurrent video task limit reached, please retry later (1002)",
+      data: JSON.stringify([{ task_id: "accepted-17" }]),
+    }, { status: 429 }));
+    const provider = createApimartGenerationProvider({
+      resolveConnection: () => ({ apiKey: "test-key" }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const request = provider.buildRequest(input({ prompt: "x" }));
+    await expect(provider.submit(structuredClone(request), "stable-key")).rejects.toMatchObject({
+      providerAnswer: {
+        httpStatus: 429,
+        concurrencyBusy: true,
+        taskIdReturned: true,
+      },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [{ url: "https://media.example/paid.png" }, "https://media.example/paid.png"],
     [{ b64_json: "iVBORw0KGgo=" }, "data:image/png;base64,iVBORw0KGgo="],
@@ -560,5 +583,45 @@ describe("catalog operation declarations", () => {
     expect(polled.state).toBe("succeeded");
     await expect(adapter.materialize({ ...target, raw: polled.raw })).resolves.toEqual({ outputs: [], text: "refined", raw: final });
     expect(fetchImpl).toHaveBeenCalledTimes(sync ? 1 : 2);
+  });
+
+  it("refuses a sealed provider submission once its model is paused, without affecting in-flight polling", async () => {
+    const catalog = mixedCatalog();
+    const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+      const target = String(url);
+      if (target.endsWith("/jobs/remote-1")) {
+        return Response.json({ status: "completed", video_url: "https://fixture.invalid/out.mp4" });
+      }
+      return Response.json({ id: "remote-1", status: "queued" });
+    });
+    const provider = makeProvider(catalog, fetchImpl);
+    const req = prepare(video);
+    const first = provider.buildRequest(req);
+    const submitted = await provider.submit(structuredClone(first), bindWire("run-1-job-1"));
+    expect(submitted.providerTaskId).toBe("remote-1");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    // 合同在停用前已经封存好，停用名单一到，再交必须拒发、零网络请求；已经交出去的照常查得回。
+    const second = provider.buildRequest(req);
+    try {
+      adoptPausedList({ ...NOTHING_PAUSED, pausedModels: [{ vendor: "fixture", model: "motion" }] }, Date.now());
+      const refused = await provider
+        .submit(structuredClone(second), bindWire("run-2-job-1"))
+        .then(() => undefined, (error: unknown) => error);
+      expect(explainedRefusalOf(refused)?.refusalCode).toBe("model-paused");
+      const refusedCtx = await provider
+        .submitWithContext!(structuredClone(second), bindWire("run-2-job-2"), req)
+        .then(() => undefined, (error: unknown) => error);
+      expect(explainedRefusalOf(refusedCtx)?.refusalCode).toBe("model-paused");
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+      // 已经付过钱在跑的任务，停用后照常查结果、取产物。
+      await expect(provider.query!("remote-1", video)).resolves.toMatchObject({ status: "completed" });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      adoptPausedList(NOTHING_PAUSED, Date.now());
+    }
+    await expect(provider.submit(structuredClone(second), bindWire("run-2-job-3"))).resolves.toMatchObject({ providerTaskId: "remote-1" });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 });

@@ -1,4 +1,5 @@
 import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
+import { BoundedCache } from "../shared/boundedCache";
 import type { ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionJob, ProductionRun } from "./productionRunTypes";
 import { nextGenerationAttempt } from "./prepareProductionGenerationAuthorization";
@@ -35,15 +36,7 @@ export function findGenerationExecutionJob(
  */
 const FROZEN_CONTRACT_INDEX_LIMIT = 512;
 const FROZEN_CONTRACT_KEY_SEPARATOR = "␟";
-const frozenContracts = new Map<string, ExecutionContractV1>();
-
-function rememberFrozenContract(key: string, contract: ExecutionContractV1): ExecutionContractV1 {
-  if (frozenContracts.size >= FROZEN_CONTRACT_INDEX_LIMIT) {
-    frozenContracts.delete(frozenContracts.keys().next().value!);
-  }
-  frozenContracts.set(key, contract);
-  return contract;
-}
+const frozenContracts = new BoundedCache<string, ExecutionContractV1>({ maxEntries: FROZEN_CONTRACT_INDEX_LIMIT, order: "fifo" });
 
 /** Read-only execution identity. The existing event log is the immutable contract archive. */
 export function readGenerationExecution(
@@ -75,7 +68,10 @@ export function readGenerationExecution(
   // Newest first, decoded one entry at a time: a hit stops the scan instead of replaying the log.
   for (const event of repository.readEventsReverse(run.projectId, run.runId)) {
     const contract = fromSnapshot(event.payload?.run as ProductionRun | undefined);
-    if (contract) return { job, contract: rememberFrozenContract(key, contract), currentAuthority: false };
+    if (contract) {
+      frozenContracts.set(key, contract);
+      return { job, contract, currentAuthority: false };
+    }
   }
   throw new Error("Frozen generation execution contract is unavailable");
 }

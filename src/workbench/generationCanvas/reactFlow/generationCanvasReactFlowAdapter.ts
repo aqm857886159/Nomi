@@ -17,6 +17,8 @@ type GenerationFlowNodeData = {
   generationNode: GenerationCanvasNode
   readOnly: boolean
   primarySelection: boolean
+  /** 本卡属于当前选中的展开编组，且该编组由编组端口独占「+」圈（2+ 成员时成员卡把手退回 hidden，避免双圈）。 */
+  ownedByGroupPort?: boolean
   appear: boolean
   /**
    * 节点被画布外面的东西点名时的瞬时状态（2026-10-23 D2 指向元素 P1）：
@@ -133,7 +135,7 @@ export function toGenerationFlowNode(
   selected: boolean,
   readOnly: boolean,
   primarySelection = selected,
-  visualState: { appear?: boolean; externalHighlight?: ExternalNodeHighlight | null } = {},
+  visualState: { appear?: boolean; externalHighlight?: ExternalNodeHighlight | null; ownedByGroupPort?: boolean } = {},
 ): GenerationFlowNode {
   try {
     const size = safeNodeVisualSize(node)
@@ -149,6 +151,7 @@ export function toGenerationFlowNode(
         generationNode: node,
         readOnly,
         primarySelection,
+        ...(visualState.ownedByGroupPort ? { ownedByGroupPort: true } : {}),
         appear: Boolean(visualState.appear),
         externalHighlight: visualState.externalHighlight ?? null,
       },
@@ -183,6 +186,7 @@ export function toGenerationFlowNode(
         generationNode: node,
         readOnly,
         primarySelection,
+        ...(visualState.ownedByGroupPort ? { ownedByGroupPort: true } : {}),
         appear: Boolean(visualState.appear),
         externalHighlight: visualState.externalHighlight ?? null,
       },
@@ -214,6 +218,19 @@ function externalHighlightOf(nodeId: string, visualState: FlowNodeVisualState): 
   return null
 }
 
+/** 找出当前投影里已选中的编组端口对应的 groupId：其可见成员卡（展开且 ≥2 成员）把手交给编组端口独占。 */
+function collectSelectedGroupPortIds(nodes: readonly GenerationCanvasNode[]): ReadonlySet<string> | null {
+  let ids: Set<string> | null = null
+  for (const node of nodes) {
+    const port = readGroupPort(node)
+    if (port?.selected) {
+      ids ??= new Set()
+      ids.add(port.groupId)
+    }
+  }
+  return ids
+}
+
 /** 一张卡的投影：输入没变就交回上一版同一个对象（React Flow 靠对象身份决定重不重渲）。全量与增量两条路共用这一个函数。 */
 function projectOneFlowNode(
   node: GenerationCanvasNode,
@@ -221,22 +238,25 @@ function projectOneFlowNode(
   readOnly: boolean,
   visualState: FlowNodeVisualState,
   previous: GenerationFlowNode | undefined,
+  selectedGroupPortIds: ReadonlySet<string> | null = null,
 ): GenerationFlowNode {
   const selected = selectedNodeIds.has(node.id)
   const primarySelection = selected && selectedNodeIds.size === 1
+  const ownedByGroupPort = Boolean(!readGroupPort(node) && node.groupId && selectedGroupPortIds?.has(node.groupId))
   const appear = Boolean(visualState.appearingNodeIds?.has(node.id))
   const externalHighlight = externalHighlightOf(node.id, visualState)
   if (
     previous?.data.generationNode === node &&
     previous.data.readOnly === readOnly &&
     previous.data.primarySelection === primarySelection &&
+    Boolean(previous.data.ownedByGroupPort) === ownedByGroupPort &&
     previous.data.appear === appear &&
     previous.data.externalHighlight === externalHighlight &&
     Boolean(previous.selected) === selected
   ) {
     return previous
   }
-  return toGenerationFlowNode(node, selected, readOnly, primarySelection, { appear, externalHighlight })
+  return toGenerationFlowNode(node, selected, readOnly, primarySelection, { appear, externalHighlight, ownedByGroupPort })
 }
 
 export function toGenerationFlowNodes(
@@ -247,7 +267,8 @@ export function toGenerationFlowNodes(
   visualState: FlowNodeVisualState = {},
 ): GenerationFlowNode[] {
   const previousById = new Map(previousNodes.map((node) => [node.id, node]))
-  const nextNodes = nodes.map((node) => projectOneFlowNode(node, selectedNodeIds, readOnly, visualState, previousById.get(node.id)))
+  const selectedGroupPortIds = collectSelectedGroupPortIds(nodes)
+  const nextNodes = nodes.map((node) => projectOneFlowNode(node, selectedNodeIds, readOnly, visualState, previousById.get(node.id), selectedGroupPortIds))
   return nextNodes.length === previousNodes.length
     && nextNodes.every((node, index) => node === previousNodes[index])
     ? previousNodes as GenerationFlowNode[]
@@ -432,9 +453,11 @@ export type FlowNodeProjection = {
   readonly output: GenerationFlowNode[]
   /** id → 在 output 里的下标（结构不变时选区增量只靠它定位）。 */
   readonly indexById: ReadonlyMap<string, number>
+  /** 当前投影里已选中编组端口的 groupId 集合（随 nodes 变化才重算，选区增量零扫描）。 */
+  readonly selectedGroupPortIds: ReadonlySet<string> | null
 }
 
-export type FlowNodeProjectionInput = Omit<FlowNodeProjection, 'output' | 'indexById'>
+export type FlowNodeProjectionInput = Omit<FlowNodeProjection, 'output' | 'indexById' | 'selectedGroupPortIds'>
 
 export function projectGenerationFlowNodes(previous: FlowNodeProjection | null, input: FlowNodeProjectionInput): FlowNodeProjection {
   if (
@@ -456,16 +479,17 @@ export function projectGenerationFlowNodes(previous: FlowNodeProjection | null, 
     for (const id of touched) {
       const index = previous.indexById.get(id)
       if (index === undefined) continue
-      const next = projectOneFlowNode(input.nodes[index], input.selected, input.readOnly, input, previous.output[index])
+      const next = projectOneFlowNode(input.nodes[index], input.selected, input.readOnly, input, previous.output[index], previous.selectedGroupPortIds)
       if (next === output[index]) continue
       if (output === previous.output) output = output.slice()
       output[index] = next
     }
-    return { ...input, output, indexById: previous.indexById }
+    return { ...input, output, indexById: previous.indexById, selectedGroupPortIds: previous.selectedGroupPortIds }
   }
+  const selectedGroupPortIds = collectSelectedGroupPortIds(input.nodes)
   const output = toGenerationFlowNodes(input.nodes, input.selected, input.readOnly, previous?.output ?? [], input)
   const indexById = previous && output === previous.output ? previous.indexById : new Map(output.map((flowNode, index) => [flowNode.id, index]))
-  return { ...input, output, indexById }
+  return { ...input, output, indexById, selectedGroupPortIds }
 }
 
 export type FlowEdgeProjection = {

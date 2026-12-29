@@ -19,6 +19,7 @@ import { catalogDirectReceipt, directRefinement, materializeCatalogResult, readM
 import { expectedMediaKind, readProviderStatusWord, requestEchoUrls } from "../tasks/taskResultReading";
 import { productionGenerationPayloadHash } from "../productionRun/productionGenerationAuthorization";
 import { readCatalog } from "../catalog/catalogStore";
+import { refusePausedModel } from "../catalog/pausedModelRefusal";
 import { builtinVendorScopeMatches, isBuiltinDirectKeyVendor } from "../catalog/builtinVendorSeeds";
 import { hasBuiltinCuratedExecution } from "../catalog/seedBuiltins";
 import { isCertificationOwnedConnection } from "../catalog/certificationOwnership";
@@ -375,7 +376,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
     body: ProfileRequestBody | undefined,
     context: string,
-    submit?: { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true },
+    submit: { paidSubmit: false } | { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true; acceptanceOperation: HttpOperation },
   ): Promise<JsonRecord> => {
     try {
       // 方法名大小写由 requestJson 统一归一（与改动前的 toUpperCase 同一结果）。
@@ -421,7 +422,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const apiKey = requireApiKey(target.vendor);
     const built = renderOperation(target, operation, request, providerMeta, apiKey);
     const body = action === "cancel" && operation.body != null ? built.sealed : undefined;
-    const raw = await send(target.vendor, apiKey, built, body, `task ${action}`);
+    const raw = await send(target.vendor, apiKey, built, body, `task ${action}`, { paidSubmit: false });
     return { status: readProviderStatusWord(raw, operation.response_mapping ?? null, target.mapping.statusMapping), raw };
   };
 
@@ -457,6 +458,8 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     idempotencyKey: string,
     requestInput?: GenerationProviderRequestInputV1,
   ) => {
+    // 合同封存之后模型才被名单停住的，派发这一刻仍按同一处主人拒发，一个字节都不出去。
+    refusePausedModel(selection.vendor.key, selection.model.modelKey);
     const declaration = selection.mapping.create.idempotency;
     let boundIdempotencyKey: BoundIdempotencyKey | undefined;
     if (declaration) {
@@ -492,6 +495,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const identity = boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey } : {};
     const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`, {
       paidSubmit: true,
+      acceptanceOperation: selection.mapping.create,
       ...(boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey, idempotencyDeclaration: declaration, retryOnIdempotentFailure: true as const } : {}),
     });
     const createMapping = isJsonRecord(selection.mapping.create.response_mapping) ? selection.mapping.create.response_mapping : null;

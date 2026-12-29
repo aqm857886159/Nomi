@@ -105,6 +105,9 @@ metadata:
       summary:
         zh-CN: 做剧情类短剧/短片。当用户要把一个故事、梗概、小说片段或「深夜便利店发生了什么」这类情境做成有人物、有转折的短剧，或提到「短剧 / 微短剧 / 剧情短片 / 小说改编」时用我。
         en: Develop a story into a short film with characters and a dramatic turn.
+      creatorSummary:
+        zh-CN: "把故事梗概或小说片段做成 30–60 秒剧情短片，前 3 秒设钩子、结尾留反转或悬念。"
+        en: "Turn a story idea or excerpt into a 30–60s narrative short with a strong hook and twist."
       appliesTo:
       - text
       group:
@@ -143,7 +146,7 @@ license: AGPL-3.0-only
 
 ## 流程规划
 
-1. **script 剧本审阅** —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。前后接不上，或者他拿不准能不能拍，可以先照 `skill://pre-shoot-check/SKILL.md` 过一遍，不是每次都要。
+1. **script 剧本审阅** —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子；每场须承接前因（无纯「然后」场）、对白像真人口语，交稿前照 `skill://pre-shoot-check/SKILL.md` 过一遍第 3 条因果与口语检查。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。
 
 2. **storyboard 立圣经 + 拆镜头** —— 基于已确认剧本，从故事里拎出主要角色，为每个角色写**圣经**：
    - **静态特征**（脸型/发型/身形/标志物如痣或疤——**这些是身份，全片不许变**）

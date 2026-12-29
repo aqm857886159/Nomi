@@ -19,6 +19,9 @@ metadata:
       summary:
         zh-CN: 协助写作、改写和编剧，生成提示词及分镜草稿，修改前交由用户确认。
         en: Develop and revise stories, scripts and generation prompts.
+      creatorSummary:
+        zh-CN: "协助起草、润色和改写文案与脚本，所有文稿修改先给你确认再写入。"
+        en: "Draft, polish, and rewrite briefs and scripts, always asking before changing your document."
       appliesTo:
       - text
       group:
@@ -29,7 +32,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-creation/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and requires scene causality in screenplay mode.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-creation/SKILL.md
       preview:
@@ -55,7 +58,7 @@ license: AGPL-3.0-only
 
 ## 剧本模式
 
-用户要求写剧本时，输出三幕结构：
+用户要求写剧本时，按「因为前场……所以 / 但是本场……」的因果链组织场景（拒绝纯「然后」罗列、对白像真人口语），输出三幕结构：
 
 ```
 【第一幕 建置】

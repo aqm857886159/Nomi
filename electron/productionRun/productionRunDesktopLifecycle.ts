@@ -6,12 +6,14 @@ import { exitBeforeBoot, requestQuit } from "../quitTeardown";
 import { loadOrCreateArtifactPreviewSecret } from "./artifactProjection";
 import {
   classifySecondInstance,
+  findDeepLinkArg,
   singleInstanceLockData,
   type DesktopLaunchMode,
   type McpStdioScriptKind,
   type SecondInstanceAdditionalData,
 } from "./desktopLaunchIntent";
-import { resolveProductionDeepLink, type ProductionDeepLinkTarget } from "./productionDeepLink";
+import type { ProductionDeepLinkTarget } from "../shared/contracts/deepLink";
+import { resolveProductionDeepLink } from "./productionDeepLink";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { logError, logInfo, logWarn } from "../logging/logger";
 
@@ -19,6 +21,8 @@ type InstallArgs = {
   isMcpStdio: boolean;
   allowE2eMultiInstance: boolean;
   hasSingleInstanceLock: boolean;
+  /** Initial process argv for cold-start deep links on Windows/Linux (injectable for tests). */
+  argv?: readonly string[];
   /** Optional diagnostic sink for startup failures (kept injectable for tests). */
   log?: (message: string) => void;
 };
@@ -27,20 +31,16 @@ export function installProductionRunDesktopLifecycle(args: InstallArgs): {
   ensureArtifactPreviewSecret: () => void;
   flushPendingProductionDeepLink: () => void;
 } {
-  let pendingProductionDeepLink: string | null = null;
+  let pendingProductionDeepLink: string | null =
+    !args.isMcpStdio && args.hasSingleInstanceLock
+      ? findDeepLinkArg(args.argv ?? process.argv)
+      : null;
 
-  function deliverProductionDeepLink(target: ProductionDeepLinkTarget): void {
-    // 叫回只发意图（主窗主人决定建、等还是亮）；主窗不在或在建时先记下，就绪后冲刷（只投递一次）。
+  function deliverProductionDeepLink(target: ProductionDeepLinkTarget, rawUrl: string): void {
+    // 叫回只发意图（主窗主人决定建、等还是亮）；主窗不在或在建时保留原始深链，就绪后经同一解析入口冲刷一次。
     revealMainWindow("deep-link");
     if (!sendToMainWindow("nomi:production-deep-link", target)) {
-      // 按目标形状重建（工程级/节点级/Run 级三种，见 ProductionDeepLinkTarget）——
-      // 旧版无条件拼 /run/{runId}，工程级目标会拼出 /run/undefined 这种再也解析不回来的链接。
-      const project = encodeURIComponent(target.projectId);
-      pendingProductionDeepLink = target.runId
-        ? `nomi://project/${project}/run/${encodeURIComponent(target.runId)}${target.artifactId ? `?artifact=${encodeURIComponent(target.artifactId)}` : ""}`
-        : target.nodeId
-          ? `nomi://project/${project}/node/${encodeURIComponent(target.nodeId)}`
-          : `nomi://project/${project}`;
+      pendingProductionDeepLink = rawUrl;
     }
   }
 
@@ -51,7 +51,7 @@ export function installProductionRunDesktopLifecycle(args: InstallArgs): {
     }
     try {
       const target = resolveProductionDeepLink(rawUrl, createProductionRunRepository());
-      deliverProductionDeepLink(target);
+      deliverProductionDeepLink(target, rawUrl);
     } catch (error) {
       logWarn("production-run", "invalid-deep-link-ignored", undefined, error);
     }
@@ -231,6 +231,7 @@ export function runDesktopLaunchGate(args: DesktopLaunchGateArgs): DesktopLaunch
     isMcpStdio: false,
     allowE2eMultiInstance: args.allowE2eMultiInstance,
     hasSingleInstanceLock,
+    argv: args.argv ?? process.argv,
   });
   return {
     kind: launchMode.kind,

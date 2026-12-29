@@ -14,16 +14,12 @@ import { readableToolName, readableToolSummary } from '../resident/residentToolD
 import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
 import { projectV4Intervention, useDeleteTargetSummary } from './agentPanelV4Intervention'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
-import {
-  hydrateModelCatalog,
-  notifyModelOptionsRefresh,
-} from '../../../config/modelCatalogCache'
 import { useCatalogStoreState } from '../../../config/useModelOptions'
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
-import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, labelForModel, reconcileAssistantModelPref } from '../assistantModelIdentity'
+import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, pausedAssistantTextModels, labelForModel, reconcileAssistantModelPref } from '../assistantModelIdentity'
 import { getAssistantModelPref, setAssistantModelPref } from '../assistantModelPref'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
@@ -130,7 +126,6 @@ export type AgentPanelV4Data = Readonly<{
   skills: readonly SkillListItemDto[]
   /** 技能 key → 界面上的名字（`skillLabelForKey`）。气泡、composer、恢复草稿行都读它，谁都不另存名字。 */
   skillLabel: (key: string) => string
-  reloadModels: () => void
   selectModel: (model: ModelCatalogModelDto) => void
 }>
 
@@ -150,8 +145,9 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   const spend = useAgentPanelSpendCard(snapshot.spend)
   const primaryPending = snapshot.active.pending
   const catalogState = useCatalogStoreState()
-  const { models, vendors, generationModels } = React.useMemo<{
+  const { models, pausedModels, vendors, generationModels } = React.useMemo<{
     models: readonly ModelCatalogModelDto[]
+    pausedModels: readonly ModelCatalogModelDto[]
     vendors: Readonly<Record<string, string>>
     generationModels: readonly ModelCatalogModelDto[]
   }>(() => {
@@ -168,12 +164,13 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
           return assertNever(catalogState)
       }
     })()
-    if (!snap) return { models: [], vendors: {}, generationModels: [] }
+    if (!snap) return { models: [], pausedModels: [], vendors: {}, generationModels: [] }
     const enabledModels = snap.models.filter((row) => row.enabled)
     const textRows = enabledModels.filter((row) => row.kind === 'text')
     const genRows = Object.freeze(enabledModels.filter((row) => row.kind === 'image' || row.kind === 'video'))
     return {
       models: filterUsableAssistantTextModels(textRows),
+      pausedModels: pausedAssistantTextModels(textRows),
       vendors: Object.fromEntries(snap.vendors.map((row) => [row.key, row.name])),
       generationModels: genRows,
     }
@@ -197,9 +194,9 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   }, [])
 
   const catalogReady = catalogState.status === 'ready' && catalogState.data.fullModelsLoaded
-  const reconcileStoredPref = React.useCallback((usable: readonly ModelCatalogModelDto[]) => {
+  const reconcileStoredPref = React.useCallback((usable: readonly ModelCatalogModelDto[], paused: readonly ModelCatalogModelDto[]) => {
     const currentPref = getAssistantModelPref()
-    const reconciled = reconcileAssistantModelPref(currentPref, usable)
+    const reconciled = reconcileAssistantModelPref(currentPref, usable, paused)
     if (reconciled.kind === 'clear') {
       // 目录里已经没有这个模型（也没有登记过的后继）：清掉偏好，别让钮上继续显示一个按不动的名字。
       if (currentPref !== null) setAssistantModelPref(null)
@@ -215,20 +212,15 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
 
   React.useEffect(() => {
     if (!catalogReady) return
-    reconcileStoredPref(models)
+    reconcileStoredPref(models, pausedModels)
     const onPrefChange = (): void => {
-      reconcileStoredPref(models)
+      reconcileStoredPref(models, pausedModels)
     }
     window.addEventListener('nomi:assistant-model-changed', onPrefChange)
     return () => {
       window.removeEventListener('nomi:assistant-model-changed', onPrefChange)
     }
-  }, [catalogReady, models, reconcileStoredPref])
-
-  const reloadModels = React.useCallback(() => {
-    notifyModelOptionsRefresh('all')
-    void hydrateModelCatalog({ force: true })
-  }, [])
+  }, [catalogReady, models, pausedModels, reconcileStoredPref])
 
   const reloadSkills = React.useCallback(() => {
     listWorkbenchSkills()
@@ -243,7 +235,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     return onSkillLibraryChanged(reloadSkills)
   }, [reloadSkills])
 
-  const selectedModel = models.find((model) => encodeModelIdentity(model) === selectedModelId)
+  const selectedModel = [...models, ...pausedModels].find((model) => encodeModelIdentity(model) === selectedModelId)
     ?? models.find((model) => model.vendorKey === snapshot.active.model?.provider
       && (model.modelKey === snapshot.active.model.modelId || model.modelAlias === snapshot.active.model.modelId))
   const modelLabel = selectedModel
@@ -292,18 +284,19 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)) },
   [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
   useLogUnclassifiedProviderFailures(view.items)
+  const awaitingUser = Boolean(primaryPending || spend.pending || spend.slot)
   const flow = React.useMemo(() => {
     const items = [...view.items]
     const last = items.at(-1)
-    if (showsLaneWaitingRow(last, view, Boolean(primaryPending))) {
+    if (showsLaneWaitingRow(last, view, awaitingUser)) {
       // `streaming` = 用组件自带的秒表；固定的 identity 让「正在想」换成「正在重试」时还是同一行、秒数不归零。
       items.push({ kind: 'thinking', identity: 'lane-waiting', label: t('agentPanelV4.thinkingLabel'), meta: '', streaming: true, retry: view.retry })
     }
-    const next = collapseV4Flow(items, t, undefined, view.running)
+    const next = collapseV4Flow(items, t, undefined, view.running, awaitingUser)
     const shared = shareFlowItems(previousFlowRef.current, next)
     previousFlowRef.current = shared
     return shared
-  }, [view, primaryPending, t])
+  }, [view, awaitingUser, t])
   const [planState, setPlanState] = React.useState<{ forCallId: string | null; unchecked: ReadonlySet<string>; collapsed: boolean }>(
     { forCallId: null, unchecked: new Set(), collapsed: false },
   )
@@ -377,7 +370,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     thinking: snapshot.active.thinking,
     skills,
     skillLabel,
-    reloadModels,
     selectModel: (model) => {
       const value = encodeModelIdentity(model)
       setSelectedModelId(value)

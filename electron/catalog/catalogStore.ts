@@ -202,6 +202,10 @@ function writeCatalog(state: PersistedCatalogState, options?: { skipPreMigration
 }
 function commitCatalogChange(state: PersistedCatalogState): void {
   writeCatalog(state);
+  republishCatalog();
+}
+/** 盘上没变、可用性变了（停用名单换了一份）也算新的一版：按版本缓存的读者全部重算，界面收到新的一份。 */
+export function republishCatalog(): void {
   catalogReadCache = null;
   catalogSnapshotRevision += 1;
   lastSnapshotToken = null;
@@ -393,7 +397,9 @@ function applyVendorUpsert(
     createdAt: existing?.createdAt || t,
     updatedAt: t,
   });
-  state.vendors = [vendor, ...state.vendors.filter((item) => item.key !== key)];
+  state.vendors = existing
+    ? state.vendors.map((item) => (item.key === key ? vendor : item))
+    : [vendor, ...state.vendors];
   if (existing && previousScope !== normalizedConnectionScope(vendor)) invalidateVendorValidation(state, key);
   // Advance v11→v12 once no vendor still carries legacy plaintext network config
   // (mirrors the v8→v9 customConfig version bump on the explicit write boundary).
