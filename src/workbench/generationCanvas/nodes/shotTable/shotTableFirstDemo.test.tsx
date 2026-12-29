@@ -4,7 +4,18 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../../i18n'
+import { getDesktopBridge } from '../../../../desktop/bridge'
+import {
+  hydrateModelCatalogBucket,
+  notifyModelOptionsRefresh,
+  resetCatalogStoreForTests,
+  selectModelOptionsState,
+} from '../../../../config/modelCatalogCache'
+import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { seedShotTableCatalog } from './shotTableCatalog.testkit'
+import { lastDeconstructModelChoice } from './shotTableModelChoice'
 import { resetVideoSplitFirstDemoForTests, VIDEO_SPLIT_FIRST_DEMO_KEY } from '../../../onboarding/onboardingState'
+import { formatCreditValue } from '../../spend/sendCostFormat'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import {
   VIDEO_SPLIT_DEMO_COUNT,
@@ -19,19 +30,12 @@ import {
   resolveVisionPreclickEstimate,
   useVideoSplitFirstDemoStore,
 } from './shotTableFirstDemo'
+import { createDeconstructionShotTable } from './shotTableFacts'
 import { ShotTableFirstDemoStrip } from './ShotTableFirstDemoStrip'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => ({
-  visionChoice: {
-    options: [] as Array<Record<string, unknown>>,
-    eligibleOptions: [] as Array<Record<string, unknown>>,
-    stale: false,
-    noModel: true,
-    loading: false,
-    catalogError: null as string | null,
-  },
   filmstrip: { status: 'ready', url: 'nomi-local://cache/strip.jpg', tiles: 16, tileAspect: 9 / 16 } as Record<string, unknown>,
   openModelCatalog: vi.fn(),
   deconstructToShotTable: vi.fn(async (_nodeId: string, _project: unknown) => 'table-1'),
@@ -42,9 +46,6 @@ const mocks = vi.hoisted(() => ({
   reduceMotion: false,
 }))
 
-vi.mock('./deconstructLegChoice', () => ({
-  useDeconstructLegChoice: () => mocks.visionChoice,
-}))
 vi.mock('../../../../media/useFilmstrip', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../media/useFilmstrip')>()),
   useFilmstrip: () => mocks.filmstrip,
@@ -94,14 +95,7 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     workspaceHost.setAttribute('data-workspace-input-active', 'true')
     const canvasSurface = workspaceHost.appendChild(document.createElement('div'))
     canvasSurface.setAttribute('data-shortcut-surface', 'canvas')
-    mocks.visionChoice = {
-      options: [],
-      eligibleOptions: [],
-      stale: false,
-      noModel: true,
-      loading: false,
-      catalogError: null,
-    }
+    resetCatalogStoreForTests()
     mocks.filmstrip = { status: 'ready', url: 'nomi-local://cache/strip.jpg', tiles: 16, tileAspect: 9 / 16 }
     mocks.openModelCatalog.mockReset()
     mocks.deconstructToShotTable.mockReset()
@@ -116,6 +110,8 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
       await act(async () => root!.unmount())
       root = null
     }
+    resetCatalogStoreForTests()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
     document.body.innerHTML = ''
     resetVideoSplitFirstDemoForTests()
     resetVideoSplitFirstDemoStateForTests()
@@ -177,7 +173,8 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
   })
 
   it('DOM（没接读图模型）：9 格尾部渐隐 + 提问 + 「连接模型」只打开接入且绝不发拆解', async () => {
-    mocks.visionChoice = { options: [], eligibleOptions: [], stale: false, noModel: true, loading: false, catalogError: null }
+    seedShotTableCatalog(false)
+    expect(selectModelOptionsState('text').status).toBe('catalog_empty')
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => root!.render(
@@ -204,24 +201,57 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     expect(mocks.deconstructToShotTable).not.toHaveBeenCalled()
   })
 
+  it.each(['api_unreachable', 'incomplete', 'stale_kept', 'visionModel', 'transcribeModel'])(
+    '首次拆片：目录未证实或继承的模型已失效（%s），不误导去接入、不启动拆解',
+    async (scenario) => {
+      const inherited = scenario === 'visionModel' || scenario === 'transcribeModel'
+      if (scenario === 'api_unreachable' || scenario === 'stale_kept') {
+        // jsdom 没有桌面桥。让真实读取失败，只有刷新前确实见过的模型才会保留为旧行。
+        expect(getDesktopBridge()).toBeNull()
+        if (scenario === 'stale_kept') {
+          seedShotTableCatalog(true)
+          expect(selectModelOptionsState('text').status).toBe('ready')
+          notifyModelOptionsRefresh()
+        }
+        await hydrateModelCatalogBucket('text')
+      } else {
+        seedShotTableCatalog(inherited, scenario === 'incomplete')
+      }
+      expect(selectModelOptionsState('text').status).toBe(inherited ? 'ready' : scenario)
+      if (inherited) {
+        const prior = createDeconstructionShotTable('other-video', 'Other')
+        const retired = { vendorKey: 'relay', modelKey: 'retired' }
+        const source = { ...prior.source, [scenario]: retired }
+        useGenerationCanvasStore.getState().restoreSnapshot({
+          nodes: [sampleVideoNode, { ...sampleVideoNode, id: 'other-video' }, {
+            id: 'prior', kind: 'shot_table', title: 'Other', position: { x: 0, y: 0 },
+            meta: { shotTable: { ...prior, source } },
+          }],
+          edges: [], groups: [], selectedNodeIds: [sampleVideoNode.id],
+        })
+        expect(lastDeconstructModelChoice(useGenerationCanvasStore.getState().nodes)).toEqual({ [scenario]: retired })
+        expect(selectModelOptionsState('audio', 'transcribe').status).toBe('kind_empty')
+      }
+      root = createRoot(document.body.appendChild(document.createElement('div')))
+      await act(async () => root!.render(
+        <MantineProvider>
+          <ShotTableFirstDemoStrip node={sampleVideoNode}
+            demo={{ nodeId: sampleVideoNode.id, visibleCount: 9, settled: true }}
+            reportFeedback={() => {}} />
+        </MantineProvider>,
+      ))
+      const cta = document.querySelector<HTMLButtonElement>('[data-video-split-demo-cta]')
+      expect(cta?.dataset.videoSplitDemoCta).toBe('split')
+      await act(async () => { cta!.click() })
+      expect(mocks.openModelCatalog).not.toHaveBeenCalled()
+      expect(mocks.deconstructToShotTable).not.toHaveBeenCalled()
+      expect(cta!.disabled).toBe(true)
+    },
+  )
+
   it('DOM（已接读图模型）：展示「拆开」，仅点击后才经 withProjectAction 启动拆解', async () => {
-    const pricedVision = {
-      value: 'g',
-      label: 'Gemini 3.5 Flash',
-      vendor: 'apimart',
-      vendorName: 'APIMart',
-      modelKey: 'gemini-3.5-flash',
-      pricing: { enabled: true, cost: 0.03 },
-      meta: { supportsImageInput: true, textProtocol: 'google-generative-ai' },
-    }
-    mocks.visionChoice = {
-      options: [{ value: 'apimart::gemini-3.5-flash', label: 'Gemini 3.5 Flash · APIMart' }],
-      eligibleOptions: [pricedVision],
-      stale: false,
-      noModel: false,
-      loading: false,
-      catalogError: null,
-    }
+    seedShotTableCatalog(true)
+    expect(selectModelOptionsState('text').status).toBe('ready')
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
     await act(async () => root!.render(
@@ -238,6 +268,7 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     expect(cta).not.toBeNull()
     expect(cta!.disabled).toBe(false)
     expect(cta!.textContent).toContain(i18n.t('shotTable.firstDemo.split'))
+    expect(cta!.textContent).toContain(formatCreditValue(0.27, i18n.language))
     expect(mocks.deconstructToShotTable).not.toHaveBeenCalled()
 
     await act(async () => { cta!.click() })

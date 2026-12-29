@@ -99,6 +99,7 @@ describe('拆解栏：选的模型用不了时不悄悄换、不让拆', () => {
     catalog.error = null
     catalog.statusMessage = ''
     const loadingEmptyHtml = render({})
+    expect(primary(loadingEmptyHtml)).toMatch(/ disabled=""/)
     expect(loadingEmptyHtml).toContain(zhRuntime.modelCatalog.loading)
     expect(loadingEmptyHtml).not.toContain('未连接平台')
     const loadingChosenHtml = render({ visionModel: { vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' } })
@@ -109,6 +110,7 @@ describe('拆解栏：选的模型用不了时不悄悄换、不让拆', () => {
     catalog.error = new Error('ipc down')
     catalog.statusMessage = '模型目录加载失败：ipc down'
     const errorHtml = render({})
+    expect(primary(errorHtml)).toMatch(/ disabled=""/)
     expect(errorHtml).toContain(zhRuntime.modelCatalog.loadFailed)
     expect(errorHtml).not.toContain('未连接平台')
 

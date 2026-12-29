@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next'
 import type { NomiSelectOption } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
 import { useModelOptionsState, type ModelOptionsState } from '../../../../config/useModelOptions'
-import type { DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
+import { usePausedFeature } from '../../../../desktop/pausedFeatureStore'
+import { resolveVideoSplitPrimaryAction } from './shotTableFirstDemo'
+import type { DeconstructModelChoice } from './shotTableModelChoice'
 import { declaredImageInputSupport } from '../../../../../electron/shared/modelAvailability'
 import { CONNECT_VENDOR_OPTION_VALUE } from '../../../common/useDedupedModelSelect'
 
@@ -27,7 +29,9 @@ export type DeconstructLegChoice = {
 
 function readCatalogError(state: Partial<ModelOptionsState>, fallback: string): string | null {
   const hasFailure = state.status === 'api_unreachable'
-    || (Boolean(state.error || state.healthError) && state.status !== 'stale_kept')
+    || state.status === 'incomplete'
+    || state.status === 'stale_kept'
+    || Boolean(state.error || state.healthError)
   if (!hasFailure) return null
   return state.statusMessage || state.error?.message || state.healthError?.message || fallback
 }
@@ -35,26 +39,23 @@ function readCatalogError(state: Partial<ModelOptionsState>, fallback: string): 
 /** 一条腿的选项与状态；拆解栏与「拆片子第一次」共用同一份读图可用性真源。 */
 export function useDeconstructLegChoice(
   leg: DeconstructLeg,
-  table?: Pick<DeconstructionShotTableDocument, 'source'>,
+  table?: { source: DeconstructModelChoice },
 ): DeconstructLegChoice {
   const { t } = useTranslation()
-  const textState = useModelOptionsState('text') as Partial<ModelOptionsState>
-  const transcribeState = useModelOptionsState('audio', 'transcribe') as Partial<ModelOptionsState>
+  const activeState = useModelOptionsState(leg === 'vision' ? 'text' : 'audio', leg === 'vision' ? undefined : 'transcribe') as Partial<ModelOptionsState>
   const chosen = leg === 'vision' ? table?.source.visionModel : table?.source.transcribeModel
-  const activeState = leg === 'vision' ? textState : transcribeState
   const loading = activeState.loading === true || activeState.status === 'loading'
   const catalogError = loading ? null : readCatalogError(activeState, t('runtime.modelCatalog.loadFailed'))
   const settled = !loading && !catalogError
   return React.useMemo<DeconstructLegChoice>(() => {
-    const textOptions = textState.options ?? []
-    const transcribeOptions = transcribeState.options ?? []
+    const options = activeState.options ?? []
     const source = leg === 'vision'
-      ? textOptions.filter((option) => option.modelKey && declaredImageInputSupport({ modelKey: option.modelKey, modelAlias: option.modelAlias, meta: option.meta }) !== 'unsupported')
-      : transcribeOptions
+      ? options.filter((option) => option.modelKey && declaredImageInputSupport({ modelKey: option.modelKey, modelAlias: option.modelAlias, meta: option.meta }) !== 'unsupported')
+      : options
     const eligibleOptions = source.filter((option) => Boolean(option.vendor && option.modelKey))
     const rows: NomiSelectOption[] = eligibleOptions
       .map((option) => ({ value: identityOf(option), label: option.vendorName ? `${option.label} · ${option.vendorName}` : option.label }))
-    const noModel = settled && activeState.status !== 'stale_kept' && leg === 'vision' && rows.length === 0
+    const noModel = settled && leg === 'vision' && rows.length === 0
     // 选中的那个模型被停用 / 删了：只在目录已稳定且无读取失败时才判失效；加载中 / 失败时不误报并保留名字。
     const chosenId = chosen ? identityOf({ vendor: chosen.vendorKey, modelKey: chosen.modelKey }) : ''
     const chosenMissing = Boolean(chosen) && !rows.some((row) => row.value === chosenId)
@@ -72,5 +73,26 @@ export function useDeconstructLegChoice(
       return { options: rows, eligibleOptions, stale: false, noModel: false, loading, catalogError }
     }
     return { options: noModel && !chosen ? rows : [auto, ...rows], eligibleOptions, stale, noModel, loading, catalogError }
-  }, [activeState.status, catalogError, chosen, leg, loading, settled, t, textState.options, transcribeState.options])
+  }, [catalogError, chosen, leg, loading, settled, t, activeState.options])
+}
+
+/** 首次示范和拆解栏用同一份模型选择。改用云端只替代转写，不能绕过读图错误。 */
+export function useDeconstructActions(source: DeconstructModelChoice, sourceAvailable: boolean) {
+  const { t } = useTranslation()
+  const paused = usePausedFeature('deconstruct')
+  const vision = useDeconstructLegChoice('vision', { source })
+  const transcribe = useDeconstructLegChoice('transcribe', { source })
+  const selected = source.transcribeModel ? transcribe : undefined
+  const stale = vision.stale || transcribe.stale
+  const loading = vision.loading || Boolean(selected?.loading)
+  const unavailable = Boolean(vision.catalogError || selected?.catalogError)
+  const action = resolveVideoSplitPrimaryAction({
+    noModel: vision.noModel, loading, paused, sourceAvailable, stale: stale || unavailable,
+  })
+  const blockedReason = paused ? t('common.featurePaused') : action.kind === 'connect' ? undefined
+    : loading ? t('runtime.modelCatalog.loading')
+    : unavailable ? t('runtime.modelCatalog.loadFailed')
+    : stale ? t('shotTable.node.staleBlocked') : undefined
+  const cloudBlocked = paused || vision.loading || vision.stale || Boolean(vision.catalogError)
+  return { vision, action, paused, stale, blockedReason, cloudBlocked }
 }

@@ -1,10 +1,11 @@
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import { IconPlugConnected } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../../design'
 import { useModalEscapeHandler } from '../../../../design/modalInputLayer'
-import { usePausedFeature } from '../../../../desktop/pausedFeatureStore'
+import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { useFilmstrip } from '../../../../media/useFilmstrip'
 import { openApimartConnect } from '../../../../ui/onboarding/apimartConnectRoute'
 import { cn } from '../../../../utils/cn'
@@ -17,7 +18,8 @@ import { sendCostPrinted } from '../../spend/sendCostFormat'
 import { knownDurationOf } from '../extractVideoFrameToNode'
 import { useNodeAttachedPanel } from '../nodeAttachedPanel'
 import { readNodeMediaAspectRatio } from '../nodeSizing'
-import { useDeconstructLegChoice } from './deconstructLegChoice'
+import { useDeconstructActions } from './deconstructLegChoice'
+import { lastDeconstructModelChoice } from './shotTableModelChoice'
 import { deconstructToShotTable } from './factBridge'
 import {
   VIDEO_SPLIT_DEMO_COUNT,
@@ -25,7 +27,6 @@ import {
   computeFilmstripTileIndex,
   dismissVideoSplitFirstDemo,
   estimateDeconstructShotCount,
-  resolveVideoSplitPrimaryAction,
   resolveVisionPreclickEstimate,
   type VideoSplitFirstDemoView,
 } from './shotTableFirstDemo'
@@ -61,22 +62,17 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
   })
 
   const filmstrip = useFilmstrip(node.result?.url)
-  const visionChoice = useDeconstructLegChoice('vision')
-  const paused = usePausedFeature('deconstruct')
+  const tables = useGenerationCanvasStore(useShallow((state) => state.nodes.filter((card) => card.kind === 'shot_table')))
+  const source = React.useMemo(() => lastDeconstructModelChoice(tables), [tables])
+  const { action, vision, blockedReason } = useDeconstructActions(source, Boolean(node.result?.url))
   const durationSeconds = knownDurationOf(node)
   const shotCount = estimateDeconstructShotCount(durationSeconds)
   const tileAspect = clampedTileAspect(
     filmstrip?.status === 'ready' ? filmstrip.tileAspect : (readNodeMediaAspectRatio(node) ?? undefined),
   )
-  const action = resolveVideoSplitPrimaryAction({
-    noModel: visionChoice.noModel,
-    loading: visionChoice.loading,
-    paused,
-    sourceAvailable: Boolean(node.result?.url),
-  })
   const estimate = React.useMemo(
-    () => (action.kind === 'split' ? resolveVisionPreclickEstimate(visionChoice.eligibleOptions, undefined, shotCount) : { known: false as const }),
-    [action.kind, shotCount, visionChoice.eligibleOptions],
+    () => (action.kind === 'split' ? resolveVisionPreclickEstimate(vision.eligibleOptions, source.visionModel, shotCount) : { known: false as const }),
+    [action.kind, shotCount, source.visionModel, vision.eligibleOptions],
   )
   const priceText = estimate.known
     ? sendCostPrinted(
@@ -200,7 +196,7 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
             data-board="video-split-demo.cta"
             className="rounded-pill px-4"
             disabled={action.disabled}
-            title={paused ? t('common.featurePaused') : undefined}
+            title={blockedReason}
             onClick={handleSplit}
           >
             {priceText ? t('shotTable.firstDemo.splitWithPrice', { price: priceText }) : t('shotTable.firstDemo.split')}
