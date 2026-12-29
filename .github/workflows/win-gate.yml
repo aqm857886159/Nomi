@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: win-gate-${{ inputs.ref || github.ref }}
+  group: win-gate-${{ github.ref == 'refs/heads/test/check-installed-0252-windows' && github.ref || inputs.ref || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -38,6 +38,7 @@ env:
 
 jobs:
   win-walkthrough:
+    if: github.ref != 'refs/heads/test/check-installed-0252-windows' || inputs.ref != 'c1bcf9afdae206c65104268a9d6ccb3499bcf771'
     name: Windows Walkthrough
     runs-on: windows-2025
     timeout-minutes: 60
@@ -84,6 +85,7 @@ jobs:
           retention-days: 7
 
   win-package:
+    if: github.ref != 'refs/heads/test/check-installed-0252-windows' || inputs.ref != 'c1bcf9afdae206c65104268a9d6ccb3499bcf771'
     name: Windows NSIS Package
     runs-on: windows-2025
     timeout-minutes: 60
@@ -112,3 +114,181 @@ jobs:
           path: release/*.exe
           if-no-files-found: error
           retention-days: 7
+
+  installed-rc:
+    name: Exercise the unmodified Windows release candidate
+    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/check-installed-0252-windows' && inputs.ref == 'c1bcf9afdae206c65104268a9d6ccb3499bcf771'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      EXPECTED_HEAD: 'c1bcf9afdae206c65104268a9d6ccb3499bcf771'
+      RC_RUN: '52427885275'
+      ATTEMPT: '1'
+    steps:
+      - name: Check the run and original artifact identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_ARCH -cne 'X64') { throw 'Disposable hosted Windows required.' }
+          $env:PROOF = Join-Path $env:RUNNER_TEMP "nomi-evidence"
+          "PROOF=$env:PROOF" >> $env:GITHUB_ENV
+          $api = "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RC_RUN"
+          $run = gh api $api | ConvertFrom-Json
+          if ($LASTEXITCODE -or $run.head_sha -cne $env:EXPECTED_HEAD -or $run.head_branch -cne 'release/0.25.2' -or
+              $run.repository.full_name -cne $env:GITHUB_REPOSITORY -or $run.path -cne '.github/workflows/desktop-rc.yml' -or
+              $run.event -cne 'workflow_dispatch' -or $run.run_attempt -ne [int]$env:ATTEMPT -or
+              $run.status -cne 'completed' -or $run.conclusion -cne 'success') { throw 'Wrong or unfinished candidate.' }
+          $assets = gh api "$api/artifacts?per_page=100" | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw 'Artifact lookup failed.' }
+          $pinned = foreach ($name in 'rc-metadata','rc-windows','rc-macos') {
+            $asset = @($assets.artifacts | Where-Object { $_.name -ceq $name })
+            if ($asset.Count -ne 1 -or $asset[0].expired -or $asset[0].workflow_run.head_sha -cne $env:EXPECTED_HEAD -or
+                $asset[0].digest -cnotmatch '^sha256:[a-f0-9]{64}$') { throw "Unexpected artifact $name" }
+            $asset[0] | Select-Object id,name,digest
+          }
+          $null = New-Item -ItemType Directory -Path $env:PROOF
+          [ordered]@{ head=$run.head_sha; attempt=$run.run_attempt; run=$run.id; verifier=$env:GITHUB_SHA; artifacts=$pinned } |
+            ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM "$env:PROOF/origin.json"
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_HEAD }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-env
+        with:
+          package-manager-cache: 'false'
+      - name: Install the candidate's locked test dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify the test Electron installation before isolating the desktop sessions
+        run: pnpm run check:electron-install
+      - name: Compute the candidate stamp before introducing any test code
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:EXPECTED_HEAD -or (git status --porcelain)) { throw 'Unclean source.' }
+          $tree = node --input-type=module -e "import {sourceIdentity} from './scripts/package-build-stamp.mjs'; console.log(sourceIdentity(process.cwd()).tree)"
+          if ($LASTEXITCODE -or $tree -cnotmatch '^[0-9a-f]{40}$') { throw 'Build input identity failed.' }
+          "CHECKED_TREE=$tree" >> $env:GITHUB_ENV
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-metadata
+          path: ${{ runner.temp }}/candidate
+          run-id: ${{ env.RC_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-windows
+          path: ${{ runner.temp }}/candidate/artifacts/windows
+          run-id: ${{ env.RC_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-macos
+          path: ${{ runner.temp }}/candidate/artifacts/macos
+          run-id: ${{ env.RC_RUN }}
+          github-token: ${{ github.token }}
+      - name: Match all release files to the same successful run and attempt
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'candidate'
+          $params = @('validate-manifest','--repository',$env:GITHUB_REPOSITORY,'--tag','v0.25.2',
+             '--run-id',$env:RC_RUN,'--run-attempt',$env:ATTEMPT,'--sha',$env:EXPECTED_HEAD,
+             '--artifacts',"$dir/artifacts",'--manifest',"$dir/release-manifest.json")
+          $actual = node scripts/release-contract.mjs @params
+          if ($LASTEXITCODE -or $actual -cne $env:EXPECTED_HEAD) { throw 'Release artifact contract failed.' }
+          $manifest = Get-Content -LiteralPath "$dir/release-manifest.json" -Raw | ConvertFrom-Json
+          $match = @($manifest.artifacts | Where-Object { $_.name -ceq 'Nomi-win-x64.exe' })
+          if ($match.Count -ne 1 -or $match[0].sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing Windows digest.' }
+          "RC_INSTALLER_SHA256=$($match[0].sha256)" >> $env:GITHUB_ENV
+          Copy-Item -LiteralPath "$dir/release-manifest.json" -Destination $env:PROOF
+          $old = Join-Path $env:RUNNER_TEMP 'legacy-0251.exe'
+          Invoke-WebRequest -Uri 'https://github.com/aqm857886159/Nomi/releases/download/v0.25.1/Nomi-win-x64.exe' -OutFile $old
+          if ((Get-Item -LiteralPath $old).Length -ne 235458577 -or
+              (Get-FileHash -LiteralPath $old).Hash -ne 'a0b517070cbcc684ea574aec674d41c2a85717fd8e7481574e67d1842c58a683') { throw 'Unexpected legacy asset.' }
+      - name: Retrieve only the dispatch commit's test helpers
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: tests/installer/driver-checkout
+          persist-credentials: false
+          sparse-checkout: tests/installer
+      - name: Install once and compare the installed files with their payload
+        id: install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $drivers = Join-Path $PWD 'tests/installer/driver-checkout/tests/installer'
+          foreach ($part in 'installed-cards','installed-cards.mjs','installed-area.mjs','installed-upgrade.mjs','installed-upgrade-observer.cjs','verify-rc-install.ps1') {
+            $target = Join-Path 'tests/installer' $part
+            if (Test-Path -LiteralPath $target) { throw 'Refusing to replace a candidate file.' }
+            Copy-Item -LiteralPath (Join-Path $drivers $part) -Destination $target -Recurse
+          }
+          $stage = Join-Path $env:RUNNER_TEMP 'nomi-rc-install'
+          $exe = Join-Path $env:RUNNER_TEMP 'candidate/artifacts/windows/Nomi-win-x64.exe'
+          $old = Join-Path $env:RUNNER_TEMP 'legacy-0251.exe'
+          if ((Get-FileHash -LiteralPath $exe).Hash -ne $env:RC_INSTALLER_SHA256) { throw 'Candidate changed after verification.' }
+          & ./tests/installer/verify-rc-install.ps1 -Candidate $exe -LegacyInstaller $old -Stage $stage
+          $receipt = Get-Content -LiteralPath "$stage/receipt.json" -Raw | ConvertFrom-Json
+          if ($receipt.appVersion -cne '0.25.2' -or $receipt.legacyVersion -cne '0.25.1' -or $receipt.installationExitCode -ne 0) { throw 'Incomplete installation.' }
+          if ($receipt.installerSha256 -cne $env:RC_INSTALLER_SHA256) { throw 'Wrong installer in the receipt.' }
+          $receipt | Select-Object *Sha256,appVersion,legacyVersion,registryHive,displayVersion,installationExitCode |
+            ConvertTo-Json | Set-Content -Encoding utf8NoBOM "$env:PROOF/install.json"
+          "APP_FILE=$($receipt.app)" >> $env:GITHUB_ENV
+          "OLD_FILE=$($receipt.legacy)" >> $env:GITHUB_ENV
+      - name: Exercise region selection and retain the original in both languages
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: pwsh
+        run: node tests/installer/installed-area.mjs --repo "$PWD" --app "$env:APP_FILE" --stamp "$env:CHECKED_TREE" --out "$env:PROOF/area"
+      - name: Export both crops and undo an assistant edit in both languages
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: pwsh
+        run: node tests/installer/installed-cards.mjs --repo "$PWD" --app "$env:APP_FILE" --stamp "$env:CHECKED_TREE" --out "$env:PROOF/cards"
+      - name: Open an isolated project in the previous and installed versions
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: pwsh
+        run: node tests/installer/installed-upgrade.mjs --repo "$PWD" --app "$env:APP_FILE" --legacy "$env:OLD_FILE" --stamp "$env:CHECKED_TREE" --out "$env:PROOF/upgrade"
+      - name: Bind all three reports to the verified installation
+        shell: pwsh
+        run: |
+          $install = Get-Content -LiteralPath "$env:PROOF/install.json" -Raw | ConvertFrom-Json
+          $area = Get-Content -LiteralPath "$env:PROOF/area/captures.json" -Raw | ConvertFrom-Json
+          $cards = Get-Content -LiteralPath "$env:PROOF/cards/captures.json" -Raw | ConvertFrom-Json
+          $upgrade = Get-Content -LiteralPath "$env:PROOF/upgrade/receipt.json" -Raw | ConvertFrom-Json
+          foreach ($record in $area,$cards) {
+            if ($record.source -cne $env:EXPECTED_HEAD -or $record.stamp.tree -cne $env:CHECKED_TREE -or
+                $record.appExeSha256 -cne $install.appExeSha256 -or $record.appAsarSha256 -cne $install.appAsarSha256 -or
+                $record.appVersion -cne $install.appVersion) { throw 'Unexpected card provenance.' }
+          }
+          if ($area.takes.Count -ne 2 -or $cards.takes.Count -ne 4 -or $upgrade.machineChecksPassed -ne $true -or
+              $upgrade.stamp.tree -cne $env:CHECKED_TREE -or $upgrade.installerSha256 -cne $install.installerSha256 -or
+              $upgrade.binaries.candidate.exe -cne $install.appExeSha256 -or $upgrade.binaries.candidate.asar -cne $install.appAsarSha256 -or
+              $upgrade.binaries.legacy.exe -cne $install.legacyExeSha256 -or $upgrade.binaries.legacy.asar -cne $install.legacyAsarSha256) {
+            throw 'Unexpected walkthrough or previous version.'
+          }
+          [ordered]@{ head=$env:EXPECTED_HEAD; tree=$env:CHECKED_TREE; run=$env:RC_RUN; installerSha256=$install.installerSha256
+            version=$install.appVersion; images=($area.takes + $cards.takes); machineChecksPassed=$true; manualReviewRequired=$true } |
+            ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8NoBOM "$env:PROOF/summary.json"
+      - name: Upload only synthetic media and bounded receipts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-0252-${{ env.RC_RUN }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/nomi-evidence/*.json
+            ${{ runner.temp }}/nomi-evidence/cards/captures.json
+            ${{ runner.temp }}/nomi-evidence/cards/*/receipt.json
+            ${{ runner.temp }}/nomi-evidence/cards/*/*.webp
+            ${{ runner.temp }}/nomi-evidence/cards/*/*.png
+            ${{ runner.temp }}/nomi-evidence/cards/*/*.mp4
+            ${{ runner.temp }}/nomi-evidence/area/captures.json
+            ${{ runner.temp }}/nomi-evidence/area/*/receipt.json
+            ${{ runner.temp }}/nomi-evidence/area/*/*.webp
+            ${{ runner.temp }}/nomi-evidence/area/*/*.png
+            ${{ runner.temp }}/nomi-evidence/upgrade/receipt.json
+            ${{ runner.temp }}/nomi-evidence/upgrade/*.png
