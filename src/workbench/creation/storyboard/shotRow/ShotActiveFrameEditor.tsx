@@ -64,7 +64,7 @@ type Props = {
 
 function resolveActiveFrameModel(
   plan: ReturnType<typeof frameImagePlanFromSource> | null,
-  defaultImageModel: PlanModelChoice | undefined,
+  defaultImageModel: Props['defaultImageModel'],
   imageModelOptions: readonly ModelOption[],
   orderedVendorKeys: readonly string[],
 ) {
