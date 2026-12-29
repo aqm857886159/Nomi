@@ -4,7 +4,7 @@ import { resolveAutoGenerationModel, type ResolvedAutoGenerationModel } from '..
 import type { ModelOption } from '../../../config/models'
 import type { GenerationDefaultMediaKind } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import type { GenerationModelDefaultMap } from '../model/generationModelDefaults'
+import { getStarterVideoResolution, type GenerationModelDefaultMap } from '../model/generationModelDefaults'
 import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { applyPickedNodeModel } from './buildNodeModelChangePatch'
@@ -25,6 +25,7 @@ export function computeNodeAutoModel(
   mediaKind: GenerationDefaultMediaKind | null,
   modelOptions: readonly ModelOption[],
   orderedVendorKeys: readonly string[],
+  parameters: Record<string, unknown>,
 ): ResolvedAutoGenerationModel | null {
   if (!mediaKind) return null
   return resolveAutoGenerationModel({
@@ -32,6 +33,8 @@ export function computeNodeAutoModel(
     options: modelOptions,
     orderedVendorKeys,
     isAiling: isModelRecentlyAiling,
+    starter: getStarterVideoResolution(),
+    parameters,
   })
 }
 
@@ -87,7 +90,7 @@ export function resolveNodeAutoModelPicker({
     const { nodes, edges } = useGenerationCanvasStore.getState()
     const currentNode = latestNode(node.id) || node
     if (!value) {
-      const target = autoModelResolved ?? computeNodeAutoModel(mediaKind, modelOptions, orderedVendorKeys)
+      const target = autoModelResolved ?? computeNodeAutoModel(mediaKind, modelOptions, orderedVendorKeys, currentNode.meta ?? {})
       if (target) {
         applyPickedNodeModel(
           {
@@ -98,6 +101,7 @@ export function resolveNodeAutoModelPicker({
             value: target.option.value,
             vendor: target.vendorKey,
             modelAuto: true,
+            starter: target.starter,
           },
           updateNode,
         )

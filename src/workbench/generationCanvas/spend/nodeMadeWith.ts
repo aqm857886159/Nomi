@@ -1,3 +1,4 @@
+import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import { dedupeModelOptions, providerConnectionSuffixes } from '../../../config/modelIdentity'
 import { preloadModelOptions } from '../../../config/useModelOptions'
@@ -16,6 +17,26 @@ import { savedModelName } from '../nodes/retiredModelChip'
 /** 这一份拿什么做：模型一格，画幅 / 清晰度 / 时长一格（声音、文字、3D 没有后一格）。 */
 export type MadeWith = Readonly<{ model: string; params: string }>
 
+const pickedNames = new WeakMap<readonly ModelOption[], Map<string, string>>()
+
+/**
+ * 节点选好的模型叫什么：模型菜单里那一行的名字，连它停着的那一档（「Seedance 2.0 Mini」，标准那一档只写模型名）。
+ * 目录里一行可以有几档，各档的价和画质都不一样，只写那一行的名字就说错了要发的是哪个。
+ * 同一份选项、同一档只算一次（列表里几百个节点都问它）。
+ */
+export function pickedModelName(options: readonly ModelOption[], option: ModelOption, meta: Record<string, unknown>): string {
+  const archetype = resolveArchetypeForOption(option, { variantId: archetypeChoiceInMeta(meta).variantId, modelId: option.modelKey })
+  const variantId = archetype ? currentArchetypeVariant(archetype, meta)?.id : undefined
+  const names = pickedNames.get(options) ?? new Map<string, string>()
+  pickedNames.set(options, names)
+  const key = [i18n.language, option.vendor, option.value, variantId].join('\n')
+  const known = names.get(key)
+  if (known !== undefined) return known
+  const name = modelOptionDisplayLabel(options, option, variantId)
+  names.set(key, name)
+  return name
+}
+
 /**
  * 付费确认卡上写「拿什么做」的唯一造法。名字和参数都问创作者在节点上看到的那一份：模型问模型菜单里那一行（连档位，
  * 「Seedance 2.0 Mini」），参数和参数钮上那一句同一个造法（「9:16 · 480p · 5s」，没点过的写真会用的那一档）。
@@ -30,8 +51,7 @@ export async function nodeMadeWith(node: GenerationCanvasNode, graph: ComposerGr
   const options = await preloadModelOptions(getGenerationNodeCatalogKind(node.kind), 'any-published').catch(() => [])
   const option = findModelOptionByIdentifier(options, modelKey, vendorKey)
   if (!option) return { model: savedModelName(vendorKey, modelKey), params: '' }
-  const archetype = resolveArchetypeForOption(option, { variantId: archetypeChoiceInMeta(meta).variantId, modelId: option.modelKey })
-  const name = modelOptionDisplayLabel(options, option, archetype ? currentArchetypeVariant(archetype, meta)?.id : undefined)
+  const name = pickedModelName(options, option, meta)
   const providers = dedupeModelOptions(options).find((model) => model.providers.some((provider) => provider.option === option))?.providers ?? []
   const provider = providers.length > 1 ? providers.find((candidate) => candidate.option === option) : undefined
   const isImageLike = kind === 'image'

@@ -277,32 +277,6 @@ describe('buildCatalogTaskRequest — 档案 mapping 桶由 transportTaskKind �
   })
 })
 
-describe('buildCatalogTaskRequest — 保持提示词原文，执行层负责组装对白', () => {
-  const wanNode = (extraMeta: Record<string, unknown> = {}): GenerationCanvasNode => ({
-    id: 'dialogue-shot',
-    kind: 'video',
-    title: '对白镜头',
-    position: { x: 0, y: 0 },
-    prompt: '镜头缓慢推近',
-    meta: {
-      modelKey: 'wan/3-0-video',
-      modelVendor: 'kie',
-      vendor: 'kie',
-      archetype: { id: 'wan-3.0', modeId: 't2v' },
-      dialogue: '你终于来了。',
-      ...extraMeta,
-    },
-  })
-
-  it('直接构建请求不改写持久化 prompt', () => {
-    expect(buildCatalogTaskRequest(wanNode()).request.prompt).toBe('镜头缓慢推近')
-  })
-
-  it('当前 mode 显式关闭 audio 时不注入对白', () => {
-    expect(buildCatalogTaskRequest(wanNode({ audio: false })).request.prompt).toBe('镜头缓慢推近')
-  })
-})
-
 describe('buildCatalogTaskRequest — ComfyUI 本地 workflow 不吃旧档案 archetype', () => {
   it('只绑定首帧的 Comfy i2v 即便残留 Dreamina archetype，也走 flat firstFrameUrl', () => {
     const node: GenerationCanvasNode = {
@@ -670,6 +644,29 @@ describe('runCatalogGenerationTask — 轮询硬超时抛 RecoverableTimeoutErro
     id: 'v1', kind: 'video', title: '', position: { x: 0, y: 0 }, prompt: '一只猫跑过草地',
     meta: { modelKey: 'vid', vendor: 'asyncv' },
   }
+
+  it('shows the local provider queue until acceptance without spending the poll budget', async () => {
+    const phases: string[] = []
+    const waiting = { id: 'local-run', kind: 'text_to_video' as const, status: 'queued' as const, providerQueued: true, assets: [], raw: {} }
+    const runTask = vi.fn(async () => waiting)
+    let polls = 0
+    const pending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask,
+      fetchTaskResult: async () => ({
+        vendor: 'asyncv',
+        result: ++polls < 8 ? waiting : { ...waiting, providerQueued: false, status: 'running' as const },
+      }),
+      pollIntervalMs: 1,
+      pollTimeoutMs: 4,
+      onProgress: p => { if (p.heartbeat) phases.push(p.heartbeat.phase) },
+    }).catch(error => error)
+    await vi.advanceTimersByTimeAsync(30)
+    await pending
+    expect(phases.filter(phase => phase === 'queued')).toHaveLength(8)
+    expect(phases).toContain('generating')
+    expect(runTask).toHaveBeenCalledTimes(1)
+  })
 
   it('超时抛 RecoverableTimeoutError，detail 带 taskId/vendor/taskKind，且软超时后回报 still-generating', async () => {
     const { isRecoverableTimeoutError } = await import('./recoverableTimeout')

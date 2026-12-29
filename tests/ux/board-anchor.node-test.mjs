@@ -21,7 +21,7 @@ function locator(root) {
   }
 }
 
-const refundCopy = uiText('zh-CN', 'onboardingProviders.apimartConnect.fineprint.refundHeading')
+const refundCopy = uiText('zh-CN', 'onboardingProviders.apimartConnect.steps.topup.refund')
 const offer = (copy) => `<span data-board="refund" style="padding:10px">${copy}</span>`
 const frames = [
   ['Main', 'zh-CN', 'light', refundCopy],

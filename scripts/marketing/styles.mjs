@@ -233,6 +233,8 @@ const homeCss = `
 .flow-shot img { width: 100%; height: auto; }
 .more-link { display: inline-block; margin-top: 24px; font-size: 15px; color: var(--accent); text-decoration: none; }
 .more-link:hover { text-decoration: underline; }
+.more-links { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 24px; }
+.more-links .more-link { margin-top: 0; }
 .link-row { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
 .link-row .button { font-size: 15px; padding: 11px 20px; }
 .qr-row { display: grid; grid-template-columns: repeat(2, minmax(0, 208px)); gap: 16px; width: 100%; max-width: 432px; min-width: 0; }

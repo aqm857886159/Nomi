@@ -50,6 +50,9 @@ import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
 import { dispatchTranscriptRead, executeTranscriptReadCapability } from "../capabilityCore/transcriptReadTransportAdapters";
 import { listenToProjectAsset, resetTranscriptListeningForTests } from "./transcriptListening";
 import { resetTranscriptCacheForTests } from "./understanding";
+import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
+import { adoptPausedList } from "../update/pausedFeatures";
+import { desktopT } from "../desktopStrings";
 
 const HEARD = { start: 1, end: 2.5, text: "先听一遍素材。", words: [{ start: 1, end: 1.6, text: "先听" }, { start: 1.6, end: 2.5, text: "一遍素材。" }] };
 
@@ -132,6 +135,30 @@ describe("reading an unlistened asset listens to it", () => {
     expect(state.asr).toBe(0);
     await expect(readAs(projectId, { allowDownload: true })).resolves.toMatchObject({ status: "complete" });
     expect(state.asr).toBe(1);
+  });
+
+  it("while listening is paused: starts nothing and hands the assistant the creator's sentence; a run already going still lands", async () => {
+    const { projectId } = setup();
+    const pause = (on: boolean) => adoptPausedList({ ...NOTHING_PAUSED, pausedFeatures: on ? ["listen"] : [] }, Date.now());
+    try {
+      pause(true);
+      const asked = await read(projectId);
+      expect(asked).toMatchObject({ status: "untranscribed" });
+      expect((asked as { note?: string }).note).toContain(desktopT("feature.paused"));
+      expect((asked as { note?: string }).note).toContain("do not claim there is no speech");
+      expect(state.asr).toBe(0);
+
+      pause(false);
+      let release!: () => void;
+      state.gate = new Promise<void>((resolve) => { release = resolve; });
+      expect((await listenToProjectAsset({ projectId, waitMs: 20 })).state).toBe("listening");
+      pause(true);
+      release();
+      await expect(listenToProjectAsset({ projectId })).resolves.toEqual({ state: "heard", segments: [HEARD] });
+      await expect(read(projectId)).resolves.toMatchObject({ status: "complete" });
+    } finally {
+      adoptPausedList(NOTHING_PAUSED, Date.now());
+    }
   });
 
   it("says what went wrong and listens again next time", async () => {

@@ -11,6 +11,7 @@
 // D2 付费卡的两条（卡上指向元素 ↔ 画布节点）用同一台本机假 Agent：起草器和走查是同一个（_spendCardWalk.createPresenter），
 // 卡摆出来就一直开着——没人按「生成」，零花费。
 import { buildVideoPresentationProbeScript, summarizeVideoProbeResult } from './previewCutOracle.mjs'
+import { FIRST_FILM_SCENARIOS, firstFilm } from './firstFilm.mjs'
 import { timelineTrimHistory } from './timelineTrimHistory.mjs'
 import { seedLongTimeline, TIMELINE_LONG_SCENARIOS, timelineLong } from './timelineLong.mjs'
 import { generationIdle, prepareGenerationIdle } from './generationIdleScenario.mjs'
@@ -59,7 +60,7 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'library-prompt-search',
   'pointer-hover-focus',
   'spend-card-node-edit-refresh',
-  'spend-rows-expand-hover-40',
+  'spend-rows-hover-40',
   'chat-send-visible-10',
   'chat-send-visible',
   'chat-send-visible-50-tools',
@@ -69,6 +70,7 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'window-narrow-drag',
   'topbar-yield-resize',
   'onboarding-connect-open',
+  ...FIRST_FILM_SCENARIOS,
 ])
 
 const sleep = (page, ms) => page.waitForTimeout(ms)
@@ -90,7 +92,7 @@ const REWRITE_DOCUMENT_PARAGRAPHS = 2000
 const REWRITE_SELECTED_PARAGRAPHS = 180
 const STREAM_TEXT = '镜头缓缓推进，雨夜的街道上霓虹倒映在积水里，主角撑伞穿过人群。'.repeat(40)
 // D2 付费卡：最坏规模一张卡 12 个指向元素（组指向 5 个起折叠，展开后全露）。
-const SPEND_CARD_SCENARIOS = new Set(['pointer-hover-focus', 'spend-card-node-edit-refresh', 'spend-rows-expand-hover-40'])
+const SPEND_CARD_SCENARIOS = new Set(['pointer-hover-focus', 'spend-card-node-edit-refresh', 'spend-rows-hover-40'])
 const SPEND_CARD_SHOTS = 12
 // 付费确认拆开（设计卡 docs/plan/2026-11-15-spend-ask-split.md ★7）：宿主一次出价的上限 40 镜（generationPlanSchemas 的 .max(40)）。
 const SPEND_ROWS_MAX_SHOTS = 40
@@ -389,12 +391,13 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (scenario === 'library-prompt-search') return librarySearch(page, ctx)
   if (scenario === 'pointer-hover-focus') return pointerHoverFocus(page, ctx)
   if (scenario === 'spend-card-node-edit-refresh') return spendCardNodeEditRefresh(page, ctx)
-  if (scenario === 'spend-rows-expand-hover-40') return spendRowsExpandHover(page, ctx)
+  if (scenario === 'spend-rows-hover-40') return spendRowsHover(page, ctx)
   if (scenario.startsWith('chat-send-visible')) return chatSendVisible(page, ctx)
   if (scenario.startsWith('chat-scroll-500')) return chatScroll(page, ctx, CHAT_SCENARIOS[scenario])
   if (scenario === 'window-narrow-drag') return windowNarrowDrag(page, ctx)
   if (scenario === 'topbar-yield-resize') return topbarYieldResize(page, ctx)
   if (scenario === 'onboarding-connect-open') return onboardingConnectOpen(page, ctx)
+  if (FIRST_FILM_SCENARIOS.includes(scenario)) return firstFilm(page, scenario, ctx)
   throw new Error(`未知工作台场景 ${scenario}`)
 }
 
@@ -1638,7 +1641,7 @@ async function libraryScroll(page, ctx) {
 
 /**
  * 卡（每个 App 一次，不计时；落在预热那一次采样里）：本机假 Agent 起草 12 镜文生视频、`generate` 把它们摆上卡
- * （和走查同一个起草器），组指向先展开（5 个起折叠，最后一格盖「还有 N 个」，点它是展开不是定位）。
+ * （和走查同一个起草器），对话里一行一个、全摊开。
  * 起草多出 12 个节点：重新「适应视图」。200 + 12 个节点在最小缩放（0.2）下装不满视口（适应视图只挂得上约 170 个），
  * 卡上那几镜的节点不一定都挂着——要节点在画布上看得见的那一步（悬停亮）只在挂着的那几镜里轮换。
  */
@@ -1654,7 +1657,6 @@ async function ensureSpendCard(page, ctx) {
       title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`,
     })),
   })
-  await kit.unfoldPointers(card, '性能场景')
   const ids = await kit.offerRows(card).locator(kit.POINTER).evaluateAll((elements) => elements.map((element) => element.getAttribute('data-node-pointer-id')))
   await canvasFitViewButton(page).click()
   await sleep(page, 1200)
@@ -1772,7 +1774,7 @@ const ASPECT_PARAMETER_KEYS = ['aspect_ratio', 'size', 'ratio', 'image_size']
 /**
  * 节点上改参数 → 卡上这一镜自己那一行跟着变（D2：卡从节点现算，不留第二份）。最坏规模同上（200 个节点 + 12 镜的卡），
  * 每次采样固定在卡上第一镜：点它（画布对焦、生成框为它打开）→ 点生成框的参数摘要开面板（这几步不计时）→ 点比例那一样里
- * 当前没选中的第一个选项（每次采样都把它换到另一个值，所以一定有变化），到对话里那一组中这一镜那一行的第二行换了字再过两帧（responseMs）。
+ * 当前没选中的第一个选项（每次采样都把它换到另一个值，所以一定有变化），到对话里那一组中这一镜那一行行尾的参数换了字再过两帧（responseMs）。
  * 不再等确认条上的共同参数那一行：改过一次之后比例不再是共同项，换别的镜它就不会变（2026-11-15 付费确认拆开之后第 1 到 5 次全部超时）。
  */
 async function spendCardNodeEditRefresh(page, ctx) {
@@ -1801,13 +1803,13 @@ async function spendCardNodeEditRefresh(page, ctx) {
     await page.keyboard.press('Escape')
     return { skipped: `参数面板里没有可换的比例选项（面板里的控件：${controls.join('、') || '无'}）` }
   }
-  // 这一镜那一行的第二行从节点现算：改了它的比例，那一行就换字（改回去时第二行消失，也是换字）。
+  // 这一镜那一行行尾的参数从节点现算：改了它的比例，那一行就换字（改回去时那一小段消失，也是换字）。
   const rows = kit.OFFER_ROWS
-  const rowDetail = () => page.evaluate(({ rowsSelector, id }) => {
+  const rowNote = () => page.evaluate(({ rowsSelector, id }) => {
     const row = document.querySelector(`${rowsSelector} [data-node-pointer-id="${CSS.escape(id)}"]`)
-    return row?.querySelector('[data-node-pointer-detail]')?.textContent?.trim() ?? null
+    return row?.querySelector('[data-line-note]')?.textContent?.trim() ?? null
   }, { rowsSelector: rows, id: nodeId })
-  const before = await rowDetail()
+  const before = await rowNote()
   await option.scrollIntoViewIfNeeded()
   await armResponse(page, { predicate: 'spendShotRowChanged', arg: { rows, nodeId, before: before ?? '' }, timeoutMs: 5000 })
   await ctx.startWindow(page)
@@ -1815,7 +1817,7 @@ async function spendCardNodeEditRefresh(page, ctx) {
   const changed = await takeOrSkip(page, ctx, `改了节点上的「${key}」，卡上这一镜那一行没变`)
   if (changed.skipped) return changed
   const raw = await ctx.stopWindow(page)
-  const after = await rowDetail()
+  const after = await rowNote()
   // 收尾：面板收起、生成框收起，下一次采样从「无选中 + 适应视图」开始。
   await page.keyboard.press('Escape')
   await sleep(page, 200)
@@ -1832,13 +1834,10 @@ async function spendCardNodeEditRefresh(page, ctx) {
 
 /**
  * 付费确认拆开（设计卡 docs/plan/2026-11-15-spend-ask-split.md ★7）：最坏规模 200 个有图节点 + 一次出价 40 镜。
- * 每次采样都是一份新出价（不计时）：上一份还开着就按「取消」收掉，再让 Agent 起草 40 镜、摆上确认条——对话里新那一组是折起的
- *   （露 4 行 +「还有 36 个镜头」）。面板收成小球时仍挂在 DOM 里，收起再打开不会让那一组回到折起，所以只能每次出新的。
+ * 每次采样都是一份新出价（不计时）：上一份还开着就按「取消」收掉，再让 Agent 起草 40 镜、摆上确认条——对话里新那一组 40 行全摊开。
  *   「取消」不删节点（09-21 Q3），所以收掉之后把上一份那 40 个节点从画布 store 删掉，每次采样的画布都是 200 + 40 个节点
  *   （不删的话节点越积越多，适应视图缩到远景，节点外壳不挂，悬停量不到）。
- *   ① 点「还有 36 个镜头」→ 40 行全画出来（expandResponseMs）；
- *   ② 鼠标停到最后一行 → 画布上那个节点外壳亮（hoverResponseMs；节点没挂在画布上就换一行往前找挂着的）。
- * 主数取 ①② 里慢的那一下；长任务按整个窗口数。
+ *   鼠标停到最后一行 → 画布上那个节点外壳亮（节点没挂在画布上就换一行往前找挂着的）；长任务按整个窗口数。
  */
 async function freshSpendRows(page, ctx) {
   const kit = await import('../../ux/_spendCardWalk.mjs')
@@ -1868,31 +1867,23 @@ async function freshSpendRows(page, ctx) {
   return ctx.state.spendRows
 }
 
-async function spendRowsExpandHover(page, ctx) {
+async function spendRowsHover(page, ctx) {
   const { kit } = await freshSpendRows(page, ctx)
   const rows = kit.offerRows(page)
-  const more = rows.locator('[data-node-pointer-more]').first()
-  if (!(await more.count())) return { skipped: '新出的 40 镜那一组没有折起（没有「还有 N 个镜头」可点）' }
-  const hidden = Number(await more.getAttribute('data-node-pointer-more'))
-  const total = (await rows.locator(kit.POINTER).count()) + hidden
+  const total = await rows.locator(kit.POINTER).count()
   if (total < SPEND_ROWS_MAX_SHOTS) return { skipped: `那一组只有 ${total} 镜（要 ${SPEND_ROWS_MAX_SHOTS} 镜）` }
   await page.mouse.move(2, 2)
   await sleep(page, 300)
-  await more.scrollIntoViewIfNeeded()
-  await ctx.startWindow(page)
-  await armResponse(page, { predicate: 'offerRowsShown', arg: total, timeoutMs: 5000 })
-  await more.click()
-  const expand = await takeOrSkip(page, ctx, `点「还有 ${hidden} 个镜头」之后 ${total} 行没全画出来`)
-  if (expand.skipped) return expand
   const ids = await rows.locator(kit.POINTER).evaluateAll((elements) => elements.map((element) => element.getAttribute('data-node-pointer-id')))
   ctx.state.spendRows.ids = ids
   const mounted = await mountedShotIds(page, ids)
   const nodeId = mounted.at(-1)
-  if (!nodeId) { await ctx.stopWindow(page); return { skipped: '40 镜的节点一个都没挂在画布上' } }
+  if (!nodeId) return { skipped: '40 镜的节点一个都没挂在画布上' }
   const row = rows.locator(kit.pointerOf(nodeId)).first()
   await row.scrollIntoViewIfNeeded()
   const box = await row.boundingBox()
-  if (!box) { await ctx.stopWindow(page); return { skipped: `第 ${nodeId} 那一行量不到位置` } }
+  if (!box) return { skipped: `第 ${nodeId} 那一行量不到位置` }
+  await ctx.startWindow(page)
   await armResponse(page, { trigger: 'pointerover', predicate: 'pointerNodeLit', arg: nodeId, timeoutMs: 5000 })
   await page.mouse.move(Math.round(box.x + box.width / 3), Math.round(box.y + box.height / 2))
   const hover = await takeOrSkip(page, ctx, '悬停那一行之后画布节点没亮')
@@ -1903,12 +1894,10 @@ async function spendRowsExpandHover(page, ctx) {
   const order = ids.indexOf(nodeId) + 1
   return {
     raw,
-    responseMs: Math.max(expand.response.ms, hover.response.ms),
-    expandResponseMs: expand.response.ms,
-    hoverResponseMs: hover.response.ms,
+    responseMs: hover.response.ms,
     storeWrites: hover.response.storeWrites,
     selected: 0,
-    path: `对话里那一组 ${total} 镜：点「还有 ${hidden} 个镜头」→ 全露；停在第 ${order} 行 → 节点亮（画布上挂着 ${mounted.length} 镜）`,
+    path: `对话里那一组 ${total} 镜全摊开：停在第 ${order} 行 → 节点亮（画布上挂着 ${mounted.length} 镜）`,
   }
 }
 

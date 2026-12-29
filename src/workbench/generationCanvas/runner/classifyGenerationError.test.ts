@@ -623,7 +623,7 @@ describe('每类错误都说得出「该干嘛」（2026-07-30 拍板：主按�
       'open-model-access',
     )
     expect(classifyGenerationError('Image generation is not enabled for this group').primary).toBe('open-model-access')
-    expect(classifyGenerationError('账户余额不足，请充值').primary).toBe('open-model-access')
+    expect(classifyGenerationError('账户余额不足，请充值').primary).toBe('top-up')
   })
 
   it('偶发失败仍给重试当主按钮（不是一刀切换模型）', () => {
@@ -652,7 +652,7 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
     'outbound-blocked-credential-origin': true, 'credential-redirect': true, server: true, input: true, 'request-rejected': true,
     'output-truncated': true, 'output-unreadable': true, 'submission-unknown': true, 'submission-not-sent': true, 'output-retrieval-failed': true, 'retrieval-incomplete': true, 'local-processing': true, unknown: true,
     'api-key-missing': true, 'model-not-published': true, 'reference-limit-exceeded': true, 'reference-unsendable': true, 'custom-script-failed': true, 'custom-script-stalled-local': true, 'custom-script-stalled': true,
-    'model-disabled': true, 'request-header-invalid': true, 'connector-invalid': true, 'network-not-ready': true,
+    'model-disabled': true, 'model-paused': true, 'request-header-invalid': true, 'connector-invalid': true, 'network-not-ready': true,
   }
 
   it('已下线、读不出来以外的每一类，次动作都和改表前的规则一样（主动作是重试 / 一键改对 → 换个模型；其余 → 重试）', () => {
@@ -663,11 +663,12 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
       // 结果未知：不给重试（可能重复提交），只指路去核对。
       // 已生成、取回失败 / 已提交、这次没取回：只指路「重新取回」，不给第二个动作（重试 = 再生成一份）。
       // 本机处理失败或应用网络设置未就绪：换模型无用，只留重试。
+      // 名单停住：原样重试还会停在这里，只给换个模型。
       // 脚本停不下来：先改脚本。可能已计费的一笔从节点上再发还会先问。
       // 参考超上限 / 发不出：得改这个节点自己的参考才能过，不给重试。去别处能修好的几类走默认（次按钮是重试）。
       if (kind === 'reference-limit-exceeded') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
       if (kind === 'reference-unsendable') { expect({ kind, secondary }).toEqual({ kind, secondary: 'edit-references' }); continue }
-      expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'network-not-ready' || kind === 'local-refusal' || kind === 'custom-script-stalled-local' || kind === 'custom-script-stalled' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
+      expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'network-not-ready' || kind === 'local-refusal' || kind === 'custom-script-stalled-local' || kind === 'custom-script-stalled' || kind === 'model-paused' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
     }
   })
 })
@@ -798,7 +799,7 @@ describe('无 query op：诚实失败文案要完整送到错误卡标题', () =
   it('上游原话里有真因时让真因赢——余额不足要给「去充值」而不是我们的通用文案', () => {
     const report = classifyGenerationError(NO_QUERY + desktopT('tasks.upstreamSaid', { detail: 'insufficient balance' }))
     expect(report.reason).toBe('余额不足')
-    expect(report.primary).toBe('open-model-access')
+    expect(report.primary).toBe('top-up')
   })
 })
 
@@ -1089,9 +1090,11 @@ describe('失败原因按上游自己的码与话归类（一张目录，没有�
       `Provider request rejected (invalid header) at agent-runtime-loopback POST http://127.0.0.1:59109/v1/images/generations: ${said}`))
     expect(report.kind).toBe('submission-not-sent')
     expect(report.reason).toBe(i18n.t('generationCommon.observability.error.submissionNotSent.reason'))
+    // 旧判据：
     // 原样重发多半还会被同一道守卫拦下：主动作不是红色「重试」，和服务商拒绝同一种动作（换模型为主，「仍要重试」作次动作）。
-    expect(report.primary).toBe('switch-model')
-    expect(report.secondary).toBe('retry')
+    // #80 守卫证实请求没出门，直接重试。服务商明确拒绝才把换模型放在前面。
+    expect(report.primary).toBe('retry')
+    expect(report.secondary).toBe('switch-model')
     expect(`${report.reason} ${report.hint}`).not.toContain(i18n.t('generationCommon.observability.error.requestRejected.reason'))
     expect(`${report.reason} ${report.hint}`).not.toContain(i18n.t('generationCommon.observability.error.input.reason'))
     // 我们自己的话不冒充「服务商原话」

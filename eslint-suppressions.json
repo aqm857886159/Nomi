@@ -112,11 +112,6 @@
       "count": 5
     }
   },
-  "electron/capabilityCore/appIntegrationCanvasShot.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/capabilityCore/dispatcher.ts": {
     "complexity": {
       "count": 1
@@ -1073,11 +1068,6 @@
     }
   },
   "src/workbench/ai/lane/laneViewModel.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/workbench/ai/pointer/NodePointer.tsx": {
     "complexity": {
       "count": 1
     }

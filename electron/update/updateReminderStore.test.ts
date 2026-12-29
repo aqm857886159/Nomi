@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { VersionNotes } from "../shared/updateReminder";
+import { EMPTY_UPDATE_MEMORY, type VersionNotes } from "../shared/updateReminder";
 import { openUpdateReminderStore } from "./updateReminderStore";
 
 let root = "";
@@ -71,7 +71,7 @@ describe("更新提醒的跨重启记忆", () => {
   it("文件损坏：本次按空记忆运行，不抛", () => {
     fs.writeFileSync(file, "{ not json", "utf8");
     const store = openUpdateReminderStore("0.23.0", file);
-    expect(store.memory()).toEqual({ dismissedBanners: [], updatedCard: null });
+    expect(store.memory()).toEqual(EMPTY_UPDATE_MEMORY);
   });
 
   it("已下载待安装的目标版本跨重启保留；当前版本到了目标版本就清掉", () => {

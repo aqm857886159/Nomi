@@ -6,7 +6,7 @@ import { toast } from '../../../ui/toast'
 import { logRendererCrash } from '../../../desktop/rendererLog'
 import { IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
 import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
-import { planRowTicked, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
+import { planRowTicked, selectTickedSpendPriceItems, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
 import { ProductionContractSummary } from './ProductionContractSummary'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
@@ -16,6 +16,7 @@ import { PlanRows } from '../../shared/PlanRows'
 import type { PlanRow } from '../../shared/PlanRows'
 import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { PriceTotalsEstimate } from './PriceTotalsEstimate'
+import { formatBatchMoneyAmount } from './sendCostFormat'
 import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 
 // 付费生成确认对话框（单一收口，挂一次于工作区根）。极简：标题 + 一句人话 + 取消/确认。
@@ -53,7 +54,7 @@ export function SpendConfirmDialog() {
 }
 
 function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState['pending']> }) {
-  const { t } = useTranslation()
+  const { t, i18n: activeI18n } = useTranslation()
   const decide = useSpendConfirmStore((state) => state.resolvePending)
   const resolvePending = (ok: boolean, reason?: Parameters<typeof decide>[2]) => decide(ok, pending.cardKey, reason)
   const togglePlanRow = useSpendConfirmStore((state) => state.togglePlanRow)
@@ -191,6 +192,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       cancelLabel,
       onCancel: decline,
       onConfirm: () => resolvePending(true),
+      locale: activeI18n.language || i18n.language,
       t,
     })
     return frame(parts.content, parts.footer)
@@ -306,19 +308,10 @@ function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandid
   const items = usePriceCandidates(price)
   const totals = React.useMemo(() => {
     if (!items) return null
-    if (!planRows?.length) return sumPricesByUnit(items)
-    const ticked = planRows.filter(planRowTicked)
-    const tickedIds = new Set(ticked.map((row) => row.id))
-    const priced = new Set(price.map((candidate) => candidate.rowId))
-    const unpriced = ticked.filter((row) => !row.id || !priced.has(row.id)).map(() => ({ vendorKey: '', price: null }))
-    return sumPricesByUnit([...items.filter((_, index) => tickedIds.has(price[index]?.rowId)), ...unpriced])
+    const ofRow = items.map((item, index) => ({ ...item, rowId: price[index]?.rowId }))
+    return sumPricesByUnit(selectTickedSpendPriceItems(planRows, price, ofRow))
   }, [items, planRows, price])
   return <PriceTotalsEstimate totals={totals} board="cost.batch-card" />
-}
-
-/** 人话金额（整数不带小数，非整保留两位）。多镜卡的费用块专用（不引 Intl 货币前缀，避免和「¥」重复）。 */
-function formatAmount(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2)
 }
 
 /**
@@ -335,9 +328,11 @@ function multiShotCardParts(props: {
   cancelLabel: string
   onCancel: () => void
   onConfirm: () => void
+  locale: string
   t: (key: string, opts?: Record<string, unknown>) => string
 }): { content: JSX.Element; footer: JSX.Element } {
-  const { view, list, message, confirmLabel, t } = props
+  const { view, list, message, confirmLabel, locale, t } = props
+  const formatAmount = (value: number) => formatBatchMoneyAmount(locale, list.currency, value)
   const firstShotPrice = list.shots[0]?.price
   const trialLabel = firstShotPrice?.known
     ? t('generationCommon.production.batch.trialFirst', { amount: formatAmount(firstShotPrice.amount) })
@@ -356,12 +351,14 @@ function multiShotCardParts(props: {
       <div className={cn('flex items-start justify-between gap-4')}>
         <div className={cn('min-w-0 grid gap-0.5')}>
           <span className={cn('text-body-sm font-semibold text-nomi-ink')} data-production-estimate-total>
-            {list.unknownShotCount > 0
-              ? t('generationCommon.production.batch.estimateTotalWithUnknown', {
-                  amount: formatAmount(list.knownSubtotal),
-                  count: list.unknownShotCount,
-                })
-              : t('generationCommon.production.batch.estimateTotal', { amount: formatAmount(list.knownSubtotal) })}
+            {list.knownCount === 0 && list.unknownCount > 0
+              ? t('generationCommon.production.batch.estimateTotalUnknown', { count: list.unknownCount })
+              : list.unknownCount > 0
+                ? t('generationCommon.production.batch.estimateTotalWithUnknown', {
+                    amount: formatAmount(list.knownSubtotal),
+                    count: list.unknownCount,
+                  })
+                : t('generationCommon.production.batch.estimateTotal', { amount: formatAmount(list.knownSubtotal) })}
           </span>
           <span className={cn('text-caption text-nomi-ink-60')}>
             {t('generationCommon.production.batch.retryPromise')}

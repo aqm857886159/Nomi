@@ -31,6 +31,7 @@ describe('unavailable catalog model feedback', () => {
     ['家停用了', [{ ...relay, enabled: false }], [film], 'modelDisabled', 'Alpha Relay', undefined],
     ['没连上', [{ ...relay, hasApiKey: false }], [film], 'apiKeyMissing', 'Alpha Relay', undefined],
     ['型号停用了', [relay], [{ ...film, enabled: false }], 'modelDisabled', '动影', undefined],
+    ['型号被名单停住', [relay], [{ ...film, availability: { usable: false, reason: 'model_paused' } }], 'modelPaused', '动影', undefined],
     ['家删掉了，节点没存过名字', [], [film], 'modelDisabled', '', 'removedProvider'],
     ['家删掉了，节点存过名字', [], [film], 'modelDisabled', '动影', 'removed', '动影'],
   ])('停下的卡片说清是谁怎么了：%s', async (_, vendors, models, key, subject, context, saved?) => {
@@ -48,6 +49,19 @@ describe('unavailable catalog model feedback', () => {
         expect(shown).not.toMatch(/relay|\bfilm\b/)
       }
     } finally { await i18n.changeLanguage('zh-CN') }
+  })
+  it('停住的模型给「换个模型」，不给原样重试；同名的别家还能用时不拦', async () => {
+    const node: GenerationCanvasNode = { id: 'test', title: 'Test', position: { x: 0, y: 0 }, kind: 'video', meta: { modelVendor: 'relay', modelKey: 'film' } }
+    const run = (vendorKey: string) => resolveExecutableNodeFromCatalog({ ...node, meta: { modelVendor: vendorKey, modelKey: 'film' } }, {
+      listCatalogVendors: async () => [relay, { ...relay, key: 'other' }] as never,
+      listCatalogModels: async () => [
+        { ...film, availability: { usable: false, reason: 'model_paused' } },
+        { ...film, vendorKey: 'other', availability: { usable: true } },
+      ] as never,
+    })
+    const report = classifyGenerationError((await run('relay').catch((e: unknown) => e) as Error).message)
+    expect({ kind: report.kind, primary: report.primary, secondary: report.secondary }).toEqual({ kind: 'model-paused', primary: 'switch-model', secondary: null })
+    expect((await run('other')).meta).toMatchObject({ modelVendor: 'other', modelKey: 'film' })
   })
   it('missing recorded model directs to settings too', async () => {
     const node: GenerationCanvasNode = { id: 'test', title: 'Test', position: { x: 0, y: 0 }, kind: 'image', meta: { modelVendor: 'disconnected' } }

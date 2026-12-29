@@ -4,6 +4,7 @@
  * 从 electron/preload.ts 抽出来（R9：preload.ts 顶着 800 行硬上限，每加一条桥都在撞线）。
  * 这里**只搬家、不改行为**：每个键、每条频道名、每句注释都逐字保留，preload.ts 用 `...mediaBridge` 组装，暴露给渲染层的对象形状逐字节不变。
  */
+import type { ScreenshotPreview } from "../shared/contracts/screenshotPreview";
 import { ipcRenderer, webUtils } from "electron";
 import type { AssetLocalizationEvent } from "../shared/assets/assetLocalizationEvent";
 import type { AutoSaveOutcome, AutoSavePrefs, AutoSaveSettings } from "../shared/contracts/autoSave";
@@ -190,8 +191,8 @@ export const mediaBridge = {
     openPermissionSettings: () => ipcRenderer.invoke("nomi:screenshot:open-permission-settings") as Promise<unknown>,
     // 走查专用：对应的 handler 只在主进程 NOMI_E2E=1 时注册，生产环境这里会直接 reject（门禁在主进程侧）。
     e2eCapture: () => ipcRenderer.invoke("nomi:screenshot:e2e-capture") as Promise<unknown>,
-    onCaptured: (cb: (payload: { url: string; width: number; height: number; surfaceBinding: unknown }) => void) => {
-      const listener = (_: unknown, value: { url: string; width: number; height: number; surfaceBinding: unknown }) => cb(value);
+    onCaptured: (cb: (payload: ScreenshotPreview) => void) => {
+      const listener = (_: unknown, value: ScreenshotPreview) => cb(value);
       ipcRenderer.on("nomi:screenshot:captured", listener);
       return () => ipcRenderer.removeListener("nomi:screenshot:captured", listener);
     },

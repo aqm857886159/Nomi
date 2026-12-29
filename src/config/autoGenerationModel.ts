@@ -5,6 +5,8 @@
 // 2. 输入本机当前真正可用的候选列表、用户供应商偏好序与近期连败探针，给出唯一确定的运行模型身份与显示名。
 // 3. 设置页 AI 策略 2 行胶囊、设置下拉首项、画布新建节点模型胶囊、画布节点下拉首项、以及节点自动态写回 `node.meta`
 //    全部调用同一个 `resolveAutoGenerationModel`——禁止任何 UI 自己另算一份名字。
+//    新装的人视频走便宜档（`starter` 非空）：挑哪个只问 `generationAutoPolicy.ts`，主进程给没点名的镜头补默认时问的是同一个；
+//    `starter` 是必填的，哪个入口忘了传，编译就红。
 // 4. 当用户手选了仅支持单一子能力的模型（如 Z-Image Turbo 只支持文字出图）时，计算缺失子能力及其自动回退模型名（edge.single-capability-pick）。
 
 import { CANONICAL_MODEL_IDS } from '../../electron/shared/modelCanonicalIds'
@@ -14,7 +16,9 @@ import {
   type GenerationDefaultMediaKind,
   type GenerationDefaultTaskKind,
   type GenerationModelDefault,
+  type StarterVideoResolution,
 } from '../../electron/shared/contracts/generationModelDefaultsContract'
+import { pickStarterVideoModels, starterVideoModelFor } from '../../electron/shared/generationAutoPolicy'
 import { resolveModelArchetype } from '../../electron/shared/modelArchetypes'
 import { rowServesMode } from '../../electron/shared/modelPublication'
 import { translateModelDisplayText } from '../i18n/modelDisplayText'
@@ -29,11 +33,12 @@ export const IMAGE_AUTO_MODEL_LADDER: readonly string[] = [
   'gpt-image-2.6-flare',
   'gpt-image-2.5-sunburst',
   'gemini-nano-banana-2.1',
+  'gemini-nano-banana-2.1-ext',
   'gemini-3-pro-image-preview',
   'doubao-seedream-5-0-pro',
   'gpt-image-2.5-flare',
   'gpt-image-2',
-  'gemini-3.1-flash-image-preview',
+  'nano-banana-2',
   'doubao-seedream-4.5',
 ]
 
@@ -86,6 +91,8 @@ export type ResolvedAutoGenerationModel = Readonly<{
   ladderRank: number
   /** 本机有可用模型，但梯队第 1 首选模型本机不可用（如只接了 Kie 无 2.6 而落到 2.5 Sunburst）。 */
   isVendorFallback: boolean
+  /** 新装的人走便宜档时，节点还要落下这两样：哪个变体、哪一档清晰度。老用户没有。 */
+  starter?: Readonly<{ variantId?: string; resolution: StarterVideoResolution }>
 }>
 
 function optionStableKeys(option: ModelOption): string[] {
@@ -141,6 +148,34 @@ function displayLabelForOption(picked: ModelOption): string {
   return translateModelDisplayText(groupLabel || picked.label || picked.modelKey || picked.value || '')
 }
 
+/** 新装的人那一条；这种长度没有便宜档可走 → null，照旧走推荐梯队。 */
+function resolveStarterVideoModel(
+  options: readonly ModelOption[],
+  orderedVendorKeys: readonly string[],
+  isAiling: AutoModelAilingProbe,
+  resolution: StarterVideoResolution,
+  parameters: Record<string, unknown>,
+): ResolvedAutoGenerationModel | null {
+  const rows = options.map((option) => ({
+    option, modelKey: option.modelKey || option.value, vendorKey: option.vendor ?? '', meta: option.meta,
+  }))
+  const models = pickStarterVideoModels(rows, orderedVendorKeys, (row) => isAiling({ modelKey: row.modelKey, vendor: row.vendorKey }))
+  const picked = models && starterVideoModelFor(models, parameters)
+  if (!picked) return null
+  const { option, modelKey, vendorKey } = picked.row
+  const variantLabel = picked.variantId && resolveModelArchetype({ modelKey, vendorKey, meta: option.meta }, { variant: { variantId: picked.variantId, modelId: modelKey } })
+    ?.variants?.find((variant) => variant.id === picked.variantId)?.label
+  return {
+    option,
+    vendorKey,
+    modelKey,
+    displayName: [displayLabelForOption(option), variantLabel && translateModelDisplayText(variantLabel)].filter(Boolean).join(' '),
+    ladderRank: 0,
+    isVendorFallback: false,
+    starter: { ...(picked.variantId ? { variantId: picked.variantId } : {}), resolution },
+  }
+}
+
 /**
  * 「自动」解析唯一纯函数。
  * - 输入 `options` 必须是当前已通过可用性闸（`availability.usable` 及所需模式）的候选列表。
@@ -151,12 +186,20 @@ export function resolveAutoGenerationModel({
   options,
   orderedVendorKeys = [],
   isAiling = () => false,
+  starter,
+  parameters = {},
 }: {
   mediaKind: GenerationDefaultMediaKind
   options: readonly ModelOption[]
   orderedVendorKeys?: readonly string[]
   isAiling?: AutoModelAilingProbe
+  /** 新装的人停在哪一格（`getStarterVideoResolution()`）；老用户 null，一个字都不变。 */
+  starter: StarterVideoResolution | null
+  /** 这一条此刻的参数，只看时长：超过便宜那个的上限就换能出长镜头的。 */
+  parameters?: Record<string, unknown>
 }): ResolvedAutoGenerationModel | null {
+  const cheap = mediaKind === 'video' && starter ? resolveStarterVideoModel(options, orderedVendorKeys, isAiling, starter, parameters) : null
+  if (cheap) return cheap
   const preSorted = options
     .map((option, index) => {
       const modelKey = (option.modelKey || option.value || '').trim()
@@ -258,20 +301,22 @@ export function resolveCatalogAutoGenerationModel({
   mediaKind,
   orderedVendorKeys = [],
   isAiling = () => false,
+  starter,
 }: {
   models: readonly ModelCatalogModelDto[]
   vendorNameOf: (vendorKey: string) => string
   mediaKind: GenerationDefaultMediaKind
   orderedVendorKeys?: readonly string[]
   isAiling?: AutoModelAilingProbe
+  starter: StarterVideoResolution | null
 }): ResolvedAutoGenerationModel | null {
   const [primaryTask, secondaryTask] = TASK_KINDS_BY_MEDIA[mediaKind]
   const primaryOptions = catalogRowsToTaskModelOptions(models, vendorNameOf, primaryTask)
   if (primaryOptions.length > 0) {
-    return resolveAutoGenerationModel({ mediaKind, options: primaryOptions, orderedVendorKeys, isAiling })
+    return resolveAutoGenerationModel({ mediaKind, options: primaryOptions, orderedVendorKeys, isAiling, starter })
   }
   const secondaryOptions = catalogRowsToTaskModelOptions(models, vendorNameOf, secondaryTask)
-  return resolveAutoGenerationModel({ mediaKind, options: secondaryOptions, orderedVendorKeys, isAiling })
+  return resolveAutoGenerationModel({ mediaKind, options: secondaryOptions, orderedVendorKeys, isAiling, starter })
 }
 
 export type SingleCapabilityFallbackInfo = Readonly<{
@@ -292,6 +337,7 @@ export function inspectSingleCapabilityPick({
   picked,
   orderedVendorKeys = [],
   isAiling = () => false,
+  starter,
 }: {
   models: readonly ModelCatalogModelDto[]
   vendorNameOf: (vendorKey: string) => string
@@ -299,6 +345,7 @@ export function inspectSingleCapabilityPick({
   picked: GenerationModelDefault | undefined
   orderedVendorKeys?: readonly string[]
   isAiling?: AutoModelAilingProbe
+  starter: StarterVideoResolution | null
 }): SingleCapabilityFallbackInfo | null {
   if (!picked) return null
   const targetRow = models.find(
@@ -325,6 +372,7 @@ export function inspectSingleCapabilityPick({
     options: missingOptions,
     orderedVendorKeys,
     isAiling,
+    starter,
   })
   return {
     supportedTask,

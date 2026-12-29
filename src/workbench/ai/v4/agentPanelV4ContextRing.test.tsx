@@ -63,7 +63,6 @@ describe('圈', () => {
     mark({ percent: 12, used: '12K', estimated: true })
     expect(ring()!.getAttribute('aria-label')).toBe('占了 ≈12%，点开整理')
   })
-
   it('模型没写能装多少：圈是虚线，不写数，悬停说清为什么', () => {
     mark({ used: '33.7K' })
     expect(ring()!.querySelectorAll('circle')).toHaveLength(1)
@@ -109,13 +108,26 @@ describe('点开', () => {
     expect(toggle).toHaveBeenCalledWith(false)
   })
 
-  it('正在整理、助手还在回话、没有可整理的：都按不动，回车也不行', () => {
-    for (const [usage, state] of [[{}, { busy: true }], [{}, { disabled: true }], [{ tidyCost: 'nothing' }, {}]] as const) {
+  it('正在整理、助手还在回话、没有可整理的、暂时停用：都按不动，回车也不行', () => {
+    for (const [usage, state] of [[{}, { busy: true }], [{}, { disabled: true }], [{}, { paused: true }], [{ tidyCost: 'nothing' }, {}]] as const) {
       const { tidy } = open(usage, state)
       expect(tidyNow().disabled).toBe(true)
       submit()
       expect(tidy).not.toHaveBeenCalled()
     }
+  })
+
+  it('整理暂时停用：钮和输入框都灰着，底下那行说为什么；放回来照常', () => {
+    const pausedText = String(i18n.t('common.featurePaused'))
+    open({}, { paused: true })
+    expect(tidyNow().textContent).toBe(zh.tidyNow)
+    expect(tidyNow().disabled).toBe(true)
+    expect((find('[data-v4-control="tidy-remember"]') as HTMLInputElement).disabled).toBe(true)
+    expect(find('[data-v4-tidy-cost]')!.textContent).toBe(pausedText)
+    open({}, { paused: false })
+    expect(tidyNow().disabled).toBe(false)
+    expect((find('[data-v4-control="tidy-remember"]') as HTMLInputElement).disabled).toBe(false)
+    expect(find('[data-v4-tidy-cost]')!.textContent).not.toBe(pausedText)
   })
 
   it('没报价、不要钱、没有可整理的，各说各的；没整理成时那颗钮写「重试」', () => {

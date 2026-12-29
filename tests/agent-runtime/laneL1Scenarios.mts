@@ -33,30 +33,30 @@ const write = (id: string, operation: keyof typeof WHERE_BY_OPERATION, content: 
 const domain = (id: string, name: string, args: Record<string, unknown>, result: unknown, domainArgs = args, userSees?: string): L1Call => ({
   id, name, args, domainArgs, domainResult: result, resultText: userSees ? `${JSON.stringify(result)}\nUser sees: ${userSees}` : JSON.stringify(result),
 });
-/** stage_shot（3D-BOX 导演台，契约 director.write）：领域端口收到 create_director_plan 语义输入；回执逐行是夹具事实（修订号、实测 cut、预演状态、下一次补丁的基准计划），不从实现抄。 */
-const director = (id: string, args: Record<string, unknown>, semantic: { operation: string; [key: string]: unknown }): L1Call => {
+/** stage_scene（3D-BOX 导演台，契约 director.write）：延迟组 director 经扩展域端口执行；回执首行写明 Created NEW 3D-BOX node、修订号、实测 cut、预演状态、下一次编辑的基准计划，不从实现抄。 */
+const director = (id: string, args: Record<string, unknown>, domainArgs: Record<string, unknown>): L1Call => {
   const planBody = SLOW_PUSH_IN_NORMALIZED;
-  const result = { applied: true, proposalId: `receipt-${id}`, changeId: `canvas:v1:receipt-${id}`, operation: semantic.operation, directorNodeId: 'node-d1',
+  const result = { applied: true, proposalId: `receipt-${id}`, changeId: `canvas:v1:receipt-${id}`, operation: 'create_director_plan', directorNodeId: 'node-d1',
     revision: 'dplan-0123456789abcdef', unchanged: false, plan: planBody, issues: [], cuts: [{ shot: 'push', start: 0, end: 3, shotSize: '中景', move: 'push_in' }],
     touched: ['shot:push'], reorderedOverrides: [], changedEntities: [], preview: { status: 'rendering', targetNodeId: 'node-v1' } };
-  return { id, name: 'stage_shot', args, domainArgs: semantic, domainResult: result, resultText: [
-    `Applied (undoable: undo with changeId ${result.changeId}). 3D-BOX node node-d1, revision ${result.revision}.`,
+  return { id, name: 'stage_scene', args, domainArgs, domainResult: result, resultText: [
+    `Created NEW 3D-BOX node node-d1 (attached to video shot node-v1), revision ${result.revision} (undoable: undo with changeId ${result.changeId}).`,
     'Changed: shot:push.',
     'Measured cuts — what the 3D preview ACTUALLY frames. When you report framing to the user, report these measured values, never the plan\'s requested size:',
     '- shot 1 (push) 0.0-3.0s: measured 中景, move push_in; plan asked 中景, matches',
     'Issues: none.',
     'Preview: rendering for node-v1; generation of that shot waits until it is attached.',
     `Plan at ${result.revision} (base for the next edits; its "size" fields are REQUESTS, not measurements): ${JSON.stringify(planBody)}`,
-    `User sees: The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent. (changeId=${result.changeId})`,
+    `User sees: The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.\nTool arguments for follow-up calls (internal, not shown in UI): changeId=${result.changeId}`,
   ].join('\n') };
 };
-const draftUserSees = (operationId: string) => 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows. Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate with operationId=' + operationId + ' only if the user explicitly asked to generate the media this turn.';
-/** `add_shots` / `update_shots` 建草稿（卡藏着）：返回 durable operation；模型手里拿到的 id，末行按它下一步要填的名字印成 `operationId=`。 */
+const draftUserSees = () => 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows. Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate only if the user explicitly asked to generate the media this turn.';
+/** `add_shots` / `update_shots` 建草稿（卡藏着）：返回 durable operation；模型手里拿到的 id，末行单独放到工具参数区 `operationId=`。 */
 const draft = (id: string, args: Record<string, unknown>, operationId: string): L1Call => {
   const result = { operation: { operationId, state: 'draft', cardHidden: true } };
   return {
     id, name: 'items' in args ? 'update_shots' : 'add_shots', args, domainArgs: args, domainResult: result,
-    resultText: `Saved draft summary operationId=${operationId}\nUser sees: ${draftUserSees(operationId)} (operationId=${operationId})`,
+    resultText: `Saved draft summary\nTool arguments (internal, not shown in UI): operationId=${operationId}\nUser sees: ${draftUserSees()}\nTool arguments for follow-up calls (internal, not shown in UI): operationId=${operationId}`,
   };
 };
 const turn = (prompt: string, ...frames: L1Frame[]): L1Turn => ({ prompt, frames });
@@ -101,8 +101,7 @@ export const L1_SCENARIOS: readonly L1Scenario[] = [
   scenario('C2', 'canvas', 'Draft an ordered two-shot storyboard', [turn('Make two shots from the scene.',
     calls(draft('write-c2', { media: 'image', shots: [{ title: 'Sunrise', prompt: 'Sunrise' }, { title: 'Open door', prompt: 'Open door' }] }, 'gen-c2')), say('The two shots stay in story order.'))]),
   scenario('C3', 'canvas', 'Slow push-in via a director plan for shot one', [turn('Use a slow push in for shot one.',
-    calls(director('write-c3', { target: { shotId: 's1' }, plan: SLOW_PUSH_IN_PLAN },
-      { operation: 'create_director_plan', shotNodeId: 's1', plan: SLOW_PUSH_IN_NORMALIZED })), say('The camera reference is attached.'))]),
+    calls(director('write-c3', { shotId: 's1', ...SLOW_PUSH_IN_PLAN }, { shotId: 's1', ...SLOW_PUSH_IN_PLAN })), say('The camera reference is attached.'))]),
   scenario('T1', 'timeline', 'Read current timeline revision and duration', [turn('Inspect the edit before changing it.',
     calls(domain('read-t1', 'read_timeline', {}, timeline, { operation: 'read_timeline' })), say('The timeline is empty at revision r1.'))]),
   scenario('T2', 'timeline', 'Inspect a bounded frame interval', [turn('Inspect frames thirty through sixty.',

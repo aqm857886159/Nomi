@@ -28,6 +28,8 @@ import { TIMELINE_WRITE_ALIASES, type inAppTimelineEditPlanSchema, type undoTime
 import { timelineEditOf } from '../shared/timeline/timelineTools'
 import { EXPORT_READ_ALIASES, EXPORT_WRITE_ALIASES } from '../shared/agentCapabilities/exportCapabilities'
 import { CANVAS_DELETE_ALIAS, canvasDeletePiInputSchema } from '../shared/agentCapabilities/canvasDelete'
+import { DIRECTOR_WRITE_CAPABILITY } from '../shared/agentCapabilities/directorWrite'
+import { directorWriteInputOf } from '../shared/agentCapabilities/verbs/directorVerbs'
 import { LIBRARY_SEARCH_ALIASES } from '../shared/agentCapabilities/librarySearch'
 import { SKILL_WRITE_ALIASES } from '../shared/agentCapabilities/skillWrite'
 import {
@@ -43,7 +45,7 @@ import {
 import { cancelJobGenerationArgs, checkJobGenerationArgs } from '../shared/agentCapabilities/verbs/verbDualDomain'
 import { projectShotWrite, type DraftShotModelDefaults, type ResolvedModelName } from '../shared/agentCapabilities/verbs/draftShotsProjection'
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
-import type { ShotRevision } from '../shared/agentCapabilities/generationPlanSchemas'
+import type { ShotArrangement, ShotRevision } from '../shared/agentCapabilities/generationPlanSchemas'
 import type { ModelHandleRow } from '../shared/agentCapabilities/modelHandle'
 
 type Args = Record<string, unknown>
@@ -68,6 +70,7 @@ type Args = Record<string, unknown>
 type GenerationTransportArgs =
   | z.infer<typeof generationPlanInputSchema>
   | ShotRevision
+  | ShotArrangement
   | z.infer<typeof lanePresentationFields>
   | z.infer<typeof generationStatusInputSchema>
 
@@ -134,6 +137,10 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
     // 下面三条都是投影：模型面就是各自宿主面减掉 `operation`，字段名逐字相同，没有可执行的对应关系。
     case 'delete_from_canvas':
       return { lane: 'canvas', call: { ...base, toolName: CANVAS_DELETE_ALIAS, args: canvasDeletePiInputSchema.parse(args) } }
+    case 'stage_scene':
+    case 'stage_cast':
+    case 'stage_camera':
+      return { lane: 'canvas', call: { ...base, toolName: DIRECTOR_WRITE_CAPABILITY.id, args: directorWriteInputOf(call.toolName, args) } }
     case 'tidy_canvas':
       return { lane: 'canvas', call: { ...base, toolName: 'nomi_canvas_edit', args: canvasWriteInputOf('tidy_canvas', args) } }
     case 'export_video':

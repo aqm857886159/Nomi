@@ -264,4 +264,25 @@ describe('TextNodeComposer catalog status actions', () => {
     expect(container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')?.disabled).toBe(!sends)
     expect(hasSelectableCanvasScope('group', [node.id], [node], { runs: {} })).toBe(asked)
   })
+
+  it('disables send and presets with modelPaused reason when the explicitly selected text model is paused', async () => {
+    const pausedRow = {
+      ...textRow('gpt-4.1'),
+      availability: { usable: false as const, reason: 'model_paused' as const },
+    }
+    mocks.listModels.mockResolvedValue([pausedRow])
+    mocks.getHealth.mockResolvedValue(runnableTextHealth())
+    const node: GenerationCanvasNode = {
+      ...textNode,
+      meta: { modelVendor: 'openai', modelKey: 'gpt-4.1' },
+    }
+    await renderTextComposer(node)
+    const send = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
+    expect(send?.disabled).toBe(true)
+    expect(send?.title).toBe(i18n.t('common.modelPaused'))
+    const preset = container.querySelector<HTMLButtonElement>('button[data-preset="expand"]')
+    expect(preset?.disabled).toBe(true)
+    expect(preset?.title).toBe(i18n.t('common.modelPaused'))
+    expect(container.querySelector('[data-composer-connect="true"]')).toBeNull()
+  })
 })

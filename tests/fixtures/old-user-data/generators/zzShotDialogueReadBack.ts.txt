@@ -1,0 +1,73 @@
+// Opens, edits, saves and generates a project, stopped at the request it would have sent. Runs on 0.25.1 and on the current source:
+// copy to electron/projects/zzShotDialogueReadBack.test.ts in either tree; V_OUT = output folder, V_FIXTURE = seedOldUserData id.
+// 1. v0.25.1 export, V_FIXTURE=projects/v0.21.0-shot-dialogue (copied into it) -> sent.json is kept as sent-by-v0.25.1.json.
+// 2. Current source, same V_FIXTURE -> saved.json is the project.json the current version saved.
+// 3. v0.25.1 export again, on a fixture folder whose project/.nomi/project.json is that saved.json -> read-and-saved.json and sent.json: nothing lost, nothing said twice.
+import fs from 'node:fs'
+import path from 'node:path'
+import { expect, it, vi } from 'vitest'
+const dirs = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.25.1', on: () => undefined } }))
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { seedOldUserData } from '../../tests/world'
+import { createProject, readProject, readProjectAsync, saveProject } from './repository'
+import { openWorkspaceFolder } from '../workspace/workspaceIpc'
+import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
+import { createProjectSessionTestHarness } from '../../src/workbench/project/projectSessionTestHarness'
+import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
+import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
+import { runGenerationNode } from '../../src/workbench/generationCanvas/runner/generationRunController'
+import { withConnectedTextPrompts } from '../../src/workbench/generationCanvas/runner/connectedTextPrompt'
+import { resolveGenerationReferences } from '../../src/workbench/generationCanvas/runner/generationReferenceResolver'
+import { buildCatalogTaskRequest } from '../../src/workbench/generationCanvas/runner/catalogTaskActions'
+
+it('opens, saves and sends it', async () => {
+  const out = process.env.V_OUT!
+  const rootDir = makeTempDir('nomi-dialogue-back-')
+  fs.mkdirSync(path.join(rootDir, 'old-user/userData'), { recursive: true })
+  const world = seedOldUserData(process.env.V_FIXTURE!, { rootDir })
+  const restore = world.activate()
+  dirs.root = world.rootDir
+  const folder = path.join(world.rootDir, 'old-user/project')
+  const storage = new Map<string, string>()
+  vi.stubGlobal('window', {
+    nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save: async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) }) } },
+    localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
+    setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {},
+  })
+  const projectFile = path.join(folder, '.nomi/project.json')
+  const { id } = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
+  await openWorkspaceFolder({ rootPath: folder, initialize: false }, { createProject, selectedRootPaths: new Set([folder]), confirmInitialize: () => true, homedir: dirs.root })
+  const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: () => true })
+  const project = await service.hydrateProject(id, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async (projectId) => ({ record: await readProjectAsync(projectId) }) })
+  const release = service.bindProjectPersistence({ project: project!, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: () => {} })
+  const canvas = () => useGenerationCanvasStore.getState()
+  const words = (nodes: ReadonlyArray<{ kind: string; prompt?: string; meta?: Record<string, unknown> }>) => nodes.map((node) => ({ shot: node.meta?.shotId, kind: node.kind, prompt: node.prompt, dialogue: node.meta?.dialogue, subtitle: node.meta?.subtitle }))
+  const opened = words(canvas().nodes)
+  canvas().updateNode(canvas().nodes.at(-1)!.id, { title: 'edited' })
+  await persistActiveWorkbenchProjectNow()
+  const saved = words(JSON.parse(fs.readFileSync(projectFile, 'utf8')).payload.generationCanvas.nodes)
+  fs.mkdirSync(out, { recursive: true })
+  fs.writeFileSync(path.join(out, 'saved.json'), fs.readFileSync(projectFile, 'utf8').replaceAll(path.join(world.rootDir, 'old-user'), '__OLD_USER_ROOT__'))
+  const session = createProjectSessionTestHarness()
+  const target = await session.open(id)
+  const sent: Record<string, string> = {}
+  for (const { id: nodeId, kind, meta } of canvas().nodes) {
+    await runGenerationNode(nodeId, {
+      target,
+      executor: async (node, context) => {
+        const { promptSuffix } = context
+        sent[`${String(meta?.shotId)}/${kind}`] = buildCatalogTaskRequest(withConnectedTextPrompts(node, context), { references: resolveGenerationReferences(node, context), ...(promptSuffix ? { promptSuffix } : {}) }).request.prompt!
+        return [{ id: `made-${nodeId}`, type: kind === 'image' ? 'image' : 'video', url: `nomi-local://asset/${id}/assets/generated/${nodeId}.${kind === 'image' ? 'png' : 'mp4'}`, createdAt: 1 }]
+      },
+    })
+  }
+  await release?.()
+  session.dispose()
+  expect(Object.keys(sent)).toHaveLength(opened.length)
+  fs.writeFileSync(path.join(out, 'sent.json'), `${JSON.stringify(sent, null, 2)}\n`)
+  fs.writeFileSync(path.join(out, 'read-and-saved.json'), `${JSON.stringify({ opened, saved }, null, 2)}\n`)
+  vi.unstubAllGlobals()
+  restore()
+  world.cleanup()
+})

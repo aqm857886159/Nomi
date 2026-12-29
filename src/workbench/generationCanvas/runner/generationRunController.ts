@@ -1,12 +1,9 @@
 import { productionMetaOf } from '../model/productionMeta'
-import { productionRunApi } from '../../production/productionRunApi'
-import { reportCanvasFeedback } from '../components/canvasFeedback'
-import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
+import { synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
 import { isGenerationNodeBusy, normalizeCanvasBatchConcurrency } from '../components/canvasProductionScope'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
-import { canAttemptModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -14,14 +11,14 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { reconcilePrimaryChange } from '../store/canvasTimelineBridge'
 import { getHistoryFlags } from '../events/canvasPatchHistory'
-import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
+import { reportCanvasFeedback } from '../components/canvasFeedback'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { canvasOpenRuns, canvasResendDecide, releaseCanvasShotRun, withdrawCanvasShots } from '../../api/taskApi'
 import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
-import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
+import { confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
-import { sendPromptSuffix } from './canvasNodeTask'
+import { resolveSingleNodeResendPrompt } from './canvasNodeTask'
 import { autoSaveGenerated } from './autoSaveGenerated'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
@@ -34,7 +31,7 @@ import { createRunOwnOutcomes, nextRunStartedAt, queuedRunProgress } from './run
 import { deliverRunOutcome, captureApprovedGenerationInputs, isRunTargetLoaded, readRunGraph, whenRunTargetLoaded, type ReadApproval, type RunGraph, type RunProjectTarget } from './runProjectDelivery'
 import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
 import { isRecoverableTimeoutError } from './recoverableTimeout'
-import { hasRecoveryCard, recoveryTaskId, retrievalRecoverableMessage, shouldSuggestRetrieval } from './retrievalRecovery'
+import { hasRecoveryCard, recoveryTaskId, retrievalRecoverableMessage } from './retrievalRecovery'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { recordNodeModelFailure, recordNodeModelSuccess } from './nodeModelHealth'
 import {
@@ -47,16 +44,19 @@ import {
 // 错误分类(classifyGenerationError)已抽到 observability/classifyError(人话叶子层,生成域+对话域共用);
 // 这里 re-export 保持 NodeErrorReport / classifyGenerationError.test 等既有 import 不破。
 export { classifyGenerationError } from '../../observability/classifyError'
-import { canRunGenerationNode, generationNodeInputsReady, type GenerationRunContext } from './generationNodeReadiness'
+import {
+  canRunGenerationNode,
+  ensureGenerationNodeCatalogHydrated,
+  generationNodePrecheck,
+} from './generationNodeReadiness'
 export { canRunGenerationNode, generationNodeInputsReady, unmetReferenceDependencyForNode } from './generationNodeReadiness'
 import { stampUpstreamRefSnapshot } from './refSnapshotStamp'
 import { dispatchedAttempt } from './catalogTaskResolve'
 import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import type { CanvasConsents } from './approvedCanvasRequest'
-import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
+import { failedSampleFinalOf, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import { failedRegionEditOf } from '../regionEdit/regionEditRuns'
-import { sampleFinalCredits } from '../spend/useSendCost'
 import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import i18n from '../../../i18n'
@@ -132,19 +132,6 @@ export type RunGenerationNodeOptions = {
 
 class QueueGateStoppedError extends Error {}
 
-function unrunnableNodeErrorMessage(node: GenerationCanvasNode, context: GenerationRunContext): string {
-  const executionKind = getGenerationNodeExecutionKind(node.kind)
-  if (
-    (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
-    && !canAttemptModelForGenerationNode(node, context)
-  ) {
-    return i18n.t('generationCommon.composer.modelUnavailable')
-  }
-  if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
-  if (executionKind === 'model3d') return i18n.t('generationCommon.composer.model3dReferenceRequired')
-  return i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: node.kind })
-}
-
 // target 必填：运行属于哪个项目在提交那一刻就定死。
 export async function runGenerationNode(
   nodeId: string,
@@ -163,24 +150,11 @@ export async function runGenerationNode(
     if ((await waitForQueueGate(options.batchId)) === 'stop' || isEntryCancelled(options.batchId, id)) throw new QueueGateStoppedError()
     initialState = await readRunGraph(target)
   }
-  const canvasNode = initialState?.nodes.find((node) => node.id === id)
-  if (!initialState || !canvasNode) throw new Error('node not found')
   const edit = options.regionEdit
-  // 改一块要跑的不是卡上那一份输入：从这里起认换好输入的那个节点（模型、参考、能不能跑、记给哪一家都照它）。
-  const initialNode = edit ? regionEditExecutionNode(canvasNode, edit) : canvasNode
-  const inputGraph = edit ? { nodes: [initialNode], edges: [] } : { nodes: initialState.nodes, edges: initialState.edges }
-  const sample = options.sampleFinal ? sampleByTaskId(initialNode, options.sampleFinal.draftTaskId) : null
-  if (options.sampleFinal && !sample) throw new Error(i18n.t('generationCommon.sample.missing'))
-  // 3D-BOX 预演闸（方案 §8）：要花钱的单镜 Run 路由主进程准入问它（appIntegrationCanvasShot）；不花钱的本地 / 文本路在这里问。
-  const previewBlock = options.ledger === 'run' ? null : directorPreviewSpendBlock(id, initialState.nodes)
-  if (previewBlock) {
-    throw new Error(i18n.t(directorPreviewSpendBlockMessageKey(previewBlock)))
-  }
-  const runnable = options.claimAdmittedByHost ? generationNodeInputsReady : canRunGenerationNode
-  // 出高清不要上游输入（样片号带着样片的一切），上游图删了也照样能出。
-  if (!sample && !runnable(initialNode, inputGraph)) {
-    throw new Error(unrunnableNodeErrorMessage(initialNode, inputGraph))
-  }
+  const prechecked = generationNodePrecheck(initialState, id, options)
+  if (!prechecked.ok) throw new Error(prechecked.message)
+  const { initialNode, sample } = prechecked
+  if (!initialState) throw new Error('node not found')
 
   if (!sample && !edit) whenRunTargetLoaded(target, () => stampUpstreamRefSnapshot(id, { nodes: initialState.nodes, edges: initialState.edges }))
 
@@ -190,6 +164,14 @@ export async function runGenerationNode(
   // 出高清、改一块只走单发（confirmAndRunNode 不传 batchId），自建批次那一行带上样片号 / 那份请求：任务中心按它认、重试照它再发。
   const batchId = options.batchId ?? beginSingletonBatch(id, target.projectId, { ...(sample ? { draftTaskId: sample.draftTaskId } : {}), ...(edit ? { regionEdit: edit } : {}) })
   const queue = useGenerationQueueStore.getState()
+  if (ownsBatch) {
+    const inspect = options.assertApprovedInputs?.inspect
+    const approvedPrompt = inspect?.approvedPrompt ?? ((candidateId: string) => (candidateId === id ? initialNode.prompt : undefined))
+    queue.attachCanvasConsent(batchId, undefined, Object.assign(
+      (graph: RunGraph, candidateId: string, plan?: import('../agent/storyboardPlan').StoryboardPlan) => inspect?.(graph, candidateId, plan),
+      { approvedPrompt },
+    ))
+  }
   for (const entry of queue.entries) {
     if (entry.nodeId === id && entry.batchId !== batchId && entry.state === 'queued'
       && queue.batches[entry.batchId]?.projectId === target.projectId) queue.cancelEntry(entry.batchId, id)
@@ -235,8 +217,8 @@ export async function runGenerationNode(
     const node = state?.nodes.find((candidate) => candidate.id === id)
     if (!state || !node) throw new Error('node not found')
     options.assertApprovedInputs?.(state, id, run.id)
-    // 出高清不带提示词、改一块只带圈和那句话：台词后缀、QA 后缀都不追加。
-    const promptSuffix = sample || edit ? '' : sendPromptSuffix(node, state, options.promptSuffix)
+    // 台词已在提示词里。出高清和局部修改只用各自的输入，不追加 QA 纠正语。
+    const promptSuffix = sample || edit ? '' : options.promptSuffix
     let mediaDimensions: MediaDimensions | undefined
     // Text generation consumes the body and choices captured when this run started, the same ones its landing was planned from.
     const executionNode = sample && options.sampleFinal
@@ -586,29 +568,34 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     if (opts.prepareDependencies?.()) return 'nothing-to-run'
     let resendDecisionId: string | undefined
     const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {
-      if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-      synchronizeCanvasOpenRuns(projectId, decision.open)
-      const current = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? node
-      const final = opts.sampleFinal
-      let secondSampleFinal: Parameters<typeof confirmGenerationResend>[0]['secondSampleFinal']
-      if (final && current && !decision.resultUnknown && !decision.open.length && finalsMadeFrom(current, final.draftTaskId).length) {
-        const sample = sampleByTaskId(current, final.draftTaskId)
-        const price = sample && await sampleFinalCredits(sample, final.resolution, i18n.language)
-        if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-        secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price } : {}) }
-      }
-      const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: shouldSuggestRetrieval(current, decision), kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
-      if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-      if (!confirmed) return 'declined'
-      try {
-        // 只放行主进程这一次列出的那几笔；卡开着时新冒出来的不在号里，主进程照旧拒。
-        for (const entry of decision.release) await releaseUnknownSubmission(projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)
-        project.assertCurrent()
-      } catch {
-        reportCanvasFeedback(i18n.t('generationCommon.observability.releaseConfirm.failed'), 'error', { identity: `node:${nodeId}`, reason: 'release-failed', projectId, nodeIds: [nodeId] })
-        return 'unavailable'
-      }
-      resendDecisionId = decision.decisionId
+      const resolved = await resolveSingleNodeResendPrompt({
+        project,
+        nodeId,
+        fallbackNode: node,
+        decision,
+        sampleFinal: opts.sampleFinal,
+        precheckBeforeRelease: async (releasing) => {
+          const liveGraph = useGenerationCanvasStore.getState()
+          const liveNode = opts.deferredMaterialization?.draftNode ?? liveGraph.nodes.find((candidate) => candidate.id === nodeId)
+          if (!liveNode) return 'node not found'
+          const liveSpending = edit ? regionEditExecutionNode(liveNode, edit) : liveNode
+          const liveSpendingGraph = edit ? { nodes: [liveSpending], edges: [] } : liveGraph
+          await ensureGenerationNodeCatalogHydrated(liveSpending, liveSpendingGraph, opts.sampleFinal)
+          const latestGraph = useGenerationCanvasStore.getState()
+          const latestNode = opts.deferredMaterialization?.draftNode ?? latestGraph.nodes.find((candidate) => candidate.id === nodeId)
+          const latestSpending = latestNode && edit ? regionEditExecutionNode(latestNode, edit) : latestNode
+          const checked = generationNodePrecheck(latestGraph, nodeId, {
+            draftNode: opts.deferredMaterialization?.draftNode,
+            sampleFinal: opts.sampleFinal,
+            regionEdit: edit,
+            ...(opts.sampleFinal || generationNodeLedger(latestSpending) ? { ledger: 'run' as const } : {}),
+            releasing,
+          })
+          return checked.ok ? null : checked.message
+        },
+      })
+      if ('outcome' in resolved) return resolved.outcome
+      resendDecisionId = resolved.decisionId
       return null
     }
     const resending = first.action === 'ask'
@@ -654,11 +641,14 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       assertApprovedInputs = captureApprovedGenerationInputs([runId])
       // 副本落在屏外时由画布边缘提示指路；不再替用户把画布挪过去（2026-09-25「程序不再主动平移画布」）。
     }
+    let attemptOwned = false
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      attemptOwned = false
       try {
         await runGenerationNode(runId, {
           runRecordId: optimisticRunId,
           onAttemptOwned: () => {
+            attemptOwned = true
             optimisticRunId = undefined
             ready()
             opts.onStarted?.()
@@ -675,17 +665,26 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         break
       } catch (error) {
         if (optimisticRunId) await clearAttempt()
-        if (!isOpenGenerationRefusal(describeOpaqueFailure(error)) || opts.initiator !== 'user' || attempt > 0) break
+        const failureMessage = describeOpaqueFailure(error)
+        if (!isOpenGenerationRefusal(failureMessage) || opts.initiator !== 'user' || attempt > 0) {
+          if (!attemptOwned) {
+            if (failureMessage && failureMessage !== 'node not found' && !isLocalTaskCancelledError(error)) {
+              reportCanvasFeedback(failureMessage, 'error', { identity: `node:${runId}`, reason: 'generation-precheck-failed', projectId, nodeIds: [runId] })
+            }
+            return 'unavailable'
+          }
+          break
+        }
         if (!ready(true)) return 'nothing-to-run'
         const again = await decideResend(true)
-        if (again.action !== 'ask') break
+        if (again.action !== 'ask') return 'unavailable'
         const outcome = await askToResend(again)
         if (outcome) return outcome
       }
     }
 
     // 提交已经发出去了（跑挂了由任务队列记失败），对「用户同不同意这次」这一格就是 started。
-    return 'started'
+    return attemptOwned ? 'started' : 'unavailable'
   } finally {
     ready()
     if (optimisticRunId) await clearAttempt()

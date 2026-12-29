@@ -1,0 +1,75 @@
+// Copy to electron/projects/zzShotDialogueGen.test.ts in a v0.21.0 export; run with V_OUT and V_COMMIT.
+// Only Electron, the catalog bridge and the paid request are replaced. The release's own planner output -> canvas apply ->
+// run controller -> serializer -> repository write the project, so meta.dialogue / meta.subtitle are exactly what 0.21.0 saved.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { expect, it, vi } from 'vitest'
+const dirs = vi.hoisted(() => ({ root: '' }))
+const catalog = vi.hoisted(() => ({ models: [] as Array<{ kind: string }>, vendors: [] as unknown[] }))
+vi.mock('electron', () => ({
+  app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.21.0', on: () => undefined },
+  safeStorage: { isEncryptionAvailable: () => true, encryptString: (value: string) => Buffer.from(value), decryptString: (value: Buffer) => value.toString() },
+}))
+vi.mock('../../src/workbench/api/modelCatalogApi', async (original) => ({
+  ...(await original<typeof import('../../src/workbench/api/modelCatalogApi')>()),
+  listWorkbenchModelCatalogModels: async ({ kind }: { kind?: string } = {}) => catalog.models.filter((model) => !kind || model.kind === kind),
+  listWorkbenchModelCatalogVendors: async () => catalog.vendors,
+  getWorkbenchModelCatalogHealth: async () => ({ ok: true, counts: {}, byKind: [], issues: [] }),
+}))
+import { ensureBuiltinModelSeeds, listModelCatalogModels, listModelCatalogVendors, upsertModelCatalogVendorApiKey } from '../catalog/catalogStore'
+import { createProject, saveProject } from './repository'
+import { applyCanvasToolCall } from '../../src/workbench/generationCanvas/agent/applyCanvasToolCall'
+import { parseStoryboardPlan, storyboardPlanToCreateNodesArgs } from '../../src/workbench/generationCanvas/agent/storyboardPlan'
+import { runGenerationNode } from '../../src/workbench/generationCanvas/runner/generationRunController'
+import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
+import { readCurrentWorkbenchProjectPayload } from '../../src/workbench/project/workbenchProjectSession'
+import { normalizePayload } from '../../src/workbench/project/projectNormalize'
+
+const VIDEO = { shotKind: 'video', durationSec: 5, modelKey: 'doubao-seedance-2.0', anchorIds: [] }
+const PLAN = {
+  title: '旧书店',
+  anchors: [],
+  shots: [
+    { ...VIDEO, index: 1, shotId: 'spoken', prompt: '近景，小周推开店门', dialogue: '小周：有人吗？', keyframe: { enabled: true, prompt: '店门半开，小周的手搭在门把上' } },
+    { ...VIDEO, index: 2, shotId: 'rendered', prompt: '老板从柜台后抬头', dialogue: '老板：随便看。' },
+    { ...VIDEO, index: 3, shotId: 'own-caption', prompt: '小周在书架前停下', dialogue: '小周：我找一本地图册。', subtitle: '他要找一本地图册' },
+    { ...VIDEO, index: 4, shotId: 'already-in-prompt', prompt: '特写，老板说：「最后一本了。」', dialogue: '最后一本了。' },
+    { index: 5, shotId: 'still', shotKind: 'image', durationSec: 0, anchorIds: [], prompt: '摊开的地图册，页角卷起', dialogue: '小周：就是它。' },
+    { ...VIDEO, index: 6, shotId: 'silent', prompt: '空镜，雨打在店招上' },
+  ],
+}
+
+it('0.21.0 saves a storyboard whose spoken lines live in meta.dialogue', async () => {
+  const out = process.env.V_OUT
+  expect(out, 'V_OUT is required').toBeTruthy()
+  dirs.root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-old-dialogue-')))
+  vi.stubEnv('NOMI_SETTINGS_DIR', path.join(dirs.root, 'settings'))
+  vi.stubEnv('NOMI_PROJECTS_DIR', path.join(dirs.root, 'projects'))
+  try {
+    ensureBuiltinModelSeeds()
+    upsertModelCatalogVendorApiKey('apimart', { apiKey: 'placeholder', enabled: true })
+    catalog.models = listModelCatalogModels() as Array<{ kind: string }>
+    catalog.vendors = listModelCatalogVendors()
+    const args = storyboardPlanToCreateNodesArgs(parseStoryboardPlan(PLAN), { defaultImageModelKey: 'gpt-image-2' })
+    await applyCanvasToolCall('create_canvas_nodes', args)
+    const byShot = (shotId: string) => useGenerationCanvasStore.getState().nodes.find((node) => node.kind === 'video' && node.meta?.shotId === shotId)!
+    const rendered = byShot('rendered')
+    await runGenerationNode(rendered.id, {
+      assetUploadConsent: 'not-needed',
+      executor: async () => ({ id: 'result-rendered', type: 'video', url: 'nomi-local://asset/old-bookshop/assets/generated/rendered.mp4', createdAt: 1_788_000_000_000 }),
+    } as Parameters<typeof runGenerationNode>[1])
+    const payload = normalizePayload(readCurrentWorkbenchProjectPayload())
+    const project = createProject({ name: 'v0.21.0 shot dialogue', payload })
+    await saveProject(project.id, { ...project, payload })
+    const registry = JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings/recent-workspaces.json'), 'utf8'))
+    const folder = registry.find((entry: { id: string }) => entry.id === project.id).rootPath
+    fs.mkdirSync(path.join(out!, 'project'), { recursive: true })
+    fs.cpSync(path.join(folder, '.nomi'), path.join(out!, 'project/.nomi'), { recursive: true, filter: (file) => !file.endsWith('.lock') && !file.endsWith('workspace-sync-baseline.json') })
+    for (const name of fs.readdirSync(path.join(out!, 'project/.nomi'))) {
+      const file = path.join(out!, 'project/.nomi', name)
+      if (fs.statSync(file).isFile()) fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split(dirs.root).join('__OLD_USER_ROOT__'))
+    }
+    fs.writeFileSync(path.join(out!, 'manifest.json'), `${JSON.stringify({ release: 'v0.21.0', sourceCommit: process.env.V_COMMIT, generator: 'generators/zzShotDialogueGen.ts.txt', projectId: project.id, folder: 'project' }, null, 2)}\n`)
+  } finally { fs.rmSync(dirs.root, { recursive: true, force: true }) }
+})

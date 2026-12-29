@@ -650,7 +650,7 @@ describe('⑤ 介入槽 · 八种内容体', () => {
             { label: 'S1 · Model · 16:9', amount: '~0.7', unit: 'credits' },
             { label: 'S2 · Model · 16:9', amount: '—', unit: 'none' },
           ],
-          subtotal: { label: 'est:', parts: [{ text: '~0.7', unit: 'credits' }] },
+          subtotal: { label: 'est:', amount: '约 0.7 积分' },
           summary: ', +1',
         },
       },
@@ -662,6 +662,7 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     expect(summaryHtml).toContain(zhAgentPanelV4.spendParamsPerItem)
     expect(summaryHtml).toContain('data-v4-price-subtotal')
     expect(summaryHtml).toContain('data-v4-price-subtotal-amount')
+    expect(summaryHtml).toContain('约 0.7 积分')
     expect(summaryHtml).toContain('data-v4-price-unknown-summary')
     expect(bodyHtml).toContain('data-v4-price-amount="credits"')
     expect(bodyHtml).toContain('data-v4-price-amount="none"')
@@ -797,7 +798,10 @@ describe('⑧ composer 底栏逐件', () => {
 
     const permissionBtn = supported.match(/<button\b[^>]*data-v4-control="permission"[^>]*>.*?<\/button>/)?.[0]
     expect(permissionBtn).toContain(`aria-label="${zhAgentPanelV4.permission.request}"`)
-    expect(permissionBtn).toContain(`>${zhAgentPanelV4.permissionShort.request}<`)
+    // 默认档只放一只手，不写字；切到「直接生成」才写出来，一直看得见（它就是开着的记号，没有别的提醒条）。
+    expect(permissionBtn).not.toContain(`>${zhAgentPanelV4.permission.request}<`)
+    const directBtn = html(el(AgentPanelV4Composer, { modelLabel: 'Claude Sonnet 5.5', permission: 'direct' })).match(/<button\b[^>]*data-v4-control="permission"[^>]*>.*?<\/button>/)?.[0]
+    expect(directBtn).toContain(`${zhAgentPanelV4.permission.direct}</button>`)
   })
 })
 

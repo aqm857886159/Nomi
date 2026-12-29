@@ -72,7 +72,6 @@ export function documentWriteInputOf(args: unknown): DocumentWriteInput {
 type LinkCanvasArgs = { links: Array<{ fromId: string; toId: string; role?: string }> };
 type TidyCanvasArgs = { categoryId?: string };
 type ArtifactArgs = { fileType: string; title: string; content: string };
-type StageArgs = { shotId: string; staging?: Record<string, unknown>; cameraMove?: Record<string, unknown> };
 
 /**
  * 画布写动词 → `canvas.write` 的语义输入。只认这几个名字：退役的旧名（`arrange_canvas` /
@@ -98,11 +97,6 @@ export function canvasWriteInputOf(verb: string, args: unknown): CanvasWriteInpu
   } else if (verb === "write_node_text") {
     const { nodeId, text, mode } = args as { nodeId: string; text: string; mode?: "replace" | "append" };
     semantic = { operation: "set_node_text", nodeId, text, ...(mode ? { mode } : {}) };
-  } else if (verb === "stage_shot") {
-    const { shotId, staging, cameraMove } = args as StageArgs;
-    semantic = staging
-      ? { operation: "create_staging_reference", shotClientId: shotId, ...staging }
-      : { operation: "create_camera_move", shotClientId: shotId, ...cameraMove };
   } else {
     throw new Error(`Unregistered canvas verb: ${verb}`);
   }

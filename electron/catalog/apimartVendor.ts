@@ -13,6 +13,7 @@
 //   vendor.baseUrl = "https://api.apimart.ai"（**裸**，不带 /v1）
 //   operation.path = 完整 "/v1/images/generations" / "/v1/tasks/{{providerMeta.task_id}}"（带 /v1）
 
+import { APIMART_TOP_UP_URL } from "../shared/vendorDomains";
 import type { HttpOperation } from "./types";
 
 /** apimart 供应商种子（裸 baseUrl + bearer）。 */
@@ -70,7 +71,7 @@ export const APIMART_VENDOR_SEED = {
   accountBalance: {
     userBalancePath: "/v1/user/balance",
     path: "/v1/balance",
-    topUpUrl: "https://apimart.ai/register?aff=t55VtP",
+    topUpUrl: APIMART_TOP_UP_URL,
   },
 } as const;
 

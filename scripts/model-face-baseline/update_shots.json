@@ -70,6 +70,15 @@
               "pattern": "[\\s\\S]",
               "type": "string"
             },
+            "kind": {
+              "description": "Card kind",
+              "enum": [
+                "character",
+                "scene",
+                "prop"
+              ],
+              "type": "string"
+            },
             "media": {
               "description": "image or video",
               "enum": [
@@ -79,27 +88,27 @@
               "type": "string"
             },
             "modeId": {
-              "description": "Mode id (default matches refs)",
+              "description": "Defaults to matching refs",
               "pattern": "\\S",
               "type": "string"
             },
             "model": {
-              "description": "Model id@vendor (default user's)",
+              "description": "id@vendor (default user's)",
               "pattern": "\\S",
               "type": "string"
             },
             "options": {
-              "description": "Model-specific options from list_models (e.g. resolution)",
+              "description": "Via list_models (e.g. resolution)",
               "items": {
                 "additionalProperties": false,
                 "properties": {
                   "name": {
-                    "description": "Option key from list_models (never duration or aspectRatio)",
+                    "description": "list_models key, never duration/aspectRatio",
                     "pattern": "\\S",
                     "type": "string"
                   },
                   "value": {
-                    "description": "Allowed value as string from list_models",
+                    "description": "list_models value as string",
                     "type": "string"
                   }
                 },
@@ -149,7 +158,7 @@
               "type": "string"
             },
             "variantId": {
-              "description": "Variant id (list_models)",
+              "description": "list_models variant",
               "pattern": "\\S",
               "type": "string"
             }

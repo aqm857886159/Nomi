@@ -109,6 +109,13 @@ export function builtinExchangeRatePair(locale: string): string {
   return `${oneUsd} ≈ ${cny}`
 }
 
+/** 多镜确认卡的整批小计与整批上限：经唯一货币格式器输出符号（整数省去 `.00`，非整保留两位）。 */
+export function formatBatchMoneyAmount(locale: string, currency: string, amount: number): string {
+  return formatMoney(locale, currency, amount, {
+    maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+  })
+}
+
 function rawAmountForUnit(quote: VendorPriceQuoteAmount, locale: string, unit: SendCostUnit): string {
   if (quote.unit === 'credits') return formatCreditValue(quote.credits, locale)
   const effectiveUnit = resolveSendCostUnit(quote, unit)
@@ -143,6 +150,8 @@ export function printableRough(price: VendorPricePreview | null | undefined): Ve
   return price?.kind === 'rough' && validAmounts(price) ? price : null
 }
 
+/** 价那一格的单位：三种货币单位，或 `none`（估不出：只有字，没有数）。 */
+export type SendCostAmountUnit = SendCostUnit | 'none'
 /** 键上那一格：字（单位写在字里：「约 1.95 积分」）+ 现在用的哪个单位。 */
 export type SendCostPrinted = Readonly<{ text: string; unit: SendCostUnit }>
 
@@ -165,13 +174,13 @@ function subtotalAmount(subtotal: PriceSubtotal): VendorPriceQuoteAmount {
 }
 
 /** 合计里各单位小计之间的连接符（字和界面同一个）。 */
-export const PRICE_TOTALS_JOINER = ' + '
+const PRICE_TOTALS_JOINER = ' + '
 
 /**
  * 合计印出来的样子：`parts` 是各单位小计各自的那一格（和发送键 `sendCostPrinted` 同一套字）；
- * `amount` 是同一份 `parts` 用「 + 」连成的整句，界面、读屏、对账都用它。
+ * `amount` 是同一份 `parts` 用「 + 」连成的整句，界面、读屏、对账都用它；`bare` 是同一句去掉「约 / 至少」（窄格子先让掉那个词、准数不写约）。
  */
-export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; amount: string | null; unknownCount: number }>
+export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; amount: string | null; bare: string | null; unknownCount: number }>
 
 /**
  * 一组约价的合计印成什么（批量条；整组确认在 B 接同一个）。规则（A2 任务书第 4 条，协调批过的最小改动）：
@@ -187,15 +196,17 @@ export function priceTotalsText(
   t: PriceTranslate,
 ): PriceTotalsPrinted {
   const kind = totals.unknownCount > 0 || totals.includesLowerBound ? 'lower-bound' : 'estimate'
-  const parts = totals.subtotals.map((subtotal, index): SendCostPrinted => {
+  const plain = totals.subtotals.map((subtotal): SendCostPrinted => {
     const amount = subtotalAmount(subtotal)
     const unit = resolveSendCostUnit(amount, preferred)
-    const text = amountText(amount, locale, unit, t)
-    return { text: index === 0 ? t(AMOUNT_KEYS[kind], { amount: text }) : text, unit }
+    return { text: amountText(amount, locale, unit, t), unit }
   })
+  const parts = plain.map((part, index) => (index === 0 ? { ...part, text: t(AMOUNT_KEYS[kind], { amount: part.text }) } : part))
+  const joined = (each: readonly SendCostPrinted[]): string | null => (each.length > 0 ? each.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null)
   return {
     parts,
-    amount: parts.length > 0 ? parts.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null,
+    amount: joined(parts),
+    bare: joined(plain),
     unknownCount: totals.unknownCount,
   }
 }
@@ -203,6 +214,12 @@ export function priceTotalsText(
 /** 一组价写成一句：「约 9.08 积分」「至少 9 积分」；一个都估不出写「价未知」；不要钱（都在本机跑）→ null。 */
 export function priceOrUnknown(price: PriceTotalsPrinted, t: PriceTranslate): string | null {
   return price.amount ?? (price.unknownCount > 0 ? sendCostUnknownPill(t) : null)
+}
+
+/** 花钱的那颗按钮：做什么 · 这一下约多少（「生成 10 条 · 约 9.08 积分」）；不要钱的只写做什么。 */
+export function actionWithPrice(action: string, price: PriceTotalsPrinted, t: PriceTranslate): string {
+  const said = priceOrUnknown(price, t)
+  return said ? `${action} · ${said}` : action
 }
 
 /** 四种口径各写成什么字（`Record<PriceQuoteKind, …>`：加一种口径漏写过不了类型检查）。 */

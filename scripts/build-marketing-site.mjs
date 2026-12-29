@@ -11,7 +11,7 @@ import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from './marketing/indexnow.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
 import { renderLlmsFullTxt, renderLlmsTxt } from './marketing/llms.mjs'
-import { renderSiteOutputs } from './marketing/pages.mjs'
+import { renderSiteOutputs, sitePages } from './marketing/pages.mjs'
 import { lessonTracks } from './marketing/watch-pages.mjs'
 import { fileCandidatesForPath, routeFromOutputPath } from './marketing/routes.mjs'
 import { renderNotFound } from './marketing/shell.mjs'
@@ -21,26 +21,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const siteDir = path.join(root, 'marketing')
 const mediaSizesPath = 'worker/mediaAssetSizes.ts'
 const MEDIA_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ogv', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.oga', '.flac'])
-const checkOnly = process.argv.includes('--check')
-// 群码到期：写盘时按当天（北京时间）直接输出过期态；--check 沿用已提交的状态，日期不会让无关 PR 变红。
-const runtimeFacts = Object.freeze({ ...shared, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
 
-// 更新日志的发版素材：照页面要用的清单从 docs/release-notes/ 拷一份同源副本。要在算音视频字节表之前落盘。
-const releaseMedia = changelogMediaFiles().map(({ relativePath, source }) => ({ relativePath, bytes: fs.readFileSync(path.join(root, source)) }))
-const staleReleaseMedia = releaseMedia.filter(({ relativePath, bytes }) => {
-  const target = path.join(root, relativePath)
-  return !fs.existsSync(target) || !fs.readFileSync(target).equals(bytes)
-})
-if (!checkOnly) {
-  for (const { relativePath, bytes } of staleReleaseMedia) {
-    fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true })
-    fs.writeFileSync(path.join(root, relativePath), bytes)
-  }
-}
+const liveDemoDir = path.join(siteDir, 'assets', 'demo')
 
 function collectMediaSizes(dir = siteDir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name)
+    // 活演示是 build:site 现打包的、不进仓，文件名每次都变：算进来就成了本机一份、云端一份。
+    if (full === liveDemoDir) return []
     if (entry.isDirectory()) return collectMediaSizes(full)
     if (entry.name.startsWith('_')) return []
     if (!MEDIA_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) return []
@@ -61,30 +49,6 @@ function renderMediaSizesModule() {
   ].join('\n')
 }
 
-assertLocaleParity()
-assertLibraryCopyParity()
-assertFeaturesParity()
-
-// 生成物：首页、快速上手、三个库（数据来自 marketing/data/site-data.json），各一中一英，外加官网静态音视频精确字节表。
-// 「官网有哪些页面」只有一份 owner：marketing/pages.mjs 的 sitePages()（站点地图也读它，见 build-marketing-sitemap.mjs）。
-const siteData = loadSiteData()
-const allOutputs = renderSiteOutputs(siteData, runtimeFacts)
-// 教程站页面（prebuilt）由 build-marketing-docs.mjs 写盘、由 --check 的 docs 构建核对；这里只把它们算进「应有页面」，不重写。
-const outputs = [
-  ...allOutputs.filter(({ prebuilt }) => !prebuilt),
-  ...lessonTracks(),
-  { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
-  { relativePath: INDEXNOW_KEY_FILE, contents: INDEXNOW_KEY },
-  { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
-  { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
-  // worker 的 /community/qr.png 读它判断回哪张码：过期时刻与路径只从 content.mjs 的 groupQr 来，worker 不抄日期。
-  {
-    relativePath: 'marketing/assets/community/current.json',
-    contents: `${JSON.stringify({ expires: shared.groupQr.expires, expiresAt: expiryInstant(shared.groupQr.expires), group: shared.groupQr.src, author: shared.authorQr }, null, 2)}\n`,
-  },
-  { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
-]
-
 export function extractSitemapRoutes(xml) {
   if (!xml) return []
   return [...String(xml).matchAll(/<loc>([^<]+)<\/loc>/g)].flatMap(([, loc]) => {
@@ -96,8 +60,12 @@ export function extractSitemapRoutes(xml) {
   })
 }
 
-// 本次构建产物的相对路径集合（「应有页面」的唯一算法，构建与 CI 基线检查共用）。
-export const expectedOutputPaths = new Set(allOutputs.map(({ relativePath }) => relativePath))
+/** 本次构建产物的相对路径集合（「应有页面」的唯一算法，纯从源码与已入库数据计算，不要求先落盘 HTML）。 */
+export function computeExpectedOutputPaths(siteData = loadSiteData(), rootDir = root) {
+  return new Set(sitePages(siteData, { rootDir }).flatMap(({ output }) => Object.values(output)))
+}
+
+export const expectedOutputPaths = computeExpectedOutputPaths()
 
 /**
  * 下线页面 301 去向的唯一判定函数（构建与 scripts/site/check-retired-page-redirects.mjs 共用）：
@@ -144,9 +112,57 @@ export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes,
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  const checkOnly = process.argv.includes('--check')
+  const checkTrackedOnly = process.argv.includes('--check-tracked')
+  // 群码到期：写盘时按当天（北京时间）直接输出过期态；--check 沿用当前盘上首页的状态，日期不会让无关 PR 变红。
+  const runtimeFacts = Object.freeze({ ...shared, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
+
+  // 更新日志的发版素材：照页面要用的清单从 docs/release-notes/ 拷一份同源副本。要在算音视频字节表之前落盘。
+  const releaseMedia = changelogMediaFiles().map(({ relativePath, source }) => ({ relativePath, bytes: fs.readFileSync(path.join(root, source)) }))
+  const staleReleaseMedia = releaseMedia.filter(({ relativePath, bytes }) => {
+    const target = path.join(root, relativePath)
+    return !fs.existsSync(target) || !fs.readFileSync(target).equals(bytes)
+  })
+  if (!checkOnly && !checkTrackedOnly) {
+    for (const { relativePath, bytes } of staleReleaseMedia) {
+      fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true })
+      fs.writeFileSync(path.join(root, relativePath), bytes)
+    }
+  }
+
+  assertLocaleParity()
+  assertLibraryCopyParity()
+  assertFeaturesParity()
+
+  // 生成物：首页、快速上手、三个库（数据来自 marketing/data/site-data.json），各一中一英，外加官网静态音视频精确字节表。
+  // 「官网有哪些页面」只有一份 owner：marketing/pages.mjs 的 sitePages()（站点地图也读它，见 build-marketing-sitemap.mjs）。
+  const siteData = loadSiteData()
+  const allOutputs = renderSiteOutputs(siteData, runtimeFacts)
+  const prebuiltPages = allOutputs.filter(({ prebuilt }) => prebuilt)
+  const missingPrebuilt = prebuiltPages
+    .filter(({ relativePath }) => !fs.existsSync(path.join(root, relativePath)))
+    .map(({ relativePath }) => relativePath)
+  const generatedOutputs = [
+    ...allOutputs.filter(({ prebuilt }) => !prebuilt),
+    ...lessonTracks(),
+    { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
+    { relativePath: INDEXNOW_KEY_FILE, contents: INDEXNOW_KEY },
+    { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
+    { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
+    // worker 的 /community/qr.png 读它判断回哪张码：过期时刻与路径只从 content.mjs 的 groupQr 来，worker 不抄日期。
+    {
+      relativePath: 'marketing/assets/community/current.json',
+      contents: `${JSON.stringify({ expires: shared.groupQr.expires, expiresAt: expiryInstant(shared.groupQr.expires), group: shared.groupQr.src, author: shared.authorQr }, null, 2)}\n`,
+    },
+  ]
+  const trackedOutputs = [
+    { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
+  ]
+  const outputs = [...generatedOutputs, ...trackedOutputs]
+
   // 生成器不再产出的页面（模型退役、介绍删掉、页面改名）不能留在 marketing/ 里继续上线：
   // --check 把它们报出来，生成时直接删掉（加新必删旧）；且孤儿页必须在 marketing/_redirects 有有效 301；与已上线基线的比对在 CI（check-retired-page-redirects.mjs），构建不读 git。
-  const expected = expectedOutputPaths
+  const expected = new Set(allOutputs.map(({ relativePath }) => relativePath))
   const orphans = listIndexableHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
   const redirectsPath = path.join(siteDir, '_redirects')
   const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''
@@ -164,6 +180,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       })
       .map(({ relativePath }) => relativePath)
       .concat(staleReleaseMedia.map(({ relativePath }) => relativePath))
+      .concat(missingPrebuilt)
     if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
     if (orphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${orphans.map((item) => `- ${item}`).join('\n')}`)
     if (redirectProblems.length) console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
@@ -171,6 +188,35 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exitCode = 1
     } else {
       console.log('MARKETING SITE CHECK PASS')
+    }
+  } else if (checkTrackedOnly) {
+    const staleTracked = trackedOutputs
+      .filter(({ relativePath, contents }) => {
+        const target = path.join(root, relativePath)
+        return !fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== contents
+      })
+      .map(({ relativePath }) => relativePath)
+      .concat(staleReleaseMedia.map(({ relativePath }) => relativePath))
+    if (staleTracked.length) {
+      console.error(`Tracked marketing outputs are stale (run pnpm run build:site and commit them):\n${staleTracked.map((item) => `- ${item}`).join('\n')}`)
+    }
+    if (missingPrebuilt.length) {
+      console.error(`Prebuilt docs pages are missing (run pnpm run build:docs first):\n${missingPrebuilt.map((item) => `- ${item}`).join('\n')}`)
+    }
+    if (redirectProblems.length) {
+      console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
+    }
+    if (staleTracked.length || missingPrebuilt.length || redirectProblems.length) {
+      process.exitCode = 1
+    } else {
+      for (const { relativePath, contents } of generatedOutputs) {
+        const target = path.join(root, relativePath)
+        writeFileAtomicSync(target, contents, { fsync: false })
+      }
+      for (const relativePath of orphans) {
+        fs.rmSync(path.join(root, relativePath))
+      }
+      console.log(`Built ${generatedOutputs.length} generated marketing files (tracked outputs verified unchanged)`)
     }
   } else if (redirectProblems.length) {
     console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)

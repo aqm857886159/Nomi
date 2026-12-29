@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 结构师（John Truby 方法论）——故事有机结构设计 / 对手网络构建 / 场景编织 / 节奏控制 / 钩子编排。Nomi 创作区搭故事骨架时参考。
         en: Build causal story structure from character needs and opposition.
+      creatorSummary:
+        zh-CN: "从主角需求与对手冲突长出有机故事骨架，把控全片节奏与悬念钩子。"
+        en: "Build a causal story spine from character needs, opposition, pacing, and narrative hooks."
       appliesTo:
       - text
       group:

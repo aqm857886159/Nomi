@@ -347,7 +347,7 @@ it('参考卡换成「只靠目录元数据认档案」的模型（自建中转 
     kind: 'image', prompt: 'Old', meta: { storyboardDesignId: 'run', anchorId: 'hero', modelKey: 'gpt-image-2', modelVendor: 'apimart' },
   })
   // 档案只能从目录行的 meta.archetypeId 认出来：拿 (modelKey, vendor) 现拼一条认不出，写回会是空的。
-  calls.catalog = buildAgentModelEntries([{ value: 'relay-image', label: 'Relay Image', vendor: 'my-relay', modelKey: 'relay-image', kind: 'image', meta: { archetypeId: 'agnes-image' } } as ModelOption])
+  calls.catalog = buildAgentModelEntries([{ value: 'relay-image', label: 'Relay Image', vendor: 'my-relay', modelKey: 'relay-image', kind: 'image', meta: { archetypeId: 'agnes-image-2.1' } } as ModelOption])
   expect(calls.catalog).toHaveLength(1)
   try {
     await generateAnchorCard({ initiator: 'user' as const, documentId: 'doc', designId: 'run', plan: { title: 'Run', anchors: [anchor], shots: [] } }, anchor)
@@ -355,7 +355,7 @@ it('参考卡换成「只靠目录元数据认档案」的模型（自建中转 
   const meta = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)!.meta as Record<string, unknown>
   expect(meta.modelKey).toBe('relay-image')
   expect(meta.modelVendor).toBe('my-relay')
-  expect((meta.archetype as { id: string }).id).toBe('agnes-image')
+  expect((meta.archetype as { id: string }).id).toBe('agnes-image-2.1')
 })
 
 it('A4 phase boundary writes refreshed references, rebases and derives current shot IDs without an editor effect', async () => {

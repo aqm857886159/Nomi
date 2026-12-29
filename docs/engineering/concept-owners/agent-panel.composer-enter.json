@@ -24,7 +24,6 @@
   "parity_test": "src/workbench/ai/v4/agentPanelV4SpendEnter.test.tsx",
   "allowed_consumers": [
     "src/devlab/designLab/v4/states/02-composer.tsx",
-    "src/devlab/designLab/v4/states/07-auto-mode.tsx",
     "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
   ],
   "since": "2026-11-27",

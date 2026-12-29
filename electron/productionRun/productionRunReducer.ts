@@ -441,6 +441,8 @@ export function applyProductionCommand(
         (job) => ({
           ...transitionJob(job, status, now, patch),
           ...patch,
+          ...(status === "submission_unknown" && !job.submissionUnknownAt ? { submissionUnknownAt: now } : {}),
+          ...(status === "reconciling" && !job.submissionUnknownAt ? { submissionUnknownAt: job.updatedAt } : {}),
           jobId: job.jobId,
           status,
           updatedAt: now,

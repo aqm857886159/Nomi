@@ -19,6 +19,7 @@ import {
   PREVIEW_EXPORT_CARD_EVENT,
   usePreviewExportState,
 } from '../../../workbench/preview/previewExportRequest'
+import { SaveFilmHint } from '../../../workbench/onboarding/FirstFilmHint'
 import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import { selectCompositionResolution, selectViewedAspect } from '../../../workbench/timeline/composition'
 import { isLookingBack } from '../../../workbench/timeline/timelineCommit'
@@ -104,7 +105,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
           </WorkbenchButton>
         </span>
       </BarTooltip>
-      {cardOpen ? <ShellExportCard anchorRef={buttonRef} projectName={projectName} onClose={() => setCardAsked(false)} /> : null}
+      {cardOpen ? <ShellExportCard anchorRef={buttonRef} projectName={projectName} onClose={() => setCardAsked(false)} /> : busy ? null : <SaveFilmHint anchorRef={buttonRef} />}
       <JianyingReceiptHost anchorRef={buttonRef} />
     </>
   )

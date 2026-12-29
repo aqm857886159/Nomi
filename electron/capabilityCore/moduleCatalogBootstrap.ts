@@ -130,10 +130,11 @@ function manifestFromCatalog(state: CatalogState, readinessByProvider: Generatio
   // 「目录里有这个模型、只是还没填 key」和「根本没有这个模型」，前者要指路去填 key，
   // 后者才是「不存在」。放行哪几档用 owner 的封闭枚举点名（`isCredentialReason`），
   // 不在这里重写一遍「什么算没钥匙」。
+  // 名单停住的模型同理：目录里有它，已经发出去的还要靠这张表找回结果；不许再发在编合同那一步（`compileCandidateContract`）说。
   const availability = createCatalogAvailability(state);
   const declaredInCatalog = (model: Model): boolean => {
     const result = availability.of(model);
-    return result.usable || isCredentialReason(result.reason);
+    return result.usable || result.reason === "model_paused" || isCredentialReason(result.reason);
   };
   const enabledModels = state.models.filter((model) =>
     declaredInCatalog(model) && publishedModesFor(model).length > 0,

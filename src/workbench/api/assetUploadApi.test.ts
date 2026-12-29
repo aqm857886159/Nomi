@@ -130,6 +130,25 @@ describe('local asset upload transport', () => {
     expect(cancelImport).toHaveBeenCalledExactlyOnceWith({ requestId: retry.requestId })
   })
 
+  it('cancels the active screenshot byte request, not the completed native file probe', async () => {
+    const controller = new AbortController()
+    const cancelImport = vi.fn(async () => true)
+    const importNativeFile = vi.fn().mockResolvedValue(null)
+    const importFile = vi.fn().mockImplementation(async () => {
+      controller.abort()
+      return { ok: false, failure: { code: 'capability_cancelled', reason: 'import-failed' } }
+    })
+    const assets = { importNativeFile, importFile, cancelImport }
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets } } })
+    const file = new File(['png'], 'screenshot.png', { type: 'image/png' })
+    const result = importWorkbenchLocalAssetFile(file, file.name, { ...issued('p'), signal: controller.signal })
+    await expect(result).rejects.toMatchObject({ code: 'capability_cancelled' })
+    const { requestId } = importFile.mock.calls[0][0]
+    expect(requestId).toEqual(expect.any(String))
+    expect(requestId).not.toEqual(importNativeFile.mock.calls[0][1].requestId)
+    expect(cancelImport).toHaveBeenCalledExactlyOnceWith({ requestId })
+  })
+
   it('starts no byte import if stopped before dispatch or while preparing the file', async () => {
     const controller = new AbortController()
     const importFile = vi.fn()

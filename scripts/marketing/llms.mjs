@@ -41,7 +41,7 @@ ${lessonIndex(base, detailed)}
 - [GPT Image 2.6 Flare](${base}/models/gpt-image-2-6-flare): OpenAI fast-iteration 1K–4K image generation & editing with 16 references ([en](${base}/en/models/gpt-image-2-6-flare)).
 - [Nano Banana 2](${base}/models/nano-banana-2): Fast multi-vendor 1K–4K image generation across 71 aspect ratios and 14 references ([en](${base}/en/models/nano-banana-2)).
 - [GPT Image 2](${base}/models/gpt-image-2): OpenAI image generation & editing up to 4K with transparent background output ([en](${base}/en/models/gpt-image-2)).
-- [Suno V6](${base}/models/suno-v6): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](${base}/en/models/suno-v6)).
+- [Suno V6.1](${base}/models/suno-v6-1): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](${base}/en/models/suno-v6-1)).
 
 ## Libraries & Source
 - [Model Catalog (${publicModels(siteData).length} models indexed)](${base}/models)

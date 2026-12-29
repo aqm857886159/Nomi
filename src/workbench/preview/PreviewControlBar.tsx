@@ -170,7 +170,7 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
     {
       id: 'text', priority: 0, pushToEnd: true, menuItem: [{ kind: 'group', id: 'text', label: t('timelinePreview.addText'), items: texts }],
       node: <WorkbenchMenu side="top" align="end" ariaLabel={t('timelinePreview.addText')} items={texts} trigger={
-        <WorkbenchButton chevron className="h-7 gap-1 border-0 bg-transparent px-1.5 text-body-sm text-nomi-ink-80" aria-label={t('timelinePreview.addText')} title={t('timelinePreview.addTextHint')} data-tour-target="captions"><IconSubtitles />{narrow || many ? null : t('timelinePreview.text')}</WorkbenchButton>
+        <WorkbenchButton chevron className="h-7 gap-1 border-0 bg-transparent px-1.5 text-body-sm text-nomi-ink-80" aria-label={t('timelinePreview.addText')} title={t('timelinePreview.addTextHint')}><IconSubtitles />{narrow || many ? null : t('timelinePreview.text')}</WorkbenchButton>
       } />,
     },
     { id: 'aspect', priority: 3, ...aspect },

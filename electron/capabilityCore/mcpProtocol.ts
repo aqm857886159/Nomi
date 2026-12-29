@@ -2,13 +2,12 @@
 // 低层处理器保留动态目录、按语言生成的标题、校验前参数容忍和 tools/call 唯一付费审批入口。
 import { desktopT } from '../desktopStrings'
 import {
-  InMemoryTransport, ProtocolError, ProtocolErrorCode, Server,
+  InMemoryTransport, JSONRPC_VERSION, ProtocolError, ProtocolErrorCode, Server,
   type CallToolResult, type JSONRPCMessage, type JSONRPCRequest, type Result,
   type ServerContext, type Transport,
 } from '@modelcontextprotocol/server'
 
 import { McpConnectionAuthenticationError } from './mcpConnectionContext'
-import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { ignoreExpectedError } from '../shared/expectedError'
 const ignoreMcpError = (error: unknown) => ignoreExpectedError('mcp-protocol-best-effort', error)
 import { NOMI_LIVE_DRAFT_UI_URI, buildNomiRunFromProjection } from './mcpAppWidget'
@@ -81,8 +80,6 @@ export interface McpHost {
    * 只传自报名字（rawName），登记逻辑在 recordDetectedMcpClient（mcpDetectedClients.ts），HMAC 安全模型不受影响。
    */
   onClientDetected?(name: string): void
-  /** stdio 在 initialized 后上报。HTTP 已经由传输的 onsessioninitialized 记账，显式传 null。 */
-  onClientConnected?: ((client: AuthenticatedMcpClient, reportedName: string | undefined) => void) | null
 }
 
 const HOST_NAME_GUESS_ORDER: readonly string[] = [...BUILTIN_MCP_CLIENTS].sort((a, b) => b.length - a.length)
@@ -96,8 +93,13 @@ function widgetUriFor(toolName: string, args: Record<string, unknown>): string |
   return undefined
 }
 /** 协议入口拒绝请求时保留原 id，HTTP 层没有请求 id 时按原约定返回 null。 */
-export function jsonRpcErrorResponse<Id extends string | number | null>(id: Id, code: number, message: string, data?: unknown) {
-  return { jsonrpc: '2.0' as const, id, error: { code, message, ...(data === undefined ? {} : { data }) } }
+export function jsonRpcErrorResponse<Id extends string | number | null>(
+  id: Id,
+  code: number,
+  message: string,
+  data?: unknown,
+): { jsonrpc: typeof JSONRPC_VERSION; id: Id; error: { code: number; message: string; data?: unknown } } {
+  return { jsonrpc: JSONRPC_VERSION, id, error: { code, message, ...(data === undefined ? {} : { data }) } }
 }
 
 /** 未验证客户端的那一个回答（-32001 + 稳定码），每种传输的拒绝都用它，宿主看到的永远是同一帧。 */
@@ -206,10 +208,6 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     if (!info) return
     server.oninitialized = undefined
     const rawName = info.name.trim()
-    if (host.onClientConnected && rawName !== MCP_VERIFY_PROBE_NAME) {
-      const client = host.getAuthenticatedClient?.()
-      if (client) host.onClientConnected(client, rawName || undefined)
-    }
     if (clientHost() === 'external' && rawName) host.onClientDetected?.(rawName)
   }
   const unsubscribeCatalogChanges = subscribeMcpToolCatalogChanges(() => {

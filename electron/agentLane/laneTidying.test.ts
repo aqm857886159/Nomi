@@ -7,6 +7,8 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/httpFixture.mjs'
 import type { LaneTidyAt } from '../shared/agentLane/laneContracts'
+import { NOTHING_PAUSED } from '../shared/contracts/pausedFeatures'
+import { adoptPausedList } from '../update/pausedFeatures'
 import { unchangedRead } from './laneContextBudget.mts'
 import { openLane } from './laneHost.mts'
 import { bindLaneTool, type OpenLaneOptions } from './laneRuntimePort'
@@ -448,4 +450,19 @@ it('读数里带图的、短的、读失败的、不是快照的，都不说「�
   expect(again({ content: [{ type: 'text', text: body } as never, { type: 'image' }] })).toBeUndefined()
   expect(again({ content: [{ type: 'text', text: '短' } as never] })).toBeUndefined()
   expect(again({ toolName: 'ask_user' })).toBeUndefined()
+})
+
+it('停用整理时：后台预写要点也不起，一次整理请求都不发；放开后恢复', async () => {
+  onTestFinished(() => adoptPausedList(NOTHING_PAUSED, Date.now()))
+  adoptPausedList({ ...NOTHING_PAUSED, pausedFeatures: ['tidy'] }, Date.now())
+  const one = await talk({ window: 96_000 })
+  for (let i = 1; i <= 18; i += 1) {
+    await one.say(`第 ${i} 句话`, { answer: long(4_000, `回答 ${i}`) })
+  }
+  expect(one.summaries()).toEqual([])
+  expect(one.parts('tidied')).toEqual([])
+
+  adoptPausedList(NOTHING_PAUSED, Date.now())
+  await one.say('放开后再聊一句', { answer: long(4_000, '放开后的回答') })
+  expect(one.summaries().length).toBeGreaterThan(0)
 })

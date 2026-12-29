@@ -968,7 +968,7 @@ try {
     parity2.docs = { newDoc: true, renameDoc: true, deleteDoc: true, duplicatePlan: true, renamePlan: true, deletePlan: true, newPlan: true }
     if (await docs.isVisible().catch(() => false)) await clickOrFail(win.locator('[data-shell-rail-item="docs"]'), '#22 收起文稿抽屉')
 
-    // #37 只改一次布局。关闭菜单后不能再点舞台左上角，那里是展开片库的按钮。
+    // #37 只改一次布局。片库收起后整个不占地方，展开钮在播放栏最左边。
     await clickOrFail(win.locator('.nomi-stepper__step[data-mode="preview"]'), '#37 切到剪辑页')
     const sourcePanel = win.locator('[data-testid="editing-surface-source"]')
     const layoutTitle = uiText(locale, 'timelinePreview.previewLayout.title')
@@ -981,7 +981,8 @@ try {
     await expect(toggle, '#37 片库菜单项应已取消勾选').toHaveAttribute('aria-checked', 'false')
     await win.keyboard.press('Escape')
     await expect(layoutTrigger, '#37 布局菜单还没关').toHaveAttribute('aria-expanded', 'false')
-    await expect(sourcePanel.locator('.workbench-panel-rail'), '#37 片库未收成窄条').toBeVisible()
+    await expect(win.locator('[data-testid="editing-surface-preview"] [data-preview-source-expand]'), '#37 片库未收起（播放栏最左边应露出展开钮）').toBeVisible()
+    await expect(sourcePanel.locator('[data-preview-source-collapse]'), '#37 片库内容未收走').toHaveCount(0)
     await win.keyboard.press('ControlOrMeta+z')
     await expect(sourcePanel.locator('[data-preview-source-collapse]'), '#37 一次撤销后片库没有展开').toBeVisible()
     await clickOrFail(layoutTrigger, '#37 再开布局菜单看')

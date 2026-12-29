@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { resolveSchemaPointer, collectStructuralFailures, collectVendorCompatibilityFailures, toPublishedJsonSchema } from '../agentCapabilities/modelVisibleJsonSchema'
-import { directorPlanModelSchema, directorPlanSchema, normalizeDirectorPlan, parseDirectorPlan } from './directorPlanSchema'
+import { collectStructuralFailures, collectVendorCompatibilityFailures, toPublishedJsonSchema } from '../agentCapabilities/modelVisibleJsonSchema'
+import { directorVerbs } from '../agentCapabilities/verbs/directorVerbs'
+import { directorPlanSchema, normalizeDirectorPlan, parseDirectorPlan } from './directorPlanSchema'
 import { aiSceneSchema } from './aiSceneSchema'
 
 describe('director plan model projection', () => {
   it('is strict, described, and compatible with the shared model-schema rules', () => {
-    const published = toPublishedJsonSchema(directorPlanModelSchema)
+    const stageScene = directorVerbs().find((verb) => verb.name === 'stage_scene')!
+    const published = toPublishedJsonSchema(stageScene.schema)
     const structural: string[] = []
     const vendor: string[] = []
     collectStructuralFailures(published, '', structural)
@@ -17,10 +19,10 @@ describe('director plan model projection', () => {
     expect(published.anyOf).toBeUndefined()
     expect(published.const).toBeUndefined()
     const properties = published.properties as Record<string, { description?: string }>
-    for (const field of ['version', 'scene', 'actors', 'blocking', 'shots'])
+    for (const field of ['scene', 'actors', 'blocking', 'shots'])
       expect(properties[field]?.description, field).toBeTruthy()
     const scene = properties.scene as unknown as { properties: Record<string, { description?: string }> }
-    for (const field of ['tags', 'environment', 'template', 'dressing', 'setPieces'])
+    for (const field of ['tags', 'environment', 'template', 'setPieces'])
       expect(scene.properties[field]?.description, `scene.${field}`).toBeTruthy()
   })
 })
@@ -48,12 +50,12 @@ describe('persisted array compatibility', () => {
       const row = field === 'shots' ? valid.shots[0] : { actor: 'hero', verb: 'static' }
       expect(directorPlanSchema.safeParse({ ...valid, [field]: [{ ...row, window }] }).success).toBe(false)
     }
-    const json = toPublishedJsonSchema(directorPlanModelSchema) as { properties: Record<string, { items: { properties: { window: Record<string, unknown> } } }> }
-    const rawWindow = json.properties[field].items.properties.window
-    const windowSchema = typeof rawWindow.$ref === 'string' ? resolveSchemaPointer(json, rawWindow.$ref) : rawWindow
-    expect(windowSchema).toMatchObject({
-      type: 'array', items: { type: 'number', minimum: 0 }, minItems: 2, maxItems: 2,
-    })
+    const stageScene = directorVerbs().find((verb) => verb.name === 'stage_scene')!
+    const baseScene = { scene: { environment: 'day' }, actors: valid.actors, shots: valid.shots }
+    for (const window of [[], [0], [0, 1, 2], [-1, 2], [1, 1], [2, 1]]) {
+      const row = field === 'shots' ? valid.shots[0] : { actor: 'hero', verb: 'static' }
+      expect(stageScene.schema.safeParse({ ...baseScene, [field]: [{ ...row, window }] }).success).toBe(false)
+    }
   })
 })
 

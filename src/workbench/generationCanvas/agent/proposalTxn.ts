@@ -63,6 +63,7 @@ export type ProposalBatchAdmission = Readonly<{
   proposalId: string
   beforePrepare: () => void
   beforeApply?: () => void
+  validateStepResult?: (result: unknown, proposalId: string) => void
 }>
 
 function mintProposalId(): string {
@@ -285,6 +286,7 @@ export async function applyProposalBatch(
         if (aborted) return await abortAndFinalizeReceipt(currentAbortReason())
         if (!isSameCanvas()) return await abortAndFinalizeReceipt(new SurfacePortWireError('capability_cancelled'))
         collectCurrentStep()
+        admission?.validateStepResult?.(result, proposalId)
         if (step.toolName === 'create_canvas_nodes' && result && typeof result === 'object') {
           const record = result as { clientIdToNodeId?: Record<string, string> }
           Object.assign(clientIdToNodeId, record.clientIdToNodeId ?? {})

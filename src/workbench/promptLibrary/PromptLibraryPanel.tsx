@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { IconBulb, IconPlus, IconRefresh } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { DesignEmptyState, DesignSearchInput, NomiLoadingMark, NomiSegmented, WorkbenchIconButton } from '../../design'
+import { showInfoToast } from '../../utils/showInfoToast'
 import { showUndoToast } from '../../utils/showUndoToast'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -22,9 +23,11 @@ import { usePromptLibrary } from './usePromptLibrary'
 import { useUserPrompts } from './useUserPrompts'
 import { PromptCard } from './PromptCard'
 import { UserPromptComposer } from './UserPromptComposer'
+import { clearUnsavedPromptComposerSession, readUnsavedPromptComposerSession } from './userPromptList'
 import { PromptPreviewOverlay } from './PromptPreviewOverlay'
 import { promptDisplayTitle } from './promptDisplay'
 import { markLibraryUsed, sortByLibraryUsage, useLibraryUsageVersion } from '../library/libraryDiscovery'
+import { consumeContentDeepLink, usePendingContentDeepLink } from '../library/libraryContentDeepLink'
 import { libraryGroup } from '../library/libraryGroups'
 import {
   LIBRARY_CATEGORY_ALL,
@@ -55,7 +58,7 @@ type PromptLibraryContentProps = {
   className?: string
 }
 
-type Selected = { prompt: LibraryPrompt; rect: DOMRect }
+type Selected = { prompt: LibraryPrompt; rect?: DOMRect | null; requestId?: number }
 
 export function PromptLibraryContent({ host, toolbarHost, className }: PromptLibraryContentProps): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -64,15 +67,33 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
   const [type, setType] = React.useState<PromptCategory>('all')
   const [query, setQuery] = React.useState('')
   const [selected, setSelected] = React.useState<Selected | null>(null)
-  const [composing, setComposing] = React.useState(false)
-  const [editing, setEditing] = React.useState<LibraryPrompt | null>(null)
+  const [composing, setComposing] = React.useState(() => readUnsavedPromptComposerSession()?.mode === 'create')
+  const [editing, setEditing] = React.useState<LibraryPrompt | null>(() => {
+    const saved = readUnsavedPromptComposerSession()
+    return saved?.mode === 'edit' ? saved.editing : null
+  })
   const scrollElementRef = React.useRef<HTMLDivElement | null>(null)
   const setScrollElement = React.useCallback((element: HTMLDivElement | null) => { scrollElementRef.current = element }, [])
   const usageVersion = useLibraryUsageVersion()
 
-  const { items, loading, error, reload } = usePromptLibrary(true)
+  const { items, loading = false, loaded = true, failed = false, error, reload } = usePromptLibrary(true)
   // 每次打开（挂载）重读一次「我的库」：渲染层写口写完会当场发布，这一读兜住不经它的写入（比如主进程那边写的）。
   const user = useUserPrompts(true, { refreshOnOpen: true })
+  const userLoading = user.loading ?? false
+  const userLoaded = user.loaded ?? true
+  const pendingDeepLink = usePendingContentDeepLink()
+
+  React.useEffect(() => {
+    if (!pendingDeepLink || pendingDeepLink.kind !== 'prompt' || loading || userLoading || !loaded || !userLoaded) return
+    const { slug, requestId } = pendingDeepLink
+    const matched = [...items, ...user.items].find((prompt) => prompt.id === slug)
+    consumeContentDeepLink(requestId)
+    if (matched) {
+      setSelected({ prompt: matched, rect: null, requestId })
+    } else if (!failed && !user.error) {
+      showInfoToast(t('libraries.prompt.deepLinkNotFound', { slug }), `prompt-deep-link:${slug}`)
+    }
+  }, [pendingDeepLink, loading, userLoading, loaded, userLoaded, failed, user.error, items, user.items, t])
   // 项目库页上没有打开的项目：「放上画布」会把节点建到一张看不见的画布上（真机 J-02），在页上禁用并说原因（C1）。
   const needsProjectReason = page ? t('libraries.layout.needsProject') : undefined
 
@@ -132,12 +153,15 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
   }, [t])
 
   const handleNew = React.useCallback(() => {
+    if (readUnsavedPromptComposerSession()?.mode !== 'create') clearUnsavedPromptComposerSession()
     setEditing(null)
     setComposing(true)
     setCategory(LIBRARY_SECTION_MINE)
     setQuery('')
   }, [])
   const handleEdit = React.useCallback((prompt: LibraryPrompt) => {
+    const saved = readUnsavedPromptComposerSession()
+    if (saved?.mode !== 'edit' || saved.editing.id !== prompt.id) clearUnsavedPromptComposerSession()
     setSelected(null)
     setComposing(false)
     setEditing(prompt)
@@ -320,6 +344,7 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
 
       {selected ? (
         <PromptPreviewOverlay
+          key={`${selected.prompt.id}:${selected.requestId ?? 0}`}
           prompt={selected.prompt}
           originRect={selected.rect}
           onClose={() => setSelected(null)}

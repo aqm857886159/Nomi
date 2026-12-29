@@ -11,7 +11,7 @@ import { CanvasSelectionChips, FoldedSelectionChips } from './CanvasSelectionChi
 //   Skill    IconPackage + 文字；选中后引用落成**上方那颗 chip**——钮上不再点第二次名
 //            （2026-09-10：一件事两处反馈，用户读成「这个点是另一个状态」）。
 //   圈       这段对话占了多少；点开看明细、整理（AgentPanelV4Context，拍板图 2026-12-26 用量圈）。
-//   权限     文字胶囊（参照 MiniMax「自动 ▾」），三档映射合同 approvalPolicy。
+//   权限     请求批准只显示手掌；直接生成带上文字，常驻提醒当前档。两档映射 approvalPolicy。
 //   ↑        圆形发送；运行中变 ■ 停止，占位文案改「可继续输入，将排队发送」。
 //
 // **没有语音钮**——我们没有语音输入，AI Elements 的 PromptInputSpeechButton 明确不用。
@@ -48,11 +48,10 @@ import {
   IconBooks,
   IconBulb,
   IconCheck,
-  IconChevronDown,
-  IconChevronRight,
   IconPackage,
   IconPlus,
   IconX,
+  PermissionIcon,
 } from './AgentPanelV4Icons'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
 import { V4ModelTrigger } from './AgentPanelV4ModelTrigger'
@@ -165,6 +164,8 @@ export type AgentPanelV4ComposerProps = {
    * 「你现在什么都不能说」，而那不是真的。
    */
   awaitingAnswer?: boolean
+  /** 空着时的提示字；不给就用通用那句。 */
+  placeholder?: string
   /** 这段对话还没开始：问一句，不说「继续」。 */
   fresh?: boolean
   /** 编辑器就绪。容器拿着它才能把光标交给输入框（residentComposerFocus），不在页面里找输入框。 */
@@ -210,6 +211,7 @@ export function AgentPanelV4Composer({
   skillSelected = false,
   focused = false,
   awaitingAnswer = false,
+  placeholder,
   fresh = false,
   onEditorReady, mentionReferences, mentionSearch, onMentionSelect, onPopoverKeyDown, card,
 }: AgentPanelV4ComposerProps): JSX.Element {
@@ -345,7 +347,8 @@ export function AgentPanelV4Composer({
       {/* 弹层挂在 composer 上沿：它必须能盖出框外，所以这一层不能 `overflow-hidden`。
           内部滚动由 textarea 自己的 `overflow-y-auto` 管，两者不冲突。 */}
       {popover && openPopover !== 'skill' ? (
-        <div className="absolute bottom-full left-0 z-30 mb-1.5 max-w-full" data-v4-popover-anchor="true">
+        // 权限菜单盖在打字的地方上：底边贴着工具行，不往上盖住正在问的花钱条。
+        <div className={cn('absolute z-30', openPopover === 'permission' ? '-inset-x-px bottom-10' : 'bottom-full left-0 mb-1.5 max-w-full')} data-v4-popover-anchor="true">
           {popover}
         </div>
       ) : null}
@@ -430,7 +433,7 @@ export function AgentPanelV4Composer({
             }
           }
         }}
-        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : card?.placeholder ?? (running ? t('agentPanelV4.placeholderRunning') : t(fresh ? 'agentPanelV4.placeholderFresh' : 'agentPanelV4.placeholder'))}
+        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : placeholder ?? card?.placeholder ?? (running ? t('agentPanelV4.placeholderRunning') : t(fresh ? 'agentPanelV4.placeholderFresh' : 'agentPanelV4.placeholder'))}
         ariaLabel={t('agentPanelV4.message')}
         className={cn('min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]',
           card && 'min-w-0 self-stretch px-0 py-4 text-body leading-6 [&_.ProseMirror]:min-h-6 [&_.is-editor-empty]:before:text-nomi-ink-60',
@@ -525,11 +528,15 @@ export function AgentPanelV4Composer({
                   onClick={() => onTogglePopover?.('permission')}
                   aria-expanded={openPopover === 'permission'}
                   aria-label={t(`agentPanelV4.permission.${permission}`)}
-                  className="h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+                  className={cn(
+                    'h-7 min-w-7 shrink-0 justify-center gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05',
+                    openPopover === 'permission' && 'bg-nomi-ink-05',
+                  )}
                   data-v4-control="permission"
+                  data-board="permission.trigger"
                 >
-                  {t(`agentPanelV4.permissionShort.${permission}`)}
-                  <IconChevronDown size={14} />
+                  <PermissionIcon tier={permission} />
+                  {permission === 'direct' ? t('agentPanelV4.permission.direct') : null}
                 </V4Row>
               </span>
             </TooltipTrigger>
@@ -562,67 +569,63 @@ export function V4SkillPopover({ rows, loading, pickerRef, onSelect, onManage }:
 }
 
 /**
- * 权限弹层：两档竖排，每档标题下各一行灰字说明会发生什么（2026-10-12 用户拍板：「每个挡位下面写个灰字描述」）。
+ * 权限菜单：一行一档，点一下就切，不再弹第二张卡（2026-12-26）。每行右边一句说会发生什么；完整的规矩（连着失败会停、
+ * 撤销不了的照旧问、按文稿的分镜方案出图每批问一次）停上去看得到。
  *
- * 底部一行「系统提示词」（2026-09-14 从设置 → AI 策略搬来，审计 §⑥ 8）：它管的是 Agent 怎么说话，
- * 和「让它做到什么程度」是同一个弹层的两半；设置页那一屏不再有它。
+ * `directAt`：没定过默认视频模型的新装的人，「直接生成」那一行说清以后按哪一档、一条多少钱；别的人写一句通用的。
  */
 export function V4PermissionPopover({
   permission,
   onSelect,
-  onEditSystemPrompt,
+  directAt,
 }: {
   permission: PermissionTier
   onSelect?: (tier: PermissionTier) => void
-  onEditSystemPrompt?: () => void
+  directAt?: string
 }): JSX.Element {
   const { t } = useTranslation()
   return (
     <aside
-      className="w-[300px] max-w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-2 shadow-nomi-md"
+      className="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-0.5 shadow-nomi-md [container-type:inline-size]"
       data-v4-popover="permission"
+      data-board="permission.menu"
     >
-      <div role="radiogroup" className="flex flex-col gap-0.5" aria-label={t('agentPanelV4.permissionGroup')}>
+      <TooltipProvider delayDuration={500} disableHoverableContent>
+      <div role="radiogroup" className="flex flex-col" aria-label={t('agentPanelV4.permissionGroup')}>
         {PERMISSION_TIERS.map((tier) => {
           const active = tier === permission
           return (
-            <V4Row as="button"
-              type="button"
-              role="radio"
-              aria-checked={active}
-              key={tier}
-              data-tier={tier}
-              data-active={active ? 'true' : undefined}
-              onClick={() => onSelect?.(tier)}
-              className={cn(
-                'flex w-full cursor-pointer items-start gap-2 rounded-nomi-sm border-0 px-2.5 py-2 text-left transition-colors',
-                active ? 'bg-nomi-accent-soft' : 'bg-transparent hover:bg-nomi-ink-05',
-              )}
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className={cn('text-caption text-nomi-ink', active ? 'font-semibold' : 'font-medium')}>
-                  {t(`agentPanelV4.permission.${tier}`)}
-                </span>
-                <span data-v4-permission-why={tier} className="text-micro leading-relaxed text-nomi-ink-60">
-                  {t(`agentPanelV4.permissionWhy.${tier}`)}
-                </span>
-              </span>
-              {active ? <IconCheck size={16} stroke={2} className="mt-0.5 shrink-0 text-nomi-accent" aria-hidden="true" /> : null}
-            </V4Row>
+            <Tooltip key={tier}>
+              <TooltipTrigger asChild>
+                <V4Row as="button"
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-tier={tier}
+                  data-active={active ? 'true' : undefined}
+                  onClick={() => onSelect?.(tier)}
+                  className="h-7 w-full cursor-pointer gap-2 whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2 text-left text-caption text-nomi-ink hover:bg-nomi-ink-05 [@container_(max-width:329px)]:gap-1.5 [@container_(max-width:329px)]:px-1.5"
+                >
+                  {/* 窄的时候放不下行尾那个勾，就让它顶替左边的图标。 */}
+                  <span className={cn('inline-flex shrink-0', active && '[@container_(max-width:329px)]:hidden')}><PermissionIcon tier={tier} /></span>
+                  {active ? <IconCheck size={16} stroke={2} className="hidden shrink-0 [@container_(max-width:329px)]:block" aria-hidden="true" /> : null}
+                  <span className={active ? 'font-semibold' : 'font-medium'}>{t(`agentPanelV4.permission.${tier}`)}</span>
+                  <span data-v4-permission-why={tier} className="min-w-0 flex-1 truncate tabular-nums text-nomi-ink-60">
+                    {tier === 'direct' && directAt ? (
+                      <><span className="[@container_(max-width:329px)]:hidden">{t('agentPanelV4.permissionLine.directLead')}</span>{directAt}</>
+                    ) : t(`agentPanelV4.permissionLine.${tier}`)}
+                  </span>
+                  {active ? <IconCheck size={16} stroke={2} className="shrink-0 [@container_(max-width:329px)]:hidden" aria-hidden="true" /> : null}
+                </V4Row>
+              </TooltipTrigger>
+              <TooltipContent side="top" data-v4-permission-rules={tier}>
+                {[t(`agentPanelV4.permissionWhy.${tier}`), ...(tier === 'direct' ? [t('agentPanelV4.permissionStillAsks')] : [])].join('\n')}
+              </TooltipContent>
+            </Tooltip>
           )
         })}
       </div>
-      {onEditSystemPrompt ? (
-        <V4Row as="button"
-          type="button"
-          onClick={onEditSystemPrompt}
-          data-v4-control="system-prompt"
-          className="-mx-2 -mb-2 mt-2 w-[calc(100%+16px)] cursor-pointer border-0 border-t border-nomi-line-soft bg-transparent px-2.5 py-2 text-left text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-        >
-          <span className="flex-1">{t('agentPanelV4.systemPrompt')}</span>
-          <IconChevronRight size={13} stroke={1.8} />
-        </V4Row>
-      ) : null}
+      </TooltipProvider>
     </aside>
   )
 }

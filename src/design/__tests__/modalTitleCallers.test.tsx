@@ -15,7 +15,6 @@ import { FeedbackShareHost } from '../../ui/community/FeedbackShareHost'
 import { CustomCallEditor } from '../../ui/onboarding/CustomCallEditor'
 import { ModelSettingsDetailDialog } from '../../ui/onboarding/ModelSettingsDetailDialog'
 import { OnboardingWizard } from '../../ui/onboarding/OnboardingWizard'
-import ProjectAgentResidentShell from '../../workbench/ai/ProjectAgentResidentShell'
 import { SelectionPromptSaveController } from '../../workbench/generationCanvas/components/SelectionPromptSaveController'
 import { createGenerationNode } from '../../workbench/generationCanvas/model/graphOps'
 import { ActionSelectModal } from '../../workbench/generationCanvas/nodes/director/panels/dialogs/ActionSelectModal'
@@ -161,11 +160,4 @@ it('SelectionPromptSaveController 的超长标题', async () => {
   })
   await click('button[data-selection-prompt-ui]')
   expectWrappingTitle('text-body font-semibold text-nomi-ink')
-})
-
-it('ProjectAgentResidentShell 的系统提示词超长标题', async () => {
-  await mount(<ProjectAgentResidentShell surface="creation" />)
-  await click('[data-v4-control="permission"]')
-  await click('[data-v4-control="system-prompt"]')
-  expectWrappingTitle()
 })

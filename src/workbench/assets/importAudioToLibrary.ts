@@ -3,6 +3,7 @@ import { AssetImportError } from '../../../electron/shared/contracts/assetImport
 import { importWorkbenchLocalAssetFile, LocalFileReselectionRequired, type WorkbenchAssetDto, type LocalFileProgress } from '../api/assetUploadApi'
 import { logRendererError } from '../../desktop/rendererLog'
 import { filterImportableMediaFiles, IMPORT_CONCURRENCY, type MediaImportSkip } from './uploadClassification'
+import { rememberImportNotice } from './importFileNotice'
 import { readStorageCapacitySnapshot } from './storageCapacitySnapshot'
 import { isProjectImportCancellation, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 
@@ -98,6 +99,7 @@ export async function importFilesToLibrary(
       } finally {
         options.onProgress?.(file)
       }
+      if (asset) rememberImportNotice(asset, project)
       onSettled?.({ index: position.get(file)!, asset })
     }
   }

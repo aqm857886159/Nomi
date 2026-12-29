@@ -1,4 +1,5 @@
 {
+  "//": "只看界面代码，绿了不算过：测试和主进程一起查用 `node scripts/typecheck.mjs --incremental`。别把测试收进这一份，`npx tsc` 会跑一分半后撑爆内存。",
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2020",
@@ -13,6 +14,6 @@
     "strict": true,
     "skipLibCheck": true
   },
-  "include": ["src/main.tsx", "vite.config.ts", "src/vendor/**/*.d.ts", "src/*.d.ts"],
+  "include": ["src/main.tsx", "vite.config.ts", "src/**/*.d.ts"],
   "references": []
 }

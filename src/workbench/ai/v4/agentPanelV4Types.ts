@@ -19,8 +19,8 @@ import type { LaneTidyAt } from '../../../../electron/shared/agentLane/laneContr
 import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
-import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
-import type { SendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { SendCostAmountUnit } from '../../generationCanvas/spend/sendCostFormat'
+import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -153,7 +153,7 @@ export type ToolReceipt = Readonly<{
    * 这一行下面挂这一次生成的那一组镜头（一行一个，实时读节点，点了照样定位；SpendAskSplit 板 chat.rows / chat.receipt），
    * 画在流水行外面、不随过程行收起：出价开着时是等确认的那一批，关了以后同一组下面加一行「✓ 已发出 N 段」。
    */
-  generation?: Readonly<{ operationId: string }>
+  generation?: Readonly<{ operationId: string; stopped?: true }>
   /** 这一行写成（或改过）的那份分镜。这一回合末尾挂着指到它的那一条（`StoryboardPointer`）。 */
   storyboard?: WrittenStoryboard
 }>
@@ -205,13 +205,15 @@ export type InterventionData = Readonly<{
    */
   answerDraft?: string
   plan?: readonly PlanRow[]
-  /** 这一下大约多少钱（写在「取消 / 生成」那一行左边）：就是图上发送键印的那一格，字和单位都不另算。 */
+  /** 付费确认条操作行左侧的整批预估合计（与画布确认卡 / 批量条共用 `PriceTotalsEstimate`，同价整批也始终展示）。 */
+  cost?: PriceTotals
+  /** 这一下大约多少钱（单次改图等无批量汇总时写在「取消 / 生成」那一行左边，与 `cost` 二选一渲染）。 */
   estimate?: Readonly<{ text: string; unit: SendCostAmountUnit }>
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
    * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `sumPricesByUnit` + `priceTotalsText`，不标成总价 / Total）。
    * 全部算不出或仅本机跑（无已知价）时整块不出。
-   * 已知镜的字和单位记号就是发送键上那一格（`sendCostPrinted`）；算不出镜印 `—`（`unit: 'none'`，无硬币，绝不写 0）。
+   * 已知镜的字就是发送键上那一格（`sendCostPrinted`）；算不出镜印 `—`（`unit: 'none'`，绝不写 0）。
    */
   price?: Readonly<{
     perItem: readonly Readonly<{ label: string; amount: string; unit: SendCostAmountUnit }>[]
@@ -220,11 +222,13 @@ export type InterventionData = Readonly<{
     /** 仅含已知项的小计（`generationCommon.batchPlan.estCost` + `priceTotalsText` 产出，不标成总价 / Total）。 */
     subtotal: Readonly<{
       label: string
-      parts: readonly SendCostPrinted[]
+      amount: string
     }>
     /** 混有价未知项时接在小计后面的说明（「，另有 N 项没有价格」/「, N more without price」）。 */
     summary?: string
   }>
+  /** 付费卡按钮那一行左边：从谁的账户扣、还剩多少，余额不够时还差多少（`spendCardAccount` 产出）。这一下扣多少写在主按钮上。 */
+  account?: Readonly<{ text: string; hint: string; url?: string; short?: string }>
   /**
    * 槽头不画那颗 icon。
    *
@@ -237,8 +241,13 @@ export type InterventionData = Readonly<{
   /** 「不要」之后渐进披露的拒绝原因输入。 */
   reasonPlaceholder?: string
   confirmLabel?: string
-  /** 主按钮前的图标：`locate` = 这一下是去画布上那个节点（付费卡「去改镜 N」「去看镜 N」，板 card.failure.go-edit）。 */
-  confirmIcon?: 'locate'
+  /** 主按钮按这一句占住宽度：两格换来换去、换成「去充值」，两颗按钮都不跳，卡也不会因为折行长高。 */
+  confirmReserve?: string
+  /**
+   * 主按钮上的图标：`locate` = 这一下是去画布上那个节点（付费卡「去改镜 N」「去看镜 N」，板 card.failure.go-edit）；
+   * `external` = 这一下打开浏览器（余额不够时的「去充值」）。
+   */
+  confirmIcon?: 'locate' | 'external'
   /** 第二动作（「改一下」「换模型」「去配置」）。 */
   alternateLabel?: string
   /**
@@ -395,6 +404,8 @@ export type V4FlowHandlers = Readonly<{
   onUndoTool?: (toolCallId: string) => void
   onShowTool?: (toolCallId: string) => void
   onErrorAction?: (index: number) => void
+  /** 对话太长那条错误上的「新对话」。 */
+  onNewThread?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
   onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
   /** 存他改过的要点。存成了才返回 true。 */

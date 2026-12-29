@@ -54,6 +54,6 @@ describe('0.24.1 老项目：节点用着下架模型', () => {
   })
 
   it('反例：没下架的现役行不会被认成下架', () => {
-    expect(RETIRED_MODELS.some((row) => row.modelKey === 'gemini-3.1-flash-image-preview')).toBe(false)
+    expect(RETIRED_MODELS.some((row) => row.modelKey === 'gemini-nano-banana-2.1-ext')).toBe(false)
   })
 })

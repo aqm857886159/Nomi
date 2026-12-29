@@ -27,7 +27,9 @@ const registry = createModuleRegistry([{
     { providerId: "kie", models: [{ modelId: "nano-banana-2", modes: ["text_to_image"], parameterSchema: {}, capabilities }] },
     { providerId: "agnes", models: [
       { modelId: "agnes-image-2.1-flash", modes: ["text_to_image"], parameterSchema: {}, capabilities },
-      { modelId: "agnes-image-2.0-flash", modes: ["text_to_image"], parameterSchema: {}, capabilities },
+    ] },
+    { providerId: "modelscope", models: [
+      { modelId: "Tongyi-MAI/Z-Image-Turbo", modes: ["text_to_image"], parameterSchema: {}, capabilities },
     ] },
     { providerId: "runninghub", models: [
       { modelId: "kling-v3.0-pro", modes: ["text_to_video", "image_to_video"], parameterSchema: {}, capabilities },
@@ -127,8 +129,8 @@ describe("翻不了就当场拒，带合法值，绝不回落默认", () => {
   });
 
   it("像素档取最近的横幅，跟随首帧的模式不设比例并告知", () => {
-    expect(translate("agnes", "agnes-image-2.0-flash", "text_to_image", { aspectRatio: "16:9" })).toEqual({ size: "1280x720" });
-    const close = normalizeAuthoredCandidate(candidate("agnes", "agnes-image-2.0-flash", "text_to_image", { aspectRatio: "21:9" }), registry, undefined);
+    expect(translate("modelscope", "Tongyi-MAI/Z-Image-Turbo", "text_to_image", { aspectRatio: "16:9" })).toEqual({ size: "1280x720" });
+    const close = normalizeAuthoredCandidate(candidate("modelscope", "Tongyi-MAI/Z-Image-Turbo", "text_to_image", { aspectRatio: "21:9" }), registry, undefined);
     expect(close.adjustments).toMatchObject([{ requested: "21:9", applied: close.candidate.parameters.size }]);
     const frame = normalizeAuthoredCandidate(candidate("runninghub", "kling-v3.0-pro", "image_to_video", { aspectRatio: "16:9" }), registry, undefined);
     expect(frame.clearedParameters).toEqual(["aspectRatio"]);

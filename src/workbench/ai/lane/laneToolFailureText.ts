@@ -68,6 +68,7 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   generation_operation_not_found: 'agentToolFailure.generation_operation_not_found',
   production_run_not_found: 'agentToolFailure.production_run_not_found',
   generation_execution_failed: 'agentToolFailure.generation_execution_failed',
+  generation_cancelled: 'agentToolFailure.generation_cancelled',
   generation_not_started: 'agentToolFailure.generation_not_started',
   generation_provider_unavailable: 'agentToolFailure.generation_provider_unavailable',
   generation_input_invalid: 'agentToolFailure.generation_input_invalid',
@@ -153,6 +154,8 @@ function problemSentence(t: Translate, problem: GenerationProblem): string | und
     case 'unknown_model':
       // 这是 Agent 自己点错了名，它会自己换（最接近的那个只写进它读的正文）；用户不需要看一串模型 id。
       return t('agentToolFailure.problemUnknownModel')
+    case 'model_paused':
+      return t('agentToolFailure.problemModelPaused')
     case 'no_default_model':
       return problem.media === 'video' ? t('agentToolFailure.problemNoDefaultVideo') : t('agentToolFailure.problemNoDefaultImage')
     case 'mode_not_in_model':

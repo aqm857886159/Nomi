@@ -1,6 +1,6 @@
 // 0.25 切版 3.3b（F-C）：Agent 对话 8 类真实反馈场景端到端回归与单点收口矩阵。
 // 覆盖：
-//   · 场景 1 & 2：导演 stage_shot 入参 edits.0.value.{kind,window} 与 /shots/<id>/window schema
+//   · 场景 1 & 2：导演 stage_camera 入参 shots[].move（部分合并运镜）与 shots[].window 元组 schema
 //   · 场景 3：wan-… 家族同义词与档案 variants 模型解析
 //   · 场景 5：单次输出长度上限截断（stopReason === 'length' / max_tokens / max_output_tokens）双轨提示与上下文保留
 //   · 场景 6：HTTP 200 SSE 流内报错（OpenAI Chat / OpenAI Responses / Anthropic Messages）结构化载荷与抹密
@@ -21,7 +21,7 @@ import type { Model, Vendor } from '../catalog/types'
 import { resolveModelHandle, resolvedModelNameOf } from '../shared/agentCapabilities/modelHandle'
 import { LANE_VENDOR_FAILURE_DIAGNOSTIC, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault'
 import { parseDirectorPlan } from '../shared/director/directorPlanSchema'
-import { applyDirectorPlanEdits, directorPlanRevision } from '../shared/director/planPatch'
+import { applyDirectorCameraUpsert, directorPlanRevision } from '../shared/director/planPatch'
 import { decideProblem } from '../shared/observability/errorTaxonomy'
 import { parseVendorErrorFromMessage } from '../shared/generationFailureWire'
 import { readGenerationFailureEvidence } from '../shared/generationFailureDetect'
@@ -107,7 +107,7 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
     shots: [{ id: 's1', window: [0, 3], transitionIn: 'cut', subject: 'lead', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }],
   }
 
-  it('场景 1：stage_shot 入参 edits.0.value.kind（运镜对象）与新增镜头的 value.window 完整通过 schema 与补丁应用', () => {
+  it('场景 1：stage_camera 入参 shots[].move（运镜对象）与新增镜头的 window 完整通过 schema 与增量合并', () => {
     const parsedPlan = parseDirectorPlan(DIRECTOR_BASE)
     expect(parsedPlan.success).toBe(true)
     if (!parsedPlan.success) return
@@ -115,24 +115,21 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
       read: async () => ({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }),
       write: async () => { throw new Error('unused') },
       writeDirector: async () => { throw new Error('unused') },
-    })
-    const stageShot = tools.find((candidate) => candidate.name === 'stage_shot')!
+    }, { includeDeferred: true })
+    const stageCamera = tools.find((candidate) => candidate.name === 'stage_camera')!
     const baseRevision = directorPlanRevision(parsedPlan.data)
 
-    const moveEdit = { op: 'replace' as const, path: '/shots/s1/move', value: { kind: 'pan', direction: 'left' } }
-    const addShotEdit = {
-      op: 'add' as const,
-      path: '/shots/s2',
-      value: { window: [3, 6], transitionIn: 'cut', subject: 'lead', size: '近景', angle: 'front', height: 'eye', move: { kind: 'static' } },
-    }
-    const parsedArgs = stageShot.schema.safeParse({
-      target: { directorNodeId: 'node-director' },
+    const parsedArgs = stageCamera.schema.safeParse({
+      directorNodeId: 'node-director',
       baseRevision,
-      edits: [moveEdit, addShotEdit],
+      shots: [
+        { id: 's1', move: { kind: 'pan', direction: 'left' } },
+        { id: 's2', window: [3, 6], transitionIn: 'cut', subject: 'lead', size: '近景', angle: 'front', height: 'eye', move: { kind: 'static' } },
+      ],
     })
     expect(parsedArgs.success).toBe(true)
     if (!parsedArgs.success) return
-    const patched = applyDirectorPlanEdits(parsedPlan.data, parsedArgs.data.edits!)
+    const patched = applyDirectorCameraUpsert(parsedPlan.data, { shots: parsedArgs.data.shots })
     expect(patched.ok).toBe(true)
     if (patched.ok) {
       expect(patched.plan.shots[0]?.move).toMatchObject({ kind: 'pan', direction: 'left' })
@@ -140,7 +137,7 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
     }
   })
 
-  it('场景 2：stage_shot 入参 /shots/<id>/window 元组 [start, end] 在 schema 与 applyDirectorPlanEdits 中闭合', () => {
+  it('场景 2：stage_camera 入参 shots[].window 元组 [start, end] 在 schema 与 applyDirectorCameraUpsert 中闭合', () => {
     const parsedPlan = parseDirectorPlan(DIRECTOR_BASE)
     expect(parsedPlan.success).toBe(true)
     if (!parsedPlan.success) return
@@ -148,17 +145,17 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
       read: async () => ({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }),
       write: async () => { throw new Error('unused') },
       writeDirector: async () => { throw new Error('unused') },
-    })
-    const stageShot = tools.find((candidate) => candidate.name === 'stage_shot')!
+    }, { includeDeferred: true })
+    const stageCamera = tools.find((candidate) => candidate.name === 'stage_camera')!
     const baseRevision = directorPlanRevision(parsedPlan.data)
-    const windowEdit = { op: 'replace' as const, path: '/shots/s1/window', value: [0.5, 4.5] }
-    const parsedArgs = stageShot.schema.safeParse({
-      target: { directorNodeId: 'node-director' },
+    const parsedArgs = stageCamera.schema.safeParse({
+      directorNodeId: 'node-director',
       baseRevision,
-      edits: [windowEdit],
+      shots: [{ id: 's1', window: [0.5, 4.5] }],
     })
     expect(parsedArgs.success).toBe(true)
-    const patched = applyDirectorPlanEdits(parsedPlan.data, [windowEdit])
+    if (!parsedArgs.success) return
+    const patched = applyDirectorCameraUpsert(parsedPlan.data, { shots: parsedArgs.data.shots })
     expect(patched.ok).toBe(true)
     if (patched.ok) expect(patched.plan.shots[0]?.window).toEqual([0.5, 4.5])
   })

@@ -9,11 +9,12 @@ import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../../../de
 import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
+import { getCatalogStoreState, isCatalogRowPaused, subscribeCatalogStore } from '../../../../config/modelCatalogCache'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
 import { classifyGenerationError } from '../../../observability/classifyError'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { failureVendorKeyOf, openModelAccess, openVendorTopUp } from '../../../observability/failureActionPorts'
 import { narrateErrorActionLabel } from '../../../observability/narrate'
-import { openModelAccess } from '../../../observability/failureActionPorts'
 import { ErrorDetailsDisclosure, SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
@@ -27,6 +28,7 @@ import type { NodeInlineFailure } from '../useNodeImageEditing'
 import { useSampleFinalCost, useSendCost, type SendCost } from '../../spend/useSendCost'
 import { useComposerGraph } from '../composerGraphSnapshot'
 import { startGenerationFromComposer } from '../composerRun'
+import { nodeSelectedModelAddress } from '../controls/parameterControlModel'
 import { NODE_BELOW_ROW_GAP } from '../nodeSizing'
 import { useNodeOutsideRowsHidden } from '../nodeOutsideRows'
 import { retiredVoiceSuccessor } from '../sameCapabilityAlternative'
@@ -235,6 +237,21 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
     onFeedback(`${report.reason} ${report.hint}`)
   }
   const failure = run?.phase === 'failed' && !actionError ? run.error : actionError
+  const topUpPrimary = failure && generationFailureActions(failure).primary === 'top-up' ? (
+    <WorkbenchButton
+      type="button"
+      variant="text"
+      size="sm"
+      data-sample-failure-top-up=""
+      onClick={(event) => {
+        event.stopPropagation()
+        openVendorTopUp(failureVendorKeyOf({ message: failure, attemptVendorKey: sample.vendorKey, meta: node.meta }))
+      }}
+      className="h-auto min-h-0 px-0 py-0 text-caption font-semibold text-nomi-accent hover:bg-transparent hover:underline"
+    >
+      {narrateErrorActionLabel('top-up', 'primary')}
+    </WorkbenchButton>
+  ) : undefined
   const spec = sample.archetype.sampleOf.spec
   const resolution = sampleFinalResolution(spec)
   // 每秒按同一格时钟算一次，只在小标要换字 / 换色时重渲。
@@ -285,7 +302,7 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
       {failure && (!expired || actionError) ? (
         <div data-sample-final-failure="" role="status" className="m-0 flex gap-1.5 text-caption leading-[18px] text-nomi-danger-ink">
           <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
-          <SurfaceFailure raw={failure} title={reason => t('generationCommon.sample.failed', { reason })} />
+          <SurfaceFailure raw={failure} primary={topUpPrimary} title={reason => t('generationCommon.sample.failed', { reason })} />
         </div>
       ) : null}
     </div>
@@ -364,11 +381,12 @@ const ROW_BUTTON_CLASS = cn(
 )
 
 /** 钮上的价：和发送键同一句（「约 8.46 积分」）；估不出 / 忙着 = 不印数、不印 0。 */
-function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
+function RowButton({ label, ariaLabel, cost, disabled, disabledReason, onClick, ...attrs }: {
   label: string
   ariaLabel: string
   cost: SendCost
   disabled?: boolean
+  disabledReason?: string
   onClick: () => void
 } & Record<`data-${string}`, string>): JSX.Element {
   const button = (
@@ -377,6 +395,7 @@ function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
       className={ROW_BUTTON_CLASS}
       aria-label={ariaLabel}
       aria-description={cost.description}
+      title={disabledReason}
       disabled={disabled}
       onClick={(event) => { event.stopPropagation(); onClick() }}
       {...attrs}
@@ -389,8 +408,8 @@ function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
       ) : null}
     </button>
   )
-  // 悬停：有数时说动作全名；估不出（钮上写「价未知」）时说发送键那一句（原因 + 价目日期）。
-  const hover = (cost.credits === undefined || cost.unit === 'none') && cost.description ? cost.description : ariaLabel
+  // 悬停：停用时先说停用原因；否则有数时说动作全名，估不出时说发送键那一句（原因 + 价目日期）。
+  const hover = disabledReason ?? ((cost.credits === undefined || cost.unit === 'none') && cost.description ? cost.description : ariaLabel)
   return (
     <TooltipProvider delayDuration={120}>
       <Tooltip delayDuration={120}>
@@ -410,9 +429,13 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
   onFeedback: (message: string) => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const cost = useSampleFinalCost(sample, resolution, { idle: !disabled })
+  React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
+  const paused = isCatalogRowPaused(sample.vendorKey, sample.modelKey)
+  const effectiveDisabled = disabled || paused
+  const cost = useSampleFinalCost(sample, resolution, { idle: !effectiveDisabled })
   // 第一次按下就发；这条样片已出过高清 → 控制器先弹「再出高清」确认（取消什么都不发）。
   const makeFinal = async () => {
+    if (paused) return
     try {
       const outcome = await confirmAndRunNode(node.id, { initiator: 'user', sampleFinal: { draftTaskId: sample.draftTaskId, resolution } })
       // 准入期间原按钮被「高清生成中」替换。等弹窗卸载和它自己的还焦点定时器走完再交回同一行的新按钮。
@@ -425,7 +448,8 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
       label={t('generationCommon.sample.makeFinal')}
       ariaLabel={t('generationCommon.sample.makeFinalAria', { resolution })}
       cost={cost}
-      disabled={disabled}
+      disabled={effectiveDisabled}
+      disabledReason={paused ? t('common.modelPaused') : undefined}
       onClick={() => { void makeFinal() }}
     />
   )
@@ -434,10 +458,15 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
 /** 过期后：按节点现在的设置再出一条样片（和生成框 ↑ 同一个口），钮上印样片价。 */
 function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFeedback: (message: string) => void }): JSX.Element {
   const { t } = useTranslation()
+  React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
   const graph = useComposerGraph(node.id)
   const busy = node.status === 'queued' || node.status === 'running'
-  const cost = useSendCost(node, graph, { idle: !busy })
+  const address = nodeSelectedModelAddress((node.meta || {}) as Record<string, unknown>)
+  const paused = Boolean(address.vendorKey && address.modelKey && isCatalogRowPaused(address.vendorKey, address.modelKey))
+  const effectiveDisabled = busy || paused
+  const cost = useSendCost(node, graph, { idle: !effectiveDisabled })
   const redraft = async () => {
+    if (paused) return
     try { await startGenerationFromComposer(node, true) }
     catch (error) { onFeedback(error instanceof Error ? error.message : t('generationCommon.batchPlan.authorizationFailed')) }
   }
@@ -447,7 +476,8 @@ function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFee
       label={t('generationCommon.sample.redraft')}
       ariaLabel={t('generationCommon.sample.redraft')}
       cost={cost}
-      disabled={busy}
+      disabled={effectiveDisabled}
+      disabledReason={paused ? t('common.modelPaused') : undefined}
       onClick={() => { void redraft() }}
     />
   )

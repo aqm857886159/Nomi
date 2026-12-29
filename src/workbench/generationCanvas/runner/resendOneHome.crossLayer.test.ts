@@ -1,6 +1,7 @@
 // 跨层：画布单节点 ↑「再发一次」从渲染入口一路走到假供应商——
 // 真控制器（confirmAndRunNode）→ 真 taskApi / productionRunApi → 真预加载桥 → 真 IPC 处理器（任务、制作 Run）→ 真主进程单镜 Run → 进程内假供应商。
 // 只有 Electron 的 ipcMain / ipcRenderer 换成同进程转发；钱数以供应商收到的 POST 计。
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const ipc = vi.hoisted(() => {
@@ -50,8 +51,17 @@ import type { RunCommand } from '../../../../electron/shared/contracts/productio
 import { confirmAndRunNode } from './generationRunController'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useGenerationQueueStore } from './generationQueueStore'
-import { useSpendConfirmStore } from '../spend/spendConfirm'
+import { confirmGenerationResend, useSpendConfirmStore } from '../spend/spendConfirm'
+import { canvasResendDecide } from '../../api/taskApi'
+import { productionRunApi } from '../../production/productionRunApi'
+import { releaseUnknownSubmission } from '../../production/releaseUnknownSubmission'
+import { buildProductionRunView } from '../../production/productionRunView'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { useToastStore } from '../../../ui/toast'
+import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
+import { findExecutableModel } from '../../../../electron/catalog/executableModel'
+import { peekGenerationNodeModelOptions, hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import i18n from '../../../i18n'
 
 const RESEND_LABEL = () => i18n.t('generationCommon.observability.action.releaseRegenerate.main')
@@ -60,10 +70,30 @@ const queued = (id: string) => ({ id, kind: 'text_to_image' as const, status: 'q
 let session: ProjectSessionTestHarness
 let h: ReturnType<typeof setupCanvasShots>
 let confirm: ReturnType<typeof vi.fn>
+let reconcileTaskHandler: ((job: { providerTaskId?: string }) => Promise<{ status?: string; assets?: Array<{ type?: string; url?: string }>; error?: string }>) | null = null
 
 beforeEach(async () => {
+  resetCatalogStoreForTests()
+  seedModelCatalogForTests({
+    ok: true,
+    counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
+    byKind: [],
+    issues: [],
+  } as Parameters<typeof seedModelCatalogForTests>[0], [
+    {
+      kind: 'image',
+      requiredMode: 'text_to_image',
+      options: [{ vendor: 'acme', modelKey: 'img-model', label: 'img-model', value: 'img-model', kind: 'image' }],
+    },
+  ])
+  reconcileTaskHandler = null
   ipc.handlers.clear()
-  h = setupCanvasShots()
+  h = setupCanvasShots({
+    reconcileProviderTask: async (job) => {
+      if (reconcileTaskHandler) return reconcileTaskHandler(job)
+      return { status: 'queued' }
+    },
+  })
   vi.stubEnv('NOMI_SETTINGS_DIR', h.root)
   canvasCore.installCanvasShotRuns(h.runs)
   const win = new ipc.FakeBrowserWindow(h.senderId)
@@ -87,6 +117,8 @@ beforeEach(async () => {
   await session.open(PROJECT)
 })
 afterEach(() => {
+  resetCatalogStoreForTests()
+  reconcileTaskHandler = null
   session?.dispose()
   canvasCore.installCanvasShotRuns(null)
   vi.unstubAllGlobals()
@@ -244,4 +276,476 @@ it('#189：已提交但待取回（needs_attention + output_retrieval_failed + p
   expect(resendCards()).toHaveLength(2)
   expect(h.vendor.executes).toHaveLength(2)
   expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.status).toBe('success')
+})
+
+it('核对中（reconciling）的画布镜点「再发一次」确认后释放旧单并真实发出 1 笔新请求', async () => {
+  const id = addImageNode()
+  h.vendor.answer = async () => { throw new Error('acme create failed: socket hang up') }
+  await h.submit(id, 'run-reconciling').catch(() => undefined)
+  const runId = canvasRunIdFor('run-reconciling')
+  const seeded = h.repository.read(PROJECT, runId)!
+  const jobId = seeded.jobs[0]!.jobId
+  h.repository.execute(PROJECT, runId, {
+    commandId: 'seed-reconciling-cross-layer',
+    expectedRevision: seeded.revision,
+    type: 'job.status',
+    payload: { jobId, status: 'reconciling', patch: { providerTaskId: 'task-reconciling-cross' } },
+    issuedAt: '2026-10-02T12:00:00.000Z',
+  })
+  expect(h.repository.read(PROJECT, runId)!.jobs[0]!.status).toBe('reconciling')
+  expect(h.vendor.executes).toHaveLength(1)
+
+  h.vendor.answer = async call => ({
+    id: `sync-${call}`,
+    kind: 'text_to_image',
+    status: 'succeeded',
+    assets: [{ type: 'image', url: `nomi-local://asset/${PROJECT}/assets/out.png` }],
+    raw: {},
+  })
+
+  await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('started')
+
+  expect(resendCards()).toHaveLength(1)
+  expect(h.repository.read(PROJECT, runId)!.jobs[0]).toMatchObject({ status: 'needs_attention', errorCode: 'user_checked_abandoned' })
+  expect(h.vendor.executes).toHaveLength(2)
+  expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.status).toBe('success')
+})
+
+it('原画布卡片已删除时，取消保持 submission_unknown，确认仅放弃旧记录并释放预占且 0 新请求', async () => {
+  const id = addImageNode()
+  h.vendor.answer = async () => { throw new Error('acme create failed: socket hang up') }
+  await h.submit(id, 'run-deleted-node').catch(() => undefined)
+  const runId = canvasRunIdFor('run-deleted-node')
+  const seeded = h.repository.read(PROJECT, runId)!
+  const jobId = seeded.jobs[0]!.jobId
+  expect(seeded.jobs[0]!.status).toBe('submission_unknown')
+  expect(h.vendor.executes).toHaveLength(1)
+
+  // 删除原画布卡片后，任务中心视图切为「放弃记录」并提示已删卡无法重发。
+  useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+  expect(buildProductionRunView(seeded, undefined, { targetNodeMissing: true })).toMatchObject({
+    primaryAction: 'abandon-unknown',
+    descriptionKey: 'generationCommon.production.description.submissionUnknownNodeDeleted',
+  })
+
+  // 第一次取消：保持 submission_unknown，供应商 POST 仍为 1。
+  confirm.mockImplementationOnce(async () => false)
+  const firstDecision = await canvasResendDecide({
+    projectId: PROJECT,
+    resend: true,
+    initiator: 'user',
+    resultUnknown: true,
+    production: { runId, jobId },
+  })
+  expect(firstDecision.action).toBe('ask')
+  if (firstDecision.action !== 'ask') throw new Error('expected ask decision')
+  await expect(confirmGenerationResend({ resultUnknown: firstDecision.resultUnknown, kind: 'other', nodeDeleted: true })).resolves.toBe(false)
+  expect(confirm.mock.calls.at(-1)?.[0]).toMatchObject({
+    title: i18n.t('generationCommon.spend.resend.deletedNode.title'),
+    message: i18n.t('generationCommon.spend.resend.deletedNode.message'),
+    confirmLabel: i18n.t('generationCommon.spend.resend.deletedNode.confirm'),
+  })
+  expect(h.repository.read(PROJECT, runId)!.jobs[0]!.status).toBe('submission_unknown')
+  expect(h.vendor.executes).toHaveLength(1)
+
+  // 再次点「放弃记录」并确认：经真 IPC 放弃旧记录并释放预占，但绝不向供应商发第 2 笔请求。
+  confirm.mockImplementationOnce(async () => true)
+  const secondDecision = await canvasResendDecide({
+    projectId: PROJECT,
+    resend: true,
+    initiator: 'user',
+    resultUnknown: true,
+    production: { runId, jobId },
+  })
+  expect(secondDecision.action).toBe('ask')
+  if (secondDecision.action !== 'ask') throw new Error('expected ask decision')
+  await expect(confirmGenerationResend({ resultUnknown: secondDecision.resultUnknown, kind: 'other', nodeDeleted: true })).resolves.toBe(true)
+  for (const entry of secondDecision.release) {
+    await releaseUnknownSubmission(PROJECT, entry.runId, entry.jobId, productionRunApi, secondDecision.decisionId)
+  }
+
+  const after = h.repository.read(PROJECT, runId)!
+  expect(after.jobs[0]).toMatchObject({ status: 'needs_attention', errorCode: 'user_checked_abandoned' })
+  const ledger = h.repository.readBudgetLedger(PROJECT, runId)
+  const activeHolds = Object.values(ledger.reservations).filter(entry => entry.jobId === jobId && (entry.status === 'unsettled' || entry.status === 'reserved'))
+  expect(activeHolds).toHaveLength(0)
+  expect(after.budget.unsettled).toBe(0)
+  expect(after.budget.reserved).toBe(0)
+  expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: id })).toEqual([])
+  expect(h.vendor.executes).toHaveLength(1)
+})
+
+it('已有任务号、核对中（reconciling）且模型不可用时：取消 0 变化，确认重发不放旧账、呈报模型不可用且不返 started，晚到查单仍可接回', async () => {
+  const id = addImageNode()
+  h.vendor.answer = async () => { throw new Error('acme create failed: socket hang up') }
+  await h.submit(id, 'run-reconciling-offline').catch(() => undefined)
+  const runId = canvasRunIdFor('run-reconciling-offline')
+  const seeded = h.repository.read(PROJECT, runId)!
+  const jobId = seeded.jobs[0]!.jobId
+
+  // 给这笔结果不明的任务补上供应商任务号，再经真 IPC 点「已找到，继续跟踪」进入 reconciling 并挂起延迟查单。
+  h.repository.execute(PROJECT, runId, {
+    commandId: 'seed-provider-task-id-for-reconcile',
+    expectedRevision: seeded.revision,
+    type: 'job.patch',
+    payload: { jobId, patch: { providerTaskId: 'task-reconciling-offline' } },
+    issuedAt: '2026-10-02T12:00:00.000Z',
+  })
+  let resolvePoll!: (value: { status: string; assets: Array<{ type: string; url: string }> }) => void
+  const pollStarted = new Promise<void>((resolve) => {
+    reconcileTaskHandler = () => {
+      resolve()
+      return new Promise((done) => { resolvePoll = done })
+    }
+  })
+  const beforeReconcile = h.repository.read(PROJECT, runId)!
+  await runtimeBridge.productionRuns.command(PROJECT, runId, {
+    commandId: globalThis.crypto.randomUUID(),
+    expectedRevision: beforeReconcile.revision,
+    type: 'job.reconcile',
+    payload: { jobId, outcome: 'found' },
+    issuedAt: new Date().toISOString(),
+  })
+  await pollStarted
+
+  const reconciling = h.repository.read(PROJECT, runId)!
+  expect(reconciling.jobs[0]).toMatchObject({ status: 'reconciling', providerTaskId: 'task-reconciling-offline' })
+  const initialLedger = h.repository.readBudgetLedger(PROJECT, runId)
+  const initialHold = Object.values(initialLedger.reservations).find((entry) => entry.jobId === jobId)
+  expect(initialHold?.status).toBe('unsettled')
+  expect(reconciling.budget.unknownInFlight).toBe(1)
+
+  // 模拟当前画布模型已断连 / 空模型目录。
+  seedModelCatalogForTests({
+    ok: true,
+    counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+    byKind: [],
+    issues: [],
+  } as Parameters<typeof seedModelCatalogForTests>[0], [
+    { kind: 'image', requiredMode: 'text_to_image', options: [] },
+  ])
+  const toastSpy = vi.spyOn(useToastStore.getState(), 'push')
+
+  // 1) 取消时 0 变化。
+  confirm.mockImplementationOnce(async () => false)
+  await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('declined')
+  expect(h.repository.read(PROJECT, runId)!.jobs[0]!.status).toBe('reconciling')
+  expect(h.repository.read(PROJECT, runId)!.budget.unknownInFlight).toBe(1)
+  expect(toastSpy).not.toHaveBeenCalled()
+  expect(Object.keys(useGenerationQueueStore.getState().batches)).toHaveLength(0)
+
+  // 2) 确认重发：活卡写放弃前先跑生成准备检查 → 保留 reconciling 与 unsettled 预占，直接呈现 modelUnavailable，返回 unavailable 而非 started。
+  confirm.mockImplementationOnce(async () => true)
+  await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('unavailable')
+  const stillOpen = h.repository.read(PROJECT, runId)!
+  expect(stillOpen.jobs[0]).toMatchObject({ status: 'reconciling', providerTaskId: 'task-reconciling-offline' })
+  expect(stillOpen.budget.unknownInFlight).toBe(1)
+  const stillHold = Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations).find((entry) => entry.jobId === jobId)
+  expect(stillHold?.status).toBe('unsettled')
+  expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: id }).map((entry) => entry.runId)).toEqual([runId])
+  expect(Object.keys(useGenerationQueueStore.getState().batches)).toHaveLength(0)
+  expect(h.vendor.executes).toHaveLength(1)
+  expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'error',
+    reason: 'generation-precheck-failed',
+    message: i18n.t('generationCommon.observability.releaseConfirm.blockedKeepOpen', {
+      reason: i18n.t('generationCommon.composer.modelUnavailable'),
+    }),
+  }))
+
+  // 3) 延迟查单随后报成功：旧单仍未被放弃，照常接回并落地产物。
+  resolvePoll({ status: 'succeeded', assets: [{ type: 'image', url: `nomi-local://asset/${PROJECT}/assets/out.png` }] })
+  await vi.waitFor(() => {
+    expect(h.repository.read(PROJECT, runId)!.jobs[0]!.status).toBe('adopted')
+  })
+  expect(h.repository.read(PROJECT, runId)!.artifacts.some((artifact) => artifact.jobId === jobId && artifact.status === 'adopted' && artifact.projectRelativePath === 'assets/out.png')).toBe(true)
+  expect(h.vendor.executes).toHaveLength(1)
+})
+
+it('无任务号 submission_unknown 且模型不可用时：确认重发同样保留旧单与预占，呈现模型不可用且不返 started', async () => {
+  const id = addImageNode()
+  h.vendor.answer = async () => { throw new Error('acme create failed: socket hang up') }
+  await h.submit(id, 'run-unknown-offline').catch(() => undefined)
+  const runId = canvasRunIdFor('run-unknown-offline')
+  const jobId = h.repository.read(PROJECT, runId)!.jobs[0]!.jobId
+
+  seedModelCatalogForTests({
+    ok: true,
+    counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+    byKind: [],
+    issues: [],
+  } as Parameters<typeof seedModelCatalogForTests>[0], [
+    { kind: 'image', requiredMode: 'text_to_image', options: [] },
+  ])
+  const toastSpy = vi.spyOn(useToastStore.getState(), 'push')
+  confirm.mockImplementationOnce(async () => true)
+
+  await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('unavailable')
+
+  const after = h.repository.read(PROJECT, runId)!
+  expect(after.jobs[0]!.status).toBe('submission_unknown')
+  expect(after.budget.unknownInFlight).toBe(1)
+  const hold = Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations).find((entry) => entry.jobId === jobId)
+  expect(hold?.status).toBe('unsettled')
+  expect(Object.keys(useGenerationQueueStore.getState().batches)).toHaveLength(0)
+  expect(h.vendor.executes).toHaveLength(1)
+  expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'error',
+    reason: 'generation-precheck-failed',
+    message: i18n.t('generationCommon.observability.releaseConfirm.blockedKeepOpen', {
+      reason: i18n.t('generationCommon.composer.modelUnavailable'),
+    }),
+  }))
+})
+
+it('旧图卡仅后继可用：任务中心确认重发前保留原单与预占，不代换模型或误报 started', async () => {
+  const fixture = new URL('../../../../tests/fixtures/old-user-data/canvas/v0.24.1-retired-model-nodes/canvas.json', import.meta.url)
+  useGenerationCanvasStore.getState().restoreSnapshot(JSON.parse(readFileSync(fixture, 'utf8')), PROJECT)
+  const graph = useGenerationCanvasStore.getState()
+  expect(graph).toMatchObject({ isReady: true, projectId: PROJECT })
+  const node = graph.nodes.find((candidate) => candidate.kind === 'image')!
+  const vendor = 'apimart'
+  const original = 'gemini-2.5-flash-image-preview'
+  expect(node.meta).toMatchObject({ modelVendor: vendor, modelKey: original })
+  const successor = retiredModelFor(vendor, original)!.successor!
+  expect(successor).toMatchObject({ vendorKey: vendor, modelKey: 'gemini-nano-banana-2.1-ext' })
+  const option = { vendor, modelKey: successor.modelKey, label: successor.modelKey, value: successor.modelKey, kind: 'image' as const }
+  const catalog = {
+    vendors: [{ key: vendor, enabled: true }],
+    models: [{ vendorKey: vendor, modelKey: successor.modelKey, kind: 'image', enabled: true }],
+    apiKeysByVendor: {}, mappings: [],
+  } as unknown as NonNullable<Parameters<typeof findExecutableModel>[3]>
+
+  // 首次交给假供应商后中断。升级后，沿用生产执行前检查，不能把本机拒绝计成新的 POST。
+  const sent: string[] = []
+  let upgraded = false
+  h = setupCanvasShots({
+    root: h.root, vendorKey: vendor,
+    transport: {
+      async execute(payload, options) {
+        const key = String(payload.request.extras?.modelKey)
+        if (upgraded && key === original) findExecutableModel(payload.vendor, key, 'image', catalog)
+        await options.beforeSend?.()
+        sent.push(key)
+        throw new Error('apimart create failed: socket hang up')
+      },
+      async fetchResult() { throw new Error('no task id to poll') },
+    },
+  })
+  canvasCore.installCanvasShotRuns(h.runs)
+  registerProductionRunIpc(h.service as never)
+  await h.submit(node.id, 'old-image-unknown', node.prompt, { modelKey: original }).catch(() => undefined)
+  const runId = canvasRunIdFor('old-image-unknown')
+  const before = h.repository.read(PROJECT, runId)!
+  const jobId = before.jobs[0]!.jobId
+  const hold = () => Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations).find((entry) => entry.jobId === jobId)
+  expect(sent).toEqual([original])
+  expect(before.jobs[0]!.status).toBe('submission_unknown')
+  expect(hold()?.status).toBe('unsettled')
+  expect(before.budget.unknownInFlight).toBe(1)
+  expect(buildProductionRunView(before)).toMatchObject({ primaryAction: 'release-unknown', targetId: jobId })
+
+  upgraded = true
+  seedModelCatalogForTests({
+    ok: true,
+    counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
+    byKind: [], issues: [],
+  } as Parameters<typeof seedModelCatalogForTests>[0], [{ kind: 'image', requiredMode: 'text_to_image', options: [option] }])
+  expect(peekGenerationNodeModelOptions(node, graph)).toEqual([option])
+  expect(hasUsableModelForGenerationNode(node, graph)).toBe(false)
+  expect(hasUsableModelForGenerationNode({ ...node, meta: { ...node.meta, modelKey: successor.modelKey } }, graph)).toBe(true)
+  expect(() => findExecutableModel(vendor, original, 'image', catalog)).toThrow(`Model is retired: ${original}`)
+
+  const toastSpy = vi.spyOn(useToastStore.getState(), 'push')
+  // useProductionStatus 的活卡重发入口。确认一次，不允许把同意重发当成已核对旧单未受理。
+  confirm.mockImplementationOnce(async () => true)
+  const outcome = await confirmAndRunNode(node.id, { initiator: 'user', resend: true })
+  expect(resendCards()).toHaveLength(1)
+  const after = h.repository.read(PROJECT, runId)!
+  expect({
+    status: after.jobs[0]!.status, hold: hold()?.status, unknown: after.budget.unknownInFlight,
+    open: h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: node.id }).map((entry) => entry.runId),
+    sent, outcome,
+  }).toEqual({
+    status: 'submission_unknown', hold: 'unsettled', unknown: 1,
+    open: [runId], sent: [original], outcome: 'unavailable',
+  })
+  expect(Object.keys(useGenerationQueueStore.getState().batches)).toHaveLength(0)
+  expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'error',
+    reason: 'generation-precheck-failed',
+    message: i18n.t('generationCommon.observability.releaseConfirm.blockedKeepOpen', {
+      reason: i18n.t('generationCommon.observability.error.modelRetired.reason'),
+    }),
+  }))
+})
+
+it.each([
+  {
+    name: '已退役原型号（仅后继可用）',
+    original: 'gemini-2.5-flash-image-preview',
+    retired: true,
+    catalogModels: [{ vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext', kind: 'image', enabled: true }],
+    hydratedOptions: [{ vendor: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext', label: 'gemini-nano-banana-2.1-ext', value: 'gemini-nano-banana-2.1-ext', kind: 'image' as const }],
+    expectedCatalogError: 'Model is retired: gemini-2.5-flash-image-preview',
+    coldReasonKey: 'generationCommon.observability.error.modelRetired.reason' as const,
+    hydratedOutcome: 'unavailable' as const,
+    hydratedReasonKey: 'generationCommon.observability.error.modelRetired.reason' as const,
+  },
+  {
+    name: '非退役但主进程已停用',
+    original: 'gemini-nano-banana-2.1-ext',
+    retired: false,
+    catalogModels: [{ vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext', kind: 'image', enabled: false }],
+    hydratedOptions: [],
+    expectedCatalogError: 'Model is not enabled: gemini-nano-banana-2.1-ext',
+    coldReasonKey: 'generationCommon.observability.releaseConfirm.catalogUnloaded' as const,
+    hydratedOutcome: 'unavailable' as const,
+    hydratedReasonKey: 'generationCommon.composer.modelUnavailable' as const,
+  },
+  {
+    name: '非退役且原型号可用',
+    original: 'gemini-nano-banana-2.1-ext',
+    retired: false,
+    catalogModels: [{ vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext', kind: 'image', enabled: true }],
+    hydratedOptions: [{ vendor: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext', label: 'gemini-nano-banana-2.1-ext', value: 'gemini-nano-banana-2.1-ext', kind: 'image' as const }],
+    expectedCatalogError: null,
+    coldReasonKey: 'generationCommon.observability.releaseConfirm.catalogUnloaded' as const,
+    hydratedOutcome: 'started' as const,
+    hydratedReasonKey: null,
+  },
+])('冷开未拿到目录与目录就绪后的统一放行条件：$name', async ({
+  original,
+  retired,
+  catalogModels,
+  hydratedOptions,
+  expectedCatalogError,
+  coldReasonKey,
+  hydratedOutcome,
+  hydratedReasonKey,
+}) => {
+  const fixture = new URL('../../../../tests/fixtures/old-user-data/canvas/v0.24.1-retired-model-nodes/canvas.json', import.meta.url)
+  useGenerationCanvasStore.getState().restoreSnapshot(JSON.parse(readFileSync(fixture, 'utf8')), PROJECT)
+  const rawNode = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.kind === 'image')!
+  const vendor = 'apimart'
+  useGenerationCanvasStore.getState().updateNode(rawNode.id, { meta: { ...rawNode.meta, modelVendor: vendor, modelKey: original } })
+  const graph = useGenerationCanvasStore.getState()
+  const node = graph.nodes.find((candidate) => candidate.id === rawNode.id)!
+  expect(node.meta).toMatchObject({ modelVendor: vendor, modelKey: original })
+  expect(Boolean(retiredModelFor(vendor, original))).toBe(retired)
+  const catalog = {
+    vendors: [{ key: vendor, enabled: true }],
+    models: catalogModels,
+    apiKeysByVendor: {}, mappings: [],
+  } as unknown as NonNullable<Parameters<typeof findExecutableModel>[3]>
+
+  const sent: string[] = []
+  let upgraded = false
+  h = setupCanvasShots({
+    root: h.root, vendorKey: vendor,
+    transport: {
+      async execute(payload, options) {
+        const key = String(payload.request.extras?.modelKey)
+        if (upgraded && expectedCatalogError) findExecutableModel(payload.vendor, key, 'image', catalog)
+        await options.beforeSend?.()
+        sent.push(key)
+        if (!upgraded) throw new Error('apimart create failed: socket hang up')
+        return {
+          id: `sync-${sent.length}`,
+          kind: 'text_to_image',
+          status: 'succeeded',
+          assets: [{ type: 'image', url: `nomi-local://asset/${PROJECT}/assets/out.png` }],
+          raw: {},
+        }
+      },
+      async fetchResult() { throw new Error('no task id to poll') },
+    },
+  })
+  canvasCore.installCanvasShotRuns(h.runs)
+  registerProductionRunIpc(h.service as never)
+  await h.submit(node.id, `cold-catalog-${original}-${retired ? 'r' : hydratedOutcome}`, node.prompt, { modelKey: original }).catch(() => undefined)
+  const runId = canvasRunIdFor(`cold-catalog-${original}-${retired ? 'r' : hydratedOutcome}`)
+  const before = h.repository.read(PROJECT, runId)!
+  const jobId = before.jobs[0]!.jobId
+  const hold = () => Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations).find((entry) => entry.jobId === jobId)
+  expect(sent).toEqual([original])
+  expect(before.jobs[0]!.status).toBe('submission_unknown')
+  expect(hold()?.status).toBe('unsettled')
+  expect(before.budget.unknownInFlight).toBe(1)
+
+  upgraded = true
+  // 1) 冷开目录未载入（peek === null）：普通按钮的 hasUsableModelForGenerationNode 仍为 true，但释放未决旧单前一律保底拦下并保留旧单、预占与可查单入口。
+  resetCatalogStoreForTests()
+  expect(peekGenerationNodeModelOptions(node, graph)).toBeNull()
+  expect(hasUsableModelForGenerationNode(node, graph)).toBe(true)
+  if (expectedCatalogError) {
+    expect(() => findExecutableModel(vendor, original, 'image', catalog)).toThrow(expectedCatalogError)
+  }
+
+  const toastSpy = vi.spyOn(useToastStore.getState(), 'push')
+  confirm.mockImplementationOnce(async () => true)
+  const coldOutcome = await confirmAndRunNode(node.id, { initiator: 'user', resend: true })
+  const afterCold = h.repository.read(PROJECT, runId)!
+  expect({
+    status: afterCold.jobs[0]!.status, hold: hold()?.status, unknown: afterCold.budget.unknownInFlight,
+    open: h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: node.id }).map((entry) => entry.runId),
+    sent, outcome: coldOutcome,
+  }).toEqual({
+    status: 'submission_unknown', hold: 'unsettled', unknown: 1,
+    open: [runId], sent: [original], outcome: 'unavailable',
+  })
+  expect(Object.keys(useGenerationQueueStore.getState().batches)).toHaveLength(0)
+  expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'error',
+    reason: 'generation-precheck-failed',
+    message: i18n.t('generationCommon.observability.releaseConfirm.blockedKeepOpen', {
+      reason: i18n.t(coldReasonKey),
+    }),
+  }))
+
+  // 2) 目录就绪后重按一次：只有原型号确认可用才释放旧单并发出且仅发出 1 笔新请求；退役或停用仍保住旧单。
+  toastSpy.mockClear()
+  seedModelCatalogForTests({
+    ok: true,
+    counts: {
+      vendors: 1, enabledVendors: 1,
+      models: hydratedOptions.length, enabledModels: hydratedOptions.length,
+      mappings: hydratedOptions.length, enabledMappings: hydratedOptions.length,
+      enabledApiKeys: 1,
+    },
+    byKind: [], issues: [],
+  } as Parameters<typeof seedModelCatalogForTests>[0], [{ kind: 'image', requiredMode: 'text_to_image', options: hydratedOptions }])
+
+  confirm.mockImplementationOnce(async () => true)
+  const afterHydrateOutcome = await confirmAndRunNode(node.id, { initiator: 'user', resend: true })
+  const afterHydrate = h.repository.read(PROJECT, runId)!
+  if (hydratedOutcome === 'started') {
+    expect({
+      status: afterHydrate.jobs[0]!.status,
+      errorCode: afterHydrate.jobs[0]!.errorCode,
+      sent,
+      outcome: afterHydrateOutcome,
+    }).toEqual({
+      status: 'needs_attention',
+      errorCode: 'user_checked_abandoned',
+      sent: [original, original],
+      outcome: 'started',
+    })
+  } else {
+    expect({
+      status: afterHydrate.jobs[0]!.status, hold: hold()?.status, unknown: afterHydrate.budget.unknownInFlight,
+      open: h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: node.id }).map((entry) => entry.runId),
+      sent, outcome: afterHydrateOutcome,
+    }).toEqual({
+      status: 'submission_unknown', hold: 'unsettled', unknown: 1,
+      open: [runId], sent: [original], outcome: 'unavailable',
+    })
+    expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      reason: 'generation-precheck-failed',
+      message: i18n.t('generationCommon.observability.releaseConfirm.blockedKeepOpen', {
+        reason: i18n.t(hydratedReasonKey!),
+      }),
+    }))
+  }
 })

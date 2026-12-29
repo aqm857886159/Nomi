@@ -33,6 +33,8 @@ export type PlannedNodeModelInput = {
   params?: unknown;
   metadata?: unknown;
   derivedVideoAspectKey?: string;
+  /** 没人点名、替新装的人挑的（只来自宿主候选）。 */
+  modelAuto?: unknown;
 };
 
 function nonBlankString(value: unknown): string {
@@ -154,7 +156,7 @@ export function landedModeParams(controls: readonly ModelParameterControl[], aut
     ...resolvePlannedParams(controls, placed.parameters),
     written: placed.parameters,
     // 哪个控件是这个模式的比例控件按控件的选项判（与 placeAspectRatio 同一个判据），不按键名：
-    // Agnes Video 2.5 的 `size` 是清晰度（720P / 960P / 2K），比例在 `aspect_ratio`。
+    // Agnes Video 2.5 的 `size` 是清晰度（720P / 1080P / 1K / 2K），比例在 `aspect_ratio`。
     ratioKey: shapeControlKey(ratioControls),
     // 落卡时没有这一档会取同方向最接近的；要不要先跟写的人说，由问的那一处定。
     ratioFits: placed.outcome === 'placed' || placed.outcome === 'none',
@@ -187,6 +189,7 @@ export function buildPlannedNodeMeta(
     modelAlias: entry?.modelAlias || modelKey,
     ...(entry?.label && { modelLabel: entry.label }),
     ...(persistedVendor && { modelVendor: persistedVendor, vendor: persistedVendor }),
+    ...(planned.modelAuto === true && { modelAuto: true }),
   };
   if (!surface) return identity;
   const { archetype, mode } = surface;

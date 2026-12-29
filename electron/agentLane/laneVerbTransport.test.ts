@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { GENERATION_METHOD_NAMES } from "../shared/agentCapabilities/generation";
+import { DIRECTOR_WRITE_CAPABILITY } from "../shared/agentCapabilities/directorWrite";
 import { resolveCapabilityAlias } from "../shared/agentCapabilities/registry";
 import { modelFacingToolSpecs } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { objectFieldKeys } from "../shared/agentCapabilities/verbs/verbProjections";
@@ -23,8 +24,9 @@ const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => bo
   generation: isGenerationMethodName,
   timeline: (method) => resolveCapabilityAlias(method)?.contract.id === "timeline.write",
   canvas: (method) => {
+    if (method === DIRECTOR_WRITE_CAPABILITY.id) return true;
     const id = resolveCapabilityAlias(method)?.contract.id;
-    return id === "canvas.delete" || id === "canvas.write";
+    return id === "canvas.delete" || id === "canvas.write" || id === "director.write";
   },
   export: (method) => resolveCapabilityAlias(method)?.contract.id === "export.write",
   media: (method) => resolveCapabilityAlias(method)?.contract.id === "asset.read",
@@ -43,6 +45,7 @@ const SAMPLE_FIELDS: Record<string, unknown> = {
   clips: [{ sourceId: "node-1" }], beforeClipId: "clip-1", moves: [{ clipId: "clip-1", startFrame: 0 }], clipIds: ["clip-1"],
   splits: [{ clipId: "clip-1", atFrame: 1 }], clipId: "clip-1", sourceId: "node-1", texts: [{ text: "x", startFrame: 0, endFrame: 9, style: "caption" }],
   aspectRatio: "9:16",
+  title: "护手霜短片",
 };
 /** `items` 是几个动词共用的字段名，里面装的各不相同。 */
 const SAMPLE_ITEMS: Record<string, unknown> = {
@@ -58,7 +61,27 @@ const SAMPLE_ITEMS: Record<string, unknown> = {
  * 对照表时代看不出问题（`projectByFieldMap` 只挑表里列过的键），投影之后模型面是 `.strict()` 的，
  * 一个外来键就该当场被拒——而那正是生产行为，所以要拒的是这份夹具，不是投影。
  */
+/** 少数动词字段名与通用夹具同名但内部形状不同（如导演台三动词的 `shots` / `scene` / `actors`）。 */
+const SAMPLE_OVERRIDES: Record<string, Record<string, unknown>> = {
+  stage_scene: {
+    scene: { environment: "day", template: "room", tags: ["书房"] },
+    actors: [{ id: "hero", kind: "person", desc: "主角", placement: { relation: "at", ref: "s1-room-floor" } }],
+    shots: [{ id: "wide", window: [0, 3], transitionIn: "cut", subject: "hero", size: "全景", angle: "front", height: "eye", move: { kind: "static" } }],
+  },
+  stage_cast: {
+    directorNodeId: "director-1",
+    baseRevision: "revision-1",
+    actors: [{ id: "hero", desc: "新描述" }],
+  },
+  stage_camera: {
+    directorNodeId: "director-1",
+    baseRevision: "revision-1",
+    shots: [{ id: "wide", move: { speed: "medium" } }],
+  },
+};
+
 function sampleArgsFor(verb: string): Record<string, unknown> {
+  if (verb in SAMPLE_OVERRIDES) return SAMPLE_OVERRIDES[verb]!;
   const spec = modelFacingToolSpecs("internal").find((item) => item.name === verb);
   const keys = spec ? objectFieldKeys(spec.schema, `verb ${verb}`) : [];
   return Object.fromEntries(Object.entries({ ...SAMPLE_FIELDS, items: [SAMPLE_ITEMS[verb]] }).filter(([key]) => keys.includes(key)));

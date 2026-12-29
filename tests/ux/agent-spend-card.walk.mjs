@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 真实用户任务（R13/R16，D2 第③步，SpendCardQ1 板）：**Agent 说「已在画布上起草了 3 个镜头」之后，钱这一步长什么样。**
 //
-// 2026-11-15 拆开（板 SpendAskSplit）：这一批镜头在对话里一行一个（小缩略图 + 镜号 + 标题，有话要说才有第二行）；
+// 2026-11-15 拆开（板 SpendAskSplit）：这一批镜头在对话里一行一个（小图 + 第几条 + 说什么，没人说话写画面；只有自己才有的参数、走到哪了写在行尾）；
 // 输入框上方一条确认 = 一行共同参数 + 「取消」「生成 N 段」。条上没有可改的东西：想改就点那一行，
 // 画布滑过去、节点闪一下、生成框打开，在节点里改，条上 / 那一行跟着变。点「生成」= 这几镜各走画布单节点提交（和节点 ↑ 同一条路），
 // 宿主的出价按「已交给画布」关；同一组跟到回合末尾，下面一行跟随画布显示进度和结果。
@@ -9,7 +9,7 @@
 // 设计卡 ★1 的两个真实任务在这里跑通（C「节点上先点 ↑、卡上生成剩下 2 段」在 agent-spend-generate-remaining）：
 //   A 纸船三镜头：文生视频 3 段，参数默认，「全部生成（3）」；
 //   B 两段 9:16 竖版 + 一段横版，在节点里改其中一段的时长，再「全部生成（3）」。
-// 每个任务都核：条上共同参数 / 各行第二行 = 节点参数 = 假上游收到的请求体。
+// 每个任务都核：条上共同参数 / 各行行尾 = 节点参数 = 假上游收到的请求体。
 //
 // 板断言（SpendCardQ1，真 App 里才看得见的那几条；卡本身的长相在 design-lab-spend-card.walk.mjs）：
 //   · board:SpendCardQ1/canvas.node.highlight —— 悬停指向元素，画布那个节点同亮；点它，节点闪一下；完成时各亮一下；
@@ -27,13 +27,13 @@ import { canvasFitView } from './_shell.mjs'
 import { checkSpendScopeJourney } from './_agentSpendScopeJourney.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  CARD_CANCEL, CARD_EDITORS, CARD_PRIMARY, MONEY, NODE_COMPOSER, POINTER, RECEIPT_POINTERS, SPEND_CARD,
+  CARD_CANCEL, CARD_EDITORS, CARD_PRIMARY, NODE_COMPOSER, POINTER, RECEIPT_POINTERS, SPEND_CARD,
   armCanvasBridges, canvasHighlightOf, canvasNode, canvasRunsOf, cardFacts, createPresenter, editNodeParameter,
   nodeParams, offerFacts, offerRows, pointerAway, pointerFace, pressPrimary, primaryLabel, rowTextOf, say, secondsText, seenHighlights,
   shotNodes, watchCanvasHighlights, wireParams,
 } from './_spendCardWalk.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COLLAPSE_BUTTON, COLLAPSED_DOCK, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, permissionTier,
+  CANVAS_PANEL, COLLAPSE_BUTTON, COLLAPSED_DOCK, switchToDirectTier,
   createRuntimeWalk, openCanvas, readProject, recorded, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 
@@ -117,7 +117,7 @@ try {
   expect(facts.pointers.map((pointer) => pointer.id), `${A.rows}：对话里那一组三行，按分镜顺序指着那三个节点`).toEqual(nodesA.map((shot) => shot.nodeId))
   expect(facts.editors, '卡上没有一个可改的东西（生成框 / 参数 chip / 输入框）——改参数的家只有节点').toBe(0)
   expect(facts.confirm?.text, '主按钮是「全部生成（3）」').toBe(primaryLabel(LOCALE, { count: 3, kind: 'video' }))
-  expect(facts.confirm?.text ?? '', '动作行上不出钱').not.toMatch(MONEY)
+  expect(facts.confirm?.price, '钱写在主按钮上：约多少，估不出就写价未知').toBeTruthy()
   walk.report.taskASummary = facts.params
   expectUniformSummary('任务 A', facts.params, nodesA)
   expect(walk.fixture.videos, '卡还没按之前，供应商一笔都没收到').toHaveLength(0)
@@ -213,16 +213,16 @@ try {
   facts = await cardFacts(win)
   expect(facts.pointers.map((pointer) => pointer.id), '任务 B：对话里那三行指着那三个节点').toEqual(nodesB.map((shot) => shot.nodeId))
   walk.report.taskBSummary = facts.params
-  // 比例逐镜不同：确认条只写共同项（不拆写「9:16 ×2 · 16:9 ×1」），比例回到各行第二行。
+  // 比例逐镜不同：确认条只写共同项（不拆写「9:16 ×2 · 16:9 ×1」），比例回到各行行尾。
   expect(facts.params ?? '', `${A.params}：任务 B，比例不同就不写在条上`).not.toMatch(/9:16|16:9/)
   expect(facts.cardText, `${A.params}：任务 B，条上不出现「×2」这种拆写`).not.toMatch(/×\s*\d/)
   const rowTextsB = []
   for (const shot of nodesB) rowTextsB.push(await rowTextOf(win, shot.nodeId))
   walk.report.taskBRows = rowTextsB
-  expect(rowTextsB.map((text, index) => text.includes(['9:16', '9:16', '16:9'][index])), `${A.note}：任务 B，每一行第二行写它自己的比例 ${JSON.stringify(rowTextsB)}`).toEqual([true, true, true])
+  expect(rowTextsB.map((text, index) => text.includes(['9:16', '9:16', '16:9'][index])), `${A.note}：任务 B，每一行行尾写它自己的比例 ${JSON.stringify(rowTextsB)}`).toEqual([true, true, true])
   await pointerAway(win)
   await walk.snap('task-b-card-mixed-aspects')
-  // 点第 3 行，在它的生成框里把时长改了：时长不再一样，第 3 行第二行跟着说新时长（读节点，不存副本）。
+  // 点第 3 行，在它的生成框里把时长改了：时长不再一样，第 3 行跟着说新时长（读节点，不存副本）。
   const hoverBefore = await rowTextOf(win, nodesB[2].nodeId)
   await clickOrFail(pointerFace(cardB, nodesB[2].nodeId), '任务 B：点对话里第 3 行（去节点里改）')
   const edited = await editNodeParameter(win, nodesB[2].nodeId, 'duration')
@@ -314,12 +314,7 @@ try {
   await expectAbsent(cardReopened.locator(CARD_EDITORS), { provenBy: reopenProof, message: '回来的卡上同样没有编辑器' })
   await walk.snap('requoted-card-points-at-the-edited-node')
   // 卡摆着的时候切到「直接生成」：已经摆着的这张照样等人答，一笔都不发（钱不因档位放行；档位只管之后的 generate）。
-  await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '权限档选择器')
-  await clickOrFail(win.locator(`${CANVAS_PANEL} ${permissionTier('direct')}`), '切到「直接生成」')
-  const switchCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-  await expect(switchCard, '切档要先确认').toBeVisible()
-  await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), '确认切到直接生成')
-  await expect(win.locator(`${CANVAS_PANEL} [data-v4-block="auto-mode"]`), '直接生成档有常驻提醒').toBeVisible()
+  await switchToDirectTier(win.locator(CANVAS_PANEL))
   await expect(cardReopened, '付费卡在切档之后仍然等着人答').toBeVisible()
   expect(walk.fixture.images.length - imagesBeforeX, '切档不提交已经摆着的卡').toBe(0)
   expect((await offerFacts(win, projectId, taskX.operationId)).handOvers, '切档不替他交出去').toEqual([])

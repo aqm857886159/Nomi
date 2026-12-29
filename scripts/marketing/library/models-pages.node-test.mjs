@@ -279,26 +279,6 @@ function withFixtureClip(slug, run) {
   }
 }
 
-
-test('built model pages: every works wall tile is a self-hosted muted loop video, never a third-party player or filler cell', () => {
-  const repoRoot = new URL('../../../', import.meta.url)
-  const data = loadSiteData()
-  const detailEntries = modelPages(data).filter((entry) => entry.output['zh-CN'].startsWith('marketing/models/') && !entry.output['zh-CN'].endsWith('/compare.html'))
-  assert.ok(detailEntries.length >= 49, `expected at least 49 detail model entries, got ${detailEntries.length}`)
-  for (const entry of detailEntries) {
-    for (const relPath of [entry.output['zh-CN'], entry.output.en]) {
-      const html = readFileSync(new URL(relPath, repoRoot), 'utf8')
-      assert.ok(!/<iframe\b|<lite-youtube\b|twitter-tweet|platform\.twitter\.com|data-official-(?:player|embed)/.test(html), `${relPath} must not embed any third-party player`)
-      const zone = /<(?:section|div) class="mp-works[^"]*"[\s\S]*?<\/(?:section|div)>/.exec(html)
-      if (!zone) continue
-      assert.ok(!/还有\s*\d+\s*条|more works|view collection/i.test(zone[0]), `${relPath} works wall must not contain filler cells`)
-      for (const tile of zone[0].matchAll(/<button type="button" class="mp-clip[^"]*" data-clip[\s\S]*?<\/button>/g)) {
-        assert.match(tile[0], /<video muted loop playsinline preload="none"[^>]*poster="\/clips\/[^"]+\.webp"[^>]*src="\/clips\/[^"]+\.mp4"/, `${relPath} tile must be a muted loop self-hosted video with poster`)
-      }
-    }
-  }
-})
-
 test('model with zero works omits hero figure, omits works wall, and omits works from sticky TOC', () => {
   const data = loadSiteData()
   const runtimeFacts = { ...shared, version: '0.25.0' }

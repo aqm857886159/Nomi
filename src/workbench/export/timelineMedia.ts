@@ -10,7 +10,7 @@ import { hostedAssetUrl } from '../api/assetUploadApi'
 import { storyboardLabelSource, timelineClipName } from '../generation/list/storyboardLabels'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { describeMissingMedia, missingMediaReason, saveRemoteMedia, type MissingMediaReason } from '../generationCanvas/runner/resultAssetLocalization'
-import { clipSourceNode } from '../timeline/clipSource'
+import { clipSourceNode, isFileClip } from '../timeline/clipSource'
 import { fullClipName } from '../timeline/timelineClipFace'
 import { resolveTimelinePlaybackUrls } from '../timeline/timelinePlaybackUrl'
 import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
@@ -99,16 +99,20 @@ export async function saveTimelineMedia({ projectId, timeline, shownIn = timelin
 
   if (missing.size > 0) {
     // 一个原因只说一遍：好几段一起丢，先后列在同一句里，不是一段一句地重复。
-    const groups = new Map<MissingMediaReason, { names: string[]; kind: TimelineClip['type'] | 'mixed'; onCanvas: boolean | 'mixed' }>()
+    const groups = new Map<string, { reason: MissingMediaReason; file: boolean; names: string[]; kind: TimelineClip['type'] | 'mixed'; onCanvas: boolean | 'mixed' }>()
     const named = new Set<string>()
     for (const clip of [...clips].sort((a, b) => a.startFrame - b.startFrame)) {
       const reason = missing.get(clip.url ?? '')
-      // 一份素材剪成几段只点第一次用到的那段：换掉的是同一个文件。
-      const source = clip.url || clip.id
+      // 换文件只改点名的一段，剪开后每一段都要能定位。
+      const node = nodeOf(clip)
+      const file = isFileClip(clip, node)
+      const source = file ? `clip:${clip.id}` : clip.url || clip.id
       if (!reason || named.has(source)) continue
       named.add(source)
-      const { type: kind } = clip, onCanvas = Boolean(nodeOf(clip)), before = groups.get(reason)
-      groups.set(reason, {
+      const key = file ? `file:${reason}` : reason
+      const { type: kind } = clip, onCanvas = Boolean(node), before = groups.get(key)
+      groups.set(key, {
+        reason, file,
         names: [...before?.names ?? [], clipNames[clip.id]],
         kind: before && before.kind !== kind ? 'mixed' : kind,
         onCanvas: before && before.onCanvas !== onCanvas ? 'mixed' : onCanvas,
@@ -117,10 +121,11 @@ export async function saveTimelineMedia({ projectId, timeline, shownIn = timelin
     // 放不下全部点名时：每个原因都留一条，点前几段并说一共几段——不同的原因要做的事不一样。
     const say = (limit: number): string => {
       const each = Math.max(1, Math.floor(limit / groups.size))
-      return [...groups].map(([reason, { names, kind, onCanvas }]) => {
+      return [...groups].map(([, { reason, file, names, kind, onCanvas }]) => {
         const listed = names.slice(0, each).join(i18n.t('runtime.export.media.separator'))
         const who = names.length > each ? i18n.t('runtime.export.media.total', { names: listed, total: names.length }) : listed
-        return describeMissingMedia(reason, kind, { names: who, onCanvas })
+        const message = describeMissingMedia(reason, kind, { names: who, onCanvas: file ? false : onCanvas })
+        return file && reason === 'file-missing' ? [message, i18n.t('timelineEditor.fileHelp')].join(' ') : message
       }).join('\n')
     }
     throw new TimelineMediaError(say(Infinity), [...missing.values()].includes('no-disk-space'), say(BRIEF_NAMES))

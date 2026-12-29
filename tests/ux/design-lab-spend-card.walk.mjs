@@ -13,7 +13,7 @@
 import path from 'node:path'
 import { walkDesignLabScreen } from './design-lab/walkScreen.mjs'
 import { REPO_ROOT } from './design-lab/labStates.mjs'
-import { uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
+import { sendCostText, uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
 
 const A = {
   // 拆开后的新板：条上不画标题、不画镜头；共同参数一行；两颗按钮；发出中；失败；对话里那一组。
@@ -25,7 +25,7 @@ const A = {
   // 失败整个挪进行里（SpendAskSplit/ask.failure）是另一刀（missing）；条上现在的样子按 card.failure 核。
   askFailure: 'board:SpendCardQ1/card.failure',
   rows: 'board:SpendAskSplit/chat.rows',
-  more: 'board:SpendAskSplit/chat.rows.more',
+  rowsOpen: 'board:CheapFirst/rows.group',
   exclude: 'board:SpendAskSplit/chat.rows.exclude',
   note: 'board:SpendAskSplit/chat.rows.note',
   receipt: 'board:SpendAskSplit/chat.receipt',
@@ -38,6 +38,7 @@ const A = {
   // 结构照旧的那几件仍按付费卡板。
   status: 'board:SpendCardQ1/card.pointer.status',
   total: 'board:SpendCardQ1/card.total',
+  price: 'board:CheapFirst/card.generate',
   perShot: 'board:SpendCardQ1/card.per-shot',
   cancel: 'board:SpendCardQ1/card.cancel',
   generate: 'board:SpendCardQ1/card.generate',
@@ -51,13 +52,18 @@ const A = {
   unreadable: 'board:SpendCardQ1/card.unreadable',
   brakeReason: 'board:AgentPermissionTiers/spend-card.brake-reason',
   located: 'board:NodePointer/pointer.located',
+  // 第一次花钱的人那张卡。
+  tier: 'board:CheapFirst/card.tier',
+  count: 'board:CheapFirst/card.count',
+  account: 'board:CheapFirst/card.account',
+  line: 'board:CheapFirst/rows.line',
+  sent: 'board:CheapFirst/rows.sent',
+  menu: 'board:CheapFirst/permission.menu',
 }
 
 const SHOT_DIR = path.join(REPO_ROOT, 'tests/ux/shots/design-lab-spend-card')
 const NODE = (shot) => `lab-spend-node-${shot}`
-const MONEY = /[¥￥$€£]|\d+\.\d{2}/
-/** 列表行折起的门槛（NODE_POINTER_ROW_FOLD）：超过这么多行，后面的折进「还有 N 个镜头」。 */
-const FOLD = 4
+const MONEY = /[¥￥$€£]|\d+\.\d{2}|积分|credits/
 
 const tr = (locale, key, values = {}) => uiTextWith(locale, key, values)
 const pattern = (locale, key) => new RegExp(uiTextPattern(uiText(locale, key), { anchored: true }) + '$')
@@ -77,7 +83,7 @@ async function barFacts(page) {
     const dismiss = bar.querySelector('[data-v4-control="slot-dismiss"]')
     const perShot = bar.querySelector('[data-v4-block="price-per-item"]')
     const outside = bar.cloneNode(true)
-    outside.querySelectorAll('[data-v4-block="price-per-item"]').forEach((node) => node.remove())
+    outside.querySelectorAll('[data-v4-block="price-per-item"], [data-v4-block="confirm-label"]').forEach((node) => node.remove())
     const title = (() => {
       const heading = bar.querySelector('[data-v4-block="slot-title"]')
       if (!heading) return null
@@ -94,7 +100,8 @@ async function barFacts(page) {
       titleIcon: Boolean(bar.querySelector('[data-v4-block="slot-title-icon"]')),
       params: bar.querySelector('[data-v4-block="spend-params"]')?.textContent?.trim() ?? null,
       progress: bar.querySelector('[data-v4-block="slot-progress"]')?.textContent?.trim() ?? null,
-      confirm: confirm ? { text: (confirm.textContent ?? '').replace('⏎', '').trim(), disabled: confirm.disabled, locate: Boolean(confirm.querySelector('svg')) } : null,
+      // 主按钮「做什么 · 约多少」：两半分开读。
+      confirm: confirm ? (([text, price]) => ({ text, price: price ?? null, disabled: confirm.disabled, locate: Boolean(confirm.querySelector('svg')) }))((confirm.textContent ?? '').replace('⏎', '').trim().split(' · ')) : null,
       dismiss: dismiss ? { text: dismiss.textContent?.trim() ?? '', disabled: dismiss.disabled } : null,
       notices: [...bar.querySelectorAll('[data-v4-block="spend-notice"]')].map((el) => ({
         tone: el.getAttribute('data-tone'),
@@ -149,7 +156,7 @@ async function groupFacts(page) {
       afterReply: root.previousElementSibling?.matches('[data-v4-block="assistant"]') && !root.nextElementSibling,
       afterTool: root.previousElementSibling?.matches('[data-v4-block="tool"]'),
       afterRecord: Boolean(root.previousElementSibling || root.parentElement?.querySelector('[data-v4-block="tool"], details')),
-      rows: [...root.querySelectorAll('[data-node-pointer="row"]')].map((el) => {
+      rows: [...root.querySelectorAll('[data-node-pointer="line"]')].map((el) => {
         const wrap = el.closest('[data-node-pointer-row]')
         const toggle = wrap?.querySelector('[data-spend-exclusion]') ?? null
         return {
@@ -158,11 +165,12 @@ async function groupFacts(page) {
           hot: el.getAttribute('data-node-pointer-hot') === 'true',
           aria: el.getAttribute('aria-label') ?? '',
           disabled: el.getAttribute('aria-disabled') === 'true',
-          title: el.querySelector('[data-node-pointer-title]')?.textContent?.trim() ?? '',
-          detail: el.querySelector('[data-node-pointer-detail]')?.textContent?.trim() ?? null,
-          located: Boolean(el.querySelector('[data-node-pointer-located]')),
-          // 行尾状态图标（✓ / 转圈 / 钟 / ⚠）2026-11-16 起没有了：缩略图里、「已定位」里的图标不算。
-          trailingIcons: [...el.querySelectorAll('svg')].filter((svg) => !el.firstElementChild?.contains(svg) && !svg.closest('[data-node-pointer-located]') && !svg.matches('.tabler-icon-chevron-right')).length,
+          title: (() => { const said = el.querySelector('[data-line-said]')?.cloneNode(true); said?.querySelector('[data-line-state]')?.remove(); return said?.textContent?.trim() ?? '' })(),
+          // 这一条自己的话：走到哪了 / 为什么没成，或者和别的条不一样的参数。
+          detail: (el.querySelector('[data-line-state]') ?? el.querySelector('[data-line-note]'))?.textContent?.trim() ?? null,
+          located: el.getAttribute('data-node-pointer-located') === 'true',
+          // 行尾状态图标（✓ / 转圈 / 钟 / ⚠）2026-11-16 起没有了：缩略图里的图标不算。
+          trailingIcons: [...el.querySelectorAll('svg')].filter((svg) => !el.firstElementChild?.contains(svg)).length,
           height: el.getBoundingClientRect().height,
           dimmed: wrap?.getAttribute('data-node-pointer-row-dimmed') === 'true',
           pinned: wrap?.getAttribute('data-accessory-pinned') === 'true',
@@ -179,7 +187,8 @@ async function groupFacts(page) {
           } : null,
         }
       }),
-      more: (() => { const more = root.querySelector('[data-node-pointer-more]'); return more ? { text: more.textContent?.trim() ?? '', hidden: Number(more.getAttribute('data-node-pointer-more')) } : null })(),
+      more: root.querySelectorAll('[data-node-pointer-more]').length,
+      big: Boolean(root.querySelector('[data-line-big="true"]')),
       line: (() => {
         const line = root.querySelector('[data-v4-block="generation-receipt-line"]')
         return line ? {
@@ -210,16 +219,26 @@ async function noAccentOutline(page, state, record) {
   if (offenders.length) record(`${state.id} ${A.rows}: 出现强调色描边类 ${offenders.slice(0, 3).join(' | ')}`)
 }
 
-/** 条上每一格都守的：不画镜头、没有可改的东西、不出钱（逐镜折叠口除外）、按钮没被裁。 */
+/** 这一下一共多少写在主按钮上：有数写「约」，混着估不出的写「至少」，一个都估不出写「价未知」；一段都不交时不写。 */
+function expectPrice(state, record, bar, kind) {
+  const said = bar.confirm?.price ?? null
+  const word = (key) => uiText(localeOf(state.id), `generationCommon.composer.sendCost.${key}`)
+  const ok = kind === 'none' ? said === null
+    : kind === 'unknown' ? said === word('unknownPill')
+      : Boolean(said?.startsWith(word(`amount.${kind}`).split('{{')[0])) && /[1-9]/.test(said)
+  if (!ok) record(`${state.id} ${A.price}: 主按钮上的价应是「${kind}」那一种说法，实际「${said}」`)
+}
+
+/** 条上每一格都守的：不画镜头、没有可改的东西、钱只在该说的那一处、按钮没被裁。 */
 async function commonBar(page, state, record, bar) {
   if (bar.pointers) record(`${state.id} ${A.askPointers}: 条上不许画镜头（指向元素 / 小钮 ${bar.pointers} 个）——镜头住在对话里`)
   if (bar.editors) record(`${state.id} ${A.params}: 条上出现了 ${bar.editors} 个可改的东西——改参数的家只有节点`)
-  if (MONEY.test(bar.textOutsidePerShot)) record(`${state.id} ${A.total}: 条上印了钱「${bar.textOutsidePerShot}」（这一刀不印预估；逐镜折叠口除外）`)
+  if (MONEY.test(bar.textOutsidePerShot)) record(`${state.id} ${A.total}: 条上别处又印了钱「${bar.textOutsidePerShot}」（只许主按钮上那一句和逐镜折叠口）`)
   if (bar.confirmRight !== null && bar.confirmRight > bar.right + 1) record(`${state.id} ${A.actions}: 主按钮被裁在条外`)
   await noAccentOutline(page, state, record)
 }
 
-/** 对话里那一组：在对话流里（不在条里）、挂在生成记录下面、行数 / 折起 / 每行的样子。 */
+/** 对话里那一组：在对话流里（不在条里）、挂在生成记录下面、行数、全摊开、每行的样子。 */
 function expectRows(state, record, group, expected) {
   const locale = localeOf(state.id)
   if (group.count !== 1) { record(`${state.id} ${A.rows}: 对话里应有一组镜头，实际 ${group.count}`); return }
@@ -227,16 +246,11 @@ function expectRows(state, record, group, expected) {
   if (group.folded) record(`${state.id} ${A.rows}: 那一组被折进了过程行`)
   if (group.operation !== 'lab-spend-op') record(`${state.id} ${A.rows}: 那一组指的不是这一次出价：${group.operation}`)
   if (group.offerOpen !== Boolean(expected.open ?? true)) record(`${state.id} ${A.rows}: 出价${expected.open === false ? '已关' : '开着'}，data-offer-open=${group.offerOpen}`)
-  const shown = expected.shown ?? expected.total
-  if (group.rows.length !== shown) record(`${state.id} ${A.rows}: 应露 ${shown} 行，实际 ${group.rows.length}`)
-  const hidden = expected.total - shown
-  if (hidden > 0) {
-    const text = tr(locale, 'nodePointer.moreShots', { count: hidden })
-    if (!group.more || group.more.text !== text) record(`${state.id} ${A.more}: 超过 ${FOLD} 行应折成「${text}」，实际 ${JSON.stringify(group.more)}`)
-  } else if (group.more) record(`${state.id} ${A.more}: 全露了还挂着「${group.more.text}」`)
-  // 行密度：一行 ≥40px、两行也不超过 56px（NodePointerGroup 行那一档）。
-  const tall = group.rows.filter((row) => row.height < 39.5 || row.height > 56.5)
-  if (tall.length) record(`${state.id} ${A.rows}: 行高不在行密度里：${tall.map((row) => `${row.id}=${row.height.toFixed(1)}`).join(', ')}`)
+  if (group.rows.length !== expected.total || group.more) record(`${state.id} ${A.rowsOpen}: ${expected.total} 行应一次全露、没有要点开的按钮，实际 ${group.rows.length} 行、折起按钮 ${group.more} 颗`)
+  // 行高（shotLineLayout）：等他点头时 24–40；交出去以后条数少的那一组长高，底下多一行写走到哪了。
+  const [low, high] = group.big ? [40, 72] : [24, 40]
+  const tall = group.rows.filter((row) => row.height < low - 0.5 || row.height > high + 0.5)
+  if (tall.length) record(`${state.id} ${A.rows}: 行高不在 ${low}–${high} 里：${tall.map((row) => `${row.id}=${row.height.toFixed(1)}`).join(', ')}`)
   const iconRows = group.rows.filter((row) => row.trailingIcons > 0)
   if (iconRows.length) record(`${state.id} ${A.rows}: 行尾不该再有状态图标（用户 2026-11-16）：${iconRows.map((row) => row.id).join(', ')}`)
   if (group.rows.some((row) => row.nested)) record(`${state.id} ${A.exclude}: 行（按钮）里面套了按钮——小钮应是行的兄弟`)
@@ -249,7 +263,7 @@ function expectRows(state, record, group, expected) {
   }
   if (expected.details) {
     const details = group.rows.map((row) => row.detail)
-    if (JSON.stringify(details) !== JSON.stringify(expected.details)) record(`${state.id} ${A.note}: 各行第二行应是 ${JSON.stringify(expected.details)}，实际 ${JSON.stringify(details)}`)
+    if (JSON.stringify(details) !== JSON.stringify(expected.details)) record(`${state.id} ${A.note}: 各行自己的话应是 ${JSON.stringify(expected.details)}，实际 ${JSON.stringify(details)}`)
   }
   // 出价开着时「等你确认」只在条上问一次，行里不重复。
   const awaiting = uiText(locale, 'generationCommon.production.canvasLanding.awaitingConfirmation')
@@ -304,10 +318,11 @@ async function expectDecide(page, state, record, bar, expected) {
   if (!bar.dismiss || bar.dismiss.text !== cancel || bar.dismiss.disabled) record(`${state.id} ${A.cancel}: 「${cancel}」应在且可点：${JSON.stringify(bar.dismiss)}`)
   if (Boolean(bar.perShot) !== Boolean(expected.perShot)) record(`${state.id} ${A.perShot}: 逐镜折叠${expected.perShot ? '应出现（各镜价格不同）' : '不该出现'}`)
   if (bar.progress) record(`${state.id} ${A.sending}: 等人决定时不该有进度行`)
+  expectPrice(state, record, bar, expected.disabled ? 'none' : expected.price ?? 'about')
   await commonBar(page, state, record, bar)
 }
 
-/** 失败留在条上（板 ask.failure：结构照旧——⚠ 标题、原因、先不发了 · 再试一次 / 去改）；那一镜的那一行第二行写原因。 */
+/** 失败留在条上（板 ask.failure：结构照旧——⚠ 标题、原因、先不发了 · 再试一次 / 去改）；那一镜的那一行写原因。 */
 async function expectFailure(page, state, record, bar, group, expected) {
   const locale = localeOf(state.id)
   if (bar.kind !== 'spend') record(`${state.id} ${A.askFailure}: 介入槽里不是付费确认（kind=${bar.kind}）`)
@@ -316,12 +331,12 @@ async function expectFailure(page, state, record, bar, group, expected) {
   const titleMatch = pattern(locale, expected.titleKey).exec(bar.title ?? '')
   if (!titleMatch) record(`${state.id} ${A.failure}: 标题「${bar.title}」不是 ${expected.titleKey} 那一句`)
   const shotRef = titleMatch?.groups?.shot
-  // 原因只说一遍（用户 2026-11-16）：写在那一镜那一行第二行，条上不再摆红字原因。
+  // 原因只说一遍（用户 2026-11-16）：写在那一镜那一行，条上不再摆红字原因。
   const reason = tr(locale, expected.reasonKey)
   if (bar.notices.some((notice) => notice.tone === 'danger')) record(`${state.id} ${A.askFailure}: 条上不该再重复原因：${JSON.stringify(bar.notices)}`)
   if (bar.text.includes(reason)) record(`${state.id} ${A.askFailure}: 条上又说了一遍原因「${reason}」`)
   const failedRow = group.rows?.find((item) => item.id === NODE(expected.shot))
-  if (!failedRow?.detail?.includes(reason)) record(`${state.id} ${A.askFailure}: 镜 0${expected.shot} 那一行第二行应写原因「${reason}」，实际「${failedRow?.detail}」`)
+  if (!failedRow?.detail?.includes(reason)) record(`${state.id} ${A.askFailure}: 镜 0${expected.shot} 那一行应写原因「${reason}」，实际「${failedRow?.detail}」`)
   const decline = tr(locale, 'agentPanelV4.spendCard.decline')
   if (!bar.dismiss || bar.dismiss.text !== decline || bar.dismiss.disabled) record(`${state.id} ${A.decline}: 失败时否定钮应是「${decline}」且可点：${JSON.stringify(bar.dismiss)}`)
   const name = expected.retry ? A.retry : A.goEdit
@@ -329,12 +344,82 @@ async function expectFailure(page, state, record, bar, group, expected) {
   if (!bar.confirm || bar.confirm.text !== confirm || bar.confirm.disabled) record(`${state.id} ${name}: 主按钮应是可点的「${confirm}」，实际 ${JSON.stringify(bar.confirm)}`)
   if (bar.confirm && bar.confirm.locate === Boolean(expected.retry)) record(`${state.id} ${name}: ${expected.retry ? '「再试一次」前不该有定位图标' : '「去改 / 去看」前要有定位图标（点了是去节点）'}`)
   if (expected.unclear && /没有花钱|没花钱|not charged|no charge|wasn.t charged|nothing was charged/i.test(bar.text)) record(`${state.id} ${A.failure}: 结果未知却说了没花钱：${bar.text}`)
-  // 出问题的那一镜在对话里那一行也看得到（第二行写它自己的结局），不是只在条上说。
+  // 出问题的那一镜在对话里那一行也看得到（写着它自己的结局），不是只在条上说。
   if (expected.rowDetail) {
     const row = group.rows?.find((item) => item.id === NODE(expected.shot))
-    if (!row?.detail?.includes(expected.rowDetail)) record(`${state.id} ${A.askFailure}: 镜 0${expected.shot} 那一行第二行应说「${expected.rowDetail}」，实际「${row?.detail}」`)
+    if (!row?.detail?.includes(expected.rowDetail)) record(`${state.id} ${A.askFailure}: 镜 0${expected.shot} 那一行应说「${expected.rowDetail}」，实际「${row?.detail}」`)
   }
   await commonBar(page, state, record, bar)
+}
+
+/** 第一次花钱的那三条说的话（和 `states/01-spend-card.tsx` 的 FIRST_PROMPTS 引号里的是同一句）。 */
+const FIRST_LINES = {
+  'zh-CN': ['您好，外卖到了。', '小周？你是……', '阿姨，是我，我还在送外卖，您那碗面我一直记着。'],
+  en: ['Hello, your order is here.', 'Zhou? Are you…', 'It is me. I still deliver, and I never forgot that bowl of noodles.'],
+}
+/** 三条 5 秒 Mini 一共多少：480p 每秒 0.0181512 美元、720p 每秒 0.0390344 美元，1 美元 = 10 积分 = 6.712 元。 */
+const FIRST_TOTALS = { credits: { '480p': '2.72', '720p': '5.86' }, cny: { '480p': '¥1.83', '720p': '¥3.93' } }
+
+/**
+ * 第一次花钱的人（CheapFirst 板）：每条说什么、两格各多少、按钮上是选中那一格的数、从谁的账户扣；点完三条都在出。
+ * 钱在这张卡上有三处（两格、按钮、余额），所以不走别的格子「只许按钮上有钱」那一条，改成逐处对数。
+ */
+async function expectFirst(page, state, record) {
+  const locale = localeOf(state.id)
+  const id = state.id.replace('-en-dark-narrow', '')
+  const credits = (value) => tr(locale, 'generationCommon.composer.sendCost.amount.credits', { value })
+  const total = (tier) => sendCostText(locale, FIRST_TOTALS[id === 'spend-first-cny' ? 'cny' : 'credits'][tier])
+  const same = (name, what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) record(`${state.id} ${name}: ${what}应是 ${JSON.stringify(want)}，实际 ${JSON.stringify(got)}`) }
+  const group = await groupFacts(page)
+  same(A.line, '三行说的话', group.rows?.map((row) => row.title), FIRST_LINES[locale].map((words) => tr(locale, 'agentPanelV4.spendCard.line.said', { words })))
+  await noAccentOutline(page, state, record)
+
+  if (id === 'spend-first-sent') {
+    if (await page.locator('[data-v4-block="intervention"]').count()) record(`${state.id} ${A.sent}: 点完那张卡应收掉`)
+    expectRows(state, record, group, { total: 3, open: false, faces: ['generating', 'generating', 'generating'] })
+    const sentence = await page.locator('[data-v4-block="generation-sent-line"]').textContent({ timeout: 3000 }).catch(() => null)
+    same(A.sent, '点完那一句', sentence, tr(locale, 'agentPanelV4.spendCard.line.sent', { count: 3, price: total('480p') }))
+    return
+  }
+
+  const bar = await barFacts(page)
+  if (!bar) { record(`${state.id} ${A.actions}: 输入框上方没有那一条确认`); return }
+  const on = id === 'spend-first-720p' ? '720p' : '480p'
+  const short = id === 'spend-first-short'
+  const facts = await page.evaluate(() => {
+    const text = (selector) => document.querySelector(selector)?.textContent?.trim() ?? null
+    const account = document.querySelector('[data-v4-block="spend-account"]')
+    return {
+      tiers: [...document.querySelectorAll('[data-v4-block="spend-tier"] [data-v4-tier]')].map((cell) => ({ on: cell.getAttribute('aria-checked'), said: cell.getAttribute('aria-label') })),
+      // 窄了可以让掉「约」和「更清楚」，清晰度和数字从不让：第一段数字必须整个在格子里。
+      cut: [...document.querySelectorAll('[data-v4-block="spend-tier"] [data-v4-tier]')].flatMap((cell) => {
+        const box = cell.getBoundingClientRect()
+        const amount = cell.querySelector('.whitespace-nowrap')?.getBoundingClientRect()
+        return amount && amount.width > 0 && amount.left >= box.left && amount.right <= box.right + 0.5 && amount.bottom <= box.bottom + 0.5 ? [] : [cell.getAttribute('data-v4-tier')]
+      }),
+      count: text('[data-v4-block="spend-tier-count"]'),
+      balance: account?.querySelector('a')?.textContent?.trim() ?? null,
+      short: text('[data-v4-block="spend-short"]'),
+      direct: text('[data-v4-permission-why="direct"]'),
+    }
+  })
+  expectRows(state, record, group, { total: 3, faces: ['production', 'production', 'production'], details: [null, null, null] })
+  expectToggles(state, record, group, ['exclude', 'exclude', 'exclude'])
+  same(A.tier, '两格', facts.tiers, ['480p', '720p'].map((tier) => ({ on: String(tier === on), said: [tier, ...(tier === '720p' ? [tr(locale, 'agentPanelV4.spendCard.tier.sharper')] : []), total(tier)].join(' ') })))
+  same(A.tier, '数字被裁的格子', facts.cut, [])
+  same(A.count, '顶行右端', facts.count, tr(locale, 'agentPanelV4.spendCard.tier.totalOf', { count: 3 }))
+  same(A.params, '第一行', bar.params, ['Seedance 2.0 Mini', '9:16', tr(locale, 'agentPanelV4.spendCard.tier.eachSeconds', { value: 5 })].join(' · '))
+  same(A.price, '主按钮', { text: bar.confirm?.text, price: bar.confirm?.price, disabled: bar.confirm?.disabled, leaves: bar.confirm?.locate }, short
+    ? { text: tr(locale, 'generationCommon.composer.sendCostLowBalance.topUp'), price: null, disabled: false, leaves: true }
+    : { text: tr(locale, 'agentPanelV4.spendCard.tier.generate', { count: 3 }), price: total(on), disabled: false, leaves: false })
+  const left = id === 'spend-first-cny' ? sendCostText(locale, '¥8.05') : credits(short ? '1.2' : '12')
+  same(A.account, '余额', facts.balance, tr(locale, 'agentPanelV4.spendCard.account.balance', { vendor: 'APIMart', amount: left }))
+  same(A.account, '还差多少', facts.short, short ? tr(locale, 'agentPanelV4.spendCard.account.short', { amount: credits('1.52') }) : null)
+  if (bar.title !== null || bar.pointers || bar.editors || bar.perShot) record(`${state.id} ${A.askTitle}: 条上不该有标题、镜头、可改的东西或逐镜折叠：${JSON.stringify({ title: bar.title, pointers: bar.pointers, editors: bar.editors, perShot: bar.perShot })}`)
+  if (bar.confirmRight > bar.right + 1) record(`${state.id} ${A.actions}: 主按钮被裁在条外`)
+  same(A.menu, '「直接生成」那一行', facts.direct, id === 'spend-first-menu'
+    ? tr(locale, 'agentPanelV4.permissionLine.directLead') + tr(locale, 'agentPanelV4.permissionLine.directAt', { resolution: '480p', seconds: 5, price: sendCostText(locale, '0.91') })
+    : null)
 }
 
 /** 驱动在断言之前拍过这一格（没有指针）；走真指针的格子做完动作后重拍同一个文件。 */
@@ -366,6 +451,8 @@ async function expectSpendCardState(page, state, record) {
   const each = (value) => tr(locale, 'agentPanelV4.spendCard.perShotSeconds', { value })
   const removedLine = uiText(locale, 'generationCommon.production.canvasLanding.removedNotGenerated')
 
+  if (state.id.startsWith('spend-first')) { await expectFirst(page, state, record); return }
+
   if (state.id.startsWith('spend-done')) {
     if (await page.locator('[data-v4-block="intervention"]').count()) record(`${state.id} ${A.receipt}: 发完后条应离开输入框上方`)
     const group = await groupFacts(page)
@@ -388,9 +475,9 @@ async function expectSpendCardState(page, state, record) {
     }
     const baseId = state.id.replace(/-en-dark$/, '')
     if (baseId === 'spend-done-deleted') {
-      const expectedTitle = locale === 'en' ? 'Rain falls again' : '雨又落下'
       const expectedDeleted = uiText(locale, 'nodePointer.deleted')
       const expectedShot = tr(locale, 'generationList.shot', { index: '02' })
+      const expectedTitle = `${expectedShot} ${locale === 'en' ? 'Rain falls again' : '雨又落下'}`
       if (group.rows[1]?.title !== expectedTitle || group.rows[1]?.detail !== expectedDeleted || !group.rows[1]?.aria.includes(expectedShot)) {
         record(`${state.id} ${A[phase]}: 已删行应保留原镜号与标题并标「${expectedDeleted}」，实际 ${JSON.stringify(group.rows[1])}`)
       }
@@ -401,15 +488,15 @@ async function expectSpendCardState(page, state, record) {
     if (baseId === 'spend-done-idle') {
       const expectedIdle = uiText(locale, 'agentPanelV4.spendCard.receiptNotGenerated')
       if (group.rows[1]?.detail !== expectedIdle) {
-        record(`${state.id} ${A[phase]}: 未生成行第二行应是「${expectedIdle}」，实际 ${JSON.stringify(group.rows[1])}`)
+        record(`${state.id} ${A[phase]}: 未生成的那一行应是「${expectedIdle}」，实际 ${JSON.stringify(group.rows[1])}`)
       }
     }
     if (MONEY.test(group.line?.text ?? '')) record(`${state.id} ${A.receipt}: 那一句印了钱`)
     if (group.rows.some((row) => row.toggle)) record(`${state.id} ${A.receipt}: 发完后行尾不再挂小钮`)
-    // 点了照样定位：Enter 定位 → 那一行标上「已定位」。
+    // 点了照样定位：Enter 定位 → 那一行标出来。
     await rowAt(page, 1).focus()
     await page.keyboard.press('Enter')
-    await page.locator('[data-v4-block="generation-receipt-pointers"] [data-node-pointer-located]').first().waitFor({ timeout: 3000 }).catch(() => record(`${state.id} ${A.located}: 那一组的行 Enter 没有定位`))
+    await page.locator('[data-v4-block="generation-receipt-pointers"] [data-node-pointer-located="true"]').first().waitFor({ timeout: 3000 }).catch(() => record(`${state.id} ${A.located}: 那一组的行 Enter 没有定位`))
     await noAccentOutline(page, state, record)
     return
   }
@@ -455,21 +542,13 @@ async function expectSpendCardState(page, state, record) {
     case 'spend-twelve':
     case 'spend-twelve-en-dark-narrow': {
       await expectDecide(page, state, record, bar, { confirm: all(12), paramsHas: ['Seedance', '16:9', '480p', each('5s')] })
-      expectRows(state, record, group, { total: 12, shown: FOLD })
-      expectToggles(state, record, group, ['exclude', 'exclude', 'exclude', 'exclude'])
+      expectRows(state, record, group, { total: 12 })
+      expectToggles(state, record, group, Array.from({ length: 12 }, () => 'exclude'))
       if (state.id === 'spend-twelve') {
         barHeights[12] = bar.height
         console.log(`[bar-height] 3 镜=${barHeights[3]?.toFixed(1) ?? '?'}px · 12 镜=${bar.height.toFixed(1)}px`)
         if (barHeights[3] !== undefined && Math.abs(barHeights[3] - bar.height) > 0.5) record(`${state.id} ${A.actions}: 12 镜的条（${bar.height}px）和 3 镜（${barHeights[3]}px）不一样高`)
       }
-      break
-    }
-    case 'spend-twelve-open':
-    case 'spend-twelve-open-en-dark': {
-      await expectDecide(page, state, record, bar, { confirm: all(12) })
-      expectRows(state, record, group, { total: 12, shown: 12 })
-      expectToggles(state, record, group, Array.from({ length: 12 }, () => 'exclude'))
-      if (state.id === 'spend-twelve-open' && barHeights[12] !== undefined && Math.abs(barHeights[12] - bar.height) > 0.5) record(`${state.id} ${A.more}: 展开后条的高度变了 ${barHeights[12]} → ${bar.height}`)
       break
     }
     case 'spend-durations': {
@@ -533,7 +612,7 @@ async function expectSpendCardState(page, state, record) {
     case 'spend-remaining': {
       await expectDecide(page, state, record, bar, { confirm: tr(locale, 'agentPanelV4.spendConfirmRemainingVideo', { count: 2 }) })
       expectRows(state, record, group, { total: 3, faces: ['generating', 'production', 'production'] })
-      if (!group.rows[0]?.detail) record(`${state.id} ${A.status}: 生成中的那一行第二行要说它此刻的状态`)
+      if (!group.rows[0]?.detail) record(`${state.id} ${A.status}: 生成中的那一行要说它此刻的状态`)
       expectToggles(state, record, group, [null, 'exclude', 'exclude'])
       break
     }
@@ -590,14 +669,14 @@ async function expectSpendCardState(page, state, record) {
       const notice = bar.notices.find((item) => item.tone === 'danger')
       const line = tr(locale, 'agentPanelV4.spendCard.blockedNotice', { shot: '镜 02', reason: tr(locale, 'agentPanelV4.spendCard.failure.prompt_required') })
       if (!notice || notice.text.trim() !== line) record(`${state.id} ${A.askFailure}: 应只多一行说明「${line}」，实际 ${JSON.stringify(bar.notices)}`)
-      // 那一行第二行写原因（和条上那一句同一个产地，设计卡 ★4「那一行红色第二行写原因」）。
+      // 那一行写原因（和条上那一句同一个产地，设计卡 ★4）。
       const reason = tr(locale, 'agentPanelV4.spendCard.failure.prompt_required')
-      if (!(group.rows[1]?.detail ?? '').includes(reason)) record(`${state.id} ${A.note}: 发不出去的那一行第二行应写原因「${reason}」：${group.rows[1]?.detail}`)
+      if (!(group.rows[1]?.detail ?? '').includes(reason)) record(`${state.id} ${A.note}: 发不出去的那一行应写原因「${reason}」：${group.rows[1]?.detail}`)
       break
     }
     case 'spend-price-partial':
     case 'spend-price-partial-en-dark': {
-      await expectDecide(page, state, record, bar, { confirm: all(3), perShot: true, paramsHas: ['Seedance', '16:9', '480p'], paramsLacks: ['4s', '5s'] })
+      await expectDecide(page, state, record, bar, { confirm: all(3), perShot: true, price: 'atLeast', paramsHas: ['Seedance', '16:9', '480p'], paramsLacks: ['4s', '5s'] })
       expectRows(state, record, group, { total: 3, details: ['4s', '5s', '4s'] })
       const label = tr(locale, 'agentPanelV4.spendParamsPerItem')
       if (!bar.perShot?.open || !bar.perShot.label.startsWith(label)) record(`${state.id} ${A.perShot}: 「${label}」应展开：${JSON.stringify(bar.perShot)}`)
@@ -625,8 +704,8 @@ async function expectSpendCardState(page, state, record) {
     }
     case 'spend-price-unknown':
     case 'spend-price-unknown-en-dark': {
-      await expectDecide(page, state, record, bar, { confirm: all(3) })
-      if (MONEY.test(bar.text) || /\b0\.0+\b/.test(bar.text)) record(`${state.id} ${A.total}: 算不出价时条上一个钱字都不许印（更不许是 0）：${bar.text}`)
+      await expectDecide(page, state, record, bar, { confirm: all(3), price: 'unknown' })
+      if (MONEY.test(bar.text) || /\b0\.0+\b/.test(bar.text)) record(`${state.id} ${A.price}: 算不出价时只写「价未知」，一个数都不许印（更不许是 0）：${bar.text}`)
       break
     }
     case 'spend-model-changed': {
@@ -637,11 +716,11 @@ async function expectSpendCardState(page, state, record) {
     case 'spend-brake-retry':
     case 'spend-brake-out-of-plan-en': {
       await expectDecide(page, state, record, bar, { confirm: tr(locale, 'agentPanelV4.spendCard.generate') })
-      // 刹车把直接档退回这一条确认：多一行原因；输入框仍在直接档，上沿常驻提醒还在。
+      // 刹车把直接档退回这一条确认：多一行原因；输入框仍在直接档，那颗钮上写着字。
       const key = state.id === 'spend-brake-retry' ? 'agentPanelV4.brakeRetry.title' : 'agentPanelV4.brakeOutOfPlan.title'
       const reason = uiText(locale, key)
       if (!bar.text.includes(reason)) record(`${state.id} ${A.brake} / ${A.brakeReason}: 条上没有刹车原因那一行「${reason}」`)
-      if (!(await page.locator('[data-v4-block="auto-mode"]').first().waitFor({ state: 'visible' }).then(() => true, () => false))) record(`${state.id} ${A.brake}: 直接档的常驻提醒不在（刹车只在直接档出现）`)
+      if (!(await page.locator('[data-v4-block="composer"][data-approval-mode="direct"] [data-v4-control="permission"]').first().waitFor({ state: 'visible' }).then(() => true, () => false))) record(`${state.id} ${A.brake}: 输入框没停在直接档（刹车只在直接档出现）`)
       break
     }
     case 'spend-unreadable': {

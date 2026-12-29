@@ -23,7 +23,6 @@ import { FeedbackShareHost } from '../../../../ui/community/FeedbackShareHost'
 import { CustomCallEditor } from '../../../../ui/onboarding/CustomCallEditor'
 import { CATALOG_LIVENESS_STATES } from '../../catalogLiveness/states/01-listing'
 import { OnboardingWizard } from '../../../../ui/onboarding/OnboardingWizard'
-import { ShellStage, labHostState } from '../../v4/agentPanelV4LabHost'
 import { ActionSelectModal } from '../../../../workbench/generationCanvas/nodes/director/panels/dialogs/ActionSelectModal'
 import { HelpDialog } from '../../../../workbench/generationCanvas/nodes/director/panels/dialogs/HelpDialog'
 import { MobileConnectDialog } from '../../../../workbench/generationCanvas/nodes/director/panels/dialogs/MobileConnectDialog'
@@ -37,12 +36,14 @@ import { PromptPreviewOverlay } from '../../../../workbench/promptLibrary/Prompt
 import NodeMediaPreviewDialog from '../../../../workbench/generationCanvas/nodes/NodeMediaPreviewDialog'
 import { AssetPreviewDialog } from '../../../../workbench/assets/AssetPreviewDialog'
 import { ComfyuiWorkflowSettingsPage } from '../../../../ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage'
+import { dataUrlToFile } from '../../../../workbench/generationCanvas/adapters/persistNodeImage'
 import { ScreenshotCropOverlay } from '../../../../workbench/generationCanvas/components/ScreenshotCropOverlay'
 import NodeShotCutPanel from '../../../../workbench/generationCanvas/nodes/NodeShotCutPanel'
 import { NomiBrowserDialogView } from '../../../../ui/browser/dialog/NomiBrowserDialogView'
 import type { DesktopBridge } from '../../../../desktop/bridge'
 
 const selectionNode: GenerationCanvasNode = { id: 'dialog-census-node', kind: 'image', title: 'Dialog census', position: { x: 0, y: 0 }, result: { id: 'image', type: 'image', createdAt: 1, url: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="640" height="360"%3E%3Crect width="640" height="360" fill="gray"/%3E%3C/svg%3E' } }
+const selectionPreview = dataUrlToFile(selectionNode.result!.url!, 'census.svg')!
 function SelectionSaveStage(): JSX.Element {
   // 真实选中文字 → 浮钮 → 保存卡；不写入资料，不调用保存 API。
   const ref = React.useRef<HTMLParagraphElement>(null)
@@ -69,7 +70,6 @@ function SelectionSaveStage(): JSX.Element {
 const noop = (): void => undefined
 
 // 这些夹具只开 UI，不确认 / 保存 / 生成；桥仅提供本地只读目录数据。
-const emptyAgentSnapshot = labHostState({ items: [] })
 function OpenSequence({ selectors, children }: { selectors: readonly string[]; children: React.ReactNode }): JSX.Element {
   React.useEffect(() => {
     // 点开序列走完之前不许举就绪旗：否则截到的是「弹窗 / 浮层还没点开」的样子（labReadyHold.ts）。
@@ -86,7 +86,6 @@ function OpenSequence({ selectors, children }: { selectors: readonly string[]; c
   }, [selectors])
   return <>{children}</>
 }
-const agentOpen = ['[data-v4-control="permission"]', '[data-v4-control="system-prompt"]']
 function HostStage({ kind }: { kind: string }): JSX.Element {
   const { t } = useTranslation()
   React.useEffect(() => {
@@ -110,7 +109,7 @@ function CanvasWorkspace({ kind }: { kind: 'media' | 'crop' | 'shotcut' }): JSX.
   return <div className="workbench-generation__canvas fixed inset-0" data-workspace-input-active="true" data-shortcut-surface="canvas">
     {ready && (kind === 'media' ? <NodeMediaPreviewDialog mediaType="image" url={selectionNode.result!.url!} title="Census" onClose={noop} onStep={noop} />
       : kind === 'shotcut' ? <NodeShotCutPanel onFeedback={noop} node={{ ...selectionNode, kind: 'video' }} onClose={noop} />
-      : <ScreenshotCropOverlay capture={{ url: selectionNode.result!.url!, width: 640, height: 360 }} project={{ signal: new AbortController().signal, assertCurrent: noop, binding: { projectId: 'census', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 } }} basePosition={{ x: 0, y: 0 }} onClose={noop} />)}
+      : <ScreenshotCropOverlay capture={selectionPreview} project={{ signal: new AbortController().signal, assertCurrent: noop, binding: { projectId: 'census', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 } }} basePosition={{ x: 0, y: 0 }} onClose={noop} />)}
   </div>
 }
 function ComfyWorkspace(): JSX.Element {
@@ -148,7 +147,6 @@ function DialogStage({ kind }: { kind: string }): JSX.Element {
   // 连接诊断已随验证删除；保留旧取景 id 对照删除结果，不再等待不存在的展开入口，也不改基线。
   if (kind === 'onboarding-expanded') return <OnboardingWizard opened onClose={noop} initialPreset="newapi" />
   if (kind === 'onboarding') return <OnboardingWizard opened onClose={noop} initialPreset="newapi" />
-  if (kind === 'agent') return <OpenSequence selectors={agentOpen}><ShellStage snapshot={emptyAgentSnapshot} /></OpenSequence>
   if (kind === 'action') return <ActionSelectModal open onClose={noop} onPick={noop} />
   if (kind === 'help') return <HelpDialog open onClose={noop} />
   if (kind === 'mobile') return <MobileCameraContext.Provider value={{ available: true, dialogOpen: true, setDialogOpen: noop, status: null, starting: false, speeds: { moveMetersPerSecond: 1, elevationMetersPerSecond: 1 }, setSpeeds: noop, start: async () => false, stop: async () => undefined }}><MobileConnectDialog /></MobileCameraContext.Provider>
@@ -180,7 +178,6 @@ const EXTRA_CONTROLS: Readonly<Record<string, string>> = {
   model: '[data-model-settings-dialog] button',
   onboarding: '[role="dialog"] .mantine-Button-root',
   'onboarding-expanded': '[role="dialog"] .mantine-Button-root',
-  agent: '[data-system-prompt-editor] button, .mantine-Modal-close',
   action: '[role="dialog"] [data-design-modal-scroll] > div:last-child button',
   mobile: '[data-testid="director-mobile-dialog"] > div:last-child button',
   'director-settings': '[data-testid="director-settings-dialog"] > div:last-child button',
@@ -284,13 +281,6 @@ export const DIALOG_STATES: readonly LabState[] = [
     source: 'docs/plan/2026-11-09-min-window-dialog-clip.md · 协调续派',
     mirrors: ['src/ui/onboarding/OnboardingWizard.tsx:694'], coverage: 'shell', capture: 'viewport',
     render: () => <LocalizedDialog kind="onboarding" />,
-  },
-  {
-    id: 'ps-32-agent-dialog',
-    name: 'agent · 最小窗口普查',
-    source: 'docs/plan/2026-11-09-min-window-dialog-clip.md · 协调续派',
-    mirrors: ['src/workbench/ai/ProjectAgentResidentShell.tsx:622'], coverage: 'shell', capture: 'viewport',
-    render: () => <LocalizedDialog kind="agent" />,
   },
   {
     id: 'ps-33-action-dialog',

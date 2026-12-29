@@ -7,7 +7,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useShallow } from 'zustand/react/shallow'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
-import { IconAlertCircle } from '@tabler/icons-react'
+import { IconAlertCircle, IconPlayerStop } from '@tabler/icons-react'
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { cn } from '../../../utils/cn'
 import { sameFlatRecords } from '../../generationCanvas/nodes/composerGraphSnapshot'
@@ -16,14 +16,25 @@ import { selectGenerationFeedbackNode } from '../../observability/useGenerationF
 import { ThumbCornerX } from '../../assets/ThumbCornerX'
 import { IconAlertTriangle, IconCheck, StatusSpinner } from '../v4/AgentPanelV4Icons'
 import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
-import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
-import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
+import { spendOfferSubject, useSpendAsked, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
+import { priceTotalsText } from '../../generationCanvas/spend/sendCostFormat'
+import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
+import { ShotLineRows, type NodePointerRowAccessory } from './ShotLineRows'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
 import type { NodePointerSubject, Translate } from './nodePointerModel'
 import { receiptLine, receiptNodeForLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
+const STOP_COPY = {
+  stopped: 'agentToolFailure.generation_cancelled',
+  unsent: 'agentPanelV4.spendCard.receiptUnsent',
+  ready: 'agentPanelV4.spendCard.receiptReady',
+  unknown: 'generationCommon.observability.error.submissionUnknown.reason',
+} as const
+
 const RECEIPT_COPY = {
   video: {
+    ...STOP_COPY,
+    finishing: 'agentPanelV4.spendCard.receiptFinishingVideo',
     generating: 'agentPanelV4.spendCard.receiptGeneratingVideo',
     generated: 'agentPanelV4.spendCard.receiptGeneratedVideo',
     incomplete: 'agentPanelV4.spendCard.receiptGeneratedCountVideo',
@@ -31,6 +42,8 @@ const RECEIPT_COPY = {
     partial: 'agentPanelV4.spendCard.receiptPartialVideo',
   },
   image: {
+    ...STOP_COPY,
+    finishing: 'agentPanelV4.spendCard.receiptFinishingImage',
     generating: 'agentPanelV4.spendCard.receiptGeneratingImage',
     generated: 'agentPanelV4.spendCard.receiptGeneratedImage',
     incomplete: 'agentPanelV4.spendCard.receiptGeneratedCountImage',
@@ -39,7 +52,13 @@ const RECEIPT_COPY = {
   },
 } as const
 
+const stoppedStyle = { icon: IconPlayerStop, tone: 'text-nomi-ink-60' }
 const RECEIPT_STYLE = {
+  stopped: stoppedStyle,
+  unsent: stoppedStyle,
+  finishing: stoppedStyle,
+  unknown: { icon: null, tone: 'text-nomi-ink-60' },
+  ready: { icon: IconCheck, tone: 'text-nomi-ink-60' },
   generating: { icon: StatusSpinner, tone: 'text-nomi-ink-60' },
   generated: { icon: IconCheck, tone: 'text-nomi-ink-60' },
   incomplete: { icon: null, tone: 'text-nomi-ink-60' },
@@ -93,12 +112,28 @@ function receiptSubject(shot: ReceiptShot, t: Translate, hostFailed: boolean): N
   return { nodeId, removed: true, ...(fallbackLabel ? { fallbackLabel } : {}) }
 }
 
-export function GenerationReceiptPointers({ operationId }: { operationId: string }): JSX.Element | null {
+/**
+ * 「3 条都发出去了，扣约 2.72 积分。」：数就是他点头时卡上写着的那个（`useSpendAsked`），不另算。
+ * 交出去的不是卡上那几条（中途停了、有一条没交成、单独点过 ↑、关掉重开过）或当时估不出价，就没有这一句。
+ */
+function useSentSentence(operationId: string, shots: readonly ReceiptShot[]): string | null {
+  const { t, i18n } = useTranslation()
+  const asked = useSpendAsked(operationId)
+  const [unit] = useSendCostUnit()
+  if (!asked || shots.length !== asked.nodeIds.length) return null
+  const wentOut = new Set(shots.flatMap(shot => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : [])))
+  if (!asked.nodeIds.every(nodeId => wentOut.has(nodeId))) return null
+  const price = priceTotalsText(asked.totals, i18n.language, unit, t).amount
+  if (!price) return null
+  return t(shots.length === 1 ? 'agentPanelV4.spendCard.line.sentOne' : 'agentPanelV4.spendCard.line.sent', { count: shots.length, price })
+}
+
+export function GenerationReceiptPointers({ operationId, stopped }: { operationId: string; stopped?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
   const offer = useSpendOfferRows(operationId)
   const shots = useStoreWithEqualityFn(
     useProductionCanvasLandingStore,
-    store => (offer ? EMPTY_SHOTS : receiptShots(store.runs, operationId)),
+    store => (offer ? EMPTY_SHOTS : receiptShots(store.runs, operationId, stopped)),
     sameFlatRecords,
   )
   // 重试入队时旧结果可能仍在节点上。与画布一样优先读排队状态，进度帧不改变计数就不重绘。
@@ -108,7 +143,7 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     const node = selectCanvasNodeById(state, shot.nodeId)
     const queued = Boolean(node && entries.length && selectGenerationFeedbackNode(node, null, entries).queued)
     return receiptNodeForLine(shot, node, queued)
-  }))))
+  }), shots[0]?.stop)))
   const failedNodeIds = useGenerationCanvasStore(useShallow(state => shots.flatMap(shot => {
     if (shot.detached || !shot.failedBeforeSending || !shot.nodeId) return []
     const node = selectCanvasNodeById(state, shot.nodeId)
@@ -120,37 +155,34 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     () => {
       if (offer) return offer.pointers.map(spendOfferSubject)
       const failedSet = new Set(failedNodeIds)
-      return shots.map(shot => receiptSubject(shot, t, Boolean(shot.nodeId && failedSet.has(shot.nodeId))))
+      return shots.filter(shot => shot.nodeId || shot.detached).map(shot => receiptSubject(shot, t, Boolean(shot.nodeId && failedSet.has(shot.nodeId))))
     },
     [failedNodeIds, offer, shots, t],
   )
-  if (subjects.length === 0) return null
+  const sentSentence = useSentSentence(operationId, shots)
+  const sentence = stopped || shots[0]?.stop ? null : sentSentence
+  if (subjects.length === 0 && !line) {
+    return stopped ? <span role="status" className="text-caption text-nomi-ink-60">{t(STOP_COPY.stopped)}</span> : null
+  }
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null
-  return (
-    <div className="flex flex-col gap-1.5 px-2" data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
-      <NodePointerGroup
-        subjects={subjects}
-        density="row"
-        rowDetail={offer ? 'status' : 'receipt'}
-        // 出价还开着时确认条在问「要不要」：行里不再重复「等你确认」。
-        suppressAwaitingConfirmation={Boolean(offer)}
-        {...(offer ? { rowAccessory: (_subject: NodePointerSubject, index: number) => exclusionAccessory(offer.pointers[index], offer) } : {})}
-      />
-      {line ? (
-        <span
-          role="status"
-          className={cn('flex items-center gap-1.5 text-caption', RECEIPT_STYLE[line.phase].tone)}
-          data-v4-block="generation-receipt-line"
-          data-receipt-phase={line.phase}
-        >
-          {Icon === StatusSpinner ? (
-            <span className="inline-flex shrink-0"><StatusSpinner size={ICON_TIERS.corner.size} /></span>
-          ) : Icon ? (
-            <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
-          ) : null}
-          {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
-        </span>
+  const receipt = line ? (
+    <span
+      role="status"
+      className={cn('flex items-center gap-1.5 text-caption', RECEIPT_STYLE[line.phase].tone)}
+      data-v4-block="generation-receipt-line"
+      data-receipt-phase={line.phase}
+    >
+      {Icon === StatusSpinner ? (
+        <span className="inline-flex shrink-0"><StatusSpinner size={ICON_TIERS.corner.size} /></span>
+      ) : Icon ? (
+        <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
       ) : null}
+      {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
+    </span>
+  ) : null
+  return (
+    <div className="flex flex-col gap-1.5" data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
+      <ShotLineRows subjects={subjects} sent={!offer} rowAccessory={index => (offer ? exclusionAccessory(offer.pointers[index], offer) : null)} sentence={sentence}>{receipt}</ShotLineRows>
     </div>
   )
 }

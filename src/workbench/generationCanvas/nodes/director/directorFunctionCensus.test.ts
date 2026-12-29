@@ -166,10 +166,11 @@ const PROBES: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
     expect(editorBody).toContain('<HelpDialog open={helpOpen}')
   }],
   ['视口底部「描述场景…」', () => {
-    // 胶囊随旧导演台删除；一句话搭场景的去处是右侧 Agent 的 stage_shot（director.write）。
+    // 胶囊随旧导演台删除；一句话搭场景的去处是右侧 Agent 的 stage_scene / stage_cast / stage_camera（director.write）。
     expect(exists('panels/ai/AiSceneBar.tsx')).toBe(false)
     expect(exists('useAiSceneBuilder.ts')).toBe(false)
-    expect(MODEL_FACING_TOOL_SPECS.filter((spec) => spec.name === 'stage_shot').map((spec) => spec.contractId)).toEqual(['director.write'])
+    expect(MODEL_FACING_TOOL_SPECS.filter((spec) => spec.contractId === 'director.write').map((spec) => spec.name))
+      .toEqual(['stage_scene', 'stage_cast', 'stage_camera'])
   }],
   ['Agent 旧 stage_shot', async () => {
     const [shot] = generationCanvasTools.create_nodes([{ kind: 'video', title: 'shot-a', prompt: 'p', position: { x: 0, y: 0 } }])

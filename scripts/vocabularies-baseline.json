@@ -614,11 +614,12 @@
     {
       "members": [
         "not_dispatched",
+        "provider_busy",
         "provider_rejected",
         "result_landing_failed",
         "unknown"
       ],
-      "reason": "SubmissionFailureOutcome 是一次付费提交失败的封闭结局（not_dispatched 确定没发出去 / provider_rejected 供应商当场明确拒绝 / result_landing_failed 供应商答了、本机把结果落地失败 / unknown 拿不出证据的结果未知）：submissionOutbox 按它穷举落盘，信封按它决定记不记 submitted_unknown（2026-10-28）。它回答「这次提交失败在钱上意味着什么」，和 ProductionJobStatus（job 持久化状态机）、GENERATION_HAND_OVER_OUTCOMES（交接写回）、ProviderPollStatusClass（轮询状态归一）都不是同一件事；复用任何一个都会丢掉「答了没落下」与「结果未知」的区分，故独立。",
+      "reason": "SubmissionFailureOutcome 是一次付费提交失败的封闭结局（not_dispatched 确定没发出去 / provider_busy 供应商明确因并发上限未受理、保留授权待排队重派 / provider_rejected 供应商当场明确拒绝 / result_landing_failed 供应商答了、本机把结果落地失败 / unknown 拿不出证据的结果未知）：submissionOutbox 按它穷举落盘，信封按它决定记不记 submitted_unknown（2026-10-28；2026-12-26 增 provider_busy）。它回答「这次提交失败在钱上意味着什么」，和 ProductionJobStatus（job 持久化状态机）、GENERATION_HAND_OVER_OUTCOMES（交接写回）、ProviderPollStatusClass（轮询状态归一）都不是同一件事；复用任何一个都会丢掉「答了没落下」「并发忙待排」与「结果未知」的区分，故独立。",
       "site": "electron/productionRun/submissionOutbox.ts::type:SubmissionFailureOutcome/type-union"
     },
     {
@@ -1352,9 +1353,10 @@
         "disabled",
         "needsSetup",
         "notConnected",
+        "paused",
         "ready"
       ],
-      "reason": "模型 / 连接「显示成什么」的唯一五档（可使用 / 配置中 / 待设置 / 已关闭 / 待接入，D-1117-delete-verification，协调 2026-11-18 Q1 Q2 Q8）。它是可用性主人 deriveModelAvailability 结论的展示投影，不是第二个可用性判断：MODEL_UNUSABLE_REASONS 回答「为什么不能用」（十几个原因码），这里回答「对创作者说哪一个词」，多个原因折成同一档。词条键、点色、i18n 动态前缀成员都从这一个 as const 派生；原来各出口各自的状态词表（ModelHomeStatus、ModelHomeConnectionState、VendorPill.status、AdapterProviderCardState、ChipModel.adapterState 等）同提交删除，收成这一份。",
+      "reason": "模型 / 连接「显示成什么」的唯一六档（可使用 / 配置中 / 待设置 / 已关闭 / 暂时停用 / 待接入，D-1117-delete-verification，协调 2026-11-18 Q1 Q2 Q8）。它是可用性主人 deriveModelAvailability 结论的展示投影，不是第二个可用性判断：MODEL_UNUSABLE_REASONS 回答「为什么不能用」（十几个原因码），这里回答「对创作者说哪一个词」，多个原因折成同一档。词条键、点色、i18n 动态前缀成员都从这一个 as const 派生；原来各出口各自的状态词表（ModelHomeStatus、ModelHomeConnectionState、VendorPill.status、AdapterProviderCardState、ChipModel.adapterState 等）同提交删除，收成这一份。",
       "site": "electron/shared/modelStatusPresentation.ts::variable:MODEL_STATUS_STATES/as-const"
     },
     {
@@ -1867,12 +1869,17 @@
     {
       "members": [
         "failed",
+        "finishing",
         "generated",
         "generating",
         "incomplete",
-        "partial"
+        "partial",
+        "ready",
+        "stopped",
+        "unknown",
+        "unsent"
       ],
-      "reason": "对话流收据那一句的五种显示态（已生成 / 生成中 / 未全成无失败 / 部分失败 / 全部失败）：仅从那几镜节点此刻的 GenerationNodeStatus 显式活跃集（queued/running）与失败数现算，只在这一处挑文案，不落盘、不跨模块，不是状态机。",
+      "reason": "对话流收据那一句的十种显示态（批量五态：已生成 / 生成中 / 未全成无失败 / 部分失败 / 全部失败；单镜停止与后续五态：stopped / unsent / finishing / ready / unknown）：仅从那几镜节点此刻的 GenerationNodeStatus 与该次交接的运行记录现算，只在这一处挑文案，不落盘、不跨模块，不是状态机。",
       "site": "src/workbench/ai/pointer/generationReceiptFacts.ts::type:ReceiptLine/property:phase/type-union"
     },
     {

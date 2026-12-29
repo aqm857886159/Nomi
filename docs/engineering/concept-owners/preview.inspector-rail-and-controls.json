@@ -25,5 +25,5 @@
     "src/devlab/designLab/editing/states/02-inspector.tsx"
   ],
   "since": "2026-11-28",
-  "notes": "合同 docs/fixes/2026-11-28-ux-a6-preview-inspector-polish.root-cause.json：属性画在右边那张卡里（最窄 300），一行一格走 inspector/InspectorRow，控件统一用 src/design 里的滑杆、百分比输入、勾选和分段选择。片库收起后不再保留 32px 竖条，由片子卡片左上角展开按钮原位展开。"
+  "notes": "合同 docs/fixes/2026-11-28-ux-a6-preview-inspector-polish.root-cause.json：属性画在右边那张卡里（最窄 300），一行一格走 inspector/InspectorRow，控件统一用 src/design 里的滑杆、百分比输入、勾选和分段选择。片库收起后不再保留 32px 竖条，由播放栏最左边展开按钮原位展开。"
 }

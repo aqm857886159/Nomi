@@ -17,7 +17,7 @@ import i18n from '../../../i18n'
 import type { AppLocale } from '../../../i18n'
 import DirectorEditor from '../../../workbench/generationCanvas/nodes/director/DirectorEditor'
 import { compileDirectorPlan } from '../../../workbench/generationCanvas/nodes/director/model/compiler/directorPlanCompiler'
-import { applyDirectorPlanEdits, canonicalDirectorPlan, directorPlanRevision } from '../../../../electron/shared/director/planPatch'
+import { applyDirectorCameraUpsert, canonicalDirectorPlan, directorPlanRevision } from '../../../../electron/shared/director/planPatch'
 import { parseDirectorPlan, type DirectorPlan } from '../../../../electron/shared/director/directorPlanSchema'
 import { DIRECTOR_NODE_KIND, DIRECTOR_PLAN_META_KEY, DIRECTOR_PREVIEW_META_KEY, DIRECTOR_PROJECT_META_KEY } from '../../../workbench/generationCanvas/nodes/director/model/directorNodeMeta'
 import type { DirectorPreviewFailure } from '../../../workbench/generationCanvas/nodes/director/model/directorPreviewState'
@@ -64,7 +64,7 @@ function courtyardFixture(kind: ProjectFixture): CourtyardFixture {
   let plan = canonicalDirectorPlan(parsed.data)
   if (kind === 'courtyard-after') {
     const second = plan.shots[1]?.id
-    const patched = second ? applyDirectorPlanEdits(plan, [{ op: 'replace', path: `/shots/${second}/size`, value: '特写' }]) : null
+    const patched = second ? applyDirectorCameraUpsert(plan, { shots: [{ id: second, size: '特写' }] }) : null
     if (!patched?.ok) throw new Error('director3dbox lab: 第 2 镜补丁不成立')
     plan = patched.plan
   }
@@ -75,7 +75,7 @@ function courtyardFixture(kind: ProjectFixture): CourtyardFixture {
   return fixture
 }
 
-/** 画布上放一个带计划正本的导演台节点（stage_shot 建出来的节点就长这样）：编辑器经它登记会话。 */
+/** 画布上放一个带计划正本的导演台节点（stage_scene 建出来的节点就长这样）：编辑器经它登记会话。 */
 /** 导演节点上的预演处于哪一态（「出成片」主按钮的几种样子）；none = 没出过预演。 */
 export type LabPreview = DirectorPreviewStatus | Extract<DirectorPreviewFailure, 'too_long'>
 

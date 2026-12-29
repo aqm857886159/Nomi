@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "asset.read",
-  "description": "Inspect one media asset or frame range (metadata + sound frames). Checking duration, resolution, fps or audible frame spans of one library asset. No visuals/speech. Not for searching (search_media), dialogue (read_transcript) or canvas (look_at_canvas). Give assetId alone, or with both startFrame and endFrame.",
+  "description": "Inspect asset metadata and sound frames. Duration, resolution, fps or audible spans. No visuals/speech. Not for searching (search_media), dialogue (read_transcript) or canvas (look_at_canvas). assetId alone or with startFrame+endFrame.",
   "effect": "read",
   "effectGroups": null,
   "examples": [

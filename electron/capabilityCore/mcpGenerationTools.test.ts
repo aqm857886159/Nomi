@@ -923,6 +923,29 @@ describe("semantic MCP generation tools", () => {
       expect(buildRegistry).toHaveBeenCalledTimes(2);
     });
 
+    it("keeps an entirely unpriced multi-shot gate and its displayed limit unknown", async () => {
+      const operations = createInMemoryGenerationOperationStore();
+      const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, now: () => "2026-08-23T00:00:00.000Z" }));
+      const operationId = "op-unpriced-batch";
+      await handler({ capability: "create", params: { operationId, shots: [
+        shotFrom("anchor-1", "主角 阿雨 定妆", "anchor"),
+        shotFrom("shot-a", "雨夜推门", "shot"),
+        shotFrom("shot-b", "货架对视", "shot"),
+      ] }, lease });
+      await handler({ capability: "preview", params: { operationId }, lease });
+      const gate = await handler({ capability: "gate_request", params: { operationId }, lease });
+      expect(gate).toMatchObject({
+        nextAction: "confirm",
+        costKnown: false,
+        maximumCost: null,
+        shots: {
+          shots: [{ price: { known: false } }, { price: { known: false } }],
+          anchorChips: [{ price: { known: false } }],
+          hardLimit: null,
+        },
+      });
+    });
+
     it("create({shots}) persists draft shots and gate_request seals a real multi-shot bundle (sub-contracts + planHash)", async () => {
       const operations = createInMemoryGenerationOperationStore();
       const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, resolveModelPricing, now: () => "2026-08-23T00:00:00.000Z" }));

@@ -375,7 +375,7 @@ describe('把镜头接到片尾', () => {
   }) as GenerationCanvasNode
 
   it('配乐比画面长：按钮和 Agent 逐字段相同，字幕和转场也跟着上轨', async () => {
-    useGenerationCanvasStore.setState({ edges: [], nodes: [shot('n1', 1, { dialogue: '灯亮了', transition: { type: 'dissolve', durationFrames: 6 } }), shot('n2', 2, {})] })
+    useGenerationCanvasStore.setState({ edges: [], nodes: [shot('n1', 1, { subtitle: '灯亮了', transition: { type: 'dissolve', durationFrames: 6 } }), shot('n2', 2, {})] })
     const base = loadTimeline({
       tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('a', 0, 90)] }, { id: 'audioTrack', type: 'audio', clips: [clip('music', 0, 390, { type: 'audio' })] }],
     }).timeline

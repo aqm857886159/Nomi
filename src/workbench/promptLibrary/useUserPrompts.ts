@@ -12,7 +12,7 @@ import {
 } from '../api/promptLibraryApi'
 import { getUserPromptsSnapshot, hasLoadedUserPrompts, subscribeUserPrompts } from './userPromptList'
 
-type LoadStatus = { loading: boolean; error: string | null }
+type LoadStatus = { loading: boolean; loaded: boolean; error: string | null }
 
 /** 不在 React 里预热「我的库」（应用启动后后台载入，挂生成框时只读内存）。读口自己把整表发布进共享缓存，这里不另存一份。 */
 export async function loadUserPromptItems(): Promise<LibraryPrompt[]> {
@@ -46,19 +46,20 @@ export type UseUserPromptsOptions = {
 export function useUserPrompts(opened: boolean, options: UseUserPromptsOptions = {}): UseUserPrompts {
   const refreshOnOpen = options.refreshOnOpen === true
   const items = React.useSyncExternalStore(subscribeUserPrompts, getUserPromptsSnapshot, getUserPromptsSnapshot)
-  const [status, setStatus] = React.useState<LoadStatus>({ loading: false, error: null })
+  const [status, setStatus] = React.useState<LoadStatus>({ loading: false, loaded: !refreshOnOpen && hasLoadedUserPrompts(), error: null })
 
   const load = React.useCallback((force: boolean) => {
     if (!force && hasLoadedUserPrompts()) {
       // 已在内存里：不读盘。每次挂生成框都会走这里，没有要清的状态就不 setState（白提交一次）。
-      setStatus((prev) => (prev.loading || prev.error ? { loading: false, error: null } : prev))
+      setStatus((prev) => (prev.loading || !prev.loaded || prev.error ? { loading: false, loaded: true, error: null } : prev))
       return
     }
-    setStatus((prev) => (prev.loading && !prev.error ? prev : { loading: true, error: null }))
+    setStatus((prev) => (prev.loading && !prev.error ? prev : { loading: true, loaded: prev.loaded, error: null }))
     fetchUserPrompts().then(
-      () => setStatus({ loading: false, error: null }),
+      () => setStatus({ loading: false, loaded: true, error: null }),
       (error: unknown) => setStatus({
         loading: false,
+        loaded: true,
         error: error instanceof Error ? error.message : i18n.t('runtime.promptLibrary.loadFailed'),
       }),
     )
@@ -75,5 +76,5 @@ export function useUserPrompts(opened: boolean, options: UseUserPromptsOptions =
   const remove = React.useCallback(async (id: string) => (await apiDelete(id)).deleted, [])
   const restore = React.useCallback(async (snapshot: UserPromptRestoreSnapshot) => { await apiRestore(snapshot) }, [])
 
-  return { items, loading: status.loading, error: status.error, reload, add, update, remove, restore }
+  return { items, loading: status.loading, loaded: status.loaded, error: status.error, reload, add, update, remove, restore }
 }

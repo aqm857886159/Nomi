@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  answerRehearsalChat,
   createAgentRuntimeFixture,
   flattenRequestText,
   FIXTURE_API_KEY,
@@ -12,7 +13,9 @@ import {
   FIXTURE_TEXT_MODEL,
   FIXTURE_USAGE,
   FIXTURE_VENDOR,
+  measuredFixtureUsage,
 } from './agent-runtime-fixture.mjs'
+import { vendorRowClass } from './_paidNetwork.mjs'
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const cleanups = []
@@ -455,4 +458,121 @@ test('reasoning-only holds emit native reasoning deltas before the eventual body
   expect(replyText(chunks)).toBe('Finished.')
   expectUsage(chunks)
   fixture.assertClean()
+})
+
+describe('answerRehearsalChat Gemini & OpenAI normalization', () => {
+  function capture(answer, body, route) {
+    let wire
+    answer(body, {
+      writeHead: status => expect(status).toBe(200),
+      end: data => { wire = data },
+    }, route)
+    return wire
+  }
+
+  test.each([true, false])('Gemini honors stream=%s', (stream) => {
+    const model = 'gemini-4-neon'
+    const method = stream ? 'streamGenerateContent' : 'generateContent'
+    const host = 'api.apimart.ai'
+    const url = `https://${host}/v1beta/models/${model}:${method}`
+    expect(vendorRowClass({ method: 'POST', host, url }).station).toBe('brain')
+    expect(vendorRowClass({ method: 'GET', host, url }).station).toBe('vendor-read')
+    expect(vendorRowClass({ method: 'POST', host, url: url.replace(host, 'example.test') }).station).toBe('vendor-create')
+
+    const body = { contents: [{ role: 'user', parts: [{ text: 'Edit' }] }] }
+    const reply = { type: 'text', text: 'ok' }
+    const answer = answerRehearsalChat('test', 'fallback', () => reply)
+    const wire = capture(answer, body, { model, stream })
+    expect(wire.startsWith('data: ')).toBe(stream)
+    const chunk = JSON.parse(stream ? wire.slice(6) : wire)
+    expect(chunk.modelVersion).toBe(model)
+    expect(chunk.candidates[0].content.parts).toEqual([{ text: 'ok' }])
+    expect(chunk.usageMetadata.totalTokenCount)
+      .toBe(measuredFixtureUsage(body, reply).total_tokens)
+  })
+
+  test('Gemini restores omitted IDs without fake user turns', () => {
+    const call = { id: 'read', name: 'read_timeline', args: {} }
+    const answer = answerRehearsalChat('test', 'gemini-2.5-pro', (chat) => {
+      if (chat.messages.length === 1) return { type: 'tool', ...call }
+      expect(chat.messages.map(m => m.role)).toEqual(['user', 'assistant', 'tool'])
+      expect(chat.messages[1].tool_calls[0].id).toBe('read')
+      expect(chat.messages[2].tool_call_id).toBe('read')
+      return { type: 'text', text: chat.messages[2].content }
+    })
+    const body = { contents: [{ role: 'user', parts: [{ text: 'Edit' }] }] }
+    const next = () => JSON.parse(capture(answer, body).slice(6)).candidates[0].content
+    const content = next()
+    delete content.parts[0].functionCall.id
+    body.contents.push(content, {
+      role: 'user',
+      parts: [{ functionResponse: { name: call.name, response: { output: 'revision' } } }],
+    })
+    expect(next().parts).toEqual([{ text: 'revision' }])
+  })
+
+  test('Gemini matches reversed same-name batch receipts by ID', () => {
+    const calls = ['a', 'b'].map(id => ({ id, name: 'read', args: {} }))
+    const answer = answerRehearsalChat('test', 'gemini-4-neon', (chat) => {
+      expect(chat.messages.slice(1).map(m => m.tool_call_id)).toEqual(['b', 'a'])
+      return { type: 'text', text: 'done' }
+    })
+    capture(answer, {
+      contents: [
+        { role: 'model', parts: calls.map(functionCall => ({ functionCall })) },
+        {
+          role: 'user',
+          parts: [...calls].reverse().map(({ id, name }) => ({
+            functionResponse: { id, name, response: { output: id } },
+          })),
+        },
+      ],
+    })
+  })
+
+  test('rejects orphan Gemini receipts', () => {
+    const answer = answerRehearsalChat('test', 'fallback', () => ({ type: 'text', text: 'unexpected' }))
+    expect(() => capture(answer, {
+      contents: [{
+        role: 'user',
+        parts: [{ functionResponse: { id: 'unknown', name: 'read', response: {} } }],
+      }],
+    })).toThrow('Unmatched Gemini functionResponse')
+  })
+
+  test('keeps media generation outside brain classification', () => {
+    const url = 'https://example.test/v1beta/models/gemini-nano-banana-2.1:generateContent'
+    expect(vendorRowClass({ method: 'POST', url }).station).toBe('vendor-create')
+  })
+
+  test('preserves OpenAI completion streaming', () => {
+    const body = { model: 'test', messages: [] }
+    const answer = answerRehearsalChat('test', 'fallback', (chat) => {
+      expect(chat).toBe(body)
+      return { type: 'text', text: 'done' }
+    })
+    expect(capture(answer, body, null)).toMatch(/"content":"done".*data: \[DONE\]/s)
+  })
+
+  test.each(['openai', 'gemini'])('rehearsal usage for 96 KiB / 512 KiB inline image settles within budget reservation (%s)', async (protocol) => {
+    const { budget, quote, reserve } = await import('../../evals/agent-editing/budget.mjs')
+    const rates = { date: new Date().toISOString().slice(0, 10), 'p/m': { input: 1, output: 1 } }
+    const model = { provider: 'p', modelKey: 'm', inlineImages: true }
+    for (const byteLen of [96 * 1024, 512 * 1024]) {
+      const data = Buffer.alloc(byteLen, 0x41).toString('base64')
+      const body = protocol === 'openai'
+        ? { model: 'm', messages: [{ role: 'user', content: [{ type: 'text', text: 'Describe' }, { type: 'image_url', image_url: { url: `data:image/webp;base64,${data}` } }] }] }
+        : { contents: [{ role: 'user', parts: [{ text: 'Describe' }, { inlineData: { mimeType: 'image/webp', data } }] }] }
+      const quoted = quote(rates, model, body, protocol)
+      const ledger = budget('smoke', '0.38', '0.5')
+      const settle = reserve(ledger, { spent: 0 }, quoted.upper)
+      const fixtureUsage = measuredFixtureUsage(body, { type: 'text', text: 'ok' })
+      const usage = protocol === 'gemini'
+        ? { promptTokenCount: fixtureUsage.prompt_tokens, candidatesTokenCount: fixtureUsage.completion_tokens, totalTokenCount: fixtureUsage.total_tokens }
+        : fixtureUsage
+      const actual = quoted.actual(usage)
+      expect(actual).toBeLessThanOrEqual(quoted.upper)
+      expect(() => settle(actual)).not.toThrow()
+    }
+  })
 })

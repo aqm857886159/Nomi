@@ -6,6 +6,8 @@ import type { ModelUnusableReason } from "../shared/modelAvailability";
 import { modelSupportsToolCalls } from "../shared/textModelCapabilities";
 import { modelSuccessorDepth } from "../shared/vendorLineage";
 import { retiredModelFor } from "../shared/modelRetirement";
+import { tagNomiError } from "../shared/nomiErrorCodes";
+import { desktopT } from "../desktopStrings";
 import { modelImageInputSupport, type ImageInputSupport } from "./agentUserContent";
 
 // vision/preview/audio 等常不可靠发 tool_use → 无偏好时降权（仍作回退），让通用对话模型优先做 Agent 主控（2026-06-07 真机走查 P0）。
@@ -92,11 +94,15 @@ export class TextModelUnavailableError extends Error {
     readonly reason: TextModelUnavailableReason,
     readonly vendorKey: string,
     readonly modelKey: string,
+    label = modelKey,
   ) {
     const detail = reason === "model_incompatible"
       ? "selected text model does not support assistant tools"
       : `selected text model is unavailable (${reason})`;
-    super(`Model is not configured: ${detail}. Open model settings and select an available model.`);
+    // 被名单停住的不是「没接好」：带自己的码，界面给的是换一个模型，不是去模型接入。
+    super(reason === "model_paused"
+      ? tagNomiError("model-paused", `${label}: ${desktopT("catalog.modelPaused")}`, { subject: label })
+      : `Model is not configured: ${detail}. Open model settings and select an available model.`);
     this.name = "TextModelUnavailableError";
   }
 }
@@ -109,6 +115,10 @@ function modelIdentityMatches(model: Model, modelKey: string): boolean {
 /** 「这一行能不能当助手主控」——纯**角色**判据，压在可用性之上，不是第二份可用性。 */
 function fitsAssistantTextRole(model: Model): boolean {
   return model.kind === "text" && !isPromptRefineOnlyModel(model) && modelSupportsToolCalls(model.meta);
+}
+
+function textModelLabel(state: CatalogState, vendorKey: string, modelKey: string): string | undefined {
+  return state.models.find((item) => item.vendorKey === vendorKey && modelIdentityMatches(item, modelKey))?.labelZh?.trim() || undefined;
 }
 
 function unavailableReason(
@@ -200,6 +210,7 @@ export function selectTextModelCandidates(
       unavailableReason(state, availability, preferredVendorKey, preferredModelKey),
       preferredVendorKey,
       preferredModelKey,
+      textModelLabel(state, preferredVendorKey, preferredModelKey),
     );
   }
   const preferenceRank = (model: Model): number => {
@@ -246,7 +257,7 @@ export function chooseTextModel(
     const reason = candidate
       ? unavailableReason(state, availability, candidate.vendor.key, candidate.model.modelKey)
       : unavailableReason(state, availability, vendorKey, modelKey);
-    throw new TextModelUnavailableError(reason, vendorKey, modelKey);
+    throw new TextModelUnavailableError(reason, vendorKey, modelKey, textModelLabel(state, vendorKey, modelKey));
   }
   // 一个候选都没有时仍要分清「钥匙锁住了」和「压根没接」：前者去重存 key，后者去接入。
   // 判据仍是同一个 owner 的 reason，不在这里另写一遍「什么叫锁住」。

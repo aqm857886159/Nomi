@@ -44,13 +44,15 @@ vi.mock('../pointer/revealNodeFromChat', () => ({ revealNodeFromChat: host.revea
 vi.mock('../../production/handOverPrecheck', () => ({ handOverPrecheck: host.precheck }))
 // 模型目录是异步读的；这里换成同步桩：节点上选的是 img-model 就认得（显示名「Img Model」，没有价目表 → 价未知）。
 vi.mock('../../generation/list/generationListModelLabels', () => {
-  const optionOf = (node: { meta?: Record<string, unknown> } | undefined) => (node?.meta?.modelKey === 'img-model'
-    ? { value: 'img-model', label: 'Img Model', vendor: 'acme', modelKey: 'img-model' }
-    : undefined)
-  return { useNodeModelOption: () => optionOf, useModelLabels: () => (node: never) => optionOf(node)?.label ?? '' }
+  const nameOf = (node: { meta?: Record<string, unknown> } | undefined) => (node?.meta?.modelKey === 'img-model' ? 'Img Model' : null)
+  return { useCatalogModelName: () => nameOf, useModelLabels: () => (node: never) => nameOf(node) ?? '' }
 })
 
 import i18n from '../../../i18n'
+import { ownPendingCanvasWrite } from '../../generationCanvas/events/canvasWriteBoundary'
+import { createProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
+import { resetGenerationModelDefaultsForTest } from '../../generationCanvas/model/generationModelDefaults'
+import { captureApprovedGenerationInputs } from '../../generationCanvas/runner/runProjectDelivery'
 import { sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
 import type { PendingSpendConfirm, PendingSpendRead, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
 import type { ProductionActionResult } from '../../production/productionRunApi'
@@ -347,6 +349,157 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     view.flush()
     expect(renders).toBeGreaterThan(settled)
     expect(api.body?.pointers[1]?.note).toContain('9:16')
+  })
+
+  it('输入变化后，等新价到卡上才重试一次，同张卡只交变化的未发镜头', async () => {
+    const price = { kind: 'estimate', origin: 'catalog', unit: 'usd', usd: 0.7, credits: 7,
+      creditsConversionAsOf: '2026-11-23', source: 'catalog:apimart/doubao-seedance-2.0' } as const
+    const next = deferred<typeof price>()
+    const vendorPricePreview = vi.fn().mockResolvedValue({ ...price, credits: 3, usd: 0.3 })
+      .mockResolvedValueOnce(null).mockReturnValueOnce(next.promise)
+    vi.stubGlobal('window', { nomiDesktop: { onboarding: { vendorPricePreview } } })
+    const draftedModel = { providerId: 'apimart', modelId: 'doubao-seedance-2.0' }
+    // 要改真实模型的可见参数。普通图片夹具没有视频清晰度控件，改任意 meta 不会改变批准摘要。
+    seedCanvas([node('n1'), {
+      ...node('n2', {
+        modelVendor: draftedModel.providerId, modelKey: draftedModel.modelId,
+        archetype: { id: 'seedance-2-apimart', modeId: 't2v', variantId: 'mini' },
+        resolution: '480p', duration: 5,
+      }),
+      kind: 'video',
+    }, node('n3'), node('n4')])
+    const old = captureApprovedGenerationInputs(['n2']).inputStamp('n2')
+    editNode('n2', { resolution: '720p' })
+    const view = mount(ready(offer([
+      shot(1, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_requote_required' } }),
+      shot(2, { kind: 'video', draftedModel, offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_quote_changed' } }),
+      shot(3, { offer: 'sent' }), shot(4),
+    ], { handOverRevision: 2 })))
+    expect(api.slot?.actionsDisabled).toBe(true)
+    api.primary()
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+    next.resolve(price)
+    await view.settle()
+    expect(api.slot?.actionsDisabled).not.toBe(true)
+    expect(api.slot?.confirmLabel).toContain(sendCostPrinted(price, 'zh-CN', 'credits', i18n.t).text)
+    expect(api.body?.summary).toContain('720p')
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+    const current = captureApprovedGenerationInputs(['n2']).inputStamp('n2')
+    expect(current).not.toBe(old)
+    api.primary()
+    api.primary()
+    expect(host.handOverSpend).toHaveBeenCalledTimes(1)
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({
+      ...IDENTITY_A, projectId: PROJECT, operationId: 'op-1', handOverRevision: 2, shotIds: ['s2'], inputStamps: { s2: current },
+    })
+    await view.settle()
+  })
+
+  it.each(['切项目未重绘', '等待时交接已推进', '等待时重开同项目'] as const)('旧卡切档不改新画布或新批次，当前卡仍能切档：%s', async (change) => {
+    const session = createProjectSessionTestHarness()
+    resetGenerationModelDefaultsForTest({ starter: '480p', loaded: true })
+    try {
+      await session.open(PROJECT)
+      const draftedModel = { providerId: 'apimart', modelId: 'doubao-seedance-2.0' }
+      seedCanvas([1, 2].map((i): GenerationCanvasNode => ({
+        ...node(`n${i}`, {
+          modelVendor: draftedModel.providerId, modelKey: draftedModel.modelId, modelAuto: true,
+          archetype: { id: 'seedance-2-apimart', modeId: 't2v', variantId: 'mini' },
+          resolution: '480p', duration: 5,
+        }),
+        kind: 'video',
+      })))
+      const shots = [1, 2].map(i => shot(i, { kind: 'video', draftedModel }))
+      const view = mount(ready(offer(shots)))
+      await view.settle()
+      expect(api.body?.tier?.selected).toBe('480p')
+      const resolutions = () => useGenerationCanvasStore.getState().nodes.map(n => n.meta?.resolution)
+      if (change === '切项目未重绘') {
+        useGenerationCanvasStore.setState({ projectId: 'different-project' })
+        api.body!.onTier('720p')
+        expect(resolutions()).toEqual(['480p', '480p'])
+        useGenerationCanvasStore.setState({ projectId: PROJECT })
+      } else {
+        const release = await ownPendingCanvasWrite('old-receipt', () => false)
+        try {
+          api.body!.onTier('720p')
+          expect(resolutions()).toEqual(['480p', '480p'])
+          if (change === '等待时交接已推进') {
+            view.render(ready(offer([{ ...shots[0]!, offer: 'taken_by_canvas' }, shots[1]!], { handOverRevision: 1 })))
+          } else {
+            await session.open(PROJECT)
+          }
+        } finally {
+          release()
+        }
+        await view.settle()
+        expect(resolutions()).toEqual(['480p', '480p'])
+      }
+
+      // 同次出价重推不撤销手势，去掉的那镜仍跟档。不能靠吞掉一切延迟写入过关。
+      const current = () => ready(offer([shots[0]!, { ...shots[1]!, offer: 'removed' }], IDENTITY_B))
+      view.render(current())
+      const release = await ownPendingCanvasWrite('current-receipt', () => false)
+      try {
+        api.body!.onTier('720p')
+        expect(resolutions()).toEqual(['480p', '480p'])
+        view.render(current())
+      } finally {
+        release()
+      }
+      await view.settle()
+      expect(resolutions()).toEqual(['720p', '720p'])
+      expect(host.handOverSpend).not.toHaveBeenCalled()
+    } finally {
+      resetGenerationModelDefaultsForTest()
+      session.dispose()
+    }
+  })
+
+  it('首镜已单发，余下两镜改到 720p：旧卡不交，重绘后点一次只交这两镜的新摘要', async () => {
+    resetGenerationModelDefaultsForTest({ starter: '480p', loaded: true })
+    try {
+      const draftedModel = { providerId: 'apimart', modelId: 'doubao-seedance-2.0' }
+      const indices = [1, 2, 3]
+      seedCanvas(indices.map((index): GenerationCanvasNode => ({
+        ...node(`n${index}`, {
+          modelVendor: draftedModel.providerId, modelKey: draftedModel.modelId, modelAuto: true,
+          archetype: { id: 'seedance-2-apimart', modeId: 't2v', variantId: 'mini' },
+          resolution: '480p', duration: 5,
+        }),
+        kind: 'video',
+      })))
+      const view = mount(ready(offer(indices.map(index => shot(index, {
+        kind: 'video', draftedModel, offer: index === 1 ? 'taken_by_canvas' : 'undecided',
+      })), { handOverRevision: 1 })))
+      await view.settle()
+      expect(api.body?.tier).toMatchObject({ count: 2, selected: '480p' })
+      const remaining = ['n2', 'n3']
+      const before = captureApprovedGenerationInputs(remaining)
+      api.body!.onTier('720p')
+      expect(useGenerationCanvasStore.getState().nodes.map(n => n.meta?.resolution)).toEqual(['480p', '720p', '720p'])
+      api.primary()
+      expect(host.handOverSpend).not.toHaveBeenCalled()
+      expect(host.toast).toHaveBeenCalledWith(i18n.t('agentPanelV4.spendActionCardChanged'), 'error')
+
+      view.flush()
+      await view.settle()
+      expect(api.body?.tier).toMatchObject({ count: 2, selected: '720p' })
+      expect(host.handOverSpend).not.toHaveBeenCalled()
+      const now = captureApprovedGenerationInputs(remaining)
+      for (const id of remaining) {
+        expect(now.inputStamp(id)).toMatch(/^sha256-[a-f0-9]{64}$/)
+        expect(now.inputStamp(id)).not.toBe(before.inputStamp(id))
+      }
+      api.primary()
+      expect(host.handOverSpend).toHaveBeenCalledTimes(1)
+      const [input] = host.handOverSpend.mock.calls[0]!
+      expect(input).toMatchObject({ ...IDENTITY_A, projectId: PROJECT, operationId: 'op-1', handOverRevision: 1, shotIds: ['s2', 's3'] })
+      expect(input.inputStamps).toEqual({ s2: now.inputStamp('n2'), s3: now.inputStamp('n3') })
+      await view.settle()
+    } finally {
+      resetGenerationModelDefaultsForTest()
+    }
   })
 
   it('画布载入完，镜 2 的节点被删了，主按钮不交它', () => {

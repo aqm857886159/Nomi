@@ -6,9 +6,9 @@ import { PreviewVideoStage } from '../../preview/PreviewVideoStage'
 import { resumePreviewAudioOutput } from '../../preview/previewAudioOutput'
 import { usePreviewBgmPlayback } from '../../preview/usePreviewBgmPlayback'
 import { usePreviewStagePlan } from '../../preview/usePreviewVideoPlayheadSync'
-import { resolveActiveTextClipsAtFrame, shownFrameAt } from '../../timeline/timelineMath'
+import { shownFrameAt } from '../../timeline/timelineMath'
 import { useExplicitSeekPlayhead, useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
-import { FilmLine, type FilmSize } from './FilmLine'
+import { FilmWords, type FilmSize } from './FilmLine'
 
 const ignore = () => undefined
 
@@ -45,7 +45,7 @@ export default function FirstFilmPlayer({ locale, size, onDone }: { locale: Firs
           volume={1} muted={false} src={audioUrl} preload="auto" className="hidden" aria-hidden="true"
         />
       ) : null}
-      {resolveActiveTextClipsAtFrame(timeline, shown).map((clip) => <FilmLine key={clip.id} clip={clip} size={size} />)}
+      <FilmWords timeline={timeline} frame={shown} size={size} />
     </div>
   )
 }
