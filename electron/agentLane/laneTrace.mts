@@ -10,7 +10,7 @@ import { isClosedTrajectoryToolFailureCode, laneToolFailureOf } from '../shared/
 import { laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault.js';
 import { parseVendorErrorFromMessage } from '../shared/generationFailureWire.js';
 import type { NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
-import { checkLaneSessionFile, ensureLaneSessionsRoot, readPrivateLaneFile, replacePrivateLaneFile } from './laneFileSystem.mjs';
+import { ensureLaneSessionsRoot, readPrivateLaneFile, replacePrivateLaneFile, verifyLaneSource } from './laneFileSystem.mjs';
 
 import type { LaneRunTiming, LaneTurnTiming } from './lanePhaseTiming.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
@@ -285,7 +285,7 @@ export function laneTraceDirectory(metadata: Pick<LaneSessionMetadata, 'id' | 'p
 
 async function writeTraceFiles(directory: string, files: Array<[string, string]>): Promise<void> {
   await ensureLaneSessionsRoot(directory);
-  // Check both views before replacing either. An unchanged target also has to be private.
+  // Check both views before replacing either. An unchanged target must still be a single regular file.
   const plans = await Promise.all(files.map(async ([name, content]) => {
     const path = join(directory, name);
     const prior = await readPrivateLaneFile(path);
@@ -304,7 +304,7 @@ export async function writeLaneTrace(session: LaneSession, secrets: readonly str
   const entries = session.entries();
   const turns = traceSafeValue(deriveLaneTrace(applyTraceRedactions(entries), session.metadata.id, settled), secrets) as LaneTraceTurn[];
   const directory = laneTraceDirectory(session.metadata);
-  if (process.platform === 'win32') await checkLaneSessionFile(session.metadata.path);
+  await verifyLaneSource(session.metadata.path);
   await writeTraceFiles(directory, [
     ['trace.jsonl', turns.map((turn) => JSON.stringify(turn)).join('\n') + (turns.length ? '\n' : '')],
     ['trace.md', laneTraceMarkdown(turns, session.metadata.id)],

@@ -4,7 +4,7 @@ import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_a
 import { AGENT_PANEL, backToLibrary, createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { HISTORY_BUTTON, newConversation, THREAD_DELETED, THREAD_ROW, threadRow } from './agent-runtime-walk-support.mjs'
+import { HISTORY_BUTTON, newConversation, THREAD_DELETED, THREAD_MENU, THREAD_ROW, threadRow } from './agent-runtime-walk-support.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 
 // The normal E2E launcher skips close confirmation. Exercise the production
@@ -52,7 +52,7 @@ export async function walkLaneDeleteBoundary(boundary) {
     if (boundary === 'workspace-switch') {
       const entries = rows.or(win.locator(THREAD_DELETED))
       const laneOrder = () => entries.evaluateAll(items => items.map(item => item.dataset.agentThreadRow))
-      const menu = win.getByRole('menu').filter({ has: row })
+      const menu = win.getByRole('menu').and(win.locator(THREAD_MENU))
       await expect(menu).toBeVisible()
       const originalMenu = await menu.innerText()
       const lanes = await laneOrder()

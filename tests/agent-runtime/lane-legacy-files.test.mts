@@ -72,8 +72,7 @@ test('failure releases its own lock but never removes a replacement lock', async
 test('archive resumes interrupted writes and publication, and never adopts unrelated partial bytes', async t => {
   const { root, access } = await fixture(t);
   const directory = join(root, '.nomi', 'legacy-archive', 'tx');
-  if (process.platform === 'win32') await protectLegacyArchive.directory(directory);
-  else access.directory(directory, true);
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const bytes = Buffer.from('complete archive');
   const partialWrite = join(directory, 'partial.json');
   fs.writeFileSync(`${partialWrite}.partial`, bytes.subarray(0, 5));

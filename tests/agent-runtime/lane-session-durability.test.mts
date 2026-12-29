@@ -1,6 +1,6 @@
 // Agent lane · 会话落盘的三条**看不见的**保证：谁能读它、谁在持有它、它怎么被替换。
 import assert from 'node:assert/strict';
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { cp, link, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
@@ -9,11 +9,10 @@ import { laneToolTextOf } from '../../electron/shared/agentLane/laneContracts.js
 import { LANE_READ_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import { LANE_DIR_MODE, LANE_FILE_MODE } from '../../electron/agentLane/laneFileSystem.mjs';
 import { upgradeV4SessionFileIfNeeded } from '../../electron/agentLane/laneSessionV4Migration.mjs';
-import { laneSessionsRoot } from '../../electron/agentLane/laneSession.mjs';
+import { laneSessionsRoot, openLaneSession } from '../../electron/agentLane/laneSession.mjs';
 import { createDocumentLaneTools } from '../../electron/agentLane/laneDocumentTools.js';
 import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePort.js';
-import { createDocumentPort, createLaneFixture, FIXTURE_DESCRIBE } from './laneFixture.mjs';
-import { assertWindowsTree, prepareMainDirectory } from './laneAclFixture.mjs';
+import { createDocumentPort, createLaneFixture, FIXTURE_DESCRIBE, openTempLaneSession, prepareMainDirectory } from './laneFixture.mjs';
 
 const ONE_TURN = [
   { type: 'tool' as const, calls: [{ id: 'call-read', name: 'read_script', arguments: {} }] },
@@ -33,7 +32,7 @@ async function theSessionFile(projectDir: string): Promise<{ root: string; slug:
   return { root, slug, file: join(slug, files[0]!) };
 }
 
-test('the transcript is owner-only on disk — it holds the user’s manuscript, not just metadata', async (t) => {
+test('the transcript holds the user’s manuscript and is owner-only on POSIX', async (t) => {
   const previousUmask = process.umask(0o022);
   t.after(() => { process.umask(previousUmask); });
 
@@ -43,11 +42,8 @@ test('the transcript is owner-only on disk — it holds the user’s manuscript,
   await lane.close();
 
   const { root, slug, file } = await theSessionFile(fixture.projectDir);
-  if (process.platform === 'win32') {
-    await writeFile(join(slug, 'control.jsonl'), 'x', { flag: 'wx' });
-    assertWindowsTree(fixture.projectDir, [file, join(slug, 'control.jsonl')]);
-    return;
-  }
+  assert.match(await readFile(file, 'utf8'), /Read the document\./);
+  if (process.platform === 'win32') return;
   assert.equal(await mode(file), LANE_FILE_MODE, 'the session jsonl is 0o600');
   assert.equal(await mode(slug), LANE_DIR_MODE, 'the slug directory is 0o700');
   assert.equal(await mode(root), LANE_DIR_MODE, 'the sessions root is 0o700');
@@ -58,7 +54,7 @@ test('the transcript is owner-only on disk — it holds the user’s manuscript,
     'without the hardening a write in this very directory is world-readable — that is what default fs writes ship');
 });
 
-test('atomic same-directory upgrade replaces a v4 session in place at 0o600 without leaving sibling staging files', async (t) => {
+test('atomic same-directory upgrade replaces a v4 session in place (0o600 on POSIX) without leaving sibling staging files', async (t) => {
   const previousUmask = process.umask(0o022);
   t.after(() => { process.umask(previousUmask); });
 
@@ -71,12 +67,70 @@ test('atomic same-directory upgrade replaces a v4 session in place at 0o600 with
     { mode: 0o644 },
   );
   const before = (await readdir(directory)).sort();
+  const original = await readFile(target);
+  const alias = join(fixture.projectDir, 'legacy-copy.jsonl');
+  await link(target, alias);
+  await assert.rejects(upgradeV4SessionFileIfNeeded(target, 'main'), { code: 'permission_denied' });
+  await assert.rejects(openLaneSession({ projectDir: fixture.projectDir, sessionId: 'session-atomic' }), { code: 'permission_denied' });
+  assert.deepEqual(await readFile(target), original);
+  assert.deepEqual(await readFile(alias), original);
+  assert.deepEqual((await readdir(directory)).sort(), before);
+  await unlink(alias);
   const upgraded = await upgradeV4SessionFileIfNeeded(target, 'main');
   assert.equal(upgraded, true);
-  if (process.platform === 'win32') assertWindowsTree(fixture.projectDir, [target]);
-  else assert.equal(await mode(target), LANE_FILE_MODE);
+  if (process.platform !== 'win32') assert.equal(await mode(target), LANE_FILE_MODE);
   assert.equal(JSON.parse((await readFile(target, 'utf8')).split('\n')[0]!).version, 3);
   assert.deepEqual((await readdir(directory)).sort(), before, 'no sibling staging files remain');
+});
+
+test('a Windows project with inherited permissions and its copy both resume independently', { skip: process.platform !== 'win32' }, async t => {
+  const fixture = await createLaneFixture(t, ['Seed', 'Original', 'Copy'].map(text => ({ type: 'text' as const, text })));
+  const source = fixture.projectDir;
+  const copy = join(source, 'copied-project');
+  await prepareMainDirectory(source);
+  const ask = async (projectDir: string, text: string) => {
+    const lane = await fixture.openLane({ ...fixture.options, projectDir });
+    try { await lane.execute({ kind: 'prompt', text }); } finally { await lane.close(); }
+    return readFile((await theSessionFile(projectDir)).file, 'utf8');
+  };
+  const seed = await ask(source, 'Name a seed');
+  assert.ok(seed.includes('Seed'));
+  await cp(join(source, '.nomi'), join(copy, '.nomi'), { recursive: true });
+  const original = await ask(source, 'First branch');
+  const other = await ask(copy, 'Second branch');
+  assert.ok(original.startsWith(seed) && original.includes('Original'));
+  assert.ok(other.startsWith(seed) && other.includes('Copy') && !other.includes('First branch'));
+  assert.equal(await readFile((await theSessionFile(source)).file, 'utf8'), original);
+  assert.equal(fixture.http.requests.length, 3);
+});
+
+test('a byte-identical replacement cannot receive the open Windows conversation', { skip: process.platform !== 'win32' }, async t => {
+  const session = await openTempLaneSession(t);
+  const file = session.metadata.path;
+  const saved = await readFile(file);
+  await rename(file, file + '.original');
+  await writeFile(file, saved, { flag: 'wx' });
+  await assert.rejects(session.appendCustomEntry('unexpected', {}), { code: 'permission_denied' });
+  assert.deepEqual(await readFile(file), saved);
+  assert.deepEqual(await readFile(file + '.original'), saved);
+});
+
+test('a second link after open stops appends, branch changes and usage before Pi writes', async t => {
+  const session = await openTempLaneSession(t);
+  await session.appendCustomEntry('original', {});
+  const file = session.metadata.path;
+  const before = await readFile(file);
+  const tip = session.getTipId();
+  await link(file, file + '.alias');
+  const denied = { code: 'permission_denied' };
+  await assert.rejects(session.appendCustomEntry('synthetic', {}), denied);
+  await assert.rejects(session.branchTo(null), denied);
+  await assert.rejects(session.appendUsage('summary', { provider: 'fixture', id: 'offline' }, {
+    input: 1, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 1,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  }), denied);
+  assert.equal(session.getTipId(), tip);
+  assert.deepEqual(await readFile(file), before);
 });
 
 test('every atomic publish stages its temp file as a sibling — no staging file remains after close', async (t) => {
