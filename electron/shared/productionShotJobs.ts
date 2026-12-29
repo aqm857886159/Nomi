@@ -1,5 +1,17 @@
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionGenerationShot, type ProductionJob, type ProductionRun } from "../productionRun/productionRunTypes";
 
+export function queuedForProvider(job: ProductionJob | undefined): boolean {
+  return job?.status === "authorized" && job.providerBusyCount !== undefined && !job.providerTaskId;
+}
+
+/** 本地排队已取消，供应商尚未受理。已受理或结果未知的任务仍须收尾。 */
+export function cancelledProviderQueue(
+  run: Pick<ProductionRun, "status">,
+  job: ProductionJob | undefined,
+): boolean {
+  return run.status === "cancelled" && queuedForProvider(job);
+}
+
 /** Statuses that have not crossed the provider submission boundary yet. */
 export function isUnsubmittedJobStatus(status: ProductionJob["status"]): boolean {
   switch (status) {

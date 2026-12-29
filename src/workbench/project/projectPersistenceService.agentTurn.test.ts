@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 
-const deps = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), restore: vi.fn(), readTail: vi.fn(), replay: vi.fn(), upgrade: vi.fn() }))
-vi.mock('../library/localProjectStore', () => ({ openLocalProject: deps.read, saveLocalProject: deps.save, renameLocalProject: vi.fn(async () => null) }))
+const deps = vi.hoisted(() => ({ read: vi.fn(), rename: vi.fn(), save: vi.fn(), restore: vi.fn(), readTail: vi.fn(), replay: vi.fn(), releaseWrites: vi.fn(), upgrade: vi.fn() }))
+vi.mock('../library/localProjectStore', () => ({ openLocalProject: deps.read, saveLocalProject: deps.save, renameLocalProject: deps.rename }))
 vi.mock('./projectMediaMigration', () => ({ upgradeWorkbenchProjectMediaUrls: deps.upgrade, backfillCanvasMediaDimensions: async (value: unknown) => value, normalizeLegacyImageAssetKinds: (value: unknown) => value }))
 vi.mock('./projectCategoryMigration', () => ({ migrateProjectRecord: (record: unknown) => ({ record, diagnostic: { alreadyMigrated: true } }) }))
 vi.mock('./projectV51ToV60Migration', () => ({ migrateProjectV51ToV60: (record: unknown) => ({ record }) }))
 vi.mock('./workbenchProjectSession', () => ({
   clearActiveWorkbenchProjectSaveTarget: vi.fn(), restoreWorkbenchProjectPayload: deps.restore,
+  releaseRecoveredProjectWrites: deps.releaseWrites,
   readCanvasRecoveryTail: deps.readTail, replayCanvasRecoveryTail: deps.replay, subscribeWorkbenchProjectPersistence: vi.fn(),
 }))
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
@@ -27,14 +28,16 @@ describe('project hydration invalidates Agent ownership before asynchronous work
   it('does not publish an outgoing save after another project becomes active', async () => {
     const record = { id: 'A', name: 'A', version: 1 as const, createdAt: 1, updatedAt: 1, revision: 1, savedAt: 1, payload: createDefaultWorkbenchProjectPayload() }
     let active = 'A'
-    let release!: (value: WorkbenchProjectRecordV1) => void
-    deps.save.mockReturnValueOnce(new Promise(resolve => { release = resolve }))
+    let release!: (value: unknown) => void
+    deps.rename.mockReturnValueOnce(new Promise(resolve => { release = resolve }))
     const setActiveProject = vi.fn()
     const service = createWorkbenchProjectPersistenceService({ setActiveProject, isActiveProject: id => active === id })
-    const saving = service.renameProjectAndPersist(record, record.payload)
+    const saving = service.renameInSession(record, 'Renamed')
     active = 'B'
-    release(record)
-    await expect(saving).resolves.toEqual(record)
+    const receipt = { kind: 'rename', id: 'A', name: 'Renamed', revision: 2, parentRevision: 1 }
+    release(receipt)
+    await expect(saving).resolves.toEqual(receipt)
+    expect(deps.save).not.toHaveBeenCalled()
     expect(setActiveProject).not.toHaveBeenCalled()
   })
 
@@ -65,6 +68,7 @@ describe('project hydration invalidates Agent ownership before asynchronous work
     expect(deps.restore).toHaveBeenCalledOnce()
     expect(useShotVerifyStore.getState().isVerifyCurrent(tailVerify, 'A')).toBe(false)
     expect(deps.replay).toHaveBeenCalledWith('B', expect.anything(), tail)
+    expect(deps.releaseWrites).toHaveBeenCalledWith(expect.objectContaining({ id: 'B' }), tail)
     // The outer Surface coordinator owns the one active publish immediately
     // before commit; persistence restore must not publish a second time.
     expect(setActiveProject).not.toHaveBeenCalled()
@@ -97,6 +101,7 @@ describe('project hydration invalidates Agent ownership before asynchronous work
     await expect(service.hydrateProject('B', guard)).rejects.toThrow('project_hydration_superseded')
     expect(deps.restore).not.toHaveBeenCalled()
     expect(deps.replay).not.toHaveBeenCalled()
+    expect(deps.releaseWrites).not.toHaveBeenCalled()
     expect(setActiveProject).not.toHaveBeenCalled()
   })
 })

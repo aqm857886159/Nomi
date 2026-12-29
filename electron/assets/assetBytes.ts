@@ -19,12 +19,13 @@ export function needsPngFrameCheck(first: Buffer, last = first): boolean {
 
 /** 导入检查 PNG 头尾时沿用原件哈希的这趟读取。普通保存只算哈希。 */
 export async function hashSnapshot(
-  filePath: string, signal?: AbortSignal, checkPng = false,
+  source: string | FileHandle, signal?: AbortSignal, checkPng = false,
 ): Promise<{ hash: string; checkFrame: boolean }> {
   const hash = crypto.createHash("sha256");
   let first: Buffer | undefined;
   let last: Buffer | undefined;
-  for await (const chunk of fs.createReadStream(filePath, { signal })) {
+  const stream = typeof source === "string" ? fs.createReadStream(source, { signal }) : source.createReadStream({ signal, autoClose: false });
+  for await (const chunk of stream) {
     const bytes = chunk as Buffer;
     hash.update(bytes);
     if (!checkPng) continue;

@@ -24,7 +24,8 @@ import type { WorkspaceMode } from '../../../workbench/workbenchStore'
 import { TaskCenterButton } from '../../../workbench/taskCenter/TaskCenterButton'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import EditingLayoutMenu from '../../../workbench/preview/EditingLayoutMenu'
-import { useLocalProjects } from '../../../workbench/library/localProjectStore'
+import { useProjectRenameInput, type RenameProject } from '../../../workbench/project/useProjectRenameInput'
+import { useLocalProjects, type LocalProjectSummary } from '../../../workbench/library/localProjectStore'
 import { useOnboardingProgress } from '../../../workbench/onboarding/onboardingProgress'
 import { BAR_ACTIONS_GROUP, BAR_ICON_BUTTON } from './barIconButton'
 import { DotMark } from './DotMark'
@@ -136,6 +137,7 @@ function ProjectMenu({
   onBackToLibrary,
   onOpenProject,
   onNewProject,
+  renameTarget,
   onRenameProject,
 }: {
   projectId?: string | null
@@ -143,14 +145,14 @@ function ProjectMenu({
   onBackToLibrary?: () => void
   onOpenProject?: (projectId: string) => void
   onNewProject?: () => void
-  onRenameProject?: (name: string) => void
+  renameTarget?: LocalProjectSummary | null
+  onRenameProject?: RenameProject
 }): JSX.Element {
   const { t } = useTranslation()
   const { projects } = useLocalProjects()
   const [open, setOpen] = React.useState(false)
-  const [renaming, setRenaming] = React.useState(false)
-  const [draft, setDraft] = React.useState(projectName)
   const triggerRef = React.useRef<HTMLButtonElement | null>(null)
+  const rename = useProjectRenameInput(renameTarget, onRenameProject, triggerRef)
   const [rect, setRect] = React.useState({ left: 0, top: 0, width: 0, height: 0 })
   const recent = projects.filter((project) => project.id !== projectId).slice(0, 6)
   const items: WorkbenchMenuNode[] = [
@@ -166,28 +168,18 @@ function ProjectMenu({
     { id: 'library', label: t('appShell.topbar.backToLibrary'), onSelect: () => onBackToLibrary?.() },
     { id: 'new', label: t('appShell.topbar.newProject'), onSelect: () => onNewProject?.() },
     { kind: 'separator', id: 'sep-2' },
-    { id: 'rename', label: t('appShell.topbar.rename'), onSelect: () => { setDraft(projectName); setRenaming(true) } },
+    { id: 'rename', label: t('appShell.topbar.rename'), disabled: !renameTarget || !onRenameProject, onSelect: rename.start },
   ]
-  if (renaming) {
-    const commit = () => {
-      onRenameProject?.(draft.trim() || t('appBar.untitledProject'))
-      setRenaming(false)
-    }
+  if (rename.input) {
     return (
       <input
         className="app-no-drag h-8 w-[220px] min-w-0 rounded-nomi-sm border border-nomi-ink-40 bg-nomi-paper px-2 text-body-sm text-nomi-ink outline-none"
         // 项目名是用户内容（按创建那刻的语言存的），不是 UI 文案：EN-DOM 断言网整棵豁免。
         data-user-content
         autoFocus
-        value={draft}
+        {...rename.input}
         aria-label={t('appBar.projectName')}
-        onChange={(event) => setDraft(event.currentTarget.value)}
         onFocus={(event) => event.currentTarget.select()}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') commit()
-          if (event.key === 'Escape') setRenaming(false)
-        }}
       />
     )
   }
@@ -213,7 +205,7 @@ function ProjectMenu({
           if (box) setRect({ left: box.left, top: box.top, width: box.width, height: box.height })
           setOpen((value) => !value)
         }}
-        onDoubleClick={() => { setDraft(projectName); setRenaming(true) }}
+        onDoubleClick={rename.start}
       >
         {/* 左簇内容宽 ≤ 89（放不下两个字加省略号）时整段藏起，只留箭头；全名在 title / aria-label（WindowNarrow 板 topbar.project-name-hide）。 */}
         <span className="min-w-0 truncate [@container_(max-width:89px)]:hidden" data-shell-project-name>{projectName}</span>
@@ -235,7 +227,8 @@ type ShellTopBarProps = {
   onBackToLibrary?: () => void
   onOpenProject?: (projectId: string) => void
   onNewProject?: () => void
-  onRenameProject?: (name: string) => void
+  renameTarget?: LocalProjectSummary | null
+  onRenameProject?: RenameProject
   onOpenSettings?: () => void
   /** 设置上那颗「上手还有几步」的点。还没有项目的人先看片子，不催他。 */
   settingsDot?: boolean
@@ -273,6 +266,7 @@ export function ShellTopBar({
   onBackToLibrary,
   onOpenProject,
   onNewProject,
+  renameTarget,
   onRenameProject,
   onOpenSettings,
   settingsDot = true,
@@ -338,6 +332,7 @@ export function ShellTopBar({
               onBackToLibrary={onBackToLibrary}
               onOpenProject={onOpenProject}
               onNewProject={onNewProject}
+              renameTarget={renameTarget}
               onRenameProject={onRenameProject}
             />
           ) : peerBreadcrumb ? (

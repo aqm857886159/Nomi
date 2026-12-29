@@ -7,6 +7,7 @@ import { TooltipProvider } from '../../design/tooltip'
 import { useWorkbenchStore } from '../workbenchStore'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { markTimelineIncomingAssets } from './timelineDragPayload'
+import { carryOverTimeline, dropOnTimeline, leaveTimeline, type TimelineDrop } from './timelineDropIn'
 import TimelinePanel from './TimelinePanel'
 import type { TimelineClip } from './timelineTypes'
 
@@ -53,6 +54,22 @@ describe('左上角的「＋」', () => {
 })
 
 describe('时间轴有几行', () => {
+  it('carries the highlighted row family through the drop even at the same pointer position', () => {
+    const tracks = host.querySelector<HTMLElement>('.workbench-timeline__tracks')!
+    const point = { clientX: 0, clientY: 0, metaKey: false, ctrlKey: false }
+    const drops: TimelineDrop[] = []
+    act(() => {
+      try {
+        drops.push(carryOverTimeline(tracks, point, { kind: 'video' }))
+        drops.push(carryOverTimeline(tracks, point, { kind: 'audio' }))
+      } finally {
+        leaveTimeline()
+      }
+    })
+    expect(drops).toMatchObject([{ rowKind: 'picture' }, { rowKind: 'sound' }])
+    expect(useWorkbenchStore.getState().timelineLanding).toBeNull()
+  })
+
   it('只有画面就只有画面一行，没有「加一条」那样的空行', () => {
     expect(lanes()).toEqual(['video'])
   })
@@ -69,5 +86,39 @@ describe('时间轴有几行', () => {
     drag('enter', 'video')
     expect(lanes()).toEqual(['video'])
     expect(scrolledTo).not.toHaveBeenCalled()
+  })
+
+  it('clears picture overlay rooms when switching to audio or starting a new drag over an in-flight drop', async () => {
+    const tracks = host.querySelector<HTMLElement>('.workbench-timeline__tracks')!
+    const above = { clientX: 0, clientY: -10, metaKey: false, ctrlKey: false }
+    const onRow = { clientX: 0, clientY: 0, metaKey: false, ctrlKey: false }
+    let settleFirst!: () => void
+    const pending = new Promise<void>((resolve) => { settleFirst = resolve })
+    try {
+      act(() => { carryOverTimeline(tracks, above, { kind: 'video' }) })
+      expect(useWorkbenchStore.getState().timelineLanding?.rooms).toEqual(['over'])
+
+      act(() => { carryOverTimeline(tracks, onRow, { kind: 'audio' }) })
+      expect(useWorkbenchStore.getState().timelineLanding?.rooms).toEqual([])
+
+      act(() => { carryOverTimeline(tracks, above, { kind: 'video' }) })
+      expect(useWorkbenchStore.getState().timelineLanding?.rooms).toEqual(['over'])
+
+      act(() => { dropOnTimeline(pending) })
+      expect(useWorkbenchStore.getState().timelineLanding?.rooms).toEqual(['over'])
+
+      act(() => { carryOverTimeline(tracks, onRow, { kind: 'audio' }) })
+      expect(useWorkbenchStore.getState().timelineLanding?.rooms).toEqual([])
+
+      await act(async () => {
+        settleFirst()
+        await pending
+      })
+      expect(useWorkbenchStore.getState().timelineLanding?.rooms).toEqual([])
+    } finally {
+      settleFirst()
+      act(() => { leaveTimeline() })
+    }
+    expect(useWorkbenchStore.getState().timelineLanding).toBeNull()
   })
 })

@@ -255,9 +255,11 @@ const storeState = () => getWin().evaluate(() => {
 async function dragWire(sourceId, targetId) {
   const handle = getWin().locator(`${nodeSel(sourceId)} .react-flow__handle[data-handleid="source-right"]`)
   await getWin().locator(nodeSel(sourceId)).hover()
-  const from = await handle.locator('.generation-canvas-react-flow__handle-icon').boundingBox()
+  const icon = handle.locator('.generation-canvas-react-flow__handle-icon')
+  await expect(icon).toBeVisible()
+  const from = await icon.boundingBox()
   const to = await getWin().locator(nodeSel(targetId)).boundingBox()
-  await getWin().mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await getWin().mouse.move(from.x + from.width / 2, from.y + from.height / 2, { steps: 6 })
   await getWin().mouse.down()
   await getWin().mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 })
   await getWin().mouse.up()

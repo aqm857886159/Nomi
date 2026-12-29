@@ -97,8 +97,9 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
       )
     })
 
-    // No opaque pink overlay covering the existing image.
+    // No opaque pink overlay covering the existing image, and no duplicate top failure banner above the card.
     expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(container.querySelector('[data-node-inline-status] [data-generation-status]')).toBeNull()
     const strip = container.querySelector<HTMLElement>('[data-node-below-failure-strip="true"]')
     expect(strip).not.toBeNull()
 

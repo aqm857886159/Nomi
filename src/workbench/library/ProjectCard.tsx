@@ -4,6 +4,7 @@ import { IconAlertTriangle, IconFolderShare, IconPencil, IconTrash } from '@tabl
 import i18n, { getAppLocale } from '../../i18n'
 import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
+import { useProjectRenameInput, type RenameProject } from '../project/useProjectRenameInput'
 import type { LocalProjectSummary } from './localProjectStore'
 import { ProjectCardCover } from './ProjectCardCover'
 import { SYNC_TONE_CLASS } from './projectSyncFace'
@@ -31,24 +32,19 @@ export function ProjectCard({ project, problem, syncBadge, onOpen, onRename, onR
   syncBadge?: React.ReactNode
   onOpen: () => void
   /** 缺省 = 宿主没有这条路，那颗钮不出。 */
-  onRename?: ((name: string) => void) | undefined
+  onRename?: RenameProject | undefined
   onRevealFolder?: (() => void) | undefined
   onDelete: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   const { ratio, onMeasured } = useProjectCoverRatio(project)
-  const [draftName, setDraftName] = React.useState<string | null>(null)
   const renameButton = React.useRef<HTMLButtonElement>(null)
   // 文件夹不在，或这一项的数据读不出来（主进程列表已标好原因）。
   const unavailable = Boolean(project.missing || project.unreadableReason)
   const unavailableHint = project.unreadableReason === 'outside-workspace'
     ? t('library.dataOutsideFolderHint')
     : project.unreadableReason ? t('library.dataUnreadableHint') : project.missing ? t('library.folderMissingHint') : undefined
-  const commitRename = (): void => {
-    const next = draftName?.trim()
-    if (next && next !== project.name) onRename?.(next)
-    setDraftName(null)
-  }
+  const rename = useProjectRenameInput(unavailable ? null : project, onRename, renameButton)
   const act = (run: () => void) => (event: React.MouseEvent): void => {
     event.stopPropagation()
     run()
@@ -95,26 +91,16 @@ export function ProjectCard({ project, problem, syncBadge, onOpen, onRename, onR
           )}
         </div>
       </div>
-      {draftName === null ? (
+      {!rename.input ? (
         <div className="mt-2 line-clamp-2 text-body-sm font-semibold text-nomi-ink [overflow-wrap:anywhere]" title={project.name}>{project.name}</div>
       ) : (
         <input
           type="text"
           className="mt-1.5 w-full rounded-nomi-sm border border-nomi-ink-40 bg-nomi-paper px-1.5 py-0.5 text-body-sm font-medium text-nomi-ink outline-none"
-          value={draftName}
+          {...rename.input}
           autoFocus
           aria-label={t('library.renameProject', { name: project.name })}
-          onChange={(event) => setDraftName(event.target.value)}
           onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            event.stopPropagation()
-            if (event.key === 'Enter') commitRename()
-            else if (event.key === 'Escape') setDraftName(null)
-            else return
-            event.preventDefault()
-            requestAnimationFrame(() => renameButton.current?.focus())
-          }}
-          onBlur={commitRename}
         />
       )}
       {/* 高度只算时间这一行。窄卡放不下动作时，动作换到下一行、落在两排之间的空当里：不占高，也不盖住谁。 */}
@@ -139,7 +125,7 @@ export function ProjectCard({ project, problem, syncBadge, onOpen, onRename, onR
               label={t('library.renameProject', { name: project.name })}
               icon={<IconPencil aria-hidden="true" />}
               className={ACTION_CLASS}
-              onClick={act(() => setDraftName(project.name))}
+              onClick={act(rename.start)}
             />
           ) : null}
           {onRevealFolder && project.rootPath && !unavailable ? (

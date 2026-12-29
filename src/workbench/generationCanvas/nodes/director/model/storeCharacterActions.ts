@@ -17,10 +17,8 @@ import { BODY_TYPE_PRESETS, mirrorBoneRotations } from './rigs'
 
 export type DirectorCharacterActions = {
   setBoneRotation: (objectId: string, bone: string, rotation: Vec3) => void
-  mergeBoneRotations: (objectId: string, rotations: Record<string, Vec3>) => void
   /** IK 拖动中每帧写（不快照；快照在 beginIkDrag） */
   writeBoneRotations: (objectId: string, rotations: Record<string, Vec3>) => void
-  resetBoneRotations: (objectId: string, bones?: string[]) => void
   /** boneRotations 清空 + 骨盆偏移归零（姿态预设保留） */
   resetAllPose: (objectId: string) => void
   /** 按把手清对应骨（骨盆 = 骨盆偏移归零；胸腔 = 脊柱；极向量 = 根 + 中；靶点 = 末端 + 链节） */
@@ -64,38 +62,12 @@ export function createCharacterActions(_set: StoreSet, get: StoreGet, commitProj
       })
     },
 
-    // IK 拖完 / 批量写入：把一组骨骼旋转合并进当前落点
-    mergeBoneRotations: (objectId, rotations) => {
-      if (Object.keys(rotations).length === 0) return
-      save()
-      const keyframeId = get().selection.boneKeyframeId
-      mutateObject(objectId, (object) => {
-        const target = rotationTarget(object, keyframeId)
-        for (const [bone, value] of Object.entries(rotations)) target[bone] = { ...value }
-      })
-    },
-
-    // 复位：不传 bones = 全部复位（含骨盆偏移与姿态预设）
     writeBoneRotations: (objectId, rotations) => {
       if (Object.keys(rotations).length === 0) return
       const keyframeId = get().selection.boneKeyframeId
       mutateObject(objectId, (object) => {
         const target = rotationTarget(object, keyframeId)
         for (const [bone, value] of Object.entries(rotations)) target[bone] = { ...value }
-      })
-    },
-
-    resetBoneRotations: (objectId, bones) => {
-      save()
-      const keyframeId = get().selection.boneKeyframeId
-      mutateObject(objectId, (object) => {
-        const target = rotationTarget(object, keyframeId)
-        if (!bones) {
-          for (const bone of Object.keys(target)) delete target[bone]
-          if (!keyframeId) object.hipsOffset = undefined
-          return
-        }
-        for (const bone of bones) delete target[bone]
       })
     },
 

@@ -16,6 +16,7 @@ import { now, OPERATION_ID, resetSpendFixture, shotsDraft, spendWorld } from "./
 import type { CanvasTransport } from "./canvasTransportProvider";
 import { canvasRunIdFor, openCanvasRuns } from "../productionRun/canvasShotRunIndex";
 import { SubmissionReceiptUnknownError } from "../productionRun/submissionOutbox";
+import { waitForProduction } from "../productionRun/productionRunTestHelpers";
 import { generationPresentationOutcome } from "../shared/productionGenerationPresentation";
 import { VendorRequestError } from "../vendor/vendorHttp";
 import { matchNomiErrorCode, tagNomiError, type NomiErrorCode } from "../shared/nomiErrorCodes";
@@ -48,6 +49,193 @@ const queued = (id: string) => async () => ({ id, kind: "text_to_image", status:
 function rejection(): VendorRequestError {
   return new VendorRequestError("Provider request failed (HTTP 400): content policy", { vendorKey: "acme", method: "POST", url: "x", httpStatus: 400, upstreamMsg: "content policy", category: "input", retryable: false }, { httpStatus: 400, envelopeFailure: false, taskIdReturned: false });
 }
+
+describe("durable provider queue", () => {
+  function busy() {
+    const message = "concurrent video task limit reached, please retry later (1002)";
+    return new VendorRequestError(message, { ...answered(429).structured, upstreamMsg: message }, {
+      httpStatus: 429, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true,
+    });
+  }
+
+  function balance429() {
+    const message = "insufficient balance";
+    return new VendorRequestError(message, { ...answered(429).structured, upstreamMsg: message, category: "balance", retryable: false }, {
+      httpStatus: 429, taskIdReturned: false, envelopeFailure: false,
+    });
+  }
+
+  it.each(["poll-first", "open-first"] as const)(
+    "settles a cancelled unaccepted provider queue (%s)",
+    async (order) => {
+      vi.useFakeTimers();
+      try {
+        const h = setup();
+        const runRecordId = "cancel-local-queue";
+        const read = () => runOf(h.repository, runRecordId)!;
+        const open = () => h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: "node-a" });
+        const poll = () => h.runs.poll({ projectId: PROJECT, runRecordId, senderId: h.senderId });
+        h.vendor.answer = async () => { throw busy(); };
+
+        await expect(h.submit("node-a", runRecordId)).resolves.toMatchObject({
+          status: "queued", providerQueued: true,
+        });
+        expect(read().jobs[0]).toMatchObject({ status: "authorized", providerBusyCount: 1 });
+        expect(open()).toMatchObject([{ runRecordId, reason: "in_flight", hasTaskId: false }]);
+        expect(reservationStatus(h, runRecordId)).toEqual(["reserved"]);
+
+        const current = read();
+        await h.service.command(PROJECT, current.runId, {
+          commandId: "cancel-local-queue",
+          expectedRevision: current.revision,
+          type: "run.control",
+          payload: { action: "cancel" },
+          issuedAt: new Date().toISOString(),
+        });
+        await vi.advanceTimersByTimeAsync(1100);
+        expect(read().status).toBe("cancelled");
+        expect(reservationStatus(h, runRecordId)).toEqual(["released"]);
+        expect(h.vendor.executes).toHaveLength(1);
+
+        if (order === "open-first") expect(open()).toEqual([]);
+        await expect(poll()).resolves.toMatchObject({ status: "failed", error: "cancelled" });
+        expect(open()).toEqual([]);
+        expect(openCanvasRuns(h.root)).toEqual([]);
+        expect(read().status).toBe("cancelled");
+        expect(h.vendor.executes).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("drains a refused shot without duplicating a sibling or a reservation", async () => {
+    const h = setup();
+    h.vendor.answer = async call => {
+      if (call === 2) throw busy();
+      return queued(call === 1 ? "first" : "second")();
+    };
+    await h.submit("node-a", "accepted");
+    await expect(h.submit("node-b", "waiting")).resolves.toMatchObject({ status: "queued", providerQueued: true });
+    expect(runOf(h.repository, "waiting")?.jobs[0]).toMatchObject({ status: "authorized", providerBusyCount: 1 });
+    await expect(h.runs.poll({ projectId: PROJECT, runRecordId: "waiting", senderId: h.senderId }))
+      .resolves.toMatchObject({ status: "queued", providerQueued: true });
+    await h.runs.poll({ projectId: PROJECT, runRecordId: "accepted", senderId: h.senderId });
+    await waitForProduction(() => runOf(h.repository, "waiting")?.jobs[0]?.providerTaskId === "second");
+    expect(h.vendor.executes).toHaveLength(3);
+    expect(h.vendor.executes[1]).toEqual(h.vendor.executes[2]);
+    expect(reservationStatus(h, "waiting")).toHaveLength(1);
+  });
+
+  it("completes all 11 shots cleanly against a 4-concurrent mock vendor with 0 false failures and 0 double-submits", async () => {
+    vi.useFakeTimers();
+    try {
+      const h = setup();
+      const activeTasks = new Set<string>();
+      const acceptedByNode = new Map<string, string>();
+      let maxObservedConcurrent = 0;
+      let busyHits = 0;
+      let seq = 0;
+      h.vendor.answer = async (call) => {
+        if (activeTasks.size >= 4) {
+          busyHits += 1;
+          throw busy();
+        }
+        const taskId = `vid-${++seq}`;
+        const nodeId = String(h.vendor.executes[call - 1]?.request.extras?.nodeId ?? "");
+        expect(nodeId).toBeTruthy();
+        expect(acceptedByNode.has(nodeId), `double-submit for ${nodeId}`).toBe(false);
+        acceptedByNode.set(nodeId, taskId);
+        activeTasks.add(taskId);
+        maxObservedConcurrent = Math.max(maxObservedConcurrent, activeTasks.size);
+        return { id: taskId, kind: "text_to_video", status: "queued" as const, assets: [], raw: {} };
+      };
+      h.vendor.poll = (taskId) => {
+        activeTasks.delete(taskId);
+        return { id: taskId, kind: "text_to_video", status: "succeeded" as const, assets: [{ type: "image", url: `nomi-local://asset/${PROJECT}/assets/out.png` }], raw: {} };
+      };
+
+      const shots = Array.from({ length: 11 }, (_, index) => ({
+        nodeId: `shot-${index + 1}`,
+        runRecordId: `batch-shot-${index + 1}`,
+      }));
+      const initialReplies = await Promise.all(shots.map(({ nodeId, runRecordId }) => h.submit(nodeId, runRecordId)));
+      expect(initialReplies.every((reply) => reply.status === "queued")).toBe(true);
+      expect(busyHits).toBeGreaterThan(0);
+      expect(maxObservedConcurrent).toBe(4);
+
+      const completed = new Set<string>();
+      for (let round = 0; round < 30 && completed.size < shots.length; round += 1) {
+        for (const { runRecordId } of shots) {
+          if (completed.has(runRecordId)) continue;
+          const polled = await h.runs.poll({ projectId: PROJECT, runRecordId, senderId: h.senderId });
+          expect(polled?.status).not.toBe("failed");
+          if (polled?.status === "succeeded") completed.add(runRecordId);
+        }
+        if (completed.size < shots.length) await vi.advanceTimersByTimeAsync(1100);
+      }
+
+      expect(completed.size).toBe(11);
+      expect(acceptedByNode.size).toBe(11);
+      expect(new Set(acceptedByNode.values()).size).toBe(11);
+      for (const { runRecordId } of shots) {
+        expect(runOf(h.repository, runRecordId)?.status).toBe("completed");
+        expect(reservationStatus(h, runRecordId)).toHaveLength(1);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops immediately without retrying on genuine insufficient-balance HTTP 429", async () => {
+    const h = setup();
+    h.vendor.answer = async () => { throw balance429(); };
+    await expect(h.submit("node-a", "balance-429")).rejects.toThrow(/insufficient balance/i);
+    expect(h.vendor.executes).toHaveLength(1);
+    expect(runOf(h.repository, "balance-429")?.jobs[0]).toMatchObject({
+      status: "needs_attention",
+      errorCode: "provider_rejected",
+    });
+    expect(reservationStatus(h, "balance-429")).toEqual(["released"]);
+  });
+
+  it("stops after an ambiguous reply to the queued delivery", async () => {
+    const h = setup();
+    h.vendor.answer = async call => { throw call === 1 ? busy() : answered(504); };
+    await expect(h.submit("node-a", "ambiguous")).resolves.toMatchObject({ providerQueued: true });
+    await waitForProduction(() => runOf(h.repository, "ambiguous")?.jobs[0]?.status === "submission_unknown");
+    expect(reservationStatus(h, "ambiguous")).toEqual(["unsettled"]);
+    const reopened = setup({ root: h.root });
+    reopened.runs.recoverOrphans(PROJECT);
+    expect(reopened.vendor.executes).toHaveLength(0);
+    expect(h.vendor.executes).toHaveLength(2);
+  });
+
+  it("recovers only the refused shot from disk and only observes accepted receipts on the next open", async () => {
+    const h = setup();
+    h.vendor.answer = async call => {
+      if (call === 2) throw busy();
+      return queued("accepted-" + call)();
+    };
+    await h.submit("node-a", "accepted");
+    await h.submit("node-b", "waiting");
+    const copy = h.root + "-restart";
+    roots.push(copy);
+    fs.cpSync(h.root, copy, { recursive: true });
+    const restarted = setup({ root: copy });
+    restarted.vendor.answer = queued("recovered");
+    restarted.runs.recoverOrphans(PROJECT);
+    restarted.runs.recoverOrphans(PROJECT);
+    await waitForProduction(() => runOf(restarted.repository, "waiting")?.jobs[0]?.providerTaskId === "recovered");
+    expect(restarted.vendor.executes).toEqual([h.vendor.executes[1]]);
+    const reopened = setup({ root: copy });
+    reopened.runs.recoverOrphans(PROJECT);
+    expect(reopened.vendor.executes).toHaveLength(0);
+    expect(reopened.observed).toHaveLength(2);
+    await waitForProduction(() => h.vendor.executes.length === 3);
+    expect(h.vendor.executes).toHaveLength(3);
+  });
+});
 
 describe("画布单节点 ↑ 经单镜 Run", () => {
   it("同步出图：一次点击 = 一个 Run、一份手势批准、一次交、出片记进 Run、收尾", async () => {

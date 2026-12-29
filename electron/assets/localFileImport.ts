@@ -144,6 +144,16 @@ function prepareNativeImportFeedback(
   };
 }
 
+/** 仅画布本机导入携带归属。进度收件人或同名文件本身不能证明是哪一次导入。 */
+function localUploadMeta(raw: JsonRecord, kind: CheckedUserAssetKind) {
+  const ownerNodeId = typeof raw.ownerNodeId === "string" ? raw.ownerNodeId.trim() : "";
+  const importAttemptId = typeof raw.importAttemptId === "string" ? raw.importAttemptId.trim() : "";
+  return {
+    kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE,
+    ...(ownerNodeId && importAttemptId ? { ownerNodeId, importAttemptId } : {}),
+  };
+}
+
 async function importNativeSourcePath(
   raw: JsonRecord,
   kind: CheckedUserAssetKind,
@@ -164,7 +174,7 @@ async function importNativeSourcePath(
   // 粘贴进来 <2s 原样落盘，走文件选择器却要转十几秒）。
   const storedName = canonicalAssetFileName(fileName, contentType);
   // 本机导入只交来源事实「用户自己的文件」；落盘形状（usageStatus、时间）由素材库定。
-  const baseMeta = { kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE };
+  const baseMeta = localUploadMeta(raw, kind);
   context.signal?.throwIfAborted();
   context.assertCurrent();
   const feedback = prepareNativeImportFeedback(raw, projectId, contentType, context.root, sizeBytes, requestProgress);
@@ -252,7 +262,7 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   const image = contentType === "image/png" ? boundedPngSize(bytes) : undefined;
   const size = image === "empty" ? undefined : image;
   const stored = await writeAsset(projectId, bytes, fileName, contentType, {
-    kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE, ...size,
+    ...localUploadMeta(raw, kind), ...size,
   }, context, contentType.startsWith("video/") ? { onProgress: reporter?.convert } : undefined, image === "empty");
   reporter?.report(bytes.length, bytes.length);
   reporter?.finalize();

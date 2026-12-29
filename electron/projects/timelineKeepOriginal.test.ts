@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { buildWorld, seedOldUserData } from '../../tests/world'
 import { listOldUserData } from '../../tests/world/oldUserData.mjs'
+import type { ProjectSaveCommand } from '../shared/contracts/projectSave'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
 import { absolutePathFromLocalAssetUrl } from '../assets/localAssetFile'
 import { getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
+import { withWorkspaceManifestStagedTransaction } from '../workspace/workspaceManifestTransaction'
 import { saveWorkspaceProject } from '../workspace/workspaceRepository'
 import type { GenerationCanvasSnapshot } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
@@ -23,7 +25,7 @@ vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) =
 
 /** 真磁盘、真主进程存盘函数、真打开和自动保存那条路；只替掉窗口桥。 */
 type Timeline = Omit<ReturnType<typeof newerTimeline>, 'scale'> & { scale: unknown }
-type Saved = { id: string; payload: Record<string, unknown> & { timeline: Timeline; generationCanvas: GenerationCanvasSnapshot } }
+type Saved = { id: string; revision?: number; payload: Record<string, unknown> & { timeline: Timeline; generationCanvas: GenerationCanvasSnapshot } }
 let folder = ''
 const projectFile = () => path.join(folder, '.nomi', 'project.json')
 const onDisk = () => fs.readFileSync(projectFile(), 'utf8')
@@ -46,7 +48,7 @@ const openFolder = () => openWorkspaceFolder({ rootPath: folder, initialize: fal
 async function newerNomiSaves(change: (timeline: Timeline) => Timeline): Promise<string> {
   await openFolder()
   const record = parsed()
-  await saveProject(record.id, { ...record, payload: { ...record.payload, timeline: change(record.payload.timeline) } })
+  await saveProject(record.id, { kind: 'content', baseRevision: record.revision ?? 0, payload: { ...record.payload, timeline: change(record.payload.timeline) } })
   return onDisk()
 }
 
@@ -70,7 +72,7 @@ const nudge = (id: string, frames = 30) => () => store().nudgeTimelineClip(id, f
 
 beforeEach(() => {
   const storage = new Map<string, string>()
-  const save = async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) })
+  const save = async (id: string, command: ProjectSaveCommand) => ({ ok: true, value: await saveProject(id, structuredClone(command)) })
   vi.stubGlobal('window', { nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save } },
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
     setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {} })
@@ -146,14 +148,15 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
   it('检查已有留底时遇到 EACCES，存盘失败，留底和项目文件都不动', async () => {
     placeProject('v0.24.1-storyboard')
     const backup = await newerNomiSaves(newerTimeline)
-    const { id, payload } = parsed()
+    const { id, payload, revision } = parsed()
     const deps = getWorkspaceRepositoryDeps()
     const keepOriginal = [{ reason: 'timeline', content: 'unknown-track' }]
-    const save = (scale: number) => saveWorkspaceProject(id, {
+    const save = (scale: number, baseRevision: number) => saveWorkspaceProject(id, {
+      kind: 'content', baseRevision,
       payload: { ...payload, timeline: { ...payload.timeline, scale } },
       keepOriginal,
     }, deps)
-    await save(2)
+    const first = await save(2, revision ?? 0)
     const [name] = originals()
     const target = path.join(folder, '.nomi', name)
     const before = onDisk()
@@ -164,7 +167,7 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
     const stat = fs.promises.stat
     vi.spyOn(fs.promises, 'stat').mockImplementation((file, options) =>
       file === target ? Promise.reject(denied) : stat(file, options))
-    await expect(save(3)).rejects.toBe(denied)
+    await expect(save(3, first.revision)).rejects.toBe(denied)
     expect(original(name)).toBe(backup)
     expect(onDisk()).toBe(before)
   })
@@ -226,7 +229,7 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
   it('只挪了挪画布就关掉：只多写视角，时间轴一字不差，也不留原文件；再打开剪一刀，照样先留', async () => {
     placeProject('v0.24.1-storyboard')
     const before = JSON.parse(await newerNomiSaves(newerTimeline)) as Saved
-    await saveProject(before.id, { viewportsOnly: true, payload: { categoryViewports: { shots: { zoom: 0.5, offset: { x: 12, y: 8 } } } } })
+    await saveProject(before.id, { kind: 'viewports', payload: { categoryViewports: { shots: { zoom: 0.5, offset: { x: 12, y: 8 } } } } })
     expect(parsed().payload.categoryViewports).toMatchObject({ shots: { zoom: 0.5, offset: { x: 12, y: 8 } } })
     expect(JSON.stringify(parsed().payload.timeline)).toBe(JSON.stringify(before.payload.timeline))
     expect(originals()).toEqual([])
@@ -254,17 +257,49 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
     expect(onDisk()).not.toBe(before)
   })
 
-  it('还没登记的项目夹：这个标志只被摘掉，不写进项目文件', async () => {
-    const world = buildWorld({ projects: [{ name: 'legacy' }] })
-    const [{ id }] = world.projects as Array<{ id: string }>
-    // 换了一个设置目录：登记表是空的，只能按项目夹里的编号找回来，走老格式那条存法。
+  it('丢失登记的工作区拒绝留底请求，不改正本也不另造根文件', async () => {
+    const world = buildWorld({ projects: [{ name: 'legacy' }], builtinSeeds: false })
+    const [{ id, lastKnownRootPath: root }] = world.projects as Array<{ id: string; lastKnownRootPath: string }>
     vi.stubEnv('NOMI_PROJECTS_DIR', world.projectsDir)
     vi.stubEnv('NOMI_SETTINGS_DIR', makeTempDir('nomi-other-settings-'))
-    restores.push(() => vi.unstubAllEnvs())
-    await saveProject(id, { id, name: 'legacy', payload: { a: 1 }, keepOriginal: [{ reason: 'timeline', content: 'x' }] })
+    restores.push(world.cleanup, () => vi.unstubAllEnvs())
+    const file = path.join(root, '.nomi', 'project.json')
+    const before = fs.readFileSync(file, 'utf8')
+    const record = JSON.parse(before) as Saved
+    expect(record.id).toBe(id)
+    await expect(saveProject(id, {
+      kind: 'content', baseRevision: record.revision ?? 0, payload: { a: 1 }, keepOriginal: [{ reason: 'timeline', content: 'x' }],
+    })).rejects.toThrow('project_binding_stale')
+    expect(fs.readFileSync(file, 'utf8')).toBe(before)
+    expect(fs.existsSync(path.join(root, 'project.json'))).toBe(false)
+  })
+
+  it('未登记的根文件不能静默忽略留底要求，普通保存仍可写且不夹带命令字段', async () => {
+    const world = buildWorld({ projects: [], builtinSeeds: false })
+    vi.stubEnv('NOMI_PROJECTS_DIR', world.projectsDir)
+    vi.stubEnv('NOMI_SETTINGS_DIR', makeTempDir('nomi-other-settings-'))
+    restores.push(world.cleanup, () => vi.unstubAllEnvs())
+    const id = 'legacy-timeline'
+    const root = path.join(world.projectsDir, 'legacy')
+    fs.mkdirSync(root, { recursive: true })
+    const file = path.join(root, 'project.json')
+    const legacy = { id, name: 'legacy', version: 1, revision: 3, payload: { a: 0 } }
+    await withWorkspaceManifestStagedTransaction(root, (tx) => {
+      tx.replaceJson(path.join(tx.canonicalRootPath, 'project.json'), legacy)
+    })
+    expect(fs.existsSync(path.join(root, '.nomi', 'project.json'))).toBe(false)
+    const before = fs.readFileSync(file, 'utf8')
+    expect(JSON.parse(before)).toEqual(legacy)
+    const command = { kind: 'content' as const, baseRevision: readProject(id)!.revision ?? 0, payload: { a: 1 } }
+    await expect(saveProject(id, { ...command, keepOriginal: [{ reason: 'timeline', content: 'x' }] }))
+      .rejects.toThrow('project_binding_stale')
+    expect(fs.readFileSync(file, 'utf8')).toBe(before)
+    await expect(saveProject(id, command)).resolves.toMatchObject({ id, name: 'legacy', revision: 4 })
     const written = fs.readdirSync(world.projectsDir).map((name) => path.join(world.projectsDir, name, 'project.json')).filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, 'utf8'))
     expect(written.map((text) => JSON.parse(text).payload)).toEqual([{ a: 1 }])
     expect(written[0]).not.toContain('keepOriginal')
+    expect(written[0]).not.toContain('baseRevision')
+    expect(JSON.parse(written[0])).not.toHaveProperty('kind')
   })
 
   it('同时有新版时间轴和新版画布：第一次覆盖前各留一份原文件，互不覆盖；改认识的节点并连存两次，未知节点、连线、分组引用与时间轴都完整', async () => {
@@ -299,7 +334,7 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
       updatedAt: 1,
     }
     await saveProject(base.id, {
-      ...base,
+      kind: 'content', baseRevision: base.revision ?? 0,
       payload: {
         ...base.payload,
         timeline: newerTimeline(),

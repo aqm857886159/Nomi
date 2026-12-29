@@ -16,8 +16,10 @@
 // 结构约束：store 里 layer 为 'document' 的动作只能在这个文件里实现（canvasWriteBoundary 的动作分层表 +
 // CanvasDocumentActions 的键与之相等的类型断言）；它们只构造一份 CanvasDocumentWrite 交给 commit。
 import { backfillShotIndexes } from '../model/shotNumbering'
+import { settleLocalImport } from '../model/localImportState'
+import { listNodeMediaResults, resultIdentity } from '../model/nodeResultLifecycle'
 import { applyCanvasEvent, replayCanvasEvents } from '../events/canvasEventReducer'
-import { emitCanvasGesture } from '../events/canvasEventEmitter'
+import { emitCanvasGesture, refreshCanvasEventGenesis } from '../events/canvasEventEmitter'
 import { getHistoryFlags, popRedo, popUndo, pushUndoSnapshot, clearHistory, type ProductionCanvasHistoryIntent, type UndoRestore } from '../events/canvasPatchHistory'
 import { mergeExternalCanvasWrite, type CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
 import type { PatchDirection } from '../events/canvasDocumentPatches'
@@ -42,7 +44,7 @@ type CanvasDocumentWrite =
   /** 打开项目：没有活的画布可比，事实就是快照里的（含重启收敛）；暂存清空，撤销基线从这里起。 */
   | Readonly<{ kind: 'load'; snapshot: unknown; projectId?: string }>
   /** 打开项目时重放快照之后落盘的事件尾巴（崩溃恢复）。只收主进程判过、一字不差的恢复事件。 */
-  | Readonly<{ kind: 'load-tail'; events: readonly CanvasRecoveryEvent[] }>
+  | Readonly<{ kind: 'load-tail'; events: readonly CanvasRecoveryEvent[]; imports?: ReadonlyMap<GenerationCanvasNode, GenerationCanvasNode> }>
   /** 撤销 / 重做：目标位置的投影 + 之后的落地。 */
   | Readonly<{ kind: 'rewind'; restore: UndoRestore; direction: 'undo' | 'redo' }>
   /** 外部 MCP 整张写回：base = 外部读到的那份，next = 它算出的整张；只合它自己改了的编辑。 */
@@ -92,6 +94,37 @@ function settleNodeFacts(
   return { nodes, returned }
 }
 
+// Replacing a failed local file is a user edit. Its state travels with that file,
+// while a generation or another edit must keep the live task's state.
+function localImportCard(node: GenerationCanvasNode): boolean {
+  return node.kind === 'asset' && !node.runs?.length &&
+    (node.status === 'idle' || node.status === 'error' || node.status === 'success') &&
+    (node.meta?.source === 'local-drop' || node.meta?.source === 'asset-upload')
+}
+
+function rewindRunState(target: GenerationCanvasNode, live: GenerationCanvasNode): GenerationCanvasNode {
+  if ((target.meta?.retryableImport === true || live.meta?.retryableImport === true) &&
+    target.meta?.importAttemptId !== live.meta?.importAttemptId && localImportCard(target) && localImportCard(live)) {
+    return settleLocalImport(target)
+  }
+  return withLiveRunState(target, live)
+}
+
+// 交图可能先写到正本，旧窗口的首笔手势（或撤销）才把打开时的旧图记进日志。
+// 只有盘上多出新编号、原来的每一版又都对得上，才能认作落后。删版本保留最大号，换主图也不降低它。
+function keepLaterDelivery(checkpoint: GenerationCanvasNode, saved: GenerationCanvasNode): GenerationCanvasNode {
+  const through = checkpoint.resultVersionMax ?? 0
+  if (checkpoint.kind !== saved.kind || (saved.resultVersionMax ?? 0) <= through) return checkpoint
+  const media = listNodeMediaResults(saved)
+  const prior = media.filter(result => (result.versionNo ?? 0) <= through)
+  if (prior.length === media.length) return checkpoint
+  const known = new Map(prior.map(result => [resultIdentity(result), result.versionNo]))
+  const opened = listNodeMediaResults(checkpoint)
+  if (opened.length !== known.size || opened.some(result => !known.has(resultIdentity(result)) ||
+    known.get(resultIdentity(result)) !== result.versionNo)) return checkpoint
+  return withLiveNodeFacts(checkpoint, saved)
+}
+
 /** 撤销 / 重做的后态：目标投影 + 之后的落地按顺序叠回 + 运行态取活的 + 规则 B。 */
 export function settleRewind(restore: UndoRestore, live: readonly GenerationCanvasNode[], held: HeldNodeOutcomes) {
   const { projection, landingsAfter, createdNodeIds } = restore
@@ -101,7 +134,7 @@ export function settleRewind(restore: UndoRestore, live: readonly GenerationCanv
     const outcome = readOutcome(landed)
     if (node && outcome) byId.set(nodeId, { ...node, ...nodeRunOutcomePatch(node, outcome, { restoreLandedMediaMeta: true }) })
   }
-  const settled = settleNodeFacts(projection.nodes.map((node) => byId.get(node.id)!), live, held, withLiveRunState)
+  const settled = settleNodeFacts(projection.nodes.map((node) => byId.get(node.id)!), live, held, rewindRunState)
   // 规则 B：撤销的正是「建这个节点」（目标位置及之前它从没出现过），而它在那之后落过付费结果 → 节点原样留下；
   // 它挂的分组若被这一步撤掉了，摘掉分组标记。重做「删节点」不在此列：那个节点在目标位置之前出现过。
   const paid = new Set(landingsAfter.filter(({ landed }) => isPaidLanding(readOutcome(landed))).map(({ nodeId }) => nodeId))
@@ -222,9 +255,29 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
       }
       case 'load-tail': {
         // S5-b-1 崩溃恢复:把快照之后落盘的事件(lastSeq 尾巴)重放回投影。reducer 全 case 幂等。
-        if (!write.events.length) return
+        if (!write.events.length) {
+          // A validated receipt finishes loading the original card. No edit, history entry or synthetic log event.
+          const imports = write.imports
+          if (imports?.size) {
+            const { projectId, nodes, edges, groups } = get()
+            const restored = nodes.map(node => node.meta?.interruptedImport === true ? imports.get(node) ?? node : node)
+            // A synchronous subscriber can emit the first gesture as soon as set publishes the recovered cards.
+            refreshCanvasEventGenesis(projectId, { nodes: restored, edges, groups })
+            restoring(() => set({ nodes: restored }))
+          }
+          return
+        }
         const state = get()
-        const projection = replayCanvasEvents(write.events, { nodes: state.nodes, edges: state.edges, groups: state.groups })
+        let base = { nodes: state.nodes, edges: state.edges, groups: state.groups }
+        const first = write.events[0]
+        // readRecoveryTail 只在首位交还完整快照。先护住它没见过的结果，再按原顺序接上后续编辑。
+        const hasCheckpoint = first?.type === 'canvas.snapshot.restored'
+        if (hasCheckpoint) {
+          const checkpoint = applyCanvasEvent(base, first)
+          const { nodes } = settleNodeFacts(checkpoint.nodes, state.nodes, {}, keepLaterDelivery)
+          base = { ...checkpoint, nodes }
+        }
+        const projection = replayCanvasEvents(hasCheckpoint ? write.events.slice(1) : write.events, base)
         assertProductionCanvasProjectIdentity(state.projectId, projection.nodes, 'load event tail')
         // 拆解进度的每一下写都走 canvas.node.updated 进了事件日志，重放会把 `status: 'running'` 原样写回来——
         // 终态判定的 owner 只有一份，重放完再问它一次；已终态的表它原样返回，幂等（重启后拆解表卡在「进行中」就是这一下）。
@@ -331,7 +384,7 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
 
   return {
     restoreSnapshot: (snapshot, projectId) => commit({ kind: 'load', snapshot, projectId }),
-    applyEventTail: (events) => commit({ kind: 'load-tail', events }),
+    applyEventTail: (events, imports) => commit({ kind: 'load-tail', events, imports }),
     undo: () => travelPrimaryChange('undo', () => {
       const restore = popUndo()
       if (restore) commit({ kind: 'rewind', restore, direction: 'undo' })

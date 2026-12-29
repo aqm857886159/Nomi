@@ -284,5 +284,41 @@ describe('canvasVisibleArea', () => {
       expect(area.height).toBe(660)
     })
 
+    it('prefers live viewport on CanvasView for the active category without freezing it when hidden', () => {
+      useWorkbenchStore.setState({
+        categoryViewports: {
+          shots: { zoom: 1, offset: { x: 0, y: 0 } },
+          characters: { zoom: 0.5, offset: { x: -100, y: -50 } },
+        },
+      })
+      const liveViewport = { categoryId: 'shots', zoom: 0.5, offset: { x: -400, y: -200 } }
+      let now: ReturnType<typeof readCanvasView> = { ...stage, viewport: liveViewport }
+      const unregister = registerCanvasViewMeasure(() => now)
+      try {
+        expect(visibleCanvasRect('shots')).toEqual({ x: 800, y: 400, width: 2000, height: 1200 })
+        expect(visibleCanvasRect('characters')).toEqual({ x: 200, y: 100, width: 2000, height: 1200 })
+        const point = visibleInsertionPoint('shots', bornNode('image'))!
+        expect(point.x).toBeGreaterThan(800)
+        expect(point.x).toBeLessThan(2800)
+        expect(lastCanvasView()).toEqual(stage)
+
+        now = { stage: { width: 0, height: 0 }, free: { left: 0, top: 0, width: 0, height: 0 }, viewport: liveViewport }
+        expect(visibleCanvasRect('shots')).toEqual({ x: 0, y: 0, width: 1000, height: 600 })
+      } finally {
+        unregister()
+      }
+    })
+
+    it('tight horizontal strip shrinks side margin symmetrically so visibleInsertionPoint itself stays inside the free area', () => {
+      const zoom = 0.426
+      useWorkbenchStore.setState({ categoryViewports: { shots: { zoom, offset: { x: 0, y: 0 } } } })
+      const floatLeft = 610
+      const narrow = { stage: { width: 1220, height: 712 }, free: { left: 0, top: 0, width: floatLeft, height: 656 } }
+      const point = visibleInsertionPoint('shots', bornNode('image'), narrow)!
+      const centerOnScreen = (point.x + 340 / 2) * zoom
+      expect(centerOnScreen - 600 / 2).toBeGreaterThanOrEqual(-1e-6)
+      expect(centerOnScreen + 600 / 2).toBeLessThanOrEqual(floatLeft + 1e-6)
+    })
+
   })
 })

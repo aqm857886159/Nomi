@@ -10,7 +10,7 @@ import { buildSnapPoints, heldSnap, pixelThresholdToFrames, snapEnds, snapLabel 
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME, type TimelineIncoming } from './timelineDragPayload'
 import { followEdges, type EdgeScroll } from './timelineEdgeScroll'
-import { aimAtRows, landingOf, measureTimelineRows, nextLanding } from './timelineLanding'
+import { aimAtRows, landingOf, measureTimelineRows, nextLanding, type TimelineLanding } from './timelineLanding'
 import type { TimelineClip, TimelineRowTarget, TimelineState } from './timelineTypes'
 
 // 从时间轴外面拿进来的（素材格、镜头格、画布上的卡片、电脑里的文件），到了时间轴上会落在哪，只在这里答。
@@ -33,6 +33,8 @@ type Carrying = {
   edges: EdgeScroll
   /** 上一回亮的是哪儿：指针没挪出这一帧、这一行，就不用再算再画。 */
   shown?: { timeline: TimelineState; drop: TimelineDrop }
+  /** 本次拖动自己腾出的落点，不继承在途落放或上一类素材留下的行。 */
+  landing?: TimelineLanding | null
 }
 let carrying: Carrying | null = null
 
@@ -56,13 +58,16 @@ function land(now: Carrying): TimelineDrop {
   const empty = timeline.tracks.every((track) => track.clips.length === 0)
   const pointed = empty ? 0 : clientXToFrame(now.at.clientX, lanes?.getBoundingClientRect().left ?? 0, scale)
   const { start, snap } = !empty && now.snaps(now.at) ? snapEnds(pointed, length, buildSnapPoints(timeline, targets), pixelThresholdToFrames(scale)) : { start: pointed, snap: null }
-  const drop: TimelineDrop = { startFrame: start, ...now.aim(now.carried.kind === 'audio' ? 'sound' : 'picture', now.at.clientY) }
+  const rowKind = now.carried.kind === 'audio' ? 'sound' : 'picture'
+  const drop: TimelineDrop = { startFrame: start, ...now.aim(rowKind, now.at.clientY), rowKind }
   const before = now.shown
-  if (before?.timeline === timeline && before.drop.startFrame === drop.startFrame && before.drop.layer === drop.layer && before.drop.insert === drop.insert) return before.drop
+  if (before?.timeline === timeline && before.drop.startFrame === drop.startFrame && before.drop.layer === drop.layer && before.drop.insert === drop.insert && before.drop.rowKind === drop.rowKind) return before.drop
   now.shown = { timeline, drop }
   const clip: TimelineClip = { id: CARRIED_ID, type: now.carried.kind, sourceNodeId: CARRIED_ID, label: '', startFrame: 0, endFrame: length, frameCount: length, offsetStartFrame: 0, offsetEndFrame: 0 }
   const landing = landingOf(timeline, { kind: 'place', sequence: [{ clip }], ...drop }, CARRIED_ID)
-  store.setTimelineLanding(landing && nextLanding(store.timelineLanding, { clipId: CARRIED_ID, before: timeline, after: landing.after }, true))
+  const next = landing && nextLanding(now.landing ?? null, { clipId: CARRIED_ID, before: timeline, after: landing.after }, true)
+  now.landing = next
+  store.setTimelineLanding(next)
   const guide = landing && heldSnap(snap, [landing.landed.clip.startFrame, landing.landed.clip.endFrame], landing.after, { ...targets, excludeClipIds: new Set([CARRIED_ID]) })
   store.setTimelineSnapGuide(guide && { frame: guide.frame, label: snapLabel(guide.point) })
   return drop
@@ -76,6 +81,7 @@ export function carryOverTimeline(tracks: HTMLElement, at: Pointer, carried: Tim
     carrying = next
   }
   const now = carrying!
+  if ((now.carried.kind === 'audio') !== (carried.kind === 'audio')) now.landing = null
   if (now.carried.kind !== carried.kind || now.carried.seconds !== carried.seconds) now.shown = undefined
   now.at = at
   now.carried = carried

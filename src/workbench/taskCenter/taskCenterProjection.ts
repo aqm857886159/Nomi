@@ -64,6 +64,8 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
   waveIndex: number
   settledCredits?: number
   sampleExpiry?: SampleExpiry | null
+  /** 批准（或出图）之后节点提示词被改过，这次用的是改之前的词。 */
+  promptChanged?: boolean
   /** 同镜头更早的尝试记录（折叠在 ▾ 内，主列表一镜一行）。 */
   historyAttempts?: readonly TaskCenterHistoryAttempt[]
   /** 同镜头尝试次数，不计明确在本机被拦下的记录。 */
@@ -88,8 +90,8 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
     | null
 }
 
-/** 任务中心接得上的失败领头动作：换个模型（定位到节点并打开模型下拉）、去模型接入（原地开设置）。 */
-export type TaskCenterFailureLead = 'switch-model' | 'open-model-access' | 'edit-references' | 'open-script'
+/** 任务中心接得上的失败领头动作：换个模型（定位到节点并打开模型下拉）、去充值、去模型接入（原地开设置）。 */
+export type TaskCenterFailureLead = 'switch-model' | 'open-model-access' | 'top-up' | 'edit-references' | 'open-script'
 
 /** 一次性的跑法要再发的那一份：两种只会有一种。 */
 export type OneOffRunRequest = { sampleFinal: SampleFinalRequest } | { regionEdit: RegionEditRequest }

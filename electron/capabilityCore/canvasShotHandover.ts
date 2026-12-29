@@ -1,6 +1,22 @@
 import { explainedRefusalOf, PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { matchNomiErrorCode, nomiErrorParams, PRE_SEND_REASON_CODES } from "../shared/nomiErrorCodes";
 import crypto from "node:crypto";
+import { DispatchConsentLapsedError } from "../shared/productionDispatchConsent";
+import { queuedForProvider, resumeProviderQueue } from "../productionRun/providerSubmissionQueue";
+import { markProviderRejected } from "../productionRun/submissionOutbox";
+import type { ProductionRunRepository } from "../productionRun/productionRunRepository";
+import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
+import { blockingReason, latestJob } from "./canvasShotResult";
+import { canvasProviderId, type CanvasTaskResult } from "./canvasTransportProvider";
+import { canvasCandidate, canvasPolicy, consentedDraft } from "./canvasShotRunApi";
+import { consentTerms } from "./canvasShotApproval";
+import type { CanvasConsent } from "./canvasApprovedSubmit";
+import { canvasRunIdFor, markCanvasRunOpen } from "../productionRun/canvasShotRunIndex";
+import type { ProductionRunService } from "../productionRun/productionRunService";
+import { markInterruptedSingleShotUnknown } from "../productionRun/singleShotRunLifecycle";
+import type { ShotPrice } from "../shared/contracts/shotPricingRule";
+import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
+import { productionJobPhase } from "../shared/productionShotPhase";
 
 import { logWarn } from "../logging/logger";
 import type { MainProcessDecision } from "./approvalReceipt";
@@ -326,4 +342,239 @@ export function withCanvasScopeGuard<T>(
   work: () => Promise<T>,
 ): Promise<T> {
   return withCanvasBeforeSend(createCanvasScopeGuard(input), work);
+}
+
+export function dispatchScopeHash(snapshot: string): string {
+  return crypto.createHash("sha256").update(snapshot).digest("hex");
+}
+
+export function queuedProviderResult(runId: string, kind: string): CanvasTaskResult {
+  return { id: runId, kind, status: "queued", providerQueued: true, assets: [], raw: {} };
+}
+
+export function closeExpiredProviderQueue(
+  repository: ProductionRunRepository,
+  projectId: string,
+  runId: string,
+  error: unknown,
+  now: () => string,
+): ProductionRun | null {
+  const run = repository.read(projectId, runId);
+  const job = run && latestJob(run);
+  if (error instanceof DispatchConsentLapsedError && run && job && job.jobId === error.jobId && queuedForProvider(job)) {
+    return markProviderRejected(repository, run, job, error.message, now());
+  }
+  return run;
+}
+
+/** Resume a persisted provider-queued canvas shot after restart or handoff without losing scope checks. */
+export function createCanvasProviderQueueResumer<Project extends { record: WorkspaceProjectRecordV2; projectRoot: string }>(deps: {
+  repository: () => ProductionRunRepository;
+  identity: (projectId: string) => Project;
+  submissionFor: (project: Project) => ProductionGenerationSubmission;
+  readProject: (projectId: string) => WorkspaceProjectRecordV2 | null;
+  nodesInFlight: Map<string, Set<string>>;
+  executeOn: ExecuteOn;
+  settle: (projectId: string, projectRoot: string, runId: string, job: ProductionJob | undefined) => void;
+  observe: (submission: ProductionGenerationSubmission, projectId: string, runId: string) => void;
+  now: () => string;
+}) {
+  const resuming = new Set<string>();
+  return function resumeQueuedCanvas(run: ProductionRun): void {
+    const { projectId, runId } = run;
+    const nodeId = run.origin.nodeId;
+    const key = `${projectId}\u0000${runId}`;
+    if (!nodeId || resuming.has(key) || deps.nodesInFlight.get(`${projectId}\u0000${nodeId}`)?.has(runId)) return;
+    const project = deps.identity(projectId);
+    const submission = deps.submissionFor(project);
+    const link = handOverLinkOf(run);
+    const expected = run.generationPlan?.contract?.parameters.dispatchScopeHash;
+    const scope = readCanvasNodeScopeFromRecord(project.record, nodeId);
+    const recordFailure = (error: unknown) => settleFromRun({
+      projectId, link, canvasRunId: runId, error, readRun: deps.repository().read,
+      writeBack: (wb) => writeBackHandOver({ ...wb, executeOn: deps.executeOn }), now: deps.now,
+    });
+    if (scope.status === "missing" || (expected && (scope.status !== "present" || dispatchScopeHash(scope.snapshot) !== expected))) {
+      const job = latestJob(run);
+      const error = coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
+      if (job) markProviderRejected(deps.repository(), run, job, error.message, deps.now());
+      recordFailure(error);
+      deps.settle(projectId, project.projectRoot, runId, job);
+      return;
+    }
+    resuming.add(key);
+    void withCanvasScopeGuard({
+      projectId, nodeId, initialRecord: project.record, link,
+      readProject: deps.readProject, readRun: deps.repository().read,
+    }, () => resumeProviderQueue(deps.repository(), submission, run)).then((started) => {
+      if (!started) return;
+      writeBackHandOver({ projectId, link, canvasRunId: runId, settlement: { outcome: "accepted" }, executeOn: deps.executeOn, now: deps.now });
+      deps.observe(submission, projectId, runId);
+    }).catch((error) => {
+      const after = closeExpiredProviderQueue(deps.repository(), projectId, runId, error, deps.now);
+      if (after && !blockingReason(after)) deps.settle(projectId, project.projectRoot, runId, latestJob(after));
+      recordFailure(error);
+      logWarn("production-run", "canvas-queue-stopped", { runId }, error);
+    }).finally(() => resuming.delete(key));
+  };
+}
+
+/** Batch-card consent creation and withdrawal for canvas shots (single owner with handover bindings). */
+export function createCanvasConsentLifecycle(deps: {
+  consents: Map<string, CanvasConsent>;
+  identity: (projectId: string) => { projectRoot: string };
+  resolveProjectRoot: (projectId: string) => string | null;
+  repository: () => ProductionRunRepository;
+  service: Pick<ProductionRunService, "createGenerationDraft">;
+  quote: (input: SpendQuoteInput) => ShotPrice;
+  executeOn: ExecuteOn;
+  onConsentFailed: (projectId: string, runId: string) => void;
+  now: () => string;
+}) {
+  function withdrawConsent(projectId: string, runId: string, end: ConsentEnd): boolean {
+    deps.consents.delete(runId);
+    const by = end.outcome === "withdrawn" ? end.by : "stopped";
+    let withdrawn: ProductionRun | undefined;
+    try {
+      deps.executeOn(projectId, runId, (run) => {
+        withdrawn = undefined;
+        if (!consentedDraft(run)) return null;
+        withdrawn = run;
+        return by === "removed"
+          ? {
+              commandId: `canvas-consent-remove:${runId}`,
+              type: "generation.shot.remove",
+              payload: { shotId: run.generationPlan!.candidate.candidateId },
+              issuedAt: deps.now(),
+            }
+          : {
+              commandId: `canvas-consent-withdraw:${runId}:${by}`,
+              type: "generation.withdraw",
+              payload: { reason: by },
+              issuedAt: deps.now(),
+            };
+      });
+    } catch (error) {
+      withdrawn = undefined;
+      logWarn("production-run", "canvas-consent-withdraw-failed", { runId }, error);
+    }
+    if (withdrawn) {
+      writeBackHandOver({
+        projectId,
+        link: handOverLinkOf(withdrawn),
+        canvasRunId: runId,
+        settlement:
+          end.outcome === "withdrawn"
+            ? { outcome: "withdrawn", withdrawnBy: end.by }
+            : { outcome: "not_sent", failure: end.failure ?? { kind: "not_sent", code: "canvas_consent_withdrawn" } },
+        executeOn: deps.executeOn,
+        now: deps.now,
+      });
+    }
+    return Boolean(withdrawn);
+  }
+
+  /**
+   * 批量卡上点了确认：卡上列出的每一镜各建一个单镜 Run，点头的那一份请求和价就写在里面，出价开着 = 用户同意了这一份。
+   * 什么都还没交、没批、没花钱；轮到它时 `submit` 批、交的就是这一份。返回每一镜的 Run 号（与运行记录号一一对应）。
+   */
+  function consent(input: { projectId: string; shots: readonly CanvasConsentShot[]; senderId: number }): { runIds: string[] } {
+    const { projectRoot } = deps.identity(input.projectId);
+    const batch = new Map(input.shots.map((shot) => [shot.nodeId, canvasRunIdFor(shot.runRecordId)]));
+    // 一镜站不住就整批不开（什么都还没写）：不会开出一半同意。
+    const terms = input.shots.map((shot) => consentTerms({ projectId: input.projectId, shot, batch, quote: deps.quote }));
+    const runIds: string[] = [];
+    try {
+      for (const [index, shot] of input.shots.entries()) {
+        const runId = canvasRunIdFor(shot.runRecordId);
+        const { modelKey, prices } = terms[index]!;
+        if (deps.repository().read(input.projectId, runId))
+          throw coded(`canvas_consent_duplicate: ${runId}`, "canvas_consent_duplicate", "duplicate");
+        markCanvasRunOpen(projectRoot, runId, shot.nodeId);
+        deps.service.createGenerationDraft({
+          operationId: runId,
+          projectId: input.projectId,
+          origin: {
+            host: "canvas",
+            nodeId: shot.nodeId,
+            ...(shot.production
+              ? { handOverOf: { runId: text(shot.production.runId), shotId: text(shot.production.shotId) } }
+              : {}),
+          },
+          candidate: canvasCandidate(runId, shot.vendor, modelKey, shot.approved.requests[0], 1),
+          policy: canvasPolicy(canvasProviderId(shot.vendor), modelKey),
+        });
+        deps.consents.set(runId, { projectId: input.projectId, senderId: input.senderId, vendor: shot.vendor, approved: shot.approved, prices, batch });
+        runIds.push(runId);
+      }
+      recordHandOverBindings({ projectId: input.projectId, shots: input.shots, runIds, executeOn: deps.executeOn, now: deps.now });
+    } catch (error) {
+      // 一镜没开成 / 交接绑不上（出价在两步之间关了）：这一次开的同意全部收回，一镜都不交。
+      for (const runId of runIds) deps.onConsentFailed(input.projectId, runId);
+      throw error;
+    }
+    return { runIds };
+  }
+
+  return { consent, withdrawConsent };
+}
+
+/** 对一个 Run 落一条命令：并发改动让 revision 过期就重读一次再判；第二次还冲突交给调用方。`build` 回 null = 读完发现不用写。 */
+export function executeOnRun(
+  repository: () => ProductionRunRepository,
+  projectId: string,
+  runId: string,
+  build: (current: ProductionRun) => Omit<RunCommand, "expectedRevision"> | null,
+): void {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const current = repository().read(projectId, runId);
+    const command = current ? build(current) : null;
+    if (!current || !command) return;
+    try {
+      repository().execute(projectId, runId, { ...command, expectedRevision: current.revision });
+      return;
+    } catch (error) {
+      if (attempt === 1 || !/revision conflict/i.test(error instanceof Error ? error.message : String(error)))
+        throw error;
+    }
+  }
+}
+
+/** Hand an open canvas run to background observation or withdraw an unsubmitted consent when the renderer detaches. */
+export function createCanvasRunHandoff<Project>(deps: {
+  resolveProjectRoot: (projectId: string) => string | null;
+  repository: () => ProductionRunRepository;
+  identity: (projectId: string) => Project;
+  submissionFor: (project: Project) => ProductionGenerationSubmission;
+  consents: Map<string, CanvasConsent>;
+  submitting: Map<string, Promise<CanvasTaskResult>>;
+  withdrawConsent: (projectId: string, runId: string, end: ConsentEnd) => boolean;
+  resumeQueuedCanvas: (run: ProductionRun) => void;
+  settledOutside: (projectRoot: string, runId: string, run: ProductionRun | null) => void;
+  observe: (submission: ProductionGenerationSubmission, projectId: string, runId: string) => void;
+  now: () => string;
+}) {
+  return function handOff(projectId: string, runId: string): void {
+    try {
+      const projectRoot = deps.resolveProjectRoot(projectId);
+      const run = deps.repository().read(projectId, runId);
+      if (!projectRoot) return;
+      if (consentedDraft(run) && !deps.consents.has(runId)) {
+        deps.withdrawConsent(projectId, runId, { outcome: "not_sent" });
+        return;
+      }
+      if (!run || !blockingReason(run)) {
+        if (!consentedDraft(run)) deps.settledOutside(projectRoot, runId, run);
+        return;
+      }
+      if (queuedForProvider(latestJob(run))) { deps.resumeQueuedCanvas(run); return; }
+      const recovered = latestJob(run)?.providerTaskId || deps.submitting.has(`${projectId}\u0000${runId}`) ? run
+        : markInterruptedSingleShotUnknown(deps.repository(), projectId, runId, deps.now, projectRoot) ?? run;
+      const job = latestJob(recovered);
+      if (!job?.providerTaskId || productionJobPhase(job.status) !== "generating") return;
+      deps.observe(deps.submissionFor(deps.identity(projectId)), projectId, runId);
+    } catch (error) {
+      logWarn("production-run", "canvas-shot-handoff-failed", { runId }, error);
+    }
+  };
 }

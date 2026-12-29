@@ -41,14 +41,13 @@ type AddressVerdicts<S> = Record<AddressFields<S>, true | string>
 const WORKBENCH_ADDRESS_FIELDS: AddressVerdicts<ReturnType<typeof useWorkbenchStore.getState>> = {
   timeline: true, unreadTimelineContent: true, storyboardDesignsByDocumentId: true, projectAgentDraftIntent: true, selectedLibraryPrompt: true,
   projectAgentAttachments: true,
-  timelineHistory: true, detachedTimelineClips: true, timelineClipboard: true, timelineLanding: true,
+  timelineHistory: true, storyboardHistoryByDesignId: true, detachedTimelineClips: true, timelineClipboard: true, timelineLanding: true,
   timelineVersionsOpen: '正在看的那一版从盘上的历史版本读出来，它用着的文件已经记在 useTimelineVersionStore.files',
   projectAgentRecoveredDrafts: true, // 窗口寿命，不在归类表里；装配口单独读它（recoveredAgentDrafts）
 }
 const CANVAS_ADDRESS_FIELDS: AddressVerdicts<ReturnType<typeof useGenerationCanvasStore.getState>> = {
   nodes: true, unreadCanvasContent: true, heldNodeOutcomes: true,
   workflowTemplates: '进程寿命的工作流模板，不属于任何项目（不在归类表里）',
-  generationAiMessages: '画布 AI 已发出的对话记录：记的是过去说过什么，同助手对话历史',
 }
 
 /** 照着字段现值的形状塞一个引用进去：数组加一项、对象加一个键、字符串换成地址、空值换成带地址的对象。 */

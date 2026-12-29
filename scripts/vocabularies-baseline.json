@@ -614,11 +614,12 @@
     {
       "members": [
         "not_dispatched",
+        "provider_busy",
         "provider_rejected",
         "result_landing_failed",
         "unknown"
       ],
-      "reason": "SubmissionFailureOutcome 是一次付费提交失败的封闭结局（not_dispatched 确定没发出去 / provider_rejected 供应商当场明确拒绝 / result_landing_failed 供应商答了、本机把结果落地失败 / unknown 拿不出证据的结果未知）：submissionOutbox 按它穷举落盘，信封按它决定记不记 submitted_unknown（2026-10-28）。它回答「这次提交失败在钱上意味着什么」，和 ProductionJobStatus（job 持久化状态机）、GENERATION_HAND_OVER_OUTCOMES（交接写回）、ProviderPollStatusClass（轮询状态归一）都不是同一件事；复用任何一个都会丢掉「答了没落下」与「结果未知」的区分，故独立。",
+      "reason": "SubmissionFailureOutcome 是一次付费提交失败的封闭结局（not_dispatched 确定没发出去 / provider_busy 供应商明确因并发上限未受理、保留授权待排队重派 / provider_rejected 供应商当场明确拒绝 / result_landing_failed 供应商答了、本机把结果落地失败 / unknown 拿不出证据的结果未知）：submissionOutbox 按它穷举落盘，信封按它决定记不记 submitted_unknown（2026-10-28；2026-12-26 增 provider_busy）。它回答「这次提交失败在钱上意味着什么」，和 ProductionJobStatus（job 持久化状态机）、GENERATION_HAND_OVER_OUTCOMES（交接写回）、ProviderPollStatusClass（轮询状态归一）都不是同一件事；复用任何一个都会丢掉「答了没落下」「并发忙待排」与「结果未知」的区分，故独立。",
       "site": "electron/productionRun/submissionOutbox.ts::type:SubmissionFailureOutcome/type-union"
     },
     {
@@ -1867,12 +1868,17 @@
     {
       "members": [
         "failed",
+        "finishing",
         "generated",
         "generating",
         "incomplete",
-        "partial"
+        "partial",
+        "ready",
+        "stopped",
+        "unknown",
+        "unsent"
       ],
-      "reason": "对话流收据那一句的五种显示态（已生成 / 生成中 / 未全成无失败 / 部分失败 / 全部失败）：仅从那几镜节点此刻的 GenerationNodeStatus 显式活跃集（queued/running）与失败数现算，只在这一处挑文案，不落盘、不跨模块，不是状态机。",
+      "reason": "对话流收据那一句的十种显示态（批量五态：已生成 / 生成中 / 未全成无失败 / 部分失败 / 全部失败；单镜停止与后续五态：stopped / unsent / finishing / ready / unknown）：仅从那几镜节点此刻的 GenerationNodeStatus 与该次交接的运行记录现算，只在这一处挑文案，不落盘、不跨模块，不是状态机。",
       "site": "src/workbench/ai/pointer/generationReceiptFacts.ts::type:ReceiptLine/property:phase/type-union"
     },
     {
@@ -1926,17 +1932,6 @@
       ],
       "reason": "V4ToolStatus 保留 AI Elements 七态协议词面，供 Tool 收据把审批与输入输出阶段逐项映射；它不是供应商任务状态。",
       "site": "src/workbench/ai/v4/agentPanelV4Types.ts::type:V4ToolStatus/type-union"
-    },
-    {
-      "members": [
-        "cancelled",
-        "done",
-        "error",
-        "pending",
-        "streaming"
-      ],
-      "reason": "WorkbenchAiMessage.status 是 assistant message 的合法 view model：pending 与 streaming 驱动首 token/流式呈现，done、error、cancelled记录该消息的 UI 结局；它由 Agent turn 事件映射，但不是 runtime turn 的第二账本。",
-      "site": "src/workbench/ai/workbenchAiTypes.ts::type:WorkbenchAiMessage/property:status/type-union"
     },
     {
       "members": [
@@ -2360,6 +2355,16 @@
       ],
       "reason": "时间轴上一段现在怎么样，由画布节点的生成状态、排队表和素材文件在不在三样合成，不存盘。节点状态没有「文件不在了」和「还没有画面」，不能直接用；时间轴、工具条、两扇预览窗都从 clipStateKind 取，不各判各的。",
       "site": "src/workbench/timeline/clipState.ts::type:ClipStateKind/type-union"
+    },
+    {
+      "members": [
+        "cancelled",
+        "empty",
+        "placed",
+        "stale"
+      ],
+      "reason": "剪辑文件入库后的整批放置结果，由 editingFileLanding 交给 useEditingBatch 显示。placed 已放置可用片段，empty 没有可放的片段，stale 松手时的目标不再有效，cancelled 已停止。导入进度只描述复制阶段，ClipStateKind 只描述已有片段，两者都不能判断这批素材是否上轴。写入失败另带错误和恢复结果。",
+      "site": "src/workbench/timeline/editingFileLanding.ts::type:EditingFilePlacement/property:status/type-union"
     },
     {
       "members": [

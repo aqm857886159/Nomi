@@ -23,7 +23,6 @@ import { uiTextWith } from './full-walk/invariants.mjs'
 
 export const SPEND_CARD = `${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`
 export const CARD_TITLE = '[data-v4-block="slot-title"]'
-export const CARD_BADGE = '[data-v4-block="slot-badge"]'
 export const CARD_PRIMARY = INTERVENTION_CONFIRM
 export const CARD_CANCEL = INTERVENTION_REJECT
 export const CARD_BODY = '[data-v4-block="spend-body"]'

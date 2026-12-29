@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { seedOldUserData } from '../../../tests/world'
 import { readProject, readProjectAsync, saveProject } from '../../../electron/projects/repository'
+import { projectSaveRequestSchema } from '../../../electron/shared/contracts/projectSave'
 import { bindWorkspaceLocation } from '../../../electron/workspace/workspaceRegistry'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
@@ -71,7 +72,10 @@ describe('composition upgrade and 0.25 rollback', () => {
     const world = seedOldUserData(`projects/${group}`, { rootDir })
     const restore = world.activate()
     dirs.root = path.join(world.rootDir, 'old-user')
-    const save = vi.fn(async (id: string, input: unknown) => ({ ok: true, value: await saveProject(id, input) }))
+    const save = vi.fn(async (id: string, input: unknown) => {
+      const [, command] = projectSaveRequestSchema.parse([id, input])
+      return { ok: true, value: await saveProject(id, command) }
+    })
     vi.stubGlobal('window', {
       nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, save, listAsync: async () => [] } },
       localStorage: { getItem: () => null, setItem: () => {} },
@@ -121,6 +125,7 @@ describe('composition upgrade and 0.25 rollback', () => {
           state.setCompositionQuality('high')
           await persistActiveWorkbenchProjectNow()
           expect(save).toHaveBeenCalledTimes(1)
+          expect(save).toHaveBeenCalledWith(id, expect.objectContaining({ kind: 'content', baseRevision: original.revision ?? 0 }))
         } finally {
           await dispose()
         }

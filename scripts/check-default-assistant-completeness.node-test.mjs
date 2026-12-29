@@ -5,6 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
+  evaluateDefaultAssistantCapabilities,
   evaluateDefaultAssistantCompleteness,
   main,
   resolveProductionDefaultAssistants,
@@ -19,8 +20,10 @@ function completeFixture() {
       {
         role: 'fresh-install',
         vendorKey: 'apimart',
+        vendorProviderKind: 'openai-compatible',
         modelKey: 'gemini-4-neon',
         tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12 },
+        meta: { textProtocol: 'google-generative-ai', supportsImageInput: true, supportsToolCalls: true },
       },
     ],
     ownerModels: {
@@ -53,7 +56,10 @@ function completeFixture() {
         reasoningLevels: ['low', 'medium', 'high', 'xhigh'],
         offToken: null,
         thinkingLevelMap: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: null },
+        textProtocol: 'google-generative-ai',
+        inputModalities: ['text', 'image'],
         contextWindow: 1_048_576,
+        maxOutputTokens: 65_536,
       },
     },
   }
@@ -81,7 +87,15 @@ test('CLI 独立运行返回结构化 JSON，且退出码与 report.ok 严格一
   assert.ok(Array.isArray(parsed.results) && parsed.results.length >= 1)
   assert.equal(parsed.errors.length === 0, parsed.ok)
   for (const row of parsed.results) {
-    assert.ok(row.checks?.contextWindow && row.checks?.cacheReadPrice && row.checks?.thinkingLevel && row.checks?.rulerBaseline)
+    assert.ok(
+      row.checks?.contextWindow &&
+      row.checks?.maxOutputTokens &&
+      row.checks?.cacheReadPrice &&
+      row.checks?.thinkingLevel &&
+      row.checks?.vision &&
+      row.checks?.strictToolCalling &&
+      row.checks?.rulerBaseline,
+    )
   }
 })
 
@@ -205,4 +219,79 @@ test('validateDefaultAssistantEvidence 拦截伪造日期、空证据、非法�
   assert.ok(bad.errors.some((e) => e.includes('turns')))
   assert.ok(bad.errors.some((e) => e.includes('costUsd')))
   assert.ok(bad.errors.some((e) => e.includes('cacheHitRate')))
+})
+
+test('evaluateDefaultAssistantCapabilities 守住全部五维能力注册（窗口 / 输出上限 / 思考 / 读图 / 严格工具调用）', () => {
+  const okReport = evaluateDefaultAssistantCapabilities(completeFixture())
+  assert.equal(okReport.ok, true, `正例不应报错：${okReport.errors.join('; ')}`)
+  assert.equal(okReport.results[0].checks.strictToolCalling.resolution?.supported, true)
+
+  // 缺 maxOutputTokens -> 红
+  const noMaxOut = completeFixture()
+  noMaxOut.textFacts['gemini-4-neon'].maxOutputTokens = null
+  const rOut = evaluateDefaultAssistantCapabilities(noMaxOut)
+  assert.equal(rOut.ok, false)
+  assert.equal(rOut.results[0].checks.maxOutputTokens.ok, false)
+
+  // 缺显式 supportsImageInput -> 红
+  const noVisionDecl = completeFixture()
+  delete noVisionDecl.defaults[0].meta.supportsImageInput
+  const rVis1 = evaluateDefaultAssistantCapabilities(noVisionDecl)
+  assert.equal(rVis1.ok, false)
+  assert.equal(rVis1.results[0].checks.vision.ok, false)
+
+  // 声明 supportsImageInput: true 但上游 inputModalities 仅 text -> 红
+  const visionConflict = completeFixture()
+  visionConflict.textFacts['gemini-4-neon'].inputModalities = ['text']
+  const rVis2 = evaluateDefaultAssistantCapabilities(visionConflict)
+  assert.equal(rVis2.ok, false)
+  assert.equal(rVis2.results[0].checks.vision.ok, false)
+
+  // 缺显式 supportsToolCalls: true -> 红
+  const noTools = completeFixture()
+  delete noTools.defaults[0].meta.supportsToolCalls
+  const rTools1 = evaluateDefaultAssistantCapabilities(noTools)
+  assert.equal(rTools1.ok, false)
+  assert.equal(rTools1.results[0].checks.strictToolCalling.ok, false)
+
+  // compat.supportsStrictMode 非布尔 -> 红
+  const badStrict = completeFixture()
+  badStrict.defaults[0].meta.compat = { supportsStrictMode: 'yes' }
+  const rTools2 = evaluateDefaultAssistantCapabilities(badStrict)
+  assert.equal(rTools2.ok, false)
+  assert.equal(rTools2.results[0].checks.strictToolCalling.ok, false)
+
+  // reasoning=true 且 declareReasoning=false（如 deepseek-v4-pro）有 thinkingProbe 放行，缺 probe 必红
+  const suppressed = completeFixture()
+  suppressed.defaults[0].modelKey = 'deepseek-v4-pro'
+  suppressed.defaults[0].meta = { supportsImageInput: false, supportsToolCalls: true }
+  suppressed.ownerModels = {
+    'deepseek-v4-pro': {
+      file: 'deepseek.json',
+      api: 'openai-completions',
+      declareReasoning: false,
+      thinkingProbe: { checkedAt: '2026-12-27', evidence: 'APIMart live probe (#350): high vs max', levels: ['high', 'max'] },
+    },
+  }
+  suppressed.textFacts = {
+    'deepseek-v4-pro': {
+      declareReasoning: false,
+      reasoning: true,
+      reasoningLevels: ['off', 'high', 'max'],
+      offToken: undefined,
+      thinkingLevelMap: { minimal: null, low: null, medium: null, high: 'high', max: 'max' },
+      textProtocol: null,
+      inputModalities: ['text'],
+      contextWindow: 1_000_000,
+      maxOutputTokens: 384_000,
+    },
+  }
+  const rSuppressedOk = evaluateDefaultAssistantCapabilities(suppressed)
+  assert.equal(rSuppressedOk.ok, true, `已实测的受限推理默认模型应通过：${rSuppressedOk.errors.join('; ')}`)
+  assert.equal(rSuppressedOk.results[0].checks.strictToolCalling.resolution?.supported, false)
+
+  delete suppressed.ownerModels['deepseek-v4-pro'].thinkingProbe
+  const rSuppressedNoProbe = evaluateDefaultAssistantCapabilities(suppressed)
+  assert.equal(rSuppressedNoProbe.ok, false)
+  assert.equal(rSuppressedNoProbe.results[0].checks.thinkingLevel.ok, false)
 })

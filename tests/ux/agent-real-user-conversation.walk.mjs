@@ -156,7 +156,7 @@ try {
   await expect(readToolLine, '读文稿必须留下一行收据').toBeVisible()
   const readRowEffect = (await readToolLine.innerText()).replace(/\s+/g, ' ').trim()
   record('readToolRowEffect', readRowEffect)
-  expect(readRowEffect, '读文稿这一行必须说清「只是看一眼」').toContain('只是看一眼，不改动任何东西')
+  expect(readRowEffect, '读文稿这一行必须说明只查看、不改动').toContain(uiText('zh-CN', 'agentResident.toolReadNoChange'))
   expect(readRowEffect, '读工具不许再落回通用的「查看细节」').not.toContain('查看细节')
   await expect(readToolLine, '这一行还得自报它是「读取文稿」').toContainText('读取文稿')
   note(`读工具行的效果说的是「${readRowEffect}」，不是通用的「查看细节」`)

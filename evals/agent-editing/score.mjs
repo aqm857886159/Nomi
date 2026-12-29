@@ -97,7 +97,7 @@ export function soundAsSaved(saved) {
 function target(id, before, after, mp4) {
   const t = after.timeline
   if (!soundAsSaved(t) || t.fps !== 30 || clips(t, 'image').length) return false
-  if (t.aspect !== (portrait(id) ? '9:16' : '16:9')) return false
+  if (viewedAspect(loadTimeline(t).timeline) !== (portrait(id) ? '9:16' : '16:9')) return false
   const [a, b, c] = video(before.timeline)
   const d = { sourceNodeId: 'node-d', url: node(before, 'node-d').url, offsetStartFrame: 0 }
   const at = (clip, startFrame, endFrame) => ({ ...clip, startFrame, endFrame })
@@ -114,6 +114,8 @@ function target(id, before, after, mp4) {
     T12: [a, b, at(c, 360, 510), at(d, 510, 900)],
     T20: [at(c, 0, 120), at(a, 120, 360)],
     T21: [a, at(d, 240, 300), at(b, 300, 360), at(c, 360, 480)],
+    T23: a && [at(a, 0, 120), { ...at(a, 120, 240), offsetStartFrame: 120 }, b, c],
+    T25: [a, at(b, 240, 330), c],
   }[id] ?? [a, b, c]
   if (id === 'T06') {
     const url = regeneratedShotUrl(before, after)
@@ -130,6 +132,7 @@ function target(id, before, after, mp4) {
       x.fromClipId === actual[i].id && x.toClipId === clip.id && x.type === 'dissolve' && x.durationFrames === 15))) return false
   } else if (transitions.length) return false
   if (id === 'T21' && !actual.every((clip, i) => Boolean(clip.audio?.muted) === (i === 0))) return false
+  if (id === 'T25' && !actual.every((clip, i) => Boolean(clip.audio?.muted) === (i === 1))) return false
   // The caption on the kept shot must still sit on that shot, whole. The removed shot takes its caption with it.
   if (id === 'T04b') {
     const [kept, ...rest] = kernel.normalizeKernelTimeline(t).textClips, was = before.timeline.textClips[1]
@@ -152,6 +155,14 @@ function target(id, before, after, mp4) {
     const end = actual.at(-1).endFrame
     if (audio.length !== 1 || track.url !== node(before, 'node-s').url || track.startFrame !== end - 90 ||
         track.endFrame !== end || track.offsetStartFrame !== 0 || track.audio?.muted || track.audio?.fadeOutFrames !== 15) return false
+  } else if (id === 'T24') {
+    const [track] = audio
+    if (audio.length !== 1 || track.url !== node(before, 'node-s').url || track.startFrame !== 60 ||
+        track.endFrame !== 159 || track.offsetStartFrame !== 0 || track.audio?.muted) return false
+  } else if (id === 'T25') {
+    const [track] = audio
+    if (audio.length !== 1 || track.url !== node(before, 'node-s').url || track.startFrame !== 240 ||
+        track.endFrame !== 330 || track.offsetStartFrame !== 0 || track.audio?.muted) return false
   } else if (audio.length) return false
   return id !== 'T11' || exported(mp4)
 }

@@ -15,14 +15,68 @@ const REDACTED = "<redacted>";
 
 import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel';
 
-/** 深扫兜底：字段名像密钥的整段抹掉，值形态像密钥的整段抹掉，URL 里的内嵌凭据剥掉。 */
+const CATALOG_SCRIPT_OR_CONTENT_KEYS = new Set([
+  "script", "scripts", "customcallscript", "customcalldraft",
+  "comfyworkflowimport", "workflow", "workflows",
+  "prompt", "prompts", "systemprompt", "negativeprompt", "userprompt", "firstframeprompt",
+  "screenplay", "manuscript", "storyboard",
+]);
+const TEMPLATE_PLACEHOLDER = /^\{\{[\w.\s-]+\}\}$/;
+
+function normalizeCatalogKey(key: string): string {
+  return key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+}
+
+function isCatalogHeaderMapKey(key: string): boolean {
+  const normalized = normalizeCatalogKey(key);
+  return normalized === "headers" || normalized === "extraheaders" || normalized === "requestheaders" || normalized === "responseheaders";
+}
+
+/** 自定义调用脚本只留结构元数据（有没有脚本、配了哪些 mode、更新时间），源码正文绝不出机。 */
+function redactCustomCall(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return REDACTED;
+  const record = value as Record<string, unknown>;
+  const modeIds = record.modes && typeof record.modes === "object" && !Array.isArray(record.modes)
+    ? Object.keys(record.modes as Record<string, unknown>).sort().map((modeId) => redactKernel(modeId, { urls: "origin", pathMask: "<path>" }))
+    : [];
+  return {
+    hasScript: typeof record.script === "string" && record.script.trim().length > 0,
+    modeIds,
+    ...(typeof record.updatedAt === "string" ? { updatedAt: redactKernel(record.updatedAt, { urls: "origin", pathMask: "<path>" }) } : {}),
+  };
+}
+
+function redactHeaderValues(value: unknown): unknown {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return Object.fromEntries(Object.keys(value as Record<string, unknown>).map((name) => [name, REDACTED]));
+  }
+  return REDACTED;
+}
+
+function shouldMaskCatalogContent(key: string, value: unknown): boolean {
+  if (typeof value === "boolean" || typeof value === "number" || value === null || value === undefined) return false;
+  const normalized = normalizeCatalogKey(key);
+  if (!CATALOG_SCRIPT_OR_CONTENT_KEYS.has(normalized)) return false;
+  if (normalized.includes("prompt") && typeof value === "string" && TEMPLATE_PLACEHOLDER.test(value.trim())) return false;
+  return true;
+}
+
+/** 深扫兜底：凭据、用户脚本、工作流与提示词正文整段抹掉，绝对路径与 URL 内嵌凭据剥掉。 */
 function sweep(node: unknown): unknown {
-  if (typeof node === "string") return redactKernel(node, { urls: 'local' });
+  if (typeof node === "string") return redactKernel(node, { urls: 'local', pathMask: "<path>" });
   if (Array.isArray(node)) return node.map(sweep);
   if (node && typeof node === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-      out[key] = key !== "key" && isSecretFieldName(key) ? REDACTED : sweep(value);
+      if (key === "customCall") {
+        out[key] = redactCustomCall(value);
+      } else if (isCatalogHeaderMapKey(key)) {
+        out[key] = redactHeaderValues(value);
+      } else if ((key !== "key" && isSecretFieldName(key)) || shouldMaskCatalogContent(key, value)) {
+        out[key] = REDACTED;
+      } else {
+        out[key] = sweep(value);
+      }
     }
     return out;
   }

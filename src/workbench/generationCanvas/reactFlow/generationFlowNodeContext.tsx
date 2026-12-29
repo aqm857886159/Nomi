@@ -1,6 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { type JSX } from 'react'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import {
+  createCanvasHoveredNodeStore,
+  resolveHoveredNodeIdFromTarget,
+  type CanvasHoveredNodeStore,
+} from './generationCanvasReactFlowVisualContract'
 
 // A mounted flow node owns its last decoded image across full/lightweight renderer handoffs.
 const GenerationFlowNodeContext = React.createContext<React.RefObject<HTMLImageElement | null> | null>(null)
@@ -22,14 +27,74 @@ export function useFlowNodePaintedImage(): React.RefObject<HTMLImageElement | nu
 export type GenerationFlowHandleMenuRequest = { nodeId: string; side: 'left' | 'right'; clientX: number; clientY: number }
 
 const GenerationFlowHandleMenuContext = React.createContext<((request: GenerationFlowHandleMenuRequest) => void) | null>(null)
+const CanvasHoveredNodeContext = React.createContext<CanvasHoveredNodeStore | null>(null)
 
-export function GenerationFlowHandleMenuScope({ open, children }: { open: (request: GenerationFlowHandleMenuRequest) => void; children: React.ReactNode }): JSX.Element {
-  return <GenerationFlowHandleMenuContext.Provider value={open}>{children}</GenerationFlowHandleMenuContext.Provider>
+export function GenerationFlowHandleMenuScope({
+  open,
+  children,
+}: {
+  open: (request: GenerationFlowHandleMenuRequest) => void
+  children: React.ReactNode
+}): JSX.Element {
+  const hoverStoreRef = React.useRef<CanvasHoveredNodeStore | null>(null)
+  hoverStoreRef.current ??= createCanvasHoveredNodeStore()
+  const hoverStore = hoverStoreRef.current
+
+  React.useEffect(() => {
+    const handleClear = () => hoverStore.clear()
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.hidden) hoverStore.clear()
+    }
+    // 起线时源把手的命中带会被卸掉，指针落到空白处可能收不到离开事件；起线当场清掉悬停事实。
+    const unsubscribeStore = useGenerationCanvasStore.subscribe((state, previous) => {
+      if (state.pendingConnectionSourceId && state.pendingConnectionSourceId !== previous.pendingConnectionSourceId) {
+        hoverStore.clear()
+      }
+    })
+    if (typeof window !== 'undefined') window.addEventListener('blur', handleClear)
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      unsubscribeStore()
+      if (typeof window !== 'undefined') window.removeEventListener('blur', handleClear)
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', handleVisibilityChange)
+      hoverStore.clear()
+    }
+  }, [hoverStore])
+
+  const handlePointerOver = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const nodeId = resolveHoveredNodeIdFromTarget(event.target)
+    if (nodeId) hoverStore.enterNode(nodeId)
+    else hoverStore.leaveToBlank()
+  }, [hoverStore])
+
+  const handlePointerLeave = React.useCallback(() => {
+    hoverStore.clear()
+  }, [hoverStore])
+
+  return (
+    <GenerationFlowHandleMenuContext.Provider value={open}>
+      <CanvasHoveredNodeContext.Provider value={hoverStore}>
+        <div
+          className="h-full w-full"
+          data-canvas-hover-scope="true"
+          onPointerOver={handlePointerOver}
+          onPointerLeave={handlePointerLeave}
+        >
+          {children}
+        </div>
+      </CanvasHoveredNodeContext.Provider>
+    </GenerationFlowHandleMenuContext.Provider>
+  )
 }
 
 /** 没有宿主（只读预览、缩略图）→ null：点「+」什么都不开。 */
 export function useGenerationFlowHandleMenu(): ((request: GenerationFlowHandleMenuRequest) => void) | null {
   return React.useContext(GenerationFlowHandleMenuContext)
+}
+
+/** 整块画布唯一一份「指针在哪张卡上」的 store；无宿主（只读预览）返回 null。 */
+export function useCanvasHoveredNodeStore(): CanvasHoveredNodeStore | null {
+  return React.useContext(CanvasHoveredNodeContext)
 }
 
 type CanvasStoreState = ReturnType<typeof useGenerationCanvasStore.getState>

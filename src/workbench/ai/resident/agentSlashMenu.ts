@@ -39,9 +39,6 @@ export function useAgentSlashMenu(input: AgentSlashItems & {
   setPopover: React.Dispatch<React.SetStateAction<ComposerPopover | null>>
   onSelectSkill(key: string): void
   onSelectPrompt(prompt: LibraryPrompt | null): void
-  getDraft(): string
-  clearSlashDraft(): void
-  focusComposer(): void
 }) {
   const { t, i18n } = useTranslation()
   const pickerRef = React.useRef<SuggestionKeys | null>(null)
@@ -56,7 +53,6 @@ export function useAgentSlashMenu(input: AgentSlashItems & {
   }, [closeSkill])
   return {
     togglePopover, handleDraftWrite, pickerRef,
-    openedBySlash: input.popover === 'skill',
     dismissPopover: () => setPopover(null),
     handleComposerKeyDown: (event: KeyboardEvent) => pickerRef.current?.onKeyDown(event) ?? false,
     commandRows: (query: string) => buildAgentSlashRows({ ...input, query, language: i18n.language, sectionSkills: t('agentPanelV4.sectionSkills') }),
@@ -64,7 +60,5 @@ export function useAgentSlashMenu(input: AgentSlashItems & {
       if (row.prompt) input.onSelectPrompt(row.prompt)
       else if (row.skillKey) input.onSelectSkill(row.skillKey)
     },
-    // The resident shell also hosts model and permission pickers. Only the editor owns slash search.
-    categories: undefined, commandQuery: undefined, setCommandQuery: undefined,
   }
 }

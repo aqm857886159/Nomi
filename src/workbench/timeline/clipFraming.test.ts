@@ -3,7 +3,9 @@ import {
   DEFAULT_CLIP_FRAMING,
   clampFramingScale,
   cleanFraming,
+  clipFramingImpact,
   computeFramedRect,
+  keepFilled,
   resolveClipFraming,
 } from './clipFraming'
 
@@ -115,5 +117,50 @@ describe('computeFramedRect', () => {
 
   it('returns an empty rect when the source has no dimensions', () => {
     expect(computeFramedRect(DEFAULT_CLIP_FRAMING, 320, 180, 0, 100)).toEqual({ x: 0, y: 0, width: 0, height: 0 })
+  })
+})
+
+describe('铺满的画面往外拖', () => {
+  const wide = { type: 'image', sourceAspectRatio: 4 / 3 } as const
+  const drag = (clip: { type: 'image'; sourceAspectRatio?: number }, framing: Parameters<typeof keepFilled>[2]) => keepFilled(clip, '9:16', framing)
+  const cover = (scale: number, offsetX: number, offsetY: number) => ({ fit: 'cover' as const, scale, offsetX, offsetY })
+
+  it.each([
+    ['横照片', 4000, 3000, 1], ['竖照片', 3000, 4000, 1], ['比片子还长的截图', 1000, 3000, 1], ['放大一倍', 4000, 3000, 2],
+  ])('%s：四个方向拖过头都停在照片自己的边上，画面里没有黑的一格', (_name, width, height, scale) => {
+    for (const [x, y] of [[9, 9], [-9, -9], [9, -9], [-9, 9]]) {
+      const rect = computeFramedRect(drag({ type: 'image', sourceAspectRatio: width / height }, cover(scale, x, y)), 1080, 1920, width, height)
+      expect(rect.x).toBeLessThanOrEqual(1e-6)
+      expect(rect.y).toBeLessThanOrEqual(1e-6)
+      expect(rect.x + rect.width).toBeGreaterThanOrEqual(1080 - 1e-6)
+      expect(rect.y + rect.height).toBeGreaterThanOrEqual(1920 - 1e-6)
+    }
+  })
+
+  it('没拖过头的照手的位置走，一点不改', () => {
+    expect(drag(wide, cover(1, 0.3, 0))).toEqual(cover(1, 0.3, 0))
+  })
+
+  it('留着黑边的、缩小到盖不满的、不知道原片形状的，照样随便挪', () => {
+    expect(drag(wide, { fit: 'contain', scale: 1, offsetX: 3, offsetY: 3 })).toMatchObject({ offsetX: 3, offsetY: 3 })
+    expect(drag(wide, cover(0.5, 0, 3))).toMatchObject({ offsetY: 3 })
+    expect(drag({ type: 'image' }, cover(1, 3, 3))).toMatchObject({ offsetX: 3, offsetY: 3 })
+  })
+})
+
+describe('clipFramingImpact', () => {
+  it('detects top/bottom bars, left/right bars, significant crop, and clean close fits via computeFramedRect', () => {
+    const landscape = { type: 'video', sourceAspectRatio: 16 / 9 } as const
+    const portrait = { type: 'video', sourceAspectRatio: 9 / 16 } as const
+    const tb = clipFramingImpact(landscape, '9:16')
+    expect(tb).toMatchObject({ kind: 'bars', edges: 'top-bottom' })
+    expect(tb?.kind === 'bars' ? tb.barRatio : 0).toBeCloseTo(1 - (9 / 16) / (16 / 9), 2)
+    expect(clipFramingImpact(portrait, '16:9')).toMatchObject({ kind: 'bars', edges: 'left-right' })
+    expect(clipFramingImpact({ ...landscape, framings: { '9:16': { fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 } } }, '9:16'))
+      .toMatchObject({ kind: 'crop' })
+    expect(clipFramingImpact({ type: 'video', sourceAspectRatio: 480 / 832 }, '9:16')).toBeUndefined()
+    expect(clipFramingImpact({ type: 'video' }, '9:16')).toBeUndefined()
+    expect(clipFramingImpact({ type: 'video' }, '9:16', 16 / 9)).toMatchObject({ kind: 'bars', edges: 'top-bottom' })
+    expect(clipFramingImpact({ type: 'audio', sourceAspectRatio: 16 / 9 }, '9:16')).toBeUndefined()
   })
 })

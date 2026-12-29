@@ -45,7 +45,8 @@ import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposal
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
-import { resolveTimelinePlan, type ResolvedTimelinePlan } from './resolveTimelinePlan'
+import { readImageAspectRatio, readVideoMetadata } from '../../../media/videoDurationProbe'
+import { remapOrigin, resolveTimelinePlan, type ResolvedTimelinePlan } from './resolveTimelinePlan'
 import { timelineNotes, timelineReceipt } from './timelineReceipt'
 
 type JsonRecord = Record<string, unknown>
@@ -243,6 +244,7 @@ function projectTimeline(timeline: TimelineState, offset = 0, paginate = false, 
   const base: JsonRecord = {
     revision: timelineRevision(normalized),
     fps: normalized.fps,
+    aspectRatio: viewedAspect(normalized),
     scale: normalized.scale,
     playheadFrame: normalized.playheadFrame,
     durationFrames,
@@ -331,7 +333,10 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value)
 }
 
-function planSignature(plan: TimelineEditPlanInput): string {
+type ApplyPlanInput = Extract<TimelineWriteInput, { operation: 'apply_edit_plan' }>
+type InAppPlan = Omit<TimelineEditPlanInput, 'operations'> & Pick<ApplyPlanInput, 'operations' | 'from'>
+
+function planSignature(plan: InAppPlan): string {
   return stableJson({ baseRevision: plan.baseRevision, summary: plan.summary, operations: plan.operations })
 }
 
@@ -357,30 +362,74 @@ function projectTimelineDiff(diff: Readonly<{
   }
 }
 
+function originalDiagnostic(resolved: ResolvedTimelinePlan, entry: TimelineDiagnostic): TimelineDiagnostic {
+  return resolved.ok ? remapOrigin(resolved.origins, entry) : entry
+}
+
+function originalCount(resolved: ResolvedTimelinePlan, result: TimelineEditResult, inputCount: number): number {
+  if (!resolved.ok) return 0
+  if (result.ok) return inputCount
+  return resolved.origins[result.appliedOperationCount]?.operationIndex ?? 0
+}
+
 /**
  * 一次报全：做到哪一步停下的，后面还有哪几步点了不存在的编号，一起说。
  * 只查编号。位置要等前面的步骤做完才知道，不猜；编号要靠这一批前面的步骤才有的，也不算。
  */
-function refusalsOf(operations: TimelineEditPlanInput['operations'], resolved: ResolvedTimelinePlan, result: TimelineEditResult): TimelineDiagnostic[] {
-  const first = resolved.ok || !result.ok ? result.diagnostics : resolved.diagnostics
+function refusalsOf(operations: InAppPlan['operations'], resolved: ResolvedTimelinePlan, result: TimelineEditResult): TimelineDiagnostic[] {
+  const first = resolved.ok || !result.ok
+    ? result.diagnostics.map((entry) => originalDiagnostic(resolved, entry))
+    : resolved.diagnostics
   if (first.every((entry) => entry.operationIndex === undefined)) return first
-  const from = result.ok ? 0 : result.steps.length + 1
+  const from = !result.ok && resolved.ok
+    ? (resolved.origins[result.steps.length]?.operationIndex ?? operations.length) + 1
+    : 0
   const coming = new Set<unknown>(operations.flatMap((operation) => operation.kind === 'place' ? operation.items.flatMap((item) => item.clipId ?? [])
     : operation.kind === 'split' ? operation.rightClipId ?? [] : operation.kind === 'text' && operation.action === 'add' ? operation.id : []))
   const later = operations.flatMap((operation, operationIndex) => {
-    if (operationIndex < from || operation.kind === 'place' || Object.values(operation).flat().some((value) => coming.has(value))) return []
-    const { diagnostics } = editTimeline(result.previewTimeline, [operation.kind === 'replace' ? { kind: 'replace', clipId: operation.clipId, sourceStartFrame: 0 } : operation])
+    if (
+      operationIndex < from ||
+      operation.kind === 'place' ||
+      operation.kind === 'place-voiceovers' ||
+      first.some((entry) => entry.operationIndex === operationIndex) ||
+      Object.values(operation).flat().some((value) => coming.has(value))
+    ) return []
+    const probe = operation.kind === 'replace' || operation.kind === 'replace-clip-audio'
+      ? { kind: 'replace' as const, clipId: operation.clipId, sourceStartFrame: 0 }
+      : operation
+    const { diagnostics } = editTimeline(result.previewTimeline, [probe])
     return diagnostics.flatMap((entry) => entry.code.endsWith('_not_found') ? [{ ...entry, operationIndex }] : [])
   })
   return [...first, ...later].sort((left, right) => (left.operationIndex ?? 0) - (right.operationIndex ?? 0))
 }
 
+/** 改画幅时补量缺源比例的画面片段（只读、不改片段也不进版本号），让旧项目也能报出黑边片段。 */
+async function measureMissingAspectRatios(timeline: TimelineState, signal: AbortSignal): Promise<ReadonlyMap<string, number>> {
+  const missing = timeline.tracks
+    .filter((track) => track.type === 'visual')
+    .flatMap((track) => track.clips)
+    .filter((clip) => clip.sourceAspectRatio === undefined && Boolean(clip.url))
+  if (missing.length === 0) return new Map()
+  const entries = await Promise.all(missing.map(async (clip): Promise<[string, number] | undefined> => {
+    if (signal.aborted) return undefined
+    const ratio = clip.type === 'image'
+      ? await readImageAspectRatio(clip.url ?? '').catch(() => undefined)
+      : (await readVideoMetadata(clip.url ?? '').catch(() => null))?.aspectRatio
+    return ratio && Number.isFinite(ratio) && ratio > 0 ? [clip.id, ratio] : undefined
+  }))
+  return new Map(entries.flatMap((entry) => entry ? [entry] : []))
+}
+
 /** 试算一份计划：来源照样真去查，时间轴一处不动。 */
-export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { projectId, signal }: { projectId: string; signal: AbortSignal }): Promise<JsonRecord> {
-  const resolved = await resolveTimelinePlan(plan.operations, { projectId, fps: readWorkbenchTimeline().fps, signal })
+export async function previewTimelineEditPlan(plan: InAppPlan, { projectId, signal }: { projectId: string; signal: AbortSignal }): Promise<JsonRecord> {
+  const snapshot = readWorkbenchTimeline()
+  const resolved = await resolveTimelinePlan(plan.operations, { projectId, fps: snapshot.fps, signal, timeline: snapshot })
   const base = readWorkbenchTimeline()
   const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], { expectedRevision: plan.baseRevision })
   const ok = resolved.ok && result.ok
+  const sourceRatios = ok && resolved.operations.some((op) => op.kind === 'aspect')
+    ? await measureMissingAspectRatios(result.previewTimeline, signal)
+    : undefined
   return {
     operation: 'propose_edit_plan' as const,
     planId: plan.planId,
@@ -389,9 +438,9 @@ export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { pro
     validateOnly: true,
     baseRevision: plan.baseRevision,
     revision: result.revision,
-    appliedOperationCount: result.appliedOperationCount,
+    appliedOperationCount: originalCount(resolved, result, plan.operations.length),
     diagnostics: resolved.ok && result.ok
-      ? timelineNotes(base, resolved.operations, result).map((message) => ({ code: 'timeline_note', severity: 'warning' as const, path: 'timeline', message }))
+      ? timelineNotes(base, resolved.operations, result, undefined, sourceRatios).map((message) => ({ code: 'timeline_note', severity: 'warning' as const, path: 'timeline', message }))
       : refusalsOf(plan.operations, resolved, result),
     diff: projectTimelineDiff(result.diff),
     ...(ok ? { preview: projectTimeline(result.previewTimeline) } : {}),
@@ -491,7 +540,11 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     planId: input.planId,
     diagnostics: diagnostics.map((entry) => ({ ...entry, message: `${operationName(input, entry)}${entry.message.replace(/[.]?$/, '.')}` })),
   })
-  const resolved = await resolveTimelinePlan(input.operations, { projectId, fps: ports.readTimeline().fps, signal: request.signal })
+  const snapshot = ports.readTimeline()
+  const resolved = await resolveTimelinePlan(input.operations, { projectId, fps: snapshot.fps, signal: request.signal, timeline: snapshot })
+  const sourceRatios = resolved.ok && resolved.operations.some((op) => op.kind === 'aspect')
+    ? await measureMissingAspectRatios(ports.readTimeline(), request.signal)
+    : undefined
   // 查来源要等文件打开；这期间项目可能换了、时间轴可能被手改了，都以现在的为准再核一次。
   assertExecutionCurrent(request)
   const base = ports.readTimeline()
@@ -505,15 +558,37 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const { nodes, edges } = useGenerationCanvasStore.getState()
   const { activeCategoryId } = useWorkbenchStore.getState()
   const { operations } = resolved
-  const receipt = timelineReceipt(base, next, operations, result, planStoryboardTimeline(nodes, edges, { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId))
-  const remember = () => { if (request.turnId) rememberTimelineAgentEdit(request.receiptProposalId, { turnId: request.turnId, operations, states: [base, ...result.steps.slice(0, -1), next] }) }
+  const receipt = timelineReceipt(
+    base,
+    next,
+    operations,
+    result,
+    planStoryboardTimeline(nodes, edges, { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId),
+    sourceRatios,
+  )
+  const remember = () => {
+    if (request.turnId) {
+      rememberTimelineAgentEdit(request.receiptProposalId, {
+        turnId: request.turnId,
+        operations,
+        states: [base, ...result.steps.slice(0, -1), next],
+        ...(sourceRatios && sourceRatios.size > 0 ? { sourceRatios } : {}),
+      })
+    }
+  }
   const done = {
     operation: input.operation, planId: input.planId, summary: input.summary, ok: true as const,
-    baseRevision: input.baseRevision, revision, appliedOperationCount: result.appliedOperationCount, ...receipt,
+    baseRevision: input.baseRevision, revision, appliedOperationCount: input.operations.length, ...receipt,
   }
   if (unchanged) {
     remember()
     return { ...done, applied: false }
+  }
+  // 切到片子里本来就有的另一种画幅：和界面切视角一致，只改正在看的那种、不往撤销栈里压零版本号差的步骤。
+  if (revision === input.baseRevision && viewedAspect(base) !== viewedAspect(next)) {
+    useWorkbenchStore.getState().viewCompositionAspect(viewedAspect(next), 'master')
+    remember()
+    return { ...done, applied: true, replayed: false }
   }
   const changeId = makeChangeId('timeline', request.receiptProposalId)
   const metadata: TimelineAgentUndoMetadata = {
@@ -587,6 +662,23 @@ async function undoPlan(request: UndoRequest): Promise<TimelineWriteResult> {
         : 'undo_conflict'
       // 画布那边说「没有这一条」，和时间轴的「编号对不上」是一回事，只留一个说法。
       return failure(input.operation, code === 'undo_change_not_found' ? 'undo_token_invalid' : code, currentRevision, { undone: false, changeId: canvasChangeId })
+    }
+  }
+  if (parsedChangeId?.kind === 'storyboard') {
+    const storyboardChangeId = requestedChangeId
+    try {
+      assertExecutionCurrent(request)
+      const outcome = state.undoStoryboardChangeId(storyboardChangeId)
+      if (!outcome.ok) return failure(input.operation, outcome.code, currentRevision, { undone: false, changeId: storyboardChangeId })
+      return {
+        operation: input.operation,
+        ok: true,
+        undone: true,
+        revision: timelineRevision(useWorkbenchStore.getState().timeline),
+        changeId: storyboardChangeId,
+      }
+    } catch {
+      return failure(input.operation, 'undo_conflict', currentRevision, { undone: false, changeId: storyboardChangeId })
     }
   }
   const projectId = writeProjectId(request)

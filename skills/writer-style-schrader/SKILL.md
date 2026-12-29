@@ -1,6 +1,6 @@
 ---
 name: writer-style-schrader
-description: 保罗·施拉德（Paul Schrader，《出租车司机》编剧、《美国舞男》《第一归正会》导演）的叙事风格——超验电影式的极简、克制与蓄压，写孤独主角在平庸日常里被侵蚀、由偶遇而非选择推向转折，意义在"一切照旧"中悄然位移。适用于都市孤独、边缘人物、慢节奏内心戏、生活流的现实题材。Nomi 创作区想要这种冷峻克制、不解释情绪、靠并置而非因果说话的剧本质感时套用。
+description: 保罗·施拉德（Paul Schrader，《出租车司机》编剧、《美国舞男》《第一归正会》导演）的叙事风格——超验电影式的极简、克制与蓄压，写孤独主角在平庸日常里被侵蚀、由偶遇而非选择推向转折，意义在"一切照旧"中悄然位移。适用于都市孤独、边缘人物、慢节奏内心戏、生活流的现实题材。Nomi 创作区想要这种冷峻克制、不解释情绪、靠并置与余波而非说破因果的剧本质感时套用。
 metadata:
   nomi:
     selectable-in-workbench: true
@@ -12,7 +12,7 @@ metadata:
         en: Restrained storytelling
       summary:
         zh-CN: 保罗·施拉德（Paul Schrader，《出租车司机》编剧、《美国舞男》《第一归正会》导演）的叙事风格——超验电影式的极简、克制与蓄压，写孤独主角在平庸日常里被侵蚀、由偶遇而非选择推向转折，意义在"一切照旧"中悄然位移。适用于都市孤独、边缘人物、慢节奏内心戏、生活流的现实题材。Nomi
-          创作区想要这种冷峻克制、不解释情绪、靠并置而非因果说话的剧本质感时套用。
+          创作区想要这种冷峻克制、不解释情绪、靠并置与余波而非说破因果的剧本质感时套用。
         en: Shape a restrained story around solitude, routine and growing pressure.
       creatorSummary:
         zh-CN: "营造冷静克制、蓄压慢热的日常叙事质感，靠画面并置而非直白煽情打动观众。"
@@ -27,7 +27,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-style-schrader/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and reconciles juxtaposition with implicit scene aftermath.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-style-schrader/SKILL.md
       preview:
@@ -68,10 +68,10 @@ license: AGPL-3.0-only
 
 - 主角的动线是日常的：出门、穿过熟悉的空间、回到栖身处——不是"TA 决定去调查/寻找/解决"。
 - 人物和事件是路上撞见的，不是主动追求的。
-- 偶遇之间不需要因果链。A 发生了，然后 B 也发生了——并置本身制造意义。
+- 偶遇可以巧合，但前场余波必须改变下一场的处境或意义；不写彼此无关、删掉前场仍原样成立的纯「然后」拼贴。
 - 若主角在"前往某个目的地"或"为了某个目标行动"——问自己：能不能改成 TA 碰巧路过、碰巧遇到？
 
-自检：主角在这场戏里有没有明确的"我要去做 X"动机？能否改成偶遇？场景里的人物是主角主动找的，还是日常动线上自然碰到的？多个偶遇之间是否避免了"因为 A 所以 B"？
+自检：主角的主动寻找能否改成日常动线上的偶遇？前场的余波如何悄悄改变这次相遇的意义？只剩无关「然后」就删改。
 
 ### 规则 3：超验三阶段
 
@@ -134,7 +134,7 @@ license: AGPL-3.0-only
 | 你写了什么 | 为什么错 | 改成什么 |
 |-----------|---------|---------|
 | "主角决定去找那个人" | 主动追求目标 ≠ 偶遇叙事 | "主角在日常动线的路上又碰到了那个人" |
-| "因为上次的事，所以 TA……" | 因果链 ≠ 并置叙事 | 去掉因果连接词，让两件事自然并置 |
+| "因为上次的事，所以 TA……" | 台词/旁白直白说破因果 | 去掉连接词，保留隐性后果并用并置呈现 |
 | 旁白解释主角的感受 | 说出来就没有落差了 | 用画面和沉默代替旁白 |
 | 一个"突然发生的大事件"驱动整集 | 事件驱动 ≠ 日常骨架 | 把事件拆散，融入日常节律 |
 | 主角对着镜头/日记说"我很难过" | 面具不会自己摘 | TA 在人前笑，卸下表演后安静三秒 |

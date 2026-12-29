@@ -111,7 +111,8 @@ function BaseGenerationNodeImpl({
   const [sampleRowSpace, setSampleRowSpace] = React.useState(0)
   const [failureStripSpace, setFailureStripSpace] = React.useState(0)
   const belowRowSpace = sampleRowSpace + failureStripSpace
-  const hasBelowNotice = Boolean(feedback?.trim() || inlineFailure?.message.trim() || nodePreservedResultFailure(node))
+  const hasPreservedResultFailure = Boolean(nodePreservedResultFailure(node))
+  const hasBelowNotice = Boolean(feedback?.trim() || inlineFailure?.message.trim() || hasPreservedResultFailure)
   const clearBelowNotices = React.useCallback(() => {
     setFeedback(null)
     setInlineFailure(null)
@@ -176,7 +177,7 @@ function BaseGenerationNodeImpl({
           {!whiteboardOpen ? <NodeLayerSplitStatus node={node} /> : null}
           {node.derivedFrom ? <NodeDerivedCopyBadge derivedFrom={node.derivedFrom} /> : null}
         </div>
-        {sampleRowOwnsProgress(node) || regionEditOwnsProgress ? null : <NodeGenerationStatus node={node} summaryInCard />}
+        {sampleRowOwnsProgress(node) || regionEditOwnsProgress ? null : <NodeGenerationStatus node={node} summaryInCard errorInCard={hasPreservedResultFailure} />}
       </div>
 
       <NodeStageSurface

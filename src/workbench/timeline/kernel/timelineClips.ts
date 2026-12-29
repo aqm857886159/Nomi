@@ -1,11 +1,19 @@
 import { refusalText, type RefusalCode, type RefusalFacts } from '../../../../electron/shared/timeline/timelineOperations'
 import { resolveClipAudio } from '../clipAudio'
-import { pictureRows, soundRows, underRows, UNDER_TRACK_ID, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
+import { BACKDROP_TRACK_ID, pictureRows, soundRows, underRows, UNDER_TRACK_ID, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
 import type { ShotsChanged } from './timelineFollow'
 import { lastEndOf, nearestLegalStart, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type TimelineDiagnostic } from './timelineInspect'
 
 // 操作规则共用的几步：找到那一段，找不到就拒绝并说清有哪些；换掉一段；改它露出来的范围。
+
+/** 换素材：换上备好的一段（从它的 offsetStartFrame 放起），或同一条素材改从第几帧放起。 */
+export type ClipReplacement = { clipId: string } & (
+  | { clip: TimelineClip; relink?: boolean }
+  /** 画布上重新生成的结果：一定换上，放多长见 RULES.replace。 */
+  | { clip: TimelineClip; regenerated: true }
+  | { sourceStartFrame: number }
+)
 
 /** 规则手里的每样东西都带着「文件里的原样」这一格；照字段另拼会编译不过，新来的只从 bringIn 进来。 */
 export type Kept<T> = T & { unseen: Record<string, unknown> | undefined }
@@ -123,4 +131,12 @@ export function withVisibleRange<C extends TimelineClip>(clip: C, startFrame: nu
   const range = { startFrame, endFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, endFrame - startFrame) } : {}) }
   return clip.type === 'image' ? { ...clip, ...range, frameCount: endFrame - startFrame }
     : { ...clip, ...range, offsetStartFrame: Math.max(0, clip.offsetStartFrame + startFrame - clip.startFrame), offsetEndFrame: Math.max(0, clip.offsetEndFrame + clip.endFrame - endFrame) }
+}
+
+/** 这一下拖空、删空的行收掉。主行和第一行声音一直在；本来就空着的不管。 */
+export function dropEmptiedRows(before: TimelineState, after: TimelineState): TimelineState {
+  const held = new Set(before.tracks.flatMap((track) => track.clips.length > 0 ? [track.id] : []))
+  const always = new Set([BACKDROP_TRACK_ID, pictureRows(before)[0]?.id, soundRows(before)[0]?.id])
+  const tracks = without(after.tracks, (track) => track.clips.length === 0 && held.has(track.id) && !always.has(track.id))
+  return tracks === after.tracks ? after : { ...after, tracks }
 }

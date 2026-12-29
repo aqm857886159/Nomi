@@ -1,10 +1,9 @@
 import { editTimeline, type TimelineOperation } from './kernel/timelineKernel'
-import { drawnRows, pictureRows, soundRows, underRows, type TimelineClip, type TimelineRow, type TimelineRowTarget, type TimelineState } from './timelineTypes'
+import { drawnRows, pictureRows, soundRows, underRows, type TimelineClip, type TimelineRow, type TimelineRowKind as RowKind, type TimelineRowTarget, type TimelineState } from './timelineTypes'
 
 // 「松手会落在哪」只在这里答。拖时间轴上的、从镜头格和素材格拖进来的、从电脑里拖进来的，都走这两步：
 // 先看指针在哪一行（rowTargetAt），再让内核真做一遍（landingOf）。屏上亮的就是它做出来的结果，松手再做一遍还是它。
 
-type RowKind = 'picture' | 'sound'
 type Rows = Pick<TimelineState, 'tracks'>
 /** 屏上现在画着的一行，从上到下排。waiting = 平时空着不画、等着接东西才画出来的。 */
 export type TimelineRowsMeasured = readonly { kind: RowKind; layer: number; top: number; bottom: number; waiting: boolean }[]
@@ -114,12 +113,13 @@ export function nextLanding(current: TimelineLanding | null, { clipId, fromId, b
   const landed = landedIn(before, after, clipId)
   // 镜头换行带着自己的配音：配音另开的那一行也一直留着，拖回来又拖出去不跟着一跳一跳。
   const voices = landed?.kind === 'picture' ? soundsDrawn(after).length - soundsDrawn(before).length : 0
-  const stays = !incoming && !current && before.tracks.some((track) => track.id === landed?.trackId && track.clips.some((clip) => clip.id === (fromId ?? clipId)))
-  if (!landed || stays) return current?.clipId === clipId ? current : null
-  const held = current?.rooms ?? [], opening: TimelineEdge[] = [...(landed.outermost ? [landed.edge] : []), ...Array<TimelineEdge>(Math.max(0, voices)).fill('sound')]
+  const same = current?.clipId === clipId && current.before === before ? current : null
+  const stays = !incoming && !same && before.tracks.some((track) => track.id === landed?.trackId && track.clips.some((clip) => clip.id === (fromId ?? clipId)))
+  if (!landed || stays) return same
+  const held = same?.rooms ?? [], opening: TimelineEdge[] = [...(landed.outermost ? [landed.edge] : []), ...Array<TimelineEdge>(Math.max(0, voices)).fill('sound')]
   const more = (['over', 'under', 'sound'] as const).flatMap((edge) => roomsAt(opening, edge).slice(roomsAt(held, edge).length))
   const rooms = more.length > 0 ? [...held, ...more] : held
-  if (current?.clipId === clipId && current.before === before && current.rooms === rooms && !incoming) return current
+  if (same && same.rooms === rooms && !incoming) return same
   return { clipId, ...(fromId ? { fromId } : {}), before, rooms, ...(incoming ? { after } : {}) }
 }
 

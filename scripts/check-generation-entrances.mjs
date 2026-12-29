@@ -32,7 +32,7 @@ const ENTRANCES_FILE = path.join(repoRoot, 'electron', 'parity', 'generationEntr
 const CASES_FILE = path.join(repoRoot, 'electron', 'parity', 'parityCases.ts')
 
 /** 能组装或发出一次供应商生成请求的符号。加一个符号＝把一类门纳入视野，只增不减。 */
-export const DISPATCH_SYMBOLS = ['runTask', 'runTaskFn', 'buildProfileHttpRequest', 'buildRequest', 'submitWithContext']
+export const DISPATCH_SYMBOLS = ['runTask', 'runTaskFn', 'buildProfileHttpRequest', 'compileProfileOperation', 'compileProfileOperationSync', 'buildRequest', 'submitWithContext']
 const ROOTS = ['electron', 'src']
 const SKIP = /\.test\.tsx?$|\.test\.mts$|[\\/]parity[\\/]/
 

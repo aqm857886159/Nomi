@@ -111,6 +111,12 @@
       "element": "tail.stopped-continue"
     }
   ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/ai/firstFilm/useSentencesAwaitingModel.tsx",
+      "reason": "只取用户气泡 V4UserBubble，显示还没发出去、先留着的那句话；助手失败或停下的尾行不在这里出现"
+    }
+  ],
   "priorDecisions": [
     {
       "what": "P0-U1 四条约束：6 态只读主进程一份执行状态、Ask/Spend 礼让由同一份状态决定；文案短到 320 不截断、截断只给工具名；右下球 52×52 拖在外壳安全区内、缩窗收回、保留按钮与 ⌘J、5px 分界；加画外壳安全区与窄窗生成框两块",

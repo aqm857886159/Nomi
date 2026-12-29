@@ -33,7 +33,7 @@ metadata:
         url: "https://github.com/0xsline/short-drama/tree/8979a428c31a865421d661bdb606e24314b683a0"
         revision: "8979a428c31a865421d661bdb606e24314b683a0"
         author: "0xsline"
-        changes: "Wrapped upstream pure-Markdown SKILL.md with Nomi v3 frontmatter (indexTier: search-only) and preserved all 8 references/."
+        changes: "Wrapped upstream pure-Markdown SKILL.md with Nomi v3 frontmatter (indexTier: search-only), added scene-causality self-check to principle 4, and preserved all 8 references/."
         evidence:
           - "https://github.com/0xsline/short-drama/blob/8979a428c31a865421d661bdb606e24314b683a0/SKILL.md"
           - "https://github.com/0xsline/short-drama/blob/8979a428c31a865421d661bdb606e24314b683a0/references/compliance-checklist.md"
@@ -562,5 +562,5 @@ CLOSE-UP - {key detail}
 1. **渐进式创作：** 每一步确认后才进入下一步，不一口气生成不可控的内容
 2. **可随时调整：** 任何阶段可以回头修改，修改后自动更新下游内容
 3. **上下文连贯：** 写后续集数时必须参考已有内容，避免前后矛盾
-4. **质量可控：** 每集写完可跑自检，不满意就重写
+4. **质量可控：** 每集写完自检场间因果（删纯「然后」场）与对白自然度，不满意就重写
 5. **专业格式：** 输出的是文学剧本格式，导演拿到手能直接拍

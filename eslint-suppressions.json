@@ -92,11 +92,6 @@
       "count": 12
     }
   },
-  "electron/assets/providerMediaFetch.ts": {
-    "generic-map-eviction/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/scratchCleanup.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 5
@@ -115,11 +110,6 @@
   "electron/capabilityCore/apimartGenerationProvider.ts": {
     "generic-map-eviction/no-restricted-syntax": {
       "count": 5
-    }
-  },
-  "electron/capabilityCore/appIntegrationCanvasShot.ts": {
-    "complexity": {
-      "count": 1
     }
   },
   "electron/capabilityCore/dispatcher.ts": {
@@ -358,11 +348,6 @@
       "count": 1
     }
   },
-  "electron/productionRun/productionGenerationHistory.ts": {
-    "generic-map-eviction/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/productionRun/productionRunArtifactOperations.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 3
@@ -523,7 +508,7 @@
   },
   "electron/workspace/workspaceManifestTransaction.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 11
+      "count": 10
     }
   },
   "electron/workspace/workspacePaths.ts": {
@@ -1285,14 +1270,6 @@
   "tests/ux/_launchApp.mjs": {
     "preserve-caught-error": {
       "count": 3
-    }
-  },
-  "tests/ux/_mcpJourney.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "tests/ux/_mcpL2Fixture.mjs": {

@@ -65,9 +65,12 @@ export function withFirstVisualAspect(previous: TimelineState, next: TimelineSta
 export function withAspectChosen<T extends TimelineState>(timeline: T, aspectRatio: PreviewAspectRatio, authority: 'storyboard' | 'explicit'): T {
   const film = complete(timeline)
   const { viewAspect: _seen, ...rest } = timeline
-  const settled = (aspects: FilmAspects, viewAspect?: PreviewAspectRatio): T => equal(aspects, film.aspects) && film.aspectAuthority === authority
-    ? timeline
-    : { ...rest as T, aspects, aspectAuthority: authority, ...(viewAspect && viewAspect !== aspects[0] ? { viewAspect } : {}) }
+  const settled = (aspects: FilmAspects, viewAspect?: PreviewAspectRatio): T => {
+    const nextView = viewAspect && viewAspect !== aspects[0] ? viewAspect : undefined
+    return equal(aspects, film.aspects) && film.aspectAuthority === authority && timeline.viewAspect === nextView
+      ? timeline
+      : { ...rest as T, aspects, aspectAuthority: authority, ...(nextView ? { viewAspect: nextView } : {}) }
+  }
   if (authority === 'explicit') {
     if (film.aspects.includes(aspectRatio)) return settled(film.aspects, aspectRatio)
     return settled(film.aspects.length === 1 && !timelineHasVisualClips(film) ? [aspectRatio] : [...film.aspects, aspectRatio], aspectRatio)

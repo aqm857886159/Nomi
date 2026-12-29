@@ -421,3 +421,90 @@ it('forces running=false on historical and crashed turns when projection.running
     reason: zhAgentPanelV4.capErrMoveOverlapSummary,
   })
 })
+
+describe('#387 run progress & actionable status accuracy', () => {
+  it('keeps a live retry backoff row visible outside the collapsed process and settles the preceding stretch', () => {
+    const retry = { attempt: 2, maxAttempts: 4, nextAttemptAt: Date.now() + 5_000 }
+    const flow = collapseV4Flow([
+      { kind: 'user', text: 'turn-retry' },
+      tool('read_storyboard', 'output-available'),
+      { kind: 'thinking', identity: 'lane-waiting', label: 'agentPanelV4.thinkingLabel', meta: '', streaming: true, retry },
+    ], t, undefined, true)
+    expect(flow.map(item => item.kind)).toEqual(['user', 'process', 'thinking'])
+    expect(flow[1]).toMatchObject({ kind: 'process', running: false })
+    expect(flow[2]).toMatchObject({ kind: 'thinking', streaming: true, retry })
+  })
+
+  it('never leaves two running process indicators when an ownRow edit or approval splits a live turn', () => {
+    const ownRowEdit: V4FlowItem = {
+      kind: 'tool',
+      receipt: { ...receipt('edit_timeline', 'output-available'), action: 'timeline', ownRow: true },
+    }
+    const split = collapseV4Flow([
+      { kind: 'user', text: 'turn-split' },
+      tool('read_timeline', 'output-available'),
+      ownRowEdit,
+      tool('write_sequence', 'input-available'),
+    ], t, undefined, true)
+    const processes = split.filter(item => item.kind === 'process')
+    expect(processes).toHaveLength(2)
+    expect(processes[0]).toMatchObject({ running: false })
+    expect(processes[1]).toMatchObject({ running: true, label: 'write_sequence' })
+
+    const awaitingApproval = collapseV4Flow([
+      { kind: 'user', text: 'turn-approval' },
+      tool('read_storyboard', 'output-available'),
+      tool('propose_batch', 'approval-requested'),
+    ], t, undefined, true, true)
+    expect(awaitingApproval[1]).toMatchObject({ kind: 'process', running: false })
+  })
+
+  it('ignores stale progress from finished tools and does not leak prior recovered retries onto a new active step', () => {
+    const finishedWithProgress: V4FlowItem = {
+      kind: 'tool',
+      receipt: { ...receipt('transcribe_clip', 'output-available'), action: 'timeline', progress: '40s left' },
+    }
+    const recoveredErr: V4FlowItem = {
+      kind: 'tool',
+      receipt: { ...receipt('update_shot', 'output-error', 'bad input'), action: 'canvas' },
+    }
+    const recoveredOk: V4FlowItem = {
+      kind: 'tool',
+      receipt: { ...receipt('update_shot', 'output-available'), action: 'canvas' },
+    }
+    const nextStep: V4FlowItem = {
+      kind: 'tool',
+      receipt: { ...receipt('write_timeline', 'input-available'), action: 'timeline' },
+    }
+    const [process] = collapseV4Flow([finishedWithProgress, recoveredErr, recoveredOk, nextStep], t, undefined, true)
+    expect(process).toMatchObject({
+      kind: 'process',
+      running: true,
+      label: 'write_timeline',
+      retries: 1,
+    })
+    expect(process?.kind === 'process' && process.retryNote).toBeUndefined()
+  })
+
+  it('shows thinking or tool summary instead of a stale finished tool name between steps or on cancellation', () => {
+    const betweenSteps = collapseV4Flow([
+      { kind: 'user', text: 'turn-between' },
+      tool(zhAgentResident.toolDocumentRead, 'output-available'),
+    ], t, undefined, true)
+    expect(betweenSteps[1]).toMatchObject({ kind: 'process', running: true, label: 'agentPanelV4.thinkingLabel' })
+
+    const streamingReply = collapseV4Flow([
+      { kind: 'user', text: 'turn-stream' },
+      tool(zhAgentResident.toolDocumentRead, 'output-available'),
+      { kind: 'assistant', text: 'drafting', status: 'streaming' },
+    ], t, undefined, true)
+    expect(streamingReply[1]).toMatchObject({ kind: 'process', running: true, label: 'agentPanelV4.processSummary(1)' })
+
+    const cancelled = collapseV4Flow([
+      { kind: 'user', text: 'turn-cancel' },
+      tool(zhAgentResident.toolDocumentRead, 'output-available'),
+      { kind: 'assistant', text: 'partial', status: 'interrupted' },
+    ], t, undefined, true)
+    expect(cancelled[1]).toMatchObject({ kind: 'process', running: false, label: 'agentPanelV4.processSummary(1)' })
+  })
+})
