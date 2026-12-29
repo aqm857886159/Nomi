@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { CanvasWorkflowTemplate } from '../generationCanvas/plugins/canvasWorkflowTemplates'
 import { deriveUserWorkflowPreviewStrip, parseImportedWorkflowJson } from './libraryStarterFlows'
 import { WorkflowLibraryContent } from './WorkflowLibraryContent'
-import { saveWorkflowToLibrary } from './workflowLibrary'
+import { deleteWorkflowLibraryEntry, readWorkflowLibrary, saveWorkflowToLibrary, updateWorkflowLibraryEntry } from './workflowLibrary'
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -122,6 +122,54 @@ describe('Flows drawer starter flows and user sections', () => {
       act(() => reset!.click())
       expect(search!.value).toBe('')
       expect(container.querySelector('[data-workflow-section="mine"]')).not.toBeNull()
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
+  it('imports another copy without overwriting a saved workflow or its favorite', () => {
+    const original = makeTemplate('shared-id', 'Original')
+    saveWorkflowToLibrary({ template: original, sourceProjectId: 'source', now: 1 })
+    updateWorkflowLibraryEntry(original.id, { favorite: true }, 2)
+    const [before] = readWorkflowLibrary()
+    expect(before).toMatchObject({ favorite: true, sourceProjectId: 'source' })
+    const result = parseImportedWorkflowJson(JSON.stringify({ template: makeTemplate(original.id, 'Copy') }))
+    if (!result.ok) throw new Error('Failed to import a valid copy')
+    expect(saveWorkflowToLibrary(result)).not.toBeNull()
+    const entries = readWorkflowLibrary()
+    expect(entries.find(entry => entry.id === original.id)).toEqual(before)
+    expect(entries).toHaveLength(2)
+    expect(entries.find(entry => entry.id !== original.id)?.template.name).toBe('Copy')
+  })
+
+  it('rejects a broken graph before the first preview or copy can read it', () => {
+    const template = makeTemplate()
+    for (const invalid of [
+      { ...template, edges: [null] },
+      { ...template, edges: [{ id: 'e', source: 'src-1', target: 'missing' }] },
+      { ...template, nodes: [template.nodes[0], template.nodes[0]], edges: [] },
+      { ...template, nodes: [], edges: [] },
+      { ...template, assets: [{ sourceUrl: 'nomi-local://asset/p1/product.png', sourceProjectId: 'p2', relativePath: 'other.png', name: 'other.png' }] },
+    ]) expect(parseImportedWorkflowJson(JSON.stringify(invalid))).toEqual({ ok: false })
+    expect(parseImportedWorkflowJson(JSON.stringify(template)).ok).toBe(true)
+  })
+
+  it('restores all starter cards when removing the last search match also hides search', () => {
+    saveWorkflowToLibrary({ template: makeTemplate('u1', 'only-mine') })
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    try {
+      act(() => root.render(<WorkflowLibraryContent projectId="p1" compact showHeader={false} />))
+      const search = container.querySelector<HTMLInputElement>('input[type="search"]')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'only-mine')
+        search.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      expect(container.querySelector('[data-workflow-card="u1"]')).not.toBeNull()
+      expect(container.querySelectorAll('[data-starter-flow]')).toHaveLength(0)
+      act(() => { deleteWorkflowLibraryEntry('u1') })
+      expect(container.querySelector('input[type="search"]')).toBeNull()
+      expect(container.querySelectorAll('[data-starter-flow]')).toHaveLength(3)
     } finally {
       act(() => root.unmount())
     }

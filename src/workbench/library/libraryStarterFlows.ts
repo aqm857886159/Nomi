@@ -1,4 +1,6 @@
 import type { TFunction } from 'i18next'
+import { parseNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
+import { generationCanvasEdgeSchema, generationCanvasNodeSchema, nodeGroupSchema } from '../generationCanvas/model/generationCanvasSchema'
 import foamThumb from '../ai/v4/assets/first-ad.webp'
 import eggThumb from '../creation/assets/egg.jpg'
 import timerThumb from '../creation/assets/timer.jpg'
@@ -77,7 +79,7 @@ function isImageUrl(value: unknown): value is string {
 export function deriveUserWorkflowPreviewStrip(template: CanvasWorkflowTemplate): WorkflowPreviewStrip {
   const nodes = template.nodes ?? []
   const edges = template.edges ?? []
-  const incoming = new Set(edges.map((edge) => edge.target))
+  const incoming = new Set(edges.filter(Boolean).map((edge) => edge.target))
   const seen = new Set<string>()
   const rootImages: WorkflowPreviewThumb[] = []
   const outputImages: WorkflowPreviewThumb[] = []
@@ -102,6 +104,7 @@ export function deriveUserWorkflowPreviewStrip(template: CanvasWorkflowTemplate)
   for (const item of nodes) {
     const thumb = takeNodeUrl(item.node)
     if (!thumb || seen.has(thumb.src)) continue
+    if (!thumb.src.startsWith('data:image/') && !parseNomiLocalAssetUrl(thumb.src)) continue
     seen.add(thumb.src)
     if (!incoming.has(item.sourceId)) rootImages.push(thumb)
     else outputImages.push(thumb)
@@ -109,7 +112,7 @@ export function deriveUserWorkflowPreviewStrip(template: CanvasWorkflowTemplate)
 
   for (const asset of template.assets ?? []) {
     if (!IMAGE_EXT_RE.test(asset.name) && !isImageUrl(asset.sourceUrl)) continue
-    if (!asset.sourceUrl || seen.has(asset.sourceUrl)) continue
+    if (!parseNomiLocalAssetUrl(asset.sourceUrl) || seen.has(asset.sourceUrl)) continue
     seen.add(asset.sourceUrl)
     if (rootImages.length === 0) rootImages.push({ src: asset.sourceUrl })
     else outputImages.push({ src: asset.sourceUrl })
@@ -128,7 +131,24 @@ export function deriveUserWorkflowPreviewStrip(template: CanvasWorkflowTemplate)
   return { inputs: [], outputs: [] }
 }
 
-/** 纯函数：校验从本地导入的流程 JSON（兼容导出条或原始 CanvasWorkflowTemplate），非法数据一律拒收。 */
+// 外部文件不享有本机旧快照的宽容读入。模板外壳、画布结构和素材归属各用原来的判据。
+function isImportableGraph(template: CanvasWorkflowTemplate): boolean {
+  const ids = new Set(template.nodes.map(item => item.sourceId))
+  if (!ids.size || ids.size !== template.nodes.length) return false
+  if (template.nodes.some(({ sourceId, node, relativePosition }) =>
+    sourceId !== node.id || !generationCanvasNodeSchema.safeParse(node).success ||
+    !Number.isFinite(relativePosition.x) || !Number.isFinite(relativePosition.y))) return false
+  if (template.edges.some(edge => !generationCanvasEdgeSchema.safeParse(edge).success ||
+    !ids.has(edge.source) || !ids.has(edge.target))) return false
+  if (template.groups?.some(({ sourceId, group }) => sourceId !== group.id ||
+    !nodeGroupSchema.safeParse(group).success || group.nodeIds.some(id => !ids.has(id)))) return false
+  return (template.assets ?? []).every(asset => {
+    const owner = parseNomiLocalAssetUrl(asset.sourceUrl)
+    return owner !== null && owner.projectId === asset.sourceProjectId && owner.relativePath === asset.relativePath
+  })
+}
+
+/** 外部模板以独立副本导入，文件内的 id 不能决定替换库里的哪一条。 */
 export function parseImportedWorkflowJson(rawText: string):
   | { ok: true; template: CanvasWorkflowTemplate; name: string; description: string; tags: string[] }
   | { ok: false } {
@@ -137,13 +157,13 @@ export function parseImportedWorkflowJson(rawText: string):
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false }
     const obj = parsed as Record<string, unknown>
     const candidate = obj.template !== undefined ? obj.template : obj
-    if (!isCanvasWorkflowTemplate(candidate)) return { ok: false }
+    if (!isCanvasWorkflowTemplate(candidate) || !isImportableGraph(candidate)) return { ok: false }
     const rawName = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : candidate.name.trim()
     if (!rawName) return { ok: false }
     const description = typeof obj.description === 'string' ? obj.description.trim() : (candidate.description ?? '').trim()
     const rawTags = Array.isArray(obj.tags) ? obj.tags : candidate.tags ?? []
     const tags = rawTags.filter((tag): tag is string => typeof tag === 'string' && tag.trim().length > 0).map((tag) => tag.trim())
-    const id = candidate.id.trim() || `imported-flow-${Date.now()}`
+    const id = `imported-flow-${crypto.randomUUID()}`
     return {
       ok: true,
       template: { ...candidate, id, name: rawName },
@@ -255,11 +275,6 @@ export async function applyStarterFlowToCanvas(
       if (!asset) return false
       imported.push(asset)
     }
-    let clip = emptyClipNodeMeta()
-    for (const asset of imported) {
-      const source = clipNodeSourceFromAsset(asset)
-      if (source) clip = appendClipNodeSource(clip, source)
-    }
     runAsSingleUndoStep(`starter-flow-${starterId}-${Date.now()}`, () => {
       const assetHeight = getGenerationNodeFootprintSize('asset').height
       const sourceIds = imported.map((asset, index) => addAssetLibraryNode(
@@ -267,6 +282,17 @@ export async function applyStarterFlowToCanvas(
         { x: position.x, y: position.y + index * assetHeight },
         'shots',
       ))
+      let clip = emptyClipNodeMeta()
+      clip.aspectRatio = '9:16'
+      for (const [index, asset] of imported.entries()) {
+        const source = clipNodeSourceFromAsset(asset)
+        if (source) clip = appendClipNodeSource(clip, {
+          ...source,
+          sourceNodeId: sourceIds[index],
+          durationSeconds: 5,
+          trimEnd: 5,
+        })
+      }
       const firstSource = canvas().nodes.find((node) => node.id === sourceIds[0])
       const clipOrigin = firstSource
         ? resolveRingMenuPlacement(firstSource, 'right', 'clip')

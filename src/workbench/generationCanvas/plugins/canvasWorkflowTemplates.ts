@@ -1,4 +1,5 @@
 import i18n from '../../../i18n'
+import type { ClipNodeMeta } from '../nodes/clipNodeModel'
 import { stripEphemeralNodeViewState } from '../store/canvasGuards'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 
@@ -193,6 +194,20 @@ export function instantiateCanvasWorkflowTemplate(
       position: { x: Math.round(position.x + relativePosition.x), y: Math.round(position.y + relativePosition.y) },
     }
   })
+  // 片段实例 id 不变。复制整组时，来源和已移除项跟连线一起指到新的上游卡。
+  for (const node of nodes) {
+    if (node.kind !== 'clip') continue
+    const clip = node.meta?.clip as ClipNodeMeta | undefined
+    if (!clip || !Array.isArray(clip.clips)) continue
+    for (const part of clip.clips) {
+      if (!part || typeof part !== 'object') continue
+      const upstream = idMap.get(part.sourceNodeId ?? part.id)
+      if (upstream) part.sourceNodeId = upstream
+    }
+    if (Array.isArray(clip.excludedSourceNodeIds)) {
+      clip.excludedSourceNodeIds = clip.excludedSourceNodeIds.map(id => idMap.get(id) ?? id)
+    }
+  }
   const edges = template.edges.flatMap((edge, index) => {
     const source = idMap.get(edge.source)
     const target = idMap.get(edge.target)

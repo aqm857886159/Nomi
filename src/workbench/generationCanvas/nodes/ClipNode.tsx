@@ -5,6 +5,7 @@ import { IconDownload, IconExternalLink, IconScissors } from '@tabler/icons-reac
 import { NOMI_OVERLAY_Z_INDEX, NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { viewedAspect } from '../../timeline/composition'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { invalidateAllProjectAssets } from '../../assets/useAllProjectAssets'
 import AssetPicker from '../../assets/AssetPicker'
@@ -390,7 +391,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
           timeline: task.timeline,
           shownIn: timeline,
           generationNodes: useGenerationCanvasStore.getState().nodes,
-          aspectRatio: '16:9',
+          aspectRatio: viewedAspect(task.timeline),
           projectId,
           resolution: '1080p',
           quality: 'standard',

@@ -349,7 +349,9 @@ export function WorkflowLibraryContent({ projectId, compact = false, showHeader 
     return () => window.removeEventListener(WORKFLOW_LIBRARY_UPDATED_EVENT, refresh)
   }, [refresh])
 
-  const trimmedQuery = query.trim().toLocaleLowerCase()
+  const hasMine = entries.length > 0
+  const showSearchAndFilters = !compact || hasMine
+  const trimmedQuery = showSearchAndFilters ? query.trim().toLocaleLowerCase() : ''
   const visibleEntries = React.useMemo(
     () => searchWorkflowLibrary(entries, { query, filter }),
     [entries, filter, query],
@@ -451,10 +453,8 @@ export function WorkflowLibraryContent({ projectId, compact = false, showHeader 
     />
   )
 
-  const hasMine = entries.length > 0
-  const showSearchAndFilters = !compact || hasMine
   const showSectionHeadings = hasMine
-  const nothingMatched = hasMine && visibleEntries.length === 0 && visibleStarters.length === 0
+  const nothingMatched = showSearchAndFilters && visibleEntries.length === 0 && visibleStarters.length === 0
 
   return (
     <div
