@@ -1,157 +1,274 @@
-// 设计实验室 · 剪辑面 · 片库与素材库悬停出「+」（#509 · 图 01 / 07）
+// 设计实验室 · 剪辑面 · 片库与素材库统一素材格（#509 · ChatCut 实看 2026-12-29 + 剪映对标）
 //
 // 顺序有意义：`labStates.mjs` 按本目录里 `NN-*.tsx` 的文件名排序解析，`editingStates.tsx` 按同样顺序拼接，
 // 对不上当场红。加状态时别打乱文件名的数字前缀。
 import React, { type JSX } from 'react'
 import { TooltipProvider } from '../../../../design'
+import { assetPixelRatio, mediaGridColumnsClass, mediaGridIsPortrait } from '../../../../workbench/adoption/AddToTimelineButton'
 import { AssetGridCell } from '../../../../workbench/assets/AssetLibraryPanelParts'
 import type { AssetRef } from '../../../../workbench/assets/assetTypes'
 import type { GenerationCanvasNode } from '../../../../workbench/generationCanvas/model/generationCanvasTypes'
-import { useGenerationCanvasStore } from '../../../../workbench/generationCanvas/store/generationCanvasStore'
 import { ShotGrid } from '../../../../workbench/preview/PreviewSourcePanel'
 import { workspacePanelFrame } from '../../../../workbench/WorkspacePanelFrame'
 import { cn } from '../../../../utils/cn'
-import { THUMBS, VIDEO } from '../../videoNodeNext/videoNodeNextFixtures'
+import { VIDEO } from '../../videoNodeNext/videoNodeNextFixtures'
 import type { LabState } from '../../labScreen'
 import { NOOP, useLabTimeline } from '../editingLabKit'
 
-const SOURCE = 'designs/preview/2026-12-26-editing/01-选中一镜.png · 07-什么都没选正聊到一半.png · #509'
+const SOURCE = 'peers/ChatCut/素材格/01-鼠标停在一格上.png（实看 2026-12-29）· peers/剪映/播放器和素材格/02-素材格.png · #509'
 
-const PORTRAIT_SHOT_ID = 'lab-source-shot-1'
-const LANDSCAPE_SHOT_ID = 'lab-source-shot-3'
+// 真实长宽一致的样张素材：横图全部 480×270（16:9），竖图 1024×1792（真实竖图）。
+const LANDSCAPE_1 = new URL('../../videoNodeNext/fixtures/seg1.jpg', import.meta.url).href
+const LANDSCAPE_2 = new URL('../../videoNodeNext/fixtures/seg2.jpg', import.meta.url).href
+const LANDSCAPE_3 = new URL('../../videoNodeNext/fixtures/seg3.jpg', import.meta.url).href
+const PORTRAIT_1 = new URL('../../../../../tests/ux/fixtures/hires-detail-1024x1792.png', import.meta.url).href
 
-const LAB_SOURCE_NODES: GenerationCanvasNode[] = [
-  {
-    id: PORTRAIT_SHOT_ID,
+const LANDSCAPE_DIM = { width: 480, height: 270 } as const
+const PORTRAIT_DIM = { width: 1024, height: 1792 } as const
+
+function makeShotNode({
+  id,
+  shotIndex,
+  title,
+  thumb,
+  dim,
+  durationSeconds,
+  x,
+}: {
+  id: string
+  shotIndex?: number
+  title: string
+  thumb: string
+  dim: { width: number; height: number }
+  durationSeconds: number
+  x: number
+}): GenerationCanvasNode {
+  return {
+    id,
     kind: 'video',
     categoryId: 'shots',
-    shotIndex: 1,
-    title: '外面没下雨',
+    ...(shotIndex !== undefined ? { shotIndex } : {}),
+    title,
     prompt: '',
-    position: { x: 0, y: 0 },
+    position: { x, y: 0 },
     status: 'success',
-    meta: { videoWidth: 720, videoHeight: 1280 },
-    result: { id: 'r-1', type: 'video', url: VIDEO, thumbnailUrl: THUMBS[0], durationSeconds: 3.5, createdAt: 1 },
-  },
-  {
-    id: 'lab-source-shot-2',
-    kind: 'video',
-    categoryId: 'shots',
-    shotIndex: 2,
-    title: '可我还是湿的',
-    prompt: '',
-    position: { x: 200, y: 0 },
-    status: 'success',
-    meta: { videoWidth: 720, videoHeight: 1280 },
-    result: { id: 'r-2', type: 'video', url: VIDEO, thumbnailUrl: THUMBS[1], durationSeconds: 4.9, createdAt: 1 },
-  },
-  {
-    id: LANDSCAPE_SHOT_ID,
-    kind: 'video',
-    title: '雨夜便利店门口',
-    prompt: '',
-    position: { x: 0, y: 200 },
-    status: 'success',
-    meta: { videoWidth: 1280, videoHeight: 720 },
-    result: { id: 'r-3', type: 'video', url: VIDEO, thumbnailUrl: THUMBS[2], durationSeconds: 5.17, createdAt: 1 },
-  },
-] as unknown as GenerationCanvasNode[]
-
-const LAB_ASSET_PORTRAIT: AssetRef = {
-  id: 'lab-asset-portrait',
-  kind: 'image',
-  name: '门口背影.png',
-  renderUrl: THUMBS[0]!,
-  thumbUrl: THUMBS[0]!,
-  source: 'project',
-  dimensions: { width: 720, height: 1280 },
-  origin: { source: 'project', projectId: 'lab', relativePath: 'assets/door.png' },
+    meta: { videoWidth: dim.width, videoHeight: dim.height },
+    result: { id: `r-${id}`, type: 'video', url: VIDEO, thumbnailUrl: thumb, durationSeconds, createdAt: 1 },
+  } as unknown as GenerationCanvasNode
 }
 
-const LAB_ASSET_LANDSCAPE: AssetRef = {
-  id: 'lab-asset-landscape',
+const SHOT_LANDSCAPE_A = makeShotNode({ id: 'lab-shot-l1', shotIndex: 1, title: '雨夜便利店门口', thumb: LANDSCAPE_1, dim: LANDSCAPE_DIM, durationSeconds: 3.5, x: 0 })
+const SHOT_LANDSCAPE_B = makeShotNode({ id: 'lab-shot-l2', shotIndex: 2, title: '街角积水倒影', thumb: LANDSCAPE_2, dim: LANDSCAPE_DIM, durationSeconds: 4.9, x: 200 })
+const SHOT_LANDSCAPE_C = makeShotNode({ id: 'lab-shot-l3', shotIndex: 3, title: '收伞推门近景', thumb: LANDSCAPE_3, dim: LANDSCAPE_DIM, durationSeconds: 5.17, x: 400 })
+const SHOT_PORTRAIT_A = makeShotNode({ id: 'lab-shot-p1', shotIndex: 1, title: '外面没下雨', thumb: PORTRAIT_1, dim: PORTRAIT_DIM, durationSeconds: 3.5, x: 0 })
+const SHOT_PORTRAIT_B = makeShotNode({ id: 'lab-shot-p2', shotIndex: 2, title: '可我还是湿的', thumb: PORTRAIT_1, dim: PORTRAIT_DIM, durationSeconds: 4.9, x: 200 })
+const SHOT_PORTRAIT_C = makeShotNode({ id: 'lab-shot-p3', shotIndex: 3, title: '抬头看灯牌', thumb: PORTRAIT_1, dim: PORTRAIT_DIM, durationSeconds: 4.2, x: 400 })
+
+const ASSET_LANDSCAPE_A: AssetRef = {
+  id: 'lab-asset-l1',
   kind: 'video',
   name: '雨夜街口.mp4',
   durationSeconds: 4.83,
   renderUrl: VIDEO,
-  thumbUrl: THUMBS[2]!,
+  thumbUrl: LANDSCAPE_1,
   source: 'project',
-  dimensions: { width: 1280, height: 720 },
+  dimensions: LANDSCAPE_DIM,
   origin: { source: 'project', projectId: 'lab', relativePath: 'assets/street.mp4' },
 }
 
-function SourceShotCell({ hover }: { hover: boolean }): JSX.Element {
+const ASSET_LANDSCAPE_B: AssetRef = {
+  id: 'lab-asset-l2',
+  kind: 'image',
+  name: '店招空镜.jpg',
+  renderUrl: LANDSCAPE_2,
+  thumbUrl: LANDSCAPE_2,
+  source: 'project',
+  dimensions: LANDSCAPE_DIM,
+  origin: { source: 'project', projectId: 'lab', relativePath: 'assets/sign.jpg' },
+}
+
+const ASSET_PORTRAIT_A: AssetRef = {
+  id: 'lab-asset-p1',
+  kind: 'image',
+  name: '门口背影.png',
+  renderUrl: PORTRAIT_1,
+  thumbUrl: PORTRAIT_1,
+  source: 'project',
+  dimensions: PORTRAIT_DIM,
+  origin: { source: 'project', projectId: 'lab', relativePath: 'assets/door.png' },
+}
+
+const ASSET_PORTRAIT_B: AssetRef = {
+  id: 'lab-asset-p2',
+  kind: 'video',
+  name: '竖屏过场.mp4',
+  durationSeconds: 3.2,
+  renderUrl: VIDEO,
+  thumbUrl: PORTRAIT_1,
+  source: 'project',
+  dimensions: PORTRAIT_DIM,
+  origin: { source: 'project', projectId: 'lab', relativePath: 'assets/vertical.mp4' },
+}
+
+const ALL_LANDSCAPE_SHOTS = [SHOT_LANDSCAPE_A, SHOT_LANDSCAPE_B, SHOT_LANDSCAPE_C]
+const ALL_PORTRAIT_SHOTS = [SHOT_PORTRAIT_A, SHOT_PORTRAIT_B, SHOT_PORTRAIT_C]
+const MIXED_SHOTS = [SHOT_LANDSCAPE_A, SHOT_PORTRAIT_B, SHOT_LANDSCAPE_C]
+
+const ALL_LANDSCAPE_ASSETS = [ASSET_LANDSCAPE_A, ASSET_LANDSCAPE_B]
+const ALL_PORTRAIT_ASSETS = [ASSET_PORTRAIT_A, ASSET_PORTRAIT_B]
+const MIXED_ASSETS = [ASSET_LANDSCAPE_A, ASSET_PORTRAIT_A]
+
+function SourceShotStage({
+  nodes,
+  revealNodeId,
+  width = 240,
+}: {
+  nodes: readonly GenerationCanvasNode[]
+  revealNodeId?: string
+  width?: number
+}): JSX.Element {
   useLabTimeline()
-  React.useMemo(() => {
-    useGenerationCanvasStore.setState({ nodes: LAB_SOURCE_NODES, edges: [], selectedNodeIds: [] })
-    return null
-  }, [])
   return (
     <div
       className={cn(workspacePanelFrame, 'overflow-hidden p-1')}
-      style={{ width: 240 }}
+      style={{ width }}
       data-design-lab-stage="editing-source-shot"
     >
-      <ShotGrid revealAddNodeId={hover ? PORTRAIT_SHOT_ID : undefined} />
+      <ShotGrid nodes={nodes} revealAddNodeId={revealNodeId} />
     </div>
   )
 }
 
-function AssetCellStage({ hover }: { hover: boolean }): JSX.Element {
+function AssetGridStage({
+  assets,
+  revealAssetId,
+  width = 240,
+}: {
+  assets: readonly AssetRef[]
+  revealAssetId?: string
+  width?: number
+}): JSX.Element {
+  const portrait = mediaGridIsPortrait(assets.map(assetPixelRatio))
   return (
     <TooltipProvider delayDuration={180} skipDelayDuration={80}>
       <div
-        className={cn(workspacePanelFrame, 'grid grid-cols-2 gap-2.5 p-2.5')}
-        style={{ width: 240 }}
+        className={cn(workspacePanelFrame, 'overflow-hidden p-1')}
+        style={{ width }}
         data-design-lab-stage="editing-asset-cell"
       >
-        <AssetGridCell
-          asset={LAB_ASSET_PORTRAIT}
-          compact
-          showDuration
-          onSelect={NOOP}
-          onAddToTimeline={NOOP}
-        />
-        <AssetGridCell
-          asset={LAB_ASSET_LANDSCAPE}
-          compact
-          showDuration
-          revealAdd={hover}
-          onSelect={NOOP}
-          onAddToTimeline={NOOP}
-        />
+        <div
+          data-asset-grid-aspect={portrait ? '9:16' : '16:9'}
+          className={cn('grid gap-x-2 gap-y-[9px] px-2.5 pb-2.5 pt-1', mediaGridColumnsClass(portrait))}
+        >
+          {assets.map((asset) => (
+            <AssetGridCell
+              key={asset.id}
+              asset={asset}
+              compact
+              gridPortrait={portrait}
+              showDuration
+              revealAdd={revealAssetId === asset.id}
+              onSelect={NOOP}
+              onAddToTimeline={NOOP}
+            />
+          ))}
+        </div>
       </div>
     </TooltipProvider>
+  )
+}
+
+function PairedLibraryStage({
+  shots,
+  assets,
+  revealShotId,
+  revealAssetId,
+}: {
+  shots: readonly GenerationCanvasNode[]
+  assets: readonly AssetRef[]
+  revealShotId?: string
+  revealAssetId?: string
+}): JSX.Element {
+  return (
+    <div className="flex items-start gap-3" data-design-lab-stage="editing-library-paired">
+      <SourceShotStage nodes={shots} revealNodeId={revealShotId} />
+      <AssetGridStage assets={assets} revealAssetId={revealAssetId} />
+    </div>
   )
 }
 
 export const EDITING_LIBRARY_ADD_STATES: readonly LabState[] = [
   {
     id: 'editing-source-shot-idle',
-    name: '片库一格 · 平时（无「加入」，名字占满整行，右下写时长）',
+    name: '片库一格 · 平时（统一格子、原比例居中、右下时长、名字占满整行）',
     source: SOURCE,
     coverage: 'component-only',
-    render: () => <SourceShotCell hover={false} />,
+    render: () => <SourceShotStage nodes={MIXED_SHOTS} />,
   },
   {
     id: 'editing-source-shot-hover',
-    name: '片库一格 · 停上去（画面右下角出圆「+」，时长让开）',
+    name: '片库一格 · 停上去（右上角出 24px 浅圆「+」，右下角时长不动）',
     source: SOURCE,
     coverage: 'component-only',
-    render: () => <SourceShotCell hover />,
+    render: () => <SourceShotStage nodes={MIXED_SHOTS} revealNodeId={SHOT_LANDSCAPE_A.id} />,
   },
   {
     id: 'editing-asset-cell-idle',
-    name: '素材库一格 · 平时（无「加入」，名字与时长照旧）',
+    name: '素材库一格 · 平时（与片库共用格子，统一 16:9、右下时长、名字对齐）',
     source: SOURCE,
     coverage: 'component-only',
-    render: () => <AssetCellStage hover={false} />,
+    render: () => <AssetGridStage assets={MIXED_ASSETS} />,
   },
   {
     id: 'editing-asset-cell-hover',
-    name: '素材库一格 · 停上去（画面右下角出圆「+」）',
+    name: '素材库一格 · 停上去（仅一格停上去，右上角出 24px 浅圆「+」，右下角时长不动）',
     source: SOURCE,
     coverage: 'component-only',
-    render: () => <AssetCellStage hover />,
+    render: () => <AssetGridStage assets={MIXED_ASSETS} revealAssetId={ASSET_LANDSCAPE_A.id} />,
+  },
+  {
+    id: 'editing-library-all-landscape',
+    name: '片库与素材库 · 全横（16:9 同宽同高，各带一格停上去）',
+    source: SOURCE,
+    coverage: 'component-only',
+    span: 2,
+    render: () => (
+      <PairedLibraryStage
+        shots={ALL_LANDSCAPE_SHOTS}
+        assets={ALL_LANDSCAPE_ASSETS}
+        revealShotId={SHOT_LANDSCAPE_A.id}
+        revealAssetId={ASSET_LANDSCAPE_A.id}
+      />
+    ),
+  },
+  {
+    id: 'editing-library-all-portrait',
+    name: '片库与素材库 · 全竖（9:16 同宽同高，各带一格停上去）',
+    source: SOURCE,
+    coverage: 'component-only',
+    span: 2,
+    render: () => (
+      <PairedLibraryStage
+        shots={ALL_PORTRAIT_SHOTS}
+        assets={ALL_PORTRAIT_ASSETS}
+        revealShotId={SHOT_PORTRAIT_A.id}
+        revealAssetId={ASSET_PORTRAIT_B.id}
+      />
+    ),
+  },
+  {
+    id: 'editing-library-mixed',
+    name: '片库与素材库 · 横竖混着（按多数/平局定 16:9，竖图居中整张放、名字行对齐）',
+    source: SOURCE,
+    coverage: 'component-only',
+    span: 2,
+    render: () => (
+      <PairedLibraryStage
+        shots={MIXED_SHOTS}
+        assets={MIXED_ASSETS}
+        revealShotId={SHOT_PORTRAIT_B.id}
+        revealAssetId={ASSET_PORTRAIT_A.id}
+      />
+    ),
   },
 ]

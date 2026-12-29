@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { isAssetGridActivationKey } from './assetLibraryUsage'
 import { AssetGridCell } from './AssetLibraryPanelParts'
+import { assetPixelRatio, mediaGridIsPortrait } from '../adoption/AddToTimelineButton'
 import { TooltipProvider } from '../../design'
 import type { AssetRef } from './assetTypes'
 
@@ -46,7 +47,7 @@ describe('AssetGridCell compact presentation', () => {
     }
   })
 
-  it('shows one filename line and uses known intrinsic ratio for the media frame', () => {
+  it('shows one filename line and renders the image uncropped inside the shared uniform frame', () => {
     const asset: AssetRef = {
       id: 'portrait',
       kind: 'image',
@@ -56,12 +57,27 @@ describe('AssetGridCell compact presentation', () => {
       dimensions: { width: 2, height: 3 },
       origin: { source: 'project', projectId: 'p', relativePath: 'portrait-2x3.png' },
     }
-    const html = renderToStaticMarkup(
+    const landscapeGrid = renderToStaticMarkup(
       React.createElement(TooltipProvider, null,
         React.createElement(AssetGridCell, { asset, compact: true, draggable: false })),
     )
-    expect(html).toContain('portrait-2x3.png')
-    expect(html).toContain('aspect-ratio:0.6666666666666666')
+    expect(landscapeGrid).toContain('portrait-2x3.png')
+    expect(landscapeGrid).toContain('aspect-ratio:16 / 9')
+    expect(landscapeGrid).toContain('object-contain')
+    const portraitGrid = renderToStaticMarkup(
+      React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, { asset, compact: true, gridPortrait: true, draggable: false })),
+    )
+    expect(portraitGrid).toContain('aspect-ratio:9 / 16')
+  })
+
+  it('picks 9:16 only when real pixel ratios are majority portrait; ties and missing dimensions use 16:9', () => {
+    expect(mediaGridIsPortrait([16 / 9, 16 / 9, 9 / 16])).toBe(false)
+    expect(mediaGridIsPortrait([9 / 16, 9 / 16, 16 / 9])).toBe(true)
+    expect(mediaGridIsPortrait([16 / 9, 9 / 16])).toBe(false)
+    expect(mediaGridIsPortrait([undefined, null, 1])).toBe(false)
+    expect(assetPixelRatio({ dimensions: { width: 480, height: 270 } })).toBe(480 / 270)
+    expect(assetPixelRatio({})).toBeUndefined()
   })
 })
 
@@ -89,14 +105,15 @@ describe('Editing project asset preview', () => {
       expect(add).not.toBeNull()
       expect(add!.type).toBe('button')
       expect(add!.textContent?.trim()).toBe('')
+      expect(add!.className).toContain('size-6')
       expect(add!.className).toContain('rounded-full')
+      expect(add!.className).toContain('bg-nomi-paper/90')
       expect(add!.className).toContain('[&>svg]:size-[13px]')
       expect(add!.className).toContain('opacity-0')
-      expect(add!.className).toContain('group-hover/asset:opacity-100')
-      expect(add!.className).toContain('group-focus-within/asset:opacity-100')
-      expect(add!.className).toContain('bottom-[6px]')
-      expect(add!.closest('[data-asset-add-anchor="true"]')?.className).toContain('top-px')
-      expect(add!.closest('[data-reveal-add], .group\\/asset')?.className).toContain('self-start')
+      expect(add!.className).toContain('group-hover/tile:opacity-100')
+      expect(add!.className).toContain('group-focus-within/tile:opacity-100')
+      expect(add!.className).toContain('top-[5px]')
+      expect(add!.className).toContain('right-[5px]')
       expect(add!.getAttribute('aria-label')).toBe('timelineEditor.addNamed:2.png')
       expect(add!.closest('[role="button"],[draggable="true"]')).toBeNull()
       expect(add!.tabIndex).toBe(0)
@@ -219,7 +236,7 @@ describe('素材卡片的镜名和媒体标识', () => {
     expect(html.match(/<svg\b/g)).toHaveLength(1)
   })
 
-  it('横向视频放在网格里时，「+」贴着视频画面右下角（跟画面比例走，不跟被撑高的格子走）', () => {
+  it('横向视频放在统一素材格里时：画面居中不裁、时长常驻右下角、「+」是右上角 24px 浅圆', () => {
     const landscape: AssetRef = {
       id: 'wide-video',
       kind: 'video',
@@ -233,10 +250,12 @@ describe('素材卡片的镜名和媒体标识', () => {
     }
     const html = renderToStaticMarkup(React.createElement(TooltipProvider, null,
       React.createElement(AssetGridCell, { asset: landscape, compact: true, showDuration: true, onSelect: () => undefined, onAddToTimeline: () => undefined })))
-    expect(html).toContain('self-start')
-    expect(html).toContain('data-asset-add-anchor="true"')
-    expect(html).toContain(`aspect-ratio:${1280 / 720}`)
-    expect(html).toContain('bottom-[6px]')
-    expect(html).not.toContain('bottom-[30px]')
+    expect(html).toContain('data-media-frame="true"')
+    expect(html).toContain('aspect-ratio:16 / 9')
+    expect(html).toContain('object-contain')
+    expect(html).toContain('data-media-duration="true"')
+    expect(html).toContain('bottom-[5px] right-[5px]')
+    expect(html).toContain('size-6 rounded-full bg-nomi-paper/90')
+    expect(html).toContain('right-[5px] top-[5px]')
   })
 })

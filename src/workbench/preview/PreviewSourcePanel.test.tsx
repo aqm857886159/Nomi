@@ -55,19 +55,24 @@ describe('片库', () => {
     expect(document.activeElement).toBe(card)
     const addButton = card.parentElement?.querySelector<HTMLButtonElement>('button[data-add-to-timeline]')
     expect(addButton).toBeTruthy()
-    // 平时不画「加入」字按钮；圆的「+」用 corner 档图标，悬停或聚焦才显，同时时长让开。
+    // 平时不画「加入」字按钮；右上角 24px 浅圆「+」悬停或聚焦才显，右下角时长始终不动。
     expect(addButton!.textContent?.trim()).toBe('')
+    expect(addButton!.className).toContain('size-6')
     expect(addButton!.className).toContain('rounded-full')
+    expect(addButton!.className).toContain('bg-nomi-paper/90')
     expect(addButton!.className).toContain('[&>svg]:size-[13px]')
     expect(addButton!.className).toContain('opacity-0')
-    expect(addButton!.className).toContain('group-hover/shot:opacity-100')
-    expect(addButton!.className).toContain('group-focus-within/shot:opacity-100')
+    expect(addButton!.className).toContain('group-hover/tile:opacity-100')
+    expect(addButton!.className).toContain('group-focus-within/tile:opacity-100')
+    expect(addButton!.className).toContain('top-[5px]')
+    expect(addButton!.className).toContain('right-[5px]')
     expect(addButton!.getAttribute('aria-label')).toBe(i18n.t('timelineEditor.addNamed', { name: '第 2 镜' }))
     const duration = card.querySelector<HTMLElement>('[data-shot-duration]')
-    expect(duration?.className).toContain('group-hover/shot:opacity-0')
-    expect(duration?.className).toContain('group-focus-within/shot:opacity-0')
+    expect(duration?.className).toContain('bottom-[5px]')
+    expect(duration?.className).toContain('right-[5px]')
+    expect(duration?.className).not.toContain('opacity-0')
     // 名字占满整行，不再给「加入」留右边空当。
-    const titleSpan = card.lastElementChild as HTMLElement
+    const titleSpan = card.querySelector<HTMLElement>('[data-media-caption="true"]')!
     expect(titleSpan.className).toContain('truncate')
     expect(titleSpan.className).not.toContain('pr-10')
   })
@@ -85,24 +90,22 @@ describe('片库', () => {
     expect(third).toContain(seconds('5.00'))
   })
 
-  it('竖的镜头按竖格排，横的人物图另起一组按横格排；一组里横竖混着就用方格，谁也不裁', async () => {
+  it('整个片库每格同宽同高：多数竖用 9:16、多数横或一样多用 16:9，画面全部居中整张放不裁不拉', async () => {
     const sized = (id: string, width: number, height: number, shotIndex?: number) => ({ ...shots(1)[0], id, categoryId: 'shots', shotIndex, meta: { videoWidth: width, videoHeight: height } }) as unknown as GenerationCanvasNode
     const cells = () => [...document.querySelectorAll<HTMLElement>('[data-shot-cell]')].map((group) => `${group.dataset.shotCell} ${group.childElementCount}`)
     await open(0)
+    // 2 竖 + 1 横 → 整个片库多数竖，两排都统一 9:16。
     await act(async () => useGenerationCanvasStore.setState({ nodes: [sized('one', 480, 832, 1), sized('two', 720, 1280, 2), sized('sheet', 1200, 896)] }))
-    expect(cells()).toEqual(['9:16 2', '4:3 1'])
+    expect(cells()).toEqual(['9:16 2', '9:16 1'])
+    // 1 竖 + 1 横 → 一样多用 16:9，画面居中整张放不裁不拉，时长一直在右下角，「+」在右上角。
     await act(async () => useGenerationCanvasStore.setState({ nodes: [sized('one', 480, 832, 1), sized('two', 1280, 720, 2)] }))
-    expect(cells()).toEqual(['1:1 2'])
+    expect(cells()).toEqual(['16:9 2'])
     expect([...document.querySelectorAll('[data-shot-cell] img')].map((image) => image.className)).toEqual([expect.stringContaining('object-contain'), expect.stringContaining('object-contain')])
-    // 横竖混排时每一格的「+」都贴着画面本身右下角，停上去时画面里的时长让开。
     for (const card of cards()) {
-      const cell = card.parentElement as HTMLElement
-      expect(cell.className).toContain('self-start')
-      const anchor = cell.querySelector<HTMLElement>('[data-shot-add-anchor="true"]')
-      expect(anchor?.className).toContain('top-0')
-      expect(anchor?.style.aspectRatio).toBe('1 / 1')
-      expect(anchor?.querySelector('button[data-add-to-timeline]')?.className).toContain('bottom-[5px]')
-      expect(card.querySelector<HTMLElement>('[data-shot-duration]')?.className).toContain('group-hover/shot:opacity-0')
+      const tile = card.parentElement as HTMLElement
+      expect(tile.querySelector<HTMLElement>('[data-media-frame="true"]')?.style.aspectRatio).toBe('16 / 9')
+      expect(tile.querySelector('button[data-add-to-timeline]')?.className).toContain('top-[5px]')
+      expect(card.querySelector<HTMLElement>('[data-shot-duration]')?.className).not.toContain('opacity-0')
     }
   })
 

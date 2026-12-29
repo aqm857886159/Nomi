@@ -6706,6 +6706,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/editing/states/06-editing-library-add.tsx",
+      "reason": "设计实验室：剪辑页片库与素材库样张状态集（对标 ChatCut 2026-12-29 与剪映素材格），不进产物"
+    },
+    {
       "path": "src/devlab/designLab/emptyNodeRatios/emptyNodeRatiosLabKit.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },

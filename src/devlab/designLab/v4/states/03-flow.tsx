@@ -206,7 +206,7 @@ function PanelInlineErrorBanner(): JSX.Element {
 const EDITING_SOURCE = 'designs/preview/2026-12-26-editing/07-什么都没选正聊到一半.png · 06-选着镜09说完话.png · #509'
 const EDITING_FLOW_HANDLERS = { onUndoTool: () => undefined, onErrorAction: () => undefined }
 
-function useEditingReceiptFlow(variant: 'done' | 'open' | 'undone' | 'failed'): readonly V4FlowItem[] {
+function useEditingReceiptFlow({ undone = false, failed = false }: { undone?: boolean; failed?: boolean }): readonly V4FlowItem[] {
   const { t, i18n } = useTranslation()
   const en = i18n.language === 'en'
   const details = en
@@ -225,7 +225,7 @@ function useEditingReceiptFlow(variant: 'done' | 'open' | 'undone' | 'failed'): 
     ? 'Trimmed 1 second off the end and closed the gap. Lowered the rain inside this shot.'
     : '结尾剪掉 1 秒，后面跟着往前挪。雨声在这镜自己的声音里，压低了些。'
 
-  if (variant === 'failed') {
+  if (failed) {
     const partialLine = en
       ? 'Extended “Shot 09” by 0.50s of the 2.00s asked: blocked by “Shot 10”'
       : '「镜 09」要拉长 2.00 秒，只拉了 0.50 秒：碰到「镜 10」了'
@@ -276,12 +276,12 @@ function useEditingReceiptFlow(variant: 'done' | 'open' | 'undone' | 'failed'): 
         action: 'timeline',
         label: t('agentResident.toolTimelineWrite'),
         status: 'output-available',
-        toolCallId: `lab-${variant}`,
+        toolCallId: undone ? 'lab-undone' : 'lab-done',
         ownRow: true,
         changes: 3,
         output: details,
         expanded: true,
-        ...(variant === 'undone'
+        ...(undone
           ? { undone: true, trailing: t('agentPanelV4.receiptUndone') }
           : { undoable: true, jumpable: true }),
       },
@@ -290,16 +290,24 @@ function useEditingReceiptFlow(variant: 'done' | 'open' | 'undone' | 'failed'): 
   ]
 }
 
-function EditingReceiptPanel({ variant }: { variant: 'done' | 'open' | 'undone' | 'failed' }): JSX.Element {
+function EditingReceiptPanel({
+  openDetails = false,
+  undone = false,
+  failed = false,
+}: {
+  openDetails?: boolean
+  undone?: boolean
+  failed?: boolean
+}): JSX.Element {
   const { t } = useTranslation()
-  const flow = useEditingReceiptFlow(variant)
+  const flow = useEditingReceiptFlow({ undone, failed })
   const draft = React.useMemo(() => fixedEditorOwner(''), [])
   const hostRef = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
-    if (variant !== 'open') return
+    if (!openDetails) return
     const toggle = hostRef.current?.querySelector<HTMLButtonElement>('[data-v4-changes-details-toggle="true"]')
     if (toggle && toggle.getAttribute('aria-expanded') === 'false') toggle.click()
-  }, [variant])
+  }, [openDetails])
   return (
     <div ref={hostRef} data-design-lab-stage="editing-receipt">
       <AgentPanelV4Panel
@@ -320,9 +328,9 @@ function EditingReceiptPanel({ variant }: { variant: 'done' | 'open' | 'undone' 
   )
 }
 
-function EditingComposerPanel({ state }: { state: 'idle' | 'focused' | 'typing' }): JSX.Element {
+function EditingComposerPanel({ focused = false, typing = false }: { focused?: boolean; typing?: boolean }): JSX.Element {
   const { t, i18n } = useTranslation()
-  const draftText = state === 'typing'
+  const draftText = typing
     ? (i18n.language === 'en' ? 'Trim 1s off the end and lower rain volume' : '结尾剪掉 1 秒，雨声压低一点')
     : ''
   const draft = React.useMemo(() => fixedEditorOwner(draftText), [draftText])
@@ -334,7 +342,7 @@ function EditingComposerPanel({ state }: { state: 'idle' | 'focused' | 'typing' 
       slotHandlers={V4_LAB_SLOT_HANDLERS}
       onHistory={() => undefined}
       composer={{
-        focused: state === 'focused' || state === 'typing',
+        focused: focused || typing,
         draft,
         onAddFile: () => undefined,
         onAddReference: () => undefined,
@@ -354,49 +362,49 @@ export const V4_FLOW_STATES: readonly LabState[] = [
     name: '剪辑页助手 · 改完（一句人话 + 撤销这 3 处 + 看改了哪）',
     source: EDITING_SOURCE,
     coverage: 'component-only',
-    render: () => <EditingReceiptPanel variant="done" />,
+    render: () => <EditingReceiptPanel />,
   },
   {
     id: 'editing-receipt-details-open',
     name: '剪辑页助手 · 点开清单（看改了哪展开，正常宽度换行）',
     source: EDITING_SOURCE,
     coverage: 'component-only',
-    render: () => <EditingReceiptPanel variant="open" />,
+    render: () => <EditingReceiptPanel openDetails />,
   },
   {
     id: 'editing-receipt-undone',
     name: '剪辑页助手 · 已撤回（撤回后这一行变成已撤销）',
     source: EDITING_SOURCE,
     coverage: 'component-only',
-    render: () => <EditingReceiptPanel variant="undone" />,
+    render: () => <EditingReceiptPanel undone />,
   },
   {
     id: 'editing-receipt-failed',
     name: '剪辑页助手 · 没做成（失败与只做一半直接看得见，不印调整时间线）',
     source: EDITING_SOURCE,
     coverage: 'component-only',
-    render: () => <EditingReceiptPanel variant="failed" />,
+    render: () => <EditingReceiptPanel failed />,
   },
   {
     id: 'editing-composer-idle',
     name: '剪辑页输入框 · 平时（小人在左，提示语一行）',
     source: EDITING_SOURCE,
     coverage: 'component-only',
-    render: () => <EditingComposerPanel state="idle" />,
+    render: () => <EditingComposerPanel />,
   },
   {
     id: 'editing-composer-focused',
     name: '剪辑页输入框 · 点进去（小人让开，字从最左边起）',
     source: EDITING_SOURCE,
     coverage: 'component-only',
-    render: () => <EditingComposerPanel state="focused" />,
+    render: () => <EditingComposerPanel focused />,
   },
   {
     id: 'editing-composer-typing',
     name: '剪辑页输入框 · 写着字（小人一直让着，字从最左边写）',
     source: EDITING_SOURCE,
     coverage: 'component-only',
-    render: () => <EditingComposerPanel state="typing" />,
+    render: () => <EditingComposerPanel typing />,
   },
   {
     id: 'v4-panel-tidying',

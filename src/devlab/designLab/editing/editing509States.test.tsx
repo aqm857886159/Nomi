@@ -34,25 +34,40 @@ function renderLabState(states: readonly { id: string; render: () => React.React
 }
 
 describe('#509 样张真组件回归', () => {
-  it('素材库停上去样张一次只高亮一格，且横向视频的「+」贴着视频画面右下角而不是被撑高的网格底边', () => {
+  it('素材库停上去样张一次只高亮一格：右上角 24px 浅圆「+」，右下角时长不动', () => {
     renderLabState(EDITING_LIBRARY_ADD_STATES, 'editing-asset-cell-hover')
 
     const revealed = host.querySelectorAll('[data-reveal-add="true"]')
     expect(revealed).toHaveLength(1)
 
     const hoveredCell = revealed[0] as HTMLElement
-    expect(hoveredCell.className).toContain('self-start')
-    const anchor = hoveredCell.querySelector<HTMLElement>('[data-asset-add-anchor="true"]')
-    expect(anchor).not.toBeNull()
-    expect(anchor!.className).toContain('top-px')
-    // 横向视频 1280x720 的画面比例挂在贴角锚点上，不跟外层格子高度走。
-    expect(anchor!.style.aspectRatio).toBe(String(1280 / 720))
-
-    const addButton = anchor!.querySelector<HTMLButtonElement>('button[data-add-to-timeline]')
+    const addButton = hoveredCell.querySelector<HTMLButtonElement>('button[data-add-to-timeline]')
     expect(addButton).not.toBeNull()
-    expect(addButton!.className).toContain('bottom-[6px]')
-    expect(addButton!.className).toContain('right-[6px]')
-    expect(addButton!.className).not.toContain('bottom-[30px]')
+    expect(addButton!.className).toContain('size-6')
+    expect(addButton!.className).toContain('top-[5px]')
+    expect(addButton!.className).toContain('right-[5px]')
+    expect(addButton!.className).toContain('bg-nomi-paper/90')
+
+    const duration = hoveredCell.querySelector<HTMLElement>('[data-media-duration="true"]')
+    expect(duration).not.toBeNull()
+    expect(duration!.className).toContain('bottom-[5px]')
+    expect(duration!.className).toContain('right-[5px]')
+    expect(duration!.className).not.toContain('opacity-0')
+  })
+
+  it('全横、全竖、横竖混着三格样张按多数真实长宽统一格子，并排名字行结构一致', () => {
+    renderLabState(EDITING_LIBRARY_ADD_STATES, 'editing-library-all-landscape')
+    expect([...host.querySelectorAll<HTMLElement>('[data-media-frame="true"]')].every((frame) => frame.dataset.mediaAspect === '16:9')).toBe(true)
+    expect(host.querySelectorAll('[data-reveal-add="true"]')).toHaveLength(2)
+
+    renderLabState(EDITING_LIBRARY_ADD_STATES, 'editing-library-all-portrait')
+    expect([...host.querySelectorAll<HTMLElement>('[data-media-frame="true"]')].every((frame) => frame.dataset.mediaAspect === '9:16')).toBe(true)
+    expect(host.querySelectorAll('[data-reveal-add="true"]')).toHaveLength(2)
+
+    renderLabState(EDITING_LIBRARY_ADD_STATES, 'editing-library-mixed')
+    expect([...host.querySelectorAll<HTMLElement>('[data-media-frame="true"]')].every((frame) => frame.dataset.mediaAspect === '16:9')).toBe(true)
+    expect([...host.querySelectorAll<HTMLImageElement>('[data-media-frame="true"] img')].every((img) => img.className.includes('object-contain'))).toBe(true)
+    expect(host.querySelectorAll('[data-reveal-add="true"]')).toHaveLength(2)
   })
 
   it('剪辑页输入框平时和点进去都显示提示语，点进去小人让开、写字后提示语消失', () => {
@@ -82,6 +97,10 @@ describe('#509 样张真组件回归', () => {
     const askFilm = i18n.t('timelinePreview.rightCard.askFilm')
     let value = ''
     const listeners = new Set<() => void>()
+    const setDraft = (next: string) => {
+      value = next
+      listeners.forEach((listener) => listener())
+    }
     const draft: NomiEditorOwner<string> = {
       id: 'live-editing-composer',
       subscribe: (listener) => {
@@ -89,10 +108,7 @@ describe('#509 样张真组件回归', () => {
         return () => listeners.delete(listener)
       },
       getSnapshot: () => value,
-      write: (next) => {
-        value = next
-        listeners.forEach((listener) => listener())
-      },
+      write: (next) => setDraft(next),
     }
     act(() => {
       root.render(
@@ -119,11 +135,11 @@ describe('#509 样张真组件回归', () => {
     expect(placeholder()).toBe(askFilm)
 
     // 打第一个字：提示语消失。
-    act(() => { draft.write('把') })
+    act(() => { setDraft('把') })
     expect(placeholder()).toBeUndefined()
 
     // 删空且仍聚焦：提示语回来，小人继续让着。
-    act(() => { draft.write('') })
+    act(() => { setDraft('') })
     expect(placeholder()).toBe(askFilm)
     expect(host.querySelector('[data-v4-composer-face="true"]')).toBeNull()
 

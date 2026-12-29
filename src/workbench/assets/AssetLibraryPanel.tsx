@@ -32,6 +32,7 @@ import { notify } from '../../ui/notificationPolicy'
 import { FeedbackButton } from '../../ui/community/FeedbackButton'
 import { rejectionOf, reportMediaImport, unsupportedKindRejection, type AssetImportRejectionReport } from './assetImportRejection'
 import {
+  AssetCompactGrid,
   AssetGridCell,
   AssetLibraryEmptyState,
   FolderGridCell,
@@ -472,13 +473,14 @@ export function AssetLibraryContent({
     }
   }, [closeIfCurrent, projectId, reportDeletion, present, report, t])
 
-  const renderAssetCell = (asset: AssetRef, isCompact = false): JSX.Element => (
+  const renderAssetCell = (asset: AssetRef, isCompact = false, gridPortrait = false): JSX.Element => (
     <AssetGridCell
       key={asset.id}
       asset={asset}
       showDuration={usageContext === 'timeline'}
       caption={captionFor(asset)}
       compact={isCompact}
+      gridPortrait={isCompact ? gridPortrait : false}
       selectable={projectSelectionEnabled}
       selected={selectedIds.has(asset.id)}
       dragHint={assetBelongsToProject(asset, projectId) ? assetDragHint : t('assetLibrary.externalAssetHint')}
@@ -494,9 +496,7 @@ export function AssetLibraryContent({
   // In the editing sidebar the new clips also precede any existing folders.
   const aboveFolders = compact && visibleFolders.length ? importedCount : 0
   const compactGrid = (items: readonly AssetRef[]) => (
-    <div style={{ columnCount: 3, columnGap: '10px' }}>
-      {items.map((asset) => renderAssetCell(asset, true))}
-    </div>
+    <AssetCompactGrid items={items} allItems={scopedAssets} renderItem={(asset, portrait) => renderAssetCell(asset, true, portrait)} />
   )
 
   return (

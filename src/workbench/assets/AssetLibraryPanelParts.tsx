@@ -7,10 +7,11 @@ import type { AssetCaption } from './assetShotNames'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { DesignEmptyState, ICON_TIERS, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton } from '../../design'
-import { AddToTimelineButton } from '../adoption/AddToTimelineButton'
+import { assetPixelRatio, MediaLibraryTile, mediaGridColumnsClass, mediaGridIsPortrait } from '../adoption/AddToTimelineButton'
+import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
 import { AssetThumb } from './AssetTile'
-import { assetAspectRatio, type AssetKind, type AssetRef } from './assetTypes'
+import type { AssetKind, AssetRef } from './assetTypes'
 import { isAssetGridActivationKey, type AssetGridActivationEvent, type AssetLibrarySourceFilter } from './assetLibraryUsage'
 import { ASSET_KIND_FILTER_VALUES, FILTER_OPTIONS, type FilterValue } from './assetLibraryPanelFilters'
 import { ASSET_PROVENANCE_OPTIONS, type AssetProvenance } from './assetProvenance'
@@ -44,14 +45,15 @@ function AssetTileCaption({ asset, caption, showDuration }: {
   )
 }
 
-function AssetKindBadge({ kind, compact = false, iconOnly = false }: { kind: AssetKind; compact?: boolean; iconOnly?: boolean }): JSX.Element | null {
+function AssetKindBadge({ kind, compact = false, iconOnly = false, inline = false }: { kind: AssetKind; compact?: boolean; iconOnly?: boolean; inline?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
   if (kind === 'video') return null // AssetThumb 已有播放三角。
   const Icon = KIND_ICON[kind]
   return (
     <span
       className={cn(
-        'absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full',
+        !inline && 'absolute left-1.5 top-1.5',
+        'inline-flex items-center gap-1 rounded-full',
         'bg-nomi-ink text-nomi-paper shadow-nomi-sm',
         compact ? 'px-1.5 py-0.5 text-micro leading-none' : 'px-2 py-0.5 text-micro leading-none',
       )}
@@ -293,45 +295,14 @@ export function NewFolderInput({
   )
 }
 
-function AssetAddOverlay({
-  asset,
-  compact,
-  mediaAspectRatio,
-  displayName,
-  onAdd,
-}: {
-  asset: AssetRef
-  compact: boolean
-  mediaAspectRatio: number | undefined
-  displayName: string
-  onAdd: () => void
-}): JSX.Element {
-  const fallbackHeight = asset.kind === 'video'
-    ? 'h-[96px] min-h-[86px]'
-    : asset.kind !== 'image'
-      ? 'h-[92px]'
-      : 'bottom-[25px]'
+function assetDurationBadge(asset: AssetRef, showDuration: boolean): JSX.Element | undefined {
+  if (!showDuration || (asset.kind !== 'audio' && asset.kind !== 'video')) return undefined
+  const seconds = asset.durationSeconds
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return undefined
   return (
-    <div
-      data-asset-add-anchor="true"
-      className={cn(
-        'pointer-events-none absolute',
-        compact ? cn('inset-x-px top-px min-h-9', !mediaAspectRatio && fallbackHeight) : 'inset-x-0 top-0 aspect-square',
-      )}
-      style={compact && mediaAspectRatio ? { aspectRatio: mediaAspectRatio } : undefined}
-    >
-      <AddToTimelineButton
-        className={cn(
-          'pointer-events-auto absolute right-[6px] z-[2]',
-          compact ? 'bottom-[6px]' : 'bottom-[28px]',
-          'opacity-0 transition-opacity duration-nomi-fast',
-          'group-hover/asset:opacity-100 group-focus-within/asset:opacity-100 focus-visible:opacity-100',
-          'group-data-[reveal-add=true]/asset:opacity-100',
-        )}
-        name={displayName}
-        onAdd={onAdd}
-      />
-    </div>
+    <time title={timelineTimecodePrecise(seconds, 1)} dateTime={`PT${seconds}S`}>
+      {timelineTimecodePrecise(seconds, 1, seconds >= 1)}
+    </time>
   )
 }
 
@@ -340,6 +311,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   caption,
   showDuration = false,
   compact = false,
+  gridPortrait = false,
   selected = false,
   selectable = false,
   draggable = true,
@@ -356,6 +328,8 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   caption?: AssetCaption
   showDuration?: boolean
   compact?: boolean
+  /** 整个素材库按多数真实像素长宽算出的格子形状（false = 16:9，true = 9:16）。 */
+  gridPortrait?: boolean
   selected?: boolean
   selectable?: boolean
   draggable?: boolean
@@ -366,9 +340,9 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   onDragStartAsset?: (asset: AssetRef, event: React.DragEvent<HTMLDivElement>) => void
   /** 双击放大预览（#52）；缺省则不响应双击。 */
   onPreview?: (asset: AssetRef) => void
-  /** 剪辑页点卡片预览，悬停或键盘走到时右下角出圆「+」接到片尾。 */
+  /** 剪辑页点卡片预览，悬停或键盘走到时右上角出浅色圆「+」接到片尾。 */
   onAddToTimeline?: (asset: AssetRef) => void
-  /** 设计实验室取景用：固定露出右下角「+」。 */
+  /** 设计实验室取景用：固定露出右上角「+」。 */
   revealAdd?: boolean
   /** 结果级删除；只删这一张/这一段，不删除承载它的画布节点。 */
   onDelete?: (asset: AssetRef) => void
@@ -376,9 +350,10 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   const { t } = useTranslation()
   const displayName = caption?.full ?? asset.name
   const thumb = caption ? { ...asset, name: displayName } : asset
-  const captionLine = <AssetTileCaption asset={asset} caption={caption} showDuration={compact && showDuration} />
+  const captionLine = <AssetTileCaption asset={asset} caption={caption} showDuration={false} />
+  const durationBadge = compact ? assetDurationBadge(asset, showDuration) : undefined
   const warning = useImportNotice(asset.renderUrl)
-  const notice = warning && <IconAlertTriangle role="img" aria-label={warning} className="absolute left-1.5 top-1.5 rounded-nomi-sm bg-nomi-paper text-nomi-warning-ink" {...ICON_TIERS.tool} />
+  const notice = warning && <IconAlertTriangle role="img" aria-label={warning} className={cn(!compact && 'absolute left-1.5 top-1.5', 'rounded-nomi-sm bg-nomi-paper text-nomi-warning-ink')} {...ICON_TIERS.tool} />
   const canDrag = draggable && asset.kind !== 'model3d'
   const handleDragStart = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
     if (!canDrag || !onDragStartAsset) {
@@ -407,9 +382,9 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   const dragHint = dragHintProp ?? (canDrag
     ? asset.kind === 'audio' ? t('assetLibrary.dragAudio') : t('assetLibrary.dragCanvas')
     : asset.kind === 'model3d' ? t('assetLibrary.previewModel3d') : t('assetLibrary.selectableProjectAsset'))
-  const mediaAspectRatio = assetAspectRatio(asset)
   const checkClassName = cn(
-    'absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-pill border shadow-nomi-sm',
+    !compact && 'absolute right-1.5 top-1.5',
+    'grid size-5 place-items-center rounded-pill border shadow-nomi-sm',
     selected
       ? 'border-nomi-ink bg-nomi-ink text-nomi-paper'
       : 'border-nomi-line bg-nomi-paper/85 text-transparent group-hover:text-nomi-ink-40',
@@ -439,7 +414,8 @@ export const AssetGridCell = React.memo(function AssetGridCell({
     <button
       type="button"
       className={cn(
-        'absolute right-1.5 top-1.5 z-[2] grid size-6 place-items-center rounded-nomi-sm border border-workbench-danger/20',
+        !compact && 'absolute right-1.5 top-1.5',
+        'z-[2] grid size-6 place-items-center rounded-nomi-sm border border-workbench-danger/20',
         'bg-nomi-paper text-workbench-danger shadow-nomi-sm opacity-0 transition-[opacity,background] duration-nomi-fast ease-nomi-fast',
         'hover:bg-workbench-danger-soft focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-workbench-danger/25',
         'group-hover:opacity-100',
@@ -470,92 +446,84 @@ export const AssetGridCell = React.memo(function AssetGridCell({
       onKeyDown: handleKeyDown,
     } : {}),
   }
-  const cell = (
+  const cursorClass = canDrag ? 'cursor-grab active:cursor-grabbing' : onPreview || selectable ? 'cursor-pointer' : 'cursor-default'
+  if (compact) {
+    const compactMedia = asset.kind === 'image' ? (
+      <NomiImage className="block size-full object-contain" thumbnailSrc={asset.thumbUrl} src={asset.renderUrl} alt={displayName} />
+    ) : asset.kind === 'video' ? (
+      <div className="relative size-full"><AssetThumb asset={thumb} fit="contain" /></div>
+    ) : (
+      <AssetThumb asset={thumb} fit="contain" />
+    )
+    return (
+      <MediaLibraryTile
+        portrait={gridPortrait}
+        active={selected}
+        revealAdd={revealAdd}
+        media={compactMedia}
+        topLeft={notice ?? <AssetKindBadge kind={asset.kind} compact iconOnly={!!onAddToTimeline} inline />}
+        topRight={!onAddToTimeline ? (check ?? deleteButton) : undefined}
+        duration={durationBadge}
+        caption={captionLine}
+        captionTitle={displayName}
+        addToTimeline={onAddToTimeline ? { name: displayName, onAdd: () => onAddToTimeline(asset) } : undefined}
+        surface={(content) => (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div {...interaction} className={cn('group block w-full min-w-0 text-left', cursorClass)}>
+                {content}
+              </div>
+            </TooltipTrigger>
+            <TooltipContent side="top">{`${displayName} · ${warning || dragHint}`}</TooltipContent>
+          </Tooltip>
+        )}
+      />
+    )
+  }
+  return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {compact ? (
-          <div
-            {...interaction}
-            className={cn(
-              'group relative w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper align-top',
-              onAddToTimeline ? 'block' : 'mb-2.5 inline-block',
-              'shadow-nomi-sm transition-[border-color,box-shadow,transform] duration-nomi-fast ease-nomi-fast',
-              'hover:border-nomi-ink-20 hover:shadow-nomi-md',
-              canDrag ? 'cursor-grab active:cursor-grabbing' : onPreview || selectable ? 'cursor-pointer' : 'cursor-default',
-              selected && 'shadow-nomi-md',
-            )}
-            style={onAddToTimeline ? undefined : { breakInside: 'avoid' }}
-          >
-            <div
-              className={cn(
-                'relative overflow-hidden bg-nomi-ink-05',
-                onAddToTimeline && 'min-h-9',
-                asset.kind === 'video' && !mediaAspectRatio && 'h-[96px] min-h-[86px]',
-              )}
-              style={mediaAspectRatio ? { aspectRatio: mediaAspectRatio } : undefined}
-            >
-              {asset.kind === 'image' ? (
-                <NomiImage
-                  className={cn('block w-full object-contain', mediaAspectRatio ? 'h-full' : 'h-auto')}
-                  thumbnailSrc={asset.thumbUrl}
-                  src={asset.renderUrl}
-                  alt={displayName}
-                />
-              ) : asset.kind === 'video' ? (
-                <div className="relative h-full w-full">
-                  <AssetThumb asset={thumb} />
-                </div>
-              ) : (
-                <div className="flex h-[92px] items-center justify-center bg-nomi-ink-05">
-                  <AssetThumb asset={thumb} />
-                </div>
-              )}
-              {notice ?? <AssetKindBadge kind={asset.kind} compact iconOnly={!!onAddToTimeline} />}
-              {check}
-              {deleteButton}
-            </div>
-            <div className="flex h-6 min-w-0 items-center px-1.5 text-micro text-nomi-ink-60" title={displayName}>
-              <span className="min-w-0 flex-1 truncate">{captionLine}</span>
-            </div>
-          </div>
-        ) : (
-          <div
-            {...interaction}
-            className={cn(
-              'group relative flex aspect-square items-center justify-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05',
-              canDrag ? 'cursor-grab active:cursor-grabbing' : onPreview || selectable ? 'cursor-pointer' : 'cursor-default',
-            )}
-          >
-            <AssetThumb asset={thumb} />
-            {notice ?? <AssetKindBadge kind={asset.kind} />}
-            {check}
-            {deleteButton}
-            <span className="absolute bottom-0 left-0 right-0 truncate bg-gradient-to-t from-[oklch(0_0_0/0.6)] to-transparent px-1.5 pb-1 pt-2.5 text-micro text-nomi-paper">
-              {captionLine}
-            </span>
-          </div>
-        )}
+        <div
+          {...interaction}
+          className={cn(
+            'group relative flex aspect-square items-center justify-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05',
+            cursorClass,
+          )}
+        >
+          <AssetThumb asset={thumb} />
+          {notice ?? <AssetKindBadge kind={asset.kind} />}
+          {check}
+          {deleteButton}
+          <span className="absolute bottom-0 left-0 right-0 truncate bg-gradient-to-t from-[oklch(0_0_0/0.6)] to-transparent px-1.5 pb-1 pt-2.5 text-micro text-nomi-paper">
+            {captionLine}
+          </span>
+        </div>
       </TooltipTrigger>
       <TooltipContent side="top">{`${displayName} · ${warning || dragHint}`}</TooltipContent>
     </Tooltip>
   )
-  if (!onAddToTimeline) return cell
+})
+
+/** 剪辑侧栏素材库统一网格：同库每格同宽同高，按多数真实像素长宽定 16:9 / 9:16。 */
+export function AssetCompactGrid({
+  items,
+  allItems = items,
+  renderItem,
+}: {
+  items: readonly AssetRef[]
+  allItems?: readonly AssetRef[]
+  renderItem: (asset: AssetRef, gridPortrait: boolean) => JSX.Element
+}): JSX.Element {
+  const portrait = React.useMemo(() => mediaGridIsPortrait(allItems.map(assetPixelRatio)), [allItems])
   return (
     <div
-      className={cn('group/asset relative inline-block w-full self-start break-inside-avoid align-top', compact && 'mb-2.5')}
-      data-reveal-add={revealAdd ? 'true' : undefined}
+      data-asset-grid-aspect={portrait ? '9:16' : '16:9'}
+      className={cn('grid gap-x-2 gap-y-[9px]', mediaGridColumnsClass(portrait))}
     >
-      {cell}
-      <AssetAddOverlay
-        asset={asset}
-        compact={compact}
-        mediaAspectRatio={mediaAspectRatio}
-        displayName={displayName}
-        onAdd={() => onAddToTimeline(asset)}
-      />
+      {items.map((asset) => renderItem(asset, portrait))}
     </div>
   )
-})
+}
 
 export function AssetLibraryEmptyState({
   sourceEmpty,
