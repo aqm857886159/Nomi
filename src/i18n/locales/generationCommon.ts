@@ -871,7 +871,17 @@ export const zhGenerationCommon = {
     },
   },
   spend: {
-    resend: { title: { image: '再发一次这张图片？', video: '再发一次这段视频？', other: '再发一次？' }, unknown: '上一次没等到结果，可能扣费。\n再发一次可能会再扣一次钱。', unretrieved: '上一次已经提交，只是没取回来。先取消，再点「重新取回」就行。\n再发一次可能会再扣一次钱。', waiting: '上一次还没结束。\n再发一次可能会再扣一次钱。' },
+    resend: {
+      title: { image: '再发一次这张图片？', video: '再发一次这段视频？', other: '再发一次？' },
+      unknown: '上一次没等到结果，可能扣费。\n再发一次可能会再扣一次钱。',
+      unretrieved: '上一次已经提交，只是没取回来。先取消，再点「重新取回」就行。\n再发一次可能会再扣一次钱。',
+      waiting: '上一次还没结束。\n再发一次可能会再扣一次钱。',
+      deletedNode: {
+        title: '确认已核对服务商后台？',
+        message: '原画布卡片已删除，无法再次发送。\n仅在服务商后台确认上一笔未受理后继续：确认后将关闭这条未确认记录并释放占用，不会向服务商发送新请求。',
+        confirm: '已核对未受理，放弃记录',
+      },
+    },
     agentNotice: '经 AI 助手驱动 · 需你确认生成',
     madeWithProvider: '{{model}}（{{provider}}）',
     cardFailed: '确认卡没显示出来，这次没有生成。再点一次试试。',
@@ -1839,6 +1849,7 @@ export const zhGenerationCommon = {
     },
     description: {
       submissionUnknown: '请先核对结果。',
+      submissionUnknownNodeDeleted: '原画布卡片已删除，无法再次发送。请先到服务商后台核对上一笔是否已被受理；确认未受理后可放弃这条记录（不会发送新请求）。',
       outputRetrievalFailed: '服务商已经做完，只是下载回项目这一步没成。再取一次只会重新下载，不会重新生成。',
       approvalRequired: '请核对当前制作范围；批准前不会继续调用模型。',
       directionGate: '方向定了才会拟分镜。这一步不调用模型。',
@@ -1887,6 +1898,7 @@ export const zhGenerationCommon = {
       'open-gate': '核对并确认',
       reconcile: '查看安全暂停详情',
       'release-unknown': '再发一次',
+      'abandon-unknown': '放弃记录',
       'review-rough-cut': '审看粗剪',
       'open-export': '进入导出',
       'resume-run': '从断点继续',
@@ -3076,7 +3088,17 @@ export const enGenerationCommon = {
     },
   },
   spend: {
-    resend: { title: { image: 'Send this image again?', video: 'Send this video again?', other: 'Send it again?' }, unknown: 'No reply. You may have been charged.\nSending it again may charge you again.', unretrieved: 'The last one was submitted but not retrieved. Cancel, then use "Retrieve again".\nSending it again may charge you again.', waiting: 'The last request has not finished.\nSending it again may charge you again.' },
+    resend: {
+      title: { image: 'Send this image again?', video: 'Send this video again?', other: 'Send it again?' },
+      unknown: 'No reply. You may have been charged.\nSending it again may charge you again.',
+      unretrieved: 'The last one was submitted but not retrieved. Cancel, then use "Retrieve again".\nSending it again may charge you again.',
+      waiting: 'The last request has not finished.\nSending it again may charge you again.',
+      deletedNode: {
+        title: 'Confirmed on provider dashboard?',
+        message: 'The canvas card was deleted and cannot be sent again.\nContinue only after confirming on your provider dashboard that the previous request was not accepted: confirming closes this unconfirmed record, releases its hold, and sends no new request.',
+        confirm: 'Verified not accepted, dismiss',
+      },
+    },
     agentNotice: 'Started by an AI assistant · Your approval is required before generating',
     madeWithProvider: '{{model}} ({{provider}})',
     cardFailed: 'The confirmation card could not be shown, so nothing was generated. Try again.',
@@ -4010,6 +4032,7 @@ export const enGenerationCommon = {
     },
     description: {
       submissionUnknown: 'Check the result first.',
+      submissionUnknownNodeDeleted: 'The canvas card was deleted and cannot be sent again. Check your provider dashboard first, then dismiss (sends no new request).',
       outputRetrievalFailed: 'The provider finished this shot; downloading it into your project failed. Retrieving again only downloads it once more — it does not generate again.',
       approvalRequired: 'Review the production scope. No model will run before approval.',
       directionGate: 'The storyboard is drafted only after the direction is set. This step calls no model.',
@@ -4057,6 +4080,7 @@ export const enGenerationCommon = {
       'open-gate': 'Review and approve',
       reconcile: 'View safe-pause details',
       'release-unknown': 'Send again',
+      'abandon-unknown': 'Dismiss record',
       'review-rough-cut': 'Review rough cut',
       'open-export': 'Open export',
       'resume-run': 'Resume from checkpoint',

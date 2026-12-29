@@ -50,7 +50,11 @@ import type { RunCommand } from '../../../../electron/shared/contracts/productio
 import { confirmAndRunNode } from './generationRunController'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useGenerationQueueStore } from './generationQueueStore'
-import { useSpendConfirmStore } from '../spend/spendConfirm'
+import { confirmGenerationResend, useSpendConfirmStore } from '../spend/spendConfirm'
+import { canvasResendDecide } from '../../api/taskApi'
+import { productionRunApi } from '../../production/productionRunApi'
+import { releaseUnknownSubmission } from '../../production/releaseUnknownSubmission'
+import { buildProductionRunView } from '../../production/productionRunView'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import i18n from '../../../i18n'
 
@@ -244,4 +248,101 @@ it('#189：已提交但待取回（needs_attention + output_retrieval_failed + p
   expect(resendCards()).toHaveLength(2)
   expect(h.vendor.executes).toHaveLength(2)
   expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.status).toBe('success')
+})
+
+it('核对中（reconciling）的画布镜点「再发一次」确认后释放旧单并真实发出 1 笔新请求', async () => {
+  const id = addImageNode()
+  h.vendor.answer = async () => { throw new Error('acme create failed: socket hang up') }
+  await h.submit(id, 'run-reconciling').catch(() => undefined)
+  const runId = canvasRunIdFor('run-reconciling')
+  const seeded = h.repository.read(PROJECT, runId)!
+  const jobId = seeded.jobs[0]!.jobId
+  h.repository.execute(PROJECT, runId, {
+    commandId: 'seed-reconciling-cross-layer',
+    expectedRevision: seeded.revision,
+    type: 'job.status',
+    payload: { jobId, status: 'reconciling', patch: { providerTaskId: 'task-reconciling-cross' } },
+    issuedAt: '2026-10-02T12:00:00.000Z',
+  })
+  expect(h.repository.read(PROJECT, runId)!.jobs[0]!.status).toBe('reconciling')
+  expect(h.vendor.executes).toHaveLength(1)
+
+  h.vendor.answer = async call => ({
+    id: `sync-${call}`,
+    kind: 'text_to_image',
+    status: 'succeeded',
+    assets: [{ type: 'image', url: `nomi-local://asset/${PROJECT}/assets/out.png` }],
+    raw: {},
+  })
+
+  await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('started')
+
+  expect(resendCards()).toHaveLength(1)
+  expect(h.repository.read(PROJECT, runId)!.jobs[0]).toMatchObject({ status: 'needs_attention', errorCode: 'user_checked_abandoned' })
+  expect(h.vendor.executes).toHaveLength(2)
+  expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.status).toBe('success')
+})
+
+it('原画布卡片已删除时，取消保持 submission_unknown，确认仅放弃旧记录并释放预占且 0 新请求', async () => {
+  const id = addImageNode()
+  h.vendor.answer = async () => { throw new Error('acme create failed: socket hang up') }
+  await h.submit(id, 'run-deleted-node').catch(() => undefined)
+  const runId = canvasRunIdFor('run-deleted-node')
+  const seeded = h.repository.read(PROJECT, runId)!
+  const jobId = seeded.jobs[0]!.jobId
+  expect(seeded.jobs[0]!.status).toBe('submission_unknown')
+  expect(h.vendor.executes).toHaveLength(1)
+
+  // 删除原画布卡片后，任务中心视图切为「放弃记录」并提示已删卡无法重发。
+  useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+  expect(buildProductionRunView(seeded, undefined, { targetNodeMissing: true })).toMatchObject({
+    primaryAction: 'abandon-unknown',
+    descriptionKey: 'generationCommon.production.description.submissionUnknownNodeDeleted',
+  })
+
+  // 第一次取消：保持 submission_unknown，供应商 POST 仍为 1。
+  confirm.mockImplementationOnce(async () => false)
+  const firstDecision = await canvasResendDecide({
+    projectId: PROJECT,
+    resend: true,
+    initiator: 'user',
+    resultUnknown: true,
+    production: { runId, jobId },
+  })
+  expect(firstDecision.action).toBe('ask')
+  if (firstDecision.action !== 'ask') throw new Error('expected ask decision')
+  await expect(confirmGenerationResend({ resultUnknown: firstDecision.resultUnknown, kind: 'other', nodeDeleted: true })).resolves.toBe(false)
+  expect(confirm.mock.calls.at(-1)?.[0]).toMatchObject({
+    title: i18n.t('generationCommon.spend.resend.deletedNode.title'),
+    message: i18n.t('generationCommon.spend.resend.deletedNode.message'),
+    confirmLabel: i18n.t('generationCommon.spend.resend.deletedNode.confirm'),
+  })
+  expect(h.repository.read(PROJECT, runId)!.jobs[0]!.status).toBe('submission_unknown')
+  expect(h.vendor.executes).toHaveLength(1)
+
+  // 再次点「放弃记录」并确认：经真 IPC 放弃旧记录并释放预占，但绝不向供应商发第 2 笔请求。
+  confirm.mockImplementationOnce(async () => true)
+  const secondDecision = await canvasResendDecide({
+    projectId: PROJECT,
+    resend: true,
+    initiator: 'user',
+    resultUnknown: true,
+    production: { runId, jobId },
+  })
+  expect(secondDecision.action).toBe('ask')
+  if (secondDecision.action !== 'ask') throw new Error('expected ask decision')
+  await expect(confirmGenerationResend({ resultUnknown: secondDecision.resultUnknown, kind: 'other', nodeDeleted: true })).resolves.toBe(true)
+  for (const entry of secondDecision.release) {
+    await releaseUnknownSubmission(PROJECT, entry.runId, entry.jobId, productionRunApi, secondDecision.decisionId)
+  }
+
+  const after = h.repository.read(PROJECT, runId)!
+  expect(after.jobs[0]).toMatchObject({ status: 'needs_attention', errorCode: 'user_checked_abandoned' })
+  const ledger = h.repository.readBudgetLedger(PROJECT, runId)
+  const activeHolds = Object.values(ledger.reservations).filter(entry => entry.jobId === jobId && (entry.status === 'unsettled' || entry.status === 'reserved'))
+  expect(activeHolds).toHaveLength(0)
+  expect(after.budget.unsettled).toBe(0)
+  expect(after.budget.reserved).toBe(0)
+  expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: id })).toEqual([])
+  expect(h.vendor.executes).toHaveLength(1)
 })
