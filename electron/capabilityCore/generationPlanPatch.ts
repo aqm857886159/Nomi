@@ -1,6 +1,6 @@
 // 改稿准入、逐镜字段核对和提交回执。候选归 Run，已落地的节点由画布在写回时再核对。
 import { ContractCompilationError, admitDraftSettings, admitPlanCandidate, type PlanCandidate } from "./executionContract";
-import { noteUnlinkedCards, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import { collectShotEdits, noteUnlinkedCards, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt, type RevisionItem } from "./generationAuthoredSettings";
 import { catalogRowFor } from "./modelAdmissionSchema";
 import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
@@ -26,45 +26,6 @@ import { isShotStill, resolveAnchorIds, shotStillId } from "../shared/visualAnch
 import { GENERATION_DEFAULT_TASK_KINDS } from "../shared/contracts/generationModelDefaultsContract";
 import { needsLongClip, starterVideoModelFor } from "../shared/generationAutoPolicy";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
-
-type RevisionItem = ShotRevision["items"][number];
-function mergeEdit(left: RevisionItem["patch"], right: RevisionItem["patch"]): RevisionItem["patch"] {
-  const fields = { ...left.storyboard, ...right.storyboard };
-  if (left.storyboard?.keyframe && right.storyboard?.keyframe) fields.keyframe = { ...left.storyboard.keyframe, ...right.storyboard.keyframe };
-  return { ...left, ...right, ...(Object.keys(fields).length ? { storyboard: fields } : {}),
-    ...(left.parameters || right.parameters ? { parameters: { ...left.parameters, ...right.parameters } } : {}) };
-}
-
-/** A node id is an address, never an instruction to pick the latest plan. */
-function collectShotEdits(revision: ShotRevision, target: GenerationInvocationContext["storyboardTarget"], options: ShotAddress[]) {
-  const { items } = revision;
-  const choices = options.filter(row => !revision.operationId || row.operationId === revision.operationId);
-  const groups = new Map<string, { sourceDocumentId?: string; edits: Map<string, RevisionItem> }>();
-  const unchanged: string[] = [], issues: string[] = [];
-  for (const [index, { shotId: id, patch }] of items.entries()) {
-    const matches = choices.filter(row => row.shotId === id || row.nodeIds.includes(id));
-    const path = `items[${index}].shotId: ${id}`, hit = matches[0];
-    if (!hit) {
-      const known = [...new Set(choices.map(row => row.shotId))].slice(0, 40);
-      issues.push(/^(shot|anchor)-\d+$/.test(id) || target
-        ? `${path} is not in this plan. Next: use one of ${known.join(", ") || "the ids in the selected storyboard"}.`
-        : `${path} has no matching draft. Next: change it on its card, or write a new one with add_shots.`);
-    } else if (matches.length > 1) {
-      issues.push(`${path} is in multiple plans. Next: add operationId ${matches.map(row => row.operationId + " (" + JSON.stringify(row.title ?? "") + ")").join(" or ")}.`);
-    } else if (target?.shotIds && (target.designId !== hit.operationId || !target.shotIds.includes(hit.shotId))) {
-      issues.push(`${path} is outside this selection. Next: use only ${target.shotIds.join(", ")}.`);
-    } else if (Object.keys(patch).length === 0) {
-      unchanged.push(id);
-    } else {
-      const { operationId, shotId, sourceDocumentId } = hit;
-      const group = groups.get(operationId) ?? { sourceDocumentId, edits: new Map<string, RevisionItem>() };
-      if (group.sourceDocumentId !== sourceDocumentId) issues.push(`${path} has conflicting plan addresses. Next: check the current plan before retrying.`);
-      group.edits.set(shotId, { shotId, patch: mergeEdit(group.edits.get(shotId)?.patch ?? {}, patch) });
-      groups.set(operationId, group);
-    }
-  }
-  return { groups, unchanged, issues };
-}
 
 /** Validate all edits, including document and canvas batches, before committing the first group. */
 export async function applyShotRevision(
