@@ -146,8 +146,11 @@ export async function writePhotoScratch<T>(
 }
 
 function unchangedFile(file: string, expected?: fs.BigIntStats): boolean {
-  const current = identityAt(file, "file");
-  return !!expected && !!current && sameFileIdentity(expected, current) && expected.birthtimeNs === current.birthtimeNs
+  return sameScratchFile(expected, identityAt(file, "file"));
+}
+
+export function sameScratchFile(expected: fs.BigIntStats | undefined, current: fs.BigIntStats | undefined): boolean {
+  return !!expected && !!current?.isFile() && sameFileIdentity(expected, current) && expected.birthtimeNs === current.birthtimeNs
     && expected.size === current.size && expected.mtimeNs === current.mtimeNs;
 }
 

@@ -4,7 +4,7 @@
 // rename / chmod / fsync 在 exFAT 上都支持。
 // 两条硬约束靠这里一起守住：
 // 1. 「名字被占就不许盖掉别人的文件」：先 open(target, 'wx') 原子独占占位（已存在直接 EEXIST，不动外人文件），
-//    关句柄后（Windows 改名需要目标关闭）在每次改名前复核 target 仍是 0 字节占位，再 rename 覆盖占位。
+//    记录占位的句柄身份，关闭后每次改名前再确认。改名或核验失败，只回收本次持有的原件。
 // 2. 「验过的字节就是落下的字节」：普通路径直接把已校验的同卷暂存件 rename 过去（支持 beforePublish / verifyTarget）；
 //    keepStaged 路径先独占复制到同暂存目录下的 publish-copy，再走同一套 wx 占名 + rename 落到 target——
 //    既保住暂存件不动，又保证 target 永不出现半个文件或 EBUSY 重试撞 EEXIST。
@@ -13,6 +13,7 @@ import path from "node:path";
 
 import { renameOnce, retryOnSharingViolationAsync } from "../jsonFile";
 import { logWarn } from "../logging/logger";
+import { sameScratchFile } from "./scratchCleanup";
 
 export const STAGED_PUBLISH_COPY = "publish-copy";
 
@@ -25,30 +26,23 @@ export type PublishStagedFileOptions = Readonly<{
   keepStaged?: boolean;
 }>;
 
-async function lstatOrUndefined(file: string): Promise<fs.Stats | undefined> {
+async function lstatOrUndefined(file: string): Promise<fs.BigIntStats | undefined> {
   try {
-    return await fs.promises.lstat(file);
+    return await fs.promises.lstat(file, { bigint: true });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
   }
 }
 
-/** 占位还在不在：只认「一个空文件」。不比文件编号——exFAT 上同一个文件的编号自己会变，比了就把创作者拦在门外。 */
-async function placeholderStillEmpty(target: string): Promise<boolean> {
-  const current = await lstatOrUndefined(target);
-  return !!current && current.isFile() && current.size === 0;
-}
-
 function eexistError(target: string): NodeJS.ErrnoException {
   return Object.assign(new Error(`EEXIST: file already exists, '${target}'`), { code: "EEXIST" });
 }
 
-async function safeUnlink(file: string, onlyIfEmpty = false): Promise<void> {
+async function safeUnlink(file: string, owned: fs.BigIntStats): Promise<void> {
   try {
     await retryOnSharingViolationAsync(async () => {
-      if (onlyIfEmpty && !await placeholderStillEmpty(file)) return;
-      await fs.promises.unlink(file);
+      if (sameScratchFile(owned, await lstatOrUndefined(file))) await fs.promises.unlink(file);
     });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -64,18 +58,20 @@ async function claimAndRename(
   verifyTarget?: (target: string) => void,
 ): Promise<void> {
   beforePublish?.();
-  await (await fs.promises.open(target, "wx")).close();
-  let renamed = false;
+  const claim = await fs.promises.open(target, "wx");
+  const reserved = await claim.stat({ bigint: true }).finally(() => claim.close());
+  let owned = reserved;
   try {
     await retryOnSharingViolationAsync(async () => {
+      const source = await fs.promises.lstat(sourcePath, { bigint: true });
       beforePublish?.();
-      if (!await placeholderStillEmpty(target)) throw eexistError(target);
+      if (reserved.size !== 0n || !sameScratchFile(reserved, await lstatOrUndefined(target))) throw eexistError(target);
       await renameOnce(sourcePath, target);
+      owned = source;
     });
-    renamed = true;
     verifyTarget?.(target);
   } catch (error) {
-    await safeUnlink(target, !renamed);
+    await safeUnlink(target, owned);
     throw error;
   }
 }
@@ -94,21 +90,17 @@ export async function publishStagedFile(
   beforePublish?.();
   if (await lstatOrUndefined(target)) throw eexistError(target);
   const copyPath = path.join(path.dirname(stagedPath), STAGED_PUBLISH_COPY);
+  // COPYFILE_EXCL 失败时从未取得这个名字。不能把早已存在的同名文件当作自己的残片。
+  await retryOnSharingViolationAsync(async () => {
+    beforePublish?.();
+    await fs.promises.copyFile(stagedPath, copyPath, fs.constants.COPYFILE_EXCL);
+  });
+  const copy = await fs.promises.lstat(copyPath, { bigint: true });
   let moved = false;
   try {
-    await retryOnSharingViolationAsync(async () => {
-      beforePublish?.();
-      try {
-        await fs.promises.copyFile(stagedPath, copyPath, fs.constants.COPYFILE_EXCL);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") await safeUnlink(copyPath);
-        throw error;
-      }
-    });
-    beforePublish?.();
     await claimAndRename(copyPath, target, beforePublish);
     moved = true;
   } finally {
-    if (!moved) await safeUnlink(copyPath);
+    if (!moved) await safeUnlink(copyPath, copy);
   }
 }
