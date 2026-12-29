@@ -1,11 +1,9 @@
 import { Node, mergeAttributes } from '@tiptap/core'
-import { ReactNodeViewRenderer } from '@tiptap/react'
-import AssetMentionChip from './AssetMentionChip'
 
 // @ 内联引用 chip 的 Tiptap 节点(规范 §4):inline atom —— 句中一个 18px 缩略图,整体一个原子
 // (Backspace 一次删整块、不可从中间断开)。**用现有 @tiptap/core + react,无新依赖**(避开 mention/suggestion 的版本冲突)。
 // 持久化:序列化成 promptMentions 的 @[asset:url] 标记(见 PromptEditor)；url 持久化，index/kind 只做实时媒体编号展示。
-// nodeview 组件拆到 AssetMentionChip.tsx,本文件只导出 Node(非组件)。
+// 纯文档也使用这份节点定义。React 视图由 PromptEditor 装配。
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -57,10 +55,6 @@ export const AssetMention = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     return ['span', mergeAttributes(HTMLAttributes, { 'data-asset-mention': '' })]
-  },
-
-  addNodeView() {
-    return ReactNodeViewRenderer(AssetMentionChip)
   },
 
   addCommands() {

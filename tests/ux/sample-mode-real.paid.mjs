@@ -16,7 +16,7 @@
 //     不带参考键、duration = 最短档；落地后节点下方 [data-sample-row] 是 ready、有「出高清」；
 //   - 关 App 重开同一项目：样片行仍 ready、「出高清」还在，整场视频创建 POST 仍是 1；
 //   - 出高清：整场 POST 变 2；这一条请求体的键恰为 {model, draft_task_id, resolution}，draft_task_id = 样片任务号，resolution=1080p；
-//     落地后版本角标 2，铺开后第 2 版叫「高清版」且是主图，第 1 版还在；
+//     落地后版本角标 2，第 2 版高清主图来自原样片，副卡是第 1 版。高清版标签由免费走查切回样片后核对。
 //   - 再关 App 重开：角标 2、第 2 版高清版是主图、第 1 版还在；整场 POST = 2（项目收据的笔数 / 任务号只记进证据，不判）。
 // 演练（NOMI_PAID_REHEARSAL）：供应商出不了网，替身记下第一条视频创建请求就判它的请求体、收尾——重开 / 出高清只在真付费时走。
 import fs from 'node:fs'
@@ -180,7 +180,8 @@ try {
     }
     evidence.final.taskId = String(finalNode.result.taskId)
     await canvasFitView(win, '适应视图露出高清版节点')
-    evidence.final.versions = await expectFinalVersions(win, nodeId, '高清版落地后')
+    const versionIds = [sampleNode.result.id, finalNode.result.id]
+    evidence.final.versions = await expectFinalVersions(win, nodeId, '高清版落地后', versionIds)
     evidence.final.sampleRowWhileFinalPrimary = await nodeLocator(win, nodeId).locator('[data-sample-row]').count()
     const afterFinal = [
       ...evidence.final.request.problems,
@@ -192,7 +193,7 @@ try {
     win = await reopenProject(project, () => {
       evidence.final.receipt = receiptOf(project.projectRoot, evidence.final.taskId)
     })
-    const reopenVersions = await expectFinalVersions(win, nodeId, '第二次重开后')
+    const reopenVersions = await expectFinalVersions(win, nodeId, '第二次重开后', versionIds)
     const totalPosts = createsNow().length
     const media = spendReceipt(project.projectRoot).media
     // 收据笔数 / 任务号只记不判：非主图那一版的任务号要靠运行记录自己带 taskId（schema 里是可选），读不出时会列成 null——
@@ -301,13 +302,16 @@ async function expectSampleReady(win, nodeId, when) {
   }
 }
 
-/** 版本角标 2；铺开后第 2 版叫「高清版」且是主图，第 1 版还在；看完收起。回读到的样子。 */
-async function expectFinalVersions(win, nodeId, when) {
+/** 落地和重开都只读现有主图与副卡，不切主图。 */
+async function expectFinalVersions(win, nodeId, when, versionIds) {
   const badge = nodeLocator(win, nodeId).locator('button[data-version-badge]').first()
   await expect(badge, `${when}：版本角标是 2`).toHaveText('2', { timeout: SETTLE_MS })
   await setVersionsSpread(win, badge, true, when)
   const grid = win.locator(`[data-version-grid="${nodeId}"]`).first()
-  await expectFinalVersionCards(grid, LOCALE, { message: when })
+  const ids = await expectFinalVersionCards(nodeLocator(win, nodeId), LOCALE, {
+    message: when, sampleTaskId: evidence.sample.taskId, finalTaskId: evidence.final.taskId,
+  })
+  expect(ids, when).toEqual(versionIds)
   const seen = {
     badge: (await badge.innerText()).trim(),
     cards: await grid.locator('[data-version-card]').evaluateAll((cards) => cards.map((card) => ({

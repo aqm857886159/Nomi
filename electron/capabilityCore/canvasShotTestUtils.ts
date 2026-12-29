@@ -52,6 +52,8 @@ export function setupCanvasShots(options: {
   readProject?: () => WorkspaceProjectRecordV2 | null;
   /** 主进程给一份请求报的价（点头时记一次，轮到时再对一次）。缺省 = 估不出。 */
   quote?: CanvasShotDeps["quote"];
+  /** 核对中（reconciling）的查单回调；供跨层测试模拟延迟查单与晚到结果接回。 */
+  reconcileProviderTask?: NonNullable<Parameters<typeof createProductionRunService>[0]>["reconcileProviderTask"];
 } = {}) {
   const root = options.root ?? fs.mkdtempSync(path.join(os.tmpdir(), "nomi-canvas-shot-"));
   const imagePath = path.join(root, "assets", "out.png");
@@ -79,6 +81,7 @@ export function setupCanvasShots(options: {
     repository, projectRootResolver: () => root, requestRenderer: async () => { throw new Error("no renderer"); },
     onEvents: (_events, run) => followRunChange(run),
     approvalReceiptAuthority: receipts, projectRevisionResolver: () => 0,
+    ...(options.reconcileProviderTask ? { reconcileProviderTask: options.reconcileProviderTask } : {}),
   });
   const vendorKey = options.vendorKey ?? "acme";
   const canvasProvider = createCanvasTransportProvider(vendorKey, options.transport ?? transport);

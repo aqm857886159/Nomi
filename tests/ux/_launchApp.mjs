@@ -487,7 +487,10 @@ export function withoutInheritedProviderSecrets(env, ...inheritedFrom) {
  * （见 _launchApp.test.mjs）：**必需 env 排在 extraEnv 之后，调用方覆盖不掉**。
  * 隔离起 App（给了任一 Nomi 目录）就必须同时给 hostConfigDir：宿主配置不隔离，App 读到的是本机真配置。
  */
-export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, fixtureCredentials = false, foreground = false, baseEnv = process.env }) {
+export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, fixtureCredentials = false, foreground = false, requireSingleInstance = false, baseEnv = process.env }) {
+  if (requireSingleInstance && !(userDataDir && settingsDir && projectsDir && hostConfigDir)) {
+    throw new Error('requireSingleInstance requires an isolated Nomi profile')
+  }
   if ((userDataDir || settingsDir || projectsDir) && !hostConfigDir) {
     throw new Error('隔离起 App 要给 hostConfigDir（宿主配置的隔离目录）：只隔离 Nomi 自己的目录，App 照样读写本机真实的 Claude Code / Codex 配置')
   }
@@ -502,7 +505,8 @@ export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, pr
     // ↓ 放在 extraEnv **之后**：这两条是「窗口能不能起来」的前提，调用方不该、也不能覆盖掉。
     //   不变量靠代码成立，不靠每个脚本作者自觉抄全（抄漏就是静默超时）。
     NOMI_E2E: '1',
-    NOMI_E2E_ALLOW_MULTI_INSTANCE: '1',
+    // 仅显式申请的隔离走查走真实单实例锁，不能通过 extraEnv 覆盖。
+    NOMI_E2E_ALLOW_MULTI_INSTANCE: requireSingleInstance ? '0' : '1',
     // 主进程日志镜像到 stderr。走查跑的是**打包形态也可能命中**的那条判据（`mirrorToStderr`
     // 在 isPackaged 时默认只落盘），于是 CI 的 job 日志里一条 WARN 都没有——
     // 2026-09-18 C9 那条间歇红的唯一诊断就是这么丢的。走查环境里日志必须看得见。
@@ -678,6 +682,7 @@ export function withPackagedPlaywrightOrigin(args, isPackaged) {
  * @param {number} [options.timeout]        等窗口上限（ms）
  * @param {number} [options.settleMs=1500]  domcontentloaded 后再等一会儿（渲染层挂载）
  * @param {Record<string,string>} [options.initialLocalStorage] Existing product preferences for an isolated fixture (dev or packaged); omitted for first-run tests.
+ * @param {boolean} [options.requireSingleInstance] 限隔离走查，要求产品为当前 userData 取得真实单实例锁。
  * @param {string[]} [options.mainRequire] 主进程入口前加载的模块（绝对路径，走查仪表专用；见 mainRequireArgs；打包形态见 requireBeforePackagedMain）
  * @param {string} [options.foreground]   这条走查为什么必须在前台跑（测焦点 / 真窗口，或 isolate:false 用真实资料——非隔离必须声明）。
  *   声明了：环境里没有 NOMI_WALK_FOREGROUND_OK=1 就不起 App、按 125 跳过（顶层 await 的走查接 `.catch(exitIfWalkSkipped)`）；起了门岗豁免。
@@ -881,6 +886,7 @@ export async function launchNomiApp(rawOptions = {}) {
       extraEnv,
       userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir,
       fixtureCredentials: options.syntheticCredentialStorage === true,
+      requireSingleInstance: options.requireSingleInstance === true,
       foreground: Boolean(foreground),
     }),
     timeout,
@@ -1054,7 +1060,7 @@ export function diagnoseLaunchFailure(headline, name, error, logTail) {
     '  1) 构建产物过期 —— 走查跑的是 dist-electron 的产物，不是源码。改完代码没重新构建，',
     '     或主进程启动时就抛错，都会长这样。→ pnpm run build 后重跑。',
     '  2) 主进程启动即退/崩溃 —— 看下面那几行主进程输出，真正的线索基本都在那儿。',
-    '  3) 单实例锁 —— 本启动器**已强制** NOMI_E2E_ALLOW_MULTI_INSTANCE=1，本机 Nomi.app 开着也不该被挡；',
+    '  3) 单实例锁 —— 启动器默认允许多实例；显式要求真实锁的走查必须独占自己的隔离 profile；',
     '     只有当别的进程正占着同一个 --user-data-dir 时才可能重新出现。',
     '',
   ]

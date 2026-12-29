@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -8,12 +8,10 @@ import { load } from 'js-yaml'
 import { WALK_SKIPPED_EXIT_CODE } from '../tests/ux/_walkSkipCode.mjs'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { evaluateNightlyGate, checkReleaseNightly } from './check-release-nightly-gate.mjs'
+import { candidateSha, eight, evaluationDate, fixture, packaged, perf, repository, waiver } from './testSupport/releaseNightlyFixture.mjs'
 
 const workflow = (file) => load(fs.readFileSync(new URL(`../.github/workflows/${file}.yml`, import.meta.url), 'utf8'))
 const gateScript = fileURLToPath(new URL('./check-release-nightly-gate.mjs', import.meta.url))
-const repository = 'example/Nomi'
-const candidateSha = 'b841fe1f26707ea1ca12f1ab470cfea28800755c'
-const evaluationDate = '2026-12-20'
 const manifestPath = 'docs/release/0.26-blockers.json'
 const manifest = JSON.parse(fs.readFileSync(new URL(`../${manifestPath}`, import.meta.url), 'utf8'))
 // Only the fixture assigns PRs to pending work. Never trust a local "merged" flag.
@@ -21,59 +19,6 @@ const resolved = { blockers: manifest.blockers.map(({ pr, title }, i) => ({ pr: 
 const mergedPull = (number) => ({
   number, merged: true, merged_at: '2026-12-20T04:59:06Z', merge_commit_sha: number.toString(16).padStart(40, '0'),
 })
-
-// PR #1924, issuecomment-7879418307 and #1121: the eight new reds as of Dec 19,
-// first observed on Dec 17 (4), Dec 18 (3), Dec 19 (1). Replay together, not a single run.
-const eight = [
-  'tests/ux/mcp-connection-status.walk.mjs',
-  'tests/ux/mcp-connection-truthfulness.walk.mjs',
-  'tests/ux/mcp-key-window.walk.mjs',
-  'tests/ux/windows-freeze-sweep.walk.mjs',
-  'tests/ux/agent-conversation-follow.walk.mjs',
-  'tests/ux/generation-lock-exit-late-result.walk.mjs',
-  'tests/ux/generation-lock-exit.walk.mjs',
-  'tests/ux/apimart-text-brains-real.rehearsal.walk.mjs',
-]
-const packaged = 'tests/ux/packaged-mcp-smoke.e2e.mjs'
-const perf = 'document-long-typing'
-const waiver = { walk: eight[0], reason: 'Fixture-only assertion', owner: '@test-owner', expires_on: '2026-12-21' }
-
-function fixture(reds = [], waivers = [], walks = eight) {
-  const run = {
-    id: 50470088904, run_number: 86, run_attempt: 1, head_sha: candidateSha,
-    path: '.github/workflows/nightly-walkthroughs.yml', head_repository: { full_name: repository },
-    event: 'schedule', status: 'completed', conclusion: reds.length ? 'failure' : 'success',
-  }
-  const jobStart = '2026-12-20T06:00:00Z'
-  const jobEnd = '2026-12-20T06:30:00Z'
-  const receipt = { sha: candidateSha, run: String(run.id), attempt: '1' }
-  const expected = [
-    { batch: '0', walks }, { batch: 'packaged-mac', walks: [packaged] }, { batch: 'perf-smoke', walks: [perf] },
-    { batch: 'paid-rehearsal', walks: [] },
-  ]
-  const manifests = expected.map((entry) => ({ ...receipt, time: '2026-12-20T06:01:00Z', ...structuredClone(entry) }))
-  const sentinels = expected.map(({ batch, walks }) => ({
-    ...receipt, time: '2026-12-20T06:29:00Z', batch, result: walks.some((walk) => reds.includes(walk)) ? 'failure' : 'success',
-  }))
-  const rows = expected.flatMap(({ batch, walks }) => walks.map((walk) => ({
-    batch, walk, status: reds.includes(walk) ? 1 : 0, seconds: 9, log: 'walk.log',
-  })))
-  function job(name, conclusion, step) {
-    return {
-      name, run_id: run.id, run_attempt: run.run_attempt, head_sha: candidateSha, status: 'completed', conclusion,
-      started_at: jobStart, completed_at: jobEnd,
-      steps: [{ name: step, status: 'completed', conclusion }],
-    }
-  }
-  const jobs = [
-    job('Walk batch 0', sentinels[0].result, 'Run non-paid walkthrough batch'),
-    job('Packaged smoke (macOS)', sentinels[1].result, 'Package macOS app and run packaged smoke'),
-    job('Perf scenario smoke', sentinels[2].result, 'Run perf scenario smoke (one run each, data or no-data)'),
-    job('Walk batch paid-rehearsal', sentinels[3].result, 'Run paid-walk rehearsals (no key, zero spend)'),
-    job('Summarize nightly walkthroughs', 'success', 'Publish summary and update issue'),
-  ]
-  return { candidateSha, repository, run, expected, manifests, sentinels, rows, jobs, waiverFile: { waivers }, evaluationDate }
-}
 
 test('Dec 19 eight-red replay — BLOCK all 8 unwaived walks', (t) => {
   const result = evaluateNightlyGate(fixture(eight))
@@ -107,6 +52,10 @@ test('promotion checks the validated and checked-out RC before any release write
   assert.equal(steps.find((step) => step.uses?.startsWith('actions/checkout@')).with['fetch-depth'], 0)
   assert.equal(gate.run, 'node scripts/check-release-nightly-gate.mjs')
   const checkout = steps.findIndex((step) => step.run?.includes('git checkout --detach "$RC_SHA"'))
+  const fetchMain = steps.findIndex((step) => step.run?.includes('git fetch origin main --tags'))
+  assert.ok(fetchMain >= 0 && fetchMain < checkout)
+  assert.equal(steps[fetchMain].if, undefined)
+  assert.equal(steps[fetchMain]['continue-on-error'], undefined)
   assert.ok(checkout >= 0 && checkout < steps.indexOf(gate))
   for (const step of steps.filter((s) => /git tag |git push |gh release |prepare-assets/.test(s.run))) {
     assert.ok(steps.indexOf(gate) < steps.indexOf(step), step.name)
@@ -255,6 +204,59 @@ function checkFixture({ expected, waiverFile, releaseDir, blockerPath, checkupPa
     checkupFile, releaseDir, blockerPath, checkupPath, previousRelease: () => previousSha,
   })
 }
+
+function waiverRepo(t) {
+  const cwd = makeTempDir('nomi-release-waivers-')
+  t.after(() => cleanupTestTemp(cwd))
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key]
+  const git = (...args) => execFileSync('git', [
+    '-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', ...args,
+  ], { cwd, env, stdio: 'pipe' })
+  git('init', '-q', '-b', 'candidate')
+  const releaseDir = path.join(cwd, 'docs/release')
+  fs.mkdirSync(releaseDir, { recursive: true })
+  git('commit', '--allow-empty', '-qm', 'no waiver file')
+  git('tag', 'origin/main') // A short name must not supply a missing remote-tracking ref.
+  const write = (file) => {
+    fs.writeFileSync(path.join(releaseDir, 'nightly-waivers.json'), file)
+    git('add', 'docs/release')
+    git('commit', '-qm', 'candidate')
+  }
+  const publish = () => git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  const check = (reds) => replay({
+    ...fixture(reds), waiverFile: undefined, releaseDir, blockerFile: resolved, checkupFile: checkup,
+  })
+  return { write, publish, check }
+}
+
+test('fetched main waivers govern the same RC even when the checked-out list differs', (t) => {
+  const { write, publish, check } = waiverRepo(t)
+  const approved = JSON.stringify({ waivers: [{ ...waiver, expires_on: '2999-01-01' }] })
+  const none = JSON.stringify({ waivers: [] })
+  write(approved)
+  publish()
+  write(none)
+  const result = check([waiver.walk])
+  assert.equal(result.ok, true, result.errors.join('\n'))
+  assert.equal(result.warnings.length, 1)
+  assert.deepEqual(check([waiver.walk, eight[1]]).blockingWalks, [eight[1]])
+  publish()
+  write(approved)
+  assert.deepEqual(check([waiver.walk]).blockingWalks, [waiver.walk])
+})
+
+test('fetched main waivers must exist and parse even for a green RC', (t) => {
+  const { write, publish, check } = waiverRepo(t)
+  assert.throws(() => check(), /refs\/remotes\/origin\/main/)
+  publish()
+  write(JSON.stringify({ waivers: [] }))
+  assert.throws(() => check(), /nightly-waivers\.json/)
+  write('{')
+  publish()
+  write(JSON.stringify({ waivers: [] }))
+  assert.throws(() => check(), SyntaxError)
+})
 
 test('GitHub lookup never falls back to a green run when the newest run is unfinished or missing', () => {
   const input = fixture()
@@ -537,11 +539,30 @@ test('a rerun during artifact download invalidates a previously green attempt', 
 
 test('the checked job and step names still match the Nightly producer', () => {
   const nightly = workflow('nightly-walkthroughs')
-  const expectedJobs = fixture().jobs
-  for (const [index, [key, batch]] of [['walks', '0'], ['packaged-mac'], ['perf-smoke'], ['walks', 'paid-rehearsal'], ['report']].entries()) {
+  const { jobs } = fixture()
+  const cases = [['walks', '0'], ['packaged-mac'], ['perf-smoke'], ['walks', 'paid-rehearsal'],
+    ['baseline-leftovers'], ['perf-compare'], ['report']]
+  assert.deepEqual(new Set(cases.map(([key]) => key)), new Set(Object.keys(nightly.jobs)))
+  for (const [index, [key, batch]] of cases.entries()) {
     const job = nightly.jobs[key]
-    assert.equal(job.name.replace('${{ matrix.batch }}', batch), expectedJobs[index].name)
-    assert.ok(job.steps.some((s) => s.name === expectedJobs[index].steps[0].name))
+    assert.equal(job.name.replace('${{ matrix.batch }}', batch), jobs[index].name)
+    if (key === 'perf-compare') assert.equal(job.if, '${{ inputs.perf }}')
+    else assert.ok(job.steps.some((s) => (s.name ?? `Run ${s.run}`) === jobs[index].steps[0].name))
+  }
+})
+
+test('a full Nightly requires its baseline report and only skips the targeted performance comparison', () => {
+  const input = fixture()
+  assert.equal(evaluateNightlyGate(input).ok, true)
+  const baseline = 'List baseline rows that can be removed'
+  const compare = 'Perf compare'
+  const without = (name) => input.jobs.filter((j) => j.name !== name)
+  const change = (name, fields) => input.jobs.map((j) => j.name === name ? { ...j, ...fields } : j)
+  assert.equal(evaluateNightlyGate({ ...input, jobs: without(compare) }).ok, true)
+  for (const jobs of [without(baseline), change(baseline, { conclusion: 'failure' }), change(baseline, { conclusion: 'skipped' }),
+    change(compare, { conclusion: 'success' }), change(compare, { conclusion: 'failure' }), change(compare, { run_attempt: 2 }),
+    change(compare, { name: 'Unknown' }), change('Walk batch 0', { conclusion: 'skipped' }), [...input.jobs, input.jobs[0]]]) {
+    assert.equal(evaluateNightlyGate({ ...input, jobs }).ok, false)
   }
 })
 

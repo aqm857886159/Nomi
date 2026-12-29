@@ -473,9 +473,11 @@ describe('answerRehearsalChat Gemini & OpenAI normalization', () => {
   test.each([true, false])('Gemini honors stream=%s', (stream) => {
     const model = 'gemini-4-neon'
     const method = stream ? 'streamGenerateContent' : 'generateContent'
-    const url = `https://example.test/v1beta/models/${model}:${method}`
-    expect(vendorRowClass({ method: 'POST', url }).station).toBe('brain')
-    expect(vendorRowClass({ method: 'GET', url }).station).toBe('vendor-read')
+    const host = 'api.apimart.ai'
+    const url = `https://${host}/v1beta/models/${model}:${method}`
+    expect(vendorRowClass({ method: 'POST', host, url }).station).toBe('brain')
+    expect(vendorRowClass({ method: 'GET', host, url }).station).toBe('vendor-read')
+    expect(vendorRowClass({ method: 'POST', host, url: url.replace(host, 'example.test') }).station).toBe('vendor-create')
 
     const body = { contents: [{ role: 'user', parts: [{ text: 'Edit' }] }] }
     const reply = { type: 'text', text: 'ok' }

@@ -216,6 +216,8 @@ export type ProductionJob = {
   progressPercent?: number;
   lastPollAt?: string;
   lastVendorStateChangeAt?: string;
+  /** Durable timestamp when this job first entered submission_unknown; preserved across reconciling/detachment. */
+  submissionUnknownAt?: string;
   errorCode?: string;
   errorMessage?: string;
   createdAt: string;

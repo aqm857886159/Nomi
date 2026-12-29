@@ -192,8 +192,18 @@ export function isVendorResultHost(host, vendorKey = null) {
 }
 const isStandInRow = (entry) => entry?.via === 'rehearsal-vendor' || entry?.via === 'rehearsal-relay'
 const isVendorRequestRow = (entry, vendorAllow) => entry?.kind === 'blocked' && entry?.role !== 'relay' && listsHost(vendorAllow, String(entry?.host ?? ''))
-function rowPath(entry) {
-  try { return new URL(String(entry?.url ?? '')).pathname } catch { return '' }
+function rowUrl(entry) {
+  try { return new URL(String(entry?.url ?? '')) } catch { return null }
+}
+
+// Gemini 原生读图和出图共用方法名。只认 APIMart 当前声明用原生协议的文本行。
+function isNativeTextRequest(url, host) {
+  const model = geminiRoute(url?.pathname ?? '')?.model
+  if (!model || host !== url.hostname) return false
+  const { APIMART_VENDOR_SEED } = tsxRequire('../../electron/catalog/apimartVendor.ts', import.meta.url)
+  if (url.origin !== APIMART_VENDOR_SEED.baseUrl) return false
+  const { APIMART_TEXT_MODELS } = tsxRequire('../../electron/catalog/apimartTexts.ts', import.meta.url)
+  return APIMART_TEXT_MODELS.some(row => row.modelKey === model && row.meta?.textProtocol === 'google-generative-ai')
 }
 
 /**
@@ -203,11 +213,14 @@ function rowPath(entry) {
  * 不是创建（2026-12-05：以前被推成创建，误判「走到了创建请求」）。
  */
 export function vendorRowClass(entry) {
-  const pathname = rowPath(entry)
+  const url = rowUrl(entry)
+  const pathname = url?.pathname ?? ''
   const method = entry?.method ? String(entry.method).toUpperCase() : null
   if (method && READ_METHODS.has(method)) return { station: 'vendor-read', methodInferred: false }
   if (vendorUploadPaths().has(pathname)) return { station: 'upload-relay', methodInferred: !method }
-  if (BRAIN_PATH.test(pathname) || geminiRoute(pathname)) return { station: 'brain', methodInferred: !method }
+  if (BRAIN_PATH.test(pathname) || ((!method || method === 'POST') && isNativeTextRequest(url, entry?.host))) {
+    return { station: 'brain', methodInferred: !method }
+  }
   if (!method) {
     const read = !pathname || pathname === '/' || READ_PATH.test(pathname) || isVendorResultHost(entry?.host)
     return { station: read ? 'vendor-read' : 'vendor-create', methodInferred: true }
