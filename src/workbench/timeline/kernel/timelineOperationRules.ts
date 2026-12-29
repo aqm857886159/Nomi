@@ -10,7 +10,7 @@ import type { TextFontId } from '../textFonts'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { applyTextLayout, atFreeSpan, requireTextRange, retimeText, written } from './timelineCaptions'
-import { allClipIds, bringIn, choose, dropEmptiedRows, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { allClipIds, bringIn, choose, dropEmptiedRows, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type ClipReplacement, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeShots, closeTime, dropBrokenSeams, followShots, freedBy, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, sourceLeft, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
@@ -45,8 +45,7 @@ type HostOperations = {
   'mute-track': { trackId: string; muted: boolean }
   /** 放上时间轴。一串连着插进次序里；或各放各的，位置被占时滑到最近的空位（默认）或拒绝。 */
   place: PlaceInOrder | { clips: readonly TimelinePlacement[]; transitions?: readonly TimelineTransition[]; whenOccupied?: 'refuse' }
-  /** 换素材：换上备好的一段（从它的 offsetStartFrame 放起），或同一条素材改从第几帧放起。 */
-  replace: { clipId: string } & ({ clip: TimelineClip; /** 画布上重新生成的结果：一定换上，放多长见 RULES.replace。 */ regenerated?: true } | { sourceStartFrame: number })
+  replace: ClipReplacement
 }
 type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
 /** 模型那张表里也有的操作，我们自己另外多填的。 */
@@ -405,7 +404,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const image = next.type === 'image'
     if (image && !('clip' in operation)) refuse('replace_same_picture', 'operation.sourceId', `${clipId} is a still picture, so it has no other part to show`)
     if ((next.type === 'audio') !== (current.type === 'audio')) refuse('replace_kind_mismatch', 'operation.sourceId', `${clipId} is ${current.type === 'audio' ? 'sound' : 'picture'} and the new source is ${next.type}`, clipId)
-    const length = current.endFrame - current.startFrame, regenerated = 'clip' in operation && operation.regenerated === true
+    const length = current.endFrame - current.startFrame, regenerated = 'regenerated' in operation && operation.regenerated === true
     const from = image ? 0 : regenerated ? Math.min(next.offsetStartFrame, Math.max(0, next.frameCount - length)) : next.offsetStartFrame
     const left = image ? length : next.frameCount - from
     if (left < length && !regenerated) refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short`, clipId, { length, total: next.frameCount, from })
@@ -415,7 +414,9 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown, frameCount: image ? shown : next.frameCount,
       offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown, ...(current.framings ? { framings: current.framings } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
     }
-    return { after: withClip(timeline, at, swapped), wordsOnly: true, resized: true }
+    const relinkedClipId = 'relink' in operation && operation.relink && !regenerated
+      && current.type === next.type && from === current.offsetStartFrame ? clipId : undefined
+    return { after: withClip(timeline, at, swapped), wordsOnly: true, resized: true, relinkedClipId }
   },
 }
 

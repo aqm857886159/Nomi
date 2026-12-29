@@ -1,5 +1,8 @@
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import { isFileClip } from '../timeline/clipSource'
+import { useClipSourceNode } from '../timeline/useTimelineClipName'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { recordVideoPlaybackState, type VideoPlaybackTelemetryInput } from '../../media/videoPlaybackTelemetry'
 import { cn } from '../../utils/cn'
@@ -47,7 +50,12 @@ function PreviewStageSlot({
     mediaFitClass(framing),
   )
   const mediaStyle = framingToMediaStyle(framing, stageSize)
+  const { t } = useTranslation()
+  const node = useClipSourceNode(clip)
   const heal = useVideoPlaybackHeal({ rawUrl: url })
+  const fileFailure = heal.failureText && !heal.failureSettled && isFileClip(clip, node)
+    ? t('timelineEditor.cannotPlayFile', { name: clip.label || node?.title || t('assetLibrary.video') })
+    : ''
   const [playbackError, setPlaybackError] = React.useState('')
   const clock = slot.bindMediaClock ? mediaClockRef : undefined
   const clipKey = buildClipPlaybackSyncKey(clip, heal.playbackUrl)
@@ -202,7 +210,7 @@ function PreviewStageSlot({
           'text-[var(--workbench-danger)] text-caption leading-snug',
           compact && 'inset-0',
         )} role="alert" onClick={retry}>
-          {heal.healingText || (heal.failureSettled ? heal.failureText : renderPlaybackFailure(heal.failureText || playbackError))}
+          {heal.healingText || fileFailure || (heal.failureSettled ? heal.failureText : renderPlaybackFailure(heal.failureText || playbackError))}
         </div>
       ) : null}
     </>
