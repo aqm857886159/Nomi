@@ -55,6 +55,13 @@ function nodeModeControls(meta: Record<string, unknown>) {
     modeId: archetypeChoiceInMeta(meta).modeId, meta })
 }
 
+function framePlanForPart(shot: PlanShot, part: CompileShotOutboundPart) {
+  if (part === 'keyframe') return openingGeneratedFramePlan(shot)
+  if (typeof part !== 'object') return null
+  const hit = shotFrameById(shot, part.frameId)
+  return hit?.source.kind === 'generate' ? frameImagePlanFromSource(hit.source) : null
+}
+
 /** Shared projection for plan writes and generation; canvas overrides are never reset. */
 export function projectShotNode(
   plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode,
@@ -62,14 +69,7 @@ export function projectShotNode(
   outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'>,
 ): Partial<GenerationCanvasNode> {
   const isFramePart = part !== 'shot'
-  const framePlan = part === 'keyframe'
-    ? openingGeneratedFramePlan(shot)
-    : typeof part === 'object'
-      ? (() => {
-        const hit = shotFrameById(shot, part.frameId)
-        return hit?.source.kind === 'generate' ? frameImagePlanFromSource(hit.source) : null
-      })()
-      : null
+  const framePlan = framePlanForPart(shot, part)
   if (isFramePart && !framePlan) return {}
   const isImageShot = shot.shotKind === 'image'
   const fields = part === 'shot' ? overriddenShotFields(node) : []
