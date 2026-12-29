@@ -41,6 +41,8 @@ async function binaryHash(file) {
 const moduleAt = file => import(pathToFileURL(file).href)
 const pair = ['zh-CN', 'en']
 const defaults = ['framing', 'assistant-edit']
+// A fixed stage only. No error text, file names, Git output, environment or child logs.
+let stage = 'runner'
 
 // Scratch is not an artifact. No inherited job tokens, Git config, proxies,
 // Electron override, user profile, provider settings, or Node preload flags.
@@ -79,6 +81,7 @@ async function exercise({ entry, cards, verify }) {
   assert(!/[\\/](?:win-unpacked|node_modules|dist(?:-electron)?)[\\/]/i.test(executablePath))
   const folder = path.dirname(executablePath)
   assert.equal(path.basename(folder).toLowerCase(), 'installed')
+  stage = 'install-receipt'
   const uninstaller = regular(path.join(folder, 'Uninstall Nomi.exe'))
   const proof = regular(under(runner, path.join(path.dirname(folder), 'receipt.json')))
   const receiptHash = digest(proof)
@@ -94,24 +97,29 @@ async function exercise({ entry, cards, verify }) {
     const rel = path.relative(root, out)
     assert(path.isAbsolute(rel) || rel.split(path.sep)[0] === '..')
   }
-  const git = (...args) => execFileSync('git', ['--no-optional-locks', '-C', repo, ...args], {
+  const git = (...args) => execFileSync('git', ['--no-optional-locks', '-c', 'core.longpaths=true', '-C', repo, ...args], {
     encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: 'NUL' },
   }).trim()
+  stage = 'git-head'
   const source = git('rev-parse', 'HEAD')
   assert.match(source, /^[0-9a-f]{40}$/)
   const clean = () => {
+    stage = 'git-tracked'
     assert.equal(git('status', '--porcelain=v1', '--untracked-files=no'), '')
+    stage = 'git-other'
     assert.equal(git('ls-files', '--others', '--exclude-standard', '--', '.', ':(exclude)tests/installer'), '')
   }
   clean()
   const require = createRequire(path.join(repo, 'package.json'))
   // Even the packaged launcher compares against require('electron'). Its npm
   // entry tries to install a missing binary. Inspect the exact files first.
+  stage = 'electron-files'
   const launcher = createRequire(path.join(repo, 'tests/ux/_launchApp.mjs'))
   const runtime = under(repo, path.dirname(launcher.resolve('electron')))
   assert.equal(fs.readFileSync(regular(path.join(runtime, 'path.txt')), 'utf8'), 'electron.exe')
   regular(path.join(runtime, 'dist', 'electron.exe'))
+  stage = 'asar-stamps'
   const { extractFile } = require('@electron/asar')
   const inside = (...parts) => JSON.parse(extractFile(asar, path.join(...parts)).toString('utf8'))
   const stamp = { version: 2, tree: values.stamp }
@@ -121,6 +129,7 @@ async function exercise({ entry, cards, verify }) {
   assert.equal(pkg.name, 'nomi')
   assert.equal(pkg.version, version)
   const identity = async () => ({ exeSha256: await binaryHash(executablePath), asarSha256: await binaryHash(asar) })
+  stage = 'binary-identity'
   const app = await identity()
   assert.equal(installed.appVersion, version)
   assert.equal(installed.displayVersion, version)
@@ -128,12 +137,14 @@ async function exercise({ entry, cards, verify }) {
   assert.equal(installed.appExeSha256, app.exeSha256)
   assert.equal(installed.appAsarSha256, app.asarSha256)
   assert.equal(installed.uninstallerSha256, await binaryHash(uninstaller))
+  stage = 'prepare-output'
   const { registerTestTemp, cleanupTestTemp } = await moduleAt(path.join(repo, 'scripts/_test-temp.mjs'))
   fs.mkdirSync(out)
   const takes = []
   const scripts = entry === self ? [self, path.join(base, 'capture.mjs'), path.join(base, 'verify-films.mjs')] : [self, entry]
   const driver = () => Object.fromEntries([...scripts, path.join(base, 'observe.cjs')]
     .map(file => [path.basename(file), digest(regular(file))]))
+  stage = 'driver-identity'
   const driverHashes = driver()
   for (const card of cards) {
     for (const locale of pair) {
@@ -141,12 +152,15 @@ async function exercise({ entry, cards, verify }) {
       const name = card + '-' + locale
       const take = path.join(out, name)
       fs.mkdirSync(take)
+      stage = 'isolate'
       const root = registerTestTemp(fs.realpathSync.native(fs.mkdtempSync(path.join(runner, 'nomi-card-'))))
       try {
+        stage = 'spawn-isolated'
         const child = spawnSync(process.execPath, [entry, '--one'], {
           cwd: root, windowsHide: true, env: sandbox(root), stdio: ['pipe', 'ignore', 'ignore'],
           input: JSON.stringify({ repo, executablePath, asar, take, card, locale, version, app, stamp, source }),
         })
+        stage = 'child-receipt'
         const receipt = read(regular(path.join(take, 'receipt.json')))
         console.log(name, receipt.stage, receipt.where || '')
         assert(child.status === 0 && !child.signal && !child.error && receipt.stage === 'manual-review')
@@ -170,10 +184,12 @@ async function exercise({ entry, cards, verify }) {
     }
     assert.notEqual(takes.at(-1).sha256, takes.at(-2).sha256)
   }
+  stage = 'recheck-identity'
   assert.deepEqual(await identity(), app)
   assert.equal(digest(regular(proof)), receiptHash)
   assert.equal(git('rev-parse', 'HEAD'), source)
   clean()
+  stage = 'recheck-driver'
   assert.deepEqual(driver(), driverHashes)
   save(path.join(out, 'captures.json'), {
     driverHashes, installerSha256: installed.installerSha256,
@@ -231,7 +247,7 @@ export async function runInstalledCards(options) {
     if (process.argv[2] === '--one') await one(args)
     else await exercise(args)
   } catch {
-    console.error('Installed cards blocked. Check installation, source, packaged stamps and the last recorded stage.')
+    console.error('Installed cards blocked at ' + stage + '.')
     process.exitCode = 1
   }
 }

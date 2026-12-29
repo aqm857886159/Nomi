@@ -532,12 +532,16 @@ async function inspectHistory(win,label){
   if(label==='edit'){
     await expect(cap).toHaveAttribute('aria-label',originalCaption,{timeout})
     const revision=disk().revision
-    await cap.click()
-    const input=win.locator('[data-inspector-words="true"]:visible')
+    // A single click only selects. The installed window can start with its inspector collapsed.
+    receipt.position='caption-inline-edit'
+    await cap.dblclick()
+    const input=win.locator('.workbench-preview textarea.workbench-preview-player__text-edit:focus')
     await expect(input).toHaveValue(originalCaption)
     await input.fill(editedCaption)
     await input.press('Enter')
+    receipt.position='caption-committed'
     await expect.poll(()=>disk().revision>revision && disk().payload.timeline.textClips[0].text===editedCaption,{timeout}).toBe(true)
+    receipt.position='timeline-version-created'
     await expect.poll(async()=>(await versions(win)).length,{timeout}).toBeGreaterThan(0)
     for(const row of await versions(win)){
       const result=await win.evaluate(([id,v])=>window.nomiDesktop.projects.timelineVersions.read(id,v),[projectId,row.id])
