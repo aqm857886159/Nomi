@@ -244,7 +244,7 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     if (useGenerationCanvasStore.getState().nodes?.some((node) => node.meta?.interruptedImport === true)) {
       const { restoreInterruptedLocalImports } = await import('../generationCanvas/adapters/assetImportAdapter')
       guard.assertCurrent()
-      await restoreInterruptedLocalImports(upgraded.id, () => guard.assertCurrent())
+      await restoreInterruptedLocalImports(upgraded.id, () => guard.assertCurrent(), undefined, tail.length ? undefined : project.payload)
       guard.assertCurrent()
     }
     baseline = {
