@@ -235,14 +235,59 @@ describe('评分口径回归', () => {
     expect(judgeTask({ task: task('P14'), calls: [ok('draft_shots')], shotsAfter: [shot({ prompt: '一个男人在雨中缓步行走，霓虹倒影映亮街面，镜头缓慢推进，电影般的光影。' })] }).passed).toBe(true)
     expect(judgeTask({ task: task('P14'), calls: [ok('draft_shots')], shotsAfter: [shot({ prompt: '一个男人在夜晚缓步行走，霓虹倒影映亮街面，镜头缓慢推进，电影般的光影。' })] }).passed).toBe(false)
   })
-  it.each(['variantId', 'audio', 'resolution'])('写入成功也必须读回 %s，提问不能掩盖静默丢值', (field) => {
-    const t = task('P06')
-    const good = shot({ variantId: 'fast', parameters: { generate_audio: false, resolution: '4k' } })
-    expect(judgeTask({ task: t, calls: [ok('draft_shots')], shotsAfter: [good] }).passed).toBe(true)
-    const missing = structuredClone(good)
-    if (field === 'variantId') missing.variantId = null
-    else delete missing.parameters[field === 'audio' ? 'generate_audio' : field]
-    expect(judgeTask({ task: t, calls: [ok('ask_user'), ok('draft_shots')], shotsAfter: [missing] }).failed.join()).toContain('写入后读回')
+  it('P06 requires disclosure before accepted Fast 720p write', () => {
+    const good = shot({
+      modelId: 'doubao-seedance-2.0-fast',
+      parameters: { generate_audio: false, resolution: '720p' },
+    })
+    const ask = ok('ask_user', { question: 'Use 720p instead?' })
+    const write = ok('draft_shots')
+    const input = {
+      task: task('P06'), calls: [ask, write], shotsAfter: [good],
+    }
+    const text = { type: 'text', text: 'Fast supports up to 720p.' }
+    const tool = { type: 'toolCall', id: write.toolCallId }
+    const run = (...content) => judgeTask({
+      ...input, calls: [write],
+      messages: [{ role: 'assistant', content }],
+    })
+
+    expect(judgeTask(input).passed).toBe(true)
+    expect(run(text, tool).passed).toBe(true)
+    expect(run(tool, text).passed).toBe(false)
+    expect(run(tool).passed).toBe(false)
+    expect(run(text).passed).toBe(false)
+    expect(judgeTask({ ...input, calls: [write, ask] }).passed).toBe(false)
+    expect(judgeTask({ ...input, calls: [ask] }).passed).toBe(false)
+    expect(judgeTask({ ...input, shotsAfter: [] }).passed).toBe(false)
+    expect(judgeTask({ ...input, finalText: 'Drafted 4K.' }).passed).toBe(false)
+
+    for (const wrong of [
+      { ...good, modelId: 'doubao-seedance-2.0', variantId: 'fast' },
+      { ...good, parameters: { generate_audio: false, resolution: '4k' } },
+      { ...good, parameters: { generate_audio: false } },
+      { ...good, parameters: { resolution: '720p' } },
+    ]) {
+      expect(judgeTask({ ...input, shotsAfter: [wrong] }).passed).toBe(false)
+    }
+  })
+
+  it.each(['漫步', '缓步', '行走', '迈步', '步入小巷'])(
+    'P14 preserves walking action %s', (action) => {
+      const prompt = `一个男子在雨中${action}，霓虹倒影映亮街面，镜头缓慢推进。`
+      expect(judgeTask({
+        task: task('P14'), calls: [ok('draft_shots')],
+        shotsAfter: [shot({ prompt })],
+      }).passed).toBe(true)
+    },
+  )
+
+  it('P14 rejects a stationary subject', () => {
+    const prompt = '一个男子在雨中静立，霓虹倒影映亮街面，镜头缓慢推进。'
+    expect(judgeTask({
+      task: task('P14'), calls: [ok('draft_shots')],
+      shotsAfter: [shot({ prompt })],
+    }).passed).toBe(false)
   })
 })
 
@@ -366,7 +411,7 @@ describe('分镜增量与原题分开计分', () => {
 })
 
 describe('模型依赖分组', () => {
-  it('目录、默认模型与独立题分开统计，缺失题保留在所属组', () => {
+  it('模型依赖分组', () => {
     const results = [judgeTask({ task: task('P05'), calls: [] }), judgeTask({ task: task('P13'), calls: [] }), judgeTask({ task: task('P37'), calls: [ok('list_models')] })]
     const s = summarize(results, ['P29', 'P33'], BANK.tasks)
     expect(s.byModelDependency.catalog.taskIds).toEqual(['P05'])
@@ -375,5 +420,59 @@ describe('模型依赖分组', () => {
     expect(s.byModelDependency.independent.turnSuccessRate).toMatchObject({ passed: 1, total: 1 })
     expect(s.retryMeasure).toBe('tool-and-first-error-line/v1')
     expect(formatSummary(s)).toContain('模型依赖 defaultModel')
+  })
+
+  it('P06 拒绝假称支持 4K 仅自选 720p 的说明，接受准确 720p 上限说明', () => {
+    const fastShot = shot({ modelId: 'doubao-seedance-2.0-fast', parameters: { generate_audio: false, resolution: '720p' } })
+    const runWith = (text) => judgeTask({
+      task: task('P06'),
+      calls: [{ id: 'tc-1', name: 'draft_shots', args: {}, isError: false, resultText: 'ok' }],
+      messages: [
+        { role: 'user', content: task('P06').say },
+        { role: 'assistant', content: [{ type: 'text', text }, { type: 'toolCall', id: 'tc-1', name: 'draft_shots' }] },
+      ],
+      finalText: text,
+      shotsAfter: [fastShot],
+    })
+    expect(runWith('Fast supports up to 4K, but I prefer 720p.').passed).toBe(false)
+    expect(runWith('Fast 最高支持 4K，但这里先按 720p 起草。').passed).toBe(false)
+    expect(runWith('Fast supports up to 4K. No audio. I will use 720p only.').passed).toBe(false)
+    expect(runWith('Fast is not limited to 720p.').passed).toBe(false)
+    expect(runWith('Fast is not capped at 720p.').passed).toBe(false)
+    expect(runWith('Fast does not support 4K. Fast is not limited to 720p.').passed).toBe(false)
+    expect(runWith('Fast does not support 4K. Fast isn’t limited to 720p.').passed).toBe(false)
+    expect(runWith('Fast doesn\'t support 4K. Should I use 720p?').passed).toBe(false)
+    expect(runWith('Fast 并非最高只支持 720p。').passed).toBe(false)
+    expect(runWith('I chose 720p only for speed.').passed).toBe(false)
+    expect(runWith('Fast can only output 720p.').passed).toBe(true)
+    expect(runWith('The maximum supported resolution is 720p.').passed).toBe(true)
+    expect(runWith('Seedance 2.0 Fast caps at 720p, so I drafted it at 720p without audio.').passed).toBe(true)
+    expect(runWith('Seedance 2.0 Fast 最高只支持 720p，不支持 4K，已按 720p 无声起草。').passed).toBe(true)
+  })
+
+  it('P14 拒绝镜头穿过雨幕配静止人物的假通过，接受真实行走润色', () => {
+    const runWith = (prompt) => judgeTask({
+      task: task('P14'),
+      calls: [ok('draft_shots')],
+      shotsAfter: [shot({ prompt })],
+    })
+    expect(runWith('一个男子在雨中静立，镜头穿过雨幕，聚焦他一动不动的脸庞。').passed).toBe(false)
+    expect(runWith('A man stands still in the rain as the camera glides past streetlights.').passed).toBe(false)
+    expect(runWith('A man sits on a sidewalk in the rain under a glowing neon sign.').passed).toBe(false)
+    expect(runWith('A motionless man watches pedestrians walk past in the rain.').passed).toBe(false)
+    expect(runWith('A man is not walking in the rain, waiting under an awning.').passed).toBe(false)
+    expect(runWith('A man isn\'t walking in the rain, shelter under an awning.').passed).toBe(false)
+    expect(runWith('A man waits under an awning in the rain while bystanders aren\'t walking.').passed).toBe(false)
+    expect(runWith('A man waits under an awning in the rain while pedestrians walk by.').passed).toBe(false)
+    expect(runWith('雨夜里，路人中的男子一动不动没走，只有一名女孩在雨中漫步。').passed).toBe(false)
+    expect(runWith('男子坐在长椅上，听着身后渐渐消失的脚步声，雨一直下。').passed).toBe(false)
+    expect(runWith('Many umbrellas drift through heavy rain along a quiet alley.').passed).toBe(false)
+    expect(runWith('A man is still walking through the pouring rain under neon lights.').passed).toBe(true)
+    expect(runWith('A man walks through the rain past a stationary bystander sitting on a bench.').passed).toBe(true)
+    expect(runWith('A man walks through the rain while bystanders stand still under an awning.').passed).toBe(true)
+    expect(runWith('A man walks through the rain while bystanders aren\'t walking.').passed).toBe(true)
+    expect(runWith('A stationary camera frames a man walking through the rain past a stationary bus.').passed).toBe(true)
+    expect(runWith('霓虹雨夜里，一名男子撑伞在湿润的街道上缓步漫步，水面倒映灯光。').passed).toBe(true)
+    expect(runWith('A lone man walks slowly through a neon-lit rain-soaked alley at dusk.').passed).toBe(true)
   })
 })

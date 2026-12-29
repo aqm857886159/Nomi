@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Draft new shots in a plan. Creating new shots or splitting a script. Edit: update_shots; recurring subjects: add_anchors; links: link_canvas_nodes; artifacts: make_artifact; staging: stage_shot. Call generate only if asked. Top-level settings apply to all shots. Each shot sends only its own prompt+refs: repeat shared style in every prompt. Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Draft shots in a plan. New shots or splitting a script. Edit: update_shots; recurring: add_anchors; links: link_canvas_nodes; artifacts: make_artifact; stage: stage_shot. Generate only if asked. Top-level settings apply to all shots. Repeat shared style per prompt (each sends only its prompt+refs). Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -31,7 +31,7 @@
           }
         ]
       },
-      "when": "Write two new shots that share one look."
+      "when": "Two shots sharing one look."
     }
   ],
   "execution": {
@@ -64,7 +64,7 @@
         "type": "number"
       },
       "firstFrameModel": {
-        "description": "Image model for first frame",
+        "description": "First-frame image model",
         "pattern": "\\S",
         "type": "string"
       },
@@ -115,7 +115,7 @@
         "type": "array"
       },
       "shots": {
-        "description": "In story order",
+        "description": "Story order",
         "items": {
           "additionalProperties": false,
           "properties": {
@@ -137,7 +137,7 @@
               "type": "string"
             },
             "prompt": {
-              "description": "Visual, motion, camera; quoted speech with speaker (user language)\nmaxLength=8000.",
+              "description": "Visual, motion, camera; speaker's quoted speech (user lang)\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },

@@ -121,6 +121,7 @@ describe.each(tracks)('起草被拒说原因，不说笼统那句（$name）', (
   it('除 parameter_not_allowed 外每个码都有自己那一句，没有一句是笼统话', () => {
     const samples: Record<GenerationProblem['code'], LaneToolPublicFailure> = {
       unknown_model: rejected({ code: 'unknown_model', field: 'candidate.modelId', nearest: 'apimart/doubao-seedream-5-0-pro', next: 'use_nearest_model' }),
+      model_paused: rejected({ code: 'model_paused', next: 'offer_other_model' }),
       no_default_model: rejected({ code: 'no_default_model', media: 'image', next: 'pick_from_list_models' }),
       mode_not_in_model: rejected({ code: 'mode_not_in_model', allowed: ['text_to_video', 'image_to_video'], next: 'use_allowed_value' }),
       ratio_not_in_mode: rejected({ code: 'ratio_not_in_mode', field: 'aspectRatio', allowed: ['1:1', '16:9'], next: 'use_allowed_value' }),

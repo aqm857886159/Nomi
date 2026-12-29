@@ -533,6 +533,7 @@ export const zhGenerationCommon = {
       apiKeyMissing: { reason: '{{subject}} 没连上', hint: '到模型接入填上密钥，再生成。', hint_resave: '密钥存着但用不了，到模型接入重新填一次。' },
       modelNotPublished: { reason: '这个模型还没发布', hint: '到模型接入把 {{subject}} 发布，再生成。' },
       modelDisabled: { reason: '{{subject}} 已停用', reason_removed: '{{subject}} 已删除', reason_removedProvider: '原来的服务商已删除', hint: '到模型接入把它打开，再生成。', hint_removed: '换一个模型，再生成。', hint_removedProvider: '换一个模型，再生成。' },
+      modelPaused: { reason: '{{subject}} 暂时停用', hint: '换一个能接着做，这一次没有发出去。' },
       requestHeaderInvalid: { reason: '密钥或请求头里有发不出去的字符', hint: '到模型接入检查密钥和请求头，改掉中文或全角字符。' },
       connectorInvalid: { reason: '这条接入的配置不完整', hint: '到模型接入补齐地址和请求写法，再生成。' },
       referenceLimitExceeded: {
@@ -2754,6 +2755,7 @@ export const enGenerationCommon = {
       apiKeyMissing: { reason: '{{subject}} isn’t connected', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },
       modelNotPublished: { reason: 'This model is not published', hint: 'Publish {{subject}} in model access, then generate.' },
       modelDisabled: { reason: '{{subject}} is turned off', reason_removed: '{{subject}} was removed', reason_removedProvider: 'Its provider was removed', hint: 'Turn it on in model access, then generate.', hint_removed: 'Choose another model, then generate.', hint_removedProvider: 'Choose another model, then generate.' },
+      modelPaused: { reason: '{{subject}} is paused for now', hint: 'Pick another model to keep going. This one was not sent.' },
       requestHeaderInvalid: { reason: 'Bad characters in key or headers', hint: 'Check the key and headers in model access and remove non-ASCII characters.' },
       connectorInvalid: { reason: 'This connection is incomplete', hint: 'Complete its address and request format in model access, then generate.' },
       referenceLimitExceeded: {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatMissing, resolveModelAdapterDetailState } from './modelAdapterDetailState'
 
-// D-1117-delete-verification：模型详情的状态区标题永远是五个状态词之一，和列表那一行同一个投影；
+// D-1117-delete-verification：模型详情的状态区标题永远是状态词之一，和列表那一行同一个投影；
 // 「接下来做什么」只看缺不缺请求格式（可用性主人的结论），不再看验证记录。
 const base = {
   formatInProgress: false,

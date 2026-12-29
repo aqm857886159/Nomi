@@ -7,8 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
+/** 名单此刻停了哪几样；改它就像主进程刚取到新名单一样，界面当场跟上。 */
+let paused: string[] = []
+let announce = () => {}
+const pause = (names: string[]) => { paused = names; announce() }
+
 function installBridge(exports: Record<string, unknown>): void {
-  Object.assign(window, { nomiDesktop: { platform: 'darwin', exports } })
+  Object.assign(window, { nomiDesktop: { platform: 'darwin', exports, pausedFeatures: {
+    snapshot: async () => paused, onChanged: (callback: () => void) => { announce = callback; return () => {} },
+  } } })
 }
 vi.mock('react-i18next', async (importOriginal) => ({
   ...await importOriginal<typeof import('react-i18next')>(),
@@ -62,6 +69,8 @@ async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn(
 }
 
 afterEach(async () => {
+  paused = []
+  announce()
   await act(async () => { root?.unmount() })
   document.body.innerHTML = ''
   Reflect.deleteProperty(window, 'nomiDesktop')
@@ -80,6 +89,24 @@ describe('ShellExportButton', () => {
     expect(jianying?.textContent).toBe('timelinePreview.jianying.continue')
     // 改了回不来，得在点之前就说，不等送完。
     expect(jianying?.nextElementSibling?.textContent).toBe('timelinePreview.jianying.oneWay')
+  })
+
+  it('while going on to Jianying is paused: the item stays, greyed, with the one sentence; MP4 still works; it comes back by itself', async () => {
+    const sendToJianying = vi.fn()
+    await mount({ sendToJianying })
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-shell-export]')?.click() })
+    await act(async () => { pause(['jianying']) })
+    const jianying = () => document.querySelector<HTMLButtonElement>('[data-export-card] [data-export-jianying]')!
+    const mp4 = () => document.querySelector<HTMLButtonElement>('[data-export-card] [data-export-start]')!
+    expect(jianying().disabled).toBe(true)
+    expect(jianying().nextElementSibling?.textContent).toBe('common.featurePaused')
+    expect(mp4().disabled).toBe(false)
+    await act(async () => { jianying().click() })
+    expect(sendToJianying).not.toHaveBeenCalled()
+
+    await act(async () => { pause([]) })
+    expect(jianying().disabled).toBe(false)
+    expect(jianying().nextElementSibling?.textContent).toBe('timelinePreview.jianying.oneWay')
   })
 
   it('says which aspect goes to Jianying when the film keeps several, whatever is ticked for MP4', async () => {

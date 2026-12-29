@@ -5,6 +5,7 @@ import path from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 
 import { encryptFixtureKey } from './_launchApp.mjs'
+import { IMAGE_TOKENS } from '../../evals/agent-editing/budget.mjs'
 
 
 /**
@@ -135,8 +136,31 @@ export function estimateFixtureTokens(text) {
   return cjk + Math.ceil((value.length - cjk) / 4)
 }
 
+const DATA_IMAGE_BASE64_RE = /^data:image\/[\w.+-]+;base64,/i
+
+function stripInlineImagesForTokens(value, state) {
+  if (Array.isArray(value)) return value.map((item) => stripInlineImagesForTokens(item, state))
+  if (!value || typeof value !== 'object') return value
+  if (value.type === 'image_url' && typeof value.image_url?.url === 'string' && DATA_IMAGE_BASE64_RE.test(value.image_url.url)) {
+    state.images += 1
+    return { ...value, image_url: { ...value.image_url, url: 'data:image' } }
+  }
+  if (value.inlineData && typeof value.inlineData === 'object' && typeof value.inlineData.data === 'string') {
+    state.images += 1
+    return { ...value, inlineData: { ...value.inlineData, data: '' } }
+  }
+  const out = {}
+  for (const [key, item] of Object.entries(value)) out[key] = stripInlineImagesForTokens(item, state)
+  return out
+}
+
 function promptTokensOf(body) {
-  return estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? body?.input ?? body?.contents ?? [], tools: body?.tools ?? [] }))
+  const state = { images: 0 }
+  const payload = stripInlineImagesForTokens(
+    { messages: body?.messages ?? body?.input ?? body?.contents ?? [], tools: body?.tools ?? [] },
+    state,
+  )
+  return estimateFixtureTokens(JSON.stringify(payload)) + state.images * IMAGE_TOKENS
 }
 
 export function measuredFixtureUsage(body, reply) {
@@ -370,13 +394,60 @@ function sendResponsesText(state, reply) {
   response.end()
 }
 
-// Gemini 原生：一条 SSE 带完整回话、结束原因和用量，然后关流。
-function sendGeminiText(state, reply) {
-  if (reply.type !== 'text' || reply.reasoning) throw new Error('Gemini fixture only supports plain text replies')
+function geminiChat(body, ids) {
+  const messages = []
+  const pending = []
+  let count = 0
+  for (const { role, parts } of body.contents) {
+    const calls = []
+    const content = parts.map(part => part.text).filter(Boolean).join('\n')
+    for (const { functionCall: call, functionResponse: result } of parts) {
+      if (call) {
+        const id = call.id ?? ids[count] ?? `gemini-${count}`
+        count++
+        pending.push({ id, name: call.name })
+        calls.push({ id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args ?? {}) } })
+      }
+      if (result) {
+        const index = pending.findIndex(c => result.id ? c.id === result.id : c.name === result.name)
+        const id = index < 0 ? undefined : pending.splice(index, 1)[0].id
+        if (!id) throw new Error('Unmatched Gemini functionResponse: ' + result.name)
+        const value = result.response.output ?? result.response.error ?? result.response
+        messages.push({ role: 'tool', tool_call_id: id, content: typeof value === 'string' ? value : JSON.stringify(value) })
+      }
+    }
+    if (role === 'model') messages.push({ role: 'assistant', content, tool_calls: calls })
+    else if (content || !parts.some(part => part.functionResponse)) messages.push({ role: 'user', content })
+  }
+  const tools = (body.tools ?? []).flatMap(tool => tool.functionDeclarations ?? []).map(fn => ({ type: 'function', function: fn }))
+  return { messages, tools, count }
+}
+
+// pi 在 Gemini 3 以前省略调用 ID。按本次演练的调用顺序还原剧本里的 read、edit-0 等键。
+export function answerRehearsalChat(id, model, respond) {
+  const ids = []
+  return (body, response, route) => {
+    const gemini = route === undefined ? Array.isArray(body.contents) : !!route
+    const chat = gemini ? geminiChat(body, ids) : body
+    const reply = respond(chat)
+    if (gemini) {
+      ids.length = chat.count
+      if (reply.type === 'tool') ids.push(reply.id)
+      if (reply.type === 'batch') ids.push(...reply.calls.map(call => call.id))
+    }
+    sendReply({ response, id, model: route?.model ?? body.model ?? model, gemini, stream: route?.stream ?? true, usage: () => measuredFixtureUsage(body, reply) }, reply)
+  }
+}
+
+function sendGeminiReply(state, reply) {
+  if (!['text', 'tool', 'batch'].includes(reply.type) || reply.reasoning) throw new Error('Unsupported Gemini fixture reply')
+  const parts = reply.type === 'text' || reply.text ? [{ text: reply.text }] : []
+  const calls = reply.type === 'batch' ? reply.calls : reply.type === 'tool' ? [reply] : []
+  for (const { id, name, args } of calls) parts.push({ functionCall: { id, name, args } })
   const usage = state.usage?.(reply) ?? FIXTURE_USAGE
   const chunk = {
     responseId: state.id, modelVersion: state.model,
-    candidates: [{ index: 0, content: { role: 'model', parts: [{ text: reply.text }] }, finishReason: 'STOP' }],
+    candidates: [{ index: 0, content: { role: 'model', parts }, finishReason: 'STOP' }],
     usageMetadata: { promptTokenCount: usage.prompt_tokens, candidatesTokenCount: usage.completion_tokens, totalTokenCount: usage.total_tokens },
   }
   if (!state.stream) return jsonResponse(state.response, 200, chunk)
@@ -387,7 +458,7 @@ function sendGeminiText(state, reply) {
 export function sendReply(state, reply) {
   if (!canWrite(state.response)) return
   if (reply.type === 'http-error') { jsonResponse(state.response, reply.status, reply.json); return }
-  if (state.gemini) return sendGeminiText(state, reply)
+  if (state.gemini) return sendGeminiReply(state, reply)
   if (state.responses) return sendResponsesText(state, reply)
   let wire = beginStream(state)
   if (reply.reasoning) wire += frame(state, { reasoning_content: reply.reasoning })

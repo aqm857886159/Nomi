@@ -34,6 +34,25 @@ function lookUp(vendorKey: string, withKey: boolean): Error {
   }
 }
 
+function refusedWhilePaused(vendorKey: string, modelKey: string): Error {
+  const world = buildWorld({
+    projects: [], builtinSeeds: false,
+    catalog: { vendors: [{ key: "acme", name: "Acme", enabled: true, authType: "none" }], models: [{ modelKey: "paint", vendorKey: "acme", labelZh: "Paint", kind: "image", enabled: true }] },
+  });
+  const restore = world.activate();
+  adoptPausedList({ ...NOTHING_PAUSED, pausedModels: [{ vendor: vendorKey, model: modelKey }] }, Date.now());
+  try {
+    return thrown(() => refusePausedModel(vendorKey, modelKey));
+  } finally {
+    adoptPausedList(NOTHING_PAUSED, Date.now());
+    restore();
+    world.cleanup();
+  }
+}
+
+import { refusePausedModel } from "../catalog/pausedModelRefusal";
+import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
+import { adoptPausedList } from "../update/pausedFeatures";
 import { handOverFailureOf, settleFromRun } from "../capabilityCore/canvasShotHandover";
 import { consentedDraft } from "../capabilityCore/canvasShotRunApi";
 import { executeMultipartOperation } from "../catalog/multipartOperation";
@@ -76,6 +95,7 @@ const request = (extras: Record<string, unknown>) => ({ kind: "text_to_image", p
 const ROWS: Array<[string, () => Error, NomiErrorCode, string, string[]]> = [
   ["没填密钥", () => lookUp("acme", false), "api-key-missing", "open-model-access", ["Acme"]],
   ["模型没发布", () => lookUp("acme", true), "model-not-published", "open-model-access", ["paint"]],
+  ["模型被名单停住", () => refusedWhilePaused("acme", "paint"), "model-paused", "switch-model", ["Paint"]],
   ["连接停用", () => lookUp("gone", true), "model-disabled", "open-model-access", ["gone"]],
   ["参考超上限", () => thrown(() => assertReferenceCapacity("image", 3, 5)), "reference-limit-exceeded", "edit-references", ["3", "5"]],
   ["参考发不出", () => imageEditGuardRefusal("image_edit", request({ referenceImages: ["https://a.test/x.png"] }), false, "Paint")!,
@@ -87,7 +107,7 @@ describe("真守卫 → 卡片说原因、给对的动作", () => {
     const original = make();
     const report = await card(original);
     // 重试的规矩：去别处修好原样再发就能成的给，得改节点自己参考的不给。
-    const secondary = code === "reference-limit-exceeded" ? null : code === "reference-unsendable" ? "edit-references" : "retry";
+    const secondary = code === "reference-limit-exceeded" || code === "model-paused" ? null : code === "reference-unsendable" ? "edit-references" : "retry";
     expect({ kind: report.kind, primary: report.primary, secondary: report.secondary }).toEqual({ kind: code, primary, secondary });
     for (const word of words) expect(`${report.reason} ${report.hint}`).toContain(word);
     // 这几个码只在发出之前抛，表里必须登记成 true（取回阶段改码靠它）。

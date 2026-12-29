@@ -12,6 +12,7 @@ import { isJsonRecord } from "../jsonUtils";
 import { apiKeyDecryptStatus, credentialRecordCounts, type ApiKeyDecryptStatus, type KeyStatusProbe } from "./secrets";
 import type { CatalogState, Model, Vendor } from "./types";
 import { deriveModelAvailability, type ModelAvailability } from "../shared/modelAvailability";
+import { isModelPaused } from "../update/pausedFeatures";
 
 export type CatalogAvailability = {
   /** 这一行模型现在能不能用（不能就说清是哪一档）。 */
@@ -49,6 +50,7 @@ export function createCatalogAvailability(
       // 惰性：前面几档就否掉时压根不去开钥匙串（见 shared/modelAvailability.ts 的入参注释）。
       credentialStatus: () => credentialStatusFor(model.vendorKey),
       evidence: { mappings: state.mappings },
+      paused: isModelPaused(model.vendorKey, model.modelKey),
     }),
   };
 }

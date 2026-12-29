@@ -61,6 +61,7 @@ import { buildV4ModelRows, selectedChatModelIcon } from './v4/agentPanelV4ModelR
 import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
+import { usePausedFeature } from '../../desktop/pausedFeatureStore'
 import { useSentencesAwaitingModel } from './firstFilm/useSentencesAwaitingModel'
 
 export default function ProjectAgentResidentShell({ surface }: { surface: ResidentSurface }): JSX.Element {
@@ -171,6 +172,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       ...planSlotHandlers,
     }
   const compacting = data.snapshot.active.compacting === true
+  const tidyPaused = usePausedFeature('tidy')
   const [editingNotes, setEditingNotes] = React.useState(false)
   const shotVerifyFeedback = useShotVerifyFeedback(surface, actions.send)
   // 面板据它判断「进了另一条对话」→ 落到那条的最新一条（换项目 / 换面 / 切线程都算）。
@@ -373,6 +375,14 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     requestResidentComposerFocus()
   }, [actions, flow, setDraft, t])
 
+  /** 对话太长那条错误上的「新对话」：开一段新的，没答上的那句带过去等他按发送；他正写着别的就不动。 */
+  const continueInNewThread = React.useCallback((index: number) => {
+    const unanswered = flow.slice(0, index).reverse().find(row => row.kind === 'user')
+    actions.newThread()
+    if (!draft.trim() && unanswered?.kind === 'user') setDraft(unanswered.text)
+    requestResidentComposerFocus()
+  }, [actions, draft, flow, setDraft])
+
   const { submit: submitSentence, ...awaitingModel } = useSentencesAwaitingModel({
     draft, drafts: inConversation, projectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel, busy: admitting || data.running, send: actions.send,
   })
@@ -559,6 +569,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onSaveNotes: actions.editNotes,
           onEditNotes: setEditingNotes,
           onErrorAction: recoverFromFailure,
+          onNewThread: continueInNewThread,
           // 失败面之一（四处共用同一张卡）。那句人话**已经是** Agent 域自己 owner 的产物：
           // `laneFailureText()` 按码取的本地化文案，走投影落到了 `item.reason`。
           // 反馈这一侧不再翻一次码，也不做第六张码表（src/ui/community/feedbackSummary.ts）。
@@ -596,7 +607,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           awaitingAnswer: activeSlot?.kind === 'question',
           context: {
             usage: data.context,
-            tidy: { ...actions.tidy, busy: compacting, disabled: data.running || editingNotes },
+            tidy: { ...actions.tidy, busy: compacting, disabled: data.running || editingNotes, paused: tidyPaused },
           },
           // 用量弹窗挂在页面最上层：面板收起时得一起不见。
           openPopover: collapsed && popover === 'context' ? null : popover,

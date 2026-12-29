@@ -4,7 +4,7 @@ vi.mock('../workbenchStore', () => ({ useWorkbenchStore: { getState: () => ({ se
 vi.mock('../generationCanvas/store/generationCanvasStore', () => ({ useGenerationCanvasStore: { getState: () => ({ nodes: mocks.nodes }) } }))
 vi.mock('../production/productionRunStore', () => ({ useProductionRunStore: { getState: () => ({ navigateTo: mocks.navigate }) } }))
 vi.mock('../deepLinkFocus', () => ({ focusCanvasNodeWhenReady: mocks.focus }))
-import { revealProjectTarget } from './useProjectNotificationTarget'
+import { revealProjectTarget, routeProductionDeepLink } from './useProjectNotificationTarget'
 
 describe('notification project navigation', () => {
   beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal('window', { dispatchEvent: vi.fn() }) })
@@ -51,5 +51,40 @@ describe('notification project navigation', () => {
     })
     expect(await revealProjectTarget({ projectId: 'original', nodeIds: ['node-a'] }, { activeProjectId, isHydrating: { current: false }, hydrateProject })).toBe(false)
     expect(hydrateProject).not.toHaveBeenCalled()
+  })
+})
+
+describe('production deep link renderer routing', () => {
+  beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal('window', { dispatchEvent: vi.fn() }) })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(['skill', 'prompt', 'case'] as const)('dispatches nomi-content-deep-link for %s without touching active project', (kind) => {
+    const reveal = vi.fn(async () => true)
+    routeProductionDeepLink({ kind, slug: 'brand-promo' }, reveal)
+    expect(reveal).not.toHaveBeenCalled()
+    expect(mocks.mode).not.toHaveBeenCalled()
+    expect(mocks.navigate).not.toHaveBeenCalled()
+    expect(mocks.focus).not.toHaveBeenCalled()
+    expect(window.dispatchEvent).toHaveBeenCalledTimes(1)
+    const dispatched = vi.mocked(window.dispatchEvent).mock.calls[0]?.[0] as CustomEvent
+    expect(dispatched.type).toBe('nomi-content-deep-link')
+    expect(dispatched.detail).toEqual({ kind, slug: 'brand-promo' })
+  })
+
+  it('ignores malformed or unknown content payloads without falling through to project hydration', () => {
+    const reveal = vi.fn(async () => true)
+    routeProductionDeepLink(null, reveal)
+    routeProductionDeepLink(undefined, reveal)
+    routeProductionDeepLink({ kind: 'skill', slug: '' }, reveal)
+    routeProductionDeepLink({ kind: 'unknown' as never, slug: 'x' }, reveal)
+    expect(reveal).not.toHaveBeenCalled()
+    expect(window.dispatchEvent).not.toHaveBeenCalled()
+  })
+
+  it('routes project payloads through reveal without emitting content deep-link events', () => {
+    const reveal = vi.fn(async () => true)
+    routeProductionDeepLink({ projectId: 'proj-1', nodeId: ' node-7 ' }, reveal)
+    expect(window.dispatchEvent).not.toHaveBeenCalled()
+    expect(reveal).toHaveBeenCalledWith({ projectId: 'proj-1', runId: undefined, artifactId: undefined, nodeIds: ['node-7'] })
   })
 })

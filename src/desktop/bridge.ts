@@ -1,7 +1,9 @@
+import type { ProductionDeepLinkTarget } from '../../electron/shared/contracts/deepLink'
 import type { JianyingSendRequest, JianyingSendResult } from '../../electron/shared/contracts/jianyingTypes'
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
 import type { FilmSheetReply, FilmSheetRequest } from '../../electron/shared/agentCapabilities/filmSheet'
 import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
+import type { PausableFeature } from '../../electron/shared/contracts/pausedFeatures'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
 import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
@@ -155,8 +157,8 @@ export type DesktopBridge = DesktopMediaBridge &
   }
   app?: {
     hardReloadWindow?: () => void
-    /** 深链三形状：工程级只有 projectId；节点级带 nodeId；Run 级带 runId(+artifactId)。 */
-    onProductionDeepLink?: (cb: (payload: { projectId: string; runId?: string; nodeId?: string; artifactId?: string }) => void) => () => void
+    /** 深链形状：工程（projectId / nodeId / runId+artifactId）或内容（kind: skill|prompt|case + slug）。 */
+    onProductionDeepLink?: (cb: (payload: ProductionDeepLinkTarget) => void) => () => void
   }
   clipboard?: {
     paste?: () => Promise<void>
@@ -328,7 +330,16 @@ export type DesktopBridge = DesktopMediaBridge &
     reportBusy: (count: number) => Promise<{ ok: boolean }>
     /** 热修横幅 / 「已更新」卡 ✕：只记「看过了」，返回最新的记忆。 */
     dismiss: (request: { kind: 'banner'; version: string } | { kind: 'updated-card' }) => Promise<UpdateReminderMemory | null>
+    /** 抢先体验：新版发出来不用排队先拿到。返回最新的记忆。 */
+    setEarlyAccess: (enabled: boolean) => Promise<UpdateReminderMemory | null>
+    /** 退回抢先前的那一版：打开那一版的安装包，并关掉抢先体验。 */
+    openRollback: () => Promise<UpdateReminderMemory | null>
     onEvent: (callback: (event: DesktopUpdateEvent) => void) => () => void
+  }
+  /** 哪几样功能暂时停用。名单由主进程取、主进程执行；界面只拿来把按钮压灰、说那句话。 */
+  pausedFeatures?: {
+    snapshot: () => Promise<readonly PausableFeature[]>
+    onChanged: (callback: () => void) => () => void
   }
   /**
    * 应用内代理设置（见 docs/plan/2026-08-01-in-app-proxy-setting.md）。

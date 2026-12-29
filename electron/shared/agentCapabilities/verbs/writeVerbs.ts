@@ -50,7 +50,7 @@ export const shotModelSettings = {
 const references = names.max(30).optional().describe("Asset ids from search_media");
 const shotFields = {
   title: title.optional().describe("Short title"),
-  prompt: prompt.describe("Visual, motion, camera; quoted speech with speaker (user language)"),
+  prompt: prompt.describe("Visual, motion, camera; speaker's quoted speech (user lang)"),
   durationSec: z.number().optional().describe("Seconds"),
   references,
   anchorIds: names.optional().describe("Cards from add_anchors"),
@@ -58,11 +58,11 @@ const shotFields = {
   sceneId: text.optional().describe("Shared scene id"),
 };
 export const addShotsSchema = z.object({
-  shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("In story order"),
+  shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("Story order"),
   media: media.describe("image or video"),
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
-  firstFrameModel: text.optional().describe("Image model for first frame"),
+  firstFrameModel: text.optional().describe("First-frame image model"),
   beforeShotId: text.optional().describe("Insert before id"),
   operationId: newPlan,
 }).strict();
@@ -200,12 +200,12 @@ export function writeVerbs(): VerbDeclaration[] {
   const addShots: VerbDeclaration = {
     ...writing, name: "add_shots", schema: addShotsSchema, effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Draft new shots in a plan.",
-      useWhen: "Creating new shots or splitting a script.",
-      notWhen: "Edit: update_shots; recurring subjects: add_anchors; links: link_canvas_nodes; artifacts: make_artifact; staging: stage_shot. Call generate only if asked.",
-      params: "Top-level settings apply to all shots. Each shot sends only its own prompt+refs: repeat shared style in every prompt. Unsupported options snap/drop.",
+      does: "Draft shots in a plan.",
+      useWhen: "New shots or splitting a script.",
+      notWhen: "Edit: update_shots; recurring: add_anchors; links: link_canvas_nodes; artifacts: make_artifact; stage: stage_shot. Generate only if asked.",
+      params: "Top-level settings apply to all shots. Repeat shared style per prompt (each sends only its prompt+refs). Unsupported options snap/drop.",
     },
-    examples: [{ when: "Write two new shots that share one look.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒","durationSec":5},{"title":"推门","prompt":"近景，小周推开店门说：「有人吗？」暖色胶片感，细颗粒","durationSec":4}]} }],
+    examples: [{ when: "Two shots sharing one look.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒","durationSec":5},{"title":"推门","prompt":"近景，小周推开店门说：「有人吗？」暖色胶片感，细颗粒","durationSec":4}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shots"] }),
   };
   const addAnchors: VerbDeclaration = {

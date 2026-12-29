@@ -293,6 +293,24 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     expect(hoisted.say.mock.calls[0]?.[2]).not.toHaveProperty('model')
   })
 
+  it('keeps the chosen model while the pause list stops it: name stays on the button, send still asks for it', async () => {
+    const chosen = { vendorKey: 'apimart', modelKey: 'deepseek-v4-pro' }
+    setAssistantModelPref(chosen)
+    const stopped = { ...textModel('apimart', 'deepseek-v4-pro', true), availability: { usable: false, reason: 'model_paused' } } as ModelCatalogModelDto
+    const other = textModel('apimart', 'gemini-3.8-flash', true)
+    hoisted.listModels.mockImplementation(async (query) => (!query?.kind || query.kind === 'text' ? [stopped, other] : []))
+
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(Harness))
+    await flush()
+
+    expect(getAssistantModelPref()).toEqual(chosen)
+    expect(latestData?.selectedModel?.modelKey).toBe('deepseek-v4-pro')
+    expect(latestData?.models.map((row) => row.modelKey)).toEqual(['gemini-3.8-flash'])
+    expect(await latestActions!.send('hello')).toBe(true)
+    expect(hoisted.say.mock.calls[0]?.[2]?.model).toEqual(chosen)
+  })
+
   it('clears a newly disabled preference on catalog change even when an older reload resolves out of order', async () => {
     setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-pro' })
     const primary = textModel('apimart', 'deepseek-v4-pro', true)
