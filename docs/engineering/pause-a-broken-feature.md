@@ -1,7 +1,7 @@
 # 新版里有一块坏了，怎么先停住
 
 1. **改哪里**：`marketing/paused-features.json`，上线后就是 https://nomiaqm.com/paused-features.json 。
-2. **怎么上线**：在仓库根目录跑 `npx wrangler deploy`。
+2. **怎么上线**：在仓库根目录跑 `pnpm run site:go`。
 3. **多久生效**：文件上线后十分钟内，开着的软件自己照办，不用重启。
 
 谁按：发布协调。这份名单只写得出「停」，写不出「打开」。
@@ -10,7 +10,7 @@
 
 1. 从最新主线开一棵干净的树，照下面两张表把要停的写进去。
 2. 查一遍：`node --import tsx scripts/check-site-paused-features.mts`。它说「停不住」就是名字打错了。
-3. 上线：`npx wrangler deploy`。
+3. 上线：`pnpm run site:go`。
 4. 看上线没有：`curl -s https://nomiaqm.com/paused-features.json`。看到你写的那行才算，从这一刻起数十分钟。
 5. **马上把同一行开请求合进主线**，不然下一次发官网会把它盖回去。
 

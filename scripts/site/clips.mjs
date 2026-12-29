@@ -124,7 +124,7 @@ function uploadFilms(args) {
   else console.log(`upload-films 完成：上传 ${uploaded} 个，跳过 ${skipped} 个，共 ${manifest.items.length} 个（全部已核对远端 sha256）`)
 }
 
-const [cmd, ...rest] = process.argv.slice(2)
+const [cmd, ...rest] = process.argv.slice(2).filter((arg, index) => !(index === 0 && arg === '--'))
 if (cmd === 'add') add(rest)
 else if (cmd === 'build') await build(rest, workdirOf())
 else if (cmd === 'upload') upload(rest, workdirOf())
