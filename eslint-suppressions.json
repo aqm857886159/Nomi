@@ -1264,7 +1264,7 @@
   },
   "tests/ux/_launchApp.mjs": {
     "preserve-caught-error": {
-      "count": 3
+      "count": 2
     }
   },
   "tests/ux/_mcpL2Fixture.mjs": {

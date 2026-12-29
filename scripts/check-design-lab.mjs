@@ -70,11 +70,19 @@ let typecheckError = null
 // 时间预算（labBudget.mjs）：分道计时；到点不等这一道跑完，先点名是哪一道、多少分钟，再以红退出，抢在 CI 超时（只会写 cancelled）之前。
 let activeChild = null
 // 子进程自成进程组（processTreeSpawnOptions）：预算到点、或人在终端按 Ctrl-C，都要连 Playwright 的 webServer 一起收掉。
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { if (activeChild) killProcessTree(activeChild, 'SIGTERM'); process.exit(1) })
+let stopping
+function stopActive() {
+  if (activeChild) stopping ??= killProcessTree(activeChild, 'SIGTERM')
+  return stopping
+}
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
+  await stopActive()
+  process.exit(1)
+})
 const stageClock = createStageClock({
   onExceeded: (verdict) => {
     console.error(`\n${verdict.message}`)
-    if (activeChild) killProcessTree(activeChild, 'SIGTERM')
+    stopActive()
     setTimeout(() => process.exit(1), 3000).unref()
   },
 })
@@ -106,7 +114,11 @@ async function runOrphanStage() {
       env: { ...labChildEnv(process.env), ...(requestedScreenArg ? { NOMI_DESIGN_LAB_SCREEN: requestedScreenArg } : {}) },
     })
     activeChild = child
-    child.on('close', (code) => resolve(code ?? 1))
+    child.on('close', async (code) => {
+      activeChild = null
+      if (stopping !== undefined) await stopping
+      resolve(stopping === undefined ? code ?? 1 : 1)
+    })
   })
   stageClock.end()
   if (exit !== 0) console.error('❌ 有文字的最后一行只剩 1–2 个真字：看上面每条的屏 / 状态 / 末行；根上 text-wrap 被覆盖了就删覆盖，否则改文案或容器（实验室没有白名单）。')

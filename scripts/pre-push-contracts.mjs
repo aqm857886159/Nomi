@@ -344,16 +344,20 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
       settled = true
       clearTimeout(timer)
       running.delete(child)
-      guard.release(child)
+      if (process.platform === 'win32' && timedOut && child.pid && child.exitCode == null && child.signalCode == null) {
+        // 未看见退出前仍交给断管看守，不能仅因本地收尾的等候结束就划掉。
+        child.once('exit', () => guard.release(child))
+      } else guard.release(child)
       resolve(result)
     }
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
-      running.delete(child) // 它已经归这一处收尾，整体超时不要再对它发第二次杀
-      const notice = `[pre-push] 超时：${name} 跑了 ${((Date.now() - started) / 1000).toFixed(1)} 秒仍未结束（上限 ${timeoutMs / 1000} 秒），已终止`
+      // Windows 的两道期限共用同一份停止回执，收到前不得从整轮清单划掉。
+      if (process.platform !== 'win32') running.delete(child)
+      const notice = `[pre-push] 超时：${name} 跑了 ${((Date.now() - started) / 1000).toFixed(1)} 秒仍未结束（上限 ${timeoutMs / 1000} 秒）`
       // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（formatSummary 照实报「没跑完」）
-      terminateAndReclaim([child]).then((outcome) => finish({ status: TIMED_OUT, output: `${output}\n${notice}${reclaimNote(outcome)}`, ms: Date.now() - started }))
+      terminateAndReclaim([child]).then((outcome) => finish({ status: TIMED_OUT, output: `${output}\n${notice}${outcome.gone ? '，已终止' : ''}${reclaimNote(outcome)}`, ms: Date.now() - started }))
     }, timeoutMs)
     child.stdout.on('data', (chunk) => { output += chunk })
     child.stderr.on('data', (chunk) => { output += chunk })
@@ -631,7 +635,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   const tasks = buildTaskQueue(entries)
   const started = Date.now()
   const outcome = await runWithDeadline(tasks, CONCURRENCY, hookTimeoutMs, { maxHeavy: MAX_HEAVY_CONCURRENCY })
-  if (outcome.timedOut) console.error(`[pre-push] 整个钩子超过 ${hookTimeoutMs / 1000} 秒仍未结束，已终止。仍在跑：${outcome.stillRunning.join('、') || '（无）'}${reclaimNote(outcome)}`)
+  if (outcome.timedOut) console.error(`[pre-push] 整个钩子超过 ${hookTimeoutMs / 1000} 秒仍未结束${outcome.gone ? '，已终止' : ''}。仍在跑：${outcome.stillRunning.join('、') || '（无）'}${reclaimNote(outcome)}`)
   const results = withUnfinished(outcome.results, entries.map((entry) => entry.name))
   const { text, failed } = formatSummary(results)
   console.error(text)

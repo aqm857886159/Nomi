@@ -71,6 +71,21 @@ test('isTransientError 认得 fetch / 子进程 / gh / git 的网络错误，不
   assert.equal(isTransientError('fetch failed'), false)
 })
 
+test('unconfirmed transport cleanup takes precedence over transient stderr', async () => {
+  for (const details of [
+    { command: 'git', args: ['fetch'], stderr: 'error: RPC failed; curl 28' },
+    { command: 'gh', args: ['api'], stderr: 'error connecting to api.github.com' },
+  ]) {
+    const error = Object.assign(new Error('cleanup unconfirmed'), { code: 'transport_cleanup_failed', details })
+    let calls = 0
+    await assert.rejects(
+      retryTransient(async () => { calls += 1; throw error }, { retryTimeouts: true, sleep: noSleep }),
+      (failure) => failure === error,
+    )
+    assert.equal(calls, 1, details.command)
+  }
+})
+
 test('Git fetch retries connectivity and 5xx, while permanent errors take precedence over RPC text', () => {
   for (const [stderr, expected] of [
     ["fatal: unable to access 'https://github.com/owner/repo/': Failed to connect to github.com port 443", true],

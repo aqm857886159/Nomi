@@ -1,4 +1,5 @@
 import { cleanupTestTemp, makeTempDir, registerTestTemp } from '../../scripts/_test-temp.mjs'
+import { killProcessTree } from '../../scripts/lib/processTree.mjs'
 // tests/ux 与 evals 唯一的 Electron 启动器（2026-08-11 收敛，见 docs/plan/2026-08-11-e2e-launcher-convergence.md）。
 //
 // 为什么必须收敛成一份：走查脚本手抄 launch 样板时抄漏 env，会**静默挂死**——一张截图不产、
@@ -158,6 +159,9 @@ export function spawnQuietElectron(appArgs, options = {}) {
 
 /** 跳过约定：退出码见 _walkSkipCode.mjs（唯一出处；scripts/nightly-walk-summary.mjs 的 walkVerdict 把它判成「跳过」，不算失败）。 */
 export { WALK_SKIPPED_EXIT_CODE }
+
+// 启动失败时调用方还没拿到 app，仍须知道能否回收它传入的隔离目录。
+export const WALK_CLEANUP_UNCONFIRMED = 'NOMI_WALK_CLEANUP_UNCONFIRMED'
 
 export class WalkSkippedError extends Error {
   constructor(reason) {
@@ -919,9 +923,10 @@ export async function launchNomiApp(rawOptions = {}) {
       await closeNomiApp(app)
     } finally {
       foregroundGuard.stop('after-close')
-      instanceRegistration.cleanup()
-      if (!preserveProfile) cleanupTempRoot(tempRoot)
     }
+    // 未确认退出时保留登记（原句柄退出时自清）和原有临时根的退出钩子。
+    instanceRegistration.cleanup()
+    if (!preserveProfile) cleanupTempRoot(tempRoot)
   }
   const shutdown = () => close({ preserveProfile: true })
 
@@ -950,8 +955,13 @@ export async function launchNomiApp(rawOptions = {}) {
     } catch (error) {
       // 两种失败形状都落这儿：等超时，以及 app 提前退出导致的 TargetClosedError
       //（单实例锁没抢到就是后者——主进程自己 quit 了）。诊断是同一套。
-      await close()
-      throw new Error(diagnoseLaunchFailure(`等了 ${timeout}ms 没等到窗口`, name, error, logTail))
+      const failure = diagnoseLaunchFailure(`等了 ${timeout}ms 没等到窗口`, name, error, logTail)
+      try { await close() } catch (cleanup) {
+        throw Object.assign(new Error(`${failure}\n收尾失败：${cleanup?.message ?? '未确认退出'}`, { cause: error }), {
+          code: WALK_CLEANUP_UNCONFIRMED,
+        })
+      }
+      throw new Error(failure, { cause: error })
     }
     await win.waitForLoadState('domcontentloaded')
     // 这里原先等过一次启动路由改写（09-12「热启动时 browserWindow 句柄随页面导航失效」）。那个归因不成立：
@@ -1141,9 +1151,8 @@ export async function waitForProcessTreeExit(pids, { boundMs, watchDir, pollMs =
 }
 
 /**
- * 关掉一个 Electron，保证一定往下走：优雅关闭最多等 boundMs；过了就 SIGKILL 它和关之前拍下的子孙进程
- * （只动这一棵树，不按名字杀），再放掉它的标准输入 / 输出 / 错误管道和进程句柄——Linux 上帮手进程攥着的管道
- * 不放，走查进程自己也退不出去。
+ * 优雅关闭上限 boundMs。超时或拒绝后仅收本次子树，管道总会释放。
+ * Windows 等有界停止回执，未确认时抛错，不能把收尾失败记作正常关闭。
  */
 export async function closeElectronWithin(app, rawClose, boundMs) {
   // 已经关过的 app（走查先 `app.close()`、再调启动器的 `close()` / `closeNomiApp`）：Playwright 的 process() 这时会抛
@@ -1151,32 +1160,42 @@ export async function closeElectronWithin(app, rawClose, boundMs) {
   let child
   try { child = app.process?.() } catch { child = undefined }
   const tree = child?.pid ? descendantPids(child.pid) : []
-  let closed = false
-  await Promise.race([
-    Promise.resolve().then(rawClose).then(() => { closed = true }).catch(() => undefined),
-    sleep(boundMs),
-  ])
-  if (closed) return
-  // 留痕：优雅关闭没在上限内完成（产品退出卡住，或帮手进程攥着管道）——强杀不是静默的。
-  console.warn(`[launchNomiApp] app.close() 等满 ${boundMs}ms 没结束，按进程树强杀 pid=${child?.pid ?? '?'}（子孙 ${tree.length} 个）`)
-  if (process.platform === 'win32' && child?.pid) {
-    try { execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }) } catch { /* 已经没了 */ }
-  } else {
-    for (const pid of [child?.pid, ...tree]) {
-      if (!pid) continue
-      try { process.kill(pid, 'SIGKILL') } catch { /* 已经没了 */ }
+  let timer
+  let failed = false
+  try {
+    const closed = await Promise.race([
+      Promise.resolve().then(rawClose).then(() => true, () => { failed = true; return false }),
+      new Promise(resolve => { timer = setTimeout(() => resolve(false), boundMs) }),
+    ])
+    if (closed) return
+  } finally {
+    clearTimeout(timer)
+  }
+  const reason = failed ? '拒绝' : `超时 ${boundMs}ms`
+  console.warn(`[launchNomiApp] app.close() ${reason}，进程树收尾 pid=${child?.pid ?? '?'}`)
+  try {
+    if (process.platform === 'win32') {
+      if (!child?.pid || !await killProcessTree(child)) throw new Error('Windows process tree cleanup unconfirmed')
+    } else {
+      for (const pid of [child?.pid, ...tree]) {
+        if (!pid) continue
+        try { process.kill(pid, 'SIGKILL') } catch { /* 已经没了 */ }
+      }
+    }
+  } finally {
+    for (const stream of [child?.stdin, child?.stdout, child?.stderr]) {
+      try { stream?.destroy() } catch { /* 已经关了 */ }
+    }
+    // 不把仍在运行的 Windows 根进程放走。它退出前，走查的锁仍归原主人。
+    if (process.platform !== 'win32' || child?.exitCode != null || child?.signalCode != null) {
+      try { child?.unref() } catch { /* 没有句柄 */ }
     }
   }
-  for (const stream of [child?.stdin, child?.stdout, child?.stderr]) {
-    try { stream?.destroy() } catch { /* 已经关了 */ }
-  }
-  try { child?.unref() } catch { /* 没有句柄 */ }
   await sleep(100)
 }
 
 /**
- * 收尾。electron teardown 在部分环境会 hang（app.close() 永不 resolve），串跑时会把整条卡死，
- * 故给 3s 兜底：尽量清干净，但保证一定往下走（不在乎优雅退出的场合用它；要等产品自己收尾的走查直接 app.close()）。
+ * 直接 app.close() 给产品完整退出时间。快速收尾只等 3 秒优雅退出，强制收尾另有边界。
  */
 export async function closeNomiApp(app) {
   if (!app) return

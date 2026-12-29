@@ -193,15 +193,16 @@ async function treeGone(child, waitMs) {
 export async function terminateAndReclaim(children) {
   // 懒加载：本文件对 makeTempDir 的使用方保持零静态依赖（nightly-build-gate.node-test.mjs 会把它单文件拷走），只有真要杀树时才加载。
   const { killProcessTree } = await import('./lib/processTree.mjs')
-  for (const child of children) killProcessTree(child, 'SIGKILL')
+  const stops = await Promise.all(children.map(child => killProcessTree(child, 'SIGKILL')))
+  if (process.platform === 'win32' && stops.includes(false)) return { reclaimed: [], gone: false }
   const gone = (await Promise.all(children.map((child) => treeGone(child, TREE_GONE_WAIT_MS)))).every(Boolean)
-  return { reclaimed: reclaimAbandonedTestTemp(), gone }
+  return { reclaimed: gone ? reclaimAbandonedTestTemp() : [], gone }
 }
 
 /** 超时输出末尾追加的一句：回收了几个；有进程树没退出就如实说「留给下一次」。 */
 export const reclaimNote = ({ reclaimed, gone }) => [
   reclaimed.length > 0 ? `；已回收 ${reclaimed.length} 个被杀进程留下的临时目录` : '',
-  gone ? '' : `；有进程树 ${TREE_GONE_WAIT_MS / 1000} 秒内没退出，它们的临时目录留给下一次分配时回收`,
+  gone ? '' : '；有进程树未确认退出，临时目录留给下一次分配时回收',
 ].join('')
 
 function sweepOnce(base) {

@@ -44,12 +44,12 @@ export async function runCancellableProcess(command, args, {
     shell: false, windowsHide: true, detached: process.platform !== 'win32',
     stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'], cwd, env,
   })
-  let failure, firstByteMs, size = 0
+  let failure, cleanup, firstByteMs, size = 0
   const out = [], err = []
   function stop(error) {
     if (failure) return
     failure = error
-    if (child.pid) terminateProcessTree(child)
+    if (child.pid) cleanup = terminateProcessTree(child)
   }
   const abort = () => stop(signal.reason)
   signal?.addEventListener('abort', abort, { once: true })
@@ -75,7 +75,10 @@ export async function runCancellableProcess(command, args, {
     const write = input && pipeline(Buffer.isBuffer(input) ? [input] : input, child.stdin).catch(stop)
     const code = await closed
     await write
-    if (failure) throw failure
+    if (failure) {
+      await cleanup
+      throw failure
+    }
     if (code !== 0 && !allowFailure) throw new Error(`process_exit_${code}`)
     return { code, stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString(),
       spawnToFirstByteMs: firstByteMs ?? null, spawnToCloseMs: nowMs() - started }

@@ -126,15 +126,12 @@ function callViaHost(token, method, params, spawnEnv) {
     let settled = false
     // 兜底超时：host 若 hang 死（vendor 卡住等）就 kill 它并报错，不让外部 agent 永久等子进程。
     const timeoutMs = transportTimeoutMs()
-    const killTimer = setTimeout(() => {
+    const killTimer = setTimeout(async () => {
       if (settled) return
       settled = true
-      try {
-        killProcessTree(child, 'SIGKILL')
-      } catch {
-        /* 已退出 */
-      }
-      reject(new Error(`Nomi headless 进程无响应（${Math.round(timeoutMs / 1000)}s 超时），已终止。`))
+      let stopped = false
+      try { stopped = await killProcessTree(child, 'SIGKILL') } catch { /* 未确认 */ }
+      reject(new Error(`Nomi headless 进程无响应（${Math.round(timeoutMs / 1000)}s 超时），${stopped ? '已终止' : '未确认退出'}。`))
     }, timeoutMs)
     child.stdout.on('data', (chunk) => (stdout += chunk))
     child.stderr.on('data', (chunk) => (stderr += chunk))

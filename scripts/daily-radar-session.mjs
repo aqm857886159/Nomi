@@ -147,7 +147,13 @@ function defaultRun(root, radar, limitMs) {
     try {
       child = spawn(process.execPath, radar.argv, { cwd: root, windowsHide: true, ...processTreeSpawnOptions() })
     } catch (error) { return resolve({ status: null, stdout, stderr, error }) }
-    const timer = setTimeout(() => { killProcessTree(child, 'SIGTERM'); done({ status: null, signal: 'SIGTERM', stdout, stderr, error: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) }) }, limitMs)
+    const timer = setTimeout(async () => {
+      settled = true
+      let stopped = false
+      try { stopped = await killProcessTree(child, 'SIGTERM') } catch { /* 未确认 */ }
+      const error = Object.assign(new Error(stopped ? 'timeout' : 'timeout; cleanup unconfirmed'), { code: 'ETIMEDOUT' })
+      resolve({ status: null, signal: 'SIGTERM', stdout, stderr, error })
+    }, limitMs)
     child.stdout.on('data', (chunk) => { stdout += chunk })
     child.stderr.on('data', (chunk) => { stderr += chunk })
     child.on('error', (error) => done({ status: null, stdout, stderr, error }))

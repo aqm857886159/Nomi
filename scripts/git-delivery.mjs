@@ -70,6 +70,15 @@ export function runBoundedCommand(
 
     const timeout = setTimeout(() => {
       timedOut = true
+      if (process.platform === 'win32') {
+        // /T /F 已经是强制终止。不能在收尾失败后按网络超时重试。
+        Promise.resolve(killProcessTree(child)).then(stopped => reject(new DeliveryError(
+          stopped ? 'transport_timeout' : 'transport_cleanup_failed',
+          `Command exceeded ${timeoutMs}ms; ${stopped ? 'terminated' : 'cleanup unconfirmed'}`,
+          { command, args, cwd, timeoutMs, stdout: stdout.trim(), stderr: stderr.trim() },
+        )))
+        return
+      }
       signalChild('SIGTERM')
       forceKillTimer = setTimeout(() => signalChild('SIGKILL'), 1_000)
       forceKillTimer.unref?.()
@@ -77,6 +86,7 @@ export function runBoundedCommand(
     timeout.unref?.()
 
     child.once('close', (exitCode, signal) => {
+      if (timedOut && process.platform === 'win32') return
       clearTimeout(timeout)
       if (forceKillTimer) clearTimeout(forceKillTimer)
       const details = {

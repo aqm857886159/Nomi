@@ -54,6 +54,31 @@ test('打包构建仍显式选择自定义二进制，不把开发 loader 的 -r
   expect(options.args).not.toContain('-r')
 })
 
+test.runIf(process.platform === 'win32')('Windows cleanup: firstWindow fails before handing out the app and shutdown is unconfirmed', async () => {
+  const root = makeTempDir('nomi-ready-first-window-', { retain: true })
+  const original = new Error('fixture-first-window')
+  const close = vi.fn().mockRejectedValue(new Error('fixture-close'))
+  vi.spyOn(electron, 'launch').mockResolvedValue({
+    process: () => ({}), firstWindow: async () => { throw original }, close,
+  })
+  let app = null
+  let failure
+  try {
+    try {
+      const launched = await launchNomiApp({ executablePath: '/fixture/Nomi', tempRoot: root, allowUntrackedProcessForTest: true })
+      app = launched.app
+    } catch (error) { failure = error }
+    expect(close).toHaveBeenCalledOnce()
+    expect(app).toBeNull()
+    expect(failure?.cause).toBe(original)
+    expect(failure?.code).toBe('NOMI_WALK_CLEANUP_UNCONFIRMED')
+    expect(failure.message).toContain(original.message)
+    expect(fs.existsSync(path.join(root, 'user-data'))).toBe(true)
+  } finally {
+    launcher.cleanupTempRoot(root)
+  }
+})
+
 test('已安装的官方 loader 在握手前拦住 ready / whenReady，保留 mainRequire 参数', async () => {
   const app = new EventEmitter()
   app.commandLine = { appendSwitch: vi.fn() }

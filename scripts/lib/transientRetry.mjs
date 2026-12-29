@@ -54,6 +54,7 @@ export function isTimeoutError(error) {
  */
 export function isTransientError(error, { retryTimeouts = false } = {}) {
   if (!error || typeof error !== 'object') return false
+  if (error.code === 'transport_cleanup_failed') return false
   if (isTimeoutError(error)) return retryTimeouts
   if (error.killed || error.signal) return false
   const status = error.status ?? error.httpStatus

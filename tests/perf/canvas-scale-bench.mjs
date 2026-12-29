@@ -33,7 +33,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchNomiApp, closeNomiApp } from '../ux/_launchApp.mjs'
+import { launchNomiApp, closeNomiApp, WALK_CLEANUP_UNCONFIRMED } from '../ux/_launchApp.mjs'
 import { DRIVER_EVIDENCE_ROOT } from '../ux/_walkEvidence.mjs'
 import { pickLiveWin } from '../ux/_liveWindow.mjs'
 import { createCanvasPerformanceFixture, CANVAS_PERF_SCALES } from '../ux/fixtures/canvas-performance-fixture.mjs'
@@ -1202,6 +1202,7 @@ async function main() {
       let meta = null
       let profileTop = null
       let launchError = null
+      let cleanupFailed = false
       let app = null
       const scenarioRoot = makeTempDir(`nomi-canvas-scale-${scale}-${scenario}-`)
       const extras = WORKBENCH_SCENARIOS.includes(scenario)
@@ -1358,6 +1359,7 @@ async function main() {
           }
         }
       } catch (error) {
+        cleanupFailed = error?.code === WALK_CLEANUP_UNCONFIRMED
         launchError = String(error?.message || error)
         console.log(`  [${scenario}] 整组失败：${launchError}`)
         // 任何一组红了都留一张失败那一刻的图（2026-12-17）：落在系统临时区驱动证据目录，夜跑 perf-smoke 红了按它归档上传。
@@ -1369,9 +1371,14 @@ async function main() {
           else console.log(`  [${scenario}] 没有可截图的窗口（应用没起来）`)
         } catch (shotError) { console.log(`  [${scenario}] 失败截图没截成：${shotError?.message || shotError}`) }
       } finally {
-        await closeNomiApp(app).catch(() => {})
+        try { await closeNomiApp(app) } catch (error) {
+          cleanupFailed = true
+          launchError = [launchError, `收尾失败：${error.message}`].filter(Boolean).join('\n')
+        }
         await extras.close().catch((error) => console.log(`  [${scenario}] 假供应商收尾失败：${error?.message || error}`))
-        try { cleanupTestTemp(scenarioRoot) } catch (error) { console.log(`  [${scenario}] 临时目录没删干净（不影响这一组的数）：${error?.message || error}`) }
+        if (!cleanupFailed) {
+          try { cleanupTestTemp(scenarioRoot) } catch (error) { console.log(`  [${scenario}] 临时目录没删干净（不影响这一组的数）：${error?.message || error}`) }
+        }
       }
       const completeness = validateRoundCompleteness({
         scale,
@@ -1449,6 +1456,10 @@ async function main() {
         })
       }
       fs.writeFileSync(outPath, JSON.stringify({ label, machine, machineDetails, ...zoomMeta, generatedAt: new Date().toISOString(), scales, scenarios, runs, results }, null, 2))
+      if (cleanupFailed) {
+        process.exitCode = 1
+        return
+      }
     }
   }
   console.log(`\n结果写入 ${outPath}`)
