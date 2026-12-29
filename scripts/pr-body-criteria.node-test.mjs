@@ -26,6 +26,7 @@ import {
   mergeReport,
 } from './pr-body-criteria.mjs'
 import { BOTTOM_LINE_PATHS_FILE, PERMISSION_FILES, permissionListDrift } from './lib/bottomLinePaths.mjs'
+import { detectNewUiShortWords } from './lib/uiShortWords.mjs'
 import { checkHeadAncestry, isNonProductReviewPath } from './lib/prEvidenceInputs.mjs'
 
 const FIVE_LINE = [
@@ -1078,4 +1079,69 @@ test('阻断 2 只认写着付费那一段里的编号：别处走查的号不�
   const walk = '3. 怎么验的（带图）：Windows 走查 https://github.com/o/r/actions/runs/51738603865'
   assert.equal(checkPaidRunId(`${walk}\n4. 碰没碰钱和老项目：真付费抽检通过`).ok, false)
   assert.equal(checkPaidRunId(`${walk}\n4. 碰没碰钱和老项目：真付费抽检通过，任务号：task_01MA961A8S416CVP5SY7G3VT4C`).ok, true)
+})
+
+test('阻断 7（新增界面短词）：键值皆新且中文 6 字以内才拦；改名和改长句不拦；纯修 bug 无图须非作者通过', () => {
+  const baseTs = `export const zhTimelineEditor = {\n  exporting: '{{percent}}% · 取消',\n  oldKey: '保留值',\n  dragToTimeline: '加入时间轴（点击贴尾）',\n} as const\n`
+  const headTs = `export const zhTimelineEditor = {\n  exporting: '查看导出',\n  renamedKey: '保留值',\n  addNamed: '将「{{name}}」加入时间轴',\n  addToCut: '加入',\n  longHint: '这是一句超过六个字的长说明',\n  dragToTimeline: '点击预览，点「加入」接到片尾',\n} as const\n`
+  const localeFiles = [{ path: 'src/i18n/locales/timelineEditor.ts', status: 'M' }]
+  const detected = detectNewUiShortWords({
+    files: localeFiles,
+    show: (ref) => (ref === 'base' ? baseTs : headTs),
+  })
+  assert.deepEqual(detected.words, ['加入'])
+
+  // 反例 1：新增了短词但正文没写「图：... → ...」→ 合并档必拦，报错直接列出词和该写的一行
+  const missingLine = evaluatePrBody({
+    body: FIVE_LINE,
+    files: localeFiles,
+    newUiShortWords: detected.words,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(missingLine.blocked, true)
+  assert.match(missingLine.lines.join('\n'), /新增了界面短词（加入）/)
+  assert.match(missingLine.lines.join('\n'), /图：<哪张批过的图> → 加入/)
+
+  // 正例：写明批过的图和词 → 零人工直接放行
+  const withPicture = evaluatePrBody({
+    body: `${FIVE_LINE}\n图：designs/preview/2026-12-26-editing → 加入\n`,
+    files: localeFiles,
+    newUiShortWords: detected.words,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(withPicture.blocked, false, withPicture.lines.join('\n'))
+
+  // 反例 2：纯修 bug 无图只写「图：没有，因为……」但没有非作者「通过」→ 合并档必拦；补上非作者「通过 + HEAD」才放行
+  const noPicBody = `${FIVE_LINE}\n图：没有，因为纯修 bug 补回漏掉的按钮\n`
+  const noPicUnapproved = evaluatePrBody({
+    body: noPicBody,
+    files: localeFiles,
+    newUiShortWords: detected.words,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(noPicUnapproved.blocked, true)
+  assert.match(noPicUnapproved.lines.join('\n'), /无图新词/)
+  const noPicApproved = evaluatePrBody({
+    body: `${noPicBody}通过：核对无图新词合理 ${HEAD40.slice(0, 10)}\n`,
+    files: localeFiles,
+    newUiShortWords: detected.words,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(noPicApproved.blocked, false, noPicApproved.lines.join('\n'))
+
+  // 反例 3：只交代了部分新词或写占位图名 → 必拦并只点名漏掉的词
+  const partial = evaluatePrBody({
+    body: `${FIVE_LINE}\n图：designs/preview/2026-12-26-editing → 加入\n`,
+    files: localeFiles,
+    newUiShortWords: ['加入', '退回'],
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(partial.blocked, true)
+  assert.match(partial.lines.join('\n'), /新增了界面短词（退回）/)
+  assert.doesNotMatch(partial.lines.join('\n'), /图：<哪张批过的图> → 加入/)
 })
