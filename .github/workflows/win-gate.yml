@@ -116,17 +116,14 @@ jobs:
           retention-days: 7
 
 
-  windows-conversation:
-    name: Conversation upgrade on Windows
-    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/confirm-upgrade-conversation-windows' && inputs.ref == 'da5a87c516f69d99bae5916badade24dedb75772'
-    runs-on: windows-2025
+  macos-conversation:
+    name: Reopen a conversation and migrate older history on macOS exFAT
+    if: github.repository == 'aqm857886159/Nomi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/confirm-upgrade-conversation-windows' && inputs.ref == '3b82ace06b5dc2bb07702a5b92fe20be235dacc5'
+    runs-on: macos-26
     timeout-minutes: 15
     permissions:
       contents: read
     env:
-      GIT_CONFIG_COUNT: '1'
-      GIT_CONFIG_KEY_0: core.longpaths
-      GIT_CONFIG_VALUE_0: 'true'
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       npm_config_manage_package_manager_versions: 'false'
     steps:
@@ -138,21 +135,14 @@ jobs:
           package-manager-cache: 'false'
       - uses: actions/checkout@v7
         with:
-          ref: 'da5a87c516f69d99bae5916badade24dedb75772'
+          ref: '3b82ace06b5dc2bb07702a5b92fe20be235dacc5'
           path: .tmp/current
           persist-credentials: false
       - name: Install the pinned candidate without postinstall scripts
         run: |
           pnpm --dir .tmp/current install --frozen-lockfile --ignore-scripts
-      - name: Verify two messages across reopens on a directory junction and exFAT
-        shell: pwsh
+      - name: Verify the pinned build on an isolated temporary disk image
+        working-directory: .tmp/current
         env:
           NOMI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: ./tests/agent-runtime/upgrade-evidence/storage.ps1
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: conversation-upgrade-runtime
-          path: ${{ runner.temp }}/conversation.log
-          if-no-files-found: error
-          retention-days: 3
+        run: python3 -I -B "$GITHUB_WORKSPACE/tests/agent-runtime/upgrade-evidence/macos/macproof.py"
