@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { publishStagedFile, STAGED_PUBLISH_COPY } from './publishStagedFile'
+import { publishStagedFile, safeUnlink, STAGED_PUBLISH_COPY } from './publishStagedFile'
 
 let dir: string
 let staged: string
@@ -59,4 +59,40 @@ it('rejects a same-byte replacement after rename without deleting it', async () 
   } finally { replace.mockRestore() }
   expect(fs.readFileSync(target, 'utf8')).toBe('this import')
   expect(fs.readFileSync(path.join(dir, 'moved'), 'utf8')).toBe('this import')
+})
+
+it.each(['before', 'retry'] as const)(
+  'preserves a rewritten sidecar with the same size and timestamp on rollback (%s)', async when => {
+    const file = target + '.meta'
+    const original = '{"name":"A"}'
+    const changed = '{"name":"B"}'
+    const time = 1_700_000_000
+    fs.writeFileSync(file, original, { flag: 'wx' })
+    fs.utimesSync(file, time, time)
+    const owned = fs.statSync(file, { bigint: true })
+    const rewrite = () => {
+      fs.writeFileSync(file, changed)
+      fs.utimesSync(file, time, time)
+    }
+    if (when === 'before') rewrite()
+    const unlink = vi.spyOn(fs.promises, 'unlink')
+    if (when === 'retry') unlink.mockImplementationOnce(async () => {
+      rewrite()
+      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+    })
+    try {
+      await safeUnlink(file, owned, original)
+      expect(unlink).toHaveBeenCalledTimes(when === 'retry' ? 1 : 0)
+      const { dev, ino, birthtimeNs, size, mtimeNs } = owned
+      expect(fs.statSync(file, { bigint: true })).toMatchObject({ dev, ino, birthtimeNs, size, mtimeNs })
+      expect(fs.readFileSync(file, 'utf8')).toBe(changed)
+    } finally { unlink.mockRestore() }
+  },
+)
+
+it('removes its own partial write when the file still contains the original prefix', async () => {
+  const written = Buffer.from('prefix')
+  fs.writeFileSync(target, written, { flag: 'wx' })
+  await safeUnlink(target, fs.statSync(target, { bigint: true }), Buffer.from('prefix and more'))
+  expect(fs.existsSync(target)).toBe(false)
 })

@@ -144,14 +144,14 @@ export async function writePhotoScratch<T>(
     value = await write(file, handle);
   } finally {
     // Windows 可能等写句柄关闭才公布最终修改时间。从原句柄留一份摘要。
-    // 只有时间变化时才重读比对，不能把同一文件被等长改写也当作自己写的。
+    // 临时照片只在关闭后时间改变时重读。回滚已发布的文件则每次都比对内容。
     let writer: fs.BigIntStats;
     let digest: string | undefined;
     try {
       writer = await handle.stat({ bigint: true });
       if (process.platform === "win32") digest = (await hashSnapshot(handle)).hash;
     } finally { await handle.close(); }
-    const closed = await closedWriteSnapshot(file, writer, () => digest);
+    const closed = unchangedFile(file, writer) ? writer : digest && await closedWriteSnapshot(file, writer, digest);
     if (closed) claims.set(name, closed);
   }
   if (active !== activeScratch(directory) || !unchangedFile(file, claims.get(name))) {
@@ -162,12 +162,11 @@ export async function writePhotoScratch<T>(
 
 // Windows may publish the final mtime only when the write handle closes.
 // Accept a late timestamp only after proving the file and the bytes still match.
-export async function closedWriteSnapshot(file: string, writer: fs.BigIntStats, digest: () => string | undefined) {
+export async function closedWriteSnapshot(file: string, writer: fs.BigIntStats, expected: string) {
   const closed = identityAt(file, "file");
   if (!closed || !sameFileIdentity(writer, closed) || writer.birthtimeNs !== closed.birthtimeNs || writer.size !== closed.size) return;
-  if (writer.mtimeNs === closed.mtimeNs) return closed;
-  const expected = digest();
-  if (expected && (await withAssetSource(file, undefined, closed, handle => hashSnapshot(handle))).hash === expected) return closed;
+  if (writer.mtimeNs !== closed.mtimeNs && process.platform !== "win32") return;
+  if ((await withAssetSource(file, undefined, closed, handle => hashSnapshot(handle))).hash === expected) return closed;
 }
 
 function unchangedFile(file: string, expected?: fs.BigIntStats): boolean {

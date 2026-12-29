@@ -43,17 +43,13 @@ function eexistError(target: string): NodeJS.ErrnoException {
 
 export async function safeUnlink(file: string, owned: fs.BigIntStats, data?: string | Buffer): Promise<void> {
   try {
-    if (process.platform === "win32" && data !== undefined) {
-      const closed = await closedWriteSnapshot(file, owned, () => {
-        // A short write owns only the prefix that reached the file.
-        const bytes = typeof data === "string" ? Buffer.from(data) : data;
-        return crypto.createHash("sha256").update(bytes.subarray(0, Number(owned.size))).digest("hex");
-      });
-      if (!closed) return;
-      owned = closed;
-    }
+    // A short write owns only the prefix that reached the file.
+    const bytes = typeof data === "string" ? Buffer.from(data) : data;
+    const expected = bytes && crypto.createHash("sha256").update(bytes.subarray(0, Number(owned.size))).digest("hex");
     await retryOnSharingViolationAsync(async () => {
-      if (sameScratchFile(owned, await lstatOrUndefined(file))) await fs.promises.unlink(file);
+      // A different writer can reuse the same size and timestamp during the backoff.
+      const current = expected ? await closedWriteSnapshot(file, owned, expected) : owned;
+      if (current && sameScratchFile(current, await lstatOrUndefined(file))) await fs.promises.unlink(file);
     });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
