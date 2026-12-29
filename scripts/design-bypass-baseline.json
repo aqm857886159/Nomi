@@ -169,7 +169,6 @@
     "src/workbench/library/ProjectSyncBadge.tsx": 3,
     "src/workbench/library/WorkflowLibraryContent.tsx": 4,
     "src/workbench/preview/EditingLayoutMenu.tsx": 3,
-    "src/workbench/preview/PanelRail.tsx": 1,
     "src/workbench/preview/PreviewSourcePanel.tsx": 3,
     "src/workbench/production/ProductionDetails.tsx": 1,
     "src/workbench/production/ProductionRunTaskCard.tsx": 3,
