@@ -14,6 +14,7 @@ import { IconPackage, IconUpload, IconWand } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { DesignEmptyState, DesignSearchInput, WorkbenchIconButton } from '../../design'
 import { notify } from '../../ui/notificationPolicy'
+import { showInfoToast } from '../../utils/showInfoToast'
 import { showUndoToast } from '../../utils/showUndoToast'
 import { useWorkbenchStore } from '../workbenchStore'
 import { openAgent } from '../../ui/app-shell/shell/agentFormStore'
@@ -22,6 +23,7 @@ import { useWorkbenchSkills } from './useWorkbenchSkills'
 import { parseSkillImportFile, type SkillImportParse } from './parseSkillImport'
 import { parseSkillDrop } from './skillDropIntake'
 import { markLibraryUsed, sortByLibraryUsage, useLibraryUsageVersion } from '../library/libraryDiscovery'
+import { consumeContentDeepLink, usePendingContentDeepLink } from '../library/libraryContentDeepLink'
 import { galleryEntries, matchesGalleryQuery, type SkillGalleryEntry } from './skillGallery'
 import { SkillDetail } from './SkillDetail'
 import { SkillMedia } from './SkillMedia'
@@ -80,7 +82,8 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const setScrollElement = React.useCallback((element: HTMLDivElement | null) => { scrollElementRef.current = element }, [])
   const usageVersion = useLibraryUsageVersion()
 
-  const { items, remove, importPackage, exportPackage } = useWorkbenchSkills(true)
+  const { items, loaded = true, loading = false, error = null, remove, importPackage, exportPackage } = useWorkbenchSkills(true)
+  const pendingDeepLink = usePendingContentDeepLink()
   const blocked = useWorkbenchStore(s => selected ? skillConflict(s, selected.skill.name) : undefined)
   const authorBlocked = useWorkbenchStore(s => skillConflict(s, SKILL_AUTHOR_KEY))
 
@@ -88,15 +91,35 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   // 这两颗在页上禁用并说原因（C1），在项目里的抽屉里照常。
   const needsProjectReason = page ? t('libraries.layout.needsProject') : undefined
 
+  const allEntries = React.useMemo(() => galleryEntries(items, i18n.language), [items, i18n.language])
+
+  React.useEffect(() => {
+    if (!pendingDeepLink || pendingDeepLink.kind !== 'skill' || !loaded || loading) return
+    const { slug, requestId } = pendingDeepLink
+    const matched = allEntries.find(
+      (entry) =>
+        entry.skill.name === slug ||
+        entry.skill.directoryName === slug ||
+        entry.id === slug ||
+        entry.id === `skill:${slug}`,
+    )
+    consumeContentDeepLink(requestId)
+    if (matched) {
+      setSelected(matched)
+    } else if (!error) {
+      showInfoToast(t('libraries.skill.deepLinkNotFound', { slug }), `skill-deep-link:${slug}`)
+    }
+  }, [pendingDeepLink, loaded, loading, error, allEntries, t])
+
   const sections = React.useMemo(() => {
     // The usage hook is the same-window invalidation signal for recency.
     void usageVersion
     return buildLibrarySections(
-      galleryEntries(items, i18n.language),
+      allEntries,
       (entry) => (entry.skill.origin === 'user' ? { segment: 'mine' } : { segment: 'builtin', group: entry.group }),
       { mine: t('libraries.layout.mine'), other: t('libraries.layout.other') },
     ).map((section) => ({ ...section, items: sortByLibraryUsage(section.items, 'skill', (entry) => entry.skill.directoryName) }))
-  }, [items, i18n.language, t, usageVersion])
+  }, [allEntries, t, usageVersion])
   const navGroups = React.useMemo(() => libraryNavGroups(sections, t('libraries.layout.all')), [sections, t])
   const spec = SKILL_GRID[host]
   const width = useElementWidth(scrollElementRef, 'content') ?? 0
