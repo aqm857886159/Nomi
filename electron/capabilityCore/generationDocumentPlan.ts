@@ -3,7 +3,7 @@
 // 文稿来源的分镜方案只有一个家：渲染层项目记录里的 `storyboardDesign`（和用户手建的那种同一份）。
 // 主进程是**唯一铸方案 id 的地方**（方案 id = 草稿 id），所有文稿方案的落盘、补镜、呈现与批量改镜都在本模块收口。
 import type { Basis, EditReader } from '../shared/agentCapabilities/seenWrite';
-import type { PresentationTarget } from '../shared/agentCapabilities/generationPlanSchemas';
+import type { PresentationTarget, ShotAddress, ShotArrangement } from '../shared/agentCapabilities/generationPlanSchemas';
 import { z } from 'zod';
 import { BoundedCache } from '../shared/boundedCache';
 import { generationResolveInputSchema } from '../shared/agentCapabilities/generation';
@@ -166,13 +166,23 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
   };
 }
 
+function shotNotFoundRefusal(shotId: string, reply: { shots?: unknown; anchorHoldsShotNumber?: unknown }): never {
+  const shots = Array.isArray(reply.shots) ? reply.shots as Array<{ id?: unknown; row?: unknown }> : [];
+  const listed = shots.map((shot) => `row ${String(shot.row)} = ${String(shot.id)}`).join(', ');
+  const why = reply.anchorHoldsShotNumber === true
+    ? `In this older plan ${shotId} is a reference card, not a numbered shot, so nothing was changed.`
+    : `This plan has no shot or reference card ${shotId}.`;
+  return refuseArgument(`${why} Its shots are: ${listed || 'none yet'}. Use the exact shotId from the plan.`);
+}
+
 async function extendStoryboardDesign<TOp extends DocumentAuthoringOperation>(
   request: RequestRenderer,
-  input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot>; seen?: Basis },
+  input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot>; beforeShotId?: string; seen?: Basis },
   current: TOp,
 ) {
   const reply = await request('storyboard.extend-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
-    { status?: unknown; designId?: unknown; added?: unknown } | null;
+    { status?: unknown; designId?: unknown; added?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown } | null;
+  if (reply?.status === 'shot-not-found') shotNotFoundRefusal(String(reply.shotId ?? input.beforeShotId ?? ''), reply);
   refuseIfStoryboardRejected(reply);
   if (!reply || reply.status !== 'saved' || reply.designId !== input.designId || !Array.isArray(reply.added) || reply.added.length !== input.subjects.length) {
     throw new Error('storyboard_design_save_rejected');
@@ -183,6 +193,26 @@ async function extendStoryboardDesign<TOp extends DocumentAuthoringOperation>(
     ...documentReceipt(reply, added.map(row => row.id)),
   };
   return { ...projectDocumentPlan(reply, input.designId, current), storyboardExtended };
+}
+
+async function arrangeStoryboardDesign<TOp extends DocumentAuthoringOperation>(
+  request: RequestRenderer,
+  input: { projectId: string; documentId: string; designId: string; arrange: ShotArrangement['arrange']; seen?: Basis },
+  current: TOp | null,
+) {
+  const reply = await request('storyboard.arrange-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
+    { status?: unknown; designId?: unknown; plan?: StoryboardPlan; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown } | null;
+  if (reply?.status === 'shot-not-found') shotNotFoundRefusal(String(reply.shotId ?? ''), reply);
+  refuseIfStoryboardRejected(reply);
+  if (!reply || reply.status !== 'saved' || reply.designId !== input.designId) throw new Error('storyboard_design_save_rejected');
+  const projected = projectDocumentPlan(reply, input.designId, current);
+  const snapshot = storyboardSnapshotSchema.parse(reply);
+  const ids = [...snapshot.plan.anchors.map(a => a.id), ...snapshot.plan.shots.map(stableShotId)];
+  const storyboardSaved: StoryboardSavedFact = {
+    ...storyboardSavedFact(input.designId, snapshot.plan),
+    ...documentReceipt(reply, ids),
+  };
+  return { ...projected, operationId: input.designId, storyboardSaved };
 }
 
 async function upsertStoryboardDesign(
@@ -384,21 +414,83 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       return { ...storyboardSavedFact(designId, plan), ...receipt };
     },
 
-    extendDocumentPlan<TOp extends DocumentAuthoringOperation>(current: TOp, shots: readonly GenerationOperationDraftShot[], reader?: EditReader) {
+    extendDocumentPlan<TOp extends DocumentAuthoringOperation>(current: TOp, shots: readonly GenerationOperationDraftShot[], reader?: EditReader, beforeShotId?: string) {
       const { projectId, sourceDocumentId: documentId, operationId: designId } = current;
       if (!documentId) throw new Error('storyboard_document_required');
       return extendStoryboardDesign(renderer(), {
         projectId,
         documentId,
         designId,
+        ...(beforeShotId ? { beforeShotId } : {}),
         ...(reader ? { seen: reader.capture([]) } : {}),
         subjects: storyboardSubjectsFromDrafts(shots, projectId, deps.resolveStoryboardReferenceUrl),
+      }, current);
+    },
+
+    arrangeDocumentPlan<TOp extends DocumentAuthoringOperation>(
+      projectId: string,
+      documentId: string,
+      designId: string,
+      arrange: ShotArrangement['arrange'],
+      current: TOp | null,
+      reader?: EditReader,
+    ) {
+      return arrangeStoryboardDesign(renderer(), {
+        projectId,
+        documentId,
+        designId,
+        arrange,
+        ...(reader ? { seen: reader.capture([['plan', documentId, designId]]) } : {}),
       }, current);
     },
 
     async previewDocumentPlan<TOp extends DocumentAuthoringOperation>(projectId: string, documentId: string, designId: string, current: TOp | null) {
       const reply = await renderer()('storyboard.read-design', { projectId, documentId, designId }, STORYBOARD_RENDERER_TIMEOUT_MS);
       return projectDocumentPlan(reply, designId, current);
+    },
+
+    async resolveBeforeShotPlanId(projectId: string, documentId: string, beforeShotId: string): Promise<string | undefined> {
+      const docs = await renderer()('storyboard.has-design', { projectId, inspectTargets: true, documentId }, STORYBOARD_RENDERER_TIMEOUT_MS);
+      if (!Array.isArray(docs)) return undefined;
+      const hits = [...new Set((docs as ShotAddress[]).filter(row => row.shotId === beforeShotId).map(row => row.operationId))];
+      if (hits.length === 1) return hits[0];
+      if (hits.length > 1) refuseArgument(`beforeShotId ${beforeShotId} is in multiple plans. Next: add operationId ${hits.join(' or ')}.`, { field: 'operationId' });
+      refuseArgument(`beforeShotId ${beforeShotId} was not found in any storyboard plan. Next: read the plan with look_at_canvas and pass an existing shotId.`, { field: 'beforeShotId' });
+    },
+
+    async resolveArrangeTarget<TOp extends DocumentAuthoringOperation>(input: {
+      projectId: string;
+      arrangement: ShotArrangement;
+      target: GenerationInvocationContext['storyboardTarget'];
+      readOperation: (projectId: string, operationId: string) => Promise<TOp | null>;
+    }): Promise<{ designId: string; documentId: string }> {
+      const { projectId, arrangement, target, readOperation } = input;
+      if (!deps.requestRenderer) refuseArgument('This session has no storyboard surface to arrange shots.');
+      const namedIds = [
+        ...(arrangement.arrange.remove ?? []),
+        ...(arrangement.arrange.move ? [arrangement.arrange.move.shotId] : []),
+        ...(arrangement.arrange.duplicate ? [arrangement.arrange.duplicate] : []),
+      ];
+      const designId = arrangement.operationId;
+      let documentId = target?.sourceDocumentId;
+      if (designId && !documentId) documentId = (await readOperation(projectId, designId))?.sourceDocumentId;
+      if (designId && documentId) return { designId, documentId };
+      const docs = await deps.requestRenderer('storyboard.has-design', {
+        projectId, inspectTargets: true, documentId: target?.sourceDocumentId, designId: designId ?? target?.designId,
+      }, STORYBOARD_RENDERER_TIMEOUT_MS);
+      if (!Array.isArray(docs)) refuseArgument('Could not verify which storyboard plan owns these shots. Next: call look_at_canvas and retry with operationId.');
+      const rows = (docs as ShotAddress[]).filter((row) =>
+        row.sourceDocumentId
+        && (!target || (row.sourceDocumentId === target.sourceDocumentId && (!target.designId || target.designId === row.operationId)))
+        && (!designId || row.operationId === designId),
+      );
+      const matching = namedIds.length ? rows.filter((row) => namedIds.includes(row.shotId)) : rows;
+      const plans = new Map<string, string>();
+      for (const row of matching.length ? matching : rows) if (row.sourceDocumentId) plans.set(row.operationId, row.sourceDocumentId);
+      if (plans.size === 0) refuseArgument('No matching storyboard plan was found. Next: call look_at_canvas to see the current plan and shot ids.');
+      if (plans.size > 1) refuseArgument(`These shots belong to multiple plans. Next: add operationId ${[...plans.keys()].join(' or ')}.`, { field: 'operationId' });
+      const [[onlyDesignId, onlyDocumentId]] = [...plans.entries()];
+      return { designId: onlyDesignId, documentId: onlyDocumentId };
     },
   };
 }

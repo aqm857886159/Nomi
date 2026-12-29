@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { EditingImportContext, isEditingFileDrag } from './assetEditingImport'
+import { photosWanted } from '../onboarding/firstFilmPhotoSwap'
 import { useEditingBatch } from './useEditingBatch'
 
 /** The editing page and the rail drawer are siblings. Closing either one must not end a pending copy. */
@@ -36,6 +37,12 @@ export function EditingDropZone({ region, rail, children, className, ...props }:
 
   const onDrag = (event: React.DragEvent<HTMLDivElement>) => {
     if (!enabled || !batch || !event.currentTarget.contains(event.target as Node) || !isEditingFileDrag(event.dataTransfer)) return
+    if (region === 'stage') {
+      const types = event.type === 'drop'
+        ? Array.from(event.dataTransfer.files ?? [], (file) => file.type)
+        : Array.from(event.dataTransfer.items ?? [], (item) => item.type)
+      if (photosWanted(types)) return
+    }
     event.preventDefault()
     event.stopPropagation()
     if (event.type === 'drop') {

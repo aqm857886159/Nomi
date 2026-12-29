@@ -111,7 +111,7 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 31, 1, 26])
+    .toEqual([10, 32, 1, 26])
   expect(new Set([...published.keys(), ...mcp]).size).toBe(68)
   expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(77)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
@@ -154,7 +154,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'search_media', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(126)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(128)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -238,7 +238,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
   // tools so one accidental change cannot cancel out another in a count.
   const filled = protocol === 3 ? [
     'look_at_canvas', 'read_script', 'read_timeline', 'stage_shot', 'start_model_setup',
-    'preview_timeline', 'search_media', 'read_transcript', 'generate', 'undo', 'tidy_canvas', 'list_models',
+    'preview_timeline', 'search_media', 'read_transcript', 'generate', 'undo', 'tidy_canvas', 'list_models', 'arrange_shots',
   ] : []
   const expected = new Set([...filled, ...(enabled ? Object.keys(optional) : [])])
   expect(changed.sort()).toEqual([...expected].sort())
@@ -314,10 +314,10 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [126, 17, 18, 12] : [126, 16, 17, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [128, 18, 19, 12] : [128, 17, 18, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, stage_shot: 5, inspect_media: 2,
-    read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
+    read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1, arrange_shots: 1,
   })
 }
 
@@ -361,7 +361,7 @@ it('distinguishes wire acceptance from validation after local coercion and nativ
     expect(accepted, name + '/' + id).toBe(prepared === 'ok' || (name === 'read_script' && id === 'null'))
     if (!accepted) gap++
   }
-  expect(gap).toBe(17)
+  expect(gap).toBe(18)
 })
 
 it('keeps the native lookup error for a blank model even when the wire rejects it', async () => {
@@ -529,4 +529,6 @@ const inputs: Sample[] = [
   ['save_skill', 'path', {"dirName":"../d","skillMarkdown":"x"}, 'neither', 'invalid_string:dirName', '目录名模式不符'],
   ['list_models', 'list', {"kind":"video"}, 'both', 'ok', '合法类型'],
   ['list_models', 'blank', {"model":""}, 'neither', 'too_small:model', '声明要求名称非空'],
+  ['arrange_shots', 'remove', {"remove":["shot-1"]}, 'both', 'ok', '删一镜'],
+  ['arrange_shots', 'empty', {}, 'both', 'custom:', '没写任何整理动作'],
 ]

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { repoRelativePosix } from './lib/repoPaths.mjs'
 import { findStoryboardDesignMapWrites, findWholePlanWriters } from './lib/storyboardDesignWrites.mjs'
+import { checkStoryboardEditParity } from './lib/storyboardEditParity.mjs'
 
 const root = process.cwd()
 const sourceRoot = path.join(root, 'src', 'workbench')
@@ -134,7 +135,6 @@ const wholePlanAuthors = new Map([
   ['src/workbench/creation/storyboard/agentStoryboardDesign.ts', '助手交来一整份新方案（upsert）'],
   ['src/workbench/generationCanvas/agent/applyCanvasToolCall.ts', '助手提一整份方案；等目录期间目标变了就拒收'],
   ['src/workbench/onboarding/demoCanvasLanding.ts', '示例项目：从无到有放一份'],
-  ['src/workbench/onboarding/journeyTourStore.ts', '导览：传 null 清掉当前指向'],
 ])
 for (const file of files) {
   const relative = repoRelativePosix(file, root)
@@ -144,6 +144,11 @@ for (const file of files) {
   }
 }
 
+// ── 第六段：人在分镜表里能做的每一种改法，助手都必须做得到（#464 条 6）──
+// 以后分镜表多一种改法、助手工具面没有，门岗当场红。
+const editParity = await checkStoryboardEditParity()
+violations.push(...editParity.violations)
+
 if (violations.length) {
   console.error('❌ storyboard owner gate')
   for (const violation of violations) console.error(`  - ${violation}`)
@@ -152,5 +157,6 @@ if (violations.length) {
 console.log(
   `✅ storyboard owner gate: ${files.length} renderer files checked; plan owner is storyboardDesignsByDocumentId; `
   + `${registry.length} film-level default(s) [${registry.map((entry) => `${entry.planKey}→${entry.paramKey}`).join(', ')}] `
-  + 'survive both schemas and reach every materialize path through storyboardShotScope',
+  + `survive both schemas and reach every materialize path through storyboardShotScope; `
+  + `${editParity.discovered.length} storyboard UI edit(s) matched to agent verbs`,
 )

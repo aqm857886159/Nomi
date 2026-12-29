@@ -28,6 +28,7 @@ import { ShellAgentHost } from '../ui/app-shell/shell/ShellAgentHost';
 import { useShownForm } from '../ui/app-shell/shell/agentFormStore';
 import { useShellLayoutStore } from '../ui/app-shell/shell/shellLayoutStore';
 import { bindPerfScene } from './observability/perfScene';
+import { useFirstFilmSession } from './onboarding/useFirstFilmSession';
 import { GenerationViewSwitcher } from './generation/list/GenerationViewSwitcher';
 
 // 工作区懒加载走容错域（审计 A5）：单个工作区 chunk 失败不拖死其余工作区。
@@ -191,6 +192,10 @@ export default function WorkbenchShell({
     const workspaceMode = useWorkbenchStore((state) => state.workspaceMode);
     // 流畅度汇总要知道「在工作台里」：壳挂着 = 不在项目库。卸载（回库）时场景源清空，汇总里 page 回到 library。
     React.useEffect(() => bindPerfScene(), []);
+    // 随包新手片子的会话状态跟着工作台壳活、回库即卸，与项目改名回调同源。
+    useFirstFilmSession(renameTarget ?? null, (name) => {
+        if (renameTarget && onRenameProject) void onRenameProject(renameTarget, name);
+    });
     const setWorkspaceMode = useWorkbenchStore(
         (state) => state.setWorkspaceMode,
     );

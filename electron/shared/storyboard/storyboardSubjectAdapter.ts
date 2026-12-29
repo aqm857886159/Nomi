@@ -167,7 +167,9 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, raw
   if (found.kind === 'anchor') {
     if (kind === 'video') refuseRowField(['taskKind'], 'must be an image kind, because a reference card is always a picture')
     if (paramSeconds(patch.parameters) !== undefined) refuseRowField(['parameters', 'duration'], 'is not a setting of a reference card, because a picture has no length')
-    return planAnchorSchema.parse({ ...found.anchor, ...common,
+    // 换参考卡种类时与编辑器 `changeAnchorKind` 一致：旧风格卡/文字卡转成这三种之一即成为会出图的视觉卡。
+    const carrier = authored?.kind !== undefined ? { carrier: 'visual' as const } : {}
+    return planAnchorSchema.parse({ ...found.anchor, ...common, ...carrier,
       ...(patch.title !== undefined ? { name: patch.title } : {}), ...(patch.prompt !== undefined ? { description: patch.prompt } : {}) })
   }
   if (patch.title !== undefined) refuseRowField(['title'], SHOT_TITLE_NOT_SAVED)

@@ -136,6 +136,31 @@ describe('照一条片子拍自己的：同一单先出人物图、再拍一镜'
     expect(blocks('older')).not.toContain('remake-take')
   })
 
+  it('停下时一镜说不准、一镜没决定：节点上只有上一回的旧片，不摆成这一回的成片；缺运行号也一样', () => {
+    const at = '2026-12-27T00:00:00Z'
+    const old: GenerationCanvasNode = {
+      ...video('s1'), status: 'success', shotIndex: 1, result: { id: 'old', type: 'video', url: 'nomi-local://old.mp4', createdAt: 1 },
+      runs: [{ id: 'older', status: 'success', startedAt: 0, updatedAt: 1 }], meta: { learnedFrom: { tableNodeId: 'table', rowIds: ['r1'] } },
+    }
+    const blocks = (shotIds: string[], handOver: Record<string, unknown>) => {
+      useProductionCanvasLandingStore.getState().setRuns('project-receipt', { film: { runId: 'film', gates: [], jobs: [], generationPlan: {
+        operationId: 'op-1', shots: shotIds.map((id) => ({ shotId: id, nodeId: id })), presentations: [{
+          presentationId: 'r1', shotIds, fromGate: 0, openedAt: at, closed: { at, by: 'stopped' },
+          handOvers: [{ shotId: 's1', by: 'gesture', at, ...handOver }],
+        }],
+      } } } as never)
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [old, video('s2')], groups: [], edges: [] }, 'project-receipt')
+      const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" presentationId="r1" stopped />, null)
+      const found = hosts.flatMap((host) => host.props['data-v4-block'] ?? [])
+      renderer.close()
+      return found
+    }
+    const unknown = { settled: { at, outcome: 'unknown' } }
+    expect(blocks(['s1', 's2'], { canvasRunId: 'canvas-this', ...unknown })).not.toContain('remake-take')
+    expect(blocks(['s1', 's2'], unknown)).not.toContain('remake-take')
+    expect(blocks(['s1'], { settled: { at, outcome: 'accepted' } })).not.toContain('remake-take')
+  })
+
   it('同一单两回确认，第二回停下了：第一回的收据不变、第二回说「停下了」且不出成片卡', () => {
     const at = '2026-12-27T00:00:00Z'
     const takeNode = (id: string, shotIndex: number): GenerationCanvasNode => ({

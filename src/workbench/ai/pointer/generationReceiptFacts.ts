@@ -46,12 +46,14 @@ export function receiptShots(
   const wentOut = new Set([...outcome.generating, ...outcome.takenByCanvas, ...failed])
   const planShots = plan.shots ?? []
   const shots = offerShots(run, presentationId)
-  const singleStop = shots.length === 1 && (stopped || outcome.closedBy === 'stopped')
+  const offerStopped = stopped || outcome.closedBy === 'stopped'
+  const singleStop = offerStopped && shots.length === 1
   return shots.flatMap<ReceiptShot>((shot) => {
     if (!singleStop && !wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
     const detached = shotDetached(plan, shot.shotId)
-    if (singleStop && !detached) {
+    // 停下的那一回，每一镜都带着自己的停法和这一回的运行号去认画面：节点上摆着的可能是上一回的旧片。
+    if (!detached && (singleStop || (offerStopped && nodeId && !failed.has(shot.shotId)))) {
       const stop = shot.state === 'sent' ? 'sent'
         : shot.state === 'unknown' ? 'unknown'
           : shot.state === 'undecided' || shot.state === 'not_sent' ? 'unsent' : 'pending'
@@ -103,14 +105,14 @@ export function receiptNodeForLine(
 ): ReceiptNode | undefined {
   if (shot.detached || !shot.nodeId || !node) return undefined
   if (shot.stop === 'unsent') return undefined
-  if (shot.stop && shot.canvasRunId !== undefined) {
-    const recordId = canvasRunRecordIdOf(shot.canvasRunId)
+  if (shot.stop) {
+    // 没有运行号就认不出是不是这一回的，不拿节点上现成的结果顶。
+    const recordId = shot.canvasRunId === undefined ? undefined : canvasRunRecordIdOf(shot.canvasRunId)
     if (!recordId) return undefined
     const run = node.runs?.find(candidate => candidate.id === recordId)
     if (!run || run.status === 'cancelled') return undefined
     return { kind: node.kind, status: run.status, submitted: Boolean(run.taskId) }
   }
-  if (shot.stop && shot.stop !== 'sent') return undefined
   if (queued) return { kind: node.kind, status: 'queued' }
   if (shot.failedBeforeSending && node.status === 'idle') return { kind: node.kind, status: 'error' }
   return node

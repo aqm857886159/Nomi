@@ -1,6 +1,6 @@
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import React, { type JSX } from 'react'
-import { deleteStoryboardRows, restoredStoryboardPlan, restoreStoryboardDeletion, useStoryboardDeletionFocus, withoutStoryboardRows, type StoryboardDeletion } from './storyboardDeleteUndo'
+import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows } from './storyboardDeleteUndo'
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -126,32 +126,31 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const [mentionPreviewAsset, setMentionPreviewAsset] = React.useState<AssetRef | null>(null)
   // 锚区两态（v6 §2.2）：一次切全部，不做逐张展开（那会多出"哪几张是展开的"这个状态）。
   const [anchorsExpanded, setAnchorsExpanded] = React.useState(false)
-  const deletedPlanUndoRef = React.useRef<(StoryboardDeletion & { projectId: typeof projectId; documentId: string; designId: string }) | null>(null)
+  const storyboardHistory = useWorkbenchStore((s) => (designId ? s.storyboardHistoryByDesignId[designId] : undefined))
   const { editorRef, lastEditorFocusRef, onFocusCapture, captureDeletedFocus } = useStoryboardDeletionFocus(plan)
   // 分镜页的滚动区：镜头表按它的视口只挂看得见的行（StoryboardShotTable 窗口化）。
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const appendRevealRef = React.useRef<(shotId: string) => void>(null)
   const currentTargetRef = React.useRef({ projectId, activeDocumentId, designId, plan })
   currentTargetRef.current = { projectId, activeDocumentId, designId, plan }
-  const onUndo = (event: React.KeyboardEvent<HTMLElement>): void => {
+  const onUndoRedo = (event: React.KeyboardEvent<HTMLElement>): void => {
     const root = editorRef.current
-    if (event.defaultPrevented || event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey)
-      || event.key.toLowerCase() !== 'z' || !deletedPlanUndoRef.current || !plan
+    const key = event.key.toLowerCase()
+    const isUndo = !event.shiftKey && key === 'z'
+    const isRedo = (event.shiftKey && key === 'z') || (!event.shiftKey && event.ctrlKey && !event.metaKey && key === 'y')
+    if (event.defaultPrevented || event.altKey || !(event.metaKey || event.ctrlKey)
+      || (!isUndo && !isRedo) || !plan
       || !root || root.offsetParent === null || !(event.target instanceof Node)
       || !(root.contains(event.target) || event.target === lastEditorFocusRef.current)
       || isCanvasTextEditingContext(event.target, document.activeElement)) return
+    const store = useWorkbenchStore.getState()
+    const stack = store.storyboardHistoryByDesignId[designId]
+    if (isUndo && !stack?.past.length) return
+    if (isRedo && !stack?.future.length) return
     event.preventDefault()
-    if (deletedPlanUndoRef.current.projectId !== projectId || deletedPlanUndoRef.current.documentId !== activeDocumentId
-      || deletedPlanUndoRef.current.designId !== designId) {
-      deletedPlanUndoRef.current = null
-      reportFailure(t('storyboardEditor.exec.actionFailed'))
-      return
-    }
     try {
-      const undo = deletedPlanUndoRef.current
-      restoreStoryboardDeletion(plan, undo, useGenerationCanvasStore.getState())
-      deletedPlanUndoRef.current = null
-      editPlan(latest => restoredStoryboardPlan(latest, undo))
+      if (isUndo) store.undoStoryboardPlan(designDocumentId, designId)
+      else store.redoStoryboardPlan(designDocumentId, designId)
     } catch { reportFailure(t('storyboardEditor.exec.actionFailed')) }
   }
 
@@ -184,9 +183,14 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     .map((card) => `${card.anchor.id}=${card.resultUrl}`)
     .join('|')
   React.useEffect(() => {
-    // 只认出图签名与方案身份：方案由写口现取，每次编辑都不重跑。
-    if (readyAnchorSignature) editPlan(latest => autoReferenceFromCanvas(latest, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries))
-  }, [readyAnchorSignature, designId, editPlan])
+    // 只认出图签名与方案身份：方案由写口现取，每次编辑都不重跑；自动补 @ 不占创作者撤销栈。
+    if (readyAnchorSignature) {
+      useWorkbenchStore.getState().editStoryboardPlan(
+        { documentId: designDocumentId, designId, recordHistory: false },
+        latest => autoReferenceFromCanvas(latest, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries),
+      )
+    }
+  }, [readyAnchorSignature, designDocumentId, designId])
 
   React.useEffect(() => {
     const onMentionPreview = (event: Event): void => {
@@ -239,9 +243,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
 
   if (!plan) return null
 
-  const undo = deletedPlanUndoRef.current
-  const reservedShotIds = undo && undo.projectId === projectId && undo.documentId === activeDocumentId && undo.designId === designId
-    ? undo.before.map(stableShotId)
+  const reservedShotIds = storyboardHistory?.past.length
+    ? Array.from(new Set(storyboardHistory.past.flatMap((entry) => entry.before.shots.map(stableShotId))))
     : undefined
   const onAddShot = (): void => {
     const shot = editPlan(latest => addShot(latest, reservedShotIds))?.shots.at(-1)
@@ -434,8 +437,15 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       className="relative w-full h-full min-h-0 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] rounded-panel bg-workbench-surface-solid ring-1 ring-nomi-line-soft overflow-hidden"
       ref={editorRef}
       tabIndex={-1}
-      onKeyDown={onUndo}
+      onKeyDown={onUndoRedo}
       onFocusCapture={onFocusCapture}
+      onBlurCapture={(event) => {
+        if (!designId || !isCanvasTextEditingContext(event.target, event.target instanceof Element ? event.target : null)) return
+        const next = event.relatedTarget
+        if (!(next instanceof Node) || !(event.target instanceof Node) || !event.target.contains(next)) {
+          useWorkbenchStore.getState().sealStoryboardHistory(designId)
+        }
+      }}
       data-storyboard-editor="true"
       data-storyboard-design={designId}
     >
@@ -559,8 +569,10 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
                   const removed = selected.map(runtime => runtime.shot)
                   const deletion = deleteStoryboardRows(plan, removed, ids, useGenerationCanvasStore.getState())
                   captureDeletedFocus(editorRef.current)
-                  deletedPlanUndoRef.current = { ...deletion.undo, projectId, documentId: activeDocumentId, designId }
-                  editPlan(latest => withoutStoryboardRows(latest, removed))
+                  useWorkbenchStore.getState().editStoryboardPlan(
+                    { documentId: designDocumentId, designId, deletion: deletion.undo },
+                    latest => withoutStoryboardRows(latest, removed),
+                  )
                 } catch { reportFailure(t('storyboardEditor.exec.actionFailed')) }
               }}
               onPlayGroup={onStartPlayback}

@@ -25,6 +25,8 @@ import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
 import type { ProjectAgentDraftRecoveryState } from './ai/projectAgentDraftRecovery'
 import { createWorkbenchDocumentSlice, type WorkbenchDocumentSlice } from './workbenchDocumentSlice'
 import { copyStoryboardPlan } from './creation/storyboard/exec/storyboardNodeBinding'
+import { autoReferenceFromCanvas } from './creation/storyboard/exec/storyboardAutoReference'
+import { useGenerationQueueStore } from './generationCanvas/runner/generationQueueStore'
 import {
   cloneBuiltinCategories,
   createCustomCategory,
@@ -265,7 +267,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   ...createWorkbenchDocumentSlice(set, get, store, design => applyStoryboardPlanProjection(
     () => get().storyboardDesignsByDocumentId[design.documentId]?.find(current => current.id === design.id),
     useGenerationCanvasStore.getState,
-  ), design => copyStoryboardPlan(design, useGenerationCanvasStore.getState())),
+  ), design => copyStoryboardPlan(design, useGenerationCanvasStore.getState()), () => useGenerationCanvasStore.getState(),
+  (plan, designId) => autoReferenceFromCanvas(plan, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)),
   persistRevision: 0,
   workspaceMode: 'generation',
   activeCategoryId: 'shots',

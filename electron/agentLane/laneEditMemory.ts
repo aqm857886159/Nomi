@@ -1,7 +1,7 @@
 // 对话记着实际看过和写成的格子，以及尚未撤回的操作。工具和模型都不用持有版本参数。
 // 只在内存里：重开项目就是一条什么都没看过、没改过的对话。
 import { createSeenWriteMemory, key, stamp, seenFirstText, type EditReader, type OwnWrites, type Observation, type Scope } from '../shared/agentCapabilities/seenWrite'
-import { writtenDraftFields } from '../shared/agentLane/draftCanvasLanding'
+import { draftChangeIdOf, writtenDraftFields } from '../shared/agentLane/draftCanvasLanding'
 import { isShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
 import type { RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
@@ -51,15 +51,18 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
   }
   function record(tool: string, details: unknown): void {
     const { operation, revision, baseRevision, changeId, previousCut, unchanged } = (details ?? {}) as Partial<Record<string, unknown>>
-    const id = typeof changeId === 'string' && unchanged !== true ? changeId : undefined
+    const id = typeof changeId === 'string' && unchanged !== true
+      ? changeId
+      : isShotWrite(tool) ? draftChangeIdOf(details) : undefined
     const kind = id && parseChangeId(id)?.kind
     const version = typeof revision === 'string' ? revision : undefined
-    if ((kind && kind !== 'canvas') || operation === TIMELINE_WRITE_ALIASES.applyPlan) {
+    const touchesTimeline = kind !== 'canvas' && kind !== 'storyboard'
+    if ((kind && touchesTimeline) || operation === TIMELINE_WRITE_ALIASES.applyPlan) {
       for (const item of pending.values()) delete item.revision
     }
     if (operation === TIMELINE_WRITE_ALIASES.undo) {
       if (id) forget(id)
-      if (kind !== 'canvas') seen = version
+      if (touchesTimeline) seen = version
       // 回到留过的一版：换掉的那一版就是最近那处，不点名再撤一次就回到退之前。
       if (typeof previousCut === 'string') changes.push({ tool, changeId: previousCut })
     } else if (operation === TIMELINE_WRITE_ALIASES.applyPlan) {

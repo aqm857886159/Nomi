@@ -133,7 +133,7 @@ export function GenerationReceiptPointers({ operationId, presentationId, stopped
     const node = selectCanvasNodeById(state, shot.nodeId)
     const queued = Boolean(node && entries.length && selectGenerationFeedbackNode(node, null, entries).queued)
     return receiptNodeForLine(shot, node, queued)
-  }), shots[0]?.stop)))
+  }), shots.length === 1 ? shots[0]?.stop : undefined)))
   const failedNodeIds = useGenerationCanvasStore(useShallow(state => shots.flatMap(shot => {
     if (shot.detached || !shot.failedBeforeSending || !shot.nodeId) return []
     const node = selectCanvasNodeById(state, shot.nodeId)

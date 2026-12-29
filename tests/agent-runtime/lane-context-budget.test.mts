@@ -264,7 +264,7 @@ for (const [name, facts] of [
     ]);
     const lane = await fixture.openLane({ ...fixture.options, tools: [...fixture.options.tools, ...lookAtFilm],
       model: { ...fixture.options.model, ...facts } });
-    await lane.execute({ kind: 'prompt', text: '从头看一遍' });
+    await lane.execute({ kind: 'prompt', text: '从头放一遍' });
     await lane.execute({ kind: 'prompt', text: '接着剪' });
     const last = JSON.stringify(fixture.http.requests.at(-1)!.body);
     const entries = await readFixtureNativeEntries(fixture.projectDir);

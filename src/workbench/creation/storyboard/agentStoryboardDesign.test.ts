@@ -539,6 +539,7 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
     })
     expect(saved).toEqual({
       status: 'saved', shotIds: ['shot-1', 'shot-2'], open: false,
+      changeId: expect.stringMatching(/^storyboard:v1:/),
       notice: 'Replaced shot-1 durationSec, shot-1 prompt, shot-2 durationSec, shot-2 prompt',
       savedRows: [1, 2].map(index => ({
         index, role: 'shot', shotId: 'shot-' + index, title: 'Clean ' + index, durationSec: 5,
