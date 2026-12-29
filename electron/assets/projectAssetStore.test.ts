@@ -22,7 +22,8 @@ vi.mock("../projects/repository", async (importOriginal) => ({
   resolveProjectRelativePath: (_projectId: string, relativePath: string) => path.join(projectRoot, relativePath),
 }));
 
-const { resolveProjectAssetReferenceIdentity, resolveProjectAgentAttachmentClaims, importRemoteAsset, copyAssetFile, listProjectAssets, moveAssetFile, writeAsset, writeGeneratedAsset, writeGeneratedDeterministicAsset } = await import("./projectAssetStore");
+const { resolveProjectAssetReferenceIdentity, resolveProjectAgentAttachmentClaims, copyAssetFile, listProjectAssets, moveAssetFile, writeAsset, writeGeneratedAsset, writeGeneratedDeterministicAsset } = await import("./projectAssetStore");
+const { importRemoteAsset } = await import("./projectAssetRemoteImport");
 type Stored = { id?: string; data?: { relativePath?: string; contentType?: string } };
 /** 生成产物的私有暂存（.nomi-upload-*）在成功、失败后都要被收掉。 */
 const stagingLeftovers = () => fs.readdirSync(projectRoot).filter((name) => name.startsWith(".nomi-upload-"));

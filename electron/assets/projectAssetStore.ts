@@ -1,38 +1,32 @@
 import { assetIdentityOf, findProjectAssetById } from "./assetReferenceIdentity";
 import { contentHashForFile, isContentAddressedUpload, persistPlaybackCopy, persistUploadBytes, persistUploadFile, storedAssetRecord, type VideoImportOptions, type WritePairedOriginal } from './uploadContentStore';
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext';
-import type { ProjectBinding } from '../shared/projectBinding';
 import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
-import { fetchProviderMedia } from "./providerMediaFetch";
-import { findSavedLink } from "./projectAssetSavedLinks";
 import { nowIso, type JsonRecord } from "../jsonUtils";
 import { projectDirById, sanitizeName } from "../projects/repository";
 import { ensureDir } from "../runtimePaths";
 import { broadcastAssetsUpdated } from "./assetEvents";
 import { readAssetSidecarMeta, writeAssetSidecarMeta } from "./assetSidecar";
-import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
 import { attachPublishedImportPreview, attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPreview } from "./assetPreview";
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
 import { renameSyncWithRetry } from "../jsonFile";
 import { publishStagedFile } from "./publishStagedFile";
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
-import { collectFilesRecursively, parseDataUrl, readAssetHeader, withAssetSource } from "./assetBytes";
+import { collectFilesRecursively, readAssetHeader, withAssetSource } from "./assetBytes";
 import {
   assetBucketFromMeta,
   canonicalAssetFileName,
   assetKindFromContentType,
-  extensionFromMime,
   localAssetUrl,
   stableAssetId,
 } from "./assetPaths";
-import { finalizeAssetMeta, type GeneratedRemoteAssetImportPayload, type MoveAssetFileMeta, type NonGeneratedRemoteAssetImportOptions, type NonGeneratedRemoteAssetImportPayload, type RemoteAssetImportOptions, type UntrustedIpcRemoteAssetImportOptions } from "./assetSourceEvidence";
-export type { GeneratedRemoteAssetImportPayload, MoveAssetFileMeta, NonGeneratedRemoteAssetImportOptions, NonGeneratedRemoteAssetImportPayload, RemoteAssetImportOptions, UntrustedIpcRemoteAssetImportOptions };
+import { finalizeAssetMeta, type MoveAssetFileMeta } from "./assetSourceEvidence";
+export type { MoveAssetFileMeta };
 import { mediaKindFromContentType } from "./mediaTypes";
-import { contentTypeFromStoredFile, downloadedAssetFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, storedAssetListRecord, uniqueAssetPath, type ProjectAssetCopy, type LocalAssetRecord } from "./storedAssetFile";
-import { assertAdmitted, assertAgentFile, captureAgentAdmission } from "./assetImportAdmission";
+import { effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, storedAssetListRecord, uniqueAssetPath, type ProjectAssetCopy, type LocalAssetRecord } from "./storedAssetFile";
 import { validateGlbStructure } from "../shared/contracts/model3dValidation";
 import { isGeneratedAssetMeta, prepareVerifiedGeneratedAsset, type GeneratedAssetMeta, type UserAssetMeta, type VerifiedStagedAsset } from "./generatedAssetStaging";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "./localizedAsset";
@@ -111,26 +105,6 @@ export async function writeGeneratedDeterministicAsset(
 ): Promise<unknown> {
   const staged = await prepareVerifiedGeneratedAsset({ projectId, source: { bytes }, fileName, contentType, rawMeta, expectedKind });
   return publishVerifiedGeneratedAsset(staged, { materializationKey });
-}
-
-/**
- * 载荷的 kind 不定（远端取回，importRemoteAssetToStore 一处用）：生成产物走两步发布，其余照旧同步写。
- * 只在本模块里用、不导出：kind 是数据、期望类型可空，「生成产物 ⇒ 期望类型非空」在这里只有运行时能查
- * （generatedExpectation）；它的配对在公开入口 importRemoteAsset 的类型（RemoteAssetImportPayload）上。
- * 模块外的字节：生成产物走 writeGeneratedAsset，用户的东西走 writeAsset（2026-11-07 复盘必改 ①）。
- */
-async function storeAssetBytes(
-  projectId: string,
-  bytes: Buffer,
-  fileName: string,
-  contentType: string,
-  rawMeta: JsonRecord,
-  expectedKind: LocalizedAssetType | null,
-  context?: AssetWriteContext,
-): Promise<unknown> {
-  return isGeneratedAssetMeta(finalizeAssetMeta(rawMeta))
-    ? writeGeneratedAsset(projectId, bytes, fileName, contentType, rawMeta, generatedExpectation(expectedKind), context)
-    : writeAsset(projectId, bytes, fileName, contentType, rawMeta, context);
 }
 
 /**
@@ -240,8 +214,8 @@ export function copyAssetFile(
 }
 
 /**
- * copyAssetFile 的实现，按 meta 的 kind 分流。只在本模块里用：kind 来自数据的两处（跨项目复制读 sidecar、
- * nomi-local 引用按载荷）走它，配对要求只能在运行时查（generatedExpectation）；模块外一律走上面成对的签名。
+ * copyAssetFile 的实现，按 meta 的 kind 分流。只在本模块里用：跨项目复制读 sidecar 时 kind 来自数据，
+ * 配对要求只能在运行时查（generatedExpectation）；模块外一律走上面成对的签名。
  */
 async function copyAssetFileByMeta(
   projectId: string,
@@ -386,90 +360,6 @@ export function moveAssetFile<K extends string = string>(
       size: stat.size,
     },
   };
-}
-
-/** @internal 只给测试用 */
-export type RemoteAssetImportPayload<K extends string = string> = GeneratedRemoteAssetImportPayload | NonGeneratedRemoteAssetImportPayload<K>;
-export function importRemoteAsset(payload: GeneratedRemoteAssetImportPayload, options?: RemoteAssetImportOptions): Promise<unknown>;
-export function importRemoteAsset(payload: unknown, options: UntrustedIpcRemoteAssetImportOptions): Promise<unknown>;
-export function importRemoteAsset<K extends string = string>(payload: NonGeneratedRemoteAssetImportPayload<K>, options: NonGeneratedRemoteAssetImportOptions): Promise<unknown>;
-export async function importRemoteAsset(payload: unknown, options: RemoteAssetImportOptions = {}): Promise<unknown> {
-  // 画布预览（图片缩略 / 视频 poster）在落盘边界统一派生：三种来源（项目内引用 / data: / http(s)）出同一扇门。
-  return attachStoredAssetPreview(await importRemoteAssetToStore(payload, options));
-}
-
-async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetImportOptions): Promise<unknown> {
-  const raw = payload as JsonRecord;
-  const projectId = String(raw.projectId || "").trim();
-  const url = String(raw.url || "").trim();
-  if (!projectId) throw new Error("projectId is required");
-  if (!url) throw new Error("url is required");
-  const assistant = raw.surface === "agent-composer";
-  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent,
-    undefined, assistant ? captureAgentAdmission(projectId) : undefined);
-  const sourceEvidence = options.sourceEvidence;
-  // 生成产物应是哪一类，由调用方说（渲染层 / 主进程都一样）；没说或说不清，生成产物在关口被拒。
-  const expectedKind = localizedAssetTypeOf(raw.expectedKind);
-  if (url.startsWith("nomi-local://")) {
-    // Reuse the canonical original, not a synthetic URL receipt or preview. The same
-    // identity must be valid for Agent claims, generation references and history.
-    const absolutePath = absolutePathFromLocalAssetUrl(url, projectId);
-    context.assertCurrent();
-    if (!absolutePath || !fs.existsSync(absolutePath) || isStoredAssetPreviewPath(absolutePath)) throw new Error("project_agent_attachment_invalid");
-    const relativePath = path.relative(context.root, absolutePath).replace(/\\/g, "/");
-    const existing = findProjectAssetById(stableAssetId(projectId, relativePath), cursor => listProjectAssets({ projectId, limit: 500, cursor }));
-    const fileName = path.basename(absolutePath);
-    const contentType = existing?.data.contentType ?? contentTypeFromStoredFile(absolutePath);
-    // 索引只是快照。引用前查实际文件，先于内容哈希、复制、登记和广播。
-    if (assistant) {
-      await assertAgentFile(existing ? null : projectId, absolutePath, contentType);
-      context.assertCurrent();
-    }
-    if (existing) {
-      const identity = assetIdentityOf(existing);
-      if (!identity) throw new Error("project_agent_attachment_invalid");
-      return { ...existing, data: { ...existing.data, ...identity } };
-    }
-    // Workspace media may live outside assets/. Admit it through the existing
-    // original-byte store before returning an attachable identity.
-    return copyAssetFileByMeta(projectId, absolutePath, fileName, contentType, { kind: raw.kind || "upload" }, expectedKind, context);
-  }
-  if (url.startsWith("data:")) {
-    const parsed = parseDataUrl(url);
-    const ext = extensionFromMime(parsed.contentType, "bin");
-    const fileName = String(raw.fileName || `asset-${Date.now()}.${ext}`);
-    const contentType = options.certificationEvidence?.contentType || parsed.contentType;
-    context.checkUpload?.(fileName, contentType, parsed.bytes.length, parsed.bytes);
-    return storeAssetBytes(
-      projectId,
-      parsed.bytes,
-      fileName,
-      contentType,
-      { kind: raw.kind || "generated", originalUrl: null, ...(sourceEvidence ? { sourceEvidence } : {}), ...(options.certificationEvidence ? { certificationEvidence: options.certificationEvidence } : {}) },
-      expectedKind,
-      context,
-    );
-  }
-  if (!/^https?:\/\//i.test(url)) throw new Error("Only http(s), data, and nomi-local assets are supported");
-  const saved = raw.linkOf === "existing-reference" && await findSavedLink(projectId, url, expectedKind, context);
-  if (saved) {
-    if (assistant) assertAdmitted(null, saved.name, saved.data.contentType, saved.data.size, "agent-composer");
-    return saved;
-  }
-  const fetched = await fetchProviderMedia(url, {
-    ...(options.providerNetwork ? { providerNetwork: options.providerNetwork } : {}),
-    ...(assistant ? { agentAttachmentName: String(raw.fileName || "") } : {}),
-  });
-  const bytes = fetched.bytes;
-  const { fileName, contentType } = downloadedAssetFile(url, raw.fileName, bytes, fetched.contentType, options.certificationEvidence?.contentType);
-  context.checkUpload?.(fileName, contentType, bytes.length, bytes);
-  return storeAssetBytes(projectId, bytes, fileName, contentType, {
-    kind: raw.kind || "generated",
-    originalUrl: url,
-    ownerNodeId: raw.ownerNodeId || null,
-    ...(sourceEvidence ? { sourceEvidence } : {}),
-    ...(options.certificationEvidence ? { certificationEvidence: options.certificationEvidence } : {}),
-  }, expectedKind, context);
 }
 
 /** 项目素材目录里算得上素材的文件。画布预览是源文件的派生物：留在源旁边便于本地解析，但不进素材库列表。 */
