@@ -1,9 +1,12 @@
+import type { AssetLocalizationEvent } from '../../../electron/shared/assets/assetLocalizationEvent'
 import { getDesktopBridge, type DesktopAssetDto, type DesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { reportCanvasFeedback } from '../generationCanvas/components/canvasFeedback'
 import type { TaskKind } from './taskApi'
 import type { AssetKind } from '../assets/assetTypes'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
-import { unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
+import { AssetImportError, unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
+import { PROVIDER_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewFields } from '../../../electron/shared/canvas/canvasMediaPreview'
 
 export type WorkbenchAssetDto = DesktopAssetDto
@@ -36,6 +39,7 @@ export type UploadWorkbenchAssetMeta = {
   modelKey?: string | null
   taskKind?: TaskKind | string | null
   ownerNodeId?: string | null
+  importAttemptId?: string
 } & (
   /** 资产分桶：用户上传='upload'（默认）。 */
   | { kind?: 'upload'; expectedKind?: never }
@@ -52,10 +56,46 @@ function requireDesktopRuntime(feature: string): DesktopBridge {
   return desktop
 }
 
+/** 按每次 IPC 签发，不能拿同一文件重试会复用的缓存键或节点号作撤回地址。 */
+async function sendLocalImport<T>(
+  desktop: DesktopBridge,
+  signal: AbortSignal | undefined,
+  send: (address: { requestId?: string }) => Promise<T>,
+): Promise<T> {
+  if (!signal) return send({})
+  signal.throwIfAborted()
+  const cancelImport = desktop.assets.cancelImport
+  if (!cancelImport) throw new Error('Local asset import cancellation is unavailable')
+  const requestId = crypto.randomUUID()
+  const cancel = () => {
+    void cancelImport({ requestId }).catch(error => logRendererWarn('asset-import-cancel-failed', undefined, error))
+  }
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    return await send({ requestId })
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
+/** 仅渲染层识别的重选提示。原生路径仍可导入同一份文件。 */
+export class LocalFileReselectionRequired extends AssetImportError {
+  constructor() {
+    super({ code: 'capability_execution_failed', reason: 'import-failed' })
+    this.name = 'LocalFileReselectionRequired'
+  }
+}
+
+export type LocalFileProgress = Pick<AssetLocalizationEvent, 'phase' | 'ratio' | 'durationSeconds' | 'previewUrl'>
+
 export async function importWorkbenchLocalAssetFile(
   file: File,
   name: string | undefined,
-  meta: UploadWorkbenchAssetMeta,
+  meta: UploadWorkbenchAssetMeta & {
+    surface?: 'agent-composer'
+    signal?: AbortSignal
+    onProgress?: (event: LocalFileProgress) => void
+  },
 ): Promise<WorkbenchAssetDto> {
   meta.assertCurrent()
   const desktop = requireDesktopRuntime('local asset import')
@@ -65,15 +105,37 @@ export async function importWorkbenchLocalAssetFile(
     fileName: name || file.name || 'asset',
     contentType: file.type || 'application/octet-stream',
     kind: 'upload' as const,
+    ...(meta.surface ? { surface: meta.surface } : {}),
     // 导入进度广播的收件人：主进程按它把「已拷贝字节 / 总字节」回报给画布上那张卡。
     ownerNodeId: meta?.ownerNodeId || null,
+    ...(meta.importAttemptId ? { importAttemptId: meta.importAttemptId } : {}),
   }
-  let imported = await desktop.assets.importNativeFile?.(file, request)
+  let imported = await sendLocalImport(desktop, meta.signal, async address => {
+    const onProgress = meta.onProgress
+    let active = true
+    const unsubscribe = !request.ownerNodeId && address.requestId && onProgress
+      ? desktop.assets.onLocalizationStarted?.(event => {
+          if (!active || meta.signal?.aborted || event.nodeId !== '' || event.projectId !== request.projectId ||
+            event.requestId !== address.requestId || !event.phase) return
+          onProgress(event)
+        })
+      : undefined
+    try {
+      return await desktop.assets.importNativeFile?.(file, { ...request, ...address })
+    } finally {
+      active = false
+      unsubscribe?.()
+    }
+  })
   meta.assertCurrent()
   if (!imported) {
+    meta.signal?.throwIfAborted()
+    // 只有字节回退需要整份进内存。沿用整段缓冲预算，不能限制原生流式导入。
+    if (file.size > PROVIDER_MEDIA_BYTE_CAP) throw new LocalFileReselectionRequired()
     const bytes = await file.arrayBuffer()
     meta.assertCurrent()
-    imported = await desktop.assets.importFile({ ...request, bytes })
+    imported = await sendLocalImport(desktop, meta.signal, address =>
+      desktop.assets.importFile({ ...request, ...address, bytes }))
     meta.assertCurrent()
   }
   const asset = unwrapAssetImportResult(imported)
@@ -87,7 +149,7 @@ export async function importWorkbenchLocalAssetFile(
 export async function importWorkbenchRemoteAssetUrl(
   url: string,
   name: string | undefined,
-  meta: UploadWorkbenchAssetMeta,
+  meta: UploadWorkbenchAssetMeta & { surface?: 'agent-composer' },
 ): Promise<WorkbenchAssetDto> {
   meta.assertCurrent()
   const desktop = requireDesktopRuntime('remote asset import')
@@ -95,6 +157,7 @@ export async function importWorkbenchRemoteAssetUrl(
     projectId: meta.projectBinding.projectId,
     projectBinding: meta.projectBinding,
     url,
+    ...(meta.surface ? { surface: meta.surface } : {}),
     kind: meta.kind || 'upload',
     ...(meta.kind === 'generated' ? { expectedKind: meta.expectedKind, linkOf: 'new-result' } : { expectedKind: null }),
     fileName: name,
@@ -104,6 +167,87 @@ export async function importWorkbenchRemoteAssetUrl(
   return unwrapAssetImportResult(imported) as WorkbenchAssetDto
 }
 
-export async function recoverImportedWorkbenchLocalAssetFile(_file: File): Promise<WorkbenchAssetDto | null> {
-  return null
+export type InterruptedUpload = {
+  nodeId: string
+  fileName: string
+  kind: 'image' | 'video'
+  importAttemptId?: string
+  sourceBytes?: number
+  receiptId?: string
+}
+
+function matchesOriginal(row: WorkbenchAssetDto, claim: InterruptedUpload): boolean {
+  const data = row.data
+  if (data.originalRelativePath || data.kind !== 'upload') return false
+  if (claim.importAttemptId) return data.ownerNodeId === claim.nodeId && data.importAttemptId === claim.importAttemptId &&
+    (!claim.receiptId || claim.receiptId === row.id)
+  // Older drops did not persist the attempt id. A receipt id on that very card is evidence,
+  // a unique filename (even a free one) is not.
+  return !data.importAttemptId && !!claim.receiptId && claim.receiptId === row.id &&
+    (!data.ownerNodeId || data.ownerNodeId === claim.nodeId)
+}
+
+function isStoredUpload(asset: WorkbenchAssetDto, claim: InterruptedUpload): boolean {
+  const { contentHash, contentType, relativePath, size } = asset.data
+  return typeof size === 'number' && Number.isSafeInteger(size) && size > 0 &&
+    typeof contentType === 'string' && contentType.startsWith(claim.kind + '/') &&
+    typeof contentHash === 'string' && /^[a-f0-9]{64}$/.test(contentHash) &&
+    typeof relativePath === 'string' && relativePath === 'assets/imported/sha256/' + contentHash + '/' + asset.name &&
+    hostedAssetUrl(asset) === 'nomi-local://asset/' + encodeURIComponent(asset.projectId ?? '') + '/' + relativePath.split('/').map(encodeURIComponent).join('/')
+}
+
+// Read the catalogue once per interrupted batch. Only unambiguous candidates need a byte check.
+export async function recoverImportedWorkbenchLocalAssetFile(
+  projectId: string, claims: readonly InterruptedUpload[], used: ReadonlySet<string>, assertCurrent: () => void,
+  assets: Pick<DesktopBridge['assets'], 'list' | 'missingFiles'> | undefined = getDesktopBridge()?.assets,
+): Promise<Map<string, WorkbenchAssetDto>> {
+  const recovered = new Map<string, WorkbenchAssetDto>()
+  if (!claims.some((claim) => claim.importAttemptId || claim.receiptId) || !assets?.missingFiles) return recovered
+  const rows: WorkbenchAssetDto[] = []
+  const seen = new Set<string>()
+  let cursor: string | null = null
+  try {
+    do {
+      assertCurrent()
+      const page: { items: WorkbenchAssetDto[]; cursor: string | null } = await assets.list({ projectId, kind: 'upload', limit: 500, cursor })
+      for (const row of page.items) {
+        if (row.projectId !== projectId || seen.has(row.id)) return recovered
+        seen.add(row.id)
+        rows.push(row)
+      }
+      const next = page.cursor
+      if (next && !(Number(next) > Number(cursor))) return recovered
+      cursor = next
+    } while (cursor)
+    assertCurrent()
+    const pending = claims.flatMap((claim) => {
+      const originals = rows.filter((row) => matchesOriginal(row, claim))
+      if (originals.length !== 1) return []
+      const original = originals[0]!
+      if (!isStoredUpload(original, claim) || (claim.sourceBytes != null && original.data.size !== claim.sourceBytes)) return []
+      const copies = rows.filter((row) => row.data.originalRelativePath === original.data.relativePath)
+      if (copies.length > 1 || (copies.length && claim.kind !== 'video')) return []
+      const files = [original, ...copies]
+      if (files.some((file) => !isStoredUpload(file, claim) || used.has(file.id) || used.has(hostedAssetUrl(file)))) return []
+      return [{ claim, files }]
+    })
+    const urls = [...new Set(pending.flatMap(({ files }) => files.map(hostedAssetUrl)))]
+    const invalid = new Set<string>()
+    for (let offset = 0; offset < urls.length; offset += 500) {
+      assertCurrent()
+      const result = await assets.missingFiles({ urls: urls.slice(offset, offset + 500), verifyUploadContent: { projectId } })
+      if (!Array.isArray(result)) return recovered
+      for (const url of result) invalid.add(url)
+    }
+    assertCurrent()
+    for (const { claim, files } of pending) {
+      if (files.some((file) => invalid.has(hostedAssetUrl(file)))) continue
+      if (pending.some((other) => other.claim !== claim && other.files[0]?.id === files[0]?.id)) continue
+      recovered.set(claim.nodeId, files[files.length - 1]!)
+    }
+  } catch {
+    assertCurrent()
+    // A catalogue or verification failure never proves that a file is usable.
+  }
+  return recovered
 }

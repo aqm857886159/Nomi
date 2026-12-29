@@ -1,6 +1,6 @@
 import { selectPrimaryAspect, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { computeTimelineDuration } from '../timeline/timelineMath'
-import type { TimelineState } from '../timeline/timelineTypes'
+import { pictureRows, type TimelineState } from '../timeline/timelineTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
@@ -77,14 +77,17 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
     connectedCount?: unknown
   }
   const clientIdToNodeId = createdNodeMap(applied?.clientIdToNodeId)
+  const canvasState = useGenerationCanvasStore.getState()
+  const resolveForPlan = (id: string) => clientIdToNodeId[id] || resolveCanvasToolNodeId(id, canvasState.nodes)
   // 落地后按各镜当前模式投影「行上的提示词 + 参考图」进节点：与分镜表点生成同一个投影（对等测试 shotOutbound.parity）。
-  projectPlanShotsOntoCreatedNodes(plan, (id) => clientIdToNodeId[id] || resolveCanvasToolNodeId(id), useGenerationCanvasStore.getState())
-  const nodeById = new Map(useGenerationCanvasStore.getState().nodes.map((node) => [node.id, node]))
+  projectPlanShotsOntoCreatedNodes(plan, resolveForPlan, canvasState)
+  const liveNodes = useGenerationCanvasStore.getState().nodes
+  const nodeById = new Map(liveNodes.map((node) => [node.id, node]))
   const bindings = args.nodes
     .map((created) => {
       const mapped = clientIdToNodeId[created.clientId]
       const nodeId =
-        typeof mapped === 'string' && mapped.trim() ? mapped : resolveCanvasToolNodeId(created.clientId)
+        typeof mapped === 'string' && mapped.trim() ? mapped : resolveCanvasToolNodeId(created.clientId, liveNodes)
       const node = nodeById.get(nodeId)
       const meta = node?.meta as Record<string, unknown> | undefined
       return {
@@ -112,7 +115,8 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
 
 /** 排片时存入 timeline-v*.json 的镜头回执。导出直接用当时的完整时间轴。 */
 function arrangementReceipt(timeline: TimelineState) {
-  const visual = timeline.tracks.flatMap((track) => track.clips).filter((clip) => clip.type !== 'audio')
+  // 主行才是一镜接一镜；盖在上面、垫在下面的不算镜头。
+  const visual = pictureRows(timeline)[0]?.clips ?? []
   const shotByClip = new Map(visual.map((clip) => [clip.id, clip.sourceNodeId]))
   return {
     fps: timeline.fps,

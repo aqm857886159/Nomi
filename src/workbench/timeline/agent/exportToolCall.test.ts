@@ -1,7 +1,7 @@
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { notifications, notificationsStore } from '@mantine/notifications'
-import { exportWriteResultSchema, projectExportReadResult } from '../../../../electron/shared/agentCapabilities/exportCapabilities'
+import { exportWriteInputForAlias, exportWriteResultSchema, projectExportReadResult } from '../../../../electron/shared/agentCapabilities/exportCapabilities'
 import { ExportCancelledError } from '../../../../electron/shared/contracts/exportTypes'
 import { TimelineMediaError } from '../../export/timelineMedia'
 import i18n from '../../../i18n'
@@ -50,15 +50,16 @@ function runtime(overrides: Partial<ExportToolRuntime> = {}): ExportToolRuntime 
 }
 
 describe('project-scoped export Agent tools', () => {
-  it('starts the existing export pipeline only for the exact timeline revision', async () => {
+  it('starts the existing export pipeline only for the exact timeline revision and always uses the viewed timeline aspect', async () => {
     const deps = runtime()
     const current = deps.readTimeline()
     const result = await applyExportToolCall('export_timeline', {
-      projectId: 'project-1', expectedRevision: timelineRevision(current), aspectRatio: '9:16', resolution: '720p', quality: 'high', outputName: 'vertical-cut',
+      projectId: 'project-1', expectedRevision: timelineRevision(current), resolution: '720p', quality: 'high', outputName: 'vertical-cut',
     }, deps)
     expect(result).toMatchObject({ accepted: true, jobId: 'job-1', durationFrames: 60,
-      profile: { aspectRatio: '9:16', resolution: '720p', quality: 'high' } })
-    expect(deps.startExport).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', profile: expect.objectContaining({ outputName: 'vertical-cut' }) }))
+      profile: { aspectRatio: '16:9', resolution: '720p', quality: 'high' } })
+    expect(deps.startExport).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', profile: expect.objectContaining({ aspectRatio: '16:9', outputName: 'vertical-cut' }) }))
+    expect(() => exportWriteInputForAlias('export_timeline', { expectedRevision: timelineRevision(current), aspectRatio: '9:16' })).toThrow()
   })
 
   it('uses the composition at the requested revision for both export and receipt', async () => {
@@ -74,6 +75,24 @@ describe('project-scoped export Agent tools', () => {
     const profile = { aspectRatio: '4:5', quality: 'high', resolution: '720p' }
     expect(deps.startExport).toHaveBeenCalledWith(expect.objectContaining({ profile: expect.objectContaining(profile) }))
     expect(result).toMatchObject({ accepted: true, profile })
+  })
+
+  it('exports the currently viewed aspect when multiple aspects are authored and reports it in the receipt', async () => {
+    const current = timeline()
+    current.aspects = ['16:9', '9:16']
+    current.viewAspect = '9:16'
+    current.aspectAuthority = 'explicit'
+    const deps = runtime({ readTimeline: () => current })
+    const result = await applyExportToolCall('export_timeline', {
+      projectId: 'project-1', expectedRevision: timelineRevision(current),
+    }, deps)
+    expect(deps.startExport).toHaveBeenCalledWith(expect.objectContaining({
+      profile: expect.objectContaining({ aspectRatio: '9:16' }),
+    }))
+    expect(result).toMatchObject({
+      accepted: true,
+      profile: expect.objectContaining({ aspectRatio: '9:16' }),
+    })
   })
 
   // 2026-09-06 根因回归（docs/fixes/2026-09-06-mcp-lease-project-binding.root-cause.json）：
@@ -210,14 +229,18 @@ describe('export completion facts', () => {
     const previous = i18n.language
     await i18n.changeLanguage(locale)
     try {
+      const relativeOutputPath = 'exports/file.mp4'
       const snapshot = job({ status: 'succeeded', result: {
-        outputPath: 'C:/private/file.mp4', relativeOutputPath: 'exports/file.mp4', bytes: 100, selfCheck,
+        outputPath: 'C:/private/file.mp4', relativeOutputPath, bytes: 100, selfCheck,
         execution: { auditManifestDigest: 'a', input: { kind: 'filtergraph' }, correlationDigest: 'c' },
       } })
       const deps = runtime({
         getJob: async () => snapshot,
         verifyJob: async () => ({ jobId: snapshot.id, verified: selfCheck.contentDecoded, status: 'succeeded',
-          manifestIntegrity: 'canonical', verificationLevel: 'export_job_output', contentDecoded: selfCheck.contentDecoded, selfCheck }),
+          manifestIntegrity: 'canonical', verificationLevel: 'export_job_output', contentDecoded: selfCheck.contentDecoded, selfCheck,
+          ...(selfCheck.contentDecoded ? { relativeOutputPath } : {}),
+          ...(selfCheck.contentDecoded && selfCheck.black !== 'none' ? { pictureGaps: [{ startSeconds: 0, endSeconds: 0.75 }] } : {}),
+        }),
       })
       const input = { jobId: snapshot.id, projectId: snapshot.projectId }
       const [row] = buildExportJobTaskRows([snapshot], exportJobTaskLabels((key) => i18n.t(key)))
@@ -225,7 +248,7 @@ describe('export completion facts', () => {
       expect(summary).toContain(expected)
       expect(Boolean(row.checkWarning)).toBe(warningCount > 0)
       expect(renderToStaticMarkup(createElement(TaskRow, { row }))).toContain(summary)
-      reportPreviewExportSuccess({ projectId: snapshot.projectId, relativePath: 'exports/file.mp4', selfCheck, actionLabel: 'Show file', page: null })
+      reportPreviewExportSuccess({ projectId: snapshot.projectId, relativePath: relativeOutputPath, selfCheck, actionLabel: 'Show file', page: null })
       const toast = notificationsStore.getState().notifications[0].message as ReactElement<{ message: string }>
       expect(toast.props.message).toBe(summary)
       for (const operation of ['inspect_export_job', 'verify_render'] as const) {

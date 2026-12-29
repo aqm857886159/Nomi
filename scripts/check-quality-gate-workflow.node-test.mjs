@@ -31,6 +31,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const workflow = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'))
 const packageJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 const ready = "(github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+// 改到 LARGE_CHANGE_FILES 个文件的大草稿，这两样也先跑。
+const readyOrLarge = `${ready.slice(0, -1)} || needs.scope.outputs.large == 'true')`
 const runCommands = (job) => job.steps?.flatMap((step) => (typeof step.run === 'string' ? [step.run] : [])) ?? []
 
 test('the unit lane provisions Chromium before either browser integration test entry', () => {
@@ -101,6 +103,7 @@ test('scope exposes every independent validation surface from the shared classif
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
     reason: '${{ steps.profile.outputs.reason }}',
     changed_count: '${{ steps.profile.outputs.changed_count }}',
+    large: '${{ steps.profile.outputs.large }}',
     orphan_shards: '${{ steps.orphan.outputs.shards }}',
     hygiene_artifact: '${{ steps.hygiene.outputs.artifact-id }}',
   })
@@ -275,7 +278,7 @@ test('scope checkout on pull_request fetches depth=2 and resolves head^1 so stal
     return git(remote, 'rev-parse', 'HEAD')
   }
   const oldBase = commit('old base')
-  // Unrelated main commit after oldBase that would escalate to package/desktop/unit=full if diffed from stale base.sha.
+  // Unrelated main commit after oldBase that would escalate to desktop/unit=full if diffed from stale base.sha.
   fs.mkdirSync(path.join(remote, 'electron'), { recursive: true })
   fs.writeFileSync(path.join(remote, 'electron/main.ts'), 'export const unrelated = true\n')
   const freshMain = commit('unrelated main commit touching electron/main.ts')
@@ -332,7 +335,19 @@ execFileSync(${JSON.stringify(realGit)}, args, { stdio: 'inherit' })
   assert.equal(fallback.status, 0, fallback.stderr)
   const fallbackOutput = Object.fromEntries(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map((line) => line.split('=')))
   assert.equal(fallbackOutput.base_sha, oldBase)
-  assert.equal(fallbackOutput.package, 'true')
+  assert.equal(fallbackOutput.desktop, 'true')
+
+  // 和主干合起来没有差别的请求（同一处改动已经从别处进去了，#1840）：没有东西要验，不当成「没算出来」去全开。
+  git(remote, 'checkout', '-q', 'pr-branch')
+  fs.writeFileSync(path.join(remote, 'docs/only-doc.md'), '# already superseded on main\n')
+  const stale = commit('nothing new for main')
+  git(remote, 'checkout', '-q', 'main')
+  git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'merge', '--no-ff', '-s', 'ours', '-qm', 'Merge PR with nothing new', stale)
+  fs.rmSync(env.GITHUB_OUTPUT)
+  const same = spawnSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], { cwd: remote, env: { ...env, NOMI_HEAD_SHA: git(remote, 'rev-parse', 'HEAD') }, encoding: 'utf8' })
+  assert.equal(same.status, 0, same.stderr)
+  const sameOutput = Object.fromEntries(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map((line) => line.split('=')))
+  assert.deepEqual([sameOutput.changed_count, sameOutput.reason, sameOutput.package, sameOutput.core_smoke, sameOutput.unit], ['0', 'docs_only', 'false', 'false', 'focused'])
 })
 
 test('scope checkout handles empty and all-zero bases with the existing full validation', scopeFixtureOptions, (t) => {
@@ -347,7 +362,7 @@ test('scope checkout handles empty and all-zero bases with the existing full val
   }
 })
 
-test('drafts run scope and the separate PR Body only, promotion runs the normal checks on the PR', () => {
+test('草稿只跑 scope 和 PR Body，大草稿再加 Contracts 与单测；汇总那台草稿上从不跑，转待审照常全跑', () => {
   assert.ok(workflow.on.pull_request.types.includes('ready_for_review'))
   assert.equal(workflow.jobs.scope.if, undefined)
   assert.equal(workflow.jobs.scope.env.NOMI_HEAD_SHA, '${{ github.sha }}')
@@ -356,9 +371,21 @@ test('drafts run scope and the separate PR Body only, promotion runs the normal 
   for (const event of ['opened', 'synchronize', 'reopened']) assert.ok(body.on.pull_request.types.includes(event))
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'scope') continue
-    if (id === 'quality') assert.equal(job.if, `\${{ !cancelled() && ${ready} }}`)
+    if (id === 'quality') {
+      assert.equal(job.if, '${{ !cancelled() }}', 'quality 绝不能在草稿上跳过（GitHub 会把 skipped 算通过）')
+      assert.ok(!job.if.includes('draft'), '不许给 quality 加上草稿跳过条件')
+      const [draftGate] = job.steps
+      assert.equal(draftGate.id, 'draft-gate')
+      assert.equal(draftGate.if, "${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}")
+      const draftRun = spawnSync('bash', ['-ec', draftGate.run], { encoding: 'utf8' })
+      assert.equal(draftRun.status, 1)
+      assert.match(draftRun.stdout + draftRun.stderr, /草稿没跑检查，转正式才跑/)
+    }
+    else if (['contracts', 'unit'].includes(id)) assert.equal(job.if, readyOrLarge, id)
+    else if (id === 'red-list') assert.deepEqual(job.needs, ['contracts', 'unit'], '这两样红了才说话，草稿上不另添机器')
     else assert.ok(job.if === ready || job.if?.startsWith(ready + ' && '), id)
   }
+  assert.ok(!workflow.jobs.quality.needs.includes('red-list'), '它只报信，拦不拦人看红的那一格')
 })
 
 test('Node 和 pnpm 的版本只有一个家：工作流不自己装、不写版本号', () => {
@@ -378,8 +405,8 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 8)
-  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 8)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 9)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -405,7 +432,7 @@ test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、
   }
 })
 
-test('only Contracts and Unit read repository history beyond the checked-out commit', () => {
+test('only Contracts, Unit and the red list read repository history beyond the checked-out commit', () => {
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'scope') continue // Separate depth-1 fetch of both validation SHAs.
     if (job.uses) continue // 复用的工作流，步骤在那个文件里。
@@ -415,15 +442,17 @@ test('only Contracts and Unit read repository history beyond the checked-out com
       continue
     }
     assert.equal(checkouts.length, 1, id)
-    assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'unit'].includes(id) ? 0 : 1, id)
+    // 合并请求上不写 ref = 检出和主干合好的那棵树。推送前「合得出来就不拦」（check-fresh-base.mjs）靠的就是它。
+    assert.equal(checkouts[0].with?.ref, undefined, id)
+    assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'unit', 'red-list'].includes(id) ? 0 : 1, id)
   }
 })
 
 test('contracts run for all non-draft profiles and unit alone chooses focused or full coverage', () => {
   const contracts = workflow.jobs.contracts
   assert.equal(contracts.needs, 'scope')
-  assert.equal(contracts.if, ready)
-  assert.equal(workflow.jobs.unit.if, ready)
+  assert.equal(contracts.if, readyOrLarge)
+  assert.equal(workflow.jobs.unit.if, readyOrLarge)
   assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
   assert.equal(contracts.env.EVIDENCE_BASE_REF, contracts.env.ROOT_CAUSE_BASE_REF)
@@ -437,6 +466,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   const contractsCheckIf = "${{ !cancelled() && steps.chromium.outcome == 'success' }}"
   const contractChecks = [
     'Static contracts, lint, and types',
+    'Dev server opens the home page and the design lab',
     'Autosync publication regression',
     'Simulated shallow deploy rebuild',
     'Retired page 301 baseline check',
@@ -936,14 +966,16 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
     'design-lab-orphan',
     'dependency-audit',
   ])
-  assert.equal(quality.if, `\${{ !cancelled() && ${ready} }}`)
+  assert.equal(quality.if, '${{ !cancelled() }}')
   assert.equal(quality.name, 'Quality Gate')
 
   const hygiene = quality.steps.find((step) => step.id === 'ci-hygiene')
+  assert.equal(hygiene.if, `\${{ ${ready} }}`)
   assert.equal(hygiene.run, 'node scripts/ci-annotation-hygiene.mjs')
   assert.equal(hygiene['continue-on-error'], true)
   assert.equal(hygiene.env.GITHUB_TOKEN, '${{ github.token }}')
   const evidence = quality.steps.find((step) => step.name === 'Upload CI hygiene evidence')
+  assert.equal(evidence.if, `\${{ always() && ${ready} }}`)
   assert.equal(evidence.uses, 'actions/upload-artifact@v7')
   assert.equal(evidence.with.path, 'outputs/ci-hygiene/ci-annotations.json')
   assert.equal(evidence.with['if-no-files-found'], 'error')
@@ -990,7 +1022,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
 
 test('aggregate still rejects upstream failures, missing selected jobs and a failed audit', scopeFixtureOptions, () => {
   const aggregate = workflow.jobs.quality.steps.at(-1)
-  assert.equal(aggregate.if, '${{ always() }}')
+  assert.equal(aggregate.if, `\${{ always() && ${ready} }}`)
   const verdict = overrides => {
     const script = aggregate.run.replace(/\$\{\{ (.+?) \}\}/g, (_, key) =>
       overrides[key] ?? (key === 'needs.scope.outputs.canvas' ? 'full' : key.includes('.outputs.') ? 'true' : 'success'))
@@ -1232,7 +1264,8 @@ test('quality imports the complete same-run audit from scope after all upstream 
   assert.equal(bundle.with['if-no-files-found'], 'error')
   assert.equal(bundle.id, 'hygiene')
   assert.equal(bundle.with.name, 'ci-hygiene-inputs-${{ github.run_attempt }}')
-  const [download, audit] = workflow.jobs.quality.steps
+  const [draftGate, download, audit] = workflow.jobs.quality.steps
+  assert.equal(draftGate.id, 'draft-gate')
   assert.equal(audit.id, 'ci-hygiene')
   assert.equal(download.if, "needs.scope.outputs.hygiene_artifact != ''")
   assert.deepEqual(download.with, {
@@ -1269,8 +1302,10 @@ test('every workflow job that runs a repository script checks out the repository
           && steps[0].id === 'checkout' && ((step.id === 'batch' && index === 1) || (step.id === 'profile' && index === 2))
         // 汇总没有检出：它跑的每个脚本都要在 scope 传下来的那份产物里。
         const hasAuditBundle = file === 'quality-gate.yml' && jobName === 'quality'
-          && steps[0].uses === 'actions/download-artifact@v7'
-          && steps[0].with['artifact-ids'] === '${{ needs.scope.outputs.hygiene_artifact }}'
+          && steps.slice(0, index).some(
+            (prior) => prior.uses === 'actions/download-artifact@v7'
+              && prior.with?.['artifact-ids'] === '${{ needs.scope.outputs.hygiene_artifact }}',
+          )
           && step.run.match(/\bscripts\/[\w./-]+/g).every((script) => auditBundle.includes(script))
         if (!hasCheckout && !hasScopeBootstrap && !hasAuditBundle) offenders.push(`${file}:${jobName}:${index}`)
       }
@@ -1291,8 +1326,8 @@ const readPrBodyWorkflow = () => {
 test('PR Body check reruns the merge-stage body criteria on every body edit, with read-only permissions', () => {
   const { text, definition } = readPrBodyWorkflow()
   assert.equal(definition.name, PR_BODY_WORKFLOW_NAME)
-  // edited = 改标题 / 正文 / 基线分支；没有它，改完正文还得重推或手点重跑——这条检查就白拆了。
-  assert.deepEqual(definition.on, { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened'] } })
+  // edited = 改标题 / 正文 / 基线分支；ready_for_review = 与 Quality Gate 对齐，GITHUB_TOKEN 草稿 PR（如 release-please）转待审即触发，无需新密钥。
+  assert.deepEqual(definition.on, { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'] } })
   // 只读：判正文要读 PR（gh pr view）和仓库内容（git diff），别的一概不要。
   assert.deepEqual(definition.permissions, { contents: 'read', 'pull-requests': 'read' })
   // 连改几次正文只留最新一次：旧的取消掉（合并前扫描只认最新一次，见 scripts/lib/prBodyCheck.mjs）。
@@ -1301,7 +1336,10 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.equal(jobs.length, 1, 'PR Body 只有一个 job：检查名就是合并前扫描认的那个名字')
   const [job] = jobs
   assert.equal(job.name, PR_BODY_CHECK_NAME, '检查名改了合并前扫描就找不到它（会一直拒合并）：两边都从 scripts/lib/prBodyCheck.mjs 取')
-  assert.deepEqual(runCommands(job), ['node scripts/check-pr-judgement.mjs --stage=merge'])
+  const cmds = runCommands(job)
+  assert.equal(cmds.length, 1)
+  assert.match(cmds[0], /git worktree add --detach "\$CRITERIA_DIR" "origin\/\$\{\{ github\.event\.pull_request\.base\.ref \}\}"/)
+  assert.match(cmds[0], /PR_JUDGEMENT_REPO_ROOT="\$GITHUB_WORKSPACE" node "\$CRITERIA_DIR\/scripts\/check-pr-judgement\.mjs" --stage=merge/)
   assert.equal(job.env.GH_TOKEN, '${{ github.token }}')
   assert.equal(job.env.GH_REPO, '${{ github.repository }}')
   assert.equal(job.env.NOMI_PR_NUMBER, '${{ github.event.pull_request.number }}')
@@ -1344,7 +1382,7 @@ test('PR Body runs without node_modules: the body criteria import only node buil
   assert.deepEqual(external, [], '判据闭包里出现了 npm 包：PR Body 检查不装依赖，会直接崩')
 })
 
-test('Quality Gate never judges the PR body: that lives in PR Body, the push hook and the merge preflight', () => {
+test('Quality Gate never judges the PR body: that lives in PR Body and the push hook', () => {
   // 判据自己的测试留在 Contracts；判这一份 PR 的正文不在——改几个字不该重跑整个静态作业。
   assert.doesNotMatch(packageJson.scripts['check:pr-judgement'], /check-pr-judgement\.mjs/)
   assert.doesNotMatch(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'), /check-pr-judgement/)
@@ -1355,8 +1393,8 @@ test('Quality Gate never judges the PR body: that lives in PR Body, the push hoo
   assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/pre-push-contracts.mjs'), 'utf8'), /scripts\/check-pr-judgement\.mjs/)
   assert.match(packageJson.scripts['check:pr-judgement'], /pr-body-check\.node-test\.mjs/)
   assert.match(packageJson.scripts['gates:contracts'], / check:pr-judgement /)
-  // 合并前扫描认的检查名与工作流里的同一份（反例：工作流改名、合并前扫描没跟 → 上面那条红）。
-  assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/merge-preflight.mjs'), 'utf8'), /prBodyCheckVerdict/)
+  // statusCheckRollup 认的检查名与工作流里的同一份。
+  assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/lib/statusCheckRollup.mjs'), 'utf8'), /prBodyCheckVerdict/)
   // PR Body 不进 Quality Gate 的汇总：它红不该把代码检查拖进重跑。
   assert.ok(!Object.keys(workflow.jobs).some((id) => /pr-body/i.test(id)))
   assert.doesNotMatch(JSON.stringify(workflow.jobs.quality.needs), /pr-body/i)
@@ -1546,4 +1584,107 @@ test('lint:ci compares frozen complexity owners against the Contracts base witho
   const disabled = lint()
   assert.equal(disabled.status, 1, disabled.stdout + disabled.stderr)
   assert.match(disabled.stderr, /不能用 eslint-disable 跳过 complexity/)
+})
+
+test('pr-veto.yml 在不通过与重新通过时均确定性重判，取消运行中检查必等到完成且不吞重跑失败', () => {
+  const vetoWorkflow = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/pr-veto.yml'), 'utf8'))
+  const stepRun = vetoWorkflow.jobs.veto.steps[0].run
+  const scriptMatch = stepRun.match(/node -e '([\s\S]+)'\s*$/)
+  assert.ok(scriptMatch, 'pr-veto.yml 应包含内联 node 脚本')
+  const inlineScript = scriptMatch[1]
+
+  const runScenario = ({ commentBody, initialStatus = 'in_progress', pollsUntilCompleted = 2, failRerun = false, autoMerge = true }) => {
+    const tmp = makeTempDir('pr-veto-')
+    const binDir = path.join(tmp, 'bin')
+    fs.mkdirSync(binDir)
+    const stateFile = path.join(tmp, 'state.json')
+    fs.writeFileSync(stateFile, JSON.stringify({ polls: 0, calls: [] }))
+    const fakeGhPath = path.join(binDir, 'gh')
+    fs.writeFileSync(
+      fakeGhPath,
+      `#!${process.execPath}
+const fs = require('node:fs');
+const state = JSON.parse(fs.readFileSync(${JSON.stringify(stateFile)}, 'utf8'));
+const args = process.argv.slice(2);
+state.calls.push(args);
+const save = () => fs.writeFileSync(${JSON.stringify(stateFile)}, JSON.stringify(state));
+if (args[0] === 'pr' && args[1] === 'view') {
+  save();
+  console.log(JSON.stringify({ state: 'OPEN', headRefOid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', autoMergeRequest: ${autoMerge ? '{ enabledAt: "2026-12-28T00:00:00Z" }' : 'null'} }));
+  process.exit(0);
+}
+if (args[0] === 'pr' && args[1] === 'merge') {
+  save();
+  process.exit(0);
+}
+if (args[0] === 'api' && args[1].includes('/workflows/pr-body.yml/runs')) {
+  save();
+  console.log(JSON.stringify({ workflow_runs: [{ id: 9001, status: ${JSON.stringify(initialStatus)} }] }));
+  process.exit(0);
+}
+if (args[0] === 'run' && args[1] === 'cancel') {
+  save();
+  process.exit(0);
+}
+if (args[0] === 'api' && args[1].endsWith('/actions/runs/9001')) {
+  state.polls += 1;
+  save();
+  const done = state.polls >= ${pollsUntilCompleted};
+  console.log(JSON.stringify({ id: 9001, status: done ? 'completed' : 'in_progress' }));
+  process.exit(0);
+}
+if (args[0] === 'run' && args[1] === 'rerun') {
+  save();
+  if (${failRerun ? 'true' : 'false'}) {
+    console.error('HTTP 403: rerun failed');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+save();
+console.error('unexpected gh args: ' + args.join(' '));
+process.exit(2);
+`,
+      { mode: 0o755 },
+    )
+    const res = spawnSync(process.execPath, ['-e', inlineScript], {
+      cwd: tmp,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+        GH_REPO: 'aqm857886159/Nomi',
+        PR_NUMBER: '2466',
+        COMMENT_BODY: commentBody,
+        PR_VETO_POLL_MAX: '4',
+        PR_VETO_POLL_MS: '0',
+        PR_VETO_RERUN_RETRIES: '2',
+      },
+    })
+    const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    return { status: res.status, stdout: res.stdout, stderr: res.stderr, calls: state.calls }
+  }
+
+  // 1) 不通过：先摘自动合并，取消运行中 PR Body 并轮询等到 completed 后再 rerun
+  const veto = runScenario({ commentBody: '不通过 aaaaaaa，实测有问题', initialStatus: 'in_progress', pollsUntilCompleted: 2 })
+  assert.equal(veto.status, 0, veto.stdout + veto.stderr)
+  assert.ok(veto.calls.some((c) => c[0] === 'pr' && c[1] === 'merge' && c.includes('--disable-auto')))
+  const cancelIdx = veto.calls.findIndex((c) => c[0] === 'run' && c[1] === 'cancel')
+  const rerunIdx = veto.calls.findIndex((c) => c[0] === 'run' && c[1] === 'rerun')
+  assert.ok(cancelIdx >= 0 && rerunIdx > cancelIdx, '必须先取消、等完成后再重跑')
+
+  // 2) 重新通过：不摘自动合并，但确定性重跑 PR Body 解除红灯
+  const repass = runScenario({ commentBody: '通过 aaaaaaa，复核完成', initialStatus: 'completed' })
+  assert.equal(repass.status, 0, repass.stdout + repass.stderr)
+  assert.ok(!repass.calls.some((c) => c.includes('--disable-auto')), '正常通过不摘自动合并')
+  assert.ok(repass.calls.some((c) => c[0] === 'run' && c[1] === 'rerun'), '重新通过必须触发 PR Body 重判')
+
+  // 3) 取消后重跑失败：绝不吞错当成功
+  const rerunFailed = runScenario({ commentBody: '不通过 aaaaaaa', initialStatus: 'in_progress', pollsUntilCompleted: 1, failRerun: true })
+  assert.equal(rerunFailed.status, 1, 'rerun 失败必须非零退出')
+
+  // 4) 取消后迟迟未到 completed：轮询超时 fail-closed，不强跑也不当成功
+  const cancelStuck = runScenario({ commentBody: '不通过 aaaaaaa', initialStatus: 'in_progress', pollsUntilCompleted: 99 })
+  assert.equal(cancelStuck.status, 1, '取消未完成超时必须 fail-closed')
+  assert.ok(!cancelStuck.calls.some((c) => c[0] === 'run' && c[1] === 'rerun'))
 })

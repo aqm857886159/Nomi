@@ -330,6 +330,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         'swr',
         // 子路径要单列：不列就绕过上面那份预打包，另起一份缓存。
         'swr/immutable',
+        'swr/subscription',
         'tabbable',
         'three',
         'use-stick-to-bottom',

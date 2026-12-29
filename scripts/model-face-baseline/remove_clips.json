@@ -28,7 +28,7 @@
       "clipIds": {
         "description": "In order",
         "items": {
-          "description": "Target",
+          "description": "Clip id (read_timeline)",
           "pattern": "\\S",
           "type": "string"
         },

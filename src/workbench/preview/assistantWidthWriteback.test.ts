@@ -76,13 +76,13 @@ describe('窄窗下每个写入口都不把窗口大小写进 Agent 面板宽', 
     const before = seed()
     useWorkbenchStore.getState().syncEditingPanelSize({ sourceWidth: 300 })
     useWorkbenchStore.getState().syncEditingPanelSize({ timelineHeight: 240 })
-    useWorkbenchStore.getState().setEditingPanelPreset('portrait')
+    useWorkbenchStore.getState().setEditingPanelPreset('focus')
     const state = useWorkbenchStore.getState()
     expect(state.editingPanelLayout.assistantWidth).toBe(STORED)
     expect(state.persistRevision).toBeGreaterThan(before)
     // 什么都没变的同步：不 bump（窗口来回拖不让项目变脏）。
     const settled = state.persistRevision
-    useWorkbenchStore.getState().syncEditingPanelSize({ sourceWidth: 240 })
+    useWorkbenchStore.getState().syncEditingPanelSize({ sourceWidth: state.editingPanelLayout.sourceWidth })
     expect(useWorkbenchStore.getState().persistRevision).toBe(settled)
   })
 })

@@ -1,14 +1,9 @@
-// 项目库列表「双击改名」的后端（#888）。核心防线：改名只换 name，绝不丢用户数据。
-// 探针=改一个内置分类的名字：若改名误走 saveLocalProject 的三部分窄接口（state 不含 categories），
-// normalizePayload 的字段重建式会把 categories 重置回内置默认名、丢掉这个改动。存回仍保留自定义
-// 分类名 = 证明走的是「读完整 record 只换 name 存回」而非三部分接口。
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+// 走真实预览写口，直接核对存下的项目。桌面写口的原始坏分镜另由 itemQuarantine 的真文件夹具覆盖。
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { projectSaveRequestSchema } from '../../../electron/shared/contracts/projectSave'
 import { renameLocalProject } from './projectRepository'
 import { createDefaultWorkbenchProjectPayload } from './projectRecordSchema'
-import { getDesktopBridge } from '../../desktop/bridge'
-
-vi.mock('../../desktop/bridge', () => ({ getDesktopBridge: vi.fn() }))
-const mockedBridge = vi.mocked(getDesktopBridge)
+import { projectRecordKey, readJson } from './projectStorage'
 
 const CUSTOM_CATEGORY_NAME = '我改的分类名'
 
@@ -20,62 +15,62 @@ function fixtureRecord(name: string) {
   return { id: 'p1', name, createdAt: 1, updatedAt: 1, revision: 3, version: 1 as const, payload }
 }
 
-function mountBridge(record: unknown) {
-  const saved: unknown[] = []
-  const read = vi.fn(() => record)
-  const save = vi.fn((_id: string, rec: unknown) => {
-    saved.push(rec)
-    return { ok: true, value: rec }
-  })
-  mockedBridge.mockReturnValue({
-    platform: 'darwin',
-    projects: { read, save } as never,
-    workspace: {} as never,
-    cost: {} as never,
-    assets: {} as never,
-    exports: {} as never,
-    tasks: {} as never,
-    agents: {} as never,
-    modelCatalog: {} as never,
-  } as never)
-  return { read, save, saved }
+function preview(project = fixtureRecord('旧名')) {
+  const records = new Map([[projectRecordKey(project.id), JSON.stringify(project)]])
+  vi.stubGlobal('window', { localStorage: {
+    get length() { return records.size },
+    key: (i: number) => [...records.keys()][i] ?? null,
+    getItem: (key: string) => records.get(key) ?? null,
+    setItem: (key: string, value: string) => records.set(key, value),
+    removeItem: (key: string) => records.delete(key),
+  } })
+  return { project, read: () => readJson(projectRecordKey(project.id)) as typeof project }
 }
 
 describe('renameLocalProject', () => {
-  beforeEach(() => mockedBridge.mockReset())
+  afterEach(() => { vi.unstubAllGlobals() })
 
-  it('改名生效，且存回的 payload 仍保留自定义分类名（没走丢数据的三部分接口）', async () => {
-    const { save, saved } = mountBridge(fixtureRecord('旧名'))
-    const result = await renameLocalProject('p1', '新名')
-    expect(result?.name).toBe('新名')
-    expect(save).toHaveBeenCalledTimes(1)
-    const savedPayload = (saved[0] as { payload: { categories?: Array<{ name: string }> } }).payload
-    expect(savedPayload.categories?.some((c) => c.name === CUSTOM_CATEGORY_NAME)).toBe(true)
+  it('改名生效，且存回的 payload 仍保留自定义分类名', async () => {
+    const { project, read } = preview()
+    const result = await renameLocalProject(project, ' 新名 ')
+    expect(result).toMatchObject({ previousName: '旧名', name: '新名', parentRevision: 3, revision: 4 })
+    expect(result).not.toHaveProperty('payload')
+    expect(read().name).toBe('新名')
+    expect(read().payload.categories?.some(c => c.name === CUSTOM_CATEGORY_NAME)).toBe(true)
   })
 
   it('revision +1、内容（generationCanvas）原样不动', async () => {
-    const { saved } = mountBridge(fixtureRecord('旧名'))
-    await renameLocalProject('p1', '新名')
-    const rec = saved[0] as { revision: number; payload: { generationCanvas: unknown } }
-    expect(rec.revision).toBe(4)
-    expect(rec.payload.generationCanvas).toBeTruthy()
+    const { project, read } = preview()
+    const before = read().payload
+    await renameLocalProject(project, '新名')
+    const saved = read()
+    expect(saved.revision).toBe(4)
+    expect(saved.payload.generationCanvas).toBeTruthy()
+    expect(saved.payload).toEqual(before)
   })
 
-  it('空名 / 未变 → no-op，不写盘', async () => {
-    const { save } = mountBridge(fixtureRecord('旧名'))
-    expect((await renameLocalProject('p1', '   '))?.name).toBe('旧名')
-    expect((await renameLocalProject('p1', '旧名'))?.name).toBe('旧名')
+  it('桌面空名或同名不写，已登记的旧目录只发原实例和改名意图', async () => {
+    const target = { ...fixtureRecord('旧名'), rootPath: '/fixture', nativeDirectoryInstance: '1'.repeat(64) }
+    const read = vi.fn(), save = vi.fn().mockResolvedValueOnce({ ok: true, value: null })
+    vi.stubGlobal('window', { nomiDesktop: { projects: { read, save } } })
+    expect(await renameLocalProject(target, '   ')).toBeNull()
+    expect(await renameLocalProject(target, ' 旧名 ')).toBeNull()
+    await expect(renameLocalProject({ ...target, projectGeneration: 1 }, '新名')).rejects.toThrow('project_binding_stale')
     expect(save).not.toHaveBeenCalled()
+    expect(await renameLocalProject(target, ' 新名 ')).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+    expect(save).toHaveBeenCalledOnce()
+    expect(projectSaveRequestSchema.parse(save.mock.calls[0])).toEqual([target.id, {
+      kind: 'rename', operationId: expect.any(String), expectedName: target.name, nextName: '新名',
+      expectedRootPath: target.rootPath, expectedInstance: target.nativeDirectoryInstance,
+    }])
   })
 
-  it('空 id / 不存在的项目 → null，不炸', async () => {
-    mockedBridge.mockReturnValue({
-      platform: 'darwin',
-      projects: { read: vi.fn(() => null) } as never,
-      workspace: {} as never, cost: {} as never, assets: {} as never,
-      exports: {} as never, tasks: {} as never, agents: {} as never, modelCatalog: {} as never,
-    } as never)
-    expect(await renameLocalProject('', '新名')).toBeNull()
-    expect(await renameLocalProject('missing', '新名')).toBeNull()
+  it('空 id 或项目已不存在时不创建记录', async () => {
+    const { project, read } = preview()
+    expect(await renameLocalProject({ ...project, id: '' }, '新名')).toBeNull()
+    expect(await renameLocalProject({ ...project, id: 'missing' }, '新名')).toBeNull()
+    expect(readJson(projectRecordKey('missing'))).toBeNull()
+    expect(read()).toMatchObject({ name: '旧名', revision: 3 })
   })
 })

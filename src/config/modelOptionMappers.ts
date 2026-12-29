@@ -1,6 +1,7 @@
-import type { ModelCatalogModelDto } from '../workbench/api/modelCatalogApi'
+import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, ModelOptionPricing } from './models'
 import { archetypeParameterControls, isModelNameSource } from '../../electron/shared/modelArchetypes'
+import { customCallPlan } from '../../electron/shared/capabilityModeManifest'
 import { ANTIGRAVITY_VENDOR_KEY } from '../../electron/shared/antigravity'
 import { getAntigravityModelVariant } from '../../electron/shared/antigravityModelVariants'
 
@@ -24,7 +25,12 @@ function toCatalogModelPricing(pricing: ModelCatalogModelDto['pricing']): ModelO
   return { cost: pricing.cost, enabled: pricing.enabled, specCosts }
 }
 
-function toCustomCallScriptModes(customCall: ModelCatalogModelDto['customCall']): readonly string[] | undefined {
+function toCustomCallScriptModes(item: ModelCatalogModelDto): readonly string[] | undefined {
+  const { customCall } = item
+  const plan = customCallPlan(item)
+  if (!plan) return undefined
+  if (plan.manifest?.declared) return plan.modes.size ? [...plan.modes.keys()] : undefined
+  // 旧模型的专用调用仍供图层分离预检使用。选项只保存方式号，不复制脚本。
   if (!customCall?.modes || typeof customCall.modes !== 'object') return undefined
   const ids = Object.entries(customCall.modes)
     .filter(([, entry]) => typeof entry?.script === 'string' && entry.script.trim().length > 0)
@@ -65,6 +71,7 @@ export function toCatalogModelOptions(items: ModelCatalogModelDto[]): ModelOptio
         canonicalModelId: variant ? `${vendor}:family:${variant.familyKey}` : `${vendor}:model:${value}`,
       }
     }
+    const customCallScriptModes = toCustomCallScriptModes(item)
     out.push({
       value,
       label,
@@ -74,11 +81,21 @@ export function toCatalogModelOptions(items: ModelCatalogModelDto[]): ModelOptio
       kind: item.kind,
       ...(item?.unlisted === true ? { unlisted: true as const } : {}),
       ...(modelNameSource ? { modelNameSource } : {}),
-      ...(toCustomCallScriptModes(item?.customCall) ? { customCallScriptModes: toCustomCallScriptModes(item?.customCall) } : {}),
+      ...(customCallScriptModes ? { customCallScriptModes } : {}),
       meta,
       pricing: toCatalogModelPricing(item?.pricing),
       ...(variant ? { variant } : {}),
     })
   }
   return out
+}
+
+export function vendorNameMapFrom(vendors: readonly ModelCatalogVendorDto[]): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const vendor of vendors) {
+    const key = String(vendor?.key || '').trim().toLowerCase()
+    const name = String(vendor?.name || '').trim()
+    if (key && name) names.set(key, name)
+  }
+  return names
 }

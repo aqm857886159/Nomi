@@ -1,6 +1,6 @@
 import { clipVisibleFrames } from '../../timeline/kernel/timelineGeometry'
 import { editTimeline } from '../../timeline/kernel/timelineKernel'
-import { buildSnapPoints, heldSnap, pixelThresholdToFrames, resolveSnap, type SnapResult } from '../../timeline/snapping'
+import { buildSnapPoints, heldSnap, pixelThresholdToFrames, resolveSnap, snapEnds, type SnapResult } from '../../timeline/snapping'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 type ClipNodeEditTarget = {
@@ -59,23 +59,9 @@ export function resolveClipNodeDragTarget({
   if (!clip) return null
 
   const visibleFrames = Math.max(1, clipVisibleFrames(clip))
-  let desiredStart = Math.max(0, Math.round(desiredStartFrame))
-  let snap: SnapResult | null = null
+  const wanted = Math.max(0, Math.round(desiredStartFrame))
   const targets = snapTargets(timeline, clipId)
-
-  if (snapping) {
-    const points = buildSnapPoints(timeline, targets)
-    const threshold = pixelThresholdToFrames(pxPerFrame)
-    const snapStart = resolveSnap(desiredStart, points, threshold)
-    const snapEnd = resolveSnap(desiredStart + visibleFrames, points, threshold)
-    if (snapStart && (!snapEnd || Math.abs(snapStart.deltaFrame) <= Math.abs(snapEnd.deltaFrame))) {
-      desiredStart = Math.max(0, snapStart.frame)
-      snap = snapStart
-    } else if (snapEnd) {
-      desiredStart = Math.max(0, snapEnd.frame - visibleFrames)
-      snap = snapEnd
-    }
-  }
+  const { start: desiredStart, snap } = snapping ? snapEnds(wanted, visibleFrames, buildSnapPoints(timeline, targets), pixelThresholdToFrames(pxPerFrame)) : { start: wanted, snap: null }
 
   const moved = editTimeline(timeline, [{ kind: 'move', clipId, startFrame: desiredStart }]).timeline
   const startFrame = findClip(moved, clipId)?.startFrame ?? clip.startFrame

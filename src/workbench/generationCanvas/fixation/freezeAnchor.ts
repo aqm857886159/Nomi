@@ -2,7 +2,7 @@
 //
 // 写入务必全量带上旧 meta：漏了 `referenceSheet`，这张卡就不再是「视觉锚」，按锚找它的地方全都看不见它。
 
-import { ANCHOR_META_KEYS, isAnchorFrozen, type AnchorFrozenMark } from '../model/anchorBibleKeys'
+import { ANCHOR_META_KEYS, isAnchorFrozen, type AnchorFrozenMark } from '../../../../electron/shared/canvas/anchorBible'
 import { hasUsableResult } from '../runner/generationScopeFacts'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'

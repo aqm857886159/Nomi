@@ -21,7 +21,7 @@ export const CANCEL_EVENT = 'deconstruct.cancelled'
 export const QUIET_AFTER_CANCEL_MS = 60_000
 /** 取消场景要的最少镜数：读图并发 4，镜数不比 4 多多少，「第一镜读完」那一刻可能已经没有「还没发的」，取消什么都没拦就证明不了闸。 */
 export const MIN_SHOTS_FOR_CANCEL = 6
-/** 整场付费调用数的硬上限（取消场景 ≤ 8 + 整片场景 = 8）：走查盯着出站计数，越过就当场停，不指望判分兜底。 */
+/** 整场付费调用数的硬上限（按两次全新拆解预留，正常续拆两段合计仍只读一遍）：走查盯着出站计数，越过就当场停，不指望判分兜底。 */
 export const MAX_PAID_CALLS = 16
 
 const FAILURE_EVENT = /\bdeconstruct\.[a-z-]+-failed\b/
@@ -120,11 +120,13 @@ export function judgeCancelScenario(facts) {
  * 整片拆完的判分。facts：
  *   preShots / durationSeconds    本地数出的镜数；表上记的片长（秒）
  *   table                         { status, rows[], failedShotIndexes, hasAudio }（rows 取自表文档：order / startSeconds / endSeconds / keyframeRef / visionFailed / cells）
+ *   priorCalls                    同表前段取消并收尾后的出站数；全新拆解为 0
  *   wire.created                  这个场景里出站「已创建」的付费 POST 数；groundTruth.arrived（演练）夹具收到的读图请求数
  *   cancelLines / failureLines    这个场景新增的日志行
  */
 export function judgeFullScenario(facts) {
   const { preShots, durationSeconds, table, wire, groundTruth, cancelLines, failureLines } = facts
+  const total = facts.priorCalls + wire.created
   const { rows } = table
   const sorted = [...rows].sort((a, b) => a.order - b.order)
   const described = sorted.filter((row) => String(row.cells?.visual ?? '').trim() && String(row.cells?.shotSize ?? '').trim()).length
@@ -145,7 +147,7 @@ export function judgeFullScenario(facts) {
     ...(table.hasAudio ? [check('dialogue-present-with-audio', spoken > 0, `${spoken}/${rows.length} 镜有对白`)] : []),
     check('failed-shots-honest', Array.isArray(table.failedShotIndexes) && failedByRow.join() === [...table.failedShotIndexes].sort((a, b) => a - b).join(),
       `表上记的失败镜 [${(table.failedShotIndexes ?? []).join(',')}]，行上标的 [${failedByRow.join(',')}]`),
-    check('one-read-per-shot', wire.created === preShots, `出站 ${wire.created} 次付费调用，${preShots} 镜（逐镜一次、不重试）`),
+    check('one-read-per-shot', total === preShots, `前段 ${facts.priorCalls} 次，续拆 ${wire.created} 次，合计 ${total} 次，${preShots} 镜（一镜一次）`),
     check('no-cancel-log', cancelLines.length === 0, `${CANCEL_EVENT} 有 ${cancelLines.length} 行（整片拆完不该有）`),
     check('no-failure-logs', failureLines.length === 0, failureLines.length ? failureLines[0].slice(0, 160) : '零条 *-failed 日志'),
     ...(groundTruth ? [check('counter-equals-fixture', groundTruth.arrived === wire.created, `出站计数 ${wire.created}，夹具收到 ${groundTruth.arrived}`)] : []),

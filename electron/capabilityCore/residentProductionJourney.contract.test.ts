@@ -344,7 +344,7 @@ describe("resident Agent production journey (zero quota contract)", () => {
     const exportCall: RuntimeToolCall = {
       toolCallId: "resident-export-call",
       toolName: "export_timeline",
-      args: { expectedRevision: "timeline-revision-2", aspectRatio: "16:9", resolution: "1080p", quality: "standard" },
+      args: { expectedRevision: "timeline-revision-2", resolution: "1080p", quality: "standard" },
     };
     const preparedExport = await adapters.exporter.prepareWrite(exportCall, signal);
     expect(preparedExport).not.toBeNull();

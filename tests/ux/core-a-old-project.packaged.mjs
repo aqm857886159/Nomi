@@ -391,7 +391,7 @@ async function main() {
     await expect(card).toBeVisible()
     await expect.poll(() => card.locator('img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
     const clipsBefore = readCopy().payload.timeline.tracks.flatMap(track => track.clips)
-    await clickOrFail(card, '将旧项目真实 JPG 加入原时间轴')
+    await clickOrFail(card.locator('..').locator('[data-add-to-timeline]'), '将旧项目真实 JPG 加入原时间轴')
     await expect.poll(() => readCopy().payload.timeline.tracks.flatMap(track => track.clips).length).toBe(clipsBefore.length + 1)
     const added = assertNewSourceClip(clipsBefore, readCopy().payload.timeline.tracks.flatMap(track => track.clips), media)
     walk.report.addedClipId = added.id

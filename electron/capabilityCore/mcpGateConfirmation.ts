@@ -6,6 +6,7 @@
 // 两边都没有 → 如实回 surface:'none'（绝不静默放行）。同一 challengeId 的并发确认共享一个 in-flight
 // promise——客户端超时/重连铸不出第二张提示或 nonce。协议层只注入三样依赖（见依赖类型注释），
 // 不 import electron，保持纯逻辑单测边界。
+import { gateDismissal, type GateDismissal } from '../shared/capabilityApplyReply'
 import { desktopT } from '../desktopStrings'
 import type { ResultLocale } from './mcpToolResults'
 import type { AuthenticatedMcpClient } from './security'
@@ -31,8 +32,8 @@ export type GenerationGateChallengeProjection = {
   /** P4 S3a — optional multi-shot projection: present → multi-shot card, absent → flat single-shot card (mcpProtocol). */
   shots?: MultiShotGateProjection
   /**
-   * 2026-09-10：这次确认是不是「以后 ¥X 内别再逐镜问」（降到 budget_only）。present ⇒ 摘要里加那句话，
-   * 并把标题换成信任降档的口吻——用户要一眼看出他答的是「这一次」还是「以后」。
+   * 这次确认是不是降到 budget_only。present ⇒ 标题和摘要换成信任降档的口吻——用户要一眼看出他答的是
+   * 「这一次」还是「以后」。降档只让创意方向和样片不再停，花钱照样每次问，所以话里不许诺「¥X 内不再问」。
    */
   trustGrant?: { currency: string; maximum: number }
   handoff?: Record<string, unknown> // Opaque server handoff data. It never belongs in user-facing copy.
@@ -47,10 +48,11 @@ export type GenerationGateConfirmation = {
   receiptToken?: string
   /** 用户决定、客户端故障和超时必须能区分，不能把故障当成用户拒绝。 */
   denial?: DenialReason
+  reason?: GateDismissal
   trialFirst?: boolean // P4 S4 「先试拍第 1 镜」(§6 T3): {confirmed:false,trialFirst:true} → backend narrows plan to shot 1 + re-gates. Never approval.
 }
 
-export type GenerationGateVerificationResult = Pick<GenerationGateConfirmation, 'confirmed' | 'receiptId' | 'receiptToken' | 'trialFirst'> & { declined?: boolean }
+export type GenerationGateVerificationResult = Pick<GenerationGateConfirmation, 'confirmed' | 'receiptId' | 'receiptToken' | 'trialFirst' | 'reason'> & { declined?: boolean }
 
 export type GenerationGateConfirmationDependencies = {
   /** McpTransport 的结构子集——只取本流用到的四项，不 import 回 mcpProtocol（免类型环）。 */
@@ -73,15 +75,25 @@ export type GenerationGateConfirmationDependencies = {
 }
 
 /** 主进程回来的结论只读不判：不是对象就当没批准。 */
-function verdictOf(value: unknown): GenerationGateVerificationResult {
-  if (!value || typeof value !== 'object') return { confirmed: false }
+export function verdictOf(value: unknown): GenerationGateVerificationResult {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { confirmed: false }
   const typed = value as Record<string, unknown>
+  if (typed.confirmed === false) {
+    const reason = gateDismissal(typed.reason)
+    if (typed.trialFirst === true && !typed.declined && typed.reason === undefined) return { confirmed: false, trialFirst: true }
+    return {
+      confirmed: false,
+      ...(reason ? { reason } : {}),
+      ...(typed.declined === true && (!typed.reason || reason === 'declined') ? { declined: true } : {}),
+    }
+  }
+  const id = typeof typed.receiptId === 'string' && typed.receiptId.trim()
+  const token = typeof typed.receiptToken === 'string' && typed.receiptToken.trim()
+  if ((!id && !token) || typed.reason !== undefined || typed.trialFirst === true || typed.declined === true) return { confirmed: false }
   return {
     confirmed: typed.confirmed === true,
-    ...(typeof typed.receiptId === 'string' && typed.receiptId ? { receiptId: typed.receiptId } : {}),
-    ...(typeof typed.receiptToken === 'string' && typed.receiptToken ? { receiptToken: typed.receiptToken } : {}),
-    ...(typed.trialFirst === true ? { trialFirst: true } : {}),
-    ...(typed.declined === true ? { declined: true } : {}),
+    ...(id ? { receiptId: id } : {}),
+    ...(token ? { receiptToken: token } : {}),
   }
 }
 
@@ -104,12 +116,11 @@ export function spendConfirmationMessage(challenge: GenerationGateChallengeProje
   const currency = challenge.currency || ''
   const unknown = challenge.unknownShotCount ?? 0
   const lines = challenge.shots?.shots.length ? shotPriceLines(challenge.shots, locale) : [`· ${challenge.model}`]
-  const limit = challenge.trustGrant && `${challenge.trustGrant.currency}${challenge.trustGrant.maximum}`
   const project = challenge.projectName
     ? desktopT('spend.project', { name: challenge.projectName }, locale)
     : desktopT('spend.current', {}, locale)
-  const head = limit
-    ? desktopT('spend.grant', { project, limit }, locale)
+  const head = challenge.trustGrant
+    ? desktopT('spend.grant', { project }, locale)
     : desktopT('spend.generate', {
         project, model: challenge.model, summary: challenge.shotSummary || desktopT('spend.shot', {}, locale),
       }, locale)
@@ -120,8 +131,8 @@ export function spendConfirmationMessage(challenge: GenerationGateChallengeProje
     : unknown > 0
       ? desktopT('spend.subtotal', { amount, unknown }, locale)
       : desktopT('spend.total', { amount }, locale)
-  const tail = limit
-    ? desktopT('spend.scope', { total, limit }, locale)
+  const tail = challenge.trustGrant
+    ? desktopT('spend.scope', { total }, locale)
     : desktopT(unknown > 0 ? 'spend.acceptUnknown' : 'spend.summary', { total }, locale)
   return [head, ...lines, tail].join('\n')
 }
@@ -208,9 +219,10 @@ export function createGenerationGateConfirmation({ transport, clientSupportsElic
         surface: 'nomi',
         nextAction: confirmed ? 'in_nomi' : 'wait_for_reconciliation',
         ...(!confirmed && fallback.declined === true ? { denial: 'declined' as const } : {}),
+        ...(fallback.reason ? { reason: fallback.reason } : {}),
         ...(fallback.receiptId ? { receiptId: fallback.receiptId } : {}),
         ...(fallback.receiptToken ? { receiptToken: fallback.receiptToken } : {}),
-        ...(fallback.trialFirst === true ? { trialFirst: true } : {}), // P4 S4: carry trial-first so the caller shrinks the plan + re-gates
+        ...(!challenge.trustGrant && fallback.trialFirst === true ? { trialFirst: true } : {}), // P4 S4: carry trial-first so the caller shrinks the plan + re-gates
       }
     }
     return {
@@ -245,6 +257,6 @@ export function generationDenialOutcome(denial: NonNullable<GenerationGateConfir
       : desktopT('spend.stopped', { reason }, locale)
   return {
     text,
-    structuredContent: { nomiOutcome: { denied: true, applied: false, reason: denial, nextAction: timedOut ? 'ask_user' : 'stop' } },
+    structuredContent: { nomiOutcome: { denied: denial === 'declined', applied: false, reason: denial, nextAction: timedOut ? 'ask_user' : 'stop' } },
   }
 }

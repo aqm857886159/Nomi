@@ -1,3 +1,4 @@
+import type { ParameterOptionFilter } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 // 「档案声明的能力」×「这条渠道真发得出的键」——**渲染层的收窄判据**（模式级 + 槽级）。
 //
 // 为什么单独一个模块：archetypeMeta 管的是「档案 → UI 形状」的映射（模式/槽/参数怎么长、meta 怎么读写），
@@ -26,7 +27,7 @@ import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
  * - `undefined`：**查不出来**（老 preload / 拿不到 bridge / 未知 vendor / 自建中转）→ **fail-open**，
  *   一律不收窄。绝不因为查不到就藏用户的模式，与槽级收窄同一条纪律。
  */
-export type ModeChannelBody = { body: unknown; wireParamKeys: readonly string[] } | null | undefined
+export type ModeChannelBody = { body: unknown; wireParamKeys: readonly string[]; allowOption?: ParameterOptionFilter } | null | undefined
 
 /**
  * **模式栏收窄的唯一判据**（U4）——这个模式在这条渠道上到底立不立得住。

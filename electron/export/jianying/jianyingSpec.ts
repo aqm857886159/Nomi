@@ -226,16 +226,12 @@ export function buildJianyingSpec(input: {
       }
     });
 
-  // 时间上重叠的字幕分到不同文字轨。
-  const lanes: number[] = [];
+  // 时间轴字幕行有几层，就是几条文字轨；下面那层先建，叠放次序和成片一样。
   const pxPerSize = PX_PER_JIANYING_SIZE * (Math.min(width, height) / 1080);
   [...input.textLayers]
-    .sort((a, b) => a.startFrame - b.startFrame)
+    .sort((a, b) => a.row - b.row || a.startFrame - b.startFrame)
     .forEach((layer) => {
-      let lane = lanes.findIndex((end) => end <= layer.startFrame);
-      if (lane < 0) lane = lanes.length;
-      lanes[lane] = layer.endFrame;
-      const name = `text-${lane + 1}`;
+      const name = `text-${layer.row + 1}`;
       let track = tracks.find((candidate) => candidate.name === name);
       if (!track) tracks.push((track = { type: "text", name, items: [] }));
       const ref = `text:${layer.id}`;

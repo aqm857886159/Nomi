@@ -73,7 +73,7 @@
       "id": "P3",
       "title": "全绿不等于完成",
       "aliases": ["R13", "R32"],
-      "rule": "报完成前对照批过的样张逐项核，真截图亲眼看（zh/en）；功能交付跑通真实任务；修用户问题按他的流程与**同等真实条件**，修前复现、修后确认。标明已验证 / 未验证 / 推断，禁 mock 绿灯顶替。付费验证走「免费演练 → 小批量试 → 全量」，设单次硬上限，重跑前先查清根因、验产物含修复标记。创作者花钱只认逐批令牌 `spendConfirmGrant`，密钥存系统 `safeStorage`；评测密钥只放本机受保护环境文件，不进仓。测试：碰扣钱、权限放行、存盘格式、用户文件的反例最多三条，别的只要新测试在主线上红。",
+      "rule": "报完成前对照批过的样张逐项核，真截图亲眼看（zh/en）；功能交付跑通真实任务；修用户问题按他的流程与**同等真实条件**，修前复现、修后确认。标明已验证/未验证/推断，禁 mock 绿灯顶替。付费验证走「免费演练 → 小批量试 → 全量」，设单次硬上限，重跑前先查清根因、验产物含修复标记。创作者花钱只认他点过头的那一份（`approvedRequest`），内容变了要重新点头；密钥存系统 `safeStorage`；评测密钥只放本机受保护环境文件，不进仓。测试：碰扣钱、权限放行、存盘格式、用户文件的反例最多三条，别的只要新测试在主线上红。",
       "disease": "CI 全绿但体验不对、半成品被报成完成",
       "enforcement": [
         "hook:completion-check",
@@ -101,7 +101,7 @@
         "gate:check:perf-scenarios",
         "gate:lint:ci(渲染进程同步 IPC 存量只减不增；store 选择器禁 JSON.stringify)",
         "gate:check:board-parity",
-        "coordinator-tool:scripts/merge-preflight.mjs(同一份判据 + 规则与门岗改动范围)",
+        "gate:.github/workflows/pr-body.yml(云端同一份判据)",
         "coordinator-tool:scripts/check-dispatch-brief.mjs(模型可见工具必读)",
         "template:tests/ux/full-walk/catalog.mjs(⑫ click target 对照)"
       ],
@@ -172,7 +172,7 @@
       "rule": "三步：谁做谁跑通 → 协调**最后看一遍** → 合。碰扣钱、权限放行、存盘格式、用户文件的，合之前看；其余**绿了先合**。全绿、该验的验过就跑 `merge:pr`，谁都能合。接活看私有协作仓的 AGENTS.md。",
       "disease": "两个人同时合撞在一起、没验过就合、各自问用户",
       "enforcement": [
-        "coordinator-tool:scripts/merge-preflight.mjs"
+        "gate:.github/workflows/pr-body.yml"
       ],
       "owner": "协调会话",
       "review_on": "2027-03-10",
@@ -183,14 +183,14 @@
       "id": "R11",
       "title": "交付与状态",
       "aliases": ["R11.0", "R11.1", "R19", "S-VIO"],
-      "rule": "合并只认 CI 绿 + `scripts/merge-preflight.mjs` 干净，不跑本机 `pnpm run gates`。**状态词只有**四档：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（合后真验过）。",
+      "rule": "合并只认 CI 绿（含 `PR Body`），不跑本机 `pnpm run gates`。**状态词只有**四档：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（合后真验过）。",
       "disease": "把「写了」说成「解决了」",
       "enforcement": [
         "gate:scripts/pre-push-contracts.mjs(git 的 pre-push 钩子在推送那一刻自动跑的快检)",
         "hook:pre-push-check(跳过 git 钩子的推送记进被推那棵树的绕口日志)",
         "gate:check:push-bypass(没确认的绕口拦下这棵树的下一次推送)",
         "gate:.github/workflows/quality-gate.yml(完整门岗以 CI 为准)",
-        "coordinator-tool:scripts/merge-preflight.mjs(合并前扫描)",
+        "gate:.github/workflows/pr-body.yml(合并档正文判据)",
         "gate:check:git-delivery",
         "coordinator-tool:delivery:verify-merged"
       ],
@@ -325,7 +325,6 @@
       "rule": "任务书写清要做成什么、难在哪、不碰什么、停点；写成一段话，不填表。省 token：不读大文件全文；默认 Sonnet，根因未定、碰钱、结构改动才用 Opus；子 agent 不再派子 agent；长输出落文件**只看摘要**；卡住 3 次停下报告。",
       "disease": "派工混乱、合并失控",
       "enforcement": [
-        "coordinator-tool:scripts/merge-preflight.mjs",
         "coordinator-tool:scripts/check-dispatch-brief.mjs"
       ],
       "owner": "协调会话",

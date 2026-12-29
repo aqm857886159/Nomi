@@ -9,7 +9,6 @@
 //   · 点击节点后浮出的 composer 来回漂移、不在节点正下方、有时被截断；
 //   · 「一次生成几个」只有图片/视频节点有，声音节点没有。
 // 根因：placement 之前把全场元素当障碍物做空矩形搜索，任何布局变化都重定位（漂移）。
-// 修：`nodes/anchoredPlacement.ts` —— 位置只是 (stage, anchor, 自然尺寸) 的函数。
 //
 // 底栏形态是 v1.1（见 docs/design/2026-09-10-node-composer-bar-v1.md）：一行三段
 // `[模型 ▾][变体 ▾][16:9 · 5s ▾] │ [🎥][✦][✨] │ [×N ▾] ……… [↑]`，
@@ -24,11 +23,13 @@
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
-import { expectArrivalsReachable, findNodeHitPoint } from './_canvasHit.mjs'
+import { composerPlus } from './_composerPlus.mjs'
+import { uiText } from './full-walk/invariants.mjs'
+import { bringNodeIntoView, expectArrivalsReachable, findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, screenshotSettled, proveProbe, expectAbsent } from './_assert.mjs'
-import { addCanvasNode, canvasAddBar, ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { addCanvasNode, canvasAddBar, canvasFitView, ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
 
 const repoRoot = process.cwd()
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/node-composer-placement')
@@ -51,6 +52,7 @@ buildWalkCatalog(userData, {
 })
 
 const results = []
+const narrowTrace = {}
 function check(name, ok, detail) {
   results.push({ name, ok })
   console.log(`  ${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`)
@@ -77,18 +79,17 @@ const dismiss = async () => { await getWin().keyboard.press('Escape').catch(() =
  * 一次量清「舞台 / 节点 / 浮框卡 / 底栏每个控件 / 摘要 pill」的真实几何。
  * evaluate 只读不写；所有状态改变都由上面的真实鼠标键盘动作造成。
  */
-async function measure() {
-  return getWin().evaluate(() => {
+async function measure(targetId = null) {
+  return getWin().evaluate((targetId) => {
     const stage = document.querySelector('.generation-canvas-v2__stage')
-    // 取**最后挂上**的那个浮框，和上面几处 locator 的 `.last()` 同一个口径。
-    // 用 querySelector 取第一个曾经是对的（同时只有一个浮框），但一旦某一刻同时挂着两个
-    // （刚建的新节点 + 上一个还没退场的），量到的就是上一个节点的底栏——2026-09-11 实测：
-    // 声音节点那一段量出了视频节点的三颗 chip，看起来像「声音节点也长了比例/时长」。
-    const anchor = [...document.querySelectorAll('.generation-canvas-v2-node__composer')].pop()
-    // card 从 anchor 里找，不再全局找：全局那句会把两个浮框混着取。
+    // 依次新建时仍取最后挂载的浮框。回点旧卡时，DOM 顺序不能证明是哪一张。
+    const target = targetId ? stage?.querySelector('.generation-canvas-v2-node[data-node-id="' + CSS.escape(targetId) + '"][data-kind="video"]') : null
+    const anchor = targetId
+      ? target?.querySelector('.generation-canvas-v2-node__composer[data-composer-host="canvas"]')
+      : [...document.querySelectorAll('.generation-canvas-v2-node__composer')].pop()
     const card = anchor?.querySelector('.generation-canvas-v2-node__composer-card')
-    const nodeEl = anchor?.parentElement
-    const viewportEl = document.querySelector('.react-flow__viewport')
+    const nodeEl = target ?? anchor?.parentElement
+    const viewportEl = stage?.querySelector('.react-flow__viewport')
     if (!stage || !anchor || !card || !nodeEl) return null
     const box = (element) => {
       const rect = element.getBoundingClientRect()
@@ -123,6 +124,7 @@ async function measure() {
       dragging: stage.getAttribute('data-dragging') === 'true',
       stage: box(stage),
       node: box(nodeEl),
+      selectedNodeId: anchor.closest('[data-node-id][data-selected="true"]')?.dataset.nodeId,
       card: box(card),
       // 画布缩放：读 React Flow 视口自己的 transform（DOMMatrix.a），不读 store——量的是用户眼前那一帧。
       zoom: viewportEl ? new DOMMatrixReadOnly(getComputedStyle(viewportEl).transform).a : 1,
@@ -144,6 +146,7 @@ async function measure() {
       variantControl: Boolean(card.querySelector('[aria-label="每次生成几个"]')),
       barSegments: barSegments.map((element) => element.getAttribute('data-bar-segment')),
       clusterTools: clusterIcons.map((element) => element.getAttribute('data-prompt-tool')),
+      hasAdvanced: Boolean(footer?.querySelector('[data-advanced-settings-toggle]')),
       clusterTallest: clusterIcons.length ? Math.max(...clusterIcons.map((element) => element.getBoundingClientRect().height)) : 0,
       barTallestOutsideCluster: nonClusterHeights.length ? Math.max(...nonClusterHeights) : 0,
       // B 簇必须是纯 icon：渲出任何文字就是「缩小一号」只做了一半。
@@ -167,7 +170,7 @@ async function measure() {
         .map((element) => element.getAttribute('data-agent-parameter-control')),
       panelOpen: document.querySelectorAll('[data-agent-parameter-panel="true"]').length,
     }
-  })
+  }, targetId)
 }
 
 /**
@@ -178,11 +181,11 @@ async function measure() {
  * 那层已删，位置改由 composerCanvasPlacement 同步算出，不再有「未定位」这一态。）
  * 所以量之前先等它真的挂好：条件是「底栏里有可见控件」，不是等一个墙钟（R18）。
  */
-async function settleComposer(label) {
+async function settleComposer(label, targetId = null) {
   let prev = null
   await expect.poll(async () => {
-    const m = await measure()
-    if (!m || m.dragging || m.controlCount <= 0) {
+    const m = await measure(targetId)
+    if (!m || (targetId && m.selectedNodeId !== targetId) || m.dragging || m.controlCount <= 0) {
       prev = null
       return false
     }
@@ -331,9 +334,9 @@ try {
   check('视频节点「每次生成几个」控件已按拍板删除', !first.variantControl)
   // ⑤.5 v1.1 底栏形态（段序 / B 簇缩小一号 / 提示词区清空 / 锁归位）。
   checkComposerBarV1('视频节点', first)
-  check('视频节点 B 簇：引用 → 效果 → 翻译 → 优化（有高级设置时含高级）',
-    first.clusterTools.slice(0, 4).join(' → ') === 'mention → effects → translate → optimize'
-      && (first.clusterTools.length === 4 || (first.clusterTools.length === 5 && first.clusterTools[4] === 'advanced')),
+  await expect(composerPlus(composer.locator('[data-node-composer-references]')), '视频节点在参考排保留唯一的「+」').toBeVisible()
+  check('视频节点 B 簇：效果 → 翻译 → 优化（有高级设置时含高级）',
+    first.clusterTools.join() === ['effects', 'translate', 'optimize', ...(first.hasAdvanced ? ['advanced'] : [])].join(),
     `实际「${first.clusterTools.join(' → ')}」`)
 
   // ⑤.6 摘要 pill 的那两句主张：**读得出** + **点得开真能改**（v1.1 形态；同日 02:10 的逐参数
@@ -465,7 +468,8 @@ try {
   if (!image) throw new Error('量不到图片节点浮框几何')
   check('图片节点底栏同样是单行', image.footerRows === 1, `${image.footerRows} 行 / ${image.controlCount} 个控件`)
   checkComposerBarV1('图片节点', image)
-  check('图片节点 B 簇四颗：引用 → 效果 → 翻译 → 优化', image.clusterTools.join(' → ') === 'mention → effects → translate → optimize',
+  await expect(composerPlus(imageComposer.locator('[data-node-composer-references]')), '图片节点在参考排保留唯一的「+」').toBeVisible()
+  check('图片节点 B 簇三颗：效果 → 翻译 → 优化', image.clusterTools.join() === 'effects,translate,optimize',
     `实际「${image.clusterTools.join(' → ')}」`)
   // 图与视频的摘要**不是同一句**（图没有时长，报的是比例 + 清晰度）——证明这两个值是按各自档案
   // derive 的，不是一张写死的清单在到处渲染。
@@ -506,43 +510,93 @@ try {
   // 不用碰原生窗口。2026-09-25 起这里断的是反面：画布变窄了，浮框**照旧** NODE_COMPOSER_WIDTH 宽、照旧钉在节点下，
   // 伸出画布的那截就被挡住（用户拍板「遮挡就遮挡了」）——不收窄、不推回视口。
   // 生成页的 Agent 默认是小球：拉宽要先叫出来并停靠（分隔条只有停靠形态才有）。
-  // 选中左侧的视频节点，确保收窄画布时节点本体仍在视口内、不被 onlyRenderVisibleElements 卸载，
-  // 从而实测浮框照旧 600px 宽且右端伸出窄画布被遮挡（不收窄、不推回）。
-  const videoHit = await findNodeHitPoint(getWin(), { nodeSelector: '.react-flow__node[data-id]' })
-  if (videoHit) {
-    await getWin().mouse.click(videoHit.x, videoHit.y)
-    await settleComposer('窄画布视频节点')
+  // 新建声音和图片时画布可能平移，第一张视频卡可能已在最右侧。只认原卡身份。
+  const videoId = createdIds[0]
+  const nodeSelector = `[data-node-id="${videoId}"][data-kind="video"]`
+  let videoHit = await findNodeHitPoint(getWin(), { nodeSelector })
+  if (!videoHit) {
+    await canvasFitView(getWin(), '找回第一张视频卡')
+    await waitForCanvasViewportSettled(getWin())
+    videoHit = await findNodeHitPoint(getWin(), { nodeSelector })
   }
+  if (!videoHit) throw new Error(`找不到可点击的视频卡 ${videoId}`)
+  await getWin().mouse.click(videoHit.x, videoHit.y)
+  const selectedVideo = getWin().locator(`${nodeSelector}[data-selected="true"] .generation-canvas-v2-node__composer-card`)
+  narrowTrace.videoId = videoId
+  await expect(selectedVideo, '拉宽前选中原视频并显示生成框').toBeVisible()
+  // 点回已有卡会在浮框挂载后才启动露出动画。等真实视口落定，避免中键和它同时写位置。
+  await waitForCanvasViewportSettled(getWin())
+  narrowTrace.selected = await measure(videoId)
+  // 在停靠前用中键把原卡带进视野中部，避免收窄后整张卡被 onlyRenderVisibleElements 卸载。
+  // 从停靠开始不再移动视口，验证生成框在真实收窄中始终钉在原卡下方。
+  await bringNodeIntoView(getWin(), getWin().locator(nodeSelector), { label: '窄画布原视频卡' })
+  await settleComposer('窄画布视频节点', videoId)
+  narrowTrace.beforeDock = await measure(videoId)
   await ensureAgentPanelOpen(getWin(), '叫出 Agent 并停靠', { form: 'dock' })
-  const assistantResizer = getWin().getByRole('separator', { name: '拖动调整助手宽度' }).first()
-  await assistantResizer.waitFor({ state: 'visible' })
-  await assistantResizer.focus()
-  await getWin().keyboard.press('End')
+  const resizeName = uiText('zh-CN', 'generationCommon.workspace.resizeAssistant')
+  const assistantResizer = getWin().locator('[data-assistant-resize]').and(getWin().getByRole('separator', { name: resizeName, exact: true }))
+  await expect(assistantResizer).toBeVisible()
+  await expect(selectedVideo, '助手停靠后仍显示原视频生成框').toBeVisible()
+  const max = await assistantResizer.getAttribute('aria-valuemax')
+  if (!Number(max)) throw new Error('助手分隔条未声明最大宽度')
+  narrowTrace.docked = await measure(videoId)
+  narrowTrace.max = max
+  await assistantResizer.press('End')
+  await expect(assistantResizer, 'End 将停靠的助手拉到最宽').toHaveAttribute('aria-valuenow', max)
   let narrowSettled = null
   await expect.poll(async () => {
-    const sample = await measure()
-    const signature = sample ? `${Math.round(sample.card.left)},${Math.round(sample.card.width)},${Math.round(sample.stage.width)}` : null
+    const sample = await measure(videoId)
+    narrowTrace.afterEnd = sample
+    const signature = sample?.selectedNodeId === videoId && !sample.dragging && sample.controlCount > 0
+      ? `${Math.round(sample.card.left)},${Math.round(sample.card.width)},${Math.round(sample.stage.width)}` : null
     const stable = narrowSettled !== null && narrowSettled === signature
     narrowSettled = signature
     return stable
   }, { message: '拉宽 Agent 面板后浮框位置必须落定（连续两次采样相同）' }).toBe(true)
-  const narrow = await measure()
+  const narrow = await measure(videoId)
   if (!narrow) throw new Error('拉宽 Agent 面板后量不到浮框几何')
+  await expect(selectedVideo, '拉宽后仍显示原视频生成框').toBeVisible()
+  check('拉宽前后量到的是同一张视频卡', narrow.selectedNodeId === videoId, narrow.selectedNodeId)
   check('拉宽 Agent 面板确实挤窄了画布（这条断言不是摆设）', narrow.stage.width < first.stage.width - 40,
     `narrow.stage.width=${Math.round(narrow.stage.width)} first.stage.width=${Math.round(first.stage.width)}`)
+  check('窄画布下原视频卡仍在视野内，生成框右端伸出画布', narrow.node.left < narrow.stage.right && narrow.node.right > narrow.stage.left
+    && narrow.node.top < narrow.stage.bottom && narrow.node.bottom > narrow.stage.top && narrow.card.right > narrow.stage.right,
+    JSON.stringify({ node: narrow.node, card: narrow.card, stage: narrow.stage }))
   assertPinned('窄画布下', narrow)
   await screenshotSettled(getWin(), { path: path.join(shotsDir, '04-narrow-canvas.png') })
 
   check('「点开面板改一个值」这条路整场至少走到一次（否则那几条断言等于没跑）', sawPanelPick)
 
-  fs.writeFileSync(path.join(shotsDir, 'geometry.json'), JSON.stringify({ first, dragged, audio, image, narrow }, null, 2))
+  fs.writeFileSync(path.join(shotsDir, 'geometry.json'), JSON.stringify({ first, dragged, audio, image, narrow, narrowTrace }, null, 2))
 } catch (error) {
   console.error(`VERIFY ERROR: ${error?.stack || error?.message || error}`)
   process.exitCode = 1
+  if (narrowTrace.videoId) {
+    // 失败时不能再等待稳定，也不点回卡片。保留原现场和第一处异常。
+    const page = getWin()
+    narrowTrace.failure = await page.evaluate(() => {
+      const stage = document.querySelector('.generation-canvas-v2__stage')
+      const view = stage?.querySelector('.react-flow__viewport')
+      const handle = document.querySelector('[data-assistant-resize]')
+      return {
+        stage: stage?.getBoundingClientRect().toJSON(), dragging: stage?.getAttribute('data-dragging'),
+        viewport: view && getComputedStyle(view).transform, width: handle?.getAttribute('aria-valuenow'),
+        nodes: [...document.querySelectorAll('.generation-canvas-v2-node[data-node-id]')].map(node => ({
+          id: node.dataset.nodeId, selected: node.dataset.selected, box: node.getBoundingClientRect().toJSON(),
+        })),
+        anchors: [...document.querySelectorAll('.generation-canvas-v2-node__composer')].map(anchor => ({
+          id: anchor.closest('[data-node-id]')?.dataset.nodeId, host: anchor.dataset.composerHost,
+          visibility: getComputedStyle(anchor).visibility, card: anchor.querySelector('.generation-canvas-v2-node__composer-card')?.getBoundingClientRect().toJSON(),
+        })),
+      }
+    }).catch(() => null)
+    fs.writeFileSync(path.join(shotsDir, '04-narrow-FAIL.json'), JSON.stringify(narrowTrace, null, 2))
+    await page.screenshot({ path: path.join(shotsDir, '04-narrow-FAIL.png') }).catch(() => undefined)
+  }
 } finally {
   await app.close().catch(() => undefined)
 }
 
 const failed = results.filter((entry) => !entry.ok)
 if (failed.length) { console.error(`\n✗ ${failed.length}/${results.length} 项未过`); process.exitCode = 1 }
-else console.log(`\n✓ 全部 ${results.length} 项通过`)
+else if (!process.exitCode) console.log(`\n✓ 全部 ${results.length} 项通过`)

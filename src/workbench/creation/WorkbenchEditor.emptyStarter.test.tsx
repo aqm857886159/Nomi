@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
-import fs from 'node:fs'
-import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { TiptapEditorHTMLElement } from '@tiptap/core'
 import { MantineProvider } from '@mantine/core'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { ConfirmDialogHost } from '../../design/confirmDialog'
 import TimelinePreview from '../preview/TimelinePreview'
@@ -239,14 +237,30 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(editor.can().undo()).toBe(false)
   })
 
-  it('renders u3.creation.empty-starter as pure pointer-events-none without splitDocument CTA, delegates outer gutter mousedown/click to .tiptap focus, and hides once text exists', async () => {
-    await act(async () => {
-      root!.render(
-        <MantineProvider env="test">
-          <WorkbenchEditor />
-        </MantineProvider>,
-      )
-    })
+  it.each(['split', 'make', 'edit', 'sample'])('starts %s in the real document without sending and undoes the example in one step', async kind => {
+    const launch = vi.fn()
+    useWorkbenchStore.setState({ storyboardPlannerLauncher: launch })
+    const editor = await mountEditor()
+    const button = () => container!.querySelector<HTMLButtonElement>(`[data-example="${kind}"]`)
+    expect(button()).not.toBeNull()
+    await act(async () => { button()!.click() })
+    expect(button()).toBeNull()
+    expect(launch).not.toHaveBeenCalled()
+    const { doc, selection } = editor.state
+    expect(doc.childCount).toBe(kind === 'edit' ? 1 : 3)
+    expect(doc.textContent).not.toBe('')
+    expect(doc.textBetween(selection.from, selection.to)).toBe(
+      kind === 'make' || kind === 'edit' ? doc.lastChild!.textContent : '',
+    )
+    expect(Boolean(document.querySelector('[data-rewrite-status="menu"]'))).toBe(kind === 'edit')
+    expect(container!.querySelector<HTMLButtonElement>('[data-document-storyboard]')!.disabled).toBe(false)
+    await act(async () => { expect(editor.commands.undo()).toBe(true) })
+    expect(editor.getText()).toBe('')
+    expect(button()).not.toBeNull()
+  })
+
+  it('keeps the gutter and starter background available for writing while exposing the four example actions', async () => {
+    await mountEditor()
 
     const scrollHost = container!.querySelector<HTMLElement>('.workbench-editor__scroll')
     const tiptap = container!.querySelector<HTMLElement>('[data-creation-editor="true"] .tiptap[contenteditable="true"]')
@@ -276,15 +290,10 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     const starter = container!.querySelector<HTMLElement>('[data-board="u3.creation.empty-starter"]')
     expect(starter).not.toBeNull()
     expect(starter!.classList.contains('pointer-events-none')).toBe(true)
-    expect(starter!.textContent?.trim()).toBe(i18n.t('creationAi.editor.placeholder'))
-    expect(tiptap!.querySelector('[data-placeholder]')?.getAttribute('data-placeholder') ?? '').toBe('')
-
-    const subtree = [starter!, ...Array.from(starter!.querySelectorAll<HTMLElement>('*'))]
-    const autoIntercepts = subtree.filter((node) => node.classList.contains('pointer-events-auto'))
-    expect(autoIntercepts).toHaveLength(0)
-
-    const interactiveChildren = starter!.querySelectorAll('button, a, input, select, textarea, [role="button"], [tabindex]')
-    expect(interactiveChildren).toHaveLength(0)
+    const choices = Array.from(starter!.querySelectorAll('button'))
+    expect(choices.map(item => item.dataset.example)).toEqual(['split', 'make', 'edit', 'sample'])
+    expect(Array.from(starter!.querySelectorAll('.pointer-events-auto, [role="button"]'))).toEqual(choices)
+    expect(tiptap!.querySelector('[data-placeholder]')?.getAttribute('data-placeholder')).toBe(i18n.t('creationAi.editor.placeholder'))
 
     const toolbarSplitButton = container!.querySelector<HTMLButtonElement>('[data-document-storyboard]')
     expect(toolbarSplitButton).not.toBeNull()
@@ -448,18 +457,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(toolbarSplitButton.disabled).toBe(true)
   })
 
-  it('enforces pass-through structure across U-3 empty-state cues in WorkbenchEditor and TimelinePreview', async () => {
-    const readSource = (relPath: string) => fs.readFileSync(path.join(process.cwd(), relPath), 'utf8')
-    const editorSource = readSource('src/workbench/creation/WorkbenchEditor.tsx')
-
-    const creationStarterBlock = editorSource.slice(
-      editorSource.indexOf('data-board="u3.creation.empty-starter"'),
-    )
-    expect(creationStarterBlock).toContain('data-board="u3.creation.empty-starter"')
-    expect(creationStarterBlock).toContain('pointer-events-none')
-    expect(creationStarterBlock).not.toContain('pointer-events-auto')
-    expect(creationStarterBlock).not.toContain('splitDocument')
-
+  it('keeps the empty preview pass-through with no actions', async () => {
     const timeline = createDefaultTimeline()
     await act(async () => {
       root!.render(<TimelinePreview aspectRatio="16:9" fps={timeline.fps} playheadFrame={0} timeline={timeline} />)

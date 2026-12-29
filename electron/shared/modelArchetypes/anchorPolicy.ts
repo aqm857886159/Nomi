@@ -36,3 +36,8 @@ export function anchorsConsumedBy(mode: ModeSlots): AnchorConsumption[] {
   }
   return consumed.size ? [...consumed] : ['none']
 }
+
+/** 自接方式逐个计容量。首尾帧各一张算两张，不跨方式相加；数组槽未填上限时沿用原有可多选语义。 */
+export function acceptsMultipleDeclaredImages(slots: readonly Pick<ArchetypeReferenceSlot, 'kind' | 'max'>[]): boolean {
+  return slots.reduce((count, slot) => SLOT_ACCEPTS[slot.kind][0] === 'image' ? count + (slot.max ?? Infinity) : count, 0) > 1
+}

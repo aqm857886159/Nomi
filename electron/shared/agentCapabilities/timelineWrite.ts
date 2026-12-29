@@ -4,6 +4,7 @@ import type { CapabilityContract } from "./capabilityContract";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { timelineEditPlanSchema, timelineTextFields } from "./timelineRead";
+import { previewAspectSchema } from "./timelineVisuals";
 import type { EditReader } from "./seenWrite";
 import type { ModelTimelineOperation } from "../timeline/timelineOperations";
 
@@ -47,10 +48,11 @@ const shiftedSchema = z.array(z.object({ clipId: canonicalIdSchema, startFrame: 
 export const timelineReceiptSchema = z.object({
   timelineId: z.literal("main"),
   totalFrames: frameSchema,
+  aspectRatio: previewAspectSchema.optional(),
   /** 点名改的。删掉的没有起止帧。 */
   changed: z.array(z.object({
     op: z.string(), clipId: canonicalIdSchema, sourceId: canonicalIdSchema.optional(),
-    startFrame: frameSchema.optional(), endFrame: frameSchema.optional(),
+    startFrame: frameSchema.optional(), endFrame: frameSchema.optional(), layer: z.number().int().safe().optional(),
   }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional(),
   /** 没点名、被带着动了的画面和声音。 */
   pushed: shiftedSchema,
@@ -87,6 +89,8 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
       code: canonicalIdSchema.max(120).optional(),
       undone: z.boolean(),
       changeId: changeIdSchema.optional(),
+      /** 回到留过的一版时，换掉的那一版的编号：拿它再撤一次就回到退之前。 */
+      previousCut: changeIdSchema.optional(),
     })
     .strict(),
 ]);

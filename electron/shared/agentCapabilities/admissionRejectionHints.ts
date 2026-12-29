@@ -31,7 +31,7 @@ const LANE_ADMISSION_RECOVER_EN: Readonly<Record<AdmissionRejectionCode, string>
   parameter_out_of_range: "Use a value within the min/max bounds listed above",
   missing_required_parameter: "Supply the missing required parameter listed above (a required parameter cannot be null)",
   unknown_variant: "Pick one of the allowed variants listed above; if none are listed this model has no variants, so omit variantId",
-  mode_input_missing: "Call look_at_media (or look_at_canvas) to get the asset ids and pass them in shots[].references, or omit modeId for text generation",
+  mode_input_missing: "Call search_media (or look_at_canvas) to get the asset ids and pass them in shots[].references, or omit modeId for text generation",
 };
 
 export const ADMISSION_REJECTION_HINTS: Readonly<Record<AdmissionRejectionCode, { zh: string; en: string; recover: readonly Line[] }>> = {

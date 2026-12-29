@@ -1,17 +1,10 @@
 import { missingDeclaredCapabilityFields, parseCustomCapabilityContract } from "./customCapabilityContract";
-import { defaultCustomCallTaskKind, resolveCapabilityModeEvidence } from "./capabilityModeManifest";
+import { customCallPlan, type CustomCallModel } from "./capabilityModeManifest";
 import type { BillingModelKind, ProfileKind } from "../catalog/types";
 
-export type PublishedExecutionModel = {
+export type PublishedExecutionModel = CustomCallModel & {
   enabled?: boolean;
   vendorKey?: string;
-  modelKey?: string;
-  kind?: string;
-  meta?: unknown;
-  customCall?: {
-    script?: unknown;
-    modes?: Record<string, { script?: unknown } | null | undefined>;
-  } | null;
 };
 
 export type PublishedExecutionMapping = {
@@ -78,43 +71,6 @@ export function withAdapterPublicationModeMask(meta: unknown, modes: readonly Pr
   };
 }
 
-function nonEmptyScript(value: unknown): boolean {
-  return typeof value === "string" && Boolean(value.trim());
-}
-
-function contractedCustomCallModes(
-  manifest: { modes: Record<string, ProfileKind> },
-  scriptedModeIds: ReadonlySet<string>,
-  supported: readonly ProfileKind[],
-): ProfileKind[] {
-  return Object.entries(manifest.modes)
-    .filter(([modeId, taskKind]) => scriptedModeIds.has(modeId) && supported.includes(taskKind))
-    .map(([, taskKind]) => taskKind);
-}
-
-function customCallModes(model: PublishedExecutionModel, supported: readonly ProfileKind[]): ProfileKind[] {
-  const customCall = model.customCall;
-  if (!customCall) return [];
-  const resolution = resolveCapabilityModeEvidence(model);
-  if (resolution.state === "invalid-explicit") return [];
-  const published = new Set<ProfileKind>();
-  if (resolution.state !== "resolved" || resolution.source !== "explicit") {
-    const defaultTask = defaultCustomCallTaskKind(model.kind);
-    if (nonEmptyScript(customCall.script) && defaultTask && supported.includes(defaultTask)) published.add(defaultTask);
-  }
-  const scriptedModeIds = new Set(
-    Object.entries(customCall.modes || {})
-      .filter(([, mode]) => nonEmptyScript(mode?.script))
-      .map(([modeId]) => modeId),
-  );
-  if (scriptedModeIds.size === 0) return [...published];
-
-  if (resolution.state === "resolved") {
-    for (const taskKind of contractedCustomCallModes(resolution.manifest, scriptedModeIds, supported)) published.add(taskKind);
-  }
-  return [...published];
-}
-
 export function derivePublishedExecution(
   model: PublishedExecutionModel | null | undefined,
   evidence: PublishedExecutionEvidence = {},
@@ -128,7 +84,9 @@ export function derivePublishedExecution(
       && supported.includes(mapping.taskKind as ProfileKind)
       && (!mapping.modelKey || mapping.modelKey.trim() === model.modelKey)) modes.add(mapping.taskKind as ProfileKind);
   }
-  for (const taskKind of customCallModes(model, supported)) modes.add(taskKind);
+  const plan = customCallPlan(model);
+  if (plan?.legacy) modes.add(plan.legacy.taskKind);
+  if (plan) for (const call of plan.modes.values()) modes.add(call.taskKind);
   if (model.kind === "text") modes.add("chat");
 
   // Only a row projected from a submitted card (it carries that card's ownership record) is held to the card's own modes.

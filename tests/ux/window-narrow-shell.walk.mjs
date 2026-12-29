@@ -586,7 +586,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       // 创作页：在正文里打字，内容区里没有东西挡字（叫回入口在顶栏）。
       await switchWorkspace(win, 'creation')
       const editor = win.locator('[data-creation-editor] [contenteditable="true"]').first()
-      await editor.click()
+      await editor.click({ position: { x: 32, y: 24 } })
       await win.keyboard.type(locale === 'en' ? ' Half screen draft.' : '半屏里接着写。')
       const editorBox = await win.locator('[data-creation-editor]').first().boundingBox()
       const editorInside = Boolean(editorBox) && editorBox.x >= 0 && editorBox.x + editorBox.width <= width + 0.5

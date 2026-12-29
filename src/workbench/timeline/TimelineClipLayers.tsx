@@ -109,11 +109,15 @@ export function TimelineClipDissolve({ from, left, width, top, height }: { left:
   )
 }
 
-export function TimelineClipHead({ clip, name, duration, left, width, height, selected, state }: LayerProps & {
+const THUMB_WIDTH = 24
+
+export function TimelineClipHead({ clip, name, duration, left, width, height, selected, state, thumb = false }: LayerProps & {
   name: TimelineClipName
   duration: string
   selected: boolean
   state: ClipState
+  /** 只有一条、画不下画面的行：名字前面放一格小图。 */
+  thumb?: boolean
 }): JSX.Element {
   const hiddenLeft = useHiddenLeft(left, width)
   const hiddenRight = useHiddenRight(left, width)
@@ -123,7 +127,8 @@ export function TimelineClipHead({ clip, name, duration, left, width, height, se
   const iconRoom = ICON_TIERS.corner.size + 6
   // 没生成出来、文件不在了：同一个样子，名字条变红。还没有画面只改字。
   const alarm = state.wrong
-  const face = timelineClipFace({ name, duration, width: width - hiddenLeft - hiddenRight, padding, reserved: (muted ? iconRoom : 0) + (alarm ? iconRoom : 0), notice: alarm || state.kind === 'absent' ? state.title : '' })
+  const still = thumb && width - hiddenLeft - hiddenRight >= THUMB_WIDTH + 2 * padding ? resolveTimelineClipPreviewMedia(clip) : null
+  const face = timelineClipFace({ name, duration, width: width - hiddenLeft - hiddenRight, padding, reserved: (still ? THUMB_WIDTH + 6 : 0) + (muted ? iconRoom : 0) + (alarm ? iconRoom : 0), notice: alarm || state.kind === 'absent' ? state.title : '' })
   const centered = face.mode === 'number'
   return (
     <div
@@ -138,6 +143,7 @@ export function TimelineClipHead({ clip, name, duration, left, width, height, se
     >
       {/* 名字贴着看得见的左边，时长贴着看得见的右边：片段哪一头滚出屏幕，两样都还在。 */}
       <span className="sticky flex flex-none items-center gap-1.5" style={{ left: `calc(var(--workbench-timeline-label-width) + ${centered ? 0 : padding}px)` }}>
+        {still ? <span className="h-[18px] flex-none overflow-hidden rounded-nomi-sm bg-nomi-ink-10" style={{ width: THUMB_WIDTH }}>{still.kind === 'image' ? <NomiImage className="block h-full w-full object-cover" src={still.src} alt="" /> : null}</span> : null}
         {alarm && face.mode !== 'none' && !centered ? <IconAlertTriangle {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}
         {face.text ? <span className="truncate" style={{ maxWidth: centered ? undefined : face.textRoom }}>{face.text}</span> : null}
         {muted && face.mode !== 'none' && !centered ? <IconVolumeOff {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}

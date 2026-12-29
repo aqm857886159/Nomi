@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
+import { ProjectNameConflictError } from '../../../electron/shared/contracts/projectSaveFailure'
+import type { ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
+import { showUndoToast } from '../../utils/showUndoToast'
+import type { RenameProject } from '../project/useProjectRenameInput'
+import { notifications, notificationsStore } from '@mantine/notifications'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LocalProjectSummary } from './localProjectStore'
 
+vi.mock('../../utils/showUndoToast', () => ({ showUndoToast: vi.fn() }))
+
 const state = vi.hoisted(() => ({
   projects: [] as LocalProjectSummary[],
   inspections: {} as Record<string, unknown>,
+  setInspection: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -32,7 +40,7 @@ vi.mock('./localProjectStore', async (importOriginal) => ({
   }),
 }))
 vi.mock('./projectSyncInspectStore', () => ({
-  librarySyncInspect: { request: () => undefined, set: () => undefined },
+  librarySyncInspect: { request: () => undefined, set: state.setInspection, snapshot: () => state.inspections },
   useLibrarySyncInspections: () => state.inspections,
 }))
 vi.mock('../../ui/onboarding/onboardingModelAvailability', () => ({
@@ -43,6 +51,7 @@ vi.mock('../../ui/onboarding/onboardingModelAvailability', () => ({
   }),
 }))
 
+import { useToastStore } from '../../ui/toast'
 import ProjectLibraryPage from './ProjectLibraryPage'
 import { getLibraryUsageVersion } from './libraryDiscovery'
 
@@ -73,18 +82,19 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   let onDeleteProject: ReturnType<typeof vi.fn<(project: LocalProjectSummary) => void>>
   let onOpenFirstFilm: ReturnType<typeof vi.fn<() => void>>
 
+  const rename = vi.fn<RenameProject>()
   const chooseProjectRef = React.createRef<() => void>()
-  const renderPage = () => {
+  const renderPage = (revealFolder: (id: string) => void = () => undefined) => {
     act(() => {
       root.render(
         <ProjectLibraryPage
           chooseProjectRef={chooseProjectRef}
           onOpenProject={onOpenProject}
           onDeleteProject={onDeleteProject}
-          onRenameProject={() => undefined}
+          onRenameProject={rename}
           onNewProject={() => undefined}
           onOpenFirstFilm={onOpenFirstFilm}
-          onRevealProjectFolder={() => undefined}
+          onRevealProjectFolder={revealFolder}
         />,
       )
     })
@@ -95,8 +105,11 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     onOpenProject = vi.fn<(projectId: string) => void>()
     onDeleteProject = vi.fn<(project: LocalProjectSummary) => void>()
     onOpenFirstFilm = vi.fn<() => void>()
+    rename.mockReset().mockResolvedValue(null)
+    vi.mocked(showUndoToast).mockClear()
     state.projects = []
     state.inspections = {}
+    state.setInspection.mockClear()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -104,8 +117,309 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
 
   afterEach(() => {
     act(() => root.unmount())
+    notifications.clean()
     container.remove()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  const initial: LocalProjectSummary = {
+    id: 'a', name: 'draft', createdAt: 1, updatedAt: 1, revision: 7,
+    rootPath: 'projects/a', nativeDirectoryInstance: 'd'.repeat(64),
+  }
+  const receipt: ProjectRenameReceipt = {
+    kind: 'rename', id: initial.id, operationId: 'rename-a', parentRevision: 8, revision: 9,
+    previousName: 'review', name: 'final', updatedAt: 3, savedAt: 3, lastKnownRootPath: initial.rootPath!,
+    expectedInstance: 'd'.repeat(64), fingerprint: 'a'.repeat(64),
+  }
+
+  function beginRename() {
+    state.projects = [initial]
+    renderPage()
+    act(() => container.querySelector<HTMLButtonElement>('[data-project-rename]')!.click())
+    const input = container.querySelector<HTMLInputElement>('[data-project-card] input')!
+    act(() => setInputValue(input, ' final '))
+    return input
+  }
+
+  it('keeps the edited name across a list refresh, retries explicitly and undoes only that commit', async () => {
+    rename.mockRejectedValueOnce(new ProjectNameConflictError(receipt.previousName)).mockResolvedValueOnce(receipt)
+    const input = beginRename()
+    state.projects = [{ ...initial, name: receipt.previousName, revision: 8 }]
+    renderPage()
+    const enter = () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await act(async () => { enter(); input.blur() })
+    expect(rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(initial), receipt.name)
+    expect(input.isConnected).toBe(true)
+    expect(input.value.trim()).toBe(receipt.name)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(input.title).toContain(receipt.previousName)
+    const notices = () => {
+      const { notifications: visible, queue } = notificationsStore.getState()
+      return [...visible, ...queue]
+    }
+    expect(notices()).toHaveLength(1)
+    const conflict = notices()[0]!
+    expect(conflict.message).toHaveProperty('props.message', input.title)
+    const unrelated = useToastStore.getState().push({ id: 'other-project', type: 'error', message: input.title })
+    expect(notices()).toHaveLength(2)
+    await act(async () => { input.focus(); input.blur() })
+    expect(rename).toHaveBeenCalledTimes(1)
+    expect(showUndoToast).not.toHaveBeenCalled()
+    await act(async () => { input.focus(); enter() })
+    expect(rename).toHaveBeenNthCalledWith(2, expect.objectContaining({ ...initial, name: receipt.previousName }), receipt.name)
+    state.projects = [{ ...initial, name: receipt.name, revision: receipt.revision }]
+    renderPage()
+    expect(showUndoToast).toHaveBeenCalledOnce()
+    const [undo] = vi.mocked(showUndoToast).mock.calls[0]!
+    expect(undo.isUndoable?.()).toBe(true)
+    const remaining = notices().map(item => item.id)
+    expect(remaining).not.toContain(conflict.id)
+    expect(remaining).toContain(unrelated)
+    const expired = vi.fn()
+    const stop = undo.watchUndoable?.(expired)
+    await act(async () => undo.onUndo())
+    expect(rename).toHaveBeenNthCalledWith(3,
+      expect.objectContaining({ id: initial.id, name: receipt.name, revision: receipt.revision, nativeDirectoryInstance: 'd'.repeat(64) }),
+      receipt.previousName, { operationId: receipt.operationId, revision: receipt.revision, fingerprint: receipt.fingerprint })
+    expect(undo.isUndoable?.()).toBe(false)
+    expect(expired).toHaveBeenCalledOnce()
+    stop?.()
+    expect(showUndoToast).toHaveBeenCalledOnce()
+  })
+
+  it('does not revive an undo when another save has already passed the pending rename', async () => {
+    let finish!: (receipt: ProjectRenameReceipt) => void
+    rename.mockReturnValueOnce(new Promise<ProjectRenameReceipt>(resolve => { finish = resolve }))
+    const input = beginRename()
+    await act(async () => { input.blur() })
+    // r10 必须插在本窗确实发出改名、仍在等 r9 回执时。旧入口不等回执也没有撤销，会让末尾的负断言空过。
+    expect(rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(initial), receipt.name)
+    expect(input.isConnected && input.readOnly).toBe(true)
+    state.projects = [{ ...initial, name: receipt.name, revision: receipt.revision + 1 }]
+    renderPage()
+    await act(async () => finish({ ...receipt, previousName: initial.name }))
+    expect(rename).toHaveBeenCalledOnce()
+    expect(showUndoToast).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-project-card] input')).toBeNull()
+    expect(container.querySelector('[data-project-card]')!.textContent).toContain(receipt.name)
+  })
+
+  it('card preflight offers the checked project folder only when its sync registration is unavailable', async () => {
+    const project = makeProject('x')
+    state.projects = [project]
+    const unknown = { status: 'registration-unknown', projectId: 'x', rootPath: project.rootPath }
+    const unavailable = { ...unknown, registrationUnavailable: true }
+    const syncInspect = vi.fn().mockResolvedValueOnce(unknown)
+      .mockResolvedValueOnce({ ...unavailable, rootPath: 'other' })
+      .mockResolvedValueOnce(unavailable)
+      .mockImplementationOnce(async () => {
+        state.inspections = { x: { status: 'external-change' } }
+        return unavailable
+      })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect } })
+    const push = vi.spyOn(useToastStore.getState(), 'push').mockReturnValue('notice')
+    const reveal = vi.fn()
+    renderPage(reveal)
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    await act(async () => { card.click() })
+    await act(async () => { card.click() })
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
+    expect(push).not.toHaveBeenCalled()
+    await act(async () => { card.click() })
+    expect(onOpenProject).toHaveBeenCalledTimes(2)
+    expect(push).toHaveBeenCalledOnce()
+    const [notice] = push.mock.calls[0]!
+    expect(notice).toMatchObject({
+      type: 'warning',
+      message: 'library.syncRegistrationUnavailable:Project x',
+      actionLabel: 'library.syncOpenFolder',
+    })
+    expect(reveal).not.toHaveBeenCalled()
+    notice.onAction?.()
+    expect(reveal).toHaveBeenCalledExactlyOnceWith('x')
+    await act(async () => { card.click() })
+    expect(onOpenProject).toHaveBeenCalledTimes(2)
+    expect(push).toHaveBeenCalledOnce()
+    expect(syncInspect.mock.calls).toEqual(Array(4).fill([{ projectId: 'x', adopt: false }]))
+    expect(state.setInspection).not.toHaveBeenCalled()
+  })
+
+  it('card preflight opens only the checked folder without caching an unknown registration', async () => {
+    const project = makeProject('x')
+    state.projects = [project]
+    const unknown = { status: 'registration-unknown', projectId: 'x', rootPath: project.rootPath }
+    const syncInspect = vi.fn().mockResolvedValue(unknown)
+    const syncInspectMany = vi.fn().mockResolvedValue({ x: null })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect, syncInspectMany } })
+    renderPage()
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    await act(async () => { card.click() })
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
+    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: false })
+    expect(state.setInspection).not.toHaveBeenCalled()
+    expect(card.querySelector('[role="alert"]')).toBeNull()
+
+    onOpenProject.mockClear()
+    syncInspect.mockResolvedValueOnce({ ...unknown, rootPath: 'other' })
+      .mockResolvedValueOnce({ ...unknown, projectId: 'other' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ status: 'external-change' })
+    for (let i = 0; i < 3; i++) {
+      await act(async () => { card.click() })
+      expect(card.querySelector('[role="alert"]')?.textContent).toBe('library.syncBeforeOpenFailed')
+    }
+    await act(async () => { card.click() })
+    expect(state.setInspection).toHaveBeenCalledExactlyOnceWith(project, { status: 'external-change' })
+    expect(onOpenProject).not.toHaveBeenCalled()
+
+    syncInspect.mockImplementationOnce(async () => {
+      state.inspections = { x: { status: 'external-change' } }
+      return unknown
+    })
+    await act(async () => { card.click() })
+    expect(onOpenProject).not.toHaveBeenCalled()
+    expect(state.setInspection).toHaveBeenCalledTimes(1)
+  })
+
+  it('card preflight rejects a bare null and a late result after a newer click', async () => {
+    state.projects = [makeProject('x')]
+    const workspace = { syncInspectMany: vi.fn().mockResolvedValue({ x: null }), syncInspect: vi.fn() }
+    vi.stubGlobal('nomiDesktop', { workspace })
+    renderPage()
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    let finish!: () => void
+    const pending = new Promise((resolve) => {
+      finish = () => resolve({ status: 'registration-unknown', projectId: 'x', rootPath: 'projects/x' })
+    })
+    workspace.syncInspect.mockReturnValueOnce(pending)
+    await act(async () => { card.click() })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspectMany: workspace.syncInspectMany } })
+    await act(async () => { card.click() })
+    expect(card.querySelector('[role="alert"]')?.textContent).toBe('library.syncBeforeOpenFailed')
+    await act(async () => { finish() })
+    expect(onOpenProject).not.toHaveBeenCalled()
+    expect(state.setInspection).not.toHaveBeenCalled()
+  })
+
+  it('opens the selected saved copy, survives failure and keeps both copies accessible without adopting', async () => {
+    const a = 'a'.repeat(64)
+    const b = 'b'.repeat(64)
+    const project = makeProject('x')
+    state.projects = [project]
+    state.inspections = { x: { status: 'ready', syncConflictIds: [a, a, 'invalid', b] } }
+    const syncInspectMany = vi.fn()
+    const syncInspect = vi.fn()
+    const syncOpenConflict = vi.fn().mockRejectedValueOnce(new Error('private-detail')).mockResolvedValueOnce({ id: 'copy-b' })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspectMany, syncInspect, syncOpenConflict } })
+    renderPage()
+    const badge = container.querySelector<HTMLButtonElement>('[data-sync-status]')!
+    expect(badge.textContent).toBe('library.syncBadgeCopies')
+    await act(async () => { badge.click() })
+    const options = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sync-popover] button'))
+      .filter((item) => item.textContent?.startsWith('library.syncOpenConflict'))
+    expect(options()).toHaveLength(2)
+    expect(document.body.textContent).not.toContain(b)
+    await act(async () => { options()[1]!.click() })
+    expect(syncOpenConflict).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', conflictId: b })
+    expect(onOpenProject).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-sync-popover] [role="alert"]')?.textContent).toBe('library.syncOpenConflictFailed')
+    expect(document.body.textContent).not.toContain('private-detail')
+    await act(async () => { options()[1]!.click(); options()[1]!.click() })
+    expect(syncOpenConflict).toHaveBeenCalledTimes(2)
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('copy-b')
+    expect(syncInspect).not.toHaveBeenCalled()
+    expect(syncInspectMany).not.toHaveBeenCalled()
+    expect(state.setInspection).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-sync-popover]')).toBeNull()
+    await act(async () => { badge.click() })
+    expect(options()).toHaveLength(2)
+  })
+
+  it('does not block the original or let a late copy steal a newer open', async () => {
+    const id = 'c'.repeat(64)
+    state.projects = [makeProject('x')]
+    state.inspections = { x: { status: 'ready', syncConflictIds: [id] } }
+    let finish!: () => void
+    const pending = new Promise<{ id: string }>((resolve) => { finish = () => resolve({ id: 'copy-c' }) })
+    const syncOpenConflict = vi.fn().mockReturnValueOnce(pending)
+    vi.stubGlobal('nomiDesktop', { workspace: { syncOpenConflict } })
+    renderPage()
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    await act(async () => { card.querySelector<HTMLButtonElement>('[data-sync-status]')!.click() })
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-sync-popover] button')!.click() })
+    expect(syncOpenConflict).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', conflictId: id })
+    await act(async () => { card.click() })
+    await act(async () => { finish() })
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
+  })
+
+  it('ignores unsupported copies and keeps the normal external-change handoff', async () => {
+    state.projects = [makeProject('x')]
+    state.inspections = { x: { status: 'external-change', syncConflictIds: ['d'.repeat(64)] } }
+    const syncInspect = vi.fn().mockResolvedValue({ status: 'ready' })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect } })
+    renderPage()
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    expect(card.querySelector('[data-sync-status]')?.textContent).toBe('library.syncBadgeExternalChange')
+    await act(async () => { card.click() })
+    expect(onOpenProject).not.toHaveBeenCalled()
+    const popover = document.querySelector('[data-sync-popover]')!
+    expect(popover.textContent).not.toContain('library.syncOpenConflict')
+    const recheck = Array.from(popover.querySelectorAll('button'))
+      .find((button) => button.textContent === 'library.syncRecheck')
+    expect(recheck).toBeDefined()
+    await act(async () => { recheck!.click() })
+    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: true })
+  })
+
+  it.each(['ready', 'failed'])('keeps B’s sync details open after A’s late recheck (%s)', async (outcome) => {
+    state.projects = [makeProject('a'), makeProject('b')]
+    state.inspections = { a: { status: 'external-change' }, b: { status: 'external-change' } }
+    let finish!: () => void
+    const pending = new Promise((resolve, reject) => {
+      finish = () => {
+        if (outcome === 'ready') resolve({ status: 'ready' })
+        else reject(new Error('offline'))
+      }
+    })
+    const syncInspect = vi.fn().mockReturnValueOnce(pending)
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect } })
+    renderPage()
+
+    const badge = (id: string) => container.querySelector<HTMLButtonElement>(`[data-project-id="${id}"] [data-sync-status]`)!
+    const expectBOpen = () => {
+      expect(badge('b').getAttribute('aria-expanded')).toBe('true')
+      expect(badge('a').getAttribute('aria-expanded')).toBe('false')
+      const dialogs = document.querySelectorAll('[data-sync-popover][role="dialog"]')
+      expect(dialogs).toHaveLength(1)
+      expect(dialogs[0]!.textContent).toContain('projects/b')
+      expect(dialogs[0]!.querySelector('[role="alert"]')).toBeNull()
+      expect(onOpenProject).not.toHaveBeenCalled()
+      expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'a', adopt: true })
+    }
+
+    await act(async () => { badge('a').click() })
+    const recheck = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sync-popover] button'))
+      .find((button) => button.textContent === 'library.syncRecheck')
+    expect(recheck).toBeDefined()
+    await act(async () => { recheck!.click() })
+    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'a', adopt: true })
+    act(() => { badge('b').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })) })
+    await act(async () => { badge('b').click() })
+    expectBOpen()
+    await act(async () => { finish() })
+    expectBOpen()
+    // 当前弹层可以正常收起。关闭动作只属于它自己的项目。
+    act(() => {
+      if (outcome === 'ready') {
+        document.querySelector('[data-sync-popover]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      } else {
+        document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+      }
+    })
+    expect(badge('b').getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelector('[data-sync-popover]')).toBeNull()
   })
 
   it('focuses the projects tab for a canvas deep link without opening an arbitrary project', () => {

@@ -4,7 +4,7 @@
     "export.read"
   ],
   "contractId": "generation.run.read",
-  "description": "Read a generation or export job's stage, progress, result ref and cost. Checking job status/cost or before cancel_job. Never starts or retries work; not for stopping a job (cancel_job). Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs.",
+  "description": "Read generation/export job status, progress, result and cost. Checking job status or before cancel_job. Read-only; stop jobs with cancel_job. Copy domain+jobId from taskRef (never node ids).",
   "effect": "read",
   "effectGroups": [
     "job-status-cancel"

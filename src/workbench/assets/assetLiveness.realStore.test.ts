@@ -40,6 +40,7 @@ import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
 import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
 import { deleteAssetResult } from './deleteAssetResult'
 import { __resetPendingAssetDeletionsForTests, listPersistedAssetDeletions, releaseLoadedProjectAssetDeletions, sweepPersistedAssetDeletions } from './pendingAssetDeletions'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { appendShotBinding } from '../creation/storyboard/shotRow/shotReferenceSlots'
 import { referenceListPatch } from '../generationCanvas/nodes/controls/referenceList'
@@ -111,8 +112,10 @@ function record(kind: string, phase: string, values: Record<string, unknown>) {
 beforeEach(() => {
   io.root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-asset-liveness-'))
   originalRoot = io.root
+  vi.stubEnv('NOMI_SETTINGS_DIR', path.join(io.root, 'TEST-SETTINGS'))
   io.handlers.clear(); io.trash.length = 0
-  __resetPendingAssetDeletionsForTests(); clearHistory()
+  __resetPendingAssetDeletionsForTests()
+  useTimelineVersionStore.setState({ rows: [], files: [] }); clearHistory() // 读过了，一版都没留过
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }, projectId)
   useWorkbenchStore.setState({ storyboardDesignsByDocumentId: {}, projectAgentAttachments: [] })
   useWorkbenchStore.getState().setTimeline(createDefaultTimeline())
@@ -122,7 +125,9 @@ beforeEach(() => {
   registerWorkspaceFileDeleteIpc({ readProject: () => ({ lastKnownRootPath: io.root }), childWindowProject: () => undefined } as never)
 })
 afterEach(() => {
+  vi.unstubAllEnvs()
   __resetPendingAssetDeletionsForTests()
+  useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
   useWorkbenchStore.setState({ storyboardDesignsByDocumentId: {}, projectAgentAttachments: [] })
   fs.rmSync(originalRoot, { recursive: true, force: true })
 })

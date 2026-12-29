@@ -14,7 +14,7 @@ const sites = [
   ['src/workbench/timeline/TimelineMiniPreview.tsx', 'background'],
   ['src/workbench/timeline/textLayout.ts', 'caption text pill'],
   ['src/workbench/timeline/textOverlayCanvas.ts', 'stroke caption caption'],
-  ['electron/export/ffmpegFiltergraph.ts', 'background background'],
+  ['electron/export/ffmpegFiltergraph.ts', 'background background background background background background background background background'],
 ] as const
 
 function checkPaint(source: string, fields: string) {

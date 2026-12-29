@@ -16,11 +16,12 @@ function neverFilled({ generationCanvas, timeline }: WorkbenchProjectPayload): b
   return generationCanvas.nodes.length === 0 && computeTimelineDuration(loadTimeline(timeline).timeline) === 0
 }
 
-async function seedFilmInto({ id, payload }: Pick<WorkbenchProjectRecordV1, 'id' | 'payload'>, locale: FirstFilmLocale): Promise<void> {
+async function seedFilmInto(project: WorkbenchProjectRecordV1, locale: FirstFilmLocale): Promise<void> {
+  const { id, payload } = project
   const seedFirstFilm = getDesktopBridge()?.assets.seedFirstFilm
   if (!seedFirstFilm) throw new Error('first film needs the desktop app')
   const { generationCanvas, timeline } = buildFirstFilmContent(await seedFirstFilm({ projectId: id, locale }), locale)
-  await saveLocalProject(id, { ...payload, generationCanvas, timeline })
+  await saveLocalProject(id, { ...payload, generationCanvas, timeline }, undefined, { previousRecord: project, expectedRootPath: project.rootPath })
 }
 
 /**
@@ -33,7 +34,7 @@ export async function ensureFirstFilmProject(locale: FirstFilmLocale): Promise<s
     .sort((left, right) => right.updatedAt - left.updatedAt)
   const record = mine ? await readLocalProjectAsync(mine.id) : null
   if (record && !neverFilled(record.payload)) return record.id
-  const project = record ?? createLocalProject(FIRST_FILM_NAME[locale], undefined, { seedKey: FIRST_FILM_SEED_KEY })
+  const project = record ?? await createLocalProject(FIRST_FILM_NAME[locale], undefined, { seedKey: FIRST_FILM_SEED_KEY })
   await seedFilmInto(project, locale)
   return project.id
 }

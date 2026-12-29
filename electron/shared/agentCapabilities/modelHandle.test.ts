@@ -20,6 +20,27 @@ describe("modelHandleOf", () => {
 });
 
 describe("resolveModelHandle", () => {
+  it("resolves a custom model by key, alias, unambiguous catalog name and exact mode name", () => {
+    const row = { vendor: "relay", modelId: "studio/shot-42", modelAlias: "vendor-shot-a", label: "雨夜运镜",
+      archetypeId: "custom-capability:studio%2Fshot-42", modes: [{ modeId: "references", vendorTerm: "雨夜多参考" }] };
+    for (const written of [row.modelId, row.modelAlias, row.label]) {
+      expect(resolveModelHandle([row], written)).toMatchObject({ ok: true, row });
+    }
+    expect(resolveModelHandle([row], "雨夜多参考")).toMatchObject({ ok: true, row, modeId: "references" });
+    expect(resolveModelHandle([row], "雨夜运镜@elsewhere")).toMatchObject({ ok: false, reason: "unknown" });
+    const preferred = { vendor: row.vendor, modelId: row.modelId };
+    const other = { ...row, vendor: "other" };
+    for (const written of [row.label, "雨夜多参考"]) {
+      expect(resolveModelHandle([row, other], written, { preferred })).toMatchObject({
+        ok: false, reason: "ambiguous", handles: [modelHandleOf(row), modelHandleOf(other)],
+      });
+    }
+    const twoModes = { ...row, modes: [...row.modes, { modeId: "other", vendorTerm: "雨夜多参考" }] };
+    expect(resolveModelHandle([twoModes], "雨夜多参考")).toMatchObject({ ok: false, reason: "ambiguous" });
+    expect(resolveModelHandle([{ ...row, label: "seedance 2" }, rows[2]!], "seedance 2", { preferred }))
+      .toMatchObject({ ok: false, reason: "ambiguous" });
+  });
+
   it("accepts the full name exactly and case-insensitively", () => {
     expect(resolveModelHandle(rows, "MiniMax-H3@minimax")).toMatchObject({ ok: true, via: "handle", row: rows[1] });
     expect(resolveModelHandle(rows, "minimax-h3@APIMART")).toMatchObject({ ok: true, via: "handle", row: rows[0] });

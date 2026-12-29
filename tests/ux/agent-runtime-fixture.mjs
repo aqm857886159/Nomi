@@ -113,6 +113,8 @@ const APIMART_FIXTURE_PRICING = Object.freeze({
   // 「在卡上改一个参数 → 宿主按目录重新算钱」这条只有靠它才取得到证。
   specCosts: [{ specKey: 'resolution:2K', cost: 0.2, enabled: true }],
 })
+/** 本机假供应商听写回的那一句。 */
+export const FIXTURE_TRANSCRIPT = '这是重新听写出来的一句。'
 export const FIXTURE_USAGE = Object.freeze({
   prompt_tokens: 11, completion_tokens: 7, total_tokens: 18,
   prompt_tokens_details: Object.freeze({ cached_tokens: 3 }),
@@ -222,7 +224,7 @@ async function builtinApimartSlice(priced) {
   }
 }
 
-async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false }) {
+async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false, contextWindow = null }) {
   const common = { vendorKey: FIXTURE_VENDOR, enabled: true, createdAt: NOW, updatedAt: NOW }
   const priced = process.env.NOMI_WALK_UNPRICED_MODEL !== '1'
   const builtinVendorKey = generationProvider === 'higgsfield' ? FIXTURE_NON_APIMART_VENDOR : FIXTURE_APIMART_VENDOR
@@ -244,7 +246,7 @@ async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImag
       createdAt: NOW, updatedAt: NOW,
     }] : []), ...(builtin?.vendors ?? [])],
     models: [
-      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true } },
+      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true, ...(contextWindow ? { contextWindow } : {}) } },
       // 价目是**目录里的一行**，不是走查编的数：`pricing.cost` 是基价，`specCosts` 是命中某个
       // 参数选择时的加价（`shotPricing.ts` 的唯一判据）。付费确认卡上的价格由主进程按它算出来，
       // 所以没有这一行，卡就只能诚实地印「暂时算不出价格」——那样「改参数 → 价格变」这条
@@ -299,7 +301,10 @@ function validateReply(reply, allowHold = true) {
   if (reply?.type === 'tool' && typeof reply.id === 'string' && reply.id
     && typeof reply.name === 'string' && reply.name && reply.args !== undefined
     && (reply.text === undefined || typeof reply.text === 'string')) {
-    if (JSON.stringify(reply.args) !== undefined) return
+    // 真模型的工具参数是一段段到的（左边边写边长靠的就是它）：带 chunkChars 就按这个节奏吐。
+    const paced = reply.chunkChars === undefined && reply.intervalMs === undefined
+      || Number.isInteger(reply.chunkChars) && reply.chunkChars > 0 && Number.isFinite(reply.intervalMs) && reply.intervalMs > 0
+    if (paced && JSON.stringify(reply.args) !== undefined) return
   }
   throw new TypeError('Expected a text/stream/tool reply, or a hold with optional text')
 }
@@ -423,6 +428,25 @@ export function sendReply(state, reply) {
     state.response.once('close', () => clearInterval(timer))
     return
   }
+  if (reply.type === 'tool' && reply.chunkChars) {
+    if (reply.text) wire += frame(state, { content: reply.text })
+    state.response.write(wire + frame(state, { tool_calls: [{ index: 0, id: reply.id, type: 'function', function: { name: reply.name, arguments: '' } }] }))
+    const args = JSON.stringify(reply.args)
+    let offset = 0
+    const timer = setInterval(() => {
+      if (!canWrite(state.response)) { clearInterval(timer); return }
+      if (offset < args.length) {
+        state.response.write(frame(state, { tool_calls: [{ index: 0, function: { arguments: args.slice(offset, offset + reply.chunkChars) } }] }))
+        offset += reply.chunkChars
+        return
+      }
+      clearInterval(timer)
+      const usage = typeof state.usage === 'function' ? state.usage(reply) : FIXTURE_USAGE
+      state.response.end(`${frame(state, {}, 'tool_calls')}${frame(state, {}, null, usage)}data: [DONE]\n\n`)
+    }, reply.intervalMs)
+    state.response.once('close', () => clearInterval(timer))
+    return
+  }
   if (reply.type === 'text') wire += frame(state, { content: reply.text })
   else {
     // 真实模型常在**同一条消息**里既说话又调工具（「让我修正…」+ 下一次调用）。
@@ -444,7 +468,7 @@ export function sendReply(state, reply) {
  * @typedef {{path:string, body:unknown, authorization:string, headers:object}} RequestRecord
  * @typedef {({type:'text', text:string}|{type:'think-then-text', text:string, thinkFrames:number, intervalMs:number}|{type:'stream', text:string, chunkChars:number, intervalMs:number}
  *   |{type:'batch', calls:Array<{id:string,name:string,args:unknown}>}
- *   |{type:'tool', id:string, name:string, args:unknown, text?:string}
+ *   |{type:'tool', id:string, name:string, args:unknown, text?:string, chunkChars?:number, intervalMs?:number}
  *   |{type:'hold', text?:string}|{type:'http-error', status:number, json:unknown}) & {reasoning?:string}} Reply
  *
  * Seed only a new, caller-isolated settings directory. Existing catalogs are never overwritten.
@@ -453,10 +477,11 @@ export function sendReply(state, reply) {
  * release(text/tool) also works before arrival and is harmless after cancellation/close/completion.
  * close owns server connections, not caller directories. Call assertClean before closing a walk.
  *
+ * `contextWindow`：目录里写明文本模型能装多少（缺省不写）；`contextLimitTokens`：超过它整条回 400。
  * `videoResultPath`：apimart 档出片地址的路径段（缺省 `/fixture/video.mp4`）。真供应商的产物地址常带一个很长的
  * basename（签名段 / 哈希段），落盘时怎么起名要靠它复现（2026-09-26 长文件名被截成 `.bin`）。
  */
-export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, seedApimartKey = true }) {
+export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, contextWindow = null, seedApimartKey = true }) {
   if (!/^\/fixture\/[^/?#]+$/.test(videoResultPath)) throw new TypeError('videoResultPath must be /fixture/<name>')
   if (!['fixed', 'measured'].includes(usage)) throw new TypeError("usage must be 'fixed' or 'measured'")
   if (!path.isAbsolute(rootDir) || !path.isAbsolute(settingsDir)) {
@@ -500,6 +525,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
   /** 视频生成的 create 请求（apimart `/v1/videos/generations`）。 */
   const videos = []
   const speeches = []
+  const transcriptions = []
   /** APIMart 参考图上传（`/v1/uploads/images`），每笔带 multipart 里的文件名（uploadFileNames）。 */
   const uploads = []
   let uploadSequence = 0
@@ -568,6 +594,13 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       response.end('<Error><Code>ExpiredToken</Code></Error>')
       return
     }
+    if (record.path === '/fixture/voice.wav') {
+      const bytes = await readFile(path.join(rootDir, 'electron/providerAdapter/__fixtures__/certification-media/valid.wav'))
+      if (!canWrite(response)) return
+      response.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': bytes.length })
+      response.end(bytes)
+      return
+    }
     if (record.path === '/fixture/video.mp4' || record.path === videoResultPath) {
       const bytes = await readVideoBytes()
       if (!canWrite(response)) return
@@ -593,6 +626,10 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       task.polls = (task.polls ?? 0) + 1
       if (task.behavior?.fail) {
         jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'failed', error: { message: String(task.behavior.fail.message ?? 'fixture failure') } } })
+        return
+      }
+      if (task.kind === 'audio') {
+        jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'completed', result: { audios: [{ url: `${fixtureOrigin}/fixture/voice.wav` }] } } })
         return
       }
       if (task.kind === 'video') {
@@ -633,6 +670,15 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
         await referenceUploadReleasePromise
       }
       jsonResponse(response, 200, { url: record.uploadUrl })
+      return
+    }
+    // 声音转文字（multipart，同步回文字）：只留表单里的模型名，音频字节不留。
+    if (apimartMode && request.method === 'POST' && record.path === '/v1/audio/transcriptions') {
+      const parts = []
+      for await (const chunk of request) parts.push(chunk)
+      record.model = /name="model"\r\n(?:[^\r\n]+\r\n)*\r\n([^\r\n]*)/.exec(Buffer.concat(parts).toString('latin1'))?.[1]
+      transcriptions.push(record)
+      jsonResponse(response, 200, { text: FIXTURE_TRANSCRIPT, segments: [{ id: 0, start: 0, end: 0.4, text: FIXTURE_TRANSCRIPT }] })
       return
     }
     const chunks = []
@@ -700,11 +746,13 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       jsonResponse(response, 200, { code: 200, data: [{ status: 'submitted', task_id: taskId }] })
       return
     }
-    if (apimartMode && record.path === '/v1/audio/speech') {
+    // APIMart 的声音（Seed Audio）和出图同一个样子：先受理、回任务号，声音从查询里拿。
+    if (apimartMode && record.path === '/v1/audios/generations') {
       speeches.push(record)
-      const sample = await readFile(path.join(rootDir, 'electron/providerAdapter/__fixtures__/certification-media/valid.wav'))
-      response.writeHead(200, { 'Content-Type': 'audio/wav' })
-      response.end(sample)
+      const taskId = `agent-runtime-audio-${++taskSequence}`
+      tasks.set(taskId, { body: record.body, kind: 'audio' })
+      record.taskId = taskId
+      jsonResponse(response, 200, { code: 200, data: [{ status: 'submitted', task_id: taskId }] })
       return
     }
     if (apimartMode && record.path === '/v1/videos/generations') {
@@ -817,13 +865,13 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
     fixtureOrigin = baseURL
     await mkdir(settingsDir, { recursive: true })
     const catalog = await modelCatalog(baseURL, {
-      generationProvider, extraImageVendor,
+      generationProvider, extraImageVendor, contextWindow,
       // seedApimartKey: false = 目录里不预置那把钥匙，由走查自己走可见的接入页把 key 填进去（付费走查 env-key 路的演练）。
       ...(builtinMode && seedApimartKey ? { apimartKey: encryptApimartKey({ rootDir, userDataDir, appName }) } : {}),
     })
     await writeFile(path.join(settingsDir, 'model-catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`, { flag: 'wx' })
     return {
-      baseURL, requests, images, videos, speeches, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
+      baseURL, requests, images, videos, speeches, transcriptions, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
       /** 已受理的 apimart 图片任务先停在 `processing`（true），放开后下一次轮询照常出图（false）。 */
       holdTasks(on) { holdTasks = Boolean(on) },
       /** 参考图 multipart 上传收到完整请求后停住；由走查显式 release，禁止固定毫秒数掩盖上传窗口。 */

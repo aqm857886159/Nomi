@@ -81,9 +81,11 @@ function renderInspector(locale: 'en' | 'zh' = 'en', timeline = SAMPLE_TIMELINE)
 }
 
 describe('preview and timeline copy', () => {
-  it('points to both paths for adding a shot', () => {
-    expect(zhTimelinePreview.emptyHint).toMatch(/点左侧镜头.*拖入轨道/)
-    expect(enTimelinePreview.emptyHint).toMatch(/Click a shot on the left .* drag onto a track/)
+  it('points to preview, add, and drag paths on shot cards while removing duplicate empty stage hints', () => {
+    expect(zhPreviewSource.shots.itemHint).toMatch(/预览.*加入.*拖到轨道/)
+    expect(enPreviewSource.shots.itemHint).toMatch(/preview.*Add.*drag onto a track/)
+    expect('emptyHint' in zhTimelinePreview).toBe(false)
+    expect('emptyHint' in enTimelinePreview).toBe(false)
   })
 
   it('gives the collapsed clip library a distinct label and fits Latin text upright', () => {
@@ -116,11 +118,11 @@ describe('preview and timeline copy', () => {
 
   it('uses parallel track labels in both languages', () => {
     const labels = (locale: typeof enTimelineEditor | typeof zhTimelineEditor) => [
-      locale.track.railImageLabel, locale.track.railVideoLabel, locale.textTrack.title,
+      locale.track.railMainLabel, locale.track.railBackdropLabel, locale.textTrack.title,
       locale.track.railAudioLabel, locale.textTrack.caption,
     ]
-    expect(labels(zhTimelineEditor)).toEqual(['图片', '视频', '文字', '配乐', '字幕'])
-    expect(labels(enTimelineEditor)).toEqual(['Images', 'Videos', 'Text', 'Music', 'Caption'])
+    expect(labels(zhTimelineEditor)).toEqual(['画面', '底图', '文字', '配乐', '字幕'])
+    expect(labels(enTimelineEditor)).toEqual(['Visuals', 'Backdrop', 'Text', 'Music', 'Caption'])
   })
 
   it('shows time and audio controls for selected audio clips while hiding framing and transitions', () => {

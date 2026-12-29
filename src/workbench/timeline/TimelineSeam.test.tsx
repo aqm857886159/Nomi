@@ -23,6 +23,22 @@ const saved = () => useWorkbenchStore.getState().timeline.transitions ?? []
 const seams = () => [...host.querySelectorAll<HTMLButtonElement>('[data-timeline-seam]')]
 const blade = () => host.querySelector<HTMLElement>('[data-timeline-dissolve]')
 const pressed = (button: HTMLElement) => act(async () => button.click())
+const steps = () => useWorkbenchStore.getState().timelineHistory.entries.pastStates.length
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+const choice = (type: 'dissolve' | 'fade') => [...dialog()!.querySelectorAll('button')]
+  .find((button) => button.textContent === i18n.t(`timelineEditor.transition.types.${type}`))!
+const inspectEdge = (edge: 'in' | 'out') => host.querySelector<HTMLButtonElement>(`[data-inspector-transition="${edge}"]`)!
+function expectEmptyPicker() {
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+  expect(choice('dissolve').getAttribute('aria-pressed')).toBe('false')
+  expect(choice('fade').getAttribute('aria-pressed')).toBe('false')
+  expect(dialog()!.querySelector('output')).toBeNull()
+  for (const key of ['durationShorter', 'durationLonger'] as const) {
+    expect(dialog()!.querySelector(`[aria-label="${i18n.t(`timelineEditor.transition.${key}`)}"]`)).toBeNull()
+  }
+  expect(dialog()!.textContent).not.toContain(i18n.t('timelineEditor.transition.remove'))
+}
+
 /** 点得到：没有让开指针，键盘也走得到。 */
 const reachable = (button: HTMLElement) => !button.className.includes('pointer-events-none') && button.tabIndex === 0
 
@@ -35,15 +51,17 @@ async function draw(ranges: ReadonlyArray<readonly [number, number]>, { scale = 
       startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0,
     })) }],
   })
-  useWorkbenchStore.setState({ timeline: withTimelineView(timeline, { scale }) })
+  act(() => useWorkbenchStore.setState({ timeline: withTimelineView(timeline, { scale }) }))
   await redraw(inspect)
 }
 async function redraw(inspect = -1) {
   const track = videoTrack()
   const timeline = useWorkbenchStore.getState().timeline
+  const row = <TimelineTrack track={track} role="main" layer={0} transitionFeedback={resolveTimelineTransitionFeedback(timeline.tracks, timeline.transitions)} onFeedback={() => {}} />
   await act(async () => root.render(
     <MantineProvider><TooltipProvider>
-      <TimelineTrack track={track} transitionFeedback={resolveTimelineTransitionFeedback(timeline.tracks, timeline.transitions)} onFeedback={() => {}} />
+      {inspect >= 0 ? <section hidden data-workspace-input-active="false">{row}</section> : null}
+      <section data-workspace-input-active="true">{row}</section>
       {inspect >= 0 ? <ClipTransitionFields clip={track.clips[inspect]} timeline={timeline} /> : null}
     </TooltipProvider></MantineProvider>,
   ))
@@ -73,6 +91,28 @@ describe('叠化画在后一段开头，占多长画多宽', () => {
     expect(Number.parseFloat(blade()!.style.width)).toBeCloseTo(width)
   })
 
+  it('回看旧版时关掉已开的选择器，接缝和属性栏均不再打开', async () => {
+    const existing: TimelineTransition = { ...dissolve(12), fromClipId: 'b', toClipId: 'c' }
+    await draw([[0, 100], [100, 200], [200, 300]], { inspect: 0, transitions: [existing] })
+    const original = saved()
+    await pressed(seams().at(-1)!)
+    expectEmptyPicker()
+    const { timeline } = useWorkbenchStore.getState()
+    const before = steps()
+    act(() => useWorkbenchStore.setState({ timelineVersionsOpen: { viewed: { id: 'past', timeline, from: 0 } } }))
+    expect(dialog()).toBeNull()
+    // 回看时空接缝的加号已隐藏，仍可见的是已存的转场标记。
+    expect(seams().map(button => button.dataset.timelineSeam)).toEqual(['transition', 'transition'])
+    await pressed(inspectEdge('out'))
+    expect(dialog()).toBeNull()
+    await pressed(seams().at(-1)!)
+    expect(dialog()).toBeNull()
+    act(() => useWorkbenchStore.setState({ timelineVersionsOpen: null }))
+    expect(dialog()).toBeNull()
+    expect(steps()).toBe(before)
+    expect(saved()).toEqual(original)
+  })
+
   it('硬切、没起作用的转场都不画斜线', async () => {
     await draw([[0, 100], [100, 200]], { transitions: [{ fromClipId: 'a', toClipId: 'b', type: 'cut' }] })
     expect(blade()).toBeNull()
@@ -93,19 +133,36 @@ describe('叠化画在后一段开头，占多长画多宽', () => {
 describe('接缝正中的方块', () => {
   it('挨着的两段才有「+」，隔着空档没有', async () => {
     await draw([[0, 100], [100, 200], [230, 330]])
-    expect(seams().map((seam) => [seam.dataset.timelineSeam, seam.style.left, seam.getAttribute('aria-label')])).toEqual([['add', '200px', '加叠化']])
+    expect(seams().map((seam) => [seam.dataset.timelineSeam, seam.style.left, seam.getAttribute('aria-label')])).toEqual([['add', '200px', i18n.t('timelinePreview.previewInspector.addTransition')]])
   })
 
   it.each([
     ['两段都长', [[0, 100], [100, 200]], 15],
     ['有一段短，最多占它一半', [[0, 100], [100, 118]], 9],
-  ] as const)('点一下就加上叠化：%s', async (_name, ranges, frames) => {
+  ] as const)('点接缝只打开，明确选择才留一步：%s', async (_name, ranges, frames) => {
     await draw(ranges, { scale: 3 })
+    act(() => useWorkbenchStore.getState().setTimelinePlayhead(17))
+    const { timeline, timelinePlayheadFrame } = useWorkbenchStore.getState()
+    const before = steps()
     await pressed(seams()[0])
+    expectEmptyPicker()
+    expect(saved()).toEqual([])
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(dialog()).toBeNull()
+    expect(useWorkbenchStore.getState().timeline).toBe(timeline)
+    expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(timelinePlayheadFrame)
+    expect(steps()).toBe(before)
+    await pressed(seams()[0])
+    await pressed(choice('dissolve'))
+    expect(steps()).toBe(before + 1)
     expect(saved()).toEqual([{ fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: frames }])
     await redraw()
     expect(seams().map((seam) => seam.dataset.timelineSeam)).toEqual(['transition'])
     expect(blade()).not.toBeNull()
+    expect(dialog()!.querySelector('output')).not.toBeNull()
+    act(() => { useWorkbenchStore.getState().undoTimeline() })
+    expect(saved()).toEqual([])
+    expect(steps()).toBe(before)
   })
 
   it('有转场的那颗说清是什么、多长，点开就能改', async () => {
@@ -113,7 +170,7 @@ describe('接缝正中的方块', () => {
     expect(seams()[0].getAttribute('aria-label')).toBe('叠化 0:00.50')
     await pressed(seams()[0])
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('0:00.50')
-    await i18n.changeLanguage('en')
+    await act(async () => { await i18n.changeLanguage('en') })
     await redraw()
     expect(seams()[0].getAttribute('aria-label')).toBe('Dissolve 0:00.50')
   })
@@ -165,6 +222,80 @@ describe('属性栏的转场和接缝说同一件事', () => {
   const rows = () => [...host.querySelectorAll<HTMLButtonElement>('[data-inspector-transition]')].map((row) => [row.disabled, row.title])
   it('挨着能加；隔着空档加不了，写明原因', async () => {
     await draw([[0, 100], [100, 200], [230, 330]], { inspect: 1 })
-    expect(rows()).toEqual([[false, '加叠化'], [true, i18n.t('timelineEditor.transition.reasons.not_contiguous')]])
+    expect(rows()).toEqual([[false, i18n.t('timelinePreview.previewInspector.addTransition')], [true, i18n.t('timelineEditor.transition.reasons.not_contiguous')]])
+  })
+
+  it.each(['in', 'out'] as const)('窄片 %s 直接从属性打开，外点无改动，选淡入淡出可再删', async (edge) => {
+    const index = edge === 'in' ? 1 : 0
+    await draw([[0, 100], [100, 118]], { inspect: index, scale: 1 })
+    expect(seams()).toHaveLength(0)
+    const before = steps()
+    const { timeline } = useWorkbenchStore.getState()
+    await pressed(inspectEdge(edge))
+    expectEmptyPicker()
+    expect(inspectEdge(edge).getAttribute('aria-expanded')).toBe('true')
+    await act(async () => { document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })) })
+    expect(dialog()).toBeNull()
+    expect(useWorkbenchStore.getState().timeline).toBe(timeline)
+    expect(steps()).toBe(before)
+    await pressed(inspectEdge(edge))
+    await pressed(choice('fade'))
+    expect(saved()).toEqual([{ ...dissolve(9), type: 'fade' }])
+    expect(steps()).toBe(before + 1)
+    await redraw(index)
+    expect(choice('fade').getAttribute('aria-pressed')).toBe('true')
+    await pressed(dialog()!.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('timelineEditor.transition.close')}"]`)!)
+    await pressed(inspectEdge(edge))
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(inspectEdge(edge).getAttribute('aria-expanded')).toBe('true')
+    expect(seams().every((button) => button.getAttribute('aria-expanded') === 'false')).toBe(true)
+    await pressed([...dialog()!.querySelectorAll('button')].find((button) => button.textContent === i18n.t('timelineEditor.transition.remove'))!)
+    expect(saved()).toEqual([])
+    expect(steps()).toBe(before + 2)
+    expect(dialog()).toBeNull()
+  })
+
+  it('两个时间轴同时存在时，右键入口只打开前台接缝，失效转场仍可删', async () => {
+    await draw([[0, 80], [90, 160]], { inspect: 0, transitions: [dissolve(6)] })
+    const before = steps()
+    expect(seams()).toHaveLength(2)
+    await act(async () => { openTimelineTransitionPicker('a', 'b') })
+    expect(seams().map((button) => button.getAttribute('aria-expanded'))).toEqual(['false', 'true'])
+    expect(dialog()!.textContent).toContain(i18n.t('timelineEditor.transition.reasons.not_contiguous'))
+    expect(dialog()!.querySelector('button[aria-pressed], output')).toBeNull()
+    expect(saved()).toEqual([dissolve(6)])
+    expect(steps()).toBe(before)
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    await pressed([...dialog()!.querySelectorAll('button')].find((button) => button.textContent === i18n.t('timelineEditor.transition.remove'))!)
+    expect(saved()).toEqual([])
+    expect(steps()).toBe(before + 1)
+    expect(dialog()).toBeNull()
+  })
+
+  it('没有外侧按下事件，从接缝换到右栏也只开一个选择器', async () => {
+    await draw([[0, 100], [100, 200]], { inspect: 0 })
+    const before = steps()
+    const [background, active] = seams()
+    await pressed(active)
+    expectEmptyPicker()
+    expect(active.getAttribute('aria-expanded')).toBe('true')
+    await pressed(inspectEdge('out'))
+    expectEmptyPicker()
+    expect(inspectEdge('out').getAttribute('aria-expanded')).toBe('true')
+    expect([background, active].map((button) => button.getAttribute('aria-expanded'))).toEqual(['false', 'false'])
+    expect(saved()).toEqual([])
+    expect(steps()).toBe(before)
+  })
+
+  it('相同两段中间出现空隙，不能继续从旧选择器写入', async () => {
+    await draw([[0, 100], [100, 118]], { inspect: 0 })
+    await pressed(inspectEdge('out'))
+    expectEmptyPicker()
+    await draw([[0, 100], [101, 119]], { inspect: 0 })
+    expect(inspectEdge('out').disabled).toBe(true)
+    expect(dialog()).toBeNull()
+    await draw([[0, 100], [100, 118]], { inspect: 0 })
+    expect(dialog()).toBeNull()
+    expect(saved()).toEqual([])
   })
 })

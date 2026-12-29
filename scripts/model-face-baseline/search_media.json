@@ -1,0 +1,60 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "asset.read",
+  "description": "Search project library media by text or kind to get asset ids. Finding library assets (canvas shots go directly to add_clips via look_at_canvas). Not for one asset's metadata/sound (inspect_media), canvas (look_at_canvas) or timeline (read_timeline).",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "kinds": [
+          "video"
+        ],
+        "query": "雨天"
+      },
+      "when": "Find rainy footage:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "media",
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "mcpTransportFields": null,
+  "name": "search_media",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "kinds": {
+        "description": "Kind filter.",
+        "items": {
+          "enum": [
+            "image",
+            "video",
+            "audio"
+          ],
+          "type": "string"
+        },
+        "maxItems": 3,
+        "type": "array"
+      },
+      "limit": {
+        "description": "Max results.",
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "query": {
+        "description": "Search text.\nmaxLength=200.",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

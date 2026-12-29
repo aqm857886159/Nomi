@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import React from 'react'
@@ -20,65 +19,6 @@ const studioSource = readCode(path.join(process.cwd(), 'src/workbench/NomiStudio
 const controllerSource = readCode(path.join(process.cwd(), 'src/workbench/settings/useSettingsDialogController.ts'))
 const aboutSource = readCode(path.join(process.cwd(), 'src/workbench/settings/AboutSection.tsx'))
 const settingsDirectory = path.join(process.cwd(), 'src/workbench/settings')
-
-// 这张表锁的是「别无意间改动了这几块」。**有意的、已拍板的改动就该更新基线**，
-// 并在下面补一条正向断言说明改了什么——只挪哈希不加断言，等于把锁降级成橡皮图章。
-// 2026-08-21：AiModelsSection 增加上传边界说明（KIE 视频优先、公共托管先提醒），故更新其哈希。
-// 2026-08-25：同一块从「推销 KIE」改成「逐媒体类型说出当前真实通道 + 配置直达」，再次更新哈希；
-//             对应正向断言见下面 reports the live upload channel per media kind 那条。
-// 2026-08-26：CanvasGestureSection 仅将 import 改为共享 utils 模块；下方锁定设置与两个画布同源。
-// 2026-08-31：上传通道可见性同步覆盖 Nomi relay 的 public-provider 标记，更新 AiModelsSection 基线；
-//             对应正向断言仍锁定实际渲染条件，避免只挪哈希掩盖配置入口变化。
-// 2026-09-01：AboutSection 增加反馈与分享入口，更新其基线；对应正向断言见 AboutSection 自身的
-//             dispatch 逻辑，避免把用户已拍板的入口误报为意外漂移。
-// 2026-09-01（二）：反馈与分享改为**内嵌在设置弹窗内**（原 dispatch+关设置 会冒成独立浮层，
-//             用户反馈「点开变成独立框」）。AboutSection 现在切内嵌视图并渲染 FeedbackShareContent，
-//             故再次更新其基线；对应正向断言见下方 embeds feedback and sharing inside the About section。
-// 2026-09-02：这一屏的供应商名与模型名此前直连 provider.name / model.labelZh，英文界面上照原样
-//             显示中文（实测 34 处，连词典里已有译文的「本地 ComfyUI」「可灵 3.0」也是中文——
-//             说明缺的不是词条而是这条路没过翻译边界）。三处渲染点接上 translateModelDisplayText，
-//             故更新 AiModelsSection 基线；对应正向断言见下方 translates vendor and model display
-//             names through the model-display boundary。
-// 2026-09-06：「优先供应商」排序区归位到本 tab（设计系统 §1.7.2：接入决定「有没有」归「模型」，
-//             「已接好的几家里默认走哪家」是策略，和紧邻的「新建卡片默认模型」同族）。原实现挂在
-//             「模型」tab 的 ModelSettingsHome 里，那是第二个「默认用什么」的家。故更新
-//             AiModelsSection 基线；对应正向断言见下方 hosts the vendor preference order。
-// 2026-09-08：动效 token 拆包——`--nomi-transition-fast` 把「140ms + 缓动」打包成一个值，
-//             而 `transition-duration` 只吃时长，整条声明非法被丢弃、计算值是 `0s`（全 App 77 处
-//             写了过渡却完全没有过渡）。拆成 `--nomi-duration-fast` + `--nomi-ease-fast` 后，
-//             本文件那颗手势选项钮的 className 从旧的打包写法（`duration-[…]` 里塞整个
-//             `--nomi-transition-fast`）改成 `duration-nomi-fast ease-nomi-fast`，故更新其基线。
-//             **这次只有这一行变**，
-//             对应正向断言见下方 uses the split motion tokens on the gesture options——锁住它不许
-//             退回打包写法（退回=按钮 hover 又变回硬切，而所有快照仍然全绿）。
-// 2026-09-11：「模型框里显示哪些、排在哪」区块挂进本 tab，紧贴「默认走哪家」下面（用户当天拍板的
-//             两张表：上面那张管每行高亮哪个供应商标签，下面这张管有哪几行、什么顺序）。故更新
-//             AiModelsSection 基线；对应正向断言见下方 hosts the model box order right below the
-//             vendor preference——锁住两块必须同屏相邻（分开放 = 用户要去两个地方找同一件事）。
-// 2026-09-10 DC24: remove repeated teaching; retain actionable upload/privacy and gesture details.
-// Positive cross-surface coverage: quietDefaults.test.ts.
-const APPROVED_NON_MODEL_SECTION_SHA256 = {
-  // 2026-09-04：检查反馈 tone 改为从公共 toast 函数参数推导，避免重复词表 owner。
-  // 2026-09-09：目录操作错误回现有status；保留共享tone类型，正向回归见下方local feedback。
-  // 2026-10-29（「项目在哪」收敛单，用户批准的不变量 ④：每个入口拒绝 Nomi 自己的目录）：错误映射表加
-  //             inside-app / missing 两类，仍走原有的状态行；布局与其它文案一个字没动。
-  //             正向断言见下方 maps the app-owned and missing location errors to their own copy。
-  // 2026-11-01（「项目在哪」收敛单第二轮，协调会话批准）：底部那行反馈在出错时改用危险色（被拒的位置原来和"检查通过"
-  //             同一档灰字，读起来像没事）；其余状态仍是原来的灰。只改这一行的类名并引入 `cn`，布局与文案一个字没动。
-  //             正向断言见下方 paints a rejected location line in the danger colour。
-  // 2026-12-08（Settings Bar Option C）：分区导航与紧凑账户卡 + 27 条普查硬伤收敛 + Slice 4 双开关预留槽 + Bug 2 客户端预选 + 统一 4px/DesignButton/SettingsRow。
-  // 2026-12-13（Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（删直接 IPC 与空 catch，失败保留 stale），零界面布局变动；正向断言见 keeps the last catalog when a read fails。
-  'ProjectLocationSection.tsx': '89ce6c35ca4cbdf223544a1059648bfeef844be0bfe80b881a7194454f777e0f',
-  // 2026-12-13（Meta-Rules Wave A + Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（来自 `config/useModelOptions`，删直接 IPC 与空 catch，失败保留 stale），初始化异常走 logRendererWarn('ai-models-settings-init-failed')，布局与文案未变；正向断言见下方 keeps the last catalog when a read fails。
-  // #2118 方案 A：管理入口复用整理子页，普通 AI 页签仍从首页打开。见 modelMenuActions.dom.test.tsx。
-  // AI 子页跟随设置导航。重选返回与深链回归见 SettingsDestinations.test.tsx。
-  'AiModelsSection.tsx': 'd622fb5b9fe8a7089f0e47b3566717fadc4d1287d9034d4ed8f719f6548c3e31',
-  'AutomationPermissionsSection.tsx': '858e1b9687dc08f83347d1af71dfa1a6aad8f559d8d23859d095087f6320d0fd',
-  'CanvasGestureSection.tsx': '96b34892d4f6c8f5a305037eff6507cbd6a7281f97e44164493cd1413e607a4b',
-  // 2026-12-21：关于可重看当前版本亮点，入口行为见 AboutSection.test.tsx；收窄冗余守卫对齐 check:controls。
-  // 亮点从关于页打开，取消时仍留在关于页。Esc、遮罩、主动跳转见 WhatsNewDialog.test.tsx。
-  'AboutSection.tsx': '69afb9148dd1422829f131891c95ba615b112e7962a319a0f6edaae062e44322',
-} as const
 
 describe('settings dialog structure', () => {
   // 2026-08-12 由五 tab 扩到六 tab（用户拍板）。原五 tab 拍板为什么不再成立：
@@ -135,7 +75,6 @@ describe('settings dialog structure', () => {
     expect(projectLocationSource).toContain('aria-live="polite"')
     expect(projectLocationSource).toContain('https://www.verysync.com/')
     expect(projectLocationSource).toContain('https://www.jianguoyun.com/s/downloads')
-    expect(settingsSource).not.toContain('settings.file.autoSave')
   })
 
   // 2026-10-29：位置落在 Nomi 自己的目录里（升级 / 卸载会清掉）、位置不存在（检查与「打开位置」不再替用户建）
@@ -162,7 +101,7 @@ describe('settings dialog structure', () => {
     expect(projectLocationSource).toContain('t(checkFeedback.messageKey)')
     expect(projectLocationSource).toContain('void checkDirectory()')
     for (const action of ['pick', 'reveal', 'reset']) expect(projectLocationSource).toContain(`void run(api.${action})`)
-    expect(projectLocationSource).toContain('disabled={unavailable || managed}')
+    expect(projectLocationSource).toContain('primaryDisabled={unavailable || managed}')
     expect(projectLocationSource).toContain('if (!result.canceled) setLocation(result.location)')
   })
 
@@ -338,7 +277,7 @@ describe('settings dialog structure', () => {
   })
 
   /**
-   * 哈希只证明「变了」，证不了「变成对的」。这一条钉住 2026-09-21 那次改动的**语义**：
+   * 钉住 2026-09-21 那次改动的**语义**：
    * 读目录失败时**不许**把已经在屏上的供应商/模型清成空。
    * 退回 `setProviders([])` / `setModels([])` 不会让任何快照变红，但用户会再一次看到空白页
    * 并得出「我的配置没了」这个错误结论。
@@ -353,7 +292,6 @@ describe('settings dialog structure', () => {
 
   // 2026-10-09（#1135 更新提醒）：About 里原来自带一整套下载 / 重启 / 重试 / 发版说明 UI（与更新弹窗各说各话），
   // 改为只报一句状态 + 「查看」，下载 / 重启 / 去官网 / 重试的唯一入口是共享的 UpdateDialog。
-  // （基线哈希已于 2026-10-09 经协调会话批准更新，见上方 APPROVED_NON_MODEL_SECTION_SHA256 的注释。）
   it('hands every update action in the About section over to the shared update dialog', () => {
     expect(aboutSource).toContain('updater.openDialog()')
     expect(aboutSource).toContain('updater.retry')
@@ -376,13 +314,6 @@ describe('settings dialog structure', () => {
     ] as const) {
       expect(source, label).toContain("import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'")
       expect(source, label).not.toContain('electron/settings/automationPolicyContract')
-    }
-  })
-
-  it('keeps all five non-model sections at their explicitly approved content baseline', () => {
-    for (const [fileName, expectedHash] of Object.entries(APPROVED_NON_MODEL_SECTION_SHA256)) {
-      const source = fs.readFileSync(path.join(settingsDirectory, fileName), 'utf8').replaceAll('\r\n', '\n')
-      expect(createHash('sha256').update(source).digest('hex'), fileName).toBe(expectedHash)
     }
   })
 

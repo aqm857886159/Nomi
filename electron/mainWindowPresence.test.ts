@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   appFocus: vi.fn(),
+  allWindows: vi.fn((): unknown[] => []),
   quitRequested: false,
   backgroundUnshown: false,
   requestQuit: vi.fn(),
@@ -18,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   setRelaunchAfterExit: vi.fn(),
 }));
 
-vi.mock("electron", () => ({ app: { focus: mocks.appFocus } }));
+vi.mock("electron", () => ({ app: { focus: mocks.appFocus }, BrowserWindow: { getAllWindows: mocks.allWindows } }));
 vi.mock("./logging/logger", () => ({ logInfo: vi.fn(), logWarn: vi.fn(), logError: vi.fn() }));
 vi.mock("./backgroundIdleExit", () => ({ isBackgroundWindowUnshown: () => mocks.backgroundUnshown }));
 vi.mock("./quitTeardown", () => ({
@@ -34,6 +35,7 @@ import {
   beginMainWindowClose,
   borrowMainWindow,
   cancelMainWindowClose,
+  hasOpenDesktopWindows,
   installMainWindowOwner,
   mainWindowPhase,
   markMainWindowQuitting,
@@ -132,6 +134,21 @@ beforeEach(() => {
 afterEach(() => {
   resetMainWindowOwnerForTests();
   vi.useRealTimers();
+});
+
+it("启动恢复前，只有隐藏的辅助窗口或只有登记的主窗都不能当成无窗口", () => {
+  const win = new FakeWindow();
+  win.visible = false;
+  expect(hasOpenDesktopWindows()).toBe(false);
+  mocks.allWindows.mockReturnValueOnce([win]);
+  expect(hasOpenDesktopWindows()).toBe(true);
+  adoptMainWindow(win as never);
+  try {
+    expect(hasOpenDesktopWindows()).toBe(true);
+  } finally {
+    win.destroy();
+  }
+  expect(hasOpenDesktopWindows()).toBe(false);
 });
 
 describe("8 个叫回入口都只发意图（接线）", () => {

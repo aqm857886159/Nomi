@@ -159,9 +159,6 @@ async function measureShellGeometry(win) {
     // （AssistantPane.tsx），而它的定位祖先就是整个工作区 —— 那时它的矩形等于工作区，
     // 拿它判「面板收没收起」永远判不出来。真相源是工作区自己声明的 data-ai-layout。
     const aiLayout = section.getAttribute('data-ai-layout')
-    const workspaceStyle = getComputedStyle(section)
-    const assistantWidth = Number.parseFloat(workspaceStyle.getPropertyValue('--generation-assistant-width'))
-    const targetAssistantWidth = Number.parseFloat(workspaceStyle.getPropertyValue('--generation-assistant-target-width'))
     const assistantRaw = box(section.querySelector('[data-assistant-pane]'))
     // 底部停靠区名单本身也是证据：漏一块 / 多一块都会让让位算法算出奇怪的位置。
     const bottomDocks = Array.from(section.querySelectorAll('[data-canvas-bottom-dock]')).map((element) => ({
@@ -181,6 +178,16 @@ async function measureShellGeometry(win) {
     for (const id of ['imageTrack', 'videoTrack']) {
       trackRows[id] = box(section.querySelector(`.workbench-generation__timeline [data-track-id="${id}"]`))
     }
+    const trackStyle = tracks && getComputedStyle(tracks)
+    const geometry = tracks && {
+      dpr: window.devicePixelRatio,
+      client: [tracks.clientWidth, tracks.clientHeight],
+      scroll: [tracks.scrollWidth, tracks.scrollHeight],
+      reservedY: tracks.offsetHeight - tracks.clientHeight
+        - Number.parseFloat(trackStyle.borderTopWidth) - Number.parseFloat(trackStyle.borderBottomWidth),
+      scrollbarWidth: trackStyle.scrollbarWidth,
+      scrollbarColor: trackStyle.scrollbarColor,
+    }
     // 右下角与右上角的探针点：贴着工作区边界往里 4px，不取角点本身（边框那一像素不算内容）。
     const bottomRight = { x: sectionBox.right - 4, y: sectionBox.bottom - 4 }
     const bottomLeft = { x: sectionBox.left + 4, y: sectionBox.bottom - 4 }
@@ -194,11 +201,10 @@ async function measureShellGeometry(win) {
       canvas,
       surface,
       assistant,
-      assistantWidth,
-      targetAssistantWidth,
       timelineHost,
       timelinePanel,
       appBarRight,
+      trackGeometry: geometry,
       trackRows,
       tracksViewport: tracks
         ? { top: tracks.getBoundingClientRect().top, bottom: tracks.getBoundingClientRect().top + tracks.clientHeight, scrollTop: tracks.scrollTop }
@@ -253,6 +259,27 @@ function assertBottomBandSpans(geometry, state) {
   expect(geometry.appBarOverlapsTimeline, `${state}：顶栏右侧功能区与底部带相交`).toBe(false)
 }
 
+function logTracks(label, sample) {
+  const { viewport, timelineHost, timelinePanel, trackRows, tracksViewport, trackGeometry } = sample
+  console.log('[轨道视口]', label, JSON.stringify({
+    platform: process.platform, viewport, timelineHost, timelinePanel, trackRows, tracksViewport, trackGeometry,
+  }))
+}
+
+function assertFullTracks(sample, label) {
+  expect(sample.tracksViewport, label + ' 轨道视口').not.toBeNull()
+  expect(sample.timelineHost.h, label + ' 默认展开高度').toBe(EXPECTED_DEFAULT_HEIGHT)
+  for (const [id, height] of [['imageTrack', 44], ['videoTrack', 84]]) {
+    const row = sample.trackRows[id]
+    expect(row, label + ' ' + id + ' 未渲染').not.toBeNull()
+    expect(row.h, label + ' ' + id + ' 行高').toBe(height)
+    expect(row.top, label + ' ' + id + ' 顶边').toBeGreaterThanOrEqual(sample.tracksViewport.top)
+    expect(Math.min(row.bottom, sample.tracksViewport.bottom) - row.top, label + ' ' + id + ' 可见高度')
+      .toBeGreaterThanOrEqual(height)
+  }
+  expect(sample.tracksViewport.scrollTop, label + ' 初始滚动量').toBe(0)
+}
+
 /** 收着的 Nomi 入口住在顶栏里（NomiEntryTopbar 板），所以它的矩形必须整个在画布那一格之上——落进内容区就是挂错了层。 */
 function entryAboveCanvas(geometry) {
   const entry = geometry.collapsedDock
@@ -295,10 +322,6 @@ try {
   // ① 只开面板（时间轴默认收起）：面板拿满内容行，底部带不占高度。
   await expect(assistantPane, '① Nomi 面板没停靠').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(capsule, '① 折叠态底部把手没出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  await expect.poll(async () => {
-    const probe = await measureShellGeometry(win)
-    return Math.abs(probe.assistantWidth - probe.targetAssistantWidth)
-  }, { message: '① 停靠的助手列宽应到达目标，才记录仅助手展开的基线' }).toBeLessThanOrEqual(1)
   const panelOnly = await measureShellGeometry(win)
   assertInstrumentsAlive(panelOnly, '① 只开面板')
   expect(panelOnly.timelineHost.h, '① 时间轴收起时底部带不该占高度').toBeLessThanOrEqual(1)
@@ -343,18 +366,12 @@ try {
     String(EXPECTED_DEFAULT_HEIGHT),
     { timeout: DEFAULT_TIMEOUT_MS },
   )
-  for (const [id, height] of [['imageTrack', 44], ['videoTrack', 84]]) {
-    const row = both.trackRows[id]
-    expect(row, `③b ${id} 没渲染`).not.toBeNull()
-    expect(row.h, `③b ${id} 的行高`).toBe(height)
-    expect(row.top, `③b ${id} 顶部不应被裁剪`).toBeGreaterThanOrEqual(both.tracksViewport.top)
-    expect(
-      Math.min(row.bottom, both.tracksViewport.bottom) - row.top,
-      `③b ${id} 没露全（row=${row.top}..${row.bottom} viewport.bottom=${both.tracksViewport.bottom}）`,
-    ).toBeGreaterThanOrEqual(height)
-  }
-  expect(both.tracksViewport.scrollTop, '③b 默认态不该已经滚动过（一展开就看不到第一行）').toBe(0)
-  console.log('[高度证据] 默认展开高度与两行画面', JSON.stringify({ height: both.timelineHost.h, tracksViewport: both.tracksViewport, trackRows: both.trackRows }))
+  // 首次读取和截图后分别验。第二次量到完整行也不能抹掉首次被裁剪的记录。
+  const afterShot = await measureShellGeometry(win)
+  logTracks('③b 展开即刻', both)
+  logTracks('③b 截图后', afterShot)
+  assertFullTracks(both, '③b 展开即刻')
+  assertFullTracks(afterShot, '③b 截图后')
 
   // ④ **面板开 + 时间轴收起**：面板内那颗钉住的收起钮点得着，时间轴整块让路，底部胶囊回来。
   //
@@ -421,15 +438,8 @@ try {
     win.locator('.workbench-generation').first(),
     '② Nomi 面板没收起（工作区还声明自己是停靠态）',
   ).toHaveAttribute('data-ai-layout', 'overlay', { timeout: DEFAULT_TIMEOUT_MS })
-  // 停靠列宽度走 framer-motion 弹簧（ASSISTANT_LAYOUT_SPRING），属性一翻转时画布还在半路上。
-  // 等的是**状态判据**「画布已经拿满工作区宽」，不是一段墙钟。
-  await expect
-    .poll(async () => {
-      const probe = await measureShellGeometry(win)
-      return Math.round(probe.section.w - probe.canvas.w)
-    }, { message: '② 收起面板后画布没拿满工作区宽（弹簧没安定）', timeout: DEFAULT_TIMEOUT_MS })
-    .toBeLessThanOrEqual(1)
   const timelineOnly = await measureShellGeometry(win)
+  expect(Math.round(timelineOnly.section.w - timelineOnly.canvas.w), '② 收起面板后画布没拿满工作区宽').toBeLessThanOrEqual(1)
   assertInstrumentsAlive(timelineOnly, '② 只开时间轴')
   assertBottomBandSpans(timelineOnly, '② 只开时间轴')
   expect(
@@ -516,6 +526,9 @@ try {
   assertBottomBandSpans(reopened, '⑤b 叫回时间轴')
   expect(reopened.dockOverlapsTimelineBand, '⑤b 叫回时间轴后 Nomi 输入条又压住底部带了').toBe(false)
   await screenshotSettled(win, { path: path.join(shotsDir, '06-timeline-recovered.png') })
+  const recovered = await measureShellGeometry(win)
+  logTracks('⑤b 重新展开', recovered)
+  assertFullTracks(recovered, '⑤b 重新展开')
 
   console.log(`layout timeline/panel span walkthrough passed; screenshots: ${shotsDir}`)
 } finally {

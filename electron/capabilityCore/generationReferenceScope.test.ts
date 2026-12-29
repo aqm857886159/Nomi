@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildWorld } from '../../tests/world'
+import { readCatalog } from '../catalog/catalogStore'
+import { catalogAfterWait } from '../catalog/executableModel'
+import { spendReferenceKey } from '../shared/contracts/pendingSpendConfirm'
+import { resolveProductionReferenceUrls } from './productionReferenceUrls'
 import {
   createGenerationReferenceScopeGuard,
   generationReferenceScopeContext,
@@ -118,5 +123,103 @@ describe('generation reference scope guard', () => {
       }
     }
     expect(legacyAssertCurrent).toThrow('generation_reference_scope_changed')
+  })
+})
+
+// Prototype at the first transport boundary. No review API, real media or credentials.
+describe('single selected character reference before transport', () => {
+  const providerId = candidate.providerId
+  const a = { ...candidate.references[0]!, role: 'character' as const }
+  const b = { ...a, assetId: 'asset-2', contentHash: 'hash-2' }
+  const url = (id: string) => `nomi-local://asset/project-1/${id}.png`
+  const connection = (baseUrlHint: string) => ({
+    key: providerId, name: 'Fixture', baseUrlHint, enabled: true, authType: 'none',
+  })
+
+  let settingsDir: string
+  beforeEach(() => {
+    const world = buildWorld({
+      projects: [], builtinSeeds: false, catalog: { vendors: [connection('https://first.invalid')] },
+    })
+    settingsDir = world.settingsDir
+    const leave = world.activate()
+    return () => {
+      leave()
+      world.cleanup()
+    }
+  })
+
+  function selectedA() {
+    const pinned = { ...candidate, references: [a] }
+    const plan = { state: 'draft', candidate: pinned, cardHidden: false }
+    let current = run({ generationPlan: plan })
+    const scope = inputFor(baseProject, () => current, current)
+    const checkScope = createGenerationReferenceScopeGuard({
+      ...scope, operation: { ...scope.operation, candidate: pinned },
+      contract: { ...contract, references: pinned.references },
+    })
+    const shown = readCatalog('shared')
+    const cancel = new AbortController()
+    // Both pictures remain intact. The index alone cannot tell which one was chosen.
+    const assets = {
+      list: () => [a, b].map(({ assetId }) => ({ id: assetId, data: { url: url(assetId), contentType: 'image/png' } })),
+      identity: (_project: string, id: string) => [a, b].find(ref => ref.assetId === id),
+    }
+    const localize = vi.fn(async (_provider: string, urls: readonly string[]) => urls)
+    const resolve = () => resolveProductionReferenceUrls({
+      projectId: lease.projectId, providerId, references: pinned.references,
+      assertCurrent() {
+        cancel.signal.throwIfAborted()
+        checkScope()
+        catalogAfterWait(shown, providerId)
+      },
+    }, { assets, localize })
+    return {
+      resolve, localize,
+      selectB() { current = run({ generationPlan: { ...plan, candidate: { ...pinned, references: [b] } } }) },
+      reconnect() {
+        // Change the same provider in the active world's catalog, without swapping projects.
+        buildWorld({
+          settingsDir, projects: [], builtinSeeds: false, catalog: { vendors: [connection('https://second.invalid')] },
+        }).cleanup()
+        const endpoint = (catalog: typeof shown) => catalog.vendors.find(row => row.key === providerId)?.baseUrlHint
+        expect(endpoint(shown)).toBe('https://first.invalid')
+        expect(endpoint(readCatalog('shared'))).toBe('https://second.invalid')
+      },
+      dismiss() { cancel.abort(new Error('cancelled')) },
+      expire() {
+        current = run({ generationPlan: plan, status: 'needs_attention',
+          stop: { reason: 'consent_expired', at: '2026-01-01T00:00:00Z' } })
+      },
+    }
+  }
+
+  it('passes only A once, even with B in the same project', async () => {
+    const attempt = selectedA()
+    expect(await attempt.resolve()).toEqual({ [spendReferenceKey(a)]: url(a.assetId) })
+    expect(attempt.localize.mock.calls).toEqual([[providerId, [url(a.assetId)]]])
+  })
+
+  it.each([
+    ['selectB', 'generation_reference_scope_changed'],
+    ['reconnect', 'model-config'],
+    ['dismiss', 'cancelled'],
+    ['expire', 'generation_reference_scope_changed'],
+  ] as const)('refuses %s before even the first transport call', async (change, reason) => {
+    const attempt = selectedA()
+    attempt[change]()
+    const result = attempt.resolve()
+    if (change === 'reconnect') await expect(result).rejects.toMatchObject({ refusalCode: reason })
+    else await expect(result).rejects.toThrow(reason)
+    expect(attempt.localize).not.toHaveBeenCalled()
+  })
+
+  it('discards a late A result after switching to B without sending B', async () => {
+    const attempt = selectedA()
+    const result = attempt.resolve()
+    expect(attempt.localize).toHaveBeenCalledTimes(1)
+    attempt.selectB()
+    await expect(result).rejects.toThrow('generation_reference_scope_changed')
+    expect(attempt.localize.mock.calls).toEqual([[providerId, [url(a.assetId)]]])
   })
 })

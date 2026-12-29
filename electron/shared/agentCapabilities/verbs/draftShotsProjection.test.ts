@@ -52,8 +52,8 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
   it("新开和补写分开；单镜也保留标题，卡片写入作者信息", () => {
     expect(write({ operationId: "new" }, { title: "雨夜" })).toMatchObject({ operation: "create", newPlan: true, shots: [{ title: "雨夜" }] });
     expect(write({ operationId: "op-1" })).toMatchObject({ operation: "extend", operationId: "op-1" });
-    expect(send("add_anchors", { anchors: [{ title: "小雨", kind: "character", prompt: "雨衣", carrier: "visual" }] }))
-      .toMatchObject({ shots: [{ role: "anchor", prompt: "雨衣", title: "小雨", storyboard: { kind: "character", carrier: "visual" } }] });
+    expect(send("add_anchors", { anchors: [{ title: "小雨", kind: "character", prompt: "雨衣" }] }))
+      .toMatchObject({ shots: [{ role: "anchor", prompt: "雨衣", title: "小雨", storyboard: { kind: "character" } }] });
     expect(send("add_shots", { operationId: "op-2", media: "video", shots: [{ prompt: "a", title: "甲" }, { prompt: "b", references: ["c"] }] }))
       .toMatchObject({ operation: "extend", operationId: "op-2", shots: [{ title: "甲", taskKind: "text_to_video" }, { taskKind: "image_to_video" }] });
   });
@@ -116,10 +116,10 @@ describe("「模型从哪拿到这个值」那条轴（投影接不住它，所�
 
   it("「还没进表」的清单也是棘轮：静默的空白与「想过了」长得一模一样，所以它必须被写出来", () => {
     expect([...NOT_YET_DECLARED].sort()).toEqual([
-      "arrange_canvas", "list_models", "look_at_media", "make_artifact",
+      "list_models", "make_artifact",
       "read_script", "read_timeline", "stage_shot", "start_model_setup", "write_script",
     ]);
     // 两份名单不许有交集，加起来也不许漏掉任何一个动词——否则「没进表」就成了静默的第三种状态。
-    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(34);
+    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(37);
   });
 });

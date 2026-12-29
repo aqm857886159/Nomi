@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconClock } from '@tabler/icons-react'
-import { DesignButton, DesignCheckbox, DesignTextarea } from '../../design'
+import { DecisionBar, DesignCheckbox, DesignTextarea } from '../../design'
 import { WorkbenchButton } from '../../design/actions'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { cn } from '../../utils/cn'
@@ -307,17 +307,14 @@ export function FeedbackReportCard({
       ) : null}
 
       {frame ? null : (
-        <div className="flex items-center gap-2">
-          <DesignButton
-            data-feedback-send
-            variant="filled"
-            disabled={sendAction.disabled}
-            title={sendAction.hint}
-            onClick={sendAction.onSend}
-          >
-            {sendAction.label}
-          </DesignButton>
-        </div>
+        <DecisionBar
+          size="md"
+          primaryLabel={sendAction.label}
+          primaryDisabled={sendAction.disabled}
+          primaryHint={sendAction.hint}
+          primaryProps={{ 'data-feedback-send': 'true' }}
+          onPrimary={sendAction.onSend}
+        />
       )}
     </div>
   )

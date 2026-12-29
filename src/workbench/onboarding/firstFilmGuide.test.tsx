@@ -196,14 +196,13 @@ describe('换上他的照片', () => {
     expect(step()).toBe('swapped')
   })
 
-  it('从桌面拖到预览上也一样是换；三段都换完以后再拖，就接在后面', async () => {
+  it('从桌面拖到预览上也一样是换；三段都换完以后预览不再抢着往时间轴追加', async () => {
     await open()
     await drop(stage(), file('a.jpg'), file('b.jpg'))
     expect(pictures().map((clip) => clip.type)).toEqual(['image', 'image', 'image'])
     expect(step()).toBe('swapped')
     await drop(stage(), file('c.jpg'))
-    expect(pictures()).toHaveLength(4)
-    expect(pictures().at(-1)).toMatchObject({ startFrame: 426 })
+    expect(pictures()).toHaveLength(3)
   })
 })
 
@@ -289,27 +288,12 @@ describe('从桌面拖到时间轴上', () => {
     return host.querySelector('.workbench-timeline__tracks')!
   }
   const pictureRow = () => host.querySelector('[data-track-type="image"] .workbench-timeline-track__clips') ?? host.querySelector('[data-track-type="video"] .workbench-timeline-track__clips')!
-  const marker = () => host.querySelector('.workbench-timeline-track__drop-caret')
 
-  it('普通项目：停在哪预告落在哪，松手就放在那儿；读不了的点名，别的照样放', async () => {
-    const tracks = await panel('template:other')
-    const files = [file('坏.heic', ''), file('a.jpg')]
-    await drag('dragenter', tracks, [file('a.jpg')])
-    const row = pictureRow()
-    await drag('dragover', row, [file('a.jpg')], 100_000)
-    expect(marker()).not.toBeNull()
-    await drop(row, ...files)
-    expect(marker()).toBeNull()
-    expect(pictures()).toHaveLength(4)
-    expect(pictures().filter((clip) => clip.type === 'image').map((clip) => clip.label)).toEqual(['a.jpg'])
-    expect(host.querySelector('[data-timeline-action-feedback]')?.textContent).toContain('坏.heic')
-  })
-
-  it('随包片子：照片是来换画面的，不预告落在哪一格', async () => {
+  it('随包片子：照片是来换画面的，不预告落在哪一格，松手换上三段', async () => {
     const tracks = await panel(FIRST_FILM_SEED_KEY)
     await drag('dragenter', tracks, [file('a.jpg')])
     await drag('dragover', pictureRow(), [file('a.jpg')])
-    expect(marker()).toBeNull()
+    expect(store().timelineLanding).toBeNull()
     await drop(tracks, file('a.jpg'))
     expect(pictures().map((clip) => clip.type)).toEqual(['image', 'image', 'image'])
     expect(computeTimelineDuration(store().timeline)).toBe(426)

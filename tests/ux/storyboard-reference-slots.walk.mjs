@@ -122,7 +122,7 @@ try {
   // ── ① 首尾帧行：行上「+」按槽顺序先落首帧、再落尾帧，上传/库选后红态消失 ──
   const firstLastRow = rowAt(1)
   await expectVisible(firstLastRow, '首尾帧镜未渲染')
-  const firstLastAdd = firstLastRow.locator('[data-storyboard-ref-add="own"] [data-asset-add-tile="true"]')
+  const firstLastAdd = firstLastRow.locator('[data-storyboard-ref-add="own"]')
   await expectVisible(firstLastAdd, '首尾帧行缺参考添加入口')
   await expectText(firstLastRow, /缺.*参考|首帧/, '首尾帧行没有报出缺必填')
   await snap('01-firstlast-missing-required.png')
@@ -157,7 +157,7 @@ try {
   // ── ② 全能参考行：视频按 kind 落 video_ref，图片桶不被污染 ──
   const omniRow = rowAt(2)
   await expectVisible(omniRow, '全能参考镜未渲染')
-  await clickOrFail(omniRow.locator('[data-storyboard-ref-add="own"] [data-asset-add-tile="true"]'), '打开全能参考选择器')
+  await clickOrFail(omniRow.locator('[data-storyboard-ref-add="own"]'), '打开全能参考选择器')
   const omniPicker = win.locator('[data-testid="asset-picker"]').first()
   await expectVisible(omniPicker, '全能参考没有弹出统一选择器')
   await snap('05-omni-picker.png')
@@ -172,7 +172,7 @@ try {
   const t2vRow = rowAt(3)
   await expectVisible(t2vRow, '文生视频镜未渲染')
   await expectCount(t2vRow.locator('[data-storyboard-subline], [data-storyboard-expand]'), 0, '旧镜行折叠控件不应再存在')
-  await expectVisible(t2vRow.locator('[data-storyboard-ref-add="switch-mode"] [data-asset-add-tile="true"]'), '文生视频行缺少切模式参考入口')
+  await expectVisible(t2vRow.locator('[data-storyboard-ref-add="switch-mode"]'), '文生视频行缺少切模式参考入口')
 
   // ── ④ 具名槽绑定落盘与重开持久化 ──
   await expect.poll(() => {

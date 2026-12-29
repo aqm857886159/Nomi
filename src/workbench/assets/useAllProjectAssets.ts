@@ -1,4 +1,5 @@
 import React from 'react'
+import { canvasPreviewFieldsFromReceipt } from '../../../electron/shared/canvas/canvasMediaPreview'
 import { getDesktopBridge, type DesktopAssetDto } from '../../desktop/bridge'
 import { buildWorkspaceFileUrl } from '../explorer/workspaceFileDrag'
 import {
@@ -67,6 +68,7 @@ export function assetRefFromDesktopAsset(asset: DesktopAssetDto, sourceProjectNa
   const url = typeof asset.data.url === 'string' && asset.data.url.trim()
     ? asset.data.url.trim()
     : buildWorkspaceFileUrl(projectId, relativePath)
+  const { durationSeconds } = canvasPreviewFieldsFromReceipt(kind, asset.data, url)
   const dimensions = assetDimensionsFromMetadata(asset.data, kind)
   const aspectRatio = dimensions
     ? dimensions.width / dimensions.height
@@ -84,7 +86,8 @@ export function assetRefFromDesktopAsset(asset: DesktopAssetDto, sourceProjectNa
     updatedAt: asset.updatedAt,
     renderUrl: url,
     ...(typeof asset.data.originalUrl === 'string' ? { originalUrl: asset.data.originalUrl } : {}),
-    ...(thumbUrl ? { thumbUrl } : {}),
+    ...(thumbUrl && thumbUrl !== url ? { thumbUrl } : {}),
+    ...(Number.isFinite(durationSeconds) ? { durationSeconds } : {}),
     ...(dimensions ? { dimensions } : {}),
     ...(aspectRatio !== undefined ? { aspectRatio } : {}),
     ...(sourceProjectName?.trim() ? { sourceProjectName: sourceProjectName.trim() } : {}),
@@ -100,6 +103,67 @@ export function assetTimeValue(asset: AssetRef): number {
   if (Number.isFinite(created) && created > 0) return created
   const idTime = asset.id.match(/\d{12,}/)?.[0]
   return idTime ? Number(idTime) : 0
+}
+
+// 非剪辑入口不按项目补列。只在来源或项目变更时重建索引，每次回执沿用同一份。
+export function useProjectLibraryAssets({
+  projectId, allProjectAssets, canvasAssets, workspaceProjectAssets, order, listedFiles, filter,
+}: {
+  projectId: string | null
+  allProjectAssets: readonly AssetRef[]
+  canvasAssets: readonly AssetRef[]
+  workspaceProjectAssets: readonly AssetRef[]
+  order?: ReadonlyMap<string, number>
+  listedFiles: (assets: readonly AssetRef[]) => readonly AssetRef[]
+  filter: (assets: readonly AssetRef[]) => AssetRef[]
+}) {
+  const allSourceAssets = React.useMemo(
+    () => filter(listedFiles(allProjectAssets)),
+    [allProjectAssets, filter, listedFiles],
+  )
+  const projectLibrary = React.useMemo(() => {
+    if (!projectId) return undefined
+    const byUrl = new Map<string, AssetRef>()
+    for (const asset of allSourceAssets) {
+      if (asset.origin.source === 'project' && asset.origin.projectId === projectId) byUrl.set(asset.renderUrl, asset)
+    }
+    return { projectId, byUrl }
+  }, [allSourceAssets, projectId])
+  const currentProjectAssets = React.useMemo(() => {
+    const imported = order?.size && projectLibrary
+      ? [...projectLibrary.byUrl.values()].filter(({ origin }) => origin.source === 'project' && order.has(origin.relativePath)) : []
+    return mergeProjectLibraryAssets(canvasAssets, listedFiles(workspaceProjectAssets), imported, projectLibrary)
+  }, [canvasAssets, listedFiles, order, projectLibrary, workspaceProjectAssets])
+  const projectSourceAssets = React.useMemo(
+    () => filter(currentProjectAssets),
+    [currentProjectAssets, filter],
+  )
+  return { allSourceAssets, projectSourceAssets }
+}
+
+// 工作区树决定哪些文件已在列表里。当前项目的分页回执只补缺失的媒体事实，
+// 只有本批导入允许在树被截断时额外补列。重选和重开都没有批次，也能取到实测时长。
+export function mergeProjectLibraryAssets(
+  canvas: readonly AssetRef[], workspace: readonly AssetRef[], imported: readonly AssetRef[],
+  library?: { projectId: string; byUrl: ReadonlyMap<string, AssetRef> },
+): AssetRef[] {
+  const receipts = library?.byUrl ?? new Map(imported.map(asset => [asset.renderUrl, asset]))
+  if (!receipts.size) return mergeAssetRefs(canvas, workspace, imported)
+  const fill = (asset: AssetRef): AssetRef => {
+    const match = receipts.get(asset.renderUrl)
+    if (!match || asset.kind !== match.kind || match.origin.source !== 'project' || match.renderUrl !== asset.renderUrl
+      || (library && match.origin.projectId !== library.projectId)) return asset
+    if (asset.origin.source === 'canvas') {
+      // 画布仍优先，不能凭同名文件或远程链接把别的项目时长带给它。
+      if (!library
+        || asset.renderUrl !== buildWorkspaceFileUrl(match.origin.projectId, match.origin.relativePath)) return asset
+    } else if (asset.origin.projectId !== match.origin.projectId || asset.origin.relativePath !== match.origin.relativePath) return asset
+    const thumbnail = asset.origin.source === 'project' && !asset.thumbUrl && match.thumbUrl
+    const seconds = asset.durationSeconds === undefined && match.durationSeconds
+    if (!thumbnail && !seconds) return asset
+    return { ...asset, ...(thumbnail ? { thumbUrl: thumbnail } : {}), ...(seconds ? { durationSeconds: seconds } : {}) }
+  }
+  return mergeAssetRefs(canvas.map(fill), workspace.map(fill), imported)
 }
 
 export function mergeAssetRefs(...groups: readonly (readonly AssetRef[])[]): AssetRef[] {
@@ -133,6 +197,7 @@ type LibraryState = Readonly<{ assets: AssetRef[]; loading: boolean; partial: bo
 
 let libraryState: LibraryState = { assets: [], loading: true, partial: false, fresh: false }
 let libraryGeneration = 0
+let libraryResetEpoch = 0
 let libraryInflight: Promise<AssetRef[]> | null = null
 let stopWatchingAssetWrites: (() => void) | null = null
 const libraryListeners = new Set<() => void>()
@@ -198,13 +263,15 @@ export function loadAllProjectAssets(): Promise<AssetRef[]> {
   if (libraryInflight) return libraryInflight
   watchAssetWrites()
   const generation = ++libraryGeneration
-  const isCurrent = () => generation === libraryGeneration
+  const resetEpoch = libraryResetEpoch
+  const isCurrent = () => generation === libraryGeneration && resetEpoch === libraryResetEpoch
   if (!libraryState.loading) publish({ ...libraryState, loading: true })
   const inflight: Promise<AssetRef[]> = scanAllProjectAssets(isCurrent).then(
     (scanned) => scanned,
     () => ({ assets: [] as AssetRef[], partial: true }),
   ).then(({ assets, partial }) => {
     if (libraryInflight === inflight) libraryInflight = null
+    if (resetEpoch !== libraryResetEpoch) return []
     if (!isCurrent()) return loadAllProjectAssets()
     publish({ assets, loading: false, partial, fresh: true })
     return assets
@@ -247,6 +314,7 @@ export function seedAllProjectAssetsForTests(assets: AssetRef[]): void {
 
 /** 仅供单测：回到「进程刚起、什么都没载」。 @internal 只给测试用 */
 export function resetAllProjectAssetsForTest(): void {
+  libraryResetEpoch += 1
   libraryGeneration += 1
   libraryInflight = null
   stopWatchingAssetWrites?.()

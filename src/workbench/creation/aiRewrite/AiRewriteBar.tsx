@@ -168,8 +168,6 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
       className={cn(
         'workbench-ai-rewrite-bar',
         'relative flex w-full flex-col gap-1.5 p-1.5 text-left font-sans',
-        // 条长在写作区的可编辑区里，会跟着「正在输入的字不平衡」。条上是界面文案，把根上的换行规则接回来。
-        '[text-wrap-style:balance]',
         'rounded-nomi-lg border border-workbench-border bg-workbench-overlay',
         'shadow-workbench-pop backdrop-blur-[18px]',
       )}

@@ -30,7 +30,7 @@ import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled
 import { stationTimeout } from './_station-budget.mjs'
 import { expectArrivalsReachable, findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNode, canvasFitView, canvasSetZoomPercent, canvasZoomOutAboveDetailLine, canvasZoomPercent, canvasZoomStep, createBlankProject, selectOrAddCanvasNode, ensureAgentPanelOpen, nodeModelTrigger, openNodeModelMenu, openNodeParams, selectedNodeComposer, switchWorkspace } from './_shell.mjs'
-import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { sendCostText, uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { encryptFixtureKey, startFakeApimartServer } from './_mcpL2Fixture.mjs'
 import { buildWorld } from './_world.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -59,8 +59,7 @@ const ONLY = new Set((process.env.NOMI_SAMPLE_WALK_STATIONS || STATIONS.join(','
 // 价读入仓快照（和主进程同一份）：样片按父行 480p × 5 秒的积分；出高清不在此（token 结算）。
 const snapshotRows = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
 const creditsFor = (tier) => String(Math.round(snapshotRows.models['seedance-2.5'].unitRates[tier] * 5 * 10 * 100) / 100)
-// 发送键 / 重新打样钮上的估价带「≈」（用户 12-20 拍板：积分纯数字看着像实扣）。
-const sampleCredits = `≈${creditsFor('480p')}`
+const sampleCredits = (locale) => sendCostText(locale, creditsFor('480p'))
 // 出高清（样片转成片）官方 Billing：「Settlement uses the corresponding token unit price」→ 价目主人读请求体里的 draft_task_id，印「价未知 · 按 token」。
 const OUT = walkEvidenceDir()
 fs.mkdirSync(OUT, { recursive: true })
@@ -416,7 +415,7 @@ for (const run of RUNS) {
       const sendKey = selectedNodeComposer(win).locator('button[data-bar-segment="generate"]').first()
       // 价读入仓快照：样片按父行 480p 约价（sampleBillingRequest 换成父行的 480p），发送键印真价 + 价目日期，不再有「算不出」。
       const sampleAsOf = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', { date: new Date(`${snapshotRows.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
-      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits)
+      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits(locale))
       assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
       const before = videoCreates(fake)
       ctx.sendAt = await win.evaluate(() => Date.now())
@@ -448,7 +447,7 @@ for (const run of RUNS) {
       const hdDescription = (await hd.getAttribute('aria-description')) ?? ''
       assert(hdDescription.startsWith(uiText(locale, 'generationCommon.composer.sendCost.unknown.token')) && hdDescription.endsWith(sampleAsOf), `board:SampleMode/sample.hd-price：读屏说 token 原因并带价目日期，实际「${hdDescription}」`)
       // 价读入仓快照：样片这一行（480P × 5 秒）发送键印真价；出高清钮这一帧没有价（不印数、不印 0，也没有悬停句）。
-      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits)
+      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits(locale))
       assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
       await expectFont(chip, 'caption', 'board:SampleMode/sample.expiry-chip')
       await expectFont(hd, 'caption', 'board:SampleMode/sample.hd-button')
@@ -756,7 +755,7 @@ for (const run of RUNS) {
       await expect(chip, 'board:SampleMode/sample.expiry-chip：过期').toHaveText(uiText(locale, 'generationCommon.sample.expiry.expired'))
       await expectAbsent(row.locator('[data-sample-make-final]'), { provenBy: makeFinalBefore, message: '过期后没有「出高清」' })
       const redraft = row.locator('[data-sample-redraft]').first()
-      await expect(redraft, 'board:SampleMode/sample.redraft-button').toHaveText(`${uiText(locale, 'generationCommon.sample.redraft')}${sampleCredits}`)
+      await expect(redraft, 'board:SampleMode/sample.redraft-button').toHaveText(`${uiText(locale, 'generationCommon.sample.redraft')}${sampleCredits(locale)}`)
       await expectFont(redraft, 'caption', 'board:SampleMode/sample.redraft-button')
       await screenshotSettled(win, { path: shot('09-expired') })
       fake.expireDraft(ctx.sampleTaskId)

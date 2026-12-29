@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 // 按名字扫「把返回值当结果用」的调用形态：`= NAME(`、`expect(NAME(`、`NAME(...).属性`。新增迁移就把名字加进 MIGRATED。
 const MIGRATED = [
   "inspectWorkspaceSync",
-  "readWorkspaceSyncState",
   "listWorkspaceProjects",
   "listProjects",
   "listAllProjects",

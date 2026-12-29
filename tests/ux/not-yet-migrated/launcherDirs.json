@@ -171,7 +171,6 @@
     "tests/ux/node-composer-placement.walk.mjs",
     "tests/ux/node-timeline-toolbar.walk.mjs",
     "tests/ux/node-toolbar-one-row.walk.mjs",
-    "tests/ux/node-wheel-scroll-not-canvas-zoom.walk.mjs",
     "tests/ux/omni-video-reference-gate.walk.mjs",
     "tests/ux/onboarding-checkmark-honesty.walk.mjs",
     "tests/ux/open-writes-nothing.walk.mjs",

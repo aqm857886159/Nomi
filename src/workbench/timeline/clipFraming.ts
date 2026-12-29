@@ -122,3 +122,44 @@ export function computeFramedRect(
   const y = (frameH - height) / 2 + framing.offsetY * frameH
   return { x, y, width, height }
 }
+
+export type ClipFramingImpact =
+  | { kind: 'bars'; edges: 'top-bottom' | 'left-right' | 'both'; barRatio: number }
+  | { kind: 'crop'; croppedRatio: number }
+
+// 铺满裁掉超过 10% 画面才在回执里点出来（近比例如 480×832 放进 9:16 只裁 2.5%，不算明显裁切）。
+const NOTICEABLE_CROP_RATIO = 0.1
+
+/**
+ * 用唯一的 computeFramedRect 公式判断这一镜在目标画幅里会不会露黑边或明显裁切。
+ * 没传 sourceRatio 且片段本身没记原比例时返回 undefined，不猜。
+ */
+export function clipFramingImpact(
+  clip: FramingSource,
+  aspect: PreviewAspectRatio,
+  sourceRatio = clip.sourceAspectRatio,
+): ClipFramingImpact | undefined {
+  if (clip.type === 'audio' || !sourceRatio || !Number.isFinite(sourceRatio) || sourceRatio <= 0) return undefined
+  const { width, height } = previewRatioOf(aspect)
+  const frameW = width * 120
+  const frameH = height * 120
+  const sourceW = sourceRatio * 1000
+  const sourceH = 1000
+  const rect = computeFramedRect(resolveClipFraming(clip, aspect), frameW, frameH, sourceW, sourceH)
+  if (rect.width <= 0 || rect.height <= 0) return undefined
+  const leftBar = rect.x > 1
+  const rightBar = rect.x + rect.width < frameW - 1
+  const topBar = rect.y > 1
+  const bottomBar = rect.y + rect.height < frameH - 1
+  const visibleW = Math.max(0, Math.min(frameW, rect.x + rect.width) - Math.max(0, rect.x))
+  const visibleH = Math.max(0, Math.min(frameH, rect.y + rect.height) - Math.max(0, rect.y))
+  if (leftBar || rightBar || topBar || bottomBar) {
+    const barRatio = 1 - (visibleW * visibleH) / (frameW * frameH)
+    const tb = topBar || bottomBar
+    const lr = leftBar || rightBar
+    return { kind: 'bars', edges: tb && lr ? 'both' : tb ? 'top-bottom' : 'left-right', barRatio }
+  }
+  const croppedRatio = 1 - (visibleW * visibleH) / (rect.width * rect.height)
+  if (croppedRatio > NOTICEABLE_CROP_RATIO) return { kind: 'crop', croppedRatio }
+  return undefined
+}

@@ -15,9 +15,12 @@ describe('只给我们自己代码用的操作', () => {
   it('模型用得了的照常收下（什么都拒会红）', () => {
     expect(accepts({ kind: 'move', clipId: 'a', startFrame: 10 })).toBe(true)
     expect(accepts({ kind: 'remove', clipIds: ['a', 'b'], ripple: true })).toBe(true)
+    expect(accepts({ kind: 'aspect', aspectRatio: '9:16' })).toBe(true)
   })
 
   it.each<[string, TimelineOperation]>([
+    ['带分镜权限的换画幅', { kind: 'aspect', aspectRatio: '9:16', authority: 'storyboard' }],
+    ['删画幅', { kind: 'aspect-away', aspectRatio: '9:16' }],
     ['复制', { kind: 'duplicate', clipId: 'a' }],
     ['成组平移', { kind: 'shift', clipIds: ['a', 'b'], deltaFrame: 5 }],
     ['静音整轨', { kind: 'mute-track', trackId: 'audioTrack', muted: true }],

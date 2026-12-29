@@ -6,6 +6,7 @@
  */
 import { ipcRenderer, webUtils } from "electron";
 import type { AssetLocalizationEvent } from "../shared/assets/assetLocalizationEvent";
+import type { AutoSaveOutcome, AutoSavePrefs, AutoSaveSettings } from "../shared/contracts/autoSave";
 import { invokeSync, taskEventSubscription } from "./ipcCall";
 import type { ExportJobEvent } from "../export/exportJobManager";
 import { importNativeFileFromPreload } from "../assets/nativeFileBridge";
@@ -36,6 +37,7 @@ export const mediaBridge = {
       getPathForFile: (nativeFile) => webUtils.getPathForFile(nativeFile),
       invoke: (channel, request) => ipcRenderer.invoke(channel, request),
     }),
+    cancelImport: (payload: { requestId: string }) => ipcRenderer.invoke("nomi:assets:cancel-import", { requestId: payload.requestId }),
     copyFiles: (payload: unknown) => ipcRenderer.invoke("nomi:assets:copy-files", payload),
     storageCapacity: (payload: unknown) => ipcRenderer.invoke("nomi:assets:storage-capacity", payload),
     reportVideoCodecs: (payload: unknown) => ipcRenderer.invoke("nomi:assets:report-video-codecs", payload),
@@ -57,11 +59,11 @@ export const mediaBridge = {
       }>,
     // 自动另存（生成完成即调，best-effort）+ 集中设置页读写/选目录。
     autoSave: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:assets:auto-save", payload) as Promise<{ ok: boolean; path?: string }>,
+      ipcRenderer.invoke("nomi:assets:auto-save", payload) as Promise<AutoSaveOutcome>,
     getAutoSavePrefs: () =>
-      ipcRenderer.invoke("nomi:settings:auto-save-get") as Promise<{ enabled: boolean; dir: string }>,
-    setAutoSavePrefs: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:settings:auto-save-set", payload) as Promise<{ enabled: boolean; dir: string }>,
+      ipcRenderer.invoke("nomi:settings:auto-save-get") as Promise<AutoSaveSettings>,
+    setAutoSavePrefs: (payload: AutoSavePrefs) =>
+      ipcRenderer.invoke("nomi:settings:auto-save-set", payload) as Promise<AutoSaveSettings>,
     pickSaveDir: () => ipcRenderer.invoke("nomi:settings:pick-dir") as Promise<{ dir: string }>,
   },
   browser: {
@@ -175,6 +177,12 @@ export const mediaBridge = {
       ipcRenderer.invoke("nomi:video:deconstruct", payload) as Promise<unknown>,
     cancelDeconstruct: (payload: unknown) =>
       ipcRenderer.invoke("nomi:video:deconstruct-cancel", payload) as Promise<{ ok: boolean }>,
+    listen: (payload: Record<string, unknown>) => ipcRenderer.invoke("nomi:video:listen", payload) as Promise<unknown>,
+    onListenProgress: (callback: (event: unknown) => void) => {
+      const listener = (_event: unknown, payload: unknown) => callback(payload);
+      ipcRenderer.on("nomi:video:listen-progress", listener);
+      return () => { ipcRenderer.removeListener("nomi:video:listen-progress", listener); };
+    },
   },
   screenshot: {
     get: () => ipcRenderer.invoke("nomi:screenshot:get") as Promise<unknown>,

@@ -27,6 +27,26 @@
       "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
     },
     {
+      "path": "electron/projects/timelineVersions.ts",
+      "reason": "片子的历史版本：时间轴存盘那一份按「剪完一段」另留一个文件，编号和一行里写什么是 Nomi 独有。原子写归 atomically，压缩归系统自带的 zlib，核对归 zod。"
+    },
+    {
+      "path": "electron/shared/contracts/timelineVersions.ts",
+      "reason": "片子的历史版本：一行里写什么（谁、几点、动了什么、多长），Nomi 独有。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/timelineVersion*",
+      "reason": "片子的历史版本：助手一轮、创作者停手什么时候算剪完一段，以及一版叫什么名字，Nomi 独有。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/versionFacts.ts",
+      "reason": "片子的历史版本：两版之间按镜、字幕、声音、转场说差在哪；改动名单用现成的 timelineChanges。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/goBackToCut.ts",
+      "reason": "片子的历史版本：回到那一版时哪些跟着退、哪些留在原处，和撤销一个分法。"
+    },
+    {
       "path": "electron/shared/projectNaming.ts",
       "reason": "项目命名：空白项目重名编号、剧本标题与手动改名归属"
     },
@@ -253,10 +273,6 @@
     {
       "path": "electron/shared/visualAnchorKind.ts",
       "reason": "视觉锚判定：角色 / 场景 / 道具谁算「要定妆的锚」——主进程与渲染层共用的唯一一份，按镜头花钱前的冻结门判据，Nomi 独有"
-    },
-    {
-      "path": "electron/capabilityCore/anchor*",
-      "reason": "锚点圣经：分镜一致性的领域模型"
     },
     {
       "path": "electron/capabilityCore/document*",
@@ -987,6 +1003,10 @@
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
     {
+      "path": "electron/shared/storyboard/shotFields.ts",
+      "reason": "一镜有哪些内容、外部助手能写哪几格、换模型和加一镜时怎么跟，是分镜这件事自己的规矩；校验和类型交给 zod 与 TypeScript。"
+    },
+    {
       "path": "electron/shared/storyboard/storyboardPlan.ts",
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
@@ -1025,6 +1045,18 @@
     {
       "path": "electron/shared/canvas/externalCanvasWrite.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/anchorBible.ts",
+      "reason": "锚点圣经：分镜一致性的领域模型"
+    },
+    {
+      "path": "electron/shared/canvas/aspectExplicit.ts",
+      "reason": "节点上「比例是明确选过的」标记"
+    },
+    {
+      "path": "electron/shared/canvas/plannedNodeMeta.ts",
+      "reason": "建镜头卡时把模型、档位、方式、参数落成节点那一份"
     },
     {
       "path": "electron/shared/canvas/approvedRequest.ts",
@@ -1101,6 +1133,14 @@
     {
       "path": "electron/shared/contracts/projectLocation*",
       "reason": "项目位置被拒的跨进程身份：位置在 Nomi 自己的目录里（安装目录 / 应用数据与设置根 / 系统临时目录）、打开的是另一个还在的项目文件夹的副本（带原项目名与原文件夹）——主进程各入口拒绝、渲染层项目库报错文案共读，项目目录生命周期的领域语义（「项目在哪」收敛单，2026-10-29）；放中立契约层与 projectDeleteIntent 同理：IPC 只带回错误信息文本，两边要认同一个名字；通用的 invoke 失败读法仍只有 contracts/ipcInvokeFailure 一份"
+    },
+    {
+      "path": "electron/shared/contracts/projectSave.ts",
+      "reason": "项目保存：用既有 Zod 和 ProjectBinding 分开正文、视角、改名及跨窗摘要通知"
+    },
+    {
+      "path": "electron/shared/contracts/autoSave.ts",
+      "reason": "自动另存这一项设置的内容：开没开、存到哪、那个文件夹还在不在；设置页、生成收尾和主进程读同一份"
     },
     {
       "path": "electron/shared/contracts/productionRunTypes*",
@@ -1991,6 +2031,10 @@
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
     {
+      "path": "electron/shared/localSpeech/listenResult.ts",
+      "reason": "听一份素材的回话长什么样：助手读稿和剪辑页自动字幕认同一份"
+    },
+    {
       "path": "electron/video/transcriptListening.ts",
       "reason": "素材听写的编排：读没听过的素材时起一次本机转写、报还要多久、缺文件先问创作者；识别引擎是 whisper.cpp，结果只落在 transcriptCache"
     },
@@ -2055,6 +2099,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceEmbeddedImages.ts",
+      "reason": "项目保存时把生成回执中的内嵌图对回本项目的任务、素材号和原件。复用资产通道的内容校验、项目路径核验和清单事务，只有回执归属与项目内路径选择是 Nomi 的规则。"
+    },
+    {
       "path": "electron/workspace/workspaceIpc.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
@@ -2083,8 +2131,40 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceRegistryFile.ts",
+      "reason": "本机项目位置表的行格式与保全。完整表和残表用同一个校验口，恢复前独占留存用户的原字节。"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistryOrigins.ts",
+      "reason": "按项目身份、原生目录和已确认正本判断同级改名。区别首见原件、已移除项目、移动与复制，不能误接同名副本。"
+    },
+    {
+      "path": "electron/workspace/workspaceProjectSummary.ts",
+      "reason": "项目库从登记和工作区清单构造卡片，区分断开的盘、越界元数据和只可预览的还原件。"
+    },
+    {
+      "path": "electron/workspace/workspaceProjectWrite.ts",
+      "reason": "项目工作区：同一清单事务内核对改名依据、正文修订与撤销凭据，复用现有登记与备份"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistryLock.ts",
+      "reason": "项目位置表沿用旧版占位路径。复用共享进程租约，排他发布可识别的本机登记标记，核对同一文件后才回收，不抢旧版空锁。"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "reason": "项目库找回与仅加入项目库的准入。联合核对原登记、默认位置、另选目录、移除标记和主备项目身份，不能用扫描副本替代离线原件，也不据此确认外改。"
+    },
+    {
       "path": "electron/workspace/workspaceRepository.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
+    },
+    {
+      "path": "electron/workspace/workspaceTimelineAspects.ts",
+      "reason": "旧版回存工程时保留多画幅逐镜取景，按同一工程同一片段和素材恢复"
+    },
+    {
+      "path": "electron/workspace/workspaceTrashReceipt.ts",
+      "reason": "原位置项目移入回收站后保留机器内短期凭据，只在位置表锁内更新，恢复不能凭此重绑项目。"
     },
     {
       "path": "electron/workspace/workspaceTypes.ts",
@@ -2207,6 +2287,10 @@
       "reason": "首次使用引导与演示素材"
     },
     {
+      "path": "electron/localSpeech/localSpeechEngine.ts",
+      "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
+    },
+    {
       "path": "electron/localSpeech/localSpeechErrors.ts",
       "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
     },
@@ -2224,6 +2308,10 @@
     },
     {
       "path": "electron/localSpeech/localSpeechServer.ts",
+      "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
+    },
+    {
+      "path": "electron/localSpeech/localSpeechSound.ts",
       "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
     },
     {
@@ -2269,6 +2357,10 @@
     {
       "path": "electron/settings/agentApprovalPolicy*",
       "reason": "Agent 审批档位设置"
+    },
+    {
+      "path": "electron/settings/agentTidySettings*",
+      "reason": "创作者选的「装到多少自动整理」"
     },
     {
       "path": "electron/settings/generationModelDefaults*",
@@ -2375,6 +2467,18 @@
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
     },
     {
+      "path": "src/workbench/ai/pointer/StoryboardPointer.tsx",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/ai/pointer/revealStoryboardFromChat.ts",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/ai/followStoryboardWriting.ts",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
+    },
+    {
       "path": "src/workbench/ai/v4/agentPanelSpendCard*",
       "reason": "付费卡的领域投影（D2）：出价 × 那几镜节点的事实 → 标题、一行只读摘要、主按钮、说明行"
     },
@@ -2431,6 +2535,10 @@
       "reason": "介入卡的外壳：统一槽位的边框与动作区"
     },
     {
+      "path": "src/workbench/ai/v4/AttachmentFace.tsx",
+      "reason": "附件认人的那一格：图片、视频、声音放自己的小图，文档放文件图标"
+    },
+    {
       "path": "src/workbench/ai/v4/AgentPanelV4Cards*",
       "reason": "面板里的领域卡片：任务卡、候选卡"
     },
@@ -2448,7 +2556,7 @@
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4ModelTrigger*",
-      "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略只用 CSS 现成的 text-overflow，不自写测量"
+      "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略用 CSS 现成的 text-overflow；只量一件事：全名放不放得下"
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4ModelPopover*",
@@ -2456,7 +2564,7 @@
     },
     {
       "path": "src/workbench/ai/v4/agentPanelV4ModelLabel*",
-      "reason": "模型钮上那串字的领域规则：目录标签去供应商后缀、按家族名 / 版本型号拆（同一家族靠后半截分彼此）、档位可见判定与档名整键"
+      "reason": "模型钮上那串字的领域规则：目录标签去供应商后缀、放不下全名时去掉家族名、档位可见判定与档名整键"
     },
     {
       "path": "src/workbench/ai/v4/agentPanelV4ToolOutput*",
@@ -2742,10 +2850,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/anchoredPlacement.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/artifact/ArtifactBody.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -2763,10 +2867,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/artifact/rasterizeArtifactToReferenceAsset.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
-      "path": "src/workbench/generationCanvas/nodes/aspectExplicit.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -3643,7 +3743,7 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/floatingToolbarClamp.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
+      "reason": "React Flow useViewport 60fps 反向缩放节点浮条必须在 useLayoutEffect 同步收敛不动点，防首帧越界闪烁与下拉菜单锚点快照错位（@floating-ui/dom computePosition 异步签名无法同步落位）"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/flowNodeRenderGate.ts",
@@ -3926,6 +4026,10 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/videoToolbarModel.ts",
+      "reason": "视频卡片工具栏、子菜单和播放器的动作标识。"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/videoAspectSeed.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -3948,10 +4052,6 @@
     {
       "path": "src/workbench/generationCanvas/nodes/whiteboard/whiteboard*",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
-      "path": "src/workbench/generationCanvas/model/anchorBibleKeys.ts",
-      "reason": "画布节点与连线的领域模型"
     },
     {
       "path": "src/workbench/generationCanvas/model/artifactMeta.ts",
@@ -3996,6 +4096,10 @@
     {
       "path": "src/workbench/generationCanvas/model/group*",
       "reason": "画布节点与连线的领域模型"
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/localImportState.ts",
+      "reason": "画布本机导入的尝试归属与失败状态。按本次导入和项目寿命收口重开、重选与撤销。"
     },
     {
       "path": "src/workbench/generationCanvas/model/localProcessingPhase.ts",
@@ -4124,6 +4228,10 @@
     {
       "path": "src/workbench/generationCanvas/runner/audioActions.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/autoSaveGenerated.ts",
+      "reason": "生成好的图和视频往用户选的文件夹里再放一份，没放成就说出来——画布生成的收尾语义"
     },
     {
       "path": "src/workbench/generationCanvas/runner/approvedCanvasRequest.ts",
@@ -4255,6 +4363,30 @@
     },
     {
       "path": "src/workbench/generationCanvas/runner/textGenerationDocument.ts",
+      "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
+      "path": "src/workbench/generationCanvas/regionEdit/regionEdit*",
+      "reason": "「改一块」：哪几个模型能局部改、圈图按各家官方要求画、改好的一版落进哪张卡，都是 Nomi 的模型档案与版本语义；取景框接裁剪那个，发送与确认接画布单张那条路（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/regionEdit/RegionEdit*",
+      "reason": "「改一块」：哪几个模型能局部改、圈图按各家官方要求画、改好的一版落进哪张卡，都是 Nomi 的模型档案与版本语义；取景框接裁剪那个，发送与确认接画布单张那条路（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/ai/v4/RegionEditAskBody.tsx",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "electron/agentLane/laneAreaEdit.ts",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/areaEdit.ts",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationNodeReadiness.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
@@ -4454,10 +4586,6 @@
       "reason": "Agent 对画布的读写落地"
     },
     {
-      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
-      "reason": "Agent 对画布的读写落地"
-    },
-    {
       "path": "src/workbench/generationCanvas/agent/proposal*",
       "reason": "Agent 对画布的读写落地"
     },
@@ -4572,6 +4700,22 @@
     {
       "path": "src/workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx",
       "reason": "画布上的业务组件：批量计划、到达提示等"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/applyCanvasExample.ts",
+      "reason": "用户点画布示例后的单次画布编辑，复用既有节点工厂、连线校验与撤销。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/canvasExampleAssets.ts",
+      "reason": "将样片导入当前项目，按画布连接、导演台和剪辑卡的输入契约备料。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "reason": "空画布六个工作样例，交互由共用 StarterCards、文件导入和节点工具栏承载。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/canvasExamplesModel.ts",
+      "reason": "画布新增意图、改图动作和视频工具到六个样例的穷举归属。"
     },
     {
       "path": "src/workbench/generationCanvas/components/CanvasEmptyState.tsx",
@@ -5026,12 +5170,48 @@
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
     },
     {
+      "path": "src/workbench/timeline/autoCaptions.ts",
+      "reason": "剪辑页点一下自动字幕：按时间轴现在的样子一份一份听、报听到哪了、随时能停、听完一次上齐；听写走 transcriptListening，落字走时间轴内核"
+    },
+    {
+      "path": "src/workbench/timeline/spokenCaptions.ts",
+      "reason": "把素材里说的话对到成片时间轴的哪一镜哪一帧、分成一行一条、跳过已经有字幕的地方；分词用系统自带的 Intl.Segmenter，镜头与时间轴的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/preview/AutoCaptions.tsx",
+      "reason": "自动字幕的那一下和听到哪了的提示条，和 autoCaptions 同一件事的界面，按钮用设计系统的"
+    },
+    {
       "path": "src/workbench/timeline/clipState.ts",
       "reason": "时间轴上这一镜怎么了（正在生成、没生成出来、文件不在了、还没有画面）：镜头与生成结果的对应关系是 Nomi 独有"
     },
     {
       "path": "src/workbench/timeline/TimelineEmpty.tsx",
       "reason": "时间轴一段都没有时：数出已经出片的镜头，一颗按钮按分镜顺序排进来；一个都没有就带去生成。镜头与分镜顺序是 Nomi 独有，和 arrangeableShots 同一件事的界面"
+    },
+    {
+      "path": "src/workbench/timeline/timelineLanding.ts",
+      "reason": "手里这一段松手会落在第几行、第几秒、让开谁：直接拿内核那条规则先算一遍画出来，松手就是那个结果；行的先后（上面盖住下面）和落点规则是 Nomi 时间轴独有"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineNewRow.tsx",
+      "reason": "松手会多一行时亮出的那一条，说清是盖在上面还是垫在下面；只画 timelineLanding 算出来的结果"
+    },
+    {
+      "path": "src/workbench/timeline/editingFileLanding.ts",
+      "reason": "把本批项目素材回执按文件顺序交给同一次时间轴放置。松手时的剪辑、项目与版本不再匹配就只保留已入库素材。"
+    },
+    {
+      "path": "src/workbench/timeline/timelineDropIn.ts",
+      "reason": "素材格、镜头格、画布卡片和电脑里的文件拿到时间轴上会落在哪：把来源认成镜头或素材，再问同一份落点规则"
+    },
+    {
+      "path": "src/workbench/timeline/timelineEdgeScroll.ts",
+      "reason": "拿着片段靠近时间轴边上自动滚：滚的是按帧排的这一条，滚一下就得按新位置重算落在第几帧"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineAddMenu.tsx",
+      "reason": "时间轴左上角「＋」：点画面或声音，左边素材库只列那一种；菜单本身是设计组件"
     },
     {
       "path": "src/workbench/timeline/TimelineShotGap.tsx",
@@ -5182,6 +5362,22 @@
       "reason": "角色卡的小图只取脸，创作者靠脸认人。找脸用 Chromium 自带的 FaceDetector（Mac 走 Vision，Windows 走系统找脸），不自写识别；这里只写定妆图里几张脸取哪一张、四周留多少"
     },
     {
+      "path": "src/workbench/assets/EditingDropZone.tsx",
+      "reason": "剪辑镜头栏、素材抽屉和预览区共用当前项目的导入批次，排除片库与时间轴的内部拖动。"
+    },
+    {
+      "path": "src/workbench/assets/ImportBatchFeedback.tsx",
+      "reason": "同一剪辑项目的导入回执，呈现入库进度、取消和按原目录区分的未收项。"
+    },
+    {
+      "path": "src/workbench/assets/ImportFileLabel.tsx",
+      "reason": "剪辑素材格与入库进度共用素材标题、镜头版本及实测时长。"
+    },
+    {
+      "path": "src/workbench/assets/confirmEditingCopy.ts",
+      "reason": "按项目容量预检后的原件总量确认剪辑素材拷贝。"
+    },
+    {
       "path": "src/workbench/assets/importAudioToLibrary.ts",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },
@@ -5258,6 +5454,10 @@
       "reason": "项目库与工作流库界面"
     },
     {
+      "path": "src/workbench/library/useProjectSyncActions.ts",
+      "reason": "项目卡与外部改动共用打开意图，打开独立同步副本不代表确认原件的新版本。"
+    },
+    {
       "path": "src/workbench/library/workflowLibrary.ts",
       "reason": "项目库与工作流库界面"
     },
@@ -5324,6 +5524,10 @@
     {
       "path": "src/workbench/project/projectRecordSchema.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/projectRename.ts",
+      "reason": "项目改名：只合并同一实例的回执，预览沿用 Web Crypto 校验本次改名后的记录"
     },
     {
       "path": "src/workbench/project/projectRepository.ts",
@@ -5458,6 +5662,10 @@
       "reason": "任务中心：制作与生成任务的总览"
     },
     {
+      "path": "src/workbench/project/workspaceConflictCopies.ts",
+      "reason": "项目保存提醒只认主进程交付的副本标识，按标识另开独立项目，保留原件和项目库中的找回入口。"
+    },
+    {
       "path": "src/workbench/promptLibrary/PromptCard.tsx",
       "reason": "提示词库界面：用户沉淀的提示词与模板的使用面"
     },
@@ -5527,6 +5735,10 @@
     },
     {
       "path": "src/workbench/settings/AttentionSoundSection.tsx",
+      "reason": "设置页的各分区界面"
+    },
+    {
+      "path": "src/workbench/settings/AutoSaveSection.tsx",
       "reason": "设置页的各分区界面"
     },
     {
@@ -6910,6 +7122,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "Nomi 设计实验室的用量圈样板图，开发态专用"
+    },
+    {
       "path": "src/devlab/designLab/vendorOrder/states/01-picker.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -7302,6 +7518,54 @@
   ],
   "entries": [
     {
+      "id": "rename-open-project",
+      "capability": "从顶栏和项目库修改名称，保留这次打开时的标题与目录依据，冲突后可继续改，撤销仅作用于刚改的名字",
+      "status": "justified",
+      "paths": [
+        "src/workbench/project/useProjectRenameInput.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "用 React 引用保留编辑起点，让按键和失焦共用同一份编辑快照",
+          "source": "https://react.dev/reference/react/useRef"
+        },
+        {
+          "name": "沿用工作台现有的撤销提示与超时策略",
+          "source": "src/utils/showUndoToast.ts"
+        },
+        {
+          "name": "复用项目身份与改名回执的比对，不在输入框读写项目",
+          "source": "src/workbench/project/projectRename.ts"
+        }
+      ],
+      "whyNotIntegrated": "React 负责输入与事件，现有撤销提示负责计时。两处改名仍要按项目身份、打开代次和保存回执，决定一次晚到的改名或撤销是否还对应当前项目。",
+      "revisitWhen": "项目命令层直接提供带本次打开身份的编辑和撤销操作时，把此处判断交给该层。"
+    },
+    {
+      "id": "library-original-and-conflict-copy",
+      "capability": "项目库同步提示在打开原件、打开冲突副本和重新检查之间传递当前点击意图",
+      "status": "justified",
+      "paths": [
+        "src/workbench/library/useProjectSyncActions.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React useRef 与 useCallback，已用来保留最近一次操作并接入组件生命周期",
+          "source": "https://react.dev/reference/react/useRef"
+        },
+        {
+          "name": "沿用项目库缓存的批量核查结果，后台检查不能代用户采纳外部版本",
+          "source": "src/workbench/library/projectSyncInspectStore.ts"
+        },
+        {
+          "name": "直接复用已验证的副本入口，打开副本不写回原件内容",
+          "source": "src/workbench/project/workspaceConflictCopies.ts"
+        }
+      ],
+      "whyNotIntegrated": "通用 Hook 管理引用和回调，项目库必须区分只看冲突副本与明确采纳原件的外部修改。同一页面的过期检查不能接管更新的点击。",
+      "revisitWhen": "项目库统一开放原件和副本的主进程意图接口且返回可校验的点击标识时移除此层。"
+    },
+    {
       "id": "expected-error-boundary",
       "capability": "跨进程预期异常显式忽略边界（纯 Node / Web Worker / 流取消与清理控制流）：与生产静默空 catch ESLint 门岗配套的 0 依赖中性辅助函数",
       "status": "justified",
@@ -7576,12 +7840,14 @@
     },
     {
       "id": "lane-session-io",
-      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 0600 权限、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
+      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 POSIX 0600 和 Windows 访问名单、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
+        "electron/agentLane/laneOpeningWords.mts",
         "electron/agentLane/laneSessionV4Migration.mts",
         "electron/agentLane/laneFileSystem.mts",
+        "electron/agentLane/laneWindowsAcl.mts",
         "electron/agentLane/laneHistory.mts",
         "electron/agentLane/laneHistoryPage.mts",
         "electron/agentLane/laneOriginalInput.mts",
@@ -7593,6 +7859,10 @@
       ],
       "alternativesChecked": [
         {
+          "name": "Windows PowerShell 5.1 与 .NET Framework 的 Directory.CreateDirectory(path, DirectorySecurity)（在用）",
+          "source": "https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.createdirectory?view=netframework-4.8.1"
+        },
+        {
           "name": "pi 1.7.0 的 SessionManager v3 / buildSessionProjection / appendContextEdit（在用）",
           "source": "electron/agentLane/laneSession.mts:13"
         },
@@ -7601,8 +7871,8 @@
           "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
         }
       ],
-      "whyNotIntegrated": "适配层，不是第二份持久化：会话里是用户的原稿正文，所以文件 0600 / 目录 0700 由我们收紧（领域约束：隐私承诺），且老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
-      "revisitWhen": "pi 的 SessionManager 默认写 0600 文件权限且存量 v4 迁移窗口结束时"
+      "whyNotIntegrated": "会话包含用户原稿。pi 不负责项目目录的访问名单。POSIX 文件用 0600、目录用 0700，Windows 通过系统接口把访问权限限于当前用户和系统，在写入或替换前复核。老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
+      "revisitWhen": "pi 能直接保证 POSIX 权限与 Windows 目录和文件的访问名单，且存量 v4 迁移窗口结束时"
     },
     {
       "id": "lane-workspace",
@@ -7726,10 +7996,13 @@
     },
     {
       "id": "lane-context-config",
-      "capability": "压缩设置换算与摘要指令、按体积挑哪几张旧图去掉、模型 provider 装配、桌面领域端口的适配",
+      "capability": "这段对话占了多少的量法、什么时候整理和提前写要点、摘要指令、清旧读数和旧图、创作者改要点、模型 provider 装配、桌面领域端口的适配",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneContextBudget.mts",
+        "electron/agentLane/laneContextMeter.mts",
+        "electron/agentLane/laneTidying.mts",
+        "electron/agentLane/laneSummaryEdits.mts",
         "electron/agentLane/laneModelContext.ts",
         "electron/agentLane/laneModelProvider.mts",
         "electron/agentLane/laneModelCost.mts",
@@ -7741,8 +8014,12 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的 AgentSession 自动 / 手动整理与 CompactionSettings（在用：到线、切点、留尾巴、写进对话文件都是它的，我们只给几个数和摘要指令）",
-          "source": "electron/agentLane/laneContextBudget.mts:1"
+          "name": "pi 的 AgentSession 自动 / 手动整理与 CompactionSettings（在用：切点、留尾巴、写进对话文件都是它的；它每次要决定时来问，我们只答「到没到线、留多少」）",
+          "source": "electron/agentLane/laneTidying.mts:1"
+        },
+        {
+          "name": "pi 的 estimateTokens（没用：4 个字母算一个 token，中文少算到四分之一，32K 和 128K 窗口都会发出装不下的请求）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js:201"
         },
         {
           "name": "pi 的 createProvider / ModelCost / calculateCost（在用）",
@@ -7753,8 +8030,8 @@
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/settings.md:30"
         }
       ],
-      "whyNotIntegrated": "都是配置与适配：压缩摘要提示词要保留节点 id、modelKey / modeId（pi 的六节摘要为写代码调）；provider 装配把目录单价换成 pi 的 ModelCost；桌面端口把领域事实（默认生成模型、附件声明、任务状态）交给 lane。",
-      "revisitWhen": "pi 的压缩提示词可按领域注入字段，或提供附件 / 默认模型的宿主原语时；pi 自己按 maxRequestBytes 去旧图时，删掉 dropOldestPictures"
+      "whyNotIntegrated": "pi 没有的才写：中文准的量法；快到线先清旧读数、后台先写好要点（pi 到线才写，创作者干等）；换上时把片子现状从项目重读一遍；创作者改要点。其余是配置与适配：压缩摘要提示词要保留节点 id、modelKey / modeId（pi 的六节摘要为写代码调）；provider 装配把目录单价换成 pi 的 ModelCost；桌面端口把领域事实（默认生成模型、附件声明、任务状态）交给 lane。",
+      "revisitWhen": "pi 的压缩提示词可按领域注入字段，或提供附件 / 默认模型的宿主原语时；pi 自己按 maxRequestBytes 去旧图时，删掉 dropOldestPictures；pi 能提前在后台写摘要、或估 token 认得中文时，删掉 laneTidying.mts / laneContextMeter.mts 里对应那段"
     },
     {
       "id": "telemetry-pipeline",
@@ -8358,6 +8635,30 @@
       "revisitWhen": "Agent 面板有了统一的「宿主提示」槽或统一的上下文标签时，把这两样并进去；或 3D-BOX 开关到期（2026-11-15）随开关一起复查"
     },
     {
+      "id": "canvas-local-file-picker",
+      "capability": "画布工具栏、空场试样共用多选，导入中断的原卡只重选一份。文件类型按画布导入策略提示。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/components/useLocalFilePicker.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用原生文件输入，按画布策略设置 accept，选择后清空值以便重选同一文件",
+          "source": "electron/shared/contracts/mediaImportPolicy.ts:229"
+        },
+        {
+          "name": "Mantine FileButton 给子元素提供点击入口和重置，现有附件按钮选用的是助手或分镜的媒体范围",
+          "source": "src/workbench/assets/AssetReferenceButton.tsx:26"
+        },
+        {
+          "name": "Mantine useFileDialog 在 body 创建文件输入，打开时绑定一次 change 回调",
+          "source": "https://github.com/mantinedev/mantine/blob/8.3.18/packages/@mantine/hooks/src/use-file-dialog/use-file-dialog.ts#L102-L129"
+        }
+      ],
+      "whyNotIntegrated": "画布试样和工具栏分开渲染，却要打开同一个多选框。单选框只随可重选的原卡挂载，返回文件时要用当前卡核对选择前的卡和项目。FileButton 只向子元素提供打开动作，useFileDialog 脱离卡片且保留打开时的回调。沿用原生输入，取消不导入，是否接收由画布导入流程判断。",
+      "revisitWhen": "已有文件组件能在工具栏与试样间共享打开动作，并在原卡内按需挂载、用最新卡片处理选择时，改用该组件。"
+    },
+    {
       "id": "canvas-group-toolbar-actions",
       "capability": "画布编组工具条的领域动作装配：把当前组的生成、时间轴、排列、颜色、解组与下载接到各自已有 owner",
       "status": "justified",
@@ -8620,11 +8921,37 @@
       "revisitWhen": "use-gesture（或 dnd-kit）提供区分 release / cancel 并覆盖 blur、lostpointercapture、Esc 的会话原语时；或预览区 OverlaySelectionBox / TimelinePreview 的拖动也迁入同一会话、需要把它抽成通用手势层时"
     },
     {
-      "id": "spend-card-host-hook",
-      "capability": "Agent 面板付费卡的接线 hook（D2 SpendCardQ1）：出价（对话投影推来）× 那几镜节点的现读事实 → 卡的投影；主按钮那一下（交给画布 / 定位到节点）与「取消 / 先不发了」各自的在飞标记；按过「生成」的那几镜（卡关时闪）",
+      "id": "agent-receipt-undo-hint",
+      "capability": "Agent 写入回执的撤销提示。完整对话和剪辑属性中的最近一问一答共用提示，只在当前对话点过的那次工具操作上显示。",
       "status": "justified",
       "paths": [
-        "src/workbench/ai/v4/useAgentPanelSpendCard.ts"
+        "src/workbench/ai/v4/useReceiptUndo.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用 React Context 传递本次点击。V4ReceiptUndoScope 在会话变化或回执失效后清空请求。",
+          "source": "src/workbench/ai/v4/AgentPanelV4ReceiptExchange.tsx"
+        },
+        {
+          "name": "复用回执已有的 toolCallId 和 undoHint。撤销执行仍由原有入口核对宿主批准记录。",
+          "source": "src/workbench/ai/lane/laneReceiptUndo.ts"
+        },
+        {
+          "name": "常驻面板提供工作区、通道和线程组成的会话身份，两个视图都沿用它。",
+          "source": "src/workbench/ai/ProjectAgentResidentShell.tsx"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：同一个会话在完整对话和剪辑属性之间切换时，只有点过的那张写入回执可以展示手改后的撤销提示。通用上下文负责传值，由回执上的工具调用编号和当前提示决定显示内容。这里不保存撤销权限或项目快照。",
+      "revisitWhen": "完整对话与剪辑属性共用同一个回执操作组件时，把提示读取和点击处理并入该组件。"
+    },
+    {
+      "id": "spend-card-host-hook",
+      "capability": "Agent 面板付费卡的接线 hook（D2 SpendCardQ1）：出价（对话投影推来）× 那几镜节点的现读事实 → 卡的投影；主按钮那一下（交给画布 / 定位到节点）与「取消 / 先不发了」各自的在飞标记；按过「生成」的那几镜（卡关时闪）。「改一块」的两个接线 hook 同一类：图上写字框和对话栏那一格读同一份框、话、模型、约价（useRegionEditOffer），两边的「生成」是同一下（useRegionEditAskSlot）",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
+        "src/workbench/ai/v4/useRegionEditAskSlot.tsx",
+        "src/workbench/generationCanvas/regionEdit/useRegionEditOffer.ts"
       ],
       "alternativesChecked": [
         {
@@ -8865,6 +9192,48 @@
       "revisitWhen": "画板文档尺寸不再跟着画框走（例如画框只做视图缩放、尺寸只由比例和尺寸框决定），或节点外壳把「拖把手结束」交给节点自己处理时，删掉这份判定，改在拖完那一下提交。"
     },
     {
+      "id": "agent-canvas-reference-version",
+      "capability": "助手引用画布结果时，区分本次选择的版本与消息实际发出的版本",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/resident/sentCanvasMedia.ts",
+        "src/workbench/ai/v4/CanvasSelectionChips.tsx",
+        "src/workbench/generationCanvas/agent/canvasVersionFocus.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用节点结果历史的稳定版本号和媒体列表",
+          "source": "src/workbench/generationCanvas/model/nodeResultLifecycle.ts"
+        },
+        {
+          "name": "复用 V4Chip 的版本、封面与删除标记",
+          "source": "src/workbench/ai/v4/agentPanelV4Types.ts"
+        }
+      ],
+      "whyNotIntegrated": "显式选版只在当前项目的这次选区内有效，不改主图。已发引用按原卡、结果编号和版本号找封面，不能拿后来选中的主图顶替。折叠只影响显示，发送和移除仍按完整选区。订阅与比较复用 Zustand。",
+      "revisitWhen": "画布引用接口能同时提供随选区失效的选版和按已发结果回查的封面时，收回这层接线。"
+    },
+    {
+      "id": "storyboard-present-edits",
+      "capability": "分镜改写后核对原镜头主卡，确定本轮哪些镜头可重新报价",
+      "status": "justified",
+      "paths": [
+        "src/workbench/capability/storyboardPresentEdits.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用分镜编辑回执中实际写到主卡的字段",
+          "source": "src/workbench/creation/storyboard/agentStoryboardDesign.ts"
+        },
+        {
+          "name": "复用唯一镜头节点查找与报价目标身份",
+          "source": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts"
+        }
+      ],
+      "whyNotIntegrated": "文稿已保存不代表已有结果的主卡已同步。只有本项目、本会话、本轮点名且写入原卡的改动可供重新报价一次，报价时还要核对目标与输入。缓存复用 BoundedCache。",
+      "revisitWhen": "分镜写入回执能直接为同轮报价提供可复核、一次消费的原卡改动时，移除单独记录。"
+    },
+    {
       "id": "agent-inline-reference-admission",
       "capability": "常驻 Agent 的句中媒体引用：把共享 PromptEditor 的原件缩略图与现有项目附件准入、会话寿命和 canonical claim 对齐",
       "status": "justified",
@@ -8890,7 +9259,7 @@
     },
     {
       "id": "mcp-client-usage-status",
-      "capability": "AI 助手连接卡的「谁在用 Nomi」：主进程内存里按助手记工具调用与握手（账本）、把变化推给设置卡、卡上的订阅读取，以及工具展示名（中英）",
+      "capability": "记录 MCP 助手在 Nomi 的握手与工具调用，向设置页推送使用情况和工具显示名，在同一设置窗口用管理页验证结果和当前配置筛选可接手模型任务的助手",
       "status": "justified",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
@@ -8898,6 +9267,8 @@
         "electron/capabilityCore/mcpUsageIpc.ts",
         "electron/shared/mcpToolDisplayTitles.ts",
         "src/ui/onboarding/useMcpUsage.ts",
+        "src/ui/onboarding/assistantConnectionContext.ts",
+        "src/ui/onboarding/useConnectedModelAssistants.ts",
         "src/devlab/designLab/hostConfig/useLabLocale.ts"
       ],
       "alternativesChecked": [
@@ -8912,10 +9283,22 @@
         {
           "name": "相对时间（刚刚 / N 小时前）：平台自带 Intl.RelativeTimeFormat，已直接使用，没有自写格式化",
           "source": "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat"
+        },
+        {
+          "name": "沿用 useMcpUsage 的首读与订阅。使用记录没有配置版本或管理页验证失败的结论。",
+          "source": "src/ui/onboarding/useMcpUsage.ts:10"
+        },
+        {
+          "name": "沿用 React Context 在同一设置窗口共享管理页验证结果。模型页保持挂载，切换页签时不再握手。",
+          "source": "src/workbench/settings/SettingsDialog.tsx:98"
+        },
+        {
+          "name": "实连只由 ConnectAssistantCard 发起。模型页复用结果，不向助手发验证请求。",
+          "source": "src/ui/onboarding/ConnectAssistantCard.tsx:202"
         }
       ],
-      "whyNotIntegrated": "领域约束：「这个助手这次运行里用了哪个 Nomi 工具、几次、还有几个没跑完」是 Nomi 工具面的事实，只有 Nomi 的工具目录与回环 RPC 边界知道；通用的部分（推送、相对时间、协议）都已接现成能力，自写的只剩一本几十行的账与一张展示名表。",
-      "revisitWhen": "MCP SDK 提供跨传输的会话 / 调用观测钩子，或要把使用情况持久化成审计账时（审计走收据，不走这本账）"
+      "whyNotIntegrated": "只有 Nomi 的工具目录与回环 RPC 边界知道每次工具调用归属。助手能否接手还取决于本次设置窗口的验证结果、受管配置是否更换，以及最近握手是否晚于更换时间。协议、事件、订阅和窗口内传值使用现成实现。",
+      "revisitWhen": "主进程提供同时绑定客户端、配置版本和最近有效握手的可用性投影时，移除渲染层的配置变化记录和跨页验证结果传递。SDK 支持跨传输统计或需要持久化审计时复查内存账本。"
     },
     {
       "id": "modal-input-layer",
@@ -8944,6 +9327,31 @@
       ],
       "whyNotIntegrated": "领域约束：工作区面（画布、时间轴、列表、预览）的全局快捷键要按「谁盖住了谁」让路，灯箱只盖画布那一格、旁边时间轴还能用，现成的浮层库只有整窗和焦点两种概念；约 30 行，不加依赖。",
       "revisitWhen": "浮层统一换到一个公开了「当前开着的层」读接口、且能表达局部覆盖的库时，删除本文件"
+    },
+    {
+      "id": "starter-examples",
+      "capability": "空白文稿、画布和剪辑页的示范入口。各页功能逐项归到示范，点卡只把样稿交给现有编辑器、画布或时间轴内核。助手浮窗打开时，示例仍能在旁边操作。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/StarterCards.tsx",
+        "src/workbench/creation/WritingExamples.tsx",
+        "src/workbench/creation/writingExamplesModel.ts",
+        "src/workbench/preview/EditingExamples.tsx",
+        "src/workbench/preview/applyEditingExample.ts",
+        "src/workbench/preview/editingExamplesModel.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "已有按钮、Tiptap 编辑历史与选区。直接用现成入口处理输入、撤销和改稿。",
+          "source": "src/workbench/creation/WorkbenchEditor.tsx"
+        },
+        {
+          "name": "Floating UI 的 autoUpdate 负责位置和尺寸变化，沿用已有 trackAnchoredPopover 与 CSS 容器查询。",
+          "source": "https://floating-ui.com/docs/autoupdate"
+        }
+      ],
+      "whyNotIntegrated": "要按本页真实功能选择样稿和选区，停在生成与计费之前。助手可以浮在文稿或画布任意一侧，示例只占其余空间，不能改用户的助手位置。",
+      "revisitWhen": "设计系统提供能随工作台助手避让的示例区时，移交布局和卡片，仅保留各页示例与动作归属。"
     },
     {
       "id": "rich-text-action-button",
@@ -9016,7 +9424,7 @@
     },
     {
       "id": "test-temp-owner-reclaim",
-      "capability": "测试 / 走查 / 门岗的系统临时目录按「创建者进程号」归属并回收：目录名 nomi-<前缀>-p<进程号>-<随机>，创建者被 SIGKILL 后由下一个进程第一次分配、或杀它的 runner（等整棵进程树没了）按进程是否存活回收。脚本侧（scripts/_test-temp.mjs 管系统临时目录里的测试 / 走查目录，同文件的 terminateAndReclaim 是杀后回收的唯一口子（2026-12-05 从 scripts/pre-push-contracts.mjs 搬回））与产品侧（electron/assets/scratchCleanup.ts 管用户项目根下的上传暂存）各一份——登记为什么是两份、各管哪边",
+      "capability": "测试 / 走查 / 门岗的系统临时目录按「创建者进程号」归属并回收：目录名 nomi-<前缀>-p<进程号>-<随机>，创建者被 SIGKILL 后由下一个进程第一次分配、或杀它的 runner（等整棵进程树没了）按进程是否存活回收。脚本侧（scripts/_test-temp.mjs 管系统临时目录里的测试 / 走查目录，同文件的 terminateAndReclaim 是杀后回收的唯一口子（2026-12-05 从 scripts/pre-push-contracts.mjs 搬回））与产品侧（electron/assets/scratchCleanup.ts 管项目上传暂存及系统预览目录的分配和释放，仅重扫项目暂存）各一份——登记为什么是两份、各管哪边",
       "status": "justified",
       "paths": [
         "scripts/_test-temp.mjs",
@@ -9044,11 +9452,11 @@
           "source": "https://www.freedesktop.org/software/systemd/man/latest/tmpfiles.d.html#Age"
         },
         {
-          "name": "仓库内已有的同形实现（产品侧，TypeScript，依赖 retryOnSharingViolation 与日志）：目录名带进程号 + process.kill(pid, 0) 判存活",
-          "source": "electron/assets/scratchCleanup.ts:24"
+          "name": "产品侧沿用独占分配。重扫项目暂存时先核释放记录或异进程退出，再核目录身份、位置凭据和重试子项身份。删除受阻后跨进程重扫也核对待删集合的摘要",
+          "source": "electron/assets/scratchCleanup.ts:234"
         }
       ],
-      "whyNotIntegrated": "没有现成库提供「目录名带创建者进程号 + 按进程存活回收 + 杀进程的一方等整棵树没了再收」这一整套：上面四条要么只在进程退出时清理，要么按次数 / 年龄猜，而杀这些进程的正是我们自己的门岗 runner（SIGKILL 整组）。为什么是两份而不是一份：scripts/_test-temp.mjs 是纯 node 直接跑的零依赖 .mjs（被构建链用到——scripts/package-build-stamp.mjs，并被 scripts/electron-build.test.mjs 单文件拷进夹具），没有 TS 加载器，不能 import TypeScript 产品代码；产品代码也不许 import scripts/；两边共同的只有一个存活判断（process.kill(pid, 0)）加一个目录名形状，十来行。共用要么动 electron/ 的结构（本单不碰，也是任务书的停点），要么新造一个需要构建步骤的跨运行时模块，代价远大于重复。各管一边：scratchCleanup.ts 管用户项目根下的 .nomi-upload-p<pid>-xxxxxx（别的活进程的按年龄兜底、有 liveStaging 保护本进程在用的）；_test-temp.mjs 管系统临时目录里的 <前缀>-p<pid>-xxxxxx（共享目录，所以多一道 uid 校验、lstat 不跟符号链接，且不按年龄——活进程的永远不动）。脚本侧另有三份存活判断（scripts/vitest-fair-share.mjs:44、scripts/lib/nomiClient.mjs:44、scripts/git-delivery.mjs:480），同样因为零依赖不合并，合并是另一刀。",
+      "whyNotIntegrated": "没有现成库提供「目录名带创建者进程号 + 按进程存活回收 + 杀进程的一方等整棵树没了再收」这一整套：上面四条要么只在进程退出时清理，要么按次数 / 年龄猜，而杀这些进程的正是我们自己的门岗 runner（SIGKILL 整组）。为什么是两份而不是一份：scripts/_test-temp.mjs 是纯 node 直接跑的零依赖 .mjs（被构建链用到——scripts/package-build-stamp.mjs，并被 scripts/electron-build.test.mjs 单文件拷进夹具），没有 TS 加载器，不能 import TypeScript 产品代码；产品代码也不许 import scripts/；两边共同的只有一个存活判断（process.kill(pid, 0)）加一个目录名形状，十来行。共用要么动 electron/ 的结构（本单不碰，也是任务书的停点），要么新造一个需要构建步骤的跨运行时模块，代价远大于重复。各管一边：scratchCleanup.ts 的 reclaim 对项目根下 .nomi-upload-p<pid>-<12 位十六进制> 要求本进程有已释放的分配记录或其他 PID 明确不存在，再由 clean 核对目录、位置及 .nomi-owner-<摘要> 空目录，重试比对已登记的文件身份，不按年龄收。系统预览目录只按分配记录释放；_test-temp.mjs 管系统临时目录里的 <前缀>-p<pid>-xxxxxx（共享目录，所以多一道 uid 校验、lstat 不跟符号链接，且不按年龄——活进程的永远不动）。脚本侧另有三份存活判断（scripts/vitest-fair-share.mjs:44、scripts/lib/nomiClient.mjs:44、scripts/git-delivery.mjs:480），同样因为零依赖不合并，合并是另一刀。",
       "revisitWhen": "脚本侧能直接 import 一份编译后的产品模块、或两边有了共用的零依赖跨运行时模块时，合并成一份并删掉重复的存活判断；或 vitest 运行根 / evals / 视频原生导入暂存也接进同一套归属后复查两份是否还都需要"
     },
     {
@@ -9428,6 +9836,7 @@
         "electron/shared/timeline/timelineTools.ts",
         "electron/shared/timeline/transitionTypes.ts",
         "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineCaptions.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
         "src/workbench/timeline/kernel/timelineGeometry.ts",
@@ -9479,6 +9888,7 @@
         "src/workbench/timeline/TimelineTrack.tsx",
         "src/workbench/timeline/TimelineTrackHead.tsx",
         "src/workbench/timeline/timelineClipFace.ts",
+        "src/workbench/timeline/timelineDragSlice.ts",
         "src/workbench/timeline/timelineFiles.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
         "src/workbench/timeline/timelineShortcuts.ts",
@@ -9486,7 +9896,7 @@
         "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useClipState.ts",
         "src/workbench/timeline/useTimelineClipName.ts",
-        "src/workbench/timeline/useTimelineFileDrop.ts"
+        "src/workbench/timeline/useTimelineMarquee.ts"
       ],
       "alternativesChecked": [
         {
@@ -9722,6 +10132,31 @@
       "revisitWhen": "对照跨片切换、画幅切换、缩放拖动、空帧及预览快照与导出帧。"
     },
     {
+      "id": "preview-before-timeline-adoption",
+      "capability": "剪辑片库、目录和素材抽屉中的原片预览、焦点恢复与单次加入",
+      "status": "justified",
+      "paths": [
+        "src/workbench/adoption/AddToTimelineButton.tsx",
+        "src/workbench/assets/useAssetPreview.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "WorkbenchButton 已提供原生按钮、键盘激活、可访问名称和紧凑尺寸",
+          "source": "src/design/actions.tsx"
+        },
+        {
+          "name": "AssetPreviewDialog 已提供原片播放、关闭按钮和 Esc，沿用现有弹层",
+          "source": "src/workbench/assets/AssetPreviewDialog.tsx"
+        },
+        {
+          "name": "原有采纳操作负责把镜头或素材放上时间轴、提交历史和失败恢复",
+          "source": "src/workbench/adoption/adoptionApply.ts"
+        }
+      ],
+      "whyNotIntegrated": "镜头、目录与素材抽屉共用同一份原片，普通点击只能预览。关闭时需要识别发起这次预览的卡片，异步删除不能关掉随后点开的另一份。明确加入沿用各自的采纳入口，由同级按钮隔开卡片拖动和第二次点击。复用现有按钮、预览弹层和采纳操作，只连接这几个入口的素材身份、焦点与点击意图。",
+      "revisitWhen": "当镜头和素材入口共用的卡片能直接传递预览来源、删除身份与独立的加入动作时，移除这两处接线。"
+    },
+    {
       "id": "preview-editor-panels",
       "capability": "预览布局、控制条及属性面板",
       "status": "under-review",
@@ -9843,6 +10278,9 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/shared/filmFrameColors.ts",
+        "electron/export/colorNormalize.ts",
+        "electron/export/exportSegmentPlan.ts",
+        "electron/export/videoEncoderPolicy.ts",
         "electron/export/renderFilm.ts",
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",
@@ -9998,6 +10436,34 @@
       ],
       "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
       "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
+    },
+    {
+      "id": "editing-project-media-batch",
+      "capability": "把剪辑表面的文件选择与目录拖放绑定到一次项目会话，按原输入顺序展示已入库素材，保留逐项失败名称和停止后的成功回执",
+      "status": "justified",
+      "paths": [
+        "src/workbench/assets/useEditingBatch.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "目录读取复用 FileSystemDirectoryReader.readEntries，分批读到空，文件与目录在松手时取得",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/API/FileSystemDirectoryReader/readEntries"
+        },
+        {
+          "name": "用 withProjectAction 及其项目会话信号识别发起方，包含关掉后再打开同一个项目的情形",
+          "source": "src/workbench/project/projectCanvasReadSurface.ts:277"
+        },
+        {
+          "name": "撤回交给已有的 IPC 请求登记和 AbortSignal，按发起窗口与单次请求区分",
+          "source": "electron/ipcRequestRegistry.ts:30"
+        },
+        {
+          "name": "沿用 Electron webUtils 和原生文件导入，跳过渲染层整件读入",
+          "source": "https://www.electronjs.org/docs/latest/api/web-utils"
+        }
+      ],
+      "whyNotIntegrated": "目录枚举、项目授权、取消和复制都由现有入口负责。剪辑页的镜头、预览和侧栏抽屉要认领同一批回执。第一份成功才打开项目素材，后续结果沿用用户后来选择的页面。位置取入库时的项目内路径和原输入次序，不能拿复制完成时间或文件名决定。",
+      "revisitWhen": "项目素材服务若能同时返回按会话隔离的批次进度、原输入顺序、停止后已入库项目及逐项拒绝原因，改为订阅这些回执并删除本地批次维护。"
     },
     {
       "id": "shot-media-display",

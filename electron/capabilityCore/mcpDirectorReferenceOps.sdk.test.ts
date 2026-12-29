@@ -20,7 +20,7 @@ import { createLoopbackMcpHttpSession, startMcpHttpServer, type McpHttpServerHan
 import { startRpcServer, type RpcServerHandle } from './rpcServer'
 import { desktopT } from '../desktopStrings'
 import { buildWorld } from '../../tests/world'
-import type { ProjectRecord } from '../projects/repository'
+import { readProjectAsync, type ProjectRecord } from '../projects/repository'
 import { openAndCommit } from './canvasReadSurfaceTestSupport'
 import { ensureToken, readToken, signMcpClient } from './security'
 
@@ -207,8 +207,19 @@ describe('a client that cannot show a confirm form (official SDK)', () => {
     leasedProjectId = (world.projects[0] as ProjectRecord).id
     let windowOpen = true
     const owner = ownerAuthority.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 1, frameRoutingId: 1, origin: 'file://', isLive: () => windowOpen })
-    const authority = await openAndCommit(registry, owner, { projectId: leasedProjectId, suspension: registry.suspend(owner, { surfaceInstanceId: 'test-window' }) })
-    closeProject = () => { registry.release(owner, { authority }); windowOpen = false; restoreEnv(); world.cleanup() }
+    let authority: Parameters<typeof registry.release>[1]['authority'] | undefined
+    closeProject = () => {
+      try {
+        if (authority) registry.release(owner, { authority })
+      } finally {
+        windowOpen = false
+        restoreEnv()
+        world.cleanup()
+      }
+    }
+    const suspension = registry.suspend(owner, { surfaceInstanceId: 'test-window' })
+    authority = suspension
+    authority = await openAndCommit(registry, owner, { projectId: leasedProjectId, suspension }, readProjectAsync)
   })
   afterEach(() => closeProject())
 

@@ -24,13 +24,6 @@ vi.mock("../catalog/catalogStore", async () => {
     ...actual,
     listModelCatalogModels: () => state.models,
     listModelCatalogMappings: () => state.mappings,
-    upsertModelCatalogMapping: (payload: Mapping) => {
-      const index = state.mappings.findIndex((m) => m.vendorKey === payload.vendorKey && m.taskKind === payload.taskKind && m.modelKey === payload.modelKey);
-      const next = { ...(index >= 0 ? state.mappings[index] : {}), ...payload } as Mapping;
-      if (index >= 0) state.mappings[index] = next;
-      else state.mappings.push(next);
-      return next;
-    },
     upsertModelCatalogModel: (payload: Partial<Model>) => {
       const index = state.models.findIndex((m) => m.vendorKey === payload.vendorKey && m.modelKey === payload.modelKey);
       state.models[index] = { ...state.models[index], ...payload } as Model;

@@ -192,7 +192,7 @@ export const f = (control: ModelParameterControl) => control.options.map((option
   ['跨字段同值比较：比的是已编码的报文值（crossFieldConstraints 原文）', 'electron/shared/videoCapabilities/crossFieldConstraints.ts', `
 const sameValue = (a: unknown, b: unknown) => String(a) === String(b);
 export { sameValue };`],
-  ['按常量下标读元数据文字（anchorBible 原文）', 'electron/capabilityCore/anchorBible.ts', `
+  ['按常量下标读元数据文字（anchorBible 原文）', 'electron/shared/canvas/anchorBible.ts', `
 export function anchorStaticFeatures(node) {
   const meta = metaOf(node)
   const staticFeatures = meta?.[ANCHOR_META_KEYS.staticFeatures]

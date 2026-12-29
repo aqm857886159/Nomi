@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.delete",
-  "description": "Delete specific nodes from the canvas. The user names nodes to delete. Never auto-clean (arrange_canvas tidies) or delete unread nodes (look_at_canvas). The user always sees a confirmation card first.",
+  "description": "Delete specific nodes from the canvas. The user names nodes to delete. Never auto-clean (tidy_canvas tidies layout) or delete unread nodes (look_at_canvas). The user always sees a confirmation card first.",
   "effect": "irreversible",
   "effectGroups": null,
   "examples": [
@@ -32,6 +32,7 @@
     "additionalProperties": false,
     "properties": {
       "nodeIds": {
+        "description": "Canvas node ids to delete (from look_at_canvas).",
         "items": {
           "description": "maxLength=512.",
           "pattern": "\\S",
@@ -42,7 +43,7 @@
         "type": "array"
       },
       "reason": {
-        "description": "maxLength=300.",
+        "description": "Short reason for deleting these nodes.\nmaxLength=300.",
         "type": "string"
       }
     },

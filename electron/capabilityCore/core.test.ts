@@ -11,6 +11,11 @@ import {
   listAllProjects,
   setProjectNodePrompt,
 } from './core'
+import { ASPECT_EXPLICIT_META_KEY } from '../shared/canvas/aspectExplicit'
+import { buildWorld } from '../../tests/world'
+import { readCatalog } from '../catalog/catalogStore'
+import { installCatalogRowLookup } from './modelSpecRead'
+import { catalogRowFor, setCatalogRowLookup } from './modelAdmissionSchema'
 import { createProjectGateway, type PlanConfirmInfo, type ProjectGateway } from './gateway'
 
 async function readRawProjectCanvas(projectId: string): Promise<{
@@ -57,6 +62,150 @@ afterEach(() => {
 })
 
 describe('capabilityCore/core (磁盘网关：直写 project.json)', () => {
+  it('已有视频只记模型名时接竖图首帧按目录铺画幅，不写回商家或替换点名的商家', async () => {
+    const world = buildWorld({ projects: [] })
+    const restore = world.activate()
+    try {
+      installCatalogRowLookup()
+      const meta = { modelKey: 'viduq3', aspect_ratio: '16:9' }
+      const pinned = { ...meta, modelVendor: 'absent' }
+      expect(readCatalog().models.filter(row => row.modelKey === meta.modelKey).map(row => row.vendorKey)).toEqual(['apimart'])
+      expect(catalogRowFor('', meta.modelKey)).toBeUndefined()
+      const project = createNamedProject('只记模型名的已有卡')
+      const gateway = createProjectGateway(project.id)
+      const empty = await gateway.readDoc()
+      const video = { kind: 'video', title: '视频', position: { x: 600, y: 0 } }
+      await gateway.apply({ ...empty, nodes: [
+        { id: 'tall', title: '竖图', kind: 'image', position: { x: 0, y: 0 }, meta: { aspect_ratio: '9:16' } },
+        { ...video, id: 'legacy', meta },
+        { ...video, id: 'pinned', meta: pinned },
+      ] }, empty)
+      const before = await gateway.readDoc()
+      expect(before.nodes.find(node => node.id === 'legacy')?.meta).toEqual(meta)
+      const result = await connectProjectNodes(gateway, ['legacy', 'pinned'].map(target => ({
+        source: 'tall', target, mode: 'first_frame',
+      })))
+      expect(result.skipped).toEqual([])
+      const saved = await createProjectGateway(project.id).readDoc()
+      expect(saved.edges.map(edge => edge.target).sort()).toEqual(['legacy', 'pinned'])
+      expect(saved.nodes.find(node => node.id === 'pinned')?.meta).toEqual(pinned)
+      expect(saved.nodes.find(node => node.id === 'legacy')?.meta).toEqual({ ...meta, aspect_ratio: '9:16' })
+    } finally {
+      setCatalogRowLookup(undefined)
+      restore()
+      world.cleanup()
+    }
+  })
+
+  it('接竖图首帧后重读，已有视频卡随输入铺画幅，保留明确选择', async () => {
+    const project = createNamedProject('外部连线画幅')
+    const gateway = createProjectGateway(project.id)
+    const meta = { modelKey: 'viduq3', modelVendor: 'apimart', aspect_ratio: '16:9' }
+    const { ids: [source, target, chosen, noControl, unknown] } = await addProjectNodes(gateway, [
+      { kind: 'image', meta: { aspect_ratio: '9:16' } },
+      { kind: 'video', meta },
+      { kind: 'video', meta: { ...meta, [ASPECT_EXPLICIT_META_KEY]: true } },
+      { kind: 'video', meta: { modelVendor: 'apimart', modelKey: 'doubao-seedance-2.5' } },
+      { kind: 'video', meta: { ...meta, modelKey: 'veo3.1-fast-official' } },
+    ])
+    const before = await gateway.readDoc()
+    expect(before.nodes.find(node => node.id === target)?.meta?.aspect_ratio).toBe('16:9')
+    setCatalogRowLookup(() => (vendor, key) => vendor === meta.modelVendor
+      && [meta.modelKey, 'doubao-seedance-2.5'].includes(key) ? {} : undefined)
+    try {
+      const result = await connectProjectNodes(gateway, [target, chosen, noControl, unknown].map(id => ({ source, target: id, mode: 'first_frame' })))
+      expect(result.skipped).toEqual([])
+      const saved = await createProjectGateway(project.id).readDoc()
+      expect(saved.edges).toHaveLength(4)
+      expect(saved.nodes.find(node => node.id === noControl)?.meta?.aspect_ratio).toBeUndefined()
+      expect(saved.nodes.find(node => node.id === unknown)?.meta?.aspect_ratio).toBe('16:9')
+      expect(saved.nodes.find(node => node.id === chosen)?.meta?.aspect_ratio).toBe('16:9')
+      expect(saved.nodes.find(node => node.id === target)?.meta?.aspect_ratio).toBe('9:16')
+    } finally {
+      setCatalogRowLookup(undefined)
+    }
+  })
+
+  it('连线画幅要计入已有上传、源视频和先放一边的图片，保留手选方式偏好', async () => {
+    const project = createNamedProject('已有上传的连线画幅')
+    const gateway = createProjectGateway(project.id)
+    const image = 'nomi-local://asset/upload.png'
+    const meta = { modelKey: 'happyhorse', modelVendor: 'kie', aspect_ratio: '16:9' }
+    const archetype = { id: 'happyhorse', modeId: 'i2v', modeChosenBy: 'human' }
+    const uploaded = { ...meta, archetype, referenceImageUrls: [image] }
+    const { ids: [source, references, parked, edit] } = await addProjectNodes(gateway, [
+      { kind: 'image', meta: { aspect_ratio: '9:16' } },
+      { kind: 'video', meta: uploaded },
+      { kind: 'video', meta: { ...uploaded, referenceParkedUrls: [image] } },
+      { kind: 'video', meta: { ...meta, sourceVideoUrl: 'nomi-local://asset/original.mp4' } },
+    ])
+    setCatalogRowLookup(() => (vendor, key) => vendor === meta.modelVendor && key === meta.modelKey ? {} : undefined)
+    try {
+      const result = await connectProjectNodes(gateway, [
+        { source, target: references, mode: 'first_frame' },
+        { source, target: parked, mode: 'first_frame' },
+        { source, target: edit, mode: 'reference' },
+      ])
+      expect(result.skipped).toEqual([])
+      const saved = await createProjectGateway(project.id).readDoc()
+      const savedMeta = (id: string) => saved.nodes.find(node => node.id === id)?.meta
+      expect(saved.edges).toHaveLength(3)
+      expect(savedMeta(parked)).toMatchObject({ ...uploaded, referenceParkedUrls: [image] })
+      expect.soft(savedMeta(references)).toMatchObject({ referenceImageUrls: [image], aspect_ratio: '9:16' })
+      expect(savedMeta(edit)).toMatchObject({ ...meta, sourceVideoUrl: 'nomi-local://asset/original.mp4' })
+    } finally {
+      setCatalogRowLookup(undefined)
+    }
+  })
+
+  it('连线画幅按素材和用途去重，首帧有两个相同来源仍按单图模式', async () => {
+    const project = createNamedProject('同图不同节点')
+    const gateway = createProjectGateway(project.id)
+    const empty = await gateway.readDoc()
+    const meta = { modelKey: 'happyhorse', modelVendor: 'kie', aspect_ratio: '16:9' }
+    const frame = (id: string) => ({
+      id, title: id, kind: 'image', position: { x: 0, y: 0 },
+      result: { id, type: 'image', url: 'nomi-local://asset/same.png', width: 720, height: 1280 },
+      meta: { aspect_ratio: '9:16' },
+    })
+    await gateway.apply({ ...empty, nodes: [
+      frame('a'), frame('b'), { id: 'target', title: '视频', kind: 'video', position: { x: 600, y: 0 }, meta },
+    ], edges: [{ id: 'original', source: 'a', target: 'target', mode: 'first_frame' }] }, empty)
+    setCatalogRowLookup(() => () => ({}))
+    try {
+      const result = await connectProjectNodes(gateway, [{ source: 'b', target: 'target', mode: 'first_frame' }])
+      expect(result.skipped).toEqual([])
+      const saved = await createProjectGateway(project.id).readDoc()
+      expect(saved.edges).toHaveLength(2)
+      expect(saved.nodes.find(node => node.id === 'target')?.meta).toMatchObject(meta)
+    } finally {
+      setCatalogRowLookup(undefined)
+    }
+  })
+
+  it('外部放回的旧边和没通过连线总闸的边都不重算画幅', async () => {
+    const project = createNamedProject('撤回或拒绝')
+    const gateway = createProjectGateway(project.id)
+    const meta = { modelKey: 'viduq3', modelVendor: 'apimart', aspect_ratio: '1:1' }
+    const { ids: [frame, text, restored, rejected] } = await addProjectNodes(gateway, [
+      { kind: 'image', meta: { aspect_ratio: '9:16' } }, { kind: 'text' },
+      { kind: 'video', meta }, { kind: 'video', meta },
+    ])
+    const base = await gateway.readDoc()
+    setCatalogRowLookup(() => () => ({}))
+    try {
+      await gateway.apply({ ...base, edges: [
+        { id: 'restored', source: frame, target: restored, mode: 'first_frame' },
+        { id: 'rejected', source: text, target: rejected, mode: 'first_frame' },
+      ] }, base, { restoredEdgeIds: ['restored'] })
+      const saved = await createProjectGateway(project.id).readDoc()
+      expect(saved.edges.map(edge => edge.id)).toEqual(['restored'])
+      expect(saved.nodes.filter(node => node.kind === 'video').map(node => node.meta?.aspect_ratio)).toEqual(['1:1', '1:1'])
+    } finally {
+      setCatalogRowLookup(undefined)
+    }
+  })
+
   it('建项目 → 加节点 → 连线 → 改提示词 → 读画布，全程落盘且重读一致', async () => {
     const project = createNamedProject('能力核测试项目')
     expect(project.id).toBeTruthy()

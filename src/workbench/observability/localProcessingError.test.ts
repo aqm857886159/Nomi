@@ -32,7 +32,7 @@ describe('本机处理失败 = 一类（失败卡只留「重试」）', () => {
   it.each([
     'src/workbench/generationCanvas/nodes/extractVideoFrameToNode.ts',
     'src/workbench/generationCanvas/videoDepth/startVideoDepthDerivation.ts',
-    'src/workbench/generationCanvas/adapters/assetImportAdapter.ts',
+    'src/workbench/generationCanvas/model/localImportState.ts',
   ])('%s 的失败走 localProcessingError', (file) => {
     expect(fs.readFileSync(path.resolve(process.cwd(), file), 'utf8')).toContain('localProcessingError(')
   })

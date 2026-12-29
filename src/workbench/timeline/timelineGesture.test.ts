@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { beginPointerSession, isTimelineGestureActive } from './timelineGesture'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultTimeline, loadTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
+import { pictureRows } from './timelineTypes'
 import { withTimelineView } from './kernel/timelineKernel'
 
 class FakeElement extends EventTarget {
@@ -44,7 +45,7 @@ function start() {
   const target = new FakeElement()
   const calls: string[] = []
   const session = beginPointerSession({
-    event: { pointerId: 1, currentTarget: target },
+    event: { pointerId: 1, clientX: 0, clientY: 0, currentTarget: target },
     onMove: () => calls.push('move'),
     onCommit: () => calls.push('commit'),
     onCancel: (reason) => calls.push(`cancel:${reason}`),
@@ -206,7 +207,7 @@ describe('reverting an interrupted workbench timeline edit', () => {
     store.timelineHistory.finishGesture(token)
     const { timeline } = useWorkbenchStore.getState()
     expect(timeline.textClips.map((item) => item.id)).toEqual([textId])
-    expect(timeline.tracks[0].clips[0].startFrame).toBe(90)
+    expect(pictureRows(timeline)[0].clips[0].startFrame).toBe(90)
   })
 
   it('松手时已经没有进行中的手势：不多记一次「有改动」', () => {
@@ -250,6 +251,6 @@ describe('reverting an interrupted workbench timeline edit', () => {
     store.dragTimelineClipTo('a', 60)
     store.commitTimelineGesture(token)
     store.timelineHistory.finishGesture(token)
-    expect(useWorkbenchStore.getState().timeline.tracks[0].clips.map((item) => [item.id, item.startFrame])).toEqual([['a', 60]])
+    expect(pictureRows(useWorkbenchStore.getState().timeline)[0].clips.map((item) => [item.id, item.startFrame])).toEqual([['a', 60]])
   })
 })

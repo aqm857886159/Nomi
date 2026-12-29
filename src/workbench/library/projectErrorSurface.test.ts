@@ -68,6 +68,7 @@ describe('项目库报错：原文只进日志，界面只给一句人话', () =
     ['revealFolder', '«studio.openFolderFailed»'],
     ['openWorkspace', '«studio.openWorkspaceFailed»'],
     ['save', '«studio.projectSaveFailed»'],
+    ['rename', '«studio.renameFailed»'],
     ['restore', '«studio.projectRestoreFailed»'],
     ['create', '«studio.newProjectFailed»'],
     ['createDemo', '«studio.demoProjectFailed»'],
@@ -75,7 +76,7 @@ describe('项目库报错：原文只进日志，界面只给一句人话', () =
   it.each(OPERATION_MATRIX)('单一出口：%s 取自己的那句，原文不进返回值；锁忙先认', (operation, expected) => {
     expect(projectOperationFailureText(operation, new Error(RAW), t)).toBe(expected)
     const busy = Object.assign(new Error('locked'), { name: WORKSPACE_MANIFEST_BUSY_ERROR_NAME })
-    const failure = operation === 'save' ? { reason: projectSaveFailure(busy, 'save-project') } : busy
+    const failure = operation === 'save' || operation === 'rename' ? { reason: projectSaveFailure(busy, 'save-project') } : busy
     expect(projectOperationFailureText(operation, failure, t)).toBe('«studio.projectInUseElsewhere»')
   })
 
@@ -85,7 +86,7 @@ describe('项目库报错：原文只进日志，界面只给一句人话', () =
   })
 
   it.each(PROJECT_SAVE_REASONS)('保存结果包络 %s 按原因说话，中性句只用于未知', reason => {
-    const key = { 'workspace-busy': 'studio.projectInUseElsewhere', 'binding-stale': 'studio.projectSaveBindingStale', 'write-denied': 'studio.projectSaveWriteDenied', 'in-use': 'studio.projectSaveInUse', 'disk-full': 'studio.projectSaveDiskFull', 'not-found': 'studio.projectSaveNotFound', unknown: 'studio.projectSaveFailed' }[reason]
+    const key = { 'workspace-busy': 'studio.projectInUseElsewhere', 'binding-stale': 'studio.projectSaveBindingStale', 'name-conflict': 'studio.renameConflict', 'write-denied': 'studio.projectSaveWriteDenied', 'in-use': 'studio.projectSaveInUse', 'disk-full': 'studio.projectSaveDiskFull', 'not-found': 'studio.projectSaveNotFound', unknown: 'studio.projectSaveFailed' }[reason]
     let error: unknown
     try { unwrapIpcResult({ ok: false, error: 'project-save-failed', reason: { ...projectSaveFailure(null, 'save-project'), kind: reason } }, 'nomi:projects:save-async') } catch (caught) { error = caught }
     expect(projectOperationFailureText('save', error, t)).toBe(`«${key}»`)

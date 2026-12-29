@@ -7,13 +7,13 @@
 // 1. 存在「供应商已存 Key、只是文本模型被关掉」的可恢复大脑（entry.kept-recovery）：
 //    优先给「启用 {{model}}」一键恢复主按钮 +「连接模型」次按钮。
 // 2. 全新未连模型（无已存 Key 的可恢复文本模型，O1c-agent entry.agent-pointer）：
-//    遵守 §P5「一个东西一个家、Agent 只指路」——只放两句人话说明与可点击指路卡「连接 APIMart」，
+//    遵守 §P5「一个东西一个家、Agent 只指路」——只放两句人话和一颗「连接 APIMart」，
 //    点一下直接打开整窗「连接 APIMart」大页（openApimartConnect），绝不在聊天流内塞配置表单。
+//    左右对齐跟着摆它的地方走：空对话里居中，对话流里靠左。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconBulb, IconCheck, IconChevronRight, IconPlugConnected } from '@tabler/icons-react'
+import { IconBulb, IconCheck, IconPlugConnected } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { MessageResponse } from './v4/vendor/aiElementsPrimitives'
 import { WorkbenchButton } from '../../design'
 import { openApimartConnect } from '../../ui/onboarding/apimartConnectRoute'
 import { pickRecoverableAssistantBrain, type RecoverableTextBrain } from './assistantModelIdentity'
@@ -90,7 +90,7 @@ export function NoTextModelRecoveryCard({
 
   if (state === 'done') {
     return (
-      <div className={cn('w-full max-w-full self-start')} data-role="assistant" data-recovery="no-text-model">
+      <div className="w-full max-w-full self-start text-left" data-role="assistant" data-recovery="no-text-model">
         <div className={cn('flex items-start gap-2 rounded-nomi border border-nomi-line bg-nomi-ink-05 p-3')}>
           <IconCheck size={16} className={cn('mt-0.5 shrink-0 text-nomi-ink-80')} />
           <div className={cn('flex flex-col gap-1')}>
@@ -108,7 +108,7 @@ export function NoTextModelRecoveryCard({
 
   if (recoverable) {
     return (
-      <div className={cn('w-full max-w-full self-start')} data-role="assistant" data-recovery="no-text-model">
+      <div className="w-full max-w-full self-start text-left" data-role="assistant" data-recovery="no-text-model">
         <div className={cn('flex flex-col gap-3 rounded-nomi border border-nomi-line p-3')}>
           <div className={cn('flex items-start gap-2')}>
             <IconBulb size={18} className={cn('mt-0.5 shrink-0 text-nomi-ink-60')} />
@@ -149,36 +149,12 @@ export function NoTextModelRecoveryCard({
   if (pointer) return <>{pointer}</>
 
   return (
-    <div
-      className="flex w-full max-w-full flex-col gap-2 self-start pt-0.5"
-      data-role="assistant"
-      data-agent-pointer="apimart"
-    >
-      <MessageResponse>
-        <p className="m-0 text-body leading-[22px] text-nomi-ink">{t('onboardingProviders.entries.agentPointerBody')}</p>
-      </MessageResponse>
-      <button
-        type="button"
-        onClick={openConnect}
-        data-agent-pointer-action="apimart"
-        className="flex w-full max-w-max cursor-pointer items-center gap-2 rounded-panel border border-nomi-line bg-nomi-paper py-2 pl-2 pr-2.5 text-left transition-colors hover:border-nomi-ink-20 hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
-      >
-        <span
-          aria-hidden="true"
-          className="inline-grid size-7 shrink-0 place-items-center rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line"
-        >
-          <IconPlugConnected size={16} stroke={1.8} />
-        </span>
-        <span className="flex min-w-0 flex-col">
-          <span className="text-body-sm font-semibold leading-5 text-nomi-ink">
-            {t('onboardingProviders.entries.agentPointerTitle')}
-          </span>
-          <span className="text-caption leading-[18px] text-nomi-ink-60">
-            {t('onboardingProviders.entries.agentPointerSubtitle')}
-          </span>
-        </span>
-        <IconChevronRight size={13} stroke={1.8} className="shrink-0 text-nomi-ink-60" aria-hidden="true" />
-      </button>
+    <div data-role="assistant" data-agent-pointer="apimart">
+      <p className="m-0 text-body leading-relaxed text-nomi-ink-60">{t('onboardingProviders.entries.agentPointerBody')}</p>
+      <WorkbenchButton variant="primary" className="mt-3.5 h-9 rounded-full px-[18px] text-body" onClick={openConnect} data-agent-pointer-action="apimart">
+        <IconPlugConnected />
+        {t('onboardingProviders.entries.agentPointerTitle')}
+      </WorkbenchButton>
     </div>
   )
 }

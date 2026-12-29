@@ -15,14 +15,15 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { trackedFiles } from './lib/gitPaths.mjs'
+import { isWaitTestPath } from './lib/testWaitInputs.mjs'
+import { gitPaths, trackedFiles } from './lib/gitPaths.mjs'
+import { extrasOverBaseline } from './lib/baselineCompare.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 export function collectTestFiles(root = repoRoot) {
   return trackedFiles({ cwd: root, roots: ['src', 'electron', 'evals', 'scripts', 'tests'] })
-    .filter((rel) => !/(^|\/)(?:node_modules|dist|dist-electron)(?:\/|$)/.test(rel))
-    .filter((rel) => /\.(?:[cm]?[jt]sx?)$/.test(rel) && (rel.startsWith('tests/') || /\.(?:test|spec|node-test|walk|e2e)\./.test(path.basename(rel)) || /sweep/.test(rel)))
+    .filter(isWaitTestPath)
     .map((rel) => path.join(root, rel))
 }
 
@@ -460,21 +461,47 @@ const stationKey = (file, text) => JSON.stringify([file, createHash('sha256').up
 const flattenStationBaseline = baseline => Object.fromEntries(Object.entries(baseline).flatMap(([file, entries]) =>
   Object.entries(entries).map(([fingerprint, count]) => [JSON.stringify([file, fingerprint]), count])))
 
+// Treat renames as deletion + addition. Exclude deleted names in Git, before
+// a case-insensitive checkout can make the old spelling look like a live file.
+export function waitScanFiles(root = repoRoot, changedOnly = false) {
+  if (changedOnly) {
+    try {
+      const paths = gitPaths(['diff', '--name-only', '--no-renames', '--diff-filter=d', 'origin/main...HEAD', '--'],
+        { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).filter(isWaitTestPath)
+      const files = paths.map(file => path.join(root, file))
+      if (files.every(file => fs.existsSync(file))) return { files, changed: new Set(paths) }
+    } catch { /* Unknown range. Use the ordinary full scan below. */ }
+    console.warn('[draft] cannot identify changed tests, checking all tests')
+  }
+  return { files: collectTestFiles(root), changed: null }
+}
+
 export function main() {
+  const { files, changed } = waitScanFiles(repoRoot, process.argv.includes('--changed'))
+  if (changed) console.log(`[draft] checking ${files.length} changed test files`)
+  // Only scanned files can be reported as improved. Growth checks below
+  // still compare both complete baselines with the merge base.
+  const inScope = listed => changed
+    ? Object.fromEntries(Object.entries(listed).filter(([file]) => changed.has(file)))
+    : listed
   const hits = []
-  const baseline = flattenStationBaseline(JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/station-waits-baseline.json'), 'utf8')))
+  const stationBaseline = JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/station-waits-baseline.json'), 'utf8'))
+  const baseline = flattenStationBaseline(stationBaseline)
   const stationHits = []
-  for (const file of collectTestFiles()) {
+  const viActual = {}
+  for (const file of files) {
     const raw = fs.readFileSync(file, 'utf8')
     // 键里的路径必须归一成正斜杠：基线在 Linux CI 生成，Windows 上 path.relative 给反斜杠会让 824 条全部对不上、整片报陈旧
     // （同文件其余 path.relative 早已这样归一，这一行是新规则落下的）
-    const stationFile = path.relative(repoRoot, file).replaceAll(path.sep, '/')
-    stationHits.push(...stationWaitHits(raw, stationFile).map(hit => ({ ...hit, file: stationFile })))
+    const relative = path.relative(repoRoot, file).replaceAll(path.sep, '/')
+    const lines = viWaitForLiteralTimeoutLines(raw, relative)
+    if (lines.length > 0) viActual[relative] = lines
+    stationHits.push(...stationWaitHits(raw, relative).map(hit => ({ ...hit, file: relative })))
     const source = stripComments(raw)
-    const context = { unitPerformanceLines: unitPerformanceProbeLines(raw, stationFile), clockDeltaNames: collectClockDeltaNames(source), spiesOnFsRead: FS_READ_SPY.test(source), asyncWaitLines: asyncWaitForFunctionLines(raw, file),
-      injectedDeadlineWaitLines: injectedDeadlineWaitLines(raw, stationFile),
-      builtArtifactImportLines: builtArtifactImportLines(raw, path.relative(repoRoot, file).replaceAll(path.sep, '/')),
-      unownedLaneCleanupLines: unownedLaneCleanupLines(raw, path.relative(repoRoot, file).replaceAll(path.sep, '/')) }
+    const context = { unitPerformanceLines: unitPerformanceProbeLines(raw, relative), clockDeltaNames: collectClockDeltaNames(source), spiesOnFsRead: FS_READ_SPY.test(source), asyncWaitLines: asyncWaitForFunctionLines(raw, file),
+      injectedDeadlineWaitLines: injectedDeadlineWaitLines(raw, relative),
+      builtArtifactImportLines: builtArtifactImportLines(raw, relative),
+      unownedLaneCleanupLines: unownedLaneCleanupLines(raw, relative) }
     const unitTest = /\.test\.(tsx?|mts|cts|mjs)$/.test(file)
     source.split('\n').forEach((line, i) => {
       context.lineIndex = i
@@ -493,19 +520,10 @@ export function main() {
   const stationErrors = []
   const viBaselinePath = 'scripts/vi-waitfor-timeout-baseline.json'
   const viBaseline = JSON.parse(fs.readFileSync(path.join(repoRoot, viBaselinePath), 'utf8'))
-  const viActual = {}
-  for (const file of collectTestFiles()) {
-    const relative = path.relative(repoRoot, file).replaceAll(path.sep, '/')
-    const lines = viWaitForLiteralTimeoutLines(fs.readFileSync(file, 'utf8'), relative)
-    if (lines.length > 0) viActual[relative] = lines
-  }
   const viErrors = []
-  for (const [relative, lines] of Object.entries(viActual)) {
-    if (lines.length > (viBaseline[relative] ?? 0)) viErrors.push(`${relative}: ${lines.length} 处 vi.waitFor 字面量 timeout > 基线 ${viBaseline[relative] ?? 0}（行 ${lines.join(', ')}）`)
-  }
-  for (const [relative, count] of Object.entries(viBaseline)) {
-    const actualCount = viActual[relative]?.length ?? 0
-    if (actualCount < count) viErrors.push(`${relative}: 基线陈旧：登记 ${count} 处、实际 ${actualCount} 处 → 好事，把基线降到实际值（只减不增）`)
+  const viCounts = Object.fromEntries(Object.entries(viActual).map(([relative, lines]) => [relative, lines.length]))
+  for (const { id, count, allowed } of extrasOverBaseline(viBaselinePath, viCounts, inScope(viBaseline))) {
+    viErrors.push(`${id}: ${count} 处 vi.waitFor 字面量 timeout > 基线 ${allowed}（行 ${viActual[id].join(', ')}）`)
   }
   try {
     const viBase = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: repoRoot, encoding: 'utf8' }).trim()
@@ -515,7 +533,7 @@ export function main() {
   } catch { /* 无 origin/main 时只核当前基线 */ }
   for (const error of viErrors) console.log(`[vi-waitfor-literal-timeout] ${error}`)
   if (viErrors.length > 0) console.log(`  → ${VI_WAITFOR_FIX_HINT}`)
-  console.log(`vi.waitFor literal-timeout baseline: ${Object.values(viBaseline).reduce((a, b) => a + b, 0)} occurrences; new/stale: ${viErrors.length}`)
+  console.log(`vi.waitFor literal-timeout baseline: ${Object.values(viBaseline).reduce((a, b) => a + b, 0)} occurrences; new: ${viErrors.length}`)
   // A future PR cannot add or enlarge debt entries, even while deleting other debt.
   const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: repoRoot, encoding: 'utf8' }).trim()
   const baseFiles = execFileSync('git', ['ls-tree', '-z', '--name-only', base, 'scripts/station-waits-baseline.json'], { cwd: repoRoot, encoding: 'utf8' }).trim()
@@ -523,12 +541,12 @@ export function main() {
     const previous = flattenStationBaseline(JSON.parse(execFileSync('git', ['show', `${base}:scripts/station-waits-baseline.json`], { cwd: repoRoot, encoding: 'utf8' })))
     for (const [key, count] of Object.entries(baseline)) if (count > (previous[key] ?? 0)) stationErrors.push(`station baseline growth: ${key}`)
   }
-  for (const [key, count] of actual) if (count > (baseline[key] ?? 0)) stationErrors.push(`${key}: ${count} > baseline ${baseline[key] ?? 0}`)
-  for (const [key, count] of Object.entries(baseline)) if ((actual.get(key) ?? 0) !== count) stationErrors.push(`stale station baseline: ${key}`)
+  const allowedStations = changed ? flattenStationBaseline(inScope(stationBaseline)) : baseline
+  for (const { id, count, allowed } of extrasOverBaseline('scripts/station-waits-baseline.json', actual, allowedStations)) stationErrors.push(`${id}: ${count} > baseline ${allowed}`)
   for (const error of stationErrors) console.log(`[station-fixed-timeout] ${error}`)
   for (const hit of stationHits) if ((actual.get(stationKey(hit.file, hit.text)) ?? 0) > (baseline[stationKey(hit.file, hit.text)] ?? 0))
     console.log(`  ${hit.file}:${hit.line} ${hit.text}`)
-  console.log(`Station wait baseline: ${Object.values(baseline).reduce((a, b) => a + b, 0)} occurrences; new/stale: ${stationErrors.length}`)
+  console.log(`Station wait baseline: ${Object.values(baseline).reduce((a, b) => a + b, 0)} occurrences; new: ${stationErrors.length}`)
   const budgetHits = hits.filter((hit) => hit.rule.id === 'wallclock-budget-assertion')
   const hardHits = hits.filter((hit) => hit.rule.id !== 'wallclock-budget-assertion')
   const budgetByFile = new Map()
@@ -537,16 +555,11 @@ export function main() {
     budgetByFile.set(relative, [...(budgetByFile.get(relative) ?? []), hit])
   }
 
-  const budgetViolations = []
-  for (const [relative, fileHits] of budgetByFile) {
-    const allowed = WALLCLOCK_BUDGET_BASELINE.get(relative) ?? 0
-    if (fileHits.length > allowed) budgetViolations.push({ relative, fileHits, allowed })
-  }
-  const staleBaseline = [...WALLCLOCK_BUDGET_BASELINE].filter(
-    ([relative, allowed]) => (budgetByFile.get(relative)?.length ?? 0) < allowed,
-  )
+  const budgetViolations = extrasOverBaseline('WALLCLOCK_BUDGET_BASELINE（本文件里）',
+    new Map([...budgetByFile].map(([relative, fileHits]) => [relative, fileHits.length])), inScope(Object.fromEntries(WALLCLOCK_BUDGET_BASELINE)))
+    .map(({ id, allowed }) => ({ relative: id, fileHits: budgetByFile.get(id), allowed }))
 
-  if (viErrors.length > 0 || stationErrors.length > 0 || hardHits.length > 0 || budgetViolations.length > 0 || staleBaseline.length > 0) {
+  if (viErrors.length > 0 || stationErrors.length > 0 || hardHits.length > 0 || budgetViolations.length > 0) {
     console.log('✖ 测试等待门岗未通过：测试不许空等待、私有墙钟等待、墙钟判分或无 owner 的 lane 清理')
     for (const hit of hardHits.slice(0, 20)) {
       console.log(`    ${path.relative(repoRoot, hit.file).replaceAll(path.sep, '/')}:${hit.line}  [${hit.rule.id}]  ${hit.text}`)
@@ -554,11 +567,6 @@ export function main() {
     for (const { relative, fileHits, allowed } of budgetViolations) {
       console.log(`    ${relative}  [wallclock-budget-assertion]  ${fileHits.length} 处 > 基线 ${allowed} 处`)
       for (const hit of fileHits) console.log(`        :${hit.line}  ${hit.text}`)
-    }
-    for (const [relative, allowed] of staleBaseline) {
-      const actual = budgetByFile.get(relative)?.length ?? 0
-      console.log(`    ${relative}  [wallclock-budget-assertion]  基线陈旧：登记 ${allowed} 处、实际 ${actual} 处`)
-      console.log('        → 好事，把 WALLCLOCK_BUDGET_BASELINE 里的数字降到实际值（棘轮只减不增）')
     }
     if (hardHits.some((hit) => !['fs-read-spy-path-filter', 'async-waitforfunction-predicate', 'unowned-lane-directory-cleanup', 'built-artifact-test-import', 'unit-performance-probe'].includes(hit.rule.id))) {
       console.log('  → 等后台编排链请 import electron/productionRun/productionRunTestHelpers 的 waitForProduction')
@@ -586,7 +594,7 @@ export function main() {
     process.exit(1)
   }
   console.log(
-    `✅ 测试等待门岗通过：0 处空等待/私有墙钟等待/无 owner 的 lane 清理（硬零），${budgetHits.length} 处墙钟预算断言（棘轮基线，只减不增）`,
+    `✅ 测试等待门岗通过：0 处空等待/私有墙钟等待/无 owner 的 lane 清理（硬零），${budgetHits.length} 处墙钟预算断言（没超过基线）`,
   )
 
 }

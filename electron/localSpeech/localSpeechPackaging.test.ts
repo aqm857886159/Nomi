@@ -26,7 +26,7 @@ const buildText = JSON.stringify(build);
  */
 describe("本地转写的打包边界", () => {
   const engineFileNames = LOCAL_SPEECH_ENGINE_PLATFORMS.flatMap((entry) => [entry.archive.fileName, ...entry.members.map((member) => member.fileName)]);
-  const weightFileNames = LOCAL_SPEECH_TIERS.map((tier) => tier.model.fileName);
+  const weightFileNames = LOCAL_SPEECH_TIERS.flatMap((tier) => [tier.model.fileName, tier.voiceModel.fileName]);
 
   it("electron-builder 配置里一个字都不提 sidecar 与权重（不进 files / extraResources / asarUnpack）", () => {
     for (const fileName of [...engineFileNames, ...weightFileNames]) {

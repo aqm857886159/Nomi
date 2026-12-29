@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconArrowBackUp, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
+import { IconArrowBackUp, IconMinus, IconPlus, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
 import { CHANGED_VALUE_TONE, DesignChangedValue, DesignPercentInput, DesignSlider, NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { filmFrame } from '../../../../electron/shared/filmFrameColors'
 import { cn } from '../../../utils/cn'
@@ -9,11 +9,13 @@ import { decibelsFromPercent, resolveClipAudio, volumePercent } from '../../time
 import { resolveClipFraming } from '../../timeline/clipFraming'
 import { useTimelineSlider } from '../../timeline/timelineGesture'
 import { parseTimelineTimecode, timelineSeconds, timelineTimecodePrecise } from '../../timeline/timelineTimecode'
-import type { TimelineClip } from '../../timeline/timelineTypes'
+import { pictureRows, type TimelineClip, type TimelineState } from '../../timeline/timelineTypes'
 import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
 import { isClip, lengthOf } from '../../timeline/agent/timelineChanges'
+import { layerOf } from '../../timeline/kernel/timelineClips'
+import { sourceLeft } from '../../timeline/kernel/timelineGeometry'
 import { fullClipName } from '../../timeline/timelineClipFace'
-import { useTimelineClipName } from '../../timeline/useTimelineClipName'
+import { useSpokenClipName, useTimelineClipName } from '../../timeline/useTimelineClipName'
 import { isPortrait } from '../../timeline/kernel/timelineReading'
 import { selectViewedAspect } from '../../timeline/composition'
 import { previewRatioOf } from '../previewAspectRatios'
@@ -23,8 +25,8 @@ import { TextClipFields } from './TextClipFields'
 import { ClipTransitionFields } from './ClipTransitionFields'
 import { ClipVersions } from './ClipVersions'
 
-/** 淡入淡出有多长：写成「2.00 秒」，敲 `0.5` 或 `0:00.50` 都认；按回车或点到别处才算数，认不出就回到原来的数。 */
-function SecondsInput({ frames, was = frames, fps, ariaLabel, onCommit }: { frames: number; was?: number; fps: number; ariaLabel: string; onCommit: (frames: number) => void }): JSX.Element {
+/** 一段时间有多长：写成「2.00 秒」，敲 `0.5` 或 `0:00.50` 都认；按回车或点到别处才算数，认不出就回到原来的数。 */
+function SecondsInput({ frames, was = frames, fps, ariaLabel, className, onCommit }: { frames: number; was?: number; fps: number; ariaLabel: string; className?: string; onCommit: (frames: number) => void }): JSX.Element {
   const { t } = useTranslation()
   const inSeconds = (length: number): string => t('timelinePreview.seconds', { value: length ? timelineSeconds(length, fps) : 0 })
   const shown = inSeconds(frames)
@@ -32,7 +34,7 @@ function SecondsInput({ frames, was = frames, fps, ariaLabel, onCommit }: { fram
   return <input
     key={shown} aria-label={ariaLabel} defaultValue={shown} inputMode="decimal"
     title={changed ? t('timelinePreview.previewInspector.was', { value: inSeconds(was) }) : undefined}
-    className={cn('h-7 w-0 min-w-0 flex-1 rounded-nomi border-0 px-2.5 text-body-sm tabular-nums outline-none focus:ring-1 focus:ring-nomi-ink-40', changed ? CHANGED_VALUE_TONE : 'bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10')}
+    className={cn('h-7 w-0 min-w-0 flex-1 rounded-nomi border-0 px-2.5 text-body-sm tabular-nums outline-none focus:ring-1 focus:ring-nomi-ink-40', changed ? CHANGED_VALUE_TONE : 'bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10', className)}
     onFocus={(event) => event.currentTarget.select()}
     onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
     onBlur={({ currentTarget: input }) => {
@@ -94,7 +96,8 @@ function ClipBars({ clip }: { clip: TimelineClip }): JSX.Element | null {
   </>
 }
 
-function ClipSound({ clip, was, fps }: { clip: TimelineClip; was?: TimelineClip; fps: number }): JSX.Element {
+/** muteable = 这一行开头带不带静音钮；上面已经问过「声音听谁的」的就不带。 */
+function ClipSound({ clip, was, fps, muteable = true }: { clip: TimelineClip; was?: TimelineClip; fps: number; muteable?: boolean }): JSX.Element {
   const { t } = useTranslation()
   const setAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
   const { gainDb, muted, fadeInFrames, fadeOutFrames } = resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame)
@@ -105,7 +108,7 @@ function ClipSound({ clip, was, fps }: { clip: TimelineClip; was?: TimelineClip;
   const fadeOut = t('timelinePreview.previewInspector.fadeOut')
   return <>
     <InspectorRow label={label}>
-      <WorkbenchIconButton size="sm" className="-mx-1.5 size-7 text-nomi-ink-80" aria-pressed={muted} icon={muted ? <IconVolumeOff /> : <IconVolume />} label={t(muted ? 'timelinePreview.unmute' : 'timelinePreview.mute')} onClick={() => setAudio([clip.id], { muted: !muted })} />
+      {muteable ? <WorkbenchIconButton size="sm" className="-mx-1.5 size-7 text-nomi-ink-80" aria-pressed={muted} icon={muted ? <IconVolumeOff /> : <IconVolume />} label={t(muted ? 'timelinePreview.unmute' : 'timelinePreview.mute')} onClick={() => setAudio([clip.id], { muted: !muted })} /> : null}
       <DesignSlider filled aria-label={label} min={0} max={100} step={1} value={volumePercent(gainDb)} disabled={muted} className="flex-1" {...slide} />
       <DesignPercentInput aria-label={label} value={volumePercent(gainDb)} was={before && volumePercent(before.gainDb)} disabled={muted} onCommit={setPercent} />
     </InspectorRow>
@@ -114,6 +117,43 @@ function ClipSound({ clip, was, fps }: { clip: TimelineClip; was?: TimelineClip;
       <span className="shrink-0 text-nomi-ink-60">{fadeOut}</span>
       <SecondsInput frames={fadeOutFrames} was={before?.fadeOutFrames} fps={fps} ariaLabel={fadeOut} onCommit={(next) => setAudio([clip.id], { fadeOutFrames: next })} />
     </InspectorRow>
+  </>
+}
+
+/** 主行以外的画面：盖多久、声音听谁的、多大。 */
+function LayerClipFields({ clip, was, timeline, over }: { clip: TimelineClip; was?: TimelineClip; timeline: TimelineState; over: boolean }): JSX.Element {
+  const { t } = useTranslation()
+  const resize = useWorkbenchStore((state) => state.resizeTimelineClip)
+  const setAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
+  const fps = timeline.fps || 30, step = Math.max(1, Math.round(fps / 10)), length = lengthOf(clip)
+  const row = timeline.tracks.find((track) => track.clips.includes(clip))?.clips ?? []
+  const next = row[row.indexOf(clip) + 1], room = Math.min(sourceLeft(clip, 'right'), next ? next.startFrame - clip.endFrame : Infinity)
+  // 声音和它一起响的那一镜：主行上和它同时的时间最长的。
+  const shared = (shot: TimelineClip) => Math.min(shot.endFrame, clip.endFrame) - Math.max(shot.startFrame, clip.startFrame)
+  const shot = [...pictureRows(timeline)[0]?.clips ?? []].sort((left, right) => shared(right) - shared(left))[0]
+  const shotName = useTimelineClipName(shot), spoken = useSpokenClipName()
+  const { muted } = resolveClipAudio(clip.audio, length)
+  const label = t(over ? 'timelinePreview.previewInspector.covers' : 'timelinePreview.previewInspector.duration')
+  const sound = t('timelinePreview.previewInspector.sound')
+  return <>
+    <InspectorRow label={label}>
+      <div className="flex min-w-0 flex-1 items-center rounded-nomi bg-nomi-ink-05" data-clip-length="true">
+        <WorkbenchIconButton size="sm" className="size-7 text-nomi-ink-80" icon={<IconMinus />} label={t('timelinePreview.previewInspector.shorter')} disabled={length <= step} onClick={() => resize(clip.id, 'right', -step)} />
+        <SecondsInput className="text-center" frames={length} was={was && lengthOf(was)} fps={fps} ariaLabel={label} onCommit={(next) => resize(clip.id, 'right', Math.max(1, next) - length)} />
+        <WorkbenchIconButton size="sm" className="size-7 text-nomi-ink-80" icon={<IconPlus />} label={room > 0 ? t('timelinePreview.previewInspector.longer') : t(sourceLeft(clip, 'right') > 0 ? 'timelinePreview.previewInspector.nextIsHere' : 'timelineEditor.agentPlan.why_source_end')} disabled={room <= 0} onClick={() => resize(clip.id, 'right', step)} />
+      </div>
+    </InspectorRow>
+    {clip.type !== 'video' ? null : shot && shared(shot) > 0 ? <>
+      <InspectorRow label={sound}>
+        <NomiSegmented
+          ariaLabel={sound} className="flex-1 gap-0.5 p-0.5" itemClassName="min-w-0 truncate text-body-sm"
+          value={muted ? 'shot' : 'both'} onChange={(next) => setAudio([clip.id], { muted: next === 'shot' })}
+          options={[{ value: 'shot', label: t('timelinePreview.previewInspector.onlyShot', { name: spoken(shotName, true) }) }, { value: 'both', label: t('timelinePreview.previewInspector.bothSounds') }]}
+        />
+      </InspectorRow>
+      {muted ? null : <ClipSound clip={clip} was={was} fps={fps} muteable={false} />}
+    </> : <ClipSound clip={clip} was={was} fps={fps} />}
+    <ClipSize clip={clip} was={was} />
   </>
 }
 
@@ -149,6 +189,8 @@ export default function PreviewInspector(): JSX.Element | null {
   const seconds = t('timelinePreview.seconds', { value: timelineSeconds(target.endFrame - target.startFrame, fps) })
   const lengthWas = was && lengthOf(was) !== lengthOf(target) ? timelineSeconds(lengthOf(was), fps) : undefined
   const shot = name.shot ? fullClipName({ ...name, storyboard: '' }) : name.title
+  // 不在主行上的画面：盖在上面（正数）还是垫在下面（负数）。
+  const layer = clip && clip.type !== 'audio' ? layerOf(timeline, timeline.tracks.find((track) => track.clips.includes(clip))?.id) ?? 0 : 0
   // 字幕和配乐才写这两行；一镜排在第几、多长，时间轴和卡头上都有。
   const when = <InspectorGroup>
     <InspectorRow label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(target.startFrame, fps)}</span></InspectorRow>
@@ -157,10 +199,11 @@ export default function PreviewInspector(): JSX.Element | null {
   return <>
     {text
       ? <Head type="text" seconds={seconds} was={lengthWas} hint={text.text || t('timelineEditor.textTrack.empty')} name={t(text.style === 'title' ? 'timelinePreview.titleCard' : 'timelinePreview.caption')} />
-      : <Head type={clip!.type} seconds={seconds} was={lengthWas} hint={fullClipName(name)} name={clip!.type === 'audio' ? t('timelinePreview.previewInspector.music', { name: name.title || shot }) : shot} />}
+      : <Head type={clip!.type} seconds={seconds} was={lengthWas} hint={fullClipName(name)} name={clip!.type === 'audio' ? t('timelinePreview.previewInspector.music', { name: name.title || shot }) : layer ? t(layer > 0 ? 'timelinePreview.previewInspector.over' : 'timelinePreview.previewInspector.under', { name: name.title || shot }) : shot} />}
     <div key={target.id} className="min-h-0 flex-1 overflow-y-auto pb-6 text-nomi-ink [mask-image:linear-gradient(#000_calc(100%-26px),transparent)]" data-inspector-fields="true">
       {text ? <TextClipFields clip={text} was={was && !isClip(was) ? was : undefined} portrait={portrait}>{when}</TextClipFields>
         : clip!.type === 'audio' ? <><ClipSound clip={clip!} was={clipWas} fps={fps} />{when}</>
+          : layer ? <LayerClipFields clip={clip!} was={clipWas} timeline={timeline} over={layer > 0} />
           : <>
             <ClipVersions clip={clip!} />
             <ClipBars clip={clip!} />

@@ -1,4 +1,5 @@
 import { captureResidentSendContext } from '../resident/ResidentComposerContext'
+import { createResidentCanvasDraft, type ResidentCanvasDraft } from '../resident/residentContextSnapshot'
 import { mentionUrlsInOrder } from '../../assets/promptMentions'
 import { storyboardShotIdsForTarget, isStoryboardReference } from '../resident/residentReferences'
 // Composer intent and input remain local; the lane owns execution, model catalog resolution, and approvals.
@@ -10,7 +11,6 @@ import { projectDomainProblem, type NomiProblemIdentity } from '../../../../elec
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
 import { deleteLaneWithUndo } from '../lane/pendingLaneDeletes'
-import { showUndoToast } from '../../../utils/showUndoToast'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -30,6 +30,7 @@ import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
 import { attachmentNames } from './agentPanelV4Intervention'
+import type { V4TidyControls } from './AgentPanelV4Context'
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
@@ -67,6 +68,7 @@ export function openAgentPanelFeedback(
 }
 
 export type AgentPanelV4Actions = Readonly<{
+  canvasDraft: ResidentCanvasDraft
   reconnect: () => Promise<boolean>
   error: string
   failure: AgentPanelV4ActionFailure | null
@@ -74,8 +76,14 @@ export type AgentPanelV4Actions = Readonly<{
   /** True means the lane accepted the input, not that the model or generation succeeded. */
   send: (text: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => Promise<boolean>
   stop: () => void
-  /** 现在就把前面的对话整理成要点。`remember` 是他特意要记住的话，可以是空串。 */
-  tidy: (remember: string) => void
+  /** 用量弹窗里能点的：现在就整理（可以带一句要记住的话），和装到多少自动整理（整台机器一份，不跟项目走）。 */
+  tidy: Pick<V4TidyControls, 'failed' | 'onTidy' | 'onTidyAt'>
+  /** 他点的那次整理还没回话。 */
+  tidying: boolean
+  /** 刚才没整理成：写在输入框上面的那一句。再整理、再发话、换对话就没了。 */
+  tidyFailure?: string
+  /** 存他改过的要点；没存成返回 false，他写的还在框里。 */
+  editNotes: (entryId: string, text: string) => Promise<boolean>
   approve: () => void
   reject: (reason?: string) => void
   /** Allow this capability for this lane session; never widens project policy. */
@@ -123,6 +131,14 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
   if (context.contextSnapshot) context.contextSnapshot = {
     ...context.contextSnapshot, handles: context.contextSnapshot.handles.slice(0, limits.maxContextHandles),
   }
+  if (context.target?.kind === 'canvas') {
+    const subjects = new Set(context.contextSnapshot?.handles
+      .filter(handle => handle.kind === 'canvasNode' && handle.intentRole === 'subject')
+      .map(handle => handle.targetId))
+    if (context.target.nodeIds?.some(id => !subjects.has(id))) {
+      throw new LaneCommandFailure('agent_lane_invalid_command', 'canvas_context_handles_exceeded')
+    }
+  }
   if (jsonBytes(context) <= limits.maxBytes) return context
 
   if (context.restoredIntent?.target) {
@@ -130,13 +146,16 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
     if (jsonBytes(context) <= limits.maxBytes) return context
   }
   const plans = context.storyboardTarget?.plans ?? []
+  // Even a large embedded prompt cannot evict the exact version or an explicit @ source.
   const handles = context.contextSnapshot?.handles ?? []
+  const required = handles.filter(handle => handle.kind === 'canvasNode')
+  const optional = handles.filter(handle => handle.kind !== 'canvasNode')
   const display = context.displayText
   const template = context.restoredIntent?.systemPrompt !== undefined ? context.restoredIntent : context
   const prompt = template.systemPrompt
   // Reserve the exact JSON envelope first, including quotes and every authority-bearing field.
   if (context.storyboardTarget) context.storyboardTarget = { ...context.storyboardTarget, plans: [] }
-  if (context.contextSnapshot) context.contextSnapshot = { ...context.contextSnapshot, handles: [] }
+  if (context.contextSnapshot) context.contextSnapshot = { ...context.contextSnapshot, handles: required }
   if (display !== undefined) context.displayText = ''
   if (prompt !== undefined) template.systemPrompt = ''
   const fixed = jsonBytes(context)
@@ -146,7 +165,7 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
 
   // Only oversized drafts take this path. Share the remaining bytes proportionally, counting
   // JSON escapes as well as UTF-8. Array prefixes keep complete references in capture order.
-  const costs = [prompt ?? '', display ?? '', plans, handles].map(value => jsonBytes(value) - 2)
+  const costs = [prompt ?? '', display ?? '', plans, optional].map(value => jsonBytes(value) - 2)
   const total = costs.reduce((sum, size) => sum + size, 0)
   const budget = (index: number) => Math.floor(costs[index] * Math.min(1, (limits.maxBytes - fixed) / total))
   const fitText = (value: string, bytes: number) => {
@@ -165,13 +184,24 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
   if (prompt !== undefined) template.systemPrompt = fitText(prompt, budget(0))
   if (display !== undefined) context.displayText = fitText(display, budget(1))
   if (context.storyboardTarget) context.storyboardTarget = { ...context.storyboardTarget, plans: fitList(plans, budget(2)) }
-  if (context.contextSnapshot) context.contextSnapshot = { ...context.contextSnapshot, handles: fitList(handles, budget(3)) }
+  if (context.contextSnapshot) {
+    const kept = new Set(fitList(optional, budget(3) - (required.length ? 1 : 0)))
+    context.contextSnapshot = { ...context.contextSnapshot, handles: handles.filter(handle => handle.kind === 'canvasNode' || kept.has(handle)) }
+  }
   return context
 }
 
-export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data): AgentPanelV4Actions {
+/** `onFull` = 选了不自动、又装满了，他还按发送：这句不发、草稿留着，请他先整理。 */
+export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data, onFull: () => void): AgentPanelV4Actions {
   const { t } = useTranslation()
-  const [failure, setFailure] = React.useState<AgentPanelV4ActionFailure | null>(null)
+  const [reported, setFailure] = React.useState<AgentPanelV4ActionFailure | 'attachments_too_many' | null>(null)
+  // 超额只记发生过，数量随草稿实时变化。别的失败回执不能被删附件抹掉。
+  const limit = LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments
+  const excess = useWorkbenchStore(state => reported === 'attachments_too_many' ? state.projectAgentAttachments.length - limit : 0)
+  const failure: AgentPanelV4ActionFailure | null = reported !== 'attachments_too_many' ? reported
+    : excess > 0 ? { localizedReason: t('runtime.attachments.sendLimit', { limit, excess }), raw: reported } : null
+  /** 他点的那次整理。写着原因 = 没整理成；没写 = 还在等回话。 */
+  const [tidyRun, setTidyRun] = React.useState<Readonly<{ sessionId: string; reason?: string }> | null>(null)
   const error = failure?.localizedReason ?? ''
   const pendingAdmission = React.useRef<{ id: string; address: ReturnType<typeof laneClient.conversation>; dispatched: boolean } | null>(null)
   const releaseAdmission = React.useCallback((id: string) => {
@@ -192,8 +222,15 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const setApprovalPolicy = useWorkbenchStore((state) => state.setProjectAgentApprovalPolicy)
   const owner = laneClient.context()
   const visibleConversation = laneConversationOf(data.snapshot)
+  // No draft exclusions cross a conversation, project or surface boundary.
+  const canvasScope = React.useMemo(() => ({
+    surface, workspaceId: data.snapshot.workspaceId, laneName: visibleConversation?.laneName,
+    sessionId: visibleConversation?.sessionId, draft: createResidentCanvasDraft(),
+  }), [surface, data.snapshot.workspaceId, visibleConversation?.laneName, visibleConversation?.sessionId])
   const visibleAddress = React.useMemo(() => owner && visibleConversation && data.snapshot.workspaceId === owner.subscriptionId
     ? { ...visibleConversation, workspaceId: owner.subscriptionId } : undefined, [owner, visibleConversation, data.snapshot.workspaceId])
+  const ownTidy = tidyRun && tidyRun.sessionId === visibleAddress?.sessionId ? tidyRun : null
+  const untidied = ownTidy?.reason
   const checked = React.useCallback(async (command: Promise<LaneCommandResult>) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
@@ -216,18 +253,35 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     while (names.has(t('agentPanelV4.newConversation', { number }))) number += 1
     return t('agentPanelV4.newConversation', { number })
   }, [t])
+  /** 整理和改要点都用他现在选着的模型和档位。 */
+  const chosen = () => ({
+    ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
+    ...(thinkingLevel ? { thinkingLevel } : {}),
+    approvalPolicy,
+  })
+  // 助手还在说话时不拦：那句是排队的，轮到它时可能已经整理过了。
+  const full = data.context.full === true && !data.running
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
     if (!text) return false
+    if (full) {
+      onFull()
+      return false
+    }
     setFailure(null)
+    setTidyRun((now) => (now?.reason === undefined ? now : null))
     const state = useWorkbenchStore.getState()
     if (state.projectAgentAdmissionId) return false
     const replaying = Boolean(options?.retryFromEntryId || options?.continueFromEntryId)
     const capturedDraftRevision = state.projectAgentDraftRevision
     const capturedSkill = replaying ? null : state.creationActiveSkill
     const capturedPrompt = replaying ? null : state.selectedLibraryPrompt
-    const capturedAttachments = replaying ? [] : state.projectAgentAttachments.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
+    const capturedAttachments = replaying ? [] : state.projectAgentAttachments
+    if (capturedAttachments.length > limit) {
+      setFailure('attachments_too_many')
+      return false
+    }
     const capturedIntent = replaying ? null : state.projectAgentDraftIntent
     if (capturedAttachments.some((attachment) => attachment.status === 'uploading')) {
       setFailure({ localizedReason: t('creationAi.attachmentsUploading'), raw: 'attachments_uploading' })
@@ -245,7 +299,13 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     useWorkbenchStore.setState({ projectAgentAdmissionId: admissionId })
     pendingAdmission.current = { id: admissionId, address: laneClient.conversation(), dispatched: false }
     try {
-      const captured = captureResidentSendContext(surface,text,capturedAttachments)
+      const canvasDraft = canvasScope.draft
+      const now = laneClient.conversation()
+      if (canvasScope.surface === 'generation' && now && (now.workspaceId !== canvasScope.workspaceId
+        || now.laneName !== canvasScope.laneName || now.sessionId !== canvasScope.sessionId)) return false
+      const omitted = canvasDraft.getState()
+      const captured = captureResidentSendContext(surface, text, capturedAttachments, omitted)
+      if (captured.canvasBlocked) return false
       const projectId = laneClient.context()?.binding.projectId
       // 这份文稿现有方案的清单随请求一起走：模型**指名**要改哪一份（决策 2），
       // 宿主不替它按「当前打开的是哪份」猜——猜错就是悄悄覆盖用户另一份方案。
@@ -323,6 +383,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       await checked(laneClient.say(text, options?.choice ?? 'primary', context, conversation))
       if (!stillCurrent() || useWorkbenchStore.getState().projectAgentAdmissionId !== admissionId) return false
       if (replaying) return true
+      if (omitted && canvasDraft.getState() === omitted) canvasDraft.setState(null, true)
       const sentReferences = new Set(capturedReferences)
       const sentAttachments = new Set(capturedAttachments)
       // Commit one cleanup after the ACK. Its own attachment changes must not
@@ -351,7 +412,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, newLaneName])
+  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, newLaneName, full, onFull, limit])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -374,6 +435,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     }
   }
   return {
+    canvasDraft: canvasScope.draft,
     reconnect: async () => {
       const ok = await laneClient.retryOpen()
       if (!ok) {
@@ -397,14 +459,31 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       }
       run(() => checked(laneClient.abort(visibleAddress)))
     },
-    tidy: (remember) => {
-      if (!visibleAddress) return
-      setFailure(null)
-      run(() => checked(laneClient.compact(remember, {
-        ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
-        ...(thinkingLevel ? { thinkingLevel } : {}),
-        approvalPolicy,
-      }, visibleAddress)))
+    tidy: {
+      failed: untidied !== undefined,
+      onTidy: (remember) => {
+        if (!visibleAddress) return
+        setFailure(null)
+        const { sessionId } = visibleAddress
+        const mine = { sessionId }
+        setTidyRun(mine)
+        const settle = (next: typeof tidyRun) => setTidyRun((now) => (now === mine ? next : now))
+        void checked(laneClient.compact(remember, chosen(), visibleAddress)).then(() => settle(null),
+          (caught: unknown) => settle({ sessionId, reason: projectActionFailure(caught, t).localizedReason }))
+      },
+      onTidyAt: (at) => run(() => checked(laneClient.setTidyAt(at))),
+    },
+    tidying: ownTidy !== null && untidied === undefined,
+    ...(untidied === undefined ? {} : { tidyFailure: untidied }),
+    editNotes: async (entryId, text) => {
+      if (!visibleAddress) return false
+      try {
+        await checked(laneClient.editSummary(entryId, text, chosen(), visibleAddress))
+        return true
+      } catch (caught) {
+        setFailure(projectActionFailure(caught, t))
+        return false
+      }
     },
     approve: () => answer('allow-once'),
     reject: (reason) => answer('deny', reason),
@@ -413,11 +492,15 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     answerQuestion: (reply, questions) => answer('answer', answerToolResult(questions, reply)),
     queueAction: (index) => run(() => cancelQueued(index)),
     queueInterrupt: (index) => run(() => cancelQueued(index)),
-    newThread: () => run(() => checked(laneClient.createLane(newLaneName()))),
+    newThread: () => {
+      const { parts, queues } = data.snapshot.active
+      // 眼前这一段开好了、一句都没说过，它就是新对话；再建一段，历史里只会多一行没名字的空对话。
+      if (visibleAddress && !data.connectionFailure && !data.running && parts.length === 0 && queues.length === 0) return
+      run(() => checked(laneClient.createLane(newLaneName())))
+    },
     activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
     removeThread: (name) => deleteLaneWithUndo({
-      name, client: laneClient, newLaneName, checked, showUndoToast,
-      message: t('agentResident.threadDeleted', { name: name === 'main' ? t('agentResident.untitledThread') : name }),
+      name, client: laneClient, newLaneName, checked,
       onError: error => setFailure(projectActionFailure(error, t)),
     }),
     undoTool: (toolCallId) => {

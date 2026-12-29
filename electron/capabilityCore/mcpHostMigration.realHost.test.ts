@@ -20,7 +20,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, default: { ...actual, homedir: () => homeDir }, homedir: () => homeDir }
 })
 
-import { installMcp, mcpServerEntry } from './mcpConfig'
+import { installMcp, mcpServerEntry, readMcpInfo } from './mcpConfig'
 import { migrateMcpHostsToHttp } from './mcpHostMigration'
 import { buildMcpHttpHostEntry, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
 import { startMcpHttpServer, type McpHttpServerHandle } from './mcpHttpServer'
@@ -93,14 +93,14 @@ function seed(client: 'claude' | 'codex'): void {
     fs.mkdirSync(path.join(homeDir, '.codex'), { recursive: true })
     fs.writeFileSync(path.join(homeDir, '.codex', 'config.toml'), '[profiles.p]\nmodel = "m"\n')
   }
-  expect(installMcp(client).ok).toBe(true)
+  expect(installMcp({ client, revision: readMcpInfo(0).clients[client].revision, intent: 'connect' }).ok).toBe(true)
 }
 
 describe('迁移后的条目：Nomi 自己的验证带身份头真握手', () => {
   it.each(['claude', 'codex'] as const)('%s：读回转发口或旧 HTTP 条目，握手成功并拿到工具清单', async (client) => {
     seed(client)
     if (client === 'codex') seedLegacyCodexHttp()
-    else expect(migrateMcpHostsToHttp([client])[0]).toMatchObject({ ok: true, kind: 'forwarder' })
+    else expect(migrateMcpHostsToHttp([{ client: client, revision: readMcpInfo(0).clients[client].revision }])[0]).toMatchObject({ ok: true, kind: 'forwarder' })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const start = vi.spyOn(StdioClientTransport.prototype, 'start')
     const result = await verifyMcp(client)
@@ -115,7 +115,7 @@ describe('迁移后的条目：Nomi 自己的验证带身份头真握手', () =>
     ['脚本', 'argument-missing', true],
   ] as const)('HTTP 服务正常也不能掩盖打包转发口%s被删除', async (_label, reason, stale) => {
     seed('claude')
-    expect(migrateMcpHostsToHttp(['claude'])[0]).toMatchObject({ kind: 'forwarder' })
+    expect(migrateMcpHostsToHttp([{ client: 'claude', revision: readMcpInfo(0).clients['claude'].revision }])[0]).toMatchObject({ kind: 'forwarder' })
     const { command, args } = JSON.parse(fs.readFileSync(path.join(homeDir, '.claude.json'), 'utf8')).mcpServers.nomi
     const missing = reason === 'command-missing' ? command : args[0]
     expect(missing.startsWith(homeDir + path.sep)).toBe(true)
@@ -127,7 +127,7 @@ describe('迁移后的条目：Nomi 自己的验证带身份头真握手', () =>
 
   it('身份头被改坏：验证报 client-auth-missing，不去连', async () => {
     seed('claude')
-    migrateMcpHostsToHttp(['claude'])
+    migrateMcpHostsToHttp([{ client: 'claude', revision: readMcpInfo(0).clients['claude'].revision }])
     const file = path.join(homeDir, '.claude.json')
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/("NOMI_MCP_CLIENT_PROOF": ")[^"]+/, '$1bad'))
     expect(await verifyMcp('claude')).toMatchObject({ ok: false, reason: 'client-auth-missing' })
@@ -145,7 +145,7 @@ describe('评审 3：身份头只发往本机稳定地址', () => {
 
   it.each(evil)('配置里的地址被改成 %s：验证不发任何请求、不带身份头', async (template) => {
     seed('claude')
-    migrateMcpHostsToHttp(['claude'])
+    migrateMcpHostsToHttp([{ client: 'claude', revision: readMcpInfo(0).clients['claude'].revision }])
     const file = path.join(homeDir, '.claude.json')
     const config = JSON.parse(fs.readFileSync(file, 'utf8'))
     config.mcpServers.nomi.env.NOMI_MCP_HTTP_URL = template.replace('__PORT__', String(server.port))
@@ -168,7 +168,7 @@ describe('评审 3：身份头只发往本机稳定地址', () => {
 
   it('迁移后地址不变时照常握手成功（对照）', async () => {
     seed('claude')
-    migrateMcpHostsToHttp(['claude'])
+    migrateMcpHostsToHttp([{ client: 'claude', revision: readMcpInfo(0).clients['claude'].revision }])
     expect(await verifyMcp('claude')).toMatchObject({ ok: true })
   })
 })
@@ -182,7 +182,7 @@ const has = (cmd: string): boolean => spawnSync(cmd, ['--version'], { shell: pro
 describe.skipIf(!REAL)('真宿主握手（临时 HOME，不碰真实配置）', () => {
   it.skipIf(!has(CLAUDE))('Claude Code：claude mcp list 显示 nomi 已连接', async () => {
     seed('claude')
-    expect(migrateMcpHostsToHttp(['claude'])[0]).toMatchObject({ ok: true })
+    expect(migrateMcpHostsToHttp([{ client: 'claude', revision: readMcpInfo(0).clients['claude'].revision }])[0]).toMatchObject({ ok: true })
     // 必须异步 spawn：spawnSync 会堵死本进程的事件循环，里面那个 HTTP 服务就没法应答。
     const child = spawn(CLAUDE, ['mcp', 'list'], {
       cwd: homeDir,

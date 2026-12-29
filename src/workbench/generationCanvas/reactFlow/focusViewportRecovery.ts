@@ -43,11 +43,12 @@ export const CANVAS_FOCUS_PADDING = 16
 
 /**
  * 舞台里扣掉浮在上面的东西（浮动 Agent 面板、迷你画面窗、缩放条、工具条……）后，最大的那块空地。
- * 障碍逐个切：每个障碍把当前空地从左 / 右 / 上 / 下切出四个候选，留面积最大的。完全切没了就当它不存在。
+ * 障碍逐个切：每个障碍把当前空地从左 / 右 / 上 / 下切出四个候选，优先留能放下生成框的最大区域。完全切没了就当它不存在。
  */
 export function resolveFreeViewRect(
   stage: { width: number; height: number },
   obstacles: readonly FocusObstacle[],
+  composer?: Pick<FocusViewRect, 'width' | 'height'>,
 ): FocusViewRect {
   let free: FocusViewRect = { left: 0, top: 0, width: stage.width, height: stage.height }
   const ordered = [...obstacles]
@@ -64,7 +65,10 @@ export function resolveFreeViewRect(
       { left: free.left, top: o.bottom, width: free.width, height: bottom - o.bottom },
     ].filter((c) => c.width > 0 && c.height > 0)
     if (!candidates.length) continue
-    free = candidates.reduce((best, c) => (c.width * c.height > best.width * best.height ? c : best))
+    // 生成框跟着镜头一起移，但宽高不随镜头缩放。纸人左侧可能面积大，却装不下生成框。
+    // 只有放得下的区域才优先。都放不下时（如全高侧栏旁）继续选最大空地。
+    const fits = composer && candidates.filter(c => c.width >= composer.width && c.height >= composer.height)
+    free = (fits?.length ? fits : candidates).reduce((best, c) => (c.width * c.height > best.width * best.height ? c : best))
   }
   return free
 }

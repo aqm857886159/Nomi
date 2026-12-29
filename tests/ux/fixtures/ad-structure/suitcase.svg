@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+  <rect width="640" height="640" fill="#eceae6"/>
+  <ellipse cx="270" cy="600" rx="190" ry="14" fill="#d3d0ca"/>
+  <path d="M206 150 V44 H334 V150" stroke="#8b9096" stroke-width="14" fill="none"/>
+  <rect x="190" y="30" width="160" height="26" rx="13" fill="#2b2f33"/>
+  <rect x="116" y="140" width="308" height="400" rx="38" fill="#3f6f63"/>
+  <g stroke="#335c52" stroke-width="8"><path d="M170 160 V520 M220 160 V520 M270 160 V520 M320 160 V520 M370 160 V520"/></g>
+  <rect x="116" y="328" width="308" height="12" fill="#2a4a42"/>
+  <!-- 轮子：硬芯外面一圈厚软胶 -->
+  <g>
+    <circle cx="168" cy="566" r="32" fill="#f08a4b"/><circle cx="168" cy="566" r="16" fill="#3a3f44"/>
+    <circle cx="372" cy="566" r="32" fill="#f08a4b"/><circle cx="372" cy="566" r="16" fill="#3a3f44"/>
+  </g>
+  <path d="M402 548 L470 480" stroke="#7c8086" stroke-width="3"/>
+  <circle cx="530" cy="420" r="92" fill="#ffffff" stroke="#7c8086" stroke-width="4"/>
+  <circle cx="530" cy="420" r="70" fill="#f08a4b"/>
+  <circle cx="530" cy="420" r="52" fill="none" stroke="#d9743a" stroke-width="3"/>
+  <circle cx="530" cy="420" r="34" fill="#3a3f44"/><circle cx="530" cy="420" r="9" fill="#c9ccd0"/>
+</svg>

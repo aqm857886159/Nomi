@@ -1,6 +1,9 @@
 import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAnchorPolicy'
-import { effectiveShotDurationSec, type PlanAnchor, type PlanAnchorCarrier, type PlanAnchorKind, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { effectiveShotDurationSec, type PlanAnchor, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { planModelChoiceOf } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { authoredPlanAnchorSchema } from './storyboardPlanSchema'
+import { clearedWith, inheritFrom } from '../../../../electron/shared/storyboard/shotFields'
+import { keepOwnAspect } from '../../../../electron/shared/storyboard/storyboardShotScope'
 import { nextStoryboardSubjectIds, renumberStoryboardShots, stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 
 /**
@@ -35,7 +38,9 @@ export function applyPlanEdit(plan: StoryboardPlan, edit: StoryboardPlanEdit): S
  */
 export const NO_SCENE_VALUE = '__none__'
 
-export const ANCHOR_KINDS: readonly PlanAnchorKind[] = ['character', 'scene', 'prop', 'style']
+/** 参考卡只有会出图的这三种，和助手能造的是同一份名单。旧项目里的风格卡、文字卡照样能看、能改、能删。 */
+export const ANCHOR_KINDS = authoredPlanAnchorSchema.shape.kind.options
+export type AnchorCardKind = (typeof ANCHOR_KINDS)[number]
 
 /** 时长预设（秒）。落画布时由 S4 钳到所选模型上限——这里只给常用档，不提前解析每模型时长表。 */
 export const DURATION_OPTIONS_SEC: readonly number[] = [4, 5, 6, 8, 10, 12, 15]
@@ -66,15 +71,9 @@ export type PlanAnchorPatch = Omit<Partial<PlanAnchor>, 'modelKey' | 'modelVendo
  * （它们属于上一个模型）。空 modelKey = 回「默认模型」，供应商和档位一起清；没点档位 = 新模型的默认档。
  * 镜卡底栏与锚行共用这个模型身份写口。
  */
-export function planModelSelection(modelKey: string | undefined, modelVendor: string | undefined, variantId?: string): {
-  modelKey: string | undefined
-  modelVendor: string | undefined
-  variantId: string | undefined
-  modeId: undefined
-  params: undefined
-} {
+export function planModelSelection(modelKey: string | undefined, modelVendor: string | undefined, variantId?: string) {
   const { modelKey: key, ...rest } = planModelChoiceOf({ modelKey: modelKey?.trim(), modelVendor: modelVendor?.trim(), variantId })
-  return { modelKey: key, modelVendor: key ? rest.modelVendor : undefined, variantId: key ? rest.variantId : undefined, modeId: undefined, params: undefined }
+  return { ...clearedWith('modelKey'), modelKey: key, modelVendor: key ? rest.modelVendor : undefined, variantId: key ? rest.variantId : undefined }
 }
 
 /** 运行时兜底：补丁换了模型却没写明供应商或档位 → 那一项置空，绝不沿用上一个模型的。 */
@@ -82,19 +81,20 @@ function pairModelIdentity<T extends { modelKey?: unknown; modelVendor?: unknown
   return Object.prototype.hasOwnProperty.call(patch, 'modelKey') ? { modelVendor: undefined, variantId: undefined, ...patch } : patch
 }
 
-/** 继承上一镜的模型：整份选择一起继承（少继承一项，新镜就落到别的供应商或别的档位）。没选模型的行没有供应商和档位可继承。 */
-function inheritedModelChoice(source: PlanShot): PlanModelChoice {
-  return planModelChoiceOf(source.modelKey ? source : { modeId: source.modeId })
-}
-
-/** style 默认文本锚（每镜常驻，拼进 prompt）；character/scene/prop 默认视觉锚（生成参考图）。 */
-export function defaultCarrierForKind(kind: PlanAnchorKind): PlanAnchorCarrier {
-  return kind === 'style' ? 'text' : 'visual'
-}
-
-/** style 默认每镜常驻；其余被点名才用。 */
-function defaultScopeForKind(kind: PlanAnchorKind): 'all' | 'selective' {
-  return kind === 'style' ? 'all' : 'selective'
+/**
+ * 手加的一镜：从挨着它的那一镜带走 `SHOT_FIELDS` 里写了「跟」的几格（种类、模型那一整份、画幅、所属场、先出首帧图），
+ * 画面和引用留空，不复制出他没要的内容。加在最后、插在中间是同一种镜，都从这里来。空方案的第一镜是 5 秒视频。
+ */
+function newShotAfter(previous: PlanShot | undefined, shotId: string, index: number): PlanShot {
+  return {
+    ...(previous ? inheritFrom(previous) : {}),
+    shotId,
+    index,
+    // 时长继承（图片镜=停留时长语义，经 effectiveShotDurationSec 吃掉旧数据的 0）。
+    durationSec: (previous && effectiveShotDurationSec(previous)) || DEFAULT_VIDEO_DURATION_SEC,
+    anchorIds: [],
+    prompt: '',
+  }
 }
 
 /** 生成不与现有冲突的锚 id（落画布时直接当 create_canvas_nodes 的 clientId）。号由分镜主体身份的唯一 owner 发。 */
@@ -106,26 +106,25 @@ export function updateTitle<P extends StoryboardPlan>(plan: P, title: string): P
   return { ...plan, title }
 }
 
-export function addAnchor<P extends StoryboardPlan>(plan: P, kind: PlanAnchorKind = 'character'): P {
+export function addAnchor<P extends StoryboardPlan>(plan: P, kind: AnchorCardKind = 'character'): P {
   const anchor: PlanAnchor = {
     id: makeAnchorId(plan),
     kind,
     name: '',
     description: '',
-    carrier: defaultCarrierForKind(kind),
-    scope: defaultScopeForKind(kind),
+    carrier: 'visual',
   }
   return { ...plan, anchors: [...plan.anchors, anchor] }
 }
 
 export function updateAnchor<P extends StoryboardPlan>(plan: P, id: string, patch: PlanAnchorPatch): P {
   const paired = pairModelIdentity(patch)
-  return { ...plan, anchors: plan.anchors.map((anchor) => (anchor.id === id ? { ...anchor, ...paired } : anchor)) }
+  return { ...plan, anchors: plan.anchors.map((anchor) => (anchor.id === id ? keepOwnAspect(anchor, { ...anchor, ...paired }) : anchor)) }
 }
 
-/** 改锚类型：carrier/scope 跟随新类型的默认（风格→仅提示词+常驻）；用户随后仍可手动覆盖 carrier。 */
-export function changeAnchorKind<P extends StoryboardPlan>(plan: P, id: string, kind: PlanAnchorKind): P {
-  return updateAnchor(plan, id, { kind, carrier: defaultCarrierForKind(kind), scope: defaultScopeForKind(kind) })
+/** 改参考卡的类型。旧的风格卡、文字卡改成这三种之一，就成了会出图的卡。 */
+export function changeAnchorKind<P extends StoryboardPlan>(plan: P, id: string, kind: AnchorCardKind): P {
+  return updateAnchor(plan, id, { kind, carrier: 'visual' })
 }
 
 /** 保留镜头里的参考素材，只断开已删除的来源。旧 anchorIds 是无效字段，继续原样保留。 */
@@ -148,48 +147,17 @@ export function removeAnchor<P extends StoryboardPlan>(plan: P, id: string): P {
 /** 镜号重排成连续 1..N（删除/拖动后调用，保证 shot.index 唯一且连续，转换器据此生成 clientId）。 */
 const renumber = renumberStoryboardShots<PlanShot>
 
+/** 加在最后一镜后面。 */
 export function addShot<P extends StoryboardPlan>(plan: P, reservedShotIds?: readonly string[]): P {
-  // 新镜头继承上一镜的种类/模型/模式/画幅/时长/所属场（v5：手加的镜头别突然换血统）；空方案默认视频 5s（旧行为）。
-  const last = plan.shots[plan.shots.length - 1]
-  const lastKind = last?.shotKind
-  const lastKeyframeEnabled = last?.keyframe?.enabled === true
-  const lastAspect = last?.params?.aspect_ratio
   const [shotId] = nextStoryboardSubjectIds(plan, [{ role: 'shot' }], reservedShotIds)
-  const shot: PlanShot = {
-    shotId,
-    index: plan.shots.length + 1,
-    ...(lastKind ? { shotKind: lastKind } : {}),
-    ...(last?.sceneId ? { sceneId: last.sceneId } : {}),
-    ...(lastKind === 'video' && lastKeyframeEnabled ? { keyframe: { enabled: true, prompt: '' } } : {}),
-    ...(last ? inheritedModelChoice(last) : {}),
-    // 画幅继承但不拷整份 params——其余参数（负向词/清晰度…）是那一镜的创作选择，新镜从默认起。
-    ...(lastAspect !== undefined ? { params: { aspect_ratio: lastAspect } } : {}),
-    // 时长继承（图片镜=停留时长语义，经 effectiveShotDurationSec 吃掉旧数据的 0）。
-    durationSec: last ? effectiveShotDurationSec(last) || DEFAULT_VIDEO_DURATION_SEC : DEFAULT_VIDEO_DURATION_SEC,
-    anchorIds: [],
-    prompt: '',
-  }
-  return { ...plan, shots: [...plan.shots, shot] }
+  return { ...plan, shots: [...plan.shots, newShotAfter(plan.shots[plan.shots.length - 1], shotId, plan.shots.length + 1)] }
 }
 
-/** D3 行间插镜：只继承上一镜的生成血统，内容保持空白，避免复制出用户未要求的 prompt/引用。 */
+/** D3 行间插镜：跟着前一镜；插在最前面就跟着原来的第一镜。 */
 export function insertShotAt<P extends StoryboardPlan>(plan: P, pos: number, reservedShotIds?: readonly string[]): P {
-  const previous = plan.shots[pos - 1] ?? plan.shots[pos]
   const [shotId] = nextStoryboardSubjectIds(plan, [{ role: 'shot' }], reservedShotIds)
-  const next: PlanShot = previous
-    ? {
-        index: pos + 1,
-        ...(previous.shotKind ? { shotKind: previous.shotKind } : {}),
-        ...(previous.sceneId ? { sceneId: previous.sceneId } : {}),
-        ...inheritedModelChoice(previous),
-        ...(previous.params?.aspect_ratio !== undefined ? { params: { aspect_ratio: previous.params.aspect_ratio } } : {}),
-        durationSec: effectiveShotDurationSec(previous) || DEFAULT_VIDEO_DURATION_SEC,
-        anchorIds: [],
-        prompt: '',
-      }
-    : { index: 1, durationSec: DEFAULT_VIDEO_DURATION_SEC, anchorIds: [], prompt: '' }
   const shots = [...plan.shots]
-  shots.splice(Math.max(0, Math.min(pos, shots.length)), 0, { ...next, shotId })
+  shots.splice(Math.max(0, Math.min(pos, shots.length)), 0, newShotAfter(plan.shots[pos - 1] ?? plan.shots[pos], shotId, pos + 1))
   return { ...plan, shots: renumber(shots) }
 }
 
@@ -206,7 +174,7 @@ export function duplicateShotAt<P extends StoryboardPlan>(plan: P, pos: number, 
 
 export function updateShotAt<P extends StoryboardPlan>(plan: P, pos: number, patch: PlanShotPatch): P {
   const paired = pairModelIdentity(patch)
-  return { ...plan, shots: plan.shots.map((shot, i) => (i === pos ? { ...shot, ...paired } : shot)) }
+  return { ...plan, shots: plan.shots.map((shot, i) => (i === pos ? keepOwnAspect(shot, { ...shot, ...paired }) : shot)) }
 }
 
 /** 这一镜现在排第几：按稳定编号找，不认渲染时的位置（中间插一镜、移一镜，位置就变了）。-1 = 已经不在了。 */

@@ -625,8 +625,24 @@ test('端到端：改了存盘格式时，正文缺少老项目实证双档拦�
     env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
   })
   assert.equal(run('1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：试过了', 'push').status, 1)
-  const okBody = `1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n通过：已复核迁移 ${head.slice(0, 10)}\n`
+  const okBody = `1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n通过：已复核迁移\n验收 HEAD：${head}\n`
   assert.equal(run(okBody, 'merge').status, 0)
+  // 外层 CI 跑本测试时 process.env 自带 GITHUB_EVENT_PATH（指向外层 PR 的 head.sha），临时仓的 head 不得被外层事件污染
+  const outerEventPath = path.join(root, 'outer-pr-event.json')
+  fs.writeFileSync(outerEventPath, JSON.stringify({ pull_request: { head: { sha: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' } } }))
+  const withOuterEvent = spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--stage=merge'], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PR_JUDGEMENT_REPO_ROOT: root,
+      PR_JUDGEMENT_BASE_REF: base,
+      NOMI_PR_BODY: okBody,
+      GITHUB_EVENT_NAME: '',
+      GITHUB_EVENT_PATH: outerEventPath,
+      GITHUB_WORKSPACE: path.resolve(here, '..'),
+    },
+  })
+  assert.equal(withOuterEvent.status, 0, `外层 GITHUB_EVENT_PATH 不得污染临时仓判定：${withOuterEvent.stdout}\n${withOuterEvent.stderr}`)
 })
 
 test('exclude：设计实验室（src/devlab）的 tsx 不算「改交互」；真界面照算', () => {

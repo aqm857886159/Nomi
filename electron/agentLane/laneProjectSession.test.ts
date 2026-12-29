@@ -51,7 +51,7 @@ it('failed real workspace replacement retires the bound session and finishes cle
     return second
   })
   const registration = registerAgentLaneIpc({ openWorkspace, validate: vi.fn(), configure: vi.fn(),
-    receipt: vi.fn(), singleShot: vi.fn(), updatePolicy: vi.fn(), restoreInput: vi.fn() })
+    receipt: vi.fn(), singleShot: vi.fn(), updatePolicy: vi.fn(), updateTidyAt: vi.fn(), restoreInput: vi.fn() })
   const send = (request: unknown) => ipc.handlers.get(LANE_IPC_CHANNELS.command)!({ sender }, request)
   try {
     const opened = await send({ kind: 'workspace-open', binding: wire.binding }) as { workspaceId: string }

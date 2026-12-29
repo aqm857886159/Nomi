@@ -12,7 +12,7 @@ import {
   transcodeTimeoutMs,
   videoNeedsPlayabilityTranscode,
 } from "./videoImportNormalize";
-import { probeMediaMetadata, runBoundedProcess, type BoundedProcessOptions, type MediaProbeMetadata } from "../export/mediaProbe";
+import { BoundedProcessError, probeMediaMetadata, runBoundedProcess, type BoundedProcessOptions, type MediaProbeMetadata } from "../export/mediaProbe";
 
 // 这里的占位字节只驱动转码参数，原件检查由真实导入集成用例覆盖。
 vi.mock("./generatedMediaDecode", () => ({ inspectMediaDecode: async () => ({ verdict: "decodable", message: "" }) }));
@@ -112,7 +112,7 @@ describe("transcodeTimeoutMs — 超时按片长算", () => {
 describe("transcodeArgsForPlayableMp4 — 转码参数", () => {
   it("H.264+AAC、faststart、偶数边夹取、覆盖输出", () => {
     const args = transcodeArgsForPlayableMp4("/tmp/in.mov", "/tmp/out.mp4")
-    expect(args[0]).toBe("-y")
+    expect(args[0]).toBe("-n")
     expect(args).toContain("libx264")
     expect(args).toContain("aac")
     expect(args).toContain("+faststart")
@@ -156,6 +156,7 @@ describe("playableMp4FileName", () => {
 })
 
 describe("transcodeFileToPlayableMp4IfNeeded — 交给有界运行器的那一次调用", () => {
+  const readReason = async ({ reason }: { reason: string }) => reason;
   let dir = "";
   let input = "";
   beforeEach(() => {
@@ -181,17 +182,17 @@ describe("transcodeFileToPlayableMp4IfNeeded — 交给有界运行器的那一�
   it("tail 模式、-loglevel error、超时按片长：长转码不会被自己的进度输出或写死的 30 分钟杀掉", async () => {
     vi.mocked(probeMediaMetadata).mockResolvedValue(probe({ videoCodec: "mpeg4", durationSeconds: 9 * 60 }));
     fakeFfmpeg([]);
-    await transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", dir);
+    await transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir }, readReason);
     const [, args, options] = vi.mocked(runBoundedProcess).mock.calls[0]!;
     expect(options).toMatchObject({ stderrMode: "tail", timeoutMs: 90 * 60 * 1000, lowPriority: true });
-    expect(args.slice(0, args.indexOf("-y"))).toEqual(["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror"]);
+    expect(args.slice(0, args.indexOf("-n"))).toEqual(["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror"]);
   });
 
   it("知道片长：比例单调涨到 1", async () => {
     vi.mocked(probeMediaMetadata).mockResolvedValue(probe({ videoCodec: "mpeg4", durationSeconds: 10 }));
     fakeFfmpeg([2_500, 5_000, 10_000]);
     const ratios: number[] = [];
-    await transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", dir, { onProgress: (ratio) => ratios.push(ratio) });
+    await transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir, onProgress: (ratio) => ratios.push(ratio) }, readReason);
     expect(ratios).toEqual([0, 0.25, 0.5, 1, 1]);
   });
 
@@ -199,8 +200,8 @@ describe("transcodeFileToPlayableMp4IfNeeded — 交给有界运行器的那一�
     vi.mocked(probeMediaMetadata).mockRejectedValue(new Error("moov atom not found"));
     fakeFfmpeg([2_500, 5_000, 10_000]);
     const ratios: number[] = [];
-    const result = await transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", dir, { onProgress: (ratio) => ratios.push(ratio) });
-    expect(result?.reason).toBe("probe_failed");
+    const result = await transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir, onProgress: (ratio) => ratios.push(ratio) }, readReason);
+    expect(result).toBe("probe_failed");
     expect(ratios).toEqual([0]);
     expect(vi.mocked(runBoundedProcess).mock.calls[0]![2]).toMatchObject({ timeoutMs: 2 * 60 * 60 * 1000 });
   });
@@ -211,8 +212,32 @@ describe("transcodeFileToPlayableMp4IfNeeded — 交给有界运行器的那一�
       fs.writeFileSync(args[args.length - 1]!, "half");
       return { code: 1, stdout: "", stderr: "Error while decoding stream #0:0: Invalid data found when processing input\n" };
     });
-    await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", dir)).rejects.toThrow("Error while decoding stream #0:0: Invalid data found when processing input");
-    expect(fs.existsSync(path.join(dir, "clip-playable.mp4"))).toBe(false);
+    await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir }, readReason)).rejects.toThrow("Error while decoding stream #0:0: Invalid data found when processing input");
+    expect(fs.readdirSync(dir)).toEqual(["clip.avi"]);
+  });
+
+  it("keeps a possible live output if the runner cannot confirm process cleanup", async () => {
+    vi.mocked(probeMediaMetadata).mockResolvedValue(probe({ videoCodec: "mpeg4" }));
+    let output = "";
+    vi.mocked(runBoundedProcess).mockImplementation(async (_command, args) => {
+      output = args[args.length - 1]!;
+      fs.writeFileSync(output, "partial", { flag: "wx" });
+      throw new BoundedProcessError("process_cleanup_failed");
+    });
+    await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir }, readReason))
+      .rejects.toMatchObject({ code: "process_cleanup_failed" });
+    expect(fs.readFileSync(output, "utf8")).toBe("partial");
+
+    // A different file won the name after our preflight. FFmpeg refused it with -n.
+    vi.mocked(runBoundedProcess).mockImplementation(async (_command, args) => {
+      expect(args).toContain("-n");
+      output = args.at(-1)!;
+      fs.writeFileSync(output, "other", { flag: "wx" });
+      return { code: 1, stdout: "", stderr: "File already exists. Exiting." };
+    });
+    await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir }, readReason))
+      .rejects.toThrow("File already exists");
+    expect(fs.readFileSync(output, "utf8")).toBe("other");
   });
 
   it("探测被同一个信号截断 → 以取消结束，不当探测失败去转码", async () => {
@@ -221,7 +246,7 @@ describe("transcodeFileToPlayableMp4IfNeeded — 交给有界运行器的那一�
       controller.abort();
       throw new Error("ffprobe process cancelled");
     });
-    await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", dir, { signal: controller.signal })).rejects.toMatchObject({ code: "cancelled" });
+    await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir, signal: controller.signal }, readReason)).rejects.toMatchObject({ code: "cancelled" });
     expect(runBoundedProcess).not.toHaveBeenCalled();
   });
 });

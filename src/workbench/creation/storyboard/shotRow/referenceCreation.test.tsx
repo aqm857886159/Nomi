@@ -28,7 +28,7 @@ it('参考加号和 Esc 不碰正文、原选区或历史，确认当前参考�
     referenceBindings: { image_ref: [{ url, anchorId: 'a', name: '猫' }] } }
   const writes: string[] = []
   const open = async () => act(async () => {
-    const button = document.querySelector<HTMLButtonElement>('[data-storyboard-ref-add="mention"] button')!
+    const button = document.querySelector<HTMLButtonElement>('button[data-storyboard-ref-add="mention"]')!
     button.focus()
     button.click()
   })

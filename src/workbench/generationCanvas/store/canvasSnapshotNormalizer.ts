@@ -1,6 +1,7 @@
 import { backfillShotIndexes } from '../model/shotNumbering'
 import { isCanvasRunActiveInSession, isNodeSubmitInFlight } from '../runner/nodeSubmitInFlight'
 import { hasLocalRedoFacts } from '../model/localProcessingPhase'
+import { settleLocalImport } from '../model/localImportState'
 import { localProcessingError } from '../../observability/localProcessingError'
 import i18n from '../../../i18n'
 // 画布快照归一化 + 种子节点。从 generationCanvasStore.ts 抽出。
@@ -15,7 +16,7 @@ import { isLegacyScene3DNode, migrateScene3DNode } from '../nodes/director/migra
 import { backfillGroupFrameBounds } from '../model/canvasFrameBounds'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { normalizeGroupColorToken } from '../model/groupColor'
-import { isCategoryId } from './canvasGuards'
+import { isCategoryId, stripEphemeralNodeViewState, stripEphemeralTemplateViewState } from './canvasGuards'
 import { createDefaultGenerationCanvasSnapshot } from './generationCanvasDefaults'
 import type {
   GenerationCanvasEdge,
@@ -44,6 +45,7 @@ import { nodeRunOutcomePatch, projectNodeDisplay, retrievalReopenedPatch } from 
  * 窗口重开期间 Run 的每次变化都由跟随者投影过来。
  */
 function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 'categoryId'>>(node: T): T {
+  if (node.meta?.source === 'local-drop' && node.meta.uploadStatus === 'uploading') return settleLocalImport(node)
   if (node.status === 'recoverable') {
     const converged = convergeRecoverableDisplay(node)
     return converged.status === 'recoverable' ? converged : convergeStuckMidFlightNode(converged)
@@ -169,8 +171,9 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
         }
         const rawCategoryId = typeof node.categoryId === 'string' ? node.categoryId.trim() : undefined
         const categoryId = isCategoryId(rawCategoryId) ? rawCategoryId : undefined
-        // `locked`：已撤掉的节点锁留在旧项目里的字段，读盘丢掉（旧锁住的节点就是普通节点）。
-        const { categoryId: _discardedCategoryId, locked: _discardedLegacyNodeLock, ...nodeWithoutCategoryId } = node
+        // `locked`：已撤掉的节点锁留在旧项目里的字段，读盘丢掉（旧锁住的节点就是普通节点）；
+        // `resultStackOpen` / `resultStackSide` 是纯会话态，旧快照或历史文件带进来也一律摘除，重开默认收起。
+        const { categoryId: _discardedCategoryId, locked: _discardedLegacyNodeLock, ...nodeWithoutCategoryId } = stripEphemeralNodeViewState(node)
         const normalizedNode: Omit<GenerationCanvasNode, 'categoryId'> = {
           ...(nodeWithoutCategoryId as Omit<GenerationCanvasNode, 'categoryId'>),
           id,
@@ -252,7 +255,7 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
   }))
   const groups = backfillGroupFrameBounds(parsedGroups, (nodeId) => nodeRectById.get(nodeId) ?? null)
   const workflowTemplates = Array.isArray(raw.workflowTemplates)
-    ? raw.workflowTemplates.filter(isCanvasWorkflowTemplate)
+    ? raw.workflowTemplates.filter(isCanvasWorkflowTemplate).map(stripEphemeralTemplateViewState)
     : []
   return {
     nodes: convergeDeconstructionNodes(backfillShotIndexes(nodes).nodes),

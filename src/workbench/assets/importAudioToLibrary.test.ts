@@ -18,6 +18,29 @@ describe('asset library admission', () => {
     expect(result.skippedDuplicateCount).toBe(1)
   })
 
+  it('keeps same-size namesakes from two different source folders', () => {
+    const left = makeFile('1.png', 'image/png')
+    const right = makeFile('1.png', 'image/png')
+    const relative = new Map([[left, 'A/1.png'], [right, 'B/1.png']])
+    const result = filterImportableMediaFiles('asset-library', [left, right, left], null, relative)
+    expect(result.files).toEqual([left, right])
+    expect(result.skippedDuplicateCount).toBe(1)
+  })
+
+  it('keeps distinct files from identically named dropped roots even with equal metadata', () => {
+    const make = (byte: number) => new File([Uint8Array.of(byte)], '收音.wav', { type: 'audio/wav', lastModified: 1 })
+    const a = make(1)
+    const b = make(2)
+    const names = new Map([[a, '交付/同期/收音.wav'], [b, '交付/同期/收音.wav']])
+    const skipped: File[] = []
+    const result = filterImportableMediaFiles('asset-library', [a, b, a], null, names, file => skipped.push(file))
+    expect(result.files).toHaveLength(2)
+    expect(result.files[0]).toBe(a)
+    expect(result.files[1]).toBe(b)
+    expect(skipped).toHaveLength(1)
+    expect(skipped[0]).toBe(a)
+  })
+
   it('charges each admitted file once and keeps later files that fit', () => {
     const clip = makeFile('a.mov', 'application/octet-stream', 1024)
     const tooLarge = makeFile('b.png', 'image/png', 2048)

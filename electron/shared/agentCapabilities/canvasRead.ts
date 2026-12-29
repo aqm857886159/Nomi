@@ -1,6 +1,8 @@
 import { modelHandleOf } from "./modelHandle";
 import { archetypeChoiceInMeta } from "../modelArchetypes";
+import { currentModelAddress } from "../modelRetirement";
 import { z } from "zod";
+import { boxedAreaSchema } from "./areaEdit";
 import { taskReferenceSchema } from './taskReference';
 import { resolveShotIdentities } from "../canvas/shotNumbering";
 import { formatStoryboardShotLabelForAgent, resolveStoryboardShotLabel, storyboardLabelSourceSchema } from "../canvas/storyboardShotLabel";
@@ -70,6 +72,8 @@ const canvasReadNodeSchema = z
     /** 分镜表节点的行 / 列 / 勾选（有上限，见 `canvasReadShotTable.ts`）。只有 kind=shot_table 且表读得出来时才有。 */
     shotTable: canvasReadShotTableSchema.optional(),
     hasResult: z.boolean(),
+    /** 他正开着「改一块」、已经在这张图上框好的那一块（会话里的草稿，不存盘）。 */
+    boxedArea: boxedAreaSchema.optional(),
     currentResultId: opaqueResultIdSchema.optional(),
     resultIds: z.array(opaqueResultIdSchema).optional(),
     taskRef: taskReferenceSchema.optional(),
@@ -260,7 +264,7 @@ function stableResultIds(node: UnknownRecord): string[] {
 }
 
 /**
- * 节点 meta 里的模型身份。读的键与解析器读的是**同一组**（`canvasNodeFactory.bindModelIdentity`
+ * 节点 meta 里的模型身份。读的键与解析器读的是**同一组**（`plannedNodeMeta.buildPlannedNodeMeta`
  * 写的那四件 + 变体/模式）——读写不许各认一套键，否则「读得回来」只是看起来读得回来。
  * 方式和档位存在 `meta.archetype` 里；这里以前读平铺的 `meta.modeId` / `meta.variantId`，那两个键没有任何地方写，
  * 所以助手读画布从来不知道一镜用的是哪一档（2026-12-26）。
@@ -270,8 +274,9 @@ function projectNodeModel(meta: UnknownRecord | undefined) {
   if (!modelKey) return undefined;
   const vendor = nonEmptyString(meta?.modelVendor) ?? nonEmptyString(meta?.vendor);
   const { modeId, variantId } = archetypeChoiceInMeta(meta);
+  const address = currentModelAddress({ modelKey, vendorKey: vendor ?? "" }, modeId);
   return {
-    model: modelHandleOf({ modelId: modelKey, vendor: vendor ?? null }),
+    model: modelHandleOf({ modelId: address.modelKey, vendor: address.vendorKey || null }),
     ...(variantId ? { variantId } : {}),
     ...(modeId ? { modeId } : {}),
   };
@@ -338,6 +343,7 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
   const body = kind === "text" ? textNodeBody(node as Parameters<typeof textNodeBody>[0]) : "";
   const director = kind === "director" ? projectDirectorBox(meta) : undefined;
   const shotTable = kind === "shot_table" ? projectShotTableForAgent(node.meta) : undefined;
+  const boxedArea = boxedAreaSchema.safeParse(node.boxedArea);
 
   return {
     id,
@@ -348,6 +354,7 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
     position,
     ...(body ? projectCanvasBody(body) : {}),
     hasResult: asRecord(node.result) !== undefined,
+    ...(boxedArea.success ? { boxedArea: boxedArea.data } : {}),
     ...(currentResultId ? { currentResultId } : {}),
     ...(resultIds.length ? { resultIds } : {}),
     ...(runId ? { taskRef: { domain: 'generation' as const, jobId: runId }, operationId: runId } : {}),

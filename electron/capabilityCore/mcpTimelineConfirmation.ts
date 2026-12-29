@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { desktopT } from '../desktopStrings'
+import { parseChangeId } from '../shared/agentCapabilities/changeId'
 import { resolveShotIdentities, type ShotEdge, type ShotNumberedNode } from '../shared/canvas/shotNumbering'
 import { localConfirmationRefusal, type ElicitationClient } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
@@ -35,7 +36,7 @@ function timelineWriteOperation(built: Record<string, unknown>): 'apply' | 'undo
 }
 
 const COPY = {
-  ask: (operation: 'apply' | 'undo', locale: ResultLocale) => ({
+  ask: (operation: 'apply' | 'undo' | 'goBack', locale: ResultLocale) => ({
     message: desktopT(`timeline.${operation}.message`, {}, locale),
     title: desktopT(`timeline.${operation}.title`, {}, locale),
     description: desktopT(`timeline.${operation}.description`, {}, locale),
@@ -96,7 +97,9 @@ export async function handleTimelineEditConfirmation(
   if (!operation) return false
 
   const locale = dependencies.locale()
-  const confirm = await dependencies.elicitBooleanConfirm(COPY.ask(operation, locale), input.requestSignal)
+  // 撤的是历史版本里的一行，做的是整条换回那一版：问的也是这件事。
+  const goesBack = operation === 'undo' && parseChangeId(String(input.built.changeId))?.kind === 'version'
+  const confirm = await dependencies.elicitBooleanConfirm(COPY.ask(goesBack ? 'goBack' : operation, locale), input.requestSignal)
   const refuse = (message: string) => {
     dependencies.reply(input.id, localConfirmationRefusal(confirm, `timeline.${operation}`, locale, message))
     return true

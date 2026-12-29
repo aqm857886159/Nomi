@@ -13,8 +13,6 @@ import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
-import { V4RejectFollowUp } from './AgentPanelV4SlotShell'
-import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { V4ErrorBar, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { AgentPanelV4Panel, V4FlowRow } from './AgentPanelV4Panel'
@@ -64,10 +62,6 @@ const askLabels = {
   customPlaceholder: '或者直接告诉它…', recommended: '推荐',
 }
 const slotLabels = { confirm: '确认', reject: '不要', escalate: '不再问 →', cancel: '取消', confirmReject: '确认不要', collapsePlan: '收起 ▴', expandPlan: '展开 ▾', ask: askLabels }
-// `unknown` 是「这个数我们没有」的那个字（环上写「—」而不是「0%」）。接线后它是必填的，
-// 因为缺字段是常态：目录没写 contextWindow、供应商不报推理 token，都会走到它。
-const contextLabels = { context: '上下文用量', input: '输入', output: '输出', reasoning: '推理', cache: '缓存命中', threadCost: '本线程花费', unknown: '—', usedOnly: '已用 {{amount}}' }
-const usage = { used: 62400, max: 200000, input: '48.1K', output: '9.8K', reasoning: '2.1K', cache: '2.4K', cost: '¥0.83' }
 
 beforeAll(async () => {
   // i18n 是全局单例，`initReactI18next` 注册后 useTranslation 就能拿到它（无需 Provider）。
@@ -91,6 +85,17 @@ describe('① 用户气泡', () => {
     expect(markup.indexOf('data-v4-chip')).toBeGreaterThan(markup.indexOf('data-v4-block="user"'))
   })
 
+  it('附件：图片放它自己的小图，文档放文件图标，输入框里和发出去以后是同一格', () => {
+    const shot = { id: 'a', kind: 'file' as const, label: 'image.png', reference: { url: 'nomi-local://a.png', kind: 'image' as const } }
+    const doc = { id: 'b', kind: 'file' as const, label: '分镜第二稿.pdf' }
+    const onRemove = () => undefined
+    for (const markup of [html(el(V4UserBubble, { text: 'x', chips: [shot, doc] })),
+      html(el(AgentPanelV4Composer, { draft: fixedEditorOwner(''), draftReadOnly: true, chips: [{ ...shot, onRemove }, { ...doc, onRemove }] }))]) {
+      expect(markup.match(/nomi-local:\/\/a\.png/g)).toHaveLength(1)
+      expect(markup.match(/data-v4-chip-icon="file"/g)).toHaveLength(1)
+    }
+  })
+
   it('浅色用温润 ink-05 气泡、暗色用 ink-10 底，气泡内 chip 保持边框可读', () => {
     const dark = html(el(V4UserBubble, { text: 'x', darkMode: true }))
     const light = html(el(V4UserBubble, { text: 'x', chips: [{ kind: 'file', label: '样图.png' }] }))
@@ -104,7 +109,7 @@ describe('① 用户气泡', () => {
 })
 
 describe('② 助手文本', () => {
-  const labels = { copy: '复制回复', retry: '重来', continue: '继续', stopped: '已停止' }
+  const labels = { copy: zhAgentPanelV4.copyReply, retry: '重来', continue: '继续', stopped: '已停止' }
   const wired = { onCopy: () => undefined, onRetry: () => undefined, onContinue: () => undefined }
   it('流式带光标、完成不带', () => {
     expect(html(el(V4AssistantMessage, { text: 'x', status: 'streaming', labels }))).toContain('style="--streamdown-caret:')
@@ -116,7 +121,7 @@ describe('② 助手文本', () => {
     expect(markup).toContain('data-ai-element="actions"')
     expect(markup).toContain('opacity-0')
     expect(markup).toContain('group-hover:opacity-100')
-    expect(markup).toContain('复制回复')
+    expect(markup).toContain(labels.copy)
     expect(markup).toContain('重来')
   })
 
@@ -125,10 +130,10 @@ describe('② 助手文本', () => {
   // 钮照画。所以「钮在」从此等价于「这件事这里做得了」。
   it('宿主没接的动作**不画钮**——界面上不许有按下去没去处的钮', () => {
     const markup = html(el(V4AssistantMessage, { text: 'x', status: 'complete', labels }))
-    expect(markup).not.toContain('复制回复')
+    expect(markup).not.toContain(labels.copy)
     expect(markup).not.toContain('重来')
     const copyOnly = html(el(V4AssistantMessage, { text: 'x', status: 'complete', labels, onCopy: () => undefined }))
-    expect(copyOnly).toContain('复制回复')
+    expect(copyOnly).toContain(labels.copy)
     expect(copyOnly).not.toContain('重来')
   })
 
@@ -140,23 +145,21 @@ describe('② 助手文本', () => {
       .not.toContain('data-v4-copied')
   })
 
-  it('中断态出「继续」，且不出复制/重来', () => {
-    const markup = html(el(V4AssistantMessage, { text: 'x', status: 'interrupted', labels, ...wired }))
-    expect(markup).toContain('继续')
-    expect(markup).not.toContain('data-ai-element="actions"')
+  // 停了这件事和接下来能点什么在同一行。从前有半句话时只剩「继续 ›」、没有话时只剩「已停止」，各缺一半。
+  it('被叫停的那一轮：说已停止；有半句话接「继续」，一个字没说给「重来」，都接不上就只说停了', () => {
+    const stopped = (text: string, handlers: Partial<typeof wired>) =>
+      html(el(V4AssistantMessage, { text, status: 'interrupted', labels, ...handlers })).match(/data-v4-stopped="true">(.*?)<\/p>/)?.[1].replace(/<[^>]+>/g, '')
+    expect(stopped('说到一半', wired)).toBe('已停止继续')
+    expect(stopped('', { onRetry: wired.onRetry })).toBe('已停止重来')
+    expect(stopped('', {})).toBe('已停止')
+    expect(html(el(V4AssistantMessage, { text: 'x', status: 'interrupted', labels, ...wired }))).not.toContain('data-ai-element="actions"')
   })
 
-  // 一次在模型吐出第一个字之前就被叫停的回合正文是空的。从前这一格整条不渲染，
-  // 于是「停止」在界面上不留任何痕迹——用户唯一能得到的结论就是「没停下来」。
-  it('一个字都没说就被停掉的回合，仍要留下「已停止」这张回执', () => {
-    const markup = html(el(V4AssistantMessage, { text: '', status: 'interrupted', labels }))
-    expect(markup).toContain('data-v4-stopped="true"')
-    expect(markup).toContain('已停止')
-  })
-
-  it('空正文的中断态不画「继续」——没有半句话可接', () => {
-    const markup = html(el(V4AssistantMessage, { text: '', status: 'interrupted', labels, ...wired }))
-    expect(markup).not.toContain('继续')
+  it('等着重发时说几秒后再试，不装成在思考；到点了说正在重试', () => {
+    const at = (nextAttemptAt: number) => html(el(V4Thinking, { label: '正在想…', meta: '', streaming: true, retry: { attempt: 2, maxAttempts: 4, nextAttemptAt } }))
+    expect(at(Date.now() + 2_500)).toContain('这次没成，3 秒后再试 2/4')
+    expect(at(Date.now() - 1)).toContain('正在重试 2/4')
+    expect(at(0)).not.toContain('正在想…')
   })
 
   it('思考行带秒数、不带纯转圈', () => {
@@ -197,6 +200,55 @@ describe('③ 一行收据 · 七态', () => {
     expect(html(el(V4ToolReceipt, { receipt: base, statusLabel: 'x' }))).not.toContain('<details')
     const withBody = html(el(V4ToolReceipt, { receipt: { ...base, output: 'ok' }, statusLabel: 'x' }))
     expect(withBody).toContain('<details')
+  })
+
+  it('单条时间轴回执和重复详情只显示一句、不给多余展开；保留额外诊断行', () => {
+    const visibleText = (markup: string) => markup.replace(/<[^>]+>/g, '')
+    for (const sample of [
+      { line: '「镜 03」开头收紧 1.00 秒', view: '查看', locale: zhAgentPanelV4 },
+      { line: 'Tightened Shot 03 by 1.00s', view: 'View', locale: enAgentPanelV4 },
+    ]) {
+      const single = html(el(V4ToolReceipt, {
+        receipt: { ...base, ownRow: true, expanded: true, jumpable: true, undoable: true, summary: sample.line },
+        statusLabel: sample.locale.toolStatus.outputAvailable,
+        undoLabel: sample.locale.undo,
+        viewLabel: sample.view,
+      }))
+      expect(single).not.toContain('<details')
+      expect(visibleText(single).split(sample.line)).toHaveLength(2)
+
+      const dupBullet = html(el(V4ToolReceipt, {
+        receipt: { ...base, expanded: true, summary: sample.line, output: `- ${sample.line}` },
+        statusLabel: sample.locale.toolStatus.outputAvailable,
+      }))
+      expect(dupBullet).not.toContain('<details')
+      expect(visibleText(dupBullet).split(sample.line)).toHaveLength(2)
+
+      const dupPlain = html(el(V4ToolReceipt, {
+        receipt: { ...base, status: 'output-error', summary: sample.line, output: sample.line },
+        statusLabel: sample.locale.toolStatus.outputError,
+      }))
+      expect(dupPlain).not.toContain('<details')
+      expect(visibleText(dupPlain).split(sample.line)).toHaveLength(2)
+
+      const withDetail = html(el(V4ToolReceipt, {
+        receipt: { ...base, status: 'output-error', summary: sample.line, output: `${sample.line}\nstep: trim` },
+        statusLabel: sample.locale.toolStatus.outputError,
+      }))
+      expect(withDetail).toContain('<details')
+      expect(withDetail).toContain('group-open/receipt:line-clamp-none')
+      expect(withDetail).not.toContain('group-open/receipt:hidden')
+      expect(visibleText(withDetail).split(sample.line)).toHaveLength(2)
+      expect(visibleText(withDetail)).toContain('step: trim')
+    }
+
+    const multi = html(el(V4ToolReceipt, {
+      receipt: { ...base, ownRow: true, expanded: true, output: '- 「镜 01」结尾延长 1.00 秒\n- 顺带挪了 1 段' },
+      statusLabel: zhAgentPanelV4.toolStatus.outputAvailable,
+    }))
+    expect(multi).toMatch(/<details[^>]* open/)
+    expect(visibleText(multi).split('「镜 01」结尾延长 1.00 秒')).toHaveLength(2)
+    expect(visibleText(multi).split('顺带挪了 1 段')).toHaveLength(2)
   })
 
   it('the collapsed tool group preserves the existing undo button on its exact receipt', () => {
@@ -570,40 +622,20 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     expect(markup).toContain('确认不要')
   })
 
-  it('命令确认卡默认折叠原样命令，附声明；一击即拒仅作用于审批卡，付费条保留两步', () => {
+  it('命令确认卡：真正会跑的那一句不用点开就看得到，按钮写「运行」，不印没接线的回车；付费条仍是两步', () => {
     const markup = html(el(V4Intervention, { ...NO_HANDLERS,
       data: {
-        kind: 'approval-irreversible',
-        title: zhAgentResident.toolShell,
-        badge: '不可逆',
-        summary: '清理构建目录',
-        command: { text: 'rm -rf dist', toggleLabel: zhAgentPanelV4.commandShow, disclaimer: zhAgentPanelV4.commandReferenceOnly },
+        kind: 'approval-irreversible', title: zhAgentResident.toolShell, badge: '不能撤销', summary: '清理构建目录',
+        command: 'rm -rf dist', confirmLabel: zhAgentPanelV4.commandRun,
       },
       labels: slotLabels,
     }))
-    expect(markup).toContain('data-v4-block="slot-command"')
-    expect(markup).toContain('<details')
-    expect(markup).not.toMatch(/data-v4-block="slot-command"[^>]*open/)
-    expect(markup).toContain('rm -rf dist')
-    expect(markup).toContain(zhAgentPanelV4.commandShow)
-    expect(markup).toContain(zhAgentPanelV4.commandReferenceOnly)
-
-    const followUp = html(el(V4RejectFollowUp, {
-      placeholder: zhAgentPanelV4.rejectFollowUpPlaceholder,
-      submitLabel: '发送',
-      dismissLabel: '关闭',
-      onSubmit: () => undefined,
-      onDismiss: () => undefined,
-    }))
-    expect(followUp).toContain('data-v4-block="reject-follow-up"')
-    expect(followUp).toContain('data-v4-control="reject-follow-up"')
-    expect(followUp).toContain(zhAgentPanelV4.rejectFollowUpPlaceholder)
-
-    const cards = readFileSync(new URL('./AgentPanelV4Cards.tsx', import.meta.url), 'utf8')
+    expect(markup).not.toContain('<details')
+    expect(markup).toMatch(/data-v4-command-text="true">rm -rf dist</)
+    expect(markup).toContain(zhAgentPanelV4.commandRun)
+    expect(markup).not.toContain('⏎')
     const spendBar = readFileSync(new URL('./AgentPanelV4SpendBar.tsx', import.meta.url), 'utf8')
-    expect(cards).toContain("useSlotReject(data, onReject, 'one-click')")
     expect(spendBar).toContain('useSlotReject(data, onReject)')
-    expect(spendBar).not.toContain('one-click')
   })
 })
 
@@ -626,43 +658,7 @@ describe('⑥ 队列行', () => {
 // `src/ui/app-shell/shell/ShellNomiEntry.tsx`（2026-11-22 起收起态是顶栏最右那颗 Nomi 入口）——它现在的邻居是浏览器/设置那两颗钮，
 // 断言该和它们放一起，不该留在面板积木这一叠里。本文件只剩画面下沿那一坞（无自有长相）。
 // （合并 origin/main 时这里冲突过：main 那侧还留着 `V4CollapsedRail` 的 32px 断言，
-//  而那个组件已在本分支随收起态返工删掉——保留删除，只取 main 对 Context 环的新说法。）
-describe('⑧ Context 环', () => {
-  it('缺分母时不画环，改说一句真的知道的话——0% 是一个我们没资格下的断言', () => {
-    const markup = html(el(V4ContextRing, { usage: { used: 62400 }, labels: contextLabels, expanded: true }))
-    expect(markup).not.toContain('0%')
-    // 环是个仪表：没有分母时画一个恒定的灰圈，长得和「用量为 0」一模一样。
-    // 2026-09-06 打包版实测——真实目录里的对话模型全都没写 contextWindow，
-    // 整排空圈 + 「—」，一个能读的数都没有。有用量就把用量说出来。
-    expect(markup).not.toContain('conic-gradient')
-    expect(markup).toContain('已用 62.4K')
-    // 分项一个都没有时那几行整行不渲染，不留 `0` 也不留占位。
-    expect(markup).not.toContain('缓存命中')
-  })
-
-  it('连用量都没有（一个回合都还没结算）才退回「—」', () => {
-    const markup = html(el(V4ContextRing, { usage: {}, labels: contextLabels, expanded: true }))
-    expect(markup).toContain('—')
-    expect(markup).not.toContain('已用')
-    expect(markup).not.toContain('conic-gradient')
-  })
-
-  it('分母有了就画环，百分比是算出来的', () => {
-    const markup = html(el(V4ContextRing, { usage: { used: 62400, max: 200000 }, labels: contextLabels, expanded: true }))
-    expect(markup).toContain('conic-gradient')
-    expect(markup).toContain('31%')
-  })
-
-  it('环显示真实百分比，展开体给 token 分项与花费', () => {
-    const markup = html(el(V4ContextRing, { usage, labels: contextLabels, expanded: true }))
-    expect(markup).toContain('31%') // 62400 / 200000
-    expect(markup).toContain('48.1K')
-    expect(markup).toContain('¥0.83')
-    // 画布写的是「62.4K / 200K」——230px 的卡里千分位会把这一行挤成两截。
-    expect(markup).toContain('62.4K / 200K')
-  })
-})
-
+//  而那个组件已在本分支随收起态返工删掉——保留删除。）
 describe('⑧ composer 底栏逐件', () => {
   it('发送和停止只用普通按钮，草稿与运行状态决定动作', () => {
     for (const [mode, text, intent, disabled] of [
@@ -689,7 +685,7 @@ describe('⑧ composer 底栏逐件', () => {
     expect(markup).toContain('data-v4-control="skill"')
     expect(markup).toContain('data-v4-control="permission"')
     expect(markup).toContain('data-v4-control="send"')
-    expect(markup).toContain('添加任意文件')
+    expect(markup).toContain(zhAgentPanelV4.addAnyFile)
     // 模型钮只显示模型名，没有 icon 跟着它。
     expect(markup).toContain('GPT-5.6')
     expect(markup.toLowerCase()).not.toContain('microphone')
@@ -710,8 +706,12 @@ describe('⑧ composer 底栏逐件', () => {
     expect(idle).toContain('aria-label="发送"')
   })
 
-  it('Skill 选中后钮上带 accent 小点', () => {
-    expect(html(el(AgentPanelV4Composer, { skillSelected: true }))).toContain('aria-pressed="true"')
+  it('Skill 选中后钮上带 accent 小点，默认宽度和 340 都带字、只在最窄（≤285）最后才收成图标', () => {
+    const selected = html(el(AgentPanelV4Composer, { skillSelected: true }))
+    expect(selected).toContain('aria-pressed="true"')
+    const skillBtn = selected.match(/<button\b[^>]*data-v4-control="skill"[^>]*>.*?<\/button>/)?.[0] ?? ''
+    expect(skillBtn).toContain('[@container_(max-width:285px)]:hidden')
+    expect(skillBtn).not.toContain('max-width:403px')
     expect(html(el(AgentPanelV4Composer, {}))).toContain('aria-pressed="false"')
   })
 
@@ -740,13 +740,12 @@ describe('⑧ composer 底栏逐件', () => {
     expect(button).toContain('aria-expanded="true"')
     expect(button).toContain('data-thinking-level="high"')
     expect(button).toContain('data-board="agent.composer.model-level"')
-    // 供应商后缀只在菜单里有用：钮上是模型本身，家族名后面那截单独一段（挤的时候最后让）。
-    expect(button).toContain('data-v4-model-name="GPT-6.1 Sol"')
-    expect(button).toContain('data-v4-model-name-tail="true"> Sol<')
+    // 供应商后缀只在菜单里有用：钮上是模型本身。
+    expect(button).toContain('data-v4-model-name="GPT-6.1 Sol">GPT-6.1 Sol<')
     expect(button).toContain(`data-v4-model-level="high"`)
     expect(button).toContain(`>${zhAgentPanelV4.thinkingShort.high}<`)
-    // 最窄面板（容器 ≤285）只去掉「·」，档名照留；档位用普通字色，不用强调蓝。
-    expect(button).toContain('[@container_(max-width:285px)]:hidden')
+    // 最窄面板（容器 ≤303，工具行多了用量圈）只去掉「·」，档名照留；档位用普通字色，不用强调蓝。
+    expect(button).toContain('[@container_(max-width:303px)]:hidden')
     expect(button).not.toContain('text-nomi-accent')
     expect(button).toContain('title="GPT-6.1 Sol · APIMart · 高"')
 
@@ -756,16 +755,13 @@ describe('⑧ composer 底栏逐件', () => {
     })))
     expect(unsupported).not.toContain('data-v4-model-level')
     expect(unsupported).not.toContain('data-thinking-level')
-    // 三个词的名字：版本和型号一起留到最后（按末尾一个词拆时，300 宽下 V4.1 Flash 和 V4 Flash 都成了「DeepSee… Flash」）。
-    expect(unsupported).toContain('data-v4-model-name-tail="true"> V4 Pro<')
     const turnedOff = modelButton(html(el(AgentPanelV4Composer, {
       modelLabel: 'Claude Sonnet 5.5',
       thinking: { supportedLevels: ['off', 'low', 'medium', 'high'], level: 'off', canTurnOff: true },
     })))
     expect(turnedOff).not.toContain('data-v4-model-level')
-    // 没选模型：钮上是那句实话，不拆、不带档。
-    const empty = modelButton(html(el(AgentPanelV4Composer, {})))
-    expect(empty).not.toContain('data-v4-model-name-tail')
+    // 没选模型：钮上是那句实话，不带档。
+    expect(modelButton(html(el(AgentPanelV4Composer, {})))).not.toContain('data-v4-model-level')
 
     const permissionBtn = supported.match(/<button\b[^>]*data-v4-control="permission"[^>]*>.*?<\/button>/)?.[0]
     expect(permissionBtn).toContain(`aria-label="${zhAgentPanelV4.permission.request}"`)
@@ -776,7 +772,7 @@ describe('⑧ composer 底栏逐件', () => {
 
 it('the real panel mounts the approved domain deviation card at the end of its flow', () => {
   const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS,
-    flow: [{ kind: 'assistant', text: 'Completed image', status: 'complete' }], context: usage,
+    flow: [{ kind: 'assistant', text: 'Completed image', status: 'complete' }],
     flowTail: el(ReconcileDeviationCard, {
       deviations: [{ kind: 'content', where: '镜头 1', field: '构图', expected: '杯子居中', actual: '偏左', reason: 'F_VERIFY_LOW' }],
       onDismiss: () => undefined, onAiFix: () => undefined,
@@ -804,7 +800,7 @@ describe('thinking disclosure boundary', () => {
 describe('面板顶上是助手的头，左上角一直是 Nomi', () => {
   const said = [{ kind: 'assistant' as const, text: '好了。', status: 'complete' as const }]
   const header = (props: Partial<React.ComponentProps<typeof AgentPanelV4Panel>>): string =>
-    html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, context: usage, flow: said, ...props })).match(/<header[\s\S]*?<\/header>/)![0]
+    html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: said, ...props })).match(/<header[\s\S]*?<\/header>/)![0]
 
   it.each(['idle', 'running', 'needs-confirm', 'done', 'failed'] as const)('%s：一个纸人的头，没有数字、没有别的脸', (status) => {
     const markup = header({ persona: { status, pendingCount: status === 'needs-confirm' ? 12 : 0, face: status === 'needs-confirm' ? 'idle' : status } })
@@ -820,7 +816,7 @@ describe('面板顶上是助手的头，左上角一直是 Nomi', () => {
   })
 
   it.each(['idle', 'running'] as const)('头换了样子，发送和停止照常在（%s）', (mode) => {
-    const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, context: usage, flow: said, composer: { mode, draft: fixedEditorOwner('改短一点') }, persona: { status: 'failed', pendingCount: 0, face: 'failed' } }))
+    const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: said, composer: { mode, draft: fixedEditorOwner('改短一点') }, persona: { status: 'failed', pendingCount: 0, face: 'failed' } }))
     expect(markup.match(/data-v4-control="send"/g)).toHaveLength(1)
     expect(markup).not.toMatch(/data-v4-control="send"[^>]*disabled/)
   })
@@ -829,7 +825,7 @@ describe('面板顶上是助手的头，左上角一直是 Nomi', () => {
 // 过程行收起时，里面那条收据看不见，这句话也不能跟着藏起来。
 it('the host notice on a receipt shows even when its process row is collapsed', () => {
   const noted: ToolReceipt = { label: '3D 预演', action: 'canvas', status: 'output-available', toolCallId: 'call-2', notice: '这次改动覆盖了你在镜头 2 的手调，可撤销' }
-  const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, context: usage, flow: [
+  const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: [
     { kind: 'process', label: '处理中', segments: [], details: [{ index: 0, item: { kind: 'tool', receipt: noted } }] },
     { kind: 'assistant', text: '第二镜已改成特写。', status: 'complete' },
   ] }))
@@ -839,78 +835,28 @@ it('the host notice on a receipt shows even when its process row is collapsed', 
 })
 
 describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
-  it('never overwrites localized tool failures with unknown error and renders clean danger CTA on top-level V4ErrorBar', () => {
+  it('点开没做成的那一步：原因写全、只写一遍，右边是「重来」，不再有第二处展开', () => {
+    const reason = zhAgentPanelV4.capErrMoveOverlapSummary
     const markup = html(el(AgentPanelV4Panel, {
       slotHandlers: NO_HANDLERS,
       flowHandlers: { onErrorAction: () => undefined },
-      context: usage,
       flow: [
         { kind: 'user', text: '把第 1 镜移到 24 帧' },
         {
-          kind: 'error',
-          reason: zhAgentPanelV4.capErrSurfacePortStaleSummary,
-          failure: {
-            code: 'surface_port_stale',
-            recoveryAction: 'feedback',
-            targetSurface: 'preview',
-          },
+          kind: 'process', running: false, failed: '调整时间轴没成', toolCount: 1, retries: 0, label: '已调用 move_clips', segments: [],
+          details: [{ index: 1, item: { kind: 'tool-failed', count: 1, receipt: {
+            label: '调整时间轴', action: 'timeline', status: 'output-error', toolCallId: 'call-err-1', summary: reason,
+            failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
+          } } }],
         },
       ],
     }))
-    expect(markup).toContain('data-v4-block="errorbar"')
-    expect(markup).toContain(zhAgentPanelV4.capErrSurfacePortStaleSummary)
-    expect(markup).toContain(zhAgentPanelV4.capErrSurfacePortStaleHint)
-    expect(markup).not.toContain(zhLibraries.skill.unknownError)
-    expect(markup).toContain('bg-nomi-danger')
-    expect(markup).not.toContain('bg-workbench-danger')
-  })
-
-  it('renders tool-level failures inside V4Process as compact V4ToolFailureRow instead of full V4ErrorBar', () => {
-    const markup = html(el(AgentPanelV4Panel, {
-      slotHandlers: NO_HANDLERS,
-      flowHandlers: { onErrorAction: () => undefined },
-      context: usage,
-      flow: [
-        { kind: 'user', text: '把第 1 镜移到 24 帧' },
-        {
-          kind: 'process',
-          running: false,
-          failed: '调整时间轴没成',
-          toolCount: 1,
-          retries: 0,
-          label: '已调用 move_clips',
-          details: [
-            {
-              index: 1,
-              item: {
-                kind: 'tool',
-                receipt: {
-                  label: '调整时间轴',
-                  action: 'timeline',
-                  status: 'output-error',
-                  toolCallId: 'call-err-1',
-                  summary: zhAgentPanelV4.capErrMoveOverlapSummary,
-                  failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
-                },
-              },
-            },
-            {
-              index: 1,
-              item: {
-                kind: 'error',
-                reason: zhAgentPanelV4.capErrMoveOverlapSummary,
-                failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
-              },
-            },
-          ],
-          segments: [],
-        },
-      ],
-    }))
-    expect(markup).toContain('data-v4-block="tool-error"')
+    expect(markup.split(reason)).toHaveLength(2)
     expect(markup).not.toContain('data-v4-block="errorbar"')
-    expect(markup).toContain(zhAgentPanelV4.capErrMoveOverlapSummary)
     expect(markup).not.toContain(zhLibraries.skill.unknownError)
+    const row = markup.slice(markup.indexOf('data-v4-tool-failed'), markup.indexOf('</button>', markup.indexOf('data-v4-tool-failed')))
+    expect(row).toContain(zhAgentPanelV4.retry)
+    expect(row).not.toContain('truncate')
   })
 
   it('adds full-summary title tooltip on truncated tool receipts', () => {
@@ -929,7 +875,6 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
   it('UI-3: renders inline errorBanner inside AgentPanelV4Panel right above the composer without pushing header down', () => {
     const markup = html(el(AgentPanelV4Panel, {
       slotHandlers: NO_HANDLERS,
-      context: usage,
       flow: [{ kind: 'user', text: '帮我改一下第 2 镜' }],
       errorBanner: el('div', { role: 'alert', 'data-agent-error': 'true' },
         el(V4ErrorBar, {

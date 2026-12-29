@@ -1,19 +1,11 @@
 /**
  * 「一篇文档有没有被索引收录」的唯一扫描定义。
  *
- * 为什么独立成库（2026-09-05）：判定「哪些文档没进索引」现在有两个消费者——
- *   · `check:docs-index`（棘轮门岗，报红）
- *   · `scripts/repair-doc-gates.mjs`（main 上的自动补齐，把漏的那篇写进索引）
- * 两处各写一份链接解析，迟早漂成两套语义：门岗认得的链接形态补齐脚本不认，
- * 于是「补齐了但门岗还红」或者反过来「门岗绿了但索引里其实没有」。
- * 这正是 R14.1 / check:vocabularies 要拦的「同一语义有几份定义」。改扫描只改这里。
- *
- * 边界：本库只回答「扫到哪些文档、哪些被链接到了」，**不碰基线、不决定红绿**——
- * 棘轮基线的读写与退出码仍归 `check-docs-index.mjs`，补齐策略仍归 repair 脚本。
+ * 本地补登链接的 scripts/repair-doc-gates.mjs 与回归测试共用这里的扫描逻辑。
+ * 本库只回答哪些文档已收录。基线过滤和补登策略由调用方决定。
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { trackedFiles } from './lib/gitPaths.mjs'
 
 /** 受索引纪律管辖的文档目录（相对仓库根）。新增一类要纳管就加在这里。 */
 export const INDEXED_DOC_ROOTS = ['docs/plan', 'docs/superpowers/plans', 'docs/lessons']
@@ -91,44 +83,6 @@ export function scanDocumentIndex(repoRoot) {
     indexFiles.flatMap((file) => extractLinkTargets(repoRoot, file)).filter((target) => documentSet.has(target)),
   )
   return { documents, indexFiles, indexed, unindexed: documents.filter((file) => !indexed.has(file)) }
-}
-
-/** 仓库里被 git 跟踪的 markdown（仓库相对路径）。图片链接检查的扫描范围：全仓，不止受索引管辖的目录。 */
-export function listTrackedMarkdown(repoRoot) {
-  return trackedFiles({ cwd: repoRoot }).filter((file) => file.endsWith('.md'))
-}
-
-/**
- * 死图片链接：`![alt](相对路径)` 指向的文件不存在。
- * 只查仓内相对路径 / 仓库根绝对路径；http(s)、data:、mailto: 等外链不联网、不查；代码块和注释里的不算。
- * 证据目录以后会整体搬出仓库，嵌图不能再指向一个已经不在的文件——这条判据让「搬走时漏改的链接」当场红。
- * 返回 [{ doc, target }]，doc / target 都是仓库相对路径。
- */
-export function findDeadImageEmbeds(repoRoot, markdownFiles) {
-  const dead = []
-  const pattern = /!\[[^\n]*?\]\(\s*(?:<([^>\n]+)>|([^\s)\n]+))(?:\s+["'][^"'\n]*["'])?\s*\)/g
-  for (const rel of markdownFiles) {
-    const file = path.join(repoRoot, rel)
-    if (!fs.existsSync(file)) continue // 已被删除但还在索引里的文件，由 git 自己的状态决定，不在这里判
-    const source = stripNonProse(fs.readFileSync(file, 'utf8')).replace(/`[^`\n]*`/g, '') // 行内代码里写的 ![](…) 是在讲语法，不是嵌图
-    for (const match of source.matchAll(pattern)) {
-      const raw = (match[1] ?? match[2]).trim()
-      if (!raw || raw.startsWith('#') || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(raw)) continue
-      let decoded
-      try {
-        decoded = decodeURIComponent(raw)
-      } catch {
-        decoded = raw
-      }
-      const withoutSuffix = decoded.split(/[?#]/, 1)[0].replaceAll('\\', '/')
-      if (!withoutSuffix) continue
-      const absolute = withoutSuffix.startsWith('/')
-        ? path.resolve(repoRoot, withoutSuffix.slice(1))
-        : path.resolve(path.dirname(file), withoutSuffix)
-      if (!fs.existsSync(absolute)) dead.push({ doc: rel, target: toRepoRelative(repoRoot, absolute) })
-    }
-  }
-  return dead
 }
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

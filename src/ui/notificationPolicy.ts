@@ -12,7 +12,7 @@ type Feedback = {
 type NotificationInput = Feedback & (
   | { level: 'inline'; present: (message: string) => void }
   | { level: 'status' }
-  | { level: 'background'; actionLabel: string; onAction: () => void; validWhile?: ToastValidity }
+  | { level: 'background'; actionLabel: string; onAction: () => void; validWhile?: ToastValidity | undefined }
   | { level: 'decision'; title: string; confirmLabel: string; danger?: boolean }
 )
 
@@ -36,7 +36,7 @@ export function notify(input: NotificationInput): Promise<boolean> | void {
     type: input.type,
     actionLabel: input.actionLabel,
     onAction: input.onAction,
-    validWhile: input.validWhile,
+    ...(input.validWhile ? { validWhile: input.validWhile } : {}),
   })
 }
 

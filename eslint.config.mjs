@@ -15,7 +15,7 @@ import prettier from 'eslint-config-prettier'
 import fs from 'node:fs'
 import { builtinRules } from 'eslint/use-at-your-own-risk'
 import {
-  CANVAS_SHELL_FILE,
+  CANVAS_SHELL_FILES,
   SHELL_SELECTION_SELECTORS,
   WHOLE_TABLE_SUBSCRIPTION_BASELINE,
   WHOLE_TABLE_SUBSCRIPTION_SELECTORS,
@@ -979,9 +979,11 @@ export default tseslint.config(
     rules: { 'no-restricted-syntax': restrictedSyntax(...windowsPathSelectors, ...storeSelectorSerializeSelectors, ...WHOLE_TABLE_SUBSCRIPTION_SELECTORS) },
   },
   {
-    // 画布壳不订阅选区：选中一张卡，壳 0 次重渲（方向检查 2026-10-16-canvas-shell-subscriptions）。
-    files: [CANVAS_SHELL_FILE],
-    rules: { 'no-restricted-syntax': restrictedSyntax(...windowsPathSelectors, ...storeSelectorSerializeSelectors, ...SHELL_SELECTION_SELECTORS) },
+    // 画布壳及其直接调用的 reactFlow 钩子不订阅选区：选中一张卡，壳 0 次重渲（方向检查 2026-10-16-canvas-shell-subscriptions）。
+    // 用独立插件命名空间，避免平铺配置里同名 no-restricted-syntax 覆盖前一块的整表订阅与全仓规则。
+    files: [...CANVAS_SHELL_FILES],
+    plugins: { 'canvas-shell-selection': { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } } },
+    rules: { 'canvas-shell-selection/no-restricted-syntax': ['error', ...SHELL_SELECTION_SELECTORS] },
   },
   {
     // 渲染层失败证据只有一个出口：src/desktop/rendererLog.ts（→ 主进程日志 → 诊断包）。

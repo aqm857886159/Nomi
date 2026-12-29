@@ -23,11 +23,13 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { handOverPrecheck } from '../production/handOverPrecheck'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
-import type { HandOverShotsReply } from '../../../electron/shared/contracts/canvasHandOver'
+import type { HandOverShotsReply, HandOverShotsRequest } from '../../../electron/shared/contracts/canvasHandOver'
+import { stamp } from '../../../electron/shared/agentCapabilities/seenWrite'
+import { canvasOfferTarget } from './landedShotIntent'
 
 type HandOverShotsAnswer = Readonly<{ skipped: NonNullable<HandOverShotsReply['skipped']> }>
 
-type HandOverTarget = Readonly<{ shotId: string; nodeId: string }>
+type HandOverTarget = HandOverShotsRequest['shots'][number]
 
 type HandOverShotsInput = Readonly<{ projectId: string; runId: string; shots: readonly HandOverTarget[] }>
 
@@ -38,7 +40,10 @@ function parseInput(data: Record<string, unknown>): HandOverShotsInput {
     const record = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {}
     const shotId = text(record.shotId)
     const nodeId = text(record.nodeId)
-    return shotId && nodeId ? [{ shotId, nodeId }] : []
+    if (record.canvasStamp !== undefined && !text(record.canvasStamp)) throw new SurfacePortWireError('capability_input_invalid')
+    if (record.inputStamp !== undefined && !text(record.inputStamp)) throw new SurfacePortWireError('capability_input_invalid')
+    return shotId && nodeId ? [{ shotId, nodeId, ...(record.canvasStamp ? { canvasStamp: text(record.canvasStamp) } : {}),
+      ...(record.inputStamp ? { inputStamp: text(record.inputStamp) } : {}) }] : []
   }) : []
   const projectId = text(data.projectId)
   const runId = text(data.runId)
@@ -84,6 +89,14 @@ export async function handOverShotsOp(data: Record<string, unknown>): Promise<Ha
   const graph = useGenerationCanvasStore.getState()
   const failures = handOverPrecheck(input.shots.map((target) => target.nodeId), graph)
   const ready = input.shots.filter((target) => {
+    if (target.canvasStamp) {
+      const live = canvasOfferTarget(graph.nodes, input.runId, target.shotId)
+      if (live?.nodeId !== target.nodeId || stamp(live) !== target.canvasStamp) {
+        // 出卡时的内容已失效。和下方仅点击后输入变动不同，重按这张卡不会获得新出价。
+        skipped.push({ shotId: target.shotId, failure: notSent('generation_requote_required') })
+        return false
+      }
+    }
     const failure = failures.get(target.nodeId)
     if (failure) skipped.push({ shotId: target.shotId, failure })
     return !failure
@@ -95,6 +108,9 @@ export async function handOverShotsOp(data: Record<string, unknown>): Promise<Ha
   // 这几镜此刻归这一次交接，「生成中」只读节点自己的状态，不把自己剔掉。
   const plan = planCanvasGenerationScope('hand-over', [...shotOf.keys()], graph, { busy: 'status' })
   const assertApprovedInputs = captureApprovedGenerationInputs([...shotOf.keys()])
+  if (ready.some(shot => shot.inputStamp && shot.inputStamp !== assertApprovedInputs.inputStamp(shot.nodeId))) {
+    return skip(ready, notSent('generation_quote_changed'))
+  }
   const { shots, unsendable } = await approveCanvasRequests({
     plan, graph: { nodes: graph.nodes, edges: graph.edges }, projectTarget: project.binding,
     production: (nodeId) => { const target = shotOf.get(nodeId); return target && { runId: input.runId, shotId: target.shotId } },
