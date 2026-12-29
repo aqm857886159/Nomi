@@ -5,18 +5,19 @@ import { parsePriceSnapshot, snapshotModelId, type SnapshotUnitRow, type VendorP
 import priceSnapshotJson from "../../catalog/priceSnapshot.json";
 import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
 import { modelKindForTaskKind } from "../../shared/capabilityModeManifest";
-import type {
-  DurationMultiplierNotice,
-  PriceQuoteKindFields,
-  PriceUnknownReason,
-  RoughPriceBasis,
-  VendorPriceQuote,
-  VendorPriceQuoteAmount,
-  VendorPriceRough,
-  SnapshotPricePreview,
-  VendorPricePreview,
-  VendorPriceQuery,
-  VendorPriceRequest,
+import {
+  taskRequestOutputCount,
+  type DurationMultiplierNotice,
+  type PriceQuoteKindFields,
+  type PriceUnknownReason,
+  type RoughPriceBasis,
+  type VendorPriceQuote,
+  type VendorPriceQuoteAmount,
+  type VendorPriceRough,
+  type SnapshotPricePreview,
+  type VendorPricePreview,
+  type VendorPriceQuery,
+  type VendorPriceRequest,
 } from "../../shared/contracts/vendorPricePreview";
 import type { SpendQuoteInput, SpendQuoteLine } from "../../shared/contracts/spendQuote";
 import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
@@ -70,24 +71,14 @@ function snapshotAmount(amount: number, vendor: VendorPriceSnapshot): VendorPric
     if (vendor.creditsPerUsd) {
       const credits = amount * vendor.creditsPerUsd.rate;
       if (!Number.isFinite(credits) || credits <= 0) return null;
-      return {
-        unit: "usd",
-        usd: amount,
-        credits,
-        creditsConversionAsOf: vendor.creditsPerUsd.asOf,
-      };
+      return { unit: "usd", usd: amount, credits, creditsConversionAsOf: vendor.creditsPerUsd.asOf };
     }
     return { unit: "usd", usd: amount };
   }
   if (vendor.usdPerCredit) {
     const usd = amount * vendor.usdPerCredit.rate;
     if (!Number.isFinite(usd) || usd <= 0) return null;
-    return {
-      unit: "credits",
-      credits: amount,
-      usd,
-      usdConversionAsOf: vendor.usdPerCredit.asOf,
-    };
+    return { unit: "credits", credits: amount, usd, usdConversionAsOf: vendor.usdPerCredit.asOf };
   }
   return { unit: "credits", credits: amount };
 }
@@ -492,7 +483,9 @@ function resolveEffectiveCatalogPricing(payload: VendorPriceRequest, catalog: Ca
     candidate: { providerId: payload.vendorKey, modelId: pricingModel.modelKey, parameters },
     resolvePricing: createCatalogModelPricingResolver([pricingModel]),
   }) : { known: false };
-  const basis = unitPrice.known && selection ? catalogPriceSelection(selection) : { count: 1, partial: false };
+  const basis = unitPrice.known
+    ? (selection ? catalogPriceSelection(selection) : { count: taskRequestOutputCount(payload.request), partial: false })
+    : { count: 1, partial: false };
   const price: ShotPrice = unitPrice.known && Number.isSafeInteger(basis.count) && basis.count > 0
     ? { known: true, amount: unitPrice.amount * basis.count } : { known: false };
   return { model, selection, pricingModel, price, partial: basis.partial };
@@ -563,6 +556,7 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   }
   if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
   if (requestKind === "audio" && (!model || snapshot.models[snapshotModelId(snapshot, model.modelKey)]?.category !== "audio")) return null;
+  if (snapshot.coverage === "listed-models" && (!model || !snapshot.models[snapshotModelId(snapshot, model.modelKey)])) return null;
   const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;
   // 仅有快照行、未种入目录的型号也可显示预扣参考。已种入目录但模型或映射禁用 / 脚本 / 形态受限或不符合约束，拒绝套用未编译原参。
   const seededModel = model ?? seededCatalogModelOf(payload, catalog);
@@ -598,5 +592,6 @@ export function quoteReferenceSpec(query: VendorPriceQuery, catalog: CatalogStat
   if (!query || typeof query.vendorKey !== "string" || typeof query.modelId !== "string") return null;
   const snapshot = officialSnapshot(query.vendorKey, catalog, file);
   const vendorName = vendorDisplayName(query.vendorKey, catalog);
-  return snapshot ? priceFromSnapshot(query, snapshot, vendorName) : null;
+  if (!snapshot || (snapshot.coverage === "listed-models" && !snapshot.models[snapshotModelId(snapshot, query.modelId)])) return null;
+  return priceFromSnapshot(query, snapshot, vendorName);
 }

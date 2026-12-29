@@ -109,6 +109,13 @@ export function builtinExchangeRatePair(locale: string): string {
   return `${oneUsd} ≈ ${cny}`
 }
 
+/** 多镜确认卡的整批小计与整批上限：经唯一货币格式器输出符号（整数省去 `.00`，非整保留两位）。 */
+export function formatBatchMoneyAmount(locale: string, currency: string, amount: number): string {
+  return formatMoney(locale, currency, amount, {
+    maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+  })
+}
+
 function rawAmountForUnit(quote: VendorPriceQuoteAmount, locale: string, unit: SendCostUnit): string {
   if (quote.unit === 'credits') return formatCreditValue(quote.credits, locale)
   const effectiveUnit = resolveSendCostUnit(quote, unit)

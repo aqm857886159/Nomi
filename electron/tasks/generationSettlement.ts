@@ -17,6 +17,9 @@ import { tagNomiError } from '../shared/nomiErrorCodes'
 type Observation = { task: SettledTask; startedAt: number }
 const waiting = new BoundedCache<string, Observation>({ maxEntries: 200, ttlMs: 60 * 60 * 1000 })
 
+/** Internal control flow after the outbox has durably requeued a refused submission. */
+export class ProviderBusyError extends Error {}
+
 type SubmissionScope = {
   task: SettledTask | null
   startedAt: number
@@ -87,6 +90,7 @@ export async function observeGenerationSubmission<T>(
     }
     return value
   } catch (error) {
+    if (error instanceof ProviderBusyError) throw error
     // 主进程直接派发不经 runTask、没人在里面登记任务种类：按提交门给的方式认，它的失败才进得了同一个事件。
     const task = scope.task ?? taskOfMode(options?.taskMode)
     if (task) {

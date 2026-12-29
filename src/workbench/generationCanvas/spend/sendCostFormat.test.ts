@@ -573,7 +573,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx',
       // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。
       'src/workbench/generationCanvas/spend/SendCostAmount.tsx',
-      // 拆解长片先问他的那张卡：粗估也算进展示合计（priceTotalsForDisplay），不自己格式化数字。
+      // 确认卡的展示合计（priceTotalsForDisplay）与多镜整批金额（formatBatchMoneyAmount，#81）都走唯一格式出口，不自己格式化数字。
       'src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',
       // 拆解表底那一行（一条片子一共多少）：几段的数和总数都由 priceLinesText 印。

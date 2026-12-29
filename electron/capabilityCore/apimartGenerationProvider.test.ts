@@ -304,6 +304,26 @@ describe("APIMart observe-only generation provider", () => {
     expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe('{"model":"gpt-image-2","prompt":"x","size":"1:1","resolution":"1k"}');
   });
 
+  it("keeps an encoded APIMart task handle on a busy 429", async () => {
+    const fetchImpl = vi.fn(async () => Response.json({
+      message: "concurrent video task limit reached, please retry later (1002)",
+      data: JSON.stringify([{ task_id: "accepted-17" }]),
+    }, { status: 429 }));
+    const provider = createApimartGenerationProvider({
+      resolveConnection: () => ({ apiKey: "test-key" }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const request = provider.buildRequest(input({ prompt: "x" }));
+    await expect(provider.submit(structuredClone(request), "stable-key")).rejects.toMatchObject({
+      providerAnswer: {
+        httpStatus: 429,
+        concurrencyBusy: true,
+        taskIdReturned: true,
+      },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [{ url: "https://media.example/paid.png" }, "https://media.example/paid.png"],
     [{ b64_json: "iVBORw0KGgo=" }, "data:image/png;base64,iVBORw0KGgo="],

@@ -21,6 +21,7 @@ import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
 import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
 import type { SendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -159,7 +160,7 @@ export type ToolReceipt = Readonly<{
 }>
 
 /** 一次出价：哪一单（`operationId`）的哪一回（`presentationId`）。同一单可以分几回问；升级前的对话没记哪一回，就当最后一回。 */
-export type GenerationOffer = Readonly<{ operationId: string; presentationId?: string }>
+export type GenerationOffer = Readonly<{ operationId: string; presentationId?: string; stopped?: true }>
 
 /** 写进哪一份。`documentId` = 他说那句话时看着的原稿；缺席 = 在画布 / 剪辑页说的，写出来的是画布上的草稿镜头。 */
 export type WrittenStoryboard = Readonly<{ operationId: string; documentId?: string }>
@@ -208,7 +209,9 @@ export type InterventionData = Readonly<{
    */
   answerDraft?: string
   plan?: readonly PlanRow[]
-  /** 这一下大约多少钱（写在「取消 / 生成」那一行左边）：就是图上发送键印的那一格，字和单位都不另算。 */
+  /** 付费确认条操作行左侧的整批预估合计（与画布确认卡 / 批量条共用 `PriceTotalsEstimate`，同价整批也始终展示）。 */
+  cost?: PriceTotals
+  /** 这一下大约多少钱（单次改图等无批量汇总时写在「取消 / 生成」那一行左边，与 `cost` 二选一渲染）。 */
   estimate?: Readonly<{ text: string; unit: SendCostAmountUnit }>
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行

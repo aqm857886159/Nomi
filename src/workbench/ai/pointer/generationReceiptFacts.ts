@@ -4,6 +4,7 @@ import type { useProductionCanvasLandingStore } from '../../production/productio
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { generationPresentationOutcome, offerShots, sentShotsPerOffer, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
+import { canvasRunRecordIdOf } from '../../../../electron/shared/canvas/canvasRunIdentity'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
 import type { GenerationOffer, V4FlowItem, WrittenStoryboard } from '../v4/agentPanelV4Types'
 import { sameOffer } from '../v4/spendCardOfferRows'
@@ -15,6 +16,8 @@ export type ReceiptShot = Readonly<{
   nodeId: string | undefined
   detached: boolean
   failedBeforeSending?: true
+  stop?: 'sent' | 'unsent' | 'unknown' | 'pending'
+  canvasRunId?: string
   shotNumber?: number
   title?: string
 }>
@@ -28,7 +31,13 @@ export type ReceiptShot = Readonly<{
  * 同时带上计划里的镜号与标题，供删除行继续显示原镜头名。
  * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。同一单分几回问时只说 `presentationId` 那一回的。
  */
-export function receiptShots(runs: LandingRuns, operationId: string, presentationId?: string): readonly ReceiptShot[] {
+export function receiptShots(
+  runs: LandingRuns,
+  operationId: string,
+  options?: { presentationId?: string; stopped?: boolean },
+): readonly ReceiptShot[] {
+  const presentationId = options?.presentationId
+  const stopped = options?.stopped ?? false
   const run = Object.values(runs).find((candidate) => candidate.generationPlan?.operationId === operationId)
   const plan = run?.generationPlan
   const outcome = run && generationPresentationOutcome(run, presentationId)
@@ -36,10 +45,18 @@ export function receiptShots(runs: LandingRuns, operationId: string, presentatio
   const failed = new Set(outcome.failedBeforeSending)
   const wentOut = new Set([...outcome.generating, ...outcome.takenByCanvas, ...failed])
   const planShots = plan.shots ?? []
-  return offerShots(run, presentationId).flatMap<ReceiptShot>((shot) => {
-    if (!wentOut.has(shot.shotId)) return []
+  const shots = offerShots(run, presentationId)
+  const singleStop = shots.length === 1 && (stopped || outcome.closedBy === 'stopped')
+  return shots.flatMap<ReceiptShot>((shot) => {
+    if (!singleStop && !wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
     const detached = shotDetached(plan, shot.shotId)
+    if (singleStop && !detached) {
+      const stop = shot.state === 'sent' ? 'sent'
+        : shot.state === 'unknown' ? 'unknown'
+          : shot.state === 'undecided' || shot.state === 'not_sent' ? 'unsent' : 'pending'
+      return [{ nodeId, detached, stop, canvasRunId: shot.handOver?.canvasRunId }]
+    }
     if (!nodeId && !detached) return []
     const failureFlag = failed.has(shot.shotId) ? { failedBeforeSending: true as const } : {}
     if (!detached) return [{ nodeId, detached: false, ...failureFlag }]
@@ -63,7 +80,7 @@ export function draftShotNodeIds(runs: LandingRuns, operationId: string): readon
 
 /** @internal 只给测试用 */
 export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
-  return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : []))
+  return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending && shot.stop !== 'unsent' ? [shot.nodeId] : []))
 }
 
 /** 这一回交出去、后来没再交过的那几镜。又交过一次的（重拍、重出，或并进了别的一批）归最新那一回：同一个画面不在两处各放一张大的。 */
@@ -81,31 +98,50 @@ export function shotsLastSentIn(runs: LandingRuns, operationId: string, presenta
 /** 把收据里一镜对应的画布节点折算成回执行状态：排队优先；受理前失败且节点仍空闲时记为失败，避免误报成未完成。 */
 export function receiptNodeForLine(
   shot: ReceiptShot,
-  node: Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined,
+  node: Pick<GenerationCanvasNode, 'kind' | 'status' | 'runs'> | undefined,
   queued: boolean,
-): Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined {
+): ReceiptNode | undefined {
   if (shot.detached || !shot.nodeId || !node) return undefined
+  if (shot.stop === 'unsent') return undefined
+  if (shot.stop && shot.canvasRunId !== undefined) {
+    const recordId = canvasRunRecordIdOf(shot.canvasRunId)
+    if (!recordId) return undefined
+    const run = node.runs?.find(candidate => candidate.id === recordId)
+    if (!run || run.status === 'cancelled') return undefined
+    return { kind: node.kind, status: run.status, submitted: Boolean(run.taskId) }
+  }
+  if (shot.stop && shot.stop !== 'sent') return undefined
   if (queued) return { kind: node.kind, status: 'queued' }
   if (shot.failedBeforeSending && node.status === 'idle') return { kind: node.kind, status: 'error' }
   return node
 }
 
+type ReceiptNode = Pick<GenerationCanvasNode, 'kind' | 'status'> & { submitted?: boolean }
+
 export type ReceiptLine = Readonly<{
   unit: 'video' | 'image'
-  phase: 'generating' | 'generated' | 'failed' | 'partial' | 'incomplete'
+  phase: 'stopped' | 'unsent' | 'finishing' | 'ready' | 'unknown' | 'generating' | 'generated' | 'failed' | 'partial' | 'incomplete'
   total: number
   completed: number
   failed: number
 }>
 
 /** Run 只决定范围。完成与失败读画布节点此刻的状态，折起的行也算；未落定不算成功或失败，零失败但未全成时中性展示已生成数。 */
-export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined>): ReceiptLine | null {
+export function receiptLine(nodes: ReadonlyArray<ReceiptNode | undefined>, stop?: ReceiptShot['stop']): ReceiptLine | null {
   const total = nodes.length
   if (!total) return null
   const unit = nodes.some((node) => node && getGenerationNodeExecutionKind(node.kind) === 'video') ? 'video' : 'image'
   const completed = nodes.filter(node => node?.status === 'success').length
   const failed = nodes.filter(node => node?.status === 'error').length
   const active = nodes.some(node => node?.status === 'queued' || node?.status === 'running')
+  if (stop) {
+    const phase = stop === 'unsent' ? 'unsent'
+      : completed === total ? 'ready'
+        : stop === 'unknown' ? 'unknown'
+          : failed ? 'failed'
+            : active && (stop === 'sent' || nodes[0]?.submitted) ? 'finishing' : 'stopped'
+    return { unit, phase, total, completed, failed }
+  }
   const phase = active
     ? 'generating'
     : completed === total
@@ -154,6 +190,9 @@ export function flowWithReceipts(flow: readonly V4FlowItem[], open: GenerationOf
     const offers = flowItemGenerations(item)
     if (item.kind === 'user' || pending.some((earlier) => offers.some((offer) => offer.operationId === earlier.operationId && !sameOffer(offer, earlier)))) endTurn()
     rows.push({ item, index })
+    if (item.kind === 'assistant' && item.status === 'interrupted' && pending.length) {
+      pending[pending.length - 1] = { ...pending[pending.length - 1]!, stopped: true }
+    }
     for (const storyboard of flowItemStoryboards(item)) {
       if (lastWrite.get(storyboard.operationId) === index && !written.some(({ operationId }) => operationId === storyboard.operationId)) written.push(storyboard)
     }

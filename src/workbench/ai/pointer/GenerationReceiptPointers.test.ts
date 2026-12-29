@@ -177,6 +177,48 @@ describe('one receipt per operation, with the original row indices', () => {
     ])
   })
 
+  const stopMatrix = [
+    ['unsent', 'canvas-n0', 'success', 'unsent'],
+    ['unknown', 'canvas-n0', 'running', 'unknown'],
+    ['pending', 'canvas-n0', 'running', 'stopped'],
+    ['sent', 'canvas-n0', 'running', 'finishing'],
+    ['sent', 'canvas-n0', 'success', 'ready'],
+    ['unknown', 'canvas-n0', 'success', 'ready'],
+    ['sent', 'n0', 'success', 'ready'],
+    ['sent', 'canvas-canvas-n0', 'success', 'stopped'],
+    ['sent', '', 'success', 'stopped'],
+    ['sent', 'canvas-', 'success', 'stopped'],
+    ['sent', 'canvas-n0', 'cancelled', 'stopped'],
+    ['sent', 'canvas-n0', 'error', 'failed'],
+  ] as const
+
+  it.each(stopMatrix)('reconciles %s with %s (%s) as %s', (stop, canvasRunId, status, phase) => {
+    const node = {
+      kind: 'image', status: 'success',
+      runs: [{ id: 'n0', status, startedAt: 0, updatedAt: 1 }],
+    } as GenerationCanvasNode
+    const shot = { nodeId: 'n0', detached: false, canvasRunId, stop }
+    expect(receiptLine([receiptNodeForLine(shot, node, false)], stop)?.phase).toBe(phase)
+  })
+
+  it('does not credit a different run or an unknown submission with an old success', () => {
+    const node = {
+      kind: 'image', status: 'success',
+      runs: [{ id: 'other', status: 'success', startedAt: 0, updatedAt: 1 }],
+    } as GenerationCanvasNode
+    const shot = { nodeId: 'n0', detached: false, canvasRunId: 'canvas-submitted', stop: 'unknown' as const }
+    expect(receiptLine([receiptNodeForLine(shot, node, false)], shot.stop)?.phase).toBe('unknown')
+  })
+
+  it('retains the operation when the turn is stopped after handover', () => {
+    const stopped: V4FlowItem = { kind: 'assistant', status: 'interrupted', text: '' }
+    const rows = flowWithReceipts([user, tool('submitted'), stopped, user, tool('next')], undefined)
+    expect(rows.filter(row => 'operationId' in row)).toEqual([
+      { operationId: 'submitted', stopped: true },
+      { operationId: 'next' },
+    ])
+  })
+
   it('places only the active offer under its own record, or once at the tail when still unrecorded', () => {
     const positions = (id: string) => flowWithReceipts(flow, { operationId: id }).map(row => 'item' in row ? row.index : 'operationId' in row ? row.operationId : 'storyboard')
     expect(positions('two')).toEqual([0, 1, 2, 3, 'one', 4, 5, 'two', 6])
@@ -246,7 +288,7 @@ describe('同一单分几回问：每一回只说自己那几镜', () => {
   }
 
   it('先拍一镜、再拍其余：第一回还是那一镜，第二回是其余的；第二回还开着时第一回照样在', () => {
-    const nodes = (runs: Parameters<typeof receiptShots>[0], round: string) => receiptShots(runs, 'op-1', round).map((shot) => shot.nodeId)
+    const nodes = (runs: Parameters<typeof receiptShots>[0], round: string) => receiptShots(runs, 'op-1', { presentationId: round }).map((shot) => shot.nodeId)
     const done = { a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1)) }
     expect([nodes(done, 'round-0'), nodes(done, 'round-1')]).toEqual([['node-s3'], ['node-s1', 'node-s2']])
     const asking = { a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1, 'open')) }
@@ -257,7 +299,29 @@ describe('同一单分几回问：每一回只说自己那几镜', () => {
   it('升级前的对话没记哪一回：当最后一回；记了却找不到：什么都不放，不拿别的一回顶', () => {
     const runs = { a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1)) }
     expect(receiptShotNodeIds(runs, 'op-1')).toEqual(['node-s1', 'node-s2'])
-    expect(receiptShots(runs, 'op-1', 'gone')).toEqual([])
+    expect(receiptShots(runs, 'op-1', { presentationId: 'gone' })).toEqual([])
+  })
+
+  it('同一单两回确认，第二回停下了：第一回的收据不变、第二回按那一回自己算停下', () => {
+    const user: V4FlowItem = { kind: 'user', text: '生成' }
+    const reply: V4FlowItem = { kind: 'assistant', status: 'complete', text: '好了' }
+    const stoppedReply: V4FlowItem = { kind: 'assistant', status: 'interrupted', text: '' }
+    const tool = (presentationId: string): V4FlowItem => ({
+      kind: 'tool',
+      receipt: { label: '生成', action: 'video', status: 'output-available', generation: { operationId: 'op-1', presentationId } },
+    })
+    const rows = flowWithReceipts([user, tool('round-0'), reply, user, tool('round-1'), stoppedReply], undefined)
+    expect(rows.filter((row) => 'operationId' in row)).toEqual([
+      { operationId: 'op-1', presentationId: 'round-0' },
+      { operationId: 'op-1', presentationId: 'round-1', stopped: true },
+    ])
+    const singleSecondStopped = {
+      a: op('op-1', offer(['s1'], 0), { presentationId: 'round-1', shotIds: ['s2'], openedAt: at(1), fromGate: 0, closed: { at: at(1), by: 'stopped' } }),
+    }
+    expect(receiptShots(singleSecondStopped, 'op-1', { presentationId: 'round-0' })).toEqual([{ nodeId: 'node-s1', detached: false }])
+    expect(receiptShots(singleSecondStopped, 'op-1', { presentationId: 'round-1', stopped: true })).toEqual([
+      { nodeId: 'node-s2', detached: false, stop: 'unsent', canvasRunId: undefined },
+    ])
   })
 
   it('同一镜后来又重拍过：大的画面归最新那一回，不在旧的那条下面再放一张；别的单重拍也算', () => {

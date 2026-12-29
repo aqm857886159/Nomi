@@ -13,6 +13,7 @@ import type { AnchorCheckpointCardModel } from './anchorCheckpointView'
 import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { PlanRow } from '../../shared/PlanRows'
+import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { PriceCandidate } from './useNodePricePreview'
 import type { SpendQuoteLine } from '../../../../electron/shared/contracts/spendQuote'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
@@ -29,6 +30,64 @@ export function settlePlanRows(rows: readonly PlanRow[]): PlanRow[] {
   return rows.map((row) => row.needs ? { ...row, blocked: row.needs.find((need) => !ticked.has(need.rowId))?.missing } : row)
 }
 export type { PlanRow }
+
+/**
+ * 勾选清单里「勾上的那一批到底有几项（发几份请求）」与「合计要算哪几份价」的**唯一主人**：
+ * 一镜先出首帧再出视频有两份问价单（同 rowId），按钮上的「生成 N 项」与「其中 K 项价未知」必须数同一样东西，
+ * 物理杜绝「生成 5 项 · 预估 ≥0.3 · 其中 5 项价未知」这类自相矛盾。
+ * 勾着却没有任何问价单的行计 1 项「价未知」（不丢、不当 0）。
+ */
+export function selectTickedSpendPriceItems(
+  planRows: readonly PlanRow[] | undefined,
+  price: readonly PriceCandidate[],
+  items: readonly PricedItem[],
+): PricedItem[] {
+  if (!planRows?.length) return [...items]
+  const selected: PricedItem[] = []
+  for (const row of planRows) {
+    if (!planRowTicked(row)) continue
+    let matched = false
+    if (row.id !== undefined) {
+      for (let index = 0; index < price.length; index += 1) {
+        if (price[index]?.rowId === row.id) {
+          selected.push(items[index] ?? { vendorKey: '', price: null })
+          matched = true
+        }
+      }
+    }
+    if (!matched) selected.push({ vendorKey: '', price: null })
+  }
+  return selected
+}
+
+/** 勾选清单上此刻勾中的项数（与 `selectTickedSpendPriceItems` 同一定义，按钮与标题读它）。 */
+export function countTickedSpendItems(
+  planRows: readonly PlanRow[] | undefined,
+  price?: readonly PriceCandidate[],
+): number {
+  if (!planRows?.length) return 0
+  if (!price?.length) return planRows.filter(planRowTicked).length
+  let total = 0
+  for (const row of planRows) {
+    if (!planRowTicked(row)) continue
+    let matched = 0
+    if (row.id !== undefined) {
+      for (const candidate of price) {
+        if (candidate.rowId === row.id) matched += 1
+      }
+    }
+    total += matched > 0 ? matched : 1
+  }
+  return total
+}
+
+/** 一批待确认节点实际要产出的张数/条数（由各最终请求的 `outputCount` 唯一算出，不重复手算）。 */
+export function confirmedOutputCount(runs: number, price: readonly PriceCandidate[] = []): number {
+  return runs + price.reduce((extra, candidate) => {
+    const count = candidate.outputCount
+    return extra + (typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 ? count : 1) - 1
+  }, 0)
+}
 
 type GenerationEtaBucket = {
   key: string
@@ -102,8 +161,6 @@ export type SpendConfirmRequest = {
   title: string
   message: string
   confirmLabel?: string
-  /** 标题和主按钮上写着几项的清单卡：勾掉一项，那个数跟着变。 */
-  labelsFor?: (ticked: number) => { title: string; confirmLabel: string }
   cancelLabel?: string
   /** 来源：'agent' = 外部 AI 助手（MCP）驱动，换机器人图标 + 副标。缺省按用户直发（金币图标）。 */
   source?: 'user' | 'agent'
@@ -148,6 +205,8 @@ export type SpendConfirmRequest = {
   planRows?: readonly PlanRow[]
   /** Receives the user's checklist edits before the batch is materialized. */
   onPlanToggle?: (row: PlanRow, checked: boolean) => void
+  /** 勾选变化时按「勾中的实际请求项数」同步重算标题和主按钮文案，确保按钮计数与费用未知数口径完全一致。 */
+  labelsFor?: (count: number) => Pick<SpendConfirmRequest, 'title' | 'confirmLabel'>
   /**
    * 这一批每一笔要问的价（卡上那一格「预估」从这里出，和发送键 / 批量条同一个问价入口、同一个费用块）。
    * 有勾选清单时只合计勾着的行（`planRowTicked`）；勾选变了不重问，合计当场变。
@@ -225,7 +284,7 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
     const p = get().pending
     if (!p?.planRows || row.disabled || row.blocked) return
     const planRows = settlePlanRows(p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate)))
-    set({ pending: { ...p, planRows, ...p.labelsFor?.(planRows.filter(planRowTicked).length) } })
+    set({ pending: { ...p, planRows, ...p.labelsFor?.(countTickedSpendItems(planRows, p.price)) } })
     p.onPlanToggle?.(row, checked)
   },
 }))
@@ -335,7 +394,7 @@ export async function confirmStoryboardPlanBatch(opts: {
   price: readonly PriceCandidate[]
 }): Promise<boolean> {
   return askInProject(opts.project, {
-    ...opts.labelsFor(opts.planRows.filter(planRowTicked).length),
+    ...opts.labelsFor(countTickedSpendItems(opts.planRows, opts.price)),
     labelsFor: opts.labelsFor,
     message: '',
     kind: 'generation',
@@ -456,7 +515,7 @@ function etaMinutes(count: number, kind: GenerationCostKind, context?: Generatio
 
 /** 件数 + 额度提示；文本耗时无可靠估计，不沿用媒体的固定时长。 */
 export function describeGenerationCost(runs: number, kind: GenerationCostKind = 'image', context?: GenerationCostContext, price: readonly PriceCandidate[] = []): string {
-  const count = runs + price.reduce((extra, candidate) => extra + (candidate.outputCount ?? 1) - 1, 0)
+  const count = confirmedOutputCount(runs, price)
   if (kind === 'text') return i18n.t('generationCommon.spend.cost.text', { count })
   const minutes = etaMinutes(runs, kind, context)
   const unit = i18n.t(`generationCommon.spend.cost.units.${kind}`, { count })

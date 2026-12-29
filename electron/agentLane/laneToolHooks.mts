@@ -13,7 +13,7 @@ import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } fro
 import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import { unchangedRead } from './laneContextBudget.mjs';
-import { settleLaneToolResult, toolCallArgsInTranscript, trackRunningTool, type LiveLaneOperation } from './laneHostRecovery.mjs';
+import { fallbackToolFailure, settleLaneToolResult, toolCallArgsInTranscript, trackRunningTool, type LiveLaneOperation } from './laneHostRecovery.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
@@ -21,11 +21,8 @@ import { stoppedToolFailure, type LaneExecutableTool } from './laneTools.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
 
-const NATIVE_TOOL_ERROR_FALLBACK = new Set(['read', 'edit', 'write', 'bash', 'ls', 'grep', 'find']);
-
 /** pi-agent-core `agent-loop.js`：停下以后还没跑起来的调用，正文就是这一句。 */
 const PI_ABORTED_RESULT = 'Operation aborted';
-
 type ToolRefusal = { block: true; reason?: string };
 type ToolResultMessage = Extract<AgentMessage, { role: 'toolResult' }>;
 
@@ -182,9 +179,7 @@ export function createLaneToolHooks(deps: {
       toolCallId: message.toolCallId,
       args: toolCallArgsInTranscript(session.activeTranscript(), message.toolCallId),
       text: toolResultText(message.content),
-    }) ?? (NATIVE_TOOL_ERROR_FALLBACK.has(message.toolName)
-      ? { code: 'tool_execution_failed', recoveryAction: 'feedback' as const }
-      : undefined);
+    }) ?? fallbackToolFailure(message.toolName, getLiveOperation()?.abortRequested);
     return failure && {
       ...message,
       details: { ...(isRecord(message.details) ? message.details : {}), failure } as unknown as JsonValue,

@@ -56,7 +56,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function closedBatch(nodes: GenerationCanvasNode[]) {
+function closedBatch(nodes: GenerationCanvasNode[], stop?: 'sent' | 'unsent') {
   const at = '2026-12-19T00:00:00Z'
   const shotIds = nodes.map(node => node.id)
   const run = {
@@ -65,8 +65,8 @@ function closedBatch(nodes: GenerationCanvasNode[]) {
       operationId: 'op-1',
       shots: shotIds.map(shotId => ({ shotId, nodeId: shotId })),
       presentations: [{
-        shotIds, fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
-        handOvers: shotIds.map(shotId => ({ shotId, by: 'gesture', at, canvasRunId: shotId, settled: { at, outcome: 'accepted' } })),
+        shotIds, fromGate: 0, openedAt: at, closed: { at, by: stop === 'unsent' ? 'stopped' : 'handed_to_canvas' },
+        handOvers: stop === 'unsent' ? [] : shotIds.map(shotId => ({ shotId, by: 'gesture', at, canvasRunId: `canvas-${shotId}`, settled: { at, outcome: 'accepted' } })),
       }],
     },
   }
@@ -112,9 +112,121 @@ describe('照一条片子拍自己的：同一单先出人物图、再拍一镜'
       useWorkbenchStore.setState({ remakeLauncher: null })
     }
   })
+
+  it('同一单两回确认，第二回停下了：第一回的收据不变、第二回说「停下了」且不出成片卡', () => {
+    const at = '2026-12-27T00:00:00Z'
+    const takeNode = (id: string, shotIndex: number): GenerationCanvasNode => ({
+      ...video(id), status: 'success', shotIndex,
+      result: { id: `res-${id}`, type: 'video', url: `nomi-local://${id}.mp4`, createdAt: 1 },
+      meta: { modelKey: 'seedance-2', modelVendor: 'apimart', learnedFrom: { tableNodeId: 'table', rowIds: [] } },
+    })
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [takeNode('s1', 1), takeNode('s2', 2), takeNode('s3', 3)],
+      edges: [],
+      groups: [],
+    }, 'project-receipt')
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', {
+      film: {
+        runId: 'film', gates: [], jobs: [],
+        generationPlan: {
+          operationId: 'op-1',
+          shots: ['s1', 's2', 's3'].map((id) => ({ shotId: id, nodeId: id })),
+          presentations: [
+            {
+              presentationId: 'r1', shotIds: ['s1'], fromGate: 0, openedAt: at,
+              closed: { at, by: 'handed_to_canvas' },
+              handOvers: [{ shotId: 's1', by: 'gesture', at, canvasRunId: 'canvas-s1', settled: { at, outcome: 'accepted' } }],
+            },
+            {
+              presentationId: 'r2', shotIds: ['s2', 's3'], fromGate: 0, openedAt: at,
+              closed: { at, by: 'stopped' },
+              handOvers: [],
+            },
+            {
+              presentationId: 'r3', shotIds: ['s2'], fromGate: 0, openedAt: at,
+              closed: { at, by: 'stopped' },
+              handOvers: [],
+            },
+          ],
+        },
+      },
+    } as never)
+
+    const first = mount(<GenerationReceiptPointers operationId="op-1" presentationId="r1" />, null)
+    const second = mount(<GenerationReceiptPointers operationId="op-1" presentationId="r2" stopped />, null)
+    const third = mount(<GenerationReceiptPointers operationId="op-1" presentationId="r3" stopped />, null)
+    try {
+      expect(first.hosts.flatMap((host) => host.props['data-v4-block'] ?? [])).toEqual(['remake-take'])
+      expect(second.hosts.flatMap((host) => host.props['data-v4-block'] ?? [])).toEqual([])
+      const secondStatus = second.hosts.find((host) => host.props.role === 'status')!
+      expect(secondStatus.props.children).toBe(i18n.t('agentToolFailure.generation_cancelled'))
+      expect(third.hosts.some((host) => host.props['data-v4-block'] === 'remake-take')).toBe(false)
+      const thirdLine = third.hosts.find((host) => host.props['data-v4-block'] === 'generation-receipt-line')!
+      expect(thirdLine.props.children).toContain(i18n.t('agentPanelV4.spendCard.receiptUnsent'))
+    } finally {
+      first.renderer.close()
+      second.renderer.close()
+      third.renderer.close()
+    }
+  })
 })
 
 describe('GenerationReceiptPointers · the shots of one generation live in the chat', () => {
+  it.each(['zh-CN', 'en'])('Stop at 42s, automatic result at 200s, then restore the saved run (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const image: GenerationCanvasNode = {
+      ...video('n0'), kind: 'image', status: 'running',
+      runs: [{ id: 'n0', status: 'running', startedAt: 0, updatedAt: 42000, taskId: 'submitted' }],
+    }
+    closedBatch([image], 'sent')
+    const element = <GenerationReceiptPointers operationId="op-1" stopped />
+    const check = (view: ReturnType<typeof mount>, expected: string) => {
+      view.renderer.flushPassiveEffects()
+      const line = view.hosts.find(host => host.props['data-v4-block'] === 'generation-receipt-line')!
+      expect(line.props.children).toContain(expected)
+      expect(line.props.className).not.toMatch(/danger|bg-/)
+    }
+    const live = mount(element, null)
+    const ready = i18n.t('agentPanelV4.spendCard.receiptReady')
+    const saved = JSON.stringify(useProductionCanvasLandingStore.getState().runs)
+    try {
+      check(live, i18n.t('agentPanelV4.spendCard.receiptFinishingImage'))
+      const done: GenerationCanvasNode = {
+        ...image, status: 'success',
+        runs: [{ ...image.runs![0]!, status: 'success', updatedAt: 200000, completedAt: 200000 }],
+      }
+      useGenerationCanvasStore.setState({ nodes: [done] })
+      check(live, ready)
+      useGenerationCanvasStore.setState({ nodes: [{
+        ...done, status: 'running',
+        runs: [{ id: 'next', status: 'running', startedAt: 201000, updatedAt: 201000 }, ...done.runs!],
+      }] })
+      check(live, ready)
+    } finally {
+      live.renderer.close()
+    }
+    const nodes = JSON.stringify(useGenerationCanvasStore.getState().nodes)
+    useProductionCanvasLandingStore.getState().reset()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: JSON.parse(nodes), edges: [], groups: [] }, 'project-receipt')
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', JSON.parse(saved))
+    const reopened = mount(element, null)
+    try {
+      check(reopened, ready)
+    } finally {
+      reopened.renderer.close()
+    }
+  })
+
+  it('stops before send even when a previous image succeeded', () => {
+    closedBatch([{ ...video('n0'), kind: 'image', status: 'success' }], 'unsent')
+    const { hosts, renderer } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
+    try {
+      const line = hosts.find(host => host.props['data-v4-block'] === 'generation-receipt-line')!
+      expect(line.props.children).toContain(i18n.t('agentPanelV4.spendCard.receiptUnsent'))
+    } finally {
+      renderer.close()
+    }
+  })
   it('offer open: one row per shot, first four shown, no receipt line yet; × and 恢复 sit beside the rows', () => {
     const { renderer, hosts, live } = mount(<GenerationReceiptPointers operationId="op-1" />, offer(12))
     try {
@@ -201,8 +313,8 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         presentations: [{
           shotIds: ['n0', 'n1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
           handOvers: [
-            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'n0', settled: { at, outcome: 'accepted' } },
-            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'n1', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'canvas-n0', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'canvas-n1', settled: { at, outcome: 'accepted' } },
           ],
         }],
       },
@@ -241,7 +353,7 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         canvasDetached: true,
         presentations: [{
           shotIds: ['cand-1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
-          handOvers: [{ shotId: 'cand-1', by: 'gesture', at, canvasRunId: 'c1', settled: { at, outcome: 'accepted' } }],
+          handOvers: [{ shotId: 'cand-1', by: 'gesture', at, canvasRunId: 'canvas-c1', settled: { at, outcome: 'accepted' } }],
         }],
       },
     }
@@ -275,8 +387,8 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         presentations: [{
           shotIds: ['n0', 'n1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
           handOvers: [
-            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'n0', settled: { at, outcome: 'accepted' } },
-            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'n1', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'canvas-n0', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'canvas-n1', settled: { at, outcome: 'accepted' } },
           ],
         }],
       },
