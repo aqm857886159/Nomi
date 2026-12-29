@@ -176,6 +176,12 @@ export const directorWriteSemanticInputSchema = z.discriminatedUnion("operation"
     + (input.setPieces?.length ?? 0)
     + (input.blocking?.length ?? 0)
     + Number(hasScene);
+  if (count === 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "provide at least one of actors, setPieces, blocking or scene",
+    });
+  }
   if (count > MAX_TOUCHED) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -247,12 +253,21 @@ const directorWriteAppliedSchema = z.object({
  * 再把原因交回来；lane 把它翻成模型读得懂的失败（`LaneDomainFailure`）。
  * 不走传输错误码：那是闭合词表，装不下「当前修订号是什么」「哪项参数为什么不对」。
  */
+const MAX_REJECTION_MESSAGE_LENGTH = 2_000;
+
+export function boundDirectorRejectionMessages(messages: readonly string[]): string[] {
+  const bounded = messages.slice(0, MAX_TOUCHED).map((message) =>
+    message.length > MAX_REJECTION_MESSAGE_LENGTH ? message.slice(0, MAX_REJECTION_MESSAGE_LENGTH) : message,
+  );
+  return bounded.length ? bounded : ["invalid director write"];
+}
+
 const directorWriteRejectedSchema = z.object({
   applied: z.literal(false),
   proposalId: canonicalIdSchema,
   operation: z.enum(DIRECTOR_WRITE_OPERATIONS),
   rejected: z.enum(["stale_revision", "invalid_patch", "compile_failed", "target_missing"]),
-  messages: z.array(z.string().max(2_000)).min(1).max(100),
+  messages: z.array(z.string().max(MAX_REJECTION_MESSAGE_LENGTH)).min(1).max(MAX_TOUCHED),
   currentRevision: z.string().max(64).optional(),
 }).strict();
 

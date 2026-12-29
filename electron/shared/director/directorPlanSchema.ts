@@ -72,7 +72,12 @@ export function validateDirectorPlanReferences(
   plan: {
     scene: { setPieces?: ReadonlyArray<{ id: string }> }
     actors: ReadonlyArray<{ id: string; placement: { ref: string } }>
-    shots: ReadonlyArray<{ id: string; subject: string }>
+    shots: ReadonlyArray<{
+      id: string
+      subject: string
+      subjects?: readonly string[]
+      angle: string | { over_shoulder: string } | { pov: string }
+    }>
   },
   ctx: z.RefinementCtx,
 ): void {
@@ -94,6 +99,19 @@ export function validateDirectorPlanReferences(
     const root = shot.subject.split('.')[0]
     if (!actorIds.has(root)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shots', shot.id, 'subject'], message: `unknown subject ${root}` })
+    }
+    shot.subjects?.forEach((subject, index) => {
+      const id = subject.split('.')[0]
+      if (!actorIds.has(id)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shots', shot.id, 'subjects', index], message: `unknown subject ${id}` })
+      }
+    })
+    const { angle } = shot
+    const cameraActor = typeof angle === 'string'
+      ? angle.trim().match(/^(?:over_shoulder|pov):(.+)$/)?.[1]
+      : ('over_shoulder' in angle ? angle.over_shoulder : ('pov' in angle ? angle.pov : undefined))
+    if (cameraActor !== undefined && !actorIds.has(cameraActor)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shots', shot.id, 'angle'], message: `unknown camera actor ${cameraActor} (update with stage_camera)` })
     }
   }
 }

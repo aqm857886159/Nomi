@@ -239,10 +239,20 @@ export function applyDirectorCastUpsert(base: DirectorPlan, upsert: DirectorCast
         continue
       }
       const referencingShots = draft.shots
-        .filter((shot) => String(shot.subject ?? '').split('.')[0] === item.id)
+        .filter((shot) => {
+          if (String(shot.subject ?? '').split('.')[0] === item.id) return true
+          const angle = shot.angle
+          const cameraActor = typeof angle === 'string'
+            ? angle.trim().match(/^(?:over_shoulder|pov):(.+)$/)?.[1]
+            : (angle && typeof angle === 'object'
+              ? (('over_shoulder' in angle && typeof angle.over_shoulder === 'string' ? angle.over_shoulder : undefined)
+                ?? ('pov' in angle && typeof angle.pov === 'string' ? angle.pov : undefined))
+              : undefined)
+          return cameraActor === item.id
+        })
         .map((shot) => String(shot.id))
       if (referencingShots.length) {
-        errors.push(`actors.${item.id}: cannot remove actor "${item.id}" while shot(s) ${referencingShots.join(', ')} use it as subject; update those shots first with stage_camera`)
+        errors.push(`actors.${item.id}: cannot remove actor "${item.id}" while shot(s) ${referencingShots.join(', ')} use it as subject or camera angle; update those shots first with stage_camera`)
         continue
       }
       if (draft.actors.length <= 1) {
@@ -253,7 +263,7 @@ export function applyDirectorCastUpsert(base: DirectorPlan, upsert: DirectorCast
       draft.blocking = draft.blocking.filter((row) => row.actor !== item.id)
       for (const shot of draft.shots) {
         if (Array.isArray(shot.subjects)) {
-          const remaining = shot.subjects.filter((entry) => entry !== item.id)
+          const remaining = shot.subjects.filter((entry) => String(entry).split('.')[0] !== item.id)
           if (remaining.length) shot.subjects = remaining
           else delete shot.subjects
         }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { directorVerbs } from '../agentCapabilities/verbs/directorVerbs'
-import { directorWriteSemanticInputSchema } from '../agentCapabilities/directorWrite'
+import { boundDirectorRejectionMessages, directorWriteResultSchema, directorWriteSemanticInputSchema } from '../agentCapabilities/directorWrite'
 import { parseDirectorPlan, type DirectorPlan } from './directorPlanSchema'
 import {
   applyDirectorCameraUpsert,
@@ -24,6 +24,70 @@ function cafe(): DirectorPlan {
   if (!parsed.success) throw new Error(parsed.error.message)
   return canonicalDirectorPlan(parsed.data)
 }
+
+describe('director plan reference & rejection contracts', () => {
+  it.each(['over_shoulder', 'pov'] as const)('protects %s actor refs on delete, parse, camera upsert, and stage_scene', (key) => {
+    const base = cafe()
+    base.shots.pop()
+    const shot = base.shots[0]!
+    shot.angle = key === 'pov' ? { pov: 'bob' } : { over_shoulder: 'bob' }
+    const before = JSON.stringify(base)
+    const remove = { actors: [{ id: 'bob', remove: true as const }] }
+    expect(applyDirectorCastUpsert(base, remove)).toMatchObject({
+      ok: false, errors: [expect.stringContaining('camera angle')],
+    })
+    expect(JSON.stringify(base)).toBe(before)
+    const bad = { ...shot, angle: `${key}:ghost` }
+    expect(parseDirectorPlan({ ...base, shots: [bad] }).success).toBe(false)
+    expect(applyDirectorCameraUpsert(base, { shots: [bad as never] }).ok).toBe(false)
+    const scene = directorVerbs().find((v) => v.name === 'stage_scene')!
+    const input = { scene: base.scene, actors: base.actors, shots: [bad] }
+    expect(scene.schema.safeParse(input).success).toBe(false)
+    expect(scene.schema.safeParse({ ...input, shots: [{ ...bad, angle: `${key}:bob` }] }).success).toBe(true)
+    shot.angle = 'front'
+    shot.subjects = ['lin', 'bob.head']
+    expect(applyDirectorCastUpsert(base, remove)).toMatchObject({
+      ok: true, plan: { shots: [{ subjects: ['lin'] }] },
+    })
+  })
+
+  it('validates secondary subjects against actors including props', () => {
+    const base = cafe()
+    base.actors[1]!.kind = 'prop'
+    base.scene.setPieces.push({ id: 'desk', kind: 'table' })
+    for (const id of ['ghost.head', 'desk', 's1-room-floor']) {
+      expect(applyDirectorCameraUpsert(base, { shots: [{ id: 'a', subjects: ['bob', id] }] }))
+        .toMatchObject({ ok: false, errors: [expect.stringContaining('shots.a.subjects.1')] })
+    }
+    expect(applyDirectorCameraUpsert(base, { shots: [{ id: 'a', subjects: ['bob'] }] }).ok).toBe(true)
+  })
+
+  it.each([100, 101, 200])('preserves all %i missing-shot rejection messages within schema bounds', (count) => {
+    const base = cafe()
+    const operation = 'upsert_director_camera' as const
+    const shots = Array.from({ length: count }, (_, i) => ({ id: `missing${i}`, remove: true as const }))
+    directorWriteSemanticInputSchema.parse({ operation, directorNodeId: 'd', baseRevision: directorPlanRevision(base), shots })
+    const result = applyDirectorCameraUpsert(base, { shots })
+    if (result.ok) throw new Error('expected invalid_patch')
+    expect(result.errors).toHaveLength(count)
+    expect(directorWriteResultSchema.parse({
+      applied: false, proposalId: 'p', operation, rejected: 'invalid_patch', messages: boundDirectorRejectionMessages(result.errors),
+    })).toMatchObject({ messages: result.errors })
+  })
+
+  it('bounds oversized rejection batches (>200 or >2000 chars) and rejects empty cast edits', () => {
+    const oversized = Array.from({ length: 205 }, (_, i) => `${i}:${'x'.repeat(2_050)}`)
+    const bounded = boundDirectorRejectionMessages(oversized)
+    expect(bounded).toHaveLength(200)
+    expect(bounded.every((m) => m.length === 2_000)).toBe(true)
+    expect(directorWriteResultSchema.parse({
+      applied: false, proposalId: 'p', operation: 'upsert_director_camera', rejected: 'invalid_patch', messages: bounded,
+    })).toMatchObject({ applied: false })
+    expect(directorWriteSemanticInputSchema.safeParse({
+      operation: 'upsert_director_cast', directorNodeId: 'd', baseRevision: 'r',
+    }).success).toBe(false)
+  })
+})
 
 describe('applyDirectorCameraUpsert', () => {
   it('rejects repeated patch owners before sequential merging', () => {
@@ -131,12 +195,12 @@ describe('applyDirectorCastUpsert', () => {
     expect(result).toMatchObject({ ok: true, unchanged: true })
   })
 
-  it('refuses to remove an actor referenced by a shot subject and names the shots to update with stage_camera', () => {
+  it('refuses to remove an actor referenced by a shot subject or camera angle and names the shots to update with stage_camera', () => {
     const result = applyDirectorCastUpsert(cafe(), { actors: [{ id: 'bob', remove: true }] })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.errors.join(' ')).toContain('stage_camera')
-    expect(result.errors.join(' ')).toContain('shot(s) b')
+    expect(result.errors.join(' ')).toContain('shot(s) a, b')
   })
 
   it('lists valid existing refs and template anchors when a new actor has an unknown placement.ref', () => {

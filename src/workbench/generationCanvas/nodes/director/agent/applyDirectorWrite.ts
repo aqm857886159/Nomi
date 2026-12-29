@@ -24,7 +24,7 @@ import {
   directorPlanRevision,
   type DirectorPlanPatchResult,
 } from '../../../../../../electron/shared/director/planPatch'
-import type { DirectorWriteInput } from '../../../../../../electron/shared/agentCapabilities/directorWrite'
+import { boundDirectorRejectionMessages, type DirectorWriteInput } from '../../../../../../electron/shared/agentCapabilities/directorWrite'
 import { generationCanvasTools, readGenerationCanvasSnapshot } from '../../../agent/generationCanvasTools'
 import { layoutPlannedNodes } from '../../../agent/trajectoryLayout'
 import { getDefaultCategoryForNodeKind, isVideoLikeGenerationNodeKind } from '../../../model/generationNodeKinds'
@@ -339,9 +339,10 @@ function updatePlan(
 }
 
 export function applyDirectorWrite(input: DirectorWriteInput, context: ApplyDirectorWriteContext): DirectorWriteDomainResult {
-  if (input.operation === 'create_director_plan') return createPlan(input, context)
-  if (input.operation === 'upsert_director_cast') {
-    return updatePlan(input.directorNodeId, input.baseRevision, (base) => applyDirectorCastUpsert(base, input), context)
-  }
-  return updatePlan(input.directorNodeId, input.baseRevision, (base) => applyDirectorCameraUpsert(base, input), context)
+  const result = input.operation === 'create_director_plan'
+    ? createPlan(input, context)
+    : input.operation === 'upsert_director_cast'
+      ? updatePlan(input.directorNodeId, input.baseRevision, (base) => applyDirectorCastUpsert(base, input), context)
+      : updatePlan(input.directorNodeId, input.baseRevision, (base) => applyDirectorCameraUpsert(base, input), context)
+  return result.applied ? result : { ...result, messages: boundDirectorRejectionMessages(result.messages) }
 }
