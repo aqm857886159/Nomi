@@ -84,7 +84,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p>Earlier gates asked for timed beats. <code>qa3.py</code> and <code>qa4.py</code> ban time stamps in the performance. The later gates win: the blockout sets timing, and time stamps in text were not obeyed.</p>
-<h3 id="the-rules-in-qa4-py">The rules in <code>qa4.py</code></h3>
+<h3 id="the-rules-in-qa4py">The rules in <code>qa4.py</code></h3>
 <table>
 <thead>
 <tr>
@@ -160,10 +160,10 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>A hard cut is not a fault. A cut is a fault when the action does not continue, so the detector is only the first step. To check the spikes above, run （原仓脚本已剥离，仅保留规则知识）.</p>
 <h3 id="cuts-before-and-after-frame-pairs">Cuts: before and after frame pairs</h3>
 <p>For each cut, take the last frame before and the first frame after (<code>tools/seedance/cut_pairs.py</code>). Compare the arm, hand, scarf, prop, clothing and place. This is the useful check. The four cuts of the v6 reunion (2.6, 11.9, 17.3, 22.5 s) passed it. See <a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/stories" data-ref-id="资料-19"><code>stories.md</code></a>.</p>
-<h3 id="framing-against-the-clip-tools-seedance-qaframing-py">Framing against the clip: <code>tools/seedance/qa_framing.py</code></h3>
+<h3 id="framing-against-the-clip-toolsseedanceqa_framingpy">Framing against the clip: <code>tools/seedance/qa_framing.py</code></h3>
 <p>The script finds the red capsule in the pill clip and predicts the head size and position. It finds the face in the result with MediaPipe face detection (full-range model, confidence 0.35). Second by second it compares size, across and down. A second passes when the size ratio is 0.65 to 1.5 and the position is within 0.15 of the frame. A shot passes when 75 percent of the scored seconds pass. In old drafts the apartment face was 0.38 of the expected size, the cafe 0.63, and the drafts overall 0.4 to 0.65. The capsule was too wide, so the pin replaced it.</p>
 <p>When no second can be scored the script exits 1 and says why.</p>
-<h3 id="stiffness-tools-seedance-qavideo-py">Stiffness: <code>tools/seedance/qa_video.py</code></h3>
+<h3 id="stiffness-toolsseedanceqa_videopy">Stiffness: <code>tools/seedance/qa_video.py</code></h3>
 <p>For speaking shots. Phase correlation on consecutive frames finds the camera shift and removes it, then the script measures the change in the middle of the frame at 12 steps a second. Floors, calibrated on shots judged by hand:</p>
 <table>
 <thead>

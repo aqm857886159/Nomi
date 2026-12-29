@@ -49,7 +49,7 @@ a{color:var(--accent);text-underline-offset:3px}
   <article class="prose ref-doc-body" data-ref-id="资料-8" data-ref-lang="zh-CN" data-ref-title="空间状态机 · 四层防穿帮架构（H3 空间与连续性唯一权威 · v3.1.0）"><blockquote>
 <p>来源：MiniMax Hailuo 官方 prompt 模板（<code>[HOLD]</code> 维持逻辑、40–70 词上限）、官方多人动效指南（<code>one featured action, small everything else</code>）、多段真机成片逐帧复盘，以及 v3.1.0 从「零散补丁」升级为「状态机 + 四条物理不变量」的系统重构。</p>
 </blockquote>
-<h2 id="一-为什么-h3-容易穿帮-四条底层物理不变量">一、为什么 H3 容易穿帮（四条底层物理不变量）</h2>
+<h2 id="一为什么-h3-容易穿帮四条底层物理不变量">一、为什么 H3 容易穿帮（四条底层物理不变量）</h2>
 <p>H3 是<strong>每段独立生成、零记忆、按词根触发视觉图层</strong>的 Omni-Transformer。历史所有穿帮（分身、融化、双扇门、自己敲自己门、道具瞬移、卡 76% 冻帧）都不是玄学，而是违反了以下 <strong>4 条底层物理不变量</strong>：</p>
 <ol>
 <li><strong>拓扑边界不可穿越（H29 / H33）</strong>：人物越过门框/窗框/帘幕会被当成图层 alpha 淡出融化；薄片穿过极窄门缝与深度折叠低姿态会触发物理扩散死锁（卡 76% 或冻帧 1.7s）。</li>
@@ -58,7 +58,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>道具归属连续与落地交接（H22 / H42）</strong>：道具首现不写支撑面会悬浮；前镜在桌面、后镜未写拿取却突然在手中会瞬移；双人手对手直接递接会穿模。</li>
 </ol>
 <hr>
-<h2 id="二-第一层-前置-单段舞台状态卡-stage-state-card">二、第一层：前置「单段舞台状态卡（Stage State Card）」</h2>
+<h2 id="二第一层前置单段舞台状态卡stage-state-card">二、第一层：前置「单段舞台状态卡（Stage State Card）」</h2>
 <blockquote>
 <p><strong>硬门槛（v3.1.0）</strong>：从「阶段 ③ 分镜」进入「阶段 ④ 英文编译」前，每段必须先填完下方 4 栏极简状态卡（状态卡只供编导与编译对齐，<strong>严禁粘贴进英文投喂正文</strong>）。所有英文镜行只能从状态卡做<strong>合法状态转移</strong>——没登记走位就不许换依托物/左右屏位，没登记起身就不许坐变站，没登记拿取就不许把桌上物件写进手里。</p>
 </blockquote>
@@ -77,14 +77,14 @@ a{color:var(--accent);text-underline-offset:3px}
    - 画面正文仅允许：门内可见受迫反馈（如 the closed steel door vibrates three times, the iron chain clinking once）
 </code></pre>
 <hr>
-<h2 id="三-第二层-段首空间锚点卡-每镜维持句-hold">三、第二层：段首空间锚点卡 + 每镜维持句（HOLD）</h2>
-<h3 id="3-1-全程无门窗开闭变化的段落-locked-态">3.1 全程无门窗开闭变化的段落（<code>locked</code> 态）</h3>
+<h2 id="三第二层段首空间锚点卡--每镜维持句hold">三、第二层：段首空间锚点卡 + 每镜维持句（HOLD）</h2>
+<h3 id="31-全程无门窗开闭变化的段落locked-态">3.1 全程无门窗开闭变化的段落（<code>locked</code> 态）</h3>
 <p><strong>必须显式写死 <code>closed</code>（闭合态）</strong>，且家具/装饰一律<strong>单数 + 限定位置</strong>（禁 <code>wall of / rows of / dozens of</code>，机检 H28）：</p>
 <pre><code class="language-text">The entrance hall holds one closed closed door with its latch chained facing the viewer,
 one left fixture at the left of the door, one right fixture on the right wall
 and one bare warm bulb overhead; these pieces stay in place for every shot.
 </code></pre>
-<h3 id="3-2-段内发生开门-开窗-抽屉变化的段落-mutable-态-防双扇门分裂">3.2 段内发生开门/开窗/抽屉变化的段落（<code>mutable</code> 态 · 防双扇门分裂）</h3>
+<h3 id="32-段内发生开门开窗抽屉变化的段落mutable-态--防双扇门分裂">3.2 段内发生开门/开窗/抽屉变化的段落（<code>mutable</code> 态 · 防双扇门分裂）</h3>
 <ol>
 <li><strong><code>retention_analysis</code> 必标 <code>partially_preserved</code></strong>：
 <code>&lt;Subject 3&gt; (image): partially_preserved — hall walls, left fixture, right fixture and bulb retained; the closed door stays closed in Shots 1 to 3 and swings open in Shot 4.</code></li>
@@ -92,7 +92,7 @@ and one bare warm bulb overhead; these pieces stay in place for every shot.
 <code>The entrance hall holds one left fixture at the left wall, one right fixture on the right wall and one bare warm bulb overhead staying in place throughout; the closed door at the centre starts closed and latched.</code></li>
 <li><strong>开启前的所有镜头（Shots 1–3）末尾维持句显式写 <code>the closed door stays shut</code></strong>，严禁前镜提前抢跑压门把手；直到目标镜才写开启。</li>
 </ol>
-<h3 id="3-3-每镜末尾一句正向维持句-hold-机检-h24">3.3 每镜末尾一句正向维持句（HOLD · 机检 H24）</h3>
+<h3 id="33-每镜末尾一句正向维持句hold--机检-h24">3.3 每镜末尾一句正向维持句（HOLD · 机检 H24）</h3>
 <blockquote>
 <p><code>Ref2VA</code> 六段式没有独立 <code>[HOLD]</code> 字段，<strong>一律写成每镜正文末尾的最后一句话</strong>，且严禁出现否定词。</p>
 </blockquote>
@@ -121,7 +121,7 @@ and one bare warm bulb overhead; these pieces stay in place for every shot.
 </tr>
 </tbody></table>
 <hr>
-<h2 id="四-第三层-景别-物理距离-同框动作预算硬绑定-h23-h30-h32">四、第三层：景别 × 物理距离 × 同框动作预算硬绑定（H23 / H30 / H32）</h2>
+<h2 id="四第三层景别--物理距离--同框动作预算硬绑定h23--h30--h32">四、第三层：景别 × 物理距离 × 同框动作预算硬绑定（H23 / H30 / H32）</h2>
 <p>官方多人指南：<code>one featured action, small everything else</code>。在此之上再加一条<strong>景别-距离物理硬锁</strong>：</p>
 <ol>
 <li><strong>单镜正文 ≤70 词</strong>（&gt;75 词 WARN，<strong>&gt;100 词 FAIL</strong>——超 100 词必先丢机位再丢后半动作）。</li>
@@ -138,7 +138,7 @@ and one bare warm bulb overhead; these pieces stay in place for every shot.
 <li><strong>单人镜严禁提画外人的动作或标签</strong>：门外不入画角色只写 <code>the woman outside (S1)</code>，绝不挂 <code>&lt;Subject N&gt;</code> 标签。</li>
 </ol>
 <hr>
-<h2 id="五-第四层-跨段零记忆闭环-双通道段缝路由-480p-预检门">五、第四层：跨段零记忆闭环（双通道段缝路由 + 480p 预检门）</h2>
+<h2 id="五第四层跨段零记忆闭环双通道段缝路由--480p-预检门">五、第四层：跨段零记忆闭环（双通道段缝路由 + 480p 预检门）</h2>
 <p>纯靠文字复述无法让 <code>Ref2VA</code> 100% 记住上一段最后 1 帧的像素细节。跨段防穿帮按场景连续度走<strong>双通道工程路由</strong>：</p>
 <table>
 <thead>
@@ -159,14 +159,14 @@ and one bare warm bulb overhead; these pieces stay in place for every shot.
 <td>跨段<strong>强制同时换景别 + 换机位角度</strong>（避免同景别微偏移跳帧），段首复述同一张锚点卡与继承后的机关/道具态</td>
 </tr>
 </tbody></table>
-<h3 id="低成本防穿帮生产闭环-h3-lite-480p-先验门">低成本防穿帮生产闭环（H3-Lite 480p 先验门）</h3>
+<h3 id="低成本防穿帮生产闭环h3-lite-480p-先验门">低成本防穿帮生产闭环（H3-Lite 480p 先验门）</h3>
 <ol>
 <li><strong>先用 <code>H3-Lite</code>（480p）跑通全段空间与状态验片</strong>：只看 4 件事——有无分身、门窗有无抢跑/分裂、道具是否瞬移、有无硬烧字幕；</li>
 <li><strong>发现穿帮先改「舞台状态卡」再重跑机检（H1–H42 全绿）</strong>，严禁在原稿上叠否定词补丁；</li>
 <li><strong>480p 0 穿帮后再切 <code>H3</code>（768p/2K）精出</strong>；若 2K 成片仅单镜局部微瑕，优先用局部编辑（Replace / Relight / Revoice，见 <code>diagnose.md</code>）定点修复，不盲目整段重抽。</li>
 </ol>
 <hr>
-<h2 id="六-五大真机穿帮取证与机检硬阻断对照-h29-h33-h42">六、五大真机穿帮取证与机检硬阻断对照（H29–H33 / H42）</h2>
+<h2 id="六五大真机穿帮取证与机检硬阻断对照h29h33--h42">六、五大真机穿帮取证与机检硬阻断对照（H29–H33 / H42）</h2>
 <blockquote>
 <p>以下 5 类在 v3.1.0 中已从“历史原句正则”升级为<strong>泛化语义类目 + 状态机校验</strong>，且 H29/H31/H32/H33 全部升级为 <strong><code>FAIL</code> 硬阻断</strong>：</p>
 </blockquote>

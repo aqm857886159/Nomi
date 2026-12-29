@@ -52,7 +52,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <strong>衔接声明（★必读）</strong>：本文件承接 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/sound-design-template" data-ref-id="资料-40"><code>sound-design-template.md</code></a> 的 <strong>MUSIC 层 cue</strong>，负责<strong>落地执行</strong>（找曲 / 生成 / 版权）。<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/sound-design-template" data-ref-id="资料-40"><code>sound-design-template.md</code></a> 是<strong>设计与复核层</strong>（声音分层/电平/声画分离/SOUND_PLAN），本文件是<strong>后期执行层</strong>。两层不重复、不打架。</p>
 </blockquote>
 <hr>
-<h2 id="〇-定位与边界">〇、定位与边界</h2>
+<h2 id="〇定位与边界">〇、定位与边界</h2>
 <h3 id="本模块负责">本模块负责</h3>
 <ol>
 <li>为已生成视频/粗剪版/定稿分镜设计全片 <strong>BGM 情绪曲线</strong>。</li>
@@ -72,11 +72,11 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>不处理视频画面提示词；<strong>不把 BGM 写回投喂稿</strong>（投喂稿只含环境声、对白原声、同步音效）。</li>
 </ol>
 <hr>
-<h2 id="一-什么时候调用">一、什么时候调用</h2>
+<h2 id="一什么时候调用">一、什么时候调用</h2>
 <p><strong>触发词</strong>：配 BGM / 后期音乐 / 哪里该有音乐 / 音乐情绪递进 / 音乐 Cue Sheet / 我该搜什么音乐 / Suno 提示词 / Udio 提示词 / 剪辑音乐怎么进怎么出 / 台词下面铺什么 / 要不要突然静音 / 成片声音设计。</p>
 <p><strong>提前做</strong>：用户还没生成视频但已有分镜/投喂稿时，可提前做&quot;<strong>预配乐方案</strong>&quot;，但<strong>必须标注时间点为暂定</strong>，最终以实际剪辑时长为准。</p>
 <hr>
-<h2 id="二-输出模式-4-种">二、输出模式（4 种）</h2>
+<h2 id="二输出模式4-种">二、输出模式（4 种）</h2>
 <table>
 <thead>
 <tr>
@@ -108,7 +108,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>默认推荐</strong>：已有粗剪 → B；只有剧情或分镜 → A + C；要上架发布 → B + 版权检查；音乐已放但不满意 → D。</p>
 <hr>
-<h2 id="三-核心原则-9-条">三、核心原则（9 条）</h2>
+<h2 id="三核心原则9-条">三、核心原则（9 条）</h2>
 <table>
 <thead>
 <tr>
@@ -154,7 +154,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="四-bgm-cue-sheet-标准格式">四、BGM Cue Sheet 标准格式</h2>
+<h2 id="四bgm-cue-sheet-标准格式">四、BGM Cue Sheet 标准格式</h2>
 <pre><code class="language-markdown"># 后期音乐与声音设计方案
 
 ## 1. 全片声音策略
@@ -189,7 +189,7 @@ a{color:var(--accent);text-underline-offset:3px}
 - 版权检查：
 </code></pre>
 <hr>
-<h2 id="五-音乐搜索词生成规则">五、音乐搜索词生成规则</h2>
+<h2 id="五音乐搜索词生成规则">五、音乐搜索词生成规则</h2>
 <p><strong>搜索词 = 情绪 + 功能 + 乐器/音色 + 速度/密度 + 限制</strong></p>
 <pre><code></code></pre>
 <p><strong>英文优先用素材库常见词</strong>：</p>
@@ -252,7 +252,7 @@ suspense / no vocals / soft piano / low drone / slow build / minimal
 </tr>
 </tbody></table>
 <hr>
-<h2 id="六-ai-音乐生成提示词结构">六、AI 音乐生成提示词结构</h2>
+<h2 id="六ai-音乐生成提示词结构">六、AI 音乐生成提示词结构</h2>
 <p><strong>必含 9 项</strong>：时长 / 是否无歌词 / 音乐功能 / 乐器与音色 / 情绪曲线 / 节奏速度或 BPM / 进入与结束方式 / 禁止项 / 使用场景。</p>
 <p><strong>通用模板</strong>：</p>
 <pre><code>生成一段 [时长] 的无歌词背景音乐，用于 [剧情场景/情绪功能]。
@@ -265,7 +265,7 @@ suspense / no vocals / soft piano / low drone / slow build / minimal
 不要鼓点盖过对白、不要模仿具体歌手或具体歌曲。
 </code></pre>
 <h3 id="三个完整配乐写法">三个完整配乐写法</h3>
-<h2 id="七-剪辑与混音建议">七、剪辑与混音建议</h2>
+<h2 id="七剪辑与混音建议">七、剪辑与混音建议</h2>
 <h3 id="对白下方">对白下方</h3>
 <ul>
 <li>音乐音量低于对白，保持低存在感。</li>
@@ -279,7 +279,7 @@ suspense / no vocals / soft piano / low drone / slow build / minimal
 <li>爆点瞬间用突停、低频冲击、短促 stinger。</li>
 <li>爆点后<strong>不要立刻铺满大音乐</strong>，给 0.5-2 秒反应空间。</li>
 </ul>
-<h3 id="静默点-适用情况">静默点（适用情况）</h3>
+<h3 id="静默点适用情况">静默点（适用情况）</h3>
 <pre><code>① 角色强忍情绪    ② 反转前一秒      ③ 难堪、尴尬、无法回应
 ④ 观众需要读表情  ⑤ 恐惧压迫        ⑥ 喜剧包袱落点
 </code></pre>
@@ -290,7 +290,7 @@ suspense / no vocals / soft piano / low drone / slow build / minimal
 <li>回忆/梦境/闪回要用<strong>音色变化</strong>区分现实。</li>
 </ul>
 <hr>
-<h2 id="八-版权与商用检查-必读">八、版权与商用检查（★ 必读）</h2>
+<h2 id="八版权与商用检查-必读">八、版权与商用检查（★ 必读）</h2>
 <p>输出任何音乐方案时都要提醒：</p>
 <ol>
 <li>商用发布前<strong>必须确认音乐素材授权范围</strong>。</li>
@@ -306,7 +306,7 @@ suspense / no vocals / soft piano / low drone / slow build / minimal
 AI 音乐平台的商用授权，不要直接使用未授权歌曲、影视原声、热门 BGM 或具体歌手风格。
 </code></pre>
 <hr>
-<h2 id="九-声音体检-用户说-quot-音乐不对-太吵-quot-时">九、声音体检（用户说&quot;音乐不对/太吵&quot;时）</h2>
+<h2 id="九声音体检用户说音乐不对太吵时">九、声音体检（用户说&quot;音乐不对/太吵&quot;时）</h2>
 <table>
 <thead>
 <tr>
@@ -347,7 +347,7 @@ AI 音乐平台的商用授权，不要直接使用未授权歌曲、影视原�
 </tr>
 </tbody></table>
 <hr>
-<h2 id="十-与总控体系衔接-必读-防冲突">十、与总控体系衔接（★必读 · 防冲突）</h2>
+<h2 id="十与总控体系衔接必读--防冲突">十、与总控体系衔接（★必读 · 防冲突）</h2>
 <table>
 <thead>
 <tr>
@@ -377,7 +377,7 @@ AI 音乐平台的商用授权，不要直接使用未授权歌曲、影视原�
 </tr>
 </tbody></table>
 <hr>
-<h2 id="十一-快速调用语">十一、快速调用语</h2>
+<h2 id="十一快速调用语">十一、快速调用语</h2>
 <ul>
 <li>&quot;帮我配 BGM&quot; → 判断模式（A/B/C/D）后输出</li>
 <li>&quot;哪里该有音乐&quot; → BGM Cue Sheet</li>

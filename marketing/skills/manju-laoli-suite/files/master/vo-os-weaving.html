@@ -53,7 +53,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </blockquote>
 <hr>
 <h2 id="一-三大编织纪律">一、 三大编织纪律</h2>
-<h3 id="纪律-1-篇幅钢性卡口-防-quot-听书化-quot">纪律 1 · 篇幅钢性卡口（防&quot;听书化&quot;）</h3>
+<h3 id="纪律-1--篇幅钢性卡口防听书化">纪律 1 · 篇幅钢性卡口（防&quot;听书化&quot;）</h3>
 <p>单集声音容量分配（以 90~120s 单集计）：</p>
 <pre><code>【单集总时长】
  ├─ 画面/动作留白        约 40%~50%
@@ -65,7 +65,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>字数上限</strong>：每分钟成片中，VO+OS 总字数 <strong>60~80 字封顶</strong>（折算 15s 段 ≤20 字；机检 C14 按 &gt;20×段数告警，容差线 25 字/15s）；</li>
 <li>给画面留出足够的动作反应时间——画外声一多，完播率死在&quot;听书感&quot;。</li>
 </ul>
-<h3 id="纪律-2-os-声画分离红线-防-quot-对口型穿帮-quot">纪律 2 · OS 声画分离红线（防&quot;对口型穿帮&quot;）</h3>
+<h3 id="纪律-2--os-声画分离红线防对口型穿帮">纪律 2 · OS 声画分离红线（防&quot;对口型穿帮&quot;）</h3>
 <blockquote>
 <p><strong>铁律：内心独白（OS）发声时，画面中的角色绝对不许张嘴。</strong></p>
 </blockquote>
@@ -75,7 +75,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>✅ 正确：<code>画面：陆渊低着头，雨水顺睫毛滑落，嘴唇紧闭，纯黑的眼睛死死盯着橱窗里的广告巨幕。</code> + <code>声音：画外·内心独白（OS）：这是顾家，偷走沈家的第三千天。</code></li>
 <li><strong>为什么 OS 禁用官方 <code>{}</code> 台词字符</strong>：<code>{}</code> 是锁口型对白通道——模型会给台词配张嘴动作，直接打穿声画分离红线。OS 一律走<strong>声音段</strong>（见 §二），画面写死&quot;嘴唇紧闭/不张嘴&quot;。<strong>机检 C14 拦截</strong>。</li>
 </ul>
-<h3 id="纪律-3-vo-冷漠审视法则-防-quot-旁白翻译画面-quot">纪律 3 · VO 冷漠审视法则（防&quot;旁白翻译画面&quot;）</h3>
+<h3 id="纪律-3--vo-冷漠审视法则防旁白翻译画面">纪律 3 · VO 冷漠审视法则（防&quot;旁白翻译画面&quot;）</h3>
 <blockquote>
 <p><strong>旁白（VO）不是用来翻译画面动作的，而是提供与画面高反差的信息差，或客观、冷静、近乎残酷的时空审视。</strong></p>
 </blockquote>
@@ -85,12 +85,12 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>判据一句话：<strong>把旁白删掉，画面信息量不得减少</strong>——删掉后画面照旧讲得通的旁白，就是复述，删。</li>
 </ul>
 <hr>
-<h2 id="二-七段式投喂写法-格式权威-对齐-model-adapters-5">二、 七段式投喂写法（格式权威 · 对齐 model-adapters §5）</h2>
-<h3 id="镜行归属规则-一句话">镜行归属规则（一句话）</h3>
+<h2 id="二-七段式投喂写法格式权威--对齐-model-adapters-5">二、 七段式投喂写法（格式权威 · 对齐 model-adapters §5）</h2>
+<h3 id="镜行归属规则一句话">镜行归属规则（一句话）</h3>
 <blockquote>
 <p><strong>&quot;台词：&quot;字段只装画内开口对白（锁口型）；OS 与 VO 是画外声，一律写进&quot;声音：&quot;段并标注画外身份，&quot;台词：无。&quot;</strong></p>
 </blockquote>
-<h3 id="os-内心独白-镜行模板">OS（内心独白）镜行模板</h3>
+<h3 id="os内心独白镜行模板">OS（内心独白）镜行模板</h3>
 <pre><code class="language-text">00:04-00:08 [镜头2] 紧特写 · 侧角 · 固定。陆渊低着头，雨水顺着帽檐砸在手背，嘴唇紧闭，
 嘴角毫无波动，眼神深处一丝光亮缓缓苏醒。声音：[SFX: 雨声] + 画外·内心独白（OS·声音暗哑极平静）：
 &quot;八年了。林姨，他们把你推下去的那个天台，就在我头顶。&quot;。台词：无。
@@ -100,7 +100,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>声音段标注 <code>画外·内心独白（OS·音色描述）："台词文本"</code>；</li>
 <li>台账登记：<code>AUD-[角色]-OS</code>（干燥近讲，相对电平 0 dB，对齐 production-ledger-handbook §声音表）。</li>
 </ul>
-<h3 id="vo-旁白-画外音-镜行模板">VO（旁白/画外音）镜行模板</h3>
+<h3 id="vo旁白画外音镜行模板">VO（旁白/画外音）镜行模板</h3>
 <pre><code class="language-text">00:00-00:06 [镜头1] 大远景 · 俯瞰 · 缓降。深夜暴雨中的顾氏集团总部大楼，霓虹在雨水中折出血红。
 声音：[SFX: 暴雨、远处警笛] + 画外·旁白（VO·冷漠机械低沉）：&quot;在帝都，每分钟有三万亿资金流转。
 但黑石街，不属于阳光。&quot;。台词：无。
@@ -109,7 +109,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>VO 通常挂在<strong>无人物镜</strong>或<strong>人物闭口镜</strong>上；台账登记 <code>AUD-VO-旁白</code>；</li>
 <li>VO 默认走后期贴声（成片内置人声的合成风险高、且 VO 本就不锁任何口型）；用户明确要求&quot;VO/OS 成片内出声&quot;才走生成通道，此时仍守纪律 2 闭口红线。</li>
 </ul>
-<h3 id="双路线选择-os-vo-成片出声方式">双路线选择（OS/VO 成片出声方式）</h3>
+<h3 id="双路线选择osvo-成片出声方式">双路线选择（OS/VO 成片出声方式）</h3>
 <table>
 <thead>
 <tr>
@@ -131,7 +131,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <hr>
 <h2 id="三-使用时机与禁令">三、 使用时机与禁令</h2>
-<h3 id="五类正当用途-在此之外不用">五类正当用途（在此之外不用）</h3>
+<h3 id="五类正当用途在此之外不用">五类正当用途（在此之外不用）</h3>
 <ol>
 <li><strong>点题转折</strong>：段落/全集收官处一句定调（&quot;顾家的大楼……该塌了&quot;）；</li>
 <li><strong>立人设自述</strong>：第一集人物登场，一句自述钉死身份与处境（&quot;我辛苦劳累了一辈子&quot;）；</li>
@@ -139,7 +139,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>时空审视/时间锚</strong>：&quot;第三千天&quot;&quot;深夜十一点&quot;——冷静的时间刻度；</li>
 <li><strong>信息差投放</strong>：观众知道、画面角色不知道（悬念引擎）。</li>
 </ol>
-<h3 id="四条禁令-违者-p1-重构">四条禁令（违者 P1 重构）</h3>
+<h3 id="四条禁令违者-p1-重构">四条禁令（违者 P1 重构）</h3>
 <ol>
 <li><strong>禁交代设定/前情</strong>：世界观、金手指、人物关系一律不走画外声（设定走画面物证与冲突自己长出来）；</li>
 <li><strong>禁复述画面</strong>：旁白说画面里正在发生的事（纪律 3 判据）；</li>
@@ -147,7 +147,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>禁连排</strong>：OS/VO 不与相邻镜的画外声连排、不紧贴断章收尾（画外声结束后至少一镜画面/对白缓冲）。</li>
 </ol>
 <hr>
-<h2 id="四-机检对照-c14-stripped-script-validateprompt-py">四、 机检对照（C14 · [stripped-script:validate_prompt.py]）</h2>
+<h2 id="四-机检对照c14--stripped-scriptvalidate_promptpy">四、 机检对照（C14 · [stripped-script:validate_prompt.py]）</h2>
 <table>
 <thead>
 <tr>

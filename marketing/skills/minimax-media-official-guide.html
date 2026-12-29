@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#1-视频提示词与方括号运镜指令">1. 视频提示词与方括号运镜指令</a></li><li><a href="#2-图像提示词-minimax-h3-image">2. 图像提示词（MiniMax-H3-Image）</a></li><li><a href="#3-音乐与音频提示词">3. 音乐与音频提示词</a></li><li><a href="#参考资料库">参考资料库</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#1-视频提示词与方括号运镜指令">1. 视频提示词与方括号运镜指令</a></li><li><a href="#2-图像提示词minimax-h3-image">2. 图像提示词（MiniMax-H3-Image）</a></li><li><a href="#3-音乐与音频提示词">3. 音乐与音频提示词</a></li><li><a href="#参考资料库">参考资料库</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><blockquote>
 <p>Nomi 说明：清晰度、时长、参考数量与音频格式以你在 Nomi 中所选 MiniMax 模型的参数为准。本包仅包含提示词方法论（不含 MiniMax 命令行脚本或 API 接口配置）。</p>
@@ -683,7 +684,7 @@ body.mp-lock { overflow: hidden; }
 <li>做循环背景或需要稳定构图的镜头时，优先写 <code>[Static shot]</code>。</li>
 <li>完整指令对照与各型号上限见 <a class="ref-link ref-code-link" href="/skills/minimax-media-official-guide/files/minimax-video-guide" data-ref-id="资料-7"><code>references/minimax-video-guide.md</code></a>。</li>
 </ul>
-<h2 id="2-图像提示词-minimax-h3-image">2. 图像提示词（<code>MiniMax-H3-Image</code>）</h2>
+<h2 id="2-图像提示词minimax-h3-image">2. 图像提示词（<code>MiniMax-H3-Image</code>）</h2>
 <ul>
 <li>明确写清构图（比如预留给后期贴字的留白区域）、光线方向、风格修饰与景深。</li>
 <li><strong>不要让画面里凭空出现多余文字。</strong></li>
@@ -800,7 +801,7 @@ SOFTWARE.</code></pre></details>
 <li>For web backgrounds: keep 6s duration, add <code>[Static shot]</code> for stability</li>
 <li>Max 2,000 characters</li>
 </ul>
-<h2 id="ref-1-audio-tts">Audio / TTS</h2>
+<h2 id="ref-1-audio--tts">Audio / TTS</h2>
 <ul>
 <li>Specify genre, tempo (BPM), mood, and instruments</li>
 <li>For background music: &quot;no vocals, suitable for background, not distracting&quot;</li>

@@ -46,7 +46,7 @@ a{color:var(--accent);text-underline-offset:3px}
   <header class="ref-subpage-head">
     <h1>Seedance 2.0 API 文档 - 提示词规则总结</h1>
   </header>
-  <article class="prose ref-doc-body" data-ref-id="资料-1" data-ref-lang="zh-CN" data-ref-title="Seedance 2.0 API 文档 - 提示词规则总结"><h2 id="一-核心能力">一、核心能力</h2>
+  <article class="prose ref-doc-body" data-ref-id="资料-1" data-ref-lang="zh-CN" data-ref-title="Seedance 2.0 API 文档 - 提示词规则总结"><h2 id="一核心能力">一、核心能力</h2>
 <ul>
 <li>文生视频、图生视频（首帧/首尾帧）</li>
 <li>多模态参考（图片、视频、音频组合参考）</li>
@@ -56,7 +56,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>联网搜索增强（纯文本输入）</li>
 <li>输出规格：分辨率 480p/720p，宽高比 21:9/16:9/4:3/1:1/3:4/9:16，时长 4~16 秒，格式 mp4</li>
 </ul>
-<h2 id="二-关键引用规则">二、关键引用规则</h2>
+<h2 id="二关键引用规则">二、关键引用规则</h2>
 <blockquote>
 <p>⚠️ <strong>必须遵守</strong>：提示词中必须使用 <strong>&quot;素材类型+序号&quot;</strong> 格式引用素材，序号是该素材在同类素材中的排序（从1开始计数）。<strong>不支持使用 Asset ID 指代素材</strong>。</p>
 </blockquote>
@@ -64,7 +64,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>正确：<code>图片1</code>中的美妆博主</li>
 <li>错误：<code>asset-2026xxxx</code>是美妆博主</li>
 </ul>
-<h2 id="三-标准句式">三、标准句式</h2>
+<h2 id="三标准句式">三、标准句式</h2>
 <h3 id="多模态参考">多模态参考</h3>
 <table>
 <thead>
@@ -141,19 +141,19 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>如果希望延长后包含原视频内容，可以写：<code>向前延长视频1，[延长内容描述]，最后接视频1</code></li>
 <li>传入 2~3 段视频，模型会自动补全中间过渡部分</li>
 </ul>
-<h2 id="四-虚拟人像使用">四、虚拟人像使用</h2>
+<h2 id="四虚拟人像使用">四、虚拟人像使用</h2>
 <ul>
 <li>在 <code>content.image_url.url</code> 传入 <code>asset://&lt;asset ID&gt;</code></li>
 <li><strong>但提示词中仍需使用 <code>图片1</code>、<code>图片2</code> 格式引用</strong>，不能直接用 asset ID</li>
 </ul>
-<h2 id="五-输入素材数量限制">五、输入素材数量限制</h2>
+<h2 id="五输入素材数量限制">五、输入素材数量限制</h2>
 <ul>
 <li>图片：0~9 张</li>
 <li>视频：0~3 个</li>
 <li>音频：0~3 个</li>
 <li>不支持&quot;文本+音频&quot;、&quot;纯音频&quot;输入</li>
 </ul>
-<h2 id="六-完整示例-多模态参考">六、完整示例（多模态参考）</h2>
+<h2 id="六完整示例多模态参考">六、完整示例（多模态参考）</h2>
 <pre><code>全程使用视频1的第一视角构图，全程使用音频1作为背景音乐。
 第一人称视角果茶宣传广告，seedance牌「苹苹安安」苹果果茶限定款；
 首帧为图片1，你的手摘下一颗带晨露的阿克苏红苹果，轻脆的苹果碰撞声；

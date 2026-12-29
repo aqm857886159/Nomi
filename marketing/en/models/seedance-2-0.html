@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -720,13 +721,13 @@ Reference image 1: small weathered robot dog with warm chest light.
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Multi-modal referencing in one shot</strong>: accepts up to 9 reference images, 3 reference clips, and 3 reference audio tracks to anchor characters, wardrobe, and atmosphere.</li>
 <li><strong>Four generation modes</strong>: switch between text-to-video, first-frame, first-and-last-frame, and multi-reference directly on any Nomi canvas node.</li>
 <li><strong>4–15 s clips with synchronized sound</strong>: spans 480p sample drafts, 720p, and 1080p across 16:9, 9:16, and 21:9 aspect ratios.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Draft-first filmmaking: test framing in 480p sample mode before committing to 720p or 1080p renders.</li>
 <li>Multi-shot character continuity using locked look-dev reference cards.</li>

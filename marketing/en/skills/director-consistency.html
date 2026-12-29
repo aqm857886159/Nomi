@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,13 +663,13 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-一致性的六个维度">一、一致性的六个维度</a></li><li><a href="#二-三级锚定体系">二、三级锚定体系</a></li><li><a href="#三-场内状态表-state-table">三、场内状态表 (State Table)</a></li><li><a href="#四-段与段的承接检查">四、段与段的承接检查</a></li><li><a href="#五-常见一致性陷阱与规避">五、常见一致性陷阱与规避</a></li><li><a href="#六-拆镜头-审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一一致性的六个维度">一、一致性的六个维度</a></li><li><a href="#二三级锚定体系">二、三级锚定体系</a></li><li><a href="#三场内状态表-state-table">三、场内状态表 (State Table)</a></li><li><a href="#四段与段的承接检查">四、段与段的承接检查</a></li><li><a href="#五常见一致性陷阱与规避">五、常见一致性陷阱与规避</a></li><li><a href="#六拆镜头--审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>AI 视频生成的头号敌人不是「画面不好看」，而是<strong>同一个人看起来不像同一个人</strong>。多镜头、多段的片子若不解决一致性，观众看两三镜就出戏。本文不发明技术，而是把业界已验证的一致性手段整理成拆镜头与生成时的强制动作。</p>
 <p><strong>在 Nomi 里落地的方式</strong>：跨镜头要保持一致的角色、场景、道具，都建成画布上的<strong>参考卡</strong>（下文叫锚；<code>kind</code>：<code>character</code> 角色 / <code>scene</code> 场景 / <code>prop</code> 道具），每张卡出一张参考图锁住长相。镜头用 <code>anchorIds</code> 点名哪些卡、提示词里用卡的名字叫它，系统就把那些卡的图<strong>连给这一镜</strong>。所以下文凡说「@引用某素材」，在 Nomi 里就是<strong>在该镜的 <code>anchorIds</code> 里点名那张卡</strong>，不是把提示词复制到外部工具。</p>
 <p><strong>一镜发给模型的只有它自己的提示词和连上的图。</strong> 连上的卡管长相，不用重写脸和衣服；没有图的，把认得出它的几处写进这一镜。风格、色调、画质没有卡，用同一句原话写进每一镜。</p>
 <hr>
-<h2 id="一-一致性的六个维度">一、一致性的六个维度</h2>
+<h2 id="一一致性的六个维度">一、一致性的六个维度</h2>
 <p>每个镜头产出前，逐维度自检——哪一维会漂移，就为它建/引用对应的锚：</p>
 <table>
 <thead>
@@ -718,9 +719,9 @@ body.mp-lock { overflow: hidden; }
 </tbody></table>
 <p>前四维靠<strong>锚</strong>（跨镜「这一个特定实例」保持不变），风格靠<strong>每镜同一句原话</strong>，时序靠<strong>状态表</strong>（同场景内状态只增不倒退）——三套机制互补，别混用。</p>
 <hr>
-<h2 id="二-三级锚定体系">二、三级锚定体系</h2>
+<h2 id="二三级锚定体系">二、三级锚定体系</h2>
 <p>一致性靠三层由强到弱的绑定，越靠上越硬：</p>
-<h3 id="level-1-参考图锚定-源头">Level 1 · 参考图锚定（源头）</h3>
+<h3 id="level-1--参考图锚定源头">Level 1 · 参考图锚定（源头）</h3>
 <p>主要角色、关键道具、固定场景都建成<strong>参考卡</strong>，先出一张参考图作为「唯一真相」。图只照卡上的 <code>prompt</code> 出，认得出它的特征全写在里面。参考图质量直接决定后面所有镜头的下限，所以定妆/定景描述要中性、干净：</p>
 <ul>
 <li><strong>角色</strong>：<code>面部特写 + 全身三视图（正/侧/背） + 干净背景</code>，全身中性站姿、不带剧情动作、光影不过强，<strong>零文字标注、零漫画特效</strong>。</li>
@@ -730,14 +731,14 @@ body.mp-lock { overflow: hidden; }
 <blockquote>
 <p><strong>一元素一锚，不要合成</strong>：人物、场景、道具各自独立建锚、各自独立参考图，<strong>绝不把人物和场景塞进同一张参考图，也绝不把多场景宫格图直接连作 <code>scene</code> 参考锚</strong>（宫格只作前期风格探索板，进正式生成前必须裁切或单出一张无格线的空景全景图，见 <code>director-art-design</code>）。合成或拼格会同时拉低 identity 精度并把格线污染进视频。这正是 Nomi「每个跨镜元素一个 anchor 节点」的设计初衷：系统会把多张参考图分别喂给生成，不需要、也不要你手动拼成一张。</p>
 </blockquote>
-<h3 id="level-2-anchor-引用-镜头层">Level 2 · anchor 引用（镜头层）</h3>
+<h3 id="level-2--anchor-引用镜头层">Level 2 · anchor 引用（镜头层）</h3>
 <p>镜头引用了锚，图也连上了，就<strong>不在 prompt 里重描它的静态外貌</strong>。外貌由参考图管，镜头 prompt 写这一镜独有的运镜与动作，再加全片那句风格：</p>
 <ul>
 <li>良例：<code>anchorIds: [角色A, 指挥舱]</code>；prompt =「角色A背部直挺，右手食指缓慢从面板抬起后放下。冷蓝低饱和，胶片颗粒」（最后一句每镜相同）。</li>
 <li>劣例：不引用锚，prompt 里从头描述「一个穿制服的男人在飞船舱桥中……」→ 每镜重描 = 每镜重掷骰子 = 必漂移。</li>
 </ul>
 <p><strong>硬规则</strong>：出现在某镜里的每个角色 / 所在场景 / 用到的道具，都要列进这一镜的 <code>anchorIds</code>；只出现一次的一次性元素（群演、路过的物件）<strong>不建锚</strong>，直接写进那一镜 prompt。</p>
-<h3 id="level-3-段间承接-handoff">Level 3 · 段间承接（handoff）</h3>
+<h3 id="level-3--段间承接handoff">Level 3 · 段间承接（handoff）</h3>
 <p>段与段之间（一场戏拆成多个连续镜头，或一整段接下一段）的视觉连续性，靠<strong>首尾帧承接</strong>：上一镜的尾帧状态（角色位置/朝向/姿态/环境/光位）明确传给下一镜的起点。Nomi 里对应「用上一镜产物做下一镜的首帧（<code>first_frame</code>）」或在下一镜 prompt 里显式承接尾帧状态。承接分三级：</p>
 <table>
 <thead>
@@ -765,7 +766,7 @@ body.mp-lock { overflow: hidden; }
 </tbody></table>
 <p>判断口诀：<strong>同一场戏内的相邻镜头默认 L1</strong>（拆条只为绕过单条时长上限，画面本应无缝）；<strong>换地点但情绪不断用 L2</strong>；<strong>闪回/跳时间/蒙太奇用 L3</strong>。</p>
 <hr>
-<h2 id="三-场内状态表-state-table">三、场内状态表 (State Table)</h2>
+<h2 id="三场内状态表-state-table">三、场内状态表 (State Table)</h2>
 <p>同一场戏内的连续性问题（染血、服装残损、伤痕、手持道具的有无）靠<strong>状态表</strong>管理——它管的是「同一场景里随剧情推进的状态变化」，是锚管不到的那一维。编写多镜头场戏前，先列一张表把每镜的关键状态钉死：</p>
 <pre><code>## 指挥舱对峙 · 状态表
 | 镜号 | 角色A 状态          | 角色B 状态        | 关键道具     |
@@ -777,7 +778,7 @@ body.mp-lock { overflow: hidden; }
 </code></pre>
 <p><strong>硬规则（状态只进不退）</strong>：一旦某镜出现血 / 伤 / 衣破 / 湿身，<strong>后续所有同场镜头的 prompt 必须继承该状态</strong>，直到场景结束或剧本明确有清洗/换装动作。倒回「干净」= 穿帮。</p>
 <hr>
-<h2 id="四-段与段的承接检查">四、段与段的承接检查</h2>
+<h2 id="四段与段的承接检查">四、段与段的承接检查</h2>
 <p>一段接下一段（尤其角色/道具/场景跨段复用）时，过一遍承接：</p>
 <ol>
 <li><strong>末状态对齐</strong>：下一段首镜的角色状态（伤痕/服装/情绪残留）要接上一段末镜的状态，除非剧情明确跳了时间。</li>
@@ -786,7 +787,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>重大外观变化才拆锚</strong>：只有「少年↔成年 / 伤前↔伤后 / 彻底换装」这种<strong>认不出是同一个</strong>的变化，才把同一角色拆成两个锚并在各自的 <code>prompt</code> 写清差异；普通情绪/小动作变化不拆锚。</li>
 </ol>
 <hr>
-<h2 id="五-常见一致性陷阱与规避">五、常见一致性陷阱与规避</h2>
+<h2 id="五常见一致性陷阱与规避">五、常见一致性陷阱与规避</h2>
 <p>这些是 AI 生成的系统性弱点，属<strong>硬约束</strong>——重掷骰子基本无用，必须靠「换画面结构」绕过，别指望多抽几次能好：</p>
 <table>
 <thead>
@@ -828,7 +829,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <hr>
-<h2 id="六-拆镜头-审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</h2>
+<h2 id="六拆镜头--审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</h2>
 <p>拆完镜头、或复核一份分镜方案时，逐条打勾：</p>
 <ul>
 <li><input disabled="" type="checkbox"> 出现在某镜里的角色 / 场景 / 道具，是否都进了这一镜的 <code>anchorIds</code>？（漏引用 = 漏锚 = 会漂）</li>

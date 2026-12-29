@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -686,14 +687,14 @@ and no leftover background color fringing.</pre>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Editing is now first-class</strong>: a magic wand for targeted region edits, segmentation for precise selection, and background removal with transparent export are all new this generation, not bolted on top of text-to-image.</li>
 <li><strong>Multi-image reference input</strong>: editing accepts up to 5 source images at once, for combining subjects, transferring styles or composing scenes.</li>
 <li><strong>Noticeably stronger text and layout</strong>: xAI says it plans typography and layout the way a designer would, following instructions closely enough to keep small text legible in dense compositions.</li>
 <li><strong>Smart Resize</strong>: automatically recomposes a shot across different aspect ratios instead of just cropping it.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>E-commerce and product photography: recoloring, cutting out backgrounds, producing transparent assets.</li>
 <li>Avatar and character work: professional headshots, game icons, character sprites.</li>

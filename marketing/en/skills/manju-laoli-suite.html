@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#在-nomi-中的使用方式">在 Nomi 中的使用方式</a></li><li><a href="#一-10-大子引擎路由表">一、10 大子引擎路由表</a></li><li><a href="#二-总控与核心规范索引">二、总控与核心规范索引</a></li><li><a href="#三-9-条核心红线速记-人工-模型核对">三、9 条核心红线速记（人工/模型核对）</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#在-nomi-中的使用方式">在 Nomi 中的使用方式</a></li><li><a href="#一10-大子引擎路由表">一、10 大子引擎路由表</a></li><li><a href="#二总控与核心规范索引">二、总控与核心规范索引</a></li><li><a href="#三9-条核心红线速记人工模型核对">三、9 条核心红线速记（人工/模型核对）</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>本包整合自 <code>lixiaoxiao9888-create/manju-laoli-skill</code> @ <code>cbc8e437bf34</code>（MIT），仅保留纯 Markdown 规则、模板与参考库，已剥离全部 Python 脚本、迷你工作台启动器及图片。</p>
 <h2 id="在-nomi-中的使用方式">在 Nomi 中的使用方式</h2>
@@ -671,7 +672,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>服从 Nomi 宿主规则</strong>：Nomi 的模型选择、花钱确认、画布锚点与交付方式由 Nomi 宿主负责；原仓提到的「弹卡锁台账 / 启动本地工作台 / 跑 python 机检」在此仅作<strong>人工/模型检查清单</strong>参考，不执行任何外部脚本。</li>
 <li><strong>涉及 Seedance 模型能力时</strong>：以 Nomi 现行官方能力与 <code>seedance-2-prompt-guide</code> 为准。</li>
 </ul>
-<h2 id="一-10-大子引擎路由表">一、10 大子引擎路由表</h2>
+<h2 id="一10-大子引擎路由表">一、10 大子引擎路由表</h2>
 <table>
 <thead>
 <tr>
@@ -742,7 +743,7 @@ body.mp-lock { overflow: hidden; }
 <td><a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/GUIDE" data-ref-id="资料-34">GUIDE</a></td>
 </tr>
 </tbody></table>
-<h2 id="二-总控与核心规范索引">二、总控与核心规范索引</h2>
+<h2 id="二总控与核心规范索引">二、总控与核心规范索引</h2>
 <ul>
 <li><strong>总控指南（完整 V9.0.0 规约）</strong>：<a class="ref-link" href="/skills/manju-laoli-suite/files/master/GUIDE" data-ref-id="资料-84">references/master/GUIDE.md</a></li>
 <li><strong>轻量总图</strong>：<a class="ref-link" href="/skills/manju-laoli-suite/files/WIKI_INDEX" data-ref-id="资料-1">references/WIKI_INDEX.md</a></li>
@@ -758,7 +759,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 </li>
 </ul>
-<h2 id="三-9-条核心红线速记-人工-模型核对">三、9 条核心红线速记（人工/模型核对）</h2>
+<h2 id="三9-条核心红线速记人工模型核对">三、9 条核心红线速记（人工/模型核对）</h2>
 <ol>
 <li><strong>禁字幕括号</strong>：台词不用 <code>【】</code> 包裹，改写为 <code>台词：@角色（语气）：“……”</code>。</li>
 <li><strong>硬切禁定格</strong>：换机位硬切演满末帧直接切；仅尾帧承接时写末 0.5s 稳停定格。</li>
@@ -821,7 +822,7 @@ SOFTWARE.</code></pre></details>
         <div class="prose ref-pane-body" data-ref-body data-ref-current="资料-1" lang="zh-CN"><blockquote>
 <p><strong>使用方式（Karpathy LLM Wiki 检索协议）</strong>：本包共收录 <strong>138</strong> 份活跃规则词条。Agent 执行任务时<strong>严禁首轮全量通读全部文件</strong>——请先用 3 秒扫描本索引，或运行 （原仓脚本已剥离，仅保留规则知识） 精准命中 <strong>3–5 份</strong>目标词条后按需打开阅读。</p>
 </blockquote>
-<h2 id="ref-1-一-高频实操场景直达地图-scenario-jump-map">一、高频实操场景直达地图（Scenario Jump Map）</h2>
+<h2 id="ref-1-一高频实操场景直达地图scenario-jump-map">一、高频实操场景直达地图（Scenario Jump Map）</h2>
 <table>
 <thead>
 <tr>
@@ -886,8 +887,8 @@ SOFTWARE.</code></pre></details>
 <td>本地零依赖画板、模型接口生图、剪映草稿直写与 ffmpeg 粗剪</td>
 </tr>
 </tbody></table>
-<h2 id="ref-1-二-全包八大主题域原子词条索引">二、全包八大主题域原子词条索引</h2>
-<h3 id="ref-1-01-立项锁控与总控路由-30-篇">01 · 立项锁控与总控路由（30 篇）</h3>
+<h2 id="ref-1-二全包八大主题域原子词条索引">二、全包八大主题域原子词条索引</h2>
+<h3 id="ref-1-01--立项锁控与总控路由30-篇">01 · 立项锁控与总控路由（30 篇）</h3>
 <table>
 <thead>
 <tr>
@@ -1078,7 +1079,7 @@ SOFTWARE.</code></pre></details>
 <td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-lock-protocol" data-ref-id="资料-136"><code>style-lock-protocol.md</code></a></td>
 </tr>
 </tbody></table>
-<h3 id="ref-1-02-剧本开发与台词节奏-13-篇">02 · 剧本开发与台词节奏（13 篇）</h3>
+<h3 id="ref-1-02--剧本开发与台词节奏13-篇">02 · 剧本开发与台词节奏（13 篇）</h3>
 <table>
 <thead>
 <tr>
@@ -1167,7 +1168,7 @@ SOFTWARE.</code></pre></details>
 <td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/facs-micro-expression" data-ref-id="资料-113"><code>facs-micro-expression.md</code></a>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/production-ledger-handbook" data-ref-id="资料-117"><code>production-ledger-handbook.md</code></a></td>
 </tr>
 </tbody></table>
-<h3 id="ref-1-03-资产图与场景三选一-10-篇">03 · 资产图与场景三选一（10 篇）</h3>
+<h3 id="ref-1-03--资产图与场景三选一10-篇">03 · 资产图与场景三选一（10 篇）</h3>
 <table>
 <thead>
 <tr>
@@ -1238,7 +1239,7 @@ SOFTWARE.</code></pre></details>
 <td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/character-portrait-templates" data-ref-id="资料-4"><code>character-portrait-templates.md</code></a>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>prop-template.md</code></a></td>
 </tr>
 </tbody></table>
-<h3 id="ref-1-04-文戏分镜与快节奏-20-篇">04 · 文戏分镜与快节奏（20 篇）</h3>
+<h3 id="ref-1-04--文戏分镜与快节奏20-篇">04 · 文戏分镜与快节奏（20 篇）</h3>
 <table>
 <thead>
 <tr>
@@ -1369,7 +1370,7 @@ SOFTWARE.</code></pre></details>
 <td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/spatial-blocking-ironlaws" data-ref-id="资料-124"><code>spatial-blocking-ironlaws.md</code></a></td>
 </tr>
 </tbody></table>
-<h3 id="ref-1-05-打斗-t1-t5-与动作运镜-32-篇">05 · 打斗 T1–T5 与动作运镜（32 篇）</h3>
+<h3 id="ref-1-05--打斗-t1t5-与动作运镜32-篇">05 · 打斗 T1–T5 与动作运镜（32 篇）</h3>
 <table>
 <thead>
 <tr>
@@ -1572,7 +1573,7 @@ SOFTWARE.</code></pre></details>
 <td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/seedance-render-engine" data-ref-id="资料-122"><code>seedance-render-engine.md</code></a></td>
 </tr>
 </tbody></table>
-<h3 id="ref-1-06-空间站位与防穿帮军规-9-篇">06 · 空间站位与防穿帮军规（9 篇）</h3>
+<h3 id="ref-1-06--空间站位与防穿帮军规9-篇">06 · 空间站位与防穿帮军规（9 篇）</h3>
 <table>
 <thead>
 <tr>
@@ -1637,7 +1638,7 @@ SOFTWARE.</code></pre></details>
 <td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>blocking-direction.md</code></a>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a></td>
 </tr>
 </tbody></table>
-<h3 id="ref-1-07-投喂适配与剪辑交付-9-篇">07 · 投喂适配与剪辑交付（9 篇）</h3>
+<h3 id="ref-1-07--投喂适配与剪辑交付9-篇">07 · 投喂适配与剪辑交付（9 篇）</h3>
 <table>
 <thead>
 <tr>
@@ -1702,7 +1703,7 @@ SOFTWARE.</code></pre></details>
 <td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>aspect-ratio-adaptation.md</code></a>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/camera-specs-15rules" data-ref-id="资料-96"><code>camera-specs-15rules.md</code></a>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/dialogue-speed-check" data-ref-id="资料-108"><code>dialogue-speed-check.md</code></a></td>
 </tr>
 </tbody></table>
-<h3 id="ref-1-08-其他参考规范-7-篇">08 · 其他参考规范（7 篇）</h3>
+<h3 id="ref-1-08--其他参考规范7-篇">08 · 其他参考规范（7 篇）</h3>
 <table>
 <thead>
 <tr>
@@ -1755,7 +1756,7 @@ SOFTWARE.</code></pre></details>
 <td><code>asset-prompt-spec.md</code>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blooper-prevention-playbook" data-ref-id="资料-95"><code>blooper-prevention-playbook.md</code></a></td>
 </tr>
 </tbody></table>
-<h3 id="ref-1-08-质检门禁与迷你工作台-8-篇">08 · 质检门禁与迷你工作台（8 篇）</h3>
+<h3 id="ref-1-08--质检门禁与迷你工作台8-篇">08 · 质检门禁与迷你工作台（8 篇）</h3>
 <table>
 <thead>
 <tr>
@@ -1814,7 +1815,7 @@ SOFTWARE.</code></pre></details>
 <td><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>aspect-ratio-adaptation.md</code></a>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a>, <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>asset-first-pipeline.md</code></a></td>
 </tr>
 </tbody></table>
-<h2 id="ref-1-三-wiki-索引维护命令">三、Wiki 索引维护命令</h2>
+<h2 id="ref-1-三wiki-索引维护命令">三、Wiki 索引维护命令</h2>
 <ul>
 <li><strong>按关键词即时检索</strong>：（原仓脚本已剥离，仅保留规则知识）</li>
 <li><strong>改动规则后自动刷新本索引</strong>：（原仓脚本已剥离，仅保留规则知识）</li>

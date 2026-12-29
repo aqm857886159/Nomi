@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,11 +663,11 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-角色动机引擎">一、角色动机引擎</a></li><li><a href="#二-角色心理设计">二、角色心理设计</a></li><li><a href="#三-情境行为设计">三、情境行为设计</a></li><li><a href="#四-观众心理操控">四、观众心理操控</a></li><li><a href="#五-非言语信号设计-paul-ekman">五、非言语信号设计（Paul Ekman）</a></li><li><a href="#什么时候用哪一节">什么时候用哪一节</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一角色动机引擎">一、角色动机引擎</a></li><li><a href="#二角色心理设计">二、角色心理设计</a></li><li><a href="#三情境行为设计">三、情境行为设计</a></li><li><a href="#四观众心理操控">四、观众心理操控</a></li><li><a href="#五非言语信号设计paul-ekman">五、非言语信号设计（Paul Ekman）</a></li><li><a href="#什么时候用哪一节">什么时候用哪一节</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>在 Nomi 创作区写故事、写剧本、设计角色时用这套方法论。核心一句话：<strong>把心理学理论当工具箱，不当教科书</strong>——每一条都落在「这个角色此刻会怎么做」「观众此刻会怎么想」上，写进故事和剧本，而不是拿来解释角色。角色可信不可信，不看你怎么形容他，看他在压力下的选择是否符合一套稳定的内在逻辑；这套工具就是给角色装上那套逻辑。</p>
 <hr>
-<h2 id="一-角色动机引擎">一、角色动机引擎</h2>
+<h2 id="一角色动机引擎">一、角色动机引擎</h2>
 <h3 id="马斯洛需求下坠法">马斯洛需求下坠法</h3>
 <p>给每个主角定三个需求层次定位点，连起来就是角色弧线：<strong>故事开始时</strong>在哪一层（生理 / 安全 / 归属 / 尊重 / 自我实现）、<strong>最低跌到</strong>哪一层、<strong>故事结束时</strong>回到哪一层。三点走向即弧线类型：上升 / 下降 / V 形 / 倒 V 形。</p>
 <table>
@@ -703,7 +704,7 @@ body.mp-lock { overflow: hidden; }
 <td>主题层面的追求</td>
 </tr>
 </tbody></table>
-<h3 id="需求-欲望对-truby">需求 / 欲望对（Truby）</h3>
+<h3 id="需求--欲望对truby">需求 / 欲望对（Truby）</h3>
 <ul>
 <li><strong>欲望</strong>（Desire）= 角色自己知道的外部目标。</li>
 <li><strong>需求</strong>（Need）= 角色不知道的深层缺陷的解药。<ul>
@@ -714,8 +715,8 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p><strong>故事 = 角色追逐欲望的过程中，被迫面对需求。</strong> 欲望推动情节，需求推动弧线——把两者拧成一股，角色越接近欲望越躲不开需求。</p>
 <hr>
-<h2 id="二-角色心理设计">二、角色心理设计</h2>
-<h3 id="1-大五人格-ocean">1. 大五人格（OCEAN）</h3>
+<h2 id="二角色心理设计">二、角色心理设计</h2>
+<h3 id="1-大五人格ocean">1. 大五人格（OCEAN）</h3>
 <p>给每个角色在五维上定一个高 / 低倾向，它决定角色在压力下的默认反应：</p>
 <table>
 <thead>
@@ -804,9 +805,9 @@ body.mp-lock { overflow: hidden; }
 <li>堕落型 = 成熟防御 → 不成熟防御。</li>
 </ul>
 <hr>
-<h2 id="三-情境行为设计">三、情境行为设计</h2>
+<h2 id="三情境行为设计">三、情境行为设计</h2>
 <p>这一节不设计「角色是谁」，而是设计「情境怎么逼角色动」。</p>
-<h3 id="认知失调-角色内心撕裂引擎">认知失调 — 角色内心撕裂引擎</h3>
+<h3 id="认知失调--角色内心撕裂引擎">认知失调 — 角色内心撕裂引擎</h3>
 <p>当角色的信念与行为矛盾时，有三条分叉，各通向不同的故事：</p>
 <ol>
 <li><strong>改变信念</strong> = 角色成长。</li>
@@ -814,9 +815,9 @@ body.mp-lock { overflow: hidden; }
 <li><strong>合理化</strong> = 道德滑坡的开始。</li>
 </ol>
 <p>先写清「角色相信什么」和「他做了什么违背这信念的事」，再挑一条解决路径——挑哪条，故事就往哪个方向走。</p>
-<h3 id="习得性无助-角色困境设计">习得性无助 — 角色困境设计</h3>
+<h3 id="习得性无助--角色困境设计">习得性无助 — 角色困境设计</h3>
 <p>构建一个「笼子」：让角色在<strong>三次独立事件</strong>中失败 → 第四次机会出现时角色不行动 → 需要外部刺激才能打破无助。这套节奏让「他为什么不反抗」变得可信，而非显得角色愚蠢。</p>
-<h3 id="情境腐蚀-环境改变人">情境腐蚀 — 环境改变人</h3>
+<h3 id="情境腐蚀--环境改变人">情境腐蚀 — 环境改变人</h3>
 <p><strong>权力 + 消除问责 + 群体压力 = 行为堕落。</strong> 不需要角色「本性邪恶」，好人也会一步步滑下去。分三步写：</p>
 <ol>
 <li><strong>小恶</strong>，被忽视或被奖励。</li>
@@ -824,7 +825,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>更大的恶</strong>，已经找不到「停下来」的界线。</li>
 </ol>
 <p>每一步都只比上一步大一点——观众跟着角色，不知不觉走到再也回不去的地方。</p>
-<h3 id="操作性条件反射-行为塑形">操作性条件反射 — 行为塑形</h3>
+<h3 id="操作性条件反射--行为塑形">操作性条件反射 — 行为塑形</h3>
 <p>角色过去被奖励过什么行为，压力下就本能重复什么：</p>
 <ul>
 <li>因撒谎获益 → 压力下本能撒谎。</li>
@@ -833,7 +834,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p>给角色的过去埋一个「他曾经靠什么尝到甜头」，这个甜头会在高压时刻自己冒出来。</p>
 <hr>
-<h2 id="四-观众心理操控">四、观众心理操控</h2>
+<h2 id="四观众心理操控">四、观众心理操控</h2>
 <p>前三节写角色，这一节写观众——同一批心理机制，掉个方向用在读者身上。</p>
 <h3 id="认知偏差利用表">认知偏差利用表</h3>
 <table>
@@ -867,7 +868,7 @@ body.mp-lock { overflow: hidden; }
 <li>让角色露一次脆弱（独处时的疲惫）。</li>
 <li>给角色一个不公正的遭遇——观众会自动站队。</li>
 </ol>
-<h3 id="鸿沟驱动-mckee">鸿沟驱动（McKee）</h3>
+<h3 id="鸿沟驱动mckee">鸿沟驱动（McKee）</h3>
 <p>每个场景遵循同一个引擎：<strong>角色期望 X → 得到 non-X → 被迫升级行动。</strong> 让这个鸿沟一幕比一幕大：</p>
 <ul>
 <li>第一幕：「不方便」。</li>
@@ -876,7 +877,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p>鸿沟越拉越大，代价越来越高，张力就这么攒起来。</p>
 <hr>
-<h2 id="五-非言语信号设计-paul-ekman">五、非言语信号设计（Paul Ekman）</h2>
+<h2 id="五非言语信号设计paul-ekman">五、非言语信号设计（Paul Ekman）</h2>
 <p>写到具体场景、台词时，用这一节把「情绪」翻译成能写进剧本的<strong>可观察动作</strong>。原则：不写角色「感觉到什么」，写观众「看到什么」。</p>
 <h3 id="七种基本情绪的身体信号">七种基本情绪的身体信号</h3>
 <table>

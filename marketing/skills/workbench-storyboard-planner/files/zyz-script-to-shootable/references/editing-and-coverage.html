@@ -125,7 +125,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>生产后验证素材与 Timeline Clip 是否真正闭环。</li>
 </ol>
 <p>不要先写十几个 Shot，再反推每个 Shot 有什么用。</p>
-<h2 id="coverage-matrix-2">Coverage Matrix</h2>
+<h2 id="coverage-matrix-1">Coverage Matrix</h2>
 <p>每条记录至少包含：</p>
 <pre><code class="language-yaml">coverage_id:
 scene_id:
@@ -141,21 +141,21 @@ wild_track_required:
 clean_plate_required:
 editorial_reason:
 </code></pre>
-<h3 id="requiredinformation">required_information</h3>
+<h3 id="required_information">required_information</h3>
 <p>用观众必须获得的内容描述，不用摄影术语代替：</p>
 <pre><code class="language-text">坏：拍一个特写。
 好：观众必须读清合同签字人与实际授权人不一致。
 </code></pre>
-<h3 id="actionoverlaprange">action_overlap_range</h3>
+<h3 id="action_overlap_range">action_overlap_range</h3>
 <p>记录不同 Coverage 需要重复的动作相位：</p>
 <pre><code class="language-text">钥匙交接 P1–P5
 杯子落地 P0–P4
 人物起身 P1–P3
 </code></pre>
 <p>没有重叠范围，主镜头和插入镜头可能无法动作匹配。</p>
-<h3 id="dialogueoverlaprange">dialogue_overlap_range</h3>
+<h3 id="dialogue_overlap_range">dialogue_overlap_range</h3>
 <p>记录同一台词在不同 Coverage 中需要完整重复或部分重叠的区间。不要默认每个机位只拍自己画内人物的台词。</p>
-<h3 id="reactioncutpoints">reaction_cut_points</h3>
+<h3 id="reaction_cut_points">reaction_cut_points</h3>
 <p>记录可切入反应的明确节点：</p>
 <ul>
 <li>对方说出名字后。</li>
@@ -164,7 +164,7 @@ editorial_reason:
 <li>人物停顿开始时。</li>
 </ul>
 <p>“适当时切反应”不可执行。</p>
-<h3 id="editorialreason">editorial_reason</h3>
+<h3 id="editorial_reason">editorial_reason</h3>
 <p>每项 Coverage 至少对应一种理由：</p>
 <ul>
 <li>保留关键信息。</li>
@@ -178,7 +178,7 @@ editorial_reason:
 <li>满足平台构图。</li>
 </ul>
 <p>若没有理由，优先删除该 Coverage。</p>
-<h2 id="provisional-shot-intent-2">Provisional Shot Intent</h2>
+<h2 id="provisional-shot-intent-1">Provisional Shot Intent</h2>
 <h3 id="目的">目的</h3>
 <p>使用 Shot Intent 解决以下循环：</p>
 <pre><code class="language-text">Coverage 想引用 Shot
@@ -289,7 +289,7 @@ proposed / allocated_to_setup
 <h3 id="safety">Safety</h3>
 <p>Safety 是优先级，不是单一镜头类型。它为高风险动作、关键台词或模型不稳定点提供替代。</p>
 <h2 id="优先级与最小充分覆盖">优先级与最小充分覆盖</h2>
-<h3 id="musthave">must_have</h3>
+<h3 id="must_have">must_have</h3>
 <p>缺失会导致：</p>
 <ul>
 <li>关键 Beat 无法理解。</li>
@@ -300,7 +300,7 @@ proposed / allocated_to_setup
 <li>高风险制作没有可用替代。</li>
 </ul>
 <p>所有 must-have 必须形成生产闭环。</p>
-<h3 id="safety-2">safety</h3>
+<h3 id="safety-1">safety</h3>
 <p>用于：</p>
 <ul>
 <li>关键动作的第二角度。</li>
@@ -361,7 +361,7 @@ proposed / allocated_to_setup
 <li>因为每个人都应该有特写。</li>
 <li>因为镜头列表看起来不够丰富。</li>
 </ul>
-<h2 id="动作-对白和反应覆盖">动作、对白和反应覆盖</h2>
+<h2 id="动作对白和反应覆盖">动作、对白和反应覆盖</h2>
 <h3 id="动作覆盖">动作覆盖</h3>
 <p>对关键动作记录：</p>
 <ul>
@@ -404,7 +404,7 @@ proposed / allocated_to_setup
 <p>在现场单独录制环境声或对白，供剪辑覆盖。Coverage Matrix 标记是否必须，但具体声音生产由声音流程管理。</p>
 <h3 id="room-tone">Room Tone</h3>
 <p>保存空间底噪，避免对白剪接处声音断裂。</p>
-<h3 id="clean-plate-2">Clean Plate</h3>
+<h3 id="clean-plate-1">Clean Plate</h3>
 <p>混合制作、移除人物、生成替换或遮罩修复时，将 Clean Plate 设为 must-have。</p>
 <h3 id="reference-plate">Reference Plate</h3>
 <p>为 AI 或合成保存角色、道具和空间关系的参考画面。不要把参考画面误当最终可剪素材。</p>
@@ -461,14 +461,14 @@ proposed / allocated_to_setup
 好：
 谈判前半保留双人关系；当 A 报出真实身份时切 B 的独立反应。
 </code></pre>
-<h3 id="requiredinformation-2">required_information</h3>
+<h3 id="required_information-1">required_information</h3>
 <pre><code class="language-text">坏：需要一个漂亮的手机特写。
 好：观众必须读清短信发送时间早于案发时间。
 </code></pre>
 <pre><code class="language-text">坏：拍经理反应。
 好：经理听见录音中自己的声音后，松开按住合同的手；该反应证明其指控失去控制。
 </code></pre>
-<h3 id="provisional-shot-intent-3">Provisional Shot Intent</h3>
+<h3 id="provisional-shot-intent-2">Provisional Shot Intent</h3>
 <pre><code class="language-text">坏：
 Coverage 直接指定 Shot-07，但 Shot-07 的机位和景别尚未设计。
 
@@ -494,7 +494,7 @@ Intent 写“在经理说完‘签字有效’后，让观众看清签名笔迹�
 好：
 所有 Coverage 从钥匙仍在 A 右手的 P1 开始，B 拒绝后统一结束于钥匙留在桌面 P5。
 </code></pre>
-<h3 id="对白覆盖-2">对白覆盖</h3>
+<h3 id="对白覆盖-1">对白覆盖</h3>
 <pre><code class="language-text">坏：
 A 的长台词只拍 A 特写，无法压缩。
 
@@ -513,7 +513,7 @@ A 的长台词只拍 A 特写，无法压缩。
 好：
 优先在信息词落下、停顿开始或听者动作启动处切入。
 </code></pre>
-<h3 id="切镜动机-2">切镜动机</h3>
+<h3 id="切镜动机-1">切镜动机</h3>
 <pre><code class="language-text">坏：
 镜头太久了，所以切到桌上的花瓶。
 
@@ -532,7 +532,7 @@ A 的长台词只拍 A 特写，无法压缩。
 好：
 沿视线切到门把手正在转动，完成注意力转移。
 </code></pre>
-<h3 id="反应-2">反应</h3>
+<h3 id="反应-1">反应</h3>
 <pre><code class="language-text">坏：
 所有旁观者各拍一个惊讶特写。
 
@@ -545,7 +545,7 @@ A 的长台词只拍 A 特写，无法压缩。
 好：
 听者把签字笔推回去，使拒绝成为新的行动结果。
 </code></pre>
-<h3 id="insert-2">Insert</h3>
+<h3 id="insert-1">Insert</h3>
 <pre><code class="language-text">坏：
 拍戒指特写，因为戒指很重要。
 
@@ -558,7 +558,7 @@ A 的长台词只拍 A 特写，无法压缩。
 好：
 为发送时间保留足够可读时长，并把屏幕放在平台安全区。
 </code></pre>
-<h3 id="master-2">Master</h3>
+<h3 id="master-1">Master</h3>
 <pre><code class="language-text">坏：
 Master 只是开场三秒全景，关键动作在画外发生。
 
@@ -597,7 +597,7 @@ Master 完整覆盖两人从谈判到钥匙落桌的主要行动，可作为剪�
 好：
 Coverage Matrix 预先提供固定机位 Safety、反应 Cutaway 和 Clean Plate，允许切换制作方式。
 </code></pre>
-<h3 id="转场-2">转场</h3>
+<h3 id="转场-1">转场</h3>
 <pre><code class="language-text">坏：
 随机拍城市空镜作为每场转场。
 

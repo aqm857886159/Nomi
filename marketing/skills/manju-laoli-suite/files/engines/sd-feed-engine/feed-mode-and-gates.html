@@ -52,12 +52,12 @@ a{color:var(--accent);text-underline-offset:3px}
 定位：分镜稿 → 可投喂提示词的<strong>最后一关</strong>。</p>
 </blockquote>
 <hr>
-<h2 id="〇-定位与边界">〇、定位与边界</h2>
+<h2 id="〇定位与边界">〇、定位与边界</h2>
 <p><strong>解决什么问题</strong>：有七段式格式规范，但缺**&quot;投喂前的质量控制流程&quot;**——写完提示词直接发，容易出现：字数超限、台词念不完、写了模型执行不了的交接话术、引用图超过平台上限、图号混用。</p>
 <p><strong>本文件提供</strong>：A/B/C 输出模式选择 + 输出前<strong>投喂层闸门</strong>逐项校验。</p>
 <p><strong>边界</strong>：本文件不定义七段式字段写法（那是总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>short-drama-director/references/model-adapters.md</code></a> 的权威）；本文件只负责**&quot;输出模式怎么选&quot;<strong>与</strong>&quot;发出去之前必须过哪几道关&quot;**。</p>
 <hr>
-<h2 id="一-a-b-c-三种输出模式">一、A/B/C 三种输出模式</h2>
+<h2 id="一abc-三种输出模式">一、A/B/C 三种输出模式</h2>
 <p>每次用户要求生成 Seedance 提示词包时，先用 2-5 行<strong>推荐输出模式</strong>，并允许用户指定 A/B/C。<strong>用户不指定时，默认使用 C 导演轨纯净版。</strong></p>
 <h3 id="模式对照表">模式对照表</h3>
 <table>
@@ -88,14 +88,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>⭐ 默认优先</td>
 </tr>
 </tbody></table>
-<h3 id="用户可见模式提示-模板">用户可见模式提示（模板）</h3>
+<h3 id="用户可见模式提示模板">用户可见模式提示（模板）</h3>
 <pre><code>本段可以用三种输出模式：
 A 标准字段化详细版：完整展开字段，适合 1-3 镜头高精度控制、镜头审查或用户明确要求完整字段。
 B 导演执行增强版：适合一镜到底、强运镜、人群、动作戏、遮挡转场、强声音叙事和复杂表演。
 C 导演轨纯净版：默认成品格式，适合 4-7 镜头直接投喂，保留硬锁并控制字数；命中高密度动作或强钩子时可容纳 8-10 个短镜头，但必须过闸门。
 我建议本段使用：____，原因：____。如果你不指定，我会按推荐模式继续。
 </code></pre>
-<h3 id="输出原则-三种模式共通">输出原则（三种模式共通）</h3>
+<h3 id="输出原则三种模式共通">输出原则（三种模式共通）</h3>
 <ol>
 <li><strong>信息底座不变</strong>：无论 A/B/C，都必须保留素材、场景、人物位置、焦点、摄影机、动作、台词、光影、限制、衔接和段末状态。C 用导演轨合并表达；A 才展开完整字段；B 在 C/A 基础上叠加增强。</li>
 <li><strong>增强按需启用</strong>：视频延长、首帧、调度图、场景角度、人群密度、道具单实例锁、复杂运镜增强——只在命中条件时加入，普通段落不默认全压。</li>
@@ -109,9 +109,9 @@ C 导演轨纯净版：默认成品格式，适合 4-7 镜头直接投喂，保�
 <li><strong>重复去除</strong>：全局约束（人物锚点/字幕水印/全局风格/光线连续性）只集中写一次，不在多处反复展开。</li>
 </ol>
 <hr>
-<h2 id="二-输出前闸门-核心">二、★ 输出前闸门（核心）</h2>
+<h2 id="二-输出前闸门核心">二、★ 输出前闸门（核心）</h2>
 <p>每个投喂单元输出前<strong>必须先过闸门</strong>。<strong>P14 起判据级去重：一条判据只留一处实现，出稿只跑一次质检。</strong></p>
-<h3 id="闸门分工表-谁管什么-唯一实现-用户裁定">★ 闸门分工表（谁管什么 · 唯一实现 · 用户裁定）</h3>
+<h3 id="闸门分工表谁管什么--唯一实现--用户裁定">★ 闸门分工表（谁管什么 · 唯一实现 · 用户裁定）</h3>
 <table>
 <thead>
 <tr>
@@ -198,7 +198,7 @@ C 导演轨纯净版：默认成品格式，适合 4-7 镜头直接投喂，保�
 投喂层闸门自查 + 自动调用总控 <code>validate_prompt.py</code> 拿 C 系结果，合并成一份报告。
 ⛔ 不再需要&quot;先跑闸门、再跑机检、最后跑契约核销&quot;三遍（同一个语气位/镜长问题被查三次的时代结束了）。
 单独安装 <code>sd-feed-engine</code> 时找不到机检引擎，脚本会明确提示&quot;本次只跑了投喂层闸门&quot;，此时必须另跑机检——不得当成全绿。</p>
-<h3 id="闸门-1-节奏档位闸门">闸门 1 · 节奏档位闸门</h3>
+<h3 id="闸门-1--节奏档位闸门">闸门 1 · 节奏档位闸门</h3>
 <p><strong>目的</strong>：防拖沓，不是强行切碎镜头。</p>
 <pre><code>检查项：
 ① 先继承或补判节奏档位：
@@ -208,7 +208,7 @@ C 导演轨纯净版：默认成品格式，适合 4-7 镜头直接投喂，保�
    · 命中 → 保留原节奏并写清慢镜头功能
    · 未命中 → 补动作标点/道具信息/反应/空间关系/段末钩子镜头
 </code></pre>
-<h3 id="闸门-2-台词时长闸门">闸门 2 · 台词时长闸门</h3>
+<h3 id="闸门-2--台词时长闸门">闸门 2 · 台词时长闸门</h3>
 <p><strong>目的</strong>：防&quot;台词念不完&quot;。<strong>注</strong>：本闸门只管时长；「台词缺语气位」由机检 <strong>C16b</strong> 负责，不在此重复检查。</p>
 <blockquote>
 <p>📐 <strong>画幅分档（P6.4 · ）</strong>：<strong>16:9 横屏半精品</strong>按标准对白 <strong>3.5~5 字/秒</strong> 写，句间留 0.5<del>1s 停顿做情绪落点；<strong>9:16 竖屏快节奏</strong>按快念 **5</del>7 字/秒** 写，几乎不停顿（停顿只在&quot;憋住/被打断&quot;时出现）。<strong>分档的是写稿语速，不是判据</strong>——&quot;念不念得完&quot;仍按最快档 7 字/秒 判，判据不因画幅变成两套。档位定义见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blooper-prevention-playbook" data-ref-id="资料-95"><code>short-drama-director/references/blooper-prevention-playbook.md</code></a> §十·10.0（画幅-剧型分档）。</p>
@@ -234,7 +234,7 @@ C 导演轨纯净版：默认成品格式，适合 4-7 镜头直接投喂，保�
       → 只有连 `字数÷7 + 停顿` 都塞不进，才是真念不完
       → 再按 3.5~5 字/秒算舒适时长作参考，据此决定建议生成时长
 </code></pre>
-<h3 id="闸门-3-字数闸门-起按模型分档">闸门 3 · 字数闸门（★ 起按模型分档）</h3>
+<h3 id="闸门-3--字数闸门-起按模型分档">闸门 3 · 字数闸门（★ 起按模型分档）</h3>
 <pre><code>Seedance 2.0（及未注明模型）：        Seedance 2.5：
 ≤2900    → 通过                       ≤3600    → 通过
 2901-3000 → 必须先压缩一轮             3601-4000 → 必须先压缩一轮
@@ -256,7 +256,7 @@ C 导演轨纯净版：默认成品格式，适合 4-7 镜头直接投喂，保�
 ⑦ 用更短但完整的摄影机行为句和光影句表达同一控制
 </code></pre>
 <p>仍超限 → 优先用 C 模式；若 5-7 完整镜或高密度 8-10 短镜仍超本档硬上限（2.0 = 3000 / 2.5 = 4000）→ <strong>按镜头边界拆成连续单元</strong>（拆分点必须落在镜头之间，用段末状态承接下一单元第一帧），<strong>不在单个镜头内部硬拆</strong>。</p>
-<h3 id="闸门-4-可投喂语义闸门">闸门 4 · 可投喂语义闸门</h3>
+<h3 id="闸门-4--可投喂语义闸门">闸门 4 · 可投喂语义闸门</h3>
 <p><strong>目的</strong>：删掉模型执行不了的交接话术。</p>
 <pre><code>❌ 必须改掉：
   &quot;接下一大分镜 / 接下一段 / 接分镜2 / 承接上一段&quot;
@@ -265,7 +265,7 @@ C 导演轨纯净版：默认成品格式，适合 4-7 镜头直接投喂，保�
 ❌ 必须移到代码框外：
   &quot;9:16 / 13-15秒 / 分辨率 / 模式 / 任务类型&quot;
 </code></pre>
-<h3 id="闸门-5-单组图片数量闸门-按模型分档-修订">闸门 5 · 单组图片数量闸门（按模型分档 · 修订）</h3>
+<h3 id="闸门-5--单组图片数量闸门按模型分档--修订">闸门 5 · 单组图片数量闸门（按模型分档 · 修订）</h3>
 <pre><code>按 A 锁模型取上限，**不得把 2.0 的 9 张套到 Seedance 2.5 上**：
 
   Seedance 2.5（全能参考）   图 ≤ 30 / 视频 ≤ 10 / 音频 ≤ 10 / 总数 ≤ 50
@@ -279,7 +279,7 @@ C 导演轨纯净版：默认成品格式，适合 4-7 镜头直接投喂，保�
 <blockquote>
 <p><strong>为什么改</strong>：原闸门写死「每组 ≤9 张」且未分模型——<strong>9 张是 Seedance 2.0 的上限</strong>，被误当成全模型通用值，直接压制了 Seedance 2.5（官方支持 30 图 / 总数 50，权威见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5 与 <code>SKILL.md</code> §二）。2.5 用户本可多投图锁一致性，却被人为卡到 9 张。口径现与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/storyboard-sheet-template" data-ref-id="资料-73"><code>sd-storyboard-engine/references/storyboard-sheet-template.md</code></a> §参考图数量红线（Seedance 2.5 ≤30 / 2.0 图 ≤9）对齐。</p>
 </blockquote>
-<h3 id="闸门-5-补-分组三重门槛-新增-粉丝-森林-实测反馈并入">闸门 5·补 · 分组三重门槛（★ 新增 · 粉丝「森林」实测反馈并入）</h3>
+<h3 id="闸门-5补--分组三重门槛-新增--粉丝森林实测反馈并入">闸门 5·补 · 分组三重门槛（★ 新增 · 粉丝「森林」实测反馈并入）</h3>
 <blockquote>
 <p>📌 <strong>来源</strong>：粉丝「森林」2026-10-17 反馈——「分完让 AI 组装，3 条门槛：1. 小于 15 秒；2. 资产不能超过 9 个；3. 重复资产必须新起分组，不能合在一起，因为同个角色不同资产可能会影响或误导视频，也就是所谓的污染」。</p>
 <p><strong>裁定</strong>：① 时长门槛<strong>方向对、数值需分档</strong>（15s 是 2.0 的上限，不是全模型值）；② 资产 9 个<strong>不能照收</strong>（9 是 2.0 上限，2026-10-12 已专门修过「把 9 套到 2.5」——收它等于把修复推回去）；③ 资产隔离<strong>属真空缺，已收</strong>（原文无此规则）。故本节按「分档 + 分层」重写，不照抄原话。</p>
@@ -328,7 +328,7 @@ C 导演轨纯净版：默认成品格式，适合 4-7 镜头直接投喂，保�
 <li><strong>⚠️ 别读成「同角色不能跨组」</strong>：同一角色<strong>连续出现在多组是正常且必须的</strong>（组 1/2/3 全是 4 岁知夏 = 完全合规）。门槛 C 禁的只有<strong>同一组内多形态并存</strong>，不是&quot;重复出现&quot;。</li>
 </ul>
 <p><strong>机检兜底</strong>：<code>gate_check.py</code> 闸门 5 按 <code>--model</code> 分档（2.5→30 / 2.0→9 ，<code>--img-limit</code> 可覆盖）；门槛 C 目前<strong>只做人工判据</strong>（形态识别依赖资产卡命名，机检易误报），出稿自检时按组核对「本组是否出现同一角色的两个形态版本」。</p>
-<h3 id="闸门-6-素材编号一致性-素材形态一致性闸门">闸门 6 · 素材编号一致性 ＋ 素材形态一致性闸门</h3>
+<h3 id="闸门-6--素材编号一致性--素材形态一致性闸门">闸门 6 · 素材编号一致性 ＋ 素材形态一致性闸门</h3>
 <blockquote>
 <p><strong>前置</strong>：本闸门以<strong>素材形态声明</strong>为准。形态三档 <strong>M0 纯提示词 / M1 编号占位（默认）/ M2 已入库</strong>，权威 = 总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a>。</p>
 </blockquote>
@@ -348,7 +348,7 @@ B · 素材形态一致性
 机器化：[upstream python invocation stripped]|M1|M2   # 在 sd-feed-engine 目录内可写 [stripped-script:gate_check.py]
 </code></pre>
 <hr>
-<h2 id="三-增强触发规则-按需启用">三、增强触发规则（按需启用）</h2>
+<h2 id="三增强触发规则按需启用">三、增强触发规则（按需启用）</h2>
 <table>
 <thead>
 <tr>
@@ -418,7 +418,7 @@ B · 素材形态一致性
 </ol>
 <p>秒数口径沿用闸门 2：逗号/顿号 ≈0.2s、句号/问号/叹号 ≈0.4s、省略号/情绪停顿 ≈0.6<del>1.0s、开口前后承接 ≥0.5</del>1.5s。</p>
 <hr>
-<h2 id="四-与体系的衔接-必读">四、与体系的衔接（★必读）</h2>
+<h2 id="四与体系的衔接必读">四、与体系的衔接（★必读）</h2>
 <table>
 <thead>
 <tr>
@@ -449,7 +449,7 @@ B · 素材形态一致性
 </tbody></table>
 <p>⚠️ <strong>编号换算警告</strong>：外部包 06 原文使用 <code>@图片N / @ImageN</code> 写法。<strong>换算为总控「图N」体系</strong>——本文件已全部改写，不得回退。</p>
 <hr>
-<h2 id="五-快速调用语">五、快速调用语</h2>
+<h2 id="五快速调用语">五、快速调用语</h2>
 <ul>
 <li>&quot;转 Seedance 提示词&quot; → 先给模式推荐，再输出</li>
 <li>&quot;这段用哪个模式&quot; → A/B/C 推荐 + 理由</li>

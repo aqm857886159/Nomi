@@ -47,13 +47,13 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>尼古拉斯·温丁·雷弗恩导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-27" data-ref-lang="zh-CN" data-ref-title="尼古拉斯·温丁·雷弗恩导演风格 Skill"><p>Load this file when the user names Refn, or asks for neon-block, symmetric-ritual, slow-gaze, sudden-violence, synth-hypnosis direction.</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>机位锁死、人在正中、什么都不动，让颜色替所有人做完这场仪式。</p>
 <p>Lock the camera, centre the body, move nothing, and let the colour perform the ritual.</p>
 <h2 id="适用场景">适用场景</h2>
 <p>风格化犯罪、寓言式短片、时尚惊悚、缓慢恐怖、宗教或仪式感空间、沉默角色与极端美学并存的段落。这套语言对生成模型格外友好：无位移、无复杂调度、单一光源、单一平面，能出错的地方比其他风格少一个数量级——你几乎只需要守住构图不塌。</p>
 <p>不适合：需要交代因果的叙事段落、群戏对白、任何依赖观众共情的情节。</p>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是王家卫：同样是霓虹夜。王家卫是小幅手持、拖影、偏心构图、前景永远有东西挡住；这里是锁死机位、绝对正面对称、人物在画幅正中、画面里没有一件多余的物体，也没有一处遮挡。</li>
 <li>不是芬奇：同样是精确控制。芬奇的控制服务于信息传递，每帧必须可读；这里的控制服务于仪式，一个镜头可以什么信息都不给，只给一个姿势和一片颜色。芬奇要通透干净的空气，这里要色纸一样的填充。</li>
@@ -112,7 +112,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>人物是寓言角色（欲望、权威、复仇者），不是心理个体，不需要成长弧线。</li>
 <li>眼神直视镜头是允许的且有力，但每段只用一次。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: refn
 lens_kit_mm: [25, 40, 75]   # 25 把房间拍成舞台，40 拍仪式中景，75 拍锁死的脸；避免长焦压缩与广角变形
 camera:
@@ -162,7 +162,7 @@ negative_prompt_adds: [street signage, on-screen text, cyberpunk crowd, rain-sli
 <li>安排一次暴力或决断：无预警、单镜完成、发生在画面正中，前后各挂一个完全相同的静止构图。</li>
 <li>结尾停在姿势上，不给解释、不给反应镜头。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：雷弗恩式霓虹仪式。
 寓言主题：&lt;欲望／复仇／嫉妒／自毁&gt;，禁止写动机。
@@ -182,7 +182,7 @@ negative_prompt_adds: [street signage, on-screen text, cyberpunk crowd, rain-sli
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">40mm-equivalent frontal frame, chest height, perpendicular to a flat back wall, absolute bilateral symmetry, subject dead centre with their centre line on the frame&#39;s centre line. Flat plane, no depth cues, no props, no clutter. Lighting is stage-hard: a magenta wash filling the left half and an electric blue wash filling the right half, with a visible hard boundary between them running slightly right of frame centre, falling exactly along the vertical edge of a door frame so it reads as designed rather than as a lighting error; key ratio 10:1; large areas of pure black at the edges used as material. High saturation, high contrast, skin colour fully taken over by the wash so the body reads as a coloured shape. Sculptural, expressionless pose, hands visible and deliberately placed. 2.39:1. No text, no signage, no crowd, no rain, no soft diffused fill, no pastel grading, no foreground obstruction.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>节拍：他已经站在正中 → 他不动 → 灯从品红转青 → 他把东西放到画面正中的地上 → 他直直走向镜头直到身体填满画面变黑。</p>
 <p>调度：关键选择是取消一切&quot;犹豫的表演&quot;。他一开始就已经站在门前正中，双手托着一个方形物体在胸口高度，与门把手同高。前 5 秒他完全不动，只眨一次眼。第 5 秒起，墙上的品红用 3 秒转为青色（这就是&quot;他改主意了&quot;的全部表达，人身上没有任何变化）。转色完成后，他用 3 秒蹲下、把物体放在门前地面的正中——放的位置与画面中轴严格对齐——再站起；最后 3 秒他直直朝镜头走三步，身体逐渐填满画面直到全黑。没有转身，没有走廊，没有背影。</p>

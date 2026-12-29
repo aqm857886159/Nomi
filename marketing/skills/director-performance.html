@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,11 +663,11 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#铁律-不写情绪词-只写动作">铁律：不写情绪词，只写动作</a></li><li><a href="#微表情-物理信号对照">微表情 → 物理信号对照</a></li><li><a href="#肢体语言">肢体语言</a></li><li><a href="#视线设计">视线设计</a></li><li><a href="#沉默表演">沉默表演</a></li><li><a href="#角色行为模式-同一角色的-身体签名">角色行为模式（同一角色的「身体签名」）</a></li><li><a href="#落进-shot-的-prompt-时">落进 shot 的 prompt 时</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#铁律不写情绪词只写动作">铁律：不写情绪词，只写动作</a></li><li><a href="#微表情--物理信号对照">微表情 → 物理信号对照</a></li><li><a href="#肢体语言">肢体语言</a></li><li><a href="#视线设计">视线设计</a></li><li><a href="#沉默表演">沉默表演</a></li><li><a href="#角色行为模式同一角色的身体签名">角色行为模式（同一角色的「身体签名」）</a></li><li><a href="#落进-shot-的-prompt-时">落进 shot 的 prompt 时</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>写文戏 shot 的 <code>prompt</code> 时用这套方法论。核心一句话：<strong>AI 不会「演戏」</strong>——你不能写「她很难过」然后指望 Seedance / 可灵生成一个悲伤的表演。你必须写<strong>可观察的物理动作</strong>：「她的嘴角向下压了一点，眼睛看着杯子但没聚焦，右手手指在桌面上无意识敲了两下」。</p>
 <p><strong>表演 = 可观察的物理动作。情绪是观众从动作里读出来的，不是写进 prompt 的。</strong> 这条和 <code>director.shot.translation</code> 的「污染词铁律」（抽象情绪词 = AI 演不出的污染）呼应；那边讲「哪些词不能写进 prompt」，这里讲<strong>表演本身怎么拆成可拍的身体信号</strong>。</p>
-<h2 id="铁律-不写情绪词-只写动作">铁律：不写情绪词，只写动作</h2>
+<h2 id="铁律不写情绪词只写动作">铁律：不写情绪词，只写动作</h2>
 <table>
 <thead>
 <tr>
@@ -700,7 +701,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <p>写 prompt 时直接用右列这种外化描述。左列这类抽象词一个都别进 <code>prompt</code> 字段。</p>
-<h2 id="微表情-物理信号对照">微表情 → 物理信号对照</h2>
+<h2 id="微表情--物理信号对照">微表情 → 物理信号对照</h2>
 <p>微表情 = 持续不超过 0.5 秒的面部变化。观众可能没意识到看见了什么，但会「感觉到」。写 prompt 时从下表挑具体动作，别写「面露X色」。</p>
 <table>
 <thead>
@@ -793,7 +794,7 @@ body.mp-lock { overflow: hidden; }
 </tbody></table>
 <p><strong>AI 生成里的微表情约束</strong>：当前 i2v 模型能生成明显表情（微笑、皱眉），但纯微表情（瞳孔变化、嘴角 1 毫米下压）可靠度低。所以：① 写微表情时配一个更明显的辅助动作（「她抿紧嘴唇，同时视线移开」）；② 微表情只在<strong>近景 / 特写</strong>才有效，中景远景里几乎无效——需要微表演的 shot，构图就往特写靠。</p>
 <h2 id="肢体语言">肢体语言</h2>
-<h3 id="手部-最诚实的表演者">手部——最诚实的表演者</h3>
+<h3 id="手部最诚实的表演者">手部——最诚实的表演者</h3>
 <p>手很难被有意识地控制，是最细腻的情绪指标。</p>
 <table>
 <thead>
@@ -844,7 +845,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <p>⚠️ 手部特写易生多指 / 畸形；非必要不给手部特写，需要时提示词里可加负面词排除「多余的手指」。</p>
-<h3 id="身体姿态-权力与安全感">身体姿态——权力与安全感</h3>
+<h3 id="身体姿态权力与安全感">身体姿态——权力与安全感</h3>
 <table>
 <thead>
 <tr>
@@ -885,7 +886,7 @@ body.mp-lock { overflow: hidden; }
 <td>旁观、不完全参与、随时准备离开</td>
 </tr>
 </tbody></table>
-<h3 id="距离-关系的物理化">距离——关系的物理化</h3>
+<h3 id="距离关系的物理化">距离——关系的物理化</h3>
 <table>
 <thead>
 <tr>
@@ -989,7 +990,7 @@ body.mp-lock { overflow: hidden; }
 <td>特意设计的「静止时刻」，必须靠微表情 + 微动作撑住，否则空</td>
 </tr>
 </tbody></table>
-<h2 id="角色行为模式-同一角色的-身体签名">角色行为模式（同一角色的「身体签名」）</h2>
+<h2 id="角色行为模式同一角色的身体签名">角色行为模式（同一角色的「身体签名」）</h2>
 <p>设计一段表演前，先在脑子里给角色勾一层行为底色，让<strong>同一角色在不同 shot 里的表演自然趋同</strong>。这只是你写 prompt 时的内部参考准绳，不写进任何字段、不逐镜校验。</p>
 <table>
 <thead>

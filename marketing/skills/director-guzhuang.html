@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-朝代速辨-先定基线">一、朝代速辨（先定基线）</a></li><li><a href="#二-造型-服化道-角色-anchor-定妆描述">二、造型（服化道 → 角色 anchor 定妆描述）</a></li><li><a href="#三-建筑形制-场景-anchor-空镜描述">三、建筑形制（→ 场景 anchor 空镜描述）</a></li><li><a href="#四-礼仪与调度-写进-shot-提示词-动起来别穿帮">四、礼仪与调度（→ 写进 shot 提示词，动起来别穿帮）</a></li><li><a href="#五-ai-提示词翻译要点">五、AI 提示词翻译要点</a></li><li><a href="#六-穿帮自检清单-出图前-go-no-go">六、穿帮自检清单（出图前 Go/No-Go）</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一朝代速辨先定基线">一、朝代速辨（先定基线）</a></li><li><a href="#二造型服化道--角色-anchor-定妆描述">二、造型（服化道 → 角色 anchor 定妆描述）</a></li><li><a href="#三建筑形制-场景-anchor-空镜描述">三、建筑形制（→ 场景 anchor 空镜描述）</a></li><li><a href="#四礼仪与调度-写进-shot-提示词动起来别穿帮">四、礼仪与调度（→ 写进 shot 提示词，动起来别穿帮）</a></li><li><a href="#五ai-提示词翻译要点">五、AI 提示词翻译要点</a></li><li><a href="#六穿帮自检清单出图前-gono-go">六、穿帮自检清单（出图前 Go/No-Go）</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>古装题材的「形制」知识库——把朝代/身份/礼制翻译成<strong>可直接写进参考图与镜头提示词的具体元素</strong>，治「把古代场景当空房间搭、缺件、穿帮、堂内乱加台阶」等通病。</p>
 <p><strong>怎么用（对应 Nomi 的两个阶段）</strong>：</p>
@@ -672,7 +673,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p><strong>核心原则</strong>：古装的位势/身份/年代靠<strong>形制元素</strong>落地（该有的匾、补子、屋顶、陈设、礼节），不靠含糊的「古色古香/庄严肃穆」。<strong>先定朝代基线</strong>，再按身份配造型、按等级配建筑。</p>
 <hr>
-<h2 id="一-朝代速辨-先定基线">一、朝代速辨（先定基线）</h2>
+<h2 id="一朝代速辨先定基线">一、朝代速辨（先定基线）</h2>
 <blockquote>
 <p>若未指定朝代，多用「泛古装/架空」——但仍须<strong>内部自洽</strong>：服饰、建筑、礼仪同属一个年代区间，别唐服配清屋顶配现代礼。</p>
 </blockquote>
@@ -723,14 +724,14 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-造型-服化道-角色-anchor-定妆描述">二、造型（服化道 → 角色 anchor 定妆描述）</h2>
-<h3 id="2-1-服饰形制-先看三件事">2.1 服饰形制（先看三件事）</h3>
+<h2 id="二造型服化道--角色-anchor-定妆描述">二、造型（服化道 → 角色 anchor 定妆描述）</h2>
+<h3 id="21-服饰形制先看三件事">2.1 服饰形制（先看三件事）</h3>
 <ul>
 <li><strong>领型</strong>：交领右衽（汉服主流·左襟压右襟，<strong>右衽是底线，左衽=死人/夷狄，绝不可错</strong>）/ 圆领（隋唐起男常服）/ 对襟（女褙子、半臂）/ 立领盘扣（明中后期—清，早朝代不可出现）。</li>
 <li><strong>结构</strong>：上衣下裳、襦裙（女·上襦下裙）、深衣/袍衫（上下连属）、袄裙（明清女）。</li>
 <li><strong>袖</strong>：宽袍大袖（礼服/贵）vs 窄袖箭袖（劳作/差役/武人/清马蹄袖）。</li>
 </ul>
-<h3 id="2-2-身份区分-造型即身份">2.2 身份区分（造型即身份）</h3>
+<h3 id="22-身份区分造型即身份">2.2 身份区分（造型即身份）</h3>
 <table>
 <thead>
 <tr>
@@ -789,21 +790,21 @@ body.mp-lock { overflow: hidden; }
 <td>缠足(明清·按剧定)、帔帛</td>
 </tr>
 </tbody></table>
-<h3 id="2-3-发型冠帽-最易穿帮的造型项">2.3 发型冠帽（最易穿帮的造型项）</h3>
+<h3 id="23-发型冠帽最易穿帮的造型项">2.3 发型冠帽（最易穿帮的造型项）</h3>
 <ul>
 <li><strong>男·束发为本</strong>：成年束发不披发；戴<strong>冠/巾/幞头/网巾</strong>。明官<strong>乌纱帽</strong>(前低后高圆顶·两翅·内衬网巾)。<strong>清制独特</strong>：剃发留辫 + 长袍马褂 + 顶戴花翎——<strong>清以外朝代绝不可出现剃发辫子</strong>。</li>
 <li><strong>女·发髻</strong>：未嫁双鬟/垂髫，已嫁挽髻（唐高髻华饰、宋低髻清雅、明圆髻、清旗头/大拉翅）；钗、簪、步摇、钿、绒花按身份递增。</li>
 <li><strong>避忌</strong>：现代发际线/碎刘海/染发挑染、男性披散长发当常态、清外朝代辫子、女子裸露大波浪。</li>
 </ul>
-<h3 id="2-4-妆容-配饰-色彩等级">2.4 妆容 · 配饰 · 色彩等级</h3>
+<h3 id="24-妆容--配饰--色彩等级">2.4 妆容 · 配饰 · 色彩等级</h3>
 <ul>
 <li><strong>妆</strong>：女传统妆（额黄、花钿、面靥、唐代浓晕/宋淡雅）；<strong>禁</strong>现代裸妆塑形眉、美瞳、高光修容、长假睫、亮口红、美甲。</li>
 <li><strong>配饰</strong>：玉佩、香囊、扳指、腰牌、革带/玉带、荷包、折扇；<strong>禁</strong>手表、戒指钻饰、现代眼镜、塑料珠。</li>
 <li><strong>色彩等级（铁律）</strong>：明黄=帝王；紫朱=高官；庶民只许褐灰青本白。<strong>反派恶吏可深沉华贵但不可僭越明黄龙纹</strong>。</li>
 </ul>
 <hr>
-<h2 id="三-建筑形制-场景-anchor-空镜描述">三、建筑形制（→ 场景 anchor 空镜描述）</h2>
-<h3 id="3-1-等级看屋顶-一眼定身份">3.1 等级看屋顶（一眼定身份）</h3>
+<h2 id="三建筑形制-场景-anchor-空镜描述">三、建筑形制（→ 场景 anchor 空镜描述）</h2>
+<h3 id="31-等级看屋顶一眼定身份">3.1 等级看屋顶（一眼定身份）</h3>
 <p><strong>等级序列（高→低）</strong>：重檐庑殿 &gt; 重檐歇山 &gt; 单檐庑殿 &gt; 单檐歇山 &gt; 悬山 &gt; 硬山 &gt; 攒尖(亭/园)。</p>
 <ul>
 <li><strong>庑殿(四阿·五脊四坡)</strong>：最高，皇宫/孔庙大成殿主殿。</li>
@@ -815,7 +816,7 @@ body.mp-lock { overflow: hidden; }
 <blockquote>
 <p>用法：<strong>民居/商铺=硬山灰瓦</strong>，别给寻常人家盖庑殿重檐；<strong>衙署/庙宇=歇山</strong>；<strong>宫殿=庑殿黄琉璃</strong>。</p>
 </blockquote>
-<h3 id="3-2-其余等级标尺">3.2 其余等级标尺</h3>
+<h3 id="32-其余等级标尺">3.2 其余等级标尺</h3>
 <ul>
 <li><strong>开间</strong>：迎面间数取<strong>奇数</strong>（3/5/7/9/11），<strong>越多越高</strong>，太和殿十一间为极。民居三间为常。</li>
 <li><strong>斗拱</strong>：有&gt;无、多&gt;少、跳数多&gt;少。<strong>庶民住宅不得用斗拱</strong>——给民居加大斗拱=穿帮僭越。</li>
@@ -823,7 +824,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>屋顶色</strong>：黄琉璃=帝王；绿琉璃=王府/亲贵；灰布瓦=官民通用；黑瓦白墙=江南民居。</li>
 <li><strong>门第</strong>：门钉(纵九横九=帝王)、门当户对、抱鼓石/石狮(等级渐降)、八字墙(衙署)、照壁/影壁。</li>
 </ul>
-<h3 id="3-3-建筑类型速配">3.3 建筑类型速配</h3>
+<h3 id="33-建筑类型速配">3.3 建筑类型速配</h3>
 <table>
 <thead>
 <tr>
@@ -864,7 +865,7 @@ body.mp-lock { overflow: hidden; }
 <td>北:四合院灰砖硬山；南:粉墙黛瓦马头墙天井；陕:窑洞；徽:三雕</td>
 </tr>
 </tbody></table>
-<h3 id="3-4-室内陈设-堂内别空">3.4 室内陈设（堂内别空）</h3>
+<h3 id="34-室内陈设堂内别空">3.4 室内陈设（堂内别空）</h3>
 <ul>
 <li><strong>家具按年代</strong>：汉魏<strong>席地跪坐+低矮几案</strong>；唐渐高；宋后<strong>垂足高坐</strong>——<strong>早朝代别上太师椅，晚朝代别全员席地</strong>。</li>
 <li><strong>厅堂/中堂标配</strong>：后墙<strong>中堂画+对联</strong>、下置<strong>条案</strong>(摆帽筒/花瓶/座钟[晚清]/掸瓶)、前<strong>八仙桌+两侧太师椅</strong>、抱柱<strong>楹联</strong>、<strong>屏风</strong>、宫灯/烛台。</li>
@@ -872,7 +873,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>光源</strong>：油灯、蜡烛、烛台、宫灯、灯笼——<strong>禁</strong>任何电灯/现代光源直接入画。</li>
 </ul>
 <hr>
-<h2 id="四-礼仪与调度-写进-shot-提示词-动起来别穿帮">四、礼仪与调度（→ 写进 shot 提示词，动起来别穿帮）</h2>
+<h2 id="四礼仪与调度-写进-shot-提示词动起来别穿帮">四、礼仪与调度（→ 写进 shot 提示词，动起来别穿帮）</h2>
 <ul>
 <li><strong>行礼</strong>：男<strong>拱手作揖</strong>(左手抱右拳·凶事反之)、<strong>跪拜叩首</strong>(公堂/见君/祭祀)；女<strong>万福</strong>(双手交叠右侧屈膝)。<strong>禁</strong>现代握手/鞠躬90度/抱拳错手。</li>
 <li><strong>座次</strong>：尊者<strong>面南背北/居中/坐左</strong>(以左为尊·多数朝代)；长幼尊卑分明。</li>
@@ -880,7 +881,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>仪仗</strong>：官出行有「肃静」「回避」牌、伞盖、皂隶喝道。</li>
 </ul>
 <hr>
-<h2 id="五-ai-提示词翻译要点">五、AI 提示词翻译要点</h2>
+<h2 id="五ai-提示词翻译要点">五、AI 提示词翻译要点</h2>
 <ul>
 <li><strong>英文风格前缀常用词</strong>（写进角色/场景参考卡；镜头 prompt 里也要写，每一镜用同一句）：<code>photoreal live-action / ancient Chinese &lt;dynasty&gt; period drama / Hanfu / traditional Chinese architecture / &lt;屋顶式样&gt; roof / candlelit interior / muted elegant palette</code>；导演风格可叠（侯孝贤/张艺谋等）。</li>
 <li><strong>avoid 清单（古装专用·关键·归生图阶段）</strong>：<pre><code>avoid modern objects, avoid english letters, avoid printed font, avoid watermark, avoid logo, avoid HUD elements, avoid zipper, avoid plastic buttons, avoid wristwatch, avoid eyeglasses, avoid modern hairstyle, avoid dyed hair, avoid modern makeup, avoid electric light, avoid bright saturated neon, avoid interior staircase（堂内场景加）
@@ -892,7 +893,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>anchor 落形制</strong>：把身份→补子/官色/冠帽、年代→领型/屋顶/家具、礼制→匾额/陈设，<strong>逐件写实</strong>，不写「古色古香」这类空词。角色锚写中性定妆（全身站姿、外貌/服装/发冠/妆容，不带剧情）；场景锚写空镜（屋顶等级/院落/室内陈设，不带人物）。</li>
 </ul>
 <hr>
-<h2 id="六-穿帮自检清单-出图前-go-no-go">六、穿帮自检清单（出图前 Go/No-Go）</h2>
+<h2 id="六穿帮自检清单出图前-gono-go">六、穿帮自检清单（出图前 Go/No-Go）</h2>
 <ol>
 <li>□ 领子<strong>右衽</strong>？（左衽=废）　2. □ 服色未<strong>僭越</strong>（庶民没穿官紫/明黄龙纹）？</li>
 <li>□ 发型合朝代？（清才有剃发辫子；无现代发际线/染发）　4. □ 妆容无现代痕（美瞳/塑形眉/高光）？</li>

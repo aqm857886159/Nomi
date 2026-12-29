@@ -54,7 +54,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </blockquote>
 <hr>
 <h2 id="一-角色资产-16-项硬性锁定规范">一、 角色资产 16 项硬性锁定规范</h2>
-<h3 id="1-五官-10-项必写-杜绝脸部漂移">1. 五官 10 项必写（杜绝脸部漂移）</h3>
+<h3 id="1-五官-10-项必写杜绝脸部漂移">1. 五官 10 项必写（杜绝脸部漂移）</h3>
 <ol>
 <li>脸型骨相（方圆脸/冷艳瓜子脸/重颌方脸）；</li>
 <li>眉形细节（平直剑眉/微挑柳叶眉/断眉）；</li>
@@ -133,7 +133,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>上游来源唯一</strong>：本表数值一律从剧本层《人物锚卡》（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/story-bible-and-ip" data-ref-id="资料-65"><code>sd-script-engine/references/story-bible-and-ip.md</code></a> §1.11）抄录，<strong>资产层禁另编一套</strong>；改锚 → 资产/分镜/投喂稿逐级标 <code>STALE</code>。</li>
 <li><strong>机检兜底</strong>：<strong>C26c</strong>（年龄锚缺失）/ <strong>C26d</strong>（身份可渲染外观缺失）。</li>
 </ol>
-<h3 id="2-服装材质-6-项必写-杜绝塑料感">2. 服装材质 6 项必写（杜绝塑料感）</h3>
+<h3 id="2-服装材质-6-项必写杜绝塑料感">2. 服装材质 6 项必写（杜绝塑料感）</h3>
 <ol>
 <li>面料类别（重磅斜纹棉麻/做旧哑光皮革/高密生丝）；</li>
 <li>编织与表面纹理（粗糙麻织肌理/皮革龟裂细纹）；</li>
@@ -143,14 +143,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>缝纫与剪裁工艺（双排工整明线/暗青色提花刺绣）。</li>
 </ol>
 <hr>
-<h2 id="二-角色分批出图执行规范-p2c-第一批">二、 角色分批出图执行规范（P2c·第一批）</h2>
+<h2 id="二-角色分批出图执行规范p2c第一批">二、 角色分批出图执行规范（P2c·第一批）</h2>
 <blockquote>
 <p>⚠️ <strong>官方红线（校准 · 边界澄清）</strong>：Seedance 2.6 / 2.5 / 2.0 系列<strong>不支持上传含真人人脸的参考图/视频</strong>——<strong>禁止真人照片/真人脸图作参考（红线只限素材来源，不限画风）</strong>。<strong>写实 / 仿真人 / 次世代 3D / 实拍级质感风格照常支持</strong>（本文件角色 4 View 标准画质词即为「次世代 3D / 实拍级全身模型拆解」）；角色资产参考图一律由 AI/CG 生成即可。
 📌 <strong>@CHR/@SCN/@PRP 属性</strong>：本包 <code>@CHR</code>/<code>@SCN</code>/<code>@PRP</code> 短锚点为漫剧创作者社群的工程化扩展写法（模型可识别解析，防角色漂移/越轴/道具变形），非火山官方原生语法；官方原生用 <code>@图片1/@视频1/@音频1</code> 指代素材且必须逐个标注用途（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5）。两者可并存：社群锚点管工程一致性，官方标注管投喂合规。
 ★ <strong><code>@PRP</code> 投喂落位</strong>：关键道具锚点与 <code>@SCN-</code> <strong>并列写在【场景资产】栏</strong>（七段式不增段）；本文件 §五 的道具出图规范产出的道具图，即在投喂层由该锚点引用。判定见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5「道具锚定纪律」。</p>
 </blockquote>
 <p><strong>流程</strong>：T1 男女主先出（建立脸模与画风基准）→ T2 亲缘/反派按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/character-lineage-and-sheets" data-ref-id="资料-98"><code>character-lineage-and-sheets.md</code></a> 推导后直接出图 → T3 功能配角按需出图。每批确认锁定后才进入下一批。</p>
-<h3 id="角色-4-view-资产参考图-通道①-四格纯图板-current-标准">角色 4 View 资产参考图（通道① 四格纯图板 · CURRENT 标准）</h3>
+<h3 id="角色-4-view-资产参考图通道①-四格纯图板--current-标准">角色 4 View 资产参考图（通道① 四格纯图板 · CURRENT 标准）</h3>
 <blockquote>
 <p>🗄️ <strong>LEGACY</strong>：旧称「三视图 / 三栏三视图 / 三栏无头三视图」仅作历史兼容说明不得作为当前标准口径使用。<strong>现行口径 = 角色四格纯图板</strong>——四格 = 面部特写 + 无脸正面 / 90°侧面 / 背面全身（头部完整入画、面部不刻画五官）；<strong>除图底声纹锚 + 音色速览标签外零文字</strong>、<strong>不再出任何特写格</strong>。旧「无头」写法已于 2026-10-10 废弃（砍头致头身比失真）；旧「三联 + 三特写 + 文字标注」版式已于 2026-10-10 废弃。</p>
 </blockquote>
@@ -212,9 +212,9 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 </li>
 </ol>
-<h2 id="四-场景出图执行规范-p2c-第二批">四、 场景出图执行规范（P2c·第二批）</h2>
+<h2 id="四-场景出图执行规范p2c第二批">四、 场景出图执行规范（P2c·第二批）</h2>
 <p><strong>流程</strong>：核心场景出空间资产图，每张确认锁定。</p>
-<h3 id="场景出图产物分工表-治-同一场景被出成两套图">★ 场景出图产物分工表（治「同一场景被出成两套图」）</h3>
+<h3 id="场景出图产物分工表治同一场景被出成两套图">★ 场景出图产物分工表（治「同一场景被出成两套图」）</h3>
 <blockquote>
 <p><strong>背景（必读）</strong>：本包的场景出图长期存在<strong>两套并行规范</strong>——本节「场景母版 + 调度/站位版」与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/scene-grid-template" data-ref-id="资料-7"><code>sd-asset-engine/references/scene-grid-template.md</code></a>「五宫格场景图」。两套规范<strong>互不引用</strong>（本节全文提「九宫格」0 次、九宫格模板全文提「母版/调度版/站位版」0 次），而<strong>强制读取清单 P2 行同时点名了两份文件</strong>。执行者读完只能二选一，或干脆每场景多出几张图。<strong>明确分工——两者都要出，互不替代；并按出图顺序排定「先出母版、再出九宫格」。</strong></p>
 </blockquote>
@@ -312,11 +312,11 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><p><strong>出图标准</strong>：跨 2 镜以上 / 关键打斗 / 重场戏的场景必须出图；一次性过场场景可仅文字描述。</p>
 </li>
 </ul>
-<h3 id="场景空间事实五件事-治-quot-场景一致性只靠出图-没有事实源-quot">场景空间事实五件事（治&quot;场景一致性只靠出图、没有事实源&quot;）</h3>
+<h3 id="场景空间事实五件事治场景一致性只靠出图没有事实源">场景空间事实五件事（治&quot;场景一致性只靠出图、没有事实源&quot;）</h3>
 <blockquote>
 <p>病根：此前场景一致性依赖&quot;出一张好图 + 各镜文字描述对齐&quot;，但<strong>场景本身没有一套可复述的&quot;空间事实&quot;</strong>——于是同一场景换个剧集、换个季候状态，就在细节上漂移。精编自《灵境AI漫剧制作流 V3.9.0》<code>manju-environment-art-designer</code>：<strong>先把场景当&quot;空间事实&quot;记死，再谈出图。</strong></p>
 </blockquote>
-<h4 id="a-场景空间坐标系-与导演稿共用同一套">A. 场景空间坐标系（★与导演稿共用同一套）</h4>
+<h4 id="a-场景空间坐标系与导演稿共用同一套">A. 场景空间坐标系（★与导演稿共用同一套）</h4>
 <p>场景资产必须携带一份<strong>坐标系</strong>，与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>blocking-direction.md</code></a> §一 的【场景坐标系】<strong>同源共用</strong>（同一场景只有一套坐标）：</p>
 <pre><code>【SCN-03 客栈大堂 · 空间坐标系】
   方位基：北 = 正对大门（临街）｜南 = 后院门｜东 = 柜台一侧｜西 = 楼梯一侧
@@ -328,7 +328,7 @@ a{color:var(--accent);text-underline-offset:3px}
   禁入区：后院门外（画外）/ 二层回廊（除剧情需要）
 </code></pre>
 <p><strong>铁律</strong>：<strong>同一 SCN 场景跨集复用时，坐标系一字不改</strong>；只有<strong>空间结构真的变了</strong>（改建/坍塌/季节场景替换）才创建新 SCN 编号。别名合并（&quot;客栈大堂 / 堂屋 / 前厅&quot;指同一空间时）必须先合并再出图。</p>
-<h4 id="b-setstate-场景持续状态变体-带生效区间">B. SET_STATE · 场景持续状态变体（带生效区间）</h4>
+<h4 id="b-set_state--场景持续状态变体带生效区间">B. SET_STATE · 场景持续状态变体（带生效区间）</h4>
 <p>场景不是静态照片。<strong>凡是&quot;持续一段剧情时间&quot;的场景状态</strong>，一律登记为 <code>SET_STATE</code>，并写明<strong>生效区间</strong>：</p>
 <table>
 <thead>
@@ -370,7 +370,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>变体之间必须同源</strong>：同一 SCN 的母版 / 损毁版 / 雨夜版<strong>共享同一坐标系与固定物位置</strong>，只改变状态层，<strong>禁止把两版画成两个空间</strong>；</li>
 <li><strong>变体必须出图</strong>：跨 2 镜以上的状态变化，<strong>状态版必须单独出图并登记《资产图册》</strong>（母版 + 状态版并列），不得只靠投喂词文字描述。</li>
 </ol>
-<h4 id="b-补-charstate-人物持续状态变体-新增-用户实测反馈">B·补. CHAR_STATE · 人物持续状态变体（★ 新增 · 用户实测反馈）</h4>
+<h4 id="b补-char_state--人物持续状态变体-新增--用户实测反馈">B·补. CHAR_STATE · 人物持续状态变体（★ 新增 · 用户实测反馈）</h4>
 <blockquote>
 <p><strong>由来（用户实测）</strong>：「外卖员的资产图里是<strong>戴着头盔</strong>的；提示词里让他坐在家里、<strong>把头盔夹在怀里</strong>——结果画面里<strong>同时出现了两个头盔</strong>：一个戴在头上（资产图带的），一个夹在怀里（提示词要的）。」</p>
 </blockquote>
@@ -415,7 +415,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>跨 2 镜以上的脱离态必须出图</strong>：与场景 SET_STATE 同规格——<strong>状态版单独出图并登记《资产图册》</strong>（母版 + 脱离态并列）；<strong>只跨 1 镜</strong>的可用<strong>文字偏离声明</strong>替代（写法见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5「资产偏离声明」）；</li>
 <li><strong>反&quot;半途矛盾&quot;</strong>：写&quot;摘下头盔&quot;就必须同时写<strong>物理后果</strong>（发型被压扁 / 额前有压痕）——否则模型会给出&quot;没戴头盔但头发仍是头盔形状&quot;的诡异结果。同理，&quot;脱下外套&quot;要写内层衣物。</li>
 </ol>
-<h4 id="c-空气介质层-有来源-有密度-有运动">C. 空气介质层（有来源、有密度、有运动）</h4>
+<h4 id="c-空气介质层有来源有密度有运动">C. 空气介质层（有来源、有密度、有运动）</h4>
 <p><strong>&quot;干净的空气&quot;也是一个明确选择，不是默认留空。</strong> 每个场景必须显式声明介质状态：</p>
 <pre><code>【空气介质】主介质：{清洁空气 / 湿度 / 雾 / 烟 / 尘 / 雨雪 / 蒸汽}
   来源：{灶火 / 香炉 / 战场扬尘 / 雨 / 地面积水蒸发 …}
@@ -430,7 +430,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>禁无源之雾 / 万能光柱</strong>：空气介质<strong>必须有来源</strong>；场景只提供<strong>介质事实 + 开口与遮挡事实</strong>，<strong>不为灯光岗位制造光柱</strong>（光柱由光位决定，不由场景决定）；</li>
 <li><strong>禁&quot;什么都没写的空气&quot;</strong>：介质栏留空 = 执行者自由发挥；不确定时<strong>写&quot;清洁空气，无介质&quot;</strong>。</li>
 </ol>
-<h4 id="d-尺度参照-scaleevidence-巨构-巨兽-异常尺度专用">D. 尺度参照 scale_evidence（巨构 / 巨兽 / 异常尺度专用）</h4>
+<h4 id="d-尺度参照-scale_evidence巨构--巨兽--异常尺度专用">D. 尺度参照 scale_evidence（巨构 / 巨兽 / 异常尺度专用）</h4>
 <p>当场景或主体<strong>尺度异常</strong>（巨型殿宇、巨兽、深渊、千军阵列）时，<strong>必须提供可验证的尺度参照</strong>，否则模型会按常规比例渲染，巨构变小屋：</p>
 <table>
 <thead>
@@ -465,7 +465,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p><strong>与既有规则的交界</strong>：尺度四件套的<strong>玄幻战力表现</strong>（法相/剑阵的巨物化）归 <code>sd-xuanhuan-engine</code>；本章只管<strong>场景侧的尺度事实登记</strong>。</p>
-<h4 id="e-年代锚-eraanchor-2026-10-12-新增-与剧本层-世界锚卡-同源">E. 年代锚 ERA_ANCHOR（★2026-10-12 新增 · 与剧本层《世界锚卡》同源）</h4>
+<h4 id="e-年代锚-era_anchor2026-10-12-新增--与剧本层世界锚卡同源">E. 年代锚 ERA_ANCHOR（★2026-10-12 新增 · 与剧本层《世界锚卡》同源）</h4>
 <blockquote>
 <p><strong>由来（粉丝群实测反馈）</strong>：「剧本大纲明确了 <strong>2035 年南京</strong>…他出来的是 <strong>80 年代的破街烂车</strong>」。</p>
 </blockquote>
@@ -512,7 +512,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>机检兜底</strong>：<strong>C26a</strong>（世界锚缺失）/ <strong>C26b</strong>（年代锚与正文物证冲突）；改动本锚 → 资产/分镜/投喂稿逐级标 <code>STALE</code> 重出。</li>
 </ol>
 <hr>
-<h2 id="五-道具出图执行规范-p2c-第三批">五、 道具出图执行规范（P2c·第三批）</h2>
+<h2 id="五-道具出图执行规范p2c第三批">五、 道具出图执行规范（P2c·第三批）</h2>
 <p><strong>流程</strong>：关键道具出图，每张确认锁定。</p>
 <p><strong>版式（硬性 · 补）</strong>：<strong>单张设定图内的四格合集 · 全图共 4 格</strong>（① 正面视图 / ② 45° 侧视图 / ③ 顶部俯视图 / ④ 关键细节特写）——<strong>不设独立大主图、同一视角不得重复、不得出现第 5 格</strong>。提示词<strong>必须显式声明「全图共 4 格」</strong>。完整模板与负向词<strong>权威 = <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>sd-asset-engine/references/prop-template.md</code></a> §二</strong>（本处只给执行骨架）。</p>
 <pre><code class="language-text">【道具资产图提示词】

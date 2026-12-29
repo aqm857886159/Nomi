@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,13 +663,13 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1-the-4-zone-muscle-framework-眉-眼-口-颌">1. The 4-Zone Muscle Framework (眉 · 眼 · 口 · 颌)</a></li><li><a href="#2-hard-rules">2. Hard Rules</a></li><li><a href="#3-listening-amp-reaction-shots">3. Listening &amp;amp; Reaction Shots</a></li><li><a href="#reference-library">Reference Library</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1-the-4-zone-muscle-framework-眉--眼--口--颌">1. The 4-Zone Muscle Framework (眉 · 眼 · 口 · 颌)</a></li><li><a href="#2-hard-rules">2. Hard Rules</a></li><li><a href="#3-listening--reaction-shots">3. Listening &amp;amp; Reaction Shots</a></li><li><a href="#reference-library">Reference Library</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><blockquote>
 <p>Nomi: This skill complements <code>h3-storyboard-guide</code> with <strong>acting &amp; micro-expression craft</strong> for MiniMax H3 (and generalizes well to other dramatic video models). Duration, resolution, and reference limits follow the model selected in Nomi.</p>
 </blockquote>
 <p>Video models like <strong>MiniMax H3</strong> ignore abstract psychological labels (<code>nervous</code>, <code>sad</code>, <code>coldly</code>) and drop negations (<code>no tears</code>, <code>expressionless</code>), rendering the bare root word instead. Always translate emotion into <strong>visible muscle motion</strong> across four zones.</p>
-<h2 id="1-the-4-zone-muscle-framework-眉-眼-口-颌">1. The 4-Zone Muscle Framework (<code>眉 · 眼 · 口 · 颌</code>)</h2>
+<h2 id="1-the-4-zone-muscle-framework-眉--眼--口--颌">1. The 4-Zone Muscle Framework (<code>眉 · 眼 · 口 · 颌</code>)</h2>
 <ul>
 <li><strong>Brows (<code>眉</code>):</strong> emotion direction (<code>her brows pull together</code>, <code>the inner ends of her brows lift</code>, <code>her eyebrows rise</code>).</li>
 <li><strong>Eyes (<code>眼</code>):</strong> sincerity cue (<code>the outer corners of her eyes tighten</code> = real smile; flat skin around eyes = fake smile; <code>her upper lids lift, more white showing</code> = shock/fear).</li>
@@ -683,7 +684,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>No negations, no metaphors.</strong> Write <code>her face stays still, her eyes fixed on the wall</code> instead of <code>no emotion</code> or <code>like a stone</code>.</li>
 <li><strong>Split emotional turns across shots.</strong> H3 blends multi-stage emotions inside one shot; shoot 3 beats (hold → crack → release) with a brief still beat in between.</li>
 </ol>
-<h2 id="3-listening-amp-reaction-shots">3. Listening &amp; Reaction Shots</h2>
+<h2 id="3-listening--reaction-shots">3. Listening &amp; Reaction Shots</h2>
 <p>For non-speaking characters (often 70% of short-drama cuts), walk at least 3 of the 5 steps:
 <code>① trigger pause → ② gaze shift → ③ breath shift → ④ physical leak (swallow, whitening knuckle) → ⑤ afterbeat</code>.
 For 3+ people in one frame, stagger reactions by <strong>timing, intensity, and direction</strong> (wave, never synchronized row).</p>
@@ -781,7 +782,7 @@ SOFTWARE.</code></pre></details>
 <strong>解法</strong>：把情绪拆成<strong>看得见的肌肉动作</strong>。这不是电影学院的花活，是 H3 的语法要求。</p>
 </blockquote>
 <hr>
-<h2 id="ref-1-一-四区总表">一、四区总表</h2>
+<h2 id="ref-1-一四区总表">一、四区总表</h2>
 <p>只要写四区，就能覆盖 90% 的情绪。<strong>四区之外不必写</strong>（写多了反而稀释）。</p>
 <table>
 <thead>
@@ -873,7 +874,7 @@ SOFTWARE.</code></pre></details>
 </tbody></table>
 <p><strong>四区速记</strong>：<code>眉说情绪，眼说真假，口说态度，颌说力度</code>。</p>
 <hr>
-<h2 id="ref-1-二-铁律-不写-au-编号-不写心理词">二、铁律：不写 AU 编号，不写心理词</h2>
+<h2 id="ref-1-二铁律不写-au-编号不写心理词">二、铁律：不写 AU 编号，不写心理词</h2>
 <table>
 <thead>
 <tr>
@@ -915,7 +916,7 @@ SOFTWARE.</code></pre></details>
 </tbody></table>
 <p><strong>判据一句话</strong>：写完之后问自己——<strong>这个部位在画面里能被看见在动吗？</strong> 看不见的就是形容词。</p>
 <hr>
-<h2 id="ref-1-三-幅度怎么写-h3-特有">三、幅度怎么写（H3 特有）</h2>
+<h2 id="ref-1-三幅度怎么写h3-特有">三、幅度怎么写（H3 特有）</h2>
 <p>H3 对程度副词（<code>slightly</code> / <code>very</code> / <code>a little</code>）不敏感，容易幅度失控。<strong>用可见计数替代</strong>：</p>
 <table>
 <thead>
@@ -955,7 +956,7 @@ SOFTWARE.</code></pre></details>
 </tbody></table>
 <p><strong>原则</strong>：<strong>能量化的量化（几颗牙、几指宽、几道纹），不能量化的换成物理后果（杯子响、肩膀起伏）</strong>。</p>
 <hr>
-<h2 id="ref-1-四-景别与表演幅度绑定-写多了会被裁掉">四、景别与表演幅度绑定（写多了会被裁掉）</h2>
+<h2 id="ref-1-四景别与表演幅度绑定写多了会被裁掉">四、景别与表演幅度绑定（写多了会被裁掉）</h2>
 <p><strong>景别只能写它装得下的东西</strong>。特写里写&quot;她后退两步&quot;——装不下，模型要么改景别要么出怪构图。</p>
 <table>
 <thead>
@@ -1002,7 +1003,7 @@ SOFTWARE.</code></pre></details>
 <li><strong>16:9 横屏（实测可用档）</strong>：中近景 35–45% · 特写 25–30% · 中景 15–20% · <strong>全景 20–30%</strong> · 大特写 ≤10%（横屏脸像素占比小，特写要往上提）</li>
 </ul>
 <hr>
-<h2 id="ref-1-五-四区组合的三种模式">五、四区组合的三种模式</h2>
+<h2 id="ref-1-五四区组合的三种模式">五、四区组合的三种模式</h2>
 <p>单区只够表达一个瞬间；真正有戏的是<strong>组合 + 时间差</strong>。</p>
 <table>
 <thead>
@@ -1034,14 +1035,14 @@ SOFTWARE.</code></pre></details>
 </tbody></table>
 <p><strong>注意</strong>：<strong>递进要拆镜</strong>。H3 单镜内不做多阶段演进，串在同一句里会变成同时发生。正确做法——三个阶段各一镜，或第一镜写前两区，第二镜写后两区。</p>
 <hr>
-<h2 id="ref-1-六-三条禁令">六、三条禁令</h2>
+<h2 id="ref-1-六三条禁令">六、三条禁令</h2>
 <ol>
 <li><strong>不写&quot;没有&quot;类否定</strong>（<code>her face shows no emotion</code> → 会被画出&quot;表情&quot;）→ 改 <code>her face stays still, her eyes fixed on the wall</code></li>
 <li><strong>不写比喻</strong>（<code>like a stone</code> / <code>as if frozen</code>）→ 喻体会被画出来（石头、冰）</li>
 <li><strong>写在画面段，不写进声音段</strong>（<code>her voice is hoarse</code> 放 <code>overall_soundscape</code> 会变成环境音，放画面段会变成表情）→ 语气只在 <code>&lt;d&gt;</code> 后的语气位写</li>
 </ol>
 <hr>
-<h2 id="ref-1-七-自检三问-每写一个表演句必过">七、自检三问（每写一个表演句必过）</h2>
+<h2 id="ref-1-七自检三问每写一个表演句必过">七、自检三问（每写一个表演句必过）</h2>
 <ol>
 <li><strong>看得见吗</strong>？每个词都能在画面里指出位置吗？</li>
 <li><strong>装得下吗</strong>？这个动作在当前景别里能出现吗？</li>

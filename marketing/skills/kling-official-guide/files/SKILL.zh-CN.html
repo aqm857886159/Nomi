@@ -49,7 +49,7 @@ a{color:var(--accent);text-underline-offset:3px}
   <article class="prose ref-doc-body" data-ref-id="资料-1" data-ref-lang="zh-CN" data-ref-title="可灵官方提示词指南（中文版）"><blockquote>
 <p>本文整理自可灵官方 <code>klingai-tech/claude-plugin-cn</code>（MIT 许可），剥离了上游 MCP/OAuth/计费/脚本部分，仅保留提示词与分镜方法论。时长、分辨率、HDR、音色及参考槽位限制一律以 Nomi 中所选模型的参数为准。</p>
 </blockquote>
-<h2 id="1-视频提示词-kling-3-0-4-0-4-5-preview">1. 视频提示词（Kling 3.0 / 4.0 / 4.5 Preview）</h2>
+<h2 id="1-视频提示词kling-30--40--45-preview">1. 视频提示词（Kling 3.0 / 4.0 / 4.5 Preview）</h2>
 <h3 id="动作优先的提示词顺序">动作优先的提示词顺序</h3>
 <ol>
 <li>画幅与时长意图。</li>
@@ -76,14 +76,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>未要求时不自动加字幕或叠加标题；对白放进声音说明，画面要求 <code>no burned-in subtitles, clean frame</code>。</li>
 <li>广告/解说每拍只承担一个信息任务：钩子、情境、证据或收尾；绝不编造功效、价格、奖项或认证。</li>
 </ul>
-<h2 id="2-图像提示词-kling-image-4-0">2. 图像提示词（Kling Image 4.0）</h2>
+<h2 id="2-图像提示词kling-image-40">2. 图像提示词（Kling Image 4.0）</h2>
 <ul>
 <li>保留用户指定的版式与留白要求（如左侧文案安全区）。</li>
 <li>未明确要求图中文字时，优先输出干净画面并预留负空间。</li>
 <li>多图参考时，逐一声明每张图的职责（身份、服装、产品结构、构图或风格）。</li>
 <li>做变体时锁定所有未要求修改的事实，每次只改一个主要维度。</li>
 </ul>
-<h2 id="3-音频提示词-kling-audio-1-0">3. 音频提示词（Kling Audio 1.0）</h2>
+<h2 id="3-音频提示词kling-audio-10">3. 音频提示词（Kling Audio 1.0）</h2>
 <ul>
 <li>区分<strong>对白/旁白</strong>、<strong>音效（SFX）</strong>、<strong>环境音</strong>与<strong>背景音乐</strong>。</li>
 <li>按顺序绑定参考音色（<code>&lt;&lt;&lt;audio_1&gt;&gt;&gt;</code>、<code>&lt;&lt;&lt;audio_2&gt;&gt;&gt;</code>…）。</li>

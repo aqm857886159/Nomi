@@ -60,7 +60,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>🔗 联动：生产顺序与门禁定义 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>asset-first-pipeline.md</code></a>；资产编号与外观档案 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a>；素材映射与引用红线 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/asset-mapping-and-rules" data-ref-id="资料-30"><code>sd-feed-engine/references/asset-mapping-and-rules.md</code></a>；连续性 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/continuity-ledger" data-ref-id="资料-35"><code>sd-qc-engine/references/continuity-ledger.md</code></a>；机检落点 → （原仓校验脚本已剥离）（闸门 6）。</p>
 </blockquote>
 <hr>
-<h2 id="〇-一句话定位-先读这段">〇、 一句话定位（先读这段）</h2>
+<h2 id="〇-一句话定位先读这段">〇、 一句话定位（先读这段）</h2>
 <p><strong>本包默认交付的是&quot;提示词 + 接线说明书&quot;，不是&quot;图&quot;。</strong> 图由用户在迷你工作台（一键出图/一键生成视频）或外部平台自行生成并持有，<strong>本包不持有图、不要求交回图、不以&quot;没有图&quot;为由阻断任何阶段</strong>。</p>
 <blockquote>
 <p><strong>病灶复盘（用户实测反馈）</strong>：本包融合自&quot;工作室制&quot;生产包（原包上游设有出图岗），因此继承了「资产图册 = 唯一事实来源」与「无图不进分镜」两条结论，<strong>却没有继承产生它们的出图工序</strong>。同时本包自身有「默认只出提示词，不调出图工具」铁律。三条规则并存 → 执行者要么卡死，要么假装通过。<strong>本文件就是为消除这个矛盾而设。</strong></p>
@@ -70,7 +70,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </code></pre>
 <p>即：<strong>图这个实体，从不进入本包的上下文。</strong></p>
 <hr>
-<h2 id="一-三种存在形态-m0-m1-m2">一、 三种存在形态（M0 / M1 / M2）</h2>
+<h2 id="一-三种存在形态m0--m1--m2">一、 三种存在形态（M0 / M1 / M2）</h2>
 <table>
 <thead>
 <tr>
@@ -107,7 +107,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td><strong>可做图像级核验</strong></td>
 </tr>
 </tbody></table>
-<h3 id="1-1-默认形态-m1-不问自明-不设开场选择题">1.1 默认形态 = M1（不问自明 · 不设开场选择题）</h3>
+<h3 id="11-默认形态--m1不问自明--不设开场选择题">1.1 默认形态 = M1（不问自明 · 不设开场选择题）</h3>
 <blockquote>
 <p>🎬 <strong>对齐迷你工作台</strong>：M1 的落地方式就是把主档 <code>.md</code> 拖进「漫剧老李 · 迷你工作台」——<strong>图片、视频都在工作台里一键生成</strong>（还可 AI 改词 / 导剪映），用户不用去外部平台逐个挂图，也不用回传图。对用户口语说「参考图方案」时，M1 就说这一句。</p>
 </blockquote>
@@ -117,7 +117,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>用户主动说&quot;图已经出好了 / 图在这&quot;（或说&quot;帮我登记&quot;）→ <strong>升级 M2</strong>（唯一需要用户开口的一档）；</li>
 <li><strong>形态切换必须显式</strong>：禁止静默切换（M0 交付里夹带图号、M1 交付里漏掉接线单，都属于<strong>形态违约</strong>）。</li>
 </ul>
-<h3 id="1-2-形态声明纪律-每次交付首行必写">1.2 形态声明纪律（每次交付首行必写）</h3>
+<h3 id="12-形态声明纪律每次交付首行必写">1.2 形态声明纪律（每次交付首行必写）</h3>
 <p>交付稿首行必须声明本次形态，让用户知道一致性靠什么保障：</p>
 <pre><code class="language-text">&gt; 素材形态：M1（编号占位 · 图号 3 个 · 接线单见文末）
 &gt; 素材形态：M0（纯提示词 · 未使用参考图 · 一致性靠文字锁）
@@ -125,7 +125,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </code></pre>
 <p><strong>未声明的稿子视为形态未定，机检告警，不得交付。</strong></p>
 <hr>
-<h2 id="二-门禁分级生效-覆盖-asset-first-pipeline-md-第三章">二、 门禁分级生效（覆盖 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>asset-first-pipeline.md</code></a> 第三章）</h2>
+<h2 id="二-门禁分级生效覆盖-asset-first-pipelinemd-第三章">二、 门禁分级生效（覆盖 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>asset-first-pipeline.md</code></a> 第三章）</h2>
 <blockquote>
 <p><strong>原则</strong>：门禁不是废除，而是<strong>按形态改判</strong>。同一道门在不同形态下检查不同的东西。</p>
 </blockquote>
@@ -184,7 +184,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>门禁 6 不受形态影响</strong>——它与素材无关，始终全量适用。</p>
 <hr>
-<h2 id="三-文字锁-text-lock-m0-m1-下的一致性保障路径">三、 文字锁（Text-Lock）：M0 / M1 下的一致性保障路径</h2>
+<h2 id="三-文字锁text-lockm0--m1-下的一致性保障路径">三、 文字锁（Text-Lock）：M0 / M1 下的一致性保障路径</h2>
 <blockquote>
 <p>没有图，跨镜/跨段/跨集一致性依然要有保障。答案是<strong>文字锁</strong>——把一致性锚在<strong>可复述的文字</strong>上，而不是锚在<strong>本包看不见的图</strong>上。</p>
 </blockquote>
@@ -238,11 +238,11 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>⚠️ <strong>本节的定位</strong>：文字锁是 <strong>M0/M1 的替代路径</strong>，不是&quot;降级方案&quot;。执行者不得因为&quot;没图&quot;就放宽 §三 任何一条。</p>
 </blockquote>
 <hr>
-<h2 id="四-素材接线单-wiring-sheet">四、 素材接线单（Wiring Sheet）</h2>
+<h2 id="四-素材接线单wiring-sheet">四、 素材接线单（Wiring Sheet）</h2>
 <blockquote>
 <p><strong>这是「图片入库」的正向替代物</strong>：用户不需要把图交回来，只需要按单子把图挂上。</p>
 </blockquote>
-<h3 id="4-1-模板">4.1 模板</h3>
+<h3 id="41-模板">4.1 模板</h3>
 <pre><code class="language-markdown">## 素材接线单
 
 &gt; 用法：本单是你**在平台侧挂图**的说明书。提示词里出现的每一个图号，本单都有一行。
@@ -259,7 +259,7 @@ a{color:var(--accent);text-underline-offset:3px}
 **数量上限（按模型分档 · 2026-10-17 修订 2.0 口径）**：**Seedance 2.5** 图 ≤30 / 视频 ≤10 / 音频 ≤10 / 总数 ≤50；**Seedance 2.0** 图 ≤9（单参考图锁形象、无首尾帧；★2026-10-17 修订：原写「单图 1 张」，粉丝实测平台侧多锚点可挂 3~4 张）。⚠️ 9 张是 **2.0** 的上限，**不得套到 Seedance 2.5**（2.5 官方支持 30 图，权威见 `model-adapters.md` §5 / 总控 `SKILL.md` §二）。
 **挂错比不挂更糟**：图号与用途必须一致——`图2`（场景）被当成角色图挂上，会直接污染形象。
 </code></pre>
-<h3 id="4-1-1-参考图六类分工">4.1.1 参考图六类分工</h3>
+<h3 id="411-参考图六类分工">4.1.1 参考图六类分工</h3>
 <p>挂图时按<strong>六类</strong>归位，<strong>每张图必须写明用途（只控制什么）</strong>——编号以实际提供的图片为准，一图一职：</p>
 <table>
 <thead>
@@ -303,7 +303,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p>与既有硬约束的关系：六类分工是硬约束 3「只控制什么 / 不控制什么」的<strong>分类速查版</strong>，冲突时以接线单逐行写明为准；<code>动作参考</code>（视频类）不在六类内，沿用上表原行。</p>
 </blockquote>
-<h3 id="4-2-硬约束">4.2 硬约束</h3>
+<h3 id="42-硬约束">4.2 硬约束</h3>
 <ol>
 <li><strong>图号只能有两个来源</strong>：① 用户提供；② 本单在本次交付中<strong>显式定义</strong>。<strong>禁止凭空写图号</strong>（对齐 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/asset-mapping-and-rules" data-ref-id="资料-30"><code>sd-feed-engine/references/asset-mapping-and-rules.md</code></a> 红线 1）。</li>
 <li><strong>接线单与提示词图号必须双向一致</strong>：提示词里出现的每个图号，接线单必须有行；接线单里的行，提示词必须至少引用一次（未引用的行标&quot;本次未使用&quot;）。</li>
@@ -319,9 +319,9 @@ a{color:var(--accent);text-underline-offset:3px}
 </blockquote>
 </li>
 </ol>
-<h3 id="4-3-m2-已入库-时的差异">4.3 M2（已入库）时的差异</h3>
+<h3 id="43-m2已入库时的差异">4.3 M2（已入库）时的差异</h3>
 <p>用户交回图后：接线单升级为《资产图册》的<strong>素材引用表</strong>（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/continuity-ledger" data-ref-id="资料-35"><code>sd-qc-engine/references/continuity-ledger.md</code></a> §资产引用表），增加 <code>asset_id / 版本 / 生产状态 / 参考图路径</code> 字段，<strong>此时门禁 5 才可做图像级核验</strong>。</p>
-<h3 id="4-4-出图提示词配套纪律-m1-交付完整性-用户实测退回后增补">4.4 出图提示词配套纪律（M1 交付完整性 · 用户实测退回后增补）</h3>
+<h3 id="44-出图提示词配套纪律m1-交付完整性--用户实测退回后增补">4.4 出图提示词配套纪律（M1 交付完整性 · 用户实测退回后增补）</h3>
 <blockquote>
 <p><strong>病灶（用户实测）</strong>：某次 M1 交付只出了《素材接线单》，<strong>漏掉了「你该挂哪张」列所指向的全部出图提示词</strong>——角色立绘（含图底声纹波形 + 音色速览标签）、角色四格纯图板、场景九宫格、道具图全部缺失，只剩一份自创的旧「三视图 / 九宫格 · 无文字无标注」瘦身版（与权威模板冲突）。用户拿到接线单后<strong>无从生图</strong>：接线单是「挂图说明书」，出图提示词才是「图的来源」，两者缺一不可。</p>
 </blockquote>
@@ -357,7 +357,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>逐行自检（交付前必做）</strong>：把接线单「你该挂哪张」列逐行读一遍——每一行都必须能在交付包里找到对应的出图提示词段落；找不到即补齐后再交付。<strong>同场景跨集/跨段延续时</strong>（如同一咖啡馆的夜与晨），延续版必须按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/scene-grid-template" data-ref-id="资料-7"><code>scene-grid-template.md</code></a> §四「锁参考图开关＝开」出延续拍摄声明，不得另起炉灶重写场景。</p>
 <hr>
-<h2 id="五-三不一要-总纲">五、 三不一要（总纲）</h2>
+<h2 id="五-三不一要总纲">五、 三不一要（总纲）</h2>
 <table>
 <thead>
 <tr>
@@ -388,7 +388,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="六-与-资产依赖分级-a0a3-的关系-两条正交轴">六、 与「资产依赖分级 A0~A3」的关系（两条正交轴）</h2>
+<h2 id="六-与资产依赖分级-a0a3的关系两条正交轴">六、 与「资产依赖分级 A0~A3」的关系（两条正交轴）</h2>
 <ul>
 <li><strong>A 轴（任务复杂度）</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>asset-first-pipeline.md</code></a> §〇 第 6 条 —— 决定<strong>要不要走资产链</strong>；</li>
 <li><strong>M 轴（图在不在手里）</strong>：本文件 —— 决定<strong>门禁怎么判、一致性靠什么</strong>。</li>
@@ -427,7 +427,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>M 轴由用户的</strong>实际条件<strong>决定，不强制</strong>：用户手上没图就 M0，不要为了&quot;合规&quot;逼用户出图。A 轴判不清按 A3 处理，但 M 轴判不清<strong>按用户实际条件处理</strong>（不是按最高档）。</p>
 </blockquote>
 <hr>
-<h2 id="七-与素材状态枚举的映射-sd-asset-engine-references-scene-grid-template-md">七、 与素材状态枚举的映射（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/scene-grid-template" data-ref-id="资料-7"><code>sd-asset-engine/references/scene-grid-template.md</code></a>）</h2>
+<h2 id="七-与素材状态枚举的映射sd-asset-enginereferencesscene-grid-templatemd">七、 与素材状态枚举的映射（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/scene-grid-template" data-ref-id="资料-7"><code>sd-asset-engine/references/scene-grid-template.md</code></a>）</h2>
 <table>
 <thead>
 <tr>
@@ -478,7 +478,7 @@ a{color:var(--accent);text-underline-offset:3px}
 /我图出好了          # 升级 M2：登记资产图册
 </code></pre>
 <hr>
-<h2 id="十-v9-0-0-新增-吸收仿真人-v1-10-7-逐段参考图挂载表-g7-mount">十、 （V9.0.0 新增 · 吸收仿真人 V1.10.7）《逐段参考图挂载表》（G7-MOUNT）</h2>
+<h2 id="十-v900-新增--吸收仿真人-v1107逐段参考图挂载表g7-mount">十、 （V9.0.0 新增 · 吸收仿真人 V1.10.7）《逐段参考图挂载表》（G7-MOUNT）</h2>
 <blockquote>
 <p><strong>解决痛点</strong>：全局《素材接线单》只回答「图 N 控制什么」，不回答「第 K 段去外部平台生成时到底该挂哪几张图」。实测中极易因人工漏挂某张角色图，导致第 4 段角色突然换装变脸、第 5 段挂回又恢复。</p>
 </blockquote>

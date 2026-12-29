@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -646,14 +647,14 @@ Keep only a light night wind underneath.</pre>
       <div class="prose-wrap">
         <article class="prose">
           <div><h3>When it shines</h3><ul><li>Place dialogue, ambience, and effects on one continuous soundtrack</li><li>Pull speech, effects, or music out of a single mix for a later edit</li><li>Replace the spoken language of a finished clip while keeping the original bed</li></ul></div>
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Three jobs on one model</strong>: write a soundtrack from a script, split one mix, or replace the dialogue language of an existing video. The three jobs cannot share one request.</li>
 <li><strong>Timestamps live in the prompt</strong>: bracket a line with the second it starts and the second it ends, and point <code>@音频1</code> at the first reference voice.</li>
 <li><strong>A still is separate from a sound reference</strong>: one still sets the scene. Using it means this request cannot also carry reference audio or a reference video.</li>
 <li><strong>Results stay on the task first</strong>: audio links last three days. Subtitles can be requested, and this version does not file them into the project automatically.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Podcast scenes, audiobook chapters, and ad reads that place speakers, pauses, and effects on one timeline.</li>
 <li>A mix that needs one layer changed: name the speech, effects, or music to extract.</li>

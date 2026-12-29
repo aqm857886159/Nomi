@@ -55,11 +55,11 @@ a{color:var(--accent);text-underline-offset:3px}
 <strong>唯一随形态变化的字段是 <code>STYLE_PROFILE.md</code> 的「动漫化程度」与视觉身份参数</strong>：真人项目填 <code>动漫化程度 = 0</code>，形体骨相用「6.5~7.5 头身 · 真人质感」，画质词用「实拍级质感」，并硬排除动画族风格（T8）与网红脸 / 磨皮过度。形态（影像基底）由总控 I 画风锁的 Step 1 判定，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-lock-protocol" data-ref-id="资料-136"><code>style-lock-protocol.md</code></a> §三。
 本文件此前的标题与节名为「动漫IP开发」——那是本包漫剧优先时期的历史命名，<strong>与题材、形态无关</strong>，更名不改任何规则。</p>
 </blockquote>
-<h2 id="1-1-门禁与输入">1.1 门禁与输入</h2>
+<h2 id="11-门禁与输入">1.1 门禁与输入</h2>
 <p>只读取已登记锁定的阶段①。<code>STEPWISE</code> 完成后置为 <code>AWAITING_CONFIRMATION</code>，用户确认前禁止阶段③；<code>FULL_SCRIPT_PIPELINE</code> 只有通过阶段②校验清单后才能内部锁定并继续。不输出故事圣经、分集或剧本。</p>
 <p>读取 <code>PROJECT_PROFILE</code>、<code>SOURCE_MANIFEST</code>、全部已提供原文、事实账本和用户视觉硬约束。先按 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/source-registration" data-ref-id="资料-64">source-registration.md</a> 第二节完成 P1/P2 角色事实扫描；没有完成全部已提供来源覆盖时，只能输出 <code>PARTIAL_DRAFT</code>，不得锁定人物终局、伤口、关系或成长弧。</p>
 <p>本规则面向所有小说和剧本题材。测试材料只用于验证方法，不得把其中的人名、职业、道具、关系、冲突结构或美术答案写入通用规则。</p>
-<h2 id="1-2-开发顺序">1.2 开发顺序</h2>
+<h2 id="12-开发顺序">1.2 开发顺序</h2>
 <ol>
 <li>扫描全篇角色证据，区分作者说明、人物自述、他人评价、重复行为、关键选择和真实后果。</li>
 <li>建立 <code>AUDIENCE_GENRE_CONTRACT</code> 与 S/A/B/C 角色层级；只深做 S/A，必要的长期 B 角色做轻量档案。</li>
@@ -70,7 +70,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>完成 <code>VISUAL_IDENTITY_SYSTEM</code>、基础 <code>CHAR</code>、必要 <code>LOOK</code>、风格选择和生成一致性约束。</li>
 <li>执行换名、剪影、盲听台词、角色互换、关系互换、缺陷代价与长期成长测试；失败就返修，不用形容词补洞。</li>
 </ol>
-<h2 id="1-3-项目承诺卡">1.3 项目承诺卡</h2>
+<h2 id="13-项目承诺卡">1.3 项目承诺卡</h2>
 <pre><code class="language-yaml">AUDIENCE_PROMISE:
   target_audience: &quot;主要观众与观看情境&quot;
   genre_contract: &quot;题材必须持续提供的体验&quot;
@@ -86,7 +86,7 @@ a{color:var(--accent);text-underline-offset:3px}
   source_trace: [&quot;source_id:range&quot;]
 </code></pre>
 <p>一句话卖点必须同时包含「谁、遇到什么异常、要做什么、失败会失去什么」。创新点不能只写「更爽、更燃」，要说明新机制如何改变人物的行动选择。</p>
-<h2 id="1-4-角色灵魂卡与-soulengine">1.4 角色灵魂卡与 SOUL_ENGINE</h2>
+<h2 id="14-角色灵魂卡与-soul_engine">1.4 角色灵魂卡与 SOUL_ENGINE</h2>
 <p>把「人物好看、有个性」转换为能连续制造选择、冲突和记忆点的 IP 设计。所有事实保留来源；没有证据的设计必须标记 <code>INFERENCE</code>、<code>ASSUMPTION</code> 或 <code>OPEN_ITEM</code>。</p>
 <p>每个主要角色填写一张；主角、核心对手和核心关系对象不可缺项。</p>
 <pre><code class="language-yaml">CHARACTER_CORE:
@@ -112,7 +112,7 @@ a{color:var(--accent);text-underline-offset:3px}
   source_trace: [&quot;EVT-####&quot;, &quot;source_id:range&quot;]
 </code></pre>
 <p><code>SOUL</code> 用选择表达，例如「被误解时仍先保护弱者」，不要写「善良正直」。核心对手也需要合理目标、有效策略和可理解代价；不能只承担辱骂与送人头功能。缺陷必须至少造成一次机会、资源、关系、身份或道德代价。只有「路痴、不会做饭、爱睡觉」而不影响选择时，属于萌点，不是人物缺陷。</p>
-<h2 id="1-5-观众喜爱路径-audienceaffectionmodel">1.5 观众喜爱路径 AUDIENCE_AFFECTION_MODEL</h2>
+<h2 id="15-观众喜爱路径-audience_affection_model">1.5 观众喜爱路径 AUDIENCE_AFFECTION_MODEL</h2>
 <p>每个 S/A 角色分别设计，不能只写「讨喜」。喜爱不是一次性标签，而是「注意—理解—敬佩/心疼—失望风险—行动修复」的过程。</p>
 <pre><code class="language-yaml">AUDIENCE_AFFECTION_MODEL:
   attention_entry: &quot;观众第一次为什么停下来看&quot;
@@ -123,7 +123,7 @@ a{color:var(--accent);text-underline-offset:3px}
   recovery_choice: &quot;靠什么有代价的行动重新赢回观众&quot;
 </code></pre>
 <p>角色的主要喜爱入口可来自能力、价值、脆弱、反差、幽默、关系投射或陪伴感。每个角色选择一项主要入口、一项辅助入口；禁止全员都靠悲惨身世、身份碾压或嘴硬心软。只有优点没有缺点后果会变成纸片偶像；只有创伤没有主动选择会变成被动受害者。</p>
-<h2 id="1-6-关系引擎矩阵">1.6 关系引擎矩阵</h2>
+<h2 id="16-关系引擎矩阵">1.6 关系引擎矩阵</h2>
 <table>
 <thead>
 <tr>
@@ -150,7 +150,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p>有效关系必须是双向的。若删除 B 后 A 的行动完全不变，B 可能只是工具人；若两个人目标、语气和解决问题方式相同，应合并职责或重设差异。</p>
 <p>核心关系至少包含：互相需要、互相拒绝承认的需要、隐性冲突、独有相处动作、破裂信号、修复信号和最终选择。把关系对象互换后对白和动作仍成立，标记 <code>RELATIONSHIP_SWAP_PASS</code>。关系不是替人物「提供温柔的一面」；不同对象必须触发不同的控制权、距离、称呼、保护方式和脆弱程度。</p>
-<h2 id="1-7-五类记忆点-memoryanchorsystem">1.7 五类记忆点 MEMORY_ANCHOR_SYSTEM</h2>
+<h2 id="17-五类记忆点-memory_anchor_system">1.7 五类记忆点 MEMORY_ANCHOR_SYSTEM</h2>
 <ol>
 <li><strong>灵魂记忆点</strong>：观众从一次选择认出价值内核；重复出现但代价逐步升级的价值选择。</li>
 <li><strong>行为记忆点</strong>：压力下会重复出现、又能随成长发生变化的动作策略；可拍、可变化。</li>
@@ -159,7 +159,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>关系记忆点</strong>：人物只在特定对象面前出现的距离、视线、称呼或保护动作。</li>
 </ol>
 <p>每个记忆点填写 <code>meaning</code>、<code>first_use</code>、<code>variation</code>、<code>payoff</code> 和 <code>do_not_overuse</code>。视觉物件若不能体现身份、情绪、时代或剧情功能，应删除。同一集通常只突出一至两个主记忆点；其余保持自然存在。机械重复动作或口头禅标记 <code>STATIC_SIGNATURE</code>。</p>
-<h2 id="1-8-可表演与声音卡-performanceandvoice">1.8 可表演与声音卡 PERFORMANCE_AND_VOICE</h2>
+<h2 id="18-可表演与声音卡-performance_and_voice">1.8 可表演与声音卡 PERFORMANCE_AND_VOICE</h2>
 <pre><code class="language-yaml">PERFORMANCE_AND_VOICE:
   neutral_posture: &quot;静止时重心、肩颈、视线&quot;
   pressure_tells: [&quot;呼吸变化&quot;, &quot;手部小动作&quot;, &quot;距离变化&quot;]
@@ -181,7 +181,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </code></pre>
 <p>分别写常态、受压、亲密、愤怒和崩溃后的重组状态。动作必须包含准备、变化和对手反应，不能只写「眼神复杂」。声音用年龄感、音域、气息、语速、力度、停顿和抑扬描述，不指定现实演员或未经授权的真实人物声音复刻。<strong>称呼系统与语言指纹（特征语气词 / 专属用词）的写法细则见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/dialogue-naturalization" data-ref-id="资料-58"><code>dialogue-naturalization.md</code></a>（台词拟人化引擎 · 台词语感唯一权威）——本 YAML 是唯一卡模板，那份是唯一写法权威。</strong></p>
 <p>角色语言与视觉应互相支持：习惯控制局面的人可以动作极少、句子先给结论；善于伪装的人可能外形秩序严密、台词却频繁替换主语。不要把所有强者都设计成黑衣、低音、短句和冷脸。</p>
-<h2 id="1-9-成长地图与长期生命力">1.9 成长地图与长期生命力</h2>
+<h2 id="19-成长地图与长期生命力">1.9 成长地图与长期生命力</h2>
 <pre><code class="language-yaml">CHARACTER_EVOLUTION_MAP:
   stable_core: &quot;始终不变、决定角色身份的价值核&quot;
   ability_start: &quot;开局的能力层级 + 能力盲区（他会什么、不会什么）★ 必填&quot;
@@ -192,7 +192,7 @@ a{color:var(--accent);text-underline-offset:3px}
   end_state: &quot;用新策略回答核心选择题的状态&quot;
 </code></pre>
 <p>长期化不是冻结人物。稳定的是价值核和识别逻辑，变化的是应对压力的策略、关系表达、锚点含义和能力边界。每一次成长都要保留旧痕迹并支付代价，不能一集顿悟后永久无缺点。行为、语言、视觉和关系记忆点都要有成长变体：角色成长后可以不再攥紧某个物件，但可把同一物件主动交给别人；符号仍在，意义改变。</p>
-<h3 id="1-9-1-能力与认知起点-新增-治-主角开局满级-零认知转变">1.9.1 能力与认知起点（★ 新增 · 治「主角开局满级、零认知转变」）</h3>
+<h3 id="191-能力与认知起点-新增--治主角开局满级零认知转变">1.9.1 能力与认知起点（★ 新增 · 治「主角开局满级、零认知转变」）</h3>
 <blockquote>
 <p><strong>由来（粉丝系统性实测反馈）</strong>：「人物弧光：<strong>主角基本全是满级，零认知转变</strong>！配角基本全是工具人，全程零智商」。
 <strong>病根</strong>：<code>start_state</code> 写的是「开篇采用的旧生存策略」（偏&quot;错误策略&quot;），<strong>不是&quot;能力层级&quot;</strong>——于是&quot;主角一开局就很能打 / 很会算 / 自带金手指&quot;<strong>完全不违规</strong>。全包搜不到任何一条「主角开局必须存在能力或认知盲区」的规定。</p>
@@ -206,7 +206,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>金手指类设定（重生 / 系统 / 穿越 / 天生神体）不豁免</strong>：主角可以强，但<strong>强的部分必须写明代价或限制</strong>。直接对位 IP 退回条件——「<strong>主角只依赖外挂或身份，自己没有选择与代价</strong>」→ <strong>IP 退回</strong>（见 §IP 质量门）。</p>
 <p><strong>配角侧同步（治&quot;工具人&quot;）</strong>：核心配角至少各有一项<strong>独立于主角的目标</strong>与<strong>一次改变战局的自主行动</strong>；⛔ 删除后主角行动完全不变的角色（§1.6 工具人判据）不得占用核心配角名额，降为功能角色。</p>
 <p><strong>长期运营</strong>：<code>IP_LONGEVITY_EXTENSION</code> 只从角色内核推导——情绪名场面、关系名场面、日常反差、角色短片、表情表达、海报符号和周边图案。不得先为周边强加宠物、武器、饰品和口头禅，也不得让运营提案反向成为主线事实。长期可用的角色应同时经得住主线高潮、关系戏、失败、权力变化和普通日常；只能在一种爽点场景成立的角色，不具备长期生命力。</p>
-<h2 id="1-10-ip-设计规则-char-look-voice">1.10 IP 设计规则：CHAR / LOOK / VOICE</h2>
+<h2 id="110-ip-设计规则char--look--voice">1.10 IP 设计规则：CHAR / LOOK / VOICE</h2>
 <ul>
 <li><code>CHAR</code>：不轻易变化的脸、发、年龄感、体态、身高关系、基础服装结构和个人符号。</li>
 <li><code>LOOK</code>：由剧情支付、跨场景持续或高频复用的服装、伤势、身份和阶段状态。</li>
@@ -214,9 +214,9 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>年龄、伤势、贫富、职业和时代变化必须有来源或显式假设。</li>
 <li>每个主要角色优先一个行为记忆点、一个语言记忆点和一组视觉锚点；视觉锚点服务身份、时代和情绪，不添加与剧情无关的复杂装饰。</li>
 </ul>
-<h2 id="1-11-视觉身份与-ip-包装">1.11 视觉身份与 IP 包装</h2>
+<h2 id="111-视觉身份与-ip-包装">1.11 视觉身份与 IP 包装</h2>
 <p>视觉目标不是「细节很多」，而是在不同镜头、服装和情绪状态下仍能稳定识别，并且每项设计都能解释人物、时代或剧情功能。</p>
-<h3 id="worldanchorcard-世界锚卡-新增-阶段③-强制产出">★ WORLD_ANCHOR_CARD · 世界锚卡（新增 · 阶段③ 强制产出）</h3>
+<h3 id="world_anchor_card--世界锚卡新增--阶段③-强制产出">★ WORLD_ANCHOR_CARD · 世界锚卡（新增 · 阶段③ 强制产出）</h3>
 <blockquote>
 <p><strong>由来（粉丝群实测反馈）</strong>：「剧本大纲明确了 2035 年南京，剧本名字就是外卖员，世界观第一句就是『全链智能』AI 系统上线，
 <strong>他出来的是 80 年代的破街烂车，人物也搞得像个协警，和外卖员的特征没有关系</strong>。」
@@ -248,7 +248,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>与赛博/古装等题材适配器的优先级</strong>：本卡 &gt; <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/presets-library" data-ref-id="资料-18"><code>presets-library.md</code></a> 通用场景预设；预设库只提供镜头语言，不提供年代。</li>
 <li><strong>机检兜底</strong>：出稿机检 <strong>C26a</strong>（世界锚缺失）/ <strong>C26b</strong>（年代锚与正文物证冲突）——见 （原仓校验脚本已剥离） 与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/machine-check-manual" data-ref-id="资料-37"><code>sd-qc-engine/references/machine-check-manual.md</code></a>。</li>
 </ol>
-<h3 id="characteranchorcard-人物锚卡-新增-阶段③-强制产出">★ CHARACTER_ANCHOR_CARD · 人物锚卡（新增 · 阶段③ 强制产出）</h3>
+<h3 id="character_anchor_card--人物锚卡新增--阶段③-强制产出">★ CHARACTER_ANCHOR_CARD · 人物锚卡（新增 · 阶段③ 强制产出）</h3>
 <blockquote>
 <p><strong>由来（同上反馈）</strong>：「<strong>人物年龄，人物身材比例都卡不到</strong>」「人物也搞得像个协警，和外卖员的特征没有关系」。</p>
 </blockquote>
@@ -272,7 +272,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>⛔ 反漂移清单必写</strong>——把&quot;这个角色<strong>不能</strong>被画成什么&quot;逐条写死（如主角禁协警警服/公文包/对讲机）。</li>
 <li><strong>机检兜底</strong>：<strong>C26c</strong>（年龄锚缺失）/ <strong>C26d</strong>（身份可渲染外观缺失）。</li>
 </ol>
-<h3 id="visualidentitysystem">VISUAL_IDENTITY_SYSTEM</h3>
+<h3 id="visual_identity_system">VISUAL_IDENTITY_SYSTEM</h3>
 <p>每个 S/A 角色固定记录：</p>
 <ul>
 <li><code>silhouette</code>：正面、3/4、侧面和背面仍成立的外轮廓。</li>
@@ -299,7 +299,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>对推荐主风格和最多两个备选风格分别按 1–5 评分：题材清晰度、情绪表现、角色一致性、动作可生成性、场景复用率、竖屏构图、资产成本和长篇耐看度。输出证据和代价，不因「流行」直接选择。同时从题材证据、情绪基调、目标画幅、动作复杂度和资产成本推荐主风格，说明备选与不推荐方案的代价。</p>
 <h3 id="身份提示词拆分">身份提示词拆分</h3>
 <p>每个身份提示词拆成：身份块、造型块、表演块、镜头中性块和负面约束。身份主图使用单人、中性光线、中性表情和无叙事背景；行为图只展示已经锁定的记忆动作。</p>
-<h3 id="ippresentationpackage">IP_PRESENTATION_PACKAGE</h3>
+<h3 id="ip_presentation_package">IP_PRESENTATION_PACKAGE</h3>
 <p>面向用户检查的包装包必须包含：</p>
 <ol>
 <li>一句话灵魂和一句话市场识别。</li>
@@ -311,7 +311,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>可直接生图的身份主图、多视角、表情行为图提示词及负面约束。</li>
 <li><code>TEXT_SPEC</code>、<code>P0_DRAFT</code> 或 <code>APPROVED_R01</code> 状态，不得混淆。</li>
 </ol>
-<h2 id="1-12-跨题材-ip-适配器">1.12 跨题材 IP 适配器</h2>
+<h2 id="112-跨题材-ip-适配器">1.12 跨题材 IP 适配器</h2>
 <p>题材适配器只改变分析重点和表现手段，不提供固定性格、服装、创伤或剧情答案。先从来源判断题材合同，再选择一个主适配器和至多一个辅助适配器；混合题材要说明谁决定角色内核、谁决定外在表达。</p>
 <h3 id="通用核心不变">通用核心不变</h3>
 <p>所有题材都必须完成：来源证据、选择型灵魂、观众喜爱路径、真实缺陷代价、关系专属性、五类记忆点、视觉身份、表演声音和成长变体。适配器不能绕过这些核心，也不能把流行套路当成来源事实。</p>
@@ -328,14 +328,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>恐怖、怪谈与暗黑幻想</strong>：重点检查恐惧应对策略、规则认知、身体反应、道德边界和不可解释部分。禁止用苍白皮肤、红眼、黑衣等外观直接代替人物。</p>
 <h3 id="跨题材检查">跨题材检查</h3>
 <p>对每个核心角色回答：如果把本角色移到另一题材，换掉服装和道具后是否仍完全成立？完全成立说明题材没有进入行为和价值；完全不成立说明人物只剩世界观装饰。合格结果应是稳定灵魂仍成立，但能力、压力、关系和表达必须依赖当前项目。跨题材测试至少选择与主项目差异最大的两个合成素材，验证不会重复输出同一套高冷、嘴硬、悲惨过去、黑红配色和固定小动作；发现固定答案时标记 <code>GENRE_TEMPLATE_IMPRINT</code>。</p>
-<h2 id="1-13-概念图模式">1.13 概念图模式</h2>
+<h2 id="113-概念图模式">1.13 概念图模式</h2>
 <ul>
 <li>默认 <code>TEXT_SPEC_ONLY</code>：交付完整视觉规格和可直接生图的身份提示词，状态为 <code>TEXT_SPEC</code>。先让用户确认文字身份、轮廓和风格，再考虑生成。</li>
 <li>用户明确要求生成概念图时才进入 <code>GENERATE_DRAFTS</code>；先锁文字身份块，再生成中性身份图、多视角图和少量行为/表情图，状态只能是 <code>P0_DRAFT</code>。逐项记录它锁定了什么、偏离了什么。</li>
 <li>用户确认后才能升为 <code>APPROVED_R01</code>；未经确认的概念图不是正式资产，也不得反向改变人物来源事实。概念图若与来源或文字身份冲突，修改图，不修改原作人物。</li>
 <li><strong>裁定</strong>：概念图的实际生成属于 sd-asset-engine 职责（人物立绘三风格模板）；本引擎交付文字规格与提示词，状态保持 <code>TEXT_SPEC</code>。</li>
 </ul>
-<h2 id="1-14-ip-质量门">1.14 IP 质量门</h2>
+<h2 id="114-ip-质量门">1.14 IP 质量门</h2>
 <p><code>IP_QUALITY_GATES</code> 用来判断角色能否进入故事和剧本阶段，不判断市场一定爆款。所有结论必须引用来源、可执行设计或明确的用户确认。</p>
 <h3 id="十二项质量门">十二项质量门</h3>
 <pre><code class="language-yaml">IP_QUALITY_GATES:
@@ -385,7 +385,7 @@ failure_flags: []
 </ul>
 <h3 id="主编与观众双读">主编与观众双读</h3>
 <p>主编检查事实、差异、长线和生产；第一次观看的观众只回答：我为什么注意他、为什么喜欢或讨厌他、最记得哪个选择、哪个动作只能属于他、下一次想看他面对什么。两种读法都成立，才允许进入下游。</p>
-<h2 id="1-15-固定交付-阶段②ip包">1.15 固定交付：阶段②IP包</h2>
+<h2 id="115-固定交付阶段②ip包">1.15 固定交付：阶段②IP包</h2>
 <p>写入 <code>01_ip/</code>：</p>
 <ol>
 <li><code>01_IP_BIBLE.md</code>：受众与题材承诺、角色层级、全部 S/A 角色灵魂、喜爱路径、关系和成长设计。</li>
@@ -401,11 +401,11 @@ failure_flags: []
 <li><strong>修订</strong>：人物可用但某项只有抽象形容词，或视觉、声音、行为互不支持。</li>
 <li><strong>退回</strong>：擅自新增关键身份/结局；核心对手没有有效目标；主角只依赖外挂或身份，自己没有选择与代价。</li>
 </ul>
-<h2 id="1-16-下游使用契约">1.16 下游使用契约</h2>
+<h2 id="116-下游使用契约">1.16 下游使用契约</h2>
 <p>阶段③—⑤必须读取并记录 <code>IP_CANON_MANIFEST</code> 版本。IP 只决定人物如何选择、表达、行动、相处和变化，不决定原作没有提供的事件结果。故事圣经用 <code>IP_ARC_BINDINGS</code>，分集卡用 <code>IP_DRAMATIZATION</code>，剧本清单用 <code>ip_bindings</code>；若下游可以删掉 IP 绑定而剧情完全不变，说明角色仍是模板人，必须退回。</p>
-<h2 id="1-17-阶段②禁止越界">1.17 阶段②禁止越界</h2>
+<h2 id="117-阶段②禁止越界">1.17 阶段②禁止越界</h2>
 <p>不要用市场套路覆盖原作人物，不要虚构伤口、恋爱、身份、能力、关系和结局，不要让所有主角共享同一种高冷、嘴硬、善良或强大模板。不要为角色堆满无意义装饰、口头禅和小动作。不要在用户确认前把候选形象当成正式资产。</p>
-<h2 id="2-1-门禁与输入">2.1 门禁与输入</h2>
+<h2 id="21-门禁与输入">2.1 门禁与输入</h2>
 <p>只读取锁定阶段②。<code>STEPWISE</code> 输出后停在 <code>AWAITING_CONFIRMATION</code>；<code>FULL_SCRIPT_PIPELINE</code> 只有通过故事校验清单后才能内部锁定阶段③。上游 <code>STALE</code>、IP 版本不一致或来源覆盖不完整时停止并报告。</p>
 <p>读取全部原文、<code>SOURCE_MANIFEST</code>、<code>PROJECT_PROFILE</code>、锁定 <code>01_IP_BIBLE</code> 和 <code>01_ip/IP_CANON_MANIFEST.json</code>。长篇分块与续接处理见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/source-registration" data-ref-id="资料-64">source-registration.md</a> 第一节。</p>
 <p>IP 清单中的来源事实、创作增强和开放项必须分开继承。阶段②决定人物如何选择、表达、行动和变化；阶段③用全书事件检验这些 IP，不得把增强候选伪装成原文事实。</p>
@@ -420,20 +420,20 @@ failure_flags: []
 <li>按 1—3 分钟短集估算，故事具有多大的系列容量？</li>
 </ul>
 <p>阶段③可以提出集数区间、事件级商业里程碑、钩子候选和叙事重排候选；不得锁定精确集数、把钩子分配给具体集、展开正式对白或决定镜头。</p>
-<h2 id="2-2-三遍通读">2.2 三遍通读</h2>
+<h2 id="22-三遍通读">2.2 三遍通读</h2>
 <p>短篇与长篇都执行三遍；短篇可以在同一上下文完成，但不能省略任何一遍；长篇按 P1/P2 覆盖全部已提供来源。没有完成全源覆盖时只可输出 <code>PARTIAL_DRAFT</code>，不得锁定全局大纲、终局价值判断、集数区间或人物终局。</p>
 <p><strong>第一遍：观众通读。</strong> 不急于做表格，记录真实阅读反应：第一次产生兴趣、理解题材承诺和愿意继续读的位置；第一次明确共情、敬佩、厌恶或担心人物的位置；高概念第一次被动作证明而不是被说明的位置；阅读动力减弱、事件重复、规则混乱或情绪断裂的位置；最期待的三类兑现，以及结尾是否真正支付。产出 <code>AUDIENCE_READING_TRACE</code>。不要把个人喜好冒充市场事实；写清依据事件和可能对应的受众。</p>
 <p><strong>第二遍：事实通读。</strong> 按来源顺序锁定事件、因果、人物、关系、规则、状态、信息、伏笔、赌注和压力。每个关键事件至少能用下列链条复述：</p>
 <p><code>因为前提成立 → 人物想得到目标 → 采取行动 → 对手/规则反制 → 人物换策或支付代价 → 状态发生变化</code></p>
 <p>若只能写「发生了冲突」「有人震惊」「关系更差」，说明还没有识别有效事件。</p>
 <p><strong>第三遍：改编通读。</strong> 在事实锁定后判断表现形式、压缩合并、视觉化、信息延后、叙事重排、商业里程碑、钩子候选和系列容量：哪些叙述可以转成动作、道具、环境变化或关系行为；哪些重复说明可以合并、哪些重复是成长递进不能删；哪些事件适合成为大弧入口、中点、高潮和情感回收；哪些信息可以延后、哪些前提必须先建立；哪些事件允许冷开场、插叙、倒序或并行交叉；若重排，如何回到主时间线并维持人物知识边界。产出 <code>ADAPTATION_BLUEPRINT</code>、<code>HOOK_CANDIDATE_LEDGER</code> 和 <code>SERIES_CAPACITY_REPORT</code>，不改写来源事实。</p>
-<h2 id="2-3-p1-分块事实提取-与-p2-全局增量合并">2.3 P1 分块事实提取 与 P2 全局增量合并</h2>
+<h2 id="23-p1-分块事实提取-与-p2-全局增量合并">2.3 P1 分块事实提取 与 P2 全局增量合并</h2>
 <p><strong>P1</strong>：按自然章节边界处理未覆盖来源。为关键事件分配稳定 <code>EVT-####</code>，为来源角色映射锁定 <code>character_id</code>，为世界规则分配 <code>RULE-####</code>。记录来源范围、前提、触发、行动目标、主动行动、反制、结果、状态变化、信息可见范围、伏笔和压力。区分 <code>FACT</code>、<code>INFERENCE</code>、<code>ASSUMPTION</code>、<code>USER_OVERRIDE</code> 和 <code>OPEN_ITEM</code>。</p>
 <p><strong>P2</strong>：只处理新哈希与未覆盖范围，检查姓名别称、绝对/相对时间、身份、关系、地点、规则、资源、道具、伤势、知识边界和伏笔状态。原文不能解决时保留两个候选并标记 <code>OPEN_ITEM</code>，不得选择更戏剧化的版本冒充事实。</p>
-<h2 id="2-4-p3-全剧开发与改编诊断">2.4 P3 全剧开发与改编诊断</h2>
+<h2 id="24-p3-全剧开发与改编诊断">2.4 P3 全剧开发与改编诊断</h2>
 <p>先建立 <code>ORIGINAL_CREATIVE_DNA</code> 与 <code>AUDIENCE_GENRE_CONTRACT</code>，再写一句话、短梗概、完整梗概和大弧总纲。把世界秩序、规则限制与代价、主角价值、对立价值、主题问题和剧情证明写入 <code>WORLDVIEW_VALUE_CONTRACT</code>。为每个 S/A 角色建立故事小传和 <code>IP_ARC_BINDINGS</code>，让错误信念、缺点后果、喜爱支付、关系弧和记忆锚点落到来源事件。</p>
 <p>最后建立七类 <code>ADAPTATION_BLUEPRINT</code>、事件级 <code>HOOK_CANDIDATE</code> 与 <code>SERIES_CAPACITY</code>。容量按有效事件、规则首建、关系支付、IP 选择、伏笔回收和说明负荷估算；允许单集 60—180 秒，默认约 90 秒，但完整故事单元和真实钩子位置优先。阶段③只给集数区间与推荐值，<code>exact_count_locked</code> 必须为 <code>false</code>。</p>
-<h2 id="2-5-原始创意-dna">2.5 原始创意 DNA</h2>
+<h2 id="25-原始创意-dna">2.5 原始创意 DNA</h2>
 <p><code>ORIGINAL_CREATIVE_DNA.md</code> 固定回答：</p>
 <ol>
 <li>原始前提：人物在怎样的异常处境中必须做什么？</li>
@@ -446,10 +446,10 @@ failure_flags: []
 <li>传播记忆：三至五个来源支持的场面、台词功能、道具或选择候选。</li>
 </ol>
 <p><strong>创意三层</strong>：表层卖点（最容易被看到的身份、机制或处境）、中层引擎（能反复生成目标、阻力、代价与变化的冲突机制）、深层命题（人物在越来越高代价下反复回答的价值问题）。三层必须互相支持：只有表层卖点会快速耗尽；只有深层命题会缺乏短剧入口；中层引擎重复会造成每个大弧换人不换戏。</p>
-<h2 id="2-6-类型与受众合同">2.6 类型与受众合同</h2>
+<h2 id="26-类型与受众合同">2.6 类型与受众合同</h2>
 <p><code>AUDIENCE_GENRE_CONTRACT</code> 至少包含：主类型、次类型与题材外壳；核心目标受众和次级受众；受众进入故事的第一兴趣点；受众持续追看的长期问题；外部、关系、情感和信息四类承诺；观众可能弃看的原因；本项目不能丢失的类型满足；本项目不能机械复制的同类套路。</p>
 <p>「年轻用户」「喜欢爽剧的人」不够具体。应说明他们期待看什么选择、关系、规则或兑现，以及什么重复会让他们失去兴趣。</p>
-<h2 id="2-7-一句话故事与多层梗概">2.7 一句话故事与多层梗概</h2>
+<h2 id="27-一句话故事与多层梗概">2.7 一句话故事与多层梗概</h2>
 <p>在 <code>02_STORY_BIBLE.md</code> 和 <code>STORY_CANON_MANIFEST.json</code> 中同时建立四层：</p>
 <ul>
 <li><code>one_sentence</code>：一句话包含主角 + 异常处境/独特机制 + 主动目标 + 主要阻力 + 最大代价。不要只罗列题材标签。</li>
@@ -458,21 +458,21 @@ failure_flags: []
 <li><code>arc_outline</code>：按行动型大弧复述全剧，每弧写入口状态、目标、阻力、换策、代价、高潮选择、三类兑现、出口状态和下一弧债务。它是阶段④的直接宏观输入。</li>
 </ul>
 <p>梗概必须覆盖结局；来源未完结时明确写 <code>SOURCE_INCOMPLETE</code>，不自行补完。</p>
-<h2 id="2-8-世界观和规则">2.8 世界观和规则</h2>
+<h2 id="28-世界观和规则">2.8 世界观和规则</h2>
 <p><code>WORLDVIEW_VALUE_BIBLE.md</code> 与 <code>WORLD_RULE_LEDGER.json</code> 分开承担人类可读解释和机器状态。</p>
 <p><strong>世界观层</strong>：时间、地域、社会结构、阶层和日常秩序；阵营、组织、职业与利益关系；资源如何获得、流转、争夺和损耗；普通人在规则中如何生活，而不只描述强者；异常规则第一次进入日常的事件。</p>
 <p><strong>规则层</strong>：每条 <code>RULE-####</code> 记录 <code>source_trace</code>、<code>rule_statement</code>、<code>scope</code>、<code>activation_condition</code>、<code>capability</code>、<code>limit</code>、<code>cost</code>、<code>failure_consequence</code>、<code>known_by</code>、<code>effective_from_event</code>、<code>changed_by_event</code>、<code>status</code>。</p>
 <p>能力没有限制和代价时，规则不能制造戏；规则没有在事件中影响行动时，只是背景设定。</p>
-<h2 id="2-9-价值观与主题冲突">2.9 价值观与主题冲突</h2>
+<h2 id="29-价值观与主题冲突">2.9 价值观与主题冲突</h2>
 <p>不要用作者口号代替主题。建立 <code>WORLDVIEW_VALUE_CONTRACT</code>：主角认为世界应该如何运作；主要对立者认为世界应该如何运作；两种观点各自为何具有现实吸引力；主角观点的盲区和对立观点的真实反证；哪三个递增选择检验价值观；哪次选择造成关系或现实损失；结局通过行动肯定、否定或保留什么。</p>
 <p>主题问题必须可被人物选择回答。例如「规则公平是否等于人的公平」可以进入利益分配、救援顺序和世界选择；「正义很重要」无法预测人物行动。</p>
 <p><code>dramatic_proof</code> 必须列事件：谁选择了什么、失去什么、世界因此发生什么变化。删除价值观描述后若事件不变，说明主题还没有进入剧情。</p>
-<h2 id="2-10-人物故事小传">2.10 人物故事小传</h2>
+<h2 id="210-人物故事小传">2.10 人物故事小传</h2>
 <p><code>CHARACTER_STORY_BIOS.md</code> 不是重复阶段②的外形和性格，而是说明角色如何进入这一个故事。</p>
 <p>每个 S/A 角色固定包含：<code>character_id</code> 与锁定 <code>ip_version</code>；原文身份、经历、当前状态和来源证据；外部目标、内部需要和当前错误策略；在主线中的不可替代功能；能主动推动的事件，不是只被卷入的事件；最有效的对手或关系阻力；起始、裂变、变化和终局状态；缺点造成的真实后果；观众喜爱点由哪次行动支付；关键关系建立、断裂、修复和回收事件；记忆锚点在全剧如何首用、变体和兑现；若删除此角色，哪些因果或情感必然失效。</p>
 <p>B/C 角色可以使用轻量小传：身份、目标、阻力功能、信息权限、状态范围、合并风险和不可替代证据。</p>
 <p>人物小传中的伤口、秘密、关系和能力必须来自来源或标为创作增强候选。不得为让人物「更立体」自动添加童年创伤、爱情、血缘或隐藏身份。</p>
-<h2 id="2-11-全剧大纲与大弧">2.11 全剧大纲与大弧</h2>
+<h2 id="211-全剧大纲与大弧">2.11 全剧大纲与大弧</h2>
 <h3 id="核心问题">核心问题</h3>
 <p>用一组可检验的问题统领全剧：外部问题（主角必须完成什么，失败的可见后果是什么）、内部问题（主角的旧策略为什么已不再有效）、关系问题（主角要获得目标必须与谁重新选择彼此）、世界问题（异常规则如何限制行动而非只提供便利）、受众承诺（观众持续等待哪三类兑现）。</p>
 <h3 id="arc-大弧卡">ARC 大弧卡</h3>
@@ -499,7 +499,7 @@ failure_flags: []
 <p>大弧的高潮必须是人物行动产生的结果。若删除主角仍会自然解决，说明主角没有推动故事；若每次升级只换一个更有权势的敌人，说明冲突引擎重复。</p>
 <p>额外检查：大弧名称必须描述行动，不用「成长篇」「感情篇」一类标签；每弧至少存在一次有效反制和一次策略改变；每弧高潮由人物选择造成，不由巧合或救兵自动完成；每弧至少支付外部、情感、信息中的两类承诺；连续三个大弧不得共享同一冲突公式；下一弧继承新状态，不重复上一弧已经解决的争吵。</p>
 <p>全局大纲应同时保留来源顺序和建议呈现顺序。来源顺序是事实；建议呈现顺序是候选，必须通过重排审计后才能交给阶段④。</p>
-<h3 id="iparcbindings">IP_ARC_BINDINGS</h3>
+<h3 id="ip_arc_bindings">IP_ARC_BINDINGS</h3>
 <p>在事件因果账之前，先为每个 S/A 级角色建立可被分集消费的 <code>IP_ARC_BINDINGS</code>：</p>
 <pre><code class="language-yaml">IP_ARC_BINDINGS:
   character_id: &quot;CHAR-####&quot;
@@ -529,7 +529,7 @@ causes: [&quot;EVT-####&quot;]
 enables: [&quot;EVT-####&quot;]
 </code></pre>
 <p>「有人生气」「双方争吵」不是充分事件，除非它改变承诺、关系或后续行动条件。</p>
-<h2 id="2-12-信息差-伏笔-状态与赌注账本">2.12 信息差、伏笔、状态与赌注账本</h2>
+<h2 id="212-信息差伏笔状态与赌注账本">2.12 信息差、伏笔、状态与赌注账本</h2>
 <h3 id="信息差矩阵">信息差矩阵</h3>
 <p><code>INFORMATION_MATRIX.md</code> 按事实列出观众、主角、盟友、对手分别处于 <code>KNOWS</code>、<code>SUSPECTS</code>、<code>BELIEVES_FALSE</code> 或 <code>UNKNOWN</code>，并记录生效事件。身份悬念的张力来自谁知道什么以及谁据此行动，不来自作者故意隐瞒已经被人物说出口的信息。</p>
 <table>
@@ -611,11 +611,11 @@ enables: [&quot;EVT-####&quot;]
 <p>同时建立 <code>SOURCE_PRESSURE_LEDGER</code>，把每项来源压力拆成：原文措辞/原意、开始时间、触发条件、作用对象、后果强度、来源范围和当前状态。下游可压缩表达，不得改变逻辑量词：<code>可能</code> 不能变成 <code>一定</code>，<code>三天后未完成</code> 不能变成 <code>今天停止就立即发生</code>，<code>面临审查</code> 不能变成 <code>已经被取消资格</code>。用户若明确授权改变，登记为 <code>USER_OVERRIDE</code>，否则维持 <code>UNCHANGED</code>。</p>
 <h3 id="情感证据链">情感证据链</h3>
 <p>伤口和关系不能只停留在人物小传。为核心情感记录：触发物、身体/语言反应、人物试图隐藏什么、它如何改变一次策略、人物最终为此支付或放弃什么。若删除情感设定后人物行动完全不变，说明情感线尚未进入故事。</p>
-<h2 id="2-13-商业追看承诺">2.13 商业追看承诺</h2>
+<h2 id="213-商业追看承诺">2.13 商业追看承诺</h2>
 <p>商业性来自「兑现后打开更大问题」，不是永远拖延答案。阶段③登记事件级里程碑：</p>
 <p>高概念第一次可视化；主角无法退出的损失和目标；第一次有效能力验证；关键关系结盟或决裂；第一次完整外部与情感兑现；更大目标建立；中段规则重估；核心秘密的来源支持反转；不可逆失败或代价；最终选择与情感回收。</p>
 <p>每个里程碑绑定 <code>EVT</code>、<code>ARC</code>、<code>IP_ARC_BINDINGS</code> 和来源范围。阶段③只登记适合形成追看承诺的事件，不分配集号。推定只可组织已有事实或补足连接动作，不能生成新的核心证据和答案。原文未提供真正身份、失踪原因、关键道具来源、隐藏文件、机关或最终胜负时，相关里程碑写为 <code>OPEN_ITEM</code>，不得因为交付集数较少就自动创造谜底；闭合人物当下行动，不闭合来源未回答的事实。</p>
-<h2 id="2-14-固定交付-02storybible">2.14 固定交付：02_STORY_BIBLE</h2>
+<h2 id="214-固定交付02_story_bible">2.14 固定交付：02_STORY_BIBLE</h2>
 <p>写入 <code>02_story/</code>：</p>
 <ol>
 <li><code>02_STORY_BIBLE.md</code>：来源覆盖、创意与受众摘要、多层梗概、四类核心问题、世界价值摘要、人物摘要、全剧 <code>ARC</code>、因果状态、信息伏笔、商业里程碑、改编与容量摘要。至少包含 13 个部分：来源覆盖与版本；原始创意 DNA 摘要；类型、受众与情绪承诺；一句话故事与多层梗概；外部、内部、关系、世界四类核心问题；世界观、规则与价值冲突摘要；角色层级与人物故事小传摘要；全剧 <code>ARC</code> 总纲；事件因果与状态变化摘要；信息差、伏笔、赌注、压力和情感证据链；商业里程碑与钩子候选摘要；改编策略和容量诊断摘要；不可修改项、开放项与下游边界。</li>
@@ -630,7 +630,7 @@ enables: [&quot;EVT-####&quot;]
 <li><code>HANDOFF_CARD.md</code>：锁定版本、来源覆盖、必用/可压缩事件、可用重排候选、钩子兑现事件、容量区间、阶段④输入和禁改项。</li>
 </ol>
 <p>任何重大结论必须引用 <code>EVT</code>、<code>RULE</code>、锁定 IP 字段或来源范围；任何大弧、商业节点和叙事重排若不是原文显式结构，都标为 <code>INFERENCE</code> 或 <code>CANDIDATE</code>。</p>
-<h2 id="2-15-改编蓝图-七类改编决策">2.15 改编蓝图：七类改编决策</h2>
+<h2 id="215-改编蓝图七类改编决策">2.15 改编蓝图：七类改编决策</h2>
 <p>改编可以改变呈现顺序、信息密度、场面组织和表达媒介，但不能无授权改变：主线的目标、关键因果和重大结果；人物做出关键选择的真实动机；世界规则的能力、条件、限制与代价；已经建立并在后文回收的伏笔；关键关系的形成、背叛、修复和终局位置；具有独特功能和情感意义的来源台词。</p>
 <p>「为了节奏更爽」不是改变核心事实的授权。增强只能在不改变核心事实的连接动作、可见反应、职业流程、空间调度和信息组织中进行，并标为 <code>INFERENCE</code> 或 <code>ASSUMPTION</code>。</p>
 <p><strong><code>MUST_KEEP</code></strong>：保留主线因果、关键选择、核心规则、关键台词功能、关系转折和伏笔回收。记录来源范围与事件 ID、必须保留的功能、允许改变的表达形式、删除后会破坏什么。</p>
@@ -640,7 +640,7 @@ enables: [&quot;EVT-####&quot;]
 <p><strong><code>REORDER_CANDIDATE</code></strong>：允许冷开场、倒序、插叙、并行交叉和多视角，但当前只登记候选，不直接改变事实顺序。每项写：来源时间顺序、建议呈现顺序、预期观众收益、进入点和回到主时间线的位置、被提前展示的信息、必须隐藏的信息、因果知识和情感风险、<code>CANDIDATE/REJECTED</code> 状态。</p>
 <p><strong><code>DEFER</code></strong>：延后解释或释放已经存在的事实。延后必须满足：人物仍能依据当时可见信息做出合理行动；观众不会把必要因果误解成编剧漏洞；延后位置有来源支持的证据或人物行动可兑现；不重复假揭露同一秘密。</p>
 <p><strong><code>FORBIDDEN_CHANGE</code></strong>：明确禁止——新增来源不存在的幕后身份、血缘、暗号、隐藏文件或能力来源；把条件式压力改成已经发生的惩罚；为制造爽点让人物违背锁定 IP 且不承担后果；把对手降智以便主角赢；把未完成原作强行写成闭合结局；为缩短集数删除人物作出关键选择的前提。</p>
-<h3 id="场景化候选-dramatizationcandidate">场景化候选（DRAMATIZATION_CANDIDATE）</h3>
+<h3 id="场景化候选dramatization_candidate">场景化候选（DRAMATIZATION_CANDIDATE）</h3>
 <p>为每个重要叙述段落填写：</p>
 <pre><code class="language-yaml">source_trace: &quot;SRC-###:范围&quot;
 source_function: &quot;这段叙述提供何种因果、情感或规则&quot;
@@ -652,7 +652,7 @@ protected_information: &quot;不能提前泄露什么&quot;
 confidence: &quot;FACT/INFERENCE/ASSUMPTION&quot;
 </code></pre>
 <p>不能只把旁白拆成人物轮流朗读。若没有行动、阻力和变化，仍然只是换了说话者的说明文。</p>
-<h2 id="2-16-混编-倒序与插叙-六项重排门禁">2.16 混编、倒序与插叙：六项重排门禁</h2>
+<h2 id="216-混编倒序与插叙六项重排门禁">2.16 混编、倒序与插叙：六项重排门禁</h2>
 <p>每个 <code>REORDER_CANDIDATE</code> 必须通过六项门禁：</p>
 <ol>
 <li><strong>因果门</strong>：观众可以暂时不知道原因，但人物行动所需的原因必须已经真实发生。不能让未来结果反向成为过去行动的动机。</li>
@@ -663,7 +663,7 @@ confidence: &quot;FACT/INFERENCE/ASSUMPTION&quot;
 <li><strong>来源忠实门</strong>：重排改变的是观众获取信息的顺序，不是事件真实发生的顺序、人物动机或结果。两套顺序必须同时保存在账本中。</li>
 </ol>
 <p>通过六门后状态仍为 <code>CANDIDATE</code>，由阶段④根据全剧节奏决定是否采用。</p>
-<h2 id="2-17-钩子候选池">2.17 钩子候选池</h2>
+<h2 id="217-钩子候选池">2.17 钩子候选池</h2>
 <p><code>HOOK_CANDIDATE_LEDGER.md</code> 只登记来源支持、存在具体等待问题且有兑现事件的候选。</p>
 <table>
 <thead>
@@ -712,12 +712,12 @@ confidence: &quot;FACT/INFERENCE/ASSUMPTION&quot;
 <p>阶段③不填写 <code>episode_id</code> 或 <code>payoff_episode</code>。同一来源秘密不能拆出多个含义相同的假钩子。</p>
 <p><strong>有效钩子的最低条件</strong>：等待对象具体；已有来源事件建立问题；已有来源事件能够兑现；兑现会改变行动、关系、信息或危险；不依赖突然出现的身份、巧合或资源；可以在后续动作中兑现，不只靠解释。</p>
 <p><strong>钩子与拖延的区别</strong>：有效——本阶段完成一次局部目标，新的证据让下一行动问题升级；拖延——在答案说出口前切黑，下一集只是补完同一句话。有效——人物已经做出选择，观众等待选择造成的后果；拖延——人物正准备选择，连续多集不作答。</p>
-<h2 id="2-18-系列容量诊断">2.18 系列容量诊断</h2>
+<h2 id="218-系列容量诊断">2.18 系列容量诊断</h2>
 <p><code>SERIES_CAPACITY_REPORT.md</code> 不从平台常见集数反推故事，而从来源的有效戏剧负荷估算。</p>
 <p><strong>统计单位</strong>：<code>EVENT_LOAD</code>（具有目标、反制、代价和状态变化的主事件）、<code>ARC_LOAD</code>（需要独立入口、升级、高潮和回收的大弧）、<code>RULE_LOAD</code>（必须通过行动建立的世界规则）、<code>RELATIONSHIP_LOAD</code>（建立、断裂、修复和回收节点）、<code>IP_LOAD</code>（核心角色错误信念被考验及记忆锚点变体）、<code>SETUP_PAYOFF_LOAD</code>（不能删除的伏笔、承诺、证据与回收）、<code>EXPOSITION_LOAD</code>（必须理解但可以视觉化或压缩的信息）。</p>
 <p><strong>事件可压缩性</strong>：每项标为 <code>ATOMIC</code>（不能与其他事件合并，否则失去选择或后果）、<code>COMBINABLE</code>（与相邻事件目标、地点和阻力相容，可同集完成）、<code>MONTAGEABLE</code>（重复过程可压缩，但必须保留首建和最终变化）、<code>CALLBACK_ONLY</code>（后续只需承接或回看，不重复计为主事件）。</p>
 <p><strong>情感与规则占用</strong>：高信息事件不一定能独占一集，但关键关系选择、世界规则首建和不可逆损失需要建立与反应时间。容量估算必须包含：观众理解前提的时间、人物行动与对手反制的时间、策略改变的时间、情感或后果被看见的时间、钩子停顿和下一集承接的空间。只按章节数、字数或打斗次数估算会产生碎片化分集。</p>
-<h2 id="2-19-集数区间与时长">2.19 集数区间与时长</h2>
+<h2 id="219-集数区间与时长">2.19 集数区间与时长</h2>
 <p><strong>时长合同</strong>：允许单集 60—180 秒；默认估算约 90 秒；最终时长服从完整故事单元和真实钩子位置，不机械凑到 90 秒；同一地点、时间、目标和策略不能只因超过 90 秒被从中间切断；若完整局部兑现需要 110 秒，应优先保留完整性；若一个完整事件只需 75 秒，不用填充重复对白。</p>
 <p><strong>集数报告</strong>固定输出：</p>
 <pre><code class="language-yaml">duration_min_seconds: 60
@@ -731,20 +731,20 @@ basis: &quot;事件、关系、规则、伏笔和钩子负荷依据&quot;
 flexibility_rule: &quot;完整故事单元与有效钩子优先&quot;
 </code></pre>
 <p>阶段③只给范围和推荐值。阶段④结合用户目标、事件覆盖和真实断点锁定精确集数。若用户预设集数明显小于最低容量，报告必须删除或合并的内容、会失去的因果人物弧或回收、可行的短版范围、不可接受的魔改风险。若预设集数明显大于最高容量，报告可扩展的关系与规则行动，禁止用重复争吵、围观震惊、误会和空钩子注水。</p>
-<h2 id="2-20-向分集阶段交接">2.20 向分集阶段交接</h2>
+<h2 id="220-向分集阶段交接">2.20 向分集阶段交接</h2>
 <p>阶段④必须读取：<code>STORY_CANON_MANIFEST.json</code>、<code>02_STORY_BIBLE.md</code>、<code>ADAPTATION_BLUEPRINT.md</code>、<code>SERIES_CAPACITY_REPORT.md</code>、<code>HOOK_CANDIDATE_LEDGER.md</code>、<code>WORLDVIEW_VALUE_BIBLE.md</code>、全部事件、人物、规则、信息和伏笔账本。</p>
 <p>交接卡列出：锁定 IP 版本；全部必用事件与可压缩事件；每个大弧的入口、高潮、出口和债务；允许采用的叙事重排候选及六门审计结果；可用钩子候选和兑现事件；建议集数区间、默认时长与用户目标冲突；不可修改项与仍未解决的开放问题。</p>
 <p>阶段④若不使用推荐集数，应记录调整理由和受影响事件；若选择重排候选，应把呈现顺序写入分集计划，但不得修改来源时间线。</p>
-<h2 id="2-21-失败模式与架构审计">2.21 失败模式与架构审计</h2>
+<h2 id="221-失败模式与架构审计">2.21 失败模式与架构审计</h2>
 <p><strong>失败模式</strong>：按原著章节一章一集，忽略事件负荷；只写宏观概括，没有稳定事件 ID 和来源范围；把「核心梗」写成题材标签；价值观只有口号，没有对立观点、选择和代价；人物小传重复外貌性格，没有全剧行动功能；世界规则只有能力，没有限制、代价和失败后果；为了强钩子提前泄露来源依赖的核心谜底；把一句未说完的话当成钩子候选；用 <code>INFERENCE</code> 新增血缘、证据、能力来源或结局；精确锁死集数，逼阶段④机械切碎连续场景；用统一「打脸、震惊、身份揭露」模板覆盖所有题材。</p>
 <p><strong>架构审计</strong>逐弧回答：主角主动做了什么？对手为什么能造成有效阻力？哪个信息改变了策略？哪个关系选择让胜负有情感意义？付出了什么不能立即抹平的代价？种下的道具、身份或承诺在哪里回收？下一弧继承的是新局面还是同一争吵？重要赌注是否先建立后调用并至少产生一次真实后果？核心情感是否改变人物策略，而非只靠道具触摸和台词说明？每项压力的开始时间、触发条件、对象和后果强度是否与来源一致？</p>
 <p>存在无来源重大反转、前置条件缺失、状态互相冲突或三条以上长期伏笔无计划回收时，不得通过阶段③。</p>
-<h2 id="2-22-阶段③自检与锁定">2.22 阶段③自检与锁定</h2>
+<h2 id="222-阶段③自检与锁定">2.22 阶段③自检与锁定</h2>
 <p>逐项检查：全源覆盖、原始创意 DNA、类型受众合同、四层梗概一致、世界规则可行动、价值冲突由选择证明、因果完整、人物弧消费锁定 IP、信息边界、伏笔回收、改编忠实、重排安全、钩子有来源与兑现、容量有事件依据、阶段④可直接消费。</p>
 <p>十五项 <code>STORY_QUALITY_GATES</code>（全源覆盖、创意DNA、受众合同、梗概一致、规则可行动、价值由选择证明、因果完整、IP弧消费、信息边界、伏笔回收、改编忠实、重排安全、钩子来源与兑现、容量依据、下游可消费）全为 <code>PASS</code>、<code>failure_flags</code> 为空、推荐集数位于区间内、<code>exact_count_locked</code> 为 <code>false</code>、每个钩子候选拥有来源事件与兑现事件，才能锁定阶段③。</p>
 <p>只有设定没有行动后果、只有人物形容词没有选择、只有反转没有前置证据、用集数惯例代替容量诊断、或重排破坏因果和知识边界时必须返修。</p>
 <p>完成标准——阶段③通过前必须能够：用一句话和完整梗概讲清同一个故事，不互相矛盾；从任何重大结论追溯到 <code>EVT</code> 或来源范围；从任何人物弧追溯到选择、阻力、代价与状态变化；从任何世界规则追溯到限制、代价和实际影响的事件；从任何主题结论追溯到对立价值和人物选择；从任何钩子候选追溯到来源事件与兑现事件；解释建议集数区间来自哪些事件负荷，而非行业惯例；清楚区分来源事实、结构推断、连接补足、用户授权和开放问题；让阶段④在不重新发明故事的情况下完成全剧分集。</p>
-<h2 id="2-23-阶段③禁止越界">2.23 阶段③禁止越界</h2>
+<h2 id="223-阶段③禁止越界">2.23 阶段③禁止越界</h2>
 <p>不要提前决定精确集数、具体单集钩子、集尾断点、正式对白、资产、镜头或视频提示词。不要按原著章节机械换算集数，不要为增强爆点新增来源没有提供的身份、血缘、证据、能力来源、规则、重大胜负或结局，不要把未完结来源自动补完。</p>
 </article>
 </main>

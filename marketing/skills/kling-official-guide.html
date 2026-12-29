@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,13 +663,13 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#1-视频提示词-可灵-3-0-4-0-4-5-preview">1. 视频提示词（可灵 3.0 / 4.0 / 4.5 Preview）</a></li><li><a href="#2-图像提示词-kling-image-4-0">2. 图像提示词（Kling Image 4.0）</a></li><li><a href="#3-音频提示词-kling-audio-1-0">3. 音频提示词（Kling Audio 1.0）</a></li><li><a href="#参考资料库">参考资料库</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#1-视频提示词可灵-30--40--45-preview">1. 视频提示词（可灵 3.0 / 4.0 / 4.5 Preview）</a></li><li><a href="#2-图像提示词kling-image-40">2. 图像提示词（Kling Image 4.0）</a></li><li><a href="#3-音频提示词kling-audio-10">3. 音频提示词（Kling Audio 1.0）</a></li><li><a href="#参考资料库">参考资料库</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><blockquote>
 <p>Nomi 说明：中文创作时可同时参考本包内置的 <a class="ref-link ref-code-link" href="/skills/kling-official-guide/files/SKILL.zh-CN" data-ref-id="资料-1"><code>references/SKILL.zh-CN.md</code></a> 与 <a class="ref-link ref-code-link" href="/skills/kling-official-guide/files/zh/audio-prompting-and-modes" data-ref-id="资料-8"><code>references/zh/*.md</code></a> 原生中文参考表。时长、清晰度、HDR、音色与参考槽位上限以你在 Nomi 中所选可灵模型的参数为准。本包仅包含提示词方法论（不含 MCP / 账号鉴权 / 计费命令）。</p>
 </blockquote>
 <p>撰写或精修 <strong>可灵（Kling AI）</strong> 视频、图像与音频提示词时，按这份指南组织写法。</p>
-<h2 id="1-视频提示词-可灵-3-0-4-0-4-5-preview">1. 视频提示词（可灵 3.0 / 4.0 / 4.5 Preview）</h2>
+<h2 id="1-视频提示词可灵-30--40--45-preview">1. 视频提示词（可灵 3.0 / 4.0 / 4.5 Preview）</h2>
 <h3 id="动作优先的写作顺序">动作优先的写作顺序</h3>
 <ol>
 <li>明确画幅形态与时长意图。</li>
@@ -695,7 +696,7 @@ body.mp-lock { overflow: hidden; }
 <li>没要求画面出字就不要加字幕；有对白时把台词放进音频指令里，画面保持干净（提示词中可加 <code>no burned-in subtitles, clean frame</code>）。</li>
 <li>拍广告或讲解片时，每一拍只干一件事：抓人钩子、场景铺垫、卖点证据或收尾定格。绝不凭空编造产品功效、价格、奖项或认证。</li>
 </ul>
-<h2 id="2-图像提示词-kling-image-4-0">2. 图像提示词（Kling Image 4.0）</h2>
+<h2 id="2-图像提示词kling-image-40">2. 图像提示词（Kling Image 4.0）</h2>
 <ul>
 <li>严格保留用户指定的版式约束（例如画面左/右侧留出给后期叠字的干净安全区）。</li>
 <li>除非明确要求在图里生成文字，否则优先输出干净视觉并主动留白。</li>
@@ -703,7 +704,7 @@ body.mp-lock { overflow: hidden; }
 <li>做版本迭代时，锁死所有不变要素，每次只改<strong>一个主要维度</strong>。</li>
 <li>品牌名、Logo、人脸和产品结构属于不可变事实，必须原样保护。</li>
 </ul>
-<h2 id="3-音频提示词-kling-audio-1-0">3. 音频提示词（Kling Audio 1.0）</h2>
+<h2 id="3-音频提示词kling-audio-10">3. 音频提示词（Kling Audio 1.0）</h2>
 <ul>
 <li>把<strong>人声对白</strong>、<strong>动作音效（SFX）</strong>、<strong>环境底噪</strong>和<strong>背景音乐</strong>分开写清。</li>
 <li>参考音色按顺序绑定（<code>&lt;&lt;&lt;audio_1&gt;&gt;&gt;</code>、<code>&lt;&lt;&lt;audio_2&gt;&gt;&gt;</code> 等）。</li>
@@ -802,7 +803,7 @@ SOFTWARE.</code></pre></details>
         <div class="prose ref-pane-body" data-ref-body data-ref-current="资料-1"><blockquote>
 <p>本文整理自可灵官方 <code>klingai-tech/claude-plugin-cn</code>（MIT 许可），剥离了上游 MCP/OAuth/计费/脚本部分，仅保留提示词与分镜方法论。时长、分辨率、HDR、音色及参考槽位限制一律以 Nomi 中所选模型的参数为准。</p>
 </blockquote>
-<h2 id="ref-1-1-视频提示词-kling-3-0-4-0-4-5-preview">1. 视频提示词（Kling 3.0 / 4.0 / 4.5 Preview）</h2>
+<h2 id="ref-1-1-视频提示词kling-30--40--45-preview">1. 视频提示词（Kling 3.0 / 4.0 / 4.5 Preview）</h2>
 <h3 id="ref-1-动作优先的提示词顺序">动作优先的提示词顺序</h3>
 <ol>
 <li>画幅与时长意图。</li>
@@ -829,14 +830,14 @@ SOFTWARE.</code></pre></details>
 <li>未要求时不自动加字幕或叠加标题；对白放进声音说明，画面要求 <code>no burned-in subtitles, clean frame</code>。</li>
 <li>广告/解说每拍只承担一个信息任务：钩子、情境、证据或收尾；绝不编造功效、价格、奖项或认证。</li>
 </ul>
-<h2 id="ref-1-2-图像提示词-kling-image-4-0">2. 图像提示词（Kling Image 4.0）</h2>
+<h2 id="ref-1-2-图像提示词kling-image-40">2. 图像提示词（Kling Image 4.0）</h2>
 <ul>
 <li>保留用户指定的版式与留白要求（如左侧文案安全区）。</li>
 <li>未明确要求图中文字时，优先输出干净画面并预留负空间。</li>
 <li>多图参考时，逐一声明每张图的职责（身份、服装、产品结构、构图或风格）。</li>
 <li>做变体时锁定所有未要求修改的事实，每次只改一个主要维度。</li>
 </ul>
-<h2 id="ref-1-3-音频提示词-kling-audio-1-0">3. 音频提示词（Kling Audio 1.0）</h2>
+<h2 id="ref-1-3-音频提示词kling-audio-10">3. 音频提示词（Kling Audio 1.0）</h2>
 <ul>
 <li>区分<strong>对白/旁白</strong>、<strong>音效（SFX）</strong>、<strong>环境音</strong>与<strong>背景音乐</strong>。</li>
 <li>按顺序绑定参考音色（<code>&lt;&lt;&lt;audio_1&gt;&gt;&gt;</code>、<code>&lt;&lt;&lt;audio_2&gt;&gt;&gt;</code>…）。</li>

@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#画面外观-除非用户另有要求-默认固定">画面外观（除非用户另有要求，默认固定）</a></li><li><a href="#制作方法">制作方法</a></li><li><a href="#前两部片子踩过的坑-必须避开">前两部片子踩过的坑（必须避开）</a></li><li><a href="#用灰模预演驱动-ai-视频">用灰模预演驱动 AI 视频</a></li><li><a href="#运行与配套说明">运行与配套说明</a></li><li><a href="#参考资料索引">参考资料索引</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#画面外观除非用户另有要求默认固定">画面外观（除非用户另有要求，默认固定）</a></li><li><a href="#制作方法">制作方法</a></li><li><a href="#前两部片子踩过的坑必须避开">前两部片子踩过的坑（必须避开）</a></li><li><a href="#用灰模预演驱动-ai-视频">用灰模预演驱动 AI 视频</a></li><li><a href="#运行与配套说明">运行与配套说明</a></li><li><a href="#参考资料索引">参考资料索引</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>这里说的预演（Previs），是指用没有表情的灰模小人拍出的预演短片：人物不会演戏，全部情绪都靠机位、调度和剪辑来撑。在真正渲染整段视频之前，每一帧都要先当成静帧逐张核对。</p>
 <p>开始规划之前，先读这些参考文档：</p>
@@ -673,7 +674,7 @@ body.mp-lock { overflow: hidden; }
 <li><a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/previs/github-skills" data-ref-id="资料-29"><code>references/previs/github-skills.md</code></a>：整理自 GitHub 公开技能的实用方法（包围盒构图器、分镜卡连续性字段、AI 多镜头与串联规则）及出处。</li>
 </ul>
 <p>上游代码渲染引擎 <code>engine/cinematic</code> 未随本纯知识包分发（详见 <code>ATTRIBUTION.md</code>）。</p>
-<h2 id="画面外观-除非用户另有要求-默认固定">画面外观（除非用户另有要求，默认固定）</h2>
+<h2 id="画面外观除非用户另有要求默认固定">画面外观（除非用户另有要求，默认固定）</h2>
 <ul>
 <li><strong>Blender 灰模渲染。</strong> 哑光灰与米白材质、柔和棚拍光，无彩色环境干扰。</li>
 <li><strong>淡色只用来区分对象。</strong> 每个角色或核心道具最多配一种低饱和区分色，自发光只用白色或近白色。</li>
@@ -708,7 +709,7 @@ body.mp-lock { overflow: hidden; }
 <li><p><strong>交付参考包。</strong> 包含每张干净标注的主帧、标明各角色的示意标注图、每镜一图联系表、故事节拍联系表，以及记录逐帧机位数据的 <code>index.json</code>，方便后续直接送给视频模型作参考。</p>
 </li>
 </ol>
-<h2 id="前两部片子踩过的坑-必须避开">前两部片子踩过的坑（必须避开）</h2>
+<h2 id="前两部片子踩过的坑必须避开">前两部片子踩过的坑（必须避开）</h2>
 <ul>
 <li><strong>框人头，别只框道具。</strong> 中景到特写里，眼睛落在上三分线，画框绝不切在关节处。</li>
 <li><strong>过肩镜头的前景肩要收小。</strong> 占比控制在画宽的 20%–33%，成对正反打必须统一焦段与物距。</li>

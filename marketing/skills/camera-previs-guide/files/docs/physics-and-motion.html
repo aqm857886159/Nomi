@@ -151,7 +151,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p>Run <code>tools/motion.sh</code> for every template, <code>ONLY=SC06 tools/motion.sh</code> for the ids that start with SC06. The speed it uses is read in world time, so a slowed scene is judged correctly.</p>
 <p>Results: 47 of the first 54 templates were clean on the first run and all 54 on a later run (measured on the author&#39;s runs, not included). The Handoff run showed two false alarms from bounding boxes: a knee near the case in three frames, and a landing-roll slide that the parkour template also has. Run over all 137 ids, 11 templates carry notes (CAM35, CAM46, CAM48, ANG11, ANG12, ANG24, ANG32, FAM02, FAM04, STORY03, SHOW01): contacts or slides that are not proof of a visible fault (<a class="ref-link ref-code-link" href="/skills/camera-previs-guide/files/docs/known-limits" data-ref-id="资料-11"><code>docs/known-limits.md</code></a>).</p>
-<h3 id="the-check-39-s-own-bugs">The check&#39;s own bugs</h3>
+<h3 id="the-checks-own-bugs">The check&#39;s own bugs</h3>
 <p>Fix the check as well as the shot. Five bugs were found in the check itself:</p>
 <ol>
 <li>It measured &quot;on the floor&quot; against the path height. In a jump the path height is mid-air, so a bullet-time leap read as a 58 percent slide.</li>

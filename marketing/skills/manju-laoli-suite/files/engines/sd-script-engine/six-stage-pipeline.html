@@ -50,12 +50,12 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>精编自《灵境AI剧本改编 skill》（6阶段编剧链）</p>
 </blockquote>
 <p>本文件是 sd-script-engine 的主流程权威：六阶段的进入条件、产出物、门禁，两种制作模式，第⑤阶段正式剧本的完整写作规范，以及授权后的精修/重写。各阶段的专项细则路由到其余四份规则库。</p>
-<h2 id="一-六阶段总览">一、六阶段总览</h2>
+<h2 id="一六阶段总览">一、六阶段总览</h2>
 <pre><code class="language-text">①来源登记 → ② IP 与角色开发 → ③全剧开发圣经 → ④分集规划 → ⑤正式剧本 → ⑥五席圆桌审核
 → 用户决定〔接受，或 精修/重写（04F）→ ⑥〕
 </code></pre>
 <p>到用户接受全部剧本批次为止。禁止在本链内创建资产库、角色资产 ID、导演分镜、灯光剪辑方案、视频提示词、图片、音频或视频。</p>
-<h3 id="事实权威链-全链适用">事实权威链（全链适用）</h3>
+<h3 id="事实权威链全链适用">事实权威链（全链适用）</h3>
 <p><code>用户提供的小说事实 &gt; 锁定IP &gt; 锁定故事圣经 &gt; 锁定分集规划 &gt; 当前剧本 &gt; 圆桌意见</code></p>
 <p>区分 <code>FACT</code>、<code>INFERENCE</code>、<code>ASSUMPTION</code>、<code>USER_OVERRIDE</code> 和 <code>OPEN_ITEM</code>。市场套路、评审偏好或模型推断不得改写成小说事实。</p>
 <h3 id="阶段门禁与校验方式">阶段门禁与校验方式</h3>
@@ -125,8 +125,8 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>本文件第⑦节</td>
 </tr>
 </tbody></table>
-<h2 id="二-两种制作模式">二、两种制作模式</h2>
-<h3 id="a-逐步确认-stepwise">A. 逐步确认（STEPWISE）</h3>
+<h2 id="二两种制作模式">二、两种制作模式</h2>
+<h3 id="a-逐步确认stepwise">A. 逐步确认（STEPWISE）</h3>
 <p>每次只完成一个未锁定阶段：</p>
 <ol>
 <li>检查来源和上游版本。</li>
@@ -136,7 +136,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>置为 <code>AWAITING_CONFIRMATION</code> 并停止。</li>
 </ol>
 <p>用户确认后才锁定并继续。阶段④开始前另行执行分集选择门；阶段⑤按连续批次生产，每批完成后必须进入⑥。</p>
-<h3 id="b-完整执行-fullscriptpipeline">B. 完整执行（FULL_SCRIPT_PIPELINE）</h3>
+<h3 id="b-完整执行full_script_pipeline">B. 完整执行（FULL_SCRIPT_PIPELINE）</h3>
 <p>自动执行阶段②—⑤，但仍遵守所有锁定门：</p>
 <ul>
 <li>阶段②—③校验清单失败立即停止。</li>
@@ -145,27 +145,27 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>长剧仍按连续批次写作，不能依赖聊天窗口维持状态。</li>
 <li>每批⑥结束后无条件暂停；完整执行不代表可以替用户决定是否修改。</li>
 </ul>
-<h2 id="三-阶段①来源登记-摘要">三、阶段①来源登记（摘要）</h2>
+<h2 id="三阶段①来源登记摘要">三、阶段①来源登记（摘要）</h2>
 <p>进入条件：用户已提供全部材料，模式已选定。</p>
 <p>核心动作：建立 <code>SOURCE_MANIFEST.json</code>（每块记录 <code>source_id</code>、标识、章节起止、范围、内容哈希、读取/提取/合并状态）；自动识别材料类型（完整小说/节选/大纲/已有剧本/续接项目）；长篇按自然章节边界分块做 P1/P2 事实提取；同时启动全篇角色证据扫描。</p>
 <p>产出：<code>00_source/SOURCE_MANIFEST.json</code>、<code>PROJECT_MANIFEST.md</code>、<code>SCRIPT_PIPELINE_STATE.json</code> 初始化。</p>
 <p>门禁：全部已提供来源完成登记与哈希、别名和时间状态冲突已处理、<code>unresolved_ranges</code> 为空。细则见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/source-registration" data-ref-id="资料-64">source-registration.md</a>。</p>
-<h2 id="四-阶段②-ip-与角色开发-与-阶段③全剧开发圣经-摘要">四、阶段② IP 与角色开发 与 阶段③全剧开发圣经（摘要）</h2>
+<h2 id="四阶段②-ip-与角色开发-与-阶段③全剧开发圣经摘要">四、阶段② IP 与角色开发 与 阶段③全剧开发圣经（摘要）</h2>
 <ul>
 <li>② IP 与角色开发：从来源提炼角色 IP（S/A/B/C 层级、灵魂引擎、观众喜爱路径、五类记忆点、关系专属性、表演声音、视觉身份、成长地图、类型适配），交付 <code>01_ip/</code> 六件套（<code>01_IP_BIBLE.md</code>、<code>IP_CANON_MANIFEST.json</code>、<code>VISUAL_IDENTITY_BIBLE.md</code>、<code>STYLE_PROFILE.md</code>、<code>IP_PRESENTATION_PACKAGE.md</code>、<code>HANDOFF_CARD.md</code>）。门禁：IP 十二项质量门全 PASS。</li>
 <li>③全剧开发圣经：三遍通读（观众/事实/改编）+ P1/P2/P3 流程，建立创意 DNA、类型受众合同、四层梗概、世界观价值合同、人物故事小传、大弧架构、七类改编蓝图、钩子候选池与容量诊断，交付 <code>02_story/</code> 十件套。门禁：故事十五项质量门全 PASS；<code>exact_count_locked</code> 必须为 <code>false</code>。<strong>★ 另必须附《世界锚卡》与《人物锚卡》</strong>（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/story-bible-and-ip" data-ref-id="资料-65"><code>story-bible-and-ip.md</code></a> §1.11）——<strong>世界锚卡＝年份/地域/技术时代 + 禁用元素清单 + 必现元素清单；人物锚卡＝年龄段 + 身高体型 + 身份外观三件套（职业标识物/服装形制/气质体态）+ 反漂移清单</strong>。二者抄进 <code>HANDOFF_CARD.md</code> 禁改项随稿传下游；<strong>缺任一张 = 阶段③ 未完成</strong>（由来：粉丝实测「2035 年南京出片成 80 年代破街烂车、外卖员出成协警、年龄与身材比例卡不到」）。</li>
 </ul>
 <p>完整规范见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/story-bible-and-ip" data-ref-id="资料-65">story-bible-and-ip.md</a>。</p>
-<h2 id="五-阶段④分集规划-摘要">五、阶段④分集规划（摘要）</h2>
+<h2 id="五阶段④分集规划摘要">五、阶段④分集规划（摘要）</h2>
 <p>进入条件：①—③已锁定，分集选择门已过（<code>SMART_RECOMMENDED</code> / <code>USER_DEFINED</code>）。</p>
 <p>核心动作：九遍策划流程——锁定精确集数、标注事件归属与可压缩性、建立开篇爬坡与大弧、建立完整单集故事单元、观众理解契约、局部兑现与追看契约、情绪与 IP 编排、边界连续性防重复、三种观众终审。</p>
 <p>产出：<code>03_episodes/</code> 六件套（<code>03_EPISODE_PLAN.md</code>、<code>EPISODE_PLAN_MANIFEST.json</code>、<code>VIEWER_RETENTION_MAP.md</code>、<code>EVENT_COVERAGE.md</code>、<code>HOOK_PAYOFF_LEDGER.md</code>、<code>HANDOFF_CARD.md</code>）。</p>
 <p>门禁：每个事件唯一主归属；每集理解/行动/兑现/追看/情绪/连续性/IP 字段完整；钩子种下集与兑现集一致；不存在连续三集同一冲突公式；全部质量门 PASS。细则见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/episode-planning" data-ref-id="资料-59">episode-planning.md</a>。</p>
-<h2 id="六-阶段⑤正式剧本-原作忠实剧本主编">六、阶段⑤正式剧本：原作忠实剧本主编</h2>
+<h2 id="六阶段⑤正式剧本原作忠实剧本主编">六、阶段⑤正式剧本：原作忠实剧本主编</h2>
 <blockquote>
 <p>本节为第⑤阶段的完整写作规范。台词规则与总控「台词七维诊断」<strong>配合使用</strong>：总控七维为准绳，本节规则补充剧本层执行口径，二者冲突时以总控裁定为准。</p>
 </blockquote>
-<h3 id="6-1-核心结果">6.1 核心结果</h3>
+<h3 id="61-核心结果">6.1 核心结果</h3>
 <p>把小说内容「剧本化升级」，不是脱离小说重新编故事。正式剧本必须同时满足：</p>
 <ol>
 <li>原作主线、人物动机、关键关系、世界规则、关键因果、趣味看点和关键台词功能不丢。</li>
@@ -175,12 +175,12 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>长剧可分批、分集交付，但批次边界不能改变全剧方向、人物状态、时间线、伏笔或钩子债务。</li>
 <li>每集同时满足连续观看与单集观看：首场前 10 秒有来源支持的爆点、最小处境、行动问题和 <code>WHY_NOW</code>，上一集最后变化直接触发下一集第一动作。</li>
 </ol>
-<h3 id="6-2-门禁与输入">6.2 门禁与输入</h3>
+<h3 id="62-门禁与输入">6.2 门禁与输入</h3>
 <p>只消费已锁定并通过校验的阶段①—④：<code>PROJECT_PROFILE</code>、<code>01_IP_BIBLE</code>、<code>IP_CANON_MANIFEST.json</code>、<code>IP_ARC_BINDINGS</code>、<code>02_STORY_BIBLE</code>、<code>STORY_CANON_MANIFEST.json</code>、<code>03_EPISODE_PLAN</code>、<code>EPISODE_PLAN_MANIFEST.json</code>。</p>
 <p>若上游版本、人物 ID、事件 ID、集数或钩子账本不一致，立即停止并输出 <code>BLOCKED_REPORT</code>。不得凭记忆补齐冲突版本。</p>
 <p>每集必须完整消费 <code>episode_thesis</code>、<code>one_sentence_recall</code>、<code>story_unit</code>、<code>comprehension_contract</code>、<code>retention_contract</code>、<code>emotion_curve</code>、<code>timeline</code>、<code>ip_dramatization</code>、<code>primary_events</code>、<code>callbacks</code> 和 <code>source_trace</code>，不能只读取集标题或一句摘要。</p>
 <p><code>STEPWISE</code> 只写用户确认的集数或批次。<code>FULL_SCRIPT_PIPELINE</code> 同样一次只完成一个连续批次；本批校验通过后输出交接包并停止，由总控单独发起圆桌评审。任何模式都不得绕过审核后的用户质量选择继续写下一批。</p>
-<h3 id="6-3-来源权威链与退回规则">6.3 来源权威链与退回规则</h3>
+<h3 id="63-来源权威链与退回规则">6.3 来源权威链与退回规则</h3>
 <p>事实权威从高到低：<code>小说原文 → 故事圣经 → 分集卡 → 正式剧本</code>。</p>
 <p>阶段⑤每写一集都必须重新读取该集 <code>source_trace</code> 对应的小说原文、关键台词原文和必要前后文，不能只看摘要继续扩写。</p>
 <p>若要改变以下任一内容，退回阶段④修订并重新锁定，不得在剧本里静默修改：</p>
@@ -203,7 +203,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><code>CONNECTIVE_INFERENCE</code>：补充不改变主线事实的入场、移动、反应、职业流程和连接对白。</li>
 </ul>
 <p>禁止新增或替换原作的关键身份、能力、秘密、证据、规则、关系、责任、胜负、谜底和结局；禁止用流行套路覆盖原作人物；禁止把「可能、以后、条件成立」擅自写成「已经、现在、必然」。<code>MUST_KEEP</code> 与本集 <code>primary_events</code> 不得标记 <code>DELETE_REDUNDANT</code>。任何删减都要证明因果链、人物动机、伏笔回收、关系变化和后续理解没有断裂。四级比对、删减影响审计与关键台词保护的完整规范见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/source-registration" data-ref-id="资料-64">source-registration.md</a> 第三、四节。</p>
-<h3 id="6-4-主笔标准-head-writer-standard">6.4 主笔标准（head-writer-standard）</h3>
+<h3 id="64-主笔标准head-writer-standard">6.4 主笔标准（head-writer-standard）</h3>
 <p>短剧主编对「项目能否持续兑现受众承诺并被生产执行」负责，不只是修改几句台词。</p>
 <p><strong>立项与受众承诺</strong>：把题材标签改写成可检验的受众承诺；判断一句话卖点是否包含人物、异常处境、行动目标和失败代价；明确创新点改变的是冲突机制还是人物选择；设定开篇证明、阶段兑现和最终情感回收，保证前期卖点与结局不是两部作品。</p>
 <p><strong>编剧室与长剧分批管理</strong>：主编向编剧室提供已锁定的 IP、故事圣经、事件覆盖、分集卡、人物声音和版本号；每位编剧只在获分配集数内创作。交稿时必须附：本集承诺、来源事件、状态变化、钩子兑现、疑问项和改动影响。主编统一：人物称呼、语气、秘密和知识边界；道具归属、伤势、服装、地点和时间连续性；同一伏笔的种下、提醒和回收措辞；大弧节奏、商业节点与情感主线；场次格式、时长估算和版本命名。发生上游改动时先标记受影响剧本为 <code>STALE</code>，列出受影响集数，不允许口头改完后继续沿用旧清单。</p>
@@ -219,7 +219,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ol>
 <p><strong>判定标准</strong>：<code>PASS</code>（七轮全过，可锁定）/ <code>REVISE</code>（列出精确修改项后复审）/ <code>REWRITE</code>（核心目标不清、因果断裂、人物失真、主事件被删、钩子无兑现或新增无来源重大设定；不能靠润色通过）。</p>
 <p><strong>主编不可做的事</strong>：不能用流行套路覆盖原作人物，不能把更高权力或更多财富当作唯一升级，不能把重复羞辱当冲突，不能为制造卡点拖延已经承诺的答案，也不能在剧本锁定后不登记版本就要求下游继续生产。</p>
-<h3 id="6-5-全剧先行-seriesscriptstrategy">6.5 全剧先行：SERIES_SCRIPT_STRATEGY</h3>
+<h3 id="65-全剧先行series_script_strategy">6.5 全剧先行：SERIES_SCRIPT_STRATEGY</h3>
 <p>第一集开写前先创建 <code>04_scripts/SERIES_SCRIPT_STRATEGY.md</code>（写作宪法），锁定：</p>
 <ul>
 <li>原始创意、题材机制、受众承诺和全剧一句话行动线。</li>
@@ -315,7 +315,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>⚠️ <strong>与上游禁令配套（不放松，只补下限）</strong>：本条<strong>不放松</strong>任何既有禁令——<code>FORBIDDEN_CHANGE</code>「把对手降智以便主角赢」、禁用捷径「反派为送爽点公开自毁」照旧生效。<strong>它补的是&quot;反派强度的下限&quot;，不是&quot;打赢的上限&quot;</strong>。<strong>敌强 → 我方智取 → 才叫爽；敌弱 → 随手碾死 → 叫注水。</strong></p>
 <p>⚠️ <strong>与公式去重联动</strong>：<strong>反派强度不升级，是公式重复的根本原因</strong>（同一个弱对手换个名字再来一遍）——本条与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/episode-planning" data-ref-id="资料-59"><code>episode-planning.md</code></a> §5.8 的公式族配额、阶段升级义务<strong>必须同时达标</strong>。</p>
 <p>⚠️ <strong>主角受挫配额（配套）</strong>：全剧前 1/3 段，主角<strong>必须至少经历 2 次真实失败或重大受挫</strong>（失去盟友 / 失去资源 / 判断失误造成损失），且<strong>每次失败都改变下一步策略</strong>。⛔ 全程零挫折的&quot;顺风顺水&quot;不成立——<strong>没有低谷的高潮是廉价的</strong>。</p>
-<h3 id="6-6-场次因果-观众理解与跨批连续性-scene-causality-and-audience">6.6 场次因果、观众理解与跨批连续性（scene-causality-and-audience）</h3>
+<h3 id="66-场次因果观众理解与跨批连续性scene-causality-and-audience">6.6 场次因果、观众理解与跨批连续性（scene-causality-and-audience）</h3>
 <p><strong>完整剧本的最小单位</strong>：每一场必须有人带着具体目标进入，并因对手、规则、环境或关系对象的反应而改变做法。有效场次至少形成：</p>
 <p><code>目标 → 首次策略 → 主动反制 → 转折/新信息 → 决定或代价 → 状态变化</code></p>
 <p>场次结束时至少改变一项：目标、关系、信息、资源或危险。没有变化的场次是说明、重复或气氛，应与行动场合并或删除。</p>
@@ -349,7 +349,7 @@ duration_seconds: 32
 <p><strong>跨集与跨批连续性</strong>：<code>CONTINUITY_LEDGER.json</code> 至少维护 <code>characters</code>（位置、身体、情绪、目标、已知、误解、秘密和承诺）、<code>relationships</code>、<code>props</code>、<code>timeline</code>、<code>hooks</code>、<code>foreshadowing</code>、<code>batches</code>（每批入口、变化、出口和下一批第一动作）。每批开始先验证 <code>上一批出口状态 = 本批入口状态</code>，不一致时标记 <code>CROSS_BATCH_STATE_DRIFT</code>；本批所需关键状态只存在于聊天记忆时标记 <code>BATCH_CONTEXT_GAP</code>。</p>
 <p><strong>逐集四级审稿</strong>（每集锁定前按顺序问）：小说对故事圣经（是否遗漏动机、条件、代价、关键关系；顺序与知识是否准确）→ 故事圣经对分集卡（主事件分配、局部兑现和钩子是否自然产生）→ 分集卡对正式剧本（主要讲的仍是锁定事件吗；复述、回报、承接是否一致）→ 正式剧本自身（不看元数据是否完整流畅可表演）。任一级失败，先修复最早出错的层级。</p>
 <p><strong>批次和全剧审核</strong>：每批结束连读「上一批末集 + 本批全部集 + 下一批分集卡首集」。全剧完成后按顺序去元数据连读、抽查 <code>MUST_KEEP</code> 和主事件唯一落点、检查主钩子支付、检查断裂或复位、检查每三集差异、检查结局兑现开篇承诺。只有逐集、批次、全剧三层均为 <code>PASS</code> 才能交给资产阶段。</p>
-<h3 id="6-7-专业剧本模板-双层交付-professional-script-template">6.7 专业剧本模板：双层交付（professional-script-template）</h3>
+<h3 id="67-专业剧本模板双层交付professional-script-template">6.7 专业剧本模板：双层交付（professional-script-template）</h3>
 <p>正式交付分成「干净剧本层」和「主编审稿层」。下游首先读取干净剧本；来源、因果、质量门和版本证据只进入审稿文件。</p>
 <p><strong>A. 干净正式剧本</strong>：<code>04_scripts/EP###_SCRIPT.md</code></p>
 <pre><code class="language-markdown"># 第001集｜工作标题
@@ -384,7 +384,7 @@ duration_seconds: 32
 ▲ 她还没抽出车票，门外响起周叔的声音。
 </code></pre>
 <p>正文允许：可见动作、空间关系、人物反应和可表演的停顿；人物台词及简短必要的表演提示；<code>【音效】</code>、<code>【屏显】</code>、<code>（O.S.）</code>、<code>（VO）</code> 和极少量无法视觉化的旁白；地点、时间、人物状态发生真实变化时换场。</p>
-<h4 id="台词行格式规范-防解析歧义-粉丝实测反馈并入">台词行格式规范（防解析歧义 · 粉丝实测反馈并入）</h4>
+<h4 id="台词行格式规范防解析歧义--粉丝实测反馈并入">台词行格式规范（防解析歧义 · 粉丝实测反馈并入）</h4>
 <blockquote>
 <p>📌 <strong>来源</strong>：粉丝「森林」实测反馈——「剧本里写 <code>人物：XXX XXX</code> 会被它错认为是一个叫&quot;人物&quot;的人说出来的台词。不如 <code>XX VO</code> 或者 <code>XX OS</code> 也会被认为是人物。」</p>
 </blockquote>
@@ -473,7 +473,7 @@ duration_seconds: 32
 </code></pre>
 <p>顶层全剧质量门：<code>complete_episode_coverage</code>、<code>source_mainline_fidelity</code>、<code>cross_episode_continuity</code>、<code>cross_batch_continuity</code>、<code>hook_payoff_integrity</code>、<code>source_dialogue_coverage</code>、<code>clean_script_separation</code>、<code>standalone_episode_coverage</code>、<code>opening_transition_integrity</code>、<code>full_series_readthrough</code> 全部 <code>PASS</code>。</p>
 <p>任一失败标记非空、审稿不是 <code>PASS</code>、集数覆盖不完整或批次状态不是 <code>COMPLETE</code>，阶段⑤不得锁定。</p>
-<h3 id="6-8-台词与人物表达-dialogue-and-character">6.8 台词与人物表达（dialogue-and-character）</h3>
+<h3 id="68-台词与人物表达dialogue-and-character">6.8 台词与人物表达（dialogue-and-character）</h3>
 <blockquote>
 <p>与总控台词七维诊断配合使用：七维诊断负责台词质量的最终裁定维度，本节负责剧本层的改写操作与账本管理。<strong>★ 写台词之前先过 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/dialogue-naturalization" data-ref-id="资料-58"><code>dialogue-naturalization.md</code></a>（台词拟人化引擎 · 台词语感唯一权威）：它给的是「怎么写」（称呼 / 书面→口语对照 / 撒碎屑四法 / 机械化认症表），七维给的是「哪里不对」——只上七维＝只体检不治病。</strong></p>
 </blockquote>
@@ -490,7 +490,7 @@ duration_seconds: 32
 <p><strong>连续性</strong>：检查人物在当前场次知道什么、误以为什么、想隐藏什么；台词不得提前泄露角色未知信息；闪回、OS 和旁白也不能绕过知识边界替作者补漏洞。重要界面、文件、标题、审批、伤势或道具状态首次出现时，必须由前一动作建立；否则标记 <code>UNESTABLISHED_ACTION_STATE</code>。分批写作时先读取上一批末集正文和连续性账本；关键台词账本必须跨批共用，不能每批重新编号。</p>
 <p><strong>连续性检查</strong>：逐场核对人物&quot;知道什么／误以为什么／想隐藏什么／身体与情绪状态&quot;，台词与闪回、OS、旁白都不得提前泄露角色未知信息。重要界面、文件、标题、审批、伤势或道具状态<strong>首次出现时，必须由前一动作建立，或在当前动作中明确生成</strong>（不能为表现人物&quot;删除噱头&quot;而突然出现一个此前无人创建、且与当前事实矛盾的直播标题）；观众必须自行脑补关键状态何时产生的，标记 <code>UNESTABLISHED_ACTION_STATE</code>。分批写作时先读上一批末集正文与连续性账本，人物声音、称呼、秘密、知识、承诺、关系位置不得在批次边界复位；关键台词账本跨批共用，禁止每批重新编号和分配 <code>PRIMARY_USE</code>。</p>
 <p><strong>逐句删除测试</strong>：删除一句后，如果人物关系、行动、信息、情绪或节奏完全不变，这句通常应删或合并。保留沉默时也要说明沉默改变了什么。最后把台词换成最直白的同义句复述一次：若原句和直白句的事实条件不同，说明修辞已经改写事实；若直白句根本写不出来，说明语义尚未成立。</p>
-<h3 id="6-9-逐集十道主编工序">6.9 逐集十道主编工序</h3>
+<h3 id="69-逐集十道主编工序">6.9 逐集十道主编工序</h3>
 <ol>
 <li><strong>锁定与原文回读</strong>：复制本集锁定分集承诺，定位全部 <code>primary_events</code>、<code>callbacks</code>、<code>source_trace</code> 和来源关键台词；回读人物进入本集前的状态与下一集兑现要求。</li>
 <li><strong>建立四级比对卡</strong>：<code>小说原文事实 → 故事圣经事件 → 分集卡承诺 → 剧本场次</code> 逐项比对，记录来源、功能、改编动作、落入场次和保留结果。任何一级意思不一致先修复，不能用「更有戏」解释跑偏。</li>
@@ -503,31 +503,31 @@ duration_seconds: 32
 <li><strong>开场、节奏、兑现与钩子改写</strong>：先执行 <code>STANDALONE_EPISODE_TEST</code>、<code>LAST_FRAME_FIRST_ACTION_TEST</code> 和 <code>FLASHBACK_ANCHOR_TEST</code>，再核对进入速度、信息释放、冲突升级、策略变化、情绪回报、局部兑现、桌读时长和主钩子。允许 1–3 秒动作或短句重叠帮助独立观看，但不得用完整「上集回顾」代替戏剧开场。快节奏不是切碎内容；删减重复，不删因果、反应和必要表演。</li>
 <li><strong>七轮审稿并锁稿</strong>：依次审查来源保真、故事因果、人物关系、台词表演、连续性、时长成本、去元数据观众通读。任何一轮为 <code>REVISE</code> 或 <code>REWRITE</code>，先改正文再复审。</li>
 </ol>
-<h3 id="6-10-长剧分批生产合同">6.10 长剧分批生产合同</h3>
+<h3 id="610-长剧分批生产合同">6.10 长剧分批生产合同</h3>
 <p>批次不能跳着写，除非用户明确指定且所有前置状态已建立。每批开始前必须读取：全部锁定分集卡和全剧策略；本批所有来源原文及前后必要段落；上一批最后一集完整剧本（不只读摘要）；<code>CONTINUITY_LEDGER.json</code>、<code>SOURCE_DIALOGUE_LEDGER.md</code> 和钩子兑现账本；本批入口人物、关系、知识、伤势、服装、道具、时间、地点、秘密、伏笔和未付钩子状态。</p>
 <p>每批结束必须写入：<code>batch_id</code>、集数范围、输入版本和状态；本批入口状态、已发生变化、出口状态和下一批第一动作；新增/改变的人物知识、关系、伤势、道具、时间和伏笔状态；本批已兑现、部分兑现、延续和新增钩子；相邻集连读结论、四级比对结论、未解决项和禁止下一批擅改项。</p>
 <p>阶段⑤基础校验通过后，只生成 <code>READY_FOR_04R</code> 交接状态并停止，由总控单独发起评审。评审等级不自动驱动返修，只有用户明确选择修改后，精修/重写才可产生新版本。</p>
-<h3 id="6-11-阶段⑤自检">6.11 阶段⑤自检</h3>
+<h3 id="611-阶段⑤自检">6.11 阶段⑤自检</h3>
 <p><strong>逐集检查</strong>：四级比对全部成立；本集 <code>STORY_UNIT</code> 完整；关键台词落点、IP 表演、人物声音和关系变化有正文证据；场次因果连续；桌读时长适合目标时长；集尾先兑现后钩住；主钩子与 <code>next_episode_first_action</code> 形成明确下集承接；首场前 10 秒同时具备爆点、最小人物处境、行动问题和 <code>WHY_NOW</code>；上一集最后变化由本集第一动作直接承接，没有状态重置；闪回有可见进入与返回锚点。</p>
 <p><strong>每批检查</strong>：批内逐集连读连续；上一批出口状态等于本批入口状态；钩子按账本支付；关键台词没有跨批无意义复读；本批四级比对、批次质量门和失败标记均通过。</p>
 <p><strong>全剧终审</strong>：全部计划集数完成且顺序覆盖；主线、人物弧、关系弧、情绪弧、伏笔和结局与上游一致；没有失踪事件、重复功能集、机械冲突公式、未付钩子或角色声音漂移；任取连续三集均能说清每集主要事件、观众所得和下一集追看原因。</p>
 <p>只有逐集、逐批和全剧三层都通过，且全部批次圆桌评审达到 <code>S/A</code>，<code>locked_episode_ids</code> 才能覆盖全部计划集数，<code>batch_status</code> 才能写 <code>COMPLETE</code>。</p>
-<h3 id="6-12-阻断性失败标记">6.12 阻断性失败标记</h3>
+<h3 id="612-阻断性失败标记">6.12 阻断性失败标记</h3>
 <p>出现任一未解决标记不得锁稿：</p>
 <p><code>SUMMARY_NOT_SCRIPT</code>、<code>BEAT_LIST_FRAGMENTATION</code>、<code>SCENE_CAUSAL_GAP</code>、<code>PASSIVE_PROTAGONIST</code>、<code>GENERIC_IP_PERFORMANCE</code>、<code>VOICE_HOMOGENIZATION</code>、<code>DIALOGUE_AS_EXPOSITION</code>、<code>SOURCE_KEY_LINE_LOSS</code>、<code>EMOTION_WITHOUT_ACTION</code>、<code>LOCAL_PAYOFF_MISSING</code>、<code>HOOK_DEBT_BROKEN</code>、<code>MECHANICAL_FAST_PACING</code>、<code>UNSOURCED_CORE_CHANGE</code>、<code>MAINLINE_DRIFT</code>、<code>UNAUTHORIZED_PLOT_INVENTION</code>、<code>DELETION_CAUSAL_BREAK</code>、<code>SOURCE_MOTIVATION_DRIFT</code>、<code>TROPE_REPLACEMENT</code>、<code>CONNECTIVE_MATERIAL_OVERREACH</code>、<code>CROSS_BATCH_STATE_DRIFT</code>、<code>BATCH_CONTEXT_GAP</code>、<code>STANDALONE_CONTEXT_GAP</code>、<code>EPISODE_OPENING_DEPENDENCY</code>、<code>ADJACENT_EPISODE_BRIDGE_BREAK</code>、<code>FLASHBACK_TIME_ANCHOR_MISSING</code>。</p>
 <p>反碎片化完整标记清单见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/roundtable-review" data-ref-id="资料-61">roundtable-review.md</a> 第 6.5 节；标记只能通过修改正文和账本消除，不能手工清空数组。</p>
-<h3 id="6-13-交付边界">6.13 交付边界</h3>
+<h3 id="613-交付边界">6.13 交付边界</h3>
 <p>每批 <code>HANDOFF_CARD.md</code> 只声明 <code>READY_FOR_04R</code>，不是最终通过。本阶段不创建正式资产 ID、导演镜头、灯光方案、剪辑节奏表或视频提示词。不得用镜头、音乐、特效或后续阶段掩盖剧本中的因果断裂、人物失真和来源偏移。</p>
-<h2 id="七-阶段⑥五席圆桌审核-摘要">七、阶段⑥五席圆桌审核（摘要）</h2>
+<h2 id="七阶段⑥五席圆桌审核摘要">七、阶段⑥五席圆桌审核（摘要）</h2>
 <p>进入条件：本批⑤基础校验通过，<code>READY_FOR_04R</code> 交接包就绪。</p>
 <p>核心动作：五席（两名主编 + 三类观众，全部标注 <code>AI_ROLE_SIMULATION</code>）先独立审读，再八步评审——冻结输入快照、独立审读、硬门检查、证据合并、圆桌讨论、计算综合分与等级（<code>S/A/B/NOT_READY</code>）、形成返修任务、更新评审账本。</p>
 <p>产出：<code>04_roundtable/BATCH-###/</code> 十二件套 + 全剧 <code>SERIES_REVIEW_LEDGER.json</code>。</p>
 <p>门禁：六项硬门全过才可评 S/A；任何等级统一 <code>decision: AWAITING_USER_DECISION</code>，等待用户选择 <code>PROCEED_CURRENT</code> 或 <code>REFINE_OR_REWRITE</code>。完整规范见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/roundtable-review" data-ref-id="资料-61">roundtable-review.md</a>。</p>
-<h2 id="八-授权后精修或重写-04f">八、授权后精修或重写（04F）</h2>
+<h2 id="八授权后精修或重写04f">八、授权后精修或重写（04F）</h2>
 <blockquote>
 <p>只有用户在⑥后明确选择 <code>REFINE_OR_REWRITE</code> 记录后才能运行。没有用户选择时保持 <code>AWAITING_USER_DECISION</code>，不得读取返修清单后自行改稿。</p>
 </blockquote>
-<h3 id="8-1-核心结果与质量目标">8.1 核心结果与质量目标</h3>
+<h3 id="81-核心结果与质量目标">8.1 核心结果与质量目标</h3>
 <p>作为独立的二次主编、剧本医生和必要时的重写团队，重新理解原作与全部锁定上游，再处理圆桌发现的问题。简单问题局部精修，复杂问题可以整集或跨集重写；每次用户授权只产生一个正式修改版本，随后停止并提交新一轮审核。</p>
 <p>质量目标固定为：</p>
 <ul>
@@ -535,13 +535,13 @@ duration_seconds: 32
 <li><code>MINIMUM_PASS_GRADE: A</code></li>
 </ul>
 <p>目标不等于保证。不得为了追分魔改小说、堆打脸、伪造爽点或要求评审抬分。</p>
-<h3 id="8-2-一次授权的边界">8.2 一次授权的边界</h3>
+<h3 id="82-一次授权的边界">8.2 一次授权的边界</h3>
 <p>每次授权只允许：1. 冻结一个旧剧本快照；2. 生成一个新正式剧本版本；3. 提交一次下一轮评审。R2 结束后不自动再次修改。用户若再次选择修改，创建新的修改周期和快照。</p>
-<h3 id="8-3-输入门禁">8.3 输入门禁</h3>
+<h3 id="83-输入门禁">8.3 输入门禁</h3>
 <p>必须同时取得：用户提供的全部原小说或当前完整来源范围及 <code>SOURCE_MANIFEST</code>；锁定 <code>IP_CANON_MANIFEST.json</code>、正式 IP 设定和角色声音规则；锁定 <code>STORY_CANON_MANIFEST.json</code>；锁定 <code>EPISODE_PLAN_MANIFEST.json</code>、本批前后集分集卡和钩子兑现账本；当前干净剧本、<code>SCRIPT_SET_MANIFEST.json</code>、来源改编地图、关键台词账本和连续性账本；当前轮 <code>BATCH_REVIEW_MANIFEST.json</code>、五席意见、圆桌报告和 <code>REVISION_BRIEF.md</code>；用户选择记录（动作必须为 <code>REFINE_OR_REWRITE</code>）。</p>
 <p>缺少原小说、锁定上游、当前剧本或用户授权时输出 <code>BLOCKED_REPORT</code>，不得只凭评审意见改写。</p>
 <p>权威顺序严格遵守：<code>原小说事实 &gt; 锁定IP &gt; 锁定故事圣经 &gt; 锁定分集规划 &gt; 当前剧本 &gt; 圆桌修改意见</code>。圆桌意见是诊断，不是新的故事真值。若意见与原作或锁定上游冲突，记录 <code>REJECTED_REVIEW_ITEM_WITH_REASON</code>，不得按错误建议改稿。固定阅读顺序为 <code>SOURCE → IP → STORY → EPISODE_PLAN → CURRENT_SCRIPT → REVIEW_LAST</code>（完整契约见 <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/roundtable-review" data-ref-id="资料-61">roundtable-review.md</a> 第 6.8 节全上下文深读契约）。</p>
-<h3 id="8-4-八步精修-重写">8.4 八步精修/重写</h3>
+<h3 id="84-八步精修重写">8.4 八步精修/重写</h3>
 <ol>
 <li><strong>冻结输入</strong>：记录旧剧本版本、文件哈希、评审版本、批次、集数、修改周期、用户选择、全部上游版本和来源范围。旧剧本与 R1 意见不得覆盖。</li>
 <li><strong>深读原作和全部上游</strong>：先读原小说，再读 IP、故事圣经、分集规划和当前剧本，最后读圆桌意见。生成 <code>SOURCE_READING_MAP.md</code> 和 <code>UPSTREAM_COMPREHENSION_BRIEF.md</code>。理解简报必须证明已掌握本批的来源事件、全剧功能、人物选择、IP 行为锚点、语言规则、批次入口与出口、局部兑现、钩子债务、相邻集状态和不可改变事实。</li>
@@ -558,7 +558,7 @@ duration_seconds: 32
 <li><strong>做全链回归</strong>：重新执行原小说事实与关键台词比对、IP 性格行为声音关系回归、故事圣经事件因果与知识边界回归、分集命题局部结果钩子和下一集第一动作回归、单集盲看相邻集连读跨批状态和时间回归、圆桌问题逐项验收、未修改场景防退化检查。十二项回归门（<code>source_regression</code>、<code>ip_regression</code>、<code>story_regression</code>、<code>episode_plan_regression</code>、<code>key_dialogue_regression</code>、<code>scene_causality_regression</code>、<code>standalone_regression</code>、<code>adjacent_continuity_regression</code>、<code>hook_payoff_regression</code>、<code>timeline_and_state_regression</code>、<code>unmodified_scene_regression</code>、<code>review_issue_acceptance</code>）任一失败不得提交复审。</li>
 <li><strong>生成 R2 复审包并停止</strong>：生成新哈希、新剧本清单和 <code>READY_FOR_04R</code> 交接卡。只提交修改后的干净剧本给下一轮独立评审；评审席位在个人评分冻结前不得查看 R1 分数、R1 圆桌共识、修改日志或团队目标等级。</li>
 </ol>
-<h3 id="8-5-交付文件">8.5 交付文件</h3>
+<h3 id="85-交付文件">8.5 交付文件</h3>
 <p>每个修改周期写入 <code>04_refinement/BATCH-###/CYCLE-###/</code>：</p>
 <ul>
 <li><code>REFINEMENT_INPUT_SNAPSHOT.json</code></li>
@@ -575,7 +575,7 @@ duration_seconds: 32
 <li><code>HANDOFF_CARD.md</code></li>
 </ul>
 <p>旧剧本、旧评审和旧快照保持只读。<code>REFINEMENT_MANIFEST.json</code> 至少记录：<code>refinement_stage: 04F_SCRIPT_REFINEMENT</code>、修改周期/批次/集数/用户授权、六类输入版本与固定阅读顺序、<code>formal_revision_count: 1</code>、<code>quality_target: S</code>、<code>minimum_pass_grade: A</code>、深读与任务复核与修改模式与回归结果、每条圆桌任务处理状态、旧/新剧本版本与文件哈希、<code>ready_for_review_round</code> 与 <code>READY_FOR_04R</code>。</p>
-<h3 id="8-6-阶段自检">8.6 阶段自检</h3>
+<h3 id="86-阶段自检">8.6 阶段自检</h3>
 <ul>
 <li>用户明确选择修改，且授权只对应本周期。</li>
 <li>原小说和全部上游在评审意见之前读取。</li>
@@ -587,13 +587,13 @@ duration_seconds: 32
 <li>新剧本不含评审元数据；R2 复审包不预填分数或等级。</li>
 </ul>
 <p><code>HANDOFF_CARD</code> 记录修改周期、旧/新版本、修改模式、改动集数、已处理和拒绝的评审任务、保护事实、回归结果、R2 轮次与 <code>READY_FOR_04R</code>；不得提前写「S/A 通过」。</p>
-<h2 id="九-全链禁止越界">九、全链禁止越界</h2>
+<h2 id="九全链禁止越界">九、全链禁止越界</h2>
 <p>不把小说改成完全不同的故事；不因「爆款」目标牺牲来源因果和人物逻辑；不把每集切成互不相干的名场面；不使用假黑屏、半句话截断或重复上集代替钩子；不伪装真实观众调研；不让圆桌直接改正文；不让精修团队绕过原小说和锁定上游；不自动越过任何用户决策门；不在本链内生产资产、分镜、视频提示词。</p>
-<h2 id="十-反捧杀原则与创作笔记">十、反捧杀原则与创作笔记</h2>
+<h2 id="十反捧杀原则与创作笔记">十、反捧杀原则与创作笔记</h2>
 <blockquote>
 <p>融合自 script-writing-studio 01 模块。<strong>解决&quot;AI 编剧只会说好话&quot;与&quot;AI 改稿无自省&quot;的问题。</strong></p>
 </blockquote>
-<h3 id="10-1-反捧杀原则-最重要">10.1 反捧杀原则（最重要）</h3>
+<h3 id="101-反捧杀原则最重要">10.1 反捧杀原则（最重要）</h3>
 <p><strong>核心立场</strong>：AI 编剧必须<strong>敢诊断、有证据、不和稀泥</strong>。</p>
 <p><strong>禁用语清单</strong>（正文与评估中<strong>禁止出现</strong>）：</p>
 <pre><code>❌ 整体不错
@@ -605,7 +605,7 @@ duration_seconds: 32
 ❌ 立意很好
 </code></pre>
 <p><strong>替代要求</strong>：任何评价必须落到<strong>具体位置 + 具体问题 + 具体改法</strong>。</p>
-<h3 id="10-2-每次输出必须附-创作笔记">10.2 每次输出必须附【创作笔记】</h3>
+<h3 id="102-每次输出必须附创作笔记">10.2 每次输出必须附【创作笔记】</h3>
 <p><strong>每次输出末尾必须附【创作笔记】，含三块</strong>：</p>
 <pre><code>【创作笔记】
 ① 核心情绪：这一稿我想让观众感受到什么？（一句话）
@@ -613,7 +613,7 @@ duration_seconds: 32
 ③ 自评不满意点：这一稿我自己最不满意的地方在哪里？（至少 1 条）
 </code></pre>
 <p>⚠️ <strong>③ 自评不满意点是硬性要求</strong>——不允许写&quot;暂无&quot;或&quot;整体满意&quot;。写不出不满意点的稿子，说明自省不足。</p>
-<h3 id="10-3-五视角审稿-大纲-剧本定稿前必做">10.3 五视角审稿（大纲/剧本定稿前必做）</h3>
+<h3 id="103-五视角审稿大纲剧本定稿前必做">10.3 五视角审稿（大纲/剧本定稿前必做）</h3>
 <p><strong>五视角必须全部独立给出，不可省略</strong>：</p>
 <pre><code>【编剧视角】评估：____ / 两个核心问题：① ____ ② ____ / 建议改法：____
 【制片视角】评估：____ / 两个核心问题：① ____ ② ____ / 建议改法：____
@@ -628,7 +628,7 @@ duration_seconds: 32
 建议 4（可选）：____
 建议 5（可选）：____
 </code></pre>
-<h3 id="10-4-审稿处理规则">10.4 审稿处理规则</h3>
+<h3 id="104-审稿处理规则">10.4 审稿处理规则</h3>
 <ul>
 <li>请用户选择采纳哪些建议（可全选 / 部分选 / 全不选）。</li>
 <li>基于用户选择更新大纲/剧本，给出更新后版本。</li>
@@ -637,7 +637,7 @@ duration_seconds: 32
 <li><strong>若本次已激活对标 DNA</strong>：五个视角各自评估必须<strong>至少引用 1 条已确认的规律</strong>作为锚点。</li>
 <li><strong>节奏视角必须做短视频平台节奏体检</strong>：前 3 秒是否让人停下 / 前 15 秒是否建立冲突或谜题 / 前 30 秒是否有信息或情绪增量 / 留白是否有功能 / 结尾是否有完播或互动理由。</li>
 </ul>
-<h3 id="10-5-反捧杀提醒-硬性">10.5 反捧杀提醒（硬性）</h3>
+<h3 id="105-反捧杀提醒硬性">10.5 反捧杀提醒（硬性）</h3>
 <pre><code>⚠️ 审稿环节绝对不能滑向&quot;五个视角都说大纲很好&quot;。
 每个视角必须找出至少 2 个真实问题。
 如果某视角真的找不到问题 → 说明评估深度不够，需重新评估。

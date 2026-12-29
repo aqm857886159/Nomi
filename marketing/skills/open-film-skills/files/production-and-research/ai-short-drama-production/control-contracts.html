@@ -47,23 +47,23 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>短剧可控性合同</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-113" data-ref-lang="zh-CN" data-ref-title="短剧可控性合同"><p>仅在对应任务需要时加载本文件。合同可写进本次工作单或用户要求保存的记录；字段缺失标记 <code>pending</code>。这些是内部控制字段，不自动作为用户提示词正文或额外文件交付；外层输出按本包 <a class="ref-link" href="/skills/open-film-skills/files/production-and-research/ai-short-drama-production/production-handoff" data-ref-id="资料-115">production-handoff.md</a>。</p>
-<h2 id="1-narrativebeatcontract">1. narrative_beat_contract</h2>
+<h2 id="1-narrative_beat_contract">1. narrative_beat_contract</h2>
 <pre><code class="language-json">{&quot;scene_id&quot;:&quot;E01S01&quot;,&quot;source_form&quot;:&quot;script|outline|sketch|oral&quot;,&quot;assumptions&quot;:[],&quot;director_analysis_ref&quot;:&quot;&quot;,&quot;visual_concept_ref&quot;:&quot;&quot;,&quot;hook&quot;:&quot;&quot;,&quot;information_gap&quot;:&quot;&quot;,&quot;actors&quot;:[{&quot;asset_id&quot;:&quot;C01&quot;,&quot;want&quot;:&quot;&quot;,&quot;obstacle&quot;:&quot;&quot;,&quot;strategy_shift&quot;:&quot;&quot;,&quot;in_state&quot;:&quot;&quot;,&quot;out_state&quot;:&quot;&quot;}],&quot;power_turn&quot;:&quot;&quot;,&quot;audience_emotion_curve&quot;:[],&quot;cost&quot;:&quot;&quot;,&quot;cliffhanger&quot;:&quot;&quot;,&quot;evidence_shots&quot;:[]}
 </code></pre>
-<h2 id="2-assetregistryentry">2. asset_registry_entry</h2>
+<h2 id="2-asset_registry_entry">2. asset_registry_entry</h2>
 <pre><code class="language-json">{&quot;asset_id&quot;:&quot;C01&quot;,&quot;version&quot;:&quot;v1.0&quot;,&quot;status&quot;:&quot;approved&quot;,&quot;reference_images&quot;:[],&quot;locked_features&quot;:[],&quot;state_variants&quot;:[],&quot;used_by_shots&quot;:[],&quot;last_reviewed&quot;:&quot;YYYY-MM-DD&quot;}
 </code></pre>
-<h2 id="3-blockingmap">3. blocking_map</h2>
+<h2 id="3-blocking_map">3. blocking_map</h2>
 <p>先锁定世界方向、人物/道具/光源位置，再为每镜记录画面投影。下例的 <code>space_anchors</code> 和 <code>left-mid</code> 是单镜画面位置，不能直接复用到反打；换机位时保持世界位置不变并重新填写左右、遮挡和露出。连续镜头中的摄影机路径也可分阶段，不能由“一个记录”推导出单一运镜限制。</p>
 <pre><code class="language-json">{&quot;blocking_map_id&quot;:&quot;BM_E01S01_003&quot;,&quot;orientation&quot;:&quot;screen-left-to-right&quot;,&quot;space_anchors&quot;:{&quot;left&quot;:&quot;&quot;,&quot;mid&quot;:&quot;&quot;,&quot;right&quot;:&quot;&quot;,&quot;foreground&quot;:&quot;&quot;,&quot;background&quot;:&quot;&quot;},&quot;power_geometry&quot;:{&quot;start&quot;:&quot;&quot;,&quot;turn&quot;:&quot;&quot;,&quot;end&quot;:&quot;&quot;},&quot;axis&quot;:{&quot;a&quot;:&quot;&quot;,&quot;b&quot;:&quot;&quot;,&quot;camera_side&quot;:&quot;&quot;},&quot;beats&quot;:[{&quot;id&quot;:&quot;T0&quot;,&quot;actors&quot;:[{&quot;asset_id&quot;:&quot;C01&quot;,&quot;position&quot;:&quot;left-mid&quot;,&quot;depth&quot;:&quot;mid&quot;,&quot;facing&quot;:&quot;right&quot;,&quot;eyeline&quot;:&quot;C02&quot;,&quot;entry_exit&quot;:&quot;&quot;,&quot;occlusion&quot;:&quot;&quot;}],&quot;props&quot;:[{&quot;asset_id&quot;:&quot;P01&quot;,&quot;holder&quot;:&quot;C01&quot;,&quot;facing&quot;:&quot;&quot;,&quot;position&quot;:&quot;&quot;}],&quot;camera&quot;:{&quot;position&quot;:&quot;&quot;,&quot;heading&quot;:&quot;&quot;,&quot;lens&quot;:&quot;&quot;,&quot;shot_size&quot;:&quot;&quot;}},{&quot;id&quot;:&quot;T1&quot;,&quot;changes&quot;:[]},{&quot;id&quot;:&quot;T2&quot;,&quot;changes&quot;:[]}]}
 </code></pre>
-<h2 id="4-lightingplan">4. lighting_plan</h2>
+<h2 id="4-lighting_plan">4. lighting_plan</h2>
 <pre><code class="language-json">{&quot;lighting_plan_id&quot;:&quot;LP_E01S01_003&quot;,&quot;narrative_purpose&quot;:&quot;&quot;,&quot;key&quot;:{&quot;source&quot;:&quot;&quot;,&quot;direction&quot;:&quot;&quot;,&quot;kelvin&quot;:0,&quot;target&quot;:&quot;&quot;},&quot;fill&quot;:{&quot;source&quot;:&quot;&quot;,&quot;ratio&quot;:&quot;&quot;,&quot;target&quot;:&quot;&quot;},&quot;rim_or_background&quot;:{&quot;source&quot;:&quot;&quot;,&quot;direction&quot;:&quot;&quot;,&quot;target&quot;:&quot;&quot;},&quot;darkness_purpose&quot;:&quot;&quot;,&quot;continuity&quot;:{&quot;T0&quot;:&quot;&quot;,&quot;T2&quot;:&quot;&quot;},&quot;bans&quot;:[&quot;no unmotivated glow&quot;,&quot;no unreadable key action&quot;]}
 </code></pre>
-<h2 id="5-actionledger">5. action_ledger</h2>
+<h2 id="5-action_ledger">5. action_ledger</h2>
 <pre><code class="language-json">{&quot;action_ledger_id&quot;:&quot;AL_E01S01_003&quot;,&quot;feasibility&quot;:{&quot;causal_beats&quot;:1,&quot;actor_count&quot;:2,&quot;camera_motion&quot;:&quot;&quot;,&quot;decision&quot;:&quot;keep|split|offscreen&quot;},&quot;beats&quot;:[{&quot;id&quot;:&quot;A1&quot;,&quot;seconds&quot;:&quot;0-1.2&quot;,&quot;initiator&quot;:&quot;C01&quot;,&quot;start&quot;:&quot;&quot;,&quot;path&quot;:&quot;&quot;,&quot;end&quot;:&quot;&quot;,&quot;contact_or_miss&quot;:&quot;&quot;,&quot;reaction&quot;:&quot;&quot;,&quot;screen_direction&quot;:&quot;&quot;,&quot;camera_relation&quot;:&quot;&quot;,&quot;bans&quot;:[]}],&quot;tail_frame&quot;:&quot;&quot;}
 </code></pre>
-<h2 id="6-sketchtoshotbrief">6. sketch_to_shot_brief</h2>
+<h2 id="6-sketch_to_shot_brief">6. sketch_to_shot_brief</h2>
 <pre><code class="language-json">{&quot;sketch_id&quot;:&quot;SK01&quot;,&quot;inherits&quot;:{&quot;composition&quot;:&quot;&quot;,&quot;horizon&quot;:&quot;&quot;,&quot;camera_angle&quot;:&quot;&quot;,&quot;subject_scale&quot;:&quot;&quot;,&quot;eyeline&quot;:&quot;&quot;,&quot;key_direction&quot;:&quot;&quot;},&quot;must_resolve_from_assets&quot;:[&quot;identity&quot;,&quot;wardrobe&quot;,&quot;materials&quot;],&quot;must_resolve_from_style&quot;:[&quot;palette&quot;,&quot;texture&quot;,&quot;lens&quot;],&quot;do_not_inherit&quot;:[&quot;unapproved face&quot;,&quot;placeholder text&quot;,&quot;ambiguous hand detail&quot;]}
 </code></pre>
 <h2 id="7-qc-对照顺序">7. QC 对照顺序</h2>

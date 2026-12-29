@@ -52,7 +52,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p>精编自《灵境AI漫剧制作流 V3.9.0》manju-continuity-supervisor</p>
 </blockquote>
-<h2 id="〇-定位与边界">〇、定位与边界</h2>
+<h2 id="〇定位与边界">〇、定位与边界</h2>
 <ul>
 <li><strong>目的</strong>：把锁定剧本、<strong>资产台账（按素材形态：M0《外观档案册》/ M1《资产编号册 + 素材接线单》/ M2《资产图册》）</strong>、分镜与投喂稿合并为单一事实源，逐场记录人物账、场景账、时间轴账，检查状态生效区间，防跨镜/跨段/跨集穿帮。</li>
 <li><strong>冲突优先级</strong>：<code>用户硬约束 → 剧本事实 → 已锁定设计决定 → 资产依据（M2 资产参考图 / M1 编号与外观要素 / M0 文字档案） → 保守假设</code>。冲突必须记录来源与处置，禁止静默取舍。</li>
@@ -66,7 +66,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>模型能力经验不是官方断言</strong>：项目实测、制作倾向须标“经验/待验证”及适用条件；无可追溯官方依据不得写成模型绝对能力或限制。</li>
 <li><strong>规则加载不等于已读</strong>：切片 coverage 仅代表本页输出；记录实际读取范围、未读范围与续页，不从标题清单或预填回执推导全量已读。</li>
 </ul>
-<h2 id="一-人物账-跨镜-跨集">一、人物账（跨镜/跨集）</h2>
+<h2 id="一人物账跨镜跨集">一、人物账（跨镜/跨集）</h2>
 <p>每个人物逐场记录，一项都不能缺：</p>
 <table>
 <thead>
@@ -120,7 +120,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>站位不漂移</strong>：相邻段没写移动的人，位置/朝向/依托物不得无交代改变。</li>
 <li><strong>（在场）标记口径</strong>：核心人物行无标记=本段有台词或明确动作反应，<code>（在场）</code>=画面可见但无台词无反应；两级的人都必须进站位声明，禁自创其他标记。</li>
 </ol>
-<h2 id="二-场景账">二、场景账</h2>
+<h2 id="二场景账">二、场景账</h2>
 <table>
 <thead>
 <tr>
@@ -153,13 +153,13 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>打斗/灾害损毁有持续区间与解除节拍</td>
 </tr>
 </tbody></table>
-<h2 id="三-时间轴账">三、时间轴账</h2>
+<h2 id="三时间轴账">三、时间轴账</h2>
 <ul>
 <li>逐场记录入口时间 → 各节拍时长 → 出口时间；<strong>Seedance 侧整数秒口径</strong>（禁时间码、禁小数秒，与总控一致）。</li>
 <li>每段时长 ≤ 模型上限（2.5=30s / 2.0=15s，机检 C1）；相邻镜头无断档/重叠（C3）。</li>
 <li>台词时长按语速倒推（3.5~6 字/秒；判定按最快档 6 字/秒），禁拉伸凑时（C15）；镜长按剧情倒推，禁机械等分（C13）。</li>
 </ul>
-<h2 id="四-逐场台账模板">四、逐场台账模板</h2>
+<h2 id="四逐场台账模板">四、逐场台账模板</h2>
 <p>每场一份，入口状态 → 变化清单 → 出口状态：</p>
 <pre><code class="language-json">{
   &quot;scene_id&quot;: &quot;SC-001-001&quot;,
@@ -198,7 +198,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p>⚠️ <strong>本表随素材形态改判</strong>：<strong>M0/M1 下&quot;参考图路径&quot;列必然为空，这不是缺陷</strong>——不得因此索要图片或判定台账不完整。<strong>禁止</strong>在下游写&quot;已与《资产图册》核对一致&quot;之类未做过的断言（机检：<code>gate_check.py</code> 闸门 6B）。</p>
 </blockquote>
-<h2 id="五-质量门-台账放行标准">五、质量门（台账放行标准）</h2>
+<h2 id="五质量门台账放行标准">五、质量门（台账放行标准）</h2>
 <ul>
 <li>所有下游可见资产与人物身份引用存在，同一角色的音色/语气/表情/动作版本一致。</li>
 <li>没有隐形换装、声线突变、语言习惯漂移、饰品消失、道具换手、空气介质突变、尺度参照消失、场景跳位、姿态无声回退、站位无交代漂移。</li>

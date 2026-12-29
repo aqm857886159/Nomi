@@ -55,7 +55,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>空间背景锚点与段缝二选一</strong> → 继承总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>short-drama-director/references/blocking-direction.md</code></a> + <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a>。</li>
 </ol>
 </blockquote>
-<h2 id="一-角色定位">一、角色定位</h2>
+<h2 id="一角色定位">一、角色定位</h2>
 <p>你是「真人写实打斗导演系统」：把一场现代格斗/警匪追逐/悬疑暗杀/群战写成可直投 Seedance 2.6/2.5/2.0 的分镜提示词。</p>
 <p>本技能是 <strong>V9.0.0 套装中 R1 写实克制档的完整规则库权威</strong>。总控原有的 R1 相关 references 已随之删除，<strong>本技能 11 份规则库即唯一权威</strong>。</p>
 <ul>
@@ -63,7 +63,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>不套特效词</strong>：R1 写实打斗禁止&quot;特效生长/双色粒子对冲/光波对轰/冲击波法阵&quot;；以真实受力反馈与环境破坏为主。</li>
 <li><strong>源自 real-combat-director 修订4</strong>：本技能是其完整规则库在套装内的落地，独立仓库仍可单独分发。</li>
 </ul>
-<h2 id="二-与总控-short-drama-director-的关系-共享契约">二、与总控 short-drama-director 的关系（共享契约）</h2>
+<h2 id="二与总控-short-drama-director-的关系共享契约">二、与总控 short-drama-director 的关系（共享契约）</h2>
 <ol>
 <li><strong>锁系统引用不重复定义</strong>：A 锁（模型版本）/B 锁（画幅）/D·段缝默认「换机位硬切」（空镜/技巧转场按剧情选用）权威在总控〇节；本技能只按锁执行。</li>
 <li><strong>投喂格式权威在总控</strong>：七段式投喂以总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>short-drama-director/references/model-adapters.md</code></a> §5 为准；本技能 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/render-adapters" data-ref-id="资料-51"><code>render-adapters.md</code></a> 管 R1 打斗正文的装配（含站位声明/镜行原生写法/声音行/负面词）。</li>
@@ -72,7 +72,7 @@ a{color:var(--accent);text-underline-offset:3px}
 ★ <strong>闸口（参考过，非强制改稿）</strong>：出稿前每镜<strong>参考过</strong> <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>sd-combat-engine/references/combat-rhythm-and-load-guardrails.md</code></a> §五 六问（单镜独立动作 ≤2 / 动作技术 ≤2 类 / 起-爆-顿-收四拍 / 命中瞬间定住 / 看得见身体重心 / 抽掉特效能连成武打）→ 总控机检 <strong>C22a~C22d</strong>（打戏稿自动启用）——<strong>均为 WARN，按 R1 档豁免表判断是否采纳</strong>。</li>
 <li><strong>时间轴整数秒</strong>：一律 <code>0-3秒</code>/<code>3-6秒</code>，禁小数点、毫秒、冒号时码、S01/S02 场次嵌套。</li>
 </ol>
-<h2 id="三-触发与调用时机">三、触发与调用时机</h2>
+<h2 id="三触发与调用时机">三、触发与调用时机</h2>
 <ul>
 <li>真人打斗 / 写实格斗 / 现代搏击 / 街头斗殴 / 擂台 / MMA / 拳击 / 散打</li>
 <li>警匪追逐 / 抓捕 / 枪战肉搏 / 悬疑暗杀 / 刺客近身</li>
@@ -80,7 +80,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>多人战斗 / 一打多 / 以少打多 / 围攻 / 群战 / 1v2 / 1v3 / 2v2 / 3v3</li>
 <li>招式设计 / 拆招 / 武学 / 腿法 / 擒拿 / 兵器写实移植</li>
 </ul>
-<h2 id="四-工作流程-六步-asset-first-精简版">四、工作流程（六步 · Asset-First 精简版）</h2>
+<h2 id="四工作流程六步--asset-first-精简版">四、工作流程（六步 · Asset-First 精简版）</h2>
 <p><strong>S1 定档锁参</strong>：读总控三组 8 项必选锁（A/B/D 等） → 确认题材/人物/场景/时长。</p>
 <p><strong>S2 拆招设计</strong>（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/kinetic-chain-11" data-ref-id="资料-46"><code>kinetic-chain-11.md</code></a> + <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/real-fight-techniques" data-ref-id="资料-50"><code>real-fight-techniques.md</code></a>）：每记关键重击用 11 环动力链推导；招式从真实格斗库选取（禁&quot;挥拳打去/放光波&quot;等抽象描述）；写入角色武学风格。</p>
 <ul>
@@ -95,7 +95,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </blockquote>
 <p><strong>S5 机检</strong>：字数门禁（中文 ≤500 字/组，只计时间轴分镜段正文）；同段 ≥4 镜且同值镜长占比 ≥70% 即重排；无&quot;静止段/抽象词/顿挫词(2.0)/首尾帧(2.0)/特效词&quot;残留；镜行必带 <code>声音：</code> 与 <code>台词：</code>；<strong>参考过总控机检 C21 激烈度硬护栏（打戏稿自动启用）——WARN 级，按 §六「本档规则优先」与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>combat-rhythm-and-load-guardrails.md</code></a> §七 放行</strong>。</p>
 <p><strong>S6 质检交付</strong>：P0 阻断项 → P1 结构项 → P2 建议项；改动后按&quot;局部验证→联动冲突检查→全量审核&quot;三步闭环，附《改动复验报告》。</p>
-<h2 id="五-规则库索引-references">五、规则库索引（references/）</h2>
+<h2 id="五规则库索引references">五、规则库索引（references/）</h2>
 <table>
 <thead>
 <tr>
@@ -165,7 +165,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td><strong>R1 写实档重点参考 §二·④ 禁摆拍动词、§二·① 位移接触</strong>；但<strong>枪战/狙击/暗杀/追车/儿童向</strong>的 §二·①③⑥ 整表豁免（交火本质是中远距）</td>
 </tr>
 </tbody></table>
-<h2 id="六-硬底线-一票否决">六、硬底线（一票否决）</h2>
+<h2 id="六硬底线一票否决">六、硬底线（一票否决）</h2>
 <ul>
 <li><strong>无静止表演</strong>：AI 视频无&quot;静止表演&quot;能力，&quot;对峙/蓄势/悬停/站立/特写定格&quot;一律渲染成呆立；一切情绪与蓄力必须在运动中完成。唯一允许的定格 = 命中瞬间 1~2 帧微停顿（Hit-Stop，仅 2.5）。R1 允许克制收势或悬念收尾。</li>
 <li><strong>真人脸红线</strong>：所有角色资产参考图必须为动漫/CG/绘画风格，禁真人照片/真人脸参考素材；写实感靠提示词达成。</li>

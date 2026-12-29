@@ -47,7 +47,7 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>侯孝贤导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-30" data-ref-lang="zh-CN" data-ref-title="侯孝贤导演风格 Skill"><p>Load this file when 用户点名「侯孝贤 / Hou Hsiao-hsien 风格」，或当场景需要不动的机位、真实时间、日常行为承载情绪，以及靠切点跳过大事件的省略叙事。</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>摄影机提前到场，坐在门外，不走近也不离开，让一屋子人把时间过完。</p>
 <p>The camera arrives early, sits outside the doorway, never approaches, and lets a roomful of people spend the time.</p>
 <h2 id="适用场景">适用场景</h2>
@@ -58,7 +58,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>需要观众自己在长时间里发现信息的段落——他必须扫描画面，而不是被剪辑喂。</li>
 <li>不适用：需要在 30 秒内交代三条信息的商业片、动作片、任何靠特写推动的情绪片（改用 <a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/01_spielberg" data-ref-id="资料-15">01 斯皮尔伯格</a> 或 <a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/07_bergman" data-ref-id="资料-21">07 伯格曼</a>）。</li>
 </ul>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是塔可夫斯基（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/08_tarkovsky" data-ref-id="资料-22">08</a>）：同样是固定长镜。塔式的画面里让水、火、雾替人物表演，压力是垂直的、形而上的，人常常被清出画面；这里画面里必须有人在过日常生活——盛饭、点钱、修东西、吵一件很小的事，机位在 6–12 米外，任何象征性元素都不允许进来。塔可夫斯基把人移出画面，侯孝贤把摄影机移出房间。</li>
 <li>不是毕赣（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/14_bi_gan" data-ref-id="资料-28">14</a>）：同样是华语长镜头。毕赣的长镜头持续位移，穿门、过桥、换地理，用运动把梦缝起来；这里的长镜头一步不走，也绝不跨过门槛——地理永远是这一个房间，换地方必须靠切点，而切点同时跳掉一段时间。</li>
@@ -118,7 +118,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>情绪不给出口：不哭、不喊、不摔东西。最大的动作幅度是站起来走出画面。</li>
 <li>人物可以自由进出画面，摄影机不追。一个人离开后房间里剩下的人怎么反应，才是这场戏的内容。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: hou_hsiao_hsien
 lens_kit_mm: [50, 85, 100]   # 从 6-12 米外用中长焦拍全景：远，但清楚；不用广角贴近
 camera:
@@ -168,7 +168,7 @@ negative_prompt_adds: [&quot;camera push-in or zoom&quot;, &quot;handheld shake&
 <li>录一条 60 秒以上的完整现场声床，确保全片没有一秒是真正的静音。</li>
 <li>在人物离开画面之后，让镜头继续拍 8–20 秒空房间，并想清楚这段时间观众该看见什么。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：侯孝贤式固定远观长镜。
 省略：本场之前的大事是 &lt;一句话&gt;，之后的大事是 &lt;一句话&gt;，两件都不拍。
@@ -189,7 +189,7 @@ negative_prompt_adds: [&quot;camera push-in or zoom&quot;, &quot;handheld shake&
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">Static wide frame photographed from inside an adjacent room, 50mm equivalent, camera at seated eye height about 9 metres back; a doorframe crops the left and right quarters of the image, placing the viewer outside the room. Focused at the f/8 hyperfocal distance: everything from about five metres back is sharp, while the near doorframe reads as a dark, slightly soft mask. Three distinct planes: foreground &lt;object or activity at the threshold&gt;, middle &lt;two or three people doing ordinary tasks, none looking at camera, none centred&gt;, background &lt;a further doorway onto a courtyard or street&gt;. Daylight from the doorway is the only source; the interior sits one to two stops darker, ratio 3:1, soft, no hard shadow edges, faces partly in shadow and that is correct. Palette: aged wood brown, whitewashed wall, green foliage outside, washed indigo cloth, plus exactly one saturated accent. Mid saturation, mid contrast, real room clutter left in place. 1.85:1. No text, no watermark, no dramatic lighting, no shallow depth of field, no close-up, no staged symmetry.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>用这个镜头，关键决定有两个：摄影机不在走廊里，而在对门那户半开的门内；以及，&quot;他放弃了&quot;这件事不由表情交代，由时长交代。</p>
 <p>节拍：他上楼，进画 → 站在对面那扇门前 → 一直站着 → 把东西放在门槛上 → 出画 → 空走廊 15 秒 → 切，已是几周后的同一机位，门槛上什么都没有，我们永远不知道是谁拿走的。</p>

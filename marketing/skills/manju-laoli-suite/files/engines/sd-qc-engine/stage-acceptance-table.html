@@ -53,7 +53,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>🔗 <strong>配套</strong>：规则三分类与冲突裁决见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/rule-taxonomy-and-verdict" data-ref-id="资料-39"><code>rule-taxonomy-and-verdict.md</code></a>；机检判据全集见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/machine-check-manual" data-ref-id="资料-37"><code>machine-check-manual.md</code></a>。</p>
 </blockquote>
 <hr>
-<h2 id="一-校验方式三分类-先分清-再验收">一、校验方式三分类（先分清，再验收）</h2>
+<h2 id="一校验方式三分类先分清再验收">一、校验方式三分类（先分清，再验收）</h2>
 <table>
 <thead>
 <tr>
@@ -94,7 +94,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ol>
 </blockquote>
 <hr>
-<h2 id="二-六阶段验收表">二、六阶段验收表</h2>
+<h2 id="二六阶段验收表">二、六阶段验收表</h2>
 <table>
 <thead>
 <tr>
@@ -156,14 +156,14 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="三-怎么用-执行者三步">三、怎么用（执行者三步）</h2>
+<h2 id="三怎么用执行者三步">三、怎么用（执行者三步）</h2>
 <ol>
 <li><strong>进下一阶段前先过本表</strong>：逐项核对「还要检查」列，适用的结构或语义必检项为否 → 不进下一阶段；M0/M1的实图/视频项标为待外部验证，不阻断提示词交付，但不得宣称图像已核验。</li>
 <li><strong>按校验方式分工，不越权</strong>：<code>M</code> 项跑脚本取原始输出；<code>S</code> 项写复核结论；<code>H</code> 项<strong>等用户看图 / 看片后</strong>再确认，不得替用户下结论。</li>
 <li><strong>「声称完成」不算完成</strong>：<strong>P3′ 故事板</strong> 与 <strong>P5 质检</strong> 两处最容易「说做了实际没做」——必须提供<strong>可核对的产物</strong>（图文件 / 机检原始输出 / 台账条目），而非一句自述。</li>
 </ol>
 <hr>
-<h2 id="四-与机检的关系-不重复判据">四、与机检的关系（不重复判据）</h2>
+<h2 id="四与机检的关系不重复判据">四、与机检的关系（不重复判据）</h2>
 <ul>
 <li>本表<strong>不新增任何判据</strong>，只做<strong>阶段层核对</strong>；判据本体在 <code>validate_prompt.py</code>（C1<del>C26＋增量主码 C27a</del>d / C28a<del>c / C29 / C30a</del>d）。</li>
 <li>机检 FAIL/WARN 的处置分级见总控 SKILL「<strong>分级处置</strong>」表：<strong>P0·FAIL 必须清零</strong> / P1·WARN 处理或书面说明 / <strong>P2·语义风险机器不判死、复核后放行</strong>。</li>

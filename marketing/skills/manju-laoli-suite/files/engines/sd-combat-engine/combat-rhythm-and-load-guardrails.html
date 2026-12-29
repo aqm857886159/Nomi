@@ -55,11 +55,11 @@ a{color:var(--accent);text-underline-offset:3px}
 机检侧 C22a~d 一律为 <strong>WARN</strong>，<strong>永不作为 P0 FAIL 阻断交付</strong>。</p>
 </blockquote>
 <hr>
-<h2 id="〇-为什么建这份库-病根档案-勿删">〇、为什么建这份库（病根档案 · 勿删）</h2>
+<h2 id="〇为什么建这份库病根档案--勿删">〇、为什么建这份库（病根档案 · 勿删）</h2>
 <p>出片实测（UE5.5，15 秒玄幻打戏稿，机检 <code>PASSED / 0 error / 0 warning</code>），
 出片观感 = <strong>「太呆滞，两个人撞来撞去，拿手在那动，像小孩打架」</strong>。
 逐秒抽帧复盘后定位三条病根，<strong>全部是&quot;规则存在但没进执行链&quot;或&quot;规则缺可机检口径&quot;</strong>：</p>
-<h3 id="病根①-一镜塞多动作-规则写了-量化口径挂在别的引擎里">病根① 一镜塞多动作 —— 规则写了，量化口径挂在别的引擎里</h3>
+<h3 id="病根①-一镜塞多动作--规则写了量化口径挂在别的引擎里">病根① 一镜塞多动作 —— 规则写了，量化口径挂在别的引擎里</h3>
 <ul>
 <li><strong>既有规则</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-iron-laws" data-ref-id="资料-13"><code>combat-iron-laws.md</code></a> 铁律26 第 7 条已明写
 <strong>「一个 2 秒节点只主攻一个主爆点写透、每 2 秒主动作 ≤3（单秒绝不超过 3）」</strong>；
@@ -75,7 +75,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <strong>打戏域零条上限型判据</strong>。→ 稿子动作越密，C21 越容易满足，<strong>护栏在方向上反向鼓励内卷</strong>。
 *（※「35 条」为 建库时口径；该盲区已由本库 §五 新增 <strong>C22a 上限型判据</strong>修复。2026-10-10 六维审计后全包机检口径为 **C1</del>C26 · 子检查码共 104 条**（补 C40a<del>d 群像行为缺失；2026-10-11 复核实测补 <strong>C7b 镜行解析元检查</strong> 与 <strong>C7c 站位人物账解析元检查</strong>；2026-10-11 补 <strong>C18m 段缝景别落差</strong>；2026-10-12 补 **C26a</del>d 锚点继承门**；2026-10-13 补 <strong>C27a~d 对话戏节奏与台词密度下限</strong>；<strong>2026-10-13 项目体检补 C18n 人物特写占比</strong>），见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/machine-check-manual" data-ref-id="资料-37"><code>sd-qc-engine/references/machine-check-manual.md</code></a> §二。）*</li>
 </ul>
-<h3 id="病根②-单镜匀速-只有-quot-镜与镜之间-quot-的节奏维度-没有-quot-镜内-quot-维度">病根② 单镜匀速 —— 只有&quot;镜与镜之间&quot;的节奏维度，没有&quot;镜内&quot;维度</h3>
+<h3 id="病根②-单镜匀速--只有镜与镜之间的节奏维度没有镜内维度">病根② 单镜匀速 —— 只有&quot;镜与镜之间&quot;的节奏维度，没有&quot;镜内&quot;维度</h3>
 <ul>
 <li><strong>既有规则</strong>：铁律45 五维交替之「④速度节奏交替」要求
 <code>超高速连段↔凝滞冲击帧↔短暂蓄势↔高强度爆发↔短暂收势喘息，每5-8镜做一次节奏波</code>。</li>
@@ -87,7 +87,7 @@ a{color:var(--accent);text-underline-offset:3px}
 零项是&quot;时间拍&quot;</strong> → 写作清单层面，&quot;一镜匀速&quot;是合法产出。</li>
 <li><strong>实测</strong>：V2 稿「蓄力/预备」命中 <strong>0 次</strong>（出手即最快、匀速到底）。</li>
 </ul>
-<h3 id="病根③-缺全身景别-规则要求-quot-交替-quot-没规定-quot-必须含全身-quot">病根③ 缺全身景别 —— 规则要求&quot;交替&quot;，没规定&quot;必须含全身&quot;</h3>
+<h3 id="病根③-缺全身景别--规则要求交替没规定必须含全身">病根③ 缺全身景别 —— 规则要求&quot;交替&quot;，没规定&quot;必须含全身&quot;</h3>
 <ul>
 <li><strong>既有规则</strong>：铁律45 ③景别机位交替要求 WS/EWS/FS/MS/CU/ECU 六档交替。</li>
 <li><strong>★ 真正病根</strong>：只要求&quot;交替&quot;，未要求&quot;<strong>必须含全身档</strong>&quot;。
@@ -95,12 +95,12 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 <strong>从贴身档一步跳到超远景，全片无任何全身入画的中景/中全景</strong>
 → 贴脸时看不见重心与位移幅度，位移只剩&quot;撞来撞去&quot;的读感。</li>
 </ul>
-<h3 id="病根④-底层-quot-模型渲染能力上限-quot-从未被写下来">病根④（底层）&quot;模型渲染能力上限&quot;从未被写下来</h3>
+<h3 id="病根④底层模型渲染能力上限从未被写下来">病根④（底层）&quot;模型渲染能力上限&quot;从未被写下来</h3>
 <p>全包 129 份规则库中，<strong>&quot;视频模型 3 秒内可靠渲染约 2~3 个独立动作单元&quot;这条硬约束零命中</strong>。
 没有这条，任何&quot;动作数上限&quot;都只是无根之木——写规则的人不知道上限从哪来。</p>
 <hr>
-<h2 id="一-渲染负载硬上限-病根①④-的唯一口径">一、渲染负载硬上限（病根①④ 的唯一口径）</h2>
-<h3 id="1-1-独立动作单元-independent-action-unit-iau">1.1 独立动作单元（Independent Action Unit, IAU）</h3>
+<h2 id="一渲染负载硬上限病根①④-的唯一口径">一、渲染负载硬上限（病根①④ 的唯一口径）</h2>
+<h3 id="11-独立动作单元independent-action-unit-iau">1.1 独立动作单元（Independent Action Unit, IAU）</h3>
 <p><strong>定义</strong>：一次<strong>独立可命中的打击或位移动作</strong>。判定词表（机检 <code>COMBAT_IAU_RE</code>）：</p>
 <pre><code>撩斩 斩中 劈中 劈碎 劈开 挑刺 刺中 捅入 横扫 竖劈 剪斩 扫腿 扫堂 踢中 踹中
 顶中 肘击 膝顶 点中 拍中 砸中 撞中 撞碎 扑击 砸在 撞在 劈在
@@ -109,7 +109,7 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 </code></pre>
 <p><strong>同一次接触的多写只算 1 个</strong>（例：<code>格挡 + 硬接</code> 是同一次架住，<code>拍中 + 撞中</code> 是同一次命中）。
 机检按<strong>去重后的词频</strong>计数，不按分句数。</p>
-<h3 id="1-2-上限-上限型判据-不许过载">1.2 上限（<strong>上限型判据 = 不许过载</strong>）</h3>
+<h3 id="12-上限上限型判据--不许过载">1.2 上限（<strong>上限型判据 = 不许过载</strong>）</h3>
 <table>
 <thead>
 <tr>
@@ -149,14 +149,14 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 但<strong>一旦超过 2 个，第 3 个之后保质率骤降</strong>。留 1 个冗余 → <strong>3s 定为 2</strong>。
 违反此条的症状是<strong>可辨识的</strong>：多动作稿出片必现&quot;贴脸互殴 + 后半段动作消失&quot;。</p>
 </blockquote>
-<h3 id="1-3-一镜一主任务-铁律0-第1步的量化落地">1.3 一镜一主任务（铁律0 第1步的量化落地）</h3>
+<h3 id="13-一镜一主任务铁律0-第1步的量化落地">1.3 一镜一主任务（铁律0 第1步的量化落地）</h3>
 <p>每镜只能有 <strong>1 个主任务</strong>，取自铁律0 第1步六选一：
 <code>证规模 / 证力量 / 证速度 / 证招式 / 证招式轨迹 / 证情绪</code>。
 判定：若某镜 IAU 中属于<strong>不同动作类型</strong>（拳脚/兵器/投技/摔擒拿/突刺/反弹/暗器/大招）的
 <strong>≥3 类</strong>，即判&quot;一镜多任务&quot;。机检 <code>C22a</code> 同时查这两项。</p>
 <hr>
-<h2 id="二-镜内速度四拍-病根②-的唯一口径">二、镜内速度四拍（病根② 的唯一口径）</h2>
-<h3 id="2-1-四拍定义">2.1 四拍定义</h3>
+<h2 id="二镜内速度四拍病根②-的唯一口径">二、镜内速度四拍（病根② 的唯一口径）</h2>
+<h3 id="21-四拍定义">2.1 四拍定义</h3>
 <p><strong>每一镜内部</strong>必须具备下列节拍，<strong>顺序不可颠倒</strong>：</p>
 <table>
 <thead>
@@ -196,7 +196,7 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 <p><strong>顿拍是全片最关键的一拍</strong>：命中瞬间画面定住 2~3 帧，是&quot;打到了&quot;的唯一视觉证据。
 缺顿拍 = 观众没看见&quot;击中&quot; = 再多动作也读作&quot;在乱动&quot;。</p>
 </blockquote>
-<h3 id="2-2-逐镜判定-不是全片总数">2.2 逐镜判定（<strong>不是全片总数</strong>）</h3>
+<h3 id="22-逐镜判定不是全片总数">2.2 逐镜判定（<strong>不是全片总数</strong>）</h3>
 <ul>
 <li><strong>必须逐镜各含 ≥1 处四拍</strong>。</li>
 <li>⚠️ <strong>禁用&quot;全片总数 ≥ 镜数&quot;口径</strong>：该口径下&quot;镜头1、4 全空 + 镜头2、3 各塞两处&quot;
@@ -207,15 +207,15 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 但<strong>不得连坐含实写正文的括号块</strong>（如<code>（命中瞬间画面顿住两帧，命中点炸开一圈冲击波）</code>——
 这是正文，必须保留）。正法：<strong>只剥离 ≤6 字的纯结构标签</strong>。</li>
 </ul>
-<h3 id="2-3-速度层次作为景别之外的第五维">2.3 速度层次作为景别之外的第五维</h3>
+<h3 id="23-速度层次作为景别之外的第五维">2.3 速度层次作为景别之外的第五维</h3>
 <p>铁律45 的速度维度管&quot;镜与镜之间&quot;，本条管&quot;<strong>镜内</strong>&quot;。两者叠加才构成完整节奏：</p>
 <ul>
 <li>镜间：铁律45 ④速度节奏交替（每 5~8 镜一个节奏波）</li>
 <li>镜内：本节四拍（每镜都有）</li>
 </ul>
 <hr>
-<h2 id="三-全身景别下限-病根③-的唯一口径">三、全身景别下限（病根③ 的唯一口径）</h2>
-<h3 id="3-1-硬下限">3.1 硬下限</h3>
+<h2 id="三全身景别下限病根③-的唯一口径">三、全身景别下限（病根③ 的唯一口径）</h2>
+<h3 id="31-硬下限">3.1 硬下限</h3>
 <p><strong>每 2 镜至少 1 镜为全身入画</strong>（<code>中全景 / 中景 / 全景 / 大远景</code> 中，
 须<strong>至少 1 镜能看清身体重心与双脚位置</strong>）。</p>
 <ul>
@@ -223,12 +223,12 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 <li>⚠️ <strong>贴脸档（特写/近景/中近景）连续不得超过 2 镜</strong> —— 第三镜必须切回全身档，
 否则观众丢失空间参照，动作读作&quot;原地乱动&quot;。</li>
 </ul>
-<h3 id="3-2-为什么这条不可省">3.2 为什么这条不可省</h3>
+<h3 id="32-为什么这条不可省">3.2 为什么这条不可省</h3>
 <p>打戏的说服力来自<strong>身体力学</strong>：蹬地、转胯、腰、肩、手的完整发力链，以及重心转移。
 全身档是**唯一能同时看见&quot;重心&quot;与&quot;位移量&quot;**的景别。
 贴脸档只能看见接触点，看不见&quot;谁把谁推到哪里&quot; → 观感即&quot;撞来撞去&quot;。</p>
 <hr>
-<h2 id="四-机检载体">四、机检载体</h2>
+<h2 id="四机检载体">四、机检载体</h2>
 <table>
 <thead>
 <tr>
@@ -269,7 +269,7 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 <li><strong>C22c 的统计实现</strong>：必须走 <code>strip_struct_annot()</code> 剔除纯结构标注后再逐镜计数（见 2.2）。</li>
 </ul>
 <hr>
-<h2 id="五-写作期自查-挂在打戏引擎第-5-步-与-c21-并列">五、写作期自查（挂在打戏引擎第 5 步，与 C21 并列）</h2>
+<h2 id="五写作期自查挂在打戏引擎第-5-步与-c21-并列">五、写作期自查（挂在打戏引擎第 5 步，与 C21 并列）</h2>
 <p>出稿前逐镜问 6 问，任一为&quot;否&quot;即返工：</p>
 <ol>
 <li><strong>这一镜有几种独立动作？</strong>（&gt;2 → 拆镜或删动作）</li>
@@ -279,7 +279,7 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 <li><strong>这一镜能看见身体重心吗？</strong>（贴脸档 → 检查是否连续超 2 镜）</li>
 <li><strong>抽掉全部特效后，剩下的纯动作连得成一段打得起来的武打吗？</strong>（C21 护栏⑥，本条不替代）</li>
 </ol>
-<h3 id="与铁律26-第-7-条的口径差异-必读-避免误判">⚠️ 与铁律26 第 7 条的口径差异（必读，避免误判）</h3>
+<h3 id="️-与铁律26-第-7-条的口径差异必读避免误判">⚠️ 与铁律26 第 7 条的口径差异（必读，避免误判）</h3>
 <ul>
 <li>铁律26 原文：<strong>「每 2 秒主动作 ≤3（单秒绝不超过 3）」</strong> —— 这是<strong>打戏引擎内部</strong>的节点口径。</li>
 <li>本库 1.2 表：<strong>3 秒镜 ≤2 个 IAU</strong> —— 这是<strong>投喂稿</strong>的口径，<strong>比铁律26 更严</strong>。</li>
@@ -288,7 +288,7 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 <li><strong>判罚以本库（投喂稿口径）为准</strong>，因为出片质量由投喂稿决定。</li>
 </ul>
 <hr>
-<h2 id="六-出片复盘义务-本库独有-反向约束">六、出片复盘义务（本库独有 · 反向约束）</h2>
+<h2 id="六出片复盘义务本库独有--反向约束">六、出片复盘义务（本库独有 · 反向约束）</h2>
 <p><strong>任何投喂稿出片后，必须抽帧复盘并回填本库</strong>：</p>
 <ol>
 <li>抽帧：<code>-vf "fps=1"</code> 每秒一帧 + <code>tile</code> 拼网格图，<strong>逐帧看</strong>，不听描述。</li>
@@ -302,13 +302,13 @@ V2 稿景别序列 = <code>中近景→近景→特写→大远景</code>，
 出片仍是&quot;呆滞&quot;。<strong>报告护栏结论时，必须同时给出机检数据与出片抽帧结论，两者不可互替。</strong></li>
 </ol>
 <hr>
-<h2 id="七-档位豁免与放行条款-让行-打戏引擎规则优先-用户裁定">七、档位豁免与放行条款（★让行 · 打戏引擎规则优先 · 用户裁定）</h2>
+<h2 id="七档位豁免与放行条款让行--打戏引擎规则优先--用户裁定">七、档位豁免与放行条款（★让行 · 打戏引擎规则优先 · 用户裁定）</h2>
 <blockquote>
 <p><strong>一句话</strong>：<strong>本库让行于打戏引擎本档规则</strong>。本库 §一~§六 提供的是<strong>通用工程参考线</strong>；
 打戏档（R1 写实 / R2 通用高燃 / R3 玄幻）持有完整领域规则库，<strong>冲突时以引擎本档为准</strong>。
 C22a~d 是 <strong>WARN 参考</strong>，<strong>不是 P0 FAIL</strong>；⛔ <strong>不得为消除告警而把打戏改呆</strong>。</p>
 </blockquote>
-<h3 id="7-1-为什么必须让行-病根⑤-单样本外推">7.1 为什么必须让行（病根⑤：单样本外推）</h3>
+<h3 id="71-为什么必须让行病根⑤单样本外推">7.1 为什么必须让行（病根⑤：单样本外推）</h3>
 <p>本库 §一~§六 的量化口径——<code>3s 镜 ≤2 个 IAU</code> / <code>逐镜四拍</code> / <code>全身档 ≥ 半数镜</code> / <code>贴脸档连续 ≤2 镜</code>——
 <strong>全部来自 2026-10 一次 UE5.5、15 秒、单场&quot;一对一贴身对拆&quot;稿的逐帧复盘</strong>（见 §〇 病根档案）。</p>
 <ul>
@@ -317,7 +317,7 @@ C22a~d 是 <strong>WARN 参考</strong>，<strong>不是 P0 FAIL</strong>；⛔ 
 会<strong>反向压制</strong>：把本该连排的近景对招拉开成远景、把连招拆成单招、给每镜硬塞慢动作 → <strong>观众读到的就是&quot;呆板&quot;</strong>。</li>
 <li>这不是&quot;护栏不够严&quot;，而是<strong>把单一戏型的量化线当成了全戏型的法规</strong>。</li>
 </ul>
-<h3 id="7-2-豁免表-先判档-再决定是否采纳告警">7.2 豁免表（先判档 · 再决定是否采纳告警）</h3>
+<h3 id="72-豁免表先判档--再决定是否采纳告警">7.2 豁免表（先判档 · 再决定是否采纳告警）</h3>
 <table>
 <thead>
 <tr>
@@ -362,14 +362,14 @@ C22a~d 是 <strong>WARN 参考</strong>，<strong>不是 P0 FAIL</strong>；⛔ 
 <td>【静】＝完全静止定格（设计）、【慢】＝升格（设计）——<strong>不判&quot;站着发光&quot;</strong>；只判&quot;整段无设计地站着&quot;</td>
 </tr>
 </tbody></table>
-<h3 id="7-3-保底-豁免之后仍然成立的两条">7.3 保底（豁免之后仍然成立的两条）</h3>
+<h3 id="73-保底豁免之后仍然成立的两条">7.3 保底（豁免之后仍然成立的两条）</h3>
 <p>无论哪一档，以下两条<strong>不放行</strong>：</p>
 <ol>
 <li><strong>不得整场零接触、零位移、无收束</strong>（&quot;对峙 → 站着发光 → 对峙&quot;的空转模板）；</li>
 <li><strong>相邻区间的机位不得完全相同地连排 ≥3 段</strong>。</li>
 </ol>
 <p>即：<strong>豁免的是&quot;量化上限&quot;与&quot;几何模板&quot;，不是&quot;打得起来&quot;本身。</strong></p>
-<h3 id="7-4-执行口径-写进-改动复验报告">7.4 执行口径（写进《改动复验报告》）</h3>
+<h3 id="74-执行口径写进改动复验报告">7.4 执行口径（写进《改动复验报告》）</h3>
 <ul>
 <li>机检 <code>--combat on|off|auto</code> 输出的 C21/C22 是 <strong>WARN 参考</strong>；出稿时<strong>先判档、再逐条决定采纳或豁免</strong>，
 采纳或豁免的理由写进《改动复验报告》（<code>sd-qc-engine</code>）。</li>

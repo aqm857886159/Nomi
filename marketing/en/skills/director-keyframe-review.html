@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1-通用审图清单-每张参考图都过">§1 通用审图清单（每张参考图都过）</a></li><li><a href="#2-合规与画面洁净底线-必检">§2 合规与画面洁净底线（必检）</a></li><li><a href="#3-go-no-go-判定规则">§3 Go / No-Go 判定规则</a></li><li><a href="#4-判定经验-实战累积">§4 判定经验（实战累积）</a></li><li><a href="#5-反馈模板-no-go-时用">§5 反馈模板（No-Go 时用）</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1-通用审图清单每张参考图都过">§1 通用审图清单（每张参考图都过）</a></li><li><a href="#2-合规与画面洁净底线必检">§2 合规与画面洁净底线（必检）</a></li><li><a href="#3-go--no-go-判定规则">§3 Go / No-Go 判定规则</a></li><li><a href="#4-判定经验实战累积">§4 判定经验（实战累积）</a></li><li><a href="#5-反馈模板no-go-时用">§5 反馈模板（No-Go 时用）</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>在 Nomi 里，<strong>参考图 = 画布上 visual anchor 节点生成出来的图</strong>（角色定妆图 / 场景设定图 / 商业产品与关键道具图）。它是后续生成的一致性锚：审核通过就用它当锚生成视频；不合格就调这个 anchor 的生图 prompt 重新生成。</p>
 <p>本清单就是这个「审图 Go/No-Go」节点：每张参考图生成出来后，对照清单逐项审查，判定 <strong>Go（锁定为锚）</strong> 还是 <strong>No-Go（调 prompt 重抽）</strong>。用不着追求玄学，逐项打勾即可。</p>
@@ -681,11 +682,11 @@ body.mp-lock { overflow: hidden; }
         └───────┘（回到本清单重审）
 </code></pre>
 <hr>
-<h2 id="1-通用审图清单-每张参考图都过">§1 通用审图清单（每张参考图都过）</h2>
+<h2 id="1-通用审图清单每张参考图都过">§1 通用审图清单（每张参考图都过）</h2>
 <blockquote>
 <p>对照基准：这个 anchor 自己的定妆/定景描述（它的生图 prompt），以及本片统一的色调/光源/画风约定。</p>
 </blockquote>
-<h3 id="1-1-角色一致性-identity-角色锚">1.1 角色一致性（identity）— 角色锚</h3>
+<h3 id="11-角色一致性identity-角色锚">1.1 角色一致性（identity）— 角色锚</h3>
 <ul>
 <li><input disabled="" type="checkbox"> <strong>面部特征</strong>：五官比例、眼睛颜色、发色发型、肤色是否符合角色设定？</li>
 <li><input disabled="" type="checkbox"> <strong>服装</strong>：主要服装（款式、颜色、材质）是否符合设定？</li>
@@ -700,14 +701,14 @@ body.mp-lock { overflow: hidden; }
 <li>年龄段错（把中年画成青年等）</li>
 <li>角色锚图带文字大标题/小标签、非物理漫画特效或同页多角度明显穿帮</li>
 </ul>
-<h3 id="1-2-构图-景别-朝向">1.2 构图 · 景别 · 朝向</h3>
+<h3 id="12-构图--景别--朝向">1.2 构图 · 景别 · 朝向</h3>
 <ul>
 <li><input disabled="" type="checkbox"> <strong>景别</strong>：全景/中景/近景/特写与 prompt 一致？（定妆图通常要求全身或半身，能看清整体）</li>
 <li><input disabled="" type="checkbox"> <strong>角色朝向 / 姿态</strong>：正面 / 侧脸 3/4 / 中性站姿等与 prompt 一致？（角色锚建议中性站姿，不带剧情动作，便于当锚复用）</li>
 <li><input disabled="" type="checkbox"> <strong>画幅 / 分辨率</strong>：符合本片统一规格？</li>
 <li><input disabled="" type="checkbox"> <strong>角色占画面比例 / 位置</strong>：与 prompt 描述一致，主体清晰可辨？</li>
 </ul>
-<h3 id="1-3-光影-按本片统一的光源-配色约定">1.3 光影（按本片统一的光源/配色约定）</h3>
+<h3 id="13-光影按本片统一的光源配色约定">1.3 光影（按本片统一的光源/配色约定）</h3>
 <ul>
 <li><input disabled="" type="checkbox"> <strong>主光源方向</strong>：从左/右/顶/底/逆光射入，与 prompt / 本片约定一致？</li>
 <li><input disabled="" type="checkbox"> <strong>光色色温</strong>：冷蓝 / 暖橙 / 中性，与本片该场景约定一致？</li>
@@ -721,14 +722,14 @@ body.mp-lock { overflow: hidden; }
 <li>光色与 prompt 不符（写了冷蓝却出暖调）</li>
 <li>阴影方向违背物理（光从左来但右脸也暗）</li>
 </ul>
-<h3 id="1-4-场景环境-场景锚">1.4 场景环境 — 场景锚</h3>
+<h3 id="14-场景环境--场景锚">1.4 场景环境 — 场景锚</h3>
 <ul>
 <li><input disabled="" type="checkbox"> <strong>空间结构与单图净帧</strong>：是否为单张空场景全景图（非多场景宫格拼图、无格线、不带人物），且透视、地平线与尺度比例合乎常识？</li>
 <li><input disabled="" type="checkbox"> <strong>陈设 / 关键道具</strong>：关键陈设、道具的位置、数量与状态（无重复分身、不提前泄露后续剧情状态）与 prompt 一致？</li>
 <li><input disabled="" type="checkbox"> <strong>时间感与纵深</strong>：白天/夜晚/黄昏等时间氛围与 prompt 一致，且留出人物走位空间与边角完整（不底部渐黑、无贴边切线）？</li>
 <li><input disabled="" type="checkbox"> <strong>背景干净</strong>：无多余杂物、无喧宾夺主的元素干扰主体？</li>
 </ul>
-<h3 id="1-5-商业产品与核心道具-产品锚-brand-promo-explain-first-ad-等商业片必检">1.5 商业产品与核心道具 — 产品锚（<code>brand-promo</code> / <code>explain-first-ad</code> 等商业片必检）</h3>
+<h3 id="15-商业产品与核心道具--产品锚brand-promo--explain-first-ad-等商业片必检">1.5 商业产品与核心道具 — 产品锚（<code>brand-promo</code> / <code>explain-first-ad</code> 等商业片必检）</h3>
 <blockquote>
 <p><strong>与 §1.6 / §2 的边界</strong>：商业广告中<strong>客户指定的真实产品名、Logo 与包装编号</strong>不属于「意外文字漏出」，不得一刀切判禁令，改按本节专项核对：</p>
 </blockquote>
@@ -740,7 +741,7 @@ body.mp-lock { overflow: hidden; }
 <li><input disabled="" type="checkbox"> <strong>材质反光与接地物理正确</strong>：玻璃/金属/哑光表面反光自然，产品稳贴桌面不悬空，湿台面或镜面倒影上下方向准确？</li>
 <li><input disabled="" type="checkbox"> <strong>比例、卖点与呼吸边距</strong>：与手或桌面参照物比例真实，核心卖点清晰居中，产品轮廓离画框四边留足安全呼吸边距（不顶边切线）？</li>
 </ul>
-<h3 id="1-6-跨镜一致性-多张参考图属同一段-同一场景时">1.6 跨镜一致性（多张参考图属同一段 / 同一场景时）</h3>
+<h3 id="16-跨镜一致性多张参考图属同一段--同一场景时">1.6 跨镜一致性（多张参考图属同一段 / 同一场景时）</h3>
 <p>把同一场或全片的参考图缩成相同大小<strong>并排对照</strong>，扫一遍整组是否同一味道：</p>
 <ul>
 <li><input disabled="" type="checkbox"> <strong>场景延续</strong>：同一场景内，墙面/地板/门轴方向/陈设与道具位置是否一致？</li>
@@ -748,7 +749,7 @@ body.mp-lock { overflow: hidden; }
 <li><input disabled="" type="checkbox"> <strong>渲染介质与角色状态延续</strong>：整组材质微纹理/颗粒感是否像同一班底拍的？同一时间线内角色服装与道具状态是否只进不退？</li>
 <li><input disabled="" type="checkbox"> <strong>色调与画幅延续</strong>：整体色彩基调、画幅比例与边缘收尾是否统一？</li>
 </ul>
-<h3 id="1-7-ai-常见画崩">1.7 AI 常见画崩</h3>
+<h3 id="17-ai-常见画崩">1.7 AI 常见画崩</h3>
 <ul>
 <li><input disabled="" type="checkbox"> <strong>手部解剖</strong>：5 指正确？没有多指/少指/畸形/错位？手腕比例正常？</li>
 <li><input disabled="" type="checkbox"> <strong>脚部解剖</strong>：5 趾正确（如裸足出镜）？</li>
@@ -765,7 +766,7 @@ body.mp-lock { overflow: hidden; }
 <li>商业产品锚命中 §1.5 任一致命项（几何变形、品牌字错笔/被挡、多角度排版矛盾、明显偏色）</li>
 </ul>
 <hr>
-<h2 id="2-合规与画面洁净底线-必检">§2 合规与画面洁净底线（必检）</h2>
+<h2 id="2-合规与画面洁净底线必检">§2 合规与画面洁净底线（必检）</h2>
 <ul>
 <li><input disabled="" type="checkbox"> 无真人脸识别风险（&quot;神似某真人&quot;）</li>
 <li><input disabled="" type="checkbox"> 无未授权的第三方或竞品品牌 Logo（商业片中客户自有产品的品牌标识归 §1.5 核准，不在此禁列）</li>
@@ -773,15 +774,15 @@ body.mp-lock { overflow: hidden; }
 <li><input disabled="" type="checkbox"> 非产品区与角色/场景参考图无意外可读文字、乱码、水印或监控时间戳；非商业背景屏幕呈现抽象图形，不出现可读数据</li>
 </ul>
 <hr>
-<h2 id="3-go-no-go-判定规则">§3 Go / No-Go 判定规则</h2>
-<h3 id="go-通过-锁定为锚">Go（通过 · 锁定为锚）</h3>
+<h2 id="3-go--no-go-判定规则">§3 Go / No-Go 判定规则</h2>
+<h3 id="go通过--锁定为锚">Go（通过 · 锁定为锚）</h3>
 <p>同时满足：</p>
 <ul>
 <li>§1 对应类型的清单全部打勾（致命问题零容忍）</li>
 <li>§2 合规与画面洁净底线全部打勾</li>
 </ul>
 <p><strong>Go 之后</strong>：这张参考图就是可用的锚——保留它，后续引用这个 anchor 的镜头直接用它生成视频；它也可作为图生视频的首帧 / 尾帧使用。</p>
-<h3 id="no-go-不通过-调-prompt-重抽">No-Go（不通过 · 调 prompt 重抽）</h3>
+<h3 id="no-go不通过--调-prompt-重抽">No-Go（不通过 · 调 prompt 重抽）</h3>
 <p>任一致命问题命中，或累积 2+ 个非致命问题。</p>
 <p><strong>No-Go 之后</strong>：</p>
 <ol>
@@ -800,11 +801,11 @@ body.mp-lock { overflow: hidden; }
 <li>单个 seed 不行 → 多试几个 seed（连试 1-2 次仍失败，回头改描述本身）</li>
 </ul>
 <hr>
-<h2 id="4-判定经验-实战累积">§4 判定经验（实战累积）</h2>
+<h2 id="4-判定经验实战累积">§4 判定经验（实战累积）</h2>
 <p>这里记本片反复翻车的角色 / 场景 / 道具，以及对应解法，供后续少踩坑。</p>
 <p>（跑通后开始累积）</p>
 <hr>
-<h2 id="5-反馈模板-no-go-时用">§5 反馈模板（No-Go 时用）</h2>
+<h2 id="5-反馈模板no-go-时用">§5 反馈模板（No-Go 时用）</h2>
 <p>不合格时，按这个模板把问题讲清楚，据此去改 anchor 的生图 prompt：</p>
 <pre><code>## 〈参考图·对象名〉No-Go 反馈
 

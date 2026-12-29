@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -725,13 +726,13 @@ body.mp-lock { overflow: hidden; }
       <div class="prose-wrap">
         <article class="prose">
           <div><h3>When it shines</h3><ul><li>Continuous 15–30 second single-take scenes with synchronized foley, room tone, and atmospheric pacing</li><li>Keyframe-anchored Image-to-Video transitions using explicit first and optional last frames</li><li>Physics-grounded macro commercials and lighting progressions at crisp 1080p / 25 FPS</li></ul></div>
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>480B unified audio-video MoE backbone</strong>: Released on November 24, 2026 by Sand AI to jointly generate visuals, synchronized dialogue, room tone, and foley SFX in one pass.</li>
 <li><strong>Continuous 4–30 second 1080p / 25 FPS takes</strong>: Sustains cohesive long shots without stitching separate segments while preserving fine skin, grain, and product text.</li>
 <li><strong>Strong keyframe anchoring</strong>: Ranks #1 on Artificial Analysis AA-Video-I2V v2.1 (1,158 ± 13 Elo) when starting from defined keyframes.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Continuous 15–30 second narrative takes driven by deliberate single-camera choreography and grounded environmental sound.</li>
 <li>First-to-last frame studio product transitions generated from Nano Banana 3 or GPT Image 2.6 stills.</li>

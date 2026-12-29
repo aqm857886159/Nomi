@@ -49,13 +49,13 @@ a{color:var(--accent);text-underline-offset:3px}
   <article class="prose ref-doc-body" data-ref-id="资料-36" data-ref-lang="zh-CN" data-ref-title="剪辑转场设计与 Seedance 15 秒分段门"><blockquote>
 <p>精编自《灵境AI漫剧制作流 V3.9.0》manju-editing-transition-designer</p>
 </blockquote>
-<h2 id="〇-定位与边界">〇、定位与边界</h2>
+<h2 id="〇定位与边界">〇、定位与边界</h2>
 <ul>
 <li><strong>目的</strong>：继承导演镜头策略（真一镜到底 / 伪一镜到底 / 常规切镜 / 混合），为每镜锁定时长、进入/退出帧与承接方式；为 Seedance 全能参考把场景拆成不超过 15 秒且自然接力的完整段，优先让导演切镜落在段间。</li>
 <li><strong>边界</strong>：不为节奏擅删因果、台词、反应或小闭环；不增加或取消导演决定的切镜；不拆散真一镜到底；不用特效转场遮盖生成错误。</li>
 <li><strong>输入</strong>：锁定剧本、导演切点/禁切区、台词节奏与动作时间线、连续性台账（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/continuity-ledger" data-ref-id="资料-35"><code>continuity-ledger.md</code></a>）。</li>
 </ul>
-<h2 id="一-导演镜头策略-每场唯一-四选一-不得并存">一、导演镜头策略（每场唯一，四选一，不得并存）</h2>
+<h2 id="一导演镜头策略每场唯一四选一不得并存">一、导演镜头策略（每场唯一，四选一，不得并存）</h2>
 <table>
 <thead>
 <tr>
@@ -81,7 +81,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p>每场必须留档：<strong>选择依据 + 被否决方案 + 运镜指令 + 禁切区 + 强制切点/许可窗口 + 生成分段政策</strong>。摄影、分镜、剪辑<strong>不得新增或取消</strong>导演决定；<code>VISIBLE_CUT</code> 只在导演许可下出现。段落边界与故事板面板边界<strong>均不得自动解释为剪辑点</strong>。</p>
-<h2 id="二-转场设计">二、转场设计</h2>
+<h2 id="二转场设计">二、转场设计</h2>
 <ol>
 <li>先按完整场景建立情绪与信息节奏，再落切点；精确切帧只能落在导演的强制切点或许可窗口。</li>
 <li>转场方式优先级：<strong>硬切 &gt; 动作匹配 &gt; 视线匹配 &gt; 道具匹配 &gt; 声音桥</strong>（<code>HARD_CUT / ACTION_MATCH / GAZE_MATCH / PROP_MATCH / SOUND_BRIDGE</code>）。<blockquote>
@@ -92,7 +92,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>不切断台词、动作受力、接收者反应或信息落点。</li>
 <li>所有可见切镜须有导演指令依据；禁切区内零切镜（对齐总控 P0 严重跳轴拦截与 qc 门前置）。</li>
 </ol>
-<h2 id="三-seedance-15-秒分段门-硬约束">三、Seedance 15 秒分段门（硬约束）</h2>
+<h2 id="三seedance-15-秒分段门硬约束">三、Seedance 15 秒分段门（硬约束）</h2>
 <blockquote>
 <p>⚠️ <strong>本门分版本执行，禁混写</strong>（对齐总控「2.5/2.0 语法彻底分开」铁律）：</p>
 <ul>
@@ -123,7 +123,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>15 秒内已有导演批准切镜时，默认放在段间；只有台词、动作、反应或禁切规则阻止时才能不用，并记录原因。</li>
 <li>为相邻段建立入口/出口帧、状态继承与参考接力。</li>
 </ol>
-<h3 id="禁止段界-段缝检查点">禁止段界（段缝检查点）</h3>
+<h3 id="禁止段界段缝检查点">禁止段界（段缝检查点）</h3>
 <p>段缝落在以下位置一律返工：</p>
 <ul>
 <li>单词、短语或不可分语义中间；</li>
@@ -144,7 +144,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>前后段之间不得插入无来源台词。</li>
 </ul>
 <p>找不到安全语义分点时标 <code>BLOCKED</code>，返回编剧/导演处理，不擅改台词。</p>
-<h3 id="参考接力-尾帧用途">参考接力（尾帧用途）</h3>
+<h3 id="参考接力尾帧用途">参考接力（尾帧用途）</h3>
 <p>每段为参考素材声明&quot;只继承什么、不得继承什么&quot;。相邻段至少传递：角色身份/造型/表情动作阶段、左右位置/朝向/视线、道具持有者与手位、场景损毁/天气/时间/主光方向/空气状态、镜头身份/焦点/运动阶段。</p>
 <ul>
 <li>连续镜头：前段<strong>已验收实际尾帧</strong>作为下一段 <code>EXACT_CONTINUATION</code>；</li>
@@ -181,7 +181,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p>段缝衔接的投喂侧落地（<strong>段缝画面锁</strong> / 换机位 / 带任务空镜三选一）按总控 D 锁与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a> 执行；<strong>段末不写接续尾行</strong>（【接续状态】2026-10-09 废止，C11 反转为残留拦截；C12 规则词混入照常兜底）。</p>
-<h2 id="四-editingplan-模板">四、EDITING_PLAN 模板</h2>
+<h2 id="四editing_plan-模板">四、EDITING_PLAN 模板</h2>
 <p>结构化分段产物使用以下 JSON 模板（保留原字段结构，裁定：不再强制 V3 公共信封根字段，纯分段校验时保留 <code>payload</code> 结构即可；若使用随包脚本校验，脚本要求 <code>schema_version:"3.0" / artifact_type:"EDITING_PLAN" / stage_id:"16"</code> 根字段，按脚本要求补齐）：</p>
 <pre><code class="language-json">{
   &quot;scene_id&quot;: &quot;&quot;,
@@ -270,7 +270,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>四项 <code>safety_checks</code>（dialogue/action/reaction/camera）必须全部为 true。</li>
 <li><code>previous_approved_tail_ref_required</code> 除首段外必须为 true；<code>tail_usage</code> 按参考接力规则取值。</li>
 </ul>
-<h2 id="五-与总控机检的衔接">五、与总控机检的衔接</h2>
+<h2 id="五与总控机检的衔接">五、与总控机检的衔接</h2>
 <table>
 <thead>
 <tr>
@@ -307,7 +307,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>C16</td>
 </tr>
 </tbody></table>
-<h2 id="六-validateseedancesegmentmap-py-用法-本技能-scripts-附带">六、validate_seedance_segment_map.py 用法（本技能 scripts/ 附带）</h2>
+<h2 id="六validate_seedance_segment_mappy-用法本技能-scripts-附带">六、validate_seedance_segment_map.py 用法（本技能 scripts/ 附带）</h2>
 <p>随包脚本为通用纯 Python 校验器（零第三方依赖，仅校验 EDITING_PLAN JSON 自身结构），已复制到本技能 （原仓校验脚本已剥离）。</p>
 <pre><code class="language-bash"># [upstream script command stripped in Nomi knowledge-only pack]
 </code></pre>

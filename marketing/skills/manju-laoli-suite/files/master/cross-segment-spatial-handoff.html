@@ -56,7 +56,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <strong>所以这不是「站位没写」，是「站位写在每一段里，却没有交给下一段」。</strong></p>
 </blockquote>
 <hr>
-<h2 id="一-病灶-旧规则管的是-逐段自洽-缺的是-跨段坐标系">一、病灶：旧规则管的是「逐段自洽」，缺的是「跨段坐标系」</h2>
+<h2 id="一病灶旧规则管的是逐段自洽缺的是跨段坐标系">一、病灶：旧规则管的是「逐段自洽」，缺的是「跨段坐标系」</h2>
 <p>本包站位体系已经很严：<code>G8-HANDOFF/C17d</code> 绝对方位双标、<code>G8-HANDOFF/C17d</code> 左/中/右扇区、<code>G8-HANDOFF/C17d</code> 扇区↔朝向自洽、<code>C60b-SOLOFACE</code> 单人镜面朝锁、<code>C17d/C17j/C17k</code> 跨段锚点与姿态继承、<code>C31/C32a</code> 跨段切景别 + 换机位硬切。四条实测漏洞：</p>
 <table>
 <thead>
@@ -97,7 +97,7 @@ a{color:var(--accent);text-underline-offset:3px}
 包把「谁在左、谁在右、谁朝哪」写死了，没把「摄像机站哪儿、屋子里的东西在画面哪儿」写死。</p>
 </blockquote>
 <hr>
-<h2 id="二-跨段空间交接卡-格式-每段-站位声明-末尾追加一行-仅写-00-00-初态">二、《跨段空间交接卡》格式（每段【站位声明】末尾追加一行 · 仅写 00:00 初态）</h2>
+<h2 id="二跨段空间交接卡格式每段站位声明末尾追加一行--仅写-0000-初态">二、《跨段空间交接卡》格式（每段【站位声明】末尾追加一行 · 仅写 00:00 初态）</h2>
 <blockquote>
 <p>⚠️ <strong>零剧透与瘦身铁律（防视频模型开场乱刷道具与失焦）</strong>：</p>
 <ol>
@@ -145,7 +145,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>机位侧确需变更（如人物走向门外、转为背拍）时，写 <code>机位切换：&lt;物理路径&gt;</code>，且仍<strong>不得越过 180° 轴线</strong>；<code>G8-HANDOFF/C17d</code> 只对「无说明的机位侧跳变」判 FAIL。</li>
 </ol>
 <hr>
-<h2 id="三-轴线交接锁-与交接卡配套">三、轴线交接锁（与交接卡配套）</h2>
+<h2 id="三轴线交接锁与交接卡配套">三、轴线交接锁（与交接卡配套）</h2>
 <p><strong>死律</strong>：同场景相邻两段 <code>轴线锁定：</code> 后的<strong>内容必须逐字一致</strong>。</p>
 <p>确需变更的两种合法情形，必须在<strong>下段</strong>写 <code>轴线交接：</code>，且句子里要有<strong>物理路径动作</strong>（走／压／退／横步／切／旋身／抽刀／欺身／栽倒／离场…），不能只写「轴线调整」：</p>
 <table>
@@ -168,7 +168,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>只写「轴线交接：改为双人」而不给路径 → <code>G8-HANDOFF/C17d</code> 判 WARN（写了但没给动作，模型仍会硬翻）。</p>
 </blockquote>
 <hr>
-<h2 id="四-机检落点-g8-handoff-原仓校验脚本已剥离">四、机检落点（G8-HANDOFF · （原仓校验脚本已剥离））</h2>
+<h2 id="四机检落点g8-handoff--原仓校验脚本已剥离">四、机检落点（G8-HANDOFF · （原仓校验脚本已剥离））</h2>
 <table>
 <thead>
 <tr>
@@ -196,7 +196,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>为什么落在 <code>gate_check.py</code> 而不是 <code>validate_prompt.py</code></strong>：<code>validate_prompt.py</code> 的 45 项稿件机检与内嵌正反例标杆已通过实拍验证，塞入跨段状态判据会连锁扰动零告警基线。G8 作为投喂前第八道闸门独立运行，与 G7 挂载表并列，不改动任何既有判据口径。</p>
 <p><strong>发布纪律</strong>：<code>gate_check.py --self-test</code> 的正反例必须覆盖 ① 缺交接卡 → <code>G8-HANDOFF/C17d</code> FAIL；② 轴线改写无交接 → <code>G8-HANDOFF/C17d</code> FAIL；③ 固定可见锚跨段不一致 → <code>G8-HANDOFF/C17d</code> WARN。<code>compile_feed.py</code> 自编译标杆稿（<code>sd_core.default_project_state()</code>）必须自带交接卡，否则 self-test 会直接 FAIL。</p>
 <hr>
-<h2 id="五-与既有规则的分工-防重复造轮子">五、与既有规则的分工（防重复造轮子）</h2>
+<h2 id="五与既有规则的分工防重复造轮子">五、与既有规则的分工（防重复造轮子）</h2>
 <table>
 <thead>
 <tr>
@@ -230,7 +230,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>本文件只新增「跨段交接」这一层，<strong>不重定义</strong>扇区、绝对方位、景别、轴线，那些仍以上表左列文件为唯一权威。</p>
 </blockquote>
 <hr>
-<h2 id="六-多段实测实测对照-回灌证据">六、多段实测实测对照（回灌证据）</h2>
+<h2 id="六多段实测实测对照回灌证据">六、多段实测实测对照（回灌证据）</h2>
 <table>
 <thead>
 <tr>
@@ -260,7 +260,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td><code>轴线交接</code> 写明退场者不再入画 + G7 段5 图号收口</td>
 </tr>
 </tbody></table>
-<h2 id="五-段尾空间与手持物交接快照-4-行结构化状态接力-专治段-2-站位与道具漂移">五、 《段尾空间与手持物交接快照》（4 行结构化状态接力 · 专治段 2 站位与道具漂移）</h2>
+<h2 id="五-段尾空间与手持物交接快照4-行结构化状态接力--专治段-2-站位与道具漂移">五、 《段尾空间与手持物交接快照》（4 行结构化状态接力 · 专治段 2 站位与道具漂移）</h2>
 <blockquote>
 <p><strong>痛点</strong>：长文本写到段 2 时，AI 靠回忆段 1 正文极易把“谁站桌哪侧、脸朝哪、手里拿着什么”记串。每写完一段，必须在内部交接台账（不进最终纯净投喂块正文）落以下 <strong>4 行结构化快照</strong>；写下一段 <code>00:00</code> 首镜与【站位声明】时，<strong>必须逐字段照抄继承</strong>，严禁跳变：</p>
 </blockquote>

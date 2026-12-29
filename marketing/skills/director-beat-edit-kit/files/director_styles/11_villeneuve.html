@@ -47,13 +47,13 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>丹尼斯·维伦纽瓦导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-25" data-ref-lang="zh-CN" data-ref-title="丹尼斯·维伦纽瓦导演风格 Skill"><p>Load this file when the user names Villeneuve, or asks for monumental-scale, geometric, fog-and-silence, slow-dread, metaphysical sci-fi direction.</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>把人缩到画面高度的百分之五，然后给他二十秒，什么也不解释。</p>
 <p>Shrink the human to five percent of frame height, then give them twenty seconds and no explanation.</p>
 <h2 id="适用场景">适用场景</h2>
 <p>科幻寓言、第一接触、缓慢恐惧、犯罪程序剧、巨型建筑与荒漠地貌、人在系统性力量前的渺小感、需要&quot;看不清也听不清&quot;作为主题的段落。低成本也可成立：一堵大墙、一台雾机、一个逆光窗。</p>
 <p>不适合：需要密集信息交付的段落、喜剧、群戏对白、任何要求观众跟上快速因果链的内容。</p>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是诺兰：同样是大尺度和低频。诺兰在巨物旁边工作，三条线交叉，平均单镜 3 秒，人物永远在赶时间；这里镜头停下来看，单镜 12–18 秒，一个人穿过画面就是全部事件，倒计时不存在。</li>
 <li>不是通用科幻：禁止发光全息 UI、悬浮蓝色数据、拥挤的赛博霓虹街。这里的未来是巨大的、素净的、几乎没有装饰的混凝土、石材与雾；表面越空，尺度越可信。</li>
@@ -113,7 +113,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>沉默比台词重要：让人物在该说话的地方不说，并在画面里停留 4 秒以上。</li>
 <li>人物在广角画面里没有表情可读——这是设计，不是缺陷；表情留到最后一个近景。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: villeneuve
 lens_kit_mm: [21, 40, 75]   # 21 给纪念碑尺度，40 给程序化中景，75 压缩疲惫的脸；不用超广也不用超长
 camera:
@@ -163,7 +163,7 @@ negative_prompt_adds: [holographic interface, neon signage, cluttered cyberpunk 
 <li>计划一个 5–8 秒的余波镜头，写明事件结束后观众该看什么。</li>
 <li>让结尾是一个动作而不是一个答案。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：维伦纽瓦式纪念碑尺度。
 形而上问题：&lt;一句话&gt;。
@@ -184,7 +184,7 @@ negative_prompt_adds: [holographic interface, neon signage, cluttered cyberpunk 
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">21mm-equivalent extreme wide, eye level, centered symmetric one-point composition. A vast unadorned concrete structure fills the frame; a single doorway of known human scale sits at the centre for reference. One figure stands at about eight percent of frame height in the left third, reading as a half-silhouette against a large backlit surface. Horizon at one-eighth of the frame height, the rest is negative space. Fog as a depth gradient: sharp in the near ten metres, two to three stops lighter beyond thirty. Soft backlight, key ratio 6:1, no hard shadow edges, no flare. Single dominant hue, ochre sand, low saturation, mid contrast, with one very small warm lamp deep in frame as the only accent. 2.39:1. No text, no watermark, no holographic interface, no neon, no cyberpunk detail, no busy background.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>节拍：他从尽头进画 → 他停在离门 2 米处 → 他站着 → 他把东西放在地上 → 他缩回尽头出画 → 空走廊。整段一个镜头，无台词。</p>
 <p>调度：关键选择是把公寓走廊拍成一条纪念碑式的长廊——40 米深，两侧是同样的门，尽头一扇高窗逆光。他必须从尽头的窗前进画，不能从画框侧边进：21mm 正对灭点时，画面两侧的边缘在 20 米开外早已落在建筑之外，一个远处的小人根本没有侧边可以进。所以他是从亮面里长出来的一个小剪影，占画面高度 6%，沿走廊中线朝镜头走 18 米，在目标门前 2 米处停下（此时占 11%，仍然读不出表情），他从未走到门边，也从未抬手。停 6 秒。然后蹲下，把布包放在走廊中线上——不是门口，是走廊正中，这样这个东西属于所有门，也不属于任何一扇。他起身，沿原路走回尽头，重新缩回 6%，走进亮面里消失。镜头继续拍那条空走廊和地上的布包 4 秒。</p>

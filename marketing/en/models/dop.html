@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -653,14 +654,14 @@ Set duration to 5 seconds. If the move looks too subtle, turn on Enhance and reg
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Built around camera moves, not general-purpose video</strong>: DoP turns a still image into a shot using one of 50+ camera-motion presets, ranging from basic dolly, pan, tilt and zoom moves to more elaborate ones like bullet time and robo-arm shots.</li>
 <li><strong>The preset sets the camera logic, not your wording</strong>: instead of describing the camera move in the prompt, you pick a preset — Higgsfield says preset selection directly determines the camera logic — and use the prompt for scene detail instead.</li>
 <li><strong>Trained with reinforcement learning on top of diffusion</strong>: Higgsfield says it trained the model the way reasoning LLMs are trained, teaching it camera movement, lighting, lensing and scene structure specifically, so moves read more like something a real cinematographer shot.</li>
 <li><strong>Starts from a single image</strong>: no footage or shot list needed — one sharp photo plus a preset is a complete input.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Turning a product photo or portrait into a short clip with real camera movement, for e-commerce or portrait-style content.</li>
 <li>Giving a concept image or poster a trailer-like feel through camera motion, without any physical camera rig.</li>

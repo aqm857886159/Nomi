@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -700,14 +701,14 @@ just a soft drop shadow, no extra decoration.</pre>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>The fast tier of the 2.5 generation</strong>: shipped 2026-09-08, officially described as OpenAI&#39;s &quot;fastest model for high-quality, everyday image generation&quot; — a separate product line from the precision-focused Sunburst, not just a speed setting on the same model.</li>
 <li><strong>Two new quality tiers</strong>: the quality parameter now goes up to <code>xhigh</code> and <code>max</code> (alongside the existing low/medium/high/auto), and those top two tiers are exclusive to the 2.5 generation — the previous gpt-image-2 can&#39;t use them.</li>
 <li><strong>Up to 16 reference images per edit call</strong>, with transparent-mask support for local inpainting so you can touch up just one region.</li>
 <li><strong>A more specialized aspect-ratio set</strong>: 13 ratios including unusual wide/tall ones like 27:16, 16:27, 9:8 and 8:9 (though those four are capped at 1K — no 2K or 4K).</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>High-volume work like social posts and e-commerce product shots, where generation speed matters.</li>
 <li>Fast drafting: rough out composition and creative direction on Flare before deciding whether a piece needs the more precise Sunburst tier.</li>

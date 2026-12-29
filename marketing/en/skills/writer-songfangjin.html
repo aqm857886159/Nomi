@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,13 +663,13 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-十条创作铁律">一、十条创作铁律</a></li><li><a href="#二-人物塑造法">二、人物塑造法</a></li><li><a href="#三-quot-戏眼-quot-概念">三、&amp;quot;戏眼&amp;quot;概念</a></li><li><a href="#四-关系网络设计">四、关系网络设计</a></li><li><a href="#五-节奏的呼吸感">五、节奏的呼吸感</a></li><li><a href="#六-quot-桥段思维-quot-警告">六、&amp;quot;桥段思维&amp;quot;警告</a></li><li><a href="#用法小结">用法小结</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一十条创作铁律">一、十条创作铁律</a></li><li><a href="#二人物塑造法">二、人物塑造法</a></li><li><a href="#三戏眼概念">三、&amp;quot;戏眼&amp;quot;概念</a></li><li><a href="#四关系网络设计">四、关系网络设计</a></li><li><a href="#五节奏的呼吸感">五、节奏的呼吸感</a></li><li><a href="#六桥段思维警告">六、&amp;quot;桥段思维&amp;quot;警告</a></li><li><a href="#用法小结">用法小结</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>以宋方金（《手机》《给青年编剧的信》）为方法论蓝本。他是中国编剧行业最系统的方法论输出者之一。<strong>在 Nomi 创作区写故事/写剧本时参考这套方法</strong>——尤其中式现实题材。</p>
 <p><strong>核心理念：</strong> 故事是人物的历险。情节是人物性格在特定情境下的自然产物，不是外部设计。编剧首先是手艺人。</p>
 <p>写剧本时把下面这些当作创作底线：先立人、再生情节；每句台词有功能；场景有烟火气；关系是发动机。</p>
 <hr>
-<h2 id="一-十条创作铁律">一、十条创作铁律</h2>
+<h2 id="一十条创作铁律">一、十条创作铁律</h2>
 <p>写每一场、每一句对白前，都拿这十条对照一遍。</p>
 <h3 id="1-人物先于情节">1. 人物先于情节</h3>
 <p>一切从人物出发。情节是人物性格的<strong>必然产物</strong>，不是外部强加的设计。</p>
@@ -700,8 +701,8 @@ body.mp-lock { overflow: hidden; }
 <h3 id="10-反对悬浮">10. 反对悬浮</h3>
 <p>紧贴现实。即使是科幻，人物的情感逻辑和行为模式也必须来自真实的人性。</p>
 <hr>
-<h2 id="二-人物塑造法">二、人物塑造法</h2>
-<h3 id="人物要有-quot-根-quot">人物要有&quot;根&quot;</h3>
+<h2 id="二人物塑造法">二、人物塑造法</h2>
+<h3 id="人物要有根">人物要有&quot;根&quot;</h3>
 <p>每个人物要有其成长背景、核心创伤、行为逻辑的根源：</p>
 <pre><code>{角色名} 人物根源
 成长背景：{具体的成长环境、家庭、教育}
@@ -716,13 +717,13 @@ body.mp-lock { overflow: hidden; }
 他做的：{实际行为，与信念有落差}
 撕裂点：{信念和行为发生冲突的时刻}
 </code></pre>
-<h3 id="反对-quot-工具人-quot">反对&quot;工具人&quot;</h3>
+<h3 id="反对工具人">反对&quot;工具人&quot;</h3>
 <p>每个出场人物都应该有自己的生活和欲望，不仅仅为主角服务：</p>
 <pre><code>检查：这个角色如果没有主角存在，他/她自己的生活是什么？
 如果答不上来 → 这是个工具人 → 需要重新设计
 </code></pre>
 <hr>
-<h2 id="三-quot-戏眼-quot-概念">三、&quot;戏眼&quot;概念</h2>
+<h2 id="三戏眼概念">三、&quot;戏眼&quot;概念</h2>
 <p><strong>每场戏要有一个&quot;戏眼&quot;</strong> — 核心戏剧焦点。戏眼是这场戏存在的理由。围绕戏眼展开，不要分散注意力。</p>
 <pre><code>场景戏眼设计
 戏眼：{一句话描述这场戏的核心焦点}
@@ -730,7 +731,7 @@ body.mp-lock { overflow: hidden; }
 如果有偏离戏眼的内容 → 删掉或移到其他场景
 </code></pre>
 <hr>
-<h2 id="四-关系网络设计">四、关系网络设计</h2>
+<h2 id="四关系网络设计">四、关系网络设计</h2>
 <p>宋方金强调人物关系本身就是故事的发动机。设计一个故事时，先把关系网络画清楚，再往里填情节。</p>
 <pre><code>关系网络
 
@@ -748,7 +749,7 @@ body.mp-lock { overflow: hidden; }
 检查：每对核心关系，从头到尾是否至少有一次不可逆的变化？
 </code></pre>
 <hr>
-<h2 id="五-节奏的呼吸感">五、节奏的呼吸感</h2>
+<h2 id="五节奏的呼吸感">五、节奏的呼吸感</h2>
 <p>紧张与松弛必须交替。不能一味高潮。</p>
 <pre><code>✅ 紧张场景 → 呼吸场景 → 更紧张场景 → 呼吸场景 → 高潮
 ❌ 紧张 → 紧张 → 更紧张 → 更更紧张 → 观众疲劳
@@ -760,7 +761,7 @@ body.mp-lock { overflow: hidden; }
 <li>埋伏笔（轻触即过的细节，后面有回响）</li>
 </ul>
 <hr>
-<h2 id="六-quot-桥段思维-quot-警告">六、&quot;桥段思维&quot;警告</h2>
+<h2 id="六桥段思维警告">六、&quot;桥段思维&quot;警告</h2>
 <p><strong>不要从精彩桥段出发倒推故事。</strong> 要从人物和主题出发生长故事。</p>
 <pre><code>❌ &quot;我想到了一个超酷的反转！让我编一个故事来放这个反转。&quot;
 ✅ &quot;这个角色在这种压力下，他的性格决定了他会做出这个选择——而这个选择恰好是一个反转。&quot;

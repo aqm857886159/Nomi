@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -672,7 +673,7 @@ body.mp-lock { overflow: hidden; }
 <h2 id="使用方式">使用方式</h2>
 <p>按当前创作需求只打开对应分类下的 1–2 个 <code>GUIDE.md</code> 及其子参考，避免一次加载全量 22 项。</p>
 <h2 id="分类目录">分类目录</h2>
-<h3 id="编剧-导演与分镜-story-amp-directing">编剧、导演与分镜 (Story &amp; Directing)</h3>
+<h3 id="编剧导演与分镜-story--directing">编剧、导演与分镜 (Story &amp; Directing)</h3>
 <table>
 <thead>
 <tr>
@@ -692,7 +693,7 @@ body.mp-lock { overflow: hidden; }
 <td><a class="ref-link" href="/skills/open-film-skills/files/story-and-directing/ai-storyboard-director/GUIDE" data-ref-id="资料-143">GUIDE</a></td>
 </tr>
 </tbody></table>
-<h3 id="人物-场景与道具资产-assets">人物、场景与道具资产 (Assets)</h3>
+<h3 id="人物场景与道具资产-assets">人物、场景与道具资产 (Assets)</h3>
 <table>
 <thead>
 <tr>
@@ -717,7 +718,7 @@ body.mp-lock { overflow: hidden; }
 <td><a class="ref-link" href="/skills/open-film-skills/files/assets/prop-asset/GUIDE" data-ref-id="资料-5">GUIDE</a></td>
 </tr>
 </tbody></table>
-<h3 id="类型视觉语言-8-项-genre-visual-language">类型视觉语言（8 项） (Genre Visual Language)</h3>
+<h3 id="类型视觉语言8-项-genre-visual-language">类型视觉语言（8 项） (Genre Visual Language)</h3>
 <table>
 <thead>
 <tr>
@@ -782,7 +783,7 @@ body.mp-lock { overflow: hidden; }
 <td><a class="ref-link" href="/skills/open-film-skills/files/portrait-aesthetics/female-image-aesthetics/GUIDE" data-ref-id="资料-105">GUIDE</a></td>
 </tr>
 </tbody></table>
-<h3 id="生产-短剧控制-研究与辅助-production-amp-research">生产、短剧控制、研究与辅助 (Production &amp; Research)</h3>
+<h3 id="生产短剧控制研究与辅助-production--research">生产、短剧控制、研究与辅助 (Production &amp; Research)</h3>
 <table>
 <thead>
 <tr>
@@ -817,7 +818,7 @@ body.mp-lock { overflow: hidden; }
 <td><a class="ref-link" href="/skills/open-film-skills/files/production-and-research/web-design-director/GUIDE" data-ref-id="资料-136">GUIDE</a></td>
 </tr>
 </tbody></table>
-<h3 id="实验视觉与白模预演-3-项-experimental">实验视觉与白模预演（3 项） (Experimental)</h3>
+<h3 id="实验视觉与白模预演3-项-experimental">实验视觉与白模预演（3 项） (Experimental)</h3>
 <table>
 <thead>
 <tr>
@@ -1101,7 +1102,7 @@ body.mp-lock { overflow: hidden; }
 <h2 id="ref-1-1-描述维度表">1. 描述维度表</h2>
 <p>必填维度：年龄、性别、国籍/种族、体型、脸型/眉眼鼻唇/伤疤、发型、服装层次、配饰、气质标签、特殊标记；同时说明身份职业、生活经历与当前处境怎样影响体态、衣着、面部及使用痕迹。未明确的国籍、族群或伤疤不得仅为填表而杜撰，也不默认所有人物都是年轻、俊美的精修模特。</p>
 <p>规则：按第0节区分剧本事实、设计推定与关键未知；只把用户或剧本已确认的维度写入 locked_features，待审设计不冒充已锁定。描述按从整体到局部、从外观到材质、从静态到状态组织，并对应当前剧情节点。</p>
-<h2 id="ref-1-2-一致性-状态规则">2. 一致性/状态规则</h2>
+<h2 id="ref-1-2-一致性状态规则">2. 一致性/状态规则</h2>
 <p>人物资产必须三视图加中景：正面全身、精确90度侧面全身、背面全身，以及头部至腰部附近的中景。三面全身完整保留头顶、足部与轮廓，使用可比较的尺度与自然站姿；中景清楚展示面部、神态和上身服装。四项须在任务说明、实际生成输入和验收中同时成立；一张四格或分别四张都可承载，不将文件数量混同视图数量。</p>
 <p>四个视图保持同一人物、年龄、脸型、发际线、体型、服装、配饰、特殊标记与剧情状态；身体左右标记不随换面镜像。脸部近景、表情、俯视和交互图只作必要补充，不能替代中景或任一全身视图。非人类角色仍交正面、侧面、背面全貌与相应中景，保留其物种结构，不强改为人形。</p>
 <p>变体规则：服装、受伤、昼夜、损坏等变化使用原编号后缀（如 C01b）并记录变化原因；不得悄然覆盖已审核版本。参考图一经通过资产审门，后续视频只可引用，不能重新发明外观。</p>
@@ -1111,7 +1112,7 @@ body.mp-lock { overflow: hidden; }
 <h2 id="ref-1-4-光影规则">4. 光影规则</h2>
 <p>正面柔主光、弱轮廓光、背景分离；避免无来源美颜泛光。</p>
 <p>标准资产图优先可读性而非情绪滤镜：主体与背景分离、关键细节不被死黑吞没、反射不遮挡结构；风格色彩作为可切换层，不能改变资产真实颜色记录。</p>
-<h2 id="ref-1-5-比例-透视与物理规则">5. 比例、透视与物理规则</h2>
+<h2 id="ref-1-5-比例透视与物理规则">5. 比例、透视与物理规则</h2>
 <p>全身比例、头身关系、双肩/双眼对称、手指数量与关节、无透视拉伸。</p>
 <p>禁止：结构断裂、无承重关系、穿模、悬浮、镜像/重复零件、透视与光影方向相互冲突。涉及手持、穿戴、打开或碰撞时，说明接触、比例、受力与状态衔接；文字任务交相应设计或提示词。只有本次已要求实际图片且现有视图不足以判断交互时，才提出必要补图，遵守用户指定的数量和范围，不因描述交互自动出图。</p>
 <h2 id="ref-1-6-平台适配">6. 平台适配</h2>
@@ -1153,30 +1154,30 @@ body.mp-lock { overflow: hidden; }
 [目标平台参数]，[三层负向]。
 </code></pre>
 <p>建立人物资产时，下列各模板均须落实三视图加中景；用户只要提示词就交完整四视图提示词，不自动出图。普通肖像或局部改图保留范围。用户可复制的正文用人物自然名称，资产编号只留后台绑定与合同；不把视频动作或台词写入静态资产提示词。</p>
-<h3 id="ref-1-模板a-成年男性">模板A：成年男性</h3>
+<h3 id="ref-1-模板a成年男性">模板A：成年男性</h3>
 <pre><code class="language-text">[人物姓名]，[年龄/国籍/体型]，[脸型、眉眼鼻唇、伤疤]，[发型]，[内到外服装/鞋/配饰]，[3–5气质标签]，
 正面全身+左侧90度全身+背面全身+头部至腰部中景，多格角色表，同一张脸、同一体型、同一套服装，
 皮肤毛孔/独立发丝/布料经纬纹/金属磨损，正面柔主光+弱轮廓光+中性背景分离，
 比例正确、双手可见、无文字，三层人物负向。
 </code></pre>
-<h3 id="ref-1-模板b-成年女性">模板B：成年女性</h3>
+<h3 id="ref-1-模板b成年女性">模板B：成年女性</h3>
 <p>设计女性角色的魅力、气质、美感，或处理“低调美、清冷、温柔、英气”等视觉诉求时，按需读取 <a class="ref-link" href="/skills/open-film-skills/files/assets/character-asset/female-character-charm" data-ref-id="资料-3">女性角色魅力与肖像表达</a>。先把吸引力转成符合此人物的可见设计，再使用下方模板；只询问文件、编号或普通一致性检查时不加载。完整资产仍交三视图加中景，普通肖像按点名画幅与数量交付。</p>
 <pre><code class="language-text">[人物姓名]，[年龄/国籍/体型]，[脸型、眉眼鼻唇、特征]，[发型]，[内到外服装/鞋/配饰]，[气质]，
 正面全身+左侧90度全身+背面全身+头部至腰部中景，多格角色表，锁定五官、发际线、身高、服装，
 自然皮肤微纹理、独立发丝、服装织物/缝线/褶皱、配饰材质，标准三点柔光、中性背景，
 比例、手指、关节、透视正确，无美颜塑料感、无水印。
 </code></pre>
-<h3 id="ref-1-模板c-儿童">模板C：儿童</h3>
+<h3 id="ref-1-模板c儿童">模板C：儿童</h3>
 <pre><code class="language-text">[人物姓名]，[年龄段/国籍/身高感/体态]，[脸型、眼型、发型]，[服装层次/鞋/随身物]，[气质]，
 正面全身、90度侧面全身、背面全身、头部至腰部中景四格表，保留儿童比例与自然姿态，
 皮肤、发丝、布料、鞋底材质可辨，柔光与背景分离，禁止成人化身材、成人妆容、错误手脚。
 </code></pre>
-<h3 id="ref-1-模板d-老年人物">模板D：老年人物</h3>
+<h3 id="ref-1-模板d老年人物">模板D：老年人物</h3>
 <pre><code class="language-text">[人物姓名]，[年龄/国籍/体型]，[脸型、皱纹走向、眼神、斑痕]，[发型]，[服装和配饰]，[气质]，
 正面全身/90度侧面全身/背面全身/头部至腰部中景四格角色表，锁定皱纹、发色、体态、服装和辅助器具，
 皮肤纹理、毛发、旧布料、金属/木质配件有真实磨损，标准布光，比例和手指正确。
 </code></pre>
-<h3 id="ref-1-模板e-非人类角色">模板E：非人类角色</h3>
+<h3 id="ref-1-模板e非人类角色">模板E：非人类角色</h3>
 <pre><code class="language-text">[角色名称]，[物种/尺度/体态]，[脸部结构/眼睛/皮肤或毛发]，[服装/盔甲/配饰]，[气质和功能]，
 正面全貌/90度侧面全貌/背面全貌/相应中景，四格角色表，锁定独特轮廓、配色、肢体数量和关节结构，
 表面材质、接触阴影、受力和重力可信，中性布光，不拟人化漂移、不多肢、不穿模。

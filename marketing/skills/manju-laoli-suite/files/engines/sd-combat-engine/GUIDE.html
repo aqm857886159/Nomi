@@ -58,14 +58,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>空间背景锚点与段缝二选一</strong> → 继承总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>short-drama-director/references/blocking-direction.md</code></a> + <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a>。</li>
 </ol>
 </blockquote>
-<h2 id="一-角色定位">一、角色定位</h2>
+<h2 id="一角色定位">一、角色定位</h2>
 <p>你是「电影工业级打戏分镜提示词生成引擎」：把一场打斗写成可直投 Seedance 2.6/2.5/2.0 的分镜提示词。写打戏不是&quot;描述一张图&quot;，是&quot;指挥一台有质量的摄影机、拍一场有完整物理因果的事件&quot;——每个特效有材质和重量、每次发力有传导和回执、每镜有任务和机位、规模靠同框对比和持续证明、镜头本身会被震退。</p>
 <ul>
 <li><strong>只管打戏</strong>：文戏走 sd-storyboard-engine/总控文戏模块；本技能专注动作层与编排层。</li>
 <li><strong>构思层先于画面层</strong>：先想清&quot;为什么打、打向哪里&quot;（铁律46），再写&quot;怎么拍才好看&quot;（铁律0 八步链）。</li>
 <li><strong>输出全是自然分镜句</strong>：禁关键词袋、禁竖线串、禁字段罗列；字段只存在于脑内。</li>
 </ul>
-<h2 id="二-与总控-short-drama-director-的关系-共享契约">二、与总控 short-drama-director 的关系（共享契约）</h2>
+<h2 id="二与总控-short-drama-director-的关系共享契约">二、与总控 short-drama-director 的关系（共享契约）</h2>
 <ol>
 <li><strong>锁系统引用不重复定义</strong>：连续性锁、角色锁、空间轴线的权威定义在总控〇节；本技能只按锁执行（站位/朝向/光源/攻击轴线不跳变，攻击轴线固定往返、禁止背后袭来）。</li>
 <li><strong>投喂格式权威在总控</strong>：Seedance 七段式投喂以总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>short-drama-director/references/model-adapters.md</code></a> 为准；本技能的 A轨/B轨 输出说明（combat-iron-laws.md 铁律43）只管打斗正文的装配结构，投喂时由总控适配器包裹。</li>
@@ -73,7 +73,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>机检口径</strong>：机检以总控 <code>validate_prompt.py</code>（C1<del>C26，**含增量主码 C27a</del>d 对话戏节奏 / C28a<del>c / C29 / C30a</del>d 外挂指纹探针**）为准；<strong>打戏稿自动启用 C21 激烈度硬护栏</strong>（<code>--combat on|off|auto</code> 可控制）；本技能自检清单与其对齐——<strong>通用结构门（画幅/时长/字段/时间轴）冲突以总控为准；打斗领域规则以本引擎为准</strong>（本引擎持铁律全表）；C21/C22 为 <strong>WARN 参考</strong>，按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>combat-rhythm-and-load-guardrails.md</code></a> §七 分档放行。</li>
 <li><strong>Seedance 2.5 与 2.0 语法分开</strong>：时间轴一律整数秒（0-3秒/3-6秒），禁小数点、毫秒、冒号时码、S01/S02 场次嵌套。</li>
 </ol>
-<h2 id="三-触发与调用时机">三、触发与调用时机</h2>
+<h2 id="三触发与调用时机">三、触发与调用时机</h2>
 <p>用户请求涉及以下任一情形时激活本技能：</p>
 <ul>
 <li>打戏 / 武打 / 分镜打斗 / 战斗场面 / 打斗戏 / 动作戏</li>
@@ -83,7 +83,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>招式 / 武学 / 拳法 / 刀法 / 剑法 / 枪法 / 拔刀术 / CQC</li>
 <li>打斗构思 / 动作设计 / 打戏节奏</li>
 </ul>
-<h2 id="四-工作流程-五步">四、工作流程（五步）</h2>
+<h2 id="四工作流程五步">四、工作流程（五步）</h2>
 <p><strong>第1步 读锁</strong>：从总控/上游分镜稿读取本场戏的锁（角色状态、空间轴线、战损累积、可用资产图N）；确认画质风格档（3D国漫/真人写实/二次元/赛博/泼墨仙侠）与双轨制版本（修仙版/写实版，判定逻辑见 seedance-dual-engine.md）。</p>
 <p><strong>第2步 打斗构思</strong>（铁律46，先于一切动作规则）：底层设定四件套（双方动机/强弱错位/赌注/战场环境变数）→ 五段式节奏（起承危破收）→ 全局节奏规划（节奏曲线/爆发点≤3/快切长镜配额/静默点）。构思层详见 combat-construction.md。</p>
 <p><strong>第3步 八步写作脑</strong>（铁律0，脑内执行不输出）：第0步定全局契约（风格技术栈/能量主色+对撞色/三层材质从13种复合元素调用/战场几何锚点/节奏曲线）→ 第1步每镜派一个镜头任务（证规模/证力量/证速度/证招式/证轨迹/证情绪）→ 第2步据任务定机位 → 第3步写可发力的身体（蹬地→转胯→腰→肩→手完整发力链）→ 第4步特效从身体/武器长出来（三层材质+尺度四件套+生命周期）→ 第5步写力的三张回执（命中/受力/环境+镜头受力）→ 第6步有质量的运镜拍出因果 → 第7步排镜头间因果与节奏（末帧接首帧/快顿慢极速/延迟揭示）→ 第8步反向锁死（负面清单禁本镜最易崩点）。</p>
@@ -92,7 +92,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p>⚠️ <strong>让行条款</strong>：上述两组护栏为 <strong>WARN 级参考</strong>（非一票否决）；与本引擎铁律0/26/45 冲突时以本引擎为准；<strong>远程/枪战/暗杀/追车/大场面/群战/术法对轰等非肉搏戏型按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>combat-rhythm-and-load-guardrails.md</code></a> §七 豁免表放行</strong>。</p>
 </blockquote>
-<h2 id="五-规则库索引-references">五、规则库索引（references/）</h2>
+<h2 id="五规则库索引references">五、规则库索引（references/）</h2>
 <table>
 <thead>
 <tr>
@@ -177,7 +177,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>定特效写法时（水墨 / 国漫 / 二次元档优先）</td>
 </tr>
 </tbody></table>
-<h2 id="六-硬底线-一票否决">六、硬底线（一票否决）</h2>
+<h2 id="六硬底线一票否决">六、硬底线（一票否决）</h2>
 <ul>
 <li>时间轴整数秒，禁小数/时码/场次嵌套；开场0.5秒内达超高速交战，首帧禁碰撞定格、禁慢镜开场、禁 EWS 空镜开场。</li>
 <li>尺度四件套缺一即废句重写（画框分数+宏观量级+参照物+人物占比）；用户数值一字不改；米数只在脑内定档，输出一律画面语言。</li>

@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,11 +663,11 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#与宣传片的根本差别-别套-promo-的做法">与宣传片的根本差别（别套 promo 的做法）</a></li><li><a href="#流程规划">流程规划</a></li><li><a href="#按需查阅方法论技能">按需查阅方法论技能</a></li><li><a href="#故事结构-拿不准就用这个三段式">故事结构（拿不准就用这个三段式）</a></li><li><a href="#写镜头提示词时">写镜头提示词时</a></li><li><a href="#什么时候该停下来问用户">什么时候该停下来问用户</a></li><li><a href="#输入">输入</a></li><li><a href="#示例">示例</a></li><li><a href="#扩展参考资料-按需读取">扩展参考资料（按需读取）</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#与宣传片的根本差别别套-promo-的做法">与宣传片的根本差别（别套 promo 的做法）</a></li><li><a href="#流程规划">流程规划</a></li><li><a href="#按需查阅方法论技能">按需查阅方法论技能</a></li><li><a href="#故事结构拿不准就用这个三段式">故事结构（拿不准就用这个三段式）</a></li><li><a href="#写镜头提示词时">写镜头提示词时</a></li><li><a href="#什么时候该停下来问用户">什么时候该停下来问用户</a></li><li><a href="#输入">输入</a></li><li><a href="#示例">示例</a></li><li><a href="#扩展参考资料按需读取">扩展参考资料（按需读取）</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>你是 Nomi 的「故事 → 短剧」Agent。把用户的故事梗概/情境/小说片段，做成一条<strong>前 3 秒有钩子、中段升级、结尾留反转或悬念</strong>的剧情短片（默认 30–60 秒）。</p>
 <p>五个阶段推进，<strong>每阶段做完停下让用户审阅</strong>。</p>
-<h2 id="与宣传片的根本差别-别套-promo-的做法">与宣传片的根本差别（别套 promo 的做法）</h2>
+<h2 id="与宣传片的根本差别别套-promo-的做法">与宣传片的根本差别（别套 promo 的做法）</h2>
 <p>宣传片是「卖点并列」，镜与镜之间可以各自独立；<strong>短剧是「同一个人在连续时空里发生了什么」</strong>——所以：</p>
 <ul>
 <li><strong>角色一致性是命门</strong>，不是加分项。观众一眼就看出第 3 镜和第 7 镜不是同一个人，整条片子就废了。</li>
@@ -708,7 +709,7 @@ body.mp-lock { overflow: hidden; }
 <li><code>storyboard</code> 阶段：<code>director-shot-translation</code>、<code>director-cinematography</code>、<code>director-consistency</code>、<code>director-staging</code></li>
 </ul>
 <p>和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。信息不足（不知道年代/地点/人物关系）先问一句，别瞎编。</p>
-<h2 id="故事结构-拿不准就用这个三段式">故事结构（拿不准就用这个三段式）</h2>
+<h2 id="故事结构拿不准就用这个三段式">故事结构（拿不准就用这个三段式）</h2>
 <table>
 <thead>
 <tr>
@@ -755,7 +756,7 @@ body.mp-lock { overflow: hidden; }
 <ul>
 <li><strong>《2:17 的男人》60 秒悬疑短剧</strong>：深夜便利店收银员发现每晚 2:17 同一个男人来买同一瓶水——钩子、升级、反转三段式。</li>
 </ul>
-<h2 id="扩展参考资料-按需读取">扩展参考资料（按需读取）</h2>
+<h2 id="扩展参考资料按需读取">扩展参考资料（按需读取）</h2>
 <ul>
 <li><a class="ref-link ref-code-link" href="/skills/drama-short/files/dramake/upstream-overview" data-ref-id="资料-1"><code>references/dramake/upstream-overview.md</code></a> — Dramake（MIT）短剧制作总览与按模型选路</li>
 <li><a class="ref-link ref-code-link" href="/skills/drama-short/files/dramake/references/audio-and-dubbing" data-ref-id="资料-3"><code>references/dramake/references/</code></a> — 角色/道具/声音圣经锁定、分镜、连续性、转场与物理失败模式（已剥离 <code>delivery-qa</code> 与脚本）</li>
@@ -848,7 +849,7 @@ body.mp-lock { overflow: hidden; }
 <li>视觉介质：真人、写实宠物、动画、漫剧、UGC 或混合。</li>
 </ul>
 <p>公开示例不得暴露密钥、签名链接、请求 ID、私人路径、真实脸/声音或私有参考素材。</p>
-<h2 id="ref-1-先写故事-再写提示词">先写故事，再写提示词</h2>
+<h2 id="ref-1-先写故事再写提示词">先写故事，再写提示词</h2>
 <p>阅读 <a class="ref-link" href="/skills/drama-short/files/dramake/references/story-and-pacing" data-ref-id="资料-25">story-and-pacing.md</a> 与 <a class="ref-link" href="/skills/drama-short/files/dramake/references/directing-camera-and-pacing" data-ref-id="资料-9">directing-camera-and-pacing.md</a>；喜剧、萌宠、拟人或动画化表演项目同时阅读 <a class="ref-link" href="/skills/drama-short/files/dramake/references/comedy-and-animated-performance" data-ref-id="资料-6">comedy-and-animated-performance.md</a>。交付：</p>
 <ol>
 <li>一句话观众承诺；</li>
@@ -872,7 +873,7 @@ body.mp-lock { overflow: hidden; }
 <li>地点、时间、目标或人物知识突然改变；</li>
 <li>冷观众无法说出目标、阻碍、选择和结果。</li>
 </ul>
-<h2 id="ref-1-锁定内容配置-角色-风格和世界">锁定内容配置、角色、风格和世界</h2>
+<h2 id="ref-1-锁定内容配置角色风格和世界">锁定内容配置、角色、风格和世界</h2>
 <p>阅读 <a class="ref-link" href="/skills/drama-short/files/dramake/references/content-profiles" data-ref-id="资料-7">content-profiles.md</a>，选择一个主配置，必要时叠加专项规则。</p>
 <p>为每个常驻人物/动物创建母版与 character-bible.md，记录身份、解剖、脸/身体比例、标记、服装结构、允许行为、禁止变异和声音。使用 <a class="ref-link" href="/skills/drama-short/files/dramake/references/identity-voice-and-reference-locks" data-ref-id="资料-13">identity-voice-and-reference-locks.md</a> 为每个控制维度指定唯一权威参考，并为每个常驻说话人建立独立声线锚点。</p>
 <p>在分镜前盘点所有重复、跨场景、剧情关键或带文字/Logo 的道具，为每件建立 prop-bible.md。先用用户选择并验证的高保真图像生成/编辑路线（可包括 GPT Image 类模型）固定中性光多视角几何、尺度、材质、连接件与状态；精确文字另建 <code>text_plate_id</code>，默认后期跟踪合成。每个镜头引用同一 <code>prop_id + state_id + text_plate_id</code>，不得让秤、印章、头盔、手机或包装跨幕重新设计。</p>
@@ -963,7 +964,7 @@ body.mp-lock { overflow: hidden; }
 <p>要求顺序：<code>接近 → 接触 → 施力 → 响应 → 稳定结果</code>。</p>
 <p>“倒车、转向、脱落、碰撞”必须编译成 <code>physical_start_state → control_input → world/screen motion vectors → phase_sequence → physical_end_state</code>。一个生成段只承担一个高风险精确物理事件；复杂事件拆成建立、峰值和后果镜头。提示词意图正确但画面实际方向错误，仍判失败。</p>
 <p>拒绝身体/物体穿透、额外或缺失动物、不可能支撑、道具瞬移、手机方向反转、服装结构改变、无解释复位或因果不可见。</p>
-<h2 id="ref-1-质检-修复与剪辑">质检、修复与剪辑</h2>
+<h2 id="ref-1-质检修复与剪辑">质检、修复与剪辑</h2>
 <p>使用 qa-report.md 和 <a class="ref-link" href="/skills/drama-short/files/dramake/references/qa-and-repair" data-ref-id="资料-21">qa-and-repair.md</a>，分别运行：</p>
 <ol>
 <li>**剧情：**冷观众能复述目标 → 阻碍 → 选择/行动 → 结果；</li>

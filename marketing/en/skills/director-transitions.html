@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,10 +663,10 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#为什么必须用创意转场-这是硬约束-不是可选优化">为什么必须用创意转场（这是硬约束，不是可选优化）</a></li><li><a href="#在-nomi-里怎么落地-写进相邻两镜的提示词">在 Nomi 里怎么落地：写进相邻两镜的提示词</a></li><li><a href="#遮挡转场-最可靠的首选手段">遮挡转场 · 最可靠的首选手段</a></li><li><a href="#其他经典转场手法-除遮挡外同样适用于-ai-视频">其他经典转场手法（除遮挡外同样适用于 AI 视频）</a></li><li><a href="#转场作为叙事工具-选哪种-先看叙事需求">转场作为叙事工具（选哪种，先看叙事需求）</a></li><li><a href="#设计原则与注意事项">设计原则与注意事项</a></li><li><a href="#单条时长与拼接的关系">单条时长与拼接的关系</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#为什么必须用创意转场这是硬约束不是可选优化">为什么必须用创意转场（这是硬约束，不是可选优化）</a></li><li><a href="#在-nomi-里怎么落地写进相邻两镜的提示词">在 Nomi 里怎么落地：写进相邻两镜的提示词</a></li><li><a href="#遮挡转场--最可靠的首选手段">遮挡转场 · 最可靠的首选手段</a></li><li><a href="#其他经典转场手法除遮挡外同样适用于-ai-视频">其他经典转场手法（除遮挡外同样适用于 AI 视频）</a></li><li><a href="#转场作为叙事工具选哪种先看叙事需求">转场作为叙事工具（选哪种，先看叙事需求）</a></li><li><a href="#设计原则与注意事项">设计原则与注意事项</a></li><li><a href="#单条时长与拼接的关系">单条时长与拼接的关系</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>Nomi 里一段成片由多个 shot 拼成，每个 shot 由 Seedance / 可灵等模型<strong>独立生成一小段视频</strong>。相邻两镜怎么接得自然，是每对相邻镜头都要想的常规决策——这份方法论就是它的知识库。</p>
-<h2 id="为什么必须用创意转场-这是硬约束-不是可选优化">为什么必须用创意转场（这是硬约束，不是可选优化）</h2>
+<h2 id="为什么必须用创意转场这是硬约束不是可选优化">为什么必须用创意转场（这是硬约束，不是可选优化）</h2>
 <p>AI 视频生成的现实约束，<strong>不是模型进步就能解决的，而是逐条生成的本质</strong>：</p>
 <ul>
 <li>单条只生成几秒，成片需要多条拼接。</li>
@@ -681,14 +682,14 @@ body.mp-lock { overflow: hidden; }
 <li><strong>视觉层</strong>：观众感受「一气呵成」，视觉冲击力远超硬切。</li>
 </ol>
 <p><strong>转场不是技术补丁，而是创作工具</strong>。好的转场本身就是叙事的一部分。</p>
-<h2 id="在-nomi-里怎么落地-写进相邻两镜的提示词">在 Nomi 里怎么落地：写进相邻两镜的提示词</h2>
+<h2 id="在-nomi-里怎么落地写进相邻两镜的提示词">在 Nomi 里怎么落地：写进相邻两镜的提示词</h2>
 <p>一个创意转场 = <strong>上一镜提示词的结尾</strong>（转场前半段：遮挡物入画 / 推入特写 / 动作起势）+ <strong>下一镜提示词的开头</strong>（转场后半段：遮挡物移开揭示 / 从特写拉出 / 动作完成）。</p>
 <ul>
 <li>两条<strong>完全独立生成</strong>——这正是创意转场的核心：不依赖帧对齐。</li>
 <li>若两镜走「图片+视频」（先首帧图再生成视频），把转场后半段写进<strong>下一镜的视频提示词开头</strong>（不是首帧图提示词——首帧图只写静态画面）；接缝的连续感由「视觉中断 + 首帧图承接」共同保证。</li>
 <li>遮挡类转场对首尾帧最宽容：接缝那一帧本就是黑/模糊/纯色，两条几乎可以随便接。</li>
 </ul>
-<h2 id="遮挡转场-最可靠的首选手段">遮挡转场 · 最可靠的首选手段</h2>
+<h2 id="遮挡转场--最可靠的首选手段">遮挡转场 · 最可靠的首选手段</h2>
 <p>原理：上一镜结尾安排某物<strong>完全遮挡镜头</strong>，画面被 100% 遮挡的那一帧就是切点；下一镜从遮挡后揭示新画面。观众视觉被自然中断、大脑「眨眼」，对接缝的感知最低。</p>
 <p>为什么遮挡最可靠：</p>
 <ul>
@@ -774,8 +775,8 @@ body.mp-lock { overflow: hidden; }
 <li>遮挡物运动方向与镜头运动方向协调（同向最自然）。</li>
 <li>遮挡前后画面亮度尽量接近（亮度差大时接缝加 1-2 帧交叉溶解）。</li>
 </ul>
-<h2 id="其他经典转场手法-除遮挡外同样适用于-ai-视频">其他经典转场手法（除遮挡外同样适用于 AI 视频）</h2>
-<h3 id="匹配剪辑-match-cut">匹配剪辑（Match Cut）</h3>
+<h2 id="其他经典转场手法除遮挡外同样适用于-ai-视频">其他经典转场手法（除遮挡外同样适用于 AI 视频）</h2>
+<h3 id="匹配剪辑match-cut">匹配剪辑（Match Cut）</h3>
 <p>前后两画面在构图、形状或动作上高度相似，视觉惯性带动场景切换。</p>
 <ul>
 <li><strong>形状匹配</strong>：圆形井盖→满月、眼睛→窗户、车轮→时钟。</li>
@@ -784,7 +785,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p>Nomi 实现：<strong>上一镜结尾构图</strong>与<strong>下一镜起始构图</strong>设计成匹配图形，两条独立生成后硬切即可；无遮挡，靠图形相似度骗过眼睛。
 案例：《2001太空漫游》骨头抛向天空 → 匹配切为太空站。</p>
-<h3 id="推进-后退揭示-push-in-pull-out-reveal">推进 / 后退揭示（Push-in / Pull-out Reveal）</h3>
+<h3 id="推进--后退揭示push-in--pull-out-reveal">推进 / 后退揭示（Push-in / Pull-out Reveal）</h3>
 <p>镜头极速推向细节（眼睛、按钮、纹理）→ 从新场景的同类细节拉出。</p>
 <ul>
 <li>推入手机屏幕微距 → 拉出时已是另一空间的同类屏幕。</li>
@@ -798,14 +799,14 @@ body.mp-lock { overflow: hidden; }
 <li>角色低头看手 → 下一镜是手中物品特写。</li>
 </ul>
 <p>利用观众的视线跟随习惯，转场感知极低。</p>
-<h3 id="动势贯穿-momentum-carry">动势贯穿（Momentum Carry）</h3>
+<h3 id="动势贯穿momentum-carry">动势贯穿（Momentum Carry）</h3>
 <p>一个运动动作跨越剪辑点，观众被运动本身吸引而忽略场景变化。</p>
 <ul>
 <li>镜头跟着飞行的物体（球、工具、纸张）→ 物体落地时已是新场景。</li>
 <li>角色快步行走、镜头跟拍 → 走过门框后空间已变。</li>
 </ul>
 <p>可与遮挡组合：<strong>动势 + 建筑遮挡 = 最自然的空间转换</strong>。</p>
-<h2 id="转场作为叙事工具-选哪种-先看叙事需求">转场作为叙事工具（选哪种，先看叙事需求）</h2>
+<h2 id="转场作为叙事工具选哪种先看叙事需求">转场作为叙事工具（选哪种，先看叙事需求）</h2>
 <p>选转场时<strong>优先看叙事价值，其次才是视觉效果</strong>。同一个接缝，用不同转场讲的是不同的事：</p>
 <ul>
 <li><strong>场景切换</strong>：门 / 舱门开合、建筑结构遮挡 + 横移、走进烟雾。</li>

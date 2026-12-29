@@ -111,8 +111,8 @@ production_mode:
 <li>说明希望保持原顺序，还是允许局部调序。</li>
 </ul>
 <p>不得因反馈不够精确而从头重写全部分镜。</p>
-<h2 id="4-诊断-不连贯">4. 诊断“不连贯”</h2>
-<h3 id="4-1-六层诊断">4.1 六层诊断</h3>
+<h2 id="4-诊断不连贯">4. 诊断“不连贯”</h2>
+<h3 id="41-六层诊断">4.1 六层诊断</h3>
 <p>按从上游到下游的顺序检查：</p>
 <table>
 <thead>
@@ -161,7 +161,7 @@ production_mode:
 </tr>
 </tbody></table>
 <p>上游层一旦发现阻断问题，暂停对其下游的润色。先修复根因，再重新生成或验证受影响对象。</p>
-<h3 id="4-2-建立证据窗口">4.2 建立证据窗口</h3>
+<h3 id="42-建立证据窗口">4.2 建立证据窗口</h3>
 <p>每个问题至少保留一个“前—中—后”证据窗口：</p>
 <pre><code class="language-text">前：问题对象之前最近一个已接受状态
 中：用户指出或验证器发现的问题对象
@@ -185,7 +185,7 @@ production_mode:
 <li><code>blocked</code>：需要新事实、权限或用户确认。</li>
 </ul>
 <p>这些标记用于审查记录，不替代现有 Schema 枚举。</p>
-<h3 id="4-3-区分连续性问题与创作偏好">4.3 区分连续性问题与创作偏好</h3>
+<h3 id="43-区分连续性问题与创作偏好">4.3 区分连续性问题与创作偏好</h3>
 <p>以下通常属于可验证的不连贯：</p>
 <ul>
 <li>上一镜动作未完成，下一镜已进入不兼容相位。</li>
@@ -215,7 +215,7 @@ production_mode:
 <li>用同一证据窗口比较修复前后结果。</li>
 <li>输出已解决项、未解决项、回滚点和下一轮建议。</li>
 </ol>
-<h3 id="5-1-失效传播">5.1 失效传播</h3>
+<h3 id="51-失效传播">5.1 失效传播</h3>
 <p>修改后按依赖方向标记和重建：</p>
 <pre><code class="language-text">Source / Fact
   → Story Bible
@@ -234,7 +234,7 @@ production_mode:
 <li>修改 Beat 结果：其后依赖该结果的 Shot、Task、Asset 和 Clip 全部标记为待复核。</li>
 <li>替换 Asset：不自动修改 Shot；先验证新 Asset 是否满足原 Shot 与连续性目标。</li>
 </ul>
-<h3 id="5-2-最小补丁优先级">5.2 最小补丁优先级</h3>
+<h3 id="52-最小补丁优先级">5.2 最小补丁优先级</h3>
 <p>按以下顺序选择能解决问题的最小方法：</p>
 <ol>
 <li>补充缺失状态或来源引用。</li>
@@ -268,7 +268,7 @@ production_mode:
 <p>读取 <a class="ref-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/story-bible" data-ref-id="资料-17">Story Bible</a> 的场景状态快照与版本管理规则，以及 <a class="ref-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/blocking-and-continuity" data-ref-id="资料-4">人物调度与连续性</a> 的镜头间状态交接规则。</p>
 <h2 id="7-使用三镜窗口优化分镜">7. 使用三镜窗口优化分镜</h2>
 <p>不要孤立优化单镜。对每个目标镜头 <code>S(n)</code>，同时检查 <code>S(n-1)</code> 和 <code>S(n+1)</code>。</p>
-<h3 id="7-1-进入镜头">7.1 进入镜头</h3>
+<h3 id="71-进入镜头">7.1 进入镜头</h3>
 <p>确认 <code>S(n-1) → S(n)</code>：</p>
 <ul>
 <li>切镜理由明确：新信息、反应、证据、动作相位或注意力中心发生变化。</li>
@@ -276,7 +276,7 @@ production_mode:
 <li>声音没有无依据中断。</li>
 <li>观众知道此刻应该看什么、听什么。</li>
 </ul>
-<h3 id="7-2-镜头内部">7.2 镜头内部</h3>
+<h3 id="72-镜头内部">7.2 镜头内部</h3>
 <p>确认 <code>S(n)</code>：</p>
 <ul>
 <li>只有一个主导景别、主要行动和叙事目的。</li>
@@ -285,7 +285,7 @@ production_mode:
 <li>关键动作没有落入遮挡区、字幕区或画幅外。</li>
 <li>真人或生成方式与镜头复杂度匹配。</li>
 </ul>
-<h3 id="7-3-退出镜头">7.3 退出镜头</h3>
+<h3 id="73-退出镜头">7.3 退出镜头</h3>
 <p>确认 <code>S(n) → S(n+1)</code>：</p>
 <ul>
 <li>本镜的信息结果已被读到，或明确设计为跨镜延续。</li>
@@ -295,7 +295,7 @@ production_mode:
 </ul>
 <p>Coverage 与切镜理由见 <a class="ref-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/editing-and-coverage" data-ref-id="资料-6">剪辑与 Coverage</a>；对白、动作和声音的关键路径见 <a class="ref-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/timing-and-audio" data-ref-id="资料-18">计时与声音</a>。</p>
 <p>完成拆镜或合镜后，按 Beat 重新组装镜头组，检查“准备 → 行动 → 结果 → 反应”的因果链。没有 Beat 或 Coverage 作用的孤立 Shot 应删除、合并或说明保留理由；重复传递同一信息的 Shot 应压缩，除非它承担新的反应、证据或节奏功能。</p>
-<h2 id="8-同步生成任务-素材与时间线">8. 同步生成任务、素材与时间线</h2>
+<h2 id="8-同步生成任务素材与时间线">8. 同步生成任务、素材与时间线</h2>
 <p>当 Shot 改动时：</p>
 <ul>
 <li>Shot 边界变化：拆分或重建对应 Generation Task，不复用旧任务假装已同步。</li>
@@ -330,7 +330,7 @@ production_mode:
 <p>不要用无限“优化”掩盖缺少明确目标或授权。</p>
 <h2 id="10-交付格式">10. 交付格式</h2>
 <p>每轮至少交付以下内容：</p>
-<h3 id="10-1-反馈诊断表">10.1 反馈诊断表</h3>
+<h3 id="101-反馈诊断表">10.1 反馈诊断表</h3>
 <table>
 <thead>
 <tr>
@@ -353,7 +353,7 @@ production_mode:
 <td>Coverage / Shot</td>
 </tr>
 </tbody></table>
-<h3 id="10-2-修复与影响表">10.2 修复与影响表</h3>
+<h3 id="102-修复与影响表">10.2 修复与影响表</h3>
 <table>
 <thead>
 <tr>
@@ -374,7 +374,7 @@ production_mode:
 <td>resolved</td>
 </tr>
 </tbody></table>
-<h3 id="10-3-迭代摘要">10.3 迭代摘要</h3>
+<h3 id="103-迭代摘要">10.3 迭代摘要</h3>
 <pre><code class="language-yaml">iteration_id:
 baseline_version:
 resolved_feedback_ids: []

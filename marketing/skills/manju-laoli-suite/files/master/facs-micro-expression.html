@@ -55,7 +55,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </blockquote>
 <p>核心信念（Ekman FACS）：<strong>人脸表情由彼此独立的动作单元 AU（Action Unit）组成；不写&quot;开心/难过/凶狠&quot;这种结果词，而是写哪块肌肉、做出什么肉眼可见的动作、多大幅度、持续多久。</strong> AI 对&quot;颧大肌把一侧嘴角向斜上拉起 20%&quot;的执行，远比对&quot;邪魅一笑&quot;稳定。</p>
 <hr>
-<h2 id="〇-触发分级-facs-是增强模块-不是所有任务的固定表单">〇、 触发分级（FACS 是增强模块，不是所有任务的固定表单）</h2>
+<h2 id="〇-触发分级facs-是增强模块不是所有任务的固定表单">〇、 触发分级（FACS 是增强模块，不是所有任务的固定表单）</h2>
 <ul>
 <li><strong>默认（简单文戏）</strong>：表演位用正常影视表演语言描述（动作+神态+可见生理反应），<strong>不展开 AU 配方、不产出 cue 表</strong>；空泛结果词禁令（禁&quot;开心/难过/邪魅&quot;）仍然全局有效；</li>
 <li><strong>触发条件（满足其一才全量调用本引擎）</strong>：① 特写/大特写镜头；② 微表情、口是心非、隐忍克制类表演；③ 情绪转折关键拍（台词重音/金句发酵）；④ 该角色历史上表情易崩、需精细面部控制；</li>
@@ -69,7 +69,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>定强度与时序</strong>：套〔痕/显/强〕三档和&quot;起—hold—落&quot;时间（见 §三），让表情峰值对齐台词重音字。</li>
 <li><strong>分层产出并自检</strong>：<strong>投喂正文只写肌肉动作的画面语言</strong>，AU 编号、<code>〔痕/显/强〕</code>、English kernel 一律只进内部 FACS cue 表（见 §二·分层铁律），再过 §七 自检清单与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/prompt-feeding-checklist" data-ref-id="资料-118"><code>prompt-feeding-checklist.md</code></a> Step 4。</li>
 </ol>
-<h2 id="二-必记铁律-高频翻车点">二、 必记铁律（高频翻车点）</h2>
+<h2 id="二-必记铁律高频翻车点">二、 必记铁律（高频翻车点）</h2>
 <ul>
 <li>🔴 <strong>分层铁律（最高优先级，违反即返工）</strong>：<strong>AU 编号、<code>〔痕/显/强〕</code>、English kernel 是给创作者看的内部标注，不是视频模型的词汇，禁止出现在投喂正文。</strong> 正文只写画面语言：哪块肌肉 + 做什么可见动作 + 幅度 + 持续秒数。<ul>
 <li><strong>为什么禁</strong>：① 模型不识别 FACS 编码，<code>AU23</code> 会被当无意义 token 忽略，或更糟——被当字面字符串渲染成画面上可读的文字，与本包&quot;禁止任何可读文字/UI/水印/字幕&quot;正面冲突；② 中文稿里插一整句英文 kernel 会造成语义重复、token 浪费、中英各执行一半导致动作加倍或打架；③ 这几项本就在吃紧的字数预算里，删掉不损失任何画面信息。</li>
@@ -120,7 +120,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>任何表情都要有&quot;起—hold—落&quot;，不全程绷在峰值；真笑可让嘴角先动、延迟约 0.3s 笑意才到眼睛（更真实）。</li>
 <li><strong>与语速自检联动</strong>：表情 hold 时长不得侵吞台词预算（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/dialogue-speed-check" data-ref-id="资料-108"><code>dialogue-speed-check.md</code></a>），金句后的 0.3~0.8s 发酵气口正好承载余韵微表情。</li>
 </ul>
-<h2 id="四-最常用-au-速查-完整表见-facs-au-dictionary-md">四、 最常用 AU 速查（完整表见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/facs-au-dictionary" data-ref-id="资料-111"><code>facs-au-dictionary.md</code></a>）</h2>
+<h2 id="四-最常用-au-速查完整表见-facs-au-dictionarymd">四、 最常用 AU 速查（完整表见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/facs-au-dictionary" data-ref-id="资料-111"><code>facs-au-dictionary.md</code></a>）</h2>
 <ul>
 <li>上半脸：AU1 内眉抬、AU2 外眉抬/挑眉、AU4 皱眉压眉、AU5 上眼睑提（睁眼）、AU6 脸颊提（真笑之眼）、AU7 眼睑收紧（目光变锐）。</li>
 <li>下半脸：AU10 提上唇（嫌/轻蔑）、AU12 嘴角上提（笑）、AU14 嘴角绷紧/单侧讥笑、AU15 嘴角下垂、AU20 嘴角横拉（隐忍）、AU24 抿唇（克制/决心）、AU25/26 嘴微张/下颌松（愣住、惊讶）。</li>

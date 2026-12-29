@@ -52,7 +52,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>🔗 联动：<strong>素材形态与门禁改判 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a>（★权威，本文件所有门禁的判定细则以它为准）</strong>；画幅/风格/平台锁定 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>aspect-ratio-adaptation.md</code></a>；剧本门控 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/screenplay-gate-engine" data-ref-id="资料-121"><code>screenplay-gate-engine.md</code></a>；资产图执行 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/character-lineage-and-sheets" data-ref-id="资料-98"><code>character-lineage-and-sheets.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/production-ledger-handbook" data-ref-id="资料-117"><code>production-ledger-handbook.md</code></a>；分镜 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>blocking-direction.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/spatial-topview-camera" data-ref-id="资料-126"><code>spatial-topview-camera.md</code></a> / <code>sd-combat-engine</code>；渲染 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/seedance-render-engine" data-ref-id="资料-122"><code>seedance-render-engine.md</code></a> / <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a>；质检 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>quality-gate-review.md</code></a>。</p>
 </blockquote>
 <hr>
-<h2 id="〇-核心原则-铁律">〇、 核心原则（铁律）</h2>
+<h2 id="〇-核心原则铁律">〇、 核心原则（铁律）</h2>
 <ol>
 <li><strong>生产顺序先于一切</strong>：P0 立项锁定 → P1 剧本门控 → P2 数字资产包 → P3 空间调度+分镜 → P4 投喂生成 → P5 质检，<strong>禁止跳步、禁止倒序</strong>；</li>
 <li><strong>默认只出提示词，不直接出图（用户确认 · 最高优先级）</strong>：本管线默认交付 = 出图提示词/文档，<strong>不调用出图工具直接生成图片</strong>（含角色 4 View、场景母版、道具图、分镜关键帧/首帧图）。只有用户<strong>明确逐次下发出图口令</strong>（&quot;出图/生成图片/跑图&quot;）才执行；执行仍须先过下方门禁 1（资产清单确认）+ 门禁 2（分批逐批确认），禁止把&quot;开始 P2 资产出图&quot;当默认动作；</li>
@@ -90,7 +90,7 @@ P5 质检（P0/P1/P2 + 一致性：M2 可比图像；**M0/M1 改判为&quot;与�
 </code></pre>
 <hr>
 <h2 id="二-p2-数字资产包执行细则">二、 P2 数字资产包执行细则</h2>
-<h3 id="2a-实体提取-从剧本自动派生">2a 实体提取（从剧本自动派生）</h3>
+<h3 id="2a-实体提取从剧本自动派生">2a 实体提取（从剧本自动派生）</h3>
 <ul>
 <li>扫描定稿剧本，提取全部<strong>有跨镜复用</strong>的实体：<ul>
 <li>角色 CHR：A（核心）/ B（常驻）/ C（群众，仅需文字描述）；</li>
@@ -101,13 +101,13 @@ P5 质检（P0/P1/P2 + 一致性：M2 可比图像；**M0/M1 改判为&quot;与�
 </li>
 <li><strong>判定标准</strong>：该实体是否在 2 个以上镜头/场景出现，或在后续剧情中复用 → 是则建档（<strong>M0 建文字档 / M1 建编号档 / M2 建图档</strong>）。</li>
 </ul>
-<h3 id="2b-建档清单-用户确认门禁-1">2b 建档清单（用户确认门禁 1）</h3>
+<h3 id="2b-建档清单用户确认门禁-1">2b 建档清单（用户确认门禁 1）</h3>
 <ul>
 <li>输出《完整资产清单》：所有实体编码 + 角色 16 项五官 + 6 项材质 + 亲缘推导表（T1→T2→T3 骨相继承 40%~60%）+ 场景空间属性 + 道具特征；</li>
 <li><strong>必须让用户确认&quot;无遗漏、无错位&quot;后才进入 2c</strong>；</li>
 <li>⚠️ <strong>本步与出图无关</strong>：清单是<strong>文字/编号层</strong>的确认，<strong>不要求用户此时提供任何图片</strong>（原&quot;未确认禁出图&quot;在 M0/M1 下改判为&quot;未确认禁进入 2c 建档&quot;）。</li>
 </ul>
-<h3 id="2c-出图-出词-按-m-形态分流-每批确认门禁-2">2c 出图 / 出词（按 M 形态分流 · 每批确认门禁 2）</h3>
+<h3 id="2c-出图--出词按-m-形态分流--每批确认门禁-2">2c 出图 / 出词（按 M 形态分流 · 每批确认门禁 2）</h3>
 <table>
 <thead>
 <tr>
@@ -135,7 +135,7 @@ P5 质检（P0/P1/P2 + 一致性：M2 可比图像；**M0/M1 改判为&quot;与�
 <blockquote>
 <p>⚠️ <strong>M0 / M1 下不存在&quot;分批出图&quot;</strong>——本包不出图，用户也不把图交回，<strong>禁止以&quot;资产图未锁定&quot;为由卡住 P3</strong>。</p>
 </blockquote>
-<h3 id="2d-交付台账-按形态降级命名-禁止混称">2d 交付台账（★按形态降级命名，禁止混称）</h3>
+<h3 id="2d-交付台账按形态降级命名禁止混称">2d 交付台账（★按形态降级命名，禁止混称）</h3>
 <ul>
 <li><strong>M0</strong> → 产 <code>《[剧名]_外观档案册.md</code>：每条 CHR / SCN / PRP 附<strong>外观档案复述块 + 场景坐标系 + 状态变体</strong>，<strong>不含任何图号</strong>；</li>
 <li><strong>M1</strong>（默认）→ 产 <code>《[剧名]_资产编号册.md</code> + 《素材接线单`：每条附<strong>编号 + 用途 + 外观要素 + 该挂哪张 + 只控制什么/不控制什么</strong>；<strong>接线单是交付必备件</strong>；</li>

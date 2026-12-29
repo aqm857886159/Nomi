@@ -49,19 +49,19 @@ a{color:var(--accent);text-underline-offset:3px}
   <article class="prose ref-doc-body" data-ref-id="资料-40" data-ref-lang="zh-CN" data-ref-title="声音设计模板（音效/人声/环境音/BGM 层级）"><blockquote>
 <p>精编自《灵境AI漫剧制作流 V3.9.0》manju-sound-design-director</p>
 </blockquote>
-<h2 id="〇-定位与边界">〇、定位与边界</h2>
+<h2 id="〇定位与边界">〇、定位与边界</h2>
 <ul>
 <li><strong>目的</strong>：根据锁定台词、角色音色与剪辑分段，设计对白、画外音、环境声、拟音、音乐与静默；逐段复核台词、换气、停顿和反应时长，保证跨段长台词不漏字、不重字。</li>
 <li><strong>边界</strong>：不改台词，不虚构已生成音频，不重新设计角色声线（只写场次声学与情绪调制），不在未授权时复刻真实人物声音。</li>
 </ul>
-<h2 id="一-声音层级与混音电平-与总控同一口径">一、声音层级与混音电平（与总控同一口径）</h2>
+<h2 id="一声音层级与混音电平与总控同一口径">一、声音层级与混音电平（与总控同一口径）</h2>
 <p>$$\text{第一层：对白清晰度 (0 dB)} &gt; \text{第二层：动作物理音效 SFX (-6 dB)} &gt; \text{第三层：环境声景与 BGM (-14 dB ~ -18 dB)}$$</p>
 <ul>
 <li>对白永远处于最高清晰度优先级；动作音效（骨裂/破风/撞击）不得遮盖人声。</li>
 <li>BGM 在激烈打斗或对白爆发时自动避让（Ducking）。</li>
 <li>使用声音桥连接合理镜头；使用静默突出决定、真相或冲击（<code>SILENCE</code> 也是一层设计）。</li>
 </ul>
-<h2 id="二-人声分类-严禁互换">二、人声分类（严禁互换）</h2>
+<h2 id="二人声分类严禁互换">二、人声分类（严禁互换）</h2>
 <table>
 <thead>
 <tr>
@@ -86,7 +86,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>不复述画面已呈现信息</td>
 </tr>
 </tbody></table>
-<h2 id="三-与总控-seedance-原生音效标记体系的衔接-必读-防冲突">三、与总控 Seedance 原生音效标记体系的衔接（★必读，防冲突）</h2>
+<h2 id="三与总控-seedance-原生音效标记体系的衔接必读防冲突">三、与总控 Seedance 原生音效标记体系的衔接（★必读，防冲突）</h2>
 <p>本模板是<strong>设计与复核层</strong>；投喂提示词中的声音写法唯一权威是总控：</p>
 <table>
 <thead>
@@ -116,7 +116,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>语气位/声音段/【音效】豁免&quot;形容词必须可画&quot;规则（声音没有肌肉动作可写），但同样禁空泛结果词</td>
 </tr>
 </tbody></table>
-<h2 id="四-环境声-拟音-音效写法">四、环境声 / 拟音 / 音效写法</h2>
+<h2 id="四环境声--拟音--音效写法">四、环境声 / 拟音 / 音效写法</h2>
 <ol>
 <li><strong>环境声（AMBIENCE）</strong>：保持空间连续——同一场内环境底噪不断层；跨段环境状态与连续性台账的场景账一致。</li>
 <li><strong>拟音（FOLEY）</strong>：证明接触、重量和材质——脚步声配地面材质，衣物声配动作幅度。</li>
@@ -124,7 +124,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>音乐（MUSIC）</strong>：默认作为后期独立层。若目标视频模型提示词要求无背景音乐，明确隔离不写；需要配乐时输出音乐功能、进入/退出点与强度，不让其遮盖对白。</li>
 <li><strong>战斗段「只要音效、禁 BGM」选项</strong>：一镜到底的高动态战斗段，BGM 会与连续音效抢频、削弱打击感与压迫感。<strong>战斗段可显式声明&quot;只生成对应音效、不生成任何背景音乐&quot;</strong>——音效按招式/接触点逐条列清（出鞘、金属咬合脆响、低频轰鸣、音爆、介质崩解碎光、火柱腾起等），<strong>BGM 完全不进该段</strong>（既不写进模型提示词、也不做后期铺底，除非用户另行要求）。<strong>这是战斗段的优先选项、不是全片默认</strong>——文戏/情绪段照走总控 BGM Cue Sheet（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/post-music-sound-design" data-ref-id="资料-38"><code>post-music-sound-design.md</code></a>）。<strong>与投喂层衔接</strong>：sd-feed-engine 默认不出 BGM，本节是&quot;战斗段连后期也不铺&quot;的强化声明，需在交付说明里对用户讲清。</li>
 </ol>
-<h2 id="五-soundplan-模板">五、SOUND_PLAN 模板</h2>
+<h2 id="五sound_plan-模板">五、SOUND_PLAN 模板</h2>
 <pre><code class="language-json">{
   &quot;segment_timing_validation&quot;: [{
     &quot;segment_id&quot;: &quot;&quot;,
@@ -166,7 +166,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>跨段台词：核对同一 <code>dialogue_id/voice_id</code>、前段结束字词、后段起始字词和呼吸连续，确保不漏字、不重字。</li>
 <li>口头禅只有在锁定对白已有对应文本时才标记 <code>catchphrase_id</code>；声音岗位不得新增或替换台词。</li>
 </ul>
-<h2 id="六-质量门">六、质量门</h2>
+<h2 id="六质量门">六、质量门</h2>
 <ul>
 <li>全部锁定台词和声音标签被覆盖；每个说话角色引用当前音色版本。</li>
 <li>每段声音时长不超过模型上限且与剪辑分段一致（C1）；跨段台词逐字连续。</li>

@@ -51,7 +51,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>权威边界：本文件是<strong>分类与裁决口径</strong>的唯一权威；具体规则内容仍以各自规则库为准。</p>
 </blockquote>
 <hr>
-<h2 id="一-为什么必须三分类">一、为什么必须三分类</h2>
+<h2 id="一为什么必须三分类">一、为什么必须三分类</h2>
 <p>现状（治理前的三类典型事故）：</p>
 <table>
 <thead>
@@ -75,7 +75,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>三分类解决&quot;该不该停&quot;，裁决顺序解决&quot;听谁的&quot;，三态解决&quot;能不能交付&quot;。</strong></p>
 <hr>
-<h2 id="二-三分类-定义-判定法-包内实例">二、三分类：定义 · 判定法 · 包内实例</h2>
+<h2 id="二三分类定义--判定法--包内实例">二、三分类：定义 · 判定法 · 包内实例</h2>
 <table>
 <thead>
 <tr>
@@ -153,7 +153,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>🔴 <strong>误分级的代价</strong>：把条件约束当硬约束 → 文戏稿被&quot;打戏规则&quot;无谓拦截；把硬约束当建议 → 该停的不停，错误累积到成片。</p>
 </blockquote>
 <hr>
-<h2 id="三-冲突裁决顺序-四级优先链">三、冲突裁决顺序（四级优先链）</h2>
+<h2 id="三冲突裁决顺序四级优先链">三、冲突裁决顺序（四级优先链）</h2>
 <p>两条规则打架时，<strong>按序判定，高序胜低序</strong>：</p>
 <pre><code>① 用户当轮明确指令
        ↓ 无
@@ -175,7 +175,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>⚠️ <strong>第 ⑤ 级不是失败</strong>。规则覆盖不到的现实情形，正确动作是<strong>停下来问</strong>，不是挑一条凑合——凑合出来的产物无法验收。</p>
 </blockquote>
 <hr>
-<h2 id="四-pass-warn-fail-三态定义-跨阶段统一">四、PASS / WARN / FAIL 三态定义（跨阶段统一）</h2>
+<h2 id="四pass--warn--fail-三态定义跨阶段统一">四、PASS / WARN / FAIL 三态定义（跨阶段统一）</h2>
 <table>
 <thead>
 <tr>
@@ -247,7 +247,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>与机检的映射</strong>：<code>validate_prompt.py</code> 的 <code>issues</code> 对应 <strong>FAIL</strong>，<code>warnings</code> 对应 <strong>WARN</strong>，二者皆空即 <strong>PASS</strong>。<strong>注意</strong>：机检只覆盖可机械判定项——机检 PASS 不等于阶段 PASS，语义门（轴线 / 遮挡 / 物理）仍须人工过。</p>
 <hr>
-<h2 id="五-怎么用-执行者三步">五、怎么用（执行者三步）</h2>
+<h2 id="五怎么用执行者三步">五、怎么用（执行者三步）</h2>
 <ol>
 <li><strong>定级</strong>：拿到一条规则，先用 §二 的「判定三问」定级；定不出级别 = 规则本身写得不清，提 issue。</li>
 <li><strong>定态</strong>：判定结果按 §四 落成 PASS / WARN / FAIL；WARN 必附依据。</li>

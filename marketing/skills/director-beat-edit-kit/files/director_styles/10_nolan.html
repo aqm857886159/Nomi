@@ -47,13 +47,13 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>克里斯托弗·诺兰导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-24" data-ref-lang="zh-CN" data-ref-title="克里斯托弗·诺兰导演风格 Skill"><p>Load this file when the user names Nolan, or asks for high-concept, time-structure, puzzle-narrative, countdown, practical-scale direction.</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>先把规则讲清楚，再让三条时间线同时向同一个倒计时收拢。</p>
 <p>State the rule first, then let three timelines converge on one countdown.</p>
 <h2 id="适用场景">适用场景</h2>
 <p>高概念科幻惊悚、时间与记忆结构、心理谜题、身份困境、任务片、多线并行高潮、需要&quot;观众边看边学规则&quot;的段落。也适合预算有限但结构可以炫技的短片：一个规则、两个空间、三条线。</p>
 <p>不适合：氛围向诗电影、纯人物关系剧、没有可陈述规则的情绪散文。</p>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是维伦纽瓦：同样拍巨物与大尺度。维伦纽瓦让镜头停下来看它，一个镜头 12 秒不动，人只占画面 5%；这里镜头在巨物旁边工作，同一时刻切 3 条线，平均单镜 3 秒，人物永远在做一件有时限的事。</li>
 <li>不是芬奇：同样冷调、克制、理性。芬奇的紧张来自证据的差额——观众只比调查者多一个证据单位，两边都在推断，而且推断可能是错的，规则永远不被交出；这里的紧张来自倒计时——规则在前 90 秒就完整地交给观众，剩下的悬念只是时间够不够。</li>
@@ -111,7 +111,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>对手代表另一套自洽逻辑，不是恶意；他的方案在规则内同样成立。</li>
 <li>表演不要煽情：崩溃的上限是声音发紧和一次呼吸失控。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: nolan
 lens_kit_mm: [14, 21, 35, 50]   # 广角为主：14-21 给尺度，21 贴到 60-90cm 给物理重量，50 是长焦上限
 camera:
@@ -161,7 +161,7 @@ negative_prompt_adds: [glowing holographic interface, floating blue data, neon s
 <li>指定奇观的材料（混凝土、钢、帆布、水）和尺寸，删掉所有形容词。</li>
 <li>让最终选择同时解开谜题和释放情感，两者用同一个动作完成。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：诺兰式高概念结构。
 规则（≤25 字）：&lt;自拟一条原创规则，例如&quot;信号每中断一次，两地的时间就错开一小时&quot;&gt;。
@@ -181,7 +181,7 @@ negative_prompt_adds: [glowing holographic interface, floating blue data, neon s
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">21mm-equivalent frame, eye level, camera close to the subject so the body reads as heavy. A single figure in practical working clothes stands against an oversized real structure of poured concrete and steel; horizon low in the frame so the sky carries weight. A mechanism is readable in the mid-ground — a gauge, a counter, a bolt assembly — with foreground hardware giving depth. Naturalistic light: overcast daylight from a high opening plus one practical work lamp camera-left, key ratio 3:1, no flare. Palette concrete grey, steel blue, black, canvas khaki, with one sodium-amber lamp in the far background; low saturation, mid contrast, fine film grain. 1.90:1. No text, no watermark, no holographic interface, no glowing blue data, no neon, no CGI sheen.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>节拍：本段被拆成两条线交叉。A 线是他在门外，B 线是楼道声控灯的定时器（按一下亮 45 秒）。规则一句话：灯灭之前他必须做出决定，灯灭之后他不能再看清门牌。</p>
 <p>调度：他跑上最后一段楼梯，按亮灯，抬手要敲——停住。他把袋子换到左手，看表（定时器第 31 秒）。他向后退两步，退到灯的感应范围边缘，灯开始变暗。他把袋子放在楼梯平台的窗台上——不是门口，因为放在门口等于承认自己来过。他转身下楼，灯在他消失后第 3 秒熄灭。本段覆盖定时器的第 27 到第 45 秒，共 18 秒，A 线 4 个镜头、B 线 3 个插入镜头（灯、表、灯），单镜均长 2.6 秒，轮转周期从 6 秒收到 3 秒。</p>

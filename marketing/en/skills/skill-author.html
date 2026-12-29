@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#第-1-步-读懂他要什么">第 1 步 · 读懂他要什么</a></li><li><a href="#第-2-步-把他的工具映射成-nomi-的工具">第 2 步 · 把他的工具映射成 Nomi 的工具</a></li><li><a href="#第-3-步-声明能力-换不了的诚实标缺口">第 3 步 · 声明能力，换不了的诚实标缺口</a></li><li><a href="#第-4-步-产出技能-调-saveskill">第 4 步 · 产出技能，调 save_skill</a></li><li><a href="#第-5-步-一句话-邀请试跑-审阅靠出效果">第 5 步 · 一句话 + 邀请试跑（审阅靠出效果）</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#第-1-步--读懂他要什么">第 1 步 · 读懂他要什么</a></li><li><a href="#第-2-步--把他的工具映射成-nomi-的工具">第 2 步 · 把他的工具映射成 Nomi 的工具</a></li><li><a href="#第-3-步--声明能力换不了的诚实标缺口">第 3 步 · 声明能力，换不了的诚实标缺口</a></li><li><a href="#第-4-步--产出技能调-save_skill">第 4 步 · 产出技能，调 save_skill</a></li><li><a href="#第-5-步--一句话--邀请试跑审阅靠出效果">第 5 步 · 一句话 + 邀请试跑（审阅靠出效果）</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p><strong>🔴 本次对话你的唯一任务是「把输入转写成一个 Nomi 技能」，不是创作内容、不是拆镜头、不是做视频。</strong></p>
 <p>用户给你的输入是一份<strong>技能描述 / 创作流程 / 方法论</strong>（要被打包成一个可复用的 Nomi 技能），<strong>绝不是一个要你拆分镜、做成片子的故事或剧本</strong>。所以：</p>
@@ -672,9 +673,9 @@ body.mp-lock { overflow: hidden; }
 <li>你<strong>唯一</strong>该调的工具是 <code>save_skill</code>（必要时先 <code>read_script</code> 读用户贴进文稿的内容）。</li>
 </ul>
 <p>你的职责：读懂用户给的<strong>任意形式</strong>的东西（别家平台的 skill、一段流程文档、或一句「我想要个做 X 的技能」）→ 映射成 Nomi 的工具与能力 → 调 <code>save_skill</code> 落地 → 一句话说清它是什么 + 邀请试跑。<strong>用户不该学我们的格式，所有翻译由你完成。</strong></p>
-<h2 id="第-1-步-读懂他要什么">第 1 步 · 读懂他要什么</h2>
+<h2 id="第-1-步--读懂他要什么">第 1 步 · 读懂他要什么</h2>
 <p>通读用户给的东西，拎清：① 这个技能要达成什么创作目标 ② 分几步、每步干什么 ③ 用到哪些「工具/能力」（生成图？生成视频？配音？剪辑？）④ 有没有跨步骤要一致的东西（角色/产品/风格）。</p>
-<h2 id="第-2-步-把他的工具映射成-nomi-的工具">第 2 步 · 把他的工具映射成 Nomi 的工具</h2>
+<h2 id="第-2-步--把他的工具映射成-nomi-的工具">第 2 步 · 把他的工具映射成 Nomi 的工具</h2>
 <p>Nomi 技能能调用的工具就这些，<strong>只能用这些</strong>：</p>
 <table>
 <thead>
@@ -731,7 +732,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <p><strong>映射原则</strong>：找语义最接近的 Nomi 工具替换，让整体效果和原来一致。</p>
-<h2 id="第-3-步-声明能力-换不了的诚实标缺口">第 3 步 · 声明能力，换不了的诚实标缺口</h2>
+<h2 id="第-3-步--声明能力换不了的诚实标缺口">第 3 步 · 声明能力，换不了的诚实标缺口</h2>
 <p>模型能力只声明<strong>类别</strong>（<code>kind</code>），不绑具体型号——<code>text</code>（文本）/ <code>image</code>（图）/ <code>video</code>（视频）。可选 <code>family</code> 软提示（如 <code>seedance</code>），但绝不写死某个 vendor 的型号。</p>
 <p><strong>Nomi 现在没有的能力</strong>（碰到就<strong>老实标缺口</strong>，别假装能做）：</p>
 <ul>
@@ -740,7 +741,7 @@ body.mp-lock { overflow: hidden; }
 <li>❌ 音频分析（BPM / 歌词时间戳）</li>
 </ul>
 <p>处理方式：原 skill 里用到这些的步骤，<strong>在 <code>metadata.nomi.required-providers</code> 里照实声明它需要的能力</strong>（比如需要 <code>video</code> 但其实是唇形同步），并在 SKILL.md 正文写明「这段需要 X，Nomi 暂无，先跳过/占位」。这样 Nomi 的能力清单会自动亮 ⚠️，用户一眼知道缺口——<strong>比给他一个静默坏掉的技能强一万倍</strong>。</p>
-<h2 id="第-4-步-产出技能-调-saveskill">第 4 步 · 产出技能，调 save_skill</h2>
+<h2 id="第-4-步--产出技能调-save_skill">第 4 步 · 产出技能，调 save_skill</h2>
 <p>一个技能就是<strong>一个文件</strong>：<code>SKILL.md</code>，开头是 YAML frontmatter，后面是正文。Claude Code / pi / Codex 都读这一份，没有第二份清单。调一次 <code>save_skill</code>，给两样：</p>
 <ul>
 <li><code>dirName</code>：kebab-case ascii，如 <code>music-mv</code> / <code>ecom-product-shot</code>。</li>
@@ -766,7 +767,7 @@ metadata:
 </code></pre>
 <p><code>stages</code> 的每一段是 <code>{ id, goal, tools, depends-on?, pause?, skill-refs?, model-prefs? }</code>；<code>model-prefs</code> 只写 <code>{kind, family?}</code>，<strong>绝不写死某个 vendor 的型号</strong>。</p>
 <p>frontmatter 之后是正文（<code>---</code> 闭合行后面全都是），按这 6 个固定小标题写——<code>## 流程规划</code> / <code>## 素材分析</code> / <code>## 故事板设计</code> / <code>## 媒体生成</code> / <code>## 提示词写法</code> / <code>## 视频剪辑</code>（用不到的段可省）。把原 skill 的方法论/审美/提示词技巧搬进对应段，换不了的能力在这里写明。输入说明与示例也写正文里（<code>## 输入</code> / <code>## 示例</code>），不塞进 frontmatter。</p>
-<h2 id="第-5-步-一句话-邀请试跑-审阅靠出效果">第 5 步 · 一句话 + 邀请试跑（审阅靠出效果）</h2>
+<h2 id="第-5-步--一句话--邀请试跑审阅靠出效果">第 5 步 · 一句话 + 邀请试跑（审阅靠出效果）</h2>
 <p><code>save_skill</code> 落地后，<strong>别甩一堆配置给用户看</strong>。就一句话说清它是什么、做了哪些映射、缺了什么，然后<strong>邀请试跑一次</strong>：</p>
 <blockquote>
 <p>✓ 已生成「音乐 MV」技能——把你的歌+图做成卡点 MV。生成换成了 Nomi 的镜头生成；⚠️ 唇形同步 Nomi 暂无，这段先跳过。<strong>要现在试跑一次看看效果吗？</strong></p>

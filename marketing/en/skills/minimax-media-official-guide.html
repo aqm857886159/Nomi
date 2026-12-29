@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,13 +663,13 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1-video-prompting-amp-bracket-camera-commands">1. Video Prompting &amp;amp; Bracket Camera Commands</a></li><li><a href="#2-image-prompting-minimax-h3-image">2. Image Prompting (MiniMax-H3-Image)</a></li><li><a href="#3-music-amp-audio-prompting">3. Music &amp;amp; Audio Prompting</a></li><li><a href="#reference-library">Reference Library</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1-video-prompting--bracket-camera-commands">1. Video Prompting &amp;amp; Bracket Camera Commands</a></li><li><a href="#2-image-prompting-minimax-h3-image">2. Image Prompting (MiniMax-H3-Image)</a></li><li><a href="#3-music--audio-prompting">3. Music &amp;amp; Audio Prompting</a></li><li><a href="#reference-library">Reference Library</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><blockquote>
 <p>Nomi: Resolution, duration, reference counts, and audio formats follow the parameters of the model selected in Nomi. This pack contains prompt methodology only (no MiniMax CLI scripts or API endpoints).</p>
 </blockquote>
 <p>Use this guide when writing prompts for <strong>MiniMax</strong> video (Hailuo / H3), image (<code>MiniMax-H3-Image</code>), GIF/sticker loops, and music (<code>MiniMax-Music-3</code> / <code>music-2.5+</code>).</p>
-<h2 id="1-video-prompting-amp-bracket-camera-commands">1. Video Prompting &amp; Bracket Camera Commands</h2>
+<h2 id="1-video-prompting--bracket-camera-commands">1. Video Prompting &amp; Bracket Camera Commands</h2>
 <p>Insert bracketed camera commands directly in the prompt text:
 <code>[Truck left]</code>, <code>[Truck right]</code>, <code>[Push in]</code>, <code>[Pull out]</code>, <code>[Pan left]</code>, <code>[Pan right]</code>, <code>[Tilt up]</code>, <code>[Tilt down]</code>, <code>[Pedestal up]</code>, <code>[Pedestal down]</code>, <code>[Zoom in]</code>, <code>[Zoom out]</code>, <code>[Static shot]</code>, <code>[Tracking shot]</code>, <code>[Shake]</code>.</p>
 <ul>
@@ -684,7 +685,7 @@ body.mp-lock { overflow: hidden; }
 <li>Use ratio + area tier (<code>1K</code> / <code>2K</code> / <code>4K</code>) or explicit <code>WxH</code> — do not combine both.</li>
 <li>See <a class="ref-link ref-code-link" href="/skills/minimax-media-official-guide/files/minimax-image-guide" data-ref-id="资料-4"><code>references/minimax-image-guide.md</code></a> and <a class="ref-link ref-code-link" href="/skills/minimax-media-official-guide/files/asset-prompt-guide" data-ref-id="资料-1"><code>references/asset-prompt-guide.md</code></a>.</li>
 </ul>
-<h2 id="3-music-amp-audio-prompting">3. Music &amp; Audio Prompting</h2>
+<h2 id="3-music--audio-prompting">3. Music &amp; Audio Prompting</h2>
 <ul>
 <li>Layer comma-separated descriptors: <strong>Genre, Mood, Scenario, Instrumentation, Vocal type, Tempo</strong>.</li>
 <li>Structure lyrics with bracket tags (<code>[Intro]</code>, <code>[Verse]</code>, <code>[Pre-Chorus]</code>, <code>[Chorus]</code>, <code>[Bridge]</code>, <code>[Solo]</code>, <code>[Outro]</code>).</li>
@@ -793,7 +794,7 @@ SOFTWARE.</code></pre></details>
 <li>For web backgrounds: keep 6s duration, add <code>[Static shot]</code> for stability</li>
 <li>Max 2,000 characters</li>
 </ul>
-<h2 id="ref-1-audio-tts">Audio / TTS</h2>
+<h2 id="ref-1-audio--tts">Audio / TTS</h2>
 <ul>
 <li>Specify genre, tempo (BPM), mood, and instruments</li>
 <li>For background music: &quot;no vocals, suitable for background, not distracting&quot;</li>

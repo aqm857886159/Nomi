@@ -266,7 +266,7 @@ Does anything actually move?
 </tr>
 </tbody></table>
 <p>Worked example of Off-screen. The shot &quot;she knocks the stool over as she stands&quot; failed three times (F14: the stool tips without weight, then re-rights itself). Replaced with two clips: (1) locked frame on her hip and thigh with the stool beside her, floor visible at the bottom of frame — she pushes up and her body clears frame top, the stool leg scrapes and slides out of frame bottom-left, 1.5 s; (2) locked wide of the empty room, the stool already on its side, dust drifting in the window light, 2 s. The audience builds the fall. Nothing had to be simulated. See <a class="ref-link" href="/skills/director-beat-edit-kit/files/blocking-and-staging" data-ref-id="资料-2">blocking-and-staging.md</a> for staging actions to exit frame cleanly.</p>
-<h2 id="the-root-cause-checklist-what-to-infer-in-descending-order-of-yield">The root-cause checklist — what to infer, in descending order of yield</h2>
+<h2 id="the-root-cause-checklist--what-to-infer-in-descending-order-of-yield">The root-cause checklist — what to infer, in descending order of yield</h2>
 <p><strong>These are things to work out from what the user already gave you, not questions to put to them.</strong> A user who says &quot;it came out bad&quot; wants a fix, not an intake form. Read the six items against the prompt, the clip, the timecode, the named tool, and the brief; stop when you have the code; then deliver.</p>
 <p>Where the cost ladder for that code is three rungs or fewer, give the ladder and ask nothing — it is cheaper for the user to try three rungs than to answer three questions. F2 needs no question at all: L1, L2 and L4 between them cover all three of its causes. Where an inference is load-bearing, state it as an assumption and mark what it would change: &quot;assuming this was image-to-video from a still you already like — if it was text-to-video the code is F8/F17 instead, and the first fix moves to L4.&quot;</p>
 <p>Only one question is ever permitted, it goes last, after the cause-agnostic fix is already on the page, and it is the one whose answer changes the <strong>deliverable</strong> — never the one that only changes the diagnosis. Ordered by yield, that is almost always the first item below, and failing that the second.</p>
@@ -419,9 +419,9 @@ Does anything actually move?
 <td>F19</td>
 </tr>
 </tbody></table>
-<h2 id="failure-taxonomy-f1-f19">Failure taxonomy F1–F19</h2>
+<h2 id="failure-taxonomy-f1f19">Failure taxonomy F1–F19</h2>
 <p>Each entry: the symptom in user language, causes ranked by likelihood with the mechanism, fixes ranked by cost, and a before/after prompt pair on the same intent.</p>
-<h3 id="f1-identity-drift-人物漂移">F1 — Identity drift（人物漂移）</h3>
+<h3 id="f1--identity-drift人物漂移">F1 — Identity drift（人物漂移）</h3>
 <p>Identity here covers anything the audience is asked to recognise as the same thing twice: a face, a garment, a product&#39;s colour, a brand mark.</p>
 <ul>
 <li>Symptom: &quot;the face changed&quot;, &quot;around second five it stops being the same person&quot;, &quot;her coat went from grey to brown&quot;, &quot;the shade is not our red&quot;, &quot;the logo changed shape&quot;.</li>
@@ -438,7 +438,7 @@ Does anything actually move?
 <pre><code class="language-text">BEFORE  A woman walks through the market and looks around. 10 seconds, camera follows her.
 AFTER   From the first frame, she turns her head left over 2 seconds and stops, eyes fixed off-screen left. Camera locked, medium close-up. Same face, same braid, same grey wool coat with the torn left cuff, same stall behind her. 4 seconds.
 </code></pre>
-<h3 id="f2-no-motion-slideshow-ppt感">F2 — No motion / slideshow（PPT感）</h3>
+<h3 id="f2--no-motion--slideshowppt感">F2 — No motion / slideshow（PPT感）</h3>
 <ul>
 <li>Symptom: &quot;it looks like a slideshow&quot;, &quot;it&#39;s just a photo with a zoom&quot;, &quot;nothing happens&quot;.</li>
 <li>Cause 1: the prompt describes a picture, not an event. Adjectives and atmosphere give the model nothing to animate, so it defaults to a camera push over a static plate.</li>
@@ -452,7 +452,7 @@ AFTER   From the first frame, she turns her head left over 2 seconds and stops, 
 <pre><code class="language-text">BEFORE  A man stands on a rooftop at dusk, moody atmosphere, wind, cinematic.
 AFTER   His coat hem and collar lift and drop in gusts. He shifts his weight onto his right foot and lowers his chin. Steam from the vent behind him drifts right and thins. Camera locked. End with his chin down and shoulders dropped.
 </code></pre>
-<h3 id="f3-warping-and-morph-mush">F3 — Warping and morph mush</h3>
+<h3 id="f3--warping-and-morph-mush">F3 — Warping and morph mush</h3>
 <ul>
 <li>Symptom: &quot;everything melts&quot;, &quot;it turns to soup&quot;, &quot;the background is breathing&quot;, &quot;her arm passes through her body&quot;.</li>
 <li>Cause 1: too many simultaneous motions. Subject motion plus camera motion plus environment motion demands a parallax that stays consistent from three moving sources at once; what comes back instead is a smear that splits the difference.</li>
@@ -466,7 +466,7 @@ AFTER   His coat hem and collar lift and drop in gusts. He shifts his weight ont
 <pre><code class="language-text">BEFORE  She spins around fast and throws her arms out, camera orbits her.
 AFTER   Medium close-up, chest up. She turns 45 degrees to her left over 2 seconds, arms staying close to her body. Camera locked. End facing the window.
 </code></pre>
-<h3 id="f4-wrong-or-absent-action">F4 — Wrong or absent action</h3>
+<h3 id="f4--wrong-or-absent-action">F4 — Wrong or absent action</h3>
 <ul>
 <li>Symptom: &quot;she doesn&#39;t do it&quot;, &quot;he just stands there&quot;, &quot;it ignored my prompt&quot;.</li>
 <li>Cause 1: the action is a mental state, not a body mechanic. &quot;Realizes&quot;, &quot;remembers&quot;, &quot;decides&quot;, &quot;feels betrayed&quot; have no pixels. The model animates nothing because nothing was described.</li>
@@ -479,7 +479,7 @@ AFTER   Medium close-up, chest up. She turns 45 degrees to her left over 2 secon
 <pre><code class="language-text">BEFORE  He realizes he has been betrayed and reacts emotionally.
 AFTER   He stops chewing. He sets the glass down on the table without letting go of it. His jaw tightens. End with his hand still on the glass, eyes down.
 </code></pre>
-<h3 id="f5-no-end-state">F5 — No end state</h3>
+<h3 id="f5--no-end-state">F5 — No end state</h3>
 <ul>
 <li>Symptom: &quot;it just stops in the middle&quot;, &quot;she never finishes&quot;, &quot;it ends nowhere&quot;.</li>
 <li>Cause 1: the prompt has no terminal pose. Without a specified last frame the model spends the whole duration on the middle of the action and the clip expires mid-gesture.</li>
@@ -493,7 +493,7 @@ AFTER   He stops chewing. He sets the glass down on the table without letting go
 <pre><code class="language-text">BEFORE  She walks toward the door. 8 seconds.
 AFTER   She takes three steps to the door and stops with her palm flat against it, not turning the handle. End on her palm on the wood, shoulders still, breath visible. 4 seconds: about 3 for the walk and the stop, the last second held.
 </code></pre>
-<h3 id="f6-camera-chaos-or-unrequested-move">F6 — Camera chaos or unrequested move</h3>
+<h3 id="f6--camera-chaos-or-unrequested-move">F6 — Camera chaos or unrequested move</h3>
 <ul>
 <li>Symptom: &quot;the camera goes crazy&quot;, &quot;I said locked and it pushes in anyway&quot;, &quot;it drifts the whole time&quot;.</li>
 <li>Cause 1: multiple camera verbs in one prompt. Pan, orbit, and push cannot be resolved together and the model improvises.</li>
@@ -507,7 +507,7 @@ AFTER   She takes three steps to the door and stops with her palm flat against i
 AFTER   One camera behavior only: a continuous slow push-in（推镜）on the lens axis, roughly 20 cm over the full 4 seconds, starting at the first frame and ending at the last. No pan, no tilt, no roll, no zoom, no orbit, no handheld shake, no pause and restart.
 </code></pre>
 <p>Note that the AFTER holds to one behavior for the whole clip. &quot;Locked for two seconds, then push in&quot; is two behaviors and reproduces Cause 1; if you want a lock followed by a move, that is two clips joined on a cut.</p>
-<h3 id="f7-continuity-break-across-shots">F7 — Continuity break across shots</h3>
+<h3 id="f7--continuity-break-across-shots">F7 — Continuity break across shots</h3>
 <ul>
 <li>Symptom: &quot;it doesn&#39;t match the last shot&quot;, &quot;the cup jumped to her other hand&quot;, &quot;she&#39;s suddenly on the wrong side&quot;.</li>
 <li>Cause 1: shot B was generated from a fresh keyframe rather than from shot A&#39;s last frame, so nothing carried over.</li>
@@ -521,7 +521,7 @@ AFTER   One camera behavior only: a continuous slow push-in（推镜）on the le
 <pre><code class="language-text">BEFORE  Interior of the same room, she sits at the table and lifts her cup.
 AFTER   First frame is the last frame of the previous clip. She is already seated, both hands flat on the table, the green enamel cup at her right elbow, window light from camera-left. She lifts the cup 10 cm and stops. Camera locked, same MCU as before.
 </code></pre>
-<h3 id="f8-anachronism-and-era-leak">F8 — Anachronism and era leak</h3>
+<h3 id="f8--anachronism-and-era-leak">F8 — Anachronism and era leak</h3>
 <ul>
 <li>Symptom: &quot;there&#39;s a car in my 1930s street&quot;, &quot;modern signage in a period scene&quot;, &quot;his shoes are wrong&quot;.</li>
 <li>Cause 1: the default dressing for a named location type is contemporary. Naming a decade shifts the output without clearing those defaults, so modern fixtures and materials keep arriving in frames whose costume and architecture are otherwise right.</li>
@@ -534,7 +534,7 @@ AFTER   First frame is the last frame of the previous clip. She is already seate
 <pre><code class="language-text">BEFORE  1930s Shanghai street at night, crowded, period accurate.
 AFTER   Night street, 1930s Shanghai. Light comes only from gas lamps, paper lanterns, and bare filament bulbs. Cars are pre-war: upright grilles, spoked wheels, painted steel. Signage is hand-lettered on wood and hanging cloth; the road is unmarked stone; shoes are leather or cloth. Negatives, five: no LED or fluorescent light, no moulded plastic, no printed or backlit signage, no nylon or synthetic fabric, no aluminium.
 </code></pre>
-<h3 id="f9-extra-people-or-objects-appearing">F9 — Extra people or objects appearing</h3>
+<h3 id="f9--extra-people-or-objects-appearing">F9 — Extra people or objects appearing</h3>
 <ul>
 <li>Symptom: &quot;a second person walked in&quot;, &quot;there are two of her&quot;, &quot;objects appear out of nothing&quot;.</li>
 <li>Cause 1: the background has open, walkable depth — a corridor, a concourse, a street receding — so there is somewhere for a body to be, and the model fills it. Depth plus ambiguity is the invitation; a flat surface close behind the subject is not, which is why the L4 fix below works.</li>
@@ -549,7 +549,7 @@ AFTER   Night street, 1930s Shanghai. Light comes only from gas lamps, paper lan
 <pre><code class="language-text">BEFORE  In the busy station hall she waits for the train.
 AFTER   Medium close-up. She occupies the left third of frame; behind her, a blank tiled wall and one out-of-focus pillar. Exactly one person in frame. No one enters or crosses frame. Camera locked.
 </code></pre>
-<h3 id="f10-anatomy-failure-hands-limbs-eyes-teeth">F10 — Anatomy failure (hands, limbs, eyes, teeth)</h3>
+<h3 id="f10--anatomy-failure-hands-limbs-eyes-teeth">F10 — Anatomy failure (hands, limbs, eyes, teeth)</h3>
 <ul>
 <li>Symptom: &quot;the fingers are wrong&quot;, &quot;three hands&quot;, &quot;her eyes go dead&quot;, &quot;the teeth merge when he smiles&quot;.</li>
 <li>Cause 1: hands and teeth are small, high-frequency, self-occluding structures, and nothing holds their shape from one frame to the next. A hand that is correct in frame 1 has usually drifted by frame 40, and it drifts further every time it closes or crosses itself.</li>
@@ -563,7 +563,7 @@ AFTER   Medium close-up. She occupies the left third of frame; behind her, a bla
 <pre><code class="language-text">BEFORE  He counts the coins in his palm and pushes them across the counter.
 AFTER   Extreme close-up on the counter surface. His hand enters frame from the right already closed around the coins, sets the fist down, opens flat. Fingers stay together. 2 seconds, camera locked.
 </code></pre>
-<h3 id="f11-text-and-watermark-artifacts">F11 — Text and watermark artifacts</h3>
+<h3 id="f11--text-and-watermark-artifacts">F11 — Text and watermark artifacts</h3>
 <ul>
 <li>Symptom: &quot;gibberish text on the sign&quot;, &quot;a watermark appeared&quot;, &quot;there are captions burned in&quot;.</li>
 <li>Cause 1: the keyframe contained text or a logo, so the video model perpetuates and degrades it.</li>
@@ -576,7 +576,7 @@ AFTER   Extreme close-up on the counter surface. His hand enters frame from the 
 <pre><code class="language-text">BEFORE  A newspaper headline announces the factory closure.
 AFTER   Close-up of a folded newspaper on the table, headline block out of focus behind a coffee cup. Only the block shape of the type and the rhythm of the columns read; no individual letterform is legible. No captions, no watermark, no logo.
 </code></pre>
-<h3 id="f12-lighting-or-color-drift">F12 — Lighting or color drift</h3>
+<h3 id="f12--lighting-or-color-drift">F12 — Lighting or color drift</h3>
 <ul>
 <li>Symptom: &quot;the light flips to the other side&quot;, &quot;it gets warmer as it goes&quot;, &quot;the shadows swap&quot;.</li>
 <li>Cause 1: no named light source. With nothing in the prompt to hold it to, the lighting is free, and it comes back different between generations and drifts inside a single clip.</li>
@@ -591,7 +591,7 @@ AFTER   Close-up of a folded newspaper on the table, headline block out of focus
 <pre><code class="language-text">BEFORE  She sits by the window and turns toward camera.
 AFTER   Direct sun through the window camera-left as the only key, hard-edged, roughly 4:1 lit side to shadow side measured on her face — two stops down on the shadow side; the right side of her face stays in shadow the whole clip. She turns 30 degrees toward camera and the shadow edge crosses her nose. Do not change light direction, color temperature, or exposure.
 </code></pre>
-<h3 id="f13-speed-wrong-too-fast-too-slow-ramping">F13 — Speed wrong (too fast, too slow, ramping)</h3>
+<h3 id="f13--speed-wrong-too-fast-too-slow-ramping">F13 — Speed wrong (too fast, too slow, ramping)</h3>
 <ul>
 <li>Symptom: &quot;it&#39;s in slow motion and I didn&#39;t ask&quot;, &quot;it speeds up at the end&quot;, &quot;everything is rubbery&quot;.</li>
 <li>Cause 1: action-to-duration mismatch. A 2 s action in an 8 s clip comes back either as slow motion or as an action that finishes early and then coasts or ramps to fill the tail; a 6 s action in a 4 s clip comes back as a blur.</li>
@@ -604,7 +604,7 @@ AFTER   Direct sun through the window camera-left as the only key, hard-edged, r
 <pre><code class="language-text">BEFORE  He runs down the corridor.
 AFTER   He runs down the corridor at a steady jog: one footfall roughly every 0.35 seconds, four footfalls, so the run lands inside 1.5 seconds. Camera tracking beside him, matching his speed. Constant speed. No slow motion, no speed ramp, no time-lapse. 2 seconds total.
 </code></pre>
-<h3 id="f14-physics-violation-gravity-weight-collision-liquid">F14 — Physics violation (gravity, weight, collision, liquid)</h3>
+<h3 id="f14--physics-violation-gravity-weight-collision-liquid">F14 — Physics violation (gravity, weight, collision, liquid)</h3>
 <ul>
 <li>Symptom: &quot;it feels weightless&quot;, &quot;the glass falls but doesn&#39;t break&quot;, &quot;he pushes the door and it opens by itself&quot;, &quot;the water is jelly&quot;.</li>
 <li>Cause 1: nothing in the pipeline simulates physics. Motion comes back by resemblance to motion that looked right, and free fall, impact, fracture, splashing, and sustained load are exactly the cases where resemblance is not enough.</li>
@@ -619,7 +619,7 @@ AFTER   He runs down the corridor at a steady jog: one footfall roughly every 0.
 AFTER clip A   Locked on the table edge. The vase tips past its balance point and leaves frame at the bottom. 1.5 seconds.
 AFTER clip B   Locked wide of the floor. Shards already scattered, dust settling in the light, one shard still rocking to a stop. 2 seconds.
 </code></pre>
-<h3 id="f15-audio-and-lip-sync-mismatch">F15 — Audio and lip-sync mismatch</h3>
+<h3 id="f15--audio-and-lip-sync-mismatch">F15 — Audio and lip-sync mismatch</h3>
 <ul>
 <li>Symptom: &quot;the mouth doesn&#39;t match the words&quot;, &quot;her lips move but there&#39;s no sound&quot;, &quot;the room sounds wrong&quot;.</li>
 <li>Cause 1: mouth shapes and the audio track come back only loosely tied to each other. Sync that looks right on the first two words has usually slipped by the sixth, and the gap widens with line length. Where lip-sync is offered at all, plan for it to hold over short lines only.</li>
@@ -633,7 +633,7 @@ AFTER clip B   Locked wide of the floor. Shards already scattered, dust settling
 <pre><code class="language-text">BEFORE  He says &quot;you were never really here, and we both know it&quot; angrily.
 AFTER   Medium close-up, he is turned three-quarters away, mouth not visible. His jaw tightens and he exhales once through the nose. Line delivered as voice-over in the edit; on-screen mouth movement is not required.
 </code></pre>
-<h3 id="f16-style-drift">F16 — Style drift</h3>
+<h3 id="f16--style-drift">F16 — Style drift</h3>
 <ul>
 <li>Symptom: &quot;it doesn&#39;t look like the rest of my film&quot;, &quot;shot 6 is glossier than shot 5&quot;, &quot;the grade changed&quot;.</li>
 <li>Cause 1: the style lives in adjectives (&quot;moody&quot;, &quot;arthouse&quot;) which every generation interprets differently.</li>
@@ -647,7 +647,7 @@ AFTER   Medium close-up, he is turned three-quarters away, mouth not visible. Hi
 <pre><code class="language-text">BEFORE  In the style of a moody arthouse film, beautiful cinematography, atmospheric.
 AFTER   40 mm lens look at a wide stop: the subject sharp, the background soft but still readable as a place. Muted green and grey palette, soft overcast key, mid contrast, visible grain in the shadows. Exactly one saturated element in frame — a warm practical bulb; nothing else in frame is saturated.
 </code></pre>
-<h3 id="f17-framing-and-crop-error">F17 — Framing and crop error</h3>
+<h3 id="f17--framing-and-crop-error">F17 — Framing and crop error</h3>
 <ul>
 <li>Symptom: &quot;his head is cut off&quot;, &quot;she&#39;s too small&quot;, &quot;it came out square&quot;, &quot;the subject sits dead center and I asked for the left third&quot;.</li>
 <li>Cause 1: aspect mismatch between the keyframe and the video output — the tool crops or pads to fit, and neither preserves your composition.</li>
@@ -662,7 +662,7 @@ AFTER   40 mm lens look at a wide stop: the subject sharp, the background soft b
 <pre><code class="language-text">BEFORE  Wide shot of the two of them talking at the table.
 AFTER   16:9. Full-figure wide, both inside frame, headroom about 5% of frame height above the taller one, both sets of feet visible, table edge on the lower third line. Camera does not zoom or reframe; the composition at the last frame is the composition at the first.
 </code></pre>
-<h3 id="f18-seam-or-loop-artifact-on-extend">F18 — Seam or loop artifact on extend</h3>
+<h3 id="f18--seam-or-loop-artifact-on-extend">F18 — Seam or loop artifact on extend</h3>
 <ul>
 <li>Symptom: &quot;the extension has a visible jump&quot;, &quot;there&#39;s a pulse where the clips join&quot;, &quot;she resets to the starting pose&quot;.</li>
 <li>Cause 1: the extension behaves as though the last frame were a fresh still — motion restarts from rest instead of continuing, which reads as a stop-start pulse at the join.</li>
@@ -676,7 +676,7 @@ AFTER   16:9. Full-figure wide, both inside frame, headroom about 5% of frame he
 <pre><code class="language-text">BEFORE  Continue the scene, she keeps walking down the hall.
 AFTER   The extension begins exactly where the previous clip ends: she is mid-step, right foot forward, weight still transferring, hand halfway to the rail. Complete that same step and take one more. Do not reset her pose. Do not restart the camera move. Same exposure and color.
 </code></pre>
-<h3 id="f19-object-permanence-break-对象消失">F19 — Object permanence break（对象消失）</h3>
+<h3 id="f19--object-permanence-break对象消失">F19 — Object permanence break（对象消失）</h3>
 <ul>
 <li>Symptom: &quot;the envelope vanished&quot;, &quot;the cup was gone after he turned&quot;, &quot;it disappeared once his sleeve went over it&quot;, &quot;it comes back but it&#39;s a different bottle&quot;, 「信封也消失了」.</li>
 <li>Cause 1: occlusion and re-reveal. Nothing in the pipeline carries a persistent object memory. A prop that passes behind a hand, a body, a doorframe, or the frame edge is not stored and restored — the covered region is regenerated when it uncovers, and the cheapest thing to regenerate there is the surface behind it. This is the dominant cause by a wide margin, and it fires even on short clips.</li>

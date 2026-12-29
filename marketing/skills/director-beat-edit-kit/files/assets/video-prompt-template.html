@@ -178,7 +178,7 @@ against how thorough the prompt feels.</p>
 there. Inline negatives are the ones that have to fight the positive prompt for attention, so
 inline only what this framing can actually produce: &quot;no extra people&quot; earns its place in a landing
 wide, not in an extreme close-up of a 4cm gap.</p>
-<h2 id="template-1-image-to-video-single-shot">Template 1 — image-to-video, single shot</h2>
+<h2 id="template-1--image-to-video-single-shot">Template 1 — image-to-video, single shot</h2>
 <pre><code class="language-text">[Camera]. Starting from the input image, [subject] is [start state], then [one primary action
 with speed and direction]. [Environment element] [moves how]. End with [explicit end state].
 Maintain [invariants]. Avoid [negatives].
@@ -204,7 +204,7 @@ and re-describing them is the most common way a prompt starves its own action.</
 仍正对着门，信封仍举在左手胸前。保持同一张脸、帽子、棉袄、左肩挎带；灯泡仍在镜头左侧。
 避免：手碰到门、敲门、门被打开、出现第二个人、画面出现文字。
 </code></pre>
-<h2 id="template-2-first-frame-last-frame">Template 2 — first frame + last frame</h2>
+<h2 id="template-2--first-frame--last-frame">Template 2 — first frame + last frame</h2>
 <p>Use when the change has a designed endpoint, and always for the scene&#39;s highest-risk shot. The
 two frames must be one action apart; if you cannot describe the bridge in a single clause, split
 the shot.</p>
@@ -233,7 +233,7 @@ hand, no bending or tearing of the paper, no envelope visible at the end.
 <p>97 words, and the last sentence is three negatives — correct here and nowhere else in this scene.
 This is the plan&#39;s one <code>Red</code> shot, and each of the three names a failure it has already been graded
 as likely to produce.</p>
-<h2 id="template-3-text-to-video">Template 3 — text-to-video</h2>
+<h2 id="template-3--text-to-video">Template 3 — text-to-video</h2>
 <p>No input frame, so you pay for description. Everything a keyframe would have proven now has to be
 written, and identity is the part that will not hold from words alone — expect more retries per
 usable second, and prefer this mode for plates, inserts, and shots with no face.</p>
@@ -255,7 +255,7 @@ opens.
 <p>116 words, inside the lexicon&#39;s 60–120 text-to-video band. Read against Template 1 it shows where
 the extra 25 went: format, era, materials, and light source — every line the input frame would
 otherwise have supplied for free.</p>
-<h2 id="template-4-multi-shot-timestamped">Template 4 — multi-shot / timestamped</h2>
+<h2 id="template-4--multi-shot--timestamped">Template 4 — multi-shot / timestamped</h2>
 <p>Only for models that honor timestamps. Put the invariants once in the <code>Overall</code> line, never
 inside each shot: per-shot repetition eats tokens and invites contradiction. Note that a
 timestamped block gives up per-shot control of duration and cut point, so use it for previs or a
@@ -292,7 +292,7 @@ a chair scrapes behind the door.
 <p>Note what moved into the shot lines: camera height in cm, and the key direction. Heights go in cm
 so a reader never parses them as a second focal length, and key direction is camera-relative, so it
 is false the moment a setup changes — it cannot live in the <code>Overall</code> block with the invariants.</p>
-<h2 id="template-5-continuation-extend">Template 5 — continuation / extend</h2>
+<h2 id="template-5--continuation--extend">Template 5 — continuation / extend</h2>
 <p>For tools that extend a clip from its final frame. An extend continues one shot; it cannot cross a
 cut, because the new footage inherits the old framing, and asking it to change setup produces a
 morph rather than an edit. If the next thing on the timeline is a different size, angle or camera
@@ -320,7 +320,7 @@ do-not-restart clause. Everything else should come out. The identity string, for
 purpose — there is no person in this extension, so <code>ID_COURIER</code> would be dead tokens at best and an
 invitation to put him back in frame at worst. Preserve what is still in the picture: here the room,
 the light and the texture.</p>
-<h2 id="template-6-dialogue-shot">Template 6 — dialogue shot</h2>
+<h2 id="template-6--dialogue-shot">Template 6 — dialogue shot</h2>
 <p>Only for models that generate speech. Label speakers by a visual attribute, never by a pronoun
 and never by a name the model cannot see. Keep each line inside the clip&#39;s speakable budget —
 roughly 2.5 English words or 4.5 Chinese characters per second, and the clip must also carry

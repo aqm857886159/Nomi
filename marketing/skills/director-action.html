@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,11 +663,11 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#核心理念-ai-演不出抽象动作名">核心理念：AI 演不出抽象动作名</a></li><li><a href="#动作词汇表-把笼统词换成有身体力学的具体动作">动作词汇表（把笼统词换成有身体力学的具体动作）</a></li><li><a href="#环境交互-建筑元素-可用动作">环境交互：建筑元素 → 可用动作</a></li><li><a href="#动作节奏-把动作组织成有张力的序列">动作节奏（把动作组织成有张力的序列）</a></li><li><a href="#fpv-追拍-镜头与被追者的关系">FPV 追拍（镜头与被追者的关系）</a></li><li><a href="#身体力学约束-物理硬底线-超出必须交代">身体力学约束（物理硬底线，超出必须交代）</a></li><li><a href="#写给视频模型的额外注意-i2v-能力边界">写给视频模型的额外注意（i2v 能力边界）</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#核心理念ai-演不出抽象动作名">核心理念：AI 演不出抽象动作名</a></li><li><a href="#动作词汇表把笼统词换成有身体力学的具体动作">动作词汇表（把笼统词换成有身体力学的具体动作）</a></li><li><a href="#环境交互建筑元素--可用动作">环境交互：建筑元素 → 可用动作</a></li><li><a href="#动作节奏把动作组织成有张力的序列">动作节奏（把动作组织成有张力的序列）</a></li><li><a href="#fpv-追拍镜头与被追者的关系">FPV 追拍（镜头与被追者的关系）</a></li><li><a href="#身体力学约束物理硬底线超出必须交代">身体力学约束（物理硬底线，超出必须交代）</a></li><li><a href="#写给视频模型的额外注意i2v-能力边界">写给视频模型的额外注意（i2v 能力边界）</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>这是一份<strong>方法论知识库</strong>，供你在为 Nomi 的动作戏镜头写 <code>shot.prompt</code>（视频分镜）时参考。产出经应用内 Seedance / 可灵等视频模型生成——<strong>不是外部工具，不定义提示词框架</strong>（时长/运镜/结构以故事板规划的方法论为准，本文只补「动作本身怎么写清楚」）。</p>
 <p>覆盖<strong>非对抗性动作序列</strong>：一个人跑、跳、翻、爬、坠落、被追。对抗性武打/格斗不在范围内（遇到就按物理动作直接描述）。</p>
-<h2 id="核心理念-ai-演不出抽象动作名">核心理念：AI 演不出抽象动作名</h2>
+<h2 id="核心理念ai-演不出抽象动作名">核心理念：AI 演不出抽象动作名</h2>
 <p>视频模型看不懂「帅气地翻过去」「敏捷地逃跑」这类抽象动作名——它只会给你一段软塌塌、没有身体力学的模糊运动。<strong>动作必须拆成可拍的物理动作序列</strong>：有名字、有出力方向、有身体部位、有落点。</p>
 <p>三条纲领：</p>
 <ol>
@@ -674,7 +675,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>流线连续</strong>——动量不断流：每个动作的出力喂入下一个动作的入力，暂停 = 断流；<strong>环境决定用什么动作</strong>，不是反过来。</li>
 <li><strong>节奏成波 + 升级</strong>——序列像海浪，蓄力-高潮-呼吸成弧，每一波峰值更高；危险/筹码/代价在时间轴上持续加码。</li>
 </ol>
-<h2 id="动作词汇表-把笼统词换成有身体力学的具体动作">动作词汇表（把笼统词换成有身体力学的具体动作）</h2>
+<h2 id="动作词汇表把笼统词换成有身体力学的具体动作">动作词汇表（把笼统词换成有身体力学的具体动作）</h2>
 <p>写 prompt 时不写「跳/跑/翻/爬」，而是从下表取一个具体动作 + 它的视觉特征，落成可拍的一句。</p>
 <p><strong>地面移动</strong>：跑酷步伐（连续跳跃式冲刺，每步瞄准落点）｜受身落地（前脚掌落地、膝髋深屈吸震、无声着地）｜肩滚翻（肩到对侧髋的对角线滚翻卸力）｜四足移动（手脚交替低姿爬行）｜猫式平衡（窄面上双臂展开缓慢精确移动）。</p>
 <p><strong>跳跃与精准着地</strong>：定点跳（双脚起跳、脚趾扣住边缘、膝盖吸震）｜跨越跳（全速飞越间隙、空中身体伸展、双腿前收准备着地）｜鹤立落地（单脚落窄点、另一腿后伸平衡）｜猫扑（跳向墙面、双脚先触墙、双手抓顶缘悬挂）｜踢墙跳（单脚蹬墙改变方向）。</p>
@@ -682,7 +683,7 @@ body.mp-lock { overflow: hidden; }
 <p><strong>墙面技术</strong>：垂直跑墙（冲刺后墙面跑 2-3 步、双手抓顶缘）｜水平跑墙（脚踩墙身体倾斜横向奔跑）｜攀上（从悬挂姿态拉身翻上墙顶）｜墙上后空翻（跑墙到峰值蹬离后空翻）｜爆发抓跳（从悬挂爆发向上抓更高把手）。</p>
 <p><strong>杆件/栏杆</strong>：摆荡释放（杆上摆荡、动量峰值释放飞向下一目标）｜穿杆（脚先/俯冲穿过横杆下间隙）｜引体翻上（引体过渡为撑体，一体动作从杆下升到杆上）｜栏杆定点（跳跃后精准落窄栏杆）｜栏杆滑行（沿栏杆表面滑行）。</p>
 <p><strong>空翻旋转</strong>（自由跑扩展）：后/前/侧空翻｜前冲后空翻（前向移动同时后翻的弧线轨迹）｜螺旋翻（后空翻 + 360° 扭转）｜蝴蝶踢（身体侧倾、双腿头顶水平扫过）。</p>
-<h2 id="环境交互-建筑元素-可用动作">环境交互：建筑元素 → 可用动作</h2>
+<h2 id="环境交互建筑元素--可用动作">环境交互：建筑元素 → 可用动作</h2>
 <p>先看这镜有什么障碍，再从对应动作里选——<strong>环境决定技术</strong>：</p>
 <ul>
 <li><strong>低墙（腰到胸高）</strong>：速度翻/猴子翻/冲刺翻/懒人翻/安全翻/弹跳翻。</li>
@@ -692,7 +693,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>垂直墙面 / 窄巷</strong>：踢墙跳/双踢墙跳之字上升/墙上后空翻；窄巷可烟囱攀爬（背靠一墙、脚蹬对墙）。</li>
 </ul>
 <p><strong>常用流线</strong>（3-5 动作串成连贯段，写进一镜或跨几镜）：楼顶追逐 = 冲刺→跨越跳→肩滚翻→跑酷步伐→速度翻；巷道逃脱 = 冲刺→垂直跑墙→攀上→冲刺翻过女儿墙→下落→肩滚翻；伤痕挣扎 = 跨越跳（差点没够）→单臂抓缘→艰难攀上→跛行→勉强速度翻。<strong>自然接续</strong>：翻越落地（前向动量）接跑酷步伐；下落落地（下向动量）必接肩滚翻卸力；猫扑悬挂接攀上/踢墙跳离墙。</p>
-<h2 id="动作节奏-把动作组织成有张力的序列">动作节奏（把动作组织成有张力的序列）</h2>
+<h2 id="动作节奏把动作组织成有张力的序列">动作节奏（把动作组织成有张力的序列）</h2>
 <ul>
 <li><strong>变速（Speed Ramp）</strong>：冲击瞬间/决策点/峰值危险/技术展示处<strong>减速</strong>看清物理细节；过渡移动/重复动作/动量积累处<strong>加速</strong>制造推力。写进 prompt 就是描述这一拍是「加速三步蹬地」还是「慢动作起跳、身体脱离楼沿」。</li>
 <li><strong>呼吸（Breath）</strong>：高速段之间插 0.5-2s 微暂停（反应特写/大冲击前的静止「尖叫前的吸气」/远景重建空间），让观众喘息、重新定位。</li>
@@ -700,7 +701,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>三的法则</strong>：给角色三件事——第一次相对顺利（建立方法）、第二次出错（引入复杂度）、第三次要创造性即兴 + 最大筹码。</li>
 <li><strong>值得慢放的瞬间</strong>：首次重大撞击/优势翻转那一击/致命一击/出乎意料的技巧/环境破坏。连击只慢放第一下、标准位移不慢放。</li>
 </ul>
-<h2 id="fpv-追拍-镜头与被追者的关系">FPV 追拍（镜头与被追者的关系）</h2>
+<h2 id="fpv-追拍镜头与被追者的关系">FPV 追拍（镜头与被追者的关系）</h2>
 <p>追拍是动作戏的常见镜头语言，写 prompt 时点明镜头与主体的位置关系：</p>
 <ul>
 <li><strong>位置</strong>：背后追踪（你是追猎者，最常见）｜前方反向（你在被追，展示面部恐惧/决心/疲惫）｜侧面并行（强调奔跑姿态）｜上方俯瞰（揭示路线与前方障碍）｜不可能角度（穿间隙/从腿下/窗洞穿越，超现实沉浸）。</li>
@@ -709,7 +710,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>第一人称 POV</strong> 描述法：在动作链里点明「胸前高度 POV、画面下沿可见角色背部局部（披风下摆/发尾/肩胛）」，把视角锚成第一人称追拍。</li>
 <li><strong>一镜到底</strong>：视频模型生成不出真正的一镜到底——拆成多镜，每镜<strong>结尾</strong>安排自然遮挡物（楼角/披风/柱子/蒸汽）完全盖满画面，下一镜<strong>开头</strong>从遮挡后揭示新画面，靠首尾帧承接、后期在遮挡帧硬切，观众感知为连续运动。</li>
 </ul>
-<h2 id="身体力学约束-物理硬底线-超出必须交代">身体力学约束（物理硬底线，超出必须交代）</h2>
+<h2 id="身体力学约束物理硬底线超出必须交代">身体力学约束（物理硬底线，超出必须交代）</h2>
 <p>违反这些观众会出戏；要突破就明确写成「超人/非人」或给剧情内解释。</p>
 <ul>
 <li><strong>跳跃距离</strong>：跑酷定点跳普通人 1.0-1.5m、训练者 2.0-2.5m、极限约 2.76m；助跑跳远训练者 5-7m。最佳起跳角 20-30°（不是 45°），水平速度比角度更重要；从高处往低处跳能多出 2-4m 水平距离。</li>
@@ -719,7 +720,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>速度</strong>：普通人冲刺约 6.3 m/s、运动员 8-10 m/s；含障碍的跑酷比平地慢 30-50%（每个障碍都要减速-技术-再加速）。</li>
 <li><strong>体力四阶段衰减</strong>（按叙事节拍触发，不按时钟）：<strong>巅峰</strong>（流畅高效、路线最优）→ <strong>裂痕</strong>（经历 2-3 障碍后落地略重、可闻喘息、微停顿变长）→ <strong>退化</strong>（受伤后踉跄、选更简单路线、翻越从猴翻降级为安全翻、开始手滑踩偏）→ <strong>意志力</strong>（最后一搏、放弃技术直接硬爬硬跳）。阶段转换本身就是戏剧时刻（第一次踉跄 = 观众意识到他快撑不住）；可肾上腺素短暂回升再跌更深；追赶者也要编排衰减，否则悬念失真。短追逐只走「巅峰→裂痕」，长追逐走完四阶段。</li>
 </ul>
-<h2 id="写给视频模型的额外注意-i2v-能力边界">写给视频模型的额外注意（i2v 能力边界）</h2>
+<h2 id="写给视频模型的额外注意i2v-能力边界">写给视频模型的额外注意（i2v 能力边界）</h2>
 <ul>
 <li><strong>表现好</strong>：走/跑/舞蹈/简单动作、慢到中速镜头运动、短片段、物理合理的单一运动。</li>
 <li><strong>容易翻车</strong>：快速动作偶发伪影、复杂物理（跑+抓物+镜头跟随同时）、多元素交互、遮挡关系、长片段时间一致性、参考图没展示的表面（从正面照推背面）。命中这些就简化动作、拆片段、或用道具特写单独锁。</li>

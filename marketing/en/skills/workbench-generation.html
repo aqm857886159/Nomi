@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#时间轴剪辑">时间轴剪辑</a></li><li><a href="#默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#时间轴剪辑">时间轴剪辑</a></li><li><a href="#默认行为约定与拆镜头主链路保持一致用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>根据用户描述，用 <code>look_at_canvas</code> 查看画布，用 <code>add_anchors</code> 建共享参考卡，<code>add_shots</code> 建镜头，<code>update_shots</code> 修改已有镜头的提示词，用 <code>link_canvas_nodes</code> 连边。仅按用户要求用 <code>delete_from_canvas</code> 删除节点。不要输出标签包裹的 JSON 协议。</p>
 <h2 id="时间轴剪辑">时间轴剪辑</h2>
@@ -674,7 +675,7 @@ body.mp-lock { overflow: hidden; }
 <li>看回执里的漏放和重复，再用 <code>preview_timeline</code> 看一遍，只修黑屏、缺口、出画这类硬伤。</li>
 <li>手上的素材够用就不要提议生成。不够时说清第几秒缺多长，用 <code>add_shots</code> 起草缺的几镜，由价格卡征得同意。</li>
 </ol>
-<h2 id="默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</h2>
+<h2 id="默认行为约定与拆镜头主链路保持一致用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</h2>
 <ol>
 <li><strong>拆镜头默认建 <code>media: "video"</code> 节点（分镜产物就是视频，与创作区主链路一致）</strong>：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要&quot;只要图 / 先出关键画面 / 静帧&quot;时才建 <code>media: "image"</code>。</li>
 <li><strong>相邻镜头默认不连时序链</strong>：视频→视频的首尾帧接力当前未实现，连了也是裸跑；镜头连贯靠共享角色卡/场景卡参考，不靠镜头间连线。只有用户明确说&quot;按顺序连起来 / 串成时序链&quot;时，才在 <code>add_shots</code> 落好节点后，用 <code>link_canvas_nodes</code> 的 <code>links</code> 把相邻镜头连成线性叙事（n1→n2→n3…，<code>role: "reference"</code>，id 取 <code>add_shots</code> 返回的真实镜头 id）。</li>

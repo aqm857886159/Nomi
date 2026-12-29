@@ -50,16 +50,16 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>本文件回答一个问题：<strong>怎么才不出错。</strong>
 配套：<a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/source-ladder" data-ref-id="资料-56">source-ladder.md</a>（去哪儿找）· <a class="ref-link" href="/skills/manju-laoli-suite/files/engines/sd-recon-engine/intel-card" data-ref-id="资料-54">intel-card.md</a>（按什么格式交）</p>
 </blockquote>
-<h2 id="〇-为什么单独写一份纪律">〇 · 为什么单独写一份纪律</h2>
+<h2 id="〇--为什么单独写一份纪律">〇 · 为什么单独写一份纪律</h2>
 <p>采风环节最危险的失败<strong>不是&quot;没找到&quot;，而是&quot;找到了一份看起来很真的错东西&quot;</strong>。</p>
 <p>错误在这个环节会被<strong>原样传下去</strong>：情报卡 → 来源登记 → IP 开发 → 全剧圣经 → 剧本。等到剧本阶段再发现&quot;这个榜单是三年前的&quot;，返工成本已经不可控。</p>
 <p><strong>本纪律的全部目的：让错误在采风环节就停下。</strong></p>
-<h2 id="一-六条铁律">一 · 六条铁律</h2>
-<h3 id="铁律-1-不编造">铁律 1 · 不编造</h3>
+<h2 id="一--六条铁律">一 · 六条铁律</h2>
+<h3 id="铁律-1--不编造">铁律 1 · 不编造</h3>
 <p><strong>没查到的写「未找到」。禁止用&quot;行业常识&quot;把内容补全。</strong></p>
 <p>这是最重要的一条。模型的默认行为是<strong>补全</strong>——它会用&quot;短剧通常 80~100 集&quot;&quot;这类题材一般有个反转&quot;把空缺填满，而且填得非常像真的。</p>
 <p><strong>判据</strong>：这个数字/名字，我能在某一份具体来源里指出来吗？指不出来 = 删掉，写「未找到」。</p>
-<h3 id="铁律-2-时点必标">铁律 2 · 时点必标</h3>
+<h3 id="铁律-2--时点必标">铁律 2 · 时点必标</h3>
 <p><strong>任何榜单、热度、排名、在榜状态，必须带日期。</strong></p>
 <ul>
 <li>推荐榜单后缀写法：<code>第 11 名（日榜）</code></li>
@@ -67,11 +67,11 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>过期门槛</strong>：日榜距今 &gt; 3 天、周榜距今 &gt; 14 天 → <strong>必须标「已过期」，且不得作为当前热度依据</strong></li>
 </ul>
 <p><strong>检索词必须带当前年月</strong>——不带年月的检索词会稳定召回任意年份的榜单，这是本引擎最高频的翻车点。</p>
-<h3 id="铁律-3-来源必标">铁律 3 · 来源必标</h3>
+<h3 id="铁律-3--来源必标">铁律 3 · 来源必标</h3>
 <p><strong>每条硬信息带：来源名 + 链接 + 分级。</strong></p>
 <p>给不出来源的信息<strong>不进卡</strong>——哪怕它看起来非常对。</p>
 <p>「我印象里这部剧挺火」不是来源。<strong>印象不是来源。</strong></p>
-<h3 id="铁律-4-一手与转述分开">铁律 4 · 一手与转述分开</h3>
+<h3 id="铁律-4--一手与转述分开">铁律 4 · 一手与转述分开</h3>
 <p>平台公示数据（T1）与媒体转述（T2）<strong>分栏、分开措辞</strong>，禁止混排。</p>
 <p>错例：</p>
 <blockquote>
@@ -83,7 +83,7 @@ a{color:var(--accent);text-underline-offset:3px}
 ✅ 有报道称其为当周第一（T2，未核实原始排名数据）</p>
 </blockquote>
 <p><strong>判据</strong>：这句话里的数字，是平台给的，还是某个人转述的？两者措辞必须不同。</p>
-<h3 id="铁律-5-事实与推断分开">铁律 5 · 事实与推断分开</h3>
+<h3 id="铁律-5--事实与推断分开">铁律 5 · 事实与推断分开</h3>
 <table>
 <thead>
 <tr>
@@ -109,7 +109,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p><strong>禁止</strong>：把推断写成事实的句式。<strong>&quot;这部剧靠反转取胜&quot;是推断，&quot;该剧 10-06 排第 11 名&quot;是事实。</strong></p>
-<h3 id="铁律-6-热度只看独立信源数">铁律 6 · 热度只看独立信源数</h3>
+<h3 id="铁律-6--热度只看独立信源数">铁律 6 · 热度只看独立信源数</h3>
 <p><strong>轻量版不算热度分。</strong> 若需给参考，只数：</p>
 <pre><code>独立信源数 = 点名提到该剧的【不同来源主体】个数
 </code></pre>
@@ -122,7 +122,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p>这套数法对应外网公开周榜（CherryBowl）的方法论：<strong>用&quot;有几个独立主体在说&quot;替代&quot;某个平台给了多少分&quot;</strong>——前者更难伪造。</p>
 </blockquote>
-<h2 id="二-分级判定速查-判-quot-这算几手-quot">二 · 分级判定速查（判&quot;这算几手&quot;）</h2>
+<h2 id="二--分级判定速查判这算几手">二 · 分级判定速查（判&quot;这算几手&quot;）</h2>
 <pre><code>问：这个数据是谁产生的？
 ├─ 平台/官方自己公示的原始数据            → T1
 ├─ 专业方基于官方数据的加工（指数/榜单）    → T1.5
@@ -145,7 +145,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td><strong>经转引必须降级标注</strong>：「经〈数据方〉转引，原始来源标注为〈平台〉」</td>
 </tr>
 </tbody></table>
-<h2 id="三-九种常见编造形态-逐条对号">三 · 九种常见编造形态（逐条对号）</h2>
+<h2 id="三--九种常见编造形态逐条对号">三 · 九种常见编造形态（逐条对号）</h2>
 <blockquote>
 <p>这是本纪律最实用的一节。<strong>交付前逐条扫一遍。</strong></p>
 </blockquote>
@@ -214,7 +214,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p><strong>自检口诀：这句话，我能指出是谁在哪一天说的吗？</strong></p>
-<h2 id="四-拿不到时怎么写-话术模板">四 · 拿不到时怎么写（话术模板）</h2>
+<h2 id="四--拿不到时怎么写话术模板">四 · 拿不到时怎么写（话术模板）</h2>
 <table>
 <thead>
 <tr>
@@ -248,7 +248,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p><strong>禁止</strong>用&quot;据了解&quot;&quot;业内普遍&quot;&quot;大概&quot;&quot;应该是&quot;这类词——<strong>它们既不是来源也不是推断标注</strong>。</p>
-<h2 id="五-交付前证据自检-证据部分">五 · 交付前证据自检（证据部分）</h2>
+<h2 id="五--交付前证据自检证据部分">五 · 交付前证据自检（证据部分）</h2>
 <ul>
 <li><input disabled="" type="checkbox"> 全文<strong>没有任何未标来源的硬信息</strong>；</li>
 <li><input disabled="" type="checkbox"> 所有热度/排名/在榜数据<strong>都带时点</strong>；</li>
@@ -262,7 +262,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><input disabled="" type="checkbox"> 没有&quot;据了解 / 业内普遍 / 大概是&quot;这类无来源措辞。</li>
 </ul>
 <p><strong>任一项不通过 = 返工。</strong></p>
-<h2 id="六-与套装其他证据纪律的关系">六 · 与套装其他证据纪律的关系</h2>
+<h2 id="六--与套装其他证据纪律的关系">六 · 与套装其他证据纪律的关系</h2>
 <p>本纪律是<strong>采风环节</strong>的证据口径，与以下既有模块<strong>互引不重复</strong>：</p>
 <table>
 <thead>

@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#六条核心规则">六条核心规则</a></li><li><a href="#反模式-写到这些就停下来改">反模式（写到这些就停下来改）</a></li><li><a href="#一句话记住">一句话记住</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#六条核心规则">六条核心规则</a></li><li><a href="#反模式写到这些就停下来改">反模式（写到这些就停下来改）</a></li><li><a href="#一句话记住">一句话记住</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>保罗·施拉德深受布列松、小津安二郎影响，在《电影中的超验风格》里提炼出一套&quot;用平淡逼近神圣&quot;的方法：不靠戏剧冲突推进，靠日常的累积、克制的落差、最终的静止，让意义在观众心里自己长出来。他笔下的人（Travis Bickle、Julian Kay、Ernst Toller）都是把自己关进一间&quot;房间&quot;里的孤独者，被某条暗线缓慢侵蚀，直到一次偶遇让容器裂开。</p>
 <p><strong>这套风格解决的真实摩擦</strong>：AI 写剧本容易滑向&quot;事件驱动&quot;——一个突发大事推着人物做决定、台词把情绪全说破、每场戏都在&quot;往前推进节奏&quot;。结果是热闹但廉价，人物像被剧情牵着的木偶。施拉德的招式反着来：让日常本身有节奏、让人物被生活撞见而非主动出击、让情绪藏在画面和沉默里。<strong>想要冷峻、耐看、有重量的现实题材剧本时，用它搭结构。</strong></p>
@@ -671,7 +672,7 @@ body.mp-lock { overflow: hidden; }
 </blockquote>
 <hr>
 <h2 id="六条核心规则">六条核心规则</h2>
-<h3 id="规则-1-日常骨架法">规则 1：日常骨架法</h3>
+<h3 id="规则-1日常骨架法">规则 1：日常骨架法</h3>
 <p><strong>用空间自身的重复作息搭场景节奏，而非情节事件驱动。</strong></p>
 <ul>
 <li>每个场景的时间锚点是可重复的日常节律：早晚开灯关灯、路边摊开张收摊、走廊人流高峰低谷、地铁早晚高峰、店铺开门打烊、货运到港时刻。</li>
@@ -679,7 +680,7 @@ body.mp-lock { overflow: hidden; }
 <li>若发现自己在写&quot;突然&quot;&quot;这时&quot;&quot;忽然&quot;——停下来，换成一个日常时刻：&quot;熄灯后第三小时&quot;&quot;收摊前最后一波客人&quot;。</li>
 </ul>
 <p>自检：场景开头是否锚定在一个可重复的日常时刻？去掉场景里的&quot;事件&quot;，剩下的日常骨架还有没有节奏感？观众能否通过日常细节感知时间在流动？</p>
-<h3 id="规则-2-偶遇式叙事">规则 2：偶遇式叙事</h3>
+<h3 id="规则-2偶遇式叙事">规则 2：偶遇式叙事</h3>
 <p><strong>主角不&quot;去做某事&quot;，TA 在日常流动里碰到人和事。</strong></p>
 <ul>
 <li>主角的动线是日常的：出门、穿过熟悉的空间、回到栖身处——不是&quot;TA 决定去调查/寻找/解决&quot;。</li>
@@ -688,7 +689,7 @@ body.mp-lock { overflow: hidden; }
 <li>若主角在&quot;前往某个目的地&quot;或&quot;为了某个目标行动&quot;——问自己：能不能改成 TA 碰巧路过、碰巧遇到？</li>
 </ul>
 <p>自检：主角的主动寻找能否改成日常动线上的偶遇？前场的余波如何悄悄改变这次相遇的意义？只剩无关「然后」就删改。</p>
-<h3 id="规则-3-超验三阶段">规则 3：超验三阶段</h3>
+<h3 id="规则-3超验三阶段">规则 3：超验三阶段</h3>
 <p><strong>每集（或每个重要场景）应能映射到施拉德的三阶段结构。</strong></p>
 <table>
 <thead>
@@ -720,7 +721,7 @@ body.mp-lock { overflow: hidden; }
 <li>静止的标志：主角不说话，或说了一句很轻的话，但你知道 TA 内心发生了位移。</li>
 </ul>
 <p>自检：日常阶段是否有足够的&quot;不加评论的平庸琐事&quot;？落差是从日常自然累积的，还是被一个事件强行制造的？若有静止阶段——世界本身是否没变，变的只是意义？</p>
-<h3 id="规则-4-面具与真实的并置">规则 4：面具与真实的并置</h3>
+<h3 id="规则-4面具与真实的并置">规则 4：面具与真实的并置</h3>
 <p><strong>对外表演时说的话 vs 不说的话之间的落差，就是主角的内心独白。</strong></p>
 <p>施拉德的人物常有一层&quot;对外人格&quot;：Travis 写给自己的日记、Julian 精心维持的优雅门面、牧师 Toller 在会众面前的镇定。表演态与独处真实之间的裂缝，不用旁白填。</p>
 <ul>
@@ -733,7 +734,7 @@ body.mp-lock { overflow: hidden; }
 <p>若剧本没有具体的表演载体，本规则退化为&quot;对外人格 vs 独处真实&quot;的并置即可，不焊死某种形式。</p>
 </blockquote>
 <p>自检：这场戏是否有至少一次&quot;对外/独处&quot;的切换？主角对外说的话和实际处境之间是否存在落差？你是否忍住了不写旁白来解释感受、让画面说话？</p>
-<h3 id="规则-5-蓄压而非推进">规则 5：蓄压而非推进</h3>
+<h3 id="规则-5蓄压而非推进">规则 5：蓄压而非推进</h3>
 <p><strong>暗线不在台面推进，在底下侵蚀，直到某个偶遇让它裂开。</strong></p>
 <ul>
 <li>主角的底色压力（债务、孤独、漂泊、罪愆、够不着的憧憬）不是每集的剧情推动力——它们是底色。</li>
@@ -743,7 +744,7 @@ body.mp-lock { overflow: hidden; }
 <li>开篇约前 1/4 暗线比例极低，只在缝隙里闪；中期慢慢加。不急。</li>
 </ul>
 <p>自检：这集的暗线是否控制在&quot;缝隙里闪一下&quot;的比例（前期）？暗线是通过细节/动作/沉默传达，还是台词旁白直说？若有&quot;裂开&quot;——是被日常偶遇触发的，还是被一个刻意设计的事件触发的？</p>
-<h3 id="规则-6-决定性行动的偶然性">规则 6：决定性行动的偶然性</h3>
+<h3 id="规则-6决定性行动的偶然性">规则 6：决定性行动的偶然性</h3>
 <p><strong>改变主角轨迹的不是 TA 的选择，是 TA 碰巧遇到了什么。</strong></p>
 <ul>
 <li>人生转折不来自&quot;TA 做了一个决定&quot;——来自&quot;TA 碰巧走进了那条走廊&quot;&quot;碰巧坐在那个人旁边&quot;&quot;碰巧撞上那个瞬间&quot;。</li>
@@ -753,7 +754,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p>自检：若这集有轨迹变化，触发它的是主动选择还是一次偶遇？变化方向是否带偶然性（TA 本可以走另一条路）？偶然的转折是否仍和 TA 的暗线产生共振？</p>
 <hr>
-<h2 id="反模式-写到这些就停下来改">反模式（写到这些就停下来改）</h2>
+<h2 id="反模式写到这些就停下来改">反模式（写到这些就停下来改）</h2>
 <table>
 <thead>
 <tr>

@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#核心功能">核心功能</a></li><li><a href="#使用场景">使用场景</a></li><li><a href="#重要前置要求-必须遵守">⚠️ 重要前置要求（必须遵守）</a></li><li><a href="#参考资料">参考资料</a></li><li><a href="#工作流程">工作流程</a></li><li><a href="#示例">示例</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#核心功能">核心功能</a></li><li><a href="#使用场景">使用场景</a></li><li><a href="#️-重要前置要求必须遵守">⚠️ 重要前置要求（必须遵守）</a></li><li><a href="#参考资料">参考资料</a></li><li><a href="#工作流程">工作流程</a></li><li><a href="#示例">示例</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><blockquote>
 <p>Nomi 说明：时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列出的平台限制仅供参考。 运镜速查表（保留自 <code>dexhunter/seedance2-skill</code>，MIT）见 <a class="ref-link ref-code-link" href="/skills/seedance-2-prompt-guide/files/dexhunter-camera-table" data-ref-id="资料-3"><code>references/dexhunter-camera-table.md</code></a>。</p>
@@ -676,7 +677,7 @@ body.mp-lock { overflow: hidden; }
 <li>需要从杂乱输入中提取关键要素（主体、动作、风格、氛围、构图、光影、运镜等）并正确组织</li>
 <li>用户提供可公开分享的完整请求体内容，希望提取其中的文本提示词并优化</li>
 </ul>
-<h2 id="重要前置要求-必须遵守">⚠️ 重要前置要求（必须遵守）</h2>
+<h2 id="️-重要前置要求必须遵守">⚠️ 重要前置要求（必须遵守）</h2>
 <p><strong>每次收到用户的提示词优化请求，在开始优化前，必须完整阅读以下六个参考文档的内容</strong>，确保掌握所有规则、最佳实践和典型效果问题处理案例后再进行优化工作。这是保证输出质量的核心前提，不可跳过。</p>
 <h2 id="参考资料">参考资料</h2>
 <p>本技能依赖以下参考资料，优化时必须结合所有资料中的最佳实践：</p>
@@ -692,14 +693,14 @@ body.mp-lock { overflow: hidden; }
 <p><strong>硬性要求</strong>：六个文档是本技能的知识基础，每次优化前都必须重读，确保规则不遗忘、示例可借鉴、典型问题处理策略可复用、输出质量稳定。</p>
 </blockquote>
 <h2 id="工作流程">工作流程</h2>
-<h3 id="第一步-判断输入类型">第一步：判断输入类型</h3>
+<h3 id="第一步判断输入类型">第一步：判断输入类型</h3>
 <p>首先判断用户输入是原始提示词、完整请求体，还是仅有任务 ID：</p>
 <ul>
 <li><strong>原始提示词</strong>：直接进入第二步解析。</li>
 <li><strong>完整请求体</strong>：从请求体中提取文本提示词，并仅保留公开 API 需要的通用字段（如 <code>model</code> / <code>content</code> / <code>ratio</code> / <code>duration</code> / <code>resolution</code> / <code>generate_audio</code>）用于后续生成；不要保留或依赖内部字段。</li>
 <li><strong>仅有 Task ID（如 <code>cgt-xxx</code>）</strong>：不要尝试通过 task id 查询原始提示词或请求体。请告知用户不具备任务查询能力，并请用户直接提供原始提示词或可公开分享的完整请求体内容。</li>
 </ul>
-<h3 id="第二步-接收并解析原始提示词">第二步：接收并解析原始提示词</h3>
+<h3 id="第二步接收并解析原始提示词">第二步：接收并解析原始提示词</h3>
 <p>仔细阅读用户的原始输入，识别所有提到的关键要素：</p>
 <ul>
 <li><strong>主体</strong>：视频的主要拍摄对象</li>
@@ -712,7 +713,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>时长/节奏</strong>：时间分配、节奏快慢</li>
 <li><strong>其他细节</strong>：任何其他特定要求</li>
 </ul>
-<h3 id="第三步-分析缺口和歧义">第三步：分析缺口和歧义</h3>
+<h3 id="第三步分析缺口和歧义">第三步：分析缺口和歧义</h3>
 <p>检查哪些信息缺失会帮助生成更好的视频：</p>
 <ul>
 <li>描述不清晰的地方</li>
@@ -721,7 +722,7 @@ body.mp-lock { overflow: hidden; }
 <li>指示冲突</li>
 </ul>
 <p>如果缺失重要信息，询问用户澄清。对于微小缺口，根据上下文做出合理假设并在输出中说明。</p>
-<h3 id="第四步-构建优化后的提示词">第四步：构建优化后的提示词</h3>
+<h3 id="第四步构建优化后的提示词">第四步：构建优化后的提示词</h3>
 <p>按照 Seedance 官方标准三段论结构组织信息，融合工程化方法论中的最佳实践：</p>
 <p><strong>标准结构（严格遵守）：</strong></p>
 <ol>
@@ -766,7 +767,7 @@ body.mp-lock { overflow: hidden; }
 <li>复杂多人场景必须增加强方位约束</li>
 <li><strong>必须完整保留用户提供的所有台词和音频信息，不得丢弃</strong></li>
 </ul>
-<h3 id="第五步-输出结果">第五步：输出结果</h3>
+<h3 id="第五步输出结果">第五步：输出结果</h3>
 <p>提供：</p>
 <ol>
 <li><strong>问题分析</strong>：简要分析原始提示词存在的问题、缺口或需要优化的点</li>
@@ -775,7 +776,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>【依据参考文档】必须在回复最后明确标注本次优化所依据的 reference 目录中的文档名称和具体章节</strong></li>
 </ol>
 <h2 id="示例">示例</h2>
-<h3 id="示例1-原始提示词优化">示例1：原始提示词优化</h3>
+<h3 id="示例1原始提示词优化">示例1：原始提示词优化</h3>
 <p><strong>原始输入（用户）：</strong></p>
 <blockquote>
 <p>&quot;公园里一只猫玩球，天气晴朗&quot;</p>
@@ -819,7 +820,7 @@ body.mp-lock { overflow: hidden; }
 <li><a class="ref-link ref-code-link" href="/skills/seedance-2-prompt-guide/files/engineering-prompt-methodology" data-ref-id="资料-4"><code>references/engineering-prompt-methodology.md</code></a> - 画质兜底约束规范</li>
 </ul>
 <hr>
-<h3 id="示例2-用户只提供-task-id">示例2：用户只提供 Task ID</h3>
+<h3 id="示例2用户只提供-task-id">示例2：用户只提供 Task ID</h3>
 <p><strong>原始输入（用户）：</strong></p>
 <blockquote>
 <p>&quot;帮我优化 cgt-20260511154725-k5hdz 这个任务的提示词&quot;</p>
@@ -830,7 +831,7 @@ body.mp-lock { overflow: hidden; }
 <p>不支持通过任务 ID 查询原始提示词或请求体的能力。请直接粘贴原始提示词，或提供可公开分享的完整请求体内容，我会基于你提供的内容进行优化。</p>
 </blockquote>
 <hr>
-<h3 id="示例3-用户提供完整请求体">示例3：用户提供完整请求体</h3>
+<h3 id="示例3用户提供完整请求体">示例3：用户提供完整请求体</h3>
 <p><strong>原始输入（用户）：</strong></p>
 <blockquote>
 <p>&quot;帮我优化这个请求体里的提示词：{...}&quot;</p>
@@ -1044,7 +1045,7 @@ body.mp-lock { overflow: hidden; }
           <h3 class="ref-pane-title" data-ref-heading>Seedance 2.0 API 文档 - 提示词规则总结</h3>
         </div>
         <p class="ref-lang-tag" data-ref-lang-tag hidden>英文原文</p>
-        <div class="prose ref-pane-body" data-ref-body data-ref-current="资料-1"><h2 id="ref-1-一-核心能力">一、核心能力</h2>
+        <div class="prose ref-pane-body" data-ref-body data-ref-current="资料-1"><h2 id="ref-1-一核心能力">一、核心能力</h2>
 <ul>
 <li>文生视频、图生视频（首帧/首尾帧）</li>
 <li>多模态参考（图片、视频、音频组合参考）</li>
@@ -1054,7 +1055,7 @@ body.mp-lock { overflow: hidden; }
 <li>联网搜索增强（纯文本输入）</li>
 <li>输出规格：分辨率 480p/720p，宽高比 21:9/16:9/4:3/1:1/3:4/9:16，时长 4~16 秒，格式 mp4</li>
 </ul>
-<h2 id="ref-1-二-关键引用规则">二、关键引用规则</h2>
+<h2 id="ref-1-二关键引用规则">二、关键引用规则</h2>
 <blockquote>
 <p>⚠️ <strong>必须遵守</strong>：提示词中必须使用 <strong>&quot;素材类型+序号&quot;</strong> 格式引用素材，序号是该素材在同类素材中的排序（从1开始计数）。<strong>不支持使用 Asset ID 指代素材</strong>。</p>
 </blockquote>
@@ -1062,7 +1063,7 @@ body.mp-lock { overflow: hidden; }
 <li>正确：<code>图片1</code>中的美妆博主</li>
 <li>错误：<code>asset-2026xxxx</code>是美妆博主</li>
 </ul>
-<h2 id="ref-1-三-标准句式">三、标准句式</h2>
+<h2 id="ref-1-三标准句式">三、标准句式</h2>
 <h3 id="ref-1-多模态参考">多模态参考</h3>
 <table>
 <thead>
@@ -1139,19 +1140,19 @@ body.mp-lock { overflow: hidden; }
 <li>如果希望延长后包含原视频内容，可以写：<code>向前延长视频1，[延长内容描述]，最后接视频1</code></li>
 <li>传入 2~3 段视频，模型会自动补全中间过渡部分</li>
 </ul>
-<h2 id="ref-1-四-虚拟人像使用">四、虚拟人像使用</h2>
+<h2 id="ref-1-四虚拟人像使用">四、虚拟人像使用</h2>
 <ul>
 <li>在 <code>content.image_url.url</code> 传入 <code>asset://&lt;asset ID&gt;</code></li>
 <li><strong>但提示词中仍需使用 <code>图片1</code>、<code>图片2</code> 格式引用</strong>，不能直接用 asset ID</li>
 </ul>
-<h2 id="ref-1-五-输入素材数量限制">五、输入素材数量限制</h2>
+<h2 id="ref-1-五输入素材数量限制">五、输入素材数量限制</h2>
 <ul>
 <li>图片：0~9 张</li>
 <li>视频：0~3 个</li>
 <li>音频：0~3 个</li>
 <li>不支持&quot;文本+音频&quot;、&quot;纯音频&quot;输入</li>
 </ul>
-<h2 id="ref-1-六-完整示例-多模态参考">六、完整示例（多模态参考）</h2>
+<h2 id="ref-1-六完整示例多模态参考">六、完整示例（多模态参考）</h2>
 <pre><code>全程使用视频1的第一视角构图，全程使用音频1作为背景音乐。
 第一人称视角果茶宣传广告，seedance牌「苹苹安安」苹果果茶限定款；
 首帧为图片1，你的手摘下一颗带晨露的阿克苏红苹果，轻脆的苹果碰撞声；

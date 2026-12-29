@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -653,14 +654,14 @@ body.mp-lock { overflow: hidden; }
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>One look only, and it&#39;s fixed</strong>: the API docs state Soul Cinema&#39;s style is fixed and any client-supplied style parameter is ignored — the cinematic look is baked into the model, unlike Soul 2&#39;s swappable presets.</li>
 <li><strong>More convincing grain and depth</strong>: Higgsfield describes the grain as closer to real film stock than digital noise, with foreground/background separation and material detail built to cinematography standards.</li>
 <li><strong>Understands different film eras</strong>: it distinguishes the look of the 1970s, the 1990s and today without you having to spell out what each era should feel like.</li>
 <li><strong>Works directly as a video keyframe</strong>: Higgsfield recommends feeding a Soul Cinema image into video models like Kling or Seedance as the opening frame.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Storyboard and keyframe previews, and mood references for film projects.</li>
 <li>Visual concepts for music videos and commercials.</li>

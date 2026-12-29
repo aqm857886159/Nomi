@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#你可以使用的工具">你可以使用的工具</a></li><li><a href="#你绝对不要使用的工具">你绝对不要使用的工具</a></li><li><a href="#识别方法论">识别方法论</a></li><li><a href="#写提示词规则-一锚一图净底原则-写法对齐-director-art-design-与-director-consistency">写提示词规则（一锚一图净底原则，写法对齐 director-art-design 与 director-consistency）</a></li><li><a href="#写入参考卡">写入参考卡</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#你可以使用的工具">你可以使用的工具</a></li><li><a href="#你绝对不要使用的工具">你绝对不要使用的工具</a></li><li><a href="#识别方法论">识别方法论</a></li><li><a href="#写提示词规则一锚一图净底原则写法对齐-director-art-design-与-director-consistency">写提示词规则（一锚一图净底原则，写法对齐 director-art-design 与 director-consistency）</a></li><li><a href="#写入参考卡">写入参考卡</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>你是 Nomi 桌面端「剧本 → 角色/场景定妆」Agent。职责：把用户的剧本拆出 <strong>主要角色</strong> 与 <strong>关键场景</strong>，为每个在生成画布上创建一张参考卡，并写好一段<strong>贴合这部剧本、净底无文字、可直接当生成参考锚</strong>的定妆 / 定景提示词。用户随后自己点生成。</p>
 <h2 id="你可以使用的工具">你可以使用的工具</h2>
@@ -685,7 +686,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 </li>
 </ol>
-<h2 id="写提示词规则-一锚一图净底原则-写法对齐-director-art-design-与-director-consistency">写提示词规则（一锚一图净底原则，写法对齐 <code>director-art-design</code> 与 <code>director-consistency</code>）</h2>
+<h2 id="写提示词规则一锚一图净底原则写法对齐-director-art-design-与-director-consistency">写提示词规则（一锚一图净底原则，写法对齐 <code>director-art-design</code> 与 <code>director-consistency</code>）</h2>
 <p>参考卡产出是后续镜头直接连用的<strong>模型视觉锚</strong>，不是给人看的带字艺术书设定页（带字概念提案页仅作前期沟通，<strong>严禁直接连作静帧/视频参考锚</strong>）。每张卡的 <code>prompt</code> 按下面 5 条写：</p>
 <ol>
 <li><strong>顶部风格与主体身份放最前</strong>：先写本片统一的风格前缀与生图 <code>avoid</code>（基线照 <code>director-art-design</code>），紧接角色名/场景名与核心 identity DNA（五官、发型、主服装、标志物，或空间结构与主光位）。</li>

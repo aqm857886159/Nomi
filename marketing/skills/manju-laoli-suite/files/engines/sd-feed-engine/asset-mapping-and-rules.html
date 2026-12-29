@@ -53,7 +53,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>⚠️ <strong>前置（先读，否则本文件全部规则都判错）</strong>：<strong>本包不持有图</strong> —— 图由用户在外部平台生成并持有。素材形态三档 <strong>M0 纯提示词 / M1 编号占位（默认）/ M2 已入库</strong>，<strong>权威 = 总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a></strong>。本文件所有关于&quot;图号 / 参考图 / 优先级 / 冲突&quot;的规则，<strong>只在 M1 / M2 下适用；M0 下整体不适用</strong>（M0 不写任何图号）。</p>
 </blockquote>
 <hr>
-<h2 id="〇-核心原则-先素材-后画面">〇、核心原则：先素材，后画面</h2>
+<h2 id="〇核心原则先素材后画面">〇、核心原则：先素材，后画面</h2>
 <p>写提示词时<strong>先说明素材是谁</strong>，再写画面动作。多主体或需跨镜头复用时，人物锚定固定写：</p>
 <pre><code>将 图1 中的[身份/外观/服装]定义为 &lt;角色名&gt;
 </code></pre>
@@ -73,7 +73,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>⚠️ <strong>M0 替代写法（无图时）</strong>：<code>&lt;角色名&gt;</code> 的指代照用，但<strong>不写&quot;将 图N 中的…&quot;</strong>，改为<strong>外观档案复述块</strong>——即每次（每段）首次提及时完整复述该角色的外观五要素（发/服装/体态/年龄感/标志物），<strong>禁止写&quot;同上 / 同前 / 照旧&quot;</strong>。理由：模型每段零记忆，&quot;同上&quot;等于没写（权威与理由见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a> §三 文字锁）。</p>
 </blockquote>
 <hr>
-<h2 id="一-素材编号体系">一、素材编号体系</h2>
+<h2 id="一素材编号体系">一、素材编号体系</h2>
 <table>
 <thead>
 <tr>
@@ -100,7 +100,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p>⚠️ <strong>禁用写法</strong>：<code>@图片N</code> / <code>@ImageN</code> / <code>@Video N</code> / <code>asset-xxx</code> / <code>CH001</code> / <code>SC001</code> / <code>ST001</code> —— 这些是外部包或内部管理编号，<strong>不得出现在最终可投喂提示词里</strong>。</p>
 <hr>
-<h2 id="二-素材映射表模板">二、素材映射表模板</h2>
+<h2 id="二素材映射表模板">二、素材映射表模板</h2>
 <pre><code class="language-markdown">## 素材映射表
 
 | 图号 | 素材类型 | 用途 | 状态 | 风险 |
@@ -116,7 +116,7 @@ a{color:var(--accent);text-underline-offset:3px}
 | 音频1 | 声音参考 | 环境声/语气/同步音效 | 参考 | 注意版权 |
 </code></pre>
 <hr>
-<h2 id="二-五-参考图投喂顺序约定-战斗-特效重场首选">二·五、参考图投喂顺序约定（战斗/特效重场首选）</h2>
+<h2 id="二五参考图投喂顺序约定战斗特效重场首选">二·五、参考图投喂顺序约定（战斗/特效重场首选）</h2>
 <blockquote>
 <p><strong>来源</strong>：吸收自用户玄幻一镜到底参考稿的&quot;参考图顺序&quot;写法。<strong>顺序本身就是优先级声明</strong>——把最需要&quot;锁死&quot;的素材排在前面。</p>
 </blockquote>
@@ -164,7 +164,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>同角色多形态分组建</strong>（★ 2026-10-17 新增 · 粉丝「森林」实测反馈）——第 4 条解决&quot;这俩是<strong>同一主体</strong>&quot;，本条解决&quot;<strong>一次生成里别同时出现</strong>&quot;：同一角色的不同形态 / 年龄 / 服装版本<strong>不得落在同一个投喂单元（组）</strong>，否则两版形象会在同一段里互相揉脸（＝污染）。<strong>两条并存、分层生效：编号照样相邻，组必须分开</strong>；判定与例外见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/feed-mode-and-gates" data-ref-id="资料-32"><code>sd-feed-engine/references/feed-mode-and-gates.md</code></a> §闸门 5·补 门槛 C。</li>
 </ol>
 <hr>
-<h2 id="三-素材引用红线-11-条">三、素材引用红线（11 条）</h2>
+<h2 id="三素材引用红线11-条">三、素材引用红线（11 条）</h2>
 <table>
 <thead>
 <tr>
@@ -218,7 +218,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="四-首帧-调度-参考图优先级">四、首帧 / 调度 / 参考图优先级</h2>
+<h2 id="四首帧--调度--参考图优先级">四、首帧 / 调度 / 参考图优先级</h2>
 <blockquote>
 <p>⚠️ <strong>M0 不适用</strong>：本节整体以&quot;图确实存在&quot;为前提。<strong>M0（纯提示词）下不启用任何一条</strong>——本包看不到图，无法核对优先级与冲突，硬写只会产生虚假断言。</p>
 </blockquote>
@@ -306,7 +306,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="五-人物-道具锚定细则">五、人物 / 道具锚定细则</h2>
+<h2 id="五人物--道具锚定细则">五、人物 / 道具锚定细则</h2>
 <p><strong>标准句式</strong>：</p>
 <pre><code>将 图N 中的[身份/外观/服装]定义为 &lt;角色名&gt;
 </code></pre>
@@ -323,7 +323,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>道具锚点族 = <code>@PRP-</code></strong>：与 <code>@CHR-</code>（人物）、<code>@SCN-</code>（场景）并列；<strong>仅关键道具登记</strong>，同一道具跨段/跨集<strong>沿用同一 <code>@PRP-</code> 名</strong>（对齐 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>prop-template.md</code></a> §四 三处同名）；道具的<strong>持握/位移/状态变化</strong>写镜行，锚定行<strong>只锁外观与状态</strong>。</li>
 </ol>
 <hr>
-<h2 id="六-与总控体系衔接">六、与总控体系衔接</h2>
+<h2 id="六与总控体系衔接">六、与总控体系衔接</h2>
 <table>
 <thead>
 <tr>
@@ -357,7 +357,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="七-快速调用语">七、快速调用语</h2>
+<h2 id="七快速调用语">七、快速调用语</h2>
 <ul>
 <li>&quot;素材映射表帮我列一下&quot; → 输出 §二 表格</li>
 <li>&quot;帮我做人物锚定&quot; → 按 §五 句式输出</li>

@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,12 +663,12 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-原著解析">一、原著解析</a></li><li><a href="#二-戏剧点提炼">二、戏剧点提炼</a></li><li><a href="#三-结构映射">三、结构映射</a></li><li><a href="#四-人物迁移">四、人物迁移</a></li><li><a href="#五-改编策略-先给一份改编分析报告">五、改编策略：先给一份改编分析报告</a></li><li><a href="#改编铁律">改编铁律</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一原著解析">一、原著解析</a></li><li><a href="#二戏剧点提炼">二、戏剧点提炼</a></li><li><a href="#三结构映射">三、结构映射</a></li><li><a href="#四人物迁移">四、人物迁移</a></li><li><a href="#五改编策略先给一份改编分析报告">五、改编策略：先给一份改编分析报告</a></li><li><a href="#改编铁律">改编铁律</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>把非剧本形式的原著（小说、纪实文章、新闻报道等）改编成剧本。改编不是&quot;翻译&quot;，是&quot;重建&quot;——用剧作的语言重新讲这个故事。</p>
 <p><strong>核心理念：忠于原著的精神，而非原著的文字。</strong> 剧本有自己的叙事规则（画面、动作、对白、场景），改编必须服从剧作的规则。Nomi 创作区改编时，按下面五步依次推进：原著解析 → 戏剧点提炼 → 结构映射 → 人物迁移 → 改编策略，前一步的结论是后一步的输入。</p>
 <hr>
-<h2 id="一-原著解析">一、原著解析</h2>
+<h2 id="一原著解析">一、原著解析</h2>
 <p>先摸清原著是什么，为后续所有决策打底。</p>
 <p><strong>类型识别</strong>（决定改编的主要动作）：</p>
 <table>
@@ -709,7 +710,7 @@ body.mp-lock { overflow: hidden; }
 <p><strong>时间线梳理</strong>：分清&quot;故事内时间顺序&quot;（事件真实发生的先后）与&quot;原著叙述顺序&quot;（作者呈现的先后）。标出类型：线性 / 非线性 / 多线 / 倒叙。</p>
 <p><strong>核心主题提取</strong>：用一个动作或场景表达主题，不用抽象词。再评估：这个主题适合剧作表达吗？改编后是否需要调整？</p>
 <hr>
-<h2 id="二-戏剧点提炼">二、戏剧点提炼</h2>
+<h2 id="二戏剧点提炼">二、戏剧点提炼</h2>
 <p>从原著里挑出最有戏剧张力的场景和&quot;画面时刻&quot;，评估每个情节点的改编价值。</p>
 <p><strong>高价值戏剧点</strong>（优先保留）：</p>
 <table>
@@ -788,7 +789,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>内心外化</strong>——标出需要外化处理的内心活动段落，给出用什么动作/对白/场景来替代。</li>
 </ol>
 <hr>
-<h2 id="三-结构映射">三、结构映射</h2>
+<h2 id="三结构映射">三、结构映射</h2>
 <p>设计原著结构 → 剧本结构的映射：按「因为前场……所以 / 但是本场……」重组段落与场景，删掉只靠时间顺序「然后」拼上的原著事件。</p>
 <p><strong>核心原则：不是平移，是重建。</strong> 原著的章节划分 ≠ 剧本的段落划分。映射时：</p>
 <ul>
@@ -831,7 +832,7 @@ body.mp-lock { overflow: hidden; }
 </ol>
 <p><strong>收尾自检：结构映射是否覆盖了全部高价值戏剧点？</strong> 有遗漏就回头补。</p>
 <hr>
-<h2 id="四-人物迁移">四、人物迁移</h2>
+<h2 id="四人物迁移">四、人物迁移</h2>
 <p>设计原著人物 → 剧本人物的转化：保留谁、合并谁、新增谁、削减谁。</p>
 <p><strong>功能优先——没有叙事功能的角色，不进剧本。</strong> 每个剧本角色必须承担明确功能之一：推动主线 / 制造冲突 / 揭示主角的另一面 / 承载支线。</p>
 <p><strong>角色数量控制</strong>（篇幅越短角色越要精简）：短篇聚焦 1-2 主角 + 2-3 配角；中长篇 1-3 主角 + 4-10 配角支撑多线。宁缺毋滥。</p>
@@ -855,7 +856,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>角色关系重构</strong>——原著的关系网若不利于戏剧张力，可重构（如把&quot;同事&quot;改成&quot;师徒&quot;，制造更强的情感张力和权力落差），写清重构理由与对故事的影响。</li>
 </ol>
 <hr>
-<h2 id="五-改编策略-先给一份改编分析报告">五、改编策略：先给一份改编分析报告</h2>
+<h2 id="五改编策略先给一份改编分析报告">五、改编策略：先给一份改编分析报告</h2>
 <p>上面四步的结论，先汇成一份《改编分析报告》呈现给用户，讲清怎么改、为什么这么改，用户认可后再动笔写剧本。报告结构：</p>
 <pre><code>【原著概要】
 类型 / 篇幅 / 叙事视角 / 时间线 / 核心主题（一句话）

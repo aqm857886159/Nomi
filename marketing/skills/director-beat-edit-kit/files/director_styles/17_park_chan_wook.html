@@ -47,7 +47,7 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>朴赞郁导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-31" data-ref-lang="zh-CN" data-ref-title="朴赞郁导演风格 Skill"><p>Load this file when 用户点名「朴赞郁 / Park Chan-wook 风格」，或当场景需要装饰性极强的构图、一次炫技的连续运动、礼貌外壳下的残酷，以及复仇必须让复仇者变得更坏的结构。</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>把画面塞满花纹，让摄影机做一件物理上不可能的事，然后礼貌地伤害一个人。</p>
 <p>Fill the frame with pattern, make the camera do one physically impossible thing, then politely hurt someone.</p>
 <h2 id="适用场景">适用场景</h2>
@@ -58,7 +58,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>需要一次让观众&quot;看见摄影机&quot;的形式高潮：一个镜头做完一次不可能的位移。</li>
 <li>不适用：自然主义生活流、需要观众忘记形式的题材、纯净的道德结局（改用 <a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/16_hou_hsiao_hsien" data-ref-id="资料-30">16 侯孝贤</a> 或 <a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/01_spielberg" data-ref-id="资料-15">01 斯皮尔伯格</a>）。</li>
 </ul>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是雷弗恩（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/13_refn" data-ref-id="资料-27">13</a>）：同样是风格化暴力与装饰。雷弗恩的画面是空的——对称、单一色温、一个人被供在中央，摄影机几乎不动，暴力是没有后账的仪式；这里画面被纹样填满（一帧里至少三种不同图案），摄影机每场做一次夸张运动，而且暴力必须留下要处理的东西：一个证人、一笔债、一具需要搬走的身体。</li>
 <li>不是芬奇（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/12_fincher" data-ref-id="资料-26">12</a>）：同样是控制与程序。芬奇的控制是隐形的，摄影机永远不承认自己存在；这里的摄影机是表演者，一场戏里明目张胆地做一次超现实运动（穿墙、穿地板、从俯视转成正面），并且你就是要观众注意到。</li>
@@ -118,7 +118,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>加害者与受害者的举止对称：他们用同样的礼貌互相毁灭。</li>
 <li>情绪爆发只允许一次，并且发生在身体上（呕吐、发抖、把手按在桌上），不发生在音量上。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: park_chan_wook
 lens_kit_mm: [28, 40, 50, 85]   # 28 只给那一次不可能运动；40-50 做正面对称；85 给装饰性插入
 camera:
@@ -168,7 +168,7 @@ negative_prompt_adds: [&quot;handheld shake&quot;, &quot;flat grey walls&quot;, 
 <li>暴力段落只拍三颗：起手、发生（顶俯或严格正面）、后果（在收拾东西）。</li>
 <li>让每个演员练&quot;晚一拍&quot;：表情保持到不合理为止，再变。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：朴赞郁式巴洛克复仇。
 账本：&lt;A&gt; 欠 &lt;B&gt; 的是 &lt;一句话&gt;；本场之后复仇者失去 &lt;一项具体资格&gt;。
@@ -189,7 +189,7 @@ negative_prompt_adds: [&quot;handheld shake&quot;, &quot;flat grey walls&quot;, 
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">Frontal, perfectly symmetrical medium frame, 40mm equivalent, camera at chest height, subject dead centre. Three distinct large-scale patterns share the frame: &lt;wallpaper motif&gt; on the rear wall, &lt;embroidered or printed fabric&gt; on the furniture, &lt;tile or carved wood&gt; in the foreground; smallest repeat is large, no fine micro-texture. Medium depth of field, f/5.6, all patterns sharp and readable. One element sits deliberately off-axis to break the symmetry: &lt;a tilted object / a single open drawer&gt;. Warm practical lamplight rakes across the patterned wall at a shallow angle so the motif stands out in relief, ratio 3:1; a cool window at frame edge occupies under a fifth of the image. Palette burgundy, olive green, mustard gold, walnut brown, with one accent of &lt;blood red / jade green&gt; that matches an object already in frame. Mid-high saturation, mid contrast, warm not clinical. Expression composed and courteous. 2.39:1. No text, no watermark, no moire, no gore, no lens flare, no minimalist grey set.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>用这个镜头，走廊必须先变得好看到不合理：墙纸是大朵的深绿花卉母题，地面是六角旧砖，门是深胡桃木带线脚，包裹用的是与墙纸争艳的芥末色织物——三种图案，互相抢。</p>
 <p>节拍：顶俯看他手里的包裹 → 摄影机同时下降、后退、旋转 90 度，落成他与门的正面对称中景 → 他抬手，指关节停在木门前 2 厘米 → 得体的表情多保持 2 秒 → 手收回 → 蹲下把包裹端正地摆在门槛正中 → 起身，转身离开 → 镜头继续下降到门槛高度，此时门缝下的一道暖光被一个移动的影子切断：屋里一直有人。</p>

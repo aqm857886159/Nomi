@@ -88,7 +88,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>未写人物动作：原地保持。</li>
 <li>只写“打斗”但没有主体顺序、方向和接触时刻：双方对峙并标记调度未定义，不自动编武打。</li>
 </ul>
-<h2 id="previs-compiler-1-0-最小结构"><code>previs-compiler/1.0</code> 最小结构</h2>
+<h2 id="previs-compiler10-最小结构"><code>previs-compiler/1.0</code> 最小结构</h2>
 <pre><code class="language-json">{
   &quot;schema_version&quot;: &quot;previs-compiler/1.0&quot;,
   &quot;meta&quot;: {
@@ -150,7 +150,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>独立观看者只能描述“方块靠近／穿插／分开”，不能描述具体攻防。</li>
 </ul>
 <p>当前执行后端若只支持粗体块、基础走位和摄影机，应拒绝动作密集打斗，或明确输出失败诊断；不得因媒体可播放、时长正确或切镜完整而升级为打斗预演通过。</p>
-<h2 id="previs-action-1-0-动作扩展"><code>previs-action/1.0</code> 动作扩展</h2>
+<h2 id="previs-action10-动作扩展"><code>previs-action/1.0</code> 动作扩展</h2>
 <p>动作密集规格继续使用外层 <code>previs-compiler/1.0</code>，并增加 <code>meta.execution_backend=rigged_joint_solver_v1</code> 与 <code>action_program</code>。普通镜头规格不需要该扩展，也不受动作脚本限制。</p>
 <pre><code class="language-json">{
   &quot;meta&quot;: {&quot;execution_backend&quot;: &quot;rigged_joint_solver_v1&quot;},

@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -641,14 +642,14 @@ Negative prompt: cartoonish, over-sharpened, malformed hands, blurry.</pre>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>The foundation model behind Z-Image-Turbo</strong>: same 6B parameters and Single-Stream DiT architecture, but it keeps the full 50-step generation process for more diversity and controllability.</li>
 <li><strong>Negative prompts actually work here</strong>: Turbo&#39;s CFG-free distillation weakens this, but the base model supports proper negative prompting for fine control.</li>
 <li><strong>Built for downstream development</strong>: Tongyi Lab positions it as the base for community fine-tuning, LoRA training and ControlNet work.</li>
 <li><strong>Same bilingual text rendering, different trade-off</strong>: visual quality is rated &quot;High&quot; (versus Turbo&#39;s &quot;Very High&quot;) in Tongyi Lab&#39;s own comparison, trading some raw per-image quality for more diversity across runs.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Developers who want an open base to fine-tune, train LoRAs on, or use with ControlNet.</li>
 <li>Creative work that needs fine control over unwanted elements via negative prompts.</li>

@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,13 +663,13 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1-video-prompting-kling-3-0-4-0-4-5-preview">1. Video Prompting (Kling 3.0 / 4.0 / 4.5 Preview)</a></li><li><a href="#2-image-prompting-kling-image-4-0">2. Image Prompting (Kling Image 4.0)</a></li><li><a href="#3-audio-prompting-kling-audio-1-0">3. Audio Prompting (Kling Audio 1.0)</a></li><li><a href="#reference-library">Reference Library</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1-video-prompting-kling-30--40--45-preview">1. Video Prompting (Kling 3.0 / 4.0 / 4.5 Preview)</a></li><li><a href="#2-image-prompting-kling-image-40">2. Image Prompting (Kling Image 4.0)</a></li><li><a href="#3-audio-prompting-kling-audio-10">3. Audio Prompting (Kling Audio 1.0)</a></li><li><a href="#reference-library">Reference Library</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><blockquote>
 <p>Nomi: When the user works in Chinese, read <a class="ref-link ref-code-link" href="/skills/kling-official-guide/files/SKILL.zh-CN" data-ref-id="资料-1"><code>references/SKILL.zh-CN.md</code></a> (and <a class="ref-link ref-code-link" href="/skills/kling-official-guide/files/zh/audio-prompting-and-modes" data-ref-id="资料-8"><code>references/zh/*.md</code></a> for native Chinese reference sheets). Duration, resolution, HDR, voice, and reference-slot limits follow the parameters of the model selected in Nomi. This pack contains prompt methodology only (no MCP/OAuth/billing commands).</p>
 </blockquote>
 <p>Use this guide when writing or refining prompts for <strong>Kling AI</strong> video, image, and audio generation.</p>
-<h2 id="1-video-prompting-kling-3-0-4-0-4-5-preview">1. Video Prompting (Kling 3.0 / 4.0 / 4.5 Preview)</h2>
+<h2 id="1-video-prompting-kling-30--40--45-preview">1. Video Prompting (Kling 3.0 / 4.0 / 4.5 Preview)</h2>
 <h3 id="motion-first-prompt-order">Motion-first prompt order</h3>
 <ol>
 <li>Format and duration intent.</li>
@@ -680,7 +681,7 @@ body.mp-lock { overflow: hidden; }
 <li>Continuity anchors: identity, wardrobe, product structure, logo placement, architecture, screen direction.</li>
 <li>Necessary constraints: clean frame, no extra subjects, no deformation, no unrequested text or watermarks.</li>
 </ol>
-<h3 id="genre-tiered-directing-amp-duration-pacing">Genre-tiered directing &amp; duration pacing</h3>
+<h3 id="genre-tiered-directing--duration-pacing">Genre-tiered directing &amp; duration pacing</h3>
 <ul>
 <li><strong>5 s:</strong> one action and one primary camera movement.</li>
 <li><strong>10 s:</strong> one action with setup and result, or two simple connected beats.</li>
@@ -689,13 +690,13 @@ body.mp-lock { overflow: hidden; }
 <li><strong>Multi-shot rule:</strong> assign each shot a duration, framing, one narrative task, subject action, camera movement, and continuity anchor. Shot durations must sum to the total clip duration.</li>
 <li><strong>Hand-object continuity across cuts:</strong> repeat the exact hand grip, object position, and support contact at the outgoing shot&#39;s end and the incoming shot&#39;s start.</li>
 </ul>
-<h3 id="reference-roles-amp-on-screen-text">Reference roles &amp; on-screen text</h3>
+<h3 id="reference-roles--on-screen-text">Reference roles &amp; on-screen text</h3>
 <ul>
 <li>Distinguish <strong>first frame</strong> (locks opening composition), <strong>tail frame</strong> (target ending; requires first frame on Kling 4.5 Preview), <strong>keyframes</strong>, <strong>identity reference</strong>, <strong>product reference</strong>, <strong>motion-source video</strong> (one shot, one subject, no occlusion), and <strong>audio/voice reference</strong>.</li>
 <li>Omit unrequested captions. For spoken dialogue, keep speech in audio instructions and keep the picture clean (<code>no burned-in subtitles, clean frame</code>).</li>
 <li>For ads/explainers, give each beat one task: hook, context, evidence, or close. Never invent product claims, prices, awards, or certifications.</li>
 </ul>
-<h2 id="2-image-prompting-kling-image-4-0">2. Image Prompting (Kling Image 4.0)</h2>
+<h2 id="2-image-prompting-kling-image-40">2. Image Prompting (Kling Image 4.0)</h2>
 <ul>
 <li>Preserve user-specified layout constraints (e.g., copy-safe space on the left/right for text overlays).</li>
 <li>Unless the user asks for text inside the image, prefer a clean visual with intentional negative space.</li>
@@ -703,7 +704,7 @@ body.mp-lock { overflow: hidden; }
 <li>For variants, lock every unchanged fact and modify <strong>one major dimension</strong> per iteration.</li>
 <li>Protect brand names, logos, faces, and product structures as immutable facts.</li>
 </ul>
-<h2 id="3-audio-prompting-kling-audio-1-0">3. Audio Prompting (Kling Audio 1.0)</h2>
+<h2 id="3-audio-prompting-kling-audio-10">3. Audio Prompting (Kling Audio 1.0)</h2>
 <ul>
 <li>Keep <strong>speech/dialogue</strong>, <strong>sound effects (SFX)</strong>, <strong>ambience</strong>, and <strong>music</strong> distinct.</li>
 <li>Bind reference voices sequentially (<code>&lt;&lt;&lt;audio_1&gt;&gt;&gt;</code>, <code>&lt;&lt;&lt;audio_2&gt;&gt;&gt;</code>, ...).</li>
@@ -802,7 +803,7 @@ SOFTWARE.</code></pre></details>
         <div class="prose ref-pane-body" data-ref-body data-ref-current="资料-1" lang="zh-CN"><blockquote>
 <p>本文整理自可灵官方 <code>klingai-tech/claude-plugin-cn</code>（MIT 许可），剥离了上游 MCP/OAuth/计费/脚本部分，仅保留提示词与分镜方法论。时长、分辨率、HDR、音色及参考槽位限制一律以 Nomi 中所选模型的参数为准。</p>
 </blockquote>
-<h2 id="ref-1-1-视频提示词-kling-3-0-4-0-4-5-preview">1. 视频提示词（Kling 3.0 / 4.0 / 4.5 Preview）</h2>
+<h2 id="ref-1-1-视频提示词kling-30--40--45-preview">1. 视频提示词（Kling 3.0 / 4.0 / 4.5 Preview）</h2>
 <h3 id="ref-1-动作优先的提示词顺序">动作优先的提示词顺序</h3>
 <ol>
 <li>画幅与时长意图。</li>
@@ -829,14 +830,14 @@ SOFTWARE.</code></pre></details>
 <li>未要求时不自动加字幕或叠加标题；对白放进声音说明，画面要求 <code>no burned-in subtitles, clean frame</code>。</li>
 <li>广告/解说每拍只承担一个信息任务：钩子、情境、证据或收尾；绝不编造功效、价格、奖项或认证。</li>
 </ul>
-<h2 id="ref-1-2-图像提示词-kling-image-4-0">2. 图像提示词（Kling Image 4.0）</h2>
+<h2 id="ref-1-2-图像提示词kling-image-40">2. 图像提示词（Kling Image 4.0）</h2>
 <ul>
 <li>保留用户指定的版式与留白要求（如左侧文案安全区）。</li>
 <li>未明确要求图中文字时，优先输出干净画面并预留负空间。</li>
 <li>多图参考时，逐一声明每张图的职责（身份、服装、产品结构、构图或风格）。</li>
 <li>做变体时锁定所有未要求修改的事实，每次只改一个主要维度。</li>
 </ul>
-<h2 id="ref-1-3-音频提示词-kling-audio-1-0">3. 音频提示词（Kling Audio 1.0）</h2>
+<h2 id="ref-1-3-音频提示词kling-audio-10">3. 音频提示词（Kling Audio 1.0）</h2>
 <ul>
 <li>区分<strong>对白/旁白</strong>、<strong>音效（SFX）</strong>、<strong>环境音</strong>与<strong>背景音乐</strong>。</li>
 <li>按顺序绑定参考音色（<code>&lt;&lt;&lt;audio_1&gt;&gt;&gt;</code>、<code>&lt;&lt;&lt;audio_2&gt;&gt;&gt;</code>…）。</li>

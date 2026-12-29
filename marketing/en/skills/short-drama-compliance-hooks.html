@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -1224,7 +1225,7 @@ SOFTWARE.</code></pre></details>
           <h3 class="ref-pane-title" data-ref-heading>内容合规自检清单</h3>
         </div>
         
-        <div class="prose ref-pane-body" data-ref-body data-ref-current="资料-1" lang="zh-CN"><h2 id="ref-1-核心理念-红线不能碰-灰区要小心">核心理念：红线不能碰，灰区要小心</h2>
+        <div class="prose ref-pane-body" data-ref-body data-ref-current="资料-1" lang="zh-CN"><h2 id="ref-1-核心理念红线不能碰灰区要小心">核心理念：红线不能碰，灰区要小心</h2>
 <p>微短剧审核趋严，一旦触碰红线，整部剧可能下架甚至连累平台账号。合规不是创作的敌人，而是护栏——在护栏内把故事讲好，才是真本事。</p>
 <p><strong>合规三原则：</strong></p>
 <ol>
@@ -1233,7 +1234,7 @@ SOFTWARE.</code></pre></details>
 <li><strong>正向原则：</strong> 主动传递积极价值观，不只是&quot;不犯错&quot;</li>
 </ol>
 <hr>
-<h2 id="ref-1-一-红线清单-绝对禁止">一、红线清单（绝对禁止）</h2>
+<h2 id="ref-1-一红线清单绝对禁止">一、红线清单（绝对禁止）</h2>
 <h3 id="ref-1-1-政治类红线">1. 政治类红线</h3>
 <table>
 <thead>
@@ -1351,7 +1352,7 @@ SOFTWARE.</code></pre></details>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="ref-1-二-高风险灰区-需要技巧性处理">二、高风险灰区（需要技巧性处理）</h2>
+<h2 id="ref-1-二高风险灰区需要技巧性处理">二、高风险灰区（需要技巧性处理）</h2>
 <h3 id="ref-1-1-价值观灰区">1. 价值观灰区</h3>
 <table>
 <thead>
@@ -1468,8 +1469,8 @@ SOFTWARE.</code></pre></details>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="ref-1-三-短剧常见踩坑点">三、短剧常见踩坑点</h2>
-<h3 id="ref-1-踩坑清单-按题材分类">踩坑清单（按题材分类）</h3>
+<h2 id="ref-1-三短剧常见踩坑点">三、短剧常见踩坑点</h2>
+<h3 id="ref-1-踩坑清单按题材分类">踩坑清单（按题材分类）</h3>
 <p><strong>战神归来类：</strong></p>
 <ul>
 <li>❌ 主角随意动用军事力量处理私事</li>
@@ -1520,7 +1521,7 @@ SOFTWARE.</code></pre></details>
 <li>✅ 法律框架内解决问题，正义通过合法途径实现</li>
 </ul>
 <hr>
-<h2 id="ref-1-四-正向价值观引导">四、正向价值观引导</h2>
+<h2 id="ref-1-四正向价值观引导">四、正向价值观引导</h2>
 <h3 id="ref-1-必须传递的正向价值">必须传递的正向价值</h3>
 <pre><code>核心正向价值（至少体现2-3个）：
 ├── 善有善报：好人最终得到好结果
@@ -1567,7 +1568,7 @@ SOFTWARE.</code></pre></details>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="ref-1-五-平台审核重点">五、平台审核重点</h2>
+<h2 id="ref-1-五平台审核重点">五、平台审核重点</h2>
 <h3 id="ref-1-各平台关注点差异">各平台关注点差异</h3>
 <table>
 <thead>
@@ -1609,7 +1610,7 @@ SOFTWARE.</code></pre></details>
 └── 背景音乐未获授权
 </code></pre>
 <hr>
-<h2 id="ref-1-六-合规自检表">六、合规自检表</h2>
+<h2 id="ref-1-六合规自检表">六、合规自检表</h2>
 <h3 id="ref-1-逐集自检">逐集自检</h3>
 <p>写完每集后，逐项检查：</p>
 <table>
@@ -1713,7 +1714,7 @@ SOFTWARE.</code></pre></details>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="ref-1-七-出海合规补充">七、出海合规补充</h2>
+<h2 id="ref-1-七出海合规补充">七、出海合规补充</h2>
 <h3 id="ref-1-海外市场额外注意事项">海外市场额外注意事项</h3>
 <table>
 <thead>

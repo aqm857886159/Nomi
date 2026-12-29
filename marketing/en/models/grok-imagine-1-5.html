@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -701,14 +702,14 @@ Sound: footsteps, distant firecrackers, the soft rustle of lanterns swaying. No 
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Pure text-to-video, no starting image required</strong>: at launch in June, 1.5 could only animate a starting image plus a prompt; the July 31 update added text-to-video, so a written description alone is now enough.</li>
 <li><strong>Native 1080p</strong>: the June preview and the general-availability release were both capped at 720p; the July 31 update brought native 1080p to both text-to-video and image-to-video.</li>
 <li><strong>Image and voice references together, up to seven per generation</strong>: a reference image can lock in a face, a product, or a location, and a voice reference keeps the voice consistent throughout the clip.</li>
 <li><strong>Faster generation with steadier motion and physics</strong>: xAI says a 6-second, 720p clip now renders in about 25 seconds, down from 40-plus seconds previously, with better motion, physics, and audio.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li><strong>Clips where a character or product has to look the same throughout</strong>: feed it reference images and a voice reference together; xAI lists virtual try-on, product placement, and character-consistent storytelling as use cases.</li>
 <li><strong>A quick concept clip when you don&#39;t have a starting image</strong>: describe the shot in a prompt and it generates directly from text, no reference image needed.</li>

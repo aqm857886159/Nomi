@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,13 +663,13 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-四位方法论坐标-拆解时用哪把尺">一、四位方法论坐标（拆解时用哪把尺）</a></li><li><a href="#二-消化流程-三层-由粗到精">二、消化流程（三层，由粗到精）</a></li><li><a href="#三-输出模板-五类">三、输出模板（五类）</a></li><li><a href="#四-特殊情况">四、特殊情况</a></li><li><a href="#在-nomi-创作区怎么用">在 Nomi 创作区怎么用</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一四位方法论坐标拆解时用哪把尺">一、四位方法论坐标（拆解时用哪把尺）</a></li><li><a href="#二消化流程三层由粗到精">二、消化流程（三层，由粗到精）</a></li><li><a href="#三输出模板五类">三、输出模板（五类）</a></li><li><a href="#四特殊情况">四、特殊情况</a></li><li><a href="#在-nomi-创作区怎么用">在 Nomi 创作区怎么用</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>Nomi 创作区要改编一本原著、或想从某本小说取养分喂给正在写的故事时，用这套方法把原文拆成<strong>可直接引用的技术分析</strong>——不是读后感，是按编剧方法论标准拆出来的结构 / 对白 / 场景 / 叙事技法素材。</p>
 <p><strong>核心理念：</strong> 读原著不为复述剧情，为<strong>偷技法</strong>。每读一段都问「这一步作者是怎么做到的、我能怎么用」。产出五类分析，写故事/剧本时对着它偷。</p>
 <p><strong>分层读取原则：</strong> 长篇不必一次读完。先骨架扫描全书（每块只提一句话 + 结构功能），标出值得精读的段落；再回头只精读那些段落。省注意力、也省 token。</p>
 <hr>
-<h2 id="一-四位方法论坐标-拆解时用哪把尺">一、四位方法论坐标（拆解时用哪把尺）</h2>
+<h2 id="一四位方法论坐标拆解时用哪把尺">一、四位方法论坐标（拆解时用哪把尺）</h2>
 <p>四家各管一个维度，拆一段原文时叠着用：</p>
 <table>
 <thead>
@@ -700,8 +701,8 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-消化流程-三层-由粗到精">二、消化流程（三层，由粗到精）</h2>
-<h3 id="第一层-骨架扫描-覆盖全书">第一层：骨架扫描（覆盖全书）</h3>
+<h2 id="二消化流程三层由粗到精">二、消化流程（三层，由粗到精）</h2>
+<h3 id="第一层骨架扫描覆盖全书">第一层：骨架扫描（覆盖全书）</h3>
 <p>按章节/段落逐块读，每块只提一行，掌握全书结构、标出精读点：</p>
 <pre><code>章节/段落号 | 一句话概括 | 结构功能 | 值得精读？ | 原因
 </code></pre>
@@ -726,7 +727,7 @@ body.mp-lock { overflow: hidden; }
 <li>叙事手法特别的段落（时间跳切、视角切换、物件叙事等）</li>
 </ul>
 <p>这一层的产出只是内部骨架表，用来指导第二层，不必落成正式输出。</p>
-<h3 id="第二层-定向精读-只读标记段落">第二层：定向精读（只读标记段落）</h3>
+<h3 id="第二层定向精读只读标记段落">第二层：定向精读（只读标记段落）</h3>
 <p>回到标记的段落逐个精读，按四个维度提取素材：</p>
 <p><strong>A. 结构素材</strong></p>
 <ul>
@@ -760,10 +761,10 @@ body.mp-lock { overflow: hidden; }
 <li>信息控制：作者在这段藏了什么？什么时候揭示的？</li>
 <li>时间处理：有没有时间跳切、闪回、压缩/膨胀？</li>
 </ul>
-<h3 id="第三层-合成输出">第三层：合成输出</h3>
+<h3 id="第三层合成输出">第三层：合成输出</h3>
 <p>把第二层素材合成为下面五类标准化分析。</p>
 <hr>
-<h2 id="三-输出模板-五类">三、输出模板（五类）</h2>
+<h2 id="三输出模板五类">三、输出模板（五类）</h2>
 <h3 id="结构拆解">结构拆解</h3>
 <ul>
 <li><strong>抬头</strong>：作者 / 类型 / 篇幅 + 一句话核心（这本书用一句话说是什么）。</li>
@@ -806,7 +807,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>场景类型对标</strong>：<code>场景类型 | 本书范例 | → 本剧对应位置</code></li>
 </ul>
 <hr>
-<h2 id="四-特殊情况">四、特殊情况</h2>
+<h2 id="四特殊情况">四、特殊情况</h2>
 <p><strong>理论类作品（如《千面英雄》）：</strong> 跳过对白与场景提取，改为——结构拆解写核心理论框架 + 引用的神话/故事原文；叙事技法写理论中的叙事原则；对标映射写理论框架与本剧的映射。</p>
 <p><strong>超长作品（超 15 万字）：</strong> 第一层骨架扫描仍覆盖全本；第二层精读控制在 10–15 段以内，优先精读对当前创作阶段最有用的段落。</p>
 <p><strong>多卷作品（如《基地》系列、《三体》三部曲）：</strong> 每卷单独消化、各出五类分析，最后再做一份跨卷汇总。</p>

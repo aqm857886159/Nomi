@@ -49,7 +49,7 @@ a{color:var(--accent);text-underline-offset:3px}
   <article class="prose ref-doc-body" data-ref-id="资料-60" data-ref-lang="zh-CN" data-ref-title="外部剧本润色层（EXTERNAL_SCRIPT_POLISH · 剧本适配前置环节）"><blockquote>
 <p>精编自粉丝系统性实测反馈。<strong>本文件是「外部剧本 → 适配本包分镜」的润色层唯一权威。</strong></p>
 </blockquote>
-<h2 id="一-这一层为什么必须存在-结构性断链">一、这一层为什么必须存在（结构性断链）</h2>
+<h2 id="一这一层为什么必须存在结构性断链">一、这一层为什么必须存在（结构性断链）</h2>
 <p>本包分镜引擎有一条<strong>铁律</strong>：<strong>每句台词必挂「具体神态 + 具体动作」两项，缺一 = 废镜重写</strong>（<code>sd-storyboard-engine/SKILL.md</code>）。</p>
 <p>这条铁律<strong>默认上游是本包剧本</strong>——<code>sd-script-engine</code> 的产出自带神态、动作相位、状态栏、台词重音、场次因果脊柱。<strong>闭环成立</strong>。</p>
 <p>但<strong>外部标准剧本</strong>（网文改编稿 / 平台约稿 / 第三方编剧稿 / 用户自带剧本）通常只有：</p>
@@ -69,7 +69,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>用户原话</strong>：「这个分镜关联的是<strong>你的 skill 出来的剧本</strong>（因为你的 skill 出来的剧本有表情和动作的描述），<strong>但外部的标准剧本不一定有微表情和丰富的动作描述，针对外部剧本应该要有一个剧本润色的动作，让它适配你的分镜</strong>。」</p>
 </blockquote>
 <hr>
-<h2 id="二-触发条件-何时必须走润色层">二、触发条件（何时必须走润色层）</h2>
+<h2 id="二触发条件何时必须走润色层">二、触发条件（何时必须走润色层）</h2>
 <p><strong>同时满足前两项 + 命中第三项任一子条 → 必须走润色层</strong>：</p>
 <table>
 <thead>
@@ -105,7 +105,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>免走条件（三项全成立才可免）</strong>：外部剧本<strong>已自带</strong>神态 + 动作相位 + 状态栏。此时直接进 P3 分镜，但需在交接卡首行声明「外来剧本自带表演层 · 免润色」。</p>
 <p>⛔ <strong>〇·1 = ① 原创 / ② 改编但输入是小说大纲 → 不走润色层</strong>（走完整六阶段链，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-script-engine/six-stage-pipeline" data-ref-id="资料-63"><code>six-stage-pipeline.md</code></a>）。润色层<strong>只服务&quot;已成型的剧本&quot;</strong>，不替代编剧链。</p>
 <hr>
-<h2 id="三-润色边界-硬约束-不可越权">三、润色边界（硬约束 · 不可越权）</h2>
+<h2 id="三润色边界硬约束--不可越权">三、润色边界（硬约束 · 不可越权）</h2>
 <p><strong>润色只补「表演层 + 调度层」，严禁触碰「台词层 / 事件层 / 人物层」。</strong></p>
 <table>
 <thead>
@@ -145,7 +145,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>润色过程中若发现台词 / 事件 / 人物层存在硬伤（<strong>人物降智、因果断裂、动机不成立、时间线矛盾</strong>），<strong>不得顺手改</strong>（那是越权重写）。<strong>另出《润色发现清单》（<code>POLISH_FINDINGS.md</code>）交用户裁定</strong>——用户决定改则回 <code>sd-script-engine</code> 六阶段链处理，不改则原样保留。</p>
 <p><strong>判据一句话</strong>：<strong>润色后的剧本，用户能指着任何一句台词说「这句还是我写的原话」——改了台词就是越界。</strong></p>
 <hr>
-<h2 id="四-润色产出物-六件-逐件交付">四、润色产出物（六件 · 逐件交付）</h2>
+<h2 id="四润色产出物六件--逐件交付">四、润色产出物（六件 · 逐件交付）</h2>
 <table>
 <thead>
 <tr>
@@ -202,7 +202,7 @@ a{color:var(--accent);text-underline-offset:3px}
         ▸ 重音：**不**签
 </code></pre>
 <hr>
-<h2 id="五-回签流程-强制-不得跳过">五、回签流程（强制 · 不得跳过）</h2>
+<h2 id="五回签流程强制--不得跳过">五、回签流程（强制 · 不得跳过）</h2>
 <p><strong>润色产出物 = 创作决定</strong>——补出来的神态 / 动作 / 过渡<strong>不是用户写的</strong>。</p>
 <pre><code>润色稿完成
      ↓
@@ -217,7 +217,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </code></pre>
 <p><strong>《润色确认卡》必须逐项列出</strong>：补了哪句台词的什么神态、补了哪个动作的什么相位、补了哪些过渡设计——让用户<strong>能逐条驳回</strong>，而不是「整体接受/拒绝」一个黑箱。</p>
 <hr>
-<h2 id="六-落点与命名">六、落点与命名</h2>
+<h2 id="六落点与命名">六、落点与命名</h2>
 <table>
 <thead>
 <tr>
@@ -243,7 +243,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="七-与下游的接线">七、与下游的接线</h2>
+<h2 id="七与下游的接线">七、与下游的接线</h2>
 <table>
 <thead>
 <tr>
@@ -266,7 +266,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>接线声明</strong>：润色稿进入 P3 前，须在交接卡首行声明「<strong>已润色 · 用户已确认</strong>」或「<strong>外来剧本自带表演层 · 免润色</strong>」——<strong>不得静默跳过本层</strong>。</p>
 <hr>
-<h2 id="八-禁止事项-违规即退回">八、⛔ 禁止事项（违规即退回）</h2>
+<h2 id="八-禁止事项违规即退回">八、⛔ 禁止事项（违规即退回）</h2>
 <ol>
 <li>⛔ <strong>改台词</strong>——哪怕改得更好、更短、更顺口；</li>
 <li>⛔ <strong>改事件</strong>——增删、调序、改结果一律禁止；</li>
@@ -276,7 +276,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>⛔ <strong>把《润色发现清单》里的硬伤顺手改掉</strong>——只报告，由用户裁定。</li>
 </ol>
 <hr>
-<h2 id="九-与-六阶段链-的分工-改前必读">九、与「六阶段链」的分工（改前必读）</h2>
+<h2 id="九与六阶段链的分工改前必读">九、与「六阶段链」的分工（改前必读）</h2>
 <pre><code>〇·1 = ① 原创     → 完整六阶段链（本层不参与）
 〇·1 = ② 改编
     ├── 输入是小说/大纲/梗概 → 完整六阶段链（本层不参与）

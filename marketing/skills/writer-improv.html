@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#这是干嘛的">这是干嘛的</a></li><li><a href="#什么场值得跑">什么场值得跑</a></li><li><a href="#第一段-即兴出原料">第一段：即兴出原料</a></li><li><a href="#第二段-把原料消化成可拍剧本">第二段：把原料消化成可拍剧本</a></li><li><a href="#织回硬纪律-骨不动-皮才换">织回硬纪律（骨不动、皮才换）</a></li><li><a href="#边界">边界</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#这是干嘛的">这是干嘛的</a></li><li><a href="#什么场值得跑">什么场值得跑</a></li><li><a href="#第一段即兴出原料">第一段：即兴出原料</a></li><li><a href="#第二段把原料消化成可拍剧本">第二段：把原料消化成可拍剧本</a></li><li><a href="#织回硬纪律骨不动皮才换">织回硬纪律（骨不动、皮才换）</a></li><li><a href="#边界">边界</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><h2 id="这是干嘛的">这是干嘛的</h2>
 <p>编剧坐在桌前憋台词，容易憋出「都很客气、不制造冲突、剧情平推」的假对白。<strong>即兴</strong>换一条路：先让角色在设定好的世界里<strong>各揣心事地即兴对戏</strong>，长出真实口语、生活账、错位反应——编剧硬写不出来的活句；再把这堆原料<strong>消化</strong>成可拍的戏。一句话定位：<strong>即兴负责「长出活句」，消化负责「把活句变成戏」</strong>——只即兴不消化＝一堆散戏没法拍；只消化没即兴＝又退回编剧硬憋。</p>
@@ -671,9 +672,9 @@ body.mp-lock { overflow: hidden; }
 <h2 id="什么场值得跑">什么场值得跑</h2>
 <p>不是每场戏都值得即兴。<strong>只挑最吃「群口真实感 / 多角色交锋」的场</strong>：群戏、来访、分工、讨价还价、揭短、讨债这类。独角戏、纯动作、纯抒情场不跑——即兴给不出增量，直接写更快。</p>
 <hr>
-<h2 id="第一段-即兴出原料">第一段：即兴出原料</h2>
+<h2 id="第一段即兴出原料">第一段：即兴出原料</h2>
 <p><strong>放养即兴会跑偏</strong>（太客气、不制造冲突、剧情平推、世界观漂移）。要的是<strong>引导即兴</strong>——给角色自由演的空间，但有一个「导演 / 世界」层兜着。下面六个要素缺一即退回放养、就会飘。</p>
-<h3 id="一-世界状态-防穿帮">一 · 世界状态（防穿帮）</h3>
+<h3 id="一--世界状态防穿帮">一 · 世界状态（防穿帮）</h3>
 <p>开跑前先写一份<strong>本场世界状态</strong>，这是所有角色共享的「客观事实底」：</p>
 <pre><code>时间 / 季节 / 天气：
 地点：（谁此刻在哪）
@@ -683,7 +684,7 @@ body.mp-lock { overflow: hidden; }
 物理与世界观因果约束：（设定一致性——谁是什么底细、能做什么不能做什么、专有名词白名单）
 </code></pre>
 <p>推进时<strong>随时更新这份状态</strong>（拖拉机被卸了零件后，「拖拉机」就从在场物里改成「四个孤零零的轮胎」）。每次让角色接话前以它为准，<strong>防止多轮对戏里穿帮</strong>（人凭空移动、被卸零件的拖拉机又开走了、底细前后不一致）。</p>
-<h3 id="二-人设卡-秘密目标-驱动戏剧">二 · 人设卡 + 秘密目标（驱动戏剧）</h3>
+<h3 id="二--人设卡--秘密目标驱动戏剧">二 · 人设卡 + 秘密目标（驱动戏剧）</h3>
 <p>给每个角色<strong>一张卡，且不告诉他剧情走向</strong>：</p>
 <pre><code>角色：
 语言指纹：（口头禅 / 句长 / 方言 / 忌讳——这个人怎么说话）
@@ -694,7 +695,7 @@ body.mp-lock { overflow: hidden; }
 当前情境（开场那一刻的处境）：
 </code></pre>
 <p><strong>秘密目标是戏剧的引擎</strong>——每人揣着一个互相打架的「想要」，冲突自然从交锋里长出来，而不是靠编剧硬写节拍。设计秘密目标时刻意让它们<strong>价值对立</strong>（谁想要的正好戳到谁的痛处），戏才有张力。</p>
-<h3 id="三-导演视角轮替-替代排死台词">三 · 导演视角轮替（替代排死台词）</h3>
+<h3 id="三--导演视角轮替替代排死台词">三 · 导演视角轮替（替代排死台词）</h3>
 <p>别预先排死「第几拍谁说」。而是<strong>站在导演视角</strong>看着已滚出来的对话，<strong>逐拍决定下一个该谁说话 / 谁插嘴 / 谁沉默</strong>。判据：</p>
 <ul>
 <li>谁的秘密目标此刻最受刺激、最想开口；</li>
@@ -710,23 +711,23 @@ body.mp-lock { overflow: hidden; }
 <li>连续 3 拍只在平推闲聊、注入事件也带不起新张力（判定「散场」，止损收口）。</li>
 </ul>
 <p><strong>这是硬约束：必须收口，没有「无人喊停」的开放循环。</strong> 拍数只是缺省上限，<strong>落点优先</strong>。</p>
-<h3 id="四-思考层-出声前先盘算">四 · 思考层（出声前先盘算）</h3>
+<h3 id="四--思考层出声前先盘算">四 · 思考层（出声前先盘算）</h3>
 <p>每个角色<strong>说出台词前</strong>，先私下过一小段<strong>意图 / 策略 / 潜台词</strong>：</p>
 <pre><code>〔内心〕我现在想要的是… / 我怕的是… / 这句话我表面说 X、实际是想 Y
 </code></pre>
 <p>台词是冰山一角，<strong>水下的动机决定它怎么说</strong>。这一层只用来驱动「这一拍这句话怎么讲」，<strong>它是过程不是产物——收割转录时丢弃，不进最终剧本</strong>。</p>
-<h3 id="五-事件-冲突注入-保持张力">五 · 事件 / 冲突注入（保持张力）</h3>
+<h3 id="五--事件--冲突注入保持张力">五 · 事件 / 冲突注入（保持张力）</h3>
 <p>按节点向世界<strong>投放障碍与突发</strong>，逼出反应、防止平推闲聊：物理事件（拖拉机被卸零件、村民群涌、三轮车爆胎）、关系事件（有人揭短、耍赖、来讨债）。注入后<strong>立即回去更新世界状态（要素一）</strong>，让后续对戏在新事实上长。</p>
-<h3 id="六-跨场记忆-写系列才需要">六 · 跨场记忆（写系列才需要）</h3>
+<h3 id="六--跨场记忆写系列才需要">六 · 跨场记忆（写系列才需要）</h3>
 <p>写连续剧集时，角色要记得上一场发生过什么，否则关系会断片。做法：给每个角色留一小份滚动记忆（谁欠了谁人情、谁的秘密被谁知道了）——开跑新一场时若这个角色有历史记忆，<strong>先并进他的人设卡</strong>（「你上次……」）；跑完把本场对他重要的事实<strong>追加</strong>回去。<strong>单场 / 单集不需要</strong>，只有做系列、要角色跨场连续时才启用。</p>
 <blockquote>
 <p>铁律：<strong>只发人设、不发剧情走向</strong>。一旦把「剧情该怎么走」告诉角色，即兴就退化成「念你写好的戏」，失去发生器的价值。</p>
 </blockquote>
 <p><strong>即兴出的原料存成一段原始转录</strong>：逐拍记 <code>〔拍 N · 角色〕台词 / 动作</code>（〔内心〕思考层不入存档）；头部记一句本场世界状态初值 + 在场角色 + 注入的事件清单。这段转录是下一段消化的输入。</p>
 <hr>
-<h2 id="第二段-把原料消化成可拍剧本">第二段：把原料消化成可拍剧本</h2>
+<h2 id="第二段把原料消化成可拍剧本">第二段：把原料消化成可拍剧本</h2>
 <p>即兴转录是<strong>对白矿</strong>，不是剧本——约八成是水、两成是金。按下面五步把「原料变剧本」。</p>
-<h3 id="第一步-剪水">第一步 · 剪水</h3>
+<h3 id="第一步--剪水">第一步 · 剪水</h3>
 <p>通读转录，删掉不能用的：</p>
 <ul>
 <li>冷场、跑题、寒暄客套；</li>
@@ -735,7 +736,7 @@ body.mp-lock { overflow: hidden; }
 <li>把谁演成了话痨的超长台词（尤其沉稳寡言型角色）。</li>
 </ul>
 <p>剪完心里有数：这场转录里<strong>真正的金在哪几拍</strong>。</p>
-<h3 id="第二步-留金">第二步 · 留金</h3>
+<h3 id="第二步--留金">第二步 · 留金</h3>
 <p>识别并标出<strong>高密度活句 / 神来之笔</strong>——即兴相对编剧硬写的增量全在这里。判据：</p>
 <ul>
 <li>编剧坐在桌前<strong>憋不出</strong>的真实口语（方言、生活账、错位反应）；</li>
@@ -744,7 +745,7 @@ body.mp-lock { overflow: hidden; }
 <li>温情<strong>用动作 / 玩笑兑现、不抒情</strong>的（「情分换情分，掺钱就生分了」）。</li>
 </ul>
 <p>每条金句记下：它<strong>好在哪</strong>、<strong>接哪个已有梗 / 关系</strong>、<strong>适合放本场哪个位置</strong>。</p>
-<h3 id="第三步-上结构">第三步 · 上结构</h3>
+<h3 id="第三步--上结构">第三步 · 上结构</h3>
 <p>把散金句嵌进因果戏剧形状——即兴给的是「然后」闲聊流，要补清每场前因，让每拍触发下拍或显出选择、转折：</p>
 <ul>
 <li><strong>钩子 / 价值转变 / 弧光</strong>：这场的价值从什么转到什么？金句放在转变的哪一拍？</li>
@@ -753,14 +754,14 @@ body.mp-lock { overflow: hidden; }
 <li>⚠️ <strong>不动骨铁律</strong>：招牌梗、回旋镖 / 首尾闭环钩子、已锁原句——<strong>一字不动</strong>。即兴里若跑出「更好」的版本但会打断已锁钩子结构（比如即兴的毒舌版正好撞掉后面的回旋镖），<strong>弃用即兴版、保留已锁原句</strong>。换皮不伤骨；</li>
 <li><strong>线索归位</strong>：若某金句涉及的剧情线已挪到别处，金句<strong>织到它现在所在的场</strong>，不退回原场。</li>
 </ul>
-<h3 id="第四步-转场景">第四步 · 转场景</h3>
+<h3 id="第四步--转场景">第四步 · 转场景</h3>
 <p>把择优后的对白改写成<strong>可拍格式</strong>：</p>
 <ul>
 <li>加画面、动作、镜头提示，台词配动作落地；</li>
 <li>沉稳角色的语感守住（少话、不话痨）；</li>
 <li>口语规范但<strong>保留方言味</strong>；标点按成稿规范统一。</li>
 </ul>
-<h3 id="第五步-查术语">第五步 · 查术语</h3>
+<h3 id="第五步--查术语">第五步 · 查术语</h3>
 <p>收口核对：</p>
 <ul>
 <li>专有名词对<strong>白名单</strong>，零臆造（专有术语、人名、地名、设定一律不许即兴时新造）；</li>
@@ -768,7 +769,7 @@ body.mp-lock { overflow: hidden; }
 <li>若冒出<strong>必须先跟用户确认的新词</strong>（新角色名 / 新世界观 / 新专有名词）→ <strong>停下问用户</strong>，不自己拍板。</li>
 </ul>
 <hr>
-<h2 id="织回硬纪律-骨不动-皮才换">织回硬纪律（骨不动、皮才换）</h2>
+<h2 id="织回硬纪律骨不动皮才换">织回硬纪律（骨不动、皮才换）</h2>
 <p>这几条是即兴消化最容易翻车的地方，逐条守住：</p>
 <ul>
 <li><strong>保结构、换台词皮</strong>：招牌梗、毒舌首发 + 回旋镖钩子、温情纯动作、关键设定——一字不动；</li>

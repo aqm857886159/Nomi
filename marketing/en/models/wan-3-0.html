@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -725,14 +726,14 @@ body.mp-lock { overflow: hidden; }
       <div class="prose-wrap">
         <article class="prose">
           <div><h3>When it shines</h3><ul><li>Top-ranked 2–30 second Text-to-Video with synchronized dialogue, foley, and ambience</li><li>Multi-reference narrative takes binding up to 10 images, 5 videos, and 5 audio files</li><li>Prototyping framing at 480P / 720P (or on Wan 3.0 Prime) before rendering 1080P finals</li></ul></div>
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Native 30-second duration</strong>: a single generation can run up to 30 seconds, which Wan says supports more complete storytelling and creative freedom, including a &quot;smart duration&quot; mode that lets the model judge the right length itself.</li>
 <li><strong>Omni-creation with up to 20 reference assets</strong>: images, video and audio combined can total up to 20 references, and Wan can also parse complex documents and webpages as reference material.</li>
 <li><strong>Pixel-level consistency</strong>: Wan says it accurately reproduces reference detail, aimed at production workflows where delivery certainty matters — not just an approximate likeness.</li>
 <li><strong>Immersive audiovisual quality and precise video editing</strong>: Wan highlights across-the-board gains in realism, texture and sound design in this version, plus instruction- or reference-based editing of existing video.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Longer shorts that need to tell a complete story in one native 30-second take, without stitching together several shorter clips.</li>
 <li>Brand and product work where reference detail needs to come through accurately.</li>

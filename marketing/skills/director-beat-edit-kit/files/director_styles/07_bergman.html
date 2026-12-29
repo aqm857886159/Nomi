@@ -47,7 +47,7 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>英格玛·伯格曼导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-21" data-ref-lang="zh-CN" data-ref-title="英格玛·伯格曼导演风格 Skill"><p>Load this file when 用户点名「伯格曼 / Bergman 风格」，或当整场戏的全部信息都在一张脸上，而观众必须无处可躲。</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>把摄影机放在视线正前方，用长焦让整张脸清晰，然后不切。</p>
 <p>Put the camera on the eyeline, keep the whole face sharp on a long lens, refuse to cut.</p>
 <h2 id="适用场景">适用场景</h2>
@@ -57,7 +57,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>需要用最少资产（一个房间、两张脸、一扇窗）做出高强度戏剧的低成本项目。</li>
 <li>不适用：动作、群像、需要空间奇观或类型快感的题材；需要观众跟随外部目标的叙事。</li>
 </ul>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是通用文艺片特写：这里的特写不是&quot;好看的脸&quot;。机位在演员正前方，镜头轴线与其视线轴线夹角小于 10 度，演员近乎直视镜头，观众没有侧身回避的角度。</li>
 <li>不是浅焦氛围：用 75–150mm，但光圈收到 f/11–f/16——100mm 在 1.3–1.4 米（脸占画幅高约 70%）时只有收到这一档，鼻尖到耳廓才全部落在景深里。不做&quot;眼睛清晰、耳朵化开&quot;的柔化，脸的每一块都要能被审视。</li>
@@ -112,7 +112,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>残酷来自亲密关系里的真实需求，不来自恶意；每一句伤人的话背后要有一个可说清的需求。</li>
 <li>允许人物对镜头说话（近似告解），但一场戏只用一次。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: bergman
 lens_kit_mm: [75, 100, 150]   # 75 中近景；100/150 拍大特写，长焦不给脸任何变形借口；单脸收到 f/11-f/16 让整张脸落在景深内，双脸构图开到 f/2.8-f/4 留给变焦点
 camera:
@@ -162,7 +162,7 @@ negative_prompt_adds: [&quot;shallow depth of field or bokeh&quot;, &quot;soft g
 <li>每个长镜头内部标出至少一个心理变化点（吞咽、呼吸中断、目光落下）；没有就剪短。</li>
 <li>结尾不给和解，给&quot;看得更清楚&quot;；写出观众现在知道而开场时不知道的那一件事。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">用伯格曼镜头设计以下场景：&lt;一句话事件&gt;
 硬性要求：
@@ -195,7 +195,7 @@ Palette: desaturated grey-blue; skin is the only warm value in the image.
 Expression: [suppressed — the mouth held, the eyes wet but not spilling, the jaw working once].
 1.37:1. No warm grade, no glamour softening, no background detail, no text, no watermark.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>这一拍的功能：不拍走廊，不拍他怎么来的。整场戏只有一张脸，和玻璃里回看着它的第二张。</p>
 <p>调度：他侧对镜头站在门前 0.3 米，四分之三侧面在画左的近景平面；门上那块玻璃在画右稍后的平面里，装着他自己的正面倒影，两张脸的边缘在画面中央相接。倒影的视线锁在他自己的实脸上——&quot;被审视&quot;这件事不需要第二个演员。注意方向：正面倒影只能来自他面对的那块玻璃，如果把门放在他背后，玻璃里出现的是后脑勺，这一镜就不成立。他抬手时倒影同时抬手；他停住，倒影停住。他看了倒影 6 秒（全场唯一的沉默段），目光落下，退出画左。摄影机不动，继续拍玻璃里空掉的那一格 5 秒。</p>

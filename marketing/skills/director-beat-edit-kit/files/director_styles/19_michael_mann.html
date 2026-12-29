@@ -47,7 +47,7 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>迈克尔·曼导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-33" data-ref-lang="zh-CN" data-ref-title="迈克尔·曼导演风格 Skill"><p>Load this file when 用户点名「迈克尔·曼 / Michael Mann 风格」，或当场景需要真实市政光源的都市夜、沉默的专业者、城市尺度的孤独，以及把工作流程本身拍成戏。</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>夜里的城市是一块发着冷光的平原，一个懂行的人站在它前面，谁也不认识他。</p>
 <p>The night city is a cold luminous plain; one competent professional stands before it, unknown to everyone.</p>
 <h2 id="适用场景">适用场景</h2>
@@ -58,7 +58,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>需要&quot;孤独＝距离&quot;的情绪：人物之间永远隔着 2–4 米、一层玻璃或一整座城市。</li>
 <li>不适用：温情家庭剧、群体喧闹的社群叙事、需要观众与角色亲密无间的题材（改用 <a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/01_spielberg" data-ref-id="资料-15">01 斯皮尔伯格</a> 或 <a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/05_scorsese" data-ref-id="资料-19">05 斯科塞斯</a>）。</li>
 </ul>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是芬奇（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/12_fincher" data-ref-id="资料-26">12</a>）：同样冷、同样程序化、同样克制。芬奇的机位锁死、用长焦把人变成样本，世界是被工程化过的封闭室内，真正的主角是&quot;信息&quot;；这里镜头是广角（18–25mm），经常从行驶的车里手持拍摄，光是没人设计过的现成市政光，主角是&quot;活儿&quot;——手、装备、时间点、一件事被物理地做完。芬奇拍谁知道什么，这里拍谁会干什么。</li>
 <li>不是雷弗恩（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/13_refn" data-ref-id="资料-27">13</a>）：同样是霓虹夜。雷弗恩的霓虹是密闭房间里的舞台灯，一个段落一种色温，对称且不透气；这里的光是真实市政光——钠灯橙、汞灯青绿、LED 白、车头灯、远处天际线——同一帧里色温混杂，而且房间永远有一扇能看见地平线的窗。</li>
@@ -117,7 +117,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>身体距离是台词：即使亲密的两个人也保持 2–4 米，不主动碰触；一次触碰因此变成事件。</li>
 <li>眼神方向常常越过对方看向远处（窗、门、街），说明这个人始终在算下一步。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: michael_mann
 lens_kit_mm: [18, 25, 35, 50]   # 18-25 让室内也有天际线；35 做双人；50 只给流程插入（手、工具、接口）
 camera:
@@ -167,7 +167,7 @@ negative_prompt_adds: [&quot;fog&quot;, &quot;volumetric light beams&quot;, &quo
 <li>把这场戏的对白删到 6 句以内，删掉的信息改由动作和装备承担。</li>
 <li>录一条不断线的城市低频底噪，并规定音乐在哪一秒被切掉。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：迈克尔·曼式都市夜。
 能力证明：人物出场 60 秒内做对的那件专业动作是 &lt;一句话&gt;。
@@ -189,7 +189,7 @@ negative_prompt_adds: [&quot;fog&quot;, &quot;volumetric light beams&quot;, &quo
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">Night exterior, 25mm-equivalent wide, camera at eye level, lens axis level, subject about 20 metres away, the standing figure only about a tenth of the frame height. A city skyline runs across the frame at eye height behind him; large negative space to one side. Lighting comes only from real municipal sources, mixed within one frame: sodium street lamps casting warm orange from the left, mercury-vapour lights casting blue-green from the right, white LED office windows in the far background, one red taillight. High contrast, ratio about 8:1, the face one and a half to two stops under the brightest practicals and partly unreadable; the shadows are true black with visible high-ISO chroma noise, not lifted. Dry pavement, no fog, no beams, no rain. Palette sodium amber, mercury blue-green, LED cyan-white, black, with taillight red as the only accent. Mid saturation, high contrast. 2.39:1. No text, no watermark, no lens flare, no volumetric light, no crowd, no unified colour grade.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>用这个镜头，第一个决定是把&quot;走廊&quot;改成塔楼十四层的外挂式敞廊——这一步同时买到地平线、市政光和距离。第二个决定是：犹豫不演成迟疑，演成计算——他停下、看表、算完，才决定不敲。</p>
 <p>节拍：他从画面深处的楼梯口进画，走三米到门前停住 → 看一眼手表 → 蹲下把东西摆上门槛 → 起身、转身、走回那个楼梯口出画 → 镜头留在空敞廊、门、包裹和城市上 8 秒。</p>

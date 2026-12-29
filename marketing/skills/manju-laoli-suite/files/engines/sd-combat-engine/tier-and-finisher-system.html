@@ -54,7 +54,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>档位路由（定档后按档取完整规则库）</strong>：<strong>R1 写实克制</strong> → <code>sd-real-engine</code>（11 份规则库）· <strong>R2 商业高燃（默认）</strong> → 本技能 · <strong>R3 玄幻大招</strong> → <code>sd-xuanhuan-engine</code>（9 份规则库）。冲突时以对应专档为准。</p>
 </blockquote>
 <hr>
-<h2 id="〇-动作强度三档-先定档再套规则">〇、 动作强度三档（先定档再套规则）</h2>
+<h2 id="〇-动作强度三档先定档再套规则">〇、 动作强度三档（先定档再套规则）</h2>
 <blockquote>
 <p>⚠️ <strong>总纲铁律（实测二次翻车后固化）：AI 视频没有&quot;静止表演&quot;能力。</strong> 任何&quot;对峙 2 秒 / 蓄势待发 / 留白 / 悬停 / 站立 / 特写定格&quot;类静止段，模型都渲染成角色呆立几秒、节奏拖沓。<strong>一切情绪与蓄力必须在运动中完成</strong>：边打边蓄、上升途中蓄、后撤中蓄；神态挂载在动作瞬间（甩剑转身时冷笑），不单独成段。唯一允许的&quot;定格&quot;是<strong>命中瞬间 1<del>2 帧微停顿（Hit-Stop，全段严格封顶 <code>≤2 处 × 0.2s</code>，默认禁用 2</del>3s 长升格慢镜）</strong>，其余静止段及无意义摆拍/转手腕过渡一律禁用；特效打戏中<strong>常规交锋能量色与终结大招能量色必须分层隔离</strong>（常规低饱和单色/辅色，大招切高对比主杀招色系，防全屏光效糊成一团）。</p>
 </blockquote>
@@ -97,7 +97,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>定档纪律</strong>：① 未定档不得动笔写打戏；② 一集同一场战斗原则上单档，混档须写明切换点；③ <strong>R3 档切换法术语言</strong>——法宝媒介 + 五行术法 + 术法攻防 + 能量具象化 + 对军清场，<strong>不硬套武侠物理打斗</strong>（完整规则库见 <code>sd-xuanhuan-engine</code>）；④ <strong>R1 档不套用高燃套路</strong>（完整规则库见 <code>sd-real-engine</code>，其 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/r1-combat-core" data-ref-id="资料-49"><code>r1-combat-core.md</code></a> 另载 R1 版完播潜力自检）。</p>
 <hr>
-<h2 id="一-15-秒打戏完播潜力评分-启发式-非平台预测模型">一、 15 秒打戏完播潜力评分（启发式，非平台预测模型）</h2>
+<h2 id="一-15-秒打戏完播潜力评分启发式非平台预测模型">一、 15 秒打戏完播潜力评分（启发式，非平台预测模型）</h2>
 <p>$$\text{完播潜力评分} = 0.20 \times \text{开局吸引力} + 0.30 \times \text{节奏呼吸} + 0.25 \times \text{运镜丰富度} + 0.25 \times \text{情绪拐点}$$</p>
 <blockquote>
 <p>说明：该公式是创作者自检用的<strong>加权启发式评分</strong>，用于衡量&quot;完播潜力&quot;而非真实完播率预测。<strong>R1 档可选择性满足</strong>（R1 专用版见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/r1-combat-core" data-ref-id="资料-49"><code>sd-real-engine/references/r1-combat-core.md</code></a> §二）。</p>
@@ -136,14 +136,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <td><strong>R2/R3 档</strong>：禁止 0.5 秒平缓收尾帧（如收腿落地/发丝飘落/气焰消散）。最后一帧停留在终结技命中、重创失衡、冲击波炸裂、碎石掀飞或倒地嵌墙的最高潮定格。<strong>R1 档</strong>：允许克制收势或悬念收尾。</td>
 </tr>
 </tbody></table>
-<h3 id="开局硬撞新变体-零帧瞬移起手-弹射迎击-吸收">开局硬撞新变体：零帧瞬移起手 ＋ 弹射迎击（吸收）</h3>
+<h3 id="开局硬撞新变体零帧瞬移起手--弹射迎击吸收">开局硬撞新变体：零帧瞬移起手 ＋ 弹射迎击（吸收）</h3>
 <ul>
 <li><strong>攻方零帧瞬移贴脸</strong>：第一帧即瞬移至对手面门前出招（残影/空间撕裂作瞬移痕迹），省略冲刺过程，开局冲击力拉满；</li>
 <li><strong>守方弹射迎击对冲</strong>：守方不是原地挨打——弹射起跳/蹬地迎击，与攻方在空中或近身位对冲碰撞；</li>
 <li>仍守开局铁律：0.5 秒内出现对立招式硬撞 + 命中瞬间微停顿；瞬移必须有视觉痕迹（残影/黑色空间裂隙/空气扭曲），禁无来由跳切。</li>
 </ul>
 <hr>
-<h2 id="二-视觉巅峰五要素-最高触发原则">二、 视觉巅峰五要素（最高触发原则）</h2>
+<h2 id="二-视觉巅峰五要素最高触发原则">二、 视觉巅峰五要素（最高触发原则）</h2>
 <p>$$\text{视觉巅峰} = \text{大幅动作} + \text{快节奏} + \text{全景/中景空间} + \text{特效生长} + \text{三段运镜}$$</p>
 <ul>
 <li>五者必须在同一时间窗口同时爆发。缺任何一条都会导致视觉降级：<ul>
@@ -156,14 +156,14 @@ a{color:var(--accent);text-underline-offset:3px}
 </li>
 </ul>
 <hr>
-<h2 id="三-终结技三幕结构-破局-rightarrow-绽放-rightarrow-余震">三、 终结技三幕结构（破局 $\rightarrow$ 绽放 $\rightarrow$ 余震）</h2>
+<h2 id="三-终结技三幕结构破局-rightarrow-绽放-rightarrow-余震">三、 终结技三幕结构（破局 $\rightarrow$ 绽放 $\rightarrow$ 余震）</h2>
 <p>所有大招与终结技必须按三幕逻辑展开，<strong>禁止一击直接结束</strong>：</p>
 <pre><code>┌─────────────────────────┐       ┌─────────────────────────┐       ┌─────────────────────────┐
 │   第一幕 · 破局 (Break)  │ ───&gt;  │   第二幕 · 绽放 (Burst)  │ ───&gt;  │   第三幕 · 余震 (Shock)  │
 │ 打破攻防平衡, 制造绝对破绽│       │ 大招全力输出, 视觉巅峰  │       │ 冲击扩散, 骨肉形变与地裂 │
 └─────────────────────────┘       └─────────────────────────┘       └─────────────────────────┘
 </code></pre>
-<h3 id="1-第一幕-破局-打破当前攻防平衡-0-51-0s">1. 第一幕 · 破局（打破当前攻防平衡，0.5~1.0s）</h3>
+<h3 id="1-第一幕--破局打破当前攻防平衡0510s">1. 第一幕 · 破局（打破当前攻防平衡，0.5~1.0s）</h3>
 <ul>
 <li><strong>化劲/借力破防</strong>：掌心一搭引开对方格挡，防线瞬间向两侧崩开；</li>
 <li><strong>重击破格</strong>：全力一击砸在双臂上，硬生生弹开防御架子；</li>
@@ -171,7 +171,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>入身/走圈绕背</strong>：踏入攻击线内侧绕至死角，正面防守全部失效；</li>
 <li><strong>时空截击</strong>：在对方出招启动瞬间以更快速度截断其前臂，迫使其防御崩溃。</li>
 </ul>
-<h3 id="2-第二幕-绽放-大招全力输出-1-52-5s">2. 第二幕 · 绽放（大招全力输出，1.5~2.5s）</h3>
+<h3 id="2-第二幕--绽放大招全力输出1525s">2. 第二幕 · 绽放（大招全力输出，1.5~2.5s）</h3>
 <ul>
 <li><strong>凌空下劈 / 踏空暴扣</strong>：腾空至最高点，腿/武器如重斧自上而下全力劈落，重力加持；</li>
 <li><strong>贯穿式寸劲直击</strong>：半步崩拳/穿心订桥/寸劲标指，劲力聚于一点直贯心口，空气被击穿形成音爆气穴；</li>
@@ -184,7 +184,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 </li>
 </ul>
-<h3 id="3-第三幕-余震-终结技后的物理与环境反馈-1-01-5s">3. 第三幕 · 余震（终结技后的物理与环境反馈，1.0~1.5s）</h3>
+<h3 id="3-第三幕--余震终结技后的物理与环境反馈1015s">3. 第三幕 · 余震（终结技后的物理与环境反馈，1.0~1.5s）</h3>
 <ul>
 <li><strong>地面碎裂与塌陷</strong>：命中点地面呈蛛网状放射性龟裂，碎石受气浪掀起滞空；</li>
 <li><strong>环形冲击波扩散</strong>：以命中接触点为圆心，高压气浪呈环形向外狂暴震荡，掀起尘帘；</li>
@@ -196,7 +196,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>R1 写实版三幕</strong>（独有口径，勿与本节混用）见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/impact-physics" data-ref-id="资料-45"><code>sd-real-engine/references/impact-physics.md</code></a> §四。</p>
 </blockquote>
 <hr>
-<h2 id="四-大招运镜-11-大经典模式库-模式-a-k">四、 大招运镜 11 大经典模式库（模式 A ~ K）</h2>
+<h2 id="四-大招运镜-11-大经典模式库模式-a--k">四、 大招运镜 11 大经典模式库（模式 A ~ K）</h2>
 <table>
 <thead>
 <tr>
@@ -277,7 +277,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>R3 玄幻档的运镜另见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/camera-specs-15modes" data-ref-id="资料-77"><code>sd-xuanhuan-engine/references/camera-specs-15modes.md</code></a>（15 模式）；本表为<strong>通用 11 模式</strong>，两表并存、按档取用。</p>
 </blockquote>
 <hr>
-<h2 id="五-特效生长三段论-时间维度">五、 特效生长三段论（时间维度）</h2>
+<h2 id="五-特效生长三段论时间维度">五、 特效生长三段论（时间维度）</h2>
 <p>大招特效绝不能&quot;啪&quot;地直接满屏，必须呈现由内而外的生长过程：</p>
 <ol>
 <li><strong>萌芽期（0.3~0.5s，攻击启动）</strong>：出招点（指尖/拳面/刀格）泛起微弱但清晰的高亮星芒或气旋，预告大招来临，拉满观众期待；</li>
@@ -296,11 +296,11 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>原理</strong>：没有高速铺垫的定格是无聊停顿；只有在前段高速机枪对攻后，画面突然插入 0.3 秒极慢镜头（汗珠滞空、眼神精光一闪、发丝悬停、小腹抱气），速度差瞬间形成&quot;情绪弹簧&quot;，将观众心理预期直接弹射进最终的绝杀大招中！</li>
 </ul>
 <hr>
-<h2 id="〇-补-t1-t5-五阶战力破坏标尺与六维动作运镜放大体系-纯骨架规则">〇·补、T1–T5 五阶战力破坏标尺与六维动作运镜放大体系（纯骨架规则）</h2>
+<h2 id="〇补t1t5-五阶战力破坏标尺与六维动作运镜放大体系纯骨架规则">〇·补、T1–T5 五阶战力破坏标尺与六维动作运镜放大体系（纯骨架规则）</h2>
 <blockquote>
 <p><strong>核心原则</strong>：按剧本角色当前境界严格落档，<strong>严禁低阶武者/练气期越级开山裂海，也严禁巅峰决战写成原地站桩对波</strong>。</p>
 </blockquote>
-<h3 id="1-t1-t5-五阶战力破坏标尺-r1-r2-r3-引擎路由总表">1. T1–T5 五阶战力破坏标尺 ↔ R1/R2/R3 引擎路由总表</h3>
+<h3 id="1-t1t5-五阶战力破坏标尺--r1r2r3-引擎路由总表">1. T1–T5 五阶战力破坏标尺 ↔ R1/R2/R3 引擎路由总表</h3>
 <table>
 <thead>
 <tr>

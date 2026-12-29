@@ -106,7 +106,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>把 <code>shot-manifest.json</code> 传给 <code>ffmpeg-skill</code> 执行母版滤镜、响度均衡（<code>-16 LUFS</code>）、J/L cut 混音或双画幅封装；</li>
 <li>最后用 <code>python3 scripts/check_export.py --layout ... --require-audio --srt ... --scene-list ... --edit-timeline ...</code> 完成发布前技术门禁。</li>
 </ol>
-<h2 id="统一-shot-manifest-json-契约-schemaversion-1-0">统一 <code>shot-manifest.json</code> 契约（<code>schema_version: "1.0"</code>）</h2>
+<h2 id="统一-shot-manifestjson-契约schema_version-10">统一 <code>shot-manifest.json</code> 契约（<code>schema_version: "1.0"</code>）</h2>
 <p><code>shot-manifest.json</code> 是 Dramake 向 MCP 服务、本地渲染器、NLE（剪映 / OpenCut / DaVinci / Premiere）传递机器可读生产状态的单一交换文件，不包含任何密钥、临时签名链接或私有凭据。</p>
 <h3 id="核心顶层字段">核心顶层字段</h3>
 <table>
@@ -178,7 +178,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>导出文件路径（粗剪 MP4、HTML 分镜板、EDL、剪映草稿、中英文 SRT）</td>
 </tr>
 </tbody></table>
-<h3 id="示例-shot-manifest-json">示例 <code>shot-manifest.json</code></h3>
+<h3 id="示例-shot-manifestjson">示例 <code>shot-manifest.json</code></h3>
 <pre><code class="language-json">{
   &quot;schema_version&quot;: &quot;1.0&quot;,
   &quot;project_id&quot;: &quot;last-letter-ep01&quot;,

@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -653,14 +654,14 @@ walking through a rain-soaked city street at dusk, neon reflections on the wet p
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>References carry a character or location straight in</strong>: up to 3 reference images — photos, generated images, 3D renders or selfies — place a subject into a new scene without re-describing what it looks like.</li>
 <li><strong>Works without references too</strong>: references are optional, not required — that&#39;s the difference from its beefed-up sibling Gen-4 Image Turbo, which needs at least one. Plain Gen-4 Image generates from text alone.</li>
 <li><strong>The same reference set holds up across a series</strong>: once a character or location is locked in, you can change the action, camera angle or background and the identity from those references stays put.</li>
 <li><strong>Available through the API</strong>: since May 2025 it&#39;s not just a web-app feature — products and tools can call it directly.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Virtual try-on: place the same garment or accessory on different people or in different scenes.</li>
 <li>Batch product shots: one product across different backgrounds and angles without warping the product itself.</li>

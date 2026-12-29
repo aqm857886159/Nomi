@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,9 +663,9 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#先读这一条-按所选视频模型分流-哪些进-prompt-哪些留后期">先读这一条：按所选视频模型分流（哪些进 prompt，哪些留后期）</a></li><li><a href="#角色声音标签">角色声音标签</a></li><li><a href="#环境音层次设计">环境音层次设计</a></li><li><a href="#场景声音签名">场景声音签名</a></li><li><a href="#听觉记号-sound-motif-leitmotif">听觉记号（Sound Motif / Leitmotif）</a></li><li><a href="#配乐-bgm-情绪">配乐（BGM）情绪</a></li><li><a href="#声画同步">声画同步</a></li><li><a href="#后期配音描述-nomi-时间轴音频轨用-无原生音轨模型不写进生成提示词">后期配音描述（Nomi 时间轴音频轨用；无原生音轨模型不写进生成提示词）</a></li><li><a href="#一句话收束">一句话收束</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#先读这一条按所选视频模型分流哪些进-prompt哪些留后期">先读这一条：按所选视频模型分流（哪些进 prompt，哪些留后期）</a></li><li><a href="#角色声音标签">角色声音标签</a></li><li><a href="#环境音层次设计">环境音层次设计</a></li><li><a href="#场景声音签名">场景声音签名</a></li><li><a href="#听觉记号sound-motif--leitmotif">听觉记号（Sound Motif / Leitmotif）</a></li><li><a href="#配乐bgm情绪">配乐（BGM）情绪</a></li><li><a href="#声画同步">声画同步</a></li><li><a href="#后期配音描述nomi-时间轴音频轨用无原生音轨模型不写进生成提示词">后期配音描述（Nomi 时间轴音频轨用；无原生音轨模型不写进生成提示词）</a></li><li><a href="#一句话收束">一句话收束</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><h2 id="先读这一条-按所选视频模型分流-哪些进-prompt-哪些留后期">先读这一条：按所选视频模型分流（哪些进 prompt，哪些留后期）</h2>
+      <article class="prose" lang="zh-CN"><h2 id="先读这一条按所选视频模型分流哪些进-prompt哪些留后期">先读这一条：按所选视频模型分流（哪些进 prompt，哪些留后期）</h2>
 <p>不要一刀切禁止或一刀切硬塞音频词，先看当前镜所选模型的能力（以 <code>list_models</code> 返回为准）：</p>
 <ul>
 <li><strong>无原生音轨的视频模型与静帧/首帧图片模型</strong>：<code>prompt</code> <strong>不写</strong>音频、台词、音效或配乐——模型没有音轨，写进去要么被忽略、要么污染画面，声音设计全部留给 Nomi 时间轴后期音频轨。</li>
@@ -760,7 +761,7 @@ body.mp-lock { overflow: hidden; }
 <td>独处的安全感·极简</td>
 </tr>
 </tbody></table>
-<h2 id="听觉记号-sound-motif-leitmotif">听觉记号（Sound Motif / Leitmotif）</h2>
+<h2 id="听觉记号sound-motif--leitmotif">听觉记号（Sound Motif / Leitmotif）</h2>
 <p>一个反复出现的声音元素，每次出现承载不同含义——和视觉母题（反复出现的物件）是同一逻辑。</p>
 <p><strong>设计原则</strong>：</p>
 <ul>
@@ -775,7 +776,7 @@ body.mp-lock { overflow: hidden; }
 <li>某段循环水声：初到 = 陌生不适；适应期 = 平静背景；危机期 = 戛然而止。</li>
 </ul>
 <p><strong>硬规则</strong>：听觉记号限定在<strong>声效层</strong>（环境声/机械声/自然声/角色签名声），<strong>不包括音乐旋律</strong>——旋律属于后期配乐工序。</p>
-<h2 id="配乐-bgm-情绪">配乐（BGM）情绪</h2>
+<h2 id="配乐bgm情绪">配乐（BGM）情绪</h2>
 <p>BGM 是后期独立工序，<strong>不在任何视频生成环节</strong>。规划时只需给出情绪曲线（哪段紧张、哪段舒缓、哪段留白），到 Nomi 时间轴后期按曲线选配或整段留白：</p>
 <table>
 <thead>
@@ -813,7 +814,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>反向同步（Counter Sync）</strong> — 声音与画面情绪相反（画面暴力但声音安静，或画面安静但声音紧张）。制造不安、讽刺、超现实感——极强的叙事工具，慎用。</li>
 </ul>
 <p><strong>沉默的使用</strong>：突然的寂静比任何声音都更有力量。用在震惊、顿悟、死亡、时间凝固。原则：寂静之前必须有声音（有对比才有效果），持续一般不超过 2-3 秒。</p>
-<h2 id="后期配音描述-nomi-时间轴音频轨用-无原生音轨模型不写进生成提示词">后期配音描述（Nomi 时间轴音频轨用；无原生音轨模型不写进生成提示词）</h2>
+<h2 id="后期配音描述nomi-时间轴音频轨用无原生音轨模型不写进生成提示词">后期配音描述（Nomi 时间轴音频轨用；无原生音轨模型不写进生成提示词）</h2>
 <p>进了 Nomi 时间轴后，按三层给每段画面写配音说明：</p>
 <pre><code>底层：[场景声音签名的底层描述]
 环境：[中层间歇声音]

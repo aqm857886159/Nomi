@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,12 +663,12 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-有机结构论">一、有机结构论</a></li><li><a href="#二-对手网络设计">二、对手网络设计</a></li><li><a href="#三-二十二步结构-精简版">三、二十二步结构（精简版）</a></li><li><a href="#四-场景编织">四、场景编织</a></li><li><a href="#五-道德论证">五、道德论证</a></li><li><a href="#六-双轨节奏系统">六、双轨节奏系统</a></li><li><a href="#七-钩子编排">七、钩子编排</a></li><li><a href="#何时用这套方法">何时用这套方法</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一有机结构论">一、有机结构论</a></li><li><a href="#二对手网络设计">二、对手网络设计</a></li><li><a href="#三二十二步结构精简版">三、二十二步结构（精简版）</a></li><li><a href="#四场景编织">四、场景编织</a></li><li><a href="#五道德论证">五、道德论证</a></li><li><a href="#六双轨节奏系统">六、双轨节奏系统</a></li><li><a href="#七钩子编排">七、钩子编排</a></li><li><a href="#何时用这套方法">何时用这套方法</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>以 John Truby（《故事的解剖》The Anatomy of Story）为核心方法论蓝本，供 Nomi 创作 AI 在创作区帮用户写故事、写剧本时搭骨架用。</p>
 <p><strong>核心理念：</strong> 结构不是外部框架套在故事上，而是从角色的弱点和需求中<strong>有机生长</strong>出来。好的结构是因果链条，不是时间线上的节拍。写「因为 A 所以 B」的因果，不写「第几分钟该发生什么」。</p>
 <hr>
-<h2 id="一-有机结构论">一、有机结构论</h2>
+<h2 id="一有机结构论">一、有机结构论</h2>
 <h3 id="truby-的反模板立场">Truby 的反模板立场</h3>
 <p>Truby 明确反对把三幕结构当作模板填充。他的方法是让结构从角色内部长出来：</p>
 <pre><code>故事结构 = 角色弱点 → 产生欲望 → 遭遇对手 → 制定计划 → 计划破碎 → 战斗 → 自我揭示 → 新平衡
@@ -719,7 +720,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-对手网络设计">二、对手网络设计</h2>
+<h2 id="二对手网络设计">二、对手网络设计</h2>
 <p>Truby 最独特的贡献：不是一个反派，而是一个<strong>对手网络</strong>。每个对手从不同角度逼主角面对自己的某一面弱点。</p>
 <h3 id="对手分类">对手分类</h3>
 <table>
@@ -767,7 +768,7 @@ body.mp-lock { overflow: hidden; }
 网络检查：每个对手是否迫使主角面对自己的弱点？
 </code></pre>
 <hr>
-<h2 id="三-二十二步结构-精简版">三、二十二步结构（精简版）</h2>
+<h2 id="三二十二步结构精简版">三、二十二步结构（精简版）</h2>
 <p>Truby 的 22 步比三幕结构精细，把有机因果链拆成可落地的关键节点。以下是核心步骤：</p>
 <pre><code>1. Ghost/创伤 — 角色过去的创伤决定了他的弱点
 2. 弱点与需求 — 心理弱点（自伤）+ 道德弱点（伤人）
@@ -825,7 +826,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <hr>
-<h2 id="四-场景编织">四、场景编织</h2>
+<h2 id="四场景编织">四、场景编织</h2>
 <p>Truby 的&quot;轨道&quot;（track）系统：多条线索交织并行，各自有自己的推进节奏。适合长篇/多集/多线剧本铺全局线。</p>
 <h3 id="轨道规划模板">轨道规划模板</h3>
 <pre><code>全局轨道编织
@@ -846,7 +847,7 @@ body.mp-lock { overflow: hidden; }
 ● = 重要推进  ○ = 轻触/铺垫  空 = 不出现（不超过2段）
 </code></pre>
 <hr>
-<h2 id="五-道德论证">五、道德论证</h2>
+<h2 id="五道德论证">五、道德论证</h2>
 <p><strong>Truby 的独特要求：</strong> 每个故事都是一个道德论证。不同角色代表对同一道德问题的不同回答，故事展示每种回答的代价。</p>
 <pre><code>道德论证设计
 ════════════
@@ -862,7 +863,7 @@ body.mp-lock { overflow: hidden; }
 故事的论证方式：不是给出答案，是展示每个回答的代价。
 </code></pre>
 <hr>
-<h2 id="六-双轨节奏系统">六、双轨节奏系统</h2>
+<h2 id="六双轨节奏系统">六、双轨节奏系统</h2>
 <p>节奏不是一条线——它有两条平行运行的轨道，两者可以同步也可以错位。<strong>错位本身是强大的叙事工具。</strong></p>
 <h3 id="外部情节节奏">外部情节节奏</h3>
 <p>事件的密度和强度——场景中发生了多少事、冲突有多激烈、信息量有多大。</p>
@@ -878,7 +879,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>中</strong>：日常关系互动、轻度紧张</li>
 <li><strong>轻</strong>：调侃、闲聊、小幽默、安静的陪伴</li>
 </ul>
-<h3 id="节奏错位-高级技法">节奏错位（高级技法）</h3>
+<h3 id="节奏错位高级技法">节奏错位（高级技法）</h3>
 <p>最强大的场景往往是两条轨道错位的时刻：</p>
 <table>
 <thead>
@@ -916,7 +917,7 @@ body.mp-lock { overflow: hidden; }
 <li>任何一条线单调上升无回落 → 没有呼吸感</li>
 <li>连续 3 场以上同一节奏状态 → 必须调整</li>
 </ul>
-<h3 id="节奏图谱-双轨版">节奏图谱（双轨版）</h3>
+<h3 id="节奏图谱双轨版">节奏图谱（双轨版）</h3>
 <pre><code>第{N}段节奏图谱
 ════════════════
 
@@ -932,7 +933,7 @@ S07   │  紧  │  重  │ ⚡🪝转折    │ 新平衡 + 结尾钩
 </code></pre>
 <p><strong>每段至少包含一个错位段落</strong>（情节松+情感重 或 情节紧+情感轻），这是最有味道的时刻。</p>
 <hr>
-<h2 id="七-钩子编排">七、钩子编排</h2>
+<h2 id="七钩子编排">七、钩子编排</h2>
 <p>钩子把观众留在故事里——每个段落收尾要留一个让人想继续的引子。</p>
 <p><strong>五种钩子类型：</strong> 信息钩、选择钩、反转钩、时间钩、关系钩。</p>
 <ul>

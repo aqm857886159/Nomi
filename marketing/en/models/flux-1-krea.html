@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -641,14 +642,14 @@ The overall feel is a candid snapshot, not a carefully staged studio photo.</pre
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Built to fight the &quot;AI look&quot;</strong>: Black Forest Labs calls it an &quot;opinionated&quot; model, deliberately avoiding the blown-out highlights and plastic-looking skin common in AI images.</li>
 <li><strong>Co-tuned with Krea&#39;s aesthetic sense</strong>: Krea&#39;s experience with realism and visual diversity fed directly into training — this is a joint release, not a BFL-only model.</li>
 <li><strong>Matches the flagship on human preference</strong>: Black Forest Labs&#39; own data shows this open model performing on par with its closed flagship, FLUX.1 [pro], in human preference testing.</li>
 <li><strong>Drop-in compatible with the FLUX.1 [dev] ecosystem</strong>: a 12B-parameter, guidance-distilled model that works with existing FLUX.1 [dev] tooling and LoRAs.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Portraits and scenes that need to look like a real photo, not an obviously AI-generated one.</li>
 <li>Teams already on the FLUX.1 [dev] ecosystem (LoRAs, ComfyUI workflows) who want a more photorealistic base model.</li>

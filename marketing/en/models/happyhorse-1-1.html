@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -700,13 +701,13 @@ Slow push-in, cinematic, warm tones, a city rooftop at dusk, wind catching his c
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>One model auto-routes between three modes</strong>: send a first-frame image and you get image-to-video, send 1–9 reference images and you get character reference, send neither and it&#39;s plain text-to-video — no mode switch needed.</li>
 <li><strong>No special syntax required in prompts</strong>: the API docs state prompts can&#39;t contain special tokens, unlike some models that need @1/@2-style numbering to point at reference images.</li>
 <li><strong>Drops the standalone &quot;edit&quot; mode from 1.0</strong>: version 1.0 had a separate video-editing mode for modifying existing footage; 1.1 currently keeps just the three generation modes — text, image, and character reference.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Workflows where you&#39;d rather drop in assets and let the model figure out the mode than pick one yourself.</li>
 <li>Character-reference work, with up to 9 reference images per task.</li>

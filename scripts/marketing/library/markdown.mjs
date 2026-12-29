@@ -4,11 +4,12 @@
 import { Marked } from 'marked'
 import { escapeText } from '../shell.mjs'
 
+// 锚点照 GitHub 的规矩起名：资料原文里的 `#标题` 链接就是按它写的，换一种起法就点不到。
 const slugify = (text) => text
   .toLowerCase()
-  .replace(/[`*_~[\]()]/g, '')
-  .replace(/[^\p{L}\p{N}]+/gu, '-')
-  .replace(/^-+|-+$/g, '')
+  .replace(/&[a-z0-9#]+;|[^\p{L}\p{N}\p{M}_\- ]/gu, '')
+  .trim()
+  .replace(/ /g, '-')
 
 /** 渲染一段 Markdown；返回 HTML 与二级标题目录。`idPrefix` 防止同页两段正文的锚点撞车。 */
 export function renderMarkdown(markdown, { idPrefix = '', resolveLink = null, resolveCode = null } = {}) {
@@ -27,7 +28,7 @@ export function renderMarkdown(markdown, { idPrefix = '', resolveLink = null, re
         const base = `${idPrefix}${slugify(plain) || 'section'}`
         const count = used.get(base) ?? 0
         used.set(base, count + 1)
-        const id = count ? `${base}-${count + 1}` : base
+        const id = count ? `${base}-${count}` : base
         if (depth === 2) toc.push({ id, text: plain })
         return `<h${depth} id="${id}">${inner}</h${depth}>\n`
       },

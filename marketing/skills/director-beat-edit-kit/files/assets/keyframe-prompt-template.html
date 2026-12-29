@@ -130,7 +130,7 @@ order is not cosmetic.</p>
 <td>A boilerplate wall carried over from a different shot</td>
 </tr>
 </tbody></table>
-<h2 id="working-with-the-book-39-s-invariant-strings">Working with the book&#39;s invariant strings</h2>
+<h2 id="working-with-the-books-invariant-strings">Working with the book&#39;s invariant strings</h2>
 <p>The director&#39;s book publishes four strings. Three of them — <code>ID_COURIER</code>, <code>LOCK_LANDING</code>,
 <code>LIGHT_INVARIANT</code> — fill slots 3, 6 and 7 verbatim. Copy them; do not improve them. One re-worded
 adjective is a different person, a different room, or a different lamp. <code>NEG_BASE</code> fills the
@@ -177,7 +177,7 @@ proves identity. The scene needs a second anchor that is not on the actor at all
 shots do not hold his face. The book bans rendered numerals, so the door number cannot be it: use
 the <strong>chip in the door&#39;s lower-left corner</strong> and the <strong>unbroken warm line under the door</strong>. Both
 survive at every shot size in this scene, and either one missing is provable drift.</p>
-<h2 id="template-first-frame">Template — first frame</h2>
+<h2 id="template--first-frame">Template — first frame</h2>
 <pre><code class="language-text">[PROJ_SCnn_SHnn kf-first]. [Size, angle, camera height, ##mm].
 [ID string verbatim]. [Static pose: limbs, hand shape, distances in cm], eyes on [target].
 [Prop and its state]. [LOCK string verbatim]; [which setup within it, and where the key planes
@@ -220,7 +220,7 @@ person, and &quot;the door never opens&quot; is a motion constraint that means n
 era class was pruned to the three instances that could actually appear at this size. Two of the
 frame&#39;s own risks took the space. Where the model exposes a negative field, put all six <code>NEG_BASE</code>
 classes in it and keep only those two frame-specific lines inline.</p>
-<h2 id="template-last-frame">Template — last frame</h2>
+<h2 id="template--last-frame">Template — last frame</h2>
 <p>The last frame is the first frame plus one completed change. Reuse slots 2, 3, 5, 6, 7, 9 word
 for word; edit only slot 4 and, if the body moved, slot 8. Derive it from the approved first
 frame rather than generating it fresh — see image-model-adapters §6.</p>
@@ -263,7 +263,7 @@ practice: slot 4 becomes <em>crouched on his heels, the envelope pinched flat be
 first fingers of both hands, its leading edge touching the 4cm gap, no part of it yet through</em>, and
 the closing line becomes <em>the warm line under the door broken by the envelope</em>. Slots 2, 3, 5, 6,
 7, 9 are copied, not retyped.</p>
-<h2 id="template-storyboard-panel">Template — storyboard panel</h2>
+<h2 id="template--storyboard-panel">Template — storyboard panel</h2>
 <p>A panel is not a pose. It must carry one of five jobs — a motion about to begin, a motion just
 completed, a reveal, a power relation, or a story clue — and if it carries none of them, delete the
 shot row rather than draw the panel. The jobs, and the physical devices that make a still imply
@@ -282,7 +282,7 @@ high camera-left throws a hard rail shadow across the tile toward camera. The do
 right quarter; two-thirds of the frame is empty tile and plaster. Loose graphite storyboard line
 drawing, grey wash for shadow, no color. 16:9. No text, no arrows, no panel border, no figure.
 </code></pre>
-<h2 id="template-character-sheet">Template — character sheet</h2>
+<h2 id="template--character-sheet">Template — character sheet</h2>
 <p>Generate once, before any shot keyframe. Everything downstream inherits from it. If the model
 drifts between panels on one canvas, generate views separately and compose the sheet yourself —
 image-model-adapters §4.</p>
@@ -311,7 +311,7 @@ no labels, no watermark, no extra people, no wristwatch, no rubber soles.
 </code></pre>
 <p>Crop the three-quarter head as the reference for MCU and CU; use the full body for wides — a head
 crop makes the model guess the build, and this character is specifically thin.</p>
-<h2 id="template-location-plate">Template — location plate</h2>
+<h2 id="template--location-plate">Template — location plate</h2>
 <p>An empty plate with no actor. It fixes architecture, lamp position, and tile direction so every
 shot in the location inherits the same room instead of re-inventing it.</p>
 <pre><code class="language-text">[PROJ_LOC-slug_vNN plate-wide]. No people. [Size, camera height, angle, ##mm].

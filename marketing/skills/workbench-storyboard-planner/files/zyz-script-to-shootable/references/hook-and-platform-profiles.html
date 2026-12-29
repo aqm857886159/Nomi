@@ -152,7 +152,7 @@ target_window:
 field_provenance:
 </code></pre>
 <p>不要只写“钩子：女主身份反转”。必须绑定承诺和兑现的 Beat、Shot 与证据。</p>
-<h3 id="viewerquestion">viewer_question</h3>
+<h3 id="viewer_question">viewer_question</h3>
 <p>把问题写成观众可理解、后续可回答的具体问题：</p>
 <pre><code class="language-text">好：录音笔里是谁的声音？
 好：合同上的授权日期为什么晚于签署日期？
@@ -173,7 +173,7 @@ field_provenance:
 <li>行动机会。</li>
 </ul>
 <p>不要只写“后果严重”。</p>
-<h3 id="visibleoraudibleevidence">visible_or_audible_evidence</h3>
+<h3 id="visible_or_audible_evidence">visible_or_audible_evidence</h3>
 <p>记录摄像机或麦克风能捕捉的证据：</p>
 <pre><code class="language-text">手机屏幕倒计时从 00:05 跳到 00:04。
 门把手从外侧缓慢压下。
@@ -182,7 +182,7 @@ field_provenance:
 <p>不要记录作者解释：</p>
 <pre><code class="language-text">她意识到危险正在逼近。
 </code></pre>
-<h2 id="承诺-延期与兑现">承诺、延期与兑现</h2>
+<h2 id="承诺延期与兑现">承诺、延期与兑现</h2>
 <h3 id="承诺">承诺</h3>
 <p>承诺必须发生在 <code>promise_beat_ids</code> 和 <code>promise_shot_ids</code> 中，并在目标平台窗口内可读。</p>
 <p>承诺可以是：</p>
@@ -243,7 +243,7 @@ perspective_shifted
 <p>且有明确授权。</p>
 <p>否则标记 <code>blocked</code>。</p>
 <h2 id="钩子类型">钩子类型</h2>
-<h3 id="结果前置-resultfirst">结果前置 <code>result_first</code></h3>
+<h3 id="结果前置-result_first">结果前置 <code>result_first</code></h3>
 <p>先显示已有结果，再回到因果过程。</p>
 <p>适合：</p>
 <ul>
@@ -253,7 +253,7 @@ perspective_shifted
 <li>关键道具已经损坏。</li>
 </ul>
 <p>检查：原稿必须真的包含该结果；回切过程不得改变时间线。</p>
-<h3 id="视觉异常-visualanomaly">视觉异常 <code>visual_anomaly</code></h3>
+<h3 id="视觉异常-visual_anomaly">视觉异常 <code>visual_anomaly</code></h3>
 <p>让正常环境中出现具体异常：</p>
 <ul>
 <li>已锁门的门把手转动。</li>
@@ -261,19 +261,19 @@ perspective_shifted
 <li>空房间的打印机吐出新文件。</li>
 </ul>
 <p>异常必须在后续解释或合法延期。</p>
-<h3 id="身份反差-identitycontrast">身份反差 <code>identity_contrast</code></h3>
+<h3 id="身份反差-identity_contrast">身份反差 <code>identity_contrast</code></h3>
 <p>让人物当前待遇与可验证身份信息发生冲突。</p>
 <p>不要仅靠昂贵服装暗示身份；使用证件、授权、他人行为或系统信息。</p>
 <h3 id="迫近时限-deadline">迫近时限 <code>deadline</code></h3>
 <p>使用真实存在的倒计时、截止动作或即将失效的机会。</p>
 <p>时限必须影响行动，不要添加无因倒计时。</p>
-<h3 id="公开冲突-publicconflict">公开冲突 <code>public_conflict</code></h3>
+<h3 id="公开冲突-public_conflict">公开冲突 <code>public_conflict</code></h3>
 <p>在他人面前发生可见选择、拒绝、指控、驱逐或夺权。</p>
 <p>不要为了开场刺激擅自增加耳光或暴力。</p>
-<h3 id="逼近危险-approachingdanger">逼近危险 <code>approaching_danger</code></h3>
+<h3 id="逼近危险-approaching_danger">逼近危险 <code>approaching_danger</code></h3>
 <p>让观众先看到人物尚未处理的具体危险。</p>
 <p>危险来源必须属于故事世界，并受安全与合规规则约束。</p>
-<h3 id="规则破坏-rulebreak">规则破坏 <code>rule_break</code></h3>
+<h3 id="规则破坏-rule_break">规则破坏 <code>rule_break</code></h3>
 <p>先建立规则，再显示规则被违反：</p>
 <ul>
 <li>已注销账号重新登录。</li>
@@ -281,10 +281,10 @@ perspective_shifted
 <li>宣布死亡的人发来通话。</li>
 </ul>
 <p>若规则未建立，观众无法判断异常。</p>
-<h3 id="关键证据-criticalevidence">关键证据 <code>critical_evidence</code></h3>
+<h3 id="关键证据-critical_evidence">关键证据 <code>critical_evidence</code></h3>
 <p>展示能够改变局势的录音、合同、监控、转账、物证或消息。</p>
 <p>保证内容在平台安全区内可读，并有足够停留时间。</p>
-<h3 id="未完成行动-unfinishedaction">未完成行动 <code>unfinished_action</code></h3>
+<h3 id="未完成行动-unfinished_action">未完成行动 <code>unfinished_action</code></h3>
 <p>在动作结果出现前切断：</p>
 <ul>
 <li>门即将打开。</li>
@@ -292,7 +292,7 @@ perspective_shifted
 <li>手即将按下删除键。</li>
 </ul>
 <p>下一段必须继续该行动或明确解释中断原因。</p>
-<h3 id="戏剧性反讽-dramaticirony">戏剧性反讽 <code>dramatic_irony</code></h3>
+<h3 id="戏剧性反讽-dramatic_irony">戏剧性反讽 <code>dramatic_irony</code></h3>
 <p>观众知道人物尚不知道的信息。</p>
 <p>严格维护知识状态；不要让人物无依据突然作出正确判断。</p>
 <h2 id="钩子设计流程">钩子设计流程</h2>
@@ -544,7 +544,7 @@ subtitle_conflict_allowed:
 <p>允许问题分层延期，但每个阶段必须新增证据或收紧可能性。不得无限堆谜。</p>
 <h3 id="喜剧段子">喜剧段子</h3>
 <p>钩子通常建立规则、误解或视觉预期；兑现通过反转、重复升级或具体动作完成。笑点后保留可读反应，不要用解释台词复述笑点。</p>
-<h2 id="首屏-前段与段尾">首屏、前段与段尾</h2>
+<h2 id="首屏前段与段尾">首屏、前段与段尾</h2>
 <h3 id="首屏">首屏</h3>
 <p>首屏必须能够快速回答至少两项：</p>
 <ul>
@@ -607,14 +607,14 @@ Hook Contract 记录“门外是谁”；第三个 Beat 显示来人手里拿着
 好：
 倒计时对应文件撤回窗口；归零时上传按钮变灰，人物失去撤回机会。
 </code></pre>
-<h3 id="延期-2">延期</h3>
+<h3 id="延期-1">延期</h3>
 <pre><code class="language-text">坏：
 连续三场无关争吵，仍不回答录音内容。
 
 好：
 第一次延期增加录音文件损坏；第二次延期找到云端备份；兑现时播放出具体合同编号。
 </code></pre>
-<h3 id="竖屏安全区-2">竖屏安全区</h3>
+<h3 id="竖屏安全区-1">竖屏安全区</h3>
 <pre><code class="language-text">坏：
 手机屏幕放在右侧互动按钮下方，发送时间被遮住。
 
@@ -627,14 +627,14 @@ Hook Contract 记录“门外是谁”；第三个 Beat 显示来人手里拿着
 好：
 重新调度为前后景双人关系镜头，并补关键人物单人反应。
 </code></pre>
-<h3 id="首屏-2">首屏</h3>
+<h3 id="首屏-1">首屏</h3>
 <pre><code class="language-text">坏：
 黑屏旁白：“她的人生从今天改变。”
 
 好：
 门禁屏显示“权限已撤销”，她的工牌贴上读卡器后亮红灯。
 </code></pre>
-<h3 id="段尾-2">段尾</h3>
+<h3 id="段尾-1">段尾</h3>
 <pre><code class="language-text">坏：
 人物正常说完一句话，突然加重低音并黑屏。
 

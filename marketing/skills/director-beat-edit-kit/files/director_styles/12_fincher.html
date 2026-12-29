@@ -47,13 +47,13 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>大卫·芬奇导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-26" data-ref-lang="zh-CN" data-ref-title="大卫·芬奇导演风格 Skill"><p>Load this file when the user names Fincher, or asks for procedural investigation, surveillance framing, teal-amber cold control, restrained dread direction.</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>用长焦把人从背景里切下来，再从他不知道的位置上看着他。</p>
 <p>Cut the subject out with a long lens, then watch from a position they do not know about.</p>
 <h2 id="适用场景">适用场景</h2>
 <p>犯罪悬疑与连环案、调查与程序叙事、技术行业与媒体操纵、心理冷酷的家庭暴力、职业流程剧、阴冷都市夜景。特别适合&quot;信息不对称&quot;驱动的段落：谁知道什么、何时知道、怎么被揭穿。</p>
 <p>不适合：需要观众与人物共情到失控的段落、手持纪实、温暖家庭剧、任何靠镜头晃动制造紧张的内容。</p>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是库布里克：同样冷、同样几何、同样控制。库布里克用 18–25mm 广角＋单点透视，把人物压进建筑，走廊本身是第二主角；这里用 85–135mm 长焦把人物从背景里抠出来变成样本，背景被压扁成失焦色块，建筑退化为环境噪音。</li>
 <li>不是维伦纽瓦：同样低饱和。维伦纽瓦一个段落只有一个主导色相并用雾做纵深梯度；这里同时保住青绿阴影与琥珀实用光两级，空气必须干净——没有雾、没有丁达尔光柱、没有灰尘。</li>
@@ -111,7 +111,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>加害者具有日常感——恐怖来自&quot;看上去像普通人&quot;，因此造型必须平庸、不加设计。</li>
 <li>台词交付速度偏快且信息密度高，但情绪幅度小。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: fincher
 lens_kit_mm: [35, 85, 135]   # 85/135 为主力，长焦压缩把人物从背景抠出；35 只用于一次性交代几何
 camera:
@@ -161,7 +161,7 @@ negative_prompt_adds: [handheld drift, camera shake, lens flare, crushed pure bl
 <li>给一场戏安排一次 2–3 秒的静默长挂，写明观众该在这段时间里发现什么。</li>
 <li>结尾删掉清算式高潮，留一个未闭合的事实。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：芬奇式外科控制。
 信息流动：观众此刻知道 &lt;X&gt;，主角知道 &lt;Y&gt;，差额是 &lt;Z&gt;。
@@ -181,7 +181,7 @@ negative_prompt_adds: [handheld drift, camera shake, lens flare, crushed pure bl
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">135mm-equivalent frame at f/2.2, exact eye level, shot from the far end of a corridor so the subject is isolated and the background compresses into unreadable soft colour blocks. Subject placed on the right third, dead space left of them. Exact horizontal and vertical alignment, no wide-angle distortion, no tilt. Lighting from one practical source only, a wall sconce camera-left, key ratio 5:1; shadows read teal-green with visible texture, blacks lifted, no crushed black, air perfectly clean with no haze or light shafts. Palette teal-green shadow, desaturated charcoal, cold grey, with one amber practical as the only warm accent and a single natural skin tone. Low saturation, low contrast, fine film grain. 2.39:1. No text, no watermark, no lens flare, no bokeh balls, no warm romantic glow, no fog.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>节拍：镜头已经在等他 → 他到达 → 他把盒子放下 → 他把盒子与门框对齐 → 他擦掉盒子上的一个指印 → 他离开，镜头不跟。</p>
 <p>调度：关键选择是摄影机先于人物在场。镜头架在走廊另一端 14 米外，135mm，人物走进这个已经存在的画框里——观众从一开始就在监视他。走廊比画幅窄，所以他不可能从画框侧边走进来：他是从画面左侧一个楼梯口的门里侧身出来的，这一步同时交代了他是从哪来的。他停在门前，不抬手，直接蹲下把盒子放在门垫上；然后做两个多余动作：把盒子的边与门框推成平行（用了 2 秒），再用袖口擦掉盒盖上的一个指印。这两个动作把&quot;送礼&quot;改写成&quot;清理现场&quot;。他起身，退后，转身沿走廊走开——135mm f/2.2 对焦在 14 米时景深只有约 1.5 米，所以他往里走不到两步脸就已经不可读了。镜头不跟随，继续拍那个对齐的盒子。</p>

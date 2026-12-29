@@ -75,7 +75,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <h3 id="本地法语和德语画外音">本地法语和德语画外音</h3>
 <p>需要在 CPU 上试配旁白时，可用 KittenTTS 2 Mini 的 int4 权重。先按模型卡选目标语言的内置音色，把音色名记入声线表，再将 WAV 放到旁白轨。Mini 支持 16 种语言，包括法语、德语和日语；普通话需另选模型。<a href="https://huggingface.co/KittenML/kitten-tts-2-mini" target="_blank" rel="noreferrer">官方模型卡</a> · <a href="https://github.com/KittenML/KittenTTS/blob/main/docs/kitten-tts-2-tiny.md" target="_blank" rel="noreferrer">本地运行示例</a></p>
 <p>2026-11-20 小样：在 Apple Silicon 上以 4 个 CPU 线程、默认语速生成法德商品旁白，输出为 24 kHz 单声道。独立 Whisper small 转写正确识别了两段的价格。法语原稿中的 <code>500 ml</code> 被转写为 <code>500 mèles</code>，改写为 <code>500 millilitres</code> 后回读正确。配音稿可展开单位，屏幕字幕仍用商品原标签。正式交付前再由熟悉目标语言的人试听商品名、数字和语气。</p>
-<h2 id="多角色参考音频-原生对白长段">多角色参考音频 + 原生对白长段</h2>
+<h2 id="多角色参考音频--原生对白长段">多角色参考音频 + 原生对白长段</h2>
 <p>当参考驱动视频模型支持多条音频参考和原生音频输出时：</p>
 <ul>
 <li>每个角色使用独立 Voice ID、独立声线母版和独立上传裁剪；不得把两个人物拼在一条参考里；</li>

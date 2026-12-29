@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -737,7 +738,7 @@ non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
       <div class="prose-wrap">
         <article class="prose">
           <div><h3>When it shines</h3><ul><li>Legible storefront signs, brand packaging typography, and sharp 2K textures via In-Context Regeneration</li><li>Structured screenplay prompting separating &lt;d&gt;[Language]&lt;/d&gt; dialogue, overall_soundscape, and non_diegetic_music</li><li>Multimodal motion/identity transfer across up to 9 images, 3 videos, and 3 audio clips</li></ul></div>
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <p>Compared with MiniMax&#39;s earlier Hailuo 01 and 02 generations:</p>
 <ul>
 <li><strong>One model spans tasks that used to need several</strong>: text-to-video, image-to-video, first-and-last-frame, subject reference, and motion reference used to be separate specialized models. H3 folds them into one model — you just describe the relationship between your reference material and the target clip in plain language.</li>
@@ -745,7 +746,7 @@ non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
 <li><strong>Native multi-shot support</strong>: multi-shot data was part of pretraining from the start, so a single generation can naturally contain several shots.</li>
 <li><strong>Direct 2K output</strong>: instead of bolting on a super-resolution module, H3 regenerates its own low-resolution output in context — MiniMax says this recovers fine detail, like small text, that conventional upscaling tends to lose.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Polished short-form pieces that need a strong finish: opening titles, product-site videos, animated posters.</li>
 <li>Advertising and e-commerce — MiniMax names these directly as target use cases for H3.</li>

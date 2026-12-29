@@ -49,7 +49,7 @@ a{color:var(--accent);text-underline-offset:3px}
   <article class="prose ref-doc-body" data-ref-id="资料-37" data-ref-lang="zh-CN" data-ref-title="出稿机检使用手册（C1~C26）"><blockquote>
 <p>本文档编写遵循总控 C1~C26 机检体系；子检查码与触发门口径见下。</p>
 </blockquote>
-<h2 id="〇-定位">〇、定位</h2>
+<h2 id="〇定位">〇、定位</h2>
 <blockquote>
 <p>★<strong>P14 单一实现声明（用户裁定「同一内容别反复查」）</strong>：
 本手册登记的 C 系判据，<strong>在包内只有 <code>validate_prompt.py</code> 一处实现</strong>。投喂层 <code>gate_check.py</code> 原先重复实现的
@@ -68,7 +68,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong><code>--aspect</code>（画幅任务锁回填）</strong>：传入本次任务的画幅三选一（<code>16:9</code> / <code>9:16</code> / <code>21:9</code>），供 <strong>C6b</strong> 做「<code>aspect_ratio=</code> 字段 ↔【画幅风格】行声明 ↔ 任务锁」<strong>三处互校</strong>；并据此判「横竖构图词越界」。<strong>多段稿建议逐段跑并带上本参数</strong>（画幅锁是 B 锁，全片一致，漏传仅少一道比对）。</li>
 <li><strong>逐段判定（多段稿 · 六维审计并入）</strong>：脚本以 <strong><code>【画幅风格】</code>行</strong>为界把稿件切成 N 段（真实交付稿＝「提示词组 × N 组」，3 分钟剧 ≈14 段，每段从 00:00 起、≤15s）。<strong>C1 / C2 / C3 / C4 / C17 / C24 按段独立判定</strong>——此前的「单段假设」会把合规多段稿全线误报、且<strong>第 2 段起的人物遗漏抓不到</strong>（&quot;B 在下一镜不见了&quot;的结构性盲区）。单段稿行为不变。<strong>投喂正文口径</strong>：含 <code>```</code> 围栏时只取围栏内容（C11/C12/C12b），避免稿件自带的说明散文/自检表被当成投喂正文误报。</li>
 </ul>
-<h2 id="一-命令行用法">一、命令行用法</h2>
+<h2 id="一命令行用法">一、命令行用法</h2>
 <pre><code class="language-bash"># [upstream script command stripped in Nomi knowledge-only pack]
 </code></pre>
 <table>
@@ -128,8 +128,8 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>资产段另有专用门禁</strong>：（原仓脚本已剥离，仅保留规则知识）（自包含 A1 / 16:9 A2 / 九宫格八字段 A3 / 角色四格 A4·A5 / 道具四格 A6）。<code>validate_prompt.py</code> 不管资产提示词，<strong>别用它的 PASSED 当作资产段合规的证明</strong>。</p>
 </blockquote>
 <p><strong>退出码与交付铁律</strong>：脚本发现 FAIL 类问题退出码 1，无问题退出码 0。<strong>FAIL 清零才交付</strong>；WARN 逐条修复或在交付说明中写明判定依据，禁止带 FAIL 出稿。</p>
-<h2 id="二-c1c26-门禁清单-seedance-侧">二、C1~C26 门禁清单（Seedance 侧）</h2>
-<h3 id="结构与预算-fail-级为主">结构与预算（FAIL 级为主）</h3>
+<h2 id="二c1c26-门禁清单seedance-侧">二、C1~C26 门禁清单（Seedance 侧）</h2>
+<h3 id="结构与预算fail-级为主">结构与预算（FAIL 级为主）</h3>
 <table>
 <thead>
 <tr>
@@ -189,7 +189,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>血腥/断肢/裸露/自伤/违法等高危词 → 拦截，走 platform-safety 替代表</td>
 </tr>
 </tbody></table>
-<h3 id="节奏与画外声-warn-级为主">节奏与画外声（WARN 级为主）</h3>
+<h3 id="节奏与画外声warn-级为主">节奏与画外声（WARN 级为主）</h3>
 <table>
 <thead>
 <tr>
@@ -229,7 +229,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>WARN：无台词镜单镜 &gt;5s / 全段无台词（纯氛围段）时长 &gt;10s；总时长允许比剧本标注短至 -25%，宁短勿拉。<strong>「全段无台词」项对打戏稿豁免</strong>（<code>--combat on</code>）——动作段全程无台词是常态，2026-10-12 修复</td>
 </tr>
 </tbody></table>
-<h3 id="对白与人物账-warn-级">对白与人物账（WARN 级）</h3>
+<h3 id="对白与人物账warn-级">对白与人物账（WARN 级）</h3>
 <table>
 <thead>
 <tr>
@@ -267,7 +267,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p>C18<del>C20 的病根与改法详见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>short-drama-director/references/model-adapters.md</code></a> §5.0.1</del>§5.0.6（注意：光影单一基准为 <strong>§5.0.5b</strong>，§5.0.5 为示范句验证纪律）；WARN 不是放行许可，逐条修复。</p>
 </blockquote>
-<h3 id="表演层-warn-级-全稿适用-新增">表演层（WARN 级 · 全稿适用 · 新增）</h3>
+<h3 id="表演层warn-级--全稿适用--新增">表演层（WARN 级 · 全稿适用 · 新增）</h3>
 <table>
 <thead>
 <tr>
@@ -286,7 +286,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>C25 规则权威</strong>在总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/acting-direction" data-ref-id="资料-86"><code>short-drama-director/references/acting-direction.md</code></a>（<strong>表演指导层</strong> · 随 ACTING SKILL 中文化接入新建）：本层管<strong>行为与动机</strong>（目标/障碍与代价/战术/节拍/潜台词 · 身体四参 · Business · Status · Proxemics · 听与反应 · 角色表演档案 · 眼戏 · Voice 声线锁 · 表演刻度）；与 <strong>FACS 微表情层</strong>（<code>facs-*</code> 三份，管「情绪=AU 动作单元」）、<strong>神态纪律层</strong>（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/shot-economy-and-acting" data-ref-id="资料-72"><code>sd-storyboard-engine/references/shot-economy-and-acting.md</code></a>，管「每句台词必带具体神态+动作」）<strong>三者正交互补、互不替代</strong>。
 C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong>（语气位空泛结果词），<strong>C25a 查画面段</strong>（画面段抽象神态词）；两处都犯才两条齐报。</p>
 </blockquote>
-<h3 id="画风锁-仅启用-i-画风锁的稿-触发门见-一-c23-style-source">画风锁（<strong>仅启用 I 画风锁的稿</strong> · 触发门见 §一 <code>--c23</code> / <code>--style-source</code>）</h3>
+<h3 id="画风锁仅启用-i-画风锁的稿--触发门见-一---c23----style-source">画风锁（<strong>仅启用 I 画风锁的稿</strong> · 触发门见 §一 <code>--c23</code> / <code>--style-source</code>）</h3>
 <table>
 <thead>
 <tr>
@@ -373,7 +373,7 @@ C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong
 <blockquote>
 <p>C23a~f 判据细则与实拍复盘教训见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-to-prompt-protocol" data-ref-id="资料-132"><code>short-drama-director/references/style-bible/director-to-prompt-protocol.md</code></a> §六 与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-bible-spec" data-ref-id="资料-134"><code>style-bible-spec.md</code></a> §四/§五；子码逐条登记见下方「子检查码登记」表。</p>
 </blockquote>
-<h3 id="打戏激烈度-仅打戏稿-触发门见-一-combat">打戏激烈度（<strong>仅打戏稿</strong> · 触发门见 §一 <code>--combat</code>）</h3>
+<h3 id="打戏激烈度仅打戏稿--触发门见-一---combat">打戏激烈度（<strong>仅打戏稿</strong> · 触发门见 §一 <code>--combat</code>）</h3>
 <table>
 <thead>
 <tr>
@@ -401,7 +401,7 @@ C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong
 <strong>另四条（④ 禁止摆拍动词 / ⑤ 抽掉特效纯动作自检 / ⑥ 隔空对波定位 / ⑦【快】拍占比下限）为 AI 语义自检项，脚本不判</strong>——§二·⑥ 已明确&quot;隔空对波&quot;仅允许用在①高潮大招释放瞬间（1<del>2s）②短暂反制（≤0.5s 且紧接贴身）两处。
 ⚠️ <strong>解析口径提示（<code>◑15</code> 升级）</strong>：总控 <code>TIME_RE</code>（C1</del>C3 及全套镜级判据用）与 C21 的 <code>COMBAT_RANGE_RE</code>、<code>gate_check.py</code>、<code>build_board_lite.py</code> <strong>现已全面打通三种时码形态</strong>——<code>00:00-00:04</code>（冒号时码）/ <code>0s-3s</code>（英文秒）/ <code>0-3秒</code>（中文整数秒，带行首或括号守卫 + <code>秒</code> 字紧写判别，防散文误判），并兼容 <code>[镜头1] 0-3秒</code>（镜号在前）与 <code>0-3秒 [镜头1]</code>（时码在前）两种语序，详见 §八。</p>
 </blockquote>
-<h3 id="子检查码登记-补登-治-脚本有-手册无">子检查码登记（补登 · 治「脚本有、手册无」）</h3>
+<h3 id="子检查码登记补登--治脚本有手册无">子检查码登记（补登 · 治「脚本有、手册无」）</h3>
 <blockquote>
 <p><strong>病因</strong>：<code>validate_prompt.py</code> 对 C16/C18/C19/C20 的子判据<strong>逐条报码</strong>（报出的是 <code>C19a</code>、<code>C20c</code> 这样的码），但上表此前只用「a 裸禁令词污染」这类<strong>自然语言</strong>描述，<strong>未登记可检索的子码 token</strong>——按手册逐条核查时会<strong>整片漏掉这 16 项</strong>（C16a<del>d / C17b / C18b</del>e / C19a<del>e / C20c</del>d）。
 子码在下方<strong>显式登记</strong>；<code>check_package.py</code> <strong>㉛ 域</strong>断言「<strong>脚本实现的 C 码 ⊆ 本表登记的 C 码</strong>」——<strong>任一侧新增子码而另一侧未同步，打包即 FAIL</strong>。总控 <code>SKILL.md</code> §三·机检维度分组同步列出同一份清单。</p>
@@ -768,7 +768,7 @@ C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong
 ⚠️ <strong>C22 为 WARN 参考 · 按档放行</strong>：C22a<del>d 的量化口径来自<strong>单样本</strong>（一次 UE5.5 · 15s · 单场一对一对拆稿），<strong>不外推为全戏型法规</strong>；R1 机枪对招/连招段、枪战/暗杀/追车、R3 大场面/对轰、群战乱斗按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>combat-rhythm-and-load-guardrails.md</code></a> §七 豁免。<strong>出稿时先判档、再决定是否采纳告警</strong>，豁免理由写进《改动复验报告》。
 **C23a</del>f 为画风锁稿专属**：由 <code>--c23</code> 触发门控制（默认 auto——行首段标记或 <code>--style-source</code> 即启用，旧稿不追溯）。规则权威在总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-to-prompt-protocol" data-ref-id="资料-132"><code>short-drama-director/references/style-bible/director-to-prompt-protocol.md</code></a> §六；实拍复盘教训（C23f-B1「丢角色」/ B2「动作过载」）见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-bible-spec" data-ref-id="资料-134"><code>short-drama-director/references/style-bible/style-bible-spec.md</code></a> §五。</p>
 </blockquote>
-<h2 id="三-p0p2-门禁与机检的先后关系">三、P0~P2 门禁与机检的先后关系</h2>
+<h2 id="三p0p2-门禁与机检的先后关系">三、P0~P2 门禁与机检的先后关系</h2>
 <p>出稿按以下顺序双门联审，<strong>两门都过才交付</strong>：</p>
 <pre><code>第 1 门（语义门禁，AI 审）：总控 short-drama-director/references/quality-gate-review.md P0~P2
     P0 致命缺陷（阻断交付）：单组超模型契约上限（2.5&gt;30s / 2.0&gt;15s） / 篡改台词 / 五官服装漂移 / 严重跳轴 / 混入代码乱码 / **锚点无对应物**（按素材形态：M0 文字档案 / M1 已登记图号 / M2 已锁定资产图）/ **虚假核验断言**（非 M2 却称&quot;已与资产图册一致&quot;）
@@ -784,7 +784,7 @@ C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong
 </ul>
 <p><strong>质检问题条目必填字段（每项一条，缺项视为报告无效）</strong>：<code>issue_id</code>、证据路径/ID、影响、责任阶段（路由到哪个子技能）、最小返修范围、<strong>需重验的下游</strong>、对应的门禁项（P0/P1/P2 或 C?/H?）。</p>
 <p><strong>放行结论只允许三值</strong>：<code>PASS</code> / <code>PASS_WITH_MINOR_RISKS</code> / <code>FAIL_RETURN_TO_STAGE</code>；只有 <code>PASS</code> 或用户明确接受的 <code>PASS_WITH_MINOR_RISKS</code> 才可进入实际生成。<strong>结构校验通过一律不得写成「成片已通过」。</strong></p>
-<h2 id="四-checkpackage-py-包自检">四、check_package.py 包自检</h2>
+<h2 id="四check_packagepy-包自检">四、check_package.py 包自检</h2>
 <p>位于总控 （原仓校验脚本已剥离），是<strong>技能包级</strong>自检（区别于稿件级 validate_prompt.py），检查：SKILL frontmatter、references 规则库完整性、模型支持口径、七段式唯一命名、机检脚本挂线、版本一致性等静态结构。增补 ⑲ 组套装完整性检查（5 子技能存在性 + frontmatter 规范）；㉗~㉘ 组（㉗ 方言外挂 / ㉘ 打斗规程吸收）；㉚ / ㉛ 组（<strong>㉚ 三份出图模板完整性</strong>——九宫格 / 立绘 / 道具，<strong>㉛ 机检 C 码一致性</strong>——<code>validate_prompt.py</code> 实现的 C 系码 ⊆ 本手册登记的 C 系码）；<strong>㉜ 组</strong>（<strong>打戏护栏域</strong>：两份打戏新库存在性 + 关键条款 + <strong>C21 三处互锁</strong>——引擎声明 ↔ <code>validate_prompt.py</code> 实现 ↔ 本手册登记）；<strong>㊵ 组</strong>（新增能力「规则化」四互锁：SHOT_TEXT / 剧情分镜格 / M1 出图三件套）；<strong>㊶ 组</strong>（<strong>角色资产板图面纪律四互锁</strong>——立绘模板 §七 ↔ <code>sd-asset-engine/SKILL.md</code> ↔ 总控 4View 块 ↔ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a> §4.4；含四条防回归断言：「旧 65%-75% 中景口径须清零」「旧『无头』口径须清零」「旧『Voice 入图三件套』须清零」「旧『膝盖以下至鞋』图格口径须清零」；另含<strong>音色口径互锁三条</strong>（2026-10-10 第四轮修正 / <strong>2026-10-12 第五轮口径同步</strong>）：① 模板音色为「<strong>必须入图 · 渲染于图底部</strong>」（图底文字 = <strong>≤8 词音色速览标签</strong>），旧「禁止入图」写法须清零；② 模板 §七 明确「<strong>图底音色速览标签 = 唯一入图文字</strong>」且 §7.10 保留该指令句；③ 总控 §二 ★条含「<strong>图底音色速览标签必须入图</strong>」+「第四轮修正」；<strong>另含声纹锚互锁四条</strong>（<strong>2026-10-12 第五轮 · B 方案</strong>）：① 立绘模板底部细节条 = <strong>声纹波形（非文字图形 · 不占入图文字名额）＋ ≤8 词英文速览标签</strong>，完整版 Voice Description 转纯文本<strong>不进图</strong>；② 子技能 <code>sd-asset-engine/SKILL.md</code> 形态自检⑥ 含 <strong>(h) 声纹锚条</strong> + <strong>术语正名</strong>（音色交接文本 timbre ≠ 声纹 voiceprint）；③ 总控 §二 图面纪律条含「<strong>声纹波形</strong>」+「<strong>不占入图文字名额</strong>」；④ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a> §4.4 人物行含「<strong>声纹波形锚</strong>」且完整版标「<strong>不进图</strong>」；以及<strong>两条防过度外推断言</strong>：① 立绘模板 §7.11 边界表须登记「道具设定图」行 + 显式免责段（<code>只适用于角色四格纯图板</code>）；② <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>prop-template.md</code></a> 仍须保留「左上角标注」「关键细节特写」法定写法——即**「除图底音色外零文字 + 只出四格」只约束角色资产板，不得蔓延到道具图 / 场景九宫格**）。<strong>另含道具四格互锁四条</strong>（<strong>2026-10-12 第七轮 · 与角色板「主图 + 四格板」同源病灶一并收口</strong>）：① <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>prop-template.md</code></a> 含「全图共 4 格」总数声明 +「不设独立大主图」+「不得出现第 5 格」+ 防重复负向词（<code>duplicate view angle panel</code>）；② 子技能 <code>sd-asset-engine/SKILL.md</code> 道具行含「全图共 4 格」+ 新增「<strong>形态自检⑦ 道具图版式</strong>」；③ 总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> §五 道具执行规范给出「单图四格：正面 / 45°侧视 / 顶部俯视 / 关键细节特写」骨架，且旧「抓握方式 / 与手部相对大小」行清零、改「尺寸基准」；④ 立绘模板 §7.11 边界表登记「<strong>道具图同为 4 格</strong>」区分句——<strong>道具图允许格内标注、含细节特写格，与角色板「零文字 + 不出特写格」不是同一套纪律，只是格数碰巧相同</strong>；⑤ 交付配套纪律 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a> §4.4 道具行含「<strong>全图共 4 格</strong>」四格枚举 + 「不出第 5 格」（旧「三视角 + 关键细节特写」歧义表述已清）。</p>
 <pre><code class="language-bash"># [upstream script command stripped in Nomi knowledge-only pack]
 </code></pre>
@@ -792,7 +792,7 @@ C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong
 <li>在总控技能根目录运行；全量 PASS 才可打包分发。</li>
 <li>套装发布前按序跑：各子技能包自检（本引擎文件齐全性）→ 总控 <code>check_package.py</code> 全量（含 ⑲ 组）→ 打包。</li>
 </ul>
-<h2 id="五-出稿机检操作卡-速查">五、出稿机检操作卡（速查）</h2>
+<h2 id="五出稿机检操作卡速查">五、出稿机检操作卡（速查）</h2>
 <ol>
 <li>投喂稿写完 → 过总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/prompt-feeding-checklist" data-ref-id="资料-118"><code>short-drama-director/references/prompt-feeding-checklist.md</code></a> 挂线审查（含 P0~P2 语义门禁）。</li>
 <li>（原仓脚本已剥离，仅保留规则知识）（Seedance 侧）；<strong>画幅锁定时加 <code>--aspect 16:9|9:16|21:9</code></strong> 供 C6b 三处互校。<strong>多段稿（N 组提示词）建议逐段跑</strong>——脚本已按 <code>【画幅风格】</code> 行自动切段，C1/C2/C3/C4/C17/C24 逐段判定。</li>
@@ -800,7 +800,7 @@ C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong
 <li>修改过稿 → 跑三步复验闭环 + 附《改动复验报告》。</li>
 <li><strong>FAIL 清零才交付。</strong></li>
 </ol>
-<h2 id="六-生产包结构校验-原-v3-9-validateproductionpack-能力-以清单形式内联">六、生产包结构校验（原 V3.9 validate_production_pack 能力 · 以清单形式内联）</h2>
+<h2 id="六生产包结构校验原-v39-validate_production_pack-能力--以清单形式内联">六、生产包结构校验（原 V3.9 validate_production_pack 能力 · 以清单形式内联）</h2>
 <blockquote>
 <p>原 V3.9 生产包结构校验脚本未随包迁移，其校验项以清单形式在此承接，出稿时逐项对账：</p>
 </blockquote>
@@ -818,7 +818,7 @@ C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong
 <li><strong>并发证据</strong>：<code>pipeline_version=="3.9.0"</code> 时 <code>orchestration.active_batch_id</code> 必须为空、<code>requires_sync == false</code>、批次索引无未终态批次、每 <code>COMPLETED</code> 批次任务全集 <code>ACCEPTED</code>、<code>AGGREGATION_REPORT</code> 为 PASS 且 canonical 输出哈希未变；<code>STALE/CANCELLED/REWORK/BLOCKED</code> worker 结果未进入 canonical 产物。</li>
 </ol>
 <p><strong>结构通过 ≠ 语义通过</strong>：以上 11 项全过后仍须逐项审读体积光、雾、尘、色温、炫光、暗角、色散、焦散、流体、电弧、特殊焦段、尺度和身份层是否真的来自上游。</p>
-<h2 id="七-解析口径备忘-时间轴格式-c1c30-闸门-看板全链路统一">七、解析口径备忘：时间轴格式（C1~C30 / 闸门 / 看板全链路统一）</h2>
+<h2 id="七解析口径备忘时间轴格式c1c30--闸门--看板全链路统一">七、解析口径备忘：时间轴格式（C1~C30 / 闸门 / 看板全链路统一）</h2>
 <table>
 <thead>
 <tr>
@@ -872,7 +872,7 @@ C25a 与 C16c 同精神、不同靶位：<strong>C16c 查台词语气位</strong
 | C30k | R1 真人写实打斗腾空/旋转超限（r1-combat-core.md §八：禁空中不落地/凌空悬浮/超360度多周旋转） | CLI 阻断 |
 | C30l | 多人打戏「站等（P0阻断）」与「特写禁 ≥3 人」（multi-opponent-rules.md §四 &amp; §六） | CLI 阻断 |</p>
 <hr>
-<h2 id="八-p4-5-预演故事板机检-checkp45-py-合并保留">八、P4.5 预演故事板机检（<code>check_p45.py</code> · 合并保留）</h2>
+<h2 id="八p45-预演故事板机检check_p45py--合并保留">八、P4.5 预演故事板机检（<code>check_p45.py</code> · 合并保留）</h2>
 <blockquote>
 <p>P1 只把 P4.5 接进契约层（CT5-P45），没有结构机检。本仓保留专用结构检查：<strong>附件写完必须跑，FAIL 清零才交付</strong>。</p>
 </blockquote>

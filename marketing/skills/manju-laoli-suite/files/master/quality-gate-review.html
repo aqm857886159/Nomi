@@ -51,7 +51,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>🗂 <strong>资产一致性检查（P5 · ★权威 = <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>asset-delivery-modes.md</code></a> §二 门禁 5）</strong>：<strong>本包不持有图</strong>，故一致性&quot;跟什么比&quot;<strong>按素材形态判</strong>——<strong>M0/M1</strong>（默认）比的是<strong>文字档案</strong>（角色外观五要素：发/服装/体态/年龄感/标志物；场景坐标系与 <code>SET_STATE</code>），<strong>不得声称做过图像级核验</strong>；<strong>M2</strong> 才比《资产图册》中的资产参考图，成片脸型/服装/场景与资产图不一致 → 按 P0 阻断回补出图。<strong>锚点必须指向&quot;对应物&quot;</strong>（M0 文字档案 / M1 已登记图号 / M2 已锁定资产图），<strong>&quot;没有图&quot;本身不构成阻断</strong>。</p>
 </blockquote>
 <hr>
-<h2 id="一-p0-p2-三级质量拦截门禁">一、 P0 ~ P2 三级质量拦截门禁</h2>
+<h2 id="一-p0--p2-三级质量拦截门禁">一、 P0 ~ P2 三级质量拦截门禁</h2>
 <table>
 <thead>
 <tr>
@@ -77,7 +77,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="一-补-跨项目污染专检-并入">一·补、 跨项目污染专检（并入）</h2>
+<h2 id="一补-跨项目污染专检并入">一·补、 跨项目污染专检（并入）</h2>
 <p>迭代与多项目并行时，最容易把&quot;上一版规则 / 上一个项目的样例&quot;当成通用规则带进新稿。交付前过一遍下表——<strong>这是 P0~P2 之外的独立专检，与 §一 并行生效</strong>：</p>
 <table>
 <thead>
@@ -121,27 +121,27 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>对白必须永远处于最高清晰度优先级，动作音效（骨裂/破风/撞击）不得遮盖人声，BGM 在激烈打斗或对白爆发时自动避让（Ducking）。</li>
 </ul>
 <hr>
-<h2 id="三-改动后复验铁律-新增-防-quot-只验改动处-quot-漏检">三、 改动后复验铁律（新增 · 防&quot;只验改动处&quot;漏检）</h2>
+<h2 id="三-改动后复验铁律新增--防只验改动处漏检">三、 改动后复验铁律（新增 · 防&quot;只验改动处&quot;漏检）</h2>
 <blockquote>
 <p>改稿禁止只复验改动处。改动内容会与剧本其他部分冲突（伏笔/因果/资产/时长/画幅）——典型翻车：改一句台词剧透前文伏笔、改一个场景与《资产图册》锚点冲突，而整片未重跑审核。</p>
 </blockquote>
-<h3 id="三步复验闭环-缺一不可">三步复验闭环（缺一不可）</h3>
+<h3 id="三步复验闭环缺一不可">三步复验闭环（缺一不可）</h3>
 <ol>
 <li><strong>局部验证（改动处自检）</strong>：改动内容本身达标（台词/画面/锚点/时长）；</li>
 <li><strong>联动冲突检查（七项交叉扫描）</strong>：伏笔 → 角色（人设/脸模/服装）→ 信息量（剧透/节奏）→ 因果节拍 → 资产锚点 → 时长预算 → 画幅一致性，逐项确认无冲突；</li>
 <li><strong>全量审核</strong>：整片重跑 P0~P2 门禁（本文 §一），不允许以&quot;已检查改动处&quot;豁免。</li>
 </ol>
-<h3 id="改动复验报告-交付要求">《改动复验报告》交付要求</h3>
+<h3 id="改动复验报告交付要求">《改动复验报告》交付要求</h3>
 <ul>
 <li>修改类交付物文末必须附：<strong>改动清单 + 联动检查结论 + 全量审核结论</strong>；</li>
 <li>未附报告 = 视为未完成复验，<strong>禁止交付</strong>（对应 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>asset-first-pipeline.md</code></a> 门禁 6）。</li>
 </ul>
 <hr>
-<h2 id="四-多模态拉片诊改协议-拉片诊改-成片-废图逆向诊断与-v2-重抽闭环-新增">四、 多模态拉片诊改协议（<code>/拉片诊改</code> · 成片/废图逆向诊断与 V2 重抽闭环 · 新增）</h2>
+<h2 id="四-多模态拉片诊改协议拉片诊改--成片废图逆向诊断与-v2-重抽闭环--新增">四、 多模态拉片诊改协议（<code>/拉片诊改</code> · 成片/废图逆向诊断与 V2 重抽闭环 · 新增）</h2>
 <blockquote>
 <p><strong>定位</strong>：出稿机检（<code>validate_prompt.py</code>）拦的是「提示词文本结构与语义风险」，而 AIGC 实战的下半场发生在<strong>用户在平台（Seedance 2.6/2.5/2.0）跑出资产图或视频之后</strong>。当用户把跑坏的资产图、关键帧截图或成片视频发回对话（或口述实拍翻车现象）时，必须按本节「<strong>症状 → C 码根因映射 → V2 重抽提示词处方</strong>」执行逆向诊改，禁止盲目让用户“多抽几次”。</p>
 </blockquote>
-<h3 id="4-1-十二类实拍高频废片症状-根因-c-码-v2-重抽处方表">4.1 十二类实拍高频废片症状 → 根因 C 码 → V2 重抽处方表</h3>
+<h3 id="41-十二类实拍高频废片症状--根因-c-码--v2-重抽处方表">4.1 十二类实拍高频废片症状 → 根因 C 码 → V2 重抽处方表</h3>
 <table>
 <thead>
 <tr>
@@ -224,7 +224,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>强化四格纯图板指令：「全图共 4 格，不设独立大主图；左 1 面部特写为全图唯一清晰五官锚点；其余三格（正面/侧面/背面）均为完整全身含头顶至鞋底、面部无五官（保头去五官）」</td>
 </tr>
 </tbody></table>
-<h3 id="4-2-拉片诊改-四步执行序列">4.2 <code>/拉片诊改</code> 四步执行序列</h3>
+<h3 id="42-拉片诊改-四步执行序列">4.2 <code>/拉片诊改</code> 四步执行序列</h3>
 <ol>
 <li><strong>视觉取证</strong>：读取用户上传的废片关键帧/资产图（或解析用户描述的翻车点），定位具体发生在哪一段、哪一镜；</li>
 <li><strong>C 码归因</strong>：对照 4.1 矩阵指出触发的具体 C 码/闸门病根（禁止笼统归咎于“模型抽卡随机性”）；</li>

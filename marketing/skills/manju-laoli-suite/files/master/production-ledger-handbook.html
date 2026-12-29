@@ -57,7 +57,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>本节以下所有&quot;资产参考图&quot;必填字段，仅在 M2 下为硬约束；M0/M1 下留空不是缺陷</strong>，不得因此索要图片或判定台账不完整。</p>
 </blockquote>
 <hr>
-<h2 id="一-资产图册核心架构-markdown-标准结构">一、 资产图册核心架构（Markdown 标准结构）</h2>
+<h2 id="一-资产图册核心架构markdown-标准结构">一、 资产图册核心架构（Markdown 标准结构）</h2>
 <p>一份合格的《资产图册》（由原《剧组产出册》升级）必须包含以下六大核心板块：</p>
 <pre><code class="language-text">《[剧名]_资产图册.md》
 ├── 1. 风格与摄影基准（机型、镜头组、色温光系、参考电影、画幅锁定）
@@ -73,7 +73,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </blockquote>
 <hr>
 <h2 id="二-六大资产标准化编码规范">二、 六大资产标准化编码规范</h2>
-<h3 id="1-角色资产编码-chr">1. 角色资产编码（CHR-）</h3>
+<h3 id="1-角色资产编码chr-">1. 角色资产编码（CHR-）</h3>
 <ul>
 <li><strong>格式</strong>：<code>CHR-[角色名]-[正面/侧面/状态/服装]</code></li>
 <li><strong>必填字段</strong>：<table>
@@ -117,7 +117,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 </li>
 </ul>
-<h3 id="2-声音资产编码-aud">2. 声音资产编码（AUD-）</h3>
+<h3 id="2-声音资产编码aud-">2. 声音资产编码（AUD-）</h3>
 <ul>
 <li><strong>格式</strong>：<code>AUD-[角色名/音效]-[类型]</code></li>
 <li><strong>类型定义</strong>：<ul>
@@ -128,7 +128,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 </li>
 </ul>
-<h3 id="3-关键道具资产编码-prp">3. 关键道具资产编码（PRP-）</h3>
+<h3 id="3-关键道具资产编码prp-">3. 关键道具资产编码（PRP-）</h3>
 <ul>
 <li><strong>格式</strong>：<code>PRP-[道具名]</code></li>
 <li><strong>必填字段</strong>：<ul>
@@ -139,7 +139,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 </li>
 </ul>
-<h3 id="4-场景空间清单-scn">4. 场景空间清单（SCN-）</h3>
+<h3 id="4-场景空间清单scn-">4. 场景空间清单（SCN-）</h3>
 <ul>
 <li><strong>格式</strong>：<code>SCN-[场景名]</code></li>
 <li><strong>空间属性</strong>：室内/室外、日景/夜景、主色调（如暖橙晨光、冷蓝夜雨）</li>
@@ -147,7 +147,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>资产参考图</strong>：核心场景出空间资产图（布局/材质/光源/机位占位），分镜引用 <code>@SCN-山门</code></li>
 <li><strong>出图标准</strong>：跨 2 镜以上或关键打斗/重场戏的场景必须出图（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> §三）</li>
 </ul>
-<h3 id="5-分集单元执行表-u01uxx">5. 分集单元执行表（U01~Uxx）</h3>
+<h3 id="5-分集单元执行表u01uxx">5. 分集单元执行表（U01~Uxx）</h3>
 <ul>
 <li><strong>格式</strong>：<code>U01</code> ~ <code>Uxx</code>（按<strong>模型契约表</strong> <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5 的组数预算切分——2.5 默认 25<del>30s/组时 3 分钟约 6</del>8 组，2.0 ≤15s/组时约 12~15 组；本表<strong>不写死组数与单组时长</strong>，以编译时实际契约为准）</li>
 <li><strong>单元属性</strong>：视觉生成方式（图生视频/文生视频）、美术设定、对白与语速自检状态、渲染规格（9:16 / 16:9 4K）、状态（待生成/已初审/已定剪）。</li>

@@ -56,13 +56,13 @@ a{color:var(--accent);text-underline-offset:3px}
 3D 写实档（<code>sd-real-engine</code>）默认不套用，除非用户明确要求手绘化质感。</p>
 </blockquote>
 <hr>
-<h2 id="一-特效手绘化铁律-实测校正-治-quot-特效不像自己的画风-quot">一、★ 特效手绘化铁律【实测校正 · 治&quot;特效不像自己的画风&quot;】</h2>
+<h2 id="一-特效手绘化铁律实测校正--治特效不像自己的画风">一、★ 特效手绘化铁律【实测校正 · 治&quot;特效不像自己的画风&quot;】</h2>
 <blockquote>
 <p><strong>实测病征</strong>：提示词只说了&quot;紫粉妖雾&quot;&quot;赤红枪芒&quot;这类<strong>概念词</strong>，没规定<strong>表现手法</strong>。
 模型于是套最省事的<strong>通用粒子</strong>——永远出不了&quot;画出来的&quot;质感。</p>
 <p><strong>根因</strong>：<strong>概念词 ≠ 表现手法</strong>。不给笔法，就等于把控制权交给了模型的默认粒子库。</p>
 </blockquote>
-<h3 id="1-1-五手法表-写每一处特效时-五选一或叠加">1.1 五手法表（写每一处特效时，五选一或叠加）</h3>
+<h3 id="11-五手法表写每一处特效时五选一或叠加">1.1 五手法表（写每一处特效时，五选一或叠加）</h3>
 <table>
 <thead>
 <tr>
@@ -106,7 +106,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p>⚠️ <strong>按画质档分适用（用户裁定 · 让行条款）</strong>：本轮三条与 §一 五手法是<strong>泼墨仙侠 / 二次元 / 手绘国漫档</strong>的硬约束；<strong>3D 国漫（次世代写实渲染）/ 写实仙侠档</strong>按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/xuanhuan-elements-vfx" data-ref-id="资料-83"><code>sd-xuanhuan-engine/references/xuanhuan-elements-vfx.md</code></a> 的 <strong>13 种三层复合元素 + 三混合配比</strong>执行，<strong>不强制叠加手绘笔法</strong>——把写实档硬拉成水墨同样是&quot;规则层产毒&quot;。是否套用本条，以 <code>sd-xuanhuan-engine/SKILL.md</code> §六 与 <code>sd-combat-engine/SKILL.md</code> §六 的画质档判据 + <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>combat-rhythm-and-load-guardrails.md</code></a> §七 豁免表为准。</p>
 </blockquote>
-<h3 id="1-2-三条硬约束-一票否决">1.2 三条硬约束（一票否决）</h3>
+<h3 id="12-三条硬约束一票否决">1.2 三条硬约束（一票否决）</h3>
 <ol>
 <li><strong>⛔ 禁用孤立概念词</strong>：严禁<strong>只写</strong>「粒子」「光效」「能量波」「光芒」「烟雾」这类通用粒子概念词
 ——写了就等于<strong>交出控制权</strong>给模型的默认粒子库。</li>
@@ -118,14 +118,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>★ 黑白闪的真相</strong>：黑白闪<strong>不是&quot;黑白滤镜&quot;，是&quot;手绘墨线图层&quot;</strong>——纯黑底上那些白色纹路
 <strong>粗细不均、有断笔、边缘毛糙、走势歪扭</strong>，是<strong>手绘笔触</strong>而非 3D 射线。详见 §五。</li>
 </ol>
-<h3 id="1-3-自检判据-一条速判">1.3 自检判据（一条速判）</h3>
+<h3 id="13-自检判据一条速判">1.3 自检判据（一条速判）</h3>
 <blockquote>
 <p><strong>把画面缩到很小看</strong>：特效边缘<strong>干净平滑</strong> = 标准粒子（跑偏）；
 边缘<strong>毛糙、有笔触感、有粗细变化</strong> = 手绘化（对）。</p>
 <p><strong>看边缘，不看中心</strong>——这是本库唯一需要的检查动作。</p>
 </blockquote>
 <hr>
-<h2 id="二-手绘化速查对照表-出稿前逐条过">二、手绘化速查对照表（★出稿前逐条过）</h2>
+<h2 id="二手绘化速查对照表出稿前逐条过">二、手绘化速查对照表（★出稿前逐条过）</h2>
 <table>
 <thead>
 <tr>
@@ -163,13 +163,13 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="三-三层分层写法-照抄骨架-实测效果最好的特效句式">三、★ 三层分层写法（照抄骨架 · 实测效果最好的特效句式）</h2>
+<h2 id="三-三层分层写法照抄骨架--实测效果最好的特效句式">三、★ 三层分层写法（照抄骨架 · 实测效果最好的特效句式）</h2>
 <blockquote>
 <p><strong>与&quot;三混合配比&quot;的关系</strong>：三混合配比讲**&quot;每层占比多少&quot;<strong>（如 30/50/20）；
 本写法讲</strong>&quot;每层是什么、按外中内怎么排&quot;**。
 <strong>先用本写法定结构，再用配比调权重</strong>——两者是互补而非重复。</p>
 </blockquote>
-<h3 id="3-1-结构公式">3.1 结构公式</h3>
+<h3 id="31-结构公式">3.1 结构公式</h3>
 <pre><code class="language-text">【特效名】——外层[水墨晕染飞白] + 中层[青蓝水浪翻涌] + 内层[白炽冰晶核心]，边缘附着[金色细碎流光符文]。
 </code></pre>
 <pre><code>外层(笔触/飞白)  +  中层(主体材质/动量)  +  内层(核心发光体)  +  边缘附着(细节/符文)
@@ -203,8 +203,8 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>可选，但性价比高</td>
 </tr>
 </tbody></table>
-<h3 id="3-2-改写写法">3.2 改写写法</h3>
-<h2 id="四-原型色彩绑定与本包既有规则的接口">四、原型色彩绑定与本包既有规则的接口</h2>
+<h3 id="32-改写写法">3.2 改写写法</h3>
+<h2 id="四原型色彩绑定与本包既有规则的接口">四、原型色彩绑定与本包既有规则的接口</h2>
 <blockquote>
 <p>外部包的&quot;原型色彩绑定&quot;（执笔者紫+墨 / 燃命者红+金 / 妖物紫粉等）<strong>与本包已有能力重叠</strong>，
 不整库收录。真正需要对齐的只有两条<strong>色彩纪律</strong>，它们与本包 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/xuanhuan-elements-vfx" data-ref-id="资料-83"><code>sd-xuanhuan-engine/references/xuanhuan-elements-vfx.md</code></a>
@@ -220,7 +220,7 @@ a{color:var(--accent);text-underline-offset:3px}
 （敌我两套色系全片禁互串，已立为一票否决硬条）。</p>
 </blockquote>
 <hr>
-<h2 id="五-黑白闪手绘化-三个必须写进去的词">五、黑白闪手绘化（★三个必须写进去的词）</h2>
+<h2 id="五黑白闪手绘化三个必须写进去的词">五、黑白闪手绘化（★三个必须写进去的词）</h2>
 <blockquote>
 <p>黑白闪属<strong>减速器</strong>（配额见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-intensity-guardrails" data-ref-id="资料-12"><code>combat-intensity-guardrails.md</code></a> §三），且<strong>必须手绘化</strong>。</p>
 </blockquote>
@@ -242,14 +242,14 @@ a{color:var(--accent);text-underline-offset:3px}
 </li>
 </ul>
 <hr>
-<h2 id="六-交付前自检-本库专属三问">六、交付前自检（本库专属三问）</h2>
+<h2 id="六交付前自检本库专属三问">六、交付前自检（本库专属三问）</h2>
 <ol>
 <li><strong>每一处特效</strong>后面，是否都跟了<strong>一个具体的手绘化手法</strong>？（§一·1.2）</li>
 <li><strong>把画面缩小看</strong>，特效边缘是<strong>毛糙/有笔触</strong>的，还是<strong>干净平滑</strong>的？（§一·1.3）</li>
 <li>高价值特效是否按 <strong>外层/中层/内层/边缘</strong> 写全了？<strong>外层有没有被省略</strong>？（§三）</li>
 </ol>
 <hr>
-<h2 id="附-口径争议备案-不落地-仅登记">附：口径争议备案（不落地，仅登记）</h2>
+<h2 id="附口径争议备案不落地仅登记">附：口径争议备案（不落地，仅登记）</h2>
 <blockquote>
 <p><strong>8K / 分辨率 / 时长是否进提示词</strong>——两包口径<strong>直接对立</strong>，此处登记，<strong>不引入</strong>：</p>
 <ul>

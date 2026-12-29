@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,14 +663,14 @@ body.mp-lock { overflow: hidden; }
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <p>Source material here is limited: no dedicated MiniMax announcement for Hailuo 2.3 turned up, only the integrator&#39;s API reference — so this list covers confirmed capabilities rather than a full comparison with the prior version.</p>
 <ul>
 <li><strong>15 built-in camera-move commands</strong>: bracket a camera keyword into the prompt (e.g. &quot;[push in]&quot;) and the docs confirm 15 supported movement commands.</li>
 <li><strong>Prompt auto-optimization is on by default</strong>: the API rewrites your prompt for you unless you turn that off and write it exactly as-is.</li>
 <li><strong>A dedicated Fast variant exists</strong>: MiniMax-Hailuo-2.3-Fast, for lower latency, but it requires a first-frame image and can&#39;t run as pure text-to-video.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Short clips where you want precise camera control via bracketed movement tags.</li>
 <li>Turning an existing reference image into a moving clip quickly (especially with the Fast variant).</li>

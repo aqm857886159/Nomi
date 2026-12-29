@@ -47,7 +47,7 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>科恩兄弟导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-34" data-ref-lang="zh-CN" data-ref-title="科恩兄弟导演风格 Skill"><p>Load this file when 用户点名「科恩兄弟 / Coen Brothers 风格」，或当场景需要冷面喜剧、正面死中的对称构图、地域具体性，以及一个人被自己的计划精确地毁掉。</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>把画面摆得一丝不苟，让演员绝对认真地演，然后比该切的时候多留一秒。</p>
 <p>Compose with total precision, play it with total sincerity, then hold one second past the cut.</p>
 <h2 id="适用场景">适用场景</h2>
@@ -58,7 +58,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>低成本可行：一条走廊、一间办公室、一片空地加一个正面对称机位就能成段。</li>
 <li>不适用：需要观众情绪代入并被安慰的题材、浪漫、英雄叙事（改用 <a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/01_spielberg" data-ref-id="资料-15">01 斯皮尔伯格</a>）。</li>
 </ul>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是库布里克（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/03_kubrick" data-ref-id="资料-17">03</a>）：同样是广角对称与冷峻形式。库布里克的对称意味着&quot;制度正在碾碎人&quot;，镜头持续凝视直到观众不适；这里的对称意味着&quot;宇宙对你毫无兴趣，而你正在被一件小事绊住&quot;，笑点靠的是切点比自然出点晚 0.5–1.5 秒，而不是靠长时间凝视。</li>
 <li>不是雷弗恩（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/13_refn" data-ref-id="资料-27">13</a>）：同样是静止、对称、突发暴力。雷弗恩把暴力美学化、仪式化、无后账；这里的暴力笨拙、光打得难看、结束得太快，而且紧接着就是一个后勤问题——一摊要擦的东西、一个看见了的人、一张需要处理的单据。</li>
@@ -117,7 +117,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>每个配角有一件与情节无关但必须做完的事（填一张表、说完一段流程、找一支笔），主角必须等他做完。这就是&quot;命运是个平板笑话&quot;的执行方式。</li>
 <li>人物的能力是他的死因：写清他擅长什么，然后让灾难恰好由那项擅长引发。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: coen_brothers
 lens_kit_mm: [14, 21, 27, 40]   # 14-21 低机位运动与怪诞近景；27 冷面正面对称；40 全片唯一一次不开玩笑的单人
 camera:
@@ -167,7 +167,7 @@ negative_prompt_adds: [&quot;smiling&quot;, &quot;exaggerated expression&quot;, 
 <li>每次暴力之后立刻安排一颗善后镜头：擦、搬、填表、赔钱。</li>
 <li>全片保留唯一一次不开玩笑的镜头（40mm 单人），并把它放在观众已经笑过之后。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：科恩兄弟式冷面几何黑色喜剧。
 计划书：&lt;5-8 步&gt;；灾难由第 &lt;N&gt; 步引发，原因是主角把它做对了。
@@ -189,7 +189,7 @@ negative_prompt_adds: [&quot;smiling&quot;, &quot;exaggerated expression&quot;, 
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">Dead-frontal symmetrical frame, 27mm equivalent, camera at eye level, subject exactly centred, shoulders square to the lens, background flat and institutional. Directly behind the subject&#39;s head sits &lt;a door / a window / a wall sign&gt;, centred like a halo. Wide enough that both ceiling and floor are in frame; straight lines stay straight. Overhead fluorescent tubes are the only source: hard top light putting distinct shadow in both eye sockets, no fill, no rim, ratio 3:1, deliberately unflattering. Expression completely neutral — not smiling, not reacting, playing the moment with total sincerity. Palette institutional beige, fluorescent green-white, motel brown, with one accent of &lt;mustard yellow / blood red&gt;. Mid saturation, mid contrast — hard top light but the shadows stay grey and open, not black, because the institutional walls bounce. Deep focus, everything sharp. Ordinary, slightly ugly real-world detail: scuffed skirting, a taped notice, a worn floor. 1.85:1. No text overlay, no watermark, no shallow depth of field, no warm romantic light, no comic expression, no dynamic action pose.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>用这个镜头，戏不在他心里，戏在那个包裹上。地域设定：北方冬天，楼道里荧光灯管一根接一根，鞋上的雪化成一小滩水。</p>
 <p>节拍：正面死中，门在正中，他站着 → 抬手要敲 → 停住，保持 3 秒 → 手放下 → 蹲下把包裹端正地放在门槛上 → 站起来 → 包裹倒了 → 他把它扶正 → 它又倒了 → 他看着它，看了 4 秒 → 把它捡起来，抱在怀里，走了 → 镜头继续拍空走廊 2 秒。</p>

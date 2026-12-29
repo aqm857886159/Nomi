@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-两位导演的核武器-先认武器-才会融合">一 · 两位导演的核武器（先认武器，才会融合）</a></li><li><a href="#二-融合公式-谁给骨-谁给皮-谁给魂">二 · 融合公式（谁给骨、谁给皮、谁给魂）</a></li><li><a href="#三-情节类型战术手册-核心-按戏查表">三 · ★情节类型战术手册（核心 · 按戏查表）</a></li><li><a href="#四-落地自检-把招式套到一段戏时">四 · 落地自检（把招式套到一段戏时）</a></li><li><a href="#一句话记忆">一句话记忆</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一--两位导演的核武器先认武器才会融合">一 · 两位导演的核武器（先认武器，才会融合）</a></li><li><a href="#二--融合公式谁给骨谁给皮谁给魂">二 · 融合公式（谁给骨、谁给皮、谁给魂）</a></li><li><a href="#三--情节类型战术手册核心--按戏查表">三 · ★情节类型战术手册（核心 · 按戏查表）</a></li><li><a href="#四--落地自检把招式套到一段戏时">四 · 落地自检（把招式套到一段戏时）</a></li><li><a href="#一句话记忆">一句话记忆</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>一套可以「套」到一段戏上的<strong>导演运镜 + 剪辑节奏</strong>招式。合成一句话：<strong>「有重量感的华丽动作，踩着节拍剪出来，时髦幽默又走心。」</strong> 适合都市动作、侠盗怪盗、动作轻喜——你想要这种质感时，按下面「情节类型」查表，把运镜词汇写进该镜头的 <code>prompt</code>，把卡点节奏当作 Nomi 时间轴上的剪辑参考。</p>
 <p><strong>怎么在 Nomi 用</strong>：</p>
@@ -671,8 +672,8 @@ body.mp-lock { overflow: hidden; }
 <li><strong>剪辑节奏 / 声画卡点</strong> → 属<strong>后期剪辑</strong>，是你在 Nomi 时间轴上排片、卡切点的参考。BGM 旋律与剪辑 BPM 卡点留给后期时间轴，不写进单镜画面提示词；台词与动作拟音是否写入提示词按所选模型是否支持原生音频分流（见 <code>director-sound</code>）。</li>
 </ul>
 <hr>
-<h2 id="一-两位导演的核武器-先认武器-才会融合">一 · 两位导演的核武器（先认武器，才会融合）</h2>
-<h3 id="大友启史-动作骨架-温情内核">大友启史（动作骨架 + 温情内核）</h3>
+<h2 id="一--两位导演的核武器先认武器才会融合">一 · 两位导演的核武器（先认武器，才会融合）</h2>
+<h3 id="大友启史动作骨架--温情内核">大友启史（动作骨架 + 温情内核）</h3>
 <table>
 <thead>
 <tr>
@@ -717,7 +718,7 @@ body.mp-lock { overflow: hidden; }
 <td>配冷夜 / 暖日双色调</td>
 </tr>
 </tbody></table>
-<h3 id="埃德加-赖特-节奏剪辑-时髦幽默">埃德加·赖特（节奏剪辑 + 时髦幽默）</h3>
+<h3 id="埃德加赖特节奏剪辑--时髦幽默">埃德加·赖特（节奏剪辑 + 时髦幽默）</h3>
 <table>
 <thead>
 <tr>
@@ -763,14 +764,14 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-融合公式-谁给骨-谁给皮-谁给魂">二 · 融合公式（谁给骨、谁给皮、谁给魂）</h2>
+<h2 id="二--融合公式谁给骨谁给皮谁给魂">二 · 融合公式（谁给骨、谁给皮、谁给魂）</h2>
 <ul>
 <li><strong>动作骨架 = 大友</strong>（真实重量 + 连贯流畅 + 招式清晰）——地基，先立住「看得懂、有分量、够漂亮」。</li>
 <li><strong>节奏剪辑 = 赖特</strong>（卡点 + 音乐驱动 + whip/snap + reaction 快切）——把大友拍好的动作剪出韵律。</li>
 <li><strong>情绪内核 = 大友</strong>（温情 + 人物 + 留白）——动作再炫，落点是人。</li>
 <li><strong>整体调性 = 赖特</strong>（时髦 + 幽默 + 轻盈）——怪盗是来潇洒的，不是来苦大仇深的。</li>
 </ul>
-<h3 id="黄金法则-赖特剂量按情节配-这套招式的真正智慧">★ 黄金法则：赖特剂量按情节配（这套招式的真正智慧）</h3>
+<h3 id="黄金法则赖特剂量按情节配这套招式的真正智慧">★ 黄金法则：赖特剂量按情节配（这套招式的真正智慧）</h3>
 <p>赖特的「卡节拍 / 音乐驱动」很强、很风格化，<strong>全程拉满会发腻、显 MV</strong>。按场景给剂量：</p>
 <table>
 <thead>
@@ -818,7 +819,7 @@ body.mp-lock { overflow: hidden; }
 <td>大友</td>
 </tr>
 </tbody></table>
-<h3 id="文戏调味-暧昧-暗恋线-第三味-只调不主">★ 文戏调味（暧昧 / 暗恋线 · 第三味 · 只调不主）</h3>
+<h3 id="文戏调味暧昧--暗恋线--第三味--只调不主">★ 文戏调味（暧昧 / 暗恋线 · 第三味 · 只调不主）</h3>
 <p>大友 × 赖特是「动作 + 节奏」引擎；<strong>暧昧惆怅 / 暗恋张力</strong>两位都不是最强项。文戏段可借<strong>一层</strong>调味（不是第三个完整风格，只在文戏段加一点）：</p>
 <ul>
 <li><strong>王家卫味</strong>：霓虹暧昧、框中框、欲言又止的都市惆怅 → 用于暗恋 / 夜里独处 / 未说出口。</li>
@@ -826,9 +827,9 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p>用法：文戏镜头 prompt 里点一句「借王家卫暧昧 / 是枝温情」，运镜放慢、留白，剪辑时把赖特节拍撤掉。</p>
 <hr>
-<h2 id="三-情节类型战术手册-核心-按戏查表">三 · ★情节类型战术手册（核心 · 按戏查表）</h2>
+<h2 id="三--情节类型战术手册核心--按戏查表">三 · ★情节类型战术手册（核心 · 按戏查表）</h2>
 <p>每类给：<strong>主导 · 运镜词汇（写进 prompt） · 剪辑节奏（后期时间轴） · 声画卡点（后期，不进 prompt） · 落地要点 · 适配提示</strong>。</p>
-<h3 id="①-飙车戏-car-chase-赖特主导">① 飙车戏 Car Chase（赖特主导 ●●●●）</h3>
+<h3 id="①-飙车戏-car-chase赖特主导">① 飙车戏 Car Chase（赖特主导 ●●●●）</h3>
 <ul>
 <li><strong>运镜</strong>：车内 POV / 方向盘 + 档把特写、贴车侧跟 low-angle、引擎盖机位、后视镜 reaction、whip pan 切对向车流、漂移甩镜。</li>
 <li><strong>剪辑节奏</strong>：每个换挡 / 漂移 / 擦身踩重拍；反应（手紧握 / 脚踩油门 / 眼神）快切踩拍；直道松、弯道险情密。</li>
@@ -836,7 +837,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>落地要点</strong>：拆成一组镜头（漂移 / 换挡 / 擦身各成段奇观运动）；用具体物理（甩尾 / 擦护栏 / 钻车缝 / 急刹）；速度感靠<strong>运动模糊 + 低机位 + 前景飞掠</strong>。</li>
 <li><strong>适配提示</strong>：没有真追车时，接应 / 逃逸的车内戏 + 搭档贫嘴卡点也是天然赖特段。</li>
 </ul>
-<h3 id="②-打斗-制服戏-fight-大友主导-赖特仅命中卡点">② 打斗 / 制服戏 Fight（大友主导 ●●●● · 赖特仅命中卡点 ●）</h3>
+<h3 id="②-打斗--制服戏-fight大友主导---赖特仅命中卡点">② 打斗 / 制服戏 Fight（大友主导 ●●●● · 赖特仅命中卡点 ●）</h3>
 <ul>
 <li><strong>运镜</strong>：长镜头一镜流贴身跟拍、手持随动、speed ramp 慢-快、招式落点中近景、关键命中切特写。</li>
 <li><strong>剪辑节奏</strong>：尽量少切、用长镜展现连贯；切点放动作中间（动作遮剪）；仅关键命中 / 拔刀踩拍。</li>
@@ -844,7 +845,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>落地要点</strong>：长连贯动作拆成一组镜头，每镜按事件顺序演一个招式节拍（格挡 → 反手 → 压制）；speed ramp 处慢放动量凝固的瞬间；猫系敏捷 = 流畅如水无多余动作。</li>
 <li><strong>适配提示</strong>：零暴力侠盗题材，「打斗」= 制服 / 擒拿 / 闪避（抢先按死控制台、躲摄像头、擒住手腕），不血腥；取大友的<strong>优雅敏捷 &gt; 暴力</strong>。</li>
 </ul>
-<h3 id="③-跑酷戏-parkour-大友身法-赖特落点卡拍">③ 跑酷戏 Parkour（大友身法 ●●●● × 赖特落点卡拍 ●●）</h3>
+<h3 id="③-跑酷戏-parkour大友身法---赖特落点卡拍">③ 跑酷戏 Parkour（大友身法 ●●●● × 赖特落点卡拍 ●●）</h3>
 <ul>
 <li><strong>运镜</strong>：FPV 贴身跟、wall-run 侧跟、纵跃 crane up、落地膝盖一沉的低机位、城市夜霓虹掠过的速度前景。</li>
 <li><strong>剪辑节奏</strong>：每个落点 / 翻越 / 蹬墙踩一个节奏点；连贯处用长镜，跨大障碍处 snap。</li>
@@ -852,7 +853,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>落地要点</strong>：连贯跑酷拆成一组镜头，每镜按事件顺序走路径节点（蹬墙 → 借力 → 翻越 → 落定）；速度靠 crane 跟随 + 前景飞掠 + 衣摆翻飞。</li>
 <li><strong>适配提示</strong>：序场贴墙上滑、屋顶纵跃落对面楼顶即跑酷戏；潜入盲区读秒「三二一」可当卡拍锚。</li>
 </ul>
-<h3 id="④-盗窃潜入戏-heist-stealth-赖特倒计时卡点-大友静-动张力">④ 盗窃潜入戏 Heist / Stealth（赖特倒计时卡点 ●●● × 大友静-动张力 ●●●）</h3>
+<h3 id="④-盗窃潜入戏-heist--stealth赖特倒计时卡点---大友静-动张力">④ 盗窃潜入戏 Heist / Stealth（赖特倒计时卡点 ●●● × 大友静-动张力 ●●●）</h3>
 <ul>
 <li><strong>运镜</strong>：多搭档视角 whip 切（望风 / 黑客 / 潜入三视角）、静止悬置长镜 vs 突发 snap、手部精密动作特写。</li>
 <li><strong>剪辑节奏</strong>：盲区倒计时做节奏锚（读秒「三二一」踩拍）；静（潜伏）松、动（窗口期）密；搭档贫嘴做幽默 beat 缓冲。</li>
@@ -860,7 +861,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>落地要点</strong>：多空间各自成镜；倒计时压力靠交叉剪辑（后期）+ 读秒台词；精密动作（压窗缝 / 解锁 / 避摄像头）走特写。</li>
 <li><strong>适配提示</strong>：盲区倒计时（如六秒 / 九秒）= 天生的赖特卡点结构——剪辑时把读秒、冻摄像头、潜行动作排在同一节奏骨架上。</li>
 </ul>
-<h3 id="⑤-文戏-温情-暧昧戏-drama-大友主导-赖特撤掉-加文戏调味">⑤ 文戏 / 温情 / 暧昧戏 Drama（大友主导 ●●●● · 赖特撤掉 ○ · 加文戏调味）</h3>
+<h3 id="⑤-文戏--温情--暧昧戏-drama大友主导---赖特撤掉---加文戏调味">⑤ 文戏 / 温情 / 暧昧戏 Drama（大友主导 ●●●● · 赖特撤掉 ○ · 加文戏调味）</h3>
 <ul>
 <li><strong>运镜</strong>：稳定、缓、克制；中近景 / 特写承载微表情；少运镜，给表演空间。</li>
 <li><strong>剪辑节奏</strong>：放慢、长镜、留白；情绪不切（积累未到峰值不切、关键反应未完成不切）。</li>
@@ -868,7 +869,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>落地要点</strong>：微表情物理化（垂眼 / 停手 / 喉结滚 / 眼眶泛水）；不炫技、不卡点。</li>
 <li><strong>适配提示</strong>：对白戏、不煽的温情戏、一件小道具承载情绪——都是大友温情戏；暗恋 / 猎与被猎的张力那条可借王家卫的欲言又止。</li>
 </ul>
-<h3 id="⑥-时尚换装-登场戏-transformation-reveal-赖特主导-风格化">⑥ 时尚换装 / 登场戏 Transformation / Reveal（赖特主导 ●●●● · 风格化）</h3>
+<h3 id="⑥-时尚换装--登场戏-transformation--reveal赖特主导---风格化">⑥ 时尚换装 / 登场戏 Transformation / Reveal（赖特主导 ●●●● · 风格化）</h3>
 <ul>
 <li><strong>运镜</strong>：快切换装蒙太奇（每件装备一个<strong>对称特写</strong>）、snap zoom 强调、踩拍、登场逆光定格。</li>
 <li><strong>剪辑节奏</strong>：换装每件踩一拍（手套 → 靴 → 面罩 → 收拳），节奏递进到登场定格。</li>
@@ -877,7 +878,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>适配提示</strong>：换装蒙太奇「快切 · 每格一物件由下往上」= 正是赖特换装蒙太奇，可在序场 / 出手前插一段，配登场逆光剪影。</li>
 </ul>
 <hr>
-<h2 id="四-落地自检-把招式套到一段戏时">四 · 落地自检（把招式套到一段戏时）</h2>
+<h2 id="四--落地自检把招式套到一段戏时">四 · 落地自检（把招式套到一段戏时）</h2>
 <ol>
 <li><strong>先定剂量</strong>：这段戏是哪类？查表拿到赖特 / 大友剂量——文戏给 ○ 别卡点，飙车 / 换装给 ●●●● 拉满。</li>
 <li><strong>运镜进 prompt</strong>：把该类的运镜词汇（whip pan / 长镜跟拍 / speed ramp / 对称特写…）写进这一镜的 <code>prompt</code>，加动作演进与节奏感。</li>

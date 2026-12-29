@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -725,14 +726,14 @@ body.mp-lock { overflow: hidden; }
       <div class="prose-wrap">
         <article class="prose">
           <div><h3>When it shines</h3><ul><li>Vertical 9:16 mobile ads combining character, product, and scene via 3-image Ingredients to Video</li><li>Photorealistic daylight skin textures and grounded 48kHz stereo ambience</li><li>Nano Banana 3 / Nano Banana Pro to Veo 3.1 storyboard pipelines inside Nomi</li></ul></div>
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Consistent references (Ingredients to Video)</strong>: feed it up to 3 reference images and a character’s look or a style can hold across several shots; the January 2026 update added native 9:16 vertical output for this mode plus better dialogue and character/background consistency.</li>
 <li><strong>Scenes over a minute long (Scene Extension)</strong>: you’re not capped at 8 seconds — Google says you can keep extending a clip and stay coherent past a minute, adding 7 seconds per extension for up to 20 extensions, though the footage you extend from has to be 720p.</li>
 <li><strong>First and last frame, AI fills the middle (Frames to Video)</strong>: give it a start and end frame and it generates the camera movement and transition between them; unlike before 3.1, this mode now comes with synchronized audio too.</li>
 <li><strong>Up to native 4K, vertical included</strong>: beyond the default 720p, the 8-second option can render at 1080p or 4K, and paired with Ingredients to Video it can output native 9:16 vertical without cropping.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>A piece where a character or product has to look the same across multiple shots: hand references to Ingredients to Video.</li>
 <li>A story that needs more than 8 seconds with a real beginning, middle and end: generate one clip, then keep going with Scene Extension.</li>

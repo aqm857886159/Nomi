@@ -243,13 +243,13 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>Rules — set the ratio with <code>--ar</code> and generate native; never crop into the delivery ratio (§8). One <code>--sref</code> per scene, pinned early and reused verbatim, or the look re-rolls shot to shot. <code>--cref</code> binds a face <em>family</em>, which is why the matrix reads <code>yes</code> and not <code>best</code> — it does not retire the identity string in slot 3 or its checkable landmark. Exclusions go in <code>--no</code> as instances, never categories, and the positive prompt stays free of the word &quot;no&quot;. Prompt fidelity is <code>part</code> here: a long literal slot list gets averaged, so spend words on slots 2–4 and let the flags carry the look.</li>
 <li>Typical failure and fix — the look is beautiful and the shot is wrong; the frame ignores the size, angle, and lens you stated. Fix: cut the prompt back to the slots that decide geometry, move the look onto <code>--sref</code>, and stop paying for it in words.</li>
 </ul>
-<h4 id="nanobanana-gemini-image-class">NanoBanana / Gemini-image class</h4>
+<h4 id="nanobanana--gemini-image-class">NanoBanana / Gemini-image class</h4>
 <ul>
 <li>Surfaces to exploit — instruction editing on an uploaded image, multi-image composition, character reference. The highest-leverage column in the matrix for film work.</li>
 <li>Rules — phrase every edit as hold-plus-change with the holds named (§4); this is the class §6 assumes when it says derive the last frame rather than write it. Aspect is <code>part</code>: the output tends to inherit the input image&#39;s shape, so the delivery ratio is decided in the file you upload, not in a parameter. Seed is <code>varies</code>, so do not run single-word A/B tests here — A/B with reference images instead. Chain at most 2–3 edits from one master.</li>
 <li>Typical failure and fix — it re-generated instead of editing, background objects shifted, and you no longer have a pair. Fix: flip between the two files to catch it, restate the holds as a list of nameable objects rather than &quot;same everything&quot;, and go back to the master instead of editing the edit.</li>
 </ul>
-<h4 id="seedream-即梦-class">Seedream / 即梦 class</h4>
+<h4 id="seedream--即梦-class">Seedream / 即梦 class</h4>
 <ul>
 <li>Surfaces to exploit — 图生图 with a strength dial, 局部重绘, reference images, 负向提示, seed, and stills for the 首尾帧 path on the video side.</li>
 <li>Rules — write the whole prompt in Chinese, craft terms included; the culturally specific nouns in <a class="ref-link" href="/skills/director-beat-edit-kit/files/prompt-lexicon" data-ref-id="资料-12">prompt-lexicon.md</a> are the reason this class beats an English-first model on period-Chinese subject matter, and they only resolve in Chinese. Check which way the strength dial points before trusting a number (§6). Exclusions go in 负向提示 as a comma-separated list; keep 不 and 没有 out of the positive prompt.</li>
@@ -432,7 +432,7 @@ Negative: no moulded plastic, no electric light fixtures, no printed logos or mo
 no stainless steel, no aluminium or vinyl frames.
 </code></pre>
 <p>Five items, inside the four-to-six negative budget in <a class="ref-link" href="/skills/director-beat-edit-kit/files/prompt-lexicon" data-ref-id="资料-12">prompt-lexicon.md</a> — a longer list dilutes rather than tightens. An era negative that names <em>materials and manufacturing processes</em> holds up better than one that names objects (&quot;no phones&quot;), because the anachronisms that actually arrive are the ones you did not think to name; a material class catches all of them at once.</p>
-<h2 id="6-first-last-frame-pairs">6. First/last frame pairs</h2>
+<h2 id="6-firstlast-frame-pairs">6. First/last frame pairs</h2>
 <p>The rule: generate the first frame properly, approve it, then <strong>derive</strong> the last frame from the approved file. Use instruction editing where available; otherwise img2img with the same prompt and only slot 4 rewritten, at roughly 0.25–0.4 on a 0–1 denoise dial — enough to move a head or a hand, low enough to leave the room alone. Check which way the dial points before trusting the number: some UIs label it &quot;denoise&quot; (higher means more change) and others label the same control &quot;image strength&quot; or 参考强度 with the sense inverted (higher means less change). Move it on one test frame and see which direction the room drifts.</p>
 <p>Why writing the last frame from scratch usually fails: it starts from different noise, so it re-rolls every variable you did not state — the microstructure of the face, the fold pattern of fabric, the exact placement of background objects, the falloff of the lamp, the grain. The video model then has to invent a transition between two subtly different worlds. It does this in one of three ugly ways: a cross-dissolve, a face that morphs mid-clip, or a background that breathes. A 2% shift in a background object&#39;s position reads on screen as a camera bump.</p>
 <p>Second rule, the pair-scope test: if more than one of {one body part moved, one object moved, one light changed} differs between A and B, you do not have a pair — you have two shots. Split them.</p>
@@ -519,7 +519,7 @@ framing, the background, or the lighting.
 12. If this is a first/last pair: flip between the two frames; only the intended element differs.
 </code></pre>
 <p>Failures 4, 6, and 9 are the ones that survive into video and cannot be repaired there. Symptom-to-cause routing for anything that slips through is in <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a>; retry budgets and versioning in <a class="ref-link" href="/skills/director-beat-edit-kit/files/production-workflow" data-ref-id="资料-11">production-workflow.md</a>.</p>
-<h2 id="10-before-after-keyframe-prompts">10. Before / after keyframe prompts</h2>
+<h2 id="10-before--after-keyframe-prompts">10. Before / after keyframe prompts</h2>
 <p>Pair 1 — identity that survives twenty shots.</p>
 <pre><code class="language-text">Before: close-up of a beautiful young woman looking worried in a dark room, cinematic, moody, 8K
 After:  SC02_SH07. Close-up, 85mm equivalent, eye level. A 26-year-old woman, broad cheekbones, round chin,

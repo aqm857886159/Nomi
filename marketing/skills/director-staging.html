@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,11 +663,11 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#底层逻辑-一刻一焦点">底层逻辑：一刻一焦点</a></li><li><a href="#站位设计模板">站位设计模板</a></li><li><a href="#视线网络设计">视线网络设计</a></li><li><a href="#注意力引导-让出焦点">注意力引导：让出焦点</a></li><li><a href="#ai-生成中的多角色控制策略">AI 生成中的多角色控制策略</a></li><li><a href="#多角色的一致性">多角色的一致性</a></li><li><a href="#核心原则">核心原则</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#底层逻辑一刻一焦点">底层逻辑：一刻一焦点</a></li><li><a href="#站位设计模板">站位设计模板</a></li><li><a href="#视线网络设计">视线网络设计</a></li><li><a href="#注意力引导让出焦点">注意力引导：让出焦点</a></li><li><a href="#ai-生成中的多角色控制策略">AI 生成中的多角色控制策略</a></li><li><a href="#多角色的一致性">多角色的一致性</a></li><li><a href="#核心原则">核心原则</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>写多人戏 shot 时用。核心产出是<strong>一段能写进 shot <code>prompt</code> 字段的调度描述</strong>：谁站哪、朝向哪、视线看谁、这一刻谁是焦点——经应用内 Seedance/可灵生成。走位交给自然语言相对位置（画面左/右/中央偏后、前景/背景），<strong>不钉坐标</strong>。</p>
 <p><strong>为什么要它</strong>：AI 生成多角色场景时，角色越多越难控制——位置漂移、角色融合、动作混乱。3 人以上同框如果没有明确的调度设计，生成结果一定是乱的。调度的本质 = 在每个瞬间告诉观众「现在看谁」。</p>
-<h2 id="底层逻辑-一刻一焦点">底层逻辑：一刻一焦点</h2>
+<h2 id="底层逻辑一刻一焦点">底层逻辑：一刻一焦点</h2>
 <p>画面同时出现多个角色时，观众只能关注一个。让某个角色成为焦点的手段（写进 prompt）：</p>
 <ol>
 <li><strong>空间位置</strong>——谁在前景、谁在背景。</li>
@@ -723,7 +724,7 @@ C &lt;-
 <pre><code>A -&gt; B -&gt; C -&gt; D
 </code></pre>
 <p>信息或反应在角色之间传递。适用：消息传来时的连锁反应。按时间顺序写进 prompt：「A 先抬头看向 B，B 转头看向 C，C 的表情凝固。」</p>
-<h2 id="注意力引导-让出焦点">注意力引导：让出焦点</h2>
+<h2 id="注意力引导让出焦点">注意力引导：让出焦点</h2>
 <p>每个时刻画面里有且只有一个焦点角色，其他角色要「让」出注意力。</p>
 <table>
 <thead>

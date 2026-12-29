@@ -98,7 +98,7 @@ field_provenance:
 <li>不用自由文本替代已有结构字段。</li>
 </ol>
 <h2 id="3-id-与引用规则">3. ID 与引用规则</h2>
-<h3 id="3-1-推荐前缀">3.1 推荐前缀</h3>
+<h3 id="31-推荐前缀">3.1 推荐前缀</h3>
 <pre><code class="language-text">SCN-    Scene
 BEAT-   Beat
 COV-    Coverage Need
@@ -115,7 +115,7 @@ FACT-   Fact
 AUTH-   Authorization
 SRC-    Source Document
 </code></pre>
-<h3 id="3-2-id-不变量">3.2 ID 不变量</h3>
+<h3 id="32-id-不变量">3.2 ID 不变量</h3>
 <ul>
 <li>在项目内保持唯一。</li>
 <li>创建后不得复用。</li>
@@ -124,7 +124,7 @@ SRC-    Source Document
 <li>在人类表格中可显示场景内镜号，但仍保留机器稳定 ID。</li>
 <li>在合并并行场景时先检查命名空间冲突。</li>
 </ul>
-<h3 id="3-3-引用规则">3.3 引用规则</h3>
+<h3 id="33-引用规则">3.3 引用规则</h3>
 <ul>
 <li>验证每个引用对象存在。</li>
 <li>验证引用类型正确。</li>
@@ -134,7 +134,7 @@ SRC-    Source Document
 <li>禁止只写“承接上一镜”；必须引用上一镜 ID。</li>
 </ul>
 <h2 id="4-scene">4. Scene</h2>
-<h3 id="4-1-定义">4.1 定义</h3>
+<h3 id="41-定义">4.1 定义</h3>
 <p>把 Scene 定义为相对连续的地点、时间和戏剧情境中的行动集合。</p>
 <p>在以下情况通常新建 Scene：</p>
 <ul>
@@ -144,7 +144,7 @@ SRC-    Source Document
 <li>画外回忆、梦境或监控画面形成独立时空。</li>
 </ul>
 <p>不要因摄影机换机位而新建 Scene。</p>
-<h3 id="4-2-最小字段">4.2 最小字段</h3>
+<h3 id="42-最小字段">4.2 最小字段</h3>
 <pre><code class="language-yaml">scene_id:
 source_refs:
 slugline:
@@ -158,14 +158,14 @@ entry_state:
 exit_state:
 beat_ids:
 </code></pre>
-<h3 id="4-3-边界判断">4.3 边界判断</h3>
+<h3 id="43-边界判断">4.3 边界判断</h3>
 <p>同一会议室内从门口走到桌边仍可属于同一 Scene。会议室切到两小时前的停车场应新建 Scene。</p>
 <p>当原稿地点不明确时保留 <code>location_id: unknown</code>，不要为方便分镜自行决定豪华办公室或地下车库。</p>
 <h2 id="5-beat">5. Beat</h2>
-<h3 id="5-1-定义">5.1 定义</h3>
+<h3 id="51-定义">5.1 定义</h3>
 <p>把 Beat 定义为行动、目标、信息、关系或局势发生一次有意义变化的最小叙事单位。</p>
 <p>不要按句号、对白轮次或预计镜头数机械拆 Beat。</p>
-<h3 id="5-2-最小字段">5.2 最小字段</h3>
+<h3 id="52-最小字段">5.2 最小字段</h3>
 <pre><code class="language-yaml">beat_id:
 scene_id:
 source_refs:
@@ -182,7 +182,7 @@ causal_predecessor_ids:
 must_preserve:
 transformation_type:
 </code></pre>
-<h3 id="5-3-拆分条件">5.3 拆分条件</h3>
+<h3 id="53-拆分条件">5.3 拆分条件</h3>
 <p>出现以下变化时考虑新建 Beat：</p>
 <ul>
 <li>新行动开始。</li>
@@ -195,7 +195,7 @@ transformation_type:
 </ul>
 <p>一个 Beat 可由多个 Shot 覆盖；一个 Shot 也可同时承载紧密相连的多个 Beat。不要强制一对一。</p>
 <h2 id="6-coverage-need-与-shot-intent">6. Coverage Need 与 Shot Intent</h2>
-<h3 id="6-1-coverage-need">6.1 Coverage Need</h3>
+<h3 id="61-coverage-need">6.1 Coverage Need</h3>
 <p>把 Coverage Need 定义为“剪辑必须看见或听见什么”的需求，不把它当作镜头父节点。</p>
 <p>记录：</p>
 <pre><code class="language-yaml">coverage_id:
@@ -211,7 +211,7 @@ editorial_reason:
 candidate_shot_intent_ids:
 </code></pre>
 <p>只创建具有剪辑用途的 Coverage。不要为了“丰富”机械添加特写。</p>
-<h3 id="6-2-provisional-shot-intent">6.2 Provisional Shot Intent</h3>
+<h3 id="62-provisional-shot-intent">6.2 Provisional Shot Intent</h3>
 <p>在冻结正式 Shot 前创建稳定意图：</p>
 <pre><code class="language-yaml">shot_intent_id:
 scene_id:
@@ -228,10 +228,10 @@ final_shot_id:
 </code></pre>
 <p>让 Coverage 和 Camera Setup 引用 Shot Intent，避免引用尚未创建的 Shot。</p>
 <h2 id="7-camera-setup">7. Camera Setup</h2>
-<h3 id="7-1-定义">7.1 定义</h3>
+<h3 id="71-定义">7.1 定义</h3>
 <p>把 Camera Setup 定义为一套可重复使用的摄影机、镜头、灯光、空间和技术配置。</p>
 <p>多个 Shot 可以共用一个 Setup。一次 Setup 变更不一定产生新 Scene 或 Beat。</p>
-<h3 id="7-2-最小字段">7.2 最小字段</h3>
+<h3 id="72-最小字段">7.2 最小字段</h3>
 <pre><code class="language-yaml">camera_setup_id:
 scene_id:
 coordinate_system_ref:
@@ -254,7 +254,7 @@ setup_cost:
 </code></pre>
 <p>不要把“低机位、有压迫感”作为完整 Setup。写明位置、高度、方向、视场和轴线侧。</p>
 <h2 id="8-shot">8. Shot</h2>
-<h3 id="8-1-定义">8.1 定义</h3>
+<h3 id="81-定义">8.1 定义</h3>
 <p>把 Shot 定义为成片中两个剪辑点之间的连续画面。</p>
 <p>默认输出原子 Shot：</p>
 <pre><code class="language-text">一个连续时空
@@ -266,7 +266,7 @@ setup_cost:
 + 一个主要叙事目的
 </code></pre>
 <p>“单镜单景别”是本 SKILL 的稳定生产策略，不是通用电影理论。</p>
-<h3 id="8-2-最小字段">8.2 最小字段</h3>
+<h3 id="82-最小字段">8.2 最小字段</h3>
 <pre><code class="language-yaml">shot_id:
 scene_id:
 beat_ids:
@@ -298,7 +298,7 @@ continuity_out:
 narrative_purpose:
 production_method:
 </code></pre>
-<h3 id="8-3-shot-边界">8.3 Shot 边界</h3>
+<h3 id="83-shot-边界">8.3 Shot 边界</h3>
 <p>默认在以下位置切分 Shot：</p>
 <ul>
 <li>主导景别跨级变化。</li>
@@ -310,7 +310,7 @@ production_method:
 <li>动作链超出时长或生成预算。</li>
 </ul>
 <p>不要因人物眨眼、呼吸或小幅前后移动机械拆镜。</p>
-<h3 id="8-4-shot-与画面描述">8.4 Shot 与画面描述</h3>
+<h3 id="84-shot-与画面描述">8.4 Shot 与画面描述</h3>
 <p>只写摄影机能够记录的内容：</p>
 <ul>
 <li>人物动作。</li>
@@ -322,10 +322,10 @@ production_method:
 </ul>
 <p>不要把导演解释写入 <code>visible_action</code>。</p>
 <h2 id="9-take">9. Take</h2>
-<h3 id="9-1-定义">9.1 定义</h3>
+<h3 id="91-定义">9.1 定义</h3>
 <p>把 Take 定义为真人制作中对一个 Shot 的一次完整录制尝试。</p>
 <p>一个 Shot 可以有多个 Take；一个 Take 默认只服务一个 Shot。若一条长录制覆盖多个 Shot，先记录为连续录制资产，再用多个 Timeline Clip 使用其区段。</p>
-<h3 id="9-2-最小字段">9.2 最小字段</h3>
+<h3 id="92-最小字段">9.2 最小字段</h3>
 <pre><code class="language-yaml">take_id:
 shot_id:
 camera_setup_id:
@@ -339,13 +339,13 @@ rejection_reasons:
 </code></pre>
 <p>不要把 Take 编号当作 Shot 编号。</p>
 <h2 id="10-generation-task">10. Generation Task</h2>
-<h3 id="10-1-定义">10.1 定义</h3>
+<h3 id="101-定义">10.1 定义</h3>
 <p>把 Generation Task 定义为提交给某个生成模型的结构化目标，不把它等同于实际请求或返回文件。</p>
 <p>默认映射：</p>
 <pre><code class="language-text">1 Atomic Shot → 1 Generation Task
 </code></pre>
 <p>允许一个 Shot 拆成多个 Task。只有经过风险评估时才允许一个 Task 包含多个 Shot。</p>
-<h3 id="10-2-最小字段">10.2 最小字段</h3>
+<h3 id="102-最小字段">10.2 最小字段</h3>
 <pre><code class="language-yaml">generation_task_id:
 shot_ids:
 model_profile_id:
@@ -364,10 +364,10 @@ fallback_plan:
 </code></pre>
 <p>Task 只描述目标，不记录一次实际调用的费用和返回结果。</p>
 <h2 id="11-generation-attempt">11. Generation Attempt</h2>
-<h3 id="11-1-定义">11.1 定义</h3>
+<h3 id="111-定义">11.1 定义</h3>
 <p>把 Generation Attempt 定义为根据某个 Task 对模型执行的一次实际请求。</p>
 <p>一个 Task 可以有多个 Attempt。每次 Attempt 必须可复现到统计层面，并保留完整请求快照。</p>
-<h3 id="11-2-最小字段">11.2 最小字段</h3>
+<h3 id="112-最小字段">11.2 最小字段</h3>
 <pre><code class="language-yaml">attempt_id:
 generation_task_id:
 provider_entry:
@@ -387,10 +387,10 @@ rejection_reasons:
 </code></pre>
 <p>不要覆盖失败 Attempt。保留失败类型，供降级和成本评估使用。</p>
 <h2 id="12-media-asset">12. Media Asset</h2>
-<h3 id="12-1-定义">12.1 定义</h3>
+<h3 id="121-定义">12.1 定义</h3>
 <p>把 Media Asset 定义为 Take、Attempt、录音、素材库或合成渲染产生的实际媒体文件。</p>
 <p>Media Asset 是源素材，不是最终 Shot，也不是时间线上的一次使用。</p>
-<h3 id="12-2-最小字段">12.2 最小字段</h3>
+<h3 id="122-最小字段">12.2 最小字段</h3>
 <pre><code class="language-yaml">asset_id:
 origin_type: take | generation_attempt | composite | audio | library | reference
 origin_id:
@@ -409,10 +409,10 @@ field_provenance:
 </code></pre>
 <p>同一 Attempt 可以返回多个 Asset。同一 Asset 可以包含多个内部镜头边界。</p>
 <h2 id="13-timeline-clip">13. Timeline Clip</h2>
-<h3 id="13-1-定义">13.1 定义</h3>
+<h3 id="131-定义">13.1 定义</h3>
 <p>把 Timeline Clip 定义为剪辑时间线上对某个 Media Asset 的一次使用。</p>
 <p>同一 Asset 可以被重复使用；一个 Shot 也可以由多个 Clip 或合成层组成。</p>
-<h3 id="13-2-最小字段">13.2 最小字段</h3>
+<h3 id="132-最小字段">13.2 最小字段</h3>
 <pre><code class="language-yaml">timeline_clip_id:
 asset_id:
 shot_ids:
@@ -476,7 +476,7 @@ Audio Event * ── * Shot / Timeline Clip
 </ul>
 <p>不要把这些关系压成一棵严格父子树。</p>
 <h2 id="16-来源与字段级-provenance">16. 来源与字段级 Provenance</h2>
-<h3 id="16-1-来源记录">16.1 来源记录</h3>
+<h3 id="161-来源记录">16.1 来源记录</h3>
 <p>为任何承载叙事信息的字段记录：</p>
 <pre><code class="language-yaml">source_document_id:
 source_revision:
@@ -488,7 +488,7 @@ authorization_id:
 derived_by_stage:
 confidence:
 </code></pre>
-<h3 id="16-2-必须带-provenance-的字段">16.2 必须带 Provenance 的字段</h3>
+<h3 id="162-必须带-provenance-的字段">16.2 必须带 Provenance 的字段</h3>
 <p>至少覆盖：</p>
 <ul>
 <li>Beat 的事件、信息变化和结果。</li>
@@ -499,7 +499,7 @@ confidence:
 <li>Clip 的来源 Asset、Shot 和使用区间。</li>
 </ul>
 <p>禁止只在对象顶部挂一个来源，然后让内部字段自由变化。</p>
-<h3 id="16-3-转换类型约束">16.3 转换类型约束</h3>
+<h3 id="163-转换类型约束">16.3 转换类型约束</h3>
 <ul>
 <li>使用 <code>verbatim</code> 表示直接保留。</li>
 <li>使用 <code>visualized</code> 表示不改变事实的画面化。</li>
@@ -510,7 +510,7 @@ confidence:
 </ul>
 <p><code>inferred</code> 不得写入锁定事实。<code>authorized_addition</code> 缺少授权 ID 时必须阻断。</p>
 <h2 id="17-状态与生命周期">17. 状态与生命周期</h2>
-<h3 id="17-1-推荐状态">17.1 推荐状态</h3>
+<h3 id="171-推荐状态">17.1 推荐状态</h3>
 <pre><code class="language-text">draft
 validated
 approved
@@ -518,7 +518,7 @@ rejected
 superseded
 blocked
 </code></pre>
-<h3 id="17-2-生命周期规则">17.2 生命周期规则</h3>
+<h3 id="172-生命周期规则">17.2 生命周期规则</h3>
 <ul>
 <li>只允许已验证 Beat 进入正式 Shot 设计。</li>
 <li>只允许已冻结 Shot 生成 Task。</li>
@@ -529,7 +529,7 @@ blocked
 </ul>
 <p>不要静默更新下游对象来掩盖上游变化。</p>
 <h2 id="18-原子镜头契约">18. 原子镜头契约</h2>
-<h3 id="18-1-硬要求">18.1 硬要求</h3>
+<h3 id="181-硬要求">18.1 硬要求</h3>
 <ul>
 <li>定义一个主导景别。</li>
 <li>定义一个连续时空。</li>
@@ -540,7 +540,7 @@ blocked
 <li>定义来源 Beat 或授权新增。</li>
 <li>让动作、对白、反应和运镜在时间轴内可执行。</li>
 </ul>
-<h3 id="18-2-允许的同镜内容">18.2 允许的同镜内容</h3>
+<h3 id="182-允许的同镜内容">18.2 允许的同镜内容</h3>
 <p>允许以下内容留在同一 Shot：</p>
 <ul>
 <li>双人关系镜头中的一说一听。</li>
@@ -549,7 +549,7 @@ blocked
 <li>简单推、摇或移，但不跨越主导景别等级。</li>
 <li>同一连续动作中的短反应。</li>
 </ul>
-<h3 id="18-3-必须拆镜或声明例外">18.3 必须拆镜或声明例外</h3>
+<h3 id="183-必须拆镜或声明例外">18.3 必须拆镜或声明例外</h3>
 <ul>
 <li>从全景明显推进到近景。</li>
 <li>同一描述出现“切到”“再切至”。</li>
@@ -568,7 +568,7 @@ reason:
 failure_fallback:
 </code></pre>
 <h2 id="19-正反例">19. 正反例</h2>
-<h3 id="19-1-shot-task-attempt-asset-clip-正例">19.1 Shot、Task、Attempt、Asset、Clip 正例</h3>
+<h3 id="191-shottaskattemptassetclip-正例">19.1 Shot、Task、Attempt、Asset、Clip 正例</h3>
 <pre><code class="language-text">SHT-012：近景，女主把录音笔放到桌面。
 GT-012：生成该动作的 6 秒 Seedance 任务。
 GA-012-01：第一次请求，手部变形，淘汰。
@@ -581,12 +581,12 @@ CLIP-026：使用 AST-041 的 1.4–5.9 秒，对应成片 SHT-012。
 <pre><code class="language-text">镜头12：Seedance生成8秒，第二版，剪到4秒。
 </code></pre>
 <p>该写法混合 Shot、Task、Attempt、Asset 和 Clip，无法追踪。</p>
-<h3 id="19-2-beat-与-shot-正例">19.2 Beat 与 Shot 正例</h3>
+<h3 id="192-beat-与-shot-正例">19.2 Beat 与 Shot 正例</h3>
 <p>原文：</p>
 <pre><code class="language-text">经理指控她伪造合同。她把录音笔放到桌上，会议室安静下来。
 </code></pre>
 <p>可以拆为三个 Beat，并用经理近景、录音笔插入、众人反应三个 Shot 覆盖。不要宣称每个 Beat 必须正好一个 Shot。</p>
-<h3 id="19-3-原子镜头正例">19.3 原子镜头正例</h3>
+<h3 id="193-原子镜头正例">19.3 原子镜头正例</h3>
 <pre><code class="language-text">近景，固定机位。她从画面下方抬起录音笔，放到桌面中央，手指离开。
 </code></pre>
 <p>反例：</p>

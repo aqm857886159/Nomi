@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -924,7 +925,7 @@ SOFTWARE.</code></pre></details>
 <li><strong>Prompt modifiers</strong>: <code>Saul Bass style Mondo poster, radical minimalist abstraction, bold geometric shapes, symbolic visual metaphor, 3-color screen print: burnt orange, black, cream, negative space mastery, kinetic energy, vintage 1959 film poster</code></li>
 <li><strong>Best for</strong>: Thrillers, psychological dramas, noir, any conceptual approach</li>
 </ul>
-<h3 id="ref-1-a-m-cassandre">A.M. Cassandre</h3>
+<h3 id="ref-1-am-cassandre">A.M. Cassandre</h3>
 <ul>
 <li><strong>Prompt modifiers</strong>: <code>Cassandre style Mondo poster, Cubist geometric planes, dramatic forced perspective, monumental scale, bold Art Deco typography, flat color blocks, 3-color print: navy, red, cream, modernist 1930s travel poster aesthetic</code></li>
 <li><strong>Best for</strong>: Travel, adventure, architectural films, Art Deco settings</li>

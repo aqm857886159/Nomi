@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -700,14 +701,14 @@ Leave space at the top for the headline "Autumn Arrivals - 20% Off", clean and l
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>It&#39;s Meta&#39;s model, served through Runway</strong>: Muse Image was built by Meta Superintelligence Labs and became available through Runway&#39;s image API in 2026 — that&#39;s the route Nomi uses to call it.</li>
 <li><strong>Plans first, self-checks while generating</strong>: instead of mapping a prompt straight to pixels, it reads every input image and works out the overall layout first — what goes where, how many parts, how they relate — then reviews its own output mid-generation and may make a local fix, redo the whole thing, or switch approach.</li>
 <li><strong>Composes up to 10 reference images</strong>: feed it a character, a product and a background separately and it treats each as its own ingredient, keeping identity and setting consistent.</li>
 <li><strong>More trustworthy text in the image</strong>: for baked-in text like prices, signage or taglines, Meta says rendering accuracy is stronger in this version.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Keeping an identity consistent: the same product across different scenes, or the same person in different looks, without drifting.</li>
 <li>Posters, price tags or signage-style assets that need legible in-image text.</li>

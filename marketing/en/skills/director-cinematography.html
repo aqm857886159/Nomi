@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,15 +663,15 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#两条铁律-先记这个">两条铁律（先记这个）</a></li><li><a href="#景别-心理距离">景别 = 心理距离</a></li><li><a href="#构图规则">构图规则</a></li><li><a href="#运镜的情绪语言">运镜的情绪语言</a></li><li><a href="#视觉叙事-机位即立场">视觉叙事（机位即立场）</a></li><li><a href="#走位-机位-焦点-一条因果链">走位 → 机位 → 焦点：一条因果链</a></li><li><a href="#摄影技法-提示词里的-摄影师语言">摄影技法（提示词里的「摄影师语言」）</a></li><li><a href="#给运镜注入灵魂-三个控制器">给运镜注入灵魂（三个控制器）</a></li><li><a href="#经典复合镜头-速查">经典复合镜头（速查）</a></li><li><a href="#沉浸式-fpv-pov-要点">沉浸式：FPV / POV 要点</a></li><li><a href="#转场-后期为主-但要在-prompt-层预埋">转场（后期为主，但要在 prompt 层预埋）</a></li><li><a href="#别点模型做不到的事-能力边界">别点模型做不到的事（能力边界）</a></li><li><a href="#落进-shot-的-prompt-时">落进 shot 的 prompt 时</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#两条铁律先记这个">两条铁律（先记这个）</a></li><li><a href="#景别--心理距离">景别 = 心理距离</a></li><li><a href="#构图规则">构图规则</a></li><li><a href="#运镜的情绪语言">运镜的情绪语言</a></li><li><a href="#视觉叙事机位即立场">视觉叙事（机位即立场）</a></li><li><a href="#走位--机位--焦点一条因果链">走位 → 机位 → 焦点：一条因果链</a></li><li><a href="#摄影技法提示词里的摄影师语言">摄影技法（提示词里的「摄影师语言」）</a></li><li><a href="#给运镜注入灵魂三个控制器">给运镜注入灵魂（三个控制器）</a></li><li><a href="#经典复合镜头速查">经典复合镜头（速查）</a></li><li><a href="#沉浸式fpv--pov-要点">沉浸式：FPV / POV 要点</a></li><li><a href="#转场后期为主但要在-prompt-层预埋">转场（后期为主，但要在 prompt 层预埋）</a></li><li><a href="#别点模型做不到的事能力边界">别点模型做不到的事（能力边界）</a></li><li><a href="#落进-shot-的-prompt-时">落进 shot 的 prompt 时</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>这是一份<strong>手艺知识库</strong>：把「导演想让观众感受到什么」翻译成具体的镜头选择，再落成 shot 的 prompt。Nomi 里每个视频 shot 都有一个 <code>prompt</code> 字段，在应用内经 Seedance / 可灵等模型直接生成——所以本文所有「翻译成提示词」指的都是<strong>这段 prompt 该怎么写</strong>，不是导出到别处。拆镜头 / 写 prompt 时通读一遍，要某块细节（打光表、运镜情绪表）时回来查对应小节。</p>
-<h2 id="两条铁律-先记这个">两条铁律（先记这个）</h2>
+<h2 id="两条铁律先记这个">两条铁律（先记这个）</h2>
 <ul>
 <li><strong>镜头只为叙事和情绪服务，不为炫技。</strong> 运镜只有两个合法理由：叙事（交代空间 / 引导视线 / 传信息）和表达情绪（把角色心理外化）。想不出这个镜头在讲什么、传什么情绪，就说明它错了。</li>
 <li><strong>不动也是选择。</strong> 运镜的第一招是固定镜头——它让观众关注表演本身，也不破坏精心设计的构图。大部分叙事用「中景 + 平视 + 固定 / 慢推」就够了；特殊镜头是稀缺资源，用在最需要的地方。</li>
 </ul>
-<h2 id="景别-心理距离">景别 = 心理距离</h2>
+<h2 id="景别--心理距离">景别 = 心理距离</h2>
 <p>景别不是「拍多大」，而是<strong>导演替观众选择的心理距离</strong>：越近＝越亲密 / 越紧张，越远＝越客观 / 越疏离。切换景别＝改变观众与角色的关系。对话默认中景，情绪峰值才上近景 / 特写。</p>
 <table>
 <thead>
@@ -799,14 +800,14 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <p><strong>手持三句口诀</strong>：呼吸贴心跳、摇晃随情绪轻重、变焦跟肾上腺素。真正好的运镜让人忘掉运镜——观众沉在故事里，不会想「这运镜好炫」。</p>
-<h2 id="视觉叙事-机位即立场">视觉叙事（机位即立场）</h2>
+<h2 id="视觉叙事机位即立场">视觉叙事（机位即立场）</h2>
 <ul>
 <li><strong>机位角度＝谁在讲</strong>：平视＝平等客观；仰拍＝角色有权力（观众仰望）；俯拍＝角色弱小 / 被审视；主观视角＝观众就是角色（最强沉浸）。</li>
 <li><strong>景别＝权力</strong>：画面里谁大谁主导；权力转移就让景别比例转移（A 变小、B 变大）。</li>
 <li><strong>运动＝决定</strong>：角色做重大决定时镜头要有反应——推近＝决定的重量，拉远＝决定的后果，定住＝让观众消化。最忌角色做了大决定镜头毫无反应。</li>
 <li><strong>切入物件＝这东西重要</strong>：切物件特写用来埋伏笔 / 传信息；<strong>切入后必须在后续回收，否则是无效镜头</strong>。</li>
 </ul>
-<h2 id="走位-机位-焦点-一条因果链">走位 → 机位 → 焦点：一条因果链</h2>
+<h2 id="走位--机位--焦点一条因果链">走位 → 机位 → 焦点：一条因果链</h2>
 <p>三者不是独立选择，而是<strong>由叙事意图驱动</strong>的因果链：剧本节拍 → 情绪意图 → 走位（角色怎么动）→ 机位 + 焦点（什么镜头让观众感受到这个情绪）→ 切到下一镜。好编排＝三层同步响应意图；差编排＝三层各自为战，观众不知道该看谁。常见触发：</p>
 <table>
 <thead>
@@ -866,9 +867,9 @@ body.mp-lock { overflow: hidden; }
 <td>庄重·不可逆</td>
 </tr>
 </tbody></table>
-<h2 id="摄影技法-提示词里的-摄影师语言">摄影技法（提示词里的「摄影师语言」）</h2>
+<h2 id="摄影技法提示词里的摄影师语言">摄影技法（提示词里的「摄影师语言」）</h2>
 <p>AI 不懂 f/1.4、ISO、开尔文值——<strong>必须翻译成视觉效果描述</strong>写进 prompt。</p>
-<h3 id="打光-一盏主光的九种情绪">打光：一盏主光的九种情绪</h3>
+<h3 id="打光一盏主光的九种情绪">打光：一盏主光的九种情绪</h3>
 <p>以面部为圆心，主光从逆光到顺光再到顶底，形成九种基础光位，各有情绪「人设」：</p>
 <table>
 <thead>
@@ -944,14 +945,14 @@ body.mp-lock { overflow: hidden; }
 <p>不同焦距改变空间感与心理距离：广角（24–35mm 效果）＝空间夸大、前景变大、纵深拉长（开阔 / 近距离时压迫）；标准（50mm）＝接近人眼、自然真实；中长焦（85mm）＝轻压缩、浅景深、人像柔美（亲密 / 电影感）；长焦（200mm+）＝空间严重压缩、前后景挤扁（窥探 / 疏离 / 窒息）；鱼眼＝极度畸变（不安 / 超现实 / 监控）；微距＝极近放大细节（聚焦 / 不寻常视角）。<strong>同样大小的近景，长焦让角色被环境「夹住」有窒息感，广角让角色突出、鼻子夸大有攻击性。</strong></p>
 <h3 id="曝光">曝光</h3>
 <p>欠曝 / 低调＝神秘 / 压抑 / 危险（「大面积阴影中只有少量光线」）；过曝 / 高调＝梦幻 / 回忆 / 纯净（「亮部溢出，一切笼罩白色柔光」）；剪影＝匿名 / 史诗 / 象征（「逆光将人物变为纯黑剪影，仅边缘一圈光边」）。</p>
-<h2 id="给运镜注入灵魂-三个控制器">给运镜注入灵魂（三个控制器）</h2>
+<h2 id="给运镜注入灵魂三个控制器">给运镜注入灵魂（三个控制器）</h2>
 <p>这三样不是某种运镜类型，而是给<strong>任何</strong>运镜加戏的维度：</p>
 <ul>
 <li><strong>加速度曲线</strong>：匀速＝冷静观察；ease-in（缓起）＝渐渐关注 / 进入回忆；ease-out（缓停）＝观察后的定格；爆发-骤停＝震惊 / 觉醒。写法：「以 ease-out 推近面部——起始迅速，最后 0.5 秒缓缓停在瞳孔收缩的瞬间」。</li>
 <li><strong>镜头 × 角色动作的对位</strong>：同步（镜头跟着角色）最安全也最平庸；<strong>对位</strong>（角色前进、镜头后退）＝揭示性；<strong>错位</strong>（角色先动、镜头延迟 0.3s）＝真实的反应时间；<strong>反向</strong>（角色转左、镜头转右）＝失衡 / 命运反向。</li>
 <li><strong>呼吸感收束</strong>：真实手持不是持续抖——「开头 2 秒强震颤，中段稳定在动态平衡，最后 3 秒余震平稳收束」。</li>
 </ul>
-<h2 id="经典复合镜头-速查">经典复合镜头（速查）</h2>
+<h2 id="经典复合镜头速查">经典复合镜头（速查）</h2>
 <p>每种都是走位 + 机位 + 焦点的固定组合；理解「三层为什么这样配」比记名字重要：</p>
 <ul>
 <li><strong>过肩（OTS）</strong>：前景 A 肩 / 后脑虚焦占 20–30%，焦点在面向镜头的 B。A 肩占比越大越压迫（审讯用「紧迫 OTS」占 35–40%）。</li>
@@ -964,7 +965,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>倒影 / 镜面</strong>：通过镜 / 水 / 玻璃拍角色映像＝自我审视 / 双面性；破碎倒影＝身份崩塌。简单镜面可靠，破碎 / 多重易翻车。</li>
 <li><strong>分屏</strong>：不在单条里做，分别生成各区内容后期合成。</li>
 </ul>
-<h2 id="沉浸式-fpv-pov-要点">沉浸式：FPV / POV 要点</h2>
+<h2 id="沉浸式fpv--pov-要点">沉浸式：FPV / POV 要点</h2>
 <p>FPV 写好＝最强沉浸，写不好＝晕眩无意义素材。关键几条：</p>
 <ul>
 <li><strong>开头第一句就锁定绑定位置</strong>（眼睛 / 头顶 / 胸前 / 侧颈 / 脚边 / 武器），别让模型猜。「FPV 贴身视角，镜头绑定在角色侧颈，耳廓与肩甲持续占画面左上角」＞「第一人称追着角色跑」（后者会给第三人称跟拍）。</li>
@@ -974,7 +975,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>速度节奏切换</strong>：单条内 1–2 次（超高速推进 → 爆点 → 120fps 慢动作看清细节 → 恢复）。</li>
 <li><strong>德式斜角</strong>：整个机位倾斜、地平线不平（3–8° 不安 / 10–20° 失控 / 25°+ 崩溃），写明「向右倾斜约 15 度」。</li>
 </ul>
-<h2 id="转场-后期为主-但要在-prompt-层预埋">转场（后期为主，但要在 prompt 层预埋）</h2>
+<h2 id="转场后期为主但要在-prompt-层预埋">转场（后期为主，但要在 prompt 层预埋）</h2>
 <p>转场是叙事工具不是酷炫效果——<strong>没有好坏，只有合不合适</strong>。Nomi 每条素材独立生成，转场基本在后期完成，但<strong>相似 / 遮挡</strong>两类高级转场要在两条 shot 的首尾帧预埋对应元素：</p>
 <ul>
 <li><strong>硬切</strong>＝默认，对话正反打 / 高潮碎切都用它。</li>
@@ -984,7 +985,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>遮挡转场</strong>（角色 / 甩镜 / 门框遮断视线瞬间换场）：前一条尾帧贴近遮挡物、后一条首帧从遮挡中展开——伪装「一镜到底」的关键。</li>
 <li><strong>声音先行 / 延迟（J-Cut / L-Cut）</strong>：下一场声音提前进 / 上一场声音延续，后期做，极大提升流畅度。</li>
 </ul>
-<h2 id="别点模型做不到的事-能力边界">别点模型做不到的事（能力边界）</h2>
+<h2 id="别点模型做不到的事能力边界">别点模型做不到的事（能力边界）</h2>
 <p>写 prompt 前先知道边界——<strong>点它做不到的会让成片更差</strong>：</p>
 <ul>
 <li><strong>擅长（放心写）</strong>：匀速推 / 拉、横摇 / 纵摇（最稳）；跟拍、FPV 贴地推进、指定节奏源的手持震颤、德式斜角、Whip Pan（可靠）。</li>

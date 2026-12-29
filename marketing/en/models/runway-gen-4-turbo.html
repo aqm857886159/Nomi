@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -654,13 +655,13 @@ Continuous, seamless shot, no cuts, camera holds steady throughout.</pre>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Billed as the fastest way to use Runway’s most powerful video model</strong>: Runway’s launch post described it as &quot;the fastest way to generate with our most powerful video model yet,&quot; with scale and reliability kept at the level of the previous Gen-3 Alpha Turbo.</li>
 <li><strong>A 10-second clip in about 30 seconds</strong>: Runway’s own launch post put it plainly — generating a 10-second video now takes just 30 seconds, faster than standard Gen-4, which Runway pitched for rapid iteration and creative exploration.</li>
 <li><strong>More flexible duration via the API</strong>: since October 2025, the Runway API lets you pick any duration from 2–10 seconds with Gen-4 Turbo, instead of being limited to the product’s two fixed options (5s / 10s).</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Animating an image whose composition and style are already locked in — a product shot, a character portrait, a keyframe.</li>
 <li>Quickly testing camera moves or directions of motion before committing to a fully detailed final shot.</li>

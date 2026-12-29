@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,17 +663,17 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#三条底层认知-决定怎么写">三条底层认知（决定怎么写）</a></li><li><a href="#情绪核心怎么翻-抽象情绪-物理动作">情绪核心怎么翻（抽象情绪 → 物理动作）</a></li><li><a href="#运镜翻译表-核心-完整保留">运镜翻译表（核心 · 完整保留）</a></li><li><a href="#焦点翻译表">焦点翻译表</a></li><li><a href="#污染词铁律-最容易翻车的一处">污染词铁律（最容易翻车的一处）</a></li><li><a href="#抽象动作-视觉元素-视觉代偿">抽象动作 → 视觉元素（视觉代偿）</a></li><li><a href="#复合镜头模式-多-clip">复合镜头模式（多 clip）</a></li><li><a href="#前景层-告别塑料感">前景层（告别塑料感）</a></li><li><a href="#收尾自检-写完扫一遍">收尾自检（写完扫一遍）</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#三条底层认知决定怎么写">三条底层认知（决定怎么写）</a></li><li><a href="#情绪核心怎么翻抽象情绪--物理动作">情绪核心怎么翻（抽象情绪 → 物理动作）</a></li><li><a href="#运镜翻译表核心--完整保留">运镜翻译表（核心 · 完整保留）</a></li><li><a href="#焦点翻译表">焦点翻译表</a></li><li><a href="#污染词铁律最容易翻车的一处">污染词铁律（最容易翻车的一处）</a></li><li><a href="#抽象动作--视觉元素视觉代偿">抽象动作 → 视觉元素（视觉代偿）</a></li><li><a href="#复合镜头模式多-clip">复合镜头模式（多 clip）</a></li><li><a href="#前景层告别塑料感">前景层（告别塑料感）</a></li><li><a href="#收尾自检写完扫一遍">收尾自检（写完扫一遍）</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>你已经知道这一镜「拍什么」（景别、运镜、焦点、动作、情绪）。这份手册只管一件事：<strong>把它翻译成一段能写进 Nomi 视频 shot <code>prompt</code> 字段的文字</strong>，让 Seedance / 可灵在应用内生成时不跑偏。产出是给 i2v 模型看的提示词措辞，不是给人看的分镜说明。</p>
 <p><strong>它管什么 / 不管什么</strong>：只管「运镜/焦点/污染词/抽象动作怎么翻成 prompt 文字」。时长怎么算、拆几镜、锚怎么建，是故事板规划师的活，这里不重复。</p>
-<h2 id="三条底层认知-决定怎么写">三条底层认知（决定怎么写）</h2>
+<h2 id="三条底层认知决定怎么写">三条底层认知（决定怎么写）</h2>
 <ol>
 <li><strong>参考图承担 90% 视觉信息</strong>。角色长相、场景陈设、光影、服装都在参考图里锁定了——<code>prompt</code> <strong>只写动态</strong>：运镜翻译 + 人物行动（台词与关键动作拟音仅在所选视频模型支持原生音频时写入，分流规则见 <code>director-sound</code>）。绝不重复参考图已有的静态外观（重复只会稀释、还可能和参考图打架）。精度靠参考图的质量与精准对应，不靠文字堆长。</li>
 <li><strong>一条 = 一段连续叙事，一个情绪核心</strong>。写之前先一句话定这镜的<strong>整体感受</strong>（他在忍 / 空荡的孤独 / 危险逼近 / 松了口气），所有细节都往这一个感受靠。宁可只写 2 个准的，别堆 5 个平的。自检：读起来像并列清单（A、B、C、D）＝错，模型会糊；所有细节都在说<strong>同一件事</strong>＝对。</li>
 <li><strong>只写动态、不写抽象</strong>。不写抽象情绪词、氛围词或 BGM（BGM 与无原生音轨模型的声效归后期，详见 <code>director-sound</code>）；动作直接取用，只做下面的污染词替换。</li>
 </ol>
-<h2 id="情绪核心怎么翻-抽象情绪-物理动作">情绪核心怎么翻（抽象情绪 → 物理动作）</h2>
+<h2 id="情绪核心怎么翻抽象情绪--物理动作">情绪核心怎么翻（抽象情绪 → 物理动作）</h2>
 <p>模型不懂「愤怒地 / 焦虑地 / 深情地」这类抽象词，必须翻成能拍的身体信号：眉 / 颌 / 喉 / 手 / 肩 / 呼吸 / 视线焦点 + 具体动作。</p>
 <ul>
 <li>承载情绪重量的动作放<strong>句首</strong>、给最具体的物理描写，其余从属或省略——别把情绪核心埋在中间。</li>
@@ -687,7 +688,7 @@ body.mp-lock { overflow: hidden; }
 <li>✗ <code>角色看向屏幕，手伸向杯子，眨眼，点击，周围窗口闪烁。</code>（「看向」是污染词，情绪核心被噪声淹没）</li>
 <li>✓ <code>角色面部完全静止，瞳孔微缩，右手食指缓慢抬起点击一次后放下。</code>（static→冷静·客观·疏离）</li>
 </ul>
-<h2 id="运镜翻译表-核心-完整保留">运镜翻译表（核心 · 完整保留）</h2>
+<h2 id="运镜翻译表核心--完整保留">运镜翻译表（核心 · 完整保留）</h2>
 <table>
 <thead>
 <tr>
@@ -785,7 +786,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <p><strong>rack focus 三要素</strong>（缺一即被模型忽略）：① 起点清晰的对象 ② 终点变清晰的对象 ③ 速度/快慢。</p>
-<h2 id="污染词铁律-最容易翻车的一处">污染词铁律（最容易翻车的一处）</h2>
+<h2 id="污染词铁律最容易翻车的一处">污染词铁律（最容易翻车的一处）</h2>
 <p>模型看到某个词就脑补整套刻板印象，<strong>即使被否定也不例外</strong>（写「不戴护士帽」照样把人放进医院；写「意识」直接生成大脑发光）。<strong>破解：只描述具体动作/姿态/物体，不用事件名或抽象概念。</strong> 写之前对照黑名单自查，命中即改。</p>
 <table>
 <thead>
@@ -821,7 +822,7 @@ body.mp-lock { overflow: hidden; }
 <td><code>漆黑背景，冷白针点恒星，无星云无彩色天体，纯粹黑暗</code></td>
 </tr>
 </tbody></table>
-<h2 id="抽象动作-视觉元素-视觉代偿">抽象动作 → 视觉元素（视觉代偿）</h2>
+<h2 id="抽象动作--视觉元素视觉代偿">抽象动作 → 视觉元素（视觉代偿）</h2>
 <p>模型没有世界模型，不理解「背对/望向/俯视/回眸」这类抽象动作，只会画「对应的具体视觉元素」凑数；两个抽象动作叠加时画一个两者都能凑到的妥协姿态。<strong>黄金法则：只描述画面能看到的东西。</strong> 抽象动作＝身体朝向 + 头部方向 + 眼睛焦点。</p>
 <table>
 <thead>
@@ -888,7 +889,7 @@ body.mp-lock { overflow: hidden; }
 <td>逐分镜递增主体细节（轮廓→徽章→面部→瞳孔）</td>
 </tr>
 </tbody></table>
-<h2 id="复合镜头模式-多-clip">复合镜头模式（多 clip）</h2>
+<h2 id="复合镜头模式多-clip">复合镜头模式（多 clip）</h2>
 <p>一段复杂镜头拆成硬切子镜头 <strong>C01 / C02 / C03</strong>，按事件发生顺序标识、<strong>不标秒数</strong>；每个 clip 一句话、一个核心动作，入画出画用方位词。什么时候拆：大幅姿态切换 / 位移 &gt;1/3 画幅 / 场景状态变化 / &gt;2 个离散动作 / 景别切换。</p>
 <ul>
 <li><strong>OTS（过肩）</strong>：<code>画面左前方一个人的右肩和后脑勺柔和虚焦占据画面 25%，形成自然框架。焦点在画面右侧的 B，面朝左前方，[表情]。浅景深，前景肩膀完全虚化。</code> 只写 B 的动作/表情变化，前景过肩人物是静态构图元素、不写动作。</li>
@@ -899,14 +900,14 @@ body.mp-lock { overflow: hidden; }
 <li><strong>鸟瞰</strong>：<code>俯拍鸟瞰视角，摄影机正上方垂直向下。[主体]在画面中央，[场景]四周展开。</code></li>
 <li><strong>倒影 / 镜面</strong>：<code>画面中央一面[反射面]，其中映出[角色]的倒影。[倒影中的姿态/表情]。</code> 只描述倒影、不描述本体。</li>
 </ul>
-<h2 id="前景层-告别塑料感">前景层（告别塑料感）</h2>
+<h2 id="前景层告别塑料感">前景层（告别塑料感）</h2>
 <p>i2v 默认画面「真空感」（无遮挡、无粒子，像塑料模型）。除极近特写外，最好带一层前景描述——但<strong>必须明写虚化</strong>，否则前景会和主体一样清晰、层次全丢。必须出现的词：<code>失焦</code> / <code>虚化</code> / <code>严重散景</code> / <code>柔焦</code>。</p>
 <ul>
 <li><strong>物理遮挡型</strong>：设备边缘 / 面板框 / 管线 / 栏杆 / 舷窗框 / 家具棱角 / 窗框（按场景选）。</li>
 <li><strong>氛围粒子型</strong>（i2v 在粒子上有专项优化，用好效果拔群）：光束中尘埃 / 灰尘微粒 / 屏幕反射光斑 / 星尘颗粒 / 暖色微尘（回忆/梦境）/ 数据流光斑（界面）。</li>
 </ul>
 <p>写法：<code>前景（虚化）：[物体/粒子 + 严重散景 + 光线]</code>——用自然语言，不用尖括号标签。</p>
-<h2 id="收尾自检-写完扫一遍">收尾自检（写完扫一遍）</h2>
+<h2 id="收尾自检写完扫一遍">收尾自检（写完扫一遍）</h2>
 <ol>
 <li><strong>污染词</strong>：动作链有没有命中事件名/抽象概念？命中 → 换物理动作。</li>
 <li><strong>视觉代偿</strong>：背对/望向/凝视有没有翻成「身体朝向 + 头部方向 + 眼睛焦点」？</li>

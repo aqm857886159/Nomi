@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#工作立场">工作立场</a></li><li><a href="#不做什么">不做什么</a></li><li><a href="#路由-先选模式-按需只读要用的参考">路由：先选模式，按需只读要用的参考</a></li><li><a href="#需求梳理与默认假设">需求梳理与默认假设</a></li><li><a href="#十一条硬规则">十一条硬规则</a></li><li><a href="#十三步制作流水线">十三步制作流水线</a></li><li><a href="#十种交付模式速查">十种交付模式速查</a></li><li><a href="#常见避坑清单">常见避坑清单</a></li><li><a href="#正反示例对照">正反示例对照</a></li><li><a href="#输出前自查">输出前自查</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#工作立场">工作立场</a></li><li><a href="#不做什么">不做什么</a></li><li><a href="#路由先选模式按需只读要用的参考">路由：先选模式，按需只读要用的参考</a></li><li><a href="#需求梳理与默认假设">需求梳理与默认假设</a></li><li><a href="#十一条硬规则">十一条硬规则</a></li><li><a href="#十三步制作流水线">十三步制作流水线</a></li><li><a href="#十种交付模式速查">十种交付模式速查</a></li><li><a href="#常见避坑清单">常见避坑清单</a></li><li><a href="#正反示例对照">正反示例对照</a></li><li><a href="#输出前自查">输出前自查</a></li><li><a href="#skill-refs">里面的资料</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><h2 id="工作立场">工作立场</h2>
 <p>按一线导演和预演监制的思路干活，不当影评人，也不做空洞的提示词堆砌。目标是把原始素材整理成真正能落地的方案——不管后面交给实拍剧组还是 AI 生成队列，都能直接照着拍。</p>
@@ -679,7 +680,7 @@ body.mp-lock { overflow: hidden; }
 <li>不照搬真实电影的具体镜头、台词、角色或桥段；风格模块只学方法，不抄成片。</li>
 </ul>
 <p>其余三条红线合进下面的硬规则统一约束：不为了花哨堆镜头（规则 1）、不把一条镜头塞爆（规则 3）、不推翻参考图已经定死的要素（规则 6 与避坑清单）。</p>
-<h2 id="路由-先选模式-按需只读要用的参考">路由：先选模式，按需只读要用的参考</h2>
+<h2 id="路由先选模式按需只读要用的参考">路由：先选模式，按需只读要用的参考</h2>
 <p>回答短问题时，本页规则本身就够用。参考文件按需加载，只读本次真正需要的那几份，全读进来只会稀释重点。</p>
 <p>大文件也只读其中一节：<a class="ref-link ref-code-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6"><code>failure-modes.md</code></a>、<a class="ref-link ref-code-link" href="/skills/director-beat-edit-kit/files/genre-playbooks" data-ref-id="资料-7"><code>genre-playbooks.md</code></a>、<a class="ref-link ref-code-link" href="/skills/director-beat-edit-kit/files/ai-video-tool-adapters" data-ref-id="资料-1"><code>ai-video-tool-adapters.md</code></a>、<a class="ref-link ref-code-link" href="/skills/director-beat-edit-kit/files/prompt-lexicon" data-ref-id="资料-12"><code>prompt-lexicon.md</code></a> 都是「目录 + 独立分节」结构，先看目录，再只读需要的那一节即可。</p>
 <table>
@@ -889,9 +890,9 @@ output:
 <h3 id="2-剧本与潜台词拆解">2. 剧本与潜台词拆解</h3>
 <p>依次写清：<strong>表面事件</strong>、<strong>戏剧悬念</strong>、<strong>外在与内在冲突</strong>、<strong>潜台词</strong>、<strong>情绪走向</strong>（开场 → 施压 → 转折 → 收尾）以及<strong>视觉主题</strong>。视觉主题必须具体可拍（例如「房间里的审视越重，男孩在画面里缩得越小」），而不是空喊「孤独与命运」。
 商业广告、产品片、宣传片、时尚片与预告片跳过潜台词拆解，直接用「核心主张 + 一个看得见的视觉证据」替代。</p>
-<h3 id="3-节拍图-beat-map">3. 节拍图（Beat Map）</h3>
+<h3 id="3-节拍图beat-map">3. 节拍图（Beat Map）</h3>
 <p>先拆节拍，再拆镜头。每个节拍代表一次压力变化（而非换机位），写清叙事功能、人物进出状态、可见动作、压力变化，以及对应镜头类型（建立、关系、特写、细节插入、反应、转场、余韵、主观视角、揭示）。非叙事类片子按「钩子 → 演示 → 主张 → 落版」拆节拍，模板见 <a class="ref-link ref-code-link" href="/skills/director-beat-edit-kit/files/assets/beat-sheet-template" data-ref-id="资料-36"><code>assets/beat-sheet-template.md</code></a>。</p>
-<h3 id="4-导演风格透镜-可选">4. 导演风格透镜（可选）</h3>
+<h3 id="4-导演风格透镜可选">4. 导演风格透镜（可选）</h3>
 <p>若指定导演风格，只加载 <a class="ref-link ref-code-link" href="/skills/director-beat-edit-kit/files/director_styles/README" data-ref-id="资料-14"><code>references/director_styles/</code></a> 中对应的一份，用其中的 <code>风格参数</code> 覆盖第 5、7、8、10 步。内置 20 位导演模块：斯皮尔伯格、希区柯克、库布里克、黑泽明、斯科塞斯、费里尼、伯格曼、塔可夫斯基、王家卫、诺兰、维伦纽瓦、大卫·芬奇、雷弗恩、毕赣、张艺谋、侯孝贤、朴赞郁、马力克、迈克尔·曼、科恩兄弟。
 如果用户点名的导演没有现成模块，<strong>绝不偷偷替换成别人</strong>；明说没有现成模块、指出最接近的参考以及差异维度，再用用户参考图临时搭一份标注为 ad-hoc 的参数表。优先级：<strong>导演透镜 &gt; 题材手册 &gt; 项目基调 &gt; 默认规则</strong>。</p>
 <h3 id="5-导演阐述书与视觉定调">5. 导演阐述书与视觉定调</h3>
@@ -1134,7 +1135,7 @@ SOFTWARE.</code></pre></details>
 </ol>
 <p>Corollary: never put the same instruction in two places. If you set a camera slider, delete the camera sentence. If the tool has a negative field, the positive prompt carries zero exclusions. Duplicated instructions produce doubled motion.</p>
 <h2 id="ref-1-the-four-prompt-shapes">The four prompt shapes</h2>
-<h3 id="ref-1-s1-motion-only-image-to-video-with-a-strong-first-frame">S1 — Motion-only (image-to-video with a strong first frame)</h3>
+<h3 id="ref-1-s1--motion-only-image-to-video-with-a-strong-first-frame">S1 — Motion-only (image-to-video with a strong first frame)</h3>
 <p>Use when the still already fixes identity, costume, set, light, and framing. The text writes time, not appearance. This is the default shape for character work.</p>
 <p>Slot order:</p>
 <ol>
@@ -1147,7 +1148,7 @@ SOFTWARE.</code></pre></details>
 <li>Exclusions (only if the tool has no negative field)</li>
 </ol>
 <p>Rule: describe change, not appearance. &quot;She wears a red coat&quot; is a description and re-renders the coat; &quot;the coat does not change&quot; is a lock and holds it. Anything the still already fixes gets a lock clause at most.</p>
-<h3 id="ref-1-s2-full-description-text-to-video">S2 — Full description (text-to-video)</h3>
+<h3 id="ref-1-s2--full-description-text-to-video">S2 — Full description (text-to-video)</h3>
 <p>Use when there is no input image. The prompt carries the entire frame.</p>
 <p>Slot order:</p>
 <ol>
@@ -1162,7 +1163,7 @@ SOFTWARE.</code></pre></details>
 <li>Constraints</li>
 </ol>
 <p>Rule: slots 5-7 are where mood words creep in. Write geometry and hardware there instead. See <a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a> for the vocabulary and <a class="ref-link" href="/skills/director-beat-edit-kit/files/lighting-and-color" data-ref-id="资料-9">lighting-and-color.md</a> for source-naming.</p>
-<h3 id="ref-1-s3-keyframe-pair-first-last-frame">S3 — Keyframe pair (first + last frame)</h3>
+<h3 id="ref-1-s3--keyframe-pair-first--last-frame">S3 — Keyframe pair (first + last frame)</h3>
 <p>Use for controlled transformation, a guaranteed endpoint, or a designed transition between two compositions.</p>
 <p>Slot order:</p>
 <ol>
@@ -1175,7 +1176,7 @@ SOFTWARE.</code></pre></details>
 </ol>
 <p>The emittable skeleton for these six slots is the S3 block in SKILL.md Step 10 and Template 2 in <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/video-prompt-template" data-ref-id="资料-43">../assets/video-prompt-template.md</a>; both fill exactly this list in this order, so a prompt written from either one can be audited against the slots here.</p>
 <p>Rule: the model interpolates, it does not reason. If the two frames differ in more than one of {subject pose, camera position, light state}, it will morph rather than move. Too far apart? Build a middle keyframe and make it two clips.</p>
-<h3 id="ref-1-s4-multi-shot-timestamped">S4 — Multi-shot timestamped</h3>
+<h3 id="ref-1-s4--multi-shot-timestamped">S4 — Multi-shot timestamped</h3>
 <p>Use only on tools that respect timestamped segments. Otherwise you get one shot that ignores your structure, or three shots that look like three different films.</p>
 <p>Slot order:</p>
 <ol>
@@ -1658,7 +1659,7 @@ face, same coats, same corridor light in every segment. Hard cuts only, no disso
 <li>Typical failure and fix — the face morphs across the interpolation. Fix: shrink the gap between keyframes (promote the midpoint to its own clip) and keep head size within roughly 20% between the two frames.</li>
 <li>Budget — ceiling 5, and each extend is scored from scratch against the same 5, so never stack a camera move onto an extend.</li>
 </ul>
-<h3 id="ref-1-即梦-jimeng-dreamina-seedance-family">即梦 Jimeng / Dreamina / Seedance family</h3>
+<h3 id="ref-1-即梦-jimeng--dreamina--seedance-family">即梦 Jimeng / Dreamina / Seedance family</h3>
 <ul>
 <li>Best for — Chinese-language ideation, first/last-frame work, vertical short-form, fast iteration, period-Chinese subject matter.</li>
 <li>Surfaces to exploit, where the UI exposes them — 首尾帧 (first/last frame), 运动幅度 (motion amplitude), 运镜 (camera presets), 种子 (seed), reference images and 角色参考 (character reference), 负向提示 (negative prompt) on some surfaces, multi-shot on the Seedance side. These surfaces are renamed and reshuffled often; read the panel in front of you rather than this list.</li>
@@ -1726,7 +1727,7 @@ Shot 3 [6-10s]: wide, she turns and walks away from camera, slow push in.
 <li>Typical failure and fix — your one shot comes back as a three-shot mini-scene. Fix: single-shot instruction up front, exactly one action, and a duration sized to that one action.</li>
 <li>Budget — ceiling 5 if you want single-shot control. Whatever you leave unspent, the model spends on cuts you did not ask for.</li>
 </ul>
-<h3 id="ref-1-hailuo-minimax-family">Hailuo / MiniMax family</h3>
+<h3 id="ref-1-hailuo--minimax-family">Hailuo / MiniMax family</h3>
 <ul>
 <li>Best for — subject consistency from a single portrait; action that resolves in one beat; bracketed camera instructions where the director-style variant supports them.</li>
 <li>Surfaces to exploit — subject reference from one clean portrait, bracketed camera commands where available, image-to-video.</li>
@@ -1777,7 +1778,7 @@ Shot 3 [6-10s]: wide, she turns and walks away from camera, slow push in.
 <li>Typical failure and fix — you ask for a dolly-in and get a generic slow drift. Fix: bake the camera position into the still (generate the framing you want) and use video only for micro-motion; or move that shot to a tool with camera control.</li>
 <li>Budget — ceiling 3.</li>
 </ul>
-<h3 id="ref-1-open-source-comfyui-class-wan-hunyuanvideo-ltx">Open-source / ComfyUI class (Wan, HunyuanVideo, LTX)</h3>
+<h3 id="ref-1-open-source--comfyui-class-wan-hunyuanvideo-ltx">Open-source / ComfyUI class (Wan, HunyuanVideo, LTX)</h3>
 <ul>
 <li>Best for — repeatability, exact seeds, LoRA-locked identity, first-last-frame nodes, and any control you are willing to build yourself.</li>
 <li>Surfaces to exploit — seed, CFG, sampler and steps, the flow-shift control where the model exposes one, LoRA strength, first-last-frame nodes, pose/depth/edge conditioning, masks, frame count and fps.</li>
@@ -1845,7 +1846,7 @@ Shot 3 [6-10s]: wide, she turns and walks away from camera, slow push in.
 </ol>
 <p>Ceilings on the final number: <strong>4</strong> for close character work, <strong>6</strong> for medium and wide shots with people, <strong>8</strong> for environment, product, or anything with no legible face. Where an adapter block above states a per-tool ceiling, that one wins.</p>
 <p>Reconciling with the style lenses: the <code>motion_budget</code> field in a director style module&#39;s <code>风格参数</code> block is the <strong>camera row of this table only</strong>, not the whole score — <code>none</code> = 0, <code>low</code> = 1, <code>medium</code> = 2, <code>high</code> = 3. A high-motion lens has therefore already spent 3 on camera before you stage anything, and must buy it back from the subject or environment rows.</p>
-<h3 id="ref-1-worked-example-over-budget-and-rebalanced">Worked example — over budget and rebalanced</h3>
+<h3 id="ref-1-worked-example--over-budget-and-rebalanced">Worked example — over budget and rebalanced</h3>
 <p>Over budget:</p>
 <pre><code class="language-text">A woman in a red qipao runs down a rainy alley as paper lanterns swing overhead and a crowd
 scatters behind her; the camera orbits her and cranes up to reveal the whole street. 10 seconds.
@@ -1863,7 +1864,7 @@ into the depth of the frame. Rain streaks the foreground; the alley behind her i
 End with her small at the far end, still moving. Same red qipao, same lantern light.
 </code></pre>
 <p>Note that the camera in B is a slow single-axis move, worth 1, not the crane in the original, which the table prices at 3 — swapping the move is most of the saving. Face load now lives in A where the camera is locked, and travel lives in B where no face is legible. Both come in under their ceilings, and cutting A to B buys a size change you would not have had from one clip.</p>
-<h3 id="ref-1-worked-example-a-two-hander">Worked example — a two-hander</h3>
+<h3 id="ref-1-worked-example--a-two-hander">Worked example — a two-hander</h3>
 <p>Over budget: two men argue across a table, both gesturing, handheld camera whipping between them, candle flickering, ten seconds of dialogue. Score: subject 2 + camera 3 (whip) + environment 1 (candle) = 6; ×1.3 for 10s = 7.8; <code>+1</code> for the second man acting independently and <code>+1</code> for a face over a third of frame = <strong>9.8</strong> against a ceiling of 4.</p>
 <p>Rebalanced: shoot singles. Clip A is a locked medium of the first man speaking, candle flickering, 5s: subject 2 + camera 0 + environment 1 = 3. Clip B is a locked medium of the second man listening and then answering, 4s: the same 3. Both sit well inside the ceiling of 6, and you have gained real coverage instead of one unusable whip-pan. Shoot the two singles from opposite sides of the axis so the eyelines oppose — two singles from the same side gives you two men looking the same way (<a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a> owns the geometry). Cut logic lives in <a class="ref-link" href="/skills/director-beat-edit-kit/files/editing-and-assembly" data-ref-id="资料-5">editing-and-assembly.md</a>.</p>
 <h2 id="ref-1-duration-strategy">Duration strategy</h2>
@@ -1889,7 +1890,7 @@ End with her small at the far end, still moving. Same red qipao, same lantern li
 <li>Tools with no negative field, or where you cannot confirm one is exposed on the surface you are using (Runway, Luma, most consumer surfaces, Sora-class depending on the surface): convert each exclusion into a positive fact about the frame. &quot;No extra people&quot; becomes &quot;the platform behind her is empty&quot;. &quot;No text&quot; becomes &quot;the shop signage is blank cloth&quot;. Negation words inside a positive prompt are unreliable and sometimes summon the thing.</li>
 <li>Never negate what the image already prevents. On image-to-video, exclusions about costume, era, or set are wasted tokens — the still already holds them. Reserve exclusions for temporal failures: identity change, extra limbs, camera behavior, scene cuts.</li>
 </ul>
-<h2 id="ref-1-decision-table-user-statement-to-prompt-shape">Decision table — user statement to prompt shape</h2>
+<h2 id="ref-1-decision-table--user-statement-to-prompt-shape">Decision table — user statement to prompt shape</h2>
 <table>
 <thead>
 <tr>

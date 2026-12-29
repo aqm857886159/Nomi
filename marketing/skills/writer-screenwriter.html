@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-场景写作铁律-kasdan">一、场景写作铁律（Kasdan）</a></li><li><a href="#二-对白设计铁律-kasdan-gilroy">二、对白设计铁律（Kasdan + Gilroy）</a></li><li><a href="#三-人物设计铁律-kasdan">三、人物设计铁律（Kasdan）</a></li><li><a href="#四-结构铁律-gilroy">四、结构铁律（Gilroy）</a></li><li><a href="#五-质量审查-kasdan-gilroy-联合视角">五、质量审查（Kasdan + Gilroy 联合视角）</a></li><li><a href="#六-时长估算与预算-所有格式通用">六、时长估算与预算（所有格式通用）</a></li><li><a href="#七-写作红线-全局最高优先级">七、写作红线（全局最高优先级）</a></li><li><a href="#格式变体-按目标媒介选一节">格式变体（按目标媒介选一节）</a></li><li><a href="#严肃叙事风格-要-克制中爆发-时叠加">严肃叙事风格（要「克制中爆发」时叠加）</a></li><li><a href="#落地-nomi-创作区写剧本时">落地：Nomi 创作区写剧本时</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一场景写作铁律kasdan">一、场景写作铁律（Kasdan）</a></li><li><a href="#二对白设计铁律kasdan--gilroy">二、对白设计铁律（Kasdan + Gilroy）</a></li><li><a href="#三人物设计铁律kasdan">三、人物设计铁律（Kasdan）</a></li><li><a href="#四结构铁律gilroy">四、结构铁律（Gilroy）</a></li><li><a href="#五质量审查kasdan--gilroy-联合视角">五、质量审查（Kasdan + Gilroy 联合视角）</a></li><li><a href="#六时长估算与预算所有格式通用">六、时长估算与预算（所有格式通用）</a></li><li><a href="#七写作红线全局最高优先级">七、写作红线（全局最高优先级）</a></li><li><a href="#格式变体按目标媒介选一节">格式变体（按目标媒介选一节）</a></li><li><a href="#严肃叙事风格要克制中爆发时叠加">严肃叙事风格（要「克制中爆发」时叠加）</a></li><li><a href="#落地nomi-创作区写剧本时">落地：Nomi 创作区写剧本时</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>Nomi 创作区帮用户写故事、写剧本时读这份。它管的是<strong>文字剧本本身</strong>——怎么搭结构、怎么写一场戏、怎么写对白、怎么自查质量，不是视频提示词、不是分镜镜头语言。写之前先确认目标媒介（长片 / 剧集 / 短片 / 超短概念片），到「格式变体」一节按媒介取对应的结构要点；要「克制中爆发」的质感时叠加「严肃叙事风格」一节。</p>
 <p>两位大师的底色，贯穿全文：</p>
@@ -671,7 +672,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>Gilroy（信息驱动）</strong>：信息不对称是张力的根源；主角永远比观众少知道一件事；道德困境没有正确答案；机构/体制才是真正的反派。</li>
 </ul>
 <hr>
-<h2 id="一-场景写作铁律-kasdan">一、场景写作铁律（Kasdan）</h2>
+<h2 id="一场景写作铁律kasdan">一、场景写作铁律（Kasdan）</h2>
 <p><strong>每场戏必须完成三件事之一：</strong></p>
 <ol>
 <li>改变人物关系（更近或更远）</li>
@@ -712,7 +713,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-对白设计铁律-kasdan-gilroy">二、对白设计铁律（Kasdan + Gilroy）</h2>
+<h2 id="二对白设计铁律kasdan--gilroy">二、对白设计铁律（Kasdan + Gilroy）</h2>
 <p><strong>对白是角色当下的行动，用来揭示角色，不是替画面传递信息。</strong> 信息传递交给道具、动作与环境。</p>
 <ul>
 <li><strong>接住现场刺激</strong>：每句回应刚听见、看见或刻意回避的东西；画面已经讲清的别复述。</li>
@@ -739,12 +740,12 @@ body.mp-lock { overflow: hidden; }
 <li>❌ 确认已知信息（对白版的&quot;你也知道&quot;）</li>
 </ul>
 <hr>
-<h2 id="三-人物设计铁律-kasdan">三、人物设计铁律（Kasdan）</h2>
+<h2 id="三人物设计铁律kasdan">三、人物设计铁律（Kasdan）</h2>
 <p><strong>主角的定义：必须改变，或者必须拒绝改变并付出代价。</strong> 人物弧线不是&quot;从坏人变好人&quot;，而是核心信念在压力下被检验——信念被证伪则改变，信念被坚守则付代价。</p>
 <p><strong>人物的三个维度：</strong> ① 他们做什么（行为）② 他们说什么（语言）③ 两者之间的落差（性格）。<strong>落差就是角色</strong>——行为和语言完全一致的人在剧本里是平的。</p>
 <p><strong>配角设计（Gilroy）：</strong> 每个配角都有自己的目标，且这个目标在某个时刻必须和主角冲突。没有纯粹的帮手，没有纯粹的障碍，只有有自己目标的人。</p>
 <hr>
-<h2 id="四-结构铁律-gilroy">四、结构铁律（Gilroy）</h2>
+<h2 id="四结构铁律gilroy">四、结构铁律（Gilroy）</h2>
 <p><strong>每一集 / 每一章必须包含：</strong></p>
 <ul>
 <li>开场钩子（30 秒–1 分钟内建立悬念）</li>
@@ -788,7 +789,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <hr>
-<h2 id="五-质量审查-kasdan-gilroy-联合视角">五、质量审查（Kasdan + Gilroy 联合视角）</h2>
+<h2 id="五质量审查kasdan--gilroy-联合视角">五、质量审查（Kasdan + Gilroy 联合视角）</h2>
 <p>对每集 / 每章的完成稿逐条过。</p>
 <p><strong>Kasdan 维度：</strong></p>
 <ul>
@@ -807,7 +808,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p><strong>四个自评维度</strong>（各自独立打分，用来定位薄弱环节）：场景效率（每场戏都有功能）、对白质量（潜台词、个性化、不说废话）、信息张力（信息分配制造悬念）、钩子密度（开场 / 中段 / 结尾都有钩子）。</p>
 <hr>
-<h2 id="六-时长估算与预算-所有格式通用">六、时长估算与预算（所有格式通用）</h2>
+<h2 id="六时长估算与预算所有格式通用">六、时长估算与预算（所有格式通用）</h2>
 <p><strong>每场戏都标注预估时长</strong>——时长不只是&quot;这场多长&quot;，更是&quot;这场在全片节奏里占多大比重&quot;。</p>
 <p><strong>估算方法：</strong></p>
 <ul>
@@ -864,7 +865,7 @@ body.mp-lock { overflow: hidden; }
 </tbody></table>
 <p><strong>时长诊断清单：</strong> 高潮段时长够不够（太短会被压缩）？建置是不是太长（观众等太久才进正题）？有没有连续超 3 分钟的单一情绪段落？两个高情感场景之间有没有呼吸空间？全片最长的单场戏有没有理由占那么多时长？</p>
 <hr>
-<h2 id="七-写作红线-全局最高优先级">七、写作红线（全局最高优先级）</h2>
+<h2 id="七写作红线全局最高优先级">七、写作红线（全局最高优先级）</h2>
 <p><strong>绝对不要：</strong></p>
 <ul>
 <li>写心理描写（&quot;他意识到&quot;&quot;她领会到&quot;&quot;内心涌起&quot;）。</li>
@@ -877,14 +878,14 @@ body.mp-lock { overflow: hidden; }
 <p><strong>必须做到：</strong> 台词口语化像真人说话；用动作代替解释（动作即潜台词）；对话像冰山只露一角；一切从视听角度出发。</p>
 <p><strong>输出前自检：</strong> 所有内容输出前内部过一遍这条红线，发现违反先改再出。</p>
 <hr>
-<h2 id="格式变体-按目标媒介选一节">格式变体（按目标媒介选一节）</h2>
+<h2 id="格式变体按目标媒介选一节">格式变体（按目标媒介选一节）</h2>
 <p>写之前先定媒介，取对应结构要点。基础方法论（一~七节）对所有格式都成立，本节只补各格式独有的结构。</p>
-<h3 id="变体-a-概念超短片-1-3-分钟">变体 A：概念超短片（1–3 分钟）</h3>
+<h3 id="变体-a概念超短片13-分钟">变体 A：概念超短片（1–3 分钟）</h3>
 <p>纯粹的 idea delivery——用一个高概念在 1–3 分钟内击中观众，武器是概念锐度 + 视听冲击而非故事。角色是功能性载体（可无角色），通常没有弧光（若有只是一瞬间的认知翻转），世界观 5 秒内让观众理解，零废镜头。分两条路径，先确认走哪条：</p>
 <p><strong>What-If 型</strong>（假设一个反常识前提，展示后果）。好的 What-If 是现实的放大镜，把真实存在却被忽视的社会机制 / 人性弱点放大到不可忽视。五种概念组合法：① <strong>概念嫁接</strong>（A 的机制 + B 的场景，如&quot;斩杀线 + AI 打分&quot;）② <strong>时空错置</strong>（把人 / 技术 / 制度放到不属于的时代，如&quot;钢铁侠 + 90 年代下岗潮&quot;）③ <strong>隐喻具象化</strong>（把抽象焦虑变成能拍的物理规则，如&quot;内卷 → 灯必须比邻居亮，不够就断电&quot;）④ <strong>反转并置</strong>（两个表面相似本质矛盾的事物共存）⑤ <strong>规则反转</strong>（把现实规则取反推演后果）。五种结构可选：经典三段式（呈现→推演→翻转）/ 递进崩塌式（规则不断升级到崩溃）/ 双线并置式 / 循环 Loop 式 / 倒叙揭示式。检验：组合有没有 1+1&gt;2？5 秒能懂规则？指向真实社会情绪？有推演空间和翻转潜力？</p>
 <p><strong>How-to-Tell 型</strong>（不改&quot;讲什么&quot;，改&quot;怎么讲&quot;，形式即内容）。五种创意法：① <strong>视角置换</strong>（用不可能的视角，如子弹视角讲战争）② <strong>形式模拟</strong>（用说明书 / 游戏攻略 / APP 界面重新包装，如用搜索历史讲一段心理历程）③ <strong>时间手术</strong>（加速 / 减速 / 倒放 / 循环 / 跳跃）④ <strong>尺度跳跃</strong>（极大与极小之间跳）⑤ <strong>规则限制</strong>（给叙事加规则，如全片只用一个固定镜位）。节奏：形式建立（前 20–30 秒，让人&quot;哦？这样讲？&quot;）→ 形式深入（中段 60–120 秒，升级 / 变异而非重复）→ 形式与内容交汇（最后 15–30 秒，形式本身完成翻转）。检验：去掉形式用常规方式讲，内容还有没有冲击力？没有就换形式。</p>
 <p>超短陷阱：概念需要大量解释就换概念或降级；推演只是重复而非递进；翻转是硬转（跟前面没逻辑关系）；试图塞进完整弧光；用了太多视听手法（聚焦 1–2 种用到极致）。</p>
-<h3 id="变体-b-叙事短片-5-10-分钟">变体 B：叙事短片（5–10 分钟）</h3>
+<h3 id="变体-b叙事短片510-分钟">变体 B：叙事短片（5–10 分钟）</h3>
 <p><strong>只允许一个&quot;单一核心事件&quot;</strong>——不能有支线、不分散焦点，所有场景服务同一个戏剧动作（追求目标→遭遇阻碍→做出选择）。1–2 个主角，完整 Want / Need / Arc；世界观 30 秒内让观众理解；信息密度高；除非用户特别要求，设定放在现实主义背景。人物用简版：<strong>Want</strong>（外部目标）+ <strong>Need</strong>（未意识到的灵魂缺口）+ <strong>Arc</strong>（A→B 不可逆变化）+ <strong>矛盾特征</strong>（外在 vs 内在，至少一层）。人物太平时借长片 Ghost/Lie/Flaw 思考——不展开，只暗示&quot;行为背后有个不被说出的原因&quot;，一个细节就够。</p>
 <p>四段式结构：</p>
 <pre><code>第一幕 起因（约15%）：开场钩子（前15秒画面/动作）→ 建置（常态）→ 激励事件（打破平衡）
@@ -893,7 +894,7 @@ body.mp-lock { overflow: hidden; }
 第四幕 结局（约20%）：新常态（弧光完成，用一个画面让观众自己感受，不解释角色学到了什么）
 </code></pre>
 <p><strong>开场：前 15 秒决定生死</strong>，第一个画面就含信息或悬念——最有效的短片开场是一个&quot;不太对&quot;的日常画面（看起来正常，某个细节让人起疑）。伏笔缩小版：一个第 1 分钟不经意出现的物件在第 8 分钟成为关键，短时间内冲击力反而更大（观众还记得）。</p>
-<h3 id="变体-c-电影长片-75-120-分钟">变体 C：电影长片（75–120 分钟）</h3>
+<h3 id="变体-c电影长片75120-分钟">变体 C：电影长片（75–120 分钟）</h3>
 <p>长片是马拉松不是冲刺——要安静场景让观众消化情绪；讲一段旅程（一系列递进考验）而非单一事件；潜台词还藏在<strong>场景序列</strong>里（两个场景的并置本身就是潜台词）；节奏要有&quot;呼吸感&quot;、张弛交替。</p>
 <p><strong>人物深度</strong>在 Want / Need / Arc 上加三层：<strong>Ghost</strong>（前史创伤，可只通过反应暗示）→ <strong>Lie</strong>（因 Ghost 形成的错误信念，驱动 Want）→ <strong>Flaw</strong>（Lie 在行为上的外化）。完整弧光链：Ghost → Lie → Flaw → Want（错误追求）→ 一系列考验 → 面对 Need → 关键选择（坚持 Lie 还是拥抱 Need）→ 新常态。</p>
 <p><strong>结构选型</strong>（按题材选一种，不确定默认 Story Circle）：</p>
@@ -934,7 +935,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p><strong>Subplot 交织</strong>：A Plot（主角外在旅程）/ B Plot（一段关系，承载主题论点）/ C Plot（可选，节奏调剂）。A/B 在 Midpoint 交汇，B 线进展映照 A 线，所有线最终服务主角弧光。<strong>伏笔系统</strong>：道具 / 台词 / 行为 / 结构四类伏笔，长片至少 3–5 对，埋下不刻意（首次出现有合理表面理由），每个必须回扣。<strong>暗线</strong>：先定终点再反推暗示密度，每个暗示都有表面含义（第一遍看是表面，第二遍是暗线），长片 1–2 条。<strong>世界观分层</strong>：表层规则（前 30 分展示）→ 运行逻辑（二幕）→ 底层真相（高潮揭示），全靠角色行动和发现，不靠旁白字幕。<strong>次要角色</strong>每个有台词的都要有功能（镜像 / 催化 / 主题 / 节奏），没功能的合并或删。</p>
 <p>长片陷阱：二幕松垮（Midpoint 要够强）/ 弧光太线性（至少一次伪变化后回退）/ B Story 脱节 / 高潮只是&quot;更大的打斗&quot;（应是内心选择的外化）/ 世界观一次性倾倒 / 伏笔太刻意 / 全片节奏单调 / 情节情感始终同步（制造错位）。</p>
-<h3 id="变体-d-多集剧集-连续性-预算管理">变体 D：多集剧集（连续性 + 预算管理）</h3>
+<h3 id="变体-d多集剧集连续性--预算管理">变体 D：多集剧集（连续性 + 预算管理）</h3>
 <p>单集本身仍用短片 / 长片的结构方法；本变体补<strong>长线管理</strong>——连续性、弧光预算、信息释放、集间节奏。</p>
 <p><strong>连续性四张追踪表</strong>（每写完一集立即更新，开写新集前先查阅；发现冲突优先改新集不改定稿）：① 角色状态（本集结束状态 / 关键变化 / 下集需延续的点）② 暗线进度（当前进度 / 本集推进 / 下次推进在哪集；暗线不能每集都推，否则不&quot;暗&quot;，整季 1–3 条有明确起终点）③ 埋种 / 回调登记（种子 / 埋入集 / 计划回调集 / 已回调？）④ 已公开信息清单（信息 / 公开集 / 谁知道 / 谁不知道）。伏笔密度：每集至少 1 个集内伏笔，每 3 集至少 1 个短程回扣，整季 2–3 个长程伏笔 + 至少 1 个季度伏笔（首两集埋、季终回扣）。</p>
 <p><strong>弧光预算</strong>（规划每集的&quot;变化额度&quot;，防前面变太大后面无处可去）：前 25% 集数累计进度 ≤15%；40%–60% 位置至少 1 次伪变化后回退；65%–85% 是加速区变化量最大；不是每集都要有弧光事件。</p>
@@ -942,7 +943,7 @@ body.mp-lock { overflow: hidden; }
 <p><strong>集间节奏</strong>：每集选一个主导情绪（建置 / 轻快 / 紧张 / 呼吸 / 转折 / 压力 / 崩塌 / 至暗 / 反击 / 高潮）。波浪原则：不连续 3 集以上同一基调；紧张 / 压力集后至少 1 集呼吸或轻快；崩塌与至暗可连续（构成低谷）但前后要有对比；呼吸集不是废集，用来深化关系、推进 B Plot。参考模板：前 10% 建置 → 20–30% 第一次紧张 → 30–40% 呼吸 → 40–50% 转折（中段大事件）→ 60–70% 压力 → 75–85% 崩塌 / 至暗 → 85–95% 反击 → 最后 5–10% 高潮 + 落幕。</p>
 <p>剧集陷阱：跳过分集大纲直接写单集（必须先拉通全季）/ 为季度弧线牺牲单集精彩度（每集拆出来都要好看）/ 弧光预算失控 / 连续性错误（开写前查表）/ 集末钩子过于强行 / 同时运行的 Subplot 超过 3 条 / 伏笔埋了忘回扣（用登记表逐条审计）。</p>
 <hr>
-<h2 id="严肃叙事风格-要-克制中爆发-时叠加">严肃叙事风格（要「克制中爆发」时叠加）</h2>
+<h2 id="严肃叙事风格要克制中爆发时叠加">严肃叙事风格（要「克制中爆发」时叠加）</h2>
 <p>适用于科幻剧、现实主义戏剧、历史题材等需要&quot;克制中的爆发&quot;质感的剧本。核心哲学：<strong>&quot;观众比角色先感受到。&quot;</strong> 不告诉观众角色的情绪，让观众自己先于角色感受到——角色还在压抑时，观众已经替他难过了。这就是张力来源。</p>
 <p><strong>六条铁律：</strong></p>
 <ol>
@@ -957,7 +958,7 @@ body.mp-lock { overflow: hidden; }
 <p><strong>节奏——情绪延迟（本风格的招牌手法）：</strong> 不在情绪的发生时刻写情绪，写情绪的<strong>后果</strong>。（❌&quot;她听到消息，悲痛欲绝。&quot;｜✅&quot;三天后，她还是把那个联系方式留在手机里，没有删。&quot;）严肃叙事的高潮不是爆炸，是一个细节——最重要的时刻节奏应变慢：用更多空间描写一个动作，让时间在那一刻拉伸，观众此刻才意识到这件事有多重。</p>
 <p><strong>环境：</strong> 每个空间都说明角色的处境或心理，拒绝装饰性描写（美丽的星空、壮观的战场），一个具体的声音 / 气味 / 光线胜过一段全景描写。（❌&quot;战场一片废墟&quot; ✅&quot;有一艘驱逐舰的舰桥还没有完全沉下去，灯还亮着。&quot;）</p>
 <hr>
-<h2 id="落地-nomi-创作区写剧本时">落地：Nomi 创作区写剧本时</h2>
+<h2 id="落地nomi-创作区写剧本时">落地：Nomi 创作区写剧本时</h2>
 <p>定媒介 → 从「格式变体」取结构（要克制质感就叠「严肃叙事风格」）→ 搭骨架、逐场写，全程守场景/对白/人物三条铁律（一~三节）+ 每场标时长（六节）+ 写作红线（七节）→ 完成稿过第五节 Kasdan + Gilroy 双维度审查（剧集另用变体 D 四张追踪表维护连续性）→ 输出前再过一遍写作红线，违反先改再出。</p>
 </article>
       <aside class="attribution" aria-label="出处">

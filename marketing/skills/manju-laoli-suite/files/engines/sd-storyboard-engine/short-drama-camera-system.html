@@ -50,7 +50,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>精编自《小墨个人分镜SKILL 6.3 豪华升级版》</p>
 </blockquote>
 <p>本文件是分镜引擎的镜头系统规则库。所有机位/运镜设计必须先通过物理可行性检查，再按情绪匹配与频率名额执行；口径按总控锁系统执行（Seedance 2.5 与 2.0 语法分开禁混写）。</p>
-<h2 id="一-景别约束">一、景别约束</h2>
+<h2 id="一景别约束">一、景别约束</h2>
 <ul>
 <li>每个镜头必须标注景别，整组分镜中景别必须有变化，不能连着三个近景。</li>
 <li>可用景别：大远景 → 远景 → 全景 → 中全景 → 中景 → 中近景 → 近景 → 特写 → 大特写。（<strong>跨段承接口径</strong>：段缝两侧<strong>必须同档（0 级）</strong>——尾帧截图即下段首帧参考、画面须逐档咬合；末镜做了收束动作的禁反向收紧 ≥1 级，未做收束的最多容忍 1 级——见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a> §四·补）</li>
@@ -89,7 +89,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </li>
 </ol>
 <p>（注：特写 <strong>25%~40%</strong> 是<strong>景别维度</strong>的区间，非&quot;不超过 40% 即可&quot;——低于 25% 说明该给的特写没给（详见下节场景清单）；常规镜头 ≤30% 是<strong>机位维度</strong>，两者独立达标、互不抵扣。<strong>机检 C18n 按镜行口径统计：含人体局部肢体、剔除纯物件特写；镜数 &lt;6 不判。</strong>）</p>
-<h4 id="特写使用铁律与场景清单-粉丝实测反馈并入">特写使用铁律与场景清单（粉丝实测反馈并入）</h4>
+<h4 id="特写使用铁律与场景清单粉丝实测反馈并入">特写使用铁律与场景清单（粉丝实测反馈并入）</h4>
 <blockquote>
 <p>📌 <strong>来源</strong>：粉丝「森林」实测反馈——「可以在 skill 里面提示词多加入一点特写镜头，少一点空镜头吗」。核实发现：特写原来<strong>只有 40% 上限、没有下限、也没有场景指引</strong>——规则只说&quot;不许太多&quot;，从没说&quot;什么时候必须用&quot;，导致实操中特写被压到偏低。本节把&quot;上限&quot;补成&quot;<strong>区间 + 必须给特写的场景清单</strong>&quot;。</p>
 </blockquote>
@@ -137,7 +137,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>无明确情绪/信息任务的特写（凑数镜）。</li>
 </ul>
 <p><strong>自检（不输出）</strong>：全段通读——(1) 特写占比是否落在 25%~40%？(2) 五类必给场景是否都给了特写？(3) 是否有&quot;禁止场景&quot;误给了特写？</p>
-<h3 id="景别与表演幅度绑定-并入">景别与表演幅度绑定（并入）</h3>
+<h3 id="景别与表演幅度绑定并入">景别与表演幅度绑定（并入）</h3>
 <p>景别决定表演幅度——<strong>每个景别只能写它装得下的东西</strong>。写入超出景别容纳范围的身体或人物，模型会直接生成错误画面。这是&quot;画面内容&quot;字段的硬边界，与 §六 群像 A/B 档互补。</p>
 <table>
 <thead>
@@ -169,7 +169,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p><strong>密度互斥（信息量守恒）</strong>：运动镜头复杂时，演员动作减半；演员动作复杂时，镜头运动简化；台词复杂时，画面动作简化；情绪复杂时，空间动作简化。静态近景表演细节可以更密，但仍不得过载。</p>
-<h3 id="景别占比预算表-新增-补-景别维度只有特写一个区间-的缺口">景别占比预算表（★ 新增 · 补「景别维度只有特写一个区间」的缺口）</h3>
+<h3 id="景别占比预算表-新增--补景别维度只有特写一个区间的缺口">景别占比预算表（★ 新增 · 补「景别维度只有特写一个区间」的缺口）</h3>
 <blockquote>
 <p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验属实）</strong>：景别维度此前<strong>只有「特写 25%~40%」一个区间</strong>，大远景/远景/全景/中全景/中景/中近景/近景<strong>全无占比预算</strong>——执行者只能靠「阶梯跃迁」+「别连着三个近景」这类软约束兜，整段景别分布全凭手感。本节把景别维度补成<strong>一张表</strong>。</p>
 <p>⚠️ <strong>与机位维度分开读</strong>：本节是<strong>景别维度</strong>预算；「常规镜头 ≤30% / 侧45度 30%~40% / 侧面（90°）≤15%」是<strong>机位维度</strong>（§三 机位配比铁律），两者<strong>独立达标、互不抵扣</strong>（同本节上方「特写区间」注）。</p>
@@ -227,7 +227,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>下限同样有效</strong>——低于下限＝该给的镜头没给（与特写区间的逻辑同源）；高于上限＝该档滥用（如近景堆满＝情绪钝化）。</li>
 <li><strong>小样本不判</strong>——段内镜数 &lt;6 时只看 §一 的最低结构要求（≥1 大景别 + 1 特写 + 1 中景），<strong>不套占比区间</strong>（与 C18n「镜数 &lt;6 不判」同口径）。六档<strong>中位值之和 ≈100%</strong>，允许按题材 ±10% 整体漂移。</li>
 </ol>
-<h2 id="二-焦段约束">二、焦段约束</h2>
+<h2 id="二焦段约束">二、焦段约束</h2>
 <p>每个镜头必须标注焦段。焦段是叙事工具——决定空间感、透视关系和情绪张力。</p>
 <blockquote>
 <p>⚠️ <strong>与 C20m 的分工（P9 补）</strong>：焦段写在<strong>镜行头</strong>（<code>景别 · 焦段 · 角度 · 运镜</code>），这是元数据槽，<strong>C33 要求必填</strong>；
@@ -286,7 +286,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>焦段必须匹配场景物理空间（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/scene-space-adaptation" data-ref-id="资料-69"><code>scene-space-adaptation.md</code></a>）。</li>
 <li>全片至少使用4种不同焦段（在场景物理允许范围内）。</li>
 </ul>
-<h3 id="景别-焦段-逐级对照表-新增-补齐-中近景-近景-空档">景别 → 焦段 逐级对照表（★ 新增 · 补齐「中近景 / 近景」空档）</h3>
+<h3 id="景别--焦段-逐级对照表-新增--补齐中近景--近景空档">景别 → 焦段 逐级对照表（★ 新增 · 补齐「中近景 / 近景」空档）</h3>
 <blockquote>
 <p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验部分属实）</strong>：此前<strong>硬绑定/硬禁令只有两条</strong>——① 大景别 → 超广角/广角·禁标准；② 特写/肖像 → 85mm·禁广角。全景/中景只能从上方焦段表的「叙事用途」列<strong>推导</strong>（广角=室内全景/群体场面、标准=中景对话），而<strong>中近景 / 近景两档完全没有落点</strong>。本节把逐级对照补齐——<strong>不是新增禁令，是把既有口径摊平成一张正列表</strong>。</p>
 </blockquote>
@@ -355,7 +355,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>超出「允许区间」＝须在镜行写明理由</strong>（如「广角 + 大仰角制造威压畸变」）——既有口径照旧，本节只是把它从&quot;两条&quot;扩到&quot;逐级&quot;；</li>
 <li><strong>与 §五 景深联动</strong>：中近景/近景/特写 → 浅景深；中景以下 → 可按 §五 变化；强浅景深时降低物理雾或 diffusion（§五）。</li>
 </ol>
-<h2 id="三-短剧视感机位体系">三、短剧视感机位体系</h2>
+<h2 id="三短剧视感机位体系">三、短剧视感机位体系</h2>
 <p>每个镜头必须标注机位角度。不允许全程平视。</p>
 <p>机位由<strong>方向轴 × 高度轴</strong>共同定位，两轴可自由组合（如&quot;侧45度+大仰角&quot;），组合让单一镜头同时携带方向与高度的双重情绪。</p>
 <h3 id="方向轴">方向轴</h3>
@@ -443,7 +443,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>真相揭露/精神防线击穿（每集≤1镜或不用，见下）</td>
 </tr>
 </tbody></table>
-<h3 id="机位配比铁律-短剧视感核心">机位配比铁律（短剧视感核心）</h3>
+<h3 id="机位配比铁律短剧视感核心">机位配比铁律（短剧视感核心）</h3>
 <p>口径：一次输入的全部原文视作一集；多场景分文档输出时，名额在全集内统筹分配。</p>
 <ul>
 <li><strong>常规镜头占比≤30%（区间25%-35%）</strong>。常规镜头=平视（含≤15°微仰微俯）+正面或纯过肩+平稳运镜（固定/缓慢推拉横移），无手持晃动、无荷兰角。常规镜头是呼吸与基准线——定场、过渡、留白、平静对话用它，让激进机位有对比、有落差、有重锤感。压到三成不是消灭常规，而是让每一个常规镜头都有存在的理由。</li>
@@ -472,7 +472,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>每场戏可识别1-2个反规则机会点。</li>
 </ul>
 <p>（注：景别反规则每场<strong>至少 1 个</strong>，机位反规则每场 <strong>1-2 个</strong>，两者独立计数、不合并。）</p>
-<h3 id="过肩镜头几何-左右前景判定-并入">过肩镜头几何 · 左右前景判定（并入）</h3>
+<h3 id="过肩镜头几何--左右前景判定并入">过肩镜头几何 · 左右前景判定（并入）</h3>
 <p>过肩是对话戏的主力机位，也是最容易写错的机位——<strong>左右前景写反，模型会把肩膀挡在错的位置，甚至把前后景人物颠倒</strong>。写&quot;过肩&quot;必须<strong>同时写清摄影机在被越角色的背后还是前侧、越过哪一侧肩</strong>，并按下表落到画面左右前景：</p>
 <table>
 <thead>
@@ -514,7 +514,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>无法确定摄影机在背后还是前侧、或越过哪一侧肩时，<strong>不得含混写&quot;左/右前景&quot;</strong>——先明确人物朝向与摄影机位置再写；</li>
 <li>需<strong>区分三种左右</strong>：物理空间左右、画面构图左右、人物自身左右；摄影机换位或反打可以改变<strong>画面左右</strong>，但<strong>不得因此改写人物的物理位置或自身左右</strong>。</li>
 </ul>
-<h3 id="摄影几何四步流程-每镜先定机位再定可见内容-并入">摄影几何四步流程 · 每镜先定机位再定可见内容（并入）</h3>
+<h3 id="摄影几何四步流程--每镜先定机位再定可见内容并入">摄影几何四步流程 · 每镜先定机位再定可见内容（并入）</h3>
 <p><strong>禁止先写构图 / 画面内容、再倒推机位。</strong> 写每一镜前，内部按固定顺序完成判定：</p>
 <ol>
 <li><strong>读上一镜结束状态</strong>——人物站位、朝向、视线、关键道具控制者；</li>
@@ -528,7 +528,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>不可见角色写&quot;<strong>不入画</strong>&quot;，<strong>不得为了说明其仍在场而虚构后景</strong>；</li>
 <li>构图、机位、画面内容若互相矛盾，<strong>以实际摄影机位置与可见性为准</strong>，并重写其余字段。</li>
 </ul>
-<h3 id="三-五-形态-机位适配-esthetic-base-to-camera-新增">三·五 · 形态 → 机位适配（ESTHETIC-BASE-TO-CAMERA · ★ 新增）</h3>
+<h3 id="三五--形态--机位适配esthetic-base-to-camera---新增">三·五 · 形态 → 机位适配（ESTHETIC-BASE-TO-CAMERA · ★ 新增）</h3>
 <blockquote>
 <p><strong>由来（粉丝系统性实测反馈）</strong>：「<strong>3d 的分镜因为是横屏，如非必要不要给平视的脸部特写（应该是带点角度的侧视）</strong>」；「3d 和仿真人的微表情要做深入补充」。
 <strong>病根</strong>：本引擎此前<strong>完全不感知影像基底</strong>——I 画风锁（真人 / 2D / 3D / 水墨）对分镜<strong>不可见</strong>，同一套机位规则通吃；且<strong>没有「特写 × 平视正面」的组合级禁令</strong>——现有规则分别管<strong>方向轴、高度轴、景别轴</strong>，<strong>没有一条管&quot;组合&quot;</strong>，执行者写 <code>特写 | 正面 | 平视</code> 完全合规（方向=正面是&quot;坦荡对抗&quot;合法选择、高度=平视是&quot;中性客观&quot;合法选择）。</p>
@@ -576,7 +576,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 <p><strong>与既有规则的关系</strong>：本节<strong>不替代</strong> §三 的方向轴 / 高度轴表，而是在其<strong>上加&quot;组合层&quot;约束</strong>——三轴各自合规（方向=正面合法、高度=平视合法、景别=特写合法）<strong>不等于</strong>组合合规。<strong>未感知基底 = 违规</strong>（基底未锁定 = 停下询问，⛔ 不得默认真人）。</p>
 <p><strong>自检（不输出）</strong>：逐条人物脸部特写镜行过一遍——(1) 当前基底是什么？(2) 该镜是否为「特写 × 平视正面」组合？(3) 若是，当前基底允许吗？配额超了吗？(4) 3D / 仿真人下是否已改带角度侧视、或已写明豁免理由？</p>
-<h2 id="四-运镜约束">四、运镜约束</h2>
+<h2 id="四运镜约束">四、运镜约束</h2>
 <blockquote>
 <p>★ <strong>全包统一运镜权威指针（V9.0.0）</strong>：文武共享的 <strong>16 种电影级核心运镜主库</strong>（含前导倒退跟拍、横移揭示、后拉揭示、焦点转移 Rack Focus、视线摇镜、低位仰摇、半环绕 90°、长焦压缩）统一归总控 <code>short-drama-director/references/wenxi-wuxi-storyboard-logic.md §4.1.5</code> 唯一权威，文戏分镜可直接调用，严禁全段只复读「固定/微推/缓推」（机检 <code>C1b-CAM-MONOTONE</code>）。本节保留文戏专属的焦段-景别对照、斜侧 45° 防播音员化与 OTS 过肩几何约束。</p>
 </blockquote>
@@ -715,7 +715,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>复杂空间运动/流畅转场</td>
 </tr>
 </tbody></table>
-<h3 id="变焦族四件套-区分口径-新增-治-光学变焦无独立条目-机检别名误判">变焦族四件套 · 区分口径（★ 新增 · 治「光学变焦无独立条目 + 机检别名误判」）</h3>
+<h3 id="变焦族四件套--区分口径-新增--治光学变焦无独立条目--机检别名误判">变焦族四件套 · 区分口径（★ 新增 · 治「光学变焦无独立条目 + 机检别名误判」）</h3>
 <blockquote>
 <p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验属实且比反馈更严重）</strong>：运镜表此前<strong>没有独立的「光学变焦」条目</strong>——变焦只在 ① 上表「滑动变焦」② 单技法表 #5「Snap Zoom」（还与&quot;直线推镜&quot;混写在一句里）两处露面；<strong>且机检把变焦做成了错误别名</strong>（（原仓校验脚本已剥离） 旧版把 <code>Zoom</code> 一律归为滑动变焦族，并把「变焦推进 / 急推变焦」计进滑动变焦的「全片 ≤1」名额）→ 写一个普通光学变焦推拉，换个写法就掉进两个坑之一：<strong>要么被当成 Dolly Zoom 占掉全片唯一名额（误报超限），要么完全不受任何规则约束（无档可依）</strong>。本节把四件套分开定义，并同步修机检别名。</p>
 </blockquote>
@@ -901,9 +901,9 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>≤1次</td>
 </tr>
 </tbody></table>
-<h3 id="微运镜-画面持续流动">微运镜（画面持续流动）</h3>
+<h3 id="微运镜画面持续流动">微运镜（画面持续流动）</h3>
 <p>即使是&quot;平静&quot;镜头，也优先用极缓慢的推镜、极缓慢的横移或呼吸感的轻微漂移让画面保持流动，避免绝对静止导致的呆板。平静≠冻结，极缓慢的推镜是&quot;克制的情绪逼近&quot;，比固定镜头更耐看。</p>
-<h3 id="四-二-lubezki-deakins-物理运镜与光学锁焦规程-粉丝-shotlist-builder-吸收">四·二 · Lubezki × Deakins 物理运镜与光学锁焦规程（粉丝 shotlist-builder 吸收）</h3>
+<h3 id="四二--lubezki--deakins-物理运镜与光学锁焦规程粉丝-shotlist-builder-吸收">四·二 · Lubezki × Deakins 物理运镜与光学锁焦规程（粉丝 shotlist-builder 吸收）</h3>
 <blockquote>
 <p>📌 <strong>病根与升级动机</strong>：此前写「极缓慢推镜 / 手持微晃」属定性标签，模型不知道推进 10 厘米还是 2 米（推猛即人脸变形、站位漂移）；而为防漂移改成纯「固定」又会让画面退化为死板监控摄像头。本节引入 Lubezki × Deakins 电影摄影物理量化规程，<strong>镜行头仍保 <code>[镜头N] 景别 · 角度 · 运镜。</code> 三要素不变（兼容全套机检），在镜行描述内植入以下四把物理与光学锁</strong>：</p>
 </blockquote>
@@ -940,7 +940,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p><strong>★ 高危复合运镜降维律（V9.0.0 新增 · 防画面扭曲糊脸）</strong>：单镜锁定 <strong>1 个核心运动方向</strong>；遇到顺次多段式高危复合运镜（如「先推近、再环绕、然后拉远」），必须降维为<strong>同步融合单动作</strong>（如「边缓推边微仰」）或直接按<strong>情绪转折点硬切新机位</strong>，不靠单镜硬拧（与 <code>C18h</code> 互锁）。</p>
 </blockquote>
-<h3 id="高光时刻运镜专题-英雄登场-认知颠覆-制胜一击">高光时刻运镜专题（英雄登场 / 认知颠覆 / 制胜一击）</h3>
+<h3 id="高光时刻运镜专题英雄登场--认知颠覆--制胜一击">高光时刻运镜专题（英雄登场 / 认知颠覆 / 制胜一击）</h3>
 <blockquote>
 <p>本专题是 §四 的<strong>组合应用库</strong>——<strong>不新设任何名额</strong>，所有上限仍按 §四「重技法频率上限」与 §三「机位配比铁律」执行；与本文件其余规则冲突时以后者为准。</p>
 <p>三套组合只用在<strong>对应情绪节点</strong>。用错节点、或两套叠加使用必廉价——高光镜头一滥，全片高光尽失。</p>
@@ -986,7 +986,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>名额：每场打戏 ≤1 组；打戏侧「起-爆-顿-收」四拍细则见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>sd-combat-engine/references/combat-rhythm-and-load-guardrails.md</code></a>。</li>
 <li>禁：命中帧用晃动或甩镜——「顿」拍必须稳定凝固，观众判断「打到没打到」就看这一帧。</li>
 </ul>
-<h4 id="单技法镜行参考写法-8-套-可直接取句式-参数按当次填">单技法镜行参考写法（8 套 · 可直接取句式，参数按当次填）</h4>
+<h4 id="单技法镜行参考写法8-套--可直接取句式参数按当次填">单技法镜行参考写法（8 套 · 可直接取句式，参数按当次填）</h4>
 <blockquote>
 <p>上面三套是「<strong>组合</strong>」（一套走完一个情绪节点）；下表是「<strong>单技法</strong>」——任取一条写进<strong>一个镜行</strong>，用在三套组合的对应环节里，或单独用在某个需要强调的单镜。<strong>两套叠加使用必廉价</strong>（同一镜不许既是滑动变焦又是螺旋环绕）。</p>
 </blockquote>
@@ -1054,7 +1054,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>技法 1 / 8 的逆光</strong>必须有<strong>光源动机</strong>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/lighting-and-antifake" data-ref-id="资料-114"><code>short-drama-director/references/lighting-and-antifake.md</code></a> §一），无源的「黑剪影」不合格。</li>
 </ul>
 <p><strong>自检（不输出 · 四条）</strong>：① 本场是否真有对应情绪节点（没有就别用）？② 三套组合里是否只用该用的那一套？③ 名额是否超（大仰角 / 环绕 / 摇臂 / 滑动变焦 / 荷兰角各自数）？④ 单技法是否<strong>两套以上叠在同一镜</strong>（是 → 删到一个）？</p>
-<h2 id="五-景深约束">五、景深约束</h2>
+<h2 id="五景深约束">五、景深约束</h2>
 <p>每个镜头必须标注景深策略。</p>
 <table>
 <thead>
@@ -1085,21 +1085,21 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>需要引导观众视线从A转到B时 → 焦点转换。</li>
 <li>全片景深策略需有变化。浅景深时降低物理雾或diffusion，避免背景被抹糊。</li>
 </ul>
-<h3 id="关系戏浅景深的前提-并入">关系戏浅景深的前提（并入）</h3>
+<h3 id="关系戏浅景深的前提并入">关系戏浅景深的前提（并入）</h3>
 <ul>
 <li>暧昧、亲密距离缩短或关系拉扯场景<strong>可用</strong>浅景深与明显背景虚化（可写&quot;浅景深，背景明显虚化成柔和焦外&quot;），加强人物隔离、视觉亲近感与注意力集中；</li>
 <li><strong>前提</strong>：出口、人物站位、多人关系或关键道具连续性<strong>必须清晰时，不得使用过强虚化</strong>——双人镜头须保持<strong>双方</strong>必要面部反应、手部动作与听戏反应可读；</li>
 <li>单人镜头保持主体面部与关键手部清晰；</li>
 <li><strong>浅景深不是所有场景的默认风格</strong>——不得全片套用。</li>
 </ul>
-<h3 id="镜面-玻璃-反射-高风险构图-并入">镜面 / 玻璃 / 反射 · 高风险构图（并入）</h3>
+<h3 id="镜面--玻璃--反射--高风险构图并入">镜面 / 玻璃 / 反射 · 高风险构图（并入）</h3>
 <ul>
 <li>镜面、玻璃、反射<strong>只在剧情或视觉任务必要时使用</strong>，优先<strong>直接拍摄人物</strong>；</li>
 <li>使用时<strong>只保留单一反射面与简单、静止、可判断的空间关系</strong>；</li>
 <li><strong>关键身份、动作方向、人物交互与连续性结果，不得只依赖反射表达</strong>；</li>
 <li>除非用户指定，避免：多层倒影、镜内镜、反射中的复杂动作、依赖镜像方向的关键表演。</li>
 </ul>
-<h2 id="六-人物群像管理">六、人物群像管理</h2>
+<h2 id="六人物群像管理">六、人物群像管理</h2>
 <p>按景别分两级管理：</p>
 <table>
 <thead>
@@ -1134,11 +1134,11 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>从A档切到B档再切回A档：A档镜头必须恢复群像，B档期间次要角色&quot;消失&quot;是正常的。</li>
 </ul>
 <hr>
-<h2 id="七-四轴联动矩阵-景别-焦段-机位-运镜-新增-本节是四轴唯一汇总入口">七、四轴联动矩阵（景别 × 焦段 × 机位 × 运镜 · ★ 新增 · 本节是四轴唯一汇总入口）</h2>
+<h2 id="七四轴联动矩阵景别--焦段--机位--运镜---新增--本节是四轴唯一汇总入口">七、四轴联动矩阵（景别 × 焦段 × 机位 × 运镜 · ★ 新增 · 本节是四轴唯一汇总入口）</h2>
 <blockquote>
 <p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验属实）</strong>：§一~§四 此前是<strong>四节平铺、互不交叉</strong>——「写镜时四轴如何一次性协同」全靠执行者临时拼装；包内只有零散双轴（形态×机位组合见 §三·五 / 景别×人数见 §六 / 景别·焦段×景深见 §五），<strong>且部分双轴只存在于支线引擎</strong>——「运镜 × 景别建议」在 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/camera-specs-15modes" data-ref-id="资料-77"><code>sd-xuanhuan-engine/references/camera-specs-15modes.md</code></a> §二（仅玄幻打戏）、「机位 × 动作语义」在 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/camera-action-specs" data-ref-id="资料-43"><code>sd-real-engine/references/camera-action-specs.md</code></a> §五（仅真人打戏）。<strong>通用分镜域连&quot;景别 × 运镜&quot;这种双轴都没有</strong>（§四 只并列了运镜表与景别表，未做交叉）。本节补齐。</p>
 </blockquote>
-<h3 id="7-1-主表-八档-镜头档位-四轴装配-先选档位-再整行取齐">7.1 主表：八档「镜头档位」四轴装配（★ 先选档位，再整行取齐）</h3>
+<h3 id="71-主表八档镜头档位四轴装配-先选档位再整行取齐">7.1 主表：八档「镜头档位」四轴装配（★ 先选档位，再整行取齐）</h3>
 <blockquote>
 <p><strong>用法</strong>：按<strong>情绪 / 信息任务</strong>先选一行「档位」→ 四轴取值<strong>整行一次取齐</strong>（<strong>不要逐轴拼</strong>）→ 再按 §7.2 三条禁令 + §三·五 基底配比 + §五 景深做<strong>组合级复核</strong>。</p>
 </blockquote>
@@ -1239,7 +1239,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p>⚠️ <strong>本表不新设名额</strong>——所有上限（大仰/大俯各 ≤3 次、荷兰角 ≤1、滑动变焦 ≤1、环绕 ≤3…）仍按 §三 / §四 执行；本表与 §三 / §四 冲突时<strong>以后者为准</strong>。</p>
 </blockquote>
-<h3 id="7-2-三条组合级禁令-本节核心-quot-三轴各自合规-组合合规-quot">7.2 三条组合级禁令（★ 本节核心 · &quot;三轴各自合规 ≠ 组合合规&quot;）</h3>
+<h3 id="72-三条组合级禁令-本节核心--三轴各自合规--组合合规">7.2 三条组合级禁令（★ 本节核心 · &quot;三轴各自合规 ≠ 组合合规&quot;）</h3>
 <blockquote>
 <p><strong>原理</strong>：§一 / §二 / §三 / §四 <strong>各管一个轴</strong>，四条各自合规的组合<strong>仍可能违规</strong>——<strong>&quot;组合&quot;本身要有一条规则</strong>。以下三条是当前已识别的高频组合风险。</p>
 </blockquote>
@@ -1252,7 +1252,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 <p><strong>禁令②：「大景别（全景及以上）× 长焦（&gt;135mm）」组合</strong> —— 长焦压缩空间，与&quot;交代空间 / 建立关系 / 展示站位&quot;的任务直接相冲；室内层高不足时更直接穿帮（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-storyboard-engine/scene-space-adaptation" data-ref-id="资料-69"><code>scene-space-adaptation.md</code></a> §S1）。<strong>要&quot;宏大&quot;用广角 + 低机位仰拍，不是用长焦。</strong></p>
 <p><strong>禁令③：「位移运镜（推/拉/移/升降/跟拍）× 光学变焦」在同一镜内叠加</strong> —— 二者同时作用 = <strong>无声明滑动变焦</strong>（Dolly Zoom，全片 ≤1）；<strong>非刻意不得叠</strong>。需要&quot;主体不变、背景塌陷&quot;就写滑动变焦并占名额；否则<strong>二选一</strong>（机位能移动 → 用位移运镜；不能移动 → 用光学变焦，见 §四 变焦族四件套）。</p>
-<h3 id="7-3-自检-不输出-每镜四问">7.3 自检（不输出 · 每镜四问）</h3>
+<h3 id="73-自检不输出--每镜四问">7.3 自检（不输出 · 每镜四问）</h3>
 <ol>
 <li>本镜属于哪个<strong>档位</strong>（7.1 八行之一）？四轴是否<strong>整行取齐</strong>、有没有某一轴被临时改值？</li>
 <li>是否踩到<strong>三条禁令</strong>之一？踩到的话是否满足豁免条件、且<strong>已在镜行写明理由</strong>？</li>
@@ -1260,7 +1260,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>本镜焦段是否落在 <strong>§二 景别→焦段逐级表</strong>的「允许区间」内？越界是否写明理由？</li>
 </ol>
 <hr>
-<h2 id="漫剧硬切节奏与运镜稳态分级铁律-去正剧慢感-吸纳-v3-1-1-实战定案">★ 漫剧硬切节奏与运镜稳态分级铁律（去正剧慢感 · 吸纳 V3.1.1 实战定案）</h2>
+<h2 id="漫剧硬切节奏与运镜稳态分级铁律去正剧慢感--吸纳-v311-实战定案">★ 漫剧硬切节奏与运镜稳态分级铁律（去正剧慢感 · 吸纳 V3.1.1 实战定案）</h2>
 <blockquote>
 <p><strong>核心原理</strong>：漫剧的爽感与快节奏，不是靠花哨乱晃的镜头，而是靠 <strong>「被摄体干脆动作 + 高频切点 + 景别锯齿波大跳变 + 稳态单维运镜点睛」</strong>。</p>
 </blockquote>

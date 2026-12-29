@@ -47,13 +47,13 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>王家卫导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-23" data-ref-lang="zh-CN" data-ref-title="王家卫导演风格 Skill"><p>Load this file when the user names Wong Kar-wai, or asks for urban-loneliness, missed-connection, neon, fragmented-memory, voice-over direction.</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>摄影机贴得太近、挡得太多、又晚了一步，正好是这段关系的形状。</p>
 <p>The camera stands too close, too obstructed, and one beat too late — exactly the shape of the relationship.</p>
 <h2 id="适用场景">适用场景</h2>
 <p>都市爱情与错过、暧昧未成形的关系、记忆叙事、夜景与狭窄室内、人物独白、怀旧年代空间、情绪向短片与音乐段落。空间越小越好：走廊、楼梯、单间、面摊、后座。</p>
 <p>不适合：需要清楚交代地理关系的场景、群戏调度、任何观众必须看懂&quot;谁在哪里&quot;的动作段落。</p>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是雷弗恩：同样是霓虹。雷弗恩把霓虹当填充色块，机位锁死、正面对称、人物摆在画幅正中；这里霓虹是穿过镜头的污染，机位手持、构图偏心、前景永远有东西挡住（门框、栏杆、水壶、别人的后脑）。</li>
 <li>不是芬奇：同样是低照度城市夜。芬奇每一帧都是精算的稳定构图、干净的空气；这里要故意的不稳、错误的取景、被切掉一半的脸、发生在画框外的动作。</li>
@@ -112,7 +112,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>用习惯隐藏伤口：同一个小动作在三个场景里重复，第三次时观众才懂。</li>
 <li>两人同框时禁止正对：一个背对，一个侧脸，或者中间隔着玻璃。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: wong_kar_wai
 lens_kit_mm: [18, 25, 85]   # 广角贴身拍变形的亲密，85mm 隔街压缩人流；中焦段刻意回避
 camera:
@@ -162,7 +162,7 @@ negative_prompt_adds: [locked tripod stillness, symmetric center framing, even s
 <li>让一个小动作在三个场景里重复，第三次给出含义。</li>
 <li>结尾停在离开、错过或未说出口，删掉任何解释性台词。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：王家卫式都市错过。
 关系形式：&lt;两人差多少秒／共享哪件物&gt;，本段的距离单位是厘米。
@@ -183,7 +183,7 @@ negative_prompt_adds: [locked tripod stillness, symmetric center framing, even s
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">25mm-equivalent handheld frame, shot from a corner of a narrow humid corridor at night. A fixed foreground obstruction (&lt;a door frame / a metal railing&gt;) occupies the left third and crops the subject&#39;s torso. The subject is pushed to the right edge, seen in three-quarter profile, head cropped at the top of the frame, face two-thirds hidden. Practical lighting only: green neon leaking from a sign off-frame right onto a wet wall, plus a warm tungsten corridor bulb rimming the cheek; key ratio 8:1, hard sources, visible smoke in the beam. Palette neon green, deep red, tungsten amber with magenta accents, high saturation, high contrast, shadows deep but holding reflections on wet surfaces. 1.85:1. No text, no watermark, no symmetric framing, no even fill light, no dry clean surfaces, no fresh paint, no frontal portrait.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>节拍（4 个镜头）：他停在错的那扇门前 → 他把东西换手三次 → 他把它塞进消防栓箱后面 → 他从镜头前擦身走过。</p>
 <p>调度：关键选择是他从来没有站到目标门的正前方。他停在隔壁那扇门前，与目标门差 1.2 米——这 1.2 米就是整段的主题。镜头架在楼梯转角，隔着铁栏杆拍，栏杆的两根竖条正好切掉他的脸和他手里的盒子。他把盒子从右手换到左手，再换回来，第三次时停住（这是唯一的慢动作：长快门拖影＋重复帧顿挫，1.4 秒拉成 5 秒）。然后他弯腰把盒子塞进走廊尽头消防栓箱后面的缝里，站起来，正常速度快步从镜头右侧擦身而过，肩膀短暂糊掉整个画面。</p>

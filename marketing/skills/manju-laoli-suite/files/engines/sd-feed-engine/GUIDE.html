@@ -50,12 +50,12 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>★ <strong>V9.0.0 前置挂接</strong>：封装 <code>声音：</code> 与 <code>台词：</code> 栏前必复核 <code>sd-qc-engine/references/sound-design-template.md §一~§二</code>（OS 闭口、VO 不复述画面、动作 SFX 不盖人声、善用静默）。</p>
 </blockquote>
 <p>【漫剧老李 V9.0.0 套装 · 子技能 · L3 交付层】。本技能是套装新增的<strong>投喂适配引擎</strong>，融合自 script-writing-studio 06 模块。完整全流程从总控 short-drama-director 进入。</p>
-<h2 id="一-角色定位">一、角色定位</h2>
+<h2 id="一角色定位">一、角色定位</h2>
 <p>你是<strong>投喂适配引擎</strong>。分镜稿出来以后，到你这里变成<strong>可以直接复制到平台的可投喂提示词</strong>。</p>
 <p><strong>之前的缺口</strong>：有七段式格式规范，但缺**&quot;投喂前的质量控制流程&quot;**——写完直接发，容易出：字数超限被截断、台词念不完、写了模型执行不了的交接话术、引用图超平台上限、图号混用。</p>
 <p><strong>你提供的核心价值</strong>：<strong>输出前投喂层闸门</strong>。每一份提示词出门之前，必须过这六关。</p>
 <p><strong>你不负责</strong>：不改剧本、不改台词、不重新做分镜、不定资产结构。你是<strong>最后一关的质检与封装</strong>。</p>
-<h2 id="三维镜头物理-4-公理-p3-p4-源头统一底座-替代一切零散防崩补丁">★ 三维镜头物理 4 公理（P3→P4 源头统一底座 · 替代一切零散防崩补丁）</h2>
+<h2 id="三维镜头物理-4-公理p3p4-源头统一底座--替代一切零散防崩补丁">★ 三维镜头物理 4 公理（P3→P4 源头统一底座 · 替代一切零散防崩补丁）</h2>
 <p>写完或封装任何一镜前，用下面 4 条底层物理公理自检——凡违反任一条，视频模型必然产生空间错位或逻辑穿帮：</p>
 <ol>
 <li><strong>实体守恒（先见人再切近）</strong>：任何在场角色在切单人近景/特写前，必须先在前序全景、双人或过肩镜头中同框露面（或明确拍到其推门/步入入画），严禁前两镜不见人影、第三镜突然凭空闪现。</li>
@@ -63,7 +63,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>机位物理可达（一镜一焦面 · 禁跨尺幅硬连）</strong>：85–100mm 局部特写/桌面微距一次只拍一个空间焦点（禁在同镜硬塞跨空间双事件），且严禁用“上摇/拉远”从桌面微距直接连到站立人物平视人脸——跨物理高度必须<strong>硬切</strong>机位。</li>
 <li><strong>时间因果单向（00:00 零剧透 · 先手触发后变化 · 光源随场净化）</strong>：<code>【站位声明】</code> 只锁 00:00 初始状态，严禁提前剧透后半程才掏出的道具或服装变化；道具展开/显影/滑出前必须有明确人手触发动作；室内戏 <code>【STYLE】</code> 严禁残留室外环境词（<code>C32-STYLE-BLEED</code> 兜底）。</li>
 </ol>
-<h2 id="二-与总控的关系-套装契约">二、与总控的关系（套装契约）</h2>
+<h2 id="二与总控的关系套装契约">二、与总控的关系（套装契约）</h2>
 <ol>
 <li><p><strong>锁系统</strong>：A·模型版本（Seedance 2.6 / 2.5 / 2.0 三选一）、B·画幅、D·段缝多段任务二选一：① 换机位硬切（首选推荐）/ ② 末 0.5s 稳停定格承接；空镜与技巧转场按需软调用——唯一权威在总控 short-drama-director SKILL.md 〇节，<strong>按总控锁系统执行</strong>，本技能不重复定义、不另立标准。</p>
 </li>
@@ -91,7 +91,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><p><strong>画风锁契约（I 画风锁 · 24 张纯影调美术卡版 · ★常规稿不写段8、彻底取消段9）</strong>：<strong>① 用户回「按你的推荐走」或未指定具体影调美术卡（常规稿）→ 不写段8 <code>【STYLE】</code></strong>，只把<strong>美学短语（≤30 字，纯光影/色调/质感，不塞运镜/焦段/高帧率）并入【画幅风格】行</strong>——释放字符给画面与台词；<strong>C23 触发门默认 auto（稿内无段8即不检）</strong>。<strong>② 用户明确选了 24 张影调美术卡之一，或选「都不满意，我自己写画风」自由输入视觉描述 → 仅植入段8 <code>【STYLE｜视觉风格 · 全片锁死】</code>（紧跟 <code>【画幅风格】</code> 下方），彻底取消段9 <code>【PERFORMANCE】</code></strong>——选卡时从总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-prefix-blocks" data-ref-id="资料-137"><code>short-drama-director/references/style-bible/style-prefix-blocks.md</code></a> <strong>逐字粘贴</strong>，手写画风时转译为纯视觉/光影/色调/材质句（绝不夹带导演人名、运镜或 60/120fps）。机检 <strong>C23a~f</strong> 兜底（<code>validate_prompt.py --c23</code>，默认 auto）。规则权威在总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-to-prompt-protocol" data-ref-id="资料-132"><code>short-drama-director/references/style-bible/director-to-prompt-protocol.md</code></a>。</p>
 </li>
 </ol>
-<h2 id="三-术语口径-最高优先级">三、术语口径（最高优先级）</h2>
+<h2 id="三术语口径最高优先级">三、术语口径（最高优先级）</h2>
 <ul>
 <li><strong>素材编号统一「图N」</strong>：图1、图2、图3……（对应总控「图N」体系）。<ul>
 <li>❌ 禁用：<code>@图片N</code> / <code>@ImageN</code> / <code>@Video N</code> / <code>@Audio N</code> / <code>asset-xxx</code> / <code>CH001</code> / <code>SC001</code> / <code>ST001</code></li>
@@ -101,8 +101,8 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>时间轴</strong>：总时长/画幅/分辨率/模式/任务类型<strong>一律移到代码框外</strong>；纯净提示词内不写平台参数。</li>
 <li><strong>BGM</strong>：本技能默认不生成 BGM，交给 <code>sd-qc-engine</code> 后期声音设计。</li>
 </ul>
-<h2 id="四-工作流程">四、工作流程</h2>
-<h3 id="步骤-1-判断上游材料齐备度">步骤 1 · 判断上游材料齐备度</h3>
+<h2 id="四工作流程">四、工作流程</h2>
+<h3 id="步骤-1--判断上游材料齐备度">步骤 1 · 判断上游材料齐备度</h3>
 <ul>
 <li>有分镜稿？→ 有则进；无则先回分镜引擎。</li>
 <li><strong>★ 导演意图强继承与剥离（V9.0.0 防两张皮）</strong>：拿到上游《分镜导演视听意图单（V1<del>V5）》及《V1</del>V5 落位映射》后，<strong>必须逐条兑现到投喂稿纯画面中</strong>（<code>V2</code> 空间权力布局 → 写死进 <code>【站位声明】</code>；<code>V3/V4</code> 核心镜头动机与声先入 → 落进对应 <code>[镜头X]</code> 的景别、动作与声音行；<code>V5</code> 段缝意图 → 落进末镜收口），<strong>同时彻底剥离 <code>D1~D5</code>/<code>V1~V5</code> 编号与「为了表达/POV/意图」等元思考词</strong>，绝不让工作流思考词漏进投喂正文触发 <code>C12</code>。</li>
@@ -111,19 +111,19 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>有资产编号册 / 接线单 / 资产图册？→ 有则直接消费；<strong>无则不阻断</strong>——<strong>M0 直接进</strong>；M1 回资产引擎补编号与接线单（<strong>不索要图片</strong>）。</li>
 <li>只有剧本未定稿？→ 回剧本引擎。</li>
 </ul>
-<h3 id="步骤-2-推荐输出模式-a-b-c">步骤 2 · 推荐输出模式（A/B/C）</h3>
+<h3 id="步骤-2--推荐输出模式abc">步骤 2 · 推荐输出模式（A/B/C）</h3>
 <p>先给 2-5 行推荐（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/feed-mode-and-gates" data-ref-id="资料-32"><code>feed-mode-and-gates.md</code></a> §一），<strong>用户不指定则默认 C 导演轨纯净版</strong>。</p>
-<h3 id="步骤-3-按需启用增强">步骤 3 · 按需启用增强</h3>
+<h3 id="步骤-3--按需启用增强">步骤 3 · 按需启用增强</h3>
 <p>按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/feed-mode-and-gates" data-ref-id="资料-32"><code>feed-mode-and-gates.md</code></a> §三 增强触发规则，判断本段是否命中：视频延长 / 首帧 / 调度 / 场景角度 / 人群密度 / 道具单实例锁 / 复杂运镜。
 ⚠️ <strong>素材形态对增强项的影响</strong>：<strong>M0 下&quot;首帧图 / 调度图 / 场景角度图&quot;这类依赖实体图片的增强项一律不启用</strong>（没有图可挂），改为文字锁替代（外观档案复述块 + 站位声明 + SET_STATE）；M1 可写槽位但须在接线单有一行；M2 原样。</p>
-<h3 id="步骤-4-素材映射与人物-道具锚定">步骤 4 · 素材映射与人物／道具锚定</h3>
+<h3 id="步骤-4--素材映射与人物道具锚定">步骤 4 · 素材映射与人物／道具锚定</h3>
 <p>按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/asset-mapping-and-rules" data-ref-id="资料-30"><code>asset-mapping-and-rules.md</code></a>：列素材映射表、做人物锚定（<code>将 图N 中的…定义为 &lt;角色名&gt;</code>）+ <strong>道具锚定</strong>（<code>@PRP-道具名（…）</code> 写入【场景资产】栏，与 <code>@SCN-</code> 并列——2026-10-13 补）、检查引用红线。<strong>M1 时另出《素材接线单》</strong>（模板见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a> §四）——<strong>这是交付必备件，不是可选附件</strong>。</p>
-<h3 id="步骤-5-多段衔接策略">步骤 5 · 多段衔接策略</h3>
+<h3 id="步骤-5--多段衔接策略">步骤 5 · 多段衔接策略</h3>
 <p>多段输出时，先出<strong>相邻段边界推荐表</strong>（见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>short-drama-director/references/segment-splicing.md</code></a> §六），再写提示词。</p>
-<h3 id="步骤-6-工程语言清洗">步骤 6 · 工程语言清洗</h3>
+<h3 id="步骤-6--工程语言清洗">步骤 6 · 工程语言清洗</h3>
 <p>按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/engineering-language-cleanup" data-ref-id="资料-31"><code>engineering-language-cleanup.md</code></a> §九 流程，把轴线/点位/编号/内外侧转成画面事实；<strong>并按 §十一 逐条剥离分镜层专用字段</strong>——<code>状态：{前}→{后}</code> / <code>重音：{字}</code> / 台词精简建议清单 / 故事板面板号与出口帧 / 卡 ID，这些是分镜稿的标注、<strong>不是画面事实</strong>，漏进正文会污染投喂（C12 对工作流规则名词告警）。
 <strong>画风锁启用时本步顺带完成段8 <code>【STYLE】</code> 植入（已彻底取消段9）</strong>：选 24 张影调美术卡时，从总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-prefix-blocks" data-ref-id="资料-137"><code>short-drama-director/references/style-bible/style-prefix-blocks.md</code></a> 取对应段8 <code>【STYLE】</code> 成品块<strong>逐字粘贴</strong>在 <code>【画幅风格】</code> 正下方；用户手写画风时，转译为纯视觉/光影/色调/材质字段落入段8；禁写人名（C23d1）、禁写运镜/高帧率（C23c）；2.5 秒镜内不建双全身人物、动作意图 ≤2（C23f）。</p>
-<h3 id="步骤-7-台词完整性对照-治-格式全对-内容漏句">步骤 7 · 台词完整性对照（治「格式全对、内容漏句」）</h3>
+<h3 id="步骤-7--台词完整性对照治格式全对内容漏句">步骤 7 · 台词完整性对照（治「格式全对、内容漏句」）</h3>
 <p>跑 <code>[stripped-script:script_feed_diff.py] --script &lt;上游分镜稿.md&gt; --feed &lt;投喂稿.md&gt;</code>：</p>
 <ul>
 <li><strong>基线 = 上游分镜稿</strong>（不是剧本——&quot;剧本→分镜&quot;的压缩属于上游职责，本层只对分镜稿负责）；</li>
@@ -131,18 +131,18 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>脚本自动识别剧本 <code>角色：台词</code> 与分镜稿 <code>台词：角色："…"</code> 两种格式，无需手工转换；</li>
 <li>上游若附「台词精简建议清单」，<strong>原样保留</strong>并在交付时一并说明。</li>
 </ul>
-<h3 id="步骤-8-过投喂层闸门与迷你工作台衔接核验-p14-一次跑完-不重复质检">步骤 8 · 过投喂层闸门与迷你工作台衔接核验（★P14 一次跑完，不重复质检）</h3>
+<h3 id="步骤-8--过投喂层闸门与迷你工作台衔接核验p14-一次跑完不重复质检">步骤 8 · 过投喂层闸门与迷你工作台衔接核验（★P14 一次跑完，不重复质检）</h3>
 <blockquote>
 <p><strong>迷你工作台衔接硬约束</strong>：合入最终项目 <code>.md</code> 主档时，确保 <code>## P2 · 资产清单（含《素材接线单》）</code> 的 <code>编码</code> 列与 <code>## P2.5 · 资产出图提示词</code> 的 <code>### @编码 · 名称 · 规格（图N）</code> 1:1 对齐，并跑 （原仓脚本已剥离，仅保留规则知识） 确认工作台解析出全部资产与分镜段落后再交付。
 按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/feed-mode-and-gates" data-ref-id="资料-32"><code>feed-mode-and-gates.md</code></a> §二·<strong>闸门分工表</strong>校验：<strong>本层只管 C 系没有的七类</strong>（节奏档位 / 台词时长 / 段级字数 / 交接话术 / 图号上限 / 图号越库 / 素材形态）；<strong>结构完整性（【】配对、镜号连续、七段式缺字段、【接续状态】残留）与镜长雷同、台词缺语气位一律归 C 系机检</strong>，本层不再写第二遍。机器化一条命令：（原仓脚本已剥离，仅保留规则知识）——脚本会自动调用总控 <code>validate_prompt.py</code> 并把 C 系结果合并进同一份报告（找不到引擎时会明确提示需另跑，不得当成全绿）。
 <strong>闸门 6 已扩展</strong>为「<strong>编号一致性 + 素材形态一致性</strong>」：<code>--mode M0</code> 而稿内有图号 → FAIL；<code>--mode M1</code> 而稿内有图号但无《素材接线单》→ WARN；稿内图号 ∉ 接线单图号集合 → FAIL（判据见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a> §八）。</p>
 </blockquote>
-<h3 id="步骤-9-输出">步骤 9 · 输出</h3>
+<h3 id="步骤-9--输出">步骤 9 · 输出</h3>
 <ul>
 <li><strong>代码框外</strong>：<strong>素材形态声明（首行）</strong>、模式说明、增强项说明、边界推荐表、参数、<strong>M1 时附《素材接线单》</strong></li>
 <li><strong>代码框内</strong>：纯净可投喂提示词</li>
 </ul>
-<h2 id="五-高频铁律速查">五、高频铁律速查</h2>
+<h2 id="五高频铁律速查">五、高频铁律速查</h2>
 <ul>
 <li><strong>默认 C 导演轨纯净版</strong>；用户不指定就走 C。</li>
 <li><strong>首行必写素材形态声明</strong>：M0 / M1 / M2；<strong>未声明 = 不得交付</strong>。</li>
@@ -160,7 +160,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>台词零丢失</strong>：上游分镜稿的每一句台词都必须落进投喂稿；封装前跑 （原仓校验脚本已剥离），缺失即回退补齐。<strong>&quot;不改台词&quot;包含&quot;不丢台词&quot;。</strong></li>
 <li><strong>不越界</strong>：不改台词、不改剧本、不重做分镜。</li>
 </ul>
-<h2 id="六-规则库索引">六、规则库索引</h2>
+<h2 id="六规则库索引">六、规则库索引</h2>
 <table>
 <thead>
 <tr>
@@ -205,7 +205,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>步骤 7 台词对照时（每次投喂转换必跑）</td>
 </tr>
 </tbody></table>
-<h2 id="七-快速调用语">七、快速调用语</h2>
+<h2 id="七快速调用语">七、快速调用语</h2>
 <ul>
 <li>&quot;转 Seedance 提示词&quot; → 先给模式推荐，再输出</li>
 <li>&quot;这段用哪个模式&quot; → A/B/C 推荐 + 理由</li>

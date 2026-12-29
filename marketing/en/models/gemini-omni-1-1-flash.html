@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -701,14 +702,14 @@ Quiet ambience: the cat's paws on the wooden chair, a faint bird call outside th
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Promoted from preview to GA</strong>: the model ID moved from <code>gemini-omni-flash-preview</code> to the production <code>gemini-omni-1.1-flash</code>, released August 27, 2026; Google marked the preview model deprecated as of September 30, 2026.</li>
 <li><strong>Scenes can now be extended</strong>: a single generation still tops out at 10 seconds, but scene extension chains clips in 10-second increments up to a cumulative 40 seconds. Google says edits can now draw on up to 10 seconds of prior context, versus earlier versions that only looked at the last second.</li>
 <li><strong>Start and end frames are yours to set</strong>: specify the opening and closing frame of a shot and the model fills in the camera move and transition between them.</li>
 <li><strong>A 360p draft mode</strong>: generate a lightweight 360p preview up to 60% faster, then upscale to 1080p or 4K once the shot is right.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li><strong>Turning a photo or a line of text into a short video</strong>: feed it up to 5 photos plus a text description and it outputs a clip with native audio, no timeline or parameter panel required.</li>
 <li><strong>Fixing one thing in a clip you already made</strong>: tell it in chat what to change — swap a character, adjust the lighting, stabilize the shot, change the background — and it leaves everything else alone.</li>

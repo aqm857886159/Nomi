@@ -100,7 +100,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-r1-完播潜力评分-启发式自检">二、 R1 完播潜力评分（启发式自检）</h2>
+<h2 id="二-r1-完播潜力评分启发式自检">二、 R1 完播潜力评分（启发式自检）</h2>
 <p>$$\text{评分} = 0.20 \times \text{开局吸引力} + 0.30 \times \text{节奏呼吸} + 0.25 \times \text{运镜丰富度} + 0.25 \times \text{情绪拐点}$$</p>
 <table>
 <thead>
@@ -137,7 +137,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="三-单场战斗节拍弧-防平推">三、 单场战斗节拍弧（防平推）</h2>
+<h2 id="三-单场战斗节拍弧防平推">三、 单场战斗节拍弧（防平推）</h2>
 <p>禁止从头到尾同一强度平推。按节拍弧推进，强度有起落：</p>
 <pre><code class="language-text">接敌（试探接触）→ 试探（互探虚实）→ 施压（一方占优）→ 破防（防线崩溃）→ 逆转/收势
 </code></pre>
@@ -146,14 +146,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>喜剧打斗可把&quot;逆转&quot;换成&quot;巧合翻盘&quot;（如误伤自己/道具背叛），但同样要节拍弧。</li>
 </ul>
 <hr>
-<h2 id="四-情绪拐点写法-812s-区间必有一处">四、 情绪拐点写法（8~12s 区间必有一处）</h2>
+<h2 id="四-情绪拐点写法812s-区间必有一处">四、 情绪拐点写法（8~12s 区间必有一处）</h2>
 <ul>
 <li><strong>破防爆发</strong>：守方防线被硬生生震开 → 攻方趁势连击；</li>
 <li><strong>破绽抓取</strong>：攻方招式用老收不回 → 守方抓住空档反打（局势逆转）；</li>
 <li><strong>威胁升级</strong>：对手亮出第二形态/援手入场/新武器（体现为画面内可见新元素，禁旁白解释）。</li>
 </ul>
 <hr>
-<h2 id="五-中段留白与神态记忆点-r1-适用版">五、 中段留白与神态记忆点（R1 适用版）</h2>
+<h2 id="五-中段留白与神态记忆点r1-适用版">五、 中段留白与神态记忆点（R1 适用版）</h2>
 <blockquote>
 <p>⚠️ 实测铁律：<strong>&quot;留白/对峙/静止/悬停&quot;字眼 = 模型渲染成呆立</strong>。留白必须靠运动或环境动态实现。</p>
 </blockquote>
@@ -163,7 +163,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>唯一可用的短停</strong>：命中瞬间 1~2 帧微停顿（Hit-Stop，仅 2.5）；或用户明确要求的 ≤1s 慢镜（必须配环境动态：汗水飞溅/衣摆甩动/灰尘扬落），禁止人物静止全身。</li>
 </ol>
 <hr>
-<h2 id="六-开局写法-r1-无硬撞版">六、 开局写法（R1 无硬撞版）</h2>
+<h2 id="六-开局写法r1-无硬撞版">六、 开局写法（R1 无硬撞版）</h2>
 <ul>
 <li>第一帧 = 双人同框中近景（人物占画面 ≥1/3），禁大远景风景慢热；</li>
 <li>1.5s 内发生<strong>接触</strong>即可，不必硬撞：探步抢中线、刺拳试探、侧闪下一步逼进都算有效接触；</li>
@@ -171,14 +171,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>多人场景例外</strong>：第一帧改为「主角 + 至少一名对手」同框中近景（人物合计占画面 ≥1/3），其余人以动态从画面边缘进入；轴线与景别按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/multi-opponent-rules" data-ref-id="资料-48"><code>multi-opponent-rules.md</code></a> §六。</li>
 </ul>
 <hr>
-<h2 id="七-收尾写法-r1-克制版">七、 收尾写法（R1 克制版）</h2>
+<h2 id="七-收尾写法r1-克制版">七、 收尾写法（R1 克制版）</h2>
 <ul>
 <li><strong>允许</strong>：收势收镜（收拳喘气、甩手中淤血）、悬念收镜（胜者转身、败者扶墙站起）、局面留白（交战被第三方打断）；</li>
 <li>决胜一击仍然需要把&quot;命中受力&quot;写完（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/impact-physics" data-ref-id="资料-45"><code>impact-physics.md</code></a>），只是不强制冲击波/嵌墙等夸张余震；</li>
 <li>例：<code>00:13-00:15 [镜头4] …一记低位扫踢命中对方膝弯，对方单膝砸地；胜者后退半步收拳，呼吸急促，镜头缓慢拉远收镜。</code></li>
 </ul>
 <hr>
-<h2 id="八-外部招式库的从属地位-取神不取形-节奏硬口径">八、 外部招式库的从属地位（★取神不取形 · 节奏硬口径）</h2>
+<h2 id="八-外部招式库的从属地位取神不取形--节奏硬口径">八、 外部招式库的从属地位（★取神不取形 · 节奏硬口径）</h2>
 <blockquote>
 <p><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/martial-styles-extended" data-ref-id="资料-47"><code>martial-styles-extended.md</code></a>（武学详解扩展库）与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-real-engine/technique-combo-library" data-ref-id="资料-52"><code>technique-combo-library.md</code></a>（技法合规库）是从外部源包移植的<strong>招式素材库</strong>，不是动作剧本。二者与本文件冲突时，<strong>一律以本文件为准</strong>。</p>
 </blockquote>
@@ -208,7 +208,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>本文件 §七 R1 克制收尾写法</td>
 </tr>
 </tbody></table>
-<h3 id="三条节奏硬口径-违者-p0-阻断">三条节奏硬口径（违者 P0 阻断）</h3>
+<h3 id="三条节奏硬口径违者-p0-阻断">三条节奏硬口径（违者 P0 阻断）</h3>
 <table>
 <thead>
 <tr>
@@ -233,13 +233,13 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>两人站定轮流出招、或原地打完整套 = <strong>P0 阻断</strong>。所有招式必须<strong>挂在步法位移或重心转换上</strong>（抢步 / 绕侧 / 撤步 / 换位 / 低伏）。库内「稳扎不动 / 定马 / 原地」类字样说的是<strong>下盘结构</strong>、不是「人不动」——成稿一律写成「下盘扎稳的同时步法仍在切进 / 换位」。</td>
 </tr>
 </tbody></table>
-<h3 id="附-腾空口径-唯一真源">附 · 腾空口径（★唯一真源）</h3>
+<h3 id="附--腾空口径唯一真源">附 · 腾空口径（★唯一真源）</h3>
 <ul>
 <li><strong>跳踢 / 腾空</strong>：离地 ≤1.2m、单次 ≤0.6s、<strong>落地即卸力并续接下一动</strong>；禁「空中不落地」「悬停帧」；库内「凌空 / 空中不落地」字样<strong>禁止照抄进成品稿</strong>；</li>
 <li><strong>被动离地</strong>（被击飞 / 被摔倒）不受上述时长限，但落地须写清受力与惯性延续；</li>
 <li><strong>旋身角度</strong>：单次旋身 ≤360°（禁多周旋转）；各招式表内的 <code>(≤360°)</code> 标注为本口径的<strong>回声</strong>，真源在本节。</li>
 </ul>
-<h3 id="附-定格-与-定镜收束-分工铁律-与总控-d锁①及-c11b-互锁-消除左右互搏">附 · 「定格」与「定镜收束」分工铁律（与总控 D锁①及 C11b 互锁 · 消除左右互搏）</h3>
+<h3 id="附--定格与定镜收束分工铁律与总控-d锁①及-c11b-互锁--消除左右互搏">附 · 「定格」与「定镜收束」分工铁律（与总控 D锁①及 C11b 互锁 · 消除左右互搏）</h3>
 <ul>
 <li><strong>打斗过程镜（第 1 镜 ~ 倒数第 2 镜）</strong>：<strong>严禁写「定格 / 静止 / 对峙不动」</strong>（过程镜写定格 = 人物打到一半卡死呆立 = P0 阻断）；唯一允许的短停是命中瞬间 1~2 帧物理阻尼微顿（Hit-Stop，仅 2.5）；</li>
 <li><strong>段末最后 1 镜的结尾 1 秒（D 锁②尾帧定格承接）</strong>：为供下一段截取清晰尾帧，段末最后 1 秒<strong>法定写</strong> <code>第 X 秒起运动收束，末 0.5s 两人保持姿态与站位、动作完全稳停定格（12 帧无运动模糊）</code>（或写 <code>定镜收束</code>，机检 <code>C11b</code> 均予放行；该末 0.5s在剪辑拼接时整秒裁除，不进成片）。<blockquote>
@@ -247,7 +247,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </blockquote>
 </li>
 </ul>
-<h3 id="负例与正例-p0-判据">负例与正例（P0 判据）</h3>
+<h3 id="负例与正例p0-判据">负例与正例（P0 判据）</h3>
 <ul>
 <li>❌ 两人站定，甲出拳 → 乙格挡 → 甲再出拳（<strong>站桩式对打</strong>）；</li>
 <li>❌ 把某门武学的 12 式表按顺序拍成 12 个镜头、以「收势X」收尾（<strong>照搬套路</strong>）；</li>
@@ -256,7 +256,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>✅ 甲抢步切入偏门，日字冲拳连射三击（<strong>击间零间隔</strong>），乙边退边拍手化解、第三击下潜避开并顺势扫腿（本包口径）。</li>
 </ul>
 <hr>
-<h2 id="八-v9-0-0-新增-吸收仿真人-v1-10-7-f1f7-七层打斗导演架构与防假绿门禁-c86">八、 （V9.0.0 新增 · 吸收仿真人 V1.10.7）F1~F7 七层打斗导演架构与防假绿门禁（C86）</h2>
+<h2 id="八-v900-新增--吸收仿真人-v1107f1f7-七层打斗导演架构与防假绿门禁c86">八、 （V9.0.0 新增 · 吸收仿真人 V1.10.7）F1~F7 七层打斗导演架构与防假绿门禁（C86）</h2>
 <ol>
 <li><strong>F1 战斗意图与五阶节奏曲线</strong>：试探 ➔ 爆发 ➔ 受力调整 ➔ 反制爆发 ➔ 终结，废除全程匀速乱挥。</li>
 <li><strong>F2 动作因果短链（2~3 拍）+ 动作前后态连续性</strong>：上一拍的失衡后态直接作为下一拍起势前态，严禁切镜后满血站直复位。</li>

@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -687,14 +688,14 @@ front shot, a 45-degree overhead angle, a close-up with the case open, and a sho
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>The fastest, leanest tier of the family</strong>: launched 2026-06-30, Google positions it as &quot;the fastest, most efficient Gemini Image model&quot;; its official developer name is Gemini 3.1 Flash-Lite Image.</li>
 <li><strong>As fast as 4 seconds per image</strong>: Google says latency is dramatically reduced compared to the main Nano Banana 2 tier.</li>
 <li><strong>Fewer controls than the main tier</strong>: only an aspect-ratio parameter is exposed — no resolution or output-format options — so it&#39;s simpler to use but leaves less to fine-tune.</li>
 <li><strong>Up to 10 reference images per call</strong>: fewer than the main Nano Banana 2&#39;s 14, but it keeps core capabilities like character consistency and real-world knowledge.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Producing lots of variations quickly — A/B-testing ad creative or generating a batch of rough directions.</li>
 <li>Real-time generation features serving many users at once, like in-app generation inside a social app, where speed matters most.</li>

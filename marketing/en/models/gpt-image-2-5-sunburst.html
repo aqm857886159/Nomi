@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -700,14 +701,14 @@ shadow, camera angle and background all exactly the same.</pre>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>The precision tier of the 2.5 generation</strong>: shipped 2026-09-08, officially described as OpenAI&#39;s &quot;most capable model for image generation and editing,&quot; aimed at production assets and advertising creative — a separate product line from the faster Flare tier, not a slower setting on the same model.</li>
 <li><strong>Two new quality tiers</strong>: quality now goes up to <code>xhigh</code> and <code>max</code> (alongside low/medium/high/auto), and those two are exclusive to the 2.5 generation — gpt-image-2 doesn&#39;t support them.</li>
 <li><strong>Built for multi-turn detail editing</strong>: officially positioned for detailed, repeated editing passes, with up to 16 reference images per edit call so a piece can go through several rounds without drifting.</li>
 <li><strong>Mask-based local inpainting</strong>: hand it an image with an alpha-channel mask and it edits only the masked region, leaving everything else untouched.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Final, ship-ready assets — ad creative and finished product photography where detail and precision matter.</li>
 <li>Multi-round editing where a piece gets refined step by step while composition and style stay consistent.</li>

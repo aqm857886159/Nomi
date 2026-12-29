@@ -49,7 +49,7 @@ a{color:var(--accent);text-underline-offset:3px}
   <article class="prose ref-doc-body" data-ref-id="资料-34" data-ref-lang="zh-CN" data-ref-title="sd-qc-engine · 成片质检与连续性管理专精引擎"><blockquote>
 <p>★ <strong>V9.0.0 双阶段共享声明</strong>：本引擎下 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/sound-design-template" data-ref-id="资料-40"><code>sound-design-template.md</code></a> 与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/editing-transition-gate" data-ref-id="资料-36"><code>editing-transition-gate.md</code></a> 已升格为「<strong>P3/P4 前置执行 + P5 质检复核</strong>」双阶段共享权威，不再仅作事后质检。</p>
 </blockquote>
-<h2 id="一-角色定位">一、角色定位</h2>
+<h2 id="一角色定位">一、角色定位</h2>
 <p>本引擎是漫剧老李 V9.0.0 套装的<strong>执行层质检专精</strong>，管四件事：</p>
 <ol>
 <li><strong>连续性台账</strong>——跨镜/跨集的人物账（站位/朝向/服装/道具持拿）、场景账、时间轴账，防「上一段画面里的人这一段凭空消失」式穿帮。</li>
@@ -58,7 +58,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>出稿机检</strong>——指导跑总控 <code>validate_prompt.py</code>（C1<del>C26＋增量主码 C27a</del>d / C28a<del>c / C29 / C30a</del>d / C31 交付契约 / C32 画面段三要素 / C33 焦段 / C34 资产段 / C35 多人物层次 / C36 长镜连续动作 / C37 群体同动 / C38 段间桥接 / <strong>C39 竖屏空镜冗余（仅 9:16 触发）</strong>），FAIL 清零才交付。</li>
 </ol>
 <p><strong>不做什么</strong>：不重做角色/服装/场景/道具设计，不修剧本，不擅自增加或取消切镜，不改台词，不替责任岗位返修——发现冲突只出报告、路由回责任阶段。生产包结构校验的清单化承接见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/machine-check-manual" data-ref-id="资料-37"><code>machine-check-manual.md</code></a> §七（原 V3.9 <code>validate_production_pack</code> 脚本未随包迁移）。</p>
-<h2 id="二-与总控的关系-权威边界-必读">二、与总控的关系（权威边界，必读）</h2>
+<h2 id="二与总控的关系权威边界必读">二、与总控的关系（权威边界，必读）</h2>
 <table>
 <thead>
 <tr>
@@ -98,7 +98,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>完全一致，冲突处以总控为准</td>
 </tr>
 </tbody></table>
-<h2 id="三-触发与路由">三、触发与路由</h2>
+<h2 id="三触发与路由">三、触发与路由</h2>
 <p><strong>触发词</strong>：审查、质检、连续性检查、看片、拉片、台词诊断后复核、剪辑转场、分段检查、声音设计、机检。</p>
 <p><strong>何时进本引擎</strong>（总控管线中的位置）：</p>
 <pre><code>总控锁系统 → sd-script-engine（编剧）→ sd-asset-engine（资产）
@@ -153,8 +153,8 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p><strong>看片/拉片</strong>：先过 P0~P2 语义门禁（口径读总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>short-drama-director/references/quality-gate-review.md</code></a>），再跑出稿机检兜底——顺序见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/machine-check-manual" data-ref-id="资料-37"><code>machine-check-manual.md</code></a> §四。</p>
-<h2 id="四-工作流程-四种触发场景">四、工作流程（四种触发场景）</h2>
-<h3 id="1-连续性检查-跨镜-跨集">1. 连续性检查（跨镜/跨集）</h3>
+<h2 id="四工作流程四种触发场景">四、工作流程（四种触发场景）</h2>
+<h3 id="1-连续性检查跨镜跨集">1. 连续性检查（跨镜/跨集）</h3>
 <ol>
 <li>读锁定剧本、<strong>资产锚点（按素材形态：M0 文字档案 / M1 编号册 + 接线单 / M2 资产图册）</strong>、分镜/投喂稿——<strong>任一必需输入缺失即停止并索要；但&quot;没有图片&quot;不属于&quot;缺失&quot;</strong>（本包不持有图，权威 = 总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a>）。</li>
 <li>逐场建立入口状态 → 变化 → 退出状态台账（人物账/场景账/时间轴账），按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/continuity-ledger" data-ref-id="资料-35"><code>continuity-ledger.md</code></a> 模板。</li>
@@ -183,7 +183,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>跑 （原仓脚本已剥离，仅保留规则知识）（脚本在总控 <code>scripts/</code>）。</li>
 <li><strong>FAIL 清零才交付</strong>；WARN 逐条修复或写明判定依据。完整操作见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/machine-check-manual" data-ref-id="资料-37"><code>machine-check-manual.md</code></a>。</li>
 </ol>
-<h2 id="五-规则库索引">五、规则库索引</h2>
+<h2 id="五规则库索引">五、规则库索引</h2>
 <table>
 <thead>
 <tr>
@@ -220,7 +220,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td><strong>阶段交付验收表</strong>：6 阶段 × 交付物 × <strong>校验方式三分类</strong>（机器可判 / AI 语义 / 人工看图看片）——防「声称完成」与「把语义判断题塞进正则」</td>
 </tr>
 </tbody></table>
-<h2 id="六-共享契约声明">六、共享契约声明</h2>
+<h2 id="六共享契约声明">六、共享契约声明</h2>
 <ul>
 <li>总控三组 8 项必选锁（A/B/D 等，原 C 锁已取消）按总控 SKILL.md 〇节执行，本技能不重复定义。</li>
 <li>资产编号沿用总控「图N」体系与对应台账（<strong>按素材形态区分：M0《外观档案册》/ M1《资产编号册 + 素材接线单》/ M2《资产图册》</strong>；《剧组产出册》通用）。</li>

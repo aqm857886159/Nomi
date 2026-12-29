@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -701,7 +702,7 @@ The character keeps the look from reference image 1, moving to the street-dance 
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <p>Compared with the base MiniMax H3:</p>
 <ul>
 <li><strong>Built jointly by MiniMax and fal.ai</strong>: the official docs describe H3-Max as a model fal.ai post-trained on top of MiniMax H3, specifically optimized for generation speed.</li>
@@ -709,7 +710,7 @@ The character keeps the look from reference image 1, moving to the street-dance 
 <li><strong>fal.ai says it&#39;s tuned for stronger prompt adherence and better aesthetics</strong>, while aiming not to sacrifice output quality (that framing comes from fal.ai itself).</li>
 <li><strong>Resolution shifted to 480P/768P</strong>: the ceiling moved down to the more common tiers, in line with the faster positioning.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Producing a lot of material quickly — batch storyboard tests, fast creative iteration.</li>
 <li>Work where 480P/768P is plenty and turnaround time matters more than peak resolution.</li>

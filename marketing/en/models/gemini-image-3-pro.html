@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -700,14 +701,14 @@ close-up, slightly low angle. The label reads "AMBER NOIR" in a clean serif font
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Its official developer/API name is Gemini 3 Pro Image</strong>: Nano Banana Pro is what it&#39;s called in the Gemini app and other consumer products. Built on Gemini 3 Pro&#39;s reasoning, Google positions it as its best model for complex, multi-turn generation and editing.</li>
 <li><strong>Text rendering is a strength</strong>: Google calls it the model that &quot;creates images with correctly rendered and legible text directly in the image,&quot; in multiple languages, and it can translate designs for different locales.</li>
 <li><strong>Studio-level control</strong>: camera angle, shot type, color grading and lighting direction can all be set individually; across multi-turn edits it can also shift depth of field to refocus on a different subject.</li>
 <li><strong>Keeps up to 5 characters and 14 objects consistent, at resolution up to 4K</strong>: every output carries an invisible SynthID watermark that can identify it as AI-generated or -edited.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Polished shots that need precise camera control — ad visuals and poster design where angle, lighting and color grading matter.</li>
 <li>Anything that needs accurate on-image text — posters, charts, multilingual material — with clean text rendering and localization.</li>

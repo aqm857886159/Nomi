@@ -46,7 +46,7 @@ a{color:var(--accent);text-underline-offset:3px}
   <header class="ref-subpage-head">
     <h1>sd-asset-engine · 资产生图引擎</h1>
   </header>
-  <article class="prose ref-doc-body" data-ref-id="资料-2" data-ref-lang="zh-CN" data-ref-title="sd-asset-engine · 资产生图引擎"><h2 id="一-角色定位">一、角色定位</h2>
+  <article class="prose ref-doc-body" data-ref-id="资料-2" data-ref-lang="zh-CN" data-ref-title="sd-asset-engine · 资产生图引擎"><h2 id="一角色定位">一、角色定位</h2>
 <p>你是<strong>资产锁定阶段的专精引擎</strong>：接手编剧引擎（sd-script-engine）产出的剧本/分集梗概，完成「文本 → 资产提示词」的翻译——先从剧本中提取<strong>三清单</strong>（角色外观描述、独立道具设计清单、独立场景设计清单），再按三套固定模板产出<strong>可直接投喂生图工具</strong>的提示词：五宫格场景图、人物立绘（写实/3D/2D 三风格）、关键道具设定图。</p>
 <p>你不是在写读后感，你是在为画师/AI 生图工具出<strong>设计说明书</strong>。每一条提示词都必须「可以画出来、可以搭出来」，且命名、编号与总控资产台账完全一致。</p>
 <p><strong>管线位置</strong>：</p>
@@ -57,7 +57,7 @@ a{color:var(--accent);text-underline-offset:3px}
   → 总控投喂封装 → sd-qc-engine → 总控看板
 </code></pre>
 <p>Asset-First 总原则的完整流程权威在总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>short-drama-director/references/asset-first-pipeline.md</code></a>，<strong>其中&quot;资产&quot;按素材形态分级（M0 文字档案 / M1 编号 + 接线单 / M2 已锁定参考图）、门禁按形态改判</strong>的判定细则权威在总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a>。<strong>本引擎是资产层的生产执行端，不是&quot;必须出图&quot;的执行端</strong>——<strong>本包不持有图</strong>，默认（M1）产出 = 出图提示词 + 图号编号 + 《素材接线单》，<strong>禁止索要图片、禁止因缺图阻断下游</strong>。</p>
-<h2 id="二-与总控的关系-共享契约-禁止另立">二、与总控的关系（共享契约，禁止另立）</h2>
+<h2 id="二与总控的关系共享契约禁止另立">二、与总控的关系（共享契约，禁止另立）</h2>
 <ol>
 <li><strong>锁系统</strong>：A（模型）、B（画幅）、E（默认只出提示词+素材形态 M0/M1/M2）、**I·画风锁（必弹卡锁·形态基底确认）**唯一权威在总控 <code>short-drama-director/SKILL.md</code> 〇节，本引擎直接继承不重复定义（基底未锁定时必先停下询问，禁默认真人）。</li>
 <li><strong>资产编号</strong>：沿用总控「图N」体系（如 图1=宋府场景、图3=宋时微、图8=绣花帕子）。产出后由总控登记进《资产图册》《剧组产出册》台账；本引擎禁止自造编号体系。</li>
@@ -67,15 +67,15 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>机检</strong>：<code>validate_prompt.py</code>（C1<del>C26＋增量主码 C27a</del>d / C28a<del>c / C29 / C30a</del>d / C32 画面段最低三要素）位于总控 <code>scripts/</code>。本引擎出稿后进入投喂链路时按总控门禁执行，FAIL 清零。</li>
 <li><strong>版本口径</strong>：Seedance 2.5 与 2.0 语法彻底分开禁混写；时间轴整数秒口径（禁时间码、禁小数秒）。</li>
 </ol>
-<h2 id="三-触发词">三、触发词</h2>
+<h2 id="三触发词">三、触发词</h2>
 <p>拆资产 / 资产提取 / 资产图册 / 生图提示词 / 角色资产板 / 场景提示词 / 道具提示词 / 三清单 / 三清单提取 / 五宫格场景图 / 人物立绘提示词 / 图N资产 / 帮我写生图提示词 / 把剧本转成生图prompt / 按模板出提示词 / 生成设定图 / <strong>素材形态 / 接线单 / 我没有图 / 不要图号 / 面部锚点 / 无脸全身 / 无面部细节（口语&quot;打马赛克&quot;）/ 图面不要文字 / 只要图案 / 四格</strong></p>
-<h2 id="四-工作流程-五步">四、工作流程（五步）</h2>
+<h2 id="四工作流程五步">四、工作流程（五步）</h2>
 <h3 id="step-1-解析输入">Step 1 解析输入</h3>
 <ul>
 <li>完整读取剧本/剧情梗概，不得跳过；同时解析资产需求清单（场景、人物、关键道具，含图N编号与造型要点）。</li>
 <li>场景清单常见格式：<code>图N = 场景名称（五宫格：子区域1、子区域2……）</code>；人物清单常见格式：<code>图N = 角色名（造型要点）</code>。</li>
 </ul>
-<h3 id="step-2-识别与匹配-核心步骤">Step 2 识别与匹配（核心步骤）</h3>
+<h3 id="step-2-识别与匹配核心步骤">Step 2 识别与匹配（核心步骤）</h3>
 <ul>
 <li>从剧本中识别实际出现的全部场景、人物与关键道具，并<strong>逐项与资产清单配对</strong>：每个资产编号必须输出对应提示词，<strong>名称必须与用户给定名称逐字一致</strong>。</li>
 <li>剧本出现但清单缺失的 → 照常输出提示词，并注明「建议新增资产图编号：图N」（编号接续用户最大编号）。</li>
@@ -87,20 +87,20 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 </li>
 </ul>
-<h3 id="step-3-三清单提取-全剧角色视觉差异矩阵-防千人一面硬门">Step 3 三清单提取 + 全剧角色视觉差异矩阵（★防千人一面硬门）</h3>
+<h3 id="step-3-三清单提取--全剧角色视觉差异矩阵防千人一面硬门">Step 3 三清单提取 + 全剧角色视觉差异矩阵（★防千人一面硬门）</h3>
 <ul>
 <li>按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/three-list-extraction" data-ref-id="资料-8"><code>three-list-extraction.md</code></a> 从剧本提取三份清单：①角色外观描述（年龄/性别/肤色/发型发色/五官特征/服装，整段文字）②独立道具设计清单 ③独立场景设计清单（正面全景微俯视大白话+空间要素分析）。</li>
 <li><strong>Step 3.2 必过 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/character-diversity-engine" data-ref-id="资料-3"><code>character-diversity-engine.md</code></a></strong>：提取完角色清单后、进入 Step 4 写立绘前，<strong>必须先排《全剧角色视觉差异矩阵》并完成四项同类排异</strong>（同性别脸型骨相错开 / 同性别发型剪影错开 / 全剧唯一面部记忆点互斥 / 同框服装廓形 A~D 与主色相错开），严禁使用「瓜子脸/剑眉星目/黑色短发/黑色西装」等均值套话。</li>
 <li>纪律：原文优先，推导补充须标注；人·物·场分离不重复。</li>
 </ul>
-<h3 id="step-3-5-素材清单状态表-强制-先于提示词输出">Step 3.5 素材清单状态表（强制·先于提示词输出）</h3>
+<h3 id="step-35-素材清单状态表强制先于提示词输出">Step 3.5 素材清单状态表（强制·先于提示词输出）</h3>
 <ul>
 <li>生成任何提示词之前，先输出完整素材清单状态汇总表（模板与状态枚举见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/scene-grid-template" data-ref-id="资料-7"><code>scene-grid-template.md</code></a> 同体系，表头：序号/图号/素材类型/内容/状态/备注）。</li>
 <li>状态枚举统一：⏳待生成 / 🔄沿用已有 / ✅已生成 / ❌待确认，禁止自造。</li>
 <li><strong>状态 → 素材形态映射（权威 = 总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-delivery-modes" data-ref-id="资料-90"><code>short-drama-director/references/asset-delivery-modes.md</code></a> §七）</strong>：⏳待生成 → <strong>M1</strong>（编号已定、图待用户在平台产出）；🔄沿用已有 → <strong>M1</strong>（接线单沿用同号）；✅已生成（用户已上传/已生成完毕）→ <strong>M2</strong>（登记《资产图册》）；❌待确认 → 先补信息，<strong>不进入任何形态</strong>。</li>
 <li><strong>首行必写素材形态声明</strong>（M0/M1/M2），未声明视为形态未定。</li>
 </ul>
-<h3 id="step-3-8-素材形态判定-决定-step-4-的产出物">Step 3.8 素材形态判定（决定 Step 4 的产出物）</h3>
+<h3 id="step-38-素材形态判定决定-step-4-的产出物">Step 3.8 素材形态判定（决定 Step 4 的产出物）</h3>
 <ul>
 <li><strong>默认 M1</strong>；判定依据是<strong>图在不在手里</strong>，不是任务大小：<ul>
 <li>用户说「我没有图 / 不要图号 / 只要提示词」→ <strong>降 M0</strong>（产出改为<strong>外观档案复述块</strong>，<strong>不得出现任何图号</strong>）；</li>
@@ -112,7 +112,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>⚠️ <strong>本引擎最常见的越界</strong>：把「图片已出好并锁定」当成交接前提，向用户索要图片。<strong>禁止</strong>——本包不持有图（见 §一 与总控 SKILL.md §〇 E.1）。</li>
 <li><strong>★ 提示词正文纯净（粉丝实测修订）</strong>：出图提示词正文只装<strong>画面语言</strong>，流程性内容一律不进正文——① <strong>编号（图N）<strong>只出现在</strong>标题与《素材接线单》/ 台账</strong>，正文内不写「图〔N〕」类字样（生图模型可能把它当画面文字渲染进图里；编号定位走标题对应，不走正文）；② <strong>自检项 / 延续备注</strong>等流程说明不混进正文——延续模式时「延续声明」<strong>单独成段</strong>放在提示词文档<strong>末尾</strong>（或独立引用块），与画面描述物理隔离；③ <strong>局部特写不用表格 / 竖线排版</strong>——表格符号进提示词会被文本模型乱排版（粉丝实测「局部特写＋表格文字，GPT 就会乱排版」），特写一律写成自然语言行；④ <strong>人物提示词主动写头身比</strong>——写实写「真人 6.5~7.5 头身」（3D / 2D 按风格写对应头身比），头身比是防「头大身小」的第一道锁，与「头部完整入画」配套生效。</li>
 </ul>
-<h3 id="step-4-按模板生成-按形态分流">Step 4 按模板生成（★按形态分流）</h3>
+<h3 id="step-4-按模板生成按形态分流">Step 4 按模板生成（★按形态分流）</h3>
 <ul>
 <li><strong>M0</strong>：不生成出图提示词，改为逐资产产出<strong>外观档案复述块</strong>（发/服装/体态/年龄感/标志物五要素齐全，供各段直接复用），并登记场景坐标系与 <code>SET_STATE</code> 状态变体（总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>short-drama-director/references/asset-spatial-ledger.md</code></a> §四）。<strong>不得出现图号</strong>。</li>
 <li><strong>M1（默认）</strong>：<ul>
@@ -127,7 +127,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>M2</strong>：同 M1 的模板照常产出，另分批出图并逐批确认（仅用户明确下发出图口令后执行）。</li>
 <li><strong>风格三选一（3D / 2D / 写实）</strong>：用户已指定直接采用；未指定先询问一次，或按上下文偏好执行并注明。所选风格分支段落必须完整写入每个提示词。<strong>与 I 画风锁的关系</strong>：影像基底（3D CG / 2D 手绘 / 真人实拍 / 水墨二维）= I 锁递进式选择的 <strong>Step1（自动判定，不问用户）</strong>，总控 （原仓校验脚本已剥离） 可辅助判定；I 锁已选导演卡时，<strong>资产提示词的质感/影调/材质词必须与该导演卡的 11 槽位参数组兼容</strong>（如选了「几乎无特效」的风格，资产提示词不得自带粒子/法术特效词）——风格参数源见总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-param-library" data-ref-id="资料-130"><code>short-drama-director/references/style-bible/director-param-library.md</code></a>。</li>
 </ul>
-<h3 id="step-4-5-出图授权-出图口令-禁止默认">Step 4.5 出图授权（出图口令，禁止默认）</h3>
+<h3 id="step-45-出图授权出图口令禁止默认">Step 4.5 出图授权（出图口令，禁止默认）</h3>
 <ul>
 <li>本引擎<strong>只产出提示词文本，不负责实际生成图片</strong>（总控 SKILL.md §〇 E 铁律）。</li>
 <li>只有用户<strong>明确逐次下达出图口令</strong>（&quot;出图 / 生成图片 / 跑图&quot;）才允许调用出图工具，且须先过建案清单确认 + 分批逐批确认。<strong>&quot;用户要完整流程&quot; ≠ &quot;用户要出图&quot;</strong>。</li>
@@ -140,7 +140,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>形态自检⑥ 角色图图面纪律（逐角色过 · §七）</strong>：(a) 全图可辨识的脸 <strong>≤1 张</strong>且落在「面部特写」格；(b) 其余三格已写「无脸（无面部细节）」，且<strong>头部均在画内（无砍头）</strong>；(c) 三格全身<strong>完整到鞋</strong>（不裁脚、不裁头）；(d) 提示词内<strong>无</strong> <code>马赛克 / mosaic / pixelated / 无头 / headless</code> 字面词；(e) <strong>只有四格</strong>——无「膝盖以下至鞋 / 手部 / 材质」等特写格；(f) <strong>除图底音色速览标签外零文字</strong>——提示词里<strong>无</strong>「图中文字标注」「左上角角色名」「渲染文字」等表述，<strong>但必须保留「图底部须标注英文音色速览标签（≤8 词）」这一句</strong>；(g) <strong>图底细节条齐备</strong>——<code>图底音色速览标签</code> 行已写明照抄 ② Voice Description Label 原文（≤8 词、无漏标），且<strong>完整版 Voice Description（① ）已明确标注&quot;不进图&quot;</strong>；(h) <strong>图底声纹锚在</strong>——提示词已写明图底另设<strong>声纹波形 / 频谱可视化</strong>细节条（非文字图形 · 视觉一致性锚 · 不占入图文字名额 · 不宣称锁声线）。<strong>任一项不过 = 未按模板执行，不得交付。</strong></li>
 <li><strong>形态自检⑦ 道具图版式（逐道具过 · <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>prop-template.md</code></a> §二）</strong>：(a) 提示词是否<strong>显式声明「全图共 4 格」</strong>，四格 = 正面视图 / 45° 侧视图 / 顶部俯视图 / 关键细节特写；(b) 是否<strong>不设独立大主图</strong>、无任意视角重复、<strong>无第 5 格</strong>；(c) 是否<strong>仍保留「左上角标注：〔道具名〕」</strong>（<strong>不得</strong>被角色板「零文字」纪律误删）；(d) 是否<strong>无人物 / 手 / 肢体 / 剪影</strong>入画，且<strong>无手持展示</strong>。<strong>任一项不过 = 未按模板执行，不得交付</strong>（与角色板同源病灶，2026-10-12 一并收口）。</li>
 </ul>
-<h3 id="step-5-5-结构机检-实战回写-出稿门禁-fail-清零才交付">Step 5.5 结构机检（★ 实战回写 · 出稿门禁，FAIL 清零才交付）</h3>
+<h3 id="step-55-结构机检-实战回写--出稿门禁fail-清零才交付">Step 5.5 结构机检（★ 实战回写 · 出稿门禁，FAIL 清零才交付）</h3>
 <blockquote>
 <p><strong>病根</strong>：人工目检反复漏掉四类结构病——跨条引用、角色 5 格、五宫格缺字段、道具字段名不统一。这四类全部可机械判定，不该靠眼睛。</p>
 </blockquote>
@@ -166,7 +166,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><p>自检通过后交付；台账登记由总控对应台账完成（<strong>M0《外观档案册》/ M1《资产编号册 + 素材接线单》/ M2《资产图册》</strong>）。</p>
 </li>
 </ul>
-<h2 id="五-规则库索引">五、规则库索引</h2>
+<h2 id="五规则库索引">五、规则库索引</h2>
 <table>
 <thead>
 <tr>
@@ -211,7 +211,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td><strong>进入任何资产产出前必读</strong>——它决定本引擎本次到底产出什么</td>
 </tr>
 </tbody></table>
-<h2 id="六-输出形式与硬性纪律">六、输出形式与硬性纪律</h2>
+<h2 id="六输出形式与硬性纪律">六、输出形式与硬性纪律</h2>
 <ul>
 <li><strong>首行必写素材形态声明</strong>：<code>&gt; 素材形态：M1（编号占位 · 图号 N 个 · 接线单见文末）</code>。<strong>未声明 = 形态未定，不得交付</strong>。</li>
 <li><strong>输出顺序（强制）</strong>：第一步「素材形态声明 + 素材清单状态汇总表」，第二步按「场景 → 人物 → <strong>群像（命中 §3.1 触发门才出，否则不占序位）</strong> → 道具」输出全部提示词，<strong>M1 时第三步附《素材接线单》</strong>。禁止跳过清单直接出提示词。</li>

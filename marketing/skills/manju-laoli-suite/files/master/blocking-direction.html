@@ -53,7 +53,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>🔗 <strong>流程位置：P3 分镜·调度第一环</strong>（先于逐镜故事板，先于投喂封装）。精编自《灵境AI漫剧制作流 V3.9.0》<code>manju-blocking-director</code>，并与本包既有站位体系<strong>分工不重叠</strong>。</p>
 </blockquote>
 <hr>
-<h2 id="〇-定位与边界-先读这条-防与既有文件打架">〇、定位与边界（先读这条，防与既有文件打架）</h2>
+<h2 id="〇定位与边界先读这条防与既有文件打架">〇、定位与边界（先读这条，防与既有文件打架）</h2>
 <p>本文件解决的是**「为什么这样站、这样走、这时切不切」<strong>——即</strong>导演决策层**。</p>
 <table>
 <thead>
@@ -92,8 +92,8 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>不确定就停</strong>：入口状态（谁在场、在哪、手里有什么）不明确时<strong>停止该场并询问</strong>，<strong>严禁重置人物与道具</strong>、严禁靠猜继续。</li>
 </ol>
 <hr>
-<h2 id="一-场景坐标系与文字平面图-解禁-这是站位老大难的根因修复">一、场景坐标系与文字平面图（解禁 · 这是站位老大难的根因修复）</h2>
-<h3 id="1-1-先讲清楚-quot-解禁了什么-仍然禁什么-quot">1.1 先讲清楚&quot;解禁了什么、仍然禁什么&quot;</h3>
+<h2 id="一场景坐标系与文字平面图解禁--这是站位老大难的根因修复">一、场景坐标系与文字平面图（解禁 · 这是站位老大难的根因修复）</h2>
+<h3 id="11-先讲清楚解禁了什么仍然禁什么">1.1 先讲清楚&quot;解禁了什么、仍然禁什么&quot;</h3>
 <blockquote>
 <p><strong>历史冲突</strong>：本包长期写「<strong>禁止画图、禁止坐标表、禁止 ASCII 布局</strong>」（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0）。用户与实测的共同反馈是：<strong>站位依然是最容易被诟病的环节</strong>——因为禁令只砍掉了&quot;投喂词里画图&quot;这个错误做法，却<strong>没有提供替代的调度手段</strong>，执行者于是只能凭感觉写站位，站位自然不稳。</p>
 <p><strong>收窄口径（一句话）：图画在导演稿里，字写在投喂词里。</strong></p>
@@ -118,7 +118,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p><strong>为什么这样切</strong>：AI 视频模型对&quot;投喂词里的图形符号&quot;解析能力极差（这是禁令的原始动机，依然成立）；但<strong>导演自己需要一张空间图来保证站位前后不矛盾</strong>——这张图是<strong>思考工具</strong>，不投喂，不进入七段式任何一段。</p>
-<h3 id="1-2-文字平面图写法-必须只用下面这几类要素">1.2 文字平面图写法（必须只用下面这几类要素）</h3>
+<h3 id="12-文字平面图写法必须只用下面这几类要素">1.2 文字平面图写法（必须只用下面这几类要素）</h3>
 <pre><code>【场景坐标系】（写一次，全场共用，后续所有调度引用它）
   方位基：以场景实际朝向为准 —— 北 = 正对主窗/主门 / 南 = 回望入口 / 东·西 = 两侧
   垂直层级：地面层 / 台阶层（+0.5m）/ 高台层（+2m）
@@ -138,14 +138,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>写一次、全段引</strong>：坐标系建立后，后续节拍只写增量（<code>@角色A：北窗下 → 中央活动区</code>），<strong>不重复抄坐标系</strong>；</li>
 <li><strong>群像开关逐段裁定（P7 新增）</strong>：每段必须显式标 <code>群像：A/B/C</code>（判据见 §4.2），<strong>禁沉默</strong>——不裁＝模型自己猜，要么空场要么乱加人。</li>
 </ol>
-<h3 id="1-3-与投喂层的交接-这一步不能省">1.3 与投喂层的交接（这一步不能省）</h3>
+<h3 id="13-与投喂层的交接这一步不能省">1.3 与投喂层的交接（这一步不能省）</h3>
 <p>导演稿的【人物初始位】<strong>必须</strong>被翻译成投喂层的**一行式【站位声明】**才能投喂：</p>
 <pre><code>导演稿（内部·真方位）           →   投喂词（七段式·画面方位）
 @角色A：北窗下·靠东墙·朝南      →   @角色A（画面左 · 背靠东墙立柱 · 侧身45°朝右 …）
 </code></pre>
 <p>翻译规则与四要素语法见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0；<strong>翻译后导演稿不进投喂词</strong>。</p>
 <hr>
-<h2 id="二-权力几何-谁高谁低-用空间说-不用台词说">二、权力几何（谁高谁低，用空间说，不用台词说）</h2>
+<h2 id="二权力几何谁高谁低用空间说不用台词说">二、权力几何（谁高谁低，用空间说，不用台词说）</h2>
 <p><strong>权力几何</strong>＝用<strong>站位差、高度差、遮挡、距离</strong>表达人物关系变化。每一场至少明确一次：</p>
 <table>
 <thead>
@@ -184,7 +184,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p><strong>铁律</strong>：<strong>场末的权力几何必须与场初不同</strong>（否则这场戏的空间没有参与叙事）。若剧本本身权力不变（如纯过场），<strong>显式写明&quot;本场为过场，权力几何不变&quot;</strong>，不允许默认省略。</p>
 <p><strong>与既有规则的交界</strong>：权力几何的<strong>具体镜头实现</strong>（大仰角/大俯角/侧面疏离）归 <code>sd-storyboard-engine</code>；本文件只负责<strong>决定谁该在什么空间位置</strong>。</p>
 <hr>
-<h2 id="三-节拍闭环-起势-路径-接触-阻挡-落点-接收者反应">三、节拍闭环：起势 → 路径 → 接触/阻挡 → 落点 → 接收者反应</h2>
+<h2 id="三节拍闭环起势--路径--接触阻挡--落点--接收者反应">三、节拍闭环：起势 → 路径 → 接触/阻挡 → 落点 → 接收者反应</h2>
 <p>每一个<strong>动作节拍</strong>必须五段闭合（缺段＝该节拍没完成）：</p>
 <table>
 <thead>
@@ -227,8 +227,8 @@ a{color:var(--accent);text-underline-offset:3px}
 </ol>
 <p><strong>与既有规则的交界</strong>：本闭环负责<strong>动作的空间逻辑</strong>；动作的<strong>物理动力学</strong>（11 环动力链 / 受力形变）归三个打戏引擎 <code>sd-combat-engine</code> / <code>sd-real-engine</code> / <code>sd-xuanhuan-engine</code>。</p>
 <hr>
-<h2 id="四-对话与群戏的调度链">四、对话与群戏的调度链</h2>
-<h3 id="4-1-双人对话-说话者-听者-反应者链">4.1 双人对话：说话者 → 听者 → 反应者链</h3>
+<h2 id="四对话与群戏的调度链">四、对话与群戏的调度链</h2>
+<h3 id="41-双人对话说话者--听者--反应者链">4.1 双人对话：说话者 → 听者 → 反应者链</h3>
 <p>对话不是&quot;你一句我一句给镜头&quot;，而是<strong>信息在三人链上的传递</strong>：</p>
 <pre><code>说话者（发出）→ 听者（接收·必须可见）→ 反应者（第三方·把隐含态度外化）
 </code></pre>
@@ -237,7 +237,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>反应者可缺席但要说明</strong>：无第三方时，<strong>反应由听者兼任</strong>，须写明&quot;本场无第三方，反应挂在听者身上&quot;；</li>
 <li><strong>反应优先于台词</strong>：判断&quot;这句要不要切镜&quot;时，<strong>看反应有没有价值</strong>，而不是看谁在说话（与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/editing-transition-gate" data-ref-id="资料-36"><code>sd-qc-engine/references/editing-transition-gate.md</code></a> §三·切镜触发门同源）。</li>
 </ul>
-<h3 id="4-2-群戏-主焦点-次反应-背景行为-三级">4.2 群戏：主焦点 / 次反应 / 背景行为 三级</h3>
+<h3 id="42-群戏主焦点--次反应--背景行为-三级">4.2 群戏：主焦点 / 次反应 / 背景行为 三级</h3>
 <p>三人以上同场时，<strong>每个节拍只允许一个视觉主焦点</strong>：</p>
 <table>
 <thead>
@@ -299,7 +299,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>沉默不是 C</strong>——不裁开关 = 模型自己猜，结局要么空场、要么乱加人。三类都必须是显式声明。</li>
 </ul>
 <hr>
-<h2 id="五-关键道具-持有-转交-落点-左右手">五、关键道具：持有 / 转交 / 落点 / 左右手</h2>
+<h2 id="五关键道具持有--转交--落点--左右手">五、关键道具：持有 / 转交 / 落点 / 左右手</h2>
 <p>剧情关键道具（信物、武器、证物、图册）在本层必须<strong>逐节拍登记四项</strong>：</p>
 <pre><code>【道具账】@玉佩：持有者{@角色A} · 手位{右手·虚握} · 状态{完好} · 本拍动作{无}
         节拍③后：持有者{@角色B} · 手位{左手} · 状态{完好·被夺}
@@ -313,7 +313,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ol>
 <p><strong>与既有规则的交界</strong>：道具的<strong>出图</strong>（道具资产图）归 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>sd-asset-engine/references/prop-template.md</code></a>；道具的<strong>单实例锁与跨镜朝向</strong>归 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> §三·7 与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/continuity-and-crowd" data-ref-id="资料-5"><code>sd-asset-engine/references/continuity-and-crowd.md</code></a>；道具的<strong>投喂层锚点</strong>（<code>@PRP-道具名</code>）归 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5【场景资产】栏——<strong>本层【道具账】管&quot;怎么决定&quot;，投喂层【场景资产】栏管&quot;怎么写进提示词&quot;</strong>，两者同源不重复（补：此前【道具账】在投喂层无对应落位，道具只能写镜行括号夹注）。</p>
 <hr>
-<h2 id="六-镜头策略四模式-本层-quot-决定-quot-分段层-quot-执行-quot">六、镜头策略四模式：本层&quot;决定&quot;，分段层&quot;执行&quot;</h2>
+<h2 id="六镜头策略四模式本层决定分段层执行">六、镜头策略四模式：本层&quot;决定&quot;，分段层&quot;执行&quot;</h2>
 <p>本场必须在下面四种里<strong>选唯一一种</strong>，并写明<strong>选择证据 + 被否决方案</strong>：</p>
 <table>
 <thead>
@@ -348,7 +348,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>被否决方案</strong>：至少写一条&quot;为什么不选它&quot;（<strong>&quot;节奏更快、画面更丰富&quot;不算理由</strong>）。</li>
 </ul>
 <hr>
-<h2 id="七-输出产物与下游交接">七、输出产物与下游交接</h2>
+<h2 id="七输出产物与下游交接">七、输出产物与下游交接</h2>
 <p><strong>产物（导演稿，内部文件）</strong>：</p>
 <ul>
 <li>【场景坐标系】+【人物初始位】（§1.2 两张表）</li>
@@ -381,7 +381,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>写入隔离</strong>：本层<strong>只写导演稿</strong>。不得修改剧本、资产、分镜、投喂、灯光文件；发现上游冲突时<strong>路由回责任阶段</strong>（如剧本事实错误 → <code>sd-script-engine</code>），<strong>不得就地代修</strong>。</p>
 <hr>
-<h2 id="八-一页速查">八、一页速查</h2>
+<h2 id="八一页速查">八、一页速查</h2>
 <pre><code>先建坐标系（北南东西 + 固定物 + 出入口）→ 摆人物初始位（绝对方位 + 依托物）
   → 每拍走闭环（起势→路径→接触/阻挡→落点→接收者反应）
   → 每场定权力几何（场末必须≠场初，过场显式声明）
@@ -390,7 +390,7 @@ a{color:var(--accent);text-underline-offset:3px}
   → 最后选唯一镜头策略四模式 + 写证据 + 写被否决方案
   → 交付导演稿（图在稿里，投喂词里只有一行式站位）
 </code></pre>
-<h2 id="物理承重接触-跨切省略-镜前六行事实核对">★ 物理承重接触 · 跨切省略 · 镜前六行事实核对</h2>
+<h2 id="物理承重接触--跨切省略--镜前六行事实核对">★ 物理承重接触 · 跨切省略 · 镜前六行事实核对</h2>
 <ol>
 <li><strong>物理承重与接触因果</strong>：<ul>
 <li><strong>递物</strong>：先写双方共同承托，接收方拿稳后原持物方才松手；物体进入口袋或袋子沿连续路径遮入，不在手接近时凭空消失；</li>
@@ -400,7 +400,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>时间省略靠切镜，镜内保真速</strong>：长距离走动、上楼、搬运可在镜与镜之间直接切镜省略（开镜人物已到门口/已坐定），但镜内动作一律按真实速度发生，不靠镜内瞬移压缩。跨切承接结果状态（如听筒已放回、袋已推至桌中），不重复演一遍上镜动作。</li>
 <li><strong>动笔前内部六行事实表（只作导演核对，不外露进提示词）</strong>：写任何镜前先过一遍——①起止时间与机位高度朝向 ②人物踩哪块地面、谁在画外 ③哪只手持何物与结束态 ④光源世界位置 ⑤本镜表演动机与触发事件 ⑥空气/风向来源。</li>
 </ol>
-<h2 id="镜内朝向与本场刚性参照物四铁律-吸收韩系电影感-v4-3-4-宗门大会实测复盘">★ 镜内朝向与本场刚性参照物四铁律（吸收韩系电影感 v4.3.4 + 宗门大会实测复盘）</h2>
+<h2 id="镜内朝向与本场刚性参照物四铁律吸收韩系电影感-v434--宗门大会实测复盘">★ 镜内朝向与本场刚性参照物四铁律（吸收韩系电影感 v4.3.4 + 宗门大会实测复盘）</h2>
 <blockquote>
 <p><strong>实测根因</strong>：只把“面朝北”写在段首【站位声明】、镜行里却写“南偏西35° / 画左下方”时，视频模型听不懂罗盘角度与平面坐标，会自动把人物转成正脸对镜头或越轴。执行以下四条彻底根治：</p>
 </blockquote>
@@ -425,9 +425,9 @@ a{color:var(--accent);text-underline-offset:3px}
 </li>
 </ol>
 <hr>
-<h3 id="4-3-三人同场三角扇区锁与-在场第三人-ab交流时的c-反人机铁律-v1-3-1-核心补丁">4.3 三人同场三角扇区锁与「在场第三人（AB交流时的C）」反人机铁律（★ V1.3.1 核心补丁）</h3>
+<h3 id="43-三人同场三角扇区锁与在场第三人ab交流时的c反人机铁律-v131-核心补丁">4.3 三人同场三角扇区锁与「在场第三人（AB交流时的C）」反人机铁律（★ V1.3.1 核心补丁）</h3>
 <p>当场内存在 <strong>3 名及以上具名角色（A、B、C）</strong> 且采用<strong>固定机位 + 硬切</strong>时，必须同时锁死**「空间不乱跳」<strong>与</strong>「轮空不人机」**两条底线：</p>
-<h4 id="1-9-16-竖屏黄金三角扇区锁-防多人站位混乱">（1）9:16 竖屏黄金三角扇区锁（防多人站位混乱）</h4>
+<h4 id="1916-竖屏黄金三角扇区锁防多人站位混乱">（1）9:16 竖屏黄金三角扇区锁（防多人站位混乱）</h4>
 <ul>
 <li><strong>左·中·右绝对扇区绑定</strong>：段首【站位声明】必须将 A、B、C 分别钉死在三个互不重叠的画框扇区与【场景中文固定锚点】上：<ul>
 <li><code>@角色A</code>：<strong>画面左区</strong>（绑定左锚点，如 <code>【断石阶】左侧</code>）</li>
@@ -445,7 +445,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 </li>
 </ul>
-<h4 id="2-在场第三人-ab交流时的c-ac交流时的b-活人微反应-铁律-根治背景板人机感">（2）在场第三人（AB交流时的C / AC交流时的B）「活人微反应」铁律（根治背景板人机感）</h4>
+<h4 id="2在场第三人ab交流时的c--ac交流时的b活人微反应铁律根治背景板人机感">（2）在场第三人（AB交流时的C / AC交流时的B）「活人微反应」铁律（根治背景板人机感）</h4>
 <ul>
 <li><strong>病根</strong>：当 A 与 B 激烈对话时，若画面（全景/中全景/中景/带景深过肩镜）里能看到 C，或者话头刚从 B 切给 C，不给轮空者写动作会导致模型将其渲染成<strong>一动不动的蜡像/人机</strong>。</li>
 <li><strong>三条硬约束（C40e 核验）</strong>：<ol>
@@ -460,7 +460,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </li>
 </ul>
 <hr>
-<h3 id="4-4-在场人数-入画人数-焦点景别提纯律-v1-3-4-重大补丁-根治-人多就给大全景削弱表现力">4.4 「在场人数 ≠ 入画人数」焦点景别提纯律（★ V1.3.4 重大补丁 · 根治「人多就给大全景削弱表现力」）</h3>
+<h3 id="44-在场人数--入画人数焦点景别提纯律-v134-重大补丁--根治人多就给大全景削弱表现力">4.4 「在场人数 ≠ 入画人数」焦点景别提纯律（★ V1.3.4 重大补丁 · 根治「人多就给大全景削弱表现力」）</h3>
 <blockquote>
 <p>📌 <strong>甲方导演实测反馈（JuJu 原话回写）</strong>：</p>
 <ul>
@@ -470,12 +470,12 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><em>「意思是就算几个人物都在场，有的重点戏份我们是去突出重点人物」</em></li>
 </ul>
 </blockquote>
-<h4 id="1-病根剖析-为什么-ai-一遇到多人场次就爱开大全景">（1）病根剖析：为什么 AI 一遇到多人场次就爱开大全景？</h4>
+<h4 id="1病根剖析为什么-ai-一遇到多人场次就爱开大全景">（1）病根剖析：为什么 AI 一遇到多人场次就爱开大全景？</h4>
 <ul>
 <li>当 <code>【站位声明】</code> 里登记了 5~7 个在场人物时，执行者常犯「点名强迫症」——总想用 24mm 大全景把场上所有人的位置全拍出来，或者在主角爆发的镜头里还硬塞两三个背景人物。</li>
 <li><strong>后果</strong>：16:9 画框里一旦塞进 5~6 个人，每个人的脸只有指甲盖大，恶父挥棍扑打的压迫感、主角眼神的决绝感被大空间彻底稀释！</li>
 </ul>
-<h4 id="2-三条硬性执行准则-c50g-机检兜底">（2）三条硬性执行准则（C50g 机检兜底）</h4>
+<h4 id="2三条硬性执行准则c50g-机检兜底">（2）三条硬性执行准则（C50g 机检兜底）</h4>
 <ol>
 <li><strong>重点戏份强制「画框提纯（只拍 1~2 个焦点人物，旁人全部切出画外）」</strong>：<ul>
 <li>凡遇到<strong>强动作威逼（如举棍打过来、拔剑、拍案）、情绪爆发、核心爽点台词</strong>，强制使用 <strong>50mm 主观视角近景（正对镜头逼视/扑打）</strong> 或 <strong>85mm 特写</strong>！</li>
@@ -495,7 +495,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </li>
 </ol>
 <hr>
-<h2 id="五-关键道具-持有-转交-落点-左右手-2">五、关键道具：持有 / 转交 / 落点 / 左右手</h2>
+<h2 id="五关键道具持有--转交--落点--左右手-1">五、关键道具：持有 / 转交 / 落点 / 左右手</h2>
 <p>剧情关键道具（信物、武器、证物、图册）在本层必须<strong>逐节拍登记四项</strong>：</p>
 <pre><code>【道具账】@玉佩：持有者{@角色A} · 手位{右手·虚握} · 状态{完好} · 本拍动作{无}
         节拍③后：持有者{@角色B} · 手位{左手} · 状态{完好·被夺}
@@ -509,7 +509,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ol>
 <p><strong>与既有规则的交界</strong>：道具的<strong>出图</strong>（道具资产图）归 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template" data-ref-id="资料-6"><code>sd-asset-engine/references/prop-template.md</code></a>；道具的<strong>单实例锁与跨镜朝向</strong>归 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> §三·7 与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/continuity-and-crowd" data-ref-id="资料-5"><code>sd-asset-engine/references/continuity-and-crowd.md</code></a>；道具的<strong>投喂层锚点</strong>（<code>@道具名</code>）归 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5【场景资产】栏——<strong>本层【道具账】管&quot;怎么决定&quot;，投喂层【场景资产】栏管&quot;怎么写进提示词&quot;</strong>，两者同源不重复（2026-10-13 补：此前【道具账】在投喂层无对应落位，道具只能写镜行括号夹注）。</p>
 <hr>
-<h2 id="六-镜头策略四模式-本层-quot-决定-quot-分段层-quot-执行-quot-2">六、镜头策略四模式：本层&quot;决定&quot;，分段层&quot;执行&quot;</h2>
+<h2 id="六镜头策略四模式本层决定分段层执行-1">六、镜头策略四模式：本层&quot;决定&quot;，分段层&quot;执行&quot;</h2>
 <p>本场必须在下面四种里<strong>选唯一一种</strong>，并写明<strong>选择证据 + 被否决方案</strong>：</p>
 <table>
 <thead>
@@ -544,7 +544,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>被否决方案</strong>：至少写一条&quot;为什么不选它&quot;（<strong>&quot;节奏更快、画面更丰富&quot;不算理由</strong>）。</li>
 </ul>
 <hr>
-<h2 id="七-输出产物与下游交接-2">七、输出产物与下游交接</h2>
+<h2 id="七输出产物与下游交接-1">七、输出产物与下游交接</h2>
 <p><strong>产物（导演稿，内部文件）</strong>：</p>
 <ul>
 <li>【场景坐标系】+【人物初始位】（§1.2 两张表）</li>
@@ -577,7 +577,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>写入隔离</strong>：本层<strong>只写导演稿</strong>。不得修改剧本、资产、分镜、投喂、灯光文件；发现上游冲突时<strong>路由回责任阶段</strong>（如剧本事实错误 → <code>sd-script-engine</code>），<strong>不得就地代修</strong>。</p>
 <hr>
-<h2 id="八-一页速查-2">八、一页速查</h2>
+<h2 id="八一页速查-1">八、一页速查</h2>
 <pre><code>先建坐标系（北南东西 + 固定物 + 出入口）→ 摆人物初始位（绝对方位 + 依托物）
   → 每拍走闭环（起势→路径→接触/阻挡→落点→接收者反应）
   → 每场定权力几何（场末必须≠场初，过场显式声明）

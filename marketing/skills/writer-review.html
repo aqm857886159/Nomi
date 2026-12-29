@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,14 +663,14 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-视觉叙事审查">一、视觉叙事审查</a></li><li><a href="#二-节奏把控审查">二、节奏把控审查</a></li><li><a href="#三-镜头语言审查">三、镜头语言审查</a></li><li><a href="#四-空间调度审查">四、空间调度审查</a></li><li><a href="#五-情绪曲线审查">五、情绪曲线审查</a></li><li><a href="#六-视听语言武器库">六、视听语言武器库</a></li><li><a href="#审查输出">审查输出</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一视觉叙事审查">一、视觉叙事审查</a></li><li><a href="#二节奏把控审查">二、节奏把控审查</a></li><li><a href="#三镜头语言审查">三、镜头语言审查</a></li><li><a href="#四空间调度审查">四、空间调度审查</a></li><li><a href="#五情绪曲线审查">五、情绪曲线审查</a></li><li><a href="#六视听语言武器库">六、视听语言武器库</a></li><li><a href="#审查输出">审查输出</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>Nomi 创作区写完一份剧本后，回头用这套「导演视角」自审。审的是<strong>文字剧本本身</strong>——不是画面、不是视频提示词。</p>
 <p><strong>定位与分工</strong>：本技能负责<strong>写稿期的导演视角深化</strong>（打磨视觉叙事、节奏、镜头暗示、空间调度与情绪曲线，只提修改备注、不直接改写用户原稿）；拆镜前逐条判「过 / 没过」的硬是非放行关口另走开拍前检查，两者各司其职、不互相替代。</p>
 <p>导演视角关注的不是「写了什么」，而是「观众会看到什么、感受到什么」。剧本是蓝图，这套方法审查这个蓝图能否被有效转化为视听体验：读起来通顺、但一旦要落到画面/舞台上就立不住、拍不出的地方，正是要揪出来的。</p>
 <p>审的时候按下面六个维度逐条过；每个维度给了「怎么审」和「常见问题」。发现问题就带具体场景号记下来（见文末输出格式），供回改。</p>
 <hr>
-<h2 id="一-视觉叙事审查">一、视觉叙事审查</h2>
+<h2 id="一视觉叙事审查">一、视觉叙事审查</h2>
 <p><strong>审什么：</strong> 每个场景描述能否在脑海里形成清晰画面。</p>
 <p>怎么审：</p>
 <ul>
@@ -709,7 +710,7 @@ body.mp-lock { overflow: hidden; }
 <li>环境描写是装饰性的，不参与叙事。</li>
 </ul>
 <hr>
-<h2 id="二-节奏把控审查">二、节奏把控审查</h2>
+<h2 id="二节奏把控审查">二、节奏把控审查</h2>
 <p><strong>审什么：</strong> 整份剧本有没有清晰的节奏变化与场间因果——高张力后有呼吸点，再建新张力推向高潮；同时逐场追因，标出删掉前场仍成立的纯「然后」场。</p>
 <p>节奏要素逐个看：</p>
 <table>
@@ -744,7 +745,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>拖沓收尾</strong>：高潮之后还堆了大量内容。</li>
 </ul>
 <hr>
-<h2 id="三-镜头语言审查">三、镜头语言审查</h2>
+<h2 id="三镜头语言审查">三、镜头语言审查</h2>
 <p><strong>审什么：</strong> 剧本不该写导演说明，但好的剧本会<strong>暗示</strong>镜头语言——字里行间让人「看得到」该怎么拍。</p>
 <p>好的写法暗示了镜头，对照看：</p>
 <table>
@@ -782,7 +783,7 @@ body.mp-lock { overflow: hidden; }
 <li>是否有可以作为空镜/转场的视觉元素。</li>
 </ul>
 <hr>
-<h2 id="四-空间调度审查">四、空间调度审查</h2>
+<h2 id="四空间调度审查">四、空间调度审查</h2>
 <p><strong>审什么：</strong> 人物在空间中的位置，反映的是权力关系和心理状态。审剧本里的走位/站位是否在替叙事说话。</p>
 <p>空间元素怎么读：</p>
 <table>
@@ -820,7 +821,7 @@ body.mp-lock { overflow: hidden; }
 <li>空间变化是否反映情节发展。</li>
 </ul>
 <hr>
-<h2 id="五-情绪曲线审查">五、情绪曲线审查</h2>
+<h2 id="五情绪曲线审查">五、情绪曲线审查</h2>
 <p><strong>审什么：</strong> 好的剧本有清晰的情绪曲线——不是直线上升或直线下降，而是有起伏的波形：开场建立基调 → 中段有转折 → 高潮是情绪最强点 → 结尾留有余味。</p>
 <p>怎么审：</p>
 <ul>
@@ -837,7 +838,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>情绪泄漏</strong>：高潮后用对白把情绪解释了一遍，消解掉积累的力量。</li>
 </ul>
 <hr>
-<h2 id="六-视听语言武器库">六、视听语言武器库</h2>
+<h2 id="六视听语言武器库">六、视听语言武器库</h2>
 <p>审的时候用来对照：<strong>关键场景是否暗示了有效的视听手法？</strong> 也可以在回改时从里面选。不是要求每种都用——用得对、用得克制才是好。</p>
 <p>镜头语言类：</p>
 <table>

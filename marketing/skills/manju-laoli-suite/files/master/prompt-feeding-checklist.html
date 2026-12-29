@@ -71,7 +71,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>首镜单主体锚定与具象化（防&quot;两张脸&quot;）</strong>：① <strong>首镜锚定句只许一个具名主体</strong>——<strong>禁「X 与 Y 同框」类并列主体句式</strong>（实测段1 镜1「首帧即这只手与她的脸同框」→ 出片<strong>两张脸</strong>，用户原话：&quot;总共生成了两张脸，最大的祸首就是这儿&quot;——模型把并列名词 +「同框」读成画面里有两个主体）；身体部位一律以「她的/其 + 部位」从属出现，确需两人同镜由【站位声明】具名双主体承载（机检 C20a）；② <strong>指代词必须带归属</strong>——「这只手 / 那张脸」无先行词 → 模型自补一个主体（补出一个头），一律写「她的一只手 / 他的右手」（机检 C20b）；③ <strong>抽象形态·程度副词一律删</strong>——成线/成串/成股/如注/轻蜷/微蜷，模型<strong>无法命名过程形态</strong>（「漏雨成线砸在手背上」→「雨滴砸在手背上溅开」；「手指轻蜷」→ 直接删）。<strong>判据一句话：这句里每个词都能画出来吗？画不出来的就是形容词。</strong> ④ <strong>反光道具零光效描写</strong>——光斑/受光/照射/照在/亮起类从句与「举到灯旁」类动作一律不写（实测「指甲盖大暖黄光斑」「举到油灯旁」出片<strong>玉佩像打火机点了一簇火</strong>），只写材质本色（「玉面呈青玉原色」/「哑光金属本色」）（机检 C20d）。规范见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0.2/§5.0.3/§5.0.4，机检 C20 兜底。</li>
 </ol>
 <hr>
-<h2 id="〇-补-融合规则生成前必查-并入-外部包规则层的生成期载体">〇·补、 融合规则生成前必查（并入 · 外部包规则层的生成期载体）</h2>
+<h2 id="〇补-融合规则生成前必查并入--外部包规则层的生成期载体">〇·补、 融合规则生成前必查（并入 · 外部包规则层的生成期载体）</h2>
 <blockquote>
 <p><strong>为什么单独立这一节</strong>：2026-10-10 从外部包融合的规则里，有一批是<strong>语义项、机检抓不住</strong>——它们此前只写在散文细则里，<strong>等于没有执行载体</strong>（&quot;写了规则、生成时不生效&quot;，只能靠事后人眼发现）。
 本节把它们提到<strong>动笔前必查</strong>：能机检的已进 <code>validate_prompt.py</code>（C11b / C12b / C17c / C18f / C20e / C25c，见 §〇 铁律 8 的出稿机检门），此处登记<strong>全部 8 项</strong>并标注机检兜底码。
@@ -145,7 +145,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="〇-补2-六维审计生成前必查-逐段稿与运镜执行载体">〇·补2、 六维审计生成前必查（逐段稿与运镜执行载体）</h2>
+<h2 id="〇补2-六维审计生成前必查逐段稿与运镜执行载体">〇·补2、 六维审计生成前必查（逐段稿与运镜执行载体）</h2>
 <blockquote>
 <p><strong>为什么单独立这一节</strong>：2026-10-10 全包六维审计（① 前置强锁 ② 段落衔接形式 ③ 出图执行 ④ 运镜技法 ⑤ 人物遗漏 ⑥ 站位接续）查出两类根因——
 <strong>① 机检的&quot;单段假设&quot;</strong>：真实交付稿是「提示词组 × N 组」（3 分钟剧 ≈14 段，每段从 00:00 起、≤15s），而机检原先只读<strong>文件第一段</strong>——后果是合规多段稿<strong>全线误报</strong>（镜头数/字符/禁项），且 <strong>第 2 段起的人物遗漏抓不到</strong>（用户反复反馈的&quot;B 在下一镜就不见了&quot;的结构性盲区）。
@@ -262,8 +262,8 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="一-六步必查序列-缺一不可">一、 六步必查序列（缺一不可）</h2>
-<h3 id="step-1-模板与时长预算">Step 1 · 模板与时长预算</h3>
+<h2 id="一-六步必查序列缺一不可">一、 六步必查序列（缺一不可）</h2>
+<h3 id="step-1--模板与时长预算">Step 1 · 模板与时长预算</h3>
 <ul>
 <li><input disabled="" type="checkbox"> 读 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/seedance-render-engine" data-ref-id="资料-122"><code>seedance-render-engine.md</code></a>（★主模板）</li>
 <li><input disabled="" type="checkbox"> 时长预算公式核对：目标组数按<strong>模型契约</strong>折算（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5：2.5 按 25<del>30s/组，2.0 按 12</del>15s/组）</li>
@@ -273,14 +273,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><input disabled="" type="checkbox"> 每份参考素材已标注用途（外貌/动作/音色/运镜），禁只丢图不说明（官方要求）；角色参考图无<strong>现实真人人脸</strong>（官方红线＝禁真人照片素材；<strong>AI/CG 生成的写实/仿真人风格不受限</strong>）</li>
 <li><input disabled="" type="checkbox"> <strong>场景出图铁律（按开场锁 7 三选一，互斥不混用）</strong>：① <strong>正常单场景图</strong> = <strong>单张完整空镜母版</strong>（不出五宫格/白模）；② <strong>五宫格场景图 + 3D 彩棋白模图</strong>（双图分开，五宫格第二张必出）；③ <strong>五宫格与白模融合图</strong>。<strong>场景母版（第一张 · 无人）三方案都必出</strong>；<strong>机位调度版（文戏）/ 战斗站位版（武戏）仅复杂场景按需、非必出</strong>；比例：横屏大中型<strong>室内</strong>优先 <strong>21:9</strong>，<strong>室外大场景/竖屏/狭小空间 16:9</strong>（A2-OUTDOOR-219 室外禁 21:9）；角色板/道具图固定 16:9，与成片 B 锁画幅无关；缺母版 = 回补后方可进 P3</li>
 </ul>
-<h3 id="step-2-画幅路由">Step 2 · 画幅路由</h3>
+<h3 id="step-2--画幅路由">Step 2 · 画幅路由</h3>
 <ul>
 <li><input disabled="" type="checkbox"> 读 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>aspect-ratio-adaptation.md</code></a>（★权威）</li>
 <li><input disabled="" type="checkbox"> 交付物顶部显式声明 <code>【画幅】：16:9 横屏 / 9:16 竖屏</code></li>
 <li><input disabled="" type="checkbox"> 每条提示词/每个 API 载荷回填 <code>aspect_ratio=锁定值</code>，零回落</li>
 <li><input disabled="" type="checkbox"> 构图按画幅套版：横屏=三分线左右站位/对角线动势/横向位移；竖屏=垂直落差/俯仰对峙/冲镜特写</li>
 </ul>
-<h3 id="step-3-镜头规格">Step 3 · 镜头规格</h3>
+<h3 id="step-3--镜头规格">Step 3 · 镜头规格</h3>
 <ul>
 <li><input disabled="" type="checkbox"> 读 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/camera-specs-15rules" data-ref-id="资料-96"><code>camera-specs-15rules.md</code></a></li>
 <li><input disabled="" type="checkbox"> 每镜镜头头三要素齐全：<code>[景别] · [视角+角度] · [运镜]</code>——<strong>镜行不写&quot;跟随@谁&quot;</strong>（跟随目标属运镜策略，需要时融进动作描述，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.0）</li>
@@ -295,7 +295,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><input disabled="" type="checkbox"> <strong>主次同框</strong>：第二人（含远景/背景人）必须具名+具象+定位+状态（<code>@B（远景·灰袍老者·断桥尽头·背身而立）</code>），禁&quot;远处站着个人&quot;弱指令；双主体关键同框镜用同框图锁定形象</li>
 <li><input disabled="" type="checkbox"> <strong>时长守恒·禁拉伸凑时</strong>：剧本【本集时长】只是参考锚<strong>不是必须铺满的硬指标</strong>——分镜总时长由各镜内容量倒推（台词÷3.5<del>6 字/s + 动作节拍），允许比剧本标注短至 -25%；<strong>内容不饱满就让总时长诚实变短，严禁拉长氛围/过渡镜凑满</strong>：一句 ≤40 字 △ 动作行展开 ≤6s、无台词氛围镜单镜 ≤5s、纯氛围段 ≤10s；<strong>钩子前置</strong>：剧本【黄金前3秒钩子】的台词/信息必须落在全片 00:00-00:05 首镜，首行氛围 △ 压缩为 ≤4</del>5s 并与钩子台词同段，禁把钩子挤到 13s 之后——机检 C15 兜底</li>
 </ul>
-<h3 id="step-4-对白四查-有对白必过">Step 4 · 对白四查（有对白必过）</h3>
+<h3 id="step-4--对白四查有对白必过">Step 4 · 对白四查（有对白必过）</h3>
 <ul>
 <li><input disabled="" type="checkbox"> 读 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/dialogue-speed-check" data-ref-id="资料-108"><code>dialogue-speed-check.md</code></a>（语速）+ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/wenxi-micro-expression" data-ref-id="资料-128"><code>wenxi-micro-expression.md</code></a>（微表情/发酵）+ <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5.2（<strong>语气</strong>）</li>
 <li><input disabled="" type="checkbox"> <strong>语气位必写（官方三要素之三 · 2.0/2.5 同规格）</strong>：每条有台词的镜行写成 <code>台词：角色（语气）："…"</code>——语气按四维写（情绪色 / 力度 / 音质 / 节奏）且 ≤3 词，<strong>禁空泛结果词</strong>（开心/难过/生气）；<strong>声音词只进语气位</strong>，画面段出现&quot;嘶哑/冷笑/低语&quot;等即为错位（机检 C16a，实测高发）；慢档语气词（气音/一字一顿）须回改语速档（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/dialogue-speed-check" data-ref-id="资料-108"><code>dialogue-speed-check.md</code></a> §一·补）；<strong>音色锁仅 2.5 且可选</strong>（2.0 只做语气）</li>
@@ -308,7 +308,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><input disabled="" type="checkbox"> <strong>零 FACS 标注进正文</strong>：投喂正文内不出现 AU 编号、<code>〔痕/显/强〕</code>强度标记、English kernel——这些是给创作者看的内部标注，只留在 FACS cue 表 / QC 表（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/facs-micro-expression" data-ref-id="资料-113"><code>facs-micro-expression.md</code></a> §二·分层铁律）</li>
 <li><input disabled="" type="checkbox"> <strong>有 OS/VO 必过画外声规程</strong>：读 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/vo-os-weaving" data-ref-id="资料-127"><code>vo-os-weaving.md</code></a>——OS/VO 一律写进&quot;声音：&quot;段并标注画外身份，<strong>&quot;台词：&quot;字段只装画内开口对白</strong>（&quot;台词：无。&quot;）；OS 镜画面段必含<strong>闭口证据</strong>（嘴唇紧闭/嘴角无波动），<strong>禁用 <code>{}</code> 锁口型通道</strong>；VO 删掉后画面信息量不减（不复述）；段内 OS ≤2 镜、VO ≤1 镜，VO+OS 总字数 ≤60~80 字/分钟（折算 15s 段 ≤20 字）——机检 C14 兜底</li>
 </ul>
-<h3 id="step-5-战斗档语法-战斗段必过">Step 5 · 战斗档语法（战斗段必过）</h3>
+<h3 id="step-5--战斗档语法战斗段必过">Step 5 · 战斗档语法（战斗段必过）</h3>
 <ul>
 <li><input disabled="" type="checkbox"> <strong>R3 玄幻</strong>：读 <code>sd-xuanhuan-engine</code>（★权威）<ul>
 <li><input disabled="" type="checkbox"> 法宝媒介施法（禁拳脚抽象&quot;施法&quot;词）：材质+施法动作+特效出口</li>
@@ -327,7 +327,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 </li>
 </ul>
-<h3 id="step-6-出稿质检">Step 6 · 出稿质检</h3>
+<h3 id="step-6--出稿质检">Step 6 · 出稿质检</h3>
 <ul>
 <li><input disabled="" type="checkbox"> 读 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>quality-gate-review.md</code></a></li>
 <li><input disabled="" type="checkbox"> P0：时长 ≤15s / 台词未篡改 / 无跳轴 / 画幅一致 / 锚点指向已登记资产</li>
@@ -337,7 +337,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><input disabled="" type="checkbox"> <strong>素材形态声明齐全</strong>：交付首行已写 <code>&gt; 素材形态：M0/M1/M2</code>；<strong>M1 已附《素材接线单》</strong>（图号→用途→你该挂哪张→只控制什么/不控制什么）；<strong>M0 稿内零图号</strong>；<strong>无&quot;已核验/与资产图册一致&quot;类虚假断言</strong>（机检：<code>[stripped-script:gate_check.py] --mode auto</code> 闸门 6B）</li>
 <li><input disabled="" type="checkbox"> <strong>改稿必跑改动后复验</strong>：修改类任务禁止只复验改动处——必须跑「局部验证 → 联动冲突检查 → 全量审核」三步闭环，并附《改动复验报告》（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/quality-gate-review" data-ref-id="资料-120"><code>quality-gate-review.md</code></a> §三）</li>
 </ul>
-<h4 id="step-6-补-段级红线八条-实战回写-人工目检最易漏">Step 6·补 · 段级红线八条（★ 实战回写 · 人工目检最易漏）</h4>
+<h4 id="step-6补--段级红线八条-实战回写--人工目检最易漏">Step 6·补 · 段级红线八条（★ 实战回写 · 人工目检最易漏）</h4>
 <blockquote>
 <p>全部由 <code>validate_prompt.py</code> 机械判定，但<strong>整份送检会失真</strong>（见下条），所以要按段自查。</p>
 </blockquote>
@@ -351,7 +351,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>段内镜号从镜1 起算</strong>：多段稿每段独立编号；增删/拆分镜头后<strong>整段重编号</strong>，并同步分镜稿与投喂稿（跨段连续编号会让 C15/C10 的段内统计错位）。</li>
 <li><strong>段缝换机位 + 换景别</strong>：D 锁「换机位硬切」不只是挪机位，<strong>景别也要变</strong>（末镜特写 → 首镜大远景），否则观众仍读作同一个镜头。</li>
 </ol>
-<h4 id="step-6-补2-多段稿机检口径-必看">Step 6·补2 · 多段稿机检口径（★ 必看）</h4>
+<h4 id="step-6补2--多段稿机检口径-必看">Step 6·补2 · 多段稿机检口径（★ 必看）</h4>
 <pre><code class="language-bash"># [upstream script command stripped in Nomi knowledge-only pack]
 </code></pre>
 <ul>
@@ -360,7 +360,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>报告须写明用哪种口径；⛔ <strong>不许拿整份模式的 C21/C22 去改本没有打戏的段</strong>。</li>
 </ul>
 <hr>
-<h2 id="二-输出契约-交付物必须包含">二、 输出契约（交付物必须包含）</h2>
+<h2 id="二-输出契约交付物必须包含">二、 输出契约（交付物必须包含）</h2>
 <blockquote>
 <p>出稿前的最后一道防回归闸门：对照下表逐条扫，命中任一条即返工。</p>
 <table>

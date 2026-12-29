@@ -81,7 +81,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 <p>同一 Task 可以有多个 Attempt；同一 Attempt 可以返回多个 Asset；同一 Asset 可以生成多个 Clip。不要覆盖失败记录，也不要只保存最后一次结果。</p>
 <h2 id="2-生成前风险评估">2. 生成前风险评估</h2>
-<h3 id="2-1-评分不是成功率">2.1 评分不是成功率</h3>
+<h3 id="21-评分不是成功率">2.1 评分不是成功率</h3>
 <p>风险分只用于：</p>
 <ul>
 <li>比较同一项目内的任务。</li>
@@ -90,7 +90,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>选择对应修复分支。</li>
 </ul>
 <p>在没有真实项目数据校准前，不要把风险分转换为精确成功概率。</p>
-<h3 id="2-2-风险维度">2.2 风险维度</h3>
+<h3 id="22-风险维度">2.2 风险维度</h3>
 <p>每项使用 <code>0..3</code>：</p>
 <pre><code class="language-text">0 = 不存在或可忽略
 1 = 单一、清楚、低负载
@@ -182,7 +182,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>公众人物、未成年人、危险动作或受限素材</td>
 </tr>
 </tbody></table>
-<h3 id="2-3-权重和解释">2.3 权重和解释</h3>
+<h3 id="23-权重和解释">2.3 权重和解释</h3>
 <p>初始建议权重：</p>
 <pre><code class="language-yaml">identity_count: 2
 simultaneous_motion: 2
@@ -201,7 +201,7 @@ multi_shot_complexity: 3
 rights_safety: gate
 </code></pre>
 <p>这些权重是内部初始策略，不是 Seedance 官方结论。真实回写积累后按版本校准，并保留旧版本。</p>
-<h3 id="2-4-风险报告">2.4 风险报告</h3>
+<h3 id="24-风险报告">2.4 风险报告</h3>
 <pre><code class="language-yaml">risk_assessment_id:
 generation_task_id:
 model_id:
@@ -225,7 +225,7 @@ high:   50–74%
 blocked: ≥75% 或命中硬阻断
 </code></pre>
 <p>这些阈值同样属于内部策略，必须通过实测校准。</p>
-<h3 id="3-1-硬阻断">3.1 硬阻断</h3>
+<h3 id="31-硬阻断">3.1 硬阻断</h3>
 <p>出现以下任一项时，不得直接提交：</p>
 <ul>
 <li>请求超出已核验的时长、模态或参考素材数量。</li>
@@ -238,7 +238,7 @@ blocked: ≥75% 或命中硬阻断
 <li>高风险危险动作没有安全或制作替代方案。</li>
 <li>成本超过硬预算且未获批准。</li>
 </ul>
-<h3 id="3-2-提交前预修复">3.2 提交前预修复</h3>
+<h3 id="32-提交前预修复">3.2 提交前预修复</h3>
 <p>高风险任务先执行最小化：</p>
 <ol>
 <li>删除不承担剧情信息的背景动作。</li>
@@ -253,7 +253,7 @@ blocked: ≥75% 或命中硬阻断
 </ol>
 <p>不要删除关键证据、人物行动结果或用户锁定钩子。</p>
 <h2 id="4-attempt-协议">4. Attempt 协议</h2>
-<h3 id="4-1-attempt-记录">4.1 Attempt 记录</h3>
+<h3 id="41-attempt-记录">4.1 Attempt 记录</h3>
 <p>每次请求保存：</p>
 <pre><code class="language-yaml">generation_attempt_id:
 generation_task_id:
@@ -280,7 +280,7 @@ runtime_seconds:
 operator_or_agent:
 </code></pre>
 <p>不要自动重试失败请求。先分类失败，确认费用、幂等性和输入是否需要变化，再创建新的 Attempt。</p>
-<h3 id="4-2-attempt-数量">4.2 Attempt 数量</h3>
+<h3 id="42-attempt-数量">4.2 Attempt 数量</h3>
 <p>初始建议：</p>
 <ul>
 <li>低风险：计划 2–3 次，满足验收即提前停止。</li>
@@ -289,7 +289,7 @@ operator_or_agent:
 <li>阻断：不得提交。</li>
 </ul>
 <p>这不是官方成功率保证。项目预算、供应商限额和真实数据优先。</p>
-<h3 id="4-3-可比较性">4.3 可比较性</h3>
+<h3 id="43-可比较性">4.3 可比较性</h3>
 <p>比较候选时区分：</p>
 <ul>
 <li>参数不变的统计重复。</li>
@@ -299,7 +299,7 @@ operator_or_agent:
 <li>更换模型或制作方式。</li>
 </ul>
 <p>修改 Shot 意图、动作结果或制作方式时，创建 Task 新版本，不要假装是相同条件下的 Attempt。</p>
-<h3 id="4-4-attempt-验收维度">4.4 Attempt 验收维度</h3>
+<h3 id="44-attempt-验收维度">4.4 Attempt 验收维度</h3>
 <p>每次分别评分：</p>
 <pre><code class="language-yaml">identity_fidelity:
 wardrobe_prop_continuity:
@@ -318,7 +318,7 @@ repairability_in_post:
 </code></pre>
 <p>每项必须附证据时间码。总分不能掩盖阻断错误。</p>
 <h2 id="5-失败分类">5. 失败分类</h2>
-<h3 id="5-1-请求与能力失败">5.1 请求与能力失败</h3>
+<h3 id="51-请求与能力失败">5.1 请求与能力失败</h3>
 <ul>
 <li><code>CAPABILITY_MISMATCH</code>：请求了未支持或未知能力。</li>
 <li><code>REGION_ACCOUNT_MISMATCH</code>：账号、地区或入口能力不同。</li>
@@ -326,7 +326,7 @@ repairability_in_post:
 <li><code>PROVIDER_REJECTED</code>：供应商拒绝请求。</li>
 <li><code>PROVIDER_TIMEOUT</code>：超时或服务失败。</li>
 </ul>
-<h3 id="5-2-主体与连续性失败">5.2 主体与连续性失败</h3>
+<h3 id="52-主体与连续性失败">5.2 主体与连续性失败</h3>
 <ul>
 <li><code>IDENTITY_DRIFT</code>：脸、年龄、发型或人物身份漂移。</li>
 <li><code>SUBJECT_COUNT_ERROR</code>：新增、删除或复制人物。</li>
@@ -334,7 +334,7 @@ repairability_in_post:
 <li><code>PROP_DRIFT</code>：道具外观、数量、位置或所在手错误。</li>
 <li><code>STATE_CONTINUITY_ERROR</code>：伤势、污渍、姿势、门窗等状态不连续。</li>
 </ul>
-<h3 id="5-3-动作与空间失败">5.3 动作与空间失败</h3>
+<h3 id="53-动作与空间失败">5.3 动作与空间失败</h3>
 <ul>
 <li><code>ACTION_INCOMPLETE</code>：主要动作没有完成。</li>
 <li><code>ACTION_ORDER_ERROR</code>：动作顺序错误。</li>
@@ -343,7 +343,7 @@ repairability_in_post:
 <li><code>OCCLUSION_RECOVERY_ERROR</code>：遮挡后主体身份或位置改变。</li>
 <li><code>PHYSICS_ERROR</code>：穿模、漂浮、无因果变形或错误碰撞。</li>
 </ul>
-<h3 id="5-4-摄影与剪辑失败">5.4 摄影与剪辑失败</h3>
+<h3 id="54-摄影与剪辑失败">5.4 摄影与剪辑失败</h3>
 <ul>
 <li><code>FRAMING_DRIFT</code>：主导景别或主体构图漂移。</li>
 <li><code>CAMERA_PATH_ERROR</code>：运镜路径、速度或方向错误。</li>
@@ -352,7 +352,7 @@ repairability_in_post:
 <li><code>FIRST_FRAME_MISMATCH</code>：起始状态不匹配。</li>
 <li><code>LAST_FRAME_MISMATCH</code>：结束状态不可承接。</li>
 </ul>
-<h3 id="5-5-声音失败">5.5 声音失败</h3>
+<h3 id="55-声音失败">5.5 声音失败</h3>
 <ul>
 <li><code>SPEAKER_ATTRIBUTION_ERROR</code>：对白归属错误。</li>
 <li><code>LIPSYNC_ERROR</code>：口型与对白不同步。</li>
@@ -360,7 +360,7 @@ repairability_in_post:
 <li><code>AUDIO_ARTIFACT</code>：声音破裂、跳变或不可用。</li>
 <li><code>AV_SYNC_ERROR</code>：动作、对白和音效错位。</li>
 </ul>
-<h3 id="5-6-内容与生产失败">5.6 内容与生产失败</h3>
+<h3 id="56-内容与生产失败">5.6 内容与生产失败</h3>
 <ul>
 <li><code>UNAUTHORIZED_CONTENT</code>：生成未授权事实、人物、品牌或敏感内容。</li>
 <li><code>RIGHTS_OR_PRIVACY_BLOCK</code>：资产权利或隐私条件不满足。</li>
@@ -491,7 +491,7 @@ repairability_in_post:
 <li>修复策略版本。</li>
 </ul>
 <h2 id="7-media-asset-验收">7. Media Asset 验收</h2>
-<h3 id="7-1-建立资产">7.1 建立资产</h3>
+<h3 id="71-建立资产">7.1 建立资产</h3>
 <p>对每个返回文件创建：</p>
 <pre><code class="language-yaml">asset_id:
 origin_type: generation_attempt
@@ -513,7 +513,7 @@ rights_status:
 field_provenance:
 </code></pre>
 <p>不要因为 Attempt 状态为成功就把 Asset 标为可用。</p>
-<h3 id="7-2-可用区间">7.2 可用区间</h3>
+<h3 id="72-可用区间">7.2 可用区间</h3>
 <p>每段可用区间记录：</p>
 <pre><code class="language-yaml">range_id:
 source_in:
@@ -526,7 +526,7 @@ known_defects: []
 audio_usable:
 </code></pre>
 <p>一个 Asset 内部意外生成多个镜头时，填写 <code>internal_shot_boundaries</code>。只使用与 Shot List 相符的区间。</p>
-<h3 id="7-3-阻断缺陷">7.3 阻断缺陷</h3>
+<h3 id="73-阻断缺陷">7.3 阻断缺陷</h3>
 <p>以下通常阻断该区间进入剪辑：</p>
 <ul>
 <li>核心人物身份错误。</li>
@@ -566,8 +566,8 @@ remaining_defects: []
 <li>每个 must-have Coverage 已经由合格 Clip 覆盖，而不只是“计划中有 Shot”。</li>
 </ul>
 <p>禁止使用“整段生成结果”作为默认源区间。</p>
-<h2 id="9-真人-ai-与混合制作切换">9. 真人、AI 与混合制作切换</h2>
-<h3 id="9-1-逐镜选择">9.1 逐镜选择</h3>
+<h2 id="9-真人ai-与混合制作切换">9. 真人、AI 与混合制作切换</h2>
+<h3 id="91-逐镜选择">9.1 逐镜选择</h3>
 <p>使用以下条件：</p>
 <table>
 <thead>
@@ -621,7 +621,7 @@ remaining_defects: []
 <td>多段生成/实拍通过遮挡合成</td>
 </tr>
 </tbody></table>
-<h3 id="9-2-切换阈值">9.2 切换阈值</h3>
+<h3 id="92-切换阈值">9.2 切换阈值</h3>
 <p>触发制作方式复核：</p>
 <ul>
 <li>两次 Attempt 出现相同阻断失败且改写提示词没有改善。</li>
@@ -632,7 +632,7 @@ remaining_defects: []
 <li>后期修复会改变人物身份、剧情事实或关键证据。</li>
 </ul>
 <p>最终切换不得自动执行。输出比较报告，由项目负责人批准。</p>
-<h3 id="9-3-混合制作交接">9.3 混合制作交接</h3>
+<h3 id="93-混合制作交接">9.3 混合制作交接</h3>
 <p>混合方案至少记录：</p>
 <ul>
 <li>实拍底板或生成底板。</li>
@@ -645,8 +645,8 @@ remaining_defects: []
 <li>Composite Recipe 和输入资产 ID。</li>
 </ul>
 <p>无法提供这些交接条件时，不要把“后期合成”当作万能修复。</p>
-<h2 id="10-停止-升级与回滚">10. 停止、升级与回滚</h2>
-<h3 id="10-1-停止条件">10.1 停止条件</h3>
+<h2 id="10-停止升级与回滚">10. 停止、升级与回滚</h2>
+<h3 id="101-停止条件">10.1 停止条件</h3>
 <p>满足任一条件即停止重试：</p>
 <ul>
 <li>已有 Asset 满足全部阻断验收条件和最低质量阈值。</li>
@@ -656,7 +656,7 @@ remaining_defects: []
 <li>权利、安全、隐私或合规状态变为阻断。</li>
 <li>供应商能力与项目需求不匹配。</li>
 </ul>
-<h3 id="10-2-升级人工处理">10.2 升级人工处理</h3>
+<h3 id="102-升级人工处理">10.2 升级人工处理</h3>
 <p>以下必须人工决定：</p>
 <ul>
 <li>修改剧情事实。</li>
@@ -666,7 +666,7 @@ remaining_defects: []
 <li>超预算继续尝试。</li>
 <li>使用可能受限的肖像、声音、品牌或素材。</li>
 </ul>
-<h3 id="10-3-回滚">10.3 回滚</h3>
+<h3 id="103-回滚">10.3 回滚</h3>
 <p>保留：</p>
 <ul>
 <li>当前最佳 Task 版本。</li>
@@ -676,7 +676,7 @@ remaining_defects: []
 </ul>
 <p>新修复方案失败时，回滚到最近一个通过事实不变量和权利检查的 Task 版本，而不是覆盖历史。</p>
 <h2 id="11-实测回写">11. 实测回写</h2>
-<h3 id="11-1-回写目的">11.1 回写目的</h3>
+<h3 id="111-回写目的">11.1 回写目的</h3>
 <p>真实 Attempt 数据用于校准内部策略，不用于修改官方能力声明。</p>
 <p>记录：</p>
 <pre><code class="language-yaml">observation_id:
@@ -698,14 +698,14 @@ confidence_interval:
 review_protocol:
 </code></pre>
 <p>样本不足时标记 <code>insufficient_sample</code>，不要给出普遍性结论。</p>
-<h3 id="11-2-版本隔离">11.2 版本隔离</h3>
+<h3 id="112-版本隔离">11.2 版本隔离</h3>
 <ul>
 <li>模型构建、产品入口或请求参数变化后，新建观察批次。</li>
 <li>不合并不同地区、账号等级或分辨率的数据。</li>
 <li>内部建议必须引用对应观察批次。</li>
 <li>超过项目设定期限的观察标记 <code>stale</code>。</li>
 </ul>
-<h3 id="11-3-更新注册表">11.3 更新注册表</h3>
+<h3 id="113-更新注册表">11.3 更新注册表</h3>
 <p>只把以下信息写入 <code>empirical_observations</code>：</p>
 <ul>
 <li>已执行的任务类型。</li>
@@ -716,7 +716,7 @@ review_protocol:
 </ul>
 <p>不要把单个成功案例写成“模型擅长”，也不要把单次失败写成“不支持”。</p>
 <h2 id="12-示例">12. 示例</h2>
-<h3 id="12-1-初始风险">12.1 初始风险</h3>
+<h3 id="121-初始风险">12.1 初始风险</h3>
 <pre><code class="language-yaml">risk_assessment_id: RISK-GT-024-A
 generation_task_id: GT-024-A
 model_id: bytedance-seedance-2.0
@@ -743,7 +743,7 @@ dominant_risk_factors:
 recommended_attempts: 3
 production_switch_review_required: false
 </code></pre>
-<h3 id="12-2-attempt-失败与修复">12.2 Attempt 失败与修复</h3>
+<h3 id="122-attempt-失败与修复">12.2 Attempt 失败与修复</h3>
 <pre><code class="language-yaml">generation_attempt_id: GA-024-A-01
 generation_task_id: GT-024-A
 provider_status: completed

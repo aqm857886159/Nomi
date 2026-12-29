@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -701,14 +702,14 @@ materials the same.</pre>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Generation and editing in one model</strong>: OpenAI positions it as its model &quot;for fast, high-quality image generation and editing,&quot; with inpainting built in rather than needing a separate tool.</li>
 <li><strong>Up to 16 reference images per edit call</strong>: whether you&#39;re generating from references or editing an existing image, a single call can take up to 16 input images.</li>
 <li><strong>Resolution up to 4K, with transparent backgrounds</strong>: three resolution tiers (1K/2K/4K), and at 1K you can generate directly with a transparent background (PNG/WebP), skipping a separate cutout step.</li>
 <li><strong>A wide spread of aspect ratios</strong>: 16 supported ratios, from square 1:1 to extreme banners like 21:9 and 9:21.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Product shots, icons and stickers that need a transparent background — generate straight onto a clean alpha channel instead of cutting one out afterward.</li>
 <li>Editing an existing image while preserving the rest — swap the copy on a product shot while keeping composition, lighting and packaging details untouched.</li>

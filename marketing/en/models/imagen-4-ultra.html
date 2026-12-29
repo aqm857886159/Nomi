@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -640,14 +641,14 @@ cool dramatic lighting, macro lens, emphasizing the dial and gear details, bokeh
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>The quality tier of the Imagen 4 family</strong>: launched 2025-08-15 alongside the general availability of the whole Imagen 4 family, positioned as the tier with the highest detail and strictest prompt adherence, built for demanding use cases.</li>
 <li><strong>Resolution and text rendering both improved over Imagen 3</strong>: supports up to 2K resolution, with meaningfully better text rendering per Google.</li>
 <li><strong>Google specifically calls it out for advanced use cases</strong>: Vertex AI&#39;s docs recommend starting with Gemini for image generation by default, and reaching for Imagen 4 Ultra when image quality, texture, or branding/logo/layout work demands it.</li>
 <li><strong>Covers the common social/ad/TV aspect ratios</strong>: 1:1, 16:9, 9:16, 3:4 and 4:3, defaulting to 1:1.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Work where image quality, fine detail and strict prompt adherence matter most — Google explicitly recommends it for these &quot;advanced use cases.&quot;</li>
 <li>Static, precisely composed brand assets — logos and layout work that can&#39;t tolerate flaws.</li>

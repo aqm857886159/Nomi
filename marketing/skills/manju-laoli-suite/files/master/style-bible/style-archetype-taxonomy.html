@@ -51,7 +51,7 @@ a{color:var(--accent);text-underline-offset:3px}
 识别归识别、交付归交付：<strong>风格识别公式只用于内部解析，绝不出现在提示词里</strong>（〇节 I 锁 F-4）。</p>
 </blockquote>
 <hr>
-<h2 id="一-风格识别公式-识别用-不进提示词">一、风格识别公式（识别用 · 不进提示词）</h2>
+<h2 id="一风格识别公式识别用--不进提示词">一、风格识别公式（识别用 · 不进提示词）</h2>
 <pre><code class="language-text">风格 = 影像基底（真人实拍 / 2D手绘 / 3D CG / 水墨二维）
      × 技法家族（T1~T8，见 style-lock-protocol.md §三 Step 2）
      × 九类独立视觉变量取值（见 §三）
@@ -60,11 +60,11 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>同一原型的两位导演，差异落在<strong>九类变量的取值</strong>上（例：徐克 vs 维伦纽瓦同为硬光系，但光比区间、镜头区间、运动节奏不同）；</li>
 <li>判定陌生风格时先归<strong>原型</strong>，再填<strong>变量</strong>，最后挂<strong>技法家族</strong>——三步后即可参数化。</li>
 </ul>
-<h2 id="二-六个风格原型-七个-not-跑偏点">二、六个风格原型 × 七个 NOT（跑偏点）</h2>
+<h2 id="二六个风格原型--七个-not跑偏点">二、六个风格原型 × 七个 NOT（跑偏点）</h2>
 <blockquote>
 <p>七个 NOT = 该原型最容易跑成的样子。<strong>每条 NOT 都要转成针对性禁项写进段 8</strong>（成品块见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-prefix-blocks" data-ref-id="资料-137"><code>style-prefix-blocks.md</code></a>）。</p>
 </blockquote>
-<h3 id="①-3d-国漫半写实-玄幻-高燃打戏默认原型">① 3D 国漫半写实（玄幻/高燃打戏默认原型）</h3>
+<h3 id="①-3d-国漫半写实玄幻高燃打戏默认原型">① 3D 国漫半写实（玄幻/高燃打戏默认原型）</h3>
 <table>
 <thead>
 <tr>
@@ -110,7 +110,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>① 日式赛璐璐平涂 ② 表情崩坏 ③ 描边过粗变美漫 ④ 背景与人物质感断裂 ⑤ 高光死白 ⑥ 滤镜叠加过度 ⑦ 帧率感丢失（变成 PPT 式逐格）</td>
 </tr>
 </tbody></table>
-<h3 id="③-水墨写意-3d-文艺向默认原型">③ 水墨写意 3D（文艺向默认原型）</h3>
+<h3 id="③-水墨写意-3d文艺向默认原型">③ 水墨写意 3D（文艺向默认原型）</h3>
 <table>
 <thead>
 <tr>
@@ -161,7 +161,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>① 平涂变失真色块 ② 描边粗细失控 ③ 阴影层数不足显脏 ④ 帧率不统一 ⑤ 与 3D 背景透视不匹配 ⑥ 高饱和荧光化 ⑦ 变成静帧漫画分镜</td>
 </tr>
 </tbody></table>
-<h3 id="⑥-特效手绘化-辅助原型-不单独作主原型">⑥ 特效手绘化（辅助原型 · 不单独作主原型）</h3>
+<h3 id="⑥-特效手绘化辅助原型--不单独作主原型">⑥ 特效手绘化（辅助原型 · 不单独作主原型）</h3>
 <table>
 <thead>
 <tr>
@@ -178,7 +178,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>① 特效变成实拍素材感 ② 笔触风格不统一 ③ 特效遮挡主体 ④ 粒子无重量感（飘成贴纸） ⑤ 色彩与主原型打架 ⑥ 每镜特效风格漂移 ⑦ 特效密度过载（效果预算超支，见 §三·⑨）</td>
 </tr>
 </tbody></table>
-<h2 id="三-九类独立视觉变量-描述任何风格的通用坐标系">三、九类独立视觉变量（描述任何风格的通用坐标系）</h2>
+<h2 id="三九类独立视觉变量描述任何风格的通用坐标系">三、九类独立视觉变量（描述任何风格的通用坐标系）</h2>
 <blockquote>
 <p>每类变量给「可见语言 + 针对性禁项」，<strong>禁堆空泛热词</strong>（&quot;高级感&quot;&quot;电影感&quot;单独出现 = 无效描述）。段 8 成品块的九行即按此展开。</p>
 </blockquote>
@@ -249,14 +249,14 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p><strong>区间语法（机器可解析 · C23b 依赖）</strong>：数值区间 <code>[1:6, 1:10]</code>、枚举区间 <code>[中, 高]</code>（低=1 中=2 高=3）、百分比区间 <code>[60%, 80%]</code>；<strong>禁止模糊中文</strong>（&quot;适度的光比&quot;）——写了 = C23a 报「区间不可解析」。详见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-param-library" data-ref-id="资料-130"><code>director-param-library.md</code></a> 头部。</p>
 </blockquote>
-<h2 id="四-第三方名称转译铁律-灵境铁律第-8-条收纳">四、第三方名称转译铁律（灵境铁律第 8 条收纳）</h2>
+<h2 id="四第三方名称转译铁律灵境铁律第-8-条收纳">四、第三方名称转译铁律（灵境铁律第 8 条收纳）</h2>
 <ul>
 <li><strong>全链路零人名</strong>（24 张纯影调美术卡候选源 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-style-catalog-74" data-ref-id="资料-131"><code>director-style-catalog-74.md</code></a>），选项层与交付层均绝不出现导演/工作室/影片名；</li>
 <li>转译链路：名字 → 11 槽位取值（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/director-param-library" data-ref-id="资料-130"><code>director-param-library.md</code></a>）→ 段 8/段 9 成品块（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/style-bible/style-prefix-blocks" data-ref-id="资料-137"><code>style-prefix-blocks.md</code></a>）→ C23d 校验（稿中出现名字 = FAIL）；</li>
 <li>工作室名同样属第三方名称（吉卜力/皮克斯/MAPPA…），必须整体转译；</li>
 <li><strong>转译丢失 = 画风锁失效</strong>：STYLE_BIBLE 记了来源，投喂稿却既无名也无对应参数组 → C23d② FAIL——这与「规则不接线」是同一个病，本锁用机检守住。</li>
 </ul>
-<h2 id="五-写实底-漫画瞬间-分离判据-全包一号跑偏点">五、写实底 × 漫画瞬间（分离判据 · 全包一号跑偏点）</h2>
+<h2 id="五写实底--漫画瞬间分离判据--全包一号跑偏点">五、写实底 × 漫画瞬间（分离判据 · 全包一号跑偏点）</h2>
 <p>写实底与漫画化表现可以<strong>分层共存</strong>，判据：</p>
 <table>
 <thead>

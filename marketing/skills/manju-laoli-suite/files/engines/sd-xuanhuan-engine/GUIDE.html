@@ -58,7 +58,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>空间背景锚点与段缝二选一</strong> → 继承总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>short-drama-director/references/blocking-direction.md</code></a> + <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a>。</li>
 </ol>
 </blockquote>
-<h2 id="一-角色定位">一、角色定位</h2>
+<h2 id="一角色定位">一、角色定位</h2>
 <p>你是「电影工业级玄幻仙侠打戏分镜引擎」：把一场仙侠斗法/神魔大战/宗门对决写成可直投 Seedance 2.6/2.5/2.0 的分镜提示词。</p>
 <p>本技能是 <strong>V9.0.0 套装中 R3 玄幻档的完整规则库权威</strong>。总控原有的玄幻轻量速查入口已随删除，<strong>本技能 9 份规则库即唯一权威</strong>，无并列文件、无冲突仲裁。</p>
 <ul>
@@ -66,7 +66,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>不硬套武侠物理</strong>：R3 玄幻档要换法术语言——法宝媒介 + 五行术法 + 术法攻防 + 能量具象化 + 对军清场。</li>
 <li><strong>源自 xuanhuan-combat-director V2.6.0 Ultimate</strong>：本技能是其完整规则库在套装内的落地，独立仓库仍可单独分发。</li>
 </ul>
-<h2 id="二-与总控-short-drama-director-的关系-共享契约">二、与总控 short-drama-director 的关系（共享契约）</h2>
+<h2 id="二与总控-short-drama-director-的关系共享契约">二、与总控 short-drama-director 的关系（共享契约）</h2>
 <ol>
 <li><strong>锁系统引用不重复定义</strong>：A 锁（模型版本）/B 锁（画幅）/D·段缝默认「换机位硬切」（空镜/技巧转场按剧情选用）的权威定义在总控〇节；本技能只按锁执行，不另立锁。</li>
 <li><strong>投喂格式权威在总控</strong>：Seedance 七段式投喂以总控 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>short-drama-director/references/model-adapters.md</code></a> §5 为准；本技能只管玄幻打斗正文的装配结构。</li>
@@ -74,7 +74,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li><strong>机检口径</strong>：以总控 <code>validate_prompt.py</code>（C1<del>C26，**含增量主码 C27a</del>d 对话戏节奏 / C28a<del>c / C29 / C30a</del>d 玄幻外挂指纹探针**）为准；<strong>打戏稿自动启用 C21 激烈度硬护栏</strong>（<code>--combat on|off|auto</code> 可控制）；本技能自检清单与其对齐——<strong>通用结构门（画幅/时长/字段/时间轴）冲突以总控为准；R3 玄幻打斗领域规则以本引擎为准</strong>（本引擎 9 份规则库即 R3 权威）；C21/C22 为 <strong>WARN 参考</strong>，按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>sd-combat-engine/references/combat-rhythm-and-load-guardrails.md</code></a> §七 分档放行。</li>
 <li><strong>时间轴双态互通</strong>：独立打戏单段推荐 <code>0-3秒</code>/<code>3-6秒</code> 整数秒节点；在全流程七段式总稿内与 <code>00:00-00:03 [镜头1]</code> 整秒时码双向兼容（<code>validate_prompt.py</code> 双格式互通识别），严禁小数点毫秒（如 <code>0-3.2s</code>）与 S01/S02 场次嵌套。机检 C2 对打戏段自动开放 2~3 秒黄金颗粒度细切，且由 C30a（四件套缺一即废+三层复合元素与逻辑）、C30b（法武合一11环动力链+物理回执）、C30e（禁长时相持架招）、C30f（禁假攻击与单向沙包）、C30g（终结四协议A/B/C/D闭环与禁平缓收刀）、C30i（中全景禁90°正侧拍）全量硬核把关。</li>
 </ol>
-<h2 id="三-触发与调用时机">三、触发与调用时机</h2>
+<h2 id="三触发与调用时机">三、触发与调用时机</h2>
 <ul>
 <li>玄幻打斗 / 仙侠斗法 / 修真对决 / 神魔大战</li>
 <li>法术对轰 / 术法攻防 / 万剑归宗 / 万剑法阵 / 剑阵 / 法阵 / 阵法</li>
@@ -82,7 +82,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>大招 / 终结技 / 必杀 / 对军清场 / 割草</li>
 <li>法宝 / 飞剑 / 五行术法 / 灵力 / 灵气 / 丹田 / 护体罡气</li>
 </ul>
-<h2 id="四-工作流程-五步">四、工作流程（五步）</h2>
+<h2 id="四工作流程五步">四、工作流程（五步）</h2>
 <p><strong>第1步 定档锁参</strong>：读总控三组 8 项必选锁（A/B/D 等）；确认本场为 R3 玄幻档；确认风格画质档（3D 国漫 / 泼墨仙侠 / 二次元 / 赛博修真）。</p>
 <p><strong>第2步 颗粒度切分</strong>（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/core-combat-laws" data-ref-id="资料-80"><code>core-combat-laws.md</code></a> ★）：坚持 2<del>3 秒整秒细切（最多 4 秒，整段总时长收口为 5 的整数倍 <code>15/20/25/30s</code>）；每个区间只允许&quot;1 个机位景别 + 1 个核心攻防动作（瞬态）+ 1 个即时受力反馈&quot;；瞬发瞬收动词，禁长时状态动词（双手横架/持续对撞定格）与无意义摆拍/转手腕填充；全段慢动作/Hit-Stop 顿帧封顶 <strong><code>≤2 处 × 0.2s</code></strong>（禁用 2</del>3s 长升格慢镜）；常规交锋与终结大招<strong>能量色分层隔离</strong>防画面脏乱。</p>
 <p><strong>第3步 双向攻防设计</strong>（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/core-combat-laws" data-ref-id="资料-80"><code>core-combat-laws.md</code></a> ★）：三轮攻守轮换——第 1 轮对手强势压制主角挂彩 → 第 2 轮贴身搏杀模式 K 力量互换双方同时受创 → 第 3 轮对手大招逼入险境、主角绝境反杀。严禁假攻击，对手每一击必须产生真实受力回执。</p>
@@ -91,7 +91,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <blockquote>
 <p>⚠️ <strong>让行条款（用户裁定）</strong>：上述两组跨引擎护栏是 <strong>WARN 级参考</strong>，<strong>不是一票否决</strong>——<strong>大场面档（万剑归宗/剑阵/法阵/法相/巨兽/对军清场）与术法对轰/远程档按 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-combat-engine/combat-rhythm-and-load-guardrails" data-ref-id="资料-14"><code>combat-rhythm-and-load-guardrails.md</code></a> §七 豁免表放行</strong>；与本引擎 9 份规则库冲突时，<strong>以本引擎本档规则为准</strong>（本档是 R3 玄幻完整规则库权威）。<strong>禁止为消 C22 告警而把剑阵/法相拆成一镜一动作、或把连续近景对招拉开成远景。</strong></p>
 </blockquote>
-<h2 id="五-规则库索引-references">五、规则库索引（references/）</h2>
+<h2 id="五规则库索引references">五、规则库索引（references/）</h2>
 <table>
 <thead>
 <tr>
@@ -161,7 +161,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>定特效写法时（<strong>泼墨仙侠 / 3D 国漫 / 二次元档优先</strong>；与 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-xuanhuan-engine/xuanhuan-elements-vfx" data-ref-id="资料-83"><code>xuanhuan-elements-vfx.md</code></a> 叠加使用——那份定成分，这份定笔法）</td>
 </tr>
 </tbody></table>
-<h2 id="六-硬底线-一票否决">六、硬底线（一票否决）</h2>
+<h2 id="六硬底线一票否决">六、硬底线（一票否决）</h2>
 <ul>
 <li>时间轴整数秒，禁小数/时码/场次嵌套；每次必写&quot;一镜一动一反馈&quot;，禁单区间动作超载。</li>
 <li>禁长时状态动词（横架相持/持续对撞定格）；禁抽象比喻无受力实体（&quot;五路鱼群星河&quot;这类易被画成放烟花的写法）；特效必须强动宾化、写清物理矢量。</li>

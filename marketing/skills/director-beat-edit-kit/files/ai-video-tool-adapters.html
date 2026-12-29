@@ -58,7 +58,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ol>
 <p>Corollary: never put the same instruction in two places. If you set a camera slider, delete the camera sentence. If the tool has a negative field, the positive prompt carries zero exclusions. Duplicated instructions produce doubled motion.</p>
 <h2 id="the-four-prompt-shapes">The four prompt shapes</h2>
-<h3 id="s1-motion-only-image-to-video-with-a-strong-first-frame">S1 — Motion-only (image-to-video with a strong first frame)</h3>
+<h3 id="s1--motion-only-image-to-video-with-a-strong-first-frame">S1 — Motion-only (image-to-video with a strong first frame)</h3>
 <p>Use when the still already fixes identity, costume, set, light, and framing. The text writes time, not appearance. This is the default shape for character work.</p>
 <p>Slot order:</p>
 <ol>
@@ -71,7 +71,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>Exclusions (only if the tool has no negative field)</li>
 </ol>
 <p>Rule: describe change, not appearance. &quot;She wears a red coat&quot; is a description and re-renders the coat; &quot;the coat does not change&quot; is a lock and holds it. Anything the still already fixes gets a lock clause at most.</p>
-<h3 id="s2-full-description-text-to-video">S2 — Full description (text-to-video)</h3>
+<h3 id="s2--full-description-text-to-video">S2 — Full description (text-to-video)</h3>
 <p>Use when there is no input image. The prompt carries the entire frame.</p>
 <p>Slot order:</p>
 <ol>
@@ -86,7 +86,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>Constraints</li>
 </ol>
 <p>Rule: slots 5-7 are where mood words creep in. Write geometry and hardware there instead. See <a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a> for the vocabulary and <a class="ref-link" href="/skills/director-beat-edit-kit/files/lighting-and-color" data-ref-id="资料-9">lighting-and-color.md</a> for source-naming.</p>
-<h3 id="s3-keyframe-pair-first-last-frame">S3 — Keyframe pair (first + last frame)</h3>
+<h3 id="s3--keyframe-pair-first--last-frame">S3 — Keyframe pair (first + last frame)</h3>
 <p>Use for controlled transformation, a guaranteed endpoint, or a designed transition between two compositions.</p>
 <p>Slot order:</p>
 <ol>
@@ -99,7 +99,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ol>
 <p>The emittable skeleton for these six slots is the S3 block in SKILL.md Step 10 and Template 2 in <a class="ref-link" href="/skills/director-beat-edit-kit/files/assets/video-prompt-template" data-ref-id="资料-43">../assets/video-prompt-template.md</a>; both fill exactly this list in this order, so a prompt written from either one can be audited against the slots here.</p>
 <p>Rule: the model interpolates, it does not reason. If the two frames differ in more than one of {subject pose, camera position, light state}, it will morph rather than move. Too far apart? Build a middle keyframe and make it two clips.</p>
-<h3 id="s4-multi-shot-timestamped">S4 — Multi-shot timestamped</h3>
+<h3 id="s4--multi-shot-timestamped">S4 — Multi-shot timestamped</h3>
 <p>Use only on tools that respect timestamped segments. Otherwise you get one shot that ignores your structure, or three shots that look like three different films.</p>
 <p>Slot order:</p>
 <ol>
@@ -582,7 +582,7 @@ face, same coats, same corridor light in every segment. Hard cuts only, no disso
 <li>Typical failure and fix — the face morphs across the interpolation. Fix: shrink the gap between keyframes (promote the midpoint to its own clip) and keep head size within roughly 20% between the two frames.</li>
 <li>Budget — ceiling 5, and each extend is scored from scratch against the same 5, so never stack a camera move onto an extend.</li>
 </ul>
-<h3 id="即梦-jimeng-dreamina-seedance-family">即梦 Jimeng / Dreamina / Seedance family</h3>
+<h3 id="即梦-jimeng--dreamina--seedance-family">即梦 Jimeng / Dreamina / Seedance family</h3>
 <ul>
 <li>Best for — Chinese-language ideation, first/last-frame work, vertical short-form, fast iteration, period-Chinese subject matter.</li>
 <li>Surfaces to exploit, where the UI exposes them — 首尾帧 (first/last frame), 运动幅度 (motion amplitude), 运镜 (camera presets), 种子 (seed), reference images and 角色参考 (character reference), 负向提示 (negative prompt) on some surfaces, multi-shot on the Seedance side. These surfaces are renamed and reshuffled often; read the panel in front of you rather than this list.</li>
@@ -650,7 +650,7 @@ Shot 3 [6-10s]: wide, she turns and walks away from camera, slow push in.
 <li>Typical failure and fix — your one shot comes back as a three-shot mini-scene. Fix: single-shot instruction up front, exactly one action, and a duration sized to that one action.</li>
 <li>Budget — ceiling 5 if you want single-shot control. Whatever you leave unspent, the model spends on cuts you did not ask for.</li>
 </ul>
-<h3 id="hailuo-minimax-family">Hailuo / MiniMax family</h3>
+<h3 id="hailuo--minimax-family">Hailuo / MiniMax family</h3>
 <ul>
 <li>Best for — subject consistency from a single portrait; action that resolves in one beat; bracketed camera instructions where the director-style variant supports them.</li>
 <li>Surfaces to exploit — subject reference from one clean portrait, bracketed camera commands where available, image-to-video.</li>
@@ -701,7 +701,7 @@ Shot 3 [6-10s]: wide, she turns and walks away from camera, slow push in.
 <li>Typical failure and fix — you ask for a dolly-in and get a generic slow drift. Fix: bake the camera position into the still (generate the framing you want) and use video only for micro-motion; or move that shot to a tool with camera control.</li>
 <li>Budget — ceiling 3.</li>
 </ul>
-<h3 id="open-source-comfyui-class-wan-hunyuanvideo-ltx">Open-source / ComfyUI class (Wan, HunyuanVideo, LTX)</h3>
+<h3 id="open-source--comfyui-class-wan-hunyuanvideo-ltx">Open-source / ComfyUI class (Wan, HunyuanVideo, LTX)</h3>
 <ul>
 <li>Best for — repeatability, exact seeds, LoRA-locked identity, first-last-frame nodes, and any control you are willing to build yourself.</li>
 <li>Surfaces to exploit — seed, CFG, sampler and steps, the flow-shift control where the model exposes one, LoRA strength, first-last-frame nodes, pose/depth/edge conditioning, masks, frame count and fps.</li>
@@ -769,7 +769,7 @@ Shot 3 [6-10s]: wide, she turns and walks away from camera, slow push in.
 </ol>
 <p>Ceilings on the final number: <strong>4</strong> for close character work, <strong>6</strong> for medium and wide shots with people, <strong>8</strong> for environment, product, or anything with no legible face. Where an adapter block above states a per-tool ceiling, that one wins.</p>
 <p>Reconciling with the style lenses: the <code>motion_budget</code> field in a director style module&#39;s <code>风格参数</code> block is the <strong>camera row of this table only</strong>, not the whole score — <code>none</code> = 0, <code>low</code> = 1, <code>medium</code> = 2, <code>high</code> = 3. A high-motion lens has therefore already spent 3 on camera before you stage anything, and must buy it back from the subject or environment rows.</p>
-<h3 id="worked-example-over-budget-and-rebalanced">Worked example — over budget and rebalanced</h3>
+<h3 id="worked-example--over-budget-and-rebalanced">Worked example — over budget and rebalanced</h3>
 <p>Over budget:</p>
 <pre><code class="language-text">A woman in a red qipao runs down a rainy alley as paper lanterns swing overhead and a crowd
 scatters behind her; the camera orbits her and cranes up to reveal the whole street. 10 seconds.
@@ -787,7 +787,7 @@ into the depth of the frame. Rain streaks the foreground; the alley behind her i
 End with her small at the far end, still moving. Same red qipao, same lantern light.
 </code></pre>
 <p>Note that the camera in B is a slow single-axis move, worth 1, not the crane in the original, which the table prices at 3 — swapping the move is most of the saving. Face load now lives in A where the camera is locked, and travel lives in B where no face is legible. Both come in under their ceilings, and cutting A to B buys a size change you would not have had from one clip.</p>
-<h3 id="worked-example-a-two-hander">Worked example — a two-hander</h3>
+<h3 id="worked-example--a-two-hander">Worked example — a two-hander</h3>
 <p>Over budget: two men argue across a table, both gesturing, handheld camera whipping between them, candle flickering, ten seconds of dialogue. Score: subject 2 + camera 3 (whip) + environment 1 (candle) = 6; ×1.3 for 10s = 7.8; <code>+1</code> for the second man acting independently and <code>+1</code> for a face over a third of frame = <strong>9.8</strong> against a ceiling of 4.</p>
 <p>Rebalanced: shoot singles. Clip A is a locked medium of the first man speaking, candle flickering, 5s: subject 2 + camera 0 + environment 1 = 3. Clip B is a locked medium of the second man listening and then answering, 4s: the same 3. Both sit well inside the ceiling of 6, and you have gained real coverage instead of one unusable whip-pan. Shoot the two singles from opposite sides of the axis so the eyelines oppose — two singles from the same side gives you two men looking the same way (<a class="ref-link" href="/skills/director-beat-edit-kit/files/cinematic-language" data-ref-id="资料-3">cinematic-language.md</a> owns the geometry). Cut logic lives in <a class="ref-link" href="/skills/director-beat-edit-kit/files/editing-and-assembly" data-ref-id="资料-5">editing-and-assembly.md</a>.</p>
 <h2 id="duration-strategy">Duration strategy</h2>
@@ -813,7 +813,7 @@ End with her small at the far end, still moving. Same red qipao, same lantern li
 <li>Tools with no negative field, or where you cannot confirm one is exposed on the surface you are using (Runway, Luma, most consumer surfaces, Sora-class depending on the surface): convert each exclusion into a positive fact about the frame. &quot;No extra people&quot; becomes &quot;the platform behind her is empty&quot;. &quot;No text&quot; becomes &quot;the shop signage is blank cloth&quot;. Negation words inside a positive prompt are unreliable and sometimes summon the thing.</li>
 <li>Never negate what the image already prevents. On image-to-video, exclusions about costume, era, or set are wasted tokens — the still already holds them. Reserve exclusions for temporal failures: identity change, extra limbs, camera behavior, scene cuts.</li>
 </ul>
-<h2 id="decision-table-user-statement-to-prompt-shape">Decision table — user statement to prompt shape</h2>
+<h2 id="decision-table--user-statement-to-prompt-shape">Decision table — user statement to prompt shape</h2>
 <table>
 <thead>
 <tr>

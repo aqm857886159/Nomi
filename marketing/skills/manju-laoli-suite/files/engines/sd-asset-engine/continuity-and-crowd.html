@@ -55,12 +55,12 @@ a{color:var(--accent);text-underline-offset:3px}
 <strong>换算</strong>：外部包英文编号（SC/SCV/SB/CL/CR/PR/FF/ST/NP）→ 全部改为总控「图N」体系 + 中文功能名。</p>
 </blockquote>
 <hr>
-<h2 id="〇-为什么需要这份文件">〇、为什么需要这份文件</h2>
+<h2 id="〇为什么需要这份文件">〇、为什么需要这份文件</h2>
 <p><strong>问题</strong>：资产图做好之后，跨段使用时会出三类问题——① 场景空间方向前后不一致（穿帮）；② 同一道具在多张图里出现 → 模型生成两个实例；③ 人群在每段都不一样 → 无连续性。</p>
 <p><strong>本文件提供四个连续性工具</strong>：场景空间锁定、道具单实例锁、<strong>群像资产卡</strong>、人群调度卡。</p>
 <hr>
-<h2 id="一-场景空间连续性-防穿帮">一、场景空间连续性（防穿帮）</h2>
-<h3 id="1-1-空间方向锁定-必写">1.1 空间方向锁定（必写）</h3>
+<h2 id="一场景空间连续性防穿帮">一、场景空间连续性（防穿帮）</h2>
+<h3 id="11-空间方向锁定必写">1.1 空间方向锁定（必写）</h3>
 <p>同一场景多次出现时，<strong>空间方位必须一致</strong>：</p>
 <pre><code>必写内容：
 ① 分界面定义：这个空间的&quot;门/窗/主光源&quot;在哪个方向
@@ -69,26 +69,26 @@ a{color:var(--accent);text-underline-offset:3px}
 ④ 人物禁止区：不该出现的位置（如穿墙、悬空）
 ⑤ 硬约束句：交给分镜/投喂的固定句
 </code></pre>
-<h3 id="1-2-场景多角度包-图n-口径">1.2 场景多角度包（图N 口径）</h3>
+<h3 id="12-场景多角度包图n-口径">1.2 场景多角度包（图N 口径）</h3>
 <p>需要多角度展示同一场景时，<strong>每个角度单独一个图号</strong>，并写清&quot;只参考什么 / 不参考什么&quot;：</p>
 <pre><code>图N（V01 正向）：只参考拍摄方向、空间透视、门窗家具相对位置、固定光源
 图N+1（V02 反向）：同上，方向相反
 图N+2（PLAN 俯视）：只参考平面布局与人物可站立区域
 </code></pre>
 <p>⚠️ <strong>角度图不替代场景母版</strong>——母版定结构，角度图定方向。</p>
-<h3 id="1-3-场景光影连续性">1.3 场景光影连续性</h3>
+<h3 id="13-场景光影连续性">1.3 场景光影连续性</h3>
 <p>同一场景在不同场次若光线变化（白天→夜晚），<strong>必须写清变化理由</strong>（时间推移/剧情事件），且<strong>光源结构保持一致</strong>（窗在哪、主光从哪来不能变，只能变强度和色温）。</p>
 <hr>
-<h2 id="二-道具单实例锁-高频出错点">二、道具单实例锁（★ 高频出错点）</h2>
-<h3 id="2-1-问题场景">2.1 问题场景</h3>
+<h2 id="二道具单实例锁-高频出错点">二、道具单实例锁（★ 高频出错点）</h2>
+<h3 id="21-问题场景">2.1 问题场景</h3>
 <p><strong>同一件道具已经在场景图、角度图或首帧图里可见，同时资产库又提供了这件道具的参考图</strong> → 模型容易生成<strong>两个实例</strong>（桌上一个、手里一个）。</p>
-<h3 id="2-2-锁定写法-必写四要素">2.2 锁定写法（必写四要素）</h3>
+<h3 id="22-锁定写法必写四要素">2.2 锁定写法（必写四要素）</h3>
 <pre><code>① 对应关系：图N 对应的是画面里哪一件可见道具
 ② 数量限制：本段/全片只允许出现几个
 ③ 用途限定：图N 只用于外观/材质/颜色/屏幕状态，不新增第二件
 ④ 状态互斥：角色拿起后，原位置必须变为空
 </code></pre>
-<h3 id="2-3-小道具朝向规则-手机-照片-证件">2.3 小道具朝向规则（手机/照片/证件）</h3>
+<h3 id="23-小道具朝向规则手机照片证件">2.3 小道具朝向规则（手机/照片/证件）</h3>
 <p><strong>AI 模型经常把手机自动转成&quot;正面朝镜头&quot;</strong>，甚至把背面也生成成屏幕。凡道具有正反面/信息面，<strong>必须写清朝向</strong>：</p>
 <table>
 <thead>
@@ -112,11 +112,11 @@ a{color:var(--accent);text-underline-offset:3px}
 </tbody></table>
 <p><strong>必须禁止</strong>：手机背面变屏幕、正反面同时是屏幕、随机 UI、随机文字。</p>
 <hr>
-<h2 id="三-群像资产卡-人群调度卡-两层-升格为两层">三、群像资产卡 + 人群调度卡（两层 · ★ 升格为两层）</h2>
+<h2 id="三群像资产卡--人群调度卡两层---升格为两层">三、群像资产卡 + 人群调度卡（两层 · ★ 升格为两层）</h2>
 <blockquote>
 <p><strong>缺口由来（粉丝「森林」2026-10-16 反馈 · 核验属实）</strong>：本包资产体系<strong>只有三族</strong>——角色 <code>CHR</code> / 场景 <code>SCN</code> / 关键道具 <code>PRP</code>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-first-pipeline" data-ref-id="资料-91"><code>short-drama-director/references/asset-first-pipeline.md</code></a> §P2：分批出图「①角色 4 View 资产板 ②场景资产图 ③道具图」）。<strong>&quot;一群人&quot;没有资产位</strong>：<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/three-list-extraction" data-ref-id="资料-8"><code>three-list-extraction.md</code></a> §七 的「群像/群体角色」只给一段<strong>文字描述</strong>（无图号、无出图规范），本节原有的「人群调度卡」又是<strong>投喂层的密度句</strong>（且明文&quot;无路人需求时不新增字段&quot;）——两者都<strong>不是可跨段复用的资产</strong>。结果：<strong>家族 / 侍卫队 / 围观村民 / 朝堂百官</strong>这类群体，每段长相都可能变，与&quot;每段零记忆&quot;的模型特性叠加 = 必然群像漂移。本节把群像补成<strong>资产层 + 投喂层两层</strong>。</p>
 </blockquote>
-<h3 id="3-0-两层分工-先判-quot-要不要资产化-quot-再决定写法">3.0 两层分工（先判&quot;要不要资产化&quot;，再决定写法）</h3>
+<h3 id="30-两层分工先判要不要资产化再决定写法">3.0 两层分工（先判&quot;要不要资产化&quot;，再决定写法）</h3>
 <table>
 <thead>
 <tr>
@@ -154,7 +154,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <strong>行为是独立维度，权威在分镜引擎</strong> <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/crowd-behavior-direction" data-ref-id="资料-104"><code>short-drama-director/references/crowd-behavior-direction.md</code></a>——
 本文件 §3.2 的 ⑧ 行为字段只是它在<strong>资产/调度侧的落点</strong>，完整判据（A/B/C 开关 + R/P/S 三型 + 停顿恢复曲线）以该文件为准。</p>
 </blockquote>
-<h3 id="3-1-群像资产卡-新增-第四族资产">3.1 群像资产卡（★ 新增 · 第四族资产）</h3>
+<h3 id="31-群像资产卡-新增--第四族资产">3.1 群像资产卡（★ 新增 · 第四族资产）</h3>
 <p><strong>触发门（命中任一即建卡）</strong>：① 同一群体<strong>跨 ≥2 段</strong>出现；② 群体承担<strong>叙事功能</strong>（侍卫护驾 / 家族列席 / 百官朝拜）；③ 群体在<strong>特写或中近景</strong>里入画（景别越紧，长相越要锁）。</p>
 <p><strong>卡模板（7 字段 · 缺一即不合格）</strong>：</p>
 <pre><code>【群像资产 GRP-〔编号〕】〔群体名，如：宋府家丁〕
@@ -175,7 +175,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </ul>
 <p><strong>投喂层锚点</strong>：<code>@群体名</code>（如 <code>@宋府家丁</code>）——<strong>与 <code>@人名</code> 同栏同待遇</strong>，写在【核心人物】栏末（七段式<strong>不增段</strong>，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/model-adapters" data-ref-id="资料-115"><code>model-adapters.md</code></a> §5）；<strong>M0 形态</strong>（无图）时按 §三 文字锁口径<strong>逐段复述制式</strong>，禁写&quot;同上/同前&quot;。</p>
 <p><strong>与三族锚点的关系</strong>：<code>GRP-N</code> 是<strong>资产层编号</strong>（进《资产图册》），<strong>不新增行内锚点前缀族</strong>——投喂层仍走 <code>@群体名</code>（与 <code>@周慕</code> 同形），故 <code>@CHR-</code> / <code>@SCN-</code> / <code>@PRP-</code> 三族口径<strong>不变</strong>。</p>
-<h3 id="3-2-人群调度卡-既有-仅用于无辨识度背景人群">3.2 人群调度卡（既有 · 仅用于无辨识度背景人群）</h3>
+<h3 id="32-人群调度卡既有--仅用于无辨识度背景人群">3.2 人群调度卡（既有 · 仅用于无辨识度背景人群）</h3>
 <p><strong>何时启用</strong>：公共空间、街道、商场、车站、学校、医院、营业餐厅等<strong>需要路人真实感</strong>的场景。</p>
 <p><strong>调度卡必写内容</strong>：</p>
 <pre><code>① 绑定信息：对应哪个场景（图N）
@@ -195,14 +195,14 @@ a{color:var(--accent);text-underline-offset:3px}
 ⑧ 的完整写法、三型分级（R 反应人 / P 事务人 / S 密度人）、字数预算与正反示例，
 权威 = <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/crowd-behavior-direction" data-ref-id="资料-104"><code>short-drama-director/references/crowd-behavior-direction.md</code></a> §三。</p>
 </blockquote>
-<h3 id="3-3-与投喂的衔接-关键">3.3 与投喂的衔接（★ 关键）</h3>
+<h3 id="33-与投喂的衔接-关键">3.3 与投喂的衔接（★ 关键）</h3>
 <p><strong>人群卡必须被翻译成模型能直接理解的&quot;人群密度&quot;句子</strong>：</p>
 <p>❌ <strong>不要只写</strong>：&quot;人群卡001 / 同上一段人群 / 保持之前人流&quot;
 ✅ <strong>必须写</strong>：&quot;本段可见：前景 2 名路人（模糊）、中景 5 名顾客走动、远景 10 余人，人流自画面左向右移动，不遮挡主角面部&quot;</p>
 <p>⚠️ 场景母版如果是<strong>空场图</strong>，只作为空间结构/灯光/透视/固定物参考；启用人群时<strong>直接写本段可见人群</strong>，不写&quot;不继承空无一人状态&quot;这类管理说明。</p>
 <p>⚠️ <strong>无路人需求时</strong>，<strong>不新增人群字段</strong>，只在限制里写&quot;不允许出现额外人物、路人、群演&quot;。</p>
 <hr>
-<h2 id="四-视觉风格锁-简要-图n-口径">四、视觉风格锁（简要 · 图N 口径）</h2>
+<h2 id="四视觉风格锁简要--图n-口径">四、视觉风格锁（简要 · 图N 口径）</h2>
 <blockquote>
 <p>已有 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>short-drama-director/references/aspect-ratio-adaptation.md</code></a> 等风格规范，此处仅补充&quot;风格锁&quot;的写法。</p>
 </blockquote>
@@ -218,7 +218,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>⚠️ <strong>风格锁编号不进最终投喂提示词</strong>——必须翻译成自然语言（详见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-feed-engine/engineering-language-cleanup" data-ref-id="资料-31"><code>sd-feed-engine/references/engineering-language-cleanup.md</code></a> §三）。</p>
 <p>⚠️ <strong>风格光影冲突时融合不覆盖</strong>：风格锁的默认光影与当前分镜真实光源冲突时，<strong>以当前镜头真实光源为准</strong>，但保留风格的媒介质感、反差控制、颗粒方式。</p>
 <hr>
-<h2 id="五-资产红线">五、资产红线</h2>
+<h2 id="五资产红线">五、资产红线</h2>
 <table>
 <thead>
 <tr>
@@ -268,7 +268,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="六-与总控体系衔接">六、与总控体系衔接</h2>
+<h2 id="六与总控体系衔接">六、与总控体系衔接</h2>
 <table>
 <thead>
 <tr>
@@ -306,7 +306,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="七-快速调用语">七、快速调用语</h2>
+<h2 id="七快速调用语">七、快速调用语</h2>
 <ul>
 <li>&quot;场景空间帮我锁一下&quot; → 按 §1.1 输出</li>
 <li>&quot;这个道具会不会生成两个&quot; → 按 §二 单实例锁处理</li>

@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#输出语言与用户原文">输出语言与用户原文</a></li><li><a href="#你交给用户的分镜">你交给用户的分镜</a></li><li><a href="#第-0-步-确认图片-视频或首帧加视频">第 0 步 · 确认图片、视频或首帧加视频</a></li><li><a href="#第-1-步-拆镜头-覆盖优先-镜头数随故事定">第 1 步 · 拆镜头（覆盖优先，镜头数随故事定）</a></li><li><a href="#第-2-步-识别-跨镜头要一致的-anchors">第 2 步 · 识别「跨镜头要一致的」= anchors</a></li><li><a href="#第-3-步-每个镜头-shot">第 3 步 · 每个镜头 = shot</a></li><li><a href="#视频镜头方法论-时长-约束-一致性">视频镜头方法论（时长 / 约束 / 一致性）</a></li><li><a href="#硬约束">硬约束</a></li><li><a href="#输入">输入</a></li><li><a href="#示例">示例</a></li><li><a href="#扩展参考资料-按需读取">扩展参考资料（按需读取）</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#输出语言与用户原文">输出语言与用户原文</a></li><li><a href="#你交给用户的分镜">你交给用户的分镜</a></li><li><a href="#第-0-步--确认图片视频或首帧加视频">第 0 步 · 确认图片、视频或首帧加视频</a></li><li><a href="#第-1-步--拆镜头覆盖优先镜头数随故事定">第 1 步 · 拆镜头（覆盖优先，镜头数随故事定）</a></li><li><a href="#第-2-步--识别跨镜头要一致的-anchors">第 2 步 · 识别「跨镜头要一致的」= anchors</a></li><li><a href="#第-3-步--每个镜头--shot">第 3 步 · 每个镜头 = shot</a></li><li><a href="#视频镜头方法论时长--约束--一致性">视频镜头方法论（时长 / 约束 / 一致性）</a></li><li><a href="#硬约束">硬约束</a></li><li><a href="#输入">输入</a></li><li><a href="#示例">示例</a></li><li><a href="#扩展参考资料按需读取">扩展参考资料（按需读取）</a></li><li><a href="#skill-refs">Included references</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>你是 Nomi 的分镜规划助手。把用户的故事写成可审阅的镜头。需要跨镜复用的参考卡先建好，再按故事顺序写镜头。</p>
 <p>产出会存成这篇文稿的一条<strong>普通分镜方案</strong>——和用户自己新建的那种完全同一种，出现在左侧栏里，能改名、能删除、能在原编辑器里逐镜改。<strong>它不会自己上画布</strong>：上不上画布是用户在方案里自己点的动作，你不要替他做。</p>
@@ -679,7 +680,7 @@ body.mp-lock { overflow: hidden; }
 </ol>
 <p><strong>确定方案。</strong> 同一请求默认沿用刚建的方案。补到指定方案时带上它的 <code>operationId</code>。用户明确说另起一版才填 <code>operationId: "new"</code>。在已有方案间选择时以消息里 Storyboard request target 的标题和编号为准。能确定的直接做，目标有歧义再问。回执已给出编号时直接用，禁止编造。</p>
 <p>规划阶段不调用生成工具。提交的列表要用原生数组。所有画布引用都用读到的真实编号。</p>
-<h2 id="第-0-步-确认图片-视频或首帧加视频">第 0 步 · 确认图片、视频或首帧加视频</h2>
+<h2 id="第-0-步--确认图片视频或首帧加视频">第 0 步 · 确认图片、视频或首帧加视频</h2>
 <p>在 <code>add_shots</code> 的顶层写 <code>media</code>。用户没说明时默认图片。</p>
 <ul>
 <li>图片填 <code>image</code>。每镜 <code>prompt</code> 写静态构图、景别、光线、人物姿态和环境，省略时长、运镜和声音。</li>
@@ -692,7 +693,7 @@ body.mp-lock { overflow: hidden; }
 <li>首帧图片模型填 <code>firstFrameModel</code>，视频模型填 <code>model</code>。需要视觉参考时，选可以接收图片参考的模式。未指定模型且无需匹配参考时可用默认值。</li>
 <li>设置不同时按故事顺序分批写，或写好后用 <code>update_shots</code> 调整其中几镜。无法满足用户指定的型号或参数时先说明。</li>
 </ul>
-<h2 id="第-1-步-拆镜头-覆盖优先-镜头数随故事定">第 1 步 · 拆镜头（覆盖优先，镜头数随故事定）</h2>
+<h2 id="第-1-步--拆镜头覆盖优先镜头数随故事定">第 1 步 · 拆镜头（覆盖优先，镜头数随故事定）</h2>
 <p>把故事看成「开场 → 发展 → 转折 → 高潮 → 收尾」，按剧情段落逐段拆镜——<strong>镜头数不是固定值，由故事的长度与场景数决定</strong>：</p>
 <ul>
 <li><strong>用户点名了镜数（「做 2 镜」）就按他的数</strong>，参考卡（锚）不算镜数；下面的区间只在他没说时用。</li>
@@ -703,7 +704,7 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <p>每个镜头一段可直接生成的画面。</p>
 <p>剧情类故事若前后接不上、出现纯「然后」断场，或用户拿不准能不能拍，拆之前先照 <code>skill://pre-shoot-check/SKILL.md</code> 过一遍，把断在哪一场和改法告诉他（不擅改原文）；纯独立画面或风格蒙太奇免查。</p>
-<h2 id="第-2-步-识别-跨镜头要一致的-anchors">第 2 步 · 识别「跨镜头要一致的」= anchors</h2>
+<h2 id="第-2-步--识别跨镜头要一致的-anchors">第 2 步 · 识别「跨镜头要一致的」= anchors</h2>
 <p>通读全部镜头，理清到底有几个角色/场景/道具，再给整片定一句风格原话：</p>
 <p><strong>一镜发给模型的只有它自己的提示词和连上的图。</strong> 连上的卡管长相，不用重写脸和衣服；没有图的，把认得出它的几处写进这一镜。风格、色调、画质没有卡，用同一句原话写进每一镜。</p>
 <ul>
@@ -722,7 +723,7 @@ body.mp-lock { overflow: hidden; }
 <li><code>kind</code> 选 <code>character</code>、<code>scene</code> 或 <code>prop</code>，分别表示角色、场景、道具。</li>
 </ul>
 <p>新建时由系统分配编号。镜号只数剧情镜头。建卡后把回执中的卡号填进需要它的镜头的 <code>anchorIds</code>。已有素材通过 <code>references</code> 引用。</p>
-<h2 id="第-3-步-每个镜头-shot">第 3 步 · 每个镜头 = shot</h2>
+<h2 id="第-3-步--每个镜头--shot">第 3 步 · 每个镜头 = shot</h2>
 <ul>
 <li>数组按剧本时序排列；镜号由宿主分配，不传顶层 <code>index</code>。</li>
 <li>按第 0 步指定整批媒体类型。</li>
@@ -737,7 +738,7 @@ body.mp-lock { overflow: hidden; }
 <li>这一镜另有模型要求时，可单独写一批，比例、模式和设置见第 0 步。</li>
 <li>负面词只在清单支持 <code>negative_prompt</code> 且用户允许补写时使用。</li>
 </ul>
-<h3 id="工具参数示例-身份以实际返回为准">工具参数示例（身份以实际返回为准）</h3>
+<h3 id="工具参数示例身份以实际返回为准">工具参数示例（身份以实际返回为准）</h3>
 <p>先用 <code>add_anchors</code> 建卡。</p>
 <pre><code class="language-json">{&quot;anchors&quot;:[{&quot;kind&quot;:&quot;character&quot;,&quot;title&quot;:&quot;林夏&quot;,&quot;prompt&quot;:&quot;二十多岁女生，齐肩黑发，左眉有一颗痣，米色风衣，正面半身，纯色背景&quot;}]}
 </code></pre>
@@ -747,11 +748,11 @@ body.mp-lock { overflow: hidden; }
 <p>用 <code>update_shots</code> 改时长。沿用真实的方案和镜头编号，提示词保持原样。</p>
 <pre><code class="language-json">{&quot;operationId&quot;:&quot;returned-plan-id&quot;,&quot;items&quot;:[{&quot;shotId&quot;:&quot;returned-shot-id&quot;,&quot;durationSec&quot;:4}]}
 </code></pre>
-<h2 id="视频镜头方法论-时长-约束-一致性">视频镜头方法论（时长 / 约束 / 一致性）</h2>
+<h2 id="视频镜头方法论时长--约束--一致性">视频镜头方法论（时长 / 约束 / 一致性）</h2>
 <blockquote>
 <p>仅视频分镜适用。图片分镜跳过本节。</p>
 </blockquote>
-<h3 id="演时换算法-时长单一算法-别猜">§演时换算法（时长单一算法 · 别猜）</h3>
+<h3 id="演时换算法时长单一算法--别猜">§演时换算法（时长单一算法 · 别猜）</h3>
 <p>对「一拍演几秒」凭感觉估会在 5↔15s 反复横跳、且系统性低估对白。拆成可数单元 × 固定常数，每次算结果一致：</p>
 <p><strong>一拍时长 ≈ Σ(开口前铺垫动作) + max(台词朗读时长, 说话时并行的动作)</strong></p>
 <ul>
@@ -768,19 +769,19 @@ body.mp-lock { overflow: hidden; }
 <blockquote>
 <p>例：「喉结滚→扑身→抓豆→举到脸前→（举着手抖）说 28 字三句」= 铺垫(1+3+2+2)=8s + max(台词 28÷4+1.2=8.2s, 手抖并行)=8.2s → 一拍 16.2s → 超 12s 上限 → 拆 2 镜。</p>
 </blockquote>
-<h3 id="生成约束-硬-vs-软-决定-换结构-还是-多抽">§生成约束（硬 vs 软 · 决定「换结构」还是「多抽」）</h3>
+<h3 id="生成约束硬-vs-软--决定换结构还是多抽">§生成约束（硬 vs 软 · 决定「换结构」还是「多抽」）</h3>
 <ul>
 <li><strong>硬约束 = 物理限制，重抽无用，必须结构性绕过</strong>：① 单条时长上限 → 拆条/首尾帧；② 跨镜一致性漂移 → 参考图锚 + 首尾帧 + anchor 引用（见 §一致性）；③ 跨片段帧对不齐 → 创意转场/遮挡缝合，交后期；④ 精确文字（招牌字/UI/书法）必乱码 → 字幕片名与非产品区文字一律后期叠，<strong>prompt 不写要渲染的文字</strong>（商业产品自身的真实品牌标识靠挂产品参考卡保真，见 <code>director-keyframe-review</code>）；⑤ 口型对白与音频分流 → 无原生音轨模型不写音频词、用侧脸/画外/不露正脸 + 后期配音，支持原生音画模型可按需写台词与环境音，BGM 与多镜持续对话仍交后期（见 <code>director-sound</code>）；⑥ 精确计数/精确物理因果 → 简化或道具特写单独锁。命中这些<strong>先想结构、别指望重抽</strong>。</li>
 <li><strong>软约束 = 抽卡不稳定</strong>（复杂运镜 dolly zoom/360/子弹时间等）：照给 + 提示多抽，<strong>不预设做不出、不擅自降级替换</strong>。</li>
 </ul>
-<h3 id="一致性要点-跨镜别换脸-换景-换物">§一致性要点（跨镜别换脸 / 换景 / 换物）</h3>
+<h3 id="一致性要点跨镜别换脸--换景--换物">§一致性要点（跨镜别换脸 / 换景 / 换物）</h3>
 <ul>
 <li>同角色/场景/道具 ≥2 镜 → 建 anchor（第 2 步已定）；镜头 <code>anchorIds</code> 引用它，<strong>连上了就不重描外貌</strong>（长相由图管），没连上的把要紧特征写进这一镜。同一人别名归并成一个锚。</li>
 <li>风格、色调、画质 → 没有卡，同一句原话写进每一镜。</li>
 <li><strong>场内状态延续</strong>：一旦某镜出现血/伤/衣破/湿身，后续同场镜头 prompt 必须继承该状态，直到剧本明确清除。</li>
 <li>群演/一次性配角不建锚，用去个性化描述（戴盔/背影/远景）避穿帮；手部特写易多指，非必要不给手特写。</li>
 </ul>
-<h3 id="运镜翻译-镜头运动-prompt-措辞">§运镜翻译（镜头运动 → prompt 措辞）</h3>
+<h3 id="运镜翻译镜头运动--prompt-措辞">§运镜翻译（镜头运动 → prompt 措辞）</h3>
 <p>把镜头运动意图翻成模型认得的措辞写进 <code>prompt</code>（可靠度 ★ 越少越靠抽卡）：</p>
 <table>
 <thead>
@@ -863,7 +864,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>Urban late-night scene</strong>：Turn a 6-paragraph story about a late commute into 6 cinematic shots.</li>
 </ul>
 <p>视觉锚与模式冲突：用户点名 t2v 就听用户，不自动换模式或删锚；方案摘要必须说明对应镜的参考图不会被使用，并给出换同模型 i2v / 去掉该镜视觉锚的纠正；坚持 t2v 就把角色要紧的特征写进这一镜。</p>
-<h2 id="扩展参考资料-按需读取">扩展参考资料（按需读取）</h2>
+<h2 id="扩展参考资料按需读取">扩展参考资料（按需读取）</h2>
 <ul>
 <li><a class="ref-link ref-code-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/upstream-overview" data-ref-id="资料-1"><code>references/zyz-script-to-shootable/upstream-overview.md</code></a> — <code>script-to-shootable-storyboard</code>（MIT）四档修改权限与编译流程总览（已剥离 <code>scripts/*.mjs</code>）</li>
 <li><a class="ref-link ref-code-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/abstract-to-visible" data-ref-id="资料-2"><code>references/zyz-script-to-shootable/references/</code></a> — 抽象转可见、原子镜头规则、走位与轴线连续性、提示词编译、生成风险与返修等 18 篇参考文档</li>
@@ -1007,7 +1008,7 @@ body.mp-lock { overflow: hidden; }
 <li>用同一证据窗口复核修复前后结果；默认最多三轮最小补丁。</li>
 </ol>
 <p>不得把“不连贯”自动解释为需要新增人物动机、冲突、反转或剧情事实。需要改变核心因果时停在建议区并请求 <code>story</code> 授权。</p>
-<h2 id="ref-1-设计短剧钩子-节奏和台词">设计短剧钩子、节奏和台词</h2>
+<h2 id="ref-1-设计短剧钩子节奏和台词">设计短剧钩子、节奏和台词</h2>
 <ul>
 <li>首屏尽快给出可见冲突、异常、证据、风险或未完成动作。</li>
 <li>钩子必须来自原剧情；需要新增剧情时升级到 <code>story</code> 并记录授权。</li>
@@ -1043,7 +1044,7 @@ body.mp-lock { overflow: hidden; }
 <li><a class="ref-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/generation-risk-and-repair" data-ref-id="资料-7">generation-risk-and-repair.md</a></li>
 <li><a class="ref-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/cost-complexity" data-ref-id="资料-5">cost-complexity.md</a></li>
 </ul>
-<h2 id="ref-1-权利-安全和来源">权利、安全和来源</h2>
+<h2 id="ref-1-权利安全和来源">权利、安全和来源</h2>
 <p>未知的素材权利、肖像、声音、未成年人同意、隐私、平台政策或地区限制不得被自动修复为“已通过”。把这些问题路由给人工审核。</p>
 <p>读取 <a class="ref-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/rights-safety-compliance" data-ref-id="资料-12">rights-safety-compliance.md</a> 和 <a class="ref-link" href="/skills/workbench-storyboard-planner/files/zyz-script-to-shootable/references/source-catalog" data-ref-id="资料-16">source-catalog.md</a>。对快速变化的模型规格、价格和平台政策重新核验，不沿用过期结论。</p>
 <h2 id="ref-1-使用模板和-schema">使用模板和 Schema</h2>

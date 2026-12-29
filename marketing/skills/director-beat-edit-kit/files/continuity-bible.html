@@ -154,7 +154,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <p>This section owns the identity string for the whole skill. Every other file links here rather than restating the budget or the rules, so if you meet a second word count anywhere, this one wins.</p>
 <p>The identity string is one noun phrase, 30–50 words, that fully re-specifies a character to a model that has no memory. It is <strong>pasted verbatim</strong> into every keyframe prompt and every video prompt for that character. It is never paraphrased, never shortened for a close-up, never &quot;improved&quot; between shots. Write it once, at pipeline step 5, store it in the character record below, and from then on copy it — do not retype it, because retyping is how paraphrase gets in.</p>
 <p>Divide the two drifts. <em>Inside</em> a clip, identity is lost mainly to length and head rotation — see F1 in <a class="ref-link" href="/skills/director-beat-edit-kit/files/failure-modes" data-ref-id="资料-6">failure-modes.md</a>. <em>Between</em> clips, it is lost mainly to paraphrase, because each rewording moves the model to a different point in identity space. The identity string is the fix for the second kind, and it is the one you control completely.</p>
-<h3 id="why-the-budget-is-30-50-words">Why the budget is 30–50 words</h3>
+<h3 id="why-the-budget-is-3050-words">Why the budget is 30–50 words</h3>
 <p>Both bounds are load-bearing, and for different reasons.</p>
 <ul>
 <li><strong>Under 30 words it stops being reproducible.</strong> Fewer than three independent face-structure facts plus one checkable landmark leaves enough slack for the same words to resolve to a different person on every generation, and leaves you nothing to audit the return against. A short string is not a safer string; it is an underspecified one.</li>
@@ -533,7 +533,7 @@ RAIN_SC02_SH04_log.md                 every prompt sent for this shot, in order
 </tr>
 </tbody></table>
 <p>The last row is the one people forget to write. A scene&#39;s exit state is the next scene&#39;s entry state, and <code>soaked-through</code> — the fourth band on MEI&#39;s track — is not reached in SC02 at all. Do not let SC03 open there just because it feels like the end of the story.</p>
-<h2 id="worked-example-rain-sc02-the-bus-shelter-handoff">Worked example: RAIN / SC02, the bus shelter handoff</h2>
+<h2 id="worked-example-rain--sc02-the-bus-shelter-handoff">Worked example: RAIN / SC02, the bus shelter handoff</h2>
 <p>Two characters, one location, three progressions running at once: rain light → heavy, MEI clean → soaked-front, parcel from MEI&#39;s right hand to LU&#39;s left. This is the scene the rest of the skill scores and budgets against — <a class="ref-link" href="/skills/director-beat-edit-kit/files/production-workflow" data-ref-id="资料-11">production-workflow.md</a> uses these same six shots.</p>
 <pre><code class="language-yaml">project: RAIN
 scene: SC02

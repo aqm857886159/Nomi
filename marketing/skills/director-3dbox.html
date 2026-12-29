@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,7 +663,7 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#工作流">工作流</a></li><li><a href="#计划怎么写">计划怎么写</a></li><li><a href="#三份范例-场景都不取自评测题库">三份范例（场景都不取自评测题库）</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#工作流">工作流</a></li><li><a href="#计划怎么写">计划怎么写</a></li><li><a href="#三份范例场景都不取自评测题库">三份范例（场景都不取自评测题库）</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>用户想先看「这场戏怎么站、怎么拍」再出片时用：他描述一场戏、一组镜头，或者对已有预演说「加一个路人」「第二镜改成特写、运镜改慢」。
 计划只写意图（谁在哪、做什么、每一镜怎么框怎么动），坐标和机位都由 Nomi 的编译器算，再由测量模块把每一镜实测出来。
@@ -710,7 +711,7 @@ body.mp-lock { overflow: hidden; }
 <li>每一镜只要一个主要运镜；用户没要求运动就用 <code>static</code> 固定机位，不要为了「有动感」加运镜。</li>
 <li>预演最长 10 秒；一场戏更长时，拆成两段预演分别挂到两个镜头上。</li>
 </ul>
-<h2 id="三份范例-场景都不取自评测题库">三份范例（场景都不取自评测题库）</h2>
+<h2 id="三份范例场景都不取自评测题库">三份范例（场景都不取自评测题库）</h2>
 <p><strong>图书馆还书</strong>：「图书管理员把书递给学生，正反打，最后慢慢推近学生。」
 场景选 room，标签写「图书馆」；两个角色 librarian、student，学生站在管理员面前；三镜——0–3 秒全景固定交代两人，3–6 秒 <code>over_shoulder:student</code> 拍管理员中景，6–9 秒 <code>over_shoulder:librarian</code> 拍学生、慢速推近。</p>
 <p><strong>洗车店</strong>：「工人绕着一辆车擦车窗，镜头低机位跟着他横移。」

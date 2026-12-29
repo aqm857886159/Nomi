@@ -277,10 +277,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -640,14 +641,14 @@ and keep the output at the same aspect ratio as the source image.</pre>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="what-s-new">What’s new</h2>
+          <h2 id="whats-new">What’s new</h2>
 <ul>
 <li><strong>Fast and open</strong>: 4-step distilled inference gets you sub-second generation, and it runs on a consumer GPU (the 9B build needs roughly 13GB VRAM and up).</li>
 <li><strong>One model for generation and editing</strong>: no need to switch models for editing — the same architecture handles text-to-image, image editing and multi-reference input.</li>
 <li><strong>Small model, big-model results</strong>: Black Forest Labs says the 9B variant matches or exceeds models five times its size on text-to-image, single-reference editing and multi-reference generation, in under half a second.</li>
 <li><strong>Positioned as the &quot;spiritual successor&quot; to FLUX.1 [schnell]</strong>: built for speed, editing and local deployment rather than chasing the highest possible quality ceiling.</li>
 </ul>
-<h2 id="what-it-s-good-for">What it’s good for</h2>
+<h2 id="what-its-good-for">What it’s good for</h2>
 <ul>
 <li>Low-latency, interactive generation and editing — think real-time previews inside a design tool.</li>
 <li>Local deployment for developers who don&#39;t want to depend on a cloud API.</li>

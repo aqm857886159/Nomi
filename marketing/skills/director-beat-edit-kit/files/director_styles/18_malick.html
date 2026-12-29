@@ -47,7 +47,7 @@ a{color:var(--accent);text-underline-offset:3px}
     <h1>泰伦斯·马力克导演风格 Skill</h1>
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-32" data-ref-lang="zh-CN" data-ref-title="泰伦斯·马力克导演风格 Skill"><p>Load this file when 用户点名「马力克 / Malick 风格」，或当场景需要自然光抒情、无情节的联想剪辑、人物在风景中行走而不是在场景中办事。</p>
-<h2 id="一句话镜头-lens-in-one-line">一句话镜头 / Lens in one line</h2>
+<h2 id="一句话镜头--lens-in-one-line">一句话镜头 / Lens in one line</h2>
 <p>镜头贴着一只手，太阳在她背后压着地平线，摄影机以步速漂移，不停。</p>
 <p>Lens close to a hand, the sun on the horizon behind her, camera drifting at walking pace.</p>
 <h2 id="适用场景">适用场景</h2>
@@ -58,7 +58,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>素材式拍法：先拍大量碎片，在剪辑台上找出顺序——适合没有完整剧本的项目。</li>
 <li>不适用：需要严密因果的类型片、对白驱动的戏、必须在室内荧光灯下完成的题材（改用 <a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/12_fincher" data-ref-id="资料-26">12 芬奇</a> 或 <a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/20_coen_brothers" data-ref-id="资料-34">20 科恩兄弟</a>）。</li>
 </ul>
-<h2 id="反例-这不是什么-what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
+<h2 id="反例这不是什么--what-this-lens-is-not">反例：这不是什么 / What this lens is NOT</h2>
 <ul>
 <li>不是塔可夫斯基（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/08_tarkovsky" data-ref-id="资料-22">08</a>）：同样是自然与精神性。塔式机位钉死不动，让水和火在画面里运动，单镜 30–90 秒；这里正好相反——摄影机以步速持续漂移，环境是安静的，ASL 只有 2–5 秒。塔可夫斯基雕刻时间，这里切碎时间再重新黏起来。</li>
 <li>不是毕赣（<a class="ref-link" href="/skills/director-beat-edit-kit/files/director_styles/14_bi_gan" data-ref-id="资料-28">14</a>）：同样是漂移加诗性旁白。毕赣是一个不断线的长镜穿过夜里的建成空间，湿的霓虹；这里是几百个白天户外的、不可复现的短碎片，靠联想而不是靠空间连续性拼接。</li>
@@ -116,7 +116,7 @@ a{color:var(--accent);text-underline-offset:3px}
 <li>人物很少静止面对彼此。他们并肩走、绕圈、一个人先走一个人跟上；对峙用背影和距离表达。</li>
 <li>允许演员即兴、走出预定路线、做导演没安排的动作；摄影机的任务是跟上，不是纠正。</li>
 </ul>
-<h2 id="风格参数-style-parameters">风格参数 / Style parameters</h2>
+<h2 id="风格参数--style-parameters">风格参数 / Style parameters</h2>
 <pre><code class="language-yaml">style_id: malick
 lens_kit_mm: [14, 21, 28, 35]   # 广角必须配贴近：拍手 30-50cm，拍脸 60-90cm；前景巨大而地平线在后
 camera:
@@ -166,7 +166,7 @@ negative_prompt_adds: [&quot;locked tripod&quot;, &quot;symmetrical composition&
 <li>写 4–6 句耳语旁白，每句 8–15 字，不描述画面，不解释情节。</li>
 <li>剪辑时强制在动作中途切走至少三次，并确认没有一个切点落在音乐重拍上。</li>
 </ol>
-<h2 id="提示词模板-prompt-templates">提示词模板 / Prompt templates</h2>
+<h2 id="提示词模板--prompt-templates">提示词模板 / Prompt templates</h2>
 <p>镜头设计简报（中文，用于 Step 5 导演本与 Step 7 分镜）：</p>
 <pre><code class="language-text">风格锁定：马力克式自然光抒情。
 片段清单（可任意排序）：&lt;6-10 条，每条：谁 / 在哪 / 一个手势&gt;。
@@ -188,7 +188,7 @@ negative_prompt_adds: [&quot;locked tripod&quot;, &quot;symmetrical composition&
 <p>Keyframe / still prompt（英文，用于 Step 8，接图像模型）：</p>
 <pre><code class="language-text">21mm-equivalent frame taken from about 40 centimetres away, camera low and tilted slightly up, deliberately off-centre and asymmetric. Foreground: &lt;a hand / an object held loosely&gt;, very large in frame, slightly soft at the edge. Behind it the horizon and open sky fill the upper half. The sun sits three to ten degrees above the horizon directly behind the subject, flaring across the lens and washing the contrast down; the face and hand are lit only by sky and ground bounce, ratio 2.5:1, lifted blacks, low contrast, natural film response. Palette grass green, wheat gold, sky blue-white, skin, with a low amber note from the sun and deep blue in the shadows. Mid saturation. Nothing is composed symmetrically, nothing is centred, the subject is caught mid-gesture rather than posed. 2.39:1. No text, no watermark, no studio lighting, no hard shadows, no orange filter grade, no drone perspective.
 </code></pre>
-<h2 id="落地示例-worked-example">落地示例 / Worked example</h2>
+<h2 id="落地示例--worked-example">落地示例 / Worked example</h2>
 <p>控制场景：一个人站在一扇关着的公寓门前，手里拿着打算送出去的东西，犹豫，最后没敲门就走了。</p>
 <p>用这个镜头，这场戏不会被当成一场戏。它会被拆成 7 个碎片，其中只有 2 个真的在门前，其余在楼梯、在窗边、在楼外的草地上。走廊必须找到有西晒的那一段——日落前 25 分钟，太阳从走廊尽头的窗直射进来，正好在他背后。</p>
 <p>节拍（拍摄顺序不等于剪辑顺序）：手里的东西被光穿透 → 他的背影走近门 → 镜头离开他去看窗上的浮尘 → 手抬起，指尖进入那道光 → 手落下（中途切走）→ 东西被放在门槛上，光刚好扫过它 → 他已经在楼外的草里走，风把草压向他。</p>

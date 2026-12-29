@@ -278,10 +278,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
-@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .skill-main { min-width: 0; }
 .skill-main .attribution { margin-top: 36px; }
-.toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
 .toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
 .toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
@@ -662,13 +663,13 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-三条铁律">一、三条铁律</a></li><li><a href="#二-间接对白理论">二、间接对白理论</a></li><li><a href="#三-节拍-beat-理论">三、节拍（Beat）理论</a></li><li><a href="#四-省略美学">四、省略美学</a></li><li><a href="#五-沉默设计-mamet-pinter">五、沉默设计（Mamet + Pinter）</a></li><li><a href="#六-角色语言档案">六、角色语言档案</a></li><li><a href="#七-对白病症诊断">七、对白病症诊断</a></li><li><a href="#在-nomi-创作区怎么用">在 Nomi 创作区怎么用</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一三条铁律">一、三条铁律</a></li><li><a href="#二间接对白理论">二、间接对白理论</a></li><li><a href="#三节拍beat理论">三、节拍（Beat）理论</a></li><li><a href="#四省略美学">四、省略美学</a></li><li><a href="#五沉默设计mamet--pinter">五、沉默设计（Mamet + Pinter）</a></li><li><a href="#六角色语言档案">六、角色语言档案</a></li><li><a href="#七对白病症诊断">七、对白病症诊断</a></li><li><a href="#在-nomi-创作区怎么用">在 Nomi 创作区怎么用</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>Nomi 创作区写剧本、写对白时用这套方法论。以 David Mamet（《拜金一族》《摇尾狗》）为核心蓝本，结合潜台词体系与信息克制原则。</p>
 <p><strong>核心理念：</strong> 对白不是表达，是<strong>行动</strong>。角色说每句话都是为了<strong>得到什么</strong>——请求、威胁、拒绝、引诱、逃避。如果一句台词不是一个动作，删掉它。</p>
 <hr>
-<h2 id="一-三条铁律">一、三条铁律</h2>
-<h3 id="铁律1-台词即动作">铁律1：台词即动作</h3>
+<h2 id="一三条铁律">一、三条铁律</h2>
+<h3 id="铁律1台词即动作">铁律1：台词即动作</h3>
 <p>每句台词必须是角色为达成目标而采取的一个<strong>动作</strong>：</p>
 <table>
 <thead>
@@ -715,18 +716,18 @@ body.mp-lock { overflow: hidden; }
 <li>建立信息不对称——说一半留一半</li>
 </ol>
 <p>一项都不占，删掉它。</p>
-<h3 id="铁律2-删掉所有-quot-漂亮-quot-的台词">铁律2：删掉所有&quot;漂亮&quot;的台词</h3>
+<h3 id="铁律2删掉所有漂亮的台词">铁律2：删掉所有&quot;漂亮&quot;的台词</h3>
 <p>如果一句台词让你觉得&quot;写得真好&quot;，它很可能是在炫技。角色不会说漂亮话——他们只想达到目的。</p>
 <pre><code>❌ &quot;在这条路的尽头，或许我们能找到属于自己的答案。&quot;
 ✅ &quot;还有十二跳。&quot;
 </code></pre>
-<h3 id="铁律3-不写情绪词">铁律3：不写情绪词</h3>
+<h3 id="铁律3不写情绪词">铁律3：不写情绪词</h3>
 <p>不写&quot;他愤怒地说&quot;。只写他说了什么、做了什么。读者自己判断。</p>
 <pre><code>❌ 林冬冷冷地说：&quot;你走吧。&quot;
 ✅ 林冬看着扫描仪。&quot;你走吧。&quot; 她没有抬头。
 </code></pre>
 <hr>
-<h2 id="二-间接对白理论">二、间接对白理论</h2>
+<h2 id="二间接对白理论">二、间接对白理论</h2>
 <p><strong>核心技术：</strong> 角色越想要一样东西，越不会直接提到它。</p>
 <h3 id="间接对白三层">间接对白三层</h3>
 <table>
@@ -758,7 +759,7 @@ body.mp-lock { overflow: hidden; }
 策略层：老陈在用沉默施压，林冬在用数据反驳
 欲望层：老陈想知道林冬是否信任他；林冬想证明自己不需要任何人
 </code></pre>
-<h3 id="潜台词设计三步法-动手顺序">潜台词设计三步法（动手顺序）</h3>
+<h3 id="潜台词设计三步法动手顺序">潜台词设计三步法（动手顺序）</h3>
 <p>三层是结构，下面是动手时的顺序：</p>
 <ol>
 <li>先定<strong>欲望层</strong>——角色真正想说、却说不出口的那句话。</li>
@@ -772,7 +773,7 @@ body.mp-lock { overflow: hidden; }
 <li>❌ 角色承认自己的真实感受：&quot;说实话，我害怕。&quot;</li>
 </ul>
 <hr>
-<h2 id="三-节拍-beat-理论">三、节拍（Beat）理论</h2>
+<h2 id="三节拍beat理论">三、节拍（Beat）理论</h2>
 <p>对白不是句子的堆叠，而是因果相扣的<strong>节拍</strong>序列——每场接住前因，每拍逼出下一拍的策略变化、选择或转折，不写原地打转的「然后」闲聊。</p>
 <h3 id="节拍的定义">节拍的定义</h3>
 <p>一个节拍 = 一次&quot;想要 → 尝试 → 受阻&quot;的微型单元。</p>
@@ -793,7 +794,7 @@ body.mp-lock { overflow: hidden; }
 <pre><code>礼貌请求 → 诱惑 → 施压 → 威胁 → 沉默（最强策略）
 </code></pre>
 <hr>
-<h2 id="四-省略美学">四、省略美学</h2>
+<h2 id="四省略美学">四、省略美学</h2>
 <p>Mamet 的台词以极简著称。</p>
 <h3 id="权力编码">权力编码</h3>
 <ul>
@@ -841,7 +842,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <hr>
-<h2 id="五-沉默设计-mamet-pinter">五、沉默设计（Mamet + Pinter）</h2>
+<h2 id="五沉默设计mamet--pinter">五、沉默设计（Mamet + Pinter）</h2>
 <h3 id="三种停顿">三种停顿</h3>
 <table>
 <thead>
@@ -879,7 +880,7 @@ body.mp-lock { overflow: hidden; }
 <li>冲突结束后：留一段纯环境的静默</li>
 </ul>
 <hr>
-<h2 id="六-角色语言档案">六、角色语言档案</h2>
+<h2 id="六角色语言档案">六、角色语言档案</h2>
 <p>给每个主要角色建一份语言档案，让不同角色开口就能被认出来。</p>
 <h3 id="语言档案模板">语言档案模板</h3>
 <pre><code>{角色名} 语言档案
@@ -899,7 +900,7 @@ body.mp-lock { overflow: hidden; }
 【情绪表达层】压力下的变化模式
 </code></pre>
 <hr>
-<h2 id="七-对白病症诊断">七、对白病症诊断</h2>
+<h2 id="七对白病症诊断">七、对白病症诊断</h2>
 <p>写完对白，逐句过这张表；命中就按 Mamet 修复法改。</p>
 <table>
 <thead>

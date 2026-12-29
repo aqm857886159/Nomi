@@ -48,26 +48,26 @@ a{color:var(--accent);text-underline-offset:3px}
   </header>
   <article class="prose ref-doc-body" data-ref-id="资料-115" data-ref-lang="zh-CN" data-ref-title="闭源视频模型适配层规范 (Seedance 2.6 / 2.5 / 2.0)"><p>本规范详细定义了闭源主流云端视频模型（<strong>Seedance 2.6 45s 新旗舰</strong>、<strong>Seedance 2.5 30s 稳态主力</strong>、Seedance 2.0 15s）的提示词语法、参考图绑定、时长规则与平台特性适配契约。<strong>A 锁在 Seedance 2.6 / 2.5 / 2.0 之间强制三选一。</strong></p>
 <hr>
-<h2 id="〇-任务前置强制锁定-a-模型版本-b-画幅-最高优先级-与-skill-md-〇节联动">〇、 任务前置强制锁定：A·模型版本 / B·画幅（最高优先级 · 与 SKILL.md 〇节联动）</h2>
+<h2 id="〇-任务前置强制锁定a模型版本--b画幅最高优先级--与-skillmd-〇节联动">〇、 任务前置强制锁定：A·模型版本 / B·画幅（最高优先级 · 与 SKILL.md 〇节联动）</h2>
 <blockquote>
 <p><strong>每个任务动笔前必须完成 A（Seedance 2.6 / 2.5 / 2.0 强制二选一）与 B（画幅三选一）等必选创作锁。任一项用户未指定 = 任务不开始，禁止默认跳过。</strong> ℹ️ <strong>原 C·交付形态前置锁已于 V9.0.0 取消</strong>——全流程默认输出标准 <code>.md</code> 主档直进迷你工作台，工作台内置一键导出 <code>.md</code> 文档与带图离线看板 <code>.html</code>。</p>
 </blockquote>
-<h3 id="a-模型版本强制三选一">A · 模型版本强制三选一</h3>
+<h3 id="a--模型版本强制三选一">A · 模型版本强制三选一</h3>
 <ul>
 <li><strong>三选项并列：Seedance 2.6（45s·可改稿/续写）/ Seedance 2.5（30s·稳态主力）/ Seedance 2.0（15s）</strong>，选中即执行下方对应契约。</li>
 <li>用户未指定模型版本 = 任务不开始，禁止默认跳版本；锁定后按下方对照表分语法执行。</li>
 </ul>
-<h3 id="b-画幅强制三选一">B · 画幅强制三选一</h3>
+<h3 id="b--画幅强制三选一">B · 画幅强制三选一</h3>
 <ul>
 <li>用户必须明确选择：<strong>16:9 横屏 / 9:16 竖屏 / 21:9 宽幕</strong>（官方另支持 1:1，仅明确指定时采用）；未指定 = 停下询问，禁止默认 9:16；</li>
 <li>每条提示词 / 每个时间轴分镜 / 每个 API 载荷的 <code>aspect_ratio</code> 都回填锁定值；画幅构图细则路由见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>aspect-ratio-adaptation.md</code></a>（★权威）。</li>
 </ul>
-<h3 id="交付默认规约-已取消-c-交付形态前置锁-统一走迷你工作台按需导出">交付默认规约（已取消 C 交付形态前置锁 · 统一走迷你工作台按需导出）</h3>
+<h3 id="交付默认规约已取消-c-交付形态前置锁--统一走迷你工作台按需导出">交付默认规约（已取消 C 交付形态前置锁 · 统一走迷你工作台按需导出）</h3>
 <ul>
 <li>全流程默认产出标准项目 <code>.md</code> 主档，直接拖入迷你工作台即可生图、预演、导剪映，并在工作台内一键导出完整 <code>.md</code> 文档或带图离线看板 <code>.html</code>。</li>
 <li>依赖关系：md 是唯一真相、看板由 md 编译生成，<strong>看板离不开 md，不存在&quot;跳过 md 直接写看板&quot;</strong>；C 只决定交付哪份文件，几乎不影响出稿速度——与 A、B 同一句话问清，<strong>必须等到答复</strong>；⛔ <strong>禁止「未答不追问、直接按 ③ 执行」</strong>（用户裁定：写了默认值也不行，必须给选项让用户勾）。</li>
 </ul>
-<h3 id="1-2-6-vs-2-5-vs-2-0-投喂法则对照表">1. 2.6 vs 2.5 vs 2.0 投喂法则对照表</h3>
+<h3 id="1-26-vs-25-vs-20-投喂法则对照表">1. 2.6 vs 2.5 vs 2.0 投喂法则对照表</h3>
 <blockquote>
 <p>⛳ <strong>【唯一权威声明 · 立】</strong> 本文件（尤其下表与 §5）是**「单段时长 / 组数预算 / 镜行时间码格式」的唯一权威**。
 <strong>全包任何其他文件不得再自行写死时长数字</strong>（如&quot;每组 ≤15s&quot;&quot;严格 4~15 秒&quot;&quot;每镜 10 秒&quot;），一律改为指向本文件：</p>
@@ -148,11 +148,11 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <hr>
-<h2 id="〇-五-seedance-2-6-专属适配与镜头表现力优化-45s-旗舰档">〇·五、 Seedance 2.6 专属适配与镜头表现力优化（45s 旗舰档）</h2>
+<h2 id="〇五-seedance-26-专属适配与镜头表现力优化45s-旗舰档">〇·五、 Seedance 2.6 专属适配与镜头表现力优化（45s 旗舰档）</h2>
 <blockquote>
 <p>📌 <strong>版本定位与入口校准</strong>：Seedance 2.6 在 2.5（30s）底座上进一步抬高了<strong>长时序连贯上限（最高 45s、全模态参考 70 项含 50 图）</strong>、<strong>高动态动作力量感与复杂运镜稳态</strong>，并新增<strong>已有视频局部改稿与双向续写</strong>。若部分入口/API 尚未全量放开 45s，本规范 30s~45s 弹性兼容，按实际入口上限收口为 5 秒倍数即可。</p>
 </blockquote>
-<h3 id="1-2-6-相比-2-5-的五大镜头表现力红利-写分镜-投喂词时优先用足">1. 2.6 相比 2.5 的五大镜头表现力红利（写分镜/投喂词时优先用足）</h3>
+<h3 id="1-26-相比-25-的五大镜头表现力红利写分镜投喂词时优先用足">1. 2.6 相比 2.5 的五大镜头表现力红利（写分镜/投喂词时优先用足）</h3>
 <table>
 <thead>
 <tr>
@@ -187,13 +187,13 @@ a{color:var(--accent);text-underline-offset:3px}
 <td>① <strong>局部改稿</strong>：保留原片其余画面，只写变更点——<code>保留 @视频1 其余画面与构图不变，仅将第 X 秒起人物表情改为… / 将手中道具替换为…</code>；② <strong>向后/向前续写</strong>：明确写「将 <code>@视频1</code> 向后延长 Ns（或向前延长 Ns）」，<strong>生成时长选择新增部分的时长</strong>（如延长 10s 就选 10s）</td>
 </tr>
 </tbody></table>
-<h3 id="2-2-6-镜内时间点精准锚定写法">2. 2.6 镜内时间点精准锚定写法</h3>
+<h3 id="2-26-镜内时间点精准锚定写法">2. 2.6 镜内时间点精准锚定写法</h3>
 <ul>
 <li>2.6 对时间节点的指令遵循更准，关键道具亮相、停顿或视线转向可在镜行内精确点秒（例如：<code>第 3 秒金表滑停在光圈中央，第 4 秒镜头推至表背刻字并稳停 1 秒</code>），配合 45s 预算把「起势 → 触发 → 反应 → 钩子」压实在一气呵成的单段内。</li>
 </ul>
 <hr>
-<h2 id="一-seedance-2-5-专属适配与核心特性">一、 Seedance 2.5 专属适配与核心特性</h2>
-<h3 id="1-seedance-2-5-升级特性-按火山方舟官方文档校准">1. Seedance 2.5 升级特性（按火山方舟官方文档校准）</h3>
+<h2 id="一-seedance-25-专属适配与核心特性">一、 Seedance 2.5 专属适配与核心特性</h2>
+<h3 id="1-seedance-25-升级特性按火山方舟官方文档校准">1. Seedance 2.5 升级特性（按火山方舟官方文档校准）</h3>
 <ul>
 <li><strong>长叙事与时长</strong>：单次生成时长提升至 <strong>30 秒</strong>（API <code>duration=4~30</code>），支持<strong>多轮延长</strong>；⚠️ <strong>本包 2.5 分段粒度默认 25~30s（吃满上限，减少段数与段缝）</strong>——文戏/连续剧情优先用到 25<del>30s，**不要拆成 16</del>20s 的碎段**（既吃不到长镜头红利、又比 15s 更碎）；单段超 15s 时<strong>必须用官方 <code>[起-止秒]</code> 时间戳分段且一镜连贯运镜过渡</strong>（见 §5）；确有必要短切（打戏快节奏/单段信息量小）时才下探，下限 12s（见 §5 铁律）；</li>
 <li><strong>全模态参考</strong>：单次参考素材上限 <strong>50 个</strong>（30 图 + 10 视频 + 10 音频），支持<strong>纯音频参考生视频</strong>（无需图/视频）；每份素材必须标注用途（锁定外貌/动作/音色/运镜），禁只丢图不说明；</li>
@@ -207,7 +207,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </blockquote>
 </li>
 </ul>
-<h3 id="1-5-参考模式二选一-仅锁定-2-5-后必答-新增">1.5 参考模式二选一（<strong>仅锁定 2.5 后必答</strong> · 新增）</h3>
+<h3 id="15-参考模式二选一仅锁定-25-后必答--新增">1.5 参考模式二选一（<strong>仅锁定 2.5 后必答</strong> · 新增）</h3>
 <blockquote>
 <p>⚠️ <strong>仅 2.5</strong>。<strong>Seedance 2.0 无首尾帧</strong>（禁止投喂 <code>first_frame</code>/<code>last_frame</code>），只有模式①（单参考图绑定）。</p>
 </blockquote>
@@ -247,7 +247,7 @@ a{color:var(--accent);text-underline-offset:3px}
 </tr>
 </tbody></table>
 <p>选②时 P4 投喂词仍为七段式，【画幅风格】行尾追加 <code>mode=first_last_frame</code> 声明；【核心人物】改为「首帧＝…起手态，尾帧＝…收势态」的画面描述。用户明确说&quot;不用首尾帧&quot;即完全走①，流程中不得再出现首尾帧相关写法。</p>
-<h3 id="2-seedance-2-5-三层解耦提示词投喂范式">2. Seedance 2.5 三层解耦提示词投喂范式</h3>
+<h3 id="2-seedance-25-三层解耦提示词投喂范式">2. Seedance 2.5 三层解耦提示词投喂范式</h3>
 <pre><code class="language-text">[主体与动力链层]
 [CHR-角色名-战损态] 施展 [招式名]，左足蹬地拧腰，脊椎如大弓崩弹，右拳裹挟青金气旋硬撞对手面门，接触瞬间产生 0.1s 顿挫阻尼，受击者面部肌肉波浪状形变并向后震飞。
 
@@ -260,11 +260,11 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <blockquote>
 <p>📐 画幅锁定与横/竖屏构图写法 → <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/aspect-ratio-adaptation" data-ref-id="资料-89"><code>aspect-ratio-adaptation.md</code></a>（★权威）</p>
 </blockquote>
-<h3 id="3-逐实体参考图锁定公式-多参考图场景">3. 逐实体参考图锁定公式（多参考图场景）</h3>
+<h3 id="3-逐实体参考图锁定公式多参考图场景">3. 逐实体参考图锁定公式（多参考图场景）</h3>
 <ul>
 <li>多参考图（角色+服装+场景混投）时，必须<strong>逐实体</strong>写绑定关系，公式=「严格保持 X，只改变 Y」；</li>
 </ul>
-<h3 id="4-首帧约束-防参考图污染首帧-仅-seedance-2-5-首尾帧模式②适用">4. 首帧约束（防参考图污染首帧 · <strong>仅 Seedance 2.5 首尾帧模式②适用</strong>）</h3>
+<h3 id="4-首帧约束防参考图污染首帧--仅-seedance-25-首尾帧模式②适用">4. 首帧约束（防参考图污染首帧 · <strong>仅 Seedance 2.5 首尾帧模式②适用</strong>）</h3>
 <blockquote>
 <p>⚠️ <strong>版本限定</strong>：本节只服务 <strong>2.5 参考模式②（首尾帧模式）</strong>。<strong>Seedance 2.0 无首尾帧</strong>（参考图仅锁定形象），本节不适用 2.0；2.0 一律走单参考图绑定。</p>
 </blockquote>
@@ -272,14 +272,14 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <li><strong>严禁直接把参考图当作首帧</strong>投喂生成——参考图仅用于形象锁定，直接作首帧会导致动作僵死、构图复刻；</li>
 <li>需要精确首帧控制时，首帧必须<strong>另绘全身近景图</strong>（按分镜起手动作单独出图），再与尾帧组成首尾帧对。</li>
 </ul>
-<h3 id="5-官方原生提示词语法-官方文档摘录校准">5. 官方原生提示词语法（官方文档摘录校准）</h3>
+<h3 id="5-官方原生提示词语法官方文档摘录校准">5. 官方原生提示词语法（官方文档摘录校准）</h3>
 <blockquote>
 <p>来源：火山引擎方舟官方文档（教程页 docs.volcengine.com/docs/82379/2607688 · 创建任务接口 docs.volcengine.com/docs/82379/1520757，模型全称 <code>doubao-seedance-2-5-260628</code>）。
 📌 <strong>主格式声明（用户裁定·三修；2026-10-09 四修）</strong>：官方长文示例（如 30s 蒸汽朋克散文体）<strong>仅作语法参考</strong>。本包主格式 = <strong>七段式结构化分段格式</strong>：<code>【画幅风格】→【场景资产】→【核心人物】→【站位声明】→【时间轴分镜】→【音效】→【强制禁止项】</code>。官方条目中仍必须遵守的只有硬约束：字数门禁、素材标注用途、红线四条、声音字符（2.5 走官方 API 时）。<strong>命名统一</strong>：「七段式」为唯一命名（七段＝七个【】栏位，未因本次改动增减）；禁用「八段式/六栏/九栏」等别名。</p>
 <p>★ <strong>【场景资产】栏承载两类非人物资产（用户裁定「提示词里没有道具的 @ 位」后确立）</strong>：场景 <code>@SCN-xxx</code> 与<strong>关键道具</strong> <code>@PRP-xxx</code> <strong>并列写在同一栏</strong>。七段式<strong>不增段</strong>——道具锚定并入既有【场景资产】栏，与【核心人物】<code>@CHR-</code>、【站位声明】<code>@角色</code> 共同构成<strong>三族行内锚点</strong>。用户原话：「场景资产可供艾特、核心人物可供艾特、站位声明也还有艾特，<strong>但是道具呢？</strong>」——此前道具在七段式里<strong>无位可放</strong>（只能靠镜行括号夹注 <code>（图9）</code>），本栏扩为承载场景+道具后补齐。判定与写法见骨架图下方的「★ 【场景资产】栏 · 道具锚定纪律」。</p>
 <p>⚠️ <strong>【接续状态】尾行已于 废止（用户裁定 · 四修）</strong>：原为【时间轴分镜】段强制尾行（末镜后必带），现<strong>整条删除</strong>——段末不再写任何接续尾行、不机检（C11 取消）。<strong>废止理由</strong>：① 它写在段尾，模型逐镜渲染时读不到／当摘要忽略，<strong>对&quot;人物站位&quot;类段内问题零作用</strong>（包内〔实测剧集〕实测已证：接续状态写了 4 人末态，下一段照样只拍 2 人）；② 与 D 锁③ 空镜过渡相冲——空镜结尾时它承接的不是人物，主体内容成死信息；③ 跨段对齐的本质是<strong>画面</strong>对齐，交给<strong>末帧截图</strong>比交给文字更可靠（§二 尾帧锚定法）。<strong>保留</strong>：尾帧锚定法三步（末 0.5s 稳停定格（兼容 0.3–1s 裁切）〔前置 0.5 秒收束窗〕→ 截图复用 → 换机位遮缝）与保险② 段缝画面锁，均为<strong>图锁</strong>，不受影响。</p>
 </blockquote>
-<h3 id="5-0-站位声明-文字版人物站位控制-每段必写-一行式">5.0 站位声明（文字版人物站位控制 · 每段必写 · 一行式）</h3>
+<h3 id="50-站位声明文字版人物站位控制--每段必写--一行式">5.0 站位声明（文字版人物站位控制 · 每段必写 · 一行式）</h3>
 <blockquote>
 <p>🔗 <strong>上游</strong>：本栏是<strong>投喂执行层</strong>——它的一行式站位来自导演稿（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>blocking-direction.md</code></a> ★权威）的【人物初始位】+【位移】翻译。<strong>先有导演稿，再写本栏</strong>；跳步直接写站位＝凭感觉，站位必然漂。</p>
 </blockquote>
@@ -304,7 +304,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <li>第二人（远景/背景）同样进声明，写法 <code>@B（远景·画面右后·断桥尽头·背身而立）</code>——与主次同框四件套共用。</li>
 <li><strong>★ 单一方位权威（用户实测裁定 · 治&quot;东一个西一个 / 突然出现在身后&quot;）</strong>：<strong>【站位声明】是本段人物方位（画面左/右 + 依托物 + 朝向 + 轴线）的唯一权威源</strong>。段首已锁&quot;画面左&quot;的角色，<strong>镜行内严禁再声明它的绝对画面左右</strong>——段首写&quot;画面左&quot;、某镜又写&quot;画面右后&quot;＝给模型喂一对矛盾的左右指令，实测直接导致人物&quot;东一个西一个、突然出现在身后&quot;。<strong>镜行只写两类方位信息</strong>：① <strong>位移增量</strong>（&quot;向前半步 / 退到窗边&quot;，相对段首席位的增量，非绝对左右）；② <strong>依托物 / 空间锚</strong>（&quot;背靠卷帘门 / 身后蟠龙石柱&quot;，钉空间不钉左右）。判据同 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>blocking-direction.md</code></a> §1.2：<strong>能用依托物就不用画面左右——画面方位随镜头翻转，依托物不会</strong>。<strong>仅&quot;段首未摆位的新入画者&quot;才在镜行首次给一次画面方位</strong>；段末镜 / 切走再回全景，一律<strong>按段首席位承接，不重新发明左右</strong>。<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> §三的在场声明/当前位锚点同此口径。</li>
 </ul>
-<h4 id="5-0-1-人物账连续-摆位必入画-防跨段穿帮">5.0.1 人物账连续·摆位必入画（防跨段穿帮）</h4>
+<h4 id="501-人物账连续摆位必入画防跨段穿帮">5.0.1 人物账连续·摆位必入画（防跨段穿帮）</h4>
 <blockquote>
 <p><strong>实测病根（〔实测剧集〕EP01 v6.9.3 看板）</strong>：段1 结尾 4 人在堂屋（当时连【接续状态】都写了 4 人末态——<strong>仍未能阻止穿帮，这正是该栏 被废止的直接证据之一</strong>），段2 的 3 个镜头却全程只拍 2 人——另外 2 人在站位声明里摆了位、整段没有任何镜头带到。<strong>单场景连续段里人物凭空消失/重现，是 AI 视频最典型的跨段穿帮</strong>（每段零记忆，上一段画面有人、这一段没有，下一段又出现）。</p>
 </blockquote>
@@ -328,7 +328,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 </li>
 <li><strong>机检</strong>：<code>validate_prompt.py</code> <strong>C17</strong>（WARN）——站位声明摆位 ≥2 人时，逐一核对每个名字是否在本段镜行中出现，未出现且无离画/退场标记即告警。</li>
 </ul>
-<h4 id="5-0-2-首镜锚定-景别一致-姿态延续-视线指派-防单段废镜">5.0.2 首镜锚定·景别一致·姿态延续·视线指派（防单段废镜）</h4>
+<h4 id="502-首镜锚定景别一致姿态延续视线指派防单段废镜">5.0.2 首镜锚定·景别一致·姿态延续·视线指派（防单段废镜）</h4>
 <blockquote>
 <p><strong>实测病根（〔实测剧集〕EP01 段1 实拍）</strong>：镜1「特写·顶拍俯视：暴雨砸漏土坯房顶，水珠砸在枯瘦手背上」出片<strong>没有人、只有一张床</strong>——特写装不下全屋空间事件，模型只好丢人物保空间；镜2/镜4 薇薇把玩/举玉说话，出片<strong>视线黏在玉佩上看都不看人</strong>；镜3 清月撑起半身、镜4 又<strong>躺了回去</strong>——姿态状态回退穿帮。</p>
 </blockquote>
@@ -343,7 +343,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <li><strong>视线指派</strong>：说话的镜行必须写明<strong>视线对象</strong>——「目光落在 XX 脸上/视线钉住 XX」；<strong>手持/把玩道具说话时必须写「视线不落在道具上」</strong>（举向光源/高处的道具最抢视线，模型默认让角色盯着道具看）；注视道具本身是戏（如盯银镯试探）则写明「盯住 XX」；</li>
 <li><strong>机检</strong>：<code>validate_prompt.py</code> <strong>C18</strong>（WARN，四判据）——C18a 段首镜无人物锚且无「空镜」声明；C18b 姿态回退（撑起后又躺/蜷且无跌回交代）；C18c 视线黏道具（把玩/举向道具说话却无目光·视线·不落·不离标记）；C18d 景别冲突（特写承载房顶/屋子/门口/全景级事件）。<strong>单主体锚定另由 C20 兜底</strong>（a 并列主体/同框句式；b 悬空指示代词；c 抽象形态形容，规程见 §5.0.4 末）。</li>
 </ul>
-<h4 id="5-0-3-道具光效-表情锚-外观锚-跨镜在场-拉片反馈增补-防成片四废点">5.0.3 道具光效·表情锚·外观锚·跨镜在场（拉片反馈增补 · 防成片四废点）</h4>
+<h4 id="503-道具光效表情锚外观锚跨镜在场拉片反馈增补--防成片四废点">5.0.3 道具光效·表情锚·外观锚·跨镜在场（拉片反馈增补 · 防成片四废点）</h4>
 <blockquote>
 <p><strong>实测病根（〔实测剧集〕EP01 段1 拉片）</strong>：玉佩被渲染成<strong>自发光半透明&quot;魔法道具&quot;</strong>（提示词只写了&quot;映着油灯火苗&quot;，拦不住）、油灯没参与打光；陈子明从&quot;画面右后&quot;漂到&quot;左后&quot;且后段整段消失；〔角色A〕床上一张二十岁的脸、特写里变成三四十岁（<strong>年龄漂移</strong>）；薇薇宣判词是冷硬语气、成片却是<strong>甜笑</strong>（模型对年轻女性角色默认加甜笑）；生成时长富余时模型还自行加了建立镜头。</p>
 </blockquote>
@@ -355,7 +355,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <li><strong>跨镜在场（方位减负 · 改）</strong>：非主体人物在镜行内<strong>锚依托物/背景物即可，严禁重复段首已声明的画面左右</strong>——旧规「镜行复述站位方位词（画面右后门边阴影里的焦外陈子明）」已废止：它与 <strong>C20f「单人镜禁点名画外角色」直接顶牛</strong>，且「段首 + 每镜」双重发位正是用户实测「<strong>东一个西一个、突然出现在身后</strong>」的病根（详见 §5.0 单一方位权威）。正确写法 = <strong>钉空间锚</strong>（&quot;焦外门边、背靠铁门&quot;）+ <strong>沿用段首轴线</strong>；在场人物在<strong>段末镜要再带到一次</strong>（段末收束镜须让本段摆过位的人<strong>全部在场可见</strong>——这既防本段人物中途消失，也为下一段的<strong>末帧截图</strong>提供可用画面，见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/segment-splicing" data-ref-id="资料-123"><code>segment-splicing.md</code></a> §二）；中段被近景/特写切走的人物，回全景时<strong>按段首席位承接、不重新发明左右</strong>；</li>
 <li><strong>模型自加镜头</strong>：生成时长富余时模型常自行加建立镜头/空镜——首镜直接按分镜执行，并以 §5.0.4 改法一的首帧正向声明锁死（否定式「禁空镜开场」实测无效，且「空镜」词根本身会污染画面）。</li>
 </ul>
-<h4 id="5-0-4-禁令失效三改法-栏目纪律">5.0.4 禁令失效三改法 + 栏目纪律</h4>
+<h4 id="504-禁令失效三改法--栏目纪律">5.0.4 禁令失效三改法 + 栏目纪律</h4>
 <blockquote>
 <p><strong>实测病根（〔实测剧集〕EP01 段1 第二轮拉片）</strong>：提示词明写「禁自行增加空镜开场」「玉佩不发光、不透光、仅表面反射油灯火光」「面无笑意、唇线平直」，成片依旧<strong>空房间大全景开场（两轮）、玉佩全片自发光（帧8 如同玉后点了根蜡烛）、薇薇全程露齿甜笑</strong>——三条否定式禁令全部被无视。结论：<strong>视频模型对否定不敏感、对词根敏感</strong>——被禁概念的词根本身留在提示词里（哪怕前面挂着&quot;不/禁&quot;），就成了喂给模型的画面词。</p>
 </blockquote>
@@ -375,7 +375,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <li><strong>栏目纪律 · 正向指令禁入【强制禁止项】</strong>：<strong>禁止项只装负面清单</strong>，正向执行指令一律回落【时间轴分镜】镜行 /【画幅风格】/【站位声明】。原因：模型把该栏当&quot;规避清单&quot;读——正向要求写进去<strong>既不被当禁令、也不被当执行指令</strong>，两头不生效（实测段1 该栏里的「全片首帧即镜1的人物近景画面」「道具保持日常石质与金属质感」两条等同废纸，模型照旧加空镜、照旧把玉画成灯泡）。同理，<strong>否定式禁令也不得写在该栏</strong>（被禁词根＝画面词，见改法一）——「玉佩/银镯不发光、不透光」写进禁止项同样是废纸。该栏合法内容只有三类：<strong>画面</strong>（角色变形/手部异常/服装变化/现代元素/字幕/Logo/水印）、<strong>文字</strong>（文字/UI/水印/Logo/角标）、<strong>音频</strong>（无背景音乐，仅环境音与人声）；</li>
 <li><strong>机检</strong>：<code>validate_prompt.py</code> <strong>C19</strong>（WARN，五判据）——C19a 镜行裸禁令词（不发光/不透光/不悬浮/面无笑意等）；C19b 光路触发器（反光道具被举向/对着/冲向灯或光）；C19c 首镜第一个分句非人物名/身体局部/「画面主体」/人称开头；C19d 具象光源映射污染（反光道具镜行「映出/倒映火苗」）；<strong>C19e 禁止项栏目纪律</strong>（e-a 正向执行指令混入禁止项 / e-b 禁止项内裸禁令词）；<strong>C20 单主体锚定与具象化</strong>（a 并列主体/同框句式 → 出片两张脸；b 悬空指示代词 → 模型自补一个头；c 抽象形态形容 → 模型无法命名；<strong>d 道具光效描写/道具贴近光源 → 出片玉佩点火</strong>）。</li>
 </ul>
-<h4 id="5-0-4b-实测拉片四条死律-禁比喻修辞具象化-单人镜禁点名画外人-一镜一视线-群像锁人数与向心朝向-拉片实证规则">5.0.4b 实测拉片四条死律：禁比喻修辞具象化 · 单人镜禁点名画外人 · 一镜一视线 · 群像锁人数与向心朝向（拉片实证规则）</h4>
+<h4 id="504b-实测拉片四条死律禁比喻修辞具象化--单人镜禁点名画外人--一镜一视线--群像锁人数与向心朝向拉片实证规则">5.0.4b 实测拉片四条死律：禁比喻修辞具象化 · 单人镜禁点名画外人 · 一镜一视线 · 群像锁人数与向心朝向（拉片实证规则）</h4>
 <blockquote>
 <p><strong>拉片实证病根（用户上传〔实测场景〕逐帧复盘）</strong>：</p>
 <ol>
@@ -431,7 +431,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <td align="left"><code>单人入画，@CHR-沈叙 坐在后座内，后座车窗缓慢降下，他右手搭在车门扶手上，目光望向画左车窗外</code></td>
 </tr>
 </tbody></table>
-<h4 id="5-0-4b-补-死律-4-的-a-b-c-例外口径-p7-新增-治-群像锁人数锁成空场">5.0.4b·补 死律 4 的 A/B/C 例外口径（★ P7 新增 · 治「群像锁人数锁成空场」）</h4>
+<h4 id="504b补-死律-4-的-abc-例外口径-p7-新增--治群像锁人数锁成空场">5.0.4b·补 死律 4 的 A/B/C 例外口径（★ P7 新增 · 治「群像锁人数锁成空场」）</h4>
 <blockquote>
 <p><strong>病根</strong>：死律 4 的「全景镜行必写 <code>殿内仅此四人，无其他人物</code>」是为治<strong>镜像克隆 + 横向互看</strong>而设，
 但被无条件套用到所有场景后，产生了第二种病——<strong>全景镜头被强制清空背景人</strong>。
@@ -465,7 +465,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <p>⚠️ <strong>一票否决</strong>：<strong>打戏段优先判 C 类</strong>（动作清晰度是刚性需求，背景真实感是弹性需求）。公共空间 + 打戏 = 打戏赢。
 ⚠️ <strong>自相矛盾禁令</strong>：A/B 类段里既写 <code>无其他人物</code> 又安排群像事务，是给模型一对矛盾指令，必崩一边（机检 <strong>C40b</strong> 顺带兜）。
 ⚠️ 判&quot;要不要群像&quot;在<strong>导演稿调度环</strong>标定（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/blocking-direction" data-ref-id="资料-94"><code>blocking-direction.md</code></a> 群像开关），不在投喂层临时决定。</p>
-<h4 id="5-0-4c-火山方舟官方-seedance-2-0-2-5-与-github-开源界五大深水区破局规程">5.0.4c 火山方舟官方（Seedance 2.0 / 2.5）与 GitHub 开源界五大深水区破局规程</h4>
+<h4 id="504c-火山方舟官方seedance-20--25与-github-开源界五大深水区破局规程">5.0.4c 火山方舟官方（Seedance 2.0 / 2.5）与 GitHub 开源界五大深水区破局规程</h4>
 <blockquote>
 <p><strong>背景</strong>：针对「知道模型底层为什么崩，但纯靠单条文字禁令难以 100% 根治」的五大深水区顽疾，综合火山方舟官方《Doubao Seedance 2.0 / 2.5 提示词指南》与 GitHub 开源生产管线（<code>Emily2040/seedance-2.0</code>、<code>dexhunter/seedance2-skill</code>）确立以下五条工业级工程规程：</p>
 </blockquote>
@@ -502,7 +502,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 </ul>
 </li>
 </ol>
-<h4 id="5-0-5-示范句验证纪律-根因复盘新增-权威">5.0.5 示范句验证纪律（根因复盘新增 · ★权威）</h4>
+<h4 id="505-示范句验证纪律根因复盘新增--权威">5.0.5 示范句验证纪律（根因复盘新增 · ★权威）</h4>
 <blockquote>
 <p><strong>根因复盘（〔实测剧集〕EP01 连续四轮废镜的共同源头，用户令查&quot;skill 为什么会这么写&quot;）</strong>：历轮翻车的示范句——「面无笑意、唇线平直」→「首帧即这只手与〔角色A〕病容的脸同框」→「举到油灯旁，火光从侧面照在玉面上」→「受油灯照射处只有指甲盖大的一片暖黄光斑」——<strong>全部是当轮凭对模型行为的理解新造、从未实拍验证</strong>，就被写成 ✅ 正例、甚至嵌进机检修复建议文案；产物照抄规则，<strong>解药成了下一轮的毒药</strong>。这不是某一句写坏了，而是&quot;正例的生产方式&quot;错了。四条铁律：</p>
 </blockquote>
@@ -590,7 +590,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <blockquote>
 <p>★ <strong>群像锚点（新增 · 治「群像无资产位」）</strong>：【核心人物】栏末可写 <strong><code>@群体名</code></strong>（如 <code>@宋府家丁</code> / <code>@围观村民</code>），<strong>与 <code>@人名</code> 同栏、同写法、同待遇</strong>——<strong>不新增第 4 栏，也不新增锚点前缀族</strong>（<code>@CHR-</code> / <code>@SCN-</code> / <code>@PRP-</code> 三族口径不变；<code>GRP-N</code> 只是<strong>资产层编号</strong>，进《资产图册》用，<strong>不写进投喂词</strong>）。群体<strong>长相</strong>由资产层 <code>GRP-N</code> <strong>群像资产卡</strong>锁定（卡模板与出图规范见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-asset-engine/continuity-and-crowd" data-ref-id="资料-5"><code>sd-asset-engine/references/continuity-and-crowd.md</code></a> §3.1），本栏只承担<strong>锚点 + 在场声明</strong>；<strong>有台词 / 有特写的个体</strong>必须先升为 <code>CHR-</code> 角色，<strong>不得用群像锚点硬扛</strong>。</p>
 </blockquote>
-<h4 id="5-0-5b-光影单一基准-时段光影立场景-镜行只写增量-治-quot-ai-光不知从哪打-quot">5.0.5b 光影单一基准（时段光影立场景 · 镜行只写增量 · 治&quot;AI 光不知从哪打&quot;）</h4>
+<h4 id="505b-光影单一基准时段光影立场景--镜行只写增量--治ai-光不知从哪打">5.0.5b 光影单一基准（时段光影立场景 · 镜行只写增量 · 治&quot;AI 光不知从哪打&quot;）</h4>
 <blockquote>
 <p>★ <strong>编号修正</strong>：本节原与 <code>§5.0.5 示范句验证纪律</code> <strong>重号</strong>（两节同为 5.0.5，且两处都被下游交叉引用 → 指代歧义）。现按本文件既有惯例（<code>5.0.4b</code> / <code>5.0.4c</code>）改为 <strong><code>5.0.5b</code></strong>；<code>§5.0.5</code> 专指示范句验证纪律。</p>
 </blockquote>
@@ -628,7 +628,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <li>与本包规则的关系：<strong>格式用七段式 + 一行式站位声明；打斗/去水/Hit-Stop/在场声明等规则仍按本包各权威文件执行</strong>；</li>
 <li>空间连续性铁律（<a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>asset-spatial-ledger.md</code></a> §三）继续有效：180°轴线、上一镜被击退到哪下一镜从哪继续、真实场景位置≠画面位置（运镜可改变观察，不可改变真实空间）。</li>
 </ul>
-<h4 id="5-0-6-资产状态偏离声明-新增-治-参考图锁定项-提示词改写-冲突">5.0.6 资产状态偏离声明（★ 新增 · 治「参考图锁定项 × 提示词改写」冲突）</h4>
+<h4 id="506-资产状态偏离声明-新增--治参考图锁定项--提示词改写冲突">5.0.6 资产状态偏离声明（★ 新增 · 治「参考图锁定项 × 提示词改写」冲突）</h4>
 <blockquote>
 <p><strong>由来（用户实测）</strong>：外卖员资产图<strong>戴着头盔</strong>，提示词让他坐家里、<strong>把头盔夹在怀里</strong> → 成片里<strong>同时出现两个头盔</strong>（头上一个、怀里一个）。同型问题：资产图长发／提示词要剪短、资产图戴眼镜／提示词要摘下、资产图穿外套／提示词要脱掉。</p>
 </blockquote>
@@ -652,7 +652,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 </blockquote>
 <p><strong>豁免与升级</strong>：跨 <strong>2 镜以上</strong>的持续状态变化，<strong>应改走资产层 <code>CHAR_STATE</code> 出「脱离态」参考图</strong>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/asset-spatial-ledger" data-ref-id="资料-92"><code>short-drama-director/references/asset-spatial-ledger.md</code></a> §四·B·补）——<strong>届时不写偏离标注，直接换参考图</strong>。偏离标注只用于<strong>单镜即过的临时变化</strong>。</p>
 <p><strong>机检</strong>：<code>C29</code>（见 <a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/engines/sd-qc-engine/machine-check-manual" data-ref-id="资料-37"><code>sd-qc-engine/references/machine-check-manual.md</code></a>）。</p>
-<h3 id="5-1-格式禁写清单-用户裁定集-防回归">5.1 格式禁写清单（用户裁定集 · 防回归）</h3>
+<h3 id="51-格式禁写清单用户裁定集--防回归">5.1 格式禁写清单（用户裁定集 · 防回归）</h3>
 <blockquote>
 <p>以下写法在 会话中被用户逐条否决，<strong>任何情况下不得出现在交付产物中</strong>。写提示词/改规则前先过一遍这张表。</p>
 </blockquote>
@@ -731,13 +731,13 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 </li>
 <li><strong>@CHR/@SCN 属性澄清</strong>：官方文档<strong>没有</strong> <code>@CHR</code>/<code>@SCN</code> 标记、180° 轴线、世界朝向锁定语法——这套是国内漫剧创作者社群沉淀的工程化扩展写法（模型可识别解析，用于防角色漂移/越轴/穿帮）。本包继续沿用，但投喂官方 API 时必须同时满足官方规则（素材用 <code>@图片1/@视频1/@音频1</code> 指代并逐个标注用途）。</li>
 </ul>
-<h3 id="5-2-对白语气规范-对白三要素之三-how-they-sound-新增">5.2 对白语气规范（对白三要素之三 · HOW THEY SOUND · 新增）</h3>
+<h3 id="52-对白语气规范对白三要素之三--how-they-sound--新增">5.2 对白语气规范（对白三要素之三 · HOW THEY SOUND · 新增）</h3>
 <blockquote>
 <p><strong>官方依据（核验）</strong>：Seedance 官方对白规范三要素 = <strong>WHO SPEAKS + WHAT THEY SAY + HOW THEY SOUND</strong>。本包在此之前只落了前两项（<code>台词：谁："…"</code>），<strong>第三项整条链路缺失</strong>。官方原文点名：<code>Many workflows fail to specify tone_qualifiers in dialogue blocks, leading to flat facial expressions</code>——<strong>不写语气不只是声音平，连表情都会变扁平</strong>（对 AI 仿真人尤其致命）。</p>
 </blockquote>
-<h4 id="5-2-0-一句话定位">5.2.0 一句话定位</h4>
+<h4 id="520-一句话定位">5.2.0 一句话定位</h4>
 <p><strong>语气不是可选润色，是对白的第三要素</strong>——与&quot;谁在说&quot;&quot;说了什么&quot;同级别，缺一即不完整。<strong>2.0 与 2.5 同为必写。</strong></p>
-<h4 id="5-2-1-语气位语法-唯一形态-2-0-2-5-通用">5.2.1 语气位语法（唯一形态 · 2.0 / 2.5 通用）</h4>
+<h4 id="521-语气位语法唯一形态--20--25-通用">5.2.1 语气位语法（唯一形态 · 2.0 / 2.5 通用）</h4>
 <pre><code class="language-text">台词：角色名（语气）：&quot;台词文本。&quot;
 </code></pre>
 <blockquote>
@@ -758,7 +758,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <pre><code class="language-text">00:06-00:11 [镜头3] 近景 · 微仰 · 缓推。林薇薇俯身，指尖转着玉佩，笑意不达眼底。声音：[SFX: 雨声压顶]。台词：林薇薇（甜笑·柔声·话里有刀）：&quot;姐姐，你妈当年不是病死的。&quot;
 00:11-00:14 [镜头4] 特写 · 平视 · 固定。〔角色A〕瞳孔骤缩，喉头滚动。声音：[SFX: 呼吸一滞]。台词：〔角色A〕（气音·发颤）：&quot;你说什么——？！&quot;
 </code></pre>
-<h4 id="5-2-2-语气四维-官方-9-种-voice-属性收敛为-4-防膨胀">5.2.2 语气四维（官方 9 种 voice 属性收敛为 4 · 防膨胀）</h4>
+<h4 id="522-语气四维官方-9-种-voice-属性收敛为-4--防膨胀">5.2.2 语气四维（官方 9 种 voice 属性收敛为 4 · 防膨胀）</h4>
 <table>
 <thead>
 <tr>
@@ -796,7 +796,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <li><strong>禁空泛结果词</strong>：<code>开心 / 难过 / 生气 / 邪魅 / 伤感</code>（与 FACS 同禁令，见 SKILL 法则 13）——写不出来就先问&quot;这人此刻在<strong>撑</strong>什么&quot;；</li>
 <li><strong>年代剧专精词正当且高频</strong>：<code>话里有话 / 客气里带刺 / 强撑着体面 / 压着嗓子 / 硬邦邦地软下来</code>——言外之意型语气是年代剧的主要表演手段。</li>
 </ul>
-<h4 id="5-2-3-语气词分流表-治-quot-错位-quot-本次改动的关键">5.2.3 语气词分流表（治&quot;错位&quot; · 本次改动的关键）</h4>
+<h4 id="523-语气词分流表治错位--本次改动的关键">5.2.3 语气词分流表（治&quot;错位&quot; · 本次改动的关键）</h4>
 <blockquote>
 <p><strong>实测病根（〔实测剧集〕EP01 全样本核验）</strong>：剧本里的语气词在转译到投喂稿时<strong>一半丢失、一半被错塞进画面段</strong>——&quot;嘶哑&quot;&quot;冷笑&quot;&quot;居高临下&quot;被写在 <code>声音：</code> 之前的画面描述里，模型会把它们当<strong>视觉信息</strong>渲染（画一张冷笑的脸），而不是<strong>发声方式</strong>。<strong>错位比丢失更坏。</strong></p>
 </blockquote>
@@ -852,13 +852,13 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <blockquote>
 <p><strong>一句话判据</strong>：<strong>麦克风能录到的 → 语气位；摄像机拍得到的 → 画面段。</strong></p>
 </blockquote>
-<h4 id="5-2-4-免反形容词通道-听觉层例外">5.2.4 免反形容词通道（听觉层例外）</h4>
+<h4 id="524-免反形容词通道听觉层例外">5.2.4 免反形容词通道（听觉层例外）</h4>
 <ul>
 <li><a class="ref-link ref-code-link" href="/skills/manju-laoli-suite/files/master/cinematic-dramaturgy-rules" data-ref-id="资料-99"><code>cinematic-dramaturgy-rules.md</code></a> §四「反形容词」<strong>只约束画面段</strong>；</li>
 <li><strong>声音层（语气位 / <code>声音：</code> 段 / 【音效】）不受反形容词约束</strong>——声音没有&quot;肌肉动作&quot;可写，官方范例即是 <code>warm, low voice</code> 这类质地词；</li>
 <li>但听觉层<strong>同样禁空泛结果词</strong>：写 <code>嘶哑</code> ✅、写 <code>难过</code> ❌（<code>难过</code> 既非音质也非力度，是结果）。</li>
 </ul>
-<h4 id="5-2-5-版本分叉-2-0-与-2-5-都必写语气-音色锁仅-2-5">5.2.5 版本分叉（2.0 与 2.5 都必写语气 · 音色锁仅 2.5）</h4>
+<h4 id="525-版本分叉20-与-25-都必写语气--音色锁仅-25">5.2.5 版本分叉（2.0 与 2.5 都必写语气 · 音色锁仅 2.5）</h4>
 <table>
 <thead>
 <tr>
@@ -891,14 +891,14 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <blockquote>
 <p>⚠️ <strong>2.0 的常见误判</strong>：因为 2.0 不支持音色锁，就把语气也一并省掉——<strong>这是错的</strong>。语气是<strong>文本层</strong>信息（写在台词括号里的文字），与模型的音频参考能力无关；2.0 的对白同样由模型生成，同样需要&quot;怎么说&quot;才会给出对的表情与说话方式。</p>
 </blockquote>
-<h4 id="5-2-6-音色锁-仅-2-5-可选-不做资产体系">5.2.6 音色锁（仅 2.5 · 可选 · 不做资产体系）</h4>
+<h4 id="526-音色锁仅-25--可选--不做资产体系">5.2.6 音色锁（仅 2.5 · 可选 · 不做资产体系）</h4>
 <ul>
 <li><strong>定位</strong>：音色锁 = <strong>&quot;这个人的声音长什么样&quot;</strong>（角色恒定）；语气 = <strong>&quot;这一句怎么说&quot;</strong>（逐句变化）。两层分开，与角色 4 View 资产板&quot;锁长相&quot;的分工完全对称；</li>
 <li><strong>落法（一句话）</strong>：已有 2.5 音频素材的，在【核心人物】行尾写 <code>@CHR-角色名（音色以 reference_audio 锁定：干燥近讲 / 温润中音…）</code>；<code>reference_audio</code> 素材用途<strong>必须标注&quot;锁定音色&quot;</strong>（官方红线 3：素材必须标注用途）；</li>
 <li><strong>不做的事（防膨胀）</strong>：<strong>不新建 <code>AUD-</code> 音色资产表、不改台账结构、不强制每角色配音频素材、不设前置门禁</strong>；</li>
 <li><strong>判据</strong>：<strong>有素材就锁，没有就写文字音色描述</strong>（与 2.0 写法一致）——音色锁是增强项，缺它不是缺陷。</li>
 </ul>
-<h4 id="5-2-7-语气位禁写项">5.2.7 语气位禁写项</h4>
+<h4 id="527-语气位禁写项">5.2.7 语气位禁写项</h4>
 <table>
 <thead>
 <tr>
@@ -938,7 +938,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 <td>语气位用中文质地词；内部标注只进 QC 表（见 §5.1 禁写项 #8）</td>
 </tr>
 </tbody></table>
-<h4 id="5-2-8-机检对照-c16-原仓校验脚本已剥离">5.2.8 机检对照（C16 · （原仓校验脚本已剥离））</h4>
+<h4 id="528-机检对照c16--原仓校验脚本已剥离">5.2.8 机检对照（C16 · （原仓校验脚本已剥离））</h4>
 <table>
 <thead>
 <tr>
@@ -964,7 +964,7 @@ CAM1 35mm 镜头斜角 45 度同向加速推进，接触刹那镜头产生垂直
 </tr>
 </tbody></table>
 <hr>
-<h3 id="6-官方-api-契约-创建任务请求体">6. 官方 API 契约（创建任务请求体）</h3>
+<h3 id="6-官方-api-契约创建任务请求体">6. 官方 API 契约（创建任务请求体）</h3>
 <pre><code class="language-json">{
   &quot;model&quot;: &quot;doubao-seedance-2-5-260628&quot;,
   &quot;content&quot;: [
