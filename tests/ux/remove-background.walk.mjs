@@ -10,9 +10,9 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
-import { expect, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
-import { newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { createBlankProject, switchWorkspace } from './_shell.mjs'
 
 const repoRoot = process.cwd()
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/remove-background')
@@ -48,35 +48,23 @@ const vite = spawn('node', ['node_modules/vite/bin/vite.js', '--host', '127.0.0.
 await waitForUrl('http://127.0.0.1:5273', 60000).catch((e) => { console.error('vite 启动失败', e); })
 
 const consoleErrors = []
-const { app, win: _win } = await launchNomiApp({
+const { app, win } = await launchNomiApp({
   name: 'remove-background',
   userDataDir: userData,
   projectsDir,
   env: { NOMI_DESKTOP_DEV: '1', VITE_DEV_SERVER_URL: 'http://127.0.0.1:5273' },
-  settleMs: 2000,
+  initialLocalStorage: {
+    'nomi:locale:v1': 'zh-CN', 'nomi:splash:v1': 'seen',
+    'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
+  },
 })
-let win = _win
-const getWin = () => {
-  // dev 模式 openDevTools({mode:'detach'}) 会多出 devtools:// 窗口，必须排除否则误点到它上
-  const live = app.windows().filter((w) => { try { return !w.isClosed() && !w.url().startsWith('devtools://') } catch { return false } })
-  win = live.find((w) => { try { return /projectId=/.test(w.url()) } catch { return false } }) || live[live.length - 1] || win
-  return win
-}
 function wire(w) {
   w.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()) })
   w.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`))
 }
 wire(win)
 app.on('window', wire)
-async function snap(name) { n += 1; try { await screenshotSettled(getWin(), { path: path.join(shotsDir, `${String(n).padStart(2, '0')}-${name}.png`) }) } catch { /* */ } }
-async function dismiss() {
-  for (let i = 0; i < 6; i++) {
-    const skip = getWin().locator('button, [role="button"], a', { hasText: /跳过|完成|知道了|开始创作|稍后|关闭/ }).first()
-    if (await skip.count()) await skip.click({ timeout: 800 }).catch(() => {})
-    await getWin().keyboard.press('Escape').catch(() => {})
-    await getWin().waitForTimeout(200)
-  }
-}
+async function snap(name) { n += 1; try { await screenshotSettled(win, { path: path.join(shotsDir, `${String(n).padStart(2, '0')}-${name}.png`) }) } catch { /* */ } }
 
 try {
   // A1 跨源隔离：COOP/COEP 头若没落地，crossOriginIsolated=false → ONNX 退单线程（本 PR 专门加的头）
@@ -119,34 +107,25 @@ try {
   }
 
   // B 回归：进项目 → 生成画布 → 加画板节点 → 打开 inline editor
-  await dismiss() // 先关开屏/上手浮层，否则盖住新建按钮
-  await getWin().waitForTimeout(400)
-  await newProjectEntry(getWin()).click({ timeout: 4000 }).catch(() => {})
-  await dismiss()
-  await getWin().waitForTimeout(1200)
-  const projectId = (/projectId=([^&]+)/.exec(getWin().url()) || [])[1] || ''
+  // 开发版会先把项目号写进地址，再按需载入创作页。等到顶栏能操作才算进了项目。
+  await createBlankProject(win, '新建画板测试项目')
+  const url = new URL(win.url())
+  const projectId = url.searchParams.get('projectId') ?? new URLSearchParams(url.hash.split('?')[1]).get('projectId')
   check('新建并进入项目', Boolean(projectId))
-
-  await switchWorkspace(getWin(), 'generation', '切到生成区')
-  await getWin().waitForTimeout(900)
-  await dismiss()
-  await getWin().waitForTimeout(500)
+  await switchWorkspace(win, 'generation', '切到生成区')
+  await expectVisible(win.locator('.generation-canvas-v2__stage').first(), '生成画布已挂载')
   await snap('canvas-tab')
 
-  // 画板自 2026-09-06「第三档」起住在左缘的「更多」里；点法收口在 _canvasRail，找不到当场抛
-  //（原来那句 `.catch(() => {})` 会静默不建节点，后面每一步都在空画布上跑成假绿）。
-  await addCanvasNodeFromRail(getWin(), 'whiteboard')
-  await getWin().waitForTimeout(1200)
+  await addCanvasNodeFromRail(win, 'whiteboard')
+  const start = win.locator('[data-testid="whiteboard-empty-action"]').first()
+  await expectVisible(start, '画板上可以开始绘制')
   await snap('node-added')
-
-  await getWin().locator('[data-testid="whiteboard-empty-action"]').first().click({ timeout: 4000 }).catch(() => {})
-  await getWin().waitForTimeout(1000)
-  const editor = getWin().locator('[data-nomi-inline-whiteboard="true"]').first()
-  await expect(editor).toBeVisible()
-  await getWin().waitForTimeout(1000)
-  const leaferHost = getWin().locator('[aria-label="Leafer 画板"]').first()
-  const wbMounted = (await editor.waitFor({ state: 'visible' }).then(() => true, () => false)) && (await leaferHost.waitFor({ state: 'visible' }).then(() => true, () => false))
-  check('画板 inline editor + leafer 挂载（白板 churn 零回归）', wbMounted)
+  await clickOrFail(start, '打开内联画板')
+  const editor = win.locator('[data-nomi-inline-whiteboard="true"]').first()
+  await expectVisible(editor, '内联画板已打开')
+  const leaferHost = win.locator('[aria-label="Leafer 画板"]').first()
+  await expectVisible(leaferHost, 'Leafer 画板已挂载')
+  check('画板 inline editor + leafer 挂载（白板 churn 零回归）', await editor.isVisible() && await leaferHost.isVisible())
   await snap('whiteboard-open')
 
   check('全程零 console error / pageerror', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '))

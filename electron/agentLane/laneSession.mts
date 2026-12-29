@@ -4,10 +4,11 @@
 // （R29 登记表 `session-persistence`）。Nomi 在这里只回答四件事：
 //   1. 写到哪儿（`<project>/.nomi/agent-sessions/--nomi-lane-<name>--/`，不绑宿主绝对路径）；
 //   2. 谁在持有它（进程内同一份 `.jsonl` 只允许一个所有者，防双写损坏，见上游 #8852）；
-//   3. 文件与目录权限（Windows 核对访问名单，POSIX 使用 0o600 / 0o700，失败即停止写入）；
+//   3. 文件与目录权限（Windows 沿用项目的访问权限，POSIX 尽力收紧为 0o600 / 0o700）；
 //   4. 存量 `0.85.1` v4 JSONL 打开前单向无损升级至 v3（`laneSessionV4Migration.mts`）。
 import { open, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
+import { assertPlainDirectories } from '../fileIdentity.js';
 import { ignoreExpectedError } from '../shared/expectedError.js';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { LANE_INPUT_TYPE } from '../shared/agentLane/laneInputMessage.js';
@@ -194,10 +195,13 @@ async function scanSessionDirectory(directory: string): Promise<LaneSessionMetad
 }
 
 async function listAllSessionMetadata(projectDir: string, laneName?: string): Promise<LaneSessionMetadata[]> {
-  if (laneName !== undefined) {
-    return scanSessionDirectory(laneSessionDirectory(projectDir, laneName));
-  }
   const root = laneSessionsRoot(projectDir);
+  assertPlainDirectories(root);
+  if (laneName !== undefined) {
+    const directory = laneSessionDirectory(projectDir, laneName);
+    assertPlainDirectories(directory);
+    return scanSessionDirectory(directory);
+  }
   let subdirs;
   try {
     subdirs = await readdir(root, { withFileTypes: true });
@@ -627,9 +631,7 @@ async function openExistingMetadata(
   laneName: string,
   readOnly = false,
 ): Promise<LaneSessionOpen> {
-  if (openSessionPaths.has(metadata.path)) {
-    throw alreadyOpenError(metadata.id);
-  }
+  if (openSessionPaths.has(metadata.path)) throw alreadyOpenError(metadata.id);
   openSessionPaths.add(metadata.path);
   let transferred = false;
   const releaseOwner = () => {
@@ -666,9 +668,7 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   const rawFile = manager.getSessionFile();
   if (!rawFile) throw new Error('agent_lane_execute_failed');
   const filePath = resolve(rawFile);
-  if (openSessionPaths.has(filePath)) {
-    throw alreadyOpenError(manager.getSessionId());
-  }
+  if (openSessionPaths.has(filePath)) throw alreadyOpenError(manager.getSessionId());
   openSessionPaths.add(filePath);
   let transferred = false;
   const releaseOwner = () => {
@@ -677,11 +677,10 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   try {
     const header = manager.getHeader();
     if (!header) throw new Error('agent_lane_execute_failed');
-    // 以 `0o600` 原子建好首行表头（显式覆写规范化 `cwd: /nomi-lane/<name>`，防止 Windows `resolvePath` 混入盘符）
+    // 独占创建首行表头（显式覆写规范化 `cwd: /nomi-lane/<name>`，防止 Windows `resolvePath` 混入盘符）
     // 并交给 `setSessionFile` 激活 `flushed = true`：
     //   1. 新项目第一次打开后列表与按 sessionId 重开立即可见（与 0.85.1 行为完全一致）；
     //   2. 创作者的话（`custom_message`）与纯 custom 笔记无需等首条 `user`/`assistant` 就能落盘；
-    //   3. 文件从诞生起即为 `0o600`，不存在先 `0o644` 再 chmod 的竞争窗口。
     const diskHeader = { ...header, cwd };
     await createPrivateLaneFile(filePath, `${JSON.stringify(diskHeader)}\n`);
     manager.setSessionFile(filePath);
