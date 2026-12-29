@@ -7,8 +7,17 @@ import callThumb from '../../../workbench/generationCanvas/assets/call.jpg'
 import personThumb from '../../../workbench/generationCanvas/assets/person.jpg'
 import waitThumb from '../../../workbench/generationCanvas/assets/wait.jpg'
 import { logRendererError } from '../../../desktop/rendererLog'
+import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
+import { applyCanvasExample, canvasStillEmpty } from '../../../workbench/generationCanvas/components/applyCanvasExample'
+import { prepareCanvasExample } from '../../../workbench/generationCanvas/components/canvasExampleAssets'
 import { createLocalProject } from '../../../workbench/library/localProjectStore'
-import { withProjectAction } from '../../../workbench/project/projectCanvasReadSurface'
+import { applyEditingExample, timelineStillEmpty } from '../../../workbench/preview/applyEditingExample'
+import {
+  isProjectExecutionContextCurrent,
+  isProjectImportCancellation,
+  withProjectAction,
+  type ProjectExecutionContext,
+} from '../../../workbench/project/projectCanvasReadSurface'
 import { projectOperationFailureText, type UserText } from '../../../workbench/project/projectOperationFailureText'
 import { useWorkbenchStore, type WorkspaceMode } from '../../../workbench/workbenchStore'
 
@@ -64,38 +73,95 @@ export function helpShortcutsContextKey(
   return null
 }
 
-async function applyEditingTutorialOnActiveProject(
-  editingExample: 'cut',
-  expectedProjectId: string | null,
-  t: TFunction,
-): Promise<void> {
-  await withProjectAction(async (project) => {
-    if (expectedProjectId && project.binding.projectId !== expectedProjectId) return
-    const { applyEditingExample } = await import('../../../workbench/preview/applyEditingExample')
-    await applyEditingExample(editingExample, project, () => true, t)
-  })
+function revealCanvasSurface(): void {
+  const viewStore = useGenerationViewStore.getState()
+  if (viewStore.inspectorKey !== null) viewStore.setInspectorKey(null)
+  if (viewStore.view !== 'canvas') viewStore.setView('canvas')
 }
 
-async function applyCanvasTutorialOnActiveProject(
-  canvasExample: 'cuts' | 'fix' | 'same' | 'move',
+async function runEditingTutorial(
+  editingExample: 'cut',
+  project: ProjectExecutionContext,
   expectedProjectId: string | null,
+  onEnterPreview: () => void,
   t: TFunction,
 ): Promise<void> {
-  await withProjectAction(async (project) => {
-    if (expectedProjectId && project.binding.projectId !== expectedProjectId) return
-    const [{ applyCanvasExample }, { prepareCanvasExample }] = await Promise.all([
-      import('../../../workbench/generationCanvas/components/applyCanvasExample'),
-      import('../../../workbench/generationCanvas/components/canvasExampleAssets'),
-    ])
-    const prepared = await prepareCanvasExample(canvasExample, project, () => true, t)
-    if (prepared) applyCanvasExample(prepared, { x: 240, y: 180 })
-  })
+  if (expectedProjectId !== null && project.binding.projectId !== expectedProjectId) return
+  if (!isProjectExecutionContextCurrent(project)) return
+  onEnterPreview()
+  const ready = () =>
+    isProjectExecutionContextCurrent(project)
+    && (expectedProjectId === null || project.binding.projectId === expectedProjectId)
+    && timelineStillEmpty()
+  if (!ready()) return
+  try {
+    await applyEditingExample(editingExample, project, ready, t)
+  } catch (error) {
+    if (!isProjectImportCancellation(error)) throw error
+  }
+}
+
+async function runCanvasTutorial(
+  canvasExample: 'cuts' | 'fix' | 'same' | 'move',
+  project: ProjectExecutionContext,
+  expectedProjectId: string | null,
+  onEnterCanvas: () => void,
+  t: TFunction,
+): Promise<void> {
+  if (expectedProjectId !== null && project.binding.projectId !== expectedProjectId) return
+  if (!isProjectExecutionContextCurrent(project)) return
+  onEnterCanvas()
+  revealCanvasSurface()
+  const ready = () =>
+    isProjectExecutionContextCurrent(project)
+    && (expectedProjectId === null || project.binding.projectId === expectedProjectId)
+    && canvasStillEmpty()
+  if (!ready()) return
+  try {
+    const prepared = await prepareCanvasExample(canvasExample, project, ready, t)
+    if (prepared && ready()) applyCanvasExample(prepared, { x: 240, y: 180 })
+  } catch (error) {
+    if (!isProjectImportCancellation(error)) throw error
+  }
+}
+
+function startEditingTutorialOnCurrentProject(
+  editingExample: 'cut',
+  onEnterPreview: () => void,
+  t: TFunction,
+): Promise<void> | undefined {
+  return withProjectAction((project) => runEditingTutorial(editingExample, project, null, onEnterPreview, t))
+}
+
+function applyEditingTutorialOnCreatedProject(
+  editingExample: 'cut',
+  expectedProjectId: string,
+  t: TFunction,
+): Promise<void> | undefined {
+  return withProjectAction((project) => runEditingTutorial(editingExample, project, expectedProjectId, () => undefined, t))
+}
+
+function startCanvasTutorialOnCurrentProject(
+  canvasExample: 'cuts' | 'fix' | 'same' | 'move',
+  onEnterCanvas: () => void,
+  t: TFunction,
+): Promise<void> | undefined {
+  return withProjectAction((project) => runCanvasTutorial(canvasExample, project, null, onEnterCanvas, t))
+}
+
+function applyCanvasTutorialOnCreatedProject(
+  canvasExample: 'cuts' | 'fix' | 'same' | 'move',
+  expectedProjectId: string,
+  onEnterCanvas: () => void,
+  t: TFunction,
+): Promise<void> | undefined {
+  return withProjectAction((project) => runCanvasTutorial(canvasExample, project, expectedProjectId, onEnterCanvas, t))
 }
 
 /**
  * 执行右上问号「再看一遍」里的六条真实交互教程（零花费，不覆盖已有项目内容）：
  * - 第一条复用既有「冬禾护手霜」首片入口；
- * - 其余五条优先落到当前空白剪辑/画布，当前已有内容或在项目库时新建示例项目打开后再落地。
+ * - 其余五条优先在当前空白剪辑/画布同步签发项目上下文落地，当前已有内容或在项目库时新建示例项目打开后再按新建项目 ID 严格落地。
  */
 export async function executeHelpTutorial(
   tutorialId: HelpTutorialId,
@@ -117,37 +183,41 @@ export async function executeHelpTutorial(
   }
   if (target.kind === 'editing') {
     const editingExample = target.example
-    const { timelineStillEmpty } = await import('../../../workbench/preview/applyEditingExample')
-    let expectedProjectId: string | null = null
     if (host.inProject && timelineStillEmpty()) {
-      host.setWorkspaceMode('preview')
-    } else {
-      const outcome = await host.createAndOpenProject({
-        workspaceMode: 'preview',
-        project: () => host.createProject(host.t(entry.labelKey)),
-      })
-      if (!outcome.opened) return
-      expectedProjectId = outcome.projectId
+      await startEditingTutorialOnCurrentProject(editingExample, () => host.setWorkspaceMode('preview'), host.t)
+      return
     }
-    await applyEditingTutorialOnActiveProject(editingExample, expectedProjectId, host.t)
-    return
-  }
-  const canvasExample = target.example
-  const { canvasStillEmpty } = await import('../../../workbench/generationCanvas/components/applyCanvasExample')
-  let expectedProjectId: string | null = null
-  if (host.inProject && canvasStillEmpty()) {
-    host.setWorkspaceMode('generation')
-    host.setActiveCategoryId('shots')
-  } else {
     const outcome = await host.createAndOpenProject({
-      workspaceMode: 'generation',
+      workspaceMode: 'preview',
       project: () => host.createProject(host.t(entry.labelKey)),
     })
     if (!outcome.opened) return
-    expectedProjectId = outcome.projectId
-    host.setActiveCategoryId('shots')
+    await applyEditingTutorialOnCreatedProject(editingExample, outcome.projectId, host.t)
+    return
   }
-  await applyCanvasTutorialOnActiveProject(canvasExample, expectedProjectId, host.t)
+  const canvasExample = target.example
+  if (host.inProject && canvasStillEmpty()) {
+    await startCanvasTutorialOnCurrentProject(
+      canvasExample,
+      () => {
+        host.setWorkspaceMode('generation')
+        host.setActiveCategoryId('shots')
+      },
+      host.t,
+    )
+    return
+  }
+  const outcome = await host.createAndOpenProject({
+    workspaceMode: 'generation',
+    project: () => host.createProject(host.t(entry.labelKey)),
+  })
+  if (!outcome.opened) return
+  await applyCanvasTutorialOnCreatedProject(
+    canvasExample,
+    outcome.projectId,
+    () => host.setActiveCategoryId('shots'),
+    host.t,
+  )
 }
 
 export function useHelpTutorialHost(params: {
