@@ -22,17 +22,18 @@ assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
 assert.ok(process.env.NOMI_GATES_LOCK_TOKEN)
 for(const key of ['NOMI_SPEND_OK','NOMI_WALK_ALLOW_ORIGINS','NOMI_WALK_FOREGROUND_OK','ELECTRON_RUN_AS_NODE','ELECTRON_OVERRIDE_DIST_PATH','NOMI_TEST_NETWORK_REDIRECTS','NOMI_TEST_NETWORK_FIXTURE_ORIGINS']) assert.ok(!process.env[key],key)
 const timelineOnly = process.argv[4] === '--timeline'
-assert.equal(process.argv.length,timelineOnly?5:4)
-if(timelineOnly)assert.equal(head,'e1849da22156df4ae87562410dc669c295f54f21')
+const presetsOnly = process.argv[4] === '--presets'
+assert.equal(process.argv.length,timelineOnly||presetsOnly?5:4)
+if(timelineOnly||presetsOnly)assert.equal(head,'e1849da22156df4ae87562410dc669c295f54f21')
 const root = fs.realpathSync(process.cwd())
 assert.equal(root, fs.realpathSync(path.join(process.env.GITHUB_WORKSPACE, 'source')))
 const temp = fs.realpathSync(process.env.RUNNER_TEMP)
 const run = fs.mkdtempSync(path.join(temp, 'dock-'))
-const output = path.join(temp, timelineOnly?'timeline-proof':'area-docks')
+const output = path.join(temp, presetsOnly?'preset-proof':timelineOnly?'timeline-proof':'area-docks')
 fs.mkdirSync(output)
 const proof = {
   head, verifier: process.env.GITHUB_SHA, kind: 'development', fixture: 'local-only',
-  viewport: timelineOnly?{ width:1200,height:720 }:{ width: 1024, height: 720 }, result: 'incomplete', phase: 'setup', captures: [],
+  viewport: presetsOnly?{width:1440,height:900}:timelineOnly?{ width:1200,height:720 }:{ width: 1024, height: 720 }, result: 'incomplete', phase: 'setup', captures: [],
 }
 function save(phase) {
   proof.phase = phase
@@ -175,13 +176,13 @@ function setup() {
   files.forEach((file,i)=>fs.writeFileSync(path.join(assets,file),pictures[i],{flag:'wx'}))
   return {world,card}
 }
-async function open(session) {
+async function open(session, projectId=id) {
   const {app,win}=session
-  const route = page => page.url().includes('projectId='+id)
-  const tile = win.locator('[data-project-card="true"][data-project-id="'+id+'"][role="button"]')
+  const route = page => page.url().includes('projectId='+projectId)
+  const tile = win.locator('[data-project-card="true"][data-project-id="'+projectId+'"][role="button"]')
   await expect.poll(async()=>route(win)||await tile.isVisible(),{timeout}).toBe(true)
   if(!route(win)) {
-    try { await clickOrFail(tile,timelineOnly?'打开合成时间轴':'打开竖图项目') } catch(error) { if(!win.isClosed()) throw error }
+    try { await clickOrFail(tile,presetsOnly?'打开布局样本':timelineOnly?'打开合成时间轴':'打开竖图项目') } catch(error) { if(!win.isClosed()) throw error }
   }
   let page
   await expect.poll(async()=>{
@@ -189,8 +190,8 @@ async function open(session) {
     return route(page) && await shell.isInProject(page)
   },{timeout}).toBe(true)
   await resizeWindow(app,page,proof.viewport.width,proof.viewport.height)
-  await shell.switchWorkspace(page,timelineOnly?'preview':'generation')
-  await shell.collapseAgentPanel(page)
+  await shell.switchWorkspace(page,presetsOnly||timelineOnly?'preview':'generation')
+  if(!presetsOnly)await shell.collapseAgentPanel(page)
   return page
 }
 async function capture(win,name){
@@ -717,16 +718,17 @@ async function inspectTimeline(win, scene) {
 }
 
 let session, world, page
+const presets=presetsOnly?await import("./layout-preset-samples.mjs"):null
 let success=false
 try {
   save('fixture')
   sink=await refusalSink()
-  const scene=timelineOnly?timelineSample():setup()
+  const scene=presetsOnly?presets.presetSample({seed,tmp,read,digest,buildWorld,proof}):timelineOnly?timelineSample():setup()
   world=scene.world
   save('launch')
   session=await launchNomiApp({
-    name:timelineOnly?'gap-tail-proof':'region-dock-proof', world, isolate:true, syntheticCredentialStorage:true,
-    viewportSize:proof.viewport, initialLocalStorage:initialPreferences({locale:'zh-CN',theme:'light'}),
+    name:presetsOnly?'layout-read-proof':timelineOnly?'gap-tail-proof':'region-dock-proof', world, isolate:true, syntheticCredentialStorage:true,
+    viewportSize:proof.viewport, initialLocalStorage:{...initialPreferences({locale:'zh-CN',theme:'light'}),...(presetsOnly?{__nomiE2E:'1'}:{})},
     mainRequire:[path.join(root,'scripts/walkthrough-network-guard.cjs')],
     args:['--no-proxy-server','--disable-background-networking','--mute-audio',
       '--disable-sync','--disable-component-update','--disable-quic',
@@ -744,9 +746,15 @@ try {
   assert.equal(browser.packaged,false)
   assert.equal(fs.readFileSync(path.join(world.userDataDir,'.nomi-walk-credential-source'),'utf8'),'synthetic')
   save('open')
-  page=await open(session)
-  if(timelineOnly)await inspectTimeline(page,scene)
-  else await inspect(page,scene.card)
+  if(presetsOnly)await presets.inspectPresets(scene,{
+    session,open:async(win,key)=>(page=await open({app:session.app,win},key)),proof,save,capture,
+    shell,requireLiveWin,helper,clickOrFail,expect,timeout,
+  })
+  else {
+    page=await open(session)
+    if(timelineOnly)await inspectTimeline(page,scene)
+    else await inspect(page,scene.card)
+  }
   success=true
 } catch(error) {
   proof.failure={phase:proof.phase,code:error?.code==='ERR_ASSERTION'?'assertion':error?.name==='TimeoutError'?'timeout':'incomplete'}
