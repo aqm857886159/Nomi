@@ -10334,7 +10334,6 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/preview/EditingLayoutMenu.tsx",
-        "src/workbench/preview/PanelRail.tsx",
         "src/workbench/preview/PreviewControlBar.tsx",
         "src/workbench/preview/PreviewWorkspace.tsx",
         "src/workbench/preview/ShotCover.tsx",
