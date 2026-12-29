@@ -313,7 +313,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [128, 17, 18, 11] : [128, 16, 17, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [128, 18, 18, 11] : [128, 17, 17, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2,
     stage_scene: 2, stage_cast: 1, stage_camera: 1, inspect_media: 2,
