@@ -661,6 +661,9 @@ describe('add_voiceovers 与 replace_clip_audio（#475 旁白与换音）', () =
 
   it('外部 MCP timelineEditPlanSchema 接受标准操作，拒绝内部操作 place-voiceovers 与 replace-clip-audio', () => {
     const base = { planId: 'p', summary: 's', baseRevision: 'r' }
+    const mute = { kind: 'clip-audio', clipId: 'clip-b', audio: { muted: true } }
+    expect(timelineEditPlanSchema.safeParse({ ...base, operations: [mute] }).success).toBe(true)
+    expect(timelineEditPlanSchema.safeParse({ ...base, operations: [{ ...mute, audioPairClipId: 'other' }] }).success).toBe(false)
     expect(timelineEditPlanSchema.safeParse({
       ...base,
       operations: [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -30 }],
@@ -706,6 +709,56 @@ describe('add_voiceovers 与 replace_clip_audio（#475 旁白与换音）', () =
     useWorkbenchStore.getState().undoTimeline()
     expect(timeline().tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips))
       .toEqual(before.tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips))
+  })
+
+  it('换声不能按可自定的片段编号删除另一段独立音频', async () => {
+    const id = 'audio-for-clip-b'
+    const revision = timelineRevision(timeline())
+    const plan = timelineEditPlanSchema.parse({
+      planId: 'opening-music', baseRevision: revision, summary: 'Place opening music',
+      operations: [{ kind: 'place', startFrame: 0, items: [{ clipId: id, sourceId: 'asset-9', sourceEndFrame: 90 }] }],
+    })
+    const placed = await executeTimelineWriteTarget({
+      projectId: 'project-a', receiptProposalId: 'receipt-opening-music', approvalId: 'approval-opening-music',
+      actionHash: 'a'.repeat(64), signal: new AbortController().signal, assertCurrent: () => undefined,
+      input: { operation: 'apply_edit_plan', ...plan },
+      target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision } },
+    } as unknown as TimelineWriteTargetExecution)
+    expect(placed).toMatchObject({ applied: true })
+    expect(item(id)).toMatchObject({ type: 'audio', startFrame: 0, endFrame: 90 })
+    expect(item('clip-b')).toMatchObject({ type: 'video', startFrame: 240, endFrame: 360 })
+    expect(item('clip-b')?.audio?.muted).not.toBe(true)
+    const openingMusic = structuredClone(item(id))
+    useGenerationCanvasStore.setState(({ nodes }) => ({ nodes: [...nodes, shot('alt', 'audio')] }))
+    expect(await refusal('replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-alt' })).toContain(id)
+    expect(item(id)).toEqual(openingMusic)
+  })
+
+  it('换声配对经保存和重新打开仍然有效，原位换音保留手调音量', async () => {
+    await edit('replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-s' })
+    const audioId = timeline().tracks.find((track) => track.type === 'audio')!.clips[0]!.id
+    await edit('set_clip_properties', { items: [{ clipId: audioId, gainDb: -6 }] })
+    const saved = saveTimeline(timeline(), null)
+    seedTimeline()
+    useWorkbenchStore.setState({ timeline: loadTimeline(saved).timeline })
+    useGenerationCanvasStore.setState(({ nodes }) => ({ nodes: [...nodes, shot('alt', 'audio')] }))
+    await edit('replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-alt' })
+    expect(timeline().tracks.flatMap((track) => track.clips).filter((clip) => clip.type === 'audio'))
+      .toMatchObject([{ id: audioId, sourceNodeId: 'node-alt', startFrame: 240, endFrame: 360, audio: { gainDb: -6 } }])
+    useWorkbenchStore.getState().undoTimeline()
+    expect(item(audioId)).toMatchObject({ sourceNodeId: 'node-s', audio: { gainDb: -6 } })
+    useWorkbenchStore.getState().redoTimeline()
+    expect(item(audioId)).toMatchObject({ sourceNodeId: 'node-alt', audio: { gainDb: -6 } })
+  })
+
+  it.each(['video', 'audio'])('换声配对中的 %s 被单独换过素材，编号与区间都没变也不误替换', async (kind) => {
+    await edit('replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-s' })
+    const audioId = timeline().tracks.find((track) => track.type === 'audio')!.clips[0]!.id
+    useGenerationCanvasStore.setState(({ nodes }) => ({ nodes: [...nodes, shot('alt', 'audio'), shot('exact', 'audio')] }))
+    await edit('swap_clip_media', kind === 'video' ? { clipId: 'clip-b', sourceId: 'node-d' } : { clipId: audioId, sourceId: 'node-alt' })
+    expect(item('clip-b')?.audio?.muted).toBe(true)
+    expect(item(audioId)).toMatchObject({ startFrame: 240, endFrame: 360 })
+    expect(await refusal('replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-exact' })).toContain(audioId)
   })
 
   it('反例 2：同一视频二次 replace_clip_audio 只替换上次替换项并保留独立配乐，撤销重做一致；未归属的已静音重叠音频明确拒收', async () => {

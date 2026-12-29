@@ -32,7 +32,8 @@ export function remapOrigin(origins: readonly Origin[], entry: TimelineDiagnosti
   return { ...entry, operationIndex, path }
 }
 /** 模型写的操作，来源已经换成备好的片段。其余操作原样。 */
-export type ResolvedOperation = Exclude<ModelTimelineOperation, { kind: 'place' | 'replace' }> | ({ kind: 'place' } & PlaceInOrder) | Extract<TimelineOperation, { kind: 'replace' }>
+export type ResolvedOperation = Exclude<ModelTimelineOperation, { kind: 'place' | 'replace' | 'clip-audio' }>
+  | ({ kind: 'place' } & PlaceInOrder) | Extract<TimelineOperation, { kind: 'replace' | 'clip-audio' }>
 export type ResolvedTimelinePlan = { ok: true; operations: ResolvedOperation[]; origins: Origin[] } | { ok: false; diagnostics: TimelineDiagnostic[] }
 
 /** 说得出原因和下一步的「用不了」。下一步在操作表里。 */
@@ -115,11 +116,12 @@ function replaceAudio(timeline: TimelineState, { clipId, sourceId, clip }: Pendi
   if (total < length) {
     throw new Unusable('replace_too_short', `${sourceId} has ${total} frames and ${clipId} needs ${length}: ${length - total} short`, clipId, { length, total, from: 0 })
   }
-  const sound = cut(sourceId, clip, { sourceStartFrame: 0, sourceEndFrame: length })
-  const replacementId = replacedAudioClipId(clipId)
+  // 旧计划允许调用方自定片段编号。编号只能定位，双方在同一次换声时写的关联才说明可换。
+  const replacementId = target.audioPairClipId ?? replacedAudioClipId(clipId)
   const owned = findClip(timeline, replacementId)?.clip
-  if (owned && owned.type !== 'audio') {
-    throw new Unusable('replace_audio_ambiguous', `${replacementId} is already used by a ${owned.type} clip`, [owned.id])
+  if (owned && (owned.type !== 'audio' || target.audioPairClipId !== owned.id || owned.audioPairClipId !== clipId
+    || owned.startFrame !== target.startFrame || owned.endFrame !== target.endFrame)) {
+    throw new Unusable('replace_audio_ambiguous', `${replacementId} is not a matching audio pair for ${clipId}`, [owned.id])
   }
   if (!owned && target.audio?.muted) {
     // 视频此前已静音且没有本工具留下的归属标记：若存在与该镜头起止帧完全对齐的独立音频，不按重叠误删，明确点名交由调用方确认改哪段。
@@ -135,10 +137,10 @@ function replaceAudio(timeline: TimelineState, { clipId, sourceId, clip }: Pendi
       )
     }
   }
+  const sound = { ...cut(sourceId, clip, { sourceStartFrame: 0, sourceEndFrame: length }), audioPairClipId: clipId }
   return [
-    { kind: 'clip-audio', clipId, audio: { muted: true } },
-    ...(owned ? [{ kind: 'remove' as const, clipIds: [owned.id] }] : []),
-    placeSound(sound, target.startFrame, replacementId),
+    { kind: 'clip-audio', clipId, audio: { muted: true }, audioPairClipId: replacementId },
+    owned ? { kind: 'replace', clipId: owned.id, clip: sound } : placeSound(sound, target.startFrame, replacementId),
   ]
 }
 
