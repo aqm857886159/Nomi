@@ -94,11 +94,19 @@ function text(value: unknown, max: number, maskAddress: boolean): string {
  * 供应商身份来自渲染层脱敏过的那一格（`buildFeedbackDiagnostics` 的产物）。这里收一次形状，
  * 再由 `outboundVendor` 定什么能出门：渲染层读不了种子，判不了本机那几家；也防有人绕过那一层直接调 IPC。
  */
+function safeOpaqueIdentifier(value: unknown, max: number, pattern: RegExp): string | null {
+  if (typeof value !== 'string') return null
+  const clean = value.trim()
+  if (!clean || clean.length > max || !pattern.test(clean)) return null
+  return redactKernel(clean, { urls: 'origin', pathMask: '<path>' }) === clean ? clean : null
+}
+
 function identity(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const clean = value.trim()
   if (!clean || clean.length > 64) return null
-  return /^[a-z0-9][a-z0-9._-]*$/i.test(clean) ? clean : 'custom'
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(clean)) return 'custom'
+  return redactKernel(clean, { urls: 'origin', pathMask: '<path>' }) === clean ? clean : null
 }
 
 // Only the failure domains used by the reporting surfaces can cross this boundary.
@@ -125,6 +133,7 @@ export function isFeedbackReportRequest(value: unknown): value is FeedbackReport
   if (request.errorCode !== undefined && typeof request.errorCode !== 'string') return false
   if (request.laneName !== undefined && typeof request.laneName !== 'string') return false
   if (request.includeContent !== undefined && typeof request.includeContent !== 'boolean') return false
+  if (request.projectId !== undefined && (typeof request.projectId !== 'string' || request.projectId.length > 160)) return false
   if (request.turnId !== undefined && (typeof request.turnId !== 'string' || !request.turnId || request.turnId.length > 160)) return false
   if (request.problem !== undefined && !reportProblem(request.problem, request.errorCode)) return false
   if (request.perf !== undefined && !isPerfSummaryProps(request.perf)) return false
@@ -266,7 +275,7 @@ export async function buildFeedbackReport(
     createdAt: deps.now.toISOString(),
     app: deps.app,
     system: deps.system,
-    projectId: deps.projectId,
+    projectId: safeOpaqueIdentifier(deps.projectId, 128, /^[A-Za-z0-9][A-Za-z0-9._-]*$/),
     entries,
     excluded,
     totalBytes: entries.reduce((sum, entry) => sum + entry.bytes, 0),
@@ -278,9 +287,7 @@ export async function buildFeedbackReport(
     context: {
       surface: request.surface,
       summary: text(request.summary, MAX_SUMMARY_CHARS, true),
-      errorCode: typeof request.errorCode === 'string' && /^[a-z0-9][a-z0-9._:-]{0,63}$/i.test(request.errorCode.trim())
-        ? request.errorCode.trim()
-        : null,
+      errorCode: safeOpaqueIdentifier(request.errorCode, 64, /^[a-z0-9][a-z0-9._:-]*$/i),
       ...(problem ? { problem } : {}),
       note: text(request.note, MAX_NOTE_CHARS, false) || null,
       contentIncluded,
