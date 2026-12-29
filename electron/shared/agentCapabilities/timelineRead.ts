@@ -2,7 +2,7 @@ import { z } from "zod";
 import { changedFields, checkSeenWrite, stamp, type Edit, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
 import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, previewAspectSchema, resolveCaptionLook, textLayoutSchema, type TextLayoutPatch } from "./timelineVisuals";
 import { TRANSITION_TYPES } from "../timeline/transitionTypes";
-import { timelineOperationSchema } from "../timeline/timelineOperations";
+import { timelineOperationSchema, type InAppTimelineOperation } from "../timeline/timelineOperations";
 
 import type { CapabilityContract } from "./capabilityContract";
 import { drawnPictureSchema, filmFindingSchema, noPicture } from "./filmSheet";
@@ -335,7 +335,7 @@ export function timelineObservation(read: TimelineReadResult): Observation {
 
 /** A removal can name both media and text. Locate the ids in the live projection
  * before deciding which fields the model needs to have seen. */
-export function timelineTextTargets(operations: TimelineEditPlanInput['operations']) {
+export function timelineTextTargets(operations: readonly InAppTimelineOperation[]) {
   type Patch = Record<string, unknown> & Pick<TextLayoutPatch, 'look'>
   const targets = new Map<string, Patch[] | 'remove'>()
   for (const op of operations) {

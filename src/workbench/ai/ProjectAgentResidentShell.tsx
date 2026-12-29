@@ -212,9 +212,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     userPromptItems: userPromptLibrary.items,
     activeSkillKey: activeSkill?.key ?? null,
     selectedPromptId: actions.selectedLibraryPrompt?.id ?? null,
-    getDraft: () => useWorkbenchStore.getState().projectAgentDraft,
-    clearSlashDraft: () => setDraft(''),
-    focusComposer: requestResidentComposerFocus,
     onSelectSkill: (key) => {
       // 技能与提示词互斥：一次对话只装一套说法。
       actions.setSelectedLibraryPrompt(null)
@@ -233,7 +230,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       if (!target) return
       if (target.closest('[data-v4-popover-anchor]')) return
       if (target.closest('[data-v4-control="model"], [data-v4-control="skill"], [data-v4-control="permission"]')) return
-      if (slashMenu.openedBySlash && target.closest('[data-v4-control="input"]')) return
+      if (popover === 'skill' && target.closest('[data-v4-control="input"]')) return
       // 下拉整块（含推理行那句共用提示，它在 listbox 外面）都算弹层内。
       if (target.closest('[data-nomi-select-dropdown], [role="listbox"], [data-radix-popper-content-wrapper]')) return
       slashMenu.dismissPopover()
@@ -475,14 +472,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       ? (
         <V4SkillPopover
           rows={slashMenu.commandRows}
-          categories={slashMenu.categories}
-          query={slashMenu.commandQuery}
           loading={promptLibrary.loading || userPromptLibrary.loading}
-          autoFocus={!slashMenu.openedBySlash}
           pickerRef={slashMenu.pickerRef}
-          onQueryChange={slashMenu.setCommandQuery}
           onSelect={slashMenu.selectRow}
-          onClose={slashMenu.dismissPopover}
           onManage={() => { window.dispatchEvent(new Event('nomi-focus-skill-library')); slashMenu.dismissPopover() }}
         />
       )

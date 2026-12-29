@@ -1929,17 +1929,6 @@
     },
     {
       "members": [
-        "cancelled",
-        "done",
-        "error",
-        "pending",
-        "streaming"
-      ],
-      "reason": "WorkbenchAiMessage.status 是 assistant message 的合法 view model：pending 与 streaming 驱动首 token/流式呈现，done、error、cancelled记录该消息的 UI 结局；它由 Agent turn 事件映射，但不是 runtime turn 的第二账本。",
-      "site": "src/workbench/ai/workbenchAiTypes.ts::type:WorkbenchAiMessage/property:status/type-union"
-    },
-    {
-      "members": [
         "poll-terminal",
         "submit-terminal",
         "submit-threw"

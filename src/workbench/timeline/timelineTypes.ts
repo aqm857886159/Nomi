@@ -50,6 +50,8 @@ export type TimelineClip = FromFile & {
   thumbnailUrl?: string
   /** Intrinsic visual width divided by height, measured when preparing an insertion. */
   sourceAspectRatio?: number
+  /** 只有换声时写入。视频与独立音频须互相指向对方，单向记录不代表可替换。 */
+  audioPairClipId?: string
   /** Valid for audio clips and the source audio carried by video clips. */
   audio?: TimelineClipAudio
   /**

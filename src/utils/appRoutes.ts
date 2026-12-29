@@ -1,3 +1,5 @@
+import { createPath, createSearchParams } from 'react-router-dom'
+
 const STUDIO_PATH = '/studio'
 
 export type StudioOwnerType = 'project' | 'chapter' | 'shot'
@@ -28,60 +30,17 @@ export function buildStudioUrl(input?: string | null | {
       : null
   const normalizedShotId = typeof options.shotId === 'string' ? options.shotId.trim() : ''
 
-  try {
-    const url = typeof window !== 'undefined'
-      ? new URL(window.location.href)
-      : new URL('https://nomi.local')
-
-    url.pathname = STUDIO_PATH
-    url.search = ''
-    url.hash = ''
-
-    if (normalizedProjectId) {
-      url.searchParams.set('projectId', normalizedProjectId)
-    }
-    if (normalizedOwnerType && normalizedOwnerId) {
-      url.searchParams.set('ownerType', normalizedOwnerType)
-      url.searchParams.set('ownerId', normalizedOwnerId)
-    } else {
-      url.searchParams.delete('ownerType')
-      url.searchParams.delete('ownerId')
-    }
-    if (normalizedFlowId) {
-      url.searchParams.set('flowId', normalizedFlowId)
-    } else {
-      url.searchParams.delete('flowId')
-    }
-    if (normalizedPanel) {
-      url.searchParams.set('panel', normalizedPanel)
-    } else {
-      url.searchParams.delete('panel')
-    }
-    if (normalizedChapter) {
-      url.searchParams.set('chapter', String(normalizedChapter))
-    } else {
-      url.searchParams.delete('chapter')
-    }
-    if (normalizedShotId) {
-      url.searchParams.set('shotId', normalizedShotId)
-    } else {
-      url.searchParams.delete('shotId')
-    }
-
-    return `${url.pathname}${url.search}`
-  } catch {
-    const params = new URLSearchParams()
-    if (normalizedProjectId) params.set('projectId', normalizedProjectId)
-    if (normalizedOwnerType && normalizedOwnerId) {
-      params.set('ownerType', normalizedOwnerType)
-      params.set('ownerId', normalizedOwnerId)
-    }
-    if (normalizedFlowId) params.set('flowId', normalizedFlowId)
-    if (normalizedPanel) params.set('panel', normalizedPanel)
-    if (normalizedChapter) params.set('chapter', String(normalizedChapter))
-    if (normalizedShotId) params.set('shotId', normalizedShotId)
-    const search = params.toString()
-    return search ? `${STUDIO_PATH}?${search}` : STUDIO_PATH
-  }
+  const params = createSearchParams({
+    ...(normalizedProjectId && { projectId: normalizedProjectId }),
+    ...(normalizedOwnerType && normalizedOwnerId && {
+      ownerType: normalizedOwnerType,
+      ownerId: normalizedOwnerId,
+    }),
+    ...(normalizedFlowId && { flowId: normalizedFlowId }),
+    ...(normalizedPanel && { panel: normalizedPanel }),
+    ...(normalizedChapter && { chapter: String(normalizedChapter) }),
+    ...(normalizedShotId && { shotId: normalizedShotId }),
+  })
+  return createPath({ pathname: STUDIO_PATH, search: params.toString() })
 }
 

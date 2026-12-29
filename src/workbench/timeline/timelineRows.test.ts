@@ -139,6 +139,18 @@ describe('往空处拖，多出一行', () => {
     expect(rowTargetAt(rows, 'sound', 100)).toEqual({ layer: 1, insert: true })
     expect(rowTargetAt(rows, 'picture', 100)).toEqual({ layer: -1, insert: true })
   })
+
+  it('does not leak opened rooms across a changed base timeline or a different clip', () => {
+    const first = start()
+    const over = landingOf(first, { kind: 'place', sequence: [{ clip: clip('incoming', 0, 30) }], startFrame: 0, layer: 1, insert: true }, 'incoming')!
+    const lit = nextLanding(null, { clipId: 'incoming', before: first, after: over.after }, true)
+    expect(lit?.rooms).toEqual(['over'])
+
+    const second = edit(first, { kind: 'place', sequence: [{ clip: clip('d', 0, 30) }], startFrame: 180 })
+    const main = landingOf(second, { kind: 'place', sequence: [{ clip: clip('incoming', 0, 30) }], startFrame: 0, layer: 0 }, 'incoming')!
+    expect(nextLanding(lit, { clipId: 'incoming', before: second, after: main.after }, true)?.rooms).toEqual([])
+    expect(nextLanding(lit, { clipId: 'b', before: first, after: first })).toBeNull()
+  })
 })
 
 describe('提上去的那一镜带着自己的字幕和配音，谁都不动别人的', () => {

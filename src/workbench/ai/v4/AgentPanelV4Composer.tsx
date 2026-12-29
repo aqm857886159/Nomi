@@ -555,11 +555,6 @@ export function V4SkillPopover({ rows, loading, pickerRef, onSelect, onManage }:
   pickerRef: React.Ref<SuggestionKeys>
   onSelect(row: V4CommandRow): void
   onManage(): void
-  onClose(): void
-  categories?: never
-  query?: never
-  onQueryChange?: never
-  autoFocus: boolean
 }) {
   const active = React.useContext(AgentSuggestionContext)
   if (!active) return null

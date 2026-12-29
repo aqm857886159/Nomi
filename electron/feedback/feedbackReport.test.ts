@@ -373,3 +373,31 @@ describe('超时的反馈码', () => {
     expect(report.context.problem).toEqual(problem)
   })
 })
+
+describe('边界标识脱敏：projectId / errorCode / model 不允许夹带路径或凭据 (#6)', () => {
+  it('拒绝含路径或密钥形态的标识，同时保留合法标识', async () => {
+    const macHome = ['', 'Users', 'alice', 'Projects', 'secret'].join('/')
+    const apiKey = ['sk', 'live', '9QhT2mVx7Zb4Lp0RwEaYcN1s'].join('-')
+    expect(isFeedbackReportRequest({ ...request, projectId: 123 as never })).toBe(false)
+    expect(isFeedbackReportRequest({ ...request, projectId: 'proj-valid-1' })).toBe(true)
+
+    const poisoned = await buildFeedbackReport(
+      { ...request, provider: 'apimart', model: apiKey, errorCode: apiKey },
+      deps({ projectId: macHome }),
+    )
+    expect(poisoned.manifest.projectId).toBeNull()
+    expect(poisoned.context.errorCode).toBeNull()
+    expect(poisoned.context.model).toBeNull()
+    const raw = JSON.stringify(poisoned)
+    expect(raw).not.toContain('alice')
+    expect(raw).not.toContain(apiKey)
+
+    const clean = await buildFeedbackReport(
+      { ...request, provider: 'apimart', model: 'gpt-5.5', errorCode: 'adapter_probe_not_found' },
+      deps({ projectId: 'proj-valid-1' }),
+    )
+    expect(clean.manifest.projectId).toBe('proj-valid-1')
+    expect(clean.context.errorCode).toBe('adapter_probe_not_found')
+    expect(clean.context.model).toBe('gpt-5.5')
+  })
+})

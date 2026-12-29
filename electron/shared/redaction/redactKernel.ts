@@ -109,14 +109,33 @@ function redactText(text: string, options: Options): string {
   text = text.replace(/\bfile:\/\/(?=\/)/gi, '').replace(/\b(?:file|nomi-local):\/\/[^\s"'<>]+/gi, path);
   // Quoted paths have an unambiguous end even with spaces in the final filename.
   const pathReplacement = (raw: string) => /^(?:\/(?:Users|home)\/|[A-Za-z]:[\\/]+Users[\\/])/i.test(raw) ? home : path;
-  text = text.replace(/(['"])((?:[A-Za-z]:[\\/]|\/)[^'"\n]*)\1/g,
+  text = text.replace(/(['"])((?:[A-Za-z]:[\\/]|\\{2,}[A-Za-z0-9._-]+\\|\/)[^'"\n]*)\1/g,
     (_, quote: string, raw: string) => quote + pathReplacement(raw) + quote);
   text = text.replace(/(?<![A-Za-z])[A-Za-z]:[\\/]+(?:[^\\/\n"'<>|?*:]*[\\/])*[^\s"'()\\/<>|?*:]*/g, pathReplacement);
+  text = text.replace(/(?<!\\)\\{2}[A-Za-z0-9._-]{2,}\\[^\s"'<>|?*\\]+(?:\\[^\s"'<>|?*]*)*/g, path);
   text = text.replace(/\/(?:Users|home|Volumes|private|tmp|var|Applications|opt|mnt|media|root|srv|etc|data)\/(?:[^/\\\n"'():\]<>]*\/)*[^\s"'():\]<>/\\]*/g, pathReplacement);
   text = text.replace(/(^|[\s"'(=[])(\/[^\s"'):\]]*\/[^\s"'):\]]*)/g, (_, lead: string) => lead + path);
 
   text = text.replace(/(?<![A-Z0-9.!#$%&'*+/=?^_`{|}~-])[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi, mask);
-  text = text.replace(/([?&](?:api[-_]?key|access[-_]?token|token|secret|password|sig|signature|key)=)[^&\s"'<>，。；、！？（「『【）」』】]*/gi, (_, prefix: string) => prefix + mask);
+  // Scan prefixes only so public values can contain another signed URL.
+  const fields = /([?&]|%3f|%26)((?:(?!%3f|%26|%3d)[^?=&\s"'<>，。；、！？（「『【）」』】])+)(?:=|%3d)/gi;
+  const rawValue = /[^&\s"'<>，。；、！？（「『【）」』】]*/y;
+  const encodedValue = /(?:(?!%26)[^&\s"'<>，。；、！？（「『【）」』】])*/y;
+  let safe = '', from = 0;
+  for (let field; (field = fields.exec(text));) {
+    let decodedName = field[2];
+    if (decodedName.includes('%')) {
+      try { decodedName = decodeURIComponent(decodedName); } catch { /* malformed escape stays raw */ }
+    }
+    if (!isSecretFieldName(decodedName) && !isSecretFieldName(field[2])) continue;
+    const value = field[1].startsWith('%') ? encodedValue : rawValue;
+    value.lastIndex = fields.lastIndex;
+    value.exec(text);
+    if (value.lastIndex === fields.lastIndex && text.startsWith(mask, fields.lastIndex)) continue;
+    safe += text.slice(from, fields.lastIndex) + mask;
+    from = fields.lastIndex = value.lastIndex;
+  }
+  text = safe + text.slice(from);
   text = text.replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, mask);
   // Keep serialized JSON valid. A JSON string containing JSON has escaped delimiters,
   // and internal escaped quotes have more backslashes than the delimiter.
@@ -125,7 +144,8 @@ function redactText(text: string, options: Options): string {
       const quote = escaped ?? (/^["']/.exec(match.slice(prefix.length))?.[0] ?? '');
       return prefix + quote + mask + quote;
     });
-  text = text.replace(/\b(?:sk|pk|rk|ghp|gho|xox[abps]|token)[-_][A-Za-z0-9._-]{8,}/gi, mask);
+  text = text.replace(/\b(?:sk|pk|rk|gh[pousr]|github_pat|glpat|xox[abps]|token|hf)[-_][A-Za-z0-9._-]{8,}/gi, mask);
+  text = text.replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, mask);
   text = text.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, mask);
   // A key- prefix is also used by human-readable event names such as key-status-probe-skipped.
   text = text.replace(/(?<![\w-])key[-_](?![a-z]+(?:-[a-z]+)+\b)[A-Za-z0-9._-]{8,}/gi, mask);

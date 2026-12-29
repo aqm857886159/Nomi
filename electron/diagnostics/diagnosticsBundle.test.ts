@@ -131,11 +131,17 @@ describe("诊断包内容", () => {
     });
   });
 
-  it("Agent 账本含创作内容——进包，但清单里明着标出来（用户点导出前界面上也写了）", () => {
+  it("Agent 账本只进闭合白名单元数据，提示词与参数正文绝不进包", () => {
     const { files, manifest } = build();
-    expect(strFromU8(files["project/commands-v1.jsonl"])).toContain("一只猫");
+    const raw = strFromU8(files["project/commands-v1.jsonl"]);
+    expect(raw).not.toContain("一只猫");
+    expect(JSON.parse(raw.trim())).toEqual({ kind: "command" });
     const entry = manifest.entries.find((item) => item.path === "project/commands-v1.jsonl");
-    expect(entry?.what).toContain("含创作内容");
+    expect(entry?.what).toContain("仅结构化元数据");
+    expect(manifest.excluded).toContainEqual({
+      what: "custom-call-scripts / agent-prompts-and-arguments",
+      why: "stripped-by-design",
+    });
   });
 
   it("没有打开项目时如实记原因，而不是静静少一项", () => {
@@ -349,5 +355,121 @@ describe("显卡 / 屏幕 / 工程体量进清单", () => {
     expect(withProject.manifest.projectSize).toEqual({ available: true, projectJsonBytes: 1234, nodeCount: 7, eventLogBytes: 99 });
     const none = build({ projectId: null, projectDir: null, agentLedgerPath: null, projectSize: { available: false, reason: "no-active-project" } });
     expect(none.manifest.projectSize).toEqual({ available: false, reason: "no-active-project" });
+  });
+});
+
+describe("隐私加固：脚本、提示词、绝对主目录路径与凭据结构上不可泄漏 (#6)", () => {
+  it("负例（零泄漏）与正例（诊断结构保留）同时成立", () => {
+    const macHome = ["", "Users", "alice", "Movies", "secret-film", "clip.mp4"].join("/");
+    const winHome = ["C:", "Users", "alice", "Documents", "secret-script.txt"].join("\\");
+    const uncPath = "\\\\nas01\\share\\alice\\render.mp4";
+    const apiSecret = ["sk", "live", "9QhT2mVx7Zb4Lp0RwEaYcN1s"].join("-");
+    const googleSecret = ["AIza", "SyA9876543210abcdefghijkl"].join("");
+    const customScript = `return fetch("https://private.corp/run", { body: "${macHome}" });`;
+    const userPrompt = "深夜雨巷里的神秘女孩转身回望";
+    const shotTitle = "机密片名第三幕";
+
+    write(
+      path.join(logsDir, "nomi-crash.log"),
+      [
+        `[2026-12-28T00:00:00.000Z] ERROR crash status=500 path=${macHome} key=${apiSecret} g=${googleSecret} prompt=${JSON.stringify(userPrompt)} script=${JSON.stringify(customScript)}`,
+        `[2026-12-28T00:00:01.000Z] ERROR crash win=${winHome}`,
+        `[2026-12-28T00:00:02.000Z] ERROR crash unc=${uncPath}`,
+      ].join("\n") + "\n",
+    );
+    write(
+      path.join(settingsRoot, "model-catalog.json"),
+      JSON.stringify({
+        version: 12,
+        vendors: [{ key: "apimart", baseUrl: "https://api.apimart.ai/v1" }],
+        models: [{
+          vendorKey: "apimart",
+          modelKey: "seedance-2-0",
+          customCall: { script: customScript, modes: { t2v: { script: `// ${winHome}\nreturn 1;`, updatedAt: "2026-12-28T00:00:00.000Z" } }, updatedAt: "2026-12-28T00:00:00.000Z" },
+        }],
+        apiKeysByVendor: { apimart: { vendorKey: "apimart", apiKey: apiSecret, enc: "safeStorage", enabled: true } },
+      }),
+    );
+    write(
+      ledgerPath,
+      [
+        JSON.stringify({ kind: "tool", tool: "add_shots", status: "ok", ms: 42, prompt: userPrompt, script: customScript, args: { path: macHome, win: winHome, token: apiSecret } }),
+        "not-valid-json-with-" + userPrompt + "-" + macHome,
+      ].join("\n") + "\n",
+    );
+    write(
+      path.join(projectDir, ".nomi", "runs", "run-4", "run.json"),
+      JSON.stringify({
+        runId: "run-4",
+        status: "failed",
+        generationPlan: {
+          operationId: "op-4",
+          state: "draft",
+          candidate: { prompt: userPrompt, modelId: "seedance-2-0", parameters: { duration: 5 } },
+          shots: [{ shotId: "shot-1", title: shotTitle, candidate: { prompt: userPrompt } }],
+        },
+        scriptText: customScript,
+      }),
+    );
+
+    const { files, manifest, text } = build({ projectId: macHome });
+    for (const secret of ["alice", "secret-film", "secret-script.txt", "nas01", apiSecret, googleSecret, "private.corp", userPrompt, shotTitle]) {
+      expect(text).not.toContain(secret);
+    }
+    expect(manifest.projectId).toBeNull();
+    expect(strFromU8(files["logs/nomi-crash.log"])).toContain("status=500");
+    expect(JSON.parse(strFromU8(files["project/commands-v1.jsonl"]).trim())).toEqual({ kind: "tool", tool: "add_shots", status: "ok", ms: 42 });
+    const catalogOut = JSON.parse(strFromU8(files["model-catalog.json"])) as { models: Array<{ customCall: unknown }> };
+    expect(catalogOut.models[0].customCall).toEqual({ hasScript: true, modeIds: ["t2v"], updatedAt: "2026-12-28T00:00:00.000Z" });
+    const runOut = JSON.parse(strFromU8(files["project/runs/run-4/run.json"])) as { runId: string; status: string; generationPlan: { candidate: { prompt: string; modelId: string } } };
+    expect(runOut.runId).toBe("run-4");
+    expect(runOut.status).toBe("failed");
+    expect(runOut.generationPlan.candidate.modelId).toBe("seedance-2-0");
+    expect(runOut.generationPlan.candidate.prompt).toBe("<redacted>");
+  });
+
+  it("全行损坏的 Agent 账本与非法 runId 目录按 fail-closed 排除，不泄漏原字节", () => {
+    write(ledgerPath, "corrupted-raw-prompt-秘密剧本\n");
+    write(path.join(projectDir, ".nomi", "runs", "bad run title", "run.json"), JSON.stringify({ runId: "bad", status: "failed" }));
+    const { files, manifest, text } = build();
+    expect(files["project/commands-v1.jsonl"]).toBeUndefined();
+    expect(text).not.toContain("秘密剧本");
+    expect(text).not.toContain("bad run title");
+    expect(manifest.excluded).toContainEqual({ what: "project/commands-v1.jsonl", why: "invalid-json" });
+    expect(manifest.excluded).toContainEqual({ what: "project/runs/<unsafe-id>/run.json", why: "unsafe-run-id" });
+  });
+
+  it.each([
+    {
+      field: "prompt",
+      value: "secret shot of confidential launch",
+      leakedTail: "confidential launch",
+    },
+    {
+      field: "prompt",
+      value: "scene color=blue confidential launch",
+      leakedTail: "confidential launch",
+    },
+    {
+      field: "script",
+      value: 'const x = fetch("privateEndpoint")',
+      leakedTail: "privateEndpoint",
+    },
+    {
+      field: "script",
+      value: 'const x=await fetch("privateEndpoint")',
+      leakedTail: "privateEndpoint",
+    },
+  ])("未加引号的多词 $field 整段脱敏，同行与下一行诊断信息保留", ({ field, value, leakedTail }) => {
+    write(
+      path.join(logsDir, "nomi-crash.log"),
+      `ERROR ${field}=${value} status=500\nINFO status=502\n`,
+    );
+
+    const { files, text } = build();
+    const log = strFromU8(files["logs/nomi-crash.log"]);
+
+    expect(text).not.toContain(leakedTail);
+    expect(log).toBe(`ERROR ${field}=<redacted> status=500\nINFO status=502\n`);
   });
 });
