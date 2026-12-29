@@ -3,7 +3,7 @@ import type { WorkbenchAssetDto } from '../api/assetUploadApi'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createEditingFileLanding } from './editingFileLanding'
+import { createEditingFileLanding, incomingFileKind } from './editingFileLanding'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import { rowTargetAt, type TimelineRowsMeasured } from './timelineLanding'
 import { drawnRows, pictureRows, soundRows } from './timelineTypes'
@@ -177,4 +177,48 @@ it('refuses foreign receipts and never commits after the original project is clo
   expect(state().timeline).toBe(original)
   expect(state().selectedTimelineClipIds).toEqual([])
   expect(state().timelineHistory.entries.pastStates).toHaveLength(0)
+})
+
+it('classifies incoming file drops order-independently and highlights sound only for audio-only batches', () => {
+  const itemsOf = (...types: string[]) => ({ items: types.map(type => ({ kind: 'file', type })) })
+  expect(incomingFileKind(itemsOf('audio/wav'))).toBe('audio')
+  expect(incomingFileKind(itemsOf('audio/wav', 'audio/mpeg'))).toBe('audio')
+  expect(incomingFileKind(itemsOf('text/plain', 'audio/mpeg'))).toBe('audio')
+  expect(incomingFileKind(itemsOf('audio/wav', 'video/mp4'))).toBe('video')
+  expect(incomingFileKind(itemsOf('video/mp4', 'audio/wav'))).toBe('video')
+  expect(incomingFileKind(itemsOf('audio/wav', 'image/png'))).toBe('image')
+  expect(incomingFileKind(itemsOf('image/png', 'audio/wav'))).toBe('image')
+  expect(incomingFileKind(itemsOf('audio/wav', ''))).toBe('video')
+  expect(incomingFileKind(itemsOf('', 'audio/wav'))).toBe('video')
+  expect(incomingFileKind({ items: [{ kind: 'string', type: 'text/plain' }], files: [{ type: 'audio/wav' }] })).toBe('audio')
+  expect(incomingFileKind({ items: [], files: [{ type: 'audio/wav' }, { type: 'video/mp4' }] })).toBe('video')
+})
+
+it('aims a mixed audio-first multi-file drop onto the picture overlay above main just like a folder drop', async () => {
+  const { project } = session()
+  state().addTimelineClipAtFrame({
+    id: 'base', type: 'video', sourceNodeId: 'base', label: 'base',
+    startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0,
+  }, 0)
+  const before = state().timeline
+  const rows: TimelineRowsMeasured = drawnRows(before).map(({ role, layer }, index) => ({
+    kind: role === 'sound' ? 'sound' : 'picture', layer, top: index * 30, bottom: index * 30 + 28, waiting: false,
+  }))
+  const kind = incomingFileKind({
+    items: [{ kind: 'file', type: 'audio/wav' }, { kind: 'file', type: 'video/mp4' }],
+  })
+  const rowKind: 'sound' | 'picture' = kind === 'audio' ? 'sound' : 'picture'
+  const target = { startFrame: 15, rowKind, ...rowTargetAt(rows, rowKind, -10) }
+  expect(target).toEqual({ startFrame: 15, rowKind: 'picture', layer: 1, insert: true })
+  const landing = createEditingFileLanding(project, target)!
+  const placed = await landing.place([receipt('01-bgm.wav', 'audio', 1), receipt('02-shot.mp4', 'video', 2)])
+  expect(placed).toEqual({ status: 'placed', placed: 2, skipped: [] })
+  const after = state().timeline
+  expect(drawnRows(after).filter(row => row.role === 'overlay').map(row =>
+    [row.layer, row.track.clips.map(c => [c.label, c.startFrame, c.endFrame])],
+  )).toEqual([[1, [['02-shot.mp4', 15, 75]]]])
+  expect(soundRows(after).map(row => row.clips.map(c => [c.label, c.startFrame, c.endFrame])))
+    .toEqual([[['01-bgm.wav', 15, 45]]])
+  state().undoTimeline()
+  expect(state().timeline.tracks).toEqual(before.tracks)
 })
