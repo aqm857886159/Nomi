@@ -9,6 +9,16 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const PAGE_DATES_FILE = path.join(root, 'marketing/data/page-dates.json')
 
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
+
+/** 北京时间（UTC+8）日期（YYYY-MM-DD）；若传入已是纯日期串则原样返回。 */
+export function beijingDate(now = new Date()) {
+  if (typeof now === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(now.trim())) return now.trim()
+  const ms = typeof now === 'string' || typeof now === 'number' ? Date.parse(now) : now.getTime()
+  if (!Number.isFinite(ms)) throw new Error(`无效日期：${String(now)}`)
+  return new Date(ms + BEIJING_OFFSET_MS).toISOString().slice(0, 10)
+}
+
 export function contentHash(text) {
   return createHash('sha256').update(text).digest('hex').slice(0, 16)
 }
