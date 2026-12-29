@@ -9,24 +9,30 @@ import React from 'react'
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { useStore } from 'zustand'
 import type { NodePointerSubject } from '../pointer/nodePointerModel'
-import type { SpendCardPointer } from './agentPanelSpendCard'
+import type { SpendCardAsk, SpendCardPointer } from './agentPanelSpendCard'
 
 export type SpendOfferRows = Readonly<{
   /** 这一次出价的号：对话里那一条生成记录带着同一个号（`receipt.generation.operationId`）。 */
   operationId: string
   pointers: readonly SpendCardPointer[]
+  /** 主按钮这一下要交的那几条和它们一共多少（卡上写着的那个数）；正在发出 / 失败时没有。 */
+  asking?: SpendCardAsk
   /** 一下动作在路上：行尾「不生成 ×」/「恢复」置灰。 */
   busy: boolean
   onExclude: (shotId: string) => void
   onRestore: (shotId: string) => void
 }>
 
-type SpendOfferRowsState = Readonly<{ offer: SpendOfferRows | null }>
+type SpendOfferRowsState = Readonly<{
+  offer: SpendOfferRows | null
+  /** 最后一次问他的那几条和那个数。卡收掉以后还在：下面那句「都发出去了，扣约」说的就是他点头时看着的数，不另算。 */
+  asked: (SpendCardAsk & Readonly<{ operationId: string }>) | null
+}>
 
 export type SpendOfferRowsStore = StoreApi<SpendOfferRowsState>
 
 export function createSpendOfferRowsStore(): SpendOfferRowsStore {
-  return createStore<SpendOfferRowsState>()(() => ({ offer: null }))
+  return createStore<SpendOfferRowsState>()(() => ({ offer: null, asked: null }))
 }
 
 /** 面板给；缺席（确认条体单独画在实验室里、没有对话流）= 不放、读到的永远是空。 */
@@ -39,7 +45,7 @@ export function usePublishSpendOfferRows(offer: SpendOfferRows): void {
   const store = React.useContext(SpendOfferRowsContext)
   React.useLayoutEffect(() => {
     if (!store) return undefined
-    store.setState({ offer })
+    store.setState({ offer, ...(offer.asking ? { asked: { ...offer.asking, operationId: offer.operationId } } : {}) })
     return () => {
       if (store.getState().offer === offer) store.setState({ offer: null })
     }
@@ -52,6 +58,12 @@ export function useSpendOfferRows(operationId?: string): SpendOfferRows | null {
   return useStore(store, (state) => (state.offer && (operationId === undefined || state.offer.operationId === operationId) ? state.offer : null))
 }
 
+/** 他点头时看着的那几条和那个数（只认这一次出价的）。 */
+export function useSpendAsked(operationId: string): SpendCardAsk | null {
+  const store = React.useContext(SpendOfferRowsContext) ?? EMPTY_STORE
+  return useStore(store, (state) => (state.asked?.operationId === operationId ? state.asked : null))
+}
+
 /** 一行要指的那个节点（还没落到画布上的那一镜 nodeId 是空串：指向元素画中性占位、不可点）。 */
 export function spendOfferSubject(pointer: SpendCardPointer): NodePointerSubject {
   return {
@@ -62,5 +74,6 @@ export function spendOfferSubject(pointer: SpendCardPointer): NodePointerSubject
     ...(pointer.hostStatus ? { hostStatus: pointer.hostStatus } : {}),
     ...(pointer.outcome ? { outcome: pointer.outcome } : {}),
     ...(pointer.note ? { note: pointer.note } : {}),
+    ...(pointer.noteModel ? { noteModel: pointer.noteModel } : {}),
   }
 }

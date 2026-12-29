@@ -18,7 +18,7 @@ import { connectedVideoAspectMeta } from '../store/canvasConnectDerivations'
 import { createRunId } from '../store/canvasIds'
 import { prepareCatalogTaskRequest } from './catalogTaskActions'
 import { catalogReadOnce, selectedModelKey, selectedVendor } from './catalogTaskResolve'
-import { catalogTaskOf, sendPromptSuffix } from './canvasNodeTask'
+import { catalogTaskOf } from './canvasNodeTask'
 import type { RunGraph } from './runProjectDelivery'
 
 // 卡上点了确认的那一刻，把这一批每一镜要发的那一份请求造出来（造法和真发是同一条：`catalogTaskOf` → `prepareCatalogTaskRequest`），
@@ -137,8 +137,7 @@ async function buildBatch(input: Parameters<typeof approveCanvasRequests>[0] & {
       const meta = size ? connectedVideoAspectMeta(seen, target) : undefined
       const node = meta ? { ...target, meta } : target
       const graph = meta ? { ...seen, nodes: seen.nodes.map((entry) => entry.id === nodeId ? node : entry) } : seen
-      const suffix = sendPromptSuffix(node, graph)
-      const task = catalogTaskOf(node, { projectTarget, nodes: graph.nodes, edges: graph.edges, idempotencyKey: runRecordId, promptSuffix: suffix })
+      const task = catalogTaskOf(node, { projectTarget, nodes: graph.nodes, edges: graph.edges, idempotencyKey: runRecordId })
       const { vendor, request } = await prepareCatalogTaskRequest(task.node, { ...task.options, ...catalog, lookOnly: purpose === 'look' })
       return { vendor, request: isComfyuiVendorKey(vendor) ? { ...request, extras: { ...request.extras, comfyPromptId } } : request }
     }

@@ -115,7 +115,7 @@
         "seedance-2.0-face": {"billing":"per-unit","category":"video","unitRates":{"480p":0.0992,"720p":0.2136,"1080p":0.5},"hasInputTier":true,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "seedance-2.0-fast": {"billing":"per-unit","category":"video","unitRates":{"480p":0.03984,"720p":0.0856},"hasInputTier":true,"imageRefKeepsTier":false,"tokenSettledTiers":[],"defaultResolution":"720p"},
         "seedance-2.0-fast-face": {"billing":"per-unit","category":"video","unitRates":{"480p":0.08,"720p":0.172},"hasInputTier":true,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
-        "seedance-2.0-mini": {"billing":"per-unit","category":"video","unitRates":{"480p":0.0181512,"720p":0.0390344},"hasInputTier":true,"imageRefKeepsTier":false,"tokenSettledTiers":[],"defaultResolution":"720p"},
+        "seedance-2.0-mini": {"billing":"per-unit","category":"video","unitRates":{"480p":0.0181512,"720p":0.0390344},"hasInputTier":true,"imageRefKeepsTier":true,"tokenSettledTiers":[],"defaultResolution":"720p"},
         "seedance-2.5": {"billing":"per-unit","category":"video","unitRates":{"480p":0.09608,"720p":0.216,"1080p":0.5346,"4k":0.86088},"hasInputTier":true,"imageRefKeepsTier":true,"tokenSettledTiers":["4k"],"defaultResolution":"720p"},
         "seedream-4-0": {"billing":"per-unit","category":"image","unitRates":{"*":0.0195},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "seedream-4-5": {"billing":"per-unit","category":"image","unitRates":{"*":0.026},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},

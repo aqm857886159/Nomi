@@ -35,7 +35,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
     expect(IMAGE_AUTO_MODEL_LADDER[0]).toBe('gpt-image-2.6-sunburst')
     expect(VIDEO_AUTO_MODEL_LADDER[0]).toBe('doubao-seedance-2.5')
 
-    const imagePicked = resolveAutoGenerationModel({
+    const imagePicked = resolveAutoGenerationModel({ starter: null,
       mediaKind: 'image',
       options: [
         opt({ modelKey: 'gpt-image-2.6-flare', vendor: 'apimart', label: 'GPT Image 2.6 Flare' }),
@@ -51,7 +51,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
       isVendorFallback: false,
     })
 
-    const videoPicked = resolveAutoGenerationModel({
+    const videoPicked = resolveAutoGenerationModel({ starter: null,
       mediaKind: 'video',
       options: [
         opt({ modelKey: 'doubao-seedance-2.5-sample', vendor: 'apimart', label: 'Seedance 2.5（样片模式）' }),
@@ -69,7 +69,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
   })
 
   it('board:AutoModel/edge.vendor-fallback — resolves Kie 2.5 Sunburst via canonical sibling when 2.6 is absent', () => {
-    const kieOnly = resolveAutoGenerationModel({
+    const kieOnly = resolveAutoGenerationModel({ starter: null,
       mediaKind: 'image',
       options: [
         opt({ modelKey: 'nano-banana-2', vendor: 'kie', label: 'Nano Banana 2' }),
@@ -85,7 +85,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
   })
 
   it('skips consecutive-failing models so displayed name and dispatched model stay identical (auto.name-is-what-runs)', () => {
-    const picked = resolveAutoGenerationModel({
+    const picked = resolveAutoGenerationModel({ starter: null,
       mediaKind: 'image',
       options: [
         opt({ modelKey: 'gpt-image-2.6-sunburst', vendor: 'apimart', label: 'GPT Image 2.6 Sunburst' }),
@@ -102,7 +102,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
   })
 
   it('respects orderedVendorKeys when multiple vendors serve the same top-ranked canonical model', () => {
-    const picked = resolveAutoGenerationModel({
+    const picked = resolveAutoGenerationModel({ starter: null,
       mediaKind: 'video',
       options: [
         opt({ modelKey: 'doubao-seedance-2.5', vendor: 'apimart', label: 'Seedance 2.5' }),
@@ -116,7 +116,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
   })
 
   it('returns null when zero usable models exist or publishedModes is empty/missing (auto.no-name-for-unusable & rowServesMode parity)', () => {
-    expect(resolveAutoGenerationModel({ mediaKind: 'image', options: [] })).toBeNull()
+    expect(resolveAutoGenerationModel({ starter: null, mediaKind: 'image', options: [] })).toBeNull()
     const unusableRow = dto({
       vendorKey: 'apimart',
       modelKey: 'gpt-image-2.6-sunburst',
@@ -146,7 +146,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
     expect(catalogRowServesTask(missingPublishedModesRow, 'text_to_image')).toBe(false)
 
     expect(
-      resolveCatalogAutoGenerationModel({
+      resolveCatalogAutoGenerationModel({ starter: null,
         models: [unusableRow, emptyPublishedModesRow, missingPublishedModesRow],
         vendorNameOf: (k) => k,
         mediaKind: 'image',
@@ -162,7 +162,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
     ]
 
     expect(
-      inspectSingleCapabilityPick({
+      inspectSingleCapabilityPick({ starter: null,
         models: catalog,
         vendorNameOf: (k) => k,
         mediaKind: 'image',
@@ -170,7 +170,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
       }),
     ).toBeNull()
 
-    const zImage = inspectSingleCapabilityPick({
+    const zImage = inspectSingleCapabilityPick({ starter: null,
       models: catalog,
       vendorNameOf: (k) => k,
       mediaKind: 'image',
@@ -182,7 +182,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
       fallbackModelName: 'GPT Image 2.6 Sunburst',
     })
 
-    const editOnly = inspectSingleCapabilityPick({
+    const editOnly = inspectSingleCapabilityPick({ starter: null,
       models: catalog,
       vendorNameOf: (k) => k,
       mediaKind: 'image',

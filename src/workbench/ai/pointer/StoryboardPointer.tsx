@@ -15,7 +15,7 @@ import type { WrittenStoryboard } from '../v4/agentPanelV4Types'
 import { useShallow } from 'zustand/react/shallow'
 import { draftShotNodeIds } from './generationReceiptFacts'
 import { PointerRow } from './NodePointer'
-import { NodePointerGroup } from './NodePointerGroup'
+import { ShotLineRows } from './ShotLineRows'
 import { revealStoryboardFromChat } from './revealStoryboardFromChat'
 
 const NOT_LANDED = createEmptyStoryboardPlan()
@@ -78,7 +78,7 @@ export function StoryboardPointer({ operationId, documentId, handedOver }: Writt
   if (!design && !documentId) {
     return canvasRows.length ? (
       <div className="px-2" data-v4-block="storyboard-drafts" data-operation-id={operationId}>
-        <NodePointerGroup subjects={canvasRows} density="row" rowDetail="receipt" />
+        <ShotLineRows subjects={canvasRows} sent={false} rowAccessory={() => null} sentence={null}>{null}</ShotLineRows>
       </div>
     ) : null
   }

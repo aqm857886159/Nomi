@@ -3,6 +3,7 @@ import { IpcResultError } from '../../../electron/shared/contracts/ipcResult'
 import { projectSaveFailure } from '../../../electron/shared/contracts/projectSaveFailure'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deleteLaneWithUndo, flushLaneDeletes } from '../ai/lane/pendingLaneDeletes'
+import { writePermission } from '../ai/lane/pendingLanePermissions'
 import { EMPTY_LANE_PROJECTION } from '../ai/lane/laneClient'
 const deps = vi.hoisted(() => ({
   closeRequest: null as null | ((payload: { requestId: string }) => void),
@@ -23,7 +24,7 @@ vi.mock('../../desktop/bridge', () => ({ getDesktopBridge: () => ({
   app: { hardReloadWindow: deps.reload },
   log: { report: deps.logReport },
 }) }))
-import { releaseProjectSession, suspendProjectSession, useProjectLeaveAction, useProjectWindowLifecycle } from './useProjectWindowLifecycle'
+import { releaseProjectSession, saveBeforeProjectExit, suspendProjectSession, useProjectLeaveAction, useProjectWindowLifecycle } from './useProjectWindowLifecycle'
 beforeEach(() => { vi.clearAllMocks(); deps.confirm.mockResolvedValue(true); vi.spyOn(console, 'error').mockImplementation(() => {}); vi.stubGlobal('window', new EventTarget()) })
 afterEach(() => { for (const cleanup of deps.cleanups.splice(0)) cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 const reloadKey = () => window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'F5' }))
@@ -34,6 +35,34 @@ const fakeEpoch = () => ({
 })
 
 describe('switching straight from one open project to another', () => {
+  it.each(['switch', 'library', 'close'])('waits for withdrawal before %s takes away project authority', async boundary => {
+    const order: string[] = []
+    let finish!: () => void
+    const receipt = new Promise<void>(resolve => { finish = resolve })
+    const withdrawing = writePermission('request', async () => { await receipt; order.push('withdrawn') })
+    const leaving = boundary === 'switch'
+      ? suspendProjectSession({ beginHydration: () => { order.push('left'); return fakeEpoch() } }, () => true)
+      : boundary === 'library'
+        ? releaseProjectSession({ releaseCurrent: async () => { order.push('left') } })
+        : saveBeforeProjectExit().then(() => order.push('left'))
+    await Promise.resolve()
+    finish()
+    await Promise.all([leaving, withdrawing])
+    expect(order).toEqual(['withdrawn', 'left'])
+  })
+
+  it('reports a rejected withdrawal to the caller without trapping a switch or replaying a pending grant', async () => {
+    const withdraw = writePermission('request', async () => { throw new Error('read only') })
+    const apply = vi.fn(async () => {})
+    const grant = writePermission('direct', apply)
+    const beginHydration = vi.fn(fakeEpoch)
+    const leaving = suspendProjectSession({ beginHydration }, () => true)
+    await expect(withdraw).rejects.toThrow('read only')
+    await Promise.all([leaving, grant])
+    expect(apply).not.toHaveBeenCalled()
+    expect(beginHydration).toHaveBeenCalledOnce()
+  })
+
   it('finishes saving the outgoing project before main hears it has left the window', async () => {
     const order: string[] = []
     deps.save.mockImplementationOnce(async () => { order.push('saved') })

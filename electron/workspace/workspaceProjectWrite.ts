@@ -7,6 +7,7 @@ import { ProjectNameConflictError } from "../shared/contracts/projectSaveFailure
 import { sameProjectAgentBinding } from "../shared/projectBinding";
 import { projectNameAfterSave } from "../shared/projectNaming";
 import { withSavedViewports } from "../shared/canvas/canvasViewports";
+import { keepUnreplayedDialogue, withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import type { WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
@@ -27,6 +28,7 @@ export type WorkspaceWrite = ProjectSaveCommand | {
 export type WorkspaceWriteResult = {
   existing: WorkspaceProjectRecordV2;
   written: WorkspaceProjectRecordV2 | null;
+  keptDialogue?: boolean;
   receipt?: ProjectRenameReceipt;
 };
 
@@ -134,14 +136,17 @@ export function stageWorkspaceWrite(
   }
 
   if (command.kind === "content" && command.baseRevision !== existing.revision) throw new Error("project_binding_stale");
-  const change = command.kind === "update" ? command.change(existing) : command;
+  // 要改内容的人看到的和读出来的一样；只存视角时盘上内容原样不动。
+  const current = withShotDialogueInPrompt(existing);
+  const change = command.kind === "update" ? command.change(current) : command;
   if (change === null) return { written: null, existing };
-  const { payload } = change;
   if ((command.kind === "update" ? command.intent : command.kind) === "viewports") {
-    const merged = withSavedViewports({ payload: context.currentRaw?.payload }, payload);
+    const merged = withSavedViewports({ payload: context.currentRaw?.payload }, change.payload);
     return { written: context.replace({ payload: merged.payload }), existing };
   }
   const now = Date.now();
+  // 正文保存和后台交图都可能带回未重放的读件。保留旧台词，回执仍给调用者可见的内容。
+  const payload = current === existing ? change.payload : keepUnreplayedDialogue(existing.payload, change.payload);
   const naming = projectNameAfterSave(existing, payload);
   const next = normalizeWorkspaceProjectRecord({
     ...existing,
@@ -156,6 +161,6 @@ export function stageWorkspaceWrite(
   });
   rotateBackup(context, existing, now);
   return new WorkspaceImageWrite(projectId, payload, (images) => ({
-    written: context.replace(next, images), existing,
+    written: context.replace(next, images), existing, keptDialogue: payload !== change.payload,
   }));
 }

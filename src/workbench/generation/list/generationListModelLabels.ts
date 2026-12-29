@@ -1,33 +1,35 @@
 // 卡 / 大详情上「选了哪个模型」的显示名：和生成框同一个判据，不各读各的。
 import React from 'react'
-import { modelDisplayLabel } from '../../common/useDedupedModelSelect'
 import { useModelOptionsState } from '../../../config/useModelOptions'
 import { findModelOptionByIdentifier, requiredModeForGenerationNode, useGenerationModelOptionsState } from '../../generationCanvas/adapters/modelOptionsAdapter'
 import { nodeSelectedModelAddress } from '../../generationCanvas/nodes/controls/parameterControlModel'
-import type { ModelOption } from '../../../config/models'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { pickedModelName } from '../../generationCanvas/spend/nodeMadeWith'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 
-function nodeModelName(node: GenerationCanvasNode | undefined, option: ModelOption | null | undefined): string {
-  if (option?.label) return modelDisplayLabel(option)
+function storedModelName(node: GenerationCanvasNode | undefined): string {
   const meta = node?.meta || {}
   return (typeof meta.modelLabel === 'string' && meta.modelLabel.trim()) || nodeSelectedModelAddress(meta).modelKey || ''
 }
 
 /**
- * 节点上选好的模型在目录里的那一行。和生成框同一个判据（modelOptionsAdapter.findModelOptionByIdentifier + 节点的模型地址）：
- * 目录里认得这个模型才算「已选」；认不得（没接供应商 / 已下架）就是没有。显示名（`useModelLabels`）与 Agent 付费卡上的模型名
- * 都从这一行来，不各查各的（价不在这里：逐镜价读价目主人，见 `useNodesPricePreview`）。
+ * 节点上选好的模型叫什么（连它停着的那一档，见 `pickedModelName`）。和生成框同一个判据（`findModelOptionByIdentifier` + 节点的模型地址）：
+ * 目录里认得这个模型才算「已选」；认不得（没接供应商 / 已下架）= null。Agent 付费卡直接用它，
+ * 列表和指向元素用 `useModelLabels`，不各查各的（价不在这里：逐镜价读价目主人，见 `useSpendCardPrices`）。
  */
-export function useNodeModelOption(): (node: GenerationCanvasNode | undefined) => ModelOption | undefined {
+export function useCatalogModelName(): (node: GenerationCanvasNode | undefined) => string | null {
   const image = useModelOptionsState('image').options
   const video = useModelOptionsState('video').options
   const audio = useModelOptionsState('audio').options
   return React.useCallback((node) => {
-    if (!node) return undefined
-    const address = nodeSelectedModelAddress(node.meta || {})
-    if (!address.modelKey) return undefined
-    return [image, video, audio].map((options) => findModelOptionByIdentifier(options, address.modelKey, address.vendorKey)).find(Boolean) ?? undefined
+    const meta = node?.meta || {}
+    const address = nodeSelectedModelAddress(meta)
+    if (!address.modelKey) return null
+    for (const options of [image, video, audio]) {
+      const option = findModelOptionByIdentifier(options, address.modelKey, address.vendorKey)
+      if (option) return pickedModelName(options, option, meta)
+    }
+    return null
   }, [image, video, audio])
 }
 
@@ -36,8 +38,8 @@ export function useNodeModelOption(): (node: GenerationCanvasNode | undefined) =
  * 和生成框里那枚置灰的已选胶囊说的是同一件事。
  */
 export function useModelLabels(): (node: GenerationCanvasNode | undefined) => string {
-  const optionOf = useNodeModelOption()
-  return React.useCallback((node) => nodeModelName(node, optionOf(node)), [optionOf])
+  const nameOf = useCatalogModelName()
+  return React.useCallback((node) => nameOf(node) || storedModelName(node), [nameOf])
 }
 
 /** 大详情头上的模型名：读的就是生成框读的那份选项（同一个 hook、同一个 requiredMode）。 */
@@ -45,6 +47,8 @@ export function useNodeModelLabel(node: GenerationCanvasNode | undefined): strin
   const requiredMode = useGenerationCanvasStore((state) => (node ? requiredModeForGenerationNode(node, { nodes: state.nodes, edges: state.edges }) : undefined))
   const options = useGenerationModelOptionsState(node?.kind ?? 'image', requiredMode).options
   if (!node) return ''
-  const address = nodeSelectedModelAddress(node.meta || {})
-  return nodeModelName(node, findModelOptionByIdentifier(options, address.modelKey, address.vendorKey))
+  const meta = node.meta || {}
+  const address = nodeSelectedModelAddress(meta)
+  const option = findModelOptionByIdentifier(options, address.modelKey, address.vendorKey)
+  return (option && pickedModelName(options, option, meta)) || storedModelName(node)
 }

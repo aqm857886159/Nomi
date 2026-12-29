@@ -146,7 +146,7 @@ try {
     const pointer = pointerFace(card(), placeholderC)
     await monitor.screenshot('C-card-pointing-at-node')
     await clickOrFail(pointer, '对话里待确认的第二张镜头')
-    await expect(pointer.locator('[data-node-pointer-located]'), '点过的第二张镜头标为已定位').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(pointer, '点过的第二张镜头标为已定位').toHaveAttribute('data-node-pointer-located', 'true', { timeout: DEFAULT_TIMEOUT_MS })
     const incoming = await linesTo(placeholderC)
     expect(incoming, '只断开从原参考图连到第二张的线').toEqual([expect.objectContaining({ source: 'ref-photo' })])
     const [line] = incoming

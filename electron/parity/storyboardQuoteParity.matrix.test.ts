@@ -69,7 +69,6 @@ import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from 
 import { applyCanvasToolCall } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import type { PlanShot, StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
-import { applyPlanEdit } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
@@ -78,6 +77,7 @@ import type { PriceCandidate } from "../../src/workbench/generationCanvas/spend/
 import { planQuotes, stillAsShown, type ShownQuotes } from "../../src/workbench/generationCanvas/spend/shownQuote";
 import { confirmGenerationSpend, useSpendConfirmStore } from "../../src/workbench/generationCanvas/spend/spendConfirm";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import { applyPlanEdit } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import { createStoryboardActionGuard } from "../../src/workbench/creation/storyboard/exec/storyboardActionGuard";
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";

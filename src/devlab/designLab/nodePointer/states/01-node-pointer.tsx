@@ -1,6 +1,6 @@
 import type { LabState } from '../../labScreen'
 import {
-  L, LabCanvasBackdrop, LabCanvasNode, LabCanvasZoomed, LabCaption, LabCardRow, LabChatPanel, NodePointer, NodePointerGroup,
+  L, LabCanvasBackdrop, LabCanvasNode, LabCanvasZoomed, LabCaption, LabCardRow, LabChatPanel, LabRows, NodePointer, NodePointerGroup,
   NodePointerReturnToChat, NodePointerStage, NomiEntryPreview, subjects, type Locale,
 } from '../nodePointerLabKit'
 import { LabCanvasViewport } from '../../labCanvasViewport'
@@ -40,7 +40,7 @@ function StatesBoard({ locale }: { locale: Locale }) {
       <div className="flex items-start gap-8">
         <div className="flex flex-col" style={{ width: 360 }}>
           <LabCaption>{L(locale, 'P2 · 列表行', 'P2 · list rows')}</LabCaption>
-          <NodePointerGroup subjects={[s.done, s.gen, s.failed, s.deleted]} density="row" />
+          <LabRows subjects={[s.done, s.gen, s.failed, s.deleted]} />
         </div>
         <div className="flex flex-col" style={{ width: 360 }}>
           <LabCaption>{L(locale, '竖版：槽高固定、真比例居中', 'Vertical: fixed slot, true ratio centred')}</LabCaption>
@@ -87,7 +87,7 @@ function LinkBoard({ locale, located = false }: { locale: Locale; located?: bool
           {canvasNodes(located)}
         </LabCanvasBackdrop>
         <LabChatPanel text={SENTENCE(locale)} className="rounded-l-none border-l-0 shadow-none">
-          <div data-lab-hover="p2"><NodePointerGroup subjects={s.drafts} density="row" /></div>
+          <div data-lab-hover="p2"><LabRows subjects={s.drafts} /></div>
         </LabChatPanel>
       </div>
     </div>
@@ -123,7 +123,7 @@ function NarrowBoard({ locale }: { locale: Locale }) {
           <LabCanvasZoomed zoom={0.42} className="left-4 top-4"><div className="flex gap-6">{s.drafts.map((subject) => <LabCanvasNode key={subject.nodeId} nodeId={subject.nodeId} width={240} />)}</div></LabCanvasZoomed>
           <LabChatPanel text={SENTENCE(locale)} width={356} className="absolute bottom-3 left-3">
             <NodePointerGroup subjects={s.drafts} />
-            <NodePointerGroup subjects={s.drafts} density="row" />
+            <LabRows subjects={s.drafts} />
           </LabChatPanel>
         </LabCanvasBackdrop>
       </div>
@@ -155,7 +155,7 @@ export const NODE_POINTER_STATES: readonly LabState[] = [
             </div>
             <div style={{ width: 300 }}>
               <LabCaption>P2 行内形态（同一个零件的窄密度）</LabCaption>
-              <NodePointerGroup subjects={[{ nodeId: 'np-await' }, { nodeId: 'np-gen' }, { nodeId: 'np-done' }]} density="row" />
+              <LabRows subjects={[{ nodeId: 'np-await' }, { nodeId: 'np-gen' }, { nodeId: 'np-done' }]} />
             </div>
           </div>
         </div>
@@ -224,7 +224,7 @@ export const NODE_POINTER_STATES: readonly LabState[] = [
           <div className="flex items-start gap-10">
             <div style={{ width: 360 }}>
               <LabCaption>列表行：等你确认 · 排队 · 生成中 · 完成（已定位）· 失败 · 已删除</LabCaption>
-              <NodePointerGroup subjects={[s.await, s.queued, s.gen, s.done, s.failed, s.deleted]} density="row" />
+              <LabRows subjects={[s.await, s.queued, s.gen, s.done, s.failed, s.deleted]} />
             </div>
             <div className="flex flex-col gap-4" style={{ width: 420 }}>
               <LabCaption>句中小标签：嵌在 Agent 的话里自然折行</LabCaption>
@@ -238,24 +238,18 @@ export const NODE_POINTER_STATES: readonly LabState[] = [
     },
   },
   {
-    // 列表行折起（SpendAskSplit 板 chat.rows.more，2026-11-15）：超过 4 行露前 4 行 +「还有 N 个镜头」；正好 4 行不折。
-    id: 'np-rows-fold',
-    name: '列表行折起：5 行露 4 行 +「还有 1 个镜头」；正好 4 行不折',
-    source: 'docs/design/boards/2026-11-15-spend-ask-split/SpendAskSplit.board.json',
+    // 全摊开（CheapFirst 板 rows.group，2026-12-27 所有人一种行，取代「超过 4 行折起」）：一列放得下就一列，放不下两列。
+    id: 'np-rows',
+    name: '列表行全摊开：12 行一列，30 行两列，没有要点开的按钮',
+    source: 'docs/design/boards/2026-12-27-cheap-first/CheapFirst.board.json',
     coverage: 'component-only',
     render: () => {
-      const s = subjects('zh-CN')
+      const { lines } = subjects('zh-CN')
       return (
         <NodePointerStage>
           <div className="flex items-start gap-10">
-            <div style={{ width: 360 }} data-lab-rows="five">
-              <LabCaption>5 个镜头：露前 4 行，下面「还有 1 个镜头」，点了全露</LabCaption>
-              <NodePointerGroup subjects={s.five} density="row" rowDetail="status" />
-            </div>
-            <div style={{ width: 360 }} data-lab-rows="four">
-              <LabCaption>正好 4 个：不折</LabCaption>
-              <NodePointerGroup subjects={s.four} density="row" rowDetail="status" />
-            </div>
+            <div style={{ width: 360 }} data-lab-rows="twelve"><LabCaption>12 行：一列</LabCaption><LabRows subjects={lines.slice(0, 12)} /></div>
+            <div style={{ width: 360 }} data-lab-rows="thirty"><LabCaption>30 行：两列</LabCaption><LabRows subjects={lines} /></div>
           </div>
         </NodePointerStage>
       )

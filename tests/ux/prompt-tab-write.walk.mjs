@@ -135,7 +135,7 @@ async function journey(win, locale) {
   const write = win.locator(`[data-node-id="shot"] [data-board="write.n"]`)
   const tip = win.locator('[role="tooltip"]').first()
   await write.hover()
-  await expect(tip, `${locale}：指着 N 写这一下约多少`).toHaveText(new RegExp(`^${uiText(locale, 'generationCommon.optimizer.aria')} ≈.*0\\.\\d`))
+  await expect(tip, `${locale}：指着 N 写这一下约多少`).toHaveText(new RegExp(`^${uiText(locale, 'generationCommon.optimizer.aria')} · .*0\\.\\d`))
   await walk.snap(`${locale}-5-press-costs`)
   expect(walk.fixture.requests.length, `${locale}：只是指着，没调模型`).toBe(asked)
   await clickOrFail(write, `${locale}：点 N`)
@@ -145,7 +145,7 @@ async function journey(win, locale) {
   // 灰字还没收，再点就是重写、再花一次：先移开再指回来，气泡得这么写。
   await words.hover()
   await write.hover()
-  await expect(tip, `${locale}：灰字没收时写的是「重写」`).toHaveText(new RegExp(`^${uiText(locale, 'generationCommon.optimizer.again')} ≈.*0\\.\\d`))
+  await expect(tip, `${locale}：灰字没收时写的是「重写」`).toHaveText(new RegExp(`^${uiText(locale, 'generationCommon.optimizer.again')} · .*0\\.\\d`))
   await walk.snap(`${locale}-5-written-grey`)
   await win.keyboard.press('Tab')
   const both = locale === 'en' ? `${story.shot} ${story.more}` : story.shot + story.more
