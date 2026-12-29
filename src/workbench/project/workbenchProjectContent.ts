@@ -116,6 +116,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useRegionEditAsks': {
     asks: { none: '助手发起的区域改图待确认项：只存节点 id、draftKey、模型目录与回调，源图在节点本身（已在 content 里）' },
   },
+  'useRegionEditFirstDemoStore': { active: UI_STATE },
   'useFirstFilmProgress': {
     projectId: UI_STATE,
     exported: UI_STATE,

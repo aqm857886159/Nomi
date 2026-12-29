@@ -21,7 +21,7 @@ import { regionPixels, type PixelSize, type RegionRect } from './regionEdit'
 import { REGION_TEXT_ATTRIBUTE } from './RegionEditLayer'
 import { RegionEditNote } from './RegionEditNote'
 import { pickRegionEditModel } from './regionEditModels'
-import { useRegionEditFirstDemoForNode } from './regionEditFirstDemo'
+import { stopRegionEditFirstDemo, useRegionEditFirstDemoForNode } from './regionEditFirstDemo'
 import { regionDraftKey, updateRegionDraft, useRegionSourceSize, type RegionEditSessionView } from './regionEditSession'
 import { useRegionEditOffer } from './useRegionEditOffer'
 
@@ -94,6 +94,7 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
               maxLength={MAX_AREA_CHANGE_CHARACTERS}
               maxHeight={114}
               readOnly={busy}
+              onKeyDown={() => stopRegionEditFirstDemo()}
               onChange={(event) => updateRegionDraft(node, { text: event.target.value })}
               className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'min-h-14 w-full p-0 text-body-sm leading-[1.6] text-nomi-ink placeholder:text-nomi-ink-40')}
             />

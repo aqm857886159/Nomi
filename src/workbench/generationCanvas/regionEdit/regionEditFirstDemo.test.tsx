@@ -46,10 +46,15 @@ function makeImageNode(id = 'node-demo-1'): GenerationCanvasNode {
 describe('regionEditFirstDemo（图 32：图上框一块第一次）', () => {
   let root: Root | null = null
   let host: HTMLDivElement | null = null
+  let surfaceHost: HTMLDivElement | null = null
 
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    surfaceHost = document.body.appendChild(document.createElement('div'))
+    surfaceHost.setAttribute('data-workspace-input-active', 'true')
+    const canvasSurface = surfaceHost.appendChild(document.createElement('div'))
+    canvasSurface.setAttribute('data-shortcut-surface', 'canvas')
     resetRegionEditFirstDemoForTests()
     stopRegionEditFirstDemo()
     useRegionEditSession.setState({ open: {}, drafts: {}, peekNodeId: null, sizes: {} })
@@ -65,6 +70,8 @@ describe('regionEditFirstDemo（图 32：图上框一块第一次）', () => {
     }
     host?.remove()
     host = null
+    surfaceHost?.remove()
+    surfaceHost = null
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
@@ -125,7 +132,7 @@ describe('regionEditFirstDemo（图 32：图上框一块第一次）', () => {
 
   it.each([
     { label: 'pointerdown', fire: () => window.dispatchEvent(new Event('pointerdown')) },
-    { label: 'keydown', fire: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' })) },
+    { label: 'keyup', fire: () => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'a' })) },
     { label: 'wheel', fire: () => window.dispatchEvent(new Event('wheel')) },
   ])('捕获阶段收到 $label 立刻停掉演示', ({ fire }) => {
     const node = makeImageNode()
@@ -146,15 +153,15 @@ describe('regionEditFirstDemo（图 32：图上框一块第一次）', () => {
 
     // 50ms 内的微小晃动不打断演示。
     now = 1050
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 100 }))
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 120, clientY: 120 }))
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 100 }))
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 120, clientY: 120 }))
     expect(useRegionEditFirstDemoStore.getState().active).not.toBeNull()
 
     // 超过 120ms 先记基准点，再移动超过 6px 立即停。
     now = 1150
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 200 }))
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 200, clientY: 200 }))
     expect(useRegionEditFirstDemoStore.getState().active).not.toBeNull()
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 210, clientY: 200 }))
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 210, clientY: 200 }))
     expect(useRegionEditFirstDemoStore.getState().active).toBeNull()
   })
 

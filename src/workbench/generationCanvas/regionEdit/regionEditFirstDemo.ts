@@ -1,5 +1,5 @@
 // 「图上框一块第一次」（引导清单图 32）：第一次手动点开「改一块」且草稿为空时，
-// 在图上与写字框里演一遍「拖框 + 写字」，手一动就停（pointermove / pointerdown / keydown / wheel）。
+// 在图上与写字框里演一遍「拖框 + 写字」，手一动就停（pointermove / pointerdown / keyup / wheel）。
 //
 // 源头无错设计：演示态只住在本模块纯展示 store，绝不写入 RegionEditDraft、绝不进入 boxedAreas、
 // 绝不点亮发送钮或触发任何发单/扣费。
@@ -8,6 +8,7 @@ import { create } from 'zustand'
 import { shouldReduceMotion } from '../../../design/motion'
 import { hasSeenRegionEditFirstDemo, markRegionEditFirstDemoSeen } from '../../onboarding/onboardingState'
 import { declareStoreLifetime } from '../../project/storeLifetime'
+import { canvasWindowInput } from '../../shortcutSurface'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { RegionRect } from './regionEdit'
 import { regionDraftKey, regionDraftOf } from './regionEditSession'
@@ -125,7 +126,7 @@ function attachFirstInputCancel(startedPerf: number): () => void {
   if (typeof window === 'undefined') return () => undefined
   let baseline: { x: number; y: number } | null = null
   const stopNow = () => stopRegionEditFirstDemo()
-  const onMove = (event: PointerEvent | MouseEvent) => {
+  const onMove = (event: PointerEvent) => {
     if (performance.now() - startedPerf < POINTER_SETTLE_MS) return
     if (!baseline) {
       baseline = { x: event.clientX, y: event.clientY }
@@ -135,20 +136,15 @@ function attachFirstInputCancel(startedPerf: number): () => void {
       stopRegionEditFirstDemo()
     }
   }
-  const capturePassive: AddEventListenerOptions = { capture: true, passive: true }
-  window.addEventListener('pointerdown', stopNow, capturePassive)
-  window.addEventListener('mousedown', stopNow, capturePassive)
-  window.addEventListener('keydown', stopNow, capturePassive)
-  window.addEventListener('wheel', stopNow, capturePassive)
-  window.addEventListener('pointermove', onMove, capturePassive)
-  window.addEventListener('mousemove', onMove, capturePassive)
+  canvasWindowInput.addEventListener('pointerdown', stopNow, true)
+  canvasWindowInput.addEventListener('keyup', stopNow, true)
+  canvasWindowInput.addEventListener('wheel', stopNow, { capture: true, passive: true })
+  canvasWindowInput.addEventListener('pointermove', onMove, { capture: true, passive: true })
   return () => {
-    window.removeEventListener('pointerdown', stopNow, capturePassive)
-    window.removeEventListener('mousedown', stopNow, capturePassive)
-    window.removeEventListener('keydown', stopNow, capturePassive)
-    window.removeEventListener('wheel', stopNow, capturePassive)
-    window.removeEventListener('pointermove', onMove, capturePassive)
-    window.removeEventListener('mousemove', onMove, capturePassive)
+    canvasWindowInput.removeEventListener('pointerdown', stopNow, true)
+    canvasWindowInput.removeEventListener('keyup', stopNow, true)
+    canvasWindowInput.removeEventListener('wheel', stopNow, true)
+    canvasWindowInput.removeEventListener('pointermove', onMove, true)
   }
 }
 
