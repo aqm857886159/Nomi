@@ -181,7 +181,7 @@ export type CanvasDocumentActions = {
   /** 打开项目：硬重置（清选区 / 剪贴板 / 暂存，撤销基线从这里起）。 */
   restoreSnapshot: (snapshot: unknown, projectId?: string) => void
   /** S5-b-1 崩溃恢复:把快照之后落盘的事件尾巴重放回投影(reducer 幂等)。 */
-  applyEventTail: (events: readonly CanvasRecoveryEvent[]) => void
+  applyEventTail: (events: readonly CanvasRecoveryEvent[], imports?: ReadonlyMap<GenerationCanvasNode, GenerationCanvasNode>) => void
   undo: () => void
   redo: () => void
   /**

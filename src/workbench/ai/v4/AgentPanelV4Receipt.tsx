@@ -77,7 +77,30 @@ export function V4ToolReceipt({
   viewLabel?: string
   onView?: () => void
 }): JSX.Element {
-  const expandable = Boolean(receipt.output)
+  const { summary } = receipt
+  // 失败信封或单条回执可能重复行内摘要。去掉整句重复，只保留尚未展示的细节。
+  const rawOutput = receipt.output?.trim()
+  const remainder = summary && rawOutput?.startsWith(`${summary}\n`)
+    ? rawOutput.slice(summary.length + 1).replace(/^\n+/, '')
+    : undefined
+  const output = remainder !== undefined
+    ? (remainder.trim() ? remainder : undefined)
+    : rawOutput === summary || (summary && rawOutput === `- ${summary}`)
+      ? undefined
+      : receipt.output
+  const [clipped, setClipped] = React.useState(false)
+  const measure = React.useCallback((node: HTMLDivElement | null) => {
+    if (!node || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (!node.closest('details[data-v4-block="tool"][open]')) {
+        setClipped(node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth)
+      }
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const inline = Boolean(!output && summary && (receipt.ownRow || receipt.output))
+  const expandable = Boolean(output || (inline && clipped))
   const { hint: undoHint, undo } = useReceiptUndo(receipt, onUndo)
   if (receipt.rereadAfterHandEdit) {
     return (
@@ -99,10 +122,13 @@ export function V4ToolReceipt({
         <ActionIcon action={receipt.action} />
       </span>
       <span className="shrink-0 font-normal">{receipt.label}</span>
-      {receipt.summary ? (
-        // 展开以后正文逐条写着同样的话，这一行就只留动作名。
-        <div className="min-w-0 line-clamp-1 text-micro text-nomi-ink-40 group-open/receipt:hidden [&_p]:my-0 [&_p]:text-micro [&_p]:text-nomi-ink-40" title={receipt.summary}>
-          <AgentPanelV4Markdown text={receipt.summary} />
+      {summary ? (
+        <div
+          ref={inline ? measure : undefined}
+          className="min-w-0 line-clamp-1 break-words text-micro text-nomi-ink-40 group-open/receipt:line-clamp-none [&_p]:my-0 [&_p]:text-micro [&_p]:text-nomi-ink-40"
+          title={summary}
+        >
+          <AgentPanelV4Markdown text={summary} />
         </div>
       ) : null}
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
@@ -131,7 +157,7 @@ export function V4ToolReceipt({
     </V4Row>
   ) : (
     <details
-      open={receipt.expanded}
+      open={output ? receipt.expanded : undefined}
       className="group/receipt"
       data-v4-block="tool"
       data-status={receipt.status}
@@ -144,9 +170,11 @@ export function V4ToolReceipt({
       >
         {row}
       </V4Row>
-      <div className="ml-1.5 mt-1 border-l border-nomi-line py-0.5 pl-2.5 text-caption text-nomi-ink-60">
-        <ReceiptBody value={receipt.output!} />
-      </div>
+      {output ? (
+        <div className="ml-1.5 mt-1 break-words border-l border-nomi-line py-0.5 pl-2.5 text-caption text-nomi-ink-60">
+          <ReceiptBody value={output} />
+        </div>
+      ) : null}
     </details>
   )
   return <>{content}{hint}</>
