@@ -71,8 +71,8 @@ describe('desktop lane lifecycle', () => {
       return { captureInputSignal: () => new AbortController().signal, projection: () => projection(lane), subscribe: vi.fn(() => unsubscribe),
         close: vi.fn(), execute: vi.fn(async () => ({})), unsubscribe }
     }
-    const first = makeWorkspace('first')
-    const second = makeWorkspace('second')
+    const first = { ...makeWorkspace('first'), initialApprovalPolicy: { mode: 'direct' } }
+    const second = { ...makeWorkspace('second'), initialApprovalPolicy: { mode: 'request' } }
     const openWorkspace = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second)
     const registration = registerAgentLaneIpc({
       openWorkspace,
@@ -80,10 +80,10 @@ describe('desktop lane lifecycle', () => {
     })
     const send = (wire: unknown) => ipc.handlers.get(LANE_IPC_CHANNELS.command)!(event, wire)
     try {
-      expect(await send({ kind: 'workspace-open', binding: { projectId: 'one' } })).toMatchObject({ ok: true })
+      expect(await send({ kind: 'workspace-open', binding: { projectId: 'one' } })).toMatchObject({ ok: true, approvalPolicy: first.initialApprovalPolicy })
       expect(openWorkspace).toHaveBeenCalledTimes(1)
       expect(sender.send).toHaveBeenLastCalledWith(LANE_IPC_CHANNELS.projection, { ...projection('first'), workspaceId: expect.any(String) })
-      expect(await send({ kind: 'workspace-open', binding: { projectId: 'two' } })).toMatchObject({ ok: true })
+      expect(await send({ kind: 'workspace-open', binding: { projectId: 'two' } })).toMatchObject({ ok: true, approvalPolicy: second.initialApprovalPolicy })
       expect(first.unsubscribe).toHaveBeenCalledOnce()
       expect(first.close).toHaveBeenCalledOnce()
       expect(second.subscribe).toHaveBeenCalledOnce()

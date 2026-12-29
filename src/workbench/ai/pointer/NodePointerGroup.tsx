@@ -1,130 +1,28 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconChevronRight, IconMessage } from '@tabler/icons-react'
+import { IconMessage } from '@tabler/icons-react'
 import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { canvasLayerMayHandleInput } from '../../shortcutSurface'
 import { cn } from '../../../utils/cn'
 import { nodePointerGroupVisible, nodePointerTitleTails, pointerHoverStack } from './nodePointerFace'
 import { useNodePointerStore } from './nodePointerStore'
 import { returnToChat } from './revealNodeFromChat'
-import { NodePointer, PointerFaceArt, type NodePointerProps } from './NodePointer'
-import { nodePointerRowsVisible } from './nodePointerRows'
+import { NodePointer, PointerFaceArt } from './NodePointer'
 import { frameTone, usePointerModel, type NodePointerDensity, type NodePointerSubject } from './nodePointerModel'
 
-export type NodePointerRowAccessory = Readonly<{
-  /** 宿主的那颗按钮本身（不带定位、不带藏起来的样式）。 */
-  action: React.ReactNode
-  /** 常驻（「恢复」）；false = 悬停 / 聚焦这一行时才露出来（「不生成 ×」）。 */
-  pinned: boolean
-  /** 这一行淡下去（盖在行上，不挡点击：行照样点了去节点）。 */
-  dimmed: boolean
-}>
-
-/**
- * 组里挂了小动作的那一行。小动作是行的兄弟、不是行里的按钮（行本身是按钮，按钮里不能套按钮），压在行尾让出来的那一截上
- * （NodePointer 的 `reserveTrailing`）。藏着的时候不接点击（看不见的钮不许挡住行尾）；键盘从行 Tab 一下就走到它，
- * 聚焦落在这一行里它就露出来——「看得见才点得到」对鼠标和键盘是同一条。
- */
-function PointerRow({ row, accessory }: { row: React.ReactNode; accessory: NodePointerRowAccessory }): JSX.Element {
-  return (
-    <div
-      // 淡下去的那一行（去掉了、不生成）整行铺一层浅灰底，字照常可读（SpendAskSplit 板 chat.rows.exclude 的 `.rw.off`）。
-      className={cn('group/pointer-row relative min-w-0', accessory.dimmed && '[&>button]:bg-nomi-ink-10')}
-      data-node-pointer-row=""
-      data-accessory-pinned={accessory.pinned ? 'true' : undefined}
-      data-node-pointer-row-dimmed={accessory.dimmed ? 'true' : undefined}
-    >
-      {row}
-      <span
-        className={cn(
-          'absolute inset-y-0 right-1 z-[5] flex items-center transition-opacity',
-          !accessory.pinned &&
-            'pointer-events-none opacity-0 group-focus-within/pointer-row:pointer-events-auto group-focus-within/pointer-row:opacity-100 group-hover/pointer-row:pointer-events-auto group-hover/pointer-row:opacity-100',
-        )}
-        data-node-pointer-row-accessory=""
-      >
-        {accessory.action}
-      </span>
-    </div>
-  )
-}
-
-/** 列表行那一组：一行一个，超过 NODE_POINTER_ROW_FOLD 个折起；行尾可以挂宿主的小动作。 */
-function NodePointerRows({
-  subjects,
-  narrow,
-  rowAccessory,
-  rowDetail,
-  suppressAwaitingConfirmation,
-}: {
-  subjects: readonly NodePointerSubject[]
-  narrow: boolean
-  rowAccessory?: ((subject: NodePointerSubject, index: number) => NodePointerRowAccessory | null) | undefined
-  rowDetail: NonNullable<NodePointerProps['rowDetail']>
-  suppressAwaitingConfirmation: boolean
-}): JSX.Element {
-  const { t } = useTranslation()
-  const [expanded, setExpanded] = React.useState(false)
-  const visible = nodePointerRowsVisible(subjects.length, expanded)
-  const accessories = subjects.map((subject, index) => rowAccessory?.(subject, index) ?? null)
-  const anyAccessory = accessories.some(Boolean)
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5" data-node-pointer-group="row" data-board="pointer.group">
-      {subjects.slice(0, visible.shown).map((subject, index) => {
-        const key = subject.nodeId || `row-${index}`
-        const accessory = accessories[index]
-        const row = (
-          <NodePointer
-            subject={subject}
-            density="row"
-            narrow={narrow}
-            rowDetail={rowDetail}
-            suppressAwaitingConfirmation={suppressAwaitingConfirmation}
-            reserveTrailing={anyAccessory}
-          />
-        )
-        return accessory ? (
-          <PointerRow key={key} row={row} accessory={accessory} />
-        ) : (
-          <React.Fragment key={key}>{row}</React.Fragment>
-        )
-      })}
-      {visible.hidden ? (
-        <button
-          type="button"
-          className="inline-flex items-center gap-0.5 self-start rounded-nomi-sm px-1 py-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-          aria-expanded={false}
-          data-node-pointer-more={visible.hidden}
-          onClick={() => setExpanded(true)}
-        >
-          {t('nodePointer.moreShots', { count: visible.hidden })}
-          {/* 样张 chat.rows.more「还有 8 个镜头 ›」：后面一个小箭头说「点了还有」。 */}
-          <IconChevronRight size={12} stroke={1.8} aria-hidden="true" />
-        </button>
-      ) : null}
-    </div>
-  )
-}
-
-/** 组指向：一次说多个镜头。card 一行三格（下方一行是被悬停那一镜的摘要）；chip 嵌在一句话里；row 是一列（超过 4 个折起）。 */
+/** 组指向：一次说多个镜头。card 一行三格（下方一行是被悬停那一镜的摘要）；chip 嵌在一句话里。对话里一行一条的那一组在 ShotLineRows。 */
 export function NodePointerGroup({
   subjects,
   density = 'card',
   narrow = false,
   max = 3,
-  rowAccessory,
-  rowDetail = 'summary',
   suppressAwaitingConfirmation = false,
 }: {
   subjects: readonly NodePointerSubject[]
   density?: NodePointerDensity
   narrow?: boolean
-  /** 只对 card / chip：露几个。row 折起的数是 NODE_POINTER_ROW_FOLD。 */
+  /** 露几个。 */
   max?: number
-  /** 只对 row：每一行行尾挂一个宿主给的小动作（见 NodePointerRowAccessory / PointerRow）。缺席或返回 null = 这一行不挂。 */
-  rowAccessory?: (subject: NodePointerSubject, index: number) => NodePointerRowAccessory | null
-  /** 只对 row：第二行按 NodePointer 的摘要、出价状态或交接后回执显示。 */
-  rowDetail?: NodePointerProps['rowDetail']
   /** 父级已经在问「要不要」（付费确认条）时，组里不重复显示「等你确认」。 */
   suppressAwaitingConfirmation?: boolean
 }): JSX.Element {
@@ -144,17 +42,6 @@ export function NodePointerGroup({
       setTitles((current) => (current[key] === title ? current : { ...current, [key]: title }))
     reporters.current.set(key, report)
     return report
-  }
-  if (density === 'row') {
-    return (
-      <NodePointerRows
-        subjects={subjects}
-        narrow={narrow}
-        rowAccessory={rowAccessory}
-        rowDetail={rowDetail}
-        suppressAwaitingConfirmation={suppressAwaitingConfirmation}
-      />
-    )
   }
   const visible = nodePointerGroupVisible(subjects.length, max, expanded)
   const hoveredSubject = subjects.find((subject) => subject.nodeId === hovered[hovered.length - 1])

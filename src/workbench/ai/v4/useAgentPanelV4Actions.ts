@@ -11,6 +11,7 @@ import { projectDomainProblem, type NomiProblemIdentity } from '../../../../elec
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
 import { deleteLaneWithUndo } from '../lane/pendingLaneDeletes'
+import { permissionPending, writePermission } from '../lane/pendingLanePermissions'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -26,6 +27,7 @@ import { runProposalUndo, getCommittedProposal } from '../../generationCanvas/ag
 import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
 import { showTimelineReceiptChange, undoTimelineReceipt } from '../resident/timelineReceipt'
+import type { StarterVideoResolution } from '../../generationCanvas/model/generationModelDefaults'
 import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
@@ -111,7 +113,7 @@ export type AgentPanelV4Actions = Readonly<{
   selectedLibraryPrompt: LibraryPrompt | null
   setSelectedLibraryPrompt: (prompt: LibraryPrompt | null) => void
   permission: PermissionTier
-  setPermission: (tier: PermissionTier) => void
+  setPermission: (tier: PermissionTier, expectedResolution?: StarterVideoResolution | null) => void
   setThinkingLevel: (level: LaneThinkingLevel) => void
 }>
 
@@ -219,8 +221,12 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const selectedLibraryPrompt = useWorkbenchStore((state) => state.selectedLibraryPrompt)
   const setSelectedLibraryPrompt = useWorkbenchStore((state) => state.setSelectedLibraryPrompt)
   const approvalPolicy = useWorkbenchStore((state) => state.projectAgentApprovalPolicy)
-  const setApprovalPolicy = useWorkbenchStore((state) => state.setProjectAgentApprovalPolicy)
   const owner = laneClient.context()
+  const mounted = React.useRef(true)
+  React.useLayoutEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const visibleConversation = laneConversationOf(data.snapshot)
   // No draft exclusions cross a conversation, project or surface boundary.
   const canvasScope = React.useMemo(() => ({
@@ -264,7 +270,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
-    if (!text) return false
+    if (!text || permissionPending()) return false
     if (full) {
       onFull()
       return false
@@ -272,7 +278,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     setFailure(null)
     setTidyRun((now) => (now?.reason === undefined ? now : null))
     const state = useWorkbenchStore.getState()
-    if (state.projectAgentAdmissionId) return false
+    if (state.projectAgentAdmissionId || state.projectAgentApprovalPolicy.mode !== approvalPolicy.mode) return false
     const replaying = Boolean(options?.retryFromEntryId || options?.continueFromEntryId)
     const capturedDraftRevision = state.projectAgentDraftRevision
     const capturedSkill = replaying ? null : state.creationActiveSkill
@@ -379,6 +385,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       })
       const pending = pendingAdmission.current
       if (pending?.id !== admissionId) return false
+      // 输入准备期间也可能切档。保留原稿，由用户在已确认的权限下重新发送。
+      if (permissionPending() || useWorkbenchStore.getState().projectAgentApprovalPolicy.mode !== approvalPolicy.mode) return false
       pending.dispatched = true
       await checked(laneClient.say(text, options?.choice ?? 'primary', context, conversation))
       if (!stillCurrent() || useWorkbenchStore.getState().projectAgentAdmissionId !== admissionId) return false
@@ -412,7 +420,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, newLaneName, full, onFull, limit])
+  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, newLaneName, full, onFull, limit, approvalPolicy.mode])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -524,11 +532,21 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     },
     selectedLibraryPrompt, setSelectedLibraryPrompt,
     permission: approvalPolicy.mode,
-    setPermission: (tier) => run(async () => {
-      const policy = approvalPolicyForTier(tier)
-      await checked(laneClient.setPolicy(policy))
-      setApprovalPolicy(policy)
-    }),
+    setPermission: (tier, expectedResolution) => {
+      if (!owner || !mounted.current) return
+      const current = () => owner.subscriptionId === laneClient.context()?.subscriptionId
+      void writePermission(tier, async () => {
+        // 授权必须来自当前面板。撤回是全局意愿，切换期间由 laneClient 等待当前会话就绪。
+        if (tier === 'direct' && (!current() || !mounted.current)) return
+        const policy = approvalPolicyForTier(tier)
+        await checked(laneClient.setPolicy(policy, expectedResolution))
+        if (current() || (tier === 'request' && laneClient.context())) {
+          useWorkbenchStore.getState().setProjectAgentApprovalPolicy(policy)
+        }
+      }).catch((caught: unknown) => {
+        if (mounted.current && current()) setFailure(projectActionFailure(caught, t))
+      })
+    },
     setThinkingLevel: (level) => {
       if (!visibleAddress) return
       run(() => checked(laneClient.setThinkingLevel(level, visibleAddress)))

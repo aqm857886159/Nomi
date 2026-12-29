@@ -13,6 +13,7 @@ import path from "node:path";
 import { isJsonRecord } from "../jsonUtils";
 import {
   clearConfigReadFailure,
+  configNeverExisted,
   configQuarantineNotice,
   configReadFailure,
   quarantineUnreadableConfigFile,
@@ -331,10 +332,13 @@ export function runCatalogStartupSeed(deps: {
   writeCatalog: (state: PersistedCatalogState, options?: { skipPreMigrationSnapshot?: boolean }) => PersistedCatalogState;
   applySeeds: (base: CatalogState, now: string, opts: { isFreshCatalog: boolean }) => { state: CatalogState; changed: boolean };
   commit: (state: PersistedCatalogState) => void;
+  onFreshInstall?: () => void;
 }): void {
   const outcome = readCatalogFile();
   if (outcome.kind !== "missing" && outcome.kind !== "ok") return;
   if (outcome.kind === "missing" && configQuarantineNotice(catalogPath())) return;
+  // 启动时在写入种子前认定。只有正本缺失且连备份、改名留底都没有，才可能是新装。
+  const firstInstall = outcome.kind === "missing" && configNeverExisted(catalogPath());
   const current = outcome.kind === "ok" ? outcome.raw : null;
   const migrated = current ? migrateReconciledCatalogNonFatal(current, deps) : null;
   if (migrated?.writeRefused) return;
@@ -346,7 +350,9 @@ export function runCatalogStartupSeed(deps: {
       deps.commit(state as PersistedCatalogState);
     } catch (error) {
       if (!isCatalogNetworkConflictError(error)) throw error;
+      return;
     }
+    if (firstInstall) deps.onFreshInstall?.();
   }
 }
 

@@ -4,7 +4,7 @@
   "stage": "built",
   "visualReview": "用户 2026-11-15 在 Claude Design 画布第 ⑤ ⑥ 块上定了拆开、竖排（「按竖排做没有问题」），并要求每一行点了能到那个节点；实验室截图待协调逐张看过。",
   "sourceBoundary": "板源 = Claude Design 画布「确认卡 · 落参说明」第 ⑤ ⑥ 块（source/Split.dc.html、source/Rows.dc.html，canvas.json 为画布布局与备注）。preview/SpendAskSplit.html 是这两块按画布顺序拼成的静态页。第 ①–④ 块（落参说明）属于后一刀，不在这张板。",
-  "designIntent": "付费确认拆成两处：这一批镜头住在对话里、挂在那一条生成记录下面，一行一个，超过 4 个折起，一组从等确认用到发完；输入框上方只留一条确认：共同参数一行 + 取消 / 生成 N 段，3 段和 12 段一样高。",
+  "designIntent": "付费确认拆成两处：这一批镜头住在对话里、挂在那一条生成记录下面，一行一个全摊开（2026-12-27 起，原来超过 4 个折起），一组从等确认用到发完；输入框上方只留一条确认：共同参数一行 + 取消 / 生成 N 段，3 段和 12 段一样高。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -44,18 +44,10 @@
   ],
   "boundarySheet": [
     {
-      "where": "对话里那一组的行数（样张 Rows 第 ⑥ 块「竖排 · 12 个镜头」；实验室 12 镜折起 / 展开）",
+      "where": "对话里那一组的行数（实验室 12 镜全摊开）",
       "max": "一次出价最多 40 镜",
       "source": "electron/shared/agentCapabilities/generationPlanSchemas.ts（present 的 shotIds、extend 的 shots 上限 40）",
-      "layout": "露前 4 行，下面一行「还有 N 个镜头」，点了全露、不再收回；确认条不随行数变高",
-      "board": "SpendAskSplit",
-      "element": "chat.rows.more"
-    },
-    {
-      "where": "同上，展开之后",
-      "max": "40 行",
-      "source": "同上",
-      "layout": "对话流自己滚；每行一行高（有话要说的那几行两行），不限高",
+      "layout": "全摊开：放得下一列就一列，放不下排两列，行高 24–40；确认条不随行数变高",
       "board": "SpendAskSplit",
       "element": "chat.rows"
     },
@@ -63,7 +55,7 @@
       "where": "确认条主按钮（实验室 12 镜，英文窄 320）",
       "max": "「Generate 40」/「生成 40 段」",
       "source": "同上（主按钮数 = 还要生成的镜数）",
-      "layout": "按钮行右对齐，取消 + 主按钮不折行；3 段和 12 段条一样高",
+      "layout": "按钮行右对齐，取消 + 主按钮是一组；主按钮带着价，最窄放不下时只在「·」那里折成两行（2026-12-27，见 CheapFirst/card.generate）；3 段和 12 段条一样高",
       "board": "SpendAskSplit",
       "element": "ask.actions"
     },
@@ -76,16 +68,16 @@
       "element": "ask.params"
     },
     {
-      "where": "行第二行最长（失败原因 / 逐镜不同的参数）",
+      "where": "一行里自己那几个字最长（失败原因 / 逐镜不同的参数）",
       "max": "英文失败原因一句",
       "source": "agentPanelV4.spendCard.failure.* 英文文案",
-      "layout": "第二行一行截断，全文在读屏名和悬停里；原因只写在这一行，确认条上不重复（2026-11-16）",
+      "layout": "一行截断，全文在读屏名和悬停里；原因只写在这一行，确认条上不重复（2026-11-16）",
       "board": "SpendAskSplit",
       "element": "chat.rows.note"
     }
   ],
   "components": [
-    "src/workbench/ai/pointer/NodePointerGroup.tsx",
+    "src/workbench/ai/pointer/ShotLineRows.tsx",
     "src/workbench/ai/pointer/GenerationReceiptPointers.tsx",
     "src/workbench/ai/v4/AgentPanelV4SpendBar.tsx",
     "src/workbench/ai/v4/AgentPanelV4SpendCardBody.tsx"
@@ -124,12 +116,12 @@
       "element": "ask.actions"
     },
     {
-      "place": "设计实验室 · 指向元素屏（列表行折起）",
+      "place": "设计实验室 · 指向元素屏（列表行）",
       "files": [
         "src/devlab/designLab/nodePointer/nodePointerLabKit.tsx"
       ],
       "board": "SpendAskSplit",
-      "element": "chat.rows.more"
+      "element": "chat.rows"
     }
   ],
   "appearsInExcluded": [
@@ -182,6 +174,11 @@
       "what": "镜头竖排（一行一个）",
       "source": "用户 2026-11-15 在画布第 ⑥ 块上：「按竖排做没有问题」",
       "stillValid": "算数"
+    },
+    {
+      "what": "超过 4 行折起，露前 4 行 +「还有 N 个镜头」",
+      "source": "本板 chat.rows.more（2026-11-15）",
+      "stillValid": "不再有效：用户 2026-12-26 原话「都行，但是我想跟你调两个点。第一点呢，是那个镜头给它全部展开，让它能够一次性全部看到」。换成 docs/design/boards/2026-12-27-cheap-first 的 rows.group"
     }
   ],
   "elements": [
@@ -256,7 +253,7 @@
     },
     {
       "id": "ask.actions",
-      "label": "确认条第二行：右对齐「取消」+ 主按钮「生成 N 段 / 张」（数量只在按钮上）；3 段和 12 段条一样高",
+      "label": "确认条第二行：右对齐「取消」+ 主按钮「生成 N 段 / 张 · 约多少」（数量和价只在按钮上；价是 2026-12-27 加的，见 CheapFirst/card.generate）；3 段和 12 段条一样高",
       "component": "src/workbench/ai/v4/AgentPanelV4SpendBar.tsx#V4SpendBar（脚部使用 src/design/actions.tsx#WorkbenchButton size=\"md\"）",
       "change": "changed",
       "status": "implemented",
@@ -306,8 +303,8 @@
     },
     {
       "id": "chat.rows",
-      "label": "对话里生成记录下面那一组：一行一个（小缩略图 + 镜号 + 标题），整行点了定位节点、悬停节点同亮；一次生成只有一组",
-      "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx + src/workbench/ai/pointer/NodePointerGroup.tsx + src/workbench/ai/pointer/NodePointer.tsx（density=\"row\"，行内收紧 ShotNumberPill px-1.5 py-0、保持 rounded-nomi-sm）",
+      "label": "对话里生成记录下面那一组：一行一个，整行点了定位节点、悬停节点同亮；一次生成只有一组",
+      "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx + src/workbench/ai/pointer/ShotLineRows.tsx",
       "change": "new",
       "status": "implemented",
       "assertions": ["board:SpendAskSplit/chat.rows"],
@@ -320,7 +317,8 @@
         "max-count",
         "long-text"
       ],
-      "anchor": "未定"
+      "anchor": "未定",
+      "note": "2026-12-27 起一行里写什么、排几列归 CheapFirst 板 rows.group / rows.line（小图 + 第几条 + 说什么）；这里只管一次生成一组、点了去节点、悬停同亮。"
     },
     {
       "id": "chat.rows.horizontal",
@@ -339,21 +337,22 @@
     {
       "id": "chat.rows.more",
       "label": "超过 4 行折起：露前 4 行，下面一行文字按钮「还有 N 个镜头」，点了全露（不再收回）",
-      "component": "src/workbench/ai/pointer/NodePointerGroup.tsx（[data-node-pointer-more] 行折起按钮）",
       "change": "new",
-      "status": "implemented",
-      "assertions": ["board:SpendAskSplit/chat.rows.more"],
+      "status": "dropped",
       "states": [
-        "zh-en",
-        "dark",
-        "max-count"
+        "zh-en"
       ],
-      "anchor": "未定"
+      "anchor": "未定",
+      "userDecision": {
+        "quote": "都行，但是我想跟你调两个点。第一点呢，是那个镜头给它全部展开，让它能够一次性全部看到",
+        "date": "2026-12-26"
+      },
+      "note": "被 CheapFirst 板 rows.group 取代：全摊开，一列放不下排两列，没有「还有 N 个镜头」那颗按钮。"
     },
     {
       "id": "chat.rows.exclude",
-      "label": "行尾小动作：悬停 / 聚焦露 ×（ThumbCornerX，行的兄弟不套在行里）；去掉后那一行变灰、第二行「已去掉，不生成」、行尾常驻「恢复」",
-      "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx + src/workbench/ai/pointer/NodePointerGroup.tsx 行尾槽（ThumbCornerX 与恢复文字按钮）",
+      "label": "行尾小动作：悬停 / 聚焦露 ×（ThumbCornerX，行的兄弟不套在行里）；去掉后那一行变灰、行里写「已去掉，不生成」、行尾常驻「恢复」",
+      "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx + src/workbench/ai/pointer/ShotLineRows.tsx 行尾槽（ThumbCornerX 与恢复文字按钮）",
       "change": "new",
       "status": "implemented",
       "assertions": ["board:SpendAskSplit/chat.rows.exclude"],
@@ -367,8 +366,8 @@
     },
     {
       "id": "chat.rows.note",
-      "label": "行第二行只在这一镜有话要说时出现：和共同值不同的参数、状态（生成中 / 排队中）、失败原因",
-      "component": "src/workbench/ai/pointer/NodePointer.tsx（density=\"row\" 第二行 note，由 src/workbench/ai/v4/agentPanelSpendCard.ts#spendCardShotNote / outcomeOf 投影）",
+      "label": "只有这一镜自己的话写在它那一行：和共同值不同的参数、走到哪了（生成中 / 排队中）、失败原因",
+      "component": "src/workbench/ai/pointer/ShotLineRows.tsx（行尾；交出去以后条数少时写在下面一行，由 src/workbench/ai/v4/agentPanelSpendCard.ts#spendCardShotNote / outcomeOf 投影）",
       "change": "new",
       "status": "implemented",
       "assertions": ["board:SpendAskSplit/chat.rows.note"],
@@ -382,8 +381,8 @@
     },
     {
       "id": "chat.rows.note.asked",
-      "label": "行第二行标「（原 8s）10s」（这一镜落的和原本要的不一样）",
-      "component": "预留给 src/workbench/ai/pointer/NodePointer.tsx（density=\"row\" 第二行 note，不新建组件）",
+      "label": "行尾标「（原 8s）10s」（这一镜落的和原本要的不一样）",
+      "component": "预留给 src/workbench/ai/pointer/ShotLineRows.tsx 行尾那一小段（不新建组件）",
       "change": "new",
       "status": "missing",
       "owner": "Agent 意图落参 2b",

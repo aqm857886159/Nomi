@@ -36,3 +36,24 @@ describe('升级：v0.24.1 存盘时正在跑的卡（旧扁平进度）', () =>
     }
   })
 })
+
+// 2026-12-27：节点参数里多了一个可选标记 `modelAuto`（没人点名型号、宿主替新装的人挑的）。老项目没有它，也不能因为打开一次就多出来。
+describe('升级：老项目里选过模型的卡', () => {
+  it('v0.24.1 真实项目：读出来再存回去，参数一个字节都不变', () => {
+    const world = seedOldUserData('projects/v0.24.1-readonly-open')
+    try {
+      const files = fs.readdirSync(world.projectsDir, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith(path.join('.nomi', 'project.json')))
+      const checked = files.flatMap((file) => {
+        const canvas = JSON.parse(fs.readFileSync(path.join(world.projectsDir, file), 'utf8')).payload.generationCanvas
+        const saved = normalizeStoreSnapshot(normalizeStoreSnapshot(canvas)).nodes
+        return canvas.nodes.filter((node: { meta?: { modelKey?: string } }) => node.meta?.modelKey).map((node: { id: string; meta: unknown }) => {
+          expect(JSON.stringify(saved.find((item) => item.id === node.id)!.meta)).toBe(JSON.stringify(node.meta))
+          return node.id
+        })
+      })
+      expect(checked.length, '夹具里确实有选过模型的卡').toBeGreaterThan(2)
+    } finally {
+      world.cleanup()
+    }
+  })
+})

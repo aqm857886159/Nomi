@@ -4,10 +4,10 @@
 // 最小窗（electron/shared/mainWindowSize.json，现 700×720），用户把对话浮窗从左上角那个改大小的角拉大、盖住画布大半，再点对话里那一组的第 2 行：
 //   · board:NodePointer/pointer.narrow.collapse —— 对话收成右下的小球，画布露出来，那个节点闪一下、就在眼前；
 //   · board:NodePointer/pointer.narrow.back —— 画布那一格底部正中出现「回到对话」（压在加节点条上面）；按 Esc 或点它，
-//     对话原样回来（还是那么大的浮窗），焦点落回刚点的那一项，它标着「已定位」。
+//     对话原样回来（还是那么大的浮窗），焦点落回刚点的那一项，那一行标出来。
 // 对话里那一组三行在三种宽下都分得清（用户 10-25 圈出的两处实现缺陷；2026-11-15 拆开后镜头住在对话里，一行一个）：默认浮窗、
-// 最窄浮窗（≤320，窄面板）、拉大的浮窗——三个标题**看得见的字**互不相同（共用一长截开头时截中间）；「已定位」和那一行露着的
-// 「不生成 ×」两个包围盒不相交，小钮也不压标题。
+// 最窄浮窗（≤320，窄面板）、拉大的浮窗——三个标题**看得见的字**互不相同（共用一长截开头时先截开头）；刚点过的那一行留着底色，露着的
+// 「不生成 ×」不压那一行的字。
 // 反例：
 //   · 1100 宽（COUNTER_WINDOW；最小窗 700 里默认浮窗已经挡住画布、本来就该收）、默认大小的浮窗只占一角：点指向元素，对话不收、不出「回到对话」，画布照样定位过去（A3 的样子）；
 //   · 收成小球以后用户点小球把对话叫回来（没经「回到对话」）：「回到对话」跟着没了；之后用面板头上的「收起」再收成小球，
@@ -117,7 +117,7 @@ const visibleTitles = (card) => offerRows(card).evaluate((root) => {
   const toggles = [...root.querySelectorAll('[data-spend-exclusion]')].filter((element) => opacityOf(element, root) > 0.01).map((element) => element.getBoundingClientRect())
   const context = document.createElement('canvas').getContext('2d')
   const range = document.createRange()
-  return [...root.querySelectorAll('[data-node-pointer] [data-node-pointer-title]')].map((title) => {
+  return [...root.querySelectorAll('[data-node-pointer] [data-line-said]')].map((title) => {
     let text = ''
     const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -155,15 +155,16 @@ async function expectTitlesTellable(card, label) {
   expect(new Set(texts).size, `${A.label}：${label}，三个标题看得见的字互不相同 ${JSON.stringify(texts)}`).toBe(3)
   for (const title of titles) {
     expect(title.text.replace('…', '').length, `${A.label}：${label}，每行至少露几个字 ${JSON.stringify(texts)}`).toBeGreaterThan(1)
-    expect(title.hover.length > 0 && title.aria.includes(title.hover), `${A.label}：${label}，全名在悬停提示和读屏名里 ${JSON.stringify(title)}`).toBe(true)
+    const whole = title.hover.split('\n')[0]
+    expect(whole.length > 0 && title.aria.includes(whole), `${A.label}：${label}，全名在悬停提示和读屏名里 ${JSON.stringify(title)}`).toBe(true)
   }
   return texts
 }
 
 /**
- * 那一行标着「已定位」、行尾小钮此刻露着：两个包围盒不相交，小钮也不压标题。
+ * 刚点过的那一行标出来了（底色留着）、行尾小钮此刻露着：小钮不压那一行的字。
  * 小钮量**看得见的那一块**：「不生成 ×」是透明点击区里一颗 16px 圆点（共用 ThumbCornerX），
- * 压不压「已定位」/ 标题要看圆点；透明的点击区比圆点大，量它会把「看不见的边」当成压住。
+ * 压不压字要看圆点；透明的点击区比圆点大，量它会把「看不见的边」当成压住。
  */
 async function expectLocatedClear(card, nodeId, label) {
   const read = () => offerRows(card).evaluate((root, id) => {
@@ -176,29 +177,21 @@ async function expectLocatedClear(card, nodeId, label) {
     let opacity = 1
     for (let node = toggle; node && node !== cell; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity)
     return {
-      located: box(cell?.querySelector('[data-node-pointer-located]')),
-      locatedText: cell?.querySelector('[data-node-pointer-located]')?.textContent?.trim() ?? null,
+      located: cell?.querySelector('[data-node-pointer-id]')?.getAttribute('data-node-pointer-located') ?? null,
       toggle: box(toggle?.querySelector(':scope > i') ?? toggle),
       toggleText: toggle?.textContent?.trim() ?? null,
       opacity,
-      title: box(cell?.querySelector('[data-node-pointer-title]')),
+      title: box(cell?.querySelector('[data-line-said]')),
     }
   }, nodeId)
   let facts = await read()
-  expect(facts.located, `${A.located}：${label}，那一行标着「已定位」`).toBeTruthy()
+  expect(facts.located, `${A.located}：${label}，刚点过的那一行标出来了`).toBe('true')
   expect(facts.toggle, `${A.exclude}：${label}，那一行行尾有「不生成 ×」`).toBeTruthy()
   // 小钮是淡入的（transition-opacity）：等它露全了再量，不拿半透明那一帧下结论。
   await expect.poll(async () => (facts = await read()).opacity,
     { message: `${A.exclude}：${label}，焦点在那一行，「不生成 ×」露着（这一刻才谈得上压不压）`, timeout: 2000 }).toBeGreaterThan(0.99)
-  const apart = facts.located.right <= facts.toggle.left || facts.toggle.right <= facts.located.left
-    || facts.located.bottom <= facts.toggle.top || facts.toggle.bottom <= facts.located.top
-  expect(apart, `${A.located}：${label}，「已定位」和「不生成 ×」不重叠 ${JSON.stringify(facts)}`).toBe(true)
-  // 行尾让出一截给 ×（有一行挂就都让）：× 的圆点不压标题字。
-  if (facts.title) {
-    const clear = facts.title.right <= facts.toggle.left || facts.toggle.right <= facts.title.left
-      || facts.title.bottom <= facts.toggle.top || facts.toggle.bottom <= facts.title.top
-    expect(clear, `${A.exclude}：${label}，「不生成 ×」不压标题字 ${JSON.stringify(facts)}`).toBe(true)
-  }
+  // 露着 × 的那一行行尾让出一截：× 的圆点不压那一行的字。
+  expect(facts.title.right <= facts.toggle.left, `${A.exclude}：${label}，「不生成 ×」不压那一行的字 ${JSON.stringify(facts)}`).toBe(true)
   return facts
 }
 
@@ -245,7 +238,7 @@ async function clickPointerCollapses(walk, win, card, nodeId, { locale, label })
   return expectPillPlacement(win, label)
 }
 
-/** 对话原样回来：还是那么大的浮窗，「回到对话」没了，焦点在刚点的那一项上，它标着「已定位」。 */
+/** 对话原样回来：还是那么大的浮窗，「回到对话」没了，焦点在刚点的那一行上，那一行标出来。 */
 async function expectBackInChat(win, card, nodeId, floatBefore, label, returnProof) {
   await expect(win.locator(AGENT_PANEL).first(), `${A.back}：${label}，对话回来了`).toBeVisible({ timeout: stationTimeout() })
   await expectAbsent(win.locator(RETURN_PILL), { provenBy: returnProof, message: `${A.back}：${label}，「回到对话」收起来了` })
@@ -255,7 +248,7 @@ async function expectBackInChat(win, card, nodeId, floatBefore, label, returnPro
     expect(Math.abs(float[key] - floatBefore[key]), `${A.back}：${label}，浮窗还是原来那么大、在原处（${key}）`).toBeLessThanOrEqual(2)
   }
   await expect.poll(() => focusedPointer(win), { message: `${A.back}：${label}，焦点落回刚点的那一项`, timeout: stationTimeout() }).toBe(nodeId)
-  await expect(offerRows(card).locator(`${pointerOf(nodeId)} [data-node-pointer-located]`), `${A.back}：${label}，那一项标着「已定位」`).toBeVisible()
+  await expect(offerRows(card).locator(pointerOf(nodeId)), `${A.back}：${label}，那一行标出来了`).toHaveAttribute('data-node-pointer-located', 'true')
 }
 
 async function runRound(walk, win, { locale, scheme, round }) {

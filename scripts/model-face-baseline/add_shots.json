@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Draft new shots in a plan. Creating new shots or splitting a script. Edit: update_shots; recurring subjects: add_anchors; links: link_canvas_nodes; layout: tidy_canvas; artifacts: make_artifact; 3D staging: stage_scene. Call generate only if asked. Top-level settings apply to all shots. Each shot sends only its own prompt+refs: repeat shared style in every prompt. Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Draft shots in a plan. New shots or splitting a script. Edit: update_shots; recurring: add_anchors; links: link_canvas_nodes; layout: tidy_canvas; artifacts: make_artifact; 3D staging: stage_scene. Generate only if asked. Top-level settings apply to all shots. Repeat shared style per prompt (each sends only its prompt+refs). Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -26,12 +26,12 @@
           },
           {
             "durationSec": 4,
-            "prompt": "近景，手推开店门，暖光涌出。暖色胶片感，细颗粒",
+            "prompt": "近景，小周推开店门说：「有人吗？」暖色胶片感，细颗粒",
             "title": "推门"
           }
         ]
       },
-      "when": "Write two new shots that share one look."
+      "when": "Two shots sharing one look."
     }
   ],
   "execution": {
@@ -64,7 +64,7 @@
         "type": "number"
       },
       "firstFrameModel": {
-        "description": "Image model for first frame",
+        "description": "First-frame image model",
         "pattern": "\\S",
         "type": "string"
       },
@@ -115,7 +115,7 @@
         "type": "array"
       },
       "shots": {
-        "description": "In story order",
+        "description": "Story order",
         "items": {
           "additionalProperties": false,
           "properties": {
@@ -137,7 +137,7 @@
               "type": "string"
             },
             "prompt": {
-              "description": "Visual/motion prompt (user language)\nmaxLength=8000.",
+              "description": "Visual, motion, camera; speaker's quoted speech (user lang)\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },

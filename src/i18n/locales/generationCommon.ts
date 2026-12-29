@@ -1664,6 +1664,8 @@ export const zhGenerationCommon = {
     firstWave: '第 1 波 {{count}} 个并行，确认前不调用',
     estCost: '预估：',
     estCostUnknownCount: '其中 {{count}} 项价未知，未计入',
+    /** 一行要先出图再出视频，图有价、视频没有：不能说整行都没价。 */
+    estCostPartUnknownCount: '其中 {{count}} 项有一步价未知，未计入',
     blocked: ' · {{count}} 个被拦（看 ⚠）',
     cancel: '取消',
     generate: '生成',
@@ -3834,6 +3836,7 @@ export const enGenerationCommon = {
     firstWave: 'Wave 1 runs {{count}} in parallel. Nothing is called before confirmation.',
     estCost: 'Estimate:',
     estCostUnknownCount: '{{count}} with no estimate, not included',
+    estCostPartUnknownCount: '{{count}} with a step that has no estimate, not included',
     blocked: ' · {{count}} blocked (see ⚠)',
     cancel: 'Cancel',
     generate: 'Generate',

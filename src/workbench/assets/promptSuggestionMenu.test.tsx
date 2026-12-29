@@ -510,7 +510,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     const tip = (key: 'aria' | 'again', cost = '') => until(() => {
       expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t(`generationCommon.optimizer.${key}`) + cost)
     })
-    const about = (amount: string) => ' ' + i18n.t('generationCommon.composer.sendCost.amount.about', { amount })
+    const about = (amount: string) => ' · ' + i18n.t('generationCommon.composer.sendCost.amount.about', { amount })
     const cost = about(i18n.t('generationCommon.composer.sendCost.amount.credits', { value: '0.4' }))
     await canvas('rain')
     expect(ask).not.toHaveBeenCalled()

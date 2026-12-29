@@ -8,15 +8,15 @@ import { LaneCommandError, parseLaneCommand } from './laneCommandCodec'
 import { LaneAttachmentError } from './laneDesktopAttachments'
 import { laneErrorCodeOf } from '../shared/agentLane/laneErrorCodes'
 import { logError } from '../logging/logger'
-import type { LaneDesktopResult, LaneRestoredDesktopInput } from '../shared/agentLane/laneDesktopContracts'
+import type { LaneComposerContext, LaneDesktopResult, LaneRestoredDesktopInput } from '../shared/agentLane/laneDesktopContracts'
 import { laneConversationOf } from '../shared/agentLane/laneConversation'
 
 export interface LaneIpcDependencies {
   /** Open the main-issued window/project session and resolve credentials in main. */
-  openWorkspace(event: IpcMainInvokeEvent, request: unknown): Promise<LaneWorkspaceHandle>
+  openWorkspace(event: IpcMainInvokeEvent, request: unknown): Promise<LaneWorkspaceHandle & { initialApprovalPolicy?: LaneComposerContext['approvalPolicy'] }>
   /** Revalidate the stable project session before every operation, including approvals and cancellation. */
   validate(event: IpcMainInvokeEvent): void
-  updatePolicy(event: IpcMainInvokeEvent, policy: unknown, workspace: LaneWorkspaceHandle): void
+  updatePolicy(event: IpcMainInvokeEvent, policy: unknown, workspace: LaneWorkspaceHandle, expectedResolution?: unknown): void
   updateTidyAt(event: IpcMainInvokeEvent, at: unknown, workspace: LaneWorkspaceHandle): void
   updateModel?(event: IpcMainInvokeEvent, model: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   configure(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Promise<void>
@@ -114,11 +114,14 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         if (active && active.target !== event.sender && !active.target.isDestroyed()) throw new Error('agent_lane_owner_mismatch')
         abortSingleShots(event.sender)
         const workspaceId = randomUUID()
+        let approvalPolicy: LaneComposerContext['approvalPolicy'] | undefined
         await replace(async () => {
           await close()
           if (disposed) throw new Error('agent_lane_disposed')
           const workspace = await dependencies.openWorkspace(event, wire)
           if (disposed || event.sender.isDestroyed()) { await workspace.close(); return }
+          // 回传本次打开读到的设置，不能拿自动续跑时临时收紧的权限覆盖它。
+          approvalPolicy = workspace.initialApprovalPolicy
           const target = event.sender
           const push = (projection: LaneWorkspaceProjection) => {
             if (active?.workspaceId !== workspaceId) return
@@ -140,7 +143,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           target.once('destroyed', destroyed)
           push(workspace.projection())
         })
-        return { ok: true as const, workspaceId }
+        return { ok: true as const, workspaceId, approvalPolicy }
       }
       if (kind === 'workspace-close' && !active && !switching) {
         abortSingleShots(event.sender)
@@ -164,7 +167,8 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
       dependencies.validate(event)
       if (switching) throw new Error('agent_lane_opening')
       if (kind === 'workspace-policy') {
-        dependencies.updatePolicy(event, (wire as { policy?: unknown }).policy, active.workspace)
+        const { policy, expectedResolution } = wire as { policy?: unknown; expectedResolution?: unknown }
+        dependencies.updatePolicy(event, policy, active.workspace, expectedResolution)
         return { ok: true as const }
       }
       if (kind === 'workspace-tidy-at') {

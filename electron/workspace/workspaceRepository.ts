@@ -5,8 +5,12 @@ import {
   type ProjectSaveCommand, type ProjectViewportsCommand,
 } from "../shared/contracts/projectSave";
 import { keepOriginalProjectFile, stageWorkspaceWrite, type RenameTicket, type WorkspaceWrite, type WorkspaceWriteResult } from "./workspaceProjectWrite";
+import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { availableProjectName } from "../shared/projectNaming";
-import { openedInDirectory, readRegisteredManifestFallback, readWorkspaceProjectSummary, type WorkspaceProjectSummary, type WorkspaceReadRecord } from "./workspaceProjectSummary";
+import {
+  openedInDirectory, openedRecord, readManifestOrMigrateLegacyAsync, readWorkspaceProjectAsync, readWorkspaceProjectSummary,
+  type WorkspaceProjectSummary, type WorkspaceReadRecord,
+} from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -14,14 +18,13 @@ import path from "node:path";
 import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
-import { legacyProjectFile, hasLegacyProjectFileAsync, migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
+import { legacyProjectFile, migrateLegacyProjectFolder } from "./legacyProjectMigration";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
   initializeWorkspaceAsync,
   readWorkspaceManifest,
   readWorkspaceManifestSnapshot,
-  readWorkspaceManifestSnapshotAsync,
   recoverWorkspaceManifest,
   recoveryProjectIdDiffers,
   withWorkspaceManifestStagedMutation,
@@ -47,14 +50,12 @@ import {
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 import { workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
-import { repairCanvasLogDamage } from "./canvasLogDamageRepair";
 import {
-  drainWorkspaceSyncBaselines, hasWorkspaceReadTarget, nativeDirectoryInstance, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline,
+  drainWorkspaceSyncBaselines, nativeDirectoryInstance, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline,
   readWorkspaceSyncBaselineAsync, WorkspaceFolderChangedError, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
 } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { nativeTrashReceipt } from "./workspaceTrashReceipt";
-import { restoredWorkspaceSnapshot } from "./workspaceRegistryRecovery";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 
 export type WorkspaceRepositoryDeps = {
@@ -126,9 +127,7 @@ export function recoverWorkspaceProject(projectId: string, deps: WorkspaceReposi
   return normalizeWorkspaceProjectRecord({ ...recovered, lastKnownRootPath: diagnostic.rootPath });
 }
 
-
-
-export type { WorkspaceProjectSummary };
+export { readWorkspaceProjectAsync, type WorkspaceProjectSummary };
 
 function hasLegacyProjectFile(rootPath: string): boolean {
   try {
@@ -151,16 +150,6 @@ function readManifestOrMigrateLegacy(rootPath: string): WorkspaceProjectRecordV2
   if (manifest) return manifest;
   if (!hasLegacyProjectFile(rootPath)) return null;
   return migrateLegacyProjectFolder(rootPath);
-}
-
-async function readManifestOrMigrateLegacyAsync(
-  rootPath: string, registered: { settingsRoot: string; projectId: string; instance?: string },
-): Promise<WorkspaceProjectRecordV2 | null> {
-  const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath))
-    ?? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
-  if (manifest) return manifest;
-  if (!(await hasLegacyProjectFileAsync(rootPath))) return null;
-  return migrateLegacyProjectFolderAsync(rootPath);
 }
 
 function resolveFallbackOrigin(rootPath: string, defaultProjectsRoot: string): WorkspaceOrigin {
@@ -303,36 +292,8 @@ export function readWorkspaceProject(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  const record = normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
+  const record = openedRecord(manifest, entry.rootPath);
   return openedInDirectory(record, instance, instance && nativeDirectoryInstance(entry.rootPath));
-}
-
-export async function readWorkspaceProjectAsync(
-  projectId: string,
-  deps: Pick<WorkspaceRepositoryDeps, "settingsRoot">,
-): Promise<WorkspaceReadRecord | null> {
-  const rootPath = await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId);
-  if (!rootPath) return null;
-  let instance: string | undefined;
-  try {
-    if (!await hasWorkspaceReadTarget(deps.settingsRoot, projectId, rootPath, value => { instance = value; })) return null;
-  } catch (error) {
-    if (!(error instanceof WorkspaceFolderChangedError)) throw error;
-    const other = await readWorkspaceManifestSnapshotAsync(rootPath);
-    if (other && other.id !== projectId) return null;
-    if (error.code === "workspace_folder_changed") {
-      const preview = await restoredWorkspaceSnapshot(deps.settingsRoot, projectId, rootPath);
-      if (preview) return { ...preview, lastKnownRootPath: rootPath };
-    }
-    throw error;
-  }
-  instance ??= await nativeDirectoryInstanceAsync(rootPath);
-  const manifest = await readManifestOrMigrateLegacyAsync(rootPath, { settingsRoot: deps.settingsRoot, projectId, instance });
-  if (!manifest || manifest.id !== projectId) {
-    return null;
-  }
-  const record = normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, rootPath), lastKnownRootPath: rootPath });
-  return openedInDirectory(record, instance, instance && await nativeDirectoryInstanceAsync(rootPath));
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
@@ -409,6 +370,7 @@ export async function updateWorkspaceProject(
   kind: "content" | "viewports" = "content",
   beforeWrite?: (rootPath: string) => Promise<void>,
   submitted = findWorkspaceForEdit(deps.settingsRoot, projectId),
+  onCommitted?: (before: WorkspaceProjectRecordV2, after: WorkspaceProjectRecordV2) => void,
 ): Promise<(WorkspaceProjectRecordV2 & WorkspaceConflictNotice) | null> {
   const saved = await writeWorkspaceProject(projectId, {
     kind: "update", intent: kind, beforeWrite,
@@ -417,12 +379,17 @@ export async function updateWorkspaceProject(
       return result === null ? null : { payload: inputPayload(result) };
     },
   }, deps, submitted);
+  if (saved?.committed) onCommitted?.(saved.committed.before, saved.committed.after);
   return saved?.record ?? null;
 }
 
 function writeWorkspaceProject(
   projectId: string, command: WorkspaceWrite, deps: WorkspaceRepositoryDeps, submitted: ReturnType<typeof findWorkspaceForEdit>,
-): Promise<{ record: WorkspaceSaveRecord; receipt?: ProjectRenameReceipt } | null> {
+): Promise<{
+  record: WorkspaceSaveRecord;
+  receipt?: ProjectRenameReceipt;
+  committed?: { before: WorkspaceProjectRecordV2; after: WorkspaceProjectRecordV2 };
+} | null> {
   // 同项目已有写入时，旧库可能尚无持久化目录凭据。交给队列前锁定这一次看见的目录。
   const submittedRoot = submitted?.entry.rootPath;
   // 入队时看到的目录不能覆盖窗口打开或卡片列出时的凭据。锁内还会再验同一实体。
@@ -518,9 +485,11 @@ function writeWorkspaceProject(
       operationId: receipt.operationId, revision: receipt.revision, previousName: receipt.previousName, fingerprint: receipt.fingerprint,
     } : undefined;
     rememberResolvedProjectDir(key, rootPath, savedStamp, written, ticket);
+    const record = outcome.keptDialogue ? withShotDialogueInPrompt(written) : written;
     return {
-      record: copies.size ? { ...written, syncConflictIds: [...copies] } : written,
+      record: copies.size ? { ...record, syncConflictIds: [...copies] } : record,
       receipt: verified,
+      committed: { before: outcome.existing, after: written },
     };
   });
 }

@@ -62,7 +62,7 @@ test('both published tiers retain the panel’s explanations and the irreversibl
     [zhAgentPanelV4, zhIrreversibleApproval, 'README.zh-CN.md', 'marketing/'],
     [enAgentPanelV4, enIrreversibleApproval, 'README.md', 'marketing/en/'],
   ]) {
-    assert.ok(panel.autoModeConfirmBody.includes(confirmation))
+    assert.ok(panel.permissionStillAsks.includes(confirmation))
     // 首页 2026-12-07 换成 A 稿（D-1207-site-style-a）后只讲价格 / 是你的 / 好用三件事，不再讲权限两档；讲权限的是功能页、上手页和教程。
     const pages = ['features', 'quickstart', 'docs/start/what-is-nomi', 'docs/start/first-project']
     for (const file of [readme, ...pages.map((page) => prefix + page + '.html')]) {

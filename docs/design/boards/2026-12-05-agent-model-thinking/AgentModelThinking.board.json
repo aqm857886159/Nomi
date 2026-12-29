@@ -97,12 +97,17 @@
       "files": [
         "src/devlab/designLab/v4/states/02-composer.tsx",
         "src/devlab/designLab/v4/states/03-flow.tsx",
-        "src/devlab/designLab/v4/states/07-auto-mode.tsx",
         "src/devlab/designLab/v4/b2cFormFixtures.tsx",
         "src/devlab/designLab/v4/agentPanelV4LabKit.tsx"
       ],
       "board": "AgentModelThinking",
       "element": "agent.model-menu.reasoning-row"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
+      "reason": "只算权限菜单第二档那一句写什么，画的还是输入框里同一个弹层"
     }
   ],
   "boundarySheet": [

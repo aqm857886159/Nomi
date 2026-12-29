@@ -146,7 +146,7 @@ try {
     const pointer = card().locator(`[data-node-pointer-id="${placeholderC}"]`)
     await monitor.screenshot('C-card-pointing-at-node')
     await clickOrFail(pointer, '付费卡上指着第二张的指向元素')
-    await expect(pointer.locator('[data-node-pointer-located]'), '点了指向元素 = 定位到画布上那个节点（卡上记「已定位」）').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(pointer, '点了那一行 = 定位到画布上那个节点（那一行标出来）').toHaveAttribute('data-node-pointer-located', 'true', { timeout: DEFAULT_TIMEOUT_MS })
     const [line] = await linesTo(placeholderC)
     if (!line) throw new Error('画布上没有连到第二张占位卡的线')
     await disconnectEdge(win(), line.id, edges)

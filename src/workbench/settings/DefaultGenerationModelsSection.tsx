@@ -29,7 +29,7 @@ import { openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { QuotedUiNames } from '../../ui/onboarding/QuotedUiNames'
 import { cn } from '../../utils/cn'
 import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
-import type { GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
+import { getStarterVideoResolution, subscribeGenerationModelDefaults, type GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
 import { isModelRecentlyAiling } from '../generationCanvas/runner/modelHealthMemory'
 import { buildDefaultModelOptions } from './defaultGenerationModelOptions'
 import { SettingsGroup, SettingsRow } from './SettingsPrimitives'
@@ -93,6 +93,9 @@ export function DefaultGenerationModelsSection({
     [models, vendorNameOf, t, i18n.language],
   )
 
+  // 新装的人视频「自动」走便宜档：这一行印的名字和随后真跑的是同一个。
+  const starter = React.useSyncExternalStore(subscribeGenerationModelDefaults, getStarterVideoResolution, getStarterVideoResolution)
+
   const autoByKind = React.useMemo(
     () => ({
       image: resolveCatalogAutoGenerationModel({
@@ -101,6 +104,7 @@ export function DefaultGenerationModelsSection({
         mediaKind: 'image',
         orderedVendorKeys,
         isAiling,
+        starter,
       }),
       video: resolveCatalogAutoGenerationModel({
         models,
@@ -108,10 +112,11 @@ export function DefaultGenerationModelsSection({
         mediaKind: 'video',
         orderedVendorKeys,
         isAiling,
+        starter,
       }),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language 驱动自动模型显示名重算
-    [models, vendorNameOf, orderedVendorKeys, isAiling, i18n.language],
+    [models, vendorNameOf, orderedVendorKeys, isAiling, starter, i18n.language],
   )
 
   const noneAvailable = autoByKind.image === null && autoByKind.video === null
@@ -178,6 +183,7 @@ export function DefaultGenerationModelsSection({
                 picked: current,
                 orderedVendorKeys,
                 isAiling,
+                starter,
               })
             : null
 
