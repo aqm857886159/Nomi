@@ -128,6 +128,42 @@ try {
   save('new-project')
   await walk.newProject()
   await openCanvas(win)
+  // Keep the DPR override and the full-surface capture on one CDP session.
+  // The Playwright page session has a separate 1x viewport override.
+  const { waitForVisualQuiescence } = await import(pathToFileURL(path.join(ux, '_assert.mjs')).href)
+  const { installFeelObserver } = await import(pathToFileURL(path.join(ux, '_feel-observer.mjs')).href)
+  const journey = 'pi-' + walk.report.name
+  const observer = installFeelObserver(win, { name: journey })
+  async function readSurface() {
+    await win.evaluate(() => document.fonts.ready.then(() => undefined))
+    await waitForVisualQuiescence(win)
+    // The observer's waitForFunction checkpoint can restore Playwright's 1x override.
+    const dpr = await win.evaluate(() => devicePixelRatio)
+    proof.dprAfterWait = dpr
+    if (dpr === 1) {
+      await cdp.send('Emulation.clearDeviceMetricsOverride')
+      await cdp.send('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor: 2, mobile: false })
+      await waitForVisualQuiescence(win.mainFrame())
+    }
+    const geometry = await checkSize()
+    guard()
+    const { data } = await cdp.send('Page.captureScreenshot', {
+      format: 'png', fromSurface: true, captureBeyondViewport: false,
+    })
+    const png = Buffer.from(data, 'base64')
+    assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a')
+    assert.equal(png.toString('ascii',12,16), 'IHDR')
+    const pixels = [png.readUInt32BE(16),png.readUInt32BE(20)]
+    proof.lastPixels = pixels
+    const after = await checkSize()
+    assert.deepEqual(after.page, geometry.page)
+    assert.deepEqual(pixels,[2880,1800])
+    guard()
+    return { geometry, png, pixels }
+  }
+  save('surface-preflight')
+  // The blank canvas is not evidence. Fail before the first offer if 2x is unavailable.
+  proof.preflightPixels = (await readSurface()).pixels
   const offer = async count => {
     try {
       return await present(walk, win, {locale,kind:'video',aspectRatio:'9:16',shots: count === 3 ? shots(locale) : film(count),tier:true})
@@ -170,15 +206,12 @@ try {
     await expect(lines).toHaveCount(count)
     if(count === 3) for(const [i,text] of words(locale).entries()) await expect(lines.nth(i)).toContainText(LINE_TEXT(locale,text))
     if(count === 30) await expect(group).toHaveAttribute('data-line-columns','2')
-    const geometry = await checkSize()
-    guard()
     save(label + '-pixels')
-    const file = await walk.snap(label)
-    const png = fs.readFileSync(file)
-    assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a')
-    const pixels = [png.readUInt32BE(16),png.readUInt32BE(20)]
-    proof.lastPixels = pixels
-    assert.deepEqual(pixels,[2880,1800])
+    const { geometry, png, pixels } = await readSurface()
+    const file = path.join(walk.outputDir, String(walk.report.screenshots.length + 1).padStart(2,'0') + '-' + label + '.png')
+    fs.writeFileSync(file, png, { flag: 'wx' })
+    await observer.checkpoint(journey + ':screenshot:' + path.basename(file), file)
+    walk.report.screenshots.push(file)
     const flow = await win.locator(CANVAS_PANEL+' [data-v4-flow]').boundingBox()
     const box = await group.boundingBox()
     const rects = await lines.evaluateAll(nodes => nodes.map(node => {

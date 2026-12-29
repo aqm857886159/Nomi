@@ -75,6 +75,10 @@ async function run() {
   const world = buildWorld(fixture.worldSpec())
   assert(same(path.dirname(fs.realpathSync(world.rootDir)),env.TEMP))
   assert.deepEqual(world.projects.map(p=>p.id),[fixture.paper])
+  // Read-only clip covers use os.tmpdir(). Keep all renderer-triggered work inside this world.
+  const mediaTemp = path.join(world.rootDir,'electron-tmp')
+  fs.mkdirSync(mediaTemp)
+  assert(same(fs.realpathSync(mediaTemp),mediaTemp))
   const project = fs.realpathSync(world.projects[0].lastKnownRootPath)
   assert(same(path.dirname(project),world.projectsDir))
   const local = await listen({root,project,ffmpeg:media.NOMI_FFMPEG_PATH,saveFile,step})
@@ -90,7 +94,15 @@ async function run() {
     const entries=readNetLog(log), audit=readNetLog(scratch('audit.jsonl'))
     if(guardLoadedError(entries) || !entries.every(e=>e.kind==='guard-loaded' && e.pid===pid &&
       e.layers.includes('http') && e.layers.includes('https'))) fault='NETWORK_GUARD'
-    if(!audit.some(e=>e.kind==='ready') || audit.some(e=>e.pid!==pid || ['denied','unparsable'].includes(e.kind))) fault='ISOLATION_GUARD'
+    const denial = audit.find(e=>e.kind==='denied')
+    if(denial || !audit.some(e=>e.kind==='ready') || audit.some(e=>e.pid!==pid || e.kind==='unparsable')) {
+      fault='ISOLATION_GUARD'
+      const classes = new Map([['unexpected decoder arguments','MEDIA_ARGS'], ['unexpected process','PROCESS'],
+        ['unexpected socket','SOCKET'], ['pending-media','MEDIA_PENDING'], ['window-focus','FOCUS']])
+      report.isolation = denial ? classes.get(denial.operation) ?? 'DENIED' : 'AUDIT_INVALID'
+    }
+    report.preview = { started:audit.filter(e=>e.kind==='scratch-poster').length,
+      completed:audit.filter(e=>e.kind==='scratch-poster-done').length }
     if(fault) throw Object.assign(new Error(),{tag:fault})
     return audit
   }
@@ -122,7 +134,8 @@ async function run() {
       mainRequire:[entry('scripts/walkthrough-network-guard.cjs'),path.join(import.meta.dirname,'isolate.cjs'),QUIET_WALK_MODULE],
       args:['--no-proxy-server','--disable-background-networking','--disable-component-update','--disable-sync',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
-      env:{...media,NOMI_JOURNEY_SANDBOX:base,NOMI_JOURNEY_WORLD:world.rootDir,NOMI_E2E_PRODUCTION_FIXTURE:'0',
+      env:{...media,TEMP:mediaTemp,TMP:mediaTemp,TMPDIR:mediaTemp,
+        NOMI_JOURNEY_SANDBOX:base,NOMI_JOURNEY_WORLD:world.rootDir,NOMI_E2E_PRODUCTION_FIXTURE:'0',
         NOMI_TEST_NETWORK_REDIRECTS:JSON.stringify(local.redirects),NOMI_TEST_NETWORK_GUARD:'1',NOMI_WALK_NET_LOG:log}})
     instance.app.on('window',wire)
     pid = await instance.app.evaluate(()=>process.pid)
@@ -157,6 +170,9 @@ async function run() {
   for(const key of ['info','usage']) assert(audit.some(e=>e.kind===key))
   for(const key of ['trial','save']) assert.equal(audit.filter(e=>e.kind===key).length,1)
   local.verify(2)
+  assert.equal(report.preview.started,report.preview.completed)
+  assert(!fs.readdirSync(mediaTemp).some(n=>n.startsWith('nomi-canvas-preview-')))
+  report.preview.cleaned = true
   report.closed = true
   report.networkClean = true
   world.cleanup()

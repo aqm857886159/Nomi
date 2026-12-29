@@ -14,6 +14,8 @@ for(const key of ['NOMI_WALK_FOREGROUND_OK','NOMI_WALK_ALLOW_ORIGINS',
 const base=env.NOMI_JOURNEY_SANDBOX
 const world=env.NOMI_JOURNEY_WORLD
 assert.equal(path.dirname(world),path.join(base,'tmp'))
+const mediaTemp=path.join(world,'electron-tmp')
+for(const f of [env.TEMP,env.TMP,env.TMPDIR,require('node:os').tmpdir()]) assert.equal(fs.realpathSync(f),mediaTemp)
 for(const key of ['HOME','USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','TMP',
   'NOMI_HOST_CONFIG_ROOT','NOMI_ELECTRON_USER_DATA_DIR','NOMI_SETTINGS_DIR','NOMI_PROJECTS_DIR','NOMI_CAPABILITY_DIR']){
   const file=env[key],parent=key.startsWith('NOMI_')?world:base
@@ -59,6 +61,10 @@ child.spawn=function(command,args,options){
     output.includes('.pending-'+process.pid+'-') && output.endsWith('.jpg') && !fs.existsSync(output)
   if(!probe&&!decode&&!poster)return deny('unexpected decoder arguments')
   const proc=nativeSpawn.call(this,command,args,options)
+  if(poster && path.dirname(path.dirname(output))===mediaTemp){
+    note('scratch-poster')
+    proc.once('close',code=>{if(code===0)note('scratch-poster-done')})
+  }
   mediaPids.add(proc.pid)
   proc.once('close',()=>mediaPids.delete(proc.pid))
   return proc
