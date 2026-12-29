@@ -150,7 +150,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
         const area = visibleCanvasRect(categoryId, view)
         const autoSelected = !input.position && input.select !== false
         const bounds = autoSelected
-          ? visibleInsertionBounds(categoryId, nextNode, size, area)
+          ? visibleInsertionBounds(categoryId, nextNode, size, area, view)
           : { area, areaSize: undefined }
         const stageArea = autoSelected ? stageCanvasRect(categoryId, view) : null
         nextNode.position = resolveInsertionPosition(

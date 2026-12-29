@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
+import { OPENAI_MULTIPART_IMAGE_EDIT_OP } from '../../catalog/newapiTransport'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
 import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest, selectPriceRequest } from './vendorPriceRequest'
 import { quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
@@ -375,6 +376,13 @@ describe('Kling 4.5 Preview and Seedance 2.6: every default request of every mod
   })
 })
 
+it('classifies Agnes Videos billing aliases only in the verified model contract', () => {
+  for (const key of ['seconds', 'first_frame', 'last_frame', 'videos']) {
+    expect(classifyPriceKey('agnes-video-2.5', key)).toBe('query')
+    expect(classifyPriceKey('unverified-video-model', key)).toBe('unclassified')
+  }
+})
+
 it.each([['wan2.7-image', 4], ['gemini-nano-banana-2.1-ext', 1]] as const)(
   'uses the count rendered by %s for catalog prices and authorization', (modelKey, count) => {
     const catalog = seeded()
@@ -387,6 +395,39 @@ it.each([['wan2.7-image', 4], ['gemini-nano-banana-2.1-ext', 1]] as const)(
     expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: true, amount: 3 * count })
   },
 )
+
+it.each([
+  { n: '3', expected: 6 },
+  { n: undefined, expected: 2 },
+])('prices multipart image edit outputs (n=$n -> $expected) in both preview and authorization', ({ n, expected }) => {
+  const catalog = seeded()
+  const vendorKey = 'apimart', modelKey = 'gemini-3-pro-image-preview'
+  catalog.models.find(m => m.vendorKey === vendorKey && m.modelKey === modelKey)!.pricing =
+    { enabled: true, cost: 2, specCosts: [] }
+  catalog.mappings.find(m => m.vendorKey === vendorKey && m.modelKey === modelKey && m.taskKind === 'image_edit')!.create =
+    OPENAI_MULTIPART_IMAGE_EDIT_OP
+  const payload: VendorPriceRequest = {
+    vendorKey,
+    request: {
+      kind: 'image_edit',
+      prompt: 'landscape',
+      extras: { modelKey, ...(n ? { n } : {}), reference_image_urls: ['https://example.invalid/ref.png'] },
+    },
+  }
+  expect(quoteFinalRequest(payload, catalog)).toMatchObject({ origin: 'catalog', credits: expected })
+  expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: true, amount: expected })
+})
+
+it('refuses to fall back to raw snapshot pricing when a seeded catalog model is disabled', () => {
+  const catalog = seeded()
+  const model = catalog.models.find(row => row.vendorKey === 'apimart' && row.modelKey === 'wan2.7-image')!
+  model.enabled = false
+  const node = createGenerationNode({ id: 'disabled-image', kind: 'image', prompt: 'landscape' })
+  node.meta = { modelVendor: 'apimart', modelKey: 'wan2.7-image', n: 4 }
+  const payload = priceRequest(node, { nodes: [node], edges: [] })!
+  expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+  expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: false })
+})
 
 it('prices every rendered Runway output in both the catalog preview and authorization', () => {
   const catalog = seeded()

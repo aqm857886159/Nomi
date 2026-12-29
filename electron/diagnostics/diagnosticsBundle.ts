@@ -70,16 +70,103 @@ function readFileOrNull(file: string): Uint8Array | null {
   }
 }
 
-/** 制作运行收据进诊断包前的脱敏：按字段名抹凭据，字符串过共享脱敏核（URL 只留 origin、路径抹成 <path>）。 */
-function redactRunReceipt(node: unknown): unknown {
-  if (typeof node === "string") {
-    // 认证方案可能含空格、逗号或换行，不能把首个单词当作完整凭据。
-    const safe = redactKernel(node, { urls: "origin", pathMask: "<path>" });
-    for (const [, label] of safe.matchAll(/(?<![\w-])([\w-]+)["']?\s*[:=]/g)) {
-      if (isSecretFieldName(label)) return REDACTED;
-    }
-    return safe;
+const SAFE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const RUN_CREATIVE_KEYS = new Set([
+  "prompt", "prompts", "systemprompt", "negativeprompt", "userprompt", "firstframeprompt",
+  "script", "scripts", "scripttext", "customcall", "customcalldraft",
+  "comfyworkflowimport", "workflow", "workflows",
+  "title", "titles", "brief", "direction", "manuscript", "screenplay", "dialogue",
+  "usersaid", "change", "text", "content", "note", "caption",
+]);
+const LEDGER_FIELD_TYPES: Readonly<Record<string, "string" | "number" | "boolean">> = Object.assign(
+  Object.create(null) as Record<string, "string" | "number" | "boolean">,
+  {
+    kind: "string", type: "string", command: "string", tool: "string", toolName: "string", verb: "string", operation: "string", action: "string",
+    status: "string", state: "string", outcome: "string", phase: "string", code: "string", errorCode: "string", reason: "string",
+    id: "string", commandId: "string", turnId: "string", runId: "string", operationId: "string",
+    ts: "string", t: "string", timestamp: "string", createdAt: "string", updatedAt: "string", startedAt: "string", finishedAt: "string",
+    ms: "number", durationMs: "number", elapsedMs: "number", attempt: "number", count: "number", seq: "number", index: "number", exitCode: "number",
+    ok: "boolean", isError: "boolean", applied: "boolean", denied: "boolean", canceled: "boolean", cancelled: "boolean", timedOut: "boolean",
+  },
+);
+const INLINE_CREATIVE_KV = /(["']?(?<![a-z0-9])(?:(?:system|negative|user|first[_ -]?frame)[_ -]?)?prompts?(?:\\*["'])?\s*[:=]\s*|["']?(?<![a-z0-9])(?:custom[_ -]?call[_ -]?)?scripts?(?:\\*["'])?\s*[:=]\s*)(?:(\\+["'])[\s\S]*?(?<!\\)\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n]+?(?=[ \t,;&]+(?:status|code|ms|durationMs|elapsedMs|attempt|count|seq|index|exitCode|ok|isError|errno|syscall|pid|port|stage|step|kind|tool)=(?![=\s])|[\r\n]|$))/gi;
+
+function redactInlineCreativeKv(value: string): string {
+  return value.replace(INLINE_CREATIVE_KV, (match, prefix: string, escaped: string | undefined) => {
+    const raw = match.slice(prefix.length);
+    if (/^<omitted:[a-z0-9]+>$/i.test(raw)) return match;
+    const quote = escaped ?? (/^["']/.exec(raw)?.[0] ?? "");
+    return prefix + quote + REDACTED + quote;
+  });
+}
+
+function sanitizeDiagnosticString(value: string): string {
+  // 认证方案可能含空格、逗号或换行，不能把首个单词当作完整凭据。
+  const safe = redactInlineCreativeKv(redactKernel(value, { urls: "origin", pathMask: "<path>" }));
+  for (const [, label] of safe.matchAll(/(?<![\w-])([\w-]+)["']?\s*[:=]/g)) {
+    if (isSecretFieldName(label)) return REDACTED;
   }
+  return safe;
+}
+
+function sanitizeOpaqueId(value: string | null): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || !SAFE_IDENTIFIER.test(trimmed)) return null;
+  return redactKernel(trimmed, { urls: "origin", pathMask: "<path>" }) === trimmed ? trimmed : null;
+}
+
+/** 导出期日志再过一道脱敏核：防止旧版本日志、崩溃日志里的路径、凭据或内联提示词/脚本原样进 zip。 */
+function redactLogBytes(bytes: Uint8Array): Uint8Array {
+  const text = Buffer.from(bytes).toString("utf8");
+  const sanitized = text
+    .split("\n")
+    .map((line) => {
+      if (!line) return line;
+      return redactInlineCreativeKv(redactKernel(line, { urls: "origin", pathMask: "<path>", preserveOpaque: line.length > 4096 }));
+    })
+    .join("\n");
+  return strToU8(sanitized);
+}
+
+/** Agent 命令账本闭合白名单投影：仅保留结构化元数据，提示词、脚本、参数与正文结构上无法进入诊断包。 */
+function projectAgentLedger(bytes: Uint8Array): { bytes: Uint8Array } | { excludeWhy: "empty" | "invalid-json" } {
+  const lines = Buffer.from(bytes).toString("utf8").split("\n").map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) return { excludeWhy: "empty" };
+  const projected: string[] = [];
+  for (const line of lines) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line) as unknown;
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+    const row: Record<string, string | number | boolean> = Object.create(null);
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const expectedType = LEDGER_FIELD_TYPES[key];
+      if (expectedType === "string" && typeof value === "string") {
+        row[key] = sanitizeDiagnosticString(value).slice(0, 120);
+      } else if (expectedType === "number" && typeof value === "number" && Number.isFinite(value)) {
+        row[key] = value;
+      } else if (expectedType === "boolean" && typeof value === "boolean") {
+        row[key] = value;
+      }
+    }
+    if (Object.keys(row).length > 0) projected.push(JSON.stringify(row));
+  }
+  if (!projected.length) return { excludeWhy: "invalid-json" };
+  return { bytes: strToU8(projected.join("\n") + "\n") };
+}
+
+function isRunCreativeField(key: string, value: unknown): boolean {
+  if (typeof value === "boolean" || typeof value === "number" || value === null || value === undefined) return false;
+  return RUN_CREATIVE_KEYS.has(key.replace(/[^a-z0-9]/gi, "").toLowerCase());
+}
+
+/** 制作运行收据进诊断包前的脱敏：按字段名抹凭据与创作正文，字符串过共享脱敏核（URL 只留 origin、路径抹成 <path>）。 */
+function redactRunReceipt(node: unknown): unknown {
+  if (typeof node === "string") return sanitizeDiagnosticString(node);
   if (Array.isArray(node)) return node.map(redactRunReceipt);
   if (node && typeof node === "object") {
     const out: Record<string, unknown> = Object.create(null);
@@ -87,7 +174,9 @@ function redactRunReceipt(node: unknown): unknown {
       // 停下时写给创作者的那句（stop.detail）点着他给片段起的名字，只给界面看。
       if (key === "detail") continue;
       // 请求头也可以是元组或 name/value 列表，逐项递归会丢失名称和值的对应关系。
-      out[key] = /headers?$/i.test(key) || isSecretFieldName(key) ? REDACTED : redactRunReceipt(value);
+      out[key] = /headers?$/i.test(key) || isSecretFieldName(key) || isRunCreativeField(key, value)
+        ? REDACTED
+        : redactRunReceipt(value);
     }
     return out;
   }
@@ -158,14 +247,14 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
     return true;
   };
 
-  // ① 日志。新的排在前面，超总量上限时被丢掉的一定是最旧的那几天（见 listLogFilesForBundle）。
+  // ① 日志。新的排在前面，超总量上限时被丢掉的一定是最旧的那几天（见 listLogFilesForBundle）；导出前再过脱敏核。
   for (const name of listLogFilesForBundle(input.logsDir)) {
     const bytes = readFileOrNull(path.join(input.logsDir, name));
     if (!bytes) continue;
     add(
       `logs/${name}`,
-      bytes,
-      name.includes("crash") ? "崩溃与进程死亡记录" : "运行日志：主进程 + 界面上报的失败（写入时已脱敏）",
+      redactLogBytes(bytes),
+      name.includes("crash") ? "崩溃与进程死亡记录（已脱敏）" : "运行日志：主进程 + 界面上报的失败（写入与导出双重脱敏）",
     );
   }
 
@@ -177,7 +266,7 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
       add(
         "model-catalog.json",
         strToU8(`${JSON.stringify(redactModelCatalog(parsed), null, 2)}\n`),
-        "模型目录：接了哪几家、每家 base URL、报文映射与健康度（key 字段已抹）",
+        "模型目录：接了哪几家、每家 base URL、报文映射与健康度（密钥、脚本与提示词正文已抹）",
       );
     } catch {
       // 解析不了就整份不收：一份坏 JSON 我们没法保证抹干净，宁可不给。
@@ -187,14 +276,20 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
     excluded.push({ what: "model-catalog.json", why: "not-found" });
   }
 
-  // ③ 当前项目的 Agent 命令账本。
-  //    这一份**含创作内容**（Agent 收到与发出的命令）。它仍然在包里，因为它是 Agent 出问题时
-  //    唯一能复盘「到底执行了什么」的东西，而这个包是用户主动导出到自己盘上的自有数据；
-  //    清单里把这件事写明，导出前界面上也写明——由用户决定发不发。
+  // ③ 当前项目的 Agent 命令摘要（闭合白名单投影，不复制原文）。
+  //    仅保留命令类型、工具名、状态、错误码与耗时等结构化元数据；提示词、脚本、参数与回复正文一律不进包。
   if (input.agentLedgerPath) {
     const ledger = readFileOrNull(input.agentLedgerPath);
-    if (ledger) add("project/commands-v1.jsonl", ledger, "当前项目的 Agent 命令账本（⚠️ 含创作内容）");
-    else excluded.push({ what: "project/commands-v1.jsonl", why: "not-found" });
+    if (!ledger) {
+      excluded.push({ what: "project/commands-v1.jsonl", why: "not-found" });
+    } else {
+      const projected = projectAgentLedger(ledger);
+      if ("bytes" in projected) {
+        add("project/commands-v1.jsonl", projected.bytes, "当前项目的 Agent 命令摘要（仅结构化元数据，已脱敏并剥离提示词、脚本与参数内容）");
+      } else {
+        excluded.push({ what: "project/commands-v1.jsonl", why: projected.excludeWhy });
+      }
+    }
   } else {
     excluded.push({
       what: "project/commands-v1.jsonl",
@@ -207,6 +302,10 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
   if (input.projectDir) {
     const receipts = collectRunReceipts(input.projectDir);
     for (const receipt of receipts) {
+      if (!SAFE_IDENTIFIER.test(receipt.runId)) {
+        excluded.push({ what: "project/runs/<unsafe-id>/run.json", why: "unsafe-run-id" });
+        continue;
+      }
       const bytes = readFileOrNull(receipt.file);
       if (!bytes) continue;
       const zipPath = `project/runs/${receipt.runId}/run.json`;
@@ -242,13 +341,14 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
     why: "creative-content-by-design",
   });
   excluded.push({ what: "api-keys / prompts / asset paths", why: "never-collected-by-design" });
+  excluded.push({ what: "custom-call-scripts / agent-prompts-and-arguments", why: "stripped-by-design" });
 
   const manifest: DiagnosticsExportManifest = {
     schemaVersion: 1,
     createdAt: input.now.toISOString(),
     app: input.app,
     system: input.system,
-    projectId: input.projectId,
+    projectId: sanitizeOpaqueId(input.projectId),
     entries,
     excluded,
     totalBytes,
