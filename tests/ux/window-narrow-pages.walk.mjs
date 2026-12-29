@@ -117,9 +117,10 @@ function assertCreationNarrow(g, round) {
 }
 
 async function typeStory(win) {
+  // 空文稿上盖着三张起步卡，点不到正文；光标直接进去写。
   const text = win.locator(EDITOR_TEXT)
   await expect(text).toBeVisible()
-  await text.click()
+  await text.focus()
   for (const [index, paragraph] of STORY.entries()) {
     if (index > 0) await win.keyboard.press('Enter')
     await win.keyboard.insertText(paragraph)

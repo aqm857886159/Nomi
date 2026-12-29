@@ -192,7 +192,8 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
           <WorkbenchIconButton
             ref={expandSourceButtonRef}
             size="sm"
-            className="-ml-1.5 shrink-0 text-nomi-ink-80"
+            // 时间轴还空着时示例卡（z-5）盖住整块片子区；片库从这里打开，得一直点得到。
+            className="relative z-[6] -ml-1.5 shrink-0 text-nomi-ink-80"
             icon={<IconLayoutSidebarLeftExpand />}
             label={t('previewSource.expand')}
             onClick={onExpandSource}
