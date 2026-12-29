@@ -3,8 +3,8 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 真实用户任务（R13）：**让 Agent 改时间轴——话说完就改好，改了什么看得见，一下撤得回。**
 //
 // 2026-09-12 用户实录：模型说「请在确认卡中批准」而槽里一张卡都没有。2026-12-22 起时间轴改动
-// 不再先问，这条走查钉住：① 不出确认卡、改动直接落盘；② 时间轴上高亮、播放头到第一处改动；③ 聊天回执说清
-// 改了哪里，在画布页 / 文稿页也能「查看」跳过去、「撤销」退回；④ 导出照旧先问（量确认卡的那把尺子是好的）。
+// 不再先问，这条走查钉住：① 不出确认卡、改动直接落盘；② 时间轴上高亮、播放头到第一处改动；③ 剪辑页点开看清单，
+// 在画布页 / 文稿页也能「查看」跳过去、「撤销」退回；④ 导出照旧先问（量确认卡的那把尺子是好的）。
 // 「撤销」只留一处：聊天收起时弹提示，回执看得见就不弹；撤掉后那一行留着写「已撤销」，跟着 ⌘Z / ⌘⇧Z 变。
 //
 // 零额度：文本模型是本机 loopback fixture，无生成、无解码、隔离 profile。
@@ -14,13 +14,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
-import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectVisibleText, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 import { putRealFilm, shownPictures } from './_timelineRealFilm.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_SEND, CREATION_PANEL, PREVIEW_PANEL, TOOL_RECEIPT, V4_FLOW,
   chooseAssistantModel, closeSpendCard, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
 
@@ -125,6 +125,7 @@ const AWAY_DONE = 'WALK_AWAY_DONE'
 const TOAST_TEXT = uiText(locale, 'agentResident.timelineAppliedReceipt')
 const UNDO_TEXT = uiText(locale, 'common.undo')
 const UNDONE_TEXT = uiText(locale, 'agentPanelV4.receiptUndone')
+const undoChanges = count => uiTextWith(locale, 'agentPanelV4.undoChanges', { count })
 const HINT_TEXT = uiText(locale, 'agentPanelV4.capErrUndoStaleRevisionHint')
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -201,11 +202,16 @@ try {
     await clickOrFail(agent.locator('[data-inspector-close]'), '点「×」回到对话')
     await expect(win.locator('#editing-surface-assistant'), '右边换回对话').toHaveAttribute('data-editing-side', 'chat')
   }
-  await expect(agent.locator('[data-v4-changes-undone]'), '属性下面写着已撤销').toHaveText(UNDONE_TEXT)
+  // 属性出现时，完整对话仍挂在隐藏层。两处的相同回执要分别在看得见的地方验。
+  const recent = agent.locator('[data-v4-last-exchange]')
+  const flow = agent.locator(V4_FLOW)
+  const recentUndone = recent.locator('[data-v4-changes-undone]')
+  await expect(recentUndone, '属性下面写着已撤销').toHaveText(UNDONE_TEXT)
+  await expect(recentUndone).toBeVisible()
   await backToChat()
-  const undoneRows = agent.locator('[data-v4-block="tool"]').filter({ hasText: UNDONE_TEXT })
-  await expect(undoneRows, '别处撤掉的，回执那一行也写已撤销').toHaveCount(1)
-  await expect(undoneRows.first()).toBeVisible()
+  const undoneRows = flow.locator('[data-v4-changes-undone]')
+  await expect(undoneRows, '别处撤掉的，回执那一行也写已撤销').toHaveText([UNDONE_TEXT])
+  await expect(undoneRows).toBeVisible()
   await clip.click()
 
   // 模型这一轮：先读时间轴，再发一次 `split_clips` 分割。
@@ -244,34 +250,59 @@ try {
   const receipt = toolResultText(settledWire.body, EDIT_ID)
   expect(receipt).toContain('"applied":true')
   expect(receipt).toContain('The timeline edit is applied')
-  await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_SPLIT_DONE')
+  await expectVisibleText(recent, 'WALK_SPLIT_DONE')
 
-  // ② 看得见：高亮在剪辑面的时间轴上，回执行里有「查看」和「撤销」。
+  // ② 属性下能直接撤，完整对话里点开这一轮的清单。更早的回执也能展开，不能误读上一轮。
   const highlight = win.locator('.workbench-preview [data-timeline-plan-preview]')
   const band = highlight.locator('[data-plan-preview-band]').first()
   await expect(band, '改动段要高亮').toBeVisible()
   const bandProof = await proveProbe(band, '改完的时间轴会画出高亮带')
-  await expect(agent.locator('[data-v4-changes-undo]'), '选着那一段，属性下面就能撤').toBeVisible()
+  const recentUndo = recent.locator('[data-v4-changes-undo]')
+  await expect(recentUndo, '选着那一段，属性下面就能撤').toBeVisible()
+  await expect(recentUndo).toHaveText(undoChanges(1))
   await expectAbsent(toast, { provenBy: toastProof, message: '撤销就在眼前，不另弹提示' })
   await screenshotSettled(win, { path: path.join(shotsDir, '01-preview-applied.png') })
   await backToChat()
-  await expect(agent.locator('[data-v4-receipt-view]').first(), '聊天回执要能跳过去看').toBeVisible()
+  const undo = flow.locator('[data-v4-changes-undo]')
+  const rows = flow.locator('[data-v4-changes-row]')
+  const currentRow = rows.filter({ has: win.locator('[data-v4-changes-undo]') })
+  const openChanges = async count => {
+    await expect(currentRow, '本轮改动只给一条可撤销的回执').toHaveCount(1)
+    await expect(undo).toBeVisible()
+    await expect(undo).toHaveText(undoChanges(count))
+    const toggle = currentRow.locator('[data-v4-changes-details-toggle]')
+    await expect(toggle).toHaveText(uiText(locale, 'agentPanelV4.viewChanges'))
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await clickOrFail(toggle, '看这一轮改了哪')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const list = currentRow.locator('[data-v4-changes-list]')
+    await expect(list).toBeVisible()
+    return list
+  }
+  const splitList = await openChanges(1)
+  await expect(splitList.locator('li'), '切点应在原镜头第 4 秒').toHaveText([
+    uiTextWith(locale, 'timelineEditor.agentPlan.split', { clip: timeline.tracks[1].clips[0].label, time: '0:04.00' }),
+  ])
   await expectAbsent(toast, { provenBy: toastProof, message: '回执看得见就不另弹提示' })
 
   // ③ 画布页和文稿页：回执照样在，能跳回剪辑面看；撤销一下回到原样。
-  for (const [mode, name] of [['generation', '02-canvas'], ['creation', '03-creation']]) {
+  const otherReceipt = panel => win.locator(panel).locator(TOOL_RECEIPT).filter({ has: win.locator('[data-v4-receipt-view]') })
+  const otherUndo = panel => otherReceipt(panel).getByRole('button', { name: uiText(locale, 'agentPanelV4.undo'), exact: true })
+  for (const [mode, name, panel] of [['generation', '02-canvas', CANVAS_PANEL], ['creation', '03-creation', CREATION_PANEL]]) {
     await clickOrFail(win.locator(`nav.nomi-stepper [data-mode="${mode}"]`).first(), `切到 ${mode}`)
     await ensureAgentPanelOpen(win, `${mode} 页叫出 Nomi`)
-    const here = win.locator('[data-v4-receipt-view]:visible').first()
+    const here = otherReceipt(panel).locator('[data-v4-receipt-view]')
     await expect(here, `${mode} 页的回执要能跳过去看`).toBeVisible()
+    await expect(here).toHaveText(uiText(locale, 'agentResident.timelineEditView'))
+    await expect(otherUndo(panel)).toBeVisible()
     await screenshotSettled(win, { path: path.join(shotsDir, `${name}-receipt.png`) })
     await clickOrFail(here, '查看')
     await expect(highlight.locator('[data-plan-preview-band]').first(), '跳回剪辑面，高亮还在').toBeVisible()
-    await expect(agent.locator('[data-v4-changes-undo]'), '跳过去就选着改过的那段，属性下面还能撤').toBeVisible()
+    await expect(clip, '定位到切开的第一段').toHaveAttribute('data-selected', 'true')
+    await expect(recentUndo, '跳过去就选着改过的那段，属性下面还能撤').toBeVisible()
+    await expect(recentUndo).toHaveText(undoChanges(1))
   }
   await backToChat()
-  const undo = win.locator('[data-v4-block="tool"]:visible').filter({ has: win.locator('[data-v4-receipt-view]') })
-    .getByRole('button', { name: UNDO_TEXT }).first()
   const rowUndoProof = await proveProbe(undo, '撤销前回执行上有撤销钮')
   // 创作者自己又改了一下（在时间轴上删掉后半段）：撤销钮还在，点了不替他退，带他回时间轴。
   await win.locator('.workbench-preview .workbench-timeline [data-testid="timeline-clip"]').filter({ hasText: '一整条长镜头' }).last().click()
@@ -282,7 +313,7 @@ try {
   await ensureAgentPanelOpen(win, '文稿页叫出 Nomi')
   await win.locator(`${COMPOSER_INPUT}:visible`).first().click()
   const hint = win.locator('[data-v4-receipt-undo-hint]:visible')
-  await clickOrFail(undo, '手改后点回执里的撤销')
+  await clickOrFail(otherUndo(CREATION_PANEL), '手改后点文稿页回执里的撤销')
   await expect(hint, '手改后点撤销要说清怎么退').toHaveText(HINT_TEXT, { timeout: DEFAULT_TIMEOUT_MS })
   const hintProof = await proveProbe(hint.first(), '手改后那句话出现过')
   await expect(timelinePanel, '键盘焦点交给时间轴').toBeFocused()
@@ -313,9 +344,9 @@ try {
   await clickOrFail(undo, '回执里的撤销')
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '一下撤回', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   await expectAbsent(band, { provenBy: bandProof, message: '撤掉以后不该再标着' })
-  await expect(undoneRows, '撤掉的那一行留在原处写已撤销').toHaveCount(2)
+  await expect(undoneRows, '撤掉的那一行留在原处写已撤销').toHaveText([UNDONE_TEXT, UNDONE_TEXT])
   await expect(undoneRows.last()).toBeVisible()
-  await expectAbsent(undoneRows.last().getByRole('button', { name: UNDO_TEXT }), { provenBy: rowUndoProof, message: '已撤销那一行没有可点的撤销' })
+  await expectAbsent(undo, { provenBy: rowUndoProof, message: '两轮都已撤销，完整对话里不留可点的撤销' })
   await screenshotSettled(win, { path: path.join(shotsDir, '04-undone.png') })
   // ⌘⇧Z 重做回来、⌘Z 再退掉：那一行跟着撤销历史变。
   await win.keyboard.press(`${MOD}+Shift+z`)
@@ -348,13 +379,16 @@ try {
     held.release({ type: 'tool', id: MANY_EDITS[index], name: 'add_texts', args: { texts: captions(index * 6 + 1) } })
   }
   await recorded(manyDone.received, 'many done')
-  await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_MANY_DONE')
-  const manyRow = agent.locator('details[data-v4-block="tool"]').filter({ hasText: `${locale === 'en' ? 'Line' : '字幕'} 12` })
-  await expect(manyRow, '一轮只有一行列改动').toHaveCount(1)
-  await expect(manyRow.locator('li'), '这一行列全 12 处').toHaveCount(12)
-  await manyRow.scrollIntoViewIfNeeded()
+  await expectVisibleText(flow, 'WALK_MANY_DONE')
+  await expect.poll(async () => (await persistedTextClips()).length, { message: '两批字幕都已落盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(12)
+  await expect(rows, '一轮只有一行列改动').toHaveCount(1)
+  const manyList = await openChanges(12)
+  const lines = manyList.locator('li')
+  await expect(lines, '这一行列全 12 处').toHaveCount(12)
+  await expect(lines, '从第一条到第十二条都按顺序写明').toContainText([...captions(1), ...captions(7)].map(({ text }) => uiTextWith(locale, 'timelineEditor.agentPlan.named', { clip: text })))
+  await currentRow.scrollIntoViewIfNeeded()
   await screenshotSettled(win, { path: path.join(shotsDir, '06-twelve-changes.png') })
-  await clickOrFail(manyRow.getByRole('button', { name: UNDO_TEXT }), '撤这一轮')
+  await clickOrFail(undo, '撤这一轮')
   await expect.poll(async () => (await persistedTextClips()).length, { message: '12 处一起退', timeout: DEFAULT_TIMEOUT_MS }).toBe(0)
 
   // ④ 导出照旧先问。
@@ -393,7 +427,7 @@ try {
     await recorded(edit.received, `${tag} edit`)
     edit.release({ type: 'batch', calls })
     await recorded(done.received, `${tag} done`)
-    await expect(win.locator(PREVIEW_PANEL)).toContainText(`WALK_${tag}_DONE`)
+    await expectVisibleText(flow, `WALK_${tag}_DONE`)
   }
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '回到预览')
   const ALONG = locale === 'en' ? 'Old line' : '旧字幕'
@@ -419,7 +453,12 @@ try {
   await expect.poll(() => shownPictures(win), { message: '停的那一帧是挪过来那一段的第一帧（素材第 6 秒）', timeout: DEFAULT_TIMEOUT_MS }).toEqual([['long.mp4', 6]])
   await expect.poll(async () => win.locator('.workbench-preview .workbench-timeline__playhead').first().evaluate((node) => node.style.transform),
     { message: '播放头落在最靠前的那一处', timeout: DEFAULT_TIMEOUT_MS }).toBe(await marks.first().evaluate((node) => node.style.transform))
-  await expect(agent.locator('details[data-v4-block="tool"] li').filter({ hasText: ALONG }).last(), '跟着删掉的字幕，那一行写出名字').toBeVisible()
+  // 上一轮的清单里也有这句字幕。只认本轮「跟着删掉」那一行，连带项不另算一处。
+  const mixedList = await openChanges(3)
+  const removedAlong = uiTextWith(locale, 'timelineEditor.agentPlan.removedAlong', {
+    clips: uiTextWith(locale, 'timelineEditor.agentPlan.named', { clip: ALONG }),
+  })
+  await expect(mixedList.locator('li').filter({ hasText: removedAlong }), '跟着删掉的字幕，那一行写出名字').toBeVisible()
   await screenshotSettled(win, { path: path.join(shotsDir, '07-mixed-turn-highlight.png') })
 
   console.log(`agent timeline receipt walkthrough passed; screenshots: ${shotsDir}`)
