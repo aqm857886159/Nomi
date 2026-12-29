@@ -21,7 +21,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
-import { expect, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
+import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findCanvasBlankPoint, findFrameDragHandlePoint, findNodeHitPoint, CANVAS_FRAME_SELECTOR, CANVAS_STAGE_SELECTOR } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
@@ -383,6 +383,20 @@ try {
   const firstPoint = await findNodeHitPoint(win, { nodeSelector: sel('kind-image') })
   expect(firstPoint, 'kind-image 点不到').not.toBeNull()
   await win.mouse.click(firstPoint.x, firstPoint.y)
+  await waitForVisualQuiescence(win)
+  // 先在单选下证明「点圈会出菜单」，后面的缺席断言才有阳性对照。
+  const singleRing = await win.evaluate(() => {
+    const icon = document.querySelector('.react-flow__node[data-id="kind-image"] .react-flow__handle[data-handleid="source-right"] .generation-canvas-react-flow__handle-icon')
+    const r = icon?.getBoundingClientRect()
+    return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+  })
+  expect(singleRing, '单选 kind-image 右侧「+」圈有坐标').not.toBeNull()
+  await win.mouse.move(singleRing.x, singleRing.y)
+  await win.mouse.down()
+  await win.mouse.up()
+  const menuProof = await proveProbe(win.locator('[data-menu-item]').first(), '单选点「+」圈出菜单')
+  await win.keyboard.press('Escape')
+  await waitForVisualQuiescence(win)
   const second = await findNodeHitPoint(win, { nodeSelector: sel('kind-clip') })
   if (second) {
     await win.keyboard.down('Shift')
@@ -410,8 +424,8 @@ try {
     await waitForVisualQuiescence(win)
   }
   const selectedAfterRingClick = await win.locator('.react-flow__node.selected').count()
-  const menuAfterRingClick = await win.locator('[data-menu-item]').count()
-  check(Boolean(multiRing) && selectedAfterRingClick === 2 && menuAfterRingClick === 0, 'A3·多选时点一下悬停圈不出菜单，也不退回单选', { selectedAfterRingClick, menuAfterRingClick })
+  await expectAbsent(win.locator('[data-menu-item]'), { provenBy: menuProof, message: 'A3·多选时点一下悬停圈不出菜单' })
+  check(Boolean(multiRing) && selectedAfterRingClick === 2, 'A3·多选时点一下悬停圈不退回单选', { selectedAfterRingClick })
 
   // ═══ A4 选中一张卡时，穿过**未选中卡**外侧（带子若常驻就会盖住的位置）的连线仍点得到 ═══
   await selectNode('kind-image')

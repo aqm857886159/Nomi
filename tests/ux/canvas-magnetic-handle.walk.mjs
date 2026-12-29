@@ -144,9 +144,10 @@ try {
   await waitForCanvasViewportSettled(win)
   expect((await readCanvasViewport(win))?.zoom, '重置视图后缩放回到 100%').toBeCloseTo(1, 3)
 
-  // 先证明「带子看得见」，之后的缺席断言才有意义（expectAbsent 需要阳性对照）。
+  // 先证明「带子与圈看得见」，之后的缺席断言才有意义（expectAbsent 需要阳性对照）。
   await select(images[0].id)
   const bandProof = await proveProbe(magneticBands(images[0].id).first(), '选中卡片的磁吸带子可观测')
+  const iconProof = await proveProbe(handle(images[0].id, 'source', 'right').locator('.generation-canvas-react-flow__handle-icon'), '选中卡片的「+」圈可观测')
 
   await task('01-unselected-clean-and-hover-connect', async () => {
     await blank()
@@ -164,7 +165,7 @@ try {
     for (const [id, side] of probes) {
       const source = handle(id, 'source', side)
       await expect(source, '未选中时是 hover 把手').toHaveAttribute('data-affordance', 'hover')
-      await expect(source.locator('.generation-canvas-react-flow__handle-icon'), '平时卡边干净无圆点也无圈').toHaveCount(0)
+      await expectAbsent(source.locator('.generation-canvas-react-flow__handle-icon'), { provenBy: iconProof, message: '平时卡边干净无圆点也无圈' })
       // 关键回归判据：卡片外侧 56px 处没有任何把手捕获指针，那儿还是画布。
       const outside = await outsidePoint(id, side)
       const owner = await ownerAt(outside)
@@ -300,6 +301,14 @@ try {
     const single = await win.locator(selector(images[0].id)).boundingBox()
     const insideEdge = await ownerAt({ x: single.x + single.width - 2, y: single.y + single.height / 2 })
     expect(insideEdge.inHandle, `磁吸档开阔处：卡边内侧 2px 归卡面，不归带子 → ${insideEdge.className}`).toBe(false)
+    // 先在单选下证明点「+」圈会出菜单，供多选缺席断言作阳性对照。
+    const singleRing = await iconCenter(images[0].id, 'right')
+    await win.mouse.move(singleRing.x, singleRing.y)
+    await win.mouse.down()
+    await win.mouse.up()
+    const menuProof = await proveProbe(win.locator('[data-menu-item]').first(), '单选点「+」圈出菜单')
+    await win.keyboard.press('Escape')
+    await waitForVisualQuiescence(win)
     await win.keyboard.down('Shift')
     const second = await findNodeHitPoint(win, { nodeSelector: selector(images[1].id) })
     expect(second, `node ${images[1].id} hittable for shift-select`).not.toBeNull()
@@ -311,7 +320,7 @@ try {
     for (const [id, side] of [[images[0].id, 'left'], [images[0].id, 'right'], [images[1].id, 'left'], [images[1].id, 'right']]) {
       const source = handle(id, 'source', side)
       await expect(source, `多选时为 hover 档：${id}/${side}`).toHaveAttribute('data-affordance', 'hover')
-      await expect(source.locator('.generation-canvas-react-flow__handle-icon'), `多选移开指针后不常驻圈：${id}/${side}`).toHaveCount(0)
+      await expectAbsent(source.locator('.generation-canvas-react-flow__handle-icon'), { provenBy: iconProof, message: `多选移开指针后不常驻圈：${id}/${side}` })
     }
     // 悬停到多选卡 0：出现「+」圈；点一下不拖 → 不出菜单，也不把多选变单选
     await win.mouse.move(single.x + single.width / 2, single.y + single.height / 2)
@@ -323,7 +332,7 @@ try {
     await win.mouse.up()
     await waitForVisualQuiescence(win)
     await expect(win.locator('.react-flow__node.selected'), '多选时点圈不退回单选').toHaveCount(2)
-    await expect(win.locator('[data-menu-item]'), '多选时点圈不出菜单').toHaveCount(0)
+    await expectAbsent(win.locator('[data-menu-item]'), { provenBy: menuProof, message: '多选时点圈不出菜单' })
     // 真手势：按在多选卡悬停出来的「+」圈正中，拉出去是一条待连线，不是拖卡。
     const cardBefore = await win.locator(selector(images[0].id)).boundingBox()
     await win.mouse.move(ring.x, ring.y)
