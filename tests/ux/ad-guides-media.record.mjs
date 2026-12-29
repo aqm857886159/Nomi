@@ -29,6 +29,7 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const { launchNomiApp, repoRoot } = await import('./_launchApp.mjs')
 const { screenshotSettled } = await import('./_assert.mjs')
+const { buildWorld } = await import('./_world.mjs')
 const { stationTimeout } = await import('./_station-budget.mjs')
 const { uiText } = await import('./full-walk/invariants.mjs')
 const {
@@ -567,13 +568,12 @@ async function recordLocale(locale) {
   const suffix = locale === 'zh-CN' ? 'zh' : 'en'
   fs.mkdirSync(OUT_DIR, { recursive: true })
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `nomi-ad-guides-${suffix}-`))
-  const settingsDir = path.join(tempRoot, 'settings')
-  const userDataDir = path.join(tempRoot, 'user-data')
-  const projectsDir = path.join(tempRoot, 'projects')
+  const world = buildWorld({ rootDir: tempRoot })
+  const { settingsDir, userDataDir, projectsDir } = world
+  // 假供应商要自己从头写目录（只新建、不覆盖），把 buildWorld 刚写的空目录让开。
+  fs.rmSync(path.join(settingsDir, 'model-catalog.json'), { force: true })
   const fakeJianyingDrafts = path.join(tempRoot, 'jianying-drafts', 'com.lveditor.draft')
-  for (const dir of [settingsDir, userDataDir, projectsDir, fakeJianyingDrafts]) {
-    fs.mkdirSync(dir, { recursive: true })
-  }
+  fs.mkdirSync(fakeJianyingDrafts, { recursive: true })
 
   const appName = `ad-guides-${suffix}`
   const fixture = await createAgentRuntimeFixture({
@@ -591,9 +591,7 @@ async function recordLocale(locale) {
   try {
     const launched = await launchNomiApp({
       name: appName,
-      settingsDir,
-      userDataDir,
-      projectsDir,
+      world,
       viewportSize: VIEWPORT,
       args: ['--force-device-scale-factor=2', '--disable-gpu', '--no-proxy-server'],
       env: {
