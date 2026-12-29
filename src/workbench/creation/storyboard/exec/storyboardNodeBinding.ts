@@ -126,6 +126,21 @@ export function findShotFrameNode(
   }))
 }
 
+/** 只允许把确认过的帧交给执行器。落图返回的 id 也可能来自旧卡的幂等命中。 */
+export function requireLandedFrameId(
+  nodes: readonly GenerationCanvasNode[],
+  designId: string,
+  shot: PlanShot,
+  frameId: string,
+  nodeId: string | undefined,
+): string {
+  const bound = findShotFrameNode(nodes, designId, shot, frameId)
+  if (!nodeId || bound?.id !== nodeId || bound.kind !== 'image') {
+    throw new Error('materialize failed: shot frame identity mismatch')
+  }
+  return nodeId
+}
+
 /** 该镜行（图片+视频模式）绑定的生成首帧图节点。 */
 export function findShotKeyframeNode(
   nodes: readonly GenerationCanvasNode[],

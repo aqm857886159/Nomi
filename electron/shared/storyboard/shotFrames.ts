@@ -72,6 +72,15 @@ export const shotFrameSchema = z.object({
 export type ShotFrame = z.infer<typeof shotFrameSchema>
 export type GeneratedShotFrame = ShotFrame & { source: Extract<ShotFrameSource, { kind: 'generate' }> }
 
+// 只有盘上的画面和草稿保留扩展格。方案入参、引用绑定与实际生成继续走原来的窄形状。
+const [generatedSource, ...boundSources] = shotFrameSourceSchema.options
+export const savedFrameFields = {
+  frames: z.array(shotFrameSchema.extend({
+    source: z.discriminatedUnion('kind', [generatedSource.passthrough(), ...boundSources]),
+  }).passthrough()).optional(),
+  inactiveFirstFrameDraft: frameImagePlanSchema.passthrough().optional(),
+}
+
 export const frameTransitionSchema = z.object({
   fromFrameId: frameIdSchema,
   toFrameId: frameIdSchema,
@@ -96,6 +105,7 @@ export const legacyKeyframeShape = {
   autoReferenced: z.array(z.string()).optional(),
 }
 export const legacyKeyframeSchema = z.object(legacyKeyframeShape)
+const savedLegacyKeyframeSchema = legacyKeyframeSchema.passthrough()
 export type LegacyKeyframeInput = z.infer<typeof legacyKeyframeSchema>
 
 /** 冻结的外部助手整稿面（`propose_storyboard_plan`）沿用的入参形状，入库即迁为 `frames`。 */
@@ -138,6 +148,17 @@ function cleanImagePlan(input: Partial<FrameImagePlan>): FrameImagePlan {
   }
 }
 
+// 只沿用原稿已有的未知格。旧开关和新来源判别键不能随草稿写回或覆盖生成类型。
+const isFrameExtension = (key: string) => key !== 'kind' && !Object.prototype.hasOwnProperty.call(legacyKeyframeShape, key)
+
+function frameExtensions(plan: Partial<FrameImagePlan>) {
+  return Object.fromEntries(Object.entries(plan).filter(([key]) => isFrameExtension(key)))
+}
+
+function savedImagePlan(base: Partial<FrameImagePlan>, patch?: Partial<FrameImagePlan>): FrameImagePlan {
+  return { ...frameExtensions(base), ...cleanImagePlan({ ...base, ...patch }) }
+}
+
 export function frameImagePlanFromSource(source: GeneratedShotFrame['source']): FrameImagePlan {
   const { kind: _kind, ...plan } = source
   return cleanImagePlan(plan)
@@ -150,7 +171,7 @@ export function hasAuthoredFramePlan(plan: Partial<FrameImagePlan> | null | unde
   if (plan.params && Object.keys(plan.params).length > 0) return true
   if (plan.referenceBindings && Object.values(plan.referenceBindings).some((items) => items.length > 0)) return true
   if (plan.autoReferenced && plan.autoReferenced.length > 0) return true
-  return false
+  return Object.keys(plan).some(isFrameExtension)
 }
 
 /** 镜头画面不变量校验：帧 ID 镜内唯一、首尾选择互异且存在、过渡两端互异且存在。 */
@@ -230,13 +251,21 @@ export function checkShotFrameInvariants(
  * - 损坏的 `keyframe`（如非对象）转成非法 `frames` 让既有隔离区接管，不静默吞掉。
  */
 export function migrateLegacyShotKeyframeInput(raw: unknown): unknown {
+  return migrateKeyframe(raw, legacyKeyframeSchema)
+}
+
+export function migrateSavedShotKeyframeInput(raw: unknown): unknown {
+  return migrateKeyframe(raw, savedLegacyKeyframeSchema)
+}
+
+function migrateKeyframe(raw: unknown, schema: typeof legacyKeyframeSchema | typeof savedLegacyKeyframeSchema): unknown {
   if (!isRecord(raw) || !('keyframe' in raw)) return raw
   const { keyframe, ...rest } = raw
   if (keyframe === undefined) return rest
   if (rest.frames !== undefined || rest.inactiveFirstFrameDraft !== undefined) return rest
-  const parsed = legacyKeyframeSchema.passthrough().safeParse(keyframe)
+  const parsed = schema.safeParse(keyframe)
   if (!parsed.success) return { ...rest, frames: keyframe }
-  const plan = cleanImagePlan(parsed.data)
+  const plan = savedImagePlan(parsed.data)
   if (parsed.data.enabled === true) {
     return {
       ...rest,
@@ -267,9 +296,9 @@ export function mergeLegacyKeyframeWithArchivedFrames(
   endpointChoice?: ShotEndpointChoice
   inactiveFirstFrameDraft?: FrameImagePlan
 } | null {
-  const parsed = legacyKeyframeSchema.passthrough().safeParse(legacyKeyframe)
+  const parsed = savedLegacyKeyframeSchema.safeParse(legacyKeyframe)
   if (!parsed.success) return null
-  const plan = cleanImagePlan(parsed.data)
+  const plan = savedImagePlan(parsed.data)
   const existingFrames = archived.frames ? (structuredClone(archived.frames) as ShotFrame[]) : []
   const transitions = archived.frameTransitions ? (structuredClone(archived.frameTransitions) as FrameTransition[]) : undefined
   const endpointChoice = archived.endpointChoice ? (structuredClone(archived.endpointChoice) as ShotEndpointChoice) : undefined
@@ -290,7 +319,10 @@ export function mergeLegacyKeyframeWithArchivedFrames(
       ...(inactiveDraft ? { inactiveFirstFrameDraft: inactiveDraft } : {}),
     }
   }
-  const draft = hasAuthoredFramePlan(plan) ? plan : inactiveDraft
+  // 旧版只写回扩展格时，不让空正文盖掉已经保存的未启用草稿。
+  const draft = inactiveDraft && !hasAuthoredFramePlan(cleanImagePlan(plan))
+    ? { ...plan, ...inactiveDraft }
+    : hasAuthoredFramePlan(plan) ? { ...frameExtensions(inactiveDraft ?? {}), ...plan } : undefined
   return {
     ...(existingFrames.length > 0 ? { frames: existingFrames } : {}),
     ...(transitions ? { frameTransitions: transitions } : {}),
@@ -327,7 +359,7 @@ export function openingGeneratedFramePlan(shot: Pick<ShotFrameFields, 'shotKind'
 
 /** 供编辑器显示/保留草稿：优先活动生成首帧，其次未启用的可恢复草稿。 */
 export function openingFramePlanOrDraft(shot: Pick<ShotFrameFields, 'shotKind' | 'frames' | 'inactiveFirstFrameDraft'>): FrameImagePlan | null {
-  return openingGeneratedFramePlan(shot) ?? shot.inactiveFirstFrameDraft ?? null
+  return openingGeneratedFramePlan(shot) ?? (shot.inactiveFirstFrameDraft ? cleanImagePlan(shot.inactiveFirstFrameDraft) : null)
 }
 
 /** 发下一个不与既有帧冲突的稳定帧 ID（`frame-N`）。 */
@@ -375,7 +407,7 @@ export function setOpeningGeneratedFrameEnabled(shot: ShotFrameFields, enabled: 
   const currentFirst = existing[0]?.source.kind === 'generate' ? (existing[0] as GeneratedShotFrame) : null
   if (enabled) {
     if (currentFirst) return {}
-    const restored = shot.inactiveFirstFrameDraft ? cleanImagePlan(shot.inactiveFirstFrameDraft) : { prompt: '' }
+    const restored = savedImagePlan(shot.inactiveFirstFrameDraft ?? {})
     const id = reserved?.has(LEGACY_KEYFRAME_FRAME_ID) || existing.some((frame) => frame.id === LEGACY_KEYFRAME_FRAME_ID)
       ? nextShotFrameId(existing, reserved)
       : LEGACY_KEYFRAME_FRAME_ID
@@ -386,7 +418,7 @@ export function setOpeningGeneratedFrameEnabled(shot: ShotFrameFields, enabled: 
     }
   }
   if (!currentFirst) return {}
-  const stashed = frameImagePlanFromSource(currentFirst.source)
+  const stashed = savedImagePlan(currentFirst.source)
   const rest = existing.slice(1)
   const remainingIds = new Set(rest.map((frame) => frame.id))
   return {
@@ -404,7 +436,7 @@ export function restoreInactiveFirstFrameDraft(shot: ShotFrameFields, reserved?:
   const existing = shot.frames ?? []
   const restored: GeneratedShotFrame = {
     id: nextShotFrameId(existing, reserved),
-    source: { kind: 'generate', ...cleanImagePlan(shot.inactiveFirstFrameDraft) },
+    source: { kind: 'generate', ...savedImagePlan(shot.inactiveFirstFrameDraft) },
   }
   return { frames: [restored, ...existing], inactiveFirstFrameDraft: undefined }
 }
@@ -413,12 +445,7 @@ export function restoreInactiveFirstFrameDraft(shot: ShotFrameFields, reserved?:
 export function patchOpeningGeneratedFrame(shot: ShotFrameFields, patch: Partial<FrameImagePlan>): ShotFramePatch {
   const existing = shot.frames ?? []
   const currentFirst = existing[0]?.source.kind === 'generate' ? (existing[0] as GeneratedShotFrame) : null
-  const base = currentFirst
-    ? frameImagePlanFromSource(currentFirst.source)
-    : shot.inactiveFirstFrameDraft
-      ? cleanImagePlan(shot.inactiveFirstFrameDraft)
-      : { prompt: '' }
-  const nextPlan = cleanImagePlan({ ...base, ...patch })
+  const nextPlan = savedImagePlan(currentFirst?.source ?? shot.inactiveFirstFrameDraft ?? {}, patch)
   if (currentFirst) {
     const updated: GeneratedShotFrame = { ...currentFirst, source: { kind: 'generate', ...nextPlan } }
     return { frames: [updated, ...existing.slice(1)] }
@@ -454,7 +481,7 @@ export function patchGeneratedFramePlanById(
 ): Pick<ShotFrameFields, 'frames'> {
   return patchShotFrameById(shot, frameId, (frame) => {
     if (frame.source.kind !== 'generate') return frame
-    const nextPlan = cleanImagePlan({ ...frameImagePlanFromSource(frame.source), ...patch })
+    const nextPlan = savedImagePlan(frame.source, patch)
     return { ...frame, source: { kind: 'generate', ...nextPlan } }
   })
 }
@@ -583,8 +610,8 @@ export function setShotFrameTransitionPrompt(
 /** 把助手旧格式 `keyframe` 补丁翻译为规范的 `frames` / `inactiveFirstFrameDraft` 补丁。 */
 export function applyLegacyKeyframePatch(shot: ShotFrameFields, patch: LegacyKeyframeInput): ShotFramePatch {
   const { enabled, ...fields } = patch
-  const current = openingGeneratedFramePlan(shot) ?? shot.inactiveFirstFrameDraft ?? { prompt: '' }
-  const merged = cleanImagePlan({ ...current, ...fields })
+  const current = openingGeneratedFrame(shot)?.source ?? shot.inactiveFirstFrameDraft ?? {}
+  const merged = savedImagePlan(current, fields)
   if (enabled === false) {
     const existing = shot.frames ?? []
     const hadFirst = existing[0]?.source.kind === 'generate'

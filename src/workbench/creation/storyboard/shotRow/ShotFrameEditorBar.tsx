@@ -30,6 +30,7 @@ import ModelPicker from '../../../common/ModelPicker'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { composerYieldPick } from '../../../generationCanvas/nodes/composerBarYield'
 import { useSavedModelChip } from '../../../generationCanvas/nodes/retiredModelChip'
+import { pickRetiredSuccessor } from '../../../generationCanvas/nodes/sameCapabilityAlternative'
 import type { FrameMediaBox } from './shotFrameGeometry'
 import { storyboardContentColumnWidth, useStoryboardRowDensity, useStoryboardRowWidth } from './storyboardRowDensity'
 import AssetPicker from '../../../assets/AssetPicker'
@@ -196,6 +197,33 @@ function resolveFrameModelTriggerLabel(input: {
     ?? input.fallbackLabel
 }
 
+function useFrameModelAvailability(
+  plan: ReturnType<typeof frameImagePlanFromSource> | null,
+  imageModelOptions: readonly ModelOption[],
+  orderedVendorKeys: readonly string[],
+) {
+  const { t } = useTranslation()
+  const explicitOption = React.useMemo(
+    () => (plan?.modelKey
+      ? findModelOptionByIdentifier(imageModelOptions, plan.modelKey, plan.modelVendor, orderedVendorKeys)
+      : null),
+    [imageModelOptions, orderedVendorKeys, plan?.modelKey, plan?.modelVendor],
+  )
+  const unavailableModel = useSavedModelChip({
+    selectedOption: explicitOption,
+    vendorKey: plan?.modelVendor,
+    modelKey: plan?.modelKey,
+    candidateCount: imageModelOptions.length,
+  })
+  const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
+  const retiredBlocked = unavailableModel?.retired && !pickRetiredSuccessor(imageModelOptions, {
+    vendorKey: plan?.modelVendor,
+    modelKey: plan?.modelKey,
+  })
+  const blockedReason = retiredBlocked ? t('generationCommon.composer.modelUnavailable') : pausedSentence
+  return { unavailableModel, pausedSentence, blockedReason, blocked: Boolean(unavailableModel?.paused || retiredBlocked) }
+}
+
 export default function ShotFrameEditorBar({
   frame,
   frameIndex,
@@ -245,19 +273,7 @@ export default function ShotFrameEditorBar({
       : null),
     [imageModelOptions, orderedVendorKeys, plan, defaultImageModel?.modelKey, defaultImageModel?.modelVendor],
   )
-  const explicitOption = React.useMemo(
-    () => (plan?.modelKey
-      ? findModelOptionByIdentifier(imageModelOptions, plan.modelKey, plan.modelVendor, orderedVendorKeys)
-      : null),
-    [imageModelOptions, orderedVendorKeys, plan?.modelKey, plan?.modelVendor],
-  )
-  const unavailableModel = useSavedModelChip({
-    selectedOption: explicitOption,
-    vendorKey: plan?.modelVendor,
-    modelKey: plan?.modelKey,
-    candidateCount: imageModelOptions.length,
-  })
-  const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
+  const { unavailableModel, pausedSentence, blockedReason, blocked } = useFrameModelAvailability(plan, imageModelOptions, orderedVendorKeys)
   const resolvedDefaultModel = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
   const defaultModel = resolveDefaultImageOption(resolvedDefaultModel, imageModelOptions, defaultImageModel, orderedVendorKeys)
   const defaultIdentity = defaultModel ? modelOptionIdentity(imageModelOptions, defaultModel) : null
@@ -459,8 +475,8 @@ export default function ShotFrameEditorBar({
             iconTier="corner"
             variant="primary"
             loading={generating}
-            disabled={Boolean(pausedSentence)}
-            title={pausedSentence}
+            disabled={blocked}
+            title={blockedReason}
             onClick={onGenerateImage}
             data-shot-frame-generate={frame.id}
             className="h-7 shrink-0 px-2.5 text-caption"

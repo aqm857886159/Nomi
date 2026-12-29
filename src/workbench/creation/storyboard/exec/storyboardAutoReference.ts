@@ -8,7 +8,7 @@ import type { PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../ge
 import { openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
-import { keyframeNodeModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
+import { resolveKeyframeModel } from '../shotRow/shotRowModel'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { appendBinding, bindingsOf } from '../shotRow/shotReferenceSlots'
 
@@ -163,7 +163,6 @@ export function autoReferencePlan<P extends StoryboardPlan>(
   ready: readonly ReadyAnchorImage[],
   settledShotIds: ReadonlySet<string> = new Set(),
   keyframeDefaults: Parameters<typeof resolveKeyframeModel>[1] = {},
-  keyframeModels: ReadonlyMap<string, ReturnType<typeof keyframeNodeModel>> = new Map(),
 ): P {
   if (!ready.length) return plan
   const knownNames = plan.anchors.map((anchor) => anchor.name)
@@ -173,7 +172,7 @@ export function autoReferencePlan<P extends StoryboardPlan>(
     let next = autoReferenceShot(shot, ready, knownNames)
     const framePlan = openingGeneratedFramePlan(shot)
     if (framePlan) {
-      const resolved = resolveKeyframeModel(shot, keyframeModels.get(stableShotId(shot)) ?? keyframeDefaults)
+      const resolved = resolveKeyframeModel(shot, keyframeDefaults)
       const target = {
         ...framePlan,
         modelKey: resolved.modelKey,
@@ -210,6 +209,5 @@ export function autoReferenceFromCanvas<P extends StoryboardPlan>(
   const rows = deriveStoryboardRowRuntimes({ plan, designId, nodes, imageModelOptions: [], videoModelOptions: [] })
   const settled = new Set(rows.filter(row => hasUsableResult(row.exec.keyframeNode) || row.exec.resultUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
     || (row.exec.node && active.has(row.exec.node.id)) || (row.exec.keyframeNode && active.has(row.exec.keyframeNode.id))).map(row => stableShotId(row.shot)))
-  const models = new Map(rows.filter(row => row.exec.keyframeNode?.meta?.modelKey).map(row => [stableShotId(row.shot), keyframeNodeModel(row.exec.keyframeNode)]))
-  return autoReferencePlan(plan, ready, settled, keyframeDefaults, models)
+  return autoReferencePlan(plan, ready, settled, keyframeDefaults)
 }

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { LEGACY_OMITTED_SHOT_KIND, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { SHOT_FIELDS, planModelChoiceShape, referenceBindingsSchema, storedShape } from './shotFields'
-import { checkShotFrameInvariants, migrateLegacyShotKeyframeInput } from './shotFrames'
+import { checkShotFrameInvariants, migrateLegacyShotKeyframeInput, migrateSavedShotKeyframeInput, savedFrameFields } from './shotFrames'
 import { jsonTolerantArray } from '../agentCapabilities/jsonArgTolerance'
 import { admitNumber } from '../videoCapabilities/paramValue'
 
@@ -48,8 +48,8 @@ export const planShotSchema = z.object({
  * 同时校验画面不变量（帧 ID 唯一、首尾与过渡引用有效）。只给存盘、读盘和改已有的一行用；助手交来的那一面照旧不留未知键。
  */
 export const savedShotSchema = z.preprocess(
-  migrateLegacyShotKeyframeInput,
-  planShotSchema.passthrough().superRefine(checkShotFrameInvariants),
+  migrateSavedShotKeyframeInput,
+  planShotSchema.extend(savedFrameFields).passthrough().superRefine(checkShotFrameInvariants),
 )
 
 /** 助手交来的一镜：不认得的格子不留；镜名还送不到卡上，也不收。 */

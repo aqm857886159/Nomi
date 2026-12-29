@@ -4,7 +4,7 @@ import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotRe
 import type { ArchetypeMode, ModelArchetype } from '../../../../electron/shared/modelArchetypes/types'
 import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { GenerationQueueEntry } from '../runner/generationQueueStore'
-import { storyboardShotStampId } from './materializationStamp'
+import { storyboardFrameStampId, storyboardShotStampId } from './materializationStamp'
 import { DEFAULT_IMAGE_SECONDS } from '../model/buildClipFromGenerationNode'
 import i18n from '../../../i18n'
 import {
@@ -168,14 +168,8 @@ function shotClientId(shot: PlanShot): string {
   return stableShotId(shot)
 }
 
-function shotKeyframeClientId(shot: PlanShot): string {
-  return `${stableShotId(shot)}-keyframe`
-}
-
-/** 一镜中任意一张生成画面的稳定 clientId：首帧沿用 `-keyframe`（兼容旧项目），其余为 `-frame-<id>`。 */
 export function shotFrameClientId(shot: PlanShot, frameId: string): string {
-  const opening = openingGeneratedFrame(shot)
-  return opening && opening.id === frameId ? shotKeyframeClientId(shot) : `${stableShotId(shot)}-frame-${frameId}`
+  return storyboardFrameStampId(stableShotId(shot), frameId)
 }
 
 function storyboardShotMetadata(
@@ -318,7 +312,7 @@ function buildShotRowNodes(
     const openingFrame = legacySingle ? openingGeneratedFrame(shot) : null
     const hasKeyframe = openingFrame !== null
     const existingOpeningId = options.existingKeyframeNodeId ?? (openingFrame ? options.existingFrameNodeIds?.[openingFrame.id] : undefined)
-    const keyframeTargetId = hasKeyframe ? (existingOpeningId || shotKeyframeClientId(shot)) : id
+    const keyframeTargetId = hasKeyframe ? (existingOpeningId || shotFrameClientId(shot, openingFrame.id)) : id
     if (hasKeyframe && !existingOpeningId) {
       const fallback = defaultModelOf(options, 'image')
       const { modeId: keyframeModeId, mode: keyframeMode } = resolveKeyframeModel(shot, fallback)

@@ -13,7 +13,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { applySplitSuggestion } from '../../generationCanvas/agent/storyboardStrategy'
 import { editShot, insertShotAt } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { parseStoryboardPlan, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
-import { migrateLegacyShotKeyframeInput } from '../../../../electron/shared/storyboard/shotFrames'
+import { migrateLegacyShotKeyframeInput, openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { patchAgentStoryboardDesign } from './agentStoryboardDesign'
 
 vi.mock('../../project/projectCanvasReadSurface', () => ({
@@ -89,6 +89,30 @@ describe('这一版不认得的格子，改了别处再存还在', () => {
     edit()
     expect(JSON.stringify(shotsSaved())).not.toBe(before)
     everyShotKeepsIt()
+  })
+
+  it('旧首帧的扩展内容随改稿和未启用草稿往返，不进助手交稿和生成计划', () => {
+    const payload = newer()
+    const plan = payload.storyboardDesignsByDocumentId![documentId]![0]!.plan
+    const extension = { futureCrop: { focus: [0, 1], locked: false } }
+    // 原样本第一镜开着，第二镜关着。第二镜只剩这一版认不出的内容。
+    const [first, second] = plan.shots
+    Object.assign(Reflect.get(first!, 'keyframe'), extension)
+    Object.assign(second!, { keyframe: { enabled: false, ...extension } })
+    const opened = normalizePayload(payload)
+    const store = useWorkbenchStore.getState()
+    store.hydrateStoryboardDesigns(opened.storyboardDesignsByDocumentId!)
+    store.editStoryboardPlan(at, latest => editShot(latest, ids[0]!, shot =>
+      patchOpeningGeneratedFrame(shot, { prompt: '改过的首帧' })))
+
+    const [active, inactive] = shotsSaved()
+    expect(active!.frames?.[0]?.source).toEqual({ kind: 'generate', prompt: '改过的首帧', ...extension })
+    expect(inactive!.frames).toBeUndefined()
+    expect(inactive!.inactiveFirstFrameDraft).toEqual({ prompt: '', ...extension })
+    expect(openingGeneratedFramePlan(active!)).toEqual({ prompt: '改过的首帧' })
+    const authored = parseStoryboardPlan(plan)
+    expect(authored.shots[0]!.frames?.[0]?.source).not.toHaveProperty('futureCrop')
+    expect(authored.shots[1]!.inactiveFirstFrameDraft).toBeUndefined()
   })
 
   it('助手交来的整份方案照旧不留不认得的格子，也不收镜名', () => {

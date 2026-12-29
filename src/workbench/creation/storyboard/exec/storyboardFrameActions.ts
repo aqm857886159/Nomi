@@ -8,9 +8,9 @@ import { confirmAndRunNode, regenerateNodeInPlace, type GenerationConfirmationGu
 import type { GenerationRunOutcome } from '../../../generationCanvas/runner/generationRunOutcome'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
-import { keyframeNodeModel, resolveFrameModel } from '../shotRow/shotRowModel'
-import { findShotFrameNode } from './storyboardNodeBinding'
-import { projectShotNode } from './storyboardProjection'
+import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/availableModels'
+import { findShotFrameNode, requireLandedFrameId } from './storyboardNodeBinding'
+import { projectFrameForGeneration } from './storyboardProjection'
 import {
   afterReferenceWave,
   anchorRowId,
@@ -61,13 +61,14 @@ async function syncFrameNodeWithPlan(
   frameId: string,
   node: GenerationCanvasNode,
 ): Promise<void> {
+  const frame = shotFrameById(shot, frameId)
+  const imageDefaults = frame?.source.kind === 'generate' && !frame.source.modelKey ? await resolveStoryboardImageDefault() : {}
   const entries = await liveModelEntryIndex()
   if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard frame update')
   await ctx.assertCurrent?.()
   const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
   if (!current || isFrameNodeActive(current)) return
-  const mode = resolveFrameModel(shot, frameId, keyframeNodeModel(current)).mode
-  const patch = projectShotNode(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, mode)
+  const patch = projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, imageDefaults)
   const write = () => {
     useGenerationCanvasStore.getState().updateNode(node.id, patch, { origin: 'storyboard-projection' })
   }
@@ -99,9 +100,7 @@ export async function generateShotFrame(
         graph: draft.graph,
         materialize: async () => {
           const clientIdToNodeId = await applyFrameCreate(args, ctx.gesture, ctx.assertCurrent)
-          const nodeId = clientIdToNodeId[clientId]
-          if (!nodeId) throw new Error('materialize failed: shot frame node missing')
-          return nodeId
+          return requireLandedFrameId(canvasState().nodes, ctx.designId, shot, frameId, clientIdToNodeId[clientId])
         },
       },
     })
@@ -147,7 +146,7 @@ export async function materializeOpeningFrameOnly(
   const args = await shotFrameArgs(ctx, shot, opening.id)
   if (!args) return null
   const clientIdToNodeId = await applyFrameCreate(args, ctx.gesture, ctx.assertCurrent)
-  return clientIdToNodeId[shotFrameClientId(shot, opening.id)] ?? null
+  return requireLandedFrameId(canvasState().nodes, ctx.designId, shot, opening.id, clientIdToNodeId[shotFrameClientId(shot, opening.id)])
 }
 
 /** 计算页脚批量生成按钮的模式（「先出首帧」或「生成剩余多图+镜头」）。 */

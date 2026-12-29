@@ -1,16 +1,15 @@
 import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/availableModels'
-import { assertKeyframeReferenceBindings } from '../shotRow/shotReferenceSlots'
-import { keyframeNodeModel, resolveFrameModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
 import { canvasOpenRuns } from '../../../api/taskApi'
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
 import { groupGenerateRows } from '../../../generationCanvas/components/groupGenerate'
 import type { StoryboardActionGuard } from './storyboardActionGuard'
+import { requireLandedFrameId } from './storyboardNodeBinding'
 import { autoReferenceFromCanvas, autoReferencedMode } from './storyboardAutoReference'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { pushUndoSnapshot, getUndoJournalGeneration } from '../../../generationCanvas/events/canvasPatchHistory'
-import { projectAnchorNode, projectShotNode } from './storyboardProjection'
+import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
 import type { GenerationRunOutcome } from '../../../generationCanvas/runner/generationRunOutcome'
 import type { IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
@@ -123,12 +122,12 @@ async function finishMaterializedShotRow(
   const frameNodeIds: Record<string, string> = {}
   for (const frameId of prepared.includedFrameIds) {
     const id = prepared.existing.frameNodes[frameId]?.id ?? clientIdToNodeId[shotFrameClientId(shot, frameId)]
-    if (id) frameNodeIds[frameId] = id
+    frameNodeIds[frameId] = requireLandedFrameId(canvasState().nodes, ctx.designId, shot, frameId, id)
   }
   const openingId = openingGeneratedFrame(shot)?.id
   const keyframeNodeId = (openingId ? frameNodeIds[openingId] : undefined)
     ?? prepared.existing.keyframeNode?.id
-    ?? (prepared.keyframeEnabled ? clientIdToNodeId[`${stableShotId(shot)}-keyframe`] ?? null : null)
+    ?? null
   const edgeFrameIds = new Set(Object.keys(frameNodeIds))
   const created = canvasState().nodes.find((node) => node.id === shotNodeId)
   if (created && (!preserveExisting || !prepared.existing.shotNode)) {
@@ -137,7 +136,8 @@ async function finishMaterializedShotRow(
   for (const frameId of prepared.includedFrameIds) {
     const existingFrame = prepared.existing.frameNodes[frameId]
     if (existingFrame && !preserveExisting && !hasUsableResult(existingFrame)) {
-      await syncShotNodeWithRow(ctx, shot, existingFrame, { kind: 'frame', frameId }, resolveFrameModel(shot, frameId, keyframeNodeModel(existingFrame)).mode)
+      await writeBackToNode(ctx, existingFrame.id, (current, entries) =>
+        projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, prepared.imageDefaults))
     }
   }
   return { shotNodeId, keyframeNodeId, frameNodeIds, ignoredAnchors: prepared.ignoredAnchors }
@@ -300,9 +300,9 @@ export async function rerunShotRowWithFreshRefs(
     await regenerateShotRow(ctx, shot, exec.node, mode, { title: rerunLabel, confirmLabel: rerunLabel })
     return
   }
-  const keyframeMode = resolveKeyframeModel(shot, keyframeNodeModel(exec.keyframeNode)).mode
-  assertKeyframeReferenceBindings(keyframeMode, openingGeneratedFramePlan(shot)?.referenceBindings)
-  await syncShotNodeWithRow(ctx, shot, exec.keyframeNode, 'keyframe', keyframeMode)
+  const imageDefaults = openingGeneratedFramePlan(shot)?.modelKey ? {} : await resolveStoryboardImageDefault()
+  await writeBackToNode(ctx, exec.keyframeNode.id, (current, entries) =>
+    projectFrameForGeneration(ctx.plan, shot, current, 'keyframe', entries, imageDefaults))
   await syncShotNodeWithRow(ctx, shot, exec.node, 'shot', mode)
   const { nodes, edges } = canvasState()
   await ctx.assertCurrent?.()

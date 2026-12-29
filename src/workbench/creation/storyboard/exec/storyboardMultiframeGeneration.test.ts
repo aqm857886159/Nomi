@@ -11,7 +11,7 @@ import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approve
 import { buildCatalogTaskRequest } from '../../../generationCanvas/runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../../../generationCanvas/runner/generationReferenceResolver'
 import { resolveModelArchetype, EVERY_VARIANT } from '../../../../../electron/shared/modelArchetypes'
-import { setShotEndpointChoice, type ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
+import { patchGeneratedFramePlanById, setShotEndpointChoice, type ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { storyboardShotToCreateNodesArgs, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationNodeExecutor } from '../../../generationCanvas/runner/generationNodeExecutor'
@@ -20,7 +20,7 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
 import { deriveShotRowExec, type StoryboardRowRuntime } from './storyboardRowStatus'
-import { lazyModelEntryIndex, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
+import { lazyModelEntryIndex, shotFrameArgs, shotFrameDraft, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
 import { generateShotFrame, runStoryboardBatch } from './storyboardRowActions'
 
 const calls = vi.hoisted(() => ({ execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn() }))
@@ -52,11 +52,13 @@ const fixtureModels: ModelCatalogModelDto[] = [
   },
 ]
 
+fixtureModels.push({ ...fixtureModels.at(-1)!, vendorKey: 'openai' })
+
 const health: ModelCatalogHealthDto = {
   ok: true,
-  counts: { vendors: 2, enabledVendors: 2, models: fixtureModels.length, enabledModels: fixtureModels.length, mappings: 5, enabledMappings: 5, enabledApiKeys: 0 },
+  counts: { vendors: 3, enabledVendors: 3, models: fixtureModels.length, enabledModels: fixtureModels.length, mappings: 6, enabledMappings: 6, enabledApiKeys: 0 },
   byKind: [
-    { kind: 'image', enabledModels: 1, executableModels: 1 },
+    { kind: 'image', enabledModels: 2, executableModels: 2 },
     { kind: 'video', enabledModels: 4, executableModels: 4 },
   ],
   issues: [],
@@ -77,9 +79,14 @@ vi.mock('../../../api/modelCatalogApi', () => ({
   },
   listWorkbenchModelCatalogVendors: async () => [
     { key: 'apimart', name: 'Apimart', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' },
+    { key: 'openai', name: 'OpenAI', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' },
     { key: 'dreamina', name: 'Dreamina', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' },
   ],
   getWorkbenchModelCatalogHealth: async () => health,
+}))
+vi.mock('../../../generationCanvas/model/generationModelDefaults', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../generationCanvas/model/generationModelDefaults')>()),
+  loadGenerationModelDefaults: async () => ({ image: { modelKey: 'gpt-image-2', vendorKey: 'apimart' } }),
 }))
 vi.mock('../../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: [] }) }))
 vi.mock('../../../api/taskApi', () => ({
@@ -355,6 +362,86 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     expect(dispatchedNode.meta?.shotId).toBe('shot-2')
     expect(dispatchedNode.meta?.storyboardFrameId).toBe('frame-1')
     expect(dispatchedNode.kind).toBe('image')
+  })
+
+  it('生成帧改回默认模型，首帧报价、整镜报价和原卡重生成都用当前默认供应商', async () => {
+    const shot: PlanShot = {
+      index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+      modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '镜一',
+      frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '车站', modelKey: 'gpt-image-2', modelVendor: 'openai' } }],
+    }
+    const reset = { ...shot, ...patchGeneratedFramePlanById(shot, 'frame-1', {
+      modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined,
+    }) }
+    const plan: StoryboardPlan = { title: '末班车', anchors: [], shots: [reset] }
+    const ctx = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }
+    const canvas = useGenerationCanvasStore.getState
+    canvas().restoreSnapshot({
+      nodes: [{
+        id: 'existing', kind: 'image', title: '车站', position: { x: 0, y: 0 }, prompt: '车站',
+        meta: { storyboardDesignId: 'design', shotId: 'shot-1', storyboardFrameId: 'frame-1', storyboardKeyframe: true,
+          modelKey: 'gpt-image-2', modelVendor: 'openai', vendor: 'openai' },
+      }],
+      edges: [], groups: [], selectedNodeIds: [],
+    })
+
+    const entries = lazyModelEntryIndex()
+    const first = await shotFrameDraft(ctx, reset, 'frame-1', null, entries)
+    const [row] = await shotRowDrafts(ctx, reset, await shotRowArgs(ctx, reset, KLING_I2V), entries)
+    for (const draft of [first, row]) {
+      expect(draft?.node).toMatchObject({ id: 'existing', meta: { modelVendor: 'apimart', vendor: 'apimart' } })
+      expect(draft?.price.request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2' } } })
+    }
+    expect(canvas().nodes[0]?.meta?.modelVendor).toBe('openai')
+    canvas().updateNode('existing', {
+      status: 'success', result: { id: 'old', type: 'image', url: 'nomi-local://asset/project-a/assets/old.png', createdAt: 1 },
+    })
+    await generateShotFrame(ctx, reset, 'frame-1')
+    await quiet()
+    expect(calls.execute).toHaveBeenCalledTimes(1)
+    const sent = calls.execute.mock.calls[0]![0]
+    expect(sent).toMatchObject({ id: 'existing', meta: { modelVendor: 'apimart', vendor: 'apimart', storyboardFrameId: 'frame-1' } })
+    expect(buildCatalogTaskRequest(sent, { references: resolveGenerationReferences(sent, canvas()) }).vendor).toBe('apimart')
+  })
+
+  it.each(['移到第一格', '删掉旧首帧'])('第二帧%s，报价和发单跟随原帧身份，旧图不被复用', async (action) => {
+    const canvas = useGenerationCanvasStore.getState
+    const [first] = generatedFrames(1)
+    const next: ShotFrame = {
+      id: 'frame-2',
+      source: { kind: 'generate', prompt: '镜头跟随列车', modelKey: 'gpt-image-2', modelVendor: 'openai', modeId: 't2i' },
+    }
+    const setup = (frames: ShotFrame[]) => {
+      const shot: PlanShot = {
+        index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+        modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '镜一', frames,
+      }
+      const plan: StoryboardPlan = { title: '末班车', anchors: [], shots: [shot] }
+      useWorkbenchStore.getState().hydrateStoryboardDesigns({
+        doc: [{ id: 'design', documentId: 'doc', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }],
+      })
+      return { ctx: { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }, shot }
+    }
+    const old = setup([first!, next])
+    await generateShotFrame(old.ctx, old.shot, first!.id)
+    await quiet()
+    const original = canvas().nodes.find(node => node.meta?.storyboardFrameId === first!.id)!
+    expect(original.meta?.modelVendor).toBe('apimart')
+    expect(original.result?.url).toBeTruthy()
+    const { ctx, shot } = setup(action === '移到第一格' ? [next, first!] : [next])
+    const args = await shotFrameArgs(ctx, shot, next.id)
+    const draft = await shotFrameDraft(ctx, shot, next.id, args, lazyModelEntryIndex())
+    expect(draft?.price.request?.vendorKey).toBe('openai')
+    await generateShotFrame(ctx, shot, next.id)
+    await quiet()
+    expect(calls.execute).toHaveBeenCalledTimes(2)
+    const sent = calls.execute.mock.calls[1]![0]
+    expect(sent.id).not.toBe(original.id)
+    expect(sent.meta).toMatchObject({ storyboardFrameId: next.id, modelVendor: 'openai' })
+    expect(buildCatalogTaskRequest(sent, { references: resolveGenerationReferences(sent, canvas()) }).vendor).toBe('openai')
+    expect(canvas().nodes.find(n => n.id === original.id)).toMatchObject({
+      result: original.result, prompt: original.prompt, meta: { storyboardFrameId: first!.id, modelVendor: 'apimart' },
+    })
   })
 
   it('已落首图和视频后再加第二张，只补尾图并接回原视频，重复放置不生成', async () => {

@@ -28,7 +28,7 @@ import { StoryboardRowDensityContext, StoryboardRowWidthContext, useStoryboardRo
 import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
-import { framePromptId, keyframeNodeModel, keyframePromptId, transitionPromptId } from './shotRow/shotRowModel'
+import { framePromptId, keyframePromptId, transitionPromptId } from './shotRow/shotRowModel'
 import { openingGeneratedFramePlan, shotFrameById, shotFrameTransitionPrompt } from '../../../../electron/shared/storyboard/shotFrames'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import { useStoryboardDefaultModel } from './shotRow/useStoryboardDefaultModel'
@@ -504,7 +504,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
           return found ? shotFrameTransitionPrompt(found, fromFrameId, toFrameId) : ''
         },
       }),
-      keyframeDefaultModel: runtime?.exec.keyframeNode?.meta?.modelKey ? keyframeNodeModel(runtime.exec.keyframeNode) : {
+      keyframeDefaultModel: {
         modelKey: imageDefault?.modelKey ?? imageDefault?.value, modelVendor: imageDefault?.vendor,
       },
       actionBusy: pendingActions?.has(`shot:${shotKey}`),

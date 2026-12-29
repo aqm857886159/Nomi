@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
-  frameImagePlanSchema,
   frameTransitionSchema,
   mergeLegacyKeyframeWithArchivedFrames,
+  savedFrameFields,
   shotEndpointChoiceSchema,
-  shotFrameSchema,
   type FrameImagePlan,
   type FrameTransition,
   type ShotEndpointChoice,
@@ -25,10 +24,9 @@ const owner = (record: Row) => digest([record.id, record.immutableProjectUuid, r
 const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
 
 const shotBundleSchema = z.object({
-  frames: z.array(shotFrameSchema).optional(),
+  ...savedFrameFields,
   frameTransitions: z.array(frameTransitionSchema).optional(),
   endpointChoice: shotEndpointChoiceSchema.optional(),
-  inactiveFirstFrameDraft: frameImagePlanSchema.optional(),
 }).strict();
 
 const archiveSchema = z.object({

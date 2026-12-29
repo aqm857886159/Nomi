@@ -286,6 +286,42 @@ describe('分镜多帧计数与单帧底栏收口', () => {
     expect(widePrev.textContent?.trim()).toBe(enCopy('frames.usePreviousTail'))
   })
 
+  it.each([
+    { name: '无后继', saved: { modelVendor: 'apimart', modelKey: 'imagen-4.0-apimart' }, blocked: true },
+    { name: '后继未接入', saved: { modelVendor: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }, blocked: true },
+    { name: '后继在当前清单', saved: { modelVendor: 'kie', modelKey: 'nano-banana' }, blocked: false },
+    { name: '跟随可用默认', saved: {}, blocked: false },
+  ])('单帧下架判据：$name', async ({ saved, blocked }) => {
+    const onGenerateImage = vi.fn()
+    const onPatchGeneratedPlan = vi.fn()
+    await act(async () => {
+      root!.render(
+        <MantineProvider>
+          <ShotFrameEditorBar
+            frame={{ id: 'frame-1', source: { kind: 'generate', prompt: 'x', ...saved } }}
+            frameIndex={0}
+            frameCount={1}
+            imageModelOptions={IMAGE_MODELS}
+            defaultImageModel={{ modelVendor: 'kie', modelKey: 'nano-banana-2' }}
+            onPatchGeneratedPlan={onPatchGeneratedPlan}
+            onPickAsset={() => {}}
+            onUsePreviousTail={() => {}}
+            onSwitchToGenerate={() => {}}
+            onMoveLeft={() => {}}
+            onMoveRight={() => {}}
+            onDeleteFrame={() => {}}
+            onGenerateImage={onGenerateImage}
+          />
+        </MantineProvider>,
+      )
+    })
+    const generate = container!.querySelector<HTMLButtonElement>('[data-shot-frame-generate="frame-1"]')!
+    await act(async () => { generate.click() })
+    expect(onGenerateImage).toHaveBeenCalledTimes(blocked ? 0 : 1)
+    expect(generate.disabled).toBe(blocked)
+    expect(onPatchGeneratedPlan).not.toHaveBeenCalled()
+  })
+
   it('单帧底栏复用共享 ModelPicker：展示下架与暂停角标，并支持 +N 展开选到第四家供应商', async () => {
     currentLocale = 'zh-CN'
     const row = (vendorKey: string, modelKey: string, labelZh: string): ModelCatalogModelDto => ({

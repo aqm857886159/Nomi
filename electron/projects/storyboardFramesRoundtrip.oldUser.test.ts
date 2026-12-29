@@ -248,11 +248,14 @@ describe('分镜多画面存盘：旧项目迁移与 0.25.1 往返', () => {
 
     await openAt(folder, manifest.projectId)
 
+    const extension = { futureCrop: { focus: [0, 1], locked: false } }
     const frames: ShotFrame[] = [
       {
+        ...extension,
         id: 'frame-1',
         role: 'first',
         source: {
+          ...extension,
           kind: 'generate',
           prompt: '红衣林夏推开玻璃门 @Reader',
           modelKey: 'gpt-image-2',
@@ -309,6 +312,7 @@ describe('分镜多画面存盘：旧项目迁移与 0.25.1 往返', () => {
     ]
     const endpointChoice = { modelKey: 'kling-v4', modeId: 'i2v', frameIds: ['frame-2', 'frame-4'] as [string, string] }
     const inactiveDraft = {
+      ...extension,
       prompt: '保留给镜 2 的未启用首帧草稿',
       modelKey: 'gpt-image-2',
       referenceBindings: {
