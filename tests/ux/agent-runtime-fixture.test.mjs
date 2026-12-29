@@ -551,4 +551,26 @@ describe('answerRehearsalChat Gemini & OpenAI normalization', () => {
     })
     expect(capture(answer, body, null)).toMatch(/"content":"done".*data: \[DONE\]/s)
   })
+
+  test.each(['openai', 'gemini'])('rehearsal usage for 96 KiB / 512 KiB inline image settles within budget reservation (%s)', async (protocol) => {
+    const { budget, quote, reserve } = await import('../../evals/agent-editing/budget.mjs')
+    const rates = { date: new Date().toISOString().slice(0, 10), 'p/m': { input: 1, output: 1 } }
+    const model = { provider: 'p', modelKey: 'm', inlineImages: true }
+    for (const byteLen of [96 * 1024, 512 * 1024]) {
+      const data = Buffer.alloc(byteLen, 0x41).toString('base64')
+      const body = protocol === 'openai'
+        ? { model: 'm', messages: [{ role: 'user', content: [{ type: 'text', text: 'Describe' }, { type: 'image_url', image_url: { url: `data:image/webp;base64,${data}` } }] }] }
+        : { contents: [{ role: 'user', parts: [{ text: 'Describe' }, { inlineData: { mimeType: 'image/webp', data } }] }] }
+      const quoted = quote(rates, model, body, protocol)
+      const ledger = budget('smoke', '0.38', '0.5')
+      const settle = reserve(ledger, { spent: 0 }, quoted.upper)
+      const fixtureUsage = measuredFixtureUsage(body, { type: 'text', text: 'ok' })
+      const usage = protocol === 'gemini'
+        ? { promptTokenCount: fixtureUsage.prompt_tokens, candidatesTokenCount: fixtureUsage.completion_tokens, totalTokenCount: fixtureUsage.total_tokens }
+        : fixtureUsage
+      const actual = quoted.actual(usage)
+      expect(actual).toBeLessThanOrEqual(quoted.upper)
+      expect(() => settle(actual)).not.toThrow()
+    }
+  })
 })

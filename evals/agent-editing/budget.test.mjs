@@ -98,3 +98,13 @@ it('rejects non-image Gemini attachments', () => {
   expect(() => quote(rates, model, gemini(part), 'gemini'))
     .toThrow(/Unquoted request/)
 })
+
+it('rejects oversized inline images fail-closed (> 5.6M base64 chars)', () => {
+  const huge = 'A'.repeat(5_600_004)
+  expect(() => quote(rates, model, gemini(img(huge)), 'gemini'))
+    .toThrow(/Unquoted request/)
+  expect(() => quote(rates, model, {
+    model: 'm',
+    messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/webp;base64,${huge}` } }] }],
+  }, 'openai')).toThrow(/Unquoted request/)
+})

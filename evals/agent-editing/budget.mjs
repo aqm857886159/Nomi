@@ -91,8 +91,9 @@ const isAllowedGeminiContent = (content, image) =>
     (part.text === undefined || typeof part.text === 'string'))
 
 // One caller sends product photos and asks for a whole film in one reply. It opts in on `model`; everyone else keeps text only and 4096.
-// Replace only canonical base64 payload bytes with one allowance per image.
+// Replace only canonical base64 payload bytes (bounded to <= 5.6 MB base64) with one allowance per image.
 const IMAGE_TOKENS = 4096
+const MAX_IMAGE_BASE64_CHARS = 5_600_000
 
 export function quote(rates, model, body, protocol = 'openai') {
   const price = rates[model.provider + '/' + model.modelKey]
@@ -105,7 +106,7 @@ export function quote(rates, model, body, protocol = 'openai') {
     const data = blob?.data
     if (model.inlineImages !== true || typeof blob?.mimeType !== 'string' ||
         !/^image\/[\w.+-]+$/i.test(blob.mimeType) || typeof data !== 'string' ||
-        !data || Buffer.from(data, 'base64').toString('base64') !== data) return false
+        !data || data.length > MAX_IMAGE_BASE64_CHARS || Buffer.from(data, 'base64').toString('base64') !== data) return false
     imageAdjustment += IMAGE_TOKENS - data.length
     return true
   }

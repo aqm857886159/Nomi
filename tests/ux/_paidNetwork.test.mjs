@@ -349,6 +349,7 @@ describe('rehearsalVerdict', () => {
       expect(chunk.modelVersion).toBe('gemini-4-neon')
       expect(chunk.candidates[0].content.parts).toEqual([{ text: 'ok' }])
       expect((await post('/v1/videos/generations')).status).toBe(400)
+      expect((await post(`/prefix${route}`)).status).toBe(400)
     } finally {
       await server.close()
       fs.rmSync(dir, { recursive: true, force: true })

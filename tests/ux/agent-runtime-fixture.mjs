@@ -135,8 +135,32 @@ export function estimateFixtureTokens(text) {
   return cjk + Math.ceil((value.length - cjk) / 4)
 }
 
+const FIXTURE_IMAGE_TOKENS = 1290
+const DATA_IMAGE_BASE64_RE = /^data:image\/[\w.+-]+;base64,/i
+
+function stripInlineImagesForTokens(value, state) {
+  if (Array.isArray(value)) return value.map((item) => stripInlineImagesForTokens(item, state))
+  if (!value || typeof value !== 'object') return value
+  if (value.type === 'image_url' && typeof value.image_url?.url === 'string' && DATA_IMAGE_BASE64_RE.test(value.image_url.url)) {
+    state.images += 1
+    return { ...value, image_url: { ...value.image_url, url: 'data:image' } }
+  }
+  if (value.inlineData && typeof value.inlineData === 'object' && typeof value.inlineData.data === 'string') {
+    state.images += 1
+    return { ...value, inlineData: { ...value.inlineData, data: '' } }
+  }
+  const out = {}
+  for (const [key, item] of Object.entries(value)) out[key] = stripInlineImagesForTokens(item, state)
+  return out
+}
+
 function promptTokensOf(body) {
-  return estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? body?.input ?? body?.contents ?? [], tools: body?.tools ?? [] }))
+  const state = { images: 0 }
+  const payload = stripInlineImagesForTokens(
+    { messages: body?.messages ?? body?.input ?? body?.contents ?? [], tools: body?.tools ?? [] },
+    state,
+  )
+  return estimateFixtureTokens(JSON.stringify(payload)) + state.images * FIXTURE_IMAGE_TOKENS
 }
 
 export function measuredFixtureUsage(body, reply) {

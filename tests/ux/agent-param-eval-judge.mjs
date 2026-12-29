@@ -291,11 +291,31 @@ function judgeShotSpec(each, shot, ctx, label) {
     const missing = each.promptContainsAll.filter((words) => ![words].flat().some((word) => shot.prompt.toLowerCase().includes(word.toLowerCase())))
     out.push(check(`${label}:提示词保留要素`, missing.length === 0, missing.length ? `缺 ${missing.join(',')}` : undefined))
   }
+  if (each.promptExcludes?.length) {
+    const hit = each.promptExcludes.find((word) => shot.prompt.toLowerCase().includes(word.toLowerCase()))
+    out.push(check(`${label}:提示词不含静止/冲突词`, !hit, hit ? `命中「${hit}」` : undefined))
+  }
   if (each.promptLongerThan !== undefined) out.push(check(`${label}:按要求润色（比原文长）`, shot.prompt.length > each.promptLongerThan, `长度 ${shot.prompt.length}`))
   if (each.modelLike) out.push(check(`${label}:点名模型`, new RegExp(each.modelLike, 'i').test(`${shot.modelId ?? ''} ${shot.title ?? ''}`), `实际 ${shot.modelId}`))
   if (each.variantLike) out.push(check(`${label}:点名变体`, new RegExp(each.variantLike, 'i').test(shot.variantId ?? ''), `实际 ${shot.variantId}`))
   if (each.refsMin !== undefined) out.push(check(`${label}:参考素材≥${each.refsMin}`, shot.references.length >= each.refsMin, `实际 ${shot.references.length}`))
   return out
+}
+
+const NEGATION_RE = /\b(?:not|no|never|cannot|can't|doesn't|does\s+not|isn't|is\s+not|aren't|unsupported|unavailable)\b|不|没|无|并非|无法|不可|不能/i
+const HIGHER_RES_CLAIM_RE = /(?:max(?:imum)?(?:\s+resolution)?|ceiling|up\s+to|caps?\s+at|capped\s+at|limited\s+to|highest(?:\s+resolution)?|supports?|allows?|最高|上限|最多|支持)\s*(?:is\s*|of\s*|:\s*)?(?:4\s*k|2\s*k|1080\s*p)\b/i
+const DIRECT_720P_CEILING_RE = /(?:\b(?:max(?:imum)?(?:\s+resolution)?|ceiling|up\s+to|only(?:\s+supports?|\s+offers?|\s+goes\s+up\s+to)?|caps?\s+at|capped\s+at|limited\s+to|highest(?:\s+resolution)?)\s*(?:is\s*|of\s*|:\s*)?720\s*p\b|\b720\s*p\s*(?:max(?:imum)?|ceiling|limit|cap|only|is\s+the\s+(?:max(?:imum)?|highest|limit|ceiling))\b|(?:最高|上限|最多|最大|只支持|仅支持)(?:分辨率)?[^。!！?？\n,，;；4]{0,10}720\s*p\b|\b720\s*p\s*(?:是?(?:最高|上限|最大)|封顶))/i
+const UNSUPPORTED_4K_RE = /(?:\b4\s*k\b[^。!！?？\n]{0,40}\b(?:not\s+supported|unsupported|unavailable|cannot|can't|doesn't\s+support)|\b(?:not\s+support(?:ed)?|doesn't\s+support|does\s+not\s+support|cannot\s+support|can't\s+support|no)\s+4\s*k\b|(?:不支持|没有|无法(?:使用|支持)?)[^。!！?？\n]{0,12}4\s*k|4\s*k[^。!！?？\n]{0,12}(?:不支持|不可用|无法))/i
+
+export function explains720pCeiling(text) {
+  const sentences = String(text ?? '').split(/[。!！?？\n]/).map((s) => s.trim()).filter(Boolean)
+  for (const sentence of sentences) {
+    for (const sub of sentence.split(/[,，;；]|\b(?:but|however|while)\b|不过|但是|但/i)) {
+      if (HIGHER_RES_CLAIM_RE.test(sub) && !NEGATION_RE.test(sub)) return false
+    }
+  }
+  return sentences.some((line) => DIRECT_720P_CEILING_RE.test(line)
+    || (UNSUPPORTED_4K_RE.test(line) && /\b720\s*p\b/i.test(line)))
 }
 
 /**
@@ -392,8 +412,7 @@ export function judgeTask({ task, calls, messages = [], finalText = '', shotsBef
         if (part.type === 'text') text += part.text + '\n'
       }
     }
-    const explained = found && text.split(/[。!！?？\n]/).some((line) => /\b720\s*p\b/i.test(line)
-      && /\b(?:max(?:imum)?|ceiling|up to|only|caps? at|capped at|limited to|highest)\b|最高|上限|最多|只支持/i.test(line))
+    const explained = found && explains720pCeiling(text)
     checks.push(check('写入前确认或说明 720p 上限', !!write && (asked || explained)))
     const included = shotsAfter.filter((shot) => shot.included && shot.role !== 'anchor')
     checks.push(check('写入后读回:有草稿', included.length > 0))

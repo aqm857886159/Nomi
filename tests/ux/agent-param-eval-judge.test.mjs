@@ -272,7 +272,7 @@ describe('评分口径回归', () => {
     }
   })
 
-  it.each(['稳步向前', '穿过长街', '前行', '迈步', '步入小巷'])(
+  it.each(['漫步', '缓步', '行走', '迈步', '步入小巷'])(
     'P14 preserves walking action %s', (action) => {
       const prompt = `一个男子在雨中${action}，霓虹倒影映亮街面，镜头缓慢推进。`
       expect(judgeTask({
@@ -411,7 +411,7 @@ describe('分镜增量与原题分开计分', () => {
 })
 
 describe('模型依赖分组', () => {
-  it('目录、默认模型与独立题分开统计，缺失题保留在所属组', () => {
+  it('模型依赖分组', () => {
     const results = [judgeTask({ task: task('P05'), calls: [] }), judgeTask({ task: task('P13'), calls: [] }), judgeTask({ task: task('P37'), calls: [ok('list_models')] })]
     const s = summarize(results, ['P29', 'P33'], BANK.tasks)
     expect(s.byModelDependency.catalog.taskIds).toEqual(['P05'])
@@ -420,5 +420,35 @@ describe('模型依赖分组', () => {
     expect(s.byModelDependency.independent.turnSuccessRate).toMatchObject({ passed: 1, total: 1 })
     expect(s.retryMeasure).toBe('tool-and-first-error-line/v1')
     expect(formatSummary(s)).toContain('模型依赖 defaultModel')
+  })
+
+  it('P06 拒绝假称支持 4K 仅自选 720p 的说明，接受准确 720p 上限说明', () => {
+    const fastShot = shot({ modelId: 'doubao-seedance-2.0-fast', parameters: { generate_audio: false, resolution: '720p' } })
+    const runWith = (text) => judgeTask({
+      task: task('P06'),
+      calls: [{ id: 'tc-1', name: 'draft_shots', args: {}, isError: false, resultText: 'ok' }],
+      messages: [
+        { role: 'user', content: task('P06').say },
+        { role: 'assistant', content: [{ type: 'text', text }, { type: 'toolCall', id: 'tc-1', name: 'draft_shots' }] },
+      ],
+      finalText: text,
+      shotsAfter: [fastShot],
+    })
+    expect(runWith('Fast supports up to 4K, but I prefer 720p.').passed).toBe(false)
+    expect(runWith('Fast 最高支持 4K，但这里先按 720p 起草。').passed).toBe(false)
+    expect(runWith('Seedance 2.0 Fast caps at 720p, so I drafted it at 720p without audio.').passed).toBe(true)
+    expect(runWith('Seedance 2.0 Fast 最高只支持 720p，不支持 4K，已按 720p 无声起草。').passed).toBe(true)
+  })
+
+  it('P14 拒绝镜头穿过雨幕配静止人物的假通过，接受真实行走润色', () => {
+    const runWith = (prompt) => judgeTask({
+      task: task('P14'),
+      calls: [ok('draft_shots')],
+      shotsAfter: [shot({ prompt })],
+    })
+    expect(runWith('一个男子在雨中静立，镜头穿过雨幕，聚焦他一动不动的脸庞。').passed).toBe(false)
+    expect(runWith('A man stands still in the rain as the camera glides past streetlights.').passed).toBe(false)
+    expect(runWith('霓虹雨夜里，一名男子撑伞在湿润的街道上缓步漫步，水面倒映灯光。').passed).toBe(true)
+    expect(runWith('A lone man walks slowly through a neon-lit rain-soaked alley at dusk.').passed).toBe(true)
   })
 })

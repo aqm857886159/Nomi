@@ -139,7 +139,7 @@ const READ_METHODS = new Set(['GET', 'HEAD'])
 /** 大脑请求：通用文本协议的对话口（OpenAI chat/completions、responses，Anthropic messages），按路径认，不分供应商。 */
 const BRAIN_PATH = /\/(?:chat\/completions|responses|messages)$/
 function geminiRoute(pathname) {
-  const match = /\/models\/(gemini-[^/:]+):(streamGenerateContent|generateContent)$/.exec(pathname)
+  const match = /^\/v1beta\/models\/(gemini-[^/:]+):(streamGenerateContent|generateContent)$/.exec(pathname)
   if (!match || !APIMART_TEXT_MODEL_KEYS.includes(match[1])) return null
   return { model: match[1], stream: match[2] === 'streamGenerateContent' }
 }
