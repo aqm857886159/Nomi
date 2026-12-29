@@ -42,7 +42,7 @@
           "additionalProperties": false,
           "properties": {
             "kind": {
-              "description": "Depicted subject. Repeat style/color in every shot prompt.",
+              "description": "Depicted subject; for style/color, write it in every shot's prompt.",
               "enum": [
                 "character",
                 "scene",

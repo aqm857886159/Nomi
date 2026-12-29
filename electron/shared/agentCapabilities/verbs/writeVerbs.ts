@@ -67,7 +67,7 @@ export const addShotsSchema = z.object({
 export const addAnchorsSchema = z.object({
   anchors: z.array(z.object({
     // 没有「风格」这一种：卡上的字不会替你写进镜头，写错时这句说明随拒收一起回给模型。
-    kind: authoredPlanAnchorSchema.shape.kind.describe("Depicted subject. Repeat style/color in every shot prompt."),
+    kind: authoredPlanAnchorSchema.shape.kind.describe("Depicted subject; for style/color, write it in every shot's prompt."),
     title: title.describe("Name"),
     prompt: prompt.describe("Full look (face, clothes, marks), no action"),
     references,
