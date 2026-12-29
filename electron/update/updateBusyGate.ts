@@ -8,6 +8,7 @@ export type UpdateBusyGate = {
   /** 渲染层报告它那边还有几个排队 / 生成中 / 导出中的任务。窗口销毁时由调用方 forget。 */
   report(senderId: number, count: number): void;
   forget(senderId: number): void;
+  hasRendererWork(): boolean;
   /** 立即重启安装前问：true = 有活在干，不许打断。 */
   isBusyForInstall(senderId: number): boolean;
   /** 退出时安装前问：窗口此时已关，只看主进程自己的活和仍在册的报告。 */
@@ -32,6 +33,7 @@ export function createUpdateBusyGate(deps: { hasMainBusy: () => boolean }): Upda
     forget(senderId) {
       reported.delete(senderId);
     },
+    hasRendererWork: rendererBusy,
     isBusyForInstall(senderId) {
       return !reported.has(senderId) || rendererBusy() || mainBusy();
     },

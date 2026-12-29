@@ -70,7 +70,7 @@ const BOARD = {
 }
 
 // 「最挤」那几行该走到第几步（对照表 E1–E10；E5 / E6 是 Windows，这台机器量不到，记 unverified）。
-// 中文 700 是第 ③ 步：「预览」后面的时长写全到 12:13.33，比只写到秒宽约 16px，和英文、Windows 一样要把数字收起来。
+// 中文 700 写全 12:13.33 后，Mac（E1/E2）和 Windows（E5）要到 ③。Linux 没有这两处窗口钮让位，按实测空间核最早能放下的一步。
 const CROWDED_STEPS = {
   'zh-CN': { 700: 3, 900: 2, '900-installFailed': 2 },
   // 顶栏右簇框组随 HelpMenu 板新增常驻 32px「？」钮（+34px），英文 900 最挤装失败自然按 topbar.update-pill 规则走到第 4 步收成红点。
@@ -223,6 +223,10 @@ function measureBar(win) {
       leftWidth: left ? left.getBoundingClientRect().width : null,
       leftContent: left ? left.clientWidth - parseFloat(getComputedStyle(left).paddingLeft) - parseFloat(getComputedStyle(left).paddingRight) : null,
       nameShown: shown(name),
+      platform: header?.getAttribute('data-shell-platform'),
+      leftInset: left ? parseFloat(getComputedStyle(left).paddingLeft) : null,
+      menuMinRight: menu ? rect(menu).right - (shown(name) ? rect(name).width + parseFloat(getComputedStyle(menu).columnGap) : 0) : null,
+      metaText: meta.map((el) => el.textContent),
       toolbar: toolbarRect,
       actionsGroup: actionsGroup ? {
         rect: rect(actionsGroup),
@@ -681,8 +685,30 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await setAgent({ pending })
       await win.waitForTimeout(250)
       const bar = await measureBar(win)
+      await shot(win, `crowded-${key}`, true)
+      return { width, key, pending, bar }
+    }
+    const checkCrowded = ({ width, key, pending, bar }, full) => {
       const g = gaps(bar)
-      const want = CROWDED_STEPS[locale][key]
+      let want = CROWDED_STEPS[locale][key]
+      if (width === 700 && locale === 'zh-CN' && process.platform === 'linux') {
+        // 取同轮 900 的完整分段宽，不能拿 700 已经藏过数字的宽度反推它该不该藏。
+        const titles = [`${t('workspace.generationTab')} · 38/120`, `${t('workspace.previewTab')} · 12:13.33`]
+        const complete = [bar, full].every((sample) => sample.metaText.join('|') === '38/120|12:13.33' && titles.every((title) => sample.stepTitles.includes(title)))
+        const fullWidth = full.segment?.width
+        const room = bar.toolbar?.left - bar.menuMinRight - 2 * GAP
+        const shift = bar.header?.left + (bar.header?.width + fullWidth) / 2 + GAP - bar.toolbar?.left
+        check(`${BOARD.meta} Linux 700 / 900 两项进度及悬停全文一致，900 两项全露`, complete && full.metaShown === 2, full.stepTitles.join(' | '))
+        check(`${BOARD.yield} Linux 700 导出收起后分段仍需左移`,
+          bar.platform === 'other' && bar.leftInset === 12 && bar.vw === 700 && full.vw === 900 && bar.menuMinRight > 0 && room > 0 && fullWidth > 0 && shift > 0.5,
+          `完整宽 ${fullWidth} / 可用 ${room} / 需左移 ${shift}`)
+        if (fullWidth <= room + 0.5) {
+          want = 2
+          check(`${BOARD.segment} Linux 700 第 ② 步完整显示，只移到右侧留 12px`,
+            bar.metaShown === 2 && Math.abs(bar.segment?.width - fullWidth) <= 0.5 && Math.abs(g.shift - shift) <= 0.5 && Math.abs(g.right - GAP) <= 0.5,
+            `实际宽 ${bar.segment?.width} / 左移 ${g.shift} / 右距 ${g.right}`)
+        }
+      }
       check(`${BOARD.yield} ${key} 最挤（新版本 + 3 个任务 + 等你确认 ${pending} + 进度数字）：走到第 ${want} 步`, bar.step === String(want), `data-shell-yield-step=${bar.step}`)
       check(`${BOARD.segment} ${key} 分段离左簇 ≥12、离右簇 ≥12`, g.left !== null && g.left >= GAP - 0.5 && g.right !== null && g.right >= GAP - 0.5, `离左 ${g.left?.toFixed(1)} / 离右 ${g.right?.toFixed(1)} / 左移 ${g.shift?.toFixed(1)}`)
       check(`${BOARD.export} ${key}：第 ① 步导出收成图标`, bar.exportCompact === (want >= 1), `compact ${bar.exportCompact}`)
@@ -691,14 +717,15 @@ async function runRound({ locale, scheme, tag, projectName }) {
       check(`${BOARD.update} ${key}：${width < 900 || want >= 4 ? '「新版本」只留点，悬停出全句' : '「新版本」带字'}`, Boolean(bar.update) && bar.update.labelShown === !(width < 900 || want >= 4) && Boolean(bar.update.title), JSON.stringify(bar.update))
       check(`${BOARD.right} ${key}：入口还在最右、右留 8`, bar.order.at(-1) === 'entry' && bar.entry && Math.abs(bar.header.right - bar.entry.rect.right - 8) <= 0.5, bar.order.join(' > '))
       check(`${BOARD.entry} ${key}：窄宽下顶栏入口保持 36×36 安静开关（不塞小人脸/胶囊）`, bar.entry?.shape === 'toggle' && Math.round(bar.entry?.rect.width ?? 0) === 36 && bar.entry?.badge === null && bar.entry?.hasFace === false, JSON.stringify(bar.entry && { shape: bar.entry.shape, badge: bar.entry.badge, width: bar.entry.rect.width, hasFace: bar.entry.hasFace }))
-      await shot(win, `crowded-${key}`, true)
       return bar
     }
-    await crowded(700, 700, 12)
-    await crowded(900, 900, 120)
+    const tightPreview = await crowded(700, 700, 12)
+    const fullPreview = await crowded(900, 900, 120)
+    checkCrowded(tightPreview, fullPreview.bar)
+    checkCrowded(fullPreview)
     await sendUpdate([UPDATE_AVAILABLE, { type: 'error', message: '', stage: 'install', reason: 'other' }])
     await win.waitForTimeout(300)
-    const failedBar = await crowded(900, '900-installFailed', 120)
+    const failedBar = checkCrowded(await crowded(900, '900-installFailed', 120))
     {
       const overlap = failedBar.update?.rect && failedBar.segment ? Math.max(0, failedBar.segRight - failedBar.toolbar.left) : null
       check(`${BOARD.update} F3 900 装失败：右簇压上分段 = 0px（今天 88）`, overlap === 0, `压上 ${overlap}`)

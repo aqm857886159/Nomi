@@ -133,9 +133,12 @@ try {
     await monitor.screenshot('03-two-versions-selected-toolbar')
   }, { surfaces: ['canvasGesture'] })
 
-  await monitor.step('失败节点：标题只说原因，没有「未计费」', async () => {
+  await monitor.step('点空白取消选中，适应视图找回失败节点', async () => {
     await clickBlank(win())
     await fitCanvasView(win())
+  }, { surfaces: ['canvasGesture'] })
+
+  await monitor.step('失败节点：标题只说原因，没有「未计费」', async () => {
     await expect(win().locator('[data-node-id="blocked"]'), '失败节点在画面里').toBeVisible()
     const text = (await win().locator('[data-node-id="blocked"]').innerText()).replace(/\s+/g, ' ')
     expect(text, '失败节点上不出现「未计费 / Not charged」').not.toMatch(/未计费|没有扣费|not charged|nothing was charged/i)
@@ -195,6 +198,16 @@ try {
     const labelOf = EN ? /^Shot \d+$/ : /^镜头 \d+$/
     for (const title of titles) expect(title.trim(), '草稿节点标题是「镜头 N」').toMatch(labelOf)
   }, { surfaces: ['canvasViewport'] })
+  await monitor.step('供应商放片，等两镜在画布上都出结果', async () => {
+    const ids = (await nodes()).filter((node) => node.kind === 'video').map((node) => node.id)
+    expect(new Set(ids).size, '两张视频草稿卡仍在').toBe(2)
+    fixture.releaseVideos()
+    await expect.poll(async () => {
+      const current = await nodes()
+      return ids.every((id) => current.find((node) => node.id === id)?.status === 'success')
+    }, { message: '两镜都出了结果', timeout: stationTimeout({ operations: 4 }) }).toBe(true)
+    expect(fixture.videos.length, '两镜各提交一次').toBe(2)
+  }, { user: false, surfaces: [] })
   await monitor.settle('收尾')
 } catch (error) {
   harnessError = error

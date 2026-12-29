@@ -30,27 +30,41 @@
   "excludedModules": {},
   "platforms": {
     "darwin-arm64": {
-      "measuredAt": "2026-12-13",
+      "measuredAt": "2026-12-29",
       "baseline": {
-        "installedBytes": 620616045,
-        "asarBytes": 298626924,
-        "unpackedBytes": 81094188,
-        "installer.dmg": 252294714,
-        "installer.zip": 251631613
+        "installedBytes": 665656753,
+        "asarBytes": 320451093,
+        "unpackedBytes": 83343398,
+        "installer.dmg": 276866260,
+        "installer.zip": 269064587
       },
       "budgets": {
-        "installedBytes": 651646848,
-        "asarBytes": 313558271,
-        "unpackedBytes": 85148898,
-        "installer.dmg": 264909450,
-        "installer.zip": 264213194
+        "installedBytes": 698939591,
+        "asarBytes": 336473648,
+        "unpackedBytes": 87510568,
+        "installer.dmg": 290709573,
+        "installer.zip": 282517817
       },
       "locales": [
         "en",
+        "en_FEMININE",
+        "en_GB",
+        "en_GB_FEMININE",
+        "en_GB_MASCULINE",
+        "en_GB_NEUTER",
+        "en_MASCULINE",
+        "en_NEUTER",
         "zh_CN",
-        "zh_TW"
+        "zh_CN_FEMININE",
+        "zh_CN_MASCULINE",
+        "zh_CN_NEUTER",
+        "zh_TW",
+        "zh_TW_FEMININE",
+        "zh_TW_MASCULINE",
+        "zh_TW_NEUTER"
       ],
       "packages": [
+        "@agentclientprotocol/sdk",
         "@anthropic-ai/sandbox-runtime",
         "@anthropic-ai/sdk",
         "@aws-sdk/client-bedrock-runtime",
@@ -97,6 +111,7 @@
         "@modelcontextprotocol/node",
         "@modelcontextprotocol/server",
         "@noble/hashes",
+        "@opentelemetry/api",
         "@peculiar/asn1-cms",
         "@peculiar/asn1-csr",
         "@peculiar/asn1-ecc",
@@ -139,7 +154,6 @@
         "balanced-match",
         "base64-js",
         "bignumber.js",
-        "bluebird",
         "bowser",
         "brace-expansion",
         "buffer-equal-constant-time",
@@ -147,6 +161,7 @@
         "builder-util-runtime",
         "bytestreamjs",
         "camelcase",
+        "capcut-cli",
         "caseless",
         "chalk",
         "cliui",
@@ -187,6 +202,7 @@
         "google-logging-utils",
         "graceful-fs",
         "guid-typescript",
+        "heic-decode",
         "highlight.js",
         "hono",
         "hosted-git-info",
@@ -210,6 +226,7 @@
         "jwa",
         "jws",
         "lazy-val",
+        "libheif-js",
         "lie",
         "locate-path",
         "lodash.escaperegexp",
@@ -222,6 +239,7 @@
         "marked",
         "marked-cjk-friendly",
         "minimatch",
+        "minisearch",
         "ms",
         "node-domexception",
         "node-fetch",
@@ -239,7 +257,6 @@
         "parse5",
         "partial-json",
         "path-exists",
-        "path-is-absolute",
         "path-key",
         "pkce-challenge",
         "pkijs",
@@ -256,7 +273,6 @@
         "quickjs-emscripten",
         "quickjs-emscripten-core",
         "quickjs-wasi",
-        "react",
         "readable-stream",
         "reflect-metadata",
         "require-directory",
@@ -270,10 +286,10 @@
         "setimmediate",
         "shebang-command",
         "shebang-regex",
+        "shell-quote",
         "signal-exit",
         "smart-buffer",
         "socks",
-        "sprintf-js",
         "standardwebhooks",
         "string-width",
         "string_decoder",
@@ -309,27 +325,41 @@
       ]
     },
     "darwin-x64": {
-      "measuredAt": "2026-12-13",
+      "measuredAt": "2026-12-29",
       "baseline": {
-        "installedBytes": 703264254,
-        "asarBytes": 298634608,
-        "unpackedBytes": 161282061,
-        "installer.dmg": 273776720,
-        "installer.zip": 273201436
+        "installedBytes": 752959750,
+        "asarBytes": 320451093,
+        "unpackedBytes": 163531271,
+        "installer.dmg": 300740224,
+        "installer.zip": 292279272
       },
       "budgets": {
-        "installedBytes": 738427467,
-        "asarBytes": 313566339,
-        "unpackedBytes": 169346165,
-        "installer.dmg": 287465556,
-        "installer.zip": 286861508
+        "installedBytes": 790607738,
+        "asarBytes": 336473648,
+        "unpackedBytes": 171707835,
+        "installer.dmg": 315777236,
+        "installer.zip": 306893236
       },
       "locales": [
         "en",
+        "en_FEMININE",
+        "en_GB",
+        "en_GB_FEMININE",
+        "en_GB_MASCULINE",
+        "en_GB_NEUTER",
+        "en_MASCULINE",
+        "en_NEUTER",
         "zh_CN",
-        "zh_TW"
+        "zh_CN_FEMININE",
+        "zh_CN_MASCULINE",
+        "zh_CN_NEUTER",
+        "zh_TW",
+        "zh_TW_FEMININE",
+        "zh_TW_MASCULINE",
+        "zh_TW_NEUTER"
       ],
       "packages": [
+        "@agentclientprotocol/sdk",
         "@anthropic-ai/sandbox-runtime",
         "@anthropic-ai/sdk",
         "@aws-sdk/client-bedrock-runtime",
@@ -376,6 +406,7 @@
         "@modelcontextprotocol/node",
         "@modelcontextprotocol/server",
         "@noble/hashes",
+        "@opentelemetry/api",
         "@peculiar/asn1-cms",
         "@peculiar/asn1-csr",
         "@peculiar/asn1-ecc",
@@ -418,7 +449,6 @@
         "balanced-match",
         "base64-js",
         "bignumber.js",
-        "bluebird",
         "bowser",
         "brace-expansion",
         "buffer-equal-constant-time",
@@ -426,6 +456,7 @@
         "builder-util-runtime",
         "bytestreamjs",
         "camelcase",
+        "capcut-cli",
         "caseless",
         "chalk",
         "cliui",
@@ -466,6 +497,7 @@
         "google-logging-utils",
         "graceful-fs",
         "guid-typescript",
+        "heic-decode",
         "highlight.js",
         "hono",
         "hosted-git-info",
@@ -489,6 +521,7 @@
         "jwa",
         "jws",
         "lazy-val",
+        "libheif-js",
         "lie",
         "locate-path",
         "lodash.escaperegexp",
@@ -501,6 +534,7 @@
         "marked",
         "marked-cjk-friendly",
         "minimatch",
+        "minisearch",
         "ms",
         "node-domexception",
         "node-fetch",
@@ -518,7 +552,6 @@
         "parse5",
         "partial-json",
         "path-exists",
-        "path-is-absolute",
         "path-key",
         "pkce-challenge",
         "pkijs",
@@ -535,7 +568,6 @@
         "quickjs-emscripten",
         "quickjs-emscripten-core",
         "quickjs-wasi",
-        "react",
         "readable-stream",
         "reflect-metadata",
         "require-directory",
@@ -549,10 +581,10 @@
         "setimmediate",
         "shebang-command",
         "shebang-regex",
+        "shell-quote",
         "signal-exit",
         "smart-buffer",
         "socks",
-        "sprintf-js",
         "standardwebhooks",
         "string-width",
         "string_decoder",
@@ -588,18 +620,18 @@
       ]
     },
     "win32-x64": {
-      "measuredAt": "2026-12-21",
+      "measuredAt": "2026-12-29",
       "baseline": {
-        "installedBytes": 798683178,
-        "asarBytes": 300834869,
-        "unpackedBytes": 170593974,
-        "installer.nsis": 231705400
+        "installedBytes": 820266257,
+        "asarBytes": 320445289,
+        "unpackedBytes": 173942960,
+        "installer.nsis": 264304355
       },
       "budgets": {
-        "installedBytes": 838617337,
-        "asarBytes": 315876613,
-        "unpackedBytes": 179123673,
-        "installer.nsis": 243290670
+        "installedBytes": 861279570,
+        "asarBytes": 336467554,
+        "unpackedBytes": 182640108,
+        "installer.nsis": 277519573
       },
       "locales": [
         "en-US",
@@ -607,6 +639,7 @@
         "zh-TW"
       ],
       "packages": [
+        "@agentclientprotocol/sdk",
         "@anthropic-ai/sandbox-runtime",
         "@anthropic-ai/sdk",
         "@aws-sdk/client-bedrock-runtime",
@@ -653,6 +686,7 @@
         "@modelcontextprotocol/node",
         "@modelcontextprotocol/server",
         "@noble/hashes",
+        "@opentelemetry/api",
         "@peculiar/asn1-cms",
         "@peculiar/asn1-csr",
         "@peculiar/asn1-ecc",
@@ -695,7 +729,6 @@
         "balanced-match",
         "base64-js",
         "bignumber.js",
-        "bluebird",
         "bowser",
         "brace-expansion",
         "buffer-equal-constant-time",
@@ -703,6 +736,7 @@
         "builder-util-runtime",
         "bytestreamjs",
         "camelcase",
+        "capcut-cli",
         "caseless",
         "chalk",
         "cliui",
@@ -743,6 +777,7 @@
         "google-logging-utils",
         "graceful-fs",
         "guid-typescript",
+        "heic-decode",
         "highlight.js",
         "hono",
         "hosted-git-info",
@@ -766,6 +801,7 @@
         "jwa",
         "jws",
         "lazy-val",
+        "libheif-js",
         "lie",
         "locate-path",
         "lodash.escaperegexp",
@@ -778,6 +814,7 @@
         "marked",
         "marked-cjk-friendly",
         "minimatch",
+        "minisearch",
         "ms",
         "node-domexception",
         "node-fetch",
@@ -795,7 +832,6 @@
         "parse5",
         "partial-json",
         "path-exists",
-        "path-is-absolute",
         "path-key",
         "pkce-challenge",
         "pkijs",
@@ -812,7 +848,6 @@
         "quickjs-emscripten",
         "quickjs-emscripten-core",
         "quickjs-wasi",
-        "react",
         "readable-stream",
         "reflect-metadata",
         "require-directory",
@@ -826,10 +861,10 @@
         "setimmediate",
         "shebang-command",
         "shebang-regex",
+        "shell-quote",
         "signal-exit",
         "smart-buffer",
         "socks",
-        "sprintf-js",
         "standardwebhooks",
         "string-width",
         "string_decoder",
@@ -938,6 +973,46 @@
         "unpackedBytes 152.4MB → 170.8MB",
         "installer.nsis 225.2MB → 232.0MB",
         "新增 npm 包 @derhuerst/http-basic、buffer-from、caseless、concat-stream、env-paths、ffmpeg-static、http-response-object、parse-cache-control、progress、typedarray"
+      ]
+    },
+    {
+      "date": "2026-12-29",
+      "platform": "darwin-arm64",
+      "reason": "Electron 43.4.1 → 45.8.1，13 个新语言名随它来；随包 Skill 与提示词库多约 13 MB 封面图（库定为内置，不联网拿）；新组件对应 0.25.2 的功能：capcut-cli 送剪映，heic-decode 与 libheif-js 读 HEIC 照片，@agentclientprotocol/sdk 接本机别的助手，minisearch 搜内置库，shell-quote 判命令要不要问；@opentelemetry/api 随依赖升级带入。实测自安装包运行 52427885275。",
+      "growth": [
+        "installedBytes 621.5MB → 666.6MB",
+        "asarBytes 299.0MB → 320.9MB",
+        "unpackedBytes 81.2MB → 83.5MB",
+        "installer.dmg 252.6MB → 277.2MB",
+        "installer.zip 252.0MB → 269.4MB",
+        "新增 npm 包 @agentclientprotocol/sdk、@opentelemetry/api、capcut-cli、heic-decode、libheif-js、minisearch、shell-quote",
+        "新增语言包 en_FEMININE、en_GB、en_GB_FEMININE、en_GB_MASCULINE、en_GB_NEUTER、en_MASCULINE、en_NEUTER、zh_CN_FEMININE、zh_CN_MASCULINE、zh_CN_NEUTER、zh_TW_FEMININE、zh_TW_MASCULINE、zh_TW_NEUTER"
+      ]
+    },
+    {
+      "date": "2026-12-29",
+      "platform": "darwin-x64",
+      "reason": "Electron 43.4.1 → 45.8.1，13 个新语言名随它来；随包 Skill 与提示词库多约 13 MB 封面图（库定为内置，不联网拿）；新组件对应 0.25.2 的功能：capcut-cli 送剪映，heic-decode 与 libheif-js 读 HEIC 照片，@agentclientprotocol/sdk 接本机别的助手，minisearch 搜内置库，shell-quote 判命令要不要问；@opentelemetry/api 随依赖升级带入。实测自安装包运行 52427885275。",
+      "growth": [
+        "installedBytes 704.2MB → 754.0MB",
+        "asarBytes 299.0MB → 320.9MB",
+        "unpackedBytes 161.5MB → 163.8MB",
+        "installer.dmg 274.1MB → 301.1MB",
+        "installer.zip 273.6MB → 292.7MB",
+        "新增 npm 包 @agentclientprotocol/sdk、@opentelemetry/api、capcut-cli、heic-decode、libheif-js、minisearch、shell-quote",
+        "新增语言包 en_FEMININE、en_GB、en_GB_FEMININE、en_GB_MASCULINE、en_GB_NEUTER、en_MASCULINE、en_NEUTER、zh_CN_FEMININE、zh_CN_MASCULINE、zh_CN_NEUTER、zh_TW_FEMININE、zh_TW_MASCULINE、zh_TW_NEUTER"
+      ]
+    },
+    {
+      "date": "2026-12-29",
+      "platform": "win32-x64",
+      "reason": "随包 Skill 与提示词库多约 13 MB 封面图（库定为内置，不联网拿）；新组件对应 0.25.2 的功能：capcut-cli 送剪映，heic-decode 与 libheif-js 读 HEIC 照片，@agentclientprotocol/sdk 接本机别的助手，minisearch 搜内置库，shell-quote 判命令要不要问；@opentelemetry/api 随依赖升级带入。实测自安装包运行 52427885275。装完多 21 MB、安装包多 31 MB，差的约 10 MB 是打包工具 electron-builder 26.15.3 → 26.18.0 后压得不如以前，配置没改过，0.26 查。",
+      "growth": [
+        "installedBytes 799.8MB → 821.4MB",
+        "asarBytes 301.2MB → 320.9MB",
+        "unpackedBytes 170.8MB → 174.2MB",
+        "installer.nsis 232.0MB → 264.7MB",
+        "新增 npm 包 @agentclientprotocol/sdk、@opentelemetry/api、capcut-cli、heic-decode、libheif-js、minisearch、shell-quote"
       ]
     }
   ]

@@ -16,7 +16,7 @@ import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectCount, proveProbe } fro
 import {
   AGENT_PANEL, COLLAPSED_DOCK, COLLAPSED_SHELL, COMPOSER, COMPOSER_ADD_FILE, COMPOSER_INPUT,
   COMPOSER_MODEL, COMPOSER_PERMISSION, COMPOSER_SEND, COMPOSER_SKILL, PERMISSION_POPOVER,
-  agentSlashMenu,
+  agentSlashMenu, clearComposerText, composerText,
 } from './agent-runtime-walk-support.mjs'
 
 import { fileURLToPath } from 'node:url'
@@ -99,6 +99,8 @@ try {
   // 截图直接粘进来、文件直接拖进来：2026-09 换面板时这两条路掉过一次，只剩「+」能加。
   // 入库后外置文件签会消失，编辑器里的引用才是完成信号。用方图和横图辨别错图、重复和删除顺序。
   const input = composer.locator(COMPOSER_INPUT)
+  check(await composerText(input) === '/人物三视图', 'Esc 收起菜单后保留原搜索词')
+  await clearComposerText(input)
   const mentions = input.locator('[data-asset-mention]')
   const expectPictures = async (shapes, message) => {
     await expectCount(mentions, shapes.length, message)
@@ -150,6 +152,7 @@ try {
   const hold = fixture.expectText({ label: 'composer-running', reply: { type: 'hold' } })
   const ask = '请保持运行状态用于反馈走查'
   await input.fill(ask)
+  check(fixture.requests.length === 0, '从搜索到移除两张图再写新稿，点击发送前没有助手请求')
   await composer.locator(COMPOSER_SEND).click()
   const sent = judgeRequestBody((await hold.received).body, ask)
   check(sent.found && !sent.images.length && !sent.droppedNote, '移除两张图后，本地夹具只收到文字，没有图片和丢图提示')

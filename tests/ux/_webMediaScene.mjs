@@ -19,6 +19,7 @@ import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
+import { uiTextWith } from './full-walk/invariants.mjs'
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 export const outDir = walkEvidenceDir()
@@ -50,6 +51,9 @@ export function check(ok, label, detail) {
   passed += 1
   console.log(`  ✓ ${label}`)
 }
+
+/** 夹具中仍在画布上的视频按从左到右补镜号，配乐和已删来源不占号。 */
+export const shotLabel = (locale, number) => uiTextWith(locale, 'generationList.shot', { index: String(number).padStart(2, '0') })
 
 /** 片段：[编号, 类型, 名字, 地址, 画布上还有没有来源节点, 几帧]。图片和视频一段接一段；视频自己的声音关掉，成片里听到的只能是配乐。 */
 function seedWorld(rootDir, clips, change) {
@@ -86,15 +90,21 @@ export function measure(file) {
 /** 成片这一秒的画面和素材那一秒像不像：1 = 一模一样。 */
 export function likeness(film, at, source, sourceAt) {
   // -frames:v 1 只限制输出。SSIM 可能已累计后续帧，静图更会被重复使用。先各取一帧、对齐时间，再读这一帧的分数。
-  const frame = 'trim=end_frame=1,settb=AVTB,setpts=PTS-STARTPTS'
-  const filter = `[0:v]${frame}[film];[1:v]${frame}[source];[source][film]scale2ref[b][a];[a][b]ssim=stats_file=-`
-  const result = spawnSync(ffmpeg, ['-v', 'error', '-ss', String(at), '-i', film,
+  // shapes 的素材和成片同为 1080p。直接同步这两帧，避免 scale2ref 在一侧先读完时让另一侧还没到取样点就结束。
+  const frame = 'trim=end_frame=1,settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p'
+  const filter = `[0:v]${frame},showinfo@film=checksum=0[film];[1:v]${frame},showinfo@source=checksum=0[source];[film][source]ssim=stats_file=-:shortest=1:repeatlast=0`
+  const result = spawnSync(ffmpeg, ['-hide_banner', '-nostats', '-v', 'info', '-ss', String(at), '-i', film,
     ...(sourceAt ? ['-ss', String(sourceAt)] : []), '-i', source,
     '-an', '-lavfi', filter, '-frames:v', '1', '-f', 'null', '-'], { encoding: 'utf8' })
   const lines = (result.stdout ?? '').trim().split(/\r?\n/)
   const score = Number(/^n:\s*1\b.*\bAll:(-?\d+(?:\.\d+)?)(?:\s|$)/.exec(lines[0])?.[1])
   if (result.error || result.status !== 0 || lines.length !== 1 || !Number.isFinite(score) || Math.abs(score) > 1) {
-    throw new Error(`WALK FAIL: 无法比较导出和素材的单帧（${at}s / ${sourceAt}s，FFmpeg ${result.error?.code ?? result.signal ?? result.status}）`)
+    // 只列两路对齐后的帧和统计字段，不输出含文件路径的 FFmpeg 日志。空 stdout 拆行后也会有一个空串。
+    const frames = (result.stderr ?? '').split(/\r?\n/).filter((line) => /showinfo@(film|source)\b.*\bpts_time:/.test(line))
+      .map((line) => line.match(/showinfo@(?:film|source)\b|\b(?:pts_time|fmt|s):\s*[\w.+-]+/g))
+    const stats = lines.filter(Boolean)
+    const detail = { frames, rows: stats.length, first: stats[0]?.match(/^n:\s*\d+|\bAll:\s*[-+\w.]+/g) ?? [] }
+    throw new Error(`WALK FAIL: 无法比较导出和素材的单帧（${at}s / ${sourceAt}s，FFmpeg ${result.error?.code ?? result.signal ?? result.status}） ${JSON.stringify(detail)}`)
   }
   return score
 }

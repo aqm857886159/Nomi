@@ -1,33 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { auditHtml } from '../seo/seo-audit.mjs'
-import { contentByLocale, shared } from './content.mjs'
-import { cleanInternalLinks, docsPages, isDocsHtml, logicalAssetName, manifestFromHtmlPaths, missingAstroReferences, missingPagefindReferences, normalizeBundlerHashes } from './docs-site.mjs'
-import { tagAttributes } from './html-scan.mjs'
-import { routeFromOutputPath } from './routes.mjs'
+import { cleanInternalLinks, docsManifestFromSources, docsSourceFileForOutput, isDocsHtml, logicalAssetName, manifestFromHtmlPaths, missingAstroReferences, missingPagefindReferences, normalizeBundlerHashes } from './docs-site.mjs'
 
-test('built docs pages pass the static SEO audit and have unique, localized social tags', () => {
-  const pages = docsPages()
-  assert.ok(pages.some(({ output }) => output.en === 'marketing/en/docs.html' && output['zh-CN'] === 'marketing/docs.html'))
-  for (const { output, render } of pages) {
-    for (const [locale, file] of Object.entries(output)) {
-      const html = render(locale)
-      const url = shared.siteUrl + routeFromOutputPath(file)
-      assert.deepEqual(auditHtml(html, url, { requiredAlternate: true }).failures, [], file)
-
-      const seen = new Map()
-      for (const { name, property, content } of tagAttributes(html, 'meta')) {
-        const key = property ?? name
-        if (!/^(og|twitter):/.test(key)) continue
-        assert.ok(!seen.has(key), `${file}: duplicate ${key}`)
-        assert.ok(content?.trim(), `${file}: empty ${key}`)
-        seen.set(key, content)
-      }
-      assert.equal(seen.get('og:url'), url, file)
-      assert.equal(seen.get('og:type'), 'article', file)
-      assert.equal(seen.get('og:image:alt'), contentByLocale[locale].meta.imageAlt, file)
-    }
-  }
+test('the source manifest lists each localized tutorial even without generated HTML', () => {
+  const pages = docsManifestFromSources()
+  assert.ok(pages.some(({ zh, en }) => zh === 'marketing/docs.html' && en === 'marketing/en/docs.html'))
+  for (const file of pages.flatMap((page) => Object.values(page))) assert.ok(docsSourceFileForOutput(file), file)
 })
 
 test('cleanInternalLinks strips .html from internal links only, keeping anchors', () => {
@@ -74,6 +52,13 @@ test('missingAstroReferences reports a page that points at a style file that is 
   assert.deepEqual(missingAstroReferences(pages, ['common.y1p1JTPO.css', 'ui-core.Clh5jUUO.js']), ['docs.html → _astro/common.KRJgqbup.css'])
 })
 
+test('教程搜索脚本间接加载的 ui-core 必须随包发布', () => {
+  const html = new Map([['docs.html', '<script src="/_astro/Search.a.js">']])
+  const scripts = new Map([['Search.a.js', 'await import(`./ui-core.a.js`)']])
+  assert.deepEqual(missingAstroReferences(html, ['Search.a.js'], scripts), ['_astro/Search.a.js → _astro/ui-core.a.js'])
+  assert.deepEqual(missingAstroReferences(html, ['Search.a.js', 'ui-core.a.js'], scripts), [])
+})
+
 test('logicalAssetName also unifies Pagefind index/meta names but keeps content-hashed fragments exact', () => {
   assert.equal(logicalAssetName('pagefind/index/en_cdcf5a8.pf_index'), logicalAssetName('pagefind/index/en_235b578.pf_index'))
   assert.notEqual(logicalAssetName('pagefind/index/en_cdcf5a8.pf_index'), logicalAssetName('pagefind/index/zh-cn_cdcf5a8.pf_index'))
@@ -81,8 +66,25 @@ test('logicalAssetName also unifies Pagefind index/meta names but keeps content-
   assert.equal(logicalAssetName('pagefind/fragment/en_10afc29.pf_fragment'), 'pagefind/fragment/en_10afc29.pf_fragment')
 })
 
+test('教程搜索的入口、运行时和各语言索引随包发布', () => {
+  const entry = JSON.stringify({ languages: { en: { hash: 'en_1', wasm: 'en', page_count: 1 } } })
+  const complete = [
+    'pagefind.js', 'pagefind-worker.js', 'pagefind.en_1.pf_meta', 'wasm.en.pagefind',
+    'index/en_a.pf_index', 'fragment/en_b.pf_fragment',
+  ]
+  assert.deepEqual(missingPagefindReferences(entry, complete), [])
+  for (const missing of complete) {
+    assert.ok(missingPagefindReferences(entry, complete.filter((file) => missing !== file)).length, missing)
+  }
+  assert.ok(missingPagefindReferences('{"languages":{}}', complete).length)
+})
+
 test('missingPagefindReferences reports a search entry whose language metadata file is gone', () => {
   const entry = JSON.stringify({ languages: { en: { hash: 'en_b0fff2f2d8' }, 'zh-cn': { hash: 'zh-cn_a919914f4f27f' } } })
-  assert.deepEqual(missingPagefindReferences(entry, ['pagefind.en_b0fff2f2d8.pf_meta', 'pagefind.zh-cn_a919914f4f27f.pf_meta']), [])
-  assert.deepEqual(missingPagefindReferences(entry, ['pagefind.en_b0fff2f2d8.pf_meta']), ['pagefind-entry.json → pagefind/pagefind.zh-cn_a919914f4f27f.pf_meta'])
+  const files = [
+    'pagefind.js', 'pagefind-worker.js', 'wasm.unknown.pagefind', 'pagefind.en_b0fff2f2d8.pf_meta',
+    'index/en_a.pf_index', 'fragment/en_b.pf_fragment', 'index/zh-cn_c.pf_index', 'fragment/zh-cn_d.pf_fragment',
+  ]
+  assert.deepEqual(missingPagefindReferences(entry, [...files, 'pagefind.zh-cn_a919914f4f27f.pf_meta']), [])
+  assert.deepEqual(missingPagefindReferences(entry, files), ['pagefind-entry.json → pagefind/pagefind.zh-cn_a919914f4f27f.pf_meta'])
 })

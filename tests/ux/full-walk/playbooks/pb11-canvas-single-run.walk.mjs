@@ -7,16 +7,18 @@
 //      任务中心「制作」那一栏不多出这一行（F5）；
 //   B. 供应商当场明确拒绝（400，参数不对）→ 卡上失败、说的是原话；这一笔在 Run 里记成「没受理」（provider_rejected，没花钱）；
 //      用户再点 ↑ → 能重新发，供应商收到下一笔（F3，2026-10-05 拍板）；
-//   C. 供应商回 500（可能已经收下）→ 卡上是「结果没法确认」，给的是「去核对」；这一笔在 Run 里是 submission_unknown；
-//      用户再点 ↑ → 被拦下，供应商一笔都没多收（核对前不许再发）。
+//   C. 供应商回 500（可能已经收下）→ Run 记 submission_unknown，主进程保留 needs_reconcile；
+//      用户再点 ↑ → 先问是否再发，取消不释放旧单、不新建 Run、不多发一笔（2026-11-02）。
 // 乱用：C 里连点两次 ↑。
 //
 // 零花费：本机回环的「Fixture 图片」模型（画布这台的传输就在本机），任何打向真实供应商的请求都会被出网闸拦下并记成违反。
 // 重启那一格（C 之后关掉 App 再开，再点 ↑ 仍被拦）走查框架还没有「同一份资料重开」的口子，由验收线手动做，见设计卡格 9。
 import { DEFAULT_TIMEOUT_MS, expect } from '../../_assert.mjs'
+import { expectGeneratingUpAsksBeforeResend } from '../../_generatingResendGate.mjs'
 import { stationTimeout } from '../../_station-budget.mjs'
 import { FIXTURE_IMAGE_MODEL, FIXTURE_VENDOR } from '../../agent-runtime-fixture.mjs'
-import { clickNodeGenerate } from '../actions.mjs'
+import { clickNodeGenerate, selectNode } from '../actions.mjs'
+import { uiText } from '../invariants.mjs'
 import { startPlaybook } from '../launch.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
@@ -102,11 +104,31 @@ try {
     await expect.poll(async () => String((await node())?.runs?.[0]?.error ?? ''), { message: '节点上记的是「结果未知」', timeout: DEFAULT_TIMEOUT_MS }).toMatch(/submission-unknown/)
     await monitor.screenshot('C-unknown')
   }, { user: false, surfaces: [] })
-  await monitor.step('C · 乱用：连点两次 ↑，都被拦下，供应商一笔不多收', async () => {
-    const runsBefore = canvasRuns().length
+  await monitor.step('C · 两次点 ↑ 都要重问，取消后保留待核对原单，供应商一笔不多收', async () => {
+    const before = canvasRuns()
+    const runsBefore = before.length
+    const unknown = before.at(-1)
+    const history = (await node())?.runs
+    const target = { projectId: smoke.project.projectId, nodeId: CARD }
+    // clickNodeGenerate 会替人点确认。这里两次都只按 ↑，读到可能再扣的提示后取消。
     for (const attempt of [1, 2]) {
-      await clickNodeGenerate(win(), CARD)
-      await expect.poll(async () => String((await node())?.runs?.[0]?.error ?? ''), { message: `第 ${attempt} 次被拦：说的是「先去核对」`, timeout: DEFAULT_TIMEOUT_MS }).toMatch(/needs_reconcile/)
+      await selectNode(win(), CARD)
+      const button = win().locator(`[data-node-id="${CARD}"] [data-bar-segment="generate"]`).first()
+      await expect(button, '原节点的 ↑ 仍可点').toBeEnabled({ timeout: DEFAULT_TIMEOUT_MS })
+      await expectGeneratingUpAsksBeforeResend(win(), button, {
+        label: `第 ${attempt} 次再点 ↑`, countRequests: submissions, locale: pb.locale,
+        renderedBusy: false, timeout: DEFAULT_TIMEOUT_MS,
+        onQuestion: async (dialog) => {
+          await expect(dialog).toContainText(uiText(pb.locale, 'generationCommon.spend.resend.unknown'))
+          await monitor.screenshot(`C-ask-${attempt}`)
+        },
+      })
+      const open = await win().evaluate((scope) => window.nomiDesktop.tasks.canvasOpenRuns(scope), target)
+      expect(open, '取消后主进程仍要求核对同一笔').toContainEqual(expect.objectContaining({
+        nodeId: CARD, runId: unknown.runId, jobId: unknown.jobs[0].jobId, reason: 'needs_reconcile',
+      }))
+      expect(canvasRuns().at(-1)?.jobs?.[0]?.status).toBe('submission_unknown')
+      expect((await node())?.runs, '取消不覆盖原始未知回执').toEqual(history)
     }
     expect(submissions(), '核对前一笔都没多发').toBe(4)
     expect(canvasRuns().length, '被拦的点击不建 Run').toBe(runsBefore)

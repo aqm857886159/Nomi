@@ -1,6 +1,8 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { sameFileIdentity } from "../fileIdentity";
+import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import { verifiedWorkspaceSnapshot } from "./workspaceRegistryOrigins";
@@ -23,9 +25,9 @@ export type RecoveryPreview = {
 };
 export type RecoveryInspection = { status: "healthy" | "unknown" | "unavailable" } |
   { status: "damaged"; preview: (selectedRoots: readonly string[]) => Promise<RecoveryPreview> };
-export type RegistrationInspection = { status: "uninitialized" | "blocked" | "unavailable" } |
+export type RegistrationInspection = { status: "uninitialized" | "blocked" | "unavailable"; copyError?: Error } |
   { status: "existing"; id: string; registeredRoot: string; readOnly?: boolean; proof: Exclude<Awaited<ReturnType<typeof inspectFolder>>, string> } |
-  { status: "candidate"; item: RecoveryItem; commit: (options: Confirmation) => Promise<RecoveryResult> };
+  { status: "candidate"; item: RecoveryItem; relocation?: WorkspaceRelocation; commit: (options: Confirmation) => Promise<RecoveryResult> };
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof inspectRegistryForRecovery>>>;
 const blocked = (): RecoveryResult => ({ status: "blocked" });
@@ -240,6 +242,27 @@ export async function inspectWorkspaceRecovery(input: RecoveryDeps): Promise<Rec
   } catch { return { status: "unavailable" }; }
 }
 
+// 仅在确认过的原目录仍在、所选为另一实体且两份都匹配同一已确认版本时，给出原件位置。
+async function isConfirmedFolderCopy(
+  snapshot: Snapshot, prior: WorkspaceRelocation["prior"] | null,
+  registeredRoot: string, same: DirectoryEntry | null | undefined,
+  selected: string, candidate: Extract<RegistrationInspection, { status: "existing" }>["proof"],
+): Promise<boolean> {
+  const { id } = candidate.identity;
+  return Boolean(!snapshot.readOnly && prior?.nativeInstance && prior.rootPath === registeredRoot
+    && same?.isDirectory() && same.ino && candidate.directory.ino
+    && !sameFileIdentity(same, candidate.directory)
+    && await verifiedWorkspaceSnapshot(id, prior, selected)
+    && await verifiedWorkspaceSnapshot(id, prior, registeredRoot));
+}
+
+function isRegisteredRelocation(
+  registered: Snapshot["entries"][number] | undefined, current: DirectoryEntry | null | undefined,
+  move: WorkspaceRelocation, selected: string,
+): boolean {
+  return Boolean(registered && !current && registered.rootPath === move.prior.rootPath && !samePath(registered.rootPath, selected));
+}
+
 export async function prepareWorkspaceRegistration(input: RecoveryDeps, selectedRoot: string): Promise<RegistrationInspection> {
   const deps = { ...input };
   try {
@@ -269,11 +292,17 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
       const item = preview.items.find(row => row.state === "add" && row.id === id && row.rootPath === selected);
       if (!preview.canCommit || !item) return { status: "blocked" };
       const previousRoot = registered?.rootPath ?? move.prior.rootPath;
-      return { status: "candidate", item: { ...item, previousRoot }, commit: options => preview.commit({ ...options, backupPath: "" }) };
+      // 只有通过旧址、父目录、已确认原件和全库冲突复核的明确换址，才可在新位置查制作任务。
+      const moving = isRegisteredRelocation(registered, same, move, selected);
+      return { status: "candidate", item: { ...item, previousRoot }, ...(moving ? { relocation: move } : {}),
+        commit: options => preview.commit({ ...options, backupPath: "" }) };
     }
     if (registered) {
       const registeredRoot = path.resolve(registered.rootPath);
       if (registeredRoot !== selected) {
+        if (await isConfirmedFolderCopy(snapshot, prior, registeredRoot, same, selected, candidate)) {
+          return { status: "blocked", copyError: workspaceFolderCopyError({ projectName: registered.name, originalRootPath: registeredRoot }) };
+        }
         // 大小写只筛候选。原登记和所选路径必须同时可读，且目录实例、主备和项目身份均相同。
         if (path.dirname(registeredRoot) !== path.dirname(selected)
           || path.basename(registeredRoot).toLowerCase() !== path.basename(selected).toLowerCase()
@@ -281,9 +310,9 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
           || !candidate.directory.dev || !candidate.directory.ino || !candidate.directory.birth) return { status: "blocked" };
         const observed = await stat(registeredRoot);
         if (!observed) return { status: "blocked" };
-        const prior = await inspectFolder(registeredRoot, observed);
-        if (typeof prior === "string" || prior.directory.canonical.toLowerCase() !== candidate.directory.canonical.toLowerCase()
-          || !isDeepStrictEqual(candidate, { ...prior, directory: { ...prior.directory, canonical: candidate.directory.canonical } })) {
+        const registeredFolder = await inspectFolder(registeredRoot, observed);
+        if (typeof registeredFolder === "string" || registeredFolder.directory.canonical.toLowerCase() !== candidate.directory.canonical.toLowerCase()
+          || !isDeepStrictEqual(candidate, { ...registeredFolder, directory: { ...registeredFolder.directory, canonical: candidate.directory.canonical } })) {
           return { status: "blocked" };
         }
       }

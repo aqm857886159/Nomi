@@ -472,7 +472,7 @@ try {
 
   await scene('agent-empty', { agent: true, locale: 'en' }, async ({ jobs, left, shot, ...host }) => {
     const { ask, refusedWith } = await nomi(host, 'en')
-    await refusedWith(await ask('empty', uiText('en', 'agentPanelV4.starterExport')), desktopT('export.emptyTimeline', {}, 'en'))
+    await refusedWith(await ask('empty', uiText('en', 'agentPanelV4.nextExportAsk')), desktopT('export.emptyTimeline', {}, 'en'))
     check(jobs().length === 0 && left().length === 0, '空时间轴：没建任务，没有成片', { jobs: jobs(), left: left() })
     await shot('refused')
   })

@@ -356,11 +356,21 @@ try {
   const node = win.locator('.generation-canvas-v2-node[data-node-id="liveness-node"]').first()
   await win.waitForTimeout(500) // Let the fit-view animation finish before setting a different zoom.
   await clickOrFail(node.locator('[data-version-badge]'), '点节点角标铺开版本卡')
-  const card = win.locator('[data-version-grid="liveness-node"] [data-version-identity="liveness-r2"]')
-  const cardProof = await proveProbe(card, '第 2 版卡片铺在画布上')
   // 画布上只有这一个节点，适配视图会放到两倍多；铺开后宫格比视口大，卡片工具条压在顶栏下面。像创作者一样缩小到整张宫格进视口。
   await canvasSetZoomPercent(win, 60, '铺开后缩小到 60%')
   await expect.poll(() => canvasZoomPercent(win), { timeout: stationTimeout() }).toBe(60)
+  const grid = win.locator('[data-version-grid="liveness-node"]')
+  if (usage === 'storyboard') {
+    // 宫格只列非主图。挂好第 2 版后换主图，让第 2 版回到宫格，再删它。
+    const first = grid.locator('[data-version-identity="liveness-r1"]')
+    const firstProof = await proveProbe(first, '第 1 版仍在宫格')
+    await first.hover()
+    await clickOrFail(first.locator('[data-toolbar-action="set-primary"]'), '把第 1 版设为主图')
+    await expectAbsent(first, { provenBy: firstProof, message: '第 1 版切上节点，不再重复留在宫格' })
+  }
+  const card = grid.locator('[data-version-identity="liveness-r2"]')
+  const cardProof = await proveProbe(card, '第 2 版卡片铺在画布上')
+  if (usage === 'storyboard') expect(boundUrls(), '换主图不能替换分镜参考').toEqual(observations.boundAfterAttach)
   await card.hover()
   await shotPng('02-before-version-delete')
   await clickOrFail(card.locator('[data-toolbar-action="delete"]'), '删除第 2 版')
@@ -400,6 +410,11 @@ try {
   await shotPng('03-closed-back-to-library')
   // 这几条先记下、不当场停：修前那一跑也要走到重开，拍下参考格裂图那一帧，最后一起判。
   const failures = []
+  if (usage === 'storyboard') {
+    const savedNode = readSaved().payload.generationCanvas.nodes.find(item => item.id === sourceNode.id)
+    if (savedNode?.result?.url !== urlOf(1)) failures.push('关项目后第 1 版没有保留为主图')
+    if (savedNode?.history?.some(item => item.url === urlOf(2))) failures.push('第 2 版仍留在画布历史，无法证明是分镜留住了文件')
+  }
   if (observations.binnedAfterClose.length) failures.push(`关项目后被分镜参考用着的文件进了回收站：${observations.binnedAfterClose.join(', ')}`)
   if (!observations.existsAfterClose) failures.push('关项目后被分镜参考用着的文件不在原路径')
 
