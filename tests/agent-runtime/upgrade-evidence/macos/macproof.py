@@ -101,17 +101,37 @@ def main():
     try:
         stage = 'verify-volume'
         info = plistlib.loads(run('/usr/sbin/diskutil', 'info', '-plist', mount).stdout)
-        require(info['DeviceNode'] == node_name and info['MountPoint'] == str(mount))
-        require(info['VolumeName'] == label and info['FilesystemType'].lower() == 'exfat')
-        require(info['TotalSize'] == 256 * 1024 * 1024)
-        proof.update(volume='exfat', size=info['TotalSize'], mountMatched=True)
+        # Disk image byte size and allocatable filesystem capacity are different.
+        # Size, boot sector and exact digest were verified on our private file before attach.
+        stats = os.statvfs(mount)
+        capacity = stats.f_blocks * stats.f_frsize
+        fs_type = str(info.get('FilesystemType', '')).casefold()
+        attrs = dict(sameNode=info.get('DeviceNode') == node_name,
+                     samePoint=bool(info.get('MountPoint')) and os.path.samefile(info['MountPoint'], mount),
+                     sameLabel=str(info.get('VolumeName', '')).strip().casefold() == label.casefold(),
+                     isExfat=fs_type == 'exfat',
+                     rawSize=image.stat().st_size, capacity=capacity, reportedSize=info.get('TotalSize'),
+                     writable=os.access(mount, os.W_OK))
+        proof['checks'] = attrs
+        for field in ('sameNode', 'samePoint', 'sameLabel', 'isExfat', 'writable'):
+            stage = 'verify-' + field
+            require(attrs[field])
+        stage = 'verify-capacity'
+        require(attrs['rawSize'] == size and 0 < capacity <= size)
+        proof.update(volume='exfat', size=size, mountMatched=True)
         stage = 'storage'
         env.update(NOMI_CHECKED_DEVICE=str(device), NOMI_CHECKED_HEAD=HEAD)
         p = run(node, '--import', 'tsx', helper, limit=180, check=False)
         rows = [json.loads(s) for s in p.stdout.splitlines() if s.startswith(b'{"pid":')]
         proof['events'] = [{k: row[k] for k in ('kind', 'phase', 'stage', 'code', 'syscall', 'accepted',
                             'requests', 'parts', 'checkpoints', 'sha256', 'counts', 'archiveExact',
-                            'sourceRemoved', 'coldHistoryMatches', 'network') if k in row} for row in rows]
+                            'sourceRemoved', 'coldHistoryMatches', 'network', 'privateAccess') if k in row} for row in rows]
+        if p.returncode:
+            # No private project paths, text, environment or stderr in the receipt.
+            diagnostic = (p.stdout + p.stderr).decode('utf8', 'replace')
+            proof['nodeExit'] = p.returncode
+            proof['nodeCodes'] = sorted(set(re.findall(r'\b(?:ERR_[A-Z_]+|EACCES|EPERM|ENOSPC|EROFS|ENOTSUP|EEXIST|EXDEV|ENOENT|EINVAL|ENOTDIR|EIO|ENOSYS)\b', diagnostic)))
+            proof['nodeLines'] = sorted(set(re.findall(r'storage\.mjs:(\d+):\d+', diagnostic)))[:10]
         require(p.returncode == 0 and len(rows) == 6 and len({e['pid'] for e in rows}) == 1)
         first, one, two, saved, archive, end = rows
         require(first['kind'] == 'versions' and first['current'] == HEAD)
