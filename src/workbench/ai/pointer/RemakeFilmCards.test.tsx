@@ -67,7 +67,7 @@ describe('新旧两条你挑', () => {
 describe('片子好了', () => {
   it('点「导出」时预览页还没打开过：先记着，它一打开就接着导，只导一次', () => {
     put([node('a', 1, { result: take('new', 2) })], 'nomi-local://new.mp4')
-    const { renderer, press } = mount(<RemakeFilmCard filmName="刷了几秒" />)
+    const { renderer, press } = mount(<RemakeFilmCard filmName="变色牙膏广告" />)
     const exported = vi.fn()
     vi.stubGlobal('window', new EventTarget())
     try {
