@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NomiSelect } from '../../../../design'
+import { NomiSelect, WorkbenchButton } from '../../../../design'
 import { cn } from '../../../../utils/cn'
 import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
@@ -151,18 +151,20 @@ export function ShotRowMenuItem({
   onClick: () => void
 }): JSX.Element {
   return (
-    <button
-      type="button"
+    <WorkbenchButton
+      size="xs"
+      variant="text"
+      iconTier="corner"
       onClick={onClick}
       {...dataAttributes}
       className={cn(
-        'flex items-center gap-2 whitespace-nowrap rounded-nomi-sm px-2 py-1 text-left text-micro',
-        danger ? 'text-workbench-danger hover:bg-workbench-danger-soft' : 'text-nomi-ink-80 hover:bg-nomi-ink-05',
+        'justify-start gap-2 rounded-nomi-sm px-2 py-1 text-left font-normal',
+        danger ? 'text-workbench-danger hover:bg-workbench-danger-soft hover:text-workbench-danger' : 'text-nomi-ink-80 hover:bg-nomi-ink-05',
       )}
     >
       {icon}
       {label}
-    </button>
+    </WorkbenchButton>
   )
 }
 
@@ -189,14 +191,9 @@ export function ShotRefChangedLine({
           : t('storyboardEditor.row.refChangedLine', { name: firstName })}
       </span>
       {onRerunFreshRefs ? (
-        <button
-          type="button"
-          onClick={onRerunFreshRefs}
-          disabled={actionBusy}
-          className="h-6 shrink-0 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-micro text-nomi-ink-80 hover:border-nomi-ink-30 hover:text-nomi-accent"
-        >
+        <WorkbenchButton size="xs" onClick={onRerunFreshRefs} disabled={actionBusy} className="shrink-0 font-normal">
           {t('storyboardEditor.row.rerunFreshRefs')}
-        </button>
+        </WorkbenchButton>
       ) : null}
     </div>
   )

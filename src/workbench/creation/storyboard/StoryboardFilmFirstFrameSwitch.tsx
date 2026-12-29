@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconX } from '@tabler/icons-react'
-import { DesignSwitch } from '../../../design'
+import { DesignSwitch, WorkbenchIconButton } from '../../../design'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { EditStoryboardPlan } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { hasOpeningGeneratedFrame, setOpeningGeneratedFrameEnabled } from '../../../../electron/shared/storyboard/shotFrames'
@@ -23,9 +23,7 @@ export function StoryboardAnchorFilterBar({
     <div className="mb-2 flex items-center gap-2 rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05 px-2.5 py-1.5 text-caption text-nomi-ink-60" data-storyboard-filter="true">
       <span className="min-w-0 flex-1 truncate">{t('storyboardEditor.filter.active', { name: anchorName || t('storyboardEditor.unnamed'), count: visibleCount })}</span>
       {hiddenGenerating > 0 ? <span className="shrink-0 text-nomi-warning">{t('storyboardEditor.filter.hiddenGenerating', { count: hiddenGenerating })}</span> : null}
-      <button type="button" onClick={onClear} aria-label={t('storyboardEditor.filter.clear')} className="shrink-0 size-5 grid place-items-center rounded-full text-nomi-ink-40 hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-        <IconX size={13} stroke={1.8} />
-      </button>
+      <WorkbenchIconButton size="sm" iconTier="corner" icon={<IconX />} label={t('storyboardEditor.filter.clear')} onClick={onClear} className="size-5 shrink-0 rounded-full text-nomi-ink-40 hover:bg-nomi-ink-10 hover:text-nomi-ink-80" />
     </div>
   )
 }

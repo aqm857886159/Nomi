@@ -3,7 +3,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useOpenProjectId } from '../../../project/useOpenProjectId'
-import { AnchoredPopover } from '../../../../design'
+import { AnchoredPopover, WorkbenchIconButton } from '../../../../design'
 import AssetTile, { AssetRow } from '../../../assets/AssetTile'
 import AssetPicker from '../../../assets/AssetPicker'
 import AssetPickerPopover from '../../../assets/AssetPickerPopover'
@@ -127,18 +127,15 @@ function stripGeometry(layout: Props['layout'], narrow: boolean): { size: number
 function renderDisabledAddTile(tileClass: string, ariaLabel: string, reason?: string): JSX.Element {
   return (
     <span className="inline-flex shrink-0" title={reason}>
-      <button
-        type="button"
+      <WorkbenchIconButton
         disabled
-        aria-label={reason || ariaLabel}
+        size="sm"
+        iconTier="corner"
+        icon={<IconPlus aria-hidden />}
+        label={reason || ariaLabel}
         data-storyboard-ref-add="disabled"
-        className={cn(
-          tileClass,
-          'grid cursor-not-allowed place-items-center rounded-nomi-sm border border-dashed border-nomi-line bg-nomi-ink-05 text-nomi-ink-30 opacity-60',
-        )}
-      >
-        <IconPlus size={13} stroke={1.8} aria-hidden />
-      </button>
+        className={cn(tileClass, 'border border-dashed border-nomi-line bg-nomi-ink-05 text-nomi-ink-30 disabled:opacity-60')}
+      />
     </span>
   )
 }
