@@ -2,19 +2,122 @@ import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/genera
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
-import { isNodeGenerationOwnedByProduction } from '../../production/productionShotOwnership'
-import { directorPreviewSpendBlock } from '../nodes/director/model/directorPreviewState'
+import { isNodeGenerationOwnedByProduction, type ProductionRunsById } from '../../production/productionShotOwnership'
+import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
 import { hasAnyArchetypeReference, sendArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { nodeUnmetReferenceDependency, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
 import { resolveTaskArchetype } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
-import { canAttemptModelForGenerationNode } from '../adapters/modelOptionsAdapter'
+import {
+  canAttemptModelForGenerationNode,
+  loadGenerationModelOptions,
+  peekGenerationNodeModelOptions,
+  requiredModeForGenerationNode,
+} from '../adapters/modelOptionsAdapter'
 import { modeTakesAllInputs } from '../../../../electron/shared/modelArchetypes/modeForInputs'
+import { sampleByTaskId, type SampleFinalRequest } from '../model/sampleFacts'
+import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
+import i18n from '../../../i18n'
 
 /** 这张卡现在能不能发一次：按钮置灰、提交咽喉、卡上那句「还缺什么」都只问这里。发送本身在 `generationRunController`。 */
 export type GenerationRunContext = {
   nodes?: GenerationCanvasNode[]
   edges?: GenerationCanvasEdge[]
+}
+
+export type GenerationPrecheckReleaseEntry = Readonly<{ runId: string; jobId: string }>
+
+export type GenerationNodePrecheckResult =
+  | {
+      ok: true
+      canvasNode: GenerationCanvasNode
+      initialNode: GenerationCanvasNode
+      inputGraph: { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] }
+      sample: ReturnType<typeof sampleByTaskId>
+    }
+  | { ok: false; message: string }
+
+function projectRunsAfterRelease(
+  runs: ProductionRunsById,
+  releasing: readonly GenerationPrecheckReleaseEntry[] | undefined,
+): ProductionRunsById {
+  if (!releasing?.length) return runs
+  let projected: Record<string, ProductionRunsById[string]> | null = null
+  for (const entry of releasing) {
+    const run = (projected ?? runs)[entry.runId]
+    if (!run || !run.jobs.some((job) => job.jobId === entry.jobId)) continue
+    if (!projected) projected = { ...runs }
+    projected[entry.runId] = {
+      ...run,
+      jobs: run.jobs.map((job) => (job.jobId === entry.jobId ? { ...job, status: 'needs_attention' as const } : job)),
+    }
+  }
+  return projected ?? runs
+}
+
+export function unrunnableNodeErrorMessage(node: GenerationCanvasNode, context: GenerationRunContext): string {
+  const executionKind = getGenerationNodeExecutionKind(node.kind)
+  if (
+    (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
+    && !canAttemptModelForGenerationNode(node, context)
+  ) {
+    return i18n.t('generationCommon.composer.modelUnavailable')
+  }
+  if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
+  if (executionKind === 'model3d') return i18n.t('generationCommon.composer.model3dReferenceRequired')
+  return i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: node.kind })
+}
+
+/** 渲染层尚未载入目录缓存（例如直接从任务中心点击「再发一次」）时先水合一次，避免误跳过模型可用性预检。 */
+export async function ensureGenerationNodeCatalogHydrated(
+  node: GenerationCanvasNode | undefined,
+  context: GenerationRunContext,
+  sampleFinal?: SampleFinalRequest,
+): Promise<void> {
+  if (!node || sampleFinal) return
+  const executionKind = getGenerationNodeExecutionKind(node.kind)
+  if (executionKind !== 'image' && executionKind !== 'audio' && executionKind !== 'video' && executionKind !== 'model3d') return
+  if (peekGenerationNodeModelOptions(node, context) !== null) return
+  await loadGenerationModelOptions(node.kind, requiredModeForGenerationNode(node, context)).catch(() => undefined)
+}
+
+/**
+ * 单节点发送与「活卡重发放弃旧单前」共用的唯一生成准备检查：
+ * 与 `runGenerationNode` 入口共享同一套样片、预演、归属、模型与参考判据，绝不在准备检查未过时先释放旧单占用。
+ */
+export function generationNodePrecheck(
+  state: { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] } | null | undefined,
+  nodeId: string,
+  options: {
+    draftNode?: GenerationCanvasNode
+    sampleFinal?: SampleFinalRequest
+    regionEdit?: RegionEditRequest
+    ledger?: 'run'
+    claimAdmittedByHost?: true
+    releasing?: readonly GenerationPrecheckReleaseEntry[]
+  } = {},
+): GenerationNodePrecheckResult {
+  const canvasNode = state?.nodes.find((node) => node.id === nodeId) ?? options.draftNode
+  if (!state || !canvasNode) return { ok: false, message: 'node not found' }
+  const edit = options.regionEdit
+  const initialNode = edit ? regionEditExecutionNode(canvasNode, edit) : canvasNode
+  const inputGraph = edit ? { nodes: [initialNode], edges: [] } : { nodes: state.nodes, edges: state.edges }
+  const sample = options.sampleFinal ? sampleByTaskId(initialNode, options.sampleFinal.draftTaskId) : null
+  if (options.sampleFinal && !sample) return { ok: false, message: i18n.t('generationCommon.sample.missing') }
+  const previewBlock = options.ledger === 'run' ? null : directorPreviewSpendBlock(nodeId, state.nodes)
+  if (previewBlock) return { ok: false, message: i18n.t(directorPreviewSpendBlockMessageKey(previewBlock)) }
+  if (!sample) {
+    const ownedByProduction = !options.claimAdmittedByHost
+      && Boolean(initialNode.id)
+      && isNodeGenerationOwnedByProduction(
+        initialNode,
+        projectRunsAfterRelease(useProductionCanvasLandingStore.getState().runs, options.releasing),
+      )
+    if (ownedByProduction || !generationNodeInputsReady(initialNode, inputGraph)) {
+      return { ok: false, message: unrunnableNodeErrorMessage(initialNode, inputGraph) }
+    }
+  }
+  return { ok: true, canvasNode, initialNode, inputGraph, sample }
 }
 
 export function canRunGenerationNode(

@@ -56,6 +56,8 @@ import { productionRunApi } from '../../production/productionRunApi'
 import { releaseUnknownSubmission } from '../../production/releaseUnknownSubmission'
 import { buildProductionRunView } from '../../production/productionRunView'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { useToastStore } from '../../../ui/toast'
 import i18n from '../../../i18n'
 
 const RESEND_LABEL = () => i18n.t('generationCommon.observability.action.releaseRegenerate.main')
@@ -64,10 +66,18 @@ const queued = (id: string) => ({ id, kind: 'text_to_image' as const, status: 'q
 let session: ProjectSessionTestHarness
 let h: ReturnType<typeof setupCanvasShots>
 let confirm: ReturnType<typeof vi.fn>
+let reconcileTaskHandler: ((job: { providerTaskId?: string }) => Promise<{ status?: string; assets?: Array<{ type?: string; url?: string }>; error?: string }>) | null = null
 
 beforeEach(async () => {
+  resetCatalogStoreForTests()
+  reconcileTaskHandler = null
   ipc.handlers.clear()
-  h = setupCanvasShots()
+  h = setupCanvasShots({
+    reconcileProviderTask: async (job) => {
+      if (reconcileTaskHandler) return reconcileTaskHandler(job)
+      return { status: 'queued' }
+    },
+  })
   vi.stubEnv('NOMI_SETTINGS_DIR', h.root)
   canvasCore.installCanvasShotRuns(h.runs)
   const win = new ipc.FakeBrowserWindow(h.senderId)
@@ -91,6 +101,8 @@ beforeEach(async () => {
   await session.open(PROJECT)
 })
 afterEach(() => {
+  resetCatalogStoreForTests()
+  reconcileTaskHandler = null
   session?.dispose()
   canvasCore.installCanvasShotRuns(null)
   vi.unstubAllGlobals()
@@ -345,4 +357,123 @@ it('原画布卡片已删除时，取消保持 submission_unknown，确认仅放
   expect(after.budget.reserved).toBe(0)
   expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: id })).toEqual([])
   expect(h.vendor.executes).toHaveLength(1)
+})
+
+it('已有任务号、核对中（reconciling）且模型不可用时：取消 0 变化，确认重发不放旧账、呈报模型不可用且不返 started，晚到查单仍可接回', async () => {
+  const id = addImageNode()
+  h.vendor.answer = async () => { throw new Error('acme create failed: socket hang up') }
+  await h.submit(id, 'run-reconciling-offline').catch(() => undefined)
+  const runId = canvasRunIdFor('run-reconciling-offline')
+  const seeded = h.repository.read(PROJECT, runId)!
+  const jobId = seeded.jobs[0]!.jobId
+
+  // 给这笔结果不明的任务补上供应商任务号，再经真 IPC 点「已找到，继续跟踪」进入 reconciling 并挂起延迟查单。
+  h.repository.execute(PROJECT, runId, {
+    commandId: 'seed-provider-task-id-for-reconcile',
+    expectedRevision: seeded.revision,
+    type: 'job.patch',
+    payload: { jobId, patch: { providerTaskId: 'task-reconciling-offline' } },
+    issuedAt: '2026-10-02T12:00:00.000Z',
+  })
+  let resolvePoll!: (value: { status: string; assets: Array<{ type: string; url: string }> }) => void
+  const pollStarted = new Promise<void>((resolve) => {
+    reconcileTaskHandler = () => {
+      resolve()
+      return new Promise((done) => { resolvePoll = done })
+    }
+  })
+  const beforeReconcile = h.repository.read(PROJECT, runId)!
+  await runtimeBridge.productionRuns.command(PROJECT, runId, {
+    commandId: globalThis.crypto.randomUUID(),
+    expectedRevision: beforeReconcile.revision,
+    type: 'job.reconcile',
+    payload: { jobId, outcome: 'found' },
+    issuedAt: new Date().toISOString(),
+  })
+  await pollStarted
+
+  const reconciling = h.repository.read(PROJECT, runId)!
+  expect(reconciling.jobs[0]).toMatchObject({ status: 'reconciling', providerTaskId: 'task-reconciling-offline' })
+  const initialLedger = h.repository.readBudgetLedger(PROJECT, runId)
+  const initialHold = Object.values(initialLedger.reservations).find((entry) => entry.jobId === jobId)
+  expect(initialHold?.status).toBe('unsettled')
+  expect(reconciling.budget.unknownInFlight).toBe(1)
+
+  // 模拟当前画布模型已断连 / 空模型目录。
+  seedModelCatalogForTests({
+    ok: true,
+    counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+    byKind: [],
+    issues: [],
+  } as Parameters<typeof seedModelCatalogForTests>[0], [
+    { kind: 'image', requiredMode: 'text_to_image', options: [] },
+  ])
+  const toastSpy = vi.spyOn(useToastStore.getState(), 'push')
+
+  // 1) 取消时 0 变化。
+  confirm.mockImplementationOnce(async () => false)
+  await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('declined')
+  expect(h.repository.read(PROJECT, runId)!.jobs[0]!.status).toBe('reconciling')
+  expect(h.repository.read(PROJECT, runId)!.budget.unknownInFlight).toBe(1)
+  expect(toastSpy).not.toHaveBeenCalled()
+  expect(Object.keys(useGenerationQueueStore.getState().batches)).toHaveLength(0)
+
+  // 2) 确认重发：活卡写放弃前先跑生成准备检查 → 保留 reconciling 与 unsettled 预占，直接呈现 modelUnavailable，返回 unavailable 而非 started。
+  confirm.mockImplementationOnce(async () => true)
+  await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('unavailable')
+  const stillOpen = h.repository.read(PROJECT, runId)!
+  expect(stillOpen.jobs[0]).toMatchObject({ status: 'reconciling', providerTaskId: 'task-reconciling-offline' })
+  expect(stillOpen.budget.unknownInFlight).toBe(1)
+  const stillHold = Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations).find((entry) => entry.jobId === jobId)
+  expect(stillHold?.status).toBe('unsettled')
+  expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: id }).map((entry) => entry.runId)).toEqual([runId])
+  expect(Object.keys(useGenerationQueueStore.getState().batches)).toHaveLength(0)
+  expect(h.vendor.executes).toHaveLength(1)
+  expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'error',
+    reason: 'generation-precheck-failed',
+    message: i18n.t('generationCommon.composer.modelUnavailable'),
+  }))
+
+  // 3) 延迟查单随后报成功：旧单仍未被放弃，照常接回并落地产物。
+  resolvePoll({ status: 'succeeded', assets: [{ type: 'image', url: `nomi-local://asset/${PROJECT}/assets/out.png` }] })
+  await vi.waitFor(() => {
+    expect(h.repository.read(PROJECT, runId)!.jobs[0]!.status).toBe('adopted')
+  })
+  expect(h.repository.read(PROJECT, runId)!.artifacts.some((artifact) => artifact.jobId === jobId && artifact.status === 'adopted' && artifact.projectRelativePath === 'assets/out.png')).toBe(true)
+  expect(h.vendor.executes).toHaveLength(1)
+})
+
+it('无任务号 submission_unknown 且模型不可用时：确认重发同样保留旧单与预占，呈现模型不可用且不返 started', async () => {
+  const id = addImageNode()
+  h.vendor.answer = async () => { throw new Error('acme create failed: socket hang up') }
+  await h.submit(id, 'run-unknown-offline').catch(() => undefined)
+  const runId = canvasRunIdFor('run-unknown-offline')
+  const jobId = h.repository.read(PROJECT, runId)!.jobs[0]!.jobId
+
+  seedModelCatalogForTests({
+    ok: true,
+    counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+    byKind: [],
+    issues: [],
+  } as Parameters<typeof seedModelCatalogForTests>[0], [
+    { kind: 'image', requiredMode: 'text_to_image', options: [] },
+  ])
+  const toastSpy = vi.spyOn(useToastStore.getState(), 'push')
+  confirm.mockImplementationOnce(async () => true)
+
+  await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('unavailable')
+
+  const after = h.repository.read(PROJECT, runId)!
+  expect(after.jobs[0]!.status).toBe('submission_unknown')
+  expect(after.budget.unknownInFlight).toBe(1)
+  const hold = Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations).find((entry) => entry.jobId === jobId)
+  expect(hold?.status).toBe('unsettled')
+  expect(Object.keys(useGenerationQueueStore.getState().batches)).toHaveLength(0)
+  expect(h.vendor.executes).toHaveLength(1)
+  expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'error',
+    reason: 'generation-precheck-failed',
+    message: i18n.t('generationCommon.composer.modelUnavailable'),
+  }))
 })
