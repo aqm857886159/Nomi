@@ -253,12 +253,13 @@ export default function TimelinePreview({
     setEditingTextId('')
   }, [editingDraft, updateTimelineTextClip])
 
-  // 没放成的那几个文件点一次名；片子再动一下就收掉。
+  // 没放成的那几个文件点一次名；片子再动一下，或者他放了一遍，就收掉。
   const [dropNote, setDropNote] = React.useState<Pick<TimelineState, 'tracks' | 'textClips'> & { text: string } | null>(null)
   const tellDrop = React.useCallback((text: string) => {
     const { tracks, textClips } = useWorkbenchStore.getState().timeline
     setDropNote({ text, tracks, textClips })
   }, [])
+  React.useEffect(() => { if (playing) setDropNote(null) }, [playing])
   const fileDrop = useFirstFilmPhotoDrop(tellDrop)
 
   const activeExportAbortRef = React.useRef<AbortController | null>(null)
@@ -466,7 +467,7 @@ export default function TimelinePreview({
       </div>
       </div>
       <FirstFilmHint room={playerRef} editing={editingTextId} tell={tellDrop} />
-      {!playing && dropNote?.text && dropNote.tracks === timeline.tracks && dropNote.textClips === timeline.textClips ? <p role="status" data-preview-drop-note className="pointer-events-none absolute bottom-14 left-1/2 z-[4] m-0 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] text-nomi-paper">{dropNote.text}</p> : null}
+      {dropNote?.text && dropNote.tracks === timeline.tracks && dropNote.textClips === timeline.textClips ? <p role="status" data-preview-drop-note className="pointer-events-none absolute bottom-14 left-1/2 z-[4] m-0 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] text-nomi-paper">{dropNote.text}</p> : null}
       <PreviewControlBar
         narrow={room.width > 0 && room.width < ROOMY_ROW}
         cornerTaken={cornerTaken}

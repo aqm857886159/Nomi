@@ -177,6 +177,7 @@ describe('换上他的照片', () => {
     expect(host.querySelector('[data-preview-blank-note]')).toBeNull()
     await act(async () => { store().setTimelinePlaying(false) })
     expect(host.querySelector('[data-preview-text]')).not.toBeNull()
+    expect(host.querySelector('[data-preview-drop-note]')).toBeNull()
 
     await press('撤销')
     expect(pictures().every((clip) => clip.type === 'video')).toBe(true)
