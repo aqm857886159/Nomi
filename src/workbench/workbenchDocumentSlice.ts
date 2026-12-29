@@ -15,6 +15,17 @@ import {
 } from './workbenchTypes'
 import { isEmptyDocument } from './creation/sameDocumentContent'
 import { storyboardDesignIssues } from './creation/storyboard/storyboardDesignSchema'
+import { deleteStoryboardRows, restoreStoryboardDeletion, type StoryboardDeletion } from './creation/storyboard/storyboardDeleteUndo'
+import {
+  dropStoryboardHistory,
+  pushStoryboardHistory,
+  rememberDeletedAnchorRefs,
+  sealStoryboardHistoryEntry,
+  unsealStripped,
+  type StoryboardHistoryEntry,
+  type StoryboardHistoryStack,
+} from './creation/storyboard/storyboardPlanHistory'
+import { stableShotId } from '../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { StoryboardAsk } from '../../electron/shared/agentCapabilities/generationInvocationContext'
 import { reconcilePlanShotDurations } from '../../electron/shared/storyboard/storyboardPlanSchema'
 import { logRendererWarn } from '../desktop/rendererLog'
@@ -84,6 +95,10 @@ function activationAfterCreate(state: WorkbenchState, initiator: StoryboardIniti
   return initiator === 'user' ? { activeDocumentId: documentId, activeStoryboardId: designId } : followAssistant(state, documentId, designId)
 }
 
+export type { StoryboardHistoryEntry, StoryboardHistoryStack }
+
+type StoryboardDeletionCanvas = Parameters<typeof restoreStoryboardDeletion>[2]
+
 /** 创作文档 + 分镜方案的状态与 action（P2/P4）。从 workbenchStore 拆出，守 R9/R12 巨壳门。 */
 export type WorkbenchDocumentSlice = {
   /** 原稿文档集合（有序，多文档侧栏真相源）。随项目持久化。 */
@@ -92,6 +107,8 @@ export type WorkbenchDocumentSlice = {
   activeDocumentId: string
   /** 每篇原稿的分镜设计（唯一领域真相源，按 documentId 索引）。随项目持久化。 */
   storyboardDesignsByDocumentId: Record<string, StoryboardDesign[]>
+  /** 每份分镜方案的统一撤销/重做栈（手工与助手改动共用，会话级不存盘）。 */
+  storyboardHistoryByDesignId: Record<string, StoryboardHistoryStack>
   activeStoryboardId: string | null
   storyboardRowFocus: { designId: string; rowId: string } | null
   setStoryboardRowFocus: (focus: { designId: string; rowId: string } | null) => void
@@ -127,7 +144,7 @@ export type WorkbenchDocumentSlice = {
    *
    * `initiator` 必填：`'user'` 新建了就看那份；`'agent'` 看左边空不空（`followAssistant`）。
    */
-  addStoryboardDesign: (input: { initiator: StoryboardInitiator; documentId?: string; source?: StoryboardPlan; identity?: { id: string; title: string } }) => StoryboardDesign | null
+  addStoryboardDesign: (input: { initiator: StoryboardInitiator; documentId?: string; source?: StoryboardPlan; identity?: { id: string; title: string }; changeId?: string }) => StoryboardDesign | null
   /** 复制只会由用户的菜单动作发起，所以复制出来的那份会被打开。 */
   duplicateStoryboardDesign: (id: string, documentId?: string) => StoryboardDesign | null
   renameStoryboardDesign: (id: string, title: string) => void
@@ -150,12 +167,20 @@ export type WorkbenchDocumentSlice = {
    * 方案按两个 id 钉死，不猜「正在看的是哪份」。原样返回 = 没有改动：不翻草稿、不存盘。
    * 返回落下后的方案；null = 没写（方案已经不在，或改完存不了）。`syncSource`：这次是照原稿改的（助手写回）。
    */
-  editStoryboardPlan: (target: { documentId: string; designId: string; syncSource?: boolean }, edit: StoryboardPlanEdit) => StoryboardDesign | null
+  editStoryboardPlan: (target: { documentId: string; designId: string; syncSource?: boolean; changeId?: string; deletion?: StoryboardDeletion; recordHistory?: boolean }, edit: StoryboardPlanEdit) => StoryboardDesign | null
   /**
    * 作者交来**一整份**（规划落库、演示与示例落地）：没有「在哪份上改」可言，才走这里。
    * 谁能调它由 `scripts/check-storyboard-owner.mjs` 按文件点名；改已有方案走 `editStoryboardPlan`。
    */
-  setStoryboardPlan: (plan: StoryboardPlan | null, documentId?: string, storyboardId?: string, syncSource?: boolean, createNew?: false | StoryboardInitiator) => StoryboardDesign | null
+  setStoryboardPlan: (plan: StoryboardPlan | null, documentId?: string, storyboardId?: string, syncSource?: boolean, createNew?: false | StoryboardInitiator, history?: { changeId?: string; recordHistory?: boolean }) => StoryboardDesign | null
+  /** 撤销当前分镜方案的最近一步（手工或助手），回到动手之前。 */
+  undoStoryboardPlan: (documentId: string, designId: string) => boolean
+  /** 重做当前分镜方案刚撤销的一步。 */
+  redoStoryboardPlan: (documentId: string, designId: string) => boolean
+  /** 离开某个文字输入格时封口当前合并中的打字步，下次再点进同一格另起一步。 */
+  sealStoryboardHistory: (designId: string) => void
+  /** 助手 `undo` 工具按 changeId 撤回分镜改动：只能撤栈顶那一步，上面压了新改动就报过期。 */
+  undoStoryboardChangeId: (changeId: string) => { ok: true } | { ok: false; code: 'undo_token_invalid' | 'undo_stale_revision' }
   /** 首次行内/批量生成把方案「落进画布」后调用：方案保留、转已落画布（卡片留痕）。按 documentId 索引；缺省回退 activeDocumentId。 */
   commitStoryboardPlan: (documentId?: string, storyboardId?: string) => void
   /** 项目载入专用：恢复整套方案映射，不标脏。 */
@@ -267,10 +292,13 @@ export const createWorkbenchDocumentSlice = (
   _store: Parameters<WorkbenchSliceCreator<WorkbenchDocumentSlice>>[2],
   projectPlan: (design: StoryboardDesign) => void,
   copyPlan: (source: StoryboardDesign) => StoryboardPlan | null,
+  readCanvas: () => StoryboardDeletionCanvas,
+  refreshAutoReferences: (plan: StoryboardPlan, designId: string) => StoryboardPlan,
 ): WorkbenchDocumentSlice => ({
   workbenchDocuments: [INITIAL_DOCUMENT],
   activeDocumentId: INITIAL_DOCUMENT.id,
   storyboardDesignsByDocumentId: {},
+  storyboardHistoryByDesignId: {},
   activeStoryboardId: null,
   storyboardRowFocus: null,
   setStoryboardRowFocus: (storyboardRowFocus) => set({ storyboardRowFocus }),
@@ -319,6 +347,7 @@ export const createWorkbenchDocumentSlice = (
       if (!target) return state
       const next = state.workbenchDocuments.filter((d) => d.id !== id)
       const nextActive = state.activeDocumentId === id ? next[0].id : state.activeDocumentId
+      const removedDesignIds = (state.storyboardDesignsByDocumentId[id] ?? []).map((design) => design.id)
       const nextDesigns = { ...state.storyboardDesignsByDocumentId }
       delete nextDesigns[id]
       const activeStoryboardId = state.activeDocumentId === id ? null : state.activeStoryboardId
@@ -326,6 +355,7 @@ export const createWorkbenchDocumentSlice = (
         workbenchDocuments: next,
         activeDocumentId: nextActive,
         storyboardDesignsByDocumentId: nextDesigns,
+        storyboardHistoryByDesignId: dropStoryboardHistory(state.storyboardHistoryByDesignId, removedDesignIds),
         activeStoryboardId,
         persistRevision: state.persistRevision + 1,
       }
@@ -372,7 +402,7 @@ export const createWorkbenchDocumentSlice = (
       }
     })
   },
-  addStoryboardDesign: ({ initiator, documentId, source, identity }) => {
+  addStoryboardDesign: ({ initiator, documentId, source, identity, changeId }) => {
     const target = resolveTargetDocumentId(documentId, get)
     if (!target) return null
     const state = get()
@@ -393,11 +423,19 @@ export const createWorkbenchDocumentSlice = (
     if (!designWritable(design, 'addStoryboardDesign')) return null
     set((current) => {
       const designs = current.storyboardDesignsByDocumentId[target] ?? []
+      const history = source && changeId
+        ? pushStoryboardHistory(current.storyboardHistoryByDesignId, design.id, {
+          before: starter?.plan ?? createEmptyStoryboardPlan(nextPlan.aspectRatio),
+          after: design.plan,
+          changeId,
+        })
+        : current.storyboardHistoryByDesignId
       return {
         storyboardDesignsByDocumentId: {
           ...current.storyboardDesignsByDocumentId,
           [target]: starter ? designs.map((item) => (item.id === starter.id ? design : item)) : [...designs, design],
         },
+        storyboardHistoryByDesignId: history,
         ...(starter && current.activeStoryboardId === starter.id ? { activeStoryboardId: design.id } : {}),
         ...activationAfterCreate(current, initiator, target, design.id),
         ...filmFollowsPlan(current, plan),
@@ -428,6 +466,7 @@ export const createWorkbenchDocumentSlice = (
             ...state.storyboardDesignsByDocumentId,
             [documentId]: designs.map((design) => (design.id === id ? renamedDesign : design)),
           },
+          storyboardHistoryByDesignId: pushStoryboardHistory(state.storyboardHistoryByDesignId, id, { before: currentDesign.plan, after: renamedDesign.plan }),
           persistRevision: state.persistRevision + 1,
         }
       }
@@ -445,6 +484,7 @@ export const createWorkbenchDocumentSlice = (
       const nextActive = deletingVisibleDesign ? nextDesigns[0]?.id ?? null : state.activeStoryboardId
       return {
         storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
+        storyboardHistoryByDesignId: dropStoryboardHistory(state.storyboardHistoryByDesignId, [id]),
         activeStoryboardId: nextActive,
         persistRevision: state.persistRevision + 1,
       }
@@ -465,7 +505,7 @@ export const createWorkbenchDocumentSlice = (
       }
     })
   },
-  editStoryboardPlan: ({ documentId, designId, syncSource = false }, edit) => {
+  editStoryboardPlan: ({ documentId, designId, syncSource = false, changeId, deletion, recordHistory = true }, edit) => {
     let landed: StoryboardDesign | null = null
     let changed = false
     set((state) => {
@@ -476,15 +516,24 @@ export const createWorkbenchDocumentSlice = (
         landed = current
         return state
       }
-      const next = withPlan(state, current, reconcilePlanShotDurations(edited), syncSource)
+      const reconciled = reconcilePlanShotDurations(edited)
+      const normalizedPlan = recordHistory && !changeId ? rememberDeletedAnchorRefs(current.plan, reconciled) : reconciled
+      const next = withPlan(state, current, normalizedPlan, syncSource)
       if (!designWritable(next, 'editStoryboardPlan')) return state
       landed = next
       changed = true
+      const entry: StoryboardHistoryEntry = {
+        before: current.plan,
+        after: next.plan,
+        ...(changeId ? { changeId } : {}),
+        ...(deletion ? { deletion } : {}),
+      }
       return {
         storyboardDesignsByDocumentId: {
           ...state.storyboardDesignsByDocumentId,
           [documentId]: state.storyboardDesignsByDocumentId[documentId]!.map((design) => (design === current ? next : design)),
         },
+        ...(recordHistory ? { storyboardHistoryByDesignId: pushStoryboardHistory(state.storyboardHistoryByDesignId, designId, entry) } : {}),
         ...filmFollowsPlan(state, next.plan, current.plan),
         persistRevision: state.persistRevision + 1,
       }
@@ -492,7 +541,7 @@ export const createWorkbenchDocumentSlice = (
     if (landed && changed) projectPlan(landed)
     return landed
   },
-  setStoryboardPlan: (incoming, documentId, storyboardId, syncSource = false, createNew: false | StoryboardInitiator = false) => {
+  setStoryboardPlan: (incoming, documentId, storyboardId, syncSource = false, createNew: false | StoryboardInitiator = false, history) => {
     // P0-6:方案是 per-project 持久化产物 → bump persistRevision 触发防抖落盘(否则用户手改的方案不保存)。
     // 写/改方案一律置草稿态(被编辑即与画布上旧节点不一致)。P4:按 documentId 索引（缺省回退激活文档）。
     const storyboardPlan = incoming && reconcilePlanShotDurations(incoming)
@@ -519,6 +568,7 @@ export const createWorkbenchDocumentSlice = (
         const nextActive = deletingVisibleDesign ? nextDesigns[0]?.id ?? null : state.activeStoryboardId
         return {
           storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
+          storyboardHistoryByDesignId: dropStoryboardHistory(state.storyboardHistoryByDesignId, [active.id]),
           activeStoryboardId: nextActive,
           persistRevision: state.persistRevision + 1,
         }
@@ -529,10 +579,19 @@ export const createWorkbenchDocumentSlice = (
       if (!designWritable(nextDesign, 'setStoryboardPlan')) return state
       appliedDesign = nextDesign
       const nextDesigns = active ? designs.map((design) => (design.id === active.id ? nextDesign : design)) : [...designs, nextDesign]
+      const recordHistory = history?.recordHistory !== false
+      const nextHistory = active && recordHistory && active.plan !== nextDesign.plan
+        ? pushStoryboardHistory(state.storyboardHistoryByDesignId, nextDesign.id, {
+          before: active.plan,
+          after: nextDesign.plan,
+          ...(history?.changeId ? { changeId: history.changeId } : {}),
+        })
+        : state.storyboardHistoryByDesignId
       // 助手写的（新建、或写进起手式）看左边空不空；没说发起人 = 他在编辑器里直接动手，新建了就看那份，改已有的不动。
       const reveal = createNew === 'agent' || (!active && state.activeDocumentId === target && state.activeStoryboardId === null)
       return {
         storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
+        storyboardHistoryByDesignId: nextHistory,
         ...filmFollowsPlan(state, storyboardPlan, active?.plan),
         ...(reveal ? activationAfterCreate(state, createNew || 'user', target, nextDesign.id) : {}),
         persistRevision: state.persistRevision + 1,
@@ -540,6 +599,103 @@ export const createWorkbenchDocumentSlice = (
     })
     if (appliedDesign) projectPlan(appliedDesign)
     return appliedDesign
+  },
+  undoStoryboardPlan: (documentId, designId) => {
+    const state = get()
+    const design = findDesign(state, designId, documentId)
+    const stack = state.storyboardHistoryByDesignId[designId]
+    if (!design || !stack?.past.length) return false
+    const entry = stack.past.at(-1)!
+    if (entry.deletion) restoreStoryboardDeletion(design.plan, entry.deletion, readCanvas())
+    let landed: StoryboardDesign | null = null
+    set((current) => {
+      const liveDesign = findDesign(current, designId, documentId)
+      const liveStack = current.storyboardHistoryByDesignId[designId]
+      if (!liveDesign || !liveStack?.past.length) return current
+      const top = unsealStripped(liveStack.past.at(-1)!)
+      const restoredPlan = refreshAutoReferences(reconcilePlanShotDurations(top.before), designId)
+      const next = withPlan(current, liveDesign, restoredPlan, false)
+      if (!designWritable(next, 'undoStoryboardPlan')) return current
+      landed = next
+      return {
+        storyboardDesignsByDocumentId: {
+          ...current.storyboardDesignsByDocumentId,
+          [documentId]: current.storyboardDesignsByDocumentId[documentId]!.map((item) => (item === liveDesign ? next : item)),
+        },
+        storyboardHistoryByDesignId: {
+          ...current.storyboardHistoryByDesignId,
+          [designId]: { past: liveStack.past.slice(0, -1), future: [...liveStack.future, top] },
+        },
+        ...filmFollowsPlan(current, next.plan, liveDesign.plan),
+        persistRevision: current.persistRevision + 1,
+      }
+    })
+    if (landed) projectPlan(landed)
+    return Boolean(landed)
+  },
+  redoStoryboardPlan: (documentId, designId) => {
+    const state = get()
+    const design = findDesign(state, designId, documentId)
+    const stack = state.storyboardHistoryByDesignId[designId]
+    if (!design || !stack?.future.length) return false
+    const entry = stack.future.at(-1)!
+    let nextDeletion = entry.deletion
+    if (entry.deletion?.canvas?.nodes.length) {
+      const removedIds = new Set([...entry.deletion.removed].map(stableShotId))
+      const removedRows = design.plan.shots.filter((shot) => removedIds.has(stableShotId(shot)))
+      if (removedRows.length) {
+        const nodeIds = entry.deletion.canvas.nodes.map((node) => node.id)
+        nextDeletion = deleteStoryboardRows(design.plan, removedRows, nodeIds, readCanvas()).undo
+      }
+    }
+    let landed: StoryboardDesign | null = null
+    set((current) => {
+      const liveDesign = findDesign(current, designId, documentId)
+      const liveStack = current.storyboardHistoryByDesignId[designId]
+      if (!liveDesign || !liveStack?.future.length) return current
+      const top = unsealStripped(liveStack.future.at(-1)!)
+      const reappliedPlan = refreshAutoReferences(reconcilePlanShotDurations(top.after), designId)
+      const next = withPlan(current, liveDesign, reappliedPlan, false)
+      if (!designWritable(next, 'redoStoryboardPlan')) return current
+      landed = next
+      const reapplied: StoryboardHistoryEntry = nextDeletion ? { ...top, deletion: nextDeletion } : top
+      return {
+        storyboardDesignsByDocumentId: {
+          ...current.storyboardDesignsByDocumentId,
+          [documentId]: current.storyboardDesignsByDocumentId[documentId]!.map((item) => (item === liveDesign ? next : item)),
+        },
+        storyboardHistoryByDesignId: {
+          ...current.storyboardHistoryByDesignId,
+          [designId]: { past: [...liveStack.past, reapplied], future: liveStack.future.slice(0, -1) },
+        },
+        ...filmFollowsPlan(current, next.plan, liveDesign.plan),
+        persistRevision: current.persistRevision + 1,
+      }
+    })
+    if (landed) projectPlan(landed)
+    return Boolean(landed)
+  },
+  sealStoryboardHistory: (designId) => {
+    if (!designId) return
+    set((state) => {
+      const next = sealStoryboardHistoryEntry(state.storyboardHistoryByDesignId, designId)
+      return next === state.storyboardHistoryByDesignId ? state : { storyboardHistoryByDesignId: next }
+    })
+  },
+  undoStoryboardChangeId: (changeId) => {
+    const state = get()
+    for (const [designId, stack] of Object.entries(state.storyboardHistoryByDesignId)) {
+      if (stack.past.at(-1)?.changeId === changeId) {
+        for (const [documentId, designs] of Object.entries(state.storyboardDesignsByDocumentId)) {
+          if (designs.some((design) => design.id === designId)) {
+            return get().undoStoryboardPlan(documentId, designId) ? { ok: true } : { ok: false, code: 'undo_stale_revision' }
+          }
+        }
+        return { ok: false, code: 'undo_token_invalid' }
+      }
+      if (stack.past.some((entry) => entry.changeId === changeId)) return { ok: false, code: 'undo_stale_revision' }
+    }
+    return { ok: false, code: 'undo_token_invalid' }
   },
   commitStoryboardPlan: (documentId, storyboardId) => {
     // v5 起没有「确认落画布」按钮:首次行内/批量生成即落画布并调用本方法。方案保留(卡片留痕)、转已落画布,bump 落盘 committed 状态。
@@ -570,6 +726,6 @@ export const createWorkbenchDocumentSlice = (
     }
     const activeDocumentId = get().activeDocumentId
     const activeStoryboardId = safeEntries[activeDocumentId]?.[0]?.id ?? null
-    set({ storyboardDesignsByDocumentId: safeEntries, activeStoryboardId })
+    set({ storyboardDesignsByDocumentId: safeEntries, storyboardHistoryByDesignId: {}, activeStoryboardId })
   },
 })

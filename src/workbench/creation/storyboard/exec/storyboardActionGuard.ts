@@ -117,7 +117,7 @@ export async function runStoryboardAction({ projectId, documentId, designId, pla
           : (await readRunProjectRecord(project.binding))?.payload.storyboardDesignsByDocumentId
         return designs?.[documentId]?.find(value => value.id === designId)?.plan
       },
-      editPlan: edit => { project.assertCurrent(); return useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId }, edit)?.plan ?? null },
+      editPlan: edit => { project.assertCurrent(); return useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId, recordHistory: false }, edit)?.plan ?? null },
     })
     const assertAuthorCurrent = actionGuard.assertAuthorCurrent
     const assertCurrent = async () => {

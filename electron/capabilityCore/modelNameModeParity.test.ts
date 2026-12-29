@@ -467,6 +467,7 @@ describe("外部生成工具表逐字节不变", () => {
     // 整稿里每一镜多了一格 variantId（档位），外部助手能照创作者说的换「Mini / Fast」。
     // 2026-12-28 (T3)：补齐外部生成工具 nomi_operation_preview / nomi_operation_execute 过短的描述（入参表逐字节不变），model-schema-baseline 与 field-descriptions-complete 同步归零。
     // 2026-12-29 (#2300)：storyboardAuthorFieldsSchema.keyframe 经 .pick() 白名单投影加入 referenceBindings（排除内部台账 autoReferenced），仍在 47174B 棘轮上限内。
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("62b4d2d56fa3a013d71c8183adbdfdc06ddb5603a9553996138eb00cd1f0e08b");
+    // 2026-12-29 (#464)：nomi_operation_plan 的 create / extend 分支增加可选 beforeShotId（插入到指定镜头前）。
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("d8067057310dd7c944e61af061db4c4a4a2453055437e372f2e355bb521a1bd8");
   });
 });

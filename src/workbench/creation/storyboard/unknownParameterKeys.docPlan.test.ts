@@ -254,6 +254,7 @@ describe('助手填的每一格：要么存住，要么当场说没改', () => {
   // shot / card = 填在镜头 / 参考卡上，那一行里跟着变的是哪几格；空 = 存不住，回话里必须说。cardValue = 参考卡上要换个值才算改。
   const EDITS: Record<ItemField, { value: unknown; cardValue?: unknown; shot: string[]; card: string[] }> = {
     title: { value: '改过的名字', shot: [], card: ['name'] },
+    kind: { value: 'scene', shot: [], card: ['kind'] },
     prompt: { value: '改过的画面', shot: ['prompt'], card: ['description'] },
     durationSec: { value: 6, shot: ['durationSec'], card: [] },
     references: { value: ['asset-that-is-gone'], shot: [], card: [] },

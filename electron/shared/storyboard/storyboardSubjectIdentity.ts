@@ -150,7 +150,7 @@ export type AppendedStoryboardSubject = Readonly<{ role: StoryboardSubjectRole; 
  * false = 主体已带 id（主进程首建时已经用 `nextStoryboardSubjectIds` 发过，草稿与方案要同一套 id），这里只核。
  */
 export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPlan, subjects: ReadonlyArray<PlanAnchor | PlanShot>,
-  options: Readonly<{ assignIds: boolean }>): { plan: TPlan; added: AppendedStoryboardSubject[] } {
+  options: Readonly<{ assignIds: boolean; beforeShotId?: string }>): { plan: TPlan; added: AppendedStoryboardSubject[] } {
   const roles = subjects.map(subject => (isAnchor(subject) ? 'anchor' as const : 'shot' as const))
   const ids = nextStoryboardSubjectIds(plan, subjects.map((subject, position) => ({
     role: roles[position],
@@ -160,8 +160,22 @@ export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPl
     ? planDefaultAspect(plan)
     : ''
   const anchors = [...plan.anchors]
-  const shots = renumberStoryboardShots(plan.shots)
+  let shots = renumberStoryboardShots(plan.shots)
+  let insertIndex: number | undefined
+  if (options.beforeShotId) {
+    const at = shots.findIndex(shot => stableShotId(shot) === options.beforeShotId)
+    if (at < 0) {
+      const anchorHoldsShotNumber = plan.anchors.some(anchor => anchor.id === options.beforeShotId)
+      throw new StoryboardSubjectNotFoundError(
+        options.beforeShotId,
+        shots.map(value => ({ id: stableShotId(value), row: value.index })),
+        anchorHoldsShotNumber,
+      )
+    }
+    insertIndex = at
+  }
   const added: AppendedStoryboardSubject[] = []
+  const newShots: PlanShot[] = []
   subjects.forEach((subject, position) => {
     const id = ids[position]
     if (isAnchor(subject)) {
@@ -169,10 +183,20 @@ export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPl
       added.push({ role: 'anchor', id, title: subject.name })
       return
     }
+    if (insertIndex !== undefined) {
+      const row = insertIndex + newShots.length + 1
+      newShots.push({ ...subject, shotId: id, index: row })
+      added.push({ role: 'shot', id, row })
+      return
+    }
     const row = shots.length + 1
     shots.push({ ...subject, shotId: id, index: row })
     added.push({ role: 'shot', id, row })
   })
+  if (insertIndex !== undefined && newShots.length) {
+    shots.splice(insertIndex, 0, ...newShots)
+    shots = renumberStoryboardShots(shots)
+  }
   return { plan: { ...plan, ...(inheritedAspect ? { aspectRatio: inheritedAspect } : {}), anchors, shots }, added }
 }
 
