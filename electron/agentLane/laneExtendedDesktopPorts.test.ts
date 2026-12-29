@@ -640,10 +640,14 @@ describe('generate × 3D-BOX 预演闸', () => {
   it('preview ready but the draft does not carry it → no card, the model is told exactly which asset to add with update_shots', async () => {
     const { outcome, generation } = await run(async () => [{ nodeId: 'node-v1', shotId: 'shot-1', reason: 'not_referenced' as const, previewAssetId: 'asset-preview-1' }])
     expect(generation.tryExecute).not.toHaveBeenCalled()
+    expect(outcome.ok).toBe(false)
     expect(outcome.failure?.code).toBe('director_preview_pending')
-    expect(outcome.failure?.message).toContain('shot shot-1 needs preview asset asset-preview-1')
-    expect(outcome.failure?.message).toContain('update_shots')
-    expect(outcome.failure?.message).toContain('nothing was spent')
+    const [explanation, toolArgs = ''] = (outcome.failure?.message ?? '').split(' Tool arguments (internal, not shown in UI): ')
+    expect(explanation).toContain('shot shot-1 needs preview video in references')
+    expect(explanation).not.toContain('asset-preview-1')
+    expect(explanation).toContain('update_shots')
+    expect(explanation).toContain('nothing was spent')
+    expect(toolArgs).toContain('shotId=shot-1, previewAssetId=asset-preview-1')
   })
 
   it('the draft cannot be read → fail closed, no card', async () => {
@@ -696,6 +700,59 @@ describe('generate × 3D-BOX 预演闸', () => {
       expect(tooLongMsg).not.toContain(UI_ACTION_LABELS.directorPreviewRetry['zh-CN'])
       expect(tooLongMsg).not.toContain(UI_ACTION_LABELS.directorPreviewRetry.en)
       expect(leaksInternals(tooLongMsg)).toBe(false)
+
+      // P1a: readable shotId + UUID previewAssetId — explanation must never leak asset UUID; tool arguments carry both.
+      const previewUuid = '3fa85f64-5717-4562-b3fc-2c963f66afa6'
+      const unref = await run(async () => [{ nodeId: 'node-v1', shotId: 'shot-1', reason: 'not_referenced' as const, previewAssetId: previewUuid }])
+      expect(unref.generation.tryExecute).not.toHaveBeenCalled()
+      const [unrefProse, unrefArgs = ''] = (unref.outcome.failure?.message ?? '').split(' Tool arguments (internal, not shown in UI): ')
+      expect(unrefProse).toContain('nothing was spent')
+      expect(unrefProse).not.toContain(previewUuid)
+      expect(leaksInternals(unrefProse)).toBe(false)
+      expect(unrefArgs).toContain(`shotId=shot-1, previewAssetId=${previewUuid}`)
+
+      // P1b (1): internal shotId on a single mismatched shot (e.g. 8th shot) must NOT fabricate "#1".
+      const mismatch = await run(async () => [{ nodeId: 'node-4f2a9c1e-8', shotId: 'shot-4f2a9c1e', reason: 'duration_mismatch' as const, previewSeconds: 6, shotSeconds: 8 }])
+      expect(mismatch.generation.tryExecute).not.toHaveBeenCalled()
+      const [mismatchProse, mismatchArgs = ''] = (mismatch.outcome.failure?.message ?? '').split(' Tool arguments (internal, not shown in UI): ')
+      expect(mismatchProse).toContain('nothing was spent')
+      expect(mismatchProse).toContain('6s')
+      expect(mismatchProse).toContain('8s')
+      expect(mismatchProse).not.toContain('#1')
+      expect(mismatchProse).not.toContain('shot-4f2a9c1e')
+      expect(leaksInternals(mismatchProse)).toBe(false)
+      expect(mismatchArgs).toContain('shotId=shot-4f2a9c1e')
+
+      // P1b (2): single-shot draft omitting shotId must preserve nodeId identity (never emit shotId=node-...).
+      const singleMismatch = await run(async () => [{ nodeId: 'node-4f2a9c1e-1', reason: 'duration_mismatch' as const, previewSeconds: 6, shotSeconds: 8 }])
+      expect(singleMismatch.generation.tryExecute).not.toHaveBeenCalled()
+      const [singleProse, singleArgs = ''] = (singleMismatch.outcome.failure?.message ?? '').split(' Tool arguments (internal, not shown in UI): ')
+      expect(singleProse).toContain('nothing was spent')
+      expect(singleProse).not.toContain('#1')
+      expect(leaksInternals(singleProse)).toBe(false)
+      expect(singleArgs).toContain('nodeId=node-4f2a9c1e-1')
+      expect(singleArgs).not.toContain('shotId=node-4f2a9c1e-1')
+
+      const singleUnref = await run(async () => [{ nodeId: 'node-4f2a9c1e-1', reason: 'not_referenced' as const, previewAssetId: previewUuid }])
+      expect(singleUnref.generation.tryExecute).not.toHaveBeenCalled()
+      const [singleUnrefProse, singleUnrefArgs = ''] = (singleUnref.outcome.failure?.message ?? '').split(' Tool arguments (internal, not shown in UI): ')
+      expect(singleUnrefProse).toContain('nothing was spent')
+      expect(singleUnrefProse).not.toContain(previewUuid)
+      expect(leaksInternals(singleUnrefProse)).toBe(false)
+      expect(singleUnrefArgs).toContain(`nodeId=node-4f2a9c1e-1, previewAssetId=${previewUuid}`)
+      expect(singleUnrefArgs).not.toContain('shotId=node-4f2a9c1e-1')
+
+      // Mixed failed: separate too_long (shorten only, no retry button) from ordinary failed (retry button).
+      const mixed = await run(async () => [
+        { nodeId: 'node-a', shotId: 'shot-1', reason: 'failed' as const, failure: 'too_long' as const },
+        { nodeId: 'node-b', shotId: 'shot-2', reason: 'failed' as const },
+      ])
+      expect(mixed.generation.tryExecute).not.toHaveBeenCalled()
+      const mixedMsg = mixed.outcome.failure?.message ?? ''
+      expect(mixedMsg).toContain('nothing was spent')
+      expect(mixedMsg).toContain('Shorten shot-1 to <=10s with stage_camera/stage_cast (no retry button)')
+      expect(mixedMsg).toContain(`for shot-2, ask the user to click "${UI_ACTION_LABELS.directorPreviewRetry[locale]}"`)
+      expect(leaksInternals(mixedMsg)).toBe(false)
     } finally {
       setDesktopLocale(prev)
     }
