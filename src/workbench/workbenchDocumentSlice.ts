@@ -95,7 +95,7 @@ function activationAfterCreate(state: WorkbenchState, initiator: StoryboardIniti
   return initiator === 'user' ? { activeDocumentId: documentId, activeStoryboardId: designId } : followAssistant(state, documentId, designId)
 }
 
-export type { StoryboardHistoryEntry, StoryboardHistoryStack }
+export type { StoryboardHistoryStack }
 
 type StoryboardDeletionCanvas = Parameters<typeof restoreStoryboardDeletion>[2]
 
