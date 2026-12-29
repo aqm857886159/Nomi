@@ -1,6 +1,7 @@
 // 扫描生成出来的官网 HTML（marketing/**/*.html）的小工具：列文件、取 <head> 里的标签、取站内引用。
 // 生成的 HTML 是我们自己输出的（属性一律双引号、文字已转义），所以小正则就够，不引入 DOM 解析库。
 // 页面生成器的「多余页面清理」与全部 check-site-* 门岗共用这一份，不各写一遍怎么读 HTML。
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +16,18 @@ export function rootFromArgs(argv = process.argv) {
 
 // 试玩内嵌入口由活演示门岗查验，不是内容页。公开的 try.html 和 en/try.html 仍照常收录。
 export const TRY_FRAME_ENTRY = 'try-frame/index.html'
+
+// 字节表生成早于 Vite。两者按同一份原片定名，不能从上次构建目录猜这次的文件。
+export function tryFrameFilms(root = repoRoot) {
+  const dir = path.join(root, 'src/workbench/ai/v4/assets')
+  return fs.readdirSync(dir).filter(name => /^first-[a-z0-9-]+\.mp4$/.test(name)).map(name => {
+    const source = path.join(dir, name)
+    const bytes = fs.readFileSync(source)
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+    const asset = 'assets/' + path.parse(name).name + '-' + hash + '.mp4'
+    return { source, asset, pathname: '/' + path.posix.join(path.posix.dirname(TRY_FRAME_ENTRY), asset), size: bytes.length }
+  })
+}
 
 /** marketing/ 下全部内容页 HTML，路径相对根、统一斜杠、排好序。 */
 export function listHtmlFiles(root = repoRoot) {

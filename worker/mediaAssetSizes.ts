@@ -25,4 +25,7 @@ export const MEDIA_ASSET_SIZES: Readonly<Record<string, number>> = {
   "/docs-media/en/workflow-steps.webm": 70764,
   "/docs-media/zh-CN/mcp-open-card.webm": 38161,
   "/docs-media/zh-CN/workflow-steps.webm": 62170,
+  "/try-frame/assets/first-ad-85a5c369de0442a7.mp4": 64987,
+  "/try-frame/assets/first-drama-28fb0faa694aaae3.mp4": 245618,
+  "/try-frame/assets/first-toon-d1985c6917fcfbc7.mp4": 174545,
 };

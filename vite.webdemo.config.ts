@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import tailwindcss from 'tailwindcss'
+import { tryFrameFilms } from './scripts/marketing/html-scan.mjs'
 import { CALCULATOR_CATALOG, CALCULATOR_CHECKED } from './scripts/marketing/prices.mjs'
 import { assertBrowserChunk, forbiddenModule } from './src/webDemo/bundlePolicy'
 
@@ -27,6 +28,7 @@ function browserOnly(): Plugin {
 export default defineConfig(async () => {
   const react = (await import('@vitejs/plugin-react')).default
   const { videos, images } = CALCULATOR_CATALOG
+  const films = tryFrameFilms(__dirname)
   return {
     root: resolve(__dirname, 'src/webDemo'),
     publicDir: false,
@@ -44,6 +46,10 @@ export default defineConfig(async () => {
       rollupOptions: {
         output: {
           onlyExplicitManualChunks: true,
+          assetFileNames({ originalFileNames }) {
+            const film = films.find(({ source }) => originalFileNames.some(file => resolve(__dirname, 'src/webDemo', file) === source))
+            return film?.asset ?? 'assets/[name]-[hash].[ext]'
+          },
           manualChunks(id: string) {
             if (id.includes('/node_modules/three/')) return 'three'
           },

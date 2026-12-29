@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tryFrameFilms } from "../../scripts/marketing/html-scan.mjs";
 import worker, { type WorkerEnv } from "../../worker";
 import { parseByteRange } from "../../worker/byteRange";
 
@@ -230,6 +231,7 @@ describe("site worker byte ranges (Safari/iOS media playback & <1ms CPU budget)"
     for (const [url, totalSize, contentType] of [
       [FILM, REAL_FILM_BYTES, "video/mp4"],
       [WEBM, REAL_WEBM_BYTES, "video/webm"],
+      ...tryFrameFilms().map(({ pathname, size }) => ["https://nomiaqm.com" + pathname, size, "video/mp4"] as const),
     ] as const) {
       let fetches = 0;
       let chunksPulled = 0;

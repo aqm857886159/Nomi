@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { isFile, metaContent, tagAttributes } from './html-scan.mjs'
+import { isFile, metaContent, tagAttributes, TRY_FRAME_ENTRY, tryFrameFilms } from './html-scan.mjs'
 import { loadSiteData } from './library/data.mjs'
 import { sitePages } from './pages.mjs'
 import { fileCandidatesForPath, routeFromOutputPath } from './routes.mjs'
@@ -75,6 +75,7 @@ function customHeaders(rules, pathname) {
 }
 
 const paths = servedPaths()
+const films = tryFrameFilms()
 const mediaPaths = paths.filter((pathname) => MEDIA_EXTENSIONS.has(path.extname(pathname).toLowerCase())).sort()
 const headerRules = parseHeaderRules(readFileSync(path.join(root, 'marketing/_headers'), 'utf8'))
 
@@ -125,7 +126,7 @@ describe('marketing site serving contract', () => {
     expect(customHeaders(headerRules, '/assets/promo-0.22/cover-zh-light.jpg').get('cache-control'))
       .toEqual(['public, max-age=31536000, immutable'])
 
-    for (const mediaPath of mediaPaths) {
+    for (const mediaPath of new Set([...mediaPaths, ...films.map(({ pathname }) => pathname)])) {
       const cc = customHeaders(headerRules, mediaPath).get('cache-control') ?? []
       expect(cc, `${mediaPath} needs a single cacheable Cache-Control header for caches.default`).toHaveLength(1)
       expect(cc[0], mediaPath).toMatch(/\bmax-age=[1-9]\d*/)
@@ -139,6 +140,12 @@ describe('marketing site serving contract', () => {
     const actualSizes = Object.fromEntries(
       fixedMedia.map((pathname) => [pathname, statSync(path.join(siteDir, pathname.slice(1))).size]),
     )
+    // A clean checkout has no Vite output. After build the actual assets must match exactly.
+    for (const { source, pathname } of films) {
+      const size = statSync(source).size
+      if (paths.includes('/' + TRY_FRAME_ENTRY)) expect(actualSizes[pathname], pathname).toBe(size)
+      else actualSizes[pathname] = size
+    }
     expect(Object.keys(actualSizes).length).toBeGreaterThan(0)
     expect(MEDIA_ASSET_SIZES).toEqual(actualSizes)
   })
