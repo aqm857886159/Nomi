@@ -119,7 +119,18 @@ async function startIntakeServer() {
   const rawEvents = []
   const rawFeedback = []
   let feedbackSeq = 0
+  const dictionaries = { requests: 0, unexpected: 0 }
   const server = http.createServer((req, res) => {
+    // 词典不参与遥测。只认不带授权和正文的单文件请求，不给假成功、不转发。
+    if (req.url?.startsWith('/t2-hunspell/')) {
+      const expected = req.method === 'GET' && /^\/t2-hunspell\/[a-z0-9_-]+\.bdic$/i.test(req.url)
+        && !req.headers.authorization && !req.headers.cookie && !req.headers['transfer-encoding']
+        && Number(req.headers['content-length'] ?? 0) === 0
+      if (expected) dictionaries.requests += 1
+      else dictionaries.unexpected += 1
+      res.writeHead(404, { 'cache-control': 'no-store' }).end()
+      return
+    }
     const chunks = []
     req.on('data', (chunk) => chunks.push(chunk))
     req.on('end', () => {
@@ -144,6 +155,7 @@ async function startIntakeServer() {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     port: server.address().port,
+    dictionaries,
     rawEvents,
     rawFeedback,
     parsedEvents: () => rawEvents.flatMap((body) => JSON.parse(body).events ?? []),
@@ -899,14 +911,9 @@ async function runLocalePass(locale, scheme) {
     intake.close()
     await egress?.close()
   }
+  console.log('[T2 local dictionary requests]', tag, intake.dictionaries.requests)
+  if (intake.dictionaries.unexpected) passFailures.push('Unexpected request to the local T2 dictionary fixture')
   const records = egress.read()
-  const trace = path.join(evidenceDir, `${tag}-network.jsonl.spellcheck.jsonl`)
-  if (fs.existsSync(trace)) {
-    const events = fs.readFileSync(trace, 'utf8').trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
-    console.log('[dictionary-trace]', tag, JSON.stringify(events))
-  } else {
-    console.warn('[dictionary-trace]', tag, 'missing')
-  }
   if (!records.length || records.some((entry) => entry.kind !== 'guard-loaded')) {
     passFailures.push(`[${tag}] 网络账本缺失、异常或有非回环请求，检查本轮网络记录`)
   }

@@ -1,8 +1,6 @@
 name: Nightly Walkthroughs
 
 on:
-  schedule:
-    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       walks:
@@ -16,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   # 点名跑各算各的组，不排在整晚的夜跑后面。
@@ -31,7 +28,7 @@ env:
 jobs:
   walks:
     name: Walk batch ${{ matrix.batch }}
-    if: ${{ !inputs.perf }}
+    if: ${{ inputs.walks && !inputs.perf }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -50,6 +47,27 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Check the two fixtures on the frozen application tree
+        env:
+          EXPECTED_WALKS: oloop-t2-induced-failures.walk.mjs agent-lane-delete-boundaries.walk.mjs
+          SELECTED_WALKS: ${{ inputs.walks }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/test/observe-dictionary-on-offline-start
+          test "$SELECTED_WALKS" = "$EXPECTED_WALKS"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          candidate=771a11260f0676033446ad24567ec3a35c38f195
+          git switch --detach "$candidate"
+          test -z "$(git status --porcelain)"
+          fixtures=(tests/ux/_laneDeleteBoundary.mjs tests/ux/_oloopT2Offline.cjs tests/ux/oloop-t2-induced-failures.walk.mjs)
+          git restore --worktree --source="$GITHUB_SHA" -- "${fixtures[@]}"
+          diff -u <(printf '%s\n' "${fixtures[@]}" | LC_ALL=C sort) <(git diff --name-only HEAD | LC_ALL=C sort)
+          git diff --check
+          git diff --stat
+          printf 'app=%s fixtures=%s\n' "$(git rev-parse HEAD)" "$GITHUB_SHA" | tee "$RUNNER_TEMP/target-sources.txt"
+          echo "EVIDENCE_DIR=$RUNNER_TEMP/target-frames" >> "$GITHUB_ENV"
+          echo "NOMI_WALK_OUT=$RUNNER_TEMP/target-frames" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-env
         with:
           cache: pnpm
@@ -129,6 +147,18 @@ jobs:
           BATCH: ${{ matrix.batch }}
           BATCH_RESULT: ${{ job.status }}
         run: node scripts/nightly-walk-summary.mjs --finish nightly-walks "$BATCH"
+      - name: Preserve the two isolated diagnostic records
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: target-frames-${{ matrix.batch }}
+          path: |
+            ${{ runner.temp }}/target-sources.txt
+            ${{ runner.temp }}/target-frames/*.png
+            ${{ runner.temp }}/target-frames/*-network.jsonl
+            ${{ runner.temp }}/target-frames/summary.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload nightly batch evidence
         if: always()
         uses: actions/upload-artifact@v7
