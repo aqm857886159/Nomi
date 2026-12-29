@@ -13,6 +13,7 @@
 // 时间与大小预算（2026-09-28）：以前是一个 60 秒墙钟，慢线路上的大视频注定超时、每次重来都一样；
 // 现在是「空闲时限 + 随声明大小放宽的总上限」，数字只在 `shared/assets/providerMediaRetrievalBudget.ts`
 // 一处（依据写在那里）——渲染层算「正在存到你电脑上」最长能停多久，读的是同一份。
+import { BoundedCache } from "../shared/boundedCache";
 import type { HardenedFetchDependencies, HardenedFetchDiagnostics, HardenedFetchResult } from "../hardenedFetch";
 import { hardenedFetch, hardenedFetchDiagnostics } from "../hardenedFetch";
 import { logInfo } from "../logging/logger";
@@ -203,17 +204,11 @@ async function probeOnce(url: string, options: ProviderLinkProbeOptions, depende
 }
 
 type Memo = { verdict: ProviderLinkVerdict; expiresAt: number };
-const memo = new Map<string, Memo>();
+const memo = new BoundedCache<string, Memo>({ maxEntries: REFERENCE_LINK_MEMO_LIMIT, order: "write" });
 const inflight = new Map<string, Promise<ProviderLinkVerdict>>();
 
 function remember(url: string, verdict: ProviderLinkVerdict, now: number): void {
-  memo.delete(url);
   memo.set(url, { verdict, expiresAt: verdict === "dead" ? Number.POSITIVE_INFINITY : now + REFERENCE_LINK_ALIVE_MEMO_MS });
-  while (memo.size > REFERENCE_LINK_MEMO_LIMIT) {
-    const oldest = memo.keys().next().value;
-    if (oldest === undefined) break;
-    memo.delete(oldest);
-  }
 }
 
 /** 测试用：清空记忆与在途表。 @internal 只给测试用 */

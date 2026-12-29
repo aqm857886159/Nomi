@@ -26,6 +26,7 @@ describe('landing area read by the store is measured now, not when the canvas la
       clearTimeout: globalThis.clearTimeout.bind(globalThis),
     }))
     let stage: Box = { left: 0, top: 0, width: 1280, height: 800 }
+    let liveViewport = { x: 0, y: 0, zoom: 1 }
     const dock = overlay({ left: 0, top: 744, width: 1280, height: 56 })
     const floats: ReturnType<typeof overlay>[] = []
     const scope = {
@@ -47,7 +48,7 @@ describe('landing area read by the store is measured now, not when the canvas la
         activeCategoryId: 'shots',
         animateViewportTo: vi.fn(),
         cancelViewportAnimation: vi.fn(),
-        flow: { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn() } as never,
+        flow: { getViewport: () => liveViewport, setViewport: vi.fn() } as never,
         hostRef: { current: host },
         nodes: [],
         allNodes: [],
@@ -69,9 +70,12 @@ describe('landing area read by the store is measured now, not when the canvas la
       floats[0] = overlay({ left: 0, top: 0, width: 400, height: 800 })
       expect(visibleCanvasRect('shots'), '浮窗拖到左边：落点区跟着换到右边').toEqual({ x: 400, y: 0, width: 880, height: 744 })
 
+      liveViewport = { x: -300, y: -150, zoom: 0.5 }
+      expect(visibleCanvasRect('shots'), '平移缩放尚未落盘到 store：立刻按 React Flow 实时视口算空地').toEqual({ x: 1400, y: 300, width: 1760, height: 1488 })
+
       stage = { left: 0, top: 0, width: 0, height: 0 }
       floats.length = 0
-      expect(visibleCanvasRect('shots'), '画布藏起来：仍按用户回来会看到的那一块').toEqual({ x: 400, y: 0, width: 880, height: 744 })
+      expect(visibleCanvasRect('shots'), '画布藏起来：退回记住的视口与最后在屏空地').toEqual({ x: 400, y: 0, width: 880, height: 744 })
     } finally {
       renderer.close()
     }
