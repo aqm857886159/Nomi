@@ -9,18 +9,24 @@
 // 两个反面都会红：什么都不做（再开之后只会说「拆解中断了」）过不了 ②；从头再拆一遍过不了 ①。
 // 只有远端供应商是本机回环夹具（零额度）；关软件是真的结束进程，再开是同一个项目文件夹。
 
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, waitForVisualQuiescence } from './_assert.mjs'
-import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, lookAtTable, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
+import { ASK, FILM_SHOTS, assertWalkLocale, canvasNodes, customerFiles, dropCustomerFiles, lookAtTable, readCanvasReceipt, readFilmFrames, walkLocale } from './_remakeFilm.mjs'
 import { canvasFitView } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CANVAS_PANEL, createRuntimeWalk, openCanvas, sendCanvas } from './agent-runtime-walk-support.mjs'
 import { scriptTurn, standingBackgroundResponders } from './full-walk/brain.mjs'
+import { uiText } from './full-walk/invariants.mjs'
+
+const { desktopTranslations } = tsxRequire('../../electron/desktopStrings.ts', import.meta.url)
+const locale = walkLocale()
+const CONTINUE = locale === 'en' ? 'continue' : '接着来'
 
 /** 关软件之前读回来几镜；同时在路上的最多几镜（electron/video/deconstructVideo.ts 的 DECONSTRUCT_CONCURRENCY）。 */
 const READ_BEFORE_CLOSING = 3
 const ON_THE_WAY = 4
 
-const walk = await createRuntimeWalk('remake-resume', { generationProvider: 'apimart', trustFixtureOrigin: true })
+const walk = await createRuntimeWalk('remake-resume', { generationProvider: 'apimart', trustFixtureOrigin: true, locale })
 standingBackgroundResponders(walk.fixture)
 let letGo
 const closing = new Promise((resolve) => { letGo = resolve })
@@ -30,6 +36,7 @@ const tableOf = async (win, projectId) => (await canvasNodes(win, projectId)).fi
 let failure
 try {
   let { win } = await walk.start({ first: true })
+  await assertWalkLocale(win, locale)
   const { projectId, name } = await walk.newProject()
   await openCanvas(win)
   await dropCustomerFiles(win, projectId, customerFiles())
@@ -60,10 +67,11 @@ try {
   letGo()
 
   ;({ win } = await walk.start())
+  await assertWalkLocale(win, locale)
   const card = win.locator('[data-project-card="true"]').filter({ hasText: name })
   await expect(card).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await card.hover()
-  await clickOrFail(card.getByRole('button', { name: /继续创作/ }), '再打开那个项目')
+  await clickOrFail(card.getByRole('button', { name: uiText(locale, 'library.continueCreating') }), '再打开那个项目')
   await win.waitForFunction((id) => location.href.includes(`projectId=${encodeURIComponent(id)}`), projectId)
   await openCanvas(win)
   await waitForVisualQuiescence(win)
@@ -74,17 +82,18 @@ try {
   // 是他自己关的软件，不是坏了：写明停在哪、怎么接着走，不写「失败」。
   const panel = win.locator(CANVAS_PANEL)
   // 要眼睛看得见：收起来的那几行里写着不算（2026-12-27：过程改成一直收着，这句话就藏进去了，走查还是绿的）。
-  await expect(panel.getByText(`从第 ${nextShot} 镜续上`).first(), '不用点开就说得出会从第几镜续上').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  expect(await panel.innerText(), '没有一处写「失败」「没做成」「没成」').not.toMatch(/失败|没做成|没成/)
+  const stoppedLine = desktopTranslations[locale]['agent.takeApartStoppedAt'].replace('{{shot}}', String(nextShot))
+  await expect(panel.getByText(stoppedLine).first(), '不用点开就说得出会从第几镜续上').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  expect(await panel.innerText(), '没有一处写「失败」「没做成」「没成」').not.toMatch(locale === 'en' ? /\bfailed\b|didn't finish/i : /失败|没做成|没成/)
 
   let receipt
-  const again = scriptTurn(walk.fixture, { label: 'again', marker: '接着来', steps: [
+  const again = scriptTurn(walk.fixture, { label: 'again', marker: CONTINUE, steps: [
     { name: 'look_at_canvas', args: {} },
     { name: 'take_apart_video', args: ({ previous }) => ({ nodeId: readCanvasReceipt(previous).tableNodeId }) },
     { name: 'look_at_canvas', args: {} },
     { text: ({ previous }) => { receipt = readCanvasReceipt(previous); return '八镜都读完了，接着写剧本。' } },
   ] })
-  await sendCanvas(win, '接着来')
+  await sendCanvas(win, CONTINUE)
   await again.done
 
   expect(reads.hits - READ_BEFORE_CLOSING - ON_THE_WAY, '① 只读还没读回来的五镜').toBe(FILM_SHOTS - READ_BEFORE_CLOSING)

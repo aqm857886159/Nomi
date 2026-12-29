@@ -489,7 +489,7 @@ export async function approvePendingIntervention(win, panel) {
  *   `officialAddress: true` = 供应商地址不走那个 loopback 口子，和用户机器上一样就是官方那个地址，只在出网那一层改道到本机夹具。
  *   要看公开价的走查才开：地址不是官方的，价目主人就不认公开价，钮上什么都不印。
  */
-export async function createRuntimeWalk(name, { generationProvider = 'loopback', videoResultPath, env: extraEnv = {}, profileDir, mainRequire, seedApimartKey, trustFixtureOrigin = false, officialAddress = false, contextWindow } = {}) {
+export async function createRuntimeWalk(name, { generationProvider = 'loopback', videoResultPath, env: extraEnv = {}, profileDir, mainRequire, seedApimartKey, trustFixtureOrigin = false, officialAddress = false, contextWindow, locale = 'zh-CN' } = {}) {
   const args = process.argv.slice(2)
   if (args.length && (args.length !== 2 || args[0] !== '--packaged' || !path.isAbsolute(args[1]))) {
     throw new Error('Usage: node <walk.mjs> [--packaged /absolute/Nomi.app/Contents/MacOS/Nomi]')
@@ -547,7 +547,7 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
       mainRequire: testNetworkMainRequire,
       ...(name === 'golden-path' ? {
         initialLocalStorage: {
-          'nomi:locale:v1': 'zh-CN',
+          'nomi:locale:v1': locale,
           'nomi.assistantModel': JSON.stringify({ vendorKey: FIXTURE_VENDOR, modelKey: FIXTURE_TEXT_MODEL }),
         },
       } : {}),
@@ -587,13 +587,13 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
     launches.push(info)
     if (first) {
       // Onboarding/locale preferences only. No project, tool, task or result is seeded.
-      await win.evaluate(() => {
-        localStorage.setItem('nomi:locale:v1', 'zh-CN')
+      await win.evaluate((selectedLocale) => {
+        localStorage.setItem('nomi:locale:v1', selectedLocale)
         localStorage.setItem('nomi-color-scheme', 'light')
         for (const key of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) {
           localStorage.setItem(key, 'seen')
         }
-      })
+      }, locale)
       await win.reload({ waitUntil: 'domcontentloaded' })
     }
     expect(win.url().startsWith('file:')).toBe(true)

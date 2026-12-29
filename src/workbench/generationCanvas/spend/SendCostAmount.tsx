@@ -10,6 +10,10 @@ export function SendCostAmount({ text }: { text: string; unit: SendCostAmountUni
   return <>{text}</>
 }
 
+export function sendCostTotalsText(parts: readonly SendCostPrinted[]): string {
+  return parts.map((part) => part.text).join(PRICE_TOTALS_JOINER)
+}
+
 export function SendCostTotalsAmount({ parts }: { parts: readonly SendCostPrinted[] }): JSX.Element {
-  return <>{parts.map((part) => part.text).join(PRICE_TOTALS_JOINER)}</>
+  return <>{sendCostTotalsText(parts)}</>
 }

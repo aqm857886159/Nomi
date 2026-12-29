@@ -5,7 +5,7 @@ import type { DeconstructionShotTableDocument } from '../../../../../electron/sh
 import type { VendorPriceRequest } from '../../../../../electron/shared/contracts/vendorPricePreview'
 import { WorkbenchButton } from '../../../../design/actions'
 import { cn } from '../../../../utils/cn'
-import { SendCostTotalsAmount } from '../../spend/SendCostAmount'
+import { SendCostTotalsAmount, sendCostTotalsText } from '../../spend/SendCostAmount'
 import type { SendCostPrinted } from '../../spend/sendCostFormat'
 import { useFilmCost } from '../../spend/useFilmCost'
 import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodeScrollRegionClassName'
@@ -75,7 +75,7 @@ function FilmCostLine({ remade, source, shots }: { remade: readonly RemadeShot[]
   if (cost && !cost.total.length && !speaks) return null
   return <div data-testid="remade-cost" className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3.5 gap-y-0.5 border-t border-nomi-line px-3 py-1.5 text-caption leading-5 tabular-nums text-nomi-ink-60">
     {cost && cost.total.length > 0 && <strong className="mr-auto inline-flex items-center gap-1 text-body-sm font-semibold leading-5 text-nomi-ink [@container_(max-width:699px)]:basis-full">
-      {t(done ? (cost.atLeast ? 'shotTable.remade.spentAtLeast' : 'shotTable.remade.spent') : (cost.atLeast ? 'shotTable.remade.wholeAtLeast' : 'shotTable.remade.whole'))}<SendCostTotalsAmount parts={cost.total} />
+      {t(done ? (cost.atLeast ? 'shotTable.remade.spentAtLeast' : 'shotTable.remade.spent') : (cost.atLeast ? 'shotTable.remade.wholeAtLeast' : 'shotTable.remade.whole'), { price: sendCostTotalsText(cost.total) })}
     </strong>}
     {cost && <>
       {priced(t('shotTable.remade.costReading'), cost.reading)}

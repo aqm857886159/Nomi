@@ -6,8 +6,20 @@ import path from 'node:path'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { DEFAULT_TIMEOUT_MS, expect, waitForVisualQuiescence } from './_assert.mjs'
 import { deriveFastCutClip } from './_deconstructRealSteps.mjs'
+import { canvasFitView, newProjectEntry } from './_shell.mjs'
 import { readProject } from './agent-runtime-walk-support.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
+import { uiText } from './full-walk/invariants.mjs'
+
+export const walkLocale = () => (process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh-CN')
+
+/** 核对界面真的切到了指定语言（`document.documentElement.lang` 和可见按钮文案一起对，不对当场红）。 */
+export async function assertWalkLocale(win, locale) {
+  await expect.poll(() => win.evaluate(() => document.documentElement.lang), {
+    message: `界面 lang 应为 ${locale}`, timeout: DEFAULT_TIMEOUT_MS,
+  }).toBe(locale)
+  await expect(newProjectEntry(win), `项目库可见按钮应为 ${locale} 文案`).toContainText(uiText(locale, 'appShell.library.newProject'), { timeout: DEFAULT_TIMEOUT_MS })
+}
 
 /** 那条快剪片切出来就是 8 镜：≤ 30 次读图，按 12-16 定的规矩短片直接拆、不弹报价。 */
 export const FILM_SHOTS = 8
@@ -37,19 +49,19 @@ export function filmSeconds(file) {
   return Number(h) * 3600 + Number(m) * 60 + Number(s)
 }
 
-/** 从访达拖一个文件到画布上的某一点（和真拖放走同一个 drop 事件）。 */
-async function dropFile(win, file, point) {
+/** 从访达拖一个或多个文件到画布上的某一点（和真拖放走同一个 drop 事件）。 */
+async function dropFiles(win, files, point) {
   await win.evaluate(() => {
-    const input = Object.assign(document.createElement('input'), { type: 'file' })
+    const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true })
     input.dataset.remakeDrop = '1'
     input.style.display = 'none'
     document.body.appendChild(input)
   })
-  await win.locator('input[data-remake-drop="1"]').setInputFiles(file)
+  await win.locator('input[data-remake-drop="1"]').setInputFiles(files)
   await win.evaluate(({ x, y }) => {
     const input = document.querySelector('input[data-remake-drop="1"]')
     const dataTransfer = new DataTransfer()
-    dataTransfer.items.add(input.files[0])
+    for (const file of input.files) dataTransfer.items.add(file)
     const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer }
     const target = document.elementFromPoint(x, y)
     for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, init))
@@ -65,15 +77,16 @@ export const printedPrices = async (scope) => [...(await scope.allInnerTexts()).
 
 export const canvasNodes = async (win, projectId) => (await readProject(win, projectId)).payload.generationCanvas.nodes
 
-/** 他做的头一件事：片子放左边，三张产品图放右边。 */
+/** 他做的头一件事：原片放上面，三张产品图一起拖进来排在下面，互不叠压。 */
 export async function dropCustomerFiles(win, projectId, { film, products }) {
   const box = await win.locator('.generation-canvas-v2__stage').boundingBox()
-  const y = box.y + box.height * 0.42
+  const x = box.x + box.width * 0.28
   const landed = async () => (await canvasNodes(win, projectId)).filter((node) => node.result?.url).length
-  await dropFile(win, film, { x: box.x + box.width * 0.28, y })
+  await dropFiles(win, [film], { x, y: box.y + box.height * 0.24 })
   await expect.poll(landed, { message: '片子落进画布', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
-  for (const [index, file] of products.entries()) await dropFile(win, file, { x: box.x + box.width * (0.5 + index * 0.13), y })
+  await dropFiles(win, products, { x, y: box.y + box.height * 0.78 })
   await expect.poll(landed, { message: '三张产品图也落进画布', timeout: DEFAULT_TIMEOUT_MS }).toBe(1 + products.length)
+  await canvasFitView(win, '摆好原片和三张产品图')
 }
 
 /** 替读图模型回话。`gate(第几次)` 可以回一个 promise，把这一次压住。 */
