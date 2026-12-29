@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { ignoreExpectedError } from '../shared/expectedError';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 // 目录 fsync 只许走 durability 的唯一实现：Windows 上 fsync 只读目录句柄会抛 EPERM，平台不支持码只在那里判一次
 // （docs/fixes/2026-09-03-windows-directory-fsync-barrier.root-cause.json；electron/durability.test.ts 的类级测试拦新副本）
@@ -41,8 +42,11 @@ export function createLegacyFileAccess(inputRoots: readonly string[], protectArc
       directories.set(current, identity);
       if (create && process.platform !== 'win32' && (identity.mode & 0o777n) !== 0o700n) {
         const fd = fs.openSync(current, fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0) | (fs.constants.O_NOFOLLOW ?? 0));
-        try { if (!sameIdentity(identity, fs.fstatSync(fd, { bigint: true }))) fail(); fs.fchmodSync(fd, 0o700); }
-        finally { fs.closeSync(fd); }
+        try {
+          if (!sameIdentity(identity, fs.fstatSync(fd, { bigint: true }))) fail();
+          try { fs.fchmodSync(fd, 0o700); }
+          catch (error) { ignoreExpectedError('lane-optional-permission-mode', error); }
+        } finally { fs.closeSync(fd); }
       }
     }
     check(); return true;
