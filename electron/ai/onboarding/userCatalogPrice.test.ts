@@ -7,7 +7,7 @@ vi.mock('../../catalog/taskParams', async (importOriginal) => {
 })
 vi.mock('../../catalog/profileHttpRequest', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../catalog/profileHttpRequest')>()
-  return { ...real, buildProfileHttpRequest: vi.fn(real.buildProfileHttpRequest) }
+  return { ...real, compileProfileOperationSync: vi.fn(real.compileProfileOperationSync) }
 })
 vi.mock('../../productionRun/shotPricing', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../productionRun/shotPricing')>()
@@ -26,7 +26,7 @@ import { printableQuote, sendCostDescription, sendCostPrinted } from '../../../s
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 import { buildWorld } from '../../../tests/world'
 import { readCatalog } from '../../catalog/catalogStore'
-import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
+import { compileProfileOperationSync } from '../../catalog/profileHttpRequest'
 import { applyHeadlessParamDefaults } from '../../catalog/taskParams'
 import { deriveShotPrice } from '../../productionRun/shotPricing'
 import type { VendorPricePreview } from '../../shared/contracts/vendorPricePreview'
@@ -77,7 +77,7 @@ function sendKey(target: GenerationCanvasNode): VendorPricePreview | null {
 
 const defaultsCalls = () => vi.mocked(applyHeadlessParamDefaults).mock.results
 const deriveCalls = () => vi.mocked(deriveShotPrice).mock.calls
-const renderCalls = () => vi.mocked(buildProfileHttpRequest).mock.calls
+const renderCalls = () => vi.mocked(compileProfileOperationSync).mock.calls
 
 describe('同源：用户目录价用的参数，就是渲染报文吃进去的那一个对象（默认值只补一次）', () => {
   it('用户填了价（APIMart Seedance 2.5）：补默认值 1 次；算价的参数 === 补完的那个对象 === 渲染报文的 request.extras', () => {
