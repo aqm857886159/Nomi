@@ -32,12 +32,14 @@ export type PersistedNodeMedia = { url: string } & CanvasPreviewFields
  * context 必传：由发起动作在第一个 await 之前捕获。这里不再「忘了传就现取当前项目」——那正是晚绑定漏门。
  */
 export async function persistNodeMediaFile(
-  file: File, ownerNodeId: string, context: ProjectExecutionContext,
+  file: File, ownerNodeId: string | undefined, context: ProjectExecutionContext,
 ): Promise<PersistedNodeMedia | null> {
   context.assertCurrent()
   try {
     const asset = await importWorkbenchLocalAssetFile(file, file.name || 'asset', {
       ownerNodeId, projectBinding: context.binding, assertCurrent: context.assertCurrent,
+      // A pre-insertion import (screenshot) has no card yet to own its cancellation.
+      ...(!ownerNodeId ? { signal: context.signal } : {}),
     })
     context.assertCurrent()
     const url = hostedAssetUrl(asset)

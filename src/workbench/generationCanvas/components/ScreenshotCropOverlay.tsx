@@ -1,113 +1,113 @@
-import { canvasLayerMayHandleInput } from '../../shortcutSurface'
-/**
- * 全局截图落地面板：热键抓完整屏 → 在这里拖一个区域 → 落成画布节点。
- *
- * 为什么选区做在**应用内**、而不是在屏幕上盖一层透明窗去盲拖：
- * 抓屏发生时用户多半正在别的软件里（这正是全局热键的意义），此刻把 Nomi 拉到前台、
- * 把抓到的整屏摆出来让他看清了再框，比在一层半透明遮罩上凭记忆拖要靠谱得多——
- * 而且框错了能当场重框、能取消，不用重按一次热键。
- *
- * 直接回车/点确认 = 要整屏（不框也是一种合法选择，别逼用户必须拖一下）。
- */
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
+import { useElementSize } from '@mantine/hooks'
 import { useTranslation } from 'react-i18next'
 import { IconX } from '@tabler/icons-react'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
 import { NOMI_OVERLAY_Z_INDEX } from '../../../design/overlayLayers'
 import { cn } from '../../../utils/cn'
+import { canvasLayerMayHandleInput } from '../../shortcutSurface'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { dataUrlToFile, persistNodeImageFile } from '../adapters/persistNodeImage'
+import { persistNodeMediaFile } from '../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../adapters/assetImportAdapter'
 import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
-import { cropScreenshotRegion, normalizeSelectionRect, type SelectionRect } from './screenshotCropGeometry'
+import { cropScreenshotRegion, normalizeSelectionRect, selectionToPixelRect } from './screenshotCropGeometry'
+import { containedImageBox } from '../nodes/render/cropGridGeometry'
 import { computeMediaMetaPatch } from '../nodes/nodeSizing'
 
 type Props = {
-  capture: { url: string; width: number; height: number }
-  /** 抓屏发生时就固定的原项目生命周期（由主进程绑定经 useCanvasScreenshotCapture 接手），不在确认时重新认领当前项目。 */
+  capture: Blob
   project: ProjectExecutionContext
   basePosition: { x: number; y: number }
   categoryId?: string
   onClose: () => void
 }
 
+type Point = { x: number; y: number }
+type Drag = { pointer: number | null; start: Point; end: Point }
+
+function pointOnImage(event: React.PointerEvent<HTMLDivElement>): Point {
+  const rect = event.currentTarget.getBoundingClientRect()
+  return { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height }
+}
+
+/** Each capture owns one temporary preview. A new hotkey, cancel or project change retires it. */
 export function ScreenshotCropOverlay({ capture, project, basePosition, categoryId, onClose }: Props): JSX.Element {
   const { t } = useTranslation()
-  const frameRef = React.useRef<HTMLDivElement | null>(null)
-  const [drag, setDrag] = React.useState<{ start: { x: number; y: number }; end: { x: number; y: number } } | null>(null)
+  const frame = useElementSize()
+  const image = React.useRef<HTMLImageElement>(null)
+  const [url, setUrl] = React.useState<string>()
+  const [size, setSize] = React.useState<{ width: number; height: number } | null>(null)
+  const [drag, setDrag] = React.useState<Drag | null>(null)
   const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<'unreadable' | 'saveFailed' | null>(null)
+  const committing = React.useRef(false)
+  const disposed = React.useRef(false)
+  React.useEffect(() => {
+    const preview = URL.createObjectURL(capture)
+    disposed.current = false
+    setUrl(preview)
+    return () => {
+      disposed.current = true
+      URL.revokeObjectURL(preview)
+    }
+  }, [capture])
 
-  const selection: SelectionRect | null = drag ? normalizeSelectionRect(drag.start, drag.end) : null
-  const canvasViewport =
-    typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.workbench-generation__canvas')
+  const stage = containedImageBox(frame, size)
+  // Only an untouched preview means "whole". A click, interrupted drag or invalid crop stays blocked.
+  const pixels = drag && size ? selectionToPixelRect(normalizeSelectionRect(drag.start, drag.end), size.width, size.height) : null
+  const allowed = size && (!drag || (drag.pointer === null && pixels))
+  const canvasViewport = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.workbench-generation__canvas')
+  const cancel = () => { if (!committing.current) onClose() }
   useModalInputLayer(Boolean(canvasViewport), canvasViewport, {
     canHandle: () => canvasLayerMayHandleInput(() => true),
-    onEscape: onClose,
+    onEscape: cancel,
     priority: NOMI_OVERLAY_Z_INDEX.applicationModal,
   })
 
-  const pointFromEvent = (event: React.PointerEvent): { x: number; y: number } => {
-    const rect = frameRef.current?.getBoundingClientRect()
-    if (!rect || !rect.width || !rect.height) return { x: 0, y: 0 }
-    return {
-      x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
-      y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
-    }
-  }
-
   const commit = async (): Promise<void> => {
-    if (busy) return
+    if (!allowed || !size || !image.current || committing.current || disposed.current) return
+    committing.current = true
     setBusy(true)
+    setError(null)
     try {
       project.assertCurrent()
-      // 没框 = 要整屏。框太小（误点）也当整屏，别产出一个 3px 的碎片。
-      const region = selection && selection.width > 0.01 && selection.height > 0.01 ? selection : null
-      const cropped = region ? await cropScreenshotRegion(capture.url, region) : null
+      const blob = pixels ? await cropScreenshotRegion(image.current, pixels) : capture
+      if (disposed.current) return
       project.assertCurrent()
-      const url = cropped?.dataUrl ?? capture.url
+      if (!blob?.size) { setError('saveFailed'); return }
+      const createdAt = Date.now()
+      const file = new File([blob], `screenshot-${createdAt}.png`, { type: 'image/png' })
+      const media = await persistNodeMediaFile(file, undefined, project)
+      project.assertCurrent()
+      if (disposed.current) return
+      if (!media) { setError('saveFailed'); return }
+
       const store = useGenerationCanvasStore.getState()
+      const dimensions = pixels ? { width: pixels.sw, height: pixels.sh } : size
       const created = store.addNode({
         kind: 'image',
         title: t('generationCommon.screenshot.nodeTitle'),
         position: basePosition,
         ...(categoryId ? { categoryId } : {}),
       })
-      const createdAt = Date.now()
-      const resultId = `screenshot-${createdAt}`
-      const dimensions = cropped ? { width: cropped.width, height: cropped.height } : { width: capture.width, height: capture.height }
-      const mediaMeta = computeMediaMetaPatch({ resultType: 'image', meta: created.meta || {}, ...dimensions })?.meta
-      const shown = (resultUrl: string) => ({
-        result: { id: resultId, type: 'image' as const, url: resultUrl, createdAt },
-        ...(mediaMeta ? { meta: mediaMeta } : {}),
-      })
-      // 裁过的图是 base64：先只在屏幕上，落盘换成 nomi-local:// 再存盘、进日志；存不成才把 base64 存下来。
-      store.updateNode(created.id, shown(url), cropped ? { persist: false, emit: false } : undefined)
-      store.selectNode(created.id)
-      if (cropped) {
-        let savedUrl: string | null = null
-        try {
-          const file = dataUrlToFile(cropped.dataUrl, `screenshot-${createdAt}.png`)
-          // 只拿门牌号（它的契约测试住在白板目录，归草稿 #1189）：结果没有预览事实，由打开 / 变更后补预览补齐。
-          savedUrl = file && await persistNodeImageFile(file, created.id, project)
-        } finally {
-          const onCard = useGenerationCanvasStore.getState().nodes.find((node) => node.id === created.id)?.result?.id
-          if (!project.signal.aborted && onCard === resultId) store.updateNode(created.id, shown(savedUrl || url), { history: false })
-        }
-        project.assertCurrent()
-      }
-    } catch (error) {
-      if (!project.signal.aborted && !isProjectImportCancellation(error)) throw error
+      const meta = computeMediaMetaPatch({ resultType: 'image', meta: created.meta || {}, ...dimensions })?.meta
+      store.updateNode(created.id, {
+        result: { id: `screenshot-${createdAt}`, type: 'image', ...media, createdAt },
+        ...(meta ? { meta } : {}),
+      }, { history: false })
+      onClose()
+    } catch (cause) {
+      if (!disposed.current && !project.signal.aborted && !isProjectImportCancellation(cause)) setError('saveFailed')
     } finally {
-      if (!project.signal.aborted) {
+      if (!disposed.current && !project.signal.aborted) {
+        committing.current = false
         setBusy(false)
-        onClose()
       }
     }
   }
 
   if (!canvasViewport) return <></>
-
   return createPortal(
     <div
       className="absolute inset-0 z-application-modal flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden bg-black/55 p-6"
@@ -117,65 +117,78 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
       data-screenshot-crop="true"
     >
       <div className="flex w-full max-w-[900px] items-center justify-between">
-        <span className="text-body-sm text-nomi-paper">{t('generationCommon.screenshot.hint')}</span>
+        <span className="rounded-full bg-nomi-overlay-chip px-3 py-1 text-body-sm text-nomi-media-ink">{t('generationCommon.screenshot.hint')}</span>
         <button
           type="button"
           className="grid size-8 place-items-center rounded-full border-0 bg-nomi-overlay-chip text-nomi-media-ink cursor-pointer hover:bg-nomi-overlay-chip-strong"
           aria-label={t('generationCommon.screenshot.cancel')}
-          onClick={onClose}
+          disabled={busy}
+          onClick={cancel}
         >
           <IconX size={16} stroke={1.8} />
         </button>
       </div>
-
-      <div
-        ref={frameRef}
-        className="relative max-h-[70%] max-w-[900px] cursor-crosshair select-none overflow-hidden rounded-nomi shadow-nomi-lg"
-        onPointerDown={(event) => {
-          event.preventDefault()
-          ;(event.target as HTMLElement).setPointerCapture?.(event.pointerId)
-          const point = pointFromEvent(event)
-          setDrag({ start: point, end: point })
-        }}
-        onPointerMove={(event) => {
-          if (!drag) return
-          setDrag((prev) => (prev ? { ...prev, end: pointFromEvent(event) } : prev))
-        }}
-      >
-        <img src={capture.url} alt="" draggable={false} className="block max-h-full max-w-full object-contain" />
-        {selection && selection.width > 0.005 && selection.height > 0.005 ? (
-          <>
-            <div className="pointer-events-none absolute inset-0 bg-black/45" />
+      <div ref={frame.ref} className="relative h-[70%] min-h-0 w-full max-w-[900px]">
+        <div
+          className="absolute touch-none cursor-crosshair select-none overflow-hidden rounded-nomi shadow-nomi-lg"
+          style={stage}
+          onPointerDown={(event) => {
+            if (!size || busy || event.button !== 0 || !event.isPrimary) return
+            event.preventDefault()
+            event.currentTarget.setPointerCapture(event.pointerId)
+            const start = pointOnImage(event)
+            setError(null)
+            setDrag({ pointer: event.pointerId, start, end: start })
+          }}
+          onPointerMove={(event) => {
+            if (drag?.pointer === event.pointerId) setDrag({ ...drag, end: pointOnImage(event) })
+          }}
+          onPointerUp={(event) => {
+            if (drag?.pointer === event.pointerId) setDrag({ ...drag, pointer: null, end: pointOnImage(event) })
+          }}
+          onLostPointerCapture={(event) => {
+            const id = event.pointerId
+            setDrag((prev) => prev?.pointer === id ? { ...prev, pointer: null, end: prev.start } : prev)
+          }}
+        >
+          <img
+            ref={image}
+            src={url}
+            alt=""
+            draggable={false}
+            className="block size-full"
+            onLoad={({ currentTarget }) => {
+              const { naturalWidth: width, naturalHeight: height } = currentTarget
+              if (width && height) setSize({ width, height })
+              else setError('unreadable')
+            }}
+            onError={() => { setSize(null); setError('unreadable') }}
+          />
+          {pixels && size ? (
             <div
-              className="pointer-events-none absolute border-2 border-nomi-ink"
+              className="pointer-events-none absolute outline outline-1 outline-nomi-media-ink"
               style={{
-                left: `${selection.x * 100}%`,
-                top: `${selection.y * 100}%`,
-                width: `${selection.width * 100}%`,
-                height: `${selection.height * 100}%`,
-                boxShadow: '0 0 0 9999px rgba(0,0,0,0.0)',
-                background: `url("${capture.url}") no-repeat`,
-                backgroundSize: `${100 / selection.width}% ${100 / selection.height}%`,
-                backgroundPosition: `${(selection.x / Math.max(1e-6, 1 - selection.width)) * 100}% ${(selection.y / Math.max(1e-6, 1 - selection.height)) * 100}%`,
+                left: `${pixels.sx * 100 / size.width}%`,
+                top: `${pixels.sy * 100 / size.height}%`,
+                width: `${pixels.sw * 100 / size.width}%`,
+                height: `${pixels.sh * 100 / size.height}%`,
+                boxShadow: '0 0 0 9999px rgba(0,0,0,0.45)',
               }}
             />
-          </>
-        ) : null}
+          ) : null}
+        </div>
       </div>
-
       <div className="flex items-center gap-2">
-        <span className="text-caption text-nomi-paper/80">
-          {selection && selection.width > 0.01
-            ? t('generationCommon.screenshot.selected', {
-                width: Math.round(selection.width * capture.width),
-                height: Math.round(selection.height * capture.height),
-              })
-            : t('generationCommon.screenshot.whole', { width: capture.width, height: capture.height })}
+        <span className="rounded-full bg-nomi-overlay-chip px-3 py-1 text-body-sm text-nomi-media-ink empty:hidden" role="status">
+          {error ? t(`generationCommon.screenshot.${error}`)
+            : pixels ? t('generationCommon.screenshot.selected', { width: pixels.sw, height: pixels.sh })
+              : drag ? t('generationCommon.screenshot.reselect')
+                : size ? t('generationCommon.screenshot.whole', size) : null}
         </span>
         <button
           type="button"
           data-screenshot-commit="true"
-          disabled={busy}
+          disabled={busy || !allowed}
           className={cn(
             'inline-flex h-9 items-center rounded-full border-0 px-4 cursor-pointer',
             'bg-nomi-paper text-body font-medium text-nomi-ink hover:bg-nomi-accent hover:text-nomi-paper',

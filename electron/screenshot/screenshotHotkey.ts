@@ -16,7 +16,7 @@ import path from "node:path";
 import { getSettingsRoot, ensureDir } from "../runtimePaths";
 import { readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
 import { borrowMainWindow, mainWindowPhase, revealMainWindow, sendToMainWindow } from "../mainWindowPresence";
-import { writeGeneratedAsset } from "../runtime";
+import type { ScreenshotPreview } from "../shared/contracts/screenshotPreview";
 import { logWarn } from "../logging/logger";
 import { logError } from "../logging/logger";
 import type { AssetWriteContext } from "../assets/assetWriteContext";
@@ -157,15 +157,6 @@ function displayUnderCursor(): Electron.Display {
   return screen.getDisplayNearestPoint(point);
 }
 
-type ScreenshotCapture = {
-  /** 整屏原图（nomi-local:// 项目素材）。选区在渲染层做（见 ScreenshotCropOverlay）。 */
-  url: string;
-  width: number;
-  height: number;
-  /** 主进程抓屏开始前固定的那一个已提交项目面；渲染层只在它仍是当前绑定时才弹面板。 */
-  surfaceBinding: SurfacePortBindingWire;
-};
-
 type ScreenshotProjectContext = Readonly<{ write: AssetWriteContext; surfaceBinding: SurfacePortBindingWire }>;
 
 /** 换项目 = 取消：静默结束，不回写新项目，也不给新项目弹失败提示。 */
@@ -188,7 +179,7 @@ async function captureScreenshotProject(): Promise<ScreenshotProjectContext | nu
 }
 
 /**
- * 抓屏 → 落项目素材 → 通知渲染层开选区面板。
+ * 抓屏 → 只发内存预览。项目素材由选区面板确认后导入，取消不留原图。
  * 抓的是**整块屏**：选区交给渲染层做，这样用户能看清、能重选、能取消，而不是在一层看不清的浮层上盲拖。
  */
 export async function captureScreenToCanvas(): Promise<void> {
@@ -237,25 +228,15 @@ export async function captureScreenToCanvas(): Promise<void> {
       return;
     }
 
-    const size = source.thumbnail.getSize();
-    const record = await writeGeneratedAsset(
-      project.write.projectId,
-      source.thumbnail.toPNG(),
-      `screenshot-${Date.now()}.png`,
-      "image/png",
-      { kind: "generated", source: "screen-capture" },
-      "image",
-      project.write,
-    ) as { data?: { url?: string } };
-    const url = record?.data?.url;
-    if (!url) {
-      sendToMainWindow("nomi:screenshot:failed", { reason: "write" });
+    // Copy only the PNG bytes, not the backing Buffer's possibly larger pool.
+    const png = new Uint8Array(source.thumbnail.toPNG());
+    if (!png.byteLength) {
+      sendToMainWindow("nomi:screenshot:failed", { reason: "empty" });
       return;
     }
-
     project.write.assertCurrent();
     revealMainWindow("screenshot");
-    const payload: ScreenshotCapture = { url, width: size.width, height: size.height, surfaceBinding: project.surfaceBinding };
+    const payload: ScreenshotPreview = { png, surfaceBinding: project.surfaceBinding };
     sendToMainWindow("nomi:screenshot:captured", payload);
   } catch (error) {
     if (isProjectCancellation(error)) return;
