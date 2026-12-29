@@ -184,6 +184,32 @@ describe("attachStoredAssetPreview", () => {
 });
 
 describe("import boundaries derive the same preview", () => {
+  it("rechecks the committed project copy for this attempt and never follows a foreign source", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const { unverifiedLocalUploads } = await import("./localAssetFile");
+    const rootPath = makeTempDir();
+    const project = createProject({ rootPath, name: "Paused drop", payload: {} });
+    const source = path.join(makeTempDir(), "proof.jpg");
+    fs.writeFileSync(source, BIG_JPEG);
+    const { data } = await importLocalFile({
+      projectId: project.id, ownerNodeId: "card-1", importAttemptId: "drop-1", fileName: "proof.jpg",
+      sourcePath: source, contentType: "image/jpeg",
+    }, { allowSourcePath: true }) as { data: { absolutePath: string; url: string } };
+    expect(readAssetSidecarMeta(data.absolutePath)).toMatchObject({ ownerNodeId: "card-1", importAttemptId: "drop-1" });
+    const foreign = data.url.replace(encodeURIComponent(project.id), "another-project");
+    expect(await unverifiedLocalUploads(project.id, [data.url, foreign, source])).toEqual([foreign, source]);
+    expect(path.relative(rootPath, data.absolutePath).split(path.sep).slice(0, 3)).toEqual(["assets", "imported", "sha256"]);
+    // Change one byte without changing length. The source and its project copy are separate files.
+    const changed = Buffer.from(BIG_JPEG);
+    changed[32] = changed[32]! ^ 1;
+    fs.writeFileSync(data.absolutePath, changed);
+    expect(await unverifiedLocalUploads(project.id, [data.url])).toEqual([data.url]);
+    fs.writeFileSync(data.absolutePath, BIG_JPEG.subarray(0, 24));
+    expect(await unverifiedLocalUploads(project.id, [data.url])).toEqual([data.url]);
+    expect(fs.readFileSync(source)).toEqual(BIG_JPEG);
+  });
+
   it("导入开始后替换同名原件，不拿旧图预览发布新文件", async () => {
     const { createProject } = await import("../projects/repository");
     const { importLocalFile } = await import("./localFileImport");

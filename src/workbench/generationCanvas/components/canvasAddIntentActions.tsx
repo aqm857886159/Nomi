@@ -1,12 +1,13 @@
-import React, { type JSX } from 'react'
+import type { JSX } from 'react'
 import type { TFunction } from 'i18next'
-import { acceptAttrForSurface } from '../../../../electron/shared/contracts/mediaImportPolicy'
 import { IconPlus, IconUpload } from '../../../vendor/tablerIcons'
 import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getQuickAddGenerationNodePlugins } from '../nodes/renderRegistry'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { importLocalFilesToGenerationCanvas } from './canvasStageDrop'
 import type { CanvasAddIntent } from './canvasToolbarModel'
+import { useLocalFilePicker } from './useLocalFilePicker'
+export { useLocalFilePicker } from './useLocalFilePicker'
 
 /**
  * 画布「加东西」意图（canvasToolbarModel 的意图表）的**名字、图标、执行**——左缘工具条、空白处右键菜单、
@@ -49,38 +50,6 @@ export function intentIcon(intent: CanvasAddIntent): IntentIcon {
   if (!intent.kind) return IconUpload as unknown as IntentIcon
   const plugin = QUICK_ADD_NODE_ITEMS.find((item) => item.kind === intent.kind)
   return (plugin?.icon ?? IconPlus) as unknown as IntentIcon
-}
-
-/**
- * 「挑本地文件」的共享小钩子：左缘「导入」钮与右键菜单「导入 · 文件…」用的是**同一个**受控
- * `<input type="file">` 形态与同一套过滤，只是落点不同。选完交给调用方决定落在哪一点。
- */
-export function useLocalFilePicker(onFiles: (files: File[]) => void): { input: JSX.Element; open: () => void } {
-  const ref = React.useRef<HTMLInputElement>(null)
-  const open = React.useCallback(() => {
-    ref.current?.click()
-  }, [])
-  const input = (
-    <input
-      ref={ref}
-      type="file"
-      multiple
-      // 由媒体导入单一 owner（mediaImportPolicy 的 generation-canvas 面）派生：画布只承载图片 / 视频，
-      // 音频的家是素材库 → 时间轴；通配 + 显式扩展名同源下发，避免 macOS 灰掉合法格式。
-      accept={acceptAttrForSurface('generation-canvas')}
-      className="hidden"
-      aria-hidden="true"
-      tabIndex={-1}
-      onChange={(event) => {
-        // 不在这里筛：选中了却落不下的（音频在画布上没有节点可落）必须由导入那条路报出理由。
-        // 此前这里先筛一遍、筛空就什么都不做——用户选完一个 mp3，界面一个字都没有（实测静默）。
-        const files = Array.from(event.currentTarget.files || [])
-        event.currentTarget.value = ''
-        if (files.length) onFiles(files)
-      }}
-    />
-  )
-  return { input, open }
 }
 
 /**

@@ -70,11 +70,6 @@ export async function saveAddress(win, t, address) {
     : ''
 }
 
-/** 编辑态里的「取消」（VendorBaseUrlField 给它挂了 data-model-connection-edit）。按 Esc 会连设置窗一起关掉。 */
-export async function cancelAddressEdit(win) {
-  await win.locator('[data-model-connection-edit="baseUrl"]').click()
-}
-
 /** 关掉设置窗（Esc 一次退一层：连接页 → 模型首页 → 关窗）。 */
 export async function closeSettings(win) {
   for (let i = 0; i < 4 && await win.locator('[data-settings-overlay]').count(); i += 1) {

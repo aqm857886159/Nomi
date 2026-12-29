@@ -84,8 +84,11 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
   let seen = cutNow()
   let stretch: Stretch | undefined
   let quiet: ReturnType<typeof setTimeout> | undefined
-  /** 不用再留的内容号：盘上有的，和看起来跟它一样的。 */
-  let known: Set<string> | undefined
+  /** 确认已经落盘的内容号（盘上读回 + 本次 write 成功）。 */
+  let persisted: Set<string> | undefined
+  /** 自动留版时因画面/声音一致跳过的内容号，保留原元数据以便回到旧版前兜底落盘。 */
+  const ignoredSame = new Map<string, { row: Pick<TimelineVersion, 'by' | 'said' | 'done'>; at: number }>()
+  const isKnown = (content: string) => Boolean(persisted?.has(content) || ignoredSame.has(content))
   let stopped = false
   const isActive = () => !stopped && activeKeeperToken === token
   const assertActive = () => {
@@ -107,10 +110,10 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
   }
 
   async function loadKnown(): Promise<Set<string>> {
-    if (known) return known
+    if (persisted) return persisted
     const { rows } = await listOpenVersions(projectId, isActive)
-    known = new Set(rows.map(({ content }) => content))
-    return known
+    persisted = new Set(rows.map(({ content }) => content))
+    return persisted
   }
 
   async function write(cut: Cut, row: Pick<TimelineVersion, 'by' | 'said' | 'done'>, at: number): Promise<void> {
@@ -126,20 +129,25 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
     const kept = unwrapIpcResult(await bridge.keep(projectId, {
       ...row, content, files, at: new Date(at).toISOString(), seconds: computeTimelineDuration(timeline) / timeline.fps, timeline: saved,
     }), 'nomi:projects:timeline-version-keep')
-    known?.add(content)
+    persisted?.add(content)
+    ignoredSame.delete(content)
     if (!isActive()) return
     useTimelineVersionStore.setState(({ rows }) => ({ rows: rows && [kept.row, ...rows.filter(({ id }) => id !== kept.row.id)].sort(newestFirst) }))
   }
 
-  /** 这一段到此为止，留下来。撤回去了的、看不出变化的不留。没留成就还是这一段，下回接着留。 */
-  async function close(): Promise<void> {
+  /** 这一段到此为止，留下来。撤回去了的、看不出变化的不留（force=true 时强制确认已落盘）。没留成就还是这一段，下回接着留。 */
+  async function close(force = false): Promise<void> {
     clearTimeout(quiet)
     if (!isActive()) return
-    if (stretch && !isEmpty(seen) && !known?.has(await seen.content)) {
+    if (stretch && !isEmpty(seen)) {
+      const content = await seen.content
       if (!isActive()) return
-      const { base, by, said, lastAt } = stretch
-      if (looksSame(base.timeline, seen.timeline)) known?.add(await seen.content)
-      else await write(seen, { by, ...(said ? { said } : {}), done: versionFacts(base.timeline, seen.timeline, called) }, lastAt)
+      if (!(force ? persisted?.has(content) : isKnown(content))) {
+        const { base, by, said, lastAt } = stretch
+        const meta = { by, ...(said ? { said } : {}), done: versionFacts(base.timeline, seen.timeline, called) }
+        if (!force && looksSame(base.timeline, seen.timeline)) ignoredSame.set(content, { row: meta, at: lastAt })
+        else await write(seen, meta, lastAt)
+      }
     }
     stretch = undefined
   }
@@ -153,9 +161,13 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
     if (!isActive()) return
     try {
       // 开始留之前就有的那一份（老项目、上次没来得及留的），第一次动它之前先留下。
-      if (!stretch && !isEmpty(before) && !already.has(await before.content)) await write(before, { done: openedFacts(before.timeline) }, savedAt)
+      const beforeContent = await before.content
       if (!isActive()) return
-      if (stretch && !already.has(content) && (stretch.by !== who.by || stretch.turnId !== who.turnId || (isEmpty(now) && !isEmpty(stretch.base)))) await close()
+      if (!stretch && !isEmpty(before) && !already.has(beforeContent) && !ignoredSame.has(beforeContent)) {
+        await write(before, { done: openedFacts(before.timeline) }, savedAt)
+      }
+      if (!isActive()) return
+      if (stretch && !already.has(content) && !ignoredSame.has(content) && (stretch.by !== who.by || stretch.turnId !== who.turnId || (isEmpty(now) && !isEmpty(stretch.base)))) await close()
     } catch (error) {
       // 前一段没留成（盘满了）：记下来，手头这一段照常往后记，不把它算到别人头上。
       logNotKept(error)
@@ -163,7 +175,7 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
     }
     if (!isActive()) return
     seen = now
-    if (already.has(content) || (stretch && content === await stretch.base.content)) { clearTimeout(quiet); stretch = undefined; return }
+    if (already.has(content) || ignoredSame.has(content) || (stretch && content === await stretch.base.content)) { clearTimeout(quiet); stretch = undefined; return }
     stretch = { base: before, startedAt: at, ...stretch, ...who, lastAt: at }
     waitForQuiet(at)
   }
@@ -215,12 +227,13 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
         assertActive()
         await take(now, who, at)
         assertActive()
-        await close()
+        await close(true)
         assertActive()
         const content = await seen.content
         assertActive()
-        if (!isEmpty(seen) && !already.has(content) && !known?.has(content)) {
-          await write(seen, { done: [] }, Date.now())
+        if (!isEmpty(seen) && !already.has(content) && !persisted?.has(content)) {
+          const skipped = ignoredSame.get(content)
+          await write(seen, skipped ? skipped.row : { done: [] }, skipped ? skipped.at : Date.now())
           assertActive()
         }
         return timeline

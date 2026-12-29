@@ -57,6 +57,11 @@ export function beginCanvasEventSession(projectId: string, lastSeq: number, gene
   session = { projectId, lastSeq: Math.max(0, lastSeq), genesis }
 }
 
+/** Finish hydration in the same opening. Its pending append, cursor and buffered gestures still belong to it. */
+export function refreshCanvasEventGenesis(projectId: string | null, genesis: CanvasProjection): void {
+  if (session && session.projectId === projectId) session.genesis = genesis
+}
+
 /** 这个项目还没送到主进程的几笔先写下去：同一个项目关了又开，读尾巴时它们得已经在盘上。 */
 export async function settleCanvasEventAppends(projectId: string): Promise<void> {
   if (buffer?.projectId === projectId) flushNow()
