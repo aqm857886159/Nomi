@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { installMainProcessLifecycle } from "./mainProcessLifecycle";
+import { desktopT } from "./desktopStrings";
+import { installMainProcessLifecycle, maybePromptMoveToApplicationsFolder } from "./mainProcessLifecycle";
 import { installQuitTeardown, resetQuitTeardownForTests } from "./quitTeardown";
 import type { ParentProcessWatchdogOptions } from "./parentProcessWatchdog";
 
@@ -176,6 +177,121 @@ describe("installMainProcessLifecycle", () => {
     expect(installParentProcessWatchdog).toHaveBeenCalledWith(expect.objectContaining({
       enabled: false,
       parentPid: 42,
+    }));
+  });
+});
+
+describe("maybePromptMoveToApplicationsFolder", () => {
+  const translocatedExec = "/var/folders/ab/cd/T/AppTranslocation/11111111-2222-3333-4444-555555555555/d/Nomi.app/Contents/MacOS/Nomi";
+  const mountedDmgExec = "/Volumes/Nomi 0.25.0/Nomi.app/Contents/MacOS/Nomi";
+  const externalDriveExec = "/Volumes/ExternalSSD/Apps/Nomi.app/Contents/MacOS/Nomi";
+
+  function makeDialog(responses: number[] = [0], syncResponses: number[] = [0]) {
+    let asyncIndex = 0;
+    let syncIndex = 0;
+    return {
+      showMessageBox: vi.fn(() => Promise.resolve({ response: responses[asyncIndex++] ?? 0 })),
+      showMessageBoxSync: vi.fn(() => syncResponses[syncIndex++] ?? 0),
+    };
+  }
+
+  it("skips non-macOS, unpackaged, E2E, background, already-installed, portable, and writable external drives", async () => {
+    const dialog = makeDialog();
+    const moveToApplicationsFolder = vi.fn(() => true);
+    const app = { isPackaged: true, isInApplicationsFolder: () => false, moveToApplicationsFolder };
+
+    expect(await maybePromptMoveToApplicationsFolder(app, dialog, { platform: "win32", execPath: translocatedExec })).toBe(false);
+    expect(await maybePromptMoveToApplicationsFolder({ ...app, isPackaged: false }, dialog, { platform: "darwin", execPath: translocatedExec })).toBe(false);
+    expect(await maybePromptMoveToApplicationsFolder(app, dialog, { platform: "darwin", execPath: translocatedExec, env: { NOMI_E2E: "1" } })).toBe(false);
+    expect(await maybePromptMoveToApplicationsFolder(app, dialog, { platform: "darwin", execPath: translocatedExec, isInteractiveDesktop: false })).toBe(false);
+    expect(await maybePromptMoveToApplicationsFolder({ ...app, isInApplicationsFolder: () => true }, dialog, { platform: "darwin", execPath: translocatedExec })).toBe(false);
+    expect(await maybePromptMoveToApplicationsFolder(app, dialog, { platform: "darwin", execPath: "/opt/portable/Nomi.app/Contents/MacOS/Nomi" })).toBe(false);
+    expect(await maybePromptMoveToApplicationsFolder(app, dialog, {
+      platform: "darwin",
+      execPath: externalDriveExec,
+      isDirectoryWritable: () => true,
+    })).toBe(false);
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+    expect(moveToApplicationsFolder).not.toHaveBeenCalled();
+  });
+
+  it("prompts on App Translocation and read-only mounted DMG, and returns true when moved", async () => {
+    for (const execPath of [translocatedExec, mountedDmgExec]) {
+      const dialog = makeDialog([0]);
+      const moveToApplicationsFolder = vi.fn(() => true);
+      const moved = await maybePromptMoveToApplicationsFolder(
+        { isPackaged: true, isInApplicationsFolder: () => false, moveToApplicationsFolder },
+        dialog,
+        { platform: "darwin", execPath, isDirectoryWritable: () => false },
+      );
+      expect(moved).toBe(true);
+      expect(dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({
+        message: desktopT("macInstall.moveTitle"),
+        detail: desktopT("macInstall.moveDetail"),
+        buttons: [desktopT("macInstall.moveAction"), desktopT("macInstall.notNow")],
+      }));
+      expect(moveToApplicationsFolder).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("continues startup without moving when user selects Not Now", async () => {
+    const dialog = makeDialog([1]);
+    const moveToApplicationsFolder = vi.fn(() => true);
+    const moved = await maybePromptMoveToApplicationsFolder(
+      { isPackaged: true, isInApplicationsFolder: () => false, moveToApplicationsFolder },
+      dialog,
+      { platform: "darwin", execPath: mountedDmgExec, isDirectoryWritable: () => false },
+    );
+    expect(moved).toBe(false);
+    expect(moveToApplicationsFolder).not.toHaveBeenCalled();
+  });
+
+  it("handles exists and existsAndRunning conflicts through conflictHandler", async () => {
+    const dialog = makeDialog([0], [0, 1, 0]);
+    const outcomes: boolean[] = [];
+    const moveToApplicationsFolder = vi.fn((options?: { conflictHandler?: (type: "exists" | "existsAndRunning") => boolean }) => {
+      outcomes.push(options!.conflictHandler!("exists"));
+      outcomes.push(options!.conflictHandler!("exists"));
+      outcomes.push(options!.conflictHandler!("existsAndRunning"));
+      return false;
+    });
+    const moved = await maybePromptMoveToApplicationsFolder(
+      { isPackaged: true, isInApplicationsFolder: () => false, moveToApplicationsFolder },
+      dialog,
+      { platform: "darwin", execPath: translocatedExec },
+    );
+    expect(moved).toBe(false);
+    expect(outcomes).toEqual([true, false, false]);
+    expect(dialog.showMessageBoxSync).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      message: desktopT("macInstall.replaceTitle"),
+      buttons: [desktopT("macInstall.replaceAction"), desktopT("common.cancel")],
+    }));
+    expect(dialog.showMessageBoxSync).toHaveBeenNthCalledWith(3, expect.objectContaining({
+      message: desktopT("macInstall.runningTitle"),
+      buttons: [desktopT("macInstall.ok")],
+    }));
+  });
+
+  it("logs move failure, shows manual drag-to-Applications guidance, and continues startup", async () => {
+    const dialog = makeDialog([0, 0]);
+    const logMoveError = vi.fn();
+    const boom = new Error("EACCES");
+    const moved = await maybePromptMoveToApplicationsFolder(
+      {
+        isPackaged: true,
+        isInApplicationsFolder: () => false,
+        moveToApplicationsFolder: () => { throw boom; },
+      },
+      dialog,
+      { platform: "darwin", execPath: mountedDmgExec, isDirectoryWritable: () => false, logMoveError },
+    );
+    expect(moved).toBe(false);
+    expect(logMoveError).toHaveBeenCalledWith(boom);
+    expect(dialog.showMessageBox).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      type: "warning",
+      message: desktopT("macInstall.failedTitle"),
+      detail: desktopT("macInstall.failedDetail"),
+      buttons: [desktopT("macInstall.ok")],
     }));
   });
 });
