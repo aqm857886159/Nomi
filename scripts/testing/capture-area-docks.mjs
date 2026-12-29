@@ -406,7 +406,13 @@ try {
       NOMI_TEST_NETWORK_FIXTURE_ORIGINS:'',NOMI_LAB_TRUSTED_PRIVATE_ORIGINS:'',
       NOMI_DISABLE_AUTO_UPDATE:'1',NOMI_WALK_NET_LOG:net},
   })
-  assert.equal(await session.app.evaluate(({app})=>app.isPackaged),false)
+  // On Windows Playwright starts Electron via a shell. Bind the log to the app itself.
+  const browser=await session.app.evaluate(({app})=>({pid:process.pid,type:process.type,packaged:app.isPackaged}))
+  proof.mainPid=browser.pid
+  proof.launcherPid=session.app.process().pid
+  assert.ok(Number.isSafeInteger(browser.pid)&&browser.pid>0)
+  assert.equal(browser.type,'browser')
+  assert.equal(browser.packaged,false)
   assert.equal(fs.readFileSync(path.join(world.userDataDir,'.nomi-walk-credential-source'),'utf8'),'synthetic')
   save('open')
   page=await open(session)
@@ -419,12 +425,12 @@ try {
   save('cleanup')
   try {
     if(session){
-      const pid=session.app.process().pid
+      const pid=proof.mainPid
       await session.close()
       proof.closed=true
       const records=fs.readFileSync(net,'utf8').trim().split(/\r?\n/).map(line=>JSON.parse(line))
       const loaded=records.find(e=>e.pid===pid && e.kind==='guard-loaded' && e.processType==='browser')
-      proof.guard={layers:loaded?.layers ?? [],blocked:records.filter(e=>e.kind==='blocked').length,
+      proof.guard={mainProcessMatched:Boolean(loaded),layers:loaded?.layers ?? [],blocked:records.filter(e=>e.kind==='blocked').length,
         errors:records.filter(e=>e.kind==='guard-error').length,requests:sink.hits()}
       for(const layer of ['fetch','http','https','socket','chromium'])assert.ok(proof.guard.layers.includes(layer))
       assert.equal(proof.guard.blocked+proof.guard.errors+proof.guard.requests,0)
