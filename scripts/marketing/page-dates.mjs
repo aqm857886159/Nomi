@@ -35,6 +35,8 @@ const GIT_DATE_SOURCE_ROOTS = Object.freeze([
   'marketing/data/site-data.json',
   'marketing-docs/src/content/docs',
   'scripts/marketing',
+  'src/webDemo/features.mjs',
+  'src/webDemo/tour.ts',
   'skills',
   'docs/release-notes',
   'electron/promptLibrary',
@@ -71,6 +73,7 @@ export function sourcePathsForRoute(route, repoRoot = root) {
   if (base === '/pricing') return ['scripts/marketing/pricing-page.mjs', 'scripts/marketing/prices.mjs', contentFileForLocale(locale)]
   if (base === '/tools/ai-video-cost-calculator') return ['scripts/marketing/calculator-page.mjs', 'scripts/marketing/prices.mjs']
   if (base === '/changelog') return ['scripts/marketing/changelog-page.mjs', 'docs/release-notes', 'marketing/data/release-dates.json']
+  if (base === '/try') return ['scripts/marketing/try-page.mjs', 'src/webDemo/features.mjs', 'src/webDemo/tour.ts', contentFileForLocale(locale)]
   if (base === '/faq') return ['scripts/marketing/faq-page.mjs', contentFileForLocale(locale)]
   if (base === '/features') return ['scripts/marketing/features.mjs', contentFileForLocale(locale)]
   if (base.startsWith('/alternatives/')) {

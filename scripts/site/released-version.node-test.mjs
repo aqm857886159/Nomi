@@ -207,6 +207,8 @@ test('浅克隆部署不能放过已跟踪的 Pagefind 修改，触发范围保�
   for (const hit of [
     'marketing/index.html',
     'marketing-docs/src/content/docs/docs/index.mdx',
+    'src/webDemo/features.mjs',
+    'src/webDemo/tour.ts',
     'scripts/site/export-site-data.mts',
     'scripts/marketing/changelog-page.mjs',
     'scripts/build-marketing-site.mjs',

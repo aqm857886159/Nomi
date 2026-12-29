@@ -285,6 +285,9 @@ const EVAL_REHEARSAL_PATTERNS = [
 
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
 export const SITE_REBUILD_PATTERNS = Object.freeze([
+  /^src\/webDemo\//,
+  /^src\/siteDemo\/kit\/demoStorage\.ts$/,
+  /^vite\.webdemo\.config\.ts$/,
   /^marketing(?:-docs)?\//,
   /^scripts\/(?:site|marketing|covers|seo)\//,
   /^scripts\/(?:build-marketing-(?:docs|site|sitemap)|check-site[^/]*)(?:\.|$)/,

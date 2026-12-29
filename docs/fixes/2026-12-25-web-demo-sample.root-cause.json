@@ -1,0 +1,159 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-web-demo-sample",
+  "problem_type": "试玩示例依赖已经退役的站点素材与项目约定",
+  "symptom": "独立试玩帧打包找不到三个镜头。项目打开桥缺失读盘接口，图片轨和视频轨不符合工作台类型。",
+  "direct_cause": "首页改用引导示例后删掉了旧缩略图。试玩还引用这些文件，手填存盘轨道类型，并且没有声明内存项目无盘上记录。",
+  "class_root": "试玩装载时重复维护生产项目的输入。原测试用字符串代替成图并只看剪辑，不会触达真实素材和轨道定义。",
+  "affected_population": [
+    "从中文或英文试玩页打开示例工作台的访客"
+  ],
+  "scope_paths": [
+    "src/webDemo/mount.ts",
+    "src/webDemo/media.ts",
+    "src/webDemo/sample.ts",
+    "src/webDemo/project.ts"
+  ],
+  "entry_points": [
+    "中文与英文试玩帧挂载时加载示例素材、创建时间轴、打开内存项目"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "示例镜头的归属、项目打开协议和时间轴轨道表都由仓库定义。",
+  "invariants": [
+    "试玩帧内含引导项目的前三个真实镜头，无需访问桌面或另行下载。",
+    "两种语言都能把三镜放入生产图片轨，预览九秒，且不读写本地项目。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/webDemo/mount.ts",
+    "tests": [
+      "src/webDemo/boundary.node-test.mjs",
+      "src/webDemo/demo.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/webDemo/bridge.ts",
+      "symbol": "Sample"
+    },
+    {
+      "kind": "read",
+      "path": "src/webDemo/director.ts",
+      "symbol": "Sample"
+    },
+    {
+      "kind": "read",
+      "path": "src/webDemo/media.ts",
+      "symbol": "Media"
+    },
+    {
+      "kind": "read",
+      "path": "src/webDemo/mount.ts",
+      "symbol": "loadMedia"
+    },
+    {
+      "kind": "read",
+      "path": "src/webDemo/project.ts",
+      "symbol": "Sample"
+    },
+    {
+      "kind": "read",
+      "path": "src/webDemo/sample.ts",
+      "symbol": "Media"
+    },
+    {
+      "kind": "read",
+      "path": "src/webDemo/sample.ts",
+      "symbol": "createSample"
+    },
+    {
+      "kind": "write",
+      "path": "src/webDemo/mount.ts",
+      "symbol": "createSample"
+    },
+    {
+      "kind": "write",
+      "path": "src/webDemo/mount.ts",
+      "symbol": "openSample"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "挂载时依次读取媒体、构造示例和打开内存项目。媒体和示例的类型还供素材桥、导演节点、项目装载与示例构造共用。"
+  },
+  "generality_proof": "两种语言先从同一套引导原图取景，再由工作台轨道表建立时间轴，同一个只读桥只提供内存绑定。移除旧首页图片不再影响工作台。",
+  "shared_boundaries": [
+    {
+      "path": "src/webDemo/mount.ts",
+      "symbol": "mountWebDemo",
+      "responsibility": "唯一的导览挂载入口，统一调用 loadMedia 读取引导原图、createSample 按工作台轨道表装入三镜，再用 openSample 打开只读内存项目。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/webDemo/mount.ts",
+      "entry_point": "mountWebDemo",
+      "disposition": "enforced",
+      "evidence": "两种语言同经 loadMedia、createSample 和 openSample。"
+    },
+    {
+      "path": "src/siteDemo/kit/stage.ts",
+      "entry_point": "seedDemoProject",
+      "disposition": "not-affected",
+      "evidence": "首页活演示已从 resources/onboarding-demo 取图，按 DEMO_ASSET_FILES 对应镜头。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任一语言的干净构建都无法解析已删除的图片，单测中的假地址仍会通过。",
+    "same_class_scan": [
+      "核对首页演示 stage.ts 和试玩 media.ts 的图片来源，以及 #2171 删除的三个旧图。",
+      "核对 timelineTypes.ts 的轨道表、项目打开接口与 projectCanvasReadSurface.ts 的两个加载阶段。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/webDemo/mount.ts",
+    "invariant": "试玩示例只消费已有引导镜头和生产轨道定义。",
+    "failure_mode": "Vite 解析真实图片，工作台轨道表直接提供内存轨道类型，打开桥没有本地文件来源。",
+    "exception_policy": "none",
+    "strategy": "删除旧首页图依赖和手写轨道类型。边界测试用 Vite 打包并逐镜核对随包字节，双语测试按工作台定义核对九秒预览。",
+    "artifacts": [
+      "src/webDemo/mount.ts",
+      "src/webDemo/media.ts",
+      "src/webDemo/sample.ts",
+      "src/webDemo/project.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/webDemo/boundary.node-test.mjs",
+    "src/webDemo/demo.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "src/webDemo/boundary.node-test.mjs",
+    "src/webDemo/demo.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "尚未发布的演示在原函数中替换旧素材引用与手填的轨道，保留既有挂载入口。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "内部示例改用同仓库资源和现有类型，沿用 Vite 内联资源机制。",
+    "exit_criteria": []
+  },
+  "migration": "帧重载时从内存重建示例，没有持久化数据需要迁移。",
+  "residual_risks": [
+    "本地打包和截图无法证明部署时已将独立帧映射到 /try-frame/。"
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

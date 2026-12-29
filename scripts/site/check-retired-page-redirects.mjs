@@ -48,6 +48,8 @@ const BASELINE_ROUTE_ARCHIVE_PATHS = Object.freeze([
   'marketing-docs/src/content/docs',
   'src/i18n/locales/agentPanelV4.ts',
   'electron/catalog/priceSnapshot.json',
+  'src/webDemo/features.mjs',
+  'src/webDemo/tour.ts',
   'electron/shared/releaseShowcase.ts',
   'electron/export/exportTypes.ts',
 ])

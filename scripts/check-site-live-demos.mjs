@@ -12,7 +12,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decodeEntities, listHtmlFiles, readRelative, repoRoot, rootFromArgs } from './marketing/html-scan.mjs'
+import { decodeEntities, listHtmlFiles, readRelative, repoRoot, rootFromArgs, TRY_FRAME_ENTRY } from './marketing/html-scan.mjs'
 
 export const LIVE_DEMO_ENTRY = '/assets/demo/site-demo.html'
 const DEMOS_DIR = path.join(repoRoot, 'src', 'siteDemo', 'demos')
@@ -41,8 +41,15 @@ export function entryAssets(entryHtml) {
 export function checkLiveDemos({ root, built, ids = registeredDemoIds() }) {
   const problems = []
   let count = 0
+  let tryPages = 0
   for (const file of listHtmlFiles(root)) {
-    for (const ref of liveDemoRefs(readRelative(root, file))) {
+    const html = readRelative(root, file)
+    if (file === 'marketing/try.html' || file === 'marketing/en/try.html') {
+      tryPages += 1
+      const src = '/' + path.posix.dirname(TRY_FRAME_ENTRY) + '/'
+      if (!html.includes('data-try-frame-src="' + src + '"')) problems.push(file + ' 缺少试玩入口 ' + src)
+    }
+    for (const ref of liveDemoRefs(html)) {
       count += 1
       const url = new URL(ref, 'https://site.invalid')
       if (url.pathname !== LIVE_DEMO_ENTRY) problems.push(`${file}: 活演示指向 ${url.pathname}，入口只有 ${LIVE_DEMO_ENTRY}`)
@@ -60,18 +67,21 @@ export function checkLiveDemos({ root, built, ids = registeredDemoIds() }) {
       if (size > 25 * 1024 ** 2) problems.push(`${path.relative(root, asset)}（${size} 字节）超过 Workers 单文件上限 25 MiB`)
     }
   }
-  if (built && count > 0) {
-    const entry = path.join(root, 'marketing', LIVE_DEMO_ENTRY)
+  const entries = []
+  if (count > 0) entries.push(LIVE_DEMO_ENTRY)
+  if (tryPages > 0) entries.push('/' + TRY_FRAME_ENTRY)
+  for (const url of built ? entries : []) {
+    const entry = path.join(root, 'marketing', url)
     if (!fs.existsSync(entry)) {
-      problems.push(`${count} 处活演示要用 ${LIVE_DEMO_ENTRY}，但它没被打包出来（应由 build:site 里的 build:site-demo 生成）`)
-    } else {
-      const dir = path.dirname(entry)
-      const assets = entryAssets(fs.readFileSync(entry, 'utf8'))
-      if (!assets.some((asset) => asset.endsWith('.js'))) problems.push(`${LIVE_DEMO_ENTRY} 里没有脚本：打包产物不完整`)
-      for (const asset of assets) if (!fs.existsSync(path.join(dir, asset))) problems.push(`${LIVE_DEMO_ENTRY} 引用的 ${asset} 不在 marketing/assets/demo/ 里`)
-      if (fs.existsSync(path.join(dir, 'docs', 'release-notes'))) {
-        problems.push(`${LIVE_DEMO_ENTRY} 同目录混入了桌面端发布媒体 docs/release-notes/（vite.siteDemo.config.ts 须过滤 nomi-current-release-media）`)
-      }
+      problems.push(url + ' 没被打包出来（请运行 build:site）')
+      continue
+    }
+    const dir = path.dirname(entry)
+    const assets = entryAssets(fs.readFileSync(entry, 'utf8'))
+    if (!assets.some((asset) => asset.endsWith('.js'))) problems.push(url + ' 里没有脚本：打包产物不完整')
+    for (const asset of assets) if (!fs.existsSync(path.join(dir, asset))) problems.push(url + ' 缺少 ' + asset)
+    if (fs.existsSync(path.join(dir, 'docs', 'release-notes'))) {
+      problems.push(url + ' 同目录混入了桌面端发布媒体 docs/release-notes/')
     }
   }
   return { count, problems }

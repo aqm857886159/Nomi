@@ -13,12 +13,15 @@ export function rootFromArgs(argv = process.argv) {
   return index >= 0 && argv[index + 1] ? path.resolve(argv[index + 1]) : repoRoot
 }
 
-/** marketing/ 下全部页面 HTML（不含 assets/），路径相对根、统一斜杠、排好序。 */
+// 试玩内嵌入口由活演示门岗查验，不是内容页。公开的 try.html 和 en/try.html 仍照常收录。
+export const TRY_FRAME_ENTRY = 'try-frame/index.html'
+
+/** marketing/ 下全部内容页 HTML，路径相对根、统一斜杠、排好序。 */
 export function listHtmlFiles(root = repoRoot) {
   const base = path.join(root, 'marketing')
   return fs.readdirSync(base, { recursive: true })
     .map((entry) => String(entry).replaceAll('\\', '/'))
-    .filter((entry) => entry.endsWith('.html') && !entry.startsWith('assets/'))
+    .filter((entry) => entry.endsWith('.html') && !entry.startsWith('assets/') && entry !== TRY_FRAME_ENTRY)
     .map((entry) => `marketing/${entry}`)
     .sort()
 }

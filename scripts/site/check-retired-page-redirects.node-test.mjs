@@ -94,6 +94,8 @@ test('deriveBaselineRoutesFromSource: 从当前 HEAD 源码算出完整路由（
   const routes = deriveBaselineRoutesFromSource(repoRoot, 'HEAD')
   assert.ok(routes.length > 200, `expected >200 routes from HEAD source, got ${routes.length}`)
   assert.ok(routes.includes('/') && routes.includes('/en/') && routes.includes('/docs') && routes.includes('/models/kling-3-0'))
+  assert.ok(routes.includes('/try') && routes.includes('/en/try'))
+  assert.ok(!routes.includes('/ja/try'))
 })
 
 test('命令行：基线拿不到 → 退出码非 0（不静默跳过）', () => {
