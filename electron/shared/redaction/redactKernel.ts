@@ -123,7 +123,11 @@ function redactText(text: string, options: Options): string {
   const encodedValue = /(?:(?!%26)[^&\s"'<>，。；、！？（「『【）」』】])*/y;
   let safe = '', from = 0;
   for (let field; (field = fields.exec(text));) {
-    if (!isSecretFieldName(field[2])) continue;
+    let decodedName = field[2];
+    if (decodedName.includes('%')) {
+      try { decodedName = decodeURIComponent(decodedName); } catch { /* malformed escape stays raw */ }
+    }
+    if (!isSecretFieldName(decodedName) && !isSecretFieldName(field[2])) continue;
     const value = field[1].startsWith('%') ? encodedValue : rawValue;
     value.lastIndex = fields.lastIndex;
     value.exec(text);

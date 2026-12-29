@@ -446,13 +446,18 @@ describe("隐私加固：脚本、提示词、绝对主目录路径与凭据结�
       leakedTail: "confidential launch",
     },
     {
+      field: "prompt",
+      value: "scene color=blue confidential launch",
+      leakedTail: "confidential launch",
+    },
+    {
       field: "script",
       value: 'const x = fetch("privateEndpoint")',
       leakedTail: "privateEndpoint",
     },
     {
       field: "script",
-      value: 'const x=fetch("privateEndpoint")',
+      value: 'const x=await fetch("privateEndpoint")',
       leakedTail: "privateEndpoint",
     },
   ])("未加引号的多词 $field 整段脱敏，同行与下一行诊断信息保留", ({ field, value, leakedTail }) => {

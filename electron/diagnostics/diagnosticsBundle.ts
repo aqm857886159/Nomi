@@ -89,11 +89,20 @@ const LEDGER_FIELD_TYPES: Readonly<Record<string, "string" | "number" | "boolean
     ok: "boolean", isError: "boolean", applied: "boolean", denied: "boolean", canceled: "boolean", cancelled: "boolean", timedOut: "boolean",
   },
 );
-const INLINE_CREATIVE_KV = /(["']?(?<![a-z0-9])(?:(?:system|negative|user|first[_ -]?frame)[_ -]?)?prompts?(?:\\*["'])?\s*[:=]\s*|["']?(?<![a-z0-9])(?:custom[_ -]?call[_ -]?)?scripts?(?:\\*["'])?\s*[:=]\s*)(?:(\\+["'])[\s\S]*?(?<!\\)\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n]+?(?=[\t ,;&][a-z_][\w.-]*=(?![=\s])(?![^ \t\r\n,;&]*[("'])|[\r\n]|$))/gi;
+const INLINE_CREATIVE_KV = /(["']?(?<![a-z0-9])(?:(?:system|negative|user|first[_ -]?frame)[_ -]?)?prompts?(?:\\*["'])?\s*[:=]\s*|["']?(?<![a-z0-9])(?:custom[_ -]?call[_ -]?)?scripts?(?:\\*["'])?\s*[:=]\s*)(?:(\\+["'])[\s\S]*?(?<!\\)\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n]+?(?=[ \t,;&]+(?:status|code|ms|durationMs|elapsedMs|attempt|count|seq|index|exitCode|ok|isError|errno|syscall|pid|port|stage|step|kind|tool)=(?![=\s])|[\r\n]|$))/gi;
+
+function redactInlineCreativeKv(value: string): string {
+  return value.replace(INLINE_CREATIVE_KV, (match, prefix: string, escaped: string | undefined) => {
+    const raw = match.slice(prefix.length);
+    if (/^<omitted:[a-z0-9]+>$/i.test(raw)) return match;
+    const quote = escaped ?? (/^["']/.exec(raw)?.[0] ?? "");
+    return prefix + quote + REDACTED + quote;
+  });
+}
 
 function sanitizeDiagnosticString(value: string): string {
   // 认证方案可能含空格、逗号或换行，不能把首个单词当作完整凭据。
-  const safe = redactKernel(value, { urls: "origin", pathMask: "<path>" });
+  const safe = redactInlineCreativeKv(redactKernel(value, { urls: "origin", pathMask: "<path>" }));
   for (const [, label] of safe.matchAll(/(?<![\w-])([\w-]+)["']?\s*[:=]/g)) {
     if (isSecretFieldName(label)) return REDACTED;
   }
@@ -114,13 +123,7 @@ function redactLogBytes(bytes: Uint8Array): Uint8Array {
     .split("\n")
     .map((line) => {
       if (!line) return line;
-      const safe = redactKernel(line, { urls: "origin", pathMask: "<path>", preserveOpaque: line.length > 4096 });
-      return safe.replace(INLINE_CREATIVE_KV, (match, prefix: string, escaped: string | undefined) => {
-        const value = match.slice(prefix.length);
-        if (/^<omitted:[a-z0-9]+>$/i.test(value)) return match;
-        const quote = escaped ?? (/^["']/.exec(value)?.[0] ?? "");
-        return prefix + quote + REDACTED + quote;
-      });
+      return redactInlineCreativeKv(redactKernel(line, { urls: "origin", pathMask: "<path>", preserveOpaque: line.length > 4096 }));
     })
     .join("\n");
   return strToU8(sanitized);
