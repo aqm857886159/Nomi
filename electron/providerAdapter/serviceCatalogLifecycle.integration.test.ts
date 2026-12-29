@@ -30,6 +30,7 @@ import { CURRENT_CATALOG_VERSION, type CatalogState } from "../catalog/types";
 import { ProviderAdapterService, type ProviderAdapterServiceDependencies } from "./service";
 import { defaultCatalog } from "./serviceCatalog";
 import { ProviderAdapterStore } from "./store";
+import { verifyAdapterMode } from "./verifier";
 import type { ProviderAdapterDraft } from "./types";
 import { resolveExecutableNodeFromCatalog } from "../../src/workbench/generationCanvas/runner/catalogTaskResolve";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
@@ -372,6 +373,88 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
     expect(provider.listRuns()).toHaveLength(1);
     expect(programmatic).toMatchObject({ lineageRootVendorKey: rootVendorKey });
   });
+
+  it.each(["same", "url", "purpose"] as const)(
+    "retries only unfinished models after cancellation when publication still matches (%s)",
+    async (change) => {
+      const pending = "image-v2";
+      const original = readCatalog().mappings.find((row) => row.vendorKey === rootVendorKey && row.modelKey === targetModelKey);
+      expect(original).toBeDefined();
+      const compiled: string[] = [];
+      let sequence = 0;
+      let cancelRunId: string | undefined;
+      let beforeCancel: unknown;
+      const provider: ProviderAdapterService = new ProviderAdapterService(
+        new ProviderAdapterStore(path.join(userDataRoot, "provider-adapters.json")),
+        serviceDependencies({
+          id: () => `retry-batch-${++sequence}`,
+          compile: async ({ selectedModels, providerBaseUrl }) => {
+            const key = selectedModels[0].modelKey;
+            compiled.push(key);
+            const draft = candidateDraft();
+            draft.provider.baseUrl = providerBaseUrl;
+            draft.models[0].modelKey = key;
+            const mode = draft.models[0].modes[0];
+            mode.create.response_mapping = { image_url: "data.0.url" };
+            if (change === "purpose" && key === targetModelKey) {
+              mode.taskKind = "image_edit";
+              mode.referenceParam = "image";
+              mode.referenceShape = "single";
+              mode.create.body = { prompt: "{{request.prompt}}", image: "{{request.params.image}}" };
+            }
+            return { draft, failures: [] };
+          },
+          verify: async (input) => {
+            if (input.model.modelKey === pending && cancelRunId) {
+              beforeCancel = provider.getRun(cancelRunId)?.models;
+              provider.cancel(cancelRunId);
+            }
+            return verifyAdapterMode(input);
+          },
+        }),
+      );
+      const certification = new ConnectionCertificationService({ http: new HttpProviderConnector(provider) });
+      const first = await certification.startHttp({
+        entryPoint: "manual-ui",
+        idempotencyKey: "batch-first",
+        connection: {
+          catalogVendorKey: rootVendorKey,
+          vendorName: "Active Provider",
+          baseUrl: change === "url" ? "https://active.example.test/v2" : "https://active.example.test/v1",
+          apiKey: "active-key",
+          authType: "bearer",
+          providerKind: "openai-compatible",
+          // 新写入的型号在目录最前，检查顺序为 image-v1 → image-v2。
+          models: [pending, targetModelKey].map((modelKey) => ({ modelKey, kind: "image" as const })),
+        },
+      });
+      cancelRunId = first.id;
+      await provider.executeRun(first.id);
+      cancelRunId = undefined;
+      expect(beforeCancel).toMatchObject([
+        { modelKey: targetModelKey, modes: [{ state: "verified" }] },
+        { modelKey: pending, modes: [{ state: "testing" }] },
+      ]);
+      expect(provider.getRun(first.id)).toMatchObject({
+        stage: "cancelled",
+        models: [
+          { modelKey: targetModelKey, modes: [{ state: "verified" }] },
+          { modelKey: pending, modes: [{ state: "failed" }] },
+        ],
+      });
+      expect(compiled).toEqual([targetModelKey, pending]);
+      const retry = await certification.retryHttp({ runId: first.id, idempotencyKey: "batch-retry" });
+      if (!retry.ok) throw new Error(retry.code);
+      const expected = change === "same" ? [pending] : [pending, targetModelKey];
+      expect(retry.run.selectedModelKeys).toEqual(expected);
+      if (change === "same") {
+        await provider.executeRun(retry.run.id);
+        expect(compiled).toEqual([targetModelKey, pending, pending]);
+        expect(provider.getRun(retry.run.id)?.stage).toBe("completed");
+        expect(readCatalog().mappings.find((row) => row.vendorKey === rootVendorKey && row.modelKey === targetModelKey)).toEqual(original);
+      }
+    },
+  );
 
   it("retries a cleaned failed revision from its lineage source and publishes the new revision", async () => {
     let sequence = 0;

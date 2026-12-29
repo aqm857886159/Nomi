@@ -1,5 +1,6 @@
 import { redactDeep } from '../shared/redaction/redactKernel';
 import type { ExistingConnectionErrorCode, ModelListFailureKind } from "../shared/observability/errorTaxonomy";
+import { createCatalogAvailability } from "../catalog/catalogModelAvailability";
 import type { ApiKeyRecord } from "../catalog/secrets";
 import type {
   AiSdkProviderKind,
@@ -13,6 +14,7 @@ import type { VendorAuthSpec } from "../ai/requestPipeline";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { modelListErrorRedactor, publicModelListUrl } from "../ai/onboarding/modelListSafety";
 import type { CertificationContractBinding } from "../integrationCertification/types";
+import { connectionFingerprint } from "./store";
 import type { ProviderAdapterRun } from "./types";
 import type { VendorAuthType } from "../shared/catalog/vendorAuth";
 import { derivePublishedExecution } from "../shared/modelPublication";
@@ -143,9 +145,9 @@ function publicRun(run: ProviderAdapterRun, credential: string): PublicProviderA
 function resolveConnection(
   rawVendorKey: string,
   dependencies: Pick<ExistingConnectionActionsDependencies, "readCatalog" | "decryptApiKey">,
+  state = dependencies.readCatalog(),
 ): ResolvedConnection | PublicFailure {
   const vendorKey = String(rawVendorKey || "").trim();
-  const state = dependencies.readCatalog();
   const vendor = state.vendors.find((candidate) => candidate.key === vendorKey);
   if (!vendor) {
     return { ok: false, code: "CONNECTION_NOT_FOUND", error: "Saved connection was not found" };
@@ -215,16 +217,51 @@ function selectedCertificationModels(
   return selected;
 }
 
+// 重试按型号编译整张说明卡。取消时个别格式检查可能完成了，但候选尚未发布。
+// 只有原连接上仍能用、用途相同且整项通过的型号才从批量计划中移除。
+function batchRetryKeys(
+  run: ProviderAdapterRun,
+  connection: ResolvedConnection,
+  state: CatalogState,
+): string[] {
+  const fingerprint = connectionFingerprint({
+    baseUrl: connection.baseUrl,
+    authType: connection.vendor.authType || "bearer",
+    apiKey: connection.apiKey,
+    selectedModelKeys: run.selectedModelKeys,
+    headers: connection.headers,
+    proxyUrl: connection.vendor.network?.proxyUrl,
+  });
+  if (fingerprint !== run.connectionFingerprint) return run.selectedModelKeys;
+
+  const vendorKey = connection.vendor.key;
+  // 只复用 resolveConnection 刚从同一份目录读出的这家凭据，不再解密一次。
+  const availability = createCatalogAvailability(state, (record) =>
+    record === state.apiKeysByVendor[vendorKey] && connection.apiKey ? "ok" : "missing");
+  const active = new Map(state.models.filter((model) => model.vendorKey === vendorKey)
+    .map((model) => [model.modelKey, model]));
+  const passed = new Set<string>();
+  for (const result of run.models) {
+    const current = active.get(result.modelKey);
+    if (!current || current.kind !== result.kind || !result.modes.length || !availability.of(current).usable) continue;
+    const { publishedModes } = derivePublishedExecution(current, { mappings: state.mappings });
+    if (result.modes.length === publishedModes.length
+      && result.modes.every((mode) => mode.state === "verified" && publishedModes.includes(mode.taskKind))) {
+      passed.add(result.modelKey);
+    }
+  }
+  return run.selectedModelKeys.filter((key) => !passed.has(key));
+}
+
 function persistedRetryModels(
   run: ProviderAdapterRun,
   connection: ExistingConnectionSummary,
-  requestedModelKey?: string,
+  selectedModelKeys: readonly string[],
 ): ExistingConnectionModel[] | null {
   const runModels = new Map(run.models.map((model) => [model.modelKey, model]));
   const catalogModels = new Map(connection.existingModels.map((model) => [model.modelKey, model]));
   const seen = new Set<string>();
   const models: ExistingConnectionModel[] = [];
-  const selectedModelKeys = requestedModelKey ? [requestedModelKey] : run.selectedModelKeys;
   for (const rawModelKey of selectedModelKeys) {
     const modelKey = String(rawModelKey || "").trim();
     if (!modelKey || seen.has(modelKey) || !run.selectedModelKeys.includes(modelKey)) continue;
@@ -351,10 +388,12 @@ export function createExistingConnectionActions(
       const sourceVendorKey = previous.lineageRootVendorKey
         || dependencies.getCertificationSourceVendorKey?.(previous.id)
         || previous.vendorKey;
-      const connection = resolveConnection(sourceVendorKey, dependencies);
+      const state = dependencies.readCatalog();
+      const connection = resolveConnection(sourceVendorKey, dependencies, state);
       if ("ok" in connection) return connection;
       const requestedModelKey = String(modelKey || "").trim() || undefined;
-      const models = persistedRetryModels(previous, connection.summary, requestedModelKey);
+      const keys = requestedModelKey ? [requestedModelKey] : batchRetryKeys(previous, connection, state);
+      const models = persistedRetryModels(previous, connection.summary, keys);
       if (!models) {
         return {
           ok: false,
