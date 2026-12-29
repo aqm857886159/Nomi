@@ -11,10 +11,10 @@ import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { nodeHasGenerationComposer } from '../nodes/resolveRenderKind'
-import { useRegionEditSession } from '../regionEdit/regionEditSession'
+import { isRegionEditOpen, useRegionEditSession } from '../regionEdit/regionEditSession'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
-import { composerMounted, editingBoundsFitInView, editingView, fitEditingBounds, overviewBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
+import { composerMounted, editingBoundsFitInView, editingView, fitEditingBounds, overviewBounds, revealEditor, revealRegionAboveDock, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
 
 /** One reveal per selection change. Viewport motion, node edits and drag frames do not trigger reveals. */
 export function useSelectionComposerPan(
@@ -68,7 +68,7 @@ export function useSelectionComposerPan(
     const win = typeof window === 'undefined' ? null : window
     win?.addEventListener('pointerup', clearPanePointer, true)
     win?.addEventListener('pointercancel', clearPanePointer, true)
-    const scheduleReveal = (id: string) => {
+    const scheduleReveal = (id: string, regionOnly = false) => {
       if (!useGenerationCanvasStore.getState().nodes.some(node => node.id === id && shouldMountGenerationComposer(node))) return
       const previousNodes = renderedNodesRef.current
       const deadline = performance.now() + 500
@@ -79,18 +79,22 @@ export function useSelectionComposerPan(
           flowStore.optionsStore.getState().multiSelectionActive || latest.selectedNodeIds.length !== 1 || latest.selectedNodeIds[0] !== id) return
         const node = latest.nodes.find(candidate => candidate.id === id)
         if (!node || (node.categoryId || 'shots') !== useWorkbenchStore.getState().activeCategoryId || !shouldMountGenerationComposer(node)) return
+        if (regionOnly && !isRegionEditOpen(id)) return
         const viewport = getViewport()
         const editor = selectedEditor(host, node, viewport.zoom)
         if (!editor) return
         // Derived videos wait for model aspect; existing cards wait for deferred composer mount to measure true height.
         const awaitingLayout = derived
           ? node.kind === 'video' && !nodeSelectedModelAddress(node.meta).modelKey
-          : !composerMounted(host, id)
+          : !composerMounted(host, id, regionOnly)
         if (awaitingLayout && performance.now() < deadline) {
           frame.current = requestAnimationFrame(() => reveal(derived))
           return
         }
-        const next = revealEditor(viewport, editingView(host, editor), editor, derived, latest.selectedNodeIds.length, dragging.current)
+        if (regionOnly && awaitingLayout) return
+        const next = regionOnly
+          ? revealRegionAboveDock(host, viewport, editor)
+          : revealEditor(viewport, editingView(host, editor), editor, derived, latest.selectedNodeIds.length, dragging.current)
         if (next) {
           animating = true
           animate(next.zoom, next, 200, () => { animating = false })
@@ -111,11 +115,12 @@ export function useSelectionComposerPan(
       if (!id || state.selectedNodeIds.length !== 1 || dragging.current || pointerDownOnPane || (host && hasMarqueeSelection(host))) return
       scheduleReveal(id)
     })
-    // 素材卡平时没有生成框，选中那一下没给它让过位：「改一块」替它挂出写字框时补这一次。别的卡打开时镜头不动。
+    // 素材卡首次挂框沿用选卡让位。图片卡点菜单会打断选卡平移，换成局部编辑框后只补底栏相交的那一段。
     const unsubscribeRegionEdit = useRegionEditSession.subscribe(({ open }, { open: before }) => {
       const { selectedNodeIds: [id], nodes } = useGenerationCanvasStore.getState()
       if (open === before || !id || !(id in open) || id in before) return
-      if (!nodeHasGenerationComposer(nodes.find(node => node.id === id)?.kind ?? '')) scheduleReveal(id)
+      stop()
+      scheduleReveal(id, nodeHasGenerationComposer(nodes.find(node => node.id === id)?.kind ?? ''))
     })
     // Fit View or panel resizes can push an already-selected editor off-screen; clicking the card reveals it again.
     const handleClick = (event: Event) => {

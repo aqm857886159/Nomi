@@ -1,4 +1,4 @@
-import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
+import { collectBottomDockRects, collectCanvasOverlayRects, resolveUsableBottomAboveDocks } from '../../generation/workspaceBottomDocks'
 import { CANVAS_MIN_ZOOM, unionCanvasFitBounds, type CanvasFitRect } from '../model/canvasFitBounds'
 import { composerCanvasPlacement, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
@@ -42,8 +42,9 @@ export function stageView(host: HTMLElement): FocusViewRect {
 const composerHostIn = (card: Element | null | undefined) => card?.querySelector('[data-composer-host="canvas"]') ?? null
 
 /** 这个节点的生成框挂上画布了没有（没挂上时 `selectedEditor` 只能按刚建出来的高估）。 */
-export function composerMounted(host: HTMLElement, id: string): boolean {
-  return Boolean(composerHostIn(host.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)))
+export function composerMounted(host: HTMLElement, id: string, region = false): boolean {
+  const composer = composerHostIn(host.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`))
+  return Boolean(region ? composer?.querySelector('[data-region-composer]') : composer)
 }
 
 export function selectedEditor(host: HTMLElement, node: GenerationCanvasNode | undefined, zoom: number): Editor | null {
@@ -112,6 +113,19 @@ function editingFootprint(bounds: CanvasFitRect, zoom: number, editor: Editor | 
 export function composerScreenRect(viewport: Viewport, editor: Editor): FocusViewRect {
   const span = composerSpan(editor, viewport.zoom, false)
   return { left: span.left + viewport.x, top: span.top + viewport.y, width: span.right - span.left, height: span.bottom - span.top }
+}
+
+/** 「改一块」替换已有生成框时，只补偿实际压住的底栏，不重新取景。 */
+export function revealRegionAboveDock(host: HTMLElement, viewport: Viewport, editor: Editor): Viewport | null {
+  const rect = composerScreenRect(viewport, editor)
+  const stage = host.getBoundingClientRect()
+  const end = Math.min(rect.top + rect.height, stage.height)
+  const bottom = resolveUsableBottomAboveDocks({
+    viewport: { top: 0, bottom: end },
+    span: { left: rect.left, right: rect.left + rect.width },
+    docks: collectBottomDockRects(host, stage).filter(dock => dock.bottom > rect.top),
+  })
+  return bottom < end ? { ...viewport, y: viewport.y + bottom - (rect.top + rect.height) } : null
 }
 
 export function editingBoundsFitInView(bounds: CanvasFitRect, view: FocusViewRect, editor: Editor | null): boolean {

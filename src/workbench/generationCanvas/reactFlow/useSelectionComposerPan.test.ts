@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOfDetail'
 import { fitPaddingFromRatio } from '../model/canvasFitBounds'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
+import { closeRegionEdit, openRegionEdit, peekRegionBefore } from '../regionEdit/regionEditSession'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { resolveBrandFigureSize, type NomiAgentPose } from '../../../design/brandPlaces.mjs'
 import { BOTTOM_DOCK_ATTR, collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
@@ -251,6 +252,60 @@ it('waits for deferred composer mount and pans a tall card clear of open timelin
     expect(centerX - 300).toBeGreaterThanOrEqual(0)
     expect(composerTop + 350).toBeLessThanOrEqual(534)
   } finally { dispose() }
+})
+
+it.each([
+  { gesture: 'open', top: 511, left: 410, shift: -33 },
+  { gesture: 'touch', top: 478, left: 410, shift: 0 },
+  { gesture: 'beside', top: 511, left: 906, shift: 0 },
+  { gesture: 'close', top: 511, left: 410, shift: 0 },
+  { gesture: 'wheel', top: 511, left: 410, shift: 0 },
+])('region edit on a reselected portrait clears only a covered bottom dock ($gesture)', ({ gesture, top, left, shift }) => {
+  viewportMockState.useRealHelpers = true
+  vi.stubGlobal('CSS', { escape: (value: string) => value })
+  const { host, tick, source, animate, callbacks, dispose } = setupSelection()
+  const stage = { left: 60, top: 44, width: 956, height: 632 }
+  const dock = { getBoundingClientRect: () => ({ left, right: left + 96, top: 620, bottom: 660, width: 96, height: 40 }) }
+  const card = {
+    ...source, position: { x: 328, y: top - stage.top - 520 - 14 }, size: { width: 300, height: 520 },
+    result: { id: 'edited', type: 'image' as const, url: 'file:///edited.png', createdAt: 1 },
+    meta: { imageWidth: 480, imageHeight: 832 },
+  }
+  let ready = false
+  const composer = {
+    querySelector: (selector: string) => selector === '[data-region-composer]' && ready ? {} : null,
+    getBoundingClientRect: () => ({ width: 600, height: ready ? 142 : 220 }),
+  }
+  const node = { querySelector: (s: string) => s === '[data-composer-host="canvas"]' ? composer : null }
+  Object.assign(host, {
+    closest: () => null,
+    getBoundingClientRect: () => stage,
+    querySelector: (s: string) => s === '.react-flow__node[data-id="image"]' ? node : null,
+    querySelectorAll: (s: string) => s === '[data-canvas-bottom-dock]' ? [dock] : [],
+  })
+  try {
+    useGenerationCanvasStore.setState({ nodes: [card], selectedNodeIds: [card.id] })
+    tick()
+    host.dispatchEvent(new Event('pointerdown')) // Opening the refine menu interrupts the selection reveal.
+    openRegionEdit(card.id)
+    tick()
+    tick()
+    expect(animate).not.toHaveBeenCalled() // The regular editor is still mounted.
+    if (gesture === 'close') closeRegionEdit(card.id)
+    if (gesture === 'wheel') host.dispatchEvent(new Event('wheel'))
+    ready = true
+    tick()
+    peekRegionBefore(card.id)
+    tick()
+    peekRegionBefore(null)
+    tick()
+    expect(callbacks.size).toBe(0)
+    expect(animate).toHaveBeenCalledTimes(shift ? 1 : 0)
+    if (shift) expect(animate.mock.calls[0]![1]).toEqual({ x: 0, y: shift, zoom: 1 })
+  } finally {
+    closeRegionEdit(card.id)
+    dispose()
+  }
 })
 
 it('does not wait or pan when repeat-clicking a selected card whose version grid is expanded', () => {
