@@ -14,7 +14,7 @@ import {
 import { parsePriceSnapshot, snapshotModelId, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import { isJsonRecord } from '../../jsonUtils'
-import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
+import { renderedOutputCount, type PriceUnknownReason, type VendorPriceQuery, type VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
 import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds, seedAudioSpeaksOneVoice, spokenLineSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
@@ -353,7 +353,7 @@ function compileSelectionOnce(selection: PriceSelection): CompiledPriceSelection
 export function catalogPriceSelection(selection: PriceSelection) {
   const compiled = compileSelectionOnce(selection)
   const count = compiled.ok && selection.kind === 'image' && isJsonRecord(compiled.body)
-    ? priceOutputCount(compiled.body) : 1
+    ? renderedOutputCount(compiled.body) : 1
   return { partial: !compiled.ok, count }
 }
 
@@ -427,26 +427,6 @@ export function renderFinalPriceRequest(
   const dynamicRangeError = validateDynamicRangeRequest(selection.model.modelKey, payload.request.extras)
   if (dynamicRangeError) return { reason: dynamicRangeError }
   return renderSelectionForSnapshot(selection, resolvedSnapshot)
-}
-
-/** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
-function priceOutputCount(body: Record<string, unknown>): number {
-  const raw = body.n !== undefined
-    ? body.n
-    : body.num_images !== undefined
-      ? body.num_images
-      : body.outputCount !== undefined
-        ? body.outputCount
-        : body.count
-  if (raw === undefined) {
-    // 批量放大（upscale）省略 n 时，每张输入图对应一张输出图（1–14 张）。
-    if ((body.task === 'upscale' || body.generation_type === 'upscale')
-        && Array.isArray(body.image_urls) && body.image_urls.length >= 1) {
-      return body.image_urls.length
-    }
-    return 1
-  }
-  return typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN
 }
 
 /** 未渲染的参数只可用于有明确粗估档的行，不能据此生成正式报价。 */
@@ -541,7 +521,7 @@ export function priceQueryFromFinalRequest(
 
   const layerMax = layerSplitMaxImages(body)
   if (layerMax === null) return { reason: 'not-listed' }
-  const count = priceOutputCount(body)
+  const count = renderedOutputCount(body)
   if (!Number.isSafeInteger(count) || count < 1) return { reason: 'auto-param' }
   // 不发时长 → 档案的固定出片时长（再无则用快照默认时长）；发了负数 → 看是不是档案声明的「自动」档（-1 = 模型自选），是就按最长秒数给上限。
   const archetype = rendered && kind === 'video' && (body.duration == null || (typeof body.duration === 'number' && body.duration < 0))

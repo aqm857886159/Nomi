@@ -112,11 +112,6 @@
       "count": 5
     }
   },
-  "electron/capabilityCore/appIntegrationCanvasShot.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/capabilityCore/dispatcher.ts": {
     "complexity": {
       "count": 1

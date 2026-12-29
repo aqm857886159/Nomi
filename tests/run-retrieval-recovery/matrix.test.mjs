@@ -280,6 +280,7 @@ const ACTION_LABELS = {
   'view-task': 'generationCommon.observability.action.viewTask.main',
   reconcile: 'generationCommon.observability.action.reconcile.main',
   'open-model-access': 'generationCommon.observability.action.openModelAccess.main',
+  'top-up': 'generationCommon.observability.action.topUp.main',
 }
 
 /** 真的待取回卡：Nomi 没法去问时，卡要说这个原因，不能说「已经生成」或「等超时了」。还要有「标记失败」可点。 */

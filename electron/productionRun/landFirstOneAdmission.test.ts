@@ -106,8 +106,12 @@ describe("one land-first admission for every production dispatch", () => {
     expect(after.jobs.filter((job) => job.status !== before.jobs.find((prior) => prior.jobId === job.jobId)?.status)).toEqual([]);
   });
 
-  it("structure: the multi-shot scheduler and the single-shot start both go through admitShotsForDispatch", () => {
-    for (const file of ["electron/productionRun/multiShotBatchScheduler.ts", "electron/productionRun/singleShotProductionStart.ts"]) {
+  it("structure: the multi-shot scheduler, single-shot start, and queued-provider resume all go through admitShotsForDispatch", () => {
+    for (const file of [
+      "electron/productionRun/multiShotBatchScheduler.ts",
+      "electron/productionRun/providerSubmissionQueue.ts",
+      "electron/productionRun/singleShotProductionStart.ts",
+    ]) {
       expect(fs.existsSync(path.join(repoRoot, file)), file).toBe(true);
       const source = read(file);
       expect(source, file).toMatch(/from ["']\.\/shotLandingAdmission["']/);
@@ -120,6 +124,7 @@ describe("one land-first admission for every production dispatch", () => {
     expect(callers.sort()).toEqual([
       "electron/capabilityCore/appIntegrationCanvasShot.ts",
       "electron/productionRun/multiShotBatchScheduler.ts",
+      "electron/productionRun/providerSubmissionQueue.ts",
       "electron/productionRun/singleShotProductionStart.ts",
     ]);
   });

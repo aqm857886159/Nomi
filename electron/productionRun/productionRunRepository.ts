@@ -27,6 +27,7 @@ import {
   bufferApprovalRecordCommand,
   bufferApprovedGateSideLedgers,
   bufferBudgetEntryCommand,
+  bufferCancelledQueueReleases,
   type BatchSideLedgers,
 } from "./productionRunSideLedgers";
 import {
@@ -528,12 +529,21 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     } else {
       effect = applyProductionCommand(current, command, timestamp);
     }
+    if (effect.run.status === "cancelled") {
+      effect = { ...effect, run: bufferCancelledQueueReleases(sideLedgers, readers, effect.run, timestamp) };
+    }
     // 生命周期收尾挂在这个唯一写入口上（productionRunLifecycle.settleRunLifecycle）：哪条命令让 Run 欠下一步
     // （例如急停后最后一件交给供应商的活收了尾），那一步作为自己的 run.status.changed 事件跟这条命令一起落盘。
     // 所以没有哪个驱动需要记得去收尾——老驱动、多镜调度器、观察器、恢复流程写到这里都一样。
     const steps: ProductionCommandEffect[] = [effect];
     const lifecycle = settleRunLifecycle(effect.run, timestamp);
-    if (lifecycle) steps.push(lifecycle);
+    if (lifecycle) {
+      steps.push(
+        lifecycle.run.status === "cancelled"
+          ? { ...lifecycle, run: bufferCancelledQueueReleases(sideLedgers, readers, lifecycle.run, timestamp) }
+          : lifecycle,
+      );
+    }
     // 同一个写入口上的第二个收尾：付费卡这一次出价全决定了（每一镜都点了「生成这张」或「去掉这张」）就自己关掉
     // （productionGenerationPresentationEdits.settlePresentation）。哪条命令让最后一镜决定了都一样。它是那条命令自己的
     // 结果，并进同一步落盘，不另起一个修订号（调用方按「一条命令一个修订号」续写的序号不会被它打乱）。

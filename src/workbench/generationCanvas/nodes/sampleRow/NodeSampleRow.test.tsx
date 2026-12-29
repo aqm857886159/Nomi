@@ -144,6 +144,17 @@ describe('出高清在路上 / 没成', () => {
     expect(html).toContain('data-sample-make-final=""')
     expect(html).toContain('data-sample-final-failure=""')
     expect(html).toContain('generationCommon.sample.failed{&quot;reason&quot;:')
+    expect(html).not.toContain('data-sample-failure-top-up')
+  })
+
+  it('余额不足出高清没成：下面原因行给出「去充值」主动作', () => {
+    const failed: GenerationNodeRunRecord = {
+      id: 'r2', status: 'error', error: 'HTTP 402 insufficient balance', startedAt: T0, updatedAt: T0,
+      attempt: { vendorKey: 'apimart', modelKey: 'm', draftTaskId: 'draft-1' },
+    }
+    const html = render(node({ runs: [failed] }))
+    expect(html).toContain('data-sample-final-failure=""')
+    expect(html).toContain('data-sample-failure-top-up=""')
   })
 })
 

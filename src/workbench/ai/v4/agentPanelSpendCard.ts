@@ -242,8 +242,9 @@ export function projectSpendCard(
   /**
    * 逐镜价怎么印：和发送键同一个出口（`sendCostPrinted`），跟着界面语言与用户在发送键上选的单位走。
    * 必填：漏传不会报错，只会悄悄按某个默认语言 / 单位印，和键上那一格对不上。
+   * `pricePending` 为真时表示问价还在路上，不提前印「价未知」。
    */
-  options: Readonly<{ locale: string; unit: SendCostUnit }>,
+  options: Readonly<{ locale: string; unit: SendCostUnit; pricePending?: boolean }>,
 ): SpendCardModel | undefined {
   const entries: Entry[] = pending.shots
     .map((shot, index) => ({ shot, facts: facts[index]!, role: roleOf(shot, facts[index]!) }))
@@ -363,7 +364,11 @@ export function projectSpendCard(
     price: printed[index] ? entry.facts.price : (entry.facts.price?.kind === 'local' ? entry.facts.price : null),
   })))
   const uniformKnown = known.length > 0 && known.every((item) => item.text === known[0]!.text && item.unit === known[0]!.unit)
-  const showPerItem = totals.subtotals.length >= 1 && (totals.unknownCount > 0 || !uniformKnown)
+  const hasExplicitUnknown = sendable.some((entry) => entry.facts.price?.kind === 'unknown' || entry.facts.price?.kind === 'rough')
+  // 确认条操作行左侧整批预估（#81 / SpendAskSplit ask.cost）：六镜同价或单镜有价时也要看得见一共大约多少；
+  // 只有官方明确算不出价才印「价未知」（绝不写 0），无价目中转站（全 null）/ 本机跑 / 问价中不乱印。
+  const showCostTotals = count > 0 && !options.pricePending && (totals.subtotals.length > 0 || hasExplicitUnknown)
+  const showPerItem = !options.pricePending && totals.subtotals.length >= 1 && (totals.unknownCount > 0 || !uniformKnown)
   const subtotalPrinted = showPerItem
     ? priceTotalsText({ ...totals, unknownCount: 0 }, options.locale, options.unit, t)
     : null
@@ -379,6 +384,7 @@ export function projectSpendCard(
       // 等人决定时不画标题问话（板 2026-11-15 ask.title）：按钮已经说了要做什么、几段。一段都不剩要交的才说那一句（现行「没有要生成的了」）。
       title: asked > 0 ? '' : t('agentPanelV4.spendCard.titleNothing'),
       ...brake,
+      ...(showCostTotals ? { cost: totals } : {}),
       ...(subtotalPrinted && subtotalPrinted.amount !== null
         ? {
           price: {

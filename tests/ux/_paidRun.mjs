@@ -609,6 +609,7 @@ export async function openPaidWalk(script, name, models, deps = {}) {
       })
     }
     // 「只到大脑请求」不是坏了（替身答不了对话），报告不判红；收据和清单里如实单列。
+    // 明确的并发占满由提交队列消化，不能拿它当额度不足放过走查失败。
     // 真付费：按产品唯一的上游错误归类判（_paidNetwork.mjs#paidRunVerdict）——服务商回余额 / 额度不足判「未验证」，产品错误照旧判「不过」。
     const paidVerdict = !rehearsal ? paidRunVerdict({
       entries: finalEntries,

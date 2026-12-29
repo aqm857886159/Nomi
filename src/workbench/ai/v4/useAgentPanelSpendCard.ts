@@ -151,8 +151,8 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     ? projectSpendCard(readable, facts, {
       busy,
       stopping: stoppingFor === readable.operationId && sendingNow,
-    }, t, { locale: i18n.language, unit: priceUnit })
-    : undefined), [readable, facts, busy, stoppingFor, sendingNow, t, i18n.language, priceUnit])
+    }, t, { locale: i18n.language, unit: priceUnit, pricePending: priced === undefined })
+    : undefined), [readable, facts, busy, stoppingFor, sendingNow, t, i18n.language, priceUnit, priced])
 
   // 「完成时各亮一下」（SpendCardQ1 板 card.done）：卡自己关掉（每一镜都定了）那一刻，交出去的那几镜在画布上一起闪一下。
   // 用户点「取消」关掉的不闪（那是停下，不是完成）；卡换成了另一笔也不闪。只认这个会话里亲眼看着关掉的那一次，重开不补闪。

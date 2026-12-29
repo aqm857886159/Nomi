@@ -117,7 +117,7 @@ async function runDoubaoUnidirectionalTts(input: AudioTaskInput, op: HttpOperati
       {},
       body,
       undefined,
-      { maxResponseBytes: MAX_AUDIO_BYTES, paidSubmit: true },
+      { maxResponseBytes: MAX_AUDIO_BYTES, paidSubmit: true, acceptanceOperation: op },
     )).bytes;
   } catch (error: unknown) {
     if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
@@ -209,7 +209,7 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
       // 表单已齐。拒发要原样上抛，不能被下面的网络错误翻译吃掉。
       input.beforeDispatch?.();
       try {
-        return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form, undefined, { paidSubmit: true });
+        return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form, undefined, { paidSubmit: true, acceptanceOperation: op });
       } catch (error: unknown) {
         if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
         if (error instanceof VendorRequestError && error.structured.httpStatus) {
