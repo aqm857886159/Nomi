@@ -4,14 +4,13 @@
 // rename / chmod / fsync 在 exFAT 上都支持。
 // 两条硬约束靠这里一起守住：
 // 1. 「名字被占就不许盖掉别人的文件」：先 open(target, 'wx') 原子独占占位（已存在直接 EEXIST，不动外人文件），
-//    关句柄后（Windows 改名需要目标关闭）在每次改名前复核 target 仍是自己刚建的 0 字节占位，再 rename 覆盖占位。
+//    关句柄后（Windows 改名需要目标关闭）在每次改名前复核 target 仍是 0 字节占位，再 rename 覆盖占位。
 // 2. 「验过的字节就是落下的字节」：普通路径直接把已校验的同卷暂存件 rename 过去（支持 beforePublish / verifyTarget）；
 //    keepStaged 路径先独占复制到同暂存目录下的 publish-copy，再走同一套 wx 占名 + rename 落到 target——
 //    既保住暂存件不动，又保证 target 永不出现半个文件或 EBUSY 重试撞 EEXIST。
 import fs from "node:fs";
 import path from "node:path";
 
-import { sameFileIdentity } from "../fileIdentity";
 import { renameOnce, retryOnSharingViolationAsync } from "../jsonFile";
 import { logWarn } from "../logging/logger";
 
@@ -26,31 +25,29 @@ export type PublishStagedFileOptions = Readonly<{
   keepStaged?: boolean;
 }>;
 
-async function lstatOrUndefined(file: string): Promise<fs.BigIntStats | undefined> {
+async function lstatOrUndefined(file: string): Promise<fs.Stats | undefined> {
   try {
-    return await fs.promises.lstat(file, { bigint: true });
+    return await fs.promises.lstat(file);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
   }
 }
 
-function isOwnedPlaceholder(current: fs.BigIntStats | undefined, claimed: fs.BigIntStats): boolean {
-  return !!current && !current.isSymbolicLink() && current.isFile()
-    && sameFileIdentity(claimed, current) && current.size === 0n;
+/** 占位还在不在：只认「一个空文件」。不比文件编号——exFAT 上同一个文件的编号自己会变，比了就把创作者拦在门外。 */
+async function placeholderStillEmpty(target: string): Promise<boolean> {
+  const current = await lstatOrUndefined(target);
+  return !!current && current.isFile() && current.size === 0;
 }
 
 function eexistError(target: string): NodeJS.ErrnoException {
   return Object.assign(new Error(`EEXIST: file already exists, '${target}'`), { code: "EEXIST" });
 }
 
-async function safeUnlink(file: string, claimedPlaceholder?: fs.BigIntStats): Promise<void> {
+async function safeUnlink(file: string, onlyIfEmpty = false): Promise<void> {
   try {
     await retryOnSharingViolationAsync(async () => {
-      if (claimedPlaceholder) {
-        const current = await lstatOrUndefined(file);
-        if (!isOwnedPlaceholder(current, claimedPlaceholder)) return;
-      }
+      if (onlyIfEmpty && !await placeholderStillEmpty(file)) return;
       await fs.promises.unlink(file);
     });
   } catch (error) {
@@ -67,34 +64,18 @@ async function claimAndRename(
   verifyTarget?: (target: string) => void,
 ): Promise<void> {
   beforePublish?.();
-  const handle = await fs.promises.open(target, "wx");
-  let claimed: fs.BigIntStats;
-  try {
-    claimed = await handle.stat({ bigint: true });
-  } catch (error) {
-    await handle.close().catch(() => undefined);
-    await safeUnlink(target);
-    throw error;
-  }
-  try {
-    await handle.close();
-  } catch (error) {
-    await safeUnlink(target, claimed);
-    throw error;
-  }
-
+  await (await fs.promises.open(target, "wx")).close();
   let renamed = false;
   try {
     await retryOnSharingViolationAsync(async () => {
       beforePublish?.();
-      const current = await lstatOrUndefined(target);
-      if (!isOwnedPlaceholder(current, claimed)) throw eexistError(target);
+      if (!await placeholderStillEmpty(target)) throw eexistError(target);
       await renameOnce(sourcePath, target);
     });
     renamed = true;
     verifyTarget?.(target);
   } catch (error) {
-    await safeUnlink(target, renamed ? undefined : claimed);
+    await safeUnlink(target, !renamed);
     throw error;
   }
 }
