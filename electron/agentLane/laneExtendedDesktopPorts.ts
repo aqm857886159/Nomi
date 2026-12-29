@@ -1,3 +1,6 @@
+import { getDesktopLocale } from '../desktopLocale'
+import { uiActionLabel } from '../shared/contracts/uiActionLabels'
+import { findInternalId } from '../shared/redaction/internalId'
 import { showFirst } from '../shared/agentCapabilities/seenWrite'
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import type { watchSpendCardClose } from './laneSpendCardClose'
@@ -116,30 +119,52 @@ export function directorPreviewBlockedDecision(blocks: readonly DirectorPreviewB
   const stale = blocks.filter((block) => block.reason === 'stale')
   const unreferenced = blocks.filter((block) => block.reason === 'not_referenced')
   const mismatched = blocks.filter((block) => block.reason === 'duration_mismatch')
+  const locale = getDesktopLocale()
+  const rerenderLabel = uiActionLabel('directorPreviewRerender', locale)
+  const produceLabel = uiActionLabel('directorProduce', locale)
+  const retryLabel = uiActionLabel('directorPreviewRetry', locale)
   const name = (block: DirectorPreviewBlock) => block.shotId ?? block.nodeId
+  const humanTarget = (list: readonly DirectorPreviewBlock[]) =>
+    list.some((block) => findInternalId(name(block)) !== null)
+      ? (list.length === 1 ? 'that video shot' : `${list.length} video shots`)
+      : list.map(name).join(', ')
   if (!rendering.length && !failed.length && stale.length) {
     return { ok: false, code: 'director_preview_pending',
-      message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${stale.map(name).join(', ')} is out of date — the user changed the 3D-BOX scene after it was rendered, so generating now would follow the old preview. `
-        + 'Tell the user to press Re-render preview on that video shot (or Produce in the 3D-BOX director view); call generate again once look_at_canvas shows preview=ready.' }
+      message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${humanTarget(stale)} is out of date — the user changed the 3D-BOX scene after it was rendered, so generating now would follow the old preview. `
+        + `Tell the user to click "${rerenderLabel}" on that video shot (or "${produceLabel}" in the 3D-BOX director view); call generate again once look_at_canvas shows preview=ready.` }
   }
   if (!rendering.length && !failed.length && mismatched.length) {
     const seconds = (value: number | undefined) => `${Number((value ?? 0).toFixed(2))}s`
+    const hasInternal = mismatched.some((block) => findInternalId(name(block)) !== null)
+    const detail = mismatched.map((block, index) => `${hasInternal ? `video shot #${index + 1}` : `shot ${name(block)}`} is ${seconds(block.previewSeconds)} but that shot would be generated as ${seconds(block.shotSeconds)}`).join('; ')
+    const toolRefs = hasInternal ? ` Tool arguments (internal, not shown in UI): ${mismatched.map((block) => `shotId=${name(block)}`).join(', ')}.` : ''
     return { ok: false, code: 'director_preview_pending',
-      message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${mismatched.map((block) => `shot ${name(block)} is ${seconds(block.previewSeconds)} but that shot would be generated as ${seconds(block.shotSeconds)}`).join('; ')}. The preview must be exactly as long as the shot. `
-        + 'Either change the shot duration back to the preview length with update_shots (same operationId and shotId), or adjust the 3D-BOX plan with stage_camera (or stage_cast for blocking) so every shot and blocking window fits the new duration (the preview re-renders and re-attaches). Tell the user which one you are doing, then call generate again.' }
+      message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${detail}. The preview must be exactly as long as the shot. `
+        + `Either change the shot duration back to the preview length with update_shots (same operationId and shotId), or adjust the 3D-BOX plan with stage_camera (or stage_cast for blocking) so every shot and blocking window fits the new duration (the preview re-renders and re-attaches). Tell the user which one you are doing, then call generate again.${toolRefs}` }
   }
   if (!rendering.length && !failed.length && unreferenced.length) {
+    const hasInternal = unreferenced.some((block) => findInternalId(name(block)) !== null)
+    const summary = hasInternal
+      ? `${unreferenced.length} video shot${unreferenced.length === 1 ? '' : 's'} need the rendered preview video attached in references`
+      : unreferenced.map((block) => `shot ${name(block)} needs preview asset ${block.previewAssetId}`).join('; ')
+    const toolRefs = hasInternal
+      ? ` Tool arguments (internal, not shown in UI): ${unreferenced.map((block) => `shotId=${name(block)}, previewAssetId=${block.previewAssetId}`).join('; ')}.`
+      : ''
     return { ok: false, code: 'director_preview_pending',
-      message: `No spend card was shown and nothing was spent: the 3D-BOX preview is ready, but the draft that would be generated does not use it (${unreferenced.map((block) => `shot ${name(block)} needs preview asset ${block.previewAssetId}`).join('; ')}). `
-        + 'Update those shots with update_shots (same operationId and shotId): add the preview asset id to references and pick a mode of that model that accepts a reference video (list_models). Then call generate again.' }
+      message: `No spend card was shown and nothing was spent: the 3D-BOX preview is ready, but the draft that would be generated does not use it (${summary}). `
+        + `Update those shots with update_shots (same operationId and shotId): add the preview asset id to references and pick a mode of that model that accepts a reference video (list_models). Then call generate again.${toolRefs}` }
   }
   const parts = [
-    rendering.length ? `the 3D-BOX preview for ${rendering.map(name).join(", ")} is still rendering` : '',
-    failed.length ? `the 3D-BOX preview for ${failed.map(name).join(", ")} failed${failed.some((block) => block.failure === 'too_long') ? ' (longer than the 10-second preview limit)' : ''}` : '',
+    rendering.length ? `the 3D-BOX preview for ${humanTarget(rendering)} is still rendering` : '',
+    failed.length ? `the 3D-BOX preview for ${humanTarget(failed)} failed${failed.some((block) => block.failure === 'too_long') ? ' (longer than the 10-second preview limit)' : ''}` : '',
   ].filter(Boolean)
+  const canRetryOnNode = failed.some((block) => block.failure !== 'too_long')
+  const failedGuidance = canRetryOnNode
+    ? `Tell the user; shorten the plan with stage_camera (or stage_cast for blocking) or ask him to click "${retryLabel}" on the 3D-BOX node, then call generate again.`
+    : 'Tell the user; shorten the plan to 10 seconds or less with stage_camera (or stage_cast for blocking) so the preview re-renders automatically, then call generate again.'
   return { ok: false, code: 'director_preview_pending',
     message: `No spend card was shown and nothing was spent: ${parts.join('; ')}. Generating now would send the shot without its reference video. `
-      + (failed.length ? 'Tell the user; shorten the plan with stage_camera (or stage_cast for blocking) or ask him to press Retry preview on the 3D-BOX node, then call generate again.' : 'Tell the user the preview is still rendering and call generate again once look_at_canvas shows preview=ready.') }
+      + (failed.length ? failedGuidance : 'Tell the user the preview is still rendering and call generate again once look_at_canvas shows preview=ready.') }
 }
 
 function failure(code: string): Extract<RuntimeToolDecision, { ok: false }> {

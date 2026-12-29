@@ -1,3 +1,4 @@
+import { getDesktopLocale } from '../desktopLocale'
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { seenFirstText } from '../shared/agentCapabilities/seenWrite'
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from '../shared/agentLane/draftCanvasLanding'
@@ -72,20 +73,19 @@ function startedGenerationAction(result: unknown): LaneToolNextAction {
  * 只说「存好了、没生成、没花钱」，**不对画布有没有节点下结论**。
  */
 function draftSavedAction(result: unknown, generationHeld: boolean): LaneToolNextAction {
-  const canvas = describeDraftCanvasLanding(draftCanvasLandingOf(result))
+  const canvas = describeDraftCanvasLanding(draftCanvasLandingOf(result), getDesktopLocale())
   const saved = canvas ?? 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows.'
   const holdNotice = generationHeld ? ` ${TURN_GENERATION_HOLD_MESSAGE} ${TURN_GENERATION_HOLD_NEXT}` : ''
-  return { kind: 'none', userSees: `${saved} ${draftNextStep(operationIdOf(result))}${holdNotice}` }
+  return { kind: 'none', userSees: `${saved} ${draftNextStep()}${holdNotice}` }
 }
 
 /**
  * 草稿回执的「下一步」——**只此一处**（模型原先读到「没生成、没花钱」就收尾，用户要的图一张也没出）。
- * 它不替用户决定要不要生成：要不要由用户这一轮的原话定；回执只把「要生成时下一步是哪个工具、带哪个 id」说全。
- * 不改花钱闸：`generate` 照旧按审批档位出报价卡 / 代答。
+ * 它不替用户决定要不要生成：要不要由用户这一轮的原话定；`operationId` 只留在结构化 `nextAction` 与
+ * 尾行工具参数区，不写进 `userSees` 人话（#502），免得模型顺手把内部编号复述给创作者。
  */
-function draftNextStep(operationId: string | undefined): string {
-  const id = operationId ? ` with operationId=${operationId}` : ''
-  return `Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate${id} only if the user explicitly asked to generate the media this turn.`
+function draftNextStep(): string {
+  return 'Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate only if the user explicitly asked to generate the media this turn.'
 }
 
 /**

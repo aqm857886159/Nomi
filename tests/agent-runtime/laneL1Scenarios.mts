@@ -47,16 +47,16 @@ const director = (id: string, args: Record<string, unknown>, domainArgs: Record<
     'Issues: none.',
     'Preview: rendering for node-v1; generation of that shot waits until it is attached.',
     `Plan at ${result.revision} (base for the next edits; its "size" fields are REQUESTS, not measurements): ${JSON.stringify(planBody)}`,
-    `User sees: The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent. (changeId=${result.changeId})`,
+    `User sees: The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.\nTool arguments for follow-up calls (internal, not shown in UI): changeId=${result.changeId}`,
   ].join('\n') };
 };
-const draftUserSees = (operationId: string) => 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows. Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate with operationId=' + operationId + ' only if the user explicitly asked to generate the media this turn.';
-/** `add_shots` / `update_shots` 建草稿（卡藏着）：返回 durable operation；模型手里拿到的 id，末行按它下一步要填的名字印成 `operationId=`。 */
+const draftUserSees = () => 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows. Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate only if the user explicitly asked to generate the media this turn.';
+/** `add_shots` / `update_shots` 建草稿（卡藏着）：返回 durable operation；模型手里拿到的 id，末行单独放到工具参数区 `operationId=`。 */
 const draft = (id: string, args: Record<string, unknown>, operationId: string): L1Call => {
   const result = { operation: { operationId, state: 'draft', cardHidden: true } };
   return {
     id, name: 'items' in args ? 'update_shots' : 'add_shots', args, domainArgs: args, domainResult: result,
-    resultText: `Saved draft summary operationId=${operationId}\nUser sees: ${draftUserSees(operationId)} (operationId=${operationId})`,
+    resultText: `Saved draft summary\nTool arguments (internal, not shown in UI): operationId=${operationId}\nUser sees: ${draftUserSees()}\nTool arguments for follow-up calls (internal, not shown in UI): operationId=${operationId}`,
   };
 };
 const turn = (prompt: string, ...frames: L1Frame[]): L1Turn => ({ prompt, frames });

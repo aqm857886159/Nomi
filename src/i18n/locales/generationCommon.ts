@@ -1,3 +1,5 @@
+import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
+
 export const zhGenerationCommon = {
   // 节点/素材的默认标题:用户没给名字时显示的那几个词(建节点、拖素材、粘贴网页图都用这一份)。
   defaultTitles: {
@@ -917,7 +919,7 @@ export const zhGenerationCommon = {
     placeholderAgain: '还要改就再拖一块',
     outsideMayShift: '框外也可能微变',
     onlyThese: '只有这些能改一块',
-    send: '改这一块',
+    send: UI_ACTION_LABELS.regionEditSend['zh-CN'],
     needBox: '先在图上拖一块',
     needText: '先写这一块改成什么',
     boxLabel: '要改的那一块',
@@ -3121,7 +3123,7 @@ export const enGenerationCommon = {
     placeholderAgain: 'Drag another box to keep editing',
     outsideMayShift: 'Outside the box may shift slightly',
     onlyThese: 'Only these can edit one area',
-    send: 'Edit this area',
+    send: UI_ACTION_LABELS.regionEditSend.en,
     needBox: 'Drag a box on the image first',
     needText: 'Say what this area should become first',
     boxLabel: 'Area to edit',

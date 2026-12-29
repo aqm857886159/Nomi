@@ -7,6 +7,9 @@ import { zhAgentPanelV4 } from '../../src/i18n/locales/agentPanelV4'
 import { laneViewModel } from '../../src/workbench/ai/lane/laneViewModel'
 import { laneViewTestLabels } from '../../tests/fixtures/laneViewTestLabels'
 import { describe, expect, it, vi } from 'vitest'
+import { getDesktopLocale, setDesktopLocale } from '../desktopLocale'
+import { UI_ACTION_LABELS } from '../shared/contracts/uiActionLabels'
+import { leaksInternals } from '../../src/workbench/ai/resident/residentToolText'
 import { cleanupTestTemp, makeTempDirAsync } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/httpFixture.mjs'
 import { laneToolTextOf } from '../shared/agentLane/laneContracts'
@@ -670,6 +673,32 @@ describe('generate × 3D-BOX 预演闸', () => {
   it('no blocks → presents the card exactly as before', async () => {
     const { generation } = await run(async () => [], { spendDecision: { decidedBy: 'policy:full_auto' }, started: {} })
     expect(generation.tryExecute).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['zh-CN', 'en'] as const)('3D-BOX 预演阻断（%s）使用同源按钮文案且不向人话漏内部编号 (#502)', async (locale) => {
+    const prev = getDesktopLocale()
+    setDesktopLocale(locale)
+    try {
+      const stale = await run(async () => [{ nodeId: 'node-4f2a9c1e-1', shotId: 'shot-4f2a9c1e', reason: 'stale' as const }])
+      const staleMsg = stale.outcome.failure?.message ?? ''
+      expect(staleMsg).toContain(`"${UI_ACTION_LABELS.directorPreviewRerender[locale]}"`)
+      expect(staleMsg).toContain(`"${UI_ACTION_LABELS.directorProduce[locale]}"`)
+      expect(leaksInternals(staleMsg)).toBe(false)
+
+      const failed = await run(async () => [{ nodeId: 'node-4f2a9c1e-1', shotId: 'shot-4f2a9c1e', reason: 'failed' as const }])
+      const failedMsg = failed.outcome.failure?.message ?? ''
+      expect(failedMsg).toContain(`"${UI_ACTION_LABELS.directorPreviewRetry[locale]}"`)
+      expect(leaksInternals(failedMsg)).toBe(false)
+
+      const tooLong = await run(async () => [{ nodeId: 'node-4f2a9c1e-1', shotId: 'shot-4f2a9c1e', reason: 'failed' as const, failure: 'too_long' as const }])
+      const tooLongMsg = tooLong.outcome.failure?.message ?? ''
+      expect(tooLongMsg).toContain('longer than the 10-second preview limit')
+      expect(tooLongMsg).not.toContain(UI_ACTION_LABELS.directorPreviewRetry['zh-CN'])
+      expect(tooLongMsg).not.toContain(UI_ACTION_LABELS.directorPreviewRetry.en)
+      expect(leaksInternals(tooLongMsg)).toBe(false)
+    } finally {
+      setDesktopLocale(prev)
+    }
   })
 })
 

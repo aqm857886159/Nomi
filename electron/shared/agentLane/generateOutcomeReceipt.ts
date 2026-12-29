@@ -10,6 +10,7 @@
 // 「都开始了」只在每一镜都在生成时才说。
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
 import type { GenerationPresentationCloser } from "../../productionRun/productionRunTypes";
+import { findInternalId } from "../redaction/internalId";
 
 export type GenerateOutcomeReceipt = Readonly<{ kind: "job_running" | "none"; userSees: string }>;
 
@@ -25,7 +26,12 @@ const UNDECIDED_BECAUSE: Readonly<Record<GenerationPresentationCloser | "open", 
   open: "they are still waiting on the card",
 };
 
-const shotList = (shotIds: readonly string[]): string => shotIds.join(", ");
+const shotList = (shotIds: readonly string[]): string => {
+  if (shotIds.some((id) => findInternalId(id) !== null)) {
+    return `${shotIds.length} shot${shotIds.length === 1 ? "" : "s"}`;
+  }
+  return shotIds.join(", ");
+};
 
 /** 宿主给的逐镜结局 → 回执。纯函数：同一个值永远是同一句话（外部 MCP 拿的是这个值本身：operation 视图里的 `presentationOutcome`）。 */
 export function describeGenerateOutcome(shots: GeneratePresentationOutcome): GenerateOutcomeReceipt {
@@ -33,8 +39,9 @@ export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Gen
     + shots.takenByCanvas.length + shots.undecided.length;
   const parts: string[] = [];
   if (shots.generating.length > 0) {
+    const generatingHasInternal = shots.generating.some((id) => findInternalId(id) !== null);
     parts.push(shots.generating.length === total
-      ? `All ${total} shot(s) on the card are generating; the user clicked generate for each (${shotList(shots.generating)}). His provider credit is being spent.`
+      ? `All ${total} shot(s) on the card are generating; the user clicked generate for each${generatingHasInternal ? "" : ` (${shotList(shots.generating)})`}. His provider credit is being spent.`
       : `Generating now, because the user clicked generate for each of them: ${shotList(shots.generating)}. His provider credit is being spent for these.`);
     parts.push("Live status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress.");
   }
