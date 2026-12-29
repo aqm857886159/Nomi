@@ -122,7 +122,6 @@ async function auditStandardCase(browser, testCase) {
     discussionsLink: Boolean(document.querySelector('a[href*="/issues"]')),
     bodyText: document.body.textContent || '',
     posterLoaded: (document.querySelector('.film-frame > img')?.naturalWidth || 0) > 0,
-    filmOverlayPlay: Boolean(document.querySelector('.film-play, [data-film-play]')),
     watchFilmButton: (() => {
       const watch = document.querySelector('.hero-actions [data-watch-film]')
       const download = document.querySelector('.hero-actions [data-download-nomi]')
@@ -153,7 +152,6 @@ async function auditStandardCase(browser, testCase) {
       )
     })(),
     filmLoop: Boolean(document.querySelector('.film-frame video[data-film-loop]')),
-    filmLiveFrames: document.querySelectorAll('.film-frame iframe.live-demo').length,
     priceRows: document.querySelectorAll('[data-price-table] tbody tr').length,
     struckOfficial: Array.from(document.querySelectorAll('[data-price-table] .price-official s')).every((cell) => getComputedStyle(cell).textDecorationLine.includes('line-through')),
     downloadTriggers: document.querySelectorAll('[data-download-nomi]').length,
@@ -206,13 +204,16 @@ async function auditStandardCase(browser, testCase) {
   const loopOnDisk = testCase.locale === 'zh-CN' ? zhLoopOnDisk : onDisk(shared.promoLoop.en)
   assert(
     facts.posterLoaded &&
-      !facts.filmOverlayPlay &&
-      facts.filmLiveFrames === 0 &&
       facts.watchFilmButton === filmOnDisk &&
       facts.filmFrameInteractive === filmOnDisk &&
       facts.filmLoop === loopOnDisk,
     `${testCase.name}: the film slot shows the unobstructed poster/loop with the watch-film CTA in the hero and interactive frame`,
   )
+  const filmFrameProof = await proveProbe(page.locator('.film-frame'), `${testCase.name}: the film slot renders`)
+  await expectAbsent(page.locator('.film-frame > iframe.live-demo, .film-play, [data-film-play]'), {
+    provenBy: filmFrameProof,
+    message: `${testCase.name}: no live demo iframe or center play overlay covers the film slot`,
+  })
   assert(facts.priceRows >= 3 && facts.struckOfficial, `${testCase.name}: price table lists official prices struck through`)
   assert(
     facts.downloadTriggers === 3 &&
