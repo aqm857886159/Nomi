@@ -35,11 +35,31 @@ let projectId
 let designId
 let failure
 
+// 一行放不下时只露出几张，别的要先点箭头才看得见——照真人的手法：看不全就点那一侧的箭头，看全了再点它。
+async function pickFrame(id, label) {
+  const item = win.locator(`${ROW1} [data-shot-frame-item="${id}"]`)
+  for (let i = 0; i < 6; i += 1) {
+    const side = await item.evaluate((el) => {
+      const box = el.closest('[data-shot-frame-viewport="true"]').getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      return r.left < box.left - 6 ? 'left' : r.right > box.right + 6 ? 'right' : null
+    })
+    if (!side) break
+    await clickOrFail(win.locator(`${ROW1} [data-shot-frame-scroll="${side}"]`), `${label}：先往${side === 'left' ? '左' : '右'}翻`)
+    await win.waitForTimeout(350)
+  }
+  await clickOrFail(item, label)
+}
+
 const designs = async () => Object.values((await readProject(win, projectId)).payload.storyboardDesignsByDocumentId ?? {}).flat()
 const savedShot1 = async () => (await designs()).find((d) => d.id === designId)?.plan?.shots?.[0]
 
 try {
   ;({ win } = await walk.start({ locale: LOCALE }))
+  if (IS_EN) {
+    await win.evaluate((locale) => localStorage.setItem('nomi:locale:v1', locale), LOCALE)
+    await win.reload()
+  }
   ;({ projectId } = await walk.newProject())
   await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL, CREATION_PANEL)
 
@@ -76,9 +96,9 @@ try {
   const frame1Prompt = IS_EN ? 'Red coat stepping onto the wet platform' : '红色风衣迈上湿漉漉的站台'
   const frame3Prompt = IS_EN ? 'Close-up of brass pocket watch in the rain' : '雨夜里的黄铜怀表特写'
 
-  await clickOrFail(win.locator(`${ROW1} [data-shot-frame-item="frame-1"]`), '点中第 1 张画面')
+  await pickFrame('frame-1', '点中第 1 张画面')
   await win.locator(`${ROW1} [data-storyboard-single-editor="frame:frame-1"] [contenteditable="true"]`).fill(frame1Prompt)
-  await clickOrFail(win.locator(`${ROW1} [data-shot-frame-item="frame-3"]`), '点中第 3 张画面')
+  await pickFrame('frame-3', '点中第 3 张画面')
   await win.locator(`${ROW1} [data-storyboard-single-editor="frame:frame-3"] [contenteditable="true"]`).fill(frame3Prompt)
   await walk.snap('1-five-frames-flux')
 
@@ -92,7 +112,7 @@ try {
   await walk.snap('2-downgraded-5-to-2')
 
   // ③ 点第 1 张画面「生成图片」→ 只出这一张（1 笔图片请求、0 笔视频请求），左侧视频框保持 ready
-  await clickOrFail(win.locator(`${ROW1} [data-shot-frame-item="frame-1"]`), '点中第 1 张画面准备出图')
+  await pickFrame('frame-1', '点中第 1 张画面准备出图')
   await clickOrFail(win.locator(`${ROW1} [data-shot-frame-generate="frame-1"]`), '点第 1 张画面的「生成图片」')
   await expect.poll(() => walk.fixture.images.length, { message: '只发了 1 笔图片请求', timeout: stationTimeout({ operations: 4 }) }).toBe(1)
   expect(walk.fixture.videos, '单帧出图不发视频请求').toHaveLength(0)
@@ -103,7 +123,10 @@ try {
   // ④ 换回 FLUX 3 Video，加第 6 张画面，按 Cmd/Ctrl+Z 撤销 → 退回 5 张
   await clickOrFail(win.locator(`${ROW1} [data-shot-frame-video="true"]`), '切回视频态换回多帧模型')
   await clickOrFail(modelButton, '打开视频模型下拉')
-  await clickOrFail(win.getByRole('option', { name: /FLUX\s*3/i }).first(), '切回 FLUX 3 Video')
+  // 没整理过模型列表的人，FLUX 3 Video 默认收在最底下的「更多」里。
+  const flux = win.getByRole('option', { name: /FLUX\s*3\s*Video/i }).first()
+  if (!(await flux.isVisible())) await clickOrFail(win.locator('[data-nomi-select-dropdown]:visible [data-nomi-select-expand]'), '点模型列表底下的「更多」')
+  await clickOrFail(flux, '切回 FLUX 3 Video')
   await expect(win.locator(`${ROW1} [data-shot-frame-badge="excluded"]`), '切回后 5 张全活').toHaveCount(0)
   await clickOrFail(addFrameBtn, '加第 6 张画面')
   await expect(win.locator(`${ROW1} [data-shot-frame-item]`), '变成 6 张画面').toHaveCount(6)
