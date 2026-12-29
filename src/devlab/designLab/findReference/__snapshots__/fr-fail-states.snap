@@ -1,0 +1,22 @@
+# find-reference/fr-fail-states
+<div class="flex overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper">
+  <div class="w-full">
+    <div class="border-t border-nomi-line bg-nomi-bg">
+      <div class="flex items-center gap-1.5 px-3 pt-2.5 pb-2">
+        <span class="shrink-0 text-micro text-nomi-ink-40"> "参考平台"
+        <button type="button" class="h-6 rounded-full border px-2.5 text-caption transition-[background,color,border-color] duration-nomi-fast ease-nomi-fast border-nomi-line bg-nomi-paper text-nomi-ink-60 hover:text-nomi-ink"> "抖音"
+        <button type="button" class="h-6 rounded-full border px-2.5 text-caption transition-[background,color,border-color] duration-nomi-fast ease-nomi-fast border-nomi-line bg-nomi-paper text-nomi-ink-60 hover:text-nomi-ink"> "小红书"
+        <button type="button" title="已经在看这个平台了" disabled aria-pressed="true" data-active="true" class="h-6 rounded-full border px-2.5 text-caption transition-[background,color,border-color] duration-nomi-fast ease-nomi-fast border-transparent bg-nomi-accent-soft font-semibold text-nomi-accent cursor-default"> "TikTok"
+        <span class="text-micro text-nomi-ink-30"> "项目设定"
+      <div class="px-3 pb-2">
+        <div class="inline-flex items-center gap-1.5 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-40 transition-colors duration-nomi-micro h-[30px] px-2.5 w-full">
+          <icon name="search" class="tabler-icon tabler-icon-search shrink-0 text-nomi-ink-30">
+          <input type="search" aria-label="找参考" placeholder="输产品词，或贴一条分享链接" value="skincare serum" class="flex-1 min-w-0 border-0 bg-transparent outline-none text-body-sm text-nomi-ink placeholder:text-nomi-ink-30 [&::-webkit-search-cancel-button]:hidden">
+      <div role="status" class="mx-3 mb-3 rounded-nomi-sm border border-nomi-warning/40 bg-nomi-warning-soft px-3 py-2.5">
+        <div class="text-body-sm font-semibold text-nomi-ink"> "这个词近 30 天没有跑量素材"
+        <div class="mt-1 text-caption leading-relaxed text-nomi-ink-60"> "TikTok 只收录一部分热门数据，不是全量。不是搜坏了。"
+        <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2 mt-2.5">
+          <div class="flex shrink-0 items-center gap-2">
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed"> "换个词"
+            <span class="contents">
+              <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "放宽范围"

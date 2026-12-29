@@ -1,0 +1,132 @@
+# primitives-surfaces/ps-23-handbook-dialog
+<portals>
+  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+        <header class="m_b5489c3c shrink-0 *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+          <span class="flex gap-2 leading-none items-center">
+            <icon name="map" class="tabler-icon tabler-icon-map text-nomi-accent">
+            <h2 class="m_615af6c9 text-title font-bold text-nomi-ink min-w-0 mantine-Modal-title"> "Nomi 一页上手：从安装到第一条 AI 视频"
+            <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none text-nomi-ink-40">
+              "No"
+              <span class="nomi-wordmark__accent text-nomi-accent"> "m"
+              "i"
+          <button type="button" aria-label="关闭上手手册" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
+            <icon name="svg(0 0 15 15)">
+        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
+          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))]">
+            <div class="flex flex-col gap-5">
+              <p class="text-caption text-nomi-ink-40 m-0"> "本地优先 AI 视频工作台 · 从产品图与脚本到剪好导出，改哪镜只重做哪镜"
+              <div class="rounded-nomi bg-nomi-ink-05 px-4 py-3">
+                <div class="text-micro text-nomi-ink-40 mb-2"> "一条流水线，全程在你眼皮底下"
+                <div class="flex items-center flex-wrap gap-1.5">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-nomi-sm text-body-sm bg-nomi-paper border border-nomi-line text-nomi-ink-80">
+                    <icon name="pencil" class="tabler-icon tabler-icon-pencil">
+                    "写脚本 / 放产品图"
+                  <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right text-nomi-ink-40">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-nomi-sm text-body-sm bg-nomi-paper border border-nomi-line text-nomi-ink-80">
+                    <icon name="scissors" class="tabler-icon tabler-icon-scissors">
+                    "AI 拆分镜"
+                  <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right text-nomi-ink-40">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-nomi-sm text-body-sm bg-nomi-paper border border-nomi-line text-nomi-ink-80">
+                    <icon name="layout-grid" class="tabler-icon tabler-icon-layout-grid">
+                    "铺画布"
+                  <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right text-nomi-ink-40">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-nomi-sm text-body-sm bg-nomi-paper border border-nomi-line text-nomi-ink-80">
+                    <icon name="wand" class="tabler-icon tabler-icon-wand">
+                    "锁产品/角色"
+                  <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right text-nomi-ink-40">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-nomi-sm text-body-sm bg-nomi-paper border border-nomi-line text-nomi-ink-80">
+                    <icon name="timeline" class="tabler-icon tabler-icon-timeline">
+                    "时间轴"
+                  <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right text-nomi-ink-40">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-nomi-sm text-body-sm bg-nomi-accent-soft text-nomi-accent">
+                    <icon name="movie" class="tabler-icon tabler-icon-movie">
+                    "导出 MP4"
+              <section class="flex flex-col gap-2">
+                <h2 class="text-body font-semibold text-nomi-ink m-0"> "90 秒先尝到甜头"
+                <p class="text-caption text-nomi-ink-60 m-0"> "不用读完手册——先看一条片自己跑出来，再上手做你自己的。"
+                <div class="grid gap-2.5 grid-cols-2 max-[560px]:grid-cols-1">
+                  <div class="rounded-nomi border border-nomi-line bg-nomi-paper p-3">
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="grid place-items-center w-5 h-5 rounded-full bg-nomi-accent-soft text-nomi-accent text-micro font-semibold"> "1"
+                      <span class="text-body-sm font-medium text-nomi-ink"> "改一条现成的"
+                    <div class="text-caption text-nomi-ink-60 leading-relaxed"> "项目库点「新手引导」，打开一条做好的片子，改一句字、换上你的照片，就是你的。"
+                  <div class="rounded-nomi border border-nomi-line bg-nomi-paper p-3">
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="grid place-items-center w-5 h-5 rounded-full bg-nomi-accent-soft text-nomi-accent text-micro font-semibold"> "2"
+                      <span class="text-body-sm font-medium text-nomi-ink"> "连接模型"
+                    <div class="text-caption text-nomi-ink-60 leading-relaxed"> "点「连接模型」打开 APIMart 官网：注册、充值、建 Key 并复制粘贴，一个账户解锁文 / 图 / 视 / 声音。"
+                  <div class="rounded-nomi border border-nomi-line bg-nomi-paper p-3">
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="grid place-items-center w-5 h-5 rounded-full bg-nomi-accent-soft text-nomi-accent text-micro font-semibold"> "3"
+                      <span class="text-body-sm font-medium text-nomi-ink"> "写脚本 + 拆镜"
+                    <div class="text-caption text-nomi-ink-60 leading-relaxed"> "在创作区写下产品文案、脚本或故事，说「拆成镜头」——先出分镜方案，确认后一键铺成画布。"
+                  <div class="rounded-nomi border border-nomi-line bg-nomi-paper p-3">
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="grid place-items-center w-5 h-5 rounded-full bg-nomi-accent-soft text-nomi-accent text-micro font-semibold"> "4"
+                      <span class="text-body-sm font-medium text-nomi-ink"> "生成 + 导出"
+                    <div class="text-caption text-nomi-ink-60 leading-relaxed"> "点镜头卡的生成出图，不满意哪镜只重做哪镜，排进时间轴后右上导出 MP4。"
+              <section class="flex flex-col gap-2">
+                <h2 class="text-body font-semibold text-nomi-ink m-0"> "我想做 X → 走这条路"
+                <p class="text-caption text-nomi-ink-60 m-0"> "能做的指清楚路径，做不到的当场标，不让你撞墙找半天。"
+                <div class="flex flex-col border border-nomi-line rounded-nomi overflow-hidden">
+                  <div class="flex gap-3 px-3.5 py-2.5 bg-nomi-paper">
+                    <icon name="user-check" class="tabler-icon tabler-icon-user-check mt-0.5 shrink-0 text-nomi-ink-60">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-body-sm font-medium text-nomi-ink"> "让同一件产品或同一个人每镜长一样"
+                      <div class="text-caption mt-0.5 text-nomi-ink-60"> "给产品图或人物锁一张参考卡，连到需要的镜头。不满意哪镜只重做哪镜，其余镜头不动。"
+                  <div class="flex gap-3 px-3.5 py-2.5 border-t border-nomi-line bg-nomi-ink-05">
+                    <icon name="box" class="tabler-icon tabler-icon-box mt-0.5 shrink-0 text-nomi-ink-60">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-body-sm font-medium text-nomi-ink"> "控制谁站哪、朝哪"
+                      <div class="text-caption mt-0.5 text-nomi-ink-60"> "用 3D 站位图摆一下 → AI 照着画。"
+                  <div class="flex gap-3 px-3.5 py-2.5 border-t border-nomi-line bg-nomi-paper">
+                    <icon name="device-gamepad-2" class="tabler-icon tabler-icon-device-gamepad-2 mt-0.5 shrink-0 text-nomi-ink-60">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-body-sm font-medium text-nomi-ink"> "让角色走起来、做动作、要运镜"
+                      <div class="text-caption mt-0.5 text-nomi-ink-60"> "在 3D 导演台摆好机位、走位和动作，录成参考视频再交给生成模型。"
+                  <div class="flex gap-3 px-3.5 py-2.5 border-t border-nomi-line bg-nomi-ink-05">
+                    <icon name="plug-connected" class="tabler-icon tabler-icon-plug-connected mt-0.5 shrink-0 text-nomi-ink-60">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-body-sm font-medium text-nomi-ink"> "第一次用，怎么最快把模型连齐"
+                      <div class="text-caption mt-0.5 text-nomi-ink-60"> "点「连接模型」，在 APIMart 官网走完注册、充值、建 Key 三步，回来粘贴就能同时用文本、图片、视频和声音模型。"
+                  <div class="flex gap-3 px-3.5 py-2.5 border-t border-nomi-line bg-nomi-paper">
+                    <icon name="typography" class="tabler-icon tabler-icon-typography mt-0.5 shrink-0 text-nomi-ink-60">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-body-sm font-medium text-nomi-ink"> "加字幕、标题卡"
+                      <div class="text-caption mt-0.5 text-nomi-ink-60"> "进时间轴预览区，节奏你说了算。"
+                  <div class="flex gap-3 px-3.5 py-2.5 border-t border-nomi-line bg-nomi-ink-05">
+                    <icon name="alert-triangle" class="tabler-icon tabler-icon-alert-triangle mt-0.5 shrink-0 text-nomi-ink-40">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-body-sm font-medium text-nomi-ink-60"> "想要精确对口型 / 唇形同步"
+                      <div class="text-caption mt-0.5 text-nomi-ink-40"> "暂不支持，这段先跳过——不藏不糊弄。"
+              <section class="flex flex-col gap-2">
+                <h2 class="text-body font-semibold text-nomi-ink m-0"> "卡住了看这里"
+                <div class="grid gap-2.5 grid-cols-2 max-[560px]:grid-cols-1">
+                  <div class="rounded-nomi bg-nomi-ink-05 p-3">
+                    <div class="flex items-center gap-2 mb-1 text-body-sm font-medium text-nomi-ink">
+                      <icon name="plug-connected-x" class="tabler-icon tabler-icon-plug-connected-x text-nomi-ink-60 shrink-0">
+                      "接了模型却不能生成"
+                    <div class="text-caption text-nomi-ink-60 leading-relaxed"> "多半缺「文本大脑」。在「设置 › 模型」里启用文本模型，或点「连接模型」接好 APIMart，拆镜 / 对话才转得起来。"
+                  <div class="rounded-nomi bg-nomi-ink-05 p-3">
+                    <div class="flex items-center gap-2 mb-1 text-body-sm font-medium text-nomi-ink">
+                      <icon name="mood-confused" class="tabler-icon tabler-icon-mood-confused text-nomi-ink-60 shrink-0">
+                      "产品细节或人物每镜走样"
+                    <div class="text-caption text-nomi-ink-60 leading-relaxed"> "把产品图或人物参考卡锁好并连到对应镜头——没连时模型只能凭空猜外观。"
+                  <div class="rounded-nomi bg-nomi-ink-05 p-3">
+                    <div class="flex items-center gap-2 mb-1 text-body-sm font-medium text-nomi-ink">
+                      <icon name="alert-circle" class="tabler-icon tabler-icon-alert-circle text-nomi-ink-60 shrink-0">
+                      "模型「连了用不了」"
+                    <div class="text-caption text-nomi-ink-60 leading-relaxed"> "看报错提示：多半是账号档位（要会员 / 企业 Key / 网页授权），按提示开通即可。"
+                  <div class="rounded-nomi bg-nomi-ink-05 p-3">
+                    <div class="flex items-center gap-2 mb-1 text-body-sm font-medium text-nomi-ink">
+                      <icon name="volume-off" class="tabler-icon tabler-icon-volume-off text-nomi-ink-60 shrink-0">
+                      "导出后没声音"
+                    <div class="text-caption text-nomi-ink-60 leading-relaxed"> "确认音频已在时间轴的音频轨上；最新版导出混音已修。"

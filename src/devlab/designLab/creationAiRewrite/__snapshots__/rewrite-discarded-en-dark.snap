@@ -1,0 +1,75 @@
+# creation-ai-rewrite/rewrite-discarded-en-dark
+<section aria-label="Creation document editor" class="workbench-editor relative w-full h-full min-w-0 min-h-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-clip rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft shadow-none">
+  <div aria-label="Text toolbar" class="workbench-editor-toolbar flex min-w-0 items-center gap-1 h-12 px-3 py-0 border-b border-nomi-line-soft bg-nomi-paper">
+    <button type="button" aria-label="Switch document: Scene 3 · Lin Wei’s home · Night" title="Scene 3 · Lin Wei’s home · Night" class="inline-flex h-7 min-w-0 max-w-[220px] shrink-0 items-center gap-1.5 rounded-nomi-sm px-2 bg-transparent text-body-sm font-medium text-nomi-ink hover:bg-nomi-ink-05">
+      <icon name="file-text" class="tabler-icon tabler-icon-file-text shrink-0 text-nomi-ink-60">
+      <span class="min-w-0 truncate"> "Scene 3 · Lin Wei’s home · Night"
+      <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40">
+    <div class="flex min-w-0 flex-1 items-center">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Bold" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="bold" class="tabler-icon tabler-icon-bold">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Italic" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="italic" class="tabler-icon tabler-icon-italic">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Strikethrough" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="strikethrough" class="tabler-icon tabler-icon-strikethrough">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Highlight" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="highlight" class="tabler-icon tabler-icon-highlight">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Heading 1" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="h-1" class="tabler-icon tabler-icon-h-1">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Heading 2" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="h-2" class="tabler-icon tabler-icon-h-2">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Heading 3" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="h-3" class="tabler-icon tabler-icon-h-3">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Quote" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="blockquote" class="tabler-icon tabler-icon-blockquote">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Bulleted list" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="list" class="tabler-icon tabler-icon-list">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Numbered list" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="list-numbers" class="tabler-icon tabler-icon-list-numbers">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Task list" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="list-check" class="tabler-icon tabler-icon-list-check">
+      <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
+        <span data-state="closed" class="inline-flex">
+          <button type="button" aria-label="Link" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+            <icon name="link" class="tabler-icon tabler-icon-link">
+      <div class="inline-flex shrink-0 items-center">
+        <button type="button" aria-label="More formatting" data-state="closed" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+          <icon name="dots" class="tabler-icon tabler-icon-dots">
+    <span data-state="closed" class="inline-flex">
+      <button type="button" aria-label="Undo" disabled class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+        <icon name="arrow-back-up" class="tabler-icon tabler-icon-arrow-back-up">
+    <span data-state="closed" class="inline-flex">
+      <button type="button" aria-label="Redo" disabled class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
+        <icon name="arrow-forward-up" class="tabler-icon tabler-icon-arrow-forward-up">
+    <button type="button" disabled class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-nomi-accent hover:bg-workbench-hover shrink-0"> "To shots"
+  <div class="workbench-editor__scroll relative min-w-0 min-h-0 overflow-auto cursor-text">
+    <div role="textbox" class="tiptap ProseMirror workbench-editor__content [&_ul]:mb-3.5 [&_ul]:pl-6 [&_ul]:list-disc [&_ol]:mb-3.5 [&_ol]:pl-6 [&_ol]:list-decimal">
+      <h2> "Scene 3 · Lin Wei’s home · Night"
+      "△ Lin Wei gets home without turning on the main light. Under the desk lamp she pries open the pocket watch and slides out a note folded in four."
+      <span class="nomi-persistent-selection"> "She stared at the note for a long time before slowly unfolding it."
+      "△ The ink has bled in the damp; only a single character is still legible."
+<portals>
+  <button type="button" aria-label="Switch document: Scene 3 · Lin Wei’s home · Night" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+  <button type="button" aria-label="More formatting" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">

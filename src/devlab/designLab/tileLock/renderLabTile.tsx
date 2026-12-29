@@ -1,0 +1,246 @@
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MotionGlobalConfig } from 'framer-motion'
+import { vi } from 'vitest'
+import { setAppLocale } from '../../../i18n'
+import { NomiAppProviders } from '../../../NomiAppProviders'
+import { NomiColorSchemeProvider } from '../../../theme/NomiColorSchemeProvider'
+import { persistColorScheme, primeNomiColorScheme } from '../../../theme/colorScheme'
+import { releaseWorkbenchProjectRuntimeState } from '../../../workbench/project/releaseWorkbenchProjectSession'
+import { designLabHoldCount } from '../labReadyHold'
+import { pendingSuspenseBoundaryCount } from '../labSuspenseProbe'
+import type { LabState } from '../labScreen'
+import { serializeTileDom } from './serializeTileDom'
+
+const FROZEN_LAB_NOW = Date.UTC(2026, 11, 29, 12, 0, 0)
+const nextMacrotask = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
+
+;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+
+let shimsInstalled = false
+
+export function installLabJsdomShims(): void {
+  if (shimsInstalled) return
+  shimsInstalled = true
+  MotionGlobalConfig.skipAnimations = true
+
+  if (typeof window.matchMedia !== 'function') {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    })
+  }
+
+  if (typeof globalThis.ResizeObserver !== 'function') {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  }
+
+  if (typeof globalThis.IntersectionObserver !== 'function') {
+    globalThis.IntersectionObserver = class IntersectionObserver {
+      readonly root = null
+      readonly rootMargin = ''
+      readonly thresholds = []
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() { return [] }
+    } as unknown as typeof IntersectionObserver
+  }
+
+  if (typeof HTMLElement !== 'undefined') {
+    if (typeof HTMLElement.prototype.scrollIntoView !== 'function') {
+      HTMLElement.prototype.scrollIntoView = () => {}
+    }
+    if (typeof Element.prototype.scrollTo !== 'function') {
+      Element.prototype.scrollTo = () => {}
+    }
+    if (typeof HTMLElement.prototype.hasPointerCapture !== 'function') {
+      HTMLElement.prototype.hasPointerCapture = () => false
+    }
+    if (typeof HTMLElement.prototype.setPointerCapture !== 'function') {
+      HTMLElement.prototype.setPointerCapture = () => {}
+    }
+    if (typeof HTMLElement.prototype.releasePointerCapture !== 'function') {
+      HTMLElement.prototype.releasePointerCapture = () => {}
+    }
+  }
+
+  if (typeof window.scrollTo !== 'function') {
+    window.scrollTo = () => {}
+  }
+
+  if (!('fonts' in document) || !document.fonts) {
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { ready: Promise.resolve(), load: async () => [] },
+    })
+  }
+
+  if (typeof URL.createObjectURL !== 'function') {
+    URL.createObjectURL = () => 'blob:nomi-lab-object'
+  }
+  if (typeof URL.revokeObjectURL !== 'function') {
+    URL.revokeObjectURL = () => {}
+  }
+
+  if (typeof HTMLMediaElement !== 'undefined') {
+    HTMLMediaElement.prototype.play = () => Promise.resolve()
+    HTMLMediaElement.prototype.pause = () => {}
+    HTMLMediaElement.prototype.load = () => {}
+  }
+
+  if (typeof Range !== 'undefined') {
+    const zeroRect = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, bottom: 0, right: 0, toJSON: () => ({}) } as DOMRect
+    if (typeof Range.prototype.getBoundingClientRect !== 'function') {
+      Range.prototype.getBoundingClientRect = () => zeroRect
+    }
+    if (typeof Range.prototype.getClientRects !== 'function') {
+      Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} } as unknown as DOMRectList)
+    }
+  }
+
+  if (typeof SVGElement !== 'undefined' && typeof (SVGElement.prototype as unknown as { getBBox?: unknown }).getBBox !== 'function') {
+    ;(SVGElement.prototype as unknown as { getBBox: () => DOMRect }).getBBox = () =>
+      ({ x: 0, y: 0, width: 16, height: 16, top: 0, left: 0, bottom: 16, right: 16, toJSON: () => ({}) } as DOMRect)
+  }
+
+  if (typeof globalThis.PointerEvent !== 'function' && typeof MouseEvent === 'function') {
+    globalThis.PointerEvent = MouseEvent as unknown as typeof PointerEvent
+  }
+
+  // jsdom 没有 Web Animations API（Element.prototype.animate），framer-motion / 面板过渡会调它
+  if (typeof Element !== 'undefined' && typeof Element.prototype.animate !== 'function') {
+    Element.prototype.animate = (() => ({
+      cancel() {},
+      finish() {},
+      pause() {},
+      play() {},
+      reverse() {},
+      addEventListener() {},
+      removeEventListener() {},
+      finished: Promise.resolve(),
+    })) as unknown as typeof Element.prototype.animate
+  }
+
+  // jsdom 没有 canvas 2d 上下文，避免部分组件探 canvas 时直接抛 Not implemented
+  if (typeof HTMLCanvasElement !== 'undefined') {
+    HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext
+  }
+
+  // 把 rAF 接到 setImmediate：不按 16ms 墙钟拖慢单测，又让依赖 rAF 的交互夹具稳定落定
+  let rafId = 0
+  window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+    const id = ++rafId
+    const handle = setImmediate(() => {
+      activeRafHandles.delete(id)
+      cb(0)
+    })
+    activeRafHandles.set(id, handle)
+    return id
+  }) as typeof window.requestAnimationFrame
+  window.cancelAnimationFrame = (id: number) => {
+    const handle = activeRafHandles.get(id)
+    if (handle) {
+      clearImmediate(handle)
+      activeRafHandles.delete(id)
+    }
+  }
+}
+
+const activeRafHandles = new Map<number, NodeJS.Immediate>()
+function clearPendingRafHandles(): void {
+  for (const handle of activeRafHandles.values()) clearImmediate(handle)
+  activeRafHandles.clear()
+}
+
+class TileCrashCatcher extends React.Component<
+  { onError: (error: Error) => void; children: React.ReactNode },
+  { crashed: boolean }
+> {
+  state = { crashed: false }
+  static getDerivedStateFromError(): { crashed: boolean } {
+    return { crashed: true }
+  }
+  componentDidCatch(error: Error): void {
+    this.props.onError(error)
+  }
+  render(): React.ReactNode {
+    return this.state.crashed ? null : this.props.children
+  }
+}
+
+/**
+ * 在 jsdom 里独立挂载一格样张、等待微任务落定并导出可见结构文本，然后彻底卸载清理。
+ */
+export async function renderLabTileToText(screenId: string, state: LabState): Promise<string> {
+  installLabJsdomShims()
+  vi.useFakeTimers({ now: FROZEN_LAB_NOW, toFake: ['Date'] })
+
+  const prevBridge = (window as unknown as { nomiDesktop?: unknown }).nomiDesktop
+  localStorage.clear()
+  sessionStorage.clear()
+  setAppLocale('zh-CN')
+  persistColorScheme(state.scheme ?? 'light')
+  primeNomiColorScheme()
+
+  const host = document.createElement('div')
+  host.setAttribute('data-tile-lock-root', 'true')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  let renderError: Error | null = null
+
+  try {
+    await act(async () => {
+      root.render(
+        <NomiColorSchemeProvider>
+          <NomiAppProviders>
+            <TileCrashCatcher onError={(error) => { renderError = error }}>
+              <div data-design-lab-shot={state.id}>{state.render()}</div>
+            </TileCrashCatcher>
+          </NomiAppProviders>
+        </NomiColorSchemeProvider>,
+      )
+    })
+    // 用与 designLab.tsx 相同的就绪信号（labReadyHold + Suspense）配合事件循环落定，不数毫秒
+    for (let turn = 0; turn < 25; turn += 1) {
+      await act(async () => {
+        await nextMacrotask()
+      })
+      if (turn >= 2 && designLabHoldCount() === 0 && pendingSuspenseBoundaryCount(host) === 0) break
+    }
+
+    if (renderError) throw renderError
+    const shot = host.querySelector(`[data-design-lab-shot="${state.id}"]`) ?? host
+    const bodyText = serializeTileDom(shot, document.body)
+    if (!bodyText.trim()) {
+      throw new Error(`样张格 ${screenId}/${state.id} 在 jsdom 里未渲染出可见内容`)
+    }
+    return `# ${screenId}/${state.id}\n${bodyText}`
+  } finally {
+    clearPendingRafHandles()
+    act(() => {
+      root.unmount()
+    })
+    clearPendingRafHandles()
+    document.body.replaceChildren()
+    localStorage.clear()
+    sessionStorage.clear()
+    ;(window as unknown as { nomiDesktop?: unknown }).nomiDesktop = prevBridge
+    releaseWorkbenchProjectRuntimeState()
+    vi.useRealTimers()
+  }
+}

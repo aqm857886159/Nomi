@@ -1,0 +1,90 @@
+# update-reminder/release-showcase-en-light
+<div class="relative h-[min(1080px,100vh)] w-[min(1120px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
+  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+        <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+          <span class="flex min-w-0 flex-1 items-center gap-2">
+            <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
+            <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "Nomi 0.25.1 is available"
+          <button type="button" aria-label="Close" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
+            <icon name="svg(0 0 15 15)">
+        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
+          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
+            <div board="release.content" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pt-4">
+              <section>
+                <div board="release.media" class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05 rounded-nomi border border-nomi-line">
+                  <div class="absolute inset-0">
+                    <img class="absolute inset-0 size-full object-cover object-top">
+                    <video aria-label="Nomi v0.25.1 showcase film featuring Kling 4.5 Preview and Seedance 2.6 outputs, auto-duration Send estimates, and the live creation canvas" class="absolute inset-0 size-full object-cover transition-opacity duration-nomi-normal motion-reduce:transition-none object-top opacity-0">
+                  <button type="button" aria-label="Enlarge “Nomi v0.25.1 showcase film featuring Kling 4.5 Preview and Seedance 2.6 outputs, auto-duration Send estimates, and the live creation canvas”" class="<id> absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink m_87cf2631 mantine-UnstyledButton-root">
+                    <span title="Enlarge “Nomi v0.25.1 showcase film featuring Kling 4.5 Preview and Seedance 2.6 outputs, auto-duration Send estimates, and the live creation canvas”" class="rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute right-3 top-3 grid size-7 place-items-center">
+                      <icon name="zoom-in" class="tabler-icon tabler-icon-zoom-in">
+                  <button type="button" aria-label="Play demo" title="Play demo" class="inline-grid place-items-center size-7 border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute top-3 right-12">
+                    <icon name="player-play" class="tabler-icon tabler-icon-player-play">
+                  <div class="pointer-events-none relative col-start-1 self-end bg-gradient-to-t from-nomi-overlay-chip-strong via-nomi-media-veil to-transparent text-nomi-media-ink row-start-1 p-6 pt-28">
+                    <div class="flex min-w-0 flex-col items-start gap-2 break-words">
+                      <div class="flex max-w-full flex-wrap items-center gap-2 text-caption font-semibold">
+                        <span class="rounded-pill px-2.5 py-1 tabular-nums border border-nomi-media-ink/20 bg-nomi-overlay-chip backdrop-blur-md"> "v0.25.0 → v0.25.1"
+                        <span class="max-w-full rounded-pill bg-nomi-accent-soft px-2.5 py-1 text-nomi-accent"> "What's new"
+                      <h3 class="m-0 max-w-full font-bold tracking-tight text-h1"> "A fresher update flow and faster first generation"
+                      <p class="m-0 max-w-full text-body leading-snug text-nomi-media-ink/90"> "Adds Kling 4.5 Preview, Seedance 2.6 and auto-duration estimates, removes cold-path first-generation stalls, and upgrades What's New."
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <article class="group flex min-w-0 flex-col overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05 focus-within:border-nomi-ink-40">
+                  <div class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05">
+                    <div class="absolute inset-0 transition-transform duration-nomi-normal motion-safe:group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:transform-none">
+                      <img alt="Kling 4.5 Preview and Seedance 2.6 showcase outputs paired with auto-duration Send pricing on canvas" class="absolute inset-0 size-full object-cover">
+                    <button type="button" aria-label="Enlarge “Kling 4.5 Preview and Seedance 2.6 showcase outputs paired with auto-duration Send pricing on canvas”" class="<id> absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink m_87cf2631 mantine-UnstyledButton-root">
+                      <span title="Enlarge “Kling 4.5 Preview and Seedance 2.6 showcase outputs paired with auto-duration Send pricing on canvas”" class="rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute right-3 top-3 grid size-7 place-items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                        <icon name="zoom-in" class="tabler-icon tabler-icon-zoom-in">
+                    <span class="pointer-events-none absolute left-3 top-3 inline-flex max-w-[60%] items-center gap-1 break-words rounded-pill bg-nomi-overlay-chip px-2.5 py-1 text-caption font-medium text-nomi-media-ink backdrop-blur-md"> "Models"
+                  <div class="flex flex-1 flex-col items-start gap-1 p-3.5">
+                    <h4 class="m-0 max-w-full break-words text-body font-bold"> "Kling 4.5 Preview, Seedance 2.6 & auto-duration"
+                    <p class="m-0 max-w-full flex-1 break-words text-body-sm leading-snug text-nomi-ink-60"> "New video models display live estimates beside Send; auto-duration models show clear upper-bound pricing, and framed Kling 4.0 now quotes too."
+                <article class="group flex min-w-0 flex-col overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05 focus-within:border-nomi-ink-40">
+                  <div class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05">
+                    <div class="absolute inset-0 transition-transform duration-nomi-normal motion-safe:group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:transform-none">
+                      <img alt="Nomi multi-node creation canvas with instant queued progress feedback" class="absolute inset-0 size-full object-cover">
+                    <button type="button" aria-label="Enlarge “Nomi multi-node creation canvas with instant queued progress feedback”" class="<id> absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink m_87cf2631 mantine-UnstyledButton-root">
+                      <span title="Enlarge “Nomi multi-node creation canvas with instant queued progress feedback”" class="rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute right-3 top-3 grid size-7 place-items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                        <icon name="zoom-in" class="tabler-icon tabler-icon-zoom-in">
+                    <span class="pointer-events-none absolute left-3 top-3 inline-flex max-w-[60%] items-center gap-1 break-words rounded-pill bg-nomi-overlay-chip px-2.5 py-1 text-caption font-medium text-nomi-media-ink backdrop-blur-md"> "Faster & steadier"
+                  <div class="flex flex-1 flex-col items-start gap-1 p-3.5">
+                    <h4 class="m-0 max-w-full break-words text-body font-bold"> "Instant first-gen progress and smoother canvas"
+                    <p class="m-0 max-w-full flex-1 break-words text-body-sm leading-snug text-nomi-ink-60"> "Eliminates cold-path startup blocking with live queued progress; Escape unwinds only the top preview layer, panning stays steady, and toolbars clear docks."
+              <details class="border-t border-nomi-line-soft pt-3 text-body-sm">
+                <summary class="cursor-pointer font-medium"> "More improvements & fixes"
+                <section class="mt-3">
+                  <h4 class="m-0 text-caption font-semibold"> "Update showcase"
+                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                    <li> "Unified showcase view across update available, downloading, ready-to-restart and post-upgrade replay with poster-to-video hero, lightbox and About replay"
+                    <li> "Preserves active-job restart guards and backward compatibility with plain feed digests"
+                <section class="mt-3">
+                  <h4 class="m-0 text-caption font-semibold"> "Models & first generation"
+                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                    <li> "Added Kling 4.5 Preview and Seedance 2.6 (with web search toggle), plus pricing estimates for framed Kling 4.0 requests"
+                    <li> "Added auto-duration video support with explicit upper-bound estimates beside Send"
+                    <li> "Removed cold-path startup blocking on first generation and added instant queued progress"
+                <section class="mt-3">
+                  <h4 class="m-0 text-caption font-semibold"> "Stability, security & external assistants"
+                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                    <li> "Escape in media preview closes only the top layer instead of the version grid, and canvas panning stays steady without hover jitter"
+                    <li> "Storyboard selection toolbars clear live bottom docks, and Director popovers stay reliably layered above modals"
+                    <li> "Improved external assistant setup guides and compatibility, plus fixed demo storyboard binding and unreported usage replies"
+                    <li> "Hardened spend-grant handling and unified cancel labels and error copy"
+                    <li> "Failed model setup self-checks now let you return directly to the originating settings page to edit credentials and clear the resolved notice"
+          <div class="shrink-0 pt-3">
+            <footer board="release.footer" class="border-t border-nomi-line-soft pt-3">
+              <div class="space-y-2.5">
+                <p class="m-0 flex items-center gap-1.5 text-caption text-nomi-ink-60">
+                  <icon name="shield-check" class="tabler-icon tabler-icon-shield-check shrink-0">
+                  "Your local projects and media stay intact"
+                <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
+                  <div class="flex min-w-0 grow items-center gap-2">
+                    <a class="inline-flex items-center gap-1 text-caption text-nomi-ink-60 no-underline hover:text-nomi-ink">
+                      "Full release notes"
+                      <icon name="external-link" class="tabler-icon tabler-icon-external-link">
+                  <div class="flex shrink-0 items-center gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "Remind me later"
+                    <span class="contents">
+                      <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0 h-9 px-5 font-semibold"> "Update now"

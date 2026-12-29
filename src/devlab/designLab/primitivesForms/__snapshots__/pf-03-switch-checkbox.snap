@@ -1,0 +1,48 @@
+# primitives-forms/pf-03-switch-checkbox
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "Switch · 裸开关 + aria-label，文字归左边那行（12/16 · 主形态）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-body-sm text-nomi-ink"> "允许自动读取项目文件"
+        <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
+          <label class="m_5f6e695e mantine-Switch-body">
+            <input role="switch" type="checkbox" aria-label="允许自动读取项目文件" value="on" class="m_926b4011 mantine-Switch-input">
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-body-sm text-nomi-ink"> "允许自动花费额度"
+        <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
+          <label class="m_5f6e695e mantine-Switch-body">
+            <input role="switch" type="checkbox" aria-label="允许自动花费额度" value="on" class="m_926b4011 mantine-Switch-input">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "Switch · 自带 label + labelPosition=left（3/16 · 少数派）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
+        <label class="m_5f6e695e mantine-Switch-body">
+          <input role="switch" type="checkbox" value="on" class="m_926b4011 mantine-Switch-input">
+          <div class="m_d3ea56bb mantine-Switch-labelWrapper">
+            <span class="m_8ee546b8 mantine-Switch-label"> "生成后自动进入预览"
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "Switch · 禁用但仍受控（真实禁用开关不脱离数据）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-body-sm text-nomi-ink-40"> "截图快捷键（系统未授权）"
+        <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
+          <label class="m_5f6e695e mantine-Switch-body">
+            <input role="switch" type="checkbox" aria-label="截图快捷键" value="on" disabled class="m_926b4011 mantine-Switch-input">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "Checkbox · 全仓唯一用法：<button> 行里的装饰性对勾（aria-hidden）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <button type="button" class="flex items-center gap-2 rounded-nomi border border-nomi-line px-2.5 py-2 text-left text-body-sm text-nomi-ink">
+        <div class="text-body-sm m_bf2d988c mantine-Checkbox-root m_5f75b09e mantine-Checkbox-root">
+          <div class="m_5f6e695e mantine-Checkbox-body">
+            <div class="m_26062bec mantine-Checkbox-inner">
+              <input type="checkbox" value="on" class="<id> m_26063560 mantine-Checkbox-input">
+              <icon name="svg(0 0 10 7)" class="m_bf295423 mantine-Checkbox-icon">
+        "Seedream 4.5"
+      <button type="button" class="flex items-center gap-2 rounded-nomi border border-nomi-line px-2.5 py-2 text-left text-body-sm text-nomi-ink">
+        <div class="text-body-sm m_bf2d988c mantine-Checkbox-root m_5f75b09e mantine-Checkbox-root">
+          <div class="m_5f6e695e mantine-Checkbox-body">
+            <div class="m_26062bec mantine-Checkbox-inner">
+              <input type="checkbox" value="on" class="<id> m_26063560 mantine-Checkbox-input">
+              <icon name="svg(0 0 10 7)" class="m_bf295423 mantine-Checkbox-icon">
+        "Nano Banana Pro"

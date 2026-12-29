@@ -1,0 +1,13 @@
+# no-accent-outline/nao-list-after-light
+<div class="nao-after">
+  <div class="flex w-[260px] flex-col gap-1 p-6">
+    <button type="button" data-active="true" class="w-full flex items-center gap-2 px-2 py-1.5 text-left rounded-nomi-sm transition-colors text-caption leading-tight border border-transparent bg-nomi-ink-10 text-nomi-ink">
+      <span class="w-3 shrink-0 text-micro text-nomi-ink-40"> "▸"
+      <icon name="photo" class="tabler-icon tabler-icon-photo shrink-0">
+      <span class="flex-1 truncate"> "镜头"
+      <span class="text-micro text-nomi-ink-40 tabular-nums"> "12"
+    <button type="button" class="w-full flex items-center gap-2 px-2 py-1.5 text-left rounded-nomi-sm transition-colors text-caption leading-tight border border-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink data-[state=open]:bg-nomi-ink-05">
+      <span class="w-3 shrink-0 text-micro text-nomi-ink-40"> "▸"
+      <icon name="box" class="tabler-icon tabler-icon-box shrink-0">
+      <span class="flex-1 truncate"> "场景"
+      <span class="text-micro text-nomi-ink-40 tabular-nums"> "5"

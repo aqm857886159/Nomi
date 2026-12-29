@@ -1,0 +1,30 @@
+# agent-panel-v4/v4-consent-first-ask
+<div class="bg-nomi-paper p-3">
+  <div class="mt-3 flex flex-col gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left">
+    <p class="text-body-sm font-semibold text-nomi-ink"> "要不要开启数据反馈？"
+    <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 text-caption leading-relaxed">
+      <span class="font-medium text-nomi-success-ink"> "收"
+      <span class="text-nomi-ink-80"> "功能成没成、失败原因类别、耗时、版本"
+      <span class="font-medium text-nomi-ink-60"> "不收"
+      <span class="text-nomi-ink-80"> "Key、文件本体、图片和视频、带用户名的路径、邮箱、手机号"
+    <div class="rounded-nomi-sm bg-nomi-ink-05 px-2.5 py-2">
+      <div class="text-body-sm m_bf2d988c mantine-Checkbox-root m_5f75b09e mantine-Checkbox-root">
+        <div class="m_5f6e695e mantine-Checkbox-body">
+          <div class="m_26062bec mantine-Checkbox-inner">
+            <input type="checkbox" value="on" class="<id> m_26063560 mantine-Checkbox-input">
+            <icon name="svg(0 0 10 7)" class="m_bf295423 mantine-Checkbox-icon">
+          <div class="m_d3ea56bb mantine-Checkbox-labelWrapper">
+            <label class="m_8ee546b8 mantine-Checkbox-label">
+              <span class="flex flex-col gap-0.5 text-caption leading-snug">
+                <span class="text-nomi-ink"> "也附上 Agent 对话内容"
+                <span class="text-nomi-ink-60"> "上传前在本机去掉 Key、邮箱、手机号；30 天后删除"
+    <p class="text-caption leading-relaxed text-nomi-ink-60"> "只用来改进 Nomi：不卖、不给第三方、不做广告、不训练 AI 模型。关掉不影响任何功能。"
+    <div class="grid grid-cols-2 gap-2 pt-0.5">
+      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed w-full m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+        <span class="m_80f1301b mantine-Button-inner">
+          <span class="m_811560b9 mantine-Button-label"> "不开启"
+      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed w-full m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+        <span class="m_80f1301b mantine-Button-inner">
+          <span class="m_811560b9 mantine-Button-label"> "开启"
+      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">

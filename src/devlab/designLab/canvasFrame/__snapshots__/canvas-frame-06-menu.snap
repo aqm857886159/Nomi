@@ -1,0 +1,40 @@
+# canvas-frame/canvas-frame-06-menu
+<div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
+  <div class="absolute inset-0">
+    <div role="button" aria-label="拖动分组「第二幕 · 咖啡馆」" title="拖动分组" class="generation-canvas-v2__group-box absolute select-none rounded-nomi-lg pointer-events-auto bg-nomi-group-neutral-soft cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-nomi-ink/60">
+      <div class="generation-canvas-v2__group-box-label absolute left-4 right-3 top-2.5 flex h-[26px] items-center gap-2 pointer-events-auto select-none cursor-grab active:cursor-grabbing">
+        <span title="重命名组「第二幕 · 咖啡馆」" class="min-w-0 truncate text-caption font-medium text-nomi-ink-80"> "第二幕 · 咖啡馆"
+        <span class="shrink-0 text-caption tabular-nums text-nomi-ink-40"> "3 个"
+    <div role="menu" aria-label="组「第二幕 · 咖啡馆」的更多操作" class="generation-canvas-v2-toolbar__frame-menu absolute grid gap-0.5 w-[212px] p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop !left-[300px] !top-[80px]">
+      <span class="contents">
+        <button role="menuitem" type="button" class="grid w-full min-h-8 px-2 py-1 border-0 rounded-nomi text-left bg-workbench-surface-solid font-[inherit] text-caption [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] text-workbench-ink cursor-pointer hover:bg-nomi-ink-05 [&_svg]:text-nomi-ink-60">
+          <span class="inline-flex items-center gap-1.5">
+            <icon name="pencil" class="tabler-icon tabler-icon-pencil">
+            "改名 / 说明"
+      <span class="contents">
+        <button role="menuitem" type="button" class="grid w-full min-h-8 px-2 py-1 border-0 rounded-nomi text-left bg-workbench-surface-solid font-[inherit] text-caption [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] text-workbench-ink cursor-pointer hover:bg-nomi-ink-05 [&_svg]:text-nomi-ink-60">
+          <span class="inline-flex items-center gap-1.5">
+            <icon name="player-play" class="tabler-icon tabler-icon-player-play">
+            "生成整组"
+      <span title="这个组里没有可进时间轴的视频或剪辑" class="contents">
+        <button role="menuitem" type="button" disabled class="grid w-full min-h-8 px-2 py-1 border-0 rounded-nomi text-left bg-workbench-surface-solid font-[inherit] text-caption [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] text-nomi-ink-40 cursor-not-allowed [&_svg]:text-nomi-ink-30">
+          <span class="inline-flex items-center gap-1.5">
+            <icon name="timeline" class="tabler-icon tabler-icon-timeline">
+            "整组进时间轴"
+      <span class="contents">
+        <button role="menuitem" type="button" class="grid w-full min-h-8 px-2 py-1 border-0 rounded-nomi text-left bg-workbench-surface-solid font-[inherit] text-caption [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] text-workbench-ink cursor-pointer hover:bg-nomi-ink-05 [&_svg]:text-nomi-ink-60">
+          <span class="inline-flex items-center gap-1.5">
+            <icon name="layers-subtract" class="tabler-icon tabler-icon-layers-subtract">
+            "折叠成卡"
+      <span class="contents">
+        <button role="menuitem" type="button" class="grid w-full min-h-8 px-2 py-1 border-0 rounded-nomi text-left bg-workbench-surface-solid font-[inherit] text-caption [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] text-workbench-ink cursor-pointer hover:bg-nomi-ink-05 [&_svg]:text-nomi-ink-60">
+          <span class="inline-flex items-center gap-1.5">
+            <icon name="frame-off" class="tabler-icon tabler-icon-frame-off">
+            "解散"
+          <span class="pl-[22px] text-micro text-nomi-ink-40"> "组没了，节点和连线都留着"
+      <span class="contents">
+        <button role="menuitem" type="button" class="grid w-full min-h-8 px-2 py-1 border-0 rounded-nomi text-left bg-workbench-surface-solid font-[inherit] text-caption [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] text-workbench-ink cursor-pointer hover:bg-nomi-ink-05 [&_svg]:text-nomi-ink-60">
+          <span class="inline-flex items-center gap-1.5">
+            <icon name="trash" class="tabler-icon tabler-icon-trash">
+            "删除"
+          <span class="pl-[22px] text-micro text-nomi-ink-40"> "组和里面的节点一起删"

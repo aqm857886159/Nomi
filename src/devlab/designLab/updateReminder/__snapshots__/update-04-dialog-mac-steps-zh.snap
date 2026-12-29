@@ -1,0 +1,35 @@
+# update-reminder/update-04-dialog-mac-steps-zh
+<div class="relative h-[min(800px,100vh)] w-[min(700px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
+  <div class="bg-nomi-ink/20 p-6">
+    <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+      <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+        <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+          <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+            <span class="min-w-0 flex-1">
+              <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "去官网换上 0.23.1"
+              <span class="mt-1 block text-body-sm font-normal leading-snug text-nomi-ink-60"> "Mac 升级与退出热修"
+            <button type="button" aria-label="关闭" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
+              <icon name="svg(0 0 15 15)">
+          <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
+            <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
+              <div class="space-y-3 pt-4">
+                <ol class="m-0 flex list-none flex-col gap-2.5 p-0">
+                  <li class="flex items-center gap-3 text-body-sm text-nomi-ink">
+                    <span class="grid size-6 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-caption font-semibold text-nomi-ink-80 tabular-nums"> "1"
+                    "下载完成后，打开 .dmg 文件"
+                  <li class="flex items-center gap-3 text-body-sm text-nomi-ink">
+                    <span class="grid size-6 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-caption font-semibold text-nomi-ink-80 tabular-nums"> "2"
+                    "退出 Nomi，把新版拖到「应用程序」，选择替换"
+                  <li class="flex items-center gap-3 text-body-sm text-nomi-ink">
+                    <span class="grid size-6 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-caption font-semibold text-nomi-ink-80 tabular-nums"> "3"
+                    "重新打开 Nomi，项目都在"
+            <div class="shrink-0 pt-3">
+              <footer board="release.footer">
+                <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
+                  <div class="flex min-w-0 grow items-center gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] text-caption h-auto min-h-0 border-0 bg-transparent px-0 text-nomi-ink-60 hover:text-nomi-ink">
+                      "下载页"
+                      <icon name="external-link" class="tabler-icon tabler-icon-external-link">
+                  <div class="flex shrink-0 items-center gap-2">
+                    <span class="contents">
+                      <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "知道了"

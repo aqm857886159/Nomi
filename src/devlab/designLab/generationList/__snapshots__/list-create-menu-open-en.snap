@@ -1,0 +1,4 @@
+# generation-list/list-create-menu-open-en
+<div class="relative overflow-hidden bg-nomi-bg">
+  <div class="absolute inset-0">
+    <div aria-label="Generation node list" class="flex h-full min-h-0 flex-col bg-nomi-paper">

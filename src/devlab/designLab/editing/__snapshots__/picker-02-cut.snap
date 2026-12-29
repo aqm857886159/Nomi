@@ -1,0 +1,20 @@
+# editing/picker-02-cut
+<div class="relative overflow-visible rounded-nomi border border-nomi-line bg-[var(--workbench-surface)] p-4">
+  <button type="button" class="rounded-[var(--nomi-radius-sm)] border border-[var(--workbench-border)] bg-[var(--nomi-paper)] px-2 py-1 text-micro text-[var(--workbench-muted)]"> "接缝 · 镜 1 → 镜 2"
+<portals>
+  <div class="nokey">
+    <div role="dialog" aria-label="转场" class="w-64 p-3 rounded-[var(--nomi-radius-lg)] border border-[var(--workbench-border)] bg-[var(--nomi-paper)] shadow-nomi-lg">
+      <div class="mb-2 flex items-center justify-between">
+        <strong class="text-micro font-semibold"> "转场"
+        <button type="button" aria-label="关闭转场选择器" class="text-[var(--workbench-muted)]">
+          <icon name="x" class="tabler-icon tabler-icon-x">
+      <div class="grid gap-1">
+        <button type="button" aria-pressed="true" class="flex items-center justify-between rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-micro hover:bg-[var(--workbench-hover)] bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]">
+          "硬切"
+          <icon name="check" class="tabler-icon tabler-icon-check">
+        <button type="button" class="flex items-center justify-between rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-micro hover:bg-[var(--workbench-hover)]"> "叠化"
+        <button type="button" class="flex items-center justify-between rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-micro hover:bg-[var(--workbench-hover)]"> "淡入淡出"
+      <button type="button" class="mt-3 inline-flex items-center gap-1 text-micro text-[var(--workbench-danger)]">
+        <icon name="trash" class="tabler-icon tabler-icon-trash">
+        "删除转场"
+      <span class="sr-only"> "30 fps"

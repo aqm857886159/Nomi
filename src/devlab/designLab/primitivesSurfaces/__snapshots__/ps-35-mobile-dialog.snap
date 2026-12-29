@@ -1,0 +1,33 @@
+# primitives-surfaces/ps-35-mobile-dialog
+<portals>
+  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+        <header class="m_b5489c3c shrink-0 *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+          <h2 class="m_615af6c9 min-w-0 mantine-Modal-title"> "手机虚拟相机"
+          <button type="button" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
+            <icon name="svg(0 0 15 15)">
+        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
+          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))]">
+            <div testid="director-mobile-dialog" class="flex flex-col gap-3">
+              <ol class="list-decimal space-y-1 pl-4 text-caption text-nomi-ink-80">
+                <li> "手机和电脑连同一 Wi-Fi，扫描二维码（或复制链接用浏览器打开）。"
+                <li> "证书是本机自签名：iOS / 部分 Android 会警告不受信任，点「继续」或「高级 → 继续前往」。"
+                <li> "横屏后点「开启陀螺仪」授权。摇杆平移、转手机转向、滑块调焦距；桌上的机位会跟着动。"
+              <div class="flex flex-wrap items-start gap-3">
+                <div aria-label="手机虚拟相机连接二维码" class="relative flex size-48 items-center justify-center overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-2">
+                  <span class="text-center text-caption text-nomi-ink-40"> "服务已关闭，手机端会显示未连接"
+              <label class="mb-2 grid grid-cols-[64px_1fr_64px] items-center gap-2 text-caption">
+                <span class="truncate text-nomi-ink-60"> "平移速度"
+                <input type="range" value="1" class="h-1 w-full cursor-pointer rounded-full accent-nomi-accent">
+                <span class="inline-flex items-center gap-1">
+                  <input type="text" value="1.0" class="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1.5 py-0.5 text-right font-nomi-mono text-caption text-nomi-ink">
+                  <span class="text-micro text-nomi-ink-40"> "m/s"
+              <label class="mb-2 grid grid-cols-[64px_1fr_64px] items-center gap-2 text-caption">
+                <span class="truncate text-nomi-ink-60"> "升降速度"
+                <input type="range" value="1" class="h-1 w-full cursor-pointer rounded-full accent-nomi-accent">
+                <span class="inline-flex items-center gap-1">
+                  <input type="text" value="1.0" class="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1.5 py-0.5 text-right font-nomi-mono text-caption text-nomi-ink">
+                  <span class="text-micro text-nomi-ink-40"> "m/s"
+              <div class="flex justify-end">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink"> "重新开启"

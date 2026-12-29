@@ -1,0 +1,8 @@
+# primitives-surfaces/ps-05-empty-state-panel
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col items-center justify-center gap-2.5 px-6 text-center py-20">
+    <icon name="photo" class="tabler-icon tabler-icon-photo text-nomi-ink-30">
+    <div class="text-body font-medium text-nomi-ink"> "还没有素材"
+    <div class="text-caption text-nomi-ink-40 leading-relaxed max-w-[320px]"> "把图片或视频拖进来，或从画布里的生成结果存一份。"
+    <div class="mt-1">
+      <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink"> "导入素材"

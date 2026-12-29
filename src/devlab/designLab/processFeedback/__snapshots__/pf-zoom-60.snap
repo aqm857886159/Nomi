@@ -1,0 +1,48 @@
+# process-feedback/pf-zoom-60
+<div class="grid gap-6 p-6 pt-24">
+  <div class="relative">
+    <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
+      <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
+        <div class="flex min-w-0 flex-1 items-center">
+          <span title="镜 1" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "镜 1"
+      <div class="pointer-events-none absolute inset-x-0 bottom-[calc(100%+40px)] z-[4] flex h-7 items-center gap-2 [&_[data-generation-message]]:truncate [&_[data-generation-status]]:bg-nomi-paper/90">
+        <span class="inline-flex min-w-0 max-w-full items-center gap-1.5 [&_[data-generation-status]]:text-[length:inherit] [&_[data-generation-status]]:font-normal">
+          <span class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full px-2 py-1 text-caption font-medium leading-snug bg-nomi-ink-05 text-nomi-ink-60">
+            <span class="min-w-0 [overflow-wrap:anywhere] tabular-nums"> "生成中 · 已等 18 秒"
+      <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
+        <div class="h-full w-full">
+          <div class="relative h-full w-full text-center">
+            <div class="absolute inset-x-0 flex justify-center">
+              <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
+                <icon name="photo" class="tabler-icon tabler-icon-photo">
+      <div class="absolute inset-0 z-[3] pointer-events-none">
+        <div role="progressbar" aria-label="生成中 · 已等 18 秒" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
+  <div class="w-full rounded-nomi border border-nomi-line bg-nomi-paper">
+    <div class="flex min-h-[52px] flex-col justify-center px-3 py-2 transition-[background] duration-nomi-fast ease-nomi-fast">
+      <div class="flex items-center gap-2.5">
+        <div class="flex h-8 w-11 shrink-0 items-center justify-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-10 text-nomi-ink-60">
+          <icon name="clock" class="tabler-icon tabler-icon-clock">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <span class="min-w-0 flex-1 truncate text-body-sm text-nomi-ink-80"> "镜 1"
+          <div class="mt-0.5 flex items-center gap-2 text-micro tabular-nums text-nomi-ink-60">
+            <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
+              <span class="truncate"> "还在出"
+            <span class="max-w-[120px] shrink-0 truncate text-nomi-ink-40"> "fixture-model"
+          <div class="mt-1 flex items-center gap-1 text-micro text-nomi-ink-40">
+            <icon name="lock" class="tabler-icon tabler-icon-lock">
+            "此任务暂不支持中止"
+  <div class="relative h-16">
+    <div role="group" testid="timeline-clip" aria-label="镜 1" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
+      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-video-wave-bg">
+        <div class="pointer-events-none absolute">
+          <span class="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-nomi-sm bg-nomi-overlay-chip-strong px-1.5 py-px text-micro font-semibold leading-4 tabular-nums text-[var(--nomi-media-ink)]">
+            <span role="status" aria-label="加载中" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none">
+              <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
+            "生成中 · 已等 18 秒"
+        <div class="absolute inset-x-0 top-0 flex items-center whitespace-nowrap text-micro font-semibold leading-4 text-nomi-ink bg-workbench-video-head">
+          <span class="sticky flex flex-none items-center gap-1.5">
+            <span class="truncate"> "镜 1"
+          <span class="sticky flex-none font-medium tabular-nums text-nomi-ink-80"> "0:05.00"
+        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
+        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">

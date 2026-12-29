@@ -1,7 +1,11 @@
 // 新增界面短词门岗（纯 Node 内置零依赖，供 check-pr-judgement 与 PR Body 共用）：
+// 只管还没进样张页的界面——已经有格的组件由样张锁格（__snapshots__/*.snap + 改批过的样子非作者通过）管，不重复问。
+// 退场条件：当 src/workbench/ 所有页面目录均已接入面板进样张覆盖测试且全绿（预计 2027-01-15）即可整文件删除本门岗。
+//
 // 请求在 src/i18n/locales/ 新增了界面短词（中文 6 个字以内，键和值都是新的；改名、改长句不算），
-// 正文要有一行「图：<哪张批过的图> → <哪几个词>」；纯修 bug 没有图的写「图：没有，因为……」，
-// 由没写这份的人在「通过」里点头才算。
+// 且该词未出现在本次 PR 改动/新增的样张文本快照里，正文要有一行「图：<哪张批过的图> → <哪几个词>」；
+// 纯修 bug 没有图的写「图：没有，因为……」，由没写这份的人在「通过」里点头才算。
+import { LAB_TILE_SNAPSHOT_RE } from './bottomLinePaths.mjs'
 
 const LOCALE_FILE_RE = /^src\/i18n\/locales\/[^/]+\.ts$/
 const TEST_FILE_RE = /(?:\.(?:test|spec|node-test)\.ts$|(?:^|\/)__tests__\/)/
@@ -175,6 +179,17 @@ export function detectNewUiShortWords({ files = [], show, base = 'base', head = 
     }
   }
 
+  // 已经在本次 PR 的样张快照（src/devlab/designLab/**/__snapshots__/*.snap）里渲染出来的新词，
+  // 由样张锁格门岗（改已有快照须非作者「通过」/ 新增样张格直接按组件拍图）负责，不重复问。
+  const snapshotTexts = []
+  for (const file of files) {
+    const filePath = String(typeof file === 'string' ? file : file?.path ?? '').replaceAll('\\', '/')
+    const status = typeof file === 'string' ? 'M' : file?.status
+    if (!LAB_TILE_SNAPSHOT_RE.test(filePath) || status === 'D' || status === 'removed') continue
+    const snapText = show(head, filePath)
+    if (typeof snapText === 'string' && snapText) snapshotTexts.push(snapText)
+  }
+
   const words = []
   const entries = []
   const seen = new Set()
@@ -182,6 +197,7 @@ export function detectNewUiShortWords({ files = [], show, base = 'base', head = 
     if (baseKeys.has(`${item.file}:${item.key}`)) continue
     if (baseValues.has(item.word)) continue
     if (!isUiShortWord(item.word)) continue
+    if (snapshotTexts.some((text) => text.includes(item.word))) continue
     if (seen.has(item.word)) continue
     seen.add(item.word)
     words.push(item.word)

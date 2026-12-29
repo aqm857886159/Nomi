@@ -1,0 +1,94 @@
+# primitives-surfaces/ps-47-browser-dialog
+<portals>
+  <div class="nomi-browser-dialog-root fixed bottom-0 left-0 right-0 z-[520] bg-nomi-paper font-nomi-sans text-nomi-ink">
+    <section role="dialog" aria-label="浏览器" class="nomi-browser-dialog__panel absolute inset-0 flex h-full min-h-0 w-full flex-col overflow-hidden border-0 bg-nomi-paper shadow-none">
+      <div class="flex min-h-11 shrink-0 items-end gap-1 border-b border-nomi-line-soft bg-nomi-bg px-3 pt-2">
+        <div class="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div role="button" title="Nomi" class="group grid h-9 min-w-20 max-w-[200px] flex-[0_1_200px] cursor-pointer grid-cols-[16px_minmax(0,1fr)_20px] items-center gap-2 rounded-t-nomi border border-b-0 px-2 text-left border-nomi-line bg-nomi-paper text-nomi-ink shadow-nomi-sm">
+            <span class="grid size-4 place-items-center text-nomi-ink-40">
+              <icon name="world" class="tabler-icon tabler-icon-world">
+            <span class="min-w-0 truncate text-caption font-medium"> "Nomi"
+            <button type="button" aria-label="关闭 Nomi" class="grid size-5 cursor-pointer place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 opacity-70 hover:bg-nomi-ink-05 hover:text-nomi-ink group-hover:opacity-100">
+              <icon name="x" class="tabler-icon tabler-icon-x">
+          <button type="button" aria-label="新建标签页" class="inline-grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink disabled:cursor-default disabled:text-nomi-ink-20 disabled:hover:bg-transparent mb-0.5">
+            <icon name="plus" class="tabler-icon tabler-icon-plus">
+        <button type="button" aria-label="关闭浏览器" class="inline-grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink disabled:cursor-default disabled:text-nomi-ink-20 disabled:hover:bg-transparent">
+          <icon name="x" class="tabler-icon tabler-icon-x">
+      <form class="grid min-h-12 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-nomi-line-soft bg-nomi-paper px-3">
+        <div class="flex items-center gap-1">
+          <button type="button" aria-label="后退" disabled class="inline-grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink disabled:cursor-default disabled:text-nomi-ink-20 disabled:hover:bg-transparent">
+            <icon name="arrow-left" class="tabler-icon tabler-icon-arrow-left">
+          <button type="button" aria-label="前进" disabled class="inline-grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink disabled:cursor-default disabled:text-nomi-ink-20 disabled:hover:bg-transparent">
+            <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right">
+          <button type="button" aria-label="刷新" disabled class="inline-grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink disabled:cursor-default disabled:text-nomi-ink-20 disabled:hover:bg-transparent">
+            <icon name="refresh" class="tabler-icon tabler-icon-refresh">
+        <div class="flex h-8 min-w-0 items-center gap-2 rounded-pill border border-nomi-line bg-nomi-bg py-0 pl-3 pr-1 text-caption text-nomi-ink-60 focus-within:border-nomi-line focus-within:ring-0">
+          <icon name="external-link" class="tabler-icon tabler-icon-external-link shrink-0 text-nomi-ink-30">
+          <input aria-label="地址栏" placeholder="输入网址或搜索关键词" value="about:blank" class="h-full min-w-0 flex-1 border-0 bg-transparent text-body-sm leading-8 text-nomi-ink outline-none ring-0 placeholder:text-nomi-ink-30 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0">
+          <button type="button" aria-label="保存为书签" class="grid size-6 shrink-0 place-items-center rounded-pill border-0 bg-transparent cursor-pointer text-nomi-ink-40 transition-colors duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink">
+            <icon name="star" class="tabler-icon tabler-icon-star">
+        <div class="flex items-center gap-1">
+          <div class="relative">
+            <button type="button" aria-label="素材网站" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-nomi-sm border-0 bg-transparent px-2 cursor-pointer text-caption font-semibold text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink">
+              <icon name="world" class="tabler-icon tabler-icon-world">
+              <span class="whitespace-nowrap"> "素材网站"
+          <button type="button" aria-label="截图提取提示词" title="截图提取提示词" disabled class="inline-grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink disabled:cursor-default disabled:text-nomi-ink-20 disabled:hover:bg-transparent">
+            <icon name="camera" class="tabler-icon tabler-icon-camera">
+          <button type="button" aria-label="打开素材盒" title="素材盒：网页素材，可多选拖上画布" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-nomi-sm border-0 bg-transparent px-2 cursor-pointer text-caption font-semibold text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink">
+            <icon name="box" class="tabler-icon tabler-icon-box">
+            <span class="whitespace-nowrap"> "素材盒"
+      <main aria-label="网页内容" class="min-h-0 flex-1 overflow-hidden bg-nomi-bg relative">
+        <div class="overflow-hidden absolute inset-0">
+          <div class="absolute inset-0 grid place-items-center overflow-auto p-8">
+            <div class="grid w-full max-w-[880px] gap-8">
+              <div class="text-center">
+                <div class="mx-auto mb-4 grid size-12 place-items-center">
+                  <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
+                <h3 class="m-0 text-h2 font-semibold text-nomi-ink"> "打开网页参考"
+              <form class="mx-auto w-full max-w-[560px]">
+                <div class="flex items-center gap-2 rounded-pill border border-nomi-line bg-nomi-paper p-1.5 pl-5 shadow-nomi-sm transition-[border-color,box-shadow] focus-within:border-nomi-ink-40 focus-within:shadow-nomi-md">
+                  <icon name="search" class="tabler-icon tabler-icon-search shrink-0 text-nomi-ink-40">
+                  <input aria-label="搜 Bing 或输入网址" placeholder="搜 Bing 或输入网址" value="about:blank" class="h-11 min-w-0 flex-1 border-0 bg-transparent text-body leading-[44px] outline-none ring-0 placeholder:text-nomi-ink-30 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0">
+                  <button type="submit" class="h-11 rounded-pill border-0 bg-nomi-ink px-5 text-body-sm font-semibold text-nomi-paper transition-colors hover:bg-nomi-accent"> "打开"
+              <div class="mb-3 text-caption font-semibold text-nomi-ink-40"> "常用参考站点"
+              <div class="grid gap-2">
+                <button type="button" title="https://www.pinterest.com/" class="group flex items-center gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5 text-left cursor-pointer transition-[background,border-color,transform,box-shadow] duration-nomi-fast ease-nomi-fast hover:-translate-y-px hover:border-nomi-ink-30 hover:shadow-nomi-md">
+                  <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-caption font-bold text-nomi-ink-60 transition-colors group-hover:bg-nomi-accent-soft group-hover:text-nomi-accent"> "P"
+                  <span class="grid min-w-0 flex-1 gap-0.5">
+                    <span class="truncate text-caption font-semibold text-nomi-ink"> "Pinterest"
+                    <span class="truncate text-micro text-nomi-ink-40"> "视觉灵感"
+                <button type="button" title="https://www.behance.net/" class="group flex items-center gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5 text-left cursor-pointer transition-[background,border-color,transform,box-shadow] duration-nomi-fast ease-nomi-fast hover:-translate-y-px hover:border-nomi-ink-30 hover:shadow-nomi-md">
+                  <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-caption font-bold text-nomi-ink-60 transition-colors group-hover:bg-nomi-accent-soft group-hover:text-nomi-accent"> "B"
+                  <span class="grid min-w-0 flex-1 gap-0.5">
+                    <span class="truncate text-caption font-semibold text-nomi-ink"> "Behance"
+                    <span class="truncate text-micro text-nomi-ink-40"> "设计作品集"
+                <button type="button" title="https://dribbble.com/" class="group flex items-center gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5 text-left cursor-pointer transition-[background,border-color,transform,box-shadow] duration-nomi-fast ease-nomi-fast hover:-translate-y-px hover:border-nomi-ink-30 hover:shadow-nomi-md">
+                  <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-caption font-bold text-nomi-ink-60 transition-colors group-hover:bg-nomi-accent-soft group-hover:text-nomi-accent"> "D"
+                  <span class="grid min-w-0 flex-1 gap-0.5">
+                    <span class="truncate text-caption font-semibold text-nomi-ink"> "Dribbble"
+                    <span class="truncate text-micro text-nomi-ink-40"> "UI 灵感"
+                <button type="button" title="https://www.artstation.com/" class="group flex items-center gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5 text-left cursor-pointer transition-[background,border-color,transform,box-shadow] duration-nomi-fast ease-nomi-fast hover:-translate-y-px hover:border-nomi-ink-30 hover:shadow-nomi-md">
+                  <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-caption font-bold text-nomi-ink-60 transition-colors group-hover:bg-nomi-accent-soft group-hover:text-nomi-accent"> "A"
+                  <span class="grid min-w-0 flex-1 gap-0.5">
+                    <span class="truncate text-caption font-semibold text-nomi-ink"> "ArtStation"
+                    <span class="truncate text-micro text-nomi-ink-40"> "概念美术"
+                <button type="button" title="https://www.xiaohongshu.com/" class="group flex items-center gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5 text-left cursor-pointer transition-[background,border-color,transform,box-shadow] duration-nomi-fast ease-nomi-fast hover:-translate-y-px hover:border-nomi-ink-30 hover:shadow-nomi-md">
+                  <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-caption font-bold text-nomi-ink-60 transition-colors group-hover:bg-nomi-accent-soft group-hover:text-nomi-accent"> "小"
+                  <span class="grid min-w-0 flex-1 gap-0.5">
+                    <span class="truncate text-caption font-semibold text-nomi-ink"> "小红书"
+                    <span class="truncate text-micro text-nomi-ink-40"> "中文种草"
+                <button type="button" title="https://www.youtube.com/" class="group flex items-center gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5 text-left cursor-pointer transition-[background,border-color,transform,box-shadow] duration-nomi-fast ease-nomi-fast hover:-translate-y-px hover:border-nomi-ink-30 hover:shadow-nomi-md">
+                  <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-caption font-bold text-nomi-ink-60 transition-colors group-hover:bg-nomi-accent-soft group-hover:text-nomi-accent"> "Y"
+                  <span class="grid min-w-0 flex-1 gap-0.5">
+                    <span class="truncate text-caption font-semibold text-nomi-ink"> "YouTube"
+                    <span class="truncate text-micro text-nomi-ink-40"> "视频参考"
+                <button type="button" title="https://film-grab.com/" class="group flex items-center gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5 text-left cursor-pointer transition-[background,border-color,transform,box-shadow] duration-nomi-fast ease-nomi-fast hover:-translate-y-px hover:border-nomi-ink-30 hover:shadow-nomi-md">
+                  <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-caption font-bold text-nomi-ink-60 transition-colors group-hover:bg-nomi-accent-soft group-hover:text-nomi-accent"> "F"
+                  <span class="grid min-w-0 flex-1 gap-0.5">
+                    <span class="truncate text-caption font-semibold text-nomi-ink"> "Film Grab"
+                    <span class="truncate text-micro text-nomi-ink-40"> "电影分镜"
+                <button type="button" title="https://x.com/" class="group flex items-center gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5 text-left cursor-pointer transition-[background,border-color,transform,box-shadow] duration-nomi-fast ease-nomi-fast hover:-translate-y-px hover:border-nomi-ink-30 hover:shadow-nomi-md">
+                  <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-caption font-bold text-nomi-ink-60 transition-colors group-hover:bg-nomi-accent-soft group-hover:text-nomi-accent"> "X"
+                  <span class="grid min-w-0 flex-1 gap-0.5">
+                    <span class="truncate text-caption font-semibold text-nomi-ink"> "X"
+                    <span class="truncate text-micro text-nomi-ink-40"> "创作者动态"

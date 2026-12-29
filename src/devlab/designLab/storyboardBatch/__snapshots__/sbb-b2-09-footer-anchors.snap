@@ -1,0 +1,12 @@
+# storyboard-batch/sbb-b2-09-footer-anchors
+<div class="rounded-nomi border border-nomi-line bg-nomi-paper">
+  <footer class="flex flex-wrap items-center gap-2 px-4 py-2.5 border-t border-nomi-line bg-nomi-paper">
+    <div class="flex min-w-0 grow basis-32 items-center gap-2">
+      <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "返回文稿"
+      <span class="text-caption text-nomi-ink-60 min-w-0 truncate"> "参考卡 1/2 · 好了再发镜头"
+    <div class="flex grow flex-wrap items-center justify-end gap-2.5">
+      <span class="shrink-0 whitespace-nowrap text-caption tabular-nums text-nomi-ink-60">
+        <span class="text-workbench-success"> "已完成 2"
+      <button type="button" disabled class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink">
+        <icon name="player-play" class="tabler-icon tabler-icon-player-play">
+        "生成剩余"

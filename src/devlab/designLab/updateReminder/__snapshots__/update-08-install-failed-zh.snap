@@ -1,0 +1,33 @@
+# update-reminder/update-08-install-failed-zh
+<div class="relative h-[min(800px,100vh)] w-[min(700px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
+  <div class="bg-nomi-ink/20 p-6">
+    <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+      <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+        <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+          <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+            <span class="min-w-0 flex-1">
+              <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "更新没装上"
+            <button type="button" aria-label="关闭" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
+              <icon name="svg(0 0 15 15)">
+          <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
+            <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
+              <div class="space-y-3 pt-4">
+                <div class="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft p-3 text-body-sm text-nomi-danger-ink">
+                  <p class="m-0 flex items-start gap-2">
+                    <icon name="alert-triangle" class="tabler-icon tabler-icon-alert-triangle mt-0.5 shrink-0 text-workbench-danger">
+                    <span class="min-w-0"> "安装程序没能启动。点重试再装一次。"
+                  <div class="mt-2 pl-6">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft hover:bg-workbench-hover active:bg-workbench-pressed h-auto border-0 bg-transparent p-0 shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink"> "复制详情"
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-caption h-auto min-h-0 border-0 bg-transparent px-0 text-nomi-ink-60 hover:text-nomi-ink shrink-0"> "反馈问题"
+                        <button type="button" class="justify-center rounded-workbench-control font-medium relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] border-workbench-border-soft hover:bg-workbench-hover active:bg-workbench-pressed h-auto border-0 bg-transparent p-0 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-micro text-nomi-ink-40 hover:text-nomi-ink-60">
+                          "技术详情"
+                          <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right">
+            <div class="shrink-0 pt-3">
+              <footer board="release.footer">
+                <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
+                  <div class="flex shrink-0 items-center gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "稍后"
+                    <span class="contents">
+                      <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "重试"

@@ -1,0 +1,54 @@
+# primitives-surfaces/ps-14-identity
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "NomiWordmark · 13 / 17 / 24px（m 恒 accent，其余色由调用方给）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none text-nomi-ink-40">
+        "No"
+        <span class="nomi-wordmark__accent text-nomi-accent"> "m"
+        "i"
+      <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none text-nomi-ink-60">
+        "No"
+        <span class="nomi-wordmark__accent text-nomi-accent"> "m"
+        "i"
+      <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none text-nomi-ink">
+        "No"
+        <span class="nomi-wordmark__accent text-nomi-accent"> "m"
+        "i"
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "NomiBrand（标记 + 字标 · 顶栏裸用）/ NomiLogoMark size=24"
+    <div class="gap-2 flex flex-wrap items-center">
+      <div aria-label="Nomi" class="nomi-brand inline-flex items-center gap-2 shrink-0">
+        <icon name="svg(0 0 28 28)" class="shrink-0">
+        <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none nomi-brand__word text-nomi-ink">
+          "No"
+          <span class="nomi-wordmark__accent text-nomi-accent"> "m"
+          "i"
+      <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "⚠️ NomiAILabel：组件已实现，生产零调用点（本格是能力展示，不是现役形态）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <div aria-label="Nomi AI" class="nomi-ai-label inline-flex items-center gap-2 shrink-0">
+        <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
+        <span class="nomi-ai-label__text leading-none">
+          <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none nomi-ai-label__word text-nomi-ink">
+            "No"
+            <span class="nomi-wordmark__accent text-nomi-accent"> "m"
+            "i"
+          <span class="nomi-ai-label__suffix font-nomi-display text-nomi-ink-60 tracking-[-0.01em]"> "AI"
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "NomiLoadingMark · 14 / 18 / 32px + label（约 8 处真实调用点都传 label）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <span role="status" aria-label="加载中" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none">
+        <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
+      <span role="status" aria-label="正在生成" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none">
+        <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
+      <span role="status" aria-label="正在生成" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none">
+        <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "NomiStepper · 三段（真状态，可点）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <nav aria-label="工作区切换" class="nomi-stepper inline-flex h-7 items-center gap-0.5 p-0.5 rounded-full bg-nomi-ink-10">
+        <button type="button" aria-label="创作" data-state="active" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "创作"
+        <button type="button" aria-label="生成" data-state="idle" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "生成"
+        <button type="button" aria-label="预览" data-state="idle" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "预览"

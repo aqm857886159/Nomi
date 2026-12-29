@@ -1,0 +1,256 @@
+# node-pointer/np-en-dark
+<div class="relative overflow-hidden bg-nomi-bg p-6 text-nomi-ink">
+  <div class="flex flex-col gap-5">
+    <div class="flex items-start gap-4">
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "Waiting"
+        <button type="button" aria-label="Shot 01 Paper boat departs, Waiting for you. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="Shot 01 Paper boat departs" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 01"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Paper boat departs"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                <icon name="clock" class="tabler-icon tabler-icon-clock shrink-0">
+                <span class="min-w-0 truncate"> "Waiting for you"
+          <span title="Seedance 2 · 16:9 · 480p · 4s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 4s"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "Queued"
+        <button type="button" aria-label="Shot 02 Past the leaves, Queued · 1/3. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                <icon name="clock" class="tabler-icon tabler-icon-clock shrink-0">
+                <span class="min-w-0 truncate"> "Queued · 1/3"
+          <span title="Seedance 2 · 16:9 · 480p · 5s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 5s"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "Generating"
+        <button type="button" aria-label="Shot 02 Past the leaves, Generating. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+              <div role="progressbar" aria-label="Generating" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
+              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                <icon name="loader-2" class="tabler-icon tabler-icon-loader-2 shrink-0 animate-spin motion-reduce:animate-none">
+                <span class="min-w-0 truncate"> "Generating"
+          <span title="Seedance 2 · 16:9 · 480p · 5s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 5s"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "Done"
+        <button type="button" aria-label="Shot 01 Paper boat departs. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="Shot 01 Paper boat departs" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 01"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Paper boat departs"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+              <img class="absolute inset-0 size-full object-cover">
+              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                <icon name="focus-2" class="tabler-icon tabler-icon-focus-2 shrink-0">
+                <span class="min-w-0 truncate"> "Located"
+          <span title="Seedance 2 · 16:9 · 480p · 4s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 4s"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "Failed"
+        <button type="button" aria-label="Shot 03 Drifting away, Cannot reach the provider, Not sent. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="Shot 03 Drifting away" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 03"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Drifting away"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro shadow-nomi-sm text-nomi-danger-ink">
+                <icon name="alert-triangle" class="tabler-icon tabler-icon-alert-triangle shrink-0">
+                <span class="min-w-0 truncate"> "Cannot reach the provider"
+          <span title="Not sent" class="min-w-0 truncate text-nomi-danger-ink"> "Not sent"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "Deleted (not clickable)"
+        <button type="button" aria-label="Shot 05 Sunrise, deleted" disabled class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption cursor-default">
+          <span title="Shot 05 Sunrise" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums pointer-events-none text-nomi-ink-40"> "Shot 05"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink-40 line-through"> "Sunrise"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+              <div aria-label="Deleted" class="absolute z-[4] inline-flex items-center gap-1 rounded-full bg-nomi-paper/85 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm left-1 top-1 max-w-[calc(100%-8px)] px-1.5">
+                <span class="min-w-0 truncate"> "Deleted"
+              <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full ring-1 ring-inset ring-nomi-line bg-transparent text-nomi-ink-40">
+                <icon name="link-off" class="tabler-icon tabler-icon-link-off">
+          <span title="No longer on the canvas" class="min-w-0 truncate text-nomi-ink-40"> "No longer on the canvas"
+    <div class="flex items-start gap-8">
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "Group · mixed states"
+        <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
+          <div class="grid min-w-0 grid-cols-3 gap-2">
+            <button type="button" aria-label="Shot 01 Paper boat departs. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+              <span title="Shot 01 Paper boat departs" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 01"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Paper boat departs"
+              <span class="relative block w-full">
+                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+                  <img class="absolute inset-0 size-full object-cover">
+                  <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                    <icon name="focus-2" class="tabler-icon tabler-icon-focus-2 shrink-0">
+                    <span class="min-w-0 truncate"> "Located"
+            <button type="button" aria-label="Shot 02 Past the leaves, Generating. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+              <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
+              <span class="relative block w-full">
+                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+                  <div role="progressbar" aria-label="Generating" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
+                  <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                    <icon name="loader-2" class="tabler-icon tabler-icon-loader-2 shrink-0 animate-spin motion-reduce:animate-none">
+                    <span class="min-w-0 truncate"> "Generating"
+            <button type="button" aria-label="Shot 03 Drifting away, Cannot reach the provider. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+              <span title="Shot 03 Drifting away" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 03"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Drifting away"
+              <span class="relative block w-full">
+                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+                  <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro shadow-nomi-sm text-nomi-danger-ink">
+                    <icon name="alert-triangle" class="tabler-icon tabler-icon-alert-triangle shrink-0">
+                    <span class="min-w-0 truncate"> "Cannot reach the provider"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "5 shots: 3 tiles, the 3rd says “2 more”"
+        <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
+          <div class="grid min-w-0 grid-cols-3 gap-2">
+            <button type="button" aria-label="Shot 01 Paper boat departs. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+              <span title="Shot 01 Paper boat departs" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 01"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Paper boat departs"
+              <span class="relative block w-full">
+                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+                  <img class="absolute inset-0 size-full object-cover">
+            <button type="button" aria-label="Shot 02 Past the leaves. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+              <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
+              <span class="relative block w-full">
+                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+                  <img class="absolute inset-0 size-full object-cover">
+            <button type="button" aria-label="2 more, show all" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+              <span title="Shot 03 Drifting away" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 03"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Drifting away"
+              <span class="relative block w-full">
+                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+                  <span class="absolute inset-0 grid place-items-center bg-nomi-ink-05 text-body-sm font-semibold text-nomi-ink-80"> "2 more"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "P2 · inline chips"
+        <p class="m-0 text-body-sm leading-8 text-nomi-ink">
+          "Drafted 3 shots:"
+          <span board="pointer.group">
+            <button type="button" aria-label="Shot 01 Paper boat departs. Opens it on the canvas" class="inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-nomi-line bg-nomi-paper py-0 pl-[3px] pr-2.5 align-middle text-caption leading-[18px] text-nomi-ink transition-colors [&_[data-shot-number]]:py-0">
+              <span class="relative size-[22px] shrink-0 overflow-hidden rounded-full ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
+                <img class="absolute inset-0 size-full object-cover">
+              <span title="Shot 01 Paper boat departs" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 01"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Paper boat departs"
+            <button type="button" aria-label="Shot 02 Past the leaves, Generating. Opens it on the canvas" class="inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-nomi-line bg-nomi-paper py-0 pl-[3px] pr-2.5 align-middle text-caption leading-[18px] text-nomi-ink transition-colors [&_[data-shot-number]]:py-0">
+              <span class="relative size-[22px] shrink-0 overflow-hidden rounded-full ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
+                <div role="progressbar" aria-label="Generating" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
+              <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
+            <button type="button" aria-label="Shot 03 Drifting away, Cannot reach the provider. Opens it on the canvas" class="inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border bg-nomi-paper py-0 pl-[3px] pr-2.5 align-middle text-caption leading-[18px] text-nomi-ink transition-colors [&_[data-shot-number]]:py-0 border-nomi-danger-edge">
+              <span class="relative size-[22px] shrink-0 overflow-hidden rounded-full ring-1 ring-inset ring-nomi-line bg-nomi-paper">
+                <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
+                  <icon name="video" class="tabler-icon tabler-icon-video">
+              <span title="Shot 03 Drifting away" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 03"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Drifting away"
+        <p class="m-0 text-body-sm leading-8 text-nomi-ink">
+          <span board="pointer.group">
+            <button type="button" aria-label="Shot 01 Paper boat departs. Opens it on the canvas" class="inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-nomi-line bg-nomi-paper py-0 pl-[3px] pr-2.5 align-middle text-caption leading-[18px] text-nomi-ink transition-colors [&_[data-shot-number]]:py-0">
+              <span class="relative size-[22px] shrink-0 overflow-hidden rounded-full ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
+                <img class="absolute inset-0 size-full object-cover">
+              <span title="Shot 01 Paper boat departs" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 01"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Paper boat departs"
+            <button type="button" aria-label="Shot 02 Past the leaves. Opens it on the canvas" class="inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-nomi-line bg-nomi-paper py-0 pl-[3px] pr-2.5 align-middle text-caption leading-[18px] text-nomi-ink transition-colors [&_[data-shot-number]]:py-0">
+              <span class="relative size-[22px] shrink-0 overflow-hidden rounded-full ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
+                <img class="absolute inset-0 size-full object-cover">
+              <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
+            <button type="button" aria-label="Shot 03 Drifting away. Opens it on the canvas" class="inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-nomi-line bg-nomi-paper py-0 pl-[3px] pr-2.5 align-middle text-caption leading-[18px] text-nomi-ink transition-colors [&_[data-shot-number]]:py-0">
+              <span class="relative size-[22px] shrink-0 overflow-hidden rounded-full ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
+                <img class="absolute inset-0 size-full object-cover">
+              <span title="Shot 03 Drifting away" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 03"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Drifting away"
+            <button type="button" aria-label="2 more, show all" class="inline-flex h-7 items-center rounded-full border border-nomi-line bg-nomi-paper px-2.5 align-middle text-caption font-semibold text-nomi-ink"> "+2"
+    <div class="flex items-start gap-8">
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "P2 · list rows"
+        <div board="rows.group" class="-mx-1.5 grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-1.5">
+          <div class="min-w-0">
+            <button type="button" board="rows.line" aria-label="1 Paper boat departs. Opens it on the canvas" title="Paper boat departs Ready" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05 bg-nomi-ink-05">
+              <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
+                <img class="absolute inset-0 size-full object-cover">
+                <icon name="player-play-filled" class="tabler-icon tabler-icon-player-play-filled absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-nomi-media-ink drop-shadow">
+              <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "1"
+              <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "Paper boat departs"
+          <div class="min-w-0">
+            <button type="button" board="rows.line" aria-label="2 Past the leaves, Generating. Opens it on the canvas" title="Past the leaves Generating" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
+              <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
+                <div role="progressbar" aria-label="Generating" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
+              <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "2"
+              <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "Past the leaves"
+              <span class="max-w-[50%] shrink-0 truncate text-caption tabular-nums text-nomi-ink-60"> "Generating"
+          <div class="min-w-0">
+            <button type="button" board="rows.line" aria-label="3 Drifting away, Cannot reach the provider, Not sent. Opens it on the canvas" title="Drifting away Not sent" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
+              <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
+                <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
+                  <icon name="video" class="tabler-icon tabler-icon-video">
+              <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "3"
+              <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "Drifting away"
+              <span class="max-w-[50%] shrink-0 truncate text-caption tabular-nums text-nomi-danger-ink"> "Not sent"
+          <div class="min-w-0">
+            <button type="button" board="rows.line" aria-label="Shot 05 Sunrise, deleted" title="Shot 05 Sunrise Deleted" disabled class="items-center whitespace-nowrap relative motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 cursor-default hover:bg-transparent active:bg-transparent">
+              <span class="min-w-0 flex-1 truncate text-nomi-ink-40">
+                <span class="line-through"> "Shot 05 Sunrise"
+              <span class="max-w-[50%] shrink-0 truncate text-caption tabular-nums text-nomi-ink-60"> "Deleted"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "Vertical: fixed slot, true ratio centred"
+        <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
+          <div class="grid min-w-0 grid-cols-3 gap-2">
+            <button type="button" aria-label="Shot 01 Paper boat departs. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+              <span title="Shot 01 Paper boat departs" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 01"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Paper boat departs"
+              <span class="relative block w-full">
+                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+                  <img class="absolute inset-0 size-full object-cover">
+                  <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                    <icon name="focus-2" class="tabler-icon tabler-icon-focus-2 shrink-0">
+                    <span class="min-w-0 truncate"> "Located"
+            <button type="button" aria-label="Shot 02 Past the leaves. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+              <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
+              <span class="relative block w-full">
+                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+                  <img class="absolute inset-0 size-full object-cover">
+            <button type="button" aria-label="Shot 03 Drifting away. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+              <span title="Shot 03 Drifting away" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 03"
+                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Drifting away"
+              <span class="relative block w-full">
+                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+                  <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
+                    <icon name="video" class="tabler-icon tabler-icon-video">
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "Single vertical: two-line summary"
+        <button type="button" aria-label="Shot 02 Past the leaves. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
+          <span class="flex min-w-0 items-start gap-3">
+            <span class="relative shrink-0">
+              <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line inset-0">
+                <img class="absolute inset-0 size-full object-cover">
+            <span class="flex min-w-0 flex-col gap-0.5 pt-1 text-nomi-ink-60">
+              <span title="Seedance 2" class="min-w-0 truncate"> "Seedance 2"
+              <span title="9:16 · 5s · 480p" class="min-w-0 truncate"> "9:16 · 5s · 480p"

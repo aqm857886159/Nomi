@@ -1,0 +1,146 @@
+# storyboard-reuse/sbl-wrap-longest-done
+<div class="flex flex-col gap-3 bg-nomi-paper p-3">
+  <div class="mb-1 text-micro text-nomi-ink-40"> "行宽 581 · 镜头 · 已生成"
+  <div class="rounded-nomi border border-nomi-line bg-nomi-paper">
+    <div class="flex flex-col divide-y divide-nomi-line-soft">
+      <div class="relative grid items-stretch gap-3 bg-nomi-paper p-3">
+        <div class="relative self-start justify-self-center text-nomi-ink-20 row-span-2">
+          <div class="flex flex-col items-center gap-1">
+            <button type="button" aria-label="拖动调整镜头顺序" class="relative cursor-grab active:cursor-grabbing after:absolute after:-inset-1.5 after:content-['']">
+              <icon name="grip-vertical" class="tabler-icon tabler-icon-grip-vertical">
+            <button type="button" aria-label="镜头操作" class="relative grid size-4 place-items-center rounded-nomi-sm text-nomi-ink-40 after:absolute after:-inset-1.5 after:content-[''] hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
+              <icon name="dots" class="tabler-icon tabler-icon-dots">
+        <div class="min-w-0 self-start">
+          <div class="flex flex-col">
+            <div class="flex flex-row flex-wrap items-start gap-x-3 gap-y-1">
+              <div class="relative grid place-items-center rounded-nomi bg-nomi-ink-05 border border-dashed border-nomi-ink-20">
+                <button type="button" aria-label="选择镜 1" title="林薇冲进后巷，镜头跟拍，雨水溅起，霓虹在 · 原来的模型 · 3s" class="absolute top-1 left-1 z-[4] px-1 rounded-nomi-sm text-micro tabular-nums bg-nomi-ink-10 text-nomi-ink-60"> "01"
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <div class="flex min-h-full min-w-0 flex-1 flex-col gap-1.5">
+            <div class="flex min-h-0 flex-1 flex-col rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05/35 focus-within:border-nomi-line focus-within:bg-nomi-paper">
+              <div class="flex flex-col gap-1 px-2 pt-2">
+                <div class="flex flex-wrap items-center">
+                  <span class="relative inline-flex shrink-0">
+                    <button type="button" aria-label="加参考" class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50 w-7 h-7">
+                      <icon name="plus" class="tabler-icon tabler-icon-plus">
+              <div class="relative">
+                <div placeholder="这镜画什么：主体（产品/人物）+ 构图 + 景别 + 光线（静态画面，不写运镜）" class="text-nomi-ink [&_.ProseMirror]:outline-0 [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto">
+                  <div role="textbox" aria-label="镜 1 提示词" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
+                    "林薇冲进后巷，镜头跟拍，雨水溅起，霓虹在积水里晃"
+              <div class="mt-auto border-t border-nomi-line-soft px-2 py-1.5">
+                <div class="flex w-full min-w-0 shrink-0 flex-col">
+                  <div class="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+                    <div class="flex min-w-0 max-w-full items-center">
+                      <div class="generation-canvas-v2-node__params--parameters min-w-0 flex items-center gap-1.5">
+                        <div class="contents">
+                          <div class="flex items-center gap-1.5 min-w-0">
+                            <button type="button" board="bar.model" aria-label="模型" title="Qwen-Image 2.0 (RunningHub)" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 min-h-7 py-1">
+                              <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+                                <img class="object-contain dark:invert absolute inset-0 size-full p-[2.5px]">
+                              <span class="min-w-0 text-caption text-nomi-ink-80 whitespace-normal text-left [overflow-wrap:anywhere]"> "Qwen-Image 2.0 (RunningHub)"
+                              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+                            <button type="button" aria-label="生成方式" title="文生图" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 shrink-0">
+                              <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "文生图"
+                              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+                    <div class="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
+                      <div class="relative flex items-center min-w-0 grow">
+                        <button type="button" board="bar.params" aria-label="生成参数" title="1280*720" class="whitespace-nowrap relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] min-h-0 px-0 hover:text-nomi-ink inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05 shrink-0 justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40">
+                          <span class="min-w-0 truncate"> "1280*720"
+                          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none transition-transform">
+                      <span aria-label="已生成" class="inline-flex shrink-0 items-center rounded-pill bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60"> "已生成"
+  <div class="mb-1 text-micro text-nomi-ink-40"> "行宽 598 · 镜头 · 已生成"
+  <div class="rounded-nomi border border-nomi-line bg-nomi-paper">
+    <div class="flex flex-col divide-y divide-nomi-line-soft">
+      <div class="relative grid items-stretch gap-3 bg-nomi-paper p-3">
+        <div class="relative self-start justify-self-center text-nomi-ink-20 row-span-2">
+          <div class="flex flex-col items-center gap-1">
+            <button type="button" aria-label="拖动调整镜头顺序" class="relative cursor-grab active:cursor-grabbing after:absolute after:-inset-1.5 after:content-['']">
+              <icon name="grip-vertical" class="tabler-icon tabler-icon-grip-vertical">
+            <button type="button" aria-label="镜头操作" class="relative grid size-4 place-items-center rounded-nomi-sm text-nomi-ink-40 after:absolute after:-inset-1.5 after:content-[''] hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
+              <icon name="dots" class="tabler-icon tabler-icon-dots">
+        <div class="min-w-0 self-start">
+          <div class="flex flex-col">
+            <div class="flex flex-row flex-wrap items-start gap-x-3 gap-y-1">
+              <div class="relative grid place-items-center rounded-nomi bg-nomi-ink-05 border border-dashed border-nomi-ink-20">
+                <button type="button" aria-label="选择镜 1" title="林薇冲进后巷，镜头跟拍，雨水溅起，霓虹在 · 原来的模型 · 3s" class="absolute top-1 left-1 z-[4] px-1 rounded-nomi-sm text-micro tabular-nums bg-nomi-ink-10 text-nomi-ink-60"> "01"
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <div class="flex min-h-full min-w-0 flex-1 flex-col gap-1.5">
+            <div class="flex min-h-0 flex-1 flex-col rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05/35 focus-within:border-nomi-line focus-within:bg-nomi-paper">
+              <div class="flex flex-col gap-1 px-2 pt-2">
+                <div class="flex flex-wrap items-center">
+                  <span class="relative inline-flex shrink-0">
+                    <button type="button" aria-label="加参考" class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50 w-7 h-7">
+                      <icon name="plus" class="tabler-icon tabler-icon-plus">
+              <div class="relative">
+                <div placeholder="这镜画什么：主体（产品/人物）+ 构图 + 景别 + 光线（静态画面，不写运镜）" class="text-nomi-ink [&_.ProseMirror]:outline-0 [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto">
+                  <div role="textbox" aria-label="镜 1 提示词" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
+                    "林薇冲进后巷，镜头跟拍，雨水溅起，霓虹在积水里晃"
+              <div class="mt-auto border-t border-nomi-line-soft px-2 py-1.5">
+                <div class="flex w-full min-w-0 shrink-0 flex-col">
+                  <div class="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+                    <div class="flex min-w-0 max-w-full items-center">
+                      <div class="generation-canvas-v2-node__params--parameters min-w-0 flex items-center gap-1.5">
+                        <div class="contents">
+                          <div class="flex items-center gap-1.5 min-w-0">
+                            <button type="button" board="bar.model" aria-label="模型" title="Qwen-Image 2.0 (RunningHub)" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 min-h-7 py-1">
+                              <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+                                <img class="object-contain dark:invert absolute inset-0 size-full p-[2.5px]">
+                              <span class="min-w-0 text-caption text-nomi-ink-80 whitespace-normal text-left [overflow-wrap:anywhere]"> "Qwen-Image 2.0 (RunningHub)"
+                              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+                            <button type="button" aria-label="生成方式" title="文生图" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 shrink-0">
+                              <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "文生图"
+                              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+                    <div class="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
+                      <div class="relative flex items-center min-w-0 grow">
+                        <button type="button" board="bar.params" aria-label="生成参数" title="1280*720" class="whitespace-nowrap relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] min-h-0 px-0 hover:text-nomi-ink inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05 shrink-0 justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40">
+                          <span class="min-w-0 truncate"> "1280*720"
+                          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none transition-transform">
+                      <span aria-label="已生成" class="inline-flex shrink-0 items-center rounded-pill bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60"> "已生成"
+  <div class="mb-1 text-micro text-nomi-ink-40"> "行宽 650 · 镜头 · 已生成"
+  <div class="rounded-nomi border border-nomi-line bg-nomi-paper">
+    <div class="flex flex-col divide-y divide-nomi-line-soft">
+      <div class="relative grid items-stretch gap-3 bg-nomi-paper p-3">
+        <div class="relative self-start justify-self-center text-nomi-ink-20 row-span-2">
+          <div class="flex flex-col items-center gap-1">
+            <button type="button" aria-label="拖动调整镜头顺序" class="relative cursor-grab active:cursor-grabbing after:absolute after:-inset-1.5 after:content-['']">
+              <icon name="grip-vertical" class="tabler-icon tabler-icon-grip-vertical">
+            <button type="button" aria-label="镜头操作" class="relative grid size-4 place-items-center rounded-nomi-sm text-nomi-ink-40 after:absolute after:-inset-1.5 after:content-[''] hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
+              <icon name="dots" class="tabler-icon tabler-icon-dots">
+        <div class="min-w-0 self-start">
+          <div class="flex flex-col">
+            <div class="flex flex-row flex-wrap items-start gap-x-3 gap-y-1">
+              <div class="relative grid place-items-center rounded-nomi bg-nomi-ink-05 border border-dashed border-nomi-ink-20">
+                <button type="button" aria-label="选择镜 1" title="林薇冲进后巷，镜头跟拍，雨水溅起，霓虹在 · 原来的模型 · 3s" class="absolute top-1 left-1 z-[4] px-1 rounded-nomi-sm text-micro tabular-nums bg-nomi-ink-10 text-nomi-ink-60"> "01"
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <div class="flex min-h-full min-w-0 flex-1 flex-col gap-1.5">
+            <div class="flex min-h-0 flex-1 flex-col rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05/35 focus-within:border-nomi-line focus-within:bg-nomi-paper">
+              <div class="flex flex-col gap-1 px-2 pt-2">
+                <div class="flex flex-wrap items-center">
+                  <span class="relative inline-flex shrink-0">
+                    <button type="button" aria-label="加参考" class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50 w-7 h-7">
+                      <icon name="plus" class="tabler-icon tabler-icon-plus">
+              <div class="relative">
+                <div placeholder="这镜画什么：主体（产品/人物）+ 构图 + 景别 + 光线（静态画面，不写运镜）" class="text-nomi-ink [&_.ProseMirror]:outline-0 [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto">
+                  <div role="textbox" aria-label="镜 1 提示词" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
+                    "林薇冲进后巷，镜头跟拍，雨水溅起，霓虹在积水里晃"
+              <div class="mt-auto border-t border-nomi-line-soft px-2 py-1.5">
+                <div class="flex w-full min-w-0 shrink-0 flex-col">
+                  <div class="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+                    <div class="flex min-w-0 max-w-full items-center">
+                      <div class="generation-canvas-v2-node__params--parameters min-w-0 flex items-center gap-1.5">
+                        <div class="contents">
+                          <div class="flex items-center gap-1.5 min-w-0">
+                            <button type="button" board="bar.model" aria-label="模型" title="Qwen-Image 2.0 (RunningHub)" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 min-h-7 py-1">
+                              <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+                                <img class="object-contain dark:invert absolute inset-0 size-full p-[2.5px]">
+                              <span class="min-w-0 text-caption text-nomi-ink-80 whitespace-normal text-left [overflow-wrap:anywhere]"> "Qwen-Image 2.0 (RunningHub)"
+                              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+                            <button type="button" aria-label="生成方式" title="文生图" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 shrink-0">
+                              <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "文生图"
+                              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+                    <div class="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
+                      <div class="relative flex items-center min-w-0 grow">
+                        <button type="button" board="bar.params" aria-label="生成参数" title="1280*720" class="whitespace-nowrap relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] min-h-0 px-0 hover:text-nomi-ink inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05 shrink-0 justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40">
+                          <span class="min-w-0 truncate"> "1280*720"
+                          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none transition-transform">
+                      <span aria-label="已生成" class="inline-flex shrink-0 items-center rounded-pill bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60"> "已生成"

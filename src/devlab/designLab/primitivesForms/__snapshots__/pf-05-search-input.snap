@@ -1,0 +1,20 @@
+# primitives-forms/pf-05-search-input
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "size=sm（30px · 紧凑面板）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <div class="inline-flex items-center gap-1.5 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-40 transition-colors duration-nomi-micro h-[30px] px-2.5 w-full min-w-0">
+        <icon name="search" class="tabler-icon tabler-icon-search shrink-0 text-nomi-ink-30">
+        <input type="search" aria-label="搜索项目" placeholder="搜索项目" class="flex-1 min-w-0 border-0 bg-transparent outline-none text-body-sm text-nomi-ink placeholder:text-nomi-ink-30 [&::-webkit-search-cancel-button]:hidden">
+      <div class="inline-flex items-center gap-1.5 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-40 transition-colors duration-nomi-micro h-[30px] px-2.5 w-full min-w-0">
+        <icon name="search" class="tabler-icon tabler-icon-search shrink-0 text-nomi-ink-30">
+        <input type="search" aria-label="搜索项目" placeholder="搜索项目" value="海边" class="flex-1 min-w-0 border-0 bg-transparent outline-none text-body-sm text-nomi-ink placeholder:text-nomi-ink-30 [&::-webkit-search-cancel-button]:hidden">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "size=md（36px · 宽松页面 · w-[280px] 同项目库）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <div class="inline-flex items-center gap-1.5 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-40 transition-colors duration-nomi-micro h-9 px-3 w-[280px]">
+        <icon name="search" class="tabler-icon tabler-icon-search shrink-0 text-nomi-ink-30">
+        <input type="search" aria-label="搜索素材" placeholder="搜索素材" class="flex-1 min-w-0 border-0 bg-transparent outline-none text-body-sm text-nomi-ink placeholder:text-nomi-ink-30 [&::-webkit-search-cancel-button]:hidden">
+      <div class="inline-flex items-center gap-1.5 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-40 transition-colors duration-nomi-micro h-9 px-3 w-[280px]">
+        <icon name="search" class="tabler-icon tabler-icon-search shrink-0 text-nomi-ink-30">
+        <input type="search" aria-label="搜索素材" placeholder="搜索素材" value="逆光" class="flex-1 min-w-0 border-0 bg-transparent outline-none text-body-sm text-nomi-ink placeholder:text-nomi-ink-30 [&::-webkit-search-cancel-button]:hidden">

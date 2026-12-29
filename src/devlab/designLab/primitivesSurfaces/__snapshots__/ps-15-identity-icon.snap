@@ -1,0 +1,35 @@
+# primitives-surfaces/ps-15-identity-icon
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "品牌图层 + 单字母回退（生产主形态 · 图挂掉才露回退）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+        <img class="object-contain absolute inset-0 size-full">
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm">
+        <img class="object-contain absolute inset-0 size-full">
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+        <img class="object-contain dark:invert absolute inset-0 size-full">
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm">
+        <img class="object-contain absolute inset-0 size-full">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "只有单字母回退 · sm（16px · 收起 pill）/ md（18px · 下拉行）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+        <span class="font-semibold text-micro"> "D"
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm">
+        <span class="font-semibold text-micro"> "M"
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+        <span class="font-semibold text-micro"> "A"
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm">
+        <span class="font-semibold text-micro"> "K"
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "无回退 · 按 kind 落图标（model=盒子 / provider=插头）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+        <icon name="box" class="tabler-icon tabler-icon-box">
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm">
+        <icon name="box" class="tabler-icon tabler-icon-box">
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+        <icon name="plug-connected" class="tabler-icon tabler-icon-plug-connected">
+      <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm">
+        <icon name="plug-connected" class="tabler-icon tabler-icon-plug-connected">

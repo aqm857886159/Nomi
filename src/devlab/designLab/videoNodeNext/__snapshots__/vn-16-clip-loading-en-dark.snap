@@ -1,0 +1,69 @@
+# video-node-next/vn-16-clip-loading-en-dark
+<div class="workbench-generation__canvas relative overflow-hidden rounded-nomi border border-nomi-line">
+  <div class="generation-canvas-v2__stage group/canvas">
+    <div class="absolute inset-0">
+      <span class="absolute left-5 top-4 text-caption text-nomi-ink-40"> "Interactive study · real preview, simulated analysis and outputs"
+      <div class="group/node absolute z-10">
+        <div role="toolbar" aria-label="Video actions" class="nodrag generation-canvas-react-flow__no-pan absolute left-1/2 z-[12] bottom-[calc(100%+40px)] group-has-[[data-node-inline-status]_[data-generation-status]]/node:bottom-[calc(100%+72px)] inline-flex w-max flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1 border border-nomi-line rounded-nomi bg-nomi-paper shadow-nomi-md group-data-[dragging=true]/canvas:invisible">
+          <button type="button" aria-label="Ask Nomi" title="Ask Nomi" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
+            <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
+            "Ask Nomi"
+          <button type="button" aria-label="Capture frame" disabled class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
+            <icon name="photo" class="tabler-icon tabler-icon-photo">
+            "Capture frame"
+            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
+          <button type="button" aria-label="Trim clip" disabled class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait text-nomi-accent hover:bg-nomi-accent-soft gap-1.5 px-2.5 font-medium">
+            <icon name="cut" class="tabler-icon tabler-icon-cut">
+            "Trim clip"
+          <button type="button" aria-label="Break down" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
+            <icon name="layout-rows" class="tabler-icon tabler-icon-layout-rows">
+            "Break down"
+            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
+          <button type="button" aria-label="Extract depth" title="Run this clip through a local depth pass to use as a motion reference. Keeps body motion and near/far; no finger, face or cloth detail, and not guaranteed to beat the original clip." class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
+            <icon name="shadow" class="tabler-icon tabler-icon-shadow">
+            "Extract depth"
+          <button type="button" aria-label="Duplicate as variant" title="Duplicate as variant" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+            <icon name="copy" class="tabler-icon tabler-icon-copy">
+          <button type="button" aria-label="Preview video fullscreen" title="Fullscreen preview" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+            <icon name="maximize" class="tabler-icon tabler-icon-maximize">
+          <button type="button" aria-label="Download" title="Save to computer" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+            <icon name="download" class="tabler-icon tabler-icon-download">
+          <button type="button" aria-label="View generation record" title="Generation record" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+            <icon name="info-circle" class="tabler-icon tabler-icon-info-circle">
+          <button type="button" aria-label="Click to preview, use Add to append, or drag onto a track" title="Click to preview, use Add to append, or drag onto a track" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+            <icon name="timeline" class="tabler-icon tabler-icon-timeline">
+        <span class="absolute -top-7 left-0 max-w-full truncate text-caption text-nomi-ink-60"> "Visitor in the rain"
+        <div class="relative h-full w-full overflow-hidden rounded-nomi bg-nomi-ink-05 shadow-nomi-md ring-1 ring-nomi-accent">
+          <video class="h-full w-full object-contain">
+          <div role="status" class="absolute inset-0 grid place-content-center bg-nomi-media-veil/60 text-nomi-media-ink">
+            <span role="status" aria-label="Loading" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none">
+              <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
+            <span class="mt-2 text-caption"> "Loading video"
+          <button type="button" aria-label="Unmute" title="Unmute" class="inline-grid place-items-center size-8 rounded-workbench-control border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 absolute left-2 top-2 bg-nomi-overlay-chip text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink">
+            <icon name="volume-off" class="tabler-icon tabler-icon-volume-off">
+          <div class="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-nomi-media-veil to-transparent px-2 pb-2 pt-8 text-nomi-media-ink">
+            <button type="button" aria-label="Play" title="Play" disabled class="inline-grid place-items-center size-8 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink">
+              <icon name="player-play" class="tabler-icon tabler-icon-player-play">
+            <span class="text-caption tabular-nums"> "0:01.0"
+            <input type="range" aria-label="Playback position" value="1" disabled class="h-5 min-w-0 flex-1 cursor-pointer accent-nomi-media-ink">
+            <span class="text-caption tabular-nums"> "0:05.0"
+            <button type="button" aria-label="Capture current frame" title="Capture current frame" disabled class="inline-grid place-items-center size-8 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink">
+              <icon name="camera" class="tabler-icon tabler-icon-camera">
+        <section aria-label="Trim" class="relative space-y-2">
+          <div class="flex flex-col gap-2">
+            <div class="relative h-14 w-full min-w-0 shrink-0">
+              <button type="button" aria-label="Seek in filmstrip" disabled class="absolute inset-0 flex overflow-hidden rounded-nomi-sm bg-nomi-ink-10">
+                <img class="h-full min-w-0 flex-1 object-cover">
+                <img class="h-full min-w-0 flex-1 object-cover">
+                <img class="h-full min-w-0 flex-1 object-cover">
+                <img class="h-full min-w-0 flex-1 object-cover">
+                <img class="h-full min-w-0 flex-1 object-cover">
+                <img class="h-full min-w-0 flex-1 object-cover">
+                <img class="h-full min-w-0 flex-1 object-cover">
+                <img class="h-full min-w-0 flex-1 object-cover">
+              <input type="range" aria-label="In point" value="1" disabled class="pointer-events-none absolute left-0 top-0 m-0 h-14 w-full appearance-none bg-transparent outline-none [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-14 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:cursor-ew-resize [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-transparent [&:focus-visible::-webkit-slider-thumb]:ring-2 [&:focus-visible::-webkit-slider-thumb]:ring-nomi-ink disabled:[&::-webkit-slider-thumb]:cursor-default">
+              <input type="range" aria-label="Out point" value="4" disabled class="pointer-events-none absolute left-0 top-0 m-0 h-14 w-full appearance-none bg-transparent outline-none [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-14 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:cursor-ew-resize [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-transparent [&:focus-visible::-webkit-slider-thumb]:ring-2 [&:focus-visible::-webkit-slider-thumb]:ring-nomi-ink disabled:[&::-webkit-slider-thumb]:cursor-default">
+              <span class="pointer-events-none absolute top-3 z-10 -translate-x-1/2 rounded-nomi-sm bg-nomi-overlay-chip px-2 py-1 text-caption tabular-nums text-nomi-media-ink"> "3.00s"
+<portals>
+  <button type="button" aria-label="Capture frame" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+  <button type="button" aria-label="Break down" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">

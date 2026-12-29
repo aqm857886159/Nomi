@@ -1144,4 +1144,57 @@ test('阻断 7（新增界面短词）：键值皆新且中文 6 字以内才拦
   assert.equal(partial.blocked, true)
   assert.match(partial.lines.join('\n'), /新增了界面短词（退回）/)
   assert.doesNotMatch(partial.lines.join('\n'), /图：<哪张批过的图> → 加入/)
+
+  // 已有样张格的组件由提交四管，不重复问：新词已出现在同 PR 的样张快照里时，detectNewUiShortWords 跳过它
+  const withSnap = detectNewUiShortWords({
+    files: [
+      ...localeFiles,
+      { path: 'src/devlab/designLab/editing/__snapshots__/clip-01.snap', status: 'M' },
+    ],
+    show: (ref, file) => {
+      if (file.endsWith('.snap')) return '# editing/clip-01\n<button> "加入"\n'
+      return ref === 'base' ? baseTs : headTs
+    },
+  })
+  assert.deepEqual(withSnap.words, [])
+})
+
+test('样张锁格快照路径：改或删已有 .snap 走底线非作者「通过」，只加新格不用', () => {
+  const snapPath = 'src/devlab/designLab/v4/__snapshots__/v4-composer-permission-request.snap'
+
+  // 正例：新增样张格（status=A）零人工直接放行
+  const addedBl = classifyBottomLine([{ path: snapPath, status: 'A' }])
+  assert.equal(addedBl.hit, false)
+  const addedRes = evaluatePrBody({
+    body: FIVE_LINE,
+    files: [{ path: snapPath, status: 'A' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(addedRes.blocked, false, addedRes.lines.join('\n'))
+
+  // 反例 1：修改已有样张快照（status=M）无「通过」→ 拦，补非作者「通过 + HEAD」→ 过
+  const modBl = classifyBottomLine([{ path: snapPath, status: 'M' }])
+  assert.equal(modBl.hit, true)
+  assert.deepEqual(modBl.labels, ['改批过的样子'])
+  const modBlocked = evaluatePrBody({
+    body: FIVE_LINE,
+    files: [{ path: snapPath, status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(modBlocked.blocked, true)
+  assert.match(modBlocked.lines.join('\n'), /改批过的样子/)
+  const modApproved = evaluatePrBody({
+    body: `${FIVE_LINE}\n通过：核对样张快照变更 ${HEAD40.slice(0, 10)}\n`,
+    files: [{ path: snapPath, status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(modApproved.blocked, false, modApproved.lines.join('\n'))
+
+  // 反例 2：删除已有样张快照（status=D）同样须非作者「通过」
+  const delBl = classifyBottomLine([{ path: snapPath, status: 'D' }])
+  assert.equal(delBl.hit, true)
+  assert.deepEqual(delBl.labels, ['改批过的样子'])
 })

@@ -1,0 +1,26 @@
+# primitives-menu/pm-04-description-row
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "菜单本体 Portal 到 body（fixed 贴视口点位），所以这一格截的是整屏"
+    <div class="gap-2 flex flex-col items-stretch">
+      <div class="text-caption text-nomi-ink-60"> "第二行灰字：它是「解散 ≠ 删除」这句话唯一说得出口的地方，灰字对齐在图标之后（与现役框菜单的 pl-[22px] 同一列）。"
+<portals>
+  <button type="button" aria-label="框操作" aria-expanded="true" data-state="open" class="fixed size-0 border-0 bg-transparent p-0">
+  <div role="menu" aria-label="框操作" data-state="open" class="grid gap-0.5 max-h-[var(--<id>,100vh)] overflow-y-auto p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop w-[212px]">
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <icon name="pencil" class="tabler-icon tabler-icon-pencil">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "改名 / 说明"
+    <div role="menuitem" title="框里还没有可生成的节点" disabled class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <icon name="player-play" class="tabler-icon tabler-icon-player-play">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold"> "生成这一框"
+    <div role="separator" class="h-px my-1 mx-2 bg-nomi-line">
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <icon name="frame-off" class="tabler-icon tabler-icon-frame-off">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "解散"
+          <span class="text-micro text-nomi-ink-40"> "框没了，节点和连线都留着"

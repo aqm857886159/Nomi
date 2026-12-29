@@ -1,0 +1,117 @@
+# node-pointer/np-p1-states
+<div class="relative overflow-hidden bg-nomi-bg p-6 text-nomi-ink">
+  <div class="flex flex-col gap-6">
+    <div class="flex items-start gap-4">
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "等你确认"
+        <button type="button" aria-label="镜 01 纸船出发，等你确认，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="镜 01 纸船出发" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 01"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                <icon name="clock" class="tabler-icon tabler-icon-clock shrink-0">
+                <span class="min-w-0 truncate"> "等你确认"
+          <span title="Seedance 2 · 16:9 · 480p · 4s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 4s"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "排队"
+        <button type="button" aria-label="镜 02 越过落叶，排队中 · 第 1/3，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="镜 02 越过落叶" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 02"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "越过落叶"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                <icon name="clock" class="tabler-icon tabler-icon-clock shrink-0">
+                <span class="min-w-0 truncate"> "排队中 · 第 1/3"
+          <span title="Seedance 2 · 16:9 · 480p · 5s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 5s"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "生成中"
+        <button type="button" aria-label="镜 02 越过落叶，生成中，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="镜 02 越过落叶" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 02"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "越过落叶"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+              <div role="progressbar" aria-label="生成中" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
+              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
+                <icon name="loader-2" class="tabler-icon tabler-icon-loader-2 shrink-0 animate-spin motion-reduce:animate-none">
+                <span class="min-w-0 truncate"> "生成中"
+          <span title="Seedance 2 · 16:9 · 480p · 5s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 5s"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "完成（结果缩略图）"
+        <button type="button" aria-label="镜 01 纸船出发，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="镜 01 纸船出发" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 01"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+              <img class="absolute inset-0 size-full object-cover">
+          <span title="Seedance 2 · 16:9 · 480p · 4s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 4s"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "失败（宿主给结局）"
+        <button type="button" aria-label="镜 03 漂向远处，连不上服务商，没有发出去，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="镜 03 漂向远处" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 03"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "漂向远处"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro shadow-nomi-sm text-nomi-danger-ink">
+                <icon name="alert-triangle" class="tabler-icon tabler-icon-alert-triangle shrink-0">
+                <span class="min-w-0 truncate"> "连不上服务商"
+          <span title="没有发出去" class="min-w-0 truncate text-nomi-danger-ink"> "没有发出去"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "已删除（不可点）"
+        <button type="button" aria-label="镜 05 日出，已删除" disabled class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption cursor-default">
+          <span title="镜 05 日出" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums pointer-events-none text-nomi-ink-40"> "镜 05"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink-40 line-through"> "日出"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+              <div aria-label="已删除" class="absolute z-[4] inline-flex items-center gap-1 rounded-full bg-nomi-paper/85 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm left-1 top-1 max-w-[calc(100%-8px)] px-1.5">
+                <span class="min-w-0 truncate"> "已删除"
+              <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full ring-1 ring-inset ring-nomi-line bg-transparent text-nomi-ink-40">
+                <icon name="link-off" class="tabler-icon tabler-icon-link-off">
+          <span title="画布上已没有这个节点" class="min-w-0 truncate text-nomi-ink-40"> "画布上已没有这个节点"
+    <div class="flex items-start gap-4">
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "节点不在、宿主没说删：占位（D4）"
+        <button type="button" aria-label="镜 09 远山，现在还定位不到" disabled class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption cursor-default">
+          <span title="镜 09 远山" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums pointer-events-none text-nomi-ink-40"> "镜 09"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink-40"> "远山"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "制作已停（节点同一句）"
+        <button type="button" aria-label="镜 06 雨停之后，已停止剩余镜头。想继续可从这里接着拍。，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="镜 06 雨停之后" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 06"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "雨停之后"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-[color-mix(in_oklab,var(--nomi-warning)_6%,var(--nomi-paper))] ring-1 ring-inset ring-nomi-line">
+              <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full ring-1 ring-inset ring-nomi-line bg-nomi-paper text-nomi-warning">
+                <icon name="player-pause" class="tabler-icon tabler-icon-player-pause">
+          <span title="已停止剩余镜头。想继续可从这里接着拍。" class="min-w-0 truncate text-nomi-ink-60"> "已停止剩余镜头。想继续可从这里接着拍。"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "可找回"
+        <button type="button" aria-label="镜 07 桥下，可找回，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="镜 07 桥下" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 07"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "桥下"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+              <div aria-label="可找回" class="absolute z-[4] inline-flex items-center gap-1 rounded-full bg-nomi-paper/85 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm left-1 top-1 max-w-[calc(100%-8px)] px-1.5">
+                <span class="min-w-0 truncate"> "可找回"
+              <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line text-nomi-ink-60">
+                <icon name="clock-search" class="tabler-icon tabler-icon-clock-search">
+          <span title="Seedance 2 · 16:9 · 480p · 4s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 4s"
+      <div class="flex flex-col">
+        <div class="mb-2 text-caption text-nomi-ink-60"> "长名字截断，全名靠悬停"
+        <button type="button" aria-label="镜 08 纸船出发后在河湾里转了一个很大的弯，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
+          <span title="镜 08 纸船出发后在河湾里转了一个很大的弯" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
+            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 08"
+            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发后在河湾里转了一个很大的弯"
+          <span class="relative block w-full">
+            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
+              <img class="absolute inset-0 size-full object-cover">
+          <span title="Seedance 2 · 16:9 · 480p · 4s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 4s"

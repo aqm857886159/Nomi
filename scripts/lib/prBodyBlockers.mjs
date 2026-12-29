@@ -26,7 +26,7 @@ export const PR_BODY_TEMPLATE = [
   '自写多 N 行：比过谁，为什么接不了',
   '新引进一个库再写一行（三家同一种数：星或周下载；没有第二家就写「没有第二家：原因 + 网址」）：',
   '新依赖 甲：甲 N 星（网址）；乙 N 星（网址）；丙 N 星（网址）；查的日期',
-  '新增了界面短词（中文 6 个字以内、键值皆新）再写一行（纯修 bug 无图写「图：没有，因为<原因>」并由非作者「通过」点头）：',
+  '新增了尚未进样张页的界面短词（中文 6 个字以内、键值皆新）再写一行（纯修 bug 无图写「图：没有，因为<原因>」并由非作者「通过」点头；已有样张格的组件改快照走上面「通过」，不重复写）：',
   '图：<哪张批过的图> → <哪几个词>',
   '-->',
   '',
@@ -43,7 +43,8 @@ export function classifyBottomLine(files = []) {
   const byCategory = new Map()
   for (const file of files) {
     const p = norm(typeof file === 'string' ? file : file?.path)
-    for (const rule of bottomLineRulesOf(p)) {
+    const status = typeof file === 'string' ? 'M' : (file?.status ?? 'M')
+    for (const rule of bottomLineRulesOf(p, status)) {
       hits.push({ category: rule.category, label: rule.label, path: p })
       if (!byCategory.has(rule.category)) byCategory.set(rule.category, { label: rule.label, paths: [] })
       byCategory.get(rule.category).paths.push(p)
@@ -60,6 +61,7 @@ export function classifyBottomLine(files = []) {
     touchesPermission: byCategory.has('permission'),
     touchesSaveFormat: byCategory.has('save-format'),
     touchesUserFiles: byCategory.has('user-files'),
+    touchesApprovedAppearance: byCategory.has('approved-appearance'),
   }
 }
 

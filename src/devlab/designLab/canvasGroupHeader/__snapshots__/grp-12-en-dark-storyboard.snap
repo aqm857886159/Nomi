@@ -1,0 +1,49 @@
+# canvas-group-header/grp-12-en-dark-storyboard
+<div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
+  <div role="button" aria-label="Drag group “Rainy night store”" title="Drag group" class="generation-canvas-v2__group-box absolute select-none rounded-nomi-lg pointer-events-auto bg-nomi-group-neutral-soft cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-nomi-ink/60">
+    <div class="generation-canvas-v2__group-box-label absolute left-4 right-3 top-2.5 flex h-[26px] items-center gap-2 pointer-events-auto select-none cursor-grab active:cursor-grabbing">
+      <span title="Rename group “Rainy night store”" class="min-w-0 truncate text-caption font-medium text-nomi-ink-80"> "Storyboard · Rainy night store"
+      <span class="shrink-0 text-caption tabular-nums text-nomi-ink-40"> "6 shots"
+      <span class="shrink-0 whitespace-nowrap text-caption tabular-nums text-nomi-ink-60">
+        "Done 0"
+      <span title="Nothing in this group can be generated" class="contents">
+        <button type="button" disabled class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0 whitespace-nowrap"> "Generate all"
+  <div class="pointer-events-none absolute">
+    <div class="pointer-events-auto">
+      <div class="pointer-events-none absolute flex justify-center">
+        <div role="toolbar" aria-label="Group “Rainy night store” toolbar" class="generation-canvas-v2__group-toolbar pointer-events-auto min-w-0 inline-flex flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1 [&_button]:max-w-full [&_button>span]:min-w-0 [&_button>span]:truncate rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-md">
+          <span class="inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 px-2 text-body-sm font-medium leading-none text-nomi-ink">
+            <icon name="stack-2" class="tabler-icon tabler-icon-stack-2">
+            <span title="Storyboard · Rainy night store" class="min-w-0 truncate"> "Storyboard · Rainy night store"
+            <span class="shrink-0 text-nomi-ink-60 tabular-nums">
+              "·"
+              "6 shots"
+          <button type="button" aria-label="Color" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
+            "Color"
+            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
+          <button type="button" aria-label="Arrange" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
+            <icon name="layout-grid" class="tabler-icon tabler-icon-layout-grid">
+            "Arrange"
+            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
+          <span class="contents">
+            <button type="button" aria-label="Generate group" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait text-nomi-accent hover:bg-nomi-accent-soft gap-1.5 px-2.5 font-medium">
+              <icon name="player-play" class="tabler-icon tabler-icon-player-play">
+              "Generate group"
+          <span class="contents">
+            <button type="button" aria-label="To timeline" title="To timeline" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
+              <icon name="timeline" class="tabler-icon tabler-icon-timeline">
+              "To timeline"
+          <button type="button" aria-label="Download" title="Download" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+            <icon name="download" class="tabler-icon tabler-icon-download">
+          <button type="button" aria-label="Rename / note" title="Rename / note" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+            <icon name="pencil" class="tabler-icon tabler-icon-pencil">
+          <button type="button" aria-label="Collapse into a card" title="Collapse into a card" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+            <icon name="layers-subtract" class="tabler-icon tabler-icon-layers-subtract">
+          <button type="button" aria-label="Ungroup" title="Ungroup" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
+            <icon name="folder-minus" class="tabler-icon tabler-icon-folder-minus">
+            "Ungroup"
+          <button type="button" aria-label="Delete" title="Delete" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+            <icon name="trash" class="tabler-icon tabler-icon-trash">
+<portals>
+  <button type="button" aria-label="Color" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+  <button type="button" aria-label="Arrange" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">

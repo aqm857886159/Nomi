@@ -1,0 +1,23 @@
+# primitives-surfaces/ps-37-spend-dialog
+<portals>
+  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden rounded-nomi-lg border border-nomi-line bg-nomi-paper shadow-nomi-md outline-none m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+        <header class="m_b5489c3c shrink-0 min-h-0 pb-2 bg-nomi-paper *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+          <span class="block min-w-0 flex-1">
+            <span class="flex min-w-0 gap-2.5 items-center">
+              <span class="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-nomi bg-nomi-accent-soft text-nomi-accent">
+                <icon name="coin" class="tabler-icon tabler-icon-coin">
+              <span class="min-w-0 flex-1">
+                <h2 class="m_615af6c9 block text-title font-medium leading-normal text-nomi-ink min-w-0 mantine-Modal-title"> "再发一次这张图片？"
+          <button type="button" aria-label="关闭" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
+            <icon name="svg(0 0 15 15)">
+        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
+          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))]">
+            <p class="text-body-sm text-nomi-ink-80 leading-relaxed mb-3 whitespace-pre-line"> "上一次没等到结果，可能扣费。 再发一次可能会再扣一次钱。"
+          <div class="shrink-0 pt-3">
+            <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
+              <div class="flex shrink-0 items-center gap-2">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "取消"
+                <span title="Enter" class="contents">
+                  <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "确认生成"

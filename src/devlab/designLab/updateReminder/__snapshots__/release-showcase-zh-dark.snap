@@ -1,0 +1,96 @@
+# update-reminder/release-showcase-zh-dark
+<div class="relative h-[min(1080px,100vh)] w-[min(1120px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
+  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+      <section role="dialog" testid="whats-new-dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+        <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+          <span class="flex min-w-0 flex-1 items-center gap-2">
+            <icon name="sparkles" class="tabler-icon tabler-icon-sparkles shrink-0 text-nomi-accent">
+            <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "已更新到 0.25.1"
+          <button type="button" aria-label="关闭" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
+            <icon name="svg(0 0 15 15)">
+        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
+          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
+            <div board="release.content" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pt-4">
+              <section>
+                <div board="release.media" class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05 rounded-nomi border border-nomi-line">
+                  <div class="absolute inset-0">
+                    <img class="absolute inset-0 size-full object-cover object-top">
+                    <video aria-label="Nomi v0.25.1 版本宣传片：可灵 4.5 Preview 与 Seedance 2.6 实拍成片、发送键自动时长约价与生成画布实景" class="absolute inset-0 size-full object-cover transition-opacity duration-nomi-normal motion-reduce:transition-none object-top opacity-0">
+                  <button type="button" aria-label="放大查看「Nomi v0.25.1 版本宣传片：可灵 4.5 Preview 与 Seedance 2.6 实拍成片、发送键自动时长约价与生成画布实景」" class="<id> absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink m_87cf2631 mantine-UnstyledButton-root">
+                    <span title="放大查看「Nomi v0.25.1 版本宣传片：可灵 4.5 Preview 与 Seedance 2.6 实拍成片、发送键自动时长约价与生成画布实景」" class="rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute right-3 top-3 grid size-7 place-items-center">
+                      <icon name="zoom-in" class="tabler-icon tabler-icon-zoom-in">
+                  <button type="button" aria-label="播放演示" title="播放演示" class="inline-grid place-items-center size-7 border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute top-3 right-12">
+                    <icon name="player-play" class="tabler-icon tabler-icon-player-play">
+                  <div class="pointer-events-none relative col-start-1 self-end bg-gradient-to-t from-nomi-overlay-chip-strong via-nomi-media-veil to-transparent text-nomi-media-ink row-start-1 p-6 pt-28">
+                    <div class="flex min-w-0 flex-col items-start gap-2 break-words">
+                      <div class="flex max-w-full flex-wrap items-center gap-2 text-caption font-semibold">
+                        <span class="rounded-pill px-2.5 py-1 tabular-nums border border-nomi-media-ink/20 bg-nomi-overlay-chip backdrop-blur-md"> "v0.25.1"
+                        <span class="max-w-full rounded-pill bg-nomi-accent-soft px-2.5 py-1 text-nomi-accent"> "新版本亮点"
+                      <h3 class="m-0 max-w-full font-bold tracking-tight text-h1"> "升级体验焕新，首屏出图更快更稳"
+                      <p class="m-0 max-w-full text-body leading-snug text-nomi-media-ink/90"> "新增可灵 4.5 Preview、Seedance 2.6 与自动时长约价，解除首次生图冷启动阻塞，并重做了更新与新版本亮点展示。"
+                      <div class="pointer-events-auto mt-1 max-w-full">
+                        <button type="button" class="justify-center relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-auto min-h-0 inline-flex max-w-full items-center gap-1 whitespace-normal text-left text-body-sm font-semibold rounded-pill border border-nomi-media-ink/30 bg-nomi-overlay-chip px-3 py-1.5 text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink">
+                          "打开画布体验"
+                          <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <article class="group flex min-w-0 flex-col overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05 focus-within:border-nomi-ink-40">
+                  <div class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05">
+                    <div class="absolute inset-0 transition-transform duration-nomi-normal motion-safe:group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:transform-none">
+                      <img alt="可灵 4.5 Preview 与 Seedance 2.6 实拍画面及画布节点发送键自动时长约价" class="absolute inset-0 size-full object-cover">
+                    <button type="button" aria-label="放大查看「可灵 4.5 Preview 与 Seedance 2.6 实拍画面及画布节点发送键自动时长约价」" class="<id> absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink m_87cf2631 mantine-UnstyledButton-root">
+                      <span title="放大查看「可灵 4.5 Preview 与 Seedance 2.6 实拍画面及画布节点发送键自动时长约价」" class="rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute right-3 top-3 grid size-7 place-items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                        <icon name="zoom-in" class="tabler-icon tabler-icon-zoom-in">
+                    <span class="pointer-events-none absolute left-3 top-3 inline-flex max-w-[60%] items-center gap-1 break-words rounded-pill bg-nomi-overlay-chip px-2.5 py-1 text-caption font-medium text-nomi-media-ink backdrop-blur-md"> "新模型"
+                  <div class="flex flex-1 flex-col items-start gap-1 p-3.5">
+                    <h4 class="m-0 max-w-full break-words text-body font-bold"> "可灵 4.5 Preview、Seedance 2.6 与自动时长"
+                    <p class="m-0 max-w-full flex-1 break-words text-body-sm leading-snug text-nomi-ink-60"> "新视频模型按公开价目给出约价；支持自动时长的模型按官方上限清晰标注估算，带首尾帧的可灵 4.0 也能估价。"
+                    <button type="button" class="justify-center rounded-workbench-control relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-auto border-0 bg-transparent inline-flex max-w-full items-center gap-1 whitespace-normal text-left text-body-sm font-semibold min-h-7 px-0 text-nomi-accent hover:text-nomi-accent hover:underline">
+                      "去画布选用"
+                      <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right">
+                <article class="group flex min-w-0 flex-col overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05 focus-within:border-nomi-ink-40">
+                  <div class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05">
+                    <div class="absolute inset-0 transition-transform duration-nomi-normal motion-safe:group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:transform-none">
+                      <img alt="Nomi 生成画布多节点实景与首次出图即时排队进度卡片" class="absolute inset-0 size-full object-cover">
+                    <button type="button" aria-label="放大查看「Nomi 生成画布多节点实景与首次出图即时排队进度卡片」" class="<id> absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink m_87cf2631 mantine-UnstyledButton-root">
+                      <span title="放大查看「Nomi 生成画布多节点实景与首次出图即时排队进度卡片」" class="rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute right-3 top-3 grid size-7 place-items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                        <icon name="zoom-in" class="tabler-icon tabler-icon-zoom-in">
+                    <span class="pointer-events-none absolute left-3 top-3 inline-flex max-w-[60%] items-center gap-1 break-words rounded-pill bg-nomi-overlay-chip px-2.5 py-1 text-caption font-medium text-nomi-media-ink backdrop-blur-md"> "更快更稳"
+                  <div class="flex flex-1 flex-col items-start gap-1 p-3.5">
+                    <h4 class="m-0 max-w-full break-words text-body font-bold"> "首次出图即时有反馈，画布预览更跟手"
+                    <p class="m-0 max-w-full flex-1 break-words text-body-sm leading-snug text-nomi-ink-60"> "解除首次生图冷启动阻塞并即时呈现排队进度；媒体预览按 Esc 只关顶层弹层，画布拖拽零抖动，分镜与导演台弹层互不遮挡。"
+                    <button type="button" class="justify-center rounded-workbench-control relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-auto border-0 bg-transparent inline-flex max-w-full items-center gap-1 whitespace-normal text-left text-body-sm font-semibold min-h-7 px-0 text-nomi-accent hover:text-nomi-accent hover:underline">
+                      "打开手册"
+                      <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right">
+              <details class="border-t border-nomi-line-soft pt-3 text-body-sm">
+                <summary class="cursor-pointer font-medium"> "更多改进与修复"
+                <section class="mt-3">
+                  <h4 class="m-0 text-caption font-semibold"> "更新展示与体验"
+                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                    <li> "更新提示、下载中、就绪待重启与升级重开共用全新亮点展示视图，支持封面到静音循环视频、放大灯箱与「关于」重播"
+                    <li> "完整保留运行中任务防误重启保护，旧版纯文字更新说明继续兼容"
+                <section class="mt-3">
+                  <h4 class="m-0 text-caption font-semibold"> "新模型与首次出图"
+                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                    <li> "接入可灵 4.5 Preview 与 Seedance 2.6（含联网搜索开关），并补齐带首尾帧的可灵 4.0 约价"
+                    <li> "视频模型支持官方自动时长并按上限清晰标注估算"
+                    <li> "解除首次生图冷启动阻塞，点击生成立刻显示排队态与进度条"
+                <section class="mt-3">
+                  <h4 class="m-0 text-caption font-semibold"> "稳定性、安全与外部助手"
+                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                    <li> "媒体预览按 Esc 只关闭最顶层弹层不再误关版本网格，画布拖拽平移不再触发悬停抖动"
+                    <li> "分镜底部选中条自动让开停靠区，导演台弹出菜单层级更稳"
+                    <li> "优化外部助手接入指引与连接兼容性，修复示例片分镜绑定与上下文用量显示"
+                    <li> "收紧授权凭据花钱链路并统一「取消」按钮及报错文案"
+                    <li> "模型接入自检失败后可直接返回原设置页修改配置，不再误锁返回按钮，返回后同步清除旧提示"
+              <p class="m-0 text-caption text-nomi-ink-60"> "数据反馈可在 设置 › 通用 › 隐私与诊断 关闭"
+          <div class="shrink-0 pt-3">
+            <footer board="release.footer" class="border-t border-nomi-line-soft pt-3">
+              <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
+                <div class="flex min-w-0 grow items-center gap-2">
+                  <a class="inline-flex items-center gap-1 text-caption text-nomi-ink-60 no-underline hover:text-nomi-ink">
+                    "完整说明"
+                    <icon name="external-link" class="tabler-icon tabler-icon-external-link">
+                <div class="flex shrink-0 items-center gap-2">
+                  <span class="contents">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "开始创作"

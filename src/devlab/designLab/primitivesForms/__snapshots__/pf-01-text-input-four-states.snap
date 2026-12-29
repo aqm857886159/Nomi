@@ -1,0 +1,42 @@
+# primitives-forms/pf-01-text-input-four-states
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "① 受控 + 外挂标题/说明（Field 壳 · 20/20 真实调用点的形状）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <label class="flex flex-col gap-1">
+        <span class="text-caption font-medium text-nomi-ink-60"> "代理地址"
+        <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-TextInput-root">
+          <div class="m_6c018570 mantine-Input-wrapper mantine-TextInput-wrapper">
+            <input placeholder="http://127.0.0.1:7890" value="https://proxy.local:7890" class="m_8fb7ebe7 mantine-Input-input mantine-TextInput-input">
+        <span class="text-micro text-nomi-ink-40"> "留空则直连供应商"
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "② error=字符串（Mantine 自己出红字 · 少数派 2 处）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <label class="flex flex-col gap-1">
+        <span class="text-caption font-medium text-nomi-ink-60"> "代理地址"
+        <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-TextInput-root">
+          <div class="m_6c018570 mantine-Input-wrapper mantine-TextInput-wrapper">
+            <input value="not-a-url" class="m_8fb7ebe7 mantine-Input-input mantine-TextInput-input">
+          <p class="m_8f816625 mantine-InputWrapper-error mantine-TextInput-error"> "这不是一个合法的地址"
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "③ error=boolean（只出红边，文案走兄弟 ErrorText · 多数派 14 处）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <label class="flex flex-col gap-1">
+        <span class="text-caption font-medium text-nomi-ink-60"> "能力名称"
+        <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-TextInput-root">
+          <div class="m_6c018570 mantine-Input-wrapper mantine-TextInput-wrapper">
+            <input class="m_8fb7ebe7 mantine-Input-input mantine-TextInput-input">
+        <span class="text-micro text-nomi-danger"> "不能为空"
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "④ 等宽 classNames / maxLength / type=password（真实调用点常带）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <label class="flex flex-col gap-1">
+        <span class="text-caption font-medium text-nomi-ink-60"> "模型 ID"
+        <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-TextInput-root">
+          <div class="m_6c018570 mantine-Input-wrapper mantine-TextInput-wrapper">
+            <input value="sk-a1b2c3d4e5f6" class="font-nomi-mono m_8fb7ebe7 mantine-Input-input mantine-TextInput-input">
+      <label class="flex flex-col gap-1">
+        <span class="text-caption font-medium text-nomi-ink-60"> "API Key"
+        <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-TextInput-root">
+          <div class="m_6c018570 mantine-Input-wrapper mantine-TextInput-wrapper">
+            <input type="password" value="sk-a1b2c3d4e5f6" class="m_8fb7ebe7 mantine-Input-input mantine-TextInput-input">

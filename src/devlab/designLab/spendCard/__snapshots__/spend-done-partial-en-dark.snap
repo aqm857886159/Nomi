@@ -1,0 +1,113 @@
+# spend-card/spend-done-partial-en-dark
+<div class="relative bg-nomi-bg p-6 text-nomi-ink">
+  <section class="flex flex-col overflow-clip rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft shadow-none">
+    <header board="agent.header.crisp-single-tier" class="flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold h-12 border-b border-nomi-line-soft px-3">
+      <span class="inline-flex shrink-0 items-center gap-2 self-stretch">
+        <span board="figure.peek" class="nomi-agent-figure pointer-events-none relative block shrink-0 [clip-path:inset(-60px_-90px_0)] self-end">
+          <span class="absolute inset-0 block">
+            <span class="absolute bottom-0 left-0 block dark:brightness-[.88] transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
+              <span class="absolute inset-0 block [transform-origin:55%_36%] transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
+                <span class="absolute inset-0 block drop-shadow-[0_2px_5px_rgba(70,48,26,.2)] dark:drop-shadow-[0_2px_5px_rgba(0,0,0,.5)]">
+                  <span class="relative block size-full">
+                    <img class="block size-full max-w-none select-none">
+                <span class="absolute inset-0 block transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
+                  <span class="relative block size-full">
+                    <img class="block size-full max-w-none select-none">
+                <icon name="svg(270 76 674 1114)" class="absolute inset-0 block size-full">
+        <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none shrink-0 text-nomi-ink">
+          "No"
+          <span class="nomi-wordmark__accent text-nomi-accent"> "m"
+          "i"
+      <span class="flex shrink-0 items-center gap-0.5 text-nomi-ink-60">
+        <button type="button" aria-label="Conversation history" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
+          <icon name="history" class="tabler-icon tabler-icon-history">
+        <button type="button" aria-label="Collapse panel" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
+          <icon name="layout-sidebar-right-collapse" class="tabler-icon tabler-icon-layout-sidebar-right-collapse">
+    <div class="relative flex min-h-0 flex-1 flex-col">
+      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
+        <div class="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0">
+          <div class="self-end max-w-[86%] rounded-nomi px-3 py-2 text-body-sm bg-nomi-ink-05 text-nomi-ink">
+            <p class="m-0 whitespace-pre-wrap"> "Generate 3 paper-boat shots at 480p · 4s."
+          <details class="group/process text-nomi-ink-40">
+            <summary class="flex min-w-0 items-center gap-1.5 min-h-6 cursor-pointer list-none px-0.5 text-caption text-nomi-ink-40 transition-colors hover:text-nomi-ink-60 group-open/process:text-nomi-ink-60 [&>svg]:text-nomi-ink-40 outline-none focus-visible:outline-2 focus-visible:!outline-nomi-ink focus-visible:outline-offset-2">
+              <icon name="file-text" class="tabler-icon tabler-icon-file-text">
+              <span class="min-w-0 truncate"> "1 step"
+              <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right shrink-0 text-nomi-ink-40 transition-transform group-open/process:rotate-90">
+            <div class="ml-1.5 mt-1 flex flex-col gap-1 border-l border-nomi-line py-0.5 pl-2.5 text-caption leading-relaxed text-nomi-ink-60 [&_:is(.text-nomi-ink,.text-nomi-ink-80,.text-nomi-ink-40):not(svg):not([data-process-elapsed])]:text-nomi-ink-60 [&_.font-medium]:font-normal [&_.font-semibold]:font-normal [&_.font-bold]:font-normal [&_[data-v4-markdown]_*]:!text-nomi-ink-60 [&_[data-v4-markdown]_*]:!font-normal max-h-[12lh] overflow-hidden">
+              <div class="flex min-w-0 items-center gap-1.5 min-h-6 px-0.5 text-caption text-nomi-ink-40">
+                <span class="shrink-0 text-nomi-ink-40">
+                  <icon name="list-check" class="tabler-icon tabler-icon-list-check">
+                <span class="shrink-0 font-normal"> "Prepare generation"
+                <div title="Prepare a media generation" class="min-w-0 line-clamp-1 break-words text-micro text-nomi-ink-40 group-open/receipt:line-clamp-none [&_p]:my-0 [&_p]:text-micro [&_p]:text-nomi-ink-40">
+                  <div class="min-w-0">
+                    <div class="min-w-0 [overflow-wrap:anywhere]">
+                      <div class="whitespace-normal [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&>*:last-child:not([data-sd-caret-hidden])]:after:inline [&>*:last-child:not([data-sd-caret-hidden])]:after:align-baseline [&>*:last-child:not([data-sd-caret-hidden])]:after:content-[var(--streamdown-caret)] space-y-1 [&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:rounded-nomi [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:p-0 [&_[data-streamdown=code-block]]:border [&_[data-streamdown=code-block]]:border-nomi-line-soft [&_[data-streamdown=code-block]]:bg-nomi-bg [&_[data-streamdown=code-block]]:text-nomi-ink-80 [&_[data-streamdown=code-block-header]]:hidden [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:top-1 [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:right-1 [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:[backdrop-filter:none] [&_[data-streamdown=code-block-copy-button]]:grid [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:place-items-center [&_[data-streamdown=code-block-copy-button]]:rounded-nomi-sm [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:text-nomi-ink-40 [&_[data-streamdown=code-block-copy-button]:hover]:bg-nomi-ink-10 [&_[data-streamdown=code-block-copy-button]:hover]:text-nomi-ink [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:p-0 [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:py-2.5 [&_pre]:pl-3 [&_pre]:pr-8 [&_pre]:font-nomi-mono [&_pre]:text-caption [&_pre]:leading-relaxed [&_pre_code]:font-nomi-mono [&_[data-nomi-code=prose]_pre]:font-nomi-sans [&_[data-nomi-code=prose]_pre]:text-body-sm [&_[data-nomi-code=prose]_code]:font-nomi-sans">
+                        <p class="text-body-sm leading-relaxed text-nomi-ink-80 my-1"> "Prepare a media generation"
+                <span class="flex shrink-0 items-center gap-1 text-micro text-nomi-success">
+                  <icon name="check" class="tabler-icon tabler-icon-check">
+                  "Done"
+          <div class="group">
+            <article class="text-body-sm leading-relaxed text-nomi-ink">
+              <div class="min-w-0">
+                <div class="min-w-0 [overflow-wrap:anywhere]">
+                  <div class="whitespace-normal [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&>*:last-child:not([data-sd-caret-hidden])]:after:inline [&>*:last-child:not([data-sd-caret-hidden])]:after:align-baseline [&>*:last-child:not([data-sd-caret-hidden])]:after:content-[var(--streamdown-caret)] space-y-2.5 [&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:rounded-nomi [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:p-0 [&_[data-streamdown=code-block]]:border [&_[data-streamdown=code-block]]:border-nomi-line-soft [&_[data-streamdown=code-block]]:bg-nomi-bg [&_[data-streamdown=code-block]]:text-nomi-ink-80 [&_[data-streamdown=code-block-header]]:hidden [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:top-1 [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:right-1 [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:[backdrop-filter:none] [&_[data-streamdown=code-block-copy-button]]:grid [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:place-items-center [&_[data-streamdown=code-block-copy-button]]:rounded-nomi-sm [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:text-nomi-ink-40 [&_[data-streamdown=code-block-copy-button]:hover]:bg-nomi-ink-10 [&_[data-streamdown=code-block-copy-button]:hover]:text-nomi-ink [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:p-0 [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:py-2.5 [&_pre]:pl-3 [&_pre]:pr-8 [&_pre]:font-nomi-mono [&_pre]:text-caption [&_pre]:leading-relaxed [&_pre_code]:font-nomi-mono [&_[data-nomi-code=prose]_pre]:font-nomi-sans [&_[data-nomi-code=prose]_pre]:text-body-sm [&_[data-nomi-code=prose]_code]:font-nomi-sans">
+                    <p class="text-body leading-relaxed text-nomi-ink my-1"> "Submitted 3 videos. Live status updates appear below as each shot finishes."
+          <div class="flex flex-col gap-1.5">
+            <div board="rows.group" class="-mx-1.5 grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-1.5">
+              <div class="min-w-0">
+                <button type="button" board="rows.line" aria-label="1 A paper boat is set on a quiet morning stream; the camera follows it at water level. Opens it on the canvas" title="A paper boat is set on a quiet morning stream; the camera follows it at water level Ready" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
+                  <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
+                    <img class="absolute inset-0 size-full object-cover">
+                    <icon name="player-play-filled" class="tabler-icon tabler-icon-player-play-filled absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-nomi-media-ink drop-shadow">
+                  <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "1"
+                  <span class="min-w-0 flex-1 flex flex-col text-nomi-ink-60">
+                    <span class="truncate"> "A paper boat is set on a quiet morning stream; the camera follows it at water level"
+                    <span class="flex gap-2 text-caption tabular-nums text-nomi-ink-60">
+                      <span class="min-w-0 truncate"> "Ready"
+              <div class="min-w-0">
+                <button type="button" board="rows.line" aria-label="2 The boat threads through floating leaves that brush its sides as it turns. Opens it on the canvas" title="The boat threads through floating leaves that brush its sides as it turns Ready" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
+                  <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
+                    <img class="absolute inset-0 size-full object-cover">
+                    <icon name="player-play-filled" class="tabler-icon tabler-icon-player-play-filled absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-nomi-media-ink drop-shadow">
+                  <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "2"
+                  <span class="min-w-0 flex-1 flex flex-col text-nomi-ink-60">
+                    <span class="truncate"> "The boat threads through floating leaves that brush its sides as it turns"
+                    <span class="flex gap-2 text-caption tabular-nums text-nomi-ink-60">
+                      <span class="min-w-0 truncate"> "Ready"
+              <div class="min-w-0">
+                <button type="button" board="rows.line" aria-label="3 Wide shot: the boat drifts away until it is a small white dot on the river, Prompt blocked. Opens it on the canvas" title="Wide shot: the boat drifts away until it is a small white dot on the river Prompt blocked" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
+                  <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
+                    <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
+                      <icon name="video" class="tabler-icon tabler-icon-video">
+                  <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "3"
+                  <span class="min-w-0 flex-1 flex flex-col text-nomi-ink-60">
+                    <span class="truncate"> "Wide shot: the boat drifts away until it is a small white dot on the river"
+                    <span class="flex gap-2 text-caption tabular-nums text-nomi-danger-ink">
+                      <span class="min-w-0 truncate"> "Prompt blocked"
+            <span role="status" class="flex items-center gap-1.5 text-caption font-medium text-nomi-warning-ink">
+              <icon name="alert-triangle" class="tabler-icon tabler-icon-alert-triangle shrink-0">
+              "2 generated, 1 failed"
+    <div class="flex shrink-0 flex-col px-2 pb-2.5 gap-1 pt-1.5">
+      <div class="flex shrink-0 flex-col">
+        <div board="slash.agent.enter-guard" class="group/ask relative flex shrink-0 flex-col overflow-visible rounded-nomi border border-nomi-line bg-nomi-paper">
+          <div class="contents">
+            <div placeholder="Tell Nomi what to change…" class="text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]">
+              <div role="textbox" aria-label="Message Nomi" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
+          <div class="h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]">
+            <div board="agent.composer.single-tier" class="flex min-w-0 items-center gap-1.5 h-full [@container_(max-width:379px)]:gap-0.5">
+              <button type="button" aria-label="Add files" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05">
+                <icon name="plus" class="tabler-icon tabler-icon-plus">
+              <button type="button" board="agent.composer.model-level" class="flex items-center h-7 min-w-14 shrink gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
+                <span class="min-w-0 truncate"> "GPT-5.6"
+                <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0">
+              <span title="The skill menu is unavailable in this input." data-state="closed" class="inline-flex shrink-0">
+                <button type="button" aria-label="Skills" disabled class="flex min-w-0 items-center h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
+                  <icon name="package" class="tabler-icon tabler-icon-package">
+                  <span class="[@container_(max-width:285px)]:hidden"> "Skills"
+              <button type="button" aria-label="62% full. Click to summarize" data-state="closed" class="inline-grid place-items-center size-7 border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 shrink-0 rounded-nomi-sm hover:bg-nomi-ink-05 [@container_(max-width:293px)]:w-6 text-nomi-ink-60 hover:text-nomi-ink-60">
+                <icon name="svg(0 0 16 16)">
+              <span data-state="closed" class="inline-flex shrink-0">
+                <button type="button" board="permission.trigger" aria-label="Ask first" class="flex items-center h-7 min-w-7 shrink-0 justify-center gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
+                  <icon name="hand-stop" class="tabler-icon tabler-icon-hand-stop shrink-0">
+              <button type="button" aria-label="Send" disabled class="grid shrink-0 place-items-center rounded-pill size-7 bg-nomi-ink-10 text-nomi-ink-40">
+                <icon name="arrow-up" class="tabler-icon tabler-icon-arrow-up">

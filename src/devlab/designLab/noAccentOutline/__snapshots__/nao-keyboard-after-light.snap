@@ -1,0 +1,15 @@
+# no-accent-outline/nao-keyboard-after-light
+<div class="nao-after">
+  <div class="flex flex-wrap items-center gap-3 p-6">
+    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+      <span class="m_80f1301b mantine-Button-inner">
+        <span class="m_811560b9 mantine-Button-label"> "保存"
+    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+      <span class="m_80f1301b mantine-Button-inner">
+        <span class="m_811560b9 mantine-Button-label"> "取消"
+    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+      <span class="m_80f1301b mantine-Button-inner">
+        <span class="m_811560b9 mantine-Button-label"> "生成"
+    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">

@@ -145,11 +145,23 @@ export const BOTTOM_LINE_RULES = Object.freeze([
   },
 ])
 
+// 修改已锁定的样张文本快照（改已有格或删格），等于改了批过的样子，走与「动用户文件」同一条非作者「通过」路径；只加新格（status=A）不拦。
+export const LAB_TILE_SNAPSHOT_RE = /^src\/devlab\/designLab\/.+\/__snapshots__\/[^/]+\.snap$/i
+export const APPROVED_APPEARANCE_RULE = Object.freeze({
+  category: 'approved-appearance',
+  label: '改批过的样子',
+  patterns: [LAB_TILE_SNAPSHOT_RE],
+})
+
 const isProductFile = (file) => PROD_SOURCE_RE.test(file) && !TEST_OR_FIXTURE_RE.test(file) && !NON_PROD_UI_EXCLUDES.test(file)
 
-/** 一个仓内路径碰到哪几类底线。 */
-export function bottomLineRulesOf(file) {
-  if (!file || TEST_OR_FIXTURE_RE.test(file)) return []
+/** 一个仓内路径碰到哪几类底线（status 仅用于区分新增样张格 vs 修改/删除已有样张格）。 */
+export function bottomLineRulesOf(file, status = 'M') {
+  if (!file) return []
+  if (LAB_TILE_SNAPSHOT_RE.test(file)) {
+    return status === 'A' || status === 'added' ? [] : [APPROVED_APPEARANCE_RULE]
+  }
+  if (TEST_OR_FIXTURE_RE.test(file)) return []
   if (file === BOTTOM_LINE_PATHS_FILE || GOVERNANCE_PERMISSION_PATTERNS.some((re) => re.test(file))) {
     return BOTTOM_LINE_RULES.filter((rule) => rule.category === 'permission')
   }

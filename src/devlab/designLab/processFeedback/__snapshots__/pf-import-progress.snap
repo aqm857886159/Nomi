@@ -1,0 +1,17 @@
+# process-feedback/pf-import-progress
+<div class="grid gap-6 p-6 pt-24">
+  <div class="relative">
+    <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
+      <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
+        <div class="flex min-w-0 flex-1 items-center">
+          <span title="9月12日(1).mov" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "9月12日(1).mov"
+      <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
+        <div class="h-full w-full">
+          <div class="relative h-full w-full text-center">
+            <div class="absolute inset-x-0 flex justify-center">
+              <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
+                <icon name="photo" class="tabler-icon tabler-icon-photo">
+      <div class="absolute inset-0 z-[3] pointer-events-none">
+        <div role="progressbar" aria-label="导入中 · 42% · 1.38 GB" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
+          <canvas class="absolute inset-0 size-full">
+          <span class="absolute top-3 left-3 rounded-full bg-[var(--nomi-overlay-chip)] px-3 py-1 text-caption text-nomi-media-ink"> "导入中 · 42% · 1.38 GB"

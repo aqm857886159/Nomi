@@ -1,0 +1,29 @@
+# generation-list/list-empty
+<div class="relative overflow-hidden bg-nomi-bg">
+  <div class="absolute inset-0">
+    <div class="h-full bg-nomi-paper p-4">
+      <div class="grid h-full min-h-[320px] place-items-center">
+        <div class="flex flex-col items-center justify-center gap-2.5 px-6 text-center py-12">
+          <span class="grid size-12 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-60">
+            <icon name="stack-2" class="tabler-icon tabler-icon-stack-2">
+          <div class="text-body font-medium text-nomi-ink"> "暂无生成节点"
+          <div class="mt-1">
+            <div class="grid justify-items-center gap-3">
+              <div role="toolbar" board="list.create-menu" aria-label="在列表中添加节点或导入素材" class="flex max-w-[34rem] flex-wrap items-center justify-center gap-2">
+                <input type="file" class="hidden">
+                <button type="button" aria-label="添加图片节点" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
+                  <icon name="photo" class="tabler-icon tabler-icon-photo">
+                  "图片"
+                <button type="button" aria-label="添加视频节点" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
+                  <icon name="video" class="tabler-icon tabler-icon-video">
+                  "视频"
+                <button type="button" aria-label="添加声音节点" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
+                  <icon name="wave-sine" class="tabler-icon tabler-icon-wave-sine">
+                  "声音"
+                <button type="button" aria-label="添加文字节点" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
+                  <icon name="typography" class="tabler-icon tabler-icon-typography">
+                  "文字"
+                <button type="button" aria-label="导入文件" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
+                  <icon name="upload" class="tabler-icon tabler-icon-upload">
+                  "导入"
+              <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed"> "返回画布"

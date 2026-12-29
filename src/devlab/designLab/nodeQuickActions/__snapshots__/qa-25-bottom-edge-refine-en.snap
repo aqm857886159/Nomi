@@ -1,0 +1,92 @@
+# node-quick-actions/qa-25-bottom-edge-refine-en
+<div class="relative overflow-hidden rounded-nomi border border-nomi-line">
+  <div class="generation-canvas-v2__stage group/canvas">
+    <div class="group/node absolute">
+      <div role="toolbar" board="u2.image-toolbar.shell" aria-label="Image actions" class="nodrag generation-canvas-react-flow__no-pan absolute left-1/2 z-[12] bottom-[calc(100%+40px)] group-has-[[data-node-inline-status]_[data-generation-status]]/node:bottom-[calc(100%+72px)] inline-flex w-max flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1 border border-nomi-line rounded-nomi bg-nomi-paper shadow-nomi-md group-data-[dragging=true]/canvas:invisible">
+        <button type="button" aria-label="Ask Nomi" title="Ask Nomi" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
+          <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
+          "Ask Nomi"
+        <button type="button" aria-label="Video" disabled class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
+          <icon name="video" class="tabler-icon tabler-icon-video">
+          "Video"
+        <button type="button" aria-label="Remove background" title="Remove the background, add the result to the stack, and set it as primary" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
+          <icon name="scissors" class="tabler-icon tabler-icon-scissors">
+          "Remove background"
+        <button type="button" board="u2.image-toolbar.menus" aria-label="Edit" aria-expanded="true" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5 bg-nomi-ink-05 text-nomi-ink">
+          <icon name="adjustments-horizontal" class="tabler-icon tabler-icon-adjustments-horizontal">
+          "Edit"
+          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
+        <span class="inline-flex">
+          <button type="button" aria-label="Angles & Grid" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
+            <icon name="camera" class="tabler-icon tabler-icon-camera">
+            "Angles & Grid"
+            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
+        <button type="button" aria-label="More" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
+          <icon name="dots" class="tabler-icon tabler-icon-dots">
+          "More"
+        <button type="button" aria-label="Click to preview, use Add to append, or drag onto a track" title="Click to preview, use Add to append, or drag onto a track" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+          <icon name="timeline" class="tabler-icon tabler-icon-timeline">
+      <div class="generation-canvas-v2-node__preview relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-accent bg-nomi-ink-05">
+        <img class="h-full w-full object-cover">
+      <span class="absolute left-[10px] top-[10px] z-[3] rounded-nomi-sm bg-nomi-paper/[0.82] px-2 py-[3px] text-micro font-medium text-nomi-ink-80 backdrop-blur-[8px]"> "雨夜街口 · 定场"
+<portals>
+  <button type="button" aria-label="Edit image" aria-expanded="true" data-state="open" class="fixed size-0 border-0 bg-transparent p-0">
+  <button type="button" aria-label="Angles & Grid" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+  <button type="button" aria-label="More image actions" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+  <div role="menu" testid="toolbar-action-menu-refine" aria-label="Edit image" data-state="open" class="grid gap-0.5 max-h-[var(--<id>,100vh)] overflow-y-auto p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop">
+    <div role="group" class="grid gap-0.5">
+      <div class="px-2 py-1 text-micro text-workbench-muted select-none"> "Generate a new image"
+      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="marquee-2" class="tabler-icon tabler-icon-marquee-2">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Edit one area"
+      <div role="menuitem" board="layers.entry" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="stack-2" class="tabler-icon tabler-icon-stack-2">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Split layers"
+      <div role="menuitem" title="No upscale model available yet" disabled class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="zoom-scan" class="tabler-icon tabler-icon-zoom-scan">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold"> "Upscale"
+            <span class="text-micro text-nomi-ink-40"> "No upscale model available yet"
+      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="viewport-wide" class="tabler-icon tabler-icon-viewport-wide">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Outpaint"
+    <div role="separator" class="h-px my-1 mx-2 bg-nomi-line">
+    <div role="group" class="grid gap-0.5">
+      <div class="px-2 py-1 text-micro text-workbench-muted select-none"> "On this device"
+      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="brush" class="tabler-icon tabler-icon-brush">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Whiteboard"
+      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="crop" class="tabler-icon tabler-icon-crop">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Crop"
+      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="rotate-2" class="tabler-icon tabler-icon-rotate-2">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Rotate left 90°"
+      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="rotate-clockwise-2" class="tabler-icon tabler-icon-rotate-clockwise-2">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Rotate right 90°"
+      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="flip-horizontal" class="tabler-icon tabler-icon-flip-horizontal">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Flip horizontally"
+      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+          <icon name="flip-vertical" class="tabler-icon tabler-icon-flip-vertical">
+          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Flip vertically"

@@ -1,0 +1,31 @@
+# primitives-forms/pf-02-textarea-number
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "Textarea · autosize 关 + rows 固定 + 可竖向拖高（现存两个真实调用点都是这形状）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-Textarea-root">
+        <div class="m_6c018570 mantine-Input-wrapper mantine-Textarea-wrapper">
+          <textarea aria-label="一句话说清楚" placeholder="发生了什么" value="黄昏的海边，少年逆光走向镜头。 手持轻微晃动，暖色调。" class="m_8fb7ebe7 mantine-Input-input mantine-Textarea-input"> "黄昏的海边，少年逆光走向镜头。 手持轻微晃动，暖色调。"
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "Textarea · autosize={false} + rows=3 + resize（2/4 真实调用点显式关掉）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <label class="flex flex-col gap-1">
+        <span class="text-caption font-medium text-nomi-ink-60"> "能力说明"
+        <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-Textarea-root">
+          <div class="m_6c018570 mantine-Input-wrapper mantine-Textarea-wrapper">
+            <textarea class="m_8fb7ebe7 mantine-Input-input mantine-Textarea-input">
+        <span class="text-micro text-nomi-danger"> "不能为空"
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "NumberInput · hideControls + withKeyboardEvents=false + 字符串值（5/5）"
+    <div class="gap-2 flex flex-col items-stretch">
+      <label class="flex flex-col gap-1">
+        <span class="text-caption font-medium text-nomi-ink-60"> "最小值"
+        <div class="m_e2f5cd4e text-body-sm m_46b77525 mantine-InputWrapper-root mantine-NumberInput-root">
+          <div class="m_6c018570 mantine-Input-wrapper mantine-NumberInput-wrapper">
+            <input type="text" value="1" class="m_8fb7ebe7 mantine-Input-input mantine-NumberInput-input">
+      <label class="flex flex-col gap-1">
+        <span class="text-caption font-medium text-nomi-ink-60"> "最大值"
+        <div class="m_e2f5cd4e text-body-sm m_46b77525 mantine-InputWrapper-root mantine-NumberInput-root">
+          <div class="m_6c018570 mantine-Input-wrapper mantine-NumberInput-wrapper">
+            <input type="text" class="m_8fb7ebe7 mantine-Input-input mantine-NumberInput-input">
+        <span class="text-micro text-nomi-danger"> "不能为空"

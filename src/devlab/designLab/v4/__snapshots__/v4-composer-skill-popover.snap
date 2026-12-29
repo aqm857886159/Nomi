@@ -1,0 +1,37 @@
+# agent-panel-v4/v4-composer-skill-popover
+<div class="flex flex-col gap-2.5 rounded-nomi border border-nomi-line-soft bg-nomi-paper p-2.5">
+  <div board="slash.kernel.panel" class="flex max-h-[min(320px,60vh)] max-w-[calc(100vw-32px)] flex-col gap-px rounded-nomi border border-nomi-line bg-nomi-paper p-[5px] shadow-nomi-md w-72">
+    <div role="listbox" board="slash.agent.groups" aria-label="Agent 斜杠菜单" class="min-h-0 overflow-y-auto overscroll-contain">
+      <div class="px-1.5 pb-0.5 pt-1.5 text-micro leading-[14px] text-nomi-ink-40"> "技能"
+      <button role="option" type="button" aria-label="编剧 · Kasdan" title="编剧 · Kasdan 三幕结构拆场，给每场冲突与转折" aria-selected="true" class="relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out [&>svg]:size-4 [&>svg]:stroke-2 text-caption border-workbench-border-soft text-workbench-ink active:bg-workbench-pressed group flex h-auto w-full justify-start whitespace-normal font-normal disabled:opacity-100 cursor-pointer items-center gap-2 rounded-nomi-sm border-0 px-1.5 py-1 text-left disabled:cursor-default bg-nomi-accent-soft hover:bg-nomi-accent-soft">
+        <span class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-60">
+          <span class="grid place-content-center justify-items-center gap-1 bg-nomi-ink-05 text-nomi-ink-30 size-7 object-cover">
+            <icon name="package" class="tabler-icon tabler-icon-package">
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-caption leading-4 text-nomi-ink-80"> "编剧 · Kasdan"
+          <span class="block truncate text-micro leading-[15px] text-nomi-ink-40"> "三幕结构拆场，给每场冲突与转折"
+      <button role="option" type="button" aria-label="拆镜头" title="拆镜头 按导演方法论把剧本拆成分镜表" class="relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out [&>svg]:size-4 [&>svg]:stroke-2 text-caption border-workbench-border-soft text-workbench-ink active:bg-workbench-pressed group flex h-auto w-full justify-start whitespace-normal font-normal disabled:opacity-100 cursor-pointer items-center gap-2 rounded-nomi-sm border-0 px-1.5 py-1 text-left disabled:cursor-default bg-transparent hover:bg-transparent enabled:hover:bg-nomi-ink-05">
+        <span class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-60">
+          <span class="grid place-content-center justify-items-center gap-1 bg-nomi-ink-05 text-nomi-ink-30 size-7 object-cover">
+            <icon name="package" class="tabler-icon tabler-icon-package">
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-caption leading-4 text-nomi-ink-80"> "拆镜头"
+          <span class="block truncate text-micro leading-[15px] text-nomi-ink-40"> "按导演方法论把剧本拆成分镜表"
+      <button role="option" type="button" aria-label="节奏剪辑" title="节奏剪辑 按情绪曲线收紧或放松每一镜" class="relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out [&>svg]:size-4 [&>svg]:stroke-2 text-caption border-workbench-border-soft text-workbench-ink active:bg-workbench-pressed group flex h-auto w-full justify-start whitespace-normal font-normal disabled:opacity-100 cursor-pointer items-center gap-2 rounded-nomi-sm border-0 px-1.5 py-1 text-left disabled:cursor-default bg-transparent hover:bg-transparent enabled:hover:bg-nomi-ink-05">
+        <span class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-60">
+          <span class="grid place-content-center justify-items-center gap-1 bg-nomi-ink-05 text-nomi-ink-30 size-7 object-cover">
+            <icon name="package" class="tabler-icon tabler-icon-package">
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-caption leading-4 text-nomi-ink-80"> "节奏剪辑"
+          <span class="block truncate text-micro leading-[15px] text-nomi-ink-40"> "按情绪曲线收紧或放松每一镜"
+      <div class="px-1.5 pb-0.5 pt-1.5 text-micro leading-[14px] text-nomi-ink-40"> "提示词"
+      <button role="option" type="button" aria-label="产品广告片" title="产品广告片 15–30 秒商业产品片模板" class="relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out [&>svg]:size-4 [&>svg]:stroke-2 text-caption border-workbench-border-soft text-workbench-ink active:bg-workbench-pressed group flex h-auto w-full justify-start whitespace-normal font-normal disabled:opacity-100 cursor-pointer items-center gap-2 rounded-nomi-sm border-0 px-1.5 py-1 text-left disabled:cursor-default bg-transparent hover:bg-transparent enabled:hover:bg-nomi-ink-05">
+        <span class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-60">
+          <span class="grid place-content-center justify-items-center gap-1 bg-nomi-ink-05 text-nomi-ink-30 size-7 object-cover">
+            <icon name="package" class="tabler-icon tabler-icon-package">
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-caption leading-4 text-nomi-ink-80"> "产品广告片"
+          <span class="block truncate text-micro leading-[15px] text-nomi-ink-40"> "15–30 秒商业产品片模板"
+    <button type="button" board="slash.agent.footer" class="rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 hover:bg-workbench-hover active:bg-workbench-pressed mt-1 flex h-auto justify-start border-0 bg-transparent font-normal shrink-0 items-center gap-1.5 border-t border-nomi-line px-2 py-1.5 text-caption text-nomi-ink-60 hover:text-nomi-accent">
+      <icon name="books" class="tabler-icon tabler-icon-books">
+      "去技能库"

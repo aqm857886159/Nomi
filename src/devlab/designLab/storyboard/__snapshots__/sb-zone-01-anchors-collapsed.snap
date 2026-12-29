@@ -1,0 +1,44 @@
+# storyboard/sb-zone-01-anchors-collapsed
+<div class="rounded-nomi border border-nomi-line bg-nomi-paper">
+  <div class="p-3">
+    <section>
+      <div class="mb-2 flex items-baseline gap-2">
+        <span class="text-body-sm font-medium text-nomi-ink-80"> "跨镜头要一致的"
+        <span class="ml-auto flex shrink-0 items-center gap-1.5 text-micro text-nomi-ink-40">
+          <span class="text-workbench-success"> "2 张就绪"
+          "1 张待生成"
+        <button type="button" class="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-nomi-line px-2 text-micro text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent">
+          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
+          "全部展开"
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="flex h-12 min-w-0 max-w-[220px] items-center gap-2 rounded-nomi border bg-nomi-paper px-2 text-left border-nomi-line hover:border-nomi-ink-20">
+          <span class="relative size-10 shrink-0 overflow-hidden rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05">
+            <img alt="林薇" class="absolute inset-0 h-full w-full object-cover">
+            <span class="absolute right-0 top-0 grid place-items-center rounded-bl-nomi-sm bg-nomi-overlay-chip-strong px-0.5 text-nomi-media-ink">
+              <icon name="lock" class="tabler-icon tabler-icon-lock">
+          <span class="flex min-w-0 flex-col">
+            <span class="min-w-0 truncate text-caption font-medium text-nomi-ink-80"> "林薇"
+            <span class="min-w-0 truncate text-micro text-nomi-ink-40"> "已生成"
+        <button type="button" class="flex h-12 min-w-0 max-w-[220px] items-center gap-2 rounded-nomi border bg-nomi-paper px-2 text-left border-nomi-line hover:border-nomi-ink-20">
+          <span class="relative size-10 shrink-0 overflow-hidden rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05">
+            <img alt="天台夜景" class="absolute inset-0 h-full w-full object-cover">
+          <span class="flex min-w-0 flex-col">
+            <span class="min-w-0 truncate text-caption font-medium text-nomi-ink-80"> "天台夜景"
+            <span class="min-w-0 truncate text-micro text-nomi-ink-40"> "已生成"
+        <button type="button" class="flex h-12 min-w-0 max-w-[220px] items-center gap-2 rounded-nomi border bg-nomi-paper px-2 text-left border-nomi-line hover:border-nomi-ink-20">
+          <span class="relative size-10 shrink-0 overflow-hidden rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05">
+            <span class="grid h-full w-full place-items-center text-nomi-ink-30">
+              <icon name="box" class="tabler-icon tabler-icon-box">
+          <span class="flex min-w-0 flex-col">
+            <span class="min-w-0 truncate text-caption font-medium text-nomi-ink-80"> "旧怀表"
+            <span class="min-w-0 truncate text-micro text-nomi-ink-40"> "未生成"
+        <button type="button" class="flex h-12 min-w-0 max-w-[220px] items-center gap-2 rounded-nomi border bg-nomi-paper px-2 text-left border-nomi-line hover:border-nomi-ink-20">
+          <span class="relative size-10 shrink-0 overflow-hidden rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05">
+            <span class="grid h-full w-full place-items-center text-nomi-ink-30">
+              <icon name="letter-case" class="tabler-icon tabler-icon-letter-case">
+          <span class="flex min-w-0 flex-col">
+            <span class="min-w-0 truncate text-caption font-medium text-nomi-ink-80"> "全片风格"
+            <span class="min-w-0 truncate text-micro text-nomi-ink-40"> "不会发送"
+        <button type="button" title="产品参考 / 人物形象 / 场景参考 / 风格" class="inline-flex h-12 shrink-0 items-center gap-1 rounded-nomi border border-dashed border-nomi-ink-20 px-2.5 text-caption text-nomi-ink-40 hover:border-nomi-ink-40 hover:text-nomi-ink-60">
+          <icon name="plus" class="tabler-icon tabler-icon-plus">
+          "添加参考"

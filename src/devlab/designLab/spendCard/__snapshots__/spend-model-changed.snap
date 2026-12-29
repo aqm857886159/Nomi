@@ -1,0 +1,117 @@
+# spend-card/spend-model-changed
+<div class="relative bg-nomi-bg p-6 text-nomi-ink">
+  <section class="flex flex-col overflow-clip rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft shadow-none">
+    <header board="agent.header.crisp-single-tier" class="flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold h-12 border-b border-nomi-line-soft px-3">
+      <span class="inline-flex shrink-0 items-center gap-2 self-stretch">
+        <span board="figure.peek" class="nomi-agent-figure pointer-events-none relative block shrink-0 [clip-path:inset(-60px_-90px_0)] self-end">
+          <span class="absolute inset-0 block">
+            <span class="absolute bottom-0 left-0 block dark:brightness-[.88] transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
+              <span class="absolute inset-0 block [transform-origin:55%_36%] transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
+                <span class="absolute inset-0 block drop-shadow-[0_2px_5px_rgba(70,48,26,.2)] dark:drop-shadow-[0_2px_5px_rgba(0,0,0,.5)]">
+                  <span class="relative block size-full">
+                    <img class="block size-full max-w-none select-none">
+                <span class="absolute inset-0 block transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
+                  <span class="relative block size-full">
+                    <img class="block size-full max-w-none select-none">
+                <icon name="svg(270 76 674 1114)" class="absolute inset-0 block size-full">
+        <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none shrink-0 text-nomi-ink">
+          "No"
+          <span class="nomi-wordmark__accent text-nomi-accent"> "m"
+          "i"
+      <span class="flex shrink-0 items-center gap-0.5 text-nomi-ink-60">
+        <button type="button" aria-label="历史会话" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
+          <icon name="history" class="tabler-icon tabler-icon-history">
+        <button type="button" aria-label="收起面板" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
+          <icon name="layout-sidebar-right-collapse" class="tabler-icon tabler-icon-layout-sidebar-right-collapse">
+    <div class="relative flex min-h-0 flex-1 flex-col">
+      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
+        <div class="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0">
+          <div class="group">
+            <article class="text-body-sm leading-relaxed text-nomi-ink">
+              <div class="min-w-0">
+                <div class="min-w-0 [overflow-wrap:anywhere]">
+                  <div class="whitespace-normal [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&>*:last-child:not([data-sd-caret-hidden])]:after:inline [&>*:last-child:not([data-sd-caret-hidden])]:after:align-baseline [&>*:last-child:not([data-sd-caret-hidden])]:after:content-[var(--streamdown-caret)] space-y-2.5 [&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:rounded-nomi [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:p-0 [&_[data-streamdown=code-block]]:border [&_[data-streamdown=code-block]]:border-nomi-line-soft [&_[data-streamdown=code-block]]:bg-nomi-bg [&_[data-streamdown=code-block]]:text-nomi-ink-80 [&_[data-streamdown=code-block-header]]:hidden [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:top-1 [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:right-1 [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:[backdrop-filter:none] [&_[data-streamdown=code-block-copy-button]]:grid [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:place-items-center [&_[data-streamdown=code-block-copy-button]]:rounded-nomi-sm [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:text-nomi-ink-40 [&_[data-streamdown=code-block-copy-button]:hover]:bg-nomi-ink-10 [&_[data-streamdown=code-block-copy-button]:hover]:text-nomi-ink [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:p-0 [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:py-2.5 [&_pre]:pl-3 [&_pre]:pr-8 [&_pre]:font-nomi-mono [&_pre]:text-caption [&_pre]:leading-relaxed [&_pre_code]:font-nomi-mono [&_[data-nomi-code=prose]_pre]:font-nomi-sans [&_[data-nomi-code=prose]_pre]:text-body-sm [&_[data-nomi-code=prose]_code]:font-nomi-sans">
+                    <p class="text-body leading-relaxed text-nomi-ink my-1"> "起草了 3 个镜头。"
+          <div class="flex min-w-0 items-center gap-1.5 min-h-6 px-0.5 text-caption text-nomi-ink-40">
+            <span class="shrink-0 text-nomi-ink-40">
+              <icon name="movie" class="tabler-icon tabler-icon-movie">
+            <span class="shrink-0 font-normal"> "准备生成"
+            <span class="flex shrink-0 items-center gap-1 text-micro text-nomi-accent">
+              <icon name="loader-2" class="tabler-icon tabler-icon-loader-2 animate-spin motion-reduce:animate-none">
+              "进行中"
+          <div class="flex flex-col gap-1.5">
+            <div board="rows.group" class="-mx-1.5 grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-1.5">
+              <div class="group/pointer-row relative min-w-0">
+                <button type="button" board="rows.line" aria-label="1 清晨的小河，一只纸船被轻轻放进水里，镜头贴着水面跟着它出发，等你确认，点了在画布上定位" title="清晨的小河，一只纸船被轻轻放进水里，镜头贴着水面跟着它出发" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05 group-focus-within/pointer-row:pr-9 group-hover/pointer-row:pr-9">
+                  <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
+                    <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
+                      <icon name="video" class="tabler-icon tabler-icon-video">
+                  <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "1"
+                  <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "清晨的小河，一只纸船被轻轻放进水里，镜头贴着水面跟着它出发"
+                <span class="absolute inset-y-0 right-1 z-[5] flex items-center transition-opacity [&>button]:max-h-full pointer-events-none opacity-0 group-focus-within/pointer-row:pointer-events-auto group-focus-within/pointer-row:opacity-100 group-hover/pointer-row:pointer-events-auto group-hover/pointer-row:opacity-100">
+                  <button type="button" aria-label="镜 01不生成" title="镜 01不生成" class="flex size-7 cursor-pointer items-center justify-center border-0 bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-40">
+                    <i class="flex size-4 items-center justify-center rounded-full bg-nomi-ink text-nomi-paper">
+                      <icon name="x" class="tabler-icon tabler-icon-x">
+              <div class="group/pointer-row relative min-w-0">
+                <button type="button" board="rows.line" aria-label="2 纸船穿过漂在水面的落叶，叶子擦过船身，慢慢转了个弯，等你确认，点了在画布上定位" title="纸船穿过漂在水面的落叶，叶子擦过船身，慢慢转了个弯" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05 group-focus-within/pointer-row:pr-9 group-hover/pointer-row:pr-9">
+                  <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
+                    <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
+                      <icon name="video" class="tabler-icon tabler-icon-video">
+                  <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "2"
+                  <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "纸船穿过漂在水面的落叶，叶子擦过船身，慢慢转了个弯"
+                <span class="absolute inset-y-0 right-1 z-[5] flex items-center transition-opacity [&>button]:max-h-full pointer-events-none opacity-0 group-focus-within/pointer-row:pointer-events-auto group-focus-within/pointer-row:opacity-100 group-hover/pointer-row:pointer-events-auto group-hover/pointer-row:opacity-100">
+                  <button type="button" aria-label="镜 02不生成" title="镜 02不生成" class="flex size-7 cursor-pointer items-center justify-center border-0 bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-40">
+                    <i class="flex size-4 items-center justify-center rounded-full bg-nomi-ink text-nomi-paper">
+                      <icon name="x" class="tabler-icon tabler-icon-x">
+              <div class="group/pointer-row relative min-w-0">
+                <button type="button" board="rows.line" aria-label="3 远景：纸船越漂越远，变成河面上一个小白点，等你确认，点了在画布上定位" title="远景：纸船越漂越远，变成河面上一个小白点" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05 group-focus-within/pointer-row:pr-9 group-hover/pointer-row:pr-9">
+                  <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
+                    <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
+                      <icon name="video" class="tabler-icon tabler-icon-video">
+                  <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "3"
+                  <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "远景：纸船越漂越远，变成河面上一个小白点"
+                <span class="absolute inset-y-0 right-1 z-[5] flex items-center transition-opacity [&>button]:max-h-full pointer-events-none opacity-0 group-focus-within/pointer-row:pointer-events-auto group-focus-within/pointer-row:opacity-100 group-hover/pointer-row:pointer-events-auto group-hover/pointer-row:opacity-100">
+                  <button type="button" aria-label="镜 03不生成" title="镜 03不生成" class="flex size-7 cursor-pointer items-center justify-center border-0 bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-40">
+                    <i class="flex size-4 items-center justify-center rounded-full bg-nomi-ink text-nomi-paper">
+                      <icon name="x" class="tabler-icon tabler-icon-x">
+    <div class="shrink-0 px-2.5 pb-2">
+      <aside class="relative overflow-hidden rounded-nomi border bg-nomi-paper [&>div:empty+footer]:border-t-0 border-nomi-ink-40">
+        <div class="peer flex flex-col gap-1.5 px-2.5 py-2 text-caption text-nomi-ink empty:hidden">
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <p class="m-0 flex min-w-0 gap-2.5 text-caption text-nomi-ink-80">
+              <span title="Seedance 2 · 16:9 · 480p · 每段 5s" class="min-w-0 flex-1 truncate"> "Seedance 2 · 16:9 · 480p · 每段 5s"
+        <footer class="flex flex-col gap-1.5 px-2.5 py-2 text-caption pt-0 peer-empty:pt-2">
+          <div class="flex min-w-0 items-center gap-1.5 flex-wrap text-caption">
+            <span class="flex max-w-full grow items-center justify-end gap-1.5">
+              <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "取消"
+              <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink h-auto min-h-8 min-w-20 font-semibold tabular-nums">
+                <span board="card.generate" class="whitespace-normal text-center">
+                  <span class="whitespace-nowrap"> "生成 3 段"
+                  <span class="whitespace-nowrap">
+                    "·"
+                    "约 2.1 积分"
+                <span class="text-micro font-normal opacity-70"> "⏎"
+    <div class="flex shrink-0 flex-col px-2 pb-2.5 gap-1">
+      <div class="flex shrink-0 flex-col">
+        <div board="slash.agent.enter-guard" class="group/ask relative flex shrink-0 flex-col overflow-visible rounded-nomi border border-nomi-line bg-nomi-paper">
+          <div class="contents">
+            <div placeholder="继续告诉 Nomi 要改什么…" class="text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]">
+              <div role="textbox" aria-label="给 Nomi 的消息" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
+          <div class="h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]">
+            <div board="agent.composer.single-tier" class="flex min-w-0 items-center gap-1.5 h-full [@container_(max-width:379px)]:gap-0.5">
+              <button type="button" aria-label="添加文件" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05">
+                <icon name="plus" class="tabler-icon tabler-icon-plus">
+              <button type="button" board="agent.composer.model-level" class="flex items-center h-7 min-w-14 shrink gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
+                <span class="min-w-0 truncate"> "GPT-5.6"
+                <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0">
+              <span title="当前输入框不支持技能菜单" data-state="closed" class="inline-flex shrink-0">
+                <button type="button" aria-label="技能" disabled class="flex min-w-0 items-center h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
+                  <icon name="package" class="tabler-icon tabler-icon-package">
+                  <span class="[@container_(max-width:285px)]:hidden"> "技能"
+              <button type="button" aria-label="占了 62%，点开整理" data-state="closed" class="inline-grid place-items-center size-7 border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 shrink-0 rounded-nomi-sm hover:bg-nomi-ink-05 [@container_(max-width:293px)]:w-6 text-nomi-ink-60 hover:text-nomi-ink-60">
+                <icon name="svg(0 0 16 16)">
+              <span data-state="closed" class="inline-flex shrink-0">
+                <button type="button" board="permission.trigger" aria-label="请求批准" class="flex items-center h-7 min-w-7 shrink-0 justify-center gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
+                  <icon name="hand-stop" class="tabler-icon tabler-icon-hand-stop shrink-0">
+              <button type="button" aria-label="发送" disabled class="grid shrink-0 place-items-center rounded-pill size-7 bg-nomi-ink-10 text-nomi-ink-40">
+                <icon name="arrow-up" class="tabler-icon tabler-icon-arrow-up">

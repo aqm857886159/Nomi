@@ -1,0 +1,61 @@
+# update-reminder/update-05-dialog-downloading-zh
+<div class="relative h-[min(800px,100vh)] w-[min(700px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
+  <div class="bg-nomi-ink/20 p-6">
+    <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+      <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+        <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+          <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+            <span class="flex min-w-0 flex-1 items-center gap-2">
+              <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
+              <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "正在下载 0.23.0"
+            <button type="button" aria-label="关闭" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
+              <icon name="svg(0 0 15 15)">
+          <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
+            <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
+              <div board="release.content" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pt-4">
+                <section>
+                  <div class="flex min-w-0 flex-col items-start gap-2 break-words">
+                    <div class="flex max-w-full flex-wrap items-center gap-2 text-caption font-semibold">
+                      <span class="rounded-pill px-2.5 py-1 tabular-nums bg-nomi-accent-soft text-nomi-accent"> "v0.22.5 → v0.23.0"
+                    <h3 class="m-0 max-w-full font-bold tracking-tight text-h1"> "逐张确认，说到做到"
+                <details class="border-t border-nomi-line-soft pt-3 text-body-sm">
+                  <summary class="cursor-pointer font-medium"> "更多改进与修复"
+                  <section class="mt-3">
+                    <h4 class="m-0 text-caption font-semibold"> "Agent 生成前的确认卡"
+                    <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                      <li> "每张单独决定"
+                      <li> "中途点 × 就停"
+                  <section class="mt-3">
+                    <h4 class="m-0 text-caption font-semibold"> "网络出问题时不重复提交"
+                    <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                      <li> "请求发出去以后连接断了，不再自动重发"
+                      <li> "只有确定没发出去才会自动重试"
+                      <li> "提交卡住会超时"
+                  <section class="mt-3">
+                    <h4 class="m-0 text-caption font-semibold"> "用国内地址也能传参考图"
+                    <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                      <li> "APIMart 改成国内接口地址后，带参考图生成时，参考图也会走你填的地址"
+                  <section class="mt-3">
+                    <h4 class="m-0 text-caption font-semibold"> "生成途中切项目"
+                    <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
+                      <li> "画布上单点生成时，切到别的项目再切回来，节点还显示「生成中」"
+                      <li> "同一个节点，上一次生成还没回来时，不会再发第二次"
+                      <li> "打开项目时，已经出完、但还没落到画布上的结果会自动补上"
+                  <p class="text-caption text-nomi-ink-60"> "还有 9 组改动，点左下角完整说明查看"
+            <div class="shrink-0 pt-3">
+              <footer board="release.footer" class="border-t border-nomi-line-soft pt-3">
+                <div class="space-y-2">
+                  <div class="m_db6d6462 mantine-Progress-root">
+                    <div role="progressbar" class="m_2242eb65 mantine-Progress-section">
+                  <p role="status" class="m-0 text-caption tabular-nums text-nomi-ink-60"> "已下载 42%，下载在后台进行，可以继续做片"
+                  <p class="m-0 flex items-center gap-1.5 text-caption text-nomi-ink-60">
+                    <icon name="shield-check" class="tabler-icon tabler-icon-shield-check shrink-0">
+                    "本地项目与素材不受影响"
+                  <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
+                    <div class="flex min-w-0 grow items-center gap-2">
+                      <a class="inline-flex items-center gap-1 text-caption text-nomi-ink-60 no-underline hover:text-nomi-ink">
+                        "完整说明"
+                        <icon name="external-link" class="tabler-icon tabler-icon-external-link">
+                    <div class="flex shrink-0 items-center gap-2">
+                      <span class="contents">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "继续创作"

@@ -1,0 +1,30 @@
+# editing/inspector-04-music
+<div class="overflow-clip rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft shadow-none flex flex-col">
+  <header testid="preview-inspector-object" class="flex h-12 flex-none items-center gap-2 pl-4 pr-2.5">
+    <h3 title="雨声底噪" class="m-0 truncate text-body font-semibold text-nomi-ink"> "配乐 · 雨声底噪"
+    <span class="flex-none text-body-sm tabular-nums text-nomi-ink-60"> "6.50 秒"
+    <button type="button" aria-label="回到对话" title="回到对话" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80">
+      <icon name="x" class="tabler-icon tabler-icon-x">
+  <div class="min-h-0 flex-1 overflow-y-auto pb-6 text-nomi-ink [mask-image:linear-gradient(#000_calc(100%-26px),transparent)]">
+    <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
+      <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "音量"
+      <button type="button" aria-label="静音" title="静音" class="inline-grid place-items-center rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 -mx-1.5 size-7 text-nomi-ink-80">
+        <icon name="volume" class="tabler-icon tabler-icon-volume">
+      <div class="h-6 min-w-0 justify-center data-[disabled]:opacity-40 flex-1 m_dd36362e mantine-Slider-root">
+        <div class="h-6 m_a8645c2 mantine-Slider-trackContainer">
+          <div class="before:bg-nomi-ink-10 m_c9ade57f mantine-Slider-track">
+            <div role="slider" aria-label="音量" class="<id> border-0 data-[disabled]:flex bg-nomi-media-ink shadow-nomi-sm ring-1 ring-nomi-ink-20 m_c9a9a60a mantine-Slider-thumb">
+        <input type="hidden" value="25">
+      <input aria-label="音量" value="25%" class="w-[52px] shrink-0 rounded-field border-0 bg-transparent p-0 text-right text-body-sm tabular-nums text-nomi-ink outline-none enabled:hover:bg-nomi-ink-05 focus:bg-nomi-ink-05 disabled:opacity-40">
+    <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
+      <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "淡入"
+      <input aria-label="淡入" value="0.50 秒" class="h-7 w-0 min-w-0 flex-1 rounded-nomi border-0 px-2.5 text-body-sm tabular-nums outline-none focus:ring-1 focus:ring-nomi-ink-40 bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10">
+      <span class="shrink-0 text-nomi-ink-60"> "淡出"
+      <input aria-label="淡出" value="1.00 秒" class="h-7 w-0 min-w-0 flex-1 rounded-nomi border-0 px-2.5 text-body-sm tabular-nums outline-none focus:ring-1 focus:ring-nomi-ink-40 bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10">
+    <section class="border-t border-nomi-line-soft py-1.5 [:not(section)+&]:mt-1.5">
+      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
+        <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "出现"
+        <span class="tabular-nums"> "0:00.00"
+      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
+        <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "停留"
+        <span class="tabular-nums"> "6.50 秒"

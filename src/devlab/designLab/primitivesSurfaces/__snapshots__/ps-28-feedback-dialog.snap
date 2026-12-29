@@ -1,0 +1,26 @@
+# primitives-surfaces/ps-28-feedback-dialog
+<portals>
+  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+        <header class="m_b5489c3c shrink-0 *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+          <h2 class="m_615af6c9 min-w-0 mantine-Modal-title"> "反馈这个问题"
+          <button type="button" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
+            <icon name="svg(0 0 15 15)">
+        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
+          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
+            <div class="space-y-3 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 flex min-h-0 flex-col">
+              <p class="break-words text-body-sm leading-relaxed text-nomi-ink-80"> "你主动发起的反馈 · <time>"
+              <div class="flex flex-wrap items-center gap-1.5 text-caption text-nomi-ink-40">
+                "附带"
+                "日志 · 模型目录"
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-caption h-auto min-h-0 border-0 bg-transparent px-0 text-nomi-ink-60 hover:text-nomi-ink"> "查看"
+              <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-Textarea-root">
+                <div class="m_6c018570 mantine-Input-wrapper mantine-Textarea-wrapper">
+                  <textarea placeholder="哪里卡住了？说说发生了什么（可不填）" class="m_8fb7ebe7 mantine-Input-input mantine-Textarea-input">
+          <div class="shrink-0 pt-3">
+            <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
+              <div class="flex shrink-0 items-center gap-2">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "取消"
+                <span title="这个窗口没有桌面桥，发不出去（浏览器实验室 / 未打包）" class="contents">
+                  <button type="button" disabled class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "发送"

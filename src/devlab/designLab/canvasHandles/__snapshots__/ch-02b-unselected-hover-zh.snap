@@ -1,0 +1,35 @@
+# canvas-handles/ch-02b-unselected-hover-zh
+<div class="relative overflow-hidden rounded-nomi border border-nomi-line">
+  <div class="h-full w-full">
+    <div class="generation-canvas-react-flow generation-canvas-v2__stage group/canvas relative h-full w-full bg-workbench-bg text-workbench-ink">
+      <div role="application" testid="rf__wrapper" class="react-flow">
+        <div class="react-flow__renderer">
+          <div class="react-flow__pane">
+            <div class="react-flow__viewport xyflow__viewport react-flow__container">
+              <div class="react-flow__nodes">
+                <div role="group" testid="rf__node-h-gen" class="react-flow__node react-flow__node-generation generation-canvas-react-flow__node selectable">
+                  <div class="generation-canvas-react-flow__node-shell data-[mention-hover-highlight]:rounded-nomi data-[mention-hover-highlight]:[box-shadow:0_0_0_1.5px_var(--nomi-ink),var(--nomi-shadow-lg)] rounded-nomi transition-shadow duration-nomi-fast">
+                    <div aria-label="连接到此节点" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:right-0 after:pointer-events-none target connectable connectableend">
+                    <div aria-label="连接到此节点" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:left-0 after:pointer-events-none target connectable connectableend">
+                    <article class="generation-canvas-v2-node relative p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
+                      <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
+                        <div class="flex min-w-0 flex-1 items-center">
+                          <span title="点击编辑名字" class="min-w-0 flex-1 truncate cursor-text select-none hover:bg-nomi-ink-05 rounded-nomi-sm -mx-1 px-1 transition-colors text-[length:inherit] font-normal text-nomi-ink-60"> "镜头 1 · 雨夜街口"
+                    <div aria-label="从此节点开始连线" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--hover source connectable connectablestart connectionindicator">
+                      <span class="generation-canvas-react-flow__handle-hit">
+                        <span class="generation-canvas-react-flow__handle-icon">
+                          <icon name="plus" class="tabler-icon tabler-icon-plus">
+                    <div aria-label="从此节点开始连线" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--hover source connectable connectablestart connectionindicator">
+                      <span class="generation-canvas-react-flow__handle-hit">
+                        <span class="generation-canvas-react-flow__handle-icon">
+                          <icon name="plus" class="tabler-icon tabler-icon-plus">
+                <div role="group" testid="rf__node-h-asset" class="react-flow__node react-flow__node-generation generation-canvas-react-flow__node selectable">
+                  <div class="generation-canvas-react-flow__node-shell data-[mention-hover-highlight]:rounded-nomi data-[mention-hover-highlight]:[box-shadow:0_0_0_1.5px_var(--nomi-ink),var(--nomi-shadow-lg)] rounded-nomi transition-shadow duration-nomi-fast">
+                    <div aria-label="连接到此节点" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:right-0 after:pointer-events-none target connectable connectableend">
+                    <div aria-label="连接到此节点" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:left-0 after:pointer-events-none target connectable connectableend">
+                    <article class="generation-canvas-v2-node relative p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
+                      <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
+                        <div class="flex min-w-0 flex-1 items-center">
+                          <span title="点击编辑名字" class="min-w-0 flex-1 truncate cursor-text select-none hover:bg-nomi-ink-05 rounded-nomi-sm -mx-1 px-1 transition-colors text-[length:inherit] font-normal text-nomi-ink-60"> "主角定妆照"
+                    <div aria-label="从此节点开始连线" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--hidden source connectable connectablestart connectionindicator">
+                    <div aria-label="从此节点开始连线" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--hover source connectable connectablestart connectionindicator">

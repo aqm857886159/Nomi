@@ -1,0 +1,29 @@
+# primitives-actions/pa-03-workbench-icon-button
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "size=sm 裸态（画布选择工具条：少数不覆写的那批）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <button type="button" aria-label="新建" title="新建" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
+        <icon name="plus" class="tabler-icon tabler-icon-plus">
+      <button type="button" aria-label="AI 改写" title="AI 改写" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
+        <icon name="sparkles" class="tabler-icon tabler-icon-sparkles">
+      <button type="button" aria-label="删除" title="删除" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
+        <icon name="trash" class="tabler-icon tabler-icon-trash">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "透明底 + 逐动作 hover 色（工具条：40/42 都这么覆写）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <div class="flex items-center gap-0.5 rounded-nomi-sm bg-nomi-ink-05">
+        <button type="button" aria-label="分割" title="分割" class="inline-grid place-items-center size-8 border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-60 hover:bg-nomi-paper hover:text-nomi-ink">
+          <icon name="cut" class="tabler-icon tabler-icon-cut">
+        <button type="button" aria-label="复制" title="复制" class="inline-grid place-items-center size-8 border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-60 hover:bg-nomi-paper hover:text-nomi-ink">
+          <icon name="plus" class="tabler-icon tabler-icon-plus">
+        <button type="button" aria-label="删除" title="删除" class="inline-grid place-items-center size-8 border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-60 hover:bg-nomi-paper hover:text-workbench-danger">
+          <icon name="trash" class="tabler-icon tabler-icon-trash">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "disabled + 外层 span 挂原因（禁用钮不触发 hover，提示只能挂外面）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <span title="只有一段素材时不能分割" class="inline-flex">
+        <button type="button" aria-label="分割" disabled class="inline-grid place-items-center size-8 border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-60">
+          <icon name="cut" class="tabler-icon tabler-icon-cut">
+      <button type="button" aria-label="删除" title="删除" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
+        <icon name="trash" class="tabler-icon tabler-icon-trash">

@@ -1,0 +1,32 @@
+# primitives-actions/pa-06-design-button-busy
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "disabled（light / filled · 页脚那对同时禁用）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <button type="button" disabled class="<id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+        <span class="m_80f1301b mantine-Button-inner">
+          <span class="m_811560b9 mantine-Button-label"> "返回"
+      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+      <button type="button" disabled class="<id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+        <span class="m_80f1301b mantine-Button-inner">
+          <span class="m_811560b9 mantine-Button-label"> "确认接入"
+      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "loading + disabled + type=submit（表单提交：真实形态）"
+    <div class="gap-2 flex flex-wrap items-center">
+      <button type="submit" disabled class="<id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+        <span class="m_a25b86ee mantine-Button-loader">
+          <div class="m_5ae2e3c mantine-Loader-root">
+            <span role="status" aria-label="加载中" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none">
+              <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
+        <span class="m_80f1301b mantine-Button-inner">
+          <span class="m_811560b9 mantine-Button-label"> "正在验证"
+      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root"> "加载中"
+      <button type="button" disabled class="<id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+        <span class="m_a25b86ee mantine-Button-loader">
+          <div class="m_5ae2e3c mantine-Loader-root">
+            <span role="status" aria-label="加载中" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none">
+              <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
+        <span class="m_80f1301b mantine-Button-inner">
+          <span class="m_811560b9 mantine-Button-label"> "正在启动"
+      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root"> "加载中"

@@ -1,0 +1,5 @@
+# agent-panel-v4/v4-collapsed-dark
+<div class="flex flex-col gap-2.5 rounded-nomi border border-nomi-line-soft bg-nomi-paper p-2.5">
+  <div class="flex h-10 items-center justify-end rounded-nomi-sm bg-nomi-chrome pr-2">
+    <button type="button" aria-label="打开 Nomi（Ctrl+J） · 等你确认 2 条" title="打开 Nomi（Ctrl+J） · 等你确认 2 条" class="app-no-drag relative grid shrink-0 place-items-center p-0 transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8] size-9 rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink">
+      <icon name="layout-sidebar-right-expand" class="tabler-icon tabler-icon-layout-sidebar-right-expand">

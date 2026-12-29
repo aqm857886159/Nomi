@@ -1,0 +1,94 @@
+# host-config/host-config-02-migration-unavailable-zh-light
+<div class="border border-nomi-line rounded-nomi bg-nomi-paper overflow-hidden">
+  <div class="flex items-center bg-nomi-ink-05">
+    <div class="flex flex-1 min-w-0 items-center gap-3 p-3 text-left">
+      <span class="size-7 rounded-nomi-sm grid place-items-center shrink-0 overflow-hidden text-body-sm font-semibold bg-nomi-ink text-nomi-paper">
+        <span class="inline-flex shrink-0 items-center justify-center">
+          <img class="object-contain dark:invert size-full">
+      <span class="flex-1 min-w-0">
+        <span class="block text-body-sm font-semibold text-nomi-ink truncate"> "AI 助手"
+        <span title="1 安装助手 2 接入 Nomi 3 发一句话核对" class="block text-caption text-nomi-ink-60 line-clamp-2"> "1 安装助手 2 接入 Nomi 3 发一句话核对"
+      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-micro font-semibold shrink-0 bg-nomi-ink-10 text-nomi-ink-60">
+        "已配置，等待助手"
+  <div class="border-t border-nomi-line-soft p-3 flex flex-col gap-3">
+    <div class="flex flex-col gap-1.5 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2.5">
+      <div class="flex items-start gap-2 text-caption leading-relaxed text-nomi-ink-80">
+        <icon name="alert-triangle" class="tabler-icon tabler-icon-alert-triangle mt-0.5 shrink-0 text-nomi-warning">
+        "Claude Code、Codex、Cursor、Nomi ACP 没改：新连接方式现在用不了，原来的连接照常可用。稍后再试。"
+      <div class="flex justify-end">
+        <button type="button" class="h-8 px-3 text-caption text-nomi-ink-60 hover:text-nomi-ink disabled:opacity-50"> "再试一次"
+    <div role="radiogroup" class="text-body-sm m_cf365364 mantine-SegmentedControl-root">
+      <div data-active="true" class="m_69686b9b mantine-SegmentedControl-control">
+        <input type="radio" value="claude" class="m_1714d588 mantine-SegmentedControl-input">
+        <label data-active="true" class="m_1738fcb2 mantine-SegmentedControl-label">
+          <span class="m_78882f40 mantine-SegmentedControl-innerLabel">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-flex shrink-0 items-center justify-center">
+                <img class="object-contain size-full">
+              <span role="img" aria-label="差一步" class="h-1.5 w-1.5 shrink-0 rounded-full bg-nomi-warning">
+              "Claude Code"
+      <div class="m_69686b9b mantine-SegmentedControl-control">
+        <input type="radio" value="codex" class="m_1714d588 mantine-SegmentedControl-input">
+        <label class="m_1738fcb2 mantine-SegmentedControl-label">
+          <span class="m_78882f40 mantine-SegmentedControl-innerLabel">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-flex shrink-0 items-center justify-center">
+                <img class="object-contain size-full">
+              <span role="img" aria-label="差一步" class="h-1.5 w-1.5 shrink-0 rounded-full bg-nomi-warning">
+              "Codex"
+      <div class="m_69686b9b mantine-SegmentedControl-control">
+        <input type="radio" value="cursor" class="m_1714d588 mantine-SegmentedControl-input">
+        <label class="m_1738fcb2 mantine-SegmentedControl-label">
+          <span class="m_78882f40 mantine-SegmentedControl-innerLabel">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-flex shrink-0 items-center justify-center">
+                <img class="object-contain dark:invert size-full">
+              <span role="img" aria-label="差一步" class="h-1.5 w-1.5 shrink-0 rounded-full bg-nomi-warning">
+              "Cursor"
+    <div class="flex flex-col rounded-nomi-sm bg-nomi-ink-05">
+      <div class="flex items-start gap-2 px-3 pt-2.5 pb-2">
+        <icon name="plug-connected" class="tabler-icon tabler-icon-plug-connected mt-0.5 shrink-0 text-nomi-ink-60">
+        <div class="min-w-0">
+          <div class="text-body-sm font-semibold text-nomi-ink"> "已写入 Claude Code 配置"
+          <div class="mt-0.5 text-caption leading-relaxed text-nomi-ink-60"> "重启 Claude Code 后生效。"
+      <div class="flex items-center gap-3 px-3 pb-2">
+        <button type="button" class="text-caption disabled:opacity-50 disabled:cursor-not-allowed text-nomi-ink-40 hover:text-workbench-danger"> "撤销接入"
+        <span class="flex shrink-0 items-center gap-3">
+          <button type="button" class="text-caption disabled:opacity-50 disabled:cursor-not-allowed text-nomi-ink-60 hover:text-nomi-ink"> "重新写入"
+          <button type="button" class="text-caption disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-nomi-ink-80 hover:text-nomi-accent"> "测试连接"
+    <div class="flex items-center justify-between gap-3 rounded-nomi-sm border border-nomi-line px-3 py-2">
+      <div class="min-w-0">
+        <div class="text-body-sm font-medium text-nomi-ink"> "允许 Claude Code 自动发起制作"
+        <div class="mt-0.5 text-caption leading-4 text-nomi-ink-60"> "关闭时它只能起草方案、查看状态并跳转回 Nomi；发起生成前仍然每次都要你确认。"
+      <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
+        <label class="m_5f6e695e mantine-Switch-body">
+          <input role="switch" type="checkbox" aria-label="允许 Claude Code 自动发起制作" value="on" class="m_926b4011 mantine-Switch-input">
+    <div class="text-caption text-nomi-ink-40"> "把下面这句话发给 Claude Code，核对项目总数。若已断开，重启助手再试。"
+    <div class="text-body-sm text-nomi-ink-80 leading-5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-3 py-2">
+      "“"
+      "请读取 Nomi 项目列表，告诉我有几个项目。不要打开、新建或修改项目，也不要生成内容。"
+      "”"
+      <button type="button" aria-label="复制核对句" title="复制核对句" class="<id> <id> inline-flex items-center justify-center rounded-workbench-control text-workbench-muted transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed size-6 align-middle m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
+        <span class="m_8d3afb97 mantine-ActionIcon-icon">
+          <icon name="copy" class="tabler-icon tabler-icon-copy">
+    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed self-start text-nomi-ink-60 hover:text-nomi-accent m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+      <span class="m_80f1301b mantine-Button-inner">
+        <span class="m_811560b9 mantine-Button-label"> "想让它替你接一个新模型？去「模型」页拿指引 →"
+    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+    <div class="border-t border-nomi-line-soft pt-3">
+      <div class="text-body-sm font-semibold text-nomi-ink"> "其他客户端"
+      <div class="mt-0.5 text-caption leading-4 text-nomi-ink-60"> "将通用配置粘贴到 Cline、Windsurf 或 pi-mcp-adapter 等客户端的 MCP 设置。配置含独立的本机凭证，请勿分享。"
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button" disabled class="<id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed flex-1 m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+          <span class="m_80f1301b mantine-Button-inner">
+            <span class="m_a74036a mantine-Button-section">
+              <icon name="copy" class="tabler-icon tabler-icon-copy">
+            <span class="m_811560b9 mantine-Button-label"> "复制配置"
+        <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+        <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed text-nomi-ink-60 hover:text-nomi-accent m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
+          <span class="m_80f1301b mantine-Button-inner">
+            <span class="m_811560b9 mantine-Button-label"> "看用法"
+            <span class="m_a74036a mantine-Button-section">
+              <icon name="external-link" class="tabler-icon tabler-icon-external-link">
+        <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+    <div class="text-caption leading-relaxed text-nomi-ink-40"> "用之前先打开 Nomi。Nomi 关着时，助手那边会直接提示连不上。"

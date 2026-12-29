@@ -1,0 +1,42 @@
+# canvas-add-menu/canvas-add-02-rail-more-open
+<div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
+  <div class="absolute inset-x-4 bottom-4 grid grid-cols-[minmax(max-content,1fr)_auto_minmax(40px,1fr)] items-end gap-x-2 pointer-events-none">
+    <div aria-label="生成画布工具栏" class="generation-canvas-v2-toolbar inline-flex min-w-0 items-center gap-0.5 p-1 pointer-events-auto overflow-x-auto [scrollbar-width:none] h-10 border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-md">
+      <input type="file" class="hidden">
+      <button type="button" aria-label="添加图片节点" data-state="closed" class="grid size-8 min-h-8 min-w-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 [&>svg]:size-[18px]">
+        <icon name="photo" class="tabler-icon tabler-icon-photo">
+        <span class="hidden"> "图片"
+      <button type="button" aria-label="添加视频节点" data-state="closed" class="grid size-8 min-h-8 min-w-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 [&>svg]:size-[18px]">
+        <icon name="video" class="tabler-icon tabler-icon-video">
+        <span class="hidden"> "视频"
+      <button type="button" aria-label="添加声音节点" data-state="closed" class="grid size-8 min-h-8 min-w-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 [&>svg]:size-[18px]">
+        <icon name="wave-sine" class="tabler-icon tabler-icon-wave-sine">
+        <span class="hidden"> "声音"
+      <button type="button" aria-label="添加文字节点" data-state="closed" class="grid size-8 min-h-8 min-w-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 [&>svg]:size-[18px]">
+        <icon name="typography" class="tabler-icon tabler-icon-typography">
+        <span class="hidden"> "文字"
+      <button type="button" aria-label="添加剪辑节点" data-state="closed" class="grid size-8 min-h-8 min-w-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 [&>svg]:size-[18px]">
+        <icon name="scissors" class="tabler-icon tabler-icon-scissors">
+        <span class="hidden"> "剪辑"
+      <button type="button" aria-label="导入文件" data-state="closed" class="grid size-8 min-h-8 min-w-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 [&>svg]:size-[18px]">
+        <icon name="upload" class="tabler-icon tabler-icon-upload">
+        <span class="hidden"> "文件…"
+      <button type="button" aria-label="更多" aria-expanded="true" data-state="closed" class="grid size-8 min-h-8 min-w-7 place-items-center rounded-nomi-sm border-0 p-0 cursor-pointer transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 [&>svg]:size-[18px] bg-nomi-ink-10 text-nomi-ink">
+        <icon name="plus" class="tabler-icon tabler-icon-plus">
+<portals>
+  <div class="nokey">
+    <div role="menu" aria-label="更多" class="generation-canvas-v2-toolbar__more-menu grid w-[176px] gap-0.5 rounded-nomi border border-workbench-border bg-nomi-paper p-[6px] shadow-workbench-pop">
+      <div role="group" aria-label="空间">
+        <div class="px-2 pt-1.5 pb-1 text-micro font-semibold text-nomi-ink-40"> "空间"
+        <button role="menuitem" type="button" aria-label="添加导演台节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
+          <icon name="movie" class="tabler-icon tabler-icon-movie">
+          "导演台"
+        <button role="menuitem" type="button" aria-label="添加3D 模型节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
+          <icon name="cube-3d-sphere" class="tabler-icon tabler-icon-cube-3d-sphere">
+          "3D 模型"
+        <button role="menuitem" type="button" aria-label="添加全景图节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
+          <icon name="view-360-arrow" class="tabler-icon tabler-icon-view-360-arrow">
+          "全景图"
+        <button role="menuitem" type="button" aria-label="添加画板节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
+          <icon name="brush" class="tabler-icon tabler-icon-brush">
+          "画板"

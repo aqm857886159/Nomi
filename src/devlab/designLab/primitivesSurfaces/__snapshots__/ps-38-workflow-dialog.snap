@@ -1,0 +1,31 @@
+# primitives-surfaces/ps-38-workflow-dialog
+<div class="flex min-h-0 flex-1 flex-col text-body">
+  <header class="flex h-12 shrink-0 items-center border-b border-nomi-line-soft px-3">
+    <h2 class="m-0 text-body-sm font-bold"> "流程库"
+  <div class="grid gap-2 px-5 py-4">
+    <div class="inline-flex items-center gap-1.5 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-40 transition-colors duration-nomi-micro h-[30px] px-2.5">
+      <icon name="search" class="tabler-icon tabler-icon-search shrink-0 text-nomi-ink-30">
+      <input type="search" aria-label="搜索流程" placeholder="搜流程…" class="flex-1 min-w-0 border-0 bg-transparent outline-none text-body-sm text-nomi-ink placeholder:text-nomi-ink-30 [&::-webkit-search-cancel-button]:hidden">
+    <div role="tablist" aria-label="流程库" class="flex items-center gap-1">
+      <button role="tab" type="button" aria-selected="true" class="rounded-nomi-sm border-0 px-2 py-1 text-caption transition-colors bg-nomi-ink text-nomi-paper"> "全部"
+      <button role="tab" type="button" class="rounded-nomi-sm border-0 px-2 py-1 text-caption transition-colors bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"> "最近用过"
+      <button role="tab" type="button" class="rounded-nomi-sm border-0 px-2 py-1 text-caption transition-colors bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"> "收藏"
+  <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+    <div class="grid gap-2.5">
+      <article class="rounded-nomi border border-nomi-line-soft bg-nomi-paper p-3 shadow-nomi-sm">
+        <div class="flex items-start gap-2.5">
+          <div class="grid h-12 w-16 shrink-0 place-items-center rounded-nomi-sm border border-nomi-line-soft bg-nomi-accent-soft text-nomi-accent">
+            <icon name="svg(0 0 64 44)" class="h-9 w-14">
+          <div class="min-w-0 flex-1">
+            <h3 title="Census" class="m-0 truncate text-body-sm font-medium text-nomi-ink"> "Census"
+            <p class="m-0 mt-1 truncate text-caption text-nomi-ink-40"> "0 个节点"
+          <button type="button" aria-label="收藏流程" data-state="closed" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-accent">
+            <icon name="star" class="tabler-icon tabler-icon-star">
+        <p class="m-0 mt-2 line-clamp-2 text-caption leading-relaxed text-nomi-ink-60"> "Workflow"
+        <div class="mt-2 flex items-center gap-1.5 text-micro text-nomi-ink-40">
+          <span title="来自 其他项目" class="min-w-0 flex-1 truncate"> "来自 其他项目"
+          <button type="button" aria-label="编辑资料" class="grid size-6 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink">
+            <icon name="pencil" class="tabler-icon tabler-icon-pencil">
+          <button type="button" aria-label="删除流程「Census」" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] text-micro min-h-0 border-0 bg-transparent px-0 text-nomi-ink-60 hover:text-nomi-ink size-6 shrink-0">
+            <icon name="x" class="tabler-icon tabler-icon-x">
+        <button type="button" class="mt-2.5 inline-flex h-8 w-full items-center justify-center rounded-nomi-sm border border-nomi-accent bg-nomi-accent px-3 text-caption font-medium text-nomi-paper transition-colors hover:bg-nomi-accent/90"> "放上画布"

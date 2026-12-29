@@ -1,0 +1,68 @@
+# no-accent-outline/nao-group-after-light
+<div class="nao-after">
+  <div class="relative overflow-hidden rounded-nomi-lg border border-nomi-line bg-[var(--workbench-surface)]">
+    <div class="absolute left-5 top-4 z-[20] inline-flex items-center gap-2 text-caption text-nomi-ink-60">
+      <span class="rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 font-medium text-nomi-ink"> "组件实拍"
+      "已编组 · persistent scope"
+    <div class="relative h-full w-full">
+      <div role="button" aria-label="拖动分组「车辆镜头」" title="拖动分组" class="generation-canvas-v2__group-box absolute select-none rounded-nomi-lg pointer-events-auto bg-nomi-group-neutral-soft cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-nomi-ink/60">
+        <div class="generation-canvas-v2__group-box-label absolute left-4 right-3 top-2.5 flex h-[26px] items-center gap-2 pointer-events-auto select-none cursor-grab active:cursor-grabbing">
+          <span title="重命名组「车辆镜头」" class="min-w-0 truncate text-caption font-medium text-nomi-ink-80"> "车辆镜头"
+          <span class="shrink-0 text-caption tabular-nums text-nomi-ink-40"> "3 个"
+      <div class="pointer-events-none absolute">
+        <div class="pointer-events-auto">
+          <div class="pointer-events-none absolute flex justify-center">
+            <div role="toolbar" aria-label="组「车辆镜头」工具条" class="generation-canvas-v2__group-toolbar pointer-events-auto min-w-0 inline-flex flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1 [&_button]:max-w-full [&_button>span]:min-w-0 [&_button>span]:truncate rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-md">
+              <span class="inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 px-2 text-body-sm font-medium leading-none text-nomi-ink">
+                <icon name="stack-2" class="tabler-icon tabler-icon-stack-2">
+                <span title="车辆镜头" class="min-w-0 truncate"> "车辆镜头"
+                <span class="shrink-0 text-nomi-ink-60 tabular-nums">
+                  "·"
+                  "3 个"
+              <button type="button" aria-label="颜色" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
+                "颜色"
+                <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
+              <button type="button" aria-label="排列" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
+                <icon name="layout-grid" class="tabler-icon tabler-icon-layout-grid">
+                "排列"
+                <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
+              <span class="contents">
+                <button type="button" aria-label="生成整组" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait text-nomi-accent hover:bg-nomi-accent-soft gap-1.5 px-2.5 font-medium">
+                  <icon name="player-play" class="tabler-icon tabler-icon-player-play">
+                  "生成整组"
+              <span class="contents">
+                <button type="button" aria-label="进时间轴" title="进时间轴" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
+                  <icon name="timeline" class="tabler-icon tabler-icon-timeline">
+                  "进时间轴"
+              <button type="button" aria-label="下载" title="下载" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+                <icon name="download" class="tabler-icon tabler-icon-download">
+              <button type="button" aria-label="改名 / 说明" title="改名 / 说明" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+                <icon name="pencil" class="tabler-icon tabler-icon-pencil">
+              <button type="button" aria-label="折叠成卡" title="折叠成卡" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+                <icon name="layers-subtract" class="tabler-icon tabler-icon-layers-subtract">
+              <button type="button" aria-label="解组" title="解组" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
+                <icon name="folder-minus" class="tabler-icon tabler-icon-folder-minus">
+                "解组"
+              <button type="button" aria-label="删除" title="删除" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
+                <icon name="trash" class="tabler-icon tabler-icon-trash">
+      <div class="absolute inset-0">
+        <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
+          <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
+            <div class="flex min-w-0 flex-1 items-center">
+              <span title="首帧 · 海边公路" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "首帧 · 海边公路"
+      <div class="absolute inset-0">
+        <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
+          <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
+            <div class="flex min-w-0 flex-1 items-center">
+              <span title="视频 · 推近" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "视频 · 推近"
+      <div class="absolute inset-0">
+        <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
+          <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
+            <div class="flex min-w-0 flex-1 items-center">
+              <span title="参考 · 沙漠公路" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "参考 · 沙漠公路"
+    <div class="absolute inset-x-5 bottom-4 z-[20] flex items-center justify-between gap-3 rounded-nomi border border-nomi-line bg-nomi-paper px-3 py-2 shadow-nomi-sm">
+      <span role="status" class="min-w-0 truncate text-caption text-nomi-ink-60"> "临时多选：虚线只表示这一次选择，不会改变节点归属。"
+      <button type="button" class="shrink-0 text-caption font-medium text-nomi-accent hover:underline"> "回到临时多选"
+<portals>
+  <button type="button" aria-label="颜色" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+  <button type="button" aria-label="排列" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">

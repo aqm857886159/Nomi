@@ -1,0 +1,47 @@
+# node-composer-bar/composer-bar-panel-solo-direct
+<div class="workbench-generation__canvas relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
+  <div class="absolute left-7 rounded-nomi-lg border border-nomi-line bg-nomi-paper p-3">
+    <div class="generation-canvas-v2-node__params--parameters min-w-0 flex items-center gap-1.5">
+      <div class="contents">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <button type="button" board="bar.model" aria-label="模型" title="Agnes Image 2.0" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7">
+            <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
+              <span class="font-semibold text-micro"> "A"
+            <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "Agnes Image 2.0"
+            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+      <div class="min-w-0 contents">
+        <button type="button" board="bar.params" aria-label="生成参数" title="1K · 1:1" aria-expanded="true" class="whitespace-nowrap relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] min-h-0 px-0 hover:text-nomi-ink inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05 shrink justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40">
+          <span class="min-w-0 truncate"> "1K · 1:1"
+          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none transition-transform rotate-180">
+<portals>
+  <div role="group" board="params.panel" aria-label="生成参数面板" class="nokey fixed rounded-nomi-lg border border-nomi-line bg-nomi-paper">
+    <div class="nowheel nodrag generation-canvas-react-flow__no-pan flex flex-col gap-3 overflow-y-auto overscroll-contain rounded-nomi-lg p-3">
+      <div class="flex flex-col gap-1.5">
+        <div class="text-micro font-semibold leading-none text-nomi-ink-40"> "清晰度"
+        <div class="relative min-w-0">
+          <div role="radiogroup" aria-label="清晰度" class="grid rounded-nomi bg-nomi-ink-05 p-1 gap-1">
+            <button role="radio" type="button" title="1K" aria-checked="true" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm"> "1K"
+            <button role="radio" type="button" title="2K" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "2K"
+            <button role="radio" type="button" title="3K" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "3K"
+            <button role="radio" type="button" title="4K" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "4K"
+        <div class="text-micro leading-snug text-nomi-warning"> "1024x1024 已不可选，本次使用 1K。"
+      <div class="flex flex-col gap-1.5">
+        <div class="text-micro font-semibold leading-none text-nomi-ink-40"> "比例"
+        <div class="relative min-w-0">
+          <div role="radiogroup" aria-label="比例" class="grid rounded-nomi bg-nomi-ink-05 p-1 gap-1">
+            <button role="radio" type="button" title="16:9" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
+              <span class="leading-none"> "16:9"
+            <button role="radio" type="button" title="9:16" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
+              <span class="leading-none"> "9:16"
+            <button role="radio" type="button" title="1:1" aria-checked="true" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm">
+              <span class="leading-none"> "1:1"
+            <button role="radio" type="button" title="4:3" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
+              <span class="leading-none"> "4:3"
+            <button role="radio" type="button" title="3:4" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
+              <span class="leading-none"> "3:4"
+            <button role="radio" type="button" title="3:2" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
+              <span class="leading-none"> "3:2"
+            <button role="radio" type="button" title="2:3" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
+              <span class="leading-none"> "2:3"
+            <button role="radio" type="button" title="21:9" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
+              <span class="leading-none"> "21:9"

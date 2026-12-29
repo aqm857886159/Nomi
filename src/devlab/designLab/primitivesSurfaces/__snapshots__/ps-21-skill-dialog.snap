@@ -1,0 +1,112 @@
+# primitives-surfaces/ps-21-skill-dialog
+<portals>
+  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
+    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
+      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden rounded-modal bg-nomi-paper shadow-nomi-lg m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
+        <header class="m_b5489c3c shrink-0 p-0 *:min-w-0 m_d0e2b9cd mantine-Modal-header">
+          <div class="w-full leading-none">
+            <header class="relative flex shrink-0 gap-5 border-b border-nomi-line px-6 pb-5 pt-6">
+              <span class="grid place-content-center justify-items-center gap-1 bg-nomi-ink-05 text-nomi-ink-30 h-[120px] w-48 shrink-0 overflow-hidden rounded-nomi-sm object-cover">
+                <icon name="package" class="tabler-icon tabler-icon-package">
+              <div class="flex min-w-0 flex-col gap-2 pr-8">
+                <h2 class="m_615af6c9 m-0 font-nomi-display text-h1 font-medium leading-8 text-nomi-ink min-w-0 mantine-Modal-title"> "放进对话"
+                <p class="m-0 text-body-sm leading-5 text-nomi-ink-60"> "导出技能包"
+                <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-caption text-nomi-ink-60">
+                  "我的"
+                  "·"
+                  "未声明许可"
+              <button type="button" aria-label="关闭" class="absolute right-4 top-4 grid size-7 cursor-pointer place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
+                <icon name="x" class="tabler-icon tabler-icon-x">
+        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden p-0 mantine-Modal-body">
+          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))]">
+            <div class="px-6 py-5">
+              <div class="max-w-[640px] text-body leading-relaxed text-nomi-ink-80">
+                <div class="min-w-0 [overflow-wrap:anywhere]">
+                  <div class="whitespace-normal [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&>*:last-child:not([data-sd-caret-hidden])]:after:inline [&>*:last-child:not([data-sd-caret-hidden])]:after:align-baseline [&>*:last-child:not([data-sd-caret-hidden])]:after:content-[var(--streamdown-caret)] space-y-1 [&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:rounded-nomi [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:p-0 [&_[data-streamdown=code-block]]:border [&_[data-streamdown=code-block]]:border-nomi-line-soft [&_[data-streamdown=code-block]]:bg-nomi-bg [&_[data-streamdown=code-block]]:text-nomi-ink-80 [&_[data-streamdown=code-block-header]]:hidden [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:top-1 [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:right-1 [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:[backdrop-filter:none] [&_[data-streamdown=code-block-copy-button]]:grid [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:place-items-center [&_[data-streamdown=code-block-copy-button]]:rounded-nomi-sm [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:text-nomi-ink-40 [&_[data-streamdown=code-block-copy-button]:hover]:bg-nomi-ink-10 [&_[data-streamdown=code-block-copy-button]:hover]:text-nomi-ink [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:p-0 [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:py-2.5 [&_pre]:pl-3 [&_pre]:pr-8 [&_pre]:font-nomi-mono [&_pre]:text-caption [&_pre]:leading-relaxed [&_pre_code]:font-nomi-mono [&_[data-nomi-code=prose]_pre]:font-nomi-sans [&_[data-nomi-code=prose]_pre]:text-body-sm [&_[data-nomi-code=prose]_code]:font-nomi-sans">
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "1"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "2"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "3"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "4"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "5"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "6"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "7"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "8"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "9"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "10"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "11"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "12"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "13"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "14"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "15"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "16"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "17"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "18"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "19"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "20"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "21"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "22"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "23"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "24"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "25"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "26"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "27"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "28"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "29"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "30"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "31"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "32"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "33"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "34"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "35"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "36"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "37"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "38"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "39"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+                    <h2 class="text-title font-semibold leading-snug text-nomi-ink mt-4 mb-2 first:mt-0"> "40"
+                    <p class="text-body leading-relaxed text-nomi-ink-80 my-2"> "放进对话"
+          <div class="shrink-0 pt-3">
+            <footer class="flex shrink-0 items-center gap-2 border-t border-nomi-line px-6 py-3.5">
+              <button type="button" aria-label="删除技能" title="删除技能" class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-pill transition-colors duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 border-0 bg-transparent text-workbench-danger hover:bg-workbench-danger-soft">
+                <icon name="trash" class="tabler-icon tabler-icon-trash">
+              <button type="button" aria-label="导出技能包" title="导出技能包" class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-pill transition-colors duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 border border-nomi-line bg-nomi-paper text-nomi-ink-80 hover:bg-nomi-ink-05">
+                <icon name="download" class="tabler-icon tabler-icon-download">
+              <button type="button" class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-pill border-0 bg-nomi-ink px-4 text-body-sm font-semibold text-nomi-paper transition-colors duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-nomi-ink"> "放进对话"

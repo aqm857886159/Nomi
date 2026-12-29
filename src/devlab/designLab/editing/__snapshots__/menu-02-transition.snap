@@ -1,0 +1,16 @@
+# editing/menu-02-transition
+<portals>
+  <button type="button" aria-expanded="true" data-state="open" class="fixed size-0 border-0 bg-transparent p-0">
+  <div role="menu" testid="timeline-context-menu" data-state="open" class="grid max-h-[var(--<id>,100vh)] overflow-y-auto border border-workbench-border bg-nomi-paper shadow-workbench-pop min-w-52 gap-0 rounded-nomi-lg p-1">
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "换转场…"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "套用到所有接缝"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover data-[danger]:text-workbench-danger data-[danger]:[&_svg]:text-workbench-danger">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "删除转场"

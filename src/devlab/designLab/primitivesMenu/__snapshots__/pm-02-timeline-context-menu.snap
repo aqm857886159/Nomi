@@ -1,0 +1,65 @@
+# primitives-menu/pm-02-timeline-context-menu
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "菜单本体 Portal 到 body（fixed 贴视口点位），所以这一格截的是整屏"
+    <div class="gap-2 flex flex-col items-stretch">
+      <div class="text-caption text-nomi-ink-60"> "时间轴 clip 右键菜单：与 pm-01 同一个原语、不同皮肤（无图标 / 11px / 圆角 16 / hover 底色另一档），分三条线隔开裁剪、复制与删除。"
+<portals>
+  <button type="button" aria-expanded="true" data-state="open" class="fixed size-0 border-0 bg-transparent p-0">
+  <div role="menu" data-state="open" class="grid max-h-[var(--<id>,100vh)] overflow-y-auto border border-workbench-border bg-nomi-paper shadow-workbench-pop min-w-52 gap-0 rounded-nomi-lg p-1">
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "分割"
+      <span class="shrink-0 tabular-nums font-mono text-workbench-muted"> "S"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "向左裁剪"
+      <span class="shrink-0 tabular-nums font-mono text-workbench-muted"> "Q"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "向右裁剪"
+      <span class="shrink-0 tabular-nums font-mono text-workbench-muted"> "W"
+    <div role="separator" class="h-px my-1 mx-2 bg-nomi-line">
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "复制"
+      <span class="shrink-0 tabular-nums font-mono text-workbench-muted"> "⌘C"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "剪切"
+      <span class="shrink-0 tabular-nums font-mono text-workbench-muted"> "⌘X"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "粘贴"
+      <span class="shrink-0 tabular-nums font-mono text-workbench-muted"> "⌘V"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "创建副本"
+      <span class="shrink-0 tabular-nums font-mono text-workbench-muted"> "⌘D"
+    <div role="separator" class="h-px my-1 mx-2 bg-nomi-line">
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "重新生成"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "静音"
+    <div role="separator" class="h-px my-1 mx-2 bg-nomi-line">
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover data-[danger]:text-workbench-danger data-[danger]:[&_svg]:text-workbench-danger">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "删除"
+      <span class="shrink-0 tabular-nums font-mono text-workbench-muted"> "⌫"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between w-full px-2 font-[inherit] text-workbench-ink outline-none select-none cursor-pointer data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover data-[danger]:text-workbench-danger data-[danger]:[&_svg]:text-workbench-danger">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "删除，留空当"
+      <span class="shrink-0 tabular-nums font-mono text-workbench-muted"> "⇧⌫"

@@ -1,0 +1,18 @@
+# storyboard/sb-zone-10-playback-skipped
+<div class="rounded-nomi border border-nomi-line bg-nomi-paper">
+  <div class="h-40 p-4 text-caption text-nomi-ink-40">
+    <span class="mr-2"> "播放弹层状态"
+    <span class="rounded-pill bg-nomi-ink-05 px-2 py-0.5"> "镜序"
+    <span class="ml-2 rounded-pill bg-nomi-ink-05 px-2 py-0.5"> "进度"
+<portals>
+  <div role="dialog" aria-label="empty-1 放大预览" class="fixed inset-x-0 bottom-0 z-application-modal flex items-center justify-center overflow-hidden p-8 bg-black/60">
+    <button type="button" aria-label="关闭预览" class="absolute right-4 top-4 z-[3] grid size-9 place-items-center rounded-full cursor-pointer border border-nomi-media-ink/25 bg-nomi-overlay-chip-strong text-nomi-media-ink shadow-nomi-md backdrop-blur-sm hover:bg-nomi-paper hover:text-nomi-ink hover:border-transparent focus-visible:outline-2 focus-visible:outline-nomi-paper focus-visible:outline-offset-2">
+      <icon name="x" class="tabler-icon tabler-icon-x">
+    <div class="absolute left-1/2 top-4 z-[3] flex -translate-x-1/2 items-center gap-2 rounded-full border border-nomi-media-ink/20 bg-nomi-overlay-chip-strong px-3 py-1.5 text-caption text-nomi-media-ink shadow-nomi-sm backdrop-blur-sm">
+      <button type="button" aria-label="上一镜" disabled class="px-1 text-nomi-paper/80 hover:text-nomi-paper disabled:opacity-40"> "←"
+      "镜 1 / 2"
+      <button type="button" aria-label="下一镜" class="px-1 text-nomi-paper/80 hover:text-nomi-paper disabled:opacity-40"> "→"
+    <span title="empty-1" class="absolute left-4 top-4 z-[2] flex max-w-[calc(100%-80px)] items-baseline gap-2 truncate rounded-full px-3 py-1.5 border border-nomi-media-ink/20 bg-nomi-overlay-chip-strong text-caption font-medium text-nomi-media-ink shadow-nomi-sm backdrop-blur-sm">
+      <span class="min-w-0 truncate"> "empty-1"
+    <div class="flex h-40 w-[min(70vw,560px)] items-center justify-center rounded-nomi border border-dashed border-nomi-media-ink/30 bg-nomi-overlay-chip-strong px-6 text-body-sm text-nomi-media-ink/70"> "镜 1：未生成"
+    <div aria-label="播放进度" class="absolute bottom-5 left-1/2 flex w-[min(86vw,760px)] -translate-x-1/2 gap-1">

@@ -1,0 +1,10 @@
+# canvas-group-header/grp-14-light-teal
+<div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
+  <div role="button" aria-label="拖动分组「teal 组」" title="拖动分组" class="generation-canvas-v2__group-box absolute select-none rounded-nomi-lg pointer-events-auto bg-nomi-group-teal-soft cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-nomi-ink/60">
+    <div class="generation-canvas-v2__group-box-label absolute left-4 right-3 top-2.5 flex h-[26px] items-center gap-2 pointer-events-auto select-none cursor-grab active:cursor-grabbing">
+      <span title="重命名组「teal 组」" class="min-w-0 truncate text-caption font-medium text-nomi-ink-80"> "分镜 · teal 组"
+      <span class="shrink-0 text-caption tabular-nums text-nomi-ink-40"> "6 镜"
+      <span class="shrink-0 whitespace-nowrap text-caption tabular-nums text-nomi-ink-60">
+        "已完成 0"
+      <span title="这个组里没有可生成的节点" class="contents">
+        <button type="button" disabled class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0 whitespace-nowrap"> "生成全部"

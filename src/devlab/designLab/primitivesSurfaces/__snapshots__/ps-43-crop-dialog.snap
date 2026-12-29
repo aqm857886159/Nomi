@@ -1,0 +1,13 @@
+# primitives-surfaces/ps-43-crop-dialog
+<div class="workbench-generation__canvas fixed inset-0">
+  <div role="dialog" aria-label="截图进画布" class="absolute inset-0 z-application-modal flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden bg-black/55 p-6">
+    <div class="flex w-full max-w-[900px] items-center justify-between">
+      <span class="rounded-full bg-nomi-overlay-chip px-3 py-1 text-body-sm text-nomi-media-ink"> "拖一个区域，或者直接确认要整屏"
+      <button type="button" aria-label="取消" class="grid size-8 place-items-center rounded-full border-0 bg-nomi-overlay-chip text-nomi-media-ink cursor-pointer hover:bg-nomi-overlay-chip-strong">
+        <icon name="x" class="tabler-icon tabler-icon-x">
+    <div class="relative h-[70%] min-h-0 w-full max-w-[900px]">
+      <div class="absolute touch-none cursor-crosshair select-none overflow-hidden rounded-nomi shadow-nomi-lg">
+        <img class="block size-full">
+    <div class="flex items-center gap-2">
+      <span role="status" class="rounded-full bg-nomi-overlay-chip px-3 py-1 text-body-sm text-nomi-media-ink empty:hidden">
+      <button type="button" disabled class="inline-flex h-9 items-center rounded-full border-0 px-4 cursor-pointer bg-nomi-paper text-body font-medium text-nomi-ink hover:bg-nomi-accent hover:text-nomi-paper transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-50"> "加入画布"

@@ -1,0 +1,40 @@
+# primitives-menu/pm-01-canvas-node-menu
+<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
+  <div class="flex flex-col gap-1.5">
+    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "菜单本体 Portal 到 body（fixed 贴视口点位），所以这一格截的是整屏"
+    <div class="gap-2 flex flex-col items-stretch">
+      <div class="text-caption text-nomi-ink-60"> "画布节点右键菜单：5 项、倒数第 2 项前一条分隔线、删除是危险项、粘贴与建组禁用并带 title 说明。"
+<portals>
+  <button type="button" aria-label="节点操作" aria-expanded="true" data-state="open" class="fixed size-0 border-0 bg-transparent p-0">
+  <div role="menu" aria-label="节点操作" data-state="open" class="grid gap-0.5 max-h-[var(--<id>,100vh)] overflow-y-auto p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop w-[172px]">
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <icon name="copy" class="tabler-icon tabler-icon-copy">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "复制"
+      <span class="shrink-0 text-nomi-ink-40 tabular-nums"> "⌘ C"
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <icon name="cut" class="tabler-icon tabler-icon-cut">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "剪切"
+      <span class="shrink-0 text-nomi-ink-40 tabular-nums"> "⌘ X"
+    <div role="menuitem" title="剪贴板是空的" disabled class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <icon name="clipboard" class="tabler-icon tabler-icon-clipboard">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold"> "粘贴"
+      <span class="shrink-0 text-nomi-ink-40 tabular-nums"> "⌘ V"
+    <div role="menuitem" title="至少选中两个节点才能建组" disabled class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <icon name="layers-subtract" class="tabler-icon tabler-icon-layers-subtract">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold"> "建组"
+      <span class="shrink-0 text-nomi-ink-40 tabular-nums"> "⌘ G"
+    <div role="separator" class="h-px my-1 mx-2 bg-nomi-line">
+    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 data-[danger]:text-workbench-danger data-[danger]:[&_svg]:text-workbench-danger">
+      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <icon name="trash" class="tabler-icon tabler-icon-trash">
+        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
+          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "删除"
+      <span class="shrink-0 text-nomi-ink-40 tabular-nums"> "Del"
