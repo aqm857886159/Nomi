@@ -152,7 +152,11 @@ const CANVAS_WRITE_GUIDELINES = Object.freeze([
   "Local and reversible. Report only what userSees confirms.",
 ]);
 
-const APPENDED_TIMELINE_TOOLS: ReadonlySet<TimelineToolName> = new Set(["set_aspect_ratio"]);
+const APPENDED_TIMELINE_TOOLS: ReadonlySet<TimelineToolName> = new Set([
+  "set_aspect_ratio",
+  "add_voiceovers",
+  "replace_clip_audio",
+]);
 
 const toTimelineVerbDeclaration = ({ name, describe, schema, example }: (typeof TIMELINE_TOOLS)[TimelineToolName]): VerbDeclaration => ({
   name, profiles: ["internal"], profileReason: "headlessHost", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",

@@ -48,6 +48,7 @@ const SAMPLE_FIELDS: Record<string, unknown> = {
 /** `items` 是几个动词共用的字段名，里面装的各不相同。 */
 const SAMPLE_ITEMS: Record<string, unknown> = {
   update_shots: { shotId: "shot-1", title: "晨" },
+  add_voiceovers: { sourceId: "asset-1", startFrame: 0 },
   set_clip_properties: { clipId: "clip-1", gainDb: -6 }, set_transitions: { fromClipId: "clip-1", toClipId: "clip-2", type: "cut" }, update_texts: { clipId: "clip-1", text: "x" },
 };
 

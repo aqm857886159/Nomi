@@ -48,6 +48,8 @@
     "inspect_media",
     "tidy_canvas",
     "set_aspect_ratio",
+    "add_voiceovers",
+    "replace_clip_audio",
     "arrange_shots"
   ]
 }
