@@ -26,7 +26,6 @@ import type {
 } from '../shared/agentLane/laneSnapshotTypes.js';
 import {
   ensureLaneSessionsRoot,
-  openSessionPaths,
   hardenLaneSessionFile,
   createPrivateLaneFile,
   rethrowLaneAccessFailure,
@@ -526,6 +525,7 @@ function createLaneSessionAdapter(
  * 进程内单持有者登记（上游 #8852：同一条 JSONL 会话在同进程内被打开两次会交错写坏文件）。
  * 同时锁会话文件路径与正在打开中的 `(projectDir, laneName)`，并发打开同一条对话当场拒之门外。
  */
+const openSessionPaths = new Set<string>();
 const openingLaneKeys = new Set<string>();
 
 function alreadyOpenError(target: string): Error {
@@ -632,7 +632,7 @@ async function openExistingMetadata(
   readOnly = false,
 ): Promise<LaneSessionOpen> {
   if (openSessionPaths.has(metadata.path)) throw alreadyOpenError(metadata.id);
-  openSessionPaths.set(metadata.path, undefined);
+  openSessionPaths.add(metadata.path);
   let transferred = false;
   const releaseOwner = () => {
     openSessionPaths.delete(metadata.path);
@@ -644,7 +644,7 @@ async function openExistingMetadata(
       manager = await createInMemorySession(laneName, module, metadata);
     } else {
       await upgradeV4SessionFileIfNeeded(metadata.path, laneName);
-      openSessionPaths.set(metadata.path, await hardenLaneSessionFile(metadata.path));
+      await hardenLaneSessionFile(metadata.path);
       manager = module.SessionManager.open(metadata.path, join(metadata.path, '..'), metadata.cwd);
     }
     readOldInputsAsCustomMessages(manager);
@@ -669,7 +669,7 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   if (!rawFile) throw new Error('agent_lane_execute_failed');
   const filePath = resolve(rawFile);
   if (openSessionPaths.has(filePath)) throw alreadyOpenError(manager.getSessionId());
-  openSessionPaths.set(filePath, undefined);
+  openSessionPaths.add(filePath);
   let transferred = false;
   const releaseOwner = () => {
     openSessionPaths.delete(filePath);
@@ -682,8 +682,7 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
     //   1. 新项目第一次打开后列表与按 sessionId 重开立即可见（与 0.85.1 行为完全一致）；
     //   2. 创作者的话（`custom_message`）与纯 custom 笔记无需等首条 `user`/`assistant` 就能落盘；
     const diskHeader = { ...header, cwd };
-    const created = await createPrivateLaneFile(filePath, `${JSON.stringify(diskHeader)}\n`);
-    if (process.platform === 'win32') openSessionPaths.set(filePath, created);
+    await createPrivateLaneFile(filePath, `${JSON.stringify(diskHeader)}\n`);
     manager.setSessionFile(filePath);
     const info = await stat(filePath);
     const metadata: LaneSessionMetadata = {

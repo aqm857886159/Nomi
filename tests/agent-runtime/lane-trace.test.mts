@@ -295,34 +295,6 @@ test('live credential echo stays redacted after deleting derived files and rebui
   assert.equal(await readFile(join(directory, 'trace.jsonl'), 'utf8'), before);
 });
 
-test('trace export refuses an existing hard link before reuse or replacement', async t => {
-  const { link, writeFile } = await import('node:fs/promises');
-  const { writeLaneTrace, writeTraceFile } = await import('../../electron/agentLane/laneTrace.mjs');
-  const session = await openTempLaneSession(t);
-  const directory = await writeLaneTrace(session);
-  const target = join(directory, 'trace.md');
-  const alias = join(directory, '..', 'trace-copy.txt');
-  const before = await readFile(target, 'utf8');
-  assert.ok(before.includes(session.metadata.id));
-  const first = join(directory, 'trace.jsonl');
-  await writeFile(first, 'previous');
-  await link(target, alias);
-  assert.equal((await stat(target)).nlink, 2);
-
-  await assert.rejects(writeLaneTrace(session), { code: 'permission_denied' });
-  assert.equal(await readFile(first, 'utf8'), 'previous', 'the first view must not be replaced either');
-  await assert.rejects(writeTraceFile(directory, 'trace.md', 'changed'), { code: 'permission_denied' });
-  assert.equal((await stat(target)).nlink, 2);
-  assert.equal(await readFile(target, 'utf8'), before);
-  assert.equal(await readFile(alias, 'utf8'), before);
-  assert.deepEqual((await readdir(directory)).sort(), ['trace.jsonl', 'trace.md']);
-
-  await rm(alias);
-  assert.equal(await writeLaneTrace(session), directory);
-  await writeTraceFile(directory, 'trace.md', 'changed');
-  assert.equal(await readFile(target, 'utf8'), 'changed');
-});
-
 test('rewriting an unchanged derived trace is a read: same file, no temp, no rename', async t => {
   const { mkdtemp } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');

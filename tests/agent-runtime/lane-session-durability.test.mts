@@ -1,6 +1,6 @@
 // Agent lane · 会话落盘的三条**看不见的**保证：谁能读它、谁在持有它、它怎么被替换。
 import assert from 'node:assert/strict';
-import { cp, link, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
@@ -9,10 +9,10 @@ import { laneToolTextOf } from '../../electron/shared/agentLane/laneContracts.js
 import { LANE_READ_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import { LANE_DIR_MODE, LANE_FILE_MODE } from '../../electron/agentLane/laneFileSystem.mjs';
 import { upgradeV4SessionFileIfNeeded } from '../../electron/agentLane/laneSessionV4Migration.mjs';
-import { laneSessionsRoot, openLaneSession } from '../../electron/agentLane/laneSession.mjs';
+import { laneSessionsRoot } from '../../electron/agentLane/laneSession.mjs';
 import { createDocumentLaneTools } from '../../electron/agentLane/laneDocumentTools.js';
 import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePort.js';
-import { createDocumentPort, createLaneFixture, FIXTURE_DESCRIBE, openTempLaneSession, prepareMainDirectory } from './laneFixture.mjs';
+import { createDocumentPort, createLaneFixture, FIXTURE_DESCRIBE, prepareMainDirectory } from './laneFixture.mjs';
 
 const ONE_TURN = [
   { type: 'tool' as const, calls: [{ id: 'call-read', name: 'read_script', arguments: {} }] },
@@ -67,15 +67,6 @@ test('atomic same-directory upgrade replaces a v4 session in place (0o600 on POS
     { mode: 0o644 },
   );
   const before = (await readdir(directory)).sort();
-  const original = await readFile(target);
-  const alias = join(fixture.projectDir, 'legacy-copy.jsonl');
-  await link(target, alias);
-  await assert.rejects(upgradeV4SessionFileIfNeeded(target, 'main'), { code: 'permission_denied' });
-  await assert.rejects(openLaneSession({ projectDir: fixture.projectDir, sessionId: 'session-atomic' }), { code: 'permission_denied' });
-  assert.deepEqual(await readFile(target), original);
-  assert.deepEqual(await readFile(alias), original);
-  assert.deepEqual((await readdir(directory)).sort(), before);
-  await unlink(alias);
   const upgraded = await upgradeV4SessionFileIfNeeded(target, 'main');
   assert.equal(upgraded, true);
   if (process.platform !== 'win32') assert.equal(await mode(target), LANE_FILE_MODE);
@@ -83,55 +74,42 @@ test('atomic same-directory upgrade replaces a v4 session in place (0o600 on POS
   assert.deepEqual((await readdir(directory)).sort(), before, 'no sibling staging files remain');
 });
 
-test('a Windows project with inherited permissions and its copy both resume independently', { skip: process.platform !== 'win32' }, async t => {
-  const fixture = await createLaneFixture(t, ['Seed', 'Original', 'Copy'].map(text => ({ type: 'text' as const, text })));
-  const source = fixture.projectDir;
-  const copy = join(source, 'copied-project');
-  await prepareMainDirectory(source);
-  const ask = async (projectDir: string, text: string) => {
-    const lane = await fixture.openLane({ ...fixture.options, projectDir });
-    try { await lane.execute({ kind: 'prompt', text }); } finally { await lane.close(); }
-    return readFile((await theSessionFile(projectDir)).file, 'utf8');
-  };
-  const seed = await ask(source, 'Name a seed');
-  assert.ok(seed.includes('Seed'));
-  await cp(join(source, '.nomi'), join(copy, '.nomi'), { recursive: true });
-  const original = await ask(source, 'First branch');
-  const other = await ask(copy, 'Second branch');
-  assert.ok(original.startsWith(seed) && original.includes('Original'));
-  assert.ok(other.startsWith(seed) && other.includes('Copy') && !other.includes('First branch'));
-  assert.equal(await readFile((await theSessionFile(source)).file, 'utf8'), original);
-  assert.equal(fixture.http.requests.length, 3);
-});
-
-test('a byte-identical replacement cannot receive the open Windows conversation', { skip: process.platform !== 'win32' }, async t => {
-  const session = await openTempLaneSession(t);
-  const file = session.metadata.path;
-  const saved = await readFile(file);
-  await rename(file, file + '.original');
-  await writeFile(file, saved, { flag: 'wx' });
-  await assert.rejects(session.appendCustomEntry('unexpected', {}), { code: 'permission_denied' });
-  assert.deepEqual(await readFile(file), saved);
-  assert.deepEqual(await readFile(file + '.original'), saved);
-});
-
-test('a second link after open stops appends, branch changes and usage before Pi writes', async t => {
-  const session = await openTempLaneSession(t);
-  await session.appendCustomEntry('original', {});
-  const file = session.metadata.path;
-  const before = await readFile(file);
-  const tip = session.getTipId();
-  await link(file, file + '.alias');
-  const denied = { code: 'permission_denied' };
-  await assert.rejects(session.appendCustomEntry('synthetic', {}), denied);
-  await assert.rejects(session.branchTo(null), denied);
-  await assert.rejects(session.appendUsage('summary', { provider: 'fixture', id: 'offline' }, {
-    input: 1, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 1,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-  }), denied);
-  assert.equal(session.getTipId(), tip);
-  assert.deepEqual(await readFile(file), before);
-});
+// Run the volume case with the test process's temporary directory on real exFAT.
+// The fixture uses that directory unchanged. Only HTTP responses are scripted.
+for (const project of ['test volume (including exFAT)', 'linked project directory', 'copied project'] as const) {
+  test('close, reopen and continue on the same session: ' + project, async t => {
+    const fixture = await createLaneFixture(t, ['Seed reply', 'Second reply'].map(text => ({ type: 'text' as const, text })));
+    const root = join(fixture.projectDir, 'source');
+    await mkdir(root);
+    let working = root;
+    if (project === 'linked project directory') {
+      working = join(fixture.projectDir, 'link');
+      await symlink(root, working, process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    const ask = async (text: string) => {
+      const lane = await fixture.openLane({ ...fixture.options, projectDir: working });
+      try {
+        await lane.execute({ kind: 'prompt', text });
+        return lane.sessionId;
+      } finally {
+        await lane.close();
+      }
+    };
+    const id = await ask('Start a story');
+    const original = (await theSessionFile(root)).file;
+    const seed = await readFile(original, 'utf8');
+    assert.ok(seed.includes('Seed reply'));
+    if (project === 'copied project') {
+      working = join(fixture.projectDir, 'copy');
+      await cp(root, working, { recursive: true });
+    }
+    assert.equal(await ask('Continue the story'), id);
+    const updated = await readFile((await theSessionFile(working)).file, 'utf8');
+    assert.ok(updated.startsWith(seed) && updated.slice(seed.length).includes('Second reply'));
+    assert.equal(await readFile(original, 'utf8'), project === 'copied project' ? seed : updated);
+    assert.equal(fixture.http.requests.length, 2);
+  });
+}
 
 test('every atomic publish stages its temp file as a sibling — no staging file remains after close', async (t) => {
   const fixture = await createLaneFixture(t, [...ONE_TURN]);

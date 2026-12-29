@@ -10,7 +10,7 @@ import { isClosedTrajectoryToolFailureCode, laneToolFailureOf } from '../shared/
 import { laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault.js';
 import { parseVendorErrorFromMessage } from '../shared/generationFailureWire.js';
 import type { NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
-import { ensureLaneSessionsRoot, readPrivateLaneFile, replacePrivateLaneFile, verifyLaneSource } from './laneFileSystem.mjs';
+import { ensureLaneSessionsRoot, readPrivateLaneFile, replacePrivateLaneFile } from './laneFileSystem.mjs';
 
 import type { LaneRunTiming, LaneTurnTiming } from './lanePhaseTiming.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
@@ -285,14 +285,14 @@ export function laneTraceDirectory(metadata: Pick<LaneSessionMetadata, 'id' | 'p
 
 async function writeTraceFiles(directory: string, files: Array<[string, string]>): Promise<void> {
   await ensureLaneSessionsRoot(directory);
-  // Check both views before replacing either. An unchanged target must still be a single regular file.
+  // Read both views first. Leave byte-identical traces untouched.
   const plans = await Promise.all(files.map(async ([name, content]) => {
     const path = join(directory, name);
     const prior = await readPrivateLaneFile(path);
     return { path, prior, content };
   }));
   for (const { path, prior, content } of plans) {
-    if (content !== prior?.data) await replacePrivateLaneFile(path, content, prior?.identity);
+    if (content !== prior) await replacePrivateLaneFile(path, content);
   }
 }
 
@@ -304,7 +304,6 @@ export async function writeLaneTrace(session: LaneSession, secrets: readonly str
   const entries = session.entries();
   const turns = traceSafeValue(deriveLaneTrace(applyTraceRedactions(entries), session.metadata.id, settled), secrets) as LaneTraceTurn[];
   const directory = laneTraceDirectory(session.metadata);
-  await verifyLaneSource(session.metadata.path);
   await writeTraceFiles(directory, [
     ['trace.jsonl', turns.map((turn) => JSON.stringify(turn)).join('\n') + (turns.length ? '\n' : '')],
     ['trace.md', laneTraceMarkdown(turns, session.metadata.id)],
