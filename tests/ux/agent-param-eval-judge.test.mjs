@@ -467,6 +467,7 @@ describe('模型依赖分组', () => {
     expect(runWith('A man is still walking through the pouring rain under neon lights.').passed).toBe(true)
     expect(runWith('A man walks through the rain past a stationary bystander sitting on a bench.').passed).toBe(true)
     expect(runWith('A man walks through the rain while bystanders stand still under an awning.').passed).toBe(true)
+    expect(runWith('A man walks through the rain while bystanders aren\'t walking.').passed).toBe(true)
     expect(runWith('A stationary camera frames a man walking through the rain past a stationary bus.').passed).toBe(true)
     expect(runWith('霓虹雨夜里，一名男子撑伞在湿润的街道上缓步漫步，水面倒映灯光。').passed).toBe(true)
     expect(runWith('A lone man walks slowly through a neon-lit rain-soaked alley at dusk.').passed).toBe(true)
