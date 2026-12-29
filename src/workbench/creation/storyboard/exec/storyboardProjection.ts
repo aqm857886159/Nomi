@@ -122,7 +122,11 @@ export function projectShotNode(
  * 不各自解析模式——两条路上同一镜的提示词和参考图因此逐字节相同（shotOutbound.parity.test.ts）。
  */
 export function projectShotOntoNodeByPlanMode(plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode): Partial<GenerationCanvasNode> {
-  const entries = buildModelEntryIndex(buildAgentModelEntries(shot.modelKey ? [{ value: shot.modelKey, label: shot.modelKey, vendor: shot.modelVendor, kind: shot.shotKind ?? 'video' }] : []))
+  // 参考图就绪可能切换模式。这里没有实时目录，别用模型号覆盖同款节点上已经报过价的显示名。
+  const entries = buildModelEntryIndex(buildAgentModelEntries(shot.modelKey ? [{
+    value: shot.modelKey, label: storedModelName([node], shot.modelVendor, shot.modelKey) ?? shot.modelKey,
+    vendor: shot.modelVendor, kind: shot.shotKind ?? 'video',
+  }] : []))
   const profile = resolveModelArchetype({ modelKey: shot.modelKey ?? '', vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
   const mode = profile?.modes.find(candidate => candidate.id === (shot.modeId ?? profile.defaultModeId)) ?? null
   return projectShotNode(plan, shot, node, 'shot', entries, mode)

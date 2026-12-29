@@ -57,6 +57,7 @@ const CARD_FACTS = `(() => {
   const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height } }
   const body = card.querySelector('.nowheel.overflow-y-auto')
   const footer = card.querySelector('[data-board="retired.fail-footer-overflow"]')
+  const primary = footer?.querySelector('[data-decision-group] > :last-child button')
   const quote = card.querySelector('[data-provider-quote]')
   const text = quote ? quote.querySelector(':scope > p') : null
   const toggle = quote ? quote.querySelector(':scope > button') : null
@@ -72,7 +73,7 @@ const CARD_FACTS = `(() => {
     aria: card.getAttribute('aria-label') || '',
     cardText: card.innerText,
     bodyText: body ? body.innerText : '',
-    primary: footer && footer.querySelector('button') ? (footer.querySelector('button').getAttribute('aria-label') || footer.querySelector('button').textContent.trim()) : '',
+    primary: primary ? (primary.getAttribute('aria-label') || primary.textContent.trim()) : '',
     quoteText: text ? text.textContent : null,
     clamped: text ? text.classList.contains('line-clamp-2') : null,
     textScroll: text ? { top: text.scrollTop, height: text.scrollHeight, client: text.clientHeight } : null,

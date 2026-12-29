@@ -251,11 +251,10 @@ try {
       await getWin().waitForTimeout(1200)
       // 首次花费确认闸。这里点确认**不会真花钱**：请求在 findExecutableModel 就抛了（类型对不上），
       // 连 HTTP 都发不出去——这正是我们要看的那条错误路径。
-      // 花费闸的确认钮没有 data 钩子，只能按文案取；顶栏那个同名「生成」是页面 tab、排在 DOM 前面，
-      // 所以取 last()（first() 会点回顶栏，什么都不会发生——栽过）。
-      const confirmGen = getWin().getByRole('button', { name: '生成', exact: true }).last()
-      if (await confirmGen.count()) {
-        await confirmGen.click()
+      // 错配可在确认前就被拦下。只认花费弹窗内的确认动作，不能误点顶栏同名页签。
+      const dialog = getWin().locator('[data-spend-confirm-dialog]')
+      if (await dialog.isVisible()) {
+        await clickOrFail(dialog.locator('[data-spend-confirm-action="confirm"]'), '确认本次隔离的模型类型诊断')
         await getWin().waitForTimeout(1000)
       }
       await getWin().waitForTimeout(3500)

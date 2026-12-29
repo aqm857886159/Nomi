@@ -1,7 +1,7 @@
 import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
 import { CANVAS_MIN_ZOOM, unionCanvasFitBounds, type CanvasFitRect } from '../model/canvasFitBounds'
 import { composerCanvasPlacement, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
-import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
+import { NODE_COMPOSER_GAP, resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 import { isRegionEditOpen } from '../regionEdit/regionEditSession'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { CANVAS_FOCUS_MAX_ZOOM, CANVAS_FOCUS_PADDING, resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
@@ -46,14 +46,21 @@ export function composerMounted(host: HTMLElement, id: string): boolean {
   return Boolean(composerHostIn(host.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)))
 }
 
-export function selectedEditor(host: HTMLElement, node: GenerationCanvasNode | undefined, zoom: number): Editor | null {
+export function selectedEditor(host: HTMLElement, node: GenerationCanvasNode | undefined, zoom: number, purpose: 'selection' | 'arrival' = 'selection'): Editor | null {
   if (!node) return null
   // 素材卡平时没有生成框；「改一块」开着时它下面挂的是同一个位置、同样宽的写字框。
-  const footprint = composerInitialFootprint(node.kind) ?? (isRegionEditOpen(node.id) ? composerInitialFootprint('image') : null)
-  if (!footprint) return null
+  const initial = composerInitialFootprint(node.kind) ?? (isRegionEditOpen(node.id) ? composerInitialFootprint('image') : null)
+  // 拆解栏只供边缘提示量取。普通选中、打开项目和手动适应仍沿用原边界。
+  const table = purpose === 'arrival' && node.kind === 'shot_table'
+  if (!initial && !table) return null
   const size = resolveNodeVisualSize(node)
   const card = host.querySelector(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`)
-  const measured = composerHostIn(card)?.getBoundingClientRect()
+  const panel = composerHostIn(card)
+  const measured = panel?.getBoundingClientRect()
+  const footprint = initial ?? (panel?.getAttribute('data-shot-table-composer') === 'deconstruct' && measured?.height
+    ? { height: measured.height, gap: NODE_COMPOSER_GAP }
+    : null)
+  if (!footprint) return null
   const toolbar = card?.querySelector<HTMLElement>('[data-node-floating-toolbar]')
   const label = card?.querySelector<HTMLElement>('[data-node-label-row]')
   const placement = composerCanvasPlacement(size, zoom, node.kind === 'text' ? 'match-node' : 'standard')

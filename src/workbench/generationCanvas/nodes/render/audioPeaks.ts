@@ -4,6 +4,7 @@
 import { visibleMediaQueue } from '../../../../media/useFilmstrip'
 import useSWRImmutable from 'swr/immutable'
 import { parseNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
+import { isRemoteHttpUrl } from '../../runner/resultAssetLocalization'
 
 export const PEAK_FLOOR = 0.12
 
@@ -92,7 +93,8 @@ export async function decodeAudioPeaksFromUrl(url: string, barCount: number, sec
 /** 一段声音的峰值；还没解完是 undefined，读不出来是 null。 */
 export function useAudioPeaks(audioUrl: string, barCount: number, seconds?: number): number[] | null | undefined {
   return useSWRImmutable(
-    audioUrl ? (['audio-peaks', audioUrl, barCount] as const) : null,
+    // 网页素材由主进程存一次。时间轴和画布收到本机地址再解波形，不为画线另下整份。
+    audioUrl && !isRemoteHttpUrl(audioUrl) ? (['audio-peaks', audioUrl, barCount] as const) : null,
     ([, url, count]) => decodeAudioPeaksFromUrl(url, count, seconds),
   ).data
 }

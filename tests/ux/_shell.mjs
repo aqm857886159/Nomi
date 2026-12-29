@@ -26,7 +26,7 @@
 //     加节点条（`.generation-canvas-v2-toolbar`）宽时居中，窄时贴着帮助。流程在末尾的「+」前，「+」里有空间一组。
 //   · 新建项目：右上角「新建项目」，空库、库里有项目都在那儿。「打开文件夹」空库时收在它旁边的小箭头里。
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { findCanvasBlankPoint, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -552,7 +552,7 @@ export async function assertInLibrary(win, label = '应该在项目库') {
 export async function createBlankProject(win, label = 'create blank project') {
   await expect(newProjectEntry(win), `${label}：项目库里没有「新建项目」入口（不在项目库？）`).toBeVisible()
   await clickOrFail(newProjectEntry(win), label)
-  await expect(win.locator(`${STAGE_CENTER} [data-mode]`).first(), `${label}：点完没进项目（顶栏没出现工作区分段）`).toBeVisible()
+  await expectVisible(win.locator(`${STAGE_CENTER} [data-mode][aria-current="page"]`), `${label}：点完没进项目（顶栏没有可见的当前工作区）`)
 }
 
 const CANVAS_NODE = (kind) => `.generation-canvas-v2-node[data-kind="${kind}"]`
