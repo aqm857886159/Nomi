@@ -14,7 +14,7 @@ import {
 import { parsePriceSnapshot, snapshotModelId, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import { isJsonRecord } from '../../jsonUtils'
-import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
+import { renderedOutputCount, type PriceUnknownReason, type VendorPriceQuery, type VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
 import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds, seedAudioSpeaksOneVoice, spokenLineSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
@@ -130,13 +130,10 @@ export function classifyPriceKey(wireModel: string, key: string, snapshot?: Vend
   if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key)) return 'query'
   // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：dynamic_range 仅 happywan-prime 支持。
   if (wireModel === 'happywan-prime' && key === 'dynamic_range') return 'query'
-  if (PRICE_IGNORED_KEYS.has(key)
-      || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
-      || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
+  if (wireModel === 'agnes-video-2.5' && ['seconds', 'first_frame', 'last_frame', 'videos'].includes(key)) return 'query' // Agnes Videos wire aliases
+  if (PRICE_IGNORED_KEYS.has(key) || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key) || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
   const row = snapshot?.models[snapshotModelId(snapshot, wireModel)]
-  if (row?.billing === 'per-unit' && (key in (row.flagSurcharges ?? {}) || row.unquotableFlags?.includes(key))) {
-    return 'query'
-  }
+  if (row?.billing === 'per-unit' && (key in (row.flagSurcharges ?? {}) || row.unquotableFlags?.includes(key))) return 'query'
   return key in PRICE_UNQUOTABLE_KEYS ? 'unquotable' : 'unclassified'
 }
 
@@ -356,7 +353,7 @@ function compileSelectionOnce(selection: PriceSelection): CompiledPriceSelection
 export function catalogPriceSelection(selection: PriceSelection) {
   const compiled = compileSelectionOnce(selection)
   const count = compiled.ok && selection.kind === 'image' && isJsonRecord(compiled.body)
-    ? priceOutputCount(compiled.body) : 1
+    ? renderedOutputCount(compiled.body) : 1
   return { partial: !compiled.ok, count }
 }
 
@@ -432,26 +429,6 @@ export function renderFinalPriceRequest(
   return renderSelectionForSnapshot(selection, resolvedSnapshot)
 }
 
-/** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
-function priceOutputCount(body: Record<string, unknown>): number {
-  const raw = body.n !== undefined
-    ? body.n
-    : body.num_images !== undefined
-      ? body.num_images
-      : body.outputCount !== undefined
-        ? body.outputCount
-        : body.count
-  if (raw === undefined) {
-    // 批量放大（upscale）省略 n 时，每张输入图对应一张输出图（1–14 张）。
-    if ((body.task === 'upscale' || body.generation_type === 'upscale')
-        && Array.isArray(body.image_urls) && body.image_urls.length >= 1) {
-      return body.image_urls.length
-    }
-    return 1
-  }
-  return typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN
-}
-
 /** 未渲染的参数只可用于有明确粗估档的行，不能据此生成正式报价。 */
 type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' | 'kind' | 'body'>
 
@@ -501,8 +478,10 @@ export function priceQueryFromFinalRequest(
   const images = body.images
   if (images !== undefined && !Array.isArray(images)) return { reason: 'not-listed' }
   // apimartVideos 的共用模板按模式择一发送帧、角色图或 image_urls。最终报文若有多组，按实发张数累加。
+  const agnesVideo25 = modelId === 'agnes-video-2.5'
+  const frames = agnesVideo25 ? [body.first_frame, body.last_frame] : [body.first_frame_image, body.last_frame_image]
   let frameCount = 0
-  for (const frame of [body.first_frame_image, body.last_frame_image]) {
+  for (const frame of frames) {
     if (frame == null || frame === '') continue
     if (typeof frame !== 'string') return { reason: 'not-listed' }
     frameCount += 1
@@ -542,7 +521,7 @@ export function priceQueryFromFinalRequest(
 
   const layerMax = layerSplitMaxImages(body)
   if (layerMax === null) return { reason: 'not-listed' }
-  const count = priceOutputCount(body)
+  const count = renderedOutputCount(body)
   if (!Number.isSafeInteger(count) || count < 1) return { reason: 'auto-param' }
   // 不发时长 → 档案的固定出片时长（再无则用快照默认时长）；发了负数 → 看是不是档案声明的「自动」档（-1 = 模型自选），是就按最长秒数给上限。
   const archetype = rendered && kind === 'video' && (body.duration == null || (typeof body.duration === 'number' && body.duration < 0))
@@ -551,16 +530,19 @@ export function priceQueryFromFinalRequest(
   const channelFacts = archetype && rendered && body.duration == null ? projectChannelFacts(archetype, rendered.builtinVendor) : null
   const autoCeiling = archetype && body.duration != null ? autoTierCeiling(archetype.modes, 'duration', body.duration) : undefined
   const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
-  const duration = autoCeiling ?? (body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
+  // Agnes Video uses the OpenAI Videos wire names (seconds and size). Its size is a tier, not a pixel pair.
+  const duration = autoCeiling ?? (agnesVideo25 ? body.seconds : body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
   // 带蒙版改图、报文里不发清晰度的模型（Nano Banana 3）成图和原图一样大，按像素面积落 1K / 2K 档：档位由发起方照原图写在参数里。
   const maskedResolution = hasMediaValue(body.mask_url) ? rendered?.request.extras?.resolution : undefined
   // 视频编辑模式省略 duration 时输出长度取决于源视频，绝不按硬编码 5s 误报。
   if (kind === 'video' && duration === undefined && body.omni_reference_task_type === 'edit') {
     return { reason: 'auto-param' }
   }
-  const resolution = body.resolution === undefined
-    ? maskedResolution ?? (roughOnly ? body.mode : defaults?.defaultResolution)
-    : body.resolution
+  const resolution = agnesVideo25
+    ? body.size
+    : body.resolution === undefined
+      ? maskedResolution ?? (roughOnly ? body.mode : defaults?.defaultResolution)
+      : body.resolution
   // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
   // dynamic_range 仅 happywan-prime 支持，且 hdr 须显式配 body.resolution="4K"（排除 body.mode 兜底）。
   const dynamicRangeError = validateDynamicRangeRequest(modelId, body)
@@ -591,8 +573,8 @@ export function priceQueryFromFinalRequest(
       ...(dynamicRange ? { dynamicRange } : {}),
       ...(assumedOptions || snapshotOnlyUnit || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
-      hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
-      hasVideoReference: contentVideo || [...PRICE_VIDEO_INPUT_KEYS].some(key => hasMediaValue(body[key])),
+      hasVideoInput: contentMedia || (agnesVideo25 && hasMediaValue(body.videos)) || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
+      hasVideoReference: contentVideo || (agnesVideo25 && hasMediaValue(body.videos)) || [...PRICE_VIDEO_INPUT_KEYS].some(key => hasMediaValue(body[key])),
       ...(Object.keys(flags).length > 0 ? { flags } : {}),
       ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}),
     },

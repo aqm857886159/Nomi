@@ -22,6 +22,7 @@ import {
   catalogControlInitialValue,
   controlInitialValue,
   controlValueToString,
+  dropdownFallbackChange,
   isAutoTierValue,
   isParameterControl,
   optionLabel,
@@ -531,7 +532,12 @@ export function ParameterPanelGroup({
   onParameterControlChange,
   notice,
 }: ParameterControlWiring & { control: DynamicModelControl; notice?: ParameterNotice }): JSX.Element {
+  const { t } = useTranslation()
   const label = translateModelDisplayText(control.label)
+  const fallback = isParameterControl(control) ? dropdownFallbackChange(control, meta) : undefined
+  const effectiveNotice: ParameterNotice | undefined = fallback
+    ? { text: t('generationCommon.parameters.dropdownFallback', { from: String(fallback.from), to: String(fallback.to) }) }
+    : notice
   // boolean → Switch 行（label 左、开关右，2026-07-17 用户拍板）；组标题即行标题，不再另起。说明小字在标题下面。
   if (isParameterControl(control) && control.type === 'boolean') {
     const on = (controlInitialValue(control, meta) || 'false') === 'true'
@@ -539,7 +545,7 @@ export function ParameterPanelGroup({
       <div className="flex items-center justify-between gap-2" style={{ minHeight: 26 }}>
         <div className="flex min-w-0 flex-col gap-1">
           <div className="text-micro font-semibold leading-none text-nomi-ink-40">{label}</div>
-          <ParameterGroupNotes control={control} notice={notice} />
+          <ParameterGroupNotes control={control} notice={effectiveNotice} />
         </div>
         <DesignSwitch
           size="sm"
@@ -560,7 +566,7 @@ export function ParameterPanelGroup({
         onCatalogControlChange={onCatalogControlChange}
         onParameterControlChange={onParameterControlChange}
       />
-      <ParameterGroupNotes control={control} notice={notice} />
+      <ParameterGroupNotes control={control} notice={effectiveNotice} />
     </div>
   )
 }

@@ -5,12 +5,10 @@
 //
 // 顺序有意义：`labStates.mjs` 按本屏目录里 `NN-*.tsx` 的文件名排序解析，汇总口按同样顺序拼接，
 // 走查再拿活页面的 `window.__designLabStates` 与解析结果逐项比对——三者对不上当场红。
-import React, { type JSX } from 'react'
+import type { JSX } from 'react'
 import type { LaneSnapshot } from '../../../../../electron/shared/agentLane/laneProjection'
-import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { V4Intervention, V4Queue } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
 import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
-import { TooltipProvider } from '../../../../design'
 import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockStatus'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from '../../../../workbench/ai/v4/AgentPanelV4Message'
 import { VENDOR_ERROR_IPC_MARKER } from '../../../../../electron/shared/vendorFailure'
@@ -245,21 +243,6 @@ function QueueCell({ pick }: { pick: keyof ReturnType<typeof useV4Fixtures>['que
     <Piece>
       <V4Queue rows={fx.queues[pick]} labels={labels.queue} />
     </Piece>
-  )
-}
-
-/**
- * 角标的两个邻居（浏览器 / 设置）。取景框的视口是 1440，落在现役 `max-[1600px]` 断点里，
- * 所以它们在真机上就是 30px 图标方块——照抄那一档，才比得出「角标和它们等高」这件事。
- */
-function NeighborGhostButton({ icon }: { icon: React.ReactNode }): JSX.Element {
-  return (
-    <span
-      className="grid size-[30px] place-items-center rounded-[var(--nomi-radius-sm)] border border-transparent text-[var(--nomi-ink-80)]"
-      aria-hidden="true"
-    >
-      {icon}
-    </span>
   )
 }
 

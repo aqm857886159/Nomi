@@ -150,7 +150,6 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'src/workbench/generationCanvas/nodes/director/panels/viewport/PipViewport.test.ts',
       'src/workbench/creation/storyboard/StoryboardShotTable.windowing.test.ts',
       'src/workbench/timeline/timelineGesture.structure.test.ts',
-      'scripts/packaging/onboarding-demo.test.ts',
       'scripts/agent-runtime-wiring.test.mjs',
       'scripts/marketing/serving-contract.test.mjs',
       'scripts/marketing/docs-site.node-test.mjs',

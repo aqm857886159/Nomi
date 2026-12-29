@@ -70,6 +70,15 @@
               "pattern": "[\\s\\S]",
               "type": "string"
             },
+            "kind": {
+              "description": "Card kind",
+              "enum": [
+                "character",
+                "scene",
+                "prop"
+              ],
+              "type": "string"
+            },
             "media": {
               "description": "image or video",
               "enum": [

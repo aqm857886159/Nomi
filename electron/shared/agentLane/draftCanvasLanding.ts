@@ -16,7 +16,7 @@ export const DRAFT_PROMPT_OMISSIONS = Symbol('draftPromptOmissions');
 export const WRITTEN_DRAFT_FIELDS = Symbol('writtenDraftFields');
 export const WRITTEN_SHOT_IDS = Symbol("writtenShotIds");
 /** `opened`：写完那一刻，他左边开着的就是这一份（渲染层照实报，不是「该打开了」）。 */
-export type DocumentRowReceipt = { notice?: string; [SAVED_STORYBOARD_ROWS]?: SavedStoryboardRows; opened?: boolean; editEffects?: readonly GenerationEditEffect[] };
+export type DocumentRowReceipt = { notice?: string; changeId?: string; [SAVED_STORYBOARD_ROWS]?: SavedStoryboardRows; opened?: boolean; editEffects?: readonly GenerationEditEffect[] };
 
 export type CheckedCanvasEdit = {
   shotId: string; nodeId: string; prior?: number; fields: Record<string, string | null>;
@@ -140,6 +140,17 @@ function documentReceiptOf(record: Record<string, unknown>): DocumentRowReceipt 
   return [record, record.storyboardExtended, record.storyboardSaved].find(
     (entry): entry is DocumentRowReceipt => isRecord(entry) && SAVED_STORYBOARD_ROWS in entry,
   );
+}
+
+/** 分镜方案写回执带的撤销编号（单份方案变动才发，多份混改不发以免只撤一半）。 */
+export function draftChangeIdOf(result: unknown): string | undefined {
+  if (!isRecord(result)) return undefined;
+  if (Array.isArray(result.revised)) {
+    const ids = result.revised.map(draftChangeIdOf).filter((id): id is string => Boolean(id));
+    return ids.length === 1 ? ids[0] : undefined;
+  }
+  const record = isRecord(result.drafted) ? result.drafted : result;
+  return documentReceiptOf(record)?.changeId;
 }
 
 function asDraftCandidate(value: unknown): DraftCandidateLike | undefined {

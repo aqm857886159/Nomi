@@ -165,6 +165,8 @@ type TimelineEditSessionInput = {
   fromPress?: boolean
   /** 挪多少像素以内还算点击。 */
   clickSlop?: number
+  /** 松了手，已经落成一步撤销之后。 */
+  onRelease?: () => void
   onCancel?: () => void
   onEnd?: () => void
 }
@@ -175,7 +177,7 @@ type TimelineEditSessionInput = {
  */
 export function useTimelineEditSession(): (input: TimelineEditSessionInput) => void {
   const startSession = usePointerSession()
-  return React.useCallback(({ event, onMove, fromPress = false, clickSlop = 0, onCancel, onEnd }) => {
+  return React.useCallback(({ event, onMove, fromPress = false, clickSlop = 0, onRelease, onCancel, onEnd }) => {
     const store = useWorkbenchStore.getState
     const { clientX: startX, clientY: startY } = event
     let token: symbol | undefined
@@ -188,7 +190,10 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
         token ??= store().captureTimelineUndo()
         onMove?.(move, travelled)
       },
-      onCommit: () => { if (token) store().commitTimelineGesture(token) },
+      onCommit: () => {
+        if (token) store().commitTimelineGesture(token)
+        onRelease?.()
+      },
       onCancel: () => {
         if (token) store().cancelTimelineGesture(token)
         onCancel?.()

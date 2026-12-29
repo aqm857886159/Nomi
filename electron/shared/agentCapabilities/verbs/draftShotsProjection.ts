@@ -1,7 +1,7 @@
 /** Translate model vocabulary only. Selection, admission and spending stay in the generation owner. */
 import type { z } from "zod";
 
-import { generationPlanInputSchema, type ShotRevision, type StoryboardAuthorFields } from "../generationPlanSchemas";
+import { generationPlanInputSchema, type ShotArrangement, type ShotRevision, type StoryboardAuthorFields } from "../generationPlanSchemas";
 import { resolveModelForTask, resolvedModelNameOf, type ModelHandleRow, type ModelIdentity, type ResolvedModelName } from "../modelHandle";
 import { resolveShotTaskKind } from "../../generationShotKind";
 import { modelKindForTaskKind } from "../../capabilityModeManifest";
@@ -15,7 +15,7 @@ import { GENERATION_INPUT_INVALID_CODE } from "../admissionRejectionHints";
 import { planModelChoiceOf } from "../../storyboard/storyboardPlan";
 import type { InAppWord } from "../../storyboard/shotFields";
 import type { ShotWrite } from "../isShotWrite";
-import { addAnchorsSchema, addShotsSchema, updateShotsSchema } from "./writeVerbs";
+import { addAnchorsSchema, addShotsSchema, arrangeShotsSchema, updateShotsSchema } from "./writeVerbs";
 
 export type { ResolvedModelName };
 export type DraftShotModelDefaults = Readonly<Partial<Record<GenerationDefaultTaskKind, ModelIdentity>>>;
@@ -24,9 +24,9 @@ type Plan = z.infer<typeof generationPlanInputSchema>;
 type PlanShot = NonNullable<Extract<Plan, { operation: "create" }>["shots"]>[number];
 type Update = z.infer<typeof updateShotsSchema>["items"][number];
 type Add = z.infer<typeof addShotsSchema>;
-type AddWord = Exclude<keyof Add, "shots" | "operationId"> | keyof Add["shots"][number];
+type AddWord = Exclude<keyof Add, "shots" | "operationId" | "beforeShotId"> | keyof Add["shots"][number];
 // `SHOT_FIELDS` 说软件里的助手能用这个词写一镜 → 它写镜头和改镜头的两个工具都得有这个词；反过来，工具里有的词下面 `project` 都得接住。
-void ((word: InAppWord): AddWord & Exclude<keyof Update, "shotId"> => word);
+void ((word: InAppWord): AddWord & Exclude<keyof Update, "shotId" | "kind"> => word);
 type LaneModelRow = ModelHandleRow & Readonly<{ kind?: string }>;
 type Input = Omit<Update, "shotId"> & Partial<Record<AddWord, unknown>> & { kind?: StoryboardAuthorFields["kind"] };
 const LIST_MODELS_NEXT = "Copy a full name exactly as list_models or the model index prints it.";
@@ -119,23 +119,38 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       ...(Object.keys(storyboard).length && { storyboard }), ...(Object.keys(parameters).length && { parameters }),
     };
   };
-  let params: Plan | ShotRevision;
-  if (tool === "update_shots") {
+  let params: Plan | ShotRevision | ShotArrangement;
+  if (tool === "arrange_shots") {
+    const { operationId, remove, move, duplicate, title } = arrangeShotsSchema.parse(args);
+    params = {
+      operation: "patch",
+      ...(operationId && { operationId }),
+      arrange: {
+        ...(remove?.length && { remove }),
+        ...(move && { move }),
+        ...(duplicate && { duplicate }),
+        ...(title && { title }),
+      },
+    };
+  } else if (tool === "update_shots") {
     const { operationId, items } = updateShotsSchema.parse(args);
     params = { operation: "patch", ...(operationId && { operationId }),
       items: items.map(({ shotId, ...fields }, i) => ({ shotId, patch: project(fields, i) })) };
   } else {
     const { operationId, ...input } = tool === "add_shots" ? addShotsSchema.parse(args) : addAnchorsSchema.parse(args);
     let shots: PlanShot[];
+    let beforeShotId: string | undefined;
     if ("shots" in input) {
-      const { shots: batch, ...settings } = input;
+      const { shots: batch, beforeShotId: before, ...settings } = input;
+      beforeShotId = before;
       shots = batch.map((row, i) => ({ ...project({ ...settings, ...row }, i), role: "shot" }));
     } else {
       const { anchors, ...settings } = input;
       shots = anchors.map((card, i) => ({ ...project({ ...settings, media: "image", ...card }, i), role: "anchor" }));
     }
-    params = operationId && operationId !== "new" ? { operation: "extend", operationId, shots }
-      : { operation: "create", shots, cardHidden: true, ...(operationId && { newPlan: true }) };
+    params = operationId && operationId !== "new"
+      ? { operation: "extend", operationId, shots, ...(beforeShotId && { beforeShotId }) }
+      : { operation: "create", shots, cardHidden: true, ...(operationId && { newPlan: true }), ...(beforeShotId && { beforeShotId }) };
   }
   if (issues.length) throw modelNameRejected(tool, issues, unknown);
   return { params, resolved };

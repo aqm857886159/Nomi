@@ -470,11 +470,63 @@ export function buildHttpRequest(input: {
  * The data-envelope probe is what makes async kie-style APIs poll the RIGHT
  * id instead of a locally-fabricated fallback (which yields "recordInfo is null").
  */
+/**
+ * Read only task-bearing data envelopes. Never search arbitrary response
+/**
+ * Walk nested `data` objects/arrays to detect provider task handles such as
+ * APIMart's `data: [{ task_id }]` or `data: { data: { task_id } }` without
+ * traversing unrelated fields (assets, errors, metadata, request diagnostics).
+ *
+ * A generic item `id` inside an array is ambiguous on successful media
+ * responses, so only the paid-retry evidence reader opts into that conservative
+ * signal.
+ */
+function nestedTaskId(data: unknown, includeGenericId: boolean): string {
+  const pending: unknown[] = [data];
+  const seen = new Set<object>();
+  let genericId = "";
+
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value !== "object" || value === null || seen.has(value)) continue;
+    seen.add(value);
+
+    if (Array.isArray(value)) {
+      for (let index = value.length - 1; index >= 0; index--) {
+        pending.push(value[index]);
+      }
+      continue;
+    }
+
+    if (!isRecord(value)) continue;
+
+    for (const candidate of [value.taskId, value.task_id, value.jobId]) {
+      if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+      if (typeof candidate === "number" && Number.isFinite(candidate)) return String(candidate);
+    }
+
+    if (includeGenericId && !genericId) {
+      const id = value.id;
+      if (typeof id === "string" && id.trim()) genericId = id.trim();
+      else if (typeof id === "number" && Number.isFinite(id)) genericId = String(id);
+    }
+
+    if (Array.isArray(value.data) || isRecord(value.data)) pending.push(value.data);
+  }
+
+  return genericId;
+}
+
+/**
+ * Explicit mappings take precedence over conventional task handles.
+ * Supports nested object data envelopes and array-wrapped task handles.
+ */
 export function extractTaskId(raw: unknown, explicitPath?: string): string {
   if (!isRecord(raw)) return "";
   if (explicitPath) {
     const v = followPath(raw, explicitPath);
-    if (typeof v === "string" || typeof v === "number") return String(v);
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
   }
   const data = isRecord(raw.data) ? raw.data : undefined;
   return pickString(
@@ -486,7 +538,20 @@ export function extractTaskId(raw: unknown, explicitPath?: string): string {
     data?.taskId,
     data?.task_id,
     data?.jobId,
-  );
+  ) || (Array.isArray(raw.data) || isRecord(raw.data) ? nestedTaskId(raw.data, false) : "");
+}
+
+/** Ambiguous nested IDs also make paid resubmission unsafe. */
+export function hasNestedTaskHandle(raw: unknown): boolean {
+  if (!isRecord(raw)) return false;
+  let data: unknown = raw.data;
+  if (typeof data === "string") {
+    const trimmed = data.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try { data = JSON.parse(trimmed); } catch { /* keep string */ }
+    }
+  }
+  return (Array.isArray(data) || isRecord(data)) && Boolean(nestedTaskId(data, true));
 }
 
 /**
