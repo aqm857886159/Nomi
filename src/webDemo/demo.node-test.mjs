@@ -10,7 +10,7 @@ import { estimate } from './pricing.ts'
 import { createReplay } from './replay.ts'
 import { createTour, tour } from './tour.ts'
 
-const { createDefaultTimeline } = tsxRequire('../workbench/timeline/kernel/timelineSavedForm.ts', import.meta.url)
+const { createDefaultTimeline, loadTimeline } = tsxRequire('../workbench/timeline/kernel/timelineSavedForm.ts', import.meta.url)
 const { createSample, quoteNodeId } = tsxRequire('./sample.ts', import.meta.url)
 const prices = { ...CALCULATOR_CATALOG, checked: CALCULATOR_CHECKED }
 const media = {
@@ -69,7 +69,7 @@ test('tour selects all six surfaces, limits guide send to step four and loops ba
 
 for (const locale of ['zh-CN', 'en']) {
   test(locale + ' · three shots, linked references, real note, three framings and nine-second cut', () => {
-    const { plan, nodes, edges, document, timeline, assets, folders } = sample(locale)
+    const { plan, nodes, edges, document, timeline: saved, assets, folders } = sample(locale)
     assert.equal(document.contentJson.content.length, 7)
     assert.equal(plan.anchors.length, 3)
     assert.equal(plan.shots.length, 3)
@@ -93,6 +93,12 @@ for (const locale of ['zh-CN', 'en']) {
     assert.equal(new Set(versions.map(image => image.url)).size, 3)
     assert.ok(nodes.find(node => node.kind === 'text').contentJson.content[0].content[0].text.length)
     for (const kind of ['clip', 'audio']) assert.ok(nodes.some(node => node.kind === kind))
+    // openSample passes this value to setTimeline, which reads a saved project.
+    const { timeline, unread } = loadTimeline(saved)
+    assert.equal(unread?.unrecognized ?? '', '')
+    assert.deepEqual(unread?.malformed ?? [], [])
+    assert.equal(timeline.playheadFrame, 45)
+    assert.equal(timeline.aspectAuthority, 'storyboard')
     assert.deepEqual(timeline.tracks.map(({ id, type }) => ({ id, type })),
       createDefaultTimeline().tracks.map(({ id, type }) => ({ id, type })))
     assert.deepEqual(timeline.aspects, ['16:9'])
@@ -102,7 +108,9 @@ for (const locale of ['zh-CN', 'en']) {
     const clips = main.clips
     assert.deepEqual(clips.map(clip => clip.url), media.stills)
     assert.equal(clips.at(-1).endFrame / timeline.fps, 9)
-    assert.equal(timeline.transitions[0].durationFrames, 12)
+    assert.deepEqual(timeline.transitions, [
+      { fromClipId: clips[0].id, toClipId: clips[1].id, type: 'dissolve', durationFrames: 12 },
+    ])
     for (const clip of clips) {
       assert.equal(clip.label, nodes.find(node => node.id === clip.sourceNodeId).title)
       assert.doesNotMatch(clip.label, /^(镜|Shot)\s*\d/)

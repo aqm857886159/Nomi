@@ -1,8 +1,8 @@
 import type { DesktopAssetDto, DesktopAssetFoldersState } from '../desktop/bridge'
 import type { StoryboardPlan } from '../workbench/generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasEdge, GenerationCanvasNode, TiptapDocJson } from '../workbench/generationCanvas/model/generationCanvasTypes'
-import { createDefaultTimeline } from '../workbench/timeline/kernel/timelineSavedForm'
-import { savedTrackType, trackForClipType, type TimelineState } from '../workbench/timeline/timelineTypes'
+import { editTimeline, withTimelineView } from '../workbench/timeline/kernel/timelineKernel'
+import { createDefaultTimeline, saveTimeline } from '../workbench/timeline/kernel/timelineSavedForm'
 import type { WorkbenchDocument } from '../workbench/workbenchTypes'
 import type { Locale } from './tour'
 
@@ -147,15 +147,18 @@ export function createSample(locale: Locale, media: Media) {
     { id: 'rough-cut', title: words.clip, kind: 'clip', categoryId: 'shots', position: { x: 460, y: 685 } },
     { id: 'ambience', title: words.audio, kind: 'audio', categoryId: 'audio', position: { x: 80, y: 110 } },
   )
-  const empty = createDefaultTimeline()
-  const main = trackForClipType(empty, 'image')
-  if (!main) throw new Error('Missing picture row for demo shots')
-  const timeline: TimelineState = {
-    ...empty, aspects: ['16:9'], aspectAuthority: 'storyboard', fps: 30, playheadFrame: 45, scale: 1,
-    tracks: empty.tracks.map((track) => ({
-      ...track, label: words.tracks[savedTrackType(track)], clips: track === main ? clips : track.clips,
-    })),
-    transitions: [{ fromClipId: clips[0].id, toClipId: clips[1].id, type: 'dissolve', durationFrames: 12 }],
+  const edited = editTimeline(createDefaultTimeline(), [
+    { kind: 'aspect', aspectRatio: '16:9', authority: 'storyboard' },
+    {
+      kind: 'place', whenOccupied: 'refuse', clips: clips.map(clip => ({ clip, startFrame: clip.startFrame })),
+      transitions: [{ fromClipId: clips[0].id, toClipId: clips[1].id, type: 'dissolve', durationFrames: 12 }],
+    },
+  ])
+  if (!edited.ok) throw new Error('Demo timeline refused: ' + edited.diagnostics[0]?.code)
+  const timeline = saveTimeline(withTimelineView(edited.timeline, { playheadFrame: 45 }), null)
+  const labels = new Map(Object.entries(words.tracks))
+  for (const track of timeline.tracks) {
+    if (track.type) track.label = labels.get(track.type) ?? track.label
   }
   const folders: DesktopAssetFoldersState = {
     version: 1, folders: words.folders.map((label, order) => ({ id: 'folder-' + order, label, order })), assignments: {},

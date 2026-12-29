@@ -8,7 +8,6 @@ declare const __DEMO_PRICES__: PublicPrices
 async function start() {
   const parent = window.parent
   const locale = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'zh-CN'
-  document.documentElement.lang = locale
   const report = (event: string, detail?: unknown) => {
     if (parent !== window) parent.postMessage({ type: 'nomi-try', event, detail }, location.origin)
   }
@@ -16,6 +15,8 @@ async function start() {
   if (!canMount(parent.innerWidth, mobile)) return report('poster')
   isolateFrame(window)
   const { mountWebDemo } = await import('./mount')
+  // Loading the workbench initializes i18n with the browser language. Keep the frame in the requested locale.
+  document.documentElement.lang = locale
   const tour = await mountWebDemo(locale, __DEMO_PRICES__, report)
   connectControls(window, tour)
   report('ready')
