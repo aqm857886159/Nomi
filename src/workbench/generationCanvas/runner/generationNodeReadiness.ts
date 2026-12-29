@@ -10,8 +10,8 @@ import { resolveTaskArchetype } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import {
   canAttemptModelForGenerationNode,
-  hasUsableModelForGenerationNode,
   loadGenerationModelOptions,
+  originalModelReleaseBlock,
   peekGenerationNodeModelOptions,
   requiredModeForGenerationNode,
 } from '../adapters/modelOptionsAdapter'
@@ -65,11 +65,17 @@ export function unrunnableNodeErrorMessage(
   if (previewBlock) return i18n.t(directorPreviewSpendBlockMessageKey(previewBlock))
   const executionKind = getGenerationNodeExecutionKind(node.kind)
   if (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d') {
+    if (options.requireUsableModel) {
+      const releaseBlock = originalModelReleaseBlock(node, context)
+      if (releaseBlock === 'retired') {
+        return i18n.t('generationCommon.observability.error.modelRetired.reason')
+      }
+      if (releaseBlock === 'unavailable') {
+        return i18n.t('generationCommon.composer.modelUnavailable')
+      }
+    }
     if (!canAttemptModelForGenerationNode(node, context)) {
       return i18n.t('generationCommon.composer.modelUnavailable')
-    }
-    if (options.requireUsableModel && !hasUsableModelForGenerationNode(node, context)) {
-      return i18n.t('generationCommon.observability.error.modelRetired.reason')
     }
   }
   if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
@@ -120,7 +126,7 @@ export function generationNodePrecheck(
     const executionKind = getGenerationNodeExecutionKind(initialNode.kind)
     const originalModelBlocked = requireUsableModel
       && (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
-      && !hasUsableModelForGenerationNode(initialNode, inputGraph)
+      && originalModelReleaseBlock(initialNode, inputGraph) !== null
     const ownedByProduction = !options.claimAdmittedByHost
       && Boolean(initialNode.id)
       && isNodeGenerationOwnedByProduction(
