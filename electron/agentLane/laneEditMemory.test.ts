@@ -267,6 +267,41 @@ describe('Timeline read visibility', () => {
 })
 
 describe('Precomputed calls versus an actual follow-up response', () => {
+  it('撤销分镜后重新读时间轴，下一轮连续两批字幕全部写入并一步撤销', async () => {
+    const projectDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nomi-lane-memory-'))
+    cleanups.push(() => fs.rm(projectDir, { recursive: true, force: true }))
+    // 长读数才会走上下文去重。撤销分镜后，时间轴与第一次读到的内容逐字相同。
+    creator().updateTimelineTextClip('title', '最后一班列车开往春天。'.repeat(110))
+    const first = texts()
+    const batch = (from: number) => ({ texts: Array.from({ length: 6 }, (_, i) => ({
+      style: 'caption', text: '新增字幕' + (from + i), startFrame: (from + i) * 20, endFrame: (from + i + 1) * 20,
+    })) })
+    const http = await createHttpFixture([
+      { type: 'tool', calls: [{ id: 'before-split', name: 'read_timeline', arguments: {} }] },
+      { type: 'tool', calls: [{ id: 'split', name: 'split_clips', arguments: { splits: [{ clipId: 'clip-a', atFrame: 120 }] } }] },
+      { type: 'text', text: '剪好了。' },
+      { type: 'tool', calls: [{ id: 'after-undo', name: 'read_timeline', arguments: {} }] },
+      { type: 'tool', calls: [{ id: 'batch-one', name: 'add_texts', arguments: batch(0) }] },
+      { type: 'tool', calls: [{ id: 'batch-two', name: 'add_texts', arguments: batch(6) }] },
+      { type: 'text', text: '结束' },
+    ])
+    cleanups.push(http.close)
+    const { tools, toolLifecycle } = await openTimelineLane()
+    const lane = await openLane({ fetch: globalThis.fetch, projectDir, systemPrompt: '剪辑', tools, toolLifecycle,
+      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+      approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' as const }) } })
+    cleanups.push(() => lane.close())
+    await lane.execute({ kind: 'prompt', text: '剪开第一段。' })
+    expect(clips()).toHaveLength(4)
+    creator().undoTimeline()
+    expect(clips()).toEqual(START)
+    await lane.execute({ kind: 'prompt', text: '分两批给它加十二条字幕。' })
+    expect(http.requests).toHaveLength(7)
+    expect(texts().filter(text => text.startsWith('新增字幕'))).toHaveLength(12)
+    creator().undoTimeline()
+    expect(texts()).toEqual(first)
+  })
+
   for (const stale of [true, false]) {
     it(stale ? 'T07 the second stale call in one assistant message has not seen the first refusal'
       : 'T08 two consecutive writes from the same assistant succeed when no creator intervenes', async () => {
