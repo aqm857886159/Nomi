@@ -123,7 +123,7 @@ function DrawerBody({ item, projectId, categoryActions, libraryToolbar }: { item
           : item === 'assets' ? (editing
             ? <AssetLibraryContent projectId={projectId} compact showHeader={false} includeAudio usageContext="timeline" />
             : <AssetLibraryContent projectId={projectId} compact showHeader={false} />)
-            : item === 'flows' ? <WorkflowLibraryContent projectId={projectId} compact showHeader={false} />
+            : item === 'flows' ? <WorkflowLibraryContent projectId={projectId} compact showHeader={false} toolbarHost={libraryToolbar} />
               : item === 'skills' ? <SkillLibraryContent host="drawer" toolbarHost={libraryToolbar} />
                 : <PromptLibraryContent host="drawer" toolbarHost={libraryToolbar} />}
     </React.Suspense>
@@ -336,8 +336,8 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
           <header className="flex h-11 shrink-0 items-center gap-1.5 pl-4 pr-2">
             <h2 className="m-0 min-w-0 flex-1 truncate text-body-sm font-semibold text-nomi-ink">{open ? railText(t, open).label : ''}</h2>
             {headerAction}
-            {/* Skill / 提示词抽屉的导入、新建图标在标题行（拍板图 LibraryDrawers）：库内容自己 portal 进这一格。 */}
-            {open === 'skills' || open === 'prompts' ? <div ref={setLibraryToolbar} className="contents" data-library-toolbar={open} /> : null}
+            {/* 流程 / Skill / 提示词抽屉的导入、新建图标在标题行（拍板图 LibraryDrawers / FlowsDrawer）：库内容自己 portal 进这一格。 */}
+            {open === 'flows' || open === 'skills' || open === 'prompts' ? <div ref={setLibraryToolbar} className="contents" data-library-toolbar={open} /> : null}
           </header>
           {/* 内容区沿用各库原来的面板名当无障碍名（素材库 / 流程库…）：外壳只搬容器，不改内容的身份。 */}
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label={open ? drawerPanelLabel(t, open) : undefined}>

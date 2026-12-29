@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { CanvasWorkflowTemplate } from '../generationCanvas/plugins/canvasWorkflowTemplates'
+import { deriveUserWorkflowPreviewStrip, parseImportedWorkflowJson } from './libraryStarterFlows'
+import { WorkflowLibraryContent } from './WorkflowLibraryContent'
+import { saveWorkflowToLibrary } from './workflowLibrary'
+
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+})
+
+vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
+  useTranslation: () => ({ t: (key: string, args?: { name?: string }) => args?.name ?? key, i18n: { language: 'zh-CN' } }),
+}))
+
+function makeTemplate(id = 'flow-1', name = '冬禾 四镜'): CanvasWorkflowTemplate {
+  return {
+    id,
+    name,
+    schemaVersion: 1,
+    createdAt: 1,
+    updatedAt: 1,
+    nodes: [
+      {
+        sourceId: 'src-1',
+        relativePosition: { x: 0, y: 0 },
+        node: {
+          id: 'src-1',
+          kind: 'asset',
+          categoryId: 'shots',
+          title: 'Product',
+          prompt: '',
+          position: { x: 0, y: 0 },
+          meta: { assetUrl: 'nomi-local://asset/p1/product.png' },
+        },
+      },
+      {
+        sourceId: 'out-1',
+        relativePosition: { x: 300, y: 0 },
+        node: {
+          id: 'out-1',
+          kind: 'image',
+          categoryId: 'shots',
+          title: 'Scene 1',
+          prompt: 'scene 1',
+          position: { x: 300, y: 0 },
+          meta: {},
+          result: { id: 'r1', createdAt: 1, type: 'image', url: 'nomi-local://asset/p1/scene1.png' },
+        },
+      },
+      {
+        sourceId: 'out-2',
+        relativePosition: { x: 300, y: 200 },
+        node: {
+          id: 'out-2',
+          kind: 'image',
+          categoryId: 'shots',
+          title: 'Scene 2',
+          prompt: 'scene 2',
+          position: { x: 300, y: 200 },
+          meta: {},
+          result: { id: 'r2', createdAt: 1, type: 'image', url: 'nomi-local://asset/p1/scene2.png' },
+        },
+      },
+    ],
+    edges: [
+      { id: 'e1', source: 'src-1', target: 'out-1' },
+      { id: 'e2', source: 'src-1', target: 'out-2' },
+    ],
+    groups: [],
+  }
+}
+
+describe('Flows drawer starter flows and user sections', () => {
+  afterEach(() => {
+    localStorage.clear()
+    document.body.innerHTML = ''
+  })
+
+  it('shows three ready-made before-after starter cards without search or headings when Mine is empty in drawer mode', () => {
+    const toolbar = document.createElement('div')
+    const container = document.createElement('div')
+    document.body.append(toolbar, container)
+    const root = createRoot(container)
+    try {
+      act(() => root.render(<WorkflowLibraryContent projectId="p1" compact showHeader={false} toolbarHost={toolbar} />))
+      expect(toolbar.querySelector('[data-workflow-import]')).not.toBeNull()
+      expect(container.querySelector('input[type="search"]')).toBeNull()
+      expect(container.querySelector('[data-workflow-section="mine"]')).toBeNull()
+      const starters = container.querySelectorAll('[data-board="flows-drawer.starter-card"]')
+      expect(starters).toHaveLength(3)
+      for (const card of starters) {
+        expect(card.querySelectorAll('img').length).toBeGreaterThanOrEqual(4)
+      }
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
+  it('shows search, Mine, and Ready-made sections when user workflows exist and supports no-match reset', () => {
+    saveWorkflowToLibrary({ template: makeTemplate('u1', '冬禾 四镜'), sourceProjectName: '冬禾护手霜' })
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      act(() => root.render(<WorkflowLibraryContent projectId="p1" compact showHeader={false} />))
+      const search = container.querySelector<HTMLInputElement>('input[type="search"]')
+      expect(search).not.toBeNull()
+      expect(container.querySelector('[data-workflow-section="mine"] [data-board="flows-drawer.user-card"]')).not.toBeNull()
+      expect(container.querySelectorAll('[data-workflow-section="starters"] [data-board="flows-drawer.starter-card"]')).toHaveLength(3)
+
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'zzznomatch404')
+        search!.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      expect(container.textContent).toContain('libraries.workflow.noMatch')
+      const reset = [...container.querySelectorAll('button')].find((btn) => btn.textContent === 'libraries.layout.resetFilters')
+      expect(reset).toBeDefined()
+      act(() => reset!.click())
+      expect(search!.value).toBe('')
+      expect(container.querySelector('[data-workflow-section="mine"]')).not.toBeNull()
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
+  it('derives input-to-output preview strips from saved workflow templates and validates imported JSON fail-closed', () => {
+    const strip = deriveUserWorkflowPreviewStrip(makeTemplate())
+    expect(strip.inputs.map((t) => t.src)).toEqual(['nomi-local://asset/p1/product.png'])
+    expect(strip.outputs.map((t) => t.src)).toEqual(['nomi-local://asset/p1/scene1.png', 'nomi-local://asset/p1/scene2.png'])
+
+    const ok = parseImportedWorkflowJson(JSON.stringify({ name: '导入测试', template: makeTemplate('imp-1', '导入测试') }))
+    expect(ok.ok).toBe(true)
+    if (ok.ok) expect(ok.name).toBe('导入测试')
+
+    expect(parseImportedWorkflowJson('{bad json')).toEqual({ ok: false })
+    expect(parseImportedWorkflowJson(JSON.stringify({ name: 'missing-template' }))).toEqual({ ok: false })
+  })
+})
