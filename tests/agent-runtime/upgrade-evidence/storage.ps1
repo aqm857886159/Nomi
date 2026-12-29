@@ -10,7 +10,7 @@ $RunOnTestVolume = {
   $env:LOCALAPPDATA = Join-Path $base 'local'
   Set-Location .tmp/current
   $probe = [uri]::new((Join-Path $fixture 'observe-self.mjs')).AbsoluteUri
-  & node --import tsx --import $probe (Join-Path $fixture 'storage.mjs') --exfat $location --current . --head '7abff33225a04d0c1074fe9bb22fb67128bfea5e' 2>&1 | Tee-Object -FilePath $out
+  & node --import tsx --import $probe (Join-Path $fixture 'storage.mjs') --exfat $location --current . --head '0187814ceb89ac71008fa2d74811a2b65147b219' 2>&1 | Tee-Object -FilePath $out
   $code = $LASTEXITCODE
   $lines = Get-Content -LiteralPath $out | Where-Object { $_.StartsWith('{') } | ForEach-Object { ConvertFrom-Json -InputObject $_ }
   $proof = @($lines | Where-Object { $_.kind -eq 'process-elevation' })
