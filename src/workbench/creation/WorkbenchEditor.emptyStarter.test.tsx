@@ -471,6 +471,38 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     return box
   }
 
+  it('writing layout: borrows only visible spacing above a wrapped selection and restores it on collapse', async () => {
+    const editor = await mountEditor()
+    const box = selectionViewport(editor)
+    const scroll = box.querySelector<HTMLElement>('.workbench-editor__scroll')!
+    scroll.getBoundingClientRect = () => new DOMRect(0, 92, 700, 628)
+    scroll.scrollTop = 183
+    act(() => { editor.commands.setContent('<p>A</p><h2>B</h2><p>C</p><p>DEFG</p>') })
+    const original = editor.state.doc
+    const [edge, heading, previous, selected] = editor.view.dom.children
+    edge.getBoundingClientRect = () => new DOMRect(0, 66, 700, 28)
+    heading.getBoundingClientRect = () => new DOMRect(0, 116, 700, 34)
+    previous.getBoundingClientRect = () => new DOMRect(0, 162, 700, 28)
+    selected.getBoundingClientRect = () => new DOMRect(0, 204, 700, 56)
+    vi.mocked(editor.view.coordsAtPos).mockImplementation(pos => new DOMRect(300, pos < 13 ? 208 : 236, 0, 20))
+    const select = () => act(() => { editor.commands.setTextSelection({ from: 11, to: 13 }) })
+    select()
+    const bar = () => box.querySelector<HTMLElement>('.workbench-selection-popover')!
+    expect(bar().style.top).toBe('158px')
+    expect(scroll.style.getPropertyValue('--selection-prev-lift')).toBe('32px')
+    expect(scroll.style.getPropertyValue('--selection-prior-lift')).toBe('20px')
+    act(() => { editor.commands.setTextSelection(11) })
+    expect(scroll.style.getPropertyValue('--selection-prev-lift')).toBe('')
+    expect(scroll.style.getPropertyValue('--selection-prior-lift')).toBe('')
+    // 再上面一段伸进了让位区。保留原排版，不能为了贴近选区挤掉标题。
+    edge.getBoundingClientRect = () => new DOMRect(0, 72, 700, 28)
+    select()
+    expect(bar().dataset.placement).toBe('bottom')
+    expect(scroll.style.getPropertyValue('--selection-prev-lift')).toBe('')
+    expect(editor.state.doc).toBe(original)
+    expect(scroll.scrollTop).toBe(183)
+  })
+
   async function chooseFormat(mark: string) {
     // 链接确认后 Tiptap 在下一帧把焦点还给正文。等这次归焦完成，再像用户一样打开下一个菜单。
     if (mark === 'link') await act(async () => {

@@ -27,6 +27,7 @@ type SelectionPopoverPosition = {
   left: number
   top: number
   placement: 'top' | 'bottom' | 'dock'
+  room?: { previous: number; prior: number }
 }
 
 const POPOVER_OFFSET = 10
@@ -40,13 +41,43 @@ function contentBlock(editor: Editor, pos: number): Element | null {
   return node instanceof Element ? node : null
 }
 
+// translate 不占版面。滚动、浮窗拖动和字体加载后仍要按未让位时的坐标重新计算。
+function naturalBlockRect(block: Element) {
+  const rect = block.getBoundingClientRect()
+  if (!block.closest('[data-selection-room]')) return rect
+  const lift = Number.parseFloat(getComputedStyle(block).getPropertyValue('--writing-block-lift')) || 0
+  return { top: rect.top + lift, bottom: rect.bottom + lift }
+}
+
+// 只借选区前两段已有的段间距，选区本身、文档和滚动位置都不动。
+// 首行不在选区、嵌套块或空间不足，继续走正常避让。
+function roomBeforeSelection(block: Element | null, top: number, height: number, viewportTop: number) {
+  if (!block?.matches('p') || top < viewportTop + 8 || top + height > block.getBoundingClientRect().top) return
+  if (!block.querySelector('.nomi-persistent-selection')) return
+  const prev = block.previousElementSibling
+  if (!prev?.matches('p')) return
+  const rect = naturalBlockRect(prev)
+  const previous = rect.bottom - top
+  if (previous <= 0 || rect.top - previous < viewportTop) return
+  const before = prev.previousElementSibling
+  if (!before) return // 篇首留白是页边距，不是段间距。
+  const priorRect = naturalBlockRect(before)
+  const prior = Math.max(0, priorRect.bottom - (rect.top - previous))
+  if (!prior) return { previous, prior }
+  if (!before.matches('p, h1, h2, h3')) return
+  const edge = before.previousElementSibling
+  if (!edge) return
+  const limit = Math.max(viewportTop, naturalBlockRect(edge).bottom)
+  if (priorRect.top - prior >= limit) return { previous, prior }
+}
+
 // 从选区向一侧试放，遇到挡路的块就越过它。整条已越过正文视口时停止，不量屏外余稿。
 function nearestClearTop(
   block: Element | null, anchor: number, limit: number, height: number, side: 'top' | 'bottom',
 ): number | null {
   if (!block) return null
   const up = side === 'top'
-  const bounds = block.getBoundingClientRect()
+  const bounds = naturalBlockRect(block)
   // 多行选区的端点可能在段落中间，不能把同段的其他行当作空白。
   let edge = up ? anchor - POPOVER_OFFSET : anchor + POPOVER_OFFSET
   if (up && edge > bounds.top) edge = bounds.top - POPOVER_OFFSET
@@ -56,7 +87,7 @@ function nearestClearTop(
     const next: Element | null = up ? cursor.previousElementSibling : cursor.nextElementSibling
     const top = up ? edge - height : edge
     if (!next) return top
-    const rect = next.getBoundingClientRect()
+    const rect = naturalBlockRect(next)
     if (up ? rect.bottom <= top : rect.top >= top + height) return top
     edge = up ? rect.top - POPOVER_OFFSET : rect.bottom + POPOVER_OFFSET
     cursor = next
@@ -117,7 +148,14 @@ function measureSelectionPosition(editor: Editor, root: HTMLElement | null, popo
     const bounds = popover.getBoundingClientRect()
     return coversAction(popover, panel, rootRect.left + left - bounds.left, top - bounds.top) ? null : top
   }
-  const above = clear(nearestClearTop(contentBlock(editor, from), selectionTop, viewport.top + 8, height, 'top'))
+  const firstBlock = contentBlock(editor, from)
+  const idealTop = selectionTop - POPOVER_OFFSET - height
+  const { $from, $to } = editor.state.selection
+  if (popover && $from.depth === 1 && $from.sameParent($to) && clear(idealTop) !== null) {
+    const room = roomBeforeSelection(firstBlock, idealTop, height, viewport.top)
+    if (room) return { left, top: idealTop - rootRect.top, placement: 'top', room }
+  }
+  const above = clear(nearestClearTop(firstBlock, selectionTop, viewport.top + 8, height, 'top'))
   // 释放底行后可用的是编辑器底边。比较浮条靠近选区一侧的距离，同距仍优先上方。
   const below = clear(nearestClearTop(contentBlock(editor, to), selectionBottom, rootRect.bottom - 8, height, 'bottom'))
   if (above !== null && (below === null || selectionTop - above - height <= below - selectionBottom)) {
@@ -268,6 +306,21 @@ export default function SelectionGeneratePopover({
   React.useLayoutEffect(() => {
     updatePosition()
   }, [selectionVersion, updatePosition])
+
+  const previous = position?.room?.previous
+  const prior = position?.room?.prior
+  React.useLayoutEffect(() => {
+    const scroll = rootRef.current?.parentElement?.querySelector<HTMLElement>('.workbench-editor__scroll')
+    if (!scroll || !previous || prior === undefined) return
+    scroll.style.setProperty('--selection-prev-lift', previous + 'px')
+    scroll.style.setProperty('--selection-prior-lift', prior + 'px')
+    scroll.toggleAttribute('data-selection-room', true)
+    return () => {
+      scroll.removeAttribute('data-selection-room')
+      scroll.style.removeProperty('--selection-prev-lift')
+      scroll.style.removeProperty('--selection-prior-lift')
+    }
+  }, [editor, previous, prior])
 
   const placement = position?.placement
   React.useLayoutEffect(() => {
