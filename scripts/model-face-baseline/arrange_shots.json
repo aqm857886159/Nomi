@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Remove shots/cards, move/copy a shot, or rename plan. Deleting, moving, duplicating, or renaming. Add: add_shots; edit/kind: update_shots; canvas: delete_from_canvas. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Remove shots/cards, move/copy a shot, or rename plan. Add: add_shots; edit/kind: update_shots; canvas: delete_from_canvas. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [],

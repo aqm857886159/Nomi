@@ -41,10 +41,19 @@ export function projectCanonicalCanvasDisplayArgs(rawArgs: unknown, canonicalInp
   if ("nodeId" in canonicalInput && typeof record.nodeId === "string") {
     return { ...record, nodeId: canonicalInput.nodeId };
   }
-  if (canonicalInput.operation === "create_director_plan" && canonicalInput.shotNodeId && typeof record.shotNodeId === "string") {
-    return { ...record, shotNodeId: canonicalInput.shotNodeId };
+  if (canonicalInput.operation === "create_director_plan" && canonicalInput.shotNodeId) {
+    const id = canonicalInput.shotNodeId;
+    const hasShotId = typeof record.shotId === "string";
+    const hasShotNodeId = typeof record.shotNodeId === "string";
+    if (hasShotId || hasShotNodeId) {
+      return {
+        ...record,
+        ...(hasShotId ? { shotId: id } : {}),
+        ...(hasShotNodeId ? { shotNodeId: id } : {}),
+      };
+    }
   }
-  if (canonicalInput.operation === "patch_director_plan" && typeof record.directorNodeId === "string") {
+  if ((canonicalInput.operation === "upsert_director_cast" || canonicalInput.operation === "upsert_director_camera") && typeof record.directorNodeId === "string") {
     return { ...record, directorNodeId: canonicalInput.directorNodeId };
   }
   if ("shotClientId" in canonicalInput && canonicalInput.shotClientId && typeof record.shotClientId === "string") {

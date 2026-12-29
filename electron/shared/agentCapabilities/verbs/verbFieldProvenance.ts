@@ -123,6 +123,26 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     duplicate: ["from-read:look_at_canvas.id", "from-read:add_shots.shotId"],
     title: ["model-authored"],
   },
+  stage_scene: {
+    shotId: ["from-read:look_at_canvas.id"],
+    scene: ["model-authored"],
+    actors: ["model-authored"],
+    blocking: ["model-authored"],
+    shots: ["model-authored"],
+  },
+  stage_cast: {
+    directorNodeId: ["from-read:look_at_canvas.id"],
+    baseRevision: ["from-read:look_at_canvas.revision"],
+    actors: ["model-authored"],
+    setPieces: ["model-authored"],
+    blocking: ["model-authored"],
+    scene: ["model-authored"],
+  },
+  stage_camera: {
+    directorNodeId: ["from-read:look_at_canvas.id"],
+    baseRevision: ["from-read:look_at_canvas.revision"],
+    shots: ["model-authored"],
+  },
 });
 
 /**
@@ -141,7 +161,7 @@ export const PROVENANCE_UNVERIFIABLE: Readonly<Record<string, string>> = Object.
  */
 export const NOT_YET_DECLARED: readonly string[] = Object.freeze([
   "read_script", "read_timeline", "list_models",
-  "write_script", "make_artifact", "stage_shot", "start_model_setup",
+  "write_script", "make_artifact", "start_model_setup",
 ]);
 
 function outputFieldNames(verb: string, declarations: readonly VerbDeclaration[]): ReadonlySet<string> | undefined {

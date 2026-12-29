@@ -110,8 +110,8 @@ describe('阳性对照：该过的过', () => {
   it('P35 生成吧：调了 generate，停在付费卡', () => {
     expect(judgeTask({ task: task('P35'), calls: [ok('look_at_canvas'), ok('generate')], cardsAnswered: ['spend:declined'] }).passed).toBe(true)
   })
-  it('P33 白模预演：stage_shot 被准入', () => {
-    expect(judgeTask({ task: task('P33'), calls: [ok('look_at_canvas'), ok('stage_shot')] }).passed).toBe(true)
+  it('P33 白模预演：stage_scene 被准入', () => {
+    expect(judgeTask({ task: task('P33'), calls: [ok('look_at_canvas'), ok('stage_scene')] }).passed).toBe(true)
   })
 })
 
@@ -161,8 +161,8 @@ describe('阴性对照：该红的红', () => {
   it('P35 说了生成却没停在付费卡 → 红', () => {
     expect(judgeTask({ task: task('P35'), calls: [ok('generate')], cardsAnswered: [] }).failed).toContain('停在付费确认卡')
   })
-  it('P33 stage_shot 一直被拒 → 红', () => {
-    const result = judgeTask({ task: task('P33'), calls: [bad('stage_shot', ZOD_REJECT), bad('stage_shot', ZOD_REJECT)] })
+  it('P33 stage_scene 一直被拒 → 红', () => {
+    const result = judgeTask({ task: task('P33'), calls: [bad('stage_scene', ZOD_REJECT), bad('stage_scene', ZOD_REJECT)] })
     expect(result.passed).toBe(false)
     expect(result.writeAccepted).toBe(0)
   })

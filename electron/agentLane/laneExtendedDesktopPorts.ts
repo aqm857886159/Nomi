@@ -126,7 +126,7 @@ export function directorPreviewBlockedDecision(blocks: readonly DirectorPreviewB
     const seconds = (value: number | undefined) => `${Number((value ?? 0).toFixed(2))}s`
     return { ok: false, code: 'director_preview_pending',
       message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${mismatched.map((block) => `shot ${name(block)} is ${seconds(block.previewSeconds)} but that shot would be generated as ${seconds(block.shotSeconds)}`).join('; ')}. The preview must be exactly as long as the shot. `
-        + 'Either change the shot duration back to the preview length with update_shots (same operationId and shotId), or change the 3D-BOX plan with stage_shot edits so every shot and blocking window fits the new duration (the preview re-renders and re-attaches). Tell the user which one you are doing, then call generate again.' }
+        + 'Either change the shot duration back to the preview length with update_shots (same operationId and shotId), or adjust the 3D-BOX plan with stage_camera (or stage_cast for blocking) so every shot and blocking window fits the new duration (the preview re-renders and re-attaches). Tell the user which one you are doing, then call generate again.' }
   }
   if (!rendering.length && !failed.length && unreferenced.length) {
     return { ok: false, code: 'director_preview_pending',
@@ -139,7 +139,7 @@ export function directorPreviewBlockedDecision(blocks: readonly DirectorPreviewB
   ].filter(Boolean)
   return { ok: false, code: 'director_preview_pending',
     message: `No spend card was shown and nothing was spent: ${parts.join('; ')}. Generating now would send the shot without its reference video. `
-      + (failed.length ? 'Tell the user; shorten the plan with stage_shot edits or ask him to press Retry preview on the 3D-BOX node, then call generate again.' : 'Tell the user the preview is still rendering and call generate again once look_at_canvas shows preview=ready.') }
+      + (failed.length ? 'Tell the user; shorten the plan with stage_camera (or stage_cast for blocking) or ask him to press Retry preview on the 3D-BOX node, then call generate again.' : 'Tell the user the preview is still rendering and call generate again once look_at_canvas shows preview=ready.') }
 }
 
 function failure(code: string): Extract<RuntimeToolDecision, { ok: false }> {

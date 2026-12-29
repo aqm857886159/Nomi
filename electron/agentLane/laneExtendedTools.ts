@@ -14,7 +14,9 @@ import { areaEditReceipt } from './laneAreaEdit'
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
+import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
 import { isTimelineTool } from '../shared/timeline/timelineTools'
+import { directorNextAction, directorReceiptText, directorRejection } from './laneCanvasTools'
 import { TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 export interface LaneExtendedPort {
@@ -126,8 +128,7 @@ function nextActionFor(
       return canvasWriteNextAction({ operation: 'tidy_canvas' }, result as CanvasWriteResult)
     case 'link_canvas_nodes':
     case 'make_artifact':
-    case 'write_node_text':
-    case 'stage_shot': {
+    case 'write_node_text': {
       const changeId = typeof record.changeId === 'string' ? record.changeId : undefined
       return { kind: 'none', userSees: 'The canvas change is applied. It is reversible; call undo to take it back.', ...(changeId ? { changeId } : {}) }
     }
@@ -270,6 +271,11 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
       }))
       const shownFirst = seenFirstText(decision.result)
       if (shownFirst) return { ok: true, text: shownFirst, details: decision.result }
+      if (spec.contractId === DIRECTOR_WRITE_CAPABILITY.id) {
+        const directorResult = decision.result as DirectorWriteResult
+        if (!directorResult.applied) throw new LaneDomainFailure(directorRejection(directorResult, spec.name))
+        return { ok: true, text: directorReceiptText(directorResult), details: directorResult, nextAction: directorNextAction(directorResult) }
+      }
       throwIfExportRefused(spec.name, decision.result)
       const text = isCurrentShotWrite(spec.name)
         ? summarizeDraftedShotsForModel(decision.result, operationIdOf(decision.result)) ?? 'Draft saved. Read the project for its current shot identifiers.'
