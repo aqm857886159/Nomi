@@ -110,7 +110,13 @@ export async function resolveProjectAssetSources(input: ProjectAssetCopy) {
     const absolutePath = await fs.promises.realpath(resolved);
     if (!absolutePath.startsWith(`${realRoot}${path.sep}`)) throw new Error("asset path escapes source project");
     if (!(await fs.promises.stat(absolutePath)).isFile()) throw new Error("source asset is not a file");
-    return { absolutePath, fileName: path.basename(name), meta: readAssetSidecarMeta(absolutePath) };
+    const meta = readAssetSidecarMeta(absolutePath);
+    // 导入归属只在原项目有效。原片与播放副本跨项目时都不能替目标卡证明已导入。
+    if (sourceProjectId !== targetProjectId) {
+      delete meta.ownerNodeId;
+      delete meta.importAttemptId;
+    }
+    return { absolutePath, fileName: path.basename(name), meta };
   }
 
   const asset = await resolveSource(relativePath);

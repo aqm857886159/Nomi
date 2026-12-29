@@ -23,7 +23,11 @@ vi.mock("electron", () => ({
 // 渲染层那扇门用真的 IPC 处理函数；只换掉发送方校验（测试里没有真窗口）。
 vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: () => undefined, assertTrustedUiSender: () => undefined }));
 vi.mock("../review/reviewTrace", () => ({ scheduleTechnicalReview: vi.fn() }));
-vi.mock("./assetEvents", () => ({ broadcastAssetsUpdated: vi.fn(), broadcastAssetLocalizationStarted: vi.fn(async () => {}) }));
+vi.mock("./assetEvents", () => ({
+  broadcastAssetsUpdated: vi.fn(),
+  broadcastAssetLocalizationStarted: vi.fn(async () => {}),
+  broadcastAssetImportProgress: vi.fn(async () => {}),
+}));
 const hardenedFetchMock = vi.hoisted(() => vi.fn());
 vi.mock("../hardenedFetch", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../hardenedFetch")>()),
@@ -227,6 +231,38 @@ describe("素材入口对拍：连接器（有意差异ⓖ）与跨项目复制�
       source: "connector", connectorId: "tikhub", originalUrl: "https://v.douyin.com/parity01/", resolvedUrl: PLAY_URL,
       platform: "douyin", usageStatus: "rights_unknown", fetchedAt: "<ts>",
     });
+  });
+
+  it.each(["png", "mkv"])("跨项目复制 %s 保留来源，原片和播放副本不继承导入归属", async format => {
+    const source = newProject("drop");
+    const target = newProject("copy");
+    const claim = { ownerNodeId: "node-1", importAttemptId: "att-1" };
+    const media = format === "png"
+      ? { bytes: PNG, fileName: "drop.png", contentType: "image/png" }
+      : { bytes: fs.readFileSync(mkvPath), fileName: "drop.mkv", contentType: "video/x-matroska" };
+    const stored = await importLocalFile({ projectId: source.id, ...media, ...claim }) as Stored;
+    const request = { sourceProjectId: source.id, relativePath: stored.data.relativePath };
+    const same = await copyProjectAsset({ ...request, targetProjectId: source.id }) as Stored;
+    expect(same.data).toMatchObject(claim);
+    const copied = await copyProjectAsset({ ...request, targetProjectId: target.id }) as Stored;
+
+    function records(asset: Stored, root: string) {
+      const meta = readMeta(asset.data.absolutePath);
+      if (format === "png") return [meta];
+      expect(meta.originalRelativePath).toMatch(/^assets\/imported\//);
+      return [meta, readMeta(path.join(root, String(meta.originalRelativePath)))];
+    }
+    const originals = records(stored, source.rootPath);
+    for (const meta of originals) expect(meta).toMatchObject({ ...claim, sourceEvidence: { source: "user" } });
+    for (const [index, meta] of records(copied, target.rootPath).entries()) {
+      expect(meta.sourceEvidence).toEqual(originals[index]!.sourceEvidence);
+      expect(meta).not.toHaveProperty("ownerNodeId");
+      expect(meta).not.toHaveProperty("importAttemptId");
+    }
+    // 回到已有同内容的项目，去重必须留下当地原有的归属。
+    const back = await copyProjectAsset({ sourceProjectId: target.id, targetProjectId: source.id, relativePath: copied.data.relativePath }) as Stored;
+    expect(back.data.relativePath).toBe(stored.data.relativePath);
+    for (const meta of records(back, source.rootPath)) expect(meta).toMatchObject(claim);
   });
 
   it("0.24.1 连接器老素材跨项目复制：复制品落盘来源与源逐字段相同（时间不重盖）", async () => {

@@ -3,9 +3,16 @@ import { changedNothing, joinEdits, landedOf, liveTimelineAgentStep, timelineAge
 import { timelineChanges } from '../../timeline/agent/timelineChanges'
 import { timelineRevision } from '../../timeline/kernel/timelineKernel'
 import { focusPreviewTimeline } from '../../timeline/timelineShortcuts'
+import { storyboardLabelSource, timelineClipName } from '../../generation/list/storyboardLabels'
+import { selectFrameOwner } from '../../generation/list/useDisplayShotLabel'
+import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { clipSource } from '../../timeline/clipSource'
 import { landingFrame } from '../../timeline/agent/timelinePlanPreview'
 import { timelinePlanLines, type PlanTranslate } from '../../timeline/agent/timelinePlanSummary'
 import { missesOf } from '../../timeline/agent/timelineReceipt'
+import { fullClipName } from '../../timeline/timelineClipFace'
+import type { TimelineClip } from '../../timeline/timelineTypes'
 import { shownForm } from '../../../ui/app-shell/shell/agentFormStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { laneClient } from '../lane/laneClient'
@@ -38,15 +45,33 @@ function timelineReceiptStep(receiptId: string) {
 
 const changesIn = (edit: TimelineAgentEdit) => timelineChanges(edit.states[0], landedOf(edit), edit.operations, edit.sourceRatios)
 
+/** 片段名称走分镜/画布唯一解析口，和时间轴轨道、选区胶囊、历史版本保持一致。 */
+function timelineClipLabelResolver(t: PlanTranslate): (clip: TimelineClip) => string {
+  const canvas = useGenerationCanvasStore.getState()
+  const source = storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId)
+  return (clip) => {
+    const ref = clipSource(clip)
+    const node = ref?.kind === 'canvas-node' ? selectCanvasNodeById(canvas, ref.nodeId) : undefined
+    return fullClipName(timelineClipName(clip, node, source, t, selectFrameOwner(canvas, node)))
+  }
+}
+
 /** 那一行和展开后的几句，有话说的行就单独留着。整段连起来说：前一次没落到、后一次补上了的，不再说没落到。 */
 function receiptText(edit: TimelineAgentEdit, t: PlanTranslate): Pick<ToolReceipt, 'ownRow' | 'summary' | 'output' | 'changes'> {
   const changes = changesIn(edit)
   const misses = missesOf(edit.operations, edit.states)
-  const lines = timelinePlanLines(changes, misses, landedOf(edit), t).map(redactResidentSensitiveText)
+  const clipLabel = timelineClipLabelResolver(t)
+  const lines = timelinePlanLines(changes, misses, landedOf(edit), t, clipLabel).map(redactResidentSensitiveText)
   // 点名要改的才数，被带着挪位置的不数；有一处没照要求就不给数，那几句得照原样看得见。
   const asked = misses.length ? [] : changes.filter(change => change.asked)
-  const count = asked.length ? timelinePlanLines(asked, [], landedOf(edit), t).length : 0
-  return { ownRow: true, summary: lines.join(' · '), output: lines.map(line => `- ${line}`).join('\n'), ...(count ? { changes: count } : {}) }
+  const count = asked.length ? timelinePlanLines(asked, [], landedOf(edit), t, clipLabel).length : 0
+  return {
+    ownRow: true,
+    ...(lines.length <= 1
+      ? { summary: lines[0], output: undefined }
+      : { summary: undefined, output: lines.map(line => `- ${line}`).join('\n') }),
+    ...(count ? { changes: count } : {}),
+  }
 }
 
 /** 「查看」：切到剪辑页，正在看历史版本就先回到现在这版，播放头到第一处改动，选中那一段（右边就是它的属性），键盘焦点交给时间轴。 */

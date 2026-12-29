@@ -3,7 +3,7 @@ import type { createTimelineHistory } from '../history/historyMiddleware'
 import { sameAspects, viewedAspect, withFirstVisualAspect } from './composition'
 import { captionRows } from './kernel/timelineCaptions'
 import { editTimeline, itemsOf, keepShownClips, withTimelineProfile, withTimelineView, type TimelineOperation } from './kernel/timelineKernel'
-import type { KernelTimeline } from './kernel/timelineSavedForm'
+import type { KernelTimeline, UnreadTimelineContent } from './kernel/timelineSavedForm'
 import type { TimelineState } from './timelineTypes'
 import { sayLookingBack } from './versions/timelineVersionStore'
 
@@ -21,11 +21,14 @@ export type TimelineHost = {
   persistRevision: number
   /** 拖着的时候字幕行最多变到过几层：只多不少，别的行才不在手底下来回跑。没在拖是 0。 */
   timelineCaptionRowsHeld: number
+  unreadTimelineContent?: UnreadTimelineContent | null
 }
 
-/** 播放头平时单独存，撤销快照、存盘和读取要的是带着当前播放头的那一份。 */
-export const liveTimeline = (state: Pick<TimelineHost, 'timeline' | 'timelinePlayheadFrame'>): KernelTimeline =>
-  withTimelineView(state.timeline, { playheadFrame: state.timelinePlayheadFrame })
+/** 播放头平时单独存，撤销快照、存盘和读取要的是带着当前播放头的那一份；正在预览旧版时取看之前记下的原播放头。 */
+export const liveTimeline = (
+  state: Pick<TimelineHost, 'timeline' | 'timelinePlayheadFrame'> & Partial<Pick<TimelineHost, 'timelineVersionsOpen'>>,
+): KernelTimeline =>
+  withTimelineView(state.timeline, { playheadFrame: state.timelineVersionsOpen?.viewed?.from ?? state.timelinePlayheadFrame })
 
 type Shown = Pick<TimelineHost, 'timeline' | 'timelineVersionsOpen'>
 /** 他眼前的那一份：正在看留过的一版就是那一版，不然就是现在这条。画面、时间轴、列表、工具条都画它。 */
@@ -99,7 +102,11 @@ export function commitTimelineEdit(
   if (!undoable) {
     state.timelineHistory.rebaseGesture((pressed) => withTimelineView(editTimeline(pressed, operations).timeline, {}))
   } else {
-    state.timelineHistory.record(liveTimeline(state), view.timeline)
+    state.timelineHistory.record(
+      liveTimeline(state),
+      view.timeline,
+      'unreadTimelineContent' in state ? { beforeUnread: state.unreadTimelineContent } : undefined,
+    )
   }
   return { ...view, persistRevision: state.persistRevision + 1 }
 }

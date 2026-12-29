@@ -60,6 +60,7 @@ export const cases = [
   {
     id: "sb-006",
     description: "漫剧·对白场景",
+    causalChain: true,
     input: {
       message: "这是漫剧片段，拆成镜头铺到画布：天台上，少女把信递给少年；少年愣住，信纸被风吹走；两人同时伸手去抓，手碰到了一起；夕阳下两人对视脸红。",
     },
