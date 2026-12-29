@@ -111,6 +111,18 @@ describe("builtin expression pack", () => {
     expect(again.filter((p) => p.sourceId === "builtin-expressions")).toHaveLength(25);
   });
 
+  it("内置包广告排在最前、其余策展效果随后、表情预设位于内置段末尾（图 14）", async () => {
+    const builtin = await getBuiltinPrompts();
+    const firstNonAdIndex = builtin.findIndex((p) => p.curation?.group.en !== "Advertising");
+    const firstExpressionIndex = builtin.findIndex((p) => p.sourceId === "builtin-expressions");
+    const lastCuratedIndex = builtin.reduce((last, p, index) => (p.sourceId === "builtin-curated-effects" ? index : last), -1);
+    expect(firstNonAdIndex).toBeGreaterThan(0);
+    expect(builtin.slice(0, firstNonAdIndex).every((p) => p.curation?.group.en === "Advertising")).toBe(true);
+    expect(lastCuratedIndex).toBeGreaterThanOrEqual(firstNonAdIndex - 1);
+    expect(firstExpressionIndex).toBeGreaterThan(lastCuratedIndex);
+    expect(builtin.slice(firstExpressionIndex).every((p) => p.sourceId === "builtin-expressions")).toBe(true);
+  });
+
   it("getBuiltinPrompts 返回拷贝，调用方改动不污染后续读取", async () => {
     const first = await getBuiltinPrompts();
     first[0].title = "被改坏的标题";

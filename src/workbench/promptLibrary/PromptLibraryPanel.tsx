@@ -44,7 +44,7 @@ import { LibraryCategoryMenu, LibraryCategoryNav } from '../library/LibraryCateg
 import { LibrarySectionList, type LibraryGridSpec } from '../library/LibrarySectionList'
 import { useElementWidth } from '../creation/storyboard/shotRow/useElementWidth'
 
-/** 卡片排法（量自拍板图）：宽页 4:3 封面 + 18 标题 + 16 meta，列距 12、行距 16、组距 22，最多 6 列；抽屉 2 列、列 / 行距 10。 */
+/** 卡片排法（图 14 封面按素材原比例放，虚拟列表动态量真实行高，cardHeight 为初始行高估计）：宽页最多 6 列，抽屉 2 列。 */
 const PROMPT_GRID: Record<LibraryHost, LibraryGridSpec> = {
   page: { minCardWidth: 160, maxColumns: 6, columnGap: 12, rowGap: 16, sectionGap: 22, cardHeight: (width) => width * 0.75 + 41 },
   drawer: { minCardWidth: 112, maxColumns: 4, columnGap: 10, rowGap: 10, sectionGap: 16, cardHeight: (width) => width * 0.75 + 35 },
@@ -313,7 +313,7 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
   )
 
   return (
-    <div className={cn('relative flex min-h-0 flex-1 flex-col', className)} data-library-host={host} data-prompt-library>
+    <div className={cn('relative flex min-h-0 flex-1 flex-col', className)} data-library-host={host} data-prompt-library data-board={page ? undefined : 'prompts-drawer.panel'}>
       {toolbarHost ? createPortal(tools, toolbarHost) : null}
       {page ? null : (
         <div className="flex shrink-0 gap-1.5 px-3 pb-2.5">

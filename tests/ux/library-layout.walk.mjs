@@ -222,11 +222,8 @@ try {
   // 没有横向滚动的标签排。
   expect(await libraryMain.evaluate((root) => [...root.querySelectorAll('*')].some((element) => element.scrollWidth > element.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(element).overflowX))), '提示词库页上有横向滚动').toBe(false)
 
-  // 首页每组一行真卡片 +「全部 N ›」；点了 = 只看这一组、全部摊开（同左侧分类）。
-  const expressions = page.locator('[data-library-section="builtin:source:builtin-expressions"]')
-  await expect(expressions, 'board:PromptLibrary/prompt-lib.group').toContainText('表情预设')
-  const more = expressions.locator('[data-library-show-all]')
-  await expect(more, 'board:PromptLibrary/prompt-lib.group-more').toContainText('全部 25')
+  // 首页每组一行真卡片 +「全部 N ›」；图 14 拍板广告排到内置最前，表情预设往后挪。
+  await expect(page.locator('[data-library-section^="builtin:"]').first()).toHaveAttribute('data-library-section', 'builtin:category:Advertising')
   // ★9 第 15 条：挂着的媒体元素 ≤ 首屏可见卡片 + 一屏预取；首页没露出来的卡、屏外的卡一张都不挂（不挂就不发请求）。
   const mounted = await page.locator('[data-library-scroll]').first().evaluate((scroll) => {
     const box = scroll.getBoundingClientRect()
@@ -238,6 +235,21 @@ try {
   expect(mounted.cards, '首页把没露出来的卡也挂上了').toBeLessThan(221)
   console.log(`[library-layout] prompt page home: visible cards ${mounted.visible}, mounted cards ${mounted.cards}, mounted media ${mounted.media}`)
   await shot('prompt-page-zh-light')
+  const expressions = page.locator('[data-library-section="builtin:source:builtin-expressions"]')
+  const promptScroll = page.locator('[data-library-scroll]').first()
+  let expressionsMounted = (await expressions.count()) > 0
+  for (let step = 0; step < 40 && !expressionsMounted; step += 1) {
+    const moved = await promptScroll.evaluate((el) => {
+      const before = el.scrollTop
+      el.scrollTop = Math.min(el.scrollHeight, before + Math.max(240, el.clientHeight * 0.8))
+      return el.scrollTop !== before
+    })
+    expressionsMounted = (await expressions.count()) > 0
+    if (!moved) break
+  }
+  await expect(expressions, 'board:PromptLibrary/prompt-lib.group').toContainText('表情预设')
+  const more = expressions.locator('[data-library-show-all]')
+  await expect(more, 'board:PromptLibrary/prompt-lib.group-more').toContainText('全部 25')
   const moreProof = await proveProbe(more, '表情预设有全部入口')
   await clickOrFail(more, '表情预设「全部 25 ›」')
   await expect(nav.locator('[data-library-category="builtin:source:builtin-expressions"]')).toHaveAttribute('aria-current', 'true')

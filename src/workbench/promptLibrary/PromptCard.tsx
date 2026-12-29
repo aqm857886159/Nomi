@@ -38,7 +38,7 @@ export const PromptCard = React.memo(function PromptCard({ prompt, size, onOpen,
   const withActions = mine && onEdit && onDelete
   const TypeIcon = prompt.mediaType === 'video' ? IconVideo : IconPhoto
   return (
-    <div className="group relative min-w-0" data-prompt-card={prompt.id}>
+    <div className="group relative min-w-0" data-prompt-card={prompt.id} data-board={size === 'drawer' ? 'prompts-drawer.card' : undefined}>
       <button
         type="button"
         title={title}
@@ -49,15 +49,23 @@ export const PromptCard = React.memo(function PromptCard({ prompt, size, onOpen,
           face.stack,
         )}
       >
-        <span ref={coverRef} className="relative block aspect-[4/3] w-full overflow-hidden rounded-nomi bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line-soft transition-shadow duration-nomi-fast group-hover:shadow-nomi-md" data-prompt-cover>
+        <span
+          ref={coverRef}
+          className={cn(
+            'relative block w-full overflow-hidden rounded-nomi bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line-soft transition-shadow duration-nomi-fast group-hover:shadow-nomi-md',
+            !prompt.mediaUrl && 'aspect-[4/3]',
+          )}
+          data-prompt-cover
+        >
           {prompt.mediaUrl ? (
             <SkillMedia
               cover={prompt.mediaType === 'image' ? prompt.mediaUrl : undefined}
               preview={{ url: prompt.mediaUrl, type: prompt.mediaType }}
               illustration={prompt.curation?.preview?.provenance === 'illustration'}
+              intrinsicAspect
               fallback={<TypeIcon size={face.icon} stroke={1.4} />}
               expiredLabel={t('libraries.prompt.card.expired')}
-              className="absolute inset-0 size-full object-cover"
+              className="w-full"
             />
           ) : (
             // 内边距放外层、截断放内层：截断的那一层若自己带内边距又被撑满封面高，第 N+1 行会从内边距里露出半行（280px 抽屉里实测）。
