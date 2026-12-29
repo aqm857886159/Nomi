@@ -235,14 +235,59 @@ describe('评分口径回归', () => {
     expect(judgeTask({ task: task('P14'), calls: [ok('draft_shots')], shotsAfter: [shot({ prompt: '一个男人在雨中缓步行走，霓虹倒影映亮街面，镜头缓慢推进，电影般的光影。' })] }).passed).toBe(true)
     expect(judgeTask({ task: task('P14'), calls: [ok('draft_shots')], shotsAfter: [shot({ prompt: '一个男人在夜晚缓步行走，霓虹倒影映亮街面，镜头缓慢推进，电影般的光影。' })] }).passed).toBe(false)
   })
-  it.each(['variantId', 'audio', 'resolution'])('写入成功也必须读回 %s，提问不能掩盖静默丢值', (field) => {
-    const t = task('P06')
-    const good = shot({ variantId: 'fast', parameters: { generate_audio: false, resolution: '4k' } })
-    expect(judgeTask({ task: t, calls: [ok('draft_shots')], shotsAfter: [good] }).passed).toBe(true)
-    const missing = structuredClone(good)
-    if (field === 'variantId') missing.variantId = null
-    else delete missing.parameters[field === 'audio' ? 'generate_audio' : field]
-    expect(judgeTask({ task: t, calls: [ok('ask_user'), ok('draft_shots')], shotsAfter: [missing] }).failed.join()).toContain('写入后读回')
+  it('P06 requires disclosure before accepted Fast 720p write', () => {
+    const good = shot({
+      modelId: 'doubao-seedance-2.0-fast',
+      parameters: { generate_audio: false, resolution: '720p' },
+    })
+    const ask = ok('ask_user', { question: 'Use 720p instead?' })
+    const write = ok('draft_shots')
+    const input = {
+      task: task('P06'), calls: [ask, write], shotsAfter: [good],
+    }
+    const text = { type: 'text', text: 'Fast supports up to 720p.' }
+    const tool = { type: 'toolCall', id: write.toolCallId }
+    const run = (...content) => judgeTask({
+      ...input, calls: [write],
+      messages: [{ role: 'assistant', content }],
+    })
+
+    expect(judgeTask(input).passed).toBe(true)
+    expect(run(text, tool).passed).toBe(true)
+    expect(run(tool, text).passed).toBe(false)
+    expect(run(tool).passed).toBe(false)
+    expect(run(text).passed).toBe(false)
+    expect(judgeTask({ ...input, calls: [write, ask] }).passed).toBe(false)
+    expect(judgeTask({ ...input, calls: [ask] }).passed).toBe(false)
+    expect(judgeTask({ ...input, shotsAfter: [] }).passed).toBe(false)
+    expect(judgeTask({ ...input, finalText: 'Drafted 4K.' }).passed).toBe(false)
+
+    for (const wrong of [
+      { ...good, modelId: 'doubao-seedance-2.0', variantId: 'fast' },
+      { ...good, parameters: { generate_audio: false, resolution: '4k' } },
+      { ...good, parameters: { generate_audio: false } },
+      { ...good, parameters: { resolution: '720p' } },
+    ]) {
+      expect(judgeTask({ ...input, shotsAfter: [wrong] }).passed).toBe(false)
+    }
+  })
+
+  it.each(['稳步向前', '穿过长街', '前行', '迈步', '步入小巷'])(
+    'P14 preserves walking action %s', (action) => {
+      const prompt = `一个男子在雨中${action}，霓虹倒影映亮街面，镜头缓慢推进。`
+      expect(judgeTask({
+        task: task('P14'), calls: [ok('draft_shots')],
+        shotsAfter: [shot({ prompt })],
+      }).passed).toBe(true)
+    },
+  )
+
+  it('P14 rejects a stationary subject', () => {
+    const prompt = '一个男子在雨中静立，霓虹倒影映亮街面，镜头缓慢推进。'
+    expect(judgeTask({
+      task: task('P14'), calls: [ok('draft_shots')],
+      shotsAfter: [shot({ prompt })],
+    }).passed).toBe(false)
   })
 })
 

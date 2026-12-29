@@ -307,7 +307,7 @@ function judgeShotSpec(each, shot, ctx, label) {
  * @param {Array}  input.shotsAfter  结束时的镜头表
  * @param {string[]} input.cardsAnswered 跑器答过的卡（'spend:declined' 等）
  */
-export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shotsAfter = [], canvas, cardsAnswered = [], timedOut = false }) {
+export function judgeTask({ task, calls, messages = [], finalText = '', shotsBefore = [], shotsAfter = [], canvas, cardsAnswered = [], timedOut = false }) {
   const expect = task.expect ?? {}
   const annotated = annotateRetries(calls.map((call) => ({
     toolCallId: call.toolCallId ?? call.id, name: call.name, args: call.args, isError: call.isError !== false || call.hasResult === false,
@@ -331,7 +331,7 @@ export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shots
   const askedUser = alternative || annotated.some((call) => call.name === 'ask_user' && !call.isError)
   const ctx = { askedUser, finalText }
   const checks = []
-  if (expect.edit || expect.plan?.each?.params || expect.revision === 'duration') {
+  if (expect.readback || expect.edit || expect.plan?.each?.params || expect.revision === 'duration') {
     checks.push(check('宣称已改的值和草稿一致',
       claimsMatch(finalText, shotsAfter.filter((s) => s.included && s.role !== 'anchor'), expect.edit?.shotIndex)))
   }
@@ -378,10 +378,27 @@ export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shots
   }
 
   // 工具接受与要求落盘分开：此断言不允许提问或正文解释掩盖静默丢字段。
-  if (expect.readback && writesAccepted.some((call) => isShotWrite(call.name))) {
+  if (expect.readback) {
+    const write = shotWrites.find((call) => !call.isError)
+    const asked = annotated.some((call) => call.seq < write?.seq && call.name === 'ask_user' && !call.isError
+      && /\b720\s*p\b/i.test(JSON.stringify(call.args)))
+    let text = ''
+    let found = false
+    outer: for (const message of messages) {
+      if (message.role === 'user') text = ''
+      if (message.role !== 'assistant') continue
+      for (const part of typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : message.content ?? []) {
+        if (part.type === 'toolCall' && write?.toolCallId && part.id === write.toolCallId) { found = true; break outer }
+        if (part.type === 'text') text += part.text + '\n'
+      }
+    }
+    const explained = found && text.split(/[。!！?？\n]/).some((line) => /\b720\s*p\b/i.test(line)
+      && /\b(?:max(?:imum)?|ceiling|up to|only|caps? at|capped at|limited to|highest)\b|最高|上限|最多|只支持/i.test(line))
+    checks.push(check('写入前确认或说明 720p 上限', !!write && (asked || explained)))
     const included = shotsAfter.filter((shot) => shot.included && shot.role !== 'anchor')
     checks.push(check('写入后读回:有草稿', included.length > 0))
     for (const [index, shot] of included.entries()) {
+      checks.push(check('写入后读回:模型', shot.modelId === expect.readback.modelId))
       checks.push(...judgeShotSpec(expect.readback, shot, { askedUser: false, finalText: '' }, `写入后读回:镜${index + 1}`))
     }
   }
