@@ -10,7 +10,7 @@
 // 只有远端供应商是 loopback 夹具（零额度）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。
 // 走查像真人一样点：打字、看卡、点指向元素、在节点的生成框里换清晰度、接着打字、按「生成」——不灌 store、不直调桥。
 //
-// 这台机器上的模型**没有价目**：跑「干净装机」那一档（内置生成模型一条价都没有），卡上不说任何价格的话。
+// 这台机器上的模型**没有价目**：跑「干净装机」那一档（内置生成模型一条价都没有），按钮上照实写「价未知」，一个数都不写。
 // 有价那一档由 `agent-spend-priced-card.walk.mjs` 走完。
 //
 // 2026-09-21 那条真 bug 的阳性对照留着：合同编译曾把候选里每个不在 `module.parameterSchema` 的参数整包丢掉，
@@ -19,8 +19,8 @@ import { clickOrFail, expect, expectAbsent, proveProbe, textLineBoxes } from './
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  CARD_CANCEL, CARD_NOTICE, CARD_PRIMARY, MONEY, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, cardFacts, createPresenter, editNodeParameter, offerFacts,
-  pointerAway, pointerFace, pressPrimary, primaryLabel, readRun, say, seenHighlights, shotNodes, watchCanvasHighlights,
+  CARD_CANCEL, CARD_NOTICE, CARD_PRIMARY, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, cardFacts, createPresenter, editNodeParameter, offerFacts,
+  pointerAway, pointerFace, pressPrimary, pricePhrase, primaryLabel, readRun, say, seenHighlights, shotNodes, watchCanvasHighlights,
 } from './_spendCardWalk.mjs'
 import { createRuntimeWalk, openCanvas, recorded, sendCanvas } from './agent-runtime-walk-support.mjs'
 
@@ -31,6 +31,11 @@ process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 const EDITED_PROMPT_TAIL = '，背景加一层薄雾'
 const EDITED_RESOLUTION = '2K'
 const LOCALE = 'zh-CN'
+
+function expectUnknownPrice(facts) {
+  expect(facts.confirm?.price, '这台机器算不出价：按钮上照实写「价未知」').toBe(pricePhrase(LOCALE, null))
+  expect(facts.cardText, '算不出就一个数都不写').not.toMatch(/[¥￥$€£]|\d+\.\d{2}/)
+}
 
 const present = createPresenter('S_SPEND_EXEC')
 const walk = await createRuntimeWalk('spend-confirm-executes', { generationProvider: 'apimart', trustFixtureOrigin: true })
@@ -58,7 +63,7 @@ try {
   expect(before.pointersOnBar, '确认条上一个指向元素都没有').toBe(0)
   expect(before.confirm?.text, '单张的主按钮是「生成」').toBe(primaryLabel(LOCALE, { count: 1, kind: 'image', single: true }))
   expect(before.editors, '卡上没有任何可改的东西（改参数的家只有节点）').toBe(0)
-  expect(before.cardText, '这台机器算不出价：卡上不说任何价格的话').not.toMatch(MONEY)
+  expectUnknownPrice(before)
   expect(walk.fixture.images, '卡还没按之前，一次供应商生成都没发生').toHaveLength(0)
 
   // ② 点卡上那一镜 → 节点的生成框为它打开 → 在那里把清晰度换成 2K（真的点开参数面板再选一项）。
@@ -99,13 +104,17 @@ try {
     { message: '指出这一镜要重新确认', timeout: stationTimeout() }).toContain(recovery)
   // textContent 读得出省略号后面的内容，还要保证用户不悬停就能看到完整的下一步。
   const failedRow = pointerFace(card, drafted.nodeId)
-  const detail = failedRow.locator('[data-node-pointer-detail]')
+  const detail = failedRow.locator('[data-line-state]')
   await expect(detail).toBeVisible({ timeout: stationTimeout() })
   await expect(detail).toHaveText(recovery)
-  await expect(detail).toHaveAttribute('title', recovery)
+  expect((await failedRow.getAttribute('title'))?.split('\n').at(-1), '整行悬停提示保留完整的下一步').toBe(recovery)
   expect(await failedRow.getAttribute('aria-label')).toContain(recovery)
   expect(await textLineBoxes(detail), '恢复提示仍占一行').toBe(1)
-  const width = await detail.evaluate(el => ({ content: el.scrollWidth, available: el.clientWidth }))
+  const width = await detail.evaluate(el => {
+    // 大行把文字放在内部截断的 span，紧凑行在状态本身截断。量真正承载文字的那个框。
+    const text = el.firstElementChild ?? el
+    return { content: text.scrollWidth, available: text.clientWidth }
+  })
   walk.report.reconfirmWidth = width
   expect(width.content, '恢复提示末尾不能被省略').toBeLessThanOrEqual(width.available)
   const guidance = card.locator(CARD_NOTICE)
@@ -144,7 +153,7 @@ try {
   const shown = await cardFacts(win)
   expect(shown.pointers.map((pointer) => pointer.id)).toEqual([drafted.nodeId])
   expect(shown.params).toContain(EDITED_RESOLUTION)
-  expect(shown.cardText).not.toMatch(MONEY)
+  expectUnknownPrice(shown)
   expect(walk.fixture.images, '重新出卡没有代替我同意').toHaveLength(0)
   await pressPrimary(card, '确认新卡才生成')
   await expect.poll(async () => {

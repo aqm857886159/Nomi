@@ -31,7 +31,7 @@ type Model = { label: string; value: string; vendor: string; archetypeId: string
 const MODELS = {
   zImage: { label: "Z-Image Turbo", value: "z-image-turbo", vendor: "apimart", archetypeId: "z-image-turbo", kind: "image" },
   nanoBananaKie: { label: "Nano Banana 2 (kie)", value: "nano-banana-2", vendor: "kie", archetypeId: "nano-banana-2", kind: "image" },
-  nanoBananaApimart: { label: "Nano Banana 2 (apimart)", value: "gemini-3.1-flash-image-preview", vendor: "apimart", archetypeId: "nano-banana-2", kind: "image" },
+  nanoBananaApimart: { label: "Nano Banana 2.1 Ext (apimart)", value: "gemini-nano-banana-2.1-ext", vendor: "apimart", archetypeId: "gemini-nano-banana-2.1-ext", kind: "image" },
   agnes21: { label: "Agnes 2.1", value: "agnes-image-2.1-flash", vendor: "agnes", archetypeId: "agnes-image-2.1", kind: "image" },
   veoRunway: { label: "Veo 3.1 (Runway)", value: "veo3.1_fast", vendor: "runway", archetypeId: "veo-3.1", kind: "video", modeId: "t2v" },
   klingImageMode: { label: "可灵 3.0 图生视频", value: "kling-v3.0-pro", vendor: "runninghub", archetypeId: "rh-kling-3.0", kind: "video", modeId: "image" },

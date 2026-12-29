@@ -1,6 +1,7 @@
 import { BrowserWindow } from "electron";
 import { logWarn } from "../logging/logger";
-import { registerCatalogBroadcaster } from "./catalogStore";
+import { onPausedChange } from "../update/pausedFeatures";
+import { registerCatalogBroadcaster, republishCatalog } from "./catalogStore";
 
 export function installCatalogBroadcaster(): void {
   if (!BrowserWindow) return;
@@ -14,4 +15,6 @@ export function installCatalogBroadcaster(): void {
       }
     }
   });
+  // 名单停住或放开一个模型，目录行的可用性就跟着变，开着的窗口当场收到。
+  onPausedChange(republishCatalog);
 }

@@ -19,6 +19,7 @@ import { catalogDirectReceipt, directRefinement, materializeCatalogResult, readM
 import { expectedMediaKind, readProviderStatusWord, requestEchoUrls } from "../tasks/taskResultReading";
 import { productionGenerationPayloadHash } from "../productionRun/productionGenerationAuthorization";
 import { readCatalog } from "../catalog/catalogStore";
+import { refusePausedModel } from "../catalog/pausedModelRefusal";
 import { builtinVendorScopeMatches, isBuiltinDirectKeyVendor } from "../catalog/builtinVendorSeeds";
 import { hasBuiltinCuratedExecution } from "../catalog/seedBuiltins";
 import { isCertificationOwnedConnection } from "../catalog/certificationOwnership";
@@ -457,6 +458,8 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     idempotencyKey: string,
     requestInput?: GenerationProviderRequestInputV1,
   ) => {
+    // 合同封存之后模型才被名单停住的，派发这一刻仍按同一处主人拒发，一个字节都不出去。
+    refusePausedModel(selection.vendor.key, selection.model.modelKey);
     const declaration = selection.mapping.create.idempotency;
     let boundIdempotencyKey: BoundIdempotencyKey | undefined;
     if (declaration) {

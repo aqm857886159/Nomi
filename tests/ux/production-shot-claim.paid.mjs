@@ -47,8 +47,8 @@ import { openPaidWalk, readProductionRuns } from './_paidRun.mjs'
 import { readLaneSpend } from './_laneSpendProbe.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, PERMISSION_POPOVER,
-  chooseAssistantModel, closeSpendCard, openCanvas, permissionTier, readProject, sendCanvas,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, INTERVENTION_CONFIRM,
+  chooseAssistantModel, closeSpendCard, openCanvas, readProject, sendCanvas, switchToDirectTier,
 } from './agent-runtime-walk-support.mjs'
 import { canvasFitViewButton } from './_shell.mjs'
 
@@ -200,15 +200,9 @@ function createContext({ id, win, walk, projectId, projectRoot }) {
     return read?.surface === 'ready' ? read.rows?.[0] ?? null : null
   }
 
-  /** 真人切「全自动」：权限档 → 全自动 → 那张二次确认卡点头（档位本身就是之后付费的授权）。 */
+  /** 真人切「直接生成」（档位本身就是之后付费的授权）。 */
   async function switchToFullAuto() {
-    await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '权限档选择器')
-    await expect(win.locator(`${CANVAS_PANEL} ${PERMISSION_POPOVER}`)).toBeVisible()
-    await clickOrFail(win.locator(`${CANVAS_PANEL} ${permissionTier('direct')}`), '切到「直接生成」')
-    const switchCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-    await expect(switchCard, '切档仍然要问一次').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), '确认切到直接生成')
-    await expect(win.locator(`${CANVAS_PANEL} [data-v4-block="auto-mode"]`), '全自动档的常驻提醒出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await switchToDirectTier(win.locator(CANVAS_PANEL))
   }
 
   async function fitView() {

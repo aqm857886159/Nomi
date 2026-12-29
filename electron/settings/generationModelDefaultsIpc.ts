@@ -2,7 +2,7 @@ import { ipcMain } from "electron";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
 import {
-  readGenerationModelDefaults,
+  readConfirmedGenerationModelDefaults,
   writeGenerationModelDefaults,
   type GenerationModelDefaults,
 } from "./generationModelDefaultsSettings";
@@ -14,7 +14,7 @@ export type GenerationModelDefaultsStore = {
 
 export function registerGenerationModelDefaultsIpc(
   store: GenerationModelDefaultsStore = {
-    read: readGenerationModelDefaults,
+    read: readConfirmedGenerationModelDefaults,
     write: writeGenerationModelDefaults,
   },
 ): void {

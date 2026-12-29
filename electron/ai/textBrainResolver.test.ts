@@ -4,6 +4,9 @@ import { readCatalog } from "../catalog/catalogStore";
 import type { ApiKeyRecord } from "../catalog/secrets";
 import type { CatalogState, Model, Vendor } from "../catalog/types";
 import * as resolver from "./textBrainResolver";
+import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
+import { matchNomiErrorCode, nomiErrorParams } from "../shared/nomiErrorCodes";
+import { adoptPausedList } from "../update/pausedFeatures";
 
 const FORBIDDEN_OWNER_IMPORT = /(?:from|import\s*\()\s*["'](?:ai|@ai-sdk\/[^"']*|@mariozechner\/[^"']*|@earendil-works\/pi-[^"']*|[^"']*(?:agentChatV2|agentLoop|agentSession|agentStream))['"]/;
 const safeStorageMocks = vi.hoisted(() => ({
@@ -105,6 +108,22 @@ describe("Nomi text brain resolver", () => {
     });
     expect(() => resolver.selectTextModelCandidates(disabledVendor, { vendorKey: "apimart", modelKey: "deepseek-v4-flash" }))
       .toThrow(expect.objectContaining({ code: "text_model_unavailable", reason: "vendor_disabled" }));
+  });
+
+  it("a model stopped by the pause list says so with its own code and name, never 'connect a model'", () => {
+    const state = catalog({ vendors: [freeVendor("apimart")], models: [model("apimart", "gpt-x", { labelZh: "GPT X" }), model("apimart", "other")] });
+    vi.mocked(readCatalog).mockReturnValue(state);
+    adoptPausedList({ ...NOTHING_PAUSED, pausedModels: [{ vendor: "apimart", model: "gpt-x" }] }, Date.now());
+    try {
+      const refused = (() => { try { resolver.chooseTextModel("gpt-x", false, "apimart"); } catch (error) { return error as Error; } throw new Error("not refused"); })();
+      expect(refused).toMatchObject({ code: "text_model_unavailable", reason: "model_paused" });
+      expect(matchNomiErrorCode(refused.message)).toBe("model-paused");
+      expect(nomiErrorParams(refused.message)).toEqual({ subject: "GPT X" });
+      expect(resolver.chooseTextModel("other", false, "apimart").model.modelKey).toBe("other");
+    } finally {
+      adoptPausedList(NOTHING_PAUSED, Date.now());
+    }
+    expect(resolver.chooseTextModel("gpt-x", false, "apimart").model.modelKey).toBe("gpt-x");
   });
 
   it("prefers the complete vendor/model identity even for same-named models", () => {

@@ -23,7 +23,7 @@ process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 
 const SCRIPT = 'agent-shot-scope-real.rehearsal.walk.mjs'
 const FAKE_KEY = REHEARSAL_FAKE_KEY
-const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }
+const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext' }
 const SHOT_SCOPE_BUILD_MARKER = 'call generate again with shotIds naming them'
 const MODEL = `${IMAGE.modelKey}@${IMAGE.vendorKey}`
 const startedAt = new Date().toISOString()

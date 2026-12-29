@@ -57,9 +57,10 @@ function filesImportingHook(): string[] {
 }
 
 describe('model select structure — 选了模型就必须选得了供应商', () => {
-  it('每个用 useDedupedModelSelect 的文件都渲染了供应商那一段（onProviderPick）', () => {
+  // 选供应商有两处可点：单独一段（onProviderPick），或模型每一行末尾的小标签（onModelProviderPick，「+N」点开就是全部）。
+  it('每个用 useDedupedModelSelect 的文件都让人选得了供应商', () => {
     const offenders = filesImportingHook().filter(
-      (file) => !stripComments(fs.readFileSync(file, 'utf8')).includes('onProviderPick'),
+      (file) => !/\bon(?:Model)?ProviderPick\b/.test(stripComments(fs.readFileSync(file, 'utf8'))),
     )
 
     expect(
@@ -70,7 +71,7 @@ describe('model select structure — 选了模型就必须选得了供应商', (
         '那家在用户账号上不通就每次生成都失败、且界面上无路可换',
         '（2026-08-18 用户实报：「框选没办法选择不同供应商的模型 导致一直生成失败」）。',
         '',
-        '上面这些文件 import 了该 hook 却没有引用 onProviderPick。两条出路：',
+        '上面这些文件 import 了该 hook，却两处都没接（onProviderPick / onModelProviderPick）。两条出路：',
         '  A. 它是有状态选择器（节点/镜卡，有常驻当前值）→ 补上供应商那一段 NomiSelect；',
         '  B. 它是一次性批量命令（无常驻值，如「统一模型」）→ 别用这个 hook，',
         '     改用 src/workbench/common/BulkModelPicker.tsx（选项按供应商摊平，一家一行）。',

@@ -16,7 +16,7 @@ import { presentStoryboard } from '../../../capability/storyboardPresent'
 
 const calls = vi.hoisted(() => ({ execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn() }))
 const models: ModelCatalogModelDto[] = [
-  { modelKey: 'approval-image', labelZh: 'Image', kind: 'image', vendorKey: 'approval-fixture', meta: { archetypeId: 'agnes-image' },
+  { modelKey: 'approval-image', labelZh: 'Image', kind: 'image', vendorKey: 'approval-fixture', meta: { archetypeId: 'agnes-image-2.1' },
     enabled: true, published: true, publishedModes: ['text_to_image'], availability: { usable: true }, createdAt: 't', updatedAt: 't' },
   { modelKey: 'approval-video', labelZh: 'Video', kind: 'video', vendorKey: 'approval-fixture', meta: { archetypeId: 'seedance-2' },
     enabled: true, published: true, publishedModes: ['image_to_video'], availability: { usable: true }, createdAt: 't', updatedAt: 't' },
@@ -145,7 +145,7 @@ it('original batch includes a planned first frame and accepts the existing defau
     archetype: { id: 'seedance-2', modeId: 'first' }, duration: 5 })
   const frame = state().nodes.find(node => node.kind === 'image')!
   expect(frame.meta).toMatchObject({ modelKey: 'approval-image', modelVendor: 'approval-fixture',
-    archetype: { id: 'agnes-image', modeId: 't2i' }, storyboardKeyframe: true })
+    archetype: { id: 'agnes-image-2.1', modeId: 't2i' }, storyboardKeyframe: true })
   expect(state().edges).toMatchObject([{ source: frame.id, target: video().id, mode: 'first_frame' }])
   expect(calls.execute.mock.calls.map(([node]) => node.kind)).toEqual(['image', 'video'])
   expect(state().nodes.map(node => node.status)).toEqual(['success', 'success'])

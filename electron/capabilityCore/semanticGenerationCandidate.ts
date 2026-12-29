@@ -7,6 +7,8 @@ import { modelHandleOf, resolveModelForTask, resolvedModelNameOf, type ModelHand
 import { catalogRowFor, catalogRowSnapshot } from "./modelAdmissionSchema";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import type { PlanCandidate } from "./executionContract";
+import type { GenerationStarterDefault } from "./generationDefaultModelResolver";
+import { starterVideoModelFor } from "../shared/generationAutoPolicy";
 import { ModuleRegistryError, type ModuleResolveInput } from "./moduleRegistry";
 import { builtinVendorDeletedUntilKeySaved } from "../catalog/catalogStore";
 
@@ -25,13 +27,17 @@ type SemanticGenerationDefault = Readonly<{
   providerId: string;
   modelId: string;
   mode: string;
+  starter?: GenerationStarterDefault;
 }>;
+
+/** 「没点名时用哪个模型」的那一问。生产只有一个答案：`createGenerationDefaultModelResolver`。 */
+export type SemanticGenerationDefaultResolver = (taskKind: GenerationDefaultTaskKind) => SemanticGenerationDefault | undefined;
 
 export type SemanticGenerationCandidateDeps = Readonly<{
   operationId: string;
   params: SemanticGenerationCandidateParams;
   candidateFrom: (value: unknown) => PlanCandidate;
-  defaultModelForTaskKind?: (taskKind: GenerationDefaultTaskKind) => SemanticGenerationDefault | undefined;
+  defaultModelForTaskKind?: SemanticGenerationDefaultResolver;
   /** Structural snapshot only; the handler may expose a registry without a snapshot in tests. */
   registry?: { snapshot?: () => readonly unknown[] };
   /**
@@ -531,7 +537,8 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
   const named = namedCatalogModel(deps, explicitTaskKind(deps));
   const taskKind = shotTaskKind(deps, named);
   if (named?.resolved) deps.noteResolvedModelName?.(named.resolved);
-  const configured = deps.defaultModelForTaskKind?.(taskKind);
+  const parameters = record(deps.params.parameters, "parameters");
+  const configured = configuredForShot(deps, taskKind, parameters);
   // A production semantic request must never infer a spend-bearing model from
   // catalog row order. The only implicit identity is the saved Workbench
   // default; registry fallback is opt-in for no-provider unit fixtures only.
@@ -553,7 +560,9 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
   // 方式不从默认继承（2026-11-17 U4）：默认只答「哪个模型」，方式由归一按这个模型的档案 + 这次真放进来的参考现算
   // （`mcpGenerationVideoResolve.normalizeVideoCandidate` → `modeForInputs`）。说明白的 `modeId` / `variantId` 照收。
   const selectedModeId = text(deps.params.modeId) || named?.resolved?.modeId;
-  const selectedVariantId = text(deps.params.variantId) || named?.resolved?.variantId;
+  const selectedVariantId = text(deps.params.variantId) || named?.resolved?.variantId || (namedModelId ? undefined : configured?.variantId);
+  // 新装的人没点名型号：宿主替他挑的，盖一个戳。卡上那两格只认这个戳，不拿「恰好同一个模型」去猜。
+  const pickedForNewcomer = !namedModelId && !text(deps.params.variantId) && configured?.starterResolution !== undefined;
   const selected = {
     moduleId,
     providerId,
@@ -563,7 +572,7 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
     ...(selectedVariantId ? { variantId: selectedVariantId } : {}),
   };
   const mode = modeFromSnapshot(deps, selected, taskKind);
-  return deps.candidateFrom({
+  const candidate = deps.candidateFrom({
     candidateId: `cand-${deps.operationId}`,
     revision: 1,
     moduleId: selected.moduleId,
@@ -573,9 +582,22 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
     ...(selected.modeId ? { modeId: selected.modeId } : {}),
     ...(selected.variantId ? { variantId: selected.variantId } : {}),
     prompt,
-    parameters: record(deps.params.parameters, "parameters"),
+    parameters: pickedForNewcomer ? { resolution: configured?.starterResolution, ...parameters } : parameters,
     references: references(deps.params.references, deps.resolveAssetReferenceIdentity),
   });
+  return pickedForNewcomer ? { ...candidate, modelAuto: true } : candidate;
+}
+
+/** 这一镜没点名时落到谁：平常就是保存的默认；新装的人按这一镜的时长在短、长两个里取一个，并带上清晰度。 */
+function configuredForShot(
+  deps: Pick<SemanticGenerationCandidateDeps, "defaultModelForTaskKind">,
+  taskKind: GenerationDefaultTaskKind,
+  parameters: Record<string, unknown>,
+): (SemanticGenerationDefault & { variantId?: string; starterResolution?: string }) | undefined {
+  const configured = deps.defaultModelForTaskKind?.(taskKind);
+  if (!configured?.starter) return configured;
+  const picked = starterVideoModelFor(configured.starter, parameters);
+  return picked ? { ...configured, ...picked, starterResolution: configured.starter.resolution } : undefined;
 }
 
 /**
@@ -597,7 +619,7 @@ export type DeclaredDefaultDeviation = Readonly<{
 }>;
 
 export function declaredDefaultDeviations(
-  items: ReadonlyArray<{ shotId?: string; params: SemanticGenerationCandidateParams; candidate: Pick<PlanCandidate, "providerId" | "modelId" | "mode"> }>,
+  items: ReadonlyArray<{ shotId?: string; params: SemanticGenerationCandidateParams; candidate: Pick<PlanCandidate, "providerId" | "modelId" | "mode" | "modelAuto"> }>,
   defaultFor: SemanticGenerationCandidateDeps["defaultModelForTaskKind"],
   names: Readonly<Record<string, string>> = {},
 ): DeclaredDefaultDeviation[] {
@@ -606,6 +628,8 @@ export function declaredDefaultDeviations(
     // 种类读建好的候选（它在建镜头那一刻已经和点名的模型对过账），不再按提示词另猜一遍。
     const taskKind = normalized(candidate.mode);
     if (!isTaskKind(taskKind)) return [];
+    // 宿主替新装的人挑的就是默认本身（短、长两个都是），不是「换了别家」。
+    if (candidate.modelAuto) return [];
     const declared = defaultFor(taskKind);
     if (!declared || (declared.providerId === candidate.providerId && declared.modelId === candidate.modelId)) return [];
     const userDefault = `${declared.providerId}/${declared.modelId}`;

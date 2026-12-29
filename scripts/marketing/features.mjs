@@ -61,7 +61,7 @@ const zhCN = {
       title: '跨镜头锁定角色外貌、服装与场景氛围',
       body: '开拍前先在分镜表顶部把主角、道具和主要场景定好参考卡；后续镜头引用同一张定妆卡，减少跨镜头的风格和造型跑偏。',
       points: ['人物、场景、道具参考集中放在「跨镜头要一致的」区域', '锁定参考图后可随时展开对比或重拍定妆', '与画布上的参考节点共用同一套项目文件'],
-      link: { label: '看角色设定提示词', path: libraryPaths.effectGroup('character') },
+      link: { label: '产品和人物怎么做到每一镜都一样', path: '/docs/guides/consistent-product-character' },
     },
     {
       id: 'canvas-versions',
@@ -69,7 +69,7 @@ const zhCN = {
       title: '每次重做都留档，同框挑最满意的一版',
       body: '画布上的每个镜头节点都会保留历次生成结果；不满意再跑一版，不用覆盖旧图，最后选定主版本再往后接视频或进时间轴。',
       points: ['同一节点并排翻看与切换历史版本', '支持在画布上截帧、拆解与单张下载导出', '派生新节点继续做图生视频或首尾帧过渡'],
-      link: { label: '看效果提示词库', path: libraryPaths.prompts },
+      link: { label: '客户只说「这一镜不行」，怎么只改这一镜', path: '/docs/guides/redo-one-shot' },
     },
     {
       id: 'canvas-list-view',
@@ -85,7 +85,7 @@ const zhCN = {
       title: '先跑样片看构图，再升正片，出图前心里有数',
       body: '画布输入框支持先选样片模式快速验证构图与运镜，确认合适再切回高清模型出正片；提交前悬浮计费胶囊可按 APIMart 公开价估出单次用量，出完按实际扣费记账。',
       points: ['按 APIMart 公开价在生成前做单次预估，实际以渠道扣费为准', '样片先试构图与节奏，确认后再换高分辨率规格', '画布悬停栏可直接截帧、剪辑或拆解画面'],
-      link: { label: '看支持模型目录', path: libraryPaths.models },
+      link: { label: '算一条 30 秒 AI 广告片要花多少钱', path: '/tools/ai-video-cost-calculator' },
     },
     {
       id: 'agent-ask-cards',
@@ -125,7 +125,7 @@ const zhCN = {
       title: '把满意的镜头送进时间轴，预览后直接导出 MP4',
       body: '选好的图片和视频节点一键排入底部多轨时间轴，补上配乐音量和字幕文字，在预览窗口通看整条片子后直接导出本地 MP4。',
       points: ['支持图片轨、视频轨、配乐音量调节与文字轨', '支持 1080p 等常见画幅与导出分辨率设置', '成片直接输出到项目下的 exports/ 文件夹'],
-      link: { label: '看第一个项目教程', path: '/docs/start/first-project' },
+      link: { label: 'AI 出的镜头怎么送进剪映接着剪', path: '/docs/guides/send-to-jianying' },
     },
   ],
   limitsTitle: '现在还做不到的',
@@ -165,7 +165,7 @@ const english = {
       title: 'Keep outfits, props, and visual atmosphere aligned across shots',
       body: 'Set character, prop, and location reference cards at the top of the storyboard before generating shots, keeping style and wardrobe consistent as the story progresses.',
       points: ['Pin character and environment sheets in the consistency strip', 'Expand anytime to inspect descriptions or regenerate look-dev frames', 'Shared directly with canvas reference nodes in the same project folder'],
-      link: { label: 'Character prompts', path: libraryPaths.effectGroup('character') },
+      link: { label: 'Keep product & talent consistent across shots', path: '/docs/guides/consistent-product-character' },
     },
     {
       id: 'canvas-versions',
@@ -173,7 +173,7 @@ const english = {
       title: 'Keep every take on the node and promote your best cut',
       body: 'Every shot node stores its generation history so you never overwrite a promising image while iterating on motion or composition.',
       points: ['Compare takes side by side and switch active output per node', 'Capture frames, trim clips, or download individual assets on the canvas', 'Branch new downstream nodes for image-to-video or keyframe transitions'],
-      link: { label: 'Browse effect prompts', path: libraryPaths.prompts },
+      link: { label: 'Redo only one shot without breaking the edit', path: '/docs/guides/redo-one-shot' },
     },
     {
       id: 'canvas-list-view',
@@ -189,7 +189,7 @@ const english = {
       title: 'Preview drafts fast and inspect APIMart public estimates before running',
       body: 'Use low-cost sample mode to verify framing and pacing before committing to final renders; hover the billing capsule to see a pre-run estimate based on public APIMart rates.',
       points: ['Shows pre-run estimates at public APIMart rates; billed at actual channel charge', 'Validate camera motion cheaply before switching to high-res output', 'Built-in hover toolbar for frame capture, trim, and shot breakdown'],
-      link: { label: 'Explore model catalog', path: libraryPaths.models },
+      link: { label: 'Estimate a 30-second AI ad cost', path: '/tools/ai-video-cost-calculator' },
     },
     {
       id: 'agent-ask-cards',
@@ -229,7 +229,7 @@ const english = {
       title: 'Push approved shots to the timeline and export local MP4',
       body: 'Send finished frames and clips straight into multi-track image, video, music, and caption lanes, preview end-to-end, and export an MP4 to your project folder.',
       points: ['Image, video, music volume, and text/caption tracks in one view', 'Configurable aspect ratio and 1080p export presets', 'Exports directly into your project’s local exports/ directory'],
-      link: { label: 'First project guide', path: '/docs/start/first-project' },
+      link: { label: 'Send AI shots to Jianying for final polish', path: '/docs/guides/send-to-jianying' },
     },
   ],
   limitsTitle: 'What Nomi doesn’t support yet',

@@ -34,6 +34,7 @@ import {
   directorWriteReferenceIds,
   directorWriteResultSchema,
   directorWriteSemanticInputSchema,
+  isDirectorWriteInput,
   type DirectorWriteInput,
   type DirectorWriteResult,
 } from '../../../../electron/shared/agentCapabilities/directorWrite'
@@ -266,8 +267,7 @@ export async function executeCanvasWriteTarget(
       ? { ...parsed.data, categoryId: confirmedTidyCategory }
       : parsed.data
   const { operation } = input
-  const director = operation === 'create_director_plan' || operation === 'patch_director_plan'
-  const before = director ? undefined : readSnapshot()
+  const before = isDirectorWriteInput(input) ? undefined : readSnapshot()
   const storyboardTarget = captureStoryboardTarget(input)
   const receipt = createProposalReceiptCoordinator({
     summary: summarizeToolCall(operation, input),
@@ -283,7 +283,7 @@ export async function executeCanvasWriteTarget(
       const expected = { target: request.target, preconditions: request.preconditions }
       if (input.operation === 'delete_canvas_nodes') {
         assertCanvasDeleteAdmissionMatches(captureCanvasDeleteRawEvidence(snapshot, input), input, expected)
-      } else if (input.operation === 'create_director_plan' || input.operation === 'patch_director_plan') {
+      } else if (isDirectorWriteInput(input)) {
         assertDirectorWriteAdmissionMatches(captureDirectorWriteRawEvidence(snapshot, input), expected, directorWriteReferenceIds(input))
       } else {
         // The IPC capture path accepts unknown arguments. Here the transaction already
@@ -297,6 +297,7 @@ export async function executeCanvasWriteTarget(
       throw wireError(error)
     }
   }
+  let directorAnswer: ReturnType<typeof directorWriteResultSchema.parse> | undefined
   let outcome: Awaited<ReturnType<typeof applyProposalBatch>>
   try {
     outcome = await applyProposalBatch(
@@ -322,24 +323,34 @@ export async function executeCanvasWriteTarget(
             throw new SurfacePortWireError('capability_target_stale')
           }
         },
+        validateStepResult(result, proposalId) {
+          if (!isDirectorWriteInput(input)) return
+          if (!result || typeof result !== 'object' || Array.isArray(result)) {
+            throw new SurfacePortWireError('capability_execution_failed')
+          }
+          const domain = result as Record<string, unknown>
+          const answer = directorWriteResultSchema.safeParse({
+            ...domain,
+            proposalId,
+            operation: input.operation,
+            ...(domain.applied === true ? { changeId: makeChangeId('canvas', proposalId) } : {}),
+          })
+          if (!answer.success) throw new SurfacePortWireError('capability_execution_failed')
+          directorAnswer = answer.data
+        },
       },
     )
   } catch (error) {
     throw wireError(error)
   }
   if (outcome.status !== 'committed') throw wireError(outcome.failure)
-  const { proposalId } = outcome
-  const result = outcome.results[0] ?? null
-  const domain = result as Record<string, unknown> | null
-  if (director) {
-    // Domain refusals commit an empty receipt and retain their revision, without a change id.
-    if (!domain) throw new SurfacePortWireError('capability_receipt_unresolved')
-    const answer = directorWriteResultSchema.safeParse({
-      ...domain, proposalId, operation, ...(domain.applied === true ? { changeId: makeChangeId('canvas', proposalId) } : {}),
-    })
-    if (!answer.success) throw new SurfacePortWireError('capability_execution_failed')
-    return answer.data
+  const { proposalId, results } = outcome
+  if (isDirectorWriteInput(input)) {
+    if (!directorAnswer) throw new SurfacePortWireError('capability_receipt_unresolved')
+    return directorAnswer
   }
+  const result = results[0]
+  const domain = result && typeof result === 'object' && !Array.isArray(result) ? result as Record<string, unknown> : undefined
   const after = readSnapshot()
   const committed = { applied: true as const, proposalId, reconciliation: {
     ok: outcome.reconciliation.ok, deviationCount: outcome.reconciliation.deviations.length,
@@ -388,5 +399,5 @@ export async function executeCanvasWriteTarget(
   }
   const categoryId = input.categoryId ?? 'shots'
   const affectedNodeIds = after.nodes.filter(node => (node.categoryId ?? 'shots') === categoryId).map(node => node.id)
-  return { ...updated, operation, affectedNodeIds, categoryId, nodeCount: affectedNodeIds.length }
+  return { ...updated, operation: input.operation, affectedNodeIds, categoryId, nodeCount: affectedNodeIds.length }
 }

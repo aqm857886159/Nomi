@@ -92,11 +92,23 @@ export const modelOnboardingBridge = {
     snapshot: () => ipcRenderer.invoke("nomi:update:snapshot"),
     reportBusy: (count: number) => ipcRenderer.invoke("nomi:update:report-busy", count),
     dismiss: (request: unknown) => ipcRenderer.invoke("nomi:update:dismiss", request),
+    setEarlyAccess: (enabled: boolean) => ipcRenderer.invoke("nomi:update:set-early-access", enabled),
+    openRollback: () => ipcRenderer.invoke("nomi:update:open-rollback"),
     onEvent: (callback: (event: unknown) => void) => {
       const listener = (_event: unknown, payload: unknown) => callback(payload);
       ipcRenderer.on("nomi:update:event", listener as never);
       return () => {
         ipcRenderer.removeListener("nomi:update:event", listener as never);
+      };
+    },
+  },
+  pausedFeatures: {
+    snapshot: () => ipcRenderer.invoke("nomi:paused-features:snapshot"),
+    onChanged: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on("nomi:paused-features:changed", listener);
+      return () => {
+        ipcRenderer.removeListener("nomi:paused-features:changed", listener);
       };
     },
   },

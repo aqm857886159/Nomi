@@ -123,6 +123,20 @@ function RequestRejectedErrorBarCell({ locale }: { locale: 'zh-CN' | 'en' }): JS
   )
 }
 
+/** 对话太长、模型装不下：整理停着时创作者会走到这一条。走生产的 `V4FlowRow`，主钮「新对话」。 */
+function ConversationTooLongCell(): JSX.Element {
+  const fx = useV4Fixtures()
+  return (
+    <Piece>
+      <V4FlowRow
+        item={{ kind: 'error', reason: fx.t('agentResident.faultContextOverflow'), raw: 'Your input exceeds the context window of this model', fault: { kind: 'context-overflow' } }}
+        darkMode={false}
+        handlers={{ onNewThread: () => undefined, onErrorAction: () => undefined }}
+      />
+    </Piece>
+  )
+}
+
 function ReceiptCell({ pick, errorBar }: { pick: keyof ReturnType<typeof useV4Fixtures>['receipts']; errorBar?: boolean }): JSX.Element {
   const fx = useV4Fixtures()
   const labels = useV4Labels()
@@ -435,6 +449,13 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     coverage: 'component-only',
     scheme: 'dark',
     render: () => <RequestRejectedErrorBarCell locale="en" />,
+  },
+  {
+    id: 'v4-errorbar-conversation-too-long',
+    name: '③ 整轮错误条 · 对话太长（先开一段新对话，这段还在）',
+    source: '2026-12-27 停一个坏了的功能 · 停点①',
+    coverage: 'component-only',
+    render: () => <ConversationTooLongCell />,
   },
   {
     id: 'v4-tool-stopped',

@@ -13,6 +13,8 @@ export const skillCurationSchema = z.object({
   /** Whether a creator-visible curated Skill stays resident in `<available_skills>` or is discovered on demand via `search_library`. Curated Skills default to `"search-only"`. */
   indexTier: skillIndexTierSchema.optional(),
   summary: localizedText,
+  /** Optional creator-facing one-sentence summary shown in Skill cards, detail headers, and `/` menus instead of agent-routing descriptions. */
+  creatorSummary: localizedText.optional(),
   title: localizedText,
   appliesTo: z.array(skillProviderKindSchema).min(1)
     .refine((values) => new Set(values).size === values.length),

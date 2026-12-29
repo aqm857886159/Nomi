@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 小说消化——把原著文本按 Truby/Mamet/McKee/Gilroy 方法论拆解，输出结构分析/对白范例/场景范例/叙事技法/本剧对标映射。Nomi 创作区改编或从原著取养分时参考，分层读取不必一次读完全本。
         en: Analyze source structure, dialogue and scenes for adaptation.
+      creatorSummary:
+        zh-CN: "按结构、对白和经典场景拆解原著素材，提炼可直接复用的改编要点。"
+        en: "Break down source books into reusable structural beats, dialogue patterns, and scene takeaways."
       appliesTo:
       - text
       group:

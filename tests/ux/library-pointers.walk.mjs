@@ -243,7 +243,7 @@ try {
   // ── 6. 切回创作区核验别处不变项（board:LibraryPointers/pointers.rewrite-skill-chip & pointers.unchanged-elsewhere）
   await switchWorkspace(page, 'creation', '创作区')
   await page.locator('[data-v4-control="permission"]').first().click()
-  await expect(page.locator('[data-v4-control="system-prompt"]'), 'board:LibraryPointers/pointers.unchanged-elsewhere').toBeVisible()
+  await expect(page.locator('[data-v4-popover="permission"]'), 'board:LibraryPointers/pointers.unchanged-elsewhere').toBeVisible()
   await page.keyboard.press('Escape')
 
   // 确认创作区编辑器加载正常，写作技能条入口未破坏（board:LibraryPointers/pointers.rewrite-skill-chip）

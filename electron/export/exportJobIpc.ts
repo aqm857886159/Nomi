@@ -2,8 +2,10 @@ import { sameCommittedProjectSelection } from "../shared/projectBinding";
 import { ipcMain, shell } from "electron";
 import type { WebContents } from "electron";
 
+import { desktopT } from "../i18n";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { logWarn } from "../logging/logger";
+import { isFeaturePaused } from "../update/pausedFeatures";
 import type { JianyingSendRequest } from "../shared/contracts/jianyingTypes";
 import { filmSheetRequestSchema } from "../shared/agentCapabilities/filmSheet";
 import type { ExportJobEvent } from "./exportJobManager";
@@ -121,6 +123,7 @@ export function registerExportJobIpc(deps: ExportJobIpcDeps): () => void {
     assertTrustedSender(event);
     const selection = requireActiveProjectSelection(deps);
     if (payload?.projectId !== selection.projectId) throw new Error("Project changed before sending to JianYing");
+    if (isFeaturePaused("jianying")) return { ok: false, code: "failed", sentence: desktopT("feature.paused") };
     const { sendToJianying } = await import("./jianying/jianyingSend");
     return sendToJianying(payload);
   });

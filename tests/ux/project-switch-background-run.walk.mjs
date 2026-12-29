@@ -354,34 +354,41 @@ try {
     report.screenshotHotkey = mode === 'single' ? `skipped: screen recording permission is ${screenAccess} for the development Electron binary` : 'not-run: this mode verifies approved generation continuation only'
     console.log(`  · ${report.screenshotHotkey}`)
   } else {
-    const aFilesBefore = new Set(Object.keys(mediaFiles(rootA)))
+    const aFilesBefore = mediaFiles(rootA)
+    const checkCaptureMedia = (step) => {
+      const aFilesNow = mediaFiles(rootA)
+      expect(aFilesNow, step + '，A 的素材和内容都不变').toEqual(aFilesBefore)
+      expect(mediaFiles(rootB), step + '，B 的素材和内容都不变').toEqual(bFilesBefore)
+      return aFilesNow
+    }
     await win.evaluate(() => window.nomiDesktop.screenshot.e2eCapture())
     const crop = win.locator('[data-screenshot-crop]')
     await expect(crop, 'A 里抓屏弹出选区面板').toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-    const aNewFiles = Object.keys(mediaFiles(rootA)).filter((file) => !aFilesBefore.has(file))
-    check(aNewFiles.some((file) => /screenshot-\d+\.png$/.test(file)), '整屏原图落进 A 的素材', aNewFiles.join(','))
+    checkCaptureMedia('确认前只预览')
     const cropProbe = await proveProbe(crop, '选区面板在 A 里确实可见')
     await win.keyboard.press('Escape')
     await expectAbsent(crop, { provenBy: cropProbe, message: 'Esc 关闭选区面板' })
+    checkCaptureMedia('Esc 取消后')
     await leaveToLibrary(win)
     await openFromLibrary(win, projectB)
     await switchWorkspace(win, 'generation', '切到生成区')
     await expectAbsent(crop, { provenBy: cropProbe, message: 'B 里不会弹出 A 的选区面板' })
     check(canvasSha256(readCanvas(rootB)) === report.bCanvasSha256Before && JSON.stringify(mediaFiles(rootB)) === JSON.stringify(bFilesBefore), '截图后切到 B：B 完整画布与媒体文件仍零变化')
     // 抓屏在途时就切项目：不等 e2eCapture 返回，立刻回项目库打开 B。无论抓屏赶在切走前还是后完成，
-    // B 都不能弹面板、不能多文件；A 是否多一张原图只记录不判定（取决于 desktopCapturer 快慢）。
+    // B 都不能弹面板，两个项目都不能多一张图。
     await leaveToLibrary(win)
     await openFromLibrary(win, projectA)
     await switchWorkspace(win, 'generation', '切到生成区')
-    const aBeforeRace = new Set(Object.keys(mediaFiles(rootA)))
     const inFlightCapture = win.evaluate(() => window.nomiDesktop.screenshot.e2eCapture().then(() => 'ok', (error) => String(error)))
     await leaveToLibrary(win)
     await openFromLibrary(win, projectB)
     report.screenshotRaceCaptureResult = await inFlightCapture
+    check(report.screenshotRaceCaptureResult === 'ok', '抓屏在途切到 B，截图请求正常返回')
     await switchWorkspace(win, 'generation', '切到生成区')
     await expectAbsent(crop, { provenBy: cropProbe, message: '抓屏在途切到 B：B 里不弹选区面板' })
-    check(canvasSha256(readCanvas(rootB)) === report.bCanvasSha256Before && JSON.stringify(mediaFiles(rootB)) === JSON.stringify(bFilesBefore), '抓屏在途切到 B：B 完整画布与媒体文件零变化')
-    report.screenshotRaceNewFilesInA = Object.keys(mediaFiles(rootA)).filter((file) => !aBeforeRace.has(file))
+    check(canvasSha256(readCanvas(rootB)) === report.bCanvasSha256Before, '抓屏在途切到 B，B 完整画布零变化')
+    const afterRace = checkCaptureMedia('抓屏在途切走后')
+    report.screenshotRaceNewFilesInA = Object.keys(afterRace).filter((file) => !(file in aFilesBefore))
     report.screenshotHotkey = 'passed'
     await snap(win, 'b-after-screenshot-in-a')
   }

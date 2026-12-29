@@ -11,6 +11,30 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
+      "path": "electron/shared/contracts/pausedFeatures.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "electron/shared/contracts/uiActionLabels.ts",
+      "reason": "创作者界面按钮文案与助手工具回执共用的单源双语表（零 Electron 依赖），保证助手提到的按钮名与界面真按钮同源不漂移。"
+    },
+    {
+      "path": "electron/update/pausedFeatures.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "electron/update/pausedFeaturesFeed.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "electron/catalog/pausedModelRefusal.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "src/desktop/pausedFeatureStore.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
       "path": "electron/export/jianying/jianying*",
       "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
     },
@@ -611,8 +635,8 @@
       "reason": "将生成草稿与持久制作的取消契约投影为两个独立的 MCP 动词，区分暂停、核对与取消。"
     },
     {
-      "path": "electron/shared/agentCapabilities/verbs/directorStageShotFace.ts",
-      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+      "path": "electron/shared/agentCapabilities/verbs/directorVerbs.ts",
+      "reason": "能力契约与动词：3D-BOX 三个单用途扁平动词（stage_scene / stage_cast / stage_camera）"
     },
     {
       "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
@@ -1041,6 +1065,26 @@
     {
       "path": "electron/shared/storyboard/shotFrames.ts",
       "reason": "一镜有几张画面、顺序、加减和撤销，是分镜自己的内容规则"
+    },
+    {
+      "path": "src/workbench/ai/pointer/ShotLineRows.tsx",
+      "reason": "对话里一镜一行：这一镜说什么、出到哪一步，点了去画布上那一张"
+    },
+    {
+      "path": "src/workbench/ai/pointer/shotLineFacts.ts",
+      "reason": "对话里一镜一行：从镜头的提示词读出引号里的话、画面和说话人的参考图"
+    },
+    {
+      "path": "src/workbench/ai/pointer/shotLineLayout.ts",
+      "reason": "对话里一镜一行：几条排几列、小图多大，按镜头数和面板宽定"
+    },
+    {
+      "path": "src/workbench/ai/v4/SpendTierChoice.tsx",
+      "reason": "花钱确认卡上的两档清晰度：一格里写这一批在这一档一共多少；分段开关用设计系统现成的"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/starterResolutionOfNode.ts",
+      "reason": "花钱语义：这一镜此刻归不归便宜那一档管、停在哪一格"
     },
     {
       "path": "electron/shared/canvas/canvas*",
@@ -2072,15 +2116,11 @@
     },
     {
       "path": "electron/shared/director/aiSceneSchema.ts",
-      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的补丁与修订号、写法指导）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
-    },
-    {
-      "path": "electron/shared/director/directorPlanGuidelines.ts",
-      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的补丁与修订号、写法指导）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
+      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的增改删与修订号）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
     },
     {
       "path": "electron/shared/director/directorPlanSchema.ts",
-      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的补丁与修订号、写法指导）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
+      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的增改删与修订号）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
     },
     {
       "path": "electron/shared/director/directorPreviewStatus.ts",
@@ -2559,7 +2599,7 @@
       "reason": "面板里的上下文标签：当前选中的画布 / 镜头 / 文稿"
     },
     {
-      "path": "src/workbench/ai/v4/AgentPanelV4AutoMode*",
+      "path": "src/workbench/ai/v4/AgentPanelPermissionMenu*",
       "reason": "Agent 审批档位（请求批准 / 直接生成）的界面"
     },
     {
@@ -5066,14 +5106,6 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/assetMasterPrompt.en.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
-      "path": "src/workbench/creation/assetMasterPrompt.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
       "path": "src/workbench/creation/creation*",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -7134,10 +7166,6 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
-      "path": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
-      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
-    },
-    {
       "path": "src/devlab/designLab/v4/states/08-consent.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -7931,6 +7959,30 @@
       "revisitWhen": "pi 能直接保证 POSIX 权限与 Windows 目录和文件的访问名单，且存量 v4 迁移窗口结束时"
     },
     {
+      "id": "lane-policy-handoff",
+      "capability": "切换项目、返回项目库或关闭窗口前，处理助手已排队的直接生成授权与撤回",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/lane/pendingLanePermissions.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "已用 p-limit 3.1.0 串行执行并读取在途和待执行数。clearQueue 会清掉全部待执行项。",
+          "source": "https://github.com/sindresorhus/p-limit/blob/v3.1.0/index.js#L12-L65"
+        },
+        {
+          "name": "生成模型默认值也用 pLimit(1) 顺序保存，负责模型与清晰度设置。",
+          "source": "src/workbench/generationCanvas/model/generationModelDefaults.ts:149"
+        },
+        {
+          "name": "对话删除在离开项目前并行提交待删项，每项都有自己的撤销期限。",
+          "source": "src/workbench/ai/lane/pendingLaneDeletes.ts:33"
+        }
+      ],
+      "whyNotIntegrated": "直接生成权限是全局设置，写入需要有效的项目会话。交接时要等撤回处理完，包括等待期间新点的撤回，同时跳过还没开始的直接生成授权。整批清空会丢撤回，整批提交会把旧授权带到下一项目。",
+      "revisitWhen": "当会话交接接口能等待撤回并丢弃未执行的授权时，把这条规则交给该接口，删除此适配。"
+    },
+    {
       "id": "lane-workspace",
       "capability": "一个项目多条对话（多 lane）与项目级选择",
       "status": "justified",
@@ -8230,7 +8282,7 @@
     },
     {
       "id": "mcp-protocol",
-      "capability": "MCP 待替换 HTTP/桥接与待退役旧启动器薄壳（3 路径：含 3 处生产 jsonrpc: '2.0' 字面量；另有 mcpProtocol.ts 1 处与 mcpAppWidget.ts 3 处不在本条内，合计 7 处由 scripts/mcp-jsonrpc-literal-cap.json 统一封顶）",
+      "capability": "MCP 待替换 HTTP/桥接与待退役旧启动器薄壳（3 路径：0 处原始 jsonrpc: '2.0' 字面量；全仓仅 mcpAppWidget.ts 内嵌浏览器脚本留 3 处，由 scripts/mcp-jsonrpc-literal-cap.json 统一封顶）",
       "status": "to-replace",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
@@ -8252,12 +8304,12 @@
           "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "PR #2246 已删除 mcpStdioServer.ts（-379 行）并把 mcpNodeLauncher.ts 收口为指向 mcpHttpForwarder.ts 的 3 行薄壳；本 PR（Slice B）将 mcpProtocol.ts / mcpInstanceBoot.ts / mcpHttpForwarder.ts 迁出至 justified 条目 mcp-sdk-host-and-boot。本条保留仍待替换/退役的 3 个文件：（1）手写转发桥 mcpHttpBridge.ts（复用 SDK 的 JSONRPC_VERSION、isJSONRPCRequest 与 isJSONRPCResponse），在 SDK Transport 之上做协商版本透传、404 重握手、保活探活，以及旧未签名条目报错常量 NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE 与受信任离线态下的 ForwarderTargetRefused 预派发重拉判断；（2）mcpHttpServer.ts（0 处原始 jsonrpc: '2.0' 字面量，使用 SDK toWebRequest 限制请求体大小、transport.sessionId 跟踪会话，复用 mcpProtocol.ts 的 jsonRpcErrorResponse），保留签名身份绑定、握手前容量检查与在途请求保护；（3）兼容旧 v0.20+ / Codex 配置路径的 3 行薄壳 mcpNodeLauncher.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。全仓生产 jsonrpc: '2.0' 字面量实核共 4 处（mcpProtocol.ts:99 1 处 + mcpAppWidget.ts:376,377,484 3 处；mcpHttpServer.ts 为 0），统一受 scripts/mcp-jsonrpc-literal-cap.json 严格只减不增封顶。",
+      "whyNotIntegrated": "PR #2246 已删除 mcpStdioServer.ts（-379 行）并把 mcpNodeLauncher.ts 收口为指向 mcpHttpForwarder.ts 的 3 行薄壳；本 PR（Slice B）将 mcpProtocol.ts / mcpInstanceBoot.ts / mcpHttpForwarder.ts 迁出至 justified 条目 mcp-sdk-host-and-boot。本条保留仍待替换/退役的 3 个文件：（1）手写转发桥 mcpHttpBridge.ts（复用 SDK 的 JSONRPC_VERSION、isJSONRPCRequest 与 isJSONRPCResponse），在 SDK Transport 之上做协商版本透传、404 重握手、保活探活，以及旧未签名条目报错常量 NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE 与受信任离线态下的 ForwarderTargetRefused 预派发重拉判断；（2）mcpHttpServer.ts（0 处原始 jsonrpc: '2.0' 字面量，使用 SDK toWebRequest 限制请求体大小、transport.sessionId 跟踪会话，复用 mcpProtocol.ts 的 jsonRpcErrorResponse），保留签名身份绑定、握手前容量检查与在途请求保护；（3）兼容旧 v0.20+ / Codex 配置路径的 3 行薄壳 mcpNodeLauncher.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。全仓生产 jsonrpc: '2.0' 字面量实核共 3 处（仅 mcpAppWidget.ts:376,377,484 内嵌浏览器脚本；mcpProtocol.ts 与 mcpHttpServer.ts 均为 0），统一受 scripts/mcp-jsonrpc-literal-cap.json 严格只减不增封顶。",
       "revisitWhen": "mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、mcpHttpServer.ts 完成后续切片替换收口、3 行薄壳 mcpNodeLauncher.ts 按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
     },
     {
       "id": "mcp-sdk-host-and-boot",
-      "capability": "MCP SDK 之上的 Nomi 宿主装配、库指纹冷启引导与唯一受控转发入口（3 路径；其中 mcpProtocol.ts:99 含 1 处共用 jsonRpcErrorResponse 字面量，受 scripts/mcp-jsonrpc-literal-cap.json 合计 7 处封顶）",
+      "capability": "MCP SDK 之上的 Nomi 宿主装配、库指纹冷启引导与唯一受控转发入口（3 路径，0 处原始 jsonrpc: '2.0' 字面量）",
       "status": "justified",
       "paths": [
         "electron/capabilityCore/mcpProtocol.ts",
@@ -8278,7 +8330,7 @@
           "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "SDK 没有、只有 Nomi 需要：（1）mcpProtocol.ts（377 行，含 1 处 jsonrpc: '2.0' 字面量，位于共用 jsonRpcErrorResponse，mcpProtocol.ts:99）已将握手、路由与通知交给官方 SDK Server，仅在其外保留动态 zh/en 工具目录与标题（catalogServerOptions）、校验前参数容忍与信封校验（guardMcpTransport / tolerateToolArguments，须在 SDK 强制要求对象 arguments 前运行）、连接级认证门（-32001）、唯一付费确认入口（createGenerationGateConfirmation / dispatchMcpToolCall）与跨工具/资源/提示的在途计数（SessionServer._wrapHandler / inFlightCount）；（2）mcpInstanceBoot.ts（432 行；PR #2246 已删 createLauncherLocale / runWithLiveInstance）负责裸 Node 库指纹发现（instance.json / instance-<hash>.json）、跨库/心跳陈旧/旧版 v1 的 ≤10s 快速失败、单一安装根判定（nomiInstallRoot / isSameNomiInstall）、缺省启动命令解析（resolveDefaultAppCommand）与后台冷启单飞/退避/熔断（MAX_FAILED_EXITS=3、CIRCUIT_COOLDOWN_MS=30s），SDK 传输层默认服务端已可达且不处理桌面项目库隔离；（3）mcpHttpForwarder.ts（唯一受控转发入口）直接组合官方 StdioServerTransport 与 StreamableHTTPClientTransport，仅补齐客户端签名 proof 校验（verifyMcpClient；未签名/伪造立即回 -32001，不拉起、不挂起）、严格目标 URL 护栏（ForwarderTargetRefused + redirect: 'error'）、关闭头/体超时的 undici 回环 dispatcher、POST connection: close（防复用已死 keep-alive socket）与离线被动发现（answerPassiveRequest）。",
+      "whyNotIntegrated": "SDK 没有、只有 Nomi 需要：（1）mcpProtocol.ts（0 处原始 jsonrpc: '2.0' 字面量，共用 jsonRpcErrorResponse 复用 SDK JSONRPC_VERSION）已将握手、路由与通知交给官方 SDK Server，仅在其外保留动态 zh/en 工具目录与标题（catalogServerOptions）、校验前参数容忍与信封校验（guardMcpTransport / tolerateToolArguments，须在 SDK 强制要求对象 arguments 前运行）、连接级认证门（-32001）、唯一付费确认入口（createGenerationGateConfirmation / dispatchMcpToolCall）与跨工具/资源/提示的在途计数（SessionServer._wrapHandler / inFlightCount）；（2）mcpInstanceBoot.ts（432 行；PR #2246 已删 createLauncherLocale / runWithLiveInstance）负责裸 Node 库指纹发现（instance.json / instance-<hash>.json）、跨库/心跳陈旧/旧版 v1 的 ≤10s 快速失败、单一安装根判定（nomiInstallRoot / isSameNomiInstall）、缺省启动命令解析（resolveDefaultAppCommand）与后台冷启单飞/退避/熔断（MAX_FAILED_EXITS=3、CIRCUIT_COOLDOWN_MS=30s），SDK 传输层默认服务端已可达且不处理桌面项目库隔离；（3）mcpHttpForwarder.ts（唯一受控转发入口）直接组合官方 StdioServerTransport 与 StreamableHTTPClientTransport，仅补齐客户端签名 proof 校验（verifyMcpClient；未签名/伪造立即回 -32001，不拉起、不挂起）、严格目标 URL 护栏（ForwarderTargetRefused + redirect: 'error'）、关闭头/体超时的 undici 回环 dispatcher、POST connection: close（防复用已死 keep-alive socket）与离线被动发现（answerPassiveRequest）。",
       "revisitWhen": "官方 MCP SDK 原生提供校验前参数钩子、统一付费审批拦截或全部调用方迁至 ProtocolError 后可移除 jsonRpcErrorResponse；或各外部宿主不再需要 stdio 转发壳与库指纹冷启发现时复查删除对应模块"
     },
     {
@@ -8683,8 +8735,8 @@
           "source": "src/workbench/ai/lane/laneReceiptUndo.ts"
         },
         {
-          "name": "让模型在回复里复述被覆盖的手调（stage_shot 写法指导）：真实测试 ④ 里 DeepSeek 一句没提，不能当唯一出口",
-          "source": "electron/shared/director/directorPlanGuidelines.ts"
+          "name": "让模型在回复里复述被覆盖的手调（3D-BOX 技能提示词）：真实测试 ④ 里 DeepSeek 一句没提，不能当唯一出口",
+          "source": "electron/shared/agentCapabilities/verbs/directorVerbs.ts"
         }
       ],
       "whyNotIntegrated": "领域约束：镜头焦点来自导演台的计划镜头选择，覆盖提示来自导演计划的手改覆盖层（按稳定 id 的手调差）；两者都是 3D-BOX 独有的事实，文件以 use 开头只因为是 React hook，里面没有通用能力。",
@@ -9639,6 +9691,7 @@
         "electron/ai/onboarding/vendorPricePreview.ts",
         "electron/ai/onboarding/vendorPriceRequest.ts",
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "src/workbench/generationCanvas/spend/useStarterClipPrice.ts",
         "src/workbench/generationCanvas/spend/useRewriteCost.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
         "src/workbench/generationCanvas/spend/sendCostFormat.ts",

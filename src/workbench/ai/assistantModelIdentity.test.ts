@@ -7,6 +7,7 @@ import {
   decodeModelIdentity,
   encodeModelIdentity,
   filterUsableAssistantTextModels,
+  pausedAssistantTextModels,
   labelForModel,
   reconcileAssistantModelPref,
 } from './assistantModelIdentity'
@@ -92,6 +93,18 @@ describe('助手可选模型 = 主进程的可用性结论 + 本下拉独有的�
 
     expect(models).toEqual([])
   })
+
+  it('停住的只认名单停的：没钥匙、自己关掉的不算；只能写提示词的那种也不算', () => {
+    const paused = { usable: false, reason: 'model_paused' } as const
+    const rows = [
+      { vendorKey: 'apimart', modelKey: 'stopped', kind: 'text', availability: paused },
+      { vendorKey: 'apimart', modelKey: 'refiner', kind: 'text', availability: paused, meta: { promptRefineOnly: true } },
+      { vendorKey: 'kie', modelKey: 'keyless', kind: 'text', availability: unusable },
+      { vendorKey: 'kie', modelKey: 'fine', kind: 'text', availability: usable },
+    ]
+    expect(pausedAssistantTextModels(rows).map((row) => row.modelKey)).toEqual(['stopped'])
+    expect(filterUsableAssistantTextModels(rows).map((row) => row.modelKey)).toEqual(['fine'])
+  })
 })
 
 describe('reconcileAssistantModelPref（2026-12-05 下架：偏好改写成后继，不清成自动）', () => {
@@ -102,17 +115,22 @@ describe('reconcileAssistantModelPref（2026-12-05 下架：偏好改写成后�
   ]
 
   it('还在可用清单里 → 原样', () => {
-    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-pro' }, usable)).toEqual({ kind: 'keep', model: usable[0] })
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-pro' }, usable, [])).toEqual({ kind: 'keep', model: usable[0] })
   })
 
   it('已下架、后继可用 → 改写成后继（V4 Flash → V4.1 Flash、3.5 Flash → 3.8 Flash）', () => {
-    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' }, usable)).toEqual({ kind: 'rewrite', model: usable[1] })
-    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' }, usable)).toEqual({ kind: 'rewrite', model: usable[2] })
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' }, usable, [])).toEqual({ kind: 'rewrite', model: usable[1] })
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' }, usable, [])).toEqual({ kind: 'rewrite', model: usable[2] })
+  })
+
+  it('选着的模型被名单停住 → 原样留着，不清掉、不换成别的', () => {
+    const paused = { vendorKey: 'apimart', modelKey: 'gpt-paused' }
+    expect(reconcileAssistantModelPref(paused, usable, [paused])).toEqual({ kind: 'keep', model: paused })
   })
 
   it('反例：后继此刻不可用、没下架只是被删了、没有偏好 → 清掉', () => {
-    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' }, [usable[0]])).toEqual({ kind: 'clear' })
-    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'user-removed' }, usable)).toEqual({ kind: 'clear' })
-    expect(reconcileAssistantModelPref(null, usable)).toEqual({ kind: 'clear' })
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' }, [usable[0]], [])).toEqual({ kind: 'clear' })
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'user-removed' }, usable, [])).toEqual({ kind: 'clear' })
+    expect(reconcileAssistantModelPref(null, usable, [])).toEqual({ kind: 'clear' })
   })
 })

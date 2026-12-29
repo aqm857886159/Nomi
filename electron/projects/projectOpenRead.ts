@@ -24,7 +24,7 @@ function sweepProjectLeftoversSoon(projectId: string): void {
 
 /** readProjectAsync 先等写盘队列清空：调用方在此之前登记了「正在打开」，所以登记前排进去的写都读得到。 */
 export function readProjectForOpening(projectId: string): Promise<ProjectRecord | null> {
-  return measureProjectOpenMainStage("read-project", () => readProjectAsync(projectId)).finally(() => {
+  return measureProjectOpenMainStage("read-project", () => readProjectAsync(projectId, "before-replay")).finally(() => {
     sweepProjectLeftoversSoon(projectId);
   });
 }

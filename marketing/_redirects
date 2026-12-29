@@ -42,3 +42,7 @@
 /en/skills/model-integration               /en/skills  301
 /skills/release-media-pack                 /skills  301
 /en/skills/release-media-pack              /en/skills  301
+
+# 2026-12-28 模型退役（#469）：suno-v6 已下线，301 跳转到模型总览页。
+/models/suno-v6                            /models     301
+/en/models/suno-v6                         /en/models  301

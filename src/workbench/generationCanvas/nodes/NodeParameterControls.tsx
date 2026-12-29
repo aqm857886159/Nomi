@@ -92,6 +92,7 @@ import { parseAspectRatioValue } from '../../../../electron/shared/aspectRatioVa
 import { buildModeSwitchMeta } from './buildNodeModelChangePatch'
 import type { ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { isAspectRatioControl, parameterControlChangePatch } from './controls/parameterControlModel'
+import { paramSeconds } from '../../../../electron/shared/videoCapabilities/paramValue'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import { getGenerationModelDefaults, subscribeGenerationModelDefaults } from '../model/generationModelDefaults'
 import { deriveGenerationDefaultMediaKind } from './defaultNodeModelSelection'
@@ -245,10 +246,11 @@ export default function NodeParameterControls({
     section === 'parameters' || section === 'all'
       ? deriveGenerationDefaultMediaKind({ isImageLike, isVideoLike })
       : null
+  const autoSeconds = isVideoLike ? paramSeconds(meta) : undefined
   const autoModelResolved = React.useMemo(
-    () => computeNodeAutoModel(autoMediaKind, modelOptions, orderedVendorKeys),
+    () => computeNodeAutoModel(autoMediaKind, modelOptions, orderedVendorKeys, { duration: autoSeconds }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language 驱动自动模型显示名重算
-    [autoMediaKind, modelOptions, orderedVendorKeys, i18n.language],
+    [autoMediaKind, modelOptions, orderedVendorKeys, autoSeconds, i18n.language],
   )
   const leadingAutoOption = React.useMemo(
     () => buildLeadingAutoModelOption(autoMediaKind, autoModelResolved, savedDefaults, t),

@@ -32,9 +32,9 @@
   ],
   "priorDecisions": [
     {
-      "what": "一次生成只有一组，逐镜定位，超过四镜折起。",
-      "source": "2026-11-15 SpendAskSplit chat.rows、chat.rows.more",
-      "stillValid": "保留。展开与否不影响计数。"
+      "what": "一次生成只有一组，逐镜定位（原来超过四镜折起，2026-12-27 起全摊开，见 CheapFirst 板 rows.group）。",
+      "source": "2026-11-15 SpendAskSplit chat.rows",
+      "stillValid": "保留一次一组、逐镜定位。"
     },
     {
       "what": "收据跟着生成记录，交接后显示已发出或已生成。",
@@ -67,8 +67,8 @@
     {
       "where": "批量生成中",
       "max": "40 镜",
-      "source": "SpendAskSplit chat.rows.more，单批至多 40 镜",
-      "layout": "默认四镜，展开后整轮滚动，末行一直按全组统计。",
+      "source": "SpendAskSplit chat.rows，单批至多 40 镜",
+      "layout": "全摊开，放不下一列排两列，末行一直按全组统计。",
       "board": "AgentReceiptOptionA",
       "element": "generating"
     },
@@ -84,7 +84,7 @@
   "elements": [
     {
       "id": "generating",
-      "label": "生成中用中性转圈，完成数只取成功节点，分母含排队与折起的镜头。",
+      "label": "生成中用中性转圈，完成数只取成功节点，分母含排队的镜头。",
       "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx#GenerationReceiptPointers",
       "change": "changed",
       "status": "implemented",

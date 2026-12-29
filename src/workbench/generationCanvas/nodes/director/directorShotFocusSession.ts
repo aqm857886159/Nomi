@@ -47,7 +47,7 @@ export function createEditorShotFocusSession(nodeId: string, store: DirectorStor
     clearShotFocus: () => store.getState().select({ cameraId: null, multiCameraIds: [] }),
     subscribe: (listener) => {
       const offStore = store.subscribe(listener)
-      // 修订号住在画布节点上（stage_shot 写）：它变了标签上的实测也可能变
+      // 修订号住在画布节点上（director.write 写）：它变了标签上的实测也可能变
       const offCanvas = useGenerationCanvasStore.subscribe((state, previous) => {
         if (state.nodes === previous.nodes) return
         const now = state.nodes.find((node) => node.id === nodeId)

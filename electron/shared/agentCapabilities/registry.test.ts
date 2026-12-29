@@ -171,7 +171,7 @@ describe("capability contract registry", () => {
       "try_model", "nomi_try_model",
       "remove_model_provider", "nomi_remove_provider",
       "nomi_operation_cancel", "nomi_run_cancel",
-      "stage_shot",
+      "stage_scene",
     ]);
     expect(CAPABILITY_CONTRACTS.find((contract) => contract.id === "canvas.read")?.exposure).toBe("mcp_safe");
     expect(CAPABILITY_CONTRACTS.every((contract) => CAPABILITY_EFFECT_CLASSES.includes(contract.effectClass))).toBe(true);
@@ -181,7 +181,10 @@ describe("capability contract registry", () => {
       "make_artifact",
       "write_node_text",
     ]);
-    expect(resolveCapabilityAlias("stage_shot")?.contract).toBe(DIRECTOR_WRITE_CAPABILITY);
+    expect(resolveCapabilityAlias("stage_scene")?.contract).toBe(DIRECTOR_WRITE_CAPABILITY);
+    expect(resolveCapabilityAlias("stage_cast")?.contract).toBe(DIRECTOR_WRITE_CAPABILITY);
+    expect(resolveCapabilityAlias("stage_camera")?.contract).toBe(DIRECTOR_WRITE_CAPABILITY);
+    expect(resolveCapabilityAlias("stage_shot")).toBeUndefined();
     expect(resolveCapabilityAlias("nomi_set_node_prompt")).toBeUndefined();
     expect(resolveCapabilityAlias(DOCUMENT_WRITE_ALIASES.replace)?.contract).toBe(DOCUMENT_WRITE_CAPABILITY);
     expect(resolveCapabilityAlias(DOCUMENT_WRITE_ALIASES.append)?.contract).toBe(DOCUMENT_WRITE_CAPABILITY);

@@ -29,7 +29,7 @@ function mount(props: React.ComponentProps<typeof StoryboardPointer>) {
 function mountRow(element: JSX.Element) {
   const hosts: Host[] = []
   const renderer = createReactTestRenderer<Host>({
-    createInstance: (type, hostProps) => { const host = { type, props: hostProps, children: [] }; hosts.push(host); return host },
+    createInstance: (type, hostProps) => { const host = { type, props: hostProps, children: [], closest: () => null }; hosts.push(host); return host },
     commitUpdate: (host, next) => { host.props = next },
   })
   renderer.render(element)
@@ -73,7 +73,10 @@ describe('对话里指着一份分镜的那一条', () => {
   it('在画布页写的：指到画布上那几张草稿卡；交去生成以后由生成那一组指着，这里不再列一遍', () => {
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: ['a', 'b'].map((id) => ({ id, kind: 'image', title: id, prompt: '', categoryId: 'shots', position: { x: 0, y: 0 }, status: 'idle', meta: {} })) as never, edges: [], groups: [] }, 'p')
     useProductionCanvasLandingStore.setState({ runs: { r: { runId: 'r', generationPlan: { operationId: 'op-canvas', shots: [{ shotId: 's1', nodeId: 'a' }, { shotId: 's2', nodeId: 'b' }] } } as unknown as ProductionRun } })
-    expect(mount({ operationId: 'op-canvas', handedOver: false }).block()).toBe('storyboard-drafts')
+    const drafts = mount({ operationId: 'op-canvas', handedOver: false })
+    expect(drafts.block()).toBe('storyboard-drafts')
+    const rows = drafts.hosts.filter((host) => host.props['data-node-pointer'] === 'line')
+    expect(rows.map((host) => host.props['data-node-pointer-id'])).toEqual(['a', 'b'])
     expect(mount({ operationId: 'op-canvas', handedOver: true }).block()).toBeUndefined()
   })
 })

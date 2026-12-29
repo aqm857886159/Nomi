@@ -1,5 +1,7 @@
+import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
+
 export const zhStoryboardEditor = {
-  placeOnCanvas: '放入画布', viewOnCanvas: '查看画布',
+  placeOnCanvas: UI_ACTION_LABELS.placeOnCanvas['zh-CN'], viewOnCanvas: UI_ACTION_LABELS.viewOnCanvas['zh-CN'],
   anchorPolicy: {
     ignoredReason: '模式 {{mode}} 没有对应的参考槽，这张参考图不会被使用',
     switchMode: '第 {{index}} 镜按 {{mode}} 生成，行上的参考图「{{anchors}}」不会被使用；要使用它们，请换同模型的 {{alternative}} 模式，或去掉这些参考图。',
@@ -156,7 +158,7 @@ export const zhStoryboardEditor = {
   consistencyTitle: '跨镜头要一致的',
   noAnchors: '还没有参考卡——加一张，或直接写镜头。',
   addAnchor: '添加参考',
-  addAnchorHint: '主角形象 / 场景参考 / 道具参考 / 风格',
+  addAnchorHint: '产品参考 / 人物形象 / 场景参考 / 风格',
   aspectScope: {
     film: '整片画幅',
     modelDefault: '按模型默认',
@@ -295,17 +297,17 @@ export const zhStoryboardEditor = {
   videoPrompt: '视频提示词',
   keyframePromptAria: '镜 {{index}} 首帧图提示词',
   keyframePromptPlaceholder: '这一镜第一帧画什么：构图 + 景别 + 光线 + 姿态/表情（静态画面，不写运镜/台词）',
-  imagePromptPlaceholder: '这镜画什么：构图 + 景别 + 人物姿态/表情（静态画面，不写运镜）',
+  imagePromptPlaceholder: '这镜画什么：主体（产品/人物）+ 构图 + 景别 + 光线（静态画面，不写运镜）',
   videoPromptPlaceholder: '这镜画什么：运镜 + 动作演进（不复述参考卡里的静态描述）',
   anchor: {
-    kind: { character: '角色', scene: '场景', prop: '道具', style: '风格' },
+    kind: { character: '角色', scene: '场景', prop: '产品 / 道具', style: '风格' },
     noImageModel: '还没连图片模型，请先点「连接模型」接入。',
     namePlaceholder: '起个名字',
     nameAria: '参考卡名字',
     delete: '删除参考卡',
     actions: '参考卡操作',
     descriptionAria: '参考卡描述',
-    visualPlaceholder: '外貌/服装/光线，给生成模型的参考描述',
+    visualPlaceholder: '外观材质、包装字样或人物衣着与光线，作为各镜统一参考',
     textPlaceholder: '这张卡的字不会发给模型。要用的写进镜头提示词',
     text: '文字',
     resultAlt: '参考卡「{{name}}」',
@@ -390,7 +392,7 @@ type TranslationShape<T> = {
 }
 
 export const enStoryboardEditor = {
-  placeOnCanvas: 'Place on canvas', viewOnCanvas: 'View canvas',
+  placeOnCanvas: UI_ACTION_LABELS.placeOnCanvas.en, viewOnCanvas: UI_ACTION_LABELS.viewOnCanvas.en,
   anchorPolicy: {
     catalogMissing: 'Shot {{index}} has no matching available model for character references. Choose an available model and retry.',
     capacityExceeded: 'Shot {{index}} cannot fit the character references or is missing required inputs. Adjust the references or model and retry.',
@@ -543,7 +545,7 @@ export const enStoryboardEditor = {
   consistencyTitle: 'Keep consistent across shots',
   noAnchors: 'No reference cards yet. Add one or write the shots directly.',
   addAnchor: 'Add reference',
-  addAnchorHint: 'Character / scene reference / prop reference / style',
+  addAnchorHint: 'Product / prop / character / scene / style',
   aspectScope: {
     film: 'Film aspect',
     modelDefault: 'Model default',
@@ -684,18 +686,18 @@ export const enStoryboardEditor = {
   keyframePromptPlaceholder:
     'Describe the first frame: composition + shot size + light + pose/expression (static image, no camera movement or dialogue)',
   imagePromptPlaceholder:
-    'Describe the frame: composition + shot size + character pose/expression (static image, no camera movement)',
+    'Describe the frame: subject (product/person) + composition + shot size + lighting (static image, no camera movement)',
   videoPromptPlaceholder:
     'Describe the shot: camera movement + action progression (do not repeat static reference card descriptions)',
   anchor: {
-    kind: { character: 'Character', scene: 'Scene', prop: 'Prop', style: 'Style' },
+    kind: { character: 'Character', scene: 'Scene', prop: 'Product / Prop', style: 'Style' },
     noImageModel: 'No image model connected yet. Select “Connect” to connect one.',
     namePlaceholder: 'Name it',
     nameAria: 'Reference card name',
     delete: 'Delete reference card',
     actions: 'Reference card actions',
     descriptionAria: 'Reference card description',
-    visualPlaceholder: 'Appearance, clothing, and lighting for the generation model reference',
+    visualPlaceholder: 'Product details, packaging, or character appearance and lighting for cross-shot consistency',
     textPlaceholder: 'The model never gets the text on this card. Write it in the shot prompts',
     text: 'Text',
     resultAlt: 'Reference card "{{name}}"',

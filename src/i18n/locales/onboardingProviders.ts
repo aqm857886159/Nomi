@@ -1,4 +1,5 @@
 import { MAY_STILL_BE_BILLED } from '../../../electron/shared/nomiErrorCodes'
+import { PAUSED_WORD } from '../../../electron/shared/contracts/pausedFeatures'
 export const zhOnboardingProviders = {
   apimartConnect: {
     pageTitle: '连接 APIMart',
@@ -76,6 +77,7 @@ export const zhOnboardingProviders = {
         ready: '密钥和请求格式都在，可以在画布里使用。',
         needsSetup: '还差一步才能用，补全后会出现在画布的模型列表里。',
         disabled: '已关闭，不会出现在画布的模型列表里。打开开关就能使用。',
+        paused: '这个模型暂时停用，修好会自己回来。先换一个用，你存的密钥和设置都在。',
         notConnected: '这个连接还没有密钥。在连接页填入密钥后就能使用。',
         needsCapability: '先按模型真实接口设置生成模式和素材输入，Nomi 不会根据模型类型猜测。',
         needsTransport: '输入方式已经明确，还需要告诉 Nomi 如何向这个模型发送请求。',
@@ -295,7 +297,7 @@ export const zhOnboardingProviders = {
       hintUnsupported:
         '这个代理地址解析不了，已按直连跑。请在「自定义」里填一个有效地址，如 http://127.0.0.1:7897 或 socks5://127.0.0.1:7897。',
       localProxyDetected:
-        '检测到本机跑着 fake-ip 本地代理（Clash / Surge / sing-box 的 TUN 模式）：域名被解析成 {{address}} 这类合成地址，真正的解析由代理在它那侧做。Nomi 看不到代理设置，但流量确实走了代理——所以上面显示「直连」是正常的。取回生成结果时 Nomi 会据此放行，不会把它当成内网地址拦下来。',
+        '检测到本机正在使用系统级代理（代理地址 {{address}}），流量已由代理转发，上面显示「直连」属于正常现象。取回生成结果时 Nomi 会自动放行。',
       sourceEnv: '环境变量',
       sourceSystem: '系统设置',
       sourceCustom: '你的设置',
@@ -354,6 +356,7 @@ export const zhOnboardingProviders = {
     configuring: '配置中',
     needsSetup: '待设置',
     disabled: '已关闭',
+    paused: PAUSED_WORD.zh,
     notConnected: '待接入',
     count: {
       ready: '{{count}} 个可使用',
@@ -361,13 +364,12 @@ export const zhOnboardingProviders = {
       needsSetup_one: '{{count}} 个待设置',
       needsSetup_other: '{{count}} 个待设置',
       disabled: '{{count}} 个已关闭',
+      paused: '{{count}} 个暂时停用',
     },
   },
   keyOnly: {
     title: '接入 {{name}}',
     subtitle: '已适配平台 · 只需填写 API Key',
-    catalogManaged_one: '已预置 {{count}} 个模型，地址和请求方式都由 Nomi 维护',
-    catalogManaged_other: '已预置 {{count}} 个模型，地址和请求方式都由 Nomi 维护',
     catalogManagedNoModels: '已预置平台地址和请求方式；这家的模型在接入后按需添加',
     showAllModels: '展开全部',
     keyLabel: '{{name}} API Key',
@@ -647,7 +649,7 @@ export const zhOnboardingProviders = {
     // 「连上后允许做什么」——每张客户端卡的第二个开关（此前是设置页里独立的「可信发起方」一栏）。
     trust: {
       title: '允许 {{client}} 自动发起制作',
-      hint: '关闭时它只能发起草稿、查看状态和打开安全深链；发起生成前仍然每次都要你确认。',
+      hint: '关闭时它只能起草方案、查看状态并跳转回 Nomi；发起生成前仍然每次都要你确认。',
     },
     noneDetected: '未检测到 {{clients}}。可在下方手动接入。重启助手后发“{{check}}”',
     manual: {
@@ -1168,7 +1170,7 @@ export const zhOnboardingProviders = {
       subtitle: '只保存你填的信息，然后直接进入调用脚本工作区。',
       vendorName: '连接名称',
       vendorNamePlaceholder: '例如：我的图像平台',
-      baseUrl: 'API 根地址（可选）',
+      baseUrl: '接入地址（可选）',
       baseUrlHint: '脚本里用绝对 URL 请求时可留空。',
       baseUrlPlaceholder: 'https://api.example.com/v1',
       invalidUrl: '地址需以 http:// 或 https:// 开头。',
@@ -1373,6 +1375,7 @@ export const enOnboardingProviders = {
         ready: 'The key and request format are in place. You can use it on the canvas.',
         needsSetup: 'One more step before it can be used. Once it is complete, it appears in canvas model lists.',
         disabled: 'Disabled. It will not appear in canvas model lists until you switch it back on.',
+        paused: 'This model is paused for now and comes back once it is fixed. Use another one meanwhile. Your key and settings are kept.',
         notConnected: 'This connection has no key yet. Add a key on the connection page to use it.',
         needsCapability: 'Define the model modes and media inputs from its real API. Nomi will not guess them from the model type.',
         needsTransport: 'The input setup is known. Now tell Nomi how to send requests to this model.',
@@ -1598,7 +1601,7 @@ export const enOnboardingProviders = {
       hintUnsupported:
         'That proxy address could not be parsed, so Nomi is connecting directly. Enter a valid address under Custom, e.g. http://127.0.0.1:7897 or socks5://127.0.0.1:7897.',
       localProxyDetected:
-        'A local fake-IP proxy is running on this machine (Clash / Surge / sing-box in TUN mode): domain names resolve to synthetic addresses like {{address}}, and the real lookup happens on the proxy side. Nomi cannot see any proxy setting, but traffic does go through it, so "Direct" above is expected. Nomi takes this into account when downloading generated results instead of refusing them as private addresses.',
+        'A system-level local proxy is active on this machine (proxy address {{address}}), so "Direct" above is expected. Nomi handles this automatically when downloading generated results.',
       sourceEnv: 'environment variables',
       sourceSystem: 'system settings',
       sourceCustom: 'your setting',
@@ -1658,6 +1661,7 @@ export const enOnboardingProviders = {
     configuring: 'Configuring',
     needsSetup: 'Needs setup',
     disabled: 'Disabled',
+    paused: PAUSED_WORD.en,
     notConnected: 'Not connected',
     count: {
       ready: '{{count}} ready to use',
@@ -1665,13 +1669,12 @@ export const enOnboardingProviders = {
       needsSetup_one: '{{count}} needs setup',
       needsSetup_other: '{{count}} need setup',
       disabled: '{{count}} disabled',
+      paused: '{{count}} paused',
     },
   },
   keyOnly: {
     title: 'Connect {{name}}',
     subtitle: 'Adapted platform · Only an API key is required',
-    catalogManaged_one: '1 preset model — Nomi maintains the endpoint and request behavior',
-    catalogManaged_other: '{{count}} preset models — Nomi maintains the endpoint and request behavior',
     catalogManagedNoModels: 'The endpoint and request behavior are preset; models for this platform are added on demand after you connect',
     showAllModels: 'Show all',
     keyLabel: '{{name}} API Key',
@@ -1951,7 +1954,7 @@ export const enOnboardingProviders = {
     hostApprovalHint: '{{client}} may ask you to approve Nomi once on first use.',
     trust: {
       title: 'Let {{client}} start production on its own',
-      hint: 'When off, it can only start drafts, read status, and open safe deep links. Generation still asks you every time.',
+      hint: 'When off, it can only draft plans, read status, and open Nomi. Generation still asks you every time.',
     },
     noneDetected: 'Could not detect {{clients}}. For manual setup, use the options below. Restart your assistant and ask “{{check}}”',
     manual: {
@@ -2487,7 +2490,7 @@ export const enOnboardingProviders = {
       subtitle: 'Nomi saves only what you enter, then opens the same call-script workspace.',
       vendorName: 'Connection name',
       vendorNamePlaceholder: 'For example: My image platform',
-      baseUrl: 'API base URL (optional)',
+      baseUrl: 'API address (optional)',
       baseUrlHint: 'Leave blank when your script makes requests with absolute URLs.',
       baseUrlPlaceholder: 'https://api.example.com/v1',
       invalidUrl: 'The address must start with http:// or https://.',

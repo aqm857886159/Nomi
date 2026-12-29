@@ -36,7 +36,7 @@
 - [GPT Image 2.6 Flare](https://nomiaqm.com/models/gpt-image-2-6-flare): OpenAI fast-iteration 1K–4K image generation & editing with 16 references ([en](https://nomiaqm.com/en/models/gpt-image-2-6-flare)).
 - [Nano Banana 2](https://nomiaqm.com/models/nano-banana-2): Fast multi-vendor 1K–4K image generation across 71 aspect ratios and 14 references ([en](https://nomiaqm.com/en/models/nano-banana-2)).
 - [GPT Image 2](https://nomiaqm.com/models/gpt-image-2): OpenAI image generation & editing up to 4K with transparent background output ([en](https://nomiaqm.com/en/models/gpt-image-2)).
-- [Suno V6](https://nomiaqm.com/models/suno-v6): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](https://nomiaqm.com/en/models/suno-v6)).
+- [Suno V6.1](https://nomiaqm.com/models/suno-v6-1): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](https://nomiaqm.com/en/models/suno-v6-1)).
 
 ## Libraries & Source
 - [Model Catalog (50 models indexed)](https://nomiaqm.com/models)
@@ -63,7 +63,7 @@ Nomi itself is free and open source (AGPL-3.0-only) with zero subscription and z
 - Veo 3.1 Fast · 720p silent (Veo 3.1 Fast · 720p 无声): APIMart $0.064 (second) [checked 2026-12-12; no matched vendor rate]
 - Veo 3.1 Fast · 720p with audio (Veo 3.1 Fast · 720p 带声): APIMart $0.08 (second) [checked 2026-12-12; no matched vendor rate]
 - Seedream 5.0 lite · 2K–4K (Seedream 5.0 lite · 2K–4K): APIMart $0.028 (image) [checked 2026-12-12; no matched vendor rate]
-- Suno V6 · music generation (Suno V6 · 音乐生成): APIMart $0.05 (generation) [checked 2026-12-12; no matched vendor rate]
+- Suno V6.1 · music generation (Suno V6.1 · 音乐生成): APIMart $0.05 (generation) [checked 2026-12-12; no matched vendor rate]
 
 ## Explicit Product Boundaries
 - Precise lip sync / mouth synchronization: not supported yet.

@@ -5,7 +5,7 @@ import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sample from '../../../docs/release-notes/v0.25.1.showcase.json'
 import { releaseShowcaseSchema } from '../../../electron/shared/releaseShowcase'
-import { withReleaseShowcase } from '../../../electron/shared/updateReminder'
+import { EMPTY_UPDATE_MEMORY, withReleaseShowcase } from '../../../electron/shared/updateReminder'
 import i18n from '../../i18n'
 import { NomiColorSchemeProvider } from '../../theme/NomiColorSchemeProvider'
 import { SettingsDialog } from '../../workbench/settings/SettingsDialog'
@@ -105,7 +105,7 @@ describe('What’s New', () => {
 
   it('retains skipped versions, consumes first launch once and reopens independently from About', async () => {
     const notes = withReleaseShowcase([], sample.version, { ...sample, preview: undefined })
-    useUpdateStore.setState({ memory: { dismissedBanners: [], updatedCard: {
+    useUpdateStore.setState({ memory: { ...EMPTY_UPDATE_MEMORY, updatedCard: {
       fromVersion: '0.23.0', toVersion: sample.version, notes,
     } } })
     await mount(<WhatsNewDialog openCanvas={openCanvas} />)

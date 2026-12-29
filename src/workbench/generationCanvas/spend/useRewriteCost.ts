@@ -8,7 +8,7 @@ import { usePricePreview } from './useNodePricePreview'
 import { sendCostState } from './useSendCost'
 
 /**
- * 点一下「帮写」约多少，写成一句字（「约 0.4 积分」），单位跟发送键走。问的就是点下去会发的那一份请求。
+ * 点一下「帮写」约多少，写的就是发送键上那种字（「约 0.4 积分」），单位跟发送键走。问的就是点下去会发的那一份请求。
  * `prompt` 只在指着这颗键时才给，null = 不问；没有价钱资料、一时读不到选的模型，都是空的，不写「未知」。
  */
 export function useRewriteCost(prompt: string | null): string | undefined {

@@ -102,8 +102,8 @@ describe('applyCanvasToolCall 不再做第二次校验：等价证明', () => {
     onTestFinished(() => { canvas.restoreSnapshot(before) })
     canvas.restoreSnapshot({ nodes: [{ id: 'shot', title: '镜头', kind: 'image', position: { x: 0, y: 0 } }],
       selectedNodeIds: [], edges: [], groups: [] })
-    const input = { operation: 'patch_director_plan' as const, directorNodeId: 'shot', baseRevision: 'rev',
-      edits: [{ op: 'remove' as const, path: '/scene' }] }
+    const input = { operation: 'upsert_director_camera' as const, directorNodeId: 'shot', baseRevision: 'rev',
+      shots: [{ id: 's1', size: '特写' as const }] }
     const evidence = captureDirectorWriteRawEvidence(readGenerationCanvasSnapshot(), input)
     const request = { ...execution(), ...buildDirectorWriteAdmission(evidence, [input.directorNodeId]),
       input: { ...input, directorNodeId: '  shot  ' } }
@@ -115,7 +115,7 @@ describe('applyCanvasToolCall 不再做第二次校验：等价证明', () => {
     expect(parse).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['patch_shots', 'patch_director_plan'])('缺参数的 %s 在读取现场和写入前被拒', async operation => {
+  it.each(['patch_shots', 'upsert_director_cast', 'upsert_director_camera'])('缺参数的 %s 在读取现场和写入前被拒', async operation => {
     const read = vi.fn(readGenerationCanvasSnapshot)
     await expect(executeCanvasWriteTarget({ ...execution(), input: { operation }, target: {}, preconditions: {} }, read))
       .rejects.toMatchObject({ code: 'capability_input_invalid' })

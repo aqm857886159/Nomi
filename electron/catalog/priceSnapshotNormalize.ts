@@ -16,9 +16,13 @@ import type { RoughEstimateSpec, SnapshotCategory, SnapshotModelRow, SnapshotUni
  *   成功后三档都按 `completion_tokens` 多退少补。约数取提交时的预扣额（每秒价 × 秒数）：三档每秒价正好等于 token 单价 × 16:9 标准画幅
  *   每秒 token 数（720p 1280×720×24/1024 = 21600 × $11.7/M = 0.25272，1080p、4K 同理），所以不记 token 结算档；
  *   参考图同 2.5 只给下限；`web_search` 计费文档没写，打开即不报价（关着 = 官方默认，照常报价）。
+ * - `seedance-2.0-mini`：官方页（apimart.ai/model/doubao-seedance-2-0-mini，2026-12-27 取）价目只有「480P / 720P」和
+ *   「480P / 720P & uploaded videos」四行，写「Without a reference video, the estimate is based on output duration」——
+ *   带参考**视频**才换那一档，参考图一句未提，同 2.5 只给下限。
  */
 const VERIFIED_PER_SECOND: Readonly<Record<string, { imageRefKeepsTier: boolean; tokenSettledTiers: readonly string[]; unquotableFlags?: readonly string[] }>> = {
   "seedance-2.5": { imageRefKeepsTier: true, tokenSettledTiers: ["4k"] },
+  "seedance-2.0-mini": { imageRefKeepsTier: true, tokenSettledTiers: [] },
   "seedance-2-6": { imageRefKeepsTier: true, tokenSettledTiers: [], unquotableFlags: ["web_search"] },
   // 2026-12-20 核 /en/api-reference/videos/kling-v4/generation.md Billing：T2V / I2V 同按输出秒数 × 清晰度计费。
   "kling-v4": { imageRefKeepsTier: true, tokenSettledTiers: [] },

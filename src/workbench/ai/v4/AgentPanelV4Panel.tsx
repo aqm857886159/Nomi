@@ -84,8 +84,8 @@ export type AgentPanelV4PanelProps = {
    */
   errorBanner?: React.ReactNode
   /**
-   * 压在 composer 上沿那一条微字横条。今天只有「全自动」档的常驻提醒用它
-   * （`V4AutoModeBanner`）——它在的地方就是用户打字的地方，所以不该住在面板头上。
+   * 压在 composer 上沿那一条微字横条。今天只有「命令沙箱没起来」那一行交代用它
+   * （`V4SandboxNotice`）——它在的地方就是用户打字的地方，所以不该住在面板头上。
    */
   composerBanner?: React.ReactNode
   queue?: readonly QueueRowData[]
@@ -208,6 +208,7 @@ function V4FlowRowImpl({
       identity={assistantFaultProblem(item.fault)}
       action={item.action}
       onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+      onNewThread={item.fault?.kind === 'context-overflow' && handlers?.onNewThread ? () => handlers.onNewThread?.(at) : undefined}
       onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
     />
   )
