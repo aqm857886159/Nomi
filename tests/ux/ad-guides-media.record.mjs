@@ -27,11 +27,11 @@
 //     （TimelineToolbar.tsx:88-93 仅故障/缺素材片段才出；正常片段重拍在右侧属性卡「版本 → 再出一版」），故本脚本拍 9 张。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 
 const require = createRequire(import.meta.url)
 const { launchNomiApp, repoRoot } = await import('./_launchApp.mjs')
@@ -994,7 +994,6 @@ async function assertCleanShotFrame(win, baseName) {
   if (newerBannerVisible) {
     throw new Error(`${baseName} 自检未过：页面顶部出现未识别时间轴蓝条 [data-testid="timeline-newer-content"]`)
   }
-  const text = await win.evaluate(() => document.body.innerText || '')
   const rules = [
     {
       label: '出现数据反馈提示卡',
@@ -1014,13 +1013,10 @@ async function assertCleanShotFrame(win, baseName) {
     },
   ]
   for (const rule of rules) {
-    const match = rule.pattern.exec(text)
-    if (match) {
-      const start = Math.max(0, match.index - 24)
-      const end = Math.min(text.length, match.index + match[0].length + 24)
-      const snippet = text.slice(start, end).replace(/\s+/g, ' ').trim()
-      throw new Error(`${baseName} 自检未过：${rule.label}（命中「${match[0]}」，上下文：「${snippet}」）`)
-    }
+    const hit = win.getByText(rule.pattern).filter({ visible: true }).first()
+    if (await hit.count() === 0) continue
+    const said = (await hit.innerText()).replace(/\s+/g, ' ').trim().slice(0, 60)
+    throw new Error(`${baseName} 自检未过：${rule.label}（画面上写着「${said}」）`)
   }
 }
 
@@ -1095,7 +1091,7 @@ async function recordLocale(locale, phaseShots) {
   if (!needPhaseA && !needPhaseB) return { succeeded: [], failed: [] }
 
   fs.mkdirSync(OUT_DIR, { recursive: true })
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `nomi-ad-guides-${suffix}-`))
+  const tempRoot = makeTempDir(`nomi-ad-guides-${suffix}-`)
   const world = buildWorld({ rootDir: tempRoot })
   const { settingsDir, userDataDir, projectsDir } = world
   // 假供应商要自己从头写目录（只新建、不覆盖），把 buildWorld 刚写的空目录让开。
@@ -1392,7 +1388,7 @@ async function recordLocale(locale, phaseShots) {
   } finally {
     if (app) await app.close().catch(() => undefined)
     await fixture.close().catch(() => undefined)
-    fs.rmSync(tempRoot, { recursive: true, force: true })
+    cleanupTestTemp(tempRoot)
   }
   return { succeeded, failed }
 }
