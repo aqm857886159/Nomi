@@ -21,8 +21,7 @@ export const japanese = {
     download: '無料ダウンロード', github: 'GitHubでソースを見る',
     macNotice: 'Mac版は署名・公証前のため、初回起動時に警告が出ることがあります。', macInstallHelp: '開き方を確認する',
     filmLabel: '紹介映像', posterAlt: 'Nomiが宇宙飛行士に向かって首をかしげる。明日は誰が起こしてくれるのか、娘が英語で尋ねる。',
-    play: '紹介映像を再生（90秒・英語音声）',
-    liveDemoTitle: 'Nomiのキャンバスデモ（英語版）。サンプル作品「小さなロボットを直す」を操作できます。',
+    play: '紹介映像を見る（90秒・英語）',
     filmMetaTitle: 'Nomi「Dual Control」90秒の紹介映像（英語版）', filmMetaDesc: '「ママ、明日の朝は誰が起こしてくれるの？」宇宙に向かう母と娘の約束。初飛行の広告を手がける監督が、Nomiで脚本を書き直し、3カット目の点火シーンを撮り直します。',
   },
   price: {

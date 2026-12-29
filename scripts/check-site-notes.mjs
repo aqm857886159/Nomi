@@ -36,7 +36,6 @@ export const SMALL_TEXT_EXEMPT = Object.freeze({
   '.qr-card': '二维码下的名字、微信号与有效期：删了找不到人',
   '.repo-box': '仓库地址本身',
   '.locale-hint': '语言提示浮层',
-  '.film-play': '播放键',
   '.button, button, select, nav, footer, .nav-links, .locale, .footer-links, a, summary': '按钮、链接、导航、页脚、折叠开关：文字是去向名或操作名',
   'table, dl, code, pre, mark, .attribution': '事实：参数表、规格行、提示词原文与代码（第三方原文按许可证保留）、出处与许可',
   '.card-meta, .card-text, .node-title, .chips, .effect-summary, .alt-name, .count, .compare-tier, .compare-pick-tag, .lib-card': '目录卡片里的名称、类型、能力标签和一句简介：内容本身，不是说明',

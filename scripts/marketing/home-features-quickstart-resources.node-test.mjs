@@ -98,13 +98,13 @@ test('zh-CN and en home, features and quickstart pages load their intended fonts
   }
 })
 
-// 宣传片位：片子文件进了仓库才出播放键 / 循环底片；没进就只放海报（不出指向不存在文件的链接）。
+// 宣传片位：片子文件进了仓库才出看片入口 / 循环底片；没进就只放海报（不出指向不存在文件的链接）。
 test('the film slot only offers the promo film and loop once those files exist', () => {
-  for (const locale of ['zh-CN', 'en']) {
+  for (const locale of ['zh-CN', 'en', 'ja']) {
     const missing = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => false })
-    assert.ok(!missing.includes('<a class="film-play"') && !missing.includes('<video class="film-loop"') && !missing.includes('VideoObject'), `${locale}: nothing but the poster while the films are missing`)
-    assert.ok(new RegExp(`<div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="[^"]*" data-live-demo-title="[^"]*"><img src="${homeShot('poster', locale).src}"`).test(missing), `${locale}: the poster is always there, under the live demo`)
-    assert.ok(!missing.includes('filmLabel='), `${locale}: no film button in the live demo while the film is missing`)
+    assert.ok(!missing.includes('film-play') && !missing.includes('<a class="button quiet" data-watch-film') && !missing.includes('<video class="film-loop"') && !missing.includes('VideoObject'), `${locale}: nothing but the poster while the films are missing`)
+    assert.ok(new RegExp(`<div class="film-frame" data-film-frame><img src="${homeShot('poster', locale).src}"`).test(missing), `${locale}: the poster is always there without overlay controls or live demo`)
+    assert.ok(!missing.includes('demo=canvas-tour') && !missing.includes('home.film-live-demo'), `${locale}: hero film slot never mounts canvas-tour`)
 
     const present = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => true })
     const loop = tagAttributes(present, 'video').find((video) => video.class === 'film-loop')
@@ -112,12 +112,16 @@ test('the film slot only offers the promo film and loop once those files exist',
     assert.equal(loop?.preload, 'none', `${locale}: the loop waits for the page to finish loading`)
     assert.match(present.match(/<video class="film-loop"[^>]*>/)[0], /\smuted\s+loop\s+playsinline\s/, `${locale}: the loop is muted, loops and plays inline`)
     const film = shared.promoFilm[locale]
-    const play = tagAttributes(present, 'a').find((link) => link.class === 'film-play')
-    const liveDemo = new URL(tagAttributes(present, 'div').find((div) => div.class === 'film-frame')['data-live-demo'], 'https://site.invalid')
-    assert.equal(liveDemo.searchParams.get('filmLabel'), play?.['aria-label'], `${locale}: the live demo bar offers the same film button the play control would`)
-    assert.equal(play?.href, film, `${locale}: the play control links this locale’s film (without JS it is a plain link)`)
-    // 2026-12-20：「直接播放 MP4」「01:30 · 有声完整版」整条删掉：播放键上已经写了「90 秒完整宣传片（有声）」，且不开脚本时播放键本身就是指向 MP4 的链接。
-    assert.ok(!present.includes('film-direct') && !present.includes('data-film-bar'), `${locale}: no second film link / duration badge under the film`)
+    const watch = tagAttributes(present, 'a').find((link) => link.href === film)
+    assert.equal(watch?.class, 'button quiet', `${locale}: the watch-film CTA uses the existing quiet button style`)
+    assert.ok(present.includes(`<a class="button quiet" data-watch-film href="${film}"><svg width="14" height="14"`), `${locale}: the watch-film CTA links this locale’s film with a 14px triangle icon`)
+    const frame = tagAttributes(present, 'div').find((div) => div.class === 'film-frame')
+    assert.equal(frame?.['data-film-src'], film, `${locale}: the film frame opens the same film on click`)
+    assert.equal(frame?.role, 'button', `${locale}: the film frame exposes button semantics`)
+    assert.equal(frame?.tabindex, '0', `${locale}: the film frame is keyboard focusable`)
+    assert.equal(frame?.['aria-label'], contentByLocale[locale].hero.play, `${locale}: the film frame has a localized accessible name`)
+    assert.equal(frame?.['data-live-demo'], undefined, `${locale}: the film frame does not mount a live demo`)
+    assert.ok(!present.includes('film-play') && !present.includes('film-direct') && !present.includes('data-film-bar'), `${locale}: no center play overlay or second film bar`)
     assert.ok(present.includes('"@type":"VideoObject"') && present.includes('"duration":"PT1M30S"'), `${locale}: homepage structured data includes VideoObject with PT1M30S duration`)
   }
 })

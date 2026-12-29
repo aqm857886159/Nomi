@@ -31,40 +31,50 @@ export function homepageClientJs(downloadUrls, { home = true } = {}) {
     })
   }
 
-  // 宣传片位：海报一直在（它是首屏最大的那张图）。循环底片等整页加载完才开始下、播起来再淡入；
-  // 减少动效偏好或省流量模式下不播。播放键不开脚本时就是一个指向片子文件的链接，开了脚本就地换成播放器。
+  // 宣传片位：海报一直在（首屏最大的图）。循环底片等整页加载完才开始下、播起来再淡入；
+  // 减少动效偏好或省流量模式下不播。标题下的「看片子」按钮不开脚本时是指向 MP4 的链接，开了脚本或点画面就地换成有声播放器。
   const filmFrame = document.querySelector('[data-film-frame]')
   const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
-  const filmPlay = filmFrame?.querySelector('[data-film-play]')
+  const filmTrigger = document.querySelector('[data-watch-film]')
+  const filmSrc = filmFrame?.dataset.filmSrc || filmTrigger?.getAttribute('href')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  // 活演示（宣传片位、03 段）只在宽屏挂（手机上框只有两百来像素高，画布点不动）；省流量模式不挂。宣传片位挂了就不再下循环底片。
-  const wantLiveDemos = !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches && 'IntersectionObserver' in window
-  const filmLiveDemo = wantLiveDemos && Boolean(filmFrame?.dataset.liveDemo)
-  const openFilm = (focusPlayer) => {
-    if (!filmFrame || !filmPlay || filmFrame.querySelector('video.film-video')) return
-    filmFrame.querySelector('iframe.live-demo')?.remove()
+  const scrollToFilm = () => {
+    const scrollTarget = document.getElementById('film') || filmFrame
+    scrollTarget?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
+  }
+  const openFilm = (focusPlayer, { scroll = false } = {}) => {
+    if (!filmFrame || !filmSrc) return
+    if (scroll) scrollToFilm()
+    const existing = filmFrame.querySelector('video.film-video')
+    if (existing) {
+      existing.play().catch(() => {})
+      if (focusPlayer) existing.focus()
+      return
+    }
     const player = document.createElement('video')
     player.className = 'film-video'
-    player.src = filmPlay.getAttribute('href')
+    player.src = filmSrc
     player.controls = true
     player.playsInline = true
     player.preload = 'auto'
     const posterSrc = filmFrame.querySelector('img')?.getAttribute('src')
     if (posterSrc) player.poster = posterSrc
-    player.setAttribute('aria-label', filmPlay.getAttribute('aria-label') || '')
+    player.setAttribute('aria-label', filmFrame.getAttribute('aria-label') || filmTrigger?.textContent?.trim() || '')
     filmLoop?.remove()
-    filmPlay.remove()
+    delete filmFrame.dataset.filmSrc
+    filmFrame.removeAttribute('role')
+    filmFrame.removeAttribute('tabindex')
+    filmFrame.removeAttribute('aria-label')
     filmFrame.append(player)
     player.play().catch(() => {})
     if (focusPlayer) player.focus()
   }
   const params = new URLSearchParams(window.location.search)
   const wantFilm = params.get('film') === '1' || window.location.hash === '#film'
-  if (filmFrame && filmPlay && wantFilm) {
-    const scrollTarget = document.getElementById('film') || filmFrame
-    requestAnimationFrame(() => scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' }))
+  if (filmFrame && filmSrc && wantFilm) {
+    requestAnimationFrame(() => scrollToFilm())
     openFilm(false)
-  } else if (filmLoop && !filmLiveDemo && !reduceMotion && !navigator.connection?.saveData) {
+  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
     const startLoop = () => {
       filmLoop.preload = 'auto'
       filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
@@ -73,35 +83,41 @@ export function homepageClientJs(downloadUrls, { home = true } = {}) {
     if (document.readyState === 'complete') startLoop()
     else window.addEventListener('load', startLoop, { once: true })
   }
-  filmPlay?.addEventListener('click', (event) => {
+  filmTrigger?.addEventListener('click', (event) => {
     event.preventDefault()
-    openFilm(true)
+    openFilm(true, { scroll: true })
   })
+  if (filmFrame && filmSrc) {
+    filmFrame.addEventListener('click', () => {
+      if (!filmFrame.querySelector('video.film-video')) openFilm(true)
+    })
+    filmFrame.addEventListener('keydown', (event) => {
+      if (event.target !== filmFrame || filmFrame.querySelector('video.film-video')) return
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        openFilm(true)
+      }
+    })
+  }
 
-  // 活演示：每个带 data-live-demo 的框都一样——整页加载完、框滚进眼前才挂 iframe（框里的图一直是海报）；准备好了再淡入盖住它。
-  // 滚出视口就让它暂停轨迹，回来再继续。演示里点「下载 Nomi」走页面自己的下载按钮；宣传片位的演示顶栏里点「看整片」，就地打开整片播放器。
-  const liveSlots = wantLiveDemos ? Array.from(document.querySelectorAll('[data-live-demo]')).filter((slot) => !(wantFilm && slot === filmFrame)) : []
+  // 活演示（03 段列表视图）：只在宽屏挂，省流量模式不挂。整页加载完、框滚进眼前才挂 iframe；准备好了再淡入盖住静图。
+  // 滚出视口就让它暂停轨迹，回来再继续。演示里点「下载 Nomi」走页面自己的下载按钮。
+  const wantLiveDemos = !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches && 'IntersectionObserver' in window
+  const liveSlots = wantLiveDemos ? Array.from(document.querySelectorAll('[data-live-demo]')) : []
   if (liveSlots.length) {
     const frameOf = (slot) => slot.querySelector('iframe.live-demo')
     window.addEventListener('message', (event) => {
       if (event.origin !== location.origin || event.data?.type !== 'nomi-demo') return
       const slot = liveSlots.find((candidate) => frameOf(candidate)?.contentWindow === event.source)
       if (!slot) return
-      if (event.data.event === 'ready') {
-        frameOf(slot).classList.add('ready')
-        if (slot === filmFrame) {
-          filmLoop?.remove()
-          filmPlay?.remove()
-        }
-      }
+      if (event.data.event === 'ready') frameOf(slot).classList.add('ready')
       if (event.data.event === 'download') document.querySelector('[data-download-nomi]')?.click()
-      if (event.data.event === 'film' && slot === filmFrame && filmPlay) openFilm(true)
     })
     const liveObserver = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         const slot = entry.target
         const frame = frameOf(slot)
-        if (entry.isIntersecting && !frame && !slot.querySelector('video.film-video')) {
+        if (entry.isIntersecting && !frame) {
           const iframe = document.createElement('iframe')
           iframe.className = 'live-demo'
           iframe.src = slot.dataset.liveDemo

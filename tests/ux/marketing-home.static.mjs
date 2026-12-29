@@ -114,15 +114,19 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(html.includes('https://github.com/aqm857886159/Nomi'), 'hero GitHub CTA uses the canonical repository')
   expect(html.includes('target="_blank" rel="noreferrer"'), 'external links open safely')
 
-  // 宣传片位：海报（结尾画面）一直在，预加载的就是它；片子文件进了仓库才出对应的循环底片 / 播放键，没进就只放海报、不报错。
+  // 宣传片位：海报一直在，预加载的就是它；画面上不压播放键、也不挂活演示。片子文件进了仓库才出看片按钮、循环底片与可点画面，没进就只放海报、不报错。
   const posterSrc = `/assets/home-2026-12-07/poster-${locale === 'en' ? 'en' : 'zh'}.webp`
   expect(html.includes(`<link rel="preload" as="image" href="${posterSrc}" fetchpriority="high" />`), 'the head preloads the film-slot poster')
-  expect(new RegExp(`<div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="[^"]+" data-live-demo-title="[^"]+"><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`).test(html), 'the film slot shows the poster with its intrinsic size')
   const localFilm = shared.promoFilm[locale]
   const localLoop = shared.promoLoop[locale]
   const filmOnDisk = Boolean(localFilm) && fs.existsSync(path.join(root, 'marketing', localFilm))
   const loopOnDisk = Boolean(localLoop) && fs.existsSync(path.join(root, 'marketing', localLoop))
-  expect(html.includes('<a class="film-play" data-film-play') === filmOnDisk, `the play control appears exactly when ${localFilm ?? 'this locale’s film'} is in the repo`)
+  const framePattern = filmOnDisk
+    ? `<div class="film-frame" data-film-frame data-film-src="${localFilm}" role="button" tabindex="0" aria-label="[^"]+"><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`
+    : `<div class="film-frame" data-film-frame><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`
+  expect(new RegExp(framePattern).test(html), 'the film slot shows the poster with its intrinsic size and accessible film trigger')
+  expect(!html.includes('film-play'), 'the retired center play overlay is gone')
+  expect(html.includes('<a class="button quiet" data-watch-film') === filmOnDisk, `the hero watch-film CTA appears exactly when ${localFilm ?? 'this locale’s film'} is in the repo`)
   expect(html.includes('<video class="film-loop" data-film-loop') === loopOnDisk, `the muted loop appears exactly when ${localLoop ?? 'this locale’s loop'} is in the repo`)
   expect(html.includes('"@type":"VideoObject"') === filmOnDisk && (!filmOnDisk || html.includes('"duration":"PT1M30S"')), 'VideoObject JSON-LD matches the 90s film presence')
   expect(!html.includes('data-segment') && !html.includes('data-open-dialog="launch-film"'), 'retired feature segments and launch-film dialog are gone')
@@ -166,8 +170,8 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!html.includes('data-open-dialog="group'), 'community QR does not require a dialog trigger')
   expect(!/qr-content|微信截图|7 天内/.test(html), 'no WeChat screenshot leftovers on the page')
   expect(html.includes('<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />'), 'official Nomi mark stays the favicon')
-  // 宣传片位与 03 段：真实 Nomi 页面的活演示（build:site 现打包；入口与演示 id 由 check-site-live-demos 守），框里的图就是海报。
-  expect(/<div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="\/assets\/demo\/site-demo\.html\?demo=canvas-tour&amp;lang=(?:zh|en)&amp;scheme=dark/.test(html), 'the film slot carries the live canvas demo over its poster')
+  // 03 段：真实 Nomi 列表视图的活演示（build:site 现打包；入口与演示 id 由 check-site-live-demos 守）；宣传片位不挂活演示。
+  expect(!html.includes('demo=canvas-tour') && !html.includes('home.film-live-demo'), 'the film slot never mounts the retired canvas-tour live demo')
   expect(/<figure class="flow-shot live-slot" data-board="home.flow-live-demo" data-live-demo="\/assets\/demo\/site-demo\.html\?demo=list-view&amp;/.test(html), 'section 03 carries the live list-view demo over its still')
   expect(!/data-demo-canvas|class="demo-/.test(html), 'the hand-built fake canvas is gone')
   expect(html.includes(`href="${locale === 'en' ? '/en/docs' : '/docs'}"`), 'footer links to docs')

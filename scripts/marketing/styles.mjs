@@ -189,10 +189,12 @@ const homeCss = `
 .hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; }
 .hero .lede { margin: 0; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+.hero-actions .button svg { flex: none; }
 .hero .note { margin-top: -8px; }
 .film-slot { padding-bottom: 120px; }
 @media (max-width: 760px) { .film-slot { padding-bottom: 72px; } }
 .film-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 40px 120px rgb(125 180 255 / 0.14); }
+.film-frame[data-film-src] { cursor: pointer; }
 @media (max-width: 560px) { .film-frame { border-radius: 12px; } }
 .film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
@@ -201,10 +203,6 @@ const homeCss = `
 [data-live-demo] > iframe.live-demo { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 400ms; }
 [data-live-demo] > iframe.live-demo.ready { opacity: 1; }
 .film-loop.playing { opacity: 1; }
-.film-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; border: 1px solid rgb(242 239 232 / 0.42); background: rgb(11 11 12 / 0.72); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
-.film-play:hover { background: rgb(11 11 12 / 0.88); border-color: rgb(242 239 232 / 0.72); color: var(--ink); transform: translate(-50%, -50%) scale(1.02); }
-.film-play svg { flex: none; color: var(--accent); }
-@media (max-width: 560px) { .film-play { padding: 10px 16px; font-size: 13px; gap: 8px; max-width: calc(100% - 24px); white-space: normal; text-align: left; } }
 .section-label { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--accent); }
 .shot { margin: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: var(--paper); }
 .shot img { width: 100%; height: auto; }

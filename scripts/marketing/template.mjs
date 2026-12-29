@@ -18,7 +18,7 @@ import { compareEntry, lessonEntry } from './watch-pages.mjs'
 /** 某个页面在某种语言下的地址：唯一来源是 content.mjs 里的 path（hreflang 互指、语言切换都从这里读）。 */
 const pagePath = (pageKey, locale) => (pageKey === 'home' ? contentByLocale[locale].path : contentByLocale[locale].quickstart.path)
 
-/** 官网静态文件在不在仓库里（宣传片位按它决定出不出播放键 / 循环底片）。 */
+/** 官网静态文件在不在仓库里（宣传片位按它决定出不出看片入口 / 循环底片）。 */
 const siteFileExists = (publicPath) => fs.existsSync(new URL(`../../marketing${publicPath}`, import.meta.url))
 
 // 标题的手动分行用块级 span、不用 <br>：Chromium 对带强制断行的块不做 text-wrap: balance，每行各自成块才各自平衡。
@@ -29,17 +29,19 @@ const shotImg = (shot, alt, { eager = false } = {}) => `<img src="${escapeAttr(s
 // 日文页把首次安装步骤放在正文中，避免缩小操作说明的字号。
 const installHelp = (content, html) => content.htmlLang === 'ja' ? `<p class="body">${html}</p>` : note(html)
 
-function renderHero(content, shared) {
+function renderHero(content, shared, filmSrc) {
   const hero = content.hero
-  const macHelp = `${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a>`
+  const watchFilm = filmSrc
+    ? `\n      <a class="button quiet" data-watch-film href="${escapeAttr(filmSrc)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>${escapeText(hero.play)}</a>`
+    : ''
+  const macHelp = `${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a> · <a data-github-hero href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(hero.github)}</a>`
   return `<section class="hero" id="top">
   <div class="wrap">
     <p class="eyebrow">${escapeText(hero.eyebrow)}</p>
     <h1>${lines(hero.titleLines)}</h1>
     <p class="lede">${escapeText(hero.lede)}</p>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>
-      <a class="button quiet" data-github-hero href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(hero.github)}</a>
+      <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>${watchFilm}
     </div>
     ${installHelp(content, macHelp)}
   </div>
@@ -47,19 +49,19 @@ function renderHero(content, shared) {
 }
 
 /**
- * 官网活演示（src/siteDemo：真实的 Nomi 生成页 + 应用自带示例项目，按脚本自动演示、访客一碰就接手）。
+ * 官网活演示（src/siteDemo：真实的 Nomi 列表视图 + 应用自带示例项目，按脚本自动演示、访客一碰就接手）。
  * 由 build:site 现打包到 /assets/demo/（嵌入件，不算页面；产物不进仓库）。页面无条件挂上这两个属性——
  * 不按「文件在不在」分叉：产物缺了由 build:site 最后一步 check-live-demos 大声报红，不会悄悄少一块。
  * 框里原本的图就是海报：手机、省流量、没脚本时看到的就是它；宽屏滚到这里才挂 iframe 盖住它。
  */
-function liveDemoAttrs(demo, locale, title, extra = {}) {
-  const query = new URLSearchParams({ demo, lang: locale === 'zh-CN' ? 'zh' : 'en', scheme: 'dark', ...extra })
+function liveDemoAttrs(demo, locale, title) {
+  const query = new URLSearchParams({ demo, lang: locale === 'zh-CN' ? 'zh' : 'en', scheme: 'dark' })
   return ` data-live-demo="${escapeAttr(`${LIVE_DEMO_ENTRY}?${query}`)}" data-live-demo-title="${escapeAttr(title)}"`
 }
 
 /**
- * 宣传片位：海报永远在（预加载、首屏最大的图）。片子文件进了仓库才出对应的东西：
- * 循环底片 → 静音循环盖在海报上；本语言的整片 → 正中的播放键（不开脚本时它就是指向片子的链接）。都没有就只放海报。
+ * 宣传片位：海报永远在（预加载、首屏最大的图），画面上不压播放键。片子文件进了仓库才出对应的东西：
+ * 循环底片 → 静音循环盖在海报上；本语言的整片 → 点画面或点标题下「看片子」按钮就地播有声全片。都没有就只放海报。
  */
 function renderFilm(content, shared, locale, poster, fileExists) {
   const film = shared.promoFilm[locale]
@@ -68,14 +70,12 @@ function renderFilm(content, shared, locale, poster, fileExists) {
     ? `<video class="film-loop" data-film-loop src="${escapeAttr(loopSrc)}" muted loop playsinline preload="none" width="${poster.width}" height="${poster.height}" aria-hidden="true"></video>`
     : ''
   const hasFilm = Boolean(film && fileExists(film))
-  const play = hasFilm
-    ? `<a class="film-play" data-film-play href="${escapeAttr(film)}" aria-label="${escapeAttr(content.hero.play)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">${escapeText(content.hero.play)}</span></a>`
+  const interactive = hasFilm
+    ? ` data-film-src="${escapeAttr(film)}" role="button" tabindex="0" aria-label="${escapeAttr(content.hero.play)}"`
     : ''
-  // 宽屏上演示挂好后正中的播放键会让开，所以把它的文案交给演示：演示顶栏里那颗按钮就是看整片的入口。
-  const liveDemo = liveDemoAttrs('canvas-tour', locale, content.hero.liveDemoTitle, hasFilm ? { filmLabel: content.hero.play } : {})
   return `<section class="film-slot" id="film" aria-label="${escapeAttr(content.hero.filmLabel)}">
   <div class="wrap">
-    <div class="film-frame" data-film-frame data-board="home.film-live-demo"${liveDemo}>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>
+    <div class="film-frame" data-film-frame${interactive}>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}</div>
   </div>
 </section>`
 }
@@ -286,6 +286,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
   const fileExists = runtimeFacts.siteFileExists ?? siteFileExists
   const pageUrl = `${runtimeFacts.siteUrl}${pagePath(pageKey, locale)}`
   const filmFile = runtimeFacts.promoFilm[locale]
+  const filmSrc = filmFile && fileExists(filmFile) ? filmFile : null
   const page = {
     path: pagePath(pageKey, locale),
     htmlLang: content.htmlLang,
@@ -295,11 +296,11 @@ function renderPage(locale, runtimeFacts, pageKey) {
     // 快速上手页上看得见的「常见问题」，原样标成 FAQPage；首页宣传片存在时附带 VideoObject 供搜索索引。
     graph: pageKey === 'quickstart'
       ? [faqGraph(content.quickstart.faq, pageUrl)]
-      : (filmFile && fileExists(filmFile) ? [videoGraph(content, runtimeFacts, locale, heroPoster, pageUrl)] : []),
+      : (filmSrc ? [videoGraph(content, runtimeFacts, locale, heroPoster, pageUrl)] : []),
   }
   const main = pageKey === 'home'
     ? [
-        renderHero(content, runtimeFacts),
+        renderHero(content, runtimeFacts, filmSrc),
         renderFilm(content, runtimeFacts, locale, heroPoster, fileExists),
         renderPrice(content, locale),
         renderYours(content, runtimeFacts, locale),

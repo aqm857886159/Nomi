@@ -198,10 +198,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; }
 .hero .lede { margin: 0; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+.hero-actions .button svg { flex: none; }
 .hero .note { margin-top: -8px; }
 .film-slot { padding-bottom: 120px; }
 @media (max-width: 760px) { .film-slot { padding-bottom: 72px; } }
 .film-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 40px 120px rgb(125 180 255 / 0.14); }
+.film-frame[data-film-src] { cursor: pointer; }
 @media (max-width: 560px) { .film-frame { border-radius: 12px; } }
 .film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
@@ -210,10 +212,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 [data-live-demo] > iframe.live-demo { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 400ms; }
 [data-live-demo] > iframe.live-demo.ready { opacity: 1; }
 .film-loop.playing { opacity: 1; }
-.film-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; border: 1px solid rgb(242 239 232 / 0.42); background: rgb(11 11 12 / 0.72); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
-.film-play:hover { background: rgb(11 11 12 / 0.88); border-color: rgb(242 239 232 / 0.72); color: var(--ink); transform: translate(-50%, -50%) scale(1.02); }
-.film-play svg { flex: none; color: var(--accent); }
-@media (max-width: 560px) { .film-play { padding: 10px 16px; font-size: 13px; gap: 8px; max-width: calc(100% - 24px); white-space: normal; text-align: left; } }
 .section-label { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--accent); }
 .shot { margin: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: var(--paper); }
 .shot img { width: 100%; height: auto; }
@@ -309,14 +307,14 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     <p class="lede">接你自己的中转站、API Key 或本地 ComfyUI，从剧本到成片一站做完，钱只付给你选的模型渠道。</p>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
-      <a class="button quiet" data-github-hero href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">在 GitHub 看源码</a>
+      <a class="button quiet" data-watch-film href="/assets/video/nomi-promo-zh.mp4"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>看 90 秒片子</a>
     </div>
-    <p class="note">macOS 版暂未签名，首次打开需要手动放行。 <a href="#download-options" data-open-dialog="download-dialog">查看步骤</a></p>
+    <p class="note">macOS 版暂未签名，首次打开需要手动放行。 <a href="#download-options" data-open-dialog="download-dialog">查看步骤</a> · <a data-github-hero href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">在 GitHub 看源码</a></p>
   </div>
 </section>
 <section class="film-slot" id="film" aria-label="宣传片">
   <div class="wrap">
-    <div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="/assets/demo/site-demo.html?demo=canvas-tour&amp;lang=zh&amp;scheme=dark&amp;filmLabel=%E8%A7%82%E7%9C%8B+90+%E7%A7%92%E5%AE%8C%E6%95%B4%E5%AE%A3%E4%BC%A0%E7%89%87%EF%BC%88%E6%9C%89%E5%A3%B0%EF%BC%89" data-live-demo-title="Nomi 画布在线演示：示例项目「修好一个小机器人」，可以直接点"><img src="/assets/home-2026-12-07/poster-zh.webp" alt="Nomi 向驾驶员歪头。女儿问妈妈，明早谁叫她起床。" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-zh.mp4" aria-label="观看 90 秒完整宣传片（有声）"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">观看 90 秒完整宣传片（有声）</span></a></div>
+    <div class="film-frame" data-film-frame data-film-src="/assets/video/nomi-promo-zh.mp4" role="button" tabindex="0" aria-label="看 90 秒片子"><img src="/assets/home-2026-12-07/poster-zh.webp" alt="Nomi 向驾驶员歪头。女儿问妈妈，明早谁叫她起床。" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video></div>
   </div>
 </section>
 <section class="block" id="price" aria-labelledby="price-title">
@@ -529,40 +527,50 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     })
   }
 
-  // 宣传片位：海报一直在（它是首屏最大的那张图）。循环底片等整页加载完才开始下、播起来再淡入；
-  // 减少动效偏好或省流量模式下不播。播放键不开脚本时就是一个指向片子文件的链接，开了脚本就地换成播放器。
+  // 宣传片位：海报一直在（首屏最大的图）。循环底片等整页加载完才开始下、播起来再淡入；
+  // 减少动效偏好或省流量模式下不播。标题下的「看片子」按钮不开脚本时是指向 MP4 的链接，开了脚本或点画面就地换成有声播放器。
   const filmFrame = document.querySelector('[data-film-frame]')
   const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
-  const filmPlay = filmFrame?.querySelector('[data-film-play]')
+  const filmTrigger = document.querySelector('[data-watch-film]')
+  const filmSrc = filmFrame?.dataset.filmSrc || filmTrigger?.getAttribute('href')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  // 活演示（宣传片位、03 段）只在宽屏挂（手机上框只有两百来像素高，画布点不动）；省流量模式不挂。宣传片位挂了就不再下循环底片。
-  const wantLiveDemos = !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches && 'IntersectionObserver' in window
-  const filmLiveDemo = wantLiveDemos && Boolean(filmFrame?.dataset.liveDemo)
-  const openFilm = (focusPlayer) => {
-    if (!filmFrame || !filmPlay || filmFrame.querySelector('video.film-video')) return
-    filmFrame.querySelector('iframe.live-demo')?.remove()
+  const scrollToFilm = () => {
+    const scrollTarget = document.getElementById('film') || filmFrame
+    scrollTarget?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
+  }
+  const openFilm = (focusPlayer, { scroll = false } = {}) => {
+    if (!filmFrame || !filmSrc) return
+    if (scroll) scrollToFilm()
+    const existing = filmFrame.querySelector('video.film-video')
+    if (existing) {
+      existing.play().catch(() => {})
+      if (focusPlayer) existing.focus()
+      return
+    }
     const player = document.createElement('video')
     player.className = 'film-video'
-    player.src = filmPlay.getAttribute('href')
+    player.src = filmSrc
     player.controls = true
     player.playsInline = true
     player.preload = 'auto'
     const posterSrc = filmFrame.querySelector('img')?.getAttribute('src')
     if (posterSrc) player.poster = posterSrc
-    player.setAttribute('aria-label', filmPlay.getAttribute('aria-label') || '')
+    player.setAttribute('aria-label', filmFrame.getAttribute('aria-label') || filmTrigger?.textContent?.trim() || '')
     filmLoop?.remove()
-    filmPlay.remove()
+    delete filmFrame.dataset.filmSrc
+    filmFrame.removeAttribute('role')
+    filmFrame.removeAttribute('tabindex')
+    filmFrame.removeAttribute('aria-label')
     filmFrame.append(player)
     player.play().catch(() => {})
     if (focusPlayer) player.focus()
   }
   const params = new URLSearchParams(window.location.search)
   const wantFilm = params.get('film') === '1' || window.location.hash === '#film'
-  if (filmFrame && filmPlay && wantFilm) {
-    const scrollTarget = document.getElementById('film') || filmFrame
-    requestAnimationFrame(() => scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' }))
+  if (filmFrame && filmSrc && wantFilm) {
+    requestAnimationFrame(() => scrollToFilm())
     openFilm(false)
-  } else if (filmLoop && !filmLiveDemo && !reduceMotion && !navigator.connection?.saveData) {
+  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
     const startLoop = () => {
       filmLoop.preload = 'auto'
       filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
@@ -571,35 +579,41 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     if (document.readyState === 'complete') startLoop()
     else window.addEventListener('load', startLoop, { once: true })
   }
-  filmPlay?.addEventListener('click', (event) => {
+  filmTrigger?.addEventListener('click', (event) => {
     event.preventDefault()
-    openFilm(true)
+    openFilm(true, { scroll: true })
   })
+  if (filmFrame && filmSrc) {
+    filmFrame.addEventListener('click', () => {
+      if (!filmFrame.querySelector('video.film-video')) openFilm(true)
+    })
+    filmFrame.addEventListener('keydown', (event) => {
+      if (event.target !== filmFrame || filmFrame.querySelector('video.film-video')) return
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        openFilm(true)
+      }
+    })
+  }
 
-  // 活演示：每个带 data-live-demo 的框都一样——整页加载完、框滚进眼前才挂 iframe（框里的图一直是海报）；准备好了再淡入盖住它。
-  // 滚出视口就让它暂停轨迹，回来再继续。演示里点「下载 Nomi」走页面自己的下载按钮；宣传片位的演示顶栏里点「看整片」，就地打开整片播放器。
-  const liveSlots = wantLiveDemos ? Array.from(document.querySelectorAll('[data-live-demo]')).filter((slot) => !(wantFilm && slot === filmFrame)) : []
+  // 活演示（03 段列表视图）：只在宽屏挂，省流量模式不挂。整页加载完、框滚进眼前才挂 iframe；准备好了再淡入盖住静图。
+  // 滚出视口就让它暂停轨迹，回来再继续。演示里点「下载 Nomi」走页面自己的下载按钮。
+  const wantLiveDemos = !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches && 'IntersectionObserver' in window
+  const liveSlots = wantLiveDemos ? Array.from(document.querySelectorAll('[data-live-demo]')) : []
   if (liveSlots.length) {
     const frameOf = (slot) => slot.querySelector('iframe.live-demo')
     window.addEventListener('message', (event) => {
       if (event.origin !== location.origin || event.data?.type !== 'nomi-demo') return
       const slot = liveSlots.find((candidate) => frameOf(candidate)?.contentWindow === event.source)
       if (!slot) return
-      if (event.data.event === 'ready') {
-        frameOf(slot).classList.add('ready')
-        if (slot === filmFrame) {
-          filmLoop?.remove()
-          filmPlay?.remove()
-        }
-      }
+      if (event.data.event === 'ready') frameOf(slot).classList.add('ready')
       if (event.data.event === 'download') document.querySelector('[data-download-nomi]')?.click()
-      if (event.data.event === 'film' && slot === filmFrame && filmPlay) openFilm(true)
     })
     const liveObserver = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         const slot = entry.target
         const frame = frameOf(slot)
-        if (entry.isIntersecting && !frame && !slot.querySelector('video.film-video')) {
+        if (entry.isIntersecting && !frame) {
           const iframe = document.createElement('iframe')
           iframe.className = 'live-demo'
           iframe.src = slot.dataset.liveDemo

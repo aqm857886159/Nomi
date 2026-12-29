@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "05dd0e0d767067c9",
+    "hash": "b8c0bb62933d87fa",
     "date": "2026-12-29"
   },
   "/alternatives/libtv": {
@@ -48,7 +48,7 @@
     "date": "2026-12-27"
   },
   "/en/": {
-    "hash": "67a921a58f3750c1",
+    "hash": "ef8bb5a22260ec31",
     "date": "2026-12-29"
   },
   "/en/alternatives/libtv": {
@@ -584,8 +584,8 @@
     "date": "2026-12-29"
   },
   "/ja/": {
-    "hash": "7a3fac30dc78c736",
-    "date": "2026-12-27"
+    "hash": "769c62fdca0721a8",
+    "date": "2026-12-29"
   },
   "/ja/docs": {
     "hash": "e41131ffad02a10d",
