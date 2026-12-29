@@ -271,6 +271,11 @@ export function priceLinesText(groups: readonly (readonly PricedItem[])[], local
   return { lines, total: [...totals.values()].map(({ value, unit, own }) => print(value, unit, own)), atLeast: all.unknownCount > 0 || all.includesLowerBound }
 }
 
+/** 把多单位小计拼成一句展示文字（「3.32 积分」「3.32 积分 + 2 点」）。 */
+export function sendCostTotalsText(parts: readonly SendCostPrinted[]): string {
+  return parts.map((part) => part.text).join(PRICE_TOTALS_JOINER)
+}
+
 /**
  * 一句话里的一个价（「0.73 积分」「¥0.49」「5 点」）：单位直接写在字里，不带「约」（由那句话自己写）。
  * 有估不出的（或一个数都没有）→ null，那句话就不提钱。
