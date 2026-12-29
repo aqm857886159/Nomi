@@ -109,26 +109,51 @@ export function remakeFlowNodeIds(nodes: readonly GenerationCanvasNode[]): Reado
   return new Set(mine.flat().map((card) => card.id))
 }
 
+/** 同一部新片的镜号由整张表给，划掉的镜仍占原位。对话里的单拍、续拍沿用这个号。 */
+function orderedShots(tableNodeId: string, nodes: readonly GenerationCanvasNode[]) {
+  const mine = nodes.flatMap((node) => {
+    const learned = shotLearnedFrom(node.meta)
+    return learned?.tableNodeId === tableNodeId ? [{ node, learned }] : []
+  })
+  // 新片次序 = 镜头落到画布时拿到的序号，和排进时间轴用的是同一个。
+  mine.sort((left, right) => (left.node.shotIndex ?? Number.MAX_SAFE_INTEGER) - (right.node.shotIndex ?? Number.MAX_SAFE_INTEGER))
+  return mine.map(({ node, learned }, index) => ({ node, learned, number: index + 1 }))
+}
+
+// 对话只读镜号，不逐行重算参考、对白、时长。每版画布里同一张表只排一次。
+const numbersByCanvas = new WeakMap<readonly GenerationCanvasNode[], Map<string, number>>()
+
+export function remadeShotNumber(node: GenerationCanvasNode | undefined, nodes: readonly GenerationCanvasNode[]): number | undefined {
+  if (node?.kind !== 'video' || !node.meta?.learnedFrom || node.meta.storyboardDesignId !== undefined) return undefined
+  let numbers = numbersByCanvas.get(nodes)
+  if (!numbers) {
+    numbers = new Map()
+    numbersByCanvas.set(nodes, numbers)
+  }
+  if (!numbers.has(node.id)) {
+    const learned = shotLearnedFrom(node.meta)
+    if (!learned) return undefined
+    for (const entry of orderedShots(learned.tableNodeId, nodes)) numbers.set(entry.node.id, entry.number)
+  }
+  return numbers.get(node.id)
+}
+
 export function selectRemadeShots(
   tableNodeId: string,
   rows: readonly ShotTableRowView[],
   nodes: readonly GenerationCanvasNode[],
   edges: readonly GenerationCanvasEdge[],
 ): readonly RemadeShot[] {
-  const mine = nodes.flatMap((node) => {
-    const learned = shotLearnedFrom(node.meta)
-    return learned?.tableNodeId === tableNodeId ? [{ node, learned, rowIds: new Set(learned.rowIds) }] : []
-  })
+  const mine = orderedShots(tableNodeId, nodes)
   if (!mine.length) return NONE
-  // 新片次序 = 镜头落到画布时拿到的序号，和排进时间轴用的是同一个。
-  mine.sort((left, right) => (left.node.shotIndex ?? Number.MAX_SAFE_INTEGER) - (right.node.shotIndex ?? Number.MAX_SAFE_INTEGER))
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const carriedBy = new Map(mine.map(({ node }) => [node.id, carriedReferences(node, nodes, edges)]))
   const cast = [...new Set([...carriedBy.values()].flat().flatMap(({ sourceNodeId }) => {
     const source = sourceNodeId ? byId.get(sourceNodeId) : undefined
     return isShotStillNode(source) ? [] : source?.title?.trim() || []
   }))]
-  const shots = mine.map(({ node, learned, rowIds }, index) => {
+  const shots = mine.map(({ node, learned, number }) => {
+    const rowIds = new Set(learned.rowIds)
     const from = (reference: CarriedReference) => reference.sourceNodeId ? byId.get(reference.sourceNodeId) : undefined
     const still = byId.get(edges.find((edge) => edge.target === node.id && isShotStillNode(byId.get(edge.source)))?.source ?? '')
     const carried = carriedBy.get(node.id)!
@@ -140,7 +165,7 @@ export function selectRemadeShots(
     const nameOf = (url: string): string => references.find((reference) => reference.url === url)?.name ?? mentionAsFileName(url)
     const duration = learned.seconds ?? readDurationSeconds(node) ?? undefined
     return {
-      node, number: index + 1, source: rows.filter((row) => rowIds.has(row.id)), references, pictures, cast, ...(still ? { still } : {}),
+      node, number, source: rows.filter((row) => rowIds.has(row.id)), references, pictures, cast, ...(still ? { still } : {}),
       text: projectPromptForDisplay(node.prompt ?? '', [], nameOf),
       ...(duration !== undefined ? { duration } : {}), ...(learned.note ? { note: learned.note } : {}),
       dropped: isDroppedShot(node, (id) => byId.get(id)), unshot: canDropShot(node),

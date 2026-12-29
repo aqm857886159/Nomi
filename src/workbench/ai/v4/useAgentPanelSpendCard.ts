@@ -49,6 +49,7 @@ import { useCatalogModelName } from '../../generation/list/generationListModelLa
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
+import { remadeShotNumber } from '../../generationCanvas/nodes/shotTable/remadeShots'
 import { setShotDropped } from '../../generationCanvas/nodes/shotTable/shotTableActions'
 import { droppedNodeIds, shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import { projectSpendCard, spendCardBatchNodeIds, spendCardPayeeKey, spendCardStoppedMessage, type SpendCardModel, type SpendCardShotFacts } from './agentPanelSpendCard'
@@ -194,6 +195,9 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     }
   }, [shots, rows])
   const { prices, settled, currentFor } = useSpendCardPrices(nodeIds, unpicked !== null, priceBatch)
+  const filmNumbers = useGenerationCanvasStore(useShallow(state => canvasReady
+    ? nodeIds.map(id => remadeShotNumber(selectCanvasNodeById(state, id), state.nodes))
+    : []))
   const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => rows.map((row, index) => {
     const node = nodes[index]
     const priced = node ? prices?.[index] : undefined
@@ -203,11 +207,12 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     const pricedItem = resolution ? (resolution === '720p' ? sharp : cheap) : priced?.length === 1 ? priced[0] : undefined
     return {
       ...row,
+      ...(filmNumbers[index] ? { shotRef: t('shotTable.remade.shotNumber', { shot: filmNumbers[index] }) } : {}),
       ...(pricedItem?.vendorKey ? { vendorKey: pricedItem.vendorKey } : {}),
       price: pricedItem?.price ?? null,
       ...(resolution ? { starter: { resolution, prices: { '480p': cheap?.price ?? null, '720p': sharp?.price ?? null } } } : {}),
     }
-  }), [nodes, rows, prices, unpicked])
+  }), [nodes, rows, prices, unpicked, filmNumbers, t])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)

@@ -690,6 +690,19 @@ describe('拆解表里说了「不拍了」的镜', () => {
   const shots = () => [1, 2, 3].map((index) => node(`n${index}`, { learnedFrom: { tableNodeId: 'table', rowIds: [] } }))
   const droppedNow = () => useGenerationCanvasStore.getState().nodes.find((entry) => entry.id === 'table')?.meta?.remake
 
+  it('拍新片第八镜，确认和行操作说的是同一镜，保留本批交接标识', async () => {
+    const film = Array.from({ length: 9 }, (_, index) => ({
+      ...node(`n${index + 1}`, { learnedFrom: { tableNodeId: 'table', rowIds: [] } }),
+      kind: 'video' as const, shotIndex: 21 + index,
+    }))
+    seedCanvas([table([]), ...film])
+    const view = mount(ready(offer([shot(1, { nodeId: 'n8', kind: 'video' })])))
+    await view.settle()
+    expect(api.slot?.confirmLabel).toContain(i18n.t('shotTable.remade.shootShot', { shot: 8 }))
+    expect(api.body?.pointers).toMatchObject([{ nodeId: 'n8', shotId: 's1', shotRef: i18n.t('shotTable.remade.shotNumber', { shot: 8 }) }])
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+  })
+
   it('出价来之前就划掉的：主按钮不交它，宿主那本账跟着去掉一次；找回来，账也放回去', async () => {
     seedCanvas([table(['n2']), ...shots()])
     const card = mount(ready(offer([shot(1), shot(2), shot(3)])))
