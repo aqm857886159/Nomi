@@ -415,6 +415,7 @@ export async function updateWorkspaceProject(
   kind: "content" | "viewports" = "content",
   beforeWrite?: (rootPath: string) => Promise<void>,
   submitted = findWorkspaceForEdit(deps.settingsRoot, projectId),
+  onCommitted?: (before: WorkspaceProjectRecordV2, after: WorkspaceProjectRecordV2) => void,
 ): Promise<(WorkspaceProjectRecordV2 & WorkspaceConflictNotice) | null> {
   const saved = await writeWorkspaceProject(projectId, {
     kind: "update", intent: kind, beforeWrite,
@@ -423,12 +424,17 @@ export async function updateWorkspaceProject(
       return result === null ? null : { payload: inputPayload(result) };
     },
   }, deps, submitted);
+  if (saved?.committed) onCommitted?.(saved.committed.before, saved.committed.after);
   return saved?.record ?? null;
 }
 
 function writeWorkspaceProject(
   projectId: string, command: WorkspaceWrite, deps: WorkspaceRepositoryDeps, submitted: ReturnType<typeof findWorkspaceForEdit>,
-): Promise<{ record: WorkspaceSaveRecord; receipt?: ProjectRenameReceipt } | null> {
+): Promise<{
+  record: WorkspaceSaveRecord;
+  receipt?: ProjectRenameReceipt;
+  committed?: { before: WorkspaceProjectRecordV2; after: WorkspaceProjectRecordV2 };
+} | null> {
   // 同项目已有写入时，旧库可能尚无持久化目录凭据。交给队列前锁定这一次看见的目录。
   const submittedRoot = submitted?.entry.rootPath;
   // 入队时看到的目录不能覆盖窗口打开或卡片列出时的凭据。锁内还会再验同一实体。
@@ -528,6 +534,7 @@ function writeWorkspaceProject(
     return {
       record: copies.size ? { ...record, syncConflictIds: [...copies] } : record,
       receipt: verified,
+      committed: { before: outcome.existing, after: written },
     };
   });
 }

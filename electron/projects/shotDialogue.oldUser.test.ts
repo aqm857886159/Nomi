@@ -159,6 +159,43 @@ it.each(['直接打开', '后台更新', '项目库改名'])('旧快照只改提
   expect(restored().meta).not.toHaveProperty('dialogue')
 })
 
+it.each(['先改提示词再后台改节点元信息', '仅后台改节点元信息'] as const)('后台改节点 meta 写进恢复日志时不能吞掉未重放旧台词（%s）', async (mode) => {
+  await open()
+  const { id, revision, payload } = saved()
+  const shot = byShot(payload.generationCanvas.nodes)['own-caption/video']!
+  const dialogue = '小周：我找一本地图册。'
+  const subtitle = '他要找一本地图册'
+  const [base] = appendEvents(id, [{ id: 'snapshot', source: 'runtime', type: 'canvas.snapshot.restored', payload: { snapshot: payload.generationCanvas } }])
+  expect(base?.v).toBe(2)
+  await saveProject(id, { kind: 'content', baseRevision: revision, payload: { ...payload, generationCanvasLastSeq: base!.seq } })
+  const editedPrompt = '镜头从书架慢慢推近'
+  if (mode === '先改提示词再后台改节点元信息') {
+    appendEvents(id, [{ id: 'edit', source: 'user', type: 'canvas.node.prompt-changed', payload: { nodeId: shot.id, prompt: editedPrompt } }])
+  }
+  await updateProject(id, (current) => {
+    const record = current.payload as { generationCanvas: GenerationCanvasSnapshot }
+    return {
+      ...current,
+      payload: {
+        ...record,
+        generationCanvas: {
+          ...record.generationCanvas,
+          nodes: record.generationCanvas.nodes.map((node) =>
+            node.id === shot.id ? { ...node, meta: { ...(node.meta ?? {}), resolution: '1080p' } } : node,
+          ),
+        },
+      },
+    }
+  })
+  await open()
+  const restored = byShot(canvas().nodes)['own-caption/video']!
+  const expectedBasePrompt = mode === '先改提示词再后台改节点元信息' ? editedPrompt : shot.prompt
+  expect(restored.prompt).toBe(expectedBasePrompt + '\n\n对白：' + dialogue)
+  expect(restored.meta?.resolution).toBe('1080p')
+  expect(restored.meta?.subtitle).toBe(subtitle)
+  expect(restored.meta).not.toHaveProperty('dialogue')
+})
+
 it('静音镜头里的单字对白和自写字幕，存盘重开后镜头与模板各保留一份', async () => {
   await open()
   const { id, payload } = saved()
