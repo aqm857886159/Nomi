@@ -35,7 +35,3 @@ Act as an investigator and system owner, not a patch author: restore the missing
 - 不证明不变量就放宽正则或校验。
 - 只改测试、文档或加 fallback 当修好。
 - 没在用户的同等条件下复现就说解决了。
-
-## 过渡
-
-提交钩子的 `Direction-Check` 检查还没删完；它报红时照报错做最少的一份，删掉之后这节一起删。

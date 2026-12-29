@@ -2758,6 +2758,10 @@
       "reason": "画布节点：单节点双层错误隔离外壳与卡面，保留连线锚点与画布选删撤销闭环，Nomi 画布独有"
     },
     {
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationFlowConnectionHandle.tsx",
+      "reason": "画布节点：单一「+」圈连线把手（唯一选中磁吸、未选中/多选悬停紧凑热区、20px 紧邻骑边与零空闲订阅），从 GenerationCanvasReactFlowNodes.tsx 按职责拆分，Nomi 画布独有"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -9968,6 +9972,7 @@
         "src/workbench/timeline/TimelineClip.tsx",
         "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
+        "src/workbench/timeline/TimelineFileInput.tsx",
         "src/workbench/timeline/useTimelineViewport.ts",
         "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
@@ -9988,6 +9993,7 @@
         "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useClipState.ts",
         "src/workbench/timeline/useTimelineClipName.ts",
+        "src/workbench/timeline/useTimelineFilePicker.tsx",
         "src/workbench/timeline/useTimelineMarquee.ts"
       ],
       "alternativesChecked": [
@@ -10534,6 +10540,7 @@
       "capability": "把剪辑表面的文件选择与目录拖放绑定到一次项目会话，按原输入顺序展示已入库素材，保留逐项失败名称和停止后的成功回执",
       "status": "justified",
       "paths": [
+        "src/workbench/assets/importFileNotice.ts",
         "src/workbench/assets/useEditingBatch.ts"
       ],
       "alternativesChecked": [
