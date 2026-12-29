@@ -30,6 +30,8 @@ export type ShotsChanged = {
   rearranged?: boolean
   /** 留空当删、换素材：别的都不动，只有听出来的字幕跟着它的话走。 */
   wordsOnly?: boolean
+  /** 原位找回缺件。剪点和入点都没变，口播只随所属片段换来源。 */
+  relinkedClipId?: string
 }
 
 const lengthOf = (span: Span) => span.endFrame - span.startFrame
@@ -159,7 +161,7 @@ const recordYielded = (notes: Notes, item: Item, own: Item) => {
   else if ((item.startFrame !== own.startFrame || item.endFrame !== own.endFrame) && !notes.yielded.has(item.id)) notes.yielded.set(item.id, 'moved')
 }
 /** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。镜头离开主行，它的配音也去别的声音行：留在第一行就得推开别人的配音，全都对不上。放回主行，配音也回第一行。 */
-export function followShots(before: TimelineState, { after, time: mapTime = (frame) => frame, rearranged, wordsOnly }: KeptShots, notes: Notes): KeptTimeline {
+export function followShots(before: TimelineState, { after, time: mapTime = (frame) => frame, rearranged, wordsOnly, relinkedClipId }: KeptShots, notes: Notes): KeptTimeline {
   const shots = shotsOf(before)
   const stills = idsOf(shots.stills.clips), [mainRow, ...overlays] = pictureRows(after)
   const settled = idsOf(mainRow?.clips), apart = idsOf([...overlays, ...underRows(after)].flatMap((track) => track.clips))
@@ -175,6 +177,10 @@ export function followShots(before: TimelineState, { after, time: mapTime = (fra
     // 镜头删了，它的字幕、配音和老项目垫底的图一起删；上面下面另外放的是单独一段，留着，它自己被删也不带走手写的字幕。
     if (owner && !shot && !apart.has(item.id) && (shots.all.includes(owner) || speakers.length > 0)) return []
     if (owner && shot && speakers.length > 0) {
+      if (relinkedClipId) {
+        const caption = owner.id === relinkedClipId ? { ...item, sourceNodeId: shot.sourceNodeId } : item
+        return [{ was: old, now: caption, owner, shot }]
+      }
       // 换了素材、重新生成了：原来那些话已经没人说了。
       const next = shot.sourceNodeId === owner.sourceNodeId && shot.url === owner.url && followWords(item, owner, shot, playedThrough(speakers, owner), playedThrough([...now.values()], shot), after.fps)
       return next ? [{ was: old, now: next, owner, shot }] : []

@@ -43,7 +43,7 @@ vi.mock('../generationCanvas/components/canvasFeedback', async original => ({
   ...await original<typeof import('../generationCanvas/components/canvasFeedback')>(), reportCanvasFeedback: vi.fn(),
 }))
 
-function desktopFiles() {
+function desktopFiles(missingFiles?: DesktopAssetsSurface['missingFiles']) {
   type Read = NonNullable<DesktopAssetsSurface['importNativeFile']>
   type Listener = Parameters<NonNullable<DesktopAssetsSurface['onLocalizationStarted']>>[0]
   const listeners = new Set<Listener>()
@@ -56,7 +56,7 @@ function desktopFiles() {
     importNativeFile, cancelImport,
     onLocalizationStarted: listener => { listeners.add(listener); return () => { listeners.delete(listener) } },
   } satisfies Pick<DesktopAssetsSurface, 'importNativeFile' | 'cancelImport' | 'onLocalizationStarted'>
-  vi.stubGlobal('nomiDesktop', { assets })
+  vi.stubGlobal('nomiDesktop', { assets: { ...assets, missingFiles } })
   return { importNativeFile, cancelImport, listeners }
 }
 
@@ -211,6 +211,49 @@ function openLayeredTimeline(drawer?: HTMLDivElement) {
   expect(findClip(timeline, 'music')?.track.id).toBe('second')
   return timeline
 }
+
+it('relinks only the missing speaker, keeps edited words through undo, redo and reopen, then clears them for different content', async () => {
+  const gone = receipt('lost.wav')
+  const missing = vi.fn(async ({ urls }: { urls: string[] }) => urls.filter(url => url === gone.data.url))
+  const { importNativeFile } = desktopFiles(missing)
+  const voice = { type: 'audio', sourceNodeId: assetSourceId(gone.name), label: gone.name, url: gone.data.url,
+    frameCount: 210, offsetStartFrame: 15, offsetEndFrame: 135 }
+  const line = { style: 'caption', spoken: true, sourceNodeId: voice.sourceNodeId }
+  const timeline = loadTimeline({ fps: 30, scale: 2, tracks: [{ id: 'audioTrack', type: 'audio', clips: [
+    { ...voice, id: 'other', startFrame: 0, endFrame: 60 }, { ...voice, id: 'music', startFrame: 60, endFrame: 120 },
+  ] }], textClips: [
+    { ...line, id: 'peer', text: 'Other take', startFrame: 5, endFrame: 40 },
+    { ...line, id: 'words', text: 'First draft', startFrame: 70, endFrame: 110 },
+  ] }).timeline
+  const state = useWorkbenchStore.getState
+  useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory(), timelinePlayheadFrame: 0, selectedTimelineClipIds: [] })
+  state().updateTimelineTextClip('words', 'Hand corrected')
+  const before = state().timeline
+  const [peer, words] = before.textClips
+  expect(words).toMatchObject({ spoken: true, text: 'Hand corrected' })
+  await act(async () => root.render(<MantineProvider env="test"><TooltipProvider><TimelinePanel regionLabel="Timeline" /></TooltipProvider></MantineProvider>))
+  const picked = () => host.querySelector('[data-clip-id="music"]')!
+  expect(picked().getAttribute('data-clip-state')).toBe('lost')
+  await choose('found.wav')
+  const { timeline: after } = state()
+  expect(findClip(after, 'music')?.clip).toMatchObject({ sourceNodeId: assetSourceId('found.wav'), url: receipt('found.wav').data.url })
+  expect(findClip(after, 'other')?.clip).toEqual(findClip(before, 'other')?.clip)
+  expect(after.textClips).toEqual([peer, { ...words, sourceNodeId: assetSourceId('found.wav') }])
+  act(() => state().undoTimeline())
+  expect(state().timeline.textClips).toEqual(before.textClips)
+  expect(state().timeline.tracks).toEqual(before.tracks)
+  act(() => state().redoTimeline())
+  expect(state().timeline.textClips).toEqual(after.textClips)
+  const reopened = loadTimeline(JSON.parse(JSON.stringify(saveTimeline(state().timeline, null)))).timeline
+  expect(reopened.textClips).toEqual(after.textClips)
+  expect(findClip(reopened, 'music')?.clip).toEqual(findClip(after, 'music')?.clip)
+  act(() => useWorkbenchStore.setState({ timeline: reopened, timelineHistory: createTimelineHistory() }))
+  expect(picked().getAttribute('data-clip-state')).toBeNull()
+  await choose('different.wav')
+  expect(importNativeFile).toHaveBeenCalledTimes(2)
+  expect(findClip(state().timeline, 'music')?.clip.sourceNodeId).toBe(assetSourceId('different.wav'))
+  expect(state().timeline.textClips).toEqual([peer])
+})
 
 it('replaces the right-clicked sound row only, with the same trim, gain, fades and one undo', async () => {
   const before = openLayeredTimeline()

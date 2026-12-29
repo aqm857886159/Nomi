@@ -5,6 +5,7 @@ import { useEditingImport } from '../assets/assetEditingImport'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
 import { refusedWhileLookingBack } from './timelineCommit'
+import { isTimelineFileMissing } from './timelineFiles'
 import type { TimelineClip } from './timelineTypes'
 import { TimelineFileInput, type FilePickerTarget } from './TimelineFileInput'
 
@@ -19,7 +20,7 @@ export function useTimelineFilePicker(report: (message: string) => void) {
     if (refusedWhileLookingBack(state)) return
     if (editing?.busy || ref.current?.disabled) return report(t('assetLibrary.importBusy'))
     if (!ref.current) return
-    pending.current = { project, clip, trackId, fps: state.timeline.fps }
+    pending.current = { project, clip, trackId, fps: state.timeline.fps, relink: isTimelineFileMissing(clip) }
     ref.current.accept = acceptAttrForKinds([clip.type])
     ref.current.click()
   }, () => report(t('timelineEditor.fileTargetChanged')))

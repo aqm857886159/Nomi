@@ -14,7 +14,7 @@ import { matchesFileTarget } from './clipSource'
 import { refusedWhileLookingBack } from './timelineCommit'
 import type { TimelineClip } from './timelineTypes'
 
-export type FilePickerTarget = { project: ProjectExecutionContext; clip: TimelineClip; trackId: string; fps: number }
+export type FilePickerTarget = { project: ProjectExecutionContext; clip: TimelineClip; trackId: string; fps: number; relink: boolean }
 
 // 进度只刷新这一小块，画布和剪辑上的时间轴都能停止这一次重选。
 export function TimelineFileInput({ inputRef, take, report }: {
@@ -31,7 +31,7 @@ export function TimelineFileInput({ inputRef, take, report }: {
     active.current = null
   }, [])
 
-  const replace = async ({ project, clip, fps, trackId }: FilePickerTarget, file: File) => {
+  const replace = async ({ project, clip, fps, trackId, relink }: FilePickerTarget, file: File) => {
     const unavailable = () => !isProjectExecutionContextCurrent(project) || refusedWhileLookingBack(useWorkbenchStore.getState())
     if (unavailable()) return
     if (!matchesFileTarget(useWorkbenchStore.getState().timeline, clip, trackId, fps)) return report(t('timelineEditor.fileTargetChanged'))
@@ -75,7 +75,7 @@ export function TimelineFileInput({ inputRef, take, report }: {
       if (!next) return failed()
       // 原片从哪一帧入点就从哪一帧接。保留剪点，缺素材不偷偷回零或缩短。
       const source = { ...next, offsetStartFrame: clip.offsetStartFrame }
-      const outcome = useWorkbenchStore.getState().replaceTimelineFile(clip, source, fps, trackId)
+      const outcome = useWorkbenchStore.getState().replaceTimelineFile(clip, source, fps, trackId, relink)
       if (outcome === 'stale') return report(t('timelineEditor.fileTargetChanged'))
       if (outcome === 'short') return report(t(clip.type === 'audio' ? 'timelineEditor.musicTooShort' : 'timelineEditor.videoTooShort', { name: file.name }))
       if (outcome !== 'changed') failed()

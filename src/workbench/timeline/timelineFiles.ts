@@ -23,6 +23,12 @@ declareStoreLifetime({ store: 'useMissing', fields: { urls: 'project' }, release
 
 export const useMissingFiles = (): ReadonlySet<string> => useMissing((state) => state.urls)
 
+/** 点开文件选择器时取这段的缺件状态。切回窗口、入库以后文件可能已经找回。 */
+export function isTimelineFileMissing(clip: TimelineClip): boolean {
+  const node = selectCanvasNodeById(useGenerationCanvasStore.getState(), clip.sourceNodeId)
+  return useMissing.getState().urls.has(clipFile(clip, node, useSavedLinks.getState().local))
+}
+
 /**
  * 整条时间轴一次问完：哪几个素材的文件确实不在了（和导出前是同一个判断）。
  * 只在三种时候问：打开项目、用到的素材变了、切回 Nomi 窗口。拖动、缩放、播放都不改用到的素材，不会问。
