@@ -336,8 +336,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  area-docks:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.ref == '1904932844cbce779bd9d8facaba80a1ece0e0e2'
+  timeline-proof:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'aqm857886159/Nomi' && github.ref == 'refs/heads/test/windows-assistant-scenarios' && inputs.ref == 'e1849da22156df4ae87562410dc669c295f54f21'
     runs-on: windows-2025
     timeout-minutes: 35
     permissions:
@@ -357,7 +357,7 @@ jobs:
       - name: Check out the application independently
         uses: actions/checkout@v4
         with:
-          ref: 1904932844cbce779bd9d8facaba80a1ece0e0e2
+          ref: e1849da22156df4ae87562410dc669c295f54f21
           path: source
           persist-credentials: false
       - uses: pnpm/action-setup@v6
@@ -371,7 +371,7 @@ jobs:
         working-directory: source
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD) -ne '1904932844cbce779bd9d8facaba80a1ece0e0e2') { throw 'Unexpected application revision' }
+          if ((git rev-parse HEAD) -ne 'e1849da22156df4ae87562410dc669c295f54f21') { throw 'Unexpected application revision' }
           git config --local core.longpaths true
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           pnpm.cmd install --frozen-lockfile
@@ -380,37 +380,42 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           pnpm.cmd run build
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Exercise both toolbar groups and compare original using only synthetic images
+      - name: Trim, inspect, export and seek on an isolated timeline
         working-directory: source
         shell: pwsh
         run: |
-          $log = Join-Path $env:RUNNER_TEMP 'toolbar-session.log'
-          python scripts/with-gates-lock.py -- node ../scripts/testing/capture-area-docks.mjs --sha 1904932844cbce779bd9d8facaba80a1ece0e0e2 *> $log
+          $log = Join-Path $env:RUNNER_TEMP 'timeline-session.log'
+          python scripts/with-gates-lock.py -- node ../scripts/testing/capture-area-docks.mjs --sha e1849da22156df4ae87562410dc669c295f54f21 --timeline *> $log
           if ($LASTEXITCODE) { throw 'Capture failed. Check the sanitized report.' }
-          if (!(Test-Path -LiteralPath "$env:RUNNER_TEMP/area-docks/report.json")) { throw 'Missing capture report' }
-          $proof = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'area-docks/report.json') | ConvertFrom-Json
-          if ($proof.result -ne 'passed' -or !$proof.closed -or $proof.head -ne '1904932844cbce779bd9d8facaba80a1ece0e0e2' -or $proof.verifier -ne $env:GITHUB_SHA) { throw 'Incomplete geometry proof' }
+          if (!(Test-Path -LiteralPath "$env:RUNNER_TEMP/timeline-proof/report.json")) { throw 'Missing capture report' }
+          $proof = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'timeline-proof/report.json') | ConvertFrom-Json
+          if (!$proof.guard.mainProcessMatched -or $proof.captures.Count -ne 8 -or !$proof.output.sha256 -or $proof.result -ne 'passed' -or !$proof.closed -or $proof.head -ne 'e1849da22156df4ae87562410dc669c295f54f21' -or $proof.verifier -ne $env:GITHUB_SHA) { throw 'Incomplete timeline proof' }
       - name: Record an interrupted setup without copying logs
         if: failure()
         shell: pwsh
         run: |
-          $dir = Join-Path $env:RUNNER_TEMP 'area-docks'
+          $dir = Join-Path $env:RUNNER_TEMP 'timeline-proof'
           $report = Join-Path $dir 'report.json'
           if (!(Test-Path -LiteralPath $report)) {
             [IO.Directory]::CreateDirectory($dir) | Out-Null
             [IO.File]::WriteAllText($report, '{"result":"failed","phase":"before-report"}')
           }
-      - name: Upload only the geometry report and original captures
+      - name: Upload only the synthetic timeline report, frames and silent-view calibration clip
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: area-docks-${{ github.run_id }}-${{ github.run_attempt }}
+          name: timeline-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/area-docks/report.json
-            ${{ runner.temp }}/area-docks/01-open.png
-            ${{ runner.temp }}/area-docks/02-edited.png
-            ${{ runner.temp }}/area-docks/03-held.png
-            ${{ runner.temp }}/area-docks/04-released.png
-            ${{ runner.temp }}/area-docks/failure.png
+            ${{ runner.temp }}/timeline-proof/report.json
+            ${{ runner.temp }}/timeline-proof/01-gap.png
+            ${{ runner.temp }}/timeline-proof/02-invalid.png
+            ${{ runner.temp }}/timeline-proof/03-removed.png
+            ${{ runner.temp }}/timeline-proof/04-tail.png
+            ${{ runner.temp }}/timeline-proof/05-720p.png
+            ${{ runner.temp }}/timeline-proof/06-finished.png
+            ${{ runner.temp }}/timeline-proof/07-ended.png
+            ${{ runner.temp }}/timeline-proof/08-located.png
+            ${{ runner.temp }}/timeline-proof/tail-720p.mp4
+            ${{ runner.temp }}/timeline-proof/failure.png
           if-no-files-found: warn
           retention-days: 7

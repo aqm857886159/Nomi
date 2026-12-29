@@ -21,16 +21,18 @@ assert.equal(process.env.GITHUB_REF, 'refs/heads/test/windows-assistant-scenario
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
 assert.ok(process.env.NOMI_GATES_LOCK_TOKEN)
 for(const key of ['NOMI_SPEND_OK','NOMI_WALK_ALLOW_ORIGINS','NOMI_WALK_FOREGROUND_OK','ELECTRON_RUN_AS_NODE','ELECTRON_OVERRIDE_DIST_PATH','NOMI_TEST_NETWORK_REDIRECTS','NOMI_TEST_NETWORK_FIXTURE_ORIGINS']) assert.ok(!process.env[key],key)
-assert.equal(process.argv.length, 4)
+const timelineOnly = process.argv[4] === '--timeline'
+assert.equal(process.argv.length,timelineOnly?5:4)
+if(timelineOnly)assert.equal(head,'e1849da22156df4ae87562410dc669c295f54f21')
 const root = fs.realpathSync(process.cwd())
 assert.equal(root, fs.realpathSync(path.join(process.env.GITHUB_WORKSPACE, 'source')))
 const temp = fs.realpathSync(process.env.RUNNER_TEMP)
 const run = fs.mkdtempSync(path.join(temp, 'dock-'))
-const output = path.join(temp, 'area-docks')
+const output = path.join(temp, timelineOnly?'timeline-proof':'area-docks')
 fs.mkdirSync(output)
 const proof = {
   head, verifier: process.env.GITHUB_SHA, kind: 'development', fixture: 'local-only',
-  viewport: { width: 1024, height: 720 }, result: 'incomplete', phase: 'setup', captures: [],
+  viewport: timelineOnly?{ width:1200,height:720 }:{ width: 1024, height: 720 }, result: 'incomplete', phase: 'setup', captures: [],
 }
 function save(phase) {
   proof.phase = phase
@@ -85,7 +87,7 @@ const timeout = stationTimeout({operations:2})
 const fixture = name => path.join(root,'tests/fixtures/old-user-data/projects',name,'project')
 const read = file => JSON.parse(fs.readFileSync(file,'utf8'))
 const seed = fixture('v0.25.1-timeline')
-const { id, payload } = read(path.join(seed,'.nomi/project.json'))
+const { id, payload } = timelineOnly?{id:'three-frames-391'}:read(path.join(seed,'.nomi/project.json'))
 
 // Keep the app's real image_edit mapping selectable without any API credentials.
 // Any HTTP traffic to this local fixture is a failure, even during shutdown.
@@ -179,7 +181,7 @@ async function open(session) {
   const tile = win.locator('[data-project-card="true"][data-project-id="'+id+'"][role="button"]')
   await expect.poll(async()=>route(win)||await tile.isVisible(),{timeout}).toBe(true)
   if(!route(win)) {
-    try { await clickOrFail(tile,'打开竖图项目') } catch(error) { if(!win.isClosed()) throw error }
+    try { await clickOrFail(tile,timelineOnly?'打开合成时间轴':'打开竖图项目') } catch(error) { if(!win.isClosed()) throw error }
   }
   let page
   await expect.poll(async()=>{
@@ -187,7 +189,7 @@ async function open(session) {
     return route(page) && await shell.isInProject(page)
   },{timeout}).toBe(true)
   await resizeWindow(app,page,proof.viewport.width,proof.viewport.height)
-  await shell.switchWorkspace(page,'generation')
+  await shell.switchWorkspace(page,timelineOnly?'preview':'generation')
   await shell.collapseAgentPanel(page)
   return page
 }
@@ -387,16 +389,316 @@ async function inspect(win,card){
   proof.versionsIntact=true
 }
 
+
+// Only on the pinned, hosted checkout. One project with two adjacent cards, a previously
+// disconnected B->C transition and a constant 1 kHz calibration signal. No media downloads.
+function timelineSample() {
+  const clip = (key, startFrame, endFrame, type = 'image') => ({
+    id:key, sourceNodeId:'source-'+key, label:key, type, startFrame, endFrame, frameCount:endFrame-startFrame,
+    offsetStartFrame:0, offsetEndFrame:0, url:'nomi-local://asset/'+id+'/assets/generated/'+key+(type==='image'?'.png':'.wav'),
+  })
+  const images = [clip('A',0,60),clip('B',60,120),clip('C',150,210)]
+  const audio = clip('tone',0,270,'audio')
+  const seam = {fromClipId:'B',toClipId:'C',type:'dissolve',durationFrames:6}
+  const timeline = {
+    version:1,fps:30,scale:2,playheadFrame:0,textClips:[],transitions:[seam],
+    aspect:'16:9',aspectAuthority:'explicit',resolution:'720p',quality:'standard',
+    tracks:['image','video','audio'].map(type=>({id:type+'Track',type,label:type,
+      clips:type==='image'?images:type==='audio'?[audio]:[]})),
+  }
+  const generationCanvas = {nodes:[],edges:[],groups:[],selectedNodeIds:[]}
+  const world = buildWorld({rootDir:path.join(tmp,'gap'),builtinSeeds:false,
+    projects:[{id,name:'Timeline calibration',payload:{timeline,generationCanvas}}]})
+  const folder = fs.realpathSync(world.projects[0].lastKnownRootPath)
+  assert.equal(path.dirname(folder),fs.realpathSync(world.projectsDir))
+  assert.ok(folder.startsWith(fs.realpathSync(tmp)+path.sep))
+  const assets = path.join(folder,'assets/generated')
+  fs.mkdirSync(assets,{recursive:true})
+  assert.equal(fs.realpathSync(assets),assets)
+  const colors = [[36,124,213,255],[214,125,41,255],[38,167,90,255]]
+  images.forEach(({id:key},i)=>fs.writeFileSync(path.join(assets,key+'.png'),buildPng(640,360,colors[i]),{flag:'wx'}))
+  const ffmpeg = require('ffmpeg-static'), probe = require('@ffprobe-installer/ffprobe').path
+  const media = (exe,args) => execFileSync(exe,args,{windowsHide:true,timeout:stationTimeout(),stdio:['ignore','pipe','pipe']})
+  media(ffmpeg,['-nostdin','-v','error','-n','-f','lavfi','-i','sine=frequency=1000:sample_rate=48000:duration=9',
+    '-c:a','pcm_s16le',path.join(assets,'tone.wav')])
+  const inputs = () => ['A.png','B.png','C.png','tone.wav'].map(name=>({name,sha256:digest(fs.readFileSync(path.join(assets,name)))}))
+  proof.inputs = inputs()
+  const saved = () => {
+    const project = read(path.join(folder,'.nomi/project.json'))
+    assert.equal(project.id,id)
+    const t = project.payload.timeline
+    assert.equal(t.textClips.length,0)
+    return {fps:t.fps,resolution:t.resolution,aspect:t.aspect,clips:t.tracks.flatMap(row=>row.clips)
+      .map(({id,type,startFrame,endFrame,url,sourceNodeId})=>[id,type,startFrame,endFrame,url,sourceNodeId]),
+      seams:t.transitions??[]}
+  }
+  const jobDir = path.join(folder,'.nomi/jobs')
+  const fileDir = path.join(folder,'exports')
+  function list(dir) {
+    if(!fs.existsSync(dir))return []
+    assert.equal(fs.realpathSync(dir),dir)
+    return fs.readdirSync(dir)
+  }
+  const status = () => {
+    const entries=list(jobDir)
+    if(!entries.length)return 'not-created'
+    assert.equal(entries.length,1)
+    const file=path.join(jobDir,entries[0],'job.json')
+    try {
+      assert.equal(fs.realpathSync(file),file)
+      return read(file).status
+    } catch(error) {
+      if(error.code==='ENOENT')return 'publishing'
+      throw error
+    }
+  }
+  const job = () => {
+    const entries = list(jobDir)
+    assert.equal(entries.length,1)
+    const dir = path.join(jobDir,entries[0])
+    const file = path.join(dir,'job.json')
+    assert.equal(fs.realpathSync(file),file)
+    const item = read(file)
+    assert.ok(item.projectId===id && item.id===entries[0] && item.projectDir===folder && item.jobDir===dir)
+    assert.equal(item.status,'succeeded')
+    const films = list(fileDir)
+    assert.equal(films.length,1)
+    assert.match(films[0],/\.mp4$/i)
+    const mp4 = path.join(fileDir,films[0])
+    assert.equal(fs.realpathSync(mp4),mp4)
+    assert.equal(item.result.relativeOutputPath,'exports/'+films[0])
+    return {mp4,jobId:item.id,check:item.result.selfCheck,sha256:digest(fs.readFileSync(mp4))}
+  }
+  assert.deepEqual([list(jobDir),list(fileDir)],[[],[]])
+  return {world,inputs,saved,job,status,seam,ffmpeg,probe,media}
+}
+
+// Verify the persisted job and edit before the normal launcher closes its temporary world.
+function verifySaved(scene) {
+  assert.deepEqual(scene.inputs(),proof.inputs)
+  assert.deepEqual(scene.saved(),scene.expected)
+  const {jobId,sha256,check} = scene.job()
+  assert.deepEqual({jobId,sha256,check},proof.output)
+  proof.readBeforeClose = true
+}
+
+async function inspectTimeline(win, scene) {
+  const {startPreviewExport} = await helper('_previewExport')
+  const {proveProbe,expectAbsent} = await helper('_assert')
+  const {uiText,uiTextWith} = await helper('full-walk/invariants')
+  const {saved,job,seam,ffmpeg,probe,media} = scene
+  proof.fixture = {signalHz:1000, audioSeconds:9, pictures:3, size:[640,360], offline:true}
+  proof.viewport.actual=await win.evaluate(()=>[innerWidth,innerHeight])
+  const panel = win.locator('#editing-surface-main [data-shortcut-surface=timeline]:visible')
+  const clip = key => panel.locator('[data-testid="timeline-clip"][data-clip-id="'+key+'"]')
+  const marker = panel.locator('[data-transition-from="B"][data-transition-to="C"][data-timeline-transition="not_contiguous"]')
+  const stage = win.locator('.workbench-preview-player__stage:visible')
+  const initial = saved()
+  const spans = state => state.clips.map(([name,,start,end])=>[name,start,end])
+  assert.deepEqual(spans(initial),[['A',0,60],['B',60,120],['C',150,210],['tone',0,270]])
+  assert.deepEqual(initial.seams,[seam])
+  assert.deepEqual([initial.fps,initial.resolution,initial.aspect],[30,'720p','16:9'])
+  proof.initial = spans(initial)
+  win.setDefaultTimeout(stationTimeout())
+  await expect(win.locator('html')).toHaveAttribute('data-theme','light')
+  await expect(marker).toBeVisible()
+  await expect(panel.locator('[data-testid="timeline-clip"]')).toHaveCount(4)
+  await win.evaluate(()=>{
+    const events=window.__gapObservations={up:null,starts:0,cancels:0}
+    window.addEventListener('nomi-preview-export',()=>events.starts++)
+    window.addEventListener('nomi-preview-export-cancel',()=>events.cancels++)
+    window.addEventListener('pointerup',e=>{
+      if(e.altKey)events.up={trusted:e.isTrusted,altKey:e.altKey,x:e.clientX,y:e.clientY}
+    },true)
+  })
+
+  save('trim')
+  const first = clip('A')
+  await clickOrFail(first,'选中第一镜')
+  await expect(first).toHaveAttribute('data-selected','true')
+  const original = await first.boundingBox()
+  const next = await clip('B').boundingBox()
+  assert.ok(original.width>35 && Math.abs(next.x-original.x-original.width-1)<1)
+  const handle = first.locator('.workbench-timeline-clip__handle--right')
+  const box = await handle.boundingBox()
+  const x = Math.floor(box.x+box.width/2), y = Math.floor(box.y+box.height/2)
+  const endX = x-Math.round(original.width*0.35)
+  await win.mouse.move(x,y)
+  assert.ok(await handle.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),{x,y}))
+  await win.mouse.down()
+  try {
+    await win.mouse.move(endX,y,{steps:6})
+    await expect(first.locator('.workbench-timeline-clip__trim-tag')).toBeVisible()
+    await win.keyboard.down('Alt')
+    await expect.poll(async()=>Math.abs((await clip('B').boundingBox()).x-next.x)).toBeLessThan(1)
+    await expect.poll(async()=>original.width-(await first.boundingBox()).width).toBeGreaterThan(15)
+    await win.mouse.up()
+  } finally { await win.keyboard.up('Alt') }
+  const release=await win.evaluate(()=>window.__gapObservations.up)
+  assert.ok(release?.trusted && release.altKey && release.x===endX && release.y===y)
+  await expect.poll(()=>saved().clips[0][3],{timeout}).toBeLessThan(60)
+  const trimmed = saved(), end = trimmed.clips[0][3]
+  assert.ok(Number.isInteger(end) && Math.abs(end-39)<=1)
+  const expected=structuredClone(initial)
+  expected.clips[0][3]=end
+  assert.deepEqual(trimmed,expected)
+  proof.trim={release,spans:spans(trimmed)}
+
+  const park = async (locale, left, right, file) => {
+    save(file)
+    const ruler = panel.locator('.workbench-timeline__ruler-content')
+    const axis = await ruler.boundingBox()
+    const to = Math.round((left+right)/2)
+    await win.mouse.click(to,Math.floor(axis.y+axis.height/2))
+    await win.mouse.move(5,5)
+    const notice = stage.locator('[data-playhead-notice="gap"]')
+    await expect(notice).toBeVisible()
+    await expect(notice.locator('span').last()).toHaveText(uiText(locale,'timelinePreview.gapHint'))
+    const headBox = await panel.locator('[data-timeline-playhead]').boundingBox()
+    const observed = headBox.x+headBox.width/2
+    assert.ok(left<observed && observed<right && Math.abs(observed-to)<3)
+    const text = await notice.innerText()
+    const time = await win.locator('[data-preview-timecode]:visible').innerText()
+    await capture(win,file)
+    return {left,right,observed,text,time}
+  }
+  const a=await first.boundingBox(), b=await clip('B').boundingBox()
+  assert.ok(Math.abs(b.x-next.x)<1 && b.x-a.x-a.width>15)
+  proof.gap=await park('zh-CN',a.x+a.width,b.x,'01-gap')
+  assert.deepEqual(saved(),trimmed)
+  save('disconnected')
+  const prior = await proveProbe(marker,'原有的 B → C 未相接转场，先证实标记存在')
+  await clickOrFail(marker,'点失效转场')
+  const picker = win.getByRole('dialog',{name:uiText('zh-CN','timelineEditor.transition.pickerTitle'),exact:true})
+  const reason = uiText('zh-CN','timelineEditor.transition.reasons.not_contiguous')
+  await expect(picker).toContainText(reason)
+  await expect(picker.locator('button[aria-pressed],output')).toHaveCount(0)
+  const remove = picker.getByRole('button',{name:uiText('zh-CN','timelineEditor.transition.remove'),exact:true})
+  await expect(remove).toBeEnabled()
+  assert.deepEqual(saved(),trimmed)
+  await capture(win,'02-invalid')
+  await clickOrFail(remove,'仅删掉 B → C 转场')
+  await expectAbsent(marker,{provenBy:prior,message:'失效转场已从当前时间轴删除'})
+  await expect(picker).toBeHidden()
+  scene.expected={...trimmed,seams:[]}
+  await expect.poll(saved,{timeout}).toEqual(scene.expected)
+  proof.transition={reason,prior:trimmed.seams,after:saved().seams,spans:spans(saved())}
+  await capture(win,'03-removed')
+
+  save('english-dark')
+  const dialog = await shell.openSettings(win,{tab:'general'})
+  for(const key of ['theme="dark"','locale="en"']){
+    const target=dialog.locator('[data-settings-'+key+']')
+    await clickOrFail(target,key)
+    await expect(target).toHaveAttribute('aria-pressed','true')
+  }
+  await shell.closeSettings(win)
+  await expect(win.locator('html')).toHaveAttribute('data-theme','dark')
+  const c=await clip('C').boundingBox(), signal=await clip('tone').boundingBox()
+  assert.ok(signal.x+signal.width>c.x+c.width+15)
+  proof.tail=await park('en',c.x+c.width,signal.x+signal.width,'04-tail')
+  assert.deepEqual(saved(),scene.expected)
+  assert.deepEqual(scene.inputs(),proof.inputs)
+  save('export-720')
+  const top=win.locator('[data-shell-topbar] [data-shell-export]:visible')
+  await expect(top).toHaveAttribute('aria-label',uiText('en','timelinePreview.exportMp4'))
+  await startPreviewExport(win,'Export one 720p MP4',async card=>{
+    await expect(card.locator('[data-export-aspect]')).toHaveCount(1)
+    await expect(card.locator('[data-export-aspect="16:9"] input')).toBeChecked()
+    const size=card.getByRole('radiogroup',{name:uiText('en','timelinePreview.exportCard.resolution'),exact:true})
+    await expect(size.getByRole('radio',{name:'720p',exact:true})).toHaveAttribute('aria-checked','true')
+    await expect(size.getByRole('radio',{name:'1080p',exact:true})).toHaveAttribute('aria-checked','false')
+    assert.equal(saved().resolution,'720p')
+    await capture(win,'05-720p')
+  })
+  await expect.poll(()=>win.evaluate(()=>window.__gapObservations.starts)).toBe(1)
+  await expect(top).toHaveAttribute('data-export-busy','false',{timeout:stationTimeout({operations:5})})
+  await expect.poll(()=>scene.status(),{timeout}).toMatch(/^(succeeded|failed|cancelled)$/)
+  proof.jobStatus=scene.status()
+  save('measure')
+  const {jobId,check,sha256,mp4}=job()
+  proof.output={jobId,check,sha256}
+  assert.ok(check.contentDecoded && check.audioExpected && check.audio==='present')
+  assert.ok(check.width===1280 && check.height===720 && Math.abs(check.durationSeconds-9)<0.1)
+  const ranges=check.blackRanges
+  assert.equal(ranges?.length,3)
+  for(const [i,[from,to]] of [[end/30,2],[4,5],[7,9]].entries()){
+    assert.ok(Math.abs(ranges[i].startSeconds-from)<0.1 && Math.abs(ranges[i].endSeconds-to)<0.1)
+  }
+  const {streams}=JSON.parse(media(probe,['-v','error','-protocol_whitelist','file','-show_entries',
+    'stream=codec_type,duration,width,height','-of','json',mp4]).toString('utf8'))
+  proof.streams=streams
+  assert.deepEqual(streams.map(s=>s.codec_type).sort(),['audio','video'])
+  assert.ok(streams.every(s=>Math.abs(Number(s.duration)-9)<0.1))
+  const videoInfo=streams.find(s=>s.codec_type==='video')
+  assert.equal(videoInfo.width,1280)
+  assert.equal(videoInfo.height,720)
+  const input=['-nostdin','-v','error','-xerror','-protocol_whitelist','file','-i',mp4]
+  const luma=media(ffmpeg,[...input,'-map','0:v:0','-vf','fps=10,scale=8:8:flags=area,format=gray','-f','rawvideo','-'])
+  const pcm=media(ffmpeg,[...input,'-ss','8','-t','0.2','-map','0:a:0','-ac','1','-ar','48000','-f','s16le','-'])
+  assert.ok(pcm.length>=18000 && luma.length>=88*64)
+  let peak=0
+  for(let i=0;i<pcm.length;i+=2)peak=Math.max(peak,Math.abs(pcm.readInt16LE(i)))
+  const samples=[5,16,30,45,60,80].map(i=>{
+    const pixels=luma.subarray(i*64,i*64+64)
+    return {time:i/10,min:Math.min(...pixels),max:Math.max(...pixels)}
+  })
+  proof.decode={samples,peakAt8s:peak}
+  assert.ok(peak>128 && samples.every(({min,max},i)=>i%2?max<=24:min>45))
+
+  save('player')
+  const tasks=win.locator('[data-nomi-right-panel="tasks"]')
+  if(!await tasks.isVisible())await clickOrFail(win.locator('[data-task-center-trigger]:visible'),'Open tasks')
+  assert.match(jobId,/^[a-z0-9_-]+$/i)
+  const row=tasks.locator('[data-task-id="export-job:'+jobId+'"][data-task-group="done"]')
+  const play=row.locator('[data-task-action="play_export_output"]')
+  await expect(play).toHaveText(uiText('en','taskCenter.exportJob.revealOutput'))
+  await capture(win,'06-finished')
+  await clickOrFail(play,'View this completed export')
+  const player=win.locator('[data-asset-preview-dialog]')
+  const video=player.locator('video')
+  const positions=player.locator('[data-export-markers] button')
+  await expect(positions).toHaveCount(3)
+  const labels=await positions.allInnerTexts()
+  const rounded=t=>Math.round(t*100)/100
+  assert.deepEqual(labels,ranges.map(r=>uiTextWith('en','timelinePreview.exportCheck.blackRange',
+    {from:rounded(r.startSeconds),to:rounded(r.endSeconds)})))
+  const url='nomi-local://asset/'+[id,'exports',path.basename(mp4)].map(encodeURIComponent).join('/')
+  const playback=()=>video.evaluate((v,url)=>({same:v.currentSrc===url,time:v.currentTime,ended:v.ended,
+    ready:v.readyState,seeking:v.seeking,error:v.error?.code??0,frames:v.getVideoPlaybackQuality().totalVideoFrames}),url)
+  await expect.poll(playback,{timeout}).toMatchObject({same:true,ended:true,error:0})
+  const beforeSeek=await playback()
+  assert.ok(beforeSeek.frames>0 && Math.abs(beforeSeek.time-9)<0.1)
+  await capture(win,'07-ended')
+  save('seek-tail')
+  await clickOrFail(positions.nth(2),'Seek to the measured black tail')
+  await expect.poll(async()=>{
+    const p=await playback()
+    return p.same && !p.error && !p.seeking && !p.ended && p.ready>=2 && Math.abs(p.time-ranges[2].startSeconds)<0.1
+  }).toBe(true)
+  proof.player={labels,beforeSeek,afterSeek:await playback()}
+  await capture(win,'08-located')
+  await win.keyboard.press('Escape')
+  await expect(player).toBeHidden()
+  await expect(play).toBeVisible()
+  proof.events=await win.evaluate(()=>window.__gapObservations)
+  assert.deepEqual(proof.events,{up:release,starts:1,cancels:0})
+  verifySaved(scene)
+  assert.equal(proof.captures.length,8)
+  fs.copyFileSync(mp4,path.join(output,'tail-720p.mp4'),fs.constants.COPYFILE_EXCL)
+  assert.equal(digest(fs.readFileSync(path.join(output,'tail-720p.mp4'))),sha256)
+}
+
 let session, world, page
 let success=false
 try {
   save('fixture')
   sink=await refusalSink()
-  const scene=setup()
+  const scene=timelineOnly?timelineSample():setup()
   world=scene.world
   save('launch')
   session=await launchNomiApp({
-    name:'region-dock-proof', world, isolate:true, syntheticCredentialStorage:true,
+    name:timelineOnly?'gap-tail-proof':'region-dock-proof', world, isolate:true, syntheticCredentialStorage:true,
     viewportSize:proof.viewport, initialLocalStorage:initialPreferences({locale:'zh-CN',theme:'light'}),
     mainRequire:[path.join(root,'scripts/walkthrough-network-guard.cjs')],
     args:['--no-proxy-server','--disable-background-networking','--mute-audio',
@@ -416,7 +718,8 @@ try {
   assert.equal(fs.readFileSync(path.join(world.userDataDir,'.nomi-walk-credential-source'),'utf8'),'synthetic')
   save('open')
   page=await open(session)
-  await inspect(page,scene.card)
+  if(timelineOnly)await inspectTimeline(page,scene)
+  else await inspect(page,scene.card)
   success=true
 } catch(error) {
   proof.failure={phase:proof.phase,code:error?.code==='ERR_ASSERTION'?'assertion':error?.name==='TimeoutError'?'timeout':'incomplete'}
