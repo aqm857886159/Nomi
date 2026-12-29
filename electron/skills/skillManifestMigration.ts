@@ -37,7 +37,6 @@ function nomiBlockFromLegacyManifest(manifest: Record<string, unknown>): Record<
   copy("author");
   copy("audience");
   copy("selectableInWorkbench", "selectable-in-workbench");
-  copy("requestedCapabilities", "requested-capabilities");
   block.tools = Array.isArray(manifest.tools) ? manifest.tools : [];
   block["required-providers"] = Array.isArray(manifest.requiredProviders) ? manifest.requiredProviders : [];
   if (Array.isArray(manifest.stages)) {

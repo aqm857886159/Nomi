@@ -202,11 +202,13 @@ async function expectReadyReferences(theme) {
 /** 拖线连上画布上的一张。这份工作流没有提示词，「+」开的是素材选择器，画布上的图靠拖线连。 */
 async function connectByDrag(reference) {
   await win.locator('[data-node-id="target"]').first().hover()
-  const handle = await win.locator('.react-flow__node[data-id="target"] .generation-canvas-react-flow__handle--source[data-side="left"] .generation-canvas-react-flow__handle-icon').boundingBox()
+  const icon = win.locator('.react-flow__node[data-id="target"] .generation-canvas-react-flow__handle--source[data-side="left"] .generation-canvas-react-flow__handle-icon')
+  await expect(icon).toBeVisible()
+  const handle = await icon.boundingBox()
   const source = await win.locator(`[data-node-id="${reference.id}"]`).first().boundingBox()
   expect(handle).toBeTruthy()
   expect(source).toBeTruthy()
-  await win.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await win.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2, { steps: 6 })
   await win.mouse.down()
   await win.mouse.move(source.x + source.width / 2, source.y + source.height / 2, { steps: 16 })
   await win.mouse.up()

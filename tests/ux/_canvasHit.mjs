@@ -323,9 +323,9 @@ export async function findElementHitPoint(page, { selector, withinSelector = nul
 }
 
 /**
- * **从这张卡起一条线，按住不放**：按的是起线把手上露出来的那颗图标
- * （磁吸档 = 卡外常驻的「+」圈；小圆点档 = 骑在卡边上的圆点）的中心，且那一点的最顶层元素
- * 必须归这个把手（`hit.closest(handle) === handle`）。
+ * **从这张卡起一条线，按住不放**：按的是起线把手上露出来的那颗「+」圈
+ * （磁吸档 = 唯一选中时常驻的「+」圈；悬停档 = 先移到卡面上浮现出来的同一个「+」圈）的中心，
+ * 且那一点的最顶层元素必须归这个把手（`hit.closest(handle) === handle`）。
  *
  * 为什么不按 React Flow 把手元素自己的盒子中心按：那个盒子是 1px 的**测量锚点**，
  * 中心恰好压在卡边上。卡面和把手谁在上、卡边那条线的亚像素归谁，是两件和「人能不能起线」
@@ -341,6 +341,18 @@ export async function findElementHitPoint(page, { selector, withinSelector = nul
  * @returns {Promise<{ x: number, y: number, affordance: string | null }>} 按住的那一点；等不到就报错，不猜
  */
 export async function pressConnectionStart(page, { handleSelector }) {
+  const hoverTargetIfNeeded = () => page.evaluate((selector) => {
+    const handle = document.querySelector(selector)
+    if (!handle) return null
+    const icon = handle.querySelector('.generation-canvas-react-flow__handle-icon')
+    if (icon && icon.getBoundingClientRect().width > 0) return null
+    if (handle.getAttribute('data-affordance') !== 'hover') return null
+    const node = handle.closest('.react-flow__node')
+    const card = node?.querySelector('.generation-canvas-v2-node') ?? node
+    const rect = card?.getBoundingClientRect()
+    if (!rect || !rect.width || !rect.height) return null
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+  }, handleSelector)
   const read = () => page.evaluate(async (selector) => {
     const spot = () => {
       const handle = document.querySelector(selector)
@@ -358,6 +370,8 @@ export async function pressConnectionStart(page, { handleSelector }) {
   }, handleSelector)
   let point = null
   await expect.poll(async () => {
+    const cardCenter = await hoverTargetIfNeeded()
+    if (cardCenter) await page.mouse.move(cardCenter.x, cardCenter.y)
     const still = await read()
     if (!still) return false
     // 图标会跟着鼠标走：先移过去，再量一次它停在哪，按的就是那里。

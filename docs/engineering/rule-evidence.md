@@ -40,7 +40,7 @@ pre-push 留痕 push-bypass.log（本机日志）
 
 ## COORD
 
-编排手册 §19 的运作记录。独立验收并到这里（2026-12-27 用户拍板：中间不层层审，最后协调看一遍）；它取代原交工前评审（其适配器不可用、处理大 diff 时崩）
+独立验收并到这里（2026-12-27 用户拍板：中间不层层审，最后协调看一遍）；它取代原交工前评审（其适配器不可用、处理大 diff 时崩）
 
 ## R11
 
@@ -80,7 +80,7 @@ CI scope job；复盘里「认不出的路径」两条
 
 ## R27
 
-docs/engineering/agent-orchestration-playbook.md（§19 运作、§20 省 token）；2026-10-04 导演编译器第五轮修补是派工层没数轮次、协调层读全文又派工的典型；`docs/lessons/read-official-cache-rules-before-designing-lines.md`（2026-10-31 等待脚本超过子线缓存寿命）
+2026-10-04 导演编译器第五轮修补是派工层没数轮次、协调层读全文又派工的典型；`docs/lessons/read-official-cache-rules-before-designing-lines.md`（2026-10-31 等待脚本超过子线缓存寿命）
 
 ## R33
 

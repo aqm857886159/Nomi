@@ -1,6 +1,6 @@
 # 对抗评审
 
-先读 `docs/engineering/codex/rules.md` 和编排手册 §22。动手前必须写出以下五行 Full-Stack Upstream Trace，每行给本次证据，未涉及的说明原因。
+先读 `docs/engineering/codex/rules.md`。动手前必须写出以下五行 Full-Stack Upstream Trace，每行给本次证据，未涉及的说明原因。
 
 1. Rules — `docs/engineering/rules.json` 中的规则、原决定和冻结的 DC ★9 判据。
 2. Hook/Skill — 实际触发入口、注入内容和技能执行路径。
