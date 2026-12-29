@@ -1,58 +1,26 @@
 # editing/inspector-02-clip
-<div class="overflow-clip rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft shadow-none flex flex-col">
-  <header testid="preview-inspector-object" class="flex h-12 flex-none items-center gap-2 pl-4 pr-2.5">
-    <h3 title="镜 1 雨夜街口" class="m-0 truncate text-body font-semibold text-nomi-ink"> "镜 1 雨夜街口"
-    <span class="flex-none text-body-sm tabular-nums text-nomi-ink-60"> "3.00 秒"
-    <button type="button" aria-label="回到对话" title="回到对话" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80">
-      <icon name="x" class="tabler-icon tabler-icon-x">
-  <div class="min-h-0 flex-1 overflow-y-auto pb-6 text-nomi-ink [mask-image:linear-gradient(#000_calc(100%-26px),transparent)]">
-    <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink h-[46px]">
-      <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "黑边"
-      <div role="radiogroup" aria-label="黑边" class="grid rounded-nomi bg-nomi-ink-05 flex-1 gap-0.5 p-0.5">
-        <button role="radio" type="button" aria-checked="true" class="px-2 py-1 rounded-nomi-sm border-0 cursor-pointer min-w-0 inline-flex items-center justify-center font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm flex-row gap-1.5 whitespace-nowrap text-body-sm">
-          "留着"
-        <button role="radio" type="button" class="px-2 py-1 rounded-nomi-sm border-0 cursor-pointer min-w-0 inline-flex items-center justify-center font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80 flex-row gap-1.5 whitespace-nowrap text-body-sm">
-          "去掉"
-    <div class="flex h-9 items-center pl-16 pr-4">
-      <button type="button" disabled class="inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed h-7 rounded-nomi bg-nomi-ink-10 px-3 text-body-sm"> "2 镜都这样"
-    <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-      <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "大小"
-      <div class="h-6 min-w-0 justify-center data-[disabled]:opacity-40 flex-1 m_dd36362e mantine-Slider-root">
-        <div class="h-6 m_a8645c2 mantine-Slider-trackContainer">
-          <div class="before:bg-nomi-ink-10 m_c9ade57f mantine-Slider-track">
-            <div role="slider" aria-label="大小" class="<id> border-0 data-[disabled]:flex bg-nomi-media-ink shadow-nomi-sm ring-1 ring-nomi-ink-20 m_c9a9a60a mantine-Slider-thumb">
-        <input type="hidden" value="1">
-      <input aria-label="大小" value="100%" class="w-[52px] shrink-0 rounded-field border-0 bg-transparent p-0 text-right text-body-sm tabular-nums text-nomi-ink outline-none enabled:hover:bg-nomi-ink-05 focus:bg-nomi-ink-05 disabled:opacity-40">
-    <section class="border-t border-nomi-line-soft py-1.5 [:not(section)+&]:mt-1.5">
-      <button type="button" aria-expanded="true" class="items-center justify-center rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-auto min-h-0 border-0 bg-transparent hover:text-nomi-ink flex w-full gap-0 px-4 py-[3px] text-left text-body-sm font-semibold text-nomi-ink">
-        <span class="min-w-0 flex-1 truncate"> "镜 1 雨夜街口 自己的声音"
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down flex-none text-nomi-ink-60 transition-transform">
-      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-        <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "音量"
-        <button type="button" aria-label="静音" title="静音" class="inline-grid place-items-center rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 -mx-1.5 size-7 text-nomi-ink-80">
-          <icon name="volume" class="tabler-icon tabler-icon-volume">
-        <div class="h-6 min-w-0 justify-center data-[disabled]:opacity-40 flex-1 m_dd36362e mantine-Slider-root">
-          <div class="h-6 m_a8645c2 mantine-Slider-trackContainer">
-            <div class="before:bg-nomi-ink-10 m_c9ade57f mantine-Slider-track">
-              <div role="slider" aria-label="音量" class="<id> border-0 data-[disabled]:flex bg-nomi-media-ink shadow-nomi-sm ring-1 ring-nomi-ink-20 m_c9a9a60a mantine-Slider-thumb">
-          <input type="hidden" value="50">
-        <input aria-label="音量" value="50%" class="w-[52px] shrink-0 rounded-field border-0 bg-transparent p-0 text-right text-body-sm tabular-nums text-nomi-ink outline-none enabled:hover:bg-nomi-ink-05 focus:bg-nomi-ink-05 disabled:opacity-40">
-      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-        <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "淡入"
-        <input aria-label="淡入" value="0 秒" class="h-7 w-0 min-w-0 flex-1 rounded-nomi border-0 px-2.5 text-body-sm tabular-nums outline-none focus:ring-1 focus:ring-nomi-ink-40 bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10">
-        <span class="shrink-0 text-nomi-ink-60"> "淡出"
-        <input aria-label="淡出" value="0 秒" class="h-7 w-0 min-w-0 flex-1 rounded-nomi border-0 px-2.5 text-body-sm tabular-nums outline-none focus:ring-1 focus:ring-nomi-ink-40 bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10">
-    <section class="border-t border-nomi-line-soft py-1.5 [:not(section)+&]:mt-1.5">
-      <button type="button" aria-expanded="true" class="items-center justify-center rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-auto min-h-0 border-0 bg-transparent hover:text-nomi-ink flex w-full gap-0 px-4 py-[3px] text-left text-body-sm font-semibold text-nomi-ink">
-        <span class="min-w-0 flex-1 truncate"> "转场"
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down flex-none text-nomi-ink-60 transition-transform">
-      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-        <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "入场"
-        <button type="button" aria-label="入场 · 端点片段不存在" title="端点片段不存在" disabled class="inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed h-7 min-w-0 rounded-nomi bg-nomi-ink-05 px-2.5 text-body-sm">
-          <icon name="transition-left" class="tabler-icon tabler-icon-transition-left">
-          <span class="truncate"> "加转场"
-      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-        <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "出场"
-        <button type="button" aria-label="出场 · 改这个转场" title="改这个转场" class="inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed h-7 min-w-0 rounded-nomi bg-nomi-ink-05 px-2.5 text-body-sm">
-          <icon name="transition-right" class="tabler-icon tabler-icon-transition-right">
-          <span class="truncate"> "叠化 0:00.40"
+字：镜 1 雨夜街口
+字：3.00 秒
+按钮 「回到对话」 图标：x
+字：黑边
+分组「黑边」
+  单选 「留着」 选中
+  单选 「去掉」
+按钮 「2 镜都这样」 不能点
+字：大小
+滑块 「大小」 值：1
+输入框 「大小」 值：100%
+按钮 「镜 1 雨夜街口 自己的声音」 图标：chevron-down 展开
+字：音量
+按钮 「静音」 图标：volume
+滑块 「音量」 值：50
+输入框 「音量」 值：50%
+字：淡入
+输入框 「淡入」 值：0 秒
+字：淡出
+输入框 「淡出」 值：0 秒
+按钮 「转场」 图标：chevron-down 展开
+字：入场
+按钮 「加转场」 语义名：入场 · 端点片段不存在 提示：端点片段不存在 图标：transition-left 不能点
+字：出场
+按钮 「叠化 0:00.40」 语义名：出场 · 改这个转场 提示：改这个转场 图标：transition-right

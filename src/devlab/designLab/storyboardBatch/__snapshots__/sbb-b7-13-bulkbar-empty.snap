@@ -1,6 +1,2 @@
 # storyboard-batch/sbb-b7-13-bulkbar-empty
-<div class="rounded-nomi border border-nomi-line bg-nomi-paper">
-  <button type="button" aria-label="整片画幅" title="16:9" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-6">
-    <span class="shrink-0 text-micro leading-none text-nomi-ink-40"> "整片画幅"
-    <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "16:9"
-    <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+按钮 「整片画幅 16:9」 语义名：整片画幅 提示：16:9 图标：chevron-down

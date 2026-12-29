@@ -1,18 +1,4 @@
 # agent-panel-v4/v4-intervention-spend
-<div class="flex flex-col gap-2.5 rounded-nomi border border-nomi-line-soft bg-nomi-paper p-2.5">
-  <aside class="relative overflow-hidden rounded-nomi border bg-nomi-paper [&>div:empty+footer]:border-t-0 border-nomi-ink-40">
-    <div class="peer flex flex-col gap-1.5 px-2.5 py-2 text-caption text-nomi-ink empty:hidden">
-      <div class="flex min-w-0 flex-col gap-1.5">
-        <p class="m-0 flex min-w-0 gap-2.5 text-caption text-nomi-ink-80">
-          <span title="Seedance 2（Nomi 选的）· 16:9 · 480p · 4s" class="min-w-0 flex-1 truncate"> "Seedance 2（Nomi 选的）· 16:9 · 480p · 4s"
-    <footer class="flex flex-col gap-1.5 px-2.5 py-2 text-caption pt-0 peer-empty:pt-2">
-      <div class="flex min-w-0 items-center gap-1.5 flex-wrap text-caption">
-        <span class="flex max-w-full grow items-center justify-end gap-1.5">
-          <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "取消"
-          <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink h-auto min-h-8 min-w-20 font-semibold tabular-nums">
-            <span board="card.generate" class="whitespace-normal text-center">
-              <span class="whitespace-nowrap"> "生成"
-              <span class="whitespace-nowrap">
-                "·"
-                "约 0.7 积分"
-            <span class="text-micro font-normal opacity-70"> "⏎"
+字：Seedance 2（Nomi 选的）· 16:9 · 480p · 4s
+按钮 「取消」
+按钮 「生成 · 约 0.7 积分 ⏎」

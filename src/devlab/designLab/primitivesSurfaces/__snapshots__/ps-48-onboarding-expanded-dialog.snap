@@ -1,51 +1,18 @@
 # primitives-surfaces/ps-48-onboarding-expanded-dialog
-<portals>
-  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-        <header class="m_b5489c3c shrink-0 *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-          <h2 class="m_615af6c9 min-w-0 mantine-Modal-title"> "添加一个 AI 模型"
-          <button type="button" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-            <icon name="svg(0 0 15 15)">
-        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
-          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))]">
-            <div class="m_6d731127 mantine-Stack-root">
-              <div class="m_6d731127 mantine-Stack-root">
-                <div class="m_6d731127 mantine-Stack-root">
-                  <p class="<id> m_b6d8b162 mantine-Text-root"> "连接名称"
-                  <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-TextInput-root">
-                    <div class="m_6c018570 mantine-Input-wrapper mantine-TextInput-wrapper">
-                      <input placeholder="如：TOAPI 中转" class="m_8fb7ebe7 mantine-Input-input mantine-TextInput-input">
-                  <p class="<id> m_b6d8b162 mantine-Text-root"> "给这个上游起个名，方便区分不同 API（断供时一眼知道哪家）"
-                <div class="m_6d731127 mantine-Stack-root">
-                  <p class="<id> m_b6d8b162 mantine-Text-root"> "接入地址"
-                  <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-TextInput-root">
-                    <div class="m_6c018570 mantine-Input-wrapper mantine-TextInput-wrapper">
-                      <input placeholder="https://api.openai.com/v1" class="m_8fb7ebe7 mantine-Input-input mantine-TextInput-input">
-                  <p class="<id> m_b6d8b162 mantine-Text-root"> "中转后台那个地址，带不带 /v1 都行"
-                <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
-                  <label class="m_5f6e695e mantine-Switch-body">
-                    <input role="switch" type="checkbox" value="on" class="m_926b4011 mantine-Switch-input">
-                    <div class="m_d3ea56bb mantine-Switch-labelWrapper">
-                      <span class="m_8ee546b8 mantine-Switch-label"> "无需 API Key"
-                      <p class="m_328f68c0 mantine-Switch-description m_fe47ce59 mantine-InputWrapper-description"> "适用于局域网或已经在网关层完成鉴权的服务"
-                <div class="m_6d731127 mantine-Stack-root">
-                  <p class="<id> m_b6d8b162 mantine-Text-root"> "你的 API Key"
-                  <div class="m_f61ca620 mantine-PasswordInput-root m_46b77525 mantine-InputWrapper-root mantine-PasswordInput-root">
-                    <div class="m_6c018570 mantine-Input-wrapper mantine-PasswordInput-wrapper">
-                      <div class="m_ccf8da4c m_8fb7ebe7 mantine-Input-input mantine-PasswordInput-input">
-                        <input type="password" placeholder="sk-..." class="m_f2d85dd2 mantine-PasswordInput-innerInput">
-                      <div class="m_82577fc2 mantine-Input-section mantine-PasswordInput-section">
-                        <button type="button" class="<id> <id> m_b1072d44 mantine-PasswordInput-visibilityToggle m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-                          <span class="m_8d3afb97 mantine-ActionIcon-icon">
-                            <icon name="svg(0 0 15 15)">
-                  <p class="<id> m_b6d8b162 mantine-Text-root"> "只存在你的电脑上，加密保存"
-                <div class="m_6d731127 mantine-Stack-root">
-                  <button type="button" class="<id> m_849cf0da m_b6d8b162 mantine-Text-root mantine-Anchor-root">
-                    <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right">
-                    "高级设置（接口协议 / 自定义请求头）"
-                <div class="flex justify-end">
-                  <button type="button" disabled class="<id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                    <span class="m_80f1301b mantine-Button-inner">
-                      <span class="m_811560b9 mantine-Button-label"> "保存连接"
-                  <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+弹窗「添加一个 AI 模型」
+  字：添加一个 AI 模型
+  按钮 图标：svg(0 0 15 15)
+  字：连接名称
+  输入框 占位：如：TOAPI 中转
+  字：给这个上游起个名，方便区分不同 API（断供时一眼知道哪家）
+  字：接入地址
+  输入框 占位：https://api.openai.com/v1
+  字：中转后台那个地址，带不带 /v1 都行
+  开关
+  字：无需 API Key 适用于局域网或已经在网关层完成鉴权的服务
+  字：你的 API Key
+  输入框 占位：sk-...
+  按钮 图标：svg(0 0 15 15)
+  字：只存在你的电脑上，加密保存
+  按钮 「高级设置（接口协议 / 自定义请求头）」 图标：chevron-right
+  按钮 「保存连接」 不能点

@@ -1,32 +1,9 @@
 # process-feedback/pf-fx-final-reveal
-<div class="grid gap-6 p-6 pt-24">
-  <div class="relative">
-    <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-      <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-        <div class="flex min-w-0 flex-1 items-center">
-          <span title="镜 1" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "镜 1"
-  <div class="w-full rounded-nomi border border-nomi-line bg-nomi-paper">
-    <div class="flex min-h-[52px] flex-col justify-center px-3 py-2 transition-[background] duration-nomi-fast ease-nomi-fast">
-      <div class="flex items-center gap-2.5">
-        <div class="flex h-8 w-11 shrink-0 items-center justify-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05 text-nomi-ink-40">
-          <img class="h-full w-full object-cover">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2">
-            <span class="min-w-0 flex-1 truncate text-body-sm text-nomi-ink-80"> "镜 1"
-            <span class="shrink-0 text-micro tabular-nums text-nomi-ink-40"> "刚刚"
-          <div class="mt-0.5 flex items-center gap-2 text-micro tabular-nums text-nomi-ink-60">
-            <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
-              <span class="truncate"> "已完成"
-            <span class="max-w-[120px] shrink-0 truncate text-nomi-ink-40"> "fixture-model"
-  <div class="relative h-16">
-    <div role="group" testid="timeline-clip" aria-label="镜 1" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-video-wave-bg">
-        <div class="absolute inset-x-0 overflow-hidden bg-nomi-ink-10">
-          <div class="absolute inset-0 bg-repeat-x">
-            <img class="block h-full w-auto max-w-none">
-        <div class="absolute inset-x-0 top-0 flex items-center whitespace-nowrap text-micro font-semibold leading-4 text-nomi-ink bg-workbench-video-head">
-          <span class="sticky flex flex-none items-center gap-1.5">
-            <span class="truncate"> "镜 1"
-          <span class="sticky flex-none font-medium tabular-nums text-nomi-ink-80"> "0:05.00"
-        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
+字：镜 1
+图片（有）
+字：镜 1 刚刚 已完成 fixture-model
+分组「镜 1」
+  图片（有）
+  字：镜 1 0:05.00
+  按钮 「调整片段起点」
+  按钮 「调整片段终点」

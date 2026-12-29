@@ -1,26 +1,9 @@
 # agent-panel-v4/b2c-model-three-kinds
-<aside board="agent.model-menu.grid" class="w-[328px] max-w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-md">
-  <div class="px-2.5 pb-1.5 pt-2.5">
-    <div role="tablist" aria-label="模型分类" class="flex items-center gap-0.5 rounded-nomi-sm bg-nomi-ink-05 p-0.5">
-      <button role="tab" type="button" aria-selected="true" class="flex items-center gap-1.5 h-7 min-w-0 flex-1 cursor-pointer justify-center rounded-nomi-sm border-0 px-2 text-caption whitespace-nowrap transition-colors bg-nomi-paper font-medium text-nomi-ink shadow-nomi-sm ring-1 ring-nomi-line/60">
-        <span class="truncate"> "对话"
-      <button role="tab" type="button" class="flex items-center gap-1.5 h-7 min-w-0 flex-1 cursor-pointer justify-center rounded-nomi-sm border-0 px-2 text-caption whitespace-nowrap transition-colors bg-transparent text-nomi-ink-60 hover:text-nomi-ink">
-        <span class="truncate"> "图片默认"
-      <button role="tab" type="button" class="flex items-center gap-1.5 h-7 min-w-0 flex-1 cursor-pointer justify-center rounded-nomi-sm border-0 px-2 text-caption whitespace-nowrap transition-colors bg-transparent text-nomi-ink-60 hover:text-nomi-ink">
-        <span class="truncate"> "视频默认"
-  <div role="listbox" aria-label="对话" class="max-h-[260px] overflow-y-auto overscroll-contain px-1.5 pb-1.5">
-    <div class="flex flex-col gap-0.5">
-      <button role="option" type="button" aria-selected="true" class="min-w-0 flex w-full cursor-pointer items-center gap-2 rounded-nomi-sm border-0 px-2 py-1.5 text-left transition-colors bg-nomi-accent-soft">
-        <span class="relative inline-grid place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm shrink-0 !size-6">
-          <img class="object-contain dark:invert absolute inset-0 size-full p-[2.5px]">
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-caption font-medium leading-tight text-nomi-ink"> "DeepSeek V4 Pro"
-          <span class="mt-0.5 block truncate text-micro leading-tight text-nomi-ink-60"> "Catalog"
-        <span class="flex shrink-0 items-center gap-1.5">
-          <icon name="check" class="tabler-icon tabler-icon-check shrink-0 text-nomi-accent">
-  <div class="flex items-center gap-3 border-t border-nomi-line-soft px-2.5 py-2 text-caption">
-    <button type="button" class="flex items-center gap-1.5 min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-nomi-ink-80 hover:text-nomi-ink">
-      <icon name="plus" class="tabler-icon tabler-icon-plus shrink-0">
-      <span class="truncate"> "连接模型"
-      <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right shrink-0 text-nomi-ink-40">
-    <button type="button" title="用 AI 帮我接入" class="flex min-w-0 items-center gap-1.5 shrink-0 cursor-pointer border-0 bg-transparent p-0 text-nomi-ink-60 hover:text-nomi-ink"> "去设置"
+列表「模型分类」
+  页签 「对话」 选中
+  页签 「图片默认」
+  页签 「视频默认」
+菜单「对话」
+  菜单项 「DeepSeek V4 Pro Catalog」 图标：check 选中
+按钮 「连接模型」 图标：plus,chevron-right
+按钮 「去设置」 提示：用 AI 帮我接入

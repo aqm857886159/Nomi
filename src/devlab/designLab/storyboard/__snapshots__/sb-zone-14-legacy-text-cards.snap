@@ -1,50 +1,17 @@
 # storyboard/sb-zone-14-legacy-text-cards
-<div class="rounded-nomi border border-nomi-line bg-nomi-paper">
-  <div class="p-3">
-    <section>
-      <div class="mb-2 flex items-baseline gap-2">
-        <span class="text-body-sm font-medium text-nomi-ink-80"> "跨镜头要一致的"
-        <button type="button" aria-expanded="true" class="ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-nomi-line px-2 text-micro text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent">
-          <icon name="chevron-up" class="tabler-icon tabler-icon-chevron-up">
-          "全部收起"
-      <div class="overflow-hidden rounded-nomi border border-nomi-line">
-        <div class="relative grid items-stretch gap-3 bg-nomi-paper p-3 border-t border-nomi-line-soft first:border-t-0">
-          <div class="relative self-start justify-self-center text-nomi-ink-20 row-span-2">
-            <div class="flex flex-col items-center gap-1">
-              <icon name="palette" class="tabler-icon tabler-icon-palette text-nomi-ink-40">
-              <button type="button" aria-label="参考卡操作" class="relative grid size-4 place-items-center rounded-nomi-sm text-nomi-ink-40 after:absolute after:-inset-1.5 after:content-[''] hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-                <icon name="dots" class="tabler-icon tabler-icon-dots">
-          <div class="min-w-0 self-start">
-            <div class="flex items-start gap-2">
-              <div class="flex flex-col">
-                <span class="inline-flex h-6 items-center rounded-pill bg-nomi-ink-10 px-2 text-micro text-nomi-ink-60"> "不会发送"
-          <div class="flex min-w-0 flex-col gap-1.5 self-start">
-            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-              <div class="flex items-center gap-1.5">
-                <input aria-label="参考卡名字" placeholder="起个名字" value="全片风格" class="h-7 min-w-0 flex-1 rounded-nomi-sm border bg-nomi-paper px-2 text-body-sm font-medium text-nomi-ink outline-none focus:border-nomi-ink-40 border-nomi-line">
-                <button type="button" class="shrink-0 text-micro text-nomi-ink-40 hover:text-nomi-accent hover:underline"> "被 5 镜引用"
-              <div class="flex flex-1 flex-col rounded-nomi-sm border border-nomi-line bg-nomi-paper">
-                <textarea aria-label="参考卡描述" placeholder="这张卡的字不会发给模型。要用的写进镜头提示词" value="冷调，只有霓虹与车灯是暖的；不要手持抖动，不要慢镜。" class="workbench-autogrow resize-none overflow-y-auto font-inherit focus:shadow-none w-full border-0 bg-transparent px-2.5 py-2 text-body-sm leading-normal text-nomi-ink-80 outline-none"> "冷调，只有霓虹与车灯是暖的；不要手持抖动，不要慢镜。"
-        <div class="relative grid items-stretch gap-3 bg-nomi-paper p-3 border-t border-nomi-line-soft first:border-t-0">
-          <div class="relative self-start justify-self-center text-nomi-ink-20 row-span-2">
-            <div class="flex flex-col items-center gap-1">
-              <icon name="user" class="tabler-icon tabler-icon-user text-nomi-ink-40">
-              <button type="button" aria-label="参考卡操作" class="relative grid size-4 place-items-center rounded-nomi-sm text-nomi-ink-40 after:absolute after:-inset-1.5 after:content-[''] hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-                <icon name="dots" class="tabler-icon tabler-icon-dots">
-          <div class="min-w-0 self-start">
-            <div class="flex items-start gap-2">
-              <div class="flex flex-col">
-                <span class="inline-flex h-6 items-center rounded-pill bg-nomi-ink-10 px-2 text-micro text-nomi-ink-60"> "不会发送"
-          <div class="flex min-w-0 flex-col gap-1.5 self-start">
-            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-              <div class="flex items-center gap-1.5">
-                <input aria-label="参考卡名字" placeholder="起个名字" value="林薇的口头禅" class="h-7 min-w-0 flex-1 rounded-nomi-sm border bg-nomi-paper px-2 text-body-sm font-medium text-nomi-ink outline-none focus:border-nomi-ink-40 border-nomi-line">
-              <div class="flex flex-1 flex-col rounded-nomi-sm border border-nomi-line bg-nomi-paper">
-                <textarea aria-label="参考卡描述" placeholder="这张卡的字不会发给模型。要用的写进镜头提示词" class="workbench-autogrow resize-none overflow-y-auto font-inherit focus:shadow-none w-full border-0 bg-transparent px-2.5 py-2 text-body-sm leading-normal text-nomi-ink-80 outline-none">
-      <div class="mt-2">
-        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed">
-          <icon name="plus" class="tabler-icon tabler-icon-plus">
-          "添加参考"
-<portals>
-  <button type="button" aria-label="参考卡操作" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="参考卡操作" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+字：跨镜头要一致的
+按钮 「全部收起」 图标：chevron-up 展开
+图标：palette
+按钮 「参考卡操作」 图标：dots
+字：不会发送
+输入框 「参考卡名字」 占位：起个名字 值：全片风格
+按钮 「被 5 镜引用」
+输入框 「参考卡描述」 占位：这张卡的字不会发给模型。要用的写进镜头提示词 值：冷调，只有霓虹与车灯是暖的；不要手持抖动，不要慢镜。
+图标：user
+按钮 「参考卡操作」 图标：dots
+字：不会发送
+输入框 「参考卡名字」 占位：起个名字 值：林薇的口头禅
+输入框 「参考卡描述」 占位：这张卡的字不会发给模型。要用的写进镜头提示词
+按钮 「添加参考」 图标：plus
+按钮 「参考卡操作」
+按钮 「参考卡操作」

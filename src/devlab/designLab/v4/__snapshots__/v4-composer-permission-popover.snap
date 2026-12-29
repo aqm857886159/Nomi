@@ -1,16 +1,4 @@
 # agent-panel-v4/v4-composer-permission-popover
-<div class="flex flex-col gap-2.5 rounded-nomi border border-nomi-line-soft bg-nomi-paper p-2.5">
-  <aside board="permission.menu" class="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-0.5 shadow-nomi-md [container-type:inline-size]">
-    <div role="radiogroup" aria-label="Agent 权限" class="flex flex-col">
-      <button role="radio" type="button" aria-checked="true" data-active="true" data-state="closed" class="flex min-w-0 items-center h-7 w-full cursor-pointer gap-2 whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2 text-left text-caption text-nomi-ink hover:bg-nomi-ink-05 [@container_(max-width:329px)]:gap-1.5 [@container_(max-width:329px)]:px-1.5">
-        <span class="inline-flex shrink-0 [@container_(max-width:329px)]:hidden">
-          <icon name="hand-stop" class="tabler-icon tabler-icon-hand-stop shrink-0">
-        <icon name="check" class="tabler-icon tabler-icon-check hidden shrink-0 [@container_(max-width:329px)]:block">
-        <span class="font-semibold"> "请求批准"
-        <span class="min-w-0 flex-1 truncate tabular-nums text-nomi-ink-60"> "先给你看要出什么、花多少"
-        <icon name="check" class="tabler-icon tabler-icon-check shrink-0 [@container_(max-width:329px)]:hidden">
-      <button role="radio" type="button" data-state="closed" class="flex min-w-0 items-center h-7 w-full cursor-pointer gap-2 whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2 text-left text-caption text-nomi-ink hover:bg-nomi-ink-05 [@container_(max-width:329px)]:gap-1.5 [@container_(max-width:329px)]:px-1.5">
-        <span class="inline-flex shrink-0">
-          <icon name="bolt" class="tabler-icon tabler-icon-bolt shrink-0">
-        <span class="font-medium"> "直接生成"
-        <span class="min-w-0 flex-1 truncate tabular-nums text-nomi-ink-60"> "不再问，直接出，照常扣费"
+分组「Agent 权限」
+  单选 「请求批准 先给你看要出什么、花多少」 图标：hand-stop,check,check 选中
+  单选 「直接生成 不再问，直接出，照常扣费」 图标：bolt

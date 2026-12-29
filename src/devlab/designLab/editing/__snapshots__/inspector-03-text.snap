@@ -1,68 +1,28 @@
 # editing/inspector-03-text
-<div class="overflow-clip rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft shadow-none flex flex-col">
-  <header testid="preview-inspector-object" class="flex h-12 flex-none items-center gap-2 pl-4 pr-2.5">
-    <h3 title="那天雨下得很实" class="m-0 truncate text-body font-semibold text-nomi-ink"> "字幕"
-    <span class="flex-none text-body-sm tabular-nums text-nomi-ink-60"> "2.00 秒"
-    <button type="button" aria-label="回到对话" title="回到对话" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80">
-      <icon name="x" class="tabler-icon tabler-icon-x">
-  <div class="min-h-0 flex-1 overflow-y-auto pb-6 text-nomi-ink [mask-image:linear-gradient(#000_calc(100%-26px),transparent)]">
-    <div class="group/words relative mx-4 mb-3 mt-1">
-      <textarea aria-label="这句写的什么" placeholder="加一句" value="那天雨下得很实" class="block h-[84px] w-full resize-none rounded-panel border-0 px-3.5 py-3 pb-8 text-title leading-6 shadow-[inset_0_0_0_1px_var(--nomi-ink-20)] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--nomi-ink-40)] bg-nomi-paper text-nomi-ink"> "那天雨下得很实"
-      <button type="button" class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed invisible absolute bottom-2 right-2 h-7 rounded-nomi-sm bg-nomi-ink-10 px-2.5 text-body-sm font-semibold group-focus-within/words:visible"> "改好了"
-    <div role="group" aria-label="字体" class="grid grid-cols-5 gap-1.5 px-4 pb-2">
-      <button type="button" aria-pressed="true" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 hover:text-nomi-ink h-[60px] min-w-0 flex-col gap-0 rounded-nomi font-normal text-nomi-ink bg-nomi-paper shadow-[inset_0_0_0_2px_var(--nomi-ink)]">
-        <span class="text-h2 font-medium leading-[26px]"> "值"
-        <span class="max-w-full truncate text-caption leading-4"> "黑体"
-      <button type="button" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 hover:text-nomi-ink h-[60px] min-w-0 flex-col gap-0 rounded-nomi font-normal text-nomi-ink bg-nomi-ink-05 hover:bg-nomi-ink-10">
-        <span class="text-h2 font-medium leading-[26px]"> "值"
-        <span class="max-w-full truncate text-caption leading-4 text-nomi-ink-60"> "宋体"
-      <button type="button" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 hover:text-nomi-ink h-[60px] min-w-0 flex-col gap-0 rounded-nomi font-normal text-nomi-ink bg-nomi-ink-05 hover:bg-nomi-ink-10">
-        <span class="text-h2 font-medium leading-[26px]"> "值"
-        <span class="max-w-full truncate text-caption leading-4 text-nomi-ink-60"> "楷体"
-      <button type="button" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 hover:text-nomi-ink h-[60px] min-w-0 flex-col gap-0 rounded-nomi font-normal text-nomi-ink bg-nomi-ink-05 hover:bg-nomi-ink-10">
-        <span class="text-h2 font-medium leading-[26px]"> "值"
-        <span class="max-w-full truncate text-caption leading-4 text-nomi-ink-60"> "圆体"
-      <button type="button" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 hover:text-nomi-ink h-[60px] min-w-0 flex-col gap-0 rounded-nomi font-normal text-nomi-ink bg-nomi-ink-05 hover:bg-nomi-ink-10">
-        <span class="text-h2 font-medium leading-[26px]"> "Aa"
-        <span class="max-w-full truncate text-caption leading-4 text-nomi-ink-60"> "Georgia"
-    <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-      <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "大小"
-      <div class="h-6 min-w-0 justify-center data-[disabled]:opacity-40 flex-1 m_dd36362e mantine-Slider-root">
-        <div class="h-6 m_a8645c2 mantine-Slider-trackContainer">
-          <div class="before:bg-nomi-ink-10 m_c9ade57f mantine-Slider-track">
-            <div role="slider" aria-label="大小" class="<id> border-0 data-[disabled]:flex bg-nomi-media-ink shadow-nomi-sm ring-1 ring-nomi-ink-20 m_c9a9a60a mantine-Slider-thumb">
-        <input type="hidden" value="1">
-      <input aria-label="大小" value="100%" class="w-[52px] shrink-0 rounded-field border-0 bg-transparent p-0 text-right text-body-sm tabular-nums text-nomi-ink outline-none enabled:hover:bg-nomi-ink-05 focus:bg-nomi-ink-05 disabled:opacity-40">
-    <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-      <span class="min-w-9 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14 flex-1"> "所有字幕一起改"
-      <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
-        <label class="m_5f6e695e mantine-Switch-body">
-          <input role="switch" type="checkbox" aria-label="所有字幕一起改" value="on" class="m_926b4011 mantine-Switch-input">
-    <section class="border-t border-nomi-line-soft py-1.5 [:not(section)+&]:mt-1.5">
-      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-        <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "出现"
-        <span class="tabular-nums"> "0:01.00"
-      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-        <span class="min-w-9 shrink-0 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14"> "停留"
-        <span class="tabular-nums"> "2.00 秒"
-    <section class="border-t border-nomi-line-soft py-1.5 [:not(section)+&]:mt-1.5">
-      <button type="button" aria-expanded="true" class="items-center justify-center rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-auto min-h-0 border-0 bg-transparent hover:text-nomi-ink flex w-full gap-0 px-4 py-[3px] text-left text-body-sm font-semibold text-nomi-ink">
-        <span class="min-w-0 flex-1 truncate"> "样子"
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down flex-none text-nomi-ink-60 transition-transform">
-      <div class="grid grid-cols-5 gap-1.5 px-4 py-1.5">
-        <button type="button" aria-label="字幕 01" class="gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 text-nomi-ink-60 hover:text-nomi-ink flex h-10 items-center justify-center rounded-nomi bg-nomi-ink-10 hover:bg-nomi-ink-20 aria-pressed:bg-nomi-ink-40">
-          <canvas class="w-full max-w-10">
-        <button type="button" aria-label="字幕 02" class="gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 text-nomi-ink-60 hover:text-nomi-ink flex h-10 items-center justify-center rounded-nomi bg-nomi-ink-10 hover:bg-nomi-ink-20 aria-pressed:bg-nomi-ink-40">
-          <canvas class="w-full max-w-10">
-        <button type="button" aria-label="字幕 03" class="gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 text-nomi-ink-60 hover:text-nomi-ink flex h-10 items-center justify-center rounded-nomi bg-nomi-ink-10 hover:bg-nomi-ink-20 aria-pressed:bg-nomi-ink-40">
-          <canvas class="w-full max-w-10">
-        <button type="button" aria-label="字幕 04" class="gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 text-nomi-ink-60 hover:text-nomi-ink flex h-10 items-center justify-center rounded-nomi bg-nomi-ink-10 hover:bg-nomi-ink-20 aria-pressed:bg-nomi-ink-40">
-          <canvas class="w-full max-w-10">
-        <button type="button" aria-label="字幕 05" aria-pressed="true" class="gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm min-h-0 border-0 px-0 text-nomi-ink-60 hover:text-nomi-ink flex h-10 items-center justify-center rounded-nomi bg-nomi-ink-10 hover:bg-nomi-ink-20 aria-pressed:bg-nomi-ink-40">
-          <canvas class="w-full max-w-10">
-      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-        <span class="min-w-9 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14 flex-1"> "颜色"
-        <input type="color" aria-label="颜色" value="#1d1d1f" class="h-6 w-12 cursor-pointer appearance-none border-0 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-nomi-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-nomi-ink-20">
-      <div class="flex min-h-[34px] items-center gap-3 px-4 text-body-sm text-nomi-ink">
-        <span class="min-w-9 whitespace-nowrap text-nomi-ink-60 [&:lang(en)]:min-w-14 flex-1"> "上下位置"
-        <input aria-label="上下位置" value="86%" class="w-[52px] shrink-0 rounded-field border-0 bg-transparent p-0 text-right text-body-sm tabular-nums text-nomi-ink outline-none enabled:hover:bg-nomi-ink-05 focus:bg-nomi-ink-05 disabled:opacity-40">
+字：字幕
+字：2.00 秒
+按钮 「回到对话」 图标：x
+输入框 「这句写的什么」 占位：加一句 值：那天雨下得很实
+按钮 「改好了」
+分组「字体」
+  按钮 「值 黑体」 选中
+  按钮 「值 宋体」
+  按钮 「值 楷体」
+  按钮 「值 圆体」
+  按钮 「Aa Georgia」
+字：大小
+滑块 「大小」 值：1
+输入框 「大小」 值：100%
+字：所有字幕一起改
+开关 「所有字幕一起改」
+字：出现 0:01.00 停留 2.00 秒
+按钮 「样子」 图标：chevron-down 展开
+按钮 「字幕 01」
+按钮 「字幕 02」
+按钮 「字幕 03」
+按钮 「字幕 04」
+按钮 「字幕 05」 选中
+字：颜色
+输入框 「颜色」 值：#1d1d1f
+字：上下位置
+输入框 「上下位置」 值：86%

@@ -1,39 +1,10 @@
 # primitives-actions/pa-05-design-button-variants
-<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "页脚那对：light（返回）+ filled（确认）· 最常见的真实形态"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "返回"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "确认接入"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "subtle / default（次级动作）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "跳过"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "高级设置"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "图标两写法：leftSection（28 处）与 icon 作 children（约等量）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_a74036a mantine-Button-section">
-            <icon name="download" class="tabler-icon tabler-icon-download">
-          <span class="m_811560b9 mantine-Button-label"> "导出"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label">
-            <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-            "重试"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+字：页脚那对：light（返回）+ filled（确认）· 最常见的真实形态
+按钮 「返回」
+按钮 「确认接入」
+字：subtle / default（次级动作）
+按钮 「跳过」
+按钮 「高级设置」
+字：图标两写法：leftSection（28 处）与 icon 作 children（约等量）
+按钮 「导出」 图标：download
+按钮 「重试」 图标：refresh

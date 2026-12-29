@@ -1,35 +1,9 @@
 # primitives-forms/pf-07-nomi-select-triggers
-<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "size=xs（24px · 22/48 是它，分镜条/紧凑工具条的默认）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" aria-label="模型" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-6">
-        <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "选择模型"
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-      <button type="button" aria-label="模型" title="Nano Banana Pro" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-6">
-        <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
-          <span class="font-semibold text-micro"> "N"
-        <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "Nano Banana Pro"
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "leadingLabel + size=xs（参数控件：小灰标签在值左边）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" aria-label="画幅" title="16:9" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-6">
-        <span class="shrink-0 text-micro leading-none text-nomi-ink-40"> "画幅"
-        <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "16:9"
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "size=sm（28px，默认）· triggerBadge tone=accent · disabled"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" aria-label="调用范围" title="Kling 2.5 Turbo" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 max-w-full">
-        <span class="shrink-0 text-micro leading-none text-nomi-ink-40"> "调用范围"
-        <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
-          <span class="font-semibold text-micro"> "K"
-        <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "Kling 2.5 Turbo"
-        <span class="shrink-0 text-micro leading-none px-1.5 py-[1px] rounded-pill bg-nomi-accent-soft text-nomi-accent"> "已配置"
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-      <button type="button" aria-label="模型" title="Seedream 4.5" disabled class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7">
-        <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
-          <span class="font-semibold text-micro"> "S"
-        <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "Seedream 4.5"
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+字：size=xs（24px · 22/48 是它，分镜条/紧凑工具条的默认）
+按钮 「选择模型」 语义名：模型 图标：chevron-down
+按钮 「N Nano Banana Pro」 语义名：模型 提示：Nano Banana Pro 图标：chevron-down
+字：leadingLabel + size=xs（参数控件：小灰标签在值左边）
+按钮 「画幅 16:9」 语义名：画幅 提示：16:9 图标：chevron-down
+字：size=sm（28px，默认）· triggerBadge tone=accent · disabled
+按钮 「调用范围 K Kling 2.5 Turbo 已配置」 语义名：调用范围 提示：Kling 2.5 Turbo 图标：chevron-down
+按钮 「S Seedream 4.5」 语义名：模型 提示：Seedream 4.5 图标：chevron-down 不能点

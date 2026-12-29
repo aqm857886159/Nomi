@@ -1,122 +1,54 @@
 # generation-list/list-detail-done
-<div class="relative overflow-hidden bg-nomi-bg">
-  <div class="absolute inset-0">
-    <div aria-label="生成节点列表" class="flex h-full min-h-0 bg-nomi-paper">
-      <section aria-label="镜 01" class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header class="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-nomi-line-soft px-4">
-          <button type="button" aria-label="返回列表" title="返回列表" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-            <icon name="arrow-left" class="tabler-icon tabler-icon-arrow-left">
-          <h2 class="m-0 min-w-0 truncate text-title font-semibold tabular-nums text-nomi-ink"> "镜 01"
-          <div class="m_347db0ec mantine-Badge-root">
-            <span class="m_5add502a mantine-Badge-label"> "已生成"
-          <span class="min-w-0 truncate text-caption tabular-nums text-nomi-ink-40"> "5s · Seedance 2"
-          <div board="detail.header-actions" class="inline-flex shrink-0 items-center gap-2.5">
-            <button type="button" aria-label="点击预览，点「加入」接到片尾，或拖到轨道" title="点击预览，点「加入」接到片尾，或拖到轨道" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-              <icon name="timeline" class="tabler-icon tabler-icon-timeline">
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed">
-              <icon name="eye" class="tabler-icon tabler-icon-eye">
-              "去画布"
-            <button type="button" board="detail.more" aria-label="更多操作" title="更多操作" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 data-[state=open]:bg-nomi-ink-05">
-              <icon name="dots" class="tabler-icon tabler-icon-dots">
-        <div class="min-h-0 flex-1 overflow-y-auto">
-          <div class="mx-auto flex w-full max-w-[648px] flex-col items-center px-6 pb-36 pt-4">
-            <div class="flex w-full max-w-[600px] flex-col items-center">
-              <div board="detail.stage-surface" class="flex w-full flex-col items-center">
-                <div class="relative mx-auto w-full overflow-hidden rounded-panel ring-1 ring-nomi-line-soft">
-                  <div class="relative h-full w-full min-h-0">
-                    <div class="nodrag nowheel absolute inset-x-0 bottom-0 flex items-center gap-1 bg-nomi-media-veil/80 px-2 py-1 text-nomi-media-ink">
-                      <button type="button" aria-label="播放预览" title="播放预览" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 shrink-0 text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20">
-                        <icon name="player-play" class="tabler-icon tabler-icon-player-play">
-                      <input type="range" aria-label="定位画面" value="0" disabled class="h-5 min-w-0 flex-1 cursor-pointer accent-nomi-media-ink">
-                      <span class="pointer-events-none font-mono text-micro tabular-nums"> "0:00.0"
-                      <button type="button" aria-label="取消静音" title="取消静音" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 shrink-0 text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20">
-                        <icon name="volume-off" class="tabler-icon tabler-icon-volume-off">
-                      <button type="button" aria-label="当前帧" title="当前帧" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 shrink-0 text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20">
-                        <icon name="camera" class="tabler-icon tabler-icon-camera">
-              <div board="detail.action-row" class="mt-2 flex w-full flex-wrap items-center gap-x-3 gap-y-1">
-                <div class="inline-flex items-center gap-1.5 text-caption text-nomi-ink-40">
-                  <button type="button" aria-label="上一版" title="上一版" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                    <icon name="chevron-left" class="tabler-icon tabler-icon-chevron-left">
-                  <span class="tabular-nums"> "第 1 版 · 共 1 版"
-                  <button type="button" aria-label="下一版" title="下一版" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                    <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right">
-                <div class="flex grow justify-end">
-                  <div role="toolbar" aria-label="视频操作" class="inline-flex max-w-full flex-wrap items-center justify-end gap-0.5">
-                    <button type="button" aria-label="截帧" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-                      <icon name="photo" class="tabler-icon tabler-icon-photo">
-                      "截帧"
-                      <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-                    <button type="button" aria-label="剪辑" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-                      <icon name="cut" class="tabler-icon tabler-icon-cut">
-                      "剪辑"
-                    <button type="button" aria-label="拆解" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-                      <icon name="layout-rows" class="tabler-icon tabler-icon-layout-rows">
-                      "拆解"
-                      <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-                    <button type="button" aria-label="提取深度" title="在本机把这段视频跑成深度视频，拿去当动作参考。保留动作结构与远近；不含手指、表情、衣物细节，也不保证比直接喂原片更准。" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-                      <icon name="shadow" class="tabler-icon tabler-icon-shadow">
-                      "提取深度"
-              <div class="mt-3 flex w-full justify-center [&>div]:w-full">
-                <div class="generation-canvas-v2-node__composer nokey w-full">
-                  <div class="generation-canvas-v2-node__composer-card nowheel nodrag generation-canvas-react-flow__no-pan relative flex flex-col gap-1.5 min-w-0 p-3 border border-nomi-line rounded-nomi bg-nomi-paper overflow-hidden shadow-nomi-md mx-auto transition-[outline-color] duration-nomi-micro">
-                    <div class="min-h-0 shrink-0">
-                      <div aria-label="参考素材" class="generation-canvas-v2-node__ref-section flex flex-col gap-1">
-                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <div class="min-w-0 max-w-[calc(100%+1.5rem)] flex-[0_1_auto] nowheel nodrag generation-canvas-react-flow__no-pan overflow-y-auto overscroll-contain -mx-3 -mt-3 max-h-40 px-3 pt-3">
-                            <div class="flex min-h-10 flex-wrap items-start gap-2">
-                              <div class="contents">
-                                <div role="button" aria-label="林薇" class="group/tile relative h-10 w-10 shrink-0 cursor-pointer data-[dragover=true]:outline data-[dragover=true]:outline-2 data-[dragover=true]:outline-nomi-ink-40">
-                                  <span class="relative flex size-full items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 group-hover/tile:ring-2 group-hover/tile:ring-nomi-ink-30 group-hover/tile:ring-offset-1">
-                                    <img alt="林薇" class="w-full h-full object-cover object-top">
-                                  <button type="button" aria-label="断开连线" class="flex size-7 cursor-pointer items-center justify-center border-0 bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-40 absolute -right-[10px] -top-[10px] z-[3] opacity-0 transition-opacity duration-nomi-fast group-hover/tile:opacity-100 focus-visible:opacity-100 group-focus-within/tile:opacity-100">
-                                    <i class="flex size-4 items-center justify-center rounded-full bg-nomi-ink text-nomi-paper">
-                                      <icon name="x" class="tabler-icon tabler-icon-x">
-                              <span class="relative inline-flex shrink-0">
-                                <button type="button" board="tab.plus" aria-label="添加参考：上传或从素材库选" title="添加参考：上传或从素材库选" class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50">
-                                  <icon name="plus" class="tabler-icon tabler-icon-plus">
-                          <span class="flex flex-[1_0_auto] items-center justify-end gap-1 whitespace-nowrap text-caption text-nomi-ink-60">
-                            "参考图 1 张"
-                    <div class="relative flex min-h-[72px] flex-col flex-1">
-                      <div class="nowheel nodrag generation-canvas-react-flow__no-pan relative w-full min-h-[72px] overflow-y-auto overscroll-contain flex-1">
-                        <div board="slash.placeholder-hint" placeholder="描述这一段视频的镜头、动作和节奏..." class="text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror]:min-h-[38px] [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink min-h-[72px]">
-                          <div role="textbox" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
-                            "远景，雨后便利店门口，林薇站在雨棚边"
-                        <span role="status" class="sr-only">
-                    <div class="flex w-full min-w-0 shrink-0 flex-col mt-auto pt-1">
-                      <div class="flex w-full min-w-0 flex-wrap items-center gap-1.5">
-                        <div class="flex min-w-0 max-w-full items-center">
-                          <div class="generation-canvas-v2-node__params--parameters min-w-0 flex items-center gap-1.5">
-                            <div class="contents">
-                              <div class="flex items-center gap-1.5 min-w-0">
-                                <button type="button" board="bar.model" aria-label="模型" title="Seedance 2" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 min-h-7 py-1">
-                                  <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
-                                    <img class="object-contain dark:invert absolute inset-0 size-full p-[2.5px]">
-                                  <span class="min-w-0 text-caption text-nomi-ink-80 whitespace-normal text-left [overflow-wrap:anywhere]"> "Seedance 2"
-                                  <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-                                <button type="button" aria-label="生成方式" title="全能参考" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 shrink-0">
-                                  <span class="grid shrink-0 place-items-center text-nomi-ink-60">
-                                    <icon name="stack-2" class="tabler-icon tabler-icon-stack-2">
-                                  <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "全能参考"
-                                  <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-                        <div class="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
-                          <div class="relative flex items-center min-w-0 grow">
-                            <button type="button" board="bar.params" aria-label="生成参数" title="16:9 · 1080p · 5s" class="whitespace-nowrap relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] min-h-0 px-0 hover:text-nomi-ink inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05 shrink-0 justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40">
-                              <span class="min-w-0 truncate"> "16:9 · 1080p · 5s"
-                              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none transition-transform">
-                          <div role="group" aria-label="写提示词" class="inline-flex shrink-0 items-center gap-0.5">
-                            <span class="relative inline-flex">
-                              <button type="button" aria-label="提示词预设" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="file-text" class="tabler-icon tabler-icon-file-text">
-                            <span class="relative inline-flex">
-                              <button type="button" aria-label="翻译提示词（中英互译，选中一段只翻那段）" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="language" class="tabler-icon tabler-icon-language">
-                            <span class="relative inline-flex">
-                              <button type="button" board="write.n" aria-label="Nomi 帮写" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="pencil" class="tabler-icon tabler-icon-pencil">
-                          <span class="contents">
-                            <span title="重新生成" class="inline-flex shrink-0">
-                              <button type="button" aria-label="重新生成" class="inline-flex items-center justify-center shrink-0 w-[30px] h-[30px] p-0 border-0 rounded-full bg-nomi-ink text-nomi-paper text-body leading-none cursor-pointer hover:enabled:bg-nomi-accent disabled:bg-nomi-ink-20 disabled:text-nomi-ink-40 disabled:cursor-not-allowed transition-[transform,background-color,opacity] enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100">
-                                <icon name="arrow-up" class="tabler-icon tabler-icon-arrow-up">
-<portals>
-  <button type="button" aria-label="截帧" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="拆解" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+字：分镜 · 雨夜便利店 3
+按钮 「镜 01 5s 远景，雨后便利店门口，林薇站在雨棚边」
+按钮 「镜 02 生成中 近景，林薇侧脸，水珠沿发梢滑下」 图标：photo
+按钮 「镜 03 还没生成 俯拍，湿漉漉的车道与霓虹几何线条」 图标：photo
+字：海报试稿 2
+按钮 「海报 01 竖版海报，便利店霓虹与积水倒影」
+按钮 「海报 02 生成失败 方形海报，怀表落在积水里」 图标：photo
+字：未分组 8
+按钮 「街口推近 8s 雨夜街口，镜头缓缓推近」
+按钮 「空的视频 还没生成 还没写提示词」 图标：photo
+按钮 「旁白 · 开场 低声说：那晚的雨一直没停」 图标：wave-sine
+按钮 「环境声 生成失败 雨声与远处车流」 图标：wave-sine
+按钮 「分镜说明 第一场：雨夜便利店。 林薇推门进来，抖落伞上的水。 店员抬头，认出了她。 远处传来一声汽笛。」 图标：file-text
+按钮 「空的文本 还没写提示词」 图标：file-text
+按钮 「素材 03 还没生成 还没写提示词」 图标：photo
+按钮 「怀表特写 怀表特写，表链缠在指间」
+分组「镜 01」
+  按钮 「返回列表」 图标：arrow-left
+  字：镜 01
+  字：已生成
+  字：5s · Seedance 2
+  按钮 「加入时间轴」 图标：timeline
+  按钮 「去画布」 图标：eye
+  按钮 「更多操作」 图标：dots
+  按钮 「播放预览」 图标：player-play 不能点
+  滑块 「定位画面」 值：0 不能点
+  字：0:00.0
+  按钮 「取消静音」 图标：volume-off 不能点
+  按钮 「当前帧」 图标：camera 不能点
+  按钮 「上一版」 图标：chevron-left 不能点
+  字：第 1 版 · 共 1 版
+  按钮 「下一版」 图标：chevron-right 不能点
+  分组「视频操作」
+    按钮 「截帧」 图标：photo,chevron-down
+    按钮 「剪辑」 图标：cut
+    按钮 「拆解」 图标：layout-rows,chevron-down
+    按钮 「提取深度」 提示：在本机把这段视频跑成深度视频，拿去当动作参考。保留动作结构与远近；不含手指、表情、衣物细节，也不保证比直接喂原片更准。 图标：shadow
+  按钮「林薇」
+    图片（有）「林薇」
+    按钮 「断开连线」 图标：x
+  按钮 「添加参考：上传或从素材库选」 图标：plus
+  字：参考图 1 张
+  输入框 占位：描述这一段视频的镜头、动作和节奏... 值：远景，雨后便利店门口，林薇站在雨棚边
+  按钮 「Seedance 2」 语义名：模型 图标：chevron-down
+  按钮 「全能参考」 语义名：生成方式 图标：stack-2,chevron-down
+  按钮 「16:9 · 1080p · 5s」 语义名：生成参数 图标：chevron-down
+  分组「写提示词」
+    按钮 「提示词预设」 图标：file-text
+    按钮 「翻译提示词（中英互译，选中一段只翻那段）」 图标：language
+    按钮 「Nomi 帮写」 图标：pencil
+  按钮 「重新生成」 图标：arrow-up
+按钮 「截帧」
+按钮 「拆解」

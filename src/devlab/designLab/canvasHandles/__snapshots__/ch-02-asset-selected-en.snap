@@ -1,57 +1,16 @@
 # canvas-handles/ch-02-asset-selected-en
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line">
-  <div class="h-full w-full">
-    <div class="generation-canvas-react-flow generation-canvas-v2__stage group/canvas relative h-full w-full bg-workbench-bg text-workbench-ink">
-      <div role="application" testid="rf__wrapper" class="react-flow">
-        <div class="react-flow__renderer">
-          <div class="react-flow__pane">
-            <div class="react-flow__viewport xyflow__viewport react-flow__container">
-              <div class="react-flow__nodes">
-                <div role="group" testid="rf__node-h-gen" class="react-flow__node react-flow__node-generation generation-canvas-react-flow__node selectable">
-                  <div class="generation-canvas-react-flow__node-shell data-[mention-hover-highlight]:rounded-nomi data-[mention-hover-highlight]:[box-shadow:0_0_0_1.5px_var(--nomi-ink),var(--nomi-shadow-lg)] rounded-nomi transition-shadow duration-nomi-fast">
-                    <div aria-label="Connect to this node" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:right-0 after:pointer-events-none target connectable connectableend">
-                    <div aria-label="Connect to this node" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:left-0 after:pointer-events-none target connectable connectableend">
-                    <article class="generation-canvas-v2-node relative p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-                      <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                        <div class="flex min-w-0 flex-1 items-center">
-                          <span title="Click to edit name" class="min-w-0 flex-1 truncate cursor-text select-none hover:bg-nomi-ink-05 rounded-nomi-sm -mx-1 px-1 transition-colors text-[length:inherit] font-normal text-nomi-ink-60"> "Shot 1 · Rainy street"
-                    <div aria-label="Start a connection from this node" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--hover source connectable connectablestart connectionindicator">
-                    <div aria-label="Start a connection from this node" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--hover source connectable connectablestart connectionindicator">
-                <div role="group" testid="rf__node-h-asset" class="react-flow__node react-flow__node-generation generation-canvas-react-flow__node selected selectable">
-                  <div class="generation-canvas-react-flow__node-shell data-[mention-hover-highlight]:rounded-nomi data-[mention-hover-highlight]:[box-shadow:0_0_0_1.5px_var(--nomi-ink),var(--nomi-shadow-lg)] rounded-nomi transition-shadow duration-nomi-fast">
-                    <div aria-label="Connect to this node" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:right-0 after:pointer-events-none target connectable connectableend">
-                    <div aria-label="Connect to this node" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:left-0 after:pointer-events-none target connectable connectableend">
-                    <article class="generation-canvas-v2-node relative p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-                      <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                        <div class="flex min-w-0 flex-1 items-center">
-                          <span title="Click to edit name" class="min-w-0 flex-1 truncate cursor-text select-none hover:bg-nomi-ink-05 rounded-nomi-sm -mx-1 px-1 transition-colors text-[length:inherit] font-normal text-nomi-ink-60"> "Lead portrait"
-                      <div role="toolbar" board="u2.image-toolbar.shell" aria-label="Image actions" class="nodrag generation-canvas-react-flow__no-pan absolute left-1/2 z-[12] bottom-[calc(100%+40px)] group-has-[[data-node-inline-status]_[data-generation-status]]/node:bottom-[calc(100%+72px)] inline-flex w-max flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1 border border-nomi-line rounded-nomi bg-nomi-paper shadow-nomi-md group-data-[dragging=true]/canvas:invisible">
-                        <button type="button" aria-label="Ask Nomi" title="Ask Nomi" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-                          <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-                          "Ask Nomi"
-                        <button type="button" aria-label="Remove background" title="Remove the background, add the result to the stack, and set it as primary" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-                          <icon name="scissors" class="tabler-icon tabler-icon-scissors">
-                          "Remove background"
-                        <button type="button" board="u2.image-toolbar.menus" aria-label="Edit" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-                          <icon name="adjustments-horizontal" class="tabler-icon tabler-icon-adjustments-horizontal">
-                          "Edit"
-                          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-                        <span class="inline-flex">
-                          <button type="button" aria-label="Angles & Grid" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-                            <icon name="camera" class="tabler-icon tabler-icon-camera">
-                            "Angles & Grid"
-                            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-                        <button type="button" aria-label="More" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-                          <icon name="dots" class="tabler-icon tabler-icon-dots">
-                          "More"
-                        <button type="button" aria-label="Click to preview, use Add to append, or drag onto a track" title="Click to preview, use Add to append, or drag onto a track" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-                          <icon name="timeline" class="tabler-icon tabler-icon-timeline">
-                    <div aria-label="Start a connection from this node" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--hidden source connectable connectablestart connectionindicator">
-                    <div aria-label="Start a connection from this node" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--magnetic source connectable connectablestart connectionindicator">
-                      <span class="generation-canvas-react-flow__handle-hit">
-                        <span class="generation-canvas-react-flow__handle-icon">
-                          <icon name="plus" class="tabler-icon tabler-icon-plus">
-<portals>
-  <button type="button" aria-label="Edit image" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="Angles & Grid" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="More image actions" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+分组
+  字：Shot 1 · Rainy street
+分组
+  字：Lead portrait
+  分组「Image actions」
+    按钮 「Ask Nomi」 图标：nomi-logo
+    按钮 「Remove background」 提示：Remove the background, add the result to the stack, and set it as primary 图标：scissors
+    按钮 「Edit」 图标：adjustments-horizontal,chevron-down
+    按钮 「Angles & Grid」 图标：camera,chevron-down
+    按钮 「More」 图标：dots
+    按钮 「Add to timeline」 图标：timeline
+  图标：plus
+按钮 「Edit image」
+按钮 「Angles & Grid」
+按钮 「More image actions」

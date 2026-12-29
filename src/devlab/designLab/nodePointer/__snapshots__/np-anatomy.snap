@@ -1,107 +1,18 @@
 # node-pointer/np-anatomy
-<div class="relative overflow-hidden bg-nomi-bg p-6 text-nomi-ink">
-  <div class="flex flex-col gap-6">
-    <div class="mb-2 text-caption text-nomi-ink-60"> "画布上的节点（生产 BaseGenerationNode）：等你确认 · 生成中 · 完成"
-    <div class="flex gap-8">
-      <div class="relative">
-        <div class="generation-canvas-react-flow relative">
-          <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast">
-            <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-              <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                <span class="font-normal tabular-nums"> "镜 01"
-                "·"
-                <div class="flex min-w-0 flex-1 items-center">
-                  <span title="纸船出发" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "纸船出发"
-              <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-                <div class="h-full w-full">
-                  <div class="relative h-full w-full text-center">
-                    <div class="absolute inset-x-0 flex justify-center">
-                      <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                        <icon name="video" class="tabler-icon tabler-icon-video">
-              <div aria-label="等你确认" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-                <span class="min-w-0 truncate"> "等你确认"
-      <div class="relative">
-        <div class="generation-canvas-react-flow relative">
-          <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast">
-            <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-              <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                <span class="font-normal tabular-nums"> "镜 02"
-                "·"
-                <div class="flex min-w-0 flex-1 items-center">
-                  <span title="越过落叶" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "越过落叶"
-              <div class="pointer-events-none absolute inset-x-0 bottom-[calc(100%+40px)] z-[4] flex h-7 items-center gap-2 [&_[data-generation-message]]:truncate [&_[data-generation-status]]:bg-nomi-paper/90">
-                <span class="inline-flex min-w-0 max-w-full items-center gap-1.5 [&_[data-generation-status]]:text-[length:inherit] [&_[data-generation-status]]:font-normal">
-                  <span class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full px-2 py-1 text-caption font-medium leading-snug bg-nomi-ink-05 text-nomi-ink-60">
-                    <span class="min-w-0 [overflow-wrap:anywhere] tabular-nums"> "生成中"
-              <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-                <div class="h-full w-full">
-                  <div class="relative h-full w-full text-center">
-                    <div class="absolute inset-x-0 flex justify-center">
-                      <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                        <icon name="video" class="tabler-icon tabler-icon-video">
-              <div class="absolute inset-0 z-[3] pointer-events-none">
-                <div role="progressbar" aria-label="生成中" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
-      <div class="relative">
-        <div class="generation-canvas-react-flow relative">
-          <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast">
-            <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-              <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                <span class="font-normal tabular-nums"> "镜 01"
-                "·"
-                <div class="flex min-w-0 flex-1 items-center">
-                  <span title="纸船出发" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "纸船出发"
-    <div class="flex items-start gap-10">
-      <div class="mb-2 text-caption text-nomi-ink-60"> "聊天里的 P1（同样大小、同样排法；状态条落进缩略图里）"
-      <div class="flex gap-8">
-        <button type="button" aria-label="镜 01 纸船出发，等你确认，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 01 纸船出发" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 01"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-                <icon name="clock" class="tabler-icon tabler-icon-clock shrink-0">
-                <span class="min-w-0 truncate"> "等你确认"
-          <span title="Seedance 2 · 16:9 · 480p · 4s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 4s"
-        <button type="button" aria-label="镜 02 越过落叶，生成中，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 02 越过落叶" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 02"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "越过落叶"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <div role="progressbar" aria-label="生成中" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
-              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-                <icon name="loader-2" class="tabler-icon tabler-icon-loader-2 shrink-0 animate-spin motion-reduce:animate-none">
-                <span class="min-w-0 truncate"> "生成中"
-          <span title="Seedance 2 · 16:9 · 480p · 5s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 5s"
-        <button type="button" aria-label="镜 01 纸船出发，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 01 纸船出发" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 01"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <img class="absolute inset-0 size-full object-cover">
-          <span title="Seedance 2 · 16:9 · 480p · 4s" class="min-w-0 truncate text-nomi-ink-60"> "Seedance 2 · 16:9 · 480p · 4s"
-      <div class="mb-2 text-caption text-nomi-ink-60"> "P2 行内形态（同一个零件的窄密度）"
-      <div board="rows.group" class="-mx-1.5 grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-1.5">
-        <div class="min-w-0">
-          <button type="button" board="rows.line" aria-label="1 纸船出发，等你确认，点了在画布上定位" title="纸船出发" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
-            <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
-              <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
-                <icon name="video" class="tabler-icon tabler-icon-video">
-            <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "1"
-            <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "纸船出发"
-        <div class="min-w-0">
-          <button type="button" board="rows.line" aria-label="2 越过落叶，生成中，点了在画布上定位" title="越过落叶 生成中" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
-            <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
-              <div role="progressbar" aria-label="生成中" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
-            <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "2"
-            <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "越过落叶"
-            <span class="max-w-[50%] shrink-0 truncate text-caption tabular-nums text-nomi-ink-60"> "生成中"
-        <div class="min-w-0">
-          <button type="button" board="rows.line" aria-label="1 纸船出发，点了在画布上定位" title="纸船出发 好了" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
-            <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
-              <img class="absolute inset-0 size-full object-cover">
-              <icon name="player-play-filled" class="tabler-icon tabler-icon-player-play-filled absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-nomi-media-ink drop-shadow">
-            <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "1"
-            <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "纸船出发"
+字：画布上的节点（生产 BaseGenerationNode）：等你确认 · 生成中 · 完成
+字：镜 01 · 纸船出发
+图标：video
+字：等你确认
+字：镜 02 · 越过落叶
+字：生成中
+图标：video
+进度 「生成中」
+字：镜 01 · 纸船出发
+字：聊天里的 P1（同样大小、同样排法；状态条落进缩略图里）
+按钮 「镜 01 纸船出发 等你确认 Seedance 2 · 16:9 · 480p · 4s」 语义名：镜 01 纸船出发，等你确认，点了在画布上定位 图标：clock
+按钮 「镜 02 越过落叶 生成中 Seedance 2 · 16:9 · 480p · 5s」 语义名：镜 02 越过落叶，生成中，点了在画布上定位 图标：loader-2
+按钮 「镜 01 纸船出发 Seedance 2 · 16:9 · 480p · 4s」 语义名：镜 01 纸船出发，点了在画布上定位
+字：P2 行内形态（同一个零件的窄密度）
+按钮 「1 纸船出发」 语义名：1 纸船出发，等你确认，点了在画布上定位 提示：纸船出发 图标：video
+按钮 「2 越过落叶 生成中」 语义名：2 越过落叶，生成中，点了在画布上定位 提示：越过落叶 生成中
+按钮 「1 纸船出发」 语义名：1 纸船出发，点了在画布上定位 提示：纸船出发 好了 图标：player-play-filled

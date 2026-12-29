@@ -1,41 +1,21 @@
 # primitives-forms/pf-06-segmented-controls
-<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "NomiSegmented · 比例组（density=compact · 画布参数面板）"
-    <div class="gap-2 flex flex-col items-stretch">
-      <div role="radiogroup" aria-label="画幅" class="grid rounded-nomi bg-nomi-ink-05 p-1 gap-1">
-        <button role="radio" type="button" title="自动" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
-          <span class="flex items-center justify-center">
-            <icon name="aspect-ratio" class="tabler-icon tabler-icon-aspect-ratio">
-          <span class="leading-none"> "自动"
-        <button role="radio" type="button" title="16:9" aria-checked="true" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm">
-          <span class="leading-none"> "16:9"
-        <button role="radio" type="button" title="9:16" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
-          <span class="leading-none"> "9:16"
-        <button role="radio" type="button" title="1:1" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
-          <span class="leading-none"> "1:1"
-        <button role="radio" type="button" title="4:3" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80">
-          <span class="leading-none"> "4:3"
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "NomiSegmented · 纯文字组（density=default · 设置页）"
-    <div class="gap-2 flex flex-col items-stretch">
-      <div role="radiogroup" aria-label="工作方式" class="grid rounded-nomi bg-nomi-ink-05 p-1 gap-1">
-        <button role="radio" type="button" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "每步都问"
-        <button role="radio" type="button" aria-checked="true" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm"> "均衡"
-        <button role="radio" type="button" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "按策略自动"
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "DesignSegmentedControl · Mantine 封装（size=xs · fullWidth）"
-    <div class="gap-2 flex flex-col items-stretch">
-      <div role="radiogroup" class="text-body-sm m_cf365364 mantine-SegmentedControl-root">
-        <div data-active="true" class="m_69686b9b mantine-SegmentedControl-control">
-          <input type="radio" value="claude-code" class="m_1714d588 mantine-SegmentedControl-input">
-          <label data-active="true" class="m_1738fcb2 mantine-SegmentedControl-label">
-            <span class="m_78882f40 mantine-SegmentedControl-innerLabel"> "Claude Code"
-        <div class="m_69686b9b mantine-SegmentedControl-control">
-          <input type="radio" value="codex" class="m_1714d588 mantine-SegmentedControl-input">
-          <label class="m_1738fcb2 mantine-SegmentedControl-label">
-            <span class="m_78882f40 mantine-SegmentedControl-innerLabel"> "Codex"
-        <div class="m_69686b9b mantine-SegmentedControl-control">
-          <input type="radio" value="pi" class="m_1714d588 mantine-SegmentedControl-input">
-          <label class="m_1738fcb2 mantine-SegmentedControl-label">
-            <span class="m_78882f40 mantine-SegmentedControl-innerLabel"> "pi"
+字：NomiSegmented · 比例组（density=compact · 画布参数面板）
+分组「画幅」
+  单选 「自动」 图标：aspect-ratio
+  单选 「16:9」 选中
+  单选 「9:16」
+  单选 「1:1」
+  单选 「4:3」
+字：NomiSegmented · 纯文字组（density=default · 设置页）
+分组「工作方式」
+  单选 「每步都问」
+  单选 「均衡」 选中
+  单选 「按策略自动」
+字：DesignSegmentedControl · Mantine 封装（size=xs · fullWidth）
+分组
+  单选 选中
+  字：Claude Code
+  单选
+  字：Codex
+  单选
+  字：pi

@@ -1,55 +1,31 @@
 # primitives-surfaces/ps-25-update-dialog
-<div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-  <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-    <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-      <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-        <span class="flex min-w-0 flex-1 items-center gap-2">
-          <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-          <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "新版本 0.25.0"
-        <button type="button" aria-label="关闭" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-          <icon name="svg(0 0 15 15)">
-      <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
-        <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
-          <div board="release.content" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pt-4">
-            <section>
-              <div class="flex min-w-0 flex-col items-start gap-2 break-words">
-                <div class="flex max-w-full flex-wrap items-center gap-2 text-caption font-semibold">
-                  <span class="rounded-pill px-2.5 py-1 tabular-nums bg-nomi-accent-soft text-nomi-accent"> "v0.25.0"
-                <h3 class="m-0 max-w-full font-bold tracking-tight text-h1"> "本地项目与素材不受影响"
-            <details class="border-t border-nomi-line-soft pt-3 text-body-sm">
-              <summary class="cursor-pointer font-medium"> "更多改进与修复"
-              <section class="mt-3">
-                <h4 class="m-0 text-caption font-semibold"> "1"
-                <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                  <li> "本地项目与素材不受影响"
-                  <li> "本地项目与素材不受影响"
-                  <li> "本地项目与素材不受影响"
-              <section class="mt-3">
-                <h4 class="m-0 text-caption font-semibold"> "2"
-                <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                  <li> "本地项目与素材不受影响"
-                  <li> "本地项目与素材不受影响"
-                  <li> "本地项目与素材不受影响"
-              <section class="mt-3">
-                <h4 class="m-0 text-caption font-semibold"> "3"
-                <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                  <li> "本地项目与素材不受影响"
-                  <li> "本地项目与素材不受影响"
-                  <li> "本地项目与素材不受影响"
-              <section class="mt-3">
-                <h4 class="m-0 text-caption font-semibold"> "4"
-                <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                  <li> "本地项目与素材不受影响"
-                  <li> "本地项目与素材不受影响"
-                  <li> "本地项目与素材不受影响"
-        <div class="shrink-0 pt-3">
-          <footer board="release.footer" class="border-t border-nomi-line-soft pt-3">
-            <div class="space-y-2.5">
-              <p class="m-0 flex items-center gap-1.5 text-caption text-nomi-ink-60">
-                <icon name="shield-check" class="tabler-icon tabler-icon-shield-check shrink-0">
-                "本地项目与素材不受影响"
-              <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
-                <div class="flex shrink-0 items-center gap-2">
-                  <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "稍后提醒"
-                  <span class="contents">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0 h-9 px-5 font-semibold"> "立即更新"
+弹窗「新版本 0.25.0」
+  图标：nomi-logo
+  字：新版本 0.25.0
+  按钮 「关闭」 图标：svg(0 0 15 15)
+  字：v0.25.0 本地项目与素材不受影响
+  字：更多改进与修复
+  字：1
+  列表
+    字：本地项目与素材不受影响
+    字：本地项目与素材不受影响
+    字：本地项目与素材不受影响
+  字：2
+  列表
+    字：本地项目与素材不受影响
+    字：本地项目与素材不受影响
+    字：本地项目与素材不受影响
+  字：3
+  列表
+    字：本地项目与素材不受影响
+    字：本地项目与素材不受影响
+    字：本地项目与素材不受影响
+  字：4
+  列表
+    字：本地项目与素材不受影响
+    字：本地项目与素材不受影响
+    字：本地项目与素材不受影响
+  图标：shield-check
+  字：本地项目与素材不受影响
+  按钮 「稍后提醒」
+  按钮 「立即更新」

@@ -1,41 +1,13 @@
 # agent-panel-v4/v4-intervention-question-multi
-<div class="flex flex-col gap-2.5 rounded-nomi border border-nomi-line-soft bg-nomi-paper p-2.5">
-  <aside class="relative overflow-hidden rounded-nomi border bg-nomi-paper [&>div:empty+footer]:border-t-0 border-nomi-ink-40">
-    <button type="button" aria-label="这次不答" title="这次不答" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 absolute right-1.5 top-1.5 z-10">
-      <icon name="x" class="tabler-icon tabler-icon-x">
-    <div class="peer flex flex-col gap-1.5 px-2.5 py-2 text-caption text-nomi-ink empty:hidden">
-      <div class="overflow-hidden">
-        <div class="flex flex-col gap-6">
-          <h3 class="m-0 pr-8 text-body-sm font-semibold text-nomi-ink"> "这一批图导出成什么？"
-          <div class="relative mt-2 flex flex-col gap-0.5">
-            <label class="relative z-10 flex w-full cursor-pointer items-start gap-2 rounded-nomi-sm px-1 py-1 text-caption">
-              <input type="checkbox" value="on" class="mt-0.5 size-3.5 shrink-0 accent-nomi-accent">
-              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span class="flex min-w-0 items-center gap-1.5">
-                  <span class="min-w-0 text-nomi-ink-80"> "JPEG（质量 90）"
-                  <span class="shrink-0 rounded-pill bg-nomi-info-soft px-1.5 text-micro text-nomi-info-ink"> "推荐"
-                <span class="text-micro text-nomi-ink-60"> "体积小一半，肉眼基本看不出差别，适合发群里让人先看一眼；真要进后期再回来导 PNG。"
-            <label class="relative z-10 flex w-full cursor-pointer items-start gap-2 rounded-nomi-sm px-1 py-1 text-caption">
-              <input type="checkbox" value="on" class="mt-0.5 size-3.5 shrink-0 accent-nomi-accent">
-              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span class="flex min-w-0 items-center gap-1.5">
-                  <span class="min-w-0 text-nomi-ink-80"> "PNG"
-                <span class="text-micro text-nomi-ink-60"> "无损"
-            <label class="relative z-10 flex w-full cursor-pointer items-start gap-2 rounded-nomi-sm px-1 py-1 text-caption">
-              <input type="checkbox" value="on" class="mt-0.5 size-3.5 shrink-0 accent-nomi-accent">
-              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span class="flex min-w-0 items-center gap-1.5">
-                  <span class="min-w-0 text-nomi-ink-80"> "WebP"
-            <label class="relative z-10 flex w-full cursor-pointer items-start gap-2 rounded-nomi-sm px-1 py-1 text-caption">
-              <input type="checkbox" value="on" class="mt-0.5 size-3.5 shrink-0 accent-nomi-accent">
-              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span class="flex min-w-0 items-center gap-1.5">
-                  <span class="min-w-0 text-nomi-ink-80"> "两种都要"
-                <span class="text-micro text-nomi-ink-60"> "各存一份"
-            <label class="relative z-10 flex items-center gap-2 rounded-nomi-sm px-1 py-1">
-              <input type="text" aria-label="或者直接告诉它…" placeholder="或者直接告诉它…" class="min-w-0 flex-1 border-0 bg-transparent text-caption leading-normal text-nomi-ink outline-none placeholder:text-nomi-ink-40">
-    <footer class="flex flex-col gap-1.5 px-2.5 py-2 text-caption border-t border-nomi-line-soft">
-      <div class="flex min-w-0 items-center gap-1.5 text-caption">
-        <button type="button" disabled class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink min-w-20 shrink-0">
-          "发送"
-          <span class="text-micro opacity-70"> "⏎"
+按钮 「这次不答」 图标：x
+字：这一批图导出成什么？
+勾选
+字：JPEG（质量 90） 推荐 体积小一半，肉眼基本看不出差别，适合发群里让人先看一眼；真要进后期再回来导 PNG。
+勾选
+字：PNG 无损
+勾选
+字：WebP
+勾选
+字：两种都要 各存一份
+输入框 「或者直接告诉它…」 占位：或者直接告诉它…
+按钮 「发送 ⏎」 不能点

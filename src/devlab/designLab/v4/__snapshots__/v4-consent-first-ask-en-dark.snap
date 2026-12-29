@@ -1,30 +1,9 @@
 # agent-panel-v4/v4-consent-first-ask-en-dark
-<div class="bg-nomi-paper p-3">
-  <div class="mt-3 flex flex-col gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left">
-    <p class="text-body-sm font-semibold text-nomi-ink"> "Share usage data with Nomi?"
-    <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 text-caption leading-relaxed">
-      <span class="font-medium text-nomi-success-ink"> "We collect"
-      <span class="text-nomi-ink-80"> "Whether features worked, failure categories, durations, app version"
-      <span class="font-medium text-nomi-ink-60"> "Never"
-      <span class="text-nomi-ink-80"> "Keys, your files, images or video, paths with your user name, email, phone numbers"
-    <div class="rounded-nomi-sm bg-nomi-ink-05 px-2.5 py-2">
-      <div class="text-body-sm m_bf2d988c mantine-Checkbox-root m_5f75b09e mantine-Checkbox-root">
-        <div class="m_5f6e695e mantine-Checkbox-body">
-          <div class="m_26062bec mantine-Checkbox-inner">
-            <input type="checkbox" value="on" class="<id> m_26063560 mantine-Checkbox-input">
-            <icon name="svg(0 0 10 7)" class="m_bf295423 mantine-Checkbox-icon">
-          <div class="m_d3ea56bb mantine-Checkbox-labelWrapper">
-            <label class="m_8ee546b8 mantine-Checkbox-label">
-              <span class="flex flex-col gap-0.5 text-caption leading-snug">
-                <span class="text-nomi-ink"> "Also include Agent conversations"
-                <span class="text-nomi-ink-60"> "Keys, emails and phone numbers are removed on this computer first; deleted after 30 days"
-    <p class="text-caption leading-relaxed text-nomi-ink-60"> "Used only to improve Nomi. Never sold, shared with third parties, used for ads, or used to train AI models. Turning it off never affects any feature."
-    <div class="grid grid-cols-2 gap-2 pt-0.5">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed w-full m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "Keep off"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed w-full m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "Turn on"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+字：Share usage data with Nomi?
+字：We collect Whether features worked, failure categories, durations, app version Never Keys, your files, images or video, paths with your user name, email, phone numbers
+勾选
+图标：svg(0 0 10 7)
+字：Also include Agent conversations Keys, emails and phone numbers are removed on this computer first; deleted after 30 days
+字：Used only to improve Nomi. Never sold, shared with third parties, used for ads, or used to train AI models. Turning it off never affects any feature.
+按钮 「Keep off」
+按钮 「Turn on」

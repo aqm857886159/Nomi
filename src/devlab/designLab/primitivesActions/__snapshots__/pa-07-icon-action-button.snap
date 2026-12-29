@@ -1,29 +1,10 @@
 # primitives-actions/pa-07-icon-action-button
-<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "size-7 + 禁用（设置页排序箭头：首尾必有一个是禁用的）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" aria-label="上移" title="上移" disabled class="<id> inline-flex items-center justify-center rounded-workbench-control transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover disabled:opacity-40 disabled:cursor-not-allowed size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_8d3afb97 mantine-ActionIcon-icon">
-          <icon name="chevron-up" class="tabler-icon tabler-icon-chevron-up">
-      <button type="button" aria-label="下移" title="下移" class="<id> <id> inline-flex items-center justify-center rounded-workbench-control transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover disabled:opacity-40 disabled:cursor-not-allowed size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_8d3afb97 mantine-ActionIcon-icon">
-          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "size-11 sm:size-8 响应式触控靶（10 处逐字复制的那套）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" aria-label="删除这一档" title="删除这一档" class="<id> <id> inline-flex items-center justify-center rounded-workbench-control text-workbench-muted transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed size-11 sm:size-8 m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_8d3afb97 mantine-ActionIcon-icon">
-          <icon name="trash" class="tabler-icon tabler-icon-trash">
-      <button type="button" aria-label="重试" title="重试" class="<id> <id> inline-flex items-center justify-center rounded-workbench-control text-workbench-muted transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed size-11 sm:size-8 m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_8d3afb97 mantine-ActionIcon-icon">
-          <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-      <button type="button" aria-label="设置" title="设置" class="<id> <id> inline-flex items-center justify-center rounded-workbench-control text-workbench-muted transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed size-11 sm:size-8 m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_8d3afb97 mantine-ActionIcon-icon">
-          <icon name="settings" class="tabler-icon tabler-icon-settings">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "⚠️ 组件默认尺寸（size-8 裸态）：13/13 调用点都被 className 盖掉，生产实际见不到"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" aria-label="设置" title="设置" class="<id> <id> inline-flex items-center justify-center size-8 rounded-workbench-control text-workbench-muted transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_8d3afb97 mantine-ActionIcon-icon">
-          <icon name="settings" class="tabler-icon tabler-icon-settings">
+字：size-7 + 禁用（设置页排序箭头：首尾必有一个是禁用的）
+按钮 「上移」 图标：chevron-up 不能点
+按钮 「下移」 图标：chevron-down
+字：size-11 sm:size-8 响应式触控靶（10 处逐字复制的那套）
+按钮 「删除这一档」 图标：trash
+按钮 「重试」 图标：refresh
+按钮 「设置」 图标：settings
+字：⚠️ 组件默认尺寸（size-8 裸态）：13/13 调用点都被 className 盖掉，生产实际见不到
+按钮 「设置」 图标：settings

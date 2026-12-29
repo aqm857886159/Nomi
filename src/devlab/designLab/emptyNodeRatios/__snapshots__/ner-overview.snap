@@ -1,449 +1,154 @@
 # empty-node-ratios/ner-overview
-<div class="flex flex-col gap-10 bg-nomi-paper p-10 text-nomi-ink-80">
-  <h1 class="m-0 text-title font-semibold"> "空节点比例 · 视觉中心（B，已落生产）"
-  <p class="m-0 text-caption text-nomi-ink-60"> "档位（渲染卡高）：完整 ≥ 166px · 紧凑 < 166px（渲染下限 120）· 块中心在卡高 45%，离顶 ≥ 44px"
-  <section class="flex flex-col gap-4">
-    <h2 class="m-0 text-body-sm font-semibold"> "图片节点 · 生产比例表全部比例 · 节点宽按生产规则"
-    <div class="flex flex-wrap items-start gap-x-6 gap-y-8">
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "16:9 · 420×236"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "9:16 · 260×462"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "1:1 · 340×340"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "4:3 · 340×255"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "3:4 · 340×453"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "3:2 · 340×227"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "2:3 · 260×390"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "21:9 · 420×180"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "9:21 · 260×607 → 渲染 520"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "2:1 · 420×210"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "1:2 · 260×520"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-  <section class="flex flex-col gap-4">
-    <h2 class="m-0 text-body-sm font-semibold"> "小尺寸 · 节点宽 240（最小）· 1:1 实际像素"
-    <div class="flex flex-wrap items-start gap-x-6 gap-y-8">
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "16:9 · 240×135"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <div class="flex h-6 max-w-full items-center gap-1.5 text-caption text-nomi-ink-80">
-                    <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-6 [&>svg]:size-[13px] [&>svg]:stroke-[1.8]">
-                      <icon name="photo" class="tabler-icon tabler-icon-photo">
-                    <span class="min-w-0 truncate whitespace-nowrap"> "图片 · 输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-2 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "9:16 · 240×427"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "1:1 · 240×240"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "4:3 · 240×180"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "3:4 · 240×320"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "3:2 · 240×160"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <div class="flex h-6 max-w-full items-center gap-1.5 text-caption text-nomi-ink-80">
-                    <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-6 [&>svg]:size-[13px] [&>svg]:stroke-[1.8]">
-                      <icon name="photo" class="tabler-icon tabler-icon-photo">
-                    <span class="min-w-0 truncate whitespace-nowrap"> "图片 · 输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-2 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "2:3 · 240×360"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "21:9 · 240×103 → 渲染 120"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <div class="flex h-6 max-w-full items-center gap-1.5 text-caption text-nomi-ink-80">
-                    <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-6 [&>svg]:size-[13px] [&>svg]:stroke-[1.8]">
-                      <icon name="photo" class="tabler-icon tabler-icon-photo">
-                    <span class="min-w-0 truncate whitespace-nowrap"> "图片 · 输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-2 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "9:21 · 240×560 → 渲染 520"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "2:1 · 240×120"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <div class="flex h-6 max-w-full items-center gap-1.5 text-caption text-nomi-ink-80">
-                    <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-6 [&>svg]:size-[13px] [&>svg]:stroke-[1.8]">
-                      <icon name="photo" class="tabler-icon tabler-icon-photo">
-                    <span class="min-w-0 truncate whitespace-nowrap"> "图片 · 输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-2 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "1:2 · 240×480"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "图片"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "输入描述生成画面，或连入参考图继续创作"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "参考图生图"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-  <section class="flex flex-col gap-4">
-    <h2 class="m-0 text-body-sm font-semibold"> "视频节点 · 16:9 与 9:16"
-    <div class="flex flex-wrap items-start gap-x-6 gap-y-8">
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "16:9 · 420×236"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="video" class="tabler-icon tabler-icon-video">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "视频"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "描述镜头画面，或连入首尾帧生成视频"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "图生视频"
-                      <li role="presentation">
-                        <span class="text-caption text-nomi-ink-30"> "·"
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "首尾帧"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
-      <figure class="m-0 flex flex-col gap-2">
-        <figcaption class="text-caption text-nomi-ink-60"> "9:16 · 260×462"
-        <div class="relative overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-          <div class="h-full w-full">
-            <div class="h-full w-full">
-              <div board="u2.empty-node.scale" class="relative h-full w-full px-4 text-center">
-                <div class="absolute inset-x-0 flex flex-col items-center px-3">
-                  <span class="grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line size-12 [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                    <icon name="video" class="tabler-icon tabler-icon-video">
-                  <span class="mt-2.5 flex min-w-0 flex-col items-center">
-                    <span class="text-body font-semibold leading-5 text-nomi-ink"> "视频"
-                    <span class="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60"> "描述镜头画面，或连入首尾帧生成视频"
-                  <div class="mt-3 flex max-w-full justify-center">
-                    <ul aria-label="试试" class="pointer-events-auto m-0 flex max-w-full list-none flex-nowrap items-center justify-center gap-x-0.5 p-0">
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "图生视频"
-                      <li role="presentation">
-                        <span class="text-caption text-nomi-ink-30"> "·"
-                      <li>
-                        <button type="button" class="inline-flex h-7 cursor-pointer items-center whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2.5 font-[inherit] text-caption text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink"> "首尾帧"
-          <div aria-label="已去掉，不生成" class="absolute left-2 top-2 z-[4] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full bg-nomi-paper/85 px-2 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-            <span class="min-w-0 truncate"> "已去掉，不生成"
+字：空节点比例 · 视觉中心（B，已落生产）
+字：档位（渲染卡高）：完整 ≥ 166px · 紧凑 < 166px（渲染下限 120）· 块中心在卡高 45%，离顶 ≥ 44px
+字：图片节点 · 生产比例表全部比例 · 节点宽按生产规则
+字：16:9 · 420×236
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：9:16 · 260×462
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：1:1 · 340×340
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：4:3 · 340×255
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：3:4 · 340×453
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：3:2 · 340×227
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：2:3 · 260×390
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：21:9 · 420×180
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：9:21 · 260×607 → 渲染 520
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：2:1 · 420×210
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：1:2 · 260×520
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：小尺寸 · 节点宽 240（最小）· 1:1 实际像素
+字：16:9 · 240×135
+图标：photo
+字：图片 · 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：9:16 · 240×427
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：1:1 · 240×240
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：4:3 · 240×180
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：3:4 · 240×320
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：3:2 · 240×160
+图标：photo
+字：图片 · 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：2:3 · 240×360
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：21:9 · 240×103 → 渲染 120
+图标：photo
+字：图片 · 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：9:21 · 240×560 → 渲染 520
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：2:1 · 240×120
+图标：photo
+字：图片 · 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：1:2 · 240×480
+图标：photo
+字：图片 输入描述生成画面，或连入参考图继续创作
+列表「试试」
+  按钮 「参考图生图」
+字：已去掉，不生成
+字：视频节点 · 16:9 与 9:16
+字：16:9 · 420×236
+图标：video
+字：视频 描述镜头画面，或连入首尾帧生成视频
+列表「试试」
+  按钮 「图生视频」
+  字：·
+  按钮 「首尾帧」
+字：已去掉，不生成
+字：9:16 · 260×462
+图标：video
+字：视频 描述镜头画面，或连入首尾帧生成视频
+列表「试试」
+  按钮 「图生视频」
+  字：·
+  按钮 「首尾帧」
+字：已去掉，不生成

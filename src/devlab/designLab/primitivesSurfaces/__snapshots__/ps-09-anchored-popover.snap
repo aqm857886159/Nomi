@@ -1,10 +1,4 @@
 # primitives-surfaces/ps-09-anchored-popover
-<div class="flex h-[520px] w-[900px] flex-col gap-2 rounded-nomi border border-nomi-line bg-nomi-bg p-5 text-nomi-ink">
-  <div class="text-caption text-nomi-ink-40"> "AnchoredPopover（Portal 到 body + fixed 贴锚点，逃出祖先 overflow 裁切）"
-  <div class="mt-6 self-start">
-    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed"> "参考图设置"
-<portals>
-  <div class="nokey">
-    <div class="w-[260px] rounded-nomi border border-nomi-line bg-nomi-paper p-3 shadow-nomi-md">
-      <div class="text-body-sm font-medium"> "参考强度"
-      <div class="mt-1 text-caption text-nomi-ink-60"> "越高越贴近参考图的构图与配色。"
+字：AnchoredPopover（Portal 到 body + fixed 贴锚点，逃出祖先 overflow 裁切）
+按钮 「参考图设置」
+字：参考强度 越高越贴近参考图的构图与配色。

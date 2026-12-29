@@ -1,49 +1,17 @@
 # primitives-surfaces/ps-42-comfy-dialog
-<portals>
-  <div role="dialog" aria-label="ComfyUI 工作流设置" class="fixed inset-x-0 bottom-0 flex flex-col bg-nomi-bg">
-    <header class="flex flex-none items-center gap-2 border-b border-nomi-line px-3 py-2">
-      <button type="button" class="inline-flex h-7 items-center gap-1.5 rounded-nomi-sm px-2 text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink">
-        <icon name="arrow-left" class="tabler-icon tabler-icon-arrow-left">
-        "返回设置"
-      <span class="text-body-sm text-nomi-ink"> "工作流设置"
-      <button type="button" aria-label="关闭工作流设置" class="grid size-7 place-items-center rounded-nomi-sm text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink">
-        <icon name="x" class="tabler-icon tabler-icon-x">
-    <div class="px-3 pt-3">
-      <div role="status" class="mt-4 border-l-2 bg-nomi-ink-05 px-3 py-3 border-nomi-warning">
-        <div class="text-body-sm font-semibold text-nomi-ink"> "这一次没读到配置，屏幕上显示的是上一次读到的那份"
-        <p class="mt-1 text-caption leading-relaxed text-nomi-ink-60"> "你的配置没有被清空，也没有被改写。原因：model catalog requires the Electron desktop runtime"
-        <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed mt-2 m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-          <span class="m_80f1301b mantine-Button-inner">
-            <span class="m_811560b9 mantine-Button-label"> "重新加载"
-        <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-    <div class="flex min-h-0 flex-1 gap-3 p-3">
-      <aside class="flex w-[268px] flex-none flex-col gap-3 overflow-y-auto">
-        <section class="flex shrink-0 flex-col gap-1.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5">
-          <div class="text-micro font-semibold text-nomi-ink-40"> "后端"
-          <button type="button" class="flex items-center justify-center gap-1.5 h-9 w-full rounded-nomi border border-dashed border-nomi-line text-caption text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent">
-            <icon name="plus" class="tabler-icon tabler-icon-plus">
-            "再接一台"
-        <section class="flex shrink-0 flex-col gap-1.5 rounded-nomi border border-nomi-line bg-nomi-paper p-2.5">
-          <div class="text-micro font-semibold text-nomi-ink-40">
-            "工作流"
-            "·"
-            "0"
-          <div class="flex flex-col gap-1 pb-1">
-            <p class="text-micro text-nomi-ink-40"> "这台还没有导入过工作流。"
-            <p class="text-micro leading-relaxed text-nomi-ink-30"> "回设置里的 ComfyUI 卡，用「导入自定义工作流」粘贴 ComfyUI 保存的工作流 JSON。"
-      <main class="flex min-h-0 min-w-0 flex-1 flex-col rounded-nomi border border-nomi-line bg-nomi-paper">
-        <div class="flex flex-none items-center gap-2 border-b border-nomi-line p-2.5">
-          <div class="min-w-0 flex-1">
-            <input aria-label="工作流名称" placeholder="给这条工作流起个名" disabled class="h-6 w-full max-w-[320px] rounded-nomi-sm border border-transparent bg-transparent px-1 -mx-1 text-body-sm text-nomi-ink outline-none placeholder:text-nomi-ink-30 hover:border-nomi-line focus:border-nomi-ink-40 disabled:opacity-60">
-            <div class="mt-0.5 flex items-center gap-1.5 px-0 text-micro text-nomi-ink-40">
-              "0 个节点"
-              "·"
-              "已暴露 0 个字段"
-          <button type="button" disabled class="inline-flex h-7 items-center gap-1 rounded-nomi-sm border border-nomi-line px-2 text-micro text-nomi-ink-60 hover:border-nomi-danger hover:text-nomi-danger disabled:opacity-45">
-            <icon name="trash" class="tabler-icon tabler-icon-trash">
-            "删除"
-          <span title="还没指定成品节点——不知道从哪取结果，保存了也跑不出东西">
-            <button type="button" disabled class="inline-flex h-7 items-center rounded-nomi-sm bg-nomi-ink px-3 text-micro font-semibold text-nomi-paper hover:bg-nomi-accent disabled:opacity-45"> "保存"
-        <div class="flex flex-none items-center gap-1.5 px-2.5 py-1.5 text-micro text-nomi-ink-40"> "点节点指定它的角色，或把它的输入变成画布上的可调字段。"
-        <div class="relative min-h-0 flex-1 overflow-hidden rounded-b-nomi bg-nomi-bg">
-          <div class="grid h-full place-items-center text-caption text-nomi-ink-40"> "这张图里没有节点。"
+弹窗「ComfyUI 工作流设置」
+  按钮 「返回设置」 图标：arrow-left
+  字：工作流设置
+  按钮 「关闭工作流设置」 图标：x
+  字：这一次没读到配置，屏幕上显示的是上一次读到的那份
+  字：你的配置没有被清空，也没有被改写。原因：model catalog requires the Electron desktop runtime
+  按钮 「重新加载」
+  字：后端
+  按钮 「再接一台」 图标：plus
+  字：工作流 · 0 这台还没有导入过工作流。 回设置里的 ComfyUI 卡，用「导入自定义工作流」粘贴 ComfyUI 保存的工作流 JSON。
+  输入框 「工作流名称」 占位：给这条工作流起个名 不能点
+  字：0 个节点 · 已暴露 0 个字段
+  按钮 「删除」 图标：trash 不能点
+  按钮 「保存」 不能点
+  字：点节点指定它的角色，或把它的输入变成画布上的可调字段。
+  字：这张图里没有节点。

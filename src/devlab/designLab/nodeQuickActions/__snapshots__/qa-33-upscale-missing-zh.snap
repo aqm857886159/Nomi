@@ -1,92 +1,29 @@
 # node-quick-actions/qa-33-upscale-missing-zh
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line">
-  <div class="generation-canvas-v2__stage group/canvas">
-    <div class="group/node absolute">
-      <div role="toolbar" board="u2.image-toolbar.shell" aria-label="图片操作" class="nodrag generation-canvas-react-flow__no-pan absolute left-1/2 z-[12] bottom-[calc(100%+40px)] group-has-[[data-node-inline-status]_[data-generation-status]]/node:bottom-[calc(100%+72px)] inline-flex w-max flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1 border border-nomi-line rounded-nomi bg-nomi-paper shadow-nomi-md group-data-[dragging=true]/canvas:invisible">
-        <button type="button" aria-label="交给助手" title="交给助手" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-          <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-          "交给助手"
-        <button type="button" aria-label="生成视频" disabled class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-          <icon name="video" class="tabler-icon tabler-icon-video">
-          "生成视频"
-        <button type="button" aria-label="抠图" title="抠图（去除背景，加入堆叠并设为主图）" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-          <icon name="scissors" class="tabler-icon tabler-icon-scissors">
-          "抠图"
-        <button type="button" board="u2.image-toolbar.menus" aria-label="改图" aria-expanded="true" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5 bg-nomi-ink-05 text-nomi-ink">
-          <icon name="adjustments-horizontal" class="tabler-icon tabler-icon-adjustments-horizontal">
-          "改图"
-          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-        <span class="inline-flex">
-          <button type="button" aria-label="多机位与宫格" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-            <icon name="camera" class="tabler-icon tabler-icon-camera">
-            "多机位与宫格"
-            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-        <button type="button" aria-label="更多" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-          <icon name="dots" class="tabler-icon tabler-icon-dots">
-          "更多"
-        <button type="button" aria-label="点击预览，点「加入」接到片尾，或拖到轨道" title="点击预览，点「加入」接到片尾，或拖到轨道" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-          <icon name="timeline" class="tabler-icon tabler-icon-timeline">
-      <div class="generation-canvas-v2-node__preview relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-accent bg-nomi-ink-05">
-        <img class="h-full w-full object-cover">
-      <span class="absolute left-[10px] top-[10px] z-[3] rounded-nomi-sm bg-nomi-paper/[0.82] px-2 py-[3px] text-micro font-medium text-nomi-ink-80 backdrop-blur-[8px]"> "雨夜街口 · 定场"
-<portals>
-  <button type="button" aria-label="改图" aria-expanded="true" data-state="open" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="多机位与宫格" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="更多图片操作" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <div role="menu" testid="toolbar-action-menu-refine" aria-label="改图" data-state="open" class="grid gap-0.5 max-h-[var(--<id>,100vh)] overflow-y-auto p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop">
-    <div role="group" class="grid gap-0.5">
-      <div class="px-2 py-1 text-micro text-workbench-muted select-none"> "生成新图"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="marquee-2" class="tabler-icon tabler-icon-marquee-2">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "改一块"
-      <div role="menuitem" board="layers.entry" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="stack-2" class="tabler-icon tabler-icon-stack-2">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "图层分离"
-      <div role="menuitem" title="还没有可用的放大模型" disabled class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="zoom-scan" class="tabler-icon tabler-icon-zoom-scan">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold"> "高清"
-            <span class="text-micro text-nomi-ink-40"> "还没有可用的放大模型"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="viewport-wide" class="tabler-icon tabler-icon-viewport-wide">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "扩图"
-    <div role="separator" class="h-px my-1 mx-2 bg-nomi-line">
-    <div role="group" class="grid gap-0.5">
-      <div class="px-2 py-1 text-micro text-workbench-muted select-none"> "本机处理"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="brush" class="tabler-icon tabler-icon-brush">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "画板"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="crop" class="tabler-icon tabler-icon-crop">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "裁剪"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="rotate-2" class="tabler-icon tabler-icon-rotate-2">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "向左旋转 90°"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="rotate-clockwise-2" class="tabler-icon tabler-icon-rotate-clockwise-2">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "向右旋转 90°"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="flip-horizontal" class="tabler-icon tabler-icon-flip-horizontal">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "水平翻转"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="flip-vertical" class="tabler-icon tabler-icon-flip-vertical">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "垂直翻转"
+分组「图片操作」
+  按钮 「交给助手」 图标：nomi-logo
+  按钮 「生成视频」 图标：video 不能点
+  按钮 「抠图」 提示：抠图（去除背景，加入堆叠并设为主图） 图标：scissors
+  按钮 「改图」 图标：adjustments-horizontal,chevron-down 展开
+  按钮 「多机位与宫格」 图标：camera,chevron-down
+  按钮 「更多」 图标：dots
+  按钮 「加入时间轴」 图标：timeline
+图片（有）
+字：雨夜街口 · 定场
+按钮 「改图」 展开
+按钮 「多机位与宫格」
+按钮 「更多图片操作」
+菜单「改图」
+  分组
+    字：生成新图
+    菜单项 「改一块」 图标：marquee-2
+    菜单项 「图层分离」 图标：stack-2
+    菜单项 「高清 还没有可用的放大模型」 提示：还没有可用的放大模型 图标：zoom-scan 不能点
+    菜单项 「扩图」 图标：viewport-wide
+  分组
+    字：本机处理
+    菜单项 「画板」 图标：brush
+    菜单项 「裁剪」 图标：crop
+    菜单项 「向左旋转 90°」 图标：rotate-2
+    菜单项 「向右旋转 90°」 图标：rotate-clockwise-2
+    菜单项 「水平翻转」 图标：flip-horizontal
+    菜单项 「垂直翻转」 图标：flip-vertical

@@ -1,62 +1,33 @@
 # update-reminder/update-03-dialog-windows-zh-dark
-<div class="relative h-[min(800px,100vh)] w-[min(700px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
-  <div class="bg-nomi-ink/20 p-6">
-    <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-      <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-        <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-          <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-            <span class="flex min-w-0 flex-1 items-center gap-2">
-              <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-              <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "新版本 0.25.0"
-            <button type="button" aria-label="关闭" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-              <icon name="svg(0 0 15 15)">
-          <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
-            <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
-              <div board="release.content" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pt-4">
-                <section>
-                  <div class="flex min-w-0 flex-col items-start gap-2 break-words">
-                    <div class="flex max-w-full flex-wrap items-center gap-2 text-caption font-semibold">
-                      <span class="rounded-pill px-2.5 py-1 tabular-nums bg-nomi-accent-soft text-nomi-accent"> "v0.24.1 → v0.25.0"
-                    <h3 class="m-0 max-w-full font-bold tracking-tight text-h1"> "一个账户几步接好模型，发送键先看约价，画布能拍样片和拆图层"
-                <details class="border-t border-nomi-line-soft pt-3 text-body-sm">
-                  <summary class="cursor-pointer font-medium"> "更多改进与修复"
-                  <section class="mt-3">
-                    <h4 class="m-0 text-caption font-semibold"> "接入模型与看清花费"
-                    <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                      <li> "一个 APIMart 账户几步接通全套模型"
-                      <li> "发送键旁直接显示这次大约花多少"
-                      <li> "设置页改版为 800×600 固定外框，六大页签零跳动且布局更清爽"
-                  <section class="mt-3">
-                    <h4 class="m-0 text-caption font-semibold"> "画布、样片与生成框"
-                    <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                      <li> "样片模式"
-                      <li> "图层分离"
-                      <li> "画布节点复制粘贴、Seedance 2.5 参考模式与「@」引用、缩放与首字高度七项修复"
-                  <section class="mt-3">
-                    <h4 class="m-0 text-caption font-semibold"> "Agent、花钱确认与审片"
-                    <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                      <li> "付费确认拆成对话里的镜头行与输入框上方一条确认栏"
-                      <li> "推理档位并入模型按钮（已在 GPT-6 Astra / GPT-6.1 Sol 开放，选「关」停思考并按家族优先级省略窄宽度名字）"
-                      <li> "流式排版清爽呈现、表格去竖框、单行 6 控件紧凑输入底栏"
-                  <section class="mt-3">
-                    <h4 class="m-0 text-caption font-semibold"> "界面、顶栏与半屏窄窗"
-                    <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                      <li> "44px 顶栏配 36px 右侧动作组，48/38px 六姿态 Nomi 形象同屏唯一且画布默认右侧停靠"
-                      <li> "380px 任务中心改版，全页统一进度环、零遮挡避让与可读错误提示"
-                      <li> "版本更新弹窗全新改版，卡片分组与决策栏固定"
-                  <p class="text-caption text-nomi-ink-60"> "还有 3 组改动，点左下角完整说明查看"
-            <div class="shrink-0 pt-3">
-              <footer board="release.footer" class="border-t border-nomi-line-soft pt-3">
-                <div class="space-y-2.5">
-                  <p class="m-0 flex items-center gap-1.5 text-caption text-nomi-ink-60">
-                    <icon name="shield-check" class="tabler-icon tabler-icon-shield-check shrink-0">
-                    "本地项目与素材不受影响"
-                  <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
-                    <div class="flex min-w-0 grow items-center gap-2">
-                      <a class="inline-flex items-center gap-1 text-caption text-nomi-ink-60 no-underline hover:text-nomi-ink">
-                        "完整说明"
-                        <icon name="external-link" class="tabler-icon tabler-icon-external-link">
-                    <div class="flex shrink-0 items-center gap-2">
-                      <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "稍后提醒"
-                      <span class="contents">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0 h-9 px-5 font-semibold"> "立即更新 · 272 MB"
+弹窗「新版本 0.25.0」
+  图标：nomi-logo
+  字：新版本 0.25.0
+  按钮 「关闭」 图标：svg(0 0 15 15)
+  字：v0.24.1 → v0.25.0 一个账户几步接好模型，发送键先看约价，画布能拍样片和拆图层
+  字：更多改进与修复
+  字：接入模型与看清花费
+  列表
+    字：一个 APIMart 账户几步接通全套模型
+    字：发送键旁直接显示这次大约花多少
+    字：设置页改版为 800×600 固定外框，六大页签零跳动且布局更清爽
+  字：画布、样片与生成框
+  列表
+    字：样片模式
+    字：图层分离
+    字：画布节点复制粘贴、Seedance 2.5 参考模式与「@」引用、缩放与首字高度七项修复
+  字：Agent、花钱确认与审片
+  列表
+    字：付费确认拆成对话里的镜头行与输入框上方一条确认栏
+    字：推理档位并入模型按钮（已在 GPT-6 Astra / GPT-6.1 Sol 开放，选「关」停思考并按家族优先级省略窄宽度名字）
+    字：流式排版清爽呈现、表格去竖框、单行 6 控件紧凑输入底栏
+  字：界面、顶栏与半屏窄窗
+  列表
+    字：44px 顶栏配 36px 右侧动作组，48/38px 六姿态 Nomi 形象同屏唯一且画布默认右侧停靠
+    字：380px 任务中心改版，全页统一进度环、零遮挡避让与可读错误提示
+    字：版本更新弹窗全新改版，卡片分组与决策栏固定
+  字：还有 3 组改动，点左下角完整说明查看
+  图标：shield-check
+  字：本地项目与素材不受影响
+  链接 「完整说明」 图标：external-link
+  按钮 「稍后提醒」
+  按钮 「立即更新 · 272 MB」

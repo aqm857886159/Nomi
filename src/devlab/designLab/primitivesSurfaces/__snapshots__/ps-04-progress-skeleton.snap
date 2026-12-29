@@ -1,26 +1,8 @@
 # primitives-surfaces/ps-04-progress-skeleton
-<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "DesignProgress · size=sm（更新下载）/ size=xs + var(--nomi-accent)（接入校验）"
-    <div class="gap-2 flex flex-col items-stretch">
-      <div class="m_db6d6462 mantine-Progress-root">
-        <div role="progressbar" class="m_2242eb65 mantine-Progress-section">
-      <div class="m_db6d6462 mantine-Progress-root">
-        <div role="progressbar" class="m_2242eb65 mantine-Progress-section">
-      <div class="m_db6d6462 mantine-Progress-root">
-        <div role="progressbar" class="m_2242eb65 mantine-Progress-section">
-      <div class="m_db6d6462 mantine-Progress-root">
-        <div role="progressbar" class="m_2242eb65 mantine-Progress-section">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "NomiSkeleton · 项目库 loading 的卡片占位（className=h-32 · 唯一真实用法）"
-    <div class="gap-2 flex flex-col items-stretch">
-      <div class="grid grid-cols-2 gap-2">
-        <div role="status" aria-label="加载中" class="flex flex-col gap-2">
-        <div role="status" aria-label="加载中" class="flex flex-col gap-2">
-        <div role="status" aria-label="加载中" class="flex flex-col gap-2">
-        <div role="status" aria-label="加载中" class="flex flex-col gap-2">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "⚠️ NomiSkeleton lines=1 / 3：组件支持，生产零使用（motion-reduce 不闪）"
-    <div class="gap-2 flex flex-col items-stretch">
-      <div role="status" aria-label="加载中" class="flex flex-col gap-2">
-      <div role="status" aria-label="加载中" class="flex flex-col gap-2">
+字：DesignProgress · size=sm（更新下载）/ size=xs + var(--nomi-accent)（接入校验）
+进度 值：0%
+进度 值：38%
+进度 值：62%
+进度 值：100%
+字：NomiSkeleton · 项目库 loading 的卡片占位（className=h-32 · 唯一真实用法）
+字：⚠️ NomiSkeleton lines=1 / 3：组件支持，生产零使用（motion-reduce 不闪）

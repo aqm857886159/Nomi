@@ -1,15 +1,5 @@
 # canvas-group-header/grp-11-collapsed-ocean
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
-  <article class="absolute isolate z-[3] select-none overflow-visible">
-    <div class="pointer-events-none absolute inset-0 z-0">
-      <button type="button" aria-label="6 节点" class="pointer-events-auto absolute left-[calc(100%+4px)] z-[9] inline-flex min-h-7 items-center gap-1 whitespace-nowrap rounded-full px-2.5 top-0 border text-micro font-semibold tabular-nums border-nomi-line bg-nomi-paper text-nomi-ink shadow-nomi-md transition-[transform,background-color,border-color] duration-nomi-micro motion-reduce:transition-none hover:-translate-y-0.5 hover:border-nomi-ink-20 hover:bg-nomi-ink-05">
-        "6 节点"
-    <div role="group" aria-label="已收起分组「雨夜便利店」· 6 个节点" class="absolute inset-0 z-[2] flex flex-col overflow-hidden rounded-nomi-lg pointer-events-auto cursor-grab active:cursor-grabbing shadow-nomi-lg bg-nomi-group-ocean-soft">
-      <div class="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-nomi-ink-05">
-        <span class="grid size-14 place-items-center rounded-nomi-lg bg-nomi-ink text-nomi-paper shadow-nomi-md">
-          <icon name="stack-2" class="tabler-icon tabler-icon-stack-2">
-      <div class="flex items-center justify-between gap-3 border-t border-nomi-line px-3 py-2.5">
-        <div class="min-w-0">
-          <div class="truncate text-body-sm font-semibold text-nomi-ink"> "雨夜便利店"
-          <div class="text-micro text-nomi-ink-60"> "6 节点"
-        <span class="shrink-0 text-micro text-nomi-ink-40"> "拖动整体"
+按钮 「6 节点」
+分组「已收起分组「雨夜便利店」· 6 个节点」
+  图标：stack-2
+  字：雨夜便利店 6 节点 拖动整体

@@ -1,20 +1,9 @@
 # agent-panel-v4/v4-errorbar-request-rejected
-<div class="flex flex-col gap-2.5 rounded-nomi border border-nomi-line-soft bg-nomi-paper p-2.5">
-  <div class="min-w-0 space-y-1.5 rounded-nomi border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-2 text-caption [overflow-wrap:anywhere]">
-    <div class="flex items-start gap-2">
-      <span class="mt-0.5 shrink-0 text-nomi-danger">
-        <icon name="alert-triangle" class="tabler-icon tabler-icon-alert-triangle">
-      <div class="min-w-0 flex-1 space-y-0.5">
-        <p class="m-0 font-medium leading-snug text-nomi-danger-ink"> "这一轮没跑完：服务商拒绝了这次请求"
-        <p class="m-0 text-micro leading-relaxed text-nomi-ink-80"> "原样重试多半还会被拒。可以换个模型，或在技术详情里看服务商原话。"
-      <button type="button" aria-label="关闭提示" title="关闭提示" class="inline-grid place-items-center rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] -mr-1 -mt-0.5 size-6 shrink-0 text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink">
-        <icon name="x" class="tabler-icon tabler-icon-x">
-    <div class="min-w-0">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-0 bg-nomi-danger text-nomi-paper hover:enabled:bg-nomi-danger-ink disabled:hover:bg-nomi-danger"> "换个模型"
-        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-auto min-h-0 border-0 bg-transparent px-0 text-nomi-ink-60 hover:text-nomi-ink text-caption"> "仍要重试"
-        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft hover:bg-workbench-hover active:bg-workbench-pressed h-auto border-0 bg-transparent p-0 shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink"> "复制详情"
-        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-auto min-h-0 border-0 bg-transparent px-0 text-nomi-ink-60 hover:text-nomi-ink text-caption"> "反馈问题"
-        <button type="button" class="justify-center rounded-workbench-control font-medium relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] border-workbench-border-soft hover:bg-workbench-hover active:bg-workbench-pressed h-auto border-0 bg-transparent p-0 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-micro text-nomi-ink-40 hover:text-nomi-ink-60">
-          "技术详情"
-          <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right">
+图标：alert-triangle
+字：这一轮没跑完：服务商拒绝了这次请求 原样重试多半还会被拒。可以换个模型，或在技术详情里看服务商原话。
+按钮 「关闭提示」 图标：x
+按钮 「换个模型」
+按钮 「仍要重试」
+按钮 「复制详情」
+按钮 「反馈问题」
+按钮 「技术详情」 图标：chevron-right

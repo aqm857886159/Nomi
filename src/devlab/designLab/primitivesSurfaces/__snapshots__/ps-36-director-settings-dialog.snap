@@ -1,72 +1,36 @@
 # primitives-surfaces/ps-36-director-settings-dialog
-<portals>
-  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-        <header class="m_b5489c3c shrink-0 *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-          <h2 class="m_615af6c9 min-w-0 mantine-Modal-title"> "导演台偏好设置"
-          <button type="button" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-            <icon name="svg(0 0 15 15)">
-        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
-          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))]">
-            <div testid="director-settings-dialog" class="flex flex-col gap-3">
-              <section>
-                <div class="mb-2.5 flex items-center gap-1.5">
-                  <span class="min-w-0 flex-1 truncate text-caption font-semibold text-nomi-ink-60"> "视口漫游"
-                  <button type="button" aria-label="重置" title="重置" class="inline-flex shrink-0 items-center rounded-nomi-sm p-0.5 text-nomi-ink-30 hover:bg-workbench-hover hover:text-nomi-ink">
-                    <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-                <div class="flex items-center gap-1">
-                  <label class="mb-2 grid grid-cols-[64px_1fr_64px] items-center gap-2 text-caption min-w-0 flex-1">
-                    <span class="truncate text-nomi-ink-60"> "漫游速度"
-                    <input type="range" value="5" class="h-1 w-full cursor-pointer rounded-full accent-nomi-accent">
-                    <span class="inline-flex items-center gap-1">
-                      <input type="text" value="5.0" class="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1.5 py-0.5 text-right font-nomi-mono text-caption text-nomi-ink">
-                      <span class="text-micro text-nomi-ink-40"> "m/s"
-                  <button type="button" aria-label="恢复默认" title="恢复默认" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                    <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-                <div class="flex items-center gap-1">
-                  <label class="mb-2 grid grid-cols-[64px_1fr_64px] items-center gap-2 text-caption min-w-0 flex-1">
-                    <span class="truncate text-nomi-ink-60"> "方向键转速"
-                    <input type="range" value="57.29577951308232" class="h-1 w-full cursor-pointer rounded-full accent-nomi-accent">
-                    <span class="inline-flex items-center gap-1">
-                      <input type="text" value="57" class="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1.5 py-0.5 text-right font-nomi-mono text-caption text-nomi-ink">
-                      <span class="text-micro text-nomi-ink-40"> "°/s"
-                  <button type="button" aria-label="恢复默认" title="恢复默认" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                    <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-                <div class="flex items-center gap-1">
-                  <label class="mb-2 grid grid-cols-[64px_1fr_64px] items-center gap-2 text-caption min-w-0 flex-1">
-                    <span class="truncate text-nomi-ink-60"> "旋转灵敏度"
-                    <input type="range" value="1" class="h-1 w-full cursor-pointer rounded-full accent-nomi-accent">
-                    <span class="inline-flex items-center gap-1">
-                      <input type="text" value="1.0" class="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1.5 py-0.5 text-right font-nomi-mono text-caption text-nomi-ink">
-                      <span class="text-micro text-nomi-ink-40"> "×"
-                  <button type="button" aria-label="恢复默认" title="恢复默认" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                    <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-                <div class="flex items-center gap-1">
-                  <label class="mb-2 grid grid-cols-[64px_1fr_64px] items-center gap-2 text-caption min-w-0 flex-1">
-                    <span class="truncate text-nomi-ink-60"> "平移灵敏度"
-                    <input type="range" value="1" class="h-1 w-full cursor-pointer rounded-full accent-nomi-accent">
-                    <span class="inline-flex items-center gap-1">
-                      <input type="text" value="1.0" class="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1.5 py-0.5 text-right font-nomi-mono text-caption text-nomi-ink">
-                      <span class="text-micro text-nomi-ink-40"> "×"
-                  <button type="button" aria-label="恢复默认" title="恢复默认" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                    <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-                <div class="flex items-center gap-1">
-                  <label class="mb-2 grid grid-cols-[64px_1fr_64px] items-center gap-2 text-caption min-w-0 flex-1">
-                    <span class="truncate text-nomi-ink-60"> "惯性阻尼"
-                    <input type="range" value="0.15" class="h-1 w-full cursor-pointer rounded-full accent-nomi-accent">
-                    <span class="inline-flex items-center gap-1">
-                      <input type="text" value="0.15" class="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1.5 py-0.5 text-right font-nomi-mono text-caption text-nomi-ink">
-                  <button type="button" aria-label="恢复默认" title="恢复默认" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                    <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-              <section>
-                <div class="mb-2.5 flex items-center gap-1.5">
-                  <span class="min-w-0 flex-1 truncate text-caption font-semibold text-nomi-ink-60"> "视口主题"
-                <div role="radiogroup" aria-label="视口主题" class="grid rounded-nomi bg-nomi-ink-05 p-1 gap-1">
-                  <button role="radio" type="button" title="纯黑天空 + 深色地板" aria-checked="true" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm"> "深邃黑"
-                  <button role="radio" type="button" title="Blender 风格灰 + 红绿坐标轴" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "中性灰"
-              <div class="flex items-center justify-between gap-2 border-t border-nomi-line-soft pt-2">
-                <span class="text-micro text-nomi-ink-40"> "偏好只存本机，不入工程"
-                <button type="button" testid="director-settings-help" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed">
-                  <icon name="help" class="tabler-icon tabler-icon-help">
-                  "操作说明与快捷键"
+弹窗「导演台偏好设置」
+  字：导演台偏好设置
+  按钮 图标：svg(0 0 15 15)
+  字：视口漫游
+  按钮 「重置」 图标：refresh
+  字：漫游速度
+  滑块 值：5
+  输入框 值：5.0
+  字：m/s
+  按钮 「恢复默认」 图标：refresh 不能点
+  字：方向键转速
+  滑块 值：57.29577951308232
+  输入框 值：57
+  字：°/s
+  按钮 「恢复默认」 图标：refresh 不能点
+  字：旋转灵敏度
+  滑块 值：1
+  输入框 值：1.0
+  字：×
+  按钮 「恢复默认」 图标：refresh 不能点
+  字：平移灵敏度
+  滑块 值：1
+  输入框 值：1.0
+  字：×
+  按钮 「恢复默认」 图标：refresh 不能点
+  字：惯性阻尼
+  滑块 值：0.15
+  输入框 值：0.15
+  按钮 「恢复默认」 图标：refresh 不能点
+  字：视口主题
+  分组「视口主题」
+    单选 「深邃黑」 提示：纯黑天空 + 深色地板 选中
+    单选 「中性灰」 提示：Blender 风格灰 + 红绿坐标轴
+  字：偏好只存本机，不入工程
+  按钮 「操作说明与快捷键」 图标：help

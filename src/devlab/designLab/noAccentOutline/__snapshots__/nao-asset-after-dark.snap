@@ -1,43 +1,25 @@
 # no-accent-outline/nao-asset-after-dark
-<div class="nao-after">
-  <div class="grid grid-cols-2 gap-3 p-6">
-    <div role="button" aria-label="海边公路.png" aria-selected="true" data-state="closed" class="group relative flex aspect-square items-center justify-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05 cursor-grab active:cursor-grabbing">
-      <img alt="海边公路.png" class="w-full h-full object-cover object-top">
-      <span class="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-nomi-ink text-nomi-paper shadow-nomi-sm px-2 py-0.5 text-micro leading-none">
-        <icon name="photo" class="tabler-icon tabler-icon-photo">
-        "图片"
-      <button type="button" aria-label="勾选 海边公路.png" aria-pressed="true" class="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-pill border shadow-nomi-sm border-nomi-ink bg-nomi-ink text-nomi-paper z-[2] cursor-pointer hover:border-nomi-ink-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink">
-        <icon name="check" class="tabler-icon tabler-icon-check">
-      <span class="absolute bottom-0 left-0 right-0 truncate bg-gradient-to-t from-[oklch(0_0_0/0.6)] to-transparent px-1.5 pb-1 pt-2.5 text-micro text-nomi-paper">
-        <span title="海边公路.png" class="flex min-w-0 items-center gap-1">
-          <span class="truncate"> "海边公路.png"
-    <div role="button" aria-label="沙漠公路.png" aria-selected="true" data-state="closed" class="group relative flex aspect-square items-center justify-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05 cursor-grab active:cursor-grabbing">
-      <img alt="沙漠公路.png" class="w-full h-full object-cover object-top">
-      <span class="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-nomi-ink text-nomi-paper shadow-nomi-sm px-2 py-0.5 text-micro leading-none">
-        <icon name="photo" class="tabler-icon tabler-icon-photo">
-        "图片"
-      <button type="button" aria-label="勾选 沙漠公路.png" aria-pressed="true" class="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-pill border shadow-nomi-sm border-nomi-ink bg-nomi-ink text-nomi-paper z-[2] cursor-pointer hover:border-nomi-ink-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink">
-        <icon name="check" class="tabler-icon tabler-icon-check">
-      <span class="absolute bottom-0 left-0 right-0 truncate bg-gradient-to-t from-[oklch(0_0_0/0.6)] to-transparent px-1.5 pb-1 pt-2.5 text-micro text-nomi-paper">
-        <span title="沙漠公路.png" class="flex min-w-0 items-center gap-1">
-          <span class="truncate"> "沙漠公路.png"
-    <div role="button" aria-label="夜景.png" data-state="closed" class="group relative flex aspect-square items-center justify-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05 cursor-grab active:cursor-grabbing">
-      <img alt="夜景.png" class="w-full h-full object-cover object-top">
-      <span class="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-nomi-ink text-nomi-paper shadow-nomi-sm px-2 py-0.5 text-micro leading-none">
-        <icon name="photo" class="tabler-icon tabler-icon-photo">
-        "图片"
-      <button type="button" aria-label="勾选 夜景.png" class="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-pill border shadow-nomi-sm border-nomi-line bg-nomi-paper/85 text-transparent group-hover:text-nomi-ink-40 z-[2] cursor-pointer hover:border-nomi-ink-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink">
-        <icon name="check" class="tabler-icon tabler-icon-check">
-      <span class="absolute bottom-0 left-0 right-0 truncate bg-gradient-to-t from-[oklch(0_0_0/0.6)] to-transparent px-1.5 pb-1 pt-2.5 text-micro text-nomi-paper">
-        <span title="夜景.png" class="flex min-w-0 items-center gap-1">
-          <span class="truncate"> "夜景.png"
-    <div role="button" aria-label="雨天.png" data-state="closed" class="group relative flex aspect-square items-center justify-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05 cursor-grab active:cursor-grabbing">
-      <img alt="雨天.png" class="w-full h-full object-cover object-top">
-      <span class="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-nomi-ink text-nomi-paper shadow-nomi-sm px-2 py-0.5 text-micro leading-none">
-        <icon name="photo" class="tabler-icon tabler-icon-photo">
-        "图片"
-      <button type="button" aria-label="勾选 雨天.png" class="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-pill border shadow-nomi-sm border-nomi-line bg-nomi-paper/85 text-transparent group-hover:text-nomi-ink-40 z-[2] cursor-pointer hover:border-nomi-ink-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink">
-        <icon name="check" class="tabler-icon tabler-icon-check">
-      <span class="absolute bottom-0 left-0 right-0 truncate bg-gradient-to-t from-[oklch(0_0_0/0.6)] to-transparent px-1.5 pb-1 pt-2.5 text-micro text-nomi-paper">
-        <span title="雨天.png" class="flex min-w-0 items-center gap-1">
-          <span class="truncate"> "雨天.png"
+按钮「海边公路.png」
+  图片（有）「海边公路.png」
+  图标：photo
+  字：图片
+  按钮 「勾选 海边公路.png」 图标：check 选中
+  字：海边公路.png
+按钮「沙漠公路.png」
+  图片（有）「沙漠公路.png」
+  图标：photo
+  字：图片
+  按钮 「勾选 沙漠公路.png」 图标：check 选中
+  字：沙漠公路.png
+按钮「夜景.png」
+  图片（有）「夜景.png」
+  图标：photo
+  字：图片
+  按钮 「勾选 夜景.png」 图标：check
+  字：夜景.png
+按钮「雨天.png」
+  图片（有）「雨天.png」
+  图标：photo
+  字：图片
+  按钮 「勾选 雨天.png」 图标：check
+  字：雨天.png

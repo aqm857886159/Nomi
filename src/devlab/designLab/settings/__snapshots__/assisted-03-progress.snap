@@ -1,57 +1,15 @@
 # settings/assisted-03-progress
-<div class="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-4">
-  <details class="group bg-nomi-paper px-3.5 py-2.5">
-    <summary class="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex w-full items-center gap-3 text-left">
-      <span class="min-w-0 flex-1">
-        <strong class="block text-body-sm font-semibold leading-5 text-nomi-ink"> "用 AI 帮我接入"
-        <span class="block text-caption leading-normal text-nomi-ink-60"> "让你在用的 AI 助手（Claude Code、Codex 等）把别家模型接进 Nomi"
-      <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right shrink-0 text-nomi-ink-60 transition-transform group-open:rotate-90">
-    <div class="mt-3 flex flex-col gap-3">
-      <div class="flex flex-col gap-2.5">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="min-w-0 text-body-sm font-semibold text-nomi-ink"> "Codex 正在接入 Seedance 2.0"
-            <span class="shrink-0 rounded-full px-2 py-0.5 text-micro font-semibold bg-nomi-accent-soft text-nomi-accent"> "进行中"
-          <div class="mt-0.5 text-micro leading-relaxed text-nomi-ink-40"> "这个窗口可以关，进度会留着。"
-        <ol class="flex flex-col gap-1.5">
-          <li class="flex items-start gap-2">
-            <icon name="circle-check" class="tabler-icon tabler-icon-circle-check mt-0.5 shrink-0 text-workbench-success-ink">
-            <span class="min-w-0 flex-1">
-              <span class="block text-caption font-semibold text-nomi-ink"> "建立接入会话"
-              <span class="mt-0.5 block text-micro leading-relaxed text-nomi-ink-40">
-                "助手说明了要接什么"
-                "·"
-                <code class="font-mono"> "draft"
-          <li class="flex items-start gap-2">
-            <icon name="circle-check" class="tabler-icon tabler-icon-circle-check mt-0.5 shrink-0 text-workbench-success-ink">
-            <span class="min-w-0 flex-1">
-              <span class="block text-caption font-semibold text-nomi-ink"> "你贴 Key"
-              <span class="mt-0.5 block text-micro leading-relaxed text-nomi-ink-40">
-                "在 Nomi 的安全页里，助手看不到"
-                "·"
-                <code class="font-mono"> "needs_credential"
-          <li class="flex items-start gap-2">
-            <icon name="circle-check" class="tabler-icon tabler-icon-circle-check mt-0.5 shrink-0 text-workbench-success-ink">
-            <span class="min-w-0 flex-1">
-              <span class="block text-caption font-semibold text-nomi-ink"> "找模型、挑模型"
-              <span class="mt-0.5 block text-micro leading-relaxed text-nomi-ink-40">
-                "读对方的模型列表，或由助手手填候选"
-                "·"
-                <code class="font-mono"> "needs_input → discovering → needs_selection"
-          <li class="flex items-start gap-2">
-            <span role="status" aria-label="加载中" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none mt-0.5 shrink-0 text-nomi-accent">
-              <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
-            <span class="min-w-0 flex-1">
-              <span class="block text-caption font-semibold text-nomi-ink"> "试跑一次验证"
-              <span class="mt-0.5 block text-micro leading-relaxed text-nomi-ink-40">
-                "发出请求前会先弹确认"
-                "·"
-                <code class="font-mono"> "ready_to_certify → certifying"
-          <li class="flex items-start gap-2">
-            <icon name="circle-dashed" class="tabler-icon tabler-icon-circle-dashed mt-0.5 shrink-0 text-nomi-ink-30">
-            <span class="min-w-0 flex-1">
-              <span class="block text-caption font-semibold text-nomi-ink-40"> "出现在上面的「已接入」里"
-              <span class="mt-0.5 block text-micro leading-relaxed text-nomi-ink-40">
-                "带一次真实产出当凭据"
-                "·"
-                <code class="font-mono"> "committing → completed"
+字：用 AI 帮我接入 让你在用的 AI 助手（Claude Code、Codex 等）把别家模型接进 Nomi
+图标：chevron-right
+字：Codex 正在接入 Seedance 2.0 进行中 这个窗口可以关，进度会留着。
+列表
+  图标：circle-check
+  字：建立接入会话 助手说明了要接什么 · draft
+  图标：circle-check
+  字：你贴 Key 在 Nomi 的安全页里，助手看不到 · needs_credential
+  图标：circle-check
+  字：找模型、挑模型 读对方的模型列表，或由助手手填候选 · needs_input → discovering → needs_selection
+  图标：nomi-logo
+  字：试跑一次验证 发出请求前会先弹确认 · ready_to_certify → certifying
+  图标：circle-dashed
+  字：出现在上面的「已接入」里 带一次真实产出当凭据 · committing → completed

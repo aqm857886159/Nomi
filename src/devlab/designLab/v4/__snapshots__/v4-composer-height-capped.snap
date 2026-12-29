@@ -1,28 +1,7 @@
 # agent-panel-v4/v4-composer-height-capped
-<div class="flex flex-col gap-2.5 rounded-nomi border border-nomi-line-soft bg-nomi-paper p-2.5">
-  <div board="slash.agent.enter-guard" class="group/ask relative flex shrink-0 flex-col overflow-visible rounded-nomi border bg-nomi-paper border-nomi-ink-40">
-    <div class="contents">
-      <div placeholder="继续告诉 Nomi 要改什么…" class="text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]">
-        <div role="textbox" aria-label="给 Nomi 的消息" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
-          "这是一段贴进来的长提示词：她推开咖啡馆的门，"
-          "红色杯子放在白色桌面上，侧光，浅景深，"
-          "胶片颗粒，16:9，镜头缓慢推进，"
-          "背景虚化的街道有行人经过，"
-          "杯沿有一道高光随时间移动，"
-          "最后她按下录制键，画面定格。"
-    <div class="h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]">
-      <div board="agent.composer.single-tier" class="flex min-w-0 items-center gap-1.5 h-full [@container_(max-width:379px)]:gap-0.5">
-        <button type="button" aria-label="添加文件" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05">
-          <icon name="plus" class="tabler-icon tabler-icon-plus">
-        <button type="button" board="agent.composer.model-level" class="flex items-center h-7 min-w-14 shrink gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
-          <span class="min-w-0 truncate"> "GPT-5.6"
-          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0">
-        <span title="当前输入框不支持技能菜单" data-state="closed" class="inline-flex shrink-0">
-          <button type="button" aria-label="技能" disabled class="flex min-w-0 items-center h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
-            <icon name="package" class="tabler-icon tabler-icon-package">
-            <span class="[@container_(max-width:285px)]:hidden"> "技能"
-        <span data-state="closed" class="inline-flex shrink-0">
-          <button type="button" board="permission.trigger" aria-label="请求批准" class="flex items-center h-7 min-w-7 shrink-0 justify-center gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
-            <icon name="hand-stop" class="tabler-icon tabler-icon-hand-stop shrink-0">
-        <button type="button" aria-label="发送" class="grid shrink-0 place-items-center rounded-pill size-7 bg-nomi-ink text-nomi-paper">
-          <icon name="arrow-up" class="tabler-icon tabler-icon-arrow-up">
+输入框 「给 Nomi 的消息」 占位：继续告诉 Nomi 要改什么… 值：这是一段贴进来的长提示词：她推开咖啡馆的门， 红色杯子放在白色桌面上，侧光，浅景深， 胶片颗粒，16:9，镜头缓慢推进， 背景虚化的街道有行人经过， 杯沿有一道高光随时间移动， 最后她按下录制键，画面定格。
+按钮 「添加文件」 图标：plus
+按钮 「GPT-5.6」 图标：chevron-down
+按钮 「技能」 图标：package 不能点
+按钮 「请求批准」 图标：hand-stop
+按钮 「发送」 图标：arrow-up

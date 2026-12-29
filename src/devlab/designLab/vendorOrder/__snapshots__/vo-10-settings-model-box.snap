@@ -1,12 +1,4 @@
 # vendor-order/vo-10-settings-model-box
-<div class="rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <section class="min-w-0 space-y-2">
-    <div class="min-w-0 overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft">
-      <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_auto]">
-        <div class="flex min-w-0 items-center gap-2 text-left">
-          <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-            <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "模型框里显示哪些、排在哪"
-            <div class="text-caption font-normal leading-4 text-nomi-ink-60"> "对话 0 · 图片 8 · 视频 0 · 音频 0"
-        <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-          <span class="text-caption font-medium text-nomi-accent"> "整理"
-          <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right shrink-0 text-nomi-ink-60">
+字：模型框里显示哪些、排在哪 对话 0 · 图片 8 · 视频 0 · 音频 0
+字：整理
+图标：chevron-right

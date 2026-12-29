@@ -1,20 +1,9 @@
 # depth-action/depth-action-03-processing
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
-  <div class="absolute">
-    <div class="relative">
-      <div class="generation-canvas-v2-node__preview relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
-        <img class="h-full w-full object-cover">
-      <span class="absolute left-[10px] top-[10px] z-[3] rounded-nomi-sm bg-nomi-paper/[0.82] px-2 py-[3px] text-micro font-medium text-nomi-ink-80 backdrop-blur-[8px]"> "镜头 1 · 推门走进来"
-  <icon name="svg" class="absolute">
-  <div class="absolute">
-    <div class="relative">
-      <span class="absolute left-[10px] top-[10px] z-[3] rounded-nomi-sm bg-nomi-paper/[0.82] px-2 py-[3px] text-micro font-medium text-nomi-ink-80 backdrop-blur-[8px]"> "镜头 1 · 深度"
-      <div class="generation-canvas-v2-node__generating-overlay absolute inset-0 z-[4] rounded-nomi overflow-hidden bg-nomi-paper/[0.65] pointer-events-none">
-        <img alt="ComfyUI 采样活预览" class="absolute inset-0 h-full w-full object-cover opacity-90">
-        <div class="absolute inset-x-0 top-0 z-[1] flex items-center gap-2 px-2 py-1.5 border-b border-nomi-line bg-nomi-paper/[0.96] shadow-nomi-sm">
-          <div class="grid place-items-center rounded-full size-4 shrink-0 text-nomi-ink-80">
-            <icon name="svg(0 0 44 44)" class="size-4">
-          <span class="min-w-0 flex-1 truncate text-micro font-medium text-nomi-ink-80"> "正在逐帧推理 · 预计还要 1:20"
-          <button type="button" aria-label="取消这次生成" class="pointer-events-auto inline-flex shrink-0 items-center gap-1 rounded-full text-micro font-medium text-workbench-danger bg-[var(--workbench-danger-soft)] hover:opacity-85 px-2 py-0.5">
-            <icon name="player-stop" class="tabler-icon tabler-icon-player-stop">
-            "取消"
+图片（有）
+字：镜头 1 · 推门走进来
+图标：svg
+字：镜头 1 · 深度
+图片（有）「ComfyUI 采样活预览」
+图标：svg(0 0 44 44)
+字：正在逐帧推理 · 预计还要 1:20
+按钮 「取消」 语义名：取消这次生成 图标：player-stop

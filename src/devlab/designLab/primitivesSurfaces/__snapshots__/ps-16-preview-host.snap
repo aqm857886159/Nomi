@@ -1,22 +1,7 @@
 # primitives-surfaces/ps-16-preview-host
-<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "包在 NomiPreviewHost 里的身份族（文案走它自己的 i18n 实例）"
-    <div class="gap-2 flex flex-col items-stretch">
-      <div class="flex items-center gap-3">
-        <div aria-label="Nomi" class="nomi-brand inline-flex items-center gap-2 shrink-0">
-          <icon name="svg(0 0 28 28)" class="shrink-0">
-          <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none nomi-brand__word text-nomi-ink">
-            "No"
-            <span class="nomi-wordmark__accent text-nomi-accent"> "m"
-            "i"
-        <div aria-label="Nomi AI" class="nomi-ai-label inline-flex items-center gap-2 shrink-0">
-          <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-          <span class="nomi-ai-label__text leading-none">
-            <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none nomi-ai-label__word text-nomi-ink">
-              "No"
-              <span class="nomi-wordmark__accent text-nomi-accent"> "m"
-              "i"
-            <span class="nomi-ai-label__suffix font-nomi-display text-nomi-ink-60 tracking-[-0.01em]"> "AI"
-        <span role="status" aria-label="加载中" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none">
-          <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
+字：包在 NomiPreviewHost 里的身份族（文案走它自己的 i18n 实例）
+图标：svg(0 0 28 28)
+字：No m i
+图标：nomi-logo
+字：No m i AI
+图标：nomi-logo

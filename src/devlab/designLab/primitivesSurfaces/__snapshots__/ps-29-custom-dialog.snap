@@ -1,67 +1,18 @@
 # primitives-surfaces/ps-29-custom-dialog
-<portals>
-  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden workbench-shell m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-        <header class="m_b5489c3c shrink-0 *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-          <span class="block leading-none">
-            <span class="flex min-w-0 items-baseline gap-2">
-              <h2 class="m_615af6c9 text-body font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "请求脚本"
-              <span class="min-w-0 flex-1 truncate text-caption text-nomi-ink-60"> "Census"
-          <button type="button" aria-label="关闭自定义调用编辑器" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-            <icon name="svg(0 0 15 15)">
-        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
-          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))]">
-            <div class="flex w-full flex-col gap-3">
-              <div class="text-caption text-nomi-ink-60 -mt-1"> "脚本会接管这个模型的真实请求；先测试成功，再保存使用。"
-              <div class="flex flex-col gap-1.5">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-body-sm font-semibold text-nomi-ink"> "脚本"
-                  <button type="button" aria-label="选择脚本模板" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-6">
-                    <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "选择脚本模板"
-                    <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-                <textarea aria-label="Census · 所有模式（默认）的自定义调用脚本" placeholder="// 一段 async 函数体：自己发请求、自己轮询，最后 return 结果 URL。 // 可从模板开始修改，或展开下方“AI 帮写”。" class="w-full rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 py-2 text-nomi-ink placeholder:text-nomi-ink-40 resize-y font-nomi-mono text-caption leading-relaxed">
-                <details class="text-caption text-nomi-ink-60">
-                  <summary class="cursor-pointer select-none text-micro text-nomi-ink-40">
-                    "脚本 API"
-                    "："
-                  <ul class="mt-1.5 flex flex-col gap-1 pl-1">
-              <details class="border-t border-nomi-line-soft pt-3">
-                <summary class="cursor-pointer select-none text-caption font-semibold text-nomi-ink-60 hover:text-nomi-ink">
-                  "需要 Nomi 帮你写脚本？"
-                  <span class="ml-1.5 font-normal text-nomi-ink-40"> "可选"
-                <div class="mt-2 flex flex-col gap-1.5">
-                  <div class="font-nomi-mono text-caption leading-relaxed m_46b77525 mantine-InputWrapper-root mantine-Textarea-root">
-                    <div class="m_6c018570 mantine-Input-wrapper mantine-Textarea-wrapper">
-                      <textarea aria-label="接口材料" placeholder="粘贴该服务的接口文档片段或 curl 示例…" class="m_8fb7ebe7 mantine-Input-input mantine-Textarea-input">
-                  <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
-                    <div class="flex shrink-0 items-center gap-2">
-                      <span class="contents">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0">
-                          <icon name="sparkles" class="tabler-icon tabler-icon-sparkles">
-                          "AI 生成"
-              <details class="flex flex-col gap-1.5">
-                <summary class="cursor-pointer select-none text-body-sm font-semibold text-nomi-ink"> "连接变量（可选）"
-                <div class="mt-1.5 flex flex-col gap-1.5">
-                  <div class="text-caption leading-relaxed text-nomi-ink-60">
-                    "Nomi 只准备了一个密钥槽。有的服务还要第二个密钥、区域、版本号——在这里自己加，脚本里用 config.名字 取出来。"
-                    <span class="ml-1 text-nomi-ink-40"> "这些填一次，该服务下所有模型共用。"
-                  <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed self-start m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                    <span class="m_80f1301b mantine-Button-inner">
-                      <span class="m_a74036a mantine-Button-section">
-                        <icon name="plus" class="tabler-icon tabler-icon-plus">
-                      <span class="m_811560b9 mantine-Button-label"> "加一条"
-                  <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-              <details class="text-micro leading-relaxed text-nomi-ink-40">
-                <summary class="cursor-pointer select-none"> "安全与使用限制"
-                <p class="mt-1.5">
-                  "脚本可发起网络请求，只使用你信任的代码；成功产物仍会自动存入项目。"
-                  <span class="ml-1 text-[color:var(--nomi-warning)]"> "两种情况这条路走不通：只支持回调通知的（你的电脑没有公网地址收不到）、只给 SDK 不给接口文档的（脚本里装不了依赖包）。"
-              <div class="border-t border-nomi-line pt-3">
-                <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2 min-h-9">
-                  <div class="flex shrink-0 items-center gap-2">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "取消"
-                    <span title="先填写请求脚本" class="contents">
-                      <button type="button" disabled class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0">
-                        <icon name="player-play" class="tabler-icon tabler-icon-player-play">
-                        "测试运行"
+弹窗「请求脚本」
+  字：请求脚本 Census
+  按钮 「关闭自定义调用编辑器」 图标：svg(0 0 15 15)
+  字：脚本会接管这个模型的真实请求；先测试成功，再保存使用。
+  字：脚本
+  按钮 「选择脚本模板」 图标：chevron-down
+  输入框 「Census · 所有模式（默认）的自定义调用脚本」 占位：// 一段 async 函数体：自己发请求、自己轮询，最后 return 结果 URL。 // 可从模板开始修改，或展开下方“AI 帮写”。
+  字：脚本 API ：
+  字：需要 Nomi 帮你写脚本？ 可选
+  输入框 「接口材料」 占位：粘贴该服务的接口文档片段或 curl 示例…
+  按钮 「AI 生成」 图标：sparkles
+  字：连接变量（可选）
+  字：Nomi 只准备了一个密钥槽。有的服务还要第二个密钥、区域、版本号——在这里自己加，脚本里用 config.名字 取出来。 这些填一次，该服务下所有模型共用。
+  按钮 「加一条」 图标：plus
+  字：安全与使用限制 脚本可发起网络请求，只使用你信任的代码；成功产物仍会自动存入项目。 两种情况这条路走不通：只支持回调通知的（你的电脑没有公网地址收不到）、只给 SDK 不给接口文档的（脚本里装不了依赖包）。
+  按钮 「取消」
+  按钮 「测试运行」 图标：player-play 不能点

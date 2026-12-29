@@ -1,26 +1,14 @@
 # editing/picker-03-fade
-<div class="relative overflow-visible rounded-nomi border border-nomi-line bg-[var(--workbench-surface)] p-4">
-  <button type="button" class="rounded-[var(--nomi-radius-sm)] border border-[var(--workbench-border)] bg-[var(--nomi-paper)] px-2 py-1 text-micro text-[var(--workbench-muted)]"> "接缝 · 镜 1 → 镜 2"
-<portals>
-  <div class="nokey">
-    <div role="dialog" aria-label="转场" class="w-64 p-3 rounded-[var(--nomi-radius-lg)] border border-[var(--workbench-border)] bg-[var(--nomi-paper)] shadow-nomi-lg">
-      <div class="mb-2 flex items-center justify-between">
-        <strong class="text-micro font-semibold"> "转场"
-        <button type="button" aria-label="关闭转场选择器" class="text-[var(--workbench-muted)]">
-          <icon name="x" class="tabler-icon tabler-icon-x">
-      <div class="grid gap-1">
-        <button type="button" class="flex items-center justify-between rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-micro hover:bg-[var(--workbench-hover)]"> "硬切"
-        <button type="button" class="flex items-center justify-between rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-micro hover:bg-[var(--workbench-hover)]"> "叠化"
-        <button type="button" aria-pressed="true" class="flex items-center justify-between rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-micro hover:bg-[var(--workbench-hover)] bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]">
-          "淡入淡出"
-          <icon name="check" class="tabler-icon tabler-icon-check">
-      <div class="mt-3 flex items-center justify-between gap-2 text-micro">
-        "时长"
-        <span class="inline-flex items-center gap-1">
-          <button type="button" aria-label="转场调短一帧" title="转场调短一帧" class="h-6 w-6 rounded-[var(--nomi-radius-sm)] border border-[var(--workbench-border)]"> "−"
-          <output aria-label="时长" class="min-w-10 text-center font-mono tabular-nums"> "0:00.40"
-          <button type="button" aria-label="转场调长一帧" title="转场调长一帧" class="h-6 w-6 rounded-[var(--nomi-radius-sm)] border border-[var(--workbench-border)]"> "+"
-      <button type="button" class="mt-3 inline-flex items-center gap-1 text-micro text-[var(--workbench-danger)]">
-        <icon name="trash" class="tabler-icon tabler-icon-trash">
-        "删除转场"
-      <span class="sr-only"> "30 fps"
+按钮 「接缝 · 镜 1 → 镜 2」
+弹窗「转场」
+  字：转场
+  按钮 「关闭转场选择器」 图标：x
+  按钮 「硬切」
+  按钮 「叠化」
+  按钮 「淡入淡出」 图标：check 选中
+  字：时长
+  按钮 「−」 语义名：转场调短一帧
+  字：0:00.40
+  按钮 「+」 语义名：转场调长一帧
+  按钮 「删除转场」 图标：trash
+  字：30 fps

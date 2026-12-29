@@ -1,5 +1,2 @@
 # primitives-forms/pf-09-nomi-select-searchable
-<div class="relative rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <button type="button" aria-label="LoRA" title="film_grain_v3_fp16.safetensors" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 w-full justify-between">
-    <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "film_grain_v3_fp16.safetensors"
-    <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
+按钮 「film_grain_v3_fp16.safetensors」 语义名：LoRA 图标：chevron-down

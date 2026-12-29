@@ -1,15 +1,7 @@
 # primitives-surfaces/ps-44-shotcut-dialog
-<div class="workbench-generation__canvas fixed inset-0">
-  <div role="dialog" aria-label="按镜头拆" class="absolute inset-0 z-application-modal flex h-full w-full items-center justify-center overflow-hidden p-6 bg-black/40">
-    <div class="flex max-h-full w-[min(760px,100%)] flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 shadow-nomi-lg">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <div class="text-body font-medium text-nomi-ink"> "按镜头拆"
-          <div class="mt-0.5 text-body-sm text-nomi-ink-60"> "没能检测出镜头切点"
-        <button type="button" aria-label="关闭" class="grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 cursor-pointer bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink">
-          <icon name="x" class="tabler-icon tabler-icon-x">
-      <div class="rounded-nomi-sm bg-nomi-ink-05 px-3 py-2 text-body-sm text-nomi-ink-80"> "按镜头拆需要桌面端"
-      <div class="flex items-center justify-between gap-2 border-t border-nomi-line-soft pt-3">
-        <button type="button" disabled class="h-8 rounded-nomi-sm border-0 bg-transparent px-2 text-body-sm cursor-pointer text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink disabled:opacity-40"> "全选"
-        <div class="flex items-center gap-2">
-          <button type="button" disabled class="inline-flex h-9 items-center rounded-full border-0 px-4 cursor-pointer bg-nomi-ink text-body font-medium text-nomi-paper hover:bg-nomi-accent transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-40 disabled:cursor-not-allowed"> "加入画布（0）"
+弹窗「按镜头拆」
+  字：按镜头拆 没能检测出镜头切点
+  按钮 「关闭」 图标：x
+  字：按镜头拆需要桌面端
+  按钮 「全选」 不能点
+  按钮 「加入画布（0）」 不能点

@@ -1,99 +1,43 @@
 # generation-list/list-detail-failed
-<div class="relative overflow-hidden bg-nomi-bg">
-  <div class="absolute inset-0">
-    <div aria-label="生成节点列表" class="flex h-full min-h-0 bg-nomi-paper">
-      <section aria-label="海报 02" class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header class="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-nomi-line-soft px-4">
-          <button type="button" aria-label="返回列表" title="返回列表" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-            <icon name="arrow-left" class="tabler-icon tabler-icon-arrow-left">
-          <h2 class="m-0 min-w-0 truncate text-title font-semibold tabular-nums text-nomi-ink"> "海报 02"
-          <div class="m_347db0ec mantine-Badge-root">
-            <span class="m_5add502a mantine-Badge-label"> "生成失败"
-          <span class="min-w-0 truncate text-caption tabular-nums text-nomi-ink-40"> "GPT Image 2"
-          <div board="detail.header-actions" class="inline-flex shrink-0 items-center gap-2.5">
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed">
-              <icon name="eye" class="tabler-icon tabler-icon-eye">
-              "去画布"
-        <div class="min-h-0 flex-1 overflow-y-auto">
-          <div class="mx-auto flex w-full max-w-[648px] flex-col items-center px-6 pb-36 pt-4">
-            <div class="flex w-full max-w-[600px] flex-col items-center">
-              <div board="detail.stage-surface" class="flex w-full flex-col items-center">
-                <div class="relative mx-auto w-full overflow-hidden rounded-panel ring-1 ring-nomi-line-soft bg-nomi-paper">
-                  <div role="alert" aria-label="生成失败：生成失败" class="absolute inset-0 z-[5] flex flex-col rounded-nomi p-4 bg-[color-mix(in_oklch,var(--workbench-danger)_5%,var(--nomi-paper))] border border-[color-mix(in_oklch,var(--workbench-danger)_24%,transparent)]">
-                    <div class="flex items-start gap-2">
-                      <span class="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full px-2 py-1 text-caption font-medium leading-snug bg-nomi-ink-05 text-nomi-danger">
-                        <span class="min-w-0 [overflow-wrap:anywhere] tabular-nums"> "生成失败"
-                      <button type="button" aria-label="收起这条报错" title="收起这条报错" class="-mr-1 -mt-1 inline-grid size-6 shrink-0 cursor-pointer place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink">
-                        <icon name="x" class="tabler-icon tabler-icon-x">
-                    <div class="nowheel nodrag generation-canvas-react-flow__no-pan data-[scroll-more=true]:[mask-image:linear-gradient(to_bottom,black_calc(100%_-_16px),transparent)] mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
-                      <p class="flex flex-wrap items-baseline gap-x-1 select-text cursor-text text-caption leading-relaxed text-nomi-ink-60 [overflow-wrap:anywhere]"> "完整的原始报文见「技术详情」。"
-                    <div board="retired.fail-footer-overflow">
-                      <div class="flex items-center justify-end gap-x-2 gap-y-2 flex-nowrap">
-                        <div class="flex min-w-0 grow items-center gap-2">
-                          <div class="flex min-w-0 flex-1 items-center min-h-7 justify-end [&>[data-overflow-item]:not([data-overflow-item=technical])>*]:mr-1 [&>[data-overflow-item=technical]]:pr-0">
-                            <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                              <button type="button" class="shrink-0 whitespace-nowrap text-caption text-nomi-ink-60 hover:text-nomi-ink"> "换个模型"
-                            <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                              <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft hover:bg-workbench-hover active:bg-workbench-pressed h-auto border-0 bg-transparent p-0 shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink"> "复制详情"
-                            <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                              <button type="button" class="shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink"> "反馈问题"
-                            <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                              <button type="button" class="justify-center rounded-workbench-control font-medium relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] border-workbench-border-soft hover:bg-workbench-hover active:bg-workbench-pressed h-auto border-0 bg-transparent p-0 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-micro text-nomi-ink-40 hover:text-nomi-ink-60">
-                                "技术详情"
-                                <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right">
-                        <div class="flex shrink-0 items-center gap-2">
-                          <span class="contents">
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-0 bg-nomi-danger text-nomi-paper hover:enabled:bg-nomi-danger-ink disabled:hover:bg-nomi-danger shrink-0">
-                              <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-                              "重试"
-                  <div class="h-full w-full">
-                    <div class="relative h-full w-full text-center">
-                      <div class="absolute inset-x-0 flex justify-center">
-                        <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                          <icon name="photo" class="tabler-icon tabler-icon-photo">
-              <div board="detail.action-row" class="mt-2 flex w-full flex-wrap items-center gap-x-3 gap-y-1">
-              <div class="mt-3 flex w-full justify-center [&>div]:w-full">
-                <div class="generation-canvas-v2-node__composer nokey w-full">
-                  <div class="generation-canvas-v2-node__composer-card nowheel nodrag generation-canvas-react-flow__no-pan relative flex flex-col gap-1.5 min-w-0 p-3 border border-nomi-line rounded-nomi bg-nomi-paper overflow-hidden shadow-nomi-md mx-auto transition-[outline-color] duration-nomi-micro">
-                    <div class="min-h-0 shrink-0">
-                      <div class="flex flex-col gap-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="relative inline-flex shrink-0">
-                            <button type="button" board="tab.plus" aria-label="加参考" class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50">
-                              <icon name="plus" class="tabler-icon tabler-icon-plus">
-                    <div class="relative flex min-h-[72px] flex-col flex-1">
-                      <div class="nowheel nodrag generation-canvas-react-flow__no-pan relative w-full min-h-[72px] overflow-y-auto overscroll-contain flex-1">
-                        <div board="slash.placeholder-hint" placeholder="描述这一帧的画面..." class="text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror]:min-h-[38px] [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink min-h-[72px]">
-                          <div role="textbox" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
-                            "方形海报，怀表落在积水里"
-                        <span role="status" class="sr-only">
-                    <div class="flex w-full min-w-0 shrink-0 flex-col mt-auto pt-1">
-                      <div class="flex w-full min-w-0 flex-wrap items-center gap-1.5">
-                        <div class="flex min-w-0 max-w-full items-center">
-                          <div class="generation-canvas-v2-node__params--parameters min-w-0 flex items-center gap-1.5">
-                            <div class="contents">
-                              <div class="flex items-center gap-1.5 min-w-0">
-                                <button type="button" board="bar.model" aria-label="模型" title="GPT Image 2" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 min-h-7 py-1">
-                                  <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
-                                    <img class="object-contain dark:invert absolute inset-0 size-full p-[2.5px]">
-                                  <span class="min-w-0 text-caption text-nomi-ink-80 whitespace-normal text-left [overflow-wrap:anywhere]"> "GPT Image 2"
-                                  <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-                        <div class="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
-                          <div class="relative flex items-center min-w-0 grow">
-                            <button type="button" board="bar.params" aria-label="生成参数" title="1:1 · 2K" class="whitespace-nowrap relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] min-h-0 px-0 hover:text-nomi-ink inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05 shrink-0 justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40">
-                              <span class="min-w-0 truncate"> "1:1 · 2K"
-                              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none transition-transform">
-                          <div role="group" aria-label="写提示词" class="inline-flex shrink-0 items-center gap-0.5">
-                            <span class="relative inline-flex">
-                              <button type="button" aria-label="提示词预设" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="file-text" class="tabler-icon tabler-icon-file-text">
-                            <span class="relative inline-flex">
-                              <button type="button" aria-label="翻译提示词（中英互译，选中一段只翻那段）" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="language" class="tabler-icon tabler-icon-language">
-                            <span class="relative inline-flex">
-                              <button type="button" board="write.n" aria-label="Nomi 帮写" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="pencil" class="tabler-icon tabler-icon-pencil">
-                          <span class="contents">
-                            <span title="生成" class="inline-flex shrink-0">
-                              <button type="button" aria-label="生成素材" class="inline-flex items-center justify-center shrink-0 w-[30px] h-[30px] p-0 border-0 rounded-full bg-nomi-ink text-nomi-paper text-body leading-none cursor-pointer hover:enabled:bg-nomi-accent disabled:bg-nomi-ink-20 disabled:text-nomi-ink-40 disabled:cursor-not-allowed transition-[transform,background-color,opacity] enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100">
-                                <icon name="arrow-up" class="tabler-icon tabler-icon-arrow-up">
+字：分镜 · 雨夜便利店 3
+按钮 「镜 01 5s 远景，雨后便利店门口，林薇站在雨棚边」
+按钮 「镜 02 生成中 近景，林薇侧脸，水珠沿发梢滑下」 图标：photo
+按钮 「镜 03 还没生成 俯拍，湿漉漉的车道与霓虹几何线条」 图标：photo
+字：海报试稿 2
+按钮 「海报 01 竖版海报，便利店霓虹与积水倒影」
+按钮 「海报 02 生成失败 方形海报，怀表落在积水里」 图标：photo
+字：未分组 8
+按钮 「街口推近 8s 雨夜街口，镜头缓缓推近」
+按钮 「空的视频 还没生成 还没写提示词」 图标：photo
+按钮 「旁白 · 开场 低声说：那晚的雨一直没停」 图标：wave-sine
+按钮 「环境声 生成失败 雨声与远处车流」 图标：wave-sine
+按钮 「分镜说明 第一场：雨夜便利店。 林薇推门进来，抖落伞上的水。 店员抬头，认出了她。 远处传来一声汽笛。」 图标：file-text
+按钮 「空的文本 还没写提示词」 图标：file-text
+按钮 「素材 03 还没生成 还没写提示词」 图标：photo
+按钮 「怀表特写 怀表特写，表链缠在指间」
+分组「海报 02」
+  按钮 「返回列表」 图标：arrow-left
+  字：海报 02
+  字：生成失败
+  字：GPT Image 2
+  按钮 「去画布」 图标：eye
+  字：生成失败
+  按钮 「收起这条报错」 图标：x
+  字：完整的原始报文见「技术详情」。
+  按钮 「换个模型」
+  按钮 「复制详情」
+  按钮 「反馈问题」
+  按钮 「技术详情」 图标：chevron-right
+  按钮 「更多」 图标：dots
+  按钮 「重试」 图标：refresh
+  图标：photo
+  按钮 「加参考」 图标：plus
+  输入框 占位：描述这一帧的画面... 值：方形海报，怀表落在积水里
+  按钮 「GPT Image 2」 语义名：模型 图标：chevron-down
+  按钮 「1:1 · 2K」 语义名：生成参数 图标：chevron-down
+  分组「写提示词」
+    按钮 「提示词预设」 图标：file-text
+    按钮 「翻译提示词（中英互译，选中一段只翻那段）」 图标：language
+    按钮 「Nomi 帮写」 图标：pencil
+  按钮 「生成素材」 图标：arrow-up
+按钮 「更多」

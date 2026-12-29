@@ -11,7 +11,7 @@
 // 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
 import { detectBoardContractChanges, detectGovernanceRatchets } from './governanceRatchets.mjs'
 import { bottomLineRulesOf } from './bottomLinePaths.mjs'
-import { checkUiShortWordsLine } from './uiShortWords.mjs'
+import { checkApprovedPictureNod, checkUiShortWordsLine } from './uiShortWords.mjs'
 
 export const PR_BODY_TEMPLATE = [
   '1. 做了什么：',
@@ -686,30 +686,22 @@ export function runBodyBlockers({
   headAllowlist = undefined,
 }) {
   const bottomLine = classifyBottomLine(files)
-  const resolvedBoardContracts = boardContracts ?? detectBoardContractChanges({
-    files,
-    boards,
-    baseBoards,
-  })
-  const resolvedRatchets = ratchets ?? detectGovernanceRatchets({
-    files,
-    scenarios,
-    suppressions,
-    baseSuppressions,
-    baseAllowlist,
-    headAllowlist,
-  })
+  const resolvedBoardContracts = boardContracts ?? detectBoardContractChanges({ files, boards, baseBoards })
+  const resolvedRatchets = ratchets ?? detectGovernanceRatchets({ files, scenarios, suppressions, baseSuppressions, baseAllowlist, headAllowlist })
   const uiShortWords = checkNewUiShortWordsLine(body, { words: newUiShortWords, stage })
-  const reviewRequirement = {
-    hit: bottomLine.hit || resolvedBoardContracts.hit || resolvedRatchets.hit || uiShortWords.needsReview,
-    labels: [...new Set([
-      ...bottomLine.labels,
-      ...resolvedBoardContracts.labels,
-      ...resolvedRatchets.labels,
-      ...(uiShortWords.needsReview ? ['无图新词'] : []),
-    ])],
-  }
-  const review = checkBottomLineReview(body, { bottomLine: reviewRequirement, stage, headSha, readReport, headRelation })
+  const approvedPictureNod = bottomLine.touchesApprovedAppearance ? checkApprovedPictureNod(extractProseLines(body), body) : { ok: false, matched: false, reason: null }
+  const appearanceCoveredByNod = bottomLine.touchesApprovedAppearance && approvedPictureNod.ok
+  const reviewLabels = [
+    ...bottomLine.labels.filter((label) => !(appearanceCoveredByNod && label === '改批过的样子')),
+    ...resolvedBoardContracts.labels,
+    ...resolvedRatchets.labels,
+    ...(uiShortWords.needsReview ? ['无图新词'] : []),
+  ]
+  const review = checkBottomLineReview(body, { bottomLine: { hit: reviewLabels.length > 0, labels: [...new Set(reviewLabels)] }, stage, headSha, readReport, headRelation })
+  const appearanceNodLines = appearanceCoveredByNod
+    ? [`✅ 改批过的样子：正文已写批过的图（${approvedPictureNod.picture}）与点头人（${approvedPictureNod.nodder}），直接放行`]
+    : approvedPictureNod.matched && approvedPictureNod.reason ? [`✖ ${approvedPictureNod.reason}`] : []
+  const appearanceNodOk = !(approvedPictureNod.matched && !approvedPictureNod.ok)
   const commentVeto = checkCommentVeto(comments, { headSha, headRelation })
   const paidRun = checkPaidRunId(body, { bottomLine, paidStrict })
   const saveFormat = checkSaveFormatEvidence(body, { bottomLine })
@@ -724,7 +716,7 @@ export function runBodyBlockers({
     boardContracts: resolvedBoardContracts,
     ratchets: resolvedRatchets,
     blockers: { review, commentVeto, paidRun, saveFormat, secrets, selfWritten, dependencies, uiShortWords },
-    ok: review.ok && commentVeto.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok && dependencies.ok && uiShortWords.ok,
-    lines: [headerLine, ...resolvedBoardContracts.lines, ...resolvedRatchets.lines, ...uiShortWords.lines, ...review.lines, ...commentVeto.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines, ...dependencies.lines],
+    ok: review.ok && appearanceNodOk && commentVeto.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok && dependencies.ok && uiShortWords.ok,
+    lines: [headerLine, ...resolvedBoardContracts.lines, ...resolvedRatchets.lines, ...uiShortWords.lines, ...appearanceNodLines, ...review.lines, ...commentVeto.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines, ...dependencies.lines],
   }
 }

@@ -1,7 +1,2 @@
 # canvas-frame/canvas-frame-02-filled
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
-  <div class="absolute inset-0">
-    <div role="button" aria-label="拖动分组「第二幕 · 咖啡馆」" title="拖动分组" class="generation-canvas-v2__group-box absolute select-none rounded-nomi-lg pointer-events-auto bg-nomi-group-neutral-soft cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-nomi-ink/60">
-      <div class="generation-canvas-v2__group-box-label absolute left-4 right-3 top-2.5 flex h-[26px] items-center gap-2 pointer-events-auto select-none cursor-grab active:cursor-grabbing">
-        <span title="重命名组「第二幕 · 咖啡馆」" class="min-w-0 truncate text-caption font-medium text-nomi-ink-80"> "第二幕 · 咖啡馆"
-        <span class="shrink-0 text-caption tabular-nums text-nomi-ink-40"> "3 个"
+按钮 「第二幕 · 咖啡馆 3 个」 语义名：拖动分组「第二幕 · 咖啡馆」 提示：拖动分组

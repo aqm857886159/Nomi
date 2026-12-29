@@ -1,141 +1,60 @@
 # shot-table/shot-table-facts-ready
-<div class="bg-nomi-bg p-4">
-  <div class="generation-canvas-react-flow relative">
-    <article testid="shot-table-node" class="generation-canvas-v2-node flex h-full w-full flex-col overflow-hidden rounded-nomi border bg-nomi-paper text-nomi-ink shadow-nomi-md border-nomi-line">
-      <header class="flex h-10 shrink-0 cursor-grab items-center gap-2 border-b border-nomi-line-soft px-3">
-        <icon name="table" class="tabler-icon tabler-icon-table shrink-0 text-nomi-ink-60">
-        <span class="min-w-0 truncate text-body-sm font-medium"> "拆解表 · 雨夜参考片"
-        <span class="shrink-0 text-micro text-nomi-ink-40"> "5 镜"
-        <span class="shrink-0 font-mono text-micro text-nomi-ink-40"> "15s"
-      <div class="nowheel nodrag generation-canvas-react-flow__no-pan min-h-0 flex-1 overflow-auto">
-        <table class="w-full table-fixed border-collapse text-left text-body-sm text-nomi-ink">
-          <thead class="sticky top-0 z-10 bg-nomi-bg text-micro text-nomi-ink-60">
-            <tr>
-              <th aria-label="选择" class="sticky z-20 bg-nomi-bg">
-              <th class="px-2 py-2 font-medium sticky z-20 bg-nomi-bg"> "镜"
-              <th class="px-2 py-2 font-medium sticky z-20 bg-nomi-bg"> "关键帧"
-              <th class="px-2 py-2 font-medium"> "时长"
-              <th class="px-2 py-2 font-medium"> "景别"
-              <th class="px-2 py-2 font-medium"> "运镜"
-              <th class="px-2 py-2 font-medium"> "画面"
-              <th class="px-2 py-2 font-medium"> "对白"
-              <th class="px-2 py-2 font-medium"> "字幕"
-              <th class="px-2 py-2 font-medium"> "情绪"
-              <th class="px-2 py-2 font-medium"> "卖点"
-              <th class="px-2 py-2 font-medium"> "状态"
-          <tbody>
-            <tr class="border-t border-nomi-line-soft hover:bg-nomi-ink-05">
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-                <input type="checkbox" aria-label="选择第 1 镜" value="on" class="accent-nomi-accent">
-              <td class="sticky z-0 px-2 font-mono text-micro text-nomi-ink-60 bg-nomi-paper"> "01"
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-              <td class="px-2 font-mono text-micro"> "0–3s"
-              <td class="px-2">
-                <span title="全景" class="block truncate"> "全景"
-              <td class="px-2">
-                <span title="定机位" class="block truncate"> "定机位"
-              <td class="px-2">
-                <span title="雨夜，街口的灯映在积水中" class="block truncate"> "雨夜，街口的灯映在积水中"
-              <td class="px-2">
-                <span class="block truncate"> "—"
-              <td class="px-2">
-                <span class="block truncate"> "—"
-              <td class="px-2">
-                <span title="悬念" class="block truncate"> "悬念"
-              <td class="px-2">
-                <span title="开场钩子" class="block truncate"> "开场钩子"
-              <td class="px-2 text-micro">
-                <span class="inline-flex items-center gap-1.5 text-nomi-ink-60">
-                  "—"
-            <tr class="border-t border-nomi-line-soft hover:bg-nomi-ink-05">
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-                <input type="checkbox" aria-label="选择第 2 镜" value="on" class="accent-nomi-accent">
-              <td class="sticky z-0 px-2 font-mono text-micro text-nomi-ink-60 bg-nomi-paper"> "02"
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-              <td class="px-2 font-mono text-micro"> "3–6s"
-              <td class="px-2">
-                <span title="特写" class="block truncate"> "特写"
-              <td class="px-2">
-                <span title="缓慢推近" class="block truncate"> "缓慢推近"
-              <td class="px-2">
-                <span title="女孩握紧旧照片，回头望向巷口" class="block truncate"> "女孩握紧旧照片，回头望向巷口"
-              <td class="px-2">
-                <span class="block truncate"> "—"
-              <td class="px-2">
-                <span class="block truncate"> "—"
-              <td class="px-2">
-                <span title="悬念" class="block truncate"> "悬念"
-              <td class="px-2">
-                <span title="情绪递进" class="block truncate"> "情绪递进"
-              <td class="px-2 text-micro">
-                <span class="inline-flex items-center gap-1.5 text-nomi-ink-60">
-                  "—"
-            <tr class="border-t border-nomi-line-soft hover:bg-nomi-ink-05">
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-                <input type="checkbox" aria-label="选择第 3 镜" value="on" class="accent-nomi-accent">
-              <td class="sticky z-0 px-2 font-mono text-micro text-nomi-ink-60 bg-nomi-paper"> "03"
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-              <td class="px-2 font-mono text-micro"> "6–9s"
-              <td class="px-2">
-                <span title="全景" class="block truncate"> "全景"
-              <td class="px-2">
-                <span title="定机位" class="block truncate"> "定机位"
-              <td class="px-2">
-                <span title="一束车灯穿过薄雾" class="block truncate"> "一束车灯穿过薄雾"
-              <td class="px-2">
-                <span title="我一直在等你。" class="block truncate"> "我一直在等你。"
-              <td class="px-2">
-                <span class="block truncate"> "—"
-              <td class="px-2">
-                <span title="悬念" class="block truncate"> "悬念"
-              <td class="px-2">
-                <span title="情绪递进" class="block truncate"> "情绪递进"
-              <td class="px-2 text-micro">
-                <span class="inline-flex items-center gap-1.5 text-nomi-ink-60">
-                  "—"
-            <tr class="border-t border-nomi-line-soft hover:bg-nomi-ink-05">
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-                <input type="checkbox" aria-label="选择第 4 镜" value="on" class="accent-nomi-accent">
-              <td class="sticky z-0 px-2 font-mono text-micro text-nomi-ink-60 bg-nomi-paper"> "04"
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-              <td class="px-2 font-mono text-micro"> "9–12s"
-              <td class="px-2">
-                <span class="block truncate"> "没读出"
-              <td class="px-2">
-                <span class="block truncate"> "没读出"
-              <td class="px-2">
-                <span class="block truncate"> "没读出"
-              <td class="px-2">
-                <span title="你还记得这里吗？" class="block truncate"> "你还记得这里吗？"
-              <td class="px-2">
-                <span class="block truncate"> "没读出"
-              <td class="px-2">
-                <span class="block truncate"> "没读出"
-              <td class="px-2">
-                <span class="block truncate"> "没读出"
-              <td class="px-2 text-micro">
-                <span class="inline-flex items-center gap-1.5 text-nomi-danger">
-                  "没读出"
-            <tr class="border-t border-nomi-line-soft hover:bg-nomi-ink-05">
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-                <input type="checkbox" aria-label="选择第 5 镜" value="on" class="accent-nomi-accent">
-              <td class="sticky z-0 px-2 font-mono text-micro text-nomi-ink-60 bg-nomi-paper"> "05"
-              <td class="sticky z-0 px-2 bg-nomi-paper">
-              <td class="px-2 font-mono text-micro"> "12–15s"
-              <td class="px-2">
-                <span title="全景" class="block truncate"> "全景"
-              <td class="px-2">
-                <span title="定机位" class="block truncate"> "定机位"
-              <td class="px-2">
-                <span title="风吹动纸页，镜头缓缓拉远" class="block truncate"> "风吹动纸页，镜头缓缓拉远"
-              <td class="px-2">
-                <span class="block truncate"> "—"
-              <td class="px-2">
-                <span title="夜风计划" class="block truncate"> "夜风计划"
-              <td class="px-2">
-                <span title="释然" class="block truncate"> "释然"
-              <td class="px-2">
-                <span title="情绪递进" class="block truncate"> "情绪递进"
-              <td class="px-2 text-micro">
-                <span class="inline-flex items-center gap-1.5 text-nomi-ink-60">
-                  "—"
+图标：table
+字：拆解表 · 雨夜参考片 5 镜 15s
+列表
+  字：镜 关键帧 时长 景别 运镜 画面 对白 字幕 情绪 卖点 状态
+  勾选 「选择第 1 镜」
+  字：01
+  字：0–3s
+  字：全景
+  字：定机位
+  字：雨夜，街口的灯映在积水中
+  字：—
+  字：—
+  字：悬念
+  字：开场钩子
+  字：—
+  勾选 「选择第 2 镜」
+  字：02
+  字：3–6s
+  字：特写
+  字：缓慢推近
+  字：女孩握紧旧照片，回头望向巷口
+  字：—
+  字：—
+  字：悬念
+  字：情绪递进
+  字：—
+  勾选 「选择第 3 镜」
+  字：03
+  字：6–9s
+  字：全景
+  字：定机位
+  字：一束车灯穿过薄雾
+  字：我一直在等你。
+  字：—
+  字：悬念
+  字：情绪递进
+  字：—
+  勾选 「选择第 4 镜」
+  字：04
+  字：9–12s
+  字：没读出
+  字：没读出
+  字：没读出
+  字：你还记得这里吗？
+  字：没读出
+  字：没读出
+  字：没读出
+  字：没读出
+  勾选 「选择第 5 镜」
+  字：05
+  字：12–15s
+  字：全景
+  字：定机位
+  字：风吹动纸页，镜头缓缓拉远
+  字：—
+  字：夜风计划
+  字：释然
+  字：情绪递进
+  字：—

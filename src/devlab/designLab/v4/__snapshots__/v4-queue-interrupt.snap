@@ -1,10 +1,4 @@
 # agent-panel-v4/v4-queue-interrupt
-<div class="flex flex-col gap-2.5 rounded-nomi border border-nomi-line-soft bg-nomi-paper p-2.5">
-  <section class="flex flex-col gap-0.5 rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05 px-2 py-1.5">
-    <div class="flex min-w-0 items-center gap-1.5 h-6 text-caption text-nomi-ink-80">
-      <span class="min-w-0 truncate text-nomi-ink-40 line-through"> "把这段结尾收紧一点"
-      <span class="flex shrink-0 items-center gap-1.5 text-micro text-nomi-ink-40"> "完成"
-    <div class="flex min-w-0 items-center gap-1.5 h-6 text-caption text-nomi-ink-80">
-      <span class="min-w-0 truncate"> "给 2、3 之间加叠化"
-      <span class="flex shrink-0 items-center gap-1.5 text-micro text-nomi-ink-40">
-        <button type="button" class="font-medium text-nomi-ink-80 disabled:opacity-40"> "立即中断"
+字：把这段结尾收紧一点 完成
+字：给 2、3 之间加叠化
+按钮 「立即中断」

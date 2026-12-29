@@ -1,4 +1,36 @@
 # generation-list/list-default-en
-<div class="relative overflow-hidden bg-nomi-bg">
-  <div class="absolute inset-0">
-    <div aria-label="Generation node list" class="flex h-full min-h-0 flex-col bg-nomi-paper">
+按钮 「Storyboard · Rainy convenience store」 语义名：Collapse group 图标：chevron-down 展开
+字：3 shots
+按钮 「Lin Wei」
+按钮 「Rain look · Awaiting look」
+输入框
+按钮 「New」 图标：plus,chevron-down
+字：Done 1
+按钮 「Generate all」 图标：player-play
+按钮 「More actions」 图标：dots
+按钮 「Open details · Shot 01」
+字：Shot 01 5s Seedance 2
+字：Wide shot, Lin Wei by the store awning after rain
+按钮 「Open details · Shot 02」
+图标：nomi-logo
+字：Shot 02 5s Generating Seedance 2
+字：Close-up, Lin Wei in profile, droplets run from her hair
+按钮 「Open details · Shot 03」
+字：Top down, wet lanes under neon geometry Not generated
+字：Shot 03 5s Seedance 2
+按钮 「Poster pass」 语义名：Collapse group 图标：chevron-down 展开
+字：Canvas group · 2
+字：Done 1 ·
+按钮 「1 failed」 语义名：Retry 1 failed
+按钮 「Generate all」 图标：player-play
+按钮 「Open details · Poster 01」
+字：Poster 01 GPT Image 2
+字：Vertical poster, store neon and puddle reflections
+按钮 「Open details · Poster 02」
+按钮 「Retry」 图标：refresh
+图标：alert-triangle
+字：Generation failed
+字：Poster 02 Generation failed GPT Image 2
+字：Square poster, a pocket watch in a puddle
+按钮 「Ungrouped」 语义名：Collapse group 图标：chevron-down 展开
+字：15 items

@@ -1,65 +1,28 @@
 # video-node-next/vn-03-clip-open-zh
-<div class="workbench-generation__canvas relative overflow-hidden rounded-nomi border border-nomi-line">
-  <div class="generation-canvas-v2__stage group/canvas">
-    <div class="absolute inset-0">
-      <span class="absolute left-5 top-4 text-caption text-nomi-ink-40"> "交互样张 · 真实视频预览，分析与输出为演示"
-      <div class="group/node absolute z-10">
-        <div role="toolbar" aria-label="视频操作" class="nodrag generation-canvas-react-flow__no-pan absolute left-1/2 z-[12] bottom-[calc(100%+40px)] group-has-[[data-node-inline-status]_[data-generation-status]]/node:bottom-[calc(100%+72px)] inline-flex w-max flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1 border border-nomi-line rounded-nomi bg-nomi-paper shadow-nomi-md group-data-[dragging=true]/canvas:invisible">
-          <button type="button" aria-label="交给助手" title="交给助手" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-            <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-            "交给助手"
-          <button type="button" aria-label="截帧" disabled class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-            <icon name="photo" class="tabler-icon tabler-icon-photo">
-            "截帧"
-            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-          <button type="button" aria-label="剪辑片段" disabled class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait text-nomi-accent hover:bg-nomi-accent-soft gap-1.5 px-2.5 font-medium">
-            <icon name="cut" class="tabler-icon tabler-icon-cut">
-            "剪辑片段"
-          <button type="button" aria-label="拆解" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-            <icon name="layout-rows" class="tabler-icon tabler-icon-layout-rows">
-            "拆解"
-            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-          <button type="button" aria-label="提取深度" title="在本机把这段视频跑成深度视频，拿去当动作参考。保留动作结构与远近；不含手指、表情、衣物细节，也不保证比直接喂原片更准。" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-            <icon name="shadow" class="tabler-icon tabler-icon-shadow">
-            "提取深度"
-          <button type="button" aria-label="复制为变体" title="复制为变体" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="copy" class="tabler-icon tabler-icon-copy">
-          <button type="button" aria-label="全屏预览视频" title="全屏预览" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="maximize" class="tabler-icon tabler-icon-maximize">
-          <button type="button" aria-label="下载" title="保存到本地" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="download" class="tabler-icon tabler-icon-download">
-          <button type="button" aria-label="查看生成记录" title="生成记录" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="info-circle" class="tabler-icon tabler-icon-info-circle">
-          <button type="button" aria-label="点击预览，点「加入」接到片尾，或拖到轨道" title="点击预览，点「加入」接到片尾，或拖到轨道" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="timeline" class="tabler-icon tabler-icon-timeline">
-        <span class="absolute -top-7 left-0 max-w-full truncate text-caption text-nomi-ink-60"> "雨中来客"
-        <div class="relative h-full w-full overflow-hidden rounded-nomi bg-nomi-ink-05 shadow-nomi-md ring-1 ring-nomi-accent">
-          <video class="h-full w-full object-contain">
-          <button type="button" aria-label="取消静音" title="取消静音" class="inline-grid place-items-center size-8 rounded-workbench-control border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 absolute left-2 top-2 bg-nomi-overlay-chip text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink">
-            <icon name="volume-off" class="tabler-icon tabler-icon-volume-off">
-          <div class="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-nomi-media-veil to-transparent px-2 pb-2 pt-8 text-nomi-media-ink">
-            <button type="button" aria-label="播放" title="播放" disabled class="inline-grid place-items-center size-8 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink">
-              <icon name="player-play" class="tabler-icon tabler-icon-player-play">
-            <span class="text-caption tabular-nums"> "0:01.0"
-            <input type="range" aria-label="播放进度" value="1" disabled class="h-5 min-w-0 flex-1 cursor-pointer accent-nomi-media-ink">
-            <span class="text-caption tabular-nums"> "0:05.0"
-            <button type="button" aria-label="截取当前帧" title="截取当前帧" disabled class="inline-grid place-items-center size-8 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink">
-              <icon name="camera" class="tabler-icon tabler-icon-camera">
-        <section aria-label="剪辑" class="relative space-y-2">
-          <div class="flex flex-col gap-2">
-            <div class="relative h-14 w-full min-w-0 shrink-0">
-              <button type="button" aria-label="定位画面" disabled class="absolute inset-0 flex overflow-hidden rounded-nomi-sm bg-nomi-ink-10">
-                <img class="h-full min-w-0 flex-1 object-cover">
-                <img class="h-full min-w-0 flex-1 object-cover">
-                <img class="h-full min-w-0 flex-1 object-cover">
-                <img class="h-full min-w-0 flex-1 object-cover">
-                <img class="h-full min-w-0 flex-1 object-cover">
-                <img class="h-full min-w-0 flex-1 object-cover">
-                <img class="h-full min-w-0 flex-1 object-cover">
-                <img class="h-full min-w-0 flex-1 object-cover">
-              <input type="range" aria-label="入点" value="0" disabled class="pointer-events-none absolute left-0 top-0 m-0 h-14 w-full appearance-none bg-transparent outline-none [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-14 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:cursor-ew-resize [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-transparent [&:focus-visible::-webkit-slider-thumb]:ring-2 [&:focus-visible::-webkit-slider-thumb]:ring-nomi-ink disabled:[&::-webkit-slider-thumb]:cursor-default">
-              <input type="range" aria-label="出点" value="5" disabled class="pointer-events-none absolute left-0 top-0 m-0 h-14 w-full appearance-none bg-transparent outline-none [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-14 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:cursor-ew-resize [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-transparent [&:focus-visible::-webkit-slider-thumb]:ring-2 [&:focus-visible::-webkit-slider-thumb]:ring-nomi-ink disabled:[&::-webkit-slider-thumb]:cursor-default">
-              <span class="pointer-events-none absolute top-3 z-10 -translate-x-1/2 rounded-nomi-sm bg-nomi-overlay-chip px-2 py-1 text-caption tabular-nums text-nomi-media-ink"> "5.00s"
-<portals>
-  <button type="button" aria-label="截帧" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="拆解" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+字：交互样张 · 真实视频预览，分析与输出为演示
+分组「视频操作」
+  按钮 「交给助手」 图标：nomi-logo
+  按钮 「截帧」 图标：photo,chevron-down 不能点
+  按钮 「剪辑片段」 图标：cut 不能点
+  按钮 「拆解」 图标：layout-rows,chevron-down
+  按钮 「提取深度」 提示：在本机把这段视频跑成深度视频，拿去当动作参考。保留动作结构与远近；不含手指、表情、衣物细节，也不保证比直接喂原片更准。 图标：shadow
+  按钮 「复制为变体」 图标：copy
+  按钮 「全屏预览视频」 提示：全屏预览 图标：maximize
+  按钮 「下载」 提示：保存到本地 图标：download
+  按钮 「查看生成记录」 提示：生成记录 图标：info-circle
+  按钮 「加入时间轴」 图标：timeline
+字：雨中来客
+视频（有）
+按钮 「取消静音」 图标：volume-off
+按钮 「播放」 图标：player-play 不能点
+字：0:01.0
+滑块 「播放进度」 值：1 不能点
+字：0:05.0
+按钮 「截取当前帧」 图标：camera 不能点
+分组「剪辑」
+  按钮 「定位画面」 不能点
+  滑块 「入点」 值：0.0s 不能点
+  滑块 「出点」 值：5.0s 不能点
+  字：5.00s
+按钮 「截帧」
+按钮 「拆解」

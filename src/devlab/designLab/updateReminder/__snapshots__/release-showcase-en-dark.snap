@@ -1,96 +1,44 @@
 # update-reminder/release-showcase-en-dark
-<div class="relative h-[min(1080px,100vh)] w-[min(1120px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
-  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-      <section role="dialog" testid="whats-new-dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-        <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-          <span class="flex min-w-0 flex-1 items-center gap-2">
-            <icon name="sparkles" class="tabler-icon tabler-icon-sparkles shrink-0 text-nomi-accent">
-            <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "Updated to 0.25.1"
-          <button type="button" aria-label="Close" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-            <icon name="svg(0 0 15 15)">
-        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
-          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
-            <div board="release.content" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pt-4">
-              <section>
-                <div board="release.media" class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05 rounded-nomi border border-nomi-line">
-                  <div class="absolute inset-0">
-                    <img class="absolute inset-0 size-full object-cover object-top">
-                    <video aria-label="Nomi v0.25.1 showcase film featuring Kling 4.5 Preview and Seedance 2.6 outputs, auto-duration Send estimates, and the live creation canvas" class="absolute inset-0 size-full object-cover transition-opacity duration-nomi-normal motion-reduce:transition-none object-top opacity-0">
-                  <button type="button" aria-label="Enlarge “Nomi v0.25.1 showcase film featuring Kling 4.5 Preview and Seedance 2.6 outputs, auto-duration Send estimates, and the live creation canvas”" class="<id> absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink m_87cf2631 mantine-UnstyledButton-root">
-                    <span title="Enlarge “Nomi v0.25.1 showcase film featuring Kling 4.5 Preview and Seedance 2.6 outputs, auto-duration Send estimates, and the live creation canvas”" class="rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute right-3 top-3 grid size-7 place-items-center">
-                      <icon name="zoom-in" class="tabler-icon tabler-icon-zoom-in">
-                  <button type="button" aria-label="Play demo" title="Play demo" class="inline-grid place-items-center size-7 border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute top-3 right-12">
-                    <icon name="player-play" class="tabler-icon tabler-icon-player-play">
-                  <div class="pointer-events-none relative col-start-1 self-end bg-gradient-to-t from-nomi-overlay-chip-strong via-nomi-media-veil to-transparent text-nomi-media-ink row-start-1 p-6 pt-28">
-                    <div class="flex min-w-0 flex-col items-start gap-2 break-words">
-                      <div class="flex max-w-full flex-wrap items-center gap-2 text-caption font-semibold">
-                        <span class="rounded-pill px-2.5 py-1 tabular-nums border border-nomi-media-ink/20 bg-nomi-overlay-chip backdrop-blur-md"> "v0.25.1"
-                        <span class="max-w-full rounded-pill bg-nomi-accent-soft px-2.5 py-1 text-nomi-accent"> "What's new"
-                      <h3 class="m-0 max-w-full font-bold tracking-tight text-h1"> "A fresher update flow and faster first generation"
-                      <p class="m-0 max-w-full text-body leading-snug text-nomi-media-ink/90"> "Adds Kling 4.5 Preview, Seedance 2.6 and auto-duration estimates, removes cold-path first-generation stalls, and upgrades What's New."
-                      <div class="pointer-events-auto mt-1 max-w-full">
-                        <button type="button" class="justify-center relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-auto min-h-0 inline-flex max-w-full items-center gap-1 whitespace-normal text-left text-body-sm font-semibold rounded-pill border border-nomi-media-ink/30 bg-nomi-overlay-chip px-3 py-1.5 text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink">
-                          "Try on canvas"
-                          <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right">
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <article class="group flex min-w-0 flex-col overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05 focus-within:border-nomi-ink-40">
-                  <div class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05">
-                    <div class="absolute inset-0 transition-transform duration-nomi-normal motion-safe:group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:transform-none">
-                      <img alt="Kling 4.5 Preview and Seedance 2.6 showcase outputs paired with auto-duration Send pricing on canvas" class="absolute inset-0 size-full object-cover">
-                    <button type="button" aria-label="Enlarge “Kling 4.5 Preview and Seedance 2.6 showcase outputs paired with auto-duration Send pricing on canvas”" class="<id> absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink m_87cf2631 mantine-UnstyledButton-root">
-                      <span title="Enlarge “Kling 4.5 Preview and Seedance 2.6 showcase outputs paired with auto-duration Send pricing on canvas”" class="rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute right-3 top-3 grid size-7 place-items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                        <icon name="zoom-in" class="tabler-icon tabler-icon-zoom-in">
-                    <span class="pointer-events-none absolute left-3 top-3 inline-flex max-w-[60%] items-center gap-1 break-words rounded-pill bg-nomi-overlay-chip px-2.5 py-1 text-caption font-medium text-nomi-media-ink backdrop-blur-md"> "Models"
-                  <div class="flex flex-1 flex-col items-start gap-1 p-3.5">
-                    <h4 class="m-0 max-w-full break-words text-body font-bold"> "Kling 4.5 Preview, Seedance 2.6 & auto-duration"
-                    <p class="m-0 max-w-full flex-1 break-words text-body-sm leading-snug text-nomi-ink-60"> "New video models display live estimates beside Send; auto-duration models show clear upper-bound pricing, and framed Kling 4.0 now quotes too."
-                    <button type="button" class="justify-center rounded-workbench-control relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-auto border-0 bg-transparent inline-flex max-w-full items-center gap-1 whitespace-normal text-left text-body-sm font-semibold min-h-7 px-0 text-nomi-accent hover:text-nomi-accent hover:underline">
-                      "Open canvas"
-                      <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right">
-                <article class="group flex min-w-0 flex-col overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05 focus-within:border-nomi-ink-40">
-                  <div class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05">
-                    <div class="absolute inset-0 transition-transform duration-nomi-normal motion-safe:group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:transform-none">
-                      <img alt="Nomi multi-node creation canvas with instant queued progress feedback" class="absolute inset-0 size-full object-cover">
-                    <button type="button" aria-label="Enlarge “Nomi multi-node creation canvas with instant queued progress feedback”" class="<id> absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink m_87cf2631 mantine-UnstyledButton-root">
-                      <span title="Enlarge “Nomi multi-node creation canvas with instant queued progress feedback”" class="rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute right-3 top-3 grid size-7 place-items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                        <icon name="zoom-in" class="tabler-icon tabler-icon-zoom-in">
-                    <span class="pointer-events-none absolute left-3 top-3 inline-flex max-w-[60%] items-center gap-1 break-words rounded-pill bg-nomi-overlay-chip px-2.5 py-1 text-caption font-medium text-nomi-media-ink backdrop-blur-md"> "Faster & steadier"
-                  <div class="flex flex-1 flex-col items-start gap-1 p-3.5">
-                    <h4 class="m-0 max-w-full break-words text-body font-bold"> "Instant first-gen progress and smoother canvas"
-                    <p class="m-0 max-w-full flex-1 break-words text-body-sm leading-snug text-nomi-ink-60"> "Eliminates cold-path startup blocking with live queued progress; Escape unwinds only the top preview layer, panning stays steady, and toolbars clear docks."
-                    <button type="button" class="justify-center rounded-workbench-control relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-auto border-0 bg-transparent inline-flex max-w-full items-center gap-1 whitespace-normal text-left text-body-sm font-semibold min-h-7 px-0 text-nomi-accent hover:text-nomi-accent hover:underline">
-                      "Open handbook"
-                      <icon name="arrow-right" class="tabler-icon tabler-icon-arrow-right">
-              <details class="border-t border-nomi-line-soft pt-3 text-body-sm">
-                <summary class="cursor-pointer font-medium"> "More improvements & fixes"
-                <section class="mt-3">
-                  <h4 class="m-0 text-caption font-semibold"> "Update showcase"
-                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                    <li> "Unified showcase view across update available, downloading, ready-to-restart and post-upgrade replay with poster-to-video hero, lightbox and About replay"
-                    <li> "Preserves active-job restart guards and backward compatibility with plain feed digests"
-                <section class="mt-3">
-                  <h4 class="m-0 text-caption font-semibold"> "Models & first generation"
-                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                    <li> "Added Kling 4.5 Preview and Seedance 2.6 (with web search toggle), plus pricing estimates for framed Kling 4.0 requests"
-                    <li> "Added auto-duration video support with explicit upper-bound estimates beside Send"
-                    <li> "Removed cold-path startup blocking on first generation and added instant queued progress"
-                <section class="mt-3">
-                  <h4 class="m-0 text-caption font-semibold"> "Stability, security & external assistants"
-                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                    <li> "Escape in media preview closes only the top layer instead of the version grid, and canvas panning stays steady without hover jitter"
-                    <li> "Storyboard selection toolbars clear live bottom docks, and Director popovers stay reliably layered above modals"
-                    <li> "Improved external assistant setup guides and compatibility, plus fixed demo storyboard binding and unreported usage replies"
-                    <li> "Hardened spend-grant handling and unified cancel labels and error copy"
-                    <li> "Failed model setup self-checks now let you return directly to the originating settings page to edit credentials and clear the resolved notice"
-              <p class="m-0 text-caption text-nomi-ink-60"> "Usage data can be turned off in Settings › General › Privacy & diagnostics"
-          <div class="shrink-0 pt-3">
-            <footer board="release.footer" class="border-t border-nomi-line-soft pt-3">
-              <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
-                <div class="flex min-w-0 grow items-center gap-2">
-                  <a class="inline-flex items-center gap-1 text-caption text-nomi-ink-60 no-underline hover:text-nomi-ink">
-                    "Full release notes"
-                    <icon name="external-link" class="tabler-icon tabler-icon-external-link">
-                <div class="flex shrink-0 items-center gap-2">
-                  <span class="contents">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "Start creating"
+弹窗「Updated to 0.25.2」
+  图标：sparkles
+  字：Updated to 0.25.2
+  按钮 「Close」 图标：svg(0 0 15 15)
+  图片（有）
+  视频（有）「A wide shot of a robot on a workbench switches to a vertical close-up. The shot is reframed, then both versions appear selected for export.」
+  按钮 「Enlarge “A wide shot of a robot on a workbench switches to a vertical close-up. The shot is reframed, then both versions appear selected for export.”」 图标：zoom-in
+  按钮 「Play demo」 图标：player-play
+  字：v0.25.2 What’s new One edit, two ways to frame it Frame each version separately and export both together. Nomi for Mac requires macOS 13 or later.
+  图片（有）「The mug is selected. The prompt reads “Make the mug red. Keep the light on the base.”」
+  按钮 「Enlarge “The mug is selected. The prompt reads “Make the mug red. Keep the light on the base.””」 图标：zoom-in
+  字：Image editing
+  字：Edit one part of an image Your client wants the cup in red. Draw a box around it, describe the change in a sentence, then compare the result with the original. The area outside the box may change slightly, too.
+  图片（有）「The product shot now comes first. The timeline reads Bot, Meet, Sunset. The panel on the right lists the change and offers Undo.」
+  按钮 「Enlarge “The product shot now comes first. The timeline reads Bot, Meet, Sunset. The panel on the right lists the change and offers Undo.”」 图标：zoom-in
+  字：Assistant edits
+  字：Let the assistant edit your video Say “Move the product shot to the start” and the assistant edits the timeline for you. Review the changes and undo them all in one step.
+  图片（有）「Next to the portrait preview, the export panel shows both landscape 16:9 and portrait 9:16 selected at 720p.」
+  按钮 「Enlarge “Next to the portrait preview, the export panel shows both landscape 16:9 and portrait 9:16 selected at 720p.”」 图标：zoom-in
+  字：Framing
+  字：Export landscape and portrait versions together Adjust the framing for each aspect ratio separately, then select the versions you want and export them in one go.
+  图片（有）「The export panel on Mac lets you send the timeline to Jianying in the current aspect ratio.」
+  按钮 「Enlarge “The export panel on Mac lets you send the timeline to Jianying in the current aspect ratio.”」 图标：zoom-in
+  字：Jianying
+  字：Keep editing in Jianying (Mac only) Send the entire video to Jianying in the current aspect ratio. You’ll see a list of any transitions or fonts that couldn’t be matched.
+  字：More improvements & fixes
+  字：Other improvements
+  列表
+    字：Turn speech in your video into captions automatically.
+    字：Go back to an earlier version if an edit doesn’t work out.
+    字：Type the image’s name in your prompt and press Tab to link it as a reference.
+    字：Try the built-in examples on an empty canvas or timeline.
+    字：Paste screenshots directly into the assistant chat.
+    字：See the estimated cost in credits on the Generate button.
+    字：Save an extra copy of newly generated images and videos automatically in a folder you choose.
+    字：We also fixed 131 issues.
+  字：Before you upgrade
+  列表
+    字：Nomi for Mac requires macOS 13 or later.
+    字：If you go back to 0.25.1, you’ll see only the assistant’s replies in chats you had after upgrading. Return to the new version to see the full conversations again.
+  字：Usage data can be turned off in Settings › General › Privacy & diagnostics
+  链接 「Full release notes」 图标：external-link
+  按钮 「Start creating」

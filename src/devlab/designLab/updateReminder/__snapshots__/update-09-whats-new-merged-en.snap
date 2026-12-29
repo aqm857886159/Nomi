@@ -1,164 +1,79 @@
 # update-reminder/update-09-whats-new-merged-en
-<div class="relative overflow-hidden">
-  <div class="h-screen w-full bg-nomi-chrome">
-    <div class="h-full overflow-hidden bg-nomi-chrome text-nomi-ink m_89ab340 mantine-AppShell-root">
-      <header class="m_3b16f56b mantine-AppShell-header right-scroll-bar-position bg-nomi-chrome">
-        <header aria-label="App bar" class="app-drag relative grid w-full select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-nomi-chrome text-nomi-ink">
-          <div class="flex h-full min-w-0 items-center gap-1.5 [container-type:inline-size]">
-            <span class="app-no-drag inline-flex shrink-0 items-center">
-              <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-            <span class="truncate pl-0.5 text-body-sm font-medium text-nomi-ink"> "Projects"
-          <div role="toolbar" board="topbar.right-actions-32" aria-label="Global actions" class="flex h-full shrink-0 items-center justify-end gap-1.5 justify-self-end pr-2">
-            <div class="app-no-drag inline-flex h-9 shrink-0 items-center gap-0.5 rounded-nomi border border-nomi-line bg-nomi-paper px-0.5 shadow-nomi-sm">
-              <button type="button" aria-label="Open browser" data-state="closed" class="app-no-drag relative grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8]">
-                <icon name="browser" class="tabler-icon tabler-icon-browser">
-              <button type="button" aria-label="Settings" data-state="closed" class="app-no-drag relative grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8]">
-                <icon name="settings" class="tabler-icon tabler-icon-settings">
-      <main class="m_8983817 mantine-AppShell-main relative flex min-h-0 min-w-0 overflow-hidden bg-nomi-chrome">
-        <div class="nomi-library-page flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel bg-nomi-paper font-nomi-sans text-body-sm leading-normal text-nomi-ink antialiased ring-1 ring-nomi-line-soft">
-          <main class="nomi-library-page__main flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 pt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-12">
-            <section class="flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
-              <div role="tablist" aria-label="Library tabs" class="flex items-baseline gap-5">
-                <button role="tab" type="button" aria-selected="true" class="h-8 border-0 bg-transparent p-0 text-title font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink text-nomi-ink"> "Projects"
-                <button role="tab" type="button" class="h-8 border-0 bg-transparent p-0 text-title font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink text-nomi-ink-40 hover:text-nomi-ink-80"> "Skills"
-                <button role="tab" type="button" class="h-8 border-0 bg-transparent p-0 text-title font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink text-nomi-ink-40 hover:text-nomi-ink-80"> "Prompts"
-              <div class="flex gap-2 items-center flex-wrap min-w-0 flex-none">
-                <div class="inline-flex items-center gap-1.5 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-40 transition-colors duration-nomi-micro h-[30px] px-2.5 min-w-0 w-[200px] max-w-full flex-none">
-                  <icon name="search" class="tabler-icon tabler-icon-search shrink-0 text-nomi-ink-30">
-                  <input type="search" aria-label="Search projects" placeholder="Search projects" class="flex-1 min-w-0 border-0 bg-transparent outline-none text-body-sm text-nomi-ink placeholder:text-nomi-ink-30 [&::-webkit-search-cancel-button]:hidden">
-              <div class="flex shrink-0 items-center gap-2">
-                <button type="button" class="inline-flex h-7 items-center gap-1.5 rounded-pill border-0 bg-transparent px-3 text-caption font-medium text-nomi-ink-60 transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
-                  <icon name="player-play" class="tabler-icon tabler-icon-player-play">
-                  "Tour"
-                <button type="button" class="inline-flex h-7 items-center gap-1.5 rounded-pill border-0 bg-nomi-paper px-3 text-caption font-medium text-nomi-ink-80 ring-1 ring-nomi-line transition-colors hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
-                  <icon name="folder-open" class="tabler-icon tabler-icon-folder-open text-nomi-ink-60">
-                  "Open folder"
-                <button type="button" class="inline-flex h-7 items-center gap-1 rounded-pill border-0 bg-nomi-ink pl-2.5 pr-3.5 text-caption font-medium text-nomi-paper transition-colors hover:bg-nomi-ink-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink">
-                  <icon name="plus" class="tabler-icon tabler-icon-plus">
-                  "New project"
-            <div class="flex shrink-0 flex-wrap items-start gap-x-5 gap-y-7 after:flex-[999_1_0px] after:content-['']">
-              <div role="button" class="min-w-0 flex-[var(--r)_1_calc(var(--r)*200px)] group relative rounded-panel text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-nomi-ink cursor-pointer">
-                <div class="relative aspect-[var(--r)] overflow-hidden rounded-panel bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line-soft transition-[box-shadow,transform] duration-nomi-micro group-hover:-translate-y-0.5 group-hover:shadow-nomi-md">
-                  <img class="absolute inset-0 block h-full w-full object-cover">
-                  <div class="absolute inset-0 z-[2] flex items-center justify-center bg-nomi-scrim opacity-0 transition-opacity duration-nomi-micro group-hover:opacity-100">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed border-0"> "Continue creating"
-                <div title="雨夜入场 · 第二版" class="mt-2 line-clamp-2 text-body-sm font-semibold text-nomi-ink [overflow-wrap:anywhere]"> "雨夜入场 · 第二版"
-                <div class="flex h-7 flex-wrap content-start gap-x-2">
-                  <div class="flex h-7 min-w-0 max-w-full items-center gap-2 text-micro text-nomi-ink-40">
-                    <span class="truncate"> "24 min ago"
-                  <div class="ml-auto flex h-7 items-center gap-0.5">
-                    <button type="button" aria-label="Delete project 雨夜入场 · 第二版" title="Delete project" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 opacity-0 transition-[background,color,opacity] group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-workbench-danger-soft hover:text-workbench-danger focus-visible:bg-workbench-danger-soft focus-visible:text-workbench-danger">
-                      <icon name="trash" class="tabler-icon tabler-icon-trash">
-              <div role="button" class="min-w-0 flex-[var(--r)_1_calc(var(--r)*200px)] group relative rounded-panel text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-nomi-ink cursor-pointer">
-                <div class="relative aspect-[var(--r)] overflow-hidden rounded-panel bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line-soft transition-[box-shadow,transform] duration-nomi-micro group-hover:-translate-y-0.5 group-hover:shadow-nomi-md">
-                  <img class="absolute inset-0 block h-full w-full object-cover">
-                  <div class="absolute inset-0 z-[2] flex items-center justify-center bg-nomi-scrim opacity-0 transition-opacity duration-nomi-micro group-hover:opacity-100">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed border-0"> "Continue creating"
-                <div title="城市夜跑广告" class="mt-2 line-clamp-2 text-body-sm font-semibold text-nomi-ink [overflow-wrap:anywhere]"> "城市夜跑广告"
-                <div class="flex h-7 flex-wrap content-start gap-x-2">
-                  <div class="flex h-7 min-w-0 max-w-full items-center gap-2 text-micro text-nomi-ink-40">
-                    <span class="truncate"> "3 hr ago"
-                  <div class="ml-auto flex h-7 items-center gap-0.5">
-                    <button type="button" aria-label="Delete project 城市夜跑广告" title="Delete project" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 opacity-0 transition-[background,color,opacity] group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-workbench-danger-soft hover:text-workbench-danger focus-visible:bg-workbench-danger-soft focus-visible:text-workbench-danger">
-                      <icon name="trash" class="tabler-icon tabler-icon-trash">
-              <div role="button" class="min-w-0 flex-[var(--r)_1_calc(var(--r)*200px)] group relative rounded-panel text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-nomi-ink cursor-pointer">
-                <div class="relative aspect-[var(--r)] overflow-hidden rounded-panel bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line-soft transition-[box-shadow,transform] duration-nomi-micro group-hover:-translate-y-0.5 group-hover:shadow-nomi-md">
-                  <img class="absolute inset-0 block h-full w-full object-cover">
-                  <div class="absolute inset-0 z-[2] flex items-center justify-center bg-nomi-scrim opacity-0 transition-opacity duration-nomi-micro group-hover:opacity-100">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed border-0"> "Continue creating"
-                <div title="猫咖开业短片" class="mt-2 line-clamp-2 text-body-sm font-semibold text-nomi-ink [overflow-wrap:anywhere]"> "猫咖开业短片"
-                <div class="flex h-7 flex-wrap content-start gap-x-2">
-                  <div class="flex h-7 min-w-0 max-w-full items-center gap-2 text-micro text-nomi-ink-40">
-                    <span class="truncate"> "1 day ago"
-                  <div class="ml-auto flex h-7 items-center gap-0.5">
-                    <button type="button" aria-label="Delete project 猫咖开业短片" title="Delete project" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 opacity-0 transition-[background,color,opacity] group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-workbench-danger-soft hover:text-workbench-danger focus-visible:bg-workbench-danger-soft focus-visible:text-workbench-danger">
-                      <icon name="trash" class="tabler-icon tabler-icon-trash">
-              <div role="button" class="min-w-0 flex-[var(--r)_1_calc(var(--r)*200px)] group relative rounded-panel text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-nomi-ink cursor-pointer">
-                <div class="relative aspect-[var(--r)] overflow-hidden rounded-panel bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line-soft transition-[box-shadow,transform] duration-nomi-micro group-hover:-translate-y-0.5 group-hover:shadow-nomi-md">
-                  <img class="absolute inset-0 block h-full w-full object-cover">
-                  <div class="absolute inset-0 z-[2] flex items-center justify-center bg-nomi-scrim opacity-0 transition-opacity duration-nomi-micro group-hover:opacity-100">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed border-0"> "Continue creating"
-                <div title="毕业季回忆" class="mt-2 line-clamp-2 text-body-sm font-semibold text-nomi-ink [overflow-wrap:anywhere]"> "毕业季回忆"
-                <div class="flex h-7 flex-wrap content-start gap-x-2">
-                  <div class="flex h-7 min-w-0 max-w-full items-center gap-2 text-micro text-nomi-ink-40">
-                    <span class="truncate"> "2 days ago"
-                  <div class="ml-auto flex h-7 items-center gap-0.5">
-                    <button type="button" aria-label="Delete project 毕业季回忆" title="Delete project" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 opacity-0 transition-[background,color,opacity] group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-workbench-danger-soft hover:text-workbench-danger focus-visible:bg-workbench-danger-soft focus-visible:text-workbench-danger">
-                      <icon name="trash" class="tabler-icon tabler-icon-trash">
-              <div role="button" class="min-w-0 flex-[var(--r)_1_calc(var(--r)*200px)] group relative rounded-panel text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-nomi-ink cursor-pointer">
-                <div class="relative aspect-[var(--r)] overflow-hidden rounded-panel bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line-soft transition-[box-shadow,transform] duration-nomi-micro group-hover:-translate-y-0.5 group-hover:shadow-nomi-md">
-                  <img class="absolute inset-0 block h-full w-full object-cover">
-                  <div class="absolute inset-0 z-[2] flex items-center justify-center bg-nomi-scrim opacity-0 transition-opacity duration-nomi-micro group-hover:opacity-100">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed border-0"> "Continue creating"
-                <div title="新品耳机 15 秒" class="mt-2 line-clamp-2 text-body-sm font-semibold text-nomi-ink [overflow-wrap:anywhere]"> "新品耳机 15 秒"
-                <div class="flex h-7 flex-wrap content-start gap-x-2">
-                  <div class="flex h-7 min-w-0 max-w-full items-center gap-2 text-micro text-nomi-ink-40">
-                    <span class="truncate"> "5 days ago"
-                  <div class="ml-auto flex h-7 items-center gap-0.5">
-                    <button type="button" aria-label="Delete project 新品耳机 15 秒" title="Delete project" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 opacity-0 transition-[background,color,opacity] group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-workbench-danger-soft hover:text-workbench-danger focus-visible:bg-workbench-danger-soft focus-visible:text-workbench-danger">
-                      <icon name="trash" class="tabler-icon tabler-icon-trash">
-              <div role="button" class="min-w-0 flex-[var(--r)_1_calc(var(--r)*200px)] group relative rounded-panel text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-nomi-ink cursor-pointer">
-                <div class="relative aspect-[var(--r)] overflow-hidden rounded-panel bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line-soft transition-[box-shadow,transform] duration-nomi-micro group-hover:-translate-y-0.5 group-hover:shadow-nomi-md">
-                  <img class="absolute inset-0 block h-full w-full object-cover">
-                  <div class="absolute inset-0 z-[2] flex items-center justify-center bg-nomi-scrim opacity-0 transition-opacity duration-nomi-micro group-hover:opacity-100">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed border-0"> "Continue creating"
-                <div title="旅行 vlog 剪辑" class="mt-2 line-clamp-2 text-body-sm font-semibold text-nomi-ink [overflow-wrap:anywhere]"> "旅行 vlog 剪辑"
-                <div class="flex h-7 flex-wrap content-start gap-x-2">
-                  <div class="flex h-7 min-w-0 max-w-full items-center gap-2 text-micro text-nomi-ink-40">
-                    <span class="truncate"> "12 days ago"
-                  <div class="ml-auto flex h-7 items-center gap-0.5">
-                    <button type="button" aria-label="Delete project 旅行 vlog 剪辑" title="Delete project" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 opacity-0 transition-[background,color,opacity] group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-workbench-danger-soft hover:text-workbench-danger focus-visible:bg-workbench-danger-soft focus-visible:text-workbench-danger">
-                      <icon name="trash" class="tabler-icon tabler-icon-trash">
-  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-      <section role="dialog" testid="whats-new-dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-        <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-          <span class="flex min-w-0 flex-1 items-center gap-2">
-            <icon name="sparkles" class="tabler-icon tabler-icon-sparkles shrink-0 text-nomi-accent">
-            <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "Updated from 0.22.5 to 0.23.1"
-          <button type="button" aria-label="Close" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-            <icon name="svg(0 0 15 15)">
-        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
-          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
-            <div board="release.content" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pt-4">
-              <section>
-                <div class="flex min-w-0 flex-col items-start gap-2 break-words">
-                  <div class="flex max-w-full flex-wrap items-center gap-2 text-caption font-semibold">
-                    <span class="rounded-pill px-2.5 py-1 tabular-nums bg-nomi-accent-soft text-nomi-accent"> "v0.23.1"
-                  <h3 class="m-0 max-w-full font-bold tracking-tight text-h1"> "Mac hotfix: upgrading, opening old projects, and quitting now work"
-              <details class="border-t border-nomi-line-soft pt-3 text-body-sm">
-                <summary class="cursor-pointer font-medium"> "More improvements & fixes"
-                <section class="mt-3">
-                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                    <li> "Projects open after an interrupted update"
-                    <li> "Older Agent receipts no longer block a project"
-                    <li> "Quit no longer gets stuck"
-                <section class="mt-3">
-                  <h4 class="m-0 text-caption font-semibold"> "Agent confirmation card"
-                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                    <li> "Decide per shot"
-                    <li> "Closing stops it at once"
-                <section class="mt-3">
-                  <h4 class="m-0 text-caption font-semibold"> "No duplicate submits on a bad network"
-                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                    <li> "No automatic resend after a dropped connection"
-                    <li> "Submits time out"
-                    <li> "Restarting mid-generation"
-                <section class="mt-3">
-                  <h4 class="m-0 text-caption font-semibold"> "Canvas and production"
-                  <ul class="m-0 mt-1 space-y-1 pl-4 text-nomi-ink-80">
-                    <li> "Switching projects mid-generation"
-                    <li> "One owner per shot"
-                    <li> "Cleaner nodes and a one-row toolbar"
-                <p class="text-caption text-nomi-ink-60"> "2 more sections — see full release notes below"
-              <p class="m-0 text-caption text-nomi-ink-60"> "Usage data can be turned off in Settings › General › Privacy & diagnostics"
-          <div class="shrink-0 pt-3">
-            <footer board="release.footer" class="border-t border-nomi-line-soft pt-3">
-              <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
-                <div class="flex min-w-0 grow items-center gap-2">
-                  <a class="inline-flex items-center gap-1 text-caption text-nomi-ink-60 no-underline hover:text-nomi-ink">
-                    "Full release notes"
-                    <icon name="external-link" class="tabler-icon tabler-icon-external-link">
-                <div class="flex shrink-0 items-center gap-2">
-                  <span class="contents">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "Start creating"
+图标：nomi-logo
+字：Projects
+分组「Global actions」
+  按钮 「Open browser」 图标：browser
+  按钮 「Settings」 图标：settings
+列表「Library tabs」
+  页签 「Projects」 选中
+  页签 「Skills」
+  页签 「Prompts」
+图标：search
+输入框 「Search projects」 占位：Search projects
+按钮 「Tour」 图标：player-play
+按钮 「Open folder」 图标：folder-open
+按钮 「New project」 图标：plus
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：雨夜入场 · 第二版
+  字：24 min ago
+  按钮 「Delete project 雨夜入场 · 第二版」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：城市夜跑广告
+  字：3 hr ago
+  按钮 「Delete project 城市夜跑广告」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：猫咖开业短片
+  字：1 day ago
+  按钮 「Delete project 猫咖开业短片」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：毕业季回忆
+  字：2 days ago
+  按钮 「Delete project 毕业季回忆」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：新品耳机 15 秒
+  字：5 days ago
+  按钮 「Delete project 新品耳机 15 秒」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：旅行 vlog 剪辑
+  字：12 days ago
+  按钮 「Delete project 旅行 vlog 剪辑」 提示：Delete project 图标：trash
+弹窗「Updated from 0.22.5 to 0.23.1」
+  图标：sparkles
+  字：Updated from 0.22.5 to 0.23.1
+  按钮 「Close」 图标：svg(0 0 15 15)
+  字：v0.23.1 Mac hotfix: upgrading, opening old projects, and quitting now work
+  字：More improvements & fixes
+  列表
+    字：Projects open after an interrupted update
+    字：Older Agent receipts no longer block a project
+    字：Quit no longer gets stuck
+  字：Agent confirmation card
+  列表
+    字：Decide per shot
+    字：Closing stops it at once
+  字：No duplicate submits on a bad network
+  列表
+    字：No automatic resend after a dropped connection
+    字：Submits time out
+    字：Restarting mid-generation
+  字：Canvas and production
+  列表
+    字：Switching projects mid-generation
+    字：One owner per shot
+    字：Cleaner nodes and a one-row toolbar
+  字：2 more sections — see full release notes below
+  字：Usage data can be turned off in Settings › General › Privacy & diagnostics
+  链接 「Full release notes」 图标：external-link
+  按钮 「Start creating」

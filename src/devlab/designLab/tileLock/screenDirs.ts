@@ -68,6 +68,7 @@ export const UNRENDERABLE_SCREENS: Record<string, string> = {
 export const UNRENDERABLE_TILES: Record<string, string> = {
   'canvas-handles/ch-09-empty-canvas-zh': '挂载完整 React Flow <GenerationCanvas />，依赖真实浏览器非零容器几何尺寸（jsdom 视口为 0×0）',
   'canvas-handles/ch-09-empty-canvas-en': '挂载完整 React Flow <GenerationCanvas />，依赖真实浏览器非零容器几何尺寸（jsdom 视口为 0×0）',
+  'primitives-surfaces/ps-33-action-dialog': '弹窗内嵌 Three.js / @react-three/fiber 3D 动作预览画布，依赖 WebGL 上下文（jsdom 无 WebGL）',
 }
 
 export function unrenderableReason(screenId: string, stateId: string): string | null {
@@ -75,7 +76,7 @@ export function unrenderableReason(screenId: string, stateId: string): string | 
 }
 
 /**
- * 8 个并行测试分组，确保全量 942 格并行跑完远低于 60 秒预算。
+ * 8 个并行测试分组，确保全量样张格并行跑完远低于 60 秒预算。
  */
 export const TILE_LOCK_GROUPS: Record<string, readonly string[]> = {
   '01-agent-v4': ['agent-panel-v4'],

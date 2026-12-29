@@ -1,83 +1,23 @@
 # agent-panel-v4/v4-empty-first-time-narrow
-<div class="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-bg">
-  <div aria-label="Nomi Agent 工作区" class="relative isolate flex h-full min-h-0 w-full min-w-0 flex-col text-nomi-ink">
-    <section class="flex flex-col overflow-clip rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft shadow-none">
-      <header board="agent.header.crisp-single-tier" class="flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold h-12 border-b border-nomi-line-soft px-3">
-        <span class="inline-flex shrink-0 items-center gap-2 self-stretch">
-          <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none shrink-0 text-nomi-ink">
-            "No"
-            <span class="nomi-wordmark__accent text-nomi-accent"> "m"
-            "i"
-        <span class="flex shrink-0 items-center gap-0.5 text-nomi-ink-60">
-          <button type="button" aria-label="历史会话" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
-            <icon name="history" class="tabler-icon tabler-icon-history">
-          <button type="button" aria-label="收起面板" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
-            <icon name="layout-sidebar-right-collapse" class="tabler-icon tabler-icon-layout-sidebar-right-collapse">
-      <div class="relative flex min-h-0 flex-1 flex-col">
-        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
-          <div class="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0">
-            <div class="my-auto flex w-full flex-col gap-4 text-nomi-ink">
-              <div class="text-center">
-                <h2 class="m-0 break-keep font-semibold text-h2"> "照着一条，拍你的"
-                <div class="grid items-center text-left mt-2 grid-cols-[96px_minmax(0,1fr)] gap-4">
-                  <div class="relative aspect-[9/16] overflow-hidden rounded-nomi-lg bg-nomi-ink-10 shadow-nomi-md">
-                    <video class="absolute inset-0 size-full object-cover">
-                    <button type="button" aria-label="放一遍" title="放一遍" class="inline-grid place-items-center size-7 border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink absolute bottom-2 right-2">
-                      <icon name="player-play-filled" class="tabler-icon tabler-icon-player-play-filled">
-                  <p class="m-0 font-medium text-title">
-                    "给"
-                    <u class="cursor-text font-semibold decoration-nomi-accent decoration-2 underline-offset-4"> "牙膏"
-                    "拍一条"
-                    <u class="cursor-text font-semibold decoration-nomi-accent decoration-2 underline-offset-4"> "30 秒"
-                    "的广告，让人看见"
-                    <u class="cursor-text font-semibold decoration-nomi-accent decoration-2 underline-offset-4"> "泡沫由蓝变白"
-                    "。"
-                  <button type="button" class="inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink rounded-full mt-3 px-3"> "改成你的"
-                <div role="group" aria-label="照着一条，拍你的" class="flex justify-center mt-3 gap-0.5">
-                  <button type="button" aria-pressed="true" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm h-auto min-h-0 border-0 hover:text-nomi-ink rounded-nomi gap-1.5 p-1 pr-2 bg-nomi-ink-05 font-semibold text-nomi-ink">
-                    <img class="rounded-nomi-sm object-cover size-7">
-                    "广告"
-                  <button type="button" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm h-auto min-h-0 border-0 bg-transparent text-nomi-ink-60 hover:text-nomi-ink rounded-nomi font-normal gap-1.5 p-1 pr-2">
-                    <img class="rounded-nomi-sm object-cover size-7">
-                    "短剧"
-                  <button type="button" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm h-auto min-h-0 border-0 bg-transparent text-nomi-ink-60 hover:text-nomi-ink rounded-nomi font-normal gap-1.5 p-1 pr-2">
-                    <img class="rounded-nomi-sm object-cover size-7">
-                    "动画"
-      <div class="flex shrink-0 flex-col px-2 pb-2.5 gap-1 pt-1.5">
-        <div class="flex shrink-0 flex-col">
-          <div class="pointer-events-none flex pl-3.5">
-            <span board="figure.peek" class="nomi-agent-figure pointer-events-none relative block shrink-0 [clip-path:inset(-60px_-90px_0)]">
-              <span class="absolute inset-0 block">
-                <span class="absolute bottom-0 left-0 block dark:brightness-[.88] transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
-                  <span class="absolute inset-0 block [transform-origin:55%_36%] transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
-                    <span class="absolute inset-0 block drop-shadow-[0_2px_5px_rgba(70,48,26,.2)] dark:drop-shadow-[0_2px_5px_rgba(0,0,0,.5)]">
-                      <span class="relative block size-full">
-                        <img class="block size-full max-w-none select-none">
-                    <span class="absolute inset-0 block transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
-                      <span class="relative block size-full">
-                        <img class="block size-full max-w-none select-none">
-                    <icon name="svg(270 76 674 1114)" class="absolute inset-0 block size-full">
-          <div board="slash.agent.enter-guard" class="group/ask relative flex shrink-0 flex-col overflow-visible rounded-nomi border border-nomi-line bg-nomi-paper">
-            <div class="contents">
-              <div placeholder="想做什么？" class="text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]">
-                <div role="textbox" aria-label="给 Nomi 的消息" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
-                  <p placeholder="想做什么？" class="is-empty is-editor-empty">
-            <div class="h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]">
-              <div board="agent.composer.single-tier" class="flex min-w-0 items-center gap-1.5 h-full [@container_(max-width:379px)]:gap-0.5">
-                <span class="inline-flex shrink-0 items-center gap-1">
-                  <button type="button" aria-label="加参考" title="加参考" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:cursor-not-allowed disabled:opacity-50">
-                    <icon name="pointer" class="tabler-icon tabler-icon-pointer">
-                <button type="button" aria-label="添加文件" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05">
-                  <icon name="plus" class="tabler-icon tabler-icon-plus">
-                <button type="button" board="agent.composer.model-level" aria-label="选择模型" title="选择模型" class="flex items-center h-7 min-w-14 shrink gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
-                  <span class="min-w-0 truncate"> "选择模型"
-                  <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0">
-                <span data-state="closed" class="inline-flex shrink-0">
-                  <button type="button" aria-label="技能" class="flex min-w-0 items-center h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
-                    <icon name="package" class="tabler-icon tabler-icon-package">
-                    <span class="[@container_(max-width:285px)]:hidden"> "技能"
-                <span data-state="closed" class="inline-flex shrink-0">
-                  <button type="button" board="permission.trigger" aria-label="请求批准" class="flex items-center h-7 min-w-7 shrink-0 justify-center gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
-                    <icon name="hand-stop" class="tabler-icon tabler-icon-hand-stop shrink-0">
-                <button type="button" aria-label="发送" disabled class="grid shrink-0 place-items-center rounded-pill size-7 bg-nomi-ink-10 text-nomi-ink-40">
-                  <icon name="arrow-up" class="tabler-icon tabler-icon-arrow-up">
+字：No m i
+按钮 「历史会话」 图标：history
+按钮 「收起面板」 图标：layout-sidebar-right-collapse
+字：照着一条，拍你的
+视频（有）
+按钮 「放一遍」 图标：player-play-filled
+字：给 牙膏 拍一条 30 秒 的广告，让人看见 泡沫由蓝变白 。
+按钮 「改成你的」
+分组「照着一条，拍你的」
+  按钮 「广告」 选中
+  按钮 「短剧」
+  按钮 「动画」
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+输入框 「给 Nomi 的消息」 占位：想做什么？
+按钮 「加参考」 图标：pointer
+按钮 「添加文件」 图标：plus
+按钮 「选择模型」 图标：chevron-down
+按钮 「技能」 图标：package
+按钮 「请求批准」 图标：hand-stop
+按钮 「发送」 图标：arrow-up 不能点

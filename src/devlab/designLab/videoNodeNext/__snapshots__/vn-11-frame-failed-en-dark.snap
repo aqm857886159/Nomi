@@ -1,53 +1,25 @@
 # video-node-next/vn-11-frame-failed-en-dark
-<div class="workbench-generation__canvas relative overflow-hidden rounded-nomi border border-nomi-line">
-  <div class="generation-canvas-v2__stage group/canvas">
-    <div class="absolute inset-0">
-      <span class="absolute left-5 top-4 text-caption text-nomi-ink-40"> "Interactive study · real preview, simulated analysis and outputs"
-      <div class="group/node absolute z-10">
-        <div role="toolbar" aria-label="Video actions" class="nodrag generation-canvas-react-flow__no-pan absolute left-1/2 z-[12] bottom-[calc(100%+40px)] group-has-[[data-node-inline-status]_[data-generation-status]]/node:bottom-[calc(100%+72px)] inline-flex w-max flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1 border border-nomi-line rounded-nomi bg-nomi-paper shadow-nomi-md group-data-[dragging=true]/canvas:invisible">
-          <button type="button" aria-label="Ask Nomi" title="Ask Nomi" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-            <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-            "Ask Nomi"
-          <button type="button" aria-label="Capture frame" disabled class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-            <icon name="photo" class="tabler-icon tabler-icon-photo">
-            "Capture frame"
-            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-          <button type="button" aria-label="Trim" disabled class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-            <icon name="cut" class="tabler-icon tabler-icon-cut">
-            "Trim"
-          <button type="button" aria-label="Break down" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-            <icon name="layout-rows" class="tabler-icon tabler-icon-layout-rows">
-            "Break down"
-            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-          <button type="button" aria-label="Extract depth" title="Run this clip through a local depth pass to use as a motion reference. Keeps body motion and near/far; no finger, face or cloth detail, and not guaranteed to beat the original clip." class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-            <icon name="shadow" class="tabler-icon tabler-icon-shadow">
-            "Extract depth"
-          <button type="button" aria-label="Duplicate as variant" title="Duplicate as variant" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="copy" class="tabler-icon tabler-icon-copy">
-          <button type="button" aria-label="Preview video fullscreen" title="Fullscreen preview" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="maximize" class="tabler-icon tabler-icon-maximize">
-          <button type="button" aria-label="Download" title="Save to computer" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="download" class="tabler-icon tabler-icon-download">
-          <button type="button" aria-label="View generation record" title="Generation record" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="info-circle" class="tabler-icon tabler-icon-info-circle">
-          <button type="button" aria-label="Click to preview, use Add to append, or drag onto a track" title="Click to preview, use Add to append, or drag onto a track" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-            <icon name="timeline" class="tabler-icon tabler-icon-timeline">
-        <span class="absolute -top-7 left-0 max-w-full truncate text-caption text-nomi-ink-60"> "Visitor in the rain"
-        <div class="relative h-full w-full overflow-hidden rounded-nomi bg-nomi-ink-05 shadow-nomi-md ring-1 ring-nomi-accent">
-          <video class="h-full w-full object-contain">
-          <button type="button" aria-label="Unmute" title="Unmute" class="inline-grid place-items-center size-8 rounded-workbench-control border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 absolute left-2 top-2 bg-nomi-overlay-chip text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink">
-            <icon name="volume-off" class="tabler-icon tabler-icon-volume-off">
-          <div class="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-nomi-media-veil to-transparent px-2 pb-2 pt-8 text-nomi-media-ink">
-            <button type="button" aria-label="Play" title="Play" disabled class="inline-grid place-items-center size-8 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink">
-              <icon name="player-play" class="tabler-icon tabler-icon-player-play">
-            <span class="text-caption tabular-nums"> "0:02.2"
-            <input type="range" aria-label="Playback position" value="2.2" disabled class="h-5 min-w-0 flex-1 cursor-pointer accent-nomi-media-ink">
-            <span class="text-caption tabular-nums"> "0:05.0"
-            <button type="button" aria-label="Capture current frame" title="Capture current frame" disabled class="inline-grid place-items-center size-8 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink">
-              <icon name="camera" class="tabler-icon tabler-icon-camera">
-        <div role="alert" class="mt-3 flex items-center gap-2 text-caption text-nomi-ink-60">
-          "Capture failed"
-          <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed"> "Retry"
-<portals>
-  <button type="button" aria-label="Capture frame" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="Break down" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+字：Interactive study · real preview, simulated analysis and outputs
+分组「Video actions」
+  按钮 「Ask Nomi」 图标：nomi-logo
+  按钮 「Capture frame」 图标：photo,chevron-down 不能点
+  按钮 「Trim」 图标：cut 不能点
+  按钮 「Break down」 图标：layout-rows,chevron-down
+  按钮 「Extract depth」 提示：Run this clip through a local depth pass to use as a motion reference. Keeps body motion and near/far; no finger, face or cloth detail, and not guaranteed to beat the original clip. 图标：shadow
+  按钮 「Duplicate as variant」 图标：copy
+  按钮 「Preview video fullscreen」 提示：Fullscreen preview 图标：maximize
+  按钮 「Download」 提示：Save to computer 图标：download
+  按钮 「View generation record」 提示：Generation record 图标：info-circle
+  按钮 「Add to timeline」 图标：timeline
+字：Visitor in the rain
+视频（有）
+按钮 「Unmute」 图标：volume-off
+按钮 「Play」 图标：player-play 不能点
+字：0:02.2
+滑块 「Playback position」 值：2.2 不能点
+字：0:05.0
+按钮 「Capture current frame」 图标：camera 不能点
+字：Capture failed
+按钮 「Retry」
+按钮 「Capture frame」
+按钮 「Break down」

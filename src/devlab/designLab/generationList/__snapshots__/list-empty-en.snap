@@ -1,29 +1,11 @@
 # generation-list/list-empty-en
-<div class="relative overflow-hidden bg-nomi-bg">
-  <div class="absolute inset-0">
-    <div class="h-full bg-nomi-paper p-4">
-      <div class="grid h-full min-h-[320px] place-items-center">
-        <div class="flex flex-col items-center justify-center gap-2.5 px-6 text-center py-12">
-          <span class="grid size-12 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-60">
-            <icon name="stack-2" class="tabler-icon tabler-icon-stack-2">
-          <div class="text-body font-medium text-nomi-ink"> "No generation nodes yet"
-          <div class="mt-1">
-            <div class="grid justify-items-center gap-3">
-              <div role="toolbar" board="list.create-menu" aria-label="Create nodes or import assets in list view" class="flex max-w-[34rem] flex-wrap items-center justify-center gap-2">
-                <input type="file" class="hidden">
-                <button type="button" aria-label="Add Image node" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
-                  <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  "Image"
-                <button type="button" aria-label="Add Video node" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
-                  <icon name="video" class="tabler-icon tabler-icon-video">
-                  "Video"
-                <button type="button" aria-label="Add Audio node" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
-                  <icon name="wave-sine" class="tabler-icon tabler-icon-wave-sine">
-                  "Audio"
-                <button type="button" aria-label="Add Text node" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
-                  <icon name="typography" class="tabler-icon tabler-icon-typography">
-                  "Text"
-                <button type="button" aria-label="Import file" class="inline-flex items-center justify-center whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:stroke-2 border border-workbench-border-soft bg-workbench-surface hover:bg-workbench-hover active:bg-workbench-pressed h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5">
-                  <icon name="upload" class="tabler-icon tabler-icon-upload">
-                  "Import"
-              <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed"> "Open canvas"
+图标：stack-2
+字：No generation nodes yet
+分组「Create nodes or import assets in list view」
+  输入框
+  按钮 「Image」 语义名：Add Image node 图标：photo
+  按钮 「Video」 语义名：Add Video node 图标：video
+  按钮 「Audio」 语义名：Add Audio node 图标：wave-sine
+  按钮 「Text」 语义名：Add Text node 图标：typography
+  按钮 「Import」 语义名：Import file 图标：upload
+按钮 「Open canvas」

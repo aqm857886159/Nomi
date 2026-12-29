@@ -1,24 +1,4 @@
 # canvas-handles/ch-08-empty-clip-en
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line">
-  <div class="h-full w-full">
-    <div class="generation-canvas-react-flow generation-canvas-v2__stage group/canvas relative h-full w-full bg-workbench-bg text-workbench-ink">
-      <div role="application" testid="rf__wrapper" class="react-flow">
-        <div class="react-flow__renderer">
-          <div class="react-flow__pane">
-            <div class="react-flow__viewport xyflow__viewport react-flow__container">
-              <div class="react-flow__nodes">
-                <div role="group" testid="rf__node-h-empty-clip" class="react-flow__node react-flow__node-generation generation-canvas-react-flow__node selectable">
-                  <div class="generation-canvas-react-flow__node-shell data-[mention-hover-highlight]:rounded-nomi data-[mention-hover-highlight]:[box-shadow:0_0_0_1.5px_var(--nomi-ink),var(--nomi-shadow-lg)] rounded-nomi transition-shadow duration-nomi-fast">
-                    <div aria-label="Connect to this node" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:right-0 after:pointer-events-none target connectable connectableend">
-                    <div aria-label="Connect to this node" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--target after:absolute after:top-0 after:w-[112px] after:h-[min(168px,calc(var(--generation-flow-node-height)+28px))] after:-translate-y-1/2 after:content-[""] after:left-0 after:pointer-events-none target connectable connectableend">
-                    <article class="generation-canvas-v2-node group/node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-pointer select-none touch-none overflow-visible block">
-                      <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                        <span class="min-w-0 flex-1 truncate font-normal text-nomi-ink-60"> "Untitled node"
-                      <div class="w-full h-full overflow-hidden rounded-nomi ring-1 ring-inset ring-nomi-line bg-nomi-paper/90 shadow-nomi-sm grid">
-                        <div class="relative min-w-0 min-h-0 overflow-hidden bg-nomi-ink-05">
-                          <div class="relative h-full w-full text-center">
-                            <div class="absolute inset-x-0 flex justify-center">
-                              <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                                <icon name="scissors" class="tabler-icon tabler-icon-scissors">
-                    <div aria-label="Start a connection from this node" class="react-flow__handle react-flow__handle-left nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--hover source connectable connectablestart connectionindicator">
-                    <div aria-label="Start a connection from this node" class="react-flow__handle react-flow__handle-right nodrag nopan generation-canvas-react-flow__handle generation-canvas-react-flow__handle--source generation-canvas-react-flow__handle--hidden source connectable connectablestart connectionindicator">
+分组
+  字：Untitled node
+  图标：scissors

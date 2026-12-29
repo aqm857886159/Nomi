@@ -1,36 +1,12 @@
 # update-reminder/release-showcase-ready-zh-dark
-<div class="relative h-[min(1080px,100vh)] w-[min(1120px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
-  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-        <header class="m_b5489c3c shrink-0 border-b border-nomi-line-soft *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-          <span class="min-w-0 flex-1">
-            <h2 class="m_615af6c9 block m-0 text-title font-semibold text-nomi-ink min-w-0 mantine-Modal-title"> "Nomi 0.25.1 已就绪"
-          <button type="button" aria-label="关闭" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-            <icon name="svg(0 0 15 15)">
-        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
-          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
-            <div class="space-y-3 pt-4">
-              <div board="release.media" class="relative grid w-full grid-cols-1 overflow-hidden bg-nomi-ink-05 rounded-nomi border border-nomi-line">
-                <div class="absolute inset-0">
-                  <img alt="Nomi v0.25.1 版本宣传片：可灵 4.5 Preview 与 Seedance 2.6 实拍成片、发送键自动时长约价与生成画布实景" class="absolute inset-0 size-full object-cover object-top">
-                <div class="pointer-events-none relative col-start-1 self-end bg-gradient-to-t from-nomi-overlay-chip-strong via-nomi-media-veil to-transparent text-nomi-media-ink row-start-1 p-4 pt-16">
-                  <div class="flex min-w-0 flex-col items-start gap-2 break-words">
-                    <div class="flex max-w-full flex-wrap items-center gap-2 text-caption font-semibold">
-                      <span class="rounded-pill px-2.5 py-1 tabular-nums border border-nomi-media-ink/20 bg-nomi-overlay-chip backdrop-blur-md"> "v0.25.1"
-                    <h3 class="m-0 max-w-full font-bold tracking-tight text-h2"> "升级体验焕新，首屏出图更快更稳"
-              <p class="m-0 text-body-sm text-nomi-ink-80"> "退出 Nomi 时会自动装好。"
-              <p class="m-0 flex items-center gap-1.5 text-caption text-nomi-ink-60">
-                <icon name="shield-check" class="tabler-icon tabler-icon-shield-check shrink-0">
-                "本地项目与素材不受影响"
-          <div class="shrink-0 pt-3">
-            <footer board="release.footer">
-              <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
-                <div class="flex min-w-0 grow items-center gap-2">
-                  <a class="inline-flex items-center gap-1 text-caption text-nomi-ink-60 no-underline hover:text-nomi-ink">
-                    "完整说明"
-                    <icon name="external-link" class="tabler-icon tabler-icon-external-link">
-                <div class="flex shrink-0 items-center gap-2">
-                  <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "稍后"
-                  <span class="contents">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0 h-9 px-5 font-semibold"> "立即重启体验 v0.25.1"
+弹窗「Nomi 0.25.2 已就绪」
+  字：Nomi 0.25.2 已就绪
+  按钮 「关闭」 图标：svg(0 0 15 15)
+  图片（有）「工作台上的小机器人从横版全景切到竖版近景。调整取景后，导出面板同时勾选了横版和竖版。」
+  字：v0.25.2 一条片子，横竖两版各自取景
+  字：退出 Nomi 时会自动装好。
+  图标：shield-check
+  字：本地项目与素材不受影响
+  链接 「完整说明」 图标：external-link
+  按钮 「稍后」
+  按钮 「立即重启体验 v0.25.2」

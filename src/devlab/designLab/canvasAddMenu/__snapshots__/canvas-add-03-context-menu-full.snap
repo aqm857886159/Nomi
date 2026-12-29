@@ -1,40 +1,19 @@
 # canvas-add-menu/canvas-add-03-context-menu-full
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
-  <div role="menu" aria-label="添加节点菜单" class="generation-canvas-v2-toolbar__node-menu absolute top-0 left-[calc(100%+8px)] grid p-[6px] gap-0.5 w-[148px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop !left-16 !top-8">
-    <input type="file" class="hidden">
-    <div role="group" aria-label="生成">
-      <div class="px-2 pt-1.5 pb-1 text-micro font-semibold text-nomi-ink-40"> "生成"
-      <button role="menuitem" type="button" aria-label="添加图片节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="photo" class="tabler-icon tabler-icon-photo">
-        "图片"
-      <button role="menuitem" type="button" aria-label="添加视频节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="video" class="tabler-icon tabler-icon-video">
-        "视频"
-      <button role="menuitem" type="button" aria-label="添加声音节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="wave-sine" class="tabler-icon tabler-icon-wave-sine">
-        "声音"
-      <button role="menuitem" type="button" aria-label="添加文字节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="typography" class="tabler-icon tabler-icon-typography">
-        "文字"
-      <button role="menuitem" type="button" aria-label="添加剪辑节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="scissors" class="tabler-icon tabler-icon-scissors">
-        "剪辑"
-    <div role="group" aria-label="导入">
-      <div class="px-2 pt-1.5 pb-1 text-micro font-semibold text-nomi-ink-40"> "导入"
-      <button role="menuitem" type="button" aria-label="导入文件" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="upload" class="tabler-icon tabler-icon-upload">
-        "文件…"
-    <div role="group" aria-label="空间">
-      <div class="px-2 pt-1.5 pb-1 text-micro font-semibold text-nomi-ink-40"> "空间"
-      <button role="menuitem" type="button" aria-label="添加导演台节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="movie" class="tabler-icon tabler-icon-movie">
-        "导演台"
-      <button role="menuitem" type="button" aria-label="添加3D 模型节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="cube-3d-sphere" class="tabler-icon tabler-icon-cube-3d-sphere">
-        "3D 模型"
-      <button role="menuitem" type="button" aria-label="添加全景图节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="view-360-arrow" class="tabler-icon tabler-icon-view-360-arrow">
-        "全景图"
-      <button role="menuitem" type="button" aria-label="添加画板节点" class="inline-flex items-center justify-start gap-1.5 w-full h-8 min-h-8 px-2 border-0 rounded-nomi bg-transparent text-nomi-ink-80 font-[inherit] text-body-sm cursor-pointer hover:bg-nomi-ink-05 active:bg-nomi-ink-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-nomi-ink [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-nomi-ink-60 [&>svg]:stroke-[1.5]">
-        <icon name="brush" class="tabler-icon tabler-icon-brush">
-        "画板"
+菜单「添加节点菜单」
+  输入框
+  分组「生成」
+    字：生成
+    菜单项 「图片」 语义名：添加图片节点 图标：photo
+    菜单项 「视频」 语义名：添加视频节点 图标：video
+    菜单项 「声音」 语义名：添加声音节点 图标：wave-sine
+    菜单项 「文字」 语义名：添加文字节点 图标：typography
+    菜单项 「剪辑」 语义名：添加剪辑节点 图标：scissors
+  分组「导入」
+    字：导入
+    菜单项 「文件…」 语义名：导入文件 图标：upload
+  分组「空间」
+    字：空间
+    菜单项 「导演台」 语义名：添加导演台节点 图标：movie
+    菜单项 「3D 模型」 语义名：添加3D 模型节点 图标：cube-3d-sphere
+    菜单项 「全景图」 语义名：添加全景图节点 图标：view-360-arrow
+    菜单项 「画板」 语义名：添加画板节点 图标：brush

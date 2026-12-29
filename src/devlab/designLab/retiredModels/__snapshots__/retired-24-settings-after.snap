@@ -1,37 +1,9 @@
 # retired-models/retired-24-settings-after
-<div class="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-6">
-  <section class="min-w-0 space-y-2">
-    <div class="flex items-center gap-3 px-1">
-      <h3 class="m-0 min-w-0 flex-1 text-caption font-semibold text-nomi-ink-60"> "新建节点默认用哪个模型"
-    <div class="min-w-0 overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft">
-      <div board="policy.default-image-row" class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div class="flex min-w-0 items-center gap-2 text-left">
-          <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-            <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "图片"
-            <div class="text-caption font-normal leading-4 text-nomi-ink-60">
-              <span class="whitespace-normal break-words"> "文字出图 · 改图"
-        <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-          <div class="flex min-w-0 max-w-full flex-col items-end gap-2">
-            <button type="button" board="retired.settings-trigger-label" aria-label="图片 默认模型" title="已下线 · 用自动（GPT Image 2.6 Sunburst）" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 max-w-full [&_.mantine-Input-input]:!h-auto [&_.mantine-Input-input]:min-h-8 [&_.mantine-Input-input]:!whitespace-normal [&_.mantine-Input-input]:!py-1">
-              <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "已下线 · 用自动（GPT Image 2.6 Sunburst）"
-              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-            <button type="button" board="retired.settings-switch" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-              <span class="m_80f1301b mantine-Button-inner">
-                <span class="m_a74036a mantine-Button-section">
-                  <icon name="replace" class="tabler-icon tabler-icon-replace">
-                <span class="m_811560b9 mantine-Button-label"> "换成 Nano Banana 2.1 Ext"
-            <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-      <div board="policy.default-video-row" class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div class="flex min-w-0 items-center gap-2 text-left">
-          <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-            <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "视频"
-            <div class="text-caption font-normal leading-4 text-nomi-ink-60">
-              <span class="whitespace-normal break-words"> "文字出视频 · 图片出视频"
-        <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-          <div class="flex min-w-0 max-w-full flex-col items-end gap-2">
-            <button type="button" aria-label="视频 默认模型" title="自动 · Seedance 2.5" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 max-w-full [&_.mantine-Input-input]:!h-auto [&_.mantine-Input-input]:min-h-8 [&_.mantine-Input-input]:!whitespace-normal [&_.mantine-Input-input]:!py-1">
-              <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "自动 · Seedance 2.5"
-              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-  <p board="policy.auto-caption" class="mt-2 px-0.5 text-caption text-nomi-ink-60">
-    <span class="whitespace-nowrap"> "「自动」"
-    "用这件事现在最强的模型；写出来的就是实际会用的那个。"
+分组「新建节点默认用哪个模型」
+  字：新建节点默认用哪个模型
+  字：图片 文字出图 · 改图
+  按钮 「已下线 · 用自动（GPT Image 2.6 Sunburst）」 语义名：图片 默认模型 图标：chevron-down
+  按钮 「换成 Nano Banana 2.1 Ext」 图标：replace
+  字：视频 文字出视频 · 图片出视频
+  按钮 「自动 · Seedance 2.5」 语义名：视频 默认模型 图标：chevron-down
+字：「自动」 用这件事现在最强的模型；写出来的就是实际会用的那个。

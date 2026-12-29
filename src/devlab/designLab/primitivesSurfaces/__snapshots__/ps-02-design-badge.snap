@@ -1,20 +1,2 @@
 # primitives-surfaces/ps-02-design-badge
-<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "variant=light（默认）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <div class="m_347db0ec mantine-Badge-root">
-        <span class="m_5add502a mantine-Badge-label"> "草稿"
-      <div class="m_347db0ec mantine-Badge-root">
-        <span class="m_5add502a mantine-Badge-label"> "图生视频"
-      <div class="m_347db0ec mantine-Badge-root">
-        <span class="m_5add502a mantine-Badge-label"> "已导出"
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "variant=filled / outline / dot"
-    <div class="gap-2 flex flex-wrap items-center">
-      <div class="m_347db0ec mantine-Badge-root">
-        <span class="m_5add502a mantine-Badge-label"> "Pro"
-      <div class="m_347db0ec mantine-Badge-root">
-        <span class="m_5add502a mantine-Badge-label"> "v0.21.0"
-      <div class="m_fbd81e3d m_347db0ec mantine-Badge-root">
-        <span class="m_5add502a mantine-Badge-label"> "离线"
+字：variant=light（默认） 草稿 图生视频 已导出 variant=filled / outline / dot Pro v0.21.0 离线

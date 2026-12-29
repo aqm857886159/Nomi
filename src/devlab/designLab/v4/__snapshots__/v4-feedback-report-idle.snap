@@ -1,24 +1,10 @@
 # agent-panel-v4/v4-feedback-report-idle
-<div class="bg-nomi-paper p-3">
-  <div class="space-y-3 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5">
-    <h2 class="text-body-sm font-medium text-nomi-ink"> "反馈这个问题"
-    <p class="break-words text-body-sm leading-relaxed text-nomi-ink-80"> "模型验证失败：接口地址返回 404 · <time> · gpt-5.5"
-    <div class="flex flex-wrap items-center gap-1.5 text-caption text-nomi-ink-40">
-      "附带"
-      "日志 · 模型目录 · 工具轨迹"
-      <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-caption h-auto min-h-0 border-0 bg-transparent px-0 text-nomi-ink-60 hover:text-nomi-ink"> "查看"
-    <div class="text-body-sm m_bf2d988c mantine-Checkbox-root m_5f75b09e mantine-Checkbox-root">
-      <div class="m_5f6e695e mantine-Checkbox-body">
-        <div class="m_26062bec mantine-Checkbox-inner">
-          <input type="checkbox" value="on" class="<id> m_26063560 mantine-Checkbox-input">
-          <icon name="svg(0 0 10 7)" class="m_bf295423 mantine-Checkbox-icon">
-        <div class="m_d3ea56bb mantine-Checkbox-labelWrapper">
-          <label class="m_8ee546b8 mantine-Checkbox-label"> "附上这次对话（已在本机去掉 Key、邮箱、手机号）"
-          <p class="m_328f68c0 mantine-Checkbox-description m_fe47ce59 mantine-InputWrapper-description"> "上传前在本机去掉 Key、邮箱、手机号；不附图片、视频和文件。"
-    <div class="text-body-sm m_46b77525 mantine-InputWrapper-root mantine-Textarea-root">
-      <div class="m_6c018570 mantine-Input-wrapper mantine-Textarea-wrapper">
-        <textarea placeholder="哪里卡住了？说说发生了什么（可不填）" class="m_8fb7ebe7 mantine-Input-input mantine-Textarea-input">
-    <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
-      <div class="flex shrink-0 items-center gap-2">
-        <span title="这个窗口没有桌面桥，发不出去（浏览器实验室 / 未打包）" class="contents">
-          <button type="button" disabled class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink shrink-0"> "发送"
+字：反馈这个问题
+字：模型验证失败：接口地址返回 404 · <time> · gpt-5.5
+字：附带 日志 · 模型目录 · 工具轨迹
+按钮 「查看」
+勾选
+图标：svg(0 0 10 7)
+字：附上这次对话（已在本机去掉 Key、邮箱、手机号） 上传前在本机去掉 Key、邮箱、手机号；不附图片、视频和文件。
+输入框 占位：哪里卡住了？说说发生了什么（可不填）
+按钮 「发送」 不能点

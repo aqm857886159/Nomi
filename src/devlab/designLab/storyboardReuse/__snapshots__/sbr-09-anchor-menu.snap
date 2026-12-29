@@ -1,85 +1,22 @@
 # storyboard-reuse/sbr-09-anchor-menu
-<div class="rounded-nomi border border-nomi-line bg-nomi-paper">
-  <div class="p-3">
-    <section>
-      <div class="mb-2 flex items-baseline gap-2">
-        <span class="text-body-sm font-medium text-nomi-ink-80"> "跨镜头要一致的"
-        <span class="ml-auto flex shrink-0 items-center gap-1.5 text-micro text-nomi-ink-40">
-          <span class="text-workbench-success"> "1 张就绪"
-        <button type="button" aria-expanded="true" class="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-nomi-line px-2 text-micro text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent">
-          <icon name="chevron-up" class="tabler-icon tabler-icon-chevron-up">
-          "全部收起"
-      <div class="overflow-hidden rounded-nomi border border-nomi-line">
-        <div class="relative grid items-stretch gap-3 bg-nomi-paper p-3 border-t border-nomi-line-soft first:border-t-0">
-          <div class="relative self-start justify-self-center text-nomi-ink-20 row-span-2">
-            <div class="flex flex-col items-center gap-1">
-              <icon name="user" class="tabler-icon tabler-icon-user text-nomi-ink-40">
-              <button type="button" aria-label="参考卡操作" aria-expanded="true" class="relative grid size-4 place-items-center rounded-nomi-sm text-nomi-ink-40 after:absolute after:-inset-1.5 after:content-[''] hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-                <icon name="dots" class="tabler-icon tabler-icon-dots">
-          <div class="min-w-0 self-start">
-            <div class="flex flex-col">
-              <div class="flex flex-col">
-                <div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05">
-                  <img alt="参考卡「林薇」" class="absolute inset-0 h-full w-full object-contain">
-                <div class="mt-1 flex items-center gap-0.5">
-                  <button type="button" aria-label="重生成" title="重生成" class="grid size-[26px] place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-                    <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-                  <button type="button" aria-label="锁定这一版（避免误重生成；点锁可解开）" title="锁定这一版（避免误重生成；点锁可解开）" class="grid size-[26px] place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-                    <icon name="lock" class="tabler-icon tabler-icon-lock">
-          <div class="flex min-w-0 flex-col gap-1.5">
-            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-              <div class="flex items-center gap-1.5">
-                <input aria-label="参考卡名字" placeholder="起个名字" value="林薇" class="h-7 min-w-0 flex-1 rounded-nomi-sm border bg-nomi-paper px-2 text-body-sm font-medium text-nomi-ink outline-none focus:border-nomi-ink-40 border-nomi-line">
-                <button type="button" class="shrink-0 text-micro text-nomi-ink-40 hover:text-nomi-accent hover:underline"> "被 2 镜引用"
-              <div class="flex flex-1 flex-col rounded-nomi-sm border border-nomi-line bg-nomi-paper">
-                <textarea aria-label="参考卡描述" placeholder="外观材质、包装字样或人物衣着与光线，作为各镜统一参考" value="短发，深色风衣，眼神冷" class="workbench-autogrow resize-none overflow-y-auto font-inherit focus:shadow-none w-full border-0 bg-transparent px-2.5 py-2 text-body-sm leading-normal text-nomi-ink-80 outline-none"> "短发，深色风衣，眼神冷"
-                <div class="mt-auto border-t border-nomi-line-soft px-2 py-1.5">
-                  <div class="flex w-full min-w-0 shrink-0 flex-col">
-                    <div class="flex w-full min-w-0 flex-wrap items-center gap-1.5">
-                      <div class="flex min-w-0 max-w-full items-center">
-                        <div class="generation-canvas-v2-node__params--parameters min-w-0 flex items-center gap-1.5">
-                          <div class="contents">
-                            <div class="flex items-center gap-1.5 min-w-0">
-                              <button type="button" board="bar.model" aria-label="模型" title="GPT Image 2" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 min-h-7 py-1">
-                                <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
-                                  <img class="object-contain dark:invert absolute inset-0 size-full p-[2.5px]">
-                                <span class="min-w-0 text-caption text-nomi-ink-80 whitespace-normal text-left [overflow-wrap:anywhere]"> "GPT Image 2"
-                                <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-                              <button type="button" aria-label="生成方式" title="文生图" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 shrink-0">
-                                <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "文生图"
-                                <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-                      <div class="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
-                        <div class="relative flex items-center min-w-0 grow">
-                          <button type="button" board="bar.params" aria-label="生成参数" title="自动 · 1K" class="whitespace-nowrap relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] min-h-0 px-0 hover:text-nomi-ink inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05 shrink-0 justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40">
-                            <span class="min-w-0 truncate"> "自动 · 1K"
-                            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none transition-transform">
-      <div class="mt-2">
-        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed">
-          <icon name="plus" class="tabler-icon tabler-icon-plus">
-          "添加参考"
-<portals>
-  <button type="button" aria-label="参考卡操作" aria-expanded="true" data-state="open" class="fixed size-0 border-0 bg-transparent p-0">
-  <div role="menu" aria-label="参考卡操作" data-state="open" class="grid gap-0.5 max-h-[var(--<id>,100vh)] overflow-y-auto p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop">
-    <div role="group" class="grid gap-0.5">
-      <div role="menuitemradio" aria-checked="true" data-state="checked" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="user" class="tabler-icon tabler-icon-user">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "角色"
-        <span class="inline-flex w-3.5 shrink-0 items-center justify-center">
-          <icon name="check" class="tabler-icon tabler-icon-check !size-3.5 !stroke-[1.6] !text-nomi-accent">
-      <div role="menuitemradio" data-state="unchecked" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="photo" class="tabler-icon tabler-icon-photo">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "场景"
-      <div role="menuitemradio" data-state="unchecked" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="box" class="tabler-icon tabler-icon-box">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "产品 / 道具"
-    <div role="separator" class="h-px my-1 mx-2 bg-nomi-line">
-    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30 data-[danger]:text-workbench-danger data-[danger]:[&_svg]:text-workbench-danger">
-      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "删除参考卡"
+字：跨镜头要一致的 1 张就绪
+按钮 「全部收起」 图标：chevron-up 展开
+图标：user
+按钮 「参考卡操作」 图标：dots 展开
+图片（有）「参考卡「林薇」」
+按钮 「重生成」 图标：refresh
+按钮 「锁定这一版（避免误重生成；点锁可解开）」 图标：lock
+输入框 「参考卡名字」 占位：起个名字 值：林薇
+按钮 「被 2 镜引用」
+输入框 「参考卡描述」 占位：外观材质、包装字样或人物衣着与光线，作为各镜统一参考 值：短发，深色风衣，眼神冷
+按钮 「GPT Image 2」 语义名：模型 图标：chevron-down
+按钮 「文生图」 语义名：生成方式 图标：chevron-down
+按钮 「自动 · 1K」 语义名：生成参数 图标：chevron-down
+按钮 「添加参考」 图标：plus
+按钮 「参考卡操作」 展开
+菜单「参考卡操作」
+  分组
+    单选 「角色」 图标：user,check 选中
+    单选 「场景」 图标：photo
+    单选 「产品 / 道具」 图标：box
+  菜单项 「删除参考卡」

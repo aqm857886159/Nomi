@@ -1,35 +1,10 @@
 # primitives-actions/pa-08-design-button-sizes
-<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "xs 28px（失败恢复行内动作 / 编辑器「添加一项」· 7 处）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "重试这一个"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "手动接入"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "sm 32px · 默认档（不传 size 时就是它）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "返回"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-8 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "确认接入"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-  <div class="flex flex-col gap-1.5">
-    <div class="text-micro uppercase tracking-[0.08em] text-nomi-ink-40"> "md 36px（页头/状态条主动作 · 原先写作 className="h-9"）"
-    <div class="gap-2 flex flex-wrap items-center">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-9 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "重新检测"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-      <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-9 px-3 text-body-sm enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-        <span class="m_80f1301b mantine-Button-inner">
-          <span class="m_811560b9 mantine-Button-label"> "开始接入"
-      <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
+字：xs 28px（失败恢复行内动作 / 编辑器「添加一项」· 7 处）
+按钮 「重试这一个」
+按钮 「手动接入」
+字：sm 32px · 默认档（不传 size 时就是它）
+按钮 「返回」
+按钮 「确认接入」
+字：md 36px（页头/状态条主动作 · 原先写作 className="h-9"）
+按钮 「重新检测」
+按钮 「开始接入」

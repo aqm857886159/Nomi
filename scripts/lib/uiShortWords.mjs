@@ -289,3 +289,33 @@ export function checkUiShortWordsLine(proseLines, { words = [], stage = 'merge' 
   }
   return { ok: false, applicable: true, needsReview: false, missing, lines: [`✖ ${message}`] }
 }
+
+const APPROVED_PIC_PLACEHOLDER = /[<＜>＞]|^(?:待填|待定|待补|无|没有|tbd|todo|n\/a|…+|\.+|某图|图名|某人|谁)$/i
+const APPROVED_PIC_REF_RE = /(?:designs\/[^\s，,；;。()（）]+|https?:\/\/[^\s，,；;。()（）]+|design-lab\.html[^\s，,；;。()（）]*|[\w-]+\/[\w-]+)/i
+const APPROVED_PIC_LINE_RE = /^(?:[-*>\s]*)(?:批过的图|新批的图|批的图|照批过的图|图)\s*[:：]\s*(.+)$/
+const normIdentity = (text) => String(text ?? '').replace(/[（(·].*$|^[\s`'"@【]+|[`'"】]/g, '').trim().normalize('NFKC').toLowerCase().replace(/[\s\p{Cf}]/gu, '').replace(/^\p{P}+|\p{P}+$/gu, '')
+
+/**
+ * 跟着新批的图走：改了已有样张文本快照（.snap）且正文写了批过的图和点头人（非作者、非占位词）就直接放行，不再二次卡住。
+ */
+export function checkApprovedPictureNod(proseLines, body) {
+  const author = /(?:^|\n)\s*(?:[-*]\s*)?(?:作者|实现线|线\/负责人)\s*[:：]\s*([^，,；;|\r\n]+)/.exec(String(body ?? ''))?.[1]?.trim() ?? null
+  for (const raw of proseLines ?? []) {
+    const line = String(raw ?? '').replace(/[`*]/g, '').trim()
+    const match = APPROVED_PIC_LINE_RE.exec(line)
+    if (!match) continue
+    const rest = match[1].trim()
+    const nodderMatch = /(?:[·,，；;\s]|^)(?:点头人?|批准人?|审批人?|拍板人?)\s*[:：]\s*([^，,；;。()（）\s]+)|\(([^()]{1,24}?)(?:点头|批准|拍板|通过)\)|（([^（）]{1,24}?)(?:点头|批准|拍板|通过)）/.exec(rest)
+    if (!nodderMatch) continue
+    const nodder = (nodderMatch[1] ?? nodderMatch[2] ?? nodderMatch[3] ?? '').trim()
+    const picturePart = rest.slice(0, nodderMatch.index).replace(/[·,，；;\s]+$/, '').trim()
+    if (!nodder || nodder.length < 2 || APPROVED_PIC_PLACEHOLDER.test(nodder)) continue
+    if (!picturePart || picturePart.length < 2 || APPROVED_PIC_PLACEHOLDER.test(picturePart)) continue
+    if (!APPROVED_PIC_REF_RE.test(picturePart) && picturePart.length < 4) continue
+    if (author && normIdentity(author) && normIdentity(author) === normIdentity(nodder)) {
+      return { ok: false, matched: true, reason: `批过的图点头人 ${nodder} 与作者 ${author} 相同，不能自批` }
+    }
+    return { ok: true, matched: true, picture: picturePart, nodder }
+  }
+  return { ok: false, matched: false, reason: null }
+}

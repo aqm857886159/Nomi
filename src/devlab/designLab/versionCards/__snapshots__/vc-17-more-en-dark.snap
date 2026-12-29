@@ -1,50 +1,12 @@
 # version-cards/vc-17-more-en-dark
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line">
-  <div class="generation-canvas-v2__stage group/canvas">
-    <div class="absolute left-0 top-0 z-[4]">
-      <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-        <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-          <div class="flex min-w-0 flex-1 items-center">
-            <span title="Click to edit name" class="min-w-0 flex-1 truncate cursor-text select-none hover:bg-nomi-ink-05 rounded-nomi-sm -mx-1 px-1 transition-colors text-[length:inherit] font-normal text-nomi-ink-60"> "Scene · Rain alley"
-        <button type="button" aria-label="Collapse versions" title="Collapse versions" aria-pressed="true" class="absolute right-2 top-2 z-[4] inline-flex h-5 min-w-5 items-center justify-center rounded-pill border px-1.5 text-micro font-semibold leading-none tabular-nums shadow-nomi-sm border-transparent bg-nomi-accent text-nomi-media-ink nodrag generation-canvas-react-flow__no-pan pointer-events-auto cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast focus-visible:outline-2 focus-visible:outline-nomi-ink focus-visible:outline-offset-1"> "12"
-        <div class="pointer-events-none absolute">
-          <div class="absolute z-[1]">
-            <button type="button" aria-label="Preview version 11" class="pointer-events-auto block h-full w-full cursor-pointer border-0 bg-transparent p-0">
-              <div class="relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
-                <span class="absolute rounded-pill bg-nomi-overlay-chip px-1.5 py-0.5 text-micro font-semibold tabular-nums text-nomi-media-ink bottom-1.5 left-1.5"> "Version 11"
-          <div class="absolute z-[1]">
-            <button type="button" aria-label="Preview version 10" class="pointer-events-auto block h-full w-full cursor-pointer border-0 bg-transparent p-0">
-              <div class="relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
-                <span class="absolute rounded-pill bg-nomi-overlay-chip px-1.5 py-0.5 text-micro font-semibold tabular-nums text-nomi-media-ink bottom-1.5 left-1.5"> "Version 10"
-          <div class="absolute z-[1]">
-            <button type="button" aria-label="Preview version 9" class="pointer-events-auto block h-full w-full cursor-pointer border-0 bg-transparent p-0">
-              <div class="relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
-                <span class="absolute rounded-pill bg-nomi-overlay-chip px-1.5 py-0.5 text-micro font-semibold tabular-nums text-nomi-media-ink bottom-1.5 left-1.5"> "Version 9"
-          <div class="absolute z-[1]">
-            <button type="button" aria-label="Preview version 8" class="pointer-events-auto block h-full w-full cursor-pointer border-0 bg-transparent p-0">
-              <div class="relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
-                <span class="absolute rounded-pill bg-nomi-overlay-chip px-1.5 py-0.5 text-micro font-semibold tabular-nums text-nomi-media-ink bottom-1.5 left-1.5"> "Version 8"
-          <div class="absolute z-[1]">
-            <button type="button" aria-label="Preview version 7" class="pointer-events-auto block h-full w-full cursor-pointer border-0 bg-transparent p-0">
-              <div class="relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
-                <span class="absolute rounded-pill bg-nomi-overlay-chip px-1.5 py-0.5 text-micro font-semibold tabular-nums text-nomi-media-ink bottom-1.5 left-1.5"> "Version 7"
-          <div class="absolute z-[1]">
-            <button type="button" aria-label="Preview version 6" class="pointer-events-auto block h-full w-full cursor-pointer border-0 bg-transparent p-0">
-              <div class="relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
-                <span class="absolute rounded-pill bg-nomi-overlay-chip px-1.5 py-0.5 text-micro font-semibold tabular-nums text-nomi-media-ink bottom-1.5 left-1.5"> "Version 6"
-          <div class="absolute z-[1]">
-            <button type="button" aria-label="Preview version 5" class="pointer-events-auto block h-full w-full cursor-pointer border-0 bg-transparent p-0">
-              <div class="relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
-                <span class="absolute rounded-pill bg-nomi-overlay-chip px-1.5 py-0.5 text-micro font-semibold tabular-nums text-nomi-media-ink bottom-1.5 left-1.5"> "Version 5"
-          <div class="absolute z-[1]">
-            <button type="button" aria-label="Preview version 4" class="pointer-events-auto block h-full w-full cursor-pointer border-0 bg-transparent p-0">
-              <div class="relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-line bg-nomi-ink-05">
-                <span class="absolute rounded-pill bg-nomi-overlay-chip px-1.5 py-0.5 text-micro font-semibold tabular-nums text-nomi-media-ink bottom-1.5 left-1.5"> "Version 4"
-          <div class="absolute">
-            <button type="button" aria-label="Lay out 3 earlier versions" class="nodrag generation-canvas-react-flow__no-pan pointer-events-auto block h-full w-full cursor-pointer rounded-nomi border border-dashed border-nomi-ink-20 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:border-nomi-ink-40">
-              <span class="relative mx-auto mb-2 block h-[44%] w-[56%]">
-                <img class="absolute inset-0 h-full w-full rounded-nomi-sm object-cover shadow-nomi-sm ring-1 ring-nomi-line">
-                <img class="absolute inset-0 h-full w-full rounded-nomi-sm object-cover shadow-nomi-sm ring-1 ring-nomi-line">
-                <img class="absolute inset-0 h-full w-full rounded-nomi-sm object-cover shadow-nomi-sm ring-1 ring-nomi-line">
-              <span class="block text-title font-semibold tabular-nums"> "+3"
-              <span class="block text-micro text-nomi-ink-60"> "3 more"
+字：Scene · Rain alley
+按钮 「12」 语义名：Collapse versions 选中
+按钮 「Version 11」 语义名：Preview version 11
+按钮 「Version 10」 语义名：Preview version 10
+按钮 「Version 9」 语义名：Preview version 9
+按钮 「Version 8」 语义名：Preview version 8
+按钮 「Version 7」 语义名：Preview version 7
+按钮 「Version 6」 语义名：Preview version 6
+按钮 「Version 5」 语义名：Preview version 5
+按钮 「Version 4」 语义名：Preview version 4
+按钮 「+3 3 more」 语义名：Lay out 3 earlier versions

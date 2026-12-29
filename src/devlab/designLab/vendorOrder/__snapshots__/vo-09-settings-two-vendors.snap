@@ -1,29 +1,10 @@
 # vendor-order/vo-09-settings-two-vendors
-<div class="rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <section class="min-w-0 space-y-2">
-    <div class="flex items-center gap-3 px-1">
-      <h3 class="m-0 min-w-0 flex-1 text-caption font-semibold text-nomi-ink-60"> "同一个模型多家都有，默认走哪家"
-    <div class="min-w-0 overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft">
-      <div class="flex min-h-11 min-w-0 items-center gap-3 px-3 py-2">
-        <div class="flex min-w-0 flex-1 items-center gap-3">
-          <span aria-label="第 1 位" class="grid size-5 shrink-0 place-items-center rounded-full bg-nomi-accent-soft text-micro font-semibold text-nomi-accent"> "1"
-          <span class="min-w-0 flex-1 text-body-sm text-nomi-ink [overflow-wrap:anywhere]"> "APIMart"
-        <span class="flex shrink-0 gap-1">
-          <button type="button" aria-label="上移" title="上移" disabled class="<id> inline-flex items-center justify-center size-8 rounded-workbench-control transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover disabled:opacity-40 disabled:cursor-not-allowed !size-7 text-nomi-ink-60 hover:text-nomi-accent disabled:bg-transparent m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-            <span class="m_8d3afb97 mantine-ActionIcon-icon">
-              <icon name="chevron-up" class="tabler-icon tabler-icon-chevron-up">
-          <button type="button" aria-label="下移" title="下移" class="<id> <id> inline-flex items-center justify-center size-8 rounded-workbench-control transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover disabled:opacity-40 disabled:cursor-not-allowed !size-7 text-nomi-ink-60 hover:text-nomi-accent disabled:bg-transparent m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-            <span class="m_8d3afb97 mantine-ActionIcon-icon">
-              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-      <div class="flex min-h-11 min-w-0 items-center gap-3 px-3 py-2">
-        <div class="flex min-w-0 flex-1 items-center gap-3">
-          <span aria-label="第 2 位" class="grid size-5 shrink-0 place-items-center rounded-full bg-nomi-accent-soft text-micro font-semibold text-nomi-accent"> "2"
-          <span class="min-w-0 flex-1 text-body-sm text-nomi-ink [overflow-wrap:anywhere]"> "Kie"
-        <span class="flex shrink-0 gap-1">
-          <button type="button" aria-label="上移" title="上移" class="<id> <id> inline-flex items-center justify-center size-8 rounded-workbench-control transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover disabled:opacity-40 disabled:cursor-not-allowed !size-7 text-nomi-ink-60 hover:text-nomi-accent disabled:bg-transparent m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-            <span class="m_8d3afb97 mantine-ActionIcon-icon">
-              <icon name="chevron-up" class="tabler-icon tabler-icon-chevron-up">
-          <button type="button" aria-label="下移" title="下移" disabled class="<id> inline-flex items-center justify-center size-8 rounded-workbench-control transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover disabled:opacity-40 disabled:cursor-not-allowed !size-7 text-nomi-ink-60 hover:text-nomi-accent disabled:bg-transparent m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root">
-            <span class="m_8d3afb97 mantine-ActionIcon-icon">
-              <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-  <p class="mt-2 px-1 text-micro leading-4 text-nomi-ink-60"> "按这个顺序挑第一家；下面每行的供应商标签也按这个顺序排。只列已配置的供应商。"
+分组「同一个模型多家都有，默认走哪家」
+  字：同一个模型多家都有，默认走哪家
+  字：1 APIMart
+  按钮 「上移」 图标：chevron-up 不能点
+  按钮 「下移」 图标：chevron-down
+  字：2 Kie
+  按钮 「上移」 图标：chevron-up
+  按钮 「下移」 图标：chevron-down 不能点
+字：按这个顺序挑第一家；下面每行的供应商标签也按这个顺序排。只列已配置的供应商。

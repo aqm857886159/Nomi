@@ -1,38 +1,16 @@
 # settings/assisted-02-not-connected
-<div class="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-4">
-  <details class="group bg-nomi-paper px-3.5 py-2.5">
-    <summary class="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex w-full items-center gap-3 text-left">
-      <span class="min-w-0 flex-1">
-        <strong class="block text-body-sm font-semibold leading-5 text-nomi-ink"> "用 AI 帮我接入"
-        <span class="block text-caption leading-normal text-nomi-ink-60"> "让你在用的 AI 助手（Claude Code、Codex 等）把别家模型接进 Nomi"
-      <icon name="chevron-right" class="tabler-icon tabler-icon-chevron-right shrink-0 text-nomi-ink-60 transition-transform group-open:rotate-90">
-    <div class="mt-3 flex flex-col gap-3">
-      <div role="radiogroup" class="text-body-sm m_cf365364 mantine-SegmentedControl-root">
-        <div class="m_69686b9b mantine-SegmentedControl-control">
-          <input type="radio" value="workbuddy" class="m_1714d588 mantine-SegmentedControl-input">
-          <label class="m_1738fcb2 mantine-SegmentedControl-label">
-            <span class="m_78882f40 mantine-SegmentedControl-innerLabel"> "WorkBuddy"
-        <div class="m_69686b9b mantine-SegmentedControl-control">
-          <input type="radio" value="codex" class="m_1714d588 mantine-SegmentedControl-input">
-          <label class="m_1738fcb2 mantine-SegmentedControl-label">
-            <span class="m_78882f40 mantine-SegmentedControl-innerLabel"> "Codex"
-        <div data-active="true" class="m_69686b9b mantine-SegmentedControl-control">
-          <input type="radio" value="claude" class="m_1714d588 mantine-SegmentedControl-input">
-          <label data-active="true" class="m_1738fcb2 mantine-SegmentedControl-label">
-            <span class="m_78882f40 mantine-SegmentedControl-innerLabel"> "Claude Code"
-        <div class="m_69686b9b mantine-SegmentedControl-control">
-          <input type="radio" value="other" class="m_1714d588 mantine-SegmentedControl-input">
-          <label class="m_1738fcb2 mantine-SegmentedControl-label">
-            <span class="m_78882f40 mantine-SegmentedControl-innerLabel"> "其它"
-      <div class="inline-flex max-w-full items-center gap-2 text-caption text-nomi-ink-60">
-        <span class="min-w-0 truncate"> "Claude Code 还没接入 Nomi"
-        <button type="button" class="inline-flex shrink-0 items-center gap-1 text-nomi-accent hover:underline">
-          "去接入"
-          <icon name="external-link" class="tabler-icon tabler-icon-external-link">
-      <button type="button" class="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-nomi-sm text-body-sm font-semibold bg-nomi-ink text-nomi-paper hover:bg-nomi-accent">
-        <icon name="copy" class="tabler-icon tabler-icon-copy">
-        "复制指引"
-      <button type="button" class="flex w-full items-center gap-2 text-left text-micro text-nomi-ink-40 hover:text-nomi-ink-60">
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 transition-transform">
-        <span class="min-w-0 shrink truncate"> "看内容"
-        <span class="min-w-0 flex-1 truncate text-nomi-ink-30"> "任务提示词 · 技能文件"
+字：用 AI 帮我接入 让你在用的 AI 助手（Claude Code、Codex 等）把别家模型接进 Nomi
+图标：chevron-right
+分组
+  单选
+  字：WorkBuddy
+  单选
+  字：Codex
+  单选 选中
+  字：Claude Code
+  单选
+  字：其它
+字：Claude Code 还没接入 Nomi
+按钮 「去接入」 图标：external-link
+按钮 「复制指引」 图标：copy
+按钮 「看内容 任务提示词 · 技能文件」 图标：chevron-down

@@ -1,28 +1,12 @@
 # update-reminder/update-01-badge-ready-en
-<div class="relative overflow-hidden bg-workbench-bg">
-  <header aria-label="App bar" class="app-drag relative grid w-full select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-nomi-chrome text-nomi-ink">
-    <div class="flex h-full min-w-0 items-center gap-1.5 [container-type:inline-size] max-w-[calc(50%-136px)]">
-      <span class="app-no-drag inline-flex shrink-0 items-center">
-        <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-      <button type="button" aria-label="Project menu: Night entrance · v2" title="Night entrance · v2" class="app-no-drag inline-flex h-8 min-w-0 max-w-[260px] items-center gap-1 rounded-nomi-sm border-0 bg-transparent pl-2 pr-1.5 text-body-sm font-medium text-nomi-ink transition-colors hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
-        <span class="min-w-0 truncate [@container_(max-width:89px)]:hidden"> "Night entrance · v2"
-        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40">
-    <div class="absolute left-1/2 top-0 flex h-full -translate-x-1/2 items-center">
-      <span class="app-no-drag [&_nav]:h-8 [&_[data-mode]]:h-7">
-        <nav aria-label="Switch workspace" class="nomi-stepper inline-flex h-7 items-center gap-0.5 p-0.5 rounded-full bg-nomi-ink-10">
-          <button type="button" aria-label="Create" data-state="idle" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "Create"
-          <button type="button" aria-label="Generate" data-state="active" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "Generate"
-          <button type="button" aria-label="Preview" data-state="idle" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "Preview"
-    <div role="toolbar" board="topbar.right-actions-32" aria-label="Global actions" class="flex h-full shrink-0 items-center justify-end gap-1.5 justify-self-end pr-2">
-      <button type="button" board="release.pill" aria-label="Restart to update" title="Restart to update" class="justify-center whitespace-nowrap cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 inline-flex items-center gap-1.5 h-8 px-2.5 border border-transparent rounded-nomi-sm bg-transparent text-body-sm font-medium transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 active:bg-nomi-ink-05 text-nomi-accent relative hover:text-nomi-ink">
-        <icon name="refresh" class="tabler-icon tabler-icon-refresh">
-        <span class="tabular-nums hidden"> "Restart to update"
-      <div class="app-no-drag inline-flex h-9 shrink-0 items-center gap-0.5 rounded-nomi border border-nomi-line bg-nomi-paper px-0.5 shadow-nomi-sm">
-        <button type="button" aria-label="Tasks" data-state="closed" class="gap-1.5 font-medium whitespace-nowrap cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[18px] [&>svg]:stroke-[1.8] border-workbench-border-soft active:bg-workbench-pressed app-no-drag relative inline-flex h-8 w-8 items-center justify-center p-0 rounded-nomi-sm border-0 bg-transparent font-inherit text-body-sm transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink text-nomi-ink-60 hover:text-nomi-ink">
-          <icon name="list-check" class="tabler-icon tabler-icon-list-check">
-        <button type="button" aria-label="Open browser" data-state="closed" class="app-no-drag relative grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8]">
-          <icon name="browser" class="tabler-icon tabler-icon-browser">
-        <button type="button" aria-label="Settings" data-state="closed" class="app-no-drag relative grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8]">
-          <icon name="settings" class="tabler-icon tabler-icon-settings">
-<portals>
-  <button type="button" aria-label="Project menu: Night entrance · v2" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+图标：nomi-logo
+按钮 「Night entrance · v2」 语义名：Project menu: Night entrance · v2 图标：chevron-down
+按钮 「Create」
+按钮 「Generate」
+按钮 「Preview」
+分组「Global actions」
+  按钮 「Restart to update」 图标：refresh
+  按钮 「Tasks」 图标：list-check
+  按钮 「Open browser」 图标：browser
+  按钮 「Settings」 图标：settings
+按钮 「Project menu: Night entrance · v2」

@@ -1,6 +1,4 @@
 # primitives-surfaces/ps-06-empty-state-inline
-<div class="flex flex-col gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-4 text-nomi-ink">
-  <div class="flex flex-col items-center justify-center gap-2.5 px-6 text-center py-12">
-    <icon name="photo" class="tabler-icon tabler-icon-photo text-nomi-ink-30">
-    <div class="text-body font-medium text-nomi-ink"> "没有匹配的素材"
-    <div class="text-caption text-nomi-ink-40 leading-relaxed max-w-[320px]"> "换个关键词试试。"
+图标：photo
+字：没有匹配的素材
+字：换个关键词试试。

@@ -1197,4 +1197,24 @@ test('样张锁格快照路径：改或删已有 .snap 走底线非作者「通�
   const delBl = classifyBottomLine([{ path: snapPath, status: 'D' }])
   assert.equal(delBl.hit, true)
   assert.deepEqual(delBl.labels, ['改批过的样子'])
+
+  // 正例：跟着新批的图走，正文写了批过的图和点头人（非作者）直接放行，不额外卡住
+  const withApprovedPic = evaluatePrBody({
+    body: `${FIVE_LINE}\n批过的图：designs/preview/2026-12-30-editing · 点头：用户\n`,
+    files: [{ path: snapPath, status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(withApprovedPic.blocked, false, withApprovedPic.lines.join('\n'))
+  assert.match(withApprovedPic.lines.join('\n'), /改批过的样子：正文已写批过的图.*直接放行/)
+
+  // 反例 3：批过的图点头人与作者相同（自批）仍拦住
+  const selfNod = evaluatePrBody({
+    body: `${FIVE_LINE}\n作者：Mac2-Gemini\n批过的图：designs/preview/2026-12-30-editing · 点头：Mac2-Gemini\n`,
+    files: [{ path: snapPath, status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(selfNod.blocked, true)
+  assert.match(selfNod.lines.join('\n'), /不能自批/)
 })

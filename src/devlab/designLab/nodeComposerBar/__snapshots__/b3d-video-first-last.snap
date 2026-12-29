@@ -1,89 +1,28 @@
 # node-composer-bar/b3d-video-first-last
-<div class="workbench-generation__canvas relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
-  <div class="absolute">
-    <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-      <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-        <div class="flex min-w-0 flex-1 items-center">
-          <span title="点击编辑名字" class="min-w-0 flex-1 truncate cursor-text select-none hover:bg-nomi-ink-05 rounded-nomi-sm -mx-1 px-1 transition-colors text-[length:inherit] font-normal text-nomi-ink-60"> "海边清晨"
-      <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-        <div class="h-full w-full">
-          <div class="relative h-full w-full text-center">
-            <div class="absolute inset-x-0 flex justify-center">
-              <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                <icon name="video" class="tabler-icon tabler-icon-video">
-      <div class="generation-canvas-v2-node__composer nokey absolute group-data-[dragging=true]/canvas:invisible">
-        <div class="generation-canvas-v2-node__composer-card nowheel nodrag generation-canvas-react-flow__no-pan relative flex flex-col gap-1.5 min-w-0 p-3 border border-nomi-line rounded-nomi bg-nomi-paper overflow-hidden shadow-nomi-md transition-[outline-color] duration-nomi-micro">
-          <div class="min-h-0 shrink-0">
-            <div aria-label="参考素材" class="generation-canvas-v2-node__ref-section flex flex-col gap-1">
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <div class="min-w-0 max-w-[calc(100%+1.5rem)] flex-[0_1_auto] nowheel nodrag generation-canvas-react-flow__no-pan overflow-y-auto overscroll-contain -mx-3 -mt-3 max-h-40 px-3 pt-3">
-                  <div class="flex min-h-10 flex-wrap items-start gap-2">
-                    <div class="relative flex min-w-10 shrink-0 flex-col items-start gap-1">
-                      <div class="group/tile relative h-10 w-10 shrink-0">
-                        <span class="relative flex size-full items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
-                          <img alt="海边小镇" class="w-full h-full object-cover object-top">
-                        <button type="button" aria-label="移除海边小镇" class="flex size-7 cursor-pointer items-center justify-center border-0 bg-transparent p-0 disabled:cursor-not-allowed disabled:opacity-40 absolute -right-[10px] -top-[10px] z-[3] opacity-0 transition-opacity duration-nomi-fast group-hover/tile:opacity-100 focus-visible:opacity-100 group-focus-within/tile:opacity-100">
-                          <i class="flex size-4 items-center justify-center rounded-full bg-nomi-ink text-nomi-paper">
-                            <icon name="x" class="tabler-icon tabler-icon-x">
-                      <span class="whitespace-nowrap text-caption leading-4 text-nomi-ink-60"> "首帧"
-                    <button type="button" aria-label="对调首帧和尾帧" title="首帧必须放，放了两张才能对调" disabled class="mt-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-nomi-line bg-nomi-paper p-0 text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-nomi-paper">
-                      <icon name="arrows-left-right" class="tabler-icon tabler-icon-arrows-left-right">
-                    <div class="relative flex min-w-10 shrink-0 flex-col items-start gap-1">
-                      <button type="button" aria-label="添加尾帧" class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50">
-                        <icon name="plus" class="tabler-icon tabler-icon-plus">
-                      <span class="whitespace-nowrap text-caption leading-4 text-nomi-ink-60"> "尾帧（可不填）"
-                    <span class="relative inline-flex shrink-0">
-                      <button type="button" board="tab.plus" aria-label="添加参考：上传或从素材库选" title="添加参考：上传或从素材库选" class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50 ml-3">
-                        <icon name="plus" class="tabler-icon tabler-icon-plus">
-          <div class="relative flex min-h-[72px] flex-col flex-1">
-            <div class="nowheel nodrag generation-canvas-react-flow__no-pan relative w-full min-h-[72px] overflow-y-auto overscroll-contain flex-1">
-              <div board="slash.placeholder-hint" placeholder="描述这一段视频的镜头、动作和节奏..." class="text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror]:min-h-[38px] [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink min-h-[72px]">
-                <div role="textbox" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
-                  "镜头缓慢推近，薄雾散开，海面泛起金光。"
-              <span role="status" class="sr-only">
-          <div class="flex w-full min-w-0 shrink-0 flex-col mt-auto pt-1">
-            <div class="flex w-full min-w-0 flex-wrap items-center gap-1.5">
-              <div class="flex min-w-0 max-w-full items-center">
-                <div class="generation-canvas-v2-node__params--parameters min-w-0 flex items-center gap-1.5">
-                  <div class="contents">
-                    <div class="flex items-center gap-1.5 min-w-0">
-                      <button type="button" board="bar.model" aria-label="模型" title="Seedance 2.5" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 min-h-7 py-1">
-                        <span class="relative inline-grid shrink-0 place-items-center overflow-hidden border border-nomi-line bg-nomi-paper text-nomi-ink-60 rounded-nomi-sm size-4">
-                          <img class="object-contain dark:invert absolute inset-0 size-full p-[2.5px]">
-                        <span class="min-w-0 text-caption text-nomi-ink-80 whitespace-normal text-left [overflow-wrap:anywhere]"> "Seedance 2.5"
-                        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-                      <button type="button" aria-label="生成方式" title="首尾帧" class="inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:border-nomi-ink-40 hover:border-nomi-ink-20 h-7 shrink-0">
-                        <span class="grid shrink-0 place-items-center text-nomi-ink-60">
-                          <icon name="cards" class="tabler-icon tabler-icon-cards">
-                        <span class="min-w-0 text-caption text-nomi-ink-80 truncate"> "首尾帧"
-                        <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none">
-              <div class="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
-                <div class="relative flex items-center min-w-0 grow">
-                  <button type="button" board="bar.params" aria-label="生成参数" title="720p · 5s" class="whitespace-nowrap relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] min-h-0 px-0 hover:text-nomi-ink inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05 shrink-0 justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40">
-                    <span class="min-w-0 truncate"> "720p · 5s"
-                    <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40 pointer-events-none transition-transform">
-                <div role="group" aria-label="写提示词" class="inline-flex shrink-0 items-center gap-0.5">
-                  <span class="relative inline-flex">
-                    <button type="button" aria-label="提示词预设" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                      <icon name="file-text" class="tabler-icon tabler-icon-file-text">
-                  <span class="relative inline-flex">
-                    <button type="button" aria-label="翻译提示词（中英互译，选中一段只翻那段）" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                      <icon name="language" class="tabler-icon tabler-icon-language">
-                  <span class="relative inline-flex">
-                    <button type="button" board="write.n" aria-label="Nomi 帮写" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                      <icon name="pencil" class="tabler-icon tabler-icon-pencil">
-                  <span class="relative inline-flex">
-                    <button type="button" aria-label="高级设置" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                      <icon name="adjustments-horizontal" class="tabler-icon tabler-icon-adjustments-horizontal">
-                <span class="contents">
-                  <span title="生成" class="inline-flex shrink-0">
-                    <button type="button" aria-label="生成素材" class="inline-flex items-center justify-center shrink-0 w-[30px] h-[30px] p-0 border-0 rounded-full bg-nomi-ink text-nomi-paper text-body leading-none cursor-pointer hover:enabled:bg-nomi-accent disabled:bg-nomi-ink-20 disabled:text-nomi-ink-40 disabled:cursor-not-allowed transition-[transform,background-color,opacity] enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100">
-                      <icon name="arrow-up" class="tabler-icon tabler-icon-arrow-up">
-      <button type="button" aria-label="从 n 方向调整节点尺寸" title="调整节点尺寸" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed generation-canvas-v2-node__resize-zone generation-canvas-v2-node__resize-zone--n absolute z-[6] p-0 border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-nomi-ink focus-visible:outline-offset-2 left-[10px] w-[calc(100%-20px)] h-[10px] cursor-ns-resize top-[-5px]">
-      <button type="button" aria-label="从 s 方向调整节点尺寸" title="调整节点尺寸" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed generation-canvas-v2-node__resize-zone generation-canvas-v2-node__resize-zone--s absolute z-[6] p-0 border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-nomi-ink focus-visible:outline-offset-2 left-[10px] w-[calc(100%-20px)] h-[10px] cursor-ns-resize bottom-[-5px]">
-      <button type="button" aria-label="从 e 方向调整节点尺寸" title="调整节点尺寸" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed generation-canvas-v2-node__resize-zone generation-canvas-v2-node__resize-zone--e absolute z-[6] p-0 border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-nomi-ink focus-visible:outline-offset-2 top-[10px] w-[10px] h-[calc(100%-20px)] cursor-ew-resize right-[-5px]">
-      <button type="button" aria-label="从 w 方向调整节点尺寸" title="调整节点尺寸" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed generation-canvas-v2-node__resize-zone generation-canvas-v2-node__resize-zone--w absolute z-[6] p-0 border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-nomi-ink focus-visible:outline-offset-2 top-[10px] w-[10px] h-[calc(100%-20px)] cursor-ew-resize left-[-5px]">
-      <button type="button" aria-label="从 ne 方向调整节点尺寸" title="调整节点尺寸" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed generation-canvas-v2-node__resize-zone generation-canvas-v2-node__resize-zone--ne absolute z-[6] p-0 border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-nomi-ink focus-visible:outline-offset-2 w-4 h-4 cursor-nesw-resize top-[-8px] right-[-8px]">
-      <button type="button" aria-label="从 nw 方向调整节点尺寸" title="调整节点尺寸" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed generation-canvas-v2-node__resize-zone generation-canvas-v2-node__resize-zone--nw absolute z-[6] p-0 border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-nomi-ink focus-visible:outline-offset-2 w-4 h-4 cursor-nwse-resize top-[-8px] left-[-8px]">
-      <button type="button" aria-label="从 se 方向调整节点尺寸" title="调整节点尺寸" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed generation-canvas-v2-node__resize-zone generation-canvas-v2-node__resize-zone--se absolute z-[6] p-0 border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-nomi-ink focus-visible:outline-offset-2 w-4 h-4 cursor-nwse-resize right-[-8px] bottom-[-8px]">
-      <button type="button" aria-label="从 sw 方向调整节点尺寸" title="调整节点尺寸" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-body-sm border-workbench-border-soft text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed generation-canvas-v2-node__resize-zone generation-canvas-v2-node__resize-zone--sw absolute z-[6] p-0 border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-nomi-ink focus-visible:outline-offset-2 w-4 h-4 cursor-nesw-resize bottom-[-8px] left-[-8px]">
+字：海边清晨
+图标：video
+图片（有）「海边小镇」
+按钮 「移除海边小镇」 图标：x
+字：首帧
+按钮 「对调首帧和尾帧」 提示：首帧必须放，放了两张才能对调 图标：arrows-left-right 不能点
+按钮 「添加尾帧」 图标：plus
+字：尾帧（可不填）
+按钮 「添加参考：上传或从素材库选」 图标：plus
+输入框 占位：描述这一段视频的镜头、动作和节奏... 值：镜头缓慢推近，薄雾散开，海面泛起金光。
+按钮 「Seedance 2.5」 语义名：模型 图标：chevron-down
+按钮 「首尾帧」 语义名：生成方式 图标：cards,chevron-down
+按钮 「720p · 5s」 语义名：生成参数 图标：chevron-down
+分组「写提示词」
+  按钮 「提示词预设」 图标：file-text
+  按钮 「翻译提示词（中英互译，选中一段只翻那段）」 图标：language
+  按钮 「Nomi 帮写」 图标：pencil
+  按钮 「高级设置」 图标：adjustments-horizontal
+按钮 「生成素材」 图标：arrow-up
+按钮 「从 n 方向调整节点尺寸」 提示：调整节点尺寸
+按钮 「从 s 方向调整节点尺寸」 提示：调整节点尺寸
+按钮 「从 e 方向调整节点尺寸」 提示：调整节点尺寸
+按钮 「从 w 方向调整节点尺寸」 提示：调整节点尺寸
+按钮 「从 ne 方向调整节点尺寸」 提示：调整节点尺寸
+按钮 「从 nw 方向调整节点尺寸」 提示：调整节点尺寸
+按钮 「从 se 方向调整节点尺寸」 提示：调整节点尺寸
+按钮 「从 sw 方向调整节点尺寸」 提示：调整节点尺寸

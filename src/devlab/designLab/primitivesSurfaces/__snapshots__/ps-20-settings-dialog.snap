@@ -1,168 +1,50 @@
 # primitives-surfaces/ps-20-settings-dialog
-<portals>
-  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden rounded-nomi-lg bg-nomi-paper shadow-nomi-lg m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-        <header class="m_b5489c3c shrink-0 absolute inset-x-0 top-0 z-20 flex h-14 !min-h-0 items-center justify-end !bg-transparent px-4 py-0 pointer-events-none [&_button]:pointer-events-auto *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-          <h2 class="m_615af6c9 sr-only min-w-0 mantine-Modal-title"> "设置"
-          <button type="button" aria-label="关闭" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close !size-7 text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-            <icon name="x" class="tabler-icon tabler-icon-x">
-        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden p-0 mantine-Modal-body">
-          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))] flex flex-col">
-            <div board="settings.fixed-frame" class="relative flex h-[600px] max-h-full w-full flex-col overflow-hidden sm:flex-row">
-              <aside aria-label="设置" class="flex w-full flex-none flex-row gap-2 overflow-x-auto border-b border-nomi-line-soft bg-nomi-ink-05 p-2 sm:w-[188px] sm:flex-col sm:gap-4 sm:overflow-y-auto sm:overflow-x-visible sm:border-b-0 sm:border-r sm:p-3">
-                <div class="hidden px-2 py-1 text-body-sm font-semibold text-nomi-ink sm:block"> "设置"
-                <div class="flex flex-row gap-1 sm:flex-col sm:gap-4">
-                  <div class="flex flex-row gap-1 sm:flex-col sm:gap-1">
-                    <div class="hidden px-2 pb-1 text-caption font-medium text-nomi-ink-60 sm:block"> "偏好设置"
-                    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed !h-auto min-h-9 w-auto shrink-0 !justify-start !px-2 !py-2 text-left sm:w-full [&_.mantine-Button-inner]:justify-start [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                      <span class="m_80f1301b mantine-Button-inner">
-                        <span class="m_811560b9 mantine-Button-label">
-                          <span class="flex items-center gap-2 text-left text-body-sm leading-4">
-                            <icon name="adjustments-horizontal" class="tabler-icon tabler-icon-adjustments-horizontal shrink-0">
-                            "通用"
-                    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-                    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed !h-auto min-h-9 w-auto shrink-0 !justify-start !px-2 !py-2 text-left sm:w-full [&_.mantine-Button-inner]:justify-start [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                      <span class="m_80f1301b mantine-Button-inner">
-                        <span class="m_811560b9 mantine-Button-label">
-                          <span class="flex items-center gap-2 text-left text-body-sm leading-4">
-                            <icon name="brain" class="tabler-icon tabler-icon-brain shrink-0">
-                            "AI 策略"
-                    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-                    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed !h-auto min-h-9 w-auto shrink-0 !justify-start !px-2 !py-2 text-left sm:w-full [&_.mantine-Button-inner]:justify-start [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                      <span class="m_80f1301b mantine-Button-inner">
-                        <span class="m_811560b9 mantine-Button-label">
-                          <span class="flex items-center gap-2 text-left text-body-sm leading-4">
-                            <icon name="folder" class="tabler-icon tabler-icon-folder shrink-0">
-                            "文件与保存"
-                    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-                  <div class="flex flex-row gap-1 sm:flex-col sm:gap-1">
-                    <div class="hidden px-2 pb-1 text-caption font-medium text-nomi-ink-60 sm:block"> "连接与权限"
-                    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed !h-auto min-h-9 w-auto shrink-0 !justify-start !px-2 !py-2 text-left sm:w-full [&_.mantine-Button-inner]:justify-start [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                      <span class="m_80f1301b mantine-Button-inner">
-                        <span class="m_811560b9 mantine-Button-label">
-                          <span class="flex items-center gap-2 text-left text-body-sm leading-4">
-                            <icon name="plug-connected" class="tabler-icon tabler-icon-plug-connected shrink-0">
-                            "模型"
-                    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-                    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed !h-auto min-h-9 w-auto shrink-0 !justify-start !px-2 !py-2 text-left sm:w-full [&_.mantine-Button-inner]:justify-start [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                      <span class="m_80f1301b mantine-Button-inner">
-                        <span class="m_811560b9 mantine-Button-label">
-                          <span class="flex items-center gap-2 text-left text-body-sm leading-4">
-                            <icon name="shield-check" class="tabler-icon tabler-icon-shield-check shrink-0">
-                            "自动化与权限"
-                    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-                  <div class="flex flex-row gap-1 sm:flex-col sm:gap-1">
-                    <div class="hidden px-2 pb-1 text-caption font-medium text-nomi-ink-60 sm:block"> "应用"
-                    <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed !h-auto min-h-9 w-auto shrink-0 !justify-start !px-2 !py-2 text-left sm:w-full [&_.mantine-Button-inner]:justify-start [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                      <span class="m_80f1301b mantine-Button-inner">
-                        <span class="m_811560b9 mantine-Button-label">
-                          <span class="flex items-center gap-2 text-left text-body-sm leading-4">
-                            <icon name="info-circle" class="tabler-icon tabler-icon-info-circle shrink-0">
-                            "关于"
-                    <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-              <section class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                <div board="settings.general.top-appearance-locale" class="flex h-full min-h-0 flex-col overflow-hidden">
-                  <header class="flex h-14 min-h-14 flex-none items-center gap-2 border-b border-nomi-line-soft bg-nomi-paper px-4 pr-12">
-                    <div class="min-w-0 flex-1">
-                      <h2 class="m-0 truncate text-body font-semibold leading-5 text-nomi-ink"> "通用"
-                  <div board="u3.settings.general-compact" class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-                    <section class="min-w-0 space-y-2">
-                      <div class="flex items-center gap-3 px-1">
-                        <h3 class="m-0 min-w-0 flex-1 text-caption font-semibold text-nomi-ink-60"> "外观与语言"
-                      <div class="min-w-0 overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft">
-                        <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                          <div class="flex min-w-0 items-center gap-2 text-left">
-                            <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-                              <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "外观"
-                              <div class="text-caption font-normal leading-4 text-nomi-ink-60"> "浅色、深色，或 <time>–<time> 自动切深色"
-                          <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-                            <div role="group" aria-label="外观" class="grid rounded-nomi bg-nomi-ink-05 p-1 gap-1">
-                              <button type="button" aria-pressed="true" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm"> "浅色模式"
-                              <button type="button" aria-label="切换到深色模式" title="切换到深色模式" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "深色模式"
-                              <button type="button" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "天黑自动暗"
-                        <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                          <div class="flex min-w-0 items-center gap-2 text-left">
-                            <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-                              <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "语言"
-                              <div class="text-caption font-normal leading-4 text-nomi-ink-60"> "立即生效，不影响项目文稿与提示词"
-                          <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-                            <div role="group" aria-label="语言" class="grid rounded-nomi bg-nomi-ink-05 p-1 gap-1">
-                              <button type="button" aria-pressed="true" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm"> "简体中文"
-                              <button type="button" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "English"
-                    <section class="min-w-0 space-y-2">
-                      <div class="flex items-center gap-3 px-1">
-                        <h3 class="m-0 min-w-0 flex-1 text-caption font-semibold text-nomi-ink-60"> "交互与提醒"
-                      <div class="min-w-0 overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft">
-                        <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                          <div class="flex min-w-0 items-center gap-2 text-left">
-                            <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-                              <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "画布滚轮"
-                              <div class="text-caption font-normal leading-4 text-nomi-ink-60"> "滚轮以光标为中心缩放。"
-                          <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-                            <div role="radiogroup" aria-label="画布滚轮" class="grid rounded-nomi bg-nomi-ink-05 p-1 gap-1">
-                              <button role="radio" type="button" aria-checked="true" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm"> "缩放"
-                              <button role="radio" type="button" class="px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0 inline-flex flex-col items-center justify-center gap-1 font-[inherit] transition-colors duration-nomi-fast ease-nomi-fast bg-transparent text-nomi-ink-60 hover:text-nomi-ink-80"> "平移"
-                        <div class="divide-y divide-nomi-line-soft">
-                          <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_auto]">
-                            <div class="flex min-w-0 items-center gap-2 text-left">
-                              <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-                                <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "全局截图热键"
-                                <div class="text-caption font-normal leading-4 text-nomi-ink-60"> "开启后按一下热键就能把屏幕抓进画布——Nomi 没在前台也管用（找参考时很顺手）。macOS 需要「屏幕录制」权限。"
-                            <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-                              <span title="热键" class="font-mono text-caption text-nomi-ink-60"> "⌥⇧Q"
-                              <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
-                                <label class="m_5f6e695e mantine-Switch-body">
-                                  <input role="switch" type="checkbox" aria-label="全局截图热键" value="on" class="m_926b4011 mantine-Switch-input">
-                        <section class="divide-y divide-nomi-line-soft">
-                          <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_auto]">
-                            <div class="flex min-w-0 items-center gap-2 text-left">
-                              <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-                                <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "提醒与声音"
-                                <div class="text-caption font-normal leading-4 text-nomi-ink-60"> "需要你决定的时候，轻轻响一声"
-                            <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-                              <span title="正在连接桌面声音设置">
-                                <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
-                                  <label class="m_5f6e695e mantine-Switch-body">
-                                    <input role="switch" type="checkbox" aria-label="需要我时响一声" value="on" disabled class="m_926b4011 mantine-Switch-input">
-                          <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                            <div class="flex min-w-0 items-center gap-2 text-left">
-                              <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-                                <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "Nomi 提醒音"
-                            <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-                              <button type="button" title="正在连接桌面声音设置" disabled class="<id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                                <span class="m_80f1301b mantine-Button-inner">
-                                  <span class="m_a74036a mantine-Button-section">
-                                    <icon name="player-play" class="tabler-icon tabler-icon-player-play">
-                                  <span class="m_811560b9 mantine-Button-label"> "试听"
-                              <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-                              <button type="button" title="正在连接桌面声音设置" disabled class="<id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-                                <span class="m_80f1301b mantine-Button-inner">
-                                  <span class="m_811560b9 mantine-Button-label"> "换一个…"
-                              <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-                          <fieldset title="开启提醒音后可选择" disabled class="m-0 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-0 px-3 py-3 disabled:opacity-40">
-                            <legend class="sr-only"> "响哪些"
-                            <div class="text-body-sm m_bf2d988c mantine-Checkbox-root m_5f75b09e mantine-Checkbox-root">
-                              <div class="m_5f6e695e mantine-Checkbox-body">
-                                <div class="m_26062bec mantine-Checkbox-inner">
-                                  <input type="checkbox" value="on" class="<id> m_26063560 mantine-Checkbox-input">
-                                  <icon name="svg(0 0 10 7)" class="m_bf295423 mantine-Checkbox-icon">
-                                <div class="m_d3ea56bb mantine-Checkbox-labelWrapper">
-                                  <label class="m_8ee546b8 mantine-Checkbox-label"> "需要你决定（审批、失败要处理）"
-                            <div class="text-body-sm m_bf2d988c mantine-Checkbox-root m_5f75b09e mantine-Checkbox-root">
-                              <div class="m_5f6e695e mantine-Checkbox-body">
-                                <div class="m_26062bec mantine-Checkbox-inner">
-                                  <input type="checkbox" value="on" class="<id> m_26063560 mantine-Checkbox-input">
-                                  <icon name="svg(0 0 10 7)" class="m_bf295423 mantine-Checkbox-icon">
-                                <div class="m_d3ea56bb mantine-Checkbox-labelWrapper">
-                                  <label class="m_8ee546b8 mantine-Checkbox-label"> "生成完成"
-                            <div class="text-body-sm m_bf2d988c mantine-Checkbox-root m_5f75b09e mantine-Checkbox-root">
-                              <div class="m_5f6e695e mantine-Checkbox-body">
-                                <div class="m_26062bec mantine-Checkbox-inner">
-                                  <input type="checkbox" value="on" class="<id> m_26063560 mantine-Checkbox-input">
-                                  <icon name="svg(0 0 10 7)" class="m_bf295423 mantine-Checkbox-icon">
-                                <div class="m_d3ea56bb mantine-Checkbox-labelWrapper">
-                                  <label class="m_8ee546b8 mantine-Checkbox-label"> "比平时久"
-                    <section class="min-w-0 space-y-2">
-                      <div class="flex items-center gap-3 px-1">
-                        <h3 class="m-0 min-w-0 flex-1 text-caption font-semibold text-nomi-ink-60"> "隐私与诊断"
+弹窗「设置」
+  字：设置
+  按钮 「关闭」 图标：x
+  字：设置
+  字：偏好设置
+  按钮 「通用」 图标：adjustments-horizontal
+  按钮 「AI 策略」 图标：brain
+  按钮 「文件与保存」 图标：folder
+  字：连接与权限
+  按钮 「模型」 图标：plug-connected
+  按钮 「自动化与权限」 图标：shield-check
+  字：应用
+  按钮 「关于」 图标：info-circle
+  字：通用
+  字：外观与语言
+  字：外观 浅色、深色，或 <time>–<time> 自动切深色
+  分组「外观」
+    按钮 「浅色模式」 选中
+    按钮 「深色模式」 语义名：切换到深色模式
+    按钮 「天黑自动暗」
+  字：语言 立即生效，不影响项目文稿与提示词
+  分组「语言」
+    按钮 「简体中文」 选中
+    按钮 「English」
+  字：交互与提醒
+  字：画布滚轮 滚轮以光标为中心缩放。
+  分组「画布滚轮」
+    单选 「缩放」 选中
+    单选 「平移」
+  字：全局截图热键 开启后按一下热键就能把屏幕抓进画布——Nomi 没在前台也管用（找参考时很顺手）。macOS 需要「屏幕录制」权限。
+  字：⌥⇧Q
+  开关 「全局截图热键」
+  字：提醒与声音 需要你决定的时候，轻轻响一声
+  开关 「需要我时响一声」 不能点
+  字：Nomi 提醒音
+  按钮 「试听」 提示：正在连接桌面声音设置 图标：player-play 不能点
+  按钮 「换一个…」 提示：正在连接桌面声音设置 不能点
+  分组「响哪些」
+    字：响哪些
+    勾选
+    图标：svg(0 0 10 7)
+    字：需要你决定（审批、失败要处理）
+    勾选
+    图标：svg(0 0 10 7)
+    字：生成完成
+    勾选
+    图标：svg(0 0 10 7)
+    字：比平时久
+  字：隐私与诊断

@@ -1,21 +1,8 @@
 # primitives-surfaces/ps-10-tooltip
-<div class="flex h-[520px] w-[900px] flex-col gap-2 rounded-nomi border border-nomi-line bg-nomi-bg p-5 text-nomi-ink">
-  <div class="text-caption text-nomi-ink-40"> "TooltipContent（Radix Portal；本仓浮层的第三套定位机制之一）"
-  <div class="mt-6 flex flex-col items-start gap-14 self-start pl-32">
-    <button type="button" aria-label="说明" data-state="instant-open" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed">
-      <icon name="info-circle" class="tabler-icon tabler-icon-info-circle">
-    <span data-state="instant-open" class="inline-flex">
-      <button type="button" aria-label="导出" disabled class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed cursor-not-allowed opacity-50">
-        <icon name="info-circle" class="tabler-icon tabler-icon-info-circle">
-        "导出"
-    <span data-state="instant-open" class="inline-flex">
-      <button type="button" aria-label="提示词全文" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 px-3 text-body-sm border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed">
-        <icon name="info-circle" class="tabler-icon tabler-icon-info-circle">
-<portals>
-  <div role="tooltip" data-state="instant-open" class="pointer-events-none [[data-<id>]:has(>&)]:pointer-events-none z-popover w-max break-words rounded-nomi-sm border border-nomi-ink-20 bg-nomi-ink px-2 py-0.5 text-caption leading-4 text-nomi-paper shadow-nomi-md select-none">
-    <span class="block"> "导出为 MP4"
-  <div role="tooltip" data-state="instant-open" class="pointer-events-none [[data-<id>]:has(>&)]:pointer-events-none z-popover w-max break-words rounded-nomi-sm border border-nomi-ink-20 bg-nomi-ink px-2 py-0.5 text-caption leading-4 text-nomi-paper shadow-nomi-md select-none">
-    <span class="block"> "正在导出，结束后可再次点击"
-  <div role="tooltip" data-state="instant-open" class="pointer-events-none [[data-<id>]:has(>&)]:pointer-events-none z-popover w-max break-words rounded-nomi-sm border border-nomi-ink-20 bg-nomi-ink px-2 py-0.5 text-caption leading-4 text-nomi-paper shadow-nomi-md select-none">
-    <span class="block"> "黄昏的海边，少年逆光走向镜头。"
-    <span class="block"> "手持轻微晃动，暖色调，浅景深。"
+字：TooltipContent（Radix Portal；本仓浮层的第三套定位机制之一）
+按钮 「说明」 图标：info-circle
+按钮 「导出」 图标：info-circle 不能点
+按钮 「提示词全文」 图标：info-circle
+字：导出为 MP4
+字：正在导出，结束后可再次点击
+字：黄昏的海边，少年逆光走向镜头。 手持轻微晃动，暖色调，浅景深。

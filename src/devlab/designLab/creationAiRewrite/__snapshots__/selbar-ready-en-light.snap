@@ -1,5 +1,2 @@
 # creation-ai-rewrite/selbar-ready-en-light
-<section class="workbench-editor relative w-full h-full grid grid-rows-[minmax(0,1fr)]">
-  <div class="workbench-editor__scroll min-w-0 min-h-0 overflow-auto pt-[72px] px-8">
-    <div role="textbox" class="tiptap ProseMirror workbench-editor__content [&_ul]:mb-3.5 [&_ul]:pl-6 [&_ul]:list-disc [&_ol]:mb-3.5 [&_ol]:pl-6 [&_ol]:list-decimal">
-      "A girl walks through the rain-soaked night market holding a red umbrella."
+输入框 值：A girl walks through the rain-soaked night market holding a red umbrella.

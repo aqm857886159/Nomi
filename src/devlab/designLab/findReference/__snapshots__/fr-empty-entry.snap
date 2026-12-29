@@ -1,34 +1,15 @@
 # find-reference/fr-empty-entry
-<div class="flex overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper">
-  <div class="flex min-h-0 flex-1 flex-col overflow-hidden outline-none">
-    <div class="flex items-center gap-2 px-4 pt-3.5 pb-3 border-b border-nomi-line">
-      <b class="text-title font-bold text-nomi-ink"> "素材库"
-      <span class="text-caption text-nomi-ink-40">
-        "·"
-        "0"
-    <input type="file" aria-label="素材文件选择器" class="absolute w-px h-px overflow-hidden opacity-0 pointer-events-none">
-    <div class="grid gap-2 px-3 py-2.5">
-      <div class="flex min-w-0 items-center gap-2">
-        <div role="tablist" aria-label="素材来源筛选" class="inline-flex bg-nomi-ink-05 rounded-full p-0.5 shrink-0">
-          <button role="tab" type="button" title="全部素材" aria-selected="true" class="rounded-full text-caption cursor-pointer border-0 whitespace-nowrap transition-[background,color] duration-nomi-fast ease-nomi-fast px-2.5 py-1 bg-nomi-paper text-nomi-ink font-semibold shadow-nomi-sm"> "全部素材"
-          <button role="tab" type="button" title="项目素材" class="rounded-full text-caption cursor-pointer border-0 bg-transparent whitespace-nowrap transition-[background,color] duration-nomi-fast ease-nomi-fast px-2.5 py-1 text-nomi-ink-60 hover:text-nomi-ink"> "项目素材"
-        <button type="button" aria-label="找参考" title="找参考" class="inline-flex shrink-0 items-center justify-center rounded-full border border-nomi-line bg-nomi-paper cursor-pointer text-nomi-ink-60 transition-[background,color,border-color] duration-nomi-fast ease-nomi-fast hover:border-nomi-ink-20 hover:bg-nomi-ink-05 hover:text-nomi-ink h-7 w-7">
-          <icon name="link" class="tabler-icon tabler-icon-link">
-        <button type="button" aria-label="上传素材" class="inline-flex items-center justify-center gap-1.5 rounded-full cursor-pointer bg-nomi-ink text-nomi-paper text-caption font-semibold border-0 transition-[background] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-80 h-7 px-3">
-          <icon name="plus" class="tabler-icon tabler-icon-plus">
-          "上传"
-      <div class="flex min-w-0 items-center gap-2">
-        <div class="inline-flex items-center gap-1.5 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-40 transition-colors duration-nomi-micro h-[30px] px-2.5 min-w-0 flex-1 focus-within:border-nomi-ink-40">
-          <icon name="search" class="tabler-icon tabler-icon-search shrink-0 text-nomi-ink-30">
-          <input type="search" aria-label="搜索素材名" placeholder="搜索素材名…" class="flex-1 min-w-0 border-0 bg-transparent outline-none text-body-sm text-nomi-ink placeholder:text-nomi-ink-30 [&::-webkit-search-cancel-button]:hidden">
-        <div class="relative shrink-0">
-          <button type="button" aria-label="筛选素材分类" title="分类：全部" class="inline-flex items-center justify-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper cursor-pointer text-caption text-nomi-ink-60 transition-[background,color,border-color] duration-nomi-fast ease-nomi-fast hover:border-nomi-ink-20 hover:bg-nomi-ink-05 hover:text-nomi-ink h-8 px-3">
-            <icon name="filter" class="tabler-icon tabler-icon-filter">
-            <span class="truncate"> "全部"
-    <div class="flex-1 overflow-y-auto px-3.5 pb-4">
-      <div class="flex flex-col items-center justify-center gap-2.5 px-6 text-center py-12">
-        <icon name="photo" class="tabler-icon tabler-icon-photo text-nomi-ink-30">
-        <div class="text-body font-medium text-nomi-ink"> "还没有素材"
-        <div class="text-caption text-nomi-ink-40 leading-relaxed max-w-[320px]"> "拖入文件或点击「上传」添加素材。也可以在画布上生成素材，或去 抖音 找参考。"
-        <div class="mt-1">
-          <button type="button" class="inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-8 text-body-sm border-0 bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:hover:bg-nomi-ink rounded-full px-4"> "找参考"
+字：素材库 · 0
+输入框 「素材文件选择器」
+列表「素材来源筛选」
+  页签 「全部素材」 选中
+  页签 「项目素材」
+按钮 「找参考」 图标：link
+按钮 「上传」 语义名：上传素材 图标：plus
+图标：search
+输入框 「搜索素材名」 占位：搜索素材名…
+按钮 「全部」 语义名：筛选素材分类 提示：分类：全部 图标：filter
+图标：photo
+字：还没有素材
+字：拖入文件或点击「上传」添加素材。也可以在画布上生成素材，或去 抖音 找参考。
+按钮 「找参考」

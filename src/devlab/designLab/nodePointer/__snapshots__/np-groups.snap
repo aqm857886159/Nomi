@@ -1,144 +1,23 @@
 # node-pointer/np-groups
-<div class="relative overflow-hidden bg-nomi-bg p-6 text-nomi-ink">
-  <div class="grid grid-cols-3 gap-x-8 gap-y-6">
-    <div class="mb-2 text-caption text-nomi-ink-60"> "3 个镜头 · 全是草稿"
-    <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
-      <div class="grid min-w-0 grid-cols-3 gap-2">
-        <button type="button" aria-label="镜 01 纸船出发，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 01 纸船出发" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 01"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-              <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
-                <icon name="video" class="tabler-icon tabler-icon-video">
-        <button type="button" aria-label="镜 02 越过落叶，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 02 越过落叶" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 02"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "越过落叶"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-              <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
-                <icon name="video" class="tabler-icon tabler-icon-video">
-        <button type="button" aria-label="镜 03 漂向远处，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 03 漂向远处" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 03"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "漂向远处"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-              <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
-                <icon name="video" class="tabler-icon tabler-icon-video">
-    <div class="mb-2 text-caption text-nomi-ink-60"> "混合状态：完成 · 生成中 · 失败"
-    <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
-      <div class="grid min-w-0 grid-cols-3 gap-2">
-        <button type="button" aria-label="镜 01 纸船出发，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 01 纸船出发" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 01"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <img class="absolute inset-0 size-full object-cover">
-        <button type="button" aria-label="镜 02 越过落叶，生成中，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 02 越过落叶" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 02"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "越过落叶"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <div role="progressbar" aria-label="生成中" class="absolute inset-0 overflow-hidden rounded-nomi bg-nomi-ink-05 pointer-events-none">
-              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-                <icon name="loader-2" class="tabler-icon tabler-icon-loader-2 shrink-0 animate-spin motion-reduce:animate-none">
-                <span class="min-w-0 truncate"> "生成中"
-        <button type="button" aria-label="镜 03 漂向远处，连不上服务商，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 03 漂向远处" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 03"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "漂向远处"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-              <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro shadow-nomi-sm text-nomi-danger-ink">
-                <icon name="alert-triangle" class="tabler-icon tabler-icon-alert-triangle shrink-0">
-                <span class="min-w-0 truncate"> "连不上服务商"
-    <div class="mb-2 text-caption text-nomi-ink-60"> "5 个镜头：第 3 格盖「还有 2 个」，点它展开"
-    <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
-      <div class="grid min-w-0 grid-cols-3 gap-2">
-        <button type="button" aria-label="镜 01 纸船出发，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 01 纸船出发" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 01"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <img class="absolute inset-0 size-full object-cover">
-        <button type="button" aria-label="镜 02 越过落叶，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 02 越过落叶" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 02"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "越过落叶"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <img class="absolute inset-0 size-full object-cover">
-        <button type="button" aria-label="还有 2 个，点了全部展开" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 03 漂向远处" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 03"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "漂向远处"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <span class="absolute inset-0 grid place-items-center bg-nomi-ink-05 text-body-sm font-semibold text-nomi-ink-80"> "还有 2 个"
-    <div class="mb-2 text-caption text-nomi-ink-60"> "4 个镜头也折（超过 3 个）"
-    <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
-      <div class="grid min-w-0 grid-cols-3 gap-2">
-        <button type="button" aria-label="镜 01 纸船出发，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 01 纸船出发" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 01"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <img class="absolute inset-0 size-full object-cover">
-        <button type="button" aria-label="镜 02 越过落叶，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 02 越过落叶" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 02"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "越过落叶"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <img class="absolute inset-0 size-full object-cover">
-        <button type="button" aria-label="还有 1 个，点了全部展开" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 03 漂向远处" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 03"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "漂向远处"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <span class="absolute inset-0 grid place-items-center bg-nomi-ink-05 text-body-sm font-semibold text-nomi-ink-80"> "还有 1 个"
-    <div class="mb-2 text-caption text-nomi-ink-60"> "一组里横竖混排：槽高固定，竖版真比例居中"
-    <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
-      <div class="grid min-w-0 grid-cols-3 gap-2">
-        <button type="button" aria-label="镜 01 纸船出发，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 01 纸船出发" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 01"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "纸船出发"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <img class="absolute inset-0 size-full object-cover">
-        <button type="button" aria-label="镜 02 越过落叶，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 02 越过落叶" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 02"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "越过落叶"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line">
-              <img class="absolute inset-0 size-full object-cover">
-        <button type="button" aria-label="镜 03 漂向远处，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-          <span title="镜 03 漂向远处" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-            <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 03"
-            <span class="min-w-0 truncate font-semibold text-nomi-ink"> "漂向远处"
-          <span class="relative block w-full">
-            <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-              <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
-                <icon name="video" class="tabler-icon tabler-icon-video">
-    <div class="mb-2 text-caption text-nomi-ink-60"> "单个竖版：宽度不变，摘要两行带 9:16"
-    <button type="button" aria-label="镜 02 越过落叶，点了在画布上定位" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-      <span title="镜 02 越过落叶" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-        <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "镜 02"
-        <span class="min-w-0 truncate font-semibold text-nomi-ink"> "越过落叶"
-      <span class="flex min-w-0 items-start gap-3">
-        <span class="relative shrink-0">
-          <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line inset-0">
-            <img class="absolute inset-0 size-full object-cover">
-        <span class="flex min-w-0 flex-col gap-0.5 pt-1 text-nomi-ink-60">
-          <span title="Seedance 2" class="min-w-0 truncate"> "Seedance 2"
-          <span title="9:16 · 5s · 480p" class="min-w-0 truncate"> "9:16 · 5s · 480p"
+字：3 个镜头 · 全是草稿
+按钮 「镜 01 纸船出发」 语义名：镜 01 纸船出发，点了在画布上定位 图标：video
+按钮 「镜 02 越过落叶」 语义名：镜 02 越过落叶，点了在画布上定位 图标：video
+按钮 「镜 03 漂向远处」 语义名：镜 03 漂向远处，点了在画布上定位 图标：video
+字：混合状态：完成 · 生成中 · 失败
+按钮 「镜 01 纸船出发」 语义名：镜 01 纸船出发，点了在画布上定位
+按钮 「镜 02 越过落叶 生成中」 语义名：镜 02 越过落叶，生成中，点了在画布上定位 图标：loader-2
+按钮 「镜 03 漂向远处 连不上服务商」 语义名：镜 03 漂向远处，连不上服务商，点了在画布上定位 图标：alert-triangle
+字：5 个镜头：第 3 格盖「还有 2 个」，点它展开
+按钮 「镜 01 纸船出发」 语义名：镜 01 纸船出发，点了在画布上定位
+按钮 「镜 02 越过落叶」 语义名：镜 02 越过落叶，点了在画布上定位
+按钮 「镜 03 漂向远处 还有 2 个」 语义名：还有 2 个，点了全部展开
+字：4 个镜头也折（超过 3 个）
+按钮 「镜 01 纸船出发」 语义名：镜 01 纸船出发，点了在画布上定位
+按钮 「镜 02 越过落叶」 语义名：镜 02 越过落叶，点了在画布上定位
+按钮 「镜 03 漂向远处 还有 1 个」 语义名：还有 1 个，点了全部展开
+字：一组里横竖混排：槽高固定，竖版真比例居中
+按钮 「镜 01 纸船出发」 语义名：镜 01 纸船出发，点了在画布上定位
+按钮 「镜 02 越过落叶」 语义名：镜 02 越过落叶，点了在画布上定位
+按钮 「镜 03 漂向远处」 语义名：镜 03 漂向远处，点了在画布上定位 图标：video
+字：单个竖版：宽度不变，摘要两行带 9:16
+按钮 「镜 02 越过落叶 Seedance 2 9:16 · 5s · 480p」 语义名：镜 02 越过落叶，点了在画布上定位

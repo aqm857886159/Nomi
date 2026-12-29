@@ -1,188 +1,84 @@
 # editing/timeline-01-six-tracks
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-[var(--workbench-surface)]">
-  <div class="h-full">
-    <section aria-label="时间轴" class="workbench-timeline relative min-w-0 min-h-0 h-full grid grid-rows-[auto_minmax(0,1fr)] outline-none bg-[var(--workbench-surface-solid)] border-t border-nomi-line-soft shadow-[0_-1px_0_var(--workbench-bevel)] overflow-hidden pb-2">
-      <div class="workbench-timeline__controls-row flex h-10 min-w-0 items-center gap-0.5 border-b border-nomi-line-soft pl-1 pr-2 [container-type:inline-size]">
-        <div role="toolbar" aria-label="时间轴工具条" class="workbench-timeline__controls group/tools flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden px-1 [@container_(max-width:788px)]:gap-0 [@container_(max-width:788px)]:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <span data-state="closed" class="inline-flex flex-none">
-            <button type="button" aria-label="撤销时间轴编辑" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100">
-              <icon name="arrow-back-up" class="tabler-icon tabler-icon-arrow-back-up">
-          <span data-state="closed" class="inline-flex flex-none">
-            <button type="button" aria-label="重做时间轴编辑" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100">
-              <icon name="arrow-forward-up" class="tabler-icon tabler-icon-arrow-forward-up">
-          <span data-state="closed" class="inline-flex flex-none">
-            <button type="button" aria-label="历史版本" class="inline-flex items-center justify-center font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 min-h-0 border-0 bg-transparent text-nomi-ink-60 hover:text-nomi-ink h-7 gap-1 rounded-nomi-sm px-1.5 text-micro hover:bg-nomi-ink-05 [@container_(max-width:788px)]:w-7 [@container_(max-width:788px)]:px-0">
-              <icon name="versions" class="tabler-icon tabler-icon-versions">
-              <span class="[@container_(max-width:788px)]:hidden"> "历史版本"
-          <span data-state="closed" class="inline-flex flex-none">
-            <button type="button" aria-label="在播放头处分割" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100">
-              <icon name="scissors" class="tabler-icon tabler-icon-scissors">
-          <span data-state="closed" class="inline-flex flex-none">
-            <button type="button" aria-label="向左裁剪" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100">
-              <icon name="box-align-right" class="tabler-icon tabler-icon-box-align-right">
-          <span data-state="closed" class="inline-flex flex-none">
-            <button type="button" aria-label="向右裁剪" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100">
-              <icon name="box-align-left" class="tabler-icon tabler-icon-box-align-left">
-          <span data-state="closed" class="inline-flex flex-none">
-            <button type="button" aria-label="删除" disabled class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100">
-              <icon name="trash" class="tabler-icon tabler-icon-trash">
-          <span data-state="closed" class="inline-flex flex-none">
-            <button type="button" aria-label="吸附" aria-pressed="true" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100 bg-nomi-ink-10 text-nomi-ink hover:bg-nomi-ink-10">
-              <icon name="magnet" class="tabler-icon tabler-icon-magnet">
-          <div role="group" aria-label="缩放" class="flex flex-none items-center gap-0.5">
-            <span data-state="closed" class="inline-flex flex-none">
-              <button type="button" aria-label="缩小时间轴" class="inline-grid place-items-center rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100 size-6 text-nomi-ink-60">
-                <icon name="minus" class="tabler-icon tabler-icon-minus">
-            <div class="h-6 min-w-0 justify-center data-[disabled]:opacity-40 mx-1.5 w-24 [@container_(max-width:668px)]:hidden [@container_(max-width:868px)]:group-has-[[role=status]]/tools:hidden m_dd36362e mantine-Slider-root">
-              <div class="h-6 m_a8645c2 mantine-Slider-trackContainer">
-                <div class="before:bg-nomi-ink-20 m_c9ade57f mantine-Slider-track">
-                  <div role="slider" aria-label="缩放" class="<id> border-0 data-[disabled]:flex bg-nomi-ink m_c9a9a60a mantine-Slider-thumb">
-              <input type="hidden" value="0">
-            <span data-state="closed" class="inline-flex flex-none">
-              <button type="button" aria-label="放大时间轴" class="inline-grid place-items-center rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100 size-6 text-nomi-ink-60">
-                <icon name="plus" class="tabler-icon tabler-icon-plus">
-            <span data-state="closed" class="inline-flex flex-none">
-              <button type="button" aria-label="看全片" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100">
-                <icon name="viewport-wide" class="tabler-icon tabler-icon-viewport-wide">
-        <div class="workbench-timeline__controls-tail flex flex-none items-center gap-0.5">
-          <span data-state="closed" class="inline-flex flex-none">
-            <button type="button" aria-label="更多" data-state="closed" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:pointer-events-none disabled:text-nomi-ink-30 disabled:opacity-100 data-[state=open]:bg-nomi-ink-05">
-              <icon name="dots" class="tabler-icon tabler-icon-dots">
-      <div class="workbench-timeline__tracks relative min-w-0 min-h-0 block bg-transparent overflow-x-auto overflow-y-auto [scrollbar-width:auto] [scrollbar-color:auto]">
-        <div class="relative flex min-h-full w-max min-w-full flex-col overflow-y-clip">
-          <div class="workbench-timeline__ruler sticky top-0 z-20 flex border-b border-nomi-line-soft bg-workbench-surface-solid">
-            <div class="workbench-timeline__ruler-spacer sticky left-0 z-10 flex w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-surface-solid pl-1.5">
-              <button type="button" aria-label="添加" title="添加" data-state="closed" class="inline-grid place-items-center size-8 border-0 cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] h-[22px] w-6 rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10 data-[state=open]:bg-nomi-ink-10">
-                <icon name="plus" class="tabler-icon tabler-icon-plus">
-            <div aria-label="时间刻度" class="workbench-timeline__ruler-content relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-pointer touch-none text-nomi-ink-20">
-              <icon name="svg" class="absolute bottom-0">
-              <span class="workbench-timeline__ruler-tick absolute bottom-0 left-0 h-2.5 w-px bg-current">
-                <span class="workbench-timeline__ruler-label absolute bottom-[-1px] left-[5px] whitespace-nowrap text-micro leading-5 tabular-nums text-nomi-ink-60"> "0:00.00"
-          <div class="workbench-timeline__playhead pointer-events-none absolute inset-y-0 left-[var(--workbench-timeline-label-width)] z-30 -ml-[0.75px] w-[1.5px] bg-workbench-accent">
-            <button type="button" aria-label="拖动播放头" title="拖动播放头" class="workbench-timeline__playhead-handle pointer-events-auto sticky top-0 -ml-[4.25px] block h-3 w-2.5 cursor-ew-resize touch-none rounded-b-[5px] rounded-t-[3px] border-0 bg-workbench-accent p-0 after:absolute after:-inset-1 after:content-['']">
-          <div class="flex flex-1 flex-col gap-0.5 pt-1 [backface-visibility:hidden]">
-            <div testid="timeline-text-track" class="workbench-timeline-track flex bg-workbench-lane">
-              <div class="sticky left-0 z-10 flex h-full w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-lane pl-1">
-                <span role="img" aria-label="文字" title="文字" class="grid h-6 w-7 flex-none place-items-center text-nomi-ink-80">
-                  <icon name="subtitles" class="tabler-icon tabler-icon-subtitles">
-              <div class="workbench-timeline-track__clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair">
-                <button type="button" aria-label="那天雨下得很实" data-state="closed" class="workbench-timeline-text-clip absolute flex items-center overflow-clip rounded-nomi-sm p-0 text-left text-micro font-medium leading-4 cursor-grab touch-none active:cursor-grabbing hover:shadow-[inset_0_0_0_1.5px_var(--nomi-ink)] border-0 bg-workbench-text-head text-nomi-ink">
-                  <span class="max-w-full flex-none truncate px-1.5"> "那天雨下得很实"
-                  <span role="separator" aria-label="向左调整时长" class="absolute inset-y-0 left-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink">
-                  <span role="separator" aria-label="向右调整时长" class="absolute inset-y-0 right-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink">
-            <div class="relative">
-              <div testid="timeline-track" class="workbench-timeline-track">
-                <div class="flex bg-workbench-lane">
-                  <div class="sticky left-0 z-10 flex h-full w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-lane pl-1">
-                    <span role="img" aria-label="叠在上面" title="叠在上面" class="grid h-6 w-7 flex-none place-items-center text-nomi-ink-80">
-                      <icon name="stack-front" class="tabler-icon tabler-icon-stack-front">
-                    <button type="button" aria-label="静音轨道" title="静音轨道" class="inline-grid place-items-center border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] size-6 rounded-nomi-sm">
-                      <icon name="volume" class="tabler-icon tabler-icon-volume">
-                  <div class="workbench-timeline-track__clips group/clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair">
-                    <div role="group" testid="timeline-clip" aria-label="监控画面" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-video-wave-bg">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
-            <div class="relative">
-              <div testid="timeline-track" class="workbench-timeline-track">
-                <div class="flex bg-workbench-lane">
-                  <div class="sticky left-0 z-10 flex h-full w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-lane pl-1">
-                    <span role="img" aria-label="画面" title="画面" class="grid h-6 w-7 flex-none place-items-center text-nomi-ink-80">
-                      <icon name="movie" class="tabler-icon tabler-icon-movie">
-                    <button type="button" aria-label="静音轨道" title="静音轨道" class="inline-grid place-items-center border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] size-6 rounded-nomi-sm">
-                      <icon name="volume" class="tabler-icon tabler-icon-volume">
-                  <div class="workbench-timeline-track__clips group/clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair">
-                    <div role="group" testid="timeline-clip" aria-label="推门进店" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-video-wave-bg">
-                        <div class="absolute inset-x-0 overflow-hidden bg-nomi-ink-10">
-                          <div class="absolute inset-0 bg-repeat-x">
-                            <img class="block h-full w-auto max-w-none">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
-                    <div role="group" testid="timeline-clip" aria-label="她数货架" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-video-wave-bg">
-                        <div class="absolute inset-x-0 overflow-hidden bg-nomi-ink-10">
-                          <div class="absolute inset-0 bg-repeat-x">
-                            <img class="block h-full w-auto max-w-none">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
-                    <div role="group" testid="timeline-clip" aria-label="手电往冷柜底下照" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-video-wave-bg">
-                        <div class="absolute inset-x-0 overflow-hidden bg-nomi-ink-10">
-                          <div class="absolute inset-0 bg-repeat-x">
-                            <img class="block h-full w-auto max-w-none">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
-                    <div role="group" testid="timeline-clip" aria-label="天台" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-video-wave-bg">
-                        <div class="absolute inset-x-0 overflow-hidden bg-nomi-ink-10">
-                          <div class="absolute inset-0 bg-repeat-x">
-                            <img class="block h-full w-auto max-w-none">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
-                    <button type="button" aria-label="加转场" data-state="closed" class="inline-grid place-items-center rounded-workbench-control border-0 bg-transparent cursor-pointer duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] absolute z-[4] size-6 -translate-x-1/2 text-nomi-media-ink transition-opacity hover:bg-transparent hover:text-nomi-media-ink opacity-0 hover:opacity-100 focus-visible:opacity-100">
-                      <span class="grid size-5 place-items-center rounded-nomi-sm bg-nomi-overlay-chip-strong ring-[1.5px] [&>svg]:size-[13px] [&>svg]:stroke-[1.8] ring-nomi-media-ink/85">
-                        <icon name="plus" class="tabler-icon tabler-icon-plus">
-                    <button type="button" aria-label="加转场" data-state="closed" class="inline-grid place-items-center rounded-workbench-control border-0 bg-transparent cursor-pointer duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] absolute z-[4] size-6 -translate-x-1/2 text-nomi-media-ink transition-opacity hover:bg-transparent hover:text-nomi-media-ink opacity-0 hover:opacity-100 focus-visible:opacity-100">
-                      <span class="grid size-5 place-items-center rounded-nomi-sm bg-nomi-overlay-chip-strong ring-[1.5px] [&>svg]:size-[13px] [&>svg]:stroke-[1.8] ring-nomi-media-ink/85">
-                        <icon name="plus" class="tabler-icon tabler-icon-plus">
-                    <button type="button" aria-label="加转场" data-state="closed" class="inline-grid place-items-center rounded-workbench-control border-0 bg-transparent cursor-pointer duration-nomi-micro ease-nomi-out disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] absolute z-[4] size-6 -translate-x-1/2 text-nomi-media-ink transition-opacity hover:bg-transparent hover:text-nomi-media-ink opacity-0 hover:opacity-100 focus-visible:opacity-100">
-                      <span class="grid size-5 place-items-center rounded-nomi-sm bg-nomi-overlay-chip-strong ring-[1.5px] [&>svg]:size-[13px] [&>svg]:stroke-[1.8] ring-nomi-media-ink/85">
-                        <icon name="plus" class="tabler-icon tabler-icon-plus">
-            <div class="relative">
-              <div testid="timeline-track" class="workbench-timeline-track">
-                <div class="flex bg-workbench-lane">
-                  <div class="sticky left-0 z-10 flex h-full w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-lane pl-1">
-                    <span role="img" aria-label="底图" title="底图" class="grid h-6 w-7 flex-none place-items-center text-nomi-ink-80">
-                      <icon name="photo" class="tabler-icon tabler-icon-photo">
-                  <div class="workbench-timeline-track__clips group/clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair">
-                    <div role="group" testid="timeline-clip" aria-label="灯牌" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-video-wave-bg">
-                        <div class="absolute inset-x-0 overflow-hidden bg-nomi-ink-10">
-                          <div class="absolute inset-0 bg-repeat-x">
-                            <img class="block h-full w-auto max-w-none">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
-            <div class="relative">
-              <div testid="timeline-track" class="workbench-timeline-track">
-                <div class="flex bg-workbench-lane">
-                  <div class="sticky left-0 z-10 flex h-full w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-lane pl-1">
-                    <span role="img" aria-label="配乐" title="配乐" class="grid h-6 w-7 flex-none place-items-center text-nomi-ink-80">
-                      <icon name="music" class="tabler-icon tabler-icon-music">
-                    <button type="button" aria-label="静音轨道" title="静音轨道" class="inline-grid place-items-center border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] size-6 rounded-nomi-sm">
-                      <icon name="volume" class="tabler-icon tabler-icon-volume">
-                  <div class="workbench-timeline-track__clips group/clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair">
-                    <div role="group" testid="timeline-clip" aria-label="旁白" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-audio-wave-bg">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
-            <div class="relative">
-              <div testid="timeline-track" class="workbench-timeline-track">
-                <div class="flex bg-workbench-lane">
-                  <div class="sticky left-0 z-10 flex h-full w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-lane pl-1">
-                    <span role="img" aria-label="配乐" title="配乐" class="grid h-6 w-7 flex-none place-items-center text-nomi-ink-80">
-                      <icon name="music" class="tabler-icon tabler-icon-music">
-                    <button type="button" aria-label="静音轨道" title="静音轨道" class="inline-grid place-items-center border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] size-6 rounded-nomi-sm">
-                      <icon name="volume" class="tabler-icon tabler-icon-volume">
-                  <div class="workbench-timeline-track__clips group/clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair">
-                    <div role="group" testid="timeline-clip" aria-label="关门声" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-audio-wave-bg">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
-            <div class="relative">
-              <div testid="timeline-track" class="workbench-timeline-track">
-                <div class="flex bg-workbench-lane">
-                  <div class="sticky left-0 z-10 flex h-full w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-lane pl-1">
-                    <span role="img" aria-label="配乐" title="配乐" class="grid h-6 w-7 flex-none place-items-center text-nomi-ink-80">
-                      <icon name="music" class="tabler-icon tabler-icon-music">
-                    <button type="button" aria-label="静音轨道" title="静音轨道" class="inline-grid place-items-center border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-[13px] [&>svg]:stroke-[1.8] size-6 rounded-nomi-sm">
-                      <icon name="volume" class="tabler-icon tabler-icon-volume">
-                  <div class="workbench-timeline-track__clips group/clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair">
-                    <div role="group" testid="timeline-clip" aria-label="雨夜钢琴" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-audio-wave-bg">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
-                    <div role="group" testid="timeline-clip" aria-label="追" data-state="closed" class="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing">
-                      <div class="absolute inset-0 overflow-clip rounded-nomi-sm bg-workbench-audio-wave-bg">
-                        <button type="button" aria-label="调整片段起点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--left left-0 after:left-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100">
-                        <button type="button" aria-label="调整片段终点" class="workbench-timeline-clip__handle absolute inset-y-0 z-[2] m-0 border-0 bg-transparent p-0 appearance-none cursor-ew-resize after:absolute after:inset-y-0 after:w-[var(--timeline-grab)] workbench-timeline-clip__handle--right right-0 after:right-full opacity-0 focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100">
+分组「时间轴」
+  分组「时间轴工具条」
+    按钮 「撤销时间轴编辑」 图标：arrow-back-up 不能点
+    按钮 「重做时间轴编辑」 图标：arrow-forward-up 不能点
+    按钮 「历史版本」 图标：versions
+    按钮 「在播放头处分割」 图标：scissors 不能点
+    按钮 「向左裁剪」 图标：box-align-right 不能点
+    按钮 「向右裁剪」 图标：box-align-left 不能点
+    按钮 「删除」 图标：trash 不能点
+    按钮 「吸附」 图标：magnet 选中
+    分组「缩放」
+      按钮 「缩小时间轴」 图标：minus
+      滑块 「缩放」 值：1.261576401625933
+      按钮 「放大时间轴」 图标：plus
+      按钮 「看全片」 图标：viewport-wide
+  按钮 「更多」 图标：dots
+  按钮 「添加」 图标：plus
+  图标：svg
+  字：0:00.00 0:02.00 0:04.00 0:06.00 0:08.00 0:10.00
+  按钮 「拖动播放头」
+  图标：subtitles
+  按钮 「那天雨下得很实」
+  图标：stack-front
+  按钮 「静音轨道」 图标：volume
+  分组「监控画面」
+    图片（有）
+    字：监控画面
+    字：0:03.00
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」
+  图标：movie
+  按钮 「静音轨道」 图标：volume
+  分组「推门进店」
+    图片（有）
+    字：推门进店
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」
+  分组「她数货架」
+    图片（有）
+    字：她数货架
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」
+  分组「手电往冷柜底下照」
+    图片（有）
+    字：手电往冷柜底下照 0:05.00
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」
+  分组「天台」
+    图片（有）
+    字：天台
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」
+  按钮 「加转场」 图标：plus
+  按钮 「加转场」 图标：plus
+  按钮 「加转场」 图标：plus
+  图标：photo
+  分组「灯牌」
+    图片（有）
+    字：灯牌 0:03.00
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」
+  图标：music
+  按钮 「静音轨道」 图标：volume
+  分组「旁白」
+    字：旁白 0:03.27
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」
+  图标：music
+  按钮 「静音轨道」 图标：volume
+  分组「关门声」
+    字：关门声
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」
+  图标：music
+  按钮 「静音轨道」 图标：volume
+  分组「雨夜钢琴」
+    字：雨夜钢琴 0:03.27
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」
+  分组「追」
+    字：追 0:03.27
+    按钮 「调整片段起点」
+    按钮 「调整片段终点」

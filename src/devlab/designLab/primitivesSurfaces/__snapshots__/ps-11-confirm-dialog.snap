@@ -1,21 +1,8 @@
 # primitives-surfaces/ps-11-confirm-dialog
-<div class="flex h-[520px] w-[900px] flex-col gap-2 rounded-nomi border border-nomi-line bg-nomi-bg p-5 text-nomi-ink">
-  <div class="text-caption text-nomi-ink-40"> "confirmDialog + ConfirmDialogHost（禁用原生 confirm/alert/prompt 的替代原语）"
-<portals>
-  <div class="font-nomi-sans text-nomi-ink m_9df02822 mantine-Modal-root">
-    <div class="m_60c222c7 m_1f958f16 mantine-Modal-inner">
-      <section role="dialog" class="m_fd1ab0aa flex flex-col overflow-hidden m_54c44539 mantine-Modal-content m_1b7284a3 mantine-Paper-root">
-        <header class="m_b5489c3c shrink-0 *:min-w-0 m_d0e2b9cd mantine-Modal-header">
-          <h2 class="m_615af6c9 min-w-0 mantine-Modal-title"> "删除这个镜头？"
-          <button type="button" class="<id> <id> m_220c80f2 m_606cb269 shrink-0 mantine-Modal-close m_86a44da5 mantine-CloseButton-root m_87cf2631 mantine-UnstyledButton-root">
-            <icon name="svg(0 0 15 15)">
-        <div class="m_5df29311 flex min-h-0 flex-1 flex-col overflow-hidden mantine-Modal-body">
-          <div class="-mx-[var(--mb-padding,var(--<id>))] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--mb-padding,var(--<id>))]">
-            <div class="flex flex-col gap-3">
-              <div class="flex gap-3">
-                <p class="m-0 min-w-0 flex-1 text-caption text-nomi-ink-80 whitespace-pre-line"> "删除后画布上的连线一并断开，可用 Cmd+Z 撤销。"
-              <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
-                <div class="flex shrink-0 items-center gap-2">
-                  <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-workbench-ink hover:bg-workbench-hover active:bg-workbench-pressed shrink-0"> "取消"
-                  <span class="contents">
-                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border-0 disabled:hover:bg-nomi-danger shrink-0 bg-[var(--nomi-snap-tag)] text-[var(--nomi-paper)] hover:enabled:bg-[var(--nomi-snap-tag)] hover:text-[var(--nomi-paper)] hover:shadow-nomi-sm"> "删除"
+字：confirmDialog + ConfirmDialogHost（禁用原生 confirm/alert/prompt 的替代原语）
+弹窗「删除这个镜头？」
+  字：删除这个镜头？
+  按钮 图标：svg(0 0 15 15)
+  字：删除后画布上的连线一并断开，可用 Cmd+Z 撤销。
+  按钮 「取消」
+  按钮 「删除」

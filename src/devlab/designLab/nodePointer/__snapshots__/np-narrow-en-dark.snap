@@ -1,212 +1,34 @@
 # node-pointer/np-narrow-en-dark
-<div class="relative overflow-hidden bg-nomi-bg p-6 text-nomi-ink">
-  <div class="flex items-start gap-6">
-    <div class="mb-2 text-caption text-nomi-ink-60"> "① Chat floats over the canvas"
-    <div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-workbench-bg bg-[radial-gradient(var(--nomi-ink-10)_1px,transparent_1px)] [background-size:16px_16px]">
-      <div class="absolute origin-top-left left-4 top-4">
-        <div class="flex gap-6">
-          <div class="relative">
-            <div class="generation-canvas-react-flow relative">
-              <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast">
-                <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-                  <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                    <span class="font-normal tabular-nums"> "Shot 01"
-                    "·"
-                    <div class="flex min-w-0 flex-1 items-center">
-                      <span title="Paper boat departs" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "Paper boat departs"
-                  <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-                    <div class="h-full w-full">
-                      <div class="relative h-full w-full text-center">
-                        <div class="absolute inset-x-0 flex justify-center">
-                          <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                            <icon name="video" class="tabler-icon tabler-icon-video">
-          <div class="relative">
-            <div class="generation-canvas-react-flow relative">
-              <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast">
-                <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-                  <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                    <span class="font-normal tabular-nums"> "Shot 02"
-                    "·"
-                    <div class="flex min-w-0 flex-1 items-center">
-                      <span title="Past the leaves" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "Past the leaves"
-                  <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-                    <div class="h-full w-full">
-                      <div class="relative h-full w-full text-center">
-                        <div class="absolute inset-x-0 flex justify-center">
-                          <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                            <icon name="video" class="tabler-icon tabler-icon-video">
-          <div class="relative">
-            <div class="generation-canvas-react-flow relative">
-              <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast">
-                <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-                  <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                    <span class="font-normal tabular-nums"> "Shot 03"
-                    "·"
-                    <div class="flex min-w-0 flex-1 items-center">
-                      <span title="Drifting away" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "Drifting away"
-                  <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-                    <div class="h-full w-full">
-                      <div class="relative h-full w-full text-center">
-                        <div class="absolute inset-x-0 flex justify-center">
-                          <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                            <icon name="video" class="tabler-icon tabler-icon-video">
-      <div class="flex flex-col gap-3 rounded-nomi-lg border border-nomi-line bg-nomi-paper p-4 shadow-nomi-lg absolute bottom-3 left-3">
-        <div class="font-serif text-body text-nomi-ink"> "Nomi"
-        <p class="m-0 text-body-sm text-nomi-ink"> "Drafted 3 shots on the canvas. Click one to edit it."
-        <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
-          <div class="grid min-w-0 grid-cols-3 gap-2">
-            <button type="button" aria-label="Shot 01 Paper boat departs. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-              <span title="Shot 01 Paper boat departs" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 01"
-                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Paper boat departs"
-              <span class="relative block w-full">
-                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-                  <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
-                    <icon name="video" class="tabler-icon tabler-icon-video">
-            <button type="button" aria-label="Shot 02 Past the leaves. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-              <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
-                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
-              <span class="relative block w-full">
-                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-                  <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
-                    <icon name="video" class="tabler-icon tabler-icon-video">
-            <button type="button" aria-label="Shot 03 Drifting away. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-              <span title="Shot 03 Drifting away" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 03"
-                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Drifting away"
-              <span class="relative block w-full">
-                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-                  <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
-                    <icon name="video" class="tabler-icon tabler-icon-video">
-    <div class="mb-2 text-caption text-nomi-ink-60"> "② Click Shot 02: chat collapses, the target flashes"
-    <div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-workbench-bg bg-[radial-gradient(var(--nomi-ink-10)_1px,transparent_1px)] [background-size:16px_16px]">
-      <div class="absolute left-[100px] top-[150px]">
-        <div class="relative">
-          <div class="generation-canvas-react-flow relative">
-            <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast [box-shadow:0_0_0_1.5px_var(--nomi-ink),0_0_0_9px_color-mix(in_oklab,var(--nomi-ink)_12%,transparent),var(--nomi-shadow-lg)]">
-              <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-                <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                  <span class="font-normal tabular-nums"> "Shot 02"
-                  "·"
-                  <div class="flex min-w-0 flex-1 items-center">
-                    <span title="Past the leaves" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "Past the leaves"
-                <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-                  <div class="h-full w-full">
-                    <div class="relative h-full w-full text-center">
-                      <div class="absolute inset-x-0 flex justify-center">
-                        <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                          <icon name="video" class="tabler-icon tabler-icon-video">
-      <div class="absolute bottom-16 left-1/2 -translate-x-1/2">
-        <button type="button" aria-label="Back to chat" title="Back to chat" class="inline-flex h-9 items-center gap-1.5 rounded-full bg-nomi-ink pl-3 pr-3.5 text-body-sm font-medium text-nomi-paper shadow-nomi-lg">
-          <icon name="message" class="tabler-icon tabler-icon-message">
-          "Back"
-      <div class="absolute bottom-4 left-1/2 -translate-x-1/2">
-        <button type="button" aria-label="Shot 02 · Back to chat" title="Shot 02 · Back to chat" class="inline-flex h-9 items-center gap-1.5 rounded-full bg-nomi-ink pr-3.5 text-body-sm font-medium text-nomi-paper shadow-nomi-lg pl-1.5">
-          <span class="relative size-[22px] shrink-0 overflow-hidden rounded-full bg-nomi-paper">
-            <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
-              <icon name="video" class="tabler-icon tabler-icon-video">
-          "Shot 02 · Back"
-      <button type="button" aria-label="Open Nomi (Ctrl+J) · Nomi is here" title="Open Nomi (Ctrl+J) · Nomi is here" class="app-no-drag grid shrink-0 place-items-center p-0 transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8] size-9 rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink absolute right-2 top-2">
-        <icon name="layout-sidebar-right-expand" class="tabler-icon tabler-icon-layout-sidebar-right-expand">
-    <div class="mb-2 text-caption text-nomi-ink-60"> "③ Back to chat: Shot 02 stays “Located”"
-    <div class="relative overflow-hidden rounded-nomi border border-nomi-line bg-workbench-bg bg-[radial-gradient(var(--nomi-ink-10)_1px,transparent_1px)] [background-size:16px_16px]">
-      <div class="absolute origin-top-left left-4 top-4">
-        <div class="flex gap-6">
-          <div class="relative">
-            <div class="generation-canvas-react-flow relative">
-              <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast">
-                <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-                  <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                    <span class="font-normal tabular-nums"> "Shot 01"
-                    "·"
-                    <div class="flex min-w-0 flex-1 items-center">
-                      <span title="Paper boat departs" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "Paper boat departs"
-                  <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-                    <div class="h-full w-full">
-                      <div class="relative h-full w-full text-center">
-                        <div class="absolute inset-x-0 flex justify-center">
-                          <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                            <icon name="video" class="tabler-icon tabler-icon-video">
-          <div class="relative">
-            <div class="generation-canvas-react-flow relative">
-              <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast">
-                <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-                  <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                    <span class="font-normal tabular-nums"> "Shot 02"
-                    "·"
-                    <div class="flex min-w-0 flex-1 items-center">
-                      <span title="Past the leaves" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "Past the leaves"
-                  <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-                    <div class="h-full w-full">
-                      <div class="relative h-full w-full text-center">
-                        <div class="absolute inset-x-0 flex justify-center">
-                          <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                            <icon name="video" class="tabler-icon tabler-icon-video">
-          <div class="relative">
-            <div class="generation-canvas-react-flow relative">
-              <div class="generation-canvas-react-flow__node-shell size-full rounded-nomi transition-shadow duration-nomi-fast">
-                <article class="generation-canvas-v2-node absolute p-0 border-0 rounded-none bg-transparent shadow-none cursor-grab select-none touch-none overflow-visible data-[selected=true]:z-[5] block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]">
-                  <header class="generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60 [&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate [&:has(>[data-node-last-frame-status])>[data-node-inline-title]]:flex-initial [&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate right-0">
-                    <span class="font-normal tabular-nums"> "Shot 03"
-                    "·"
-                    <div class="flex min-w-0 flex-1 items-center">
-                      <span title="Drifting away" class="truncate text-[length:inherit] font-normal text-nomi-ink-60"> "Drifting away"
-                  <div class="generation-canvas-v2-node__preview relative z-[2] h-full min-h-0 w-full overflow-hidden rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line bg-nomi-paper">
-                    <div class="h-full w-full">
-                      <div class="relative h-full w-full text-center">
-                        <div class="absolute inset-x-0 flex justify-center">
-                          <span class="grid size-12 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line [&>svg]:size-6 [&>svg]:stroke-[1.5]">
-                            <icon name="video" class="tabler-icon tabler-icon-video">
-      <div class="flex flex-col gap-3 rounded-nomi-lg border border-nomi-line bg-nomi-paper p-4 shadow-nomi-lg absolute bottom-3 left-3">
-        <div class="font-serif text-body text-nomi-ink"> "Nomi"
-        <p class="m-0 text-body-sm text-nomi-ink"> "Drafted 3 shots on the canvas. Click one to edit it."
-        <div board="pointer.group" class="flex min-w-0 flex-col gap-1.5">
-          <div class="grid min-w-0 grid-cols-3 gap-2">
-            <button type="button" aria-label="Shot 01 Paper boat departs. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-              <span title="Shot 01 Paper boat departs" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 01"
-                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Paper boat departs"
-              <span class="relative block w-full">
-                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-                  <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
-                    <icon name="video" class="tabler-icon tabler-icon-video">
-            <button type="button" aria-label="Shot 02 Past the leaves. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-              <span title="Shot 02 Past the leaves" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 02"
-                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Past the leaves"
-              <span class="relative block w-full">
-                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-                  <span class="absolute left-1/2 top-1/2 z-[4] inline-flex max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-nomi-paper/90 px-1.5 py-0.5 text-micro text-nomi-ink-60 shadow-nomi-sm">
-                    <icon name="focus-2" class="tabler-icon tabler-icon-focus-2 shrink-0">
-                    <span class="min-w-0 truncate"> "Located"
-            <button type="button" aria-label="Shot 03 Drifting away. Opens it on the canvas" class="flex w-full min-w-0 flex-col gap-1 rounded-nomi text-left text-caption">
-              <span title="Shot 03 Drifting away" class="flex h-[22px] min-w-0 items-center gap-1.5 text-caption">
-                <span class="inline-flex shrink-0 items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper/90 px-2 py-0.5 font-normal tabular-nums text-nomi-ink pointer-events-none"> "Shot 03"
-                <span class="min-w-0 truncate font-semibold text-nomi-ink"> "Drifting away"
-              <span class="relative block w-full">
-                <span class="absolute overflow-hidden rounded-nomi-sm transition-shadow duration-nomi-fast bg-nomi-paper ring-1 ring-inset ring-nomi-line">
-                  <span class="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line">
-                    <icon name="video" class="tabler-icon tabler-icon-video">
-        <div board="rows.group" class="-mx-1.5 grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-1.5">
-          <div class="min-w-0">
-            <button type="button" board="rows.line" aria-label="1 Paper boat departs. Opens it on the canvas" title="Paper boat departs" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
-              <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
-                <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
-                  <icon name="video" class="tabler-icon tabler-icon-video">
-              <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "1"
-              <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "Paper boat departs"
-          <div class="min-w-0">
-            <button type="button" board="rows.line" aria-label="2 Past the leaves. Opens it on the canvas" title="Past the leaves" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05 bg-nomi-ink-05">
-              <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
-                <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
-                  <icon name="video" class="tabler-icon tabler-icon-video">
-              <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "2"
-              <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "Past the leaves"
-          <div class="min-w-0">
-            <button type="button" board="rows.line" aria-label="3 Drifting away. Opens it on the canvas" title="Drifting away" class="items-center whitespace-nowrap relative cursor-pointer motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 border-workbench-border-soft text-workbench-ink flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal gap-2.5 px-1.5 hover:bg-nomi-ink-05 active:bg-nomi-ink-05">
-              <span class="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05">
-                <span class="absolute inset-0 grid place-items-center text-nomi-ink-60">
-                  <icon name="video" class="tabler-icon tabler-icon-video">
-              <span class="shrink-0 text-right font-medium tabular-nums text-nomi-ink"> "3"
-              <span class="min-w-0 flex-1 truncate text-nomi-ink-60"> "Drifting away"
+字：① Chat floats over the canvas
+字：Shot 01 · Paper boat departs
+图标：video
+字：Shot 02 · Past the leaves
+图标：video
+字：Shot 03 · Drifting away
+图标：video
+字：Nomi
+字：Drafted 3 shots on the canvas. Click one to edit it.
+按钮 「Shot 01 Paper boat departs」 语义名：Shot 01 Paper boat departs. Opens it on the canvas 图标：video
+按钮 「Shot 02 Past the leaves」 语义名：Shot 02 Past the leaves. Opens it on the canvas 图标：video
+按钮 「Shot 03 Drifting away」 语义名：Shot 03 Drifting away. Opens it on the canvas 图标：video
+字：② Click Shot 02: chat collapses, the target flashes
+字：Shot 02 · Past the leaves
+图标：video
+按钮 「Back」 语义名：Back to chat 图标：message
+按钮 「Shot 02 · Back」 语义名：Shot 02 · Back to chat 图标：video
+按钮 「Open Nomi (Ctrl+J) · Nomi is here」 图标：layout-sidebar-right-expand
+字：③ Back to chat: Shot 02 stays “Located”
+字：Shot 01 · Paper boat departs
+图标：video
+字：Shot 02 · Past the leaves
+图标：video
+字：Shot 03 · Drifting away
+图标：video
+字：Nomi
+字：Drafted 3 shots on the canvas. Click one to edit it.
+按钮 「Shot 01 Paper boat departs」 语义名：Shot 01 Paper boat departs. Opens it on the canvas 图标：video
+按钮 「Shot 02 Past the leaves Located」 语义名：Shot 02 Past the leaves. Opens it on the canvas 图标：focus-2
+按钮 「Shot 03 Drifting away」 语义名：Shot 03 Drifting away. Opens it on the canvas 图标：video
+按钮 「1 Paper boat departs」 语义名：1 Paper boat departs. Opens it on the canvas 提示：Paper boat departs 图标：video
+按钮 「2 Past the leaves」 语义名：2 Past the leaves. Opens it on the canvas 提示：Past the leaves 图标：video
+按钮 「3 Drifting away」 语义名：3 Drifting away. Opens it on the canvas 提示：Drifting away 图标：video

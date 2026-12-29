@@ -1,60 +1,43 @@
 # creation-columns/columns-storyboard-tree
-<div class="workbench-shell w-full h-full min-h-0 bg-nomi-chrome text-workbench-ink font-nomi-sans [font-feature-settings:"cv02","cv03","cv04","tnum"]">
-  <div class="h-full overflow-hidden bg-nomi-chrome text-nomi-ink m_89ab340 mantine-AppShell-root">
-    <header class="m_3b16f56b mantine-AppShell-header right-scroll-bar-position bg-nomi-chrome">
-      <header aria-label="应用顶栏" class="app-drag relative grid w-full select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-nomi-chrome text-nomi-ink">
-        <div class="flex h-full min-w-0 items-center gap-1.5 [container-type:inline-size] max-w-[calc(50%-136px)]">
-          <span class="app-no-drag inline-flex shrink-0 items-center">
-            <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-          <button type="button" aria-label="项目菜单：雨夜来信" title="雨夜来信" class="app-no-drag inline-flex h-8 min-w-0 max-w-[260px] items-center gap-1 rounded-nomi-sm border-0 bg-transparent pl-2 pr-1.5 text-body-sm font-medium text-nomi-ink transition-colors hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
-            <span class="min-w-0 truncate [@container_(max-width:89px)]:hidden"> "雨夜来信"
-            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40">
-        <div class="absolute left-1/2 top-0 flex h-full -translate-x-1/2 items-center">
-          <span class="app-no-drag [&_nav]:h-8 [&_[data-mode]]:h-7">
-            <nav aria-label="工作区切换" class="nomi-stepper inline-flex h-7 items-center gap-0.5 p-0.5 rounded-full bg-nomi-ink-10">
-              <button type="button" aria-label="创作" data-state="active" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "创作"
-              <button type="button" aria-label="生成" data-state="idle" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "生成"
-              <button type="button" aria-label="预览" data-state="idle" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "预览"
-        <div role="toolbar" board="topbar.right-actions-32" aria-label="全局操作" class="flex h-full shrink-0 items-center justify-end gap-1.5 justify-self-end pr-2">
-          <div class="app-no-drag inline-flex h-9 shrink-0 items-center gap-0.5 rounded-nomi border border-nomi-line bg-nomi-paper px-0.5 shadow-nomi-sm">
-            <button type="button" aria-label="任务" data-state="closed" class="gap-1.5 font-medium whitespace-nowrap cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[18px] [&>svg]:stroke-[1.8] border-workbench-border-soft active:bg-workbench-pressed app-no-drag relative inline-flex h-8 w-8 items-center justify-center p-0 rounded-nomi-sm border-0 bg-transparent font-inherit text-body-sm transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink text-nomi-ink-60 hover:text-nomi-ink">
-              <icon name="list-check" class="tabler-icon tabler-icon-list-check">
-            <button type="button" aria-label="打开浏览器" data-state="closed" class="app-no-drag relative grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8]">
-              <icon name="browser" class="tabler-icon tabler-icon-browser">
-          <button type="button" aria-label="收起面板（Ctrl+\） · Nomi 在这儿" aria-pressed="true" data-state="closed" class="app-no-drag relative grid shrink-0 place-items-center p-0 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8] size-9 rounded-nomi border border-nomi-line shadow-nomi-sm bg-nomi-ink-10 text-nomi-ink hover:bg-nomi-ink-10">
-            <icon name="layout-sidebar-right-collapse" class="tabler-icon tabler-icon-layout-sidebar-right-collapse">
-    <nav class="m_45252eee mantine-AppShell-navbar bg-nomi-chrome">
-      <nav aria-label="左栏" class="flex h-full flex-col items-center bg-nomi-chrome pb-2.5 pt-1.5">
-        <div role="group" aria-label="这个项目的" class="flex flex-col items-center gap-1">
-          <button type="button" aria-label="文稿" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="file-text" class="tabler-icon tabler-icon-file-text">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "文稿"
-          <button type="button" aria-label="目录" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="list-tree" class="tabler-icon tabler-icon-list-tree">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "目录"
-          <button type="button" aria-label="素材" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="folder" class="tabler-icon tabler-icon-folder">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "素材"
-          <button type="button" aria-label="流程" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="route" class="tabler-icon tabler-icon-route">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "流程"
-        <div role="group" aria-label="所有项目共用" class="flex flex-col items-center gap-1">
-          <button type="button" aria-label="技能" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="books" class="tabler-icon tabler-icon-books">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "技能"
-          <button type="button" aria-label="提示词" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="bulb" class="tabler-icon tabler-icon-bulb">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "提示词"
-        <button type="button" aria-label="收起左栏" data-state="closed" class="grid size-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60 transition-colors hover:bg-nomi-ink-10 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
-          <icon name="layout-sidebar-left-collapse" class="tabler-icon tabler-icon-layout-sidebar-left-collapse">
-    <main class="m_8983817 mantine-AppShell-main relative flex min-h-0 min-w-0 overflow-hidden bg-nomi-chrome">
-      <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <main class="workbench-shell__body relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <div class="relative min-h-0 min-w-0 flex-1">
-            <div class="workbench-shell__workspace w-full h-full min-w-0 min-h-0">
-              <div aria-label="分镜加载中" class="workbench-shell__loading w-full h-full bg-workbench-bg grid place-items-center">
-                <span role="status" aria-label="分镜加载中" class="nomi-loading-mark inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none">
-                  <icon name="svg(0 0 28 28)" class="nomi-logo-mark shrink-0 nomi-loading-mark__logo block">
-            <div board="agent.dock-default" class="pointer-events-none absolute inset-0 z-[60]">
-<portals>
-  <button type="button" aria-label="项目菜单：雨夜来信" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+图标：nomi-logo
+按钮 「雨夜来信」 语义名：项目菜单：雨夜来信 图标：chevron-down
+按钮 「创作」
+按钮 「生成」
+按钮 「预览」
+分组「全局操作」
+  按钮 「任务」 图标：list-check
+  按钮 「打开浏览器」 图标：browser
+  按钮 「收起面板（Ctrl+\） · Nomi 在这儿」 图标：layout-sidebar-right-collapse 选中
+分组「这个项目的」
+  按钮 「文稿」 图标：file-text
+  按钮 「目录」 图标：list-tree
+  按钮 「素材」 图标：folder
+  按钮 「流程」 图标：route
+分组「所有项目共用」
+  按钮 「技能」 图标：books
+  按钮 「提示词」 图标：bulb
+按钮 「收起左栏」 图标：layout-sidebar-left-collapse
+分组「分镜」
+  图标：movie
+  字：还没有分镜方案
+  字：先在创作页写一段故事，让 AI 拆成镜头，再回到这里审阅、落画布。
+  按钮 「去创作」
+  图片（有）
+  图片（有）
+  图标：svg(270 76 674 1114)
+  字：No m i
+  按钮 「历史会话」 图标：history
+  分组「Agent 形态」
+    按钮 「浮窗：可拖动、可改大小」 图标：picture-in-picture
+    按钮 「收起（Ctrl+\）」 图标：layout-sidebar-right-collapse
+  字：帮我整理这段故事的镜头节奏，先给建议。
+  字：可以先用远景交代雨夜的车站，再切到人物手里的信。保留最后一段停顿，让重逢有一点悬念。
+  按钮 「复制回复」 图标：copy
+  输入框 「给 Nomi 的消息」 占位：继续告诉 Nomi 要改什么…
+  按钮 「加参考」 图标：pointer
+  按钮 「添加文件」 图标：plus
+  按钮 「选择模型」 图标：chevron-down
+  按钮 「技能」 图标：package
+  按钮 「请求批准」 图标：hand-stop
+  按钮 「发送」 图标：arrow-up 不能点
+按钮 「项目菜单：雨夜来信」

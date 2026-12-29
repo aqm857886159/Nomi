@@ -42,11 +42,45 @@ export function installLabJsdomShims(): void {
   }
 
   if (typeof globalThis.ResizeObserver !== 'function') {
+    const parseStageBox = (target: Element): { width: number; height: number } => {
+      let cur: HTMLElement | null = target instanceof HTMLElement ? target : null
+      while (cur) {
+        const w = Number.parseFloat(cur.style.width)
+        const h = Number.parseFloat(cur.style.height)
+        if (w > 0 && h > 0) return { width: w, height: h }
+        cur = cur.parentElement
+      }
+      return { width: 1200, height: 900 }
+    }
+    let pendingResizeCallbacks = 0
     globalThis.ResizeObserver = class ResizeObserver {
-      observe() {}
+      private readonly cb: ResizeObserverCallback
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb
+      }
+      observe(target: Element) {
+        const { width, height } = parseStageBox(target)
+        pendingResizeCallbacks += 1
+        queueMicrotask(() => {
+          pendingResizeCallbacks = Math.max(0, pendingResizeCallbacks - 1)
+          if (!target.isConnected) return
+          const rect = { x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON: () => ({}) } as DOMRectReadOnly
+          this.cb(
+            [{
+              target,
+              contentRect: rect,
+              borderBoxSize: [{ inlineSize: width, blockSize: height }],
+              contentBoxSize: [{ inlineSize: width, blockSize: height }],
+              devicePixelContentBoxSize: [{ inlineSize: width, blockSize: height }],
+            }],
+            this,
+          )
+        })
+      }
       unobserve() {}
       disconnect() {}
     }
+    ;(globalThis as Record<string, unknown>).__nomiLabPendingResize = () => pendingResizeCallbacks
   }
 
   if (typeof globalThis.IntersectionObserver !== 'function') {
@@ -62,6 +96,24 @@ export function installLabJsdomShims(): void {
   }
 
   if (typeof HTMLElement !== 'undefined') {
+    const stageSizeOf = (el: HTMLElement): { width: number; height: number } => {
+      let cur: HTMLElement | null = el
+      while (cur) {
+        const w = Number.parseFloat(cur.style.width)
+        const h = Number.parseFloat(cur.style.height)
+        if (w > 0 && h > 0) return { width: w, height: h }
+        cur = cur.parentElement
+      }
+      return { width: 1200, height: 900 }
+    }
+    for (const [prop, axis] of [['clientWidth', 'width'], ['offsetWidth', 'width'], ['clientHeight', 'height'], ['offsetHeight', 'height']] as const) {
+      Object.defineProperty(HTMLElement.prototype, prop, {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.isConnected ? stageSizeOf(this)[axis] : 0
+        },
+      })
+    }
     if (typeof HTMLElement.prototype.scrollIntoView !== 'function') {
       HTMLElement.prototype.scrollIntoView = () => {}
     }
@@ -120,6 +172,19 @@ export function installLabJsdomShims(): void {
 
   if (typeof globalThis.PointerEvent !== 'function' && typeof MouseEvent === 'function') {
     globalThis.PointerEvent = MouseEvent as unknown as typeof PointerEvent
+  }
+
+  if (typeof window.DOMMatrixReadOnly !== 'function') {
+    class LabDOMMatrixReadOnly {
+      m11 = 1; m12 = 0; m13 = 0; m14 = 0
+      m21 = 0; m22 = 1; m23 = 0; m24 = 0
+      m31 = 0; m32 = 0; m33 = 1; m34 = 0
+      m41 = 0; m42 = 0; m43 = 0; m44 = 1
+      a = 1; b = 0; c = 0; d = 1; e = 0; f = 0
+      is2D = true; isIdentity = true
+    }
+    ;(window as unknown as { DOMMatrixReadOnly: unknown }).DOMMatrixReadOnly = LabDOMMatrixReadOnly
+    ;(globalThis as unknown as { DOMMatrixReadOnly: unknown }).DOMMatrixReadOnly = LabDOMMatrixReadOnly
   }
 
   // jsdom 没有 Web Animations API（Element.prototype.animate），framer-motion / 面板过渡会调它
@@ -188,7 +253,7 @@ class TileCrashCatcher extends React.Component<
  */
 export async function renderLabTileToText(screenId: string, state: LabState): Promise<string> {
   installLabJsdomShims()
-  vi.useFakeTimers({ now: FROZEN_LAB_NOW, toFake: ['Date'] })
+  vi.useFakeTimers({ now: FROZEN_LAB_NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
 
   const prevBridge = (window as unknown as { nomiDesktop?: unknown }).nomiDesktop
   localStorage.clear()
@@ -215,16 +280,39 @@ export async function renderLabTileToText(screenId: string, state: LabState): Pr
         </NomiColorSchemeProvider>,
       )
     })
-    // 用与 designLab.tsx 相同的就绪信号（labReadyHold + Suspense）配合事件循环落定，不数毫秒
-    for (let turn = 0; turn < 25; turn += 1) {
+    // 用与 designLab.tsx 相同的就绪信号（labReadyHold + Suspense）+ 推过防抖计时器（零墙钟等待）+ 连续两轮稳定
+    const shot = host.querySelector(`[data-design-lab-shot="${state.id}"]`) ?? host
+    await act(async () => {
+      await nextMacrotask()
+      vi.advanceTimersByTime(250)
+      await nextMacrotask()
+    })
+    let lastText = ''
+    let stableTurns = 0
+    for (let turn = 0; turn < 50; turn += 1) {
       await act(async () => {
         await nextMacrotask()
       })
-      if (turn >= 2 && designLabHoldCount() === 0 && pendingSuspenseBoundaryCount(host) === 0) break
+      const pendingResize = ((globalThis as Record<string, unknown>).__nomiLabPendingResize as (() => number) | undefined)?.() ?? 0
+      const ready = pendingResize === 0 && designLabHoldCount() === 0 && pendingSuspenseBoundaryCount(host) === 0
+      if (!ready) {
+        if (turn === 5 || turn === 15) {
+          await act(async () => { vi.advanceTimersByTime(600) })
+        }
+        stableTurns = 0
+        continue
+      }
+      const currentText = serializeTileDom(shot, document.body)
+      if (currentText.trim() && currentText === lastText) {
+        stableTurns += 1
+        if (stableTurns >= 2) break
+      } else {
+        lastText = currentText
+        stableTurns = 0
+      }
     }
 
     if (renderError) throw renderError
-    const shot = host.querySelector(`[data-design-lab-shot="${state.id}"]`) ?? host
     const bodyText = serializeTileDom(shot, document.body)
     if (!bodyText.trim()) {
       throw new Error(`样张格 ${screenId}/${state.id} 在 jsdom 里未渲染出可见内容`)

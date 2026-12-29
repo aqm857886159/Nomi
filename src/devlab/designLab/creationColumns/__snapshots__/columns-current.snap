@@ -1,204 +1,60 @@
 # creation-columns/columns-current
-<div class="workbench-shell w-full h-full min-h-0 bg-nomi-chrome text-workbench-ink font-nomi-sans [font-feature-settings:"cv02","cv03","cv04","tnum"]">
-  <div class="h-full overflow-hidden bg-nomi-chrome text-nomi-ink m_89ab340 mantine-AppShell-root">
-    <header class="m_3b16f56b mantine-AppShell-header right-scroll-bar-position bg-nomi-chrome">
-      <header aria-label="应用顶栏" class="app-drag relative grid w-full select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-nomi-chrome text-nomi-ink">
-        <div class="flex h-full min-w-0 items-center gap-1.5 [container-type:inline-size] max-w-[calc(50%-136px)]">
-          <span class="app-no-drag inline-flex shrink-0 items-center">
-            <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-          <button type="button" aria-label="项目菜单：雨夜来信" title="雨夜来信" class="app-no-drag inline-flex h-8 min-w-0 max-w-[260px] items-center gap-1 rounded-nomi-sm border-0 bg-transparent pl-2 pr-1.5 text-body-sm font-medium text-nomi-ink transition-colors hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
-            <span class="min-w-0 truncate [@container_(max-width:89px)]:hidden"> "雨夜来信"
-            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40">
-        <div class="absolute left-1/2 top-0 flex h-full -translate-x-1/2 items-center">
-          <span class="app-no-drag [&_nav]:h-8 [&_[data-mode]]:h-7">
-            <nav aria-label="工作区切换" class="nomi-stepper inline-flex h-7 items-center gap-0.5 p-0.5 rounded-full bg-nomi-ink-10">
-              <button type="button" aria-label="创作" data-state="active" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "创作"
-              <button type="button" aria-label="生成" data-state="idle" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "生成"
-              <button type="button" aria-label="预览" data-state="idle" class="nomi-stepper__step inline-flex h-6 items-center gap-1.5 px-3 border-0 rounded-full bg-transparent text-nomi-ink-60 font-inherit text-body-sm cursor-pointer transition-[background,color,box-shadow] ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink data-[state=active]:bg-nomi-paper data-[state=active]:font-medium data-[state=active]:text-nomi-ink data-[state=active]:shadow-nomi-sm"> "预览"
-        <div role="toolbar" board="topbar.right-actions-32" aria-label="全局操作" class="flex h-full shrink-0 items-center justify-end gap-1.5 justify-self-end pr-2">
-          <div class="app-no-drag inline-flex h-9 shrink-0 items-center gap-0.5 rounded-nomi border border-nomi-line bg-nomi-paper px-0.5 shadow-nomi-sm">
-            <button type="button" aria-label="任务" data-state="closed" class="gap-1.5 font-medium whitespace-nowrap cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-[18px] [&>svg]:stroke-[1.8] border-workbench-border-soft active:bg-workbench-pressed app-no-drag relative inline-flex h-8 w-8 items-center justify-center p-0 rounded-nomi-sm border-0 bg-transparent font-inherit text-body-sm transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink text-nomi-ink-60 hover:text-nomi-ink">
-              <icon name="list-check" class="tabler-icon tabler-icon-list-check">
-            <button type="button" aria-label="打开浏览器" data-state="closed" class="app-no-drag relative grid size-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8]">
-              <icon name="browser" class="tabler-icon tabler-icon-browser">
-          <button type="button" aria-label="收起面板（Ctrl+\） · Nomi 在这儿" aria-pressed="true" data-state="closed" class="app-no-drag relative grid shrink-0 place-items-center p-0 transition-[background,color] duration-nomi-fast ease-nomi-fast hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-[18px] [&>svg]:stroke-[1.8] size-9 rounded-nomi border border-nomi-line shadow-nomi-sm bg-nomi-ink-10 text-nomi-ink hover:bg-nomi-ink-10">
-            <icon name="layout-sidebar-right-collapse" class="tabler-icon tabler-icon-layout-sidebar-right-collapse">
-    <nav class="m_45252eee mantine-AppShell-navbar bg-nomi-chrome">
-      <nav aria-label="左栏" class="flex h-full flex-col items-center bg-nomi-chrome pb-2.5 pt-1.5">
-        <div role="group" aria-label="这个项目的" class="flex flex-col items-center gap-1">
-          <button type="button" aria-label="文稿" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="file-text" class="tabler-icon tabler-icon-file-text">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "文稿"
-          <button type="button" aria-label="目录" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="list-tree" class="tabler-icon tabler-icon-list-tree">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "目录"
-          <button type="button" aria-label="素材" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="folder" class="tabler-icon tabler-icon-folder">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "素材"
-          <button type="button" aria-label="流程" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="route" class="tabler-icon tabler-icon-route">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "流程"
-        <div role="group" aria-label="所有项目共用" class="flex flex-col items-center gap-1">
-          <button type="button" aria-label="技能" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="books" class="tabler-icon tabler-icon-books">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "技能"
-          <button type="button" aria-label="提示词" data-state="closed" class="flex size-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-panel border-0 p-0 cursor-pointer transition-[background,color] duration-nomi-fast ease-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink">
-            <icon name="bulb" class="tabler-icon tabler-icon-bulb">
-            <span class="max-w-[46px] truncate text-micro leading-[13px]"> "提示词"
-        <button type="button" aria-label="收起左栏" data-state="closed" class="grid size-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60 transition-colors hover:bg-nomi-ink-10 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
-          <icon name="layout-sidebar-left-collapse" class="tabler-icon tabler-icon-layout-sidebar-left-collapse">
-    <main class="m_8983817 mantine-AppShell-main relative flex min-h-0 min-w-0 overflow-hidden bg-nomi-chrome">
-      <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <main class="workbench-shell__body relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <div class="relative min-h-0 min-w-0 flex-1">
-            <div class="workbench-shell__workspace w-full h-full min-w-0 min-h-0">
-              <section aria-label="创作区" class="workbench-creation relative w-full h-full min-w-0 min-h-0 bg-nomi-chrome grid grid-rows-[minmax(0,1fr)]">
-                <div class="min-w-0 min-h-0 flex flex-col">
-                  <div class="min-h-0 flex-1">
-                    <section aria-label="创作文档编辑区" class="workbench-editor relative w-full h-full min-w-0 min-h-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-clip rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft shadow-none">
-                      <div aria-label="文本工具栏" class="workbench-editor-toolbar flex min-w-0 items-center gap-1 h-12 px-3 py-0 border-b border-nomi-line-soft bg-nomi-paper">
-                        <button type="button" aria-label="切换文稿：雨夜来信" title="雨夜来信" class="inline-flex h-7 min-w-0 max-w-[220px] shrink-0 items-center gap-1.5 rounded-nomi-sm px-2 bg-transparent text-body-sm font-medium text-nomi-ink hover:bg-nomi-ink-05">
-                          <icon name="file-text" class="tabler-icon tabler-icon-file-text shrink-0 text-nomi-ink-60">
-                          <span class="min-w-0 truncate"> "雨夜来信"
-                          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0 text-nomi-ink-40">
-                        <div class="flex min-w-0 flex-1 items-center">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="加粗" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="bold" class="tabler-icon tabler-icon-bold">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="斜体" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="italic" class="tabler-icon tabler-icon-italic">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="删除线" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="strikethrough" class="tabler-icon tabler-icon-strikethrough">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="高亮" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="highlight" class="tabler-icon tabler-icon-highlight">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="一级标题" aria-pressed="true" data-active="true" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="h-1" class="tabler-icon tabler-icon-h-1">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="二级标题" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="h-2" class="tabler-icon tabler-icon-h-2">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="三级标题" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="h-3" class="tabler-icon tabler-icon-h-3">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="引用" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="blockquote" class="tabler-icon tabler-icon-blockquote">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="项目符号" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="list" class="tabler-icon tabler-icon-list">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="编号列表" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="list-numbers" class="tabler-icon tabler-icon-list-numbers">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="待办列表" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="list-check" class="tabler-icon tabler-icon-list-check">
-                          <div class="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
-                            <span data-state="closed" class="inline-flex">
-                              <button type="button" aria-label="链接" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="link" class="tabler-icon tabler-icon-link">
-                          <div class="inline-flex shrink-0 items-center">
-                            <button type="button" aria-label="更多格式" data-state="closed" class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                              <icon name="dots" class="tabler-icon tabler-icon-dots">
-                        <span data-state="closed" class="inline-flex">
-                          <button type="button" aria-label="撤销" disabled class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                            <icon name="arrow-back-up" class="tabler-icon tabler-icon-arrow-back-up">
-                        <span data-state="closed" class="inline-flex">
-                          <button type="button" aria-label="重做" disabled class="inline-grid place-items-center rounded-nomi-sm border-0 bg-transparent cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast data-[active=true]:bg-workbench-pressed data-[active=true]:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-30 disabled:hover:bg-transparent workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2">
-                            <icon name="arrow-forward-up" class="tabler-icon tabler-icon-arrow-forward-up">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-workbench-control font-medium whitespace-nowrap relative cursor-pointer enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,border-color,color,box-shadow,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2 h-7 px-3 text-caption border border-workbench-border-soft bg-workbench-surface text-nomi-accent hover:bg-workbench-hover shrink-0"> "拆成镜头"
-                      <div class="workbench-editor__scroll relative min-w-0 min-h-0 overflow-auto cursor-text">
-                        <div role="textbox" class="tiptap ProseMirror workbench-editor__content [&_ul]:mb-3.5 [&_ul]:pl-6 [&_ul]:list-disc [&_ol]:mb-3.5 [&_ol]:pl-6 [&_ol]:list-decimal">
-                          <h1> "雨夜来信"
-                          "车站外，雨水沿着旧屋檐滴落。林望握着那封迟到了十年的信，站在最后一班列车前。"
-                          "她抬头看了一眼时钟。十一点五十九分。广播里传来模糊的站名，像某个人在很远的地方喊她。"
-                          "车门将要关闭时，一个熟悉的身影停在了灯下。"
-                <aside class="relative min-h-0 min-w-0 h-full">
-                  <div role="separator" aria-label="拖动调整助手宽度" title="拖动调整助手宽度" class="group absolute inset-y-0 left-0 z-10 flex cursor-col-resize touch-none items-center justify-center focus-visible:outline-none">
-                  <div class="h-full min-h-0 w-full min-w-0">
-                    <div class="flex size-full min-h-0 min-w-0 flex-col">
-                      <div aria-label="Nomi Agent 工作区" class="relative isolate flex h-full min-h-0 w-full min-w-0 flex-col text-nomi-ink">
-                        <section class="flex flex-col overflow-clip rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft shadow-none">
-                          <header board="agent.header.crisp-single-tier" class="flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold h-12 px-3 py-0 border-b border-nomi-line-soft bg-nomi-paper">
-                            <span class="inline-flex shrink-0 items-center gap-2 self-stretch">
-                              <span board="figure.peek" class="nomi-agent-figure pointer-events-none relative block shrink-0 [clip-path:inset(-60px_-90px_0)] self-end">
-                                <span class="absolute inset-0 block">
-                                  <span class="absolute bottom-0 left-0 block dark:brightness-[.88] transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
-                                    <span class="absolute inset-0 block [transform-origin:55%_36%] transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
-                                      <span class="absolute inset-0 block drop-shadow-[0_2px_5px_rgba(70,48,26,.2)] dark:drop-shadow-[0_2px_5px_rgba(0,0,0,.5)]">
-                                        <span class="relative block size-full">
-                                          <img class="block size-full max-w-none select-none">
-                                      <span class="absolute inset-0 block transition-transform ease-nomi-morph motion-reduce:transition-none duration-nomi-spatial">
-                                        <span class="relative block size-full">
-                                          <img class="block size-full max-w-none select-none">
-                                      <icon name="svg(270 76 674 1114)" class="absolute inset-0 block size-full">
-                              <span class="nomi-wordmark font-nomi-display font-normal tracking-[-0.02em] leading-none shrink-0 text-nomi-ink">
-                                "No"
-                                <span class="nomi-wordmark__accent text-nomi-accent"> "m"
-                                "i"
-                            <span class="flex shrink-0 items-center gap-0.5">
-                              <button type="button" aria-label="历史会话" title="历史会话" class="inline-grid place-items-center size-7 rounded-workbench-control border-0 bg-transparent text-workbench-muted cursor-pointer transition-[background,color] duration-nomi-micro ease-nomi-out hover:bg-workbench-hover hover:text-workbench-ink disabled:opacity-40 disabled:cursor-not-allowed [&>svg]:size-4 [&>svg]:stroke-2">
-                                <icon name="history" class="tabler-icon tabler-icon-history">
-                              <span role="group" aria-label="Agent 形态" class="inline-flex shrink-0 items-center gap-0.5">
-                                <button type="button" aria-label="浮窗：可拖动、可改大小" title="浮窗：可拖动、可改大小" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 transition-[background,color] duration-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink">
-                                  <icon name="picture-in-picture" class="tabler-icon tabler-icon-picture-in-picture">
-                                <button type="button" aria-label="收起（Ctrl+\）" title="收起（Ctrl+\）" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 transition-[background,color] duration-nomi-fast focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink">
-                                  <icon name="layout-sidebar-right-collapse" class="tabler-icon tabler-icon-layout-sidebar-right-collapse">
-                          <div class="relative flex min-h-0 flex-1 flex-col">
-                            <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
-                              <div class="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0">
-                                <div class="self-end max-w-[86%] rounded-nomi px-3 py-2 text-body-sm bg-nomi-ink-05 text-nomi-ink">
-                                  <p class="m-0 whitespace-pre-wrap"> "帮我整理这段故事的镜头节奏，先给建议。"
-                                <div class="group">
-                                  <article class="text-body-sm leading-relaxed text-nomi-ink">
-                                    <div class="min-w-0">
-                                      <div class="min-w-0 [overflow-wrap:anywhere]">
-                                        <div class="whitespace-normal [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&>*:last-child:not([data-sd-caret-hidden])]:after:inline [&>*:last-child:not([data-sd-caret-hidden])]:after:align-baseline [&>*:last-child:not([data-sd-caret-hidden])]:after:content-[var(--streamdown-caret)] space-y-2.5 [&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:rounded-nomi [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:p-0 [&_[data-streamdown=code-block]]:border [&_[data-streamdown=code-block]]:border-nomi-line-soft [&_[data-streamdown=code-block]]:bg-nomi-bg [&_[data-streamdown=code-block]]:text-nomi-ink-80 [&_[data-streamdown=code-block-header]]:hidden [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:top-1 [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:right-1 [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:[backdrop-filter:none] [&_[data-streamdown=code-block-copy-button]]:grid [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:place-items-center [&_[data-streamdown=code-block-copy-button]]:rounded-nomi-sm [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:text-nomi-ink-40 [&_[data-streamdown=code-block-copy-button]:hover]:bg-nomi-ink-10 [&_[data-streamdown=code-block-copy-button]:hover]:text-nomi-ink [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:p-0 [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:py-2.5 [&_pre]:pl-3 [&_pre]:pr-8 [&_pre]:font-nomi-mono [&_pre]:text-caption [&_pre]:leading-relaxed [&_pre_code]:font-nomi-mono [&_[data-nomi-code=prose]_pre]:font-nomi-sans [&_[data-nomi-code=prose]_pre]:text-body-sm [&_[data-nomi-code=prose]_code]:font-nomi-sans">
-                                          <p class="text-body leading-relaxed text-nomi-ink my-1"> "可以先用远景交代雨夜的车站，再切到人物手里的信。保留最后一段停顿，让重逢有一点悬念。"
-                                    <div class="mt-1 flex items-center gap-0.5 text-nomi-ink-40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                                      <button type="button" aria-label="复制回复" class="grid size-[22px] place-items-center rounded-nomi-sm hover:bg-nomi-ink-05">
-                                        <icon name="copy" class="tabler-icon tabler-icon-copy">
-                          <div class="flex shrink-0 flex-col px-2 pb-2.5 gap-1 pt-1.5">
-                            <div class="flex shrink-0 flex-col">
-                              <div board="slash.agent.enter-guard" class="group/ask relative flex shrink-0 flex-col overflow-visible rounded-nomi border border-nomi-line bg-nomi-paper">
-                                <div class="contents">
-                                  <div placeholder="继续告诉 Nomi 要改什么…" class="text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror_p]:m-0 [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty]:before:text-nomi-ink-40 [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:max-w-full [&_.is-editor-empty]:after:content-[attr(data-placeholder)] [&_.is-editor-empty]:after:block [&_.is-editor-empty]:after:invisible [&_.is-editor-empty]:after:pointer-events-none [&_.is-editor-empty]:after:select-none [&_.is-editor-empty]:after:[margin-top:-1lh] [&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]">
-                                    <div role="textbox" aria-label="给 Nomi 的消息" class="tiptap ProseMirror generation-canvas-v2-node__prompt-input outline-0">
-                                      <p placeholder="继续告诉 Nomi 要改什么…" class="is-empty is-editor-empty">
-                                <div class="h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]">
-                                  <div board="agent.composer.single-tier" class="flex min-w-0 items-center gap-1.5 h-full [@container_(max-width:379px)]:gap-0.5">
-                                    <span class="inline-flex shrink-0 items-center gap-1">
-                                      <button type="button" aria-label="加参考" title="加参考" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05 disabled:cursor-not-allowed disabled:opacity-50">
-                                        <icon name="pointer" class="tabler-icon tabler-icon-pointer">
-                                    <button type="button" aria-label="添加文件" class="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05">
-                                      <icon name="plus" class="tabler-icon tabler-icon-plus">
-                                    <button type="button" board="agent.composer.model-level" aria-label="选择模型" title="选择模型" class="flex items-center h-7 min-w-14 shrink gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
-                                      <span class="min-w-0 truncate"> "选择模型"
-                                      <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down shrink-0">
-                                    <span data-state="closed" class="inline-flex shrink-0">
-                                      <button type="button" aria-label="技能" class="flex min-w-0 items-center h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
-                                        <icon name="package" class="tabler-icon tabler-icon-package">
-                                        <span class="[@container_(max-width:285px)]:hidden"> "技能"
-                                    <span data-state="closed" class="inline-flex shrink-0">
-                                      <button type="button" board="permission.trigger" aria-label="请求批准" class="flex items-center h-7 min-w-7 shrink-0 justify-center gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05">
-                                        <icon name="hand-stop" class="tabler-icon tabler-icon-hand-stop shrink-0">
-                                    <button type="button" aria-label="发送" disabled class="grid shrink-0 place-items-center rounded-pill size-7 bg-nomi-ink-10 text-nomi-ink-40">
-                                      <icon name="arrow-up" class="tabler-icon tabler-icon-arrow-up">
-            <div board="agent.dock-default" class="pointer-events-none absolute inset-0 z-[60]">
-<portals>
-  <button type="button" aria-label="项目菜单：雨夜来信" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="切换文稿：雨夜来信" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="更多格式" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
+图标：nomi-logo
+按钮 「雨夜来信」 语义名：项目菜单：雨夜来信 图标：chevron-down
+按钮 「创作」
+按钮 「生成」
+按钮 「预览」
+分组「全局操作」
+  按钮 「任务」 图标：list-check
+  按钮 「打开浏览器」 图标：browser
+  按钮 「收起面板（Ctrl+\） · Nomi 在这儿」 图标：layout-sidebar-right-collapse 选中
+分组「这个项目的」
+  按钮 「文稿」 图标：file-text
+  按钮 「目录」 图标：list-tree
+  按钮 「素材」 图标：folder
+  按钮 「流程」 图标：route
+分组「所有项目共用」
+  按钮 「技能」 图标：books
+  按钮 「提示词」 图标：bulb
+按钮 「收起左栏」 图标：layout-sidebar-left-collapse
+分组「创作区」
+  分组「创作文档编辑区」
+    按钮 「雨夜来信」 语义名：切换文稿：雨夜来信 图标：file-text,chevron-down
+    按钮 「加粗」 图标：bold
+    按钮 「斜体」 图标：italic
+    按钮 「删除线」 图标：strikethrough
+    按钮 「高亮」 图标：highlight
+    按钮 「一级标题」 图标：h-1 选中
+    按钮 「二级标题」 图标：h-2
+    按钮 「三级标题」 图标：h-3
+    按钮 「引用」 图标：blockquote
+    按钮 「项目符号」 图标：list
+    按钮 「编号列表」 图标：list-numbers
+    按钮 「待办列表」 图标：list-check
+    按钮 「链接」 图标：link
+    按钮 「更多格式」 图标：dots
+    按钮 「撤销」 图标：arrow-back-up 不能点
+    按钮 「重做」 图标：arrow-forward-up 不能点
+    按钮 「拆成镜头」
+    输入框 值：雨夜来信 车站外，雨水沿着旧屋檐滴落。林望握着那封迟到了十年的信，站在最后一班列车前。 她抬头看了一眼时钟。十一点五十九分。广播里传来模糊的站名，像某个人在很远的地方喊她。 车门将要关闭时，一个熟悉的身影停在了灯下。
+  图片（有）
+  图片（有）
+  图标：svg(270 76 674 1114)
+  字：No m i
+  按钮 「历史会话」 图标：history
+  分组「Agent 形态」
+    按钮 「浮窗：可拖动、可改大小」 图标：picture-in-picture
+    按钮 「收起（Ctrl+\）」 图标：layout-sidebar-right-collapse
+  字：帮我整理这段故事的镜头节奏，先给建议。
+  字：可以先用远景交代雨夜的车站，再切到人物手里的信。保留最后一段停顿，让重逢有一点悬念。
+  按钮 「复制回复」 图标：copy
+  输入框 「给 Nomi 的消息」 占位：继续告诉 Nomi 要改什么…
+  按钮 「加参考」 图标：pointer
+  按钮 「添加文件」 图标：plus
+  按钮 「选择模型」 图标：chevron-down
+  按钮 「技能」 图标：package
+  按钮 「请求批准」 图标：hand-stop
+  按钮 「发送」 图标：arrow-up 不能点
+按钮 「项目菜单：雨夜来信」
+按钮 「切换文稿：雨夜来信」
+按钮 「更多格式」

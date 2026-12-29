@@ -1,82 +1,16 @@
 # settings/privacy-05-scope-reask-en-dark
-<div class="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-6">
-  <section class="divide-y divide-nomi-line-soft">
-    <div class="px-3 py-2 text-caption text-nomi-ink-60"> "Usage data is used only to improve Nomi."
-    <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_auto]">
-      <div class="flex min-w-0 items-center gap-2 text-left">
-        <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-          <div class="text-body-sm font-medium leading-5 text-nomi-ink">
-            <span class="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              "Basic usage data"
-              <span class="text-caption font-normal text-nomi-ink-60"> "On; only the ranges and fixed categories listed here"
-          <div class="text-caption font-normal leading-4 text-nomi-ink-60"> "Whether features worked, failure categories, durations, app version. Contains no content."
-      <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-        <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
-          <label class="m_5f6e695e mantine-Switch-body">
-            <input role="switch" type="checkbox" aria-label="Basic usage data" value="on" class="m_926b4011 mantine-Switch-input">
-    <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_auto]">
-      <div class="flex min-w-0 items-center gap-2 text-left">
-        <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-          <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "Agent conversations"
-          <div class="text-caption font-normal leading-4 text-nomi-ink-60"> "Your messages to the Agent, model replies, and tool arguments. Keys, emails, phone numbers, and paths with your user name are removed on this computer first; images, video, and files are never sent; deleted after 30 days."
-      <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-        <div class="text-body-sm m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root">
-          <label class="m_5f6e695e mantine-Switch-body">
-            <input role="switch" type="checkbox" aria-label="Agent conversations" value="on" class="m_926b4011 mantine-Switch-input">
-    <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-3 py-3 text-caption leading-relaxed">
-      <span class="whitespace-nowrap font-medium text-nomi-ink-60"> "Never collects"
-      <span class="text-nomi-ink-80"> "Keys, your files, images or video, paths with your user name, email, phone numbers."
-      <span class="whitespace-nowrap font-medium text-nomi-ink-60"> "Why keep it on"
-      <div class="flex flex-col gap-0.5 text-nomi-ink-80">
-        "Errors you hit go into our daily issue list"
-        "When the Agent passes wrong arguments or retries, we can see which step failed"
-        "The next update fixes the issues affecting the most creators first"
-      <span class="whitespace-nowrap font-medium text-nomi-ink-60"> "Never"
-      <span class="text-nomi-ink-80"> "Never sold, shared with third parties, used for ads, used to train any AI model, or used for profiling."
-      <span class="whitespace-nowrap font-medium text-nomi-ink-60"> "When turned off"
-      <span class="text-nomi-ink-80"> "No requests are sent and nothing is queued locally; no feature is affected and you won’t be asked again."
-    <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_auto]">
-      <div class="flex min-w-0 items-center gap-2 text-left">
-        <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-          <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "The scope was updated: you can now separately enable Agent conversations, and main task settlements and turn trajectories are included. Nothing in the new scope is sent until disclosed; existing statistics carry on as before."
-      <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-        <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-          <span class="m_80f1301b mantine-Button-inner">
-            <span class="m_811560b9 mantine-Button-label"> "Got it"
-        <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-    <div class="space-y-2 px-3 py-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <details class="min-w-0 flex-1 text-caption text-nomi-ink-60">
-          <summary class="cursor-pointer text-body-sm font-medium text-nomi-ink"> "Basic data full list"
-          <p class="mt-1.5 leading-4 text-nomi-ink-60"> "Usage data only sends ranges and fixed categories, never your files or keys: for each launch, the version number, operating system, language, days-since-install range, and whether the previous session quit normally or crashed or was force-closed while frozen; which model setup step completed, whether the model is built in or one you connected, and on verification failure the verification failure reason category; for each generation, which capability and which mode (text, image, first/last frame, reference), whether the model is built in or one you connected, whether it succeeded, a duration range for each stage, and on failure the failure category, which stage it stopped at, how the upstream service answered (such as auth, rate limit, server error, timeout) and, if nothing was sent, which local rule stopped it; which capability and source category when adopted into the timeline; for each export, the format, whether it succeeded, a duration range, and on failure the failure reason category; whether update checks, downloads and installs succeeded, with a failure reason category; main task settlement (task identifier, settlement result, duration range, failure category and classification code); Agent turn completion outcome, duration range, tool call count range, retry count, whether repeated failures got it blocked, failure reason category, whether the model is built in or one you connected, when an Agent tool call fails, which tool, the failure category and reason category, the built-in field name for shot errors (without values or custom names), and which retry it was, plus per-turn structure summary (model identifier, per-step tool and argument keys, rejected fields and problem classification, turn outcome, error kind, built-in skill used in the turn, token range, attachment type and size ranges, whether truncated, and optionally enabled locally scrubbed conversation text); plus bucketed smoothness figures (how long a click takes to respond, dropped frames, how long the background main process froze) and rough scene and device tiers (canvas size range, whether a generation is running, the current page, CPU core and memory ranges). Keys, your files, images or video, paths with your user name, email, phone numbers, original error text, GPU model names, and user identifiers are never sent (and when Agent conversations is off, no prompts, file names, or file paths are sent), and data is never sold, passed through a third party, used for ads, used to train any AI model, or used for profiling — it goes only to Nomi’s own endpoint. Basic usage is on by default in Mainland China and the US, and off until you choose in regions requiring prior consent; you can turn it off and delete local records anytime."
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-            <span class="m_80f1301b mantine-Button-inner">
-              <span class="m_a74036a mantine-Button-section">
-                <icon name="eye" class="tabler-icon tabler-icon-eye">
-              <span class="m_811560b9 mantine-Button-label"> "View pending / sent summary"
-          <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-          <button type="button" disabled class="<id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-            <span class="m_80f1301b mantine-Button-inner">
-              <span class="m_a74036a mantine-Button-section">
-                <icon name="trash" class="tabler-icon tabler-icon-trash">
-              <span class="m_811560b9 mantine-Button-label"> "Delete all"
-          <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-      <div class="text-micro text-nomi-ink-40"> "0 pending · 0 sent"
-  <section>
-    <div class="min-w-0 items-center gap-x-3 gap-y-2 px-3 py-3 text-left grid grid-cols-[minmax(0,1fr)_auto]">
-      <div class="flex min-w-0 items-center gap-2 text-left">
-        <div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-          <div class="text-body-sm font-medium leading-5 text-nomi-ink"> "Export a diagnostics bundle"
-          <div class="text-caption font-normal leading-4 text-nomi-ink-60"> "Packs local logs, your model catalog (keys removed), the current project’s Agent record and production receipts into a zip saved wherever you choose. Nothing is uploaded automatically."
-      <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end justify-self-end gap-2 text-right text-caption [overflow-wrap:anywhere] [&>*]:max-w-full">
-        <button type="button" class="<id> <id> inline-flex items-center justify-center gap-1.5 rounded-nomi-sm font-medium h-7 px-3 text-caption enabled:active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:enabled:active:scale-100 transition-[background,color,border-color,transform] duration-nomi-micro ease-nomi-out disabled:opacity-50 disabled:cursor-not-allowed m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root">
-          <span class="m_80f1301b mantine-Button-inner">
-            <span class="m_a74036a mantine-Button-section">
-              <icon name="file-zip" class="tabler-icon tabler-icon-file-zip">
-            <span class="m_811560b9 mantine-Button-label"> "Export bundle"
-        <span role="status" class="m_515a97f8 mantine-VisuallyHidden-root">
-    <div class="space-y-2 px-3 pb-3">
-      <details class="text-caption text-nomi-ink-60">
-        <summary class="cursor-pointer text-body-sm font-medium text-nomi-ink"> "Bundle contents & privacy notes"
-        <p class="mt-1.5 leading-4 text-nomi-ink-60"> "The Agent record inside keeps structural metadata only (prompts, scripts, arguments, keys, and file paths are stripped). Feel free to open the zip before sending it to us."
+字：Usage data is used only to improve Nomi.
+字：Basic usage data On; only the ranges and fixed categories listed here Whether features worked, failure categories, durations, app version. Contains no content.
+开关 「Basic usage data」 选中
+字：Agent conversations Your messages to the Agent, model replies, and tool arguments. Keys, emails, phone numbers, and paths with your user name are removed on this computer first; images, video, and files are never sent; deleted after 30 days.
+开关 「Agent conversations」
+字：Never collects Keys, your files, images or video, paths with your user name, email, phone numbers. Why keep it on Errors you hit go into our daily issue list When the Agent passes wrong arguments or retries, we can see which step failed The next update fixes the issues affecting the most creators first Never Never sold, shared with third parties, used for ads, used to train any AI model, or used for profiling. When turned off No requests are sent and nothing is queued locally; no feature is affected and you won’t be asked again.
+字：The scope was updated: you can now separately enable Agent conversations, and main task settlements and turn trajectories are included. Nothing in the new scope is sent until disclosed; existing statistics carry on as before.
+按钮 「Got it」
+字：Basic data full list Usage data only sends ranges and fixed categories, never your files or keys: for each launch, the version number, operating system, language, days-since-install range, and whether the previous session quit normally or crashed or was force-closed while frozen; which model setup step completed, whether the model is built in or one you connected, and on verification failure the verification failure reason category; for each generation, which capability and which mode (text, image, first/last frame, reference), whether the model is built in or one you connected, whether it succeeded, a duration range for each stage, and on failure the failure category, which stage it stopped at, how the upstream service answered (such as auth, rate limit, server error, timeout) and, if nothing was sent, which local rule stopped it; which capability and source category when adopted into the timeline; for each export, the format, whether it succeeded, a duration range, and on failure the failure reason category; whether update checks, downloads and installs succeeded, with a failure reason category; main task settlement (task identifier, settlement result, duration range, failure category and classification code); Agent turn completion outcome, duration range, tool call count range, retry count, whether repeated failures got it blocked, failure reason category, whether the model is built in or one you connected, when an Agent tool call fails, which tool, the failure category and reason category, the built-in field name for shot errors (without values or custom names), and which retry it was, plus per-turn structure summary (model identifier, per-step tool and argument keys, rejected fields and problem classification, turn outcome, error kind, built-in skill used in the turn, token range, attachment type and size ranges, whether truncated, and optionally enabled locally scrubbed conversation text); plus bucketed smoothness figures (how long a click takes to respond, dropped frames, how long the background main process froze) and rough scene and device tiers (canvas size range, whether a generation is running, the current page, CPU core and memory ranges). Keys, your files, images or video, paths with your user name, email, phone numbers, original error text, GPU model names, and user identifiers are never sent (and when Agent conversations is off, no prompts, file names, or file paths are sent), and data is never sold, passed through a third party, used for ads, used to train any AI model, or used for profiling — it goes only to Nomi’s own endpoint. Basic usage is on by default in Mainland China and the US, and off until you choose in regions requiring prior consent; you can turn it off and delete local records anytime.
+按钮 「View pending / sent summary」 图标：eye
+按钮 「Delete all」 图标：trash 不能点
+字：0 pending · 0 sent
+字：Export a diagnostics bundle Packs local logs, your model catalog (keys removed), the current project’s Agent record and production receipts into a zip saved wherever you choose. Nothing is uploaded automatically.
+按钮 「Export bundle」 图标：file-zip
+字：Bundle contents & privacy notes The Agent record inside keeps structural metadata only (prompts, scripts, arguments, keys, and file paths are stripped). Feel free to open the zip before sending it to us.

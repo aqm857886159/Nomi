@@ -1,69 +1,23 @@
 # node-quick-actions/qa-21-top-edge-more-effects-en
-<div class="relative overflow-hidden rounded-nomi border border-nomi-line">
-  <div class="generation-canvas-v2__stage group/canvas">
-    <div class="group/node absolute">
-      <div role="toolbar" board="u2.image-toolbar.shell" aria-label="Image actions" class="nodrag generation-canvas-react-flow__no-pan absolute left-1/2 z-[12] bottom-[calc(100%+40px)] group-has-[[data-node-inline-status]_[data-generation-status]]/node:bottom-[calc(100%+72px)] inline-flex w-max flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1 border border-nomi-line rounded-nomi bg-nomi-paper shadow-nomi-md group-data-[dragging=true]/canvas:invisible">
-        <button type="button" aria-label="Ask Nomi" title="Ask Nomi" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-          <icon name="svg(0 0 28 28)" class="nomi-logo-mark block shrink-0">
-          "Ask Nomi"
-        <button type="button" aria-label="Video" disabled class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-          <icon name="video" class="tabler-icon tabler-icon-video">
-          "Video"
-        <button type="button" aria-label="Remove background" title="Remove the background, add the result to the stack, and set it as primary" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1.5 px-2.5">
-          <icon name="scissors" class="tabler-icon tabler-icon-scissors">
-          "Remove background"
-        <button type="button" board="u2.image-toolbar.menus" aria-label="Edit" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-          <icon name="adjustments-horizontal" class="tabler-icon tabler-icon-adjustments-horizontal">
-          "Edit"
-          <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-        <span class="inline-flex">
-          <button type="button" aria-label="Angles & Grid" aria-expanded="true" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5 bg-nomi-ink-05 text-nomi-ink">
-            <icon name="camera" class="tabler-icon tabler-icon-camera">
-            "Angles & Grid"
-            <icon name="chevron-down" class="tabler-icon tabler-icon-chevron-down">
-        <button type="button" aria-label="More" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink gap-1 px-2.5">
-          <icon name="dots" class="tabler-icon tabler-icon-dots">
-          "More"
-        <button type="button" aria-label="Click to preview, use Add to append, or drag onto a track" title="Click to preview, use Add to append, or drag onto a track" class="inline-flex items-center justify-center h-7 min-h-7 rounded-nomi-sm border-0 cursor-pointer text-body-sm leading-none whitespace-nowrap transition-colors duration-nomi-fast ease-nomi-fast disabled:opacity-45 disabled:cursor-wait bg-transparent text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink w-7">
-          <icon name="timeline" class="tabler-icon tabler-icon-timeline">
-      <div class="generation-canvas-v2-node__preview relative h-full w-full overflow-hidden rounded-nomi shadow-nomi-md ring-1 ring-inset ring-nomi-accent bg-nomi-ink-05">
-        <img class="h-full w-full object-cover">
-      <span class="absolute left-[10px] top-[10px] z-[3] rounded-nomi-sm bg-nomi-paper/[0.82] px-2 py-[3px] text-micro font-medium text-nomi-ink-80 backdrop-blur-[8px]"> "雨夜街口 · 定场"
-<portals>
-  <button type="button" aria-label="Edit image" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="Angles & Grid" aria-expanded="true" data-state="open" class="fixed size-0 border-0 bg-transparent p-0">
-  <button type="button" aria-label="More image actions" data-state="closed" class="fixed size-0 border-0 bg-transparent p-0">
-  <div role="menu" testid="toolbar-action-menu-more-effects" aria-label="Angles & Grid" data-state="open" class="grid gap-0.5 max-h-[var(--<id>,100vh)] overflow-y-auto p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop">
-    <div role="group" class="grid gap-0.5">
-      <div class="px-2 py-1 text-micro text-workbench-muted select-none"> "Angles & Variations"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="camera" class="tabler-icon tabler-icon-camera">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Multi-angle grid"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="player-track-next" class="tabler-icon tabler-icon-player-track-next">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Next moment"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="player-track-prev" class="tabler-icon tabler-icon-player-track-prev">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Previous moment"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="user" class="tabler-icon tabler-icon-user">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Turnaround"
-      <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-        <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-          <icon name="layout-board" class="tabler-icon tabler-icon-layout-board">
-          <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-            <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Four-beat story"
-    <div role="separator" class="h-px my-1 mx-2 bg-nomi-line">
-    <div role="menuitem" class="group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer data-[highlighted]:bg-nomi-ink-05 data-[disabled]:text-nomi-ink-40 data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8] [&_svg]:text-nomi-ink-60 data-[disabled]:[&_svg]:text-nomi-ink-30">
-      <span class="inline-flex min-w-0 flex-1 items-center gap-1.5">
-        <icon name="layout-grid" class="tabler-icon tabler-icon-layout-grid">
-        <span class="inline-flex min-w-0 flex-1 flex-col items-start">
-          <span class="max-w-full truncate group-data-[state=checked]/menu-item:font-semibold group-data-[state=checked]/menu-item:text-nomi-ink"> "Split into grid"
+分组「Image actions」
+  按钮 「Ask Nomi」 图标：nomi-logo
+  按钮 「Video」 图标：video 不能点
+  按钮 「Remove background」 提示：Remove the background, add the result to the stack, and set it as primary 图标：scissors
+  按钮 「Edit」 图标：adjustments-horizontal,chevron-down
+  按钮 「Angles & Grid」 图标：camera,chevron-down 展开
+  按钮 「More」 图标：dots
+  按钮 「Add to timeline」 图标：timeline
+图片（有）
+字：雨夜街口 · 定场
+按钮 「Edit image」
+按钮 「Angles & Grid」 展开
+按钮 「More image actions」
+菜单「Angles & Grid」
+  分组
+    字：Angles & Variations
+    菜单项 「Multi-angle grid」 图标：camera
+    菜单项 「Next moment」 图标：player-track-next
+    菜单项 「Previous moment」 图标：player-track-prev
+    菜单项 「Turnaround」 图标：user
+    菜单项 「Four-beat story」 图标：layout-board
+  菜单项 「Split into grid」 图标：layout-grid
