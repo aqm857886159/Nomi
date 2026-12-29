@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
+import { configQuarantineNotice, configReadFailure, readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
 import { getSettingsRoot } from "./settingsRoot";
 import {
   DEFAULT_AGENT_APPROVAL_POLICY_SETTINGS,
@@ -40,11 +40,11 @@ export function readAgentApprovalPolicy(): ProjectAgentApprovalPolicy {
  */
 export function writeAgentApprovalPolicy(value: unknown): ProjectAgentApprovalPolicy {
   const next = normalizeAgentApprovalPolicySettings(value);
-  // 档位未变时不触发 .bak.json 轮转与 fsyncSync 同步写盘；
-  // 先经唯一读口读当前生效值（缺文件 = 默认档，坏文件自动隔离并在写口拒写）。
-  if (readAgentApprovalPolicy().mode === next.policy.mode) {
-    return next.policy;
-  }
-  writeConfigFileAtomic(agentApprovalPolicySettingsPath(), next);
+  const current = readAgentApprovalPolicy();
+  const file = agentApprovalPolicySettingsPath();
+  // 读失败时的 request 只用于保守执行，不能作为「已撤回」的回执。
+  if (configReadFailure(file) || configQuarantineNotice(file)) throw new Error("CONFIG_UNREADABLE_READ_ONLY");
+  if (current.mode === next.policy.mode) return next.policy;
+  writeConfigFileAtomic(file, next);
   return next.policy;
 }

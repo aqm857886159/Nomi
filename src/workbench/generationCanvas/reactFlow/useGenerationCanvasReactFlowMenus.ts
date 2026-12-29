@@ -328,7 +328,7 @@ export function useGenerationCanvasReactFlowMenus({
   }, [cancelConnection, getCanvasPointFromClientPoint, handleConnectToGroup, hostRef, nodeById, readOnly, visibleGroups])
 
   // 点一下「+」（不拖）：出这一侧的菜单，锚在圈下（bug ①：以前只有拖线这一条入口，点了什么都不发生）。
-  // 不先起一条待连的线：起了线，卡就退回小圆点（起线中的起点不出圈），菜单旁的「+」会消失。选一项时由
+  // 不先起一条待连的线：起了线，卡就会退到 hidden（起线中不出圈），菜单旁的「+」会消失。选一项时由
   // createConnectedNode 自己起线、连上；新卡落在卡旁边（没有松手点）。
   const openHandleMenu = React.useCallback(({ nodeId, side, clientX, clientY }: { nodeId: string; side: ConnectionSide; clientX: number; clientY: number }) => {
     if (readOnly) return

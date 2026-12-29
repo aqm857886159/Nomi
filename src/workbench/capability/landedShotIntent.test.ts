@@ -30,6 +30,7 @@ vi.mock('../generationCanvas/agent/availableModels', async (importOriginal) => {
       { value: 'kling-v3', label: 'Kling 3.0', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'kling-3.0' } },
       { value: 'magi-2', label: 'MAGI-2', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'magi-2' } },
       { value: 'doubao-seedance-2.0', label: 'Seedance 2.0', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'seedance-2-apimart' } },
+      { value: 'doubao-seedance-2.5', label: 'Seedance 2.5', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'seedance-2.5-apimart' } },
       { value: 'agnes-video-2.5', label: 'Agnes Video 2.5', vendor: 'agnes', kind: 'video', meta: { archetypeId: 'agnes-video-2.5' } },
     ])),
   }
@@ -857,6 +858,40 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
     const meta = metaOf(landedNode())
     expect(meta.duration).toBe(7)
     expect(meta.generate_audio).toBe(false)
+  })
+
+  describe('宿主替新装的人挑的那一镜（modelAuto）', () => {
+    const cheap: Partial<LandedShotCandidate> = { vendor: 'apimart', modelKey: 'doubao-seedance-2.0', variantId: 'mini', modelAuto: true, parameters: { duration: 5, resolution: '480p' } }
+
+    it.each([[12, cheap], [20, { modelKey: 'doubao-seedance-2.5', variantId: undefined }]] as const)('他在确认卡上换成 720p，Agent 又把 5 秒改成 %d 秒：720p 留着', async (duration, model) => {
+      await land([shot(1, cheap)])
+      userSets('resolution', '720p')
+      const next = { ...cheap, ...model, parameters: { duration, resolution: '480p' } }
+      await land([shot(2, next)])
+      expect(metaOf(landedNode())).toMatchObject({ modelKey: next.modelKey, duration, resolution: '720p', modelAuto: true })
+    })
+
+    it('他在节点上自己挑过型号：宿主按时长重挑的不盖他的', async () => {
+      await land([shot(1, cheap)])
+      const mine = metaOf(landedNode())
+      useGenerationCanvasStore.getState().updateNode(landedNode().id, { meta: { ...mine, modelKey: 'kling-v3', modelAlias: 'kling-v3', modelAuto: false } })
+      await land([shot(2, { ...cheap, modelKey: 'magi-2', variantId: undefined, parameters: { duration: 5, resolution: '480p' } })])
+      expect(metaOf(landedNode())).toMatchObject({ modelKey: 'kling-v3', modelAuto: false })
+    })
+
+    it('这一次点名了型号：标记去掉', async () => {
+      await land([shot(1, cheap)])
+      await land([shot(2, { ...cheap, modelKey: 'kling-v3', variantId: undefined, modelAuto: undefined })])
+      expect(metaOf(landedNode()).modelKey).toBe('kling-v3')
+      expect(metaOf(landedNode())).not.toHaveProperty('modelAuto')
+    })
+
+    it('没有标记的草稿（老用户、点过名的）：落下去、改稿都不多出这一样', async () => {
+      await land([shot(1)])
+      expect(metaOf(landedNode())).not.toHaveProperty('modelAuto')
+      await land([shot(2, {}, { prompt: '逆光下的侧脸' })])
+      expect(metaOf(landedNode())).not.toHaveProperty('modelAuto')
+    })
   })
 
   it('8. 用户在画布显式选择 auto 或 16:9 后，Agent 换竖屏首帧仍保留显式比例与标记', async () => {

@@ -53,6 +53,7 @@ function intentStampOf(intent: LandedShotIntent): IntentStamp {
   if (candidate?.modelKey) fields.model = fingerprint([candidate.vendor ?? '', candidate.modelKey])
   if (candidate?.modeId) fields.modeId = fingerprint(candidate.modeId)
   if (candidate?.variantId) fields.variantId = fingerprint(candidate.variantId)
+  if (candidate?.modelAuto) fields.modelAuto = fingerprint(true)
   for (const [key, value] of Object.entries(candidate?.parameters ?? {})) {
     fields[`param:${key}`] = fingerprint(candidate?.derivedVideoAspectKey === key ? { derived: value } : value)
   }
@@ -261,7 +262,9 @@ function revisionModel(
   const differentModel = next.fields.model && live.model !== next.fields.model
   const preservedMode = !switching && ((!automaticMode && live.modeId !== next.fields.modeId)
     || (model.variantId && live.variantId !== next.fields.variantId))
-  const keepModel = (!changed.has('model') && differentModel) || (switching && !(revised && ownChoice) && (
+  // 两头都是没人点名、宿主替他挑的：时长跨过 15 秒宿主会换一个。他在节点上挑过，这次换就不算数。
+  const hisPick = previous?.fields.modelAuto && next.fields.modelAuto && currentMeta.modelAuto !== true
+  const keepModel = hisPick || (!changed.has('model') && differentModel) || (switching && !(revised && ownChoice) && (
     (basis !== node && modelStamp !== nodeModelSelection(basis.meta).modelStamp)
     || (checked !== undefined && (selection === undefined ? !ownChoice : selection !== modelStamp))
   ))
@@ -282,8 +285,9 @@ function revisionModel(
 type RevisionModel = ReturnType<typeof revisionModel>
 
 function reviseControls(revision: RevisionModel) {
-  const { currentMeta, changed, full, input, oldModes } = revision
+  const { currentMeta, next, changed, full, input, oldModes } = revision
   const meta: Record<string, unknown> = { ...currentMeta }
+  if (changed.has('modelAuto') && !next.fields.modelAuto) delete meta.modelAuto
   if (full && changed.has('model')) {
     const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
     // 切方式会保留隐藏参数，换模型时按旧档案各方式的控件选项认比例（size 也可能是清晰度）。

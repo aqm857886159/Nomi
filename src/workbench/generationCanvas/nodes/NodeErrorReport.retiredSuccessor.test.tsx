@@ -15,7 +15,7 @@ import { NodeErrorReport } from './NodeErrorReport'
 
 const HEALTH = { ok: true, counts: { vendors: 1, enabledVendors: 1, models: 2, enabledModels: 2, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 }, byKind: [], issues: [] }
 const option = (modelKey: string, label: string): ModelOption => ({ value: modelKey, label, vendor: 'apimart', modelKey, kind: 'image' } as ModelOption)
-const NANO_BANANA_2 = option('gemini-3.1-flash-image-preview', 'Nano Banana 2')
+const NANO_BANANA_21_EXT = option('gemini-nano-banana-2.1-ext', 'Nano Banana 2.1 Ext')
 const GPT_IMAGE = option('gpt-image-2', 'GPT Image 2')
 const SEED_AUDIO = { ...option('seed-audio-1.5', 'Seed Audio 1.5'), kind: 'audio', meta: { archetypeId: 'seed-audio-1.5' } } as ModelOption
 
@@ -67,13 +67,13 @@ describe('「已下线」失败卡：换成后继', () => {
     return { primary, onRetry }
   }
 
-  it('正例：Nano Banana 第一代、后继 Nano Banana 2 在清单里 → 主按钮「换成 Nano Banana 2」，点了只换模型、不起生成', async () => {
-    const { primary, onRetry } = await render('gemini-2.5-flash-image-preview', [GPT_IMAGE, NANO_BANANA_2])
-    const label = i18n.t('generationCommon.observability.action.switchSameCapability.main', { model: 'Nano Banana 2' })
+  it('正例：Nano Banana 第一代、后继 Nano Banana 2.1 Ext 在清单里 → 主按钮「换成 Nano Banana 2.1 Ext」，点了只换模型、不起生成', async () => {
+    const { primary, onRetry } = await render('gemini-2.5-flash-image-preview', [GPT_IMAGE, NANO_BANANA_21_EXT])
+    const label = i18n.t('generationCommon.observability.action.switchSameCapability.main', { model: 'Nano Banana 2.1 Ext' })
     expect(primary?.textContent).toBe(label)
-    expect(container.textContent).toContain(i18n.t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: 'Nano Banana 2' }))
+    expect(container.textContent).toContain(i18n.t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: 'Nano Banana 2.1 Ext' }))
     await act(async () => primary!.click())
-    expect(useGenerationCanvasStore.getState().nodes[0]!.meta).toMatchObject({ modelKey: 'gemini-3.1-flash-image-preview', modelVendor: 'apimart' })
+    expect(useGenerationCanvasStore.getState().nodes[0]!.meta).toMatchObject({ modelKey: 'gemini-nano-banana-2.1-ext', modelVendor: 'apimart' })
     expect(onRetry).not.toHaveBeenCalled()
   })
 
@@ -100,12 +100,12 @@ describe('「已下线」失败卡：换成后继', () => {
   })
 
   it('反例：下架了但没有后继（Imagen 4）→ 原样「换个模型」', async () => {
-    const { primary } = await render('imagen-4.0-apimart', [GPT_IMAGE, NANO_BANANA_2])
+    const { primary } = await render('imagen-4.0-apimart', [GPT_IMAGE, NANO_BANANA_21_EXT])
     expect(primary?.textContent).toBe(switchModel())
   })
 
   it('反例：没下架（下架表里没有这一行）→ 原样「换个模型」', async () => {
-    const { primary } = await render('some-unknown-model', [GPT_IMAGE, NANO_BANANA_2])
+    const { primary } = await render('some-unknown-model', [GPT_IMAGE, NANO_BANANA_21_EXT])
     expect(primary?.textContent).toBe(switchModel())
   })
 })

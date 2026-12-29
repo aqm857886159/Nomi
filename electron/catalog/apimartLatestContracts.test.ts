@@ -21,7 +21,7 @@ import { retiredModelFor } from '../shared/modelRetirement';
 import { type CatalogState, type HttpOperation } from './types';
 import { CATALOG_LATEST_SAMPLES, actualChargeOf, runCatalogLatestSamples, settleSampleTask } from '../../tests/ux/catalogLatestSamples';
 
-const VERSIONS = ['v6', 'v6-wild', 'v6-mini', 'v6.1', 'v6.1-wild'];
+const VERSIONS = ['v6-mini', 'v6.1', 'v6.1-wild'];
 const BRAINS = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna',
   'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5.1',
   'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash',
@@ -369,12 +369,12 @@ describe('current brains and old catalog compatibility', () => {
       expect(state.models.find(next => next.vendorKey === row.vendorKey && next.modelKey === row.modelKey))
         .toMatchObject({ enabled: row.enabled, labelZh: row.labelZh, modelKey: row.modelKey, createdAt: row.createdAt });
     }
-    // Suno V5.5 两行 2026-12-05 下架：行与种子路由都摘掉，V6 的路由照在。
-    for (const modelKey of ['suno-v5.5', 'suno-sounds-v5.5']) {
+    // Suno V5.5 / V6 退役行与种子路由都摘掉，V6.1 的路由照在。
+    for (const modelKey of ['suno-v5.5', 'suno-sounds-v5.5', 'suno-v6', 'suno-sounds-v6']) {
       expect(state.mappings.filter(mapping => mapping.vendorKey === 'apimart' && mapping.modelKey === modelKey)).toEqual([]);
     }
-    const sounds = preview('suno-sounds-v6', { sound_type: 'loop', sound_tempo: 80, sound_key: 'Cm' });
-    expect(sounds.built.body).toMatchObject({ version: 'v6', type: 'loop', bpm: 80, key: 'Cm' });
+    const sounds = preview('suno-sounds-v6.1', { sound_type: 'loop', sound_tempo: 80, sound_key: 'Cm' });
+    expect(sounds.built.body).toMatchObject({ version: 'v6.1', type: 'loop', bpm: 80, key: 'Cm' });
     // 老用户升级后看到的价：旧的一手厂商价整份换成 APIMart 价目接口的有效值（缓存价接口没有就不留），读图声明照旧。
     for (const modelKey of ['deepseek-v4-pro']) {
       const upgraded = state.models.find(row => row.vendorKey === 'apimart' && row.modelKey === modelKey)!;

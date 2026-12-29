@@ -8,7 +8,6 @@ import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/gen
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { listNodeResultVersions, resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
 import { isSampleFinalResult } from '../../generationCanvas/model/sampleFacts'
-import { SendCostAmount } from '../../generationCanvas/spend/SendCostAmount'
 import { useSendCost } from '../../generationCanvas/spend/useSendCost'
 import { clipTake } from '../../timeline/clipSource'
 import type { TimelineClip } from '../../timeline/timelineTypes'
@@ -36,7 +35,7 @@ function NextTake({ clip, node }: { clip: TimelineClip; node: GenerationCanvasNo
     <span className={cn(FACE, 'flex flex-col items-center justify-center gap-1 border-[1.5px] border-dashed border-nomi-ink-30 px-1')}>
       {busy ? <span className="font-semibold tabular-nums">{state.percent === undefined ? '…' : `${Math.round(state.percent)}%`}</span> : <>
         <IconPlus size={16} aria-hidden="true" />
-        {cost.credits ? <span className="flex items-center gap-0.5 font-semibold leading-4 tabular-nums" data-clip-take-cost="true"><SendCostAmount text={cost.credits} unit={cost.unit} /></span> : null}
+        {cost.credits ? <span className="flex items-center gap-0.5 font-semibold leading-4 tabular-nums" data-clip-take-cost="true">{cost.credits}</span> : null}
       </>}
     </span>
     {label}

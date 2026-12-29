@@ -43,16 +43,16 @@ function nodeById(id: string) {
   return useGenerationCanvasStore.getState().nodes.find((node) => node.id === id)
 }
 
-describe('applyDirectorWrite (3D-BOX stage_shot executor)', () => {
+describe('applyDirectorWrite (3D-BOX director.write executor)', () => {
   beforeEach(resetCanvas)
 
-  it('creates a director node for a video shot with plan, revision, measured cuts and a rendering preview that blocks spending', async () => {
+  it('creates a director node for a video shot with plan, revision, targetShotTitle, measured cuts and a rendering preview that blocks spending', async () => {
     const shot = videoShot()
     const { result } = await run({ operation: 'create_director_plan', shotNodeId: shot, plan: plan() } as DirectorWriteInput)
     expect(result.applied).toBe(true)
     if (!result.applied) return
     expect(result.revision).toMatch(/^dplan-/)
-    expect(result.preview).toMatchObject({ status: 'rendering', targetNodeId: shot })
+    expect(result.preview).toMatchObject({ status: 'rendering', targetNodeId: shot, targetShotTitle: '镜头 1' })
     expect(result.cuts.map((cut) => cut.shot)).toEqual(['wide', 'close'])
     const director = nodeById(result.directorNodeId)
     expect(readDirectorPlanMeta(director)?.revision).toBe(result.revision)
@@ -79,7 +79,7 @@ describe('applyDirectorWrite (3D-BOX stage_shot executor)', () => {
     const created = (await run({ operation: 'create_director_plan', plan: plan() } as DirectorWriteInput)).result
     if (!created.applied) throw new Error('create failed')
     const before = JSON.stringify(nodeById(created.directorNodeId)?.meta)
-    const { result } = await run({ operation: 'patch_director_plan', directorNodeId: created.directorNodeId, baseRevision: 'dplan-0000000000000000', edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] })
+    const { result } = await run({ operation: 'upsert_director_camera', directorNodeId: created.directorNodeId, baseRevision: 'dplan-0000000000000000', shots: [{ id: 'close', size: '特写' }] })
     expect(result).toMatchObject({ applied: false, rejected: 'stale_revision', currentRevision: created.revision })
     expect(JSON.stringify(nodeById(created.directorNodeId)?.meta)).toBe(before)
   })
@@ -88,7 +88,7 @@ describe('applyDirectorWrite (3D-BOX stage_shot executor)', () => {
     const created = (await run({ operation: 'create_director_plan', plan: plan() } as DirectorWriteInput)).result
     if (!created.applied) throw new Error('create failed')
     const before = JSON.stringify(nodeById(created.directorNodeId)?.meta)
-    const { result, compensation } = await run({ operation: 'patch_director_plan', directorNodeId: created.directorNodeId, baseRevision: created.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '中景' }] })
+    const { result, compensation } = await run({ operation: 'upsert_director_camera', directorNodeId: created.directorNodeId, baseRevision: created.revision, shots: [{ id: 'close', size: '中景' }] })
     expect(result).toMatchObject({ applied: true, unchanged: true, revision: created.revision, touched: [] })
     expect(JSON.stringify(nodeById(created.directorNodeId)?.meta)).toBe(before)
     expect(compensation).toEqual([])
@@ -104,8 +104,8 @@ describe('applyDirectorWrite (3D-BOX stage_shot executor)', () => {
     const directorBefore = JSON.stringify(nodeById(created.directorNodeId)?.meta)
     const shotBefore = JSON.stringify(nodeById(shot)?.meta)
 
-    const { result, compensation } = await run({ operation: 'patch_director_plan', directorNodeId: created.directorNodeId, baseRevision: created.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] })
-    expect(result).toMatchObject({ applied: true, unchanged: false, touched: ['shot:close'], preview: { status: 'rendering', targetNodeId: shot } })
+    const { result, compensation } = await run({ operation: 'upsert_director_camera', directorNodeId: created.directorNodeId, baseRevision: created.revision, shots: [{ id: 'close', size: '特写' }] })
+    expect(result).toMatchObject({ applied: true, unchanged: false, touched: ['shot:close'], preview: { status: 'rendering', targetNodeId: shot, targetShotTitle: '镜头 1' } })
     if (!result.applied) return
     expect(result.revision).not.toBe(created.revision)
     expect((nodeById(created.directorNodeId)?.meta?.[DIRECTOR_PLAN_META_KEY] as { revision: string }).revision).toBe(result.revision)

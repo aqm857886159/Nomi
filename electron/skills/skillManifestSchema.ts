@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { CAPABILITY_CONTRACTS } from "../shared/agentCapabilities/registry";
 import { skillCurationSchema } from "../shared/skillCuration";
 
 /**
@@ -37,12 +36,6 @@ export { type SkillProviderKind } from "../shared/skillProvider";
 
 const skillAudienceSchema = z.enum(["internal", "mcp"]);
 export type SkillAudience = z.infer<typeof skillAudienceSchema>;
-
-const canonicalCapabilityIds = new Set<string>(CAPABILITY_CONTRACTS.map((contract) => contract.id));
-const skillRequestedCapabilitySchema = z.string().refine(
-  (capabilityId) => canonicalCapabilityIds.has(capabilityId),
-  "must be a canonical Capability Registry id",
-);
 
 /**
  * 阶段级模型偏好 —— **只声明能力身份（kind + 可选 family），绝不绑 vendor 专属 archetypeId，
@@ -114,7 +107,6 @@ export type SkillManifest = {
   rewriteInPlace?: boolean;
   /** 从哪个正式版本起有这个技能（x.y.z）。只管官网技能库展示：没到最新已发布版本就不上官网；App 内行为不受影响。 */
   availableSince?: string;
-  requestedCapabilities?: string[];
   tools: string[];
   requiredProviders: SkillProviderKind[];
   stages?: SkillStage[];
@@ -138,11 +130,7 @@ export const skillManifestSchema = z
     library: skillCurationSchema.optional(),
     /** 从哪个正式版本起有（x.y.z）；官网导出时与最新已发布版本比，没到的不展示。没写 = 照旧展示。 */
     "available-since": z.string().regex(/^\d+\.\d+\.\d+$/, "must be x.y.z").optional(),
-    /** Canonical requests can only shrink the Host-owned capability ceiling. */
-    "requested-capabilities": z.array(skillRequestedCapabilitySchema).max(64)
-      .refine((items) => new Set(items).size === items.length, "must not contain duplicate capability ids")
-      .optional(),
-    /** Workflow metadata. Runtime authorization is derived only from requested-capabilities. */
+    /** Workflow metadata; grants nothing. Every tool call is gated by `laneApproval.ts`. */
     tools: z.array(z.string().min(1)),
     /** Provider modalities required to run this skill end-to-end (drives the ✓/⚠ chips). */
     "required-providers": z.array(skillProviderKindSchema),
@@ -157,7 +145,6 @@ export const skillManifestSchema = z
     selectableInWorkbench: manifest["selectable-in-workbench"],
     rewriteInPlace: manifest["rewrite-in-place"],
     ...(manifest["available-since"] ? { availableSince: manifest["available-since"] } : {}),
-    requestedCapabilities: manifest["requested-capabilities"],
     tools: manifest.tools,
     requiredProviders: manifest["required-providers"],
     stages: manifest.stages,
@@ -165,9 +152,8 @@ export const skillManifestSchema = z
 
 /**
  * Parse and validate the `metadata.nomi` block, returning a discriminated result.
- * Callers treat any failure as "extension block unusable" and fail closed —
- * `electron/ai/agentChatV2.ts` turns a `manifestError` into an empty capability
- * list, which is zero tools.  We intentionally do not throw because skill loads
+ * Any failure means the whole block is unusable; the skill detail page shows the
+ * reason (`manifestError`).  We intentionally do not throw because skill loads
  * happen on the hot path of every chat turn.
  */
 export function parseSkillManifest(input: unknown):
@@ -181,9 +167,8 @@ export function parseSkillManifest(input: unknown):
 /**
  * Read the Nomi extension block out of `metadata.nomi`.
  *
- * Three outcomes, and the middle one is the security-relevant one: a block that
- * exists but does not validate returns `manifest: null` **with** an error, which
- * downstream turns into an empty capability list (zero tools).  A missing block
+ * Three outcomes: a valid block, a block that exists but does not validate
+ * (`manifest: null` **with** an error for the skill page), and no block.  A missing block
  * is not an error — most skills are pure knowledge and declare nothing beyond
  * the two required frontmatter fields.  pi's loader never sees this block
  * (the Agent Skills spec leaves `metadata` to the client), so this is the one

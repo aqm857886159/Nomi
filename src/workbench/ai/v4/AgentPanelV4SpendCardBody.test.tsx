@@ -15,7 +15,7 @@ const pointers = Array.from({ length: 12 }, (_, index) => ({
 
 const props = (overrides: Partial<SpendCardBodyProps> = {}): SpendCardBodyProps => ({
   operationId: 'op-1', pointers, summary: 'Seedance 2.0 Fast · 16:9 · 480p', notices: [], busy: false,
-  onExclude: vi.fn(), onRestore: vi.fn(), ...overrides,
+  onTier: vi.fn(), onExclude: vi.fn(), onRestore: vi.fn(), ...overrides,
 })
 
 describe('AgentPanelV4SpendCardBody', () => {

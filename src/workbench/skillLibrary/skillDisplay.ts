@@ -14,6 +14,16 @@ export function skillDisplayTitle(skill: SkillListItemDto, language: string): st
 }
 
 /**
+ * 一个技能在界面上显示的一句话人话简介。**只此一份**。
+ * 优先读面向创作者的 `curation.creatorSummary`（不露路由口令、工具名或内部协议词），
+ * 缺省时依次退回 `curation.summary`、`description`，让技能库卡片、详情头、`/` 菜单与输入框芯片保持同一份口径。
+ */
+export function skillDisplaySummary(skill: SkillListItemDto, language: string): string {
+  const locale = language.startsWith('zh') ? 'zh-CN' : 'en'
+  return skill.curation?.creatorSummary?.[locale] ?? skill.curation?.summary[locale] ?? skill.description ?? ''
+}
+
+/**
  * 一个技能 **key** 在界面上叫什么。查不到就原样印 key——「有这么个技能、但它现在不在这台机器上」是真话，
  * 把 chip 藏掉等于抹掉用户做过的操作。
  *

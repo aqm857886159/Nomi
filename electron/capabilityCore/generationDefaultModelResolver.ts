@@ -10,6 +10,9 @@ import { mediaKindForTaskKind } from "../shared/contracts/generationModelDefault
 import { readCatalog } from "../catalog/catalogStore";
 import { type KeyStatusProbe } from "../catalog/secrets";
 import { SINGLE_SHOT_GENERATION_MODULE_ID } from "../shared/generationModuleId";
+import { pickStarterVideoModels, starterVideoResolutionOf, type StarterVideoModel } from "../shared/generationAutoPolicy";
+import type { StarterVideoResolution } from "../shared/contracts/generationModelDefaultsContract";
+import { readVendorPreferenceSettings } from "../settings/vendorPreferenceSettings";
 
 /** The candidate identity consumed by the semantic storyboard planner. */
 export type GenerationStoryboardDefault = Readonly<{
@@ -17,6 +20,17 @@ export type GenerationStoryboardDefault = Readonly<{
   providerId: string;
   modelId: string;
   mode: GenerationDefaultTaskKind;
+  /** 新装的人视频走「自动」：上面那两段是短镜头用的，这一条到底用哪个按它的时长答（`starterVideoModelFor`）。 */
+  starter?: GenerationStarterDefault;
+}>;
+
+export type GenerationDefaultModelResolver = (taskKind: GenerationDefaultTaskKind) => GenerationStoryboardDefault | undefined;
+
+type StarterDefaultModel = Readonly<{ providerId: string; modelId: string; variantId?: string }>;
+export type GenerationStarterDefault = Readonly<{
+  resolution: StarterVideoResolution;
+  short: StarterDefaultModel;
+  long: StarterDefaultModel | null;
 }>;
 
 const MODEL_KIND_BY_TASK: Record<GenerationDefaultTaskKind, Model["kind"]> = {
@@ -28,6 +42,8 @@ const MODEL_KIND_BY_TASK: Record<GenerationDefaultTaskKind, Model["kind"]> = {
 
 export type GenerationDefaultModelResolverDeps = Readonly<{
   keyStatusProbe?: KeyStatusProbe;
+  /** 同一个模型几家都有时先走哪家（设置里排的顺序）。 */
+  orderedVendorKeys?: () => readonly string[];
 }>;
 
 /**
@@ -42,7 +58,7 @@ export function createGenerationDefaultModelResolver(
   state: CatalogState,
   defaults: GenerationModelDefaults,
   deps: GenerationDefaultModelResolverDeps = {},
-): (taskKind: GenerationDefaultTaskKind) => GenerationStoryboardDefault | undefined {
+): GenerationDefaultModelResolver {
   // 「能不能用」= 唯一那道闸（供应商启用 + 模型启用 + 发布资格 + 钥匙解得开），每家只探一次钥匙。
   // 这里额外保留的只有**模式级**与**类型级**要求：发布资格是分模式的——同一个模型可能文生图发布了、
   // 改图那条 mapping 却停用着，用模型级布尔选默认会让后面的语义预览报一句看不懂的「不支持该模式」。
@@ -57,7 +73,24 @@ export function createGenerationDefaultModelResolver(
   return (taskKind) => {
     const candidates = executable(taskKind);
     if (candidates.length === 0) return undefined;
-    const preferred = defaults.byKind[mediaKindForTaskKind(taskKind)];
+    const mediaKind = mediaKindForTaskKind(taskKind);
+    const starterResolution = mediaKind === "video" ? starterVideoResolutionOf(defaults) : null;
+    if (starterResolution) {
+      const picked = pickStarterVideoModels(candidates, deps.orderedVendorKeys?.() ?? []);
+      if (!picked) return undefined;
+      const identity = ({ row, variantId }: StarterVideoModel<Model>): StarterDefaultModel => ({
+        providerId: row.vendorKey, modelId: row.modelKey, ...(variantId ? { variantId } : {}),
+      });
+      const short = identity(picked.short);
+      return {
+        moduleId: SINGLE_SHOT_GENERATION_MODULE_ID,
+        providerId: short.providerId,
+        modelId: short.modelId,
+        mode: taskKind,
+        starter: { resolution: starterResolution, short, long: picked.long ? identity(picked.long) : null },
+      };
+    }
+    const preferred = defaults.byKind[mediaKind];
     const selected = preferred
       ? candidates.find((model) => model.vendorKey === preferred.vendorKey && model.modelKey === preferred.modelKey)
       : undefined;
@@ -75,6 +108,13 @@ export function createGenerationDefaultModelResolver(
 }
 
 /** Read the same persisted catalog/settings used by the Workbench. */
-export function readGenerationDefaultModelResolver(): (taskKind: GenerationDefaultTaskKind) => GenerationStoryboardDefault | undefined {
-  return createGenerationDefaultModelResolver(readCatalog(), readGenerationModelDefaults());
+export function readGenerationDefaultModelResolver(): GenerationDefaultModelResolver {
+  return generationDefaultModelResolverFor(readCatalog());
+}
+
+/** 这一版目录 + 此刻盘上的两份设置（默认模型、供应商顺序）。 */
+export function generationDefaultModelResolverFor(state: CatalogState): GenerationDefaultModelResolver {
+  return createGenerationDefaultModelResolver(state, readGenerationModelDefaults(), {
+    orderedVendorKeys: () => readVendorPreferenceSettings().orderedVendorKeys,
+  });
 }

@@ -1,3 +1,5 @@
+import i18n from '../../../../../i18n'
+
 export type AspectRatioKey = '16:9' | '4:3' | '1:1' | '3:4' | '9:16'
 
 export type CanvasDimensions = {
@@ -73,7 +75,7 @@ export function getDefaultLayers(): LayerItem[] {
   return [
     {
       id: 'background',
-      name: '背景',
+      name: i18n.t('generationCommon.whiteboard.defaultBackground'),
       visible: true,
       locked: true,
       opacity: 1,
@@ -82,7 +84,7 @@ export function getDefaultLayers(): LayerItem[] {
     },
     {
       id: 'drawing-layer-1',
-      name: '图层 1',
+      name: i18n.t('generationCommon.whiteboard.splitLayerName', { n: 1 }),
       visible: true,
       locked: false,
       opacity: 1,

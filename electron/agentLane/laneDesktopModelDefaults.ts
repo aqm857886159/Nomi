@@ -1,6 +1,9 @@
-import { readGenerationDefaultModelResolver } from '../capabilityCore/generationDefaultModelResolver'
+import { readGenerationDefaultModelResolver, type GenerationStarterDefault } from '../capabilityCore/generationDefaultModelResolver'
 import { GENERATION_DEFAULT_TASK_KINDS } from '../shared/contracts/generationModelDefaultsContract'
-import type { LaneDeclaredDefaults } from './laneModelContext'
+import type { LaneDeclaredDefaults, LaneStarterDefault } from './laneModelContext'
+
+const laneModel = ({ providerId, modelId, variantId }: GenerationStarterDefault['short']): LaneStarterDefault['short'] =>
+  ({ vendor: providerId, modelId, ...(variantId ? { variantId } : {}) })
 
 /**
  * 交给 Agent 看的「用户声明的默认模型」。
@@ -13,6 +16,12 @@ export function readLaneDeclaredDefaults(): LaneDeclaredDefaults {
   const resolve = readGenerationDefaultModelResolver()
   return Object.fromEntries(GENERATION_DEFAULT_TASK_KINDS.flatMap((taskKind) => {
     const declared = resolve(taskKind)
-    return declared ? [[taskKind, { vendor: declared.providerId, modelId: declared.modelId }]] : []
+    if (!declared) return []
+    const { starter } = declared
+    return [[taskKind, {
+      vendor: declared.providerId,
+      modelId: declared.modelId,
+      ...(starter ? { starter: { resolution: starter.resolution, short: laneModel(starter.short), long: starter.long && laneModel(starter.long) } } : {}),
+    }]]
   }))
 }

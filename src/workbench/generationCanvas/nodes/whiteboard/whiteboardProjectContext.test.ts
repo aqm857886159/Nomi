@@ -4,10 +4,10 @@ import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 
 const fixture = vi.hoisted(() => ({
   controller: new AbortController(),
-  capture: vi.fn(), persist: vi.fn(), crop: vi.fn(), feedback: vi.fn(),
+  capture: vi.fn(), persist: vi.fn(), feedback: vi.fn(),
   update: vi.fn(), add: vi.fn(), connect: vi.fn(), select: vi.fn(), size: vi.fn(),
   removeBackground: vi.fn(), fallback: vi.fn(), setters: [] as ReturnType<typeof vi.fn>[],
-  callbacks: [] as Promise<unknown>[], selection: null as unknown,
+  callbacks: [] as Promise<unknown>[],
   nodes: [] as GenerationCanvasNode[],
   initialImageStatus: null as null | 'failed' | 'ready',
   boardState: null as null | import('./whiteboardTypes').WhiteboardState,
@@ -23,8 +23,7 @@ vi.mock('react', async original => {
     },
     useState: (initial: unknown) => {
       const setter = vi.fn(); fixture.setters.push(setter)
-      return [fixture.setters.length === 1 && fixture.selection ? fixture.selection
-        : typeof initial === 'function' ? initial() : initial === 'loading' && fixture.initialImageStatus ? fixture.initialImageStatus : initial, setter]
+      return [typeof initial === 'function' ? initial() : initial === 'loading' && fixture.initialImageStatus ? fixture.initialImageStatus : initial, setter]
     },
     useRef: (current: unknown) => ({ current: current ?? { captureViewportFile: fixture.capture, getState: () => fixture.boardState, isBusy: () => false, getSceneTransforms: () => ({ offsets: {}, assetTransforms: {}, flips: {} }) } }),
     useMemo: (compute: () => unknown) => compute(), useEffect: (callback: () => void | (() => void)) => { if (fixture.captureEffects) fixture.effects.push(() => { const cleanup = callback(); if (typeof cleanup === 'function') fixture.cleanups.push(cleanup) }) }, useLayoutEffect: () => {}, useImperativeHandle: (_ref: unknown, create: () => typeof fixture.drawingHandle) => { if (fixture.captureEffects) fixture.drawingHandle = create() },
@@ -73,9 +72,6 @@ vi.mock('../../store/generationCanvasStore', () => {
 vi.mock('../../adapters/persistNodeImage', () => ({
   persistNodeImageFile: fixture.persist, dataUrlToFile: () => new File(['png'], 'screenshot.png', { type: 'image/png' }),
 }))
-vi.mock('../../components/screenshotCropGeometry', () => ({
-  cropScreenshotRegion: fixture.crop, normalizeSelectionRect: () => ({ x: 0, y: 0, width: 0.5, height: 0.5 }),
-}))
 vi.mock('./WhiteboardLeaferCanvas', () => ({ LeaferCanvas: 'leafer' }))
 vi.mock('./WhiteboardLibraryPanel', () => ({ WhiteboardLibraryPanel: 'library' }))
 vi.mock('./whiteboardState', async original => ({ ...await original<typeof import('./whiteboardState')>(), loadImageSize: fixture.size }))
@@ -83,7 +79,6 @@ vi.mock('../../../../lib/removeBackground', () => ({ removeBackgroundBlob: fixtu
 
 import InlineWhiteboard from './InlineWhiteboard'
 import WhiteboardDrawingTool from './WhiteboardDrawingTool'
-import { ScreenshotCropOverlay } from '../../components/ScreenshotCropOverlay'
 import { createDefaultWhiteboardState } from './whiteboardState'
 
 function find(tree: ReactNode, predicate: (element: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>> {
@@ -105,7 +100,7 @@ function screenshotProject() {
 }
 const source = { id: 'source', kind: 'image', title: 'source', position: { x: 0, y: 0 } } as GenerationCanvasNode
 beforeEach(() => {
-  vi.clearAllMocks(); fixture.controller = new AbortController(); fixture.setters = []; fixture.callbacks = []; fixture.selection = null
+  vi.clearAllMocks(); fixture.controller = new AbortController(); fixture.setters = []; fixture.callbacks = []
   fixture.initialImageStatus = null; fixture.boardState = null; fixture.captureEffects = false; fixture.effects = []; fixture.cleanups = []; fixture.drawingHandle = null
   fixture.nodes = [source]
   fixture.add.mockReturnValue({ ...source, id: 'created' })
@@ -184,20 +179,6 @@ it('ignores stale remove-background progress and does not persist its result', a
   expect(fixture.fallback).not.toHaveBeenCalled()
 })
 
-it('does not add or close a screenshot for the next project when cropping completes late', async () => {
-  fixture.selection = { start: { x: 0, y: 0 }, end: { x: 0.5, y: 0.5 } }
-  const cropped = deferred<{ dataUrl: string }>(); fixture.crop.mockReturnValue(cropped.promise)
-  const onClose = vi.fn()
-  const tree = ScreenshotCropOverlay({ capture: { url: 'nomi-local://capture', width: 100, height: 100 }, project: screenshotProject(), basePosition: { x: 0, y: 0 }, onClose })
-  const click = find(tree, node => node.type === 'button' && node.props.children === 'generationCommon.screenshot.commit').props.onClick as () => unknown
-  const pending = click(); replaceProject()
-  cropped.resolve({ dataUrl: 'data:image/png;base64,cG5n' })
-  await pending
-  expect(fixture.add).not.toHaveBeenCalled()
-  expect(fixture.update).not.toHaveBeenCalled()
-  expect(onClose).not.toHaveBeenCalled()
-})
-
 it.each(['image', 'whiteboard'] as const)('ignores %s screenshot completion after project replacement during storage', async sourceKind => {
   fixture.persist.mockImplementation(async () => {
     replaceProject(); fixture.update.mockClear(); fixture.setters.forEach(setter => setter.mockClear())
@@ -209,37 +190,6 @@ it.each(['image', 'whiteboard'] as const)('ignores %s screenshot completion afte
   expect(fixture.update).not.toHaveBeenCalled()
   expect(fixture.add).not.toHaveBeenCalled()
   expect(fixture.feedback).not.toHaveBeenCalled()
-  expect(fixture.setters.every(setter => setter.mock.calls.length === 0)).toBe(true)
-})
-
-it.each([
-  ['stored', async () => 'nomi-local://stored', 'nomi-local://stored'],
-  ['not stored', async () => null, 'data:image/png;base64,cG5n'],
-])('a cropped screenshot shows at once, and only the settled picture (%s) is saved and logged', async (_name, persist, settled) => {
-  fixture.selection = { start: { x: 0, y: 0 }, end: { x: 0.5, y: 0.5 } }
-  fixture.crop.mockResolvedValue({ dataUrl: 'data:image/png;base64,cG5n' })
-  fixture.persist.mockImplementation(persist)
-  fixture.update.mockImplementation((id: string, patch: Partial<GenerationCanvasNode>) => { fixture.nodes = [{ ...source, id, ...patch }] })
-  const tree = ScreenshotCropOverlay({ capture: { url: 'nomi-local://capture', width: 100, height: 100 }, project: screenshotProject(), basePosition: { x: 0, y: 0 }, onClose: vi.fn() })
-  await (find(tree, node => node.type === 'button' && node.props.children === 'generationCommon.screenshot.commit').props.onClick as () => Promise<void>)()
-  expect(fixture.update.mock.calls.map(([, patch, options]) => [patch.result.url, options])).toEqual([
-    ['data:image/png;base64,cG5n', { persist: false, emit: false }],
-    [settled, { history: false }],
-  ])
-})
-
-it('does not close a new screenshot overlay or rewrite its nodes after storage completes late', async () => {
-  fixture.selection = { start: { x: 0, y: 0 }, end: { x: 0.5, y: 0.5 } }
-  fixture.crop.mockResolvedValue({ dataUrl: 'data:image/png;base64,cG5n' })
-  fixture.persist.mockImplementation(async () => {
-    replaceProject(); fixture.update.mockClear(); fixture.setters.forEach(setter => setter.mockClear())
-    return 'nomi-local://old-project'
-  })
-  const onClose = vi.fn()
-  const tree = ScreenshotCropOverlay({ capture: { url: 'nomi-local://capture', width: 100, height: 100 }, project: screenshotProject(), basePosition: { x: 0, y: 0 }, onClose })
-  await (find(tree, node => node.type === 'button' && node.props.children === 'generationCommon.screenshot.commit').props.onClick as () => Promise<void>)()
-  expect(fixture.update).not.toHaveBeenCalled()
-  expect(onClose).not.toHaveBeenCalled()
   expect(fixture.setters.every(setter => setter.mock.calls.length === 0)).toBe(true)
 })
 

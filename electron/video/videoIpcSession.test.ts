@@ -19,6 +19,9 @@ vi.mock('./deconstructVideo', () => ({ deconstructVideo: mocks.deconstruct }))
 vi.mock('./transcriptListening', () => ({ listenToProjectAsset: mocks.listen }))
 import { createProjectInteractionCapture } from '../assets/projectInteractionCapture'
 import { IPC_REQUEST_CONTEXT_POLL_MS } from '../ipcRequestRegistry'
+import { NOTHING_PAUSED } from '../shared/contracts/pausedFeatures'
+import { adoptPausedList } from '../update/pausedFeatures'
+import { desktopT } from '../desktopStrings'
 import { registerVideoIpc } from './videoIpc'
 
 const binding = { projectId: 'a', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }
@@ -96,6 +99,31 @@ describe('拆解的停止边界（IPC）', () => {
       })
     })
   }
+
+  it('停用拆解：正在拆的那条照常拆完拿到结果，新的不起并说清楚；停用时照样取消得了；放回来又能拆', async () => {
+    setup()
+    const sender = new FakeSender(1)
+    let finish!: (table: unknown) => void
+    mocks.deconstruct.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const running = deconstruct(sender, request())
+    await vi.waitFor(() => expect(mocks.deconstruct).toHaveBeenCalledOnce())
+    const started = holdUntilStopped()
+    const cancelled = deconstruct(sender, request({ requestId: 'request-2' }))
+    await started
+    adoptPausedList({ ...NOTHING_PAUSED, pausedFeatures: ['deconstruct'] }, Date.now())
+    try {
+      await expect(deconstruct(sender, request({ requestId: 'request-3' }))).rejects.toThrow(desktopT('feature.paused'))
+      expect(mocks.deconstruct).toHaveBeenCalledTimes(2)
+      await expect(cancel(sender, { requestId: 'request-2' })).resolves.toEqual({ ok: true })
+      await expect(cancelled).resolves.toBeNull()
+      finish({ shots: [1, 2] })
+      await expect(running).resolves.toEqual({ shots: [1, 2] })
+    } finally {
+      adoptPausedList(NOTHING_PAUSED, Date.now())
+    }
+    mocks.deconstruct.mockResolvedValue({ shots: [] })
+    await expect(deconstruct(sender, request({ requestId: 'request-4' }))).resolves.toEqual({ shots: [] })
+  })
 
   it('缺 requestId、缺 projectBinding、绑定与 projectId 对不上：直接拒，编排一步都不起', async () => {
     setup()

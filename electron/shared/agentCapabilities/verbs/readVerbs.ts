@@ -37,10 +37,10 @@ export function appendedReadVerbs(): VerbDeclaration[] {
   const inspectMedia: VerbDeclaration = {
     name: "inspect_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Inspect one media asset or frame range (metadata + sound frames).",
-      useWhen: "Checking duration, resolution, fps or audible frame spans of one library asset.",
+      does: "Inspect asset metadata and sound frames.",
+      useWhen: "Duration, resolution, fps or audible spans.",
       notWhen: "No visuals/speech. Not for searching (search_media), dialogue (read_transcript) or canvas (look_at_canvas).",
-      params: "Give assetId alone, or with both startFrame and endFrame.",
+      params: "assetId alone or with startFrame+endFrame.",
     },
     mcpGuidelines: READ_GUIDELINES,
     schema: z.object({
@@ -102,10 +102,10 @@ export function readVerbs(): VerbDeclaration[] {
     // 常驻（设计正本 §5.1 / PR A 的常驻 10 个）：读时间轴不需要先请求 timeline 组；执行绑在 laneTimelineTools。
     name: "read_timeline", contractId: "timeline.read", effect: "read", nextAction: "none",
     describe: {
-      does: "Read timeline clips, fps and revision (full or frame range).",
-      useWhen: "Before timeline edits or inspecting a moment.",
+      does: "Read timeline clips, fps and revision.",
+      useWhen: "Before edits or to inspect a moment.",
       notWhen: "Not for unplaced canvas shots (look_at_canvas).",
-      params: "Give both startFrame+endFrame or neither. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Convert seconds via fps.",
+      params: "Both startFrame+endFrame or neither. Page via offset=nextOffset without range. Restart on revision change. Frames = seconds × fps.",
     },
     mcpGuidelines: READ_GUIDELINES,
     schema: readTimelineArgs,
@@ -117,9 +117,9 @@ export function readVerbs(): VerbDeclaration[] {
     name: "preview_timeline", contractId: "timeline.read", effect: "read", nextAction: "none", internalGroup: "timeline",
     describe: {
       does: "Render a 6-12 frame contact sheet and measured clip/gap findings.",
-      useWhen: "After edits before finishing, or to inspect a stretch.",
+      useWhen: "After edits before finishing, or range review.",
       notWhen: "Not for clip ids/revision (read_timeline).",
-      params: "Both startFrame+endFrame or neither. findings are measured facts (broken/usable/unchecked); let user decide fixes. If no image returned, do not claim you saw it.",
+      params: "Both startFrame+endFrame or neither. Measured findings (broken/usable/unchecked). User decides fixes. No image, no visual claims.",
     },
     schema: timelineRangeArgs,
     examples: [{ when: "Look at the whole film:", arguments: {} }, { when: "Look closely at the first four seconds at 30fps:", arguments: { startFrame: 0, endFrame: 120 } }],
@@ -218,7 +218,6 @@ export function readVerbs(): VerbDeclaration[] {
     name: "read_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
       does: "Timestamped dialogue of a media asset on project frames; listens if needed.",
-      useWhen: "Getting spoken lines and frame bounds.",
       notWhen: "Not for search (find_transcript) or sound activity (inspect_media).",
     },
     mcpGuidelines: READ_GUIDELINES,
@@ -231,7 +230,6 @@ export function readVerbs(): VerbDeclaration[] {
     name: "find_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
       does: "Search cached transcripts for spoken phrases and frame ranges.",
-      useWhen: "Locating when a phrase is spoken.",
       notWhen: "Not for paging dialogue (read_transcript) or media files (search_media).",
     },
     mcpGuidelines: READ_GUIDELINES,

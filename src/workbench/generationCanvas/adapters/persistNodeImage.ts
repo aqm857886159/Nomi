@@ -32,12 +32,14 @@ export type PersistedNodeMedia = { url: string } & CanvasPreviewFields
  * context 必传：由发起动作在第一个 await 之前捕获。这里不再「忘了传就现取当前项目」——那正是晚绑定漏门。
  */
 export async function persistNodeMediaFile(
-  file: File, ownerNodeId: string, context: ProjectExecutionContext,
+  file: File, ownerNodeId: string | undefined, context: ProjectExecutionContext,
 ): Promise<PersistedNodeMedia | null> {
   context.assertCurrent()
   try {
     const asset = await importWorkbenchLocalAssetFile(file, file.name || 'asset', {
       ownerNodeId, projectBinding: context.binding, assertCurrent: context.assertCurrent,
+      // A pre-insertion import (screenshot) has no card yet to own its cancellation.
+      ...(!ownerNodeId ? { signal: context.signal } : {}),
     })
     context.assertCurrent()
     const url = hostedAssetUrl(asset)
@@ -51,9 +53,9 @@ export async function persistNodeMediaFile(
 }
 
 /**
- * 只要门牌号的旧形状。**只剩白板和截图裁剪还在用**（二者的契约测试都在白板目录，归草稿 #1189，本刀不碰）：拿到的 URL 不带预览事实，
+ * 只要门牌号的旧形状。**只剩白板还在用**：拿到的 URL 不带预览事实，
  * 画布结果因此是「未知」，由打开 / 变更后补预览那道共享边界（resultMediaBackfillBridge）补齐，期间走被计数的缺失分支。
- * #1189 合入后二者改用 persistNodeMediaFile，并删掉本函数（入口普查测试 canvasPreviewDoors.test 钉着这份名单）。
+ * #1189 合入后白板改用 persistNodeMediaFile，并删掉本函数（入口普查测试 canvasPreviewDoors.test 钉着这份名单）。
  */
 export async function persistNodeImageFile(
   file: File, ownerNodeId: string, context: ProjectExecutionContext,

@@ -29,7 +29,7 @@ export function NodePromptOptimizer({ assist }: { assist: NodePromptAssist }) {
       data-board="write.n"
       icon={running ? <NomiLoadingMark size={16} /> : <PromptAssistIcon />}
       label={label}
-      tip={cost && !running ? `${label} ${cost}` : label}
+      tip={cost && !running ? `${label} · ${cost}` : label}
       disabled={!controller}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => running ? controller?.discard() : assist.write()}

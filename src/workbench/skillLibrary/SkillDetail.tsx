@@ -33,7 +33,7 @@ export function SkillDetail({ entry, addToChatBlockedReason, onClose, onAddToCha
       title={entry.title}
       // 插槽最外层这一格占原来标题元素的位置：铺满标题栏、行距 1（Mantine 标题的行距，下面一行来源信息照旧继承它）。
       header={(title: ReactNode) => (
-        <div className="w-full leading-none">
+        <div className="w-full leading-none" data-skill-detail={entry.skill.name}>
         <header className="relative flex shrink-0 gap-5 border-b border-nomi-line px-6 pb-5 pt-6">
           <SkillMedia cover={entry.cover} preview={entry.preview} play illustration={entry.illustration} expiredLabel={t('libraries.prompt.card.expired')}
             className="h-[120px] w-48 shrink-0 overflow-hidden rounded-nomi-sm object-cover" />

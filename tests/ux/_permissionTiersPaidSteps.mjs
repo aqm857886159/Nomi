@@ -27,8 +27,8 @@ import {
 } from './_paidFacts.mjs'
 import { SPEND_DIALOG } from './_paidRun.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, COMPOSER_STOP, CREATION_PANEL, DOCUMENT, INTERVENTION_CONFIRM,
-  INTERVENTION_REJECT, PERMISSION_POPOVER, expandResidentPanel, permissionTier,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_STOP, CREATION_PANEL, DOCUMENT,
+  INTERVENTION_REJECT, expandResidentPanel, switchToDirectTier,
 } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -116,19 +116,13 @@ export function createStepContext({ win, walk, projectRoot, capabilityDir, ask, 
   return { win, walk, projectRoot, capabilityDir, ask, allowedModel, cap, snapshot, record }
 }
 
-/** 步骤 ①：权限弹层 → 「直接生成」→ 确认卡 → 档位变 direct。不花钱。 */
+/** 步骤 ①：权限菜单 → 「直接生成」→ 点一下就切，档位变 direct。不花钱。 */
 export async function runSwitchStep(ctx, { panel = CREATION_PANEL } = {}) {
   const { win, walk, snapshot, record } = ctx
   const before = snapshot()
-  await clickOrFail(win.locator(`${panel} ${COMPOSER_PERMISSION}`), '权限档选择器')
-  await expect(win.locator(`${panel} ${PERMISSION_POPOVER}`)).toBeVisible()
-  await clickOrFail(win.locator(`${panel} ${permissionTier('direct')}`), '点「直接生成」')
-  const switchCard = win.locator(`${panel} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-  await expect(switchCard, '切档先弹一张确认卡').toBeVisible()
-  await walk.snap('paid-01-zh-switch-confirm-card')
-  await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), `确认卡「${uiText('zh-CN', 'agentPanelV4.autoModeConfirmOk')}」`)
+  await switchToDirectTier(win.locator(panel))
   const mode = await win.locator(`${panel} ${COMPOSER}`).first().getAttribute('data-approval-mode')
-  await walk.snap('paid-02-zh-direct-with-reminder')
+  await walk.snap('paid-02-zh-direct-tier-on')
   const problems = stepSwitchVerdict({ mode, delta: deltaFacts(before, snapshot()) })
   return record('1-switch-to-direct', { mode, problems })
 }

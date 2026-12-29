@@ -571,8 +571,6 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       button,
       // 一批的按单位合计（A2.1）：批量条和「开始生成」确认卡共用这一格，印字同样只经格式化出口。
       'src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx',
-      // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。
-      'src/workbench/generationCanvas/spend/SendCostAmount.tsx',
       // 确认卡的展示合计（priceTotalsForDisplay）与多镜整批金额（formatBatchMoneyAmount，#81）都走唯一格式出口，不自己格式化数字。
       'src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',

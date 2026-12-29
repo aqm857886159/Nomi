@@ -5,7 +5,6 @@ import type { DeconstructionShotTableDocument } from '../../../../../electron/sh
 import type { VendorPriceRequest } from '../../../../../electron/shared/contracts/vendorPricePreview'
 import { WorkbenchButton } from '../../../../design/actions'
 import { cn } from '../../../../utils/cn'
-import { SendCostTotalsAmount } from '../../spend/SendCostAmount'
 import { sendCostTotalsText, type SendCostPrinted } from '../../spend/sendCostFormat'
 import { useFilmCost } from '../../spend/useFilmCost'
 import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodeScrollRegionClassName'
@@ -70,7 +69,7 @@ function FilmCostLine({ remade, source, shots }: { remade: readonly RemadeShot[]
   const kept = remade.filter((shot) => !shot.dropped)
   const done = kept.length > 0 && kept.every((shot) => shot.node.result)
   const speaks = React.useMemo(() => remade.some((shot) => !shot.dropped && splitSpokenLines(shot.text, []).lines.length > 0), [remade])
-  const priced = (label: string, parts: readonly SendCostPrinted[]): JSX.Element | null => parts.length ? <span className="inline-flex items-center gap-1">{label}<b className="inline-flex items-center font-medium text-nomi-ink-80"><SendCostTotalsAmount parts={parts} /></b></span> : null
+  const priced = (label: string, parts: readonly SendCostPrinted[]): JSX.Element | null => parts.length ? <span className="inline-flex items-center gap-1">{label}<b className="inline-flex items-center font-medium text-nomi-ink-80">{sendCostTotalsText(parts)}</b></span> : null
   // 问完一个价都没有、又没有要念的词：这一行没话说，不留一条空的。
   if (cost && !cost.total.length && !speaks) return null
   return <div data-testid="remade-cost" className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3.5 gap-y-0.5 border-t border-nomi-line px-3 py-1.5 text-caption leading-5 tabular-nums text-nomi-ink-60">

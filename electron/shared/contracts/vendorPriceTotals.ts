@@ -9,7 +9,12 @@ import type { PriceAsOf, VendorPricePreview, VendorPriceQuoteAmount } from "./ve
  *
  * 仅展示的粗估（`rough`）、估不出的（`unknown`）和这条连接根本没价目的（`null`）都只计个数，不算成 0、也不丢。
  */
-export type PricedItem = { vendorKey: string; price: VendorPricePreview | null };
+export type PricedItem = {
+  vendorKey: string;
+  price: VendorPricePreview | null;
+  /** 这份请求是卡上哪一行的。一行可能要发两份（先出首帧再出视频）；带上它，估不出的按行数，和卡上「生成 N 项」数同一样东西。 */
+  rowId?: string;
+};
 
 /** 一个单位桶：美元全仓一个桶；点数按供应商各一个桶。 */
 export type PriceBucketKey = "usd" | `credits:${string}`;
@@ -29,8 +34,10 @@ export type PriceSubtotal = VendorPriceQuoteAmount & {
 export type PriceTotals = {
   /** 美元在前，点数按供应商显示名排序。永远没有跨单位的总数。 */
   subtotals: readonly PriceSubtotal[];
-  /** 估不出、没计入任何桶的个数。 */
+  /** 估不出、没计入任何桶的个数（带了 `rowId` 的按行数，一行只算一次）。 */
   unknownCount: number;
+  /** 估不出的那几行里，有的另一步已经算进小计了：界面要说「有一步价未知」，不能说整行都没价。 */
+  partlyUnknown?: true;
   /** 有一项是下限口径（实际只多不少）。 */
   includesLowerBound: boolean;
   /** 一共几项（含估不出的）。 */
@@ -90,15 +97,19 @@ export function priceBucketAmount(item: PricedItem): { bucket: PriceBucketKey; a
 export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
   const buckets = new Map<PriceBucketKey, Bucket>();
   let unknownCount = 0;
+  const unknownRows = new Set<string>();
+  const pricedRows = new Set<string>();
   let includesLowerBound = false;
   for (const item of items) {
     const price = item.price;
     // 本机跑（本地 ComfyUI）：已知不要钱——不进任何单位的桶（不让 0 美元搅乱换算），也不算「估不出」。
     if (price?.kind === "local") continue;
     if (!price || price.kind === "unknown" || price.kind === "rough") {
-      unknownCount += 1;
+      if (item.rowId) unknownRows.add(item.rowId);
+      else unknownCount += 1;
       continue;
     }
+    if (item.rowId) pricedRows.add(item.rowId);
     if (price.kind === "lower-bound") includesLowerBound = true;
     const key = priceBucketAmount(item)!.bucket;
     const existing = buckets.get(key);
@@ -127,5 +138,9 @@ export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
     if (a.unit !== b.unit) return a.unit === "usd" ? -1 : 1;
     return bucketLabel(a).localeCompare(bucketLabel(b));
   });
-  return { subtotals: ordered.map(subtotalOf), unknownCount, includesLowerBound, itemCount: items.length };
+  const partlyUnknown = [...unknownRows].some((rowId) => pricedRows.has(rowId));
+  return {
+    subtotals: ordered.map(subtotalOf), unknownCount: unknownCount + unknownRows.size, ...(partlyUnknown ? { partlyUnknown } : {}),
+    includesLowerBound, itemCount: items.length,
+  };
 }

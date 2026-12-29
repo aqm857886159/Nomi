@@ -9,6 +9,7 @@ import { modelHandleOf } from "../agentCapabilities/modelHandle";
 import { isShotStill } from "../visualAnchorKind";
 import { LEAST_REMAKE_DENSITY, type RemakePace } from "../canvas/remake";
 import { SECONDS_KEYS } from "../videoCapabilities/paramValue";
+import { uiActionLabel, type UiActionLocale } from "../contracts/uiActionLabels";
 
 export const DRAFT_CANVAS_LANDING_KEY = "canvasLanding";
 
@@ -98,15 +99,19 @@ const tooFewCuts = ({ seconds, shots, filmShots }: RemakePace): string =>
 
 /** 给模型转述的一句话（英文，对模型说、带下一步）。`undefined` = 宿主没报落地结果，回执就不提画布。 */
 const KEPT_NOTICE = "The user's changes were kept on the canvas. Read the current node before describing or editing it.";
-export function describeDraftCanvasLanding(landing: ReturnType<typeof draftCanvasLandingOf>): string | undefined {
+export function describeDraftCanvasLanding(
+  landing: ReturnType<typeof draftCanvasLandingOf>,
+  locale: UiActionLocale = "en",
+): string | undefined {
   if (!landing) return undefined;
   if (landing.state === "edited") {
-    const cards = landing.updated.length ? "Updated canvas cards: " + landing.updated.join(", ") + "." : "No full canvas card update was confirmed.";
+    const cards = landing.updated.length
+      ? `Updated ${landing.updated.length} canvas card${landing.updated.length === 1 ? "" : "s"}.`
+      : "No full canvas card update was confirmed.";
     return "Saved the document edits. " + cards + " See each shot for the actual changes. This edit did not start generation or incur a charge.";
   }
   if (landing.state === "placed") {
     if (landing.editEffects?.some(effect => effect.effect === "kept")) return KEPT_NOTICE + " This edit did not start generation or incur a charge.";
-    const ids = landing.nodes.map((node) => node.nodeId).join(", ");
     const partial = landing.nodes.length < landing.shotCount
       ? ` Only ${landing.nodes.length} of the ${landing.shotCount} shots have a node so far; do not claim the rest are on the canvas.`
       : "";
@@ -114,10 +119,11 @@ export function describeDraftCanvasLanding(landing: ReturnType<typeof draftCanva
     const linked = edgeCount > 0
       ? ` ${edgeCount} anchor-to-video connection${edgeCount === 1 ? " is" : "s are"} on the canvas; do not draw those connections again.`
       : "";
-    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with update_shots and the nodes follow.${linked}${partial}${landing.sparse ? tooFewCuts(landing.sparse) : ""}`;
+    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with update_shots and the nodes follow.${linked}${partial}${landing.sparse ? tooFewCuts(landing.sparse) : ""}`;
   }
   if (landing.reason === "document_plan") {
-    return `The plan is ${landing.opened ? "open in front of the user" : "one click away for the user, linked in this chat"}, so do not list its shots again: say only what you chose for them and what you still need. It is NOT on the canvas until the user clicks "Place on canvas". This edit did not start generation or incur a charge.`;
+    const placeLabel = uiActionLabel("placeOnCanvas", locale);
+    return `The plan is ${landing.opened ? "open in front of the user" : "one click away for the user, linked in this chat"}, so do not list its shots again: say only what you chose for them and what you still need. It is NOT on the canvas until the user clicks "${placeLabel}". This edit did not start generation or incur a charge.`;
   }
   if (landing.reason === "project_closed") {
     return "The draft is saved in the project but the project is not open right now, so it is NOT on the canvas yet; it appears when the user opens the project. This edit did not start generation or incur a charge. Do not say canvas nodes exist for it.";
@@ -463,7 +469,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, effectiveMode=${effectiveMode.id} (${effectiveMode.vendorTerm}), ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}, defaultedParams={${formatParamPairs(defaultedEntries)}}${needsInput}${diffSuffix}`;
   });
   const placed = !kept.length && shots.length > 0 && shots.every(({ shot }) => nodeByShot.has(shot.shotId));
-  const heading = `${placed ? "Landed" : "Saved"} draft summary${id ? ` operationId=${id}` : ""}`;
+  const heading = `${placed ? "Landed" : "Saved"} draft summary`;
   const changed = adjustments.flatMap(item => {
     if (!isRecord(item)) return [];
     const { shotId, field, requested, applied, reason } = item;
@@ -478,7 +484,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
   }) : [];
   const optionHints = availableOptionHintLines(record, result, changed.length > 0 || unused.length > 0);
   const outcomes = effects.filter(edit => edit.effect !== "kept").map(({ shotId, nodeId, effect }) => `${shotId} (${nodeId}): ` + (effect === "withheld"
-    ? "The queued request no longer matches and will not be sent. It was not charged. Choose Generate again for this edit."
+    ? "The queued request no longer matches and will not be sent. It was not charged. Start a new generation request if this edited version should be generated."
     : effect === "restored" ? "The original settings are back. The previously approved request is queued again and will be charged when sent."
     : "Generation is already in progress. The edit applies to the next run."));
   if (Array.isArray(record.modelDeviatesFromUserDefault)) {
@@ -490,5 +496,6 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
   }
   lines.push(...promptOmissionLines(record, rows, kept));
   for (const note of [record.note, !kept.length && record.notice, document !== record && document?.notice]) if (typeof note === "string") lines.push(note);
-  return [heading, ...lines, ...changed, ...unused, ...optionHints, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
+  const handleLine = typeof id === "string" && id ? `Tool arguments (internal, not shown in UI): operationId=${id}` : undefined;
+  return [heading, ...lines, ...changed, ...unused, ...optionHints, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes, ...(handleLine ? [handleLine] : [])].join("\n");
 }

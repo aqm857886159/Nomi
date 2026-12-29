@@ -25,8 +25,8 @@ const A = {
   narrowBack: 'board:NodePointer/pointer.narrow.back',
   row: 'board:NodePointer/pointer.p2.row',
   chip: 'board:NodePointer/pointer.p2.chip',
-  // 列表行折起（付费确认拆开那张板的元素：对话里那一组超过 4 行折起）。
-  rowsMore: 'board:SpendAskSplit/chat.rows.more',
+  // 对话里那一组全摊开（取代 SpendAskSplit 那张板的「超过 4 行折起」）。
+  rowsOpen: 'board:CheapFirst/rows.group',
 }
 
 const pointer = (id, scope = '') => `${scope} [data-node-pointer-id="${id}"]`.trim()
@@ -55,9 +55,9 @@ async function faces(page, scope = '') {
     aria: el.getAttribute('aria-label') || '',
     disabled: el.getAttribute('aria-disabled') === 'true',
     text: el.textContent || '',
-    // 行密度行尾的状态图标（✓ / 转圈 / 钟 / ⚠）2026-11-16 起没有了（SpendAskSplit 板取代 pointer.p2.row 那一句和 pointer.state.*）：缩略图、「已定位」里的不算。
-    trailingIcons: el.getAttribute('data-node-pointer') === 'row'
-      ? [...el.querySelectorAll('svg')].filter((svg) => !el.firstElementChild?.contains(svg) && !svg.closest('[data-node-pointer-located]')).length
+    // 行尾的状态图标（✓ / 转圈 / 钟 / ⚠）2026-11-16 起没有了（SpendAskSplit 板取代 pointer.p2.row 那一句和 pointer.state.*）：缩略图里的不算。
+    trailingIcons: el.getAttribute('data-node-pointer') === 'line'
+      ? [...el.querySelectorAll('svg')].filter((svg) => !svg.closest('[data-node-pointer="line"] [aria-hidden="true"]')).length
       : 0,
   })), `${scope} [data-node-pointer]`.trim())
 }
@@ -75,7 +75,7 @@ async function expectStatesBoard(page, state, record, english) {
   expectFace('np-done', 'result', A.done)
   expectFace('np-failed', 'failed', A.failed)
   expectFace('np-gone', 'removed', A.deleted)
-  expectFace('np-done', 'result', A.row, 'row')
+  expectFace('np-done', 'result', A.row, 'line')
   if (!/1\/3/.test(face('np-queued')?.text ?? '')) record(`${state.id} ${A.queued}: 排队小标没有第 k/N：${face('np-queued')?.text}`)
   if (!face('np-gone')?.disabled) record(`${state.id} ${A.deleted}: 已删除的指向元素必须不可点（aria-disabled）`)
   if (english && !/Opens it on the canvas/.test(face('np-done')?.aria ?? '')) record(`${state.id} ${A.p1}: 英文读屏名不对：${face('np-done')?.aria}`)
@@ -176,32 +176,22 @@ async function expectNodePointerState(page, state, record) {
         await noAccentOutline(page, state, record)
         break
       }
-      case 'np-rows-fold': {
-        // 5 行：露前 4 行 +「还有 1 个镜头」；点了全露、那颗按钮收走。正好 4 行：不折。
-        const five = page.locator('[data-lab-rows="five"]')
-        const four = page.locator('[data-lab-rows="four"]')
-        const shown = await five.locator('[data-node-pointer="row"]').count()
-        if (shown !== 4) record(`${state.id} ${A.rowsMore}: 5 行应只露 4 行，实际 ${shown}`)
-        const more = five.locator('[data-node-pointer-more]')
-        const moreText = (await more.textContent().catch(() => null))?.trim()
-        if (moreText !== '还有 1 个镜头') record(`${state.id} ${A.rowsMore}: 折起那一颗应是「还有 1 个镜头」，实际「${moreText}」`)
-        if (await four.locator('[data-node-pointer="row"]').count() !== 4 || await four.locator('[data-node-pointer-more]').count()) record(`${state.id} ${A.rowsMore}: 正好 4 行不该折`)
-        await more.click()
-        const opened = await five.locator('[data-node-pointer="row"]').count()
-        if (opened !== 5 || await five.locator('[data-node-pointer-more]').count()) record(`${state.id} ${A.rowsMore}: 点了「还有 1 个镜头」应全露 5 行、按钮收走，实际 ${opened} 行`)
+      case 'np-rows': {
+        // 12 行一列、30 行两列，全都露着，没有要点开的按钮；引号里的话写出来，没人说话的那一条写画面。
+        for (const [name, count, columns] of [['twelve', 12, '1'], ['thirty', 30, '2']]) {
+          const group = page.locator(`[data-lab-rows="${name}"] [data-node-pointer-group="line"]`)
+          const got = { rows: await group.locator('[data-node-pointer="line"]').count(), columns: await group.getAttribute('data-line-columns'), more: await group.locator('[data-node-pointer-more]').count() }
+          if (got.rows !== count || got.columns !== columns || got.more) record(`${state.id} ${A.rowsOpen}: ${count} 行应排 ${columns} 列、全露着、没有折起按钮，实际 ${JSON.stringify(got)}`)
+          const lines = await group.locator('[data-line-said]').evaluateAll((list) => list.map((el) => [el.getAttribute('data-line-said'), el.textContent ?? '']))
+          if (lines.some(([said, text], index) => (said === 'true') !== (index % 3 !== 2) || !text.trim() || (said === 'true') !== text.startsWith('「'))) record(`${state.id} ${A.rowsOpen}: 有引号的写引号里的话、没有的写画面，实际 ${JSON.stringify(lines.slice(0, 3))}`)
+        }
         await noAccentOutline(page, state, record)
         break
       }
       case 'np-p2': {
-        // 6 行超过折起阈值（SpendAskSplit chat.rows.more）：先露 4 行 +「还有 2 个镜头」，点了才全露。
-        const folded = await faces(page, '[data-node-pointer-group="row"]')
-        if (folded.length !== 4) record(`${state.id} ${A.rowsMore}: 6 行的列表应先露 4 行，实际 ${folded.length}`)
-        const rowsMore = page.locator('[data-node-pointer-group="row"] [data-node-pointer-more="2"]')
-        if (!(await expect(rowsMore).toBeVisible().then(() => true, () => false))) record(`${state.id} ${A.rowsMore}: 6 行的列表没有「还有 2 个镜头」`)
-        else await rowsMore.click()
-        const rows = await faces(page, '[data-node-pointer-group="row"]')
-        if (rows.length !== 6) record(`${state.id} ${A.row}: 展开后列表行应有 6 行，实际 ${rows.length}`)
-        if (!(await expect(page.locator(`${pointer('np-done')}[data-node-pointer="row"] [data-node-pointer-located]`).first()).toBeVisible().then(() => true, () => false))) record(`${state.id} ${A.located}: 点过的那一行没标「已定位」`)
+        const rows = await faces(page, '[data-node-pointer-group="line"]')
+        if (rows.length !== 6) record(`${state.id} ${A.row}: 列表行应有 6 行，实际 ${rows.length}`)
+        if (!(await expect(page.locator(`${pointer('np-done')}[data-node-pointer="line"][data-node-pointer-located="true"]`).first()).toBeVisible().then(() => true, () => false))) record(`${state.id} ${A.located}: 点过的那一行没有标出来`)
         const chips = page.locator('[data-node-pointer="chip"]')
         if (await chips.count() < 7) record(`${state.id} ${A.chip}: 句中小标签数量不对：${await chips.count()}`)
         await page.locator('[data-node-pointer-group="chip"] [data-node-pointer-more="2"]').click()
@@ -210,7 +200,7 @@ async function expectNodePointerState(page, state, record) {
         // 自己不再带 ring（box-shadow 里没有环），不再叠成双环。先按一下 Tab 让页面进入键盘模式，再聚焦才会匹配 :focus-visible。
         await page.keyboard.press('Tab')
         for (const [name, target] of [
-          ['列表行', page.locator('[data-node-pointer="row"]').first()],
+          ['列表行', page.locator('[data-node-pointer="line"]').first()],
           ['句中小标签', page.locator('[data-node-pointer="chip"]').first()],
           ['「+N」', page.locator('[data-node-pointer-group="chip"] [data-node-pointer-more]').first()],
         ]) {

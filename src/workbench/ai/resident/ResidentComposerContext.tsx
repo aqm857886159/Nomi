@@ -19,7 +19,7 @@ import { directorShotContextHandles } from '../../generationCanvas/nodes/directo
 import type { ResidentSurface } from './residentShellDisplay'
 import type { V4ComposerReference } from '../v4/agentPanelV4Types'
 import type { SkillListItemDto } from '../../api/skillApi'
-import { skillForKey } from '../../skillLibrary/skillDisplay'
+import { skillDisplaySummary, skillForKey } from '../../skillLibrary/skillDisplay'
 import { promptDisplayTitle } from '../../promptLibrary/promptDisplay'
 import { useResidentTimelineReferences } from './timelineAgentSurface'
 import { laneClient } from '../lane/laneClient'
@@ -128,8 +128,9 @@ export function useResidentComposerContext(surface: ResidentSurface, skills: rea
   })
   if (activeSkill) {
     const skill = skillForKey(skills, activeSkill.key)
+    const summary = skill ? skillDisplaySummary(skill, i18n.resolvedLanguage || i18n.language || 'zh-CN') : ''
     chips.push({ id: `skill:${activeSkill.key}`, kind: 'skill', label: skillLabel(activeSkill.key), cover: skill?.cover, preview: skill?.preview,
-      illustration: skill?.curation?.preview?.provenance === 'illustration', description: skill?.description ?? undefined,
+      illustration: skill?.curation?.preview?.provenance === 'illustration', description: summary || undefined,
       onRemove: () => { if (isCurrent()) useWorkbenchStore.getState().setCreationActiveSkill(null) } })
   } else if (prompt) chips.push({ id: `prompt:${prompt.id}`, kind: 'prompt', label: promptDisplayTitle(prompt), cover: prompt.mediaType === 'image' ? prompt.mediaUrl : undefined,
     preview: prompt.mediaUrl ? { url: prompt.mediaUrl, type: prompt.mediaType } : undefined,

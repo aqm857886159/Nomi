@@ -9,9 +9,13 @@
 //    避免目录升级推荐模型后老用户永远卡在旧值上。
 // 4. **老用户旧 `schemaVersion: 1`（按四类任务各存一条）不迁移（SG-3）**：读取旧版文件时不报错、
 //    不猜冲突四键，直接归一为 `{ schemaVersion: 2, byKind: {} }` 回到「自动」。
-// 5. **只有 `byKind` 两项（2026-12-05 用户拍板「删掉，回到两行」）**：主线曾在设置里加过「按场景细分」，
+// 5. **默认模型只有 `byKind` 两项（2026-12-05 用户拍板「删掉，回到两行」）**：主线曾在设置里加过「按场景细分」，
 //    多存一份按任务的默认，但没有任何读者用它挑模型。类型里不再有这个字段；盘上旧文件多出来的字段
 //    读取时直接丢弃，不报错、不迁移、读时不回写（用户下次保存时自然不再写它）。
+// 6. **`starterVideoResolution` = 这个人是新装的，视频「自动」先走便宜档（2026-12-27）**：只在全新安装、连模型目录都
+//    还没有的那一次启动写进来（`catalogStore.ensureBuiltinModelSeeds`），值是他最后一次点「生成」时卡上停着的清晰度。
+//    **缺席 = 老用户**，「自动」照旧走推荐梯队，一个字都不变。它只说「自动」怎么挑：手选了固定的视频模型就不起作用，
+//    改回自动又接着用原来那一档，所以手选时不删它。挑哪个模型不写在这里（`generationAutoPolicy.ts`）。
 
 /** 两类可设默认模型的生成媒介（设置 › AI 策略 2 行）。 */
 export const GENERATION_DEFAULT_MEDIA_KINDS = ["image", "video"] as const;
@@ -48,15 +52,33 @@ export type GenerationModelDefault = {
   modelKey: string;
 };
 
+/** 新装的人确认卡上那两格：先便宜的，想清楚一点再换。 */
+export const STARTER_VIDEO_RESOLUTIONS = ["480p", "720p"] as const;
+
+export type StarterVideoResolution = (typeof STARTER_VIDEO_RESOLUTIONS)[number];
+
+export function isStarterVideoResolution(value: unknown): value is StarterVideoResolution {
+  return typeof value === "string" && (STARTER_VIDEO_RESOLUTIONS as readonly string[]).includes(value);
+}
+
 export type GenerationModelDefaults = {
   schemaVersion: 2;
   /** 只放用户显式设过的媒介类型；缺席 = 该类走「自动」。 */
   byKind: Partial<Record<GenerationDefaultMediaKind, GenerationModelDefault>>;
+  /** 新装的人：视频「自动」用便宜的那一档，和他上次停在哪一格。缺席 = 老用户（见文件头第 6 条）。 */
+  starterVideoResolution?: StarterVideoResolution;
 };
 
 export const DEFAULT_GENERATION_MODEL_DEFAULTS: GenerationModelDefaults = {
   schemaVersion: 2,
   byKind: {},
+};
+
+/** 全新安装第一次启动写进盘的那一份：没手选过模型，视频先走 480p。 */
+export const FRESH_INSTALL_GENERATION_MODEL_DEFAULTS: GenerationModelDefaults = {
+  schemaVersion: 2,
+  byKind: {},
+  starterVideoResolution: "480p",
 };
 
 /**
@@ -91,7 +113,7 @@ function keySegment(value: unknown): string | null {
  * 清洗一份可能来自旧版本 / 被手改过 / 被写坏的设置文件。
  * - SG-3：非 `schemaVersion: 2`（含老用户 `schemaVersion: 1` 的四类任务各一条）一律不迁移，
  *   安全返回 `{ schemaVersion: 2, byKind: {} }` 回到「自动」。
- * - 丢弃：`byKind` 以外的一切字段（含已删的「按场景细分」）、未知媒介类型、形状不对的条目、两段 key 缺任何一段的条目。
+ * - 丢弃：`byKind` 与 `starterVideoResolution` 以外的一切字段（含已删的「按场景细分」）、未知媒介类型、形状不对的条目、两段 key 缺任何一段的条目。
  */
 export function normalizeGenerationModelDefaults(value: unknown): GenerationModelDefaults {
   const raw = record(value);
@@ -108,6 +130,10 @@ export function normalizeGenerationModelDefaults(value: unknown): GenerationMode
     if (!vendorKey || !modelKey) continue;
     byKind[mediaKind] = { vendorKey, modelKey };
   }
-  return { schemaVersion: 2, byKind };
+  return {
+    schemaVersion: 2,
+    byKind,
+    ...(isStarterVideoResolution(raw.starterVideoResolution) ? { starterVideoResolution: raw.starterVideoResolution } : {}),
+  };
 }
 

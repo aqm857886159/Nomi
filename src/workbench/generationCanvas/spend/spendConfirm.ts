@@ -32,9 +32,9 @@ export function settlePlanRows(rows: readonly PlanRow[]): PlanRow[] {
 export type { PlanRow }
 
 /**
- * 勾选清单里「勾上的那一批到底有几项（发几份请求）」与「合计要算哪几份价」的**唯一主人**：
- * 一镜先出首帧再出视频有两份问价单（同 rowId），按钮上的「生成 N 项」与「其中 K 项价未知」必须数同一样东西，
- * 物理杜绝「生成 5 项 · 预估 ≥0.3 · 其中 5 项价未知」这类自相矛盾。
+ * 勾选清单里「合计要算哪几份价」的**唯一主人**：
+ * 一镜先出首帧再出视频有两份问价单（同 rowId）；传进来的项带 `rowId` 后，由 `vendorPriceTotals` 按行归并未知数并标注「有一步价未知」，
+ * 与按钮按勾选行数计数的 `countTickedSpendItems` 口径一致。
  * 勾着却没有任何问价单的行计 1 项「价未知」（不丢、不当 0）。
  */
 export function selectTickedSpendPriceItems(
@@ -60,25 +60,10 @@ export function selectTickedSpendPriceItems(
   return selected
 }
 
-/** 勾选清单上此刻勾中的项数（与 `selectTickedSpendPriceItems` 同一定义，按钮与标题读它）。 */
-export function countTickedSpendItems(
-  planRows: readonly PlanRow[] | undefined,
-  price?: readonly PriceCandidate[],
-): number {
+/** 勾选清单上此刻勾中的行数（与 `vendorPriceTotals` 按 `rowId` 归并的未知价行数同一口径，按钮、标题与费用块数同一样东西）。 */
+export function countTickedSpendItems(planRows: readonly PlanRow[] | undefined): number {
   if (!planRows?.length) return 0
-  if (!price?.length) return planRows.filter(planRowTicked).length
-  let total = 0
-  for (const row of planRows) {
-    if (!planRowTicked(row)) continue
-    let matched = 0
-    if (row.id !== undefined) {
-      for (const candidate of price) {
-        if (candidate.rowId === row.id) matched += 1
-      }
-    }
-    total += matched > 0 ? matched : 1
-  }
-  return total
+  return planRows.filter(planRowTicked).length
 }
 
 /** 一批待确认节点实际要产出的张数/条数（由各最终请求的 `outputCount` 唯一算出，不重复手算）。 */
@@ -284,7 +269,7 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
     const p = get().pending
     if (!p?.planRows || row.disabled || row.blocked) return
     const planRows = settlePlanRows(p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate)))
-    set({ pending: { ...p, planRows, ...p.labelsFor?.(countTickedSpendItems(planRows, p.price)) } })
+    set({ pending: { ...p, planRows, ...p.labelsFor?.(countTickedSpendItems(planRows)) } })
     p.onPlanToggle?.(row, checked)
   },
 }))
@@ -394,7 +379,7 @@ export async function confirmStoryboardPlanBatch(opts: {
   price: readonly PriceCandidate[]
 }): Promise<boolean> {
   return askInProject(opts.project, {
-    ...opts.labelsFor(countTickedSpendItems(opts.planRows, opts.price)),
+    ...opts.labelsFor(countTickedSpendItems(opts.planRows)),
     labelsFor: opts.labelsFor,
     message: '',
     kind: 'generation',

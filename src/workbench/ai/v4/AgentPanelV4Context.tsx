@@ -22,6 +22,8 @@ export type V4TidyControls = Readonly<{
   busy?: boolean
   /** 助手还在回话，或他正在改要点：先不能整理。 */
   disabled?: boolean
+  /** 这个功能暂时停用：钮还在、灰着，底下那行说为什么。 */
+  paused?: boolean
   /** 上一次没整理成：钮上写「重试」。 */
   failed?: boolean
   onTidy: (remember: string) => void
@@ -173,11 +175,12 @@ function V4TidyForm({ tidy, cost, autoFocus, onDone }: {
 }): JSX.Element {
   const { t } = useTranslation()
   const [remember, setRemember] = React.useState('')
-  const locked = tidy.busy || tidy.disabled || cost === 'nothing'
-  const note = cost === 'nothing' ? t('agentPanelV4.tidyNothing')
-    : cost === 'unknown' ? sendCostUnknownPill(t)
-      : cost === 'free' ? t('agentPanelV4.tidyKeepsWords')
-        : t('agentPanelV4.tidyCost', { cost: cost.amount })
+  const locked = tidy.busy || tidy.disabled || tidy.paused || cost === 'nothing'
+  const note = tidy.paused ? t('common.featurePaused')
+    : cost === 'nothing' ? t('agentPanelV4.tidyNothing')
+      : cost === 'unknown' ? sendCostUnknownPill(t)
+        : cost === 'free' ? t('agentPanelV4.tidyKeepsWords')
+          : t('agentPanelV4.tidyCost', { cost: cost.amount })
   return (
     <form
       className="grid gap-1.5 border-t border-nomi-line-soft px-3.5 pb-3 pt-2.5"
@@ -199,7 +202,7 @@ function V4TidyForm({ tidy, cost, autoFocus, onDone }: {
           placeholder={t('agentPanelV4.tidyRemember')}
           aria-label={t('agentPanelV4.tidyRememberLabel')}
           data-v4-control="tidy-remember"
-          className="h-7 min-w-0 flex-1 text-ellipsis rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-60"
+          className="h-7 min-w-0 flex-1 text-ellipsis rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-60 disabled:cursor-not-allowed disabled:opacity-40"
         />
         <WorkbenchButton type="submit" variant="primary" size="sm" className="shrink-0" disabled={locked} autoFocus={autoFocus && !locked} data-v4-control="tidy-now">
           {tidy.busy ? t('agentPanelV4.tidyBusy') : tidy.failed ? t('agentPanelV4.tidyRetry') : t('agentPanelV4.tidyNow')}

@@ -65,14 +65,10 @@ export function partitionUnitsByTimelinePresence<T extends { nodeId: string }>(
   return { kept, skipped }
 }
 
-/** Prefer an authored subtitle; dialogue is the honest fallback when no subtitle was supplied. */
+/** 镜头带的字幕。老项目单独存的台词读盘时已经挪到这一格（shotDialogueInPrompt）。 */
 export function storyboardCaptionText(node: { meta?: Record<string, unknown> }): string | undefined {
-  const meta = node.meta || {}
-  for (const key of ['subtitle', 'dialogue']) {
-    const value = meta[key]
-    if (typeof value === 'string' && value.trim()) return value.trim()
-  }
-  return undefined
+  const value = node.meta?.subtitle
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 /** 镜头自带的那条字幕。占满它的片段，所以从第几帧到第几帧由落轨的一方填。 */

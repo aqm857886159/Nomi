@@ -193,7 +193,7 @@ describe('接缝正中的方块', () => {
   it('没起作用的一直亮着，说清为什么，再窄也点得到', async () => {
     await draw([[0, 20], [40, 60]], { scale: 1, transitions: [dissolve(5)] })
     const [seam] = seams()
-    expect(seam.getAttribute('aria-label')).toBe('叠化 0:00.17\n两个片段之间有空隙')
+    expect(seam.getAttribute('aria-label')).toBe(`${i18n.t('timelineEditor.transition.types.dissolve')} 0:00.17\n${i18n.t('timelineEditor.transition.reasons.not_contiguous')}`)
     expect(seam.className).not.toContain('opacity-0')
     expect(reachable(seam)).toBe(true)
   })

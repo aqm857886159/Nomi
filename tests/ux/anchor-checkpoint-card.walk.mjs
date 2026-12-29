@@ -46,8 +46,8 @@ const L = locale === 'en'
       title: 'The lead character look is out',
       approvePrefix: 'Looks right', // 「Looks right — shoot 2 shots」
       defer: 'Not yet',
-      reworkThis: 'Reshoot this',
-      reworkSelected: 'Reshoot the selected ones first',
+      reworkThis: 'Redo this',
+      reworkSelected: 'Redo the selected ones first',
       badgeNew: 'Fresh',
       badgeReuse: 'Reused',
       // 内部词红线（英文别名一并挡）
@@ -55,10 +55,10 @@ const L = locale === 'en'
     }
   : {
       title: '主角形象出片了',
-      approvePrefix: '形象都对', // 「形象都对，开拍 2 镜」
+      approvePrefix: '参考都对', // 「参考都对，开拍 2 镜」
       defer: '先不拍',
-      reworkThis: '重拍这张',
-      reworkSelected: '先重拍选中的',
+      reworkThis: '重做这张',
+      reworkSelected: '先重做选中的',
       badgeNew: '新拍',
       badgeReuse: '复用上集',
       forbidden: ['锚', '检查点', '冻结', '封存', '物化', '合同'],

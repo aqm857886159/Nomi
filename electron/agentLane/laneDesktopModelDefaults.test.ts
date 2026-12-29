@@ -16,4 +16,13 @@ describe('告诉模型的默认 = 宿主没点名时实际补上的默认（同�
     })
     expect(resolver.mock.calls.map((call) => call[0]).sort()).toEqual(['image_edit', 'image_to_video', 'text_to_image', 'text_to_video'])
   })
+
+  it('新装的人视频走「自动」：短、长两个和先按哪一档原样交给模型', () => {
+    const short = { providerId: 'apimart', modelId: 'sd-2', variantId: 'mini' }
+    resolver.mockImplementation((taskKind: string) => taskKind === 'text_to_video'
+      ? { moduleId: 'generation.single-shot', ...short, mode: taskKind, starter: { resolution: '480p', short, long: null } } : undefined)
+    expect(readLaneDeclaredDefaults()).toEqual({
+      text_to_video: { vendor: 'apimart', modelId: 'sd-2', starter: { resolution: '480p', short: { vendor: 'apimart', modelId: 'sd-2', variantId: 'mini' }, long: null } },
+    })
+  })
 })

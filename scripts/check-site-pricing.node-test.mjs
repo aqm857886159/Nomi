@@ -4,9 +4,12 @@ import test from 'node:test'
 import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
 import {
   ALL_PRICING_ROWS,
+  CALCULATOR_CHECKED,
+  CALCULATOR_ESTIMATE_NOTES,
   PRICE_CHECKED,
   PRICE_EXAMPLES,
   estimateVideo10s1080p,
+  renderAdCostBreakdown,
   renderModelDetailPriceTable,
   renderPriceCalculator,
   renderPriceExamples,
@@ -120,16 +123,16 @@ test('green: the price calculator block renders clean in both locales and its am
 
 test('red: a price calculator block with stale date, missing disclaimer, or fabricated $9.99 fails', () => {
   const calc = renderPriceCalculator('zh-CN')
-  const stale = calc.replace(`data-checked="${PRICE_CHECKED}"`, 'data-checked="2026-01-01"')
+  const stale = calc.replace(`data-checked="${CALCULATOR_CHECKED}"`, 'data-checked="2026-01-01"')
   assert.ok(priceBlockProblems(page(stale)).some((problem) => problem.includes('2026-01-01')))
-  const noDisclaimer = calc.replace(`按 APIMart 公开价（${PRICE_CHECKED}）预估，实际扣费以服务商后台为准。`, '')
+  const noDisclaimer = calc.replace(CALCULATOR_ESTIMATE_NOTES['zh-CN'], '')
   assert.ok(priceBlockProblems(page(noDisclaimer)).some((problem) => problem.includes('声明')))
   const fabricated = calc.replace('$0.0672', '$9.99')
   assert.ok(priceBlockProblems(page(fabricated)).some((problem) => problem.includes('$9.99')))
 })
 
 test('red: a hand-written section borrowing data-price-calculator without calculator structure is not stripped', () => {
-  const fake = `<section data-price-calculator data-checked="${PRICE_CHECKED}"><p>Estimate $9.99</p></section>`
+  const fake = `<section data-price-calculator data-checked="${CALCULATOR_CHECKED}"><p>Estimate $9.99</p></section>`
   assert.ok(findPriceMentions(pageText(page(fake))).length >= 1)
 })
 
@@ -266,5 +269,25 @@ test('价格页先答「拍一条大概多少钱」，单价只有一张表（�
     const answer = html.slice(at, tables[0].index)
     for (const { total } of PRICE_EXAMPLES) assert.ok(answer.includes(`<strong>${total}</strong>`), `${file}: 表前缺片型预估 ${total}`)
     assert.equal(tables[0][0].match(/class="price-apimart"/g)?.length, ALL_PRICING_ROWS.length, `${file}: 单价表行数不对`)
+  }
+})
+
+test('30s ad cost breakdown shares single source with calculator, hides internal filenames, and rejects stale date or fabricated amounts', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const block = renderAdCostBreakdown(locale)
+    const html = page(block)
+    assert.deepEqual(priceBlockProblems(html), [], locale)
+    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+    assert.ok(block.includes(CALCULATOR_CHECKED), `${locale}: includes unified snapshot date`)
+    assert.ok(!block.includes('priceSnapshot.json') && !block.includes('仓内') && !block.includes('快照'), `${locale}: hides internal snapshot terms`)
+    assert.ok(
+      priceBlockProblems(page(block.replace(`data-checked="${CALCULATOR_CHECKED}"`, 'data-checked="2026-01-01"'))).length > 0,
+      `${locale}: stale snapshot date fails`,
+    )
+    const sampleAmount = /\$\d+\.\d{2}/.exec(block)[0]
+    assert.ok(
+      priceBlockProblems(page(block.replace(sampleAmount, '$99.99'))).some((p) => p.includes('$99.99')),
+      `${locale}: fabricated amount fails`,
+    )
   }
 })

@@ -112,8 +112,8 @@ describe('停用的配音卡换模型', () => {
   })
 
   it('反例：换成别的模型，或卡上本来就不是停用的配音 → 不替他选音色', () => {
-    expect(change(oldCard({ modeId: 'speech' }, { voice: 'echo' }), 'suno-v6').meta.preset_voice).toBeUndefined()
-    const music = { ...oldCard({}), meta: { modelKey: 'suno-v6', modelVendor: 'apimart' } } as GenerationCanvasNode
+    expect(change(oldCard({ modeId: 'speech' }, { voice: 'echo' }), 'suno-v6.1').meta.preset_voice).toBeUndefined()
+    const music = { ...oldCard({}), meta: { modelKey: 'suno-v6.1', modelVendor: 'apimart' } } as GenerationCanvasNode
     const patch = change(music, 'seed-audio-1.5')
     expect(patch.meta.preset_voice).toBeUndefined()
   })

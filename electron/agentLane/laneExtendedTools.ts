@@ -1,3 +1,4 @@
+import { getDesktopLocale } from '../desktopLocale'
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { seenFirstText } from '../shared/agentCapabilities/seenWrite'
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from '../shared/agentLane/draftCanvasLanding'
@@ -16,7 +17,9 @@ import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
 import { TAKE_APART_VIDEO_CAPABILITY } from '../shared/agentCapabilities/takeApartVideo'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
+import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
 import { isTimelineTool } from '../shared/timeline/timelineTools'
+import { directorNextAction, directorReceiptText, directorRejection } from './laneCanvasTools'
 import { TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 export interface LaneExtendedPort {
@@ -78,20 +81,19 @@ function startedGenerationAction(result: unknown): LaneToolNextAction {
  * 只说「存好了、没生成、没花钱」，**不对画布有没有节点下结论**。
  */
 function draftSavedAction(result: unknown, generationHeld: boolean): LaneToolNextAction {
-  const canvas = describeDraftCanvasLanding(draftCanvasLandingOf(result))
+  const canvas = describeDraftCanvasLanding(draftCanvasLandingOf(result), getDesktopLocale())
   const saved = canvas ?? 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows.'
   const holdNotice = generationHeld ? ` ${TURN_GENERATION_HOLD_MESSAGE} ${TURN_GENERATION_HOLD_NEXT}` : ''
-  return { kind: 'none', userSees: `${saved} ${draftNextStep(operationIdOf(result))}${holdNotice}` }
+  return { kind: 'none', userSees: `${saved} ${draftNextStep()}${holdNotice}` }
 }
 
 /**
  * 草稿回执的「下一步」——**只此一处**（模型原先读到「没生成、没花钱」就收尾，用户要的图一张也没出）。
- * 它不替用户决定要不要生成：要不要由用户这一轮的原话定；回执只把「要生成时下一步是哪个工具、带哪个 id」说全。
- * 不改花钱闸：`generate` 照旧按审批档位出报价卡 / 代答。
+ * 它不替用户决定要不要生成：要不要由用户这一轮的原话定；`operationId` 只留在结构化 `nextAction` 与
+ * 尾行工具参数区，不写进 `userSees` 人话（#502），免得模型顺手把内部编号复述给创作者。
  */
-function draftNextStep(operationId: string | undefined): string {
-  const id = operationId ? ` with operationId=${operationId}` : ''
-  return `Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate${id} only if the user explicitly asked to generate the media this turn.`
+function draftNextStep(): string {
+  return 'Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate only if the user explicitly asked to generate the media this turn.'
 }
 
 /**
@@ -134,8 +136,7 @@ function nextActionFor(
       return canvasWriteNextAction({ operation: 'tidy_canvas' }, result as CanvasWriteResult)
     case 'link_canvas_nodes':
     case 'make_artifact':
-    case 'write_node_text':
-    case 'stage_shot': {
+    case 'write_node_text': {
       const changeId = typeof record.changeId === 'string' ? record.changeId : undefined
       return { kind: 'none', userSees: 'The canvas change is applied. It is reversible; call undo to take it back.', ...(changeId ? { changeId } : {}) }
     }
@@ -303,6 +304,11 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
       }))
       const shownFirst = seenFirstText(decision.result)
       if (shownFirst) return { ok: true, text: shownFirst, details: decision.result }
+      if (spec.contractId === DIRECTOR_WRITE_CAPABILITY.id) {
+        const directorResult = decision.result as DirectorWriteResult
+        if (!directorResult.applied) throw new LaneDomainFailure(directorRejection(directorResult, spec.name))
+        return { ok: true, text: directorReceiptText(directorResult), details: directorResult, nextAction: directorNextAction(directorResult) }
+      }
       throwIfExportRefused(spec.name, decision.result)
       const text = isCurrentShotWrite(spec.name)
         ? summarizeDraftedShotsForModel(decision.result, operationIdOf(decision.result)) ?? 'Draft saved. Read the project for its current shot identifiers.'

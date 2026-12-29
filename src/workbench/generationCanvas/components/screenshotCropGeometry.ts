@@ -1,10 +1,4 @@
-/**
- * 全局截图选区的纯几何 + 裁切。
- *
- * 选区一律用**归一化坐标**（0-1）而不是像素：抓到的图是物理像素（Retina 上是逻辑尺寸的 2 倍），
- * 而用户是在一张被 object-contain 缩放过的预览上拖的。存归一化值，两边就都不用关心缩放倍数了。
- */
-
+// The preview and PNG both use decoded image pixels, including on high-DPI displays.
 export type SelectionRect = { x: number; y: number; width: number; height: number }
 
 /** 两个拖拽端点 → 归一化矩形（反向拖也要正常出矩形，别出负宽高）。 */
@@ -25,45 +19,32 @@ export function normalizeSelectionRect(
   }
 }
 
-/** 归一化选区 → 源图像素矩形（至少 1px，避免 drawImage 拿到 0 宽高画出空白）。 */
+export type PixelRect = { sx: number; sy: number; sw: number; sh: number }
+
+/** A failed selection is never permission to use the entire screen. */
 export function selectionToPixelRect(
   selection: SelectionRect,
   imageWidth: number,
   imageHeight: number,
-): { sx: number; sy: number; sw: number; sh: number } {
-  const sx = Math.max(0, Math.min(imageWidth - 1, Math.round(selection.x * imageWidth)))
-  const sy = Math.max(0, Math.min(imageHeight - 1, Math.round(selection.y * imageHeight)))
-  const sw = Math.max(1, Math.min(imageWidth - sx, Math.round(selection.width * imageWidth)))
-  const sh = Math.max(1, Math.min(imageHeight - sy, Math.round(selection.height * imageHeight)))
-  return { sx, sy, sw, sh }
+): PixelRect | null {
+  const { x, y, width, height } = selection
+  if (![x, y, width, height, imageWidth, imageHeight].every(Number.isFinite) ||
+    x < 0 || y < 0 || x >= 1 || y >= 1 || width <= 0 || height <= 0) return null
+  const sx = Math.round(x * imageWidth)
+  const sy = Math.round(y * imageHeight)
+  const sw = Math.min(imageWidth - sx, Math.round(width * imageWidth))
+  const sh = Math.min(imageHeight - sy, Math.round(height * imageHeight))
+  return sw > 0 && sh > 0 ? { sx, sy, sw, sh } : null
 }
 
-function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image()
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('Unable to load screenshot.'))
-    if (!url.startsWith('data:') && !url.startsWith('blob:')) image.crossOrigin = 'anonymous'
-    image.src = url
-  })
-}
-
-export async function cropScreenshotRegion(
-  url: string,
-  selection: SelectionRect,
-): Promise<{ dataUrl: string; width: number; height: number } | null> {
-  if (typeof document === 'undefined') return null
-  const image = await loadImage(url).catch(() => null)
-  if (!image) return null
-  const imageWidth = image.naturalWidth || image.width
-  const imageHeight = image.naturalHeight || image.height
-  if (!imageWidth || !imageHeight) return null
-  const { sx, sy, sw, sh } = selectionToPixelRect(selection, imageWidth, imageHeight)
+/** Use the decoded preview itself. Never re-fetch an asset or put a data URL in the graph. */
+export async function cropScreenshotRegion(image: HTMLImageElement, rect: PixelRect): Promise<Blob | null> {
+  const { sx, sy, sw, sh } = rect
   const canvas = document.createElement('canvas')
   canvas.width = sw
   canvas.height = sh
   const context = canvas.getContext('2d')
   if (!context) return null
   context.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh)
-  return { dataUrl: canvas.toDataURL('image/png'), width: sw, height: sh }
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
 }

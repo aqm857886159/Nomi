@@ -1,7 +1,7 @@
 export const zhTimelinePreview = {
   player: '预览播放器',
   canvas: '画面预览',
-  gapHint: '播放头处为空隙 · 导出时此段为黑场',
+  gapHint: '这里没有画面 · 导出时会显示黑屏',
   videoPlayFailed: '视频播放失败：{{message}}',
   videoLoadFailed: '视频加载失败：{{message}}',
   exportFailed: '导出失败',
@@ -147,8 +147,8 @@ type TranslationShape<T> = {
 
 export const enTimelinePreview = {
   player: 'Preview player',
-  canvas: 'Canvas preview',
-  gapHint: 'Playhead is on a gap · exports as black here',
+  canvas: 'Preview',
+  gapHint: 'No video here · exports as black',
   videoPlayFailed: 'Video playback failed: {{message}}',
   videoLoadFailed: 'Video loading failed: {{message}}',
   exportFailed: 'Export failed',

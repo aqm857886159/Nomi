@@ -1,6 +1,6 @@
 /**
  * 全局截图（默认关，设置里开）在画布这一侧的接线：
- * 热键抓完整屏 → 主进程落素材 → 这里收到事件、弹选区面板 → 框完落节点（见 ScreenshotCropOverlay）。
+ * 热键抓完整屏 → 这里接收内存预览、弹选区面板 → 确认后存图、落节点（见 ScreenshotCropOverlay）。
  *
  * 三条消息都要接：抓到了 / 没权限 / 抓失败。**「按了没反应」是最糟的形态**，
  * 尤其未授权那条——macOS 的屏幕录制权限没法程序化申请，不说用户根本不知道要去哪开。
@@ -15,8 +15,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { withMainProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { ScreenshotCropOverlay } from './ScreenshotCropOverlay'
 
-type ScreenshotCapture = { url: string; width: number; height: number }
-type ScreenshotSession = Readonly<{ capture: ScreenshotCapture; project: ProjectExecutionContext }>
+type ScreenshotSession = Readonly<{ id: string; capture: Blob; project: ProjectExecutionContext }>
 
 /**
  * 订阅 + 挂载一起给（同 useNodeMediaPreview 的写法）：调用方只要把 `screenshotOverlay` 塞进 JSX 就行，
@@ -31,13 +30,18 @@ export function useCanvasScreenshotCapture(params: {
   const [screenshot, setScreenshot] = React.useState<ScreenshotSession | null>(null)
 
   React.useEffect(() => {
+    if (params.readOnly) {
+      setScreenshot(null)
+      return undefined
+    }
     const bridge = getDesktopBridge()?.screenshot
     if (!bridge) return undefined
     const offCaptured = bridge.onCaptured?.((payload) => {
-      if (!payload?.url) return
+      if (!payload?.png?.byteLength) return
       // 抓屏期间换了项目（含 A→B→A）：这张图属于原项目，不在新项目里弹面板——不签发即取消。
       withMainProjectAction(payload.surfaceBinding, (project) => {
-        setScreenshot({ capture: { url: payload.url, width: payload.width, height: payload.height }, project })
+        const capture = new Blob([payload.png], { type: 'image/png' })
+        setScreenshot({ id: crypto.randomUUID(), capture, project })
       })
     })
     const offDenied = bridge.onDenied?.(() => {
@@ -52,7 +56,7 @@ export function useCanvasScreenshotCapture(params: {
       })
     })
     return () => { offCaptured?.(); offDenied?.(); offFailed?.() }
-  }, [t])
+  }, [params.readOnly, t])
 
   React.useEffect(() => {
     if (!screenshot) return undefined
@@ -62,14 +66,14 @@ export function useCanvasScreenshotCapture(params: {
     return () => screenshot.project.signal.removeEventListener('abort', close)
   }, [screenshot])
 
-  const clearScreenshot = React.useCallback(() => setScreenshot(null), [])
   const screenshotOverlay = screenshot && !params.readOnly ? (
     <ScreenshotCropOverlay
+      key={screenshot.id}
       capture={screenshot.capture}
       project={screenshot.project}
       basePosition={params.getInsertPosition()}
       categoryId={params.categoryId}
-      onClose={clearScreenshot}
+      onClose={() => setScreenshot((current) => (current === screenshot ? null : current))}
     />
   ) : null
   return { screenshotOverlay }

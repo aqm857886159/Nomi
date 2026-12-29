@@ -95,7 +95,7 @@ test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和
   fs.mkdirSync(path.dirname(dataFile), { recursive: true })
   fs.writeFileSync(dataFile, JSON.stringify({ schemaVersion: 1, models: [] }))
   // 独立工作目录 + 新进程，真实读取各自的 package.json、标签和已提交数据，避免模块缓存掩盖主干变更。
-  for (const file of ['marketing/content/prices', 'scripts/marketing', 'scripts/check-site-live-demos.mjs', 'scripts/site/released-version.mjs', 'src/i18n/locales/agentPanelV4.ts']) {
+  for (const file of ['marketing/content/prices', 'scripts/marketing', 'scripts/check-site-live-demos.mjs', 'scripts/site/released-version.mjs', 'src/i18n/locales/agentPanelV4.ts', 'electron/catalog/priceSnapshot.json']) {
     fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true })
   }
   const render = () => execFileSync(process.execPath, ['--input-type=module', '-e', `

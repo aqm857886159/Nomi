@@ -9,6 +9,7 @@ import { EditingImportContext, isEditingFileDrag } from '../assets/assetEditingI
 import type { AssetKind } from '../assets/assetTypes'
 import { ASSET_KIND_FILTER_VALUES } from '../assets/assetLibraryPanelFilters'
 import { clipSource } from './clipSource'
+import { useTimelineFilePicker } from './useTimelineFilePicker'
 import { clampTimelinePlayhead, computeTimelineDuration } from './timelineMath'
 import { dropReading } from './timelineTimecode'
 import { captionsRidingWith } from './kernel/timelineFollow'
@@ -321,6 +322,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
             : null
     if (target) setContextMenu({ target, x: event.clientX, y: event.clientY })
   }, [frameFromClientX])
+  const filePicker = useTimelineFilePicker(presentFeedback)
   const handleRegenerate = React.useCallback((clipId: string) => {
     const clip = shownTimeline(useWorkbenchStore.getState()).tracks.flatMap((track) => track.clips).find((item) => item.id === clipId)
     const source = clip ? clipSource(clip) : null
@@ -399,6 +401,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
       aria-label={regionLabel}
       style={{ '--workbench-timeline-content-width': `${rulerWidth}px` } as React.CSSProperties}
     >
+      {filePicker.input}
       <TimelineToolbar
         run={runAction}
         viewportWidth={contentViewportWidth}
@@ -494,7 +497,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
             {durationFrame === 0 && !landing ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} viewportWidth={contentViewportWidth} /> : null}
           </div>
         </div>
-        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onAddAssets={openAssets} onFeedback={presentFeedback} /> : null}
+        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChooseFile={choice => { setFeedback(''); filePicker.open(choice) }} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onAddAssets={openAssets} onFeedback={presentFeedback} /> : null}
         <TimelineShortcutsDialog opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       </div>
       {/* 面板贴着内容高，再排一行就在下沿外面；浮在底下才一定看得见，也不把别的行顶走。 */}

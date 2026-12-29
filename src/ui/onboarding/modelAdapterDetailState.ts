@@ -30,7 +30,7 @@ export type ModelAdapterDetailState = {
   tone: ModelStatusTone
   /**
    * adapting / needs* 是「接下来做什么」，status 是没有可做的事、只说现状。
-   * 标题永远是五个状态词之一（`status`），和列表那一行同一个投影；这里不再有「未验证 / 已验证 / 没试跑」。
+   * 标题永远是状态词之一（`status`），和列表那一行同一个投影；这里不再有「未验证 / 已验证 / 没试跑」。
    */
   state: 'adapting' | 'needsCapability' | 'needsTransport' | 'status'
   status: ModelStatusPresentation

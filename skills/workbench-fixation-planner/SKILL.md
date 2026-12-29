@@ -16,6 +16,9 @@ metadata:
       summary:
         zh-CN: 定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张参考卡，并写入净底无文字的定妆/定景提示词（剧本驱动、一锚一图、身份锁定），写入生成画布。
         en: Identify story characters and locations and plan consistent reference images.
+      creatorSummary:
+        zh-CN: "从脚本中提炼核心产品、人物与场景，自动在画布建好视觉参考卡并补齐参考描述。"
+        en: "Extract key products, characters, and scenes from a script and set up visual reference cards on the canvas."
       appliesTo:
       - text
       group:

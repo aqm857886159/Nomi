@@ -79,6 +79,8 @@ export const DELIBERATELY_NOT_SEEDED = [
   "telemetry-settings.json",
   "telemetry-session-state.json",
   "update-reminder.json",
+  // 官网取来的一份缓存，几秒后自己会再取。
+  "paused-features.json",
   "project.json",
   // 记的是稳定版自己那次导出的临时目录：带过去，Preview 会去清别人正在用的目录。
   "jianying-staging.json",

@@ -76,4 +76,4 @@
 - `hostConfigWrite.test.ts:55–89,169–264,452` 覆盖原地写、整份替换、读错与重入、两次换名返回前被调包以及短暂共享冲突。合成中断盘面不等于真实掉电。
 - `mcpHostMigration.test.ts:733–772,817–850,871–930` 覆盖签名 v3 尾逗号、引号键与相邻表、目标大整数、邻项原词、明确切换、过期版本与重试。`mcpConfig.test.ts:825–961` 起覆盖读错、未知邻项、监听、锁归属和多进程登记。
 - `electron/preload/runtimeBridge.test.ts:108–115` 核版本与意图透传。`src/ui/onboarding/connectAssistantCard.behavior.test.tsx:166–261` 核撤销失效、普通重试和两种混合次序。真实宿主用例 `mcpHostMigration.realHost.test.ts` 不在上述五文件批次。
-- 命令探针另沿用[握手复盘](2026-12-17-mcp-verify-forwarder-env.md)。`mcpVerify.ts:156–186` 区分同一命令启动期异步缺失后连接关闭、已启动后读文件失败及协议返回的错误。旧 32 项记录早于新解析器。当前 `mcpVerify.test.ts:308` 已用 JSON 字符串转义 Windows 路径。单验了从 Codex TOML 读回命令并完成握手这一项，1 过、30 未选。不能外推为整组在新解析器上通过。命令探针、真实宿主和中英文实窗均不由这份复盘签收。
+- 命令探针另沿用 2026-12-17 握手复盘（代码主人见 `electron/capabilityCore/mcpVerify.ts`）。`mcpVerify.ts:156–186` 区分同一命令启动期异步缺失后连接关闭、已启动后读文件失败及协议返回的错误。旧 32 项记录早于新解析器。当前 `mcpVerify.test.ts:308` 已用 JSON 字符串转义 Windows 路径。单验了从 Codex TOML 读回命令并完成握手这一项，1 过、30 未选。不能外推为整组在新解析器上通过。命令探针、真实宿主和中英文实窗均不由这份复盘签收。

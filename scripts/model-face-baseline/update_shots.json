@@ -52,7 +52,7 @@
               "type": "array"
             },
             "aspectRatio": {
-              "description": "e.g. 16:9/auto",
+              "description": "e.g. 16:9 or auto",
               "pattern": "\\S",
               "type": "string"
             },
@@ -88,7 +88,7 @@
               "type": "string"
             },
             "modeId": {
-              "description": "Mode id",
+              "description": "Defaults to matching refs",
               "pattern": "\\S",
               "type": "string"
             },
@@ -98,17 +98,17 @@
               "type": "string"
             },
             "options": {
-              "description": "Model options (list_models)",
+              "description": "Via list_models (e.g. resolution)",
               "items": {
                 "additionalProperties": false,
                 "properties": {
                   "name": {
-                    "description": "Option key (not duration/aspectRatio)",
+                    "description": "list_models key, never duration/aspectRatio",
                     "pattern": "\\S",
                     "type": "string"
                   },
                   "value": {
-                    "description": "Allowed string (list_models)",
+                    "description": "list_models value as string",
                     "type": "string"
                   }
                 },
@@ -158,7 +158,7 @@
               "type": "string"
             },
             "variantId": {
-              "description": "Variant id",
+              "description": "list_models variant",
               "pattern": "\\S",
               "type": "string"
             }

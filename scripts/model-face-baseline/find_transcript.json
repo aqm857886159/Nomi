@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "transcript.read",
-  "description": "Search cached transcripts for spoken phrases and frame ranges. Locating when a phrase is spoken. Not for paging dialogue (read_transcript) or media files (search_media).",
+  "description": "Search cached transcripts for spoken phrases and frame ranges. Not for paging dialogue (read_transcript) or media files (search_media).",
   "effect": "read",
   "effectGroups": null,
   "examples": [

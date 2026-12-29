@@ -1,5 +1,6 @@
 import { quoteSpendLine } from "../ai/onboarding/vendorPricePreview";
 import { readCatalog } from "../catalog/catalogStore";
+import { refusePausedModel } from "../catalog/pausedModelRefusal";
 import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import { assertProductionGenerationPayloadHash, productionGenerationPayloadHash } from "./productionGenerationAuthorization";
 
@@ -22,12 +23,13 @@ export const approvedRequestDigest = ({ vendor, request }: TaskPayload): string 
 
 /**
  * Run 批过的一次发送。`requestDigest` 必须是批的那一刻记下的，不是发的时候拿手里这份现算——现算就等于没核。
- * 一张准入放行一次；`expected` 另核执行时真挑中的那一行目录。
+ * 一张准入放行一次；`expected` 另核执行时真挑中的那一行目录。名单停住的模型在这里拒，这一次不算用掉。
  */
 export function admitApprovedRequest(requestDigest: string, expected: (charge: TaskCharge) => boolean = () => true): RunApprovedAdmission {
   let used = false;
   return { requestDigest, spendGate: async (charge) => {
     if (used || !expected(charge)) throw new Error("Task does not match approved Run");
+    refusePausedModel(charge.vendorKey, charge.modelKey);
     used = true;
   } } as RunApprovedAdmission;
 }

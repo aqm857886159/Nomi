@@ -1,65 +1,24 @@
-# docs 总地图 — 要找 X 去哪
+# 文档从这里找
 
-> 查文档前先看这张表，按「我要找什么」跳到对应目录；索引仍有历史存量缺口，查不到时必须继续全量 grep。
-> 各目录若有自己的索引（如 plan/），表里直接给出。
+要改代码，先看 [`ARCHITECTURE-NOW.md`](ARCHITECTURE-NOW.md)：剪辑、助手、画布、花钱、存盘、模型六块，每块写了归谁、从哪进、别碰什么、怎么验。看完就能动手，下面的用到再点。
 
-
-## 按「我要找什么」定位
-
-| 我要找… | 去这里 |
+| 我要找 | 去这里 |
 |---|---|
-| **接下来要做什么（唯一 TODO 真相源）** | 2026-09-28 起由维护者在私有位置维护，不在公开仓库；派工/出方案/开分支前找协调会话对照 |
-| **某个设计到底落地没有** | 设计落地对账由维护者私下维护（2026-09-28 起不在公开仓库），找协调会话 |
-| **用户当时到底怎么说的（原话 / 截图 / 原始调研）** | 原始资料由维护者私下维护（2026-09-28 起不在公开仓库），找协调会话 |
-| **某个功能的方案/执行计划** | [`plan/`](plan/) → 先读 [`plan/INDEX.md`](plan/INDEX.md)（按主题分组的查找表）|
-| **跨阶段总纲 / master plan** | [`superpowers/plans/`](superpowers/plans/) |
-| **每个子系统现在真正跑的是什么**（防止把三个月前的方案当现状） | [`ARCHITECTURE-NOW.md`](ARCHITECTURE-NOW.md) |
-| **术语表：同一个东西的多个叫法（搜不到时先查这里）** | [`GLOSSARY.md`](GLOSSARY.md) |
-| **已拍板但还没交付的，都欠着什么** | `pnpm run ledger:brief` 看一行摘要（每轮 L0 hook 也会自动顶出来）；`pnpm run gen:ledger` 生成本地 `DELIVERY-LEDGER.md`——**本地视图、不进 git**（它含全局计数，commit 了两个分支会永远抢它）|
-| **设计系统 / token / 组件规范** | [`design/`](design/) → 核心是 `design/nomi-design-system.md`（任何 UI 改动前必读）|
-| **2026-10-08 已拍板的四份设计（列表视图 / 自动引用 / 画布拉环与空节点 / 应用内更新提醒）接手索引** | [`design/2026-10-08-approved-designs.md`](design/2026-10-08-approved-designs.md) → 用户原话、拍板结果、样张分支、实现进度 |
-| **把 Nomi 做页面的办法搬到别的产品**（在 Nomi 里画界面看下一行） | [`design/page-design-process.md`](design/page-design-process.md) → 七道闸 + 每道闸防的真实事故 + 可复制的模板/门岗/断言 |
-| **要画界面，从哪开始** | [`engineering/design-pipeline.md`](engineering/design-pipeline.md) → 先写给谁用、放进真页面画、怎么算过、清单；外部来源与常见问题见 [`design/nomi-design-flow-howto.md`](design/nomi-design-flow-howto.md) |
-| **找参考：跨平台素材检索 connector（TikHub 抖音/小红书/TikTok 广告库）** | `plan/2026-09-07-find-reference-connector.md` → 四列表、每平台归一、媒体直链处理、402/429 错误分类修正、诚实边界 |
-| **界面为什么越长越杂 · 减法设计（新面三件产物 + 图标语义门岗；三件产物 2026-11-14 起不再强制，并进设计卡 ★1）** | `plan/2026-09-07-subtractive-design-process.md` → 诊断出的两个洞、四件落地、`check:icon-semantics` 判据与三条刻意排除 |
-| **按钮该说话还是该画图标（三档 + 文案硬约束 + 门岗）** | `plan/2026-09-10-button-icon-rule-gate.md` → 规则落在设计系统 §1.8、动作规范词落在 [`GLOSSARY.md`](GLOSSARY.md)；一手规范摘录（Apple HIG / Material 3 / NN/g，含一处真实分歧）见 `research/2026-09-10-button-icon-rule/prior-art.md` |
-| **修之前先数门：一份状态到底有几个写/读入口** | `plan/2026-09-11-door-map-rule.md` → 规则见 R27（派工两段式）；工具 `node scripts/door-map.mjs <符号或文件>`；全仓七个核心状态的门普查见 `audit/2026-09-11-door-census.md` |
-| **代码健康 / 周期审计 / 问题分级** | [`audit/`](audit/) |
-| **某版本改了什么** | [`release-notes/`](release-notes/) |
-| **多智能体编排（如何派工/收货/接力多个 Codex/Opus 执行体）** | [`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md)（CLAUDE.md R27 的 L2 详解）|
-| **工作模式（流水线、Codex 规矩 / 质量画像 / 任务书模板 / 交付账本）** | [`engineering/execution-modes.md`](engineering/execution-modes.md) + [`engineering/codex/rules.md`](engineering/codex/rules.md) + [`engineering/codex/quality-profile.md`](engineering/codex/quality-profile.md) + [`engineering/codex/templates/`](engineering/codex/templates/) + [`engineering/codex/delivery-ledger.jsonl`](engineering/codex/delivery-ledger.jsonl) |
-| **做一次调研（模板 / 必查的信息面 / 自媒体来源怎么抓）** | [`research/TEMPLATE.md`](research/TEMPLATE.md) + [`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md) §15；TikHub 接口契约在 [`research/tikhub-api-notes.md`](research/tikhub-api-notes.md) |
-| **全方位学习竞品 / 每 3 天复查产品与营销** | [`research/competitive/README.md`](research/competitive/README.md) → 产出与对标名单都在私有仓（公开仓不放竞品内容），本文件只指路；技能 [`nomi-competitive-radar`](../agent-skills/nomi-competitive-radar/SKILL.md) |
-| **现在还有谁在改这几个文件** | `node scripts/open-work.mjs <路径>` 当场算，不用登记；派工和开请求时自动附上 |
-| **Agent 运行时切换前的回放影子夜跑（怎么跑 / 报告在哪 / 7 天绿从哪天起算）** | `engineering/agent-lane-replay-shadow.md` |
-| **本仓踩过的坑（走查假绿 / CI 红绿判读 / 分支合并 / 平台故障 / 产品判断）** | [`lessons/INDEX.md`](lessons/INDEX.md) — 按触发场景查，别通读 |
-| **架构定义** | [`architecture/`](architecture/) ｜ Agent Harness 架构在 `plan/2026-06-09-agent-harness-architecture.md` |
-| **媒体素材** | [`media/`](media/) |
+| 怎么跑起来、哪条命令查什么 | [`engineering/commands.md`](engineering/commands.md) |
+| 某条规则的细节 | [`engineering/rules.md`](engineering/rules.md)，更细的在 [`engineering-rules.md`](engineering-rules.md) |
+| 这个坑有没有人踩过 | [`lessons/INDEX.md`](lessons/INDEX.md)，拿现象或文件名搜，不用通读 |
+| 同一样东西的几个叫法 | [`GLOSSARY.md`](GLOSSARY.md) |
+| 画界面从哪开始、怎么算过 | [`engineering/design-pipeline.md`](engineering/design-pipeline.md) |
+| 颜色、字号、组件、文案怎么用 | [`design/nomi-design-system.md`](design/nomi-design-system.md) |
+| 点过头的样张 | [`design/2026-10-08-approved-designs.md`](design/2026-10-08-approved-designs.md)，更新的样张在维护者的私有仓 |
+| 走一遍软件、写走查 | [`engineering/acceptance-walkthrough-doctrine.md`](engineering/acceptance-walkthrough-doctrine.md) |
+| 推分支、审查、合并、状态怎么说 | [`engineering/delivery-and-review.md`](engineering/delivery-and-review.md) |
+| 派助手、接力、收货 | [`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md) |
+| 接一个新模型、供应商官方文档地址 | [`integrations/provider-api-docs.md`](integrations/provider-api-docs.md) |
+| 外部助手怎么连 Nomi、怎么写技能包 | [`integrate-with-your-agent.md`](integrate-with-your-agent.md)、[`skill-pack-format.md`](skill-pack-format.md) |
+| 发一个版本 | [`release-process.md`](release-process.md)，各版改了什么在 [`release-notes/`](release-notes/) |
+| 给用户看的说明 | [`quickstart.md`](quickstart.md)、[`user-guide.md`](user-guide.md) |
 
-## 目录一览
+待办、竞品和用户原话在维护者的私有仓，不在这里。谁正在改同一个文件，跑 `node scripts/open-work.mjs <路径>` 当场看。
 
-| 目录 | 用途 |
-|---|---|
-| `roadmap/` | 指引：待办、设计落地对账与原始资料 2026-09-28 起由维护者在私有位置维护 |
-| `plan/` | 方案/执行文档（**有 INDEX.md，但仍有历史存量缺口**）|
-| `superpowers/plans/` | 跨阶段总纲 / master plan |
-| `onboarding-trials/` | 模型接入实测产物 |
-| `design/` | 设计系统 + 设计提案 |
-| `release-notes/` | 版本变更记录 |
-| `archive/` | 历史归档 |
-| `audit/` | 周期审计 + 诊断 |
-| `mockups/` | HTML 样张 |
-| `qa/` | 测试记录 |
-| `research/` | 调研与论文雷达（**模板 `research/TEMPLATE.md`**；调研附件放 `research/<date>-<topic>/`）|
-| `workflow/` | 工作流方法论 |
-| `engineering/` | 工程手册（多智能体编排等，CLAUDE.md 规则索引的 L2 详解）|
-| `lessons/` | 教训库：踩过且还会再踩的坑，一条一个文件（**有 INDEX.md，新增必挂号**）|
-| `handoff/` | 会话交接 |
-| `architecture/` `marketing/` `media/` `product/` `ui-designs/` | 其它专题目录 |
-
-## 相关索引（非 docs/）
-
-- **会话记忆索引**：`~/.claude/.../memory/MEMORY.md`（跨会话事实，每行一条）。**踩坑教训的真相源已迁入 [`lessons/`](lessons/INDEX.md)**（2026-09-02），本机记忆里对应文件只剩一行指针；那边现在只留本机环境与在途战况。
-- **生成画布代码入口图**：[`../src/workbench/generationCanvas/ENTRY.md`](../src/workbench/generationCanvas/ENTRY.md)
-- **工程纪律**：`../CLAUDE.md`（速览 + R1–R14）
-
+`plan/`、`audit/`、`research/`、`evidence/`、`fixes/` 是当时的记录，说的是那一天的样子；和代码对不上时以代码为准。

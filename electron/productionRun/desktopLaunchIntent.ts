@@ -145,11 +145,16 @@ function hasBackgroundAdditionalData(additionalData: unknown): boolean {
  *     `Nomi Helper`，或 `additionalData.launchIntent === "background"` → 后台/无头调用，绝不叫回主窗；
  *   · 其余（用户双击应用图标 / 任务栏启动）→ 正常恢复并聚焦主窗。
  */
+/** 从命令行参数中取出第一条 `nomi://` 深链（冷启 argv 与 second-instance 共用同一判据）。 */
+export function findDeepLinkArg(argv: readonly string[]): string | null {
+  return argv.find((value) => typeof value === "string" && value.startsWith("nomi://")) ?? null;
+}
+
 export function classifySecondInstance(
   commandLine: readonly string[],
   additionalData?: unknown,
 ): SecondInstanceDecision {
-  const deepLink = commandLine.find((value) => typeof value === "string" && value.startsWith("nomi://")) ?? null;
+  const deepLink = findDeepLinkArg(commandLine);
   if (deepLink) {
     return { shouldRevealWindow: true, deepLink, reason: "deep-link" };
   }

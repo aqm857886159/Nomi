@@ -78,7 +78,7 @@ const REGISTERED_CONTRACTS = [
   RUN_CANCEL_CAPABILITY,
 ] as const satisfies readonly CapabilityContract<unknown, unknown>[];
 
-/** 全部契约。`director.write`（3D-BOX `stage_shot` 的仅内部契约）2026-10-16 起常驻（开关随切换删除）。 */
+/** 全部契约。`director.write`（3D-BOX `stage_scene` / `stage_cast` / `stage_camera` 的仅内部契约）常驻。 */
 export const CAPABILITY_CONTRACTS = [...REGISTERED_CONTRACTS, DIRECTOR_WRITE_CAPABILITY] as const satisfies readonly CapabilityContract<unknown, unknown>[];
 
 /**

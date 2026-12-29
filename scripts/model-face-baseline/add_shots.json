@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Draft new shots in a plan. Creating new shots or splitting a script. Edit: update_shots; recurring subjects: add_anchors; links: link_canvas_nodes; artifacts: make_artifact; staging: stage_shot. Call generate only if asked. Top-level settings apply to all. Each shot sends only its own prompt+refs; repeat shared style. Unsupported options drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Draft shots in a plan. New shots or splitting a script. Edit: update_shots; recurring: add_anchors; links: link_canvas_nodes; layout: tidy_canvas; artifacts: make_artifact; 3D staging: stage_scene. Generate only if asked. Top-level settings apply to all shots. Repeat shared style per prompt (each sends only its prompt+refs). Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -21,17 +21,17 @@
         "shots": [
           {
             "durationSec": 5,
-            "prompt": "远景，雨夜街口推近路灯，暖色胶片感",
-            "title": "街口"
+            "prompt": "远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒",
+            "title": "雨夜街口"
           },
           {
             "durationSec": 4,
-            "prompt": "近景，推开店门暖光涌出，暖色胶片感",
+            "prompt": "近景，小周推开店门说：「有人吗？」暖色胶片感，细颗粒",
             "title": "推门"
           }
         ]
       },
-      "when": "Write two shots:"
+      "when": "Two shots sharing one look."
     }
   ],
   "execution": {
@@ -50,7 +50,7 @@
     "additionalProperties": false,
     "properties": {
       "aspectRatio": {
-        "description": "e.g. 16:9/auto",
+        "description": "e.g. 16:9 or auto",
         "pattern": "\\S",
         "type": "string"
       },
@@ -74,12 +74,12 @@
         "type": "string"
       },
       "firstFrameModel": {
-        "description": "Image model for first frame",
+        "description": "First-frame image model",
         "pattern": "\\S",
         "type": "string"
       },
       "media": {
-        "description": "Media",
+        "description": "image or video",
         "enum": [
           "image",
           "video"
@@ -87,7 +87,7 @@
         "type": "string"
       },
       "modeId": {
-        "description": "Mode id",
+        "description": "Defaults to matching refs",
         "pattern": "\\S",
         "type": "string"
       },
@@ -102,17 +102,17 @@
         "type": "string"
       },
       "options": {
-        "description": "Model options (list_models)",
+        "description": "Via list_models (e.g. resolution)",
         "items": {
           "additionalProperties": false,
           "properties": {
             "name": {
-              "description": "Option key (not duration/aspectRatio)",
+              "description": "list_models key, never duration/aspectRatio",
               "pattern": "\\S",
               "type": "string"
             },
             "value": {
-              "description": "Allowed string (list_models)",
+              "description": "list_models value as string",
               "type": "string"
             }
           },
@@ -125,7 +125,7 @@
         "type": "array"
       },
       "shots": {
-        "description": "In story order",
+        "description": "Story order",
         "items": {
           "additionalProperties": false,
           "properties": {
@@ -155,7 +155,7 @@
               "type": "string"
             },
             "prompt": {
-              "description": "Visual/motion prompt (user language)\nmaxLength=8000.",
+              "description": "Visual, motion, camera; speaker's quoted speech (user lang)\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },
@@ -189,7 +189,7 @@
         "type": "array"
       },
       "variantId": {
-        "description": "Variant id",
+        "description": "list_models variant",
         "pattern": "\\S",
         "type": "string"
       }

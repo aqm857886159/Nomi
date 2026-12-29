@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "video.take-apart",
-  "description": "Take a canvas film apart into a shot table (length, picture, speech, text). Remaking or studying a film's shots/script. Do it yourself. Table exists: look_at_canvas. One clip's speech: read_transcript. Long films quote first. Still reading: call again.",
+  "description": "Split a canvas film into a shot table (timing, visual, speech, text). Remaking or studying a film's shots. Table exists: look_at_canvas. One clip's speech: read_transcript. Long films quote first; retry while reading.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [

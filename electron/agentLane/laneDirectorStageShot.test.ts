@@ -1,229 +1,333 @@
-// `stage_shot`（3D-BOX，唯一导演台）的 lane 绑定：参数 → director.write 语义输入；领域拒绝 → 模型读得懂的失败；
-// 成功收据带修订号、实测 cut、预演状态与下一次补丁的基准计划。工具轨迹在这里用假 port 钉住；真实模型的
-// 端到端回合是门槛 ①，不在单测里冒充。
+// 3D-BOX 三件扁平工具（`stage_scene` / `stage_cast` / `stage_camera`，契约 `director.write`，延迟组 `director`）的
+// lane 绑定、路由单源、首行回执区分、三类 #486 失败模式闭合与能力域编译期穷尽断言。
 import { describe, expect, it } from 'vitest'
 import { createCanvasLaneTools } from './laneCanvasTools'
-import type { DirectorWriteInput, DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
+import { createExtendedLaneTools } from './laneExtendedTools'
+import { verbToTransportCall } from './laneVerbTransport'
+import { LANE_DEFERRED_TOOL_CATALOG, LANE_DEFERRED_TOOL_GROUPS, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
+import { DIRECTOR_WRITE_CAPABILITY, directorWriteSemanticInputSchema, type DirectorWriteInput, type DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
+import { directorVerbs } from '../shared/agentCapabilities/verbs/directorVerbs'
 import { parseDirectorPlan } from '../shared/director/directorPlanSchema'
-import { applyDirectorPlanEdits, directorPlanRevision } from '../shared/director/planPatch'
 
-const PLAN = {
+const DIRECTOR_TOOL_NAMES = [
+  DIRECTOR_WRITE_CAPABILITY.aliases.pi,
+  ...DIRECTOR_WRITE_CAPABILITY.additionalAliases.pi,
+] as const
+type DirectorToolName = (typeof DIRECTOR_TOOL_NAMES)[number]
+import { applyDirectorCameraUpsert, applyDirectorCastUpsert, directorPlanRevision } from '../shared/director/planPatch'
+
+type DirectorCapabilityDomain =
+  | 'scene_creation'
+  | 'scene_setting'
+  | 'actors_and_set_pieces'
+  | 'actor_blocking'
+  | 'shots_and_camera'
+
+/** 编译期穷尽映射：3D-BOX 全部能力域严格归属三件扁平工具之一，无遗漏、无第 4 个工具。 */
+const DIRECTOR_DOMAIN_OWNERS: Record<DirectorCapabilityDomain, readonly DirectorToolName[]> = {
+  scene_creation: ['stage_scene'],
+  scene_setting: ['stage_scene', 'stage_cast'],
+  actors_and_set_pieces: ['stage_scene', 'stage_cast'],
+  actor_blocking: ['stage_scene', 'stage_cast'],
+  shots_and_camera: ['stage_scene', 'stage_camera'],
+}
+
+const SCENE_ARGS = {
+  shotId: 'node-v1',
   scene: { environment: 'day', template: 'room', tags: ['书房'] },
   actors: [
     { id: 'reader', kind: 'person', desc: '读者', placement: { relation: 'at', ref: 's1-room-floor' } },
     { id: 'friend', kind: 'person', desc: '朋友', placement: { relation: 'in_front_of', ref: 'reader' } },
   ],
-  shots: [{ id: 'wide', window: [0, 3], transitionIn: 'cut', subject: 'reader', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }],
+  shots: [
+    { id: 'wide', window: [0, 3], transitionIn: 'cut', subject: 'reader', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } },
+    { id: 'close', window: [3, 6], transitionIn: 'cut', subject: 'friend', size: '中景', angle: 'over_shoulder:reader', height: 'eye', move: { kind: 'push_in', direction: 'forward', speed: 'medium' } },
+  ],
 }
 
-async function stageShotTool(write: (input: DirectorWriteInput) => DirectorWriteResult) {
-  const seen: DirectorWriteInput[] = []
-  const tools = createCanvasLaneTools({
-    read: async () => ({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }),
-    write: async () => { throw new Error('canvas.write must not be used for stage_shot') },
-    writeDirector: async (input) => { seen.push(input); return write(input) },
-  })
-  const tool = tools.find((candidate) => candidate.name === 'stage_shot')
-  if (!tool) throw new Error('stage_shot not assembled')
-  return { tool, seen }
+const PLAN = {
+  scene: SCENE_ARGS.scene,
+  actors: SCENE_ARGS.actors,
+  shots: [
+    SCENE_ARGS.shots[0],
+    { ...SCENE_ARGS.shots[1], angle: { over_shoulder: 'reader' } },
+  ],
 }
 
 const context = { toolCallId: 'call-1', signal: new AbortController().signal }
 
 function applied(overrides: Partial<Extract<DirectorWriteResult, { applied: true }>> = {}): DirectorWriteResult {
   return {
-    applied: true, proposalId: 'prop-1', changeId: 'canvas:v1:prop-1', operation: 'create_director_plan', directorNodeId: 'node-d1',
-    revision: 'dplan-0123456789abcdef', unchanged: false, plan: PLAN, issues: [], cuts: [{ shot: 'wide', start: 0, end: 3, shotSize: '全景', move: 'static' }],
-    touched: ['shot:wide'], reorderedOverrides: [], changedEntities: [], preview: { status: 'rendering', targetNodeId: 'node-v1' }, ...overrides,
+    applied: true,
+    proposalId: 'prop-1',
+    changeId: 'canvas:v1:prop-1',
+    operation: 'create_director_plan',
+    directorNodeId: 'node-d1',
+    revision: 'dplan-0123456789abcdef',
+    unchanged: false,
+    plan: PLAN,
+    issues: [],
+    cuts: [
+      { shot: 'wide', start: 0, end: 3, shotSize: '全景', move: 'static' },
+      { shot: 'close', start: 3, end: 6, shotSize: '中景', move: 'push_in' },
+    ],
+    touched: ['shot:wide', 'shot:close'],
+    reorderedOverrides: [],
+    changedEntities: [],
+    preview: { status: 'rendering', targetNodeId: 'node-v1', targetShotTitle: '镜 1 · 书房对话' },
+    ...overrides,
   }
 }
 
-describe('stage_shot (3D-BOX) lane binding', () => {
-  it('turns a create call into create_director_plan for the shot and reports revision, cuts and preview', async () => {
-    const { tool, seen } = await stageShotTool(() => applied())
-    const args = tool.prepareArguments ? tool.prepareArguments({ target: { shotId: 'node-v1' }, plan: PLAN }) : { target: { shotId: 'node-v1' }, plan: PLAN }
-    const outcome = await tool.execute(args, context)
-    expect(seen[0]).toMatchObject({ operation: 'create_director_plan', shotNodeId: 'node-v1' })
-    expect(outcome.ok).toBe(true)
-    if (!outcome.ok) return
-    expect(outcome.text).toContain('revision dplan-0123456789abcdef')
-    expect(outcome.text).toContain('- shot 1 (wide) 0.0-3.0s: measured 全景, move static; plan asked 全景, matches')
-    expect(outcome.text).toContain('Preview: rendering for node-v1')
-    expect(outcome.text).toContain('"shots"')
-    expect(outcome.nextAction).toMatchObject({ kind: 'none', changeId: 'canvas:v1:prop-1' })
+function extendedDirectorTools(write: (input: DirectorWriteInput) => DirectorWriteResult) {
+  const seen: DirectorWriteInput[] = []
+  const tools = createExtendedLaneTools({
+    execute: async (call) => {
+      const translated = verbToTransportCall(call, [])
+      if (!translated || translated.lane !== 'canvas' || translated.call.toolName !== DIRECTOR_WRITE_CAPABILITY.id) {
+        throw new Error(`unexpected transport for ${call.toolName}`)
+      }
+      const input = translated.call.args as DirectorWriteInput
+      seen.push(input)
+      return { ok: true, result: write(input) }
+    },
+  })
+  const byName = (name: DirectorToolName) => {
+    const tool = tools.find((candidate) => candidate.name === name)
+    if (!tool) throw new Error(`${name} not assembled in extended tools`)
+    return tool
+  }
+  return { byName, seen }
+}
+
+describe('3D-BOX flat director tools · single-owner routing & exhaustiveness', () => {
+  it('registers stage_scene, stage_cast, stage_camera exclusively in deferred group "director" with zero duplicates', () => {
+    const canvasDefault = createCanvasLaneTools({
+      read: async () => ({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }),
+      write: async () => { throw new Error('unused') },
+    })
+    const defaultNames = canvasDefault.map((t) => t.name)
+    for (const name of DIRECTOR_TOOL_NAMES) {
+      expect(defaultNames).not.toContain(name)
+      expect(LANE_MODEL_TOOL_CATALOG.some((t) => t.name === name)).toBe(false)
+      expect(LANE_DEFERRED_TOOL_CATALOG.some((t) => t.name === name)).toBe(true)
+    }
+    expect(LANE_DEFERRED_TOOL_GROUPS.find((g) => g.name === 'director')?.toolNames).toEqual([...DIRECTOR_TOOL_NAMES])
+    const combined = [...LANE_MODEL_TOOL_CATALOG.map((t) => t.name), ...LANE_DEFERRED_TOOL_CATALOG.map((t) => t.name)]
+    expect(new Set(combined).size).toBe(combined.length)
   })
 
-  it('turns an edit call into patch_director_plan and says unchanged when the plan already says it', async () => {
-    const { tool, seen } = await stageShotTool(() => applied({ operation: 'patch_director_plan', unchanged: true, touched: [] }))
-    const outcome = await tool.execute({ target: { directorNodeId: 'node-d1' }, baseRevision: 'dplan-0123456789abcdef', edits: [{ op: 'replace', path: '/shots/wide/size', value: '全景' }] }, context)
-    expect(seen[0]).toMatchObject({ operation: 'patch_director_plan', directorNodeId: 'node-d1', baseRevision: 'dplan-0123456789abcdef' })
-    expect(outcome.ok && outcome.text).toMatch(/^Unchanged: the plan already says this/)
-  })
-
-  // 真实测试 ④（DeepSeek）：计划要特写、实测近景，模型把计划里的 size 当实测复述成「特写（实测）」；被覆盖的手调收据里根本没有。
-  it('puts measured framing next to the requested size and names the hand adjustments the edit replaced', async () => {
-    const plan = { ...PLAN, shots: [PLAN.shots[0], { ...PLAN.shots[0], id: 'close', window: [3, 6], size: '特写' }] }
-    const { tool } = await stageShotTool(() => applied({
-      operation: 'patch_director_plan', plan,
-      cuts: [{ shot: 'wide', start: 0, end: 3, shotSize: '全景', move: 'static' }, { shot: 'close', start: 3, end: 6, shotSize: '近景', move: 'push_in' }],
-      reorderedOverrides: ['shot:close/camera.position'], changedEntities: ['actor:friend'],
-    }))
-    const outcome = await tool.execute({ target: { directorNodeId: 'node-d1' }, baseRevision: 'dplan-0123456789abcdef', edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] }, context)
-    expect(outcome.ok).toBe(true)
-    if (!outcome.ok) return
-    expect(outcome.text).toContain('- shot 2 (close) 3.0-6.0s: measured 近景, move push_in; plan asked 特写, measured differs — say so')
-    expect(outcome.text).toContain('Hand adjustments REPLACED by this edit: shot 2 (close) camera position.')
-    expect(outcome.text).toContain('undo brings them back')
-    expect(outcome.text).toContain('undo with changeId canvas:v1:prop-1')
-    expect(outcome.text).toContain('Also moved by recompiling (the user\'s hand adjustments there are kept): actor:friend.')
-    expect(outcome.text).toContain('"size" fields are REQUESTS, not measurements')
-  })
-
-  it('renders a stale revision as a failure that names the current revision', async () => {
-    const { tool } = await stageShotTool(() => ({ applied: false, proposalId: 'prop-2', operation: 'patch_director_plan', rejected: 'stale_revision', messages: ['old'], currentRevision: 'dplan-ffffffffffffffff' }))
-    const outcome = await tool.execute({ target: { directorNodeId: 'node-d1' }, baseRevision: 'dplan-0123456789abcdef', edits: [{ op: 'remove', path: '/shots/wide' }] }, context)
-    expect(outcome.ok).toBe(false)
-    if (outcome.ok) return
-    expect(outcome.failure.code).toBe('capability_target_stale')
-    expect(outcome.failure.message).toContain('dplan-ffffffffffffffff')
-  })
-
-  it('rejects a plan that references undefined names before anything is sent', async () => {
-    const { tool } = await stageShotTool(() => applied())
-    const broken = { ...PLAN, shots: [{ ...PLAN.shots[0], subject: 'stranger' }] }
-    expect(() => tool.prepareArguments?.({ plan: broken })).toThrow(/never defines/)
-  })
-
-  it('refuses plan together with an existing node and edits without a revision', async () => {
-    const { tool } = await stageShotTool(() => applied())
-    expect(tool.schema.safeParse({ target: { directorNodeId: 'node-d1' }, plan: PLAN }).success).toBe(false)
-    expect(tool.schema.safeParse({ target: { directorNodeId: 'node-d1' }, edits: [{ op: 'remove', path: '/shots/wide' }] }).success).toBe(false)
-    expect(tool.schema.safeParse({ plan: PLAN }).success).toBe(true)
+  it('maps every 3D-BOX capability domain exhaustively to the 3 flat tools', () => {
+    const covered = new Set(Object.values(DIRECTOR_DOMAIN_OWNERS).flat())
+    expect([...covered].sort()).toEqual([...DIRECTOR_TOOL_NAMES].sort())
+    expect(Object.keys(DIRECTOR_DOMAIN_OWNERS)).toHaveLength(5)
   })
 })
 
-describe('stage_shot edits schema ↔ applyDirectorPlanEdits (NF-1107-0003 / NF-1029-0001)', () => {
-  const basePlan = (() => {
-    const parsed = parseDirectorPlan(PLAN)
-    if (!parsed.success) throw new Error('test fixture PLAN must be valid')
-    return parsed.data
-  })()
-  const baseRevision = directorPlanRevision(basePlan)
+describe('stage_scene · create-only with distinct Created NEW receipt (#486)', () => {
+  it('translates to create_director_plan and prints Created NEW with attached shot title on first line', async () => {
+    const { byName, seen } = extendedDirectorTools(() => applied())
+    const tool = byName('stage_scene')
+    const prepared = tool.prepareArguments!(SCENE_ARGS)
+    const outcome = await tool.execute(prepared, context)
+    expect(seen[0]).toMatchObject({ operation: 'create_director_plan', shotNodeId: 'node-v1' })
+    expect(outcome.ok).toBe(true)
+    if (!outcome.ok) return
+    const firstLine = outcome.text.split('\n')[0]
+    expect(firstLine).toBe('Created NEW 3D-BOX node node-d1 (attached to video shot "镜 1 · 书房对话" node-v1), revision dplan-0123456789abcdef (undoable: undo with changeId canvas:v1:prop-1).')
+    expect(outcome.text).toContain('- shot 1 (wide) 0.0-3.0s: measured 全景, move static; plan asked 全景, matches')
+    expect(outcome.nextAction).toMatchObject({ kind: 'none', changeId: 'canvas:v1:prop-1' })
+  })
 
-  async function parseAndApply(edits: ReadonlyArray<{ op: 'add' | 'remove' | 'replace'; path: string; value?: unknown }>) {
-    const { tool } = await stageShotTool(() => applied())
-    const parsedArgs = tool.schema.safeParse({
-      target: { directorNodeId: 'node-d1' },
+  it('prints standalone on first line when shotId is omitted', async () => {
+    const { byName } = extendedDirectorTools(() => applied({ preview: { status: 'none' } }))
+    const tool = byName('stage_scene')
+    const { shotId: _omit, ...standalone } = SCENE_ARGS
+    const outcome = await tool.execute(tool.prepareArguments!(standalone), context)
+    expect(outcome.ok).toBe(true)
+    if (!outcome.ok) return
+    expect(outcome.text.split('\n')[0]).toBe('Created NEW 3D-BOX node node-d1 (standalone), revision dplan-0123456789abcdef (undoable: undo with changeId canvas:v1:prop-1).')
+  })
+
+  it('structurally rejects directorNodeId, baseRevision, and edits (cannot overwrite existing stage by construction)', () => {
+    const { byName } = extendedDirectorTools(() => applied())
+    const schema = byName('stage_scene').schema
+    expect(schema.safeParse({ ...SCENE_ARGS, directorNodeId: 'node-d1' }).success).toBe(false)
+    expect(schema.safeParse({ ...SCENE_ARGS, baseRevision: 'dplan-0123456789abcdef' }).success).toBe(false)
+    expect(schema.safeParse({ ...SCENE_ARGS, edits: [] }).success).toBe(false)
+  })
+
+  it('rejects undefined subject or placement references before hitting the canvas', () => {
+    const { byName } = extendedDirectorTools(() => applied())
+    const broken = { ...SCENE_ARGS, shots: [{ ...SCENE_ARGS.shots[0], subject: 'stranger' }] }
+    expect(() => byName('stage_scene').prepareArguments!(broken)).toThrow(/never defines/)
+  })
+})
+
+describe('stage_cast · flat cast/blocking upsert with Updated EXISTING receipt (#486)', () => {
+  it('adds a walking passerby in one flat call and prints Updated EXISTING on first line', async () => {
+    const basePlan = parseDirectorPlan(PLAN)
+    if (!basePlan.success) throw new Error('fixture plan invalid')
+    const baseRevision = directorPlanRevision(basePlan.data)
+    const castArgs = {
+      directorNodeId: 'node-d1',
       baseRevision,
-      edits,
+      actors: [{ id: 'passerby', kind: 'person', desc: '路人', placement: { relation: 'near', ref: 's1-room-left' } }],
+      blocking: [{ actor: 'passerby', actions: [{ verb: 'walk_to', target: 's1-room-back', window: [0, 6] }] }],
+    }
+    const { byName, seen } = extendedDirectorTools((input) => {
+      if (input.operation !== 'upsert_director_cast') throw new Error('expected upsert_director_cast')
+      const patched = applyDirectorCastUpsert(basePlan.data, input)
+      if (!patched.ok) throw new Error(patched.errors.join('; '))
+      return applied({
+        operation: 'upsert_director_cast',
+        plan: patched.plan,
+        revision: directorPlanRevision(patched.plan),
+        touched: [...patched.touched],
+      })
     })
-    return { parsedArgs, tool }
-  }
-
-  it('accepts a full camera move object at /shots/<id>/move without dropping fields (NF-1029-0001)', async () => {
-    const { parsedArgs } = await parseAndApply([
-      { op: 'replace', path: '/shots/wide/move', value: { kind: 'pan', direction: 'left' } },
-    ])
-    expect(parsedArgs.success).toBe(true)
-    if (!parsedArgs.success) return
-    expect(parsedArgs.data.edits?.[0]?.value).toEqual({
-      kind: 'pan',
-      direction: 'left',
-      speed: 'medium',
-      easing: 'linear',
-    })
-    const patched = applyDirectorPlanEdits(basePlan, parsedArgs.data.edits!)
-    expect(patched.ok).toBe(true)
-    if (!patched.ok) return
-    expect(patched.plan.shots[0]?.move).toEqual({
-      kind: 'pan',
-      direction: 'left',
-      speed: 'medium',
-      easing: 'linear',
-    })
+    const tool = byName('stage_cast')
+    const outcome = await tool.execute(tool.prepareArguments!(castArgs), context)
+    expect(seen[0]).toMatchObject({ operation: 'upsert_director_cast', directorNodeId: 'node-d1', baseRevision })
+    expect(outcome.ok).toBe(true)
+    if (!outcome.ok) return
+    expect(outcome.text.split('\n')[0]).toMatch(/^Updated EXISTING 3D-BOX node node-d1 \(actor:passerby, blocking:passerby; attached to video shot "镜 1 · 书房对话" node-v1\), revision dplan-/)
   })
 
-  it('accepts full camera move with amount/speed/easing, field-level /window and /move/kind, and angle object', async () => {
-    const moveRes = await parseAndApply([
-      { op: 'replace', path: '/shots/wide/move', value: { kind: 'orbit_right', direction: 'right', amount: 45, speed: 'slow', easing: 'ease_in_out' } },
-    ])
-    expect(moveRes.parsedArgs.success).toBe(true)
-    if (moveRes.parsedArgs.success) {
-      const appliedMove = applyDirectorPlanEdits(basePlan, moveRes.parsedArgs.data.edits!)
-      expect(appliedMove.ok).toBe(true)
-      if (appliedMove.ok) {
-        expect(appliedMove.plan.shots[0]?.move).toEqual({
-          kind: 'orbit_right',
-          direction: 'right',
-          amount: 45,
-          speed: 'slow',
-          easing: 'ease_in_out',
-        })
-      }
-    }
+  it('requires at least one of actors, setPieces, blocking or scene', () => {
+    const { byName } = extendedDirectorTools(() => applied())
+    expect(byName('stage_cast').schema.safeParse({ directorNodeId: 'node-d1', baseRevision: 'dplan-1' }).success).toBe(false)
+  })
+})
 
-    const fieldRes = await parseAndApply([
-      { op: 'replace', path: '/shots/wide/window', value: [0, 8] },
-      { op: 'replace', path: '/shots/wide/move/kind', value: 'push_in' },
-      { op: 'replace', path: '/shots/wide/angle', value: { over_shoulder: 'friend' } },
-      { op: 'add', path: '/scene/setPieces/desk', value: { kind: 'desk', relation: { type: 'in_front_of', ref: 'reader' } } },
-    ])
-    expect(fieldRes.parsedArgs.success).toBe(true)
-    if (fieldRes.parsedArgs.success) {
-      const appliedFields = applyDirectorPlanEdits(basePlan, fieldRes.parsedArgs.data.edits!)
-      expect(appliedFields.ok).toBe(true)
-      if (appliedFields.ok) {
-        expect(appliedFields.plan.shots[0]?.window).toEqual([0, 8])
-        expect(appliedFields.plan.shots[0]?.move.kind).toBe('push_in')
-        expect(appliedFields.plan.shots[0]?.angle).toEqual({ over_shoulder: 'friend' })
-        expect(appliedFields.plan.scene.setPieces).toEqual([{ id: 'desk', kind: 'desk', relation: { type: 'in_front_of', ref: 'reader' } }])
-      }
-    }
+describe('stage_camera · partial shot & move merge + subjects add without add/replace trap (#486)', () => {
+  it('adds passerby to subjects and slows down move while preserving move.kind & direction', async () => {
+    const base = parseDirectorPlan(PLAN)
+    if (!base.success) throw new Error('fixture plan invalid')
+    const withPasserby = applyDirectorCastUpsert(base.data, {
+      actors: [{ id: 'passerby', kind: 'person', desc: '路人', placement: { relation: 'near', ref: 's1-room-left' } }],
+    })
+    if (!withPasserby.ok) throw new Error(withPasserby.errors.join('; '))
+    const baseRevision = directorPlanRevision(withPasserby.plan)
+    let updatedPlan = withPasserby.plan
+
+    const { byName, seen } = extendedDirectorTools((input) => {
+      if (input.operation !== 'upsert_director_camera') throw new Error('expected upsert_director_camera')
+      const patched = applyDirectorCameraUpsert(withPasserby.plan, input)
+      if (!patched.ok) throw new Error(patched.errors.join('; '))
+      updatedPlan = patched.plan
+      return applied({
+        operation: 'upsert_director_camera',
+        plan: patched.plan,
+        revision: directorPlanRevision(patched.plan),
+        touched: [...patched.touched],
+        cuts: [
+          { shot: 'wide', start: 0, end: 3, shotSize: '全景', move: 'static' },
+          { shot: 'close', start: 3, end: 6, shotSize: '近景', move: 'push_in' },
+        ],
+        reorderedOverrides: ['shot:close/camera.position'],
+        changedEntities: ['actor:friend'],
+      })
+    })
+
+    const tool = byName('stage_camera')
+    const outcome = await tool.execute(tool.prepareArguments!({
+      directorNodeId: 'node-d1',
+      baseRevision,
+      shots: [
+        { id: 'wide', subjects: ['reader', 'passerby'] },
+        { id: 'close', size: '特写', move: { speed: 'slow' } },
+      ],
+    }), context)
+
+    expect(seen[0]).toMatchObject({ operation: 'upsert_director_camera', directorNodeId: 'node-d1', baseRevision })
+    expect(updatedPlan.shots.find((s) => s.id === 'wide')?.subjects).toEqual(['reader', 'passerby'])
+    expect(updatedPlan.shots.find((s) => s.id === 'close')?.move).toEqual({
+      kind: 'push_in',
+      direction: 'forward',
+      speed: 'slow',
+      easing: 'linear',
+    })
+    expect(outcome.ok).toBe(true)
+    if (!outcome.ok) return
+    expect(outcome.text.split('\n')[0]).toMatch(/^Updated EXISTING 3D-BOX node node-d1 \(shot:wide, shot:close; attached to video shot "镜 1 · 书房对话" node-v1\), revision dplan-/)
+    expect(outcome.text).toContain('- shot 2 (close) 3.0-6.0s: measured 近景, move push_in; plan asked 特写, measured differs — say so')
+    expect(outcome.text).toContain('Hand adjustments REPLACED by this edit: shot 2 (close) camera position.')
+    expect(outcome.text).toContain('Also moved by recompiling (the user\'s hand adjustments there are kept): actor:friend.')
   })
 
-  it('still rejects reversed window, move missing kind, whole shot missing window, wrong object on field path, and stale revision', async () => {
-    // 1. 逆序时窗：field-level number[] 过顶层模型 schema 后，由 applyDirectorPlanEdits 的 windowSchema 精确拒掉
-    const reversedWindow = await parseAndApply([{ op: 'replace', path: '/shots/wide/window', value: [8, 2] }])
-    expect(reversedWindow.parsedArgs.success).toBe(true)
-    if (reversedWindow.parsedArgs.success) {
-      const patched = applyDirectorPlanEdits(basePlan, reversedWindow.parsedArgs.data.edits!)
-      expect(patched.ok).toBe(false)
-      if (!patched.ok) expect(patched.errors.join(' ')).toContain('window end must be greater than start')
-    }
-
-    // 2. 缺 kind 的完整 move：模型 schema 与补丁应用双拒
-    const missingKind = await parseAndApply([{ op: 'replace', path: '/shots/wide/move', value: { direction: 'left' } }])
-    expect(missingKind.parsedArgs.success).toBe(false)
-    expect(applyDirectorPlanEdits(basePlan, [{ op: 'replace', path: '/shots/wide/move', value: { direction: 'left' } }]).ok).toBe(false)
-
-    // 3. 缺 window 的完整 shot：模型 schema 与补丁应用双拒
-    const missingWindow = await parseAndApply([{ op: 'add', path: '/shots/close', value: { size: '特写' } }])
-    expect(missingWindow.parsedArgs.success).toBe(false)
-    expect(applyDirectorPlanEdits(basePlan, [{ op: 'add', path: '/shots/close', value: { size: '特写' } }]).ok).toBe(false)
-
-    // 4. 把另一分支对象送到字段路径（NF-1107-0003 报错形状）：模型 schema 与补丁应用双拒
-    const wrappedWindow = await parseAndApply([{ op: 'replace', path: '/shots/wide/window', value: { window: [0, 8] } }])
-    expect(wrappedWindow.parsedArgs.success).toBe(false)
-    expect(applyDirectorPlanEdits(basePlan, [{ op: 'replace', path: '/shots/wide/window', value: { window: [0, 8] } }]).ok).toBe(false)
-
-    // 5. 过期 revision 照旧被拒并给出最新 revision
-    const { tool } = await stageShotTool(() => ({
+  it('renders stale_revision and unchanged responses clearly', async () => {
+    const { byName } = extendedDirectorTools(() => ({
       applied: false,
       proposalId: 'prop-stale',
-      operation: 'patch_director_plan',
+      operation: 'upsert_director_camera',
       rejected: 'stale_revision',
-      messages: ['revision mismatch'],
-      currentRevision: baseRevision,
+      messages: ['old'],
+      currentRevision: 'dplan-ffffffffffffffff',
     }))
-    const stale = await tool.execute({
-      target: { directorNodeId: 'node-d1' },
-      baseRevision: 'dplan-0000000000000000',
-      edits: [{ op: 'replace', path: '/shots/wide/window', value: [0, 8] }],
+    const stale = await byName('stage_camera').execute({
+      directorNodeId: 'node-d1',
+      baseRevision: 'dplan-0123456789abcdef',
+      shots: [{ id: 'wide', size: '特写' }],
     }, context)
     expect(stale.ok).toBe(false)
     if (!stale.ok) {
       expect(stale.failure.code).toBe('capability_target_stale')
-      expect(stale.failure.message).toContain(baseRevision)
+      expect(stale.failure.message).toContain('dplan-ffffffffffffffff')
+      expect(stale.failure.nextAction).toContain('stage_camera')
     }
+
+    const unchangedHarness = extendedDirectorTools(() => applied({
+      operation: 'upsert_director_camera',
+      unchanged: true,
+      touched: [],
+    }))
+    const unchanged = await unchangedHarness.byName('stage_camera').execute({
+      directorNodeId: 'node-d1',
+      baseRevision: 'dplan-0123456789abcdef',
+      shots: [{ id: 'wide', size: '全景' }],
+    }, context)
+    expect(unchanged.ok && unchanged.text).toMatch(/^Unchanged: the plan already says this for EXISTING 3D-BOX node node-d1/)
+  })
+
+  it('rejects angle objects with unknown or conflicting keys and oversized entity IDs/batches', () => {
+    const verbs = directorVerbs()
+    const stageScene = verbs.find((verb) => verb.name === 'stage_scene')!
+    const stageCamera = verbs.find((verb) => verb.name === 'stage_camera')!
+    for (const badAngle of [
+      { pov: 'reader', extra: true },
+      { over_shoulder: 'reader', typo: 'friend' },
+      { pov: 'reader', over_shoulder: 'friend' },
+    ]) {
+      const preparedScene = stageScene.prepareArguments!({
+        ...SCENE_ARGS,
+        shots: [{ ...SCENE_ARGS.shots[0], angle: badAngle }],
+      })
+      expect(stageScene.schema.safeParse(preparedScene).success).toBe(false)
+      const preparedCam = stageCamera.prepareArguments!({
+        directorNodeId: 'node-d1',
+        baseRevision: 'dplan-0123456789abcdef',
+        shots: [{ id: 'wide', angle: badAngle }],
+      })
+      expect(stageCamera.schema.safeParse(preparedCam).success).toBe(false)
+    }
+    expect(directorWriteSemanticInputSchema.safeParse({
+      operation: 'upsert_director_camera',
+      directorNodeId: 'node-d1',
+      baseRevision: 'dplan-0123456789abcdef',
+      shots: [{ id: 's'.repeat(504), size: '特写' }],
+    }).success).toBe(false)
+    expect(directorWriteSemanticInputSchema.safeParse({
+      operation: 'upsert_director_cast',
+      directorNodeId: 'node-d1',
+      baseRevision: 'dplan-0123456789abcdef',
+      actors: Array.from({ length: 100 }, (_, i) => ({ id: `a${i}`, desc: 'x' })),
+      setPieces: Array.from({ length: 100 }, (_, i) => ({ id: `p${i}`, kind: 'box' })),
+      scene: { environment: 'night' },
+    }).success).toBe(false)
+    expect(stageScene.schema.safeParse(stageScene.prepareArguments!({
+      ...SCENE_ARGS,
+      blocking: [{ actor: 'ghost', verb: 'static', window: [0, 2] }],
+    })).success).toBe(false)
   })
 })

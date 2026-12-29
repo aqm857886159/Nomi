@@ -26,7 +26,7 @@ import { openCanvas, readProject } from './agent-runtime-walk-support.mjs'
 import { UI_LOCALES, uiText } from './full-walk/invariants.mjs'
 
 /** 被授权的那一个图片模型（只有它没被 lockToAuthorizedModels 停用）：支持参考图，也是 reference-dead-link 要用的"图生图"模式。价目不进仓库，是否最便宜由协调确认。 */
-export const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }
+export const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext' }
 /** 被验修复会原样进产物的字面量：主进程试探的日志事件名（electron/assets/providerMediaFetch.ts，tsc 之后在 dist-electron/assets/providerMediaFetch.js）。产物里没有它 = 构建不含这次修复，拒跑。 */
 export const DEAD_LINK_BUILD_MARKER = 'reference-link-probe'
 /** 夹具回的那句拒绝（用户反馈的原话）。 */

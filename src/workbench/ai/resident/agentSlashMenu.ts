@@ -6,7 +6,7 @@ import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import { promptSlashRows } from '../../assets/promptSlashRows'
 import type { PromptSlashRow, SuggestionKeys } from '../../assets/promptSuggestionMenu'
 import { matchesLibraryQuery } from '../../library/libraryDiscovery'
-import { skillDisplayTitle } from '../../skillLibrary/skillDisplay'
+import { skillDisplaySummary, skillDisplayTitle } from '../../skillLibrary/skillDisplay'
 
 type AgentSlashItems = {
   skills: readonly SkillListItemDto[]
@@ -17,14 +17,13 @@ type AgentSlashItems = {
 }
 
 export function buildAgentSlashRows(input: AgentSlashItems & { query: string; language: string; sectionSkills: string }): PromptSlashRow[] {
-  const locale = input.language.startsWith('zh') ? 'zh-CN' : 'en'
   const skills = input.skills
     .filter(skill => skill.curation?.kind !== 'effect')
     .sort((a, b) => a.origin === b.origin ? 0 : a.origin === 'user' ? -1 : 1)
     .map(skill => ({
       id: 'skill:' + skill.name, skillKey: skill.name,
       name: skillDisplayTitle(skill, input.language),
-      desc: skill.curation?.summary[locale] ?? skill.description ?? skill.stageLabels.join(' · '),
+      desc: skillDisplaySummary(skill, input.language) || skill.stageLabels.join(' · '),
       cover: skill.cover,
       preview: skill.preview,
       illustration: skill.curation?.preview?.provenance === 'illustration',

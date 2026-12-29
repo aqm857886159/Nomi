@@ -1,15 +1,13 @@
 // 付费卡这一次出价的结局 → 回给模型的那一句话（2026-09-30 付费卡逐镜）。
-//
 // ── 它在解决哪个真实摩擦 ──
-//
 // 以前卡上点一下「仍要生成」，宿主就把别的镜从这一批里删掉再封印，回执却写死一句「都开始了、别再调 generate」：
 // 第 2 张悄悄没了，Agent 还告诉用户两张都在生成（用户实见）。现在每一镜各自决定，回执只渲染宿主给的那一个值
 // （`GeneratePresentationOutcome`：在生成的 / 用户去掉的 / 画布接手的 / 没决定的 + 原因），不加任何自己的判断。
 // 以后这个值原样成为工具调用的输出（Agent 消息层研究 §4.4），这里只是把它读成人话。
-//
 // 「都开始了」只在每一镜都在生成时才说。
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
 import type { GenerationPresentationCloser } from "../../productionRun/productionRunTypes";
+import { findInternalId } from "../redaction/internalId";
 
 export type GenerateOutcomeReceipt = Readonly<{ kind: "job_running" | "none"; userSees: string }>;
 
@@ -25,16 +23,16 @@ const UNDECIDED_BECAUSE: Readonly<Record<GenerationPresentationCloser | "open", 
   open: "they are still waiting on the card",
 };
 
-const shotList = (shotIds: readonly string[]): string => shotIds.join(", ");
+const hasInternal = (ids: readonly string[]): boolean => ids.some((id) => findInternalId(id) !== null);
+const shotList = (ids: readonly string[]): string => hasInternal(ids) ? `${ids.length} shot${ids.length === 1 ? "" : "s"}` : ids.join(", ");
 
 /** 宿主给的逐镜结局 → 回执。纯函数：同一个值永远是同一句话（外部 MCP 拿的是这个值本身：operation 视图里的 `presentationOutcome`）。 */
 export function describeGenerateOutcome(shots: GeneratePresentationOutcome): GenerateOutcomeReceipt {
-  const total = shots.generating.length + shots.failedBeforeSending.length + shots.removed.length
-    + shots.takenByCanvas.length + shots.undecided.length;
+  const total = shots.generating.length + shots.failedBeforeSending.length + shots.removed.length + shots.takenByCanvas.length + shots.undecided.length;
   const parts: string[] = [];
   if (shots.generating.length > 0) {
     parts.push(shots.generating.length === total
-      ? `All ${total} shot(s) on the card are generating; the user clicked generate for each (${shotList(shots.generating)}). His provider credit is being spent.`
+      ? `All ${total} shot(s) on the card are generating; the user clicked generate for each${hasInternal(shots.generating) ? "" : ` (${shotList(shots.generating)})`}. His provider credit is being spent.`
       : `Generating now, because the user clicked generate for each of them: ${shotList(shots.generating)}. His provider credit is being spent for these.`);
   }
   if (shots.failedBeforeSending.length > 0) {

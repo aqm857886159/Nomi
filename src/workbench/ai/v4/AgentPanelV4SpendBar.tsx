@@ -14,19 +14,18 @@
 // 标题行、卡体、拒绝原因的渐进披露和审批卡是同一份（`AgentPanelV4SlotShell.tsx` 的卡族零件），不各写一份。
 import React, { type JSX } from 'react'
 import { WorkbenchButton } from '../../../design'
-import { IconAlertTriangle, IconChevronRight, IconFocus2, StatusSpinner } from './AgentPanelV4Icons'
+import { cn } from '../../../utils/cn'
+import { IconAlertTriangle, IconChevronRight, IconExternalLink, IconFocus2, StatusSpinner } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
 import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
 import type { InterventionData } from './agentPanelV4Types'
-import { SendCostAmount, SendCostTotalsAmount } from '../../generationCanvas/spend/SendCostAmount'
-import { PriceTotalsEstimate } from '../../generationCanvas/spend/PriceTotalsEstimate'
 
 /**
  * 逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）。
  *
- * 只在已知镜价不同、或混有算不出价的镜时出现（投影定的）：折叠口常显「逐镜 · 已知小计」（复用 `SendCostTotalsAmount`；
- * 混有未知项时接「，另有 N 项没有价格」，不写成总价），不用额外点开就能先看小计；展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价。
- * 那一镜的价就是它发送键上那一格（同一个 `SendCostAmount` 写法：积分带硬币，人民币 / 美元写 ≈ 数，未知印 `—` 无硬币）。
+ * 只在已知镜价不同、或混有算不出价的镜时出现（投影定的）：折叠口常显「逐镜 · 已知小计」（混有未知项时接「，另有 N 项没有价格」，不写成总价），
+ * 不用额外点开就能先看小计；展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价。
+ * 那一镜的价就是它发送键上那一句（「约 0.7 积分」），算不出的印 `—`。
  * 全部算不出价或仅本机跑的那一档投影根本不给这一块——不是印 `¥0`。
  */
 function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }): JSX.Element {
@@ -40,8 +39,8 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
         <span aria-hidden="true">·</span>
         <span className="inline-flex flex-wrap items-center" data-v4-price-subtotal>
           <span className="mr-1">{price.subtotal.label}</span>
-          <span className="inline-flex items-center gap-1 tabular-nums text-nomi-ink-60" data-v4-price-subtotal-amount>
-            <SendCostTotalsAmount parts={price.subtotal.parts} />
+          <span className="tabular-nums text-nomi-ink-60" data-v4-price-subtotal-amount>
+            {price.subtotal.amount}
           </span>
           {price.summary ? <span data-v4-price-unknown-summary>{price.summary}</span> : null}
         </span>
@@ -50,12 +49,35 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
         {price.perItem.map((item) => (
           <V4Row as="div" key={item.label} className="text-micro text-nomi-ink-60">
             <span className="min-w-0 truncate">{item.label}</span>
-            <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums" data-v4-price-amount={item.unit}><SendCostAmount text={item.amount} unit={item.unit} /></span>
+            <span className="shrink-0 tabular-nums" data-v4-price-amount={item.unit}>{item.amount}</span>
           </V4Row>
         ))}
       </div>
     </details>
   )
+}
+
+/**
+ * 按钮那一行左边：从谁的账户扣、还剩多少（点开就是那一家的账户页）；余额不够时上面多一句「还差 X」。
+ * 这一下扣多少写在主按钮上，这里不再说第二遍。地方不够时这句话自己折行，按钮上的字和数永远完整。
+ */
+function V4SpendAccount({ account }: { account: NonNullable<InterventionData['account']> }): JSX.Element {
+  const { text, hint, url, short } = account
+  return (
+    <span className="flex flex-1 basis-20 flex-col justify-center break-keep text-micro leading-tight text-nomi-ink-60 tabular-nums" data-v4-block="spend-account" data-board="card.account" {...(short ? { 'data-short': true } : {})}>
+      {short ? <span className="text-body-sm font-semibold leading-tight text-nomi-warning-ink" data-v4-block="spend-short">{short}</span> : null}
+      {url
+        ? <a className="self-start text-inherit underline underline-offset-2" href={url} target="_blank" rel="noopener noreferrer" title={hint}>{text}</a>
+        : <span title={hint}>{text}</span>}
+    </span>
+  )
+}
+
+/** 主按钮上的字（「生成 3 条 · 约 9 积分」）：放不下时只在「·」那里折行，不把数和单位拆开。 */
+function breakAtDots(label: string): React.ReactNode {
+  return label.split(' · ').map((part, index) => (
+    <React.Fragment key={part}>{index ? ' ' : null}<span className="whitespace-nowrap">{index ? '· ' : null}{part}</span></React.Fragment>
+  ))
 }
 
 export function V4SpendBar({
@@ -113,34 +135,43 @@ export function V4SpendBar({
       ) : reject.open ? (
         <SlotRejectActions reject={reject} labels={labels} size="md" />
       ) : (
-        // 左侧单处预估（批量整批预估共用 `PriceTotalsEstimate`，局部改图等单价项走 `data.estimate`，不重复印两份）；右侧安静次按钮在左、深色主按钮在右。
+        // 安静次按钮在左、深色主按钮在右；否定钮是这一组最左的文字「取消」（设计系统 §1.9.1，右上角没有 ×）。
+        // 放不下时账户那一处自己占一行，两颗按钮折到下面，仍是一组、靠右（设计系统决定栏的换行规则）。
         <>
-          {data.cost ? (
-            <PriceTotalsEstimate totals={data.cost} board="cost.batch-card" />
-          ) : data.estimate ? (
-            <span className="mr-auto inline-flex items-center gap-0.5 text-caption font-semibold tabular-nums text-nomi-ink" data-v4-block="spend-estimate">
-              <SendCostAmount text={data.estimate.text} unit={data.estimate.unit} />
-            </span>
-          ) : null}
-          <span className="flex grow items-center justify-end gap-1.5" data-v4-block="card-actions">
-            {dismiss}
-            <WorkbenchButton
-              ref={waiting ? confirmRef : undefined}
-              variant="primary"
-              size="md"
-              onClick={onConfirm}
-              disabled={data.actionsDisabled === true}
-              data-v4-control="confirm"
-              // 单动作最小宽 72px（agent 专章 §8.2），阶梯上没有 72，取上一档 80（`min-w-20`）。加粗是板上 `.b1` 的 600。
-              className="min-w-20 shrink-0 font-semibold"
-            >
-              {/* 「去改镜 N」「去看镜 N」：这一下是去画布上那个节点，前面是全仓「定位」那一个图形（设计系统 §6）。 */}
-              {data.confirmIcon === 'locate' ? <IconFocus2 size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
-              {data.confirmLabel ?? labels.confirm}
-              {/* 板上 `.b1 span`：回车记号不跟着加粗。 */}
-              <span aria-hidden="true" className="text-micro font-normal opacity-70">⏎</span>
-            </WorkbenchButton>
+        {data.account ? <V4SpendAccount account={data.account} /> : null}
+        {data.estimate ? (
+          <span className="mr-auto text-caption font-semibold tabular-nums text-nomi-ink" data-v4-block="spend-estimate" data-send-cost-unit={data.estimate.unit}>
+            {data.estimate.text}
           </span>
+        ) : null}
+        <span className="flex max-w-full grow items-center justify-end gap-1.5" data-v4-block="card-actions">
+          {dismiss}
+          <WorkbenchButton
+            ref={waiting ? confirmRef : undefined}
+            variant="primary"
+            size="md"
+            onClick={onConfirm}
+            disabled={data.actionsDisabled === true}
+            data-v4-control="confirm"
+            // 单动作最小宽 72px（agent 专章 §8.2），阶梯上没有 72，取上一档 80（`min-w-20`）。加粗是板上 `.b1` 的 600。
+            className="h-auto min-h-8 min-w-20 font-semibold tabular-nums"
+          >
+            {/* 「去改镜 N」「去看镜 N」：这一下是去画布上那个节点，前面是全仓「定位」那一个图形（设计系统 §6）。 */}
+            {data.confirmIcon === 'locate' ? <IconFocus2 size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
+            <span
+              // 两格换来换去时按更长的那一句占宽（隐着、不占高、读屏不念），两颗按钮不跳。
+              className={cn('whitespace-normal text-center', data.confirmReserve && 'after:invisible after:block after:h-0 after:overflow-hidden after:content-[attr(data-reserve)]')}
+              {...(data.confirmReserve ? { 'data-reserve': data.confirmReserve } : {})}
+              data-v4-block="confirm-label"
+              data-board="card.generate"
+            >
+              {breakAtDots(data.confirmLabel ?? labels.confirm)}
+            </span>
+            {data.confirmIcon === 'external' ? <IconExternalLink size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
+            {/* 板上 `.b1 span`：回车记号不跟着加粗。 */}
+            <span aria-hidden="true" className="text-micro font-normal opacity-70">⏎</span>
+          </WorkbenchButton>
+        </span>
         </>
       )}
     </V4Row>

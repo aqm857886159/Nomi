@@ -1,6 +1,6 @@
 # 方向检查 · 外部助手接入后，哪些事实能显示给创作者
 
-**这一处的全图在哪**　[交接处表](../seams.json)之外，沿用[宿主连接生命周期](../concept-owners/mcp.host-connection-lifecycle.json)、[配置写入与原件](2026-12-26-host-connection-identity.md)和[命令探针](2026-12-17-mcp-verify-forwarder-env.md)。接入卡选择目标 → 主进程带条件写入 → 独立启动与握手检查。真实助手初始化和工具调用各自记录。项目库从项目列表读取，外部变更只触发重读。
+**这一处的全图在哪**　[交接处表](../seams.json)之外，沿用[宿主连接生命周期](../concept-owners/mcp.host-connection-lifecycle.json)、[配置写入与原件](2026-12-26-host-connection-identity.md)和命令探针（`electron/capabilityCore/mcpVerify.ts`）。接入卡选择目标 → 主进程带条件写入 → 独立启动与握手检查。真实助手初始化和工具调用各自记录。项目库从项目列表读取，外部变更只触发重读。
 
 触发　上次配置复盘已记录同一组配置和桥文件的反复修补。继续沿着创作者从复制命令到核对项目的流程，检查哪些操作确实产生了下一步所需的证据。
 

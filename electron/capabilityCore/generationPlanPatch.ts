@@ -23,6 +23,8 @@ import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { filmAndClipSeconds } from "../shared/storyboard/storyboardPlan";
 import { paramSeconds, SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
 import { isShotStill, resolveAnchorIds, shotStillId } from "../shared/visualAnchorKind";
+import { GENERATION_DEFAULT_TASK_KINDS } from "../shared/contracts/generationModelDefaultsContract";
+import { needsLongClip, starterVideoModelFor } from "../shared/generationAutoPolicy";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
 
 type RevisionItem = ShotRevision["items"][number];
@@ -186,6 +188,26 @@ export type PlanPatchResolution = DraftSettingReceipt & {
 export type PlanPatchEnvelope = ShotAuthorPatch;
 
 /**
+ * 宿主替新装的人挑的那一镜（`modelAuto`）改稿时怎么跟：
+ *  · 这次点名了模型 / 供应商 / 档位 → 是他自己选的了，戳去掉；
+ *  · 只改时长、跨过了 15 秒 → 按新时长重挑一个（5 秒改 20 秒，便宜那个出不了这么长），戳留着；
+ *  · 其余照原样。没有戳的镜头（老用户、点过名的）一个键都不加。
+ */
+function followNewcomerPick(
+  base: PlanCandidate,
+  patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>,
+  defaultFor: SemanticGenerationCandidateDeps["defaultModelForTaskKind"],
+): Partial<Omit<PlanCandidate, "candidateId" | "revision">> {
+  if (!base.modelAuto) return patch;
+  if (patch.modelId || patch.providerId || patch.variantId) return { ...patch, modelAuto: null };
+  const parameters = mergeNamedParameters(base.parameters, patch.parameters);
+  if (needsLongClip(parameters) === needsLongClip(base.parameters)) return patch;
+  const taskKind = GENERATION_DEFAULT_TASK_KINDS.find((kind) => sameTaskKind(kind, patch.mode ?? base.mode));
+  const starter = taskKind && defaultFor?.(taskKind)?.starter;
+  return { ...patch, ...(starter && starterVideoModelFor(starter, parameters)) };
+}
+
+/**
  * 两种参数，两种待遇（与 `admitAuthoredSettings` 同一条边界）：
  *  · 不认识的参数键（无论换模型带来的旧残留还是这一次传的）→ 清掉并经 `clearedParameters` 如实上报，落盘无残留；
  *  · 认识的参数键但类型 / 取值不合法 → 当场拒绝；直编合同（`compileExecutionContract`）仍拒 `unknown_parameter`。
@@ -205,19 +227,20 @@ export function resolvePlanPatch(input: {
   extraReferenceDemands?: readonly ReferenceDemand[];
 }): PlanPatchResolution {
   const { baseCandidate, registry, videoModelCandidates } = input;
+  const requested = followNewcomerPick(baseCandidate, input.userPatch, input.defaultModelForTaskKind);
   // 换模型时写下的名字先经名字主人认出目录里那一行（与起草同一个阶梯）：落盘的是目录原样的两段。
-  const renamed = typeof input.userPatch.modelId === "string" && input.userPatch.modelId.trim()
+  const renamed = typeof requested.modelId === "string" && requested.modelId.trim()
     ? resolvePatchedModel({ registry, ...(input.defaultModelForTaskKind ? { defaultModelForTaskKind: input.defaultModelForTaskKind } : {}) },
-      { ...(typeof input.userPatch.providerId === "string" ? { providerId: input.userPatch.providerId } : {}), modelId: input.userPatch.modelId },
+      { ...(typeof requested.providerId === "string" ? { providerId: requested.providerId } : {}), modelId: requested.modelId },
       baseCandidate.mode, baseCandidate.providerId)
     : undefined;
   const userPatch = renamed ? {
     ...(renamed.resolved?.modeId ? { modeId: renamed.resolved.modeId } : {}),
     ...(renamed.resolved?.variantId ? { variantId: renamed.resolved.variantId } : {}),
-    ...input.userPatch,
+    ...requested,
     providerId: renamed.providerId,
     modelId: renamed.modelId,
-  } : input.userPatch;
+  } : requested;
   const nextProviderId = typeof userPatch.providerId === "string" ? userPatch.providerId : baseCandidate.providerId;
   const nextModelId = typeof userPatch.modelId === "string" ? userPatch.modelId : baseCandidate.modelId;
   const modelChanged = nextProviderId !== baseCandidate.providerId || nextModelId !== baseCandidate.modelId;
@@ -349,7 +372,7 @@ function recordObject(value: unknown, label: string): Record<string, unknown> {
 
 type StoredShot = GenerationShotEnvelope & { candidate: PlanCandidate };
 function draftFields(candidate: PlanCandidate, shot?: GenerationShotEnvelope) {
-  const { revision: _revision, candidateId: _id, modelId, providerId, modeId, variantId, ...fields } = candidate;
+  const { revision: _revision, candidateId: _id, modelAuto: _auto, modelId, providerId, modeId, variantId, ...fields } = candidate;
   // Corrections can include both the draft and the live projection. Never expose library metadata.
   return { ...fields, references: candidate.references.map(stamp), model: { providerId, modelId, modeId, variantId },
     ...(shot && generationShotEnvelopeOf(shot)), title: shotLabel({ ...shot, candidate }) };

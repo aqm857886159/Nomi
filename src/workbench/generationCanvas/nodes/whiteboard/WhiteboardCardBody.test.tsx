@@ -31,7 +31,7 @@ const harness = vi.hoisted(() => ({
   openWhiteboard: vi.fn(),
 }))
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ initReactI18next: { type: '3rdParty', init: () => {} }, useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@tabler/icons-react', () => ({ IconBrush: () => null }))
 vi.mock('../../../../desktop/rendererLog', () => ({ logRendererWarn: harness.warn, logRendererError: vi.fn() }))
 vi.mock('../../adapters/persistNodeImage', () => ({ persistNodeImageFile: harness.persist, persistNodeImageBlob: harness.persist }))

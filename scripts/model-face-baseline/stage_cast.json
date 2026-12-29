@@ -1,0 +1,286 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "director.write",
+  "description": "Edit cast, set pieces, blocking or scene on a 3D-BOX node. Not stage_scene or stage_camera.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "actors": [
+          {
+            "desc": "路人",
+            "id": "passerby",
+            "kind": "person",
+            "placement": {
+              "ref": "s1-street-road-left",
+              "relation": "near"
+            }
+          }
+        ],
+        "baseRevision": "dplan-0123456789abcdef",
+        "blocking": [
+          {
+            "actions": [
+              {
+                "target": "s1-street-road-right",
+                "verb": "walk_to",
+                "window": [
+                  0,
+                  6
+                ]
+              }
+            ],
+            "actor": "passerby"
+          }
+        ],
+        "directorNodeId": "node-director-1"
+      },
+      "when": "Add a walking passerby to an existing street stage:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "director",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "stage_cast",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "$defs": {
+      "d0": {
+        "description": "Rel",
+        "enum": [
+          "near",
+          "in_front_of",
+          "behind",
+          "left_of",
+          "right_of",
+          "on",
+          "between",
+          "along",
+          "at"
+        ],
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "actors": {
+        "description": "Actors",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "desc": {
+              "description": "Noun",
+              "type": "string"
+            },
+            "id": {
+              "description": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Kind",
+              "enum": [
+                "person",
+                "vehicle",
+                "product",
+                "prop"
+              ],
+              "type": "string"
+            },
+            "placement": {
+              "additionalProperties": false,
+              "description": "Pos",
+              "properties": {
+                "ref": {
+                  "description": "Ref",
+                  "type": "string"
+                },
+                "relation": {
+                  "$ref": "#/$defs/d0"
+                }
+              },
+              "required": [
+                "relation",
+                "ref"
+              ],
+              "type": "object"
+            },
+            "remove": {
+              "description": "Del",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "baseRevision": {
+        "description": "Rev",
+        "type": "string"
+      },
+      "blocking": {
+        "description": "Moves",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "actions": {
+              "description": "Actions",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "description": "Action",
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "Target",
+                    "type": "string"
+                  },
+                  "verb": {
+                    "description": "Verb",
+                    "enum": [
+                      "walk_to",
+                      "run_to",
+                      "stop",
+                      "sidestep",
+                      "turn_to",
+                      "hold_pose",
+                      "drive_along",
+                      "chase",
+                      "static"
+                    ],
+                    "type": "string"
+                  },
+                  "window": {
+                    "description": "[start,end]s",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "verb",
+                  "window"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "actor": {
+              "description": "Actor",
+              "type": "string"
+            },
+            "remove": {
+              "description": "Del",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "actor"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "directorNodeId": {
+        "description": "Node",
+        "type": "string"
+      },
+      "scene": {
+        "additionalProperties": false,
+        "description": "Scene",
+        "properties": {
+          "environment": {
+            "description": "Light",
+            "enum": [
+              "day",
+              "night",
+              "studio"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "description": "Tags",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "template": {
+            "description": "Tpl",
+            "enum": [
+              "street",
+              "room",
+              "courtyard",
+              "product_stage"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "setPieces": {
+        "description": "Pieces",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "description": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Noun",
+              "type": "string"
+            },
+            "relation": {
+              "additionalProperties": false,
+              "description": "Pos",
+              "properties": {
+                "ref": {
+                  "description": "Ref",
+                  "type": "string"
+                },
+                "type": {
+                  "$ref": "#/$defs/d0"
+                }
+              },
+              "required": [
+                "type",
+                "ref"
+              ],
+              "type": "object"
+            },
+            "remove": {
+              "description": "Del",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "directorNodeId",
+      "baseRevision"
+    ],
+    "type": "object"
+  }
+}

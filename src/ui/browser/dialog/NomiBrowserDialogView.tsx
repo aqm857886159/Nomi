@@ -450,7 +450,6 @@ export function NomiBrowserDialogView({
               </button>
             ))}
             {bookmarks.length > 10 ? <span className="px-2 text-caption text-nomi-ink-30">···</span> : null}
-            <span className="ml-auto shrink-0 text-micro text-nomi-ink-30">{t('browserAssets.contextMenuHint')}</span>
           </div>
 
           {lastError || browserFeedback ? <div role="status" data-browser-action-feedback className={cn('shrink-0 border-b border-nomi-line-soft px-3 py-2 text-caption', lastError ? 'text-workbench-danger' : 'text-nomi-ink-60')}>{lastError || browserFeedback}</div> : null}
@@ -477,9 +476,6 @@ export function NomiBrowserDialogView({
                       <NomiLogoMark size={40} />
                     </div>
                     <h3 className="m-0 text-h2 font-semibold text-nomi-ink">{t('browserAssets.openWebReference')}</h3>
-                    <p className="m-0 mt-2 text-body-sm text-nomi-ink-40">
-                      {t('browserAssets.openWebDescription')}
-                    </p>
                   </div>
                   <form
                     className="mx-auto w-full max-w-[560px]"

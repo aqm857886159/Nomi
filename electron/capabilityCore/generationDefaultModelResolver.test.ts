@@ -41,6 +41,19 @@ const model = (vendorKey: string, modelKey: string, kind: "image" | "video") => 
 });
 
 describe("generation storyboard default model resolver", () => {
+  it("a new install that never chose a video model gets the short and the long pick; without the cheap one it stays unanswered", () => {
+    const fresh = { schemaVersion: 2, byKind: {}, starterVideoResolution: "480p" } as const;
+    const both = createGenerationDefaultModelResolver(state([model("apimart", "doubao-seedance-2.5", "video"), model("apimart", "doubao-seedance-2.0", "video")]), fresh);
+    expect(both("text_to_video")).toEqual({
+      moduleId: "generation.single-shot", providerId: "apimart", modelId: "doubao-seedance-2.0", mode: "text_to_video",
+      starter: { resolution: "480p", short: { providerId: "apimart", modelId: "doubao-seedance-2.0", variantId: "mini" }, long: { providerId: "apimart", modelId: "doubao-seedance-2.5" } },
+    });
+    expect(createGenerationDefaultModelResolver(state([model("apimart", "doubao-seedance-2.5", "video")]), fresh)("text_to_video")).toBeUndefined();
+    const chosen = createGenerationDefaultModelResolver(state([model("apimart", "doubao-seedance-2.5", "video"), model("apimart", "doubao-seedance-2.0", "video")]),
+      { ...fresh, byKind: { video: { vendorKey: "apimart", modelKey: "doubao-seedance-2.5" } } });
+    expect(chosen("text_to_video")).toEqual({ moduleId: "generation.single-shot", providerId: "apimart", modelId: "doubao-seedance-2.5", mode: "text_to_video" });
+  });
+
   it("uses the saved vendor+model identity instead of the first catalog row", () => {
     const resolve = createGenerationDefaultModelResolver(
       state([model("apimart", "first-image", "image"), model("other", "saved-image", "image")]),

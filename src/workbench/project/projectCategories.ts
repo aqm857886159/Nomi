@@ -72,7 +72,7 @@ export const BUILTIN_CATEGORIES: ProjectCategory[] = [
   },
   {
     id: 'prop',
-    name: '道具',
+    name: '产品 / 道具',
     icon: '🧰',
     iconName: 'IconBox',
     defaultNodeRenderKind: 'prop-card',

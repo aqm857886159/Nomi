@@ -1,0 +1,201 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "director.write",
+  "description": "Edit shots, framing or camera moves on a 3D-BOX node. Not stage_scene or stage_cast.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "baseRevision": "dplan-0123456789abcdef",
+        "directorNodeId": "node-director-1",
+        "shots": [
+          {
+            "id": "over_student",
+            "move": {
+              "speed": "slow"
+            },
+            "size": "特写"
+          }
+        ]
+      },
+      "when": "Slow down the second shot's move and keep its kind:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "director",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "stage_camera",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "baseRevision": {
+        "description": "Rev",
+        "type": "string"
+      },
+      "directorNodeId": {
+        "description": "Node",
+        "type": "string"
+      },
+      "shots": {
+        "description": "Shots",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "angle": {
+              "description": "front|three_quarter|side|side_rear|back|over_shoulder:id|pov:id",
+              "type": "string"
+            },
+            "height": {
+              "description": "Height",
+              "enum": [
+                "eye",
+                "low",
+                "high",
+                "overhead"
+              ],
+              "type": "string"
+            },
+            "id": {
+              "description": "Id",
+              "type": "string"
+            },
+            "move": {
+              "additionalProperties": false,
+              "description": "Move",
+              "properties": {
+                "amount": {
+                  "description": "Amt",
+                  "type": "number"
+                },
+                "direction": {
+                  "description": "Dir",
+                  "enum": [
+                    "left",
+                    "right",
+                    "up",
+                    "down",
+                    "forward",
+                    "backward"
+                  ],
+                  "type": "string"
+                },
+                "easing": {
+                  "description": "Ease",
+                  "enum": [
+                    "linear",
+                    "ease_in",
+                    "ease_out",
+                    "ease_in_out"
+                  ],
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Kind",
+                  "enum": [
+                    "orbit_left",
+                    "orbit_right",
+                    "push_in",
+                    "pull_out",
+                    "crane_up",
+                    "crane_down",
+                    "track_left",
+                    "track_right",
+                    "arc_left",
+                    "arc_right",
+                    "zoom_in",
+                    "zoom_out",
+                    "dolly_zoom",
+                    "pan",
+                    "tilt",
+                    "whip",
+                    "rack_focus",
+                    "follow",
+                    "static"
+                  ],
+                  "type": "string"
+                },
+                "speed": {
+                  "description": "Speed",
+                  "enum": [
+                    "slow",
+                    "medium",
+                    "fast"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "remove": {
+              "description": "Del",
+              "type": "boolean"
+            },
+            "size": {
+              "description": "Size",
+              "enum": [
+                "远景",
+                "全景",
+                "中景",
+                "中近景",
+                "近景",
+                "特写",
+                "大特写"
+              ],
+              "type": "string"
+            },
+            "subject": {
+              "description": "Subj",
+              "type": "string"
+            },
+            "subjects": {
+              "description": "Extra",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "transitionIn": {
+              "description": "In",
+              "enum": [
+                "cut",
+                "continuous"
+              ],
+              "type": "string"
+            },
+            "window": {
+              "description": "[start,end]s",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "directorNodeId",
+      "baseRevision",
+      "shots"
+    ],
+    "type": "object"
+  }
+}

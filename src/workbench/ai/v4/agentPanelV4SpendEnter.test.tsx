@@ -12,7 +12,7 @@ import { AgentPanelV4Panel, type AgentPanelV4PanelProps } from './AgentPanelV4Pa
 import { projectSpendCard } from './agentPanelSpendCard'
 import { createReactTestRenderer } from './testReactRenderer'
 
-vi.mock('../../generation/list/generationListModelLabels', () => ({ useModelLabels: () => () => '' }))
+vi.mock('../../generation/list/generationListModelLabels', () => ({ useCatalogModelName: () => () => null, useModelLabels: () => () => '' }))
 vi.mock('../../../ui/toast', async (original) => ({ ...await original<object>(), toast: vi.fn() }))
 let editor: PromptEditorProps
 vi.mock('../../assets/PromptEditor', () => ({

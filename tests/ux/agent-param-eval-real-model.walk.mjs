@@ -44,7 +44,8 @@ import { budget } from '../../evals/agent-editing/budget.mjs'
 import { chatRelay } from '../../evals/agent-editing/chat.mjs'
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
-import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR, measuredFixtureUsage, sendReply } from './agent-runtime-fixture.mjs'
+import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
+import { answerRehearsalChat, createAgentRuntimeFixture, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
 import { draftFixture, draftProbes, imageStart, requireDraftEdits, seedDraftFixture } from './agent-param-eval-fixtures.mjs'
 import { createCardDriver } from './agent-param-eval-cards.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
@@ -154,10 +155,7 @@ try {
       // 这份脚本一直用本机保存的账号，壳里有 Key 也不改道。
       env: { ...process.env, [ENV_KEY_VAR]: '' },
       createWalk: (name, options) => { launchEnv = options.env; return createRuntimeWalk(name, { env: launchEnv, profileDir: isoDir }) },
-      startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: (body, response) => {
-        const reply = probeReply(body)
-        sendReply({ response, model: body.model, id: 'param-rehearsal', usage: () => measuredFixtureUsage(body, reply) }, reply)
-      } }),
+      startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: answerRehearsalChat('param-rehearsal', modelKey, probeReply) }),
       recordAllowedBodies: true, judgesBodyInRehearsal: true, standInWithRealKey: true,
     })
     const upstream = paid.vendorUpstream()
@@ -342,7 +340,8 @@ try {
       const calls = readAlignedCalls(projectDir).slice(preludeCalls)
       const shotsAfter = shotsOf(projectDir)
       const canvas = task.expect?.revision === 'links' ? await win.evaluate(canvasSummary) : readCanvasSummary(projectDir)
-      const judged = judgeTask({ task, calls, finalText, shotsBefore, shotsAfter, canvas, cardsAnswered: turn.cardsAnswered, timedOut: turn.timedOut })
+      const messages = readLaneTranscripts(projectDir).flatMap(laneMessages)
+      const judged = judgeTask({ task, calls, messages, finalText, shotsBefore, shotsAfter, canvas, cardsAnswered: turn.cardsAnswered, timedOut: turn.timedOut })
       results.push(judged)
       row.judged = judged
       row.ms = Date.now() - started
