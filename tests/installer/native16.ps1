@@ -45,117 +45,170 @@ function Get-WindowRoot($Owner) {
     if ($win.Current.ProcessId -ne $Owner.Id -or $Owner.SessionId -ne $sessionId) { throw 'Different window owner.' }
     return $win
 }
-function Get-NomiWindow([string]$ProcessName,[string]$Path,[datetime]$MinTime) {
-    Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Where-Object {
-        $_.SessionId -eq $sessionId -and $_.Path -ieq $Path -and $_.MainWindowHandle -ne [IntPtr]::Zero -and
-        $_.StartTime.ToUniversalTime() -ge $MinTime
+function Get-UpgradeReceipt([object[]]$Rows) {
+    $actions = @($Rows | Where-Object { $_.stage -ceq 'restart-intent' })
+    if (!$actions.Count) {
+        if ($Rows | Where-Object { $_.stage -ceq 'stop' }) { throw 'Stopped before restart.' }
+        return
+    }
+    $payload = @($Rows | Where-Object { $_.stage -ceq 'payload-verified' })
+    $prior = @($Rows | Where-Object { $_.stage -ceq 'old-process' })
+    $names = [string[]]@($Rows | ForEach-Object { $_.stage })
+    if ($actions.Count -ne 1 -or $payload.Count -ne 1 -or $prior.Count -ne 1 -or
+        $prior[0].version -cne '0.25.1' -or [int]$prior[0].pid -le 0 -or
+        $payload[0].version -cne '0.25.2' -or $payload[0].sha256 -cne $expected -or
+        [array]::IndexOf($names,'old-process') -ge [array]::IndexOf($names,'payload-verified') -or
+        [array]::IndexOf($names,'payload-verified') -ge [array]::IndexOf($names,'restart-intent')) { throw 'Unexpected update receipt.' }
+    $utc = [DateTimeOffset]::Parse($actions[0].time, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+    return [PSCustomObject]@{ OldProcess = [int]$prior[0].pid; RequestedUtc = $utc }
+}
+function Get-NomiProcess([string]$ProcessName,[string]$ExpectedPath,[datetime]$MinTime,[switch]$Window) {
+    foreach ($item in [Diagnostics.Process]::GetProcessesByName($ProcessName)) {
+        try {
+            $item.Refresh()
+            if ($item.HasExited -or $item.SessionId -ne $sessionId) { continue }
+            if ($Window -and $item.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+            if ($item.StartTime.ToUniversalTime() -lt $MinTime -or $item.MainModule.FileName -ine $ExpectedPath) { continue }
+            $item
+        } catch {
+            # A process can exit between enumeration and reading its module. Never act on that object.
+            if (!$item.HasExited) { throw }
+        }
     }
 }
 if ((Test-Path -LiteralPath $journal) -or (Test-Path -LiteralPath $doneFile)) { throw 'Reused attempt.' }
-Write-UpgradeStep 'watching'
-$deadline = [DateTime]::UtcNow.AddMinutes(20)
-$event = $null
-while ([DateTime]::UtcNow -lt $deadline) {
-    Start-Sleep -Milliseconds 500
-    if (!(Test-Path -LiteralPath $uiEvents)) { continue }
-    try { $rows = @(Get-Content -LiteralPath $uiEvents -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Json }) }
-    catch { continue } # Last line may still be appending.
-    $actions = @($rows | Where-Object stage -eq 'restart-intent')
-    if (!$actions.Count) {
-        if ($rows | Where-Object stage -eq 'stop') { throw 'Update stopped before restart.' }
-        continue
+$phase = 'receipt-parser'
+try {
+    # Verify the PS 5.1 conversion and selection before the UI driver can click anything.
+    $probe = @(
+        '{"time":"2026-12-29T15:37:03.327Z","stage":"old-process","pid":17,"version":"0.25.1"}' | ConvertFrom-Json
+        ('{"time":"2026-12-29T15:37:11.370Z","stage":"payload-verified","version":"0.25.2","sha256":"' + $expected + '"}') | ConvertFrom-Json
+        '{"time":"2026-12-29T15:37:11.386Z","stage":"restart-intent"}' | ConvertFrom-Json
+    )
+    $parsed = Get-UpgradeReceipt $probe
+    if ($parsed.OldProcess -ne 17 -or $parsed.RequestedUtc.ToString('o') -cne '2026-12-29T15:37:11.3860000Z') {
+        throw 'Receipt parser preflight failed.'
     }
-    $payload = @($rows | Where-Object stage -eq 'payload-verified')
-    $prior = @($rows | Where-Object stage -eq 'old-process')
-    if ($actions.Count -ne 1 -or $payload.Count -ne 1 -or $prior.Count -ne 1 -or
-        $payload[0].sha256 -cne $expected -or $prior[0].version -cne '0.25.1') { throw 'Missing update receipt.' }
-    $event = $actions[0]
-    $oldPid = [int]$prior[0].pid
-    break
-}
-if (!$event) { throw 'No user-initiated restart.' }
-$start = ([DateTimeOffset]$event.time).UtcDateTime
-$deadline = $start.AddMinutes(6)
-$installerId = 0
-$newWindow = $null
-while ([DateTime]::UtcNow -lt $deadline) {
-    Start-Sleep -Milliseconds 350
-    $wizard = @(Get-NomiWindow 'Nomi-win-x64' $old.pendingExe $start)
-    if ($wizard.Count -gt 1) { throw 'Ambiguous installer.' }
-    if ($wizard.Count -eq 1) {
-        $setup = $wizard[0]
-        if (!$installerId) {
-            if ((Get-FileHash -LiteralPath $setup.Path -Algorithm SHA256).Hash -ine $expected) { throw 'Unexpected installer.' }
-            $installerId = $setup.Id
-            Write-UpgradeStep 'installer-identified'
-        }
-        if ($setup.Id -ne $installerId) { throw 'Installer identity changed.' }
-        $view = Get-WindowRoot $setup
-        if ($view.Current.ClassName -ne '#32770' -or $view.Current.Name -notmatch '(?i)Nomi') { continue }
-        $buttons = @(Get-VisibleElements $view ([Windows.Automation.ControlType]::Button))
-        $proceed = @($buttons | Where-Object { $_.Current.Name -match '^&?(Install|Next)(\s*>+)?$' })
-        if ($proceed.Count -eq 1 -and !$seen.Contains('per-user-install')) {
-            $choices = @(Get-VisibleElements $view ([Windows.Automation.ControlType]::RadioButton))
-            $me = @($choices | Where-Object { $_.Current.Name -match '^Only for &?me\b' })
-            if ($me.Count -ne 1) { continue }
-            $choice = $me[0].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
-            if (!$choice.Current.IsSelected) { throw 'Update must stay per-user.' }
-            Invoke-VisibleAction $setup $proceed[0] 'per-user-install'
+    Write-UpgradeStep 'watching'
+    $phase = 'read-receipt'
+    $deadline = [DateTime]::UtcNow.AddMinutes(20)
+    $receipt = $null
+    while ([DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+        if (!(Test-Path -LiteralPath $uiEvents)) { continue }
+        $raw = Get-Content -Raw -LiteralPath $uiEvents -Encoding UTF8
+        if (!$raw -or !$raw.EndsWith([string][char]10)) { continue }
+        $rows = @($raw -split '\r?\n' | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+        $receipt = Get-UpgradeReceipt $rows
+        if ($receipt) { break }
+    }
+    if (!$receipt) { throw 'No user-initiated restart.' }
+    Write-UpgradeStep 'receipt-verified'
+    $oldPid = $receipt.OldProcess
+    $start = $receipt.RequestedUtc
+    $deadline = $start.AddMinutes(6)
+    $installerId = 0
+    $installerStarted = $null
+    $newWindow = $null
+    $phase = 'installer-scan'
+    while ([DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 350
+        $wizard = @(Get-NomiProcess 'Nomi-win-x64' $old.pendingExe $start)
+        if ($wizard.Count -gt 1) { throw 'Ambiguous installer.' }
+        if ($wizard.Count -eq 1) {
+            $setup = $wizard[0]
+            if (!$installerId) {
+                $phase = 'installer-hash'
+                Write-UpgradeStep 'installer-found'
+                $installerStarted = $setup.StartTime.ToUniversalTime()
+                if ((Get-FileHash -LiteralPath $old.pendingExe -Algorithm SHA256).Hash -ine $expected) { throw 'Unexpected installer.' }
+                $installerId = $setup.Id
+                Write-UpgradeStep 'installer-identified'
+            }
+            $phase = 'installer-window'
+            $setup.Refresh()
+            if ($setup.HasExited) { continue }
+            if ($setup.Id -ne $installerId -or $setup.StartTime.ToUniversalTime() -ne $installerStarted -or
+                $setup.MainModule.FileName -ine $old.pendingExe) { throw 'Installer identity changed.' }
+            if ($setup.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+            $view = Get-WindowRoot $setup
+            if ($view.Current.ClassName -ne '#32770' -or $view.Current.Name -notmatch '(?i)Nomi') { continue }
+            $buttons = @(Get-VisibleElements $view ([Windows.Automation.ControlType]::Button))
+            $proceed = @($buttons | Where-Object { $_.Current.Name -match '^&?(Install|Next)(\s*>+)?$' })
+            if ($proceed.Count -eq 1 -and !$seen.Contains('per-user-install')) {
+                $choices = @(Get-VisibleElements $view ([Windows.Automation.ControlType]::RadioButton))
+                $me = @($choices | Where-Object { $_.Current.Name -match '^Only for &?me\b' })
+                if ($me.Count -ne 1) { continue }
+                $choice = $me[0].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
+                if (!$choice.Current.IsSelected) { throw 'Update must stay per-user.' }
+                Invoke-VisibleAction $setup $proceed[0] 'per-user-install'
+                continue
+            }
+            $finish = @($buttons | Where-Object { $_.Current.Name -match '^&?Finish$' })
+            if ($finish.Count -eq 1 -and !$seen.Contains('finish-with-launch')) {
+                $runs = @(Get-VisibleElements $view ([Windows.Automation.ControlType]::CheckBox) |
+                    Where-Object { $_.Current.Name -match '^&?(Run|Launch)\s+Nomi\b' })
+                if ($runs.Count -ne 1) { continue }
+                $toggle = $runs[0].GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+                if ($toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw 'Relaunch not selected.' }
+                Invoke-VisibleAction $setup $finish[0] 'finish-with-launch'
+            }
             continue
         }
-        $finish = @($buttons | Where-Object { $_.Current.Name -match '^&?Finish$' })
-        if ($finish.Count -eq 1 -and !$seen.Contains('finish-with-launch')) {
-            $runs = @(Get-VisibleElements $view ([Windows.Automation.ControlType]::CheckBox) |
-                Where-Object { $_.Current.Name -match '^&?(Run|Launch)\s+Nomi\b' })
-            if ($runs.Count -ne 1) { continue }
-            $toggle = $runs[0].GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
-            if ($toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { throw 'Relaunch not selected.' }
-            Invoke-VisibleAction $setup $finish[0] 'finish-with-launch'
+        if (!$installerId -or (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { continue }
+        $phase = 'relaunch-scan'
+        $apps = @(Get-NomiProcess 'Nomi' $old.installedExe $start -Window)
+        if ($apps.Count -gt 1) { throw 'Ambiguous app window.' }
+        if ($apps.Count -eq 1 -and $apps[0].Id -ne $oldPid) {
+            $newWindow = $apps[0]
+            break
         }
-        continue
     }
-    if (!$installerId -or (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { continue }
-    $apps = @(Get-NomiWindow 'Nomi' $old.installedExe $start)
-    if ($apps.Count -gt 1) { throw 'Ambiguous app window.' }
-    if ($apps.Count -eq 1 -and $apps[0].Id -ne $oldPid) {
-        $newWindow = $apps[0]
-        break
+    if (!$newWindow) { throw 'No observed native update and restart.' }
+    $phase = 'relaunch-hash'
+    if ((Get-FileHash -LiteralPath $old.installedExe -Algorithm SHA256).Hash -ine 'a4bb602e258af4cde0ac662923d31f4e3b4ee2f8c9877014d8e88c384cf3f39f') { throw 'New process is not the approved application.' }
+    Write-UpgradeStep 'verified-relaunched-process'
+    $deadline = [DateTime]::UtcNow.AddSeconds(95)
+    $phase = 'relaunch-settings'
+    $aboutRead = $false
+    while ([DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 700
+        $newWindow.Refresh()
+        if ($newWindow.HasExited -or $newWindow.Path -ine $old.installedExe) { throw 'Application process changed.' }
+        $root = Get-WindowRoot $newWindow
+        $buttons = @(Get-VisibleElements $root ([Windows.Automation.ControlType]::Button))
+        $labels = @(Get-VisibleElements $root ([Windows.Automation.ControlType]::Text) | ForEach-Object { $_.Current.Name })
+        if ($seen.Contains('open-settings') -and (($labels -join ' ') -match '(?:^|\s)(当前版本|Version)\s+0\.25\.2\s+·\s+Windows\s+·\s+x64(?=\s|$)')) {
+            $aboutRead = $true
+            break
+        }
+        $welcome = @($buttons | Where-Object { $_.Current.Name -match '^(开始创作|Start creating)$' })
+        if (!$seen.Contains('dismiss-update-notes') -and $welcome.Count -eq 1 -and
+            (($labels -join ' ') -match '(Updated (from 0\.25\.1 )?to|已更新到|从 0\.25\.1 更新到)\s+0\.25\.2\b')) {
+            Invoke-VisibleAction $newWindow $welcome[0] 'dismiss-update-notes'
+            continue
+        }
+        if (!$seen.Contains('open-settings')) {
+            $settings = @($buttons | Where-Object { $_.Current.Name -match '^(Settings|设置)$' })
+            if ($settings.Count -eq 1) { Invoke-VisibleAction $newWindow $settings[0] 'open-settings' }
+            continue
+        }
+        $about = @($buttons | Where-Object { $_.Current.Name -match '^(About|关于)$' })
+        if (!$seen.Contains('open-about') -and $about.Count -eq 1) { Invoke-VisibleAction $newWindow $about[0] 'open-about' }
     }
+    if (!$aboutRead) { throw 'The installed application version was not observed on screen.' }
+    Write-UpgradeStep 'version-visible'
+    $summary = [ordered]@{
+        installerIdentified=$true; setupPid=$installerId; oldPid=$oldPid; newPid=$newWindow.Id
+        observedVersion='0.25.2'; runId=$env:GITHUB_RUN_ID; versionReadFromSettings=$true
+    }
+    [IO.File]::WriteAllText($doneFile, ($summary | ConvertTo-Json), $logEncoding)
+} catch {
+    # Keep the exception location, never the raw message, path, account, UI tree or command line.
+    $failure = [ordered]@{
+        stage='observer-failed'; time=[DateTime]::UtcNow.ToString('o'); phase=$phase
+        line=[int]$_.InvocationInfo.ScriptLineNumber; exception=$_.Exception.GetType().Name; hresult=$_.Exception.HResult
+    } | ConvertTo-Json -Compress
+    [IO.File]::AppendAllText($journal, ($failure + [Environment]::NewLine), $logEncoding)
+    exit 1
 }
-if (!$newWindow) { throw 'No observed native update and restart.' }
-if ((Get-FileHash -LiteralPath $newWindow.Path -Algorithm SHA256).Hash -ine 'a4bb602e258af4cde0ac662923d31f4e3b4ee2f8c9877014d8e88c384cf3f39f') { throw 'New process is not the approved application.' }
-Write-UpgradeStep 'verified-relaunched-process'
-$deadline = [DateTime]::UtcNow.AddSeconds(95)
-$aboutRead = $false
-while ([DateTime]::UtcNow -lt $deadline) {
-    Start-Sleep -Milliseconds 700
-    $newWindow.Refresh()
-    if ($newWindow.HasExited -or $newWindow.Path -ine $old.installedExe) { throw 'Application process changed.' }
-    $root = Get-WindowRoot $newWindow
-    $buttons = @(Get-VisibleElements $root ([Windows.Automation.ControlType]::Button))
-    $labels = @(Get-VisibleElements $root ([Windows.Automation.ControlType]::Text) | ForEach-Object { $_.Current.Name })
-    if ($seen.Contains('open-settings') -and (($labels -join ' ') -match '(?:^|\s)(当前版本|Version)\s+0\.25\.2\s+·\s+Windows\s+·\s+x64(?=\s|$)')) {
-        $aboutRead = $true
-        break
-    }
-    $welcome = @($buttons | Where-Object { $_.Current.Name -match '^(开始创作|Start creating)$' })
-    if (!$seen.Contains('dismiss-update-notes') -and $welcome.Count -eq 1 -and
-        (($labels -join ' ') -match '(Updated (from 0\.25\.1 )?to|已更新到|从 0\.25\.1 更新到)\s+0\.25\.2\b')) {
-        Invoke-VisibleAction $newWindow $welcome[0] 'dismiss-update-notes'
-        continue
-    }
-    if (!$seen.Contains('open-settings')) {
-        $settings = @($buttons | Where-Object { $_.Current.Name -match '^(Settings|设置)$' })
-        if ($settings.Count -eq 1) { Invoke-VisibleAction $newWindow $settings[0] 'open-settings' }
-        continue
-    }
-    $about = @($buttons | Where-Object { $_.Current.Name -match '^(About|关于)$' })
-    if (!$seen.Contains('open-about') -and $about.Count -eq 1) { Invoke-VisibleAction $newWindow $about[0] 'open-about' }
-}
-if (!$aboutRead) { throw 'The installed application version was not observed on screen.' }
-Write-UpgradeStep 'version-visible'
-$summary = [ordered]@{
-    installerIdentified=$true; setupPid=$installerId; oldPid=$oldPid; newPid=$newWindow.Id
-    observedVersion='0.25.2'; runId=$env:GITHUB_RUN_ID; versionReadFromSettings=$true
-}
-[IO.File]::WriteAllText($doneFile, ($summary | ConvertTo-Json), $logEncoding)
