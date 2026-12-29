@@ -96,17 +96,29 @@ afterEach(async () => {
   await i18n.changeLanguage(oldLanguage)
 })
 
-function openPicker(id: string) {
+function fileChoices(id: string) {
   act(() => { host.querySelector(`[data-clip-id="${id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })) })
   expect(document.querySelector('[data-menu-item="regenerate"]')).toBeNull()
-  const menu = document.querySelector<HTMLElement>('[data-menu-item="choose-file"]')
-  expect(menu?.textContent).toContain(i18n.t('timelineEditor.chooseFile'))
-  act(() => menu!.click())
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-menu-item="relink-file"], [data-menu-item="choose-file"]'))
+}
+
+function openPicker(id: string) {
+  const choices = fileChoices(id)
+  expect(choices).toHaveLength(1)
+  expect(choices[0].textContent).toContain(i18n.t('timelineEditor.chooseFile'))
+  return clickChoice(choices[0])
+}
+
+function clickChoice(menu: HTMLElement) {
+  act(() => menu.click())
   return host.querySelector<HTMLInputElement>('input[type="file"]')!
 }
 
 async function choose(name: string, id = 'music', type = 'audio/wav', size?: number) {
-  const picker = openPicker(id)
+  await pickFile(openPicker(id), name, type, size)
+}
+
+async function pickFile(picker: HTMLInputElement, name: string, type: string, size?: number) {
   const file = new File(['a'], name, { type })
   if (size !== undefined) Object.defineProperty(file, 'size', { value: size })
   Object.defineProperty(picker, 'files', { configurable: true, value: [file] })
@@ -212,14 +224,25 @@ function openLayeredTimeline(drawer?: HTMLDivElement) {
   return timeline
 }
 
-it('relinks only the missing speaker, keeps edited words through undo, redo and reopen, then clears them for different content', async () => {
-  const gone = receipt('lost.wav')
-  const missing = vi.fn(async ({ urls }: { urls: string[] }) => urls.filter(url => url === gone.data.url))
+it.each([
+  { name: 'lost.wav', probe: 'missing', action: 'relink' },
+  { name: 'unreadable.mp4', probe: 'present', action: 'relink' },
+  { name: 'checking.wav', probe: 'pending', action: 'relink' },
+  { name: 'lost-again.wav', probe: 'missing', action: 'replace' },
+])('honors the spoken caption choice $action when $name is $probe through undo, redo and reopen', async ({ name, probe, action }) => {
+  const gone = receipt(name)
+  let finishProbe!: () => void
+  const pending = new Promise<void>(resolve => { finishProbe = resolve })
+  const missing = vi.fn(async ({ urls }: { urls: string[] }) => {
+    if (probe === 'pending') await pending
+    return urls.filter(url => probe === 'missing' && url === gone.data.url)
+  })
   const { importNativeFile } = desktopFiles(missing)
-  const voice = { type: 'audio', sourceNodeId: assetSourceId(gone.name), label: gone.name, url: gone.data.url,
+  const type = name.endsWith('.mp4') ? 'video' : 'audio'
+  const voice = { type, sourceNodeId: assetSourceId(gone.name), label: gone.name, url: gone.data.url,
     frameCount: 210, offsetStartFrame: 15, offsetEndFrame: 135 }
   const line = { style: 'caption', spoken: true, sourceNodeId: voice.sourceNodeId }
-  const timeline = loadTimeline({ fps: 30, scale: 2, tracks: [{ id: 'audioTrack', type: 'audio', clips: [
+  const timeline = loadTimeline({ fps: 30, scale: 2, tracks: [{ id: 'voiceTrack', type, clips: [
     { ...voice, id: 'other', startFrame: 0, endFrame: 60 }, { ...voice, id: 'music', startFrame: 60, endFrame: 120 },
   ] }], textClips: [
     { ...line, id: 'peer', text: 'Other take', startFrame: 5, endFrame: 40 },
@@ -233,12 +256,22 @@ it('relinks only the missing speaker, keeps edited words through undo, redo and 
   expect(words).toMatchObject({ spoken: true, text: 'Hand corrected' })
   await act(async () => root.render(<MantineProvider env="test"><TooltipProvider><TimelinePanel regionLabel="Timeline" /></TooltipProvider></MantineProvider>))
   const picked = () => host.querySelector('[data-clip-id="music"]')!
-  expect(picked().getAttribute('data-clip-state')).toBe('lost')
-  await choose('found.wav')
+  expect(missing).toHaveBeenCalled()
+  expect(picked().getAttribute('data-clip-state')).toBe(probe === 'missing' ? 'lost' : null)
+  const choices = fileChoices('music')
+  const labels = choices.map(item => item.textContent)
+  const relink = action === 'relink'
+  const next = receipt(type === 'video' ? 'found.mp4' : relink ? 'found.wav' : 'new.wav')
+  if (type === 'video') importNativeFile.mockResolvedValueOnce({ ok: true, asset: {
+    ...next, warning: undefined, data: { ...next.data, mediaType: 'video', durationSeconds: 7, videoAspectRatio: 16 / 9 },
+  } })
+  await pickFile(clickChoice(choices.at(relink ? 0 : -1)!), next.name, type === 'video' ? 'video/mp4' : 'audio/wav')
+  await act(async () => finishProbe())
   const { timeline: after } = state()
-  expect(findClip(after, 'music')?.clip).toMatchObject({ sourceNodeId: assetSourceId('found.wav'), url: receipt('found.wav').data.url })
+  expect(findClip(after, 'music')?.clip).toMatchObject({ sourceNodeId: assetSourceId(next.name), url: next.data.url })
   expect(findClip(after, 'other')?.clip).toEqual(findClip(before, 'other')?.clip)
-  expect(after.textClips).toEqual([peer, { ...words, sourceNodeId: assetSourceId('found.wav') }])
+  expect(after.textClips).toEqual(relink ? [peer, { ...words, sourceNodeId: assetSourceId(next.name) }] : [peer])
+  expect(labels).toEqual([i18n.t('timelineEditor.relinkFile'), i18n.t('timelineEditor.replaceFile')])
   act(() => state().undoTimeline())
   expect(state().timeline.textClips).toEqual(before.textClips)
   expect(state().timeline.tracks).toEqual(before.tracks)
@@ -249,7 +282,8 @@ it('relinks only the missing speaker, keeps edited words through undo, redo and 
   expect(findClip(reopened, 'music')?.clip).toEqual(findClip(after, 'music')?.clip)
   act(() => useWorkbenchStore.setState({ timeline: reopened, timelineHistory: createTimelineHistory() }))
   expect(picked().getAttribute('data-clip-state')).toBeNull()
-  await choose('different.wav')
+  if (!relink || probe !== 'missing') return
+  await pickFile(clickChoice(fileChoices('music').at(-1)!), 'different.wav', 'audio/wav')
   expect(importNativeFile).toHaveBeenCalledTimes(2)
   expect(findClip(state().timeline, 'music')?.clip.sourceNodeId).toBe(assetSourceId('different.wav'))
   expect(state().timeline.textClips).toEqual([peer])

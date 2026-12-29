@@ -484,7 +484,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
             {durationFrame === 0 && !landing ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} viewportWidth={contentViewportWidth} /> : null}
           </div>
         </div>
-        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChooseFile={(clip, trackId) => { setFeedback(''); filePicker.open(clip, trackId) }} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onAddAssets={openAssets} onFeedback={presentFeedback} /> : null}
+        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChooseFile={choice => { setFeedback(''); filePicker.open(choice) }} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onAddAssets={openAssets} onFeedback={presentFeedback} /> : null}
         <TimelineShortcutsDialog opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       </div>
       {/* 面板贴着内容高，再排一行就在下沿外面；浮在底下才一定看得见，也不把别的行顶走。 */}

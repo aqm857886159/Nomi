@@ -6,13 +6,15 @@ import { arrangeMenuItem } from './arrangeableShots'
 import { resolveOpenSeams } from './timelineVisualFeedback'
 import { requestTimelineCopy, timelineKeyLabel } from './timelineShortcuts'
 import { spansFrame } from './kernel/timelineGeometry'
+import { hasSpokenCaptions } from './kernel/timelineFollow'
+import type { TimelineFileChoice } from './useTimelineFilePicker'
 import { isFileClip } from './clipSource'
 import { useClipSourceNode } from './useTimelineClipName'
 import { getGenerationNodeExecutionKind } from '../generationCanvas/model/generationNodeKinds'
 import { findClip, rowBeside } from './kernel/timelineClips'
 import { gapAt } from './kernel/timelineKernel'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
-import { pictureRows, type TimelineClip } from './timelineTypes'
+import { pictureRows } from './timelineTypes'
 
 /**
  * 时间轴右键菜单。**2026-09-08 刀 1：只换实现，不动形态。**
@@ -54,7 +56,7 @@ export function TimelineContextMenu({
   y: number
   onClose: () => void
   onFeedback: (message: string) => void
-  onChooseFile?: (clip: TimelineClip, trackId: string) => void
+  onChooseFile?: (choice: TimelineFileChoice) => void
   onRegenerate?: (clipId: string) => void
   onChangeTransition?: (fromClipId: string, toClipId: string) => void
   /** 空轨上的「按顺序排好镜头」= 工具条「更多」里那一项，不是第二条链路。 */
@@ -105,7 +107,15 @@ export function TimelineContextMenu({
   if (target.kind === 'clip') {
     const sourceActions: MenuItem[] = []
     if (clip && isFileClip(clip, node) && onChooseFile) {
-      sourceActions.push({ id: 'choose-file', label: t('timelineEditor.chooseFile'), onClick: () => onChooseFile(clip, target.trackId) })
+      const spoken = hasSpokenCaptions(timeline, clip)
+      const trackId = target.trackId
+      if (spoken) sourceActions.push({
+        id: 'relink-file', label: t('timelineEditor.relinkFile'), onClick: () => onChooseFile({ clip, trackId, relink: true }),
+      })
+      sourceActions.push({
+        id: 'choose-file', label: t(spoken ? 'timelineEditor.replaceFile' : 'timelineEditor.chooseFile'),
+        onClick: () => onChooseFile({ clip, trackId, relink: false }),
+      })
     } else if (node && getGenerationNodeExecutionKind(node.kind) && onRegenerate) {
       sourceActions.push({ id: 'regenerate', label: t('timelineEditor.regenerate'), onClick: () => onRegenerate(target.clipId) })
     }

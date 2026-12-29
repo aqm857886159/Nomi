@@ -5,9 +5,9 @@ import { useEditingImport } from '../assets/assetEditingImport'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
 import { refusedWhileLookingBack } from './timelineCommit'
-import { isTimelineFileMissing } from './timelineFiles'
-import type { TimelineClip } from './timelineTypes'
 import { TimelineFileInput, type FilePickerTarget } from './TimelineFileInput'
+
+export type TimelineFileChoice = Pick<FilePickerTarget, 'clip' | 'trackId' | 'relink'>
 
 /** 右键菜单会在选文件前卸载。选择器归时间轴面板，目标在点菜单时固定。 */
 export function useTimelineFilePicker(report: (message: string) => void) {
@@ -15,13 +15,13 @@ export function useTimelineFilePicker(report: (message: string) => void) {
   const editing = useEditingImport()
   const ref = React.useRef<HTMLInputElement>(null)
   const pending = React.useRef<FilePickerTarget | null>(null)
-  const open = (clip: TimelineClip, trackId: string) => withProjectAction(project => {
+  const open = (choice: TimelineFileChoice) => withProjectAction(project => {
     const state = useWorkbenchStore.getState()
     if (refusedWhileLookingBack(state)) return
     if (editing?.busy || ref.current?.disabled) return report(t('assetLibrary.importBusy'))
     if (!ref.current) return
-    pending.current = { project, clip, trackId, fps: state.timeline.fps, relink: isTimelineFileMissing(clip) }
-    ref.current.accept = acceptAttrForKinds([clip.type])
+    pending.current = { ...choice, project, fps: state.timeline.fps }
+    ref.current.accept = acceptAttrForKinds([choice.clip.type])
     ref.current.click()
   }, () => report(t('timelineEditor.fileTargetChanged')))
 
