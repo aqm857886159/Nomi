@@ -57,7 +57,7 @@ async function run() {
   for(const folder of ['profile','home','local','roaming','tmp','feel']) fs.mkdirSync(at(folder))
   const system=env.SystemRoot
   Object.assign(env,{
-    PATH:[path.dirname(process.execPath),path.join(system,'System32'),system].join(';'),
+    PATH:[path.dirname(process.execPath),path.join(system,'System32'),path.join(system,'System32','WindowsPowerShell','v1.0'),system].join(';'),
     ComSpec:path.join(system,'System32','cmd.exe'),PATHEXT:'.COM;.EXE;.BAT;.CMD',
     TEMP:at('tmp'),TMP:at('tmp'),TMPDIR:at('tmp'),HOME:at('home'),USERPROFILE:at('home'),
     HOMEDRIVE:stage.slice(0,2),HOMEPATH:at('home').slice(2),
@@ -100,7 +100,7 @@ async function run() {
   await win.locator('[data-library-first-run]').waitFor({state:'visible',timeout:60000})
   phase='single-check'
   await requestUpdateOnce({session:{...session,win},installedExe:exe,pendingDir,
-    publishedSha256:before.publishedSha256,out:at('ui')})
+    publisherConfigured:cfg.publisherName != null,publishedSha256:before.publishedSha256,out:at('ui')})
   done('restart-request-only')
 }
 run().catch(()=>{

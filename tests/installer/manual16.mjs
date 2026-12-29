@@ -44,7 +44,7 @@ const underTemp = p => {
 // signed-off release hash, pristine updater cache and active native observer first.
 // pendingDir is independently resolved from the REAL installed app-update.yml,
 // not derived from a path sent by a renderer or from the receipt under review.
-export async function requestUpdateOnce({ session, installedExe, pendingDir, publishedSha256, out }) {
+export async function requestUpdateOnce({ session, installedExe, pendingDir, publisherConfigured, publishedSha256, out }) {
   requireHosted()
   const { app, win, settingsDir } = session
   for (const p of [out, installedExe, settingsDir, pendingDir]) assert.ok(path.isAbsolute(p))
@@ -82,7 +82,7 @@ export async function requestUpdateOnce({ session, installedExe, pendingDir, pub
     assert.equal(await sha256(installedExe), '9a17d1097ea7e68e599341a0b2fbb66575d71ba9b64b8d42cb813098b4154404')
     assert.equal(await sha256(path.join(path.dirname(installedExe), 'resources', 'app.asar')),
       '1ae5a3747cc48ae44188e9fff26a2c97e707ca2679b4b97bbc2d96631aa025ed')
-    await record(stage, { pid: old.pid, version: old.version })
+    await record(stage, { pid: old.pid, version: old.version, publisherConfigured })
     await once('settings', win.locator('[data-shell-settings]:visible'))
     const settings = win.locator('[data-settings-dialog]:visible')
     const tab = settings.locator('[data-settings-tab-id="about"]')
@@ -118,14 +118,16 @@ export async function requestUpdateOnce({ session, installedExe, pendingDir, pub
       throw Error(stage)
     }
     await shot('04-ready')
-    stage = 'verify-payload'
+    stage = 'reminder-receipt'
     const readReceipt = async () => JSON.parse(await fs.readFile(
       path.join(settingsDir, 'update-reminder.json'), 'utf8'))
     const { pendingInstall: item, lastRunVersion } = await readReceipt()
     assert.ok(lastRunVersion === '0.25.1' && item?.version === '0.25.2')
+    stage = 'payload-path'
     const file = path.join(pendingDir, 'Nomi-win-x64.exe')
     assert.ok(path.isAbsolute(item.file) && same(item.file, file))
     assert.ok((await fs.lstat(file)).isFile() && same(await fs.realpath(file), file))
+    stage = 'payload-hash'
     const hash = await sha256(file)
     assert.equal(hash, publishedSha256)
     await record('payload-verified', { sha256: hash, version: item.version })

@@ -134,7 +134,7 @@ while ([DateTime]::UtcNow -lt $deadline) {
     $root = Get-WindowRoot $newWindow
     $buttons = @(Get-VisibleElements $root ([Windows.Automation.ControlType]::Button))
     $labels = @(Get-VisibleElements $root ([Windows.Automation.ControlType]::Text) | ForEach-Object { $_.Current.Name })
-    if ($seen.Contains('open-settings') -and (($labels -join ' ') -match '(当前版本|Version)\s+0\.25\.2\b')) {
+    if ($seen.Contains('open-settings') -and (($labels -join ' ') -match '(?:^|\s)(当前版本|Version)\s+0\.25\.2\s+·\s+Windows\s+·\s+x64(?=\s|$)')) {
         $aboutRead = $true
         break
     }
