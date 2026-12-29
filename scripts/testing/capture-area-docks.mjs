@@ -718,9 +718,10 @@ async function inspectTimeline(win, scene) {
 }
 
 let session, world, page
-const presets=presetsOnly?await import("./layout-preset-samples.mjs"):null
 let success=false
 try {
+  if(presetsOnly)save('preset-helper')
+  const presets=presetsOnly?await import("./layout-preset-samples.mjs"):null
   save('fixture')
   sink=await refusalSink()
   const scene=presetsOnly?presets.presetSample({seed,tmp,read,digest,buildWorld,proof}):timelineOnly?timelineSample():setup()
