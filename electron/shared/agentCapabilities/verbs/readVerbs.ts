@@ -64,8 +64,8 @@ export function readVerbs(): VerbDeclaration[] {
   const lookAtCanvas: VerbDeclaration = {
     name: "look_at_canvas", contractId: "canvas.read", effect: "read", nextAction: "none",
     describe: {
-      does: "Read canvas nodes, shot rows, links, groups and selection.",
-      useWhen: "Before editing shots/links/groups or resolving shot numbers.",
+      does: "Read canvas nodes, storyboard shots, links, selection and estimated prices.",
+      useWhen: "Before editing shots/links, answering price questions, or resolving shot numbers.",
       notWhen: "Not for script (read_script), timeline (read_timeline) or media (search_media).",
       params: "No args: all cards (short prompts); source of canvas ids.",
     },

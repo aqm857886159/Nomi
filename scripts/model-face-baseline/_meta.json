@@ -47,6 +47,7 @@
     "remove_model_provider",
     "inspect_media",
     "tidy_canvas",
-    "set_aspect_ratio"
+    "set_aspect_ratio",
+    "arrange_shots"
   ]
 }

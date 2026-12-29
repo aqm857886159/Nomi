@@ -21,17 +21,17 @@
         "shots": [
           {
             "durationSec": 5,
-            "prompt": "远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒",
-            "title": "雨夜街口"
+            "prompt": "雨夜街口推近路灯，暖胶片感",
+            "title": "雨夜"
           },
           {
             "durationSec": 4,
-            "prompt": "近景，手推开店门，暖光涌出。暖色胶片感，细颗粒",
+            "prompt": "推开店门暖光涌出，暖胶片感",
             "title": "推门"
           }
         ]
       },
-      "when": "Write two new shots that share one look."
+      "when": "Two shots:"
     }
   ],
   "execution": {
@@ -50,7 +50,12 @@
     "additionalProperties": false,
     "properties": {
       "aspectRatio": {
-        "description": "e.g. 16:9 or auto",
+        "description": "e.g. 16:9",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "beforeShotId": {
+        "description": "Insert before id",
         "pattern": "\\S",
         "type": "string"
       },
@@ -72,12 +77,12 @@
         "type": "string"
       },
       "modeId": {
-        "description": "Mode id (default matches refs)",
+        "description": "Mode id",
         "pattern": "\\S",
         "type": "string"
       },
       "model": {
-        "description": "Model id@vendor (default user's)",
+        "description": "Model id@vendor",
         "pattern": "\\S",
         "type": "string"
       },
@@ -87,17 +92,17 @@
         "type": "string"
       },
       "options": {
-        "description": "Model-specific options from list_models (e.g. resolution)",
+        "description": "Model options (list_models)",
         "items": {
           "additionalProperties": false,
           "properties": {
             "name": {
-              "description": "Option key from list_models (never duration or aspectRatio)",
+              "description": "Key (not duration/aspectRatio)",
               "pattern": "\\S",
               "type": "string"
             },
             "value": {
-              "description": "Allowed value as string from list_models",
+              "description": "Value as string",
               "type": "string"
             }
           },
@@ -166,7 +171,7 @@
         "type": "array"
       },
       "variantId": {
-        "description": "Variant id (list_models)",
+        "description": "Variant id",
         "pattern": "\\S",
         "type": "string"
       }

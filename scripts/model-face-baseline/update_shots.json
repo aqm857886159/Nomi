@@ -11,7 +11,7 @@
         "items": [
           {
             "durationSec": 5,
-            "prompt": "近景，她抬头看向窗外，手停在杯沿",
+            "prompt": "她抬头看窗外",
             "shotId": "shot-3"
           },
           {
@@ -20,7 +20,7 @@
           }
         ]
       },
-      "when": "Change two existing shots."
+      "when": "Edit shots:"
     }
   ],
   "execution": {
@@ -52,7 +52,7 @@
               "type": "array"
             },
             "aspectRatio": {
-              "description": "e.g. 16:9 or auto",
+              "description": "e.g. 16:9",
               "pattern": "\\S",
               "type": "string"
             },
@@ -70,6 +70,15 @@
               "pattern": "[\\s\\S]",
               "type": "string"
             },
+            "kind": {
+              "description": "Card kind",
+              "enum": [
+                "character",
+                "scene",
+                "prop"
+              ],
+              "type": "string"
+            },
             "media": {
               "description": "image or video",
               "enum": [
@@ -79,27 +88,27 @@
               "type": "string"
             },
             "modeId": {
-              "description": "Mode id (default matches refs)",
+              "description": "Mode id",
               "pattern": "\\S",
               "type": "string"
             },
             "model": {
-              "description": "Model id@vendor (default user's)",
+              "description": "Model id@vendor",
               "pattern": "\\S",
               "type": "string"
             },
             "options": {
-              "description": "Model-specific options from list_models (e.g. resolution)",
+              "description": "Model options (list_models)",
               "items": {
                 "additionalProperties": false,
                 "properties": {
                   "name": {
-                    "description": "Option key from list_models (never duration or aspectRatio)",
+                    "description": "Key (not duration/aspectRatio)",
                     "pattern": "\\S",
                     "type": "string"
                   },
                   "value": {
-                    "description": "Allowed value as string from list_models",
+                    "description": "Value as string",
                     "type": "string"
                   }
                 },
@@ -149,7 +158,7 @@
               "type": "string"
             },
             "variantId": {
-              "description": "Variant id (list_models)",
+              "description": "Variant id",
               "pattern": "\\S",
               "type": "string"
             }

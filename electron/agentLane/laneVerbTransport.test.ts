@@ -43,6 +43,7 @@ const SAMPLE_FIELDS: Record<string, unknown> = {
   clips: [{ sourceId: "node-1" }], beforeClipId: "clip-1", moves: [{ clipId: "clip-1", startFrame: 0 }], clipIds: ["clip-1"],
   splits: [{ clipId: "clip-1", atFrame: 1 }], clipId: "clip-1", sourceId: "node-1", texts: [{ text: "x", startFrame: 0, endFrame: 9, style: "caption" }],
   aspectRatio: "9:16",
+  title: "护手霜短片",
 };
 /** `items` 是几个动词共用的字段名，里面装的各不相同。 */
 const SAMPLE_ITEMS: Record<string, unknown> = {

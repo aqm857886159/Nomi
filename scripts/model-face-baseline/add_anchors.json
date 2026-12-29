@@ -13,12 +13,12 @@
         "anchors": [
           {
             "kind": "character",
-            "prompt": "二十多岁女生，齐肩黑发，左眉有一颗痣，米色风衣，正面半身，纯色背景",
+            "prompt": "齐肩黑发女生，米色风衣，纯色背景",
             "title": "小林"
           }
         ]
       },
-      "when": "Create a recurring character."
+      "when": "Character card:"
     }
   ],
   "execution": {
@@ -82,17 +82,17 @@
         "type": "array"
       },
       "aspectRatio": {
-        "description": "e.g. 16:9 or auto",
+        "description": "e.g. 16:9",
         "pattern": "\\S",
         "type": "string"
       },
       "modeId": {
-        "description": "Mode id (default matches refs)",
+        "description": "Mode id",
         "pattern": "\\S",
         "type": "string"
       },
       "model": {
-        "description": "Model id@vendor (default user's)",
+        "description": "Model id@vendor",
         "pattern": "\\S",
         "type": "string"
       },
@@ -102,17 +102,17 @@
         "type": "string"
       },
       "options": {
-        "description": "Model-specific options from list_models (e.g. resolution)",
+        "description": "Model options (list_models)",
         "items": {
           "additionalProperties": false,
           "properties": {
             "name": {
-              "description": "Option key from list_models (never duration or aspectRatio)",
+              "description": "Key (not duration/aspectRatio)",
               "pattern": "\\S",
               "type": "string"
             },
             "value": {
-              "description": "Allowed value as string from list_models",
+              "description": "Value as string",
               "type": "string"
             }
           },
@@ -125,7 +125,7 @@
         "type": "array"
       },
       "variantId": {
-        "description": "Variant id (list_models)",
+        "description": "Variant id",
         "pattern": "\\S",
         "type": "string"
       }

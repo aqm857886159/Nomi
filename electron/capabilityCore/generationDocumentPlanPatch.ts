@@ -119,6 +119,16 @@ export async function patchStoryboardAuthoring(
         if (!references && !Object.keys(patch).length) refuseArgument(`${SHOT_TITLE_NOT_SAVED} Next: change the prompt, or tell the user nothing was changed.`, { field: 'title' });
         receipts.push({ shotId: entry.shotId, adjustments: [{ field: 'title', requested, applied: null, reason: SHOT_TITLE_NOT_SAVED }] });
       }
+      const sb = patch.storyboard && typeof patch.storyboard === 'object' && !Array.isArray(patch.storyboard)
+        ? patch.storyboard as Record<string, unknown> : undefined;
+      if (row?.kind === 'shot' && sb?.kind !== undefined) {
+        const requested = sb.kind;
+        delete sb.kind;
+        if (Object.keys(sb).length === 0) delete patch.storyboard;
+        const reason = 'kind only applies to reference cards, not numbered shots.';
+        if (!references && !Object.keys(patch).length) refuseArgument(`${reason} Next: pass an anchor shotId to change a reference card kind.`, { field: 'kind' });
+        receipts.push({ shotId: entry.shotId, adjustments: [{ field: 'kind', requested, applied: null, reason }] });
+      }
       if (row && (row.modelId || patch.modelId)) {
         if (!catalog) refuseArgument('Model settings cannot be checked. Next: use list_models to confirm the current model before editing.');
         const modelId = patch.modelId ?? row.modelId;

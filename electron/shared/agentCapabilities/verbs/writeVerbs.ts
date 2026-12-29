@@ -37,15 +37,15 @@ const planId = text.max(160);
 const newPlan = planId.optional().describe("Plan id or \"new\" (default current)");
 const media = z.enum(["image", "video"]);
 const option = z.object({
-  name: text.describe("Option key from list_models (never duration or aspectRatio)"),
-  value: z.string().describe("Allowed value as string from list_models"),
+  name: text.describe("Key (not duration/aspectRatio)"),
+  value: z.string().describe("Value as string"),
 }).strict();
 export const shotModelSettings = {
-  model: text.optional().describe("Model id@vendor (default user's)"),
-  variantId: text.optional().describe("Variant id (list_models)"),
-  modeId: text.optional().describe("Mode id (default matches refs)"),
-  aspectRatio: text.optional().describe("e.g. 16:9 or auto"),
-  options: z.array(option).optional().describe("Model-specific options from list_models (e.g. resolution)"),
+  model: text.optional().describe("Model id@vendor"),
+  variantId: text.optional().describe("Variant id"),
+  modeId: text.optional().describe("Mode id"),
+  aspectRatio: text.optional().describe("e.g. 16:9"),
+  options: z.array(option).optional().describe("Model options (list_models)"),
 };
 const references = names.max(30).optional().describe("Asset ids from search_media");
 const shotFields = {
@@ -63,6 +63,7 @@ export const addShotsSchema = z.object({
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
   firstFrameModel: text.optional().describe("Image model for first frame"),
+  beforeShotId: text.optional().describe("Insert before id"),
   operationId: newPlan,
 }).strict();
 export const addAnchorsSchema = z.object({
@@ -79,6 +80,7 @@ export const updateShotsSchema = z.object({
   items: z.array(z.object({
     shotId: text.describe("Shot, card or node id"),
     title: title.optional().describe("Title"),
+    kind: authoredPlanAnchorSchema.shape.kind.optional().describe("Card kind"),
     prompt: prompt.optional().describe("Prompt"),
     durationSec: shotFields.durationSec,
     references: references.describe("Replaces list"),
@@ -92,6 +94,19 @@ export const updateShotsSchema = z.object({
   }).strict()).min(1).max(40).describe("One per shot"),
   operationId: planId.optional().describe("Plan id (omit for canvas ids)"),
 }).strict();
+export const arrangeShotsSchema = z.object({
+  operationId: planId.optional().describe("Plan id"),
+  remove: names.max(40).optional().describe("Remove ids"),
+  move: z.object({
+    shotId: text.describe("Id"),
+    toPosition: z.number().int().min(1).describe("Row"),
+  }).strict().optional().describe("Move"),
+  duplicate: text.optional().describe("Copy id"),
+  title: title.optional().describe("Title"),
+}).strict().refine(
+  (value) => Boolean(value.remove?.length || value.move || value.duplicate || value.title),
+  "Supply remove, move, duplicate or title.",
+);
 
 /**
  * 三个画布写动词的共同前置：模型想借它们造生成类节点 → `wrong_verb` 拒绝并点名 `add_shots`。
@@ -186,7 +201,7 @@ export function writeVerbs(): VerbDeclaration[] {
       notWhen: "Edit: update_shots; recurring subjects: add_anchors; links: link_canvas_nodes; artifacts: make_artifact; staging: stage_shot. Call generate only if asked.",
       params: "Top-level settings apply to all shots. Each shot sends only its own prompt+refs: repeat shared style in every prompt. Unsupported options snap/drop.",
     },
-    examples: [{ when: "Write two new shots that share one look.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出。暖色胶片感，细颗粒","durationSec":4}]} }],
+    examples: [{ when: "Two shots:", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜","prompt":"雨夜街口推近路灯，暖胶片感","durationSec":5},{"title":"推门","prompt":"推开店门暖光涌出，暖胶片感","durationSec":4}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shots"] }),
   };
   const addAnchors: VerbDeclaration = {
@@ -197,7 +212,7 @@ export function writeVerbs(): VerbDeclaration[] {
       notWhen: "One-offs/styles: add_shots; edit: update_shots. Not for link_canvas_nodes, make_artifact, stage_shot.",
       params: "Each card renders one image from its prompt.",
     },
-    examples: [{ when: "Create a recurring character.", arguments: {"anchors":[{"kind":"character","title":"小林","prompt":"二十多岁女生，齐肩黑发，左眉有一颗痣，米色风衣，正面半身，纯色背景"}]} }],
+    examples: [{ when: "Character card:", arguments: {"anchors":[{"kind":"character","title":"小林","prompt":"齐肩黑发女生，米色风衣，纯色背景"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["anchors"] }),
   };
   const updateShots: VerbDeclaration = {
@@ -208,7 +223,7 @@ export function writeVerbs(): VerbDeclaration[] {
       notWhen: "New shots: add_shots; links: link_canvas_nodes; text nodes: write_node_text.",
       params: "Patches supplied fields only; shotId from look_at_canvas or last reply. reset clears to default; lists replace; options merge by name. Repeat style across prompts.",
     },
-    examples: [{ when: "Change two existing shots.", arguments: {"items":[{"shotId":"shot-3","prompt":"近景，她抬头看向窗外，手停在杯沿","durationSec":5},{"shotId":"shot-5","aspectRatio":"9:16"}]} }],
+    examples: [{ when: "Edit shots:", arguments: {"items":[{"shotId":"shot-3","prompt":"她抬头看窗外","durationSec":5},{"shotId":"shot-5","aspectRatio":"9:16"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["items"] }),
   };
 
@@ -440,4 +455,21 @@ export function appendedWriteVerbs(): VerbDeclaration[] {
     semanticInputOf: (args) => canvasWriteInputOf("tidy_canvas", args),
   };
   return [tidyCanvas];
+}
+
+/** 分镜结构性编辑（删镜/删参考卡、挪镜、复制镜、改方案名）挂在 `VERB_DECLARATIONS` 最末尾，不挪动既有前缀缓存。 */
+export function appendedStoryboardVerbs(): VerbDeclaration[] {
+  const arrangeShots: VerbDeclaration = {
+    name: "arrange_shots", profiles: ["internal"], profileReason: "headlessHost", contractId: "generation.plan",
+    effect: "reversible_local", nextAction: "none", internalGroup: "generation",
+    describe: {
+      does: "Remove shots/cards, move/copy a shot, or rename plan.",
+      useWhen: "Deleting, moving, duplicating, or renaming.",
+      notWhen: "Add: add_shots; edit/kind: update_shots; canvas: delete_from_canvas.",
+    },
+    schema: arrangeShotsSchema,
+    examples: [],
+    prepareArguments: modelArgumentTolerance({ arrayFields: ["remove"] }),
+  };
+  return [arrangeShots];
 }

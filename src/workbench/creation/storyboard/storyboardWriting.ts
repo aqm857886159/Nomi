@@ -69,7 +69,9 @@ export function storyboardWritingOf(projection: Pick<LaneProjection, 'running' |
   const from = parts.map(isUser).lastIndexOf(true)
   const said = parts[from]
   if (!said || !isUser(said) || !said.storyboardTarget) return null
-  const writes = parts.slice(from + 1).filter((part) => part.kind === 'tool' && isCurrentShotWrite(part.toolCall.name ?? part.toolCall.title))
+  const writes = parts.slice(from + 1).filter((part) => part.kind === 'tool'
+    && isCurrentShotWrite(part.toolCall.name ?? part.toolCall.title)
+    && (part.toolCall.name ?? part.toolCall.title) !== 'arrange_shots')
   if (writes.length === 0) return null
   let designId: string | undefined
   const anchors: PlanAnchor[] = []

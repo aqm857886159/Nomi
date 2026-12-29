@@ -537,10 +537,16 @@ export function createPiGenerationTransportAdapter(
         if (!capability) throw Object.assign(new Error("generation_input_invalid"), { code: "generation_input_invalid" });
         const byCard = call.toolName === GENERATION_METHODS.plan && capability === "present" && args.operationId === undefined && Array.isArray(args.shotIds) && args.shotIds.length > 0;
         const multiEdit = capability === "plan" && Array.isArray(args.items);
+        const arrangeEdit = capability === "plan" && Boolean(args.arrange);
         let scoped = context;
-        if (storyboardTarget && (capability === "present" || multiEdit)) {
+        if (storyboardTarget && (capability === "present" || multiEdit || arrangeEdit || (capability === "create" && Boolean(args.beforeShotId)))) {
           const extra = [...draftedFromDocument].flatMap(([id, doc]) => doc === storyboardTarget.sourceDocumentId ? [{ id, title: "" }] : []);
           scoped = { ...context, storyboardTarget: { ...storyboardTarget, plans: [...storyboardTarget.plans, ...extra] } };
+        }
+        if (arrangeEdit) {
+          const arranged = await plan(capability, args, currentLease, signal, scoped);
+          const id = draftedOperationIdOrNone(arranged, args) ?? addressed;
+          return { ok: true, result: await withLanding(arranged, id, [], currentLease.projectId), silent: false };
         }
         if (multiEdit) {
           const edit = await plan(capability, args, currentLease, signal, scoped) as {
