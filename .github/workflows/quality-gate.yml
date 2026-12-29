@@ -240,6 +240,12 @@ jobs:
       - name: Retired page 301 baseline check
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/site/check-retired-page-redirects.mjs --if-needed
+      # 样张每天比一次没比成时，当天让主干红出来，不许只留在 Issue 里；合并请求不跑这一步。
+      - name: Daily lab comparison succeeded today
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/labDaily.mjs --check
 
   unit:
     name: Unit

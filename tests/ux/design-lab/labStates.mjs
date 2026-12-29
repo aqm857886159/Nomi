@@ -178,6 +178,54 @@ function parseMirrors(segment, consts) {
  *   · 2026-09-06 `v4-wired-*` 六条：`source: SOURCE` 写成了标识符。
  * 两种写法都完全合法，错的一直是解析器。所以正解不是「以后别那么写」，是让读不懂的当场喊。
  */
+const EXPORTS_LAB_STATES = /\bexport\s+const\s+\w+\s*:\s*(?:readonly\s+)?LabState\[\]/
+
+function parseStateMetadata(segment, consts, where) {
+  const sourceMatch = /\bsource:\s*(?:'([^']*)'|([A-Za-z_$][\w$]*))/.exec(segment)
+  const coverageMatch = /\bcoverage:\s*'([a-z-]+)'/.exec(segment)
+  const mirrors = parseMirrors(segment, consts)
+  if (!sourceMatch) throw new Error(`${where} 没有可解析的 source —— 写成字面量，或写成同文件顶层的 const 字符串`)
+  if (!coverageMatch) throw new Error(`${where} 没有可解析的 coverage`)
+  const stateSource = sourceMatch[1] ?? consts.get(sourceMatch[2])
+  if (stateSource === undefined) {
+    throw new Error(`${where} 的 source 引用了标识符 ${sourceMatch[2]}，但同文件顶层没有这个 const 字符串`)
+  }
+  return {
+    source: stateSource,
+    mirrors,
+    coverage: coverageMatch[1],
+    capture: /\bcapture:\s*'viewport'/.test(segment) ? 'viewport' : 'element',
+  }
+}
+
+/**
+ * 识别同文件内的本地状态工厂函数，如：
+ *   const cell = (id: string, name: string, stage: JSX.Element): LabState => ({ id, name, source: SOURCE, coverage: 'shell', ... })
+ * 2026-12-27 `05-empty.tsx` 改用这种写法后，只认字面量对象键的旧正则静默漏掉了全部 5 格，
+ * 导致 12-28、12-29 连续两天 Lab Daily 在四片上全都报「活页面 135 / 解析 130」而整趟作废。
+ */
+function parseFactoryEntries(source, consts, fileLabel) {
+  const factoryHeader = /(?:^|\n)(?:const\s+([A-Za-z_$][\w$]*)\s*=\s*|function\s+([A-Za-z_$][\w$]*)\s*)\(\s*([A-Za-z_$][\w$]*)[^,\n)]*,\s*([A-Za-z_$][\w$]*)[^)\n]*\)\s*:\s*LabState\s*(?:=>\s*\(\s*\{|\{\s*return\s*\{)/g
+  const entries = []
+  let header
+  while ((header = factoryHeader.exec(source)) !== null) {
+    const fnName = header[1] ?? header[2]
+    const bodyStart = header.index + header[0].length
+    const tail = source.slice(bodyStart)
+    const renderAt = tail.search(/\brender:/)
+    const closeAt = tail.indexOf('}')
+    const segmentEnd = renderAt >= 0 ? renderAt : closeAt >= 0 ? closeAt : tail.length
+    const segment = tail.slice(0, segmentEnd)
+    const meta = parseStateMetadata(segment, consts, `${fileLabel} 的工厂 ${fnName}`)
+    const callRe = new RegExp(`\\b${fnName}\\(\\s*'([a-z0-9-]+)'\\s*,\\s*'([^']*)'`, 'g')
+    let call
+    while ((call = callRe.exec(source)) !== null) {
+      entries.push({ id: call[1], name: call[2], index: call.index, ...meta })
+    }
+  }
+  return entries
+}
+
 export function parseLabStateFile(source, fileLabel) {
   const consts = topLevelStringConsts(source)
   // 注册项的入口签名 = `id: '<kebab>',` 换行紧跟 `name: '`。这两行相邻是 LabState 字面量的
@@ -189,32 +237,29 @@ export function parseLabStateFile(source, fileLabel) {
   while ((match = entryStart.exec(source)) !== null) {
     found.push({ id: match[1], name: match[2], index: match.index })
   }
-  return found.map((entry, position) => {
+  const literalEntries = found.map((entry, position) => {
     const next = found[position + 1]?.index ?? source.length
     // 元数据只在 `render` 之前找：render 函数体里也可能出现 `coverage`/`source` 这些词，
     // 越过它去找就是拿渲染代码里的字符串当注册元数据。
     const body = source.slice(entry.index, next)
     const renderAt = body.search(/\brender:/)
     const segment = renderAt < 0 ? body : body.slice(0, renderAt)
-    const sourceMatch = /\bsource:\s*(?:'([^']*)'|([A-Za-z_$][\w$]*))/.exec(segment)
-    const coverageMatch = /\bcoverage:\s*'([a-z-]+)'/.exec(segment)
-    const mirrors = parseMirrors(segment, consts)
-    const where = `${fileLabel} 的状态 ${entry.id}`
-    if (!sourceMatch) throw new Error(`${where} 没有可解析的 source —— 写成字面量，或写成同文件顶层的 const 字符串`)
-    if (!coverageMatch) throw new Error(`${where} 没有可解析的 coverage`)
-    const stateSource = sourceMatch[1] ?? consts.get(sourceMatch[2])
-    if (stateSource === undefined) {
-      throw new Error(`${where} 的 source 引用了标识符 ${sourceMatch[2]}，但同文件顶层没有这个 const 字符串`)
-    }
+    const meta = parseStateMetadata(segment, consts, `${fileLabel} 的状态 ${entry.id}`)
     return {
       id: entry.id,
       name: entry.name,
-      source: stateSource,
-      mirrors,
-      coverage: coverageMatch[1],
-      capture: /\bcapture:\s*'viewport'/.test(segment) ? 'viewport' : 'element',
+      index: entry.index,
+      ...meta,
     }
   })
+  const factoryEntries = parseFactoryEntries(source, consts, fileLabel)
+  const combined = [...literalEntries, ...factoryEntries]
+    .sort((a, b) => a.index - b.index)
+    .map(({ id, name, source: entrySource, mirrors, coverage, capture }) => ({ id, name, source: entrySource, mirrors, coverage, capture }))
+  if (EXPORTS_LAB_STATES.test(source) && combined.length === 0) {
+    throw new Error(`${fileLabel} 导出了 LabState[]，但解析器一条都没读出来——别用解析器不认的动态拼装，或补进 labStates.mjs`)
+  }
+  return combined
 }
 
 export function readLabStates(screenId = 'agent-panel') {
