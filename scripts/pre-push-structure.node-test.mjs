@@ -89,6 +89,9 @@ const SCANNER_READS = {
   'check:test-copy-literals': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json', 'scripts/check-test-copy-literals.mjs', 'src/workbench/generationCanvas/agent/clientIdResolution.counterexamples.test.ts', 'electron/foo.test.ts', 'tests/ux/a.walk.mjs'],
   'check:mcp-payload': ['electron/capabilityCore/mcpToolCatalog.ts', 'scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json', 'scripts/check-mcp-payload.ts'],
   'check:tool-face': ['electron/capabilityCore/mcpToolCatalog.ts', 'electron/harness/x.ts', 'electron/agentLane/y.mts', 'scripts/tool-face-baseline.json', 'scripts/check-tool-face.ts'],
+  'check:model-schema': ['electron/agentLane/laneCodingTools.mts', 'scripts/model-schema-baseline.json'],
+  'check:model-face-snapshot': ['scripts/model-face-baseline/_meta.json', 'electron/shared/agentCapabilities/verbs/newVerb.ts'],
+  'check:verb-host-shapes': ['electron/agentLane/laneVerbTransport.ts', 'electron/shared/generationShotEnvelope.ts', 'scripts/provenance-unverifiable-baseline.json'],
   'check:i18n': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts', 'scripts/i18n-fragile-match-baseline.json', 'scripts/check-i18n-key-refs.ts', 'scripts/check-i18n-count-plural-lib.mjs', 'scripts/lib/i18nCopyReference.mjs', 'tests/ux/full-walk/outcomeText.mjs', 'electron/shared/visualAnchorKind.ts'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
@@ -120,6 +123,39 @@ test('命令选取：平时只跑检查脚本本体；改到门岗自己的单�
   assert.equal(withTests.length, 2)
   assert.deepEqual(withTests[0].slice(0, 2), ['--test', './scripts/check-test-waits.node-test.mjs'])
   assert.throws(() => gateCommands('pnpm exec tsx scripts/x.ts', []), /只认 node 命令/)
+})
+
+test('工具快检沿真实动词依赖选一次，时间轴界面不带工具门，变异自检只在 CI', () => {
+  const verb = 'electron/shared/agentCapabilities/verbs/readVerbs.ts'
+  const timeline = 'src/workbench/timeline/TimelineToolbar.tsx'
+  const changed = selectGates([verb], 'win32')
+  const draft = selectDraftGates([verb])
+  const ui = selectGates([timeline], 'win32')
+  const uiDraft = selectDraftGates([timeline])
+  for (const [name, script] of [
+    ['check:mcp-payload', 'scripts/check-mcp-payload.ts'],
+    ['check:tool-face', 'scripts/check-tool-face.ts'],
+    ['check:model-schema', 'scripts/check-model-schema.ts'],
+    ['check:model-face-snapshot', 'scripts/check-model-face-frozen.mjs'],
+    ['check:verb-host-shapes', 'scripts/check-verb-host-conformance.mjs'],
+  ]) {
+    assert.equal(changed.filter((gate) => gate === name).length, 1, name)
+    assert.equal(draft.filter((gate) => gate === name).length, 1, name)
+    assert.ok(!ui.includes(name) && !uiDraft.includes(name), name)
+    assert.deepEqual(SCAN_TESTS.find((gate) => gate.name === name)?.argv, ['--import', 'tsx', script])
+  }
+  const catalog = implementationFiles(['electron/capabilityCore/mcpToolCatalog.ts'])
+  assert.ok(catalog.has(verb))
+  const payload = implementationFiles(GATE_INPUTS['check:mcp-payload'].entries)
+  for (const file of catalog) assert.ok(payload.has(file), file)
+  for (const [full, local] of [
+    ['check:model-face-frozen', 'check:model-face-snapshot'],
+    ['check:verb-host-conformance', 'check:verb-host-shapes'],
+  ]) {
+    assert.ok(!changed.includes(full) && !draft.includes(full), full)
+    assert.equal(PARTIAL_LOCAL[full]?.by, local)
+    assert.match(pkg.scripts[full], /--test/)
+  }
 })
 
 test('check:icons：只按需跳过自测，两个生产检查始终按原顺序执行', () => {

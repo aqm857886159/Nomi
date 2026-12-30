@@ -1,6 +1,10 @@
 // apimart 视频目录行 · 其余各家（HappyHorse / HappyWan / Grok / MAGI / PixVerse / Muse / FLUX）。只放这一组的行配方；进不进目录、排第几只在 apimartVideos.ts 的清单里定。
 
 import type { ParamMap } from "./paramTranslate";
+import { APIMART_CREATE_TASK_ID_PATH } from "./apimartVendor";
+import { SAMPLE_FINAL_MODE_ID } from "../shared/videoCapabilities/sampleMode";
+import { FLUX_3_VIDEO_ARCHETYPE } from "../shared/videoCapabilities/museFluxVideo";
+import { FLUX_3_VIDEO_SAMPLE_ARCHETYPE } from "../shared/videoCapabilities/flux3VideoSample";
 import {
   ASPECT,
   ASPECT_OPTIONAL,
@@ -21,7 +25,10 @@ import {
   GENERATION_TYPE,
   WATERMARK,
   IMAGE_WITH_ROLES,
+  CREATE_HEADERS,
+  MODE,
   videoModel,
+  withMapping,
 } from "./apimartVideoBuilders";
 
 const MAGI_2_PARAM_MAP: ParamMap = {
@@ -36,7 +43,7 @@ export const HAPPYHORSE_1_1 = videoModel({
   t2vBody: { resolution: RESOLUTION, size: SIZE, duration: DURATION, seed: SEED },
   i2vBody: { resolution: RESOLUTION, size: SIZE, duration: DURATION, seed: SEED, first_frame_image: FIRST_FRAME_IMAGE, image_urls: IMAGE_URLS },
 });
-// Grok Imagine 1.5：文生/图生共用标准视频端点。图生最多 7 图，比例自动跟随参考图，故不发 size。
+// Grok Imagine 1.5：文生/图生共用标准视频端点。APIMart 图生最多 14 张参考图，比例自动跟随参考图，故不发 size。
 export const GROK_IMAGINE_1_5 = videoModel({
   modelKey: "grok-imagine-1.5-video-apimart", labelZh: "Grok Imagine 1.5", archetypeId: "grok-imagine-1.5-video",
   requestTransform: "apimart-canonical-model-id",
@@ -67,31 +74,83 @@ export const GROK_IMAGINE_VIDEO_1_5_OFFICIAL = videoModel({
   i2vBody: { resolution: RESOLUTION, duration: DURATION, image_urls: IMAGE_URLS },
   paramMap: OPTIONAL_ASPECT_PARAM_MAP,
 });
-// PixVerse V6：比例字段 size；单图 image_urls，首尾帧 first_frame_image + last_frame_image（互斥由模式投影保证）。
-export const PIXVERSE_V6 = videoModel({
-  modelKey: "pixverse-v6", labelZh: "PixVerse V6", archetypeId: "pixverse-v6",
-  t2vBody: { size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO },
-  i2vBody: { resolution: RESOLUTION, duration: DURATION, audio: AUDIO, image_urls: IMAGE_URLS, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE },
-});
+// PixVerse V6：单图 image_urls / 首尾帧 first_frame_image + last_frame_image 共用 i2v 映射；
+// 多图融合（img_references 1–7 张 + size）独立 modeId: "reference" 映射，结构上保证 image_urls 与 img_references 永不混发。
+export const PIXVERSE_V6 = withMapping(
+  videoModel({
+    modelKey: "pixverse-v6", labelZh: "PixVerse V6", archetypeId: "pixverse-v6",
+    t2vBody: { size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO },
+    i2vBody: { resolution: RESOLUTION, duration: DURATION, audio: AUDIO, image_urls: IMAGE_URLS, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE },
+  }),
+  {
+    id: "seed-apimart-pixverse-v6-reference-image_to_video",
+    taskKind: "image_to_video", modeId: "reference", name: "PixVerse V6 · 多图融合",
+    create: {
+      method: "POST", path: "/v1/videos/generations", headers: CREATE_HEADERS,
+      body: {
+        model: "{{model.modelKey}}", prompt: "{{request.prompt}}",
+        size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO,
+        img_references: "{{request.params.img_references}}",
+      },
+      response_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
+      provider_meta_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
+    },
+  },
+);
 // PixVerse V6 Max：比例字段 aspect_ratio；图生刚好 1 张。
 export const PIXVERSE_V6_MAX = videoModel({
   modelKey: "pixverse-v6-max", labelZh: "PixVerse V6 Max", archetypeId: "pixverse-v6-max",
   t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO },
   i2vBody: { resolution: RESOLUTION, duration: DURATION, audio: AUDIO, image_urls: IMAGE_URLS },
 });
-// Muse Video Ext：时长 / 清晰度 / 声音官方都固定，比例没选就不发。
+// Muse Video 2.0 accepts the original model id and mapping ids. Auto ratio is represented by omission.
+const museBody = {
+  aspect_ratio: ASPECT_OPTIONAL, resolution: RESOLUTION, duration: DURATION, generate_audio: GEN_AUDIO,
+  negative_prompt: "{{request.params.negative_prompt}}", nsfw_check: "{{request.params.nsfw_check}}",
+};
 export const MUSE_VIDEO_EXT = videoModel({
-  modelKey: "muse-video-ext", labelZh: "Muse Video", archetypeId: "muse-video-ext",
-  t2vBody: { aspect_ratio: ASPECT_OPTIONAL },
-  i2vBody: { aspect_ratio: ASPECT_OPTIONAL, image_urls: IMAGE_URLS },
-  paramMap: OPTIONAL_ASPECT_PARAM_MAP,
+  modelKey: "muse-video-ext", labelZh: "Muse Video 2.0", archetypeId: "muse-video-ext",
+  t2vBody: museBody,
+  i2vBody: {
+    ...museBody, generation_type: GENERATION_TYPE, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE,
+    image_urls: IMAGE_URLS, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS,
+    document_urls: "{{request.params.document_urls}}", extend_from_task_id: "{{request.params.extend_from_task_id}}",
+  },
+  paramMap: { rules: [...OPTIONAL_ASPECT_PARAM_MAP.rules, { wire: "extend_from_task_id", from: "source_task_id" }] },
 });
-// FLUX 3 Video：resolution 取 hd / fhd；图生关键帧 1–10 张。
+// 视频续写走同一个图生传输桶，方式和素材由档案投影。样片只加 draft，成片另用不含 prompt 的映射。
+const FLUX_BODY = {
+  aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO,
+  mode: MODE, safety_tolerance: "{{request.params.safety_tolerance}}", nsfw_check: "{{request.params.nsfw_check}}",
+};
+const FLUX_MEDIA_BODY = {
+  ...FLUX_BODY, image_urls: IMAGE_URLS, video_urls: VIDEO_URLS, video_url: "{{request.params.video_url}}",
+};
 export const FLUX_3_VIDEO = videoModel({
-  modelKey: "flux-3-video", labelZh: "FLUX 3 Video", archetypeId: "flux-3-video",
-  t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO },
-  i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, image_urls: IMAGE_URLS },
+  modelKey: FLUX_3_VIDEO_ARCHETYPE.id, labelZh: FLUX_3_VIDEO_ARCHETYPE.label, archetypeId: FLUX_3_VIDEO_ARCHETYPE.id,
+  requestTransform: "apimart-canonical-model-id",
+  t2vBody: FLUX_BODY,
+  i2vBody: FLUX_MEDIA_BODY,
 });
+export const FLUX_3_VIDEO_SAMPLE = withMapping(
+  videoModel({
+    modelKey: FLUX_3_VIDEO_SAMPLE_ARCHETYPE.id, labelZh: FLUX_3_VIDEO_SAMPLE_ARCHETYPE.label, archetypeId: FLUX_3_VIDEO_SAMPLE_ARCHETYPE.id,
+    requestTransform: "apimart-canonical-model-id",
+    t2vBody: { ...FLUX_BODY, draft: true },
+    i2vBody: { ...FLUX_MEDIA_BODY, draft: true },
+  }),
+  {
+    id: "seed-apimart-flux-3-video-sample-final-text_to_video",
+    taskKind: "text_to_video", modeId: SAMPLE_FINAL_MODE_ID, name: "FLUX 3 Video（样片模式） · 出高清",
+    create: {
+      method: "POST", path: "/v1/videos/generations", headers: CREATE_HEADERS,
+      body: { model: "{{model.modelKey}}", draft_from_task_id: "{{request.params.draft_task_id}}", resolution: RESOLUTION },
+      response_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
+      provider_meta_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
+      request_transform: "apimart-canonical-model-id",
+    },
+  },
+);
 // HappyWan / Prime（2026-12-10 照 docs.apimart.ai videos/happywan/generation.md 对齐 R5.1）：两档参数相同。
 // 补齐 视频编辑 / 视频续写 / return_last_frame / nsfw_check；seed 由官方明确拒绝（仅省略或 -1），绝不发。
 export const HAPPYWAN = videoModel({

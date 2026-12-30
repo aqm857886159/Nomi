@@ -683,6 +683,10 @@
       "reason": "视频生成能力的领域词表与契约"
     },
     {
+      "path": "electron/shared/videoCapabilities/flux3VideoSample.ts",
+      "reason": "FLUX 3 视频沿用父模型派生样片档案，指定约价归属和样片转正片的费用提示"
+    },
+    {
       "path": "electron/shared/videoCapabilities/geminiOmni*",
       "reason": "视频生成能力的领域词表与契约"
     },
@@ -817,6 +821,10 @@
     {
       "path": "electron/shared/imageCapabilities/runwayImageWireFacts.ts",
       "reason": "图像生成能力的领域词表与契约"
+    },
+    {
+      "path": "electron/shared/imageCapabilities/seedream55WireFacts.ts",
+      "reason": "Seedream 5.5 的比例、分辨率档和精确 4K 尺寸由模型控件、发包和约价反查共用"
     },
     {
       "path": "electron/shared/audioCapabilities/runwayAudioWireFacts.ts",
@@ -1549,6 +1557,10 @@
         "electron/catalog/*FileAccess*",
         "electron/catalog/*Commit*"
       ]
+    },
+    {
+      "path": "electron/catalog/modeInputFloor.testkit.ts",
+      "reason": "按 Nomi 方式档案的各类素材槽下限和跨槽合计下限生成最少的测试素材，供全目录发出路径与供应商参数契约共用。"
     },
     {
       "path": "electron/catalog/modeInputRefusal.ts",
@@ -9859,6 +9871,7 @@
       "paths": [
         "electron/ai/onboarding/vendorPricePreview.ts",
         "electron/ai/onboarding/vendorPriceRequest.ts",
+        "electron/ai/onboarding/channelPriceFacts.ts",
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
         "src/workbench/generationCanvas/spend/useStarterClipPrice.ts",
         "src/workbench/generationCanvas/spend/useRewriteCost.ts",

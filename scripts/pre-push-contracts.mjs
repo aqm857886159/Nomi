@@ -13,7 +13,7 @@
 //   · 只有作为钩子被调用（分发器设的 NOMI_GIT_HOOK_DISPATCH=pre-push 标记 + 收到 <remote名> <url>，缺一不可）才读 stdin 的 ref 行；手动跑（无参数）不读 stdin、按「推当前 HEAD」检查——
 //     子 agent 的 shell 里 stdin 是永不关闭的管道，读它会一直挂（2026-10-09 挂了 600–1700 秒）。
 //   · 取不到 origin/main = 全部门岗都跑（宁可多跑，不拿算不出来当通过）。
-//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、测试等待、分层与控件。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
+//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、测试等待、分层、控件与助手工具。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
 //   · 超过 60 秒的门岗不放进推送前（见 SLOW_GATES），它们仍在 CI 的 Contracts 里；清单和理由写在下面。
 //
 // 用法（钩子自动调；手动重跑同一套）：
@@ -28,16 +28,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { datedDebtWarnings } from './lib/datedDebts.mjs'
-import { gitPaths } from './lib/gitPaths.mjs'
 import { isWaitTestPath } from './lib/testWaitInputs.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
-import { resolvePullRequestBody } from './lib/prBody.mjs'
-import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
-import { TEST_FILE } from './lib/scanGuardDetect.mjs'
-import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { pushBodyEnv, resolvePullRequestBody } from './lib/prBody.mjs'
+import { gateSpawnOptions, gateTimer, HOOK_TIMEOUT_MS } from './lib/gateProcess.mjs'
+import { startTreeGuard } from './lib/processTree.mjs'
+import { TYPECHECK_ENTRY } from './lib/typecheckProjects.mjs'
+import { touchesCachedImplementation, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
 import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
-import { failedGuardSummary, SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
+import { failedGuardSummary, SCAN_GUARD_BATCHES, SCAN_GUARDS_GATE, VITEST_ENTRY } from './pre-push-scan-guards.mjs'
 import { classifyValidationPolicy } from './validation-policy.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -123,62 +123,13 @@ export function selectDraftGates(files) {
   for (const name of ['check:boundaries', 'check:controls']) {
     if (files === null || touchesGateInputs(name, files)) selected.push(name)
   }
+  for (const scan of SCAN_TESTS) {
+    if (scan.draft && (files === null || scan.when(files))) selected.push(scan.name)
+  }
   return selected
 }
 
-const VITEST_ENTRY = 'node_modules/vitest/vitest.mjs'
-
-/**
- * 一个实现闭包的缓存：门岗名（或守卫测试文件）→ 它的入口脚本及其相对 import 闭包。一次进程里只算一次：推送前登记了上百道门岗（含几十个扫描型守卫，
- * 闭包要走 electron / src 的生产模块），选一次门岗就把闭包全走一遍的话，结构测试里循环调用 selectGates 几百次会慢到几分钟。
- * 钩子是一次性进程，仓库文件在进程里不会变。
- */
-const implementationCache = new Map()
-function closureOf(key, entries) {
-  let impl = implementationCache.get(key)
-  if (!impl) {
-    impl = implementationFiles(entries ?? gateEntryFiles(key), undefined, GATE_INPUTS[key]?.follow)
-    implementationCache.set(key, impl)
-  }
-  return impl
-}
-
-/**
- * 扫全仓 / 扫目录的守卫测试（登记表与理由见 pre-push-scan-guards.mjs）：同一个 vitest 进程批量跑，改到哪几个守卫扫的目录（或守卫测试自己 / 它 import 的模块）就只带哪几个。
- * 为什么要有：相关单测只挑「引用了改动文件」的测试，这类测试自己遍历源码，新增违规文件挑不中它（2026-10-10 一天漏 4 个）。
- * 为什么批量：逐个起 vitest 进程，改一个 electron 文件要起 15 个进程（实测总和约 150 秒 CPU、墙钟 +29 秒）；一个进程跑同样 15 个文件 18 秒。
- */
-const SCAN_GUARDS_TEST_TIMEOUT = '--testTimeout=180000'
-
-const isNodeTest = (file) => /\.node-test\.[cm]?[jt]s$/.test(file)
-
-/**
- * 按模块登记带出来的守卫（SCAN_MODULES，见 pre-push-scan-guards.mjs）：import 了已登记模块、且证据全在这些模块里的测试。
- * 要走全部被跟踪测试的 import 闭包，所以只在改动碰到模块的 roots / 模块自己时才算（算不出改动 = 全算），算过缓存。
- */
-let derivedGuardsCache = null
-function derivedScanGuards(files, nodeTests) {
-  const touchesModule = files === null || Object.entries(SCAN_MODULES).some(([file, entry]) => files.includes(file) || touchesScanGuard({ roots: entry.roots, exts: entry.exts }, files))
-  if (!touchesModule) return []
-  derivedGuardsCache ??= moduleScanGuards(repoRoot, gitPaths(['ls-files'], { cwd: repoRoot }).filter((file) => TEST_FILE.test(file)))
-  return derivedGuardsCache.filter((guard) => isNodeTest(guard.file) === nodeTests && !SCAN_GUARDS.some((item) => item.file === guard.file))
-}
-
-/** 登记在 SCAN_GUARDS 里的守卫：算不出改动 = 全部（入口 argv 用它，不触发模块派生的整库识别）。 */
-export function scanGuardsToRun(files, nodeTests = false) {
-  const guards = SCAN_GUARDS.filter((guard) => isNodeTest(guard.file) === nodeTests)
-  if (files === null) return guards
-  return [...guards, ...derivedScanGuards(files, nodeTests)].filter((guard) => {
-    if (touchesScanGuard(guard, files)) return true
-    const impl = closureOf(`guard:${guard.file}`, [guard.file])
-    return files.some((file) => impl.has(file))
-  })
-}
-
-/** 批量门岗真正要跑的：登记的 + 模块派生的；算不出改动时派生的也全带。 */
-function scanGuardBatch(files, nodeTests = false) {
-  return files === null ? [...scanGuardsToRun(null, nodeTests), ...derivedScanGuards(null, nodeTests)] : scanGuardsToRun(files, nodeTests)
-}
+export { scanGuardsToRun } from './pre-push-scan-guards.mjs'
 
 /**
  * 不是 package.json 的 check 脚本、但「整库扫描型 / 规则红绿证明型」的单测与扫描：按改动路径挑出来跑（同样只跑几秒到十几秒的）。
@@ -190,7 +141,7 @@ export const SCAN_TESTS = Object.freeze([
   { name: 'check:design-lab-mirrors', argv: ['scripts/check-design-lab.mjs', '--mirrors-only'], rerun: 'node scripts/check-design-lab.mjs --mirrors-only', when: (files) => touchesGateInputs('check:design-lab-mirrors', files) },
   // 整库类型检查（10-09 #1137 合 main 后 3 处 TS2345，推送前不跑 typecheck）：增量模式复用 node_modules/.cache/nomi-typecheck 的缓存，首次约 100 秒、之后约 30 秒；最慢，排在任务队列最前。
   // 动过代码就五份全跑（判据见 lib/typecheckProjects.mjs 的 TYPECHECK_INPUT）
-  { name: 'typecheck', argv: ['scripts/typecheck.mjs', '--incremental'], rerun: 'node scripts/typecheck.mjs --incremental', when: (files) => touchesGateInputs('typecheck', files) },
+  { name: 'typecheck', argv: [TYPECHECK_ENTRY, '--incremental'], rerun: 'node scripts/typecheck.mjs --incremental', when: (files) => touchesGateInputs('typecheck', files) },
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
   // 官网数据过期核对：只跑 check:site 里的 site-data 一项（单跑约 2 秒，纯 node + tsx 加载）；完整 check:site 其余几项要构建产物，留在 CI
   { name: 'check:site-data', argv: ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'], rerun: 'node --import tsx scripts/site/export-site-data.mts --check（过期就跑 pnpm run build:site 重新导出）', when: (files) => touchesGateInputs('check:site-data', files) },
@@ -198,30 +149,19 @@ export const SCAN_TESTS = Object.freeze([
   { name: 'check:i18n', argv: ['--run', 'check:i18n'], rerun: 'pnpm run check:i18n', when: (files) => touchesGateInputs('check:i18n', files) },
   { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
   // 助手工具目录的大小和写法（3 到 7 秒）：同一次回放里在云端红 6 次，5 次是真的。
-  { name: 'check:mcp-payload', argv: ['--import', 'tsx', 'scripts/check-mcp-payload.ts'], rerun: 'node --import tsx scripts/check-mcp-payload.ts', when: (files) => touchesGateInputs('check:mcp-payload', files) },
-  { name: 'check:tool-face', argv: ['--import', 'tsx', 'scripts/check-tool-face.ts'], rerun: 'node --import tsx scripts/check-tool-face.ts', when: (files) => touchesGateInputs('check:tool-face', files) },
+  { name: 'check:mcp-payload', draft: true, argv: ['--import', 'tsx', 'scripts/check-mcp-payload.ts'], rerun: 'node --import tsx scripts/check-mcp-payload.ts', when: (files) => touchesGateInputs('check:mcp-payload', files) },
+  { name: 'check:tool-face', draft: true, argv: ['--import', 'tsx', 'scripts/check-tool-face.ts'], rerun: 'node --import tsx scripts/check-tool-face.ts', when: (files) => touchesGateInputs('check:tool-face', files) },
+  { name: 'check:model-schema', draft: true, argv: ['--import', 'tsx', 'scripts/check-model-schema.ts'], rerun: 'node --import tsx scripts/check-model-schema.ts', when: (files) => touchesGateInputs('check:model-schema', files) },
+  // 本地只跑当前工具快照和宿主校验，复制仓库的变异自检留在 CI。
+  { name: 'check:model-face-snapshot', draft: true, argv: ['--import', 'tsx', 'scripts/check-model-face-frozen.mjs'], rerun: 'node --import tsx scripts/check-model-face-frozen.mjs', when: (files) => touchesGateInputs('check:model-face-snapshot', files) },
+  { name: 'check:verb-host-shapes', draft: true, argv: ['--import', 'tsx', 'scripts/check-verb-host-conformance.mjs'], rerun: 'node --import tsx scripts/check-verb-host-conformance.mjs', when: (files) => touchesGateInputs('check:verb-host-shapes', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
   // 本文件与门表 / 输入声明 / package.json 的契约 + 结构用例（几秒；#1147 / #1141 在 CI 才红）
   { name: 'test:pre-push-structure', argv: ['--test', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-tracked-scan.node-test.mjs'], rerun: 'node --test scripts/pre-push-structure.node-test.mjs scripts/pre-push-tracked-scan.node-test.mjs', when: (files) => touchesGateInputs('test:pre-push-structure', files) },
   // 扫描型守卫登记核对（几秒）：新增 / 改名 / 删除任何测试文件都触发（GATE_INPUTS 的 match），不再只在改到钩子自己的输入时才跑——#1202 #1203 #1207 #1209 #1210 #1211 在 CI 才红
   { name: 'check:scan-guard-census', argv: ['scripts/check-scan-guard-census.mjs'], rerun: 'node scripts/check-scan-guard-census.mjs', when: (files) => touchesGateInputs('check:scan-guard-census', files) },
   { name: 'test:quit-lifecycle-guard', argv: [VITEST_ENTRY, 'run', 'electron/quitLifecycleGuard.test.ts'], rerun: 'node node_modules/vitest/vitest.mjs run electron/quitLifecycleGuard.test.ts', when: (files) => touchesGateInputs('test:quit-lifecycle-guard', files) },
-  // 扫全仓 / 扫目录的守卫测试（单跑 2–13 秒，批量一个进程）：入口文件 = 全部登记的守卫（给「实现闭包被改 → 选中」和相关单测排除用），实际要跑的由 argvFor 按改动挑
-  {
-    name: SCAN_GUARDS_GATE,
-    // 扫描型测试的耗时跟着机器负载走（单跑最长约 13 秒，本机同时跑走查 / 构建时同一条超过 30 秒——2026-10-10 #1128 推送被它假红）。超时不是它们要报的信号，放宽到 3 分钟；真卡死由推送前钩子的总时限兜。
-    argv: [VITEST_ENTRY, 'run', SCAN_GUARDS_TEST_TIMEOUT, ...scanGuardsToRun(null).map((guard) => guard.file)],
-    argvFor: (files) => [VITEST_ENTRY, 'run', SCAN_GUARDS_TEST_TIMEOUT, ...scanGuardBatch(files).map((guard) => guard.file)],
-    rerun: 'node node_modules/vitest/vitest.mjs run <上面输出里 FAIL 点名的守卫测试文件>',
-    when: (files) => scanGuardsToRun(files).length > 0,
-  },
-  {
-    name: 'test:node-scan-guards',
-    argv: ['--import=tsx', '--test', ...scanGuardsToRun(null, true).map((guard) => guard.file)],
-    argvFor: (files) => ['--import=tsx', '--test', ...scanGuardBatch(files, true).map((guard) => guard.file)],
-    rerun: 'node --import tsx --test <上面输出里点名的 node 守卫测试文件>',
-    when: (files) => scanGuardsToRun(files, true).length > 0,
-  },
+  ...SCAN_GUARD_BATCHES,
 ])
 
 /** 正文类（需要 PR 正文）：prior-art 与 pr-judgement，正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。 */
@@ -274,8 +214,7 @@ export function gateEntryFiles(name) {
 }
 
 export function touchesImplementation(name, files) {
-  const impl = closureOf(name)
-  return files.some((file) => impl.has(file))
+  return touchesCachedImplementation(name, files, gateEntryFiles)
 }
 
 /**
@@ -313,8 +252,7 @@ export function changedFiles() {
 
 /** 单道门岗的硬超时（冷缓存首次 typecheck 约 100 秒是最长的一项）；超时终止子进程、打印门名和耗时，这道门记「没跑完」。 */
 export const GATE_TIMEOUT_MS = 240_000
-/** 整个钩子的硬超时：超过就终止所有仍在跑的子进程，没跑完的门一样记「没跑完」，不会无限挂住。 */
-export const HOOK_TIMEOUT_MS = 600_000
+export { HOOK_TIMEOUT_MS }
 
 /** 仍在跑的子进程：{ child → { name, started } }，给整体超时点名并终止用。 */
 const running = new Map()
@@ -324,14 +262,8 @@ let guard
 export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = argv.join(' ') } = {}) {
   return new Promise((resolve) => {
     const started = Date.now()
-    // env 里值为 undefined 的键 = 从子进程环境里删掉（如 NODE_TEST_CONTEXT：外层 node --test 设了它，子进程里的 node --test 就不真跑，假绿）
-    const childEnv = { ...process.env, ...env }
-    for (const [key, value] of Object.entries(childEnv)) if (value === undefined) delete childEnv[key]
-    // git 跑钩子时会导出 GIT_DIR / GIT_INDEX_FILE 等（worktree 里指向真仓库）。子进程里的测试在临时目录 git init / git config，
-    // 继承了它们就落到真仓库上：2026-10-10 推送时 check-vocabularies.node-test.mjs 的 `git init` 把真仓库重初始化成 core.bare=true、
-    // `git config user.name Test` 写进真仓库配置，所有 worktree 一起失效。门岗与测试都按 cwd 找仓库，一律不继承 GIT_*。
-    for (const key of Object.keys(childEnv)) if (/^GIT_/.test(key)) delete childEnv[key]
-    const child = spawn(process.execPath, argv, { cwd: repoRoot, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], ...processTreeSpawnOptions() })
+    const queued = argv[0] === TYPECHECK_ENTRY
+    const child = spawn(process.execPath, argv, gateSpawnOptions(repoRoot, env, queued))
     running.set(child, { name, started })
     guard ??= startTreeGuard()
     guard.track(child)
@@ -340,19 +272,19 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
     const finish = (result) => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
+      stopTimer()
       running.delete(child)
       guard.release(child)
       resolve(result)
     }
     let timedOut = false
-    const timer = setTimeout(() => {
+    const stopTimer = gateTimer(child, queued, timeoutMs, (elapsed, limit) => {
       timedOut = true
       running.delete(child) // 它已经归这一处收尾，整体超时不要再对它发第二次杀
-      const notice = `[pre-push] 超时：${name} 跑了 ${((Date.now() - started) / 1000).toFixed(1)} 秒仍未结束（上限 ${timeoutMs / 1000} 秒），已终止`
+      const notice = `[pre-push] 超时：${name} 跑了 ${(elapsed / 1000).toFixed(1)} 秒仍未结束（上限 ${limit / 1000} 秒），已终止`
       // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（formatSummary 照实报「没跑完」）
       terminateAndReclaim([child]).then((outcome) => finish({ status: TIMED_OUT, output: `${output}\n${notice}${reclaimNote(outcome)}`, ms: Date.now() - started }))
-    }, timeoutMs)
+    })
     child.stdout.on('data', (chunk) => { output += chunk })
     child.stderr.on('data', (chunk) => { output += chunk })
     child.on('error', (error) => { if (!timedOut) finish({ status: 1, output: `${output}${error.message}`, ms: Date.now() - started }) })
@@ -559,7 +491,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
 
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
   const selected = new Set(decision.draft ? selectDraftGates(files) : [...selectGates(files), ...BODY_GATES])
-  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、分层与控件；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
+  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、分层、控件与助手工具；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
   const changed = files ?? []
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${[...selected].join('、')}`)
 
@@ -604,10 +536,10 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   if (selected.has(LINT_GATE.name)) {
     entries.push({ name: LINT_GATE.name, run: async () => ({ name: LINT_GATE.name, ...(await runNode([path.join(repoRoot, LINT_GATE.script)], {}, { name: LINT_GATE.name })) }) })
   }
-  // 标题、正文、创建时间同一次从 gh 取，尚无 PR 时读本地草稿。推送档只提醒独立验收的报告链接。
+  // 优先复用分流时查到的正式请求，显式给的正文、文件或编号仍优先。推送档只提醒独立验收的报告链接。
   const bodyGates = BODY_GATES.filter((name) => selected.has(name))
   if (bodyGates.length) {
-    const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'] })
+    const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
     if (!pr.available && (pr.required || !hooked)) {
       // 指定了来源却读不了 / gh 超时，或手动重跑却拿不到正文：明确报错退出，不能当「查过了」
       console.error(`[pre-push] BLOCKED：取不到 PR 正文：${pr.reason}。手动跑请给 NOMI_PR_BODY 或 NOMI_PR_BODY_FILE，或先写好 .tmp-pr-body.md`)
@@ -619,9 +551,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     if (pr.available) {
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
       args.push('--pr')
-      env.NOMI_PR_BODY = pr.body
-      if (pr.title) env.NOMI_PR_TITLE = pr.title
-      if (typeof pr.createdAt === 'string' && pr.createdAt.trim()) env.PR_JUDGEMENT_CREATED_AT = pr.createdAt
+      Object.assign(env, pushBodyEnv(pr, decision.pullRequest))
     } else console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 的「PR Body」仍会查完整正文`)
     for (const name of bodyGates) entries.push({ name, run: async () => ({ name, ...(await runNode(args, env, { name })) }) })
   }

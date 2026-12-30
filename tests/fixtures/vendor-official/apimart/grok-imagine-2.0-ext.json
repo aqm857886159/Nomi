@@ -1,27 +1,35 @@
 {
   "modelKey": "grok-imagine-2.0-ext",
-  "fetchedAt": "2026-11-08",
+  "fetchedAt": "2026-12-30",
   "modes": {
     "t2i": {
       "why": "文生图不带参考",
       "referenceKeys": {},
       "noReference": {
-        "source": "https://docs.apimart.ai/en/api-reference/images/grok-imagine-2.0-ext/generation",
-        "fetchedAt": "2026-11-08",
-        "quote": "image_urls / image_with_roles | 400 invalid_image_input",
-        "evidenceLevel": "explicit-rejection",
-        "interpretation": "Endpoint explicitly rejects reference images."
+        "source": "https://docs.apimart.ai/en/api-reference/images/grok-imagine-2.0-ext/generation.md",
+        "fetchedAt": "2026-12-30",
+        "quote": "If no reference images are selected, omit `image_urls` entirely to submit a text-to-image request.",
+        "evidenceLevel": "text-only-example",
+        "interpretation": "Pure text intent omits image_urls; providing image_urls selects reference-image generation on the same endpoint.",
+        "evidence": [
+          {
+            "source": "https://docs.apimart.ai/en/api-reference/images/grok-imagine-2.0-ext/generation.md",
+            "fetchedAt": "2026-12-30",
+            "quote": "{\n  \"model\": \"grok-imagine-2.0-ext\",\n  \"prompt\": \"A red apple on a white ceramic plate, clean studio product photo\"\n}"
+          }
+        ]
       }
     },
     "i2i": {
-      "why": "这一页明说不支持图生图，目录里也没有这条通路",
-      "referenceKeys": {},
-      "noReference": {
-        "source": "https://docs.apimart.ai/en/api-reference/images/grok-imagine-2.0-ext/generation",
-        "fetchedAt": "2026-11-08",
-        "quote": "image_urls / image_with_roles | 400 invalid_image_input",
-        "evidenceLevel": "explicit-rejection",
-        "interpretation": "Endpoint explicitly rejects reference images."
+      "why": "参考图改图走 image_urls 数组，最多 5 张公网图片，单次固定生成 1 张",
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 5,
+          "source": "https://docs.apimart.ai/en/api-reference/images/grok-imagine-2.0-ext/generation.md",
+          "fetchedAt": "2026-12-30",
+          "quote": "Optional array of reference image URLs, up to **5 images**."
+        }
       }
     }
   }

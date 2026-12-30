@@ -59,6 +59,9 @@ export const GATE_INPUTS = Object.freeze({
   // 只看工具目录生成出来的样子，输入就是入口脚本的 import 闭包。
   'check:mcp-payload': { roots: [], exts: [], files: ['scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json'], entries: ['scripts/check-mcp-payload.ts'] },
   'check:tool-face': { roots: ['electron/agentLane', 'electron/shared/agentCapabilities', 'electron/shared/agentLane', 'electron/harness'], exts: ['ts', 'mts', 'cts'], files: ['scripts/tool-face-baseline.json'], entries: ['scripts/check-tool-face.ts'] },
+  'check:model-schema': { roots: [], exts: [], files: ['scripts/model-schema-baseline.json'], entries: ['scripts/check-model-schema.ts'] },
+  'check:model-face-snapshot': { roots: ['electron/shared/agentCapabilities', 'electron/agentLane', 'electron/capabilityCore'], exts: SOURCE_EXTS, files: ['scripts/model-face-baseline.json'], entries: ['scripts/check-model-face-frozen.mjs'], match: /^scripts\/model-face-baseline\// },
+  'check:verb-host-shapes': { roots: ['electron/shared/agentCapabilities', 'electron/agentLane', 'electron/capabilityCore'], exts: SOURCE_EXTS, files: ['scripts/provenance-unverifiable-baseline.json', 'electron/shared/generationShotEnvelope.ts', 'electron/shared/capabilityModeManifest.ts'], entries: ['scripts/check-verb-host-conformance.mjs', 'electron/agentLane/laneVerbTransport.ts'] },
   // check:i18n 整道（中英两边键齐不齐、英文带数的有没有单复数、引用的键在不在词典里、文案谈没谈钱）：词典，和引用了文案键的源码。
   // 2026-12-27：剪辑页那份缺单复数和动态键登记，推送前只跑了抄文案一段，云端十五分钟后才红。没碰文案的改动不跑；
   // 按中文字样判错误的写法（check-i18n-fragile-match）出在没引用文案的文件里时，仍由云端拦。
@@ -92,7 +95,7 @@ const CANDIDATE_EXTS = ['', '.mjs', '.js', '.cjs', '.mts', '.cts', '.ts', '.tsx'
 // TS 的写法：import './x.js' 实际指向 x.ts（.mjs → .mts，.cjs → .cts）
 const JS_TO_TS = { '.js': ['.ts', '.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] }
 
-// 钩子和 closureOf 只服务本轮固定的源码快照。显式给根目录时，调用方可能在两次遍历之间
+// 钩子和 touchesCachedImplementation 只服务本轮固定的源码快照。显式给根目录时，调用方可能在两次遍历之间
 // 补齐文件、改后缀或移走文件，引用它的文件时间和大小都不变。那种图只能在本次遍历内复用。
 // before（可选）是一次改动之前的内容（旧路径 → 文本）：引用刚被断开、文件刚被删掉的，那条边还在图里。
 function importGraph(root, before = new Map()) {
@@ -137,6 +140,21 @@ export function implementationFiles(entries, root, follow) {
   const seen = new Set(entries)
   for (const file of seen) if (!follow || follow.test(file)) for (const imported of importsOf(file, graph)) seen.add(imported)
   return seen
+}
+
+/**
+ * 一个实现闭包的缓存：门岗名（或守卫测试文件）→ 它的入口脚本及其相对 import 闭包。一次进程里只算一次：推送前登记了上百道门岗（含几十个扫描型守卫，
+ * 闭包要走 electron / src 的生产模块），选一次门岗就把闭包全走一遍的话，结构测试里循环调用 selectGates 几百次会慢到几分钟。
+ * 钩子是一次性进程，仓库文件在进程里不会变。
+ */
+const implementationCache = new Map()
+export function touchesCachedImplementation(key, files, entriesOf) {
+  let impl = implementationCache.get(key)
+  if (!impl) {
+    impl = implementationFiles(entriesOf(key), undefined, GATE_INPUTS[key]?.follow)
+    implementationCache.set(key, impl)
+  }
+  return files.some((file) => impl.has(file))
 }
 
 /** 反着走同一张图：files 里顺着 import 走得到 targets 的那些（隔几层都算，targets 自己也算）。before 见 importGraph。 */

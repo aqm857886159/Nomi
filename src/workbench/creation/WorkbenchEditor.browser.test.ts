@@ -20,6 +20,8 @@ import { flushSync } from 'react-dom'
 import { Notifications } from '@mantine/notifications'
 import { NomiPreviewHost } from './src/design/previewHost'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
+import DocumentListSidebar from './src/workbench/creation/DocumentListSidebar'
+import { useCreationEditorFocusStore } from './src/workbench/creation/creationEditorFocus'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
 import { getDocumentSessionPort } from './src/workbench/project/documentSessionPort'
@@ -73,6 +75,17 @@ window.agentInserts = (documentId, content) => {
 window.position = () => getDocumentSessionPort().readState().anchor.kind
 window.liveEditor = () => document.querySelector('.ProseMirror').editor
 const root = createRoot(document.getElementById('root'))
+window.withDocs = () => {
+  store().setWorkspaceMode('creation')
+  root.render(
+    <NomiPreviewHost locale="zh-CN">
+      <div style={{ width: 650, height: 400 }}><WorkbenchEditor /></div>
+      <div style={{ width: 240 }}><DocumentListSidebar /></div>
+    </NomiPreviewHost>,
+  )
+}
+window.drawerFocused = () => useCreationEditorFocusStore.getState().request === null && document.activeElement === window.liveEditor()?.view.dom
+window.selectedDraft = () => getDocumentSessionPort().readSelectionText()
 window.park = () => root.render(null)
 window.show = () => root.render(
   <NomiPreviewHost locale="zh-CN"><div style={{ width: 800, height: 500 }}><WorkbenchEditor /></div><Notifications /></NomiPreviewHost>,
@@ -490,6 +503,35 @@ describe('写作页：两篇文稿各是各的', () => {
     expect(await bodies()).toEqual({ A: `${A}你`, B })
     await typeAtEnd('?')
     expect(await bodies()).toEqual({ A: `${A}你`, B: `${B}?` })
+  })
+
+  it('抽屉重选本篇，回到仍选中的那句话，不跳到末尾', async () => {
+    await call('window.withDocs()')
+    const row = page.locator('[data-document-row="A"] button[data-document-id="A"]')
+    await row.waitFor()
+    await page.locator(EDITOR + ' p').first().click({ position: { x: 1, y: 8 } })
+    await press('ControlOrMeta+Home')
+    await press('Shift+ArrowRight', 'A one.'.length)
+    await page.waitForFunction("window.getSelection()?.toString() === 'A one.'")
+    const range = await call('window.liveEditor().state.selection.toJSON()')
+    await row.click()
+    await page.waitForFunction('window.drawerFocused()')
+    expect(await call('window.liveEditor().state.selection.toJSON()')).toEqual(range)
+    expect(await call('window.position()')).toBe('range')
+    expect(await bodies()).toEqual({ A, B })
+  })
+
+  it('抽屉换到乙篇，自动聚焦后不补点正文，第一次键盘选字即可拿到乙的选区', async () => {
+    await call('window.withDocs()')
+    await page.locator('[data-document-row="B"] button[data-document-id="B"]').click()
+    await page.locator(EDITOR).filter({ hasText: 'B two.' }).waitFor()
+    await page.waitForFunction('window.drawerFocused()')
+    await press('ControlOrMeta+Home')
+    await press('Shift+ArrowRight', 'B one.'.length)
+    await page.waitForFunction("window.selectedDraft() === 'B one.'")
+    expect(await call('window.position()')).toBe('range')
+    await page.keyboard.type('Next')
+    expect(await bodies()).toEqual({ A, B: 'Next\nB two.' })
   })
 
   it('光标只算在点过的那一篇：切过去还没点，助手问到的是整篇，不是上一篇的位置', async () => {

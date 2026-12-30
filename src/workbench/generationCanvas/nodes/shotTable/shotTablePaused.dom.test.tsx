@@ -4,6 +4,8 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { resetCatalogStoreForTests } from '../../../../config/modelCatalogCache'
+import { seedShotTableCatalog } from './shotTableCatalog.testkit'
 import i18n from '../../../../i18n'
 import { SHOT_TABLE_ROW_METRICS } from './shotTableRowMetrics'
 import { ShotTableComposer } from './ShotTableComposer'
@@ -34,6 +36,9 @@ async function show(source: Record<string, unknown>): Promise<void> {
 const pause = (names: string[]) => act(async () => { paused = names; announce() })
 
 beforeEach(() => {
+  paused = []
+  resetCatalogStoreForTests()
+  seedShotTableCatalog(true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   Object.assign(window, { nomiDesktop: { pausedFeatures: { snapshot: async () => paused, onChanged: (callback: () => void) => { announce = callback; return () => {} } } } })
   const host = document.body.appendChild(document.createElement('div'))
@@ -41,6 +46,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await act(async () => root.unmount())
+  resetCatalogStoreForTests()
   document.body.innerHTML = ''
   Reflect.deleteProperty(window, 'nomiDesktop')
   vi.unstubAllGlobals()

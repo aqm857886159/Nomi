@@ -4,8 +4,8 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import { isNodeGenerationOwnedByProduction, type ProductionRunsById } from '../../production/productionShotOwnership'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
-import { hasAnyArchetypeReference, sendArchetypeMode } from '../nodes/controls/archetypeMeta'
-import { nodeUnmetReferenceDependency, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
+import { hasAnyArchetypeReference, sendArchetypeMode, sourceTaskInputsReady } from '../nodes/controls/archetypeMeta'
+import { filledReferenceKinds, nodeUnmetReferenceDependency, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
 import { resolveTaskArchetype } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import {
@@ -16,7 +16,7 @@ import {
   requiredModeForGenerationNode,
 } from '../adapters/modelOptionsAdapter'
 import { modeTakesAllInputs } from '../../../../electron/shared/modelArchetypes/modeForInputs'
-import { sampleByTaskId, type SampleFinalRequest } from '../model/sampleFacts'
+import { sampleFinalRetryOf, type SampleFacts, type SampleFinalRequest } from '../model/sampleFacts'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import i18n from '../../../i18n'
 
@@ -24,6 +24,28 @@ import i18n from '../../../i18n'
 export type GenerationRunContext = {
   nodes?: GenerationCanvasNode[]
   edges?: GenerationCanvasEdge[]
+}
+
+export type GenerationRunInputOptions = {
+  /** 'run' = 单镜 Run 路：这一次运行的批准、派发、记账都在主进程的单镜 Run 里（generationNodeLedger 定）。缺省 = 文本路。 */
+  ledger?: 'run'
+  /**
+   * 「这一镜归不归画布」主进程已经认过了（D2 第③步：Agent 付费卡把这几镜交给画布，同意绑在那一次交接上）。
+   * 渲染层那份制作 Run 投影比账本晚一拍（交接刚记下、同意刚绑上），拿它再判一次会把刚交过来的镜拦回去；
+   * 派发时主进程按绑着的那个画布 Run 再认一次（`decideShotClaim` 带 canvasRunId），这里只跳过渲染层自己的那一份预判，
+   * 输入齐不齐（`generationNodeInputsReady`）照判。缺省 = 照常预判（节点 ↑、框选生成）。
+   */
+  claimAdmittedByHost?: true
+  /**
+   * 出高清：从节点版本栈里这条样片出成片，只带样片号和目标清晰度。身份照样片那一行（不看节点现在选着谁），
+   * 不要上游输入、不带提示词和参考；运行记录记下样片号（attempt.draftTaskId）。缺省 = 普通发送。
+   */
+  sampleFinal?: { request: SampleFinalRequest; source: SampleFacts }
+  /**
+   * 改一块：照点下去那一刻冻住的那一版改（`regionEditExecutionNode`），不要上游输入、不带节点自己的提示词；
+   * 运行记录记下改的是哪一版（attempt.editedFrom），途中换了主图就只进版本历史。缺省 = 普通发送。
+   */
+  regionEdit?: RegionEditRequest
 }
 
 export type GenerationPrecheckReleaseEntry = Readonly<{ runId: string; jobId: string }>
@@ -34,7 +56,7 @@ export type GenerationNodePrecheckResult =
       canvasNode: GenerationCanvasNode
       initialNode: GenerationCanvasNode
       inputGraph: { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] }
-      sample: ReturnType<typeof sampleByTaskId>
+      sample: SampleFacts | undefined
     }
   | { ok: false; message: string }
 
@@ -106,12 +128,8 @@ export async function ensureGenerationNodeCatalogHydrated(
 export function generationNodePrecheck(
   state: { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] } | null | undefined,
   nodeId: string,
-  options: {
+  options: GenerationRunInputOptions & {
     draftNode?: GenerationCanvasNode
-    sampleFinal?: SampleFinalRequest
-    regionEdit?: RegionEditRequest
-    ledger?: 'run'
-    claimAdmittedByHost?: true
     releasing?: readonly GenerationPrecheckReleaseEntry[]
   } = {},
 ): GenerationNodePrecheckResult {
@@ -120,8 +138,12 @@ export function generationNodePrecheck(
   const edit = options.regionEdit
   const initialNode = edit ? regionEditExecutionNode(canvasNode, edit) : canvasNode
   const inputGraph = edit ? { nodes: [initialNode], edges: [] } : { nodes: state.nodes, edges: state.edges }
-  const sample = options.sampleFinal ? sampleByTaskId(initialNode, options.sampleFinal.draftTaskId) : null
-  if (options.sampleFinal && !sample) return { ok: false, message: i18n.t('generationCommon.sample.missing') }
+  const final = options.sampleFinal?.request
+  const sample = options.sampleFinal?.source
+  if (options.sampleFinal && (!sample || !final || edit || sample.draftTaskId !== final.draftTaskId
+    || !sampleFinalRetryOf(initialNode, final.draftTaskId, Date.now(), final.resolution, sample))) {
+    return { ok: false, message: i18n.t('generationCommon.sample.sourceMismatch') }
+  }
   const previewBlock = options.ledger === 'run' ? null : directorPreviewSpendBlock(nodeId, state.nodes)
   if (previewBlock) return { ok: false, message: i18n.t(directorPreviewSpendBlockMessageKey(previewBlock)) }
   if (!sample) {
@@ -176,9 +198,12 @@ export function generationNodeInputsReady(
   // 没有档案时由运行时按实际工作流校验，不能给纯文生工作流猜出一个必填首帧。
   if (!archetype) return true
   const references = resolveGenerationReferences(node, context)
-  // 同一份现算结果允许继续添加，但必填槽未齐时不能提交（含多图下限和跨媒体必填）。
-  if (references.archetypeMode?.status === 'needsInput') return false
   const mode = sendArchetypeMode(archetype, node, references)
+  // 编辑/续写先选任务再给来源。只读本方式公开的输入框，避免旧请求里的任务号顶替当前视频。
+  const sourceKey = mode.slots.find(slot => slot.sourceTaskIdParam)?.sourceTaskIdParam
+  if (sourceKey) return sourceTaskInputsReady(mode, meta[sourceKey], filledReferenceKinds(meta, mode, references))
+  // 只有上面的显式源任务号能替代必填素材。其他方式缺件时仍允许继续添加，但不能提交。
+  if (references.archetypeMode?.status === 'needsInput') return false
   if (!mode.slots.length) return true
   if (executionKind === 'image' && mode.transportTaskKind !== 'image_edit') return true
   if (executionKind === 'audio' && !mode.slots.some(slot => slot.kind === 'audio_ref')) return true

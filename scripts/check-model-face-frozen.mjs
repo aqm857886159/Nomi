@@ -25,11 +25,10 @@
  *   pnpm exec tsx scripts/check-model-face-frozen.mjs                     校验
  *   pnpm exec tsx scripts/check-model-face-frozen.mjs --update-baseline   改基线（要在 PR 里逐条说明模型看到的什么变了）
  */
-import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 
-import { repoRoot } from './lib/repoPaths.mjs'
+import { trackedFiles } from './lib/gitPaths.mjs'
+import { importLocal, repoRoot } from './lib/repoPaths.mjs'
 import { assemblyProblems, captureModelFace, entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
 
 const VERBS_DIR = 'electron/shared/agentCapabilities/verbs'
@@ -48,12 +47,13 @@ function fail(title, lines, next) {
  */
 async function declaredVerbs() {
   const declared = new Map()
-  for (const name of fs.readdirSync(path.join(repoRoot, VERBS_DIR)).sort()) {
-    if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue
-    const module = await import(pathToFileURL(path.join(repoRoot, VERBS_DIR, name)).href)
+  const files = trackedFiles({ cwd: repoRoot, roots: [VERBS_DIR] })
+  for (const file of files.sort()) {
+    if (path.posix.dirname(file) !== VERBS_DIR || !file.endsWith('.ts') || file.endsWith('.test.ts')) continue
+    const module = await importLocal(file)
     for (const [key, family] of Object.entries(module)) {
       if (!key.endsWith('Verbs') || typeof family !== 'function') continue
-      for (const verb of family()) if (!declared.has(verb.name)) declared.set(verb.name, `${VERBS_DIR}/${name}`)
+      for (const verb of family()) if (!declared.has(verb.name)) declared.set(verb.name, file)
     }
   }
   return declared

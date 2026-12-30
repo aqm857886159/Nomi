@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
+import { creatorSentenceOf } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import type { ToolReceipt, V4FlowItem, V4ToolStatus } from './agentPanelV4Types'
 
@@ -309,16 +310,28 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
   })
 
   it('他叫停或关了软件，那一行写停在哪、怎么接着来，不写没成；真没成的照写', () => {
-    const sentence = 'stopped at shot 4, say continue'
+    const sentence = 'stopped at shot 4, say continue.'
     const stopped = (failure?: ToolReceipt['failure']): V4FlowItem => ({ kind: 'tool',
       receipt: { ...receipt('take apart', 'output-error', sentence), ...(failure ? { failure } : {}) } })
-    const [halted] = collapseV4Flow([tool('look', 'output-available'), stopped({ code: 'capability_cancelled' })], t)
+    const [halted] = collapseV4Flow([tool('look', 'output-available'), stopped({ code: 'capability_cancelled', ...creatorSentenceOf(sentence) })], t)
     expect(halted).toMatchObject({ kind: 'process', label: sentence, stopped: true })
     expect(halted).not.toHaveProperty('failed')
     expect(failedRows(halted)).toEqual([])
     const [broken] = collapseV4Flow([tool('look', 'output-available'), stopped()], t)
     expect(broken).toMatchObject({ failed: 'agentPanelV4.processFailed(take apart)' })
     expect(broken).not.toHaveProperty('stopped')
+    // 工具自己拒绝（无宿主停止事实）和收尾待核对，绝不能当成已经叫停。
+    const [elsewhere] = collapseV4Flow([stopped({ code: 'capability_cancelled' })], t)
+    expect(elsewhere).toMatchObject({ failed: 'agentPanelV4.processFailed(take apart)' })
+    expect(elsewhere).not.toHaveProperty('stopped')
+    const [mixed] = collapseV4Flow([
+      { kind: 'tool', receipt: { ...receipt('take apart', 'output-error', sentence), stopOutcome: 'check',
+        failure: { code: 'capability_receipt_unresolved', ...creatorSentenceOf(sentence) } } },
+      { kind: 'tool', receipt: { ...receipt('look', 'output-denied'), stopOutcome: 'stopped' } },
+    ], t)
+    expect(mixed).toMatchObject({ failed: 'agentPanelV4.spendCard.pointerUnclear', retries: 0 })
+    expect(mixed).not.toHaveProperty('stopped')
+    expect(failedRows(mixed)).toEqual([{ step: 'take apart', reason: sentence, count: 1 }])
   })
 })
 

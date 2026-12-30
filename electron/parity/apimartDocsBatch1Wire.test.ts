@@ -79,6 +79,82 @@ async function run(p: { modelId: string; modeId: string; mode: string; params?: 
   return record.request.body as Body;
 }
 
+describe("declared video inputs at submission", () => {
+  const task = "task_previous";
+  const muse = "muse-video-ext";
+  const cases = [
+    ...["gemini-omni-1.2-flash", "gemini-omni-1.2-flash-ext"].flatMap(modelId =>
+      ["edit", "extend"].map(modeId => ({ modelId, modeId }))),
+    ...["v2v", "edit", "extend"].map(modeId => ({ modelId: muse, modeId })),
+  ];
+
+  describe.each(cases)("$modelId / $modeId", ({ modelId, modeId }) => {
+    it.each(["canvas", "run"])("sends the selected task once without a video URL via %s", async engine => {
+      const key = modelId === muse ? "museSourceTaskId" : "extend_from_task_id";
+      const op = modelId === muse ? "generation_type" : "omni_reference_task_type";
+      const body = engine === "canvas"
+        ? await canvas({
+            modelKey: modelId, archetypeId: modelId, modeId, kind: "video",
+            params: { [key]: task, archetype: { id: modelId, modeId, modeChosenBy: "human" } },
+          })
+        : await run({ modelId, modeId, mode: "image_to_video", params: { extend_from_task_id: task } });
+      expect(body).toMatchObject({ [op]: modeId, extend_from_task_id: task });
+      expect(body).not.toHaveProperty("video_urls");
+      expect(body).not.toHaveProperty("museSourceTaskId");
+      expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+    });
+  });
+
+  it("sends one Muse auto prompt with the same body as canvas text generation", async () => {
+    const text = await canvas({ modelKey: muse, archetypeId: muse, modeId: "auto", kind: "video" });
+    expect(text).toMatchObject({ prompt: "一个镜头" });
+    expect(text).not.toHaveProperty("generation_type");
+    expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+    const body = await run({ modelId: muse, modeId: "auto", mode: "image_to_video" });
+    expect(body).toStrictEqual(text);
+    expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+  });
+
+  it.each([undefined, "reference", "i2v", "edit"])("still refuses empty Muse image input (%s)", async modeId => {
+    const record = await driveEngineB(capture, {
+      vendorKey: "apimart", modelId: muse, mode: "image_to_video", ...(modeId ? { modeId } : {}),
+      prompt: "一个镜头", parameters: {},
+    });
+    expect(record.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+  });
+
+  it("sends just the PDF when the direct request uses the Muse reference mode", async () => {
+    const docs = ["https://assets.example.com/batch1/notes.pdf"];
+    const record = await driveEngineA(capture, {
+      vendorKey: "apimart", kind: "image_to_video", prompt: "describe",
+      extras: { modelKey: muse, archetype: { id: muse, modeId: "reference" }, document_urls: docs },
+    });
+    expect(record.request?.body).toMatchObject({ generation_type: "reference", document_urls: docs });
+    expect(record.request?.body).not.toHaveProperty("image_urls");
+    expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+  });
+
+  it("sends a declared PDF reference on its own", async () => {
+    const docs = ["https://assets.example.com/batch1/notes.pdf"];
+    const body = await run({ modelId: muse, modeId: "reference", mode: "image_to_video", params: { document_urls: docs } });
+    expect(body).toMatchObject({ generation_type: "reference", document_urls: docs });
+    expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+  });
+
+  it("refuses two sources before sending anything", async () => {
+    const record = await driveEngineA(capture, {
+      vendorKey: "apimart", kind: "image_to_video", prompt: "continue",
+      extras: {
+        modelKey: muse, archetype: { id: muse, modeId: "extend" },
+        extend_from_task_id: task, video_urls: [VID_A],
+      },
+    });
+    expect(record.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+  });
+});
+
 describe("APIMart GPT 改图的自动比例按第一张实际发送的参考图选档", () => {
   it.each([["apimart", "4:5"], ["apimart--mini", "4:5"], ["kie", "auto"]])("同模型切换连接 %s → %s", (modelVendor, expected) => {
     const shot = createGenerationNode({ id: "edit", kind: "image", prompt: "改成日落" });
@@ -311,6 +387,30 @@ describe("MiniMax H3-Max（APIMart）：1080P、首尾帧、多模态参考", ()
 describe("Seedream 5.5：透明背景、png、多图参考", () => {
   const K = { modelKey: "seedream-5-5", archetypeId: "seedream-5-5", kind: "image" as const };
 
+  // APIMart generation.md「4K output」2026-12-27。独立抄表，尤其不能用长边 4096 近似。
+  it.each([
+    ["16:9", "3840x2160"], ["9:16", "2160x3840"], ["1:1", "2880x2880"],
+    ["4:3", "3264x2448"], ["3:4", "2448x3264"], ["3:2", "3504x2336"],
+    ["2:3", "2336x3504"], ["21:9", "4368x1872"], ["2:1", "4064x2032"], ["1:2", "2032x4064"],
+  ])("4K %s → %s，文生与改图两条路都省掉 resolution", async (size, pixels) => {
+    const params = { size, resolution: "4K" };
+    for (const modeId of ["t2i", "edit"]) {
+      const edit = modeId === "edit";
+      const images = edit ? [IMG_A, IMG_B] : [];
+      const a = await canvas({ ...K, modeId, params, images });
+      const b = await run({ modelId: K.modelKey, modeId, mode: edit ? "image_edit" : "text_to_image",
+        params, refs: images.map((url) => image(url)) });
+      for (const body of [a, b]) {
+        expect(body).toMatchObject({ model: K.modelKey, size: pixels });
+        expect(body).not.toHaveProperty("resolution");
+        expect(body).not.toHaveProperty("layer_decomposition");
+        if (edit) expect(body.image_urls).toEqual(images);
+        else expect(body).not.toHaveProperty("image_urls");
+      }
+    }
+  });
+
+
   it("文生图透明背景 + png + 1.5K：两条路都发文档里的字段，不发 n / optimize_prompt_options", async () => {
     const params = { size: "16:9", resolution: "1.5K", background: "transparent", output_format: "png", watermark: true, nsfw_check: true };
     const a = await canvas({ ...K, modeId: "t2i", params });
@@ -358,6 +458,14 @@ describe("图层分离（Seedream 5.5 / 5.0 Pro）", () => {
       watermark: false, nsfw_check: false, image_urls: [IMG_A],
     });
   });
+
+  it.each(["auto", "1K", "1.5K", "2K"])("旧节点改图 4K 切分层只发送所选的 %s", async (layer_size) => {
+    const params = { size: "21:9", resolution: "4K", layer_size };
+    const body = await canvas({ ...K55, modeId: "layers", params, images: [IMG_A] });
+    expect(body).toMatchObject({ size: layer_size, layer_decomposition: true, image_urls: [IMG_A] });
+    expect(body).not.toHaveProperty("resolution");
+  });
+
 
   it("5.5 图层分离：开关是真布尔，层数 / 识别文字进选项，清晰度写成 size 档位，不发 background / resolution / 比例", async () => {
     // 节点上残留普通改图的比例 / 背景 / 清晰度：图层分离方式不声明它们，一个都不发。

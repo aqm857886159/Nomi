@@ -111,6 +111,7 @@ export type ToolReceipt = Readonly<{
   /** 剪辑工具写入，不含读取或通用撤销。图标按具体动作分组，不能用于识别这类回执。 */
   timelineEdit?: true
   status: V4ToolStatus
+  stopOutcome?: import('../../../../electron/shared/agentLane/laneContracts').LaneStopOutcome
   /** 行中摘要（「3 段 · 9.0s」）。 */
   summary?: string
   /** 还在跑时报的一句进度（「在听 xx，约还要 40 秒」）。写在收起的那一行上，不用点开。 */

@@ -2,25 +2,26 @@ import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { LAYER_COUNT_KEY, LAYER_SIZE_KEY, LAYER_SPLIT_MODE_ID, LAYER_SPLIT_WIRE_KEY, TEXT_RECOGNITION_KEY } from "./modeForInputs";
 import { enumOptions } from "./enumLabels";
+import { SEEDREAM_55_4K_SIZES, SEEDREAM_55_TIERS } from "../imageCapabilities/seedream55WireFacts";
 
-// Seedream 5.5（APIMart 官方页 docs.apimart.ai/en/api-reference/images/seedream-5-5/generation.md，2026-11-12 核）。
+// Seedream 5.5（APIMart 官方页 docs.apimart.ai/en/api-reference/images/seedream-5-5/generation.md，2026-12-27 核）。
 // 单 model id `seedream-5-5`；文生图与改图同端点（image_urls 有无决定），≤10 张参考图，单图输出（n 必须为 1）。
-//   · 比例 + 清晰度：size 写比例（1:1 4:3 3:4 16:9 9:16 3:2 2:3 21:9 2:1 1:2），resolution 1K / 1.5K / 2K（默认 2K；3K / 4K 返回 400）。
-//     档案不暴露 `auto`：官方「size: auto 等于 2K」，与单独选的 resolution 会打架，不渲染说不清的选项；也不暴露精确像素。
+//   · 1K / 1.5K / 2K（默认）用比例 size + resolution。4K 只发官方推荐的像素 size，省掉 resolution。
+//     size 或 resolution 直接发 "4K" 都会 400。分层没有 4K。
 //   · background auto(默认)|transparent|opaque；output_format png(默认)|jpeg，官方写明「transparent 必须 PNG，不能配 jpeg」
 //     → 用 optionConstraints 声明：背景选透明时格式只剩 png（文档没写的联动不猜）。
 //   · watermark 布尔开关（默认 false）。
 // nsfw_check 布尔（默认关，提交前审核提示词与输入图）。替创作者定：optimize_prompt_options 不发（只有 standard 一档，关不掉）、n 恒为 1（文档：必须为 1）。
-// 图层分离（2026-11-26 核）：layer_decomposition:true + 恰好 1 张 image_urls、不能带 background；size 只收档位 1K / 1.5K / 2K / auto（默认 auto，
+// 图层分离（2026-12-27 核）：layer_decomposition:true + 恰好 1 张 image_urls、不能带 background；size 只收档位 1K / 1.5K / 2K / auto（默认 auto，
 // 比例会 400）；layer_decomposition_options { max_images 2–100 默认 30（含底图，是上限），text_recognition 布尔默认关 }；提示词可空。
 // 结果是底图 + 透明图层（按 layers[i].z_index 叠、bounding_box 摆），落成画板里的一组层（设计卡 docs/plan/2026-11-26-layer-split.md）。
-// 待定：size auto（文生 / 改图里官方等于 2K，与单独选的清晰度打架）、精确像素。能力表：docs/models/capabilities/seedream-5-5.md。
+// 待定：普通生成 size auto（等于 2K）、自填宽高。能力表：docs/models/capabilities/seedream-5-5.md。
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
 const PARAMS: ModelParameterControl[] = [
-  { key: "size", label: "比例", type: "select", options: opt(["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9", "2:1", "1:2"]), defaultValue: "1:1" },
-  { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "1.5K", "2K"]), defaultValue: "2K" },
+  { key: "size", label: "比例", type: "select", options: opt([...SEEDREAM_55_4K_SIZES.keys()]), defaultValue: "1:1" },
+  { key: "resolution", label: "清晰度", type: "select", options: opt([...SEEDREAM_55_TIERS, "4K"]), defaultValue: "2K" },
   { key: "background", label: "背景", type: "select", options: [...enumOptions(["auto", "transparent", "opaque"])], defaultValue: "auto" },
   {
     key: "output_format", label: "格式", type: "select", options: opt(["png", "jpeg"]), defaultValue: "png",
@@ -37,7 +38,7 @@ const LAYER_PARAMS: ModelParameterControl[] = [
     presets: [8, 16, 30].map((value) => ({ value, label: String(value) })), note: "默认 30 层，含底图。是上限，可能拆得更少。",
   },
   {
-    key: LAYER_SIZE_KEY, label: "清晰度", type: "select", options: [{ value: "auto", label: "自动" }, ...opt(["1K", "1.5K", "2K"])], defaultValue: "auto",
+    key: LAYER_SIZE_KEY, label: "清晰度", type: "select", options: [{ value: "auto", label: "自动" }, ...opt([...SEEDREAM_55_TIERS])], defaultValue: "auto",
     // 价按档位预扣：1K / 1.5K 低档，2K / auto 高档（APIMart 官方，2026-11-26 取；D-1126-se-auto-tier）。
     note: "2K / 自动 价更高",
   },
@@ -53,13 +54,14 @@ export const SEEDREAM_55_ARCHETYPE: ModelArchetype = {
   transportTaskKind: "text_to_image",
   identifierPatterns: ["seedream-5-5", "seedream-5.5", "doubao-seedream-5-5", "doubao-seedream-5.5"],
   sources: [{
-    url: "https://docs.apimart.ai/en/api-reference/images/seedream-5-5/generation.md", checkedAt: "2026-11-12", vendorKey: "apimart",
+    url: "https://docs.apimart.ai/en/api-reference/images/seedream-5-5/generation.md", checkedAt: "2026-12-27", vendorKey: "apimart",
     covers:
       "POST /v1/images/generations，model `seedream-5-5`；image_urls 最多 10 张；size 比例 10 档(1:1 4:3 3:4 16:9 9:16 3:2 2:3 21:9 2:1 1:2)；" +
-      "resolution 1K|1.5K|2K(图像生成默认 2K，3K/4K 返回 400)；background auto(默认)|transparent|opaque；output_format png(默认)|jpeg，" +
-      "transparent 必须 png；watermark 布尔；n 必须为 1。不声明：size auto、精确像素。",
+      "resolution 1K|1.5K|2K(默认 2K)；4K 按官方推荐表发像素 size 并省略 resolution，二者直接填 4K 均返回 400。" +
+      "精确像素 921600–8294400，宽高比 1/16–16；超过 4624220 像素按 4K 档计价。background auto(默认)|transparent|opaque；" +
+      "output_format png(默认)|jpeg，transparent 必须 png；watermark、nsfw_check 布尔；n 必须为 1。不声明：size auto、自填宽高。",
   }, {
-    url: "https://docs.apimart.ai/en/api-reference/images/seedream-5-5/generation.md", checkedAt: "2026-11-26", vendorKey: "apimart",
+    url: "https://docs.apimart.ai/en/api-reference/images/seedream-5-5/generation.md", checkedAt: "2026-12-27", vendorKey: "apimart",
     covers:
       "图层分离：layer_decomposition:true，恰好 1 张 image_urls，不能带 background；size 档位 1K|1.5K|2K|auto(默认 auto，比例返回 400)；" +
       "layer_decomposition_options.max_images 2–100(默认 30，含底图，是上限)、text_recognition 布尔(默认关)；prompt 可空；" +

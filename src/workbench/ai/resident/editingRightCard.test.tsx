@@ -402,6 +402,23 @@ describe('剪辑页右边那张卡', () => {
     expect(one('[data-v4-last-exchange] [data-v4-changes-undone]')?.textContent).toBe(zhAgentPanelV4.receiptUndone)
   })
 
+  it('剪辑页的完整对话和选段下方都保留宿主已确认的停止', async () => {
+    const flow = projected([{ ...at(0), kind: 'tool', toolCall: {
+      toolCallId: 'read', name: 'preview_timeline', title: 'preview_timeline', rawInput: {}, status: 'failed',
+      _meta: { nomi: { stopOutcome: 'stopped', failure: { code: 'capability_cancelled' } } },
+    } }])
+    await draw(flow)
+    mode = 'idle'
+    await draw(flow)
+    const chat = one('[data-v4-flow]')!
+    expect(chat.textContent).toContain(zhAgentPanelV4.stoppedNotice)
+    expect(chat.querySelector('[data-v4-tool-failed]')).toBeNull()
+    await select('a')
+    expect(said()).toContain(zhAgentPanelV4.stoppedNotice)
+    expect(said()).not.toContain(zhAgentPanelV4.toolStatus.outputDenied)
+    expect(one('[data-v4-last-exchange] [data-v4-changes-undo]')).toBeNull()
+  })
+
   it.each([
     ['move_clips', undefined], ['edit_timeline', undefined], ['apply_edit_plan', undefined],
     ['read_timeline', zhAgentResident.toolTimelineRead], ['undo', zhAgentResident.toolUndo],

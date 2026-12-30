@@ -15,6 +15,8 @@ import { bundleProduct, openProductPage, type ProductBundle } from './productPag
 
 const ROOT = process.cwd()
 const CSS_FILE = path.join(ROOT, 'public', 'tailwind.generated.css')
+// 复用 240px 英文实拍的正文。重复一次，窄字形的机器上也必须确实有第三行。
+const DRAFT_TEXT = 'The timer rings. He leaps up and catches the egg before it hits the floor. '.repeat(2).trim()
 
 // `menu` 用命名空间导入：换结构前 WorkbenchContextMenu 还不存在，这里拿到 undefined，宿主照样能跑、断言照样红在「行没有打开态」上，
 // 而不是红在编译期。
@@ -41,7 +43,10 @@ void i18n.changeLanguage('zh-CN');
 useWorkbenchStore.setState({
   workbenchDocuments: [
     { id: 'doc-1', title: '第一场剧本', content: '', updatedAt: 100 },
-    { id: 'doc-2', title: '第二场剧本', content: '', updatedAt: 100 },
+    {
+      id: 'doc-2', title: '第二场剧本', updatedAt: 100,
+      contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: ${JSON.stringify(DRAFT_TEXT)} }] }] },
+    },
   ],
   activeDocumentId: 'doc-1',
   activeStoryboardId: 'design-active',
@@ -243,6 +248,25 @@ const closeByOutsideClick = async (page: Page): Promise<void> => {
   await page.waitForTimeout(200)
   expect(await page.locator('[role="menu"]').count()).toBe(0)
 }
+
+it('文稿抽屉 240px：长摘要只占两行，原文保留，空稿不占行', async () => {
+  const page = await open()
+  try {
+    const drawer = page.locator('#doc-list')
+    expect((await drawer.boundingBox())?.width).toBeCloseTo(240, 1)
+    expect(await drawer.locator('[data-document-id="doc-1"] [data-document-excerpt]').count()).toBe(0)
+    const excerpt = drawer.locator('[data-document-id="doc-2"] [data-document-excerpt]')
+    expect(await excerpt.textContent()).toBe(DRAFT_TEXT)
+    const box = await excerpt.evaluate((el) => ({
+      lines: el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight),
+      clipped: el.scrollHeight > el.clientHeight,
+    }))
+    expect(box.lines).toBeCloseTo(2, 1)
+    expect(box.clipped).toBe(true)
+  } finally {
+    await page.close()
+  }
+}, 60_000)
 
 describe('① 被右键 / 被点开的那一行在菜单开着时有打开态，关掉后复原', () => {
   const unselectedRows = [

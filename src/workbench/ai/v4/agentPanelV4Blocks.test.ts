@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import React from 'react'
+import { getI18n } from 'react-i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
@@ -172,6 +173,51 @@ describe('② 助手文本', () => {
 
 describe('③ 一行收据 · 七态', () => {
   const base: ToolReceipt = { label: '读取时间轴', action: 'timeline', status: 'output-available' }
+
+  it('keeps a stopped read separate from an adjacent success, without a denial, error icon or retry', () => {
+    const stopped = { ...base, status: 'output-denied' as const, stopOutcome: 'stopped' as const }
+    const flow = collapseV4Flow([{ kind: 'tool', receipt: base }, { kind: 'tool', receipt: stopped }], key => key)
+    const process = flow[0]!
+    expect(process).toMatchObject({ kind: 'process', retries: 0, details: [{ item: { kind: 'tool' } }, { item: { kind: 'tool' } }] })
+    expect(process).not.toHaveProperty('failed')
+    expect(process).toMatchObject({ label: 'agentPanelV4.stoppedNotice' })
+    const withText = collapseV4Flow([{ kind: 'tool', receipt: stopped },
+      { kind: 'assistant', text: '', status: 'interrupted' }], key => key)
+    expect(withText[0]).toMatchObject({ label: 'agentPanelV4.processSummary' })
+    const markup = html(el(V4FlowRow, { item: process, darkMode: false }))
+    expect(markup).toContain(zhAgentPanelV4.stoppedNotice)
+    expect(markup).not.toContain(zhAgentPanelV4.toolStatus.outputDenied)
+    expect(markup).not.toContain('text-nomi-danger')
+    expect(markup).not.toContain('data-v4-tool-failed')
+    expect(markup).not.toContain(zhAgentPanelV4.retry)
+    const row = html(el(V4ToolReceipt, { receipt: stopped, statusLabel: 'denied' }))
+    expect(row.match(/<svg/g)).toHaveLength(1) // action icon only
+  })
+
+  it('keeps the real error and check-it action visible, even when a later read is stopped', () => {
+    const failed = { ...base, status: 'output-error' as const, summary: 'Read failed.', failure: { code: 'tool_execution_failed' } }
+    const stopped = { ...base, status: 'output-denied' as const, stopOutcome: 'stopped' as const }
+    const uncertain = { ...failed, summary: 'Check the change.', action: 'canvas' as const, stopOutcome: 'check' as const,
+      failure: { code: 'capability_receipt_unresolved' } }
+    const t = (key: string, options?: Record<string, unknown>) =>
+      String(getI18n().t(key, { ...options, lng: 'zh-CN', defaultValue: key }))
+    const flow = collapseV4Flow([failed, stopped, uncertain].map(receipt => ({ kind: 'tool' as const, receipt })), t)
+    expect(flow[0]).toMatchObject({
+      kind: 'process', failed: expect.stringContaining(t('agentPanelV4.processFailed', { name: failed.label })), retries: 0,
+      details: [
+        { index: 0, item: { kind: 'tool-failed', receipt: failed, count: 1 } },
+        { index: 1, item: { kind: 'tool', receipt: stopped } },
+        { index: 2, item: { kind: 'tool-failed', receipt: uncertain, count: 1 } },
+      ],
+    })
+    const markup = html(el(V4FlowRow, { item: flow[0]!, darkMode: false, handlers: { onErrorAction: () => {} } }))
+    expect(markup.match(/data-v4-tool-failed="true"/g)).toHaveLength(2)
+    expect(markup.split(failed.summary)).toHaveLength(2)
+    expect(markup.split(uncertain.summary)).toHaveLength(2)
+    expect(markup).toContain(zhAgentPanelV4.spendCard.pointerUnclear)
+    expect(markup.split(zhAgentPanelV4.retry)).toHaveLength(3)
+    expect(markup).toContain(zhAgentPanelV4.stoppedNotice)
+  })
 
   it('shows a static 待确认 tool row in the visible conversation while an offer waits', () => {
     const flow = collapseV4Flow([{ kind: 'tool', receipt: { ...base, label: zhAgentResident.toolGeneration, status: 'approval-requested' } }], key => key)

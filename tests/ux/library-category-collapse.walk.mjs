@@ -35,7 +35,19 @@ try {
   // 改成首页每组露一行真卡片 +「全部 N ›」（Q3，替换 09-09 的 C20）。表情预设经提示词库「放上画布」新建节点。
   await page.keyboard.press('Escape')
   const prompts = await openRailDrawer(page, 'prompts', '提示词库')
+  await expect(prompts.locator('[data-library-section^="builtin:"]').first()).toHaveAttribute('data-library-section', 'builtin:category:Advertising')
   const pack = prompts.locator('[data-library-section="builtin:source:builtin-expressions"]')
+  const scroller = prompts.locator('[data-library-scroll]').first()
+  let packMounted = (await pack.count()) > 0
+  for (let step = 0; step < 50 && !packMounted; step += 1) {
+    const moved = await scroller.evaluate((el) => {
+      const before = el.scrollTop
+      el.scrollTop = Math.min(el.scrollHeight, before + Math.max(240, el.clientHeight * 0.8))
+      return el.scrollTop !== before
+    })
+    packMounted = (await pack.count()) > 0
+    if (!moved) break
+  }
   await pack.scrollIntoViewIfNeeded()
   await expect(pack.locator('[data-library-show-all]')).toContainText('25')
   await page.screenshot({ path: path.join(out, '05-prompt-collapsed.png') })
@@ -43,7 +55,9 @@ try {
   await pack.locator('[data-library-show-all]').click()
   await expect(prompts.locator('[data-library-category-menu]')).toContainText('表情预设')
   await expectAbsent(prompts.locator('[data-library-show-all]'), { provenBy: moreProof, message: '展开后仍有全部入口' })
-  await expect(prompts.locator('[data-prompt-card="builtin-expr-joy-1"]')).toBeVisible()
+  const firstExpression = prompts.locator('[data-prompt-card="builtin-expr-joy-1"]')
+  await expect(firstExpression).toBeVisible()
+  await expect(firstExpression, '从末组进入分类后应从首张开始显示').toBeInViewport()
   await page.screenshot({ path: path.join(out, '06-prompt-expanded.png') })
   await prompts.locator('[data-prompt-card="builtin-expr-joy-1"] button').first().click()
   await page.locator('[data-prompt-preview="builtin-expr-joy-1"] [data-prompt-detail-add]').click()

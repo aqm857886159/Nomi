@@ -6,15 +6,15 @@
 //   · `planReferenceProjection`：宿主候选 → 画布节点要补的东西（画布上已有的图补一条真边，其余补进参考槽）。
 // 槽位解析一律走 `resolveReferenceSlots`（显示 / 生成 / 校验共用的那一个），不另写第二份。
 // （付费卡以前也在这里摆它自己那张框的参考槽；D2 之后卡不再有参数框，只读节点本身。）
+import { inputPlacementKinds } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import type { GenerationReference } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from './generationCanvasTypes'
 import { resolveReferencePlacement, resolveReferenceSlots } from '../runner/referenceSlots'
-import { isImageUploadSlot, withReferenceList } from '../nodes/controls/referenceList'
+import { firstFrameLeftEmpty, isImageUploadSlot, withReferenceList } from '../nodes/controls/referenceList'
 import { effectiveArchetypeModeWithInputs, referenceSlotAccept, referenceSlotStorage, type ArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { readParameterReferenceSlots, parameterReferenceMetaPatch, resolveParameterReferenceAssignments } from './parameterReferenceSlots'
 import { resultUrl } from '../runner/referenceUrl'
 import { archetypeForNode, edgeModeForReferenceRole, referenceDemandForRole } from '../agent/referenceEdgeCapability'
-import { EDGE_MODE_SLOTS } from '../../../../electron/shared/canvas/edgeAdmission'
 
 type ReferenceRole = NonNullable<GenerationReference['role']>
 type ReferenceInputKind = 'image' | 'video' | 'audio'
@@ -60,13 +60,13 @@ function placeReferenceInputs(node: GenerationCanvasNode, inputs: readonly Candi
       input,
       index,
       role: input.role ?? 'reference',
-      preferredKinds: EDGE_MODE_SLOTS[edgeModeForReferenceRole(input.role)],
+      demand: referenceDemandForRole(input.role, input.kind),
     }))
-    .sort((a, b) => a.preferredKinds.length - b.preferredKinds.length || a.index - b.index)
-  for (const { input, role, preferredKinds } of ordered) {
+    .sort((a, b) => a.demand.slots.length - b.demand.slots.length || a.index - b.index)
+  for (const { input, role, demand } of ordered) {
     const kind = input.kind
     let slotIndex = -1
-    for (const targetKind of preferredKinds) {
+    for (const targetKind of inputPlacementKinds(demand, layout)) {
       const exactRole = slots.findIndex((slot, idx) =>
         slot.slotKind === targetKind
           && slot.accept.includes(kind)
@@ -194,6 +194,29 @@ export type ReferenceProjection = Readonly<{
  * 补进槽里之前先问「补完之后按什么摆」（`effectiveArchetypeModeWithInputs`，和发送时现算方式同一个 owner），按那个摆法落格：
  * 节点此刻是文字生成（文生图）时，补进去的参考不会因为没有格子被悄悄丢掉；不往节点里写方式。
  */
+/**
+ * 节点既有上传（给回写重排用）：普通参考图列表跨模式中性，不把旧模式的 `first_frame` / `last_frame`
+ * 瞬态槽角色写死到上传图上（仅显式勾选 `firstFrameEmpty` 时保留 `last_frame` 意图），避免首尾帧切多图融合时丢图。
+ */
+function ownUploadsForProjection(node: GenerationCanvasNode): CandidateReferenceInput[] {
+  const keepEmptyFirst = firstFrameLeftEmpty(node.meta)
+  const inputs: CandidateReferenceInput[] = []
+  for (const slot of resolveReferenceSlots(node, [], [])) {
+    for (const fill of slot.fills) {
+      if (fill.origin.type !== 'upload' || !fill.url) continue
+      const role = isImageUploadSlot(slot.slotKind) && (slot.slotKind === 'first_frame' || slot.slotKind === 'last_frame')
+        ? (keepEmptyFirst && slot.slotKind === 'last_frame' ? 'last_frame' : undefined)
+        : referenceRoleOfSlot(slot.slotKind, slot.numbered)
+      inputs.push({ url: fill.url, kind: referenceSlotAccept(slot.slotKind), ...(role ? { role } : {}) })
+    }
+  }
+  for (const parameter of readParameterReferenceSlots(node.meta)) {
+    const url = node.meta?.[parameter.key]
+    if (typeof url === 'string' && url) inputs.push({ url, kind: parameter.mediaKind ?? 'image', role: parameter.group })
+  }
+  return inputs
+}
+
 export function planReferenceProjection(
   target: GenerationCanvasNode,
   references: readonly CandidateReferenceInput[],
@@ -211,7 +234,7 @@ export function planReferenceProjection(
     else uploads.push(reference)
   }
   if (!uploads.length) return { connect }
-  const own = nodeOwnReferenceInputs(target)
+  const own = ownUploadsForProjection(target)
   const archetype = archetypeForNode(target)
   // 节点自己的上传已在 target 里算过一次，这里只加新补的那几件。
   const layout = archetype

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createModuleRegistry } from "./moduleRegistry";
+import { parameterFieldForControl } from "./modelAdmissionSchema";
 import {
   ContractCompilationError,
   applyPlanCandidatePatch,
@@ -65,6 +66,20 @@ function candidate(overrides: Partial<PlanCandidate> = {}): PlanCandidate {
 }
 
 describe("ExecutionContract compiler", () => {
+  it("keeps automatic and numeric options without admitting arbitrary seconds", () => {
+    const duration = parameterFieldForControl({
+      key: "duration", label: "Duration", type: "select",
+      options: ["auto", 4, 30].map(value => ({ value, label: String(value) })),
+    });
+    const compile = (value: string | number) => compileExecutionContract(
+      candidate({ parameters: { duration: value } }), registry, { parameterSchema: { duration } },
+    ).parameters.duration;
+    expect(compile("auto")).toBe("auto");
+    expect(compile("4")).toBe(4);
+    expect(compile(30)).toBe(30);
+    for (const value of [3, 4.5, 5, 31, "other"]) expect(() => compile(value)).toThrow(ContractCompilationError);
+  });
+
   it("cannot compile a blank storyboard row for generation", () => {
     expect(() => compileExecutionContract(candidate({ prompt: "  " }), registry)).toThrow("Prompt is required");
   });

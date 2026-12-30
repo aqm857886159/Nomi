@@ -4,6 +4,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import 'tsx' // 直接执行 node --test 时也能加载种子目录的 TypeScript 依赖。
+import { missingIntakeProofs } from './lib/modelIntake.mjs'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
   GENERATED_BUILTINS_FILE_REL,
@@ -11,6 +12,7 @@ import {
   buildUpstreamContextWindows,
   buildUpstreamTextFacts,
   generateModelFactsOutputs,
+  renderActiveBuiltinCatalogModule,
   main,
   resolveContextWindowFact,
   resolveTextModelFact,
@@ -24,9 +26,10 @@ test('P2 现案反例：生成文件被篡改或缺失时 --check 必须报红',
   const expected = await generateModelFactsOutputs(repoRoot)
 
   // 复制必需只读输入源（指向仓库里的真实 node_modules/@earendil-works/pi-ai 与 electron/catalog）
-  fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tmp, 'node_modules'))
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tmp, 'node_modules'), linkType)
   fs.mkdirSync(path.join(tmp, 'electron'), { recursive: true })
-  fs.symlinkSync(path.join(repoRoot, 'electron/catalog'), path.join(tmp, 'electron/catalog'))
+  fs.symlinkSync(path.join(repoRoot, 'electron/catalog'), path.join(tmp, 'electron/catalog'), linkType)
   fs.mkdirSync(path.join(tmp, 'electron/shared'), { recursive: true })
 
   // 1) 缺失生成文件 → 必红
@@ -300,4 +303,46 @@ test('默认助手实测证据校验：thinkingProbe 与 rulerBaseline 合法放
 
 test('真仓校验：当前仓库生成文件与上游 pi-ai@1.10.0、piOwnerMap.json、curated 种子完全一致', async () => {
   assert.equal(await main(['--check'], repoRoot), 0)
+})
+
+const baseText = renderActiveBuiltinCatalogModule({
+  one: { image: ['old', 'family/old'], audio: ['voice'] },
+})
+const added = { vendorKey: 'one', kind: 'image', modelKey: 'new', meta: { archetypeId: 'shared' } }
+const proof = { vendor: 'one', archetypeId: 'shared' }
+const gaps = (models, tables = []) => missingIntakeProofs({ baseText, models, tables })
+
+test('Step 0 只查新增非文本型号，已有型号、删除和纯文本不追账', () => {
+  const old = ['old', 'family/old'].map((modelKey) => ({ ...added, modelKey, meta: null }))
+  assert.deepEqual(gaps([...old, { ...added, kind: 'text', meta: null }]), [])
+  assert.deepEqual(gaps([{ ...added, kind: 'audio', modelKey: 'voice' }]), [])
+  assert.deepEqual(gaps([added], [proof]), [])
+  assert.match(gaps([added])[0], /one\/image\/new.*shared/)
+})
+
+test('Step 0 换渠道或换类型均为新增，不能借别家同档案或本家其他档案的表', () => {
+  const moved = { ...added, vendorKey: 'two', modelKey: 'old' }
+  const retyped = { ...added, kind: 'video', modelKey: 'old' }
+  assert.match(gaps([moved], [proof, { vendor: 'two', archetypeId: 'other' }])[0], /two\/image\/old/)
+  assert.match(gaps([retyped])[0], /one\/video\/old/)
+  assert.deepEqual(gaps([moved], [{ ...proof, vendor: 'two' }]), [])
+})
+
+test('Step 0 缺失或空白的档案指针无法通过空表头蒙混', () => {
+  for (const meta of [undefined, {}, { archetypeId: ' ' }]) {
+    assert.match(gaps([{ ...added, meta }], [{ vendor: 'one', archetypeId: '' }])[0], /meta\.archetypeId/)
+  }
+})
+
+test('Step 0 拒绝缺失、空、类型错误和只能部分解析的基准，即使当前没有新增', () => {
+  for (const source of [
+    undefined, null, ' ', 'type Unrelated = {}', baseText + baseText,
+    'type ActiveBuiltinCatalog = {}',
+    'type ActiveBuiltinCatalog = { one: {} }',
+    'type ActiveBuiltinCatalog = { one: { image: string } }',
+    'type ActiveBuiltinCatalog = { one: { image: "old" | number } }',
+    'type ActiveBuiltinCatalog = { one: { image: "old" }',
+  ]) {
+    assert.throws(() => missingIntakeProofs({ baseText: source, models: [], tables: [] }), /ActiveBuiltinCatalog/)
+  }
 })

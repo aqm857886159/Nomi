@@ -1,0 +1,122 @@
+{
+  "$comment": "提示词抽屉（引导清单图 14）：广告分类排在内置最前，表情预设往后挪；媒体封面按片子原比例自然呈现不裁切 9:16 竖图与 16:9 横图。",
+  "board": "PromptsDrawer",
+  "approvedOn": "2026-12-30",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "提示词抽屉聚焦视觉样例挑选与复用，折纸小人唯一留在右侧助手。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "用户",
+    "quote": "照推荐走（上传放最右）",
+    "canvas": "广告排到最前，封面照片子的比例放，表情库往后挪；无项目在项目库页仍可浏览与复制。",
+    "source": "D-1227-home-and-guides-prompts-drawer"
+  },
+  "designIntent": "创作者在左栏「提示词」抽屉与项目库「提示词」页一眼先看到 52 条广告成片样例，不再被表情预设占满首屏；每张图片与视频封面按素材自身纵横比完整展示（竖屏 9:16、方图 1:1、横屏 16:9 均不强裁成 4:3），无图文字提示词保留稳定 4:3 文字封面。",
+  "priorArt": "designs/library/2026-12-27-home-and-guides@5e4e74f0558e317ec111fd3506a8ab2be9aecd4a",
+  "boundarySheet": [
+    {
+      "where": "项目内「提示词」抽屉首屏（1280×800 与 700×720 中英双轨）",
+      "max": "搜索与分类菜单 + 广告分类排内置最前 + 2 列按原比例自然撑开的媒体卡片",
+      "source": "src/workbench/promptLibrary/PromptLibraryPanel.tsx",
+      "layout": "虚拟滚动按真实卡片高度动态量高；竖图与横图各自按原比例完整呈现，窄窗 700×720 零横向溢出。",
+      "board": "PromptsDrawer",
+      "element": "prompts-drawer.panel"
+    },
+    {
+      "where": "媒体型提示词卡片（图片与视频首帧，抽屉与宽页共用 PromptCard）",
+      "max": "无裁切原比例封面 + 单行省略标题 + 类型元信息",
+      "source": "src/workbench/promptLibrary/PromptCard.tsx",
+      "layout": "媒体加载中保持兜底占位高度不塌陷，加载完按 h-auto w-full 显示完整画面；无图纯文字条目保持 4:3 文字封面。",
+      "board": "PromptsDrawer",
+      "element": "prompts-drawer.card"
+    }
+  ],
+  "components": [
+    "src/workbench/promptLibrary/PromptLibraryPanel.tsx",
+    "src/workbench/promptLibrary/PromptCard.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "左栏「提示词」抽屉（全工作区共享抽屉宿主）",
+      "files": [
+        "src/ui/app-shell/shell/ShellRail.tsx"
+      ],
+      "board": "PromptsDrawer",
+      "element": "prompts-drawer.panel"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/library/ProjectLibraryPage.tsx",
+      "reason": "项目库宽页提示词页签由 2026-10-24/PromptLibrary.board.json 登记，共享同一套广告最前与原比例封面呈现，并保留无项目时浏览与复制能力。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "PROMPTS-DRAWER-1",
+      "function": "广告分类置顶且表情预设后移",
+      "before": "getBuiltinPrompts 把表情预设前置在所有策展效果之前，打开提示词抽屉首屏先看到表情而非广告样例",
+      "after": "prompts-drawer.panel",
+      "placement": "direct",
+      "ifRemoved": "AI 广告片创作者打开提示词抽屉首屏看不到最常用的 52 条广告提示词"
+    },
+    {
+      "censusId": "PROMPTS-DRAWER-2",
+      "function": "媒体封面按素材原比例完整展示",
+      "before": "PromptCard 强加 aspect-[4/3] 与 object-cover，9:16 竖屏广告封面被裁掉超过一半高度",
+      "after": "prompts-drawer.card",
+      "placement": "direct",
+      "ifRemoved": "竖屏与宽屏成片封面被强行裁成 4:3，创作者无法一眼看清构图与画幅"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "广告排到最前，封面按片子原比例放，表情库往后挪。",
+      "source": "D-1227-home-and-guides-prompts-drawer",
+      "stillValid": "本提交在内置唯一源头 builtinPacks.ts 置顶广告并后移表情预设，在 SkillMedia/PromptCard 按素材原比例自然呈现封面，并补齐单测与走查滚动适配。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "prompts-drawer.panel",
+      "region": "左栏「提示词」抽屉主体容器",
+      "label": "内置首组为广告（全部 52），其余策展分类随后，表情预设位于内置段末尾",
+      "change": "modified",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/promptLibrary/PromptLibraryPanel.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"prompts-drawer.panel\"]",
+      "assertions": [
+        "打开提示词抽屉与项目库提示词页时，内置第一组固定为广告 / Advertising（builtin:category:Advertising），表情预设排在策展分类之后",
+        "窄窗 700×720 下抽屉零横向溢出，搜索与分类筛选正常工作"
+      ]
+    },
+    {
+      "id": "prompts-drawer.card",
+      "region": "提示词抽屉中的单张提示词卡片",
+      "label": "按原比例完整呈现的图片/视频封面、标题与类型信息",
+      "change": "modified",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/promptLibrary/PromptCard.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"prompts-drawer.card\"]",
+      "assertions": [
+        "图片与视频封面不加 aspect-[4/3] 与 object-cover 裁切，渲染宽高比与素材自然宽高比一致",
+        "无图纯文字提示词仍保留稳定 4:3 文字封面"
+      ]
+    }
+  ]
+}

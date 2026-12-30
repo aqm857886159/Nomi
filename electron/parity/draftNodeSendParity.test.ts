@@ -67,7 +67,7 @@ import {
   type ModelArchetype,
 } from "../shared/modelArchetypes";
 import type { ArchetypeReferenceSlotKind, ModelParameterControl } from "../shared/videoCapabilities/types";
-import { constrainParameterControls, normalizeConditionalParameters, variantAllowsMode, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { constrainParameterControls, normalizeConditionalParameters, taskSourceFor, variantAllowsMode, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
 import { isParamValueAllowed } from "../shared/videoCapabilities/paramConstraints";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
@@ -82,7 +82,7 @@ import { resolveRenderedControls } from "../../src/workbench/generationCanvas/no
 import { parameterChipOptions, parameterChipValue } from "../../src/workbench/generationCanvas/nodes/primaryParameterChips";
 import { isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
 import { parseControlInput } from "../shared/videoCapabilities/paramValue";
-import { applyArchetypeVariantSwitch, currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { applyArchetypeVariantSwitch, currentArchetypeVariant, referenceSlotStorage } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { modeWrittenInMeta } from "../../src/workbench/generationCanvas/nodes/controls/modeTestHelpers";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
@@ -112,9 +112,7 @@ const NOT_SENT_BY_DESIGN: Readonly<Record<string, string>> = {};
  * 档案声明了、APIMart 目录没给这个模型发布的方式（Agent 起草当场被宿主拒：「cannot do …」），不进格子。
  * 棘轮：目录哪天发布了，下面「目录前提」会红，提醒把它移回格子里。键 = `模型/方式`。
  */
-const UNPUBLISHED_ARCHETYPE_MODES: Readonly<Record<string, string>> = {
-  "grok-imagine-2.0-ext/i2i": "APIMart 只给这一行发布了文生图（electron/catalog/apimartImages.ts）",
-};
+const UNPUBLISHED_ARCHETYPE_MODES: Readonly<Record<string, string>> = {};
 
 // ── 收集阶段就要知道有哪些格，所以目录在顶层种好。 ──
 const capture: FetchCapture = installFetchCapture();
@@ -175,6 +173,7 @@ const SLOT_REFERENCE: Record<ArchetypeReferenceSlotKind, Omit<DraftedReference, 
   audio_ref: { kind: "audio", role: "audio" },
   source_video: { kind: "video", role: "reference" },
 };
+const SOURCE_TASK = "task_draft_parity_1";
 const EXTENSION = { image: "png", video: "mp4", audio: "mp3" } as const;
 const referenceUrl = (assetId: string): string => {
   const kind = assetId.split("-")[0] as keyof typeof EXTENSION;
@@ -182,9 +181,14 @@ const referenceUrl = (assetId: string): string => {
 };
 
 /** 这个方式要发得出去最少要带的参考（必填槽各按下限；全是可选槽、又不是纯文生的方式，带一张进第一个槽）。 */
-function draftedReferences(mode: ArchetypeMode): DraftedReference[] {
+function draftedSlots(mode: ArchetypeMode, taskKey?: string) {
   const required = mode.slots.flatMap((slot) => Array.from({ length: slot.min }, () => slot));
   const slots = required.length > 0 ? required : mode.intent === "text" ? [] : mode.slots.slice(0, 1);
+  return taskKey ? slots.filter((slot) => slot.sourceTaskIdParam !== taskKey) : slots;
+}
+
+function draftedReferences(mode: ArchetypeMode, taskKey?: string): DraftedReference[] {
+  const slots = draftedSlots(mode, taskKey);
   const seen = new Map<string, number>();
   return slots.map((slot) => {
     const reference = { ...SLOT_REFERENCE[slot.kind], ...(slot.characterIndexed ? { role: "character" as const } : {}) };
@@ -195,9 +199,8 @@ function draftedReferences(mode: ArchetypeMode): DraftedReference[] {
 }
 
 /** 这一稿带的参考在各槽上的件数（和 draftedReferences 同一份挑法）：选项要的槽空着时，面板不给那一项、发送前也拒。 */
-function draftedCounts(mode: ArchetypeMode): ReferenceCounts {
-  const required = mode.slots.flatMap((slot) => Array.from({ length: slot.min }, () => slot));
-  const slots = required.length > 0 ? required : mode.intent === "text" ? [] : mode.slots.slice(0, 1);
+function draftedCounts(mode: ArchetypeMode, taskKey?: string): ReferenceCounts {
+  const slots = draftedSlots(mode, taskKey);
   const counts: ReferenceCounts = {};
   for (const slot of slots) counts[slot.kind] = (counts[slot.kind] ?? 0) + 1;
   return counts;
@@ -219,12 +222,12 @@ function alternativeValue(control: ModelParameterControl, current: unknown): str
 }
 
 /** 「改过」那一稿：每个参数都写成非默认值，一个个定（跨字段约束按已定的值收窄后再挑下一个）。 */
-function changedParameters(params: readonly ModelParameterControl[], counts: ReferenceCounts): Record<string, string | number | boolean> {
+function changedParameters(params: readonly ModelParameterControl[], counts: ReferenceCounts, taskKey?: string): Record<string, string | number | boolean> {
   const chosen: Record<string, string | number | boolean> = {};
   for (const control of params) {
     if (control.type === "image-url") continue;
     const constrained = constrainParameterControls([...params], chosen, counts).find((candidate) => candidate.key === control.key) ?? control;
-    const value = alternativeValue(constrained, constrained.defaultValue ?? constrained.options[0]?.value);
+    const value = control.key === taskKey ? SOURCE_TASK : alternativeValue(constrained, constrained.defaultValue ?? constrained.options[0]?.value);
     if (value !== undefined && isParamValueAllowed(constrained, value)) chosen[control.key] = value;
   }
   // 后挑的值可能收窄了先挑的：收窄后不再合法的那几个按面板同一个函数规整成收窄后的默认（Seedream 透明背景 → 格式写成 png），
@@ -252,16 +255,19 @@ function nonDefaultVariantId(archetype: ModelArchetype, modeId: string): string 
 }
 
 /** Agent 起草这一镜：add_shots 的短路径 + 宿主归一 + 落库前的同一道准入。 */
-function draftCandidate(row: Row, mode: ArchetypeMode, draft: Draft): { candidate: PlanCandidate; references: DraftedReference[] } {
+function draftCandidate(row: Row, mode: ArchetypeMode, draft: Draft): { candidate: PlanCandidate; references: DraftedReference[]; taskKey: string | undefined } {
   const variantId = draft === "changed" ? nonDefaultVariantId(row.archetype, mode.id) : undefined;
   const surface = rescopeArchetypeVariant(row.archetype, { variantId: resolveArchetypeVariant(row.archetype, { ...(variantId ? { variantId } : {}), modelId: row.modelKey })?.id, modelId: undefined });
   const surfaceMode = surface.modes.find((candidate) => candidate.id === mode.id) ?? mode;
-  const references = draftedReferences(mode);
+  // 只有起草参数声明了任务号才换源。仅面板提供的输入框留到默认稿改控件时验证。
+  const taskKey = draft === "changed" ? surfaceMode.slots.find((slot) =>
+    slot.sourceTaskIdParam && surfaceMode.params.some((param) => param.key === slot.sourceTaskIdParam))?.sourceTaskIdParam : undefined;
+  const references = draftedReferences(mode, taskKey);
   const params = {
     prompt: PROMPT, providerId: VENDOR, modelId: row.modelKey,
     taskKind: modeTransportFor(mode, row.archetype, VENDOR), modeId: mode.id,
     ...(variantId ? { variantId } : {}),
-    parameters: draft === "changed" ? changedParameters(surfaceMode.params, draftedCounts(surfaceMode)) : {},
+    parameters: draft === "changed" ? changedParameters(surfaceMode.params, draftedCounts(surfaceMode, taskKey), taskKey) : {},
     ...(references.length ? { references: references.map(({ assetId, role }) => ({ assetId, role })) } : {}),
   };
   const semantic = semanticCandidateFromParams({
@@ -276,7 +282,7 @@ function draftCandidate(row: Row, mode: ArchetypeMode, draft: Draft): { candidat
   const { candidate } = normalizeAuthoredCandidate(semantic, registry, videoCandidates);
   admitShotIdentity(candidate, registry);
   admitPlanCandidate(candidate, registry, videoCompileOptions(candidate, videoCandidates));
-  return { candidate, references };
+  return { candidate, references, taskKey };
 }
 
 // ── 落地 ──
@@ -302,6 +308,7 @@ async function landNode(candidate: PlanCandidate, kind: Row["kind"]): Promise<Ge
   });
   expect(payload, "落地报文").toBeTruthy();
   const shots = payload!.shots.map((shot) => ({ ...shot, kind }));
+  if (candidate.modeId) expect(shots[0]?.candidate?.modeId, "宿主落地报文的方式").toBe(candidate.modeId);
   await materializeShots({ ...payload!, shots } as Parameters<typeof materializeShots>[0]);
   const node = useGenerationCanvasStore.getState().nodes.find((candidateNode) => (candidateNode.meta as Record<string, unknown> | undefined)?.productionShotId === "shot-1");
   expect(node, "画布上落了这一镜的节点").toBeTruthy();
@@ -344,7 +351,8 @@ function editedNode(node: GenerationCanvasNode, raw: DynamicModelControl, mode: 
   const control = (narrowed ? { ...raw, options: narrowed.options } : raw) as DynamicModelControl;
   const shown = parameterChipValue(control, meta);
   const chip = parameterChipOptions(control).find((option) => option.value !== shown)?.value;
-  const value = !isParameterControl(control) ? chip
+  const value = mode.slots.some((slot) => slot.sourceTaskIdParam === control.key) ? SOURCE_TASK
+    : !isParameterControl(control) ? chip
     : chip !== undefined && control.type !== "boolean" ? parseControlInput(control, chip)
     : alternativeValue(control, meta[control.key] ?? control.defaultValue);
   if (value === undefined || value === null) return null;
@@ -391,12 +399,12 @@ describe("起草 → 落地节点 → 生成框显示 → 节点上发出：四�
       for (const draft of ["default", "changed"] as const) {
         const label = `${row.modelKey} 方式=${mode.id} 起草=${draft === "default" ? "默认" : "改过"}`;
         it(label, async () => {
-          const { candidate, references } = draftCandidate(row, mode, draft);
+          const { candidate, references, taskKey } = draftCandidate(row, mode, draft);
           const node = await landNode(candidate, row.kind);
           const meta = metaOf(node);
 
           // ② 落地：方式 / 变体 / 起草写出的每个参数，节点上一个不差。
-          expect(modeWrittenInMeta(meta, row.archetype).id, `${label}：节点上的方式`).toBe(candidate.modeId ?? mode.id);
+          expect(modeWrittenInMeta(meta, row.archetype).id, `${label}：节点上的方式 ${JSON.stringify(meta.archetype)}`).toBe(candidate.modeId ?? mode.id);
           // 助手再读一遍画布，读到的方式 / 变体就是节点上这一份（它拿这份跟创作者说「现在用的是哪一档」）。
           const readBack = projectCanvasRead({ nodes: [node], edges: [] }).nodes[0]!;
           expect(readBack.modeId, `${label}：助手读回来的方式`).toBe(candidate.modeId ?? mode.id);
@@ -424,6 +432,10 @@ describe("起草 → 落地节点 → 生成框显示 → 节点上发出：四�
           const body = await sendFromNode(node);
           expect(typeof body, `${label}：节点上发得出去（${String(body)}）`).toBe("object");
           const wire = body as Record<string, unknown>;
+          if (taskKey) {
+            expect(candidate.parameters[taskKey], label).toBe(SOURCE_TASK);
+            expect(wire[taskSourceFor(mode)!.key], label).toBe(SOURCE_TASK);
+          }
           const serialized = JSON.stringify(wire);
           for (const reference of references) {
             expect(serialized, `${label}：参考 ${reference.assetId} 发出去了`).toContain(referenceUrl(reference.assetId));
@@ -435,15 +447,28 @@ describe("起草 → 落地节点 → 生成框显示 → 节点上发出：四�
           const switched = variantSwitchedNode(row, node);
           if (switched) expect(await sendFromNode(switched), `${label}：切了变体，发出去的没变`).not.toEqual(wire);
           for (const control of controls) {
-            const edited = editedNode(node, control, mode, draftedCounts(mode));
+            let edited = editedNode(node, control, mode, draftedCounts(mode));
             if (!edited) continue;
-            const editedBody = await sendFromNode(edited);
             const cell = `${row.modelKey}/${mode.id}/${control.key}`;
+            const source = mode.slots.find((slot) => slot.sourceTaskIdParam === control.key);
+            if (source) {
+              // 先证实双源被拒，再只清被替代的槽，要求同一个任务号能单独发送。
+              expect(await sendFromNode(edited), cell).toContain(taskSourceFor(mode)!.key);
+              expect(capture.calls, cell).toHaveLength(0);
+              const storage = referenceSlotStorage(source);
+              if (!storage) throw new Error(`${cell}：找不到源视频槽`);
+              edited = { ...edited, meta: { ...metaOf(edited), [storage.metaKey]: storage.isArray ? [] : null } };
+            }
+            const editedBody = await sendFromNode(edited);
             if (cell in NOT_SENT_BY_DESIGN) {
               expect(editedBody, `${cell}：登记为「故意不发」——现在发了，删掉 NOT_SENT_BY_DESIGN 里这一条`).toEqual(wire);
               continue;
             }
             expect(typeof editedBody, `${cell}：改过之后仍发得出去（${String(editedBody)}）`).toBe("object");
+            if (source) {
+              expect(editedBody, cell).toMatchObject({ [taskSourceFor(mode)!.key]: SOURCE_TASK });
+              expect(JSON.stringify(editedBody), cell).not.toContain(referenceUrl("video-1"));
+            }
             expect(editedBody, `${cell}：生成框上改了它，发出去的请求体却没变（显示了不发）`).not.toEqual(wire);
           }
         }, 120_000);

@@ -308,6 +308,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
     conversation: conversationId,
     // 整理到他点的那次有了回话才算停：先停、后知道没成，中间会闪一下「刚做完」。
     running: data.running || actions.tidying,
+    toolInterrupted: data.toolInterrupted,
     pendingCount: dockPendingCount,
     failed: dockFailed,
   })

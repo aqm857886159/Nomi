@@ -1,0 +1,148 @@
+{
+  "$comment": "拆片子第一次（引导清单图 33）：第一次把视频放进画布并选中时，在视频卡正下方演一遍 9 格编号拆镜条（尾部淡出），手一动停在定格态，停在「拆成一镜一镜，再换成你的产品？」与主按钮（接好模型「拆开」/ 没接模型「连接模型」），跨会话只演一次，点按钮才拆。",
+  "board": "VideoSplitFirstDemo",
+  "approvedOn": "2026-12-29",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "拆片子示范条只展示源视频的 9 格编号缩略帧与单句主操作，折纸小人唯一留在右侧助手。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "用户",
+    "quote": "照推荐走（上传放最右）",
+    "canvas": "拆片子第一次把片子放进画布时，视频卡正下方自动演一遍 9 格编号拆镜条（尾部淡出），手一动即定格，停在「拆成一镜一镜，再换成你的产品？」与「拆开」（没接模型为「连接模型」），点了才拆。",
+    "source": "D-1227-home-and-guides-video-split-first"
+  },
+  "designIntent": "创作者第一次把参考视频放进画布并选中时，无需先去顶部「拆解」菜单寻找入口，卡片正下方直接用源视频现有胶片条真帧演一遍 1–9 号分镜条并尾部渐隐，下面居中给单句提问与唯一主按钮；已接读图模型显示「拆开」（有目录价时附约价，绝不编造写死价），确认未接模型显示「连接模型」，并在同一次修复拆解栏未接模型时主按钮误放行的问题。",
+  "priorArt": "designs/library/2026-12-27-home-and-guides@5e4e74f0558e317ec111fd3506a8ab2be9aecd4a",
+  "boundarySheet": [
+    {
+      "where": "首次选中导入视频（已接模型 / 没接模型，1280×800 与 700×720 中英双轨）",
+      "max": "9 格编号帧条（1–6 实显、7–9 渐隐）+ 单行提问 + 唯一主按钮（「拆开」或「连接模型」）",
+      "source": "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
+      "layout": "Portal 到画布视口底部居中（位于缩放与加节点条上方）并登记 useNodeAttachedPanel 互斥；9 格响应式自适应 1280×800 与 700×720 窄窗不裁切，播放零花费，按 Esc / 切工具 / 取消选中立即收起，跨会话只演一次。",
+      "board": "VideoSplitFirstDemo",
+      "element": "video-split-demo.shot-strip"
+    },
+    {
+      "where": "减少动态效果（prefers-reduced-motion）",
+      "max": "直接定格完整 9 格缩略条与主按钮，不跑逐格动画",
+      "source": "src/workbench/generationCanvas/nodes/shotTable/shotTableFirstDemo.ts",
+      "layout": "直接呈现终帧，交互与按钮路径与正常模式一致。",
+      "board": "VideoSplitFirstDemo",
+      "element": "video-split-demo.cta"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/nodes/shotTable/shotTableFirstDemo.ts",
+    "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
+    "src/workbench/generationCanvas/nodes/shotTable/ShotTableComposer.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "首次选中导入视频节点时的正下方示范条",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeVideoFrameToolbar.tsx"
+      ],
+      "board": "VideoSplitFirstDemo",
+      "element": "video-split-demo.shot-strip"
+    },
+    {
+      "place": "拆解表下方拆解栏（无读图模型时共享「连接模型」主按钮）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"
+      ],
+      "board": "VideoSplitFirstDemo",
+      "element": "video-split-demo.cta"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx",
+      "reason": "用户显式打开按镜头拆面板时不再叠放首次示范条。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "VS-DEMO-1",
+      "function": "首次放进视频时正下方 9 格拆镜预览与一键开拆",
+      "before": "导入视频只露出上方「拆解」菜单，新手不知道可直接按镜头拆解并替换产品",
+      "after": "video-split-demo.shot-strip",
+      "placement": "direct",
+      "ifRemoved": "第一次导入参考视频的创作者看不到拆镜示范与一键入口"
+    },
+    {
+      "censusId": "VS-DEMO-2",
+      "function": "没接读图模型时主按钮切换为「连接模型」直达接入",
+      "before": "未接模型时拆解按钮仍可点并在后端报错",
+      "after": "video-split-demo.cta",
+      "placement": "direct",
+      "ifRemoved": "未接模型用户点击拆开后只能看到后端失败报错"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "拆片子第一次用到时自己演一遍，手一动就停在「拆开」（没接模型为「连接模型」），只演一次，点了才拆、不花钱。",
+      "source": "D-1227-home-and-guides-video-split-first",
+      "stillValid": "本提交落地零花费 9 格真帧预览、首动定格与连接模型分流，并同次修复拆解栏未接模型放行缺陷。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "video-split-demo.shot-strip",
+      "region": "画布视口下方居中示范区（位于底部缩放/加节点条上方）",
+      "label": "9 格编号（1–9）胶片真帧缩略条，1–6 实显、7–9 尾部渐隐",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"video-split-demo.shot-strip\"]",
+      "assertions": [
+        "首次选中导入视频出现 9 个编号缩略格，不发起模型拆解或扣费，二次选中不再重复播",
+        "播放期间动鼠标或按键立刻定格到完整 9 格并保留主按钮可点"
+      ]
+    },
+    {
+      "id": "video-split-demo.question",
+      "region": "9 格缩略条下方居中行左侧",
+      "label": "提问文案「拆成一镜一镜，再换成你的产品？ / Split it shot by shot, then swap in your product?」",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"video-split-demo.question\"]",
+      "assertions": [
+        "单句轻灰文字与主按钮同行居中对齐，窄窗可自然折行无重叠"
+      ]
+    },
+    {
+      "id": "video-split-demo.cta",
+      "region": "9 格缩略条下方居中行右侧",
+      "label": "主按钮「拆开 / Split」（有目录价时附约价）或未接模型时「连接模型 / Connect models」",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableFirstDemoStrip.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"video-split-demo.cta\"]",
+      "assertions": [
+        "确认无读图模型时按钮为「连接模型」并只打开模型接入，绝不触发拆解",
+        "已接模型时点击「拆开」才经 withProjectAction 建表并走既有报价确认拆解链"
+      ]
+    }
+  ]
+}
