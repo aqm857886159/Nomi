@@ -136,13 +136,14 @@ export function roundNumber(text) {
   return /^\d+$/.test(raw) ? Number(raw) : (CN[raw] ?? (raw.length === 2 && raw[0] === '十' ? 10 + (CN[raw[1]] ?? 0) : 0))
 }
 
-function hasConcreteOwner(instructions) {
+function hasOwnerAnswer(instructions, allowResearch) {
   const lines = [...instructions.matchAll(OWNER_LINE)]
   if (lines.length !== 1) return false
   const [, kind, answer] = lines[0]
   const target = answer.trim().replace(/。$/, '')
     .replace(/^[（(](.*)[）)]$/, '$1').trim()
     .replace(/^`(.*)`$/, '$1')
+  if (allowResearch && !kind && target === '待调研后定') return true
   if (kind !== '现成库' && OWNER_FILE.test(target)) return true
   return kind !== '唯一主人' && OWNER_PACKAGE.test(target) && !/^(?:none|na|tbd|todo|unknown|null)$/i.test(target)
 }
@@ -440,7 +441,10 @@ export function checkDispatchBrief(text, {
   if (MODEL_FACING_TOOL_CHANGE.test(text) && !MODEL_FACING_TOOL_CHECKLIST.test(text)) problems.push('讲到模型可见工具改动：任务书必须引用 docs/engineering/model-facing-tool-checklist.md（先调研再动代码）')
   if (implementation && !DELETE_ANSWER.test(text)) problems.push('缺「删掉：」一行：先答这件事能不能直接删（选 / 不选，加一句理由），再写怎么修或怎么做（CLAUDE.md P5 三条路）')
   if (implementation || design) {
-    if (!hasConcreteOwner(instructions)) problems.push(OWNER_HINT)
+    const allowResearch = design && !implementation && !acceptance && !asksToChangeCode(instructions)
+    if (!hasOwnerAnswer(instructions, allowResearch)) {
+      problems.push(allowResearch ? OWNER_HINT + '只做设计探索也可写「归谁：待调研后定」。' : OWNER_HINT)
+    }
     problems.push(...callerAnswerProblems(text))
   }
   if (implementation || acceptance) problems.push(...goalContractProblems(text, { implementation }))

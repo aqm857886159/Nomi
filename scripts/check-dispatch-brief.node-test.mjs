@@ -334,6 +334,17 @@ describe('归谁：实现线和设计线派工前点名现成库或唯一主人'
   // 注入空热点列表，避免单测结果随主干近 14 天真实提交记录漂移。
   const checkDesign = (line, extra = {}) => checkDispatchBrief(`${design}\n${line}`, { design: true, hotspots: [], ...extra })
 
+  test('仅做设计探索时能先调研再定归属，不能借此交实现', () => {
+    const query = '归谁：待调研后定'
+    const probe = ['范围：找出哪些步骤让新手停下。不碰：产品代码。停点：交一张取舍表。', CALLER_NONE, query].join('\n')
+    const check = (text, name = 'D-notes.md') => checkDispatchBrief(text, { name, hotspots: [] })
+    assert.deepEqual(check(probe), [])
+    assert.match(check(probe, 'I-notes.md').join(), /缺「归谁：」/)
+    assert.match(check(probe + '\n修改 src/a.ts 并开 PR').join(), /缺「归谁：」/)
+    assert.match(check(probe + '\n' + OWNER).join(), /缺「归谁：」/)
+    assert.match(check(probe.replace(query, '归谁：现成库（待调研后定）')).join(), /缺「归谁：」/)
+  })
+
   test('实现线点名现成库、设计线点名唯一主人均通过', () => {
     assert.deepEqual(checkDispatchBrief(IMPLEMENTATION_GOOD + SELF_CHECK, { ...IMPLEMENTATION, hotspots: [] }), [])
     assert.deepEqual(checkDesign('归谁：唯一主人（electron/shared/canvas/edgeAdmission.ts）'), [])
