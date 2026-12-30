@@ -1,6 +1,7 @@
 import { classifyGenerationScope, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../../../electron/shared/agentCapabilities/generationShotScope'
 import { storyboardPresentation } from './storyboardPresentEdits'
-import { storyboardAnchorScopeItem, storyboardRowScopeItem } from '../generationCanvas/runner/generationScopeFacts'
+import { hasUsableResult, storyboardAnchorScopeItem, storyboardRowScopeItem } from '../generationCanvas/runner/generationScopeFacts'
+import { findUniqueShotNode, presentationTarget } from '../creation/storyboard/exec/storyboardNodeBinding'
 import { createStoryboardActionGuard } from '../creation/storyboard/exec/storyboardActionGuard'
 import { isRunTargetLoaded, readRunProjectRecord } from '../generationCanvas/runner/runProjectDelivery'
 import { preloadModelOptions } from '../../config/useModelOptions'
@@ -96,12 +97,26 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     context.plan = plan
     const selected = runtimes().filter(row => scope.includes(row.shot.shotId!))
     const ordinary = new Set(deriveStoryboardBatch(selected).runnable)
-    const rows = selected.filter(row => {
+    let rows = selected.filter(row => {
       const id = row.shot.shotId!
+      // 补余只看这镜是否仍有成片。重拍失败会留下可用的上一版，表格的手动批量仍可重试。
+      if (data.shotIds === undefined && hasUsableResult(row.exec.node)) return false
       if (!presentation.revised.has(id)) return ordinary.has(row)
       // A previous result masks missing slots in the display status. Retrying needs today's inputs.
       return !row.exec.missingSlots.length && classifyGenerationScope('shot-row', [storyboardRowScopeItem(id, row.exec.status)])[0]?.state === 'checked'
     })
+    if (data.shotIds === undefined) {
+      // 没有历史出价的文稿也可能已有卡。补余只认唯一主卡，确认前后沿用点名时的身份核对。
+      const { nodes } = useGenerationCanvasStore.getState()
+      rows = rows.filter(({ shot, exec }) => {
+        if (!exec.node) return true
+        const owner = findUniqueShotNode(nodes, designId, shot)
+        if (!owner || owner.id !== exec.node.id) return false
+        presentation.targets.set(shot.shotId!, presentationTarget(shot.shotId!, owner))
+        return true
+      })
+      if (presentation.targets.size) context.targetCurrent = presentation.current
+    }
     const blocker = await resolveGeneratableGate(plan, projectId, getDesktopBridge()?.generationStrategy,
       rows.map(row => row.shot.shotId!))
     if (blocker) return { status: 'blocked' as const, designId, shotIds: scope, blocker }
