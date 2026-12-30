@@ -29,7 +29,8 @@ export function ShellExportCard({ anchorRef, projectName, onClose }: { anchorRef
   const aspects = timeline.aspects ?? [primaryAspect(timeline)]
   const [left, setLeft] = React.useState<readonly PreviewAspectRatio[]>([])
   const picked = aspects.filter((aspect) => !left.includes(aspect))
-  const jianyingAvailable = shellChromePlatform() === 'mac' && Boolean(getDesktopBridge()?.exports?.sendToJianying)
+  const platform = shellChromePlatform()
+  const jianyingAvailable = (platform === 'mac' || platform === 'win') && Boolean(getDesktopBridge()?.exports?.sendToJianying)
   const jianyingPaused = usePausedFeature('jianying')
   const [frame] = React.useState(() => useWorkbenchStore.getState().timelinePlayheadFrame)
   const clip = usePlayableClip(pictureShownAt(timeline, frame) ?? pictureStack(timeline).reverse().flatMap((track) => track.clips)[0])

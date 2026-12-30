@@ -19,7 +19,7 @@ vi.mock("../../logging/logger", () => ({ logError: vi.fn(), logWarn: vi.fn() }))
 import type { JianyingSendRequest } from "../../shared/contracts/jianyingTypes";
 import { resolveFfmpegPath } from "../ffmpegRunner";
 import { resolveFfprobePath } from "../mediaProbe";
-import { assertPublishable, capcutCompileRunner, claimDraftName, findJianying, recordOwned, STAGING_PREFIX, type CompileRunner } from "./jianyingDraft";
+import { assertDiskSpace, assertPublishable, capcutCompileRunner, claimDraftName, findJianying, recordOwned, removeRecordedLeftover, STAGING_PREFIX, type CompileRunner } from "./jianyingDraft";
 import { cancelJianyingSend, sendToJianying } from "./jianyingSend";
 
 const FPS = 30;
@@ -202,7 +202,7 @@ describe("sendToJianying", () => {
 
   it("treats a broken link at the draft's name as taken and leaves it alone", async () => {
     const taken = path.join(draftsDir, "雨夜 追车 终版 12-23 1405");
-    fs.symlinkSync(path.join(draftsDir, "nowhere"), taken);
+    fs.symlinkSync(path.join(draftsDir, "nowhere"), taken, process.platform === "win32" ? "junction" : "dir");
     await expect(sendToJianying(request(), { compile, now: NOW })).resolves.toMatchObject({ ok: true, draftName: "雨夜 追车 终版 12-23 1405 2" });
     expect(fs.lstatSync(taken).isSymbolicLink()).toBe(true);
   }, 60_000);
@@ -295,7 +295,9 @@ describe("sendToJianying", () => {
   it("says how much is missing when the disk is full, and leaves nothing behind", async () => {
     const full = vi.spyOn(fs.promises, "statfs").mockResolvedValue({ bavail: 0, bsize: 4096 } as never);
     try {
-      expect(await sendToJianying(request(), { compile, now: NOW })).toEqual({ ok: false, code: "disk_full", missingMb: 100 });
+      const bytes = [...new Set(files.values())].reduce((sum, file) => sum + fs.statSync(file).size, 0);
+      const missingMb = 100 + (process.platform === "darwin" ? 0 : Math.ceil(bytes / (1024 * 1024)));
+      expect(await sendToJianying(request(), { compile, now: NOW })).toEqual({ ok: false, code: "disk_full", missingMb });
       expect(newDrafts()).toEqual([]);
       expect(leftovers()).toEqual([]);
     } finally {
@@ -304,17 +306,68 @@ describe("sendToJianying", () => {
   });
 
   // 假的用户目录：装着剪映、有默认草稿文件夹；globalSetting 里写什么由用例定。
-  const fakeHome = (setting: string | null): { home: string; defaultDir: string; locate: () => ReturnType<typeof findJianying> } => {
+  const fakeHome = (setting: string | null, platform: "darwin" | "win32" = "darwin", local?: string) => {
     const home = fs.mkdtempSync(path.join(root, "user "));
-    const defaultDir = path.join(home, "Movies/JianyingPro/User Data/Projects/com.lveditor.draft");
+    const windows = platform === "win32";
+    const base = windows ? local ?? path.join(home, "AppData/Local") : path.join(home, "Movies");
+    const data = path.join(base, "JianyingPro/User Data");
+    const defaultDir = path.join(data, "Projects/com.lveditor.draft");
     fs.mkdirSync(defaultDir, { recursive: true });
-    fs.mkdirSync(path.join(home, "Applications/VideoFusion-macOS.app"), { recursive: true });
+    const appPath = windows ? path.join(base, "JianyingPro/Apps/JianyingPro.exe") : path.join(home, "Applications/VideoFusion-macOS.app");
+    if (windows) {
+      fs.mkdirSync(path.dirname(appPath), { recursive: true });
+      fs.writeFileSync(appPath, "test marker only");
+    } else fs.mkdirSync(appPath, { recursive: true });
+    const config = path.join(data, "Config/globalSetting");
     if (setting !== null) {
-      fs.mkdirSync(path.join(home, "Movies/JianyingPro/User Data/Config"), { recursive: true });
-      fs.writeFileSync(path.join(home, "Movies/JianyingPro/User Data/Config/globalSetting"), `[General]\nother=1\n${setting}\n`);
+      fs.mkdirSync(path.dirname(config), { recursive: true });
+      fs.writeFileSync(config, `\uFEFF[General]\r\nother=1\r\n${setting}\r\n`);
     }
-    return { home, defaultDir, locate: () => findJianying({}, home, "darwin") };
+    return { home, defaultDir, appPath, config, locate: () => findJianying({ LOCALAPPDATA: local }, home, platform) };
   };
+
+  it.runIf(process.platform === "win32")("finds Windows Jianying and sends to the entire custom path without running anything from settings", async () => {
+    const local = fs.mkdtempSync(path.join(root, "本地 数据-"));
+    const moved = path.join(root, "用户 甲", "可删 = 剪辑", "notes");
+    fs.mkdirSync(moved, { recursive: true });
+    const { defaultDir, appPath, config, locate } = fakeHome(
+      `executable=${moved}\r\ncurrentCustomDraftPath=${moved.replaceAll("\\", "\\\\")}`, "win32", local);
+    const location = { state: "ready", draftsDir: moved, appPath };
+    expect(await locate()).toEqual(location);
+    const result = await sendToJianying({ ...request(), title: "可删" }, { compile, now: NOW, locate });
+    expect(result).toMatchObject({ ok: true, draftName: "可删 12-23 1405" });
+    expect(fs.readdirSync(moved)).toEqual(["可删 12-23 1405"]);
+    expect(fs.readdirSync(defaultDir)).toEqual([]);
+    for (const value of [`"${moved}"`, moved.replaceAll("\\", "/")]) {
+      fs.writeFileSync(config, `currentCustomDraftPath=${value}`);
+      expect(await locate()).toEqual(location);
+    }
+  }, 60_000);
+
+  it.runIf(process.platform === "win32")("rejects a draft path from an unrelated Windows settings section", async () => {
+    const other = fs.mkdtempSync(path.join(root, "unrelated-"));
+    const key = "currentCustomDraftPath=" + other;
+    const { config, locate, appPath } = fakeHome("[Other]\r\n" + key, "win32");
+    expect(await locate()).toEqual({ state: "drafts_unavailable" });
+    fs.writeFileSync(config, "[Other]\r\nunused=1\r\n[General]\r\n" + key);
+    expect(await locate()).toEqual({ state: "ready", draftsDir: other, appPath });
+  });
+
+  it.runIf(process.platform === "win32")("finds Windows Jianying under home and never falls back over an unavailable custom folder", async () => {
+    const { defaultDir, appPath, config, locate } = fakeHome(null, "win32");
+    expect(await locate()).toEqual({ state: "ready", draftsDir: defaultDir, appPath });
+    fs.mkdirSync(path.dirname(config), { recursive: true });
+    for (const value of [path.join(root, "offline"), "D:relative", "\\current-drive", '"unterminated']) {
+      fs.writeFileSync(config, `currentCustomDraftPath=${value}`);
+      expect(await sendToJianying(request(), { compile, locate })).toEqual({ ok: false, code: "drafts_unavailable" });
+    }
+    expect(fs.readdirSync(defaultDir)).toEqual([]);
+    fs.renameSync(config, config + ".old");
+    fs.mkdirSync(config);
+    expect(await locate()).toEqual({ state: "drafts_unavailable" });
+    fs.renameSync(appPath, appPath + ".old");
+    expect(await locate()).toEqual({ state: "not_installed" });
+  });
 
   it("writes into the folder Jianying says it uses and leaves the default one untouched", async () => {
     const moved = path.join(fs.mkdtempSync(path.join(root, "disk ")), "外接 硬盘", "剪映 草稿");
@@ -342,12 +395,16 @@ describe("sendToJianying", () => {
   it("says so when Jianying is not there", async () => {
     vi.stubEnv("NOMI_JIANYING_DRAFTS_DIR", path.join(root, "nowhere"));
     expect(await sendToJianying(request(), { compile })).toEqual({ ok: false, code: "not_installed" });
-    expect(await findJianying({}, os.homedir(), "win32")).toEqual({ state: "not_installed" });
+    expect(await findJianying({}, path.join(root, "empty-home"), "win32")).toEqual({ state: "not_installed" });
     // 装了还没打开过：默认草稿文件夹还没建出来。
-    const { home, defaultDir, locate } = fakeHome(null);
+    const { home, defaultDir, config, locate } = fakeHome(null);
     fs.rmSync(defaultDir, { recursive: true });
     expect(await locate()).toEqual({ state: "not_installed" });
     expect(home).toBeTruthy();
+    // 显式记录默认位置，目录还未建立时也应提示先打开一次。
+    fs.mkdirSync(path.dirname(config), { recursive: true });
+    fs.writeFileSync(config, `currentCustomDraftPath=${defaultDir}`);
+    expect(await locate()).toEqual({ state: "not_installed" });
   });
 });
 
@@ -641,6 +698,89 @@ describe("draft safety checks", () => {
 
   it("keeps folder names free of separators and colons", async () => {
     expect(await claimDraftName("../a:b\\c", NOW, draftsDir)).toBe("a b c 12-23 1405");
-    expect(fs.readdirSync(draftsDir)).toContain("a b c 12-23 1405");
+    expect(fs.readdirSync(draftsDir).includes("a b c 12-23 1405")).toBe(process.platform !== "win32");
+  });
+});
+
+describe("Windows draft publication", () => {
+  it.runIf(process.platform === "win32")("publishes both mirrors once and includes same-volume copies in the budget", async () => {
+    const full = vi.spyOn(fs.promises, "statfs").mockResolvedValue({ bavail: 100, bsize: 1024 * 1024 } as never);
+    try {
+      await expect(assertDiskSpace([files.get("nomi-local://a")!], draftsDir)).rejects.toMatchObject({ missingMb: 1 });
+    } finally {
+      full.mockRestore();
+    }
+    const result = await sendToJianying({ ...request(), title: "可删 $() & ' 中文" }, { compile, now: NOW });
+    expect(result).toMatchObject({ ok: true, draftName: "可删 $() & ' 中文 12-23 1405" });
+    if (!result.ok) return;
+    const target = path.join(draftsDir, result.draftName);
+    const read = (name: string): Draft => JSON.parse(fs.readFileSync(path.join(target, name), "utf8"));
+    const content = read("draft_content.json");
+    expect(content.tracks).toEqual(read("draft_info.json").tracks);
+    expect(content.materials.videos.length).toBeGreaterThan(0);
+    for (const item of [...content.materials.videos, ...content.materials.audios]) {
+      expect(item.path.startsWith(target + path.sep)).toBe(true);
+      expect(fs.statSync(item.path).isFile()).toBe(true);
+    }
+    expect(leftovers()).toEqual([]);
+  }, 60_000);
+
+  it.runIf(process.platform === "win32")("never replaces a file that appears at publication time", async () => {
+    const target = path.join(draftsDir, "雨夜 追车 终版 12-23 1405");
+    const result = await sendToJianying(request(), {
+      now: NOW,
+      compile: async (input) => {
+        await compile(input);
+        fs.writeFileSync(target, "already here", { flag: "wx" });
+      },
+    });
+    expect(result).toMatchObject({ ok: false, code: "failed" });
+    expect(fs.readFileSync(target, "utf8")).toBe("already here");
+    expect(leftovers()).toEqual([]);
+  }, 60_000);
+
+  it.runIf(process.platform === "win32").each(["directory", "junction"])(
+    "keeps an empty %s created at publication time",
+    async (kind) => {
+      const target = path.join(draftsDir, "雨夜 追车 终版 12-23 1405");
+      const missing = path.join(root, "never-created");
+      const result = await sendToJianying(request(), {
+        now: NOW,
+        compile: async (input) => {
+          await compile(input);
+          if (kind === "junction") fs.symlinkSync(missing, target, "junction");
+          else fs.mkdirSync(target);
+        },
+      });
+      expect(result).toMatchObject({ ok: false, code: "failed" });
+      if (kind === "junction") {
+        expect(fs.lstatSync(target).isSymbolicLink()).toBe(true);
+        expect(fs.existsSync(missing)).toBe(false);
+      } else {
+        expect(fs.readdirSync(target)).toEqual([]);
+      }
+      expect(leftovers()).toEqual([]);
+    },
+    60_000,
+  );
+
+  it("rejects a decoded staging path left only in the other timeline mirror", async () => {
+    const staged = fs.mkdtempSync(path.join(root, "可删镜像-"));
+    const target = path.join(draftsDir, "可删");
+    fs.writeFileSync(path.join(staged, "draft_info.json"), JSON.stringify({ tracks: [] }));
+    fs.writeFileSync(path.join(staged, "draft_content.json"), JSON.stringify({ tracks: [], draft_fold_path: staged }));
+    await expect(assertPublishable(staged, staged, target, 0)).rejects.toThrow(/staging/);
+  });
+
+  it("preserves another directory that has taken over a recorded staging path", async () => {
+    const record = path.join(process.env.NOMI_SETTINGS_DIR!, "jianying-staging.json");
+    const staging = fs.mkdtempSync(path.join(path.dirname(draftsDir), STAGING_PREFIX));
+    await recordOwned({ staging }, record);
+    fs.renameSync(staging, staging + "-original");
+    fs.mkdirSync(staging);
+    const other = path.join(staging, "keep.txt");
+    fs.writeFileSync(other, "unchanged", { flag: "wx" });
+    await removeRecordedLeftover(record);
+    expect(fs.readFileSync(other, "utf8")).toBe("unchanged");
   });
 });

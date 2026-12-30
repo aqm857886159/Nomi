@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 只有一颗「导出 MP4」，点开是那张卡；没有去剪映能力（旧 preload / 非 Mac）卡里就没有那一行。
+// 只有一颗「导出 MP4」，点开是那张卡；没有去剪映能力（旧 preload / 不支持的平台）卡里就没有那一行。
 import { MantineProvider } from '@mantine/core'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -12,8 +12,8 @@ let paused: string[] = []
 let announce = () => {}
 const pause = (names: string[]) => { paused = names; announce() }
 
-function installBridge(exports: Record<string, unknown>): void {
-  Object.assign(window, { nomiDesktop: { platform: 'darwin', exports, pausedFeatures: {
+function installBridge(exports: Record<string, unknown>, platform: string): void {
+  Object.assign(window, { nomiDesktop: { platform, exports, pausedFeatures: {
     snapshot: async () => paused, onChanged: (callback: () => void) => { announce = callback; return () => {} },
   } } })
 }
@@ -55,9 +55,9 @@ import { ShellExportButton } from './ShellExportButton'
 const host = document.createElement('div')
 let root: ReturnType<typeof createRoot> | null = null
 
-async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn() }, compact = false): Promise<void> {
+async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn() }, compact = false, platform = 'darwin'): Promise<void> {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-  installBridge(exports)
+  installBridge(exports, platform)
   const timeline = createDefaultTimeline()
   timeline.textClips = [{ id: 't', text: 'x', style: 'caption', startFrame: 0, endFrame: 30 }]
   useWorkbenchStore.setState({ timeline })
@@ -77,8 +77,8 @@ afterEach(async () => {
 })
 
 describe('ShellExportButton', () => {
-  it.each([['wide', false], ['crowded', true]] as const)('opens the one card from the one button, %s bar', async (_name, compact) => {
-    await mount({ sendToJianying: vi.fn() }, compact)
+  it.each([['darwin', false], ['darwin', true], ['win32', false], ['win32', true]] as const)('opens the one card from the one button, %s compact=%s', async (platform, compact) => {
+    await mount({ sendToJianying: vi.fn() }, compact, platform)
     const buttons = document.querySelectorAll<HTMLButtonElement>('button')
     expect(buttons).toHaveLength(1)
     expect(buttons[0].getAttribute('aria-label')).toBe('timelinePreview.exportMp4')
@@ -91,9 +91,9 @@ describe('ShellExportButton', () => {
     expect(jianying?.nextElementSibling?.textContent).toBe('timelinePreview.jianying.oneWay')
   })
 
-  it('while going on to Jianying is paused: the item stays, greyed, with the one sentence; MP4 still works; it comes back by itself', async () => {
+  it.each(['darwin', 'win32'])('on %s while going on to Jianying is paused: the item stays, greyed, with the one sentence; MP4 still works; it comes back by itself', async (platform) => {
     const sendToJianying = vi.fn()
-    await mount({ sendToJianying })
+    await mount({ sendToJianying }, false, platform)
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-shell-export]')?.click() })
     await act(async () => { pause(['jianying']) })
     const jianying = () => document.querySelector<HTMLButtonElement>('[data-export-card] [data-export-jianying]')!
@@ -123,12 +123,23 @@ describe('ShellExportButton', () => {
     await act(async () => { useJianyingHandoff.setState({ result: null }); resetPreviewExportState() })
   })
 
-  it('keeps Jianying off the card where it cannot be reached', async () => {
-    await mount({})
+  it.each(['darwin', 'win32', 'linux'])('keeps Jianying off the card where it cannot be reached on %s', async (platform) => {
+    await mount(platform === 'linux' ? { sendToJianying: vi.fn() } : {}, false, platform)
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-shell-export]')?.click() })
     const card = document.querySelector('[data-export-card]')
     expect(card?.querySelector('[data-export-start]')).not.toBeNull()
     expect(card?.textContent).not.toContain('jianying')
+  })
+
+  it('keeps the Windows export card closed on an empty timeline', async () => {
+    const send = vi.fn()
+    await mount({ sendToJianying: send }, false, 'win32')
+    await act(async () => { useWorkbenchStore.setState({ timeline: createDefaultTimeline() }) })
+    const trigger = document.querySelector<HTMLButtonElement>('[data-shell-export]')
+    expect(trigger?.disabled).toBe(true)
+    await act(async () => { trigger?.click() })
+    expect(document.querySelector('[data-export-card]')).toBeNull()
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('holds the same widest labels whatever it is busy with, showing only the current one', async () => {

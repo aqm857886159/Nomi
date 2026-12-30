@@ -115,14 +115,16 @@ export async function sendToJianying(
 
     recordPath = path.join(getSettingsRoot(), "jianying-staging.json");
     await tolerate(removeRecordedLeftover(recordPath));
-    const staging = await createStaging(home.draftsDir);
+    const draftsRoot = await fs.promises.realpath(home.draftsDir);
+    const staging = await createStaging(draftsRoot);
     owned.staging = staging;
     await recordOwned(owned, recordPath);
     await assertDiskSpace(Object.values(assets).map((asset) => asset.absolutePath), staging);
-    const draftsRoot = await fs.promises.realpath(home.draftsDir);
     const name = await claimDraftName(request.title, deps.now ?? new Date(), draftsRoot);
-    owned.claim = path.join(draftsRoot, name);
-    await recordOwned(owned, recordPath);
+    if (process.platform !== "win32") {
+      owned.claim = path.join(draftsRoot, name);
+      await recordOwned(owned, recordPath);
+    }
     const blackImagePath = path.join(staging, "nomi-black.png");
     await writeBlackImage(blackImagePath, manifest.profile.width, manifest.profile.height, signal);
     const lastFrames: Record<string, string> = {};
@@ -136,7 +138,7 @@ export async function sendToJianying(
       await runFfmpeg(["-ss", String(Math.max(0, available / manifest.timeline.fps - 1)), "-i", asset.absolutePath, "-map", "0:v:0", "-update", "1", lastFrames[asset.id]], signal);
     }
     const { spec, differences } = buildJianyingSpec({ name, manifest, sources, textLayers: request.textLayers, blackImagePath, lastFrames });
-    await publishDraft({ staging, draftsDir: home.draftsDir, name, spec, compile: deps.compile ?? defaultCompileRunner(), signal });
+    await publishDraft({ staging, draftsDir: draftsRoot, name, spec, compile: deps.compile ?? defaultCompileRunner(), signal });
     return { ok: true, draftName: name, differences };
   } catch (error) {
     if (signal.aborted) return { ok: false, code: "cancelled" };

@@ -249,6 +249,7 @@
     "heic-decode": "2.1.0",
     "hono": "4.12.26",
     "js-yaml": "4.3.3",
+    "koffi": "3.5.1",
     "lru-cache": "11.6.0",
     "mammoth": "^1.13.1",
     "marked": "18.4.2",
