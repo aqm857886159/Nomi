@@ -3,7 +3,9 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import { resolveFontStack, normalizeTextFontId } from './textFonts'
-import { resolveTextBox } from './textLayout'
+import { captionPaint, resolveTextBox } from './textLayout'
+import { editTimeline } from './kernel/timelineKernel'
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
 
 const store = () => useWorkbenchStore.getState()
 const textClips = () => store().timeline.textClips
@@ -62,5 +64,28 @@ describe('字幕：界面那几个动作', () => {
     expect(normalizeTextFontId('不存在')).toBeUndefined()
     expect(resolveFontStack(undefined)).toBe(resolveFontStack('default'))
     expect(resolveFontStack('乱写')).toBe(resolveFontStack('default'))
+  })
+})
+
+describe('片名标题的颜色与样子', () => {
+  beforeEach(() => {
+    useWorkbenchStore.setState({ timeline: createDefaultTimeline(), timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [] })
+  })
+
+  it('标题换成黄色：画出来就是黄色，浅底看不清所以换深色底', () => {
+    const id = store().addTimelineTextClip('title', 0)
+    store().updateCaptions(id, false, { color: filmFrame.caption.yellow })
+    expect(captionPaint(textClips()[0])).toEqual({ color: filmFrame.caption.yellow, outline: undefined, backdrop: filmFrame.caption.box })
+  })
+
+  it('没选过颜色的标题一点不变；选了深色（浅底看得清）底也不换', () => {
+    store().addTimelineTextClip('title', 0)
+    expect(captionPaint(textClips()[0])).toEqual({ color: filmFrame.text, outline: undefined, backdrop: filmFrame.pill })
+    expect(captionPaint({ ...textClips()[0], look: { preset: 'legacy-bar', color: '#0a0a0c' } }).backdrop).toBe(filmFrame.pill)
+  })
+
+  it('标题写样子预设：画不出来，整步拒绝，不回成功', () => {
+    const result = editTimeline(store().timeline, [{ kind: 'text', action: 'add', id: 't', text: '周末出逃记', style: 'title', startFrame: 0, endFrame: 90, look: { preset: 'punch-yellow-stroke' } }])
+    expect(result.ok).toBe(false)
   })
 })
