@@ -30,8 +30,10 @@ import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { isWaitTestPath } from './lib/testWaitInputs.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
-import { resolvePullRequestBody } from './lib/prBody.mjs'
-import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
+import { pushBodyEnv, resolvePullRequestBody } from './lib/prBody.mjs'
+import { gateSpawnOptions, gateTimer, HOOK_TIMEOUT_MS } from './lib/gateProcess.mjs'
+import { startTreeGuard } from './lib/processTree.mjs'
+import { TYPECHECK_ENTRY } from './lib/typecheckProjects.mjs'
 import { touchesCachedImplementation, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
 import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
@@ -139,7 +141,7 @@ export const SCAN_TESTS = Object.freeze([
   { name: 'check:design-lab-mirrors', argv: ['scripts/check-design-lab.mjs', '--mirrors-only'], rerun: 'node scripts/check-design-lab.mjs --mirrors-only', when: (files) => touchesGateInputs('check:design-lab-mirrors', files) },
   // 整库类型检查（10-09 #1137 合 main 后 3 处 TS2345，推送前不跑 typecheck）：增量模式复用 node_modules/.cache/nomi-typecheck 的缓存，首次约 100 秒、之后约 30 秒；最慢，排在任务队列最前。
   // 动过代码就五份全跑（判据见 lib/typecheckProjects.mjs 的 TYPECHECK_INPUT）
-  { name: 'typecheck', argv: ['scripts/typecheck.mjs', '--incremental'], rerun: 'node scripts/typecheck.mjs --incremental', when: (files) => touchesGateInputs('typecheck', files) },
+  { name: 'typecheck', argv: [TYPECHECK_ENTRY, '--incremental'], rerun: 'node scripts/typecheck.mjs --incremental', when: (files) => touchesGateInputs('typecheck', files) },
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
   // 官网数据过期核对：只跑 check:site 里的 site-data 一项（单跑约 2 秒，纯 node + tsx 加载）；完整 check:site 其余几项要构建产物，留在 CI
   { name: 'check:site-data', argv: ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'], rerun: 'node --import tsx scripts/site/export-site-data.mts --check（过期就跑 pnpm run build:site 重新导出）', when: (files) => touchesGateInputs('check:site-data', files) },
@@ -250,8 +252,7 @@ export function changedFiles() {
 
 /** 单道门岗的硬超时（冷缓存首次 typecheck 约 100 秒是最长的一项）；超时终止子进程、打印门名和耗时，这道门记「没跑完」。 */
 export const GATE_TIMEOUT_MS = 240_000
-/** 整个钩子的硬超时：超过就终止所有仍在跑的子进程，没跑完的门一样记「没跑完」，不会无限挂住。 */
-export const HOOK_TIMEOUT_MS = 600_000
+export { HOOK_TIMEOUT_MS }
 
 /** 仍在跑的子进程：{ child → { name, started } }，给整体超时点名并终止用。 */
 const running = new Map()
@@ -261,14 +262,8 @@ let guard
 export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = argv.join(' ') } = {}) {
   return new Promise((resolve) => {
     const started = Date.now()
-    // env 里值为 undefined 的键 = 从子进程环境里删掉（如 NODE_TEST_CONTEXT：外层 node --test 设了它，子进程里的 node --test 就不真跑，假绿）
-    const childEnv = { ...process.env, ...env }
-    for (const [key, value] of Object.entries(childEnv)) if (value === undefined) delete childEnv[key]
-    // git 跑钩子时会导出 GIT_DIR / GIT_INDEX_FILE 等（worktree 里指向真仓库）。子进程里的测试在临时目录 git init / git config，
-    // 继承了它们就落到真仓库上：2026-10-10 推送时 check-vocabularies.node-test.mjs 的 `git init` 把真仓库重初始化成 core.bare=true、
-    // `git config user.name Test` 写进真仓库配置，所有 worktree 一起失效。门岗与测试都按 cwd 找仓库，一律不继承 GIT_*。
-    for (const key of Object.keys(childEnv)) if (/^GIT_/.test(key)) delete childEnv[key]
-    const child = spawn(process.execPath, argv, { cwd: repoRoot, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], ...processTreeSpawnOptions() })
+    const queued = argv[0] === TYPECHECK_ENTRY
+    const child = spawn(process.execPath, argv, gateSpawnOptions(repoRoot, env, queued))
     running.set(child, { name, started })
     guard ??= startTreeGuard()
     guard.track(child)
@@ -277,19 +272,19 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
     const finish = (result) => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
+      stopTimer()
       running.delete(child)
       guard.release(child)
       resolve(result)
     }
     let timedOut = false
-    const timer = setTimeout(() => {
+    const stopTimer = gateTimer(child, queued, timeoutMs, (elapsed, limit) => {
       timedOut = true
       running.delete(child) // 它已经归这一处收尾，整体超时不要再对它发第二次杀
-      const notice = `[pre-push] 超时：${name} 跑了 ${((Date.now() - started) / 1000).toFixed(1)} 秒仍未结束（上限 ${timeoutMs / 1000} 秒），已终止`
+      const notice = `[pre-push] 超时：${name} 跑了 ${(elapsed / 1000).toFixed(1)} 秒仍未结束（上限 ${limit / 1000} 秒），已终止`
       // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（formatSummary 照实报「没跑完」）
       terminateAndReclaim([child]).then((outcome) => finish({ status: TIMED_OUT, output: `${output}\n${notice}${reclaimNote(outcome)}`, ms: Date.now() - started }))
-    }, timeoutMs)
+    })
     child.stdout.on('data', (chunk) => { output += chunk })
     child.stderr.on('data', (chunk) => { output += chunk })
     child.on('error', (error) => { if (!timedOut) finish({ status: 1, output: `${output}${error.message}`, ms: Date.now() - started }) })
@@ -541,10 +536,10 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   if (selected.has(LINT_GATE.name)) {
     entries.push({ name: LINT_GATE.name, run: async () => ({ name: LINT_GATE.name, ...(await runNode([path.join(repoRoot, LINT_GATE.script)], {}, { name: LINT_GATE.name })) }) })
   }
-  // 标题、正文、创建时间同一次从 gh 取，尚无 PR 时读本地草稿。推送档只提醒独立验收的报告链接。
+  // 优先复用分流时查到的正式请求，显式给的正文、文件或编号仍优先。推送档只提醒独立验收的报告链接。
   const bodyGates = BODY_GATES.filter((name) => selected.has(name))
   if (bodyGates.length) {
-    const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'] })
+    const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
     if (!pr.available && (pr.required || !hooked)) {
       // 指定了来源却读不了 / gh 超时，或手动重跑却拿不到正文：明确报错退出，不能当「查过了」
       console.error(`[pre-push] BLOCKED：取不到 PR 正文：${pr.reason}。手动跑请给 NOMI_PR_BODY 或 NOMI_PR_BODY_FILE，或先写好 .tmp-pr-body.md`)
@@ -556,9 +551,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     if (pr.available) {
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
       args.push('--pr')
-      env.NOMI_PR_BODY = pr.body
-      if (pr.title) env.NOMI_PR_TITLE = pr.title
-      if (typeof pr.createdAt === 'string' && pr.createdAt.trim()) env.PR_JUDGEMENT_CREATED_AT = pr.createdAt
+      Object.assign(env, pushBodyEnv(pr, decision.pullRequest))
     } else console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 的「PR Body」仍会查完整正文`)
     for (const name of bodyGates) entries.push({ name, run: async () => ({ name, ...(await runNode(args, env, { name })) }) })
   }
