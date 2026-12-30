@@ -1,7 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconLayoutSidebarLeftCollapse, IconMovie, IconPhoto, IconSubtitles } from '@tabler/icons-react'
-import { PanelRail } from './PanelRail'
+import { IconLayoutSidebarLeftCollapse, IconMovie, IconSubtitles } from '@tabler/icons-react'
 import { MediaLibraryTile } from '../adoption/AddToTimelineButton'
 import { AssetPreviewDialog } from '../assets/AssetPreviewDialog'
 import { canvasNodeToAssetRefs, mediaGridColumnsClass, mediaGridIsPortrait } from '../assets/assetTypes'
@@ -192,22 +191,14 @@ function CaptionList(): JSX.Element {
 }
 
 export type PreviewSourcePanelProps = {
-  /** 画收起条还是展开内容——由剪辑页按本栏此刻的真实宽度定（PreviewWorkspace），不读存档开关：
-   *  存档说开、窗口却放不下时，这里必须画收起条，不能把展开内容挤进 32px。 */
-  collapsed: boolean
-  onExpand: () => void
   onCollapse: () => void
+  collapseButtonRef?: React.Ref<HTMLButtonElement>
 }
 
-export default function PreviewSourcePanel({ collapsed, onExpand, onCollapse }: PreviewSourcePanelProps): JSX.Element {
+export default function PreviewSourcePanel({ onCollapse, collapseButtonRef }: PreviewSourcePanelProps): JSX.Element {
   const { t } = useTranslation()
   const tab = useWorkbenchStore((state) => state.previewSourceTab)
   const setTab = useWorkbenchStore((state) => state.setPreviewSourceTab)
-
-  if (collapsed) {
-    // 图标下带微字：一列孤图标认不出这是片库（2026-07-12 方案 A）。
-    return <PanelRail icon={<IconPhoto size={16} stroke={1.7} />} label={t('previewSource.railLabel')} title={t('previewSource.expand')} onClick={onExpand} />
-  }
 
   return (
     <aside className="workbench-preview-source flex h-full w-full min-w-0 flex-col overflow-hidden bg-nomi-paper" aria-label={t('previewSource.aria')}>
@@ -229,7 +220,7 @@ export default function PreviewSourcePanel({ collapsed, onExpand, onCollapse }: 
             </button>
           ))}
         </div>
-        <WorkbenchIconButton size="sm" icon={<IconLayoutSidebarLeftCollapse />} label={t('previewSource.collapse')} onClick={onCollapse} data-preview-source-collapse="true" />
+        <WorkbenchIconButton ref={collapseButtonRef} size="sm" icon={<IconLayoutSidebarLeftCollapse />} label={t('previewSource.collapse')} onClick={onCollapse} data-preview-source-collapse="true" />
       </div>
       {/* 停下来总在整排上，不会切半张图。 */}
       <div className="min-h-0 flex-1 snap-y snap-proximity overflow-y-auto" role="tabpanel">

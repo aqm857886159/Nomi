@@ -149,7 +149,7 @@ export async function deconstructToShotTable(
     })
     // 主进程回 null = 这次拆解被停下了（用户取消 / 项目换了 / 窗口没了）：不写结果、不落失败；
     // 表的终态由取消那一下（已取消）或下面 finally 的收敛（已中断）给。
-    if (!result) return id
+    if (!result || result.retryShot) return id
     // A completion from a departed project must never write into its successor.
     if (!canWrite()) return id
     // 用户在这次跑的中途按了「取消」：结果作废，取消态是终态，不许被迟到的 ready 拽回去。
@@ -234,7 +234,8 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
   const requestId = crypto.randomUUID()
   const stopMain = (): void => { stopMainDeconstruction(requestId) }
   project.signal.addEventListener('abort', stopMain, { once: true })
-  const result = await deconstruct({ requestId, projectBinding: project.binding, videoUrl: source.result.url, projectId, shotIndexes: [row.order], nodeId: tableNodeId, ...vision,
+  const result = await deconstruct({ requestId, projectBinding: project.binding, videoUrl: source.result.url, projectId, shotIndexes: [row.order],
+    retryShotRange: { startSeconds: row.startSeconds, endSeconds: row.endSeconds }, nodeId: tableNodeId, ...vision,
     customColumns: table.columns.filter(column => column.kind === 'custom').map(column => ({ name: column.columnId, hint: column.hint || column.labelKey })),
   }).finally(() => project.signal.removeEventListener('abort', stopMain))
   // 主进程回 null = 这次重试被停下了（项目换了 / 窗口没了）：不写表、不报错。
@@ -247,6 +248,7 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
     const rows = latest.rows.map(item => item.rowId !== rowId ? item : {
       ...fresh, rowId: item.rowId, order: item.order, startSeconds: item.startSeconds, endSeconds: item.endSeconds,
       durationSeconds: item.durationSeconds, keyframeRef: item.keyframeRef ?? fresh.keyframeRef,
+      cells: { ...fresh.cells, dialogue: item.cells.dialogue ?? '' }, carriedOver: item.carriedOver,
     })
     return { ...latest, rows, source: { ...latest.source, failedShotIndexes: rows.filter(item => item.visionFailed).map(item => item.order) },
       revision: latest.revision + 1, updatedAt: new Date().toISOString() }

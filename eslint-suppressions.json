@@ -1462,11 +1462,6 @@
       "count": 1
     }
   },
-  "tests/ux/canvas-handles-alt-drag.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/canvas-image-aspect.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1

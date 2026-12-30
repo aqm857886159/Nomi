@@ -1,7 +1,6 @@
 export const zhPreviewSource = {
   aria: '片库',
   collapse: '收起片库',
-  railLabel: '片库',
   expand: '展开片库',
   tabs: {
     shots: '镜头',
@@ -25,7 +24,6 @@ type TranslationShape<T> = {
 export const enPreviewSource = {
   aria: 'Clip library',
   collapse: 'Collapse clip library',
-  railLabel: 'Clips',
   expand: 'Expand clip library',
   tabs: {
     shots: 'Shots',

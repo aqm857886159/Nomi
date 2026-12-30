@@ -13,7 +13,7 @@
 //   · board:WindowNarrow/preview.grid-rows —— 两条路都量：① 直接以 1100×720 打开预览页（协调 11-08 定的验收条件）；
 //     ② 预览页开着、窗口从 900 高缩到 720（调研当时的路径）。整页跟窗口一样高，Nomi 栏里付费卡的「生成」「取消」
 //     和底部输入框都在窗内，整页不出竖向滚动。
-//   · board:WindowNarrow/preview.side-strips —— 片库收成的条照常画、宽 32、有名字；播放键和时间轴在窗内。
+//   · board:WindowNarrow/preview.side-strips —— 片库收起来一点地方都不占，打开钮在播放栏最左边、有名字；播放键和时间轴在窗内。
 //   · board:WindowNarrow/preview.min-player-comment —— 1100 宽时右边那张卡先收着，点纸人头叫出来，片子还有 684。
 // 中文 · 浅色一轮，英文 · 暗色一轮（截图两轨）。隔离资料 + 本机夹具供应商，一笔都不花（最后在卡上点「取消」）。
 //
@@ -216,7 +216,8 @@ function previewGeometry(win) {
       const rect = element.getBoundingClientRect()
       return { left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top), bottom: Math.round(rect.bottom), width: Math.round(rect.width), height: Math.round(rect.height) }
     }
-    const rails = [...document.querySelectorAll('.workbench-preview .workbench-panel-rail')].map((element) => ({ box: box(element), label: element.textContent.trim(), name: element.getAttribute('aria-label') }))
+    const reopen = document.querySelector('.workbench-preview [data-preview-source-expand]')
+    const source = { box: box(document.querySelector('#editing-surface-source')), reopen: reopen ? { box: box(reopen), name: reopen.getAttribute('aria-label') } : null }
     return {
       innerWidth, innerHeight,
       preview: box(document.querySelector('.workbench-preview')),
@@ -229,7 +230,7 @@ function previewGeometry(win) {
       play: box(document.querySelector('[data-preview-play]')),
       player: box(document.querySelector('.workbench-preview .workbench-preview-player')),
       timeline: box(document.querySelector('.workbench-preview .workbench-timeline__ruler-content') ?? document.querySelector('.workbench-preview .workbench-timeline__tracks')),
-      rails,
+      source,
       documentScrollHeight: document.scrollingElement.scrollHeight,
     }
   }, { agent: PREVIEW_PANEL, composer: COMPOSER, spend: SPEND, confirm: INTERVENTION_CONFIRM, reject: INTERVENTION_REJECT })
@@ -268,11 +269,9 @@ async function previewStation(walk, win, round) {
   if (AFTER) {
     assertPreviewFits(g, `${round}，直接以 720 高打开`)
     expect(g.player.width, `${A.floor}（${round}）：1100 停靠时播放器不低于底线 400`).toBeGreaterThanOrEqual(400)
-    expect(g.rails.length, `${A.strips}（${round}）：1100 停靠时至少一栏收成条`).toBeGreaterThan(0)
-    for (const rail of g.rails) {
-      expect(rail.box.width, `${A.strips}（${round}）：收起条宽 32（${rail.label}）`).toBe(32)
-      expect(rail.label.length, `${A.strips}（${round}）：收起条有名字`).toBeGreaterThan(0)
-    }
+    expect(g.source.box?.width, `${A.strips}（${round}）：1100 停靠时片库整个收走，不留条`).toBe(0)
+    expect(g.source.reopen?.name, `${A.strips}（${round}）：打开钮在、有名字`).toBeTruthy()
+    expect(g.source.reopen.box.left, `${A.strips}（${round}）：打开钮在片子那张卡里`).toBeGreaterThanOrEqual(g.player.left)
   }
   // ② 调研当时的路径：预览页开着、窗口从 900 高缩到 720（拖窗口下沿 / 半屏平铺 / 拔外接屏都会这样）。
   await walk.resizeWindow(1100, 900)
