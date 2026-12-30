@@ -169,7 +169,7 @@ test('all nine standalone films and homepage promo are served via R2 /clips/ man
       assert.ok(html.includes(`id="${frameId}" data-film-frame data-film-src="${assets.full}"`), `${fullRoute} mounts ${key} full film (${assets.full}) on #${frameId}`)
       assert.ok(html.includes(`<video class="film-loop" data-film-loop src="${assets.loop}" muted loop playsinline preload="none"`), `${fullRoute} mounts ${key} muted lazy loop (${assets.loop})`)
       assert.ok(html.includes(`src="${assets.poster}"`), `${fullRoute} mounts ${key} WebP poster (${assets.poster})`)
-      assert.ok(html.includes(`data-watch-film data-film-target="${frameId}" href="${assets.full}"`), `${fullRoute} offers an external watch-full-film link targeting #${frameId}`)
+      assert.ok(html.includes(`data-watch-film href="${assets.full}" data-film-target="${frameId}"`), `${fullRoute} offers an external watch-full-film link targeting #${frameId}`)
       assert.ok(!html.includes('film-play'), `${fullRoute} has no overlay button inside the video frame`)
       assert.ok(!html.includes('feature-kicker'), `${fullRoute} strips numbered small kicker labels above headlines`)
       assert.ok(!html.includes('rgb(125 180 255 / 0.14)'), `${fullRoute} strips decorative blue outer glow around film frames`)

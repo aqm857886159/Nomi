@@ -9,7 +9,7 @@ import {
   PRICE_CHECKED,
 } from '../prices.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
-import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
+import { escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
 import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderCardGrid, renderDownloadBand, renderJump, renderLibraryHero } from './common.mjs'

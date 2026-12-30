@@ -293,7 +293,7 @@ export function renderFilmFrame({
 /** 画面外「看整片」小入口（不开脚本时是指向 MP4 的普通链接，开了脚本点它就地播有声整片）。 */
 export function renderWatchFilmLink({ filmSrc, targetId, label, className = 'button' }) {
   const target = targetId ? ` data-film-target="${escapeAttr(targetId)}"` : ''
-  return `<a class="${escapeAttr(className)}" data-watch-film${target} href="${escapeAttr(filmSrc)}">${PLAY_TRIANGLE_SVG}${escapeText(label)}</a>`
+  return `<a class="${escapeAttr(className)}" data-watch-film href="${escapeAttr(filmSrc)}"${target}>${PLAY_TRIANGLE_SVG}${escapeText(label)}</a>`
 }
 
 /** 全宽单片展示块（画面占满整宽、不压字和按钮、无蓝色外光与顶栏编号标签；下方只留一句大字、一句小字和画面外「看整片」入口）。 */
