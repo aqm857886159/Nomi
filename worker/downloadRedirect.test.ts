@@ -60,7 +60,12 @@ function fixture() {
     for (const db of databases.values()) db.close();
   }
 
-  return { counters, calls, rows, close };
+  // 数一下放在回话之后：测试里收着，要看账的时候再等它。
+  const pending: Promise<unknown>[] = [];
+  const later = (work: Promise<unknown>) => void pending.push(work);
+  const settled = () => Promise.all(pending);
+
+  return { counters, calls, rows, close, later, settled };
 }
 
 afterEach(() => {
@@ -73,7 +78,8 @@ describe("download redirect", () => {
     async (target, filename) => {
       const f = fixture();
       try {
-        const response = await downloadRedirect("GET", target, f.counters);
+        const response = downloadRedirect("GET", target, f.counters, f.later);
+        await f.settled();
         expect(response.status).toBe(302);
         expect(response.headers.get("Location")).toBe(`${release}/${filename}`);
         expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -92,14 +98,11 @@ describe("download redirect", () => {
     vi.setSystemTime(new Date("2026-06-01T23:59:59Z"));
     const f = fixture();
     try {
-      await Promise.all(
-        Array.from({ length: 20 }, () =>
-          downloadRedirect("GET", "mac-arm64", f.counters),
-        ),
-      );
-      await downloadRedirect("GET", "mac-x64", f.counters);
+      for (let i = 0; i < 20; i++) downloadRedirect("GET", "mac-arm64", f.counters, f.later);
+      downloadRedirect("GET", "mac-x64", f.counters, f.later);
       vi.setSystemTime(new Date("2026-06-02T00:00:00Z"));
-      await downloadRedirect("GET", "mac-arm64", f.counters);
+      downloadRedirect("GET", "mac-arm64", f.counters, f.later);
+      await f.settled();
 
       expect(f.rows("mac-arm64")).toEqual([
         { day: "2026-06-01", hits: 20 },
@@ -123,19 +126,19 @@ describe("download redirect", () => {
     "MAC-ARM64",
   ])("rejects unknown target %s without counting", async (target) => {
     const getByName = vi.fn();
-    const response = await downloadRedirect("GET", target, { getByName });
+    const response = downloadRedirect("GET", target, { getByName });
     expect(response.status).toBe(404);
     expect(response.headers.has("Location")).toBe(false);
     expect(getByName).not.toHaveBeenCalled();
   });
 
-  it.each(["HEAD", "POST", "PUT", "DELETE"])(
+  it.each(["POST", "PUT", "DELETE"])(
     "does not count %s requests",
     async (method) => {
       const getByName = vi.fn();
-      const response = await downloadRedirect(method, "mac-arm64", { getByName });
+      const response = downloadRedirect(method, "mac-arm64", { getByName });
       expect(response.status).toBe(405);
-      expect(response.headers.get("Allow")).toBe("GET");
+      expect(response.headers.get("Allow")).toBe("GET, HEAD");
       expect(getByName).not.toHaveBeenCalled();
     },
   );
@@ -162,7 +165,9 @@ describe("download redirect", () => {
           ASSETS: { fetch: fetchAsset },
           DOWNLOAD_COUNTER: f.counters,
         },
+        { waitUntil: f.later },
       );
+      await f.settled();
 
       expect(response.status).toBe(302);
       expect(f.calls).toEqual([
@@ -194,9 +199,28 @@ describe("download redirect", () => {
     expect(getByName).not.toHaveBeenCalled();
   });
 
-  it("does not issue an uncounted redirect when storage is missing", async () => {
-    const response = await downloadRedirect("GET", "mac-arm64");
-    expect(response.status).toBe(503);
-    expect(response.headers.has("Location")).toBe(false);
+  // 计数坏了，人也要下得了：没配、报错、回了 500、一直不回，四种都当场跳走。
+  it.each<[string, Counters | undefined]>([
+    ["没配", undefined],
+    ["报错", { getByName: () => ({ fetch: () => Promise.reject(new Error("down")) }) }],
+    ["拿不到", { getByName: () => { throw new Error("down"); } }],
+    ["回了 500", { getByName: () => ({ fetch: async () => new Response(null, { status: 500 }) }) }],
+    ["一直不回", { getByName: () => ({ fetch: () => new Promise<Response>(() => {}) }) }],
+  ])("计数%s，照样跳去下载", async (_name, counters) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await worker.fetch(new Request("https://nomiaqm.com/download/mac-arm64"), {
+      ASSETS: { fetch: async () => new Response("asset") },
+      DOWNLOAD_COUNTER: counters,
+    });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe(`${release}/Nomi-mac-arm64.dmg`);
+    log.mockRestore();
+  });
+
+  it("探路的 HEAD 给地址，不算一次下载", () => {
+    const getByName = vi.fn();
+    const response = downloadRedirect("HEAD", "windows-x64", { getByName });
+    expect(response.status).toBe(302);
+    expect(getByName).not.toHaveBeenCalled();
   });
 });
