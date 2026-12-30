@@ -1,9 +1,9 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconLayoutSidebarLeftCollapse, IconMovie, IconSubtitles } from '@tabler/icons-react'
-import { AddToTimelineButton } from '../adoption/AddToTimelineButton'
+import { MediaLibraryTile } from '../adoption/AddToTimelineButton'
 import { AssetPreviewDialog } from '../assets/AssetPreviewDialog'
-import { canvasNodeToAssetRefs } from '../assets/assetTypes'
+import { canvasNodeToAssetRefs, mediaGridColumnsClass, mediaGridIsPortrait } from '../assets/assetTypes'
 import { useAssetPreview } from '../assets/useAssetPreview'
 import { cn } from '../../utils/cn'
 import { DesignEmptyState, WorkbenchIconButton } from '../../design'
@@ -12,13 +12,11 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { startGenerationNodeDrag } from '../timeline/timelineDragPayload'
 import { addGenerationNodeToTimelineEnd } from '../timeline/addNodeToTimelineEnd'
 import { clipSource } from '../timeline/clipSource'
-import { resolveClipFraming } from '../timeline/clipFraming'
 import { selectShownAspect, shownTimeline } from '../timeline/timelineCommit'
 import { pictureShownAt } from '../timeline/timelineMath'
 import { timelineSeconds, timelineTimecodePrecise } from '../timeline/timelineTimecode'
-import type { PreviewAspectRatio } from '../workbenchTypes'
-import { selectCanvasShotSourcesFromStore, type CanvasShotSource } from './canvasShotSources'
-import { closestPreviewAspectRatio, previewRatioOf } from './previewAspectRatios'
+import { selectCanvasShotSources, selectCanvasShotSourcesFromStore, type CanvasShotSource } from './canvasShotSources'
+import { previewRatioOf } from './previewAspectRatios'
 import { ShotCover } from './ShotCover'
 import { AutoCaptionsButton } from './AutoCaptions'
 import { AspectThumb } from './PreviewControlBar'
@@ -28,87 +26,84 @@ import { fullClipName } from '../timeline/timelineClipFace'
 
 /**
  * 剪辑页左边的片库。两页：
- *  - 「镜头」= 画布上已出片的镜头，每张都按它自己的样子看全；点一下预览，点「加入」接到片尾，也能直接拖进时间轴。
+ *  - 「镜头」= 画布上已出片的镜头，每格同宽同高按多数真实长宽定 16:9 / 9:16，画面整张居中不裁不拉；
+ *    时长常驻右下角，悬停或键盘走到时右上角出浅色圆「+」接到片尾，也能直接拖进时间轴。
  *  - 「字幕」= 片子里的每一句字，点一句就跳过去并选中它。
  * 选别的素材（配乐、导入的）在最左边那一列的「素材」，这里不放第二份。
  */
-const CHIP = 'absolute h-[18px] rounded-field px-[5px] text-micro leading-[18px] tabular-nums bg-nomi-overlay-chip-strong text-nomi-media-ink'
-
-const ShotCard = React.memo(function ShotCard({ source, seconds, cell, on, onPreview }: {
+const ShotCard = React.memo(function ShotCard({ source, seconds, portrait, on, revealAdd = false, onPreview }: {
   source: CanvasShotSource
   seconds: string
-  cell: PreviewAspectRatio
+  portrait: boolean
   on: boolean
+  revealAdd?: boolean
   onPreview: ReturnType<typeof useAssetPreview>['open']
 }): JSX.Element {
   const { t } = useTranslation()
   const name = nodeDisplayName(source.label, useDisplayShotLabel(source.nodeId), t)
   const label = fullClipName(name) || source.label
-  const ratio = previewRatioOf(cell)
-  // 竖格最窄 68px，加入单独占一行，别把四字镜头名截成一个字。
-  const narrow = ratio.width < ratio.height
   const hint = t('previewSource.shots.itemHint', { name: label })
   const nodeNow = () => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
   return (
-    <div className={cn('relative min-w-0 snap-start scroll-mt-1', narrow && 'flex flex-col gap-1')}>
-      <button
-        type="button"
-        draggable
-        // 走查靠 nodeId 定位这张卡：按翻译串找会随文案漂。
-        data-testid="preview-source-shot"
-        data-node-id={source.nodeId}
-        data-on={on || undefined}
-        className="group block w-full min-w-0 cursor-grab border-0 bg-transparent p-0 text-left active:cursor-grabbing"
-        title={hint}
-        aria-label={hint}
-        onDragStart={(event) => { const node = nodeNow(); if (node) startGenerationNodeDrag(event.dataTransfer, node) }}
-        aria-haspopup="dialog"
-        onClick={(event) => {
-          const node = nodeNow()
-          const asset = node && canvasNodeToAssetRefs(node).find((item) => item.renderUrl === source.url)
-          if (asset) onPreview({ ...asset, name: label }, event.currentTarget)
-        }}
-      >
-        <span
-          className={cn('relative block overflow-hidden rounded-nomi-sm bg-nomi-ink-05 group-hover:brightness-95 group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-nomi-ink', on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}
-          style={{ aspectRatio: ratio.css }}
+    <MediaLibraryTile
+      portrait={portrait}
+      className="snap-start scroll-mt-1"
+      active={on}
+      revealAdd={revealAdd}
+      media={<ShotCover type={source.mediaType} url={source.url} thumbnailUrl={source.thumbnailUrl} fit="contain" />}
+      shotNumber={name.number}
+      versionsLabel={source.versions > 1 ? t('previewSource.shots.versions', { count: source.versions }) : undefined}
+      duration={seconds ? t('timelinePreview.seconds', { value: seconds }) : undefined}
+      caption={name.title || name.shot}
+      captionStrong={on}
+      addToTimeline={{
+        name: label,
+        onAdd: () => { const node = nodeNow(); if (node) void addGenerationNodeToTimelineEnd(node) },
+      }}
+      surface={(content) => (
+        <button
+          type="button"
+          draggable
+          // 走查靠 nodeId 定位这张卡：按翻译串找会随文案漂。
+          data-testid="preview-source-shot"
+          data-node-id={source.nodeId}
+          data-on={on || undefined}
+          className="group block w-full min-w-0 cursor-grab border-0 bg-transparent p-0 text-left active:cursor-grabbing"
+          title={hint}
+          aria-label={hint}
+          onDragStart={(event) => { const node = nodeNow(); if (node) startGenerationNodeDrag(event.dataTransfer, node) }}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            const node = nodeNow()
+            const asset = node && canvasNodeToAssetRefs(node).find((item) => item.renderUrl === source.url)
+            if (asset) onPreview({ ...asset, name: label }, event.currentTarget)
+          }}
         >
-          <ShotCover type={source.mediaType} url={source.url} thumbnailUrl={source.thumbnailUrl} fit={resolveClipFraming({ type: source.mediaType, sourceAspectRatio: source.ratio ?? undefined }, cell).fit} />
-          {name.number ? <b className={cn(CHIP, 'left-[5px] top-[5px] font-semibold')}>{name.number}</b> : null}
-          {source.versions > 1 ? <span className={cn(CHIP, 'right-[5px] top-[5px]')}>{t('previewSource.shots.versions', { count: source.versions })}</span> : null}
-          {seconds ? <span className={cn(CHIP, 'bottom-[5px] right-[5px]')}>{t('timelinePreview.seconds', { value: seconds })}</span> : null}
-        </span>
-        <span className={cn('mt-1 text-caption text-nomi-ink-80', narrow ? 'line-clamp-2 break-words leading-[18px]' : 'block truncate pr-10 leading-6', on && 'font-semibold text-nomi-ink')}>{name.title || name.shot}</span>
-      </button>
-      <AddToTimelineButton
-        className={narrow ? 'mt-auto w-full' : 'absolute bottom-0 right-0 w-9 px-0'}
-        name={label}
-        onAdd={() => { const node = nodeNow(); if (node) void addGenerationNodeToTimelineEnd(node) }}
-      />
-    </div>
+          {content}
+        </button>
+      )}
+    />
   )
 })
 
 const NOT_USED: ReadonlyMap<string, number> = new Map()
 
-/** 这一组排成什么格子：都横着或都竖着，照里面最接近方的那种；横竖混着就用方格，横的竖的都看得全、一样大。 */
-function cellOf(sources: readonly CanvasShotSource[], film: PreviewAspectRatio): PreviewAspectRatio {
-  const shapes = sources.map(({ ratio }) => ratio ? closestPreviewAspectRatio(ratio) : film)
-  const lean = (shape: PreviewAspectRatio) => { const { width, height } = previewRatioOf(shape); return Math.log(width / height) }
-  const squarest = shapes.reduce((best, shape) => Math.abs(lean(shape)) < Math.abs(lean(best)) ? shape : best)
-  return shapes.every((shape) => Math.sign(lean(shape)) === Math.sign(lean(squarest))) ? squarest : '1:1'
-}
-
 /** 左栏「目录」抽屉在剪辑页也用这一格（协调裁决第 32 项）。 */
-export function ShotGrid(): JSX.Element {
+export function ShotGrid({
+  revealAddNodeId,
+  nodes,
+}: {
+  revealAddNodeId?: string
+  nodes?: readonly import('../generationCanvas/model/generationCanvasTypes').GenerationCanvasNode[]
+} = {}): JSX.Element {
   const { t } = useTranslation()
   // 镜头栏按 result/shotIndex 派生已出片镜头；无号镜头（参考卡/首帧图/非分镜产物）按真实
   // position.y/x 排序 → 必须读真节点，不能喂位置无关投影（S3 F1：投影冻结旧位置 → 拖动后
   // 顺序不更新）。selectCanvasShotSourcesFromStore 读真 state.nodes 但按输出稳定 memo：位置无
   // 关的拖动帧产出同一列表引用 → 面板不重渲（保住 S3 画布外零重渲）；真发生重排才发新引用。
-  const sources = useGenerationCanvasStore(selectCanvasShotSourcesFromStore)
+  const storeSources = useGenerationCanvasStore(selectCanvasShotSourcesFromStore)
+  const sources = React.useMemo(() => (nodes ? selectCanvasShotSources(nodes) : storeSources), [nodes, storeSources])
   const preview = useAssetPreview()
-  const aspect = useWorkbenchStore(selectShownAspect)
   const tracks = useWorkbenchStore((state) => shownTimeline(state).tracks)
   const fps = useWorkbenchStore((state) => shownTimeline(state).fps) || 30
   const selected = useWorkbenchStore((state) => state.selectedTimelineClipIds)
@@ -135,23 +130,22 @@ export function ShotGrid(): JSX.Element {
     )
   }
 
-  // 领了号的一组，人物、场景、首帧这些没号的一组：各按自己那组的形状排。
+  // 一个库里每格同宽同高：看整个片库大多数镜头的真实文件像素长宽（不看片子画幅）。
+  const portrait = mediaGridIsPortrait(sources.map((source) => source.ratio))
+  const cell = portrait ? '9:16' : '16:9'
   const groups = [sources.filter((source) => source.shotIndex !== null), sources.filter((source) => source.shotIndex === null)].filter((group) => group.length > 0)
   return <>
-    {groups.map((group) => {
-      const cell = cellOf(group, aspect)
-      const { width, height } = previewRatioOf(cell)
-      // 332 宽：竖的一排四张，横的、方的三张；窄到 240 各少一张。
-      return <div key={group[0].shotIndex === null ? 'others' : 'shots'} data-shot-cell={cell} className={cn('grid gap-x-2 gap-y-[9px] px-2.5 pb-2.5 pt-1', width >= height ? 'grid-cols-[repeat(auto-fill,minmax(96px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(68px,1fr))]')}>
+    {groups.map((group) => (
+      <div key={group[0].shotIndex === null ? 'others' : 'shots'} data-shot-cell={cell} className={cn('grid gap-x-2 gap-y-[9px] px-2.5 pb-2.5 pt-1', mediaGridColumnsClass(portrait))}>
         {group.map((source) => {
           const frames = used.get(source.nodeId)
           return <ShotCard
-            key={source.nodeId} source={source} cell={cell} on={on === source.nodeId} onPreview={preview.open}
+            key={source.nodeId} source={source} portrait={portrait} on={on === source.nodeId} revealAdd={revealAddNodeId === source.nodeId} onPreview={preview.open}
             seconds={frames ? timelineSeconds(frames, fps) : source.seconds ? timelineSeconds(source.seconds, 1) : ''}
           />
         })}
       </div>
-    })}
+    ))}
     {preview.asset && <AssetPreviewDialog asset={preview.asset} onClose={preview.close} />}
   </>
 }

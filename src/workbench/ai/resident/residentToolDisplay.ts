@@ -73,7 +73,7 @@ function canonicalCapabilityId(name: string, args?: unknown): string {
  * （3D-BOX 计划补丁、画布排版），面板上不能叫「调整时间线」。返回撤回的是哪一面（没点名、结果又还没回来时
  * 说不准，就是 unknown）；不是撤销返回 null。
  */
-function undoSurfaceOf(name: string, args?: unknown): ChangeKind | 'unknown' | null {
+export function undoSurfaceOf(name: string, args?: unknown): ChangeKind | 'unknown' | null {
   if (!toolIdentity(name, args).split(' ').includes(TIMELINE_WRITE_ALIASES.undo)) return null
   const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
   if (record.undone === 'canvas' || record.undone === 'timeline' || record.undone === 'version' || record.undone === 'storyboard') return record.undone
