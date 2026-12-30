@@ -27,7 +27,6 @@ sleep() { return 1; }
 node() {
   case "$1" in
     */build-marketing-site.mjs) [ "$CASE" != clean ] ;;
-    */page-dates.mjs) log dates ;;
     */check-site-live-demos.mjs) log "$2" ;;
     */settled.mjs) read -r page && [ "$CASE" != pending ] ;;
     */click-site.mjs)
@@ -91,7 +90,7 @@ function run(scenario, ...args) {
   } finally { cleanupTestTemp(root) }
 }
 
-const trial = ['dates', 'check:site', 'build:site-demo', '--built', 'upload', 'preview ' + preview]
+const trial = ['check:site', 'build:site-demo', '--built', 'upload', 'preview ' + preview]
 const published = [...trial, 'deploy ' + after + '@100%', 'live']
 test('干净工作区先生成再核，试发只走预览，同版正式核对后才通知', () => {
   const dry = run('clean', '--', '只试')
@@ -103,8 +102,8 @@ test('干净工作区先生成再核，试发只走预览，同版正式核对�
 })
 test('错参数、流量不明、预览版本错配或点不通均不能切换', () => {
   for (const [scenario, args, expected] of [
-    ['ok', ['--dry-run'], []], ['partial', [], trial.slice(0, 4)], ['counter', [], trial.slice(0, 4)],
-    ['wrong', [], trial.slice(0, 5)], ['broken-preview', [], trial],
+    ['ok', ['--dry-run'], []], ['partial', [], trial.slice(0, 3)], ['counter', [], trial.slice(0, 3)],
+    ['wrong', [], trial.slice(0, 4)], ['broken-preview', [], trial],
   ]) {
     const result = run(scenario, ...args)
     assert.notEqual(result.status, 0)

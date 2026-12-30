@@ -234,12 +234,9 @@ jobs:
       - name: Autosync publication regression
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node --test docs/fixes/docs-autosync.node-test.mjs
-      - name: Simulated shallow deploy rebuild
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/site/check-shallow-site-build.mjs --if-needed
       - name: Retired page 301 baseline check
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/site/check-retired-page-redirects.mjs --if-needed
+        run: node scripts/site/check-retired-page-redirects.mjs
       # 样张每天比一次没比成时，当天让主干红出来，不许只留在 Issue 里；合并请求不跑这一步。
       - name: Daily lab comparison succeeded today
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}

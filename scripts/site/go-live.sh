@@ -11,8 +11,8 @@ cd "$(dirname "$0")/../.." || exit 1
 L=$(mktemp -d) || exit 1
 clean() { state=$(git status --porcelain) && [ -z "$state" ] || fail "无法确认工作区干净，先检查本地改动"; }
 clean
-# check:site 先生成文档、页面和站点地图再核对，并且不改写入库素材。补齐日期历史与独立演示。
-{ node scripts/marketing/page-dates.mjs && pnpm run check:site &&
+# check:site 先生成文档、页面和站点地图再核对，并且不改写入库素材。独立演示在这里补打包。
+{ pnpm run check:site &&
   pnpm run build:site-demo && node scripts/check-site-live-demos.mjs --built; } > "$L/查" 2>&1 ||
   fail "查站没过，详见 $L/查"
 clean

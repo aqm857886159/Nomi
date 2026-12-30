@@ -125,7 +125,7 @@ const RECOGNIZED_ROOT_PATTERNS = [
 // （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
 const STATIC_ONLY_ROOT_PATTERNS = [
   /^(?:eslint-suppressions\.json|dependency-exceptions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|release-please-config\.json|\.release-please-manifest\.json|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
-  // 官网的，进不了桌面应用；官网重建由 shouldRunSiteDeployRebuild 开。
+  // 官网的，进不了桌面应用；官网由 Contracts 里的 check:site 查。
   /^(?:marketing-docs\/|(?:wrangler\.json|site-demo\.html|vite\.siteDemo\.config\.ts)$)/,
   ...CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS,
   // 只决定样式：弹层位置、短末行两样按下面的 APP_STYLE_PATTERNS 照开。
@@ -282,38 +282,6 @@ const EVAL_REHEARSAL_PATTERNS = [
   /^evals\/t-text\//,
   /^scripts\/(?:pr-body-criteria|pr-judgement-lib|run-node-test-suites)\.mjs$/,
 ]
-
-// 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
-export const SITE_REBUILD_PATTERNS = Object.freeze([
-  /^(?:site-demo\.html|vite\.siteDemo\.config\.ts|scripts\/build-tailwind\.mjs)$/,
-  /^src\/siteDemo\//,
-  /^marketing(?:-docs)?\//,
-  /^scripts\/(?:site|marketing|covers|seo)\//,
-  /^scripts\/(?:build-marketing-(?:docs|site|sitemap)|check-site[^/]*)(?:\.|$)/,
-  /^skills\//,
-  /^docs\/release-notes\//,
-  /^electron\/(?:catalog|promptLibrary)\//,
-  /^electron\/agentLane\/laneSkillCatalog\.mts$/,
-  /^electron\/shared\/modelArchetypes\//,
-  /^src\/config\/model(?:Identity|OptionMappers)\.ts$/,
-  /^public\//,
-  /^worker\//,
-  /^(?:wrangler\.json|package\.json|pnpm-lock\.yaml)$/,
-  /^\.github\/workflows\/(?:site-data-sync|quality-gate)\.yml$/,
-  /^scripts\/validation-policy(?:\.|$)/,
-])
-
-export function shouldRunSiteDeployRebuild(changedFiles, options = {}) {
-  const files = normalizeEntries(changedFiles)
-  const touched = touchedEntries(files)
-  const eventName = options.eventName || 'pull_request'
-  const requestedMode = options.requestedMode || ''
-  if (requestedMode === 'full' || eventName === 'workflow_dispatch' || files.length === 0) return true
-  if (touched.some(({ path }) => matchesAny(path, SITE_REBUILD_PATTERNS))) return true
-  const policy = classifyValidationPolicy(files, options)
-  if (policy.failClosed && !touched.every(({ path }) => matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS))) return true
-  return false
-}
 
 const DESKTOP_PATTERNS = [/^src\/desktop\/bridge\.(?:ts|tsx|js|jsx)$/]
 
