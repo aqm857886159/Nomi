@@ -310,15 +310,14 @@ async function measureStoryboardShot(subject: Subject, plan: StoryboardPlan, ref
 
 // ── 入口三：助手工具（起草 → 落库前准入 → 主进程落地报文 → 渲染层落地 → 节点） ──
 
-const runWith = (candidate: PlanCandidate): ProductionRun => {
-  const shot: ProductionGenerationShot = { shotId: "shot-1", candidate, updatedAt: NOW };
+const runWith = (candidate: PlanCandidate, shots: ProductionGenerationShot[] = [{ shotId: "shot-1", candidate, updatedAt: NOW }]): ProductionRun => {
   return {
     schemaVersion: 1, runId: "run-picture", projectId: PROJECT_ID, revision: 1, status: "running", stageId: "generate",
     playbook: { name: "generation.single-shot", version: "1.0.0" }, origin: { host: "nomi" },
     policy: { trustedHosts: [], allowedProviders: [], allowedModels: [], maxSpend: null, maxAttemptsPerJob: 1, minimizeUploads: true },
     budget: { currency: "CNY", authorized: 0, reserved: 0, actual: 0, unsettled: 0, unknownInFlight: 0 }, planVersion: 1, snapshotCursor: 0,
     stages: [], gates: [], jobs: [], artifacts: [],
-    generationPlan: { operationId: "run-picture", state: "submitted", candidate, shots: [shot], updatedAt: NOW },
+    generationPlan: { operationId: "run-picture", state: "submitted", candidate, shots, updatedAt: NOW },
     createdAt: NOW, updatedAt: NOW, brief: { goal: "picture entrance parity" },
   } as ProductionRun;
 };
@@ -366,10 +365,11 @@ const lane = createPiGenerationTransportAdapterForTest(BINDING, { leaseFor: () =
 })) });
 let turns = 0;
 type Reply = { ok: boolean; code?: string; message?: string; result?: Record<string, unknown> };
-async function assistantTurn(requestId: string, toolName: "add_shots" | "update_shots", args: Record<string, unknown>): Promise<Reply> {
+async function assistantTurn(requestId: string, toolName: "add_shots" | "update_shots", args: Record<string, unknown>, written = true): Promise<Reply> {
   const verb = writeVerbs().find((entry) => entry.name === toolName)!;
   const admitted = verb.schema.parse(verb.prepareArguments ? verb.prepareArguments(args) : args);
   const { call } = verbToTransportCall({ toolCallId: `call-${turns += 1}`, toolName, args: admitted }, bridge.entries as Parameters<typeof verbToTransportCall>[1])!;
+  if (!written) return lane.tryExecute(call, new AbortController().signal, {}) as Promise<Reply>;
   const plans = designs().map(({ id, title }) => ({ id, title }));
   return lane.tryExecute(call, new AbortController().signal, { sourceDocument: DOCUMENT, storyboardTarget: { projectId: PROJECT_ID, sourceDocumentId: DOCUMENT.documentId,
     sourceDocumentRevision: 1, sourceDocumentContentHash: "hash", targetKind: "storyboard", requestId, plans } } as GenerationInvocationContext) as Promise<Reply>;
@@ -548,6 +548,26 @@ it("助手写进分镜表的一行：没人选过的方式不存下来，放的�
   expect(cells).toBeGreaterThan(0);
   expect(problems).toEqual([]);
 }, 120_000);
+
+it("没有文稿、助手直接在画布上起草：写了首帧图，它就连着视频、报价和请求里都有它", async () => {
+  const problems: string[] = [];
+  const videos = subjects.filter(({ kind, archetype }) => kind === "video" && archetype.modes.some(takesOnePicture));
+  for (const subject of videos) {
+    const drafted = await assistantTurn("canvas", "add_shots", { media: "video", model: `${subject.modelKey}@${subject.vendorKey}`, firstFrameModel: "gpt-image-2@apimart",
+      shots: [{ title: "推门", prompt: "推门", firstFramePrompt: "门前" }] }, false);
+    const operation = drafted.ok ? await operations.read(PROJECT_ID, (drafted.result?.operation as { operationId: string }).operationId) : null;
+    if (!operation?.shots) { problems.push(`${subject.label}：没起草成（${drafted.message ?? drafted.code}）`); continue; }
+    clearCanvas();
+    const shots = operation.shots.map((shot) => ({ ...shot, updatedAt: NOW }) as ProductionGenerationShot);
+    await handleCapabilityApply("production.materialize-shots", buildMaterializeShotsPayload(runWith(shots[0]!.candidate, shots), { projectRoot: null })!);
+    const nodes = canvas().nodes.map((node): GenerationCanvasNode => node.kind === "image"
+      ? { ...node, status: "success", result: { id: "r-still", type: "image", url: assetUrl("frame-1"), createdAt: 1 } } : node);
+    const measured = measureCard(subject, nodes.find((node) => node.kind === "video")!, { nodes, edges: canvas().edges }, ["frame-1"]);
+    if (measured.using.join() !== "frame-1") problems.push(`${subject.label}：卡上按 ${measured.mode}，发 [${measured.using.join("、")}]`);
+    problems.push(...problemsOf(measured).map((problem) => `${subject.label}：${problem}`));
+  }
+  expect(problems).toEqual([]);
+}, 60_000);
 
 // ── 存盘里的方案（真读口 `normalizePayload`，读盘、存盘都过它） ──
 
