@@ -358,7 +358,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
       await act(async () => { root!.render(<MantineProvider env="test"><DocumentListSidebar /></MantineProvider>) })
       const row = container!.querySelector<HTMLElement>('[data-storyboard-row]')!
       expect(row.querySelector('[data-storyboard-title]')?.textContent).toBe(i18n.t('storyboardEditor.planCard.defaultTitle', { lng: locale }))
-      expect(container!.querySelector('[data-add-storyboard]')?.textContent).toBe(i18n.t('creationAi.documentList.newStoryboard', { lng: locale }))
+      expect(container!.querySelector('button[data-add-storyboard]')?.getAttribute('aria-label')).toBe(i18n.t('creationAi.documentList.newStoryboard', { lng: locale }))
       const names = Array.from(row.querySelectorAll('[title], [aria-label]'), el =>
         [el.getAttribute('aria-label'), el.getAttribute('title')].join(' '))
       expect(names.length).toBeGreaterThan(2)
