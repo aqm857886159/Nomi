@@ -623,8 +623,9 @@ const PLAN_SHOT_ANCHOR_IDS = '这不是信封重建：对象里的 anchorIds 是
 const ENVELOPE_REBUILD_ALLOWED = {
   'src/devlab/designLab/generationList/generationListLabKit.tsx {shotId, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
   'electron/shared/storyboard/storyboardSubjectAdapter.ts {shotId, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
+  'src/devlab/designLab/storyboardFrames/storyboardFramesFixtures.ts {shotId, title, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
   'src/workbench/creation/storyboard/agentStoryboardDesign.ts {shotId, title}': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
-  'electron/shared/agentCapabilities/generationPlanSchemas.ts {shotId, title, keyframe}': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
+  'electron/shared/agentCapabilities/generationPlanSchemas.ts {shotId, title}': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
 }
 
 function sourceFiles() {

@@ -101,12 +101,12 @@ describe('① 镜头卡底栏：选 APIMart 那条 → 镜头的 (modelKey, mode
   })
 
   it('default model preserves the video kind and its keyframe draft', () => {
-    const original = imageShot({ shotKind: 'video', keyframe: { enabled: true, prompt: 'keep keyframe' } })
+    const original = imageShot({ shotKind: 'video', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: 'keep keyframe' } }] })
     const { select, onUpdate } = renderBar(original)
     select.onChange('')
     const next = { ...original, ...onUpdate.mock.calls[0]![0] }
     expect(next.shotKind).toBe('video')
-    expect(next.keyframe).toEqual(original.keyframe)
+    expect(next.frames).toEqual(original.frames)
   })
 
 })

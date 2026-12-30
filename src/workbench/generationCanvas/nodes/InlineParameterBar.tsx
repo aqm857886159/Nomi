@@ -14,7 +14,8 @@ import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSu
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
 import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
-import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
+import { useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
+import ModelPicker, { type ModelPickerLeadingOption } from '../../common/ModelPicker'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { revealInScrollParent, useParameterPanelPlacement } from './parameterPanelPlacement'
@@ -93,15 +94,7 @@ type InlineParameterBarProps = {
    * 模型下拉最前面的一项（值为空串，选它 = `onModelChange('')`）：
    * 分镜行传「默认模型」；画布节点传「自动 · 实际模型名」（AutoModel node.picker-auto-option）。
    */
-  leadingModelOption?: {
-    label: string
-    description?: string
-    icon?: NomiSelectOption['icon']
-    dividerAfter?: boolean
-    boardAnchor?: string
-    /** 为真时该选项在模型胶囊上绝不截断；窄底栏放不下时让参数胶囊自动换到下一行（AutoModel boundarySheet）。 */
-    neverTruncate?: boolean
-  }
+  leadingModelOption?: ModelPickerLeadingOption
   /** 节点当前处于「自动 · 实际模型名」状态：触发器选中首项、底层参数仍读 `selectedModelOption`。 */
   forceLeadingModelSelected?: boolean
   /** 已存的不可选模型在菜单里置灰，只有下架表登记过的显示「已下线」。 */
@@ -123,9 +116,6 @@ type InlineParameterBarProps = {
    */
   footer?: ComposerFooterSlots
 }
-
-/** 下架模型那一行的下拉值：不能是空串（空串 = 「自动」那一项），也不会和任何目录行的值撞上。 */
-const SAVED_MODEL_VALUE = '__nomi-saved-model__'
 
 export type ComposerFooterSlots = {
   /** 右边那排小图标（提示词预设 / 翻译 / 优化）；高级设置那颗排在它们后面。 */
@@ -184,22 +174,10 @@ export default function InlineParameterBar({
   })
   const noUsableModels = modelOptions.length === 0
   const emptyCatalog = noUsableModels && !unavailableModel
-  const modelSelectValue = unavailableModel ? SAVED_MODEL_VALUE : forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
-  const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
-  const retiredLabel = t('generationCommon.parameters.retired')
+  const leadingSelected = !unavailableModel && Boolean(leadingModelOption) && (forceLeadingModelSelected || modelSelect.modelValue === '')
+  const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && leadingSelected)
   // 选着的模型被名单停住：名字留着、后面跟「暂时停用」，整句在点开的菜单里，发送键灰着（价钱照印）。换一个就好；已经发出去的不受影响。
   const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
-  const mergedModelOptions = React.useMemo(() => {
-    const base = leadingModelOption ? [{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions] : modelSelect.modelOptions
-    if (!unavailableModel) return base
-    const unavailableLabel = modelDisplayLabel({ label: unavailableModel.label })
-    const savedRow: NomiSelectOption = {
-      value: SAVED_MODEL_VALUE, label: unavailableLabel, icon: unavailableModel.icon, disabled: true, dividerAfter: true,
-      ...(unavailableModel.retired ? { trailing: retiredLabel, trailingTone: 'danger' as const, boardAnchor: 'retired.node-model-row' } : {}),
-      ...(pausedSentence ? { description: pausedSentence, boardAnchor: 'paused.model-row' } : {}),
-    }
-    return [savedRow, ...base]
-  }, [leadingModelOption, modelSelect.modelOptions, unavailableModel, retiredLabel, pausedSentence])
   const panelControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'panel') : renderedControls
   const advancedControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'advanced') : []
   const advancedChanged = advancedControls.some((control) => controlDiffersFromDefault(control, meta))
@@ -539,21 +517,18 @@ export default function InlineParameterBar({
     // 判据：参数条一行里相邻两颗控件不许相压（`tests/ux/design-lab-ask-card-in-panel.walk.mjs` 的重叠断言，原样保留、照跑）。
     <div data-yield-item="" className={cn('flex items-center gap-1.5', !yielding && neverTruncateModel ? 'shrink-0' : 'min-w-0')}>
       {!hideModel ? (
-        <NomiSelect
-          ariaLabel={t('generationCommon.parameters.model')}
+        <ModelPicker
+          modelSelect={modelSelect}
+          leadingOption={leadingModelOption}
+          forceLeadingSelected={forceLeadingModelSelected}
+          onLeadingSelect={() => onModelChange('')}
+          unavailableModel={unavailableModel}
           heading={modelMenuHeading}
-          placeholder={t('generationCommon.parameters.selectModel')}
           title={modelButtonTitle}
           triggerMaxWidth={yielding || neverTruncateModel ? undefined : wrap ? 260 : 200}
           triggerWrap={yielding}
-          boardAnchor={unavailableModel?.retired ? 'retired.node-model-chip' : pausedSentence ? 'paused.model-chip' : modelChipBoardAnchor ?? 'bar.model'}
+          boardAnchor={modelChipBoardAnchor ?? 'bar.model'}
           className={modelChipClass}
-          triggerBadge={unavailableModel?.retired ? { text: retiredLabel, tone: 'danger' } : pausedSentence ? { text: t('common.pausedWord'), tone: 'muted' } : undefined}
-          value={modelSelectValue}
-          options={mergedModelOptions}
-          onChange={(id) => (id || !leadingModelOption ? modelSelect.onModelPick(id) : onModelChange(''))}
-          onChipChange={modelSelect.onModelProviderPick}
-          footerAction={modelSelect.visibilityFooter}
         />
       ) : null}
       {modeMenu ? (

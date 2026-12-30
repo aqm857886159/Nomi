@@ -112,7 +112,7 @@ const LANDINGS: Record<string, (plan: StoryboardPlan, row: Row) => Record<string
   } as GenerationCanvasNode).meta as Record<string, unknown>,
   当首帧图: (plan, row) => row.kind === "video" ? null : plannedMeta(plan, {
     ...plan.shots[0]!, shotKind: "video", modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined,
-    keyframe: { enabled: true, prompt: "雨夜", modelKey: row.modelKey, modelVendor: row.vendor },
+    frames: [{ id: "frame-1", source: { kind: "generate", prompt: "雨夜", modelKey: row.modelKey, modelVendor: row.vendor } }],
   }, row),
 };
 

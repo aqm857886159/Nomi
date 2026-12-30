@@ -6,6 +6,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { buildWorld, seedOldUserData } from '../../tests/world'
 import { listOldUserData } from '../../tests/world/oldUserData.mjs'
 import type { ProjectSaveCommand } from '../shared/contracts/projectSave'
+import { migrateLegacyShotKeyframeInput } from '../shared/storyboard/shotFrames'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
 import { absolutePathFromLocalAssetUrl } from '../assets/localAssetFile'
 import { getWorkspaceRepositoryDeps } from '../runtimePaths'
@@ -403,8 +404,18 @@ describe('老版本真存出来的项目照旧', () => {
     if (!lastShot) expected.textClips = saved.timeline.textClips
     else expect([...now].filter(([id, at]) => at.startFrame !== opened.get(id)!.startFrame).map(([id]) => id)).toContain(lastShot.id)
     for (const [key, value] of Object.entries(expected)) expect(JSON.stringify(saved.timeline[key]), key).toBe(JSON.stringify(value))
-    // 没拖过的面板打开时换成新的默认大小，拖过的照旧；属性栏那一格去掉了。
+    // 没拖过的面板打开时换成新的默认大小，拖过的照旧；属性栏那一格去掉了。旧首帧 keyframe 迁成 frames / inactiveFirstFrameDraft。
     if (before.editingPanelLayout) before.editingPanelLayout = restoredEditingLayout(editingPanelLayoutSchema.parse(before.editingPanelLayout))
+    if (before.storyboardDesignsByDocumentId) {
+      before.storyboardDesignsByDocumentId = Object.fromEntries(
+        Object.entries(before.storyboardDesignsByDocumentId as Record<string, Array<{ plan: { shots: unknown[] } }>>).map(
+          ([docId, designs]) => [docId, designs.map((design) => ({
+            ...design,
+            plan: { ...design.plan, shots: design.plan.shots.map(migrateLegacyShotKeyframeInput) },
+          }))],
+        ),
+      )
+    }
     for (const key of ['workbenchDocuments', 'activeDocumentId', 'categories', 'editingPanelLayout', 'storyboardDesignsByDocumentId'].filter((key) => key in before)) {
       expect(JSON.stringify((saved as unknown as Record<string, unknown>)[key]), key).toBe(JSON.stringify(before[key]))
     }

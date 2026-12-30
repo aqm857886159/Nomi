@@ -141,6 +141,7 @@ function buildReferenceExtras(
       lastFrameUrl: asTrimmedString(references.lastFrameUrl) || null,
       sourceVideoUrl: references.sourceVideoUrl,
       referenceImages: uniqueStrings(references.referenceImages || []),
+      orderedKeyframes: references.orderedKeyframes,
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
     }
@@ -203,7 +204,8 @@ function buildReferenceExtras(
       if (!storage?.isArray) return []
       const kind = referenceSlotAccept(slot.kind)
       const uploads = kind === 'image' ? placement.bySlot[index]! : readArchetypeArray(meta, storage.metaKey)
-      return mergeOrderedReferenceImageUrls(edges[kind], uploads, slot.max).map((url) => ({ kind, url }))
+      const order = kind === 'image' ? edgeReferences.orderedKeyframes : undefined
+      return mergeOrderedReferenceImageUrls(edges[kind], uploads, slot.max, order).map((url) => ({ kind, url }))
     }))
     const sent: Record<PromptReference['kind'], string[]> = { image: [], video: [], audio: [] }
     for (const { kind, url } of promptReferences) sent[kind].push(url)
@@ -415,6 +417,7 @@ export function buildCatalogTaskRequest(
       }
     }
   }
+  delete extras.storyboardFrameOrder
   const activeAssetUrls = Array.from(collectLocalAssetUrls(extras))
   const exactParameterInputs = comfyParameterContract(meta)
     ? parameterReferenceInputs(meta, references)

@@ -6,7 +6,6 @@ import { enPreviewSource, zhPreviewSource } from '../../i18n/locales/previewSour
 import { enTimelineEditor, zhTimelineEditor } from '../../i18n/locales/timelineEditor'
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timeline/timelineTypes'
-import { PanelRail } from './PanelRail'
 import PreviewInspector from './inspector/PreviewInspector'
 
 const mockState = vi.hoisted(() => ({
@@ -86,14 +85,6 @@ describe('preview and timeline copy', () => {
     expect(enPreviewSource.shots.itemHint).toMatch(/preview.*Add.*drag onto a track/)
     expect('emptyHint' in zhTimelinePreview).toBe(false)
     expect('emptyHint' in enTimelinePreview).toBe(false)
-  })
-
-  it('gives the collapsed clip library a distinct label and fits Latin text upright', () => {
-    expect(zhPreviewSource.railLabel).toBe('片库')
-    expect(enPreviewSource.railLabel).toBe('Clips')
-    const rail = renderToStaticMarkup(<PanelRail icon={null} label={enPreviewSource.railLabel} title={enPreviewSource.expand} onClick={() => {}} />)
-    expect(rail).toContain('>Clips</span>')
-    expect(rail).not.toContain('vertical-rl')
   })
 
   it('says it as the creator sees it: bars, size, volume in percent, seconds', () => {

@@ -73,14 +73,14 @@ describe('换模型', () => {
   it('先出首帧再出视频的镜头，换个视频模型还是先出首帧', () => {
     const veo = { value: 'veo-3.1', label: 'Veo 3.1', vendor: 'kie', modelKey: 'veo-3.1', kind: 'video' } as ModelOption
     const patches: PlanShotPatch[] = []
-    const shot = imageShot({ shotKind: 'video', modelKey: 'other', modeId: 'i2v', keyframe: { enabled: true, prompt: '巷口' } })
+    const shot = imageShot({ shotKind: 'video', modelKey: 'other', modeId: 'i2v', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '巷口' } }] })
     bars.length = 0
     renderToStaticMarkup(React.createElement(MantineProvider, { env: 'test' }, React.createElement(ShotComposerBar, {
       shot, modelOptions: [veo, GPT_IMAGE], aspect: '16:9', onChangeAspect: () => {}, onUpdate: (edit) => patches.push(edit(shot)),
     })))
     bars[0]!.onModelChange({ modelKey: 'veo-3.1', modelVendor: 'kie' })
     expect(patches[0]).toMatchObject({ modelKey: 'veo-3.1' })
-    expect(patches[0]).not.toHaveProperty('keyframe')
+    expect(patches[0]).not.toHaveProperty('frames')
     expect(patches[0]).not.toHaveProperty('shotKind')
   })
 })

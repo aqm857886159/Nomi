@@ -171,7 +171,7 @@ function validateDraft() {
     assert.equal(shot.modelVendor, 'apimart')
     assert.equal(shot.modelKey, 'z-image-turbo')
     assert.equal(shot.shotKind, 'image')
-    assert.ok(!shot.keyframe?.enabled)
+    assert.ok(!(shot.frames && shot.frames.length > 0))
     assert.equal((shot.anchorIds ?? []).length, 0)
     assert.equal(Object.values(shot.referenceBindings ?? {}).flat().length, 0)
   }
@@ -262,16 +262,18 @@ async function firstFrameJourney() {
     }
     assert.equal((shot.anchorIds ?? []).length, 0)
     assert.equal(Object.values(shot.referenceBindings ?? {}).flat().length, 0)
-    assert.equal(shot.keyframe.enabled, true)
-    assert.equal(shot.keyframe.modelVendor, 'apimart')
-    assert.equal(shot.keyframe.modelKey, 'z-image-turbo')
-    assert.equal(shot.keyframe.modeId, 't2i')
-    assert.deepEqual(shot.keyframe.params, { size: '16:9', resolution: '1K' })
+    const openingFrame = shot.frames?.[0]
+    assert.equal(openingFrame?.source?.kind, 'generate')
+    assert.equal(openingFrame.source.modelVendor, 'apimart')
+    assert.equal(openingFrame.source.modelKey, 'z-image-turbo')
+    assert.equal(openingFrame.source.modeId, 't2i')
+    assert.deepEqual(openingFrame.source.params, { size: '16:9', resolution: '1K' })
   }
   validate()
   await openPlan()
-  await editor().getByRole('textbox', { name: '镜 1 首帧图提示词', exact: true }).fill(keyframePrompt)
-  await expect.poll(() => plan().shots[0].keyframe.prompt).toBe(keyframePrompt)
+  await editor().locator('[data-storyboard-row="1"] [data-shot-frame-item="frame-1"]').click()
+  await editor().getByRole('textbox', { name: '镜 1 画面 1 提示词', exact: true }).fill(keyframePrompt)
+  await expect.poll(() => plan().shots[0].frames?.[0]?.source?.prompt).toBe(keyframePrompt)
   validate()
   assert.equal(boundNodes().filter(node => node.result || node.runs?.length).length, 0)
   await editor().locator('[data-storyboard-row="1"] [data-storyboard-generate-state]').click()
@@ -311,7 +313,7 @@ async function verifyFirstFrameResults(keyframePrompt) {
   const generation = run().generationPlan
   assert.equal(generation.shots.length, 1)
   assert.equal(plan().shots.length, 1)
-  assert.equal(plan().shots[0].keyframe.prompt, keyframePrompt)
+  assert.equal(plan().shots[0].frames?.[0]?.source?.prompt, keyframePrompt)
   for (const params of [generation.shots[0].candidate.parameters, plan().shots[0].params, videoDone.result.provenance?.params?.extras]) {
     assert.equal(params.resolution, '480p')
     assert.equal(params.duration, 4)
@@ -371,7 +373,8 @@ async function verifyFirstFrameResults(keyframePrompt) {
   gui = undefined
   await start()
   await openPlan()
-  await expect(editor().getByRole('textbox', { name: 'Keyframe image prompt for shot 1', exact: true })).toHaveValue(keyframePrompt)
+  await editor().locator('[data-storyboard-row="1"] [data-shot-frame-item="frame-1"]').click()
+  await expect(editor().getByRole('textbox', { name: 'Shot 1 frame 1 prompt', exact: true })).toHaveText(keyframePrompt)
   await expect(editor().locator('[data-storyboard-frame="done"]')).toHaveCount(1)
   await expect.poll(identity).toEqual(saved)
   assert.deepEqual(execution(), executionBefore)

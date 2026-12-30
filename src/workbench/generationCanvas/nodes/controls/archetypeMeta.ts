@@ -313,6 +313,7 @@ export type EdgeReferenceLists = {
 
 /** 画布边解析结果的判定/发送共用视图（= ResolvedGenerationReferences 的子集，避免反向依赖 runner）。 */
 export type ResolvedReferenceValues = EdgeReferenceLists & {
+  orderedKeyframes?: readonly string[]
   firstFrameUrl?: string | null
   lastFrameUrl?: string | null
   relayFromVideoUrl?: string | null
@@ -696,11 +697,17 @@ export function mergeOrderedReferenceImageUrls(
   edgeImageUrls: readonly string[],
   uploadUrls: readonly string[],
   maxCap?: number,
+  orderedKeyframes?: readonly string[],
 ): string[] {
   const merged: string[] = []
   for (const candidate of [...edgeImageUrls, ...uploadUrls]) {
     const url = typeof candidate === 'string' ? candidate.trim() : ''
     if (url && !merged.includes(url)) merged.push(url)
+  }
+  // 只认当前落槽的完整集合，额外地址、残缺或超限的序列不能影响本次准入。
+  if (orderedKeyframes?.length && (maxCap === undefined || orderedKeyframes.length <= maxCap)
+      && new Set(orderedKeyframes).size === merged.length && orderedKeyframes.every((url) => merged.includes(url))) {
+    return [...orderedKeyframes]
   }
   return maxCap !== undefined && maxCap > 0 ? merged.slice(0, maxCap) : merged
 }
@@ -763,7 +770,8 @@ export function buildArchetypeInputParams(
       // 按槽资产类型喂对应的连线参考（B4：video_ref/audio_ref 槽此前只收 meta 上传，连线的视频/音频被丢）。
       // 这条规则与判定侧 hasArchetypeArrayReferences 共用同一个函数，别在这里就地展开成 ternary。
       const edgeList = edgeListForArraySlotAccept(arr.accept, references)
-      for (const url of mergeOrderedReferenceImageUrls(edgeList, metaList, slot.max)) intent.push({ binding: slotIndex, value: url })
+      const order = arr.accept === 'image' ? references?.orderedKeyframes : undefined
+      for (const url of mergeOrderedReferenceImageUrls(edgeList, metaList, slot.max, order)) intent.push({ binding: slotIndex, value: url })
       continue
     }
     const metaKey = SINGLE_SLOT_META_KEY[slot.kind]

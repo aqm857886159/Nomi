@@ -1067,6 +1067,14 @@
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
     {
+      "path": "electron/shared/storyboard/shotFrameResolver.ts",
+      "reason": "一镜几张画面里这次发哪几张、按哪种方式发，界面、价钱和请求都从这里取，是分镜自己的规矩"
+    },
+    {
+      "path": "electron/shared/storyboard/shotFrames.ts",
+      "reason": "一镜有几张画面、顺序、加减和撤销，是分镜自己的内容规则"
+    },
+    {
       "path": "src/workbench/ai/pointer/ShotLineRows.tsx",
       "reason": "对话里一镜一行：这一镜说什么、出到哪一步，点了去画布上那一张"
     },
@@ -2221,6 +2229,10 @@
     {
       "path": "electron/workspace/workspaceTypes.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
+    },
+    {
+      "path": "electron/workspace/workspaceStoryboardFrames.ts",
+      "reason": "项目工作区：一镜多张画面的盘上形态和旧项目读回"
     },
     {
       "path": "electron/projects/canvasChangeLog.ts",
@@ -5198,6 +5210,14 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
+      "path": "src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts",
+      "reason": "分镜行和首帧沿用落画布时的默认模型解析。React hook 按通用区规则另见 storyboard-default-model-hook。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/useShotFrameEditing.ts",
+      "reason": "分镜行里选中、加、删、换一张画面；状态交给 React 和项目存储，这里只有分镜自己的动作"
+    },
+    {
       "path": "src/workbench/creation/storyboard/storyboard*",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -7266,6 +7286,22 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/storyboardFrames/states/01-frames.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/storyboardFramesFixtures.ts",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/storyboardFramesLabKit.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/storyboardFramesStates.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/directorAssetCatalog.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -8873,6 +8909,66 @@
       "revisitWhen": "When Electron offers a built-in renderer-flush-before-exit primitive, or when the project save path moves out of the renderer queue."
     },
     {
+      "id": "storyboard-default-model-hook",
+      "capability": "分镜表和镜头参数栏按模型目录和图片或视频类型共用一次默认模型查询。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "落画布使用的 resolveStoryboardImageDefault 和 resolveStoryboardVideoDefault",
+          "source": "src/workbench/generationCanvas/agent/availableModels.ts"
+        },
+        {
+          "name": "按型号和供应商匹配目录项的 findModelOptionByIdentifier",
+          "source": "src/config/modelOptionResolvers.ts"
+        }
+      ],
+      "whyNotIntegrated": "两处现有解析都已复用。分镜首帧和镜头行要显示落画布实际采用的模型，hook 将异步结果匹配到当期目录选项，避免每行各查一次。",
+      "revisitWhen": "模型目录能直接提供落画布使用的图片和视频默认选项时，删掉这层查询。"
+    },
+    {
+      "id": "storyboard-shot-frame-editing-hook",
+      "capability": "分镜行里切换编辑视频或某一张画面，挑这次发的首尾两张，加、删、挪一张画面。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/shotRow/useShotFrameEditing.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "一镜画面的增删挪和首尾选择（shotFrames 的纯函数）",
+          "source": "electron/shared/storyboard/shotFrames.ts"
+        },
+        {
+          "name": "这次发哪几张、按哪种方式发（shotFrameResolver）",
+          "source": "electron/shared/storyboard/shotFrameResolver.ts"
+        }
+      ],
+      "whyNotIntegrated": "规则都在上面两处，这里只用 React 自带的状态记住正在编辑哪一张、正在挑哪两张，再把动作交给项目存储；选哪张、能挑几张由模型收几张画面决定，是分镜自己的事。",
+      "revisitWhen": "分镜行改用画布的选中状态时，删掉这里记的那一份。"
+    },
+    {
+      "id": "shared-model-picker-surface",
+      "capability": "全仓唯一的模型选择框外壳：把 NomiSelect、跟随默认/自动首项、多供应商行尾小标签（含 +N）、底部整理入口以及已下架/已暂停角标与置灰行收拢到一处，供画布底栏与分镜单帧底栏共用。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/ModelPicker.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "直接让各处继续各自渲染 NomiSelect（原 InlineParameterBar 与 ShotFrameEditorBar 两份拼装）",
+          "source": "src/design/NomiSelect.tsx"
+        },
+        {
+          "name": "把已下架/已暂停与跟随默认首项塞进通用基础件 NomiSelect",
+          "source": "docs/design/nomi-design-system.md"
+        }
+      ],
+      "whyNotIntegrated": "NomiSelect 是通用下拉基础件，不懂「跟随默认模型」「多供应商小标签」和「已下架 / 已暂停」这套模型目录语义；以前由 InlineParameterBar 自己拼，分镜单帧底栏再拼第二份就漏掉了下架/暂停提示与菜单标题。从 InlineParameterBar 搬出为共享业务选择器，只做薄装配，不另写通用下拉。",
+      "revisitWhen": "模型目录与下拉交互合并进更上层统一生成条后，若全仓仅剩一处调用方再评估内联。"
+    },
+    {
       "id": "storyboard-plan-rows-renderer",
       "capability": "Storyboard and paid-generation confirmation plan rows: checked scope, grouped detail, and optional technical disclosure",
       "status": "justified",
@@ -10251,7 +10347,6 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/preview/EditingLayoutMenu.tsx",
-        "src/workbench/preview/PanelRail.tsx",
         "src/workbench/preview/PreviewControlBar.tsx",
         "src/workbench/preview/PreviewWorkspace.tsx",
         "src/workbench/preview/ShotCover.tsx",

@@ -24,7 +24,7 @@ let root: Root
 async function open(count: number, clips: ReturnType<typeof clip>[] = []) {
   useGenerationCanvasStore.setState({ nodes: shots(count) })
   useWorkbenchStore.setState({ timeline: loadTimeline({ fps: 30, tracks: [{ id: 'videoTrack', type: 'video', clips }], textClips: LINES }).timeline, selectedTimelineClipIds: [], timelinePlayheadFrame: 0, previewSourceTab: 'shots' })
-  await act(async () => root.render(<MantineProvider><PreviewSourcePanel collapsed={false} onExpand={() => {}} onCollapse={() => {}} /></MantineProvider>))
+  await act(async () => root.render(<MantineProvider><PreviewSourcePanel onCollapse={() => {}} /></MantineProvider>))
 }
 const cards = () => [...document.querySelectorAll<HTMLElement>('[data-testid="preview-source-shot"]')]
 const seconds = (value: string) => i18n.t('timelinePreview.seconds', { value })

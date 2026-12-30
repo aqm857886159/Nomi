@@ -16,6 +16,8 @@ export type ResolvedGenerationReferences = {
   /** Live parameter-specific inputs. null reserves a pending edge without reviving stale uploaded values. */
   parameterReferenceUrls?: Record<string, string | null>
   referenceImages: string[]
+  /** 来自当前画布上真实落槽的时间关键帧（可多次采用同一素材）。 */
+  orderedKeyframes?: string[]
   /** 连线进来的视频/音频参考（按源节点类型分流，不混进 referenceImages）。喂 omni 的 video_ref/audio_ref
    *  槽——B4 修：此前视频源 URL 漏进 referenceImages 当图片/首帧发，且 video_ref 槽只收 meta 上传。 */
   referenceVideos: string[]
@@ -430,6 +432,7 @@ function resolveReferencesWithFrames(
       const first = urlIn('first_frame')
       const last = urlIn('last_frame')
       return {
+        orderedKeyframes: placement.orderedKeyframes,
         hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first, last, sourceVideoUrl,
         images: slotOf('image_ref') && (first || last)
           ? imageReferenceImages.filter((url) => (url !== first && url !== last) || inArray('image_ref', url))
@@ -459,6 +462,7 @@ function resolveReferencesWithFrames(
   return { genericFrames, references: {
     ...(parameterSlots.length ? { parameterReferenceUrls } : {}),
     referenceImages: frames?.images ?? imageReferenceImages,
+    ...(frames?.orderedKeyframes ? { orderedKeyframes: frames.orderedKeyframes } : {}),
     referenceVideos: frames?.videos ?? referenceVideos,
     ...(frames?.sourceVideoUrl === undefined ? {} : { sourceVideoUrl: frames.sourceVideoUrl }),
     referenceAudios,
