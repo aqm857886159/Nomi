@@ -241,8 +241,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const checked = React.useCallback(async (command: Promise<LaneCommandResult>, switching = false) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
-    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic, result.assetIds)
-    if (result.restoredInput?.length && visibleAddress && owner) {
+    if ((result.ok || switching) && result.restoredInput?.length && visibleAddress && owner) {
       const current = laneClient.conversation()
       // 切换的回执可以先于新投影送达。原话始终放回原会话的草稿列表，不进入新输入框。
       const origin = switching ? { ...visibleAddress, binding: owner.binding } : visibleAddress
@@ -251,6 +250,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         && current.laneName === visibleAddress.laneName && current.sessionId === visibleAddress.sessionId
         && useWorkbenchStore.getState().projectAgentDraftRevision === draftRevision)
     }
+    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic, result.assetIds)
     return result
   }, [owner, visibleAddress])
   const run = React.useCallback((command: () => Promise<unknown>) => {

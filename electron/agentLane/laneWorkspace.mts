@@ -306,7 +306,12 @@ export async function openLaneWorkspace(
         const result: { restoredInput?: readonly LaneQueuedMessage[] } = {};
         const recover: Recover | undefined = command.kind !== 'lane-delete' && command.switchFrom
           ? entries => { result.restoredInput = entries; } : undefined;
-        await changeStructure(() => handleLaneCommand(command, recover), true);
+        try {
+          await changeStructure(() => handleLaneCommand(command, recover), true);
+        } catch (error) {
+          if (result.restoredInput?.length) executionOptions?.onSwitchFailure?.(result.restoredInput);
+          throw error;
+        }
         return result;
       }
       const expected = executionOptions?.expectedConversation;

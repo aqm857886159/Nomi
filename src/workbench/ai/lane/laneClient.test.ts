@@ -175,6 +175,25 @@ describe('laneClient', () => {
     expect(await client.prompt('new input')).toEqual({ ok: false, code: 'agent_lane_model_unconfigured', diagnostic: 'schema_invalid:systemPrompt' })
   })
 
+  it('切聊失败回执迟于另一个工程打开，旧原文不穿过桥', async () => {
+    const { bridge, push } = fakeBridge()
+    let finish!: (value: LaneCommandResult) => void
+    bridge.send = async command => command.kind === 'workspace-open'
+      ? { ok: true, workspaceId: command.binding.projectId }
+      : new Promise<LaneCommandResult>(resolve => { finish = resolve })
+    const client = createLaneClient(bridge)
+    await client.open({ projectId: 'a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 })
+    push({ ...workspace(projection('A')), workspaceId: 'a' })
+    const switched = client.createLane('other', { laneName: 'main', sessionId: 's-1' })
+    push({ ...workspace(projection('A')), workspaceId: 'a', closed: true })
+    await client.open({ projectId: 'b', immutableProjectUuid: 'uuid-b', projectGeneration: 1 })
+    finish({ ok: false, code: 'agent_lane_execute_failed', diagnostic: 'agent_lane_execute_failed', restoredInput: [{ text: 'A 原文' }] })
+    const result = await switched
+    expect(result).toMatchObject({ ok: false, code: 'agent_lane_workspace_stale' })
+    expect(result).not.toHaveProperty('restoredInput')
+    expect(client.context()?.subscriptionId).toBe('b')
+  })
+
   it('does not borrow B authority when A command waits for its opening promise', async () => {
     const { bridge, sent, push } = fakeBridge()
     let finishA!: (result: { ok: true; workspaceId: string }) => void

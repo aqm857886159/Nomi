@@ -1124,6 +1124,27 @@ describe('忙时切换对话', () => {
     close()
   })
 
+  it('切聊失败已关闭旧订阅，仍先把草稿留给原会话，不当成新建成功', async () => {
+    const binding = { projectId: 'project-a', immutableProjectUuid: 'uuid-a', projectGeneration: 7 }
+    fixture.owner = { subscriptionId: 'workspace-a', binding }
+    const { actions, close } = open()
+    const carry = vi.fn()
+    fixture.confirm.mockResolvedValueOnce(true)
+    fixture.createLane.mockImplementationOnce(async () => {
+      fixture.owner = null
+      return { ok: false, code: 'agent_lane_execute_failed', diagnostic: 'agent_lane_execute_failed',
+        restoredInput: [{ entryId: 'pending', kind: 'follow-up', text: '只归原段' }] }
+    })
+    actions.newThread(carry)
+    await vi.waitFor(() => expect(fixture.state.projectAgentRecoveredDrafts).toHaveLength(1))
+    expect(fixture.state.projectAgentRecoveredDrafts[0]).toMatchObject({ id: 'pending', text: '只归原段',
+      conversation: { laneName: 'main', sessionId: 'session-main', binding } })
+    expect(fixture.state.projectAgentDraft).toBe('keep this draft')
+    expect(carry).not.toHaveBeenCalled()
+    expect(fixture.say).not.toHaveBeenCalled()
+    close()
+  })
+
   it('取消不带草稿，确认后等新建成功再带，期间再点不重发', async () => {
     const { actions, close } = open()
     const carry = vi.fn()

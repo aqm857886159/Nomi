@@ -745,7 +745,13 @@ export interface LaneWorkspaceHandle {
   receiptAuthority(proposalId: string): CanvasWriteApprovalAuthority | undefined
   projection(): LaneWorkspaceProjection
   subscribe(listener: (projection: LaneWorkspaceProjection) => void): () => void
-  execute(command: LaneCommand, options?: { onAccepted?(): void; expectedConversation?: LaneConversationRef; admissionSignal?: AbortSignal }): Promise<LaneCommandOutcome>
+  execute(command: LaneCommand, options?: {
+    onAccepted?(): void
+    expectedConversation?: LaneConversationRef
+    admissionSignal?: AbortSignal
+    /** 切换失败时只交回这次已取出的原话，不把正文挂到异常对象上。 */
+    onSwitchFailure?(inputs: readonly LaneQueuedMessage[]): void
+  }): Promise<LaneCommandOutcome>
   /** 待决出价变了（Run 账本 / 全自动代答 / 常驻生成面换相）：重发投影，`spend` 现读。 */
   refreshSpend(): void
   /** 创作者改了「装到多少自动整理」：开着的这条对话现在就照新的来。 */
