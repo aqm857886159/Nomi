@@ -25,7 +25,8 @@ afterEach(() => { vi.clearAllMocks(); for (const root of roots.splice(0)) fs.rmS
 it.each(['upload', 'generated'] as const)('rejects %s publication after identity changes during download', async kind => {
   mock.root = temp()
   const { createProject, projectDirById } = await import('../projects/repository')
-  const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { listProjectAssets } = await import('./projectAssetStore')
+  const { importRemoteAsset } = await import('./projectAssetRemoteImport')
   const project = createProject({ rootPath: temp(), name: 'remote', payload: {} })
   const root = projectDirById(project.id)!
   mock.fetch.mockImplementation(async () => {
@@ -47,7 +48,8 @@ it.each(['upload', 'generated'] as const)('rejects %s publication after identity
 it('revokes interactive downloads without cancelling explicit background imports', async () => {
   mock.root = temp()
   const { createProject } = await import('../projects/repository')
-  const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { listProjectAssets } = await import('./projectAssetStore')
+  const { importRemoteAsset } = await import('./projectAssetRemoteImport')
   const project = createProject({ rootPath: temp(), name: 'remote', payload: {} })
   let current = true
   // 生成产物要过落盘关口（字节就是说好的那一类）：用一张真 PNG，不是认不出的字节。
@@ -85,7 +87,8 @@ function silentWav(size = 31 * 1024 * 1024) {
 it('mention admission: checks a real project file before copying it and checks a stored reference before reuse', async () => {
   mock.root = temp()
   const { createProject, projectDirById } = await import('../projects/repository')
-  const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { listProjectAssets } = await import('./projectAssetStore')
+  const { importRemoteAsset } = await import('./projectAssetRemoteImport')
   const { broadcastAssetsUpdated } = await import('./assetEvents')
   const project = createProject({ rootPath: temp(), name: 'mentions', payload: {} })
   const root = projectDirById(project.id)!
@@ -117,7 +120,8 @@ it('mention admission: checks a real project file before copying it and checks a
 it('mention admission: checks the received bytes before publishing remote or inline references', async () => {
   mock.root = temp()
   const { createProject } = await import('../projects/repository')
-  const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { listProjectAssets } = await import('./projectAssetStore')
+  const { importRemoteAsset } = await import('./projectAssetRemoteImport')
   const project = createProject({ rootPath: temp(), name: 'remote-mentions', payload: {} })
   const request = { projectId: project.id, kind: 'upload', expectedKind: null, surface: 'agent-composer' }
   const options = { untrustedRendererIpc: true as const }
@@ -137,7 +141,8 @@ it.each([
 ])('$entry race: a recording growing from $from to $to MiB is rejected for $reason', async ({ entry, from, to, room, reason }) => {
   mock.root = temp()
   const { createProject, projectDirById } = await import('../projects/repository')
-  const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { listProjectAssets } = await import('./projectAssetStore')
+  const { importRemoteAsset } = await import('./projectAssetRemoteImport')
   const { importLocalFile } = await import('./localFileImport')
   const { broadcastAssetsUpdated } = await import('./assetEvents')
   const project = createProject({ rootPath: temp(), name: 'recording', payload: {} })
@@ -186,7 +191,7 @@ it.each([
 it('mention race: an image keeps its real type even if the canvas title ends in .glb', async () => {
   mock.root = temp()
   const { createProject } = await import('../projects/repository')
-  const { importRemoteAsset } = await import('./projectAssetStore')
+  const { importRemoteAsset } = await import('./projectAssetRemoteImport')
   const project = createProject({ rootPath: temp(), name: 'renamed-image', payload: {} })
   const png = fs.readFileSync(path.join(__dirname, '../providerAdapter/__fixtures__/certification-media/valid.png'))
   const payload = { projectId: project.id, kind: 'upload', surface: 'agent-composer', fileName: 'scene.glb',
@@ -197,7 +202,8 @@ it('mention race: an image keeps its real type even if the canvas title ends in 
 it.each(['model/gltf-binary', 'image/png'])('mention race: a remote GLB labelled as an image (%s) cannot be published as an agent attachment', async contentType => {
   mock.root = temp()
   const { createProject } = await import('../projects/repository')
-  const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { listProjectAssets } = await import('./projectAssetStore')
+  const { importRemoteAsset } = await import('./projectAssetRemoteImport')
   const project = createProject({ rootPath: temp(), name: 'renamed-3d', payload: {} })
   const glb = fs.readFileSync(path.join(__dirname, '../../src/assets/director/props/kenney-wall.glb'))
   mock.fetch.mockResolvedValueOnce({ bytes: glb, contentType })
@@ -209,7 +215,8 @@ it.each(['model/gltf-binary', 'image/png'])('mention race: a remote GLB labelled
 it('mention race: a stable project recording still uploads and can be reused', async () => {
   mock.root = temp()
   const { createProject, projectDirById } = await import('../projects/repository')
-  const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { listProjectAssets } = await import('./projectAssetStore')
+  const { importRemoteAsset } = await import('./projectAssetRemoteImport')
   const project = createProject({ rootPath: temp(), name: 'short-recording', payload: {} })
   const audio = silentWav(32044)
   const source = path.join(projectDirById(project.id)!, 'short.wav')
@@ -237,7 +244,8 @@ it('native attachment: clipboard GLB masquerading as PNG never reaches the proje
 it.each(['declared', 'streamed'])('remote attachment: %s excess stops in the existing downloader', async mode => {
   mock.root = temp()
   const { createProject } = await import('../projects/repository')
-  const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { listProjectAssets } = await import('./projectAssetStore')
+  const { importRemoteAsset } = await import('./projectAssetRemoteImport')
   const { hardenedFetch } = await vi.importActual<typeof import('../hardenedFetch')>('../hardenedFetch')
   const project = createProject({ rootPath: temp(), name: 'limited', payload: {} })
   const limit = MEDIA_IMPORT_SURFACES['agent-composer'].hardCapBytes!

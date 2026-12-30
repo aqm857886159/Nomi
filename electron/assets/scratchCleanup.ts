@@ -6,11 +6,12 @@ import path from "node:path";
 import { sameFileIdentity } from "../fileIdentity";
 import { retryOnSharingViolation, retryOnSharingViolationAsync } from "../jsonFile";
 import { logWarn } from "../logging/logger";
+import { hashSnapshot, withAssetSource } from "./assetBytes";
 
 const PREFIX = ".nomi-upload-";
 const OWNER = /^\.nomi-upload-p([1-9]\d*)-[\da-f]{12}$/;
 // The allocator reserves only these flat files. An unexpected child vetoes the whole cleanup.
-const CONTENT = /^(?:content|source|playback|output\.mp4|source-playable\.mp4|frame\.preview(?:\.pending-\d+-[a-z0-9]+-\d+)?\.(?:png|jpg))$/;
+const CONTENT = /^(?:content|source|playback|publish-copy|output\.mp4|source-playable\.mp4|frame\.preview(?:\.pending-\d+-[a-z0-9]+-\d+)?\.(?:png|jpg))$/;
 
 type Allocation = {
   directory: string;
@@ -85,6 +86,9 @@ function activeScratch(directory: string): Allocation | undefined {
   return active && !active.released && sameDirectory(active) && identityAt(active.proof, "directory") ? active : undefined;
 }
 
+type HeldRename = Readonly<{ before: fs.BigIntStats; after: fs.BigIntStats }>;
+export type VerifyStagedFile = (target: string, moved?: HeldRename) => void;
+
 export const VIDEO_OUTPUT = "source-playable.mp4";
 
 // An empty owner marker authorizes a later sweep. Withdraw it while the independent
@@ -115,8 +119,11 @@ export async function prepareVideoOutput(directory: string) {
       if (stat) active.videoOutput = stat;
       return stat;
     },
-    verify(target: string = file) {
-      if (activeScratch(directory) !== active || !unchangedFile(target, active.videoOutput)) throw new Error("Video scratch output changed");
+    verify(target: string = file, moved?: HeldRename) {
+      const valid = moved
+        ? sameScratchFile(active.videoOutput, moved.before) && unchangedFile(target, moved.after)
+        : unchangedFile(target, active.videoOutput);
+      if (activeScratch(directory) !== active || !valid) throw new Error("Video scratch output changed");
     },
   };
 }
@@ -131,23 +138,43 @@ export async function writePhotoScratch<T>(
   if (!active) throw new Error("Photo scratch directory no longer owned");
   const claims = active.photoFiles ??= new Map<string, fs.BigIntStats>();
   const file = path.join(directory, name);
-  const handle = await fs.promises.open(file, "wx", 0o600);
+  const handle = await fs.promises.open(file, "wx+", 0o600);
   let value: T;
   try {
     value = await write(file, handle);
   } finally {
-    try { claims.set(name, await handle.stat({ bigint: true })); }
-    finally { await handle.close(); }
+    // Windows 可能等写句柄关闭才公布最终修改时间。从原句柄留一份摘要。
+    // 临时照片只在关闭后时间改变时重读。回滚已发布的文件则每次都比对内容。
+    let writer: fs.BigIntStats;
+    let digest: string | undefined;
+    try {
+      writer = await handle.stat({ bigint: true });
+      if (process.platform === "win32") digest = (await hashSnapshot(handle)).hash;
+    } finally { await handle.close(); }
+    const closed = unchangedFile(file, writer) ? writer : digest && await closedWriteSnapshot(file, writer, digest);
+    if (closed) claims.set(name, closed);
   }
-  if (active !== activeScratch(directory) || !sameFileIdentity(claims.get(name)!, identityAt(file, "file"))) {
+  if (active !== activeScratch(directory) || !unchangedFile(file, claims.get(name))) {
     throw new Error("Photo scratch file no longer owned");
   }
   return { file, value };
 }
 
+// Windows may publish the final mtime only when the write handle closes.
+// Accept a late timestamp only after proving the file and the bytes still match.
+export async function closedWriteSnapshot(file: string, writer: fs.BigIntStats, expected: string) {
+  const closed = identityAt(file, "file");
+  if (!closed || !sameFileIdentity(writer, closed) || writer.birthtimeNs !== closed.birthtimeNs || writer.size !== closed.size) return;
+  if (writer.mtimeNs !== closed.mtimeNs && process.platform !== "win32") return;
+  if ((await withAssetSource(file, undefined, closed, handle => hashSnapshot(handle))).hash === expected) return closed;
+}
+
 function unchangedFile(file: string, expected?: fs.BigIntStats): boolean {
-  const current = identityAt(file, "file");
-  return !!expected && !!current && sameFileIdentity(expected, current) && expected.birthtimeNs === current.birthtimeNs
+  return sameScratchFile(expected, identityAt(file, "file"));
+}
+
+export function sameScratchFile(expected: fs.BigIntStats | undefined, current: fs.BigIntStats | undefined): boolean {
+  return !!expected && !!current?.isFile() && sameFileIdentity(expected, current) && expected.birthtimeNs === current.birthtimeNs
     && expected.size === current.size && expected.mtimeNs === current.mtimeNs;
 }
 

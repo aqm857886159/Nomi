@@ -17,8 +17,8 @@ import { VendorRequestError } from "../vendor/vendorHttp";
 import { SYNC_RESULT_URL, decodeFailed, diskWriteFailed, download403, kindMismatch } from "../capabilityCore/resultLandingTestUtils";
 
 const importRemoteAsset = vi.hoisted(() => vi.fn());
-vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
+vi.mock("../assets/projectAssetRemoteImport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetRemoteImport")>()),
   importRemoteAsset: (...args: unknown[]) => importRemoteAsset(...args),
 }));
 const { localizeTaskAsset } = await import("../assets/localizeTaskAsset");

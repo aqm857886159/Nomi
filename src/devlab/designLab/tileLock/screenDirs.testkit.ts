@@ -2,55 +2,20 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LAB_SCREENS } from '../labScreens'
 import type { LabScreen } from '../labScreen'
-
-const DESIGN_LAB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+import tileRoutes from './tileRoutes.json'
 
 /**
  * 每个样张屏在 `src/devlab/designLab/` 下的目录名映射（与 `tests/ux/design-lab/labStates.mjs` 对应），
  * 用来把一格一份的 `.snap` 文本快照和样张源码放一起。
  */
-export const SCREEN_DIRS: Record<string, string> = {
-  'retired-models': 'retiredModels',
-  'creation-ai-rewrite': 'creationAiRewrite',
-  'no-accent-outline': 'noAccentOutline',
-  'empty-node-ratios': 'emptyNodeRatios',
-  'node-pointer': 'nodePointer',
-  'spend-card': 'spendCard',
-  'find-reference': 'findReference',
-  'creation-columns': 'creationColumns',
-  'shot-table': 'shotTable',
-  'canvas-group-header': 'canvasGroupHeader',
-  'generation-list': 'generationList',
-  'process-feedback': 'processFeedback',
-  'settings-sound': 'settingsSound',
-  'catalog-liveness': 'catalogLiveness',
-  'agent-panel-v4': 'v4',
-  editing: 'editing',
-  storyboard: 'storyboard',
-  'storyboard-reuse': 'storyboardReuse',
-  'storyboard-frames': 'storyboardFrames',
-  'storyboard-batch': 'storyboardBatch',
-  'host-config': 'hostConfig',
-  'canvas-add-menu': 'canvasAddMenu',
-  'canvas-frame': 'canvasFrame',
-  'canvas-handles': 'canvasHandles',
-  'canvas-grouping': 'canvasGrouping',
-  'node-composer-bar': 'nodeComposerBar',
-  'version-cards': 'versionCards',
-  'node-quick-actions': 'nodeQuickActions',
-  settings: 'settings',
-  'primitives-actions': 'primitivesActions',
-  'primitives-forms': 'primitivesForms',
-  'primitives-menu': 'primitivesMenu',
-  'primitives-surfaces': 'primitivesSurfaces',
-  'depth-action': 'videoDepth',
-  'vendor-order': 'vendorOrder',
-  'director-3dbox': 'director3dbox',
-  'director-refine': 'directorRefine',
-  'director-crowd': 'directorCrowd',
-  'video-node-next': 'videoNodeNext',
-  'update-reminder': 'updateReminder',
-}
+export const SCREEN_DIRS: Record<string, string> = tileRoutes.SCREEN_DIRS
+
+/**
+ * 8 个并行测试分组，确保全量样张格并行跑完远低于 60 秒预算。
+ */
+export const TILE_LOCK_GROUPS: Record<string, readonly string[]> = tileRoutes.TILE_LOCK_GROUPS
+
+const DESIGN_LAB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
  * 整屏在 jsdom 里画不出来的屏（写明原因）：
@@ -74,55 +39,6 @@ export const UNRENDERABLE_TILES: Record<string, string> = {
 
 export function unrenderableReason(screenId: string, stateId: string): string | null {
   return UNRENDERABLE_SCREENS[screenId] ?? UNRENDERABLE_TILES[`${screenId}/${stateId}`] ?? null
-}
-
-/**
- * 8 个并行测试分组，确保全量样张格并行跑完远低于 60 秒预算。
- */
-export const TILE_LOCK_GROUPS: Record<string, readonly string[]> = {
-  '01-agent-v4': ['agent-panel-v4'],
-  '02-node-composer': ['node-composer-bar'],
-  '03-storyboard-reuse': ['storyboard-reuse', 'storyboard-frames'],
-  '04-storyboard-core': ['storyboard', 'storyboard-batch'],
-  '05-canvas': [
-    'canvas-handles',
-    'canvas-group-header',
-    'canvas-frame',
-    'canvas-add-menu',
-    'canvas-grouping',
-    'node-quick-actions',
-    'version-cards',
-    'depth-action',
-    'video-node-next',
-  ],
-  '06-spend-and-creation': [
-    'spend-card',
-    'creation-ai-rewrite',
-    'creation-columns',
-    'no-accent-outline',
-    'empty-node-ratios',
-    'node-pointer',
-    'find-reference',
-    'shot-table',
-  ],
-  '07-editing-and-system': [
-    'editing',
-    'retired-models',
-    'generation-list',
-    'process-feedback',
-    'settings',
-    'settings-sound',
-    'catalog-liveness',
-    'vendor-order',
-    'host-config',
-    'update-reminder',
-  ],
-  '08-primitives': [
-    'primitives-actions',
-    'primitives-forms',
-    'primitives-menu',
-    'primitives-surfaces',
-  ],
 }
 
 export function screensForGroup(groupKey: keyof typeof TILE_LOCK_GROUPS): LabScreen[] {
