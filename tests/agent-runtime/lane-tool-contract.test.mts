@@ -208,17 +208,18 @@ test('lane 真正发布的三个画布工具带着跨字段约束，而不只是
   // lane 发布的是三个语义分组，而分组是从 `.options` 拼出来的裸 union，**不会继承**外层的
   // `superRefine`。2026-09-07 合并评审实核：`connect_canvas_edges` 给空数组在发布版上是合法的。
   const byName = new Map([...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map((spec) => [spec.name, spec] as const));
-  const rejects = (name: string, value: unknown, why: RegExp) => {
+  // Default error prose changes between Zod versions. Require the rejected field and constraint.
+  const rejects = (name: string, value: unknown, why: Partial<z.ZodIssue>) => {
     const parsed = byName.get(name)!.schema.safeParse(value);
     assert.ok(!parsed.success, `${name} 应当拒绝 ${JSON.stringify(value)}`);
-    assert.ok(parsed.error.issues.some((issue) => why.test(issue.message)), JSON.stringify(parsed.error.issues));
+    assert.partialDeepStrictEqual(parsed.error.issues, [why], name);
   };
   // 3D-BOX 三个扁平动词（director.write）：stage_scene 不可传入 directorNodeId/edits；stage_cast 至少填一组变更；stage_camera 至少含一条 shot。
-  rejects('stage_scene', { directorNodeId: 'n1', ...byName.get('stage_scene')!.examples[0].arguments }, /Unrecognized key/);
-  rejects('stage_cast', { directorNodeId: 'n1', baseRevision: 'r1' }, /at least one of actors/);
-  rejects('stage_camera', { directorNodeId: 'n1', baseRevision: 'r1', shots: [] }, /at least 1/);
+  rejects('stage_scene', { directorNodeId: 'n1', ...byName.get('stage_scene')!.examples[0].arguments }, { code: 'unrecognized_keys', keys: ['directorNodeId'] });
+  rejects('stage_cast', { directorNodeId: 'n1', baseRevision: 'r1' }, { code: 'custom', path: ['actors'], message: 'provide at least one of actors, setPieces, blocking or scene' });
+  rejects('stage_camera', { directorNodeId: 'n1', baseRevision: 'r1', shots: [] }, { code: 'too_small', path: ['shots'], minimum: 1, inclusive: true });
   // 别的动词的字段，形状合法（否则 ajv 那层就拒了，测不到组合那一层）。
-  rejects('make_artifact', { fileType: 'table', title: 't', content: 'c', nodes: [{ clientId: 'c', kind: 'keyframe', title: 't', prompt: 'p' }] }, /Unrecognized key/);
+  rejects('make_artifact', { fileType: 'table', title: 't', content: 'c', nodes: [{ clientId: 'c', kind: 'keyframe', title: 't', prompt: 'p' }] }, { code: 'unrecognized_keys', keys: ['nodes'] });
   // 阳性对照：最小合法值通过。
   assert.ok(byName.get('stage_camera')!.schema.safeParse({ directorNodeId: 'n1', baseRevision: 'r1', shots: [{ id: 'a', move: { kind: 'push_in' } }] }).success);
 });
