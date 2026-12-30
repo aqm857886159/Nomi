@@ -1,6 +1,5 @@
 // 点标签 = 去那样东西那里，那边闪一下。画布上的走现役那一条（revealNodeFromChat）；时间轴的只多一件事：先让时间轴看得见。
 import { useWorkbenchStore } from '../../workbenchStore'
-import { showingVersions } from '../../timeline/versions/timelineVersionViewSlice'
 import { flashThing } from './pointedThings'
 import { revealNodeFromChat } from './revealNodeFromChat'
 import type { Thing } from './thingLink'
@@ -10,6 +9,8 @@ function showTimeline(): void {
   const store = useWorkbenchStore.getState()
   if (store.workspaceMode === 'generation') store.setTimelinePanelCollapsed(false)
   else if (store.workspaceMode !== 'preview') store.setWorkspaceMode('preview')
+  // 正翻着留过的一版：标签说的是现在这一版里的那一段，先回来。
+  if (store.timelineVersionsOpen?.viewed) store.leaveTimelineVersion()
 }
 
 export async function revealThing(thing: Thing, label: string): Promise<void> {

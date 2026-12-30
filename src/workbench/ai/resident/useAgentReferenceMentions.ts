@@ -88,7 +88,7 @@ export function useAgentReferenceMentions({ projectId, conversationKey, attachme
     const asset=assets.find(candidate=>candidate.id===item.key)
     if (!asset) return null
     if (asset.origin.source !== 'canvas') return select(asset)
-    // 画布上的那张：和「指一下」点到它是同一枚标签。挑的是旧版本就带上哪一版。
+    // 画布上的那张：和「指一处」点到它是同一枚标签。挑的是旧版本就带上哪一版。
     const { nodeId, resultId } = asset.origin
     const shown = useGenerationCanvasStore.getState().nodes.find(node => node.id === nodeId)?.result
     const older = resultId && (!shown || resultIdentity(shown) !== resultId)

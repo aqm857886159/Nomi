@@ -1,11 +1,11 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ICON_TIERS, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchIconButton } from '../../../design'
 import { IconPointer } from '../../../vendor/tablerIcons'
 import { cn } from '../../../utils/cn'
 import { stopPointing, usePointing } from './pointedThings'
 
-/** 「指一下」：按下以后，画布上拖一处、点一张卡、点时间轴一段，都写进句子里。再按一次、按 Esc、发出去就停。 */
+/** 「指一处」：按下以后，画布上拖一处、点一张卡、点时间轴一段，都写进句子里。再按一次、按 Esc、发出去就停。 */
 export function PointButton({ onClick }: { onClick: () => void }): JSX.Element {
   const { t } = useTranslation()
   const pointing = usePointing((state) => state.pointing)
@@ -24,11 +24,9 @@ export function PointButton({ onClick }: { onClick: () => void }): JSX.Element {
     <TooltipProvider delayDuration={250} disableHoverableContent>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button type="button" data-v4-control="point" aria-pressed={pointing} aria-label={t('agentPanelV4.pointing.start')}
+          <WorkbenchIconButton size="sm" icon={<IconPointer aria-hidden="true" />} label={t('agentPanelV4.pointing.start')} title="" data-v4-control="point" aria-pressed={pointing}
             onMouseDown={(event) => event.preventDefault()} onClick={onClick}
-            className={cn('grid size-7 shrink-0 place-items-center rounded-nomi-sm', pointing ? 'bg-nomi-ink text-nomi-paper' : 'text-nomi-ink-80 hover:bg-nomi-ink-05')}>
-            <IconPointer size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />
-          </button>
+            className={cn('shrink-0 rounded-nomi-sm', pointing ? 'bg-nomi-ink text-nomi-paper hover:bg-nomi-ink hover:text-nomi-paper' : 'text-nomi-ink-80 hover:bg-nomi-ink-05')} />
         </TooltipTrigger>
         <TooltipContent side="top">{t('agentPanelV4.pointing.start')}</TooltipContent>
       </Tooltip>

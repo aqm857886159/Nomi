@@ -8,6 +8,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { AnchoredPopover } from '../../../design/AnchoredPopover'
 import { IconX } from '../../../vendor/tablerIcons'
 import { cn } from '../../../utils/cn'
@@ -28,7 +29,7 @@ import { useTimelineClipName } from '../../timeline/useTimelineClipName'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { ActionIcon } from '../v4/AgentPanelV4Icons'
 import { PointedNumber } from './PointedNumber'
-import { lightThing, unlightThing, usePointing, useThingGlow } from './pointedThings'
+import { lightThing, ThingTagRemoval, unlightThing, usePointing, useThingGlow } from './pointedThings'
 import { revealThing } from './revealThing'
 import { parseThingUrl, type Thing } from './thingLink'
 import { ClipPicture, StillPicture, type PictureSize } from './ThingPicture'
@@ -36,9 +37,6 @@ import { ClipPicture, StillPicture, type PictureSize } from './ThingPicture'
 const SMALL: PictureSize = { height: 20 }
 const BIG: PictureSize = { height: 160, widest: 216 }
 const BIG_PICTURE_AFTER_MS = 280
-
-/** 输入框里的标签多一颗 ×；历史和回话里没有。 */
-export const ThingTagRemoval = React.createContext<((url: string) => void) | null>(null)
 
 type TagProps = Readonly<{ url: string; thing: Thing; n?: number; words?: string }>
 type FaceProps = TagProps & Readonly<{
@@ -84,26 +82,24 @@ function TagFace({ url, thing, n, words, name, note, full, gone = false, picture
   return (
     <span ref={ref} contentEditable={false} data-thing-tag={thing.kind} data-thing-url={url} data-hot={hot || undefined} data-flash={flash || undefined}
       className="group/thing relative -top-px mx-0.5 inline-flex align-middle" onPointerEnter={enter} onPointerLeave={leave}>
-      <button type="button" disabled={gone} aria-label={[n, spoken, aside].filter(Boolean).join(' ')}
+      <WorkbenchButton variant="text" size="xs" disabled={gone} aria-label={[n, spoken, aside].filter(Boolean).join(' ')}
         tabIndex={remove ? -1 : undefined}
         onFocus={remove ? undefined : enter} onBlur={remove ? undefined : leave}
         onMouseDown={remove ? (event) => event.preventDefault() : undefined}
         onClick={() => { leave(); void revealThing(thing, spoken) }}
-        className={cn('inline-flex h-6 max-w-[220px] items-center gap-1 rounded-nomi-sm bg-nomi-paper px-0.5 text-caption font-medium leading-none text-nomi-ink transition-shadow duration-nomi-fast',
-          gone ? 'cursor-default pr-1.5 text-nomi-ink-40 ring-1 ring-inset ring-nomi-line'
+        className={cn('h-6 max-w-[220px] gap-1 rounded-nomi-sm bg-nomi-paper px-0.5 text-caption leading-none text-nomi-ink',
+          gone ? 'pr-1.5 text-nomi-ink-40 ring-1 ring-inset ring-nomi-line hover:text-nomi-ink-40 disabled:cursor-default disabled:opacity-100'
             : flash ? '[box-shadow:0_0_0_1.5px_var(--nomi-ink),0_0_0_5px_color-mix(in_oklab,var(--nomi-ink)_12%,transparent)]'
               : hot ? '[box-shadow:0_0_0_1.5px_var(--nomi-ink)]' : '[box-shadow:0_0_0_1px_var(--nomi-line)]')}>
         {n ? <PointedNumber n={n} className={cn('ml-0.5', gone && 'bg-nomi-ink-30')} /> : null}
         {gone ? null : picture(SMALL)}
         <span className={cn('truncate', n || !gone ? 'pl-0.5' : 'pl-1.5', !aside && 'pr-1', gone && words && 'line-through')}>{spoken}</span>
         {aside ? <span className={cn('shrink-0 pr-1 font-normal tabular-nums', !gone && 'text-nomi-ink-60')}>{aside}</span> : null}
-      </button>
+      </WorkbenchButton>
       {remove ? (
-        <button type="button" tabIndex={-1} aria-label={t('agentPanelV4.pointing.remove', { name: spoken })} data-thing-remove=""
+        <WorkbenchIconButton iconTier="corner" icon={<IconX aria-hidden="true" />} label={t('agentPanelV4.pointing.remove', { name: spoken })} title="" tabIndex={-1} data-thing-remove=""
           onMouseDown={(event) => event.preventDefault()} onClick={() => remove(url)}
-          className="absolute -right-2 -top-2 hidden size-4 place-items-center rounded-pill bg-nomi-ink text-nomi-paper before:absolute before:-inset-1 group-hover/thing:grid">
-          <IconX size={10} stroke={2.4} aria-hidden="true" />
-        </button>
+          className="absolute -right-2 -top-2 hidden size-4 rounded-pill bg-nomi-ink text-nomi-paper before:absolute before:-inset-1 hover:bg-nomi-ink hover:text-nomi-paper group-hover/thing:grid [&>svg]:size-[10px]" />
       ) : null}
       {big ? (
         <AnchoredPopover anchorRef={ref} gap={8} side="top" passThrough>
@@ -158,7 +154,6 @@ const clipById = (id: string) => (state: { timeline: { tracks: readonly { clips:
   state.timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === id)
 
 function ClipTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: 'clip' }> }): JSX.Element {
-  const { t } = useTranslation()
   const clip = useWorkbenchStore(clipById(thing.clipId))
   const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
   const name = useTimelineClipName(clip)

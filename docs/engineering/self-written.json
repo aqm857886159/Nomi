@@ -1091,6 +1091,30 @@
       "reason": "对话里一镜一行：这一镜说什么、出到哪一步，点了去画布上那一张"
     },
     {
+      "path": "src/workbench/ai/pointer/Thing*",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮"
+    },
+    {
+      "path": "src/workbench/ai/pointer/thingLink*",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮；这里是它的链接写法，写法照 OpenFilm（MIT）的「一样东西一条链接」"
+    },
+    {
+      "path": "src/workbench/ai/pointer/pointedThings.ts",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮；指着哪几样从句子里读，不另存一份"
+    },
+    {
+      "path": "src/workbench/ai/pointer/Pointed*",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮"
+    },
+    {
+      "path": "src/workbench/ai/pointer/PointButton.tsx",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮；按下它开始指"
+    },
+    {
+      "path": "src/workbench/ai/pointer/revealThing.ts",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮；点了跳过去走 revealNodeFromChat 和时间轴播放头"
+    },
+    {
       "path": "src/workbench/ai/pointer/shotLineFacts.ts",
       "reason": "对话里一镜一行：从镜头的提示词读出引号里的话、画面和说话人的参考图"
     },
@@ -6982,6 +7006,22 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/pointedThings/pointedThingsLabKit.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/pointedThings/states/01-point-and-say.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/pointedThings/states/02-reply.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/pointedThings/states/03-round-or-square.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/nodeQuickActions/nodeQuickActionsLabKit.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -10956,6 +10996,31 @@
       ],
       "whyNotIntegrated": "领域约束：回他哪一段话要看这条片子里还有没有他自己就能改的字、要不要拍新画面、这一段约多少钱，只有本仓的时间轴和报价知道。这个 hook 只把草稿、对话和回话接到一起，没有新的队列或计时器。",
       "revisitWhen": "pi 会话能在没有模型时先收下一句、连上再发时，把留话这一段换成它的。"
+    },
+    {
+      "id": "pointed-things-hooks",
+      "capability": "卡上那张图去掉留白后实际占哪一块；鼠标停在那张卡、那一段上时，话里指着它的那枚标签跟着亮",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/render/useContainedImageBox.ts",
+        "src/workbench/ai/pointer/useLitFromHost.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "浏览器自带的 object-fit: contain：图会居中留白，但不告诉外面留了多少，框就没法钉在画面上",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/object-fit"
+        },
+        {
+          "name": "浏览器自带的 ResizeObserver：量大小用的就是它，这个 hook 只多算一步去掉留白",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver"
+        },
+        {
+          "name": "本仓画布已有的悬停互亮（整张卡）：整张卡走它；圈的一处、时间轴的一段它不认",
+          "source": "src/workbench/generationCanvas/store/nodeExternalHighlightStore.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：框是按画面的比例记的，要对得上生成结果这张图本身；互相亮的两头是画布的卡、时间轴的段和话里的标签，只有本仓认得它们是同一样东西。两个 hook 都没有新的计时器或队列。",
+      "revisitWhen": "画布已有的悬停互亮能认时间轴的段和卡上的一处时，把后一个并进去。"
     }
   ]
 }

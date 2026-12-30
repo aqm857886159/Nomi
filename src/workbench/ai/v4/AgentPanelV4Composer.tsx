@@ -26,8 +26,7 @@ import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
 import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
 import { AssetFileButton } from '../../assets/AssetReferenceButton'
 import { PointButton } from '../pointer/PointButton'
-import { dropThing } from '../pointer/pointedThings'
-import { ThingTagRemoval } from '../pointer/ThingTag'
+import { dropThing, ThingTagRemoval } from '../pointer/pointedThings'
 import { ReferenceNamesContext } from '../../assets/referenceNames'
 import { referenceNameKey, referenceNamesFromKey } from '../../generationCanvas/nodes/canvasReferenceNames'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -86,7 +85,7 @@ export type AgentPanelV4ComposerProps = {
   onPasteCapture?: React.ClipboardEventHandler<HTMLElement>
   /** 有文件正拖在助手面板上：松手会放进这个框。 */
   dropping?: boolean
-  /** 「指一下」：去画布、时间轴上指给它看。不给就没有这一颗。 */
+  /** 「指一处」：去画布、时间轴上指给它看。不给就没有这一颗。 */
   onPoint?: () => void
   /** 模型钮上显示的文字。没选模型时由调用方给「去选模型」一类的实话，不写死型号。 */
   modelLabel?: string

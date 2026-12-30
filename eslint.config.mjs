@@ -327,6 +327,7 @@ const NON_COMPOSER_MEASUREMENTS = [
   'src/workbench/generationCanvas/nodes/whiteboard/WhiteboardLeaferCanvas.tsx', // 白板坐标转换
   'src/workbench/generationCanvas/nodes/whiteboard/useWhiteboardCanvasDocument.ts', // 白板文档坐标转换
   'src/workbench/generationCanvas/nodes/render/ImageCropGridOverlay.tsx', // 裁剪格覆盖媒体框的位置
+  'src/workbench/generationCanvas/nodes/render/useContainedImageBox.ts', // 卡上那张图实际占哪一块（从 ImageCropGridOverlay 原样搬出）
   'src/workbench/generationCanvas/nodes/render/AudioStripNode.tsx', // 音频条指针位置
   'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx', // 结果版本卡和节点对齐
   'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.tsx', // 版本视频寻址

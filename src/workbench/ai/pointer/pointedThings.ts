@@ -15,7 +15,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { nextNumber, parseThingUrl, sameThing, thingUrl, type Thing, type ThingInText } from './thingLink'
 
 type PointingState = {
-  /** 「指一下」按下了：在卡上拖是圈一处，点是指这张卡，点一段是指这一段。 */
+  /** 「指一处」按下了：在卡上拖是圈一处，点是指这张卡，点一段是指这一段。 */
   pointing: boolean
   /** 鼠标停着的那一样（标签、框、片段，谁停都算）。 */
   lit: Thing | null
@@ -24,6 +24,9 @@ type PointingState = {
   /** 正被拖的那个框此刻在哪；松手才写进句子（一次撤销）。 */
   live: Readonly<{ url: string; box: RegionRect }> | null
 }
+
+/** 输入框里的标签多一颗 ×；历史和回话里没有。 */
+export const ThingTagRemoval = React.createContext<((url: string) => void) | null>(null)
 
 const STILL: PointingState = { pointing: false, lit: null, flash: null, live: null }
 export const usePointing = create<PointingState>(() => STILL)
@@ -36,8 +39,8 @@ export function flashThing(thing: Thing): void {
   flashTimer = setTimeout(() => usePointing.setState({ flash: null }), EXTERNAL_FLASH_MS)
 }
 
-/** 寿命：指着的是这个项目里的东西，换项目就清。 @internal 只给测试用 */
-export const pointingLifetime = declareStoreLifetime({
+/** 寿命：指着的是这个项目里的东西，换项目就清。 */
+declareStoreLifetime({
   store: 'usePointing',
   fields: { pointing: 'project', lit: 'project', flash: 'project', live: 'project' },
   releaseProject: () => { clearTimeout(flashTimer); usePointing.setState(STILL) },

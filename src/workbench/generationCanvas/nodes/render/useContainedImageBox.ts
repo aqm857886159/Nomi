@@ -2,7 +2,7 @@ import React from 'react'
 import type { PixelSize } from '../../regionEdit/regionEdit'
 import { containedImageBox, type DisplayBox } from './cropGridGeometry'
 
-/** 图在这个容器里真正占的那一块（去掉两边留白），容器变大小跟着量。裁剪、改一块、指一下的框都按它摆。 */
+/** 图在这个容器里真正占的那一块（去掉两边留白），容器变大小跟着量。裁剪、改一块、指一处的框都按它摆。 */
 export function useContainedImageBox(ref: React.RefObject<HTMLElement | null>, natural: PixelSize | null): DisplayBox | null {
   const [stage, setStage] = React.useState<DisplayBox | null>(null)
   const width = natural?.width

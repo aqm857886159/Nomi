@@ -358,7 +358,7 @@ const REGION_CORNERS = [
   { corner: 'se', x: 1, y: 1, cursor: 'cursor-nwse-resize' },
 ] as const
 
-/** 图上圈一块的那个框（「改一块」「指一下」同一个）：白线加一圈很细的深色，浅图深图上都看得见；把手贴着边、框再小也不叠在一起。 */
+/** 图上圈一块的那个框（「改一块」「指一处」同一个）：白线加一圈很细的深色，浅图深图上都看得见；把手贴着边、框再小也不叠在一起。 */
 export function RegionBox({ region, stage, grips = true, beginDrag }: {
   region: Pick<CropRegion, 'rect' | 'away' | 'busy' | 'zoom' | 'label'>
   stage: DisplayBox

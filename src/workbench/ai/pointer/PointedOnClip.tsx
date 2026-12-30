@@ -1,5 +1,4 @@
 import React, { type JSX } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { PointedNumber } from './PointedNumber'
@@ -8,11 +7,10 @@ import { sameThing, type Thing } from './thingLink'
 import { useLitFromHost } from './useLitFromHost'
 
 /**
- * 时间轴一段上「指到的东西」：亮一圈、左上角的号，和「指一下」按下时接手的那只鼠标。
+ * 时间轴一段上「指到的东西」：亮一圈、左上角的号，和「指一处」按下时接手的那只鼠标。
  * 接手时盖住整段（连两头的把手），点了就是指它：不选中、不拖、不挪播放头。
  */
 export function PointedOnClip({ clip, top }: { clip: TimelineClip; top: number }): JSX.Element | null {
-  const { t } = useTranslation()
   const ref = React.useRef<HTMLDivElement>(null)
   const entry = useThingsOnClip(clip.id)[0]
   const pointing = usePointing((state) => state.pointing)
@@ -32,7 +30,7 @@ export function PointedOnClip({ clip, top }: { clip: TimelineClip; top: number }
         {entry?.n ? <PointedNumber n={entry.n} className="absolute left-1 [box-shadow:0_0_0_1.5px_var(--nomi-paper)]" style={{ top: top + 4 }} /> : null}
       </div>
       {pointing ? (
-        <button type="button" tabIndex={-1} data-point-at-clip={clip.id} aria-label={t('agentPanelV4.pointing.clip')}
+        <div aria-hidden="true" data-point-at-clip={clip.id}
           className="absolute inset-0 z-[5] cursor-crosshair rounded-nomi-sm hover:[box-shadow:inset_0_0_0_2px_var(--nomi-ink)]"
           onPointerDown={(event) => { event.preventDefault(); event.stopPropagation() }}
           onClick={(event) => { event.stopPropagation(); pointAt(here) }} />
