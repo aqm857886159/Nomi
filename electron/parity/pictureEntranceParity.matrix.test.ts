@@ -1,0 +1,433 @@
+/**
+ * 「放进去的图，界面写了发就真的发」：全部视频和图片档案 × 三个入口（画布卡、分镜行、助手工具）× 三种摆法。
+ *
+ * 为什么有它：放宽一个模型的单图上限时，全档案都测过，但只测了画布的卡；分镜行走另一段代码，一次没量，
+ * 结果一镜放了画面、花了钱，拿回一条和图无关的片子。所以量的单位是「入口 × 摆法」，换个入口不许再漏。
+ *
+ * 每一格比四样东西（全走真函数，只看拼好的请求，不发、不花钱）：
+ *   放进去的 = 界面写在用的 ∪ 界面明说这次不发的（一张都不许悄悄没了）；
+ *   界面写在用的 = 报价那份请求里的 = 真要发的那份请求里的，方式也同一个。
+ * 界面拦住不让生成的（必填没齐）不比报价和请求，只比第一条。
+ *
+ * 模型从真目录全量取，不写名单：新接一个自动进来；没有目录行的档案补一行占位目录。
+ * 每一行目录都量自动和它的每一种方式，不抽样：几百行 × 几种方式，整份几十秒。
+ */
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("electron", async () => {
+  const nodeFs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { electronStub } = await import("./parityElectronMock");
+  return electronStub(nodeFs.mkdtempSync(path.join(os.tmpdir(), "nomi-picture-entrance-")));
+});
+
+// 渲染层读目录走桌面桥；这里接到同一份真目录上，往上的清单投影、默认模型、缓存全走真的。
+const bridge = vi.hoisted(() => ({ models: [] as Array<{ kind: string; vendorKey: string }>, vendors: [] as unknown[], entries: [] as readonly unknown[], vendorOrder: [] as string[] }));
+vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/workbench/api/modelCatalogApi")>()),
+  listWorkbenchModelCatalogModels: async ({ kind, vendorKey }: { kind?: string; vendorKey?: string } = {}) =>
+    bridge.models.filter((model) => (!kind || model.kind === kind) && (!vendorKey || model.vendorKey === vendorKey)),
+  listWorkbenchModelCatalogVendors: async () => bridge.vendors,
+  getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
+    const revision = getCatalogStoreGeneration();
+    return knownRevision === revision ? { revision } : { revision, entries: bridge.entries };
+  },
+  getWorkbenchModelCatalogHealth: async () => ({ ok: true, counts: {}, byKind: [], issues: [] }),
+}));
+vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPreference: async () => ({ schemaVersion: 1, orderedVendorKeys: bridge.vendorOrder }) }));
+vi.mock("../../src/workbench/project/workbenchProjectSession", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/workbench/project/workbenchProjectSession")>()),
+  persistActiveWorkbenchProjectNow: async () => null,
+}));
+
+import { buildWorld } from "../../tests/world";
+import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
+import { admitPlanCandidate, type PlanCandidate } from "../capabilityCore/executionContract";
+import { createGenerationProviderBootstrap } from "../capabilityCore/generationProviderBootstrap";
+import { normalizeAuthoredCandidate, videoCompileOptions } from "../capabilityCore/mcpGenerationVideoResolve";
+import { createCatalogModuleRegistry } from "../capabilityCore/moduleCatalogBootstrap";
+import { catalogRowSnapshot, setCatalogRowLookup } from "../capabilityCore/modelAdmissionSchema";
+import { installCatalogRowLookup } from "../capabilityCore/modelSpecRead";
+import { admitShotIdentity, semanticCandidateFromParams } from "../capabilityCore/semanticGenerationCandidate";
+import { deriveUsableVideoModelCandidates } from "../capabilityCore/usableVideoModelCandidates";
+import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
+import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
+import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
+import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
+import { EVERY_VARIANT, everyBuiltInArchetype, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
+import type { ShotFrame } from "../shared/storyboard/shotFrames";
+import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { handleCapabilityApply } from "../../src/workbench/capability/capabilityApplyHandler";
+import { resolveShotArchetypeMode, shotModelOption } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { materializeShotRow } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
+import { shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
+import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
+import { loadStoryboardDefaultModels } from "../../src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel";
+import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
+import { shotFrameClientId, type PlanShot, type StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
+import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
+import { applyHumanModeChoice, effectiveArchetypeMode } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { addAssetUrlToNode } from "../../src/workbench/generationCanvas/nodes/nodeAssetWrite";
+import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
+import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
+import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
+import { priceCandidateOf } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
+import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
+
+const NOW = "2026-12-31T00:00:00.000Z";
+const PROJECT_ID = "proj-picture-entrance";
+const FIXTURE_VENDOR = "picture-parity";
+type Kind = "video" | "image";
+
+// ── 目录：真目录 + 给没有目录行的档案补一行 ──
+
+const ARCHETYPES = everyBuiltInArchetype().filter((archetype): archetype is ModelArchetype & { kind: Kind } => archetype.kind === "video" || archetype.kind === "image");
+type CatalogRow = ReturnType<typeof listModelCatalogModels>[number];
+const archetypeOfRow = (row: CatalogRow) => resolveModelArchetype({ modelKey: row.modelKey, vendorKey: row.vendorKey, meta: row.meta }, { variant: EVERY_VARIANT });
+
+const builtIn = buildWorld({ projects: [] });
+const leaveBuiltIn = builtIn.activate();
+/** 要本机装好命令行工具才许打开的那家，测试里开不了：它的档案走下面的补位行。 */
+const vendorKeys = listModelCatalogVendors().map((vendor) => vendor.key).filter((key) => key !== "antigravity-cli");
+const covered = new Set(listModelCatalogModels().filter((row) => vendorKeys.includes(row.vendorKey)).map((row) => archetypeOfRow(row)?.id));
+leaveBuiltIn();
+builtIn.cleanup();
+
+const world = buildWorld({
+  projects: [],
+  encryptedApiKeys: Object.fromEntries([...vendorKeys, FIXTURE_VENDOR].map((key) => [key, makeApiKeyRecordFromPlain("test-key", key, true, NOW, NOW)])),
+  catalog: {
+    vendors: [{ key: FIXTURE_VENDOR, name: "补位", enabled: true, baseUrlHint: "http://127.0.0.1:9", authType: "bearer" }, ...vendorKeys.map((key) => ({ key, enabled: true }))],
+    models: ARCHETYPES.filter((archetype) => !covered.has(archetype.id)).map((archetype) => ({
+      modelKey: archetype.identifierPatterns[0], vendorKey: FIXTURE_VENDOR, labelZh: archetype.label, kind: archetype.kind, enabled: true, selectable: true,
+      meta: { archetypeId: archetype.id, adapter: { publicationModes: [...new Set(archetype.modes.map((mode) => modeTransportFor(mode, archetype, FIXTURE_VENDOR)))] } },
+    })),
+  },
+});
+const leaveWorld = world.activate();
+installCatalogRowLookup(); // 生产里装配期装一次（appIntegration）：只靠目录行认档案的模型要它。
+const rowLookup = catalogRowSnapshot(); // 目录全程不变：拿它装好的那一份反复用，不为每一格重拷一遍整本目录。
+setCatalogRowLookup(() => rowLookup);
+bridge.models = listModelCatalogModels();
+bridge.vendors = listModelCatalogVendors();
+bridge.entries = readLaneAvailableModels();
+const bootstrap = createGenerationProviderBootstrap(readCatalog(), { catalogReader: () => readCatalog() });
+const registry = createCatalogModuleRegistry(readCatalog(), { readinessByProvider: bootstrap.readinessByProvider });
+const videoCandidates = deriveUsableVideoModelCandidates();
+afterAll(() => { leaveWorld(); world.cleanup(); });
+
+type Subject = { label: string; kind: Kind; modelKey: string; vendorKey: string; archetype: ModelArchetype };
+const subjects: Subject[] = (bridge.models as unknown as CatalogRow[]).flatMap((row): Subject[] => {
+  const archetype = (row.kind === "video" || row.kind === "image") && row.published ? archetypeOfRow(row) : null;
+  if (!archetype || archetype.kind !== row.kind) return [];
+  return [{ label: `${row.vendorKey}/${row.modelKey}`, kind: row.kind as Kind, modelKey: row.modelKey, vendorKey: row.vendorKey, archetype }];
+});
+
+// ── 摆法 ──
+
+type Placement = "只放画面" | "画面加参考" | "只有尾帧";
+type Role = "first_frame" | "last_frame" | "reference";
+/** `pending`：画面还没出图（`mixed` = 素材和还没出的隔着放）；`unchosen`：镜头没选模型，走设置里保存的默认模型；`repeated`：每张画面都是同一张图。 */
+type Given = { placement: Placement; pictures: number; references: number; pending?: boolean | "mixed"; unchosen?: boolean; repeated?: boolean };
+
+const IMAGE_SLOTS: ReadonlySet<string> = new Set(["first_frame", "last_frame", "image_ref"]);
+/** 张数取 1、3，和比这个模型写明的最大图片上限多一张（没写上限就放 20 张）。 */
+function picturesOver(archetype: ModelArchetype): number {
+  const limits = archetype.modes.map((mode) => mode.slots.filter((slot) => IMAGE_SLOTS.has(slot.kind)).reduce((sum, slot) => sum + (slot.max ?? (slot.kind === "image_ref" ? Infinity : 1)), 0));
+  const widest = Math.max(0, ...limits.map((limit, index) => Math.min(limit, archetype.modes[index]!.attachmentLimits?.maxImages ?? Infinity, archetype.modes[index]!.maxTotalReferences ?? Infinity)));
+  return Number.isFinite(widest) ? widest + 1 : 20;
+}
+/** 光放一张图就能跑的方式：有收图的格，图片加起来最少要的不超过一张，别的格都可以空着。 */
+const takesOnePicture = (mode: ArchetypeMode) => mode.slots.some((slot) => IMAGE_SLOTS.has(slot.kind)) && mode.slots.every((slot) => slot.min === 0 || IMAGE_SLOTS.has(slot.kind))
+  && mode.slots.reduce((sum, slot) => sum + slot.min, 0) <= 1;
+
+const assetUrl = (name: string) => `nomi-local://asset/p/${name}.png`;
+const names = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index + 1}`);
+
+// ── 量出来的四样 ──
+
+type Request = { kind: string; extras?: Record<string, unknown> } | null | undefined;
+/** `lists`：请求里每个数组各装了哪几张（先后要紧）；`asFrame`：当首帧 / 尾帧发的。 */
+type Sent = { mode: string | undefined; media: string[]; lists: string[][]; asFrame: string[] };
+/** `frames`：只有这几张许当首帧 / 尾帧发（分镜行：参考图是给模型看的样子，不是片子的头尾）。 */
+type Measured = { frames?: string[]; given: string[]; using: string[]; notSent: string[]; mode: string | undefined; blocked: boolean; requests: Record<string, Sent | null> };
+
+const nameIn = (url: string) => url.split("/").at(-1)!.replace(/\.[a-z0-9]+$/, "");
+const FRAME_KEY = /first|last|^end_/i;
+const roleOf = (value: unknown) => String((value as { role?: unknown } | null)?.role ?? "");
+/** 请求里真带着的图，按名字。还没出的画面在请求里是占位，`nameOf` 把它换回那张画面的名字。 */
+function sentIn(request: Request, nameOf: (name: string) => string = (name) => name): Sent | null {
+  if (!request) return null;
+  const media = new Set<string>();
+  const asFrame = new Set<string>();
+  const lists: string[][] = [];
+  const walk = (value: unknown, frame = false): string[] => {
+    if (typeof value === "string") {
+      if (!value.startsWith("nomi-local://")) return [];
+      const name = nameOf(nameIn(value));
+      media.add(name);
+      if (frame) asFrame.add(name);
+      return [name];
+    }
+    if (Array.isArray(value)) {
+      // 每一项都写明用途（首帧 / 尾帧 / 参考）的数组，先后只在同一种用途里算数。
+      const byRole = new Map<string, string[]>();
+      for (const item of value) byRole.set(roleOf(item), [...(byRole.get(roleOf(item)) ?? []), ...walk(item, frame)]);
+      lists.push(...byRole.values());
+      return [...byRole.values()].flat();
+    }
+    if (!value || typeof value !== "object") return [];
+    return Object.entries(value).flatMap(([key, item]) => walk(item, frame || FRAME_KEY.test(key) || FRAME_KEY.test(roleOf(value))));
+  };
+  walk(request.extras?.archetypeInput);
+  return { mode: (request.extras?.archetype as { modeId?: string } | undefined)?.modeId, media: [...media].sort(), lists, asFrame: [...asFrame].sort() };
+}
+const canvas = () => useGenerationCanvasStore.getState();
+function clearCanvas() {
+  resetClientIdRegistry();
+  canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] });
+}
+type Graph = { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] };
+/** 画布节点真要发的那一份（执行器和批量点头都从 `catalogTaskOf` 拿）。发不出去 = null。 */
+function requestOf(node: GenerationCanvasNode, graph: Graph): Request {
+  const task = catalogTaskOf(node, graph as Parameters<typeof catalogTaskOf>[1]);
+  try {
+    return buildCatalogTaskRequest(task.node, task.options).request;
+  } catch {
+    return null;
+  }
+}
+/** 画布上一张卡：参考行写在用的、淡显「不会发」的，和它的报价、请求。 */
+function measureCard(subject: Subject, node: GenerationCanvasNode, graph: Graph, given: string[]): Measured {
+  const shown = resolveReferencePlacement(node, graph.nodes, graph.edges);
+  const mode = effectiveArchetypeMode(subject.archetype, node, graph);
+  const linked = graph.edges.filter((edge) => edge.target === node.id).flatMap((edge) => graph.nodes.find((source) => source.id === edge.source)?.result?.url ?? []);
+  const inUse = new Set(shown.slots.flatMap((slot) => slot.fills.map((fill) => fill.url)));
+  return {
+    given, mode: mode.mode.id, blocked: mode.status === "needsInput",
+    using: shown.slots.flatMap((slot) => slot.fills.flatMap((fill) => (fill.url ? [nameIn(fill.url)] : []))),
+    // 参考行把连着、但没落进格的图也淡显「不会发」（referenceRowModel.unusedUrls），这里同一口径。
+    notSent: [...shown.unused, ...linked.filter((url) => !inUse.has(url))].map(nameIn),
+    requests: { 报价: sentIn(priceCandidateOf(node, graph).request?.request as Request), 真发: sentIn(requestOf(node, graph)) },
+  };
+}
+
+// ── 入口一：画布卡（把图一张张放上去；首尾帧从画布上的图连线进来） ──
+
+function onCanvasCard(subject: Subject, modeId: string | undefined, { placement, pictures, references }: Given): Measured {
+  const base = { modelKey: subject.modelKey, modelVendor: subject.vendorKey, vendor: subject.vendorKey, archetype: { id: subject.archetype.id } };
+  let node = { id: "card", kind: subject.kind, title: "", prompt: "推门", position: { x: 0, y: 0 },
+    meta: modeId ? applyHumanModeChoice(base, subject.archetype, modeId) : base } as GenerationCanvasNode;
+  const role: Role | undefined = placement === "只有尾帧" ? "last_frame" : placement === "画面加参考" ? (subject.kind === "video" ? "first_frame" : "reference") : undefined;
+  const linked = role ? names("frame", pictures) : [];
+  const graph = (): Graph => ({
+    nodes: [node, ...linked.map((name) => ({ id: name, kind: "image", title: "", position: { x: 0, y: 0 }, status: "success", meta: {}, result: { id: `r-${name}`, type: "image", url: assetUrl(name), createdAt: 1 } }) as unknown as GenerationCanvasNode)],
+    edges: linked.map((name, order) => ({ id: `e-${name}`, source: name, target: "card", mode: role, order }) as GenerationCanvasEdge),
+  });
+  const refused: string[] = [];
+  const uploads = role ? names("ref", references) : names("frame", pictures);
+  for (const name of uploads) {
+    const outcome = addAssetUrlToNode("card", "image", assetUrl(name), { latestNode: () => node, updateNode: (_id, patch) => { node = { ...node, ...patch } as GenerationCanvasNode; } }, graph());
+    if (outcome.status !== "added") refused.push(name); // 当场告诉他放不下，图没上卡。
+  }
+  const measured = measureCard(subject, node, graph(), [...linked, ...uploads]);
+  return { ...measured, notSent: [...measured.notSent, ...refused] };
+}
+
+// ── 入口二：分镜行（行上写的、整批问价、这一行落画布后真要发的；整份方案落画布是同一镜的另一条路） ──
+
+async function onStoryboardRow(subject: Subject, modeId: string | undefined, { placement, pictures, references, pending, unchosen, repeated }: Given): Promise<Measured> {
+  const frameNames = subject.kind === "video" ? names("frame", pictures) : [];
+  const refNames = subject.kind === "video" ? names("ref", references) : names("ref", pictures + references);
+  const frames = frameNames.map((id, index): ShotFrame => ({ id, ...(placement === "只有尾帧" ? { role: "last" as const } : {}),
+    source: pending === true || (pending === "mixed" && index % 2 === 0) ? { kind: "generate", prompt: "推门", modelKey: "gpt-image-2", modelVendor: "apimart" } : { kind: "asset", binding: { url: assetUrl(repeated ? "frame-1" : id) } } }));
+  const shot: PlanShot = {
+    index: 1, shotId: "shot-1", shotKind: subject.kind, prompt: "推门", durationSec: subject.kind === "video" ? 5 : 0, anchorIds: [],
+    ...(unchosen ? {} : { modelKey: subject.modelKey, modelVendor: subject.vendorKey }), ...(modeId ? { modeId } : {}), ...(frames.length ? { frames } : {}),
+    ...(refNames.length ? { referenceBindings: { image_ref: refNames.map((name) => ({ url: assetUrl(name) })) } } : {}),
+  };
+  const plan: StoryboardPlan = { title: "放图对拍", anchors: [], shots: [shot] };
+  const context = { documentId: "doc", designId: "design", plan, initiator: "user" as const };
+  const nameOf = (name: string) => frameNames.find((id) => shotFrameClientId(shot, id) === name) ?? name;
+  clearCanvas();
+  const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions("image", "any-published"), preloadModelOptions("video", "any-published")]);
+  resetGenerationModelDefaultsForTest({ loaded: true, defaults: unchosen ? { [subject.kind]: { vendorKey: subject.vendorKey, modelKey: subject.modelKey } } : {} });
+  const defaultModels = unchosen ? await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions) : {};
+  const row = deriveStoryboardRowRuntimes({ plan, designId: "design", nodes: [], imageModelOptions, videoModelOptions, defaultModels })[0]!;
+  const option = shotModelOption(subject.kind === "video" ? videoModelOptions : imageModelOptions, shot, null, defaultModels[subject.kind]);
+  const display = resolveShotArchetypeMode(option, shot)!.frameDisplay;
+  const ignored = new Set(row.exec.ignoredAnchors.map((anchor) => nameIn(anchor.anchorId)));
+  const pictureOf = (id: string) => (repeated ? frameNames[0]! : id);
+  const measured: Measured = {
+    frames: frameNames, given: [...frameNames.map(pictureOf), ...refNames], mode: row.mode?.id, blocked: row.exec.status === "missing-required",
+    using: [...display.items.filter((item) => item.included).map((item) => pictureOf(item.frame.id)), ...refNames.filter((name) => !ignored.has(name))],
+    notSent: [...display.items.filter((item) => !item.included).map((item) => pictureOf(item.frame.id)), ...refNames.filter((name) => ignored.has(name))],
+    requests: {},
+  };
+  if (measured.blocked) return measured;
+  measured.requests.报价 = sentIn((await storyboardRowRequests(context, { shots: [{ shot, mode: row.mode }], cards: [] })).get(shotPriceKey(shot))?.at(-1)?.request as Request, nameOf);
+
+  // 待生成的画面都出好以后，视频卡自己会拼出什么。
+  const landed = (videoNode: (nodes: readonly GenerationCanvasNode[]) => GenerationCanvasNode | undefined): Request => {
+    const { edges } = canvas();
+    const nodes = canvas().nodes.map((node): GenerationCanvasNode => typeof node.meta?.storyboardFrameId === "string"
+      ? { ...node, status: "success", result: { id: `r-${node.id}`, type: "image", url: assetUrl(node.meta.storyboardFrameId), createdAt: 1 } } : node);
+    const node = videoNode(nodes);
+    return node && requestOf(node, { nodes, edges });
+  };
+  const { shotNodeId } = await materializeShotRow(context, shot, row.mode);
+  measured.requests.真发 = sentIn(landed((nodes) => nodes.find((node) => node.id === shotNodeId)));
+  clearCanvas();
+  await handleCapabilityApply("production.materialize-storyboard", { projectId: PROJECT_ID, plan });
+  measured.requests.整份方案落画布 = sentIn(landed((nodes) => nodes.find((node) => node.meta?.shotId === "shot-1" && typeof node.meta?.storyboardFrameId !== "string")));
+  return measured;
+}
+
+// ── 入口三：助手工具（起草 → 落库前准入 → 主进程落地报文 → 渲染层落地 → 节点） ──
+
+const runWith = (candidate: PlanCandidate): ProductionRun => {
+  const shot: ProductionGenerationShot = { shotId: "shot-1", candidate, updatedAt: NOW };
+  return {
+    schemaVersion: 1, runId: "run-picture", projectId: PROJECT_ID, revision: 1, status: "running", stageId: "generate",
+    playbook: { name: "generation.single-shot", version: "1.0.0" }, origin: { host: "nomi" },
+    policy: { trustedHosts: [], allowedProviders: [], allowedModels: [], maxSpend: null, maxAttemptsPerJob: 1, minimizeUploads: true },
+    budget: { currency: "CNY", authorized: 0, reserved: 0, actual: 0, unsettled: 0, unknownInFlight: 0 }, planVersion: 1, snapshotCursor: 0,
+    stages: [], gates: [], jobs: [], artifacts: [],
+    generationPlan: { operationId: "run-picture", state: "submitted", candidate, shots: [shot], updatedAt: NOW },
+    createdAt: NOW, updatedAt: NOW, brief: { goal: "picture entrance parity" },
+  } as ProductionRun;
+};
+
+async function viaAssistant(subject: Subject, modeId: string | undefined, { placement, pictures, references }: Given): Promise<Measured | { refused: string }> {
+  const role: Role | undefined = placement === "只有尾帧" ? "last_frame" : placement === "画面加参考" && subject.kind === "video" ? "first_frame" : undefined;
+  const drafted = [...names("frame", pictures).map((assetId) => ({ assetId, ...(role ? { role } : {}) })), ...names("ref", references).map((assetId) => ({ assetId }))];
+  const mode = subject.archetype.modes.find((candidate) => candidate.id === modeId);
+  let candidate: PlanCandidate;
+  try {
+    const semantic = semanticCandidateFromParams({
+      operationId: "picture",
+      params: { prompt: "推门", providerId: subject.vendorKey, modelId: subject.modelKey, kind: subject.kind, references: drafted,
+        ...(mode ? { modeId, taskKind: modeTransportFor(mode, subject.archetype, subject.vendorKey) } : {}) },
+      candidateFrom: (value) => generationCandidateSchema.parse(value) as PlanCandidate,
+      registry,
+      resolveAssetReferenceIdentity: (assetId) => ({ contentHash: `hash-${assetId}`, version: 1, kind: "image" as const }),
+    });
+    candidate = normalizeAuthoredCandidate(semantic, registry, videoCandidates).candidate;
+    admitShotIdentity(candidate, registry);
+    admitPlanCandidate(candidate, registry, videoCompileOptions(candidate, videoCandidates));
+  } catch (error) {
+    return { refused: String((error as { code?: unknown }).code ?? (error as Error).message) }; // 没落卡：助手当场收到理由。
+  }
+  clearCanvas();
+  const payload = buildMaterializeShotsPayload(runWith(candidate), { projectRoot: null, resolveReferenceUrl: (_projectId, reference) => assetUrl(reference.assetId) })!;
+  await handleCapabilityApply("production.materialize-shots", { ...payload, shots: payload.shots.map((shot) => ({ ...shot, kind: subject.kind })) });
+  const node = canvas().nodes.find((candidateNode) => candidateNode.meta?.productionShotId === "shot-1")!;
+  return measureCard(subject, node, canvas(), drafted.map((reference) => reference.assetId));
+}
+
+// ── 判 ──
+
+/**
+ * 张数、是哪几张、先后，一次比完：同一个数组里的先后就是片子的先后，换了位置也是发错。
+ * 方式：报价和真发永远同一个。界面上的方式只在真有图要发时比——手选了「全能参考」却一张都发不出去时，
+ * 行上写着他选的方式、每张都标「这次不发」，请求按文生走；没有图在里面丢，也没有哪一份另算。
+ */
+function problemsOf({ frames, given, using, notSent, mode, blocked, requests }: Measured): string[] {
+  const lost = given.filter((name) => !using.includes(name) && !notSent.includes(name));
+  const entries = Object.entries(requests);
+  const quoted = entries[0]?.[1];
+  return [
+    ...(lost.length ? [`悄悄没了 ${lost.join("、")}`] : []),
+    ...(blocked ? [] : entries.flatMap(([where, sent]) => {
+      if (!sent) return [`${where}拼不出请求`];
+      const shown = [...using].sort();
+      const swapped = sent.lists.filter((list) => list.some((name, index) => index > 0 && using.indexOf(list[index - 1]!) > using.indexOf(name)));
+      return [
+        ...(JSON.stringify(shown) === JSON.stringify(sent.media) ? [] : [`界面写发 [${shown.join("、")}]，${where} [${sent.media.join("、")}]`]),
+        ...swapped.map((list) => `界面先后 ${using.join("、")}，${where} ${list.join("、")}`),
+        ...sent.asFrame.filter((name) => frames && !frames.includes(name)).map((name) => `${where}把参考 ${name} 当首尾帧发`),
+        ...(shown.length === 0 || mode === sent.mode ? [] : [`界面按 ${mode}，${where}按 ${sent.mode}`]),
+        ...(quoted && quoted.mode !== sent.mode ? [`报价按 ${quoted.mode}，${where}按 ${sent.mode}`] : []),
+      ];
+    })),
+  ];
+}
+
+const ENTRANCES = {
+  画布卡: async (...args: [Subject, string | undefined, Given]) => onCanvasCard(...args),
+  分镜行: onStoryboardRow,
+  助手工具: viaAssistant,
+} as const;
+
+function placementsFor(subject: Subject, modeId: string | undefined, entrance: keyof typeof ENTRANCES): Given[] {
+  const over = picturesOver(subject.archetype);
+  const only = [...new Set([1, 3, over])].map((pictures): Given => ({ placement: "只放画面", pictures, references: 0 }));
+  const unchosen: Given[] = entrance === "分镜行" && !modeId ? [1, 3].map((pictures) => ({ placement: "只放画面", pictures, references: 0, unchosen: true })) : [];
+  if (subject.kind === "image") return [...only, { placement: "画面加参考", pictures: 1, references: 1 }, ...unchosen];
+  const pending: Given[] = entrance === "分镜行" ? [
+    ...unchosen, ...(modeId ? [] : [{ placement: "只放画面", pictures: 1, references: 0, pending: true, unchosen: true } as const]),
+    { placement: "只放画面", pictures: 2, references: 0, pending: "mixed" }, { placement: "只放画面", pictures: 3, references: 1, pending: "mixed" },
+    { placement: "只放画面", pictures: 1, references: 0, pending: true }, { placement: "只放画面", pictures: 3, references: 0, pending: true },
+    { placement: "画面加参考", pictures: 1, references: 1, pending: true }, { placement: "画面加参考", pictures: 3, references: 1 },
+    { placement: "只有尾帧", pictures: 1, references: 0, pending: true }, { placement: "只放画面", pictures: 2, references: 0, repeated: true },
+  ] : [];
+  return [...only, { placement: "画面加参考", pictures: 1, references: 1 }, { placement: "只有尾帧", pictures: 1, references: 0 }, ...pending];
+}
+
+let session: ProjectSessionTestHarness;
+beforeEach(async () => {
+  session = createProjectSessionTestHarness();
+  await session.open(PROJECT_ID);
+  notifyModelOptionsRefresh();
+});
+afterEach(() => session.dispose());
+
+it("格子没有空转：每个视频、图片档案都在里面", () => {
+  expect([...new Set(ARCHETYPES.map((archetype) => archetype.id))].filter((id) => !subjects.some((subject) => subject.archetype.id === id))).toEqual([]);
+});
+
+describe.each(Object.keys(ENTRANCES) as Array<keyof typeof ENTRANCES>)("%s：界面写发的几张 = 报价里的 = 请求里的", (entrance) => {
+  it.each(["video", "image"] as const)("%s", async (kind) => {
+    const problems: string[] = [];
+    const refusals: string[] = [];
+    let cells = 0;
+    for (const subject of subjects.filter((candidate) => candidate.kind === kind)) {
+      for (const modeId of [undefined, ...subject.archetype.modes.map((mode) => mode.id)]) {
+        for (const given of placementsFor(subject, modeId, entrance)) {
+          cells += 1;
+          const label = `${subject.label} ${modeId ? `手动 ${modeId}` : "自动"} · ${given.placement} ${given.pictures}${given.references ? `+${given.references}` : ""}${given.pending ? `（${given.pending === "mixed" ? "素材和待生成混着" : "待生成"}）` : ""}${given.unchosen ? "（没选模型）" : ""}${given.repeated ? "（同一张图）" : ""}`;
+          const measured = await ENTRANCES[entrance](subject, modeId, given);
+          // 光放一张图就能跑：没选方式、或手选了这样的方式，这一张都必须发出去。拦下、退回、标「这次不发」都不算。
+          const mustSend = given.placement === "只放画面" && given.pictures === 1 && subject.archetype.modes.some((mode) => (!modeId || mode.id === modeId) && takesOnePicture(mode));
+          if ("refused" in measured) {
+            refusals.push(`${label}：${measured.refused}`);
+            if (mustSend) problems.push(`${label}：收得了图却被退回 ${measured.refused}`);
+            continue;
+          }
+          problems.push(...problemsOf(measured).map((problem) => `${label}：${problem}`));
+          if (mustSend && (measured.blocked || measured.using.length !== 1)) problems.push(`${label}：收得了图却${measured.blocked ? "被拦下" : "一张没发"}`);
+        }
+      }
+    }
+    expect(cells).toBeGreaterThan(0);
+    expect(problems).toEqual([]);
+  }, 120_000);
+});
+
+/** 实测漏过图、或被误拦的八个：点出名字，分镜行放一张画面、什么方式都不选。 */
+it.each([
+  "apimart/grok-imagine-video-1.5", "apimart/grok-imagine-1.5-video-apimart", "apimart/Omni-Flash-Ext", "runway/grok_imagine_1_5",
+  "apimart/pixverse-v6", "apimart/viduq3", "higgsfield/higgsfield-ai/dop/standard", "higgsfield/higgsfield-ai/dop/turbo",
+])("%s：一镜放一张画面，落完节点后的请求里就有这一张", async (label) => {
+  const subject = subjects.find((candidate) => candidate.label === label)!;
+  for (const given of [{ placement: "只放画面", pictures: 1, references: 0 }, { placement: "只放画面", pictures: 1, references: 0, pending: true }] as Given[]) {
+    const measured = await onStoryboardRow(subject, undefined, given);
+    expect(measured).toMatchObject({ blocked: false, using: ["frame-1"], requests: { 报价: { media: ["frame-1"] }, 真发: { media: ["frame-1"] }, 整份方案落画布: { media: ["frame-1"] } } });
+    expect(problemsOf(measured)).toEqual([]);
+  }
+});

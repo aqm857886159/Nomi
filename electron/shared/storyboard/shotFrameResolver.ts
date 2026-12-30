@@ -8,16 +8,15 @@ import type { ShotFrame, ShotFrameFields } from './shotFrames'
  * 分镜多画面的只读解析层（单一规则主人，按模型档案实时推导，不硬编码供应商或模型名）。
  *
  * 从 `ModelArchetype` 的模式槽声明推导出：
- * - 时间关键帧语义（仅首帧 / 首尾两帧 / 有序多帧 / 带段间过渡的有序多帧 / 不支持时间帧）
- * - 合法上限与下限（未知上限时为 `null`）
+ * - 时间关键帧语义（仅首帧 / 仅尾帧 / 首尾两帧 / 有序多帧 / 带段间过渡的有序多帧 / 不支持时间帧）
+ * - 合法上限（未知上限时为 `null`）
  * - 当前这一镜每张画面的展示序号、参与状态、首/尾/这次不发角标、相邻过渡对
  */
 
-export type TemporalFrameSemantics = 'first' | 'endpoints' | 'ordered' | 'ordered-transitions' | 'none'
+export type TemporalFrameSemantics = 'first' | 'last' | 'endpoints' | 'ordered' | 'ordered-transitions' | 'none'
 
 export type TemporalFrameCapability = {
   semantics: TemporalFrameSemantics
-  minFrames: number
   /** `null` 表示未声明固定上限（如未知模型或无上限多帧模型），显示已写数量即可。 */
   maxFrames: number | null
   supportsTransitions: boolean
@@ -25,6 +24,10 @@ export type TemporalFrameCapability = {
   frameModeId: string
   /** 是否存在独立的 `first_frame` / `last_frame` 具名槽（用于区分首尾两槽 vs 2-图有序数组槽）。 */
   hasNamedEndpointSlots: boolean
+  /** 只有一张尾帧、没有首帧时发不发得出去：能单独发 / 得先绑了首帧 / 没有尾帧格，发不了。 */
+  lastFrameAlone: 'yes' | 'needs-first' | 'no'
+  /** 同一张图放在两处能不能各发一次：只有有序关键帧另记先后，别的方式一张图在请求里只有一份。 */
+  repeats: boolean
 }
 
 export type ShotFrameBadge = 'first' | 'last' | 'excluded' | null
@@ -70,151 +73,91 @@ export function isOrderedKeyframeSlot(slot: ArchetypeMode['slots'][number]): boo
   return slot.inputKey === 'image_urls' && slot.label === '关键帧'
 }
 
-/** 只放一张图时这个模型走哪种方式；没有哪种单凭图就能跑（如续写还得有视频）→ null。 */
-function modeForOnePicture(archetype: ModelArchetype): ArchetypeMode | null {
+const hasSlot = (mode: ArchetypeMode, kind: ArchetypeReferenceSlotKind) => mode.slots.some((slot) => slot.kind === kind)
+const onlyImageRefSlot = (mode: ArchetypeMode) => (mode.slots.length === 1 && mode.slots[0]!.kind === 'image_ref' ? mode.slots[0]! : undefined)
+
+/** 一个方式怎么收画面：有序多帧 > 首尾两帧 > 两张有序端点图 > 仅首帧 > 单图。都不是的：有参考图格按参考图收，只有尾帧格的收一张结尾画面。 */
+const PICTURE_ROUTES = {
+  keyframes: (mode: ArchetypeMode) => mode.slots.some(isOrderedKeyframeSlot),
+  endpoints: (mode: ArchetypeMode) => hasSlot(mode, 'first_frame') && hasSlot(mode, 'last_frame'),
+  twoImages: (mode: ArchetypeMode) => (mode.intent === 'firstlast' || mode.intent === 'single') && onlyImageRefSlot(mode)?.max === 2,
+  first: (mode: ArchetypeMode) => hasSlot(mode, 'first_frame'),
+  oneImage: (mode: ArchetypeMode) => mode.intent === 'single' && onlyImageRefSlot(mode)?.max === 1,
+} as const
+
+/** **一个方式**收得下几张画面、各落哪种格。只看这个方式自己，不看同一个模型的别的方式。 */
+function pictureCapabilityOf(mode: ArchetypeMode): TemporalFrameCapability {
+  const keyframes = mode.slots.find(isOrderedKeyframeSlot)
+  const imageRef = keyframes ?? mode.slots.find((slot) => slot.kind === 'image_ref')
+  const route = (Object.keys(PICTURE_ROUTES) as Array<keyof typeof PICTURE_ROUTES>).find((key) => PICTURE_ROUTES[key](mode))
+    ?? (imageRef ? 'reference' : hasSlot(mode, 'last_frame') ? 'last' : 'none')
+  const semantics: TemporalFrameSemantics = route === 'keyframes' ? (keyframes!.inputKey === 'mf_images' ? 'ordered-transitions' : 'ordered')
+    : route === 'endpoints' || route === 'twoImages' ? 'endpoints'
+      : route === 'first' || route === 'oneImage' ? 'first'
+        : route === 'reference' ? 'ordered' : route
+  const slotMax = semantics === 'endpoints' ? 2 : semantics === 'first' || semantics === 'last' ? 1 : semantics === 'none' ? 0 : imageRef!.max ?? Infinity
+  const maxFrames = Math.min(slotMax, mode.attachmentLimits?.maxImages ?? Infinity, mode.maxTotalReferences ?? Infinity)
+  const first = mode.slots.find((slot) => slot.kind === 'first_frame')
+  return {
+    semantics,
+    maxFrames: Number.isFinite(maxFrames) ? maxFrames : null,
+    supportsTransitions: semantics === 'ordered-transitions',
+    frameModeId: mode.id,
+    hasNamedEndpointSlots: route === 'endpoints' || route === 'first' || route === 'last',
+    lastFrameAlone: !hasSlot(mode, 'last_frame') ? 'no' : first && first.min > 0 ? 'needs-first' : 'yes',
+    repeats: route === 'keyframes',
+  }
+}
+
+/** 没选方式时，这个模型拿哪种方式收画面；单凭图跑不起来的（如续写还得有视频）→ null。 */
+function pictureModeOf(archetype: ModelArchetype): ArchetypeMode | null {
+  for (const takes of Object.values(PICTURE_ROUTES)) {
+    const hit = archetype.modes.find(takes)
+    if (hit) return hit
+  }
   const picked = modeForInputs(archetype, [{ slots: ['image_ref'], asset: 'image' }], null)
   return picked.status === 'ok' ? picked.mode : null
 }
 
-/** 按模型档案的槽位声明推导时间关键帧能力（无档案时默认首尾两帧语义、无硬上限）。 */
+/** 认不出的模型：没有合同可判，照首尾两帧收，不设上限。 */
+const UNKNOWN_MODEL_CAPABILITY: TemporalFrameCapability = {
+  semantics: 'endpoints', maxFrames: null, supportsTransitions: false, frameModeId: '', hasNamedEndpointSlots: true, lastFrameAlone: 'yes', repeats: true,
+}
+
+/** 按模型档案的槽位声明推导收画面的能力：给了方式就只看那个方式，没给就看这个模型会拿来收画面的那个方式。 */
 export function resolveTemporalFrameCapability(
   archetype: ModelArchetype | null | undefined,
-  activeMode?: ArchetypeMode | null,
-  options?: { restrictToActiveMode?: boolean },
+  mode?: ArchetypeMode | null,
 ): TemporalFrameCapability {
-  if (!archetype) {
-    const hasNamed = Boolean(
-      activeMode?.slots.some((slot) => slot.kind === 'first_frame' || slot.kind === 'last_frame'),
-    )
-    return {
-      semantics: 'endpoints',
-      minFrames: 0,
-      maxFrames: null,
-      supportsTransitions: false,
-      frameModeId: activeMode?.id ?? '',
-      hasNamedEndpointSlots: hasNamed || !activeMode,
-    }
-  }
+  if (mode) return pictureCapabilityOf(mode)
+  if (!archetype) return UNKNOWN_MODEL_CAPABILITY
+  return pictureCapabilityOf(pictureModeOf(archetype) ?? archetype.modes[0]!)
+}
 
-  const restricted = Boolean(options?.restrictToActiveMode && activeMode)
-  const modes = restricted && activeMode ? [activeMode] : archetype.modes
-  const allowsTextOnly = !restricted && archetype.modes.some((mode) => mode.slots.length === 0)
+const hasUrl = (binding: { url?: string } | null | undefined): boolean => Boolean(binding?.url?.trim())
 
-  // 1. 有序多帧（如 2–20 带段间过渡的 mf_images，或 1–10 有序关键帧）
-  for (const mode of modes) {
-    const orderedSlot = mode.slots.find(isOrderedKeyframeSlot)
-    if (orderedSlot) {
-      const supportsTransitions = orderedSlot.inputKey === 'mf_images'
-      return {
-        semantics: supportsTransitions ? 'ordered-transitions' : 'ordered',
-        minFrames: allowsTextOnly ? 0 : orderedSlot.min,
-        maxFrames: typeof orderedSlot.max === 'number' && Number.isFinite(orderedSlot.max) ? orderedSlot.max : null,
-        supportsTransitions,
-        frameModeId: mode.id,
-        hasNamedEndpointSlots: false,
-      }
-    }
-  }
-
-  // 2. 首尾两帧（同时声明 first_frame 与 last_frame，或声明 1–2 张有序端点槽）
-  const endpointMode = modes.find((mode) =>
-    mode.slots.some((slot) => slot.kind === 'first_frame')
-    && mode.slots.some((slot) => slot.kind === 'last_frame'),
-  )
-  if (endpointMode) {
-    return {
-      semantics: 'endpoints',
-      minFrames: allowsTextOnly ? 0 : 1,
-      maxFrames: 2,
-      supportsTransitions: false,
-      frameModeId: endpointMode.id,
-      hasNamedEndpointSlots: true,
-    }
-  }
-
-  const twoImageOrderedMode = modes.find((mode) =>
-    (mode.intent === 'firstlast' || mode.intent === 'single')
-    && mode.slots.length === 1
-    && mode.slots[0]?.kind === 'image_ref'
-    && mode.slots[0]?.max === 2,
-  )
-  if (twoImageOrderedMode) {
-    return {
-      semantics: 'endpoints',
-      minFrames: allowsTextOnly ? 0 : twoImageOrderedMode.slots[0]!.min,
-      maxFrames: 2,
-      supportsTransitions: false,
-      frameModeId: twoImageOrderedMode.id,
-      hasNamedEndpointSlots: false,
-    }
-  }
-
-  // 3. 仅首帧（只声明 first_frame，或单图输入且非多参考图）
-  const firstOnlyMode = modes.find((mode) => mode.slots.some((slot) => slot.kind === 'first_frame'))
-  if (firstOnlyMode) {
-    return {
-      semantics: 'first',
-      minFrames: allowsTextOnly ? 0 : 1,
-      maxFrames: 1,
-      supportsTransitions: false,
-      frameModeId: firstOnlyMode.id,
-      hasNamedEndpointSlots: true,
-    }
-  }
-
-  const singleImageMode = modes.find((mode) =>
-    mode.intent === 'single'
-    && mode.slots.length === 1
-    && mode.slots[0]?.kind === 'image_ref'
-    && mode.slots[0]?.max === 1,
-  )
-  if (singleImageMode) {
-    return {
-      semantics: 'first',
-      minFrames: allowsTextOnly ? 0 : singleImageMode.slots[0]!.min,
-      maxFrames: 1,
-      supportsTransitions: false,
-      frameModeId: singleImageMode.id,
-      hasNamedEndpointSlots: false,
-    }
-  }
-
-  // 3.5 只有参考图格能收图：画面按那个方式的参考图上限收。限定了方式就问它；没限定，由「放一张图走哪种方式」的唯一主人挑。
-  const referenceMode = restricted ? activeMode : modeForOnePicture(archetype)
-  const imageRefSlot = referenceMode?.slots.find((slot) => slot.kind === 'image_ref')
-  if (referenceMode && imageRefSlot) {
-    return {
-      semantics: 'ordered',
-      minFrames: allowsTextOnly ? 0 : imageRefSlot.min,
-      maxFrames: typeof imageRefSlot.max === 'number' && Number.isFinite(imageRefSlot.max) ? imageRefSlot.max : null,
-      supportsTransitions: false,
-      frameModeId: referenceMode.id,
-      hasNamedEndpointSlots: false,
-    }
-  }
-
-  // 4. 无时间关键帧能力（仅文生或仅非图参考）
-  return {
-    semantics: 'none',
-    minFrames: 0,
-    maxFrames: 0,
-    supportsTransitions: false,
-    frameModeId: activeMode?.id ?? modes[0]?.id ?? '',
-    hasNamedEndpointSlots: false,
-  }
+/** 这一镜只有一张画面，而且标着尾帧。 */
+function isLoneLastFrame(frames: readonly ShotFrame[]): boolean {
+  return frames.length === 1 && frames[0]!.role === 'last'
 }
 
 /** 计算当前镜头在当前模型下的每一张画面状态（参与/排除、首尾角标、过渡对、是否封顶）。 */
 export function resolveShotFrameDisplay(
-  shot: Pick<ShotFrameFields, 'shotKind' | 'frames' | 'endpointChoice'> & { modelKey?: string; modelVendor?: string; modeId?: string },
+  shot: ShotModeResolutionInput,
   capability: TemporalFrameCapability,
 ): ResolvedShotFrameDisplay {
   const frames = shot.shotKind === 'image' ? [] : (shot.frames ?? [])
   const totalCount = frames.length
   const maxFrames = capability.maxFrames
 
+  const loneLast = isLoneLastFrame(frames)
   let includedList: string[] = []
-  if (totalCount === 0 || maxFrames === 0) {
+  if (loneLast) {
+    // 尾帧只落尾帧格：没有这个格、或它必须配首帧而首帧还没放，就写明「这次不发」，不拿它冒充首帧。
+    const goes = capability.lastFrameAlone === 'yes'
+      || (capability.lastFrameAlone === 'needs-first' && Boolean(shot.referenceBindings?.first_frame?.some(hasUrl)))
+    includedList = goes ? [frames[0]!.id] : []
+  } else if (totalCount === 0 || maxFrames === 0) {
     includedList = []
   } else if (maxFrames === null || totalCount <= maxFrames) {
     includedList = frames.map((frame) => frame.id)
@@ -229,15 +172,24 @@ export function resolveShotFrameDisplay(
       // 5 → 2 默认取第一张与最后一张，按原顺序决定首尾
       includedList = [frames[0]!.id, frames[totalCount - 1]!.id]
     }
+  } else if (capability.semantics === 'last') {
+    // 这个方式只收结尾画面：放了几张都取最后那张。
+    includedList = [frames[totalCount - 1]!.id]
   } else {
     includedList = frames.slice(0, maxFrames).map((frame) => frame.id)
   }
+
+  // 同一张图放了两处（比如首尾同一张）：请求里只会有一份，后面那处写明「这次不发」，不写发两张。
+  const urlOf = new Map(frames.map((frame) => [frame.id, frame.source.kind === 'generate' ? frame.id : frame.source.binding.url.trim()]))
+  const distinct = includedList.filter((id, index) => includedList.findIndex((other) => urlOf.get(other) === urlOf.get(id)) === index)
+  if (!capability.repeats || distinct.length < 2) includedList = distinct
 
   const includedIds = new Set(includedList)
   const firstIncludedId = includedList[0]
   const lastIncludedId = includedList.length >= 2 ? includedList[includedList.length - 1] : undefined
   const showEndpointBadges = capability.semantics === 'endpoints'
     || capability.semantics === 'first'
+    || capability.semantics === 'last'
     || totalCount <= 2
 
   const items: ResolvedShotFrameItem[] = frames.map((frame, index) => {
@@ -247,7 +199,7 @@ export function resolveShotFrameDisplay(
       badge = 'excluded'
     } else if (showEndpointBadges) {
       if (includedList.length === 1) {
-        badge = frame.role === 'last' ? 'last' : 'first'
+        badge = loneLast || capability.semantics === 'last' ? 'last' : 'first'
       } else if (frame.id === firstIncludedId) {
         badge = 'first'
       } else if (frame.id === lastIncludedId) {
@@ -304,27 +256,21 @@ export function shotInputsForMode(
     const kind = slotKey as ArchetypeReferenceSlotKind
     const asset = SLOT_ACCEPTS[kind]?.[0]
     if (!asset) continue
-    for (const binding of list) {
-      if (binding && typeof binding.url === 'string' && binding.url.trim()) {
-        inputs.push({ slots: [kind], asset })
-      }
-    }
+    for (const binding of list) if (hasUrl(binding)) inputs.push({ slots: [kind], asset })
   }
-  if (shot.shotKind !== 'image' && shot.frames && shot.frames.length > 0) {
-    const display = frameDisplay ?? resolveShotFrameDisplay(shot, resolveTemporalFrameCapability(archetype))
-    const { hasNamedEndpointSlots, semantics } = display.capability
-    for (const item of display.items) {
-      if (!item.included) continue
-      if (hasNamedEndpointSlots) {
-        inputs.push({
-          slots: item.badge === 'last' ? ['last_frame', 'image_ref'] : ['first_frame', 'image_ref'],
-          asset: 'image',
-        })
-      } else if (semantics === 'endpoints' || semantics === 'first') {
-        inputs.push({ slots: ['image_ref', 'first_frame', 'last_frame'], asset: 'image' })
-      } else {
-        inputs.push({ slots: ['image_ref'], asset: 'image' })
-      }
+  if (shot.shotKind === 'image' || !shot.frames?.length) return inputs
+  // 只有尾帧：它愿意去的只有尾帧格，由方式的唯一主人找得到哪种方式收它。
+  if (isLoneLastFrame(shot.frames)) return [...inputs, { slots: ['last_frame'], asset: 'image' }]
+  const display = frameDisplay ?? resolveShotFrameDisplay(shot, resolveTemporalFrameCapability(archetype))
+  const { hasNamedEndpointSlots, semantics } = display.capability
+  for (const item of display.items) {
+    if (!item.included) continue
+    if (hasNamedEndpointSlots) {
+      inputs.push({ slots: item.badge === 'last' ? ['last_frame', 'image_ref'] : ['first_frame', 'image_ref'], asset: 'image' })
+    } else if (semantics === 'endpoints' || semantics === 'first') {
+      inputs.push({ slots: ['image_ref', 'first_frame', 'last_frame'], asset: 'image' })
+    } else {
+      inputs.push({ slots: ['image_ref'], asset: 'image' })
     }
   }
   return inputs
@@ -334,66 +280,45 @@ export function shotInputsForMode(
  * 分镜行「当前生效模式 + 画面参与集合」的唯一主人：
  * - 用户明确选过模式（`shot.modeId` 在档案中存在）：听用户的；画面按该模式槽位能力判定，收不下的标「这次不发」。
  * - 用户未选过模式：按「这次会发的画面 + 行上参考」走 `modeForInputs` 现算（未出图但本次会先出的帧也计入）。
- * 行显示模式、报价问价单、落画布与出站编译全部消费同一结果，不再各算各的。
+ * 选出方式以后，画面能放几张、发哪几张**只问那一个方式**：行显示、报价、落画布与出站编译消费同一结果，不再各算各的。
  */
 export function resolveShotModeFromInputs(
   archetype: ModelArchetype | null | undefined,
   shot: ShotModeResolutionInput,
 ): { mode: ArchetypeMode | null; frameDisplay: ResolvedShotFrameDisplay } {
-  if (!archetype) {
-    return {
-      mode: null,
-      frameDisplay: resolveShotFrameDisplay(shot, resolveTemporalFrameCapability(null)),
-    }
+  if (!archetype) return { mode: null, frameDisplay: resolveShotFrameDisplay(shot, UNKNOWN_MODEL_CAPABILITY) }
+  const hasFrames = shot.shotKind !== 'image' && Boolean(shot.frames?.length)
+  const onModel = resolveTemporalFrameCapability(archetype)
+  const explicit = shot.modeId ? archetype.modes.find((candidate) => candidate.id === shot.modeId) : undefined
+  if (explicit) {
+    // 选着文字方式、一张都没放：加第一张画面会把这个选择清掉（useShotFrameEditing.addFrame），所以加号问的是这个模型。
+    const capability = hasFrames || explicit.slots.length > 0 ? pictureCapabilityOf(explicit) : onModel
+    return { mode: explicit, frameDisplay: resolveShotFrameDisplay(shot, capability) }
   }
-  const hasFrames = shot.shotKind !== 'image' && Boolean(shot.frames && shot.frames.length > 0)
-  const explicitMode = shot.modeId
-    ? archetype.modes.find((candidate) => candidate.id === shot.modeId) ?? null
-    : null
-  if (explicitMode) {
-    const capability = hasFrames
-      ? resolveTemporalFrameCapability(archetype, explicitMode, { restrictToActiveMode: true })
-      : resolveTemporalFrameCapability(archetype, explicitMode)
-    return {
-      mode: explicitMode,
-      frameDisplay: resolveShotFrameDisplay(shot, capability),
-    }
-  }
-
-  const modelCapability = resolveTemporalFrameCapability(archetype)
-  const modelDisplay = resolveShotFrameDisplay(shot, modelCapability)
-  const inputs = shotInputsForMode(archetype, shot, modelDisplay)
-  const mode = modeForInputs(archetype, inputs, null).mode
-  const effectiveCapability = hasFrames
-    ? resolveTemporalFrameCapability(archetype, mode, { restrictToActiveMode: true })
-    : modelCapability
-  return {
-    mode,
-    frameDisplay: resolveShotFrameDisplay(shot, effectiveCapability),
-  }
+  const modelDisplay = resolveShotFrameDisplay(shot, onModel)
+  const { mode } = modeForInputs(archetype, shotInputsForMode(archetype, shot, modelDisplay), null)
+  if (!hasFrames) return { mode, frameDisplay: modelDisplay }
+  const frameDisplay = resolveShotFrameDisplay(shot, pictureCapabilityOf(mode))
+  // 没选方式时再加一张会重挑方式：这一次的方式不收画面（比如只有一张尾帧），不等于这个模型加不了。
+  return { mode, frameDisplay: frameDisplay.capability.maxFrames === 0 ? { ...frameDisplay, isAtCapacity: modelDisplay.isAtCapacity } : frameDisplay }
 }
 
-/** 一步解析镜头在当前模型下的画面展示与参与集合（出站、落画布、报价与 UI 共用）。 */
+/**
+ * 一步解析镜头的画面展示与参与集合（出站、落画布、报价与 UI 共用）。调用方已经有这一行选出来的方式就给它，
+ * 答案只由那个方式定；没有（老入口只有方案）就按镜头自己记的模型现算同一个方式。
+ */
 export function resolveShotFramesForModel(
   shot: ShotModeResolutionInput,
-  options?: { archetype?: ModelArchetype | null; mode?: ArchetypeMode | null; restrictToActiveMode?: boolean },
+  options?: { mode?: ArchetypeMode | null },
 ): ResolvedShotFrameDisplay {
-  const archetype = options?.archetype !== undefined
-    ? options.archetype
-    : shot.modelKey
-      ? resolveModelArchetype(
-        { modelKey: shot.modelKey, vendorKey: shot.modelVendor },
-        { variant: { variantId: shot.variantId, modelId: shot.modelKey } },
-      )
-      : null
-  const activeMode = options?.mode
-    ?? (shot.modeId && archetype ? archetype.modes.find((candidate) => candidate.id === shot.modeId) ?? null : null)
-  const hasFrames = shot.shotKind !== 'image' && Boolean(shot.frames && shot.frames.length > 0)
-  const restrictToActiveMode = Boolean(
-    activeMode && hasFrames && (options?.restrictToActiveMode || (shot.modeId && activeMode.id === shot.modeId)),
-  )
-  const capability = resolveTemporalFrameCapability(archetype, activeMode, { restrictToActiveMode })
-  return resolveShotFrameDisplay(shot, capability)
+  if (options?.mode) return resolveShotFrameDisplay(shot, pictureCapabilityOf(options.mode))
+  const archetype = shot.modelKey
+    ? resolveModelArchetype(
+      { modelKey: shot.modelKey, vendorKey: shot.modelVendor },
+      { variant: { variantId: shot.variantId, modelId: shot.modelKey } },
+    )
+    : null
+  return resolveShotModeFromInputs(archetype, shot).frameDisplay
 }
 
 /** 仅由旧 1-首帧生成路径处理的传统镜头（保持 0 帧与 1 帧生成老项目出站/落画布逐字一致）。 */

@@ -84,7 +84,8 @@ const REFERENCE_WORKFLOW_INTENTS = new Set(['reference', 'character', 'multimoda
 /** relayed：没明说是首帧、却被拿去当接力首帧的视频件数（视频进首帧格 = 取它的尾帧当本镜首帧，是一种转换，不是「放下了」）。 */
 type Fit = { taken: number; required: boolean; rankSum: number; relayed: number; filledKinds: Set<ArchetypeReferenceSlotKind>; filled: number[] }
 
-function slotCapacity(slot: ArchetypeMode['slots'][number]): number {
+/** 一格收几件：写了上限照写的；没写的，数组格不设上限，单值格就是一件。 */
+export function slotCapacity(slot: Pick<ArchetypeMode['slots'][number], 'kind' | 'max'>): number {
   return slot.max ?? (ARRAY_SLOT_KINDS.has(slot.kind) ? Number.POSITIVE_INFINITY : 1)
 }
 

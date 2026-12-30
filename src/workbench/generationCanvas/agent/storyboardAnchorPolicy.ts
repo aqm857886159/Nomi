@@ -6,16 +6,18 @@ import { pickImplicitVendorMatch } from '../../../../electron/shared/contracts/v
 import { anchorsConsumedBy } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
+import { placeShotInputs } from '../../../../electron/shared/storyboard/shotInputPlacement'
 import { hasOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { isVisualAnchor } from './storyboardPromptCompiler'
 import i18n from '../../../i18n'
 
 /**
- * 「这一行上摆着、当前模式却用不上」的参考图（2026-09-30）。
+ * 「这一行上摆着、当前模式却用不上」的参考图（2026-09-30）：没有对口的格，或格子已经放满。
+ * 哪几张用不上只问 `placeShotInputs`，和发出去的是同一次计算。
  *
  * 名字沿用 IgnoredAnchor / 'anchor-ignored' 是因为状态词表与门岗登记按这个 id 认；含义已经变了：
  * 它**只**看这一行参考列里真的摆着的绑定（referenceBindings），不再看 anchorIds——引用锚不再产生任何作用。
- * 只有行上真有参考图、而模式没有对应的槽才算「用不上」，并且逐张点名（用户要知道是哪一张不会发）。
+ * 逐张点名：用户要知道是哪一张不会发。
  */
 export type IgnoredAnchor = { anchorId: string; name: string; reason: string }
 export type AnchorModelFitIssue = {
@@ -27,12 +29,11 @@ export type AnchorModelFitIssue = {
 
 export function ignoredShotAnchors(_plan: StoryboardPlan, shot: PlanShot, mode: ArchetypeMode | null | undefined): IgnoredAnchor[] {
   if (!mode) return []
-  const declared = new Set(mode.slots.map((slot) => slot.kind as string))
-  return Object.keys(shot.referenceBindings ?? {}).flatMap((slotKey) => declared.has(slotKey) ? [] : bindingsOf(shot.referenceBindings, slotKey).map((binding) => ({
+  return placeShotInputs(shot, mode).unused.map(({ binding }) => ({
     anchorId: binding.anchorId ?? binding.url,
     name: binding.name?.trim() || i18n.t('storyboardEditor.unnamed'),
     reason: i18n.t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode.id }),
-  })))
+  }))
 }
 
 /** Advisory only: a user's explicit t2v choice is accepted unchanged. */

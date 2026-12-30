@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
-import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import { storyboardShotToCreateNodesArgs, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { buildArchetypeInputParams } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { resolveGenerationReferences } from '../../../generationCanvas/runner/generationReferenceResolver'
@@ -11,9 +11,9 @@ import { modeWrittenInMeta } from '../../../generationCanvas/nodes/controls/mode
 /**
  * 类级不变量：分镜行对「计划首帧」的记账，必须与**生成时真正发出去的东西**一致——全档案、全视频模式。
  *
- * 开了首帧的视频镜落画布是「首帧图节点 —first_frame 边→ 视频节点」（storyboardPlan.buildShotRowNodes）。
- * 这里不重新描述那张首帧会落进哪个槽，而是**真的走一遍发送路径**：真 resolver（generationReferenceResolver）
- * 解析那条边，真请求体构造（buildArchetypeInputParams）逐槽看它有没有被发出去。
+ * 开了首帧的视频镜落画布是「首帧图节点 —边→ 视频节点」（storyboardPlan.buildShotRowNodes）。
+ * 这里不重新描述那张首帧会连哪种边、落进哪个槽，而是**真的走一遍发送路径**：真落地代码给出那条边，
+ * 真 resolver（generationReferenceResolver）解析它，真请求体构造（buildArchetypeInputParams）逐槽看它有没有被发出去。
  * 然后要求：分镜行判「缺」的必填槽 = 发送路径**没**用计划首帧填满的必填槽。
  *
  * 为什么是类级：0.22.0 的误报不是某一个模型的事——所有「只有 image_ref、没有 first_frame 槽」的
@@ -34,8 +34,9 @@ function sentByFirstFrameEdge(archetype: ModelArchetype, mode: ArchetypeMode, sl
     id: 'keyframe', kind: 'image', title: '', position: { x: 0, y: 0 }, status: 'success', meta: {},
     result: { id: 'frame', type: 'image', url: FRAME_URL, createdAt: 1 },
   }
-  const edge: GenerationCanvasEdge = { id: 'first-frame', source: 'keyframe', target: 'shot', mode: 'first_frame' }
-  const references = resolveGenerationReferences(video, { nodes: [video, keyframe], edges: [edge] })
+  const landed = storyboardShotToCreateNodesArgs({ title: '', anchors: [], shots: [keyframeShot] }, keyframeShot, { mode })
+  const edges = landed.edges.map((edge, index): GenerationCanvasEdge => ({ id: `frame-${index}`, source: 'keyframe', target: 'shot', mode: edge.mode as GenerationCanvasEdge['mode'], order: edge.order }))
+  const references = resolveGenerationReferences(video, { nodes: [video, keyframe], edges })
   const body = JSON.stringify(buildArchetypeInputParams(meta, modeWrittenInMeta(meta, single), references))
   return body.includes(FRAME_URL) ? 1 : 0
 }

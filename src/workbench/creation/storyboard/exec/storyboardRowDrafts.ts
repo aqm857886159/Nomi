@@ -3,9 +3,10 @@ import { autoReferenceFromCanvas, autoReferencedMode, mentionedAnchorImages } fr
 import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, openingGeneratedFramePlan, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
-import { isLegacySingleKeyframeShot, resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
+import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { assertKeyframeReferenceBindings, boundUrls } from '../shotRow/shotReferenceSlots'
 import { resolveFrameModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
+import { loadStoryboardDefaultModels } from '../shotRow/useStoryboardDefaultModel'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
 import { anchorCarriesOwnMaterial } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
@@ -127,7 +128,6 @@ export function isStoryboardRowPlaced(
   bound?: ReturnType<typeof existingRowBindings>,
 ): boolean {
   if (!(bound ? bound.shotNode : exec.node)) return false
-  if (isLegacySingleKeyframeShot(shot)) return Boolean(bound ? bound.keyframeNode : exec.keyframeNode)
   return includedGeneratedFrameIds(shot, mode).every(id => bound ? bound.frameNodes[id] : exec.frameStates?.[id]?.nodeId)
 }
 
@@ -527,7 +527,8 @@ export function afterReferenceWave(
 export async function currentShotRows(ctx: StoryboardRowDraftContext, shots: readonly PlanShot[]): Promise<StoryboardRowRuntime[]> {
   const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
   const ids = new Set(shots.map(stableShotId))
-  return deriveStoryboardRowRuntimes({ plan: ctx.plan, designId: ctx.designId, nodes: canvasState().nodes, imageModelOptions, videoModelOptions })
+  const defaultModels = await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions)
+  return deriveStoryboardRowRuntimes({ plan: ctx.plan, designId: ctx.designId, nodes: canvasState().nodes, imageModelOptions, videoModelOptions, defaultModels })
     .filter((row) => ids.has(stableShotId(row.shot)))
 }
 
