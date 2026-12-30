@@ -40,7 +40,7 @@ const saved = () => JSON.stringify(saveTimeline(liveTimeline(store()), store().u
 
 const disk = new Map<string, TimelineVersion>()
 let gone: string[] = []
-const rowOf = ({ timeline: _timeline, files: _files, ...row }: TimelineVersion, id: string) => ({ ...row, id })
+const rowOf = ({ timeline: _timeline, files: _files, content: _content, ...row }: TimelineVersion, id: string) => ({ ...row, id })
 const ok = async <T,>(value: T) => ({ ok: true as const, value })
 
 /** 第一版三镜；之后删了第三镜、加一句字幕。正看着第一版。 */
@@ -71,7 +71,7 @@ beforeEach(async () => {
       keep: (_project: string, version: TimelineVersion) => {
         const id = String(disk.size + 1).padStart(3, '0')
         disk.set(id, structuredClone(version))
-        return ok({ row: rowOf(version, id), fresh: true })
+        return ok(rowOf(version, id))
       },
       list: () => ok({ rows: [...disk].map(([id, version]) => rowOf(version, id)).reverse(), files: [] }),
       read: (_project: string, id: string) => ok(structuredClone(disk.get(id)!)),

@@ -1,33 +1,21 @@
-import equal from 'fast-deep-equal'
-import { unwrapIpcResult } from '../../../../electron/shared/contracts/ipcResult'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { itemsOf } from '../kernel/timelineKernel'
-import { loadTimeline, saveTimeline, type KernelTimeline, type UnreadTimelineContent } from '../kernel/timelineSavedForm'
-import { inPresentView, liveTimeline, sameTimelineContent, shownTimeline } from '../timelineCommit'
-import { contentIdOf, openVersionKeeper } from './timelineVersionKeeper'
-import { timelineVersionBridge, useTimelineVersionStore } from './timelineVersionStore'
+import { loadTimeline, type SavedTimeline } from '../kernel/timelineSavedForm'
+import { inPresentView, liveTimeline, shownTimeline } from '../timelineCommit'
+import { contentIdOf } from './timelineVersionContent'
+import { openVersionKeeper } from './timelineVersionKeeper'
+import { readVersion, useTimelineVersionStore } from './timelineVersionStore'
 
-const sameSavedUnread = (
-  base: KernelTimeline,
-  left: UnreadTimelineContent | null | undefined,
-  right: UnreadTimelineContent | null | undefined,
-): boolean =>
-  (left ?? null) === (right ?? null) ||
-  equal(
-    JSON.parse(JSON.stringify(saveTimeline(base, left ?? null))),
-    JSON.parse(JSON.stringify(saveTimeline(base, right ?? null))),
-  )
+async function readSaved(id: string, expectedKeeper = openVersionKeeper()): Promise<SavedTimeline> {
+  if (!expectedKeeper || openVersionKeeper() !== expectedKeeper) throw new Error('no open project to read a timeline version from')
+  const saved = await readVersion(expectedKeeper.projectId, id)
+  if (openVersionKeeper() !== expectedKeeper) throw new Error('project closed while going back')
+  return saved
+}
 
 /** 打开留过的那一版。它是另存的一份，看它不动现在这条片子。 */
-export async function readCut(id: string, expectedKeeper = openVersionKeeper()): Promise<ReturnType<typeof loadTimeline>> {
-  const bridge = timelineVersionBridge()
-  if (!expectedKeeper || openVersionKeeper() !== expectedKeeper || !bridge) {
-    throw new Error('no open project to read a timeline version from')
-  }
-  const raw = unwrapIpcResult(await bridge.read(expectedKeeper.projectId, id), 'nomi:projects:timeline-version-read').timeline
-  if (openVersionKeeper() !== expectedKeeper) throw new Error('project closed while going back')
-  return loadTimeline(raw)
-}
+export const readCut = async (id: string, expectedKeeper = openVersionKeeper()): Promise<ReturnType<typeof loadTimeline>> =>
+  loadTimeline(await readSaved(id, expectedKeeper))
 
 /**
  * 回到这一版。先把现在这版留好（留不成就停住，一处不动），再换上那一版。
@@ -41,16 +29,16 @@ export async function goBackToCut(id: string): Promise<string | undefined> {
   const assertSameProject = () => {
     if (openVersionKeeper() !== keeper) throw new Error('project closed while going back')
   }
-  const cut = await readCut(id, keeper)
+  const saved = await readSaved(id, keeper)
+  const [cut, content] = [loadTimeline(saved), await contentIdOf(saved)]
   assertSameProject()
   // 留的那一刻要是又有人动了，再留一次：换掉的一定是留过的那一份。
-  while (true) {
+  let left = await keeper.keepNow()
+  while (left.timeline !== useWorkbenchStore.getState().timeline) {
     assertSameProject()
-    const kept = await keeper.keepNow()
-    assertSameProject()
-    if (kept === useWorkbenchStore.getState().timeline) break
+    left = await keeper.keepNow()
   }
-  const { timeline: left } = useWorkbenchStore.getState()
+  assertSameProject()
   useWorkbenchStore.setState((state) => {
     const { timelineVersionsOpen: open } = state
     const another = Boolean(open?.viewed && open.viewed.id !== id)
@@ -70,8 +58,7 @@ export async function goBackToCut(id: string): Promise<string | undefined> {
         timelineCaptionRowsHeld: 0,
       }
     }
-    const equivalent = sameTimelineContent(state.timeline, cut.timeline) && sameSavedUnread(cut.timeline, state.unreadTimelineContent, cut.unread)
-    if (equivalent) {
+    if (left.content === content) {
       if (another || !open?.viewed) return state
       const timeline = inPresentView(shownTimeline(state), state.timeline, state.timelinePlayheadFrame)
       return { timeline, ...resetView(timeline) }
@@ -87,7 +74,5 @@ export async function goBackToCut(id: string): Promise<string | undefined> {
     if (another) return landed
     return { ...landed, ...resetView(timeline) }
   })
-  const content = await contentIdOf(left)
-  if (openVersionKeeper() !== keeper) return undefined
-  return useTimelineVersionStore.getState().rows?.find((row) => row.content === content)?.id
+  return useTimelineVersionStore.getState().rows?.find((row) => row.content === left.content)?.id
 }

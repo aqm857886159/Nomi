@@ -18,7 +18,8 @@ import { shownItem, shownSeams } from '../kernel/timelineShown'
 import { liveTimeline } from '../timelineCommit'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { goBackToCut, readCut } from './goBackToCut'
-import { contentIdOf, openVersionKeeper, settleTimelineVersions, startKeepingVersions, stopKeepingVersions } from './timelineVersionKeeper'
+import { contentNow } from './timelineVersionContent'
+import { openVersionKeeper, settleTimelineVersions, startKeepingVersions, stopKeepingVersions } from './timelineVersionKeeper'
 import { versionName } from './timelineVersionName'
 import { useTimelineVersionStore } from './timelineVersionStore'
 
@@ -85,7 +86,7 @@ function open(saved?: unknown): void {
 const saved = () => saveTimeline(liveTimeline(store()), store().unreadTimelineContent, store().persistedTimelineScale)
 /** 时钟是假的，算内容号是真的：先等手头这一下记上，再往后拨。不等的话，机器一忙，五分钟就从还没记上的时候开始数。 */
 const minutes = async (count: number) => {
-  await contentIdOf(store().timeline)
+  await contentNow(store())
   await new Promise((resolve) => setImmediate(resolve))
   await vi.advanceTimersByTimeAsync(count * 60_000)
 }
@@ -113,7 +114,7 @@ const heard = (timeline: TimelineState) => ({ items: itemsOf(timeline).map(shown
 
 async function afternoon() {
   await assistantTurn('t1', '照着分镜剪一遍', [{ kind: 'place', sequence: shots(5) }], [{ kind: 'place', clips: [{ clip: clip('audio', 'music', 0, 450), startFrame: 0 }] }, { kind: 'transition', action: 'set', fromClipId: 's1', toClipId: 's2', type: 'dissolve', durationFrames: 15 }])
-  const first = { heard: heard(store().timeline), content: await contentIdOf(store().timeline), id: rows()[0].id }
+  const first = { heard: heard(store().timeline), content: await contentNow(store()), id: rows()[0].id }
   await minutes(10)
   store().nudgeTimelineClip('music', 30)
   await minutes(6)
@@ -188,11 +189,11 @@ describe('回到那一版', () => {
   it('镜头、字幕、声音、转场和当时逐项一样；后悔了还能回到退之前', async () => {
     const first = await afternoon()
     store().nudgeTimelineClip('music', 15)
-    const left = { heard: heard(store().timeline), content: await contentIdOf(store().timeline) }
+    const left = { heard: heard(store().timeline), content: await contentNow(store()) }
     expect(left.heard).not.toEqual(first.heard)
     await goBackToCut(first.id)
     expect(heard(store().timeline)).toEqual(first.heard)
-    expect(await contentIdOf(store().timeline)).toBe(first.content)
+    expect(await contentNow(store())).toBe(first.content)
     expect(rows()[0].content).toBe(left.content)
     await settleTimelineVersions()
     expect(rows()).toHaveLength(6)
@@ -200,7 +201,7 @@ describe('回到那一版', () => {
     expect(heard(store().timeline)).toEqual(left.heard)
     expect(rows()).toHaveLength(6)
     store().undoTimeline()
-    expect(await contentIdOf(store().timeline)).toBe(first.content)
+    expect(await contentNow(store())).toBe(first.content)
   })
 
   it('存盘、关掉、重开：还是回去以后的那一版，每一行都在', async () => {
@@ -209,7 +210,7 @@ describe('回到那一版', () => {
     await settleTimelineVersions()
     const [listed, file] = [rows(), JSON.parse(JSON.stringify(saved()))]
     open(file)
-    expect(await contentIdOf(store().timeline)).toBe(first.content)
+    expect(await contentNow(store())).toBe(first.content)
     await settleTimelineVersions()
     expect(rows()).toEqual(listed)
     await goBackToCut(rows()[0].id)
@@ -297,8 +298,7 @@ describe('回到那一版', () => {
     const captionId = store().timeline.textClips[0]!.id
     store().updateTimelineTextClipFont(captionId, 'songti')
     store().updateTimelineTextClipFont(captionId, 'default')
-    const beforeRollback = store().timeline
-    const beforeContent = await contentIdOf(beforeRollback)
+    const beforeContent = await contentNow(store())
     const countBeforeSettle = rows().length
 
     // 自动留版因 looksSame=true 跳过写入，不污染列表；但内容号已不同。
@@ -321,7 +321,7 @@ describe('回到那一版', () => {
     await minutes(1)
     store().nudgeTimelineClip('music', 15)
     await settleTimelineVersions()
-    const currentContent = await contentIdOf(store().timeline)
+    const currentContent = await contentNow(store())
     const currentId = rows()[0].id
     expect(rows()[0].content).toBe(currentContent)
     store().nudgeTimelineClip('music', 15)

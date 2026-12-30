@@ -251,10 +251,10 @@ try {
   await shot('06-narrow')
 
   // 关掉重开：每一版都在，照样回得去。
-  const kept = (await savedVersions()).map(({ id, at, content }) => [id, at, content])
+  const kept = (await savedVersions()).map(({ id, at }) => [id, at])
   await app.close()
   await openProject()
-  expect((await savedVersions()).map(({ id, at, content }) => [id, at, content]), '关掉重开，每一版都在').toEqual(kept)
+  expect((await savedVersions()).map(({ id, at }) => [id, at]), '关掉重开，每一版都在').toEqual(kept)
   expect(await savedCut(), '关掉重开，片子是关之前那样').toEqual(last)
   await openList()
   await goBack(FIRST, first, '重开以后照样回得到第一轮')
