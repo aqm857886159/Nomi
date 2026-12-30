@@ -12,6 +12,7 @@
 //   `discoverSkillRecords` / `loadPiSkillFormatter` 调用时按需动态 `import('@earendil-works/pi-coding-agent')`。
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 
 import type {
   Skill as PiCodingAgentSkill,
@@ -22,6 +23,7 @@ import type {
 
 import { getDesktopLocale, type DesktopLocale } from '../desktopLocale.js';
 import type { LaneSkillIndexEntry } from '../shared/agentLane/laneContracts.js';
+import { BoundedCache } from '../shared/boundedCache.js';
 import { readSkillCuration, resolveSkillIndexTier } from '../shared/skillCuration.js';
 import { frontmatterString, parseSkillFrontmatter } from '../skills/skillFrontmatter.js';
 import { migrateLegacySkillManifest } from '../skills/skillManifestMigration.js';
@@ -86,13 +88,13 @@ async function migrateLegacyManifests(root: SkillDiscoveryRoot, diagnostics: Ski
   }
 }
 
-type LastSkillDiscovery = {
-  readonly key: string;
-  readonly fingerprint: string;
-  readonly result: SkillDiscoveryResult;
+type SkillDiscoverySlot = {
+  queued?: Promise<SkillDiscoveryResult>;
+  current?: { fingerprint: string; result: Promise<SkillDiscoveryResult> };
 };
 
-let lastSkillDiscovery: LastSkillDiscovery | null = null;
+// 仍只记最后一组有序根。切根淘汰的是槽位，旧请求收尾时只能写它自己的槽。
+const skillDiscoveries = new BoundedCache<string, SkillDiscoverySlot>({ maxEntries: 1 });
 
 const MAX_FINGERPRINT_DEPTH = 8;
 
@@ -158,23 +160,67 @@ function loadPiSkillRuntime(): Promise<PiSkillRuntime> {
     loadSkillsFromDir: skills.loadSkillsFromDir,
     formatSkillsForPrompt: skills.formatSkillsForPrompt,
     stripFrontmatter: frontmatter.stripFrontmatter,
-  })));
+  })).catch((error) => {
+    cachedPiSkillRuntime = undefined;
+    throw error;
+  }));
 }
 
 export async function discoverSkillRecords(roots: readonly SkillDiscoveryRoot[]): Promise<SkillDiscoveryResult> {
   const normalizedRoots = roots
     .filter((root) => typeof root?.path === 'string' && path.isAbsolute(root.path))
     .map((root) => ({ path: path.resolve(root.path), origin: root.origin === 'user' ? 'user' as const : 'builtin' as const }));
+  if (!normalizedRoots.length) return { records: [], diagnostics: [] };
   const cacheKey = normalizedRoots.map((root) => `${root.origin}:${root.path}`).join('\u0000');
-  const fingerprint = normalizedRoots.length > 0 ? await computeRootsFingerprint(normalizedRoots) : '';
-  if (lastSkillDiscovery && lastSkillDiscovery.key === cacheKey && lastSkillDiscovery.fingerprint === fingerprint) {
-    return { records: [...lastSkillDiscovery.result.records], diagnostics: [...lastSkillDiscovery.result.diagnostics] };
+  let slot = skillDiscoveries.get(cacheKey);
+  if (!slot) {
+    slot = {};
+    skillDiscoveries.set(cacheKey, slot);
+  }
+  // 只把开始读盘前同批到达的请求合在一起。扫描开始后来的读者要自己核指纹，
+  // 否则外部编辑器在扫描途中写的文件会被旧请求吞掉。
+  slot.queued ??= setImmediate().then(() => {
+    slot.queued = undefined;
+    return readSkillVersion(normalizedRoots, slot);
+  });
+  const { records, diagnostics } = await slot.queued;
+  return { records: [...records], diagnostics: [...diagnostics] };
+}
+
+async function readSkillVersion(roots: readonly SkillDiscoveryRoot[], slot: SkillDiscoverySlot): Promise<SkillDiscoveryResult> {
+  const fingerprint = await computeRootsFingerprint(roots);
+  if (slot.current?.fingerprint === fingerprint) return slot.current.result;
+
+  // 指纹和读这版内容的 Promise 一起入槽，完成得晚的请求不能倒写新版本。
+  const request = read();
+  slot.current = { fingerprint, result: request };
+  void request.catch(release);
+  return request;
+
+  function release(): void {
+    if (slot.current?.result === request) slot.current = undefined;
   }
 
-  const records: SkillRecord[] = [];
-  const diagnostics: SkillDiscoveryDiagnostic[] = [];
-  for (const root of normalizedRoots) await migrateLegacyManifests(root, diagnostics);
+  async function read(): Promise<SkillDiscoveryResult> {
+    // 旧包迁移会改盘。只迁一次，补读时也带上这一次的迁移通知。
+    const migrations: SkillDiscoveryDiagnostic[] = [];
+    for (const root of roots) await migrateLegacyManifests(root, migrations);
+    const result = await collectSkillRecords(roots, [...migrations]);
+    if (fingerprint !== await computeRootsFingerprint(roots)) {
+      release();
+      // 导入、删除或外部编辑可能跨过本轮扫描。只补读一次，不缓存未经确认的结果。
+      return collectSkillRecords(roots, migrations);
+    }
+    if (result.diagnostics.some((d) => d.code === 'read_failed')) release();
+    return result;
+  }
+}
 
+async function collectSkillRecords(
+  normalizedRoots: readonly SkillDiscoveryRoot[],
+  diagnostics: SkillDiscoveryDiagnostic[],
+): Promise<SkillDiscoveryResult> {
+  const records: SkillRecord[] = [];
   const pi = await loadPiSkillRuntime();
   const discovered: Array<{ skill: PiCodingAgentSkill; source: SkillDiscoveryRoot }> = [];
   for (const root of normalizedRoots) {
@@ -218,12 +264,7 @@ export async function discoverSkillRecords(roots: readonly SkillDiscoveryRoot[])
     seen.set(key, record.filePath);
     records.push(record);
   }
-  const result: SkillDiscoveryResult = { records, diagnostics };
-  if (normalizedRoots.length > 0) {
-    const settledFingerprint = await computeRootsFingerprint(normalizedRoots);
-    lastSkillDiscovery = { key: cacheKey, fingerprint: settledFingerprint, result };
-  }
-  return { records: [...records], diagnostics: [...diagnostics] };
+  return { records, diagnostics };
 }
 
 async function projectSkill(
