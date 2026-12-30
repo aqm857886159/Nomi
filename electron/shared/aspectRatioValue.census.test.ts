@@ -83,14 +83,19 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   // 净减 -1 个无比例组合（总计 512-1=511，有比例 347 不变，无比例 152-1=151）。
   // 2026-12-27（退役老型号与冗余档案，#469）：去掉 agnes-image（t2i/edit 2 个无比例组合）与 Suno v6 / v6-wild / sfx-v6 / sfx-v6-wild（4 个无比例组合），
   // 净减 -6 个无比例组合（总计 511-6=505，有比例 347 不变，无比例 151-6=145）。
-  it("总数与「有比例控件」的数和验收线对得上：505 个组合，按共享判据 347 个有比例控件", () => {
-    expect(combos).toHaveLength(505);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(347);
+  // 可灵 4.0 +3、Omni 1.2 两档 +4、Muse +8、FLUX 续拍 +1、FLUX 样片 +3。
+  // 其中只有可灵续写和 Omni Ext 续写沿用原片比例，不提供比例控件。
+  it("总数与「有比例控件」的数和验收线对得上：524 个组合，按共享判据 364 个有比例控件", () => {
+    expect(combos).toHaveLength(524);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(364);
   });
 
-  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），145 个没有比例选择，没有一个组合有两个比例控件", () => {
+  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），147 个没有比例选择，没有一个组合有两个比例控件", () => {
     const outcomes = combos.map((combo) => resolveAspectRatioChoice("16:9", combo.controls));
-    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(145);
+    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(147);
+    for (const id of ["kling-v4/*/extend", "gemini-omni-1.2-flash-ext/*/extend"]) {
+      expect(outcomes[combos.findIndex((combo) => combo.id === id)], id).toMatchObject({ ok: false, reason: "no_ratio_control" });
+    }
     // 多出来的 5 个就是图层分离那几格（含 seedream-5-pro/fal/layers）。
     expect(combos.filter((combo) => combo.id.includes("layers") && !combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(5);
     expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "ambiguous")).toHaveLength(0);

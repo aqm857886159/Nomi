@@ -64,7 +64,7 @@ export function readVerbs(): VerbDeclaration[] {
   const lookAtCanvas: VerbDeclaration = {
     name: "look_at_canvas", contractId: "canvas.read", effect: "read", nextAction: "none",
     describe: {
-      does: "Read canvas nodes, storyboard shots, links, groups, selection and estimated prices.",
+      does: "Read canvas nodes, shots, links, groups, selection and prices.",
       useWhen: "Before editing shots/links/groups, answering price questions, or resolving shot numbers.",
       notWhen: "Not for script (read_script), timeline (read_timeline) or media (search_media).",
       params: "No args: all cards (short prompts); source of canvas ids.",
@@ -192,7 +192,7 @@ export function readVerbs(): VerbDeclaration[] {
     effectGroups: ["job-status-cancel"],
     describe: {
       does: "Read generation/export job status, progress, result and cost.",
-      useWhen: "Checking job status or before cancel_job.",
+      useWhen: "Checking status/cost, before cancel_job, or untilDone to wait when the next step needs the results.",
       notWhen: "Read-only; stop jobs with cancel_job.",
       params: "Copy domain+jobId from taskRef (never node ids).",
     },

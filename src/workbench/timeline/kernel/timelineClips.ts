@@ -140,3 +140,11 @@ export function dropEmptiedRows(before: TimelineState, after: TimelineState): Ti
   const tracks = without(after.tracks, (track) => track.clips.length === 0 && held.has(track.id) && !always.has(track.id))
   return tracks === after.tracks ? after : { ...after, tracks }
 }
+
+export function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T[], fromFrame: number, deltaFrame: number, path: string): T[] {
+  const staying = clips.filter((clip) => clip.startFrame < fromFrame)
+  const shifted = clips.filter((clip) => clip.startFrame >= fromFrame).map((clip) => shiftClip(clip, deltaFrame))
+  if (shifted.some((clip) => clip.startFrame < 0)) refuse('ripple_before_zero', path, `${deltaFrame} frames would move a clip before frame 0`)
+  if (deltaFrame < 0 && shifted.some((clip) => clip.startFrame < lastEndOf(staying))) refuse('ripple_overlap', path, `${deltaFrame} frames would push a clip onto an earlier one`)
+  return [...staying, ...shifted]
+}

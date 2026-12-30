@@ -141,7 +141,7 @@ async function formatLine(win, text, id) {
     await toolbar.locator('[data-overflow-trigger]').click()
     await win.locator('[data-menu-item="code"]').click()
   } else {
-    await toolbar.getByRole('button', { name: label(`creationAi.selection.${id}`) }).click()
+    await win.locator('.workbench-selection-popover').getByRole('button', { name: label(`creationAi.selection.${id}`) }).click()
     if (id === 'link') {
       const prompt = win.locator('[data-confirm-dialog-surface="prompt"]')
       await prompt.locator('[data-confirm-dialog-input]').fill(linkHref)

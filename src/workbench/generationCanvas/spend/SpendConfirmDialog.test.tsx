@@ -9,7 +9,7 @@ import { expect, it, vi } from 'vitest'
 import { handleCapabilityApply } from '../../capability/capabilityApplyHandler'
 import { confirmGenerationGateForAgent } from '../../capability/generationGateConfirm'
 import { SpendConfirmDialog, SpendConfirmHost } from './SpendConfirmDialog'
-import { confirmGenerationResend, useSpendConfirmStore } from './spendConfirm'
+import { confirmGenerationResend, useSpendConfirmStore, type SpendConfirmRequest } from './spendConfirm'
 import { useToastStore } from '../../../ui/toast'
 
 it.each([
@@ -91,6 +91,29 @@ it('信任兜底列出原报价，只让本人改设置，不提供生成或试�
     while (useSpendConfirmStore.getState().pending) useSpendConfirmStore.getState().resolvePending(false)
     await i18n.changeLanguage(previous)
     vi.unstubAllGlobals()
+  }
+})
+
+it.each(['A', 'B'])('同一张表先后两次拆解，停止 %s 只撤本次的报价', async (leaving) => {
+  const state = useSpendConfirmStore.getState
+  const request = (quoteId: string) => handleCapabilityApply('spend.confirm', {
+    projectId: 'film', nodeId: 'table', intent: 'deconstruct', vendor: 'reader', modelKey: 'eyes',
+    callCount: 31, shotCount: 31, quote: { quoteId, lines: Array.from({ length: 31 }, () => ({ vendorKey: 'reader', modelKey: 'eyes', price: null })) },
+  })
+  try {
+    const first = request('A')
+    const next = request('B')
+    await vi.waitFor(() => expect(state().queue).toHaveLength(1))
+    const [a, b] = [state().pending!, state().queue[0]!]
+    await handleCapabilityApply('generation.gate.withdraw', { challengeId: leaving })
+    expect(state().queue).toHaveLength(0)
+    const kept = leaving === 'A' ? b : a
+    expect(state().pending).toBe(kept)
+    await expect(leaving === 'A' ? first : next).resolves.toEqual({ confirmed: false })
+    state().resolvePending(true, kept.cardKey)
+    await expect(leaving === 'A' ? next : first).resolves.toEqual({ confirmed: true })
+  } finally {
+    while (state().pending) state().resolvePending(false)
   }
 })
 
@@ -217,13 +240,13 @@ it('形象卡勾了重拍，回车是重拍不是开拍；排在后面那张从�
 async function withTwoQueuedCards(run: (card: {
   press: (init?: KeyboardEventInit, on?: 'dialog' | 'confirm') => Promise<KeyboardEvent>
   answers: () => Promise<Array<boolean | 'waiting'>>
-}) => Promise<void>): Promise<void> {
+}) => Promise<void>, extra: Partial<SpendConfirmRequest> = {}): Promise<void> {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
-  const cards = ['第一张', '第二张'].map(title => useSpendConfirmStore.getState().requestConfirm({ title, message: '' }))
+  const cards = ['第一张', '第二张'].map(title => useSpendConfirmStore.getState().requestConfirm({ title, message: '', ...extra }))
   try {
     await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
     await run({
@@ -242,6 +265,50 @@ async function withTwoQueuedCards(run: (card: {
     vi.unstubAllGlobals()
   }
 }
+
+
+it('只有同项目空闲的助手接管本轮长片报价，换卡或收起时决定仍只归当前那一笔', async () => {
+  const element = document.body.appendChild(document.createElement('div'))
+  const show = async (projectId?: string) => act(() => {
+    useSpendConfirmStore.setState({ agentOutlet: projectId ? { projectId, element } : undefined })
+  })
+  const primary = () => element.querySelector<HTMLButtonElement>('[data-v4-control="confirm"]')!
+  try {
+    await withTwoQueuedCards(async ({ answers }) => {
+      const key = () => useSpendConfirmStore.getState().pending?.cardKey
+      const first = key()
+      await show('other-project')
+      expect(document.querySelector('[data-spend-confirm-dialog]')).toBeTruthy()
+      expect(element.childElementCount).toBe(0)
+      await show('film')
+      expect(document.querySelector('[data-spend-confirm-dialog]')).toBeNull()
+      expect(primary().textContent).toContain('30')
+      expect(element.textContent).toContain('31')
+      expect(element.querySelector('[data-batch-plan-cost]')).toBeTruthy()
+      await show()
+      expect(element.childElementCount).toBe(0)
+      expect(document.querySelector('[data-spend-confirm-dialog]')).toBeTruthy()
+      expect(key()).toBe(first)
+      await show('film')
+      const held = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat: true })
+      await act(() => { primary().dispatchEvent(held) })
+      expect(held.defaultPrevented).toBe(true)
+      expect(await answers()).toEqual(['waiting', 'waiting'])
+      await act(() => element.querySelector<HTMLButtonElement>('[data-v4-control="slot-dismiss"]')!.click())
+      await act(() => useSpendConfirmStore.getState().resolvePending(true, first))
+      expect(await answers()).toEqual([false, 'waiting'])
+      await act(() => primary().click())
+      expect(await answers()).toEqual([false, true])
+    }, {
+      agentDeconstruction: { projectId: 'film', shots: 30 },
+      details: [{ label: 'Calls', value: '31' }],
+      quoted: Array.from({ length: 31 }, () => ({ vendorKey: 'fixture', modelKey: 'unknown', price: null })),
+    })
+  } finally {
+    element.remove()
+    await show()
+  }
+})
 
 it('按住不放的回车不算点头：焦点在卡上不确认，在「确认」键上也不许连着点', () => withTwoQueuedCards(async ({ press, answers }) => {
   for (let i = 0; i < 3; i++) await press({ repeat: true })

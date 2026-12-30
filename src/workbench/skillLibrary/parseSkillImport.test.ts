@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { strToU8, unzipSync, zipSync } from 'fflate'
 
 import {
+  isImportableTextPath,
   packageFromEnvelope,
   packageFromMarkdown,
   packageFromZipEntries,
   readFrontmatterName,
   stripCommonPrefix,
 } from './parseSkillImport'
+import { isSafeSkillFilePath } from '../../../electron/shared/skillPackageRules'
 
 const SKILL_MD = `---
 name: brand.promo
@@ -176,5 +178,31 @@ describe('packageFromEnvelope（我们自己导出的 .nomiskill.json 仍然能�
     const res = packageFromEnvelope(legacy)
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.reason).toBe('legacyManifest')
+  })
+})
+
+describe('shared skill-package path classification', () => {
+  it('rejects malformed relative paths before sending the package to main', () => {
+    const result = packageFromZipEntries(entriesOf({
+      'SKILL.md': SKILL_MD,
+      'C:/x.md': 'drive',
+      'a /x.md': 'space',
+      'references/valid.md': 'valid',
+    }), 'demo')
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.payload.files).toEqual({
+      'SKILL.md': SKILL_MD,
+      'references/valid.md': 'valid',
+    })
+    expect(result.skipped.sort()).toEqual(['C:/x.md', 'a /x.md'])
+  })
+
+  it('uses the shared executable-zone and traversal rules', () => {
+    expect(isImportableTextPath).toBe(isSafeSkillFilePath)
+    expect(isImportableTextPath('scripts\\run.py')).toBe(true)
+    expect(isImportableTextPath('scripts/readme.md')).toBe(false)
+    expect(isImportableTextPath('../escape.md')).toBe(false)
   })
 })

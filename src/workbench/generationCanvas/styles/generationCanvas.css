@@ -11,10 +11,6 @@
   background-size: 24px 24px;
 }
 
-.generation-canvas-v2__stage[data-space-pan] {
-  cursor: grab;
-}
-
 /* 平移中的 grabbing 光标规则搬去 reactFlow/generationCanvasReactFlow.css（同宿主元素、
    与写属性的 useGenerationCanvasReactFlowPointer 同层），这里不留第二份（P1/R10）。 */
 
@@ -40,22 +36,6 @@
   z-index: 2;
   pointer-events: none;
   overflow: visible;
-}
-
-.generation-canvas-v2__selection-bounds {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 1;
-  box-sizing: border-box;
-  border: 1px solid color-mix(in oklab, var(--nomi-ink) 32%, transparent);
-  border-radius: 14px;
-  background: color-mix(in oklab, var(--nomi-paper) 5%, transparent);
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--nomi-paper) 22%, transparent) inset,
-    0 14px 34px color-mix(in oklab, var(--nomi-ink) 10%, transparent);
-  pointer-events: auto;
-  cursor: move;
 }
 
 .generation-canvas-v2__nodes {
@@ -150,36 +130,6 @@
     transform: translateX(42%);
     opacity: 0.42;
   }
-}
-
-.generation-canvas-v2-node__derived-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 24px;
-  padding: 3px 8px;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--nomi-paper) 88%, transparent);
-  color: var(--nomi-accent);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  box-shadow: var(--nomi-shadow-md);
-  backdrop-filter: blur(8px);
-  cursor: pointer;
-}
-
-.generation-canvas-v2-node__derived-badge:hover:not(:disabled) {
-  background: var(--nomi-paper);
-  color: var(--nomi-ink);
-}
-
-.generation-canvas-v2-node__derived-badge:disabled {
-  color: var(--nomi-ink-40);
-  cursor: not-allowed;
-  opacity: 0.72;
 }
 
 /* 分组框/标签/计数 chip 的视觉样式收口到组件 className（GroupFrame.tsx，P1/R10：迁 Tailwind 即删旧 CSS）。

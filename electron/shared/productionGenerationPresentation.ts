@@ -71,6 +71,11 @@ export function currentPresentation(plan: Pick<ProductionGenerationPlan, "presen
   return plan?.presentations?.at(-1);
 }
 
+/** 点名的那一回出价（同一单可以分几回问）；没点名 = 最后一回，点了名却没有 = 没有。 */
+function presentationNamed(plan: Pick<ProductionGenerationPlan, "presentations"> | undefined, presentationId: string | undefined): GenerationPresentation | undefined {
+  return presentationId === undefined ? currentPresentation(plan) : plan?.presentations?.find((presentation) => presentation.presentationId === presentationId);
+}
+
 /** 卡此刻开着（有一次出价、还没关）。 */
 export function presentationIsOpen(plan: Pick<ProductionGenerationPlan, "presentations"> | undefined): boolean {
   const current = currentPresentation(plan);
@@ -225,11 +230,23 @@ function offerShotsIn(run: Pick<ProductionRun, "gates">, plan: PlanView, present
   return presentation.shotIds.map((shotId) => offerShotOf(run, plan, presentation, removed, shotId));
 }
 
-/** 这一次出价（开着或已关）里每一镜的样子，按出价顺序。没有出价 → 空。 */
-export function offerShots(run: Pick<ProductionRun, "gates" | "generationPlan">): readonly OfferShot[] {
+/** 这一次出价（开着或已关）里每一镜的样子，按出价顺序。没有出价 → 空。不点名哪一回 = 最后一回。 */
+export function offerShots(run: Pick<ProductionRun, "gates" | "generationPlan">, presentationId?: string): readonly OfferShot[] {
   const plan = run.generationPlan;
-  const presentation = currentPresentation(plan);
+  const presentation = presentationNamed(plan, presentationId);
   return plan && presentation ? offerShotsIn(run, plan, presentation) : [];
+}
+
+/** 每一回出价各交出去了哪几镜，先后排着（同一单可以分几回问：先拍最难的一镜，再拍其余的）。没发出去、收回了的不算。 */
+export function sentShotsPerOffer(run: Pick<ProductionRun, "gates" | "generationPlan">): readonly Readonly<{ presentationId?: string; openedAt: string; open: boolean; shotIds: readonly string[] }>[] {
+  const plan = run.generationPlan;
+  return (plan?.presentations ?? []).map((presentation) => ({
+    ...(presentation.presentationId ? { presentationId: presentation.presentationId } : {}),
+    openedAt: presentation.openedAt,
+    open: !presentation.closed,
+    shotIds: offerShotsIn(run, plan!, presentation).filter((shot) => shot.state === "sent" || shot.state === "unknown"
+      || shot.state === "handing_over" || shot.state === "taken_by_canvas").map((shot) => shot.shotId),
+  }));
 }
 
 function openOfferShots(run: Pick<ProductionRun, "gates" | "generationPlan">, state: OfferShotState): string[] {
@@ -332,9 +349,9 @@ export type GeneratePresentationOutcome = Readonly<{
   undecided: readonly Readonly<{ shotId: string; reason: GenerationPresentationCloser | "open" }>[];
 }>;
 
-export function generationPresentationOutcome(run: Pick<ProductionRun, "gates" | "generationPlan" | "jobs">): GeneratePresentationOutcome | undefined {
+export function generationPresentationOutcome(run: Pick<ProductionRun, "gates" | "generationPlan" | "jobs">, presentationId?: string): GeneratePresentationOutcome | undefined {
   const plan = run.generationPlan;
-  const presentation = currentPresentation(plan);
+  const presentation = presentationNamed(plan, presentationId);
   if (!plan || !presentation) return undefined;
   const closedBy: GenerationPresentationCloser | "open" = presentation.closed?.by ?? "open";
   const shots = offerShotsIn(run, plan, presentation);
@@ -411,6 +428,8 @@ export type HandedOverBatchProgress = Readonly<{
   unsubmittedShots: readonly string[];
   /** 出好了、还没排上时间轴的镜头。 */
   readyNodeIds: readonly string[];
+  /** 出好了、片子里也排着的镜头。片子放的是当时给它的那一条，重拍的不自己顶掉：要他点头，再把那一段的画面换成新的。 */
+  inCutShots?: readonly HandedOverShotProgress[];
   budget: Readonly<{ currency: string; authorized: number | null; actual: number | null; anySpent: boolean }>;
   notice?: string;
 }>;
@@ -567,6 +586,8 @@ export function projectHandedOverBatchProgress(input: Readonly<{
       budget,
     };
   }
+  const placed = input.nodesOnTimeline?.();
+  const inCutShots = completedShots.filter(({ nodeId }) => nodeId && placed?.has(nodeId));
   const notice = hasUnsubmitted
     ? `${completedShots.length > 0 ? `Succeeded: ${completedShots.map((shot) => shot.shotId).join(", ")}. ` : ""}Not submitted (still in draft): ${unsubmittedShots.join(", ")}.`
     : undefined;
@@ -581,6 +602,7 @@ export function projectHandedOverBatchProgress(input: Readonly<{
       attentionShots,
       unsubmittedShots,
       readyNodeIds: [],
+      ...(inCutShots.length ? { inCutShots } : {}),
       budget,
       ...(notice ? { notice } : {}),
     };
@@ -596,11 +618,11 @@ export function projectHandedOverBatchProgress(input: Readonly<{
       attentionShots: [],
       unsubmittedShots,
       readyNodeIds: [],
+      ...(inCutShots.length ? { inCutShots } : {}),
       budget,
       ...(notice ? { notice } : {}),
     };
   }
-  const placed = input.nodesOnTimeline?.();
   const readyNodeIds = completedShots.flatMap(({ nodeId }) => (nodeId && !placed?.has(nodeId) ? [nodeId] : []));
   return {
     state: "completed",
@@ -612,6 +634,7 @@ export function projectHandedOverBatchProgress(input: Readonly<{
     attentionShots: [],
     unsubmittedShots: [],
     readyNodeIds,
+    ...(inCutShots.length ? { inCutShots } : {}),
     budget,
   };
 }

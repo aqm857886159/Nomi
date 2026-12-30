@@ -67,6 +67,7 @@ export default function OverlaySelectionBox({
   onDoubleClick,
   children,
 }: OverlaySelectionBoxProps): JSX.Element {
+  const boxRef = React.useRef<HTMLDivElement>(null)
   const startEditSession = useTimelineEditSession()
 
   const beginBodyDrag = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
@@ -96,7 +97,9 @@ export default function OverlaySelectionBox({
   const beginHandleScale = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
     event.preventDefault()
     event.stopPropagation()
-    const centerPx = { x: centerNorm.x * stageWidth, y: centerNorm.y * stageHeight }
+    const box = boxRef.current?.getBoundingClientRect()
+    if (!box) return
+    const centerPx = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
     const startDist = Math.hypot(event.clientX - centerPx.x, event.clientY - centerPx.y) || 1
     const startScale = scale
 
@@ -107,10 +110,11 @@ export default function OverlaySelectionBox({
         onTransform({ scale: clampScale(startScale * (dist / startDist)) })
       },
     })
-  }, [centerNorm.x, centerNorm.y, onTransform, scale, startEditSession, stageHeight, stageWidth])
+  }, [onTransform, scale, startEditSession])
 
   return (
     <div
+      ref={boxRef}
       className={cn(
         'workbench-overlay-selection',
         'absolute w-max pointer-events-auto cursor-move touch-none',

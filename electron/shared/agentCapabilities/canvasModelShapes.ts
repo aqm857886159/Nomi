@@ -23,6 +23,7 @@ import { z } from "zod";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import type { PlanAnchor } from "../storyboard/storyboardPlan";
 import { SHOT_FIELDS, askedShape } from "../storyboard/shotFields";
+import { legacyKeyframeWholeAskSchema } from "../storyboard/shotFrames";
 import { authoredPlanAnchorSchema } from "../storyboard/storyboardPlanSchema";
 
 // ── 分镜方案 schema（propose_storyboard_plan 的参数；镜像渲染层 StoryboardPlan，
@@ -42,10 +43,11 @@ const storyboardAnchorSchema = z.object({
     .describe("Reusable appearance."),
 } satisfies StoredBy<PlanAnchor>).strict();
 
-/** 一镜能填哪几格、每格怎么说：`SHOT_FIELDS` 的「整稿」那一列。 */
+/** 一镜能填哪几格、每格怎么说：`SHOT_FIELDS` 的「整稿」那一列，外加冻结的外部首帧入参（落盘由 `shotFrames` 迁入 `frames`）。 */
 const storyboardShotSchema = z.object({
   index: z.number().int().describe("Script order from 1."),
   ...askedShape(SHOT_FIELDS, "whole"),
+  keyframe: legacyKeyframeWholeAskSchema,
 }).strict();
 
 // Bound explicit model input batches, independent of the length of a saved storyboard.

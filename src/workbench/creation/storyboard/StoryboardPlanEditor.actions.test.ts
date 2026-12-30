@@ -75,19 +75,36 @@ test('deleting the final reference reports an empty zone and returns focus to Ad
 describe('persistent add shot action', () => {
   beforeAll(() => { freshTailwindCss() }, FIXTURE_BUILD_BUDGET_MS)
 
-  test('the footer appends exactly one shot and reveals its editor from the top of a short viewport', async () => {
+  test('the 700px English header keeps a short title and the only batch action in view', async () => {
+    const page = await fixture.browser.newPage({ viewport: { width: 700, height: 721 } })
+    try {
+      await page.goto(fixture.url(harness, '?locale=en&many'))
+      const header = page.locator('[data-storyboard-plan-header]')
+      const title = header.getByRole('textbox', { name: copy.titleAria })
+      await title.fill('Last Train')
+      await title.blur()
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
+      await expect(title).toHaveValue('Last Train')
+      expect(await title.evaluate(input => input.scrollWidth - input.clientWidth)).toBeLessThanOrEqual(1)
+      await expect(header.getByRole('button', { name: copy.backToCreation, exact: true })).toBeVisible()
+      await expect(page.locator('[data-storyboard-batch]')).toHaveCount(1)
+      await expect(header.locator('[data-storyboard-batch]')).toBeInViewport({ ratio: 1 })
+    } finally { await page.close() }
+  })
+
+  test('the header appends exactly one shot and reveals its editor from the top of a short viewport', async () => {
     const page = await fixture.browser.newPage({ viewport: { width: 1100, height: 430 } })
     try {
       await page.goto(fixture.url(harness, '?locale=en&many'))
       const editor = page.locator('[data-storyboard-editor]')
-      const footer = editor.locator('[data-storyboard-plan-footer]')
+      const header = editor.locator('[data-storyboard-plan-header]')
       const scroll = editor.locator('[data-storyboard-scroll]')
       const add = editor.getByRole('button', { name: copy.addShot, exact: true })
       const rows = editor.locator('[data-storyboard-rows]')
       const row = editor.locator('[data-storyboard-row="4"]')
 
       await expect(rows).toHaveAttribute('data-storyboard-row-count', '3')
-      await expect(footer.getByRole('button', { name: copy.addShot, exact: true })).toBeAttached()
+      await expect(header.getByRole('button', { name: copy.addShot, exact: true })).toBeAttached()
       await page.addStyleTag({ content: freshTailwindCss() })
       await page.addStyleTag({ url: '/src/styles/index.css' })
       await expect(add).toBeInViewport()
@@ -151,7 +168,7 @@ describe('persistent add shot action', () => {
     beforeAll(prepareWindowedStoryboard, FIXTURE_BUILD_BUDGET_MS)
     afterAll(async () => { await windowedPage?.close() })
 
-    test('the footer reveals shot 321 from shot 1, preserving selection and other scene folds', async ({ onTestFailed }) => {
+    test('the header reveals shot 321 from shot 1, preserving selection and other scene folds', async ({ onTestFailed }) => {
       // A CI retry needs a fresh plan after any partial edit.
       onTestFailed(prepareWindowedStoryboard, FIXTURE_BUILD_BUDGET_MS)
       const page = windowedPage
@@ -166,7 +183,7 @@ describe('persistent add shot action', () => {
         expect(rows.locator('[data-storyboard-item="shot:shot-320"]')).toHaveCount(0),
       ])
 
-      await page.locator('[data-storyboard-plan-footer] [data-storyboard-add-shot]').click()
+      await page.locator('[data-storyboard-plan-header] [data-storyboard-add-shot]').click()
       const prompt = rows.locator('[data-storyboard-row="321"] [data-prompt-box] [contenteditable="true"]')
       await Promise.all([
         expect(prompt).toBeInViewport(),

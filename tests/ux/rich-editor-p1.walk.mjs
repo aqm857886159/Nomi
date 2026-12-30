@@ -3,7 +3,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 验证四件事：
 //   A 工具栏扩充：新增的删除线/行内代码/高亮/h3/分隔线/待办/表格/链接按钮真实渲染
 //   B 新格式渲染：==高亮==、待办列表、表格 在正文里真实渲染
-//   C 内容列宽约束：正文 max-width 680px 居中（不再铺满主区）
+//   C 内容列宽约束：正文 740 正文 + 64 内边距 居中（不再铺满主区）
 //   D 标题分隔线：h1/h2 有 border-bottom
 import { launchNomiApp } from './_launchApp.mjs'
 import { expectAbsent, expectVisible, expectCount, proveProbe, screenshotSettled } from './_assert.mjs'
@@ -179,14 +179,13 @@ try {
   // A：工具栏新按钮（标题/列表/插入 三簇都验证）
   const toolbar = win.locator('.workbench-editor-toolbar')
   await expectVisible(toolbar, '工具栏未渲染')
-  // 按格式钮的动作 id 定位（RichTextActionButton 的 data-rich-text-action；名字走 Tooltip，不再挂原生 title）
+  await toolbar.locator('[data-overflow-trigger]').click()
   for (const action of ['highlight', 'strike']) {
-    const btn = toolbar.locator(`[data-rich-text-action="${action}"]`)
+    const btn = win.locator(`[data-menu-item="${action}"]`)
     const btnVisible = await btn.first().waitFor({ state: 'visible' }).then(() => true, () => false)
     record(`工具栏·${action}`, btnVisible, `可见=${btnVisible}`)
   }
 
-  await toolbar.locator('[data-overflow-trigger]').click()
   for (const action of ['code', 'horizontal-rule', 'table']) {
     await expectVisible(win.locator(`[data-menu-item="${action}"]`), `更多格式缺少 ${action}`)
     await expectAbsent(toolbar.locator(`[data-rich-text-action="${action}"]`), {
@@ -216,9 +215,9 @@ try {
   const h1Border = await win.locator('.workbench-editor__content h1').first().evaluate((el) => getComputedStyle(el).borderBottomWidth)
   record('h1 分隔线', h1Border !== '0px', `border-bottom=${h1Border}`)
 
-  // C：内容列宽约束（.workbench-editor__content max-width 680px）
+  // C：内容列宽约束（.workbench-editor__content 740 正文 + 64 内边距）
   const maxWidth = await win.locator('.workbench-editor__content').first().evaluate((el) => getComputedStyle(el).maxWidth)
-  record('内容列宽 680px', maxWidth === '680px', `max-width=${maxWidth}`)
+  record('内容列宽 740px', maxWidth === '804px', `max-width=${maxWidth}`)
 
   await shot('01-creation-editor')
 

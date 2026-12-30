@@ -77,6 +77,10 @@ export function V4ToolReceipt({
   viewLabel?: string
   onView?: () => void
 }): JSX.Element {
+  const { t } = useTranslation()
+  const stopped = receipt.stopOutcome === 'stopped'
+  const check = receipt.stopOutcome === 'check'
+  const quietStop = stopped || (!check && receipt.generation?.stopped)
   const { summary } = receipt
   // 失败信封或单条回执可能重复行内摘要。去掉整句重复，只保留尚未展示的细节。
   const rawOutput = receipt.output?.trim()
@@ -115,7 +119,8 @@ export function V4ToolReceipt({
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，
   // 给一次正常的作答打上它，等于每答一个问题就在历史里留一条假警报。
-  const tone = receipt.generation?.stopped || receipt.answered || receipt.undone ? 'text-nomi-ink-40' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
+  const tone = receipt.answered || receipt.undone || quietStop ? 'text-nomi-ink-40'
+    : check ? 'text-nomi-danger-ink' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
   const row = (
     <>
       <span className="shrink-0 text-nomi-ink-40">
@@ -132,8 +137,8 @@ export function V4ToolReceipt({
         </div>
       ) : null}
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
-        {receipt.undone || receipt.generation?.stopped ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
-        {receipt.trailing ?? statusLabel}
+        {receipt.undone || quietStop ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
+        {stopped ? t('agentPanelV4.stoppedNotice') : check ? t('agentPanelV4.spendCard.pointerUnclear') : receipt.trailing ?? statusLabel}
         {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
         {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} quiet={Boolean(receipt.undoHint)} onPress={undo} /> : null}
         {/* › 只在有展开体时出现：没有内容可看的行不该给用户一个空按钮。 */}
@@ -472,10 +477,12 @@ function useFailureActions({
  * 过程里没做成的那一步：和别的步骤同一行格式，原因写全、可以换行，右边一颗「重来」。
  * 整轮没成（服务商、断网）用下面的 `V4ErrorBar`。
  */
-export function V4ToolFailureRow({ receipt, count = 1, onAction, onFeedback }: {
+export function V4ToolFailureRow({ receipt, count = 1, hideLabel = false, onAction, onFeedback }: {
   receipt: ToolReceipt & { summary: string }
   /** 同一步连着没成的次数。 */
   count?: number
+  /** 剪辑页不出现「调整时间线」这类工具名，只直接说清原因和重来。 */
+  hideLabel?: boolean
   onAction?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
 }): JSX.Element {
@@ -490,7 +497,7 @@ export function V4ToolFailureRow({ receipt, count = 1, onAction, onFeedback }: {
     <div className="flex min-h-6 min-w-0 items-start gap-2 px-0.5 text-caption" data-v4-block="tool" data-status={receipt.status} data-v4-tool-failed="true">
       <span className="flex h-[1lh] shrink-0 items-center text-nomi-danger" aria-hidden="true"><ToolStatusIcon status="output-error" size={13} /></span>
       <p className="m-0 min-w-0 flex-1 whitespace-pre-line [overflow-wrap:anywhere]">
-        <span className="mr-2">{receipt.label}{count > 1 ? ` ${t('agentPanelV4.toolGroupCount', { count })}` : ''}</span>
+        {!hideLabel ? <span className="mr-2">{receipt.label}{count > 1 ? ` ${t('agentPanelV4.toolGroupCount', { count })}` : ''}</span> : null}
         <span className="text-nomi-ink-80" data-v4-tool-reason>{receipt.output ?? receipt.summary}</span>
       </p>
       <WorkbenchButton size="xs" variant="default" className="shrink-0" onClick={runPrimary}>

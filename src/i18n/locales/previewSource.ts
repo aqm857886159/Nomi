@@ -1,7 +1,6 @@
 export const zhPreviewSource = {
   aria: '片库',
   collapse: '收起片库',
-  railLabel: '片库',
   expand: '展开片库',
   tabs: {
     shots: '镜头',
@@ -9,7 +8,7 @@ export const zhPreviewSource = {
   },
   shots: {
     emptyTitle: '还没有镜头',
-    itemHint: '{{name}} · 点击预览，点「加入」接到片尾，或拖到轨道',
+    itemHint: '{{name}} · 点击预览，点「+」接到片尾，或拖到轨道',
     versions_one: '{{count}} 版', versions_other: '{{count}} 版',
   },
   captions: {
@@ -25,7 +24,6 @@ type TranslationShape<T> = {
 export const enPreviewSource = {
   aria: 'Clip library',
   collapse: 'Collapse clip library',
-  railLabel: 'Clips',
   expand: 'Expand clip library',
   tabs: {
     shots: 'Shots',
@@ -33,7 +31,7 @@ export const enPreviewSource = {
   },
   shots: {
     emptyTitle: 'No shots yet',
-    itemHint: '{{name}} · Click to preview, use Add to append, or drag onto a track',
+    itemHint: '{{name}} · Click to preview, use + to append, or drag onto a track',
     versions_one: '{{count}} take', versions_other: '{{count}} takes',
   },
   captions: {

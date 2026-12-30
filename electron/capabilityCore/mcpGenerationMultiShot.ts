@@ -16,6 +16,7 @@ import crypto from "node:crypto";
 import { type ExecutionContractV1, type PlanCandidate } from "./executionContract";
 import type { ModuleRegistry } from "./moduleRegistry";
 import { generationShotEnvelopeOf, type GenerationShotEnvelope } from "../shared/generationShotEnvelope";
+import { isShotStill, SHOT_STILL_KIND, takesPlanCards } from "../shared/visualAnchorKind";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import {
   isLongFormGenerationRequest,
@@ -127,6 +128,7 @@ function shotEnvelope(raw: Record<string, unknown>, index: number, assignedId: s
   return {
     shotId,
     ...(role === undefined ? {} : { role: role as "anchor" | "shot" }),
+    ...(isShotStill(raw) ? { anchorKind: SHOT_STILL_KIND } : {}),
     ...(included === undefined ? {} : { included }),
     ...(rawTitle ? { title: rawTitle } : {}),
   };
@@ -473,7 +475,7 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
     const inScope = new Set(scope);
     // 外部宿主的调度器在第一下就把视频合同封死（那时锚的图还没出），也不读画布上的边：带着锚依赖的视频发出去不会带锚，
     // 锚的钱白花（探针实测）。所以这一类镜只能在 Nomi 画布上生成——画布按边分波、等定妆再封。拒在封印口，封不出去就没有钱。
-    if (operation.shots.some((shot) => inScope.has(shot.shotId) && shot.included !== false && shot.role !== "anchor" && (shot.anchorIds?.length ?? 0) > 0)) {
+    if (operation.shots.some((shot) => inScope.has(shot.shotId) && shot.included !== false && takesPlanCards(shot) && (shot.anchorIds?.length ?? 0) > 0)) {
       refuseGeneration({ code: "needs_canvas" });
     }
     const sealedShots: SealedMultiShotEntry[] = operation.shots.map((shot) => {

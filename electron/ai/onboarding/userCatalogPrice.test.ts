@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 // 只包一层计数、照原样调用：看价目主人每一步吃进去的是不是同一个对象（行为一个字节不变）。
 vi.mock('../../catalog/taskParams', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../catalog/taskParams')>()
-  return { ...real, applyHeadlessParamDefaults: vi.fn(real.applyHeadlessParamDefaults) }
+  return { ...real, prepareHeadlessTaskParams: vi.fn(real.prepareHeadlessTaskParams) }
 })
 vi.mock('../../catalog/profileHttpRequest', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../catalog/profileHttpRequest')>()
@@ -27,7 +27,7 @@ import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useN
 import { buildWorld } from '../../../tests/world'
 import { readCatalog } from '../../catalog/catalogStore'
 import { compileProfileOperationSync } from '../../catalog/profileHttpRequest'
-import { applyHeadlessParamDefaults } from '../../catalog/taskParams'
+import { prepareHeadlessTaskParams } from '../../catalog/taskParams'
 import { deriveShotPrice } from '../../productionRun/shotPricing'
 import type { VendorPricePreview } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
@@ -75,7 +75,7 @@ function sendKey(target: GenerationCanvasNode): VendorPricePreview | null {
   return quoteFinalRequest(payload!, readCatalog())
 }
 
-const defaultsCalls = () => vi.mocked(applyHeadlessParamDefaults).mock.results
+const defaultsCalls = () => vi.mocked(prepareHeadlessTaskParams).mock.results
 const deriveCalls = () => vi.mocked(deriveShotPrice).mock.calls
 const renderCalls = () => vi.mocked(compileProfileOperationSync).mock.calls
 
@@ -85,7 +85,7 @@ describe('同源：用户目录价用的参数，就是渲染报文吃进去的�
     expect(price).toMatchObject({ kind: 'estimate', origin: 'catalog', credits: 5 })
     expect(price).not.toHaveProperty('partialSelection')
     expect(defaultsCalls()).toHaveLength(1)
-    const filled = defaultsCalls()[0]!.value
+    const filled = defaultsCalls()[0]!.value.extras
     expect(defaultsCalls()[0]!.type).toBe('return')
     expect(deriveCalls()).toHaveLength(1)
     expect(deriveCalls()[0]![0].candidate.parameters).toBe(filled)
@@ -97,7 +97,7 @@ describe('同源：用户目录价用的参数，就是渲染报文吃进去的�
     const price = sendKey(node('image', { modelVendor: 'apimart', modelKey: 'gpt-image-2' }))
     expect(price).toMatchObject({ origin: 'snapshot' })
     expect(defaultsCalls()).toHaveLength(1)
-    const filled = defaultsCalls()[0]!.value
+    const filled = defaultsCalls()[0]!.value.extras
     expect(deriveCalls()).toHaveLength(0)
     expect(renderCalls()).toHaveLength(1)
     expect(renderCalls()[0]![0].request.extras).toBe(filled)

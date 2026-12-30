@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TimelineClip } from '../timelineTypes'
 import { clipVisibleFrames } from './timelineGeometry'
-import { editTimeline } from './timelineKernel'
+import { cutSideOperation, editTimeline } from './timelineKernel'
 import { loadTimeline, type KernelTimeline } from './timelineSavedForm'
 
 // 回归背景：布局宽度曾读 clip.frameCount（源总长）。视频/音频裁剪只改 offset 与
@@ -94,5 +94,69 @@ describe('裁剪后的分割按可见跨度命中', () => {
     const trimmed = trim(state, 'a', 'right', -90) // 真实可见 0..150，旧 UI 仍画到 240
     const split = splitAt(trimmed, 'a', 200)
     expect(videoClipsOf(split)).toHaveLength(1)
+  })
+})
+
+describe('手动拉长先填空再推开', () => {
+  const base = () => timeline([
+    videoClip('a', 0, 20, 20),
+    { ...videoClip('b', 25, 45, 44), offsetStartFrame: 12, offsetEndFrame: 12 },
+    videoClip('c', 50, 70, 20),
+  ])
+
+  const drag = (state: KernelTimeline, edge: 'left' | 'right', deltaFrame: number, keepGap = false) => {
+    const operation = cutSideOperation(state, 'b', { deltaFrame, keepGap }, edge)!
+    const result = editTimeline(state, [operation])
+    expect(result.diagnostics).toEqual([])
+    return videoClipsOf(result.timeline)
+  }
+
+  it.each([
+    ['left', -30, 20, 52, 57, 0, 12],
+    ['right', 30, 25, 57, 57, 12, 0],
+    ['left', -4, 21, 45, 50, 8, 12],
+    ['right', 5, 25, 50, 50, 12, 7],
+  ] as const)('%s 拉 %i 帧按素材和已有空当结算', (
+    edge, delta, startFrame, endFrame, next, offsetStartFrame, offsetEndFrame,
+  ) => {
+    const [a, b, c] = drag(base(), edge, delta)
+    expect(a).toMatchObject({ startFrame: 0, endFrame: 20 })
+    expect(b).toMatchObject({ startFrame, endFrame, offsetStartFrame, offsetEndFrame })
+    expect(c).toMatchObject({ startFrame: next, endFrame: next + 20 })
+  })
+
+  it('按住 Alt 到邻居为止', () => {
+    const [, b, c] = drag(base(), 'right', 30, true)
+    expect(b).toMatchObject({ endFrame: 50, offsetEndFrame: 7 })
+    expect(c.startFrame).toBe(50)
+  })
+
+  it('图片没有素材时长上限，左边填完空当后继续推开', () => {
+    const state = loadTimeline({ tracks: [
+      { id: 'videoTrack', type: 'video', clips: [
+        videoClip('a', 0, 20, 20), videoClip('c', 50, 70, 20),
+      ] },
+      { id: 'imageTrack', type: 'image', clips: [
+        { ...videoClip('b', 25, 45, 20), type: 'image' },
+      ] },
+    ] }).timeline
+    const [, b, c] = drag(state, 'left', -40)
+    expect(b).toMatchObject({ startFrame: 20, endFrame: 80, frameCount: 60 })
+    expect(c).toMatchObject({ startFrame: 85, endFrame: 105 })
+  })
+
+  it('声音拉到素材末尾，不推开主轨', () => {
+    const state = loadTimeline({ tracks: [
+      { id: 'videoTrack', type: 'video', clips: [videoClip('a', 0, 60, 60)] },
+      { id: 'audioTrack', type: 'audio', clips: [
+        { ...videoClip('voice', 0, 20, 24), type: 'audio' },
+      ] },
+    ] }).timeline
+    const operation = cutSideOperation(state, 'voice', { deltaFrame: 30 }, 'right')!
+    const result = editTimeline(state, [operation])
+    expect(result.diagnostics).toEqual([])
+    expect(result.timeline.tracks.flatMap((track) => track.clips)
+      .find((item) => item.id === 'voice')).toMatchObject({ endFrame: 24 })
+    expect(videoClipsOf(result.timeline)[0]).toMatchObject({ startFrame: 0, endFrame: 60 })
   })
 })

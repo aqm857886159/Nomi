@@ -41,7 +41,8 @@
     "set_aspect_ratio",
     "stage_scene",
     "stage_cast",
-    "stage_camera"
+    "stage_camera",
+    "take_apart_video"
   ],
   "metrics": [
     "first_tool_accuracy",
@@ -778,6 +779,22 @@
       "tools": [
         "read_timeline",
         "set_aspect_ratio"
+      ]
+    },
+    {
+      "id": "U32",
+      "userSays": "照这条片子给我的产品拍一条",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "take_apart_video",
+        "add_shots",
+        "generate"
       ]
     }
   ]

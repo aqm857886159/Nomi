@@ -2,14 +2,12 @@ import type { ComponentProps, JSX, ReactNode } from 'react'
 import {
   Checkbox,
   NumberInput,
-  SegmentedControl,
   Slider,
   Switch,
   TextInput,
   Textarea,
   type CheckboxProps,
   type NumberInputProps,
-  type SegmentedControlProps,
   type SliderProps,
   type SwitchProps,
   type TextInputProps,
@@ -21,7 +19,6 @@ export type DesignCheckboxProps = CheckboxProps
 export type DesignTextInputProps = TextInputProps
 export type DesignTextareaProps = TextareaProps
 export type DesignNumberInputProps = NumberInputProps
-export type DesignSegmentedControlProps = SegmentedControlProps
 export type DesignSwitchProps = SwitchProps
 export type DesignSliderProps = Omit<SliderProps, 'aria-label' | 'classNames' | 'size' | 'thumbSize'> & {
   'aria-label': string
@@ -43,14 +40,6 @@ export function DesignTextarea({ className, radius = 'sm', autosize = true, ...p
 
 export function DesignNumberInput({ className, radius = 'sm', ...props }: DesignNumberInputProps): JSX.Element {
   return <NumberInput {...props} className={cn('text-body-sm', className)} radius={radius} />
-}
-
-export function DesignSegmentedControl({
-  className,
-  radius = 'sm',
-  ...props
-}: DesignSegmentedControlProps): JSX.Element {
-  return <SegmentedControl {...props} className={cn('text-body-sm', className)} radius={radius} />
 }
 
 /** 开着 = 实底：浅色近黑、深色近白。跟着主题主色走的话，深色下开和关是两档几乎一样的灰，只能靠圆点在哪边认。 */

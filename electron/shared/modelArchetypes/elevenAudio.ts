@@ -86,7 +86,7 @@ export const ELEVEN_SFX_V2_ARCHETYPE: ModelArchetype = {
   // Runway 也转售这个模型，其行原挂平台档案 runway-audio（已删）；存量节点靠 legacyIds 迁到这里。
   legacyIds: ["runway-audio"],
     sources: [
-      { url: "https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert", checkedAt: "2026-08-30", vendorKey: "elevenlabs", covers: "POST /v1/sound-generation; duration 0.5-30s in the upstream docs; Nomi caps the control at 22s to stay within the certified v2 canary envelope." },
+      { url: "https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert", checkedAt: "2026-08-30", vendorKey: "elevenlabs", covers: "POST /v1/sound-generation; duration 0.5-30s." },
       {
         url: "https://raw.githubusercontent.com/runwayml/openapi/main/openapi.json",
         checkedAt: "2026-09-02",
@@ -102,11 +102,10 @@ export const ELEVEN_SFX_V2_ARCHETYPE: ModelArchetype = {
     hint: "生成单次或无缝循环音效",
     promptRequired: true,
     slots: [],
-    // 经 Runway 时：无 promptInfluence 字段，且时长上限是 spec 的 30s（直连侧夹到 22s 是
-    // 我们已认证的 canary 包线，不是 Runway 这条线缆的约束）。
+    // Runway 不收 promptInfluence。
     vendorParams: { runway: runwayElevenSfxParams() },
     params: [
-      { key: "duration_seconds", label: "时长(秒)", type: "number", options: [], min: 0.5, max: 22, defaultValue: 5 },
+      { key: "duration_seconds", label: "时长(秒)", type: "number", options: [], min: 0.5, max: 30, defaultValue: 5 },
       { key: "loop", label: "无缝循环", type: "boolean", options: [], defaultValue: false },
       { key: "prompt_influence", label: "提示词强度", type: "number", options: [], min: 0, max: 1, defaultValue: 0.3 },
     ],

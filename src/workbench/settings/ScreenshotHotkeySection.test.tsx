@@ -8,11 +8,11 @@ import { ScreenshotHotkeySection } from './ScreenshotHotkeySection'
 
 const status = { enabled: false, accelerator: 'Alt+Shift+Q', registered: false, screenAccess: 'granted' }
 
-describe('ScreenshotHotkeySection 设置失败', () => {
+describe('ScreenshotHotkeySection', () => {
   let container: HTMLDivElement
   let root: ReturnType<typeof createRoot>
-  const mount = async (set: () => Promise<unknown>): Promise<void> => {
-    ;(window as unknown as { nomiDesktop?: unknown }).nomiDesktop = { screenshot: { get: async () => status, set } }
+  const mount = async (set: () => Promise<unknown>, platform = 'win32'): Promise<void> => {
+    ;(window as unknown as { nomiDesktop?: unknown }).nomiDesktop = { platform, screenshot: { get: async () => status, set } }
     await act(async () => root.render(<MantineProvider><ScreenshotHotkeySection /></MantineProvider>))
   }
   const toggle = async (): Promise<HTMLInputElement> => {
@@ -34,6 +34,21 @@ describe('ScreenshotHotkeySection 设置失败', () => {
     delete (window as unknown as { nomiDesktop?: unknown }).nomiDesktop
     container.remove()
     vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['darwin', '⌥⇧Q', '⌘⌥Q'],
+    ['win32', 'Alt+Shift+Q', 'Ctrl+Alt+Q'],
+    ['linux', 'Alt+Shift+Q', 'Ctrl+Alt+Q'],
+  ])('%s 按平台显示快捷键，提交原始组合键', async (platform, label, command) => {
+    const set = vi.fn(async () => ({ ...status, enabled: true, registered: true }))
+    await mount(set, platform)
+    expect(container.textContent).toContain(label)
+    await toggle()
+    const option = container.querySelector<HTMLElement>('[data-screenshot-accelerator="CommandOrControl+Alt+Q"]')!
+    expect(option.textContent).toContain(command)
+    await act(async () => option.click())
+    expect(set).toHaveBeenLastCalledWith({ enabled: true, accelerator: 'CommandOrControl+Alt+Q' })
   })
 
   it('主进程设置失败：开关留在原值，就地出失败说明', async () => {

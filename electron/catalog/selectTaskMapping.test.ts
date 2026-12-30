@@ -98,19 +98,35 @@ describe("混合桶普查：一条不带方式 + 若干带方式", () => {
     "apimart|image_edit|gemini-nano-banana-3",
     "apimart|image_edit|gemini-nano-banana-3-ext",
     SAMPLE_BUCKET,
+    "apimart|text_to_video|flux-3-video-sample",
   ];
   const empty: CatalogState = { version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} };
   const fixtureRoot = new URL("../../tests/fixtures/old-user-data/", import.meta.url);
   const readCatalog = (dir: string) => JSON.parse(fs.readFileSync(new URL(`${dir}/model-catalog.json`, fixtureRoot), "utf8")) as CatalogState;
   const OLD = ["curated/v0.24.1-apimart", ...fs.readdirSync(new URL("catalogs/", fixtureRoot)).map((dir) => `catalogs/${dir}`)];
 
+  function expectFluxRoutes(state: CatalogState) {
+    const key = "flux-3-video-sample";
+    const text = (mode?: string) => selectTaskMapping(state.mappings, "apimart", "text_to_video", key, mode);
+    expect(text()?.create.body).toMatchObject({ draft: true, prompt: "{{request.prompt}}" });
+    expect(text("t2v")).toBe(text());
+    expect(text("sample-final")?.create.body).toEqual({
+      model: "{{model.modelKey}}", draft_from_task_id: "{{request.params.draft_task_id}}", resolution: "{{request.params.resolution}}",
+    });
+    expect(selectTaskMapping(state.mappings, "apimart", "image_to_video", key, "sample-final")).toBeNull();
+  }
+
   it("内置目录：样片行的文生桶 + Nano Banana 3 / Ext 的放大改图桶", () => {
-    expect(mixedBuckets(applyBuiltinSeeds(empty, "2026-12-10").state)).toEqual(MIXED_BUCKETS);
+    const state = applyBuiltinSeeds(empty, "2026-12-10").state;
+    expect(mixedBuckets(state)).toEqual(MIXED_BUCKETS);
+    expectFluxRoutes(state);
   });
   it.each(OLD)("旧版目录 %s：原样 0 个；升级后只多这些已知混合桶", (dir) => {
     const original = readCatalog(dir);
     expect(mixedBuckets(original)).toEqual([]);
-    const upgraded = mixedBuckets(applyBuiltinSeeds(structuredClone(original), "2026-12-10").state);
+    const state = applyBuiltinSeeds(structuredClone(original), "2026-12-10").state;
+    const upgraded = mixedBuckets(state);
+    expectFluxRoutes(state);
     expect(upgraded.filter((key) => !MIXED_BUCKETS.includes(key))).toEqual([]);
   });
 });

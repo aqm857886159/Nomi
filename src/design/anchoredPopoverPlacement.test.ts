@@ -11,6 +11,14 @@ const anchor = (over: Partial<DOMRect>): DOMRect => ({
 } as DOMRect)
 
 describe('resolveAnchoredPopoverPlacement', () => {
+  it('窄面板内，内容收窄前后都贴住左侧安全边距', () => {
+    const panel = { left: 400, top: 120, width: 300, height: 500 }
+    const trigger = anchor({ left: 650, right: 690, top: 180, bottom: 200, width: 40 })
+    for (const width of [328, 284]) {
+      expect(resolveAnchoredPopoverPlacement(trigger, { width, height: 200 }, 'end', 6, panel).left).toBe(408)
+    }
+  })
+
   it('下方放得下就贴在锚点下面', () => {
     const at = resolveAnchoredPopoverPlacement(
       anchor({ left: 100, right: 140, top: 100, bottom: 120, width: 40 }),

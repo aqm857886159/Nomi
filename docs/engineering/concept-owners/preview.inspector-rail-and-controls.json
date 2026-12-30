@@ -1,5 +1,5 @@
 {
-  "name": "片库收成的那一条，和右边那张卡里的属性",
+  "name": "右边那张卡里的属性面板",
   "subject": "preview.inspector-rail-and-controls",
   "lifecycle": "live-interaction",
   "authority_kind": "gateway",
@@ -7,14 +7,10 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/preview/PanelRail.tsx",
-    "symbol": "PanelRail"
+    "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+    "symbol": "PreviewInspector"
   },
   "write_api": [
-    {
-      "path": "src/workbench/preview/PanelRail.tsx",
-      "symbol": "PanelRail"
-    },
     {
       "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
       "symbol": "PreviewInspector"
@@ -29,5 +25,5 @@
     "src/devlab/designLab/editing/states/02-inspector.tsx"
   ],
   "since": "2026-11-28",
-  "notes": "合同 docs/fixes/2026-11-28-ux-a6-preview-inspector-polish.root-cause.json：收成一条时字横着排，不把中英文竖过来。属性画在右边那张卡里（最窄 300），一行一格走 inspector/InspectorRow，控件统一用 src/design 里的滑杆、百分比输入、勾选和分段选择。"
+  "notes": "合同 docs/fixes/2026-11-28-ux-a6-preview-inspector-polish.root-cause.json：属性画在右边那张卡里（最窄 300），一行一格走 inspector/InspectorRow，控件统一用 src/design 里的滑杆、百分比输入、勾选和分段选择。片库收起后不再保留 32px 竖条，由播放栏最左边展开按钮原位展开。"
 }

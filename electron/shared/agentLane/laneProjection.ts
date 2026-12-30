@@ -406,7 +406,10 @@ export function projectLaneSnapshot(
         : undefined);
       const content = toolContentOf(text);
       const status = message.isError ? 'failed' : 'completed';
+      const stopOutcome = message.isError && message.details && typeof message.details === 'object'
+        && 'stopOutcome' in message.details && message.details.stopOutcome;
       const metaPatch: LaneToolMeta = {
+        ...(stopOutcome === 'stopped' || stopOutcome === 'check' ? { stopOutcome } : {}),
         resultEntryId: entry.id,
         resultEntrySeq: entry.seq,
         ...(nextAction ? { nextAction } : {}),

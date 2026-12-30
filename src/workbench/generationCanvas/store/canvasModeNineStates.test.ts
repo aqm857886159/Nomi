@@ -17,7 +17,7 @@ import { taskTemplateParams } from '../../../../electron/catalog/taskParams'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 const SEEDANCE = { modelKey: 'bytedance/seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 't2v' } }
-const KLING4 = { modelKey: 'kling-v4', modelVendor: 'kie', archetype: { id: 'kling-v4', modeId: 't2v' } }
+const KLING45 = { modelKey: 'kling-v4.5-preview', modelVendor: 'apimart', archetype: { id: 'kling-v4.5-preview', modeId: 't2v' } }
 
 function source(id: string): GenerationCanvasNode {
   return {
@@ -107,15 +107,15 @@ describe('方式按输入现算 · 九种状态', () => {
     expect(resolved().mode.id).toBe('t2v')
   })
 
-  it('⑦ 换模型后按规则重算（Seedance 全能参考 2 张 → 可灵 4.0 图生视频，2 张都收下）', () => {
+  it('⑦ 换模型后按规则重算（Seedance 全能参考 2 张 → 可灵 4.5 Preview 图生视频，2 张都收下）', () => {
     connect('a'); connect('b')
-    store().updateNode('v', { meta: { ...node().meta, ...KLING4 } })
+    store().updateNode('v', { meta: { ...node().meta, ...KLING45 } })
     expect(resolved()).toMatchObject({ mode: { id: 'i2v' }, status: 'ok', taken: 2 })
   })
 
-  it('⑧ 模型没有方式放得下全部（可灵 4.0 最多 2 张，连了 3 张）→ 留在收得最多的那种，第 3 张不会发、照样能发', () => {
+  it('⑧ 模型没有方式放得下全部（可灵 4.5 Preview 最多 2 张，连了 3 张）→ 留在收得最多的那种，第 3 张不会发、照样能发', () => {
     connect('a'); connect('b'); connect('c')
-    store().updateNode('v', { meta: { ...node().meta, ...KLING4 } })
+    store().updateNode('v', { prompt: 'the camera moves towards the window', meta: { ...node().meta, ...KLING45 } })
     const result = resolved()
     expect(result).toMatchObject({ mode: { id: 'i2v' }, status: 'ok', taken: 2 })
     // 请求体：渲染层真发送那条路（resolveGenerationReferences → buildCatalogTaskRequest → 模板参数），第 3 张一个字节都不带。

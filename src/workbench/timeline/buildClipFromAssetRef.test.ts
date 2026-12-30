@@ -90,4 +90,22 @@ describe('buildClipFromAssetRef', () => {
   it('keeps 3D assets out of the existing timeline', () => {
     expect(buildClipFromAssetRef(asset('model3d'), { fps: 30, startFrame: 0 })).toBeNull()
   })
+
+  it('rejects legacy video references pointing at a poster', () => {
+    expect(buildClipFromAssetRef(asset('video', {
+      renderUrl: 'https://cdn.example.com/poster.jpg?sig=1',
+      durationSeconds: 8,
+    }), { fps: 30, startFrame: 0, durationSeconds: 8 })).toBeNull()
+  })
+
+  it.each(['video', 'audio'] as const)(
+    'uses a recorded %s duration before the synchronous fallback',
+    (kind) => {
+      const clip = buildClipFromAssetRef(asset(kind, { durationSeconds: 7.25 }), {
+        fps: 24,
+        startFrame: 12,
+      })
+      expect(clip).toMatchObject({ frameCount: 174, endFrame: 186 })
+    },
+  )
 })

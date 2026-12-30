@@ -78,7 +78,7 @@ try {
   await expect(editor.locator('.nomi-persistent-selection'), '助手获得焦点后高亮仍覆盖待替换文本').toContainText('林薇在雨夜的老码头')
   const nativeSelection = await win.evaluate(() => window.getSelection()?.toString() ?? '')
   if (nativeSelection !== '') throw new Error('走查前提失效：助手获得焦点后原生 selection 应为空')
-  const splitButton = popover.getByRole('button', { name: '拆成镜头', exact: true })
+  const splitButton = popover.getByRole('button', { name: '拆选段', exact: true })
   await proveProbe(splitButton, '选中浮条上的「拆成镜头」探针可测到')
   await expectVisible(splitButton, '选中浮条上「拆成镜头」可见')
   await clickOrFail(splitButton, '选中浮条「拆成镜头」')

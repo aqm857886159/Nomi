@@ -1,0 +1,88 @@
+{
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Fixed value: `flux-3-video`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "Whether to run content moderation before submitting the video task.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "prompt",
+      "quote": "Prompt. **Must not be sent** when using `draft_from_task_id` (rejected if present).",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "duration",
+      "quote": "Duration in seconds, integer **5\\~20**, default `5`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "resolution",
+      "quote": "Draft mode (`draft:true`) **only** allows `hd`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "Options: `21:9`, `2:1`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`, or `auto` (default; chosen automatically from the prompt and assets)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "image_urls",
+      "quote": "Image-to-video keyframes, **1\\~10**, public http(s) URL or base64",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "video_url",
+      "quote": "Input video for continuation (mp4, public URL or base64)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "video_urls",
+      "quote": "Same as `video_url`; uses the **first** item (compat)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "audio",
+      "quote": "Generate synced audio, default `true`. `false` yields silent video (**no discount**)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "draft",
+      "quote": "Draft mode: \\~**1/3 price** low-quality preview; only with `resolution: hd`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "draft_from_task_id",
+      "quote": "Draft → final: ID of **your** successful draft task",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "safety_tolerance",
+      "quote": "Moderation tolerance **0\\~4**, default `2` (higher = more permissive)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    },
+    {
+      "name": "mode",
+      "quote": "Explicit mode (optional); see Generation Modes",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md",
+      "fetchedAt": "2026-12-30"
+    }
+  ]
+}

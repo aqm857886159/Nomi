@@ -6,6 +6,7 @@ import { pickImplicitVendorMatch } from '../../../../electron/shared/contracts/v
 import { anchorsConsumedBy } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
+import { hasOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { isVisualAnchor } from './storyboardPromptCompiler'
 import i18n from '../../../i18n'
 
@@ -65,7 +66,7 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
   const shots = plan.shots.map(shot => {
     // The image+video workflow already routes character anchors through its keyframe;
     // replacing the video's first frame with a character sheet would break that chain.
-    if (shot.keyframe?.enabled) return shot
+    if (hasOpeningGeneratedFrame(shot)) return shot
     const anchors = realCharacterReferences(plan, shot)
     if (!anchors.length) return shot
     const kind = shot.shotKind ?? (shot.durationSec > 0 ? 'video' : 'image')
@@ -135,5 +136,5 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
 }
 
 export function hasRealCharacterReferences(plan: StoryboardPlan): boolean {
-  return plan.shots.some(shot => !shot.keyframe?.enabled && realCharacterReferences(plan, shot).length > 0)
+  return plan.shots.some(shot => !hasOpeningGeneratedFrame(shot) && realCharacterReferences(plan, shot).length > 0)
 }

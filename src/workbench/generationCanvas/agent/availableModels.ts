@@ -137,7 +137,11 @@ export async function resolveStoryboardVideoDefault(): Promise<{ modelKey?: stri
   }
   const prefer = await preferredDefaultModel(entries, 'video')
   if (!prefer || (prefer.archetypeId?.startsWith('custom-capability:') && !prefer.defaultModeId)) return {}
-  const refMode = prefer.modes.find((m) => m.slots.some((s) => s.kind === 'image_ref' || s.kind === 'first_frame'))
+  const refModes = prefer.modes.filter((m) => m.slots.some((s) => s.kind === 'image_ref' || s.kind === 'first_frame'))
+  // 未记录方式的旧请求可按素材自动选择。分镜已知要接定妆图，保持专用图生方式。
+  const refMode = refModes[0]?.modeId === 'auto' && !prefer.archetypeId?.startsWith('custom-capability:')
+    ? refModes.find((m) => m.modeId === 'i2v' && m.slots.some((s) => s.kind === 'image_ref')) ?? refModes[0]
+    : refModes[0]
   const mode = refMode ?? prefer.modes.find((m) => m.modeId === prefer.defaultModeId) ?? prefer.modes[0]
   return {
     modelKey: prefer.modelId,

@@ -50,10 +50,12 @@ function workbenchMenuTags(source: string): string[] {
 
 /**
  * 永久登记：真正没有单一触发元素、或带领域手势编排的点位菜单（方向检查 §6「换一种做法」②）。
- * 只认这 3 个文件；别的文件要给 `point`，先回答「被右键 / 被点的那个元素是谁」——有就用
+ * 只认这 5 个文件；别的文件要给 `point`，先回答「被右键 / 被点的那个元素是谁」——有就用
  * `WorkbenchContextMenu`（行右键）或 `WorkbenchMenu trigger`（按钮下拉）。
  */
 const PERMANENT_POINT_CALLERS = [
+  'src/workbench/generationCanvas/components/CanvasToolbar.tsx', // blank pointerup / Tab
+  'src/workbench/generationCanvas/components/FrameContextMenu.tsx', // frame pointerup
   'src/workbench/generationCanvas/components/NodeContextMenu.tsx', // 画布节点 / 框右键：pointerup 才提交，让右键平移和弦先否决
   'src/workbench/generationCanvas/quickActions/NodeDeriveMenu.tsx', // 连线拖到空白松手：没有触发元素
   'src/workbench/timeline/TimelineContextMenu.tsx', // 剪辑时间轴：4 种 target 坐标命中，空白处拒弹
@@ -89,7 +91,7 @@ describe('WorkbenchMenu 的锚点来源', () => {
     expect(offenders).toEqual([])
   })
 
-  it('给 WorkbenchMenu 传 point 的生产文件只许是登记的 3 个永久手势文件 + 冻结存量（只减不增）', () => {
+  it('给 WorkbenchMenu 传 point 的生产文件只许是登记的 5 个永久手势文件 + 冻结存量（只减不增）', () => {
     const pointCallers = menuFiles
       .filter(({ source }) => workbenchMenuTags(source).some((tag) => /\bpoint=\{/.test(tag)))
       .map(({ file }) => file)

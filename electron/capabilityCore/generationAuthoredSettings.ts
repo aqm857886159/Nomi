@@ -7,7 +7,8 @@ import { modelHandleOf } from "../shared/agentCapabilities/modelHandle";
 import { GenerationRefusal } from "./transportFailure";
 import { generationProblemNextActionEn } from "../shared/generationProblem";
 import { generationPlanningHintType } from "./generationPlanningParameters";
-import type { StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
+import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
+import type { ShotAddress, ShotRevision, StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
 import { planAnchorSchema, planShotSchema } from "../shared/storyboard/storyboardPlanSchema";
 import { generationShotKind } from "../shared/generationShotKind";
 import type { ParameterField } from "./moduleManifest";
@@ -73,8 +74,9 @@ export function authorInputs(candidate: PlanCandidate, { role, storyboard }: Aut
     candidate = { ...candidate, parameters: { ...candidate.parameters, duration: durationSec } };
   }
   for (const key of Object.keys(kept) as (keyof typeof kept)[]) {
+    const allowedLegacyKeyframe = role !== "anchor" && key === "keyframe" && generationShotKind({ candidate, role }) !== "image";
     if ((key === "keyframe" && generationShotKind({ candidate, role }) === "image")
-      || !(key in (role === "anchor" ? planAnchorSchema : planShotSchema).shape)) {
+      || (!allowedLegacyKeyframe && !(key in (role === "anchor" ? planAnchorSchema : planShotSchema).shape))) {
       delete kept[key];
       clearedParameters.push(key);
     }
@@ -87,7 +89,11 @@ export function admitAuthoredDurationWithAdjustment(
 ): { candidate: PlanCandidate; adjustment?: DraftParameterAdjustment; cleared?: string } {
   const written = SECONDS_KEYS.filter(key => Object.prototype.hasOwnProperty.call(candidate.parameters, key) && candidate.parameters[key] != null);
   if (!written.length) return { candidate };
-  const requested = candidate.parameters[written[0]!];
+  const durationKey = written[0]!;
+  const requested = candidate.parameters[durationKey];
+  // “auto” 是当前键明列的下拉项，不是秒数。不能借另一种时长键的枚举，也不能同时指定秒数。
+  if (requested === "auto" && written.length === 1 && parameterSchema[durationKey]?.type === "enum"
+    && parameterSchema[durationKey]?.enum?.includes(requested)) return { candidate };
   const value = seconds(requested);
   const allowedKeys = Object.keys(parameterSchema).sort();
   const model = `${candidate.providerId}/${candidate.modelId}`;
@@ -284,4 +290,46 @@ export function settingReceipt(shots: readonly ({ shotId: string } & DraftSettin
     ...(cleared.size ? { clearedParameters: [...cleared] } : {}),
     ...(Object.keys(availableOptions).length ? { availableOptions } : {}),
   };
+}
+
+export type RevisionItem = ShotRevision["items"][number];
+
+function mergeEdit(left: RevisionItem["patch"], right: RevisionItem["patch"]): RevisionItem["patch"] {
+  const fields = { ...left.storyboard, ...right.storyboard };
+  if (left.storyboard?.keyframe && right.storyboard?.keyframe) fields.keyframe = { ...left.storyboard.keyframe, ...right.storyboard.keyframe };
+  return {
+    ...left, ...right, ...(Object.keys(fields).length ? { storyboard: fields } : {}),
+    ...(left.parameters || right.parameters ? { parameters: { ...left.parameters, ...right.parameters } } : {}),
+  };
+}
+
+/** A node id is an address, never an instruction to pick the latest plan. */
+export function collectShotEdits(revision: ShotRevision, target: GenerationInvocationContext["storyboardTarget"], options: ShotAddress[]) {
+  const { items } = revision;
+  const choices = options.filter(row => !revision.operationId || row.operationId === revision.operationId);
+  const groups = new Map<string, { sourceDocumentId?: string; edits: Map<string, RevisionItem> }>();
+  const unchanged: string[] = [], issues: string[] = [];
+  for (const [index, { shotId: id, patch }] of items.entries()) {
+    const matches = choices.filter(row => row.shotId === id || row.nodeIds.includes(id));
+    const path = `items[${index}].shotId: ${id}`, hit = matches[0];
+    if (!hit) {
+      const known = [...new Set(choices.map(row => row.shotId))].slice(0, 40);
+      issues.push(/^(shot|anchor)-\d+$/.test(id) || target
+        ? `${path} is not in this plan. Next: use one of ${known.join(", ") || "the ids in the selected storyboard"}.`
+        : `${path} has no matching draft. Next: change it on its card, or write a new one with add_shots.`);
+    } else if (matches.length > 1) {
+      issues.push(`${path} is in multiple plans. Next: add operationId ${matches.map(row => row.operationId + " (" + JSON.stringify(row.title ?? "") + ")").join(" or ")}.`);
+    } else if (target?.shotIds && (target.designId !== hit.operationId || !target.shotIds.includes(hit.shotId))) {
+      issues.push(`${path} is outside this selection. Next: use only ${target.shotIds.join(", ")}.`);
+    } else if (Object.keys(patch).length === 0) {
+      unchanged.push(id);
+    } else {
+      const { operationId, shotId, sourceDocumentId } = hit;
+      const group = groups.get(operationId) ?? { sourceDocumentId, edits: new Map<string, RevisionItem>() };
+      if (group.sourceDocumentId !== sourceDocumentId) issues.push(`${path} has conflicting plan addresses. Next: check the current plan before retrying.`);
+      group.edits.set(shotId, { shotId, patch: mergeEdit(group.edits.get(shotId)?.patch ?? {}, patch) });
+      groups.set(operationId, group);
+    }
+  }
+  return { groups, unchanged, issues };
 }

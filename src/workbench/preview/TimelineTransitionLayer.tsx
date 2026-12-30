@@ -8,7 +8,7 @@ import { resolveOpacities, type ResolvedTimelineTransition, type VisualLayer } f
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { useMissingFiles } from '../timeline/timelineFiles'
 import { useWorkbenchStore } from '../workbenchStore'
-import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass } from './previewMediaFraming'
+import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass, useFramingSourceRatio } from './previewMediaFraming'
 import { videoStageOverlay } from './previewVideoStagePlan'
 
 type StageSize = { width: number; height: number } | null
@@ -17,6 +17,7 @@ export function StageImage({ clip, aspectRatio, stageSize, backdrop }: {
   clip: TimelineClip; aspectRatio: PreviewAspectRatio; stageSize: StageSize; backdrop?: boolean
 }): JSX.Element | null {
   const missing = useMissingFiles()
+  const source = useFramingSourceRatio(clip.url, clip.sourceAspectRatio)
   if (!clip.url || missing.has(clip.url)) return null
   const framing = resolveClipFraming(clip, aspectRatio)
   return (
@@ -26,7 +27,8 @@ export function StageImage({ clip, aspectRatio, stageSize, backdrop }: {
         backdrop && 'z-[1]', hasNonIdentityFramingTransform(framing) && 'will-change-transform', mediaFitClass(framing))}
       src={clip.url}
       alt={clip.label || ''}
-      style={framingToMediaStyle(framing, stageSize)}
+      onLoad={({ currentTarget }) => source.measure(currentTarget.naturalWidth, currentTarget.naturalHeight)}
+      style={framingToMediaStyle(framing, stageSize, source.ratio)}
     />
   )
 }

@@ -22,7 +22,7 @@
 import type { ArchetypeMode } from "./types";
 import type { VideoModelCandidate } from "./recommendation";
 import { effectiveVideoModes } from "./recommendation";
-import { modeDurationRange } from "./paramConstraints";
+import { allocateDuration, modeDurationRange, type ParamRange } from "./paramConstraints";
 import { resolveModelParams } from "./resolveModelParams";
 
 /**
@@ -51,6 +51,7 @@ export type PlanShotInput = {
 };
 
 export type PlanShotOutput = PlanShotInput & {
+  durationRange?: ParamRange;
   resolved: boolean;
   candidate: { provider: string; modelKey: string; label: string } | null;
   modeId: string;
@@ -188,6 +189,7 @@ function resolveShot(shot: PlanShotInput, candidates: readonly VideoModelCandida
   output.modeLabel = mode.vendorTerm || mode.id;
 
   const range = modeDurationRange(mode);
+  if (range) output.durationRange = range;
   output.durationMin = range?.min ?? null;
   output.durationMax = range?.max ?? null;
 
@@ -238,21 +240,10 @@ function resolveShot(shot: PlanShotInput, candidates: readonly VideoModelCandida
 /** 相邻同场（sceneAnchorId 相同）+ 同模型同模式的一组镜头，才可能并入一次生成。 */
 function sameBucket(left: PlanShotOutput, right: PlanShotOutput): boolean {
   if (!left.candidate || !right.candidate) return false;
-  if (left.candidate.modelKey !== right.candidate.modelKey || left.modeId !== right.modeId) return false;
+  if (left.candidate.provider !== right.candidate.provider
+    || left.candidate.modelKey !== right.candidate.modelKey
+    || left.modeId !== right.modeId) return false;
   return (left.sceneAnchorId ?? "none") === (right.sceneAnchorId ?? "none");
-}
-
-/** 拆条：贪心让每一段落在 [min, max]，最后一段也尽量 ≥ min。 */
-function splitPieces(total: number, min: number, max: number): number[] {
-  const pieces: number[] = [];
-  let remaining = total;
-  while (remaining > max) {
-    const take = Math.max(min, Math.min(max, remaining - min));
-    pieces.push(take);
-    remaining -= take;
-  }
-  if (remaining > 0) pieces.push(remaining);
-  return pieces;
 }
 
 export function resolveGenerationPlan(input: GenerationResolutionInput): GenerationResolutionResult {
@@ -264,10 +255,12 @@ export function resolveGenerationPlan(input: GenerationResolutionInput): Generat
 
   // 拆条建议（先于合并，独立于合并存在：超上限的镜头先被拆，不参与合并）。
   for (const shot of resolved) {
-    if (!shot.candidate || shot.durationMax === null || shot.durationMin === null) continue;
+    if (!shot.candidate || !shot.durationRange || shot.durationMax === null) continue;
     if (shot.durationSec <= shot.durationMax) continue;
-    const pieces = splitPieces(shot.durationSec, shot.durationMin, shot.durationMax);
+    const pieces = allocateDuration(shot.durationSec, shot.durationRange);
     if (pieces.length < 2) continue;
+    const overflow = shot.issues.find(issue => issue.code === "duration.overflow");
+    if (overflow) overflow.params.pieces = pieces.length;
     splitProposals.push({
       shotId: shot.id,
       durationSec: shot.durationSec,
@@ -284,7 +277,7 @@ export function resolveGenerationPlan(input: GenerationResolutionInput): Generat
   let index = 0;
   while (index < resolved.length) {
     const first = resolved[index]!;
-    if (!first.candidate || first.durationMin === null || first.durationMax === null) {
+    if (!first.candidate || !first.durationRange || first.durationMin === null || first.durationMax === null) {
       index += 1;
       continue;
     }
@@ -306,12 +299,17 @@ export function resolveGenerationPlan(input: GenerationResolutionInput): Generat
       nextIndex += 1;
     }
     if (group.length >= 2) {
+      const [durationSec] = allocateDuration(Math.max(sum, first.durationMin), first.durationRange, true);
+      if (durationSec === undefined) {
+        index += 1;
+        continue;
+      }
       const hasUnderflow = group.some((shot) => shot.durationSec < (shot.durationMin ?? Number.POSITIVE_INFINITY));
       mergeProposals.push({
         id: `merge-${group.map((shot) => shot.id).join("+")}`,
         shotIds: group.map((shot) => shot.id),
         shotDurations: group.map((shot) => shot.durationSec),
-        durationSec: Math.min(sum, first.durationMax),
+        durationSec,
         totalSec: sum,
         modelKey: first.candidate.modelKey,
         modelLabel: first.candidate.label,

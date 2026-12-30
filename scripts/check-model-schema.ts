@@ -1,17 +1,11 @@
 /**
- * `check:model-schema` —— 模型可见 schema 的身份式棘轮（方案 §8.2 草案落地）。
+ * `check:model-schema` —— 模型可见 schema 的零违规检查（方案 §8.2 草案落地）。
  *
  * **它在解决哪个真实摩擦**：模型给分镜表写 24 行，而它看到的 schema 只说
  * 「shots 是一个由任意对象组成的数组」——25 个字段名一个都没告诉它。真实成功率
  * **0/18**（`docs/audit/2026-09-06-agent-tool-layer-audit.md` §3.2）。今天没有任何机制
  * 在「写下一个空 schema」的那一刻拦住它：`z.record(z.unknown())` 编译得过、
  * 单测过、MCP 广播得出去，只有真模型会在半年后用一次失败告诉你。
- *
- * **为什么是身份式而不是计数式**（实核两种存量棘轮的差别）：
- *   · `check:heavy-path` 是计数式（`{ruleId: count}`）——修一条、偷加一条，总数不变就蒙混过关。
- *   · `check:boundaries` 是身份式（存每条违规的身份串）——`added` 红、`removed` 也红。
- * 模型可见 schema 恰恰是「可以修掉一个工具、同时在另一个工具上犯同样的错」那一族，
- * 所以取身份式，与 `check:boundaries` 同款纪律。
  *
  * **两个 profile 一起扫**，因为「内外同源」（方案 §3.6）要求外部宿主看到的 schema
  * 不弱于内部 agent：
@@ -20,11 +14,9 @@
  * （PR A 之前还有第三个 `internal`＝harness 清单；那扇门已删，见 `docs/plan/2026-09-11-agent-tool-face-implementation.md`。）
  *
  * 用法：
- *   pnpm exec tsx scripts/check-model-schema.ts                    校验（棘轮）
- *   pnpm exec tsx scripts/check-model-schema.ts --update-baseline  重算冻结基线
+ *   pnpm exec tsx scripts/check-model-schema.ts                    校验
  */
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MCP_TOOL_RESOLVER } from "../electron/capabilityCore/mcpToolCatalog";
@@ -49,10 +41,6 @@ import {
   mcpProfileTools, modelFacingToolSpecs,
 } from "../electron/shared/agentCapabilities/modelFacingToolRegistry";
 import { CAPABILITY_CONTRACTS } from "../electron/shared/agentCapabilities/registry";
-
-import { repoRoot } from "./lib/repoPaths.mjs";
-import { extrasOverBaseline } from "./lib/baselineCompare.mjs";
-const baselinePath = path.join(repoRoot, "scripts", "model-schema-baseline.json");
 
 /** 描述够不够厚的门槛。上游 Anthropic 的原话是「by far the most important factor in tool performance」。 */
 const MIN_DESCRIPTION_CHARS = 120;
@@ -81,20 +69,9 @@ type RuleId =
   | "missing-example"
   | "profile-schema-drift";
 
-const RULE_ORDER: readonly RuleId[] = [
-  "empty-schema",
-  "root-union",
-  "const-instead-of-enum",
-  "standard-schema",
-  "identical-input-schema",
-  "thin-description",
-  "missing-example",
-  "profile-schema-drift",
-];
-
 interface Finding {
   rule: RuleId;
-  /** 稳定身份。修掉一条必须同步删基线那一行。 */
+  /** 同一规则按身份去重。 */
   identity: string;
   /** 人话，进报错——「schema 不合法」这句话救不了任何人。 */
   detail: string;
@@ -345,42 +322,6 @@ function contractOf(contractId: string) {
   return CAPABILITY_CONTRACTS.find((candidate) => candidate.id === contractId);
 }
 
-// ── 棘轮 ───────────────────────────────────────────────────────────────────
-
-interface Baseline {
-  _comment?: readonly string[];
-  [rule: string]: readonly string[] | Record<string, string> | undefined;
-}
-
-function readBaseline(): Baseline | null {
-  if (!fs.existsSync(baselinePath)) return null;
-  return JSON.parse(fs.readFileSync(baselinePath, "utf8")) as Baseline;
-}
-
-function writeBaseline(findings: readonly Finding[]): void {
-  const out: Record<string, unknown> = {
-    _comment: [
-      "模型可见 schema 棘轮基线（方案 §8.2）：身份式，只减不增。",
-      "规则住 scripts/check-model-schema.ts；本文件冻结存量违规的具体身份（非裸数字）。",
-      "身份 = <profile>/<tool> 或 <profile>/<tool>#<json-pointer>。",
-      "修掉一条必须同步删这里对应一行；新增违规当场报红，不许追加进本文件抬高基线。",
-      "归零时点：方案阶段 4（切换 PR）。基线不归零 = 重做没做完（G7）。",
-    ],
-  };
-  for (const rule of RULE_ORDER) {
-    const identities = [...new Set(findings.filter((f) => f.rule === rule).map((f) => f.identity))].sort();
-    if (identities.length > 0) out[rule] = identities;
-  }
-  fs.writeFileSync(baselinePath, `${JSON.stringify(out, null, 2)}\n`);
-}
-
-function baselineIdentities(baseline: Baseline, rule: RuleId): Set<string> {
-  const entry = baseline[rule];
-  if (!entry) return new Set();
-  return new Set(Array.isArray(entry) ? entry : Object.keys(entry));
-}
-
-
 // ── 预算与按需装载（阶段 5c）────────────────────────────────────────────────
 //
 // 两条判据住在 `electron/agentLane/laneToolGroups.mts`（生产代码那一份），这里只负责
@@ -514,51 +455,24 @@ async function main(): Promise<void> {
     byRule.set(finding.rule, bucket);
   }
 
-  if (process.argv.includes("--update-baseline")) {
-    writeBaseline(findings);
-    const counts = RULE_ORDER.map((rule) => `${rule}=${byRule.get(rule)?.size ?? 0}`).join(", ");
-    console.log(`✅ 已重算模型可见 schema 基线：${counts}`);
-    console.log(`   → ${path.relative(repoRoot, baselinePath)}`);
-    return;
-  }
-
-  const baseline = readBaseline();
-  if (baseline === null) {
-    console.error(`✖ 缺少 ${path.relative(repoRoot, baselinePath)}；先核对实扫结果，再用 --update-baseline 初始化存量`);
-    process.exitCode = 1;
-    return;
-  }
-
-  const added: Finding[] = [];
-  for (const rule of RULE_ORDER) {
-    const current = byRule.get(rule) ?? new Map<string, string>();
-    for (const { id } of extrasOverBaseline(`model-schema-baseline.json [${rule}]`, [...current.keys()], baselineIdentities(baseline, rule))) {
-      added.push({ rule, identity: id, detail: current.get(id)! });
-    }
-  }
-
-  const totalCurrent = RULE_ORDER.reduce((n, rule) => n + (byRule.get(rule)?.size ?? 0), 0);
-  const totalFrozen = RULE_ORDER.reduce((n, rule) => n + baselineIdentities(baseline, rule).size, 0);
   const byProfile = (["internal", "mcp"] as const)
     .map((profile) => `${profile} ${tools.filter((tool) => tool.profile === profile).length}`)
     .join(" / ");
-  console.log(
-    `模型可见 schema：${tools.length} 个工具（${byProfile}）；当前 ${totalCurrent} 处违规；`
-    + `基线冻结 ${totalFrozen} 处（棘轮只减不增，阶段 4 归零）`,
-  );
 
-  if (added.length > 0) {
-    console.error(`\n✖ 模型可见 schema 回归：${added.length} 处**新增**违规（不在基线里）：`);
-    for (const { rule, detail } of added) console.error(`   · [${rule}] ${detail}`);
+  const violations = [...byRule].flatMap(([rule, bucket]) =>
+    [...bucket.values()].map((detail) => `   · [${rule}] ${detail}`),
+  );
+  console.log(`模型可见 schema：${tools.length} 个工具（${byProfile}）；${violations.length} 处违规`);
+  if (violations.length > 0) {
+    for (const message of violations) console.error(message);
     console.error("");
     console.error("  这一族的失败不会在本地出现：它编译得过、单测过、广播得出去，只有真模型会用一次失败告诉你。");
     console.error("  修法见 docs/plan/2026-09-07-agent-runtime-rebuild.md §3.2 与 §8.2。");
-    console.error("  绝不允许把新违规追加进 model-schema-baseline.json 抬高基线。");
     process.exitCode = 1;
     return;
   }
 
-  console.log("✅ 模型可见 schema 棘轮通过（无新增空 schema / 根级 union / const / 重复工具）。");
+  console.log("✅ 模型可见 schema 通过（无空 schema / 根级 union / const / 重复工具）。");
 
   if (!(await checkLaneToolBudget())) process.exitCode = 1;
 }
