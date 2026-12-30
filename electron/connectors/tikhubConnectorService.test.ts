@@ -6,6 +6,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const verifyTikhubApiKey = vi.fn();
 const resolveShareVideo = vi.fn();
+const searchReferences = vi.fn();
 const upsertModelCatalogVendorApiKey = vi.fn();
 const clearModelCatalogVendorApiKey = vi.fn();
 const importRemoteAsset = vi.fn();
@@ -16,6 +17,7 @@ vi.mock("./tikhubConnector", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./tikhubConnector")>();
   return {
     ...actual,
+    searchReferences: (...args: unknown[]) => searchReferences(...args),
     verifyTikhubApiKey: (...args: unknown[]) => verifyTikhubApiKey(...args),
     resolveShareVideo: (...args: unknown[]) => resolveShareVideo(...args),
   };
@@ -34,11 +36,13 @@ vi.mock("../catalog/secrets", () => ({
   decryptApiKeyRecord: () => (decryptStatus === "ok" ? "the-key" : ""),
 }));
 
-import { importTikhubShareUrl, saveTikhubApiKey } from "./tikhubConnectorService";
+import { importTikhubReference, importTikhubShareUrl, saveTikhubApiKey, searchTikhubReferences } from "./tikhubConnectorService";
+import { buildSearchResult, extractMediaUrls } from "./referenceSearch";
 import { TikhubConnectorError } from "./tikhubConnector";
 
 beforeEach(() => {
   verifyTikhubApiKey.mockReset();
+  searchReferences.mockReset();
   resolveShareVideo.mockReset();
   upsertModelCatalogVendorApiKey.mockReset();
   clearModelCatalogVendorApiKey.mockReset();
@@ -120,5 +124,43 @@ describe("saveTikhubApiKey — 先校验再落盘", () => {
     await expect(saveTikhubApiKey({ apiKey: "   " })).rejects.toMatchObject({ kind: "missing-key" });
     expect(verifyTikhubApiKey).not.toHaveBeenCalled();
     expect(upsertModelCatalogVendorApiKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("找参考：只允许当前轮更新导入地址", () => {
+  const search = (keyword: string) => searchTikhubReferences({ platform: "tiktok", keyword });
+  const pick = { projectId: "project-b", platform: "tiktok", itemId: "shared" };
+  function page(tag: string) {
+    const materials = ["shared", tag].map((id) => ({
+      id, video_info: { video_url: { "720p": `https://media.invalid/${tag}.mp4` } },
+    }));
+    const body = { data: { materials } };
+    return { result: buildSearchResult("tiktok", body, tag, tag), mediaUrls: extractMediaUrls("tiktok", body) };
+  }
+
+  it.each(["成功", "失败"])("离开的面板晚到，新检索%s时仍用最近可见页，不重查", async (status) => {
+    decryptStatus = "ok";
+    searchReferences.mockResolvedValueOnce(page("initial"));
+    await search("initial");
+    let finish!: () => void;
+    searchReferences.mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve(page("late")); }));
+    const late = search("late");
+    if (status === "成功") {
+      searchReferences.mockResolvedValueOnce(page("fresh"));
+      const result = await search("fresh");
+      expect(JSON.stringify(result)).not.toContain("media.invalid");
+    } else {
+      searchReferences.mockRejectedValueOnce(new TikhubConnectorError("no-route", "offline"));
+      await expect(search("fresh")).rejects.toMatchObject({ kind: "no-route" });
+    }
+    finish();
+    await late;
+    const tag = status === "成功" ? "fresh" : "initial";
+    await importTikhubReference(pick);
+    expect(importRemoteAsset.mock.calls[0][0]).toMatchObject({ projectId: pick.projectId, url: `https://media.invalid/${tag}.mp4` });
+    await expect(importTikhubReference({ ...pick, itemId: "late" })).rejects.toMatchObject({ kind: "no-play-url" });
+    await expect(importTikhubReference({ ...pick, platform: "xhs" })).rejects.toMatchObject({ kind: "no-play-url" });
+    expect(importRemoteAsset).toHaveBeenCalledOnce();
+    expect(searchReferences).toHaveBeenCalledTimes(3);
   });
 });

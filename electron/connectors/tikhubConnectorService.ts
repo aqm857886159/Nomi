@@ -145,6 +145,7 @@ async function importShareVideo(projectId: string, shareText: string): Promise<T
  * 取不到就明确报错让用户重搜，**不静默回退成再花一次钱**。
  */
 let lastReferenceMedia: { platform: ReferencePlatform; urls: Record<string, string> } | null = null;
+let referenceSearchGeneration = 0;
 
 /** 跑一次检索。沿用用户已在面板确认的实际检索词，这里不另外调用翻译服务。 */
 export async function searchTikhubReferences(payload: unknown): Promise<ReferenceSearchResult> {
@@ -162,9 +163,11 @@ export async function searchTikhubReferences(payload: unknown): Promise<Referenc
     objective: typeof raw.objective === "number" ? raw.objective : undefined,
     periodDays: typeof raw.periodDays === "number" ? raw.periodDays : undefined,
   };
+  // 切项目或返回重开后，旧面板的响应可能晚到。按发起顺序认领本页，新轮失败仍保留此前的成功页。
+  const generation = ++referenceSearchGeneration;
   const { result, mediaUrls } = await searchReferences(query, readTikhubApiKey());
   // 直链来自**同一次响应**（纯提取、不再发请求），留在主进程备落地用。
-  lastReferenceMedia = { platform, urls: mediaUrls };
+  if (generation === referenceSearchGeneration) lastReferenceMedia = { platform, urls: mediaUrls };
   return result;
 }
 
