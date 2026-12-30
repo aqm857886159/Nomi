@@ -55,6 +55,10 @@ export const SCAN_GUARDS = Object.freeze([
  */
 export const SCAN_GUARD_CI_ONLY = Object.freeze([
   {
+    reason: '试玩隔离与真实素材打包由 check:site 的 try (tests) 执行，和官网生成物一并验收。',
+    files: ['src/webDemo/boundary.node-test.mjs'],
+  },
+  {
     reason: '扫描全部工作流以防文档修补器恢复自动提交。quality-gate.yml 的 Autosync publication regression 单独直跑，不重复占用推送前的底线守卫。',
     files: ['docs/fixes/docs-autosync.node-test.mjs'],
   },
@@ -194,6 +198,7 @@ export const SCAN_GUARD_COVERED_BY_GATE = Object.freeze({
  * 识别器认成「扫描型」、其实不是对仓库源码做全集断言的测试：{ 测试文件: 理由 }。每条必须真被识别器认到（否则是陈旧项，结构测试红）。
  */
 export const NOT_SOURCE_SCANS = Object.freeze({
+  'scripts/marketing/try.node-test.mjs': '只校验两种语言的内存渲染结果；从 check-site-notes 只调用 noteCount 和 deniedClasses 字符串函数，不执行目录遍历。',
   'tests/perf/preview-cut-30fps-bench.node-test.mjs': 'preview-cut-30fps-bench.mjs 只枚举媒体夹具目录。经 _launchApp.mjs 间接引入的 electron-build-artifacts.mjs 用于查找构建产物，单测不启动 Electron，也不遍历仓库源码做全集断言',
   'tests/ux/design-lab/pairedRuntime.test.mjs': '测样张运行包的打包工具：readdirSync 只走测试自建临时目录里的 pnpm 链接，不遍历仓库源码做全集断言',
   'tests/ux/design-lab/localRelative.test.mjs': '测同机比较工具：导入闭包的 readdirSync 只枚举工作树外快照缓存，不遍历仓库源码做全集断言',

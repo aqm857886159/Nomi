@@ -24,6 +24,7 @@ export const SITE_STEPS = [
   node('sitemap (verify)', 'scripts/build-marketing-sitemap.mjs', '--check'),
   node('docs-site (tests)', '--test', './tests/ux/marketing-pages.static.mjs', './scripts/marketing/docs-site.node-test.mjs', './scripts/marketing/community-qr.node-test.mjs', './scripts/marketing/home-features-quickstart-resources.node-test.mjs', './scripts/marketing/calculator-changelog.node-test.mjs', './scripts/marketing/page-dates.node-test.mjs'),
   node('alternatives (tests)', '--test', './scripts/marketing/alternatives.node-test.mjs'),
+  node('try (tests)', '--test', './scripts/marketing/try.node-test.mjs', './src/webDemo/boundary.node-test.mjs'),
   ...pair('check-site-live-demos'),
   ...pair('check-site-editorial', ['./scripts/marketing/library/models-pages.node-test.mjs']),
   ...pair('check-site-works'),

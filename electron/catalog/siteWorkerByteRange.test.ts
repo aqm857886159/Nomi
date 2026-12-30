@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MEDIA_ASSET_SIZES } from "../../worker/mediaAssetSizes";
 import worker, { type WorkerEnv } from "../../worker";
 import { parseByteRange } from "../../worker/byteRange";
 
@@ -227,9 +228,13 @@ describe("site worker byte ranges (Safari/iOS media playback & <1ms CPU budget)"
   });
 
   it("resolves marketing MP4 and WebM sizes from the static manifest with 1 fetch and 0 full-stream counting reads", async () => {
+    // The serving contract checks the manifest against both source files and emitted assets.
+    const demoFilms = Object.entries(MEDIA_ASSET_SIZES).filter(([path]) => path.startsWith("/try-frame/") && path.endsWith(".mp4"));
+    expect(demoFilms.length).toBeGreaterThan(0);
     for (const [url, totalSize, contentType] of [
       [FILM, REAL_FILM_BYTES, "video/mp4"],
       [WEBM, REAL_WEBM_BYTES, "video/webm"],
+      ...demoFilms.map(([pathname, size]) => ["https://nomiaqm.com" + pathname, size, "video/mp4"] as const),
     ] as const) {
       let fetches = 0;
       let chunksPulled = 0;

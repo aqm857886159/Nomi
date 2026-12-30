@@ -38,6 +38,9 @@ export const REQUIRED_BUILT_FILES = Object.freeze([
   'marketing/data/page-dates.json',
   'marketing/assets/community/current.json',
   'marketing/assets/demo/site-demo.html',
+  'marketing/try.html',
+  'marketing/en/try.html',
+  'marketing/try-frame/index.html',
   PAGEFIND_ENTRY_PATH,
 ])
 

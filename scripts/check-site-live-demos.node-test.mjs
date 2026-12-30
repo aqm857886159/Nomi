@@ -64,6 +64,24 @@ test('red: entry built but one of its chunks is missing', (t) => {
   assert.deepEqual(problems.map((problem) => problem.includes('siteDemo-abc.css')), [true])
 })
 
+test('a poster alone cannot stand in for a deployed try frame or its assets', (t) => {
+  const shell = '<div data-try-frame-src="/try-frame/"></div>'
+  const root = site({ 'marketing/try.html': shell, 'marketing/en/try.html': shell })
+  t.after(() => cleanupTestTemp(root))
+  const check = (built) => checkLiveDemos({ root, built, ids }).problems
+  assert.deepEqual(check(false), [])
+  assert.match(check(true).join('\n'), /try-frame\/index\.html.*没被打包/)
+  const dir = path.join(root, 'marketing', 'try-frame')
+  fs.mkdirSync(path.join(dir, 'assets'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'index.html'), builtEntry)
+  fs.writeFileSync(path.join(dir, 'assets', 'siteDemo-abc.css'), '')
+  assert.match(check(true).join('\n'), /siteDemo-abc\.js/)
+  fs.writeFileSync(path.join(dir, 'assets', 'siteDemo-abc.js'), 'export {}')
+  assert.deepEqual(check(true), [])
+  fs.writeFileSync(path.join(root, 'marketing', 'en', 'try.html'), '<div></div>')
+  assert.match(check(true).join('\n'), /en\/try\.html/)
+})
+
 test('green: built entry with all its assets', (t) => {
   const root = site({
     'marketing/index.html': page(['/assets/demo/site-demo.html?demo=canvas-tour&lang=zh', '/assets/demo/site-demo.html?demo=list-view&lang=zh']),
