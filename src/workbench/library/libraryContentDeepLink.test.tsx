@@ -171,6 +171,32 @@ describe('libraryContentDeepLink', () => {
     expect(getPendingContentDeepLink()).toBeNull()
   })
 
+  it('does not announce an empty drawer before or during the first skills read', () => {
+    for (const loading of [false, true]) {
+      mockState.skills.loading = loading
+      act(() => root.render(<SkillLibraryContent host="drawer" toolbarHost={null} />))
+      const list = container.querySelector('[data-library-scroll]')!
+      expect(list.textContent).not.toContain('libraries.skill.noBuiltin')
+      expect(list.querySelector('[role="status"][aria-busy="true"]')).not.toBeNull()
+      expect(list.textContent).toContain('workspace.loading')
+    }
+  })
+
+  it.each(['disk offline', ''])('only announces an empty skill page after a successful read (error %j)', (error) => {
+    mockState.skills = { items: [], loaded: true, loading: false, error }
+    requestContentDeepLink({ kind: 'skill', slug: 'broken-load' })
+    act(() => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))
+    expect(container.textContent).not.toContain('libraries.skill.noBuiltin')
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('errors.chunkFailed')
+    if (error) expect(container.innerHTML).not.toContain(error)
+    expect(mockState.toasts).toEqual([])
+
+    mockState.skills.error = null
+    act(() => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(container.textContent).toContain('libraries.skill.noBuiltin')
+  })
+
   it('waits for skills to load, bypasses active search filters, and opens exact skill detail', () => {
     requestContentDeepLink({ kind: 'skill', slug: 'ad-hook' })
     act(() => root.render(<SkillLibraryContent host="drawer" toolbarHost={null} />))

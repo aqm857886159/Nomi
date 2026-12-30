@@ -13,7 +13,7 @@ import { useFocusReturn } from '@mantine/hooks'
 import { useTranslation } from 'react-i18next'
 import { IconPackage, IconUpload, IconWand } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { DesignEmptyState, DesignSearchInput, WorkbenchIconButton } from '../../design'
+import { DesignEmptyState, DesignSearchInput, NomiLoadingMark, WorkbenchIconButton } from '../../design'
 import { notify } from '../../ui/notificationPolicy'
 import { showInfoToast } from '../../utils/showInfoToast'
 import { showUndoToast } from '../../utils/showUndoToast'
@@ -109,7 +109,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
     consumeContentDeepLink(requestId)
     if (matched) {
       setSelected(matched)
-    } else if (!error) {
+    } else if (error === null) {
       showInfoToast(t('libraries.skill.deepLinkNotFound', { slug }), `skill-deep-link:${slug}`)
     }
   }, [pendingDeepLink, loaded, loading, error, allEntries, t])
@@ -297,6 +297,19 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const receipts = Object.entries(feedback).filter(([, message]) => message)
   const mineEmpty = category === LIBRARY_SECTION_MINE && !trimmedQuery && !sections.find((section) => section.id === LIBRARY_SECTION_MINE)?.items.length
   const nothing = !views.some((view) => view.items.length > 0)
+  const status = !items.length && (!loaded || loading) ? (
+    <div data-library-loading>
+      <DesignEmptyState
+        icon={<NomiLoadingMark size={28} />}
+        title={t('workspace.loading', { label: t('sidebar.skillLibrary') })}
+        density="inline"
+      />
+    </div>
+  ) : !items.length && error !== null ? (
+    <div data-library-error role="alert">
+      <DesignEmptyState title={t('errors.chunkFailed', { label: t('sidebar.skillLibrary') })} density="inline" />
+    </div>
+  ) : null
   const emptyState = mineEmpty ? (
     <div className="flex min-h-full items-center justify-center" data-library-mine-empty>
       <DesignEmptyState
@@ -343,7 +356,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       scrollRef={setScrollElement}
       className={page ? 'pb-8 pr-1' : 'px-3 pb-3 pt-1'}
     >
-      {emptyState}
+      {status ?? emptyState}
     </LibrarySectionList>
   )
 
