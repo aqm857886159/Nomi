@@ -1,18 +1,15 @@
 name: Release Please
 
-# 只维护一份「改版本号 + CHANGELOG.md 草稿」的草稿 PR（release-please--branches--main → main）。
+# 每天汇总 main 上的变动，维护一份版本号和 CHANGELOG.md 的草稿 PR。
 # 打标签、出安装包、双语 docs/release-notes/ 和 GitHub Release 仍 100% 归 desktop-rc.yml 与 desktop-release.yml，
 # 本工作流不创建任何 tag 或 GitHub Release（skip-github-release: true，同时在 release-please-config.json 锁死）。
 #
-# 零新增密钥：只用 GitHub 自带的 GITHUB_TOKEN。按 GitHub 防递归规则，GITHUB_TOKEN 推分支/开 PR 不会在每次合入 main
-# 时反复触发全套 CI（省掉攒批期间的无效 Mac Package 与完整门岗）；真正发版需要跑检查时，在 PR 分支推入发版说明/夹具
-# 或由维护者执行 `gh pr ready <PR>`（如已非草稿则 `gh pr close && gh pr reopen`），Quality Gate 与 PR Body 均监听
-# ready_for_review / reopened / synchronize，全部必过检查会以真实 PR 合并提交直接跑起。
+# 紧急时从 main 手动刷新，先核对发布 PR 的实际源分支，再补物料并转待审。
+# 沿用 GITHUB_TOKEN 和现有 PR 必过检查，见 docs/release-process.md。
 
 on:
-  push:
-    branches:
-      - main
+  schedule:
+    - cron: '37 0 * * *' # 每天 00:37 UTC，错开整点和 00:17 的下载统计。
   workflow_dispatch: {}
 
 permissions:
@@ -32,6 +29,7 @@ env:
 jobs:
   release-pr:
     name: Release Version PR
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

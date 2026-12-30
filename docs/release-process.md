@@ -75,13 +75,13 @@ macOS 上密钥的钥匙串条目名随 app 名走，所以密钥要在 Preview 
 
 选择单位是完整 PR，不是某几个文件。
 
-1. `main` 每次合入符合 Conventional Commits 标题的 PR 后，`Release Please` 会自动更新同一条草稿 PR（分支 `release-please--branches--main` → `main`），同步改好 `package.json`、`.release-please-manifest.json` 和 `CHANGELOG.md` 变更草稿。如需固定成指定版本号（例如攒了 `feat:` 但要发补丁号 `0.25.2`），在一次提交里写 `Release-As: 0.25.2` 页脚即可，不用手改 `package.json`。
-2. 准备发版时，检出 `release-please--branches--main` 分支，在同一条发布 PR 上补齐 Nomi 专属发版物料并推送：
+1. `Release Please` 每天 00:37 UTC（北京时间 08:37）汇总 `main` 上的 Conventional Commits，按需更新同一条版本草稿 PR 中的 `package.json`、`.release-please-manifest.json` 和 `CHANGELOG.md`。若要提前刷新或定时任务延迟，由维护者在补物料前执行 `gh workflow run release-please.yml --ref main`，确认草稿版本和变更范围。如需固定版本，在一次提交的 `Release-As: X.Y.Z` 页脚中填入已定版本号。
+2. 准备发版时，检出发布 PR 的实际源分支（例如 `release-please--branches--main--components--nomi`）。自动刷新可能改写分支，补物料后如有新提交，重新核对版本、物料和提交号。在同一条发布 PR 上补齐以下物料并推送。
    - 按普查结果整理 `CHANGELOG.md` 正式版中文条目（每条附 `#NNN` PR 编号）与双语 `docs/release-notes/vX.Y.Z.showcase.json` + `vX.Y.Z.md`；
    - 补这一版的 Agent 提案收据样本：`pnpm exec tsx scripts/generate-published-receipt-fixtures.mjs HEAD`，再把生成的 `HEAD.json` 改名为 `vX.Y.Z.json`（写入器取自当前提交，与标签名无关；标签要到晋级时才打），并在同目录 README 的命令里加上这一版。漏了它，`projectAgentProposalReceiptStore.test.ts` 的「当前版本要进格式矩阵」会红，门岗推不上去；
    - 补这一版的老用户目录样本：按 `tests/fixtures/old-user-data/README.md` 用这一版的真实函数落一份，升级矩阵自动把它算进去；
    - 切版前对账：这一版每个用户报的问题，真实场景复现完不完整、准不准确、是不是按用户流程走的、有没有复现成功（`docs/engineering-rules.md` R13）。未验证的在 RC 上补跑，补不了就写进发版说明的已知限制。
-3. **触发 PR 必过检查（零新增密钥）**：`Release Please` 只使用仓库自带的 `GITHUB_TOKEN`，按 GitHub 防递归规则不会在每次合入 `main` 时重复触发全套 CI（省掉攒批期间的无效构建）。发版前推送上述发版物料后，执行 `gh pr ready <PR 号>`（或在网页点「Ready for review」；若 PR 已非草稿而需重跑，执行 `gh pr close <PR 号> && gh pr reopen <PR 号>`）。`Quality Gate`（含 `Mac Package`）与 `PR Body` 均监听 `ready_for_review` / `reopened` / `synchronize`，全部必过检查会以真实 PR 合并提交直接跑起，无需新增 PAT 或 App 密钥。
+3. **触发 PR 必过检查（零新增密钥）**。`Release Please` 使用仓库自带的 `GITHUB_TOKEN`。若 GitHub 提示需要批准工作流，由有写权限的维护者确认。发版前推送上述发版物料后，执行 `gh pr ready <PR 号>`（或在网页点「Ready for review」。若 PR 已非草稿而需重跑，执行 `gh pr close <PR 号> && gh pr reopen <PR 号>`）。`Quality Gate`（含 `Mac Package`）与 `PR Body` 均监听 `ready_for_review` / `reopened` / `synchronize`，以当前发布 PR 的最新提交核对三项必过检查。
 
 发布 PR 仍通过 `pnpm run merge:pr` 进入 `main`。为保持 RC commit 可追溯，release PR 必须使用 merge commit（`--merge`），不能 squash。
 
@@ -91,13 +91,13 @@ macOS 上密钥的钥匙串条目名随 app 名走，所以密钥要在 Preview 
 - **只有「花钱出错 / 丢数据 / 用不了」才可能单独发热修版**，而且默认仍按「攒进下一个大版本」排：下一个大版本已在路上、触发概率低、离下一版只有几天时，用户宁可并版发。只有正在持续造成损失（数据 / 反馈有证据）、且大版本还远时才力推热修；不要为同一批东西反复推热修。
 - **发版要用户点头**（用户 2026-12-25，见 `CLAUDE.md` AUTO；推翻 10-04 的「过完检查就直接发」）：先过完发版前检查（候选版 + 全功能走查 + 审计报告），带着版本号、改了什么、走查结果去问；检查没过就不发，这条优先。公开 issue 回复同样先问。`production-release` 环境的发布审批由协调会话批：先 `gh api repos/<o>/<r>/actions/runs/<run>/pending_deployments` 看清待批环境，再 POST `state=approved`，comment 写明 RC run 和验收结论；批之前候选版验收截图已亲眼看过、合回 main 的收据已到手；子 agent 不自己批。
 - **全功能走查是仓库里的 Playwright 脚本**（`tests/ux/` 下，一功能一条场景、自动截图出报告），加了新功能或改了哪块，同一个 PR 里更新对应场景，缺场景的新功能算没做完；每次发版前在候选版上跑一遍。
-- 候选版 RC 必须从发布 PR 分支（`release-please--branches--main`）触发（命令行同时带 `--ref` 与 `-f ref=`），否则发布时报 commit 不一致（见教训 [RC 必须在发布分支上触发](lessons/rc-must-be-dispatched-on-the-release-branch.md)）。
+- 候选版 RC 必须从发布 PR 的实际源分支触发（命令行同时带 `--ref` 与 `-f ref=`），否则发布时报 commit 不一致（见教训 [RC 必须在发布分支上触发](lessons/rc-must-be-dispatched-on-the-release-branch.md)）。
 
 ## 4. 构建 Release Candidate
 
-在 GitHub Actions 从发布 PR 分支触发 `Desktop Release Candidate`（命令行：`gh workflow run desktop-rc.yml --ref release-please--branches--main -f ref=release-please--branches--main -f version=<X.Y.Z>`）：
+将 `RELEASE_BRANCH` 设为核过的发布 PR 源分支名，`RELEASE_VERSION` 设为本次版本号。在 Bash 中执行 `gh workflow run desktop-rc.yml --ref "$RELEASE_BRANCH" -f ref="$RELEASE_BRANCH" -f version="$RELEASE_VERSION"`。在 GitHub Actions 手动触发 `Desktop Release Candidate` 时同样选该分支。
 
-- `ref`: `release-please--branches--main`；
+- `ref` 填与触发分支相同的源分支名。
 - `version`: `<X.Y.Z>`（与该分支 `package.json` 版本号一致，不带 `v` 前缀）。
 
 RC 工作流会：
