@@ -29,12 +29,28 @@ function seededContext(mapping: ReturnType<typeof seededMapping>) {
 describe("reference-key projection census — declared reference behavior", () => {
   it("has no false positives in real seeded creation bodies", () => {
     const census = buildReferenceKeyCensus();
-    // FLUX 样片新增三条映射。图生和续拍共用媒体模板，转成片的样片任务号不属于媒体参考键。
-    expect(census.summary.seededMappings).toBe(334); // 331 + 3
-    expect(census.summary.rowsWithClassifiedKeys).toBe(177); // 176 + 1
+    // FLUX 样片新增三条映射；Grok Imagine 2.0 Ext 增加 image_edit，PixVerse V6 增加多图融合 reference 映射（+2，两行均带声明参考键）。
+    expect(census.summary.seededMappings).toBe(336); // 334 + 2
+    expect(census.summary.rowsWithClassifiedKeys).toBe(179); // 177 + 2
     const sample = census.rows.filter((row) => row.modelKey === "flux-3-video-sample");
     expect(sample.map(({ id, keys }) => ({ id, keys: keys.map(({ key }) => key).sort() }))).toEqual([
       { id: "seed-apimart-flux-3-video-sample-image_to_video", keys: ["image_urls", "video_url", "video_urls"] },
+    ]);
+    const grokEdit = census.rows.find((row) => row.id === "seed-apimart-grok-imagine-image-2-image_edit");
+    expect(grokEdit?.keys).toEqual([
+      expect.objectContaining({
+        key: "reference_image_urls",
+        capacitySource: "模型声明",
+        capacity: { family: "image", multiImage: true, max: 5, source: "model-declaration" },
+      }),
+    ]);
+    const pixverseRef = census.rows.find((row) => row.id === "seed-apimart-pixverse-v6-reference-image_to_video");
+    expect(pixverseRef?.keys).toEqual([
+      expect.objectContaining({
+        key: "img_references",
+        capacitySource: "模型声明",
+        capacity: { family: "image", multiImage: true, max: 7, source: "model-declaration" },
+      }),
     ]);
     expect(census.summary.falsePositiveRows).toBe(0);
     expect(census.summary.falsePositiveKeys).toBe(0);

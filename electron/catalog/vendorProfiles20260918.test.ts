@@ -6,6 +6,7 @@ import { APIMART_IMAGE_MODELS } from "./apimartImages";
 import { applyParamMap } from "./paramTranslate";
 import { taskTemplateParams } from "./taskParams";
 import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes";
+import { agentModelEntry } from "../shared/agentCapabilities/modelSpecProjection";
 import { KIE_GPT_IMAGE_25_ONE_K_ONLY_RATIOS } from "../shared/imageCapabilities/kieImageWireFacts";
 import { KIE_GPT_IMAGE_25_TRANSFORM, validateKieGptImage25Body } from "./kieGptImage25";
 import { applyRequestTransformSync, validateRequestTransformSync } from "../tasks/requestTransforms";
@@ -21,8 +22,8 @@ import type { CatalogState, HttpOperation } from "./types";
 //   2. apimart 的 GPT Image 2.5 清晰度必须**小写** `1k/2k/4k`；发大写会被忽略（不报错，出图尺寸不对）。
 //   3. `quality` 只有 apimart 有 —— 混进 kie 的 body 会 422；混进基础 params 会在 kie 侧摆出
 //      「按了没反应的控件」。
-//   4. Grok Imagine 2.0 Ext 在 apimart **没有改图端点**（文档明写 Not supported）——多种一条
-//      image_edit mapping 就是造一个永远失败的入口。
+//   4. Grok Imagine 2.0 Ext 在 apimart 支持文生图（n 1–12）与参考图改图（image_urls ≤5，单次固定出 1 张，
+//      省略 n 与 resolution）；Runway 契约槽名 reference_image_urls 转接成 image_urls，且 hint 随供应商特化。
 // 契约出处逐条在档案 sources 里（gptImage25.ts / imagen4Kie.ts / runwayNativeImage.ts）。
 // ---------------------------------------------------------------------------
 
@@ -146,23 +147,43 @@ describe("Gemini 3 Pro 图像 · apimart 并入既有 Runway 档案（P4）", ()
   });
 });
 
-describe("Grok Imagine 2.0 Ext · apimart 只有文生图（文档明写 Not supported: image-to-image）", () => {
-  it("catalog 只种 t2i 一条 mapping，绝不种 image_edit", () => {
-    expect(apimartModel("grok-imagine-2.0-ext").mappings.map((m) => m.taskKind)).toEqual(["text_to_image"]);
-    const { state } = applyBuiltinSeeds(emptyCatalog(), "2026-09-18T00:00:00.000Z");
+describe("Grok Imagine 2.0 Ext · apimart 文生图 + 参考图改图（≤5 张）", () => {
+  it("catalog 种 t2i 与 image_edit 两条 mapping", () => {
+    expect(apimartModel("grok-imagine-2.0-ext").mappings.map((m) => m.taskKind)).toEqual(["text_to_image", "image_edit"]);
+    const { state } = applyBuiltinSeeds(emptyCatalog(), "2026-12-30T00:00:00.000Z");
     const kinds = state.mappings.filter((m) => m.vendorKey === "apimart" && m.modelKey === "grok-imagine-2.0-ext").map((m) => m.taskKind);
-    expect(kinds).toEqual(["text_to_image"]);
+    expect(kinds).toEqual(["text_to_image", "image_edit"]);
   });
 
   it("并进既有档案而非新建第二份", () => {
     expect(resolveModelArchetype({ modelKey: "grok-imagine-2.0-ext", vendorKey: "apimart" }, { variant: EVERY_VARIANT })!.id).toBe("grok-imagine-image-2");
   });
 
-  it("发送 size 和 n —— resolution 唯一合法值是 \"quality\"，档案因此不摆这个控件", () => {
+  it("文生图发送 size 和 n；改图转接 reference_image_urls → image_urls（≤5 张）且省略 n 与 resolution", () => {
     const body = renderApimart("grok-imagine-2.0-ext", "text_to_image", { size: "9:16", resolution: "4K", n: 8 });
     expect(body.n).toBe(8);
     expect(Object.keys(body).sort()).toEqual(["model", "n", "prompt", "size"]);
     expect(paramKeys("grok-imagine-2.0-ext", "apimart", "t2i")).toEqual(["n", "size"]);
+
+    const editBody = renderApimart("grok-imagine-2.0-ext", "image_edit", { reference_image_urls: REFS, size: "9:16", n: 8, resolution: "4K" });
+    expect(editBody.image_urls).toEqual(REFS);
+    expect(editBody).not.toHaveProperty("reference_image_urls");
+    expect(editBody).not.toHaveProperty("n");
+    expect(editBody).not.toHaveProperty("resolution");
+    expect(Object.keys(editBody).sort()).toEqual(["image_urls", "model", "prompt", "size"]);
+    expect(paramKeys("grok-imagine-2.0-ext", "apimart", "i2i")).toEqual(["size"]);
+  });
+
+  it("agentModelEntry 按供应商特化改图参考上限与提示文案（APIMart 5 张 / Runway 3 张）", () => {
+    const apimartEntry = agentModelEntry({ vendor: "apimart", modelKey: "grok-imagine-2.0-ext", label: "Grok Imagine 2.0", kind: "image" })!;
+    const apimartI2i = apimartEntry.modes.find((mode) => mode.modeId === "i2i")!;
+    expect(apimartI2i.slots[0]?.max).toBe(5);
+    expect(apimartI2i.hint).toBe("用参考图（最多 5 张）指导或编辑图片");
+
+    const runwayEntry = agentModelEntry({ vendor: "runway", modelKey: "grok_imagine_image_2", label: "Grok Imagine Image 2", kind: "image" })!;
+    const runwayI2i = runwayEntry.modes.find((mode) => mode.modeId === "i2i")!;
+    expect(runwayI2i.slots[0]?.max).toBe(3);
+    expect(runwayI2i.hint).toBe("用参考图（最多 3 张）指导或编辑图片");
   });
 });
 

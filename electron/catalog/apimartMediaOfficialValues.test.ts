@@ -126,7 +126,13 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
     layer_count: { min: 2, max: 100 },
     layer_size: ["auto", "1k", "1.5k", "2k"],
   },
+  // Qwen-Image 2.0（images/qwen-image/generation.md，2026-12-30）：n 1–6，size 7 档比例，resolution 1K/2K。
+  "qwen-image": { n: { min: 1, max: 6 }, size: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"], resolution: ["1K", "2K"] },
+  // Grok Imagine 2.0 Ext（images/grok-imagine-2.0-ext/generation.md，2026-12-30）：文生图 n 1–12，size 7 档比例，参考图改图仅 size 且单次出 1 张。
+  "grok-imagine-image-2": { n: { min: 1, max: 12 }, size: ["1:1", "2:3", "3:2", "3:4", "4:3", "16:9", "9:16"] },
   // ── 视频 ──
+  // Grok Imagine 1.5（videos/grok-imagine/generation.md，2026-12-30）：size 5 档，quality 480p/720p，duration 6–30。
+  "grok-imagine-1.5-video": { size: ["16:9", "9:16", "1:1", "3:2", "2:3"], quality: ["480p", "720p"], duration: { min: 6, max: 30 } },
   "kling-v4": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], resolution: ["720p", "1080p"], duration: { min: 3, max: 30 }, audio_setting: ["auto", "origin"] },
   // MAGI-2（videos/magi-2/generation，2026-12-10）：文生/参考六档、图生五档加 auto（不收 21:9）；时长 4–30；enhance_prompt auto(省略)|true|false；seed 0..2147483647。
   "magi-2": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 }, enhance_prompt: ["auto", "true", "false"], seed: { min: 0, max: 2147483647 } },

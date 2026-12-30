@@ -2,7 +2,8 @@ import type { ModelParameterControl } from "./types";
 import type { ModelArchetype } from "./types";
 import { runwayDurationControl } from "./runwayWireFacts";
 
-// Grok Imagine 1.5（APIMart）视频档案。支持文生视频 / 图生视频；图生最多 7 张公网图片，
+// Grok Imagine 1.5（APIMart / Runway）视频档案。支持文生视频 / 图生视频；
+// APIMart 官方文档 image_urls 支持 1–14 张参考图（vendorMax.apimart = 14），Runway 保持 7 张；
 // 比例会自动跟随参考图，因此图生模式不展示也不发送 size。
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
@@ -44,6 +45,12 @@ export const GROK_IMAGINE_1_5_VIDEO_ARCHETYPE: ModelArchetype = {
     // Runway 判别串。
     "grok_imagine_1_5",
   ],
+  sources: [{
+    url: "https://docs.apimart.ai/en/api-reference/videos/grok-imagine/generation.md",
+    checkedAt: "2026-12-30",
+    vendorKey: "apimart",
+    covers: "POST /v1/videos/generations，image_urls 支持 1~14 张公网参考图（Maximum 14 images），经 vendorMax.apimart=14 按官方上限放行。",
+  }],
   modes: [
     {
       id: "t2v",
@@ -60,10 +67,10 @@ export const GROK_IMAGINE_1_5_VIDEO_ARCHETYPE: ModelArchetype = {
       id: "i2v",
       intent: "single",
       vendorTerm: "图生视频",
-      hint: "最多 7 张公网参考图；比例自动跟随图片",
+      hint: "参考图驱动视频；比例自动跟随图片",
       promptRequired: true,
       transportTaskKind: "image_to_video",
-      slots: [{ kind: "image_ref", label: "参考图", min: 1, max: 7, inputKey: "image_urls" }],
+      slots: [{ kind: "image_ref", label: "参考图", min: 1, max: 7, vendorMax: { apimart: 14 }, inputKey: "image_urls" }],
       params: COMMON_PARAMS,
       vendorParams: { runway: RUNWAY_PARAMS },
     },

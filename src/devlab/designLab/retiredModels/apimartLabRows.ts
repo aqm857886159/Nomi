@@ -29,7 +29,7 @@ export const APIMART_IMAGE_LAB_ROWS: readonly Row[] = [
   ["wan2.7-image", "万相 2.7 图像", "wan2.7-image", ["text_to_image","image_edit"]],
   ["wan2.7-image-pro", "万相 2.7 图像 Pro", "wan2.7-image-pro", ["text_to_image","image_edit"]],
   ["gemini-3-pro-image-preview", "Gemini 3 Pro 图像", "gemini-image-3-pro", ["text_to_image","image_edit"]],
-  ["grok-imagine-2.0-ext", "Grok Imagine 2.0", "grok-imagine-image-2", ["text_to_image"]],
+  ["grok-imagine-2.0-ext", "Grok Imagine 2.0", "grok-imagine-image-2", ["text_to_image","image_edit"]],
   ["qwen-image-2.0", "Qwen-Image 2.0", "qwen-image", ["text_to_image","image_edit"]],
   ["qwen-image-3.0", "Qwen-Image 3.0", "qwen-image-3", ["text_to_image","image_edit"]],
   ["z-image-turbo", "Z-Image Turbo", "z-image-turbo", ["text_to_image"]],
