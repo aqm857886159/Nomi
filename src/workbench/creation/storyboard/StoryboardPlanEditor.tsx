@@ -56,7 +56,7 @@ import {
   toggleNodeFrozen,
   type RowActionContext,
 } from './exec/storyboardRowActions'
-import { isStoryboardPlaced } from './exec/storyboardRowDrafts'
+import { isStoryboardPlaced, storyboardBatchCards } from './exec/storyboardRowDrafts'
 import { resolveStoryboardBatchPlanMode } from './exec/storyboardFrameActions'
 import { StoryboardRowPricesProvider } from './StoryboardRowPricesProvider'
 import { recoverNodeResult } from '../../generationCanvas/runner/recoverTaskActions'
@@ -322,10 +322,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       flushSync(() => setWorkspaceMode('generation'))
       // 「查看画布」= 带我去看**这一批**落在哪儿，不是「打开第 1 镜开始改」：整批装进一屏、一起亮一下，一张都不选
       //（选中第 1 镜会浮出它那张 composer，比卡本身宽，正好盖住紧挨着的第 2 镜）。
-      const nodeIds = [...new Set([
-        ...rows.flatMap(({ exec }) => [exec.node?.id, exec.keyframeNode?.id, ...Object.values(exec.frameStates ?? {}).map((frame) => frame.nodeId)]),
-        ...anchorCards.map((card) => card.node?.id),
-      ])].filter((id): id is string => Boolean(id))
+      const nodeIds = storyboardBatchCards(rows, anchorCards)
       if (nodeIds.length) window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeIds, select: false } }))
       return
     }

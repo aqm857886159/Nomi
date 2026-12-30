@@ -42,7 +42,7 @@ import { CanvasPickModeDim } from '../components/CanvasPickModeLayer'
 import { CANVAS_LAYER_CSS_VARS } from './canvasLayerOrder'
 import { reportCanvasKernelError, useCanvasKernelAriaLabels } from './canvasKernelProps'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { usePointing } from '../../ai/pointer/pointedThings'
+import { stopPointing, usePointing } from '../../ai/pointer/pointedThings'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { selectSelectedContactSheetCount } from '../components/useCanvasGroupActions'
 import { useGenerationCanvasReactFlowProjection, type CanvasFlowProjectionInput } from './useGenerationCanvasReactFlowProjection'
@@ -323,7 +323,11 @@ export function GenerationCanvasReactFlowViewport({
       onEdgesDelete={onEdgesDelete}
       onNodeContextMenu={onNodeContextMenu}
       onPaneContextMenu={onPaneContextMenu}
-      onPaneClick={onPaneClick}
+      onPaneClick={() => {
+        // 点空白 = 不指了；拖着画布走的那一下不算点。
+        if (!canvasPanMovedRef.current) stopPointing()
+        onPaneClick()
+      }}
       connectionLineComponent={CanvasBatchConnectionLine}
       onConnect={onConnect}
       onConnectStart={onConnectStart}

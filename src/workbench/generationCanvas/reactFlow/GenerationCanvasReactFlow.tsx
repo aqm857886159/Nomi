@@ -26,7 +26,6 @@ import { disconnectByHand } from '../store/canvasAutoReference'
 import { useStableCategoryNodes } from './useStableCategoryNodes'
 import { getCanvasGroupBoxes } from '../components/generationCanvasGeometry'
 import { projectCollapsedGroups } from '../model/canvasCardStackModel'
-import { stopPointing } from '../../ai/pointer/pointedThings'
 import { useCanvasSelectionDrag } from '../components/useCanvasSelectionDrag'
 import { useCanvasGroupActions } from '../components/useCanvasGroupActions'
 import { CanvasChromeOcclusionScope, useCanvasChromeOcclusionController } from '../components/useCanvasChromeOcclusion'
@@ -500,7 +499,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
 
   const handlePaneClick = React.useCallback(() => {
     if (readOnly || canvasPanMovedRef.current) return
-    stopPointing()
     clearSelection()
     selectCanvasFrame(null)
     setSelectedEdgeId(null)
