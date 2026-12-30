@@ -3,6 +3,7 @@ import type { useGenerationCanvasStore } from '../../../generationCanvas/store/g
 import { findShotFrameNode, findShotNode, findShotKeyframeNode } from './storyboardNodeBinding'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from '../../../../../electron/shared/canvas/plannedNodeMeta'
+import { completeNodeModelRecord } from '../../../generationCanvas/nodes/nodeModelRecord'
 import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
 import { archetypeForMeta } from '../../../../../electron/shared/canvas/edgeAdmission'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
@@ -30,6 +31,7 @@ const PRIMITIVE = new Set(['string', 'number', 'boolean'])
 function writePlannedModel(meta: Record<string, unknown>, node: GenerationCanvasNode, planned: Record<string, unknown>): void {
   const keptName = planned.modelLabel ? undefined : storedModelName([node], planned.modelVendor as string | undefined, String(planned.modelKey))
   replacePlannedModel(meta, keptName ? { ...planned, modelLabel: keptName } : planned)
+  Object.assign(meta, completeNodeModelRecord(meta, node.kind))
 }
 
 /**

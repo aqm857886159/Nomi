@@ -7,6 +7,7 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../../../electron/shared/canvas/plannedNodeMeta'
+import { completeNodeModelRecord } from '../generationCanvas/nodes/nodeModelRecord'
 import { archetypeForNode, edgeModeForReferenceRole } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { plannedInputFromCandidate, type LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
@@ -279,7 +280,7 @@ function revisionModel(
     ? archetypeForNode({ ...node, meta: full })?.modes.find(item => item.id === targetModeId) : undefined
   const oldModes = full && changed.has('model') ? archetypeForNode(node)?.modes : undefined
   const oldMode = oldModes?.find(item => item.id === model.modeId)
-  return { currentMeta, previous, next, changed, revised, kept, keepModel, full, input, oldModes, oldMode, targetMode }
+  return { kind: node.kind, currentMeta, previous, next, changed, revised, kept, keepModel, full, input, oldModes, oldMode, targetMode }
 }
 
 type RevisionModel = ReturnType<typeof revisionModel>
@@ -300,6 +301,7 @@ function reviseControls(revision: RevisionModel) {
     }
     for (const key of oldAspectKeys) if (!(key in full)) delete meta[key]
     replacePlannedModel(meta, full)
+    Object.assign(meta, completeNodeModelRecord(meta, revision.kind))
   } else if (full) {
     const derivedKey = input?.derivedVideoAspectKey
     const preserveExplicitAspect = derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true
