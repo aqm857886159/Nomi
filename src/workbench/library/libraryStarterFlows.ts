@@ -1,15 +1,18 @@
 import type { TFunction } from 'i18next'
+import { FIRST_FILM_MEDIA, FIRST_FILM_STILLS, firstFilmRuntimeUrl } from '../../../electron/shared/firstFilm'
+import { getAppLocale } from '../../i18n'
 import { parseNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
 import { generationCanvasEdgeSchema, generationCanvasNodeSchema, nodeGroupSchema } from '../generationCanvas/model/generationCanvasSchema'
 import foamThumb from '../ai/v4/assets/first-ad.webp'
 import eggThumb from '../creation/assets/egg.jpg'
 import timerThumb from '../creation/assets/timer.jpg'
-import callThumb from '../generationCanvas/assets/call.jpg'
 import countThumb from '../generationCanvas/assets/count.jpg'
 import personThumb from '../generationCanvas/assets/person.jpg'
-import readingThumb from '../generationCanvas/assets/timer-reading.jpg'
 import waitThumb from '../generationCanvas/assets/wait.jpg'
 import type { AssetRef } from '../assets/assetTypes'
+import {
+  appendClipNodeSource, clipNodeSourceFromAsset, clipNodeTimeline, emptyClipNodeMeta, readClipNodeMeta,
+} from '../generationCanvas/nodes/clipNodeModel'
 import { isCanvasWorkflowTemplate, type CanvasWorkflowTemplate } from '../generationCanvas/plugins/canvasWorkflowTemplates'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 
@@ -30,14 +33,18 @@ export type StarterWorkflowSpec = Readonly<{
   strip: WorkflowPreviewStrip
 }>
 
+const verticalFilmInputs = [
+  { key: 'foam', src: foamThumb }, { key: 'timer', src: timerThumb }, { key: 'egg', src: eggThumb },
+] as const
+
 export const STARTER_WORKFLOW_FLOWS: readonly StarterWorkflowSpec[] = [
   {
     id: 'starter-product-three-scenes',
     titleKey: 'libraries.workflow.starters.productScenes.title',
     subtitleKey: 'libraries.workflow.starters.productScenes.subtitle',
     strip: {
-      inputs: [{ src: timerThumb }],
-      outputs: [{ src: foamThumb }, { src: readingThumb }, { src: eggThumb }],
+      inputs: [{ src: firstFilmRuntimeUrl(FIRST_FILM_MEDIA.product.file) }],
+      outputs: FIRST_FILM_STILLS.shots.map((file) => ({ src: firstFilmRuntimeUrl(file) })),
     },
   },
   {
@@ -46,7 +53,7 @@ export const STARTER_WORKFLOW_FLOWS: readonly StarterWorkflowSpec[] = [
     subtitleKey: 'libraries.workflow.starters.personShots.subtitle',
     strip: {
       inputs: [{ src: personThumb }],
-      outputs: [{ src: waitThumb }, { src: countThumb }, { src: callThumb }],
+      outputs: [{ src: waitThumb }, { src: countThumb }, { src: eggThumb }],
     },
   },
   {
@@ -54,13 +61,14 @@ export const STARTER_WORKFLOW_FLOWS: readonly StarterWorkflowSpec[] = [
     titleKey: 'libraries.workflow.starters.verticalFilm.title',
     subtitleKey: 'libraries.workflow.starters.verticalFilm.subtitle',
     strip: {
-      inputs: [{ src: foamThumb }, { src: timerThumb }, { src: eggThumb }],
-      outputs: [{ src: readingThumb, playBadge: true }],
+      inputs: verticalFilmInputs,
+      outputs: [{ src: verticalFilmInputs[0].src, playBadge: true }],
     },
   },
 ]
 
 const INLINE_SAMPLES = {
+  product: () => import('../../../resources/first-film/product.jpg?inline'),
   timer: () => import('../creation/assets/timer.jpg?inline'),
   egg: () => import('../creation/assets/egg.jpg?inline'),
   foam: () => import('../ai/v4/assets/first-ad.webp?inline'),
@@ -75,16 +83,15 @@ function isImageUrl(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && (value.startsWith('data:image/') || IMAGE_EXT_RE.test(value))
 }
 
-/** 纯函数：从用户保存的画布流程模板抽出「输入 → 输出」小图条，看不出分层时顺次拆成首图 → 后三张。 */
+/** 从连线判断方向。素材清单用于复制，不能把第二张输入当成结果。 */
 export function deriveUserWorkflowPreviewStrip(template: CanvasWorkflowTemplate): WorkflowPreviewStrip {
   const nodes = template.nodes ?? []
   const edges = template.edges ?? []
   const incoming = new Set(edges.filter(Boolean).map((edge) => edge.target))
-  const seen = new Set<string>()
   const rootImages: WorkflowPreviewThumb[] = []
   const outputImages: WorkflowPreviewThumb[] = []
 
-  const takeNodeUrl = (node: CanvasWorkflowTemplate['nodes'][number]['node']): WorkflowPreviewThumb | null => {
+  const takeNodeUrl = (node: CanvasWorkflowTemplate['nodes'][number]['node'], output: boolean): WorkflowPreviewThumb | null => {
     const result = node.result
     if (result?.thumbnailUrl && typeof result.thumbnailUrl === 'string') {
       return { src: result.thumbnailUrl, playBadge: result.type === 'video' }
@@ -92,6 +99,13 @@ export function deriveUserWorkflowPreviewStrip(template: CanvasWorkflowTemplate)
     if (result?.type === 'image' && typeof result.url === 'string' && result.url) {
       return { src: result.url }
     }
+    if (node.kind === 'clip') {
+      // 剪辑卡不必先导出，按实际片段顺序取首帧封面。视频没有海报时不拿原片当图。
+      const first = clipNodeTimeline(readClipNodeMeta(node.meta)).tracks[0].clips[0]
+      const src = first?.thumbnailUrl || (first?.type === 'image' ? first.url : undefined)
+      return isImageUrl(src) ? { src, playBadge: true } : null
+    }
+    if (output) return null
     const meta = (node.meta ?? {}) as Record<string, unknown>
     if (isImageUrl(meta.assetUrl)) return { src: meta.assetUrl }
     if (Array.isArray(meta.referenceImageUrls)) {
@@ -102,33 +116,25 @@ export function deriveUserWorkflowPreviewStrip(template: CanvasWorkflowTemplate)
   }
 
   for (const item of nodes) {
-    const thumb = takeNodeUrl(item.node)
-    if (!thumb || seen.has(thumb.src)) continue
+    const output = incoming.has(item.sourceId)
+    const column = output ? outputImages : rootImages
+    if (column.length >= 3) continue
+    const thumb = takeNodeUrl(item.node, output)
+    if (!thumb || column.some(({ src }) => src === thumb.src)) continue
     if (!thumb.src.startsWith('data:image/') && !parseNomiLocalAssetUrl(thumb.src)) continue
-    seen.add(thumb.src)
-    if (!incoming.has(item.sourceId)) rootImages.push(thumb)
-    else outputImages.push(thumb)
+    column.push(thumb)
   }
 
-  for (const asset of template.assets ?? []) {
-    if (!IMAGE_EXT_RE.test(asset.name) && !isImageUrl(asset.sourceUrl)) continue
-    if (!parseNomiLocalAssetUrl(asset.sourceUrl) || seen.has(asset.sourceUrl)) continue
-    seen.add(asset.sourceUrl)
-    if (rootImages.length === 0) rootImages.push({ src: asset.sourceUrl })
-    else outputImages.push({ src: asset.sourceUrl })
+  // 老模板只有素材清单时仍展示缩略图，不凭排列顺序画箭头。
+  if (!rootImages.length && !outputImages.length) {
+    for (const asset of template.assets ?? []) {
+      if (!IMAGE_EXT_RE.test(asset.name) && !isImageUrl(asset.sourceUrl)) continue
+      if (!parseNomiLocalAssetUrl(asset.sourceUrl) || rootImages.some(({ src }) => src === asset.sourceUrl)) continue
+      rootImages.push({ src: asset.sourceUrl })
+      if (rootImages.length === 3) break
+    }
   }
-
-  if (rootImages.length > 0 && outputImages.length > 0) {
-    return { inputs: rootImages.slice(0, 3), outputs: outputImages.slice(0, 3) }
-  }
-  const combined = [...rootImages, ...outputImages]
-  if (combined.length >= 2) {
-    return { inputs: [combined[0]], outputs: combined.slice(1, 4) }
-  }
-  if (combined.length === 1) {
-    return { inputs: [combined[0]], outputs: [] }
-  }
-  return { inputs: [], outputs: [] }
+  return { inputs: rootImages, outputs: outputImages }
 }
 
 // 外部文件不享有本机旧快照的宽容读入。模板外壳、画布结构和素材归属各用原来的判据。
@@ -188,7 +194,10 @@ async function importBundledSample(
   ])
   project.assertCurrent()
   const ext = key === 'foam' ? 'webp' : 'jpg'
-  const file = dataUrlToFile(data.default, `${t(`generationCommon.canvas.examples.media.${key}`)}.${ext}`)
+  const name = key === 'product'
+    ? FIRST_FILM_MEDIA.product.name[getAppLocale()]
+    : `${t(`generationCommon.canvas.examples.media.${key}`)}.${ext}`
+  const file = dataUrlToFile(data.default, name)
   if (!file) throw new Error('Invalid bundled starter sample')
   const { asset, cancelled, error } = await importClipNodeAsset(file, project)
   if (cancelled) return null
@@ -207,7 +216,6 @@ export async function applyStarterFlowToCanvas(
   const [
     { addAssetLibraryNode },
     { getGenerationNodeFootprintSize },
-    { appendClipNodeSource, clipNodeSourceFromAsset, emptyClipNodeMeta },
     { completeNodeConnection },
     { resolveRingMenuPlacement },
     { runAsSingleUndoStep },
@@ -216,7 +224,6 @@ export async function applyStarterFlowToCanvas(
   ] = await Promise.all([
     import('../generationCanvas/components/canvasStageDrop'),
     import('../generationCanvas/model/generationNodeKinds'),
-    import('../generationCanvas/nodes/clipNodeModel'),
     import('../generationCanvas/nodes/completeNodeConnection'),
     import('../generationCanvas/quickActions/connectionMenuModel'),
     import('../generationCanvas/quickActions/nodeInputActions'),
@@ -230,7 +237,7 @@ export async function applyStarterFlowToCanvas(
   }
 
   if (starterId === 'starter-product-three-scenes' || starterId === 'starter-person-every-shot') {
-    const sampleKey: InlineSampleKey = starterId === 'starter-person-every-shot' ? 'person' : 'timer'
+    const sampleKey: InlineSampleKey = starterId === 'starter-person-every-shot' ? 'person' : 'product'
     const sourceAsset = await importBundledSample(sampleKey, project, t)
     if (!sourceAsset) return false
     const prompts = starterId === 'starter-person-every-shot'
@@ -270,7 +277,7 @@ export async function applyStarterFlowToCanvas(
 
   if (starterId === 'starter-three-pics-vertical-film') {
     const imported: AssetRef[] = []
-    for (const key of ['foam', 'timer', 'egg'] as const) {
+    for (const { key } of verticalFilmInputs) {
       const asset = await importBundledSample(key, project, t)
       if (!asset) return false
       imported.push(asset)

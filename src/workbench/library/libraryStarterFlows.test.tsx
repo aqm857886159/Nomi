@@ -2,7 +2,9 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { CanvasWorkflowTemplate } from '../generationCanvas/plugins/canvasWorkflowTemplates'
+import { FIRST_FILM_MEDIA, FIRST_FILM_STILLS, firstFilmRuntimeUrl } from '../../../electron/shared/firstFilm'
+import eggThumb from '../creation/assets/egg.jpg'
+import { captureCanvasWorkflowTemplate, type CanvasWorkflowTemplate } from '../generationCanvas/plugins/canvasWorkflowTemplates'
 import { deriveUserWorkflowPreviewStrip, parseImportedWorkflowJson } from './libraryStarterFlows'
 import { WorkflowLibraryContent } from './WorkflowLibraryContent'
 import { deleteWorkflowLibraryEntry, readWorkflowLibrary, saveWorkflowToLibrary, updateWorkflowLibraryEntry } from './workflowLibrary'
@@ -95,6 +97,13 @@ describe('Flows drawer starter flows and user sections', () => {
       for (const card of starters) {
         expect(card.querySelectorAll('img').length).toBeGreaterThanOrEqual(4)
       }
+      const thumbs = (id: string) => Array.from(container.querySelectorAll(`[data-starter-flow="${id}"] img`), (el) => el.getAttribute('src'))
+      expect(thumbs('starter-product-three-scenes')).toEqual(
+        [FIRST_FILM_MEDIA.product.file, ...FIRST_FILM_STILLS.shots].map(firstFilmRuntimeUrl),
+      )
+      expect(thumbs('starter-person-every-shot').at(-1)).toBe(eggThumb)
+      const film = thumbs('starter-three-pics-vertical-film')
+      expect(film[3]).toBe(film[0])
     } finally {
       act(() => root.unmount())
     }
@@ -173,6 +182,41 @@ describe('Flows drawer starter flows and user sections', () => {
     } finally {
       act(() => root.unmount())
     }
+  })
+
+  it('keeps three connected pictures on the input side and uses the first cut as the saved film cover', () => {
+    const base = makeTemplate().nodes[0].node
+    const inputs = ['foam.webp', 'timer.jpg', 'egg.jpg'].map((id) => ({
+      ...base, id, meta: {},
+      result: { id, createdAt: 1, type: 'image' as const, url: `nomi-local://asset/p1/assets/${id}` },
+    }))
+    const clips = inputs.map(({ id, result }) => ({
+      id, sourceNodeId: id, type: 'image', label: id, url: result.url, durationSeconds: 5, trimStart: 0, trimEnd: 5,
+    }))
+    const cut = { ...base, kind: 'clip' as const, id: 'cut', meta: { clip: { aspectRatio: '9:16', clips } } }
+    const nodes = [...inputs, cut]
+    const edges = inputs.map(({ id }) => ({ id: `to-cut-${id}`, source: id, target: cut.id }))
+    const template = captureCanvasWorkflowTemplate(nodes, edges, nodes.map(({ id }) => id), 'Vertical', 'vertical', 1)!
+    saveWorkflowToLibrary({ template, sourceProjectId: 'p1' })
+    const saved = readWorkflowLibrary()[0].template
+    expect(deriveUserWorkflowPreviewStrip(saved)).toEqual({
+      inputs: clips.map(({ url }) => ({ src: url })),
+      outputs: [{ src: clips[0].url, playBadge: true }],
+    })
+    expect(saved).toEqual(template)
+  })
+
+  it('does not turn another input or a copied asset into a result for an unfinished flow', () => {
+    const template = makeTemplate()
+    const [first, second, target] = template.nodes
+    const pending = { ...target, node: { ...target.node, result: undefined, meta: { referenceImageUrls: [second.node.result!.url] } } }
+    const strip = deriveUserWorkflowPreviewStrip({
+      ...template, nodes: [first, second, pending],
+      edges: [first, second].map(({ sourceId }) => ({ id: sourceId, source: sourceId, target: target.sourceId })),
+      assets: [{ sourceUrl: 'nomi-local://asset/p1/other.jpg', sourceProjectId: 'p1', relativePath: 'other.jpg', name: 'other.jpg' }],
+    })
+    expect(strip.inputs.map(({ src }) => src)).toEqual(['nomi-local://asset/p1/product.png', 'nomi-local://asset/p1/scene1.png'])
+    expect(strip.outputs).toEqual([])
   })
 
   it('derives input-to-output preview strips from saved workflow templates and validates imported JSON fail-closed', () => {
