@@ -13,7 +13,7 @@
   按钮 「Add reference」 图标：plus
   输入框 占位：Describe this frame...
   按钮 「Auto · GPT Image 2」 语义名：Model 图标：chevron-down
-  按钮 「Auto · 1K」 语义名：Generation parameters 图标：chevron-down
+  按钮 「1K」 语义名：Generation parameters 提示：Auto · 1K 图标：chevron-down
   分组「Prompt helpers」
     按钮 「Prompt presets」 图标：file-text
     按钮 「Translate prompt (Chinese ↔ English; select text to translate only that part)」 图标：language 不能点
