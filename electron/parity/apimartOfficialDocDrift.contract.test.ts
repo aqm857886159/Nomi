@@ -57,9 +57,7 @@ const KNOWN_PRE_PR3_DOC_CEILING_GAPS: ReadonlySet<string> = new Set([
   "grok-imagine-1.5-video-apimart", // official doc: Maximum 14 images (archetype currently 7)
   "grok-imagine-2.0-ext", // official doc: up to 5 images (archetype currently 3)
   "grok-imagine-video-1.5", // official doc: no fixed reference-image count limit (archetype currently 1)
-  "kling-v4", // official doc: up to 10 reference images (archetype currently 2)
   "muse-image-ext", // official doc: up to 10 attachments (archetype currently 9)
-  "muse-video-ext", // official doc: count limit 20 images (archetype currently 9)
   "pixverse-v6", // official doc: 1-7 reference images (archetype currently 2)
   "qwen-image-2.0", // official doc: unbounded image_urls array (archetype currently 4)
 ]);

@@ -33,8 +33,15 @@ function findReferenceCeilingDowngrades(
     for (const [inputKey, spec] of limits) {
       const slot = mode.slots.find((item) => item.inputKey === inputKey)
         ?? (modeId === 'i2i' && inputKey === 'image_urls' && imageSlots.length === 1 ? imageSlots[0] : undefined)
-      if (slot?.max !== undefined && typeof spec.max === 'number' && slot.max < spec.max) {
-        violations.push(`${label}/${modeId}/${inputKey}: 档案参考上限 ${slot.max} 低于官方夹具上限 ${spec.max}`)
+      if (slot?.max === undefined || typeof spec.max !== 'number') continue
+      // 共用图片额度时，官方总数含必填首尾帧。可选帧不能抵扣参考图槽的容量。
+      const imageBudget = mode.attachmentLimits?.maxImages
+      const ceiling = slot.kind === 'image_ref' && imageBudget !== undefined
+        ? Math.min(imageBudget, slot.max + mode.slots.reduce((n, item) =>
+          item.kind === 'first_frame' || item.kind === 'last_frame' ? n + item.min : n, 0))
+        : slot.max
+      if (ceiling < spec.max) {
+        violations.push(`${label}/${modeId}/${inputKey}: 档案参考上限 ${ceiling} 低于官方夹具上限 ${spec.max}`)
       }
     }
   }
@@ -45,6 +52,16 @@ function minimalRequiredCounts(mode: ArchetypeMode): ReferenceCounts {
   const counts: ReferenceCounts = {}
   for (const slot of mode.slots) {
     if (slot.min > 0) counts[slot.kind] = Math.max(counts[slot.kind] ?? 0, slot.min)
+  }
+  // 单个槽均可选时，整组仍可能要求至少一份参考。按槽的容量补足，不能跳过校验。
+  let remaining = (mode.attachmentLimits?.minCount ?? 0) - Object.values(counts).reduce((n, value) => n + value, 0)
+  for (const slot of mode.slots) {
+    if (remaining <= 0) break
+    const current = counts[slot.kind] ?? 0
+    const add = Math.min(remaining, (slot.max ?? Infinity) - current)
+    if (add <= 0) continue
+    counts[slot.kind] = current + add
+    remaining -= add
   }
   return counts
 }
@@ -85,6 +102,19 @@ describe('model capability ceilings and generation constraints', () => {
     expect(findReferenceCeilingDowngrades({ ...seedance25, modes: [] }, {
       omni: { referenceKeys: { image_urls: { max: 30 } } },
     }, 'missing')).toHaveLength(1)
+  })
+
+  it('counts only mandatory frames toward a shared image budget and honors group minimums', () => {
+    const muse = getArchetypeById('muse-video-ext')!
+    const mode = muse.modes.find((item) => item.id === 'first_last')!
+    const limits = { first_last: { referenceKeys: { image_urls: { max: 20 } } } }
+    expect(findReferenceCeilingDowngrades(muse, limits, 'muse')).toEqual([])
+    const reduced = { ...mode, slots: mode.slots.map((slot) => slot.kind === 'image_ref' ? { ...slot, max: 17 } : slot) }
+    expect(findReferenceCeilingDowngrades({ ...muse, modes: [reduced] }, limits, 'muse')).toHaveLength(1)
+    const reference = muse.modes.find((item) => item.id === 'reference')!
+    expect(validateModeConstraints(reference, defaultParamsOf(reference), {})).toEqual({ kind: 'parameter', key: 'references' })
+    expect(minimalRequiredCounts(reference)).toEqual({ image_ref: 1 })
+    expect(minimalRequiredCounts(muse.modes.find((item) => item.id === 'auto')!)).toEqual({})
   })
 
   it('checks the recorded reference limits against the resolved vendor model', () => {

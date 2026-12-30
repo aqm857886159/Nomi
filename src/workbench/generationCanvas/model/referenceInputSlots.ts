@@ -6,6 +6,7 @@
 //   · `planReferenceProjection`：宿主候选 → 画布节点要补的东西（画布上已有的图补一条真边，其余补进参考槽）。
 // 槽位解析一律走 `resolveReferenceSlots`（显示 / 生成 / 校验共用的那一个），不另写第二份。
 // （付费卡以前也在这里摆它自己那张框的参考槽；D2 之后卡不再有参数框，只读节点本身。）
+import { inputPlacementKinds } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import type { GenerationReference } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from './generationCanvasTypes'
 import { resolveReferencePlacement, resolveReferenceSlots } from '../runner/referenceSlots'
@@ -14,7 +15,6 @@ import { effectiveArchetypeModeWithInputs, referenceSlotAccept, referenceSlotSto
 import { readParameterReferenceSlots, parameterReferenceMetaPatch, resolveParameterReferenceAssignments } from './parameterReferenceSlots'
 import { resultUrl } from '../runner/referenceUrl'
 import { archetypeForNode, edgeModeForReferenceRole, referenceDemandForRole } from '../agent/referenceEdgeCapability'
-import { EDGE_MODE_SLOTS } from '../../../../electron/shared/canvas/edgeAdmission'
 
 type ReferenceRole = NonNullable<GenerationReference['role']>
 type ReferenceInputKind = 'image' | 'video' | 'audio'
@@ -60,13 +60,13 @@ function placeReferenceInputs(node: GenerationCanvasNode, inputs: readonly Candi
       input,
       index,
       role: input.role ?? 'reference',
-      preferredKinds: EDGE_MODE_SLOTS[edgeModeForReferenceRole(input.role)],
+      demand: referenceDemandForRole(input.role, input.kind),
     }))
-    .sort((a, b) => a.preferredKinds.length - b.preferredKinds.length || a.index - b.index)
-  for (const { input, role, preferredKinds } of ordered) {
+    .sort((a, b) => a.demand.slots.length - b.demand.slots.length || a.index - b.index)
+  for (const { input, role, demand } of ordered) {
     const kind = input.kind
     let slotIndex = -1
-    for (const targetKind of preferredKinds) {
+    for (const targetKind of inputPlacementKinds(demand, layout)) {
       const exactRole = slots.findIndex((slot, idx) =>
         slot.slotKind === targetKind
           && slot.accept.includes(kind)

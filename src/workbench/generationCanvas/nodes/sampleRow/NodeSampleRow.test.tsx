@@ -53,7 +53,7 @@ function node(patch: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode {
 const render = (subject: GenerationCanvasNode, props: { readOnly?: boolean } = {}): string =>
   renderToStaticMarkup(<NodeSampleRow node={subject} onFeedback={() => undefined} {...props} />)
 /** 一颗按钮键面上的字（去标签）。 */
-const buttonText = (html: string): string => (html.match(/<button[\s\S]*?<\/button>/)?.[0] ?? '').replace(/<[^>]*>/g, '')
+const buttonText = (html: string): string => (html.match(/<button[^>]*data-sample-make-final[\s\S]*?<\/button>/)?.[0] ?? '').replace(/<[^>]*>/g, '')
 
 beforeEach(() => {
   env.now = T0 + HOUR
@@ -79,21 +79,24 @@ describe('样片还在（★9-1 / ★9-2）', () => {
     const html = render(node())
     expect(html).toContain('data-sample-state="ready"')
     expect(html).toContain('data-sample-expiry="days"')
-    expect(html).toContain('generationCommon.sample.expiry.days{&quot;count&quot;:2}')
+    expect(html).toContain('generationCommon.sample.expiry.days{&quot;count&quot;:6}')
     expect(html).toContain('aria-label="generationCommon.sample.makeFinalAria{&quot;resolution&quot;:&quot;1080p&quot;}"')
+    expect(html).toContain('data-sample-resolution="1080p"')
+    expect(html).toContain('data-sample-resolution="4k"')
+    expect(html).not.toContain('2160p')
     expect(buttonText(html)).toBe('generationCommon.sample.makeFinal21.6')
     expect(html).not.toContain('data-sample-expiry-warning')
   })
 
   it('不到 2 小时换提醒色；不到 1 小时按分钟、不出 0', () => {
-    env.now = T0 + 72 * HOUR - 30_000
+    env.now = T0 + 168 * HOUR - 30_000
     const html = render(node())
     expect(html).toContain('data-sample-expiry-warning="true"')
     expect(html).toContain('generationCommon.sample.expiry.minutes{&quot;count&quot;:1}')
   })
 
   it('过期后：「出高清」换成「重拍样片」，不再有出高清钮、不说失败原因', () => {
-    env.now = T0 + 72 * HOUR
+    env.now = T0 + 168 * HOUR
     const failed: GenerationNodeRunRecord = { id: 'r2', status: 'error', error: 'HTTP 500', startedAt: T0, updatedAt: T0, attempt: { vendorKey: 'apimart', modelKey: 'm', draftTaskId: 'draft-1' } }
     const html = render(node({ runs: [failed] }))
     expect(html).toContain('data-sample-state="expired"')
@@ -103,7 +106,7 @@ describe('样片还在（★9-1 / ★9-2）', () => {
   })
 
   it('过期了、节点已换成别的模型：不画「重拍样片」（发新的走生成框）', () => {
-    env.now = T0 + 72 * HOUR
+    env.now = T0 + 168 * HOUR
     const html = render(node({ meta: { modelKey: 'doubao-seedance-2.5', modelVendor: 'apimart', archetype: { id: 'seedance-2.5-apimart', modeId: 'text_to_video' } } }))
     expect(html).not.toContain('data-sample-redraft')
     expect(html).toContain('data-sample-expiry="expired"')
@@ -132,6 +135,22 @@ describe('价估不出（★9-6 反例）', () => {
     expect(html).not.toContain('data-sample-cost')
     expect(html).toContain('aria-description="cost.description.unknown"')
   })
+})
+
+it('FLUX 重开保留失败的 hd 档、显示两档与全价提示，不套样片倒计时', () => {
+  const key = 'flux-3-video-sample'
+  const result = {
+    ...sampleResult(), model: key,
+    provenance: { provider: 'apimart', timestamp: T0, params: { extras: { modelKey: key, archetype: { id: key, modeId: 't2v' } } } },
+  } as GenerationNodeResult
+  const attempt = { modelKey: key, vendorKey: 'apimart', draftTaskId: 'draft-1', sampleFinalResolution: 'hd' }
+  const failed: GenerationNodeRunRecord = { id: 'hd', status: 'error', error: 'HTTP 500', startedAt: T0, updatedAt: T0, attempt }
+  const html = render(node({ result, runs: [failed] }))
+  expect(html).toContain('data-sample-resolution="fhd"')
+  expect(html).toContain('data-sample-resolution="hd"')
+  expect(html).toContain('data-sample-expiry="none"')
+  expect(html).toContain('generationCommon.sample.fullPrice')
+  expect(html).toContain('generationCommon.sample.makeFinalAria{&quot;resolution&quot;:&quot;hd&quot;}')
 })
 
 describe('出高清在路上 / 没成', () => {
@@ -198,7 +217,7 @@ describe('样片模型被名单停住时：出高清与过期重拍均置灰并�
 
   it('已过期：重拍样片按钮置灰且带 common.modelPaused 原因', () => {
     seedPaused()
-    env.now = T0 + 72 * HOUR
+    env.now = T0 + 168 * HOUR
     const html = render(node())
     expect(html).toContain('data-sample-redraft=""')
     expect(html).toContain('disabled=""')

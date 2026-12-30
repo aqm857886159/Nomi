@@ -45,7 +45,7 @@ function mediaFixture() {
 //   · `draft_task_id` 只收 model / draft_task_id / resolution（「do not resend inherited fields」「even identical values return 400」），
 //     不能和 draft: true 同发；样片号必须是本替身出过、没过期的样片（「an expired draft returns 400 … without creating a task」）；
 //     成片清晰度 1080p / 4k，不写按 1080p。一个样片可以出多次成片，每次是独立任务。
-// 400 不建任务——和官方「不建任务、不扣费」一致。`expiredDrafts`：把这些样片号当成已过期（走查不用真等 3 天）。
+// 400 不建任务——和官方「不建任务、不扣费」一致。`expiredDrafts`：把这些样片号当成已过期（走查不等任务自然过期）。
 const SAMPLE_FINAL_KEYS = new Set(['model', 'draft_task_id', 'resolution'])
 function draftRuleViolation(parsed, tasks, expiredDrafts) {
   if (!parsed || typeof parsed !== 'object') return null
@@ -193,6 +193,7 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
             : { message: 'generation failed upstream' }
           json({ code: 200, data: { id: query[1], status: 'failed', progress: 0, cost: 0, credits_cost: 0, created: task.createdAtSec, error } }); return
         }
+        // 资源链接的有效期独立于样片任务。
         const expiresAtSec = task.createdAtSec + 72 * 3600
         const entry = task.kind === 'video'
           ? { id: query[1], url: [`${origin}/fixture/video.mp4`], thumbnail_url: `${origin}/fixture/poster.png`, filename: 'fixture.mp4', expires_at: expiresAtSec,
@@ -234,7 +235,7 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
       server.close(resolve)
       server.closeAllConnections()
     }),
-    /** 走查中途把某个样片号标成已过期（官方 3 天有效期，走查不真等）。 */
+    /** 走查中途把某个样片号标成已过期（只模拟服务端拒绝，不靠视频下载地址判断）。 */
     expireDraft: (taskId) => { expired.add(String(taskId)) },
     setProcessingHold: (held) => { holdProcessing = held },
     /** Node 默认 5s 就把闲置的 keep-alive 连接关掉；把它记下来，好判断空窗期是不是跨过了它。 */
