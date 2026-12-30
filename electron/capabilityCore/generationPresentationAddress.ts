@@ -41,7 +41,8 @@ export async function addressPresentation(
       resolveNamedGenerationShots(plan.map(row => row.shotId), names);
     }
   }
-  if (planId && !names && !target && !history.length) return wholePlanInDocument(projectId, planId, requestRenderer);
+  // 没点名哪几镜、这一轮没指着分镜、账本里也没有它：整份都在文稿里。
+  if (planId && ![names, target, history[0]].some(Boolean)) return wholePlanInDocument(projectId, planId, requestRenderer);
   if (planId && !history.some(row => row.nodeIds.length) && (!names || !requestRenderer)) return;
   if (!requestRenderer) return reject("The current bindings could not be verified.");
   const canvasTargets = target ? [] : history.filter(row => !row.sourceDocumentId && row.nodeIds.length);
