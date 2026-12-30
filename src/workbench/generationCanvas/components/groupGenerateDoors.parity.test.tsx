@@ -1,10 +1,12 @@
+// @vitest-environment jsdom
 // 「生成这一组」的四扇门对同一组事实给同一个答案（设计系统 C1：可点即有效，否则置灰并说明为什么）：
 // 组工具条「生成整组」、框右键「生成整组」、框头「生成全部」、列表分区头「生成全部」。
 // 每扇门都挂真组件（框头、列表分区头、组工具条走它们自己的 hook 读 store），读回按钮是否置灰、外层 title 说的哪句；
 // 四扇门逐项相同，并且等于共用主人那一句（groupGenerateDisabledReason）。哪扇门自己另算一份、或丢了原因，这里红。
-import React from 'react'
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { createGenerationNode } from '../model/graphOps'
 import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
@@ -72,15 +74,93 @@ function ToolbarDoor({ group }: { group: NodeGroup }) {
   return model ? <CanvasGroupToolbar {...model} placement={{ side: 'above', offset: 8 }} horizontal={{ frameLeft: 0, frameWidth: 400, offsetX: 0, stageWidth: 1200 }} /> : null
 }
 
-function doors(group: NodeGroup): Record<string, DoorAnswer> {
+async function readFrame(
+  props: ReturnType<typeof frameMenuGenerate>,
+): Promise<DoorAnswer> {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+
+  try {
+    await act(async () => root.render(
+      <FrameContextMenu
+        frameName="G"
+        {...props}
+        point={{ x: 30, y: 40 }}
+        canSendToTimeline
+        onAction={noop}
+        onClose={noop}
+      />,
+    ))
+
+    const panel = document.querySelector(
+      '.generation-canvas-v2-toolbar__frame-menu[data-frame-menu="true"]',
+    )!
+
+    expect(panel.querySelectorAll('button[role="menuitem"]')).toHaveLength(6)
+    expect(panel.querySelectorAll('[data-menu-description]')).toHaveLength(2)
+
+    const item = panel.querySelector('[data-menu-item="generate"]')!
+    expect(item.textContent).toContain(
+      i18n.t('generationCommon.canvas.group.menuGenerate'),
+    )
+
+    return {
+      disabled: item.getAttribute('aria-disabled') === 'true',
+      title: item.getAttribute('title') ?? undefined,
+    }
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+}
+
+it('frame menu preserves a supplied reason', async () => {
+  expect(await readFrame({
+    canGenerate: false,
+    generateDisabledReason: 'reason-from-owner',
+  })).toEqual({
+    disabled: true,
+    title: 'reason-from-owner',
+  })
+})
+
+async function readToolbar(group: NodeGroup): Promise<DoorAnswer | undefined> {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<ToolbarDoor group={group} />))
+    const label = i18n.t('generationCommon.canvas.group.toolbarGenerate')
+    const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+    if (!button) return undefined
+    const title = button.parentElement?.getAttribute('title') ?? undefined
+    return { disabled: button.disabled, title }
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+}
+
+async function doors(group: NodeGroup): Promise<Record<string, DoorAnswer>> {
   const answers: Record<string, DoorAnswer> = {}
-  const toolbarHtml = renderToStaticMarkup(<ToolbarDoor group={group} />)
+  const toolbarAnswer = await readToolbar(group)
   // 空组没有组工具条（选不中成员），这扇门不在场。
-  if (toolbarHtml) answers.toolbar = readDoor(toolbarHtml, `aria-label="${i18n.t('generationCommon.canvas.group.toolbarGenerate')}"`)
-  answers.menu = readDoor(
-    renderToStaticMarkup(<FrameContextMenu frameName="G" {...frameMenuGenerate(group.nodeIds)} canSendToTimeline onAction={noop} />),
-    i18n.t('generationCommon.canvas.group.menuGenerate'),
-  )
+  if (toolbarAnswer) answers.toolbar = toolbarAnswer
+  answers.menu = await readFrame(frameMenuGenerate(group.nodeIds))
   answers.frameHeader = readDoor(renderToStaticMarkup(
     <GroupFrameHeader
       groupId={group.id} name={group.name} storyboard={false} memberCount={group.nodeIds.length} memberNodeIds={group.nodeIds}
@@ -125,7 +205,7 @@ describe('four「generate this group」doors give one answer for the same facts'
         const group = seed(shape)
         const reason = groupGenerateDisabledReason(group.nodeIds)
         const expected: DoorAnswer = { disabled: reason !== undefined, title: reason }
-        const answers = doors(group)
+        const answers = await doors(group)
         expect(Object.keys(answers)).toEqual(shape.statuses.length ? ['toolbar', 'menu', 'frameHeader', 'listHeader'] : ['menu', 'frameHeader', 'listHeader'])
         for (const [door, answer] of Object.entries(answers)) expect(answer, door).toEqual(expected)
       })

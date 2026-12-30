@@ -1,8 +1,6 @@
 // 设计实验室 · primitive 陈列 · 选择族。
 //
-// 同一根轴上并排三套：`DesignSegmentedControl`（Mantine）、`NomiSegmented`（原生）、
-// `NomiSelect`（Mantine Combobox 外裹 token 行）。前两套是优化方案 D-3 点名的近重复合并候选；
-// 这里只把现状摆出来，不做取舍（合并属 D 档，只出方案不动码）。
+// 选择族共用 NomiSegmented 和 NomiSelect。
 //
 // ⚠️ 2026-09-07 修正（用户抓到）：陈列格「渲染的是现役组件」只对了一半——**组件是真的，
 // props 是夹具作者编的**。pf-06 此前给 `NomiSegmented` 喂纯文字比例选项、还用了生产从不用的
@@ -12,7 +10,7 @@
 // `ratioShape` / `shapedGroupLabel`（都从生产模块 import，全仓只此一份定义），夹具只提供数据。
 import React from 'react'
 
-import { DesignSegmentedControl, NomiSegmented, NomiSelect } from '../../../../design'
+import { NomiSegmented, NomiSelect } from '../../../../design'
 import type { NomiSegmentedOption, NomiSelectOption } from '../../../../design'
 import { commonRatioSortKey } from '../../../../workbench/generationCanvas/nodes/aspectRatio'
 import {
@@ -23,7 +21,7 @@ import { localizeAutoOption } from '../../../../workbench/generationCanvas/nodes
 import { OpenPopoverStage, PrimitiveStage, Specimen, Stateful } from '../../primitives/primitivesLabKit'
 import type { LabState } from '../../labScreen'
 
-const SOURCE_SEGMENTED = 'src/design/NomiSegmented.tsx + src/design/forms.tsx · 优化方案 D-3 近重复合并候选'
+const SOURCE_SEGMENTED = 'src/design/NomiSegmented.tsx'
 const SOURCE_SELECT = 'src/design/NomiSelect.tsx · docs/design/nomi-design-system.md §3 选择面板'
 
 /**
@@ -141,7 +139,7 @@ const RATIO_SELECT_OPTIONS: NomiSelectOption[] = RAW_RATIO_OPTIONS
 export const SELECTION_STATES: readonly LabState[] = [
   {
     id: 'pf-06-segmented-controls',
-    name: 'DesignSegmentedControl（Mantine）vs NomiSegmented（原生）· 同轴两套并排',
+    name: 'NomiSegmented · 比例、工作方式与助手选择',
     source: SOURCE_SEGMENTED,
     mirrors: [
       'src/workbench/generationCanvas/nodes/controls/ParameterControlBody.tsx:166',
@@ -152,7 +150,7 @@ export const SELECTION_STATES: readonly LabState[] = [
     // 三格 = 三个真实调用点，不是三种「可以这么传」的组合：
     //   ① 比例分段（画布参数面板）—— compact + 双行图形 label，全仓最常见的分段形态；
     //   ② 纯文字分段（设置页工作方式）—— default 密度的真实用法长这样，不是比例；
-    //   ③ Mantine 那套（接入向导）—— 真实调用点一律 `data={{label,value}[]}` + `fullWidth`。
+    //   ③ 接入向导的助手选择，使用 compact 密度。
     render: () => (
       <PrimitiveStage>
         <Specimen
@@ -178,15 +176,15 @@ export const SELECTION_STATES: readonly LabState[] = [
             )}
           </Stateful>
         </Specimen>
-        <Specimen label="DesignSegmentedControl · Mantine 封装（size=xs · fullWidth）" align="stretch">
+        <Specimen label="NomiSegmented · 助手选择（density=compact）" align="stretch">
           <Stateful initial="claude-code">
             {(value, set) => (
-              <DesignSegmentedControl
-                size="xs"
-                fullWidth
+              <NomiSegmented
+                ariaLabel="AI 助手"
+                density="compact"
                 value={value}
                 onChange={set}
-                data={[
+                options={[
                   { label: 'Claude Code', value: 'claude-code' },
                   { label: 'Codex', value: 'codex' },
                   { label: 'pi', value: 'pi' },

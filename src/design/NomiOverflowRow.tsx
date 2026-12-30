@@ -40,8 +40,8 @@ export type NomiOverflowRowItem = Readonly<{
 export type NomiOverflowRowGroup = Readonly<{ id: string; items: readonly NomiOverflowRowItem[] }>
 
 export type NomiOverflowRowProps = {
-  overflowItems?: readonly (WorkbenchMenuAction | WorkbenchMenuCheckbox)[]
-  groups: readonly NomiOverflowRowGroup[]
+  overflowItems?: readonly WorkbenchMenuNode[]
+  groups?: readonly NomiOverflowRowGroup[]
   /** 「⋯」的无障碍名与悬停提示。 */
   overflowLabel: string
   /** 「⋯」按钮的附加类（尺寸跟同一排的按钮走）。 */
@@ -108,6 +108,7 @@ function OverflowDivider({ groupId }: { groupId: string }): JSX.Element {
 }
 
 function OverflowMenuButton({
+  manager,
   items,
   label,
   buttonClassName,
@@ -119,8 +120,8 @@ function OverflowMenuButton({
   buttonClassName?: string
   side: WorkbenchMenuProps['side']
   withDivider: boolean
+  manager?: OverflowManager
 }): JSX.Element {
-  const manager = useOverflowManager()
   const ref = React.useRef<HTMLDivElement>(null)
   const buttonRef = React.useRef<HTMLButtonElement>(null)
   const [open, setOpen] = React.useState(false)
@@ -128,7 +129,7 @@ function OverflowMenuButton({
   // 「⋯」有固定菜单项或有项收起时挂；挂上的那一刻登记给测量器，它会立刻按「⋯」占的宽再收一轮（Fluent 同款时序）。
   React.useLayoutEffect(() => {
     const element = ref.current
-    if (!element) return
+    if (!element || !manager) return
     manager.addOverflowMenu(element)
     return () => manager.removeOverflowMenu()
   }, [manager])
@@ -179,7 +180,20 @@ function OverflowMenuButton({
   )
 }
 
-export function NomiOverflowRow({ groups, overflowItems = [], overflowLabel, overflowButtonClassName, overflowSide, overflowDivider = true, className }: NomiOverflowRowProps): JSX.Element {
+export function NomiOverflowRow(props: NomiOverflowRowProps): JSX.Element {
+  if (props.groups?.length) return <MeasuredOverflowRow {...props} groups={props.groups} />
+  const { overflowItems, overflowLabel, overflowButtonClassName, overflowSide, className } = props
+  // 只用「更多」的工具栏没有可收起的项，无须启动测量器。
+  return (
+    <div data-nomi-overflow-row className={cn('inline-flex shrink-0 items-center', className)}>
+      {overflowItems?.length ? (
+        <OverflowMenuButton items={overflowItems} label={overflowLabel} buttonClassName={overflowButtonClassName} side={overflowSide} withDivider={false} />
+      ) : null}
+    </div>
+  )
+}
+
+function MeasuredOverflowRow({ groups, overflowItems = [], overflowLabel, overflowButtonClassName, overflowSide, overflowDivider = true, className }: NomiOverflowRowProps & { groups: readonly NomiOverflowRowGroup[] }): JSX.Element {
   const containerRef = React.useRef<HTMLDivElement>(null)
   const [manager] = React.useState(() => createOverflowManager())
   const snapshot = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot)
@@ -235,6 +249,7 @@ export function NomiOverflowRow({ groups, overflowItems = [], overflowLabel, ove
         ))}
         {items.length > 0 ? (
           <OverflowMenuButton
+            manager={manager}
             items={items}
             label={overflowLabel}
             buttonClassName={overflowButtonClassName}

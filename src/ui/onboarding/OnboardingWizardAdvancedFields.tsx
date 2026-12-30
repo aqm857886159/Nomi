@@ -3,7 +3,7 @@ import { ActionIcon, Anchor, Collapse, Group, Stack, Text } from '@mantine/core'
 import { IconCheck, IconChevronDown, IconChevronRight, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { ProviderKind } from '../../desktop/providerKind'
-import { DesignButton, DesignSegmentedControl, DesignTextInput } from '../../design'
+import { DesignButton, DesignTextInput, NomiSegmented } from '../../design'
 import { cn } from '../../utils/cn'
 import { PROVIDER_KIND_LABEL } from './onboardingProviderKindLabels'
 import { ProviderProxyField } from './ProviderProxyField'
@@ -134,15 +134,15 @@ export function OnboardingWizardAdvancedFields({
             </Text>
           ) : (
             <Field label={t('modelSetup.protocol')} hint={t('modelSetup.protocolHint')}>
-              <DesignSegmentedControl
+              <NomiSegmented
+                ariaLabel={t('modelSetup.protocol')}
                 value={providerKind}
-                onChange={(value: string) => onProviderKindChange(value as ProviderKind)}
-                data={[
+                onChange={(value) => onProviderKindChange(value as ProviderKind)}
+                options={[
                   { label: 'Chat Completions', value: 'openai-compatible' },
                   { label: 'Responses', value: 'openai-responses' },
                   { label: 'Anthropic', value: 'anthropic' },
                 ]}
-                fullWidth
               />
               {kindForced && (
                 <Anchor

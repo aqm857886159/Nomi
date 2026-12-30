@@ -1,6 +1,6 @@
 {
   "id": "creation-toolbar-resize",
-  "feature": "创作页拖 Nomi 栏的边，主区在约 680–870 之间来回变宽变窄（窗口按 1280 宽量），编辑工具条跟着反复收起进「⋯」又展开（窄窗拍板 creation.toolbar-overflow），量拖动期间的帧间隔",
+  "feature": "创作页在 1280 宽拖 Nomi 停靠边，测工具条跟随主区收窄和复原期间的帧间隔与长任务",
   "script": "tests/perf/canvas-scale-bench.mjs",
   "args": [
     "--scales",
@@ -10,7 +10,7 @@
     "--warmup",
     "1"
   ],
-  "scale": "编辑工具条全部 15 颗格式钮（4 组）+ 撤销 / 重做；拖动约 2 秒、来回两趟，收起项数在 0 到最多之间反复变；项目里同时有 96 节点的画布",
+  "scale": "96 节点画布，真鼠标往返两趟。写作版验样式、历史、更多及拆镜头的可见性与位置，旧分组版另验收起项数至少变化 4 次",
   "metrics": [
     "frameGapP95",
     "longTasks"
