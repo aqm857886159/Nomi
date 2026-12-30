@@ -1,5 +1,5 @@
 {
-  "$comment": "已知问题清单与登记表的总账（2026-12-20，用户：发现的问题当下处理，不冻结存量）。kind：debt=已知问题清单（是债，只许减、清零后同一提交删清单文件和读它的门岗代码）；registry=合法名单（不是债）；capacity=容量上限（字节、行数，只许往下调）。判据在 scripts/check-rule-aliases.mjs：文件名带 baseline / allowlist / known-red / debt / freeze 的 .json 没登记 → 红；kind:debt 的项数比 merge-base 多 → 红；merge-base 上登记过、非 check:filesize 且文件还在、条目却被删掉 → 红。",
+  "$comment": "已知问题清单与登记表的总账（2026-12-20，用户：发现的问题当下处理，不冻结存量）。kind：debt=已知问题清单（是债，只许减、清零后同一提交删清单文件和读它的门岗代码）；registry=合法名单（不是债）；capacity=容量上限（字节、行数，只许往下调）。判据在 scripts/check-rule-aliases.mjs：文件名带 baseline / allowlist / known-red / debt / freeze 的 .json 没登记 → 红；相对 merge-base 新增债务或将债务改类 → 红；merge-base 上登记过、非 check:filesize、非无读者历史审计报告且文件还在、条目却被删掉 → 红。",
   "entries": [
     {
       "file": "scripts/marketing/note-baseline.json",
@@ -10,11 +10,6 @@
       "file": "scripts/keydown-listener-baseline.json",
       "gate": "src/workbench/modalInputLayerCensus.test.ts",
       "kind": "capacity"
-    },
-    {
-      "file": "docs/audit/2026-09-09-ux-experience-merge-baseline.json",
-      "gate": "无读者（历史记录）",
-      "kind": "debt"
     },
     {
       "file": "docs/engineering/concept-owners/delivery.renderer-sync-ipc-freeze.json",
@@ -43,7 +38,7 @@
     },
     {
       "file": "electron/capabilityCore/fixtures/live-generation-runtime.baseline-33.json",
-      "gate": "无读者（夹具）",
+      "gate": "electron/capabilityCore/liveGenerationRuntime.performance.test.ts、electron/capabilityCore/liveGenerationRuntime.realCatalog.performance.test.ts",
       "kind": "debt"
     },
     {
@@ -218,7 +213,7 @@
     },
     {
       "file": "scripts/vocabularies-baseline.json",
-      "gate": "scripts/check-vocabularies-test-helpers.mjs",
+      "gate": "check:vocabularies",
       "kind": "debt"
     },
     {

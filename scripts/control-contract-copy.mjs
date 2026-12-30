@@ -143,13 +143,13 @@ function flatten(node, file, cache, prefix, out) {
 
 /** key → { zh, en }。取不到的键不出现（动态 key、非字符串值）。 */
 export function loadLocaleStrings(root) {
-  const resources = path.join(root, 'src', 'i18n', 'resources.ts')
+  const resourceModulePath = path.join(root, 'src', 'i18n', 'resources.ts')
   const cache = new Map()
   const zh = new Map()
   const en = new Map()
-  const mod = moduleOf(resources, cache)
-  if (mod.objects.get('zhCN')) flatten(mod.objects.get('zhCN'), resources, cache, '', zh)
-  if (mod.objects.get('en')) flatten(mod.objects.get('en'), resources, cache, '', en)
+  const mod = moduleOf(resourceModulePath, cache)
+  if (mod.objects.get('zhCN')) flatten(mod.objects.get('zhCN'), resourceModulePath, cache, '', zh)
+  if (mod.objects.get('en')) flatten(mod.objects.get('en'), resourceModulePath, cache, '', en)
   const merged = new Map()
   for (const [key, value] of zh) merged.set(key, { zh: value, en: en.get(key) ?? null })
   return merged

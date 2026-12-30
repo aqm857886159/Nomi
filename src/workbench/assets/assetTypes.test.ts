@@ -41,10 +41,36 @@ describe('canvasNodeToAssetRefs', () => {
     expect(canvasNodeToAssetRefs(canvasNode({}))).toEqual([])
   })
 
-  it('falls back to thumbnailUrl when url is absent and defaults name to kind', () => {
-    const ref = canvasNodeToAssetRefs(canvasNode({ result: { id: 'r', type: 'video', thumbnailUrl: 'nomi-local://t.jpg' } as never }))[0]
+  it('keeps a video poster available without inventing a playable source', () => {
+    const ref = canvasNodeToAssetRefs(canvasNode({
+      result: { id: 'r', type: 'video', thumbnailUrl: 'nomi-local://t.jpg' } as never,
+    }))[0]
+    expect(ref).toMatchObject({
+      kind: 'video',
+      name: 'video',
+      renderUrl: '',
+      thumbUrl: 'nomi-local://t.jpg',
+    })
+  })
+
+  it('uses a real provider video before its poster', () => {
+    const ref = canvasNodeToAssetRefs(canvasNode({
+      result: {
+        id: 'r',
+        type: 'video',
+        providerUrl: 'https://cdn.example.com/v.mp4',
+        thumbnailUrl: 'nomi-local://t.jpg',
+      } as never,
+    }))[0]
+    expect(ref?.renderUrl).toBe('https://cdn.example.com/v.mp4')
+    expect(ref?.thumbUrl).toBe('nomi-local://t.jpg')
+  })
+
+  it('preserves thumbnail-only still images', () => {
+    const ref = canvasNodeToAssetRefs(canvasNode({
+      result: { id: 'r', type: 'image', thumbnailUrl: 'nomi-local://t.jpg' } as never,
+    }))[0]
     expect(ref?.renderUrl).toBe('nomi-local://t.jpg')
-    expect(ref?.name).toBe('video')
   })
 
   it('includes non-primary history results once', () => {

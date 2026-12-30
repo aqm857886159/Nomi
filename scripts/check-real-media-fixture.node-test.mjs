@@ -98,3 +98,22 @@ test('扫描器认得出四种合成写法，且 file:line 点得对', () => {
   )
   assert.equal(SYNTHETIC_RULES.every((r) => typeof r.hint === 'string' && r.hint.length > 0), true)
 })
+
+test('重复类和非必需类逐行验证，注释和字符串不算代码', () => {
+  const registry = baseRegistry()
+  const testFiles = new Map(liveTest)
+  for (const [cls, file, code] of [
+    ['import', 'a.mjs', '// requireRealMediaAssets()'],
+    ['import', 'b.mjs', 'requireRealMediaAssets([]); process.exit ( 0 )'],
+    ['extra', 'c.mjs', 'requireRealMediaAssets([]); test.skip("x")'],
+    ['extra', 'd.mjs', 'requireRealMediaAssets([]) /* process.exit(0) */; "test.skip()"'],
+  ]) {
+    registry.coverage.push({ class: cls, test: file, status: 'live' })
+    testFiles.set(file, code)
+  }
+  const { errors } = run({ registry, testFiles })
+  assert.equal(errors.length, 3)
+  assert.match(errors[0], /a[.]mjs 既没读/)
+  assert.match(errors[1], /b[.]mjs 出现逃生口 silent-exit/)
+  assert.match(errors[2], /c[.]mjs 出现逃生口 test-skip/)
+})

@@ -19,6 +19,7 @@
 // 用法：
 //   node scripts/check-real-media-fixture.mjs                  跑门岗
 //   node scripts/check-real-media-fixture.mjs --update-baseline 重写合成夹具基线（只在**清掉**一处合成构造后用，且必须人工看 diff）
+import { loadTypeScript } from './lib/moduleReferences.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -66,11 +67,33 @@ export const SYNTHETIC_RULES = Object.freeze([
 ])
 
 /** 逃生口：登记过的测试里出现这些，等于「素材缺了就悄悄不测」，直接红。 */
-const SKIP_ESCAPES = Object.freeze([
-  { id: 'test-skip', pattern: /\b(?:it|test|describe)\.skip\b/ },
-  { id: 'skip-env', pattern: /SKIP_REAL_MEDIA/ },
-  { id: 'silent-exit', pattern: /process\.exit\(0\)/ },
-])
+function inspectLive(file, text, env) {
+  const ts = loadTypeScript()
+  const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const getters = new Set(['requireRealMediaAssets', 'requireRealMediaFixtures', 'resolveRealMediaDir'])
+  const escapes = new Set()
+  let access = false
+  const member = n => ts.isPropertyAccessExpression(n) ? n.name.text
+    : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : undefined
+  const named = (n, name) => ts.isIdentifier(n) && n.text === name
+  function visit(n) {
+    if (ts.isImportSpecifier(n) && getters.has(n.propertyName?.text)) getters.add(n.name.text)
+    const key = member(n)
+    if (key && key === env && member(n.expression) === 'env' && named(n.expression.expression, 'process')) access = true
+    if (key === 'SKIP_REAL_MEDIA' || named(n, 'SKIP_REAL_MEDIA')) escapes.add('skip-env')
+    if (key === 'skip' && ['it', 'test', 'describe'].some(id => named(n.expression, id))) escapes.add('test-skip')
+    if (ts.isCallExpression(n)) {
+      const fn = n.expression
+      if (getters.has(member(fn) ?? (ts.isIdentifier(fn) && fn.text))) access = true
+      const arg = n.arguments[0]
+      if (member(fn) === 'exit' && named(fn.expression, 'process') &&
+          (!arg || (ts.isNumericLiteral(arg) && Number(arg.text) === 0))) escapes.add('silent-exit')
+    }
+    ts.forEachChild(n, visit)
+  }
+  visit(ast)
+  return { access, escapes }
+}
 
 const rel = (file) => path.relative(repoRoot, file).split(path.sep).join('/')
 const sha = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12)
@@ -137,14 +160,13 @@ export function evaluate({ registry, baseline, synthetic, testFiles, repoFileExi
 
   // ---- (a) 覆盖面 ----
   const required = registry.requiredClasses ?? []
-  const covered = new Set()
+  const covered = new Set((registry.coverage ?? []).filter(e => e.status === 'live').map(e => e.class))
   for (const entry of registry.coverage ?? []) {
     const cls = entry.class
     if (entry.status !== 'live') {
       errors.push(`${cls}：status 只能是 live，收到 ${JSON.stringify(entry.status)}`)
       continue
     }
-    covered.add(cls)
     if (!entry.test) {
       errors.push(`${cls}：status=live 却没写 test 路径`)
       continue
@@ -154,15 +176,14 @@ export function evaluate({ registry, baseline, synthetic, testFiles, repoFileExi
       errors.push(`${cls}：登记的测试 ${entry.test} 不存在`)
       continue
     }
-    if (!text.includes(registry.mediaEnvVar) && !/realMedia|requireRealMediaAssets/.test(text)) {
+    const { access, escapes } = inspectLive(entry.test, text, registry.mediaEnvVar)
+    if (!access) {
       errors.push(
         `${cls}：${entry.test} 既没读 ${registry.mediaEnvVar} 也没用 requireRealMediaAssets()——登记了却没真的取真实素材`,
       )
     }
-    for (const escape of SKIP_ESCAPES) {
-      if (escape.pattern.test(text)) {
-        errors.push(`${cls}：${entry.test} 出现逃生口 ${escape.id}——素材缺失时必须红，不许 skip/静默退出`)
-      }
+    for (const id of escapes) {
+      errors.push(`${cls}：${entry.test} 出现逃生口 ${id}——素材缺失时必须红，不许 skip/静默退出`)
     }
   }
   for (const cls of required) {

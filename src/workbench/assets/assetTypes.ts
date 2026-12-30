@@ -11,6 +11,21 @@ import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCa
 import { listNodeMediaResults, resultIdentity } from '../generationCanvas/model/nodeResultLifecycle'
 import type { WorkspaceFileNode } from '../../../electron/workspace/workspaceFileIndex'
 import { buildWorkspaceFileUrl } from '../explorer/workspaceFileDrag'
+import { isLikelyStillImageUrl } from '../timeline/timelineClipPreview'
+
+export function mediaSource(kind: string, ...urls: (string | undefined)[]): string {
+  return urls.map(url => typeof url === 'string' ? url.trim() : '')
+    .find(url => url && !((kind === 'video' || kind === 'audio') && isLikelyStillImageUrl(url))) ?? ''
+}
+
+export function generationMediaSource(result: GenerationNodeResult): string {
+  return mediaSource(
+    result.type,
+    result.url,
+    result.providerUrl,
+    result.type === 'image' ? result.thumbnailUrl : undefined,
+  )
+}
 
 export type AssetKind = 'image' | 'video' | 'audio' | 'model3d'
 
@@ -43,7 +58,7 @@ export type AssetRef = {
   updatedAt?: string
   /** 项目索引中的文件大小仅供预检，落盘前重新按真实文件判断。 */
   sizeBytes?: number
-  /** 渲染地址：界面展示用（nomi-local:// 或 http），不保证 vendor 可达。 */
+  /** 媒体源地址。只有海报的音视频为空字符串；浏览缩略图单独读 thumbUrl。 */
   renderUrl: string
   /** 从哪条网页链接存下来的；片段上写的可能还是它。 */
   originalUrl?: string
@@ -149,16 +164,22 @@ export function assetAspectRatioFromMetadata(metadata: unknown, kind?: AssetKind
 }
 
 /** 这份结果存着多长：生成时记在结果上；上传、播放时量到的记在节点上，只算当前这一份。 */
-function storedDurationSeconds(node: GenerationCanvasNode, result: GenerationNodeResult): number | undefined {
-  const measured = result.url === node.result?.url ? node.meta?.[result.type === 'audio' ? 'durationSec' : 'videoDuration'] : undefined
-  return [result.durationSeconds, measured].find((value): value is number => typeof value === 'number' && value > 0)
+export function storedDurationSeconds(node: GenerationCanvasNode, result: GenerationNodeResult): number | undefined {
+  if (result.type !== 'video' && result.type !== 'audio') return undefined
+  const current = node.result && resultIdentity(result) === resultIdentity(node.result)
+  const measured = current
+    ? node.meta?.[result.type === 'audio' ? 'durationSec' : 'videoDuration']
+    : undefined
+  return [result.durationSeconds, measured].find(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0,
+  )
 }
 
 /** 画布节点 → 全部媒体 AssetRef；主结果与 history 去重展开，同一节点多图不再只露主图。 */
 export function canvasNodeToAssetRefs(node: GenerationCanvasNode): AssetRef[] {
   return listNodeMediaResults(node).filter(isAssetResult).map((result) => {
     const identity = resultIdentity(result)
-    const renderUrl = String(result.url || result.thumbnailUrl || '').trim()
+    const renderUrl = generationMediaSource(result)
     const thumbUrl = String(result.thumbnailUrl || '').trim()
     const mediaMetadata = assetMetadataFieldsFromMetadata(node.meta, result.type)
     const resultMetadata = assetMetadataFieldsFromMetadata(result, result.type)

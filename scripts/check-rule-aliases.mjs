@@ -10,7 +10,7 @@
 //      maxBytes 比 merge-base 大、或 merge-base 登记过的文件被删掉条目 → 红（只许往下调）；
 //   ⑦ review_on 早于今天 → 红；改了某条的 review_on 必须同条新增一项 reviews {date, caught, misfired, verdict}；
 //   ⑧ 已知问题清单（docs/engineering/debt-lists.json）：文件名带 baseline / allowlist / known-red / debt / freeze 的 .json 没登记 → 红；
-//      kind:debt 的项数比 merge-base 多、或 merge-base 登记过的文件还在条目却没了 → 红；登记的文件已不存在 → 红；
+//      相对 merge-base 新增债务或将债务改类、或 merge-base 登记过的文件还在条目却没了 → 红；登记的文件已不存在 → 红；
 //   ⑨ 家规面里反引号 / 链接写的仓库文件、`pnpm run` 命令不存在 → 红（失效的指路）；
 //   ⑩ 旧案重放（scripts/fixtures/rule-replay.json）：真出过的事现在由哪条规则、哪个执行点拦；规则没了、关键句没了、档位降了、执行点没了 → 红。
 //      上限（⑥）逼着删，重放拦着别删过头，两把尺子一起用；
@@ -359,7 +359,15 @@ export function checkDebtLists({ debt, baseDebt = null, files }) {
   if (baseDebt) {
     const count = (d) => d.entries.filter((e) => e?.kind === 'debt').length
     if (Array.isArray(baseDebt.entries) && count(debt) > count(baseDebt)) errors.push(`${DEBT_LISTS}：kind:debt 从 ${count(baseDebt)} 项增到 ${count(debt)} 项——不许新增已知问题清单`)
+    const previous = new Map((baseDebt.entries ?? []).map(e => [e.file, e.kind]))
+    for (const e of debt.entries) {
+      if (!e || !registered.has(e.file)) continue
+      const old = previous.get(e.file)
+      if (e.kind === 'debt' && old !== 'debt') errors.push(e.file + ' 新增债务')
+      if (old === 'debt' && e.kind !== old) errors.push(e.file + ' debt → ' + e.kind + '，请清零后删除')
+    }
     for (const b of baseDebt.entries ?? []) {
+      if (b?.file?.startsWith('docs/audit/') && b.gate === '无读者（历史记录）') continue
       if (b?.file && b.gate !== 'check:filesize' && tracked.has(b.file) && !registered.has(b.file)) errors.push(`${DEBT_LISTS}：merge-base 上登记过的 ${b.file} 文件还在，条目却被删掉了——要清就删文件`)
     }
   }

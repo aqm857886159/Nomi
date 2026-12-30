@@ -354,3 +354,21 @@ test('真仓库：正本之外没有第二份', () => {
   const readFile = (f) => (fs.existsSync(path.join(repoRoot, f)) ? onDisk(f) : null)
   assert.deepEqual(checkSecondCopies({ data: canon, files: trackedFiles({ cwd: repoRoot }), readFile, mustScan: homes }), [])
 })
+
+test('等量替换或净减少都不能引入新债', () => {
+  const debt = { entries: [entry('c.json')] }
+  for (const files of [['a.json'], ['a.json', 'b.json']]) {
+    const baseDebt = { entries: files.map(f => entry(f)) }
+    assert.match(checkDebtLists({ debt, baseDebt, files: ['c.json'] }).join(), /c[.]json 新增债务/)
+  }
+})
+
+test('债务不能改名为 registry，历史报告可以退出总账', () => {
+  const report = 'docs/audit/2026-09-09-ux-experience-merge-baseline.json'
+  const baseDebt = { entries: [entry('a.json'), { ...entry(report), gate: '无读者（历史记录）' }] }
+  const check = kind => checkDebtLists({
+    debt: { entries: [entry('a.json', kind)] }, baseDebt, files: ['a.json', report],
+  })
+  assert.deepEqual(check('debt'), [])
+  assert.match(check('registry').join(), /a[.]json debt → registry/)
+})
