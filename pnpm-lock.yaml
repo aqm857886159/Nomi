@@ -61,6 +61,27 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.5.0
         version: 2.5.0
+      '@tiptap/core':
+        specifier: 3.35.2
+        version: 3.35.2(@tiptap/pm@3.35.2)
+      '@tiptap/extension-highlight':
+        specifier: 3.35.2
+        version: 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))
+      '@tiptap/extension-list':
+        specifier: 3.35.2
+        version: 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)
+      '@tiptap/extension-table':
+        specifier: 3.35.2
+        version: 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)
+      '@tiptap/extensions':
+        specifier: 3.35.2
+        version: 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)
+      '@tiptap/pm':
+        specifier: 3.35.2
+        version: 3.35.2
+      '@tiptap/starter-kit':
+        specifier: ^3.35.2
+        version: 3.35.2
       '@xmldom/xmldom':
         specifier: 0.9.12
         version: 0.9.12
@@ -248,30 +269,12 @@ importers:
       '@tanstack/react-virtual':
         specifier: ^3.15.3
         version: 3.15.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tiptap/core':
-        specifier: 3.35.2
-        version: 3.35.2(@tiptap/pm@3.35.2)
-      '@tiptap/extension-highlight':
-        specifier: 3.35.2
-        version: 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))
-      '@tiptap/extension-list':
-        specifier: 3.35.2
-        version: 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)
       '@tiptap/extension-placeholder':
         specifier: ^3.35.2
         version: 3.35.2(@tiptap/extensions@3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2))
-      '@tiptap/extension-table':
-        specifier: 3.35.2
-        version: 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)
-      '@tiptap/pm':
-        specifier: 3.35.2
-        version: 3.35.2
       '@tiptap/react':
         specifier: ^3.35.2
         version: 3.35.2(@floating-ui/dom@1.8.0)(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tiptap/starter-kit':
-        specifier: ^3.35.2
-        version: 3.35.2
       '@tiptap/suggestion':
         specifier: 3.35.2
         version: 3.35.2(@floating-ui/dom@1.8.0)(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)

@@ -204,6 +204,50 @@ describe('MCP semantic operation production-path matrix', () => {
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
   })
 
+  it('keeps an unreadable task intact when confirmed edits go to disk', async () => {
+    const fixture = await makeFixture()
+    const record = readWorkspaceProject(PROJECT_ID, fixture.deps)!
+    const payload = record.payload as { workbenchDocuments: unknown[] }
+    // The editor accepts the same words when the first block is a paragraph.
+    const task = (type: string) => ({
+      type: 'doc', content: [{ type: 'taskList', content: [{
+        type: 'taskItem', attrs: { checked: false }, content: [{ type, content: [{ type: 'text', text: 'EXT. PIER' }] }],
+      }] }],
+    })
+    await saveWorkspaceProject(PROJECT_ID, {
+      kind: 'content', baseRevision: record.revision,
+      payload: { ...payload, workbenchDocuments: [
+        { id: 'doc-1', version: 1, title: 'A', updatedAt: 1, contentJson: task('paragraph') },
+        { id: 'doc-2', version: 1, title: 'B', updatedAt: 1, contentJson: task('codeBlock') },
+        { id: 'doc-3', version: 1, title: 'C', updatedAt: 1, contentJson: {
+          type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '' }] }],
+        } },
+      ] },
+    }, fixture.deps)
+    const rpc = await startRpcTransport(fixture)
+    onTestFinished(rpc.close)
+    const client = makeClient(rpc.invoke)
+    await client.initialize()
+    const leaseHandle = await openLease(client)
+    const projectFile = () => fs.readFileSync(workspaceProjectFile(fixture.projectRoot))
+    const before = projectFile()
+    const target = { leaseHandle, documentId: 'doc-2', content: '船票留在码头。' }
+    expect(readProjectDocument(PROJECT_ID, target.documentId)).toEqual({ text: 'EXT. PIER' })
+    const refused = await client.call(3, 'nomi_document_edit', { ...target, where: 'end' })
+    expect.soft(outcomeCode(refused)).toBe('document_read_only')
+    expect.soft(projectFile().equals(before)).toBe(true)
+    await expect(rpc.invoke('document.write', { ...target, operation: 'replace' }, { documentConfirmed: true }))
+      .rejects.toMatchObject({ code: 'document_read_only' })
+    expect(projectFile().equals(before)).toBe(true)
+    const normal = await client.call(4, 'nomi_document_edit', { ...target, documentId: 'doc-1', where: 'end' })
+    expect(normal.result?.structuredContent).toMatchObject({ applied: true })
+    expect(readProjectDocument(PROJECT_ID, 'doc-1').text).toContain(target.content)
+    expect(readProjectDocument(PROJECT_ID, 'doc-2').text).toBe('EXT. PIER')
+    const empty = await client.call(5, 'nomi_document_edit', { ...target, documentId: 'doc-3', where: 'end' })
+    expect(empty.result?.structuredContent).toMatchObject({ applied: true })
+    expect(readProjectDocument(PROJECT_ID, 'doc-3').text).toContain(target.content)
+  })
+
   it('proves document read/edit H/B/E/T/N through MCP and persisted repository state', async () => {
     const fixture = await makeFixture()
     const rpc = await startRpcTransport(fixture)

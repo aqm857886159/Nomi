@@ -15,12 +15,11 @@
 //
 // revision 不再是组件私有计数器：它就是文档的 `updatedAt`（store 每次改正文都盖新戳），基线与
 // 增强两边读到的是同一个数，一次发送在两种端口之间切换也对得上。
-import type { JSONContent } from '@tiptap/core'
 import type { DocumentAnchorRef, PreconditionSet, TargetRef } from '../../../electron/shared/capabilityTargeting'
 import type { DocumentWriteMutation } from '../../../electron/shared/agentCapabilities/documentWrite'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { documentContentHash, documentPlainText, writeDocumentContent } from '../../../electron/shared/document/documentContent'
-import { editorDocumentContent, parseRichText } from '../common/richTextContent'
+import { assertWritableScript } from '../../../electron/shared/document/richTextSchema'
 import { assertDocumentWritePreconditions } from '../creation/documentWriteTarget'
 import type { WorkbenchDocument } from '../workbenchTypes'
 import { useWorkbenchStore, type WorkspaceMode } from '../workbenchStore'
@@ -77,7 +76,7 @@ const baselineDocumentPort: DocumentSessionPort = Object.freeze({
     if (operation === 'insert' || anchor.kind !== 'whole-document') positionUnavailable()
     assertDocumentWritePreconditions(preconditions.document, documentSessionState(document))
     // 只读稿没有增强端口。按目标稿的原文和编辑器同判，不能拿归一后的纯文字判断格式。
-    if (!parseRichText(editorDocumentContent(document.contentJson as JSONContent))) throw new SurfacePortWireError('document_read_only')
+    assertWritableScript(document.contentJson)
     useWorkbenchStore.getState().setWorkbenchDocument({
       ...document, contentJson: writeDocumentContent(document.contentJson, { operation, content }), updatedAt: Date.now(),
     })

@@ -9567,7 +9567,8 @@
       "capability": "正文认得哪些内容（一份 TipTap 扩展清单），以及模型写的字怎么落进正文：选的那段还是不是那几个字、几块内容换进一段时两头接不接、外部写入只换变了的一截；文稿编辑器、画布文字节点、没开编辑器时的落盘共用",
       "status": "justified",
       "paths": [
-        "src/workbench/common/richTextContent.ts"
+        "src/workbench/common/richTextContent.ts",
+        "electron/shared/document/richTextSchema.ts"
       ],
       "alternativesChecked": [
         {

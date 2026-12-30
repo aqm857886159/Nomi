@@ -12,12 +12,16 @@
   },
   "write_api": [
     {
-      "path": "src/workbench/common/richTextContent.ts",
+      "path": "electron/shared/document/richTextSchema.ts",
       "symbol": "editorDocumentContent"
     },
     {
-      "path": "src/workbench/common/richTextContent.ts",
+      "path": "electron/shared/document/richTextSchema.ts",
       "symbol": "parseRichText"
+    },
+    {
+      "path": "electron/shared/document/richTextSchema.ts",
+      "symbol": "assertWritableScript"
     },
     {
       "path": "src/workbench/project/documentSessionPort.ts",

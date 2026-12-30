@@ -106,13 +106,15 @@ export function createProjectGateway(projectId: string, signal?: AbortSignal): P
     async writeDocument(request) {
       const input = documentWriteSemanticInputSchema.parse({ operation: request.operation, content: request.content })
       const documentId = typeof request.documentId === 'string' && request.documentId ? request.documentId : undefined
+      // 只在收到写请求时加载编辑器规则，取写锁后仍同步检查锁内现值。
+      const { assertWritableScript } = await import('../shared/document/richTextSchema')
       let onDisk: DocumentWriteResult | undefined
       const written = await writeProjectFromOutside(
         access,
         () => requestRenderer('document.write', { projectId, ...input, ...(documentId ? { documentId } : {}) }, RENDERER_DOCUMENT_TIMEOUT_MS),
         (current) => {
           // 盘上没有光标和选区：要写在光标处、要改选区的在这里就停，什么都不写。
-          const { record, receipt } = withDocumentWritten(current, documentId, bindDocumentWrite(input, null).input)
+          const { record, receipt } = withDocumentWritten(current, documentId, bindDocumentWrite(input, null).input, assertWritableScript)
           onDisk = receipt
           return record
         },

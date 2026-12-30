@@ -44,13 +44,17 @@ export function withDocumentWritten(
   current: ProjectRecord,
   documentId: string | undefined,
   mutation: DocumentWholeWrite,
+  assertWritableScript: (body: unknown) => void,
 ): { record: ProjectRecord; receipt: DocumentWriteResult } {
   const payload = record(current.payload)
   const { documents, at } = locate(payload, documentId)
   const document = record(documents[at])
   // 外部新建、还没打开过的项目一篇都没有：写进来的就是第一篇。
   const id = typeof document.id === 'string' && document.id.trim() ? document.id : mintDocumentId()
-  const contentJson = writeDocumentContent(documents[at] === document ? document.contentJson : documents[at], mutation)
+  const original = documents[at] === document ? document.contentJson : documents[at]
+  // Keep legacy plain text, empty drafts and malformed envelopes on their existing path.
+  if (record(original).type === 'doc') assertWritableScript(original)
+  const contentJson = writeDocumentContent(original, mutation)
   const written = { version: 1, title: '', ...document, id, contentJson, updatedAt: Date.now() }
   const next = [...documents]
   next[at] = written
