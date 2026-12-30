@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mutate } from 'swr'
+import { mutate, SWRConfig } from 'swr'
 
 // 项目列表读面的特征测试（P-library，2026-10-21）：钉住「增删发布后列表缓存怎么变」。
 // 只经桌面桥的列表读口取数，不钉它是同步还是异步（fake 桥两种都给，实现换口后同样要过）。
@@ -61,8 +61,8 @@ describe('项目列表缓存：增删发布', () => {
   it('缓存是冷的时候新建：先从桥读一次现有列表，再把新项目排到最前', async () => {
     const bridge = installBridge([summary('old', 10)])
     const record = await createLocalProject('新的')
-    // 冷缓存时发布是异步的（先读一遍现有列表）；先让它落定再读，读本身是一次 mutate，会顶掉还没落定的那次。
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    // 冷缓存时发布是异步的（先读一遍现有列表）。直接看缓存等它落定：cached() 本身是一次 mutate，会顶掉还没落定的那次。
+    await vi.waitFor(() => expect(SWRConfig.defaultValue.cache.get(LOCAL_PROJECTS_SWR_KEY)?.data).toHaveLength(2))
     expect((await cached())?.map((item) => item.id)).toEqual([record.id, 'old'])
     expect(bridge.projects.create).toHaveBeenCalledTimes(1)
   })

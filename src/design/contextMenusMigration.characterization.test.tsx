@@ -951,11 +951,9 @@ describe('右键菜单迁入 WorkbenchMenu 特征测试（换前原版与换后 
       // 初始焦点移至首项，ArrowDown 跳过 disabled 的第 2 项直达第 3 项，ArrowUp 返回第 1 项
       menuItems[0].focus()
       tree.pressKey('ArrowDown')
-      await new Promise((r) => setTimeout(r, 10))
-      expect(tree.win.document.activeElement).toBe(menuItems[2])
+      await vi.waitFor(() => expect(tree.win.document.activeElement).toBe(menuItems[2]))
       tree.pressKey('ArrowUp')
-      await new Promise((r) => setTimeout(r, 10))
-      expect(tree.win.document.activeElement).toBe(menuItems[0])
+      await vi.waitFor(() => expect(tree.win.document.activeElement).toBe(menuItems[0]))
     })
 
     it('仅派发外部 pointerdown（无 click）即关闭三处菜单（修复原 CategoryTree 仅听 bubble click 被 zoom 吞掉的问题）', async () => {
