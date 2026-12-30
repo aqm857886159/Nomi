@@ -58,7 +58,7 @@ const CODE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
 /**
  * 放进推送前的门岗。name 必须是 package.json gates:contracts 里的 check，命令取它的 package.json 脚本（见 gateCommands）。
  * when: 什么改动才需要跑（null = 总跑）。选的依据是「这道门看哪片地」：
- *   filesize / self-written / prior-art 看的是登记表与全仓体积，改什么都可能碰到 → 总跑；
+ *   filesize / self-written 看的是登记表与全仓体积，改什么都可能碰到 → 总跑；
  *   test-waits / ipc-sender-binding 只看代码，且各自只看一片地 → 该片地没动就不跑。
  */
 export const PRE_PUSH_GATES = Object.freeze([
@@ -164,7 +164,7 @@ export const SCAN_TESTS = Object.freeze([
   ...SCAN_GUARD_BATCHES,
 ])
 
-/** 正文类（需要 PR 正文）：prior-art 与 pr-judgement，正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。 */
+/** 正文类（需要 PR 正文）：正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。 */
 export const BODY_GATES = Object.freeze(['check:pr-judgement'])
 
 /** 改动文件的 eslint 子集（警告数不得比 base 多、错误一律拦、批量抑制只减不增）；脚本是 scripts/lint-changed.mjs，不在 package.json 里。 */

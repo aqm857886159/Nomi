@@ -13,7 +13,7 @@
 // ⑪ 11-22 起从协调本机私有脚本搬进来的通用规则（不读计划表 / 决定账本 / 创作者动作图的那些），见 orchestrationProblems：
 //    不许叫子线本机跑全量（放行写「本机全量：<理由>」）；实现线要写量到它的走查、推送前快检、eslint、正文判据；
 //    出图、方向复盘、碰热点的要写「难在哪：」（不许写不适用），改模型看得见的工具、改默认值的再写「凭什么是它：」；界面验收要真点；起真窗要提 verify-nomi；
-//    登记自写要提先查别人；照板做界面要写对照表；本机回环要写 NO_PROXY 与改道。
+//    照板做界面要写对照表；本机回环要写 NO_PROXY 与改道。
 //    报错文字直接写「补哪一句」；「证据目录」由任务书自己写，检查只认句式不认路径。
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
 // ⑮ 只读线（文件名 R- 开头，或标题 /「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
@@ -378,14 +378,6 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
     for (const need of ['verify-nomi', 'verify-line-meter']) {
       if (!text.includes(need)) {
         problems.push(`这份任务书要起真窗验证，却没提 ${need}：验证一节写「用 verify-nomi 技能（node tests/ux/ui.mjs up … → goto <功能名>）」，点名从哪个 goto 名出发、读回哪个标记或文案，并要求报告交 node scripts/verify-line-meter.mjs <证据目录> 那一行；确实不起窗口就写一行「声明：不起窗口」`)
-      }
-    }
-  }
-  // 8 登记自写 / 新增通用能力的任务书，必须要求把查证写成设计卡里的「## 先查别人」一节，并在交回前带正文跑那道门岗。
-  if (isBuildLine && /登记[^\n]{0,12}自写|自写[^\n]{0,12}登记|self-written\.json|新增功能|新增通用/.test(text) && !/^声明：不登记自写/m.test(text)) {
-    for (const need of ['先查别人', 'check-pr-judgement']) {
-      if (!text.includes(need)) {
-        problems.push(`这份任务书涉及自写 / 新增能力，却没提 ${need}：要求线在设计卡里写「## 先查别人」一节（每条带 URL 或 file:line 出处，只写真打开看过的），交回前跑 NOMI_PR_BODY="$(cat .tmp-pr-body.md)" node scripts/check-pr-judgement.mjs --pr；不登记自写就写一行「声明：不登记自写」`)
       }
     }
   }

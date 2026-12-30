@@ -18,7 +18,6 @@ import {
   exemptionOf,
   parseNumstatZ,
   pathMatches,
-  registryChanges,
   selfWrittenGrowth,
   staticPrefixOf,
   validateRegistry,
@@ -134,15 +133,6 @@ test('陈旧登记（路径不存在）：警告期和阻断期都只提示', ()
   const hard = evaluateSelfWritten({ registry: reg, added: [], today: '2026-10-09', exists: () => false })
   assert.equal(hard.errors.length, 0)
   assert.ok(hard.shrunk.some((message) => /陈旧登记/.test(message)))
-})
-
-test('registryChanges：新增 / 修改 entry 或扩大 domainRoots 算「新增通用能力」，只删不算', () => {
-  const base = registry({ entries: [ENTRY] })
-  assert.equal(registryChanges(base, base).changed, false)
-  assert.deepEqual(registryChanges(base, registry({ entries: [ENTRY, { ...ENTRY, id: 'new-one' }] })).changedEntries, ['new-one'])
-  assert.deepEqual(registryChanges(base, registry({ entries: [{ ...ENTRY, whyNotIntegrated: '改了理由' }] })).changedEntries, ['lane-context-fit'])
-  assert.deepEqual(registryChanges(base, registry({ entries: [ENTRY], domainRoots: [...base.domainRoots, { path: 'electron/ai/shot*', reason: '新增镜头提案领域规则' }] })).addedRoots, ['electron/ai/shot*'])
-  assert.equal(registryChanges(base, registry({ entries: [] })).changed, false)
 })
 
 test('dueForReview：待替换、评估中 / 评估到期、复查日已到，列进周期审计', () => {

@@ -21,6 +21,7 @@ import {
   loadRoutingTable,
   paidSampleVerdict,
   parsePaidSampleLine,
+  referencedPlans,
   requiredEvidence,
   routingEnforced,
   processTieringEnforced,
@@ -48,15 +49,15 @@ const judgeExitCard = (line, options = {}) => evaluatePrJudgement({
   table,
   ...options,
 })
-const validExitLine = '出口：scripts/prior-art-lib.mjs:162 · 修正输入后重新运行 · 确认重新发起入口'
+const validExitLine = '出口：scripts/pr-judgement-lib.mjs:162 · 修正输入后重新运行 · 确认重新发起入口'
 
 for (const [name, line] of [
   ['缺行', ''],
   ['只有出口两字', '出口'],
-  ['只有两段', '出口：scripts/prior-art-lib.mjs:162 · 重新运行'],
+  ['只有两段', '出口：scripts/pr-judgement-lib.mjs:162 · 重新运行'],
   ['第一段无出处', '出口：查过了 · 重新运行 · 确认入口'],
-  ['第二段为空', '出口：scripts/prior-art-lib.mjs:162 ·  · 确认入口'],
-  ['第三段为空', '出口：scripts/prior-art-lib.mjs:162 · 重新运行 · '],
+  ['第二段为空', '出口：scripts/pr-judgement-lib.mjs:162 ·  · 确认入口'],
+  ['第三段为空', '出口：scripts/pr-judgement-lib.mjs:162 · 重新运行 · '],
   ['不涉及理由为空', '出口：不涉及：  '],
   ['四段', `${validExitLine} · 多一段`],
 ]) {
@@ -954,4 +955,9 @@ test('端到端：新引进的库要写各有多少人用（12-22 时间轴库�
   assert.match(smaller.stdout, /不是这几家里用的人最多的/)
   const told = run(`${line}；不用人多的：只有它不带样式又专做时间轴`)
   assert.equal(told.status, 0, told.stdout + told.stderr)
+})
+
+test('正文里的方案路径去重保序', () => {
+  const refs = referencedPlans('a docs/plan/b.md, docs/plan/a.md 再提一次 docs/plan/b.md')
+  assert.deepEqual(refs, ['docs/plan/b.md', 'docs/plan/a.md'])
 })
