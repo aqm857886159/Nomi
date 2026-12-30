@@ -154,7 +154,7 @@ export const zhLibraries = {
         prompt3: '极简大理石台面产品主视觉，干净高级光影',
       },
       personShots: {
-        title: '一个人，每一镜都是她',
+        title: '每一镜都是同一个人',
         subtitle: '一张脸进去，四镜长得一样',
         prompt1: '窗边坐着看手里的字条，中景柔和自然光',
         prompt2: '伏在桌前短暂闭眼小憩，侧面近景',
@@ -370,7 +370,7 @@ export const enLibraries = {
         prompt3: 'Minimal marble counter hero shot with crisp studio lighting',
       },
       personShots: {
-        title: 'One person, every shot',
+        title: 'Same person, every shot',
         subtitle: 'One face in, four matching shots',
         prompt1: 'Sitting by the window reading a note, medium shot, soft daylight',
         prompt2: 'Resting head on the desk, side close-up',
