@@ -7,7 +7,7 @@ import eggThumb from '../creation/assets/egg.jpg'
 import { captureCanvasWorkflowTemplate, type CanvasWorkflowTemplate } from '../generationCanvas/plugins/canvasWorkflowTemplates'
 import { deriveUserWorkflowPreviewStrip, parseImportedWorkflowJson } from './libraryStarterFlows'
 import { WorkflowLibraryContent } from './WorkflowLibraryContent'
-import { deleteWorkflowLibraryEntry, readWorkflowLibrary, saveWorkflowToLibrary, updateWorkflowLibraryEntry } from './workflowLibrary'
+import { deleteWorkflowLibraryEntry, markWorkflowLibraryEntryUsed, readWorkflowLibrary, saveWorkflowToLibrary, updateWorkflowLibraryEntry } from './workflowLibrary'
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -131,6 +131,45 @@ describe('Flows drawer starter flows and user sections', () => {
       act(() => reset!.click())
       expect(search!.value).toBe('')
       expect(container.querySelector('[data-workflow-section="mine"]')).not.toBeNull()
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
+  it('filters saved workflows in the compact drawer and leaves no hidden filter after deleting the last one', () => {
+    saveWorkflowToLibrary({ template: makeTemplate('used') })
+    saveWorkflowToLibrary({ template: makeTemplate('starred') })
+    markWorkflowLibraryEntryUsed('used')
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const cardIds = () => Array.from(container.querySelectorAll('[data-workflow-section="mine"] article'), card => card.getAttribute('data-workflow-card'))
+    const select = (key: string) => {
+      const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(button => button.textContent === `libraries.workflow.${key}`)
+      expect(tab).toBeDefined()
+      act(() => tab!.click())
+      expect(tab!.getAttribute('aria-selected')).toBe('true')
+    }
+    try {
+      act(() => root.render(<WorkflowLibraryContent projectId="p1" compact showHeader={false} />))
+      act(() => container.querySelector<HTMLButtonElement>('[data-workflow-card="starred"] [aria-label="libraries.workflow.favorite"]')!.click())
+      select('recent')
+      expect(cardIds()).toEqual(['used'])
+      expect(container.querySelector('[data-starter-flow]')).toBeNull()
+      select('favorites')
+      expect(cardIds()).toEqual(['starred'])
+      expect(container.querySelector('[data-starter-flow]')).toBeNull()
+      select('all')
+      expect(cardIds()).toHaveLength(2)
+      expect(container.querySelectorAll('[data-starter-flow]')).toHaveLength(3)
+
+      select('favorites')
+      act(() => { deleteWorkflowLibraryEntry('used') })
+      act(() => { deleteWorkflowLibraryEntry('starred') })
+      expect(container.querySelector('[role="tablist"]')).toBeNull()
+      expect(container.querySelectorAll('[data-starter-flow]')).toHaveLength(3)
+      act(() => { saveWorkflowToLibrary({ template: makeTemplate('fresh') }) })
+      expect(cardIds()).toEqual(['fresh'])
     } finally {
       act(() => root.unmount())
     }

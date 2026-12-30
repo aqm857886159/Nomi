@@ -343,7 +343,14 @@ export function WorkflowLibraryContent({ projectId, compact = false, showHeader 
     [projectId],
   )
 
-  const refresh = React.useCallback(() => setEntries(readWorkflowLibrary()), [])
+  const refresh = React.useCallback(() => {
+    const next = readWorkflowLibrary()
+    setEntries(next)
+    if (compact && !next.length) {
+      setQuery('')
+      setFilter('all')
+    }
+  }, [compact])
   React.useEffect(() => {
     window.addEventListener(WORKFLOW_LIBRARY_UPDATED_EVENT, refresh)
     return () => window.removeEventListener(WORKFLOW_LIBRARY_UPDATED_EVENT, refresh)
@@ -487,25 +494,23 @@ export function WorkflowLibraryContent({ projectId, compact = false, showHeader 
             placeholder={t('libraries.workflow.searchPlaceholder')}
             ariaLabel={t('libraries.workflow.searchAria')}
           />
-          {!compact ? (
-            <div className="flex items-center gap-1" role="tablist" aria-label={t('libraries.workflow.title')}>
-              {FILTERS.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === value}
-                  className={cn(
-                    'rounded-nomi-sm border-0 px-2 py-1 text-caption transition-colors',
-                    filter === value ? 'bg-nomi-ink text-nomi-paper' : 'bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink',
-                  )}
-                  onClick={() => setFilter(value)}
-                >
-                  {t(`libraries.workflow.${value}`)}
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={t('libraries.workflow.title')}>
+            {FILTERS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={filter === value}
+                className={cn(
+                  'rounded-nomi-sm border-0 px-2 py-1 text-caption transition-colors',
+                  filter === value ? 'bg-nomi-ink text-nomi-paper' : 'bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink',
+                )}
+                onClick={() => setFilter(value)}
+              >
+                {t(`libraries.workflow.${value}`)}
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
       {feedback?.projectId === projectId && feedback.message ? <p role="alert" className="m-0 px-3 py-1 text-caption text-nomi-danger">{feedback.message}</p> : null}
