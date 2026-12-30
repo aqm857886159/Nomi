@@ -261,7 +261,7 @@ export const GEMINI_IMAGE_3_PRO_ARCHETYPE: ModelArchetype = {
   transportTaskKind: "text_to_image",
   // `nano-banana-pro` = 同一个模型的另一个名字（Nano Banana Pro；APIMart 文档里是 -official 那条的别名）。
   // 原先误挂在第一代 nano-banana 档案上，2026-09-28 挪到这里。
-  identifierPatterns: ["gemini_image3_pro", APIMART_GEMINI_PRO.modelKey, APIMART_GEMINI_PRO.alias, "nano-banana-pro"],
+  identifierPatterns: ["gemini_image3_pro", APIMART_GEMINI_PRO.modelKey, "gemini-3-pro-image-preview-official", APIMART_GEMINI_PRO.alias, "nano-banana-pro"],
   legacyIds: ["runway-image"],
   sources: [
     {
