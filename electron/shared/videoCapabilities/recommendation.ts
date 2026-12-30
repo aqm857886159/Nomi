@@ -9,6 +9,7 @@ import {
 import { nearestNumber } from "./paramConstraints";
 import { declaredNumericOptions } from "./paramValue";
 import { resolveArchetypeVariant } from "../modelArchetypes/variantResolution";
+import { modeTakesAllInputs, slotCountsForMode, type ModeInput } from "../modelArchetypes/modeForInputs";
 import { rescopeArchetypeVariant } from "../modelArchetypes/entry";
 
 type Scalar = ModelParameterControlOption["value"];
@@ -85,29 +86,18 @@ const summarizeReferences = (references: readonly VideoReferenceInput[]): Refere
   characterImages: references.filter((reference) => reference.kind === "image" && reference.role === "character").length,
 });
 
-const countsFromSummary = (summary: ReferenceSummary): ReferenceCounts => ({
-  first_frame: summary.first,
-  last_frame: summary.last,
-  image_ref: summary.images,
-  video_ref: summary.videos,
-  audio_ref: summary.audios,
-});
-
-const referenceKindOrder = ["first_frame", "last_frame", "image_ref", "video_ref", "audio_ref"] as const;
-
-const modeFitsReferenceUpperBounds = (mode: ArchetypeMode, summary: ReferenceSummary, counts: ReferenceCounts): boolean => {
-  if (!summary.hasAny) return mode.intent === "text";
-  if (mode.intent === "text") return false;
-  if (summary.first > 0 && summary.last > 0 && mode.intent !== "firstlast") return false;
-  for (const kind of referenceKindOrder) {
-    const count = counts[kind] ?? 0;
-    if (count === 0) continue;
-    const slot = slotForKind(mode, kind);
-    if (!slot) return false;
-    if (slot.max !== undefined && count > slot.max) return false;
-  }
-  return true;
-};
+// 推荐保留明确的首尾帧和角色用途，不把普通视频截成首帧。只有模型没有普通图槽时，
+// 单张未指定用途的图片才交给首帧槽。每个方式实际能接几件由 modeForInputs 分配。
+function recommendationInputs(references: readonly VideoReferenceInput[], modes: readonly ArchetypeMode[]): ModeInput[] {
+  const singleFrame = references.length === 1 && !modes.some((mode) => slotForKind(mode, "image_ref"));
+  return references.map(({ kind, role }): ModeInput => {
+    if (role === "first_frame" || role === "last_frame") return { asset: kind, slots: kind === "image" ? [role] : [] };
+    if (kind === "video") return { asset: kind, slots: ["video_ref", "source_video"] };
+    if (kind === "audio") return { asset: kind, slots: ["audio_ref"] };
+    const plain = role === undefined || role === "reference";
+    return { asset: kind, slots: plain && singleFrame ? ["first_frame"] : ["image_ref"] };
+  });
+}
 
 /**
  * 这个档案声明过的全部变体 id（含别名指向的 id，去重、保声明序）。
@@ -192,7 +182,7 @@ const scoreMode = (
   if (summary.first > 0 && summary.last > 0) score += mode.intent === "firstlast" ? 140 : 0;
   else if (summary.first > 0) score += mode.intent === "single" ? 105 : mode.intent === "firstlast" ? 80 : 0;
   if (summary.characterImages > 0) score += mode.intent === "character" ? 130 : mode.intent === "single" ? 90 : 0;
-  if (summary.videos > 0) score += mode.slots.some((slot) => slot.kind === "video_ref") ? 110 : 0;
+  if (summary.videos > 0) score += 110;
   if (summary.audios > 0) score += mode.slots.some((slot) => slot.kind === "audio_ref") ? 90 : 0;
   if (input.goals?.preserveTransition && mode.intent === "firstlast") score += 35;
   if (input.goals?.preserveCharacter && mode.intent === "character") score += 30;
@@ -269,12 +259,16 @@ const hasDependentAudioMode = (candidates: readonly VideoModelCandidate[]): bool
 const modeLabel = (mode: ArchetypeMode): string => mode.vendorTerm || mode.id;
 
 export function recommendVideoGeneration(input: VideoGenerationRecommendationInput, candidates: readonly VideoModelCandidate[]): VideoGenerationRecommendationResult {
-  const summary = summarizeReferences(input.references ?? []);
-  const counts = countsFromSummary(summary);
+  const references = input.references ?? [];
+  const summary = summarizeReferences(references);
   const recommendations = candidates.flatMap((candidate) => {
     const modes = effectiveVideoModes(candidate);
+    const demands = recommendationInputs(references, modes);
     return modes.flatMap((mode) => {
-      if (!modeFitsReferenceUpperBounds(mode, summary, counts)) return [];
+      if (summary.hasAny ? mode.intent === "text" : mode.intent !== "text") return [];
+      if (summary.first > 0 && summary.last > 0 && mode.intent !== "firstlast") return [];
+      if (!modeTakesAllInputs(mode, demands)) return [];
+      const counts = slotCountsForMode(mode, demands);
       const built = buildParams(mode, input, counts);
       if (validateModeConstraints(mode, built.params, counts) !== null) return [];
       const familyBonus = input.preferredFamily && candidate.archetype.family === input.preferredFamily ? 25 : 0;

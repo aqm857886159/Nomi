@@ -26,7 +26,14 @@ export function CanvasAddStage({
   const ref = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     if (!openMore) return
-    ref.current?.querySelector<HTMLButtonElement>('[data-canvas-add-more="true"]')?.click()
+    const button = ref.current?.querySelector<HTMLButtonElement>(
+      '[data-canvas-add-more="true"]',
+    )
+    if (button?.getAttribute('aria-expanded') === 'false') {
+      button.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+      )
+    }
   }, [openMore])
   return (
     <div

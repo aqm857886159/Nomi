@@ -1,8 +1,8 @@
 // 设计系统「预览宿主」——给**不带 App 外壳**的渲染环境用的最小 provider。
 //
-// 为什么需要它：src/design 里有 5 个组件（NomiWordmark / NomiBrand / NomiLoadingMark /
-// NomiAILabel / NomiStepper / NomiSkeleton / NomiImage / NomiSelect / ConfirmDialogHost）
-// 直接 useTranslation()，另有一半组件是 Mantine 封装、要 MantineProvider 才拿得到主题。
+// 为什么需要它：NomiWordmark、NomiBrand、NomiLoadingMark、NomiStepper、
+// NomiSkeleton、NomiImage、NomiSelect 和 ConfirmDialogHost 等组件直接
+// useTranslation()，另有一半组件是 Mantine 封装、要 MantineProvider 才拿得到主题。
 // 真 App 由 src/NomiAppProviders.tsx 提供这两层，但那个文件 import 了 src/i18n（→ Electron
 // desktop bridge）和 ModalsProvider/Notifications，在浏览器沙箱/组件库预览里跑不起来。
 //

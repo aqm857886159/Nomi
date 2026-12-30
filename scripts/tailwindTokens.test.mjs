@@ -18,7 +18,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const tailwindConfig = loadConfig(path.join(ROOT, 'tailwind.config.ts'))
 const SHADOWS = [
   ['timeline/TimelineTransitionPicker.tsx', 'shadow-nomi-lg', '--nomi-shadow-lg'],
-  ['generationCanvas/components/CanvasToolbar.tsx', 'shadow-workbench-pop', '--workbench-shadow-pop'],
+  ['../design/menu.tsx', 'shadow-workbench-pop', '--workbench-shadow-pop'],
   ['generationCanvas/components/CanvasToolbar.tsx', 'shadow-workbench-md', '--workbench-shadow-md'],
 ]
 const TEXT_ACTIONS = [
