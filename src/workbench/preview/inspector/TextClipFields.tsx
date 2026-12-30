@@ -67,6 +67,12 @@ export function TextClipFields({ clip, was, portrait, children }: { clip: Timeli
   const size = t('timelinePreview.textStyle.size')
   const all = t('timelinePreview.textStyle.all')
   const sample = t('timelinePreview.textStyle.sample')
+  const colorLabel = t('timelinePreview.textStyle.color')
+  // 标题和字幕同一行控件；标题只改自己（「所有字幕」的开关状态不带过来）。
+  const colorRow = <InspectorRow label={colorLabel} end>
+    <input type="color" aria-label={colorLabel} className="h-6 w-12 cursor-pointer appearance-none border-0 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-nomi-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-nomi-ink-20" value={clip.look?.color ?? preset.color}
+      onChange={(event) => updateCaptions(clip.id, caption && applyToAll, { color: event.currentTarget.value })} />
+  </InspectorRow>
   return <>
     <Words clip={clip} was={was && was.text !== clip.text ? was.text : undefined} />
     <div className="grid grid-cols-5 gap-1.5 px-4 pb-2" role="group" aria-label={t('timelinePreview.textStyle.font')}>
@@ -87,7 +93,7 @@ export function TextClipFields({ clip, was, portrait, children }: { clip: Timeli
     </InspectorRow>
     {caption ? <InspectorRow label={all} end>
       <DesignSwitch color="gray" size="xs" aria-label={all} checked={applyToAll} onChange={(event) => setAll(event.currentTarget.checked)} />
-    </InspectorRow> : null}
+    </InspectorRow> : colorRow}
     {children}
     {caption ? <InspectorGroup title={t('timelinePreview.textStyle.look')}>
       <div className="grid grid-cols-5 gap-1.5 px-4 py-1.5">
@@ -107,10 +113,7 @@ export function TextClipFields({ clip, was, portrait, children }: { clip: Timeli
           </WorkbenchButton>
         ))}
       </div>
-      <InspectorRow label={t('timelinePreview.textStyle.color')} end>
-        <input type="color" aria-label={t('timelinePreview.textStyle.color')} className="h-6 w-12 cursor-pointer appearance-none border-0 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-nomi-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-nomi-ink-20" value={clip.look?.color ?? preset.color}
-          onChange={(event) => updateCaptions(clip.id, applyToAll, { color: event.currentTarget.value })} />
-      </InspectorRow>
+      {colorRow}
       <InspectorRow label={t('timelinePreview.textStyle.position')} end>
         <DesignPercentInput aria-label={t('timelinePreview.textStyle.position')} value={Math.round(position.y * 100)} was={before && Math.round(before.position.y * 100)} onCommit={(percent) => updateCaptions(clip.id, applyToAll, { y: Math.min(1, percent / 100) })} />
       </InspectorRow>

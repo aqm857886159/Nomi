@@ -6,7 +6,7 @@
 
 ## 本轮方向
 
-2026-10-04 第三轮采用 **Quaternius Universal Animation Library Standard 自带 CC0 人偶**作为 3D-BOX 默认角色，45 个动作保留原生 UAL 骨架和动作，不再给 X Bot 做重定向。上一轮新增的 10 个重定向动作、恢复的 Mixamo 4 个动作和重定向工具已从本 PR 删除。2026-10-07 导演台整体换成 UAL 人偶（施工计划 `docs/plan/2026-10-07-director-ual-mannequin.md`），旧的 `x-bot.glb` 与 9 个 Mixamo FBX 已删除并移出登记。
+2026-10-04 第三轮采用 **Quaternius Universal Animation Library Standard 自带 CC0 人偶**作为 3D-BOX 默认角色，45 个动作保留原生 UAL 骨架和动作，不再给 X Bot 做重定向。上一轮新增的 10 个重定向动作、恢复的 Mixamo 4 个动作和重定向工具已从本 PR 删除。2026-10-07 导演台整体换成 UAL 人偶，旧的 `x-bot.glb` 与 9 个 Mixamo FBX 已删除并移出登记。
 
 入库文件为 `src/assets/director/ual/ual-mannequin.glb`：
 

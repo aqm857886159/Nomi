@@ -8,7 +8,7 @@
 // 对齐 docs/plan/2026-09-03-mcp-integration-q8-seams.md 的「确定性归我们、情境性归模型」：
 // 我们交出去的是**确定性的东西**——目标 schema、身份锁定的模型清单、撰写规则；
 // 收回来的东西一律过 validateProviderAdapterDraft，再走同一条真实认证。不放宽任何一格。
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { z } from "zod";
 import { PROVIDER_ADAPTER_SYSTEM_PROMPT } from "./compiler";
 import { adapterSuppliedContractSchema, assertDeclaresAssetIngestion, validateProviderAdapterDraft, type AdapterSuppliedContract } from "./validator";
 import type { ProviderAdapterDraft } from "./types";
@@ -19,17 +19,13 @@ export const ADAPTER_CONTRACT_INSTRUCTIONS = PROVIDER_ADAPTER_SYSTEM_PROMPT;
 let cachedSchema: Record<string, unknown> | undefined;
 
 /**
- * 交给驱动 Agent 的目标 schema。懒算 + 缓存：它是纯函数结果，但 zodToJsonSchema 走一遍
+ * 交给驱动 Agent 的目标 schema。懒算 + 缓存：它是纯函数结果，但 z.toJSONSchema 走一遍
  * 整棵 mode 树，不该记在主进程启动时间上。
  */
 export function adapterContractJsonSchema(): Record<string, unknown> {
-  // 与 mcpTransportSchemaFromZod 同一处理：zod-to-json-schema 的公开签名在这种深度的
-  // schema 上会把 tsc 推到 TS2589，转换本身是运行时正确的。
-  const convert = zodToJsonSchema as unknown as (schema: unknown, options: Record<string, unknown>) => Record<string, unknown>;
-  cachedSchema ||= convert(adapterSuppliedContractSchema, {
-    name: "NomiProviderAdapterContract",
-    $refStrategy: "none",
-    target: "jsonSchema7",
+  cachedSchema ||= z.toJSONSchema(adapterSuppliedContractSchema.meta({ id: "NomiProviderAdapterContract" }), {
+    io: "input",
+    target: "draft-07",
   });
   return cachedSchema;
 }

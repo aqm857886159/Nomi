@@ -1,0 +1,5 @@
+# agent-panel-v4/v4-process-folded
+图标：file-text
+字：尝试了 6 次
+图标：chevron-right
+字：我看到参数需要是数组而不是字符串，让我修正。 我把 JSON 字符串化两次了，这次直接传数组。

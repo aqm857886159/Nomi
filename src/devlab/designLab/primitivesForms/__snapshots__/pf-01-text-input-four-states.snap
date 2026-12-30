@@ -1,0 +1,18 @@
+# primitives-forms/pf-01-text-input-four-states
+字：① 受控 + 外挂标题/说明（Field 壳 · 20/20 真实调用点的形状）
+字：代理地址
+输入框 占位：http://127.0.0.1:7890 值：https://proxy.local:7890
+字：留空则直连供应商
+字：② error=字符串（Mantine 自己出红字 · 少数派 2 处）
+字：代理地址
+输入框 值：not-a-url
+字：这不是一个合法的地址
+字：③ error=boolean（只出红边，文案走兄弟 ErrorText · 多数派 14 处）
+字：能力名称
+输入框
+字：不能为空
+字：④ 等宽 classNames / maxLength / type=password（真实调用点常带）
+字：模型 ID
+输入框 值：sk-a1b2c3d4e5f6
+字：API Key
+输入框 值：sk-a1b2c3d4e5f6

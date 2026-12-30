@@ -1,0 +1,8 @@
+# agent-panel-v4/v4-errorbar-conversation-too-long
+图标：alert-triangle
+字：这段对话太长，模型一次装不下了。先开一段新对话接着聊，这段还在；也可以换一个上下文更大的模型。
+按钮 「新对话」
+按钮 「换个模型」
+按钮 「复制详情」
+按钮 「反馈问题」
+按钮 「技术详情」 图标：chevron-right

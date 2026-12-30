@@ -230,7 +230,7 @@ export const DIALOG_STATES: readonly LabState[] = [
     id: 'ps-24-shortcuts-dialog',
     name: 'shortcuts · 最小窗口',
     source: 'docs/plan/2026-11-09-min-window-dialog-clip.md · 协调续派',
-    mirrors: ['src/workbench/timeline/TimelineShortcutsDialog.tsx:33'], coverage: 'shell', capture: 'viewport',
+    mirrors: ['src/workbench/timeline/TimelineShortcutsDialog.tsx:6'], coverage: 'shell', capture: 'viewport',
     render: () => <LocalizedDialog kind="shortcuts" />,
   },
   {
@@ -293,7 +293,7 @@ export const DIALOG_STATES: readonly LabState[] = [
     id: 'ps-34-help-dialog',
     name: 'help · 最小窗口普查',
     source: 'docs/plan/2026-11-09-min-window-dialog-clip.md · 协调续派',
-    mirrors: ['src/workbench/generationCanvas/nodes/director/panels/dialogs/HelpDialog.tsx:98'], coverage: 'shell', capture: 'viewport',
+    mirrors: ['src/workbench/generationCanvas/nodes/director/panels/dialogs/HelpDialog.tsx:10'], coverage: 'shell', capture: 'viewport',
     render: () => <LocalizedDialog kind="help" />,
   },
   {

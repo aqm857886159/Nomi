@@ -198,7 +198,7 @@ i18n `parameters.workflowParams`）**在 04:30 的纠正里全部恢复**——�
 
 读过的现役实现（全文，不是片段）：
 `NodeGenerationComposer.tsx`·`NodeParameterControls.tsx`·`InlineParameterBar.tsx`·
-`NodeCameraMoveControl.tsx`·`NodePromptOptimizer.tsx`·`NodeFloatingToolbar.tsx`·`NodeEffectChips.tsx`。
+`NodePromptOptimizer.tsx`·`NodeFloatingToolbar.tsx`·`NodeEffectChips.tsx`。
 
 ---
 
@@ -380,7 +380,7 @@ tests/ux/shots/node-composer-placement/06-video-param-panel.png  ← 点摘要 p
 | 底栏一行三段 | `NodeGenerationComposer` 底栏：`data-bar-segment` 四段 + 两根现役 `ToolbarDivider`；一件工具都没有（锁住的节点）时整段连分隔线一起不渲染 | — |
 
 还没做的一件：**录基线**。等用户看过真机截图点头，再删 `calibration.json` 里
-`node-composer-bar` 的待拍板登记并跑 `pnpm run design-lab:update -- --screen node-composer-bar`。
+`node-composer-bar` 的待拍板登记。
 
 ---
 

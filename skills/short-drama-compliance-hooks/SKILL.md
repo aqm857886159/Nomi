@@ -15,14 +15,14 @@ metadata:
       kind: skill
       indexTier: search-only
       title:
-        zh-CN: "短剧合规、题材与钩子"
-        en: "Short-Drama Compliance & Hooks"
+        zh-CN: "短剧开头"
+        en: "Short drama hooks"
       summary:
         zh-CN: "纯 Markdown 微短剧编剧指南：13 种题材（含出海）、5 秒开篇钩子、付费卡点、爽点矩阵、4 层反派与合规审核清单。"
         en: "Pure Markdown micro-drama writing guide: 13 genres (with overseas localization), 5s opening hooks, paywalls, villains & compliance checklist."
       creatorSummary:
-        zh-CN: "微短剧编剧实战指南：13 种热门题材、5 秒开篇钩子、卡点节奏与合规自查清单。"
-        en: "Micro-drama writing guide covering 13 genres, 5-second hooks, pacing beats, and compliance checks."
+        zh-CN: "帮你写 5 秒抓住人的短剧开头、卡点节奏与热门题材桥段，并附合规自查清单。"
+        en: "Write 5-second short-drama hooks, pacing beats, and genre setups with compliance checks."
       appliesTo:
         - text
       group:

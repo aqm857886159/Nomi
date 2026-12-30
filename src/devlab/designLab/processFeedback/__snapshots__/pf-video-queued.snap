@@ -1,0 +1,17 @@
+# process-feedback/pf-video-queued
+字：镜 1
+字：排队中
+图标：video
+进度 「排队中」
+图标：clock
+字：镜 1
+字：排队中 · 试了 2 次 fixture-model
+图标：lock
+字：此任务暂不支持中止
+按钮 「展开或收起重试记录」 图标：chevron-down
+分组「镜 1」
+  图标：nomi-logo
+  字：排队中
+  字：镜 1 0:05.00
+  按钮 「调整片段起点」
+  按钮 「调整片段终点」

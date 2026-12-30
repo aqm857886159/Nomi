@@ -33,7 +33,7 @@ const guide = {
   nudge: timelineEdit, rowUp: timelineEdit, rowDown: timelineEdit, snap: timelineEdit, zoom: timelineEdit, fit: timelineEdit,
   undo: manage, redo: manage, versions: manage, regenerate: manage, 'clip-takes': manage,
   assistant: { omit: '右侧助手随时开合，不占用空页功能卡' },
-  help: { omit: '快捷键入口固定在工具条更多与顶栏帮助中' },
+  help: { omit: '快捷键入口固定在顶栏右上问号菜单与键盘 ? 中' },
   // 字幕与文字
   'add-caption': 'captions', 'add-title': 'captions', 'auto-captions': 'captions',
   'caption-words': 'captions', 'caption-font': 'captions', 'caption-size': 'captions',

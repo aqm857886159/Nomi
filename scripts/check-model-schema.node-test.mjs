@@ -227,16 +227,16 @@ test('运输分支（T1 的 JSON 文本那一支）不进模型可见 schema', a
   const { jsonTolerantArray } = await import(
     pathToFileURL(path.join(repoRoot, 'electron/shared/agentCapabilities/jsonArgTolerance.ts')).href
   )
-  const schema = z.object({ nodes: jsonTolerantArray(z.array(z.object({ id: z.string() }).strict())) }).strict()
+  const schema = z.strictObject({ nodes: jsonTolerantArray(z.array(z.strictObject({ id: z.string() }))) })
   const published = rules.toPublishedJsonSchema(schema)
   const nodes = published.properties.nodes
   assert.equal(nodes.anyOf, undefined, '字段级 anyOf 在 Google legacy 路径上同样不被支持')
   assert.equal(nodes.type, 'array', '留下的必须是结构化那一支，不是一元 anyOf 壳')
   // 阳性对照：不带运输分支的普通 union 不该被这条规则动。
-  // （用两个 object 分支，不用 `string | number`——后者会被 zod-to-json-schema 优化成
+  // （用两个 object 分支，不用 `string | number`——后者会被 Zod 优化成
   //  `{"type":["string","number"]}`，根本不产生 anyOf，那样这条对照就什么也没验到。）
   const plain = rules.toPublishedJsonSchema(
-    z.object({ v: z.union([z.object({ a: z.string() }).strict(), z.object({ b: z.string() }).strict()]) }).strict(),
+    z.strictObject({ v: z.union([z.strictObject({ a: z.string() }), z.strictObject({ b: z.string() })]) }),
   )
   assert.equal(plain.properties.v.anyOf.length, 2, '只摘运输分支，不是见 anyOf 就拆')
 })
@@ -336,9 +336,10 @@ test('the official recursive person example keeps its local reference and reject
   // Source: https://json-schema.org/understanding-json-schema/structuring#recursion
   const { z } = await import('zod')
   let person
-  person = z.object({ name: z.string().optional(), children: z.array(z.lazy(() => person)).optional() }).passthrough()
+  person = z.looseObject({ name: z.string().optional(), children: z.array(z.lazy(() => person)).optional() })
   const published = rules.toPublishedJsonSchema(person)
   assert.equal(published.properties.children.items.$ref, '#')
+  assert.equal(published.additionalProperties, true)
   assert.deepEqual(structural(published), [])
   assert.equal(structural({ ...published, properties: { ...published.properties, children: { type: 'array', items: {} } } }).length, 1)
   assert.equal(person.safeParse({ name: 'Parent', children: [{ name: 'Child', children: [{ name: 'Leaf' }] }] }).success, true)

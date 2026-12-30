@@ -1,5 +1,5 @@
 {
- "recordedFrom": "ead7460607208038494bf4e8076e878b2242a88a",
+ "recordedFrom": "c3b6282508d8261c7851a38b3cc8339331f9d3fb",
  "excludedHeaders": {
   "host": "本机假上游的随机端口",
   "x-stainless-os": "SDK 报的操作系统（Mac / Linux CI 不同）",
@@ -1317,15 +1317,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "1508",
-     "body": "4c41bcd971b6"
+     "contentLength": "1332",
+     "body": "c0abf827ffcf"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "1747",
-     "body": "6ba6ecbc33ec"
+     "contentLength": "1571",
+     "body": "3b99eba8dd2e"
     }
    ],
    "one-shot": [

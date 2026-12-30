@@ -1,0 +1,13 @@
+# primitives-forms/pf-02-textarea-number
+字：Textarea · autosize 关 + rows 固定 + 可竖向拖高（现存两个真实调用点都是这形状）
+输入框 「一句话说清楚」 占位：发生了什么 值：黄昏的海边，少年逆光走向镜头。 手持轻微晃动，暖色调。
+字：Textarea · autosize={false} + rows=3 + resize（2/4 真实调用点显式关掉）
+字：能力说明
+输入框
+字：不能为空
+字：NumberInput · hideControls + withKeyboardEvents=false + 字符串值（5/5）
+字：最小值
+输入框 值：1
+字：最大值
+输入框
+字：不能为空

@@ -8,7 +8,7 @@ import { keepOriginalProjectFile, stageWorkspaceWrite, type RenameTicket, type W
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { availableProjectName } from "../shared/projectNaming";
 import {
-  openedInDirectory, openedRecord, readManifestOrMigrateLegacyAsync, readWorkspaceProjectAsync, readWorkspaceProjectSummary,
+  openedInDirectory, openedRecord, readWorkspaceProjectAsync, readWorkspaceProjectSummary,
   type WorkspaceProjectSummary, type WorkspaceReadRecord,
 } from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
@@ -18,7 +18,7 @@ import path from "node:path";
 import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
-import { legacyProjectFile, migrateLegacyProjectFolder } from "./legacyProjectMigration";
+import { migrateLegacyProjectFolder } from "./legacyProjectMigration";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
@@ -57,26 +57,11 @@ import {
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { nativeTrashReceipt } from "./workspaceTrashReceipt";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
+import type { WorkspaceProjectDiagnostic } from "../shared/contracts/projectDiagnostic";
 
 export type WorkspaceRepositoryDeps = {
   settingsRoot: string;
   defaultProjectsRoot: string;
-};
-
-type WorkspaceProjectDiagnosticStatus =
-  | "ok"
-  | "not-registered"
-  | "missing-folder"
-  | "missing-manifest"
-  | "corrupt-manifest"
-  | "id-mismatch";
-
-export type WorkspaceProjectDiagnostic = {
-  projectId: string;
-  rootPath?: string;
-  status: WorkspaceProjectDiagnosticStatus;
-  recoverable: boolean;
-  backupAvailable: boolean;
 };
 
 function readValidProjectRecord(filePath: string, projectId: string): WorkspaceProjectRecordV2 | null {
@@ -99,22 +84,23 @@ export function diagnoseWorkspaceProject(projectId: string, deps: WorkspaceRepos
     return { projectId: id, rootPath, status: "missing-folder", recoverable: false, backupAvailable: false };
   }
   const backupAvailable = Boolean(readValidProjectRecord(workspaceProjectBackupFile(rootPath), id));
-  const manifestPath = workspaceProjectFile(rootPath);
-  if (!fs.existsSync(manifestPath)) {
-    return { projectId: id, rootPath, status: "missing-manifest", recoverable: backupAvailable, backupAvailable };
-  }
+  let raw: unknown;
   try {
-    const raw = readJsonFile(manifestPath);
-    if (recoveryProjectIdDiffers(raw, id)) {
-      return { projectId: id, rootPath, status: "id-mismatch", recoverable: false, backupAvailable };
-    }
-    if (!workspaceProjectRecordSchema.safeParse(raw).success) {
-      return { projectId: id, rootPath, status: "corrupt-manifest", recoverable: backupAvailable, backupAvailable };
-    }
-    return { projectId: id, rootPath, status: "ok", recoverable: false, backupAvailable };
-  } catch {
+    raw = readJsonFile(workspaceProjectFile(rootPath));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "";
+    // 没有权限不等于坏了：正本可能好好的，恢复会拿旧的备份换掉它，所以不给恢复。
+    if (code === "EACCES" || code === "EPERM") return { projectId: id, rootPath, status: "no-permission", recoverable: false, backupAvailable };
+    const status = code === "ENOENT" || code === "ENOTDIR" ? "missing-manifest" : "corrupt-manifest";
+    return { projectId: id, rootPath, status, recoverable: backupAvailable, backupAvailable };
+  }
+  if (recoveryProjectIdDiffers(raw, id)) {
+    return { projectId: id, rootPath, status: "id-mismatch", recoverable: false, backupAvailable };
+  }
+  if (!workspaceProjectRecordSchema.safeParse(raw).success) {
     return { projectId: id, rootPath, status: "corrupt-manifest", recoverable: backupAvailable, backupAvailable };
   }
+  return { projectId: id, rootPath, status: "ok", recoverable: false, backupAvailable };
 }
 
 export function recoverWorkspaceProject(projectId: string, deps: WorkspaceRepositoryDeps): WorkspaceProjectRecordV2 {
@@ -129,15 +115,6 @@ export function recoverWorkspaceProject(projectId: string, deps: WorkspaceReposi
 
 export { readWorkspaceProjectAsync, type WorkspaceProjectSummary };
 
-function hasLegacyProjectFile(rootPath: string): boolean {
-  try {
-    const filePath = legacyProjectFile(rootPath);
-    return fs.existsSync(filePath) && fs.statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
-}
-
 function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
   // 先按 id 找，再只探测目标目录。单项目读写不应同步等待库里其他盘，仍要求原 id 严格相等。
   const entry = findWorkspaceForEdit(deps.settingsRoot, projectId)?.entry;
@@ -146,10 +123,9 @@ function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
 
 function readManifestOrMigrateLegacy(rootPath: string): WorkspaceProjectRecordV2 | null {
   // 同步查询没有发布授权。已有清单的媒体迁移只走异步打开的登记核验与提交。
-  const manifest = readWorkspaceManifestSnapshot(rootPath) ?? readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false });
-  if (manifest) return manifest;
-  if (!hasLegacyProjectFile(rootPath)) return null;
-  return migrateLegacyProjectFolder(rootPath);
+  return readWorkspaceManifestSnapshot(rootPath)
+    ?? readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false })
+    ?? migrateLegacyProjectFolder(rootPath);
 }
 
 function resolveFallbackOrigin(rootPath: string, defaultProjectsRoot: string): WorkspaceOrigin {
@@ -423,15 +399,8 @@ function writeWorkspaceProject(
     if (opened && await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId, opened) !== rootPath) {
       throw new Error("project_binding_stale");
     }
-    // 改名不是打开，不能借它把根目录旧稿迁移成新版。
-    if (!hasWorkspaceManifest(rootPath)) {
-      if (kind === "rename") throw new Error("project_binding_stale");
-      // 迁移本身会建目录、写清单。排队时看见的原件必须在迁移前就核对，不能等到正文提交。
-      if (!opened && await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId, instance) !== rootPath) {
-        throw new Error("project_binding_stale");
-      }
-      await readManifestOrMigrateLegacyAsync(rootPath, { settingsRoot: deps.settingsRoot, projectId, instance });
-    }
+    // 写不是打开：清单不在就停，不迁移、不取锁、不往里建东西。要从旧稿升级或从备份恢复，都由打开那一步来。
+    if (!hasWorkspaceManifest(rootPath)) throw new Error("project_binding_stale");
     let registrationPending = false;
     let publishedStamp: string | null = null;
     const outcome = await withWorkspaceManifestStagedMutation<WorkspaceWriteResult | null>(
@@ -460,7 +429,7 @@ function writeWorkspaceProject(
         },
       },
     );
-    if (!outcome) return null;
+    if (!outcome) throw new Error("project_binding_stale");
     if (!outcome.written) {
       return { record: normalizeWorkspaceProjectRecord({ ...outcome.existing, lastKnownRootPath: rootPath }) };
     }

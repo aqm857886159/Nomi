@@ -13,31 +13,17 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import * as prettier from 'prettier'
 
+import { isScannedSourceFile, SCAN_DIRS } from './lib/fileSizeInputs.mjs'
 import { gitNameStatus, gitPaths } from './lib/gitPaths.mjs'
+
+export { isScannedSourceFile, SCAN_DIRS }
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const MAX_LINES = 800
 export const WARNING_LINES = 650
-/** 受检目录的唯一真源：保留 src / electron / scripts，只扩不缩。 */
-export const SCAN_DIRS = Object.freeze(['src', 'electron', 'scripts'])
 
-const SOURCE_RE = /\.(?:[jt]sx?|[mc][jt]s)$/
-const TEST_RE = /\.(?:test|node-test)\.(?:[jt]sx?|[mc][jt]s)$/
 const JSX_RE = /\.[jt]sx$/
 const JS_RE = /\.(?:jsx?|[mc]js)$/
-
-const inDirs = (file, dirs) => dirs.some((dir) => file === dir || file.startsWith(`${dir}/`))
-
-export function isScannedSourceFile(file) {
-  return (
-    inDirs(file, SCAN_DIRS) &&
-    SOURCE_RE.test(file) &&
-    !TEST_RE.test(file) &&
-    !/\.d\.(?:ts|[mc]ts)$/.test(file) &&
-    !/\.generated\.[^/]+$/.test(file) &&
-    !/^src\/i18n\/(locales\/.*|resources)\.ts$/.test(file)
-  )
-}
 
 function requestedPaths(env = process.env) {
   const raw = env.NOMI_FILESIZE_PATHS

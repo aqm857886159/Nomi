@@ -1,5 +1,5 @@
 {
-  "debtCap": 30,
+  "debtCap": 28,
   "converged": [
     {
       "reason": "阶段 4 前置 ③：observeStream.mts 搬成 electron/agentLane/laneStreamObserver.mts 时，把两处手抄的 [first-response | idle] 改成 NonNullable<RuntimeErrorFacts['timeoutPhase']> 派生——正是这两条 debt 自己写的收敛办法。canonical owner 同批从 harness/runtime/runtimePort.ts 搬到 electron/shared/agentCapabilities/transportContracts.ts（它的消费者全都活过阶段 4 的切换），所以 survivingOwner 记的是新住址。",
@@ -1072,6 +1072,19 @@
       ],
       "reason": "D2 交接落定的四种结局（交到了 / 结果未知 / 确定没发出去 / 被收回）的唯一 owner：画布那一侧写回、主进程落定时的校验集合、落定记录的类型都从这一个 as const 来；它回答的是「交给画布的这一镜钱有没有在花」，和制作作业状态、画布节点状态是不同的事，没有现成词表可复用。",
       "site": "electron/shared/contracts/productionRunTypes.ts::variable:GENERATION_HAND_OVER_OUTCOMES/as-const"
+    },
+    {
+      "members": [
+        "corrupt-manifest",
+        "id-mismatch",
+        "missing-folder",
+        "missing-manifest",
+        "no-permission",
+        "not-registered",
+        "ok"
+      ],
+      "reason": "项目打不开时的诊断结论，中立 owner。主进程 diagnoseWorkspaceProject 判定，渲染层按它决定说什么、给不给恢复。原来主进程 workspaceRepository 与渲染层 bridge 各抄一份（两笔 debt），2026-12-31 加 no-permission 时收进这里，两边只 import 类型。no-permission 单列：没有权限读清单不等于清单坏了，正本可能好好的，不能给「恢复上次备份」。",
+      "site": "electron/shared/contracts/projectDiagnostic.ts::type:WorkspaceProjectDiagnostic/property:status/type-union"
     },
     {
       "members": [
@@ -2602,36 +2615,12 @@
     },
     {
       "members": [
-        "corrupt-manifest",
-        "id-mismatch",
-        "missing-folder",
-        "missing-manifest",
-        "not-registered",
-        "ok"
-      ],
-      "reason": "WorkspaceProjectDiagnosticStatus 项目诊断合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 WORKSPACE_PROJECT_DIAGNOSTIC_STATUSES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
-      "site": "electron/workspace/workspaceRepository.ts::type:WorkspaceProjectDiagnosticStatus/type-union"
-    },
-    {
-      "members": [
         "error",
         "pending",
         "success"
       ],
       "reason": "Dreamina 设备码登录轮询合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 DREAMINA_LOGIN_POLL_STATUSES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
       "site": "src/desktop/bridge.ts::type:DesktopBridge/property:dreamina/property:loginPoll/property:status/type-union"
-    },
-    {
-      "members": [
-        "corrupt-manifest",
-        "id-mismatch",
-        "missing-folder",
-        "missing-manifest",
-        "not-registered",
-        "ok"
-      ],
-      "reason": "WorkspaceProjectDiagnosticStatus 项目诊断合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 WORKSPACE_PROJECT_DIAGNOSTIC_STATUSES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
-      "site": "src/desktop/bridge.ts::type:DesktopBridge/property:projects/property:diagnose/property:status/type-union"
     },
     {
       "members": [

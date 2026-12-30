@@ -35,7 +35,13 @@ export const NANO_BANANA_ARCHETYPE: ModelArchetype = {
   // `nano-banana-pro` **不在这里**：它是 Gemini 3 Pro Image 的别名（APIMart 文档把它写作
   // gemini-3-pro-image-preview-official 的别名），归 gemini-image-3-pro 档案；放在这里会让
   // 自建渠道叫这个名字的模型拿到第一代 Nano Banana 的参数面（2026-09-28 挪走）。
-  identifierPatterns: ["nano-banana", "google/nano-banana", "google/nano-banana-edit", "gemini-2.5-flash-image-preview", "gemini_2.5_flash"],
+  identifierPatterns: ["nano-banana", "nano-banana-ext", "google/nano-banana", "google/nano-banana-edit", "gemini-2.5-flash-image-preview", "gemini_2.5_flash"],
+  sources: [{
+    url: "https://docs.apimart.ai/en/api-reference/images/gemini-2.5-flash-image-preview/generation.md",
+    checkedAt: "2026-12-30",
+    vendorKey: "apimart",
+    covers: "POST /v1/images/generations, model gemini-2.5-flash-image-preview (alias nano-banana-ext); image_urls up to 14 reference images.",
+  }],
   // Runway 的这一行原挂平台档案 runway-image（已删）；存量节点靠 legacyIds + 模型身份匹配迁到这里。
   legacyIds: ["runway-image"],
   modes: [
@@ -55,11 +61,11 @@ export const NANO_BANANA_ARCHETYPE: ModelArchetype = {
       id: "edit",
       intent: "edit",
       vendorTerm: "改图",
-      hint: "给图（最多 10 张）+ 提示词改图",
+      hint: "给图 + 提示词改图",
       promptRequired: true,
       modelEnum: "google/nano-banana-edit",
       transportTaskKind: "image_edit",
-      slots: [{ kind: "image_ref", label: "输入图", min: 1, max: 10, inputKey: "image_urls" }],
+      slots: [{ kind: "image_ref", label: "输入图", min: 1, max: 10, vendorMax: { apimart: 14 }, inputKey: "image_urls" }],
       params: NB_PARAMS,
       vendorParams: { apimart: APIMART_PARAMS, runway: RUNWAY_PARAMS },
     },

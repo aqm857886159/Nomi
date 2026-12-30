@@ -17,9 +17,21 @@ export function changedBoardFiles(cwd, baseRef) {
   ])
 }
 
-export function checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, boardNames }) {
+export function addedBoardFiles(cwd, baseRef) {
+  const pattern = 'docs/design/boards/*.board.json'
+  return new Set([
+    ...gitPaths(['diff', '--name-only', '--no-renames', '--diff-filter=A', '--merge-base', baseRef, '--', pattern], { cwd }),
+    ...gitPaths(['ls-files', '--others', '--exclude-standard', '--', pattern], { cwd }),
+  ])
+}
+
+export function checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, boardNames, addedFiles }) {
   const changed = changedBoardFiles(repoRoot, baseRef)
+  const added = addedFiles ?? addedBoardFiles(repoRoot, baseRef)
   const errors = []
+  for (const file of added) {
+    errors.push(`[${file}] 手填清单（board.json）已停掉，不许新增（旧日期目录也不许补新文件）：新界面直接写成组件放进 design-lab.html，批过的格就是清单`)
+  }
   for (const board of boardNames) {
     if (!records.some(row => row.dir === dir && row.board === board)) errors.push(`[${board}] 缺清单 ${board}.board.json`)
   }

@@ -555,6 +555,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           readMappings={readMappings}
           footer={{
             className: 'mt-auto pt-1',
+            singleLine: true,
             kindMismatch: modelAttempt === 'kind-mismatch',
             onAdvancedHeightChange: setAdvancedHeight,
             toolsLabel: t('generationCommon.composerBarV1.promptTools'),
@@ -585,7 +586,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               busy: isGenerating,
               ariaLabel: hasResult ? t('generationCommon.composer.regenerate') : t('generationCommon.composer.generateAsset'),
               cost: sendCost.description ? {
-                credits: sendCost.credits,
+                credits: sendCost.hudEstimate ?? sendCost.credits,
                 description: sendCost.description,
                 unit: sendCost.unit,
                 unitOptions: sendCost.unitOptions,

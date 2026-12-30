@@ -1,0 +1,7 @@
+# primitives-surfaces/ps-27-confirm-dialog
+弹窗「删除」
+  字：删除
+  按钮 图标：svg(0 0 15 15)
+  字：取消
+  按钮 「取消」
+  按钮 「删除」

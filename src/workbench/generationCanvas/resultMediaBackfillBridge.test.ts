@@ -205,6 +205,7 @@ describe('补预览队列', () => {
     // 写回触发的再次扫描不再补任何一张（有事实了；missing 也不重试）。
     for (const listener of canvas.listeners) listener(canvas.state, { nodes })
     await new Promise((resolve) => setTimeout(resolve, 20))
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是没有再补
     expect(ensurePreview).toHaveBeenCalledTimes(7)
     // 打开一次 + 写回后的再扫描：这条路每次 nodes 变化都跑，一次都不现量 DOM。
     expect(canvas.measured).toBe(0)
@@ -224,6 +225,7 @@ describe('补预览队列', () => {
     expect(updateNode).toHaveBeenCalledWith('song', expect.anything(), { history: false, emit: false, persist: false })
     for (const listener of canvas.listeners) listener(canvas.state, { nodes: [song] })
     await new Promise((resolve) => setTimeout(resolve, 20))
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是没有再问
     expect(ensurePreview).toHaveBeenCalledTimes(1)
     dispose()
   })
@@ -246,6 +248,7 @@ describe('补预览队列', () => {
     const dispose = initResultMediaBackfillBridge({ ensurePreview, decodePreview: async (url) => !url.includes('corrupt'), yieldToForeground: async () => {} })
     canvas.openProject?.({ binding: { projectId: 'p1' } })
     await vi.waitFor(() => expect(ensurePreview).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => setTimeout(resolve, 10))
     const latest = canvas.state.nodes
     expect(latest.find((node) => node.id === 'replaced')?.result?.url).toBe('nomi-local://asset/p1/assets/new.png')
@@ -422,6 +425,7 @@ describe('网页结果存到本机并写回', () => {
     first.close()
     finish({ ok: true, asset: { id: 'a1', data: { url: local } } })
     await new Promise((resolve) => setTimeout(resolve, 10))
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是项目关了就不写
     expect(nodeOf('kept')?.result?.url).toBe(url)
     importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'a1', data: { url: local } } })
     canvas.openProject?.(context().context)
@@ -437,9 +441,11 @@ describe('网页结果存到本机并写回', () => {
     seed([webNode('dead')])
     const dispose = initResultMediaBackfillBridge(null)
     canvas.openProject?.(context().context)
+    await vi.waitFor(() => expect(importRemoteUrl).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => setTimeout(resolve, 10))
     canvas.state.updateNode('dead', { result: result({ id: 'dead-r', url, durationSeconds: 3 }) })
     await new Promise((resolve) => setTimeout(resolve, 10))
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是没有再下一次
     expect(nodeOf('dead')?.result?.url).toBe(url)
     expect(importRemoteUrl).toHaveBeenCalledTimes(1)
     canvas.openProject?.(context().context)

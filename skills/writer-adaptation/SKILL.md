@@ -8,8 +8,8 @@ metadata:
     library:
       kind: skill
       title:
-        zh-CN: 改编顾问
-        en: Adaptation
+        zh-CN: 改编
+        en: Adapt a story
       summary:
         zh-CN: 改编顾问——原著分析 / 改编策略 / 戏剧点提炼 / 结构映射 / 人物迁移。Nomi 创作区把小说/原著改编成剧本时参考。
         en: Transform source material into a coherent dramatic screenplay.

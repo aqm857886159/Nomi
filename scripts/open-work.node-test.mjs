@@ -134,3 +134,74 @@ test('命令行直接问：路径、文件名或一个词；没人改也回一�
   assert.equal(ask('src/none.ts').stdout, '现在没有别人在改这些。\n')
   assert.equal(ask().status, 2)
 })
+
+
+test('三点范围按分支分别比，保留同头不同名、重命名、空差异和带空格的中文路径', () => {
+  const { root, git, branch, main } = repo()
+  branch('first', ['src/中文 有空格.ts', 'src/price.ts'])
+  git(['update-ref', 'refs/remotes/origin/twin', 'HEAD'])
+  main({ 'src/bar.tsx': '主线单独改过\n' })
+  git(['checkout', '-q', '-b', 'empty', 'origin/main'])
+  git(['commit', '--allow-empty', '-qm', '空提交'])
+  git(['update-ref', 'refs/remotes/origin/empty', 'HEAD'])
+  branch('last', ['src/end.ts'])
+  git(['checkout', '-q', '-b', 'renamed', 'origin/main'])
+  git(['mv', 'src/bar.tsx', 'src/新名.tsx'])
+  git(['commit', '-qm', '重命名'])
+  git(['update-ref', 'refs/remotes/origin/renamed', 'HEAD'])
+  const work = openWork(root)
+  assert.deepEqual(work.map(row => row.name), ['empty', 'first', 'last', 'renamed', 'twin'])
+  for (const { sha, files } of work) {
+    const expected = git(['diff', '-z', '--name-only', '--no-renames', 'origin/main...' + sha]).split('\0').filter(Boolean)
+    assert.deepEqual(files, expected)
+  }
+})
+
+test('远端清单损坏时保留旧的请求资料与刚发现的新分支，不能冒充刷新成功', async () => {
+  const { root, branch, prs, pr } = repo()
+  branch('older', ['src/price.ts'], { days: 12 })
+  pr(81, 'older')
+  const at = Date.now() - DAY
+  const file = path.join(root, '.git', 'nomi-open-work.json')
+  fs.writeFileSync(file, JSON.stringify({ at, prs }))
+  const snapshot = await refresh(root, { run: async (command) => {
+    if (command === 'git') branch('new', ['src/price.ts'])
+    return { stdout: '{' }
+  } })
+  const text = describe(overlapping(root, { places: ['src/price.ts'] }, openWork(root, snapshot)), snapshot)
+  assert.match(text, /^没取到最新/)
+  assert.match(text, /#81 /)
+  assert.match(text, /`new` /)
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { at, prs })
+})
+
+test('多个共同祖先时沿用三点比较，坏引用不影响其它分支', () => {
+  const { root, git, branch } = repo()
+  branch('left', ['src/left.ts'])
+  branch('right', ['src/right.ts'])
+  git(['checkout', '-q', '-B', 'main', 'left'])
+  git(['merge', '-q', '--no-ff', '-m', '合 right', 'right'])
+  git(['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+  git(['checkout', '-q', '-b', 'cross', 'right'])
+  git(['merge', '-q', '--no-ff', '-m', '合 left', 'left'])
+  assert.equal(git(['merge-base', '--all', 'origin/main', 'HEAD']).split('\n').length, 2)
+  const expected = git(['diff', '-z', '--name-only', '--no-renames', 'origin/main...HEAD']).split('\0').filter(Boolean)
+  const heads = [git(['rev-parse', 'HEAD']), 'f'.repeat(40)]
+  branch('good', ['src/price.ts'])
+  heads.push(git(['rev-parse', 'HEAD']))
+  const branches = heads.map((sha, i) => ({ sha, name: String(i), at: Date.now(), subject: '小改', body: '' }))
+  assert.deepEqual(openWork(root, { branches }).map(one => [one.name, one.files]), [['0', expected], ['2', ['src/price.ts']]])
+})
+
+test('分支拉取失败时还能结合本地分支和刚列出的请求，标明没取全，不写新时间戳', async () => {
+  const { root, branch, pr, prs } = repo()
+  branch('older', ['src/price.ts'], { days: 12 })
+  pr(82, 'older')
+  const snapshot = await refresh(root, { run: async (command) => {
+    if (command === 'git') throw new Error('断网')
+    return { stdout: JSON.stringify(prs) }
+  } })
+  const text = describe(overlapping(root, { places: ['src/price.ts'] }, openWork(root, snapshot)), snapshot)
+  assert.match(text, /^没取到最新[\s\S]*#82 /)
+  assert.equal(fs.existsSync(path.join(root, '.git', 'nomi-open-work.json')), false)
+})
