@@ -124,13 +124,13 @@ describe('库里一个项目都没有', () => {
     expect(page.querySelectorAll('[role="tab"]')).toHaveLength(0)
   })
 
-  it('有项目的人：照旧是三个标签和项目卡，片子从工具行的「新手引导」进', () => {
+  it('已有项目保留三个标签和项目卡，不在工具行重复顶栏的首片教程', () => {
     state.projects = [project]
     show()
     expect(page.querySelectorAll('[role="tab"]')).toHaveLength(3)
     expect(at('data-library-first-run')).toBeNull()
     expect(page.querySelectorAll('[data-project-card]')).toHaveLength(1)
-    act(() => at('data-library-tour')!.click())
-    expect(onOpenFirstFilm).toHaveBeenCalledTimes(1)
+    expect(at('data-library-tour')).toBeNull()
+    expect(onOpenFirstFilm).not.toHaveBeenCalled()
   })
 })

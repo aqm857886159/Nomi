@@ -3,16 +3,16 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 零额度——只截静态界面，绝不触发任何生成。
 //   ① 项目库顶栏首屏截图（原判据「弱入口 = 3」已随外壳重设计退役：项目库与项目里是同一条顶栏）
 //   ② 设置「通用」：语言分段（恰好一档选中）+ 外观；两样都不在顶栏常驻
-//   ③ 设置「关于」：版本 + 上手手册 + 4 步指引 + 检查更新；开屏回放已移除
+//   ③ 设置「关于」保留当前版本、更新状态和反馈，教程和回看都进顶栏问号
 //   ④ studio 顶栏（生成页）：右簇按钮清单 + 任务入口常驻（原判据「分 3 组 / 分隔线 3 / 主行动叫去出片」已退役：右簇不再分组画线，导出只在预览页顶栏）
 //   ⑤ 预览页顶栏：「去出片」整颗消失，控制条的「导出 MP4」是唯一导出入口
 // 用法: pnpm run build && node tests/ux/control-hierarchy-u2.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import { screenshotSettled } from './_assert.mjs'
+import { expect, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { closeSettings, newProjectEntry, openSettings, switchWorkspace } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
@@ -115,23 +115,14 @@ try {
   note('设置·通用', `语言分段 ${localeBtns} 个 / 外观行 ${hasAppearance ? '有' : '无'}`)
   await snap('02-settings-general.png')
 
-  await openSettings(getWin(), { tab: 'about', label: '打开设置·关于' }).catch(() => {})
-  await getWin().waitForTimeout(700)
-  const aboutTexts = await getWin().evaluate(() => {
-    const d = document.querySelector('[data-board="settings.about.unified"]')
-    return d ? (d.textContent || '').replace(/\s+/g, ' ').slice(0, 600) : ''
-  })
-  const onboardingEntry = getWin().locator('[data-about-onboarding-entry="true"]')
-  const onboardingEntryTitle = uiText('zh-CN', 'settings.about.onboardingRowTitle')
-  const onboardingEntryOk = await onboardingEntry.isVisible().catch(() => false)
-    && (await onboardingEntry.innerText().catch(() => '')).includes(onboardingEntryTitle)
-  let onboardingChecklistSteps = 0
-  if (onboardingEntryOk) {
-    await onboardingEntry.click()
-    const checklist = getWin().locator('[data-onboarding-checklist="settings"]')
-    await checklist.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) }).catch(() => {})
-    onboardingChecklistSteps = await checklist.locator('[data-step]').count().catch(() => 0)
-  }
+  const settings = await openSettings(getWin(), { tab: 'about', label: '打开设置·关于' })
+  const about = settings.locator('[data-board="settings.about.unified"]')
+  const appInfo = await getWin().evaluate(() => window.nomiDesktop.update.appInfo())
+  const currentVersion = uiTextWith('zh-CN', 'about.currentVersion', { version: appInfo.version })
+  await expect(about, '关于页显示当前安装版本').toContainText(currentVersion)
+  const aboutTexts = await about.innerText()
+  const checklistEntries = await about.locator('[data-about-onboarding-entry], [data-onboarding-checklist]').count()
+  const updateText = uiText('zh-CN', appInfo.canCheckUpdates === false ? 'about.previewUpdatesDisabled' : 'about.checkUpdate')
   note('设置·关于', aboutTexts.slice(0, 160))
   await snap('03-settings-about.png')
   await closeSettings(getWin())
@@ -189,8 +180,8 @@ try {
   check('设置·通用有语言分段 2 段、恰好一段选中', localeBtns === 2 && activeLocales === 1)
   check('设置·通用有外观切换', hasAppearance > 0)
   check('语言和外观都不在顶栏常驻', barLabels.length > 0 && !barLabels.some((l) => /语言|中文|English|外观|亮色|暗色|主题/.test(l)))
-  check('设置·关于含「上手 4 步指引」并可打开 4 步清单', onboardingEntryOk && onboardingChecklistSteps === 4)
-  check('设置·关于含版本号、上手手册、检查更新', /当前版本/.test(aboutTexts) && /上手手册/.test(aboutTexts) && /检查更新/.test(aboutTexts))
+  check('关于页不再重复上手清单和版本亮点', checklistEntries === 0 && !aboutTexts.includes(uiText('zh-CN', 'updateReminder.showcase.title')))
+  check('设置·关于保留更新入口或预览版状态，以及反馈和分享', aboutTexts.includes(updateText) && aboutTexts.includes(uiText('zh-CN', 'about.feedbackShare')))
   check('设置·关于已没有开屏回放', aboutTexts.length > 0 && !/重看|回放/.test(aboutTexts))
   // 任务入口必须常驻：否则重启后内存队列为空，用户连任务面板和通知设置都找不到。
   check('无任务时仍有「任务」入口', barLabels.some((l) => /^任务$/.test(l)))

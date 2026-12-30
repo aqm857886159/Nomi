@@ -514,13 +514,18 @@ export const canvasResetView = (win, label = 'reset view') => runCanvasViewOptio
 export const canvasToggleFrameTool = (win, label = 'toggle frame tool') => runCanvasViewOption(win, 'frame-tool', label)
 export const canvasTidy = (win, label = 'tidy canvas') => runCanvasViewOption(win, 'tidy', label)
 
+/** 图 35 的右上问号，项目库和各工作区共用。 */
+export async function openShellHelp(win, label = 'open help') {
+  await clickOrFail(await canvasControlsHelpTrigger(win), `${label}（开顶栏问号）`)
+  const menu = win.locator('[data-shell-help-menu]')
+  await expect(menu, `${label}：问号菜单没打开`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  return menu
+}
+
 /** 打开「画布操作」快捷键弹窗（经顶栏右上「？」→「快捷键」，图 35）；关弹窗用 Esc。 */
 export async function openCanvasControlsHelp(win, label = 'open canvas controls help') {
-  const trigger = win.locator('[data-shell-help]').first()
-  await clickOrFail(trigger, `${label}（开顶栏问号）`)
-  const shortcutsBtn = win.locator('[data-shell-help-shortcuts]').first()
-  await shortcutsBtn.waitFor({ state: 'visible', timeout: DEFAULT_TIMEOUT_MS })
-  await clickOrFail(shortcutsBtn, `${label}（点快捷键）`)
+  const menu = await openShellHelp(win, label)
+  await clickOrFail(menu.locator('[data-shell-help-shortcuts]'), `${label}（点快捷键）`)
 }
 
 /** 把缩放调到某个百分数（拖 ⋯ 里的滑块）。调完收起 ⋯。 */
@@ -731,7 +736,6 @@ export async function switchGenerationView(win, to, label = `switch to ${to}`) {
 // 生成类出口只该在假供应商世界（ui.mjs up --vendor fake-apimart）里用：它们像用户一样点「生成」，真供应商下会花钱。
 
 const FIRST_FILM_OPEN = '[data-first-film-open]'
-const FIRST_FILM_PILL = '[data-library-tour]'
 const APIMART_AVAILABLE = '[data-model-home-available="apimart"]'
 const APIMART_PAGE = '[data-apimart-connect-page]'
 const SPEND_CONFIRM_ACTION = '[data-spend-confirm-action]'
@@ -741,13 +745,22 @@ const NODE_TOOLBAR_TIMELINE = '[data-node-floating-toolbar] [data-toolbar-action
 const TIMELINE_CLIP = '[data-clip-id]'
 
 /**
- * 在项目库里打开随包的那条片子：空库是第一屏的「改这行字」，库里有项目时是顶部的「新手引导」。
+ * 在项目库里打开随包的那条片子。空库点首屏，有项目从右上问号重开。
  * 等到进了项目、停在预览。不在项目库就红。
  */
 export async function openFirstFilm(win, label = 'open the bundled film') {
   await assertInLibrary(win, label)
-  const entry = win.locator(`${FIRST_FILM_OPEN}, ${FIRST_FILM_PILL}`).first()
-  await clickOrFail(entry, label)
+  // 读完库再选入口，避免把加载中的空列表当成首启。
+  const firstRun = win.locator(FIRST_FILM_OPEN)
+  await expect(firstRun.or(win.locator('[data-project-card]')).first(), `${label}：首屏或已有项目没有出现`).toBeVisible()
+  if (await firstRun.isVisible()) {
+    await clickOrFail(firstRun, label)
+  } else {
+    const help = await openShellHelp(win, label)
+    const tutorial = help.locator('[data-shell-help-tutorial]').first()
+    await expect(tutorial, `${label}：首片必须在第一格`).toHaveAttribute('data-shell-help-tutorial', 'first-film')
+    await clickOrFail(tutorial, label)
+  }
   await expect(win.locator(`${STAGE_CENTER} [data-mode="preview"]`).first(), `${label}：点完没有停在预览`).toHaveAttribute('aria-current', 'page')
 }
 

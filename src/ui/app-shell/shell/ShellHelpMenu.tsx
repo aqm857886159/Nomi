@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { IconHelp, IconKeyboard, IconMessage, IconPlayerPlayFilled, IconSparkles } from '../../../vendor/tablerIcons'
 import { AnchoredPopover, ICON_TIERS, WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
+import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
+import { useGenerationPageLayerTenants } from '../../../workbench/generation/pageLayerContext'
 import type { WorkspaceMode } from '../../../workbench/workbenchStore'
 import { openWhatsNew } from '../updateStore'
 import { useUpdater } from '../useUpdater'
@@ -37,8 +39,13 @@ export function ShellHelpMenu({ workspaceMode }: ShellHelpMenuProps): JSX.Elemen
   const [open, setOpen] = React.useState(false)
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false)
   const anchorRef = React.useRef<HTMLSpanElement | null>(null)
+  const triggerRef = React.useRef<HTMLButtonElement | null>(null)
   const close = React.useCallback(() => setOpen(false), [])
-  const surfaceKey = helpShortcutsContextKey(workspaceMode)
+  // 切到列表或其他页后，导演台会保活，此时仍按顶栏所在页显示。
+  const canvasVisible = useGenerationViewStore((state) => state.view === 'canvas')
+  const directorOpen = useGenerationPageLayerTenants((state) => Object.values(state.open).some((layer) => layer.director))
+  const inDirector = workspaceMode === 'generation' && canvasVisible && directorOpen
+  const surfaceKey = inDirector ? 'director.node.title' : helpShortcutsContextKey(workspaceMode)
   const fullVersion = updater.appInfo?.version ?? ''
   const versionLabel = shortVersionLabel(fullVersion)
 
@@ -47,18 +54,24 @@ export function ShellHelpMenu({ workspaceMode }: ShellHelpMenuProps): JSX.Elemen
     dispatchOpenHelpTutorial(id)
   }
 
+  // 弹层接管焦点前先交还给常驻问号，避免 Mantine 记住即将卸载的菜单项。
+  const closeForDialog = (): void => {
+    triggerRef.current?.focus({ preventScroll: true })
+    close()
+  }
+
   const handleShortcuts = (): void => {
-    setOpen(false)
+    closeForDialog()
     setShortcutsOpen(true)
   }
 
   const handleWhatsNew = (): void => {
-    setOpen(false)
+    closeForDialog()
     openWhatsNew(fullVersion || '0.0.0')
   }
 
   const handleFeedback = (): void => {
-    setOpen(false)
+    closeForDialog()
     window.dispatchEvent(new CustomEvent('nomi-open-feedback-share', { detail: { entry: 'topbar-help' } }))
   }
 
@@ -106,6 +119,7 @@ export function ShellHelpMenu({ workspaceMode }: ShellHelpMenuProps): JSX.Elemen
       <BarTooltip label={t('appShell.help.title')}>
         <span ref={anchorRef} className="inline-flex">
           <WorkbenchButton
+            ref={triggerRef}
             type="button"
             size="sm"
             iconTier="tool"
@@ -200,7 +214,7 @@ export function ShellHelpMenu({ workspaceMode }: ShellHelpMenuProps): JSX.Elemen
       {shortcutsOpen ? (
         <ShellShortcutsDialog
           opened={shortcutsOpen}
-          workspaceMode={workspaceMode}
+          workspaceMode={inDirector ? 'director' : workspaceMode}
           onClose={() => setShortcutsOpen(false)}
         />
       ) : null}

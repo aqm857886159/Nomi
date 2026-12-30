@@ -14,6 +14,12 @@ import * as editing from '../../../workbench/preview/applyEditingExample'
 import { openProjectAgentLane } from '../../../workbench/project/projectAgentLaneOpen'
 import { shareProjectCreation, type InFlightSlot, type ProjectCreationOutcome } from '../../../workbench/project/projectCreationFlight'
 import { createProjectSessionTestHarness } from '../../../workbench/project/projectSessionTestHarness'
+import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
+import { setGenerationPageLayerTenantOpen } from '../../../workbench/generation/pageLayerContext'
+import { DIRECTOR_HOTKEYS, formatHotkey } from '../../../workbench/generationCanvas/nodes/director/model/hotkeys'
+import { HelpDialog } from '../../../workbench/generationCanvas/nodes/director/panels/dialogs/HelpDialog'
+import { TimelineShortcutsDialog } from '../../../workbench/timeline/TimelineShortcutsDialog'
+import { TIMELINE_SHORTCUT_ROWS } from '../../../workbench/timeline/timelineShortcuts'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { resetUpdateStoreForTests, useUpdateStore } from '../updateStore'
 import {
@@ -157,6 +163,62 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
     expect(feedbackBtn.textContent).toContain(i18n.t('appShell.help.tellUs'))
   })
 
+  it.each([
+    { mode: 'generation', view: 'canvas', first: 'director', label: 'director.node.title' },
+    { mode: 'generation', view: 'list', first: 'canvas', label: 'appShell.help.surfaceCanvas' },
+    { mode: 'preview', view: 'canvas', first: 'editing', label: 'appShell.help.surfaceEditing' },
+  ] as const)('导演台保活时，$mode / $view 的问号与首组键位一致', async ({ mode, view, first, label }) => {
+    const previous = useGenerationViewStore.getState().view
+    setGenerationPageLayerTenantOpen('director', 'help-test', true)
+    useGenerationViewStore.setState({ view })
+    try {
+      await renderBar(mode)
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-shell-help]')!.click())
+      const action = document.querySelector<HTMLButtonElement>('[data-shell-help-shortcuts]')!
+      expect(action.textContent).toContain(i18n.t(label))
+      await act(async () => action.click())
+      expect(document.querySelector('[data-shortcuts-section]')?.getAttribute('data-shortcuts-section')).toBe(first)
+    } finally {
+      await act(async () => {
+        setGenerationPageLayerTenantOpen('director', 'help-test', false)
+        useGenerationViewStore.setState({ view: previous })
+      })
+    }
+  })
+
+  it.each(['editing', 'director'] as const)('单独挂载 %s 仍能打开同一张表，保留原键位和关闭动作', async (first) => {
+    const close = vi.fn()
+    await act(async () => {
+      root.render(<MantineProvider>
+        {first === 'editing'
+          ? <TimelineShortcutsDialog withinPortal={false} onClose={close} />
+          : <HelpDialog open onClose={close} />}
+      </MantineProvider>)
+    })
+    expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1)
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!
+    const groups = [...dialog.querySelectorAll('[data-shortcuts-section]')].map((el) => el.getAttribute('data-shortcuts-section'))
+    expect(groups).toEqual(first === 'editing' ? ['editing', 'canvas', 'director'] : ['director', 'canvas', 'editing'])
+    expect(dialog.querySelectorAll('[data-editing-shortcut-row] kbd')).toHaveLength(TIMELINE_SHORTCUT_ROWS.length)
+    const director = dialog.querySelector('[data-shortcuts-section=director]')!
+    expect(director.textContent).toContain(i18n.t('director.help.scopeHint'))
+    expect(director.textContent).toContain(i18n.t('director.help.roam.speed'))
+    const keys = [...director.querySelectorAll('kbd')].map((el) => el.textContent)
+    expect(keys).toContain(formatHotkey(DIRECTOR_HOTKEYS.captureCamera))
+    expect(keys).toContain(formatHotkey(DIRECTOR_HOTKEYS.cutLeft))
+    expect(keys).toContain('LMB ×2')
+    expect(keys).toContain('W A S D')
+    if (first === 'editing') {
+      expect(host.contains(dialog)).toBe(true)
+      await act(async () => {
+        dialog.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true, cancelable: true }))
+      })
+    } else {
+      await act(async () => dialog.querySelector<HTMLButtonElement>('button')!.click())
+    }
+    expect(close).toHaveBeenCalledOnce()
+  })
+
   it('英文轨完整呈现图 35 文案且点击三行动作分别打开快捷键弹窗、版本亮点与反馈', async () => {
     await i18n.changeLanguage('en')
     await renderBar('preview')
@@ -181,7 +243,7 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
     const dialog = document.querySelector('[data-shell-shortcuts-dialog]')
     expect(dialog).not.toBeNull()
     const sections = [...dialog!.querySelectorAll('[data-shortcuts-section]')].map((el) => el.getAttribute('data-shortcuts-section'))
-    expect(sections).toEqual(['editing', 'canvas'])
+    expect(sections).toEqual(['editing', 'canvas', 'director'])
     expect(dialog!.querySelectorAll('[data-canvas-controls-help-row]').length).toBeGreaterThan(0)
     expect(dialog!.querySelectorAll('[data-editing-shortcut-row]').length).toBeGreaterThan(0)
 

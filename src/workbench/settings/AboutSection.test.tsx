@@ -24,19 +24,10 @@ vi.mock('../../design', () => ({
   NomiLoadingMark: () => React.createElement('span'),
   NomiLogoMark: () => React.createElement('span'),
   NomiWordmark: () => React.createElement('span', null, 'Nomi'),
-  StatusBadge: ({ children }: { children?: React.ReactNode }) => React.createElement('span', null, children),
 }))
 
 vi.mock('../../ui/app-shell/useUpdater', () => ({
   useUpdater: () => ({ supported: false, canCheckUpdates: false, phase: 'idle', appInfo: { version: '0.24.1', platform: 'darwin', arch: 'arm64' } }),
-}))
-
-vi.mock('../onboarding/OnboardingChecklist', () => ({
-  OnboardingChecklistSection: () => React.createElement('div', { 'data-onboarding-checklist': true }),
-}))
-
-vi.mock('../onboarding/onboardingProgress', () => ({
-  useOnboardingProgress: () => ({ doneCount: 0, total: 4 }),
 }))
 
 vi.mock('../../ui/community/FeedbackReportCard', () => ({
@@ -55,7 +46,6 @@ vi.mock('./SettingsPrimitives', () => ({
     React.createElement('button', { type: 'button', onClick, ...dataAttrs }, title),
 }))
 
-import { closeWhatsNew, useUpdateStore } from '../../ui/app-shell/updateStore'
 import { AboutSection } from './AboutSection'
 
 type AnyProps = Record<string, unknown> & { children?: React.ReactNode }
@@ -102,16 +92,15 @@ describe('AboutSection inline FeedbackShareContent integration', () => {
     renderer.close()
   })
 
-  it('keeps About mounted when replaying the installed version without a new update check', async () => {
-    const onClose = vi.fn()
-    renderer.render(<AboutSection onClose={onClose} />)
+  it('leaves replay and tutorials to top-level help and keeps sharing available', async () => {
+    renderer.render(<AboutSection onClose={vi.fn()} />)
     await settle()
-    const entry = findLatest((h) => h.type === 'button' && collectText((h.props as AnyProps).children) === 'updateReminder.showcase.title')
-    ;(entry.props as { onClick: () => void }).onClick()
-    expect(useUpdateStore.getState().replay?.version).toBe('0.24.1')
-    closeWhatsNew()
-    expect(useUpdateStore.getState().replay).toBeNull()
-    expect(onClose).not.toHaveBeenCalled()
+    const buttons = hosts.filter(h => h.type === 'button').map(h => collectText((h.props as AnyProps).children))
+    expect(buttons).toContain('反馈')
+    expect(buttons).not.toContain('updateReminder.showcase.title')
+    expect(buttons).not.toContain('about.handbook')
+    expect(buttons).not.toContain('settings.about.onboardingRowTitle')
+    expect(hosts.some(h => 'data-about-onboarding-entry' in (h.props as AnyProps))).toBe(false)
   })
 
   it('keeps home -> feedback -> home -> share -> home -> about transitions intact and re-enters at home', async () => {
@@ -150,13 +139,7 @@ describe('AboutSection inline FeedbackShareContent integration', () => {
     ;(findLatest((h) => h.type === 'button' && 'data-header-back' in (h.props as AnyProps)).props as { onClick: () => void }).onClick()
     await settle()
 
-    // Back on About main page; toggle onboarding then re-enter feedback -> starts at home
-    const onboardingEntry = findLatest((h) => h.type === 'button' && 'data-about-onboarding-entry' in (h.props as AnyProps))
-    ;(onboardingEntry.props as { onClick: () => void }).onClick()
-    await settle()
-    ;(findLatest((h) => h.type === 'button' && 'data-header-back' in (h.props as AnyProps)).props as { onClick: () => void }).onClick()
-    await settle()
-
+    // Re-entering feedback from About always starts at home.
     const feedbackEntryAgain = findLatest((h) => h.type === 'button' && collectText((h.props as AnyProps).children) === '反馈')
     ;(feedbackEntryAgain.props as { onClick: () => void }).onClick()
     await settle()

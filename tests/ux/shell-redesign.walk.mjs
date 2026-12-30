@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import {
   CANVAS_ADD_BAR, CANVAS_NAV_STACK, CANVAS_ADD_MORE_MENU, CANVAS_ZOOM_BAR, canvasAddMoreMenu, canvasZoomSlider,
   AGENT_PANEL, NOMI_ENTRY, NOMI_ENTRY_COLLAPSED, backToLibrary, canvasAddBar, canvasFitView, canvasFitViewButton, canvasToggleFrameTool, canvasViewOption, canvasZoomPercent, canvasZoomStep,
-  closeCanvasViewOptions, openCanvasViewOptions, openRailDrawer, canvasResetView, canvasSetZoomPercent,
+  closeCanvasViewOptions, openCanvasViewOptions, openRailDrawer, openShellHelp, canvasResetView, canvasSetZoomPercent,
 } from './_shell.mjs'
 import { CANVAS_PANEL, COMPOSER_INPUT, clearComposerText, expectComposerFocused, expectComposerText } from './agent-runtime-walk-support.mjs'
 
@@ -803,15 +803,24 @@ try {
     await expectAbsent(browser, { provenBy: canvasForBrowser, message: '#2 浏览器关不掉' })
     parity2.browser = browserRect
 
-    // #6 上手清单：设置 → 「关于 › 上手指引」（齿轮蓝点已随图 35 删除），四步都在。
-    await clickOrFail(win.locator('[data-shell-settings]'), '#6 顶栏 · 设置')
-    await clickOrFail(win.locator('[data-settings-tab-id="about"]').first(), '#6 设置 · 关于')
-    await clickOrFail(win.locator('[data-about-onboarding-entry="true"]').first(), '#6 关于 · 上手指引')
-    const checklist = win.locator('[data-onboarding-checklist="settings"]')
-    await expect(checklist, '#6 设置关于里没有上手清单').toBeVisible({ timeout: stationTimeout() })
-    expect(await checklist.locator('li[data-step]').count(), '#6 上手清单不是四步').toBe(4)
-    await clickOrFail(win.locator('[data-settings-close]').first(), '#6 关设置')
-    parity2.onboarding = 'settings › about › onboarding, 4 steps'
+    // #6 图 35：六张教程的次序、实图和版本回看都由同一个问号入口负责。
+    const helpMenu = await openShellHelp(win, '#6 右上问号')
+    const tutorials = helpMenu.locator('[data-shell-help-tutorial]')
+    const tutorialKeys = ['firstFilm', 'cutFilm', 'remakeFilm', 'changeArea', 'samePerson', 'makeMove']
+    await expect(tutorials, '#6 教程的顺序和名称').toHaveText(tutorialKeys.map((key) => uiText('zh-CN', `appShell.help.tutorials.${key}`)))
+    await expect.poll(() => tutorials.evaluateAll((buttons, expected) => buttons.length === expected && buttons.every((button) => {
+      const image = button.querySelector('img')
+      return image?.complete && image.naturalWidth > 0
+    }), tutorialKeys.length), { message: '#6 每张教程封面都要加载完成', timeout: stationTimeout() }).toBe(true)
+    const installedVersion = await win.evaluate(async () => (await window.nomiDesktop.update.appInfo()).version)
+    await clickOrFail(helpMenu.locator('[data-shell-help-whats-new]'), '#6 这一版更新了什么')
+    const replay = win.locator('[data-testid="whats-new-dialog"]')
+    await expect(replay, '#6 回看弹窗可见').toBeVisible()
+    await expect(replay, '#6 打开的确实是当前版本的亮点').toContainText(installedVersion)
+    await win.keyboard.press('Escape')
+    await expect(replay, '#6 关闭回看').toBeHidden()
+    await expect(win.locator('.workbench-generation__canvas'), '#6 回到画布').toBeVisible()
+    parity2.onboarding = { tutorials: tutorialKeys, replay: installedVersion }
 
     // #43 底边窄条 ^ 展开时间轴、再收回窄条。
     const strip = win.locator('[data-timeline-strip]')

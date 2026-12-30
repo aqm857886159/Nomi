@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import {
   IconAlertTriangle,
   IconFolderOpen,
-  IconPlayerPlay,
   IconPlugConnected,
   IconPlus,
   IconRefresh,
@@ -320,19 +319,9 @@ export default function ProjectLibraryPage({
               />
               <span className="flex-1" />
               <div className="flex shrink-0 items-center gap-2">
-                {/* 2026-10-10 用户：「小播放按钮 hover 没反馈、点了才知道是新手引导」→ 图标旁直接写「新手引导」。 */}
-                <button
-                  type="button"
-                  onClick={onOpenFirstFilm}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-pill border-0 bg-transparent px-3 text-caption font-medium text-nomi-ink-60 transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
-                  data-library-tour
-                >
-                  <IconPlayerPlay size={14} stroke={1.5} aria-hidden="true" />
-                  {t('appShell.library.tour')}
-                </button>
                 {onOpenFolder ? (
                   // Library 板的文字胶囊 + 控件文案契约「带字 ≤4 字」两条同时满足：「选文件夹」/「Open folder」
-                  // （10-08 协调裁决 C12 → B）。「看一遍怎么做」是第三级动作，留图标钮。
+                  // （10-08 协调裁决 C12 → B）。
                   <button
                     type="button"
                     onClick={onOpenFolder}

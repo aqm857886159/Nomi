@@ -63,7 +63,6 @@
   "src/workbench/generationCanvas/spend/ProductionContractSummary.tsx": 2,
   "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx": 3,
   "src/workbench/library/ProjectCard.tsx": 1,
-  "src/workbench/onboarding/OnboardingChecklist.tsx": 2,
   "src/workbench/preview/EditingLayoutMenu.tsx": 2,
   "src/workbench/preview/inspector/ClipTransitionFields.tsx": 1,
   "src/workbench/preview/inspector/PreviewInspector.tsx": 3,
