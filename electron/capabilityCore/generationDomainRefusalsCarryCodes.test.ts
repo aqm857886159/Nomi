@@ -32,6 +32,7 @@ const SCANNED = [
   'electron/capabilityCore/mcpGenerationVideoResolve.ts',
   'electron/capabilityCore/semanticGenerationCandidate.ts',
   'electron/capabilityCore/generationTransportAdapters.ts',
+  'electron/capabilityCore/generationShotCandidateFacts.ts',
 ]
 
 /**
