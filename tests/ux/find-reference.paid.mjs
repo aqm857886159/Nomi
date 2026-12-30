@@ -9,7 +9,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { launchNomiApp, repoRoot, WALK_SKIPPED_EXIT_CODE } from './_launchApp.mjs'
 import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, openRailDrawer } from './_shell.mjs'
 import { paidProviderKey, paidProviderKeyHint } from './_paidProviderKey.mjs'
@@ -17,7 +17,7 @@ import { paidProviderKey, paidProviderKeyHint } from './_paidProviderKey.mjs'
 const KEY = paidProviderKey('TIKHUB_API_KEY')
 if (!KEY) {
   console.error(`⏭️  跳过：${paidProviderKeyHint('TIKHUB_API_KEY')}。这条走查刻意打真接口——没 key 就没有结论，不假绿。`)
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 
 const SHOTS = path.join(repoRoot, 'tests/ux/shots/find-reference')

@@ -3,6 +3,7 @@
 import path from 'node:path'
 
 import { PAID_WALKS_WITHOUT_OPEN_PAID_WALK } from './_paidRun.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 /** 要演练的脚本：tests/ux 下所有 *.paid.mjs，去掉不走 openPaidWalk 的例外表（它们没有演练开关）。 */
 export function rehearsalTargets(files, exceptions = PAID_WALKS_WITHOUT_OPEN_PAID_WALK) {
@@ -13,6 +14,19 @@ export function rehearsalTargets(files, exceptions = PAID_WALKS_WITHOUT_OPEN_PAI
 /** 夜里已经有同名演练走查（X.paid.mjs ↔ X.rehearsal.walk.mjs，步骤同一份）的付费脚本：演练走查走得更完整，夜里不再演练第二遍。 */
 export function rehearsedByWalk(file, nightlyWalks) {
   return nightlyWalks.includes(`tests/ux/${file.replace(/\.paid\.mjs$/, '.rehearsal.walk.mjs')}`)
+}
+
+// 收据在进程退出前落盘，收尾报错或超时不能被先前的成功盖掉。
+export function rehearsalStatus(run, receipt) {
+  if (run.timedOut || run.code !== 0) return 'failed'
+  if (receipt?.status === 'passed' && receipt.passed === true) return 'passed'
+  if (receipt?.status === 'brain-only' && receipt.passed === false) return 'brain-only'
+  return 'failed'
+}
+
+export function localRehearsalExitCode(summary) {
+  if (summary.failed || summary.brainOnly) return 1
+  return summary.total === summary.skipped ? WALK_SKIPPED_EXIT_CODE : 0
 }
 
 /** 日志 → 一句原因：最后一句 [rehearsal]，没有就最后一句像错误的行。 */

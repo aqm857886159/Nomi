@@ -11,7 +11,7 @@
 // 名单里的今天过了也红；已经有同名演练走查在夜跑里的那几份不再演练第二遍。不带 --nightly：任何一份不过或只到大脑就退出 1。
 // 清单每行写终点（声明的）、走到哪一站、几发里走到几发；汇总按三类终点分开数，本意花媒体钱却只到大脑的单列点名。清单表格写成 summary-table.txt（不用 .tsv：夜间汇总会把 nightly-walks/ 下的 .tsv 当免费走查结果读）。
 //
-// 每份的结论只认它自己落的演练收据（.tmp/paid-rehearsal/receipts/，本场开始之后写的那张）：过 / 不过 + 一句原因（挂在哪一步）。
+// 通过和只到大脑须同时有本场演练收据、未超时且子进程正常退出。本地整批都跳过时返回「没跑」。
 // 没落收据（起窗前就拒、超时、崩了）= 不过，原因取日志里最后一句 [rehearsal] / 错误。今天演练不过的只列不修。
 // 有的付费脚本会把证据摘要写进仓库里已跟踪的文件：跑完把被改的已跟踪文件还原（git checkout），并在清单里点名。
 import { execFileSync, spawn } from 'node:child_process'
@@ -20,7 +20,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { REHEARSAL_ENV, SPEND_OPT_IN_ENV, rehearsalEndpointOf, rehearsalReceiptFile } from './_paidRun.mjs'
-import { ENDPOINT_CLASSES, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets, rehearsalTimeoutMs, rehearsedByWalk } from './_paidRehearsalList.mjs'
+import { ENDPOINT_CLASSES, endpointTally, localRehearsalExitCode, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalStatus, rehearsalTargets, rehearsalTimeoutMs, rehearsedByWalk } from './_paidRehearsalList.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { nightlyWalkInventory } from '../../scripts/nightly-walk-selection.mjs'
@@ -84,10 +84,13 @@ async function main() {
     if (dirtied.length) execFileSync('git', ['checkout', '--', ...dirtied], { cwd: REPO_ROOT })
     const leftBehind = untrackedFiles().filter((name) => !untrackedBefore.has(name))
     for (const name of leftBehind) untrackedBefore.add(name)
-    const passed = Boolean(fresh?.passed)
-    const status = passed ? 'passed' : fresh?.status === 'brain-only' ? 'brain-only' : 'failed'
+    const status = rehearsalStatus(run, fresh)
+    const passed = status === 'passed'
     const shots = fresh?.shots ? `${fresh.shots.reached}/${fresh.shots.declared}` : ''
-    const reason = run.timedOut ? `超时（${Math.round(fileTimeoutMs / 1000)} 秒）：${reasonFromLog(fs.readFileSync(logFile, 'utf8'))}` : fresh ? fresh.reason : reasonFromLog(fs.readFileSync(logFile, 'utf8'))
+    let reason
+    if (run.timedOut) reason = `超时（${Math.round(fileTimeoutMs / 1000)} 秒）：${reasonFromLog(fs.readFileSync(logFile, 'utf8'))}`
+    else if (fresh && status === 'failed' && fresh.status !== 'failed') reason = `收据与收尾不符（退出码 ${run.code ?? '无'}，收据 ${fresh.status ?? '未知'}）`
+    else reason = fresh ? fresh.reason : reasonFromLog(fs.readFileSync(logFile, 'utf8'))
     const request = fresh?.request ? `${fresh.request.via} ${fresh.request.method ?? '-'} ${fresh.request.host}${fresh.request.path ?? ''}` : ''
     rows.push({ file, status, passed, endsAt, station: fresh?.station ?? '', shots, seconds: Math.round(run.ms / 1000), reason: String(reason).replace(/\s+/g, ' ').slice(0, 300), request, restoredTracked: dirtied, leftUntracked: leftBehind })
     console.log(`${{ passed: '过  ', failed: '不过', 'brain-only': '只到大脑' }[status]} ${file} · ${Math.round(run.ms / 1000)}s · ${fresh?.station ?? '—'}${shots ? ` · ${shots} 发` : ''} · ${request || rows.at(-1).reason}${dirtied.length ? ` · 还原了 ${dirtied.join('、')}` : ''}${leftBehind.length ? ` · 留下了未跟踪文件（没删）${leftBehind.join('、')}` : ''}`)
@@ -108,7 +111,7 @@ async function main() {
     for (const problem of problems) console.log(`红：${problem}`)
     console.log(problems.length ? `夜间演练红 ${problems.length} 条（「今天不过」名单见 tests/ux/_paidRehearsalList.mjs）` : '夜间演练绿：不过的都在「今天不过」名单里，名单里的都还没过')
     process.exitCode = problems.length ? 1 : 0
-  } else process.exitCode = summary.failed || summary.brainOnly ? 1 : 0
+  } else process.exitCode = localRehearsalExitCode(summary)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main()

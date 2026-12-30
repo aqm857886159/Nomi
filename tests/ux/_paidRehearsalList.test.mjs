@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { BRAIN_ONLY, KNOWN_RED, REHEARSAL_SKIPS, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets, rehearsalTimeoutMs, rehearsedByWalk, REHEARSAL_TIMEOUTS } from './_paidRehearsalList.mjs'
+import { BRAIN_ONLY, KNOWN_RED, REHEARSAL_SKIPS, endpointTally, localRehearsalExitCode, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalStatus, rehearsalTargets, rehearsalTimeoutMs, rehearsedByWalk, REHEARSAL_TIMEOUTS } from './_paidRehearsalList.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 import { nightlyWalkInventory } from '../../scripts/nightly-walk-selection.mjs'
 
 // 红名单定下那天（2026-11-15）的全集：名单只能是它的子集——修好一份删一份，不许往里加新的。
@@ -15,6 +16,28 @@ const BRAIN_ONLY_BASELINE_20261115 = new Set(['agent-permission-two-tiers.paid.m
 const targets = rehearsalTargets(fs.readdirSync(path.join('tests', 'ux')))
 
 describe('paid rehearsal batch', () => {
+  it('a positive receipt cannot hide a timeout, signal or nonzero exit after finish', () => {
+    const receipt = { status: 'passed', passed: true }
+    const clean = { code: 0, timedOut: false }
+    expect(rehearsalStatus(clean, receipt)).toBe('passed')
+    expect(rehearsalStatus(clean, null)).toBe('failed')
+    for (const run of [{ code: 0, timedOut: true }, { code: null, timedOut: false }, { code: 1, timedOut: false }]) {
+      const status = rehearsalStatus(run, receipt)
+      expect(status).toBe('failed')
+      expect(nightlyProblems([{ file: 'a.paid.mjs', status }], {}, {})).toHaveLength(1)
+    }
+    const brain = { status: 'brain-only', passed: false }
+    expect(rehearsalStatus(clean, brain)).toBe('brain-only')
+    expect(rehearsalStatus({ code: 1, timedOut: false }, brain)).toBe('failed')
+    expect(rehearsalStatus(clean, { status: 'failed', passed: true })).toBe('failed')
+  })
+  it('a local batch that only names unavailable walks reports not run', () => {
+    const unavailable = { total: 1, skipped: 1, failed: 0, brainOnly: 0 }
+    expect(localRehearsalExitCode(unavailable)).toBe(WALK_SKIPPED_EXIT_CODE)
+    expect(localRehearsalExitCode({ ...unavailable, total: 2 })).toBe(0)
+    expect(localRehearsalExitCode({ ...unavailable, total: 2, failed: 1 })).toBe(1)
+    expect(localRehearsalExitCode({ ...unavailable, total: 2, brainOnly: 1 })).toBe(1)
+  })
   it('targets every *.paid.mjs except the ones that do not open through openPaidWalk, and keeps run-retrieval-recovery-real.paid.mjs in the active nightly no-key set', () => {
     const files = ['b.paid.mjs', 'a.paid.mjs', 'x.walk.mjs', '_paidRun.mjs', 'skip.paid.mjs']
     expect(rehearsalTargets(files, [{ file: 'tests/ux/skip.paid.mjs' }])).toEqual(['a.paid.mjs', 'b.paid.mjs'])
