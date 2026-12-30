@@ -5,6 +5,7 @@
 //   node tests/ux/docs-media.record.mjs               中英各录一遍，写进 marketing/docs-media/<语言>/
 //   node tests/ux/docs-media.record.mjs --locale=en   只录英文
 //   node tests/ux/docs-media.record.mjs --only=mcp-card,mcp-clients   只重录点名的几张
+//   node tests/ux/docs-media.record.mjs --only=timeline-go-back       历史版本那几条片子（docs-media-timeline-go-back.mjs）
 //
 // 怎么录（取舍见 docs/plan/2026-10-10-docs-site.md）：
 //   · 起的是仓库现有的隔离走查实例（tests/ux/core-smoke/fixture.mjs 的 launchCoreSmoke）：隔离的 userData / 设置 / 项目目录，
@@ -335,5 +336,12 @@ async function recordLocale(locale) {
 }
 
 const all = []
-for (const locale of LOCALES) all.push(...await recordLocale(locale))
+// timeline-go-back 要自己的夹具、多开几次软件，单独一个文件；只点了它就不跑上面那一趟。
+if (!only || only.some((name) => name !== 'timeline-go-back')) {
+  for (const locale of LOCALES) all.push(...await recordLocale(locale))
+}
+if (wanted('timeline-go-back')) {
+  const { recordTimelineGoBack } = await import('./docs-media-timeline-go-back.mjs')
+  all.push(...await recordTimelineGoBack(LOCALES, MEDIA_ROOT))
+}
 console.log(`\ndocs-media: ${all.length} 个文件写进 ${path.relative(repoRoot, MEDIA_ROOT)}`)
