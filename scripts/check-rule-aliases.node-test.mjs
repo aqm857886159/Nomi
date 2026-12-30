@@ -158,6 +158,7 @@ test('字节上限：超自己的 maxBytes → 红；正好等于 → 绿；maxB
 test('字节上限只许往下调：比 merge-base 大 → 红；调小 → 绿；删掉 merge-base 登记过的条目 → 红；merge-base 没有这份文件只跳过比较', () => {
   const base = homes({ 'a.md': 100, 'b.md': 50 })
   const sz = sizes({ 'a.md': 90, 'b.md': 40 })
+  assert.deepEqual(checkRuleHomes({ homes: homes({}), baseHomes: base, sizeOf: sizes({}) }), [])
   assert.deepEqual(checkRuleHomes({ homes: homes({ 'a.md': 95, 'b.md': 50 }), baseHomes: base, sizeOf: sz }), [])
   assert.match(checkRuleHomes({ homes: homes({ 'a.md': 120, 'b.md': 50 }), baseHomes: base, sizeOf: sz }).join('\n'), /a\.md 的 maxBytes 从 100 调大到 120/)
   assert.match(checkRuleHomes({ homes: homes({ 'a.md': 100 }), baseHomes: base, sizeOf: sz }).join('\n'), /b\.md 被删掉了条目/)
@@ -226,6 +227,14 @@ test('已知问题清单：kind:debt 比 merge-base 多 → 红；持平或减�
   // 清零的正路：删文件 + 删条目 → 绿
   assert.deepEqual(checkDebtLists({ debt: { entries: [entry('a-baseline.json')] }, baseDebt: base, files: ['a-baseline.json'] }), [])
   assert.match(checkDebtLists({ debt: { entries: [{ file: 'x' }] }, files: [] }).join('\n'), /必须是 \{file, gate, kind/)
+})
+
+test('文件缩回上限后可删除体积登记，其他清单仍须随文件一起删', () => {
+  for (const gate of ['check:filesize', 'check:other']) {
+    const baseDebt = { entries: [{ file: 'a.ts', gate, kind: 'capacity' }] }
+    const errors = checkDebtLists({ debt: { entries: [] }, baseDebt, files: ['a.ts'] })
+    assert.equal(errors.length, gate === 'check:filesize' ? 0 : 1)
+  }
 })
 
 test('真仓库：已知问题清单与仓库文件对得上', () => {

@@ -29,24 +29,16 @@ import { ALWAYS_END, ALWAYS_START, injectAlways, liveRuleFiles, POINTER, pointer
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /** 家规面：这些文件是「现在照着做」的，不是历史记录。 */
-const SCANNED = [
-  'CLAUDE.md',
-  'AGENTS.md',
-  'docs/engineering-rules.md',
-  RULES_VIEW,
+export const RULE_HOMES = 'docs/engineering/rule-homes.json'
+const SCANNED = [...new Set([
+  ...Object.keys(JSON.parse(fs.readFileSync(path.join(repoRoot, RULE_HOMES), 'utf8')).files),
+  ...fs.readdirSync(path.join(repoRoot, 'scripts/claude-hooks')).filter((name) => name.endsWith('.sh')).map((name) => `scripts/claude-hooks/${name}`),
+  'CLAUDE.md', 'AGENTS.md', RULES_VIEW,
   'docs/lessons/INDEX.md',
   'docs/engineering/acceptance-walkthrough-doctrine.md',
-  'docs/engineering/agent-orchestration-playbook.md',
-  'docs/engineering/design-card.md',
-  'docs/engineering/commands.md',
   'docs/engineering/direction-check-template.md',
-  '.agents/skills/root-cause-remediation/SKILL.md',
-  'scripts/claude-hooks/self-check.sh',
-  'scripts/claude-hooks/completion-check.sh',
-  'scripts/claude-hooks/model-doc-check.sh',
-]
+])]
 
-export const RULE_HOMES = 'docs/engineering/rule-homes.json'
 export const DEBT_LISTS = 'docs/engineering/debt-lists.json'
 export const RULE_REPLAY = 'scripts/fixtures/rule-replay.json'
 const DEBT_KINDS = new Set(['debt', 'registry', 'capacity'])
@@ -335,6 +327,7 @@ export function checkRuleHomes({ homes, baseHomes = null, sizeOf }) {
   }
   for (const [file, entry] of Object.entries(baseHomes?.files ?? {})) {
     const now = homes.files[file]
+    if (!now && sizeOf(file) === null) continue
     if (!now) errors.push(`${RULE_HOMES}：merge-base 上登记过的 ${file} 被删掉了条目（删条目就绕过了上限）`)
     else if (Number.isInteger(entry?.maxBytes) && now.maxBytes > entry.maxBytes) errors.push(`${RULE_HOMES}：${file} 的 maxBytes 从 ${entry.maxBytes} 调大到 ${now.maxBytes}——只许往下调`)
   }
@@ -364,7 +357,7 @@ export function checkDebtLists({ debt, baseDebt = null, files }) {
     const count = (d) => d.entries.filter((e) => e?.kind === 'debt').length
     if (Array.isArray(baseDebt.entries) && count(debt) > count(baseDebt)) errors.push(`${DEBT_LISTS}：kind:debt 从 ${count(baseDebt)} 项增到 ${count(debt)} 项——不许新增已知问题清单`)
     for (const b of baseDebt.entries ?? []) {
-      if (b?.file && tracked.has(b.file) && !registered.has(b.file)) errors.push(`${DEBT_LISTS}：merge-base 上登记过的 ${b.file} 文件还在，条目却被删掉了——要清就删文件`)
+      if (b?.file && b.gate !== 'check:filesize' && tracked.has(b.file) && !registered.has(b.file)) errors.push(`${DEBT_LISTS}：merge-base 上登记过的 ${b.file} 文件还在，条目却被删掉了——要清就删文件`)
     }
   }
   return errors

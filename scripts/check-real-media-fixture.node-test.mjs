@@ -1,34 +1,18 @@
 // check:real-media-fixture 的红证（R17：只验过绿的门岗不算门岗）。
-// 每条用例喂一份假登记表/假扫描结果，断言它**当场红**；外加两条必须证明**不会**红的（未到期的债只出 warning、合法例外不红）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evaluate, scanSynthetic, SYNTHETIC_RULES } from './check-real-media-fixture.mjs'
-
-const TODAY = '2026-09-14'
 
 const baseRegistry = () => ({
   mediaEnvVar: 'NOMI_REAL_MEDIA_DIR',
   assets: [{ id: 'v', kind: 'video', relativePath: 'a.mov', spec: {}, source: 's', whyThisOne: 'w' }],
   coverage: [
     { class: 'canvas-performance', test: 'tests/live.mjs', assets: ['v'], status: 'live' },
-    { class: 'import', test: null, assets: ['v'], status: 'debt', debtId: 'd-import' },
-    { class: 'export', test: null, assets: ['v'], status: 'debt', debtId: 'd-export' },
-    { class: 'walkthrough', test: null, assets: ['v'], status: 'debt', debtId: 'd-walk' },
+    { class: 'import', test: 'tests/live.mjs', assets: ['v'], status: 'live' },
+    { class: 'export', test: 'tests/live.mjs', assets: ['v'], status: 'live' },
+    { class: 'walkthrough', test: 'tests/live.mjs', assets: ['v'], status: 'live' },
   ],
   requiredClasses: ['canvas-performance', 'import', 'export', 'walkthrough'],
-})
-
-const baseDebt = (due = '2026-10-14') => ({
-  maxDebtDays: 30,
-  debts: ['d-import', 'd-export', 'd-walk'].map((id) => ({
-    id,
-    class: id,
-    why: 'w',
-    plan: 'p',
-    owner: 'o',
-    registeredAt: '2026-09-14',
-    due,
-  })),
 })
 
 const liveTest = new Map([['tests/live.mjs', 'const dir = process.env.NOMI_REAL_MEDIA_DIR\n']])
@@ -36,11 +20,9 @@ const liveTest = new Map([['tests/live.mjs', 'const dir = process.env.NOMI_REAL_
 const run = (over = {}) =>
   evaluate({
     registry: baseRegistry(),
-    debt: baseDebt(),
     baseline: { entries: [] },
     synthetic: [],
     testFiles: liveTest,
-    today: TODAY,
     ...over,
   })
 
@@ -79,31 +61,12 @@ test('素材缺失时静默 exit(0) → 红', () => {
   assert.match(errors.join('\n'), /逃生口 silent-exit/)
 })
 
-test('债过期 → 红', () => {
-  const { errors } = run({ debt: baseDebt('2026-09-01') })
-  assert.match(errors.join('\n'), /已于 2026-09-01 到期/)
-})
-
-test('债的到期日超过 30 天 → 红', () => {
-  const { errors } = run({ debt: baseDebt('2026-12-31') })
-  assert.match(errors.join('\n'), /超过上限 30 天/)
-})
-
-test('债没登记（「待建」当永久放行）→ 红', () => {
-  const debt = baseDebt()
-  debt.debts = debt.debts.filter((d) => d.id !== 'd-import')
-  const { errors } = run({ debt })
-  assert.match(errors.join('\n'), /debtId="d-import" 在 .* 里找不到/)
-})
-
-test('债还了却没销账 → 红', () => {
+test('登记欠账不能代替真实覆盖', () => {
   const registry = baseRegistry()
-  registry.coverage = registry.coverage.map((e) =>
-    e.class === 'import' ? { class: 'import', test: 'tests/live.mjs', assets: ['v'], status: 'live' } : e,
-  )
-  const { errors } = run({ registry })
-  assert.match(errors.join('\n'), /没有任何 coverage 条目认领它/)
+  registry.coverage[1].status = 'debt'
+  assert.match(run({ registry }).errors.join('\n'), /import：status 只能是 live/)
 })
+
 
 test('新增一处合成素材构造 → 红（棘轮只减不增）', () => {
   const synthetic = [
@@ -118,12 +81,6 @@ test('引用不存在的素材 id → 红', () => {
   registry.coverage[0].assets = ['nope']
   const { errors } = run({ registry })
   assert.match(errors.join('\n'), /不存在的素材 id="nope"/)
-})
-
-test('未到期的债只出 warning，不红（必须证明「不会」红的那条）', () => {
-  const { errors, warnings } = run()
-  assert.equal(errors.length, 0)
-  assert.ok(warnings.some((w) => /到期日 2026-10-14/.test(w)))
 })
 
 test('扫描器认得出四种合成写法，且 file:line 点得对', () => {

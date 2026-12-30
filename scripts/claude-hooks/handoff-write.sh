@@ -11,22 +11,22 @@ ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 [ -z "$ROOT" ] && exit 0
 
 INPUT=$(cat)
-TRIGGER=$(printf '%s' "$INPUT" | jq -r '.trigger // empty' 2>/dev/null)
-TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)
-
-# 只在自动压缩时接力
-[ "$TRIGGER" != "auto" ] && exit 0
-{ [ -z "$TRANSCRIPT" ] || [ ! -f "$TRANSCRIPT" ]; } && exit 0
 command -v python3 >/dev/null 2>&1 || exit 0
 
 DIR="$ROOT/.claude/handoff"
-mkdir -p "$DIR"
 TS=$(date +%Y%m%d-%H%M%S)
 
-CARD=$(python3 - "$TRANSCRIPT" "$TS" <<'PY'
-import json, sys
+CARD=$(python3 - "$TS" 3<<<"$INPUT" <<'PY'
+import json, os, sys
 
-path, ts = sys.argv[1], sys.argv[2]
+try:
+    event = json.load(os.fdopen(3))
+    path = event.get('transcript_path')
+    if event.get('trigger') != 'auto' or not path or not os.path.isfile(path):
+        sys.exit(0)
+except (ValueError, AttributeError, TypeError, OSError):
+    sys.exit(0)
+ts = sys.argv[1]
 users, last_assistant = [], ''
 try:
     for line in open(path):
@@ -54,7 +54,7 @@ try:
             continue
         if role == 'user':
             # 跳过明显是 hook/系统注入的噪音
-            if txt.startswith(('⚠️', '【动手前', '【设计卡', '【接入模型', '【先查别人', '【调研', '【改规则', '【报完成前', '【修根因', '【方向检查', '【派工', '【命令全表', '【文件体积门岗', '【交付', 'UserPromptSubmit', '<')):
+            if txt.startswith(('⚠️', '【接模型】', '【先查别人】', '【反复修】', '【派工】', 'UserPromptSubmit', '<')):
                 continue
             users.append(txt)
         else:
@@ -76,6 +76,7 @@ print('\n'.join(out))
 PY
 )
 [ -z "$CARD" ] && exit 0
+mkdir -p "$DIR"
 
 printf '%s\n' "$CARD" > "$DIR/latest.md"
 cp "$DIR/latest.md" "$DIR/$TS.md" 2>/dev/null
