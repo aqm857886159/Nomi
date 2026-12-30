@@ -27,7 +27,7 @@ export const planReferenceBindingSchema = z.object({
 export type ShotFrameReferenceBinding = z.infer<typeof planReferenceBindingSchema>
 
 /** 按槽的参考绑定表（镜头、参考卡、生成画面共用这一份形状）。 */
-export const referenceBindingsSchema = z.record(z.array(planReferenceBindingSchema))
+export const referenceBindingsSchema = z.record(z.string(), z.array(planReferenceBindingSchema))
 
 /** 镜头 / 参考卡 / 生成画面共用的模型四件套形状。 */
 export const planModelChoiceShape = {
@@ -41,7 +41,7 @@ export const planModelChoiceShape = {
 export const frameImagePlanShape = {
   prompt: z.string(),
   ...planModelChoiceShape,
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
   referenceBindings: referenceBindingsSchema.optional(),
   autoReferenced: z.array(z.string()).optional(),
 }
@@ -76,9 +76,9 @@ export type GeneratedShotFrame = ShotFrame & { source: Extract<ShotFrameSource, 
 const [generatedSource, ...boundSources] = shotFrameSourceSchema.options
 export const savedFrameFields = {
   frames: z.array(shotFrameSchema.extend({
-    source: z.discriminatedUnion('kind', [generatedSource.passthrough(), ...boundSources]),
-  }).passthrough()).optional(),
-  inactiveFirstFrameDraft: frameImagePlanSchema.passthrough().optional(),
+    source: z.discriminatedUnion('kind', [generatedSource.loose(), ...boundSources]),
+  }).loose()).optional(),
+  inactiveFirstFrameDraft: frameImagePlanSchema.loose().optional(),
 }
 
 export const frameTransitionSchema = z.object({
@@ -100,24 +100,24 @@ export const legacyKeyframeShape = {
   enabled: z.boolean().optional(),
   prompt: z.string().optional(),
   ...planModelChoiceShape,
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
   referenceBindings: referenceBindingsSchema.optional(),
   autoReferenced: z.array(z.string()).optional(),
 }
 export const legacyKeyframeSchema = z.object(legacyKeyframeShape)
-const savedLegacyKeyframeSchema = legacyKeyframeSchema.passthrough()
+const savedLegacyKeyframeSchema = legacyKeyframeSchema.loose()
 export type LegacyKeyframeInput = z.infer<typeof legacyKeyframeSchema>
 
 /** 冻结的外部助手整稿面（`propose_storyboard_plan`）沿用的入参形状，入库即迁为 `frames`。 */
-export const legacyKeyframeWholeAskSchema = z.object({
+export const legacyKeyframeWholeAskSchema = z.strictObject({
   enabled: z.boolean().optional().describe('Image+video: generate first frame.'),
   prompt: z.string().optional().describe('Still composition, light, pose, setting.'),
   modelKey: z.string().optional().describe('Image model key (omit for default).'),
   modelVendor: z.string().optional().describe('Its provider.'),
   modeId: z.string().optional().describe('Image mode (prefer reference/edit for anchors).'),
   variantId: z.string().optional().describe('Such as pro.'),
-  params: z.record(generationParamValueSchema).optional().describe('Image model parameters.'),
-}).strict().optional().describe('First-frame plan.')
+  params: z.record(z.string(), generationParamValueSchema).optional().describe('Image model parameters.'),
+}).optional().describe('First-frame plan.')
 
 export type ShotFrameFields = {
   shotKind?: 'image' | 'video'
@@ -184,7 +184,7 @@ export function checkShotFrameInvariants(
   frames.forEach((frame, index) => {
     if (ids.has(frame.id)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['frames', index, 'id'],
         message: `Duplicate frame id: ${frame.id}`,
       })
@@ -197,21 +197,21 @@ export function checkShotFrameInvariants(
     const [firstId, lastId] = shot.endpointChoice.frameIds
     if (firstId === lastId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['endpointChoice', 'frameIds'],
         message: 'Endpoint choice must name two distinct frames',
       })
     }
     if (!ids.has(firstId)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['endpointChoice', 'frameIds', 0],
         message: `Unknown endpoint frame id: ${firstId}`,
       })
     }
     if (!ids.has(lastId)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['endpointChoice', 'frameIds', 1],
         message: `Unknown endpoint frame id: ${lastId}`,
       })
@@ -221,21 +221,21 @@ export function checkShotFrameInvariants(
   shot.frameTransitions?.forEach((transition, index) => {
     if (transition.fromFrameId === transition.toFrameId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['frameTransitions', index],
         message: 'Frame transition endpoints must be distinct',
       })
     }
     if (!ids.has(transition.fromFrameId)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['frameTransitions', index, 'fromFrameId'],
         message: `Unknown transition source frame id: ${transition.fromFrameId}`,
       })
     }
     if (!ids.has(transition.toFrameId)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['frameTransitions', index, 'toFrameId'],
         message: `Unknown transition target frame id: ${transition.toFrameId}`,
       })

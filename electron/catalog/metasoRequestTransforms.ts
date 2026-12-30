@@ -10,19 +10,19 @@ import { mediaContent, minimaxContent } from "./minimaxContentCodec";
 
 const text = z.string().trim().min(1);
 const url = z.string().min(1).refine(value => value.trim() === value, "Invalid media URL");
-const wrapped = z.object({ url }).strict();
+const wrapped = z.strictObject({ url });
 const parts = z.array(z.discriminatedUnion("type", [
-  z.object({ type: z.literal("text"), text }).strict(),
-  z.object({ type: z.literal("image_url"), image_url: wrapped, role: z.enum(["first_frame", "last_frame", "reference_image"]) }).strict(),
-  z.object({ type: z.literal("video_url"), video_url: wrapped, role: z.enum(["reference_video", "base_video"]) }).strict(),
-  z.object({ type: z.literal("audio_url"), audio_url: wrapped, role: z.literal("reference_audio") }).strict(),
+  z.strictObject({ type: z.literal("text"), text }),
+  z.strictObject({ type: z.literal("image_url"), image_url: wrapped, role: z.enum(["first_frame", "last_frame", "reference_image"]) }),
+  z.strictObject({ type: z.literal("video_url"), video_url: wrapped, role: z.enum(["reference_video", "base_video"]) }),
+  z.strictObject({ type: z.literal("audio_url"), audio_url: wrapped, role: z.literal("reference_audio") }),
 ]));
 const mediaKeys = ["first_frame_url", "last_frame_url", "reference_image_urls", "reference_video_urls", "reference_audio_urls", "base_video_url"];
 const mediaList = z.union([url, z.array(url)]);
 const sourceMetadata = z.object({
   hasAudio: z.literal(true).optional(), fps: z.literal(24).optional(),
-  width: z.number().int().positive().multipleOf(32).optional(), height: z.number().int().positive().multipleOf(32).optional(),
-  frameCount: z.number().int().min(107).max(362).refine(n => (n - 107) % 17 === 0).optional(),
+  width: z.int().positive().multipleOf(32).optional(), height: z.int().positive().multipleOf(32).optional(),
+  frameCount: z.int().min(107).max(362).refine(n => (n - 107) % 17 === 0).optional(),
   duration: z.number().positive().max(15).optional(), durationSeconds: z.number().positive().max(15).optional(),
 }).refine(({ width, height }) => !width || !height || (width * height >= 768 * 768 && width * height <= 768 * 1344),
   "Invalid base_video pixel area");
@@ -51,7 +51,7 @@ function checkMetadata(input: JsonRecord, spec?: MetasoVideo) {
   for (const kind of ["video", "audio"]) {
     const times = input[`reference_${kind}_durations`];
     if (times === undefined) continue;
-    const seconds = z.array(z.number().finite().min(spec?.modelKey === "happywan" ? 2 : 0)).parse(times);
+    const seconds = z.array(z.number().min(spec?.modelKey === "happywan" ? 2 : 0)).parse(times);
     if (seconds.reduce((sum, n) => sum + n, 0) > limit) throw new Error(desktopT("h3.duration", { limit }));
   }
 }
@@ -103,7 +103,7 @@ function generation(body: JsonRecord, refine: boolean) {
   const ratio = z.enum(["adaptive", ...H3_RATIOS]).default(media ? "adaptive" : "16:9")
     .parse(body.ratio === undefined ? body.aspect_ratio : body.ratio);
   if (!media && ratio === "adaptive") throw new Error(desktopT("h3.ratio"));
-  const duration = z.number().int().min(4).max(body.resolution === "2K" ? 15 : 30).parse(body.duration);
+  const duration = z.int().min(4).max(body.resolution === "2K" ? 15 : 30).parse(body.duration);
   const common = { model: "MiniMax-H3", content, duration, ratio };
   if (!refine) {
     return {
@@ -121,11 +121,11 @@ function generation(body: JsonRecord, refine: boolean) {
   return common;
 }
 
-const happyWanParameters = z.object({
+const happyWanParameters = z.strictObject({
   generate_audio: z.boolean().optional(),
-  seed: z.number().int().min(0).max(HAPPY_WAN_MAX_SEED).optional(),
+  seed: z.int().min(0).max(HAPPY_WAN_MAX_SEED).optional(),
   output_format: z.literal("mp4").optional(),
-}).strict();
+});
 
 function definedEntries(record: Record<string, unknown> | undefined) {
   if (!record) return {};
@@ -141,7 +141,7 @@ function vendorVideo(body: JsonRecord, spec: MetasoVideo) {
   const common = {
     model: spec.modelKey, content, ratio,
     resolution: z.enum(spec.resolutions).default("720p").parse(body.resolution),
-    duration: z.number().int().min(spec.min).max(spec.max).parse(body.duration),
+    duration: z.int().min(spec.min).max(spec.max).parse(body.duration),
     generate_tail_frame: videoParams.shape.generate_tail_frame.parse(switchValue(body.generate_tail_frame, body.return_last_frame)),
   };
   if (spec.modelKey !== "happywan") return common;
@@ -149,7 +149,7 @@ function vendorVideo(body: JsonRecord, spec: MetasoVideo) {
   const nested = happyWanParameters.optional().parse(body.model_parameters);
   const model_parameters = happyWanParameters.parse({
     generate_audio: H3_SWITCHES.generate_audio, output_format: "mp4",
-    ...definedEntries(happyWanParameters.strip().parse(body)), ...definedEntries(nested),
+    ...definedEntries(z.object(happyWanParameters.shape).parse(body)), ...definedEntries(nested),
   });
   return {
     ...common, model_parameters,
@@ -183,7 +183,7 @@ function imageSize(body: JsonRecord, extras: JsonRecord = {}) {
   if (w * h < 655360 || w * h > 20000000 || w * 3 < h || h * 3 < w) throw new Error(desktopT("h3.pixels"));
   return custom;
 }
-const imageInputs = z.array(z.union([url.transform(image_url => ({ image_url })), z.object({ image_url: url }).strict()])).max(3);
+const imageInputs = z.array(z.union([url.transform(image_url => ({ image_url })), z.strictObject({ image_url: url })])).max(3);
 function imageBody(body: JsonRecord, request: JsonRecord, extras: JsonRecord = {}) {
   const prompt = text.parse(body.prompt);
   if (Array.from(prompt).length > 2000) throw new Error(desktopT("h3.imagePrompt"));
@@ -192,7 +192,7 @@ function imageBody(body: JsonRecord, request: JsonRecord, extras: JsonRecord = {
   const output_format = z.enum(IMAGE_FORMATS).default("jpeg").parse(body.output_format);
   return {
     model: "MiniMax-H3-Image", prompt, size: imageSize(body, extras), output_format,
-    ...(output_format === "png" ? {} : { output_compression: z.number().int().min(0).max(100).default(95).parse(body.output_compression) }),
+    ...(output_format === "png" ? {} : { output_compression: z.int().min(0).max(100).default(95).parse(body.output_compression) }),
     enhance_prompt: z.boolean().default(true).parse(body.enhance_prompt),
     ...(images.length ? { images } : {}),
   };

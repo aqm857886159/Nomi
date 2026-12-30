@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { aiSceneSchema } from './aiSceneSchema'
 import { EVAL_SHOT_SIZES, CAMERA_MOVES, DIRECTOR_PLACEMENT_RELATIONS, DIRECTOR_SCENE_TEMPLATES } from './vocab'
 
-const finite = z.number().finite()
+const finite = z.number()
 const windowSchema = z.tuple([finite.nonnegative(), finite.nonnegative()]).refine(([a, b]) => b > a, 'window end must be greater than start')
 const relation = z.enum(DIRECTOR_PLACEMENT_RELATIONS)
 const environment = z.enum(['day', 'night', 'studio'])
@@ -64,7 +64,7 @@ export function validateDirectorUpsertIdentities(
   ctx: z.RefinementCtx,
 ): void {
   for (const issue of duplicateDirectorIdentities(input)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue })
+    ctx.addIssue({ code: 'custom', ...issue })
   }
 }
 
@@ -86,24 +86,24 @@ export function validateDirectorPlanReferences(
     setPieces: plan.scene.setPieces,
     shots: plan.shots,
   }, true)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue })
+    ctx.addIssue({ code: 'custom', ...issue })
   }
   const actorIds = new Set(plan.actors.map(a => a.id))
   const refs = new Set([...actorIds, ...(plan.scene.setPieces ?? []).map(p => p.id)])
   for (const actor of plan.actors) {
     if (!refs.has(actor.placement.ref) && !actor.placement.ref.startsWith('s1-')) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['actors', actor.id, 'placement', 'ref'], message: `unknown placement ref ${actor.placement.ref}` })
+      ctx.addIssue({ code: 'custom', path: ['actors', actor.id, 'placement', 'ref'], message: `unknown placement ref ${actor.placement.ref}` })
     }
   }
   for (const shot of plan.shots) {
     const root = shot.subject.split('.')[0]
     if (!actorIds.has(root)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shots', shot.id, 'subject'], message: `unknown subject ${root}` })
+      ctx.addIssue({ code: 'custom', path: ['shots', shot.id, 'subject'], message: `unknown subject ${root}` })
     }
     shot.subjects?.forEach((subject, index) => {
       const id = subject.split('.')[0]
       if (!actorIds.has(id)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shots', shot.id, 'subjects', index], message: `unknown subject ${id}` })
+        ctx.addIssue({ code: 'custom', path: ['shots', shot.id, 'subjects', index], message: `unknown subject ${id}` })
       }
     })
     const { angle } = shot
@@ -111,7 +111,7 @@ export function validateDirectorPlanReferences(
       ? angle.trim().match(/^(?:over_shoulder|pov):(.+)$/)?.[1]
       : ('over_shoulder' in angle ? angle.over_shoulder : ('pov' in angle ? angle.pov : undefined))
     if (cameraActor !== undefined && !actorIds.has(cameraActor)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shots', shot.id, 'angle'], message: `unknown camera actor ${cameraActor} (update with stage_camera)` })
+      ctx.addIssue({ code: 'custom', path: ['shots', shot.id, 'angle'], message: `unknown camera actor ${cameraActor} (update with stage_camera)` })
     }
   }
 }
@@ -132,7 +132,7 @@ export function validateNewDirectorBlocking(
   plan.blocking?.forEach(({ actor }, index) => {
     if (missing.has(actor)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['blocking', index, 'actor'],
         message: `blocking references unknown actor "${actor}"`,
       })
@@ -140,7 +140,7 @@ export function validateNewDirectorBlocking(
   })
 }
 
-export const directorPlanSchema = z.object({
+export const directorPlanSchema = z.strictObject({
   version: z.literal(2).default(2),
   scene: z.object({
     tags: z.array(z.string().min(1)).default([]),
@@ -166,7 +166,7 @@ export const directorPlanSchema = z.object({
     // manufacturing a clip name that cannot render.
     action: z.string().min(1).optional(),
   })).default([]),
-  shots: z.array(z.object({
+  shots: z.array(z.strictObject({
     id: z.string().min(1),
     window: windowSchema,
     transitionIn: z.enum(['cut', 'continuous']),
@@ -175,13 +175,13 @@ export const directorPlanSchema = z.object({
     size: z.enum(EVAL_SHOT_SIZES),
     angle: z.union([
       z.enum(['front', 'three_quarter', 'side', 'side_rear', 'back']),
-      z.object({ over_shoulder: z.string().min(1) }).strict(),
-      z.object({ pov: z.string().min(1) }).strict(),
+      z.strictObject({ over_shoulder: z.string().min(1) }),
+      z.strictObject({ pov: z.string().min(1) }),
     ]),
     height: z.enum(['eye', 'low', 'high', 'overhead']),
     move: z.object({ kind: z.union([extendedMove, z.literal('follow'), z.literal('static')]), direction: z.enum(['left', 'right', 'up', 'down', 'forward', 'backward']).optional(), amount: finite.positive().optional(), speed: z.enum(['slow', 'medium', 'fast']).default('medium'), easing: z.enum(['linear', 'ease_in', 'ease_out', 'ease_in_out']).default('linear') }),
-  }).strict()).min(1),
-}).strict().superRefine(validateDirectorPlanReferences)
+  })).min(1),
+}).superRefine(validateDirectorPlanReferences)
 
 export type DirectorPlan = z.infer<typeof directorPlanSchema>
 export type DirectorPlanShot = DirectorPlan['shots'][number]

@@ -12,58 +12,53 @@ const canonicalIdSchema = z.string().trim().min(1).max(512);
 const optionalCanonicalIdSchema = canonicalIdSchema.nullable();
 
 export const canvasAmbiguousCandidateSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     title: z.string().max(4_096),
-  })
-  .strict();
+  });
 export type CanvasAmbiguousCandidate = z.infer<typeof canvasAmbiguousCandidateSchema>;
 
 export const canvasAmbiguousReferenceSchema = z
-  .object({
+  .strictObject({
     requestedId: canonicalIdSchema,
     candidates: z.array(canvasAmbiguousCandidateSchema).min(2).max(96),
-  })
-  .strict();
+  });
 export type CanvasAmbiguousReference = z.infer<typeof canvasAmbiguousReferenceSchema>;
 
 export const canvasWriteAmbiguousRawEvidenceSchema = z
-  .object({
+  .strictObject({
     ambiguousReferences: z.array(canvasAmbiguousReferenceSchema).min(1).max(96),
-  })
-  .strict();
+  });
 export type CanvasWriteAmbiguousRawEvidence = z.infer<typeof canvasWriteAmbiguousRawEvidenceSchema>;
 
 const canvasWriteModelEvidenceSchema = z
-  .object({
+  .strictObject({
     modelKey: optionalCanonicalIdSchema,
     vendorKey: optionalCanonicalIdSchema,
     archetypeId: optionalCanonicalIdSchema,
     modeId: optionalCanonicalIdSchema,
     variantId: optionalCanonicalIdSchema,
-  })
-  .strict();
+  });
 
 const canvasWriteResultPointerEvidenceSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     type: canonicalIdSchema,
     taskId: canonicalIdSchema.optional(),
     assetId: canonicalIdSchema.optional(),
     assetRefId: canonicalIdSchema.optional(),
-  })
-  .strict();
+  });
 
-const groups = z.array(z.object({
+const groups = z.array(z.strictObject({
   id: canonicalIdSchema,
   categoryId: canonicalIdSchema,
   nodeIds: z.array(canonicalIdSchema).max(20_000),
-}).strict()).max(16);
+})).max(16);
 
 export const canvasWriteRawEvidenceSchema = z
-  .object({
+  .strictObject({
     node: z
-      .object({
+      .strictObject({
         id: canonicalIdSchema,
         kind: z.string().trim().min(1).max(128),
         title: z.string().max(4_096),
@@ -76,11 +71,9 @@ export const canvasWriteRawEvidenceSchema = z
         groupId: optionalCanonicalIdSchema,
         model: canvasWriteModelEvidenceSchema,
         currentResult: canvasWriteResultPointerEvidenceSchema.nullable(),
-      })
-      .strict(),
+      }),
     groups,
-  })
-  .strict();
+  });
 
 export type CanvasWriteRawEvidence = z.infer<typeof canvasWriteRawEvidenceSchema>;
 
@@ -96,34 +89,32 @@ export function checkCanvasBody(input: Extract<CanvasWriteInput, { operation: 's
   }])
 }
 
-const canvasWritePositionEvidenceSchema = z.object({ x: z.number().finite(), y: z.number().finite() }).strict();
+const canvasWritePositionEvidenceSchema = z.strictObject({ x: z.number(), y: z.number() });
 const canvasWriteBatchNodeEvidenceSchema = canvasWriteRawEvidenceSchema.shape.node
   .omit({ bodyHash: true, bodyText: true })
   .extend({ position: canvasWritePositionEvidenceSchema });
 const canvasWriteBatchEdgeEvidenceSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     source: canonicalIdSchema,
     target: canonicalIdSchema,
     mode: z.string().trim().min(1).max(128),
-    order: z.number().int().nonnegative().optional(),
-  })
-  .strict();
+    order: z.int().nonnegative().optional(),
+  });
 export const canvasWriteBatchRawEvidenceSchema = z
-  .object({
+  .strictObject({
     nodes: z.array(canvasWriteBatchNodeEvidenceSchema).max(20_000),
     edges: z.array(canvasWriteBatchEdgeEvidenceSchema).max(40_000),
     groups,
-    storyboard: z.object({
+    storyboard: z.strictObject({
       documentId: canonicalIdSchema,
       storyboardId: canonicalIdSchema.nullable(),
       contentHash: canonicalIdSchema,
-    }).strict().optional(),
-    resolvedReferences: z.array(z.object({ requestedId: canonicalIdSchema, nodeId: canonicalIdSchema }).strict()).max(96),
+    }).optional(),
+    resolvedReferences: z.array(z.strictObject({ requestedId: canonicalIdSchema, nodeId: canonicalIdSchema })).max(96),
     ambiguousReferences: z.array(canvasAmbiguousReferenceSchema).max(96).optional(),
     activeCategoryId: canonicalIdSchema.optional(),
-  })
-  .strict();
+  });
 export type CanvasWriteBatchRawEvidence = z.infer<typeof canvasWriteBatchRawEvidenceSchema>;
 
 /** 整理画布的分类唯一裁决口：显式传入 > 取证时的当前分类 > 默认 shots。 */
