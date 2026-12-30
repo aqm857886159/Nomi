@@ -49,15 +49,15 @@ const paint = (nodes: GenerationCanvasNode[]) => act(async () => useGenerationCa
 const lines = () => [...host.querySelectorAll<HTMLElement>('[data-node-pointer="line"]')]
 
 /** 主进程记下的那一份：这几条交出去了，卡已经收掉。 */
-function handedOver(shotIds = ['s0', 's1', 's2']): void {
+function handedOver(shotIds = ['s0', 's1', 's2'], unclear?: string): void {
   const at = '2026-12-27T00:00:00Z'
   useProductionCanvasLandingStore.getState().setRuns('p1', { batch: {
     runId: 'batch', gates: [], jobs: [],
     generationPlan: {
       operationId: 'op-1', shots: PROMPTS.map((_, index) => ({ shotId: `s${index}`, nodeId: `n${index}` })),
       presentations: [{
-        shotIds: PROMPTS.map((_, index) => `s${index}`), fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
-        handOvers: shotIds.map((shotId) => ({ shotId, by: 'gesture', at, canvasRunId: shotId, settled: { at, outcome: 'accepted' } })),
+        shotIds: PROMPTS.map((_, index) => `s${index}`), fromGate: 0, openedAt: at, closed: { at, by: unclear ? 'user_closed' : 'handed_to_canvas' },
+        handOvers: shotIds.map((shotId) => ({ shotId, by: 'gesture', at, canvasRunId: shotId, settled: { at, outcome: shotId === unclear ? 'unknown' : 'accepted' } })),
       }],
     },
   } } as never)
@@ -176,6 +176,18 @@ describe('点了「生成」以后', () => {
     expect(lines()).toHaveLength(3)
     expect(lines()[0]!.textContent).toMatch(/^1「您好，外卖到了。」生成中.*25%$/)
     expect(host.querySelector('[data-v4-block="generation-sent-line"]')!.textContent).toBe('3 条都发出去了，扣约 2.72 积分。')
+  })
+
+  it.each(['zh-CN', 'en'])('中间一镜待核对后关卡，不把三镜都说成已发出（%s）', async locale => {
+    await i18n.changeLanguage(locale)
+    await mount()
+    await paint(shots(index => index === 1
+      ? { status: 'success', result: { id: 'old', type: 'video', url: 'nomi-local://old.mp4', createdAt: 1 } }
+      : { status: 'running' }))
+    await act(async () => { handedOver(undefined, 's1'); store.setState({ offer: null }) })
+    expect(host.querySelector('[data-v4-block="generation-sent-line"]')).toBeNull()
+    expect(lines()[1]?.querySelector('[data-line-state]')?.textContent).toBe(i18n.t('agentPanelV4.spendCard.pointerUnclear'))
+    expect(host.querySelector('[data-receipt-phase="generating"]')).not.toBeNull()
   })
 
   it('没交全（中途停下）不说「都发出去了」，也不写那个整批的数', async () => {
