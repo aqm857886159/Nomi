@@ -11,11 +11,8 @@
   单选 「每步都问」
   单选 「均衡」 选中
   单选 「按策略自动」
-字：DesignSegmentedControl · Mantine 封装（size=xs · fullWidth）
-分组
-  单选 选中
-  字：Claude Code
-  单选
-  字：Codex
-  单选
-  字：pi
+字：NomiSegmented · 助手选择（density=compact）
+分组「AI 助手」
+  单选 「Claude Code」 选中
+  单选 「Codex」
+  单选 「pi」

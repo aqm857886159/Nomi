@@ -1,19 +1,11 @@
 # host-config/host-config-03-status-host-approval-en-dark
 图片（有）
 字：AI agents 1 Install your assistant · 2 Connect Nomi · 3 Ask to check Finish setup
-分组
-  单选
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Claude Desktop
-  单选
-  图片（有）
-  字：Codex
-  单选 选中
-  图片（有）
-  字：Cursor
+分组「AI agents」
+  单选 「Claude Code」
+  单选 「Claude Desktop」
+  单选 「Codex」
+  单选 「Cursor」 选中
 图标：plug-connected
 字：Open Nomi in Cursor to finish Cursor may ask you to approve Nomi once on first use. The setup works: 24 tools available, waiting for the assistant to connect.
 按钮 「Remove connection」

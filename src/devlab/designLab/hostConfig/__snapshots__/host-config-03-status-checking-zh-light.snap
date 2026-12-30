@@ -1,19 +1,11 @@
 # host-config/host-config-03-status-checking-zh-light
 图片（有）
 字：AI 助手 1 安装助手 2 接入 Nomi 3 发一句话核对 检测中…
-分组
-  单选
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Claude Desktop
-  单选 选中
-  图片（有）
-  字：Codex
-  单选
-  图片（有）
-  字：Cursor
+分组「AI 助手」
+  单选 「Claude Code」
+  单选 「Claude Desktop」
+  单选 「Codex」 选中
+  单选 「Cursor」
 图标：plug-connected
 字：已写入 Codex 配置 重启 Codex 后生效。
 按钮 「撤销接入」

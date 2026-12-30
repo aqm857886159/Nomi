@@ -2,6 +2,9 @@
 按钮 「Drag to reorder shots」 图标：grip-vertical
 按钮 「Shot actions」 图标：dots
 按钮 「01」 语义名：Select shot 1 提示：林薇冲进后巷，镜头跟拍，雨水溅起，霓虹在 · Original model · 5s
+分组「Shot 1 frames」
+  按钮 「Video」 图标：video 选中
+  按钮 「Frame」 语义名：Add frame 图标：plus
 输入框 「Prompt for shot 1」 占位：Describe the shot: camera movement + action progression (do not repeat static reference card descriptions) 值：林薇冲进后巷，镜头跟拍，雨水溅起，霓虹在积水里晃
 按钮 「Seedance 2.0 (RunningHub)」 语义名：Model 图标：chevron-down
 按钮 「Text to video」 语义名：Mode 图标：typography,chevron-down

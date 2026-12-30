@@ -28,6 +28,7 @@ export const SCREEN_DIRS: Record<string, string> = {
   editing: 'editing',
   storyboard: 'storyboard',
   'storyboard-reuse': 'storyboardReuse',
+  'storyboard-frames': 'storyboardFrames',
   'storyboard-batch': 'storyboardBatch',
   'host-config': 'hostConfig',
   'canvas-add-menu': 'canvasAddMenu',
@@ -81,7 +82,7 @@ export function unrenderableReason(screenId: string, stateId: string): string | 
 export const TILE_LOCK_GROUPS: Record<string, readonly string[]> = {
   '01-agent-v4': ['agent-panel-v4'],
   '02-node-composer': ['node-composer-bar'],
-  '03-storyboard-reuse': ['storyboard-reuse'],
+  '03-storyboard-reuse': ['storyboard-reuse', 'storyboard-frames'],
   '04-storyboard-core': ['storyboard', 'storyboard-batch'],
   '05-canvas': [
     'canvas-handles',

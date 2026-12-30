@@ -1,19 +1,11 @@
 # host-config/host-config-03-status-using-zh-light
 图片（有）
 字：AI 助手 1 安装助手 2 接入 Nomi 3 发一句话核对 近期活动
-分组
-  单选 选中
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Claude Desktop
-  单选
-  图片（有）
-  字：Codex
-  单选
-  图片（有）
-  字：Cursor
+分组「AI 助手」
+  单选 「Claude Code」 选中
+  单选 「Claude Desktop」
+  单选 「Codex」
+  单选 「Cursor」
 图标：circle-check
 字：Claude Code 连接过 Nomi 刚刚调用了「读取项目与制作状态」· 这次会话已调用 7 次工具
 按钮 「撤销接入」

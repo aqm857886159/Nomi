@@ -1,22 +1,11 @@
 # creation-ai-rewrite/rewrite-empty-zh-light
 分组「创作文档编辑区」
   按钮 「第 3 场 · 林薇家 · 夜」 语义名：切换文稿：第 3 场 · 林薇家 · 夜 图标：file-text,chevron-down
-  按钮 「加粗」 图标：bold
-  按钮 「斜体」 图标：italic
-  按钮 「删除线」 图标：strikethrough
-  按钮 「高亮」 图标：highlight
-  按钮 「一级标题」 图标：h-1
-  按钮 「二级标题」 图标：h-2
-  按钮 「三级标题」 图标：h-3
-  按钮 「引用」 图标：blockquote
-  按钮 「项目符号」 图标：list
-  按钮 「编号列表」 图标：list-numbers
-  按钮 「待办列表」 图标：list-check
-  按钮 「链接」 图标：link
-  按钮 「更多格式」 图标：dots
+  按钮 「正文」 图标：typography,chevron-down
   按钮 「撤销」 图标：arrow-back-up 不能点
   按钮 「重做」 图标：arrow-forward-up 不能点
-  按钮 「拆成镜头」 不能点
+  按钮 「更多格式」 图标：dots
+  按钮 「拆整篇」 语义名：拆整篇为镜头 图标：layout-rows 不能点
   输入框
   字：写在这里，写完就能拍
   按钮 「1 2 3 拆成镜头 一句一镜，每镜接着出图、出视频」 语义名：拆成镜头

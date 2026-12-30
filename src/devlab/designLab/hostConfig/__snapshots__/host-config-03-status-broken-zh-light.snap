@@ -1,19 +1,11 @@
 # host-config/host-config-03-status-broken-zh-light
 图片（有）
 字：AI 助手 1 安装助手 2 接入 Nomi 3 发一句话核对 配置已失效
-分组
-  单选 选中
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Claude Desktop
-  单选
-  图片（有）
-  字：Codex
-  单选
-  图片（有）
-  字：Cursor
+分组「AI 助手」
+  单选 「Claude Code」 选中
+  单选 「Claude Desktop」
+  单选 「Codex」
+  单选 「Cursor」
 图标：alert-triangle
 字：接入配置需要更新 Claude Code 还在查找旧版 Nomi。请升级连接，改用当前版本。
 按钮 「升级接入 Claude Code」 图标：refresh

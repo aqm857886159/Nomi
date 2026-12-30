@@ -4,16 +4,10 @@
 图标：alert-triangle
 字：Not changed (Claude Code, Codex, Cursor, Nomi ACP): the new way to connect is not available right now. The old connection keeps working. Try again later.
 按钮 「Try again」
-分组
-  单选 选中
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Codex
-  单选
-  图片（有）
-  字：Cursor
+分组「AI agents」
+  单选 「Claude Code」 选中
+  单选 「Codex」
+  单选 「Cursor」
 图标：plug-connected
 字：Claude Code config written Restart Claude Code to apply the change.
 按钮 「Remove connection」

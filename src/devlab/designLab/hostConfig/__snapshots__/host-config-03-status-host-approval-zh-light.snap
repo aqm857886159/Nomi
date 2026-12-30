@@ -1,19 +1,11 @@
 # host-config/host-config-03-status-host-approval-zh-light
 图片（有）
 字：AI 助手 1 安装助手 2 接入 Nomi 3 发一句话核对 等你完成接入
-分组
-  单选
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Claude Desktop
-  单选
-  图片（有）
-  字：Codex
-  单选 选中
-  图片（有）
-  字：Cursor
+分组「AI 助手」
+  单选 「Claude Code」
+  单选 「Claude Desktop」
+  单选 「Codex」
+  单选 「Cursor」 选中
 图标：plug-connected
 字：等你在 Cursor 里打开 Cursor 首次调用 Nomi 时可能会再向你确认一次。 配置能用：24 个工具可用，等助手来连。
 按钮 「撤销接入」

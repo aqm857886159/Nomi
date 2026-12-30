@@ -83,6 +83,16 @@ export function installLabJsdomShims(): void {
     ;(globalThis as Record<string, unknown>).__nomiLabPendingResize = () => pendingResizeCallbacks
   }
 
+  // jsdom 不提供 CSS.escape；产品里用它拼属性选择器（如 RemadeTable 滚到摊开的那一镜）。样张里的 id 都是简单字符，只转义引号和反斜杠。
+  if (typeof (globalThis as { CSS?: { escape?: unknown } }).CSS?.escape !== 'function') {
+    const existing = (globalThis as { CSS?: object }).CSS ?? {}
+    Object.defineProperty(globalThis, 'CSS', {
+      writable: true,
+      configurable: true,
+      value: Object.assign(existing, { escape: (value: string) => String(value).replace(/["\\]/g, '\\$&') }),
+    })
+  }
+
   if (typeof globalThis.IntersectionObserver !== 'function') {
     globalThis.IntersectionObserver = class IntersectionObserver {
       readonly root = null

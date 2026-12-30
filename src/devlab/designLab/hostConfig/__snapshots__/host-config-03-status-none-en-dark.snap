@@ -1,19 +1,11 @@
 # host-config/host-config-03-status-none-en-dark
 图片（有）
 字：AI agents 1 Install your assistant · 2 Connect Nomi · 3 Ask to check Not connected
-分组
-  单选
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Claude Desktop
-  单选 选中
-  图片（有）
-  字：Codex
-  单选
-  图片（有）
-  字：Cursor
+分组「AI agents」
+  单选 「Claude Code」
+  单选 「Claude Desktop」
+  单选 「Codex」 选中
+  单选 「Cursor」
 图标：plug-connected
 字：Codex is not connected yet Connect Nomi to Codex in one click. Then it can create projects, split shots, and generate images with your configured models.
 按钮 「Connect to Codex」 图标：plug-connected

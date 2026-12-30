@@ -5,16 +5,10 @@
 字：We back up first. Leaving it as is keeps working until the next version.
 按钮 「Not now」
 按钮 「Switch over」
-分组
-  单选 选中
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Codex
-  单选
-  图片（有）
-  字：Cursor
+分组「AI agents」
+  单选 「Claude Code」 选中
+  单选 「Codex」
+  单选 「Cursor」
 图标：plug-connected
 字：Claude Code config written Restart Claude Code to apply the change.
 按钮 「Remove connection」

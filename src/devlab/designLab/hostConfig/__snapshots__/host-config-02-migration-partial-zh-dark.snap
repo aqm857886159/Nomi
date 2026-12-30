@@ -8,16 +8,10 @@
 图标：alert-triangle
 字：Cursor 没改：没能先备份，所以没动它，原来的连接照常可用。请确认它的配置文件所在文件夹可写，再试一次。
 按钮 「再试一次」
-分组
-  单选 选中
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Codex
-  单选
-  图片（有）
-  字：Cursor
+分组「AI 助手」
+  单选 「Claude Code」 选中
+  单选 「Codex」
+  单选 「Cursor」
 图标：plug-connected
 字：已写入 Claude Code 配置 重启 Claude Code 后生效。
 按钮 「撤销接入」

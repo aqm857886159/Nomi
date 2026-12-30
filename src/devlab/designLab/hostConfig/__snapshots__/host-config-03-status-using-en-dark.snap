@@ -1,19 +1,11 @@
 # host-config/host-config-03-status-using-en-dark
 图片（有）
 字：AI agents 1 Install your assistant · 2 Connect Nomi · 3 Ask to check Recent activity
-分组
-  单选 选中
-  图片（有）
-  字：Claude Code
-  单选
-  图片（有）
-  字：Claude Desktop
-  单选
-  图片（有）
-  字：Codex
-  单选
-  图片（有）
-  字：Cursor
+分组「AI agents」
+  单选 「Claude Code」 选中
+  单选 「Claude Desktop」
+  单选 「Codex」
+  单选 「Cursor」
 图标：circle-check
 字：Claude Code has connected to Nomi Just called “Read project and production status” · 7 tool calls this session
 按钮 「Remove connection」

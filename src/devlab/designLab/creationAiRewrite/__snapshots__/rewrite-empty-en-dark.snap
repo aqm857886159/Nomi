@@ -1,22 +1,11 @@
 # creation-ai-rewrite/rewrite-empty-en-dark
 分组「Creation document editor」
   按钮 「Scene 3 · Lin Wei’s home · Night」 语义名：Switch document: Scene 3 · Lin Wei’s home · Night 图标：file-text,chevron-down
-  按钮 「Bold」 图标：bold
-  按钮 「Italic」 图标：italic
-  按钮 「Strikethrough」 图标：strikethrough
-  按钮 「Highlight」 图标：highlight
-  按钮 「Heading 1」 图标：h-1
-  按钮 「Heading 2」 图标：h-2
-  按钮 「Heading 3」 图标：h-3
-  按钮 「Quote」 图标：blockquote
-  按钮 「Bulleted list」 图标：list
-  按钮 「Numbered list」 图标：list-numbers
-  按钮 「Task list」 图标：list-check
-  按钮 「Link」 图标：link
-  按钮 「More formatting」 图标：dots
+  按钮 「Paragraph」 图标：typography,chevron-down
   按钮 「Undo」 图标：arrow-back-up 不能点
   按钮 「Redo」 图标：arrow-forward-up 不能点
-  按钮 「To shots」 不能点
+  按钮 「More formatting」 图标：dots
+  按钮 「Split draft」 语义名：Split draft into shots 图标：layout-rows 不能点
   输入框
   字：Write it here, then shoot it
   按钮 「1 2 3 Split into shots One line, one shot. Then make each one」 语义名：Split into shots

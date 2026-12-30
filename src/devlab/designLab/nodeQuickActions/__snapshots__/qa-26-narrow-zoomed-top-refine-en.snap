@@ -13,13 +13,13 @@
 按钮 「Angles & Grid」
 按钮 「More image actions」
 菜单「Edit image」
-  分组
+  分组「Generate a new image」
     字：Generate a new image
     菜单项 「Edit one area」 图标：marquee-2
     菜单项 「Split layers」 图标：stack-2
     菜单项 「Upscale No upscale model available yet」 提示：No upscale model available yet 图标：zoom-scan 不能点
     菜单项 「Outpaint」 图标：viewport-wide
-  分组
+  分组「On this device」
     字：On this device
     菜单项 「Whiteboard」 图标：brush
     菜单项 「Crop」 图标：crop

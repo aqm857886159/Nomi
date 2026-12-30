@@ -1,10 +1,8 @@
 # host-config/host-config-01-elsewhere
 图片（有）
 字：AI 助手 1 安装助手 2 接入 Nomi 3 发一句话核对 等你完成接入
-分组
-  单选 选中
-  图片（有）
-  字：Claude Code
+分组「AI 助手」
+  单选 「Claude Code」 选中
 图标：alert-triangle
 字：该客户端当前指向另一份 Nomi： /Users/me/Downloads/Nomi Preview.app/Contents/Frameworks/Nomi Helper.app/Contents/MacOS/Nomi Helper /Users/me/Library/Application Support/Nomi
 按钮 「切到这一份」 图标：refresh

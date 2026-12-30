@@ -4,9 +4,6 @@
 图标：svg(0 0 28 28)
 字：No m i
 图标：nomi-logo
-字：⚠️ NomiAILabel：组件已实现，生产零调用点（本格是能力展示，不是现役形态）
-图标：nomi-logo
-字：No m i AI
 字：NomiLoadingMark · 14 / 18 / 32px + label（约 8 处真实调用点都传 label）
 图标：nomi-logo
 图标：nomi-logo

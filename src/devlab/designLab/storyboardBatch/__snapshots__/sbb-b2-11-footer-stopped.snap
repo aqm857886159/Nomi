@@ -1,6 +1,5 @@
 # storyboard-batch/sbb-b2-11-footer-stopped
-按钮 「返回文稿」
+按钮 「生成剩余 4 镜」 图标：player-play
 图标：alert-triangle
 字：参考卡没生成成功，镜头还没有发出
 字：已完成 2
-按钮 「生成剩余」 图标：player-play

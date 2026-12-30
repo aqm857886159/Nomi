@@ -1,6 +1,7 @@
 # canvas-add-menu/canvas-add-03-context-menu-full
+输入框
+按钮 「添加节点菜单」 展开
 菜单「添加节点菜单」
-  输入框
   分组「生成」
     字：生成
     菜单项 「图片」 语义名：添加图片节点 图标：photo
