@@ -15,7 +15,7 @@
   <a href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><img src="docs/assets/readme/en/download-windows.svg" alt="Download for Windows" height="42"></a>
 </p>
 
-<p align="center"><sub>On an Intel Mac? <a href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg">Use this installer</a> · <a href="#download">First&nbsp;launch&nbsp;blocked? Read&nbsp;this</a></sub></p>
+<p align="center"><sub>On an Intel Mac? <a href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg">Use this installer</a> · <a href="#download">First&nbsp;launch&nbsp;blocked?&nbsp;Read&nbsp;this</a></sub></p>
 
 <p align="center"><a href="https://nomiaqm.com/clips/nomi-promo-en.mp4"><picture>
   <source media="(max-width: 600px)" srcset="docs/assets/readme/en/hero-phone.webp">

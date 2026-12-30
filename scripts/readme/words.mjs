@@ -10,7 +10,7 @@ export const readmeWords = {
     title: 'Out to be the most badass canvas in AI advertising.',
     lede: 'Nomi is a desktop app for AI video ads:<br>product photo in, finished ad out.<br>Free and open source. Pay&nbsp;only&nbsp;for&nbsp;the&nbsp;models&nbsp;you&nbsp;use.',
     download: { mac: 'Download for Mac', windows: 'Download for Windows' },
-    otherDownloads: (intel, section) => `On an Intel Mac? <a href="${intel}">Use this installer</a> · <a href="${section}">First&nbsp;launch&nbsp;blocked? Read&nbsp;this</a>`,
+    otherDownloads: (intel, section) => `On an Intel Mac? <a href="${intel}">Use this installer</a> · <a href="${section}">First&nbsp;launch&nbsp;blocked?&nbsp;Read&nbsp;this</a>`,
     heroAlt: 'Inside Nomi: one product photo of a hand cream on the canvas, three shots made from it, then the finished vertical ad playing above the timeline.',
     heroCaption: (film) => `One product photo, one 14-second vertical ad. The project is there the first time you open Nomi. <a href="${film}">Watch the Nomi film (90s)</a>`,
     filmsHeading: 'Watch the films first.',
