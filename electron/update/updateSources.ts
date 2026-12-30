@@ -7,25 +7,23 @@ import { CancellationToken } from "electron-updater/out/types";
 import { logWarn } from "../logging/logger";
 
 const GITHUB = { provider: "github", owner: "aqm857886159", repo: "Nomi" } as const;
-const OWN_DOMAIN = { ...GITHUB, host: "nomiaqm.com" } as const;
 
-// 库自己的超时在 Electron 里不生效（它等的 socket 事件 Electron 不发），对方接了不回话会一直等下去。
-// 只给我们的域名限时：后面还有 GitHub 可问；GitHub 是最后一处，和原来一样等它。
-const ANSWER_MS = 15_000;
-const SILENCE_MS = 30_000;
+// 库自己的超时在 Electron 里不生效（它等的 socket 事件 Electron 不发），对方接了不回话会一直等下去，所以由我们限时。
+// 我们的域名后面还有 GitHub 可问，少等一会儿；GitHub 是最后一处，按库原来想要的 60 秒。
+const PLACES = {
+  own: { source: { ...GITHUB, host: "nomiaqm.com" }, answerMs: 15_000, silenceMs: 30_000 },
+  github: { source: GITHUB, answerMs: 60_000, silenceMs: 60_000 },
+};
 
 type Release = Awaited<ReturnType<GitHubProvider["getLatestVersion"]>>;
-type Source = ConstructorParameters<typeof GitHubProvider>[0];
+type Place = { source: ConstructorParameters<typeof GitHubProvider>[0]; answerMs: number; silenceMs: number };
 
 export type UpdateSources = {
   /** 下载查到的那一版：先从我们的域名；连不上、给的不对、没了动静，就从 GitHub 从头下同一份。收回了的那一版不再换地方下。 */
   download: (isWithdrawn: () => boolean) => Promise<void>;
 };
 
-export function connectUpdateSources(
-  updater: AppUpdater,
-  { own = OWN_DOMAIN, github = GITHUB, answerMs = ANSWER_MS, silenceMs = SILENCE_MS }: { own?: Source; github?: Source; answerMs?: number; silenceMs?: number } = {},
-): UpdateSources {
+export function connectUpdateSources(updater: AppUpdater, { own, github }: { own: Place; github: Place } = PLACES): UpdateSources {
   let downloadFromGitHub = false;
 
   class OwnDomainFirst extends Provider<Release> {
@@ -34,8 +32,8 @@ export function connectUpdateSources(
 
     constructor(_options: unknown, ...rest: [AppUpdater, ConstructorParameters<typeof GitHubProvider>[2]]) {
       super(rest[1]);
-      this.own = new GitHubProvider(own, ...rest);
-      this.github = new GitHubProvider(github, ...rest);
+      this.own = new GitHubProvider(own.source, ...rest);
+      this.github = new GitHubProvider(github.source, ...rest);
     }
 
     override setRequestHeaders(headers: Parameters<GitHubProvider["setRequestHeaders"]>[0]): void {
@@ -45,10 +43,10 @@ export function connectUpdateSources(
 
     async getLatestVersion(): Promise<Release> {
       try {
-        return await within(answerMs, this.askOwnDomain());
+        return await within(own.answerMs, this.askOwnDomain());
       } catch (error) {
         logWarn("update", "update-own-domain-check-failed", undefined, error);
-        return this.github.getLatestVersion();
+        return within(github.answerMs, this.github.getLatestVersion());
       }
     }
 
@@ -69,31 +67,39 @@ export function connectUpdateSources(
   // 不拼差量，每次下整份：拼一次要发三百到六百多个小请求，会吃光官网每天的请求额度；最近两版实测，一版省一半多，一版只省 2%。
   updater.disableDifferentialDownload = true;
 
+  const downloadFrom = async (place: Place): Promise<void> => {
+    downloadFromGitHub = place === github;
+    const cancellation = new CancellationToken();
+    const silence = setTimeout(() => cancellation.cancel(), place.silenceMs);
+    const heard = (): void => { silence.refresh(); };
+    updater.on("download-progress", heard);
+    try {
+      await updater.downloadUpdate(cancellation);
+    } catch (error) {
+      throw cancellation.cancelled ? noAnswer(place.silenceMs) : error;
+    } finally {
+      clearTimeout(silence);
+      updater.off("download-progress", heard);
+    }
+  };
+
   return {
     async download(isWithdrawn) {
-      downloadFromGitHub = false;
-      const cancellation = new CancellationToken();
-      const silence = setTimeout(() => cancellation.cancel(), silenceMs);
-      const heard = (): void => { silence.refresh(); };
-      updater.on("download-progress", heard);
       try {
-        await updater.downloadUpdate(cancellation);
-        return;
+        await downloadFrom(own);
       } catch (error) {
         if (isWithdrawn()) throw error;
         logWarn("update", "update-own-domain-download-failed", undefined, error);
-      } finally {
-        clearTimeout(silence);
-        updater.off("download-progress", heard);
+        await downloadFrom(github);
       }
-      downloadFromGitHub = true;
-      await updater.downloadUpdate();
     },
   };
 }
 
+const noAnswer = (ms: number): Error => Object.assign(new Error(`no answer in ${ms} ms`), { code: "ETIMEDOUT" });
+
 function within<T>(ms: number, answer: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout;
-  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${ms} ms`)), ms); });
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(noAnswer(ms)), ms); });
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }

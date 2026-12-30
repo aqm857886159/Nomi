@@ -16,6 +16,10 @@ import { connectUpdateSources } from "./updateSources";
 
 type Reply = (request: IncomingMessage, response: ServerResponse) => void;
 
+/** 会回话的那一处等多久都行；要它不回话的那几条才只等一下。 */
+const PLENTY = 20_000;
+const A_MOMENT = 300;
+
 const REPO = "/aqm857886159/Nomi/releases";
 const INSTALLER = crypto.randomBytes(300_000);
 const sha512 = (data: Buffer): string => crypto.createHash("sha512").update(data).digest("base64");
@@ -41,7 +45,7 @@ afterEach(() => {
 });
 
 /** 一个发布页。`bad` 里写的那几个地址换成坏的回法。 */
-async function site(latestPath: string, bad: { info?: Reply; manifest?: Reply; installer?: Reply; rollout?: number }) {
+async function site(latestPath: string, bad: { info?: Reply; manifest?: Reply; installer?: Reply; rollout?: number; waitMs?: number }) {
   const asked: string[] = [];
   const good: Record<string, Reply> = {
     [`${REPO}.atom`]: send(`<feed><entry><title>0.26.0</title><link href="https://github.com${REPO}/tag/v0.26.0"/><content>notes</content></entry></feed>`),
@@ -77,8 +81,8 @@ async function app(bad: { own?: Parameters<typeof site>[1]; github?: Parameters<
   const events: string[] = [];
   for (const name of ["checking-for-update", "update-available", "update-not-available", "update-downloaded"] as const) updater.on(name, () => events.push(name));
   updater.on("error", () => undefined);
-  const source = { provider: "github", owner: "aqm857886159", repo: "Nomi", protocol: "http" } as const;
-  const sources = connectUpdateSources(updater, { own: { ...source, host: own.host }, github: { ...source, host: github.host }, answerMs: 300, silenceMs: 300 });
+  const place = (host: string, { waitMs = PLENTY }: { waitMs?: number } = {}) => ({ source: { provider: "github", owner: "aqm857886159", repo: "Nomi", protocol: "http", host } as const, answerMs: waitMs, silenceMs: waitMs });
+  const sources = connectUpdateSources(updater, { own: place(own.host, bad.own), github: place(github.host, bad.github) });
   return {
     own, github, events, check: () => updater.checkForUpdates(),
     download: (isWithdrawn = () => false) => sources.download(isWithdrawn),
@@ -97,7 +101,7 @@ it("我们的域名在：查和下都从我们这儿走，GitHub 一次都不问
 });
 
 it.each<[string, Parameters<typeof site>[1]]>([
-  ["连不上", { info: refused }], ["接了不回话", { info: never }], ["回错误页", { info: errorPage }], ["回了个网页", { info: webPage }],
+  ["连不上", { info: refused }], ["接了不回话", { info: never, waitMs: A_MOMENT }], ["回错误页", { info: errorPage }], ["回了个网页", { info: webPage }],
   ["给的说明只有半截", { manifest: send("version: 0.26.0\nfiles:\n") }], ["给的说明是别的版本的", { manifest: send(yml().replace("version: 0.26.0", "version: 0.27.0")) }],
 ])("查更新时我们的域名%s：自己去问 GitHub，界面只看到一次有新版", async (_name, own) => {
   const nomi = await app({ own });
@@ -106,12 +110,12 @@ it.each<[string, Parameters<typeof site>[1]]>([
   expect(nomi.events).toEqual(["checking-for-update", "update-available"]);
 });
 
-it.each([
-  ["连不上", refused], ["接了不回话", never], ["回错误页", errorPage], ["回了个网页", webPage],
-  ["下到一半断了", half((response) => response.destroy())], ["下到一半不动了", half(never as never)],
-  ["给的不是那一份", send(crypto.randomBytes(INSTALLER.length))],
-])("下载时我们的域名%s：从 GitHub 从头下，下好的还是对得上的那一份", async (_name, installer) => {
-  const nomi = await app({ own: { installer } });
+it.each<[string, Parameters<typeof site>[1]]>([
+  ["连不上", { installer: refused }], ["接了不回话", { installer: never, waitMs: A_MOMENT }], ["回错误页", { installer: errorPage }], ["回了个网页", { installer: webPage }],
+  ["下到一半断了", { installer: half((response) => response.destroy()) }], ["下到一半不动了", { installer: half(() => undefined), waitMs: A_MOMENT }],
+  ["给的不是那一份", { installer: send(crypto.randomBytes(INSTALLER.length)) }],
+])("下载时我们的域名%s：从 GitHub 从头下，下好的还是对得上的那一份", async (_name, own) => {
+  const nomi = await app({ own });
   await nomi.check();
   await nomi.download();
   expect(nomi.downloaded().equals(INSTALLER)).toBe(true);
@@ -125,6 +129,18 @@ it("放量没轮到：我们的域名说了算；它坏了去问 GitHub，也一
     expect((await nomi.check())?.isUpdateAvailable).toBe(false);
     expect(nomi.github.asked).toHaveLength(own.info ? 3 : 0);
   }
+});
+
+it("我们的域名坏了、GitHub 又接了不回话：查和下都报连不上，不会一直转；它好了再点一次就下好", async () => {
+  const unchecked = await app({ own: { info: errorPage }, github: { info: never, waitMs: A_MOMENT } });
+  await expect(unchecked.check()).rejects.toMatchObject({ code: "ETIMEDOUT" });
+
+  const replies: Reply[] = [never];
+  const nomi = await app({ own: { installer: errorPage }, github: { installer: (...at) => (replies.shift() ?? send(INSTALLER))(...at), waitMs: A_MOMENT } });
+  await nomi.check();
+  await expect(nomi.download()).rejects.toMatchObject({ code: "ETIMEDOUT" });
+  await nomi.download();
+  expect(nomi.downloaded().equals(INSTALLER)).toBe(true);
 });
 
 it("两边都下不来就报错，什么都不留下；这一版已经被收回的，不再换 GitHub 下", async () => {
