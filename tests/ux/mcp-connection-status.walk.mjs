@@ -1,4 +1,3 @@
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13/R16 走查：「AI 助手连接」卡的连接状态要和真实使用对得上（docs/plan/2026-10-05-mcp-official-sdk.md 第 4 段）。
 // 真 Electron，窗口全挪到屏幕外；HOME 指向临时目录（宿主配置只写临时目录，绝不碰真机的 Claude / Codex / Cursor 配置）。
 //
@@ -23,14 +22,14 @@ import { isolatedMcpPort } from './_mcpConnectionPort.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { clickOrFail, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, settingsDialog } from './_shell.mjs'
+import { makeMcpWriteFixture, selectMcpClient } from './_mcpClientChoice.mjs'
 import { repoRoot } from './_mcpJourney.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const shotsDir = path.resolve(process.argv.find((arg) => arg.startsWith('--shots-out='))?.split('=').slice(1).join('=')
   || 'tests/ux/shots/mcp-connection-status')
 fs.mkdirSync(shotsDir, { recursive: true })
-const tempRoot = makeTempDir('nomi-mcp-status-walk-')
-const testHome = path.join(tempRoot, 'home')
+const { tempRoot, testHome, hostEnv } = makeMcpWriteFixture('nomi-mcp-status-walk-')
 fs.mkdirSync(path.join(testHome, '.claude'), { recursive: true })
 // 空目录不算「装了」：Cursor 的安装痕迹要放一个文件。
 fs.mkdirSync(path.join(testHome, '.cursor'), { recursive: true })
@@ -80,8 +79,7 @@ try {
   const mcpPort = await isolatedMcpPort()
   launched = await launchNomiApp({
     name: 'mcp-connection-status', tempRoot, capabilityDir,
-    // Windows 的主目录看 USERPROFILE 不看 HOME：两个都指临时目录，否则配置会解析到真机主目录（然后被隔离保护拒绝写入）。
-    env: { HOME: testHome, USERPROFILE: testHome, APPDATA: path.join(testHome, 'AppData', 'Roaming'), NOMI_MCP_HTTP_PORT: mcpPort }, settleMs: 0,
+    env: { ...hostEnv, NOMI_MCP_HTTP_PORT: mcpPort }, settleMs: 0,
     mainRequire: [path.join(repoRoot, 'tests', 'ux', '_quietWalk.cjs')],
     initialLocalStorage: {
       'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen',
@@ -140,13 +138,13 @@ try {
   await again.close()
 
   // 宿主自己还要批准一次的 Cursor：接入后是「等你在 Cursor 里打开」，没有「重启」一句。
-  await clickOrFail(panel.locator('label', { hasText: 'Cursor' }).first(), 'Select Cursor tab')
+  await selectMcpClient(panel, 'cursor')
   await clickOrFail(panel.getByRole('button', { name: /一键接入 Cursor|Connect to Cursor/ }), 'Connect Cursor')
   const approval = panel.locator('[data-assistant-status="host-approval"]')
   await expect(approval).toBeVisible({ timeout: stationTimeout({ operations: 2 }) }) // board:McpConnectionStatus/box.host-approval
   await expect(approval).not.toContainText('重启')
   await snap(win, 'zh-light-03b-cursor-host-approval')
-  await clickOrFail(panel.locator('label', { hasText: 'Claude Code' }).first(), 'Select Claude Code tab')
+  await selectMcpClient(panel, 'claude')
 
   // 英文暗色各一张：同一个状态，换语言换配色。
   await win.evaluate(() => { window.localStorage.setItem('nomi:locale:v1', 'en'); window.localStorage.setItem('nomi-color-scheme', 'dark') })
