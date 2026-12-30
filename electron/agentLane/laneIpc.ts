@@ -2,21 +2,22 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { assertTrustedSender } from '../ipcSenderGuard'
-import { LANE_IPC_CHANNELS, type LaneWorkspaceHandle, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts'
+import { LANE_IPC_CHANNELS, laneCommandForConversation, type LaneWorkspaceHandle, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts'
 import { trimWorkspaceProjectionForIpc } from '../shared/agentLane/laneProjection'
 import { LaneCommandError, parseLaneCommand } from './laneCommandCodec'
 import { LaneAttachmentError } from './laneDesktopAttachments'
 import { laneErrorCodeOf } from '../shared/agentLane/laneErrorCodes'
 import { logError } from '../logging/logger'
-import type { LaneDesktopResult, LaneRestoredDesktopInput } from '../shared/agentLane/laneDesktopContracts'
+import type { LaneComposerContext, LaneDesktopResult, LaneRestoredDesktopInput } from '../shared/agentLane/laneDesktopContracts'
 import { laneConversationOf } from '../shared/agentLane/laneConversation'
 
 export interface LaneIpcDependencies {
   /** Open the main-issued window/project session and resolve credentials in main. */
-  openWorkspace(event: IpcMainInvokeEvent, request: unknown): Promise<LaneWorkspaceHandle>
+  openWorkspace(event: IpcMainInvokeEvent, request: unknown): Promise<LaneWorkspaceHandle & { initialApprovalPolicy?: LaneComposerContext['approvalPolicy'] }>
   /** Revalidate the stable project session before every operation, including approvals and cancellation. */
   validate(event: IpcMainInvokeEvent): void
-  updatePolicy(event: IpcMainInvokeEvent, policy: unknown, workspace: LaneWorkspaceHandle): void
+  updatePolicy(event: IpcMainInvokeEvent, policy: unknown, workspace: LaneWorkspaceHandle, expectedResolution?: unknown): void
+  updateTidyAt(event: IpcMainInvokeEvent, at: unknown, workspace: LaneWorkspaceHandle): void
   updateModel?(event: IpcMainInvokeEvent, model: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   configure(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   receipt(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Omit<Extract<LaneDesktopResult, { ok: true }>, 'ok'>
@@ -113,11 +114,14 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         if (active && active.target !== event.sender && !active.target.isDestroyed()) throw new Error('agent_lane_owner_mismatch')
         abortSingleShots(event.sender)
         const workspaceId = randomUUID()
+        let approvalPolicy: LaneComposerContext['approvalPolicy'] | undefined
         await replace(async () => {
           await close()
           if (disposed) throw new Error('agent_lane_disposed')
           const workspace = await dependencies.openWorkspace(event, wire)
           if (disposed || event.sender.isDestroyed()) { await workspace.close(); return }
+          // 回传本次打开读到的设置，不能拿自动续跑时临时收紧的权限覆盖它。
+          approvalPolicy = workspace.initialApprovalPolicy
           const target = event.sender
           const push = (projection: LaneWorkspaceProjection) => {
             if (active?.workspaceId !== workspaceId) return
@@ -139,7 +143,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           target.once('destroyed', destroyed)
           push(workspace.projection())
         })
-        return { ok: true as const, workspaceId }
+        return { ok: true as const, workspaceId, approvalPolicy }
       }
       if (kind === 'workspace-close' && !active && !switching) {
         abortSingleShots(event.sender)
@@ -163,7 +167,12 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
       dependencies.validate(event)
       if (switching) throw new Error('agent_lane_opening')
       if (kind === 'workspace-policy') {
-        dependencies.updatePolicy(event, (wire as { policy?: unknown }).policy, active.workspace)
+        const { policy, expectedResolution } = wire as { policy?: unknown; expectedResolution?: unknown }
+        dependencies.updatePolicy(event, policy, active.workspace, expectedResolution)
+        return { ok: true as const }
+      }
+      if (kind === 'workspace-tidy-at') {
+        dependencies.updateTidyAt(event, (wire as { at?: unknown }).at, active.workspace)
         return { ok: true as const }
       }
       const owner = active
@@ -182,14 +191,14 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         return { ok: true as const, ...dependencies.receipt(event, wire, active.workspace) }
       }
       const command = parseLaneCommand(wire)
-      const changesLane = command.kind === 'lane-select' || command.kind === 'lane-create' || command.kind === 'lane-delete'
+      const forConversation = laneCommandForConversation(command.kind)
       const address = wire as { expectedLane?: unknown; expectedSessionId?: unknown }
-      const expectedConversation = !changesLane && typeof address.expectedLane === 'string' && typeof address.expectedSessionId === 'string'
+      const expectedConversation = forConversation && typeof address.expectedLane === 'string' && typeof address.expectedSessionId === 'string'
         ? { laneName: address.expectedLane, sessionId: address.expectedSessionId } : undefined
       const assertCurrent = () => {
         assertCurrentWorkspace()
         const conversation = laneConversationOf(owner.workspace.projection())
-        if (!changesLane && (!expectedConversation || !conversation
+        if (forConversation && (!expectedConversation || !conversation
           || conversation.laneName !== expectedConversation.laneName || conversation.sessionId !== expectedConversation.sessionId)) {
           throw new Error('agent_lane_workspace_stale')
         }
@@ -217,8 +226,8 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           return command.kind === 'prompt' ? await Promise.race([accepted, settled]) : await settled
         })
       } else {
-        // 只翻看着的旧对话手里没有模型：先照发一句话那样接上。整理本身不占着输入队列，这时说的话照样排得进来。
-        if (command.kind === 'compact') {
+        // 只翻看着的旧对话手里没有模型：先照发一句话那样接上（改要点也要写进对话文件，一样）。整理本身不占着输入队列，这时说的话照样排得进来。
+        if (command.kind === 'compact' || command.kind === 'edit-summary') {
           await serializeInput(() => dependencies.configure(event, wire, owner.workspace))
           assertCurrent()
         }

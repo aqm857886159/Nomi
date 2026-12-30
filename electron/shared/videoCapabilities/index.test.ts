@@ -3,15 +3,33 @@ import { APIMART_VIDEO_MODELS } from "../../catalog/apimartVideos";
 import { applyBuiltinSeeds } from "../../catalog/seedBuiltins";
 import type { CatalogState } from "../../catalog/types";
 import { getArchetypeById } from "../modelArchetypes/builtInCatalog";
-import {
-  SEEDANCE_2_APIMART_ARCHETYPE,
-  buildVideoModelCandidates,
-  recommendVideoGeneration,
-  sourceBackedVideoProfiles,
-  videoArchetypeIdFromMeta,
-} from "./index";
+import { buildVideoModelCandidates, recommendVideoGeneration, videoArchetypeIdFromMeta } from "./index";
+import { SEEDANCE_2_APIMART_ARCHETYPE } from "./seedanceApimart";
+import { sourceBackedVideoProfiles } from "./registry";
 
 describe("shared video capability registry", () => {
+  it("routes a plain Hailuo image into its only first-frame slot, without silently dropping inputs", () => {
+    const candidates = buildVideoModelCandidates([
+      { provider: "apimart", modelKey: "MiniMax-Hailuo-2.3", label: "Hailuo 2.3", archetypeId: "hailuo-2.3" },
+    ]);
+    const image = { kind: "image", role: "reference" } as const;
+    const result = recommendVideoGeneration({ references: [image] }, candidates);
+    expect(result.recommendations.map((item) => item.modeId)).toEqual(["i2v"]);
+    expect(recommendVideoGeneration({ references: [image, image] }, candidates).recommendations).toHaveLength(0);
+    expect(recommendVideoGeneration({ references: [{ ...image, role: "last_frame" }] }, candidates).recommendations).toHaveLength(0);
+    expect(recommendVideoGeneration({ references: [{ kind: "video" }] }, candidates).recommendations).toHaveLength(0);
+  });
+
+  it("uses the HappyHorse source video for edit, never as a still frame or a second video", () => {
+    const candidates = buildVideoModelCandidates([
+      { provider: "kie", modelKey: "happyhorse", label: "HappyHorse", archetypeId: "happyhorse" },
+    ]);
+    const video = { kind: "video", role: "reference" } as const;
+    const result = recommendVideoGeneration({ references: [video] }, candidates);
+    expect(result.recommendations.map((item) => item.modeId)).toEqual(["edit"]);
+    expect(recommendVideoGeneration({ references: [video, video] }, candidates).recommendations).toHaveLength(0);
+  });
+
   it("does not reject references just because the provider has not published a maximum", () => {
     const [base] = buildVideoModelCandidates([{ provider: "apimart", modelKey: "kling-v3", label: "可灵 3.0", archetypeId: "kling-3.0" }]);
     const candidate = { ...base!, archetype: { ...base!.archetype,

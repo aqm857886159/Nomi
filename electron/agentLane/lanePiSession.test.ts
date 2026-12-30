@@ -11,6 +11,7 @@ import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/
 import type { LaneApprovalDecision, LaneApprovalNote } from '../shared/agentLane/laneContracts'
 import { laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import { createLaneApprovalGate, type LaneApprovalGateOptions } from './laneApprovalGate'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 import { createNomiProvider } from './laneModelProvider.mjs'
 import { openLanePiSession, type LanePiSessionInput } from './lanePiSession.mjs'
@@ -75,7 +76,7 @@ async function rig(replies: FixtureReply[], options: {
   const session = await openLanePiSession({
     manager: file.manager, provider, credentials, model, thinkingLevel: 'off', systemPrompt: 'You are Nomi.',
     tools: createLaneTools(descriptors, gate.decisionFor, gate.answerFor) as LanePiSessionInput['tools'],
-    compaction: { enabled: false, reserveTokens: 16_384, keepRecentTokens: 20_000 },
+    compaction: () => ({ enabled: false, reserveTokens: 16_384, keepRecentTokens: 20_000 }),
     retry: { enabled: true, maxRetries: 3, baseDelayMs: 1 },
     send: createLaneStreamFn(models, (options.laneOptions ?? {}) as OpenLaneOptions),
     beforeTool: async (request, signal) => {
@@ -218,7 +219,9 @@ it('花钱那张卡：卡没关之前工具不跑，关了只跑一次', async (
   let closeCard!: () => void
   const closed = new Promise<void>((resolve) => { closeCard = resolve })
   const presented = vi.fn(async () => ({ ok: true as const, result: { operationId: 'op-1', nextAction: 'await_user' } }))
+  const binding = { projectId: 'project-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 }
   const ports = createLaneExtendedDesktopPorts({
+    binding, memory: createLaneEditMemory(binding),
     generation: () => ({
       tryExecute: presented, withdrawPresentation: vi.fn(async () => undefined),
       readPresentationOutcome: async () => undefined, dispose: vi.fn(),
@@ -234,7 +237,7 @@ it('花钱那张卡：卡没关之前工具不跑，关了只跑一次', async (
         const outcome = await lane.gate.preflight(request, signal)
         if (!outcome.allow) return { block: true, reason: outcome.reason }
         await ports.toolLifecycle.approved(request, async () => undefined, {
-          signal: live, canAskUser: true,
+          signal: live, canAskUser: true, userWrote: () => false, onProgress: () => undefined,
           waitForUser: () => ({
             outcome: lane.gate.hold(request, live), settle: (result) => lane.gate.settleHold(request.toolCallId, result),
           }),
@@ -273,8 +276,11 @@ it('厂商一时抖了：pi 照我们给的次数重发，失败的那次不留�
 })
 
 it('一直不回话：说话的是我们的看门狗，不是 pi 自己的计时', async () => {
-  const lane = await rig([{ type: 'deferred', beforeReply: () => new Promise(() => undefined) }], {
-    guard: { firstTokenMs: 60, idleMs: 60 }, session: { retry: { enabled: false, maxRetries: 0, baseDelayMs: 1 } },
+  // 看门狗的钟握在这里：请求真到了假服务商那边才让它响，机器再忙也不会先响。
+  let ring!: () => void
+  const lane = await rig([{ type: 'deferred', beforeReply: () => { ring(); return new Promise(() => undefined) } }], {
+    guard: { ...LANE_STREAM_WATCHDOG, clock: { set: (fire) => { ring = fire; return undefined }, clear: () => undefined } },
+    session: { retry: { enabled: false, maxRetries: 0, baseDelayMs: 1 } },
   })
   await lane.say('写一段')
   expect(lane.http.requests).toHaveLength(1)
@@ -309,7 +315,7 @@ it('拼请求时叫停：一次也不发，记成停下，不记成出错', asyn
 
 // ---------- 落盘和 pi 自带的东西 ----------
 
-it('pi 自带的工具不进来，用户机器上的真实路径不进对话文件，文件只有本人能读', async () => {
+it('pi 只用登记的工具，对话文件不含本机真实路径，POSIX 下文件权限为 0600', async () => {
   const lane = await rig([DONE])
   await lane.say('写一段')
   const sent = (lane.http.requests[0]!.body.tools as { function: { name: string } }[]).map((tool) => tool.function.name)
@@ -317,7 +323,10 @@ it('pi 自带的工具不进来，用户机器上的真实路径不进对话文�
   const text = readFileSync(lane.file, 'utf8')
   expect(text).not.toContain(process.cwd())
   expect(text).not.toContain(process.env.HOME!)
-  expect(statSync(lane.file).mode & 0o777).toBe(0o600)
+  const file = statSync(lane.file)
+  expect(file.isFile()).toBe(true)
+  // Windows 的 chmod 只能切换只读属性。哪些账号能读由 DACL 决定，不能从 mode 推断。
+  if (process.platform !== 'win32') expect(file.mode & 0o777).toBe(0o600)
   expect(existsSync(`${lane.session.sessionManager.getCwd()}/.pi`)).toBe(false)
 })
 
@@ -325,7 +334,7 @@ it('摘要写不成：这次不整理，也不退回 pi 自己的默认摘要去
   const failed = vi.fn()
   const lane = await rig([DONE, { type: 'text', text: 'A summary pi wrote on its own.' }], {
     session: {
-      compaction: { enabled: true, reserveTokens: 16_384, keepRecentTokens: 1 },
+      compaction: () => ({ enabled: true, reserveTokens: 16_384, keepRecentTokens: 1 }),
       summarize: async () => { throw new Error('summary failed') }, onSummaryFailed: failed,
     },
   })

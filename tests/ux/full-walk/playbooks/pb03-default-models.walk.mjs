@@ -17,7 +17,7 @@ import { startPlaybook } from '../launch.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 
-const DEFAULT_MODEL = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'gemini-3.1-flash-image-preview', label: 'Nano Banana 2' }
+const DEFAULT_MODEL = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'gemini-nano-banana-2.1-ext', label: 'Nano Banana 2.1 Ext' }
 const LLM_PREFERENCE = 'gpt-image-2'
 
 const pb = await startPlaybook({
@@ -54,10 +54,13 @@ try {
     const option = popover.locator('[role="listbox"] [role="option"]')
       .filter({ has: win().locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(`^${DEFAULT_MODEL.label}(\\s|$|·)`) }) }).first()
     await clickOrFail(option, `列表里的「${DEFAULT_MODEL.label}」`)
+    const trigger = win().locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await clickOrFail(trigger, '重开模型选择器')
+    await clickOrFail(imageDefaultTab(), '重读图片默认')
     await expect(option, '列表项已选中 Nano Banana 2').toHaveAttribute('aria-selected', 'true')
     monitor.recordDeclaredDefault({ kind: 'image', ...DEFAULT_MODEL, where: EN ? 'Agent panel · Image default ' : 'Agent 面板「图片默认」' })
     await monitor.screenshot('declared-image-default')
-    await win().keyboard.press('Escape')
     await win().keyboard.press('Escape')
   }, { surfaces: [] })
 

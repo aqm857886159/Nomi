@@ -17,6 +17,7 @@
  */
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import { mentionShotNames } from '../../../assets/assetShotNames'
 import { useAssetPool, type AssetPool } from '../../../assets/useAssetPool'
 import type { MentionSuggestionItem } from '../../../assets/AssetMentionSuggestionList'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
@@ -29,12 +30,6 @@ import { useOpenProjectId } from '../../../project/useOpenProjectId'
 
 const MENTION_LIMIT = 24
 const MEDIA_KINDS = new Set(['image', 'video', 'audio'])
-
-function textMatches(label: string, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return true
-  return label.toLowerCase().includes(q)
-}
 
 type ShotMentionCallbacks = {
   /** 按地址认出一张图是谁（参考卡 → 画布结果 → 项目文件 → 刚上传的）；都不是就只按地址认。 */
@@ -49,7 +44,7 @@ type ShotMentionCallbacks = {
 }
 
 /** @ 候选里「某镜结果」与「素材库」两组的数据源：整张表一份（`useShotMentionPool`），各行只读。 */
-export type ShotMentionPool = Pick<AssetPool, 'canvasAssets' | 'projectAssets'>
+export type ShotMentionPool = Pick<AssetPool, 'canvasAssets' | 'projectAssets'> & { projectId?: string | null }
 
 /**
  * 整张分镜表**一份**素材池。复用 AssetPicker/AssetLibraryPanel 的素材池；不在分镜页维护第二份素材列表。
@@ -60,8 +55,9 @@ export type ShotMentionPool = Pick<AssetPool, 'canvasAssets' | 'projectAssets'>
  */
 export function useShotMentionPool(projectId?: string | null): ShotMentionPool {
   const openProjectId = useOpenProjectId()
-  const { canvasAssets, projectAssets } = useAssetPool(projectId ?? openProjectId)
-  return React.useMemo(() => ({ canvasAssets, projectAssets }), [canvasAssets, projectAssets])
+  const owner = projectId ?? openProjectId
+  const { canvasAssets, projectAssets } = useAssetPool(owner)
+  return React.useMemo(() => ({ canvasAssets, projectAssets, projectId: owner }), [canvasAssets, projectAssets, owner])
 }
 
 /**
@@ -77,7 +73,7 @@ export function useShotMentionSource(
   pool: ShotMentionPool,
 ): ShotMentionCallbacks {
   const { t } = useTranslation()
-  const { canvasAssets, projectAssets } = pool
+  const { canvasAssets, projectAssets, projectId } = pool
   const [attachments, setAttachments] = React.useState<ComposerAttachment[]>([])
   const mentionUpload = useComposerAttachments({ attachments, setAttachments })
 
@@ -106,7 +102,7 @@ export function useShotMentionSource(
   const libraryAssets = React.useMemo(
     () => projectAssets
       .filter((asset): asset is typeof asset & { kind: 'image' | 'video' | 'audio' } => Boolean(asset.renderUrl) && MEDIA_KINDS.has(asset.kind))
-      .map((asset) => ({ id: asset.id, name: asset.name, url: asset.renderUrl, kind: asset.kind, ...(asset.thumbUrl ? { thumbnailUrl: asset.thumbUrl } : {}) })),
+      .map((asset) => ({ id: asset.id, name: asset.name, url: asset.renderUrl, kind: asset.kind, origin: asset.origin, ...(asset.thumbUrl ? { thumbnailUrl: asset.thumbUrl } : {}) })),
     [projectAssets],
   )
 
@@ -121,6 +117,7 @@ export function useShotMentionSource(
 
   const mentionSearch = React.useCallback(
     (query: string): MentionSuggestionItem[] => {
+      const match = mentionShotNames(query, projectId)
       const out: MentionSuggestionItem[] = []
       const seen = new Set<string>()
 
@@ -128,7 +125,7 @@ export function useShotMentionSource(
       boundVisualCards.forEach((card, idx) => {
         const url = card.resultUrl!
         const label = card.anchor.name.trim() || t('storyboardEditor.unnamed')
-        if (!textMatches(label, query)) return
+        if (!match(label)) return
         seen.add(url)
         out.push({
           key: `current:${card.anchor.id}`,
@@ -145,7 +142,7 @@ export function useShotMentionSource(
         const url = card.resultUrl!
         if (seen.has(url)) return
         const label = card.anchor.name.trim() || t('storyboardEditor.unnamed')
-        if (!textMatches(label, query)) return
+        if (!match(label)) return
         seen.add(url)
         // 用 canvas 组渲染「连上」角标来区分「选中后要先放进参考列」
         out.push({
@@ -161,12 +158,13 @@ export function useShotMentionSource(
       resultAssets.forEach((asset) => {
         if (seen.has(asset.renderUrl) || out.length >= MENTION_LIMIT) return
         const label = asset.name.trim() || asset.renderUrl.split('/').pop() || asset.id
-        if (!textMatches(label, query)) return
+        const name = match(label, asset.renderUrl, asset.origin)
+        if (!name) return
         seen.add(asset.renderUrl)
         const origin = asset.origin.source === 'canvas'
           ? `${asset.origin.nodeId}:${asset.origin.resultId}`
           : asset.id
-        out.push({ key: `shot-result:${origin}`, url: asset.renderUrl, label, kind: asset.kind as 'image' | 'video' | 'audio', group: 'canvas', groupLabelKey: 'assetLibrary.mentionGroupShotResult', ...(asset.thumbUrl ? { thumbnailUrl: asset.thumbUrl } : {}) })
+        out.push({ key: `shot-result:${origin}`, url: asset.renderUrl, label, ...name, kind: asset.kind as 'image' | 'video' | 'audio', group: 'canvas', groupLabelKey: 'assetLibrary.mentionGroupShotResult', ...(asset.thumbUrl ? { thumbnailUrl: asset.thumbUrl } : {}) })
       })
 
       // 「素材库」组
@@ -174,12 +172,14 @@ export function useShotMentionSource(
         if (out.length >= MENTION_LIMIT) break
         if (seen.has(asset.url)) continue
         const label = asset.name.trim() || asset.url.split('/').pop() || asset.id
-        if (!textMatches(label, query)) continue
+        const name = match(label, asset.url, asset.origin)
+        if (!name) continue
         seen.add(asset.url)
         out.push({
           key: `library:${asset.id}`,
           url: asset.url,
           label,
+          ...name,
           kind: asset.kind,
           group: 'library',
           ...(asset.thumbnailUrl ? { thumbnailUrl: asset.thumbnailUrl } : {}),
@@ -188,7 +188,7 @@ export function useShotMentionSource(
 
       uploadedAssets.forEach((attachment) => {
         if (seen.has(attachment.url!) || out.length >= MENTION_LIMIT) return
-        if (!textMatches(attachment.fileName, query)) return
+        if (!match(attachment.fileName)) return
         seen.add(attachment.url!)
         const kind = attachment.kind === 'image' ? 'image' : attachment.contentType.startsWith('audio/') ? 'audio' : 'video'
         out.push({ key: `upload:${attachment.id}`, url: attachment.url!, label: attachment.fileName, kind, group: 'upload' })
@@ -197,7 +197,7 @@ export function useShotMentionSource(
       const candidates = out.slice(0, MENTION_LIMIT)
       return candidates
     },
-    [boundVisualCards, libraryAssets, resultAssets, t, unboundCards, uploadedAssets],
+    [boundVisualCards, libraryAssets, projectId, resultAssets, t, unboundCards, uploadedAssets],
   )
 
   const onMentionSelect = React.useCallback((item: MentionSuggestionItem): number => {
@@ -215,4 +215,14 @@ export function useShotMentionSource(
   }, [anchorCards, canvasAssets, projectAssets, t, uploadedAssets])
 
   return { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload }
+}
+
+export function useShotRowMentions(
+  shot: PlanShot,
+  anchorCards: readonly AnchorCardRuntime[],
+  pool: ShotMentionPool,
+) {
+  // 画面选择由单框持有。这里只把共用池传下去，不能在选中之前就把第二套候选固定在首张。
+  const shotMentions = useShotMentionSource({ ...shot, frames: undefined }, anchorCards, pool)
+  return { ...shotMentions, frameMentionInput: { anchorCards, pool } }
 }

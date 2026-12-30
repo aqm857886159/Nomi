@@ -3,9 +3,11 @@
 // 这一族测试守的是三条「不做什么」——不排序、不 join 第二真相、不缓存正文。
 // 「不做什么」很难用正面断言证，所以每条都配一个会暴露它的场景。
 import { describe, expect, it } from 'vitest'
+import { laneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolContract'
+import { laneToolFailureOf } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 
 import type {
-  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall, ToolCallStatus,
+  LaneCanvasReference, LaneContextUsage, LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
 import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
@@ -23,11 +25,14 @@ import { laneViewTestLabels as labels } from '../../../../tests/fixtures/laneVie
 const UNKNOWN = (reason: LaneMetricUnknownReason): LaneMetric => ({ state: 'unknown', reason })
 const KNOWN = (value: number): LaneMetric => ({ state: 'known', value })
 
+/** 占了多少那几格。 */
+const contextOf = (tokens: LaneMetric, overrides: Partial<LaneContextUsage> = {}): LaneContextUsage => ({ tokens, tidyAt: 80, tidyCost: 'nothing', ...overrides })
+
 /** 一份「什么都还没量到」的用量：三行全是 `unknown`，token 那几列是真实累计。 */
 const usageOf = (overrides: Partial<LaneUsage> = {}): LaneUsage => ({
   inputTokens: 120, outputTokens: 40, cacheReadTokens: 900, cacheWriteTokens: 0, totalTokens: 160,
   cost: UNKNOWN('no-settled-turn'),
-  contextTokens: UNKNOWN('no-settled-turn'),
+  context: contextOf(UNKNOWN('no-settled-turn')),
   reasoningTokens: UNKNOWN('no-settled-turn'),
   ...overrides,
 })
@@ -42,7 +47,7 @@ const toolRow = (input: {
   toolCallId: string
   toolName: string
   args?: unknown
-  status: ToolCallStatus
+  status: NonNullable<ToolCall['status']>
   text?: string
   meta?: LaneToolMeta
 }): LanePart => {
@@ -64,6 +69,46 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
 }
 
 describe('laneViewModel', () => {
+  it('only the host receipt can distinguish an explicit stop from an interrupted or old result', () => {
+    const cancelled = { code: 'capability_cancelled' }
+    const rows = [
+      { failure: cancelled, stopOutcome: 'stopped' as const },
+      { failure: cancelled },
+      { failure: { code: 'capability_receipt_unresolved' }, stopOutcome: 'check' as const },
+    ].map((meta, i) => toolRow({ toolCallId: `call-${i}`, toolName: 'preview_timeline', status: 'failed',
+      text: 'Tool execution was cancelled before completion.', meta }))
+    rows.push(part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
+      data: { toolCallId: 'call-0', toolName: 'preview_timeline', decision: 'cancelled', cause: 'stopped' } }))
+    const view = laneViewModel(projection(rows), { ...labels, toolFailure: () => 'Keep the genuine error.' })
+    const receipts = view.items.flatMap(item => item.kind === 'tool' ? [item.receipt] : [])
+    expect(receipts).toMatchObject([
+      { status: 'output-denied', stopOutcome: 'stopped' },
+      { status: 'output-error', summary: 'Keep the genuine error.' },
+      { status: 'output-error', stopOutcome: 'check', failure: { code: 'capability_receipt_unresolved' } },
+    ])
+    expect(receipts[0]).not.toHaveProperty('failure')
+    expect(receipts[0]?.summary).toBeUndefined()
+    expect(receipts[0]?.output).toBeUndefined()
+    expect(receipts[1]).not.toHaveProperty('stopOutcome')
+  })
+
+  it('keeps the fresh body model-only and marks only confirmed rereads', () => {
+    const failure = laneToolPublicFailure({ code: 'capability_target_stale', staleReason: 'creator_hand_edit',
+      message: 'Target changed.', nextAction: 'Revise.', now: 'private body' })
+    expect(failure).toEqual(expect.objectContaining({ staleReason: 'creator_hand_edit' }))
+    expect(failure).not.toHaveProperty('now')
+    const rows = [failure, { code: 'capability_target_stale' }, { ...failure, code: 'tool_execution_failed' }]
+      .map((value, i) => toolRow({ toolCallId: String(i), toolName: 'write_node_text', status: 'failed',
+        meta: { failure: laneToolFailureOf({ failure: value })! }, text: 'private body' }))
+    const items = laneViewModel(projection(rows), labels).items
+    expect(items[0]).toMatchObject({ receipt: { label: labels.rereadAfterHandEdit, rereadAfterHandEdit: true, trailing: '' } })
+    for (const field of ['summary', 'failure', 'output', 'undoable']) expect(items[0]).not.toHaveProperty('receipt.' + field)
+    for (const item of items.slice(1)) {
+      expect(item).toHaveProperty('receipt.failure')
+      expect(item).not.toHaveProperty('receipt.rereadAfterHandEdit')
+    }
+  })
+
   it('keeps only the held preflight call visible as a static approval row', () => {
     const calls = ['parallel', 'held', 'earlier'].map(toolCallId => toolRow({
       toolCallId, toolName: 'generate', args: { operationId: 'one-plan' }, status: toolCallId === 'parallel' ? 'in_progress' : 'pending',
@@ -81,6 +126,10 @@ describe('laneViewModel', () => {
     expect(laneViewModel(projection([partial]), labels).items).toEqual([
       { kind: 'assistant', text: 'Actual partial', status: 'interrupted', continuationEntryId: 'native-stopped-entry' },
     ])
+    // 他已经往下说了：只留「已停止」，不再给「继续」。
+    const next = part({ kind: 'user', text: 'Something else' })
+    expect(laneViewModel(projection([partial, next]), labels).items[0])
+      .toEqual({ kind: 'assistant', text: 'Actual partial', status: 'interrupted' })
   })
 
   it('shows undo only on the successful tool selected by the durable receipt join', () => {
@@ -104,7 +153,7 @@ describe('laneViewModel', () => {
       return item.kind === 'tool' ? item.receipt.summary : null
     }
     expect(summaryOf({})).toBeUndefined()
-    for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary']] as const) {
+    for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary'], ['version', 'agentResident.toolUndoVersionSummary']] as const) {
       expect(summaryOf({ status: 'completed', text: 'ok', meta: { nextAction: { kind: 'none', userSees: 'Back.', undone } } })).toBe(summary)
     }
   })
@@ -316,7 +365,7 @@ describe('laneViewModel', () => {
   })
 
   describe('重开项目时从落盘的 toolResult 恢复生成收据', () => {
-    function reopenedReceipt(toolName: string, isError: boolean, nextAction: LaneToolNextAction) {
+    function reopenedReceipt(toolName: string, isError: boolean, nextAction: LaneToolNextAction | null) {
       const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
       const projected = projectLaneSnapshot({
@@ -328,19 +377,26 @@ describe('laneViewModel', () => {
             message: { role: 'user', content: '开始吧。', timestamp: 1 } },
           { id: 'call', parentId: 'user', seq: 2, timestamp: 2, type: 'message', message: {
             role: 'assistant', api: 'fixture', provider: 'fixture', model: 'fixture', usage, stopReason: 'toolUse', timestamp: 2,
-            content: [{ type: 'toolCall', id: 'c1', name: toolName, arguments: {} }],
+            content: [{ type: 'toolCall', id: 'c1', name: toolName, arguments: nextAction ? {} : { operationId: 'op-1' } }],
           } },
           { id: 'result', parentId: 'call', seq: 3, timestamp: 3, type: 'message', message: {
-            role: 'toolResult', toolCallId: 'c1', toolName, isError, timestamp: 3, details: { nextAction: { ...nextAction } },
+            role: 'toolResult', toolCallId: 'c1', toolName, isError, timestamp: 3,
+            details: nextAction ? { nextAction: { ...nextAction } } : { failure: { code: 'generation_cancelled' } },
             content: [{ type: 'text', text: isError ? 'Failed.' : 'Done.' }],
           } },
         ],
       }, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
       const tool = laneViewModel(projected, labels).items.find(item => item.kind === 'tool')
       if (!tool) throw new Error('missing reopened receipt')
-      expect(tool.receipt.status).toBe(isError ? 'output-error' : 'output-available')
+      expect(tool.receipt.status).toBe(isError && nextAction ? 'output-error' : 'output-available')
       return tool.receipt
     }
+
+    it('restores a stopped generate from its original arguments and failure envelope', () => {
+      const receipt = reopenedReceipt('generate', true, null)
+      expect(receipt.generation).toEqual({ operationId: 'op-1', stopped: true })
+      expect(receipt.failure).toBeUndefined()
+    })
 
     const legacy = { kind: 'job_running', jobId: 'op-legacy', userSees: 'Started.' } as const
 
@@ -422,6 +478,27 @@ describe('laneViewModel', () => {
     }
   })
 
+  it('keeps each sent version on its own user bubble before the canvas finishes loading', () => {
+    next = 0
+    const refs = [2, 3].map(versionNo => ({
+      targetId: 'second', title: 'Same name', canvasResult: { resultId: 'r' + versionNo, versionNo },
+    }))
+    const sent = projection([
+      ...refs.map(ref => part({ kind: 'user', text: 'Edit this', canvasReferences: [ref] })),
+      part({ kind: 'user', text: 'No selection' }),
+    ])
+    const view = laneViewModel(sent, labels)
+    expect(view.items).toEqual([
+      { kind: 'user', text: 'Edit this', chips: [{ id: 'canvas-node:second', kind: 'node', label: 'Same name', versionNo: 2 }] },
+      { kind: 'user', text: 'Edit this', chips: [{ id: 'canvas-node:second', kind: 'node', label: 'Same name', versionNo: 3 }] },
+      { kind: 'user', text: 'No selection' },
+    ])
+    const media = new Map<LaneCanvasReference, string | null>([[refs[0]!, null], [refs[1]!, 'nomi-local://asset/three']])
+    const restored = laneViewModel(sent, { ...labels, canvasMedia: media })
+    expect(restored.items[0]).toMatchObject({ chips: [{ versionNo: 2, deleted: true }] })
+    expect(restored.items[1]).toMatchObject({ chips: [{ versionNo: 3, cover: 'nomi-local://asset/three' }] })
+  })
+
   it('发出去的用户消息带着附件签；解不出来的文件画「附件不可用」，不消失', () => {
     next = 0
     const display = { url: 'nomi-local://x', fileName: '剧本.txt', contentType: 'text/plain', sizeBytes: 9, kind: 'file' as const }
@@ -466,7 +543,7 @@ describe('laneViewModel', () => {
   })
 
   it('a running tool carries the progress it reports; once settled it is gone', () => {
-    const progressAt = (status: ToolCallStatus) => {
+    const progressAt = (status: NonNullable<ToolCall['status']>) => {
       next = 0
       const item = laneViewModel(projection([toolRow({ toolCallId: 'c1', toolName: 'read_transcript', status, meta: { progressNote: '在听 口播.mp4，约还要 40 秒' } })]), labels).items[0]
       return item.kind === 'tool' ? item.receipt.progress : undefined
@@ -544,75 +621,46 @@ describe('laneViewModel', () => {
   // 上游那一半（投影产出什么态）在 `tests/agent-runtime/lane-cost.test.mts`。这里问的是
   // 另一个问题：**拿到「不可知」的时候，屏幕上出现的是什么。** 两者分开是因为
   // 「投影说 unknown」和「面板印了一个 0」可以同时成立——中间这一层就是它们分家的地方。
-  it('G3d · 不可知：印占位符，绝不印 0——那三种「没有数」在屏幕上都不许长成一个数字', () => {
+  it('没有的数就缺着，绝不印 0：没聊过、没价目、没写能装多少各是各的', () => {
     next = 0
-    // 三夹具之一：**首轮**（一条回合都还没结算）。
-    const firstTurn = laneViewModel(projection([]), labels)
-    expect(firstTurn.usage.cost).toBe('[unknown]')
-    expect(firstTurn.usage.reasoning).toBe('[unknown]')
-    // 环的分子也必须缺席：`used: 0` 会画出一个「上下文是空的」的断言，而我们只是没量。
-    expect(firstTurn.usage.used).toBeUndefined()
-    expect(firstTurn.usage.max).toBeUndefined()
-    // 阳性对照：同一次调用里 token 那几列**确实有数**。少了这一行，一个「什么都印占位符」
-    // 的实现也能全绿。
-    expect(firstTurn.usage.input).toBe('120t')
-    // 缓存命中单独一列：并进 input 就看不出前缀合同有没有被自己抖坏。
-    expect(firstTurn.usage.cache).toBe('900t')
-
-    next = 0
-    // 三夹具之二：**刚压缩完**。上下文那一行的旧数字描述的是压缩前，不能拿来回答「现在装了多少」。
-    const compacted = laneViewModel(projection([], {
-      usage: usageOf({ cost: KNOWN(0.0123), contextTokens: UNKNOWN('just-compacted') }),
-    }), labels)
-    expect(compacted.usage.used).toBeUndefined()
-    // 花费这一行不受压缩影响——它是累计的，压缩不会把已经花掉的钱变回来。
-    expect(compacted.usage.cost).toBe('$0.0123')
-
-    next = 0
-    // 三夹具之三：**这个模型没有价目**。花费印占位符，不是 $0.0000。
-    const unpriced = laneViewModel(projection([], {
-      usage: usageOf({ cost: UNKNOWN('model-has-no-pricing'), contextTokens: KNOWN(1_024) }),
-    }), labels)
-    expect(unpriced.usage.cost).toBe('[unknown]')
-    expect(unpriced.usage.cost).not.toBe('$0.0000')
-    expect(unpriced.usage.used).toBe(1_024)
+    const usageIn = (usage: Partial<LaneUsage>) => laneViewModel(projection([], { usage: usageOf(usage) }), labels).usage
+    // 还没聊过：圈的两个数都没有，圈就不画。
+    const untouched = usageIn({})
+    expect(untouched).toEqual({ cost: 'unknown', tidyAt: 80, tidyCost: 'nothing' })
+    // 没登记价目：说不知道，不是 $0.0000；占了多少照写。
+    const unpriced = usageIn({ cost: UNKNOWN('model-has-no-pricing'), context: contextOf(KNOWN(1_024), { capacity: 4_096 }) })
+    expect(unpriced).toMatchObject({ cost: 'unknown', percent: 25, used: '1024t' })
+    // 模型没写能装多少：没有百分比，也不拿它编三类各占多少。
+    const sizeless = usageIn({ context: contextOf(KNOWN(33_700), { parts: { film: 1, talk: 1, other: 1 } }) })
+    expect(sizeless.used).toBe('33700t')
+    expect(sizeless.percent).toBeUndefined()
+    expect(sizeless.parts).toBeUndefined()
+    // 不按 token 计费的模型：花费整行不画，不替它写「免费」。
+    expect(usageIn({ cost: { state: 'not-applicable', reason: 'model-is-free' } }).cost).toBeUndefined()
+    // 量到的 0 照印：藏掉它等于把「便宜」说成「不知道」。
+    expect(usageIn({ cost: KNOWN(0) }).cost).toEqual({ amount: '$0.0000' })
   })
 
-  it('G3d · 不适用：不按 token 计的模型花费行与不会思考的模型推理行都整行不画——两者都不是「不可知」', () => {
+  it('百分比最多 100；三类加起来正好等于它', () => {
     next = 0
-    const model = laneViewModel(projection([], {
-      usage: usageOf({
-        cost: { state: 'not-applicable', reason: 'model-is-free' },
-        reasoningTokens: { state: 'not-applicable', reason: 'model-has-no-reasoning' },
-      }),
-    }), labels)
-    // 界面不谈钱：不按 token 计的模型不替它印「免费」，整行不画（和「我们不知道」的 `—` 也不是一回事）。
-    expect(model.usage.cost).toBeUndefined()
-    // 推理没有这么一句更好的话可说，所以整行不渲染——画一个永远是 `—` 的行只会占地方。
-    expect(model.usage.reasoning).toBeUndefined()
+    const contextIn = (tokens: number, overrides: Partial<LaneContextUsage>) =>
+      laneViewModel(projection([], { usage: usageOf({ context: contextOf(KNOWN(tokens), overrides) }) }), labels).usage
+    expect(contextIn(131_000, { capacity: 128_000, full: true })).toMatchObject({ percent: 100, full: true })
+    const shared = contextIn(62_000, { capacity: 100_000, parts: { film: 1, talk: 1, other: 1 } })
+    expect(shared.percent).toBe(62)
+    expect(shared.parts!.film + shared.parts!.talk + shared.parts!.other).toBe(62)
+    expect(contextIn(12_000, { capacity: 100_000, estimated: true })).toMatchObject({ percent: 12, estimated: true })
   })
 
-  it('G3d · known 的 0 照印——那是量到的，不是编的', () => {
+  it('整理一次多少钱：不到一分写一分，没价目写不知道，不要钱就不谈钱', () => {
     next = 0
-    // 这一条守的是反向：三态不是「把所有 0 都藏起来」。真花了不到半分钱、真没思考，
-    // 屏幕上就该出现那个 0；藏掉它等于把「便宜」也说成「不知道」。
-    const model = laneViewModel(projection([], {
-      usage: usageOf({ cost: KNOWN(0), reasoningTokens: KNOWN(0), contextTokens: KNOWN(0) }),
-    }), labels)
-    expect(model.usage.cost).toBe('$0.0000')
-    expect(model.usage.reasoning).toBe('0t')
-    expect(model.usage.used).toBe(0)
-  })
-
-  it('G3d · 上下文的分子是「现在装了多少」，不是累计用量', () => {
-    next = 0
-    // 累计（totalTokens: 160）会随聊天次数一路涨到超过窗口，画出一个 300% 的环。
-    // 这里刻意让两者不相等，好让「不小心又拿了累计」当场翻红。
-    const model = laneViewModel(projection([], {
-      usage: usageOf({ contextTokens: KNOWN(4_096), contextWindow: 128_000 }),
-    }), labels)
-    expect(model.usage.used).toBe(4_096)
-    expect(model.usage.max).toBe(128_000)
+    const costIn = (tidyCost: LaneContextUsage['tidyCost']) =>
+      laneViewModel(projection([], { usage: usageOf({ context: contextOf(KNOWN(1), { tidyCost }) }) }), labels).usage.tidyCost
+    expect(costIn('nothing')).toBe('nothing')
+    expect(costIn(KNOWN(0.0004))).toEqual({ amount: '$0.0100' })
+    expect(costIn(KNOWN(0.42))).toEqual({ amount: '$0.4200' })
+    expect(costIn(UNKNOWN('model-has-no-pricing'))).toBe('unknown')
+    expect(costIn({ state: 'not-applicable', reason: 'model-is-free' })).toBe('free')
   })
 
   it('maps a known capability alias to its icon family, and refuses to guess for an unknown one', () => {
@@ -644,7 +692,7 @@ describe('laneViewModel', () => {
     const retrying = laneViewModel(projection([
       part({ kind: 'user', text: 'Say something.' }),
     ], { running: true, retry: { attempt: 2, maxAttempts: 4, nextAttemptAt: 1_757_000_000_000 } }), labels)
-    expect(retrying.retry).toBe('[retry 2/4]')
+    expect(retrying.retry).toEqual({ attempt: 2, maxAttempts: 4, nextAttemptAt: 1_757_000_000_000 })
 
     // 阳性对照：**缺失 = 没在重试**，不是重试了 0 次。一个恒存在的「重试 0/4」
     // 会把「一切正常」说成「它在挣扎」，那比不显示更糟。
@@ -691,6 +739,20 @@ describe('审批（阶段 3a）', () => {
       expect(tool?.kind === 'tool' && tool.receipt.status).toBe('output-denied')
     },
   )
+
+  it('半路断掉的不写「已拒绝」：没人拒过它', () => {
+    const trailing = (decision: string) => {
+      const tool = laneViewModel(projection([NOTE(decision, 'nope'), RESULT]), labels).items.find((item) => item.kind === 'tool')
+      return tool?.kind === 'tool' && tool.receipt.trailing
+    }
+    expect([trailing('cancelled'), trailing('denied')]).toEqual([labels.interrupted, undefined])
+  })
+
+  it('他按了停：那一行写「中断」，不写「失败」', () => {
+    const stopped = { ...RESULT, toolCall: { ...RESULT.toolCall, _meta: { nomi: { failure: { code: 'capability_cancelled' as const } } } } }
+    const tool = laneViewModel(projection([stopped]), labels).items.find((item) => item.kind === 'tool')
+    expect(tool?.kind === 'tool' && tool.receipt).toMatchObject({ trailing: labels.interrupted })
+  })
 
   it('放行的记录不改收据的状态：它没被拒，它只是被批准了', () => {
     const model = laneViewModel(

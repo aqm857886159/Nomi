@@ -10,6 +10,7 @@ import {
   deriveGenerationModelCatalogStatus,
   findModelOptionByIdentifier,
 } from '../adapters/modelOptionsAdapter'
+import type { ModelOption } from '../../../config/models'
 import type { ModelOptionsState } from '../../../config/useModelOptions'
 import type { ComposerGraph } from './composerGraphSnapshot'
 import { type ModelParameterControl } from '../../../config/modelCatalogMeta'
@@ -86,11 +87,12 @@ import { isLayerSplitMode } from '../../../../electron/shared/modelArchetypes/mo
 import { useNodeModelAutoSelect } from './useNodeModelAutoSelect'
 import { resolveArchetypeForOption, resolveRenderedControls } from './nodeModelArchetype'
 import { buildAspectRatioNodePatch } from './nodeSizing'
-import { ASPECT_EXPLICIT_META_KEY } from './aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { buildModeSwitchMeta } from './buildNodeModelChangePatch'
 import type { ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { isAspectRatioControl, parameterControlChangePatch } from './controls/parameterControlModel'
+import { paramSeconds } from '../../../../electron/shared/videoCapabilities/paramValue'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import { getGenerationModelDefaults, subscribeGenerationModelDefaults } from '../model/generationModelDefaults'
 import { deriveGenerationDefaultMediaKind } from './defaultNodeModelSelection'
@@ -105,6 +107,8 @@ type NodeParameterControlsProps = {
   onOpenMentions?: () => void
   /** 以下三件由生成框各算一份往下传（2026-10-16 可疑点 f / g）：控件不自己订整表、不各算一遍模型清单。 */
   graph: ComposerGraph; modelOptionsState: ModelOptionsState; readMappings: VendorMappingsReader
+  /** 模型菜单里列哪些（声音卡比清单多几行，见 useModelMenuOptions）；不给 = 就是清单。 */
+  modelMenuOptions?: readonly ModelOption[]
   /** section="parameters"：整条生成底栏（见 InlineParameterBar 的 `footer`）。 */
   footer?: ComposerFooterSlots
 }
@@ -114,6 +118,7 @@ export default function NodeParameterControls({
   section = 'all',
   onInsertMention, onOpenMentions,
   graph, modelOptionsState, readMappings,
+  modelMenuOptions = modelOptionsState.options,
   footer,
 }: NodeParameterControlsProps): JSX.Element | null {
   const openProjectId = useOpenProjectId()
@@ -158,25 +163,28 @@ export default function NodeParameterControls({
     node, graph, isVideoLike, model: selectedModelOption, imageCatalogConfig,
     frameLabels: { first: t('generationCommon.parameters.firstFrame'), last: t('generationCommon.parameters.lastFrame') },
   })
-  const renderedControls = resolveRenderedControls(selectedModelOption, meta, isImageLike, isVideoLike, { node, graph })
 
   const modeBodySpecs = React.useMemo(
     () =>
-      (archetype?.modes ?? []).map((mode) => ({
-        key: mode.id,
-        taskKind: (modeTransportFor(mode, archetype, selectedModelOption?.vendor) ?? '') as string,
-        modeId: mode.id,
-      })),
-    [archetype, selectedModelOption?.vendor],
+      (archetype?.modes ?? [])
+        .filter((mode) => archetype?.family !== 'custom-capability' || !selectedModelOption?.customCallScriptModes?.includes(mode.id))
+        .map((mode) => ({
+          key: mode.id,
+          taskKind: (modeTransportFor(mode, archetype, selectedModelOption?.vendor) ?? '') as string,
+          modeId: mode.id,
+        })),
+    [archetype, selectedModelOption?.vendor, selectedModelOption?.customCallScriptModes],
   )
   const modeBodies = useChannelCreateBodies(
     selectedModelOption?.vendor ?? '',
     selectedModelOption?.value ?? '',
     modeBodySpecs, readMappings,
   )
+  const channel = archMode ? modeBodies[archMode.id] : undefined
+  const renderedControls = resolveRenderedControls(selectedModelOption, meta, isImageLike, isVideoLike, { node, graph, channel })
   const axisLiveOf = useVariantAxisLiveOf(readMappings)
   // 槽级收窄仍只看**当前**模式的 body（口径不变）。三态里的 undefined/null 都落到「拿不到 body」→ 不收窄。
-  const channelCreateBody = archMode ? (modeBodies[archMode.id]?.body ?? null) : null
+  const channelCreateBody = channel?.body ?? null
   const slotReachByKey = React.useMemo(
     () => (archMode && channelCreateBody ? archetypeModeSlotReachByKey(archMode, channelCreateBody) : {}),
     [archMode, channelCreateBody],
@@ -238,10 +246,11 @@ export default function NodeParameterControls({
     section === 'parameters' || section === 'all'
       ? deriveGenerationDefaultMediaKind({ isImageLike, isVideoLike })
       : null
+  const autoSeconds = isVideoLike ? paramSeconds(meta) : undefined
   const autoModelResolved = React.useMemo(
-    () => computeNodeAutoModel(autoMediaKind, modelOptions, orderedVendorKeys),
+    () => computeNodeAutoModel(autoMediaKind, modelOptions, orderedVendorKeys, { duration: autoSeconds }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language 驱动自动模型显示名重算
-    [autoMediaKind, modelOptions, orderedVendorKeys, i18n.language],
+    [autoMediaKind, modelOptions, orderedVendorKeys, autoSeconds, i18n.language],
   )
   const leadingAutoOption = React.useMemo(
     () => buildLeadingAutoModelOption(autoMediaKind, autoModelResolved, savedDefaults, t),
@@ -250,7 +259,7 @@ export default function NodeParameterControls({
   const { isAutoModel, handleModelChange } = resolveNodeAutoModelPicker({
     node,
     meta,
-    modelOptions,
+    modelOptions: modelMenuOptions,
     isImageLike,
     isVideoLike,
     autoModelResolved,
@@ -324,7 +333,7 @@ export default function NodeParameterControls({
     onPick: ({ value, vendor }, variantId) => {
       const sameModel = value === selectedModelValue && (!vendor || vendor === selectedModelVendor)
       if (!sameModel) handleModelChange(value, vendor)
-      const nextOption = findModelOptionByIdentifier(modelOptions, value, vendor) || null
+      const nextOption = findModelOptionByIdentifier(modelMenuOptions, value, vendor) || null
       const nextArchetype = resolveArchetypeForOption(nextOption, { variantId, modelId: undefined })
       if (!nextArchetype) return
       updateNode(node.id, {
@@ -483,10 +492,11 @@ export default function NodeParameterControls({
       meta,
       mode: archMode,
       sendCost: footer?.send?.cost,
+      spokenLine: Object.values(referenceCounts).some(Boolean) ? '' : node.prompt ?? '',
     })
     return (
       <InlineParameterBar
-        modelOptions={modelOptions}
+        modelOptions={modelMenuOptions}
         modelCatalogStatus={modelCatalogStatus}
         renderedControls={panelRenderedControls}
         selectedModelOption={selectedModelOption}

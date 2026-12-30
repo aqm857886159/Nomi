@@ -8,13 +8,13 @@ import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { isDueDate, todayUtc } from './lib/datedDebts.mjs'
+import { gitOutput } from './lib/deliveryGit.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
 import { PAID_REHEARSAL_BATCH } from './nightly-walk-selection.mjs'
 import { expectedBatches, readRows, summarizeRows } from './nightly-walk-summary.mjs'
 
 const workflow = 'nightly-walkthroughs.yml'
 const defaultReleaseDir = fileURLToPath(new URL('../docs/release', import.meta.url))
-const waiverPath = new URL('../docs/release/nightly-waivers.json', import.meta.url)
 const link = z.url().regex(/^https?:\/\//).optional()
 const waiverSchema = z.strictObject({
   description: z.string().optional(),
@@ -215,13 +215,18 @@ function batchJob(batch) {
 
 function checkJobs(run, jobs, expected, errors) {
   const byName = new Map(jobs.map((job) => [job.name, job]))
-  if (jobs.length !== expected.length + 1 || byName.size !== jobs.length ||
-      byName.get('Summarize nightly walkthroughs')?.conclusion !== 'success') {
+  const reports = ['List baseline rows that can be removed', 'Summarize nightly walkthroughs']
+  const allowed = new Set([...reports, ...expected.map(({ batch }) => batchJob(batch)[0])])
+  // Full runs never request a targeted comparison. Actions can list its skipped job.
+  const comparison = 'Perf compare'
+  if (byName.size !== jobs.length || reports.some((name) => byName.get(name)?.conclusion !== 'success')) {
     errors.push('Incomplete Nightly jobs or unsuccessful report')
   }
   for (const job of jobs) {
+    const valid = job.name === comparison ? job.conclusion === 'skipped'
+      : allowed.has(job.name) && ['success', 'failure'].includes(job.conclusion)
     if (job.head_sha !== run.head_sha || job.run_id !== run.id || job.run_attempt !== run.run_attempt ||
-        job.status !== 'completed' || !['success', 'failure'].includes(job.conclusion)) {
+        job.status !== 'completed' || !valid) {
       errors.push(`Incomplete or unrelated Nightly job: ${job.name}`)
     }
   }
@@ -348,7 +353,7 @@ function latestNightly(api, candidateSha, repository) {
 }
 
 export function checkReleaseNightly({
-  candidateSha, repository, gh = execGhReadSync, expected = expectedBatches(), waiverFile = readJson(waiverPath),
+  candidateSha, repository, gh = execGhReadSync, expected = expectedBatches(), waiverFile,
   releaseDir = defaultReleaseDir, blockerPath, checkupPath,
   blockerFile, releaseTag, checkupFile, previousRelease = previousReleaseSha, isAncestor = isGitAncestor,
 }) {
@@ -362,6 +367,13 @@ export function checkReleaseNightly({
     releaseDir, majorMinor, kind: 'checkup', file: checkupFile, filePath: checkupPath,
     schema: checkupSchema, label: 'checkup receipt',
   })
+  if (waiverFile === undefined) {
+    // The workflow fetched main before detaching the RC. Only this reviewed list follows main.
+    const main = commitSha.parse(gitOutput(releaseDir, ['show-ref', '--verify', '--hash', 'refs/remotes/origin/main']))
+    const source = `${main}:docs/release/nightly-waivers.json`
+    waiverFile = JSON.parse(gitOutput(releaseDir, ['cat-file', 'blob', source]))
+    console.log(`Nightly waivers from refs/remotes/origin/main at ${source}`)
+  }
   const fixes = verifyCheckup(releaseTag, checkup, candidateSha, previousRelease, isAncestor)
   requireMergedBlockers(blockers.blockers, fixes, repository, candidateSha, gh, isAncestor)
   const api = (route) => JSON.parse(gh(['api', `repos/${repository}/actions/${route}`]))

@@ -63,6 +63,9 @@ export function parseLaneCommand(wire: unknown): LaneCommand {
     }
     return { kind: "compact", ...(remember.trim() ? { remember } : {}) };
   }
+  if (record.kind === "edit-summary") {
+    return { kind: "edit-summary", entryId: parseEntryId(record.entryId), text: parseText(record.text, "Edited chat notes") };
+  }
   const { submittedAt } = record;
   if (submittedAt !== undefined && (typeof submittedAt !== "number" || !Number.isFinite(submittedAt) || submittedAt < 0)) {
     throw new LaneCommandError("agent_lane_invalid_command");

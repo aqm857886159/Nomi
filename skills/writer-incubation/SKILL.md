@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 创意孵化——在有故事骨架之前，基于 Truby 有机结构 + 宋方金人物先于情节 + Kasdan 核心信念检验，通过多轮追问帮用户从碎片里长出故事的根系（主题/人物内核/核心信念/世界）。Nomi 创作区立项初期、还没想清楚要写什么时用。
         en: Grow fragments into themes, characters and a story premise.
+      creatorSummary:
+        zh-CN: "在还没想清大纲前，通过追问帮你把零散灵感聚成清晰的主题、人物与核心钩子。"
+        en: "Turn scattered ideas into a clear premise, character core, and hook before outlining."
       appliesTo:
       - text
       group:

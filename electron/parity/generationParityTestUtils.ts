@@ -1,7 +1,5 @@
 /**
- * 对等测试矩阵的夹具（零额度）。**不 import vitest**：`electron/tsconfig.json` 把
- * 除 `*.test.ts` 之外的 `electron/**` 全部编进主进程构建，测试运行器不能进产物。
- * 同 `agentPanelSpendConfirmTestUtils.ts` 的既有约定。
+ * 对等测试矩阵的夹具（零额度），不进主进程产物（`electron/tsconfig.json` 排除 `parity/`）。
  *
  * 两台发动机都读**同一份真实内置目录**（`ensureBuiltinModelSeeds()` 种下来的 20 家 /
  * 156 个模型 / 248 条 mapping），供应商换成本机捕获器：
@@ -162,18 +160,16 @@ export type EngineATaskInput = {
   extras: Record<string, unknown>;
 };
 
-/** 引擎 A：`runtime.runTask`（付费令牌用真的 `mintSpendGrant` 铸，和画布确认卡同一把）。 */
+/** 引擎 A：`runtime.runTask`（准入带着这一份请求的指纹，和画布单镜 Run 同一种）。 */
 export async function driveEngineA(capture: FetchCapture, input: EngineATaskInput): Promise<OutboundRecord> {
   capture.reset();
-  const { mintSpendGrant } = await import("../spendGrant");
-  const nodeId = String(input.extras.nodeId ?? "parity-node");
-  const grantId = mintSpendGrant({ nodeIds: [nodeId] });
+  const { approvedSend } = await import("../tasks/approvedRunTestUtils");
   const { runTask } = await import("../runtime");
   try {
-    await runTask({
+    await runTask(...approvedSend({
       vendor: input.vendorKey,
-      request: { kind: input.kind, prompt: input.prompt, extras: { ...input.extras, grantId } },
-    });
+      request: { kind: input.kind, prompt: input.prompt, extras: { ...input.extras } },
+    }));
   } catch (error) {
     if (!capture.calls.length) return { failure: { code: failureCode(error), message: String((error as Error)?.message ?? error) } };
   }
@@ -182,18 +178,18 @@ export async function driveEngineA(capture: FetchCapture, input: EngineATaskInpu
 
 /**
  * 画布单节点 ↑ 收敛后的那条路（发动机收敛第一刀）：同一份画布请求冻成单镜 Run 的合同 → 画布传输执行器的
- * `buildRequest`（提交出口在批准前算报文哈希用的就是它）→ `submit` → `runtime.runTask(…, RUN_APPROVED_ADMISSION)`。
+ * `buildRequest`（提交出口在批准前算报文哈希用的就是它）→ `submit` → `runtime.runTask(…, admitApprovedRequest(…))`。
  * 与 `canvas-node` 同一个 dispatchProfile：出站报文必须逐字节相同（传输没换，换的只是批准与记账）。
  */
 export async function driveEngineCanvasRun(capture: FetchCapture, input: EngineATaskInput): Promise<OutboundRecord> {
   capture.reset();
   const { runTask } = await import("../runtime");
-  const { RUN_APPROVED_ADMISSION } = await import("../tasks/taskSpend");
+  const { admitApprovedRequest } = await import("../productionRun/runApprovedAdmission");
   const { createCanvasTransportProvider } = await import("../capabilityCore/canvasTransportProvider");
   const { createGenerationRuntimeAdapter } = await import("../capabilityCore/generationRuntimeAdapter");
   const { freezeCanvasExecutionContract } = await import("../capabilityCore/executionContract");
   const provider = createCanvasTransportProvider(input.vendorKey, {
-    execute: (payload) => runTask(payload, RUN_APPROVED_ADMISSION) as never,
+    execute: (payload, options) => runTask(payload, admitApprovedRequest(options.approvedRequestHash)) as never,
     fetchResult: async () => { throw new Error("the parity matrix only compares the submission"); },
   });
   const request = { kind: input.kind, prompt: input.prompt, extras: input.extras };
@@ -204,7 +200,7 @@ export async function driveEngineCanvasRun(capture: FetchCapture, input: EngineA
   });
   const prepared = createGenerationRuntimeAdapter({ providers: [provider] }).prepareAuthorization({ contract, providerIdempotencyKey: "parity-idempotency-key" });
   try {
-    await provider.submit(prepared.providerRequest, "parity-idempotency-key");
+    await provider.submit(prepared.providerRequest, "parity-idempotency-key", prepared.providerRequestHash);
   } catch (error) {
     if (!capture.calls.length) return { failure: { code: failureCode(error), message: String((error as Error)?.message ?? error) } };
   }
@@ -295,12 +291,12 @@ export async function driveEngineB(capture: FetchCapture, input: EngineBTaskInpu
     // 合同 → provider 输入用宿主同一个投影（运行时适配器的 prepareAuthorization），不在夹具里手抄字段表：
     // 手抄的那份漏过 variantId（宿主 resolveExecutionContract 一直带着它，线上模型名 owner 靠它选变体，2026-10-24）。
     const { createGenerationRuntimeAdapter } = await import("../capabilityCore/generationRuntimeAdapter");
-    const { providerRequest } = createGenerationRuntimeAdapter({ providers: [provider] }).prepareAuthorization({
+    const { providerRequest, providerRequestHash } = createGenerationRuntimeAdapter({ providers: [provider] }).prepareAuthorization({
       contract,
       providerIdempotencyKey: "parity-idempotency-key",
       ...(input.referenceUrls ? { referenceUrls: input.referenceUrls } : {}),
     });
-    await provider.submit(providerRequest, "parity-idempotency-key");
+    await provider.submit(providerRequest, "parity-idempotency-key", providerRequestHash);
   } catch (error) {
     if (!capture.calls.length) return { failure: { code: failureCode(error), message: String((error as Error)?.message ?? error) }, notes };
   }

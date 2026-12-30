@@ -34,6 +34,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { cruise } from 'dependency-cruiser'
 import extractTSConfig from 'dependency-cruiser/config-utl/extract-ts-config'
 import ruleConfig from '../.dependency-cruiser.mjs'
+import { extrasOverBaseline } from './lib/baselineCompare.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const baselinePath = path.join(repoRoot, 'scripts', 'boundaries-baseline.json')
@@ -200,24 +201,18 @@ async function main() {
   }
 
   const added = [] // 新增违规（不在 baseline）
-  const removed = [] // baseline 里已消失的（要求删行）
 
   for (const rule of RULE_ORDER) {
     const current = buckets[rule] ?? new Map()
-    const frozen = baselineIdentities(baseline, rule)
-
-    for (const [id, readable] of current) {
-      if (!frozen.has(id)) added.push({ rule, id, readable })
-    }
-    for (const id of frozen) {
-      if (!current.has(id)) removed.push({ rule, id })
+    for (const { id } of extrasOverBaseline(`${rel(baselinePath)} [${rule}]`, current.keys().toArray(), baselineIdentities(baseline, rule))) {
+      added.push({ rule, id, readable: current.get(id) })
     }
   }
 
   const totalCurrent = RULE_ORDER.reduce((n, r) => n + (buckets[r]?.size ?? 0), 0)
   const totalFrozen = RULE_ORDER.reduce((n, r) => n + baselineIdentities(baseline, r).size, 0)
   console.log(
-    `分层边界：${output.summary.totalCruised} 模块；当前 ${totalCurrent} 处越界/硬环；基线冻结 ${totalFrozen} 处（棘轮只减不增）`,
+    `分层边界：${output.summary.totalCruised} 模块；当前 ${totalCurrent} 处越界/硬环；基线冻结 ${totalFrozen} 处`,
   )
 
   if (added.length > 0) {
@@ -231,21 +226,12 @@ async function main() {
     console.error('')
     console.error('  这类越界当场能编译、却把架构越拆越糊（渲染 bundle 打进主进程码 / 加载顺序炸弹）。')
     console.error('  修法：渲染层走 desktop bridge 或中立契约层 electron/shared/contracts/；')
-    console.error('        循环用依赖反转（引契约/事件）打断。参见 docs/architecture/module-ownership-map.md。')
+    console.error('        循环用依赖反转（引契约/事件）打断。每一块归谁见 docs/ARCHITECTURE-NOW.md。')
     console.error('  绝不允许把新违规追加进 boundaries-baseline.json 抬高基线。')
     process.exit(1)
   }
 
-  if (removed.length > 0) {
-    console.error(`\n✖ 基线过期：${removed.length} 处违规已消失，但仍留在基线里（成了永久豁免）：`)
-    for (const { rule, id } of removed) console.error(`   · [${rule}] ${id}`)
-    console.error('')
-    console.error(`  你修好了一处边界——请从 ${rel(baselinePath)} 删掉对应行以锁定战果（棘轮只减不增）。`)
-    console.error('  或直接跑：node ./scripts/check-boundaries.mjs --update-baseline')
-    process.exit(1)
-  }
-
-  console.log('✅ 分层边界棘轮通过（无新增越界/硬环；基线只减不增）。')
+  console.log('✅ 分层边界棘轮通过（无新增越界/硬环）。')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

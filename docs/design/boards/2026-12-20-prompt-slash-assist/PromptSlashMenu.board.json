@@ -116,7 +116,7 @@
     },
     {
       "id": "slash.canvas.tool-assist",
-      "label": "工具组「帮写」「翻译」两项；没配文本模型时置灰并写「先连接一个文本模型」",
+      "label": "工具组「帮写」「翻译」两项；没配文本模型时置灰并写「先连接一个文本模型」。2026-12-26 起选「帮写」是往框里填「/帮写 」，说完一句按回车才写，见 PromptWriteTab 的 write.command",
       "anchor": "[data-board=\"slash.canvas.tool-assist\"]",
       "status": "implemented",
       "owner": "#2108",
@@ -191,7 +191,7 @@
     },
     {
       "id": "slash.placeholder-hint",
-      "label": "画布空框按节点类型展示内容占位词（@ 按钮 12-23 加、12-26 撤，打 @ 或点 + 打开列表）",
+      "label": "画布空框按节点类型展示内容占位词（@ 按钮 12-23 加、12-26 撤，打 @ 或点 + 打开列表）；查得到是分镜哪一镜的卡，灰着的是那一镜的字，这句让开，见 PromptWriteTab 的 write.words",
       "anchor": "[data-board=\"slash.placeholder-hint\"]",
       "status": "implemented",
       "owner": "#2108",
@@ -273,12 +273,36 @@
       ],
       "board": "PromptSlashMenu",
       "element": "slash.agent.groups"
+    },
+    {
+      "place": "分镜镜头行参考条（打开 @ 素材选择浮层）",
+      "files": [
+        "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx"
+      ],
+      "board": "PromptSlashMenu",
+      "element": "slash.kernel.panel"
     }
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/ai/v4/AgentPanelV4ModelPopover.tsx",
+      "reason": "模型选择浮窗只借用 isPromptCompositionKey，输入法选字时跳过推理档位和模型列表的键盘操作，不渲染 @ 或 / 建议浮层。"
+    },
+    {
       "file": "src/workbench/creation/storyboard/shotRow/PromptSkeletonSegments.tsx",
       "reason": "分镜镜头行：S4 另出一张板（#2081 设计卡 §6），本板不画"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+      "reason": "分镜首帧提示词框复用 PromptEditor 的 @ 参考图选择，未传 slashMenu，不显示本板的 / 菜单。"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/shotRow/ShotActiveFrameEditor.tsx",
+      "reason": "单帧静态画面提示词框复用 PromptEditor 的 @ 参考图选择，未传 slashMenu，不显示本板的 / 菜单。"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/shotRow/ShotTransitionEditor.tsx",
+      "reason": "多帧段间过渡提示词框只复用 PromptEditor 的文本编辑与撤销，未传 slashMenu 或 mentionSearch，不显示本板的 / 菜单或 @ 浮层。"
     },
     {
       "file": "src/devlab/designLab/v4/states/02-composer.tsx",
@@ -287,6 +311,10 @@
     {
       "file": "src/workbench/assets/AssetMentionSuggestion.ts",
       "reason": "选中一条之后怎么写进字里，没有自己的界面"
+    },
+    {
+      "file": "src/workbench/assets/promptCommandExtension.ts",
+      "reason": "只借它认输入法组字；「/帮写 …」那一段另有板 PromptWriteTab"
     },
     {
       "file": "src/workbench/assets/referenceTagExtension.ts",

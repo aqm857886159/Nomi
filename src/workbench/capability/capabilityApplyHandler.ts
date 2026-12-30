@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { deleteAssetResult } from '../assets/deleteAssetResult'
 import { settleCapabilityApply } from '../../../electron/shared/capabilityApplyReply'
 import { sameProjectAgentBinding } from '../../../electron/shared/projectBinding'
@@ -19,16 +20,19 @@ import { productionScriptSessionKey } from '../ai/agentSessionKey'
 import { runSingleShotAgent } from '../ai/agentLoopMode'
 import { useWorkbenchStore } from '../workbenchStore'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
+import { authoredShotSchema } from '../../../electron/shared/storyboard/storyboardPlanSchema'
 import { readCanvasReadSource } from '../generationCanvas/agent/generationCanvasTools'
 import { captureCanvasReadResult } from '../generationCanvas/agent/canvasReadResultSeal'
 import {
-  captureCurrentProjectCanvasReadSurfaceBinding,
   isProjectExecutionContextCurrent,
   withProjectAction,
-  sealCurrentProjectCanvasReadSnapshot,
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
-import { documentStateOnPage, getDocumentSessionPort } from '../project/documentSessionPort'
+import {
+  documentStateOnPage,
+  getDocumentSessionPort,
+  readCurrentDocumentSelection,
+} from '../project/documentSessionPort'
 import { savesEditsToProject } from '../project/workbenchProjectSession'
 import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
@@ -36,23 +40,29 @@ import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
 import { readTimelineSurface } from '../timeline/agent/timelineFilm'
 import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentCapabilities/timelineRead'
-import { executeTimelineReadTarget, executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
+import { executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
 import { projectSavedForReceipt } from './projectSavedForReceipt'
 import { handleMcpHostSurfaceOp } from './mcpHostSurfaceOps'
 import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
+import { agentTakingApart, takeApartVideoOp } from './takeApartVideoOp'
+import { TAKE_APART_VIDEO_OP } from '../../../electron/shared/agentCapabilities/takeApartVideo'
 import { resolveCanvasAssetIdsOp } from '../timeline/agent/mediaToolCall'
 import { handOverShotsOp } from './productionHandOverShotsOp'
+import { AREA_EDIT_OP, AREA_EDIT_WITHDRAW_OP } from '../../../electron/shared/agentCapabilities/areaEdit'
+import { editAreaForAgent, withdrawAreaEdit } from '../generationCanvas/regionEdit/regionEditForAgent'
 import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdrawnNotice } from '../../../electron/shared/contracts/canvasHandOver'
 import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
-import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
+import { arrangeAgentStoryboardDesign, extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
+import { readAgentPricedOverview, withStoryboardRowCosts } from '../creation/storyboard/exec/storyboardReceiptCosts'
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
-import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
+import { editingLayoutNow } from '../preview/editingPanelLayoutSlice'
+import { layoutPatchOf } from '../../../electron/shared/agentCapabilities/layout'
 import { modelText } from '../ai/systemPrompt/modelText'
 import {
   arrangeProductionShots,
@@ -73,13 +83,15 @@ type SpendConfirmPayload = {
   vendor?: string
   modelKey?: string
   prompt?: string
-  /** 主进程带上：这次确认还会换来「本会话该项目后续生成免问」→ 卡上多写一句授权范围。 */
-  quote?: SpendQuoteLine
+  /** 主进程逐单问好的价。 */
+  quote?: { quoteId?: string; lines?: readonly SpendQuoteLine[] }
   /**
    * 这一张卡覆盖几次付费调用（批量确认）。>1 时卡上必须显示——用户点的是「这一批」，
    * 只给一个总价，他无从知道自己刚批掉的是 1 次还是 13 次。
    */
   callCount?: number
+  /** 仅本批待读的镜头，不含转写。 */
+  shotCount?: number
   /** 一次动作分几条腿（拆解 = 读图 + 转写）：给了就每条腿一行，取代单独那一行「模型」。 */
   legs?: ReadonlyArray<{ role: 'vision' | 'transcribe'; vendor: string; modelKey: string }>
 }
@@ -106,6 +118,12 @@ function describeIntent(intent: string | undefined): string {
   return i18n.t('runtime.capability.intent.fallback')
 }
 
+/** 告诉规划师一镜能写哪几格：和它交回来时查的是同一份 schema，多一格少一格都不用来这里改。 */
+const AUTHORED_SHOT_FIELDS = Object.entries(authoredShotSchema.shape).map(([key, field]) => {
+  const kind = field instanceof z.ZodOptional ? field.unwrap() : field
+  return kind instanceof z.ZodEnum ? `${key}(${kind.options.join('|')})` : key
+}).join('、')
+
 async function runProductionTextPlanner(input: {
   projectId?: string
   goal?: string
@@ -119,7 +137,7 @@ async function runProductionTextPlanner(input: {
       ? [
           '你是分镜规划师。请根据下面的原分镜方案和修改要求，输出一份完整、可执行的 StoryboardPlan JSON。',
           '只输出 JSON，不要 Markdown、解释或代码围栏。必须包含 title、anchors、shots；每个 shot 必须包含 index、durationSec、anchorIds、prompt。',
-          '允许的 shot 字段：shotId、shotKind(image|video)、durationSec、anchorIds、prompt、modelKey、modelVendor、modeId、params、ffDesc、motionDesc、variationType(large|medium|small)、camIdx、continuity、keyframe。',
+          modelText`允许的 shot 字段：${AUTHORED_SHOT_FIELDS}。`,
           'modelKey 与 modelVendor 是同一个模型身份的两半：原样保留就两个都保留；改 modelKey 必须同时给出新模型的 modelVendor，给不出就两个都删掉（交给默认模型），绝不能只改其中一个。',
           modelText`修改要求：${input.instruction || '保持原方案，只修正明显问题。'}`,
           '原分镜方案：',
@@ -196,7 +214,11 @@ async function confirmSpendFromMainProcess(info: SpendConfirmPayload): Promise<{
     ].join('\n'),
     confirmLabel: i18n.t(isDeconstruct ? 'runtime.capability.confirmDeconstruct' : 'runtime.capability.confirmGenerate'),
     source: isDeconstruct ? 'user' : 'agent',
-    // 不印金额行（2026-09-26 用户拍板：官方额度上线前隐藏价格维度）。
+    ...(info.quote?.lines?.length ? { quoted: info.quote.lines } : {}),
+    ...(isDeconstruct && info.quote?.quoteId ? { challengeId: info.quote.quoteId } : {}),
+    ...(isDeconstruct && info.projectId && info.shotCount && Number.isInteger(info.shotCount)
+      && info.shotCount > 0 && info.shotCount <= callCount && info.quote?.lines?.length === callCount && agentTakingApart(info.nodeId)
+      ? { agentDeconstruction: { projectId: info.projectId, shots: info.shotCount } } : {}),
     details: [
       // 批量确认必须报出「这一下批掉几次调用」，用户才看得出批量有多大。
       ...(callCount ? [{ label: i18n.t('runtime.capability.callCount'), value: String(callCount) }] : []),
@@ -288,25 +310,14 @@ function externalGraphPatch(data: CapabilityData) {
 }
 
 async function readTimeline(data: CapabilityData, projectId: string, loaded: ProjectExecutionContext | null) {
-  if (data.operation === 'preview_timeline') {
-    if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
-    const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, startFrame: data.startFrame, endFrame: data.endFrame })
-    const result = await readTimelineSurface({ input, projectId, signal: loaded.signal })
-    loaded.assertCurrent()
-    return result
-  }
-  return executeTimelineReadTarget(
-    data.operation === 'inspect_timeline_range'
-      ? {
-          operation: 'inspect_timeline_range',
-          startFrame: data.startFrame,
-          endFrame: data.endFrame,
-        } as Parameters<typeof executeTimelineReadTarget>[0]
-      : timelineReadSemanticInputSchema.parse({
-          operation: 'read_timeline',
-          ...(data.offset !== undefined ? { offset: data.offset } : {}),
-        }) as Parameters<typeof executeTimelineReadTarget>[0],
-  )
+  const { operation, startFrame, endFrame, offset } = data
+  const preview = operation === 'preview_timeline'
+  if (preview && loaded?.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
+  const input = timelineReadSemanticInputSchema.parse(preview || operation === 'inspect_timeline_range'
+    ? { operation, startFrame, endFrame } : { operation: 'read_timeline', offset })
+  const result = await readTimelineSurface({ input, projectId, signal: loaded?.signal ?? new AbortController().signal })
+  if (preview) loaded?.assertCurrent()
+  return result
 }
 
 function timelineEditRequest(data: CapabilityData, plan: CapabilityData) {
@@ -343,12 +354,10 @@ function writeTimeline(data: CapabilityData, projectId: string, loaded: ProjectE
 }
 
 function writeLayout(data: CapabilityData) {
-  const next = recordOf(data.layout) as EditingPanelLayoutPatch | null
-  if (!next) throw new SurfacePortWireError('capability_input_invalid')
-  const store = useWorkbenchStore.getState()
-  const previous = store.editingPanelLayout
-  store.writeEditingPanelLayoutFromAgent(next)
-  return { operation: 'write_layout', ok: true, layout: displayEditingPanelLayout(useWorkbenchStore.getState()), receipt: `布局已更新 · ⌘Z 可撤销`, undoToken: `layout:${Date.now()}:${previous.preset}` }
+  const layout = recordOf(data.layout)
+  if (!layout) throw new SurfacePortWireError('capability_input_invalid')
+  useWorkbenchStore.getState().writeEditingPanelLayoutFromAgent(layoutPatchOf(layout))
+  return { operation: 'write_layout', ok: true, layout: editingLayoutNow(useWorkbenchStore.getState()), receipt: `布局已更新 · ⌘Z 可撤销`, undoToken: `layout:${Date.now()}` }
 }
 
 function assetReadRequest(data: CapabilityData, projectId: string) {
@@ -424,19 +433,28 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
 
   // 点名了项目的操作只在它就是打开着的那个项目时才办，默认拒；放行的两份名单和理由都在 capabilityProjectBinding。
   assertWindowServesProject(op, projectId, activeId)
-  let planner: Pick<Parameters<typeof runStoryboardPlanner>[0], 'snapshot' | 'featureKey' | 'capturedCanvasReadSnapshot'> | undefined
+  if (op === 'document.read') {
+    if (!projectId || !loaded || data.scope !== 'selection') return null
+    if (data.documentId !== undefined && typeof data.documentId !== 'string') return null
+
+    try {
+      return readCurrentDocumentSelection(data.documentId)
+    } catch (error) {
+      if (error instanceof SurfacePortWireError && error.code === 'document_position_unavailable') {
+        return null
+      }
+      throw error
+    }
+  }
+  let planner: Pick<Parameters<typeof runStoryboardPlanner>[0], 'snapshot' | 'featureKey'> | undefined
   if (op === 'production.plan-storyboard') {
     const snapshot = captureCanvasReadResult({
       ...readCanvasReadSource(),
-      // 规划读整份文档，临时选区不能改变主进程封存的快照。
+      // 规划读整份文档，不带临时选区。
       selectedNodeIds: [],
     })
     const featureKey = `nomi:production-planner:${projectId || 'local'}:${typeof data.runId === 'string' ? data.runId : 'unbound'}:${typeof data.operationId === 'string' ? data.operationId : op}`
-    const plannerBinding = captureCurrentProjectCanvasReadSurfaceBinding()
-    if (!plannerBinding) throw new SurfacePortWireError('surface_port_unavailable')
-    // 第一个 await 就封存请求发起时的画布，后面的落地操作可能让用户切换项目。
-    const capturedCanvasReadSnapshot = await sealCurrentProjectCanvasReadSnapshot(plannerBinding, snapshot)
-    planner = { snapshot, featureKey, capturedCanvasReadSnapshot }
+    planner = { snapshot, featureKey }
   }
 
   // P4 S5 画布落地（materialize-shots：建占位 + 每一镜的运行状态 / 结果）——受上面的活动项目守卫约束（只动当前项目 store），
@@ -445,14 +463,20 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (landed !== null) return landed
   if (op === 'storyboard.present') return presentStoryboard(data)
   if (op === 'director.preview-blocks') return directorPreviewBlocksOp(data)
+  if (op === TAKE_APART_VIDEO_OP) return takeApartVideoOp(data, loaded)
   if (op === 'canvas.resolve-asset-ids') return resolveCanvasAssetIdsOp(data)
   // Agent 付费卡 / 「直接生成」档把几镜交给画布（D2 第③步）：主进程记了交接、落好了节点，这里开同意并照画布批量那条路发。
   if (op === HAND_OVER_SHOTS_OP) return handOverShotsOp(data)
+  // 助手替他「改一块」：填好图上那份草稿、开口问，等他点头；改口了就收回。
+  if (op === AREA_EDIT_OP) return editAreaForAgent(data)
+  if (op === AREA_EDIT_WITHDRAW_OP) return withdrawAreaEdit(data)
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
   if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
-  if (op === 'storyboard.upsert-design') return upsertAgentStoryboardDesign(data)
-  if (op === 'storyboard.patch-design') return patchAgentStoryboardDesign(data)
-  if (op === 'storyboard.extend-design') return extendAgentStoryboardDesign(data)
+  if (op === 'storyboard.read-priced') return readAgentPricedOverview({ ...(typeof data.documentId === 'string' ? { documentId: data.documentId } : {}) })
+  if (op === 'storyboard.upsert-design') return withStoryboardRowCosts(data, upsertAgentStoryboardDesign(data))
+  if (op === 'storyboard.patch-design') return withStoryboardRowCosts(data, patchAgentStoryboardDesign(data))
+  if (op === 'storyboard.extend-design') return withStoryboardRowCosts(data, extendAgentStoryboardDesign(data))
+  if (op === 'storyboard.arrange-design') return withStoryboardRowCosts(data, arrangeAgentStoryboardDesign(data))
 
   // 外部 MCP 宿主触发的纯渲染层副作用（打开凭据页 / 宿主配置已修复提示），落点住在 mcpHostSurfaceOps。
   const hostSurface = handleMcpHostSurfaceOp(op, data)
@@ -493,6 +517,7 @@ async function dispatchBoundCapability(op: string, data: CapabilityData, context
         receiptProposalId: typeof data.receiptProposalId === 'string' ? data.receiptProposalId : 'mcp-canvas-plan:renderer',
         approvalId: typeof data.approvalId === 'string' ? data.approvalId : 'mcp-canvas-plan:renderer',
         ...(typeof data.actionHash === 'string' ? { actionHash: data.actionHash } : {}),
+        returnReplacedText: data.returnReplacedText === true,
         loaded,
       })
     case 'canvas.read-doc':
@@ -506,6 +531,9 @@ async function dispatchBoundCapability(op: string, data: CapabilityData, context
       return confirmSpendFromMainProcess(data as SpendConfirmPayload)
     case 'generation.gate.confirm':
       return confirmGenerationGateForAgent(data as GenerationGateConfirmPayload)
+    case 'generation.gate.withdraw':
+      if (typeof data.challengeId === 'string') useSpendConfirmStore.getState().withdrawChallenge(data.challengeId)
+      return { ok: true }
     case 'plan.confirm':
       return confirmPlanForAgent(data as PlanConfirmPayload)
     case 'provider.remove.confirm':
@@ -514,12 +542,11 @@ async function dispatchBoundCapability(op: string, data: CapabilityData, context
       return readTimeline(data, projectId, loaded)
     case 'timeline.write':
       return writeTimeline(data, targetProjectId, loaded)
-    // 返回的是此刻的整份布局：Nomi 栏开合读这台机器此刻有效的显示态（跟机器走，2026-11-13），不是项目里存的原值。
+    // 返回的是此刻的整份布局：右边那张卡开没开、多宽跟这台机器走（2026-11-13），不是项目里存的。
     case 'layout.read': {
-      const layout = displayEditingPanelLayout(useWorkbenchStore.getState())
-      return { operation: 'read_layout', ok: true, layout }
+      return { operation: 'read_layout', ok: true, layout: editingLayoutNow(useWorkbenchStore.getState()) }
     }
-    // Agent 动作（布局登记表里的 agent 层）：开合进显示态（展开照旧经「叫回」写本机形态），其余随项目落盘。
+    // Agent 动作（布局登记表里的 agent 层）：右卡写这台机器，其余随项目落盘。
     case 'layout.write':
       return writeLayout(data)
     case 'asset.read':

@@ -24,11 +24,15 @@ import { AgentPanelV4Panel, type AgentPanelV4PanelProps } from '../../../workben
 import { V4Intervention } from '../../../workbench/ai/v4/AgentPanelV4Cards'
 import { useV4Labels } from '../../../workbench/ai/v4/agentPanelV4Labels'
 import { AgentPanelV4SpendCardBody } from '../../../workbench/ai/v4/AgentPanelV4SpendCardBody'
-import { V4AutoModeBanner } from '../../../workbench/ai/v4/AgentPanelV4AutoMode'
 import { useAgentPanelSpendCard } from '../../../workbench/ai/v4/useAgentPanelSpendCard'
 import type { V4FlowItem } from '../../../workbench/ai/v4/agentPanelV4Types'
 import { readableToolName, readableToolSummary } from '../../../workbench/ai/resident/residentToolDisplay'
+import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
+import type { ModelCatalogHealthDto, ModelCatalogModelDto } from '../../../workbench/api/modelCatalogApi'
+import { resetSendCostUnitForTest } from '../../../workbench/generationCanvas/spend/sendCostUnitStore'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
 import { DESIGN_ID, DOCUMENT_ID, L, design, installPointerCatalog, useLabSettled, type Locale } from '../nodePointer/nodePointerLabKit'
@@ -54,7 +58,7 @@ const DRAFTED_OTHER = Object.freeze({ providerId: 'apimart', modelId: 'kling-3.0
  * 主进程价目主人 `quoteFinalRequest` 按用户填的价报），实验室只替主人回这一份：
  *   · flat：只有基价——每段同价，页脚印「N 段」、不出逐镜明细（板 ②）；
  *   · by-duration：5 秒档加价——各段价格不同，出「逐镜 · N 镜」明细（板 ⑧，0.7 / 0.88 积分，和发送键同一种写法）；
- *   · partial：5 秒档无价——已知印 ≈、未知印 —（无硬币），底行印仅含已知项的小计并接「另有 N 项没有价格」。
+ *   · partial：5 秒档无价——已知印「约 N 积分」、未知印 —，底行印仅含已知项的小计并接「另有 N 项没有价格」。
  * 缺席 = 目录里没有价目（多数模型的常态）：合计整行不印（板 ⑦）。
  */
 const PRICING: Record<'flat' | 'by-duration' | 'partial', Readonly<{ base: number; perDuration?: Readonly<Record<number, number>>; unknownDurations?: readonly number[] }>> = {
@@ -64,6 +68,25 @@ const PRICING: Record<'flat' | 'by-duration' | 'partial', Readonly<{ base: numbe
 }
 /** APIMart 的点数换美元（入仓快照 `creditsPerUsd`），主人报目录价时一并带上。 */
 const CREDITS_PER_USD = 10
+
+/**
+ * 第一次花钱的人（CheapFirst 板）：新装、没定过默认视频模型，几镜都停在便宜那一个型号上，清晰度是卡上两格之一。
+ * 他在哪一格由读盘的那条真路告诉界面（`settings.generationModelDefaults`），余额由账户桥回；价按入仓快照里 Mini 两档的每秒美元价回。
+ */
+export type SpendLabStarter = Readonly<{
+  resolution: StarterVideoResolution
+  /** 他在画布发送键旁选的单位；缺席 = 积分。 */
+  unit?: 'cny'
+  /** 账户里还剩多少积分。 */
+  remain: number
+}>
+export const STARTER_MODEL = Object.freeze({ providerId: 'apimart', modelId: 'doubao-seedance-2.0' })
+const STARTER_USD_PER_SECOND: Readonly<Record<StarterVideoResolution, number>> = { '480p': 0.0181512, '720p': 0.0390344 }
+const STARTER_ROW = {
+  modelKey: STARTER_MODEL.modelId, vendorKey: STARTER_MODEL.providerId, labelZh: 'Seedance 2.0', kind: 'video',
+  meta: { archetypeId: 'seedance-2-apimart' }, enabled: true, published: true, publishedModes: ['text_to_video', 'image_to_video'],
+  createdAt: '2026-12-27', updatedAt: '2026-12-27', availability: { usable: true },
+}
 
 /** 夹具最多摆几镜（板 SpendAskSplit 的 12 镜样张；宿主一次出价上限 40 由性能场景量）。 */
 const SPEND_LAB_MAX_SHOTS = 12
@@ -75,6 +98,8 @@ export type SpendLabShot = Readonly<{
   kind?: 'image' | 'video'
   /** 夹具里的节点标题；不带分镜计划时，窄卡也必须按标题公共前缀截断。 */
   title?: readonly [string, string]
+  /** 夹具里的提示词；缺席按镜号取。 */
+  prompt?: readonly [string, string]
   /** 节点目录里的模型身份；缺席按 kind 选现有默认模型。 */
   model?: Readonly<{ providerId: string; modelId: string }>
   ratio?: '16:9' | '9:16'
@@ -105,6 +130,8 @@ export type SpendLabScenario = Readonly<{
   done?: boolean
   /** 节点里换过模型：Agent 起草时选的不是节点上现在这个。 */
   draftedOther?: boolean
+  /** 第一次花钱的人：条上多出 480p / 720p 两格和账户那一处。 */
+  starter?: SpendLabStarter
 }>
 
 /** 12 镜的标题（探索稿 Split / Rows 那一组）。 */
@@ -150,7 +177,7 @@ function shotModel(shot: SpendLabShot): Readonly<{ providerId: string; modelId: 
   return shot.model ?? (shotKind(shot) === 'image' ? IMAGE_MODEL : DRAFTED)
 }
 
-function labNode(shot: SpendLabShot, locale: Locale): GenerationCanvasNode {
+function labNode(shot: SpendLabShot, locale: Locale, starter?: SpendLabStarter): GenerationCanvasNode {
   const kind = shotKind(shot)
   const model = shotModel(shot)
   const ratio = shot.ratio ?? '16:9'
@@ -160,7 +187,7 @@ function labNode(shot: SpendLabShot, locale: Locale): GenerationCanvasNode {
     kind,
     categoryId: 'shots',
     title: shot.title ? L(locale, shot.title[0], shot.title[1]) : L(locale, titleOf(shot.shot)[0], titleOf(shot.shot)[1]),
-    prompt: shot.emptyPrompt ? '' : L(locale, promptOf(shot.shot)[0], promptOf(shot.shot)[1]),
+    prompt: shot.emptyPrompt ? '' : L(locale, ...(shot.prompt ?? promptOf(shot.shot))),
     position: { x: 0, y: 0 },
     size: portrait ? { width: 192, height: 340 } : { width: 340, height: 192 },
     ...(typeof shot.node === 'object'
@@ -183,7 +210,8 @@ function labNode(shot: SpendLabShot, locale: Locale): GenerationCanvasNode {
     meta: {
       modelKey: model.modelId, modelVendor: model.providerId, aspect_ratio: ratio,
       ...(kind === 'video' ? { duration: shot.duration ?? 4 } : {}),
-      resolution: shot.resolution ?? (kind === 'image' ? '1K' : '480p'),
+      resolution: starter?.resolution ?? shot.resolution ?? (kind === 'image' ? '1K' : '480p'),
+      ...(starter ? { modelAuto: true, archetype: { id: 'seedance-2-apimart', modeId: 't2v', variantId: 'mini' } } : {}),
       // The four approved image frames intentionally have no storyboard shot
       // number: the shared title prefix is the thing being tested in narrow width.
       ...(kind === 'video' ? { storyboardDesignId: DESIGN_ID, shotId: `s${shot.shot}` } : {}),
@@ -282,6 +310,35 @@ function installSpendCatalog(pricing: (typeof PRICING)[keyof typeof PRICING] | u
   bridge.onboarding = { vendorPricePreview }
 }
 
+/** 第一次花钱的人那几格：目录里多便宜那一个型号，外加「他停在哪一格」、余额、两档的价。 */
+function installStarter(starter: SpendLabStarter): void {
+  const bridge = (window as unknown as { nomiDesktop: Record<string, unknown> }).nomiDesktop
+  const catalog = bridge.modelCatalog as { listModels: (params?: { kind?: string }) => unknown[]; health: () => ModelCatalogHealthDto }
+  const listed = catalog.listModels
+  catalog.listModels = (params) => [...listed(params), ...(params?.kind && params.kind !== STARTER_ROW.kind ? [] : [STARTER_ROW])]
+  const options = toCatalogModelOptions(catalog.listModels({ kind: 'video' }) as ModelCatalogModelDto[])
+  seedModelCatalogForTests(catalog.health(), [
+    { kind: 'video', requiredMode: 'text_to_video', options },
+    { kind: 'video', requiredMode: 'image_to_video', options },
+  ])
+  bridge.settings = {
+    generationModelDefaults: {
+      get: async () => ({ schemaVersion: 2, byKind: {}, starterVideoResolution: starter.resolution }),
+      set: async (value: unknown) => value,
+    },
+  }
+  bridge.onboarding = {
+    vendorPricePreview: async (payload: VendorPriceRequest): Promise<VendorPricePreview | null> => {
+      const extras = payload.request.extras ?? {}
+      const usd = STARTER_USD_PER_SECOND[extras.resolution as StarterVideoResolution] * Number(extras.duration)
+      if (extras.modelKey !== STARTER_MODEL.modelId || !Number.isFinite(usd)) return null
+      return { kind: 'estimate', origin: 'catalog', unit: 'usd', usd, credits: usd * CREDITS_PER_USD, creditsConversionAsOf: '2026-11-23', source: `catalog:${payload.vendorKey}/${STARTER_MODEL.modelId}` }
+    },
+    vendorAccountBalance: async () => ({ remainCredits: starter.remain, remainUsd: starter.remain / CREDITS_PER_USD, unlimited: false, topUpUrl: 'https://apimart.ai/', fetchedAt: 1 }),
+  }
+  resetSendCostUnitForTest(starter.unit ?? 'credits')
+}
+
 /**
  * 取景布景。**没有「悬停」**：「不生成 ×」是 CSS 的 :hover / :focus-within 露的，合成的指针事件点不亮 :hover——
  * 以前这里有一个 `hover`（派一次 pointerover），拍出来是「格子亮了、× 没出来」的一张假的悬停帧（2026-10-25 协调放大看图查出）。
@@ -295,8 +352,6 @@ export type SpendLabScene = Readonly<{
   focus?: string
   /** 把「逐镜 · N 镜」那一块折叠展开（替手点一下）。 */
   openPerShot?: boolean
-  /** 对话里那一组点开「还有 N 个镜头」（替手点一下；那是一颗普通按钮，合成点击和真点击走同一个 onClick）。 */
-  unfold?: boolean
 }>
 
 /**
@@ -326,18 +381,26 @@ function LabOpenPerShot(): null {
   return null
 }
 
-/** 替手点一下「还有 N 个镜头」：对话里那一组全露（不再收回）。 */
-function LabUnfold(): null {
+/**
+ * 「点了生成以后」那一格的场景：先挂着确认条、等主按钮上有了价，再换成交出去的样子（同一块面板，条自己收掉）。
+ * 「3 条都发出去了，扣约多少」说的是他点头时看着的那个数，只有真的先看过那张卡才有；直接从交出去的样子开始就没有这一句。
+ */
+export function useSpendLabHandedOver(ask: SpendLabScenario, handedOver: SpendLabScenario): SpendLabScenario {
+  const [scenario, setScenario] = React.useState(ask)
   React.useEffect(() => {
-    const release = holdDesignLabReady('spend-card:unfold')
-    const frame = window.requestAnimationFrame(() => {
-      const more = document.querySelector('[data-v4-block="generation-receipt-pointers"] [data-node-pointer-more]')
-      if (more instanceof HTMLElement) more.click()
-      window.requestAnimationFrame(release)
-    })
+    const release = holdDesignLabReady('spend-card:handed-over')
+    let frames = 0
+    let frame = 0
+    const tick = () => {
+      frames += 1
+      if (/ · .*\d/.test(document.querySelector('[data-v4-block="confirm-label"]')?.textContent ?? '')) setScenario(handedOver)
+      if (frames > 600 || document.querySelector('[data-v4-block="generation-sent-line"]')) { release(); return }
+      frame = window.requestAnimationFrame(tick)
+    }
+    frame = window.requestAnimationFrame(tick)
     return () => { window.cancelAnimationFrame(frame); release() }
-  }, [])
-  return null
+  }, [handedOver])
+  return scenario
 }
 
 /** 替键盘聚焦一个元素（指向元素是按钮，聚焦它 = Tab 走到它）。 */
@@ -369,12 +432,15 @@ export function SpendCardStage({ scenario, locale: pinned = 'zh-CN', scene = {},
   const { i18n } = useTranslation()
   // 嵌进别的屏时语言跟着那一屏（节点标题与界面同一种语言）；自己这一屏按格子钉的那一种。
   const locale: Locale = bare ? (i18n.language.startsWith('en') ? 'en' : 'zh-CN') : pinned
-  React.useMemo(() => installSpendCatalog(scenario.pricing ? PRICING[scenario.pricing] : undefined), [scenario.pricing])
+  React.useMemo(() => {
+    installSpendCatalog(scenario.pricing ? PRICING[scenario.pricing] : undefined)
+    if (scenario.starter) installStarter(scenario.starter)
+  }, [scenario.pricing, scenario.starter])
   const [seeded, setSeeded] = React.useState(false)
   React.useLayoutEffect(() => {
     useWorkbenchStore.setState({ activeCategoryId: 'shots', storyboardDesignsByDocumentId: { [DOCUMENT_ID]: [design(locale)] } })
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }, PROJECT_ID)
-    useGenerationCanvasStore.setState({ nodes: scenario.shots.filter((shot) => !shot.deleted).map((shot) => labNode(shot, locale)), edges: [], groups: [] })
+    useGenerationCanvasStore.setState({ nodes: scenario.shots.filter((shot) => !shot.deleted).map((shot) => labNode(shot, locale, scenario.starter)), edges: [], groups: [] })
     useProductionCanvasLandingStore.getState().setRuns(PROJECT_ID, { [RUN_ID]: labRun(scenario, locale) } as never)
     useNodeExternalHighlightStore.setState({ hoverNodeId: null, claims: [], flashNodeIds: [] })
     // 「已定位」只能由真点击立起来（走查点一下格子）：实验室不预置，免得拍出一张没人点过的「已定位」。
@@ -382,7 +448,7 @@ export function SpendCardStage({ scenario, locale: pinned = 'zh-CN', scene = {},
     setSeeded(true)
   }, [scenario, locale])
   useLabSettled(seeded)
-  const content = seeded ? <>{children}{scene.openPerShot ? <LabOpenPerShot /> : null}{scene.unfold ? <LabUnfold /> : null}{scene.focus ? <LabFocus target={scene.focus} /> : null}</> : null
+  const content = seeded ? <>{children}{scene.openPerShot ? <LabOpenPerShot /> : null}{scene.focus ? <LabFocus target={scene.focus} /> : null}</> : null
   if (bare) return <>{content}</>
   return (
     <LabLocaleGate locale={locale}>
@@ -432,7 +498,7 @@ function useSpendLaneLabels() {
  * 真面板：上面对话流（Agent 那一句 + 那一批镜头一行一个；完成态是那一轮——用户那句话、收起的过程行、助手结语和末尾那一组实时回执）、输入框上方那一条确认、下面输入框。条与那一组都由生产件从夹具现算（`useAgentPanelSpendCard`、
  * `laneViewModel`、`collapseV4Flow`），这里一个字都不手写。
  */
-export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WIDTH, height = 640, flow, composer, contextUsed = 36000 }: {
+export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WIDTH, height = 640, flow, composer }: {
   scenario: SpendLabScenario
   locale?: Locale
   width?: number
@@ -440,8 +506,6 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
   /** 换掉上面那段对话（嵌进别的屏的整块面板格子时用那一屏自己的对话）。 */
   flow?: readonly V4FlowItem[]
   composer?: AgentPanelV4PanelProps['composer']
-  /** 上下文环用了多少（取景布景）。 */
-  contextUsed?: number
 }): JSX.Element {
   const read = React.useMemo(() => labRead(scenario), [scenario])
   const spend = useAgentPanelSpendCard(read)
@@ -454,7 +518,9 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
     if (scenario.done) {
       const closing = scenario.closing && L(locale, ...scenario.closing)
       const snapshot = laneSnapshotGenerateDone(OPERATION_ID, scenario.shots.map(shotIdOf), locale === 'en', closing)
-      return collapseV4Flow(laneFlowItems(snapshot, laneLabels), t)
+      const items = collapseV4Flow(laneFlowItems(snapshot, laneLabels), t)
+      const { message } = scenario
+      return message ? items.map((item) => (item.kind === 'user' ? { ...item, text: L(locale, ...message) } : item)) : items
     }
     // 等确认：真面板里 `generate` 停在预检期等人、还没回包，那一条生成记录是「进行中」、还没带出价号（号在回包里，laneViewModel 才给），
     // 那一组由面板画在它后面（`flowWithReceipts`）。这里照这个样子摆，不画一条假的「完成」。
@@ -469,30 +535,17 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
       : [{ kind: 'assistant', text: SENTENCE(locale, scenario.shots.length), status: 'complete' }, prepare]
   }, [flow, scenario, locale, laneLabels, t])
   const body = spend.body ? <AgentPanelV4SpendCardBody {...spend.body} narrow={width <= 320} /> : null
-  // 刹车只在「直接生成」档出现：输入框停在这一档、上沿那条常驻提醒也在，和真面板同一个样子。
-  const brakeComposer = scenario.brake ? {
-    composer: { ...composer, permission: 'direct' as const },
-    composerBanner: (
-      <V4AutoModeBanner
-        label={t('agentPanelV4.permission.direct')}
-        note={t('agentPanelV4.autoModeBannerNote')}
-        revertLabel={t('agentPanelV4.autoModeBannerRevert')}
-        dismissLabel={t('agentPanelV4.autoModeBannerDismiss')}
-        onRevert={() => undefined}
-        onDismiss={() => undefined}
-      />
-    ),
-  } : (composer ? { composer } : {})
+  // 保留输入框上下文。只有「直接生成」会遇到刹车，菜单与线上共用同一档位。
+  const brakeComposer = { context: fx.context, ...composer, ...(scenario.brake ? { permission: 'direct' as const } : {}) }
   return (
     <AgentPanelV4Panel
       flow={lead}
       slotHandlers={{ ...V4_LAB_SLOT_HANDLERS, onConfirm: spend.primary, onReject: spend.discard }}
       {...(spend.slot ? { slot: spend.slot } : {})}
       {...(spend.slot && body ? { slotBody: body } : {})}
-      context={{ ...fx.context, used: contextUsed }}
       width={width}
       height={height}
-      {...brakeComposer}
+      composer={brakeComposer}
     />
   )
 }

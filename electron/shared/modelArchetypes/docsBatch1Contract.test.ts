@@ -1,7 +1,7 @@
 // APIMart 文档对齐第一批：档案的档位 / 方式 / 输入槽逐条对着供应商文档原文（2026-11-12 取）。
 // 每条测试名里引的是文档原句；把对应档位从档案里拿掉就红。
 import { describe, expect, it } from "vitest";
-import { specializeArchetypeForVendor } from "./index";
+import { specializeArchetypeForVendor } from "./entry";
 import { getArchetypeById } from "./builtInCatalog";
 
 function apimart(id: string) {
@@ -29,12 +29,15 @@ describe("Seedream 5.0 Pro（APIMart）", () => {
 });
 
 describe("Seedream 5.5", () => {
-  it("「1K / 1.5K / 2K，3K / 4K are unsupported」「without resolution also uses 2K」", () => {
+  it("4K output: Specify pixel dimensions in size；默认仍是 2K，分层仅到 2K", () => {
     for (const mode of ["t2i", "edit"]) {
       const resolution = param("seedream-5-5", mode, "resolution");
-      expect(values(resolution)).toEqual(["1K", "1.5K", "2K"]);
+      expect(values(resolution)).toEqual(["1K", "1.5K", "2K", "4K"]);
       expect(resolution?.defaultValue).toBe("2K");
     }
+    expect(values(param("seedream-5-5", "layers", "layer_size"))).toEqual(["auto", "1K", "1.5K", "2K"]);
+    expect(param("seedream-5-5", "layers", "resolution")).toBeUndefined();
+    expect(param("seedream-5-5", "layers", "size")).toBeUndefined();
   });
   it("「Supported ratios: 1:1, 4:3, 3:4, 16:9, 9:16, 3:2, 2:3, 21:9, 2:1, 1:2」", () => {
     expect(values(param("seedream-5-5", "t2i", "size"))).toEqual(["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9", "2:1", "1:2"]);

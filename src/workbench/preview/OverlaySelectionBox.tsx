@@ -24,6 +24,8 @@ type OverlaySelectionBoxProps = {
   /** 吸附引导线变化（归一化坐标，null=无）。*/
   onSnapGuides: (guides: { x: number | null; y: number | null }) => void
   children: React.ReactNode
+  /** 按下没拖就松手。给了它，挪不到 3 像素都算点。 */
+  onClick?: () => void
   /**
    * 双击（改字）挂在框本身：拖动开始时框对指针 setPointerCapture，之后的 click / dblclick 都派发给框、不再落到里层内容，
    * 里层的 onDoubleClick 永远收不到（#1136 复核实测：选中态双击字幕进不了编辑）。
@@ -31,12 +33,23 @@ type OverlaySelectionBoxProps = {
   onDoubleClick?: () => void
 }
 
-const HANDLE_KEYS = ['nw', 'ne', 'se', 'sw'] as const
-const HANDLE_POS: Record<(typeof HANDLE_KEYS)[number], string> = {
-  nw: '-top-[5px] -left-[5px] cursor-nwse-resize',
-  ne: '-top-[5px] -right-[5px] cursor-nesw-resize',
-  se: '-bottom-[5px] -right-[5px] cursor-nwse-resize',
-  sw: '-bottom-[5px] -left-[5px] cursor-nesw-resize',
+// 「这个东西选中了」长什么样：第一屏那条片子上选中的句子也照这一份画。
+export const SELECTION_OUTLINE_CLASS = 'outline outline-2 outline-[var(--nomi-ink)]'
+const HANDLE_CLASS = 'absolute w-[10px] h-[10px] rounded-nomi-sm border-[1.5px] border-[var(--nomi-ink)] bg-[var(--nomi-paper)] shadow-nomi-sm'
+const HANDLES = [
+  { key: 'nw', position: '-top-[5px] -left-[5px]', cursor: 'cursor-nwse-resize' },
+  { key: 'ne', position: '-top-[5px] -right-[5px]', cursor: 'cursor-nesw-resize' },
+  { key: 'se', position: '-bottom-[5px] -right-[5px]', cursor: 'cursor-nwse-resize' },
+  { key: 'sw', position: '-bottom-[5px] -left-[5px]', cursor: 'cursor-nesw-resize' },
+] as const
+
+/** 选中框的四个角。给了 onGrab 才能拉。 */
+export function SelectionHandles({ onGrab }: { onGrab?: (event: React.PointerEvent<HTMLElement>) => void }) {
+  return <>
+    {HANDLES.map(({ key, position, cursor }) => (
+      <span key={key} data-handle={key} className={cn(HANDLE_CLASS, position, onGrab && 'workbench-overlay-selection__handle touch-none', onGrab && cursor)} onPointerDown={onGrab} />
+    ))}
+  </>
 }
 
 /**
@@ -50,9 +63,11 @@ export default function OverlaySelectionBox({
   stageHeight,
   onTransform,
   onSnapGuides,
+  onClick,
   onDoubleClick,
   children,
 }: OverlaySelectionBoxProps): JSX.Element {
+  const boxRef = React.useRef<HTMLDivElement>(null)
   const startEditSession = useTimelineEditSession()
 
   const beginBodyDrag = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
@@ -63,22 +78,28 @@ export default function OverlaySelectionBox({
     const startY = event.clientY
     const startCenterPx = { x: centerNorm.x * stageWidth, y: centerNorm.y * stageHeight }
 
+    let moved = false
     startEditSession({
       event,
       onMove: (move) => {
+        moved ||= Math.hypot(move.clientX - startX, move.clientY - startY) > (onClick ? 3 : 0)
+        if (!moved) return
         const px = { x: startCenterPx.x + (move.clientX - startX), y: startCenterPx.y + (move.clientY - startY) }
         const snapped = snapCenterToGuides(clampCenter(pixelToCenter(px, stageWidth, stageHeight)))
         onSnapGuides({ x: snapped.guideX, y: snapped.guideY })
         onTransform({ position: snapped.center })
       },
+      onRelease: () => { if (!moved) onClick?.() },
       onEnd: () => onSnapGuides({ x: null, y: null }),
     })
-  }, [centerNorm.x, centerNorm.y, onSnapGuides, onTransform, startEditSession, stageHeight, stageWidth])
+  }, [centerNorm.x, centerNorm.y, onClick, onSnapGuides, onTransform, startEditSession, stageHeight, stageWidth])
 
   const beginHandleScale = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
     event.preventDefault()
     event.stopPropagation()
-    const centerPx = { x: centerNorm.x * stageWidth, y: centerNorm.y * stageHeight }
+    const box = boxRef.current?.getBoundingClientRect()
+    if (!box) return
+    const centerPx = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
     const startDist = Math.hypot(event.clientX - centerPx.x, event.clientY - centerPx.y) || 1
     const startScale = scale
 
@@ -89,14 +110,15 @@ export default function OverlaySelectionBox({
         onTransform({ scale: clampScale(startScale * (dist / startDist)) })
       },
     })
-  }, [centerNorm.x, centerNorm.y, onTransform, scale, startEditSession, stageHeight, stageWidth])
+  }, [onTransform, scale, startEditSession])
 
   return (
     <div
+      ref={boxRef}
       className={cn(
         'workbench-overlay-selection',
-        'absolute pointer-events-auto cursor-move touch-none',
-        'outline outline-2 outline-[var(--nomi-ink)]',
+        'absolute w-max pointer-events-auto cursor-move touch-none',
+        SELECTION_OUTLINE_CLASS,
       )}
       style={{
         left: `${centerNorm.x * stageWidth}px`,
@@ -107,20 +129,7 @@ export default function OverlaySelectionBox({
       onDoubleClick={onDoubleClick ? (event) => { event.stopPropagation(); onDoubleClick() } : undefined}
     >
       {children}
-      {HANDLE_KEYS.map((key) => (
-        <span
-          key={key}
-          data-handle={key}
-          className={cn(
-            'workbench-overlay-selection__handle',
-            'absolute w-[10px] h-[10px] rounded-nomi-sm touch-none',
-            'border-[1.5px] border-[var(--nomi-ink)] bg-[var(--nomi-paper)]',
-            'shadow-nomi-sm',
-            HANDLE_POS[key],
-          )}
-          onPointerDown={beginHandleScale}
-        />
-      ))}
+      <SelectionHandles onGrab={beginHandleScale} />
     </div>
   )
 }

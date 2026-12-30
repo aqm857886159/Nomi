@@ -13,7 +13,6 @@ import {
   ASSET_CONTEXT_MENU_ESTIMATED_HEIGHT,
   ASSET_CONTEXT_MENU_MARGIN,
   ASSET_CONTEXT_MENU_WIDTH,
-  LEGACY_BROWSER_ASSET_DRAG_MIME,
   NOMI_ASSET_DRAG_MIME,
 } from './browserAssetPopoverConstants'
 import {
@@ -25,6 +24,7 @@ import {
   upsertBrowserAsset,
 } from './browserAssetPopoverUtils'
 import { logRendererError } from '../../../desktop/rendererLog'
+import { notDeletedMessages } from '../../../workbench/assets/deleteAssetResult'
 
 type UseBrowserAssetActionsOptions = {
   filteredAssets: readonly NomiBrowserAsset[]
@@ -201,16 +201,11 @@ export function useBrowserAssetActions({
             return
           }
           const outcomes = await requestProjectAssetDeletion(projectId, relativePaths)
-          const kept = outcomes.reduce((count, outcome) => count + outcome.keptInUseCount, 0)
-          const failed = outcomes.reduce((count, outcome) => count + outcome.failedFileCount, 0)
-          const messages = [
-            ...(kept ? [t('assetLibrary.keptInUse', { count: kept })] : []),
-            ...(failed ? [t('assetLibrary.failedFiles', { count: failed })] : []),
-          ]
+          const messages = notDeletedMessages(outcomes, t)
           if (messages.length) report(messages.join(' '))
           // Kept or failed files stay selected/visible; a successful deletion is reflected by refresh.
           for (let index = 0; index < outcomes.length; index += 1) {
-            if (outcomes[index].keptInUseCount || outcomes[index].failedFileCount) {
+            if (notDeletedMessages([outcomes[index]], t).length) {
               for (const asset of assetsToDelete) if (asset.relativePath === relativePaths[index]) selectedIdSet.delete(asset.id)
             }
           }
@@ -274,7 +269,6 @@ export function useBrowserAssetActions({
     const dragSelection = selectedIds.has(asset.id) ? selectedAssets : [asset]
     const serializedSelection = JSON.stringify(dragSelection)
     event.dataTransfer.setData(NOMI_ASSET_DRAG_MIME, serializedSelection)
-    event.dataTransfer.setData(LEGACY_BROWSER_ASSET_DRAG_MIME, serializedSelection)
     event.dataTransfer.setData('text/plain', dragSelection.map((item) => item.title).join('\n'))
     event.dataTransfer.effectAllowed = 'copyMove'
   }, [selectedAssets, selectedIds])

@@ -40,13 +40,11 @@ export const english = {
     filmMetaDesc: 'Pro-grade AI video canvas from script and storyboard to timeline export. Connect your own API key, relay, or local ComfyUI with per-shot cost estimates before sending.',
   },
   price: {
-    label: '01 / PRICE',
     titleLines: ['Same models,', 'lower prices.'],
     body: 'APIMart is built in: one key connects mainstream video, image and music models. Before every shot, you see roughly what it will cost.',
     more: 'See full transparent pricing & sources',
   },
   yours: {
-    label: '02 / YOURS',
     titleLines: ['No subscription.', 'Pay the models directly.'],
     body: 'Use your own key, a relay, or local ComfyUI. It is open source, so connect whatever you want; projects and finished films stay on your own disk.',
     ways: [
@@ -57,7 +55,6 @@ export const english = {
     repoLabel: 'Nomi on GitHub',
   },
   flow: {
-    label: '03 / WORKFLOW',
     titleLines: ['One story,', 'shot by shot.'],
     body: 'Script, storyboard, canvas and timeline in one window, exported as MP4.',
     shotAlt: 'Real UI: the generation canvas with six shots',
@@ -104,10 +101,8 @@ export const english = {
       description: 'Get started with Nomi in four steps: install, connect a model, tell the agent what to make, then keep the good takes and export. FAQ: cost, GPU, privacy.',
       imageAlt: 'Nomi quick start',
     },
-    eyebrow: 'Quick start',
     titleLead: 'From download',
     titleEmphasis: 'to your first shot.',
-    lede: 'Four steps. The only thing to prepare is one provider key — step two tells you where to get it.',
     steps: [
       { id: 'install', label: 'Install', title: 'Download the build for your computer', description: 'The installers are not code-signed yet, so the first launch gets a warning. Here’s how to get past it.' },
       { id: 'connect', label: 'Connect', title: 'Connect a model with one key', description: 'Open Settings → Models, pick APIMart or Kie.ai, and paste the key from their site — the common image, video and chat models are ready. You can also add your own relay or local ComfyUI, or click “Let AI connect it for me” and hand it to Claude Code or Codex.', image: promoStill('newmodel'), imageAlt: 'The “Let AI connect it for me” card in settings' },
@@ -124,8 +119,8 @@ export const english = {
     ],
     routesTitle: 'I want to do X — which way?',
     routes: [
-      { id: 'same-face', title: 'Keep the same person in every shot', body: 'Lock a reference card for the character. Every storyboard shot that uses it carries the reference, so the model knows it is the same person.', link: '/prompts/character', linkLabel: 'Character prompts' },
-      { id: 'blocking', title: 'Compare multiple takes of the same shot', body: 'Rerun any shot node on the canvas to keep every version side by side; pick your favorite take before generating video or sending to the timeline.', link: '/features#canvas-versions', linkLabel: 'Multi-version canvas' },
+      { id: 'same-face', title: 'Keep the same person in every shot', body: 'Lock a reference card for the character. Every storyboard shot that uses it carries the reference, so the model knows it is the same person.', link: '/docs/guides/consistent-product-character', linkLabel: 'Keep product & talent consistent' },
+      { id: 'blocking', title: 'Compare multiple takes of the same shot', body: 'Rerun any shot node on the canvas to keep every version side by side; pick your favorite take before generating video or sending to the timeline.', link: '/docs/guides/redo-one-shot', linkLabel: 'Redo only one shot' },
       { id: 'camera', title: 'Make the camera move', body: 'Pick a move under Camera in the prompt library (dolly in, pull back, pan, follow, orbit…) and apply it to the shot or copy it into your prompt.', link: '/prompts/camera', linkLabel: 'Camera prompts' },
       { id: 'pick-model', title: 'Not sure which model to use', body: 'Start with the model library: modes, reference limits, durations and where to connect each model, all on one page.', link: '/models', linkLabel: 'Models' },
       { id: 'sound', title: 'Add captions and music', body: 'Switch to Preview and use “+ Captions” and “+ Music” under the timeline, then export MP4.', link: null, linkLabel: null },

@@ -2,7 +2,6 @@ import {
   analyzeComfyWorkflowTextSmart,
   importComfyWorkflowToCatalog,
   updateComfyWorkflowInCatalog,
-  reconcileComfyWorkflowText,
   type AnalyzeWorkflowResult,
   type ImportWorkflowResult,
 } from "../catalog/comfyuiWorkflowImportStore";
@@ -21,6 +20,9 @@ import { resolveComfyWorkflowOutput } from "../catalog/comfyuiWorkflowOutput";
 import { certifyMediaArtifact, type CertificationMediaDependencies, type CertificationMediaEvidence, type CertificationMediaInput, type CertificationMediaKind } from "../providerAdapter/certificationMedia";
 import type { TaskStatus } from "../tasks/responseParsing";
 
+/** ComfyUI 自己说这一单跑失败了。和「没查到、断网、成功却没给东西」不是一回事：只有这一种能结案。 */
+export class ComfyTaskFailedError extends Error {}
+
 /**
  * The ComfyUI certification adapter deliberately contains no second parser or
  * Catalog writer. It prepares the same API workflow/mapping used by the
@@ -38,15 +40,8 @@ export type ComfyWorkflowPreparation = {
 
 export type ComfyUiConnectorDependencies = {
   analyzeSmart?: typeof analyzeComfyWorkflowTextSmart;
-  reconcile?: typeof reconcileComfyWorkflowText;
   importWorkflow?: typeof importComfyWorkflowToCatalog;
   updateWorkflow?: typeof updateComfyWorkflowInCatalog;
-  /** Injected by the canonical run owner; absent in pure parse/stage usage. */
-  runCandidate?: (input: {
-    vendor: string;
-    candidate: { revisionId: string; modelKey: string; taskKind: string };
-    request: { kind: string; prompt: string; extras?: Record<string, unknown> };
-  }) => Promise<unknown>;
 };
 
 export type ComfyProductionRequest = {
@@ -83,26 +78,17 @@ function asApiText(value: unknown): string {
 export class ComfyUiConnector {
   private readonly analyzeSmart: typeof analyzeComfyWorkflowTextSmart;
   private readonly importWorkflow: typeof importComfyWorkflowToCatalog;
-  private readonly reconcileWorkflow: typeof reconcileComfyWorkflowText;
   private readonly updateWorkflow: typeof updateComfyWorkflowInCatalog;
-  private readonly runCandidate?: ComfyUiConnectorDependencies["runCandidate"];
 
   constructor(dependencies: ComfyUiConnectorDependencies = {}) {
     this.analyzeSmart = dependencies.analyzeSmart || analyzeComfyWorkflowTextSmart;
-    this.reconcileWorkflow = dependencies.reconcile || reconcileComfyWorkflowText;
     this.importWorkflow = dependencies.importWorkflow || importComfyWorkflowToCatalog;
     this.updateWorkflow = dependencies.updateWorkflow || updateComfyWorkflowInCatalog;
-    this.runCandidate = dependencies.runCandidate;
   }
 
   /** Analyze API or UI Save workflow through the existing smart conversion. */
   analyze(text: unknown, vendorKey?: unknown): Promise<AnalyzeWorkflowResult> {
     return this.analyzeSmart(text, vendorKey);
-  }
-
-  /** Reconcile node/enum requirements against the selected native server. */
-  reconcile(text: unknown, vendorKey?: unknown) {
-    return this.reconcileWorkflow(text, vendorKey);
   }
 
   /** Build the canonical API prompt and explicit binding; never reads widget positions. */
@@ -237,7 +223,8 @@ export class ComfyUiConnector {
       history = await deps.readHistory(promptId);
       if (history.status === "succeeded" || history.status === "failed") break;
     }
-    if (!history || history.status !== "succeeded") throw new Error(history?.error || "comfy_history_incomplete");
+    if (history?.status === "failed") throw new ComfyTaskFailedError(history.error || "comfy_task_failed");
+    if (history?.status !== "succeeded") throw new Error("comfy_history_incomplete");
     const outputs = history.outputs || [];
     if (outputs.length === 0) throw new Error("comfy_output_missing");
     const expectedKind = deps.expectedKind || prepared.imported.kind;
@@ -303,15 +290,5 @@ export class ComfyUiConnector {
     });
     if (!result.ok) throw new Error(result.error);
     return result;
-  }
-
-  /** Delegate the real production test to the canonical Comfy candidate runner. */
-  certify(input: {
-    vendor: string;
-    candidate: { revisionId: string; modelKey: string; taskKind: string };
-    request: { kind: string; prompt: string; extras?: Record<string, unknown> };
-  }): Promise<unknown> {
-    if (!this.runCandidate) throw new Error("ComfyUI certification runner is unavailable");
-    return this.runCandidate(input);
   }
 }

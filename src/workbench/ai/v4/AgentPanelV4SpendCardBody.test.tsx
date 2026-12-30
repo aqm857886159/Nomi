@@ -3,7 +3,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', async (importOriginal) => ({ ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key }) }))
 
 import { AgentPanelV4SpendCardBody, type SpendCardBodyProps } from './AgentPanelV4SpendCardBody'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
@@ -15,7 +15,7 @@ const pointers = Array.from({ length: 12 }, (_, index) => ({
 
 const props = (overrides: Partial<SpendCardBodyProps> = {}): SpendCardBodyProps => ({
   operationId: 'op-1', pointers, summary: 'Seedance 2.0 Fast · 16:9 · 480p', notices: [], busy: false,
-  onExclude: vi.fn(), onRestore: vi.fn(), ...overrides,
+  onTier: vi.fn(), onExclude: vi.fn(), onRestore: vi.fn(), ...overrides,
 })
 
 describe('AgentPanelV4SpendCardBody', () => {

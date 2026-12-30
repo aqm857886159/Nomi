@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { encodeMention, mentionUrlsInOrder } from '../../../assets/promptMentions'
 import type { PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { autoReferencePlan, autoReferenceShot } from './storyboardAutoReference'
+import { autoReferenceFromCanvas, autoReferencePlan, autoReferenceShot } from './storyboardAutoReference'
 import { EVERY_VARIANT, resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 
@@ -16,6 +16,25 @@ function shot(over: Partial<PlanShot> = {}): PlanShot {
 }
 
 describe('autoReferenceShot', () => {
+  it('新补的参考按方案排，保留手工顺序，满槽也不挤掉用户的图', () => {
+    const store = { anchorId: 'a-store', name: '旧书店', url: 'nomi-local://asset/store.jpg' }
+    const ready = [LINWEI, store]
+    const manual = [{ url: 'nomi-local://asset/z.jpg' }, { url: 'nomi-local://asset/a.jpg' }]
+    const before = shot({ modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 'i2i', prompt: '林薇走进旧书店',
+      referenceBindings: { image_ref: manual } })
+    const next = autoReferenceShot(before, ready)
+    expect(next.referenceBindings?.image_ref?.map(ref => ref.url)).toEqual([...manual.map(ref => ref.url), LINWEI.url, store.url])
+    expect(before.referenceBindings?.image_ref).toHaveLength(2)
+    const handPlaced = { ...before, prompt: before.prompt + encodeMention(store.url), referenceBindings: { image_ref: [...manual, store] } }
+    expect(autoReferenceShot(handPlaced, ready).referenceBindings?.image_ref).toEqual([...manual, store, LINWEI])
+    const limit = resolveModelArchetype({ modelKey: before.modelKey!, vendorKey: before.modelVendor! }, { variant: EVERY_VARIANT })!
+      .modes.find(mode => mode.id === before.modeId)!.slots.find(slot => slot.kind === 'image_ref')!.max!
+    const full = Array.from({ length: limit }, (_, i) => ({ url: 'nomi-local://asset/' + i + '.jpg' }))
+    const filled = { ...before, referenceBindings: { image_ref: full } }
+    expect(full.length).toBeGreaterThan(0)
+    expect(autoReferenceShot(filled, ready)).toBe(filled)
+  })
+
   it('当前模式收参考图：名字后面补 @，同一张图绑进 image_ref（带锚 id），账本记下', () => {
     const next = autoReferenceShot(shot(), [LINWEI])
     expect(next.prompt).toBe(`林薇${encodeMention(LINWEI.url)}冲进后巷`)
@@ -57,6 +76,33 @@ describe('autoReferenceShot', () => {
 })
 
 describe('autoReferencePlan', () => {
+  it('old ungenerated keyframe receives visible bindings using the image model, and generated keyframes stay untouched', () => {
+    const row = shot({ frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '林薇回头' } }], modeId: 't2v' })
+    const plan: StoryboardPlan = { title: 'Scene', anchors: [{ id: LINWEI.anchorId, name: LINWEI.name, kind: 'character', carrier: 'visual', description: '' }], shots: [row] }
+    const anchorNode = { id: 'anchor-linwei', kind: 'image' as const, position: { x: 0, y: 0 }, title: LINWEI.name,
+      meta: { storyboardDesignId: 'design', anchorId: LINWEI.anchorId }, status: 'success' as const,
+      result: { id: 'r-linwei', type: 'image' as const, url: LINWEI.url, createdAt: 1 } }
+    const defaults = { modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
+    const next = autoReferenceFromCanvas(plan, 'design', [anchorNode], [], defaults)
+    const nextFrame = next.shots[0].frames?.[0]?.source as Extract<NonNullable<PlanShot['frames']>[number]['source'], { kind: 'generate' }>
+    expect(nextFrame).toMatchObject({ modelKey: defaults.modelKey, modelVendor: defaults.modelVendor,
+      referenceBindings: { image_ref: [{ url: LINWEI.url, anchorId: LINWEI.anchorId }] } })
+    expect(nextFrame.prompt).toContain(encodeMention(LINWEI.url))
+    const inheritedPlan: StoryboardPlan = { ...plan, shots: [{ ...row, prompt: `林薇${encodeMention(LINWEI.url)}回头`, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] }] }
+    const inherited = autoReferenceFromCanvas(inheritedPlan, 'design', [anchorNode], [], defaults)
+    const inheritedFrame = inherited.shots[0].frames?.[0]?.source as Extract<NonNullable<PlanShot['frames']>[number]['source'], { kind: 'generate' }>
+    expect(inheritedFrame.referenceBindings).toEqual(nextFrame.referenceBindings)
+    expect(inheritedFrame.prompt).toBe(inheritedPlan.shots[0].prompt)
+    expect(next.shots[0].modeId).toBe('omni')
+    expect(next.shots[0].prompt).toBe(`林薇${encodeMention(LINWEI.url)}冲进后巷`)
+    expect(next.shots[0].referenceBindings).toEqual(nextFrame.referenceBindings)
+    expect(next.shots[0].autoReferenced).toEqual([LINWEI.anchorId])
+    expect(autoReferenceFromCanvas(next, 'design', [anchorNode], [], defaults)).toBe(next)
+    expect(autoReferenceFromCanvas(plan, 'design', [anchorNode, { id: 'frame', kind: 'image', position: { x: 0, y: 0 }, title: 'Frame',
+      meta: { storyboardDesignId: 'design', shotId: row.shotId, storyboardKeyframe: true },
+      result: { id: 'result', type: 'image', url: LINWEI.url, createdAt: 1 } }], [], defaults)).toBe(plan)
+  })
+
   it('整份方案：只动名字出现的镜；没变化返回同一个对象', () => {
     const plan: StoryboardPlan = {
       title: 't', anchors: [],

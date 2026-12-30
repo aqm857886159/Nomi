@@ -3,19 +3,28 @@
  *          ../model/compiler/directorPlanCompiler 的 compileDirectorPlan、../model/directorShotSummaries 的 summarizeDirectorShots、
  *          ../model/directorPreviewState、../model/directorNodeMeta、../directorSessionRegistry、画布 store / create_nodes / 布局
  * [OUTPUT]: 对外提供 applyDirectorWrite（director.write 在渲染端的领域执行体）、DirectorWriteDomainResult
- * [POS]: 3D-BOX `stage_shot` 的执行那一半。只被 applyCanvasToolCall 在提议事务里调用（审批、收据、changeId、撤销都在外面那层）。
- *        新建：编译 → 建导演节点（工程 + 计划 + 修订号 + 编译基线指纹 + 预演标志）；修订：比修订号 → 应用补丁 → 没变化就一个字不写、
+ * [POS]: 3D-BOX `stage_scene` / `stage_cast` / `stage_camera` 的执行那一半。只被 applyCanvasToolCall 在提议事务里调用（审批、收据、changeId、撤销都在外面那层）。
+ *        新建（create_director_plan）：编译 → 建导演节点（工程 + 计划 + 修订号 + 编译基线指纹 + 预演标志）；
+ *        修订（upsert_director_cast / upsert_director_camera）：比修订号 → 应用扁平 upsert → 没变化就一个字不写、
  *        不重编译（unchanged）→ 整份重编译 → 叠手改覆盖层（planOverrides：直接改到且被新编译改了的手改丢弃并列出，其余重放）→
  *        测量对「编译 + 覆盖」后的工程测 → 编辑器开着走 3a 的唯一外部写口、关着写节点 meta。
  *        目标视频镜头声明了时长 → 计划时长必须与之一致（以镜头为准，宿主不缩放时间）。
- *        领域拒绝（过期 / 补丁不成立 / 编译不过或时长不符 / 目标不在）不写画布，原样交回，由 lane 翻成模型读得懂的失败。永不花钱。
+ *        领域拒绝（过期 / 改动不成立 / 编译不过或时长不符 / 目标不在 / 未选中且未打开时试图覆盖创作者手调舞台）不写画布，
+ *        原样交回，由 lane 翻成模型读得懂的失败。永不花钱。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import i18n from '../../../../../i18n'
 import type { DirectorPreviewStatus } from '../../../../../../electron/shared/director/directorPreviewStatus'
 import { parseDirectorPlan, type DirectorPlan } from '../../../../../../electron/shared/director/directorPlanSchema'
-import { applyDirectorPlanEdits, canonicalDirectorPlan, directorPlanRevision } from '../../../../../../electron/shared/director/planPatch'
-import type { DirectorWriteInput } from '../../../../../../electron/shared/agentCapabilities/directorWrite'
+import { compiledBasesForUpdate } from './directorCompiledBase'
+import {
+  applyDirectorCameraUpsert,
+  applyDirectorCastUpsert,
+  canonicalDirectorPlan,
+  directorPlanRevision,
+  type DirectorPlanPatchResult,
+} from '../../../../../../electron/shared/director/planPatch'
+import { boundDirectorRejectionMessages, type DirectorWriteInput } from '../../../../../../electron/shared/agentCapabilities/directorWrite'
 import { generationCanvasTools, readGenerationCanvasSnapshot } from '../../../agent/generationCanvasTools'
 import { layoutPlannedNodes } from '../../../agent/trajectoryLayout'
 import { getDefaultCategoryForNodeKind, isVideoLikeGenerationNodeKind } from '../../../model/generationNodeKinds'
@@ -31,13 +40,13 @@ import {
 import { normalizeDirectorProject } from '../model/directorProject'
 import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import type { DirectorProject } from '../model/directorTypes'
-import { DIRECTOR_COMPILED_SCENE_ID, fingerprintDirectorProject, overlayDirectorProject, readDirectorCompiledBase, type DirectorCompiledBase } from '../model/planOverrides'
+import { DIRECTOR_COMPILED_SCENE_ID, deriveDirectorOverrides, directorIdentityConflict, fingerprintDirectorProject, overlayDirectorProject, type DirectorCompiledBase } from '../model/planOverrides'
 import { readDirectorPatchNotes, recordDirectorPatchNote, type DirectorPatchNotes } from '../model/directorPatchNotes'
 import { modelText } from '../../../../ai/systemPrompt/modelText'
 
 type Issue = { kind: string; message: string; time?: number; ref?: string }
 type Cut = { shot: string | null; start: number; end: number; shotSize: string | null; move: string }
-type Preview = { status: DirectorPreviewStatus; targetNodeId?: string; attach?: 'video_ref' | 'prompt_only'; assetId?: string; reason?: string }
+type Preview = { status: DirectorPreviewStatus; targetNodeId?: string; targetShotTitle?: string; attach?: 'video_ref' | 'prompt_only'; assetId?: string; reason?: string }
 
 export type DirectorWriteDomainResult =
   | {
@@ -110,11 +119,18 @@ function previewMetaFor(targetNodeId: string | undefined, revision: string, dura
   }
 }
 
-function previewView(meta: DirectorPreviewMeta | null | undefined): Preview {
+function shotTitleOf(targetNodeId: string | undefined, nodes: ReturnType<typeof readGenerationCanvasSnapshot>['nodes']): string | undefined {
+  if (!targetNodeId) return undefined
+  const title = nodes.find((node) => node.id === targetNodeId)?.title?.trim()
+  return title ? title.slice(0, 200) : undefined
+}
+
+function previewView(meta: DirectorPreviewMeta | null | undefined, targetShotTitle?: string): Preview {
   if (!meta) return { status: 'none' }
   return {
     status: meta.status,
     ...(meta.targetNodeId ? { targetNodeId: meta.targetNodeId } : {}),
+    ...(meta.targetNodeId && targetShotTitle ? { targetShotTitle } : {}),
     ...(meta.attach ? { attach: meta.attach } : {}),
     ...(meta.assetId ? { assetId: meta.assetId } : {}),
     ...(meta.reason ? { reason: meta.reason === 'too_long' ? `longer than ${DIRECTOR_PREVIEW_MAX_SECONDS}s` : meta.reason } : {}),
@@ -123,7 +139,12 @@ function previewView(meta: DirectorPreviewMeta | null | undefined): Preview {
 
 function compileOrReject(plan: DirectorPlan) {
   const compiled = compileDirectorPlan(plan)
-  return compiled.ok ? compiled : { ok: false as const, rejection: { applied: false as const, rejected: 'compile_failed' as const, messages: compiled.errors.length ? compiled.errors : ['the compiler rejected this plan'] } }
+  if (compiled.ok) {
+    const conflict = directorIdentityConflict(compiled.project)
+    if (conflict === undefined) return compiled
+    return { ok: false as const, rejection: { applied: false as const, rejected: 'compile_failed' as const, messages: [`duplicate compiled entity id "${conflict}"`] } }
+  }
+  return { ok: false as const, rejection: { applied: false as const, rejected: 'compile_failed' as const, messages: compiled.errors.length ? compiled.errors : ['the compiler rejected this plan'] } }
 }
 
 /**
@@ -147,8 +168,13 @@ type PlanMetaValue = { plan: DirectorPlan; revision: string; issueCount: number;
  * 测量对「编译 + 覆盖」后的工程测（方案 §6.5）：连续性问题在最终工程上重量；编译期的几何判断（挤出实心、视线被挡）
  * 说的是编译出来的摆位，对重放了手改的实体已不成立，去掉——否则 Agent 会为了「修」它去改那一镜，反把手改丢掉。
  */
-function measuredIssues(compiled: Extract<ReturnType<typeof compileDirectorPlan>, { ok: true }>, project: DirectorProject, replayed: readonly string[]): DirectorCompileIssue[] {
-  if (!replayed.length) return compiled.issues
+function measuredIssues(
+  compiled: Extract<ReturnType<typeof compileDirectorPlan>, { ok: true }>,
+  project: DirectorProject,
+  replayed: readonly string[],
+  remeasure = false,
+): DirectorCompileIssue[] {
+  if (!replayed.length && !remeasure) return compiled.issues
   const handled = new Set(replayed)
   const kept = compiled.issues.filter((issue) => issue.kind !== 'measurement' && !((issue.kind === 'overlap' || issue.kind === 'occluded') && issue.objectId && (handled.has(issue.objectId) || handled.has(`actor:${issue.objectId}`))))
   const measured = { ...project, activeSceneId: DIRECTOR_COMPILED_SCENE_ID }
@@ -163,24 +189,18 @@ function currentDirectorProject(nodeId: string, meta: Record<string, unknown> | 
   return readDirectorSessionProject(nodeId) ?? normalizeDirectorProject(meta?.[DIRECTOR_PROJECT_META_KEY])
 }
 
-/** 上一次编译的指纹；3b 建的旧节点没有 → 用当前编译器重编旧计划求出来（一次性迁移，之后写回新指纹）。 */
-function compiledBaseOf(planMeta: unknown, plan: DirectorPlan): DirectorCompiledBase {
-  const stored = readDirectorCompiledBase((planMeta as { compiledBase?: unknown } | null)?.compiledBase)
-  if (stored) return stored
-  const recompiled = compileDirectorPlan(plan)
-  return recompiled.ok ? fingerprintDirectorProject(recompiled.project) : { v: 1, entities: {} }
-}
-
 function createPlan(input: Extract<DirectorWriteInput, { operation: 'create_director_plan' }>, context: ApplyDirectorWriteContext): DirectorWriteDomainResult {
   const nodes = readGenerationCanvasSnapshot().nodes
   let targetNodeId: string | undefined
+  let targetShotTitle: string | undefined
   if (input.shotNodeId) {
     targetNodeId = context.resolveNodeId(input.shotNodeId)
     const target = nodes.find((node) => node.id === targetNodeId)
     if (!target) return { applied: false, rejected: 'target_missing', messages: [`no canvas node ${input.shotNodeId}`] }
     if (!isVideoLikeGenerationNodeKind(target.kind as GenerationNodeKind)) {
-      return { applied: false, rejected: 'target_missing', messages: [`${input.shotNodeId} is a ${target.kind} node; a 3D-BOX preview can only become the reference video of a video shot (omit target for a standalone preview)`] }
+      return { applied: false, rejected: 'target_missing', messages: [`${input.shotNodeId} is a ${target.kind} node; a 3D-BOX preview can only become the reference video of a video shot (omit shotId for a standalone preview)`] }
     }
+    targetShotTitle = shotTitleOf(targetNodeId, nodes)
   }
   const plan = canonicalDirectorPlan(input.plan)
   const compiled = compileOrReject(plan)
@@ -209,32 +229,60 @@ function createPlan(input: Extract<DirectorWriteInput, { operation: 'create_dire
     applied: true, directorNodeId, revision, unchanged: false, plan,
     issues: issuesOf(compiled.issues), cuts: cutsOf(compiled.project),
     touched: [...plan.shots.map((shot) => `shot:${shot.id}`), ...plan.actors.map((actor) => `actor:${actor.id}`), ...plan.scene.setPieces.map((piece) => `setPiece:${piece.id}`)],
-    reorderedOverrides: [], changedEntities: [], preview: previewView(preview),
+    reorderedOverrides: [], changedEntities: [], preview: previewView(preview, targetShotTitle),
   }
 }
 
-function patchPlan(input: Extract<DirectorWriteInput, { operation: 'patch_director_plan' }>, context: ApplyDirectorWriteContext): DirectorWriteDomainResult {
-  const directorNodeId = context.resolveNodeId(input.directorNodeId)
-  const node = readGenerationCanvasSnapshot().nodes.find((candidate) => candidate.id === directorNodeId)
-  if (!node || node.kind !== DIRECTOR_NODE_KIND) return { applied: false, rejected: 'target_missing', messages: [`no 3D-BOX node ${input.directorNodeId} on the canvas`] }
+function updatePlan(
+  targetId: string,
+  baseRevision: string,
+  apply: (base: DirectorPlan) => DirectorPlanPatchResult,
+  context: ApplyDirectorWriteContext,
+): DirectorWriteDomainResult {
+  const directorNodeId = context.resolveNodeId(targetId)
+  const nodes = readGenerationCanvasSnapshot().nodes
+  const node = nodes.find((candidate) => candidate.id === directorNodeId)
+  if (!node || node.kind !== DIRECTOR_NODE_KIND) return { applied: false, rejected: 'target_missing', messages: [`no 3D-BOX node ${targetId} on the canvas`] }
   const planMeta = readDirectorPlanMeta(node)
   const base = planMeta ? parseDirectorPlan(planMeta.plan) : null
-  if (!planMeta || !base?.success) {
-    return { applied: false, rejected: 'target_missing', messages: [`${input.directorNodeId} has no 3D-BOX plan (it was made with the older director tools); create a new preview with a whole plan instead`] }
+  if (base && !base.success) {
+    return {
+      applied: false,
+      rejected: 'invalid_patch',
+      messages: [
+        ...base.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+        'Existing stage cannot be safely edited. Preserve it and create a new preview with stage_scene.',
+      ],
+    }
   }
-  if (planMeta.revision !== input.baseRevision) {
-    return { applied: false, rejected: 'stale_revision', messages: [`baseRevision ${input.baseRevision} is not the current plan`], currentRevision: planMeta.revision }
+  if (!planMeta || !base?.success) {
+    return { applied: false, rejected: 'target_missing', messages: [`${targetId} is a hand-built or legacy director stage with no 3D-BOX plan; do not overwrite it — create a new preview with stage_scene instead`] }
+  }
+  if (planMeta.revision !== baseRevision) {
+    return { applied: false, rejected: 'stale_revision', messages: [`baseRevision ${baseRevision} is not the current plan`], currentRevision: planMeta.revision }
   }
   const currentPreview = readDirectorPreview(node)
-  const patched = applyDirectorPlanEdits(canonicalDirectorPlan(base.data), input.edits)
+  const targetShotTitle = shotTitleOf(currentPreview?.targetNodeId, nodes)
+  const basePlan = canonicalDirectorPlan(base.data)
+  const patched = apply(basePlan)
   if (!patched.ok) return { applied: false, rejected: 'invalid_patch', messages: [...patched.errors] }
   const current = currentDirectorProject(directorNodeId, node.meta)
+  const conflict = directorIdentityConflict(current)
+  if (conflict !== undefined) {
+    return {
+      applied: false,
+      rejected: 'invalid_patch',
+      messages: [
+        `Duplicate entity id "${conflict}" in ${directorNodeId}. Cannot safely replay hand adjustments. Preserve this stage and create a new preview with stage_scene.`,
+      ],
+    }
+  }
   if (patched.unchanged) {
     // 方案 §6.1：指令不引起计划变化就不动——不重编译、不写画布；实测照当前工程（含手改）回读
     return {
       applied: true, directorNodeId, revision: planMeta.revision, unchanged: true, plan: patched.plan,
       issues: [], cuts: cutsOf(current), touched: [], reorderedOverrides: [], changedEntities: [],
-      preview: previewView(currentPreview),
+      preview: previewView(currentPreview, targetShotTitle),
     }
   }
   const compiled = compileOrReject(patched.plan)
@@ -242,13 +290,35 @@ function patchPlan(input: Extract<DirectorWriteInput, { operation: 'patch_direct
   const tooShortOrLong = durationRejection(currentPreview?.targetNodeId, compiled.duration)
   if (tooShortOrLong) return tooShortOrLong
   // 方案 §6.2–6.4：整份重编译后按稳定 id 叠回手改；编译器不知道覆盖层（结构守卫 planOverrides.guard.test.ts）
-  const overlay = overlayDirectorProject({ compiled: compiled.project, current, base: compiledBaseOf(node.meta?.[DIRECTOR_PLAN_META_KEY], base.data), touched: patched.touched })
-  const issues = measuredIssues(compiled, overlay.project, overlay.replayedEntities)
+  const { base: baseFingerprint, compiledBefore } = compiledBasesForUpdate(node.meta?.[DIRECTOR_PLAN_META_KEY], basePlan)
+  const overlay = overlayDirectorProject({ compiled: compiled.project, current, base: baseFingerprint, compiledBefore, touched: patched.touched })
+  const overlayConflict = directorIdentityConflict(overlay.project)
+  if (overlayConflict !== undefined) {
+    return {
+      applied: false,
+      rejected: 'invalid_patch',
+      messages: [
+        `Duplicate entity id "${overlayConflict}" after replaying hand adjustments in ${directorNodeId}. Preserve this stage and create a new preview with stage_scene.`,
+      ],
+    }
+  }
+  // 未选中且未打开导演台时，不允许把创作者手调过的 3D-BOX 舞台整场换景或顶掉手调属性（#486 / Nomi#2563）；改未手调实体或零手调 AI 节点仍放行。
+  const selectedOrOpen = useGenerationCanvasStore.getState().selectedNodeIds.includes(directorNodeId) || hasDirectorSession(directorNodeId)
+  if (!selectedOrOpen && (patched.touched.includes('scene') || overlay.reorderedOverrides.length > 0) && deriveDirectorOverrides(baseFingerprint, current).length > 0) {
+    return {
+      applied: false,
+      rejected: 'invalid_patch',
+      messages: [
+        `3D-BOX node ${directorNodeId} is not selected or open and has creator hand adjustments; refusing to overwrite it. Create a new 3D-BOX preview with stage_scene instead, or ask the user to select or open ${directorNodeId} before overriding their hand adjustments.`,
+      ],
+    }
+  }
+  const issues = measuredIssues(compiled, overlay.project, overlay.replayedEntities, overlay.preservedLegacy)
   const revision = directorPlanRevision(patched.plan)
   const preview = previewMetaFor(currentPreview?.targetNodeId, revision, compiled.duration, context.proposalId, missingActionNotes(patched.plan, compiled.issues))
   // 这一笔覆盖了哪些手调（按提议 id 记）：Agent 面板在那一笔工具行下面确定性地说出来，不靠模型复述
   const patchNotes = recordDirectorPatchNote(readDirectorPatchNotes(node.meta?.[DIRECTOR_PLAN_META_KEY]), context.proposalId, overlay.reorderedOverrides)
-  const planMetaValue: PlanMetaValue = { plan: patched.plan, revision, issueCount: issues.length, compiledBase: fingerprintDirectorProject(compiled.project), ...(Object.keys(patchNotes).length ? { patchNotes } : {}) }
+  const planMetaValue: PlanMetaValue = { plan: patched.plan, revision, issueCount: issues.length, compiledBase: overlay.compiledBase, ...(Object.keys(patchNotes).length ? { patchNotes } : {}) }
   context.inCtx(() => {
     // 一个写者（方案 §3）：编辑器开着 → 进编辑器 store（3a 的唯一外部写口会立刻落到节点 meta）；关着 → 直接写节点 meta。
     const mounted = hasDirectorSession(directorNodeId) && writeExternalDirectorProject(directorNodeId, overlay.project)
@@ -264,10 +334,15 @@ function patchPlan(input: Extract<DirectorWriteInput, { operation: 'patch_direct
   return {
     applied: true, directorNodeId, revision, unchanged: false, plan: patched.plan,
     issues: issuesOf(issues), cuts: cutsOf(overlay.project), touched: [...patched.touched],
-    reorderedOverrides: overlay.reorderedOverrides, changedEntities: overlay.changedEntities, preview: previewView(preview),
+    reorderedOverrides: overlay.reorderedOverrides, changedEntities: overlay.changedEntities, preview: previewView(preview, targetShotTitle),
   }
 }
 
 export function applyDirectorWrite(input: DirectorWriteInput, context: ApplyDirectorWriteContext): DirectorWriteDomainResult {
-  return input.operation === 'create_director_plan' ? createPlan(input, context) : patchPlan(input, context)
+  const result = input.operation === 'create_director_plan'
+    ? createPlan(input, context)
+    : input.operation === 'upsert_director_cast'
+      ? updatePlan(input.directorNodeId, input.baseRevision, (base) => applyDirectorCastUpsert(base, input), context)
+      : updatePlan(input.directorNodeId, input.baseRevision, (base) => applyDirectorCameraUpsert(base, input), context)
+  return result.applied ? result : { ...result, messages: boundDirectorRejectionMessages(result.messages) }
 }

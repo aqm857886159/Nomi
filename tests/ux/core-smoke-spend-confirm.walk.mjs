@@ -28,8 +28,7 @@ import {
   expandResidentPanel, readProject, recorded, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 import { launchCoreSmoke } from './core-smoke/fixture.mjs'
-import { CARD_EDITORS, POINTER, cardFacts, pointerFace } from './_spendCardWalk.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { CARD_EDITORS, POINTER, cardFacts, fixtureImageConfirmLabel, pointerFace } from './_spendCardWalk.mjs'
 
 const ASK = 'CORE_SMOKE_SPEND：帮我生成一张六棱柱的图。'
 const PLAN_CALL = 'core-smoke-spend-plan'
@@ -96,14 +95,12 @@ try {
   // ── ① 出卡 ────────────────────────────────────────────────────────────────────────
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   const cardProof = await proveProbe(card, 'The paid confirmation lives in the agent panel intervention slot')
-  // 依据：用户拍板「界面不谈钱」（今天全走中转、价格未知，界面不出金额）+ PR #1099：确认按钮不再带价，
-  // 所以不再断言卡上有「0.30」。改断言：按钮可见、文案是新文案（取自 i18n 键）、按钮上没有任何金额 / 货币符号。
+  // 12-27 确认卡：点之前就要看到这一次一共多少。未种目录价的回环夹具必须明说价未知。
   const confirmButton = card.locator(INTERVENTION_CONFIRM)
   await expect(confirmButton, '确认按钮在卡上可见').toBeVisible()
-  // 按控件名字认（键取词典值）：按钮里还有 aria-hidden 的 ⏎ 键帽，整段可见文字不是它的名字。
-  const confirmLabel = uiText(smoke.locale === 'en' ? 'en' : 'zh-CN', 'agentPanelV4.spendCard.generate')
-  await expect(confirmButton, '确认按钮的名字是词典键 spendCard.generate 的值（单张：「生成」）').toHaveAccessibleName(confirmLabel)
-  expect((await confirmButton.innerText()), '确认按钮上不含金额或货币符号').not.toMatch(/[¥￥$€£]|[0-9]/)
+  const confirmLabel = fixtureImageConfirmLabel(smoke.locale, 1, { priced: process.env.NOMI_WALK_UNPRICED_MODEL !== '1' })
+  await expect(confirmButton, '确认按钮的名字包含单张动作和这一次的报价').toHaveAccessibleName(confirmLabel)
+  await expect(confirmButton.locator('[data-v4-block="confirm-label"]'), '可见报价和读屏相同，不计回车键帽').toHaveText(confirmLabel, { useInnerText: true })
   // 付费确认拆开（2026-11-15）：镜头住在对话里那一组（一行一个、指着节点），确认条只剩共同参数 + 按钮；
   // 要看要改就点那一行、去节点上——条上没有指向元素、没有提示词框、没有参数编辑。
   await expect(pointerFace(win, drafted.id), '对话里那一组指着草稿落下的那个节点').toBeVisible()
@@ -134,7 +131,7 @@ try {
     const viewportWrites = await recordCanvasViewportWrites(win)
     await clickOrFail(card.locator(INTERVENTION_CONFIRM), '按下「生成」')
     // 先等出站请求（那是「钱真的动了」的第一个证据），再等 `generate` 把结论递回正在等的那个回合。
-    // 被拒写在那一镜那一行第二行里：一起等，不让「没发出去」以超时的形状报出来。
+    // 被拒写在那一镜那一行里：一起等，不让「没发出去」以超时的形状报出来。
     await expect.poll(async () => {
       if (fixture.images.length > 0) return 'sent'
       const facts = await cardFacts(win)

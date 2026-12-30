@@ -2,15 +2,32 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
+  "description": "Run drafted shots or edit one boxed picture area under user approval. On request after add_shots/add_anchors/update_shots, for cards or boxed edits. Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. Canvas: shotIds from look_at_canvas, no operationId. User-drawn box: one picture id + change. If his setting shows a priced card first, this call waits; the result says whether he approved, dismissed it or wrote instead. Say generation started only when the result says so.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
     {
       "arguments": {
+        "shotIds": [
+          "node-3"
+        ]
+      },
+      "when": "Generate the selected canvas card."
+    },
+    {
+      "arguments": {
         "operationId": "op-1"
       },
-      "when": "Ask the user to approve a draft, and learn what he decided:"
+      "when": "Offer the remaining shots."
+    },
+    {
+      "arguments": {
+        "change": "杯子换成红的",
+        "shotIds": [
+          "node-7"
+        ]
+      },
+      "when": "Change only the part of a picture he boxed:"
     }
   ],
   "execution": {
@@ -28,13 +45,18 @@
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
+      "change": {
+        "description": "Edit only his boxedArea on picture shotIds[0] (omit operationId).\nmaxLength=2000.",
+        "pattern": "\\S",
+        "type": "string"
+      },
       "operationId": {
-        "description": "Plan operationId.\nmaxLength=160.",
+        "description": "Plan id for shot ids or remaining shots. Omit for canvas node ids or change.\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       },
       "shotIds": {
-        "description": "Optional shot subset (default undecided/ungenerated).",
+        "description": "Canvas node ids from look_at_canvas, or shot ids with operationId. Pass one picture node id with change.",
         "items": {
           "description": "maxLength=160.",
           "pattern": "\\S",
@@ -44,9 +66,6 @@
         "type": "array"
       }
     },
-    "required": [
-      "operationId"
-    ],
     "type": "object"
   }
 }

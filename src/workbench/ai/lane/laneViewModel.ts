@@ -1,7 +1,9 @@
 import { dropKindFromFile } from '../../generationCanvas/model/nodeAssetDrop'
 import { numberPromptReferences } from '../../assets/promptMentions'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
-import { redactResidentSensitiveText } from '../resident/residentToolText'
+import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
+import { maskResidentSensitiveText, redactResidentSensitiveText } from '../resident/residentToolText'
+import { undoSurfaceOf } from '../resident/residentToolDisplay'
 import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // Agent lane · 视图投影（纯函数，唯一 owner）
 //
@@ -22,11 +24,13 @@ import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // 终于按发生顺序出现。
 import type {
   LaneApprovalNote,
-  LaneMetric,
+  LaneCanvasReference,
+  LaneContextUsage,
   LanePart,
   LanePendingApproval,
   LaneProjection,
   LaneQueuedMessage,
+  LaneRetry,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import {
   LANE_APPROVAL_NOTE_TYPE,
@@ -35,7 +39,7 @@ import {
   laneToolMetaOf,
   laneToolTextOf,
 } from '../../../../electron/shared/agentLane/laneContracts'
-import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import { handEditReason, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
 import { resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
@@ -43,7 +47,6 @@ import { actionFamilyForCapability } from '../v4/agentPanelV4ActionFamily'
 import type {
   ContextUsage,
   ToolReceipt,
-  V4ActionFamily,
   V4Chip,
   V4FlowItem,
   V4ToolStatus,
@@ -79,22 +82,6 @@ export interface LaneViewModelLabels {
   /** 数字格式化：token 数、金额。缺省不印，不是印 0。 */
   formatTokens(value: number): string
   formatCost(usd: number): string
-  /**
-   * 「正在重试 2/4」。**两个数都由调用方填**（R15）——它是这一族里唯一带变量的可见文字，
-   * 而 zh-CN 与 en 的语序不同，在这一层拼字符串就等于把语序钉死成中文的。
-   *
-   * 词条**故意还没进 `src/i18n/locales/agentPanelV4.ts`**：影子期这一族标签一个生产调用方
-   * 都还没有（`useAgentPanelV4Data.ts` 喂的是旧那份投影），先落一个 `agentPanelV4.retrying`
-   * 就是一个到不了的死键，`check:i18n-dead-keys` 会当场红——它红得对。词条和它的消费者
-   * 同一个 commit 出现，就在把面板接到 lane 的那次切换 PR 里。
-   */
-  retryLabel(attempt: number, maxAttempts: number): string
-  /**
-   * 「这个数我们没有」的占位（面板上那个 `—`）。三态里的 `unknown` 走它——
-   * **整行留着、数字位写占位符**，让用户看见「这一项存在但拿不到」，而不是看见一个 0，
-   * 也不是让整行凭空消失（消失会让人以为这一项不存在）。
-   */
-  unknown: string
   /** 历史里那条用户消息挂过的附件，文件现在解不出来时签上写的那句（「附件不可用」）。 */
   attachmentUnavailable: string
   /**
@@ -107,6 +94,9 @@ export interface LaneViewModelLabels {
    * `vocabularies-baseline.json:1449`）；而在这里换一句话，说的正是这一行实际发生的事。
    */
   answered: string
+  /** 他按了停、软件关了：那一步没走完，不是失败，也不是他拒绝了。行尾写这个词。 */
+  interrupted: string
+  rereadAfterHandEdit: string
   /**
    * 技能 key → 用户在技能库里看到的那个名字。
    *
@@ -122,25 +112,48 @@ export interface LaneViewModelLabels {
    * 这一层同样不持有技能目录，所以由调用方喂。缺席（设计实验室、单测）= 没有封面。
    */
   skillMedia?(skillKey: string): { cover?: string; preview?: { url: string; type: 'image' | 'video' } } | undefined
+  /** Key by sent reference, not by card: a conversation may cite several versions of the same card. */
+  canvasMedia?: ReadonlyMap<LaneCanvasReference, string | null>
 }
 
-/**
- * 三态 → 一个字符串或「整行不要」。**这里是「绝不画 0」那条规则唯一的执行点。**
- *
- * · `known`          → 格式化那个数（真是 0 就印 0 —— 那是量到的，不是编的）
- * · `unknown`        → 占位符（`—`）
- * · `not-applicable` → `undefined`，调用方整行不渲染；花费行例外，它有一句更好的话（「免费」）
- */
-function metricText(metric: LaneMetric, format: (value: number) => string, unknown: string): string | undefined {
-  if (metric.state === 'known') return format(metric.value)
-  if (metric.state === 'unknown') return unknown
-  return undefined
+/** 三类各占百分之几：加起来必须正好等于圈上那个数，所以零头给零头最大的那几类。 */
+function partShares(parts: NonNullable<LaneContextUsage['parts']>, percent: number): NonNullable<ContextUsage['parts']> {
+  const total = parts.film + parts.talk + parts.other
+  const exact = [parts.film, parts.talk, parts.other].map((tokens) => (total > 0 ? (tokens / total) * percent : 0))
+  const shares = exact.map(Math.floor)
+  const spare = percent - shares.reduce((sum, share) => sum + share, 0)
+  exact.map((share, index) => ({ index, left: share - Math.floor(share) }))
+    .sort((a, b) => b.left - a.left).slice(0, Math.max(0, spare)).forEach(({ index }) => { shares[index]! += 1 })
+  return { film: shares[0]!, talk: shares[1]!, other: shares[2]! }
+}
+
+/** 主进程量好的数 → 圈和弹窗能印的字。没有的数就缺着，绝不画 0。 */
+function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: LaneViewModelLabels): ContextUsage {
+  const { tokens, capacity, parts, tidyCost } = context
+  const known = tokens.state === 'known'
+  const percent = known && capacity ? Math.min(100, Math.round((tokens.value / capacity) * 100)) : undefined
+  return {
+    ...(percent === undefined ? {} : { percent }),
+    ...(context.estimated ? { estimated: true as const } : {}),
+    ...(known ? { used: labels.formatTokens(tokens.value) } : {}),
+    ...(context.full ? { full: true as const } : {}),
+    ...(percent === undefined || !parts ? {} : { parts: partShares(parts, percent) }),
+    // 不按量收费的模型整行不画：界面不谈钱，也不替它说「免费」。
+    ...(cost.state === 'not-applicable' ? {} : { cost: cost.state === 'known' ? { amount: labels.formatCost(cost.value) } : 'unknown' as const }),
+    tidyAt: context.tidyAt,
+    // 是个大概数：不到一分钱也写一分，不写成 0。
+    tidyCost: tidyCost === 'nothing' ? tidyCost
+      : tidyCost.state === 'known' ? { amount: labels.formatCost(Math.max(0.01, tidyCost.value)) }
+        : tidyCost.state === 'unknown' ? 'unknown' : 'free',
+  }
 }
 
 export interface LaneViewModel {
   items: readonly V4FlowItem[]
   usage: ContextUsage
   running: boolean
+  /** Only a host-marked tool stop in the current user turn suppresses the completion hint. */
+  toolInterrupted?: boolean
   /**
    * 排着队还没被送出去的插话（v4 的积木⑥「队列行」）。
    *
@@ -155,7 +168,7 @@ export interface LaneViewModel {
    * 只在真的在退避时存在。**缺失 = 没在重试**，不是重试了 0 次——面板据此决定画不画那一行，
    * 而一个恒存在的「重试 0/4」会把「一切正常」说成「它在挣扎」。
    */
-  retry?: string
+  retry?: LaneRetry
   /** 正在把前面的对话整理成要点。 */
   compacting?: true
   /**
@@ -181,13 +194,6 @@ export function laneInterventionSource(pending: LanePendingApproval): V4Interven
   }
 }
 
-function familyFor(toolName: string, args: unknown): V4ActionFamily {
-  const resolved = resolveModelToolCapabilityId(toolName, args)
-  // 认不出来的别名走 `write`：它是「动了什么东西」里最不宣称具体对象的那个。
-  // 猜一个具体 icon（比如看名字里有没有 "image"）会在收据上印一个我们没量过的断言。
-  return resolved ? actionFamilyForCapability(resolved, args) : 'write'
-}
-
 function receiptFor(
   part: Extract<LanePart, { kind: 'tool' }>,
   labels: LaneViewModelLabels,
@@ -198,13 +204,16 @@ function receiptFor(
   const args = toolCall.rawInput
   const status = toolCall.status ?? 'pending'
   const summary = labels.toolSummary(toolName, args)
+  const capability = resolveModelToolCapabilityId(toolName, args)
   const progress = status === 'in_progress' ? laneToolMetaOf(toolCall)?.progressNote : undefined
   return {
     toolCallId: toolCall.toolCallId,
     label: labels.toolLabel(toolName, args),
     ...(summary ? { summary: redactResidentSensitiveText(summary) } : {}),
     ...(progress ? { progress: redactResidentSensitiveText(progress) } : {}),
-    action: familyFor(toolName, args),
+    // 未识别的别名沿用通用图标。剪辑回执认能力，通用撤销虽同属 timeline.write 也可能撤的是画布。
+    action: capability ? actionFamilyForCapability(capability, args) : 'write',
+    ...(capability === 'timeline.write' && undoSurfaceOf(toolName, args ?? {}) === null ? { timelineEdit: true } : {}),
     // ACP 四态 → AI Elements 七态：pending / in_progress 落定之前不许写 output-available。
     status: waiting ? 'approval-requested' : status === 'in_progress' ? 'input-available' : 'input-streaming',
   }
@@ -329,8 +338,12 @@ export function laneViewModel(
   }
   /** 这一回合挂着的技能（来自开启这一回合的那条用户消息）。缺席 = 这一轮没挂技能。 */
   const skillOfTurn = new Map<number, string>()
+  /** 他最后一句话在哪。更早的那次停止只留「已停止」：话已经往下说了，再点「继续」会把后面的都丢掉。 */
+  const lastSaid = projection.parts.reduce((at, part) => part.kind === 'user' ? part.sequence : at, -1)
   let turnId: string | undefined
+  let toolInterrupted = false
   let turn = 0
+  let sourceDocumentId: string | undefined
   let identity: string | undefined
   const push = (item: V4FlowItem): void => { turnOf.push(turn); items.push({ ...item, ...(identity ? { identity } : {}) }) }
 
@@ -356,7 +369,9 @@ export function laneViewModel(
     if (part.kind === 'user') {
       // 用户说话 = 新回合开始。这是转录里唯一硬的回合分界（模型一轮回复内部没有分界可言）。
       turnId = part.entryId
+      toolInterrupted = false
       turn += 1
+      sourceDocumentId = part.storyboardTarget?.sourceDocumentId
       // 名字只从 `labels.skillLabel`（技能库的 `skillDisplayTitle`）来。快照的 `name` 是主进程按 SKILL.md
       // 记下的**标识**、与 key 同值——把它当名字印，composer 上挂的「分镜规划」发出去就成了
       // `workbench-storyboard-planner`（8e89e19ce 那次回归）。快照只回答另一件事：主进程这一轮
@@ -378,18 +393,29 @@ export function laneViewModel(
         ...(mediaReferences.some(reference=>reference.url===attachment.display?.url)
           ? { reference:mediaReferences.find(reference=>reference.url===attachment.display?.url) } : {}),
       }))
-      const chips = [...fileChips, ...(skillChip ? [skillChip] : [])]
-      push({ kind: 'user', text: part.text, ...(chips.length ? { chips } : {}) })
+      const canvasChips = (part.canvasReferences ?? []).map((reference): V4Chip => {
+        const cover = labels.canvasMedia?.get(reference)
+        return {
+          id: `canvas-node:${reference.targetId}`, kind: 'node', label: reference.title,
+          ...(reference.canvasResult ? { versionNo: reference.canvasResult.versionNo } : {}),
+          ...(cover === null ? { deleted: true as const } : cover ? { cover } : {}),
+        }
+      })
+      const chips = [...fileChips, ...(skillChip ? [skillChip] : []), ...canvasChips]
+      push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(chips.length ? { chips } : {}) })
       continue
     }
     if (part.kind === 'assistant-text') {
       push({ kind: 'assistant', text: part.text, status: part.interrupted ? 'interrupted' : part.streaming ? 'streaming' : 'complete',
-        ...(part.continuationEntryId ? { continuationEntryId: part.continuationEntryId } : {}),
-        ...(part.retryInputEntryId ? { retryInputEntryId: part.retryInputEntryId } : {}) })
+        ...(part.interrupted && part.sequence < lastSaid ? {} : {
+          ...(part.continuationEntryId ? { continuationEntryId: part.continuationEntryId } : {}),
+          ...(part.retryInputEntryId ? { retryInputEntryId: part.retryInputEntryId } : {}) }) })
       continue
     }
     if (part.kind === 'tidied') {
-      push({ kind: 'tidied', text: redactResidentSensitiveText(part.text) })
+      // 助手在说话、在整理时先不给改：那一刻存进去的会和它正在写的撞上。
+      push({ kind: 'tidied', text: maskResidentSensitiveText(part.text), entryId: part.entryId,
+        ...(part.editable && !projection.running && !projection.compacting ? { source: part.text } : {}) })
       continue
     }
     if (part.kind === 'thinking') {
@@ -404,25 +430,56 @@ export function laneViewModel(
       const toolName = toolCall.name ?? toolCall.title
       const args = toolCall.rawInput
       const status = toolCall.status ?? 'pending'
+      // 本次工具的最终回执比旧的取消注记更具体。待核对不能回退为已停止。
+      const isError = status === 'failed'
+      const stopOutcome = isError ? meta?.stopOutcome : undefined
+      if (stopOutcome) toolInterrupted = true
+      const denial = stopOutcome ? undefined : denials.get(toolCall.toolCallId)
+      const stopped = meta?.failure?.code === 'generation_cancelled' || meta?.failure?.code === 'capability_cancelled'
+        || denial?.decision === 'cancelled'
+      if (toolName === 'generate' && !stopOutcome && stopped) {
+        const id = args && typeof args === 'object' && 'operationId' in args ? args.operationId : undefined
+        const operationId = typeof id === 'string' ? id.trim() : undefined
+        const receipt = receiptFor(part, labels, false)
+        push({ kind: 'tool', receipt: {
+          ...receipt,
+          status: 'output-available',
+          trailing: '',
+          summary: operationId ? undefined : labels.toolFailure('', { code: 'generation_cancelled' }),
+          ...(operationId ? { generation: { operationId, stopped: true } } : {}),
+        } })
+        continue
+      }
       if (status === 'pending' || status === 'in_progress') {
         const waitingOnOffer = projection.awaitingDecisionToolCallIds?.includes(toolCall.toolCallId) === true
         const waitingOnApproval = projection.pending?.effectClass === 'spend' && projection.pending.toolCallId === toolCall.toolCallId
         push({ kind: 'tool', receipt: receiptFor(part, labels, waitingOnOffer || waitingOnApproval) })
         continue
       }
-      const isError = status === 'failed'
-      const denial = denials.get(toolCall.toolCallId)
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
+      if (stopOutcome === 'stopped') {
+        push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-denied', stopOutcome: 'stopped' } })
+        continue
+      }
+      const refused = meta?.failure
+      if (isError && !stopOutcome && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
+        push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-error', rereadAfterHandEdit: true,
+          label: labels.rereadAfterHandEdit, trailing: '' } })
+        continue
+      }
       const text = laneToolTextOf(toolCall)
       const undone = meta?.nextAction?.undone
       let failureEnvelope = isError ? meta?.failure : undefined
       let failure = isError ? labels.toolFailure(text, meta?.failure) : undefined
+      // 展开体和「没做成」那一行写的都是它：整段原因，字段一条一行。
+      let failureText = failureEnvelope ? labels.toolFailureDetail(failureEnvelope) : undefined
       if (isError && !meta?.failure && !failure) {
         if (NATIVE_TOOL_NAMES.has(toolName)) {
           failureEnvelope = { code: 'tool_execution_failed', recoveryAction: 'feedback' }
           const firstLine = redactResidentSensitiveText(text.split(/\r?\n/, 1)[0]?.replace(/\bNext:.*$/i, '').trim() ?? '')
           failure = firstLine || labels.toolFailure(text, failureEnvelope) || undefined
+          failureText = failure
         }
       }
       const nonEmptyId = (value: unknown): string | undefined =>
@@ -431,61 +488,44 @@ export function laneViewModel(
         ? nonEmptyId(meta?.nextAction?.operationId)
           ?? (meta?.nextAction?.kind === 'job_running' ? nonEmptyId(meta.nextAction.jobId) : undefined)
         : undefined
+      const generationRound = generationOperationId ? nonEmptyId(meta?.nextAction?.presentationId) : undefined
+      const writtenOperationId = !isError && isCurrentShotWrite(toolName)
+        ? nonEmptyId(meta?.nextAction?.operationId)
+        : undefined
       push({
         kind: 'tool',
         receipt: denial !== undefined
           ? laneApprovalWasAnswer(denial, args) && denial.reason
             ? { ...withoutSummary, status: 'output-denied', answered: true as const,
                 label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
-            : { ...withoutSummary, status: 'output-denied' }
+            : { ...withoutSummary, status: 'output-denied', ...(denial.decision === 'cancelled' ? { trailing: labels.interrupted } : {}) }
           : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+            ...(stopOutcome === 'check' ? { stopOutcome: 'check' as const } : {}),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
             ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
             ...(failureEnvelope ? { failure: failureEnvelope } : {}),
+            ...(failureEnvelope?.code === 'capability_cancelled' ? { trailing: labels.interrupted } : {}),
             ...(!isError && toolCall.toolCallId === undoableToolCallId
               && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),
-            ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
-            output: isError
-              ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
-              : undefined,
+            ...(generationOperationId ? { generation: { operationId: generationOperationId, ...(generationRound ? { presentationId: generationRound } : {}) } } : {}),
+            ...(writtenOperationId ? { storyboard: { operationId: writtenOperationId, ...(sourceDocumentId ? { documentId: sourceDocumentId } : {}) } } : {}),
+            output: isError && failureText ? redactResidentSensitiveText(failureText) : undefined,
             ...(isError ? {} : receiptFacts?.(toolCall.toolCallId)) },
       })
       continue
     }
   }
 
-  const { usage } = projection
-  // 花费的 `not-applicable`（这个模型不按 token 计）整行不画：界面不谈钱，不替它说「免费」。
-  const cost = metricText(usage.cost, labels.formatCost, labels.unknown)
-  const reasoning = metricText(usage.reasoningTokens, labels.formatTokens, labels.unknown)
   return {
     items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at)),
     running: projection.running,
+    ...(toolInterrupted ? { toolInterrupted } : {}),
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。
     queues: projection.queues,
-    ...(projection.retry
-      ? { retry: labels.retryLabel(projection.retry.attempt, projection.retry.maxAttempts) }
-      : {}),
+    ...(projection.retry ? { retry: projection.retry } : {}),
     ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
-    usage: {
-      // 环的分子是「现在上下文里装了多少」，不是累计用量——累计会画出一个 300% 的环。
-      // 三态里只有 `known` 能当分子；`unknown` 时**连 `used` 都不给**，钮上退回 `—`。
-      ...(usage.contextTokens.state === 'known' ? { used: usage.contextTokens.value } : {}),
-      // 分母缺就是缺。`?? 0` 会在环上画一个我们没量过的百分比
-      //（`agentPanelV4Types.ContextUsage` 的注释已经把这条钉死，这里只是遵守它）。
-      ...(usage.contextWindow === undefined ? {} : { max: usage.contextWindow }),
-      input: labels.formatTokens(usage.inputTokens),
-      output: labels.formatTokens(usage.outputTokens),
-      // 缓存命中那一列。它不是装饰：前缀合同（工具定义顺序 + 系统提示词）一旦被自己抖坏，
-      // 症状就是这个数塌到 0 而 `input` 猛涨——不单独印出来就只能等账单来告诉我们。
-      // 写入那一列留在契约里不上屏：一条 lane 的第一轮几乎全是写入，印出来只会误导。
-      cache: labels.formatTokens(usage.cacheReadTokens),
-      // 推理：模型不会思考就整行不渲染（`not-applicable`）；会思考但供应商没报，
-      // 印占位符——那一行存在，只是这一轮没数。
-      ...(reasoning === undefined ? {} : { reasoning }),
-      ...(cost === undefined ? {} : { cost }),
-    },
+    usage: contextUsageOf(projection.usage, labels),
   }
 }
 
@@ -493,7 +533,7 @@ export function laneViewModel(
  * 流末尾要不要放那一行等待（「正在想 / 正在重试」+ 秒表）。秒表是那一行自带的：中间少放一帧，行就卸掉重挂、从 0 数。
  * 整理前面对话的时候不放：输入框上面那一行已经在说它在做什么。
  */
-export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: string; compacting?: true }, awaitingUser: boolean): boolean {
+export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: LaneRetry; compacting?: true }, awaitingUser: boolean): boolean {
   if (view.compacting) return false
   return Boolean(view.retry) || (view.running && !awaitingUser && (!last || last.kind === 'user' || last.kind === 'error' || last.kind === 'tidied'))
 }

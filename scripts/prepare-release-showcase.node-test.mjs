@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { marked } from 'marked'
 import yaml from 'js-yaml'
 import { require as tsRequire } from 'tsx/cjs/api'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
   auditReleaseHighlights,
   changelogEntry,
@@ -16,7 +17,8 @@ import {
   releaseManifest,
   releaseMarkdown,
 } from './prepare-release-showcase.mjs'
-import { classifyReleaseCommit, extractBuiltinVendors, extractBuiltinVendorsFromSource } from './lib/releaseHighlightAudit.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
+import { extractBuiltinVendors, extractBuiltinVendorsFromSource } from './lib/releaseHighlightAudit.mjs'
 import { loadReleaseEntries } from './marketing/changelog-page.mjs'
 import { METADATA, planMetadata } from './release-rollout.mjs'
 
@@ -164,15 +166,79 @@ test('highlight audit parses vendor seeds (including typed/const refs) and ignor
   ])
 })
 
-test('highlight audit classifies commits into vendorsAndModels, userFeatures, userFixes, and internal', () => {
-  assert.equal(classifyReleaseCommit({ sha: 'a', subject: 'Merge pull request #1 from org/feat/metaso', files: ['electron/catalog/metasoVendor.ts'] }), 'vendorsAndModels')
-  assert.equal(classifyReleaseCommit({ sha: 'b', subject: 'Merge pull request #2 from org/feat/duration-auto', files: ['src/workbench/generationCanvas/foo.ts'] }), 'userFeatures')
-  assert.equal(classifyReleaseCommit({ sha: 'c', subject: 'Merge pull request #3 from org/fix/modal-escape', files: ['src/ui/app-shell/Modal.tsx'] }), 'userFixes')
-  assert.equal(classifyReleaseCommit({ sha: 'd', subject: 'Merge pull request #4 from org/fix/nightly-walk', files: ['tests/ux/foo.walk.mjs', 'docs/lessons/x.md'] }), 'internal')
-  assert.equal(classifyReleaseCommit({ sha: 'e', subject: 'Merge pull request #5 from org/chore/cleanup', files: ['scripts/foo.mjs'] }), 'internal')
+// The CLI's live mode needs gh. Pin the same reachable commit IDs in an offline fixture
+// for historical releases so the release gate never requires credentials or a network.
+function releaseSnapshot(t, prevTag, targetRef, numbers) {
+  const { dir } = fixture(t)
+  const cwd = path.resolve(path.dirname(cli), '..')
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+  const requests = numbers.map((number) => {
+    const merge = git('log', '-1', '--format=%H', `--grep=^Merge pull request #${number} `, `${prevTag}..${targetRef}`)
+    const headRefOid = git('rev-parse', `${merge}^2`)
+    const files = gitPaths(['diff', '--name-only', '--no-renames', `${merge}^1`, merge], { cwd })
+    return { number, title: 'Release fixture', state: 'MERGED', headRefOid, commits: [headRefOid], files }
+  })
+  const snapshot = path.join(dir, 'requests.json')
+  const oid = (ref) => git('rev-parse', `${ref}^{commit}`)
+  fs.writeFileSync(snapshot, JSON.stringify({ base: oid(prevTag), target: oid(targetRef), requests }))
+  return ['--pr-snapshot', snapshot]
+}
+
+test('highlight audit finds bundled and closed PRs by their own commits and compares exported text and skills', (t) => {
+  const tempRepo = makeTempDir('release-audit-')
+  t.after(() => cleanupTestTemp(tempRepo))
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+    '-c', 'commit.gpgSign=false', ...args], { cwd: tempRepo, encoding: 'utf8' }).trim()
+  const write = (file, text) => {
+    const dest = path.join(tempRepo, file)
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, text)
+  }
+  const commit = () => {
+    git('add', 'src', 'electron', 'skills')
+    git('commit', '-qm', 'Bundle with no branch names or PR numbers')
+    return git('rev-parse', 'HEAD')
+  }
+  git('init', '-q')
+  write('electron/catalog/builtinVendorSeeds.ts', 'const BUILTIN_VENDOR_SEEDS = []')
+  write('src/i18n/locales/before.ts', "export const zh = { moved: '保留', old: '删除' }")
+  write('skills/old/SKILL.md', 'Delete this')
+  const prevTag = commit()
+  fs.unlinkSync(path.join(tempRepo, 'src/i18n/locales/before.ts'))
+  write('src/i18n/locales/after.ts', "import { copy } from '../../../electron/shared/copy'\n" +
+    "export const zh = { renamed: '保留', nested: { word: `新${copy.zh}` }, duplicate: '新增' } as const")
+  write('electron/shared/copy.ts', "export const copy = { zh: '增' }")
+  write('src/i18n/locales/fake.test.ts', "export const zh = { test: '测试文案' }")
+  write('electron/shared/voices.ts', "export const voices = { a: { name: '甲', label: '旧值' }, b: { name: '甲', label: '新名' }, c: { name: '乙', label: 'Other' } }")
+  const dictionary = (pair) => "import { voices as presets } from '../../../electron/shared/voices'\n" +
+    `export const en = { ...Object.fromEntries(Object.values(presets).map((v) => [v.name, ${pair}])) }`
+  write('src/i18n/locales/voices.ts', dictionary('v.label'))
+  const bundled = commit()
+  fs.unlinkSync(path.join(tempRepo, 'skills/old/SKILL.md'))
+  write('skills/added/SKILL.md', 'New skill')
+  const targetRef = commit()
+  const pr = (number, headRefOid, files, commits = [headRefOid]) =>
+    ({ number, headRefOid, commits, files, state: 'CLOSED', title: 'No hints' })
+  const report = auditReleaseHighlights({ repoRoot: tempRepo, prevTag, targetRef, pullRequests: [
+    { ...pr(2465, bundled, ['docs/first-page.md']), totalFiles: 143 },
+    pr(2469, targetRef, ['skills/old/SKILL.md']),
+    pr(2438, 'f'.repeat(40), ['electron/shared/copy.ts'], [bundled, 'f'.repeat(40)]),
+    pr(1, prevTag, ['src/older.ts']),
+    pr(2, targetRef, ['scripts/test.mjs', 'src/fixture.test.ts']),
+  ] })
+  assert.deepEqual(Object.values(report.commits).flat().map((item) => item.pr).sort((a, b) => a - b), [2, 2438, 2465, 2469])
+  assert.deepEqual(report.commits.internal.map((item) => item.pr), [2])
+  assert.deepEqual(report.commits.product.map(({ pr, whole }) => [pr, whole]), [[2438, false], [2465, true], [2469, true]])
+  assert.deepEqual(report.uiText, { before: 2, after: 3, added: { after: ['新增'], voices: ['新名'] }, removed: { before: ['删除'] } })
+  assert.deepEqual(report.skills, { before: 1, after: 1, added: ['added'], removed: ['old'] })
+  write('src/i18n/locales/voices.ts', dictionary('globalThis.doNotRun(v)'))
+  const unsafe = commit()
+  assert.throws(() => auditReleaseHighlights({ repoRoot: tempRepo, prevTag, targetRef: unsafe, pullRequests: [] }),
+    /Unsupported dictionary expression in src\/i18n\/locales\/voices\.ts/)
 })
 
-test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes when covered or omitted', () => {
+test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes when covered or omitted', (t) => {
+  const snapshot = releaseSnapshot(t, 'v0.25.0', 'v0.25.1', [2179])
   const repoRoot = path.resolve(path.dirname(cli), '..')
   const showcase = readShowcase(source)
   const missed = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase })
@@ -190,11 +256,11 @@ test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes w
   const omitted = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase, allowOmit: ['metaso'] })
   assert.equal(omitted.ok, true)
 
-  const checkCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--showcase', 'v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  const checkCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', ...snapshot, '--showcase', 'v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
   assert.equal(checkCli.status, 1)
   assert.match(checkCli.stderr + checkCli.stdout, /metaso/i)
 
-  const jsonCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--json'], { cwd: repoRoot, encoding: 'utf8' })
+  const jsonCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', ...snapshot, '--json'], { cwd: repoRoot, encoding: 'utf8' })
   assert.equal(jsonCli.status, 0, jsonCli.stderr)
   const parsed = JSON.parse(jsonCli.stdout)
   assert.ok(Array.isArray(parsed.addedVendors) && parsed.addedVendors.some((v) => v.key === 'metaso'))
@@ -208,11 +274,11 @@ test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes w
   assert.ok(v0251Vendors.some((v) => v.key === 'antigravity-cli'))
 
   // Strict CLI flag parsing: inline --showcase=, --check without --showcase, and missing values.
-  const inlineCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--showcase=v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  const inlineCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', ...snapshot, '--showcase=v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
   assert.equal(inlineCli.status, 1)
-  const checkNoShowcase = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  const checkNoShowcase = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', ...snapshot, '--check'], { cwd: repoRoot, encoding: 'utf8' })
   assert.equal(checkNoShowcase.status, 1)
-  const missingVal = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--allow-omit', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  const missingVal = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', ...snapshot, '--allow-omit', '--check'], { cwd: repoRoot, encoding: 'utf8' })
   assert.equal(missingVal.status, 1)
 
   // Tricky TS AST cases: comments with /*, strings with //, apostrophes, nested objects, and fail-closed unresolved seed.
@@ -244,12 +310,9 @@ test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes w
   } })
   assert.equal(falsePositive.ok, false)
 
-  // Noisy merge/docs/chore commits must not pollute vendorsAndModels.
-  assert.equal(classifyReleaseCommit({ sha: 'f', subject: "Merge remote-tracking branch 'origin/main' into release/0.25.1", files: ['docs/x.md'] }), 'internal')
-  assert.equal(classifyReleaseCommit({ sha: 'g', subject: 'Merge pull request #1874 from org/docs/sponsor-metaso', files: ['docs/media/x.png', 'README.md'] }), 'internal')
 })
 
-test('PR audit uses real merge diffs for every latest changelog item, never the popup copy', () => {
+test('PR audit uses real merge diffs for every latest changelog item, never the popup copy', (t) => {
   const repoRoot = path.resolve(path.dirname(cli), '..')
   const prevTag = 'v0.25.1'
   const targetRef = '8cdd30e9fea0'
@@ -274,8 +337,10 @@ test('PR audit uses real merge diffs for every latest changelog item, never the 
   assert.match(errors, /#2184.*文档.*release-showcase-playbook\.md/)
   assert.match(errors, /缺少 PR.*缺编号/)
   for (const pr of [2169, 999999]) assert.ok(errors.includes(`#${pr} 不在 ${prevTag}..${targetRef}`))
-  const md = run('--audit-highlights', prevTag, targetRef)
+  const snapshot = releaseSnapshot(t, prevTag, targetRef, [2181, 2184, 2185, 2193, 2198])
+  const md = run('--audit-highlights', prevTag, targetRef, ...snapshot)
   const [candidates, internal] = md.split('## 内部工程')
+  assert.match(candidates, /\| 请求 .*\| 归哪 \|/)
   for (const pr of [2181, 2184, 2185]) {
     assert.ok(!candidates.includes('#' + pr))
     assert.ok(internal.includes('#' + pr))

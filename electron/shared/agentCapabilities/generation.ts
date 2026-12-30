@@ -78,9 +78,6 @@ export const GENERATION_METHODS = Object.freeze({
 } as const);
 export type GenerationMethodName = (typeof GENERATION_METHODS)[keyof typeof GENERATION_METHODS];
 export const GENERATION_METHOD_NAMES: ReadonlySet<GenerationMethodName> = Object.freeze(new Set(Object.values(GENERATION_METHODS)));
-export function isGenerationMethodName(name: string): name is GenerationMethodName {
-  return GENERATION_METHOD_NAMES.has(name as GenerationMethodName);
-}
 
 /**
  * Semantic generation tools are registered here only for capability

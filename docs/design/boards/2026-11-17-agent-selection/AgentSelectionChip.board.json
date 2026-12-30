@@ -64,8 +64,8 @@
       "reason": "设计实验室里的样张夹具，不是生产界面；生产芯片的改动（去掉后缀、与发出内容一致）不在样张里体现。"
     },
     {
-      "file": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
-      "reason": "设计实验室里的样张夹具，不是生产界面；生产芯片的改动（去掉后缀、与发出内容一致）不在样张里体现。"
+      "file": "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
+      "reason": "只算权限菜单第二档那一句写什么，画的还是输入框里同一个弹层"
     }
   ],
   "boundarySheet": {
@@ -86,7 +86,7 @@
         "quote": "行，按推荐",
         "date": "2026-11-17"
       },
-      "note": "走查 tests/ux/agent-selection-one-home.walk.mjs（5 例，中英各一组）；单测 src/workbench/ai/resident/residentSelection.test.ts、tests/agent-runtime/lane-replay-admission.test.mts。 × = 在时间轴 / 画布上取消选中这一项，素材不删。"
+      "note": "剪辑页 2026-12-27 起，只选一段时名字写在右边那张卡的头上（EditingDesk 板 right.head），输入框上不再出这一颗；选了好几段照旧一段一颗。走查 tests/ux/agent-selection-one-home.walk.mjs（5 例，中英各一组）；单测 src/workbench/ai/resident/residentSelection.test.ts、tests/agent-runtime/lane-replay-admission.test.mts。 × = 在时间轴 / 画布上取消选中这一项，素材不删。"
     },
     {
       "id": "chip.changed-suffix",

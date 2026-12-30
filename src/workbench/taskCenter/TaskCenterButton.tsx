@@ -1,5 +1,5 @@
 // 顶栏「任务」入口（D2b 拍板稿）。住 40px 合一顶栏右簇（src/ui/app-shell/shell/ShellTopBar.tsx） —— 唯一跨创作/画布/列表/预览四区常驻的任务入口。
-// 形态：图标按钮 + 有活跃任务时的环形进度环（SVG 圆环）+ 有未解决失败/等你处理时的右上小红点；去除了旧纯数字徽标。
+// 制作任务未结束时显示活动环。生成和导出的进度留在面板，待处理和失败仍有小红点。
 import React, { type JSX, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconListCheck } from '@tabler/icons-react'
@@ -21,7 +21,6 @@ import { useBatchFinishNotifier } from './useBatchFinishNotifier'
 import { useTaskCenterOverlayStore } from './taskCenterOverlayStore'
 
 const RING_RADIUS = 13
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 type Snapshots = {
   projectId?: string | null
@@ -142,8 +141,11 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
 
   const openRequestSeq = useTaskCenterOverlayStore((s) => s.openRequestSeq)
 
+  const lastRequest = React.useRef(openRequestSeq)
   React.useEffect(() => {
-    if (openRequestSeq > 0) setOpened(true)
+    if (lastRequest.current === openRequestSeq) return
+    lastRequest.current = openRequestSeq
+    setOpened(true)
   }, [openRequestSeq])
 
   // 制作深链落点：外部 AI（MCP）深链进来 → 打开任务中心（制作任务的家），
@@ -167,41 +169,28 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
   }, [])
 
   // 与任务面板同一套汇总口径（常驻顶栏走轻量汇总，避免面板关着时在每帧重排数千条完成历史）。
-  const summary = React.useMemo(() => {
+  const { summary, showRing } = React.useMemo(() => {
     const generation = summarizeTaskCenterGeneration({ projectId, entries, batches, nodes })
-    const extra = [
-      ...buildProductionRunTaskRows(resolvedProductionRuns, productionRunTaskLabels((key, options) => t(key, options))),
-      ...buildExportJobTaskRows(exportJobs, exportJobTaskLabels((key) => t(key))),
-    ]
-    if (extra.length === 0) return generation
-    const extraSummary = summarizeTaskCenterRows(extra)
-    const totalPending = pendingTaskCount(generation) + pendingTaskCount(extraSummary)
-    let overallProgressPercent: number | undefined
-    if (totalPending > 0) {
-      const weightedGen = (generation.overallProgressPercent ?? 0) * pendingTaskCount(generation)
-      const weightedExtra = (extraSummary.overallProgressPercent ?? 0) * pendingTaskCount(extraSummary)
-      overallProgressPercent = Math.round((weightedGen + weightedExtra) / totalPending)
-    }
-    return {
+    const runs = buildProductionRunTaskRows(resolvedProductionRuns, productionRunTaskLabels((key, options) => t(key, options)))
+    const exportRows = buildExportJobTaskRows(exportJobs, exportJobTaskLabels((key) => t(key)))
+    if (!runs.length && !exportRows.length) return { summary: generation, showRing: false }
+    const extraSummary = summarizeTaskCenterRows([...runs, ...exportRows])
+    const showRing = runs.some((row) => row.group !== 'done')
+    const summary = {
       running: generation.running + extraSummary.running,
       queued: generation.queued + extraSummary.queued,
       attention: generation.attention + extraSummary.attention,
       failed: generation.failed + extraSummary.failed,
       cancellable: generation.cancellable + extraSummary.cancellable,
-      ...(overallProgressPercent !== undefined ? { overallProgressPercent } : {}),
       ...(generation.pausedBatchId ? { pausedBatchId: generation.pausedBatchId } : {}),
     }
+    return { summary, showRing }
   }, [projectId, entries, batches, nodes, exportJobs, resolvedProductionRuns, t])
 
   const tone = resolveTaskButtonTone(summary)
   const pending = pendingTaskCount(summary)
-  const showRing = pending > 0
   const showAlertDot = summary.attention > 0 || summary.failed > 0
-  const visualPercent = showRing ? Math.max(12, Math.min(100, summary.overallProgressPercent ?? 12)) : 0
-  const ringOffset = RING_CIRCUMFERENCE * (1 - visualPercent / 100)
-  const tooltipLabel = showRing && typeof summary.overallProgressPercent === 'number' && summary.overallProgressPercent > 0
-    ? `${t('taskCenter.title')} · ${summary.overallProgressPercent}%`
-    : t('taskCenter.title')
+  const tooltipLabel = t('taskCenter.title')
 
   return (
     <>
@@ -221,7 +210,6 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
               iconTier="bar"
               data-task-center-tone={tone}
               data-task-center-pending={pending}
-              data-task-center-progress={showRing ? summary.overallProgressPercent ?? 0 : undefined}
               aria-label={t('taskCenter.title')}
               data-task-center-trigger="true"
               onClick={() => setOpened((value) => !value)}
@@ -252,9 +240,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
                       stroke="var(--nomi-accent)"
                       strokeWidth="1.75"
                       strokeLinecap="round"
-                      strokeDasharray={RING_CIRCUMFERENCE}
-                      strokeDashoffset={ringOffset}
-                      className="transition-[stroke-dashoffset] duration-nomi-fast ease-nomi-fast"
+                      strokeDasharray="28 54"
                     />
                   </svg>
                 </span>

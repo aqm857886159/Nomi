@@ -3,28 +3,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect } from '@playwright/test'
-import { waitForVisualQuiescence } from './_assert.mjs'
+import { expectHittable, expectOverlayReachable, waitForVisualQuiescence } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { readProject } from './agent-runtime-walk-support.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { canvasFitView, closeRailDrawer, collapseAgentPanel, switchGenerationView, switchWorkspace } from './_shell.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
-
-export async function expectCssColor(locator, property, value) {
-  const colors = await locator.evaluate((element, { property, value }) => {
-    const probe = document.createElement('div'); probe.style.setProperty(property, value); element.append(probe)
-    const expected = getComputedStyle(probe).getPropertyValue(property), actual = getComputedStyle(element).getPropertyValue(property)
-    probe.remove()
-    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1
-    const context = canvas.getContext('2d')
-    const rgba = color => { context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1); return Array.from(context.getImageData(0, 0, 1, 1).data) }
-    return { actual: rgba(actual), expected: rgba(expected) }
-  }, { property, value })
-  assert.deepEqual(colors.actual, colors.expected, `${property}: ${value}`)
-}
-
-export function expectToken(locator, property, token) { return expectCssColor(locator, property, `var(--${token})`) }
+import { expectToken, expectRetainedFailure } from './_generationFailureSurface.mjs'
 
 /** Real discarded reply and accepted slow task; only the supplier is a fixture. */
 export async function approvedUnknownResultCardJourney(input) {
@@ -57,7 +43,10 @@ export async function approvedUnknownResultCardJourney(input) {
     await canvas(unknown.id); proxy.dropNextReply(); await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click()
     await expect.poll(async () => (await nodes()).find(n => n.id === unknown.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
     for (const [name, open] of [['Storyboard', storyboard], ['Canvas', canvas], ['List', list]]) {
-      const surface = await open(unknown.id), card = name === 'Storyboard' ? surface : surface.locator('[role="status"]')
+      const surface = await open(unknown.id)
+      const card = name === 'Storyboard'
+        ? surface
+        : surface.getByRole('status', { name: t('generationCommon.observability.error.submissionUnknown.reason'), exact: true })
       // board:UnknownResultCard/restart.card / board:UnknownResultCard/restart.storyboard-cell
       await expectToken(card, 'background-color', 'nomi-paper'); await expectToken(card, 'border-top-color', 'nomi-line')
       await expectToken(card.locator('svg').first(), 'color', 'nomi-warning-ink')
@@ -69,6 +58,14 @@ export async function approvedUnknownResultCardJourney(input) {
         // board:UnknownResultCard/restart.footer / board:UnknownResultCard/restart.view-task / board:UnknownResultCard/restart.dismiss
         // 2026-12-06 起（RetiredModels 板 supersedes，用户原话「下架老模型样张的 a–d 四项； 没问题 可以的」）：底栏一行、整排在卡内；
         // 「查看任务」（次动作）与三颗各自要么直接可见（且在卡内），要么在「⋯」菜单里——一颗都不能凭空消失。窄画布卡上四颗都进「⋯」。
+        const dismiss = card.getByRole('button', { name: t('generationCommon.error.dismiss'), exact: true })
+        await expect(dismiss).toBeVisible()
+        if (name === 'Canvas') {
+          // 点击菜单前检查。Playwright 会自动滚动祖先，点击后再量会把上沿被裁的情况藏掉。
+          await waitForVisualQuiescence(page)
+          await expectOverlayReachable(card, '从分镜返回后，失败卡整张在画布内')
+          await expectHittable(dismiss, '失败卡右上角的关闭按钮')
+        }
         const cardBox = await card.boundingBox(), footer = card.locator('[data-board="retired.fail-footer-overflow"]'), footerBox = await footer.boundingBox()
         assert.ok(footerBox.height <= 40, `failure footer stays on one line (height ${footerBox.height})`)
         assert.ok(footerBox.x >= cardBox.x && footerBox.x + footerBox.width <= cardBox.x + cardBox.width + 0.5 && footerBox.y + footerBox.height <= cardBox.y + cardBox.height + 0.5, 'failure footer stays inside the card')
@@ -83,7 +80,6 @@ export async function approvedUnknownResultCardJourney(input) {
           for (const name of folded) await expect(menu.getByText(name, { exact: true })).toBeVisible()
           await page.keyboard.press('Escape'); await expect(menu).not.toBeVisible()
         } else assert.equal(await footer.locator('[data-overflow-trigger]').isVisible(), false, 'no ⋯ when everything fits')
-        const dismiss = card.getByRole('button', { name: t('generationCommon.error.dismiss'), exact: true }); await expect(dismiss).toBeVisible()
         const dismissBox = await dismiss.boundingBox(); assert.ok(cardBox.x + cardBox.width - dismissBox.x - dismissBox.width <= 20, 'dismiss stays at the existing top-right edge')
       }
       // board:UnknownResultCard/pill.no-duplicate
@@ -117,12 +113,27 @@ export async function approvedUnknownResultCardJourney(input) {
     if (locale === 'zh-CN') await shot('WaitingStoryboard')
     const surface = await canvas(waiting.id)
     // board:UnknownResultCard/waiting.card / board:UnknownResultCard/arrow.opens-card
-    await expect(surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true })).toBeVisible(); await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click(); await checkDialog('waiting'); if (locale === 'zh-CN') await shot('WaitingCanvasConfirm'); await dialog.locator('[data-spend-confirm-action="cancel"]').click()
+    await expect(surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true })).toBeVisible()
+    const postsBeforeResend = proxy.records.length
+    await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click()
+    await checkDialog('unretrieved')
+    if (locale === 'zh-CN') await shot('WaitingCanvasConfirm')
+    await dialog.locator('[data-spend-confirm-action="cancel"]').click()
+    await expect(dialog).not.toBeVisible()
+    assert.equal(proxy.records.length, postsBeforeResend, 'cancel must not dispatch a second request')
     // board:UnknownResultCard/waiting.retrieve — genuine free query, no extra POST.
     const posts = proxy.records.length; fixture.holdTasks(false); await surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true }).click(); await expect.poll(async () => (await nodes()).find(n => n.id === waiting.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success'); assert.equal(proxy.records.length, posts)
     // board:UnknownResultCard/other-failures.red — real provider refusal remains a failure.
     await expect.poll(async () => (await nodes()).find(n => n.id === waiting.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
-    const ordinary = (await nodes()).find(n => n.id === waiting.id); proxy.setLimit(0); await canvas(ordinary.id); await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click(); await confirmLockExitSpend(page, report, { shot, until: async () => (await nodes()).find(n => n.id === ordinary.id)?.status === 'error' }); await expect.poll(async () => (await nodes()).find(n => n.id === ordinary.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error'); await expect(page.locator(`[data-node-id="${ordinary.id}"] [role="alert"]`)).toBeVisible()
+    const ordinary = (await nodes()).find(n => n.id === waiting.id)
+    proxy.setLimit(0)
+    await canvas(ordinary.id)
+    const target = page.locator(`[data-node-id="${ordinary.id}"][data-kind]`)
+    await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click()
+    await confirmLockExitSpend(page, report, { shot, until: async () => (await nodes()).find(n => n.id === ordinary.id)?.status === 'error' })
+    await expect.poll(async () => (await nodes()).find(n => n.id === ordinary.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
+    assert.deepEqual(proxy.records.slice(posts).map(r => r.rejected), [true])
+    await expectRetainedFailure(target, ordinary, (await nodes()).find(n => n.id === ordinary.id), locale)
     await storyboard(unknown.id)
     // board:UnknownResultCard/notice.skipped
     // 「生成整组」的真入口：组里一张上一次还没结束（主进程还开着，不上卡、确认后算「跳过」），一张刚失败的（默认勾上）；确认后报「跳过了 1 张」。
@@ -130,11 +141,25 @@ export async function approvedUnknownResultCardJourney(input) {
     const noticeText = [
       uiTextWith(locale, 'generationCommon.batchPlan.failed', { count: 1, tail: '' }),
       uiTextWith(locale, 'generationCommon.batchPlan.openRunsSkipped', { count: 1 }),
-    ].join(' ')
+    ].join(' · ')
     const noticeStartedAt = Date.now()
     assert.equal(await page.evaluate(ids => window.__nomiRunGroupGenerate(ids), [unknown.id, waiting.id]), 'started')
     // 同一家、同一个模型、同一个价已经批过一次的，这一批不再弹卡（11-13 拍板）；弹了就照常确认。
-    await confirmLockExitSpend(page, report, { context: 'batch-notice', until: async () => page.getByText(noticeText, { exact: true }).first().isVisible() })
+    // 先取得这批「查看结果」旁的实文，再逐字核对。文案不符要立刻报实值，不能等到整轮超时。
+    const batchNotice = page.locator('[data-toast-action]').and(page.getByRole('button', {
+      name: t('generationCommon.batchPlan.viewResults'), exact: true,
+    })).locator('..').locator('[data-toast-message]:visible')
+    await confirmLockExitSpend(page, report, {
+      context: 'batch-notice',
+      until: async () => {
+        const texts = await batchNotice.allTextContents()
+        if (!texts.length) return false
+        assert.equal(texts.length, 1)
+        report.noticeText = texts[0]
+        return true
+      },
+    })
+    assert.equal(report.noticeText, noticeText)
     report.noticeVisibleMs = Date.now() - noticeStartedAt
     if (locale === 'zh-CN') await shot('NoticeStoryboard')
     report.checks.completed = true; return report

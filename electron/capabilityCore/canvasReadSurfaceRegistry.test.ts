@@ -81,7 +81,7 @@ function expectSurfaceError(code: SurfacePortError["code"]) {
 describe("ProjectBinding dependency layer", () => {
   it("keeps the shared binding shape below both surface and invocation owners", () => {
     const registrySource = readFileSync(new URL("./canvasReadSurfaceRegistry.ts", import.meta.url), "utf8");
-    const invocationSource = readFileSync(new URL("./verifiedCapabilityInvocation.ts", import.meta.url), "utf8");
+    const invocationSource = readFileSync(new URL("./verifiedCapabilityInvocationRuntime.ts", import.meta.url), "utf8");
     const wireSource = readFileSync(new URL("../shared/surfacePortBinding.ts", import.meta.url), "utf8");
     const neutralImport = /from\s+["']\.\.\/shared\/projectBinding["']/;
 
@@ -451,6 +451,19 @@ describe("CanvasReadSurfaceRegistry authority lifecycle", () => {
       await registry.readForOpening(owner, { projectId: "project-a", suspension }, async () => ({}));
       live.value = false;
       expect(registry.projectPresence("project-a")).toBe("closed");
+    });
+
+    it("cannot sign a pending read or substitute another read of the same id", async () => {
+      const test = harness();
+      const request = { projectId: "project-a", suspension: suspend(test) };
+      const slow = deferred<object>();
+      const read = test.registry.readForOpening(test.owner, request, () => slow.promise);
+      await expect(test.registry.commitCanvasRead(test.owner, request)).rejects.toEqual(expectSurfaceError("surface_port_stale"));
+      slow.resolve({});
+      await read;
+      await expect(test.registry.readForOpening(test.owner, request, async () => ({}))).rejects.toEqual(expectSurfaceError("surface_port_stale"));
+      await expect(test.registry.commitCanvasRead(test.owner, request)).rejects.toEqual(expectSurfaceError("surface_port_stale"));
+      expect(test.registry.projectPresence("project-a")).toBe("closed");
     });
 
     it("does not let a read that was replaced end the opening that replaced it", async () => {

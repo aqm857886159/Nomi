@@ -3,6 +3,7 @@
 // 规则本体住 `verbDeclaration.ts` 的 `assembleVerbDeclarations`；这里对每条先证明它会红，再证明
 // 真实的 `VERB_DECLARATIONS` 原样通过（合法近邻）。少了后者，一个「什么都判红」的规则也能过 CI。
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { CAPABILITY_CONTRACTS, mcpToolNames } from "./registry";
 import { isPaidBoundaryAlias } from "./paidBoundary";
@@ -39,7 +40,7 @@ describe("动词声明 · 装配期不变量", () => {
       .toThrow(/implies "read"/);
     expect(() => assemble(mutate("read_timeline", (d) => ({ ...d, nextAction: "user_sees_panel" }))))
       .toThrow(/read-only but promises/);
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, operationEffects: { create_canvas_nodes: "read" } } as VerbDeclaration))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, operationEffects: { create_canvas_nodes: "read" } } as VerbDeclaration))))
       .toThrow(/per-operation effects/);
     // 内部 profile 里出现 spend：先绕过契约对账（用一个真的付费契约）也过不了「内部不投 spend」。
     expect(() => assemble([...VERB_DECLARATIONS, {
@@ -58,14 +59,20 @@ describe("动词声明 · 装配期不变量", () => {
     expect(() => assemble(mutate("read_script", (d) => ({ ...d, describe: { ...d.describe, does: `Reads. ${"x".repeat(200)}` } }))))
       .toThrow(/at most 160 characters/);
     // 合法近邻：schema 自己的枚举值可以出现在描述里。
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, describe: { ...d.describe, params: `${d.describe.params} links batches nodes.` } }))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, describe: { ...d.describe, params: "links reference nodes." } }))))
       .not.toThrow();
   });
 
   it("A2 · 参数没有分支的只写 does 就够；有分支的少一槽都抛", () => {
     const onlyDoes = (d: VerbDeclaration): VerbDeclaration => ({ ...d, describe: { does: d.describe.does } });
     expect(() => assemble(mutate("undo", onlyDoes))).not.toThrow();
-    expect(() => assemble(mutate("stage_shot", onlyDoes))).toThrow(/describe\.useWhen empty; its parameters branch/);
+    const branching = (d: VerbDeclaration): VerbDeclaration => ({
+      ...d,
+      schema: z.strictObject({ choice: z.union([z.strictObject({ a: z.string() }), z.strictObject({ b: z.number() })]).describe("Choice") }),
+      examples: [],
+      describe: { does: d.describe.does },
+    });
+    expect(() => assemble(mutate("undo", branching))).toThrow(/describe\.useWhen empty; its parameters branch/);
   });
 
   it("只读的、改完就落能撤又不花钱的工具，后果那句不跟着每个工具说；别的后果照旧跟着自己的工具", () => {
@@ -83,21 +90,21 @@ describe("动词声明 · 装配期不变量", () => {
     expect(() => assemble(mutate("read_script", (d) => ({ ...d, mcpGuidelines: ["先读文稿。"] }))))
       .toThrow(/mcpGuidelines\[0\]/);
     expect(proseWithoutQuotedExamples("Display name, in the user's language (e.g. '林夏' / '天台').")).not.toMatch(/[一-鿿]/);
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, examples: [{ when: "Create one node:", arguments: { links: [{ fromId: "node-a", toId: "node-b", role: "character_ref" }] } }] }))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, examples: [{ when: "Create one node:", arguments: { links: [{ fromId: "node-a", toId: "node-b", role: "character_ref" }] } }] }))))
       .not.toThrow();
   });
 
   it("A4 · 不与付费边界矛盾：手写的后果句抛；后果句只能由 effect × nextAction 派生", () => {
     expect(() => assemble(mutate("generate", (d) => ({ ...d, describe: { ...d.describe, does: "This host cannot preview or start paid generation." } }))))
       .toThrow(/hand-writes a consequence/);
-    expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, describe: { ...d.describe, useWhen: `${d.describe.useWhen} It never generates.` } }))))
+    expect(() => assemble(mutate("link_canvas_nodes", (d) => ({ ...d, describe: { ...d.describe, useWhen: `${d.describe.useWhen} It never generates.` } }))))
       .toThrow(/hand-writes a consequence/);
     const generate = VERB_DECLARATIONS.find((d) => d.name === "generate")!;
     expect(() => verbConsequence({ ...generate, effect: "read" })).toThrow(/inconsistent/);
     const description = renderVerbDescription(generate);
     expect(description).toContain(verbConsequence(generate));
     // 2026-09-22 裁决 A：这次调用**等**用户答完那张卡再返回，结果里写着他做了什么。
-    expect(description).toContain("this call waits for him");
+    expect(description).toContain("this call waits;");
     expect(description).toContain("Say generation started only when the result says so");
     expect(description).not.toMatch(/nothing is generated and nothing is spent until the user approves/);
   });
@@ -117,9 +124,8 @@ describe("动词声明 · 装配期不变量", () => {
     expect(description("delete_from_canvas")).not.toMatch(/undone/i);
     expect(description("write_script")).not.toMatch(/cannot be undone/i);
     // 先不先问是用户的设置，工具说明不替它预告哪一档；此刻是哪一档由系统提示照实说。
-    expect(description("generate")).toContain("If the user's current setting shows him a priced confirmation card first");
+    expect(description("generate")).toContain("If his setting shows a priced card first");
     expect(description("generate")).not.toMatch(/always requires confirmation|auto-approves/i);
-    expect(description("generate")).toContain("confirmation card");
   });
 
   it("profile 差异只能来自声明：缺 profileReason 抛；付费边界一个名字都不进内部面", () => {

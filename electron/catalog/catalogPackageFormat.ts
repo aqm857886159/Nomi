@@ -36,6 +36,35 @@ export type CatalogPackage = {
   vendors: CatalogPackageVendorBundle[];
 };
 
+type CatalogImportConflict = Readonly<{
+  kind: "vendor" | "model" | "mapping";
+  vendorKey: string;
+  modelKey?: string;
+  mappingId?: string;
+}>;
+
+export type CatalogImportResult = Readonly<{
+  imported: { vendors: number; models: number; mappings: number };
+  kept: { vendors: number; models: number; mappings: number };
+  conflicts: CatalogImportConflict[];
+  errors: string[];
+}>;
+
+export const emptyImportResult = (errors: string[]): CatalogImportResult => ({
+  imported: { vendors: 0, models: 0, mappings: 0 },
+  kept: { vendors: 0, models: 0, mappings: 0 },
+  conflicts: [],
+  errors,
+});
+
+const SAFE_PACKAGE_VERSION_RE = /^(?:desktop-local-v\d+(?:\.\d+)*|nomi-catalog-v\d+(?:\.\d+)*|v?\d+(?:\.\d+){0,3}(?:-(?:alpha|beta|rc)(?:\.\d+|\d+)?)?)$/i;
+
+/** Sanitize untrusted package version labels before echoing them in import errors. */
+export function safePackageVersionLabel(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.length <= 48 && SAFE_PACKAGE_VERSION_RE.test(trimmed) ? trimmed : "[unsupported-version]";
+}
+
 // 编译期桥：身份字段的名字与类型直接绑在 catalog 的 TS 类型上。
 // 这不是文档，是断言——重命名或改类型会让下面三行编译不过，schema 与 types.ts 无法悄悄漂移。
 type VendorIdentity = Pick<Vendor, "key" | "name" | "enabled">;
@@ -119,6 +148,7 @@ const vendorBundleSchema = z
 /**
  * 完整包（导出侧写的、也是我们发布出去的那份契约）。
  * 导入侧刻意更宽（见 `catalogPackageImportSchema`）：`version` 缺失也收。
+ * @internal 只给测试用
  */
 export const catalogPackageSchema = z
   .looseObject({
@@ -147,12 +177,24 @@ const importBundleSchema = z
     mappings: z.array(z.looseObject({})).optional(),
   });
 
-export const catalogPackageImportSchema = z
+const catalogPackageImportSchema = z
   .looseObject({
     version: z.literal(CATALOG_PACKAGE_VERSION).optional(),
     exportedAt: z.string().optional(),
     vendors: z.array(importBundleSchema).max(2_000).optional(),
   });
+
+/** 先校验包信封。只交出已解析的供应商包，失败时沿用导入的零计数结果。 */
+export function parseCatalogPackageVendors(payload: unknown) {
+  // 信封先过公开契约（docs/engineering/formats/desktop-local-v1.schema.json 就是它导出来的）。
+  // 骨架不对 = 整包不写、原因照实说，而不是一路 as 下去在某条 upsert 里抛一句看不懂的话。
+  // 条目内部仍交给既有 apply*Upsert 归一（新旧两种 mapping 形状都收），这里不改写任何一格。
+  const envelope = catalogPackageImportSchema.safeParse(payload);
+  if (envelope.success) return envelope.data.vendors ?? [];
+  return emptyImportResult(
+    envelope.error.issues.slice(0, 8).map((issue) => `${issue.path.join(".") || "package"}: ${issue.message}`),
+  );
+}
 
 /**
  * 导出侧的包构造（2026-09-10 从 catalogStore 移来）。

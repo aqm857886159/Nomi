@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { arrangeStoryboardToTimeline, partitionUnitsByTimelinePresence, storyboardCaptionText } from './sendStoryboardToTimeline'
+import { arrangeStoryboardToTimeline } from './sendStoryboardToTimeline'
+import { partitionUnitsByTimelinePresence, storyboardCaptionText } from '../../adoption/adoptStoryboardBatch'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { workbenchStoreLifetime } from '../../workbenchStoreLifetime'
@@ -132,9 +133,9 @@ describe('partitionUnitsByTimelinePresence — append 幂等去重', () => {
 })
 
 describe('storyboardCaptionText — 分镜台词到字幕轨', () => {
-  it('subtitle 优先，dialogue 作为缺省回退', () => {
-    expect(storyboardCaptionText({ meta: { subtitle: '字幕', dialogue: '对白' } })).toBe('字幕')
-    expect(storyboardCaptionText({ meta: { dialogue: '对白' } })).toBe('对白')
-    expect(storyboardCaptionText({ meta: { subtitle: '  ', dialogue: '  ' } })).toBeUndefined()
+  it('只看字幕那一格，空白不算', () => {
+    expect(storyboardCaptionText({ meta: { subtitle: ' 字幕 ' } })).toBe('字幕')
+    expect(storyboardCaptionText({ meta: { subtitle: '  ' } })).toBeUndefined()
+    expect(storyboardCaptionText({})).toBeUndefined()
   })
 })

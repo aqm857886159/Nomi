@@ -4,7 +4,7 @@ import { createSyncInspectScheduler, SYNC_INSPECT_BATCH_SIZE, SYNC_INSPECT_TTL_M
 
 const ready = (): WorkspaceSyncInspection => ({
   status: 'ready', manifestExists: true, backupExists: false, referencedAssetCount: 0, missingAssetCount: 0,
-  observedRevision: 1, lastWriterId: null, contentHash: 'h',
+  observedRevision: 1, contentHash: 'h',
 })
 const projects = (count: number, revision = 1) =>
   Array.from({ length: count }, (_, index) => ({ id: `p${index}`, rootPath: `/lib/p${index}`, revision, savedAt: 100 }))
@@ -119,6 +119,71 @@ describe('项目库卡片同步状态：回库首屏不等状态检查', () => {
       scheduler.request(projects(1))
       await flush()
       await vi.waitFor(() => expect(inspectMany).toHaveBeenCalledTimes(2))
+      expect(scheduler.snapshot()).toEqual({})
+    })
+
+    it('空闲前换版替换待查项，整批在飞时只接纳没换过的目标', async () => {
+      const { scheduler, inspectMany, queued } = harness()
+      const first = projects(4)
+      const current = projects(4, 2)
+      let finish!: (value: Record<string, WorkspaceSyncInspection>) => void
+      inspectMany.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      const seen: Array<Record<string, WorkspaceSyncInspection>> = []
+      scheduler.subscribe(() => seen.push(scheduler.snapshot()))
+      scheduler.request(first)
+      scheduler.request(current)
+      queued.shift()?.()
+      expect(inspectMany).toHaveBeenCalledWith(['p0', 'p1', 'p2', 'p3'])
+      const latest = [
+        { ...current[0]!, rootPath: '/moved' }, { ...current[1]!, revision: 1 }, current[2]!,
+      ]
+      scheduler.request(latest)
+      scheduler.request(latest)
+      expect(inspectMany).toHaveBeenCalledTimes(1)
+      finish({ p0: missingAssets(), p1: missingAssets(), p2: ready(), p3: missingAssets() })
+      await vi.waitFor(() => expect(Object.keys(scheduler.snapshot()).sort()).toEqual(['p0', 'p1', 'p2']))
+      expect(inspectMany.mock.calls.map(([ids]) => ids)).toEqual([['p0', 'p1', 'p2', 'p3'], ['p0', 'p1']])
+      expect(seen[0]).toEqual({ p2: ready() })
+      expect(seen.flatMap(snapshot => Object.values(snapshot)).every(item => item.status === 'ready')).toBe(true)
+    })
+
+    it('旧批晚到不能盖过手动检查，删后同号同版加回仍要重查', async () => {
+      const { scheduler, inspectMany, queued } = harness()
+      const cards = projects(2)
+      let finish!: (value: Record<string, WorkspaceSyncInspection>) => void
+      inspectMany.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      scheduler.request(cards)
+      queued.shift()?.()
+      scheduler.set(cards[0]!, missingAssets())
+      scheduler.request([cards[0]!])
+      scheduler.set(cards[1]!, missingAssets())
+      expect(scheduler.snapshot()).toEqual({ p0: missingAssets() })
+      scheduler.request(cards)
+      const seen: Array<Record<string, WorkspaceSyncInspection>> = []
+      scheduler.subscribe(() => seen.push(scheduler.snapshot()))
+      finish({ p0: ready(), p1: missingAssets() })
+      await vi.waitFor(() => expect(scheduler.snapshot().p1?.status).toBe('ready'))
+      expect(inspectMany).toHaveBeenLastCalledWith(['p1'])
+      expect(seen).toEqual([{ p0: missingAssets(), p1: ready() }])
+    })
+
+    it('同版换实例、换名、事实待核均撤旧值，掉根后手动旧答复无效', async () => {
+      const { scheduler, inspectMany, flush } = harness()
+      const card = { ...projects(1)[0]!, nativeDirectoryInstance: 'one', name: 'A' }
+      const other = { ...card, nativeDirectoryInstance: 'two' }
+      const renamed = { ...other, name: 'B' }
+      for (const item of [card, other, renamed]) {
+        scheduler.request([item])
+        expect(scheduler.snapshot()).toEqual({})
+        await flush()
+        expect(scheduler.snapshot()).toEqual({ p0: ready() })
+      }
+      scheduler.invalidate(renamed)
+      expect(scheduler.snapshot()).toEqual({})
+      await flush()
+      expect(inspectMany).toHaveBeenCalledTimes(4)
+      scheduler.request([{ id: card.id }])
+      scheduler.set(renamed, missingAssets())
       expect(scheduler.snapshot()).toEqual({})
     })
 

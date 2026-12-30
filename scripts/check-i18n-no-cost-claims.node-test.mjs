@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHARGE_RISK_DISCLOSURE_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
+import { CHARGE_RISK_DISCLOSURE_EXACT, LOCAL_ONLY_NO_COST_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
 
 const dict = (zh, en = {}) => ({ 'zh-CN': zh, en })
 
@@ -56,8 +56,8 @@ test('retrieval and offline transcription use action facts without a money claim
 })
 
 test('结果不明的「可能扣费」只放行登记键的精确原句：改字、换键都红', () => {
-  const chargeRiskExact = { 'card.reason': { 'zh-CN': '上一次没等到结果，可能已经扣费', en: 'Sending it again may charge you again.' } }
-  const exact = scanDictionaries(dict({ card: { reason: '上一次没等到结果，可能已经扣费' } }, { card: { reason: 'Sending it again may charge you again.' } }), { notMoney: {}, chargeRiskExact })
+  const chargeRiskExact = { 'card.reason': { 'zh-CN': '上一次没等到结果，可能扣费', en: 'Sending it again may charge you again.' } }
+  const exact = scanDictionaries(dict({ card: { reason: '上一次没等到结果，可能扣费' } }, { card: { reason: 'Sending it again may charge you again.' } }), { notMoney: {}, chargeRiskExact })
   assert.deepEqual(exact.hits, [])
   const changed = scanDictionaries(dict({ card: { reason: '上一次没等到结果，不会扣费' } }, { card: { reason: 'Sending it again will charge you again.' } }), { notMoney: {}, chargeRiskExact })
   assert.deepEqual(changed.hits.map((h) => `${h.locale}:${h.key}`), ['zh-CN:card.reason', 'en:card.reason'])
@@ -73,6 +73,15 @@ test('试跑停止那句：登记的整句绿；「可能」换成「会」、�
   assert.deepEqual(scan(zh, en), [])
   assert.deepEqual(scan(zh.replace('可能', '会'), en.replace('may still', 'will')), ['zh-CN', 'en'])
   assert.deepEqual(scan(zh, en, 'testFailed'), ['zh-CN', 'en'])
+})
+
+test('只在本机做的事可以说「不花钱」：只放行登记键的精确原句，改字、换键都红', () => {
+  const { 'zh-CN': zh, en } = LOCAL_ONLY_NO_COST_EXACT['firstFilm.screen.noAccount']
+  const scan = (zhValue, enValue, leaf = 'noAccount') => scanDictionaries(dict(
+    { firstFilm: { screen: { [leaf]: zhValue } } }, { firstFilm: { screen: { [leaf]: enValue } } })).hits.map((h) => h.locale)
+  assert.deepEqual(scan(zh, en), [])
+  assert.deepEqual(scan('不用注册，不花钱，生成也免费。', en), ['zh-CN'])
+  assert.deepEqual(scan(zh, en, 'lead'), ['zh-CN'])
 })
 
 test('upstream error wording may be explicitly exempted with a reasoned key', () => {
@@ -169,13 +178,13 @@ test('T-5 Onboarding 拍板公开价与充值步骤：只认登记键的精确�
   assert.equal(scanDictionaries(dict({ other: known.apimartConnect }, { other: knownEn.apimartConnect })).hits.length, 2)
 })
 
-test('任务中心结算回执积分与已退回词条：只放行登记键的精确原句，改写或换键必红', () => {
-  const rowZh = { settledCredits: '{{amount}} 积分', settledRefunded: '0 积分 · 已退回' }
-  const rowEn = { settledCredits: '{{amount}} credits', settledRefunded: '0 credits · refunded' }
+test('任务中心仅结算回执可显示积分：只放行登记键的精确原句，改写或换键必红', () => {
+  const rowZh = { settledCredits: '{{amount}} 积分' }
+  const rowEn = { settledCredits: '{{amount}} credits' }
   const footerZh = { todaySpent: '今天 {{amount}} 积分' }
   const footerEn = { todaySpent: 'Today {{amount}} credits' }
   assert.equal(scanDictionaries(dict({ taskCenter: { row: rowZh, footer: footerZh } }, { taskCenter: { row: rowEn, footer: footerEn } })).hits.length, 0)
-  assert.equal(scanDictionaries(dict({ taskCenter: { row: { ...rowZh, settledRefunded: '免费未扣费' } } }, { taskCenter: { row: rowEn } })).hits.length, 1)
+  assert.equal(scanDictionaries(dict({ taskCenter: { row: { ...rowZh, settledRefunded: '0 积分 · 已退回' } } }, { taskCenter: { row: rowEn } })).hits.length, 1)
   assert.equal(scanDictionaries(dict({ taskCenter: { footer: { todaySpent: '今天免费 0 积分' } } }, { taskCenter: { footer: footerEn } })).hits.length, 1)
-  assert.equal(scanDictionaries(dict({ other: { ...rowZh, ...footerZh } }, { other: { ...rowEn, ...footerEn } })).hits.length, 6)
+  assert.equal(scanDictionaries(dict({ other: { ...rowZh, ...footerZh } }, { other: { ...rowEn, ...footerEn } })).hits.length, 4)
 })

@@ -7,18 +7,23 @@ import { desktopT } from '../desktopStrings.js';
 import { logWarn } from '../logging/logger.js';
 import { redactKernel } from '../shared/redaction/redactKernel.js';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
+import type { LaneStopOutcome } from '../shared/agentLane/laneContracts.js';
 import type { LaneRunningToolSnapshot, LaneSnapshot } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
-import { recordSupersededReadEdits } from './laneContextBudget.mjs';
+import { dropOldestPictures } from './laneContextBudget.mjs';
 import { takeLaneToolFailure, takePendingToolFailure, type checkedExecutableTools } from './laneTools.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 
-export interface LaneOrderObservation {
-  reported: number;
-  partType: string;
+const NATIVE_TOOL_ERROR_FALLBACK = new Set(['read', 'edit', 'write', 'bash', 'ls', 'grep', 'find']);
+
+export function fallbackToolFailure(toolName: string, abortRequested?: boolean) {
+  if (toolName === 'generate' && abortRequested) return { code: 'generation_cancelled' };
+  return NATIVE_TOOL_ERROR_FALLBACK.has(toolName)
+    ? { code: 'tool_execution_failed', recoveryAction: 'feedback' as const }
+    : undefined;
 }
 
 export interface QueuedMessageRecord {
@@ -48,6 +53,8 @@ export interface LiveLaneOperation {
   /** 这一次整理没做成的真原因（pi 只会说「取消了」）。 */
   tidyError?: unknown;
   abortRequested: boolean;
+  /** Only opened by Stop. An approval cancellation bypasses tool_result but still reaches message_end. */
+  creatorStops?: Map<string, LaneStopOutcome>;
   nextRequestIsRetry: boolean;
   noAnswerResends: number;
   lastAssistant?: AssistantMessage;
@@ -172,6 +179,7 @@ export function settleLaneToolResult(input: {
   options: Pick<OpenLaneOptions, 'toolLifecycle'>;
   gate: ReturnType<typeof createLaneApprovalGate> | undefined;
   directlyApplied: Set<string>;
+  onInterrupted?: (unresolved: boolean) => void;
   toolInput: Pick<ReturnType<typeof createLaneToolInputBoundary>, 'settle'>;
 }) {
   const { toolCall, args, result, isError, options, gate, directlyApplied, toolInput } = input;
@@ -184,6 +192,10 @@ export function settleLaneToolResult(input: {
   const appliedDirectly = directlyApplied.delete(toolCall.id);
   const text = result.content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
   const recorded = isError ? takePendingToolFailure(toolCall.id) : undefined;
+  // pi erases the thrown abort. Never overwrite a real descriptor failure that won the race.
+  if (isError && (!recorded || recorded.code === 'capability_cancelled' || recorded.code === 'capability_receipt_unresolved')) {
+    input.onInterrupted?.(recorded?.code === 'capability_receipt_unresolved');
+  }
   // Native pi tools can throw before a Nomi descriptor has created a failure receipt.
   const decision = isError ? recorded ?? laneFailureOfThrown(toolCall.name, undefined) : undefined;
   const failure = decision && laneToolPublicFailure(decision);
@@ -298,7 +310,7 @@ export async function replayInterruptedToolCalls(input: {
         timestamp: Date.now(),
       };
       const id = await session.appendMessage(toolResultMsg);
-      await recordSupersededReadEdits(session, [], id);
+      await dropOldestPictures(session);
       const persisted = session.getEntry(id);
       if (persisted) history.append(persisted);
     }

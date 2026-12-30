@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ExportJobSnapshot } from '../../../electron/export/exportJobManager'
-import { buildExportJobTaskRows } from './exportJobTaskCenter'
+import { buildExportJobTaskRows, withPreviewExport } from './exportJobTaskCenter'
+import i18n from '../../i18n'
 
 function snapshot(overrides: Partial<ExportJobSnapshot> = {}): ExportJobSnapshot {
   return {
@@ -46,6 +47,20 @@ const labels = {
 } as const
 
 describe('ExportJob TaskCenter projection', () => {
+  it('joins by the exact job, keeps unrelated jobs and drops cancel on settlement', () => {
+    const run = { projectId: 'project-a', signal: new AbortController().signal, jobId: 'job-a' }
+    const preview = { status: 'converting' as const, progress: 0.12, run }
+    const rows = buildExportJobTaskRows([snapshot({ id: 'other' }), snapshot()], labels)
+    const joined = withPreviewExport(rows, run.projectId, preview, i18n.t)
+    expect(joined).toHaveLength(2)
+    expect(joined[0]).toMatchObject({ id: 'export-job:job-a', phaseText: labels.statuses.encoding, percent: 37.5, action: { kind: 'cancel_preview_export', signal: run.signal } })
+    expect(joined[1]).toBe(rows[0])
+    expect(withPreviewExport(rows, 'another', preview, i18n.t)).toBe(rows)
+    expect(withPreviewExport(rows, run.projectId, { ...preview, cancelling: true }, i18n.t)[0].action).toBeNull()
+    const done = buildExportJobTaskRows([snapshot({ status: 'cancelled' })], labels)
+    expect(withPreviewExport(done, run.projectId, preview, i18n.t)).toBe(done)
+  })
+
   it('projects the real ratio and existing exact cancel action without copied paths or ETA', () => {
     const [row] = buildExportJobTaskRows([snapshot()], labels)
 

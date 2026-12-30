@@ -33,16 +33,18 @@ export type ModelParameterControl = {
   }[];
   /** A numeric selection and the number of inputs in this slot must fit in one provider budget. */
   sharedSlotBudget?: { slot: ArchetypeReferenceSlotKind; max: number };
+  /** Keep the saved selection visible for the user to resolve. Send-time validation still applies. */
+  retainUnavailableValue?: true;
   defaultValue?: string | number | boolean;
   min?: number;
   max?: number;
   step?: number;
   placeholder?: string;
   /**
-   * 数字参数的常用档（面板里摊成一排可点项，末尾一格「自定义」打开数字框，范围仍是 min–max）。只给 number 用；
-   * 没有 = 照旧按区间画滑杆 / 数字框。
+   * 常用值，只给值域开放的 number / text 用：面板里摊开成可点项，末尾一格打开数字框 / 输入框自己填（数字范围仍是 min–max）。
+   * 和 `options` 的差别：不在这里的值照样合法。没有 = 照旧按区间画滑杆 / 数字框 / 输入框。
    */
-  presets?: number[];
+  presets?: ModelParameterControlOption[];
   /**
    * 数字控件的「自动」档：文档里「交给模型自选」的报文值（Seedance 2.5 / 2.6、Wan 3.0 时长的 `-1`）。有它，面板在同一个
    * 控件里多一档「自动」，选中就发这个值；它在 min–max 之外也是合法值。估价按 max 当上限（「≤」）。只给 number 用，
@@ -74,9 +76,13 @@ export type ArchetypeReferenceSlot = {
   max?: number;
   /** A provider may accept fewer inputs than the model itself. */
   vendorMax?: Readonly<Record<string, number>>;
+  /** Playback seconds of the actual media, independent of requested output length. */
+  durationLimits?: { minSeconds?: number; maxSeconds?: number; maxTotalSeconds?: number };
   inputKey?: string;
   asArray?: boolean;
   characterIndexed?: boolean;
+  /** A visible task-ID control can supply this slot instead of the media itself. */
+  sourceTaskIdParam?: string;
   requiresAnyOf?: ArchetypeReferenceSlotKind[];
   /** Filled together with any of these slots, the request is refused before it is sent. */
   excludes?: ArchetypeReferenceSlotKind[];
@@ -114,9 +120,20 @@ export type ArchetypeMode = {
   intent: ArchetypeIntent;
   vendorTerm: string;
   hint: string;
+  /** Vendor-specialized hint copy when a provider's slot ceiling or mode behavior differs from the base archetype. */
+  vendorHints?: Record<string, string>;
   slots: ArchetypeReferenceSlot[];
   /** Combined file count across this mode's reference slots. */
   maxTotalReferences?: number;
+  /** Limits shared by the planner and the request builder. A task can supply a source instead of an uploaded clip. */
+  attachmentLimits?: {
+    maxBytes: number;
+    minCount?: number;
+    maxImages?: number;
+    files: readonly { slot: ArchetypeReferenceSlotKind; key: string; maxBytes: number }[];
+    documents?: { key: string; max: number; maxBytes: number };
+    sourceTask?: { key: string; alias: string; prefix: string; slot: ArchetypeReferenceSlotKind; enabled: boolean };
+  };
   expressionChannels?: ArchetypeExpressionChannel[];
   params: ModelParameterControl[];
   vendorParams?: Record<string, ModelParameterControl[]>;
@@ -147,6 +164,11 @@ export type ArchetypeMode = {
    * （modeForInputs）。名字与判据也在 modelArchetypes/modeForInputs.ts 的图层分离段。
    */
   layerSplit?: { maxLayers: number };
+  /**
+   * Yields automatic mode selection when another non-fallback mode accepts just as many inputs;
+   * still selected automatically when inputs exceed other modes or when explicitly chosen.
+   */
+  fallbackAutoSelect?: boolean;
 };
 
 export interface ModelArchetypeVariant {
@@ -171,6 +193,12 @@ export type FixedVideoOutput = { durationSeconds?: number; audioTrack?: true };
 
 export type ModelArchetype = {
   fixedOutputByVendor?: Readonly<Record<string, FixedVideoOutput>>;
+  /** Extra option constraints on exact connection names sharing a vendor profile. */
+  connectionOptionConstraints?: readonly {
+    vendorKey: string;
+    modelKeys: readonly string[];
+    byKey: Readonly<Record<string, NonNullable<ModelParameterControl["optionConstraints"]>>>;
+  }[];
   /** Older shared profile IDs accepted only when model identity matches this profile. */
   legacyIds?: string[];
   id: string;
@@ -190,10 +218,27 @@ export type ModelArchetype = {
   familyIdentifierPatterns?: readonly string[];
   /** Provider request-body reference inputs with no composer control (headless callers only); see modelArchetypes/referenceKeys. */
   headlessReferenceKeys?: string[];
+  /** The edit request can carry one picture that says which part of the first image to change (see ArchetypeRegionEdit). */
+  regionEdit?: ArchetypeRegionEdit;
   /** This model offers the draft → final two-step flow (see ArchetypeSampleSpec). Only on the parent profile. */
   sampleMode?: ArchetypeSampleSpec;
   /** Set only on a sample profile derived from its parent by `deriveSampleArchetype` (./sampleMode). */
   sampleOf?: ArchetypeSampleOf;
+};
+
+/**
+ * 「改一块」：改图请求里有一个键收「要改哪里」的那张图，和第一张输入图同尺寸。只声明这个模型收哪个键、那张图怎么画；
+ * 这家渠道的请求体到底读不读这个键，由调用方现查线缆（不在这里按供应商写名单）。
+ * `outline` = 透明底、红框圈住（标注叠加层）；`erase` = 不透明底、要改处全透明；`white` = 要改处白、其余黑。
+ */
+export type ArchetypeRegionEdit = {
+  key: "markup_url" | "mask_url";
+  paint: "outline" | "erase" | "white";
+  /** 官方写明的第一张图像素上下限；出界的图这一家改不了一块。 */
+  minSourcePixels?: number;
+  maxSourcePixels?: number;
+  /** 成图固定和第一张同尺寸，请求里不收比例和清晰度（那两个控件不给，价按原图的大小算）。 */
+  keepsSourceSize?: true;
 };
 
 /**

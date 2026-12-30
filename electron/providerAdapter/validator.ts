@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { followUpUploadsFiles } from "../catalog/referenceStage";
 import { modeDeliveryDefect } from "../catalog/transportDelivery";
 import { z } from "zod";
 import { BILLING_MODEL_KINDS, PROFILE_KINDS, billingKindForTaskKind, type BillingModelKind, type HttpOperation, type ProfileKind } from "../catalog/types";
@@ -359,6 +360,10 @@ export function adapterModeDefect(
   }
   if (mode.result && !mode.query) {
     return { code: "async_without_query", message: `Mode ${label} declares result without query` };
+  }
+  // 查任务 / 取结果只认任务号：参考只在提交那一步交（catalog/referenceStage）。接入时就说，别等他生成时才被拒。
+  if (followUpUploadsFiles(mode)) {
+    return { code: "invalid_mode", message: `Mode ${label} uploads files in its query or result step; only create may upload references. Address the task by its ID` };
   }
   if (mode.create.mediaResponse || mode.query?.mediaResponse) return { code: "invalid_mode", message: "mediaResponse is only supported on GET result operations" };
   if (mode.result?.mediaResponse && (model.kind !== "video" || mode.result.method.toUpperCase() !== "GET" || mode.result.multipart || mode.result.audioResponse)) {

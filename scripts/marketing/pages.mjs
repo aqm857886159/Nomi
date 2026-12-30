@@ -8,6 +8,7 @@ import { changelogPages } from './changelog-page.mjs'
 import { docsPages } from './docs-site.mjs'
 import { faqPages } from './faq-page.mjs'
 import { featurePages } from './features.mjs'
+import { metaContent, titleOf } from './html-scan.mjs'
 import { modelPages } from './library/models-pages.mjs'
 import { promptPages } from './library/prompts-pages.mjs'
 import { skillPages } from './library/skills-pages.mjs'
@@ -24,7 +25,7 @@ import { renderHomepage, renderQuickstart } from './template.mjs'
  * `output` 已经是相对仓库根的落盘路径（如 `marketing/models/kling-3-0.html`）——
  * 干净地址（sitemap、hreflang、内链用的那种）从这个路径机械推出（routes.mjs），不需要另外声明一遍。
  */
-export function sitePages(siteData) {
+export function sitePages(siteData, { rootDir } = {}) {
   return [
     { render: renderHomepage, output: { 'zh-CN': 'marketing/index.html', en: 'marketing/en/index.html' } },
     { render: renderQuickstart, output: { 'zh-CN': 'marketing/quickstart.html', en: 'marketing/en/quickstart.html' } },
@@ -39,7 +40,7 @@ export function sitePages(siteData) {
     ...promptPages(siteData),
     ...skillPages(siteData),
     // 教程站（Astro Starlight）：内容由 build-marketing-docs.mjs 落盘，这里只把它们并进清单（见 docs-site.mjs）。
-    ...docsPages(),
+    ...docsPages(rootDir),
   ].map((page) => {
     const { ja } = localizedRoutes(routeFromOutputPath(page.output['zh-CN']))
     if (!ja || page.prebuilt) return page
@@ -47,13 +48,9 @@ export function sitePages(siteData) {
   })
 }
 
-/**
- * 每个 {page, locale} 渲染一次：写 HTML 文件、算 sitemap 哈希，两边都从这一份结果出。
- * `alternates` 是这一页各语言版本的地址（`{ 'zh-CN': '/models', en: '/en/models' }`），从各语言的落盘路径推出。
- */
-export function renderSiteOutputs(siteData, runtimeFacts, localeList) {
+// 地址、对译和文件名只展开一次。写页面时才渲染；算 sitemap 时读刚生成的文件，避免重复渲染整站。
+export function siteOutputPlan(siteData, localeList) {
   const pages = sitePages(siteData)
-  // 路由表：全部页面的干净地址。依赖「某页是否存在」的内容（比如对比页的「在线试玩」只在 /try 上线后才出现）读它，不手写开关。
   const routes = new Set(pages.flatMap(({ output }) => Object.values(output).map(routeFromOutputPath)))
   return pages.flatMap(({ render, output, prebuilt = false }) => {
     const languages = localeList ?? Object.keys(output)
@@ -61,8 +58,15 @@ export function renderSiteOutputs(siteData, runtimeFacts, localeList) {
       if (!output[locale]) throw new Error(`No output path for locale: ${locale}`)
       return [locale, routeFromOutputPath(output[locale])]
     }))
-    return languages.map((locale) => ({ relativePath: output[locale], route: alternates[locale], locale, alternates, prebuilt, contents: render(locale, runtimeFacts, { routes }) }))
+    return languages.map((locale) => ({
+      relativePath: output[locale], route: alternates[locale], locale, alternates, prebuilt,
+      render: (runtimeFacts) => render(locale, runtimeFacts, { routes }),
+    }))
   })
+}
+
+export function renderSiteOutputs(siteData, runtimeFacts, localeList) {
+  return siteOutputPlan(siteData, localeList).map(({ render, ...item }) => ({ ...item, contents: render(runtimeFacts) }))
 }
 
 const SECOND_TIER_ROUTES = new Set(['/quickstart', '/pricing', '/tools/ai-video-cost-calculator', '/changelog', '/faq'])
@@ -77,30 +81,41 @@ export function classifyRoute(path) {
   return { changefreq: 'monthly', priority: '0.6' }
 }
 
-/**
- * 算内容哈希前先抹掉每页 JSON-LD 里的 softwareVersion：它随每次发版变，不是页面内容的变化——
- * 不抹的话每发一次版，全站 lastmod 都刷成当天，这个信号对搜索引擎就没意义了。
- * 快速上手页上读者看得见的「最新版本」文字不抹：那是真实的内容变化。
- */
-export const stripVolatileMetadata = (html) => html.replace(/"softwareVersion":"[^"]*"/g, '"softwareVersion":"-"')
+const PAGINATION_LINKS_RE = /<div\b[^>]*\bclass="[^"]*\bpagination-links\b[^"]*"[^>]*>[\s\S]*?<\/div>/gi
+const RELATED_SECTION_RE = /<section\b[^>]*\baria-labelledby="related-title"[^>]*>[\s\S]*?<\/section>/gi
+const BUNDLER_HASH_RE = /\b(?:data-)?astro-[a-z0-9]{8}\b/gi
 
 /**
- * sitemap（与 SEO 巡检）要用的每页信息：全部真实路由 + 哈希驱动的 lastmod + changefreq/priority。
- * 纯函数（除了 render 本身）：同样的 siteData/runtimeFacts/previousDates/today 永远算出同样的结果，
- * 所以 build-marketing-sitemap.mjs 的 --check 能直接拿它跟磁盘上的文件比对，不用另外维护一套核对逻辑。
+ * 一页自己的内容：标题、描述、正文（<main>，去掉脚本、样式、上下页翻页条、相关推荐区，并归一化打包哈希）。
+ * lastmod 只看这一页自己写的话：隔壁加页改了翻页条、重新打包换了 astro 哈希、同组增删改了相关推荐，
+ * 这页自己的字一个没动，日期不该跟着刷成当天。
  */
-export function computeSitemapEntries({ siteData, runtimeFacts, previousDates, today }) {
-  const outputs = renderSiteOutputs(siteData, runtimeFacts)
+export function ownContentOf(html) {
+  const main = html.match(/<main\b[^>]*>([\s\S]*)<\/main>/)?.[1]
+  if (main === undefined) throw new Error(`页面没有 <main>，算不出它自己的内容：${titleOf(html)}`)
+  const cleanedMain = main
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '')
+    .replace(PAGINATION_LINKS_RE, '')
+    .replace(RELATED_SECTION_RE, '')
+    .replace(BUNDLER_HASH_RE, 'astro-hash')
+  return JSON.stringify([titleOf(html), metaContent(html, 'name', 'description'), cleanedMain])
+}
+
+// 每个路由都要有自己的日期。先读入内容的调用方决定读真产物还是用内存中的渲染结果。
+export function computeSitemapEntries({ outputs, previousDates = {}, today, dateByRoute = null }) {
   const hashByRoute = {}
-  for (const item of outputs) hashByRoute[item.route] = contentHash(stripVolatileMetadata(item.contents))
-  const dates = nextPageDates(previousDates, hashByRoute, today)
+  for (const item of outputs) hashByRoute[item.route] = contentHash(ownContentOf(item.contents))
+  const resolver = dateByRoute ? (route) => dateByRoute[route] ?? today : today
+  const dates = nextPageDates(previousDates, hashByRoute, resolver)
+  return { dates, entries: sitemapEntriesFor(outputs, (route) => dates[route].date) }
+}
+
+export function sitemapEntriesFor(outputs, dateOf) {
   const alternatesByRoute = new Map(outputs.map((item) => [item.route, item.alternates]))
-  const routes = [...alternatesByRoute.keys()].sort()
-  const entries = routes.map((routePath) => ({
-    path: routePath,
-    updatedAt: dates[routePath].date,
-    ...classifyRoute(routePath),
-    alternates: alternateLinks(alternatesByRoute.get(routePath)),
+  return [...alternatesByRoute.keys()].sort().map((route) => ({
+    path: route,
+    updatedAt: dateOf(route),
+    ...classifyRoute(route),
+    alternates: alternateLinks(alternatesByRoute.get(route)),
   }))
-  return { dates, entries }
 }

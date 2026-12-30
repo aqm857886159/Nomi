@@ -21,6 +21,7 @@ import {
 } from "./generation";
 import { MODEL_ONBOARDING_REMOVE_CAPABILITY, MODEL_ONBOARDING_SETUP_CAPABILITY, MODEL_ONBOARDING_TRY_CAPABILITY } from "./modelOnboarding";
 import { MODEL_SETUP_OPEN_CAPABILITY } from "./modelSetup";
+import { TAKE_APART_VIDEO_CAPABILITY } from "./takeApartVideo";
 import {
   PRODUCTION_ARTIFACT_WRITE_CAPABILITY,
   PRODUCTION_RUN_READ_CAPABILITY,
@@ -35,6 +36,7 @@ import type { CapabilityContract, CapabilityEffectClass, CapabilityProjectionSur
 type AnyCapabilityContract = CapabilityContract<unknown, unknown>;
 type ContractOnly<Contract extends AnyCapabilityContract> =
   Exclude<keyof Contract, keyof AnyCapabilityContract> extends never ? Contract : never;
+/** @internal 只给测试用 */
 export type ContractOnlyRegistry<Contracts extends readonly AnyCapabilityContract[]> = {
   readonly [Index in keyof Contracts]: Contracts[Index] extends AnyCapabilityContract
     ? ContractOnly<Contracts[Index]>
@@ -68,6 +70,7 @@ const REGISTERED_CONTRACTS = [
   GENERATION_RUN_READ_CAPABILITY,
   GENERATION_CONTROL_CAPABILITY,
   MODEL_SETUP_OPEN_CAPABILITY,
+  TAKE_APART_VIDEO_CAPABILITY,
   MODEL_ONBOARDING_SETUP_CAPABILITY,
   MODEL_ONBOARDING_TRY_CAPABILITY,
   MODEL_ONBOARDING_REMOVE_CAPABILITY,
@@ -75,7 +78,7 @@ const REGISTERED_CONTRACTS = [
   RUN_CANCEL_CAPABILITY,
 ] as const satisfies readonly CapabilityContract<unknown, unknown>[];
 
-/** 全部契约。`director.write`（3D-BOX `stage_shot` 的仅内部契约）2026-10-16 起常驻（开关随切换删除）。 */
+/** 全部契约。`director.write`（3D-BOX `stage_scene` / `stage_cast` / `stage_camera` 的仅内部契约）常驻。 */
 export const CAPABILITY_CONTRACTS = [...REGISTERED_CONTRACTS, DIRECTOR_WRITE_CAPABILITY] as const satisfies readonly CapabilityContract<unknown, unknown>[];
 
 /**

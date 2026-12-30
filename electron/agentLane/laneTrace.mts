@@ -1,11 +1,8 @@
 // Rebuildable views of pi entries. No second session writer or raw JSONL parser.
 import { applyTraceRedactions } from './laneTraceRedaction.mjs';
-import { mkdir, writeFile, lstat, chmod, rm, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { LaneSession, LaneSessionMetadata } from './laneSession.mjs';
-import { renameWithRetry } from '../jsonFile.js';
 import { redactDeep } from '../shared/redaction/redactKernel.js';
 import { draftInputFromMessage, isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { isLaneApprovalNote, LANE_APPROVAL_NOTE_TYPE, type LaneApprovalDecision } from '../shared/agentLane/laneContracts.js';
@@ -13,7 +10,7 @@ import { isClosedTrajectoryToolFailureCode, laneToolFailureOf } from '../shared/
 import { laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault.js';
 import { parseVendorErrorFromMessage } from '../shared/generationFailureWire.js';
 import type { NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
-import { LANE_DIR_MODE, LANE_FILE_MODE } from './laneFileSystem.mjs';
+import { ensureLaneSessionsRoot, readPrivateLaneFile, replacePrivateLaneFile } from './laneFileSystem.mjs';
 
 import type { LaneRunTiming, LaneTurnTiming } from './lanePhaseTiming.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
@@ -184,7 +181,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
         }
       }
     }
-    if ((entry.type === 'compaction' || entry.type === 'branch_summary') && entry.usage) {
+    if ((entry.type === 'compaction' || entry.type === 'branch_summary' || entry.type === 'usage') && entry.usage) {
       for (const key of Object.keys(turn.tokens) as (keyof LaneTraceTurn['tokens'])[]) turn.tokens[key] += entry.usage[key];
       turn.requestInputs.push(entry.usage.input + entry.usage.cacheRead + entry.usage.cacheWrite);
       rawCosts.set(turn.turnId, (rawCosts.get(turn.turnId) ?? 0) + entry.usage.cost.total);
@@ -286,26 +283,30 @@ export function laneTraceDirectory(metadata: Pick<LaneSessionMetadata, 'id' | 'p
   return join(dirname(metadata.path), `${encodeURIComponent(metadata.id)}.trace`);
 }
 
-export async function writeTraceFile(directory: string, name: string, content: string): Promise<void> {
-  await mkdir(directory, { recursive: true, mode: LANE_DIR_MODE });
-  if ((await lstat(directory)).isSymbolicLink()) throw new Error('Refusing a symbolic trace directory');
-  await chmod(directory, LANE_DIR_MODE);
-  const destination = join(directory, name);
-  if (await readFile(destination, 'utf8').then((existing) => existing === content, () => false)) return;
-  const temporary = `${destination}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, content, { mode: LANE_FILE_MODE, flag: 'wx' });
-    await renameWithRetry(temporary, destination);
-  } finally {
-    await rm(temporary, { force: true });
+async function writeTraceFiles(directory: string, files: Array<[string, string]>): Promise<void> {
+  await ensureLaneSessionsRoot(directory);
+  // Read both views first. Leave byte-identical traces untouched.
+  const plans = await Promise.all(files.map(async ([name, content]) => {
+    const path = join(directory, name);
+    const prior = await readPrivateLaneFile(path);
+    return { path, prior, content };
+  }));
+  for (const { path, prior, content } of plans) {
+    if (content !== prior) await replacePrivateLaneFile(path, content);
   }
+}
+
+export async function writeTraceFile(directory: string, name: string, content: string): Promise<void> {
+  await writeTraceFiles(directory, [[name, content]]);
 }
 
 export async function writeLaneTrace(session: LaneSession, secrets: readonly string[] = [], settled?: SettledRun): Promise<string> {
   const entries = session.entries();
   const turns = traceSafeValue(deriveLaneTrace(applyTraceRedactions(entries), session.metadata.id, settled), secrets) as LaneTraceTurn[];
   const directory = laneTraceDirectory(session.metadata);
-  await writeTraceFile(directory, 'trace.jsonl', turns.map((turn) => JSON.stringify(turn)).join('\n') + (turns.length ? '\n' : ''));
-  await writeTraceFile(directory, 'trace.md', laneTraceMarkdown(turns, session.metadata.id));
+  await writeTraceFiles(directory, [
+    ['trace.jsonl', turns.map((turn) => JSON.stringify(turn)).join('\n') + (turns.length ? '\n' : '')],
+    ['trace.md', laneTraceMarkdown(turns, session.metadata.id)],
+  ]);
   return directory;
 }

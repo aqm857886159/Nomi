@@ -60,19 +60,24 @@ test('P5 ① · sizes of all three shot writing tools on the lane', () => {
 
 test('P5 author fields stay with the correct action and each object is closed', () => {
   const tools = createLaneTools(createExtendedLaneTools(port([])));
-  const expected = {
+  const arrayExpected = {
     add_shots: ['shots', 'prompt', 'firstFramePrompt', 'anchorIds', 'sceneId'],
-    add_anchors: ['anchors', 'kind', 'title', 'prompt', 'carrier', 'staticFeatures', 'variants'],
-    update_shots: ['items', 'shotId', 'reset', 'card', 'firstFrameModel', 'durationSec'],
+    add_anchors: ['anchors', 'kind', 'title', 'prompt', 'references'],
+    update_shots: ['items', 'shotId', 'reset', 'firstFrameModel', 'durationSec'],
   } as const;
   for (const name of SHOT_WRITES) {
-    const spec = tools.find(item => item.name === name)!.parameters as { properties: Record<string, { items: { properties: object; additionalProperties: boolean } }>; additionalProperties: boolean };
-    const [key, ...fields] = expected[name];
-    const item = spec.properties[key]!.items;
+    const spec = tools.find(item => item.name === name)!.parameters as { properties: Record<string, { items?: { properties: object; additionalProperties: boolean } }>; additionalProperties: boolean };
     assert.equal(spec.additionalProperties, false);
+    if (name === 'arrange_shots') {
+      for (const field of ['remove', 'move', 'duplicate', 'title']) assert.ok(field in spec.properties, name + '/' + field);
+      for (const field of ['storyboard', 'keyframe', 'parameters', 'taskKind', 'card', 'carrier', 'scope']) assert.equal(field in spec.properties, false, field);
+      continue;
+    }
+    const [key, ...fields] = arrayExpected[name];
+    const item = spec.properties[key]!.items!;
     assert.equal(item.additionalProperties, false);
     for (const field of fields) assert.ok(field in item.properties, name + '/' + field);
-    for (const field of ['storyboard', 'keyframe', 'parameters', 'taskKind']) assert.equal(field in item.properties, false, field);
+    for (const field of ['storyboard', 'keyframe', 'parameters', 'taskKind', 'card', 'carrier', 'scope']) assert.equal(field in item.properties, false, field);
   }
 });
 

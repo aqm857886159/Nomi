@@ -1,185 +1,156 @@
 import { z } from 'zod'
 import { EDITING_TIMELINE_HEIGHT } from '../../../electron/shared/agentCapabilities/layout'
 import { ASSISTANT_WIDTH_MIN, ASSISTANT_WIDTH_MAX, normalizeAssistantWidth } from '../assistantWidthBounds'
-export type EditingPanelPreset = 'default' | 'focus' | 'result' | 'portrait' | 'custom'
 
-export type EditingPanelVisibility = {
-  source: boolean
-  inspector: boolean
-  assistant: boolean
-}
-
+// 剪辑页怎么摆：上面一排「片库 · 片子 · 右边那张卡」，下面时间轴铺满，四块卡之间隔一条缝。
+// 右边那张卡只有一张：选中一镜是它的属性，什么都没选是和 Nomi 的对话。
+//  · 它开没开、多宽跟这台机器走（agentFormStore），不进项目；
+//  · 出属性还是出对话只看选中了什么，不另存；
+//  · 这一刻谁让谁只在这个文件里算。
+/** 随项目落盘的那一份：只有创作者在剪辑页里亲手定的。 */
 export type EditingPanelLayout = {
   sourceWidth: number
-  inspectorWidth: number
+  /** 创作、分镜、画布三页停靠时 Nomi 多宽。剪辑页不用它。 */
   assistantWidth: number
   timelineHeight: number
-  visibility: EditingPanelVisibility
-  preset: EditingPanelPreset
+  visibility: { source: boolean }
 }
 
+/** 剪辑页能开能关的两块（时间轴和片子一直在）。 */
+export type EditingPanelVisibility = { source: boolean; rightCard: boolean }
+
+/** 此刻的整份：随项目存的 + 这台机器上的右卡（`rightCardWidth: null` = 没拖过）。 */
+export type EditingLayoutNow = Omit<EditingPanelLayout, 'visibility'> & { visibility: EditingPanelVisibility; rightCardWidth: number | null }
+
 export const EDITING_PANEL_DEFAULTS: EditingPanelLayout = {
-  sourceWidth: 300,
-  inspectorWidth: 240,
+  sourceWidth: 332,
   assistantWidth: 390,
   // 一段都没有时的高度；有了内容又没人拖过，就贴着内容，见 resolveEditingTimelineHeight。
   timelineHeight: 300,
-  visibility: { source: true, inspector: true, assistant: true },
-  preset: 'default',
+  visibility: { source: true },
 }
 
-export const EDITING_PANEL_PRESETS: Record<Exclude<EditingPanelPreset, 'custom'>, EditingPanelLayout> = {
-  default: EDITING_PANEL_DEFAULTS,
-  focus: { ...EDITING_PANEL_DEFAULTS, visibility: { source: false, inspector: false, assistant: true }, preset: 'focus' },
-  result: { ...EDITING_PANEL_DEFAULTS, visibility: { source: false, inspector: false, assistant: false }, preset: 'result' },
-  portrait: { ...EDITING_PANEL_DEFAULTS, sourceWidth: 260, inspectorWidth: 220, assistantWidth: 320, timelineHeight: 240, preset: 'portrait' },
+export type EditingPanelPreset = 'default' | 'focus'
+type PresetLayout = Pick<EditingLayoutNow, 'sourceWidth' | 'timelineHeight' | 'visibility'>
+const everything: PresetLayout = { sourceWidth: EDITING_PANEL_DEFAULTS.sourceWidth, timelineHeight: EDITING_PANEL_DEFAULTS.timelineHeight, visibility: { source: true, rightCard: true } }
+
+/** 专注只留右边那张卡。全屏、画幅和面板开关各有自己的入口。 */
+export const EDITING_PANEL_PRESETS: Record<EditingPanelPreset, PresetLayout> = {
+  default: everything,
+  focus: { ...everything, visibility: { source: false, rightCard: true } },
 }
+
+/** 此刻摆的正好是哪一种；哪种都不是 = custom。算出来的，不存。 */
+export function editingLayoutPreset(layout: PresetLayout, legacyCustom = false): EditingPanelPreset | 'custom' {
+  if (legacyCustom) return 'custom'
+  const same = (preset: PresetLayout) => preset.sourceWidth === layout.sourceWidth && preset.timelineHeight === layout.timelineHeight
+    && preset.visibility.source === layout.visibility.source && preset.visibility.rightCard === layout.visibility.rightCard
+  return (Object.keys(EDITING_PANEL_PRESETS) as EditingPanelPreset[]).find((name) => same(EDITING_PANEL_PRESETS[name])) ?? 'custom'
+}
+
+/** 卡和卡之间的缝；片库和右卡的宽、时间轴的高都从缝里拖。 */
+export const EDITING_CARD_GAP = 8
 
 /**
- * 合同 §2.1 的默认 / 最小尺寸表，**像素**。
- * react-resizable-panels v4 把数字当像素、把无单位字符串当百分比，所以这张表就是面板 props 本身，
- * 无需换算——单一真相，改这里等于改界面与 Agent 契约两处。
+ * 像素。react-resizable-panels v4 把数字当像素、把无单位字符串当百分比，所以这张表就是面板 props 本身。
+ * preview：comfort = 两边都在时先保住的宽（没拖过的两边为它让），min = 任何时候都保住的宽，
+ * floor = 窄到片库自动收起、人又点开片库时，片子让到这里为止（最小窗 700：632 − 8 − 240 = 384）。
  */
 export const EDITING_PANEL_BOUNDS = {
   source: { min: 240, max: 520 },
-  inspector: { min: 200, max: 420 },
+  rightCard: { min: ASSISTANT_WIDTH_MIN, max: ASSISTANT_WIDTH_MAX },
   assistant: { min: ASSISTANT_WIDTH_MIN, max: ASSISTANT_WIDTH_MAX },
   /** max 是存得下的上限（大屏也够拖）；屏上最多占这一列的一半，见 editingTimelineHeightMax。 */
   timeline: EDITING_TIMELINE_HEIGHT,
-  /**
-   * 预览列不可收起。min = 两侧栏都开着时预览至少留的宽（合同 §2.1）：不够就先把让出的那一栏收成条。
-   * floor = 留下的那一栏放不下时，预览最多让到的宽（2026-11-04 拍板）。它由最窄内容区推出：
-   * Nomi 停靠时（窗宽 ≥ 1060，2026-11-07 窄窗拍板 D3）舞台行至少 684（= ASSISTANT_CONTENT_FLOOR 760 − 左栏 60 − 两条 8px 缝），
-   * 684 − 两条 1px 分隔 − 左栏最小 240 − 收起条 32 = 410 ≥ 400，点开的那一栏放得下。
-   * 最小窗 700（窄窗拍板 D1）时 Nomi 不停靠，舞台行约 632：632 − 2 − 240 − 32 = 358 < 400，走到下面第⑤步——
-   * 窗宽约 740 以下，点开的那一栏也收成条、预览拿满。已知限制（用户 2026-11-08「A 记为已知限制」）：窗宽 700–约 740 时
-   * 素材 / 属性栏点不开，要先拉宽窗口；756、960 不受影响。行为不改，底线仍是 400。
-   */
-  preview: { min: 480, floor: 400 },
-  /** 舞台行（预览 + 左右两栏）的高度下限，时间轴拖到多高都给画面留这么多。 */
+  preview: { comfort: 692, min: 480, floor: 384 },
+  /** 上面那一排的高度下限，时间轴拖到多高都给画面留这么多。 */
   stage: { min: 260 },
 } as const
 
-/** 收起后的图标条宽度（合同 §2.1：32px）。 */
-export const EDITING_PANEL_RAIL_WIDTH = 32
+/** 右边那张卡没拖过时的宽。 */
+export const RIGHT_CARD_DEFAULT_WIDTH = 332
 
-export type EditingPanelSizeKey = 'sourceWidth' | 'inspectorWidth' | 'assistantWidth' | 'timelineHeight'
+export type EditingPanelSizeKey = 'sourceWidth' | 'assistantWidth' | 'timelineHeight'
 
-/** 预览页能收成收起条的两侧栏（Nomi 那列不在面板组里，收起后由顶栏角标叫回）。 */
-export type EditingSidePanel = 'source' | 'inspector'
-const SIDE_PANELS: readonly EditingSidePanel[] = ['source', 'inspector']
-const WIDTH_KEY: Record<EditingSidePanel, 'sourceWidth' | 'inspectorWidth'> = { source: 'sourceWidth', inspector: 'inspectorWidth' }
-const otherSide = (panel: EditingSidePanel): EditingSidePanel => (panel === 'source' ? 'inspector' : 'source')
-
-/** 一块侧栏这一刻画成什么：展开（width ≥ 它的最小宽）或收起条（width = 收起条宽）。 */
-type EditingSideFrame = { open: boolean; width: number }
-
-/**
- * 舞台行这一刻的实际布局。**只派生、不存储**：存档（editingPanelLayout）只记用户想要的开合与宽度，
- * 窗口多宽、Nomi 开没开都不是用户改主意（同 assistantWidthBounds「窄窗不偷改当前宽」）。
- * previewMin 喂给面板库当预览的 minSize：平时 480，留下的那一栏放不下时就是这一刻的预览宽（≥ floor）。
- */
+/** 上面那一排这一刻的样子。只派生、不存储：窗口多宽不是创作者改主意，宽回来自己放回。 */
 export type EditingStageFrame = {
-  source: EditingSideFrame
-  inspector: EditingSideFrame
+  source: { open: boolean; width: number }
   preview: number
-  previewMin: number
+  /** 开着就和片子并排，从不压在片子上：看着画面调它，画面得整个露着。 */
+  rightCard: { shown: boolean; width: number }
+  /** 片子和片库都留得住时才算放得下。放不下它就自己收着，人点开才出来。 */
+  rightCardFits: boolean
 }
 
+const clamp = (value: number, bounds: { min: number; max: number }) => Math.max(bounds.min, Math.min(bounds.max, Math.round(value)))
+
 /**
- * 按真实空间把用户意图落成舞台行布局——面板库和栏里画什么都听它，这样「画成什么」和「多宽」只有一个出处。
- * （2026-11-04：此前栏里画展开还是收起条读存档开关、多宽由面板库按空间算，1280 宽开着 Nomi 时
- * 三栏最小宽 920 > 舞台 814，面板库把左栏吸成 32px，栏里仍画展开内容，空态一字一行竖排。）
- *
- * `panelsWidth` = 三块面板宽度之和（不含分隔条，与面板库算百分比的基数相同）。
- * `keep` = 两栏放不下时留哪边（用户最近点开的那边；默认左栏，2026-11-04 用户拍板「先收属性」）。
- * 只开着一栏时它就是留下的那一栏。依次让步：
- *   ① 让出的那栏缩到最小 → ② 留下的缩到最小（都只为让预览回到 480）
- *   → ③ 让出的那栏收成条，留下的回到想要的宽（到预览 480 为止）
- *   → ④ 留下的那栏维持最小宽，预览从 480 让到 400 → ⑤ 还不够（Nomi 不停靠、窗宽约 740 以下）留下的也收成条。
- * 放得下多出来的宽度全给预览，侧栏保持用户的宽。
+ * 唯一的摆法。`rowWidth` = 上面那一排的总宽（含缝）。
+ *  · 右卡并排：没拖过的宽只看窗口，先为片子的 692 让（右卡到 300，再片库到 240）；拖过的用拖的宽，占的是片子的，
+ *    所以拖哪条缝只动它两边的。片子不到 480 时才都让。
+ *  · 放不下：右卡自己收着；人点开时片库整个收起（宽 0、无缝）、右卡用最窄的 300，剩下的全是片子的。
+ *  · 右卡不在：片库是它想要的宽，片子不到 480 才让，让到 240 还不够就整个收起（宽 0、无缝），人点开片库时片子让到 384。
  */
-export function resolveEditingStageFrame(input: {
-  panelsWidth: number
-  layout: Pick<EditingPanelLayout, 'sourceWidth' | 'inspectorWidth' | 'visibility'>
-  keep: EditingSidePanel
+export function resolveEditingStageFrame({ rowWidth, source, rightCard }: {
+  rowWidth: number
+  /** openedNow = 放不下时人刚点开的那一次。 */
+  source: { open: boolean; width: number; openedNow: boolean }
+  /** width = null：没拖过。 */
+  rightCard: { shown: boolean; width: number | null }
 }): EditingStageFrame {
-  const total = Math.max(0, Math.round(input.panelsWidth))
-  const rail = EDITING_PANEL_RAIL_WIDTH
-  const { min: comfort, floor } = EDITING_PANEL_BOUNDS.preview
-  const intentOpen = { source: input.layout.visibility.source, inspector: input.layout.visibility.inspector }
-  const kept: EditingSidePanel = intentOpen[input.keep] || !intentOpen[otherSide(input.keep)] ? input.keep : otherSide(input.keep)
-  const yielding = otherSide(kept)
-  const want = {
-    source: clamp(input.layout.sourceWidth, EDITING_PANEL_BOUNDS.source),
-    inspector: clamp(input.layout.inspectorWidth, EDITING_PANEL_BOUNDS.inspector),
-  }
-  const open = { ...intentOpen }
-  const width = { source: open.source ? want.source : rail, inspector: open.inspector ? want.inspector : rail }
-  const preview = () => total - width.source - width.inspector
-  const shrinkFor = (panel: EditingSidePanel, target: number) => {
-    const deficit = target - preview()
-    if (open[panel] && deficit > 0) width[panel] = Math.max(EDITING_PANEL_BOUNDS[panel].min, width[panel] - deficit)
-  }
-  const fold = (panel: EditingSidePanel) => { open[panel] = false; width[panel] = rail }
+  const { source: sourceBounds, rightCard: cardBounds, preview } = EDITING_PANEL_BOUNDS
+  const row = Math.max(0, Math.round(rowWidth))
+  const besideNeeds = (sourceOpen: boolean) => (sourceOpen ? sourceBounds.min + EDITING_CARD_GAP : 0) + preview.min + cardBounds.min + EDITING_CARD_GAP
+  const rightCardFits = row >= besideNeeds(source.open)
+  const beside = rightCard.shown
 
-  shrinkFor(yielding, comfort)
-  shrinkFor(kept, comfort)
-  if (preview() < comfort && open[yielding]) {
-    fold(yielding)
-    if (open[kept]) width[kept] = Math.max(EDITING_PANEL_BOUNDS[kept].min, Math.min(want[kept], total - rail - comfort))
+  let sourceOpen = source.open && (rightCardFits || !beside)
+  const sourceDragged = !PRESET_SOURCE_WIDTHS.includes(source.width)
+  const width = {
+    source: sourceOpen ? clamp(sourceDragged && beside ? EDITING_PANEL_DEFAULTS.sourceWidth : source.width, sourceBounds) : 0,
+    card: RIGHT_CARD_DEFAULT_WIDTH,
   }
-  if (preview() < floor && open[kept]) fold(kept)
+  const previewWidth = () => row - (sourceOpen ? width.source + EDITING_CARD_GAP : 0) - (beside ? width.card + EDITING_CARD_GAP : 0)
+  const give = (side: 'source' | 'card', until: number) => {
+    if (side === 'source' && !sourceOpen) return
+    const least = side === 'card' ? cardBounds.min : sourceBounds.min
+    width[side] = Math.max(least, width[side] - Math.max(0, until - previewWidth()))
+  }
+  if (beside) {
+    give('card', preview.comfort)
+    give('source', preview.comfort)
+    if (sourceOpen && sourceDragged) width.source = clamp(source.width, sourceBounds)
+    if (rightCard.width !== null) width.card = clamp(rightCard.width, cardBounds)
+    give('card', preview.min)
+  }
+  give('source', preview.min)
+  if (!beside && sourceOpen && previewWidth() < (source.openedNow ? preview.floor : preview.min)) {
+    sourceOpen = false
+    width.source = 0
+  }
 
-  const previewWidth = preview()
   return {
-    source: { open: open.source, width: width.source },
-    inspector: { open: open.inspector, width: width.inspector },
-    preview: previewWidth,
-    previewMin: Math.max(0, Math.min(comfort, previewWidth)),
+    source: { open: sourceOpen, width: width.source },
+    preview: previewWidth(),
+    rightCard: { shown: beside, width: width.card },
+    rightCardFits,
   }
 }
 
-/** 一块侧栏在这个像素宽下该不该画展开内容：不到它的最小宽就画收起条，展开内容永远不会挤进窄列。 */
-export function editingSidePanelDrawnOpen(panel: EditingSidePanel, pixels: number): boolean {
-  return pixels >= EDITING_PANEL_BOUNDS[panel].min - 0.5
-}
-
-/** 用户亲手拖完分隔条，要写回存档的东西。 */
-type EditingPanelDragIntent = {
-  visibility: Partial<Record<EditingSidePanel, boolean>>
-  sizes: Partial<Record<'sourceWidth' | 'inspectorWidth', number>>
-  keep: EditingSidePanel | null
+/** 人拖右卡能拖到多宽：片库不动，片子还留着 480。 */
+export function rightCardWidthMax(rowWidth: number, source: EditingStageFrame['source']): number {
+  const sourceSpan = source.open ? source.width + EDITING_CARD_GAP : 0
+  return clamp(rowWidth - sourceSpan - EDITING_PANEL_BOUNDS.preview.min - EDITING_CARD_GAP, EDITING_PANEL_BOUNDS.rightCard)
 }
 
 /**
- * 写回存档的唯一规则：只在**用户亲手拖完**（面板库 onLayoutChanged 的 isUserInteraction）时调用，
- * 拿拖之前的求解结果和拖之后的真实像素比——窗口变窄、开关 Nomi、约束重算都不经过这里，
- * 所以它们永远改不动存档（此前 onResize 一律回写：关掉 Nomi 后属性栏被按比例撑到 420 还被存下）。
- *  · 拖成收起条 → 关掉这一栏（09-25「拖过最小宽变收起条」照旧）；
- *  · 从收起条拖开 → 打开并记宽，且它成为放不下时留下的那一栏；
- *  · 只是改宽 → 记宽；被抓的是哪条分隔线（grabbed）就留哪一栏，免得下一次求解把刚拖宽的栏又缩回去。
+ * 人亲手拖完片库那条缝，要写回存档的东西；只在面板库说是人拖的那一次调用，窗口变窄、开关右卡都不经过这里。
+ * 拖过最小宽就收起，其余只记宽；收着的时候没有缝可拖。
  */
-export function editingPanelDragIntent(
-  frame: EditingStageFrame,
-  drawnPixels: Record<EditingSidePanel, number>,
-  grabbed: EditingSidePanel | null,
-): EditingPanelDragIntent {
-  const intent: EditingPanelDragIntent = { visibility: {}, sizes: {}, keep: null }
-  for (const panel of SIDE_PANELS) {
-    const pixels = drawnPixels[panel]
-    const drawnOpen = pixels > EDITING_PANEL_RAIL_WIDTH + 0.5
-    if (frame[panel].open && !drawnOpen) intent.visibility[panel] = false
-    else if (!frame[panel].open && drawnOpen) {
-      intent.visibility[panel] = true
-      intent.sizes[WIDTH_KEY[panel]] = Math.round(pixels)
-      intent.keep = panel
-    } else if (drawnOpen && Math.abs(pixels - frame[panel].width) > 1) {
-      intent.sizes[WIDTH_KEY[panel]] = Math.round(pixels)
-      if (grabbed === panel) intent.keep ??= panel
-    }
-  }
-  return intent
+export function editingSourceDragIntent(frame: EditingStageFrame, pixels: number): { open?: boolean; width?: number } {
+  if (!frame.source.open) return {}
+  if (pixels <= 0.5) return { open: false }
+  return Math.abs(pixels - frame.source.width) > 1 ? { width: Math.round(pixels) } : {}
 }
 
 /** 时间轴在这么高的一列里最多拖到多高：不过一半，也给画面留住它的最小高。 */
@@ -188,8 +159,9 @@ export function editingTimelineHeightMax(columnHeight: number): number {
   return Math.max(EDITING_PANEL_BOUNDS.timeline.min, Math.min(EDITING_PANEL_BOUNDS.timeline.max, Math.floor(column / 2), column - EDITING_PANEL_BOUNDS.stage.min))
 }
 
-/** 没人拖过的高度，就是某个预设给的那个数。 */
-const PRESET_TIMELINE_HEIGHTS: readonly number[] = Object.values(EDITING_PANEL_PRESETS).map((preset) => preset.timelineHeight)
+// 旧「竖屏预览」的 240 是自动尺寸，读旧项目时不要把它当成手动拖过。
+const PRESET_TIMELINE_HEIGHTS = [EDITING_PANEL_DEFAULTS.timelineHeight, 240]
+const PRESET_SOURCE_WIDTHS = [EDITING_PANEL_DEFAULTS.sourceWidth, 240]
 
 /**
  * 时间轴画多高：夹进这一列放得下的范围。只派生、不存储。
@@ -200,35 +172,33 @@ export function resolveEditingTimelineHeight(columnHeight: number, timelineHeigh
   return Math.min(clamp(wanted, EDITING_PANEL_BOUNDS.timeline), editingTimelineHeightMax(columnHeight))
 }
 
-/** 上一版的默认高度。存着它就是没拖过（只收过侧栏的也算），打开时换成现在的默认；别的数照旧。 */
-const PREVIOUS_DEFAULT_TIMELINE_HEIGHT = 260
-export const restoredTimelineHeight = (saved: number): number => (saved === PREVIOUS_DEFAULT_TIMELINE_HEIGHT ? EDITING_PANEL_DEFAULTS.timelineHeight : saved)
-
-function clamp(value: number, bounds: { min: number; max: number }): number {
-  return Math.max(bounds.min, Math.min(bounds.max, Math.round(value)))
-}
+/** 以前的默认数。存着它就是没拖过，打开时换成现在的默认；拖过的数照旧。 */
+const PREVIOUS_DEFAULTS = { sourceWidth: 300, timelineHeight: 260 } as const
+export type SavedEditingPanelLayout = EditingPanelLayout & { preset?: unknown }
+export const restoredEditingLayout = (saved: SavedEditingPanelLayout): EditingPanelLayout => saved.preset === 'custom' ? saved : ({
+  ...saved,
+  sourceWidth: saved.sourceWidth === PREVIOUS_DEFAULTS.sourceWidth ? EDITING_PANEL_DEFAULTS.sourceWidth : saved.sourceWidth,
+  timelineHeight: saved.timelineHeight === PREVIOUS_DEFAULTS.timelineHeight ? EDITING_PANEL_DEFAULTS.timelineHeight : saved.timelineHeight,
+})
 
 export function clampEditingPanelLayout(layout: EditingPanelLayout): EditingPanelLayout {
   return {
-    ...layout,
     sourceWidth: clamp(layout.sourceWidth, EDITING_PANEL_BOUNDS.source),
-    inspectorWidth: clamp(layout.inspectorWidth, EDITING_PANEL_BOUNDS.inspector),
     // 写入咽喉不读窗口：窗口大小只影响显示（Grid 让步，assistantDockColumns），存的宽只有人亲手拖才变
     // （方向检查 docs/engineering/direction-checks/2026-11-08-workbench-shell-width-writeback.md 选项 2a）。
     assistantWidth: normalizeAssistantWidth(layout.assistantWidth),
     timelineHeight: clamp(layout.timelineHeight, EDITING_PANEL_BOUNDS.timeline),
-    visibility: { ...layout.visibility },
+    visibility: { source: layout.visibility.source },
   }
 }
 
-export function cloneEditingPanelLayout(layout: EditingPanelLayout): EditingPanelLayout {
-  return { ...layout, visibility: { ...layout.visibility } }
-}
-
-/** Persisted layout is validated before the normalizer retains it. */
-export const editingPanelLayoutSchema: z.ZodType<EditingPanelLayout> = z.object({
-  sourceWidth: z.number(), inspectorWidth: z.number(),
-  assistantWidth: z.number(), timelineHeight: z.number(),
-  visibility: z.object({ source: z.boolean(), inspector: z.boolean(), assistant: z.boolean() }),
-  preset: z.custom<EditingPanelPreset>(value => typeof value === 'string' && (value === 'custom' || Object.prototype.hasOwnProperty.call(EDITING_PANEL_PRESETS, value))),
-})
+/** 已删预设即使刚好和默认同尺寸也不套默认。只在打开时带这个提示，clamp 后仍只存尺寸和片库开关。 */
+export const editingPanelLayoutSchema: z.ZodType<SavedEditingPanelLayout> = z.object({
+  sourceWidth: z.number(), assistantWidth: z.number(), timelineHeight: z.number(),
+  visibility: z.object({ source: z.boolean() }),
+  preset: z.unknown().optional(),
+}).transform(({ preset, ...layout }) => (
+  preset === 'reset' || preset === 'result' || preset === 'portrait' || preset === 'custom'
+    ? { ...layout, preset: 'custom' }
+    : layout
+))

@@ -1,6 +1,9 @@
+import type { RegionEditRequest } from '../regionEdit/regionEdit'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import i18n from '../../../i18n'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import { matchNomiErrorCode, tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
   type BillingModelKind,
@@ -49,11 +52,13 @@ export type CatalogTaskActionOptions = {
   promptSuffix?: string
   /** 出高清：这一次只带样片号和目标清晰度（buildCatalogTaskRequest 的出高清那一支）。缺省 = 普通发送。 */
   sampleFinal?: { draftTaskId: string; resolution: string }
+  /** 改一块：节点已经换成 `regionEditExecutionNode` 那一份，这里只差把圈图放进请求。缺省 = 普通发送。 */
+  regionEdit?: RegionEditRequest
   /**
    * 单镜 Run 路（发动机收敛第一刀）：交 / 查都经主进程这一次运行的单镜 Run——要花钱的节点一律走它（单节点 ↑ 的批准是这一下点击，
-   * 批量的批准是那张卡）。缺省 = 文本路。由控制器按节点定（`generationNodeLedger`）。
+   * 批量的批准是那张卡：`approved` = 点头时封好的那一份，主进程发的就是它）。缺省 = 文本路。由控制器按节点定（`generationNodeLedger`）。
    */
-  canvasRun?: { runRecordId: string; resendDecisionId?: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp }
+  canvasRun?: { runRecordId: string; approved?: ApprovedRequest; resendDecisionId?: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp }
   /** 提交幂等键（= node run.id）：随 request.extras 下到主进程，让同一次意图提交 at-most-once（不二次下单）。 */
   idempotencyKey?: string
   runTask?: (vendor: string, request: TaskRequestDto, projectId: TaskProjectIdentity) => Promise<TaskResultDto>
@@ -81,7 +86,11 @@ export type CatalogTaskActionOptions = {
 }
 
 /** 真正提交一次任务的选项：运行所属项目（提交那一刻签发）必填。任务身份、结果本地化、接力抽帧只认它，不读「当前项目」。 */
-export type CatalogTaskRunOptions = CatalogTaskActionOptions & { projectTarget: ProjectBinding }
+export type CatalogTaskRunOptions = CatalogTaskActionOptions & {
+  projectTarget: ProjectBinding
+  /** 只造出来看发不发得出去，不发：接上一条视频的那几镜不真抽尾帧。 */
+  lookOnly?: boolean
+}
 
 export function asTrimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
@@ -148,6 +157,48 @@ function projectCatalogExecutionMeta(meta: Record<string, unknown>, catalogMeta:
   return projectParameterReferenceSlots(replaceCustomCapabilityContractMeta(meta, catalogMeta), catalogMeta)
 }
 
+/** 选着的模型被名单停住：和主进程那道门同一个码，说「换一个」，不说「没连上」。 */
+function refusePausedRow(rows: readonly ModelCatalogModelDto[]): void {
+  const paused = rows.find((row) => !row.availability.usable && row.availability.reason === 'model_paused')
+  if (!paused) return
+  const subject = paused.labelZh?.trim() || paused.modelKey
+  throw new Error(tagNomiError('model-paused', i18n.t('generationCommon.observability.error.modelPaused.reason', { subject }), { subject }))
+}
+
+/** 一批节点问几次目录都是同一份答案：整批只读一次，也免得读到一半换了家。 */
+export function catalogReadOnce(): Pick<CatalogTaskActionOptions, 'listCatalogVendors' | 'listCatalogModels'> {
+  let vendors: Promise<ModelCatalogVendorDto[]> | undefined
+  const models = new Map<string, Promise<ModelCatalogModelDto[]>>()
+  return {
+    listCatalogVendors: () => vendors ??= listWorkbenchModelCatalogVendors(),
+    listCatalogModels: (params) => {
+      const key = JSON.stringify(params ?? null)
+      const known = models.get(key) ?? listWorkbenchModelCatalogModels(params)
+      models.set(key, known)
+      return known
+    },
+  }
+}
+
+function canDiagnoseKindMismatch(availability: ModelCatalogModelDto['availability'], vendor: ModelCatalogVendorDto): boolean {
+  if (availability.usable) return true
+  // 只有缺声明 / 请求格式才会先于凭据被报告。这两种情况下另核对连接，改类型后仍须重新准入。
+  if (availability.reason !== 'model_unpublished' && availability.reason !== 'capability_incomplete') return false
+  return vendor.authType === 'none' || Boolean(vendor.hasApiKey)
+}
+
+/** 生成框和执行前校验都按原供应商和型号（含别名）核对，不从同名的另一家推断类型。 */
+export function pinnedCatalogSelection(
+  models: readonly ModelCatalogModelDto[], vendor: ModelCatalogVendorDto, modelKey: string, kind: BillingModelKind,
+) {
+  const rows = models.filter((row) => row.vendorKey === vendor.key && [row.modelKey, row.modelAlias].includes(modelKey))
+  const matching = rows.filter((row) => row.kind === kind && row.enabled)
+  const registered = rows[0]
+  const kindMismatch = !matching.length && registered?.enabled && registered.kind !== kind
+    && canDiagnoseKindMismatch(registered.availability, vendor)
+  return { rows, matching, registered, usable: matching.find((row) => row.availability.usable), kindMismatch }
+}
+
 export async function resolveExecutableNodeFromCatalog(
   node: GenerationCanvasNode,
   options: CatalogTaskActionOptions,
@@ -172,29 +223,17 @@ export async function resolveExecutableNodeFromCatalog(
   const pinnedVendor = vendors.find((row) => row.key === vendor)
   if (modelKey && pinnedVendor?.enabled) {
     try {
-      const kind = catalogKindForNode(node)
-      const rows = (await listCatalogModels({ vendorKey: vendor })).filter((row) =>
-        row.vendorKey === vendor && [row.modelKey, row.modelAlias].includes(modelKey),
+      const { rows, matching, registered, usable, kindMismatch } = pinnedCatalogSelection(
+        await listCatalogModels({ vendorKey: vendor }), pinnedVendor, modelKey, catalogKindForNode(node),
       )
-      const matching = rows.filter((row) => row.kind === kind && row.enabled)
-      const usable = matching.find((row) => row.availability.usable)
       if (usable) return { ...node, meta: projectCatalogExecutionMeta(node.meta || {}, usable.meta) }
+      refusePausedRow(matching)
 
       // 与 findExecutableModel 同序：当前 kind 没有启用候选时，以同名登记行诊断。
       // 行已退役或类型错配时保留节点身份，主进程会在发送前给出具体原因与修复目标。
-      const registered = rows[0]
-      if (!registered) return node
+      if (!registered || kindMismatch) return node
       if (rows.every((row) => !row.enabled)) {
-        throw stoppedByModel(undefined, registered.labelZh?.trim() || storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel'))
-      }
-      if (!matching.length && registered.enabled && registered.kind !== kind) {
-        const availability = registered.availability
-        if (availability.usable) return node
-        // 缺声明 / 请求格式会先于凭据被报告；此时只核对连接凭据以决定能否显示改类型的动作。
-        // 行仍不可执行。重试时按新类型重建的通道和最新目录重新做准入。
-        if (availability.reason === 'model_unpublished' || availability.reason === 'capability_incomplete') {
-          if (pinnedVendor.authType === 'none' || pinnedVendor.hasApiKey) return node
-        }
+        throw stoppedByModel(undefined, translateModelDisplayText(registered.labelZh?.trim() || storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel')))
       }
     } catch (error) {
       if (matchNomiErrorCode((error as Error)?.message)) throw error

@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { classifyGenerationError } from '../../observability/classifyError'
-import {
-  buildCatalogTaskRequest,
-  normalizeCatalogTaskResults,
-  runCatalogGenerationTask,
-} from './catalogTaskActions'
+import { buildCatalogTaskRequest, runCatalogGenerationTask } from './catalogTaskActions'
+import { normalizeCatalogTaskResults } from './catalogTaskResultParse'
 import {
   isRateLimitedPollError,
   isSlowLaneBackend,
@@ -15,6 +12,7 @@ import {
 } from './catalogTaskPolling'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { resolveTaskKind } from './catalogTaskResolve'
+import { archetypeModeParams } from '../nodes/controls/archetypeModePresentation'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { encodeMention } from '../../assets/promptMentions'
@@ -203,6 +201,46 @@ describe('buildCatalogTaskRequest — 档案驱动 input（extras.archetypeInput
     expect(ai.first_frame_url).toBeUndefined()
   })
 
+  it('首尾帧占位后两张上传图的标准数组、档案和提示词编号一致', () => {
+    const first = 'https://assets.example.test/first.png'
+    const last = 'https://assets.example.test/last.png'
+    const a = 'https://assets.example.test/a.png'
+    const b = 'https://assets.example.test/b.png'
+    const node: GenerationCanvasNode = {
+      id: 'target', kind: 'video', title: '', position: { x: 0, y: 0 },
+      prompt: `${encodeMention(b)} follows ${encodeMention(a)}`,
+      meta: {
+        modelVendor: 'custom-script-local-roles', modelKey: 'motion/roles', referenceImageUrls: [a, b],
+        customCapabilityContract: {
+          version: 1, kind: 'video', defaultModeId: 'manual', transportTaskKind: 'image_to_video',
+          modes: [{
+            id: 'manual', intent: 'character', vendorTerm: '多参考', hint: '动作', params: [], promptRequired: true,
+            slots: [
+              { kind: 'first_frame', min: 1, max: 1, label: '首帧' },
+              { kind: 'last_frame', min: 1, max: 1, label: '尾帧' },
+              { kind: 'image_ref', min: 0, max: 3, label: '参考图' },
+            ],
+          }],
+        },
+      },
+    }
+    const { request } = buildCatalogTaskRequest(node, { references: { firstFrameUrl: first, lastFrameUrl: last } })
+    expect(request).toMatchObject({
+      prompt: '@image2 follows @image1',
+      extras: {
+        firstFrameUrl: first, lastFrameUrl: last, referenceImages: [a, b], referenceImageUrls: [a, b],
+        archetypeInput: { first_frame_url: first, last_frame_url: last, reference_image_urls: [a, b] },
+      },
+    })
+    const four = [a, b, 'https://assets.example.test/c.png', 'https://assets.example.test/d.png']
+    const extra = { ...node, meta: { ...node.meta, referenceImageUrls: four } }
+    expect(() => buildCatalogTaskRequest(extra, { references: { firstFrameUrl: first, lastFrameUrl: last } }))
+      .toThrow(expect.objectContaining({
+        refusalCode: 'reference-limit-exceeded', refusalParams: { context: 'image', count: '4', max: '3' },
+        message: expect.stringContaining(i18n.t('generationCommon.observability.error.referenceLimitExceeded.hint', { max: '3', count: 4 })),
+      }))
+  })
+
   it('全能参考模式：连入的视频引用在最终请求提示词中投影为 @video1', () => {
     const videoUrl = 'nomi-local://asset/project/drone-reference.mp4'
     const node = seedanceVideoNode('omni', {})
@@ -237,32 +275,6 @@ describe('buildCatalogTaskRequest — 档案 mapping 桶由 transportTaskKind �
   it('HappyHorse 任意模式 → text_to_video 桶', () => {
     expect(buildCatalogTaskRequest(videoNode('happyhorse', 't2v')).request.kind).toBe('text_to_video')
     expect(buildCatalogTaskRequest(videoNode('happyhorse', 'i2v', { firstFrameUrl: 'F' })).request.kind).toBe('text_to_video')
-  })
-})
-
-describe('buildCatalogTaskRequest — 保持提示词原文，执行层负责组装对白', () => {
-  const wanNode = (extraMeta: Record<string, unknown> = {}): GenerationCanvasNode => ({
-    id: 'dialogue-shot',
-    kind: 'video',
-    title: '对白镜头',
-    position: { x: 0, y: 0 },
-    prompt: '镜头缓慢推近',
-    meta: {
-      modelKey: 'wan/3-0-video',
-      modelVendor: 'kie',
-      vendor: 'kie',
-      archetype: { id: 'wan-3.0', modeId: 't2v' },
-      dialogue: '你终于来了。',
-      ...extraMeta,
-    },
-  })
-
-  it('直接构建请求不改写持久化 prompt', () => {
-    expect(buildCatalogTaskRequest(wanNode()).request.prompt).toBe('镜头缓慢推近')
-  })
-
-  it('当前 mode 显式关闭 audio 时不注入对白', () => {
-    expect(buildCatalogTaskRequest(wanNode({ audio: false })).request.prompt).toBe('镜头缓慢推近')
   })
 })
 
@@ -520,6 +532,7 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
   it('启用的文本模型用于图像节点 → 保留身份到主进程，类型错配且零出站', async ({ onTestFinished }) => {
     const { buildWorld } = await import('../../../../tests/world')
     const { runTask: runMainTask } = await import('../../../../electron/runtime')
+    const { approvedSend } = await import('../../../../electron/tasks/approvedRunTestUtils')
     const { listModelCatalogVendors, listModelCatalogModels } = await import('../../../../electron/catalog/catalogStore')
     const world = buildWorld({ builtinSeeds: false, projects: [], catalog: {
       vendors: [{ key: 'kie', name: 'Local fixture', enabled: true, authType: 'none' }],
@@ -530,7 +543,7 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
     const outbound = vi.fn(() => { throw new Error('unexpected HTTP request') })
     vi.stubGlobal('fetch', outbound)
     const runTask = vi.fn(async (vendor: string, request: TaskRequestDto) => {
-      await runMainTask({ vendor, request: { ...request, extras: { ...request.extras, grantId: 'test-grant' } } })
+      await runMainTask(...approvedSend({ vendor, request }))
       throw new Error('unexpected task success')
     })
     await expect(runCatalogGenerationTask(staleKieNode, { projectTarget: TEST_TARGET,
@@ -632,6 +645,29 @@ describe('runCatalogGenerationTask — 轮询硬超时抛 RecoverableTimeoutErro
     id: 'v1', kind: 'video', title: '', position: { x: 0, y: 0 }, prompt: '一只猫跑过草地',
     meta: { modelKey: 'vid', vendor: 'asyncv' },
   }
+
+  it('shows the local provider queue until acceptance without spending the poll budget', async () => {
+    const phases: string[] = []
+    const waiting = { id: 'local-run', kind: 'text_to_video' as const, status: 'queued' as const, providerQueued: true, assets: [], raw: {} }
+    const runTask = vi.fn(async () => waiting)
+    let polls = 0
+    const pending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask,
+      fetchTaskResult: async () => ({
+        vendor: 'asyncv',
+        result: ++polls < 8 ? waiting : { ...waiting, providerQueued: false, status: 'running' as const },
+      }),
+      pollIntervalMs: 1,
+      pollTimeoutMs: 4,
+      onProgress: p => { if (p.heartbeat) phases.push(p.heartbeat.phase) },
+    }).catch(error => error)
+    await vi.advanceTimersByTimeAsync(30)
+    await pending
+    expect(phases.filter(phase => phase === 'queued')).toHaveLength(8)
+    expect(phases).toContain('generating')
+    expect(runTask).toHaveBeenCalledTimes(1)
+  })
 
   it('超时抛 RecoverableTimeoutError，detail 带 taskId/vendor/taskKind，且软超时后回报 still-generating', async () => {
     const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
@@ -1162,4 +1198,50 @@ describe('resolveTaskKind — kind × 能力面穷举（防「档案桶/兜底�
       }
     }
   })
+})
+
+it('uses the visible Muse task input only for explicit video operations and never replays wire metadata', () => {
+  const modelKey = 'muse-video-ext'
+  const profile = MODEL_ARCHETYPES.find(item => item.id === modelKey)!
+  const requestFor = (modeId: string, value: string) => buildCatalogTaskRequest({
+    id: 'muse', kind: 'video', title: '', position: { x: 0, y: 0 }, prompt: 'waves',
+    meta: {
+      modelKey, modelVendor: 'apimart', vendor: 'apimart',
+      archetype: { id: modelKey, modeId, modeChosenBy: 'human' },
+      museSourceTaskId: value, extend_from_task_id: 'task_stale', source_task_id: 'task_stale',
+      document_urls: ['https://example.invalid/stale.pdf'],
+    },
+  }).request
+  for (const mode of profile.modes) {
+    const field = archetypeModeParams(mode).find(item => item.key === 'museSourceTaskId')
+    if (!['v2v', 'edit', 'extend'].includes(mode.id)) {
+      expect(field).toBeUndefined()
+      continue
+    }
+    expect(field?.type).toBe('text')
+    const request = requestFor(mode.id, 'task_chosen')
+    expect(request.kind).toBe('image_to_video')
+    expect(request.extras).toMatchObject({
+      generation_type: mode.id, extend_from_task_id: 'task_chosen',
+      archetype: { modeId: mode.id },
+    })
+    expect(JSON.stringify(request)).not.toMatch(/stale|museSourceTaskId/)
+    expect(requestFor(mode.id, '').extras?.extend_from_task_id).toBeUndefined()
+  }
+  expect(JSON.stringify(requestFor('t2v', 'task_chosen'))).not.toMatch(/task_chosen|stale/)
+})
+
+it('opens a stored Muse text card with defaults and leaves any old source task and PDF behind', () => {
+  const node: GenerationCanvasNode = {
+    id: 'muse', kind: 'video', title: '', position: { x: 0, y: 0 }, prompt: 'waves',
+    meta: {
+      modelKey: 'muse-video-ext', modelVendor: 'apimart', vendor: 'apimart',
+      archetype: { id: 'muse-video-ext', modeId: 't2v' }, aspect_ratio: '16:9',
+      source_task_id: 'task_stale', extend_from_task_id: 'task_stale', document_urls: ['https://example.invalid/stale.pdf'],
+    },
+  }
+  const { request } = buildCatalogTaskRequest(node)
+  expect(request.extras).toMatchObject({ modelKey: 'muse-video-ext', duration: 10, generate_audio: true, aspect_ratio: '16:9' })
+  expect(JSON.stringify(request)).not.toContain('stale')
+  expect(node.meta?.source_task_id).toBe('task_stale')
 })

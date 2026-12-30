@@ -26,7 +26,29 @@ describe('look_at_canvas on a 3D-BOX node', () => {
     })
     const line = formatCanvasForAgent(result).split('\n').find((text) => text.startsWith('- node-d1'))
     expect(line).toContain('3D-BOX revision=dplan-0123456789abcdef shots=wide,close actors=reader,friend setPieces=door issues=2 preview=rendering→node-v1')
+    expect(line).not.toContain('handAdjusted')
     expect(line!.length).toBeLessThan(400)
+  })
+
+  it('marks handAdjusted when the 3D-BOX node has creator hand overrides (#486)', () => {
+    const result = projectCanvasRead({ ...canvas, directorHandAdjustedIds: ['node-d1'] })
+    expect(result.nodes.find((node) => node.id === 'node-d1')?.director?.handAdjusted).toBe(true)
+    const line = formatCanvasForAgent(result).split('\n').find((text) => text.startsWith('- node-d1'))
+    expect(line).toContain('handAdjusted')
+  })
+
+  it('marks hand-built or legacy director stages without directorPlan as manual-stage (#486)', () => {
+    const withManual = {
+      ...canvas,
+      nodes: [
+        ...canvas.nodes,
+        { id: 'node-manual', kind: 'director', title: '手搭导演台', prompt: '', position: { x: 2, y: 0 }, meta: { directorProject: { scenes: [] } } },
+      ],
+    }
+    const result = projectCanvasRead(withManual)
+    expect(result.nodes.find((node) => node.id === 'node-manual')?.director).toEqual({ manualStage: true })
+    const line = formatCanvasForAgent(result).split('\n').find((text) => text.startsWith('- node-manual'))
+    expect(line).toContain('3D-BOX manual-stage (create new with stage_scene)')
   })
 })
 

@@ -80,7 +80,7 @@ export function WhiteboardLibraryPanel({
   const mergedResultItems = mergeResultLibraryItems(resultItems, canvasImageItems)
   return (
     <aside
-      className={cn("flex min-h-0 min-w-[320px] shrink-0 flex-col overflow-hidden bg-nomi-paper", compact ? "h-[280px] w-[360px]" : "h-full")}
+      className={cn("flex min-h-0 shrink-0 flex-col overflow-hidden bg-nomi-paper", compact ? "h-[280px] min-w-0 w-full max-w-[360px]" : "h-full min-w-[320px]")}
       style={compact ? undefined : { flexBasis: 'clamp(340px, 28vw, 500px)' }}
     >
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden">

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { notifyModelOptionsRefresh, preloadModelOptions } from '../../../../config/modelCatalogCache'
+import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from '../../../../config/modelCatalogCache'
+import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import type { ModelCatalogHealthDto, ModelCatalogModelDto } from '../../../api/modelCatalogApi'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../../project/projectSessionTestHarness'
 import { useWorkbenchStore } from '../../../workbenchStore'
@@ -15,7 +16,7 @@ import { presentStoryboard } from '../../../capability/storyboardPresent'
 
 const calls = vi.hoisted(() => ({ execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn() }))
 const models: ModelCatalogModelDto[] = [
-  { modelKey: 'approval-image', labelZh: 'Image', kind: 'image', vendorKey: 'approval-fixture', meta: { archetypeId: 'agnes-image' },
+  { modelKey: 'approval-image', labelZh: 'Image', kind: 'image', vendorKey: 'approval-fixture', meta: { archetypeId: 'agnes-image-2.1' },
     enabled: true, published: true, publishedModes: ['text_to_image'], availability: { usable: true }, createdAt: 't', updatedAt: 't' },
   { modelKey: 'approval-video', labelZh: 'Video', kind: 'video', vendorKey: 'approval-fixture', meta: { archetypeId: 'seedance-2' },
     enabled: true, published: true, publishedModes: ['image_to_video'], availability: { usable: true }, createdAt: 't', updatedAt: 't' },
@@ -25,8 +26,19 @@ const health: ModelCatalogHealthDto = { ok: true, counts: { vendors: 1, enabledV
     kind: kind as 'image' | 'video', enabledModels: 1, executableModels: 1 })), issues: [] }
 // Replace catalog IPC and supplier/approval endpoints, retaining the actual model
 // projection, row action, confirmation funnel, input guard and wave runner.
+vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
+  ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../api/modelCatalogApi', () => ({
-  listWorkbenchModelCatalogModels: async ({ kind }: { kind: string }) => models.filter(model => model.kind === kind),
+  listWorkbenchModelCatalogModels: async ({ kind, vendorKey }: { kind?: string; vendorKey?: string } = {}) =>
+    models.filter(model => (!kind || model.kind === kind) && (!vendorKey || model.vendorKey === vendorKey)),
+  getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
+    const revision = getCatalogStoreGeneration()
+    if (knownRevision === revision) return { revision }
+    const options = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
+    return { revision, entries: buildAgentModelEntries(options.flat()) }
+  },
   listWorkbenchModelCatalogVendors: async () => [{ key: 'approval-fixture', name: 'Fixture', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' }],
   getWorkbenchModelCatalogHealth: async () => health,
 }))
@@ -38,7 +50,7 @@ vi.mock('../../../generationCanvas/runner/generationNodeExecutor', () => ({ gene
 const shot: PlanShot = {
   index: 1, shotId: 'approved-shot', shotKind: 'video', prompt: 'Approved video', durationSec: 5, anchorIds: [],
   modelKey: 'approval-video', modelVendor: 'approval-fixture', modeId: 'first',
-  keyframe: { enabled: true, prompt: 'Approved frame', modelKey: 'approval-image', modelVendor: 'approval-fixture', modeId: 't2i' },
+  frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: 'Approved frame', modelKey: 'approval-image', modelVendor: 'approval-fixture', modeId: 't2i' } }],
 }
 const plan: StoryboardPlan = { title: 'Original first-frame action', anchors: [], shots: [shot] }
 const context = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }
@@ -55,7 +67,7 @@ beforeEach(async () => {
   notifyModelOptionsRefresh()
   calls.execute.mockReset().mockImplementation(async (node, execution) => {
     expect(execution.projectTarget?.projectId).toBe('project-a')
-    // 批量卡点了确认 = 卡上每一镜在主进程开好的出价；每一镜交的时候带它自己那一份运行记录号（不铸令牌）。
+    // 批量卡点了确认 = 卡上每一镜在主进程开好的出价；每一镜交的时候带它自己那一份运行记录号。
     expect(execution.canvasRun?.runRecordId).toBe(consentedRecordFor(node.id))
     if (node.kind === 'video') {
       expect(resolveGenerationReferences(node, execution).firstFrameUrl).toBe('https://fixture.invalid/frame.jpg')
@@ -78,7 +90,7 @@ afterEach(() => { session.dispose(); vi.restoreAllMocks() })
 
 /** Agent 要生成的就是用户那份方案本身；这里只把它改成 Agent 刚写进去的样子。 */
 function agentInput(referenceUrl?: string) {
-  const agentShot: PlanShot = { ...shot, keyframe: { enabled: false },
+  const agentShot: PlanShot = { ...shot, frames: undefined,
     ...(referenceUrl ? { referenceBindings: { first_frame: [{ url: referenceUrl }] } } : {}) }
   useWorkbenchStore.getState().setStoryboardPlan({ ...plan, shots: [agentShot] }, 'doc', 'design')
   return { projectId: 'project-a', designId: 'design', sourceDocumentId: 'doc', shotIds: [shot.shotId!] }
@@ -133,7 +145,7 @@ it('original batch includes a planned first frame and accepts the existing defau
     archetype: { id: 'seedance-2', modeId: 'first' }, duration: 5 })
   const frame = state().nodes.find(node => node.kind === 'image')!
   expect(frame.meta).toMatchObject({ modelKey: 'approval-image', modelVendor: 'approval-fixture',
-    archetype: { id: 'agnes-image', modeId: 't2i' }, storyboardKeyframe: true })
+    archetype: { id: 'agnes-image-2.1', modeId: 't2i' }, storyboardKeyframe: true })
   expect(state().edges).toMatchObject([{ source: frame.id, target: video().id, mode: 'first_frame' }])
   expect(calls.execute.mock.calls.map(([node]) => node.kind)).toEqual(['image', 'video'])
   expect(state().nodes.map(node => node.status)).toEqual(['success', 'success'])

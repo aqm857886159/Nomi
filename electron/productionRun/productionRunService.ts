@@ -1,4 +1,5 @@
 import { markInterruptedSingleShotUnknown } from './singleShotRunLifecycle'
+import { applyJobReconcile } from './productionRunReconcile'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -302,60 +303,14 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
       return result
     }
     if (runCommand.type === 'job.reconcile') {
-      const current = requireRun(safeProjectId, safeRunId)
-      const jobId = typeof runCommand.payload.jobId === 'string' ? runCommand.payload.jobId.trim() : ''
-      const outcome = runCommand.payload.outcome
-      const job = current.jobs.find((candidate) => candidate.jobId === jobId)
-      if (!job || job.status !== 'submission_unknown') throw new Error('Production job is not awaiting reconciliation')
-      if (outcome === 'user_checked_abandon') {
-        // 「我去服务商后台核对过了，没有这一笔」：把那次结果未知的尝试记成「用户核对后放弃」，释放这一镜的占用
-        // （job → needs_attention，画布重新可以生成），预留按用户核对过的事实 provider-safe 释放。
-        // 只认来自 Nomi 自己窗口的真人手势（productionRunIpc 盖章）；不开拍——重新生成仍要在正常的付费确认卡上点。
-        if (runCommand.humanGesture !== true) throw new Error('A user gesture is required to release an unconfirmed submission')
-        const released = repository.execute(safeProjectId, safeRunId, {
-          ...runCommand,
-          type: 'job.status',
-          payload: {
-            jobId,
-            status: 'needs_attention',
-            patch: { errorCode: 'user_checked_abandoned', errorMessage: `User checked the provider and abandoned this unconfirmed attempt at ${runCommand.issuedAt}` },
-          },
-        })
-        const reservationId: string = `${safeRunId}:${jobId}:${job.attempt}`
-        if (repository.readBudgetLedger(safeProjectId, safeRunId).reservations[reservationId]?.status === 'unsettled') {
-          return repository.execute(safeProjectId, safeRunId, {
-            commandId: `${runCommand.commandId}:release`,
-            expectedRevision: released.run.revision,
-            type: 'budget.entry',
-            payload: { entry: { billingEntryId: `${reservationId}:release-user-checked`, kind: 'release', reservationId, providerSafe: true, occurredAt: runCommand.issuedAt } },
-            issuedAt: runCommand.issuedAt,
-          })
-        }
-        return released
-      }
-      if (outcome === 'not_found') {
-        return repository.execute(safeProjectId, safeRunId, {
-          ...runCommand,
-          type: 'job.status',
-          payload: { jobId, status: 'needs_attention', patch: { errorCode: 'provider_task_not_found', errorMessage: '已核对供应商：没有找到原任务；Nomi 未自动重新提交' } },
-        })
-      }
-      if (outcome !== 'found') throw new Error('Invalid production reconciliation outcome')
-      if (!job.providerTaskId) throw new Error('尚未收到供应商任务标识，不能自动恢复；请保持暂停并联系供应商核对')
-      const result = repository.execute(safeProjectId, safeRunId, {
-        ...runCommand,
-        type: 'job.status',
-        payload: { jobId, status: 'reconciling' },
-      })
-      void driveReconciliation(safeProjectId, safeRunId, jobId)
-      return result
+      return applyJobReconcile(repository, safeProjectId, safeRunId, requireRun(safeProjectId, safeRunId), runCommand, driveReconciliation)
     }
     if (runCommand.type === 'run.control' && runCommand.payload.action === 'set_trust') {
       // B3：对话改档（「别问了直接出」= 降 budget_only）。写 policy + 事件留痕（policy.set→policy.updated）。
       // 若正卡在创意/样片门等待且新档位是 budget_only → 顺手自动批准该门，让「直接出」立刻生效。
       const current = requireRun(safeProjectId, safeRunId)
       const trustLevel = normalizeTrustLevel(runCommand.payload.trustLevel)
-      // 降到 budget_only = 一次付费放行（此后逐镜确认门不再生成）→ 必须有一次真人答过的确认：
+      // 降到 budget_only 会少问创意方向和样片（付费门照样每次问）→ 必须有一次真人答过的确认：
       // Nomi 窗口里的手势章，或一张绑死「预算上限 + runId」的 elicitation 收据。缺两者 → 拒。
       const trustReceipt = gateApproval.verifyTrustGrant(safeProjectId, safeRunId, current, runCommand)
       const result = repository.execute(safeProjectId, safeRunId, {

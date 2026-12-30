@@ -21,13 +21,10 @@ import {
   TERMINAL_CERTIFICATION_CHECKPOINTS,
   compactOperationLedgerState,
 } from "./operationLedgerArchive";
-import { CertificationPersistenceError, writeCertificationJsonAtomic } from "./certificationPersistence";
+import { CERTIFICATION_MAX_FILE_BYTES, CertificationPersistenceError, cleanupStaleTemps, writeCertificationJsonAtomic } from "./certificationPersistence";
 import { migrateV2Operation } from "./operationLedgerMigration";
-export { CertificationPersistenceError, writeCertificationJsonAtomic } from "./certificationPersistence";
-const MAX_FILE_BYTES = 1_048_576;
 const MAX_OPERATIONS = 1_000;
 const MAX_EVIDENCE = 32;
-const TMP_STALE_MS = 5 * 60_000;
 const DEFAULT_MAX_ACTIVE = 800;
 const DEFAULT_MAX_INLINE_TOMBSTONES = 400;
 const EMPTY_STATE: CertificationOperationLedgerState = {
@@ -388,22 +385,9 @@ function validateArchiveRef(raw: unknown): CertificationArchiveRef {
   return { version: 1, fileName, sha256: digest(raw.sha256, "archive digest"), count: Number(raw.count) };
 }
 
-function cleanupStaleTemps(filePath: string, nowMs = Date.now()): void {
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) return;
-  const prefix = `.${path.basename(filePath)}.`;
-  for (const name of fs.readdirSync(dir)) {
-    if (!name.startsWith(prefix) || !name.endsWith(".tmp")) continue;
-    const target = path.join(dir, name);
-    try {
-      if (nowMs - fs.statSync(target).mtimeMs >= TMP_STALE_MS) fs.rmSync(target, { force: true });
-    } catch { /* concurrent writer owns or removed it */ }
-  }
-}
-
 function readState(filePath: string): CertificationOperationLedgerState {
   if (!fs.existsSync(filePath)) return clone(EMPTY_STATE);
-  if (fs.statSync(filePath).size > MAX_FILE_BYTES) throw new CertificationPersistenceError("oversized", "Certification ledger exceeds size limit");
+  if (fs.statSync(filePath).size > CERTIFICATION_MAX_FILE_BYTES) throw new CertificationPersistenceError("oversized", "Certification ledger exceeds size limit");
   let parsed: unknown;
   try { parsed = JSON.parse(fs.readFileSync(filePath, "utf8")); } catch {
     throw new CertificationPersistenceError("corrupt", "Certification ledger is corrupt or truncated");
@@ -438,6 +422,8 @@ function readState(filePath: string): CertificationOperationLedgerState {
   return state;
 }
 
+type NextModeAttempt = Pick<CertificationModeOperation, "operationKey" | "modelKey" | "taskKind" | "attempt"> & { expectedRevision: number; now: string };
+
 export class OperationLedger {
   private state: CertificationOperationLedgerState;
   private readonly write: OperationLedgerWrite;
@@ -458,7 +444,7 @@ export class OperationLedger {
     this.maxInlineTombstones = dependencies.maxInlineTombstones ?? DEFAULT_MAX_INLINE_TOMBSTONES;
     this.archive = new CertificationOperationArchive(
       path.join(path.dirname(filePath), `${path.basename(filePath)}.archive`),
-      MAX_FILE_BYTES,
+      CERTIFICATION_MAX_FILE_BYTES,
       this.writeArchive,
       validateTombstone,
       validateArchiveRef,
@@ -506,16 +492,6 @@ export class OperationLedger {
     const inline = state.tombstones.find((item) => item.idempotencyHash === idempotencyHash);
     if (inline) return inline.canonicalRunId;
     return this.archive.find(idempotencyHash, state.archives)?.canonicalRunId;
-  }
-
-  bindingForIdempotencyKey(idempotencyKey: string): { canonicalRunId: string; contractDigest: string } | undefined {
-    const idempotencyHash = hash(idempotencyKey);
-    const state = this.refresh();
-    const active = state.operations.find((item) => item.idempotencyHash === idempotencyHash);
-    if (active) return { canonicalRunId: active.runId, contractDigest: active.contractDigest };
-    const terminal = state.tombstones.find((item) => item.idempotencyHash === idempotencyHash)
-      || this.archive.find(idempotencyHash, state.archives);
-    return terminal ? { canonicalRunId: terminal.canonicalRunId, contractDigest: terminal.contractDigest } : undefined;
   }
 
   begin(input: {
@@ -618,35 +594,25 @@ export class OperationLedger {
     });
   }
 
-  markSubmitting(runId: string, input: {
-    operationKey: string;
-    modelKey: string;
-    taskKind: CertificationModeOperation["taskKind"];
-    attempt: number;
-    providerIdempotency: RemoteIdempotencyCapability;
-    expectedRevision: number;
-    now: string;
-  }): CertificationOperationRecord {
-    return this.update(runId, input.expectedRevision, (current) => {
+  markSubmitting(runId: string, input: NextModeAttempt & Pick<CertificationModeOperation, "providerIdempotency">): CertificationOperationRecord {
+    return this.openMode(runId, { ...input, checkpoint: "submitting", submissionState: "submitting" });
+  }
+
+  /** 本机做完的格式检查：没有「交出去」这一步，一次写下结果。 */
+  recordLocalCheck(runId: string, input: NextModeAttempt & { settledResult: CertificationSettledResult }): CertificationOperationRecord {
+    return this.openMode(runId, { ...input, checkpoint: "settled", submissionState: "settled" });
+  }
+
+  private openMode(runId: string, input: NextModeAttempt & Partial<CertificationModeOperation>): CertificationOperationRecord {
+    const { expectedRevision, now, ...mode } = input;
+    return this.update(runId, expectedRevision, (current) => {
       if (["cancelled", "superseded"].includes(current.checkpoint)) throw new Error("Certification is cancelled");
-      const identity = certificationModeIdentity(input.modelKey, input.taskKind);
-      const priorIndex = current.modeOperationKeys[identity];
+      const priorIndex = current.modeOperationKeys[certificationModeIdentity(mode.modelKey, mode.taskKind)];
       const prior = priorIndex ? current.modeOperations[priorIndex.operationKey] : undefined;
       if (prior && ["submitting", "submitted", "unknown"].includes(prior.submissionState)) throw new Error("Unknown or submitted work must reconcile before another create");
-      if (prior && input.attempt <= prior.attempt) throw new Error("Certification attempt must advance the latest mode attempt");
-      const mode = validateMode({
-        operationKey: input.operationKey,
-        modelKey: input.modelKey,
-        taskKind: input.taskKind,
-        attempt: input.attempt,
-        checkpoint: "submitting",
-        providerIdempotency: input.providerIdempotency,
-        submissionState: "submitting",
-        artifactEvidence: [],
-        createdAt: input.now,
-        updatedAt: input.now,
-      });
-      return this.withModeProjection(current, mode);
+      if (prior && mode.attempt <= prior.attempt) throw new Error("Certification attempt must advance the latest mode attempt");
+      const { providerIdempotency } = current;
+      return this.withModeProjection(current, validateMode({ providerIdempotency, ...mode, artifactEvidence: [], createdAt: now, updatedAt: now }));
     });
   }
 
@@ -781,7 +747,7 @@ export class OperationLedger {
         archive: this.archive,
         maxActiveOperations: this.maxActiveOperations,
         maxInlineTombstones: this.maxInlineTombstones,
-        maxFileBytes: MAX_FILE_BYTES,
+        maxFileBytes: CERTIFICATION_MAX_FILE_BYTES,
         maxOperations: MAX_OPERATIONS,
       });
       this.lock.assertOwned(lease);

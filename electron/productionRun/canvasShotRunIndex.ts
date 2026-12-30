@@ -2,6 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { writeJsonFileAtomic } from "../jsonFile";
 import path from "node:path";
+import { CANVAS_RUN_PREFIX } from "../shared/canvas/canvasRunIdentity";
+
+export { canvasRunRecordIdOf } from "../shared/canvas/canvasRunIdentity";
 
 /**
  * 画布单镜 Run 的身份与「还没收尾的」轻量索引（发动机收敛第一刀，岔路 F1：每点一次 ↑ 建一个单镜 Run）。
@@ -17,8 +20,6 @@ import path from "node:path";
  * 标记写在建 Run **之前**，所以崩溃只会多出一个空标记，不会漏掉一个在途的 Run。
  */
 
-export const CANVAS_RUN_PREFIX = "canvas-";
-
 const RUN_ID = /^[A-Za-z0-9._-]{1,160}$/;
 
 export function isCanvasRunId(runId: string): boolean {
@@ -30,11 +31,6 @@ export function canvasRunIdFor(runRecordId: string): string {
   const runId = `${CANVAS_RUN_PREFIX}${String(runRecordId || "").trim()}`;
   if (!RUN_ID.test(runId) || runRecordId.trim() === "") throw new Error("Invalid canvas run record id");
   return runId;
-}
-
-/** 反查：单镜 Run 号 → 渲染层那一次的运行记录号（主进程报「这一镜还有一笔没收尾」时带上它，渲染层按号写自己那条记录）。 */
-export function canvasRunRecordIdOf(runId: string): string {
-  return canvasRunIdGuard(runId).slice(CANVAS_RUN_PREFIX.length);
 }
 
 /** The renderer polls by its own click id even after attaching to another Run. */
@@ -56,7 +52,7 @@ export function attachCanvasRun(projectRoot: string, click: string, owner: strin
   writeJsonFileAtomic(canvasAttachmentPath(projectRoot, click), { runId: canvasRunIdGuard(owner) });
 }
 
-function openDir(projectDir: string): string {
+export function canvasOpenDir(projectDir: string): string {
   return path.join(projectDir, ".nomi", "canvas-runs", "open");
 }
 
@@ -70,7 +66,7 @@ function nodeKey(nodeId: string): string {
 const SEPARATOR = "~";
 
 export function markCanvasRunOpen(projectDir: string, runId: string, nodeId: string): void {
-  const dir = openDir(projectDir);
+  const dir = canvasOpenDir(projectDir);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${nodeKey(nodeId)}${SEPARATOR}${canvasRunIdGuard(runId)}.json`), `${JSON.stringify({ nodeId })}
 `, "utf8");
@@ -79,7 +75,7 @@ export function markCanvasRunOpen(projectDir: string, runId: string, nodeId: str
 export function markCanvasRunSettled(projectDir: string, runId: string): void {
   const suffix = `${SEPARATOR}${canvasRunIdGuard(runId)}.json`;
   try {
-    const dir = openDir(projectDir);
+    const dir = canvasOpenDir(projectDir);
     for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
       if (name.endsWith(suffix)) fs.rmSync(path.join(dir, name), { force: true });
     }
@@ -90,7 +86,7 @@ export function markCanvasRunSettled(projectDir: string, runId: string): void {
 
 /** 还挂着「没收尾」标记的画布 Run（可选只要某个节点的）。只列目录，不打开文件。 */
 export function openCanvasRuns(projectDir: string, nodeId?: string): OpenCanvasRun[] {
-  const dir = openDir(projectDir);
+  const dir = canvasOpenDir(projectDir);
   if (!fs.existsSync(dir)) return [];
   const prefix = nodeId === undefined ? "" : `${nodeKey(nodeId)}${SEPARATOR}`;
   const runs: OpenCanvasRun[] = [];

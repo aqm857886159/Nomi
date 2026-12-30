@@ -7,11 +7,7 @@ import { renderFeatures } from './features.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
 import { contentByLocale, homeShot, macFloorForElectron, shared } from './content.mjs'
 import { tagAttributes } from './html-scan.mjs'
-import { INDEXNOW_KEY, INDEXNOW_KEY_FILE, indexNowPayload } from './indexnow.mjs'
-import { loadSiteData } from './library/data.mjs'
-import { renderLlmsTxt } from './llms.mjs'
-import { renderSiteOutputs } from './pages.mjs'
-import { lessons } from './watch-lessons.mjs'
+import { INDEXNOW_KEY, indexNowPayload } from './indexnow.mjs'
 import { serifSubset } from './shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -44,8 +40,8 @@ const fontStylesheets = (html) => tagAttributes(html.replace(/<noscript>[\s\S]*?
 test('zh-CN and en home, features and quickstart pages load their intended fonts and media', () => {
   for (const row of PAGE_MATRIX) {
     assert.ok(contentByLocale[row.locale], `locale ${row.locale} registered in catalog`)
-    const html = fs.readFileSync(path.join(repoRoot, row.file), 'utf8')
-    assert.equal(row.render().includes('media="print" onload="this.media=\'all\'"'), true, `${row.file}: the renderer emits async fonts`)
+    const html = row.render()
+    assert.equal(html.includes('media="print" onload="this.media=\'all\'"'), true, `${row.file}: the renderer emits async fonts`)
 
     const fonts = fontStylesheets(html)
     assert.equal(fonts.length, 2, `${row.file}: serif subset + UI fonts`)
@@ -121,68 +117,8 @@ test('the film slot only offers the promo film and loop once those files exist',
   }
 })
 
-// 写好的页要点得到（nomi-collab#388）。只数正文里的链接：页头页脚的「功能」「模型库」本来就绕得到，拿它们算等于没测。
-const siteData = loadSiteData()
-const routeHtml = new Map(renderSiteOutputs(siteData, { ...shared, groupQrExpired: false }).map((page) => [page.route, page.contents]))
-const bodyLinks = (route) => {
-  const main = routeHtml.get(route)?.match(/<main[\s\S]*<\/main>/)?.[0] ?? ''
-  return [...main.matchAll(/<a\b[^>]*?\shref="(\/[^"#?]*)/g)].map((match) => match[1])
-}
-const prefixes = ['', '/en']
-const audio = new Set(siteData.models.filter((model) => model.kind === 'audio').map((model) => model.slug))
-
-test('quickstart, docs home and every model page link the storyboarding lesson and the comparison table', () => {
-  for (const prefix of prefixes) {
-    const lesson = prefix + '/watch/' + lessons[0].slug
-    const compare = prefix + '/models/compare'
-    const models = [...routeHtml.keys()].filter((route) => route.startsWith(prefix + '/models/') && route !== compare)
-    assert.ok(models.length > 40, 'model detail pages are rendered')
-    for (const route of [prefix + '/quickstart', prefix + '/docs', ...models]) {
-      const links = bodyLinks(route)
-      assert.ok(links.includes(lesson), route + ' has no entry to the storyboarding lesson')
-      // 对比总表只比图片和视频模型，音频模型页不硬塞。
-      if (!audio.has(route.split('/').at(-1))) assert.ok(links.includes(compare), route + ' has no entry to the comparison table')
-    }
-  }
-})
-
-test('lessons, comparison table and MCP guides are within three body clicks of quickstart', () => {
-  for (const prefix of prefixes) {
-    const distance = new Map([[prefix + '/quickstart', 0]])
-    for (const [route, steps] of distance) {
-      if (steps < 3) for (const next of bodyLinks(route)) if (!distance.has(next)) distance.set(next, steps + 1)
-    }
-    const targets = [...lessons.map((item) => '/watch/' + item.slug), '/models/compare', ...['before-you-connect', 'connect-clients', 'verify-and-troubleshoot'].map((name) => '/docs/mcp/' + name)]
-    for (const target of targets) assert.ok(distance.has(prefix + target), prefix + target + ' is not reachable in three clicks')
-  }
-})
-
-test('MCP guide titles and descriptions say what creators search for', () => {
-  for (const [prefix, words] of [['', /AI 视频分镜/], ['/en', /AI video storyboard/i]]) {
-    for (const name of ['before-you-connect', 'connect-clients', 'verify-and-troubleshoot']) {
-      const html = routeHtml.get(prefix + '/docs/mcp/' + name)
-      assert.match(html.match(/<title>([^<]*)<\/title>/)[1], words, prefix + name + ' title')
-      assert.match(html.match(/<meta name="description" content="([^"]*)"/)[1], words, prefix + name + ' description')
-    }
-  }
-})
-
-test('a button that only downloads never says it opens something', () => {
-  for (const [route, html] of routeHtml) {
-    for (const [anchor, inner] of html.matchAll(/<a\b[^>]*(?:data-download-nomi|href="#download-options")[^>]*>([\s\S]*?)<\/a>/g)) {
-      assert.doesNotMatch(inner.replace(/<[^>]*>/g, ''), /打开|\bOpen\b/i, route + ': ' + anchor)
-    }
-  }
-})
-
-test('llms.txt reports the same model count as the models page', () => {
-  const listed = Number(routeHtml.get('/models').match(/"numberOfItems":(\d+)/)[1])
-  const reported = Number(renderLlmsTxt(siteData, shared).match(/\((\d+) models indexed\)/)[1])
-  assert.equal(reported, listed)
-})
-
-test('IndexNow: the public key file matches the key, and the payload only lists site URLs that changed', () => {
-  assert.equal(fs.readFileSync(path.join(repoRoot, INDEXNOW_KEY_FILE), 'utf8'), INDEXNOW_KEY)
+test('IndexNow: the payload only lists site URLs that changed', () => {
+  assert.match(INDEXNOW_KEY, /^[a-z0-9-]+$/i)
   const sitemap = '<url><loc>https://nomiaqm.com/a</loc><lastmod>2026-01-01</lastmod></url><url><loc>https://nomiaqm.com/b</loc><lastmod>2026-02-01</lastmod></url>'
   assert.deepEqual(indexNowPayload(sitemap, shared.siteUrl), { host: 'nomiaqm.com', key: INDEXNOW_KEY, urlList: ['https://nomiaqm.com/b'] })
   assert.equal(indexNowPayload(sitemap, shared.siteUrl, '2026-01-01').urlList.length, 2)

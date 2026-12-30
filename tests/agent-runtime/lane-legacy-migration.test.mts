@@ -48,6 +48,23 @@ test('migration archives exact source bytes, imports once and never revives a us
   assert.equal(fs.readFileSync(options.receipt, 'utf8'), 'G5 sentinel');
 });
 
+test('swapping a verified archive directory for a byte-identical copy preserves the original conversation', async t => {
+  const options = await fixture(t);
+  const nomi = join(options.projectDir, '.nomi');
+  const manifest = () => JSON.parse(fs.readFileSync(join(nomi, 'lane-legacy-migration.json'), 'utf8'));
+  let directory = '';
+  await assert.rejects(migrateLaneLegacy({ ...options, checkpoint: async stage => {
+    if (stage !== 'verified') return;
+    directory = join(nomi, 'legacy-archive', manifest().transactionId);
+    fs.renameSync(directory, directory + '.original');
+    await cp(directory + '.original', directory, { recursive: true });
+  } }), /legacy-file-identity-or-content-changed/);
+  assert.equal(manifest().phase, 'verified');
+  assert.deepEqual(fs.readFileSync(options.source), options.bytes);
+  assert.deepEqual(fs.readFileSync(join(directory, 'agent-chat-v2.json')), options.bytes);
+  assert.equal(fs.readFileSync(options.receipt, 'utf8'), 'G5 sentinel');
+});
+
 test('each interrupted append resumes only the committed prefix without duplicating source items', async t => {
   for (const boundary of [0, 1, 2, 3]) await t.test(`append ${boundary}`, async st => {
     const options = await fixture(st); let calls = 0;

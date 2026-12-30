@@ -14,6 +14,10 @@ import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanel
 const t = (key: string, options?: Record<string, unknown>): string =>
   options ? `${key}(${Object.entries(options).map(([k, v]) => `${k}=${String(v)}`).join(',')})` : key
 
+/** 桩翻译下，发送键那一句「约 N 积分」印成什么。 */
+const about = (amount: string): string => t('generationCommon.composer.sendCost.amount.about', { amount })
+const aboutCredits = (value: string): string => about(t('generationCommon.composer.sendCost.amount.credits', { value }))
+
 const DRAFTED = { providerId: 'apimart', modelId: 'seedance-2-fast' } as const
 /** 价目主人对 APIMart 一镜报的价（用户在目录里填的点数，带美元换算）：卡上照发送键那一格印。 */
 const priced = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:apimart/seedance-2-fast' })
@@ -50,7 +54,7 @@ describe('付费卡投影 · 等人决定', () => {
   it('单段：一行 + 「生成」；条上不画标题问话，共同参数就是这一镜的参数；不挂「不生成 ×」', () => {
     const card = project([shot(1)], [facts(1)])
     expect(card.slot.title).toBe('')
-    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.generate')
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendCard.generate · ${aboutCredits('0.7')}`)
     expect(card.slot.price).toBeUndefined()
     expect(card.summary).toBe('agentPanelV4.spendCard.summaryPickedModel(model=Seedance 2.0 Fast,picked=agentPanelV4.spendParamsModelPicked) · 16:9 · 480p · 4s')
     expect(card.pointers).toEqual([{ shotId: 's1', nodeId: 'n1', shotRef: '镜 01', removed: false, exclusion: null }])
@@ -65,11 +69,12 @@ describe('付费卡投影 · 等人决定', () => {
     expect(noModel.summary).not.toContain('agentPanelV4.spendParamsModelPicked')
   })
 
-  it('三段同价：「全部生成（3）」+ 不印合计金额、不出逐镜折叠；逐镜不同的时长不进共同参数、回到各自那一行', () => {
+  it('三段同价：按钮写「全部生成（3）· 约多少」、不出逐镜折叠；逐镜不同的时长不进共同参数、回到各自那一行', () => {
     const card = project([shot(1), shot(2), shot(3)], [facts(1), facts(2), facts(3, { durationSec: 5 })])
-    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.generateAll(count=3)')
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendCard.generateAll(count=3) · ${aboutCredits('2.1')}`)
     expect(card.slot.price).toBeUndefined()
-    expect(JSON.stringify(card)).not.toContain('¥')
+    expect(card.slot.account, '定过默认模型的人，按钮左边照旧什么都没有').toBeUndefined()
+    expect(card.tier, '没有归两格管的镜头就没有两格').toBeUndefined()
     expect(card.summary).toBe('agentPanelV4.spendCard.summaryPickedModel(model=Seedance 2.0 Fast,picked=agentPanelV4.spendParamsModelPicked) · 16:9 · 480p')
     expect(card.pointers.map((pointer) => pointer.note)).toEqual(['4s', '4s', '5s'])
     const uniform = project([shot(1), shot(2), shot(3)], [facts(1), facts(2), facts(3)])
@@ -82,14 +87,15 @@ describe('付费卡投影 · 等人决定', () => {
   it('各镜价格不同：折叠明细逐镜印价（名字与指向元素同一个）+ 仅含已知项的小计，不标成总价（D5）', () => {
     const card = project([shot(1), shot(2)], [facts(1), facts(2, { aspect: '9:16', durationSec: 5, price: priced(0.88) })])
     expect(card.slot.price?.perItemLabel).toBe('agentPanelV4.spendParamsPerItem')
-    // 每镜那一格就是发送键那一格：点数带硬币（unit=credits），不再印成「¥0.70」（旧卡把目录点数当人民币印，单位错）。
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendCard.generateAll(count=2) · ${aboutCredits('1.58')}`)
+    // 每镜那一格就是发送键那一格：单位写成字，不再印成「¥0.70」（旧卡把目录点数当人民币印，单位错）。
     expect(card.slot.price?.perItem).toEqual([
-      { label: '镜 01 · Seedance 2.0 Fast · 16:9 · 4s', amount: '≈0.7', unit: 'credits' },
-      { label: '镜 02 · Seedance 2.0 Fast · 9:16 · 5s', amount: '≈0.88', unit: 'credits' },
+      { label: '镜 01 · Seedance 2.0 Fast · 16:9 · 4s', amount: aboutCredits('0.7'), unit: 'credits' },
+      { label: '镜 02 · Seedance 2.0 Fast · 9:16 · 5s', amount: aboutCredits('0.88'), unit: 'credits' },
     ])
     expect(card.slot.price?.subtotal).toEqual({
       label: 'generationCommon.batchPlan.estCost',
-      parts: [{ text: '≈1.58', unit: 'credits' }],
+      amount: aboutCredits('1.58'),
     })
     expect(card.slot.price?.summary).toBeUndefined()
     expect(card.summary).toBe('agentPanelV4.spendCard.summaryPickedModel(model=Seedance 2.0 Fast,picked=agentPanelV4.spendParamsModelPicked) · 480p')
@@ -97,7 +103,7 @@ describe('付费卡投影 · 等人决定', () => {
     expect(card.pointers.map((pointer) => pointer.note)).toEqual(['16:9 · 4s', '9:16 · 5s'])
   })
 
-  it('混有算不出价的镜：折叠明细展示已知价（≈）+ 未知项印 —（unit=none，绝不写 0）+ 仅加已知项的小计与「另有 N 项没有价格」', () => {
+  it('混有算不出价的镜：折叠明细展示已知价+ 未知项印 —（unit=none，绝不写 0）+ 仅加已知项的小计与「另有 N 项没有价格」', () => {
     for (const price of [
       null,
       { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
@@ -106,40 +112,41 @@ describe('付费卡投影 · 等人决定', () => {
     ] as const) {
       const card = project([shot(1), shot(2)], [facts(1), facts(2, { price })])
       expect(card.slot.price?.perItem).toEqual([
-        { label: '镜 01 · Seedance 2.0 Fast · 16:9 · 4s', amount: '≈0.7', unit: 'credits' },
+        { label: '镜 01 · Seedance 2.0 Fast · 16:9 · 4s', amount: aboutCredits('0.7'), unit: 'credits' },
         { label: '镜 02 · Seedance 2.0 Fast · 16:9 · 4s', amount: '—', unit: 'none' },
       ])
       expect(card.slot.price?.subtotal).toEqual({
         label: 'generationCommon.batchPlan.estCost',
-        parts: [{ text: '≈0.7', unit: 'credits' }],
+        amount: aboutCredits('0.7'),
       })
       expect(card.slot.price?.summary).toBe('agentPanelV4.spendPriceUnknownMore(count=1)')
+      expect(card.slot.confirmLabel, '有一镜估不出：按钮说「至少」，不把半截的数当全部').toBe(`agentPanelV4.spendCard.generateAll(count=2) · ${t('generationCommon.composer.sendCost.amount.atLeast', { amount: t('generationCommon.composer.sendCost.amount.credits', { value: '0.7' }) })}`)
       expect(JSON.stringify(card)).not.toMatch(/¥0(?!\.\d*[1-9])/)
     }
     // 两镜已知同价 + 一镜未知：依然展开折叠，小计只加已知两镜，summary 只数未知的那 1 项。
     const sameKnown = project([shot(1), shot(2), shot(3)], [facts(1), facts(2), facts(3, { price: null })])
     expect(sameKnown.slot.price?.perItem.map((item) => ({ amount: item.amount, unit: item.unit }))).toEqual([
-      { amount: '≈0.7', unit: 'credits' },
-      { amount: '≈0.7', unit: 'credits' },
+      { amount: aboutCredits('0.7'), unit: 'credits' },
+      { amount: aboutCredits('0.7'), unit: 'credits' },
       { amount: '—', unit: 'none' },
     ])
     expect(sameKnown.slot.price?.subtotal).toEqual({
       label: 'generationCommon.batchPlan.estCost',
-      parts: [{ text: '≈1.4', unit: 'credits' }],
+      amount: aboutCredits('1.4'),
     })
     expect(sameKnown.slot.price?.summary).toBe('agentPanelV4.spendPriceUnknownMore(count=1)')
     // 中英文真实词典下小计前缀与未知项说明都准确且不标成总价。
     const zh = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('zh-CN') as unknown as typeof t, { locale: 'zh-CN', unit: 'credits' })!
     const en = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('en') as unknown as typeof t, { locale: 'en', unit: 'credits' })!
-    expect(zh.slot.price?.subtotal).toEqual({ label: '预估：', parts: [{ text: '≈0.7', unit: 'credits' }] })
+    expect(zh.slot.price?.subtotal).toEqual({ label: '预估：', amount: '约 0.7 积分' })
     expect(zh.slot.price?.summary).toBe('，另有 1 项没有价格')
-    expect(en.slot.price?.subtotal).toEqual({ label: 'Estimate:', parts: [{ text: '≈0.7', unit: 'credits' }] })
+    expect(en.slot.price?.subtotal).toEqual({ label: 'Estimate:', amount: 'about 0.7 credits' })
     expect(en.slot.price?.summary).toBe(', 1 more without price')
     expect(zh.slot.price?.subtotal.label).not.toContain('总价')
     expect(en.slot.price?.subtotal.label).not.toMatch(/total/i)
   })
 
-  it('全部镜算不出价：页脚与逐镜折叠整行不印，绝不写 0（3.5）', () => {
+  it('全部镜算不出价：按钮照实写「价未知」、逐镜折叠不出，绝不写 0（3.5）', () => {
     for (const price of [
       null,
       { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
@@ -147,6 +154,7 @@ describe('付费卡投影 · 等人决定', () => {
     ] as const) {
       const card = project([shot(1), shot(2)], [facts(1, { price }), facts(2, { price })])
       expect(card.slot.price).toBeUndefined()
+      expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.generateAll(count=2) · generationCommon.composer.sendCost.unknownPill')
       expect(JSON.stringify(card)).not.toMatch(/¥0(?!\.\d*[1-9])/)
     }
   })
@@ -155,16 +163,18 @@ describe('付费卡投影 · 等人决定', () => {
     const local: VendorPricePreview = { kind: 'local', origin: 'local', source: 'comfy', unit: 'usd', usd: 0 }
     // 只有已知价 + 本机跑：没有未知项、已知价同价 → 不出折叠。
     expect(project([shot(1), shot(2)], [facts(1), facts(2, { price: local })]).slot.price).toBeUndefined()
-    // 已知价 + 本机跑 + 未知价：summary 只数未知的那 1 项，小计只加已知价，本机跑同样不写 0、无硬币。
+    // 全在本机跑：不要钱，按钮上不写钱。
+    expect(project([shot(1), shot(2)], [facts(1, { price: local }), facts(2, { price: local })]).slot.confirmLabel).toBe('agentPanelV4.spendCard.generateAll(count=2)')
+    // 已知价 + 本机跑 + 未知价：summary 只数未知的那 1 项，小计只加已知价，本机跑同样不写 0。
     const mixed = project([shot(1), shot(2), shot(3)], [facts(1), facts(2, { price: local }), facts(3, { price: null })])
     expect(mixed.slot.price?.perItem.map((item) => ({ amount: item.amount, unit: item.unit }))).toEqual([
-      { amount: '≈0.7', unit: 'credits' },
+      { amount: aboutCredits('0.7'), unit: 'credits' },
       { amount: '—', unit: 'none' },
       { amount: '—', unit: 'none' },
     ])
     expect(mixed.slot.price?.subtotal).toEqual({
       label: 'generationCommon.batchPlan.estCost',
-      parts: [{ text: '≈0.7', unit: 'credits' }],
+      amount: aboutCredits('0.7'),
     })
     expect(mixed.slot.price?.summary).toBe('agentPanelV4.spendPriceUnknownMore(count=1)')
     // 本机跑 + 未知价（无已知价）：整块不出。
@@ -176,8 +186,8 @@ describe('付费卡投影 · 等人决定', () => {
     const card = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: prices[1]! })], IDLE, t, { locale: 'zh-CN', unit })!
     expect(card.slot.price?.perItem.map(({ amount, unit: printed }) => ({ text: amount, unit: printed })))
       .toEqual(prices.map((price) => sendCostPrinted(price as Extract<VendorPricePreview, { kind: 'estimate' }>, 'zh-CN', unit, t)))
-    expect(card.slot.price?.subtotal.parts)
-      .toEqual(priceTotalsText(sumPricesByUnit(prices.map((price) => ({ vendorKey: 'apimart', price }))), 'zh-CN', unit, t).parts)
+    expect(card.slot.price?.subtotal.amount)
+      .toBe(priceTotalsText(sumPricesByUnit(prices.map((price) => ({ vendorKey: 'apimart', price }))), 'zh-CN', unit, t).amount)
   })
 
   it('美元价与点数价印出来不一样就算不同价（不比内部数，比印出来的那一格）；跨单位分桶不相加', () => {
@@ -185,7 +195,7 @@ describe('付费卡投影 · 等人决定', () => {
     const card = project([shot(1), shot(2)], [facts(1), facts(2, { price: usdOnly })])
     expect(card.slot.price?.perItem.map((item) => item.unit)).toEqual(['credits', 'usd'])
     // 同一美元桶混有「带换算」与「纯美元」：按 sumPricesByUnit 规则不混用换算值，回退美元小计。
-    expect(card.slot.price?.subtotal.parts).toEqual([{ text: '≈$0.14', unit: 'usd' }])
+    expect(card.slot.price?.subtotal.amount).toBe(about('$0.14'))
     // 美元 + 另一家原生点数：按单位分桶保留两段，永不跨单位相加。
     const relayCredits: VendorPricePreview = { kind: 'estimate', origin: 'catalog', vendorName: 'Acme Relay', unit: 'credits', credits: 5, source: 'catalog:relay/sora-2' }
     const multiUnit = projectSpendCard(
@@ -195,17 +205,14 @@ describe('付费卡投影 · 等人决定', () => {
       i18n.getFixedT('zh-CN') as unknown as typeof t,
       { locale: 'zh-CN', unit: 'credits' },
     )!
-    expect(multiUnit.slot.price?.subtotal.parts).toEqual([
-      { text: '≈0.7', unit: 'credits' },
-      { text: '≈5 点', unit: 'credits' },
-    ])
+    expect(multiUnit.slot.price?.subtotal.amount).toBe('约 0.7 积分 + 5 点')
   })
 
   it('图片：主按钮说「张」；有一段视频就说视频', () => {
     const images = project([shot(1, { kind: 'image' }), shot(2, { kind: 'image' })], [facts(1, { durationSec: null }), facts(2, { durationSec: null })])
-    expect(images.slot.confirmLabel).toBe('agentPanelV4.spendCard.generateAllImage(count=2)')
+    expect(images.slot.confirmLabel).toBe(`agentPanelV4.spendCard.generateAllImage(count=2) · ${aboutCredits('1.4')}`)
     const mixed = project([shot(1, { kind: 'image' }), shot(2)], [facts(1), facts(2)])
-    expect(mixed.slot.confirmLabel).toBe('agentPanelV4.spendCard.generateAll(count=2)')
+    expect(mixed.slot.confirmLabel).toBe(`agentPanelV4.spendCard.generateAll(count=2) · ${aboutCredits('1.4')}`)
   })
 
   it('逐镜不同的说明只给这一下要交的行：去掉了的不挂、也不参与算「哪一样不同」', () => {
@@ -219,7 +226,7 @@ describe('付费卡投影 · 不生成 / 恢复 / 删除 / 节点上点过 ↑',
   it('「不生成 ×」去掉一镜：N 减一、主按钮不交它、那一格改挂「恢复」（3.4）', () => {
     const card = project([shot(1), shot(2, { offer: 'removed' }), shot(3)], [facts(1), facts(2), facts(3)])
     expect(card.slot.title).toBe('')
-    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.generateAll(count=2)')
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendCard.generateAll(count=2) · ${aboutCredits('1.4')}`)
     expect(card.pointers.map((pointer) => pointer.exclusion)).toEqual(['exclude', 'restore', 'exclude'])
     expect(card.primary).toEqual({ kind: 'generate', shotIds: ['s1', 's3'] })
   })
@@ -233,6 +240,13 @@ describe('付费卡投影 · 不生成 / 恢复 / 删除 / 节点上点过 ↑',
     expect(card.primary).toEqual({ kind: 'generate', shotIds: [] })
   })
 
+  it('拆解表里说了「不拍了」的一镜：和去掉一样，不数它、不算它的钱、不说成没发出去；宿主那本账晚一步也一样', () => {
+    const card = project([shot(1), shot(2), shot(3, { offer: 'not_sent' })], [facts(1), facts(2, { dropped: true }), facts(3, { dropped: true })])
+    expect(card.primary).toEqual({ kind: 'generate', shotIds: ['s1'] })
+    expect(card.slot).not.toHaveProperty('failed')
+    expect(card.pointers.map((pointer) => [pointer.exclusion, pointer.outcome])).toEqual([['exclude', undefined], ['restore', undefined], ['restore', undefined]])
+  })
+
   it('节点被删：指向元素「已删除」、不能恢复，N 跟着变（3.12）；宿主还没记上删除时也不交它', () => {
     const card = project(
       [shot(1), shot(2, { offer: 'removed' }), shot(3)],
@@ -240,7 +254,7 @@ describe('付费卡投影 · 不生成 / 恢复 / 删除 / 节点上点过 ↑',
     )
     expect(card.pointers.map((pointer) => [pointer.removed, pointer.exclusion])).toEqual([[false, 'exclude'], [true, null], [false, null]])
     expect(card.primary).toEqual({ kind: 'generate', shotIds: ['s1'] })
-    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.generateAll(count=1)')
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendCard.generateAll(count=1) · ${aboutCredits('0.7')}`)
   })
 
   it('还没落到画布上的那一镜：指向元素是不可点的占位（nodeId 空），卡不算它、不交它', () => {
@@ -255,7 +269,7 @@ describe('付费卡投影 · 不生成 / 恢复 / 删除 / 节点上点过 ↑',
   it('节点上点过 ↑（画布接走了）：卡说「生成剩下 N 段」，按钮只数剩下的（3.3）', () => {
     const card = project([shot(1, { offer: 'taken_by_canvas' }), shot(2), shot(3)], [facts(1), facts(2), facts(3)])
     expect(card.slot.title).toBe('')
-    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendConfirmRemainingVideo(count=2)')
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendConfirmRemainingVideo(count=2) · ${aboutCredits('1.4')}`)
     expect(card.pointers[0]!.exclusion).toBeNull()
     expect(card.primary).toEqual({ kind: 'generate', shotIds: ['s2', 's3'] })
   })
@@ -300,12 +314,43 @@ describe('付费卡投影 · 失败留在卡里', () => {
     expect(card.slot.title).toBe('agentPanelV4.spendCard.failedTitle.notSent(shot=镜 02)')
     expect(card.slot.failed).toBe(true)
     expect(card.slot.dismissLabel).toBe('agentPanelV4.spendCard.decline')
-    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.retry')
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendCard.retry · ${aboutCredits('0.7')}`)
     expect(card.notices, '原因只说一遍：条上不再摆红字原因（2026-11-16）').toEqual([])
     expect(card.pointers[2]!.hostStatus).toBe('agentPanelV4.spendCard.pointerNotSentYet')
     expect(card.pointers[1]!.hostFailure).toBe('agentPanelV4.spendCard.pointerFailed')
     expect(card.pointers[1]!.outcome, '原因写在那一行').toBe('agentPanelV4.spendCard.failure.provider_not_reached')
     expect(card.primary).toEqual({ kind: 'retry', shotIds: ['s2'] })
+  })
+
+  it('旧出价失效只定位原镜头，混合重试也不再交这一镜', () => {
+    const stale = shot(1, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_requote_required' } })
+    const card = project([stale], [facts(1)])
+    const guidance = [{ tone: 'neutral', text: t('agentPanelV4.spendCard.reconfirmAfterDismiss', { dismissLabel: card.slot.dismissLabel }) }]
+    expect(card.notices).toEqual(guidance)
+    expect(project([stale, shot(2, { offer: 'sent' })], [facts(1), facts(2)]).notices).toEqual(guidance)
+    expect(project([stale, shot(2)], [facts(1), facts(2)]).notices).toEqual([])
+    expect(card.pointers[0]!.outcome).toBe('agentPanelV4.spendCard.failure.generation_requote_required')
+    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.goCheck(shot=镜 01)')
+    expect(card.slot.dismissLabel).toBe('agentPanelV4.spendCard.decline')
+    expect(card.primary).toEqual({ kind: 'locate', nodeId: 'n1', label: '镜 01' })
+
+    // 仅点击后输入变化，按新的可见输入仍可重试，已送过或尚未决定的也不跟着送。
+    const changed = shot(2, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_quote_changed' } })
+    const retrying = [stale, changed, shot(3, { offer: 'sent' }), shot(4)]
+    const amounts = [facts(1), facts(2, { resolution: '720p', price: priced(7) }), facts(3), facts(4)]
+    const mixed = project(retrying, amounts)
+    expect(mixed.primary).toEqual({ kind: 'retry', shotIds: ['s2'] })
+    expect(mixed.slot.confirmLabel).toBe(`agentPanelV4.spendCard.retry · ${aboutCredits('7')}`)
+    expect(mixed.summary).toContain('720p')
+    expect(project(retrying, amounts, { repricing: true }).slot).toMatchObject({
+      actionsDisabled: true, confirmLabel: 'agentPanelV4.spendCard.retry', dismissLabel: 'agentPanelV4.spendCard.decline',
+    })
+    expect(project([changed], [facts(2, { price: null })]).slot.confirmLabel)
+      .toBe('agentPanelV4.spendCard.retry · generationCommon.composer.sendCost.unknownPill')
+    const another = shot(3, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'provider_not_reached' } })
+    expect(project([another, changed], [facts(3, { price: priced(3) }), amounts[1]!]).slot.confirmLabel)
+      .toBe(`agentPanelV4.spendCard.retry · ${aboutCredits('10')}`)
+    expect(project([stale, changed], [facts(1), facts(2)]).notices, '还可重试别的镜，不能引导关掉整个出价').toEqual([])
   })
 
   it('参数被拒：「先不发了 · 去改镜 N」，点了定位到那个节点（不给「再试一次」：同样的参数再发一次还是被拒）', () => {
@@ -352,7 +397,7 @@ describe('付费卡投影 · 本机预检（按下之前就判得出发不出去
   it('有别的段能发：那一镜一行红字说明、不进 N，指向元素写「发不出去」', () => {
     const card = project([shot(1), shot(2), shot(3)], [facts(1), facts(2, blocked('prompt_required')), facts(3)])
     expect(card.slot.failed).toBeUndefined()
-    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.generateAll(count=2)')
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendCard.generateAll(count=2) · ${aboutCredits('1.4')}`)
     expect(card.notices).toEqual([{ tone: 'danger', text: 'agentPanelV4.spendCard.blockedNotice(shot=镜 02,reason=agentPanelV4.spendCard.failure.prompt_required)' }])
     expect(card.pointers[1]).toMatchObject({ hostFailure: 'agentPanelV4.spendCard.pointerCannotSend', exclusion: 'exclude' })
     expect(card.primary).toEqual({ kind: 'generate', shotIds: ['s1', 's3'] })
@@ -438,5 +483,51 @@ describe('确认条 · 等人决定不画标题', () => {
     }
     const nothing = projectSpendCard(pending([shot(1, { offer: 'removed' }), shot(2, { offer: 'removed' })]), [facts(1), facts(2)], IDLE, realT(locale), { locale, unit: 'credits' })!
     expect(nothing.slot.title).toBe(dictionaries[locale].spendCard.titleNothing)
+  })
+
+  it('#81: 六镜同价时主按钮直接携带整批预估合计，去掉一镜跟着减；全未知标未知，重算中/本机不乱印', () => {
+    const six = projectSpendCard(pending(shots(6, 'video')), factsFor(6, 'video'), IDLE, realT('zh-CN'), { locale: 'zh-CN', unit: 'credits' })!
+    expect(six.slot.price, '同价不重复展开逐镜折叠').toBeUndefined()
+    expect(six.slot.confirmLabel).toContain('4.2')
+
+    const five = projectSpendCard(
+      pending([shot(1), shot(2, { offer: 'removed' }), shot(3), shot(4), shot(5), shot(6)]),
+      factsFor(6, 'video'),
+      IDLE,
+      realT('zh-CN'),
+      { locale: 'zh-CN', unit: 'credits' },
+    )!
+    expect(five.slot.confirmLabel).toContain('3.5')
+
+    const explicitUnknown: VendorPricePreview = { kind: 'unknown', reason: 'token', asOf: '2026-12-14' }
+    const allUnknown = projectSpendCard(
+      pending([shot(1), shot(2)]),
+      [facts(1, { price: explicitUnknown }), facts(2, { price: explicitUnknown })],
+      IDLE,
+      realT('zh-CN'),
+      { locale: 'zh-CN', unit: 'credits' },
+    )!
+    expect(allUnknown.slot.confirmLabel).toContain('价未知')
+
+    const local: VendorPricePreview = { kind: 'local', origin: 'local', source: 'comfy', unit: 'usd', usd: 0 }
+    const localCard = projectSpendCard(
+      pending([shot(1), shot(2)]),
+      [facts(1, { price: local }), facts(2, { price: local })],
+      IDLE,
+      realT('zh-CN'),
+      { locale: 'zh-CN', unit: 'credits' },
+    )!
+    expect(localCard.slot.price).toBeUndefined()
+    expect(localCard.slot.confirmLabel).not.toMatch(/积分|¥|\$|0/)
+
+    const loading = projectSpendCard(
+      pending(shots(2, 'video')),
+      [facts(1), facts(2, { price: explicitUnknown })],
+      { ...IDLE, repricing: true },
+      realT('zh-CN'),
+      { locale: 'zh-CN', unit: 'credits' },
+    )!
+    expect(loading.slot.confirmLabel).not.toContain('价未知')
+    expect(loading.slot.confirmLabel).not.toContain('0.7')
   })
 })

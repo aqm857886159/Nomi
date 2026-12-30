@@ -1,5 +1,6 @@
 // 能力核 · 方法路由（单一真相源）。
 // RPC 传输（rpcServer）与 headless host（host）共用这一份 method→core 映射，杜绝两份路由漂移（P1）。
+import type { CanvasNodeAdmission } from './canvasNodeAdmission'
 import type { IssuedByGenerationDomain } from './generationPlanningIssue'
 import {
   createNamedProjectAsync,
@@ -17,14 +18,13 @@ import { isBuiltinMcpClient } from './security'
 import type { CapabilityOriginHost } from './security'
 import { classifyMcpGenerationRoute } from './mcpGenerationPolicy'
 import { dispatchSemanticGeneration, guardLegacyGenerationRoute, isSemanticGenerationRoute } from './generationDispatcher'
-import { leasedProject, openMcpSession } from './dispatcherProjectSession'
+import { leasedProject, leasedProjectParams, openMcpSession } from './dispatcherProjectSession'
 import { dispatchCanvasDelete, dispatchCanvasWrite } from './dispatcherCanvas'
 import { dispatchProductionMethod } from './dispatcherProduction'
 import { RpcError, throwIfRequestAborted } from './rpcError'
 import { MCP_REQUEST_SIGNAL } from './mcpProtocol'
 import { assertOnlyFields } from './dispatcherParams'
 export { RpcError } from './rpcError'
-export type { RpcPolicyErrorCode, RpcPolicyErrorDetails } from './rpcError'
 import type { ProjectLeaseV2 } from './projectLease'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
 import type { ApprovalReceiptAuthority, HumanApprovalReceiptV1 } from './approvalReceipt'
@@ -55,6 +55,11 @@ export type DispatchContext = {
   runTask: RunTaskFn
   fetchTaskResult?: FetchTaskResultFn
   makeGateway: (projectId: string) => ProjectGateway
+  /**
+   * 建节点时那张卡的模型和设置怎么落（`GenerationDomain.admitCanvasNodes`）。必填可空：`null` = 这个宿主没有生成装配，
+   * 点名了模型或设置就当场拒，不许收下却不落。
+   */
+  admitCanvasNodes: CanvasNodeAdmission | null
   productionRuns: Pick<ProductionRunService, 'createDraft' | 'readProjection' | 'readEvents' | 'readArtifactProjection' | 'readFull' | 'command'> & Partial<{
     /** Task 4 versioned artifact MCP seam. Optional keeps low-level test doubles/source-compatible. */
     readArtifactContent: (projectId: string, runId: string, artifactId: string) => unknown
@@ -64,6 +69,8 @@ export type DispatchContext = {
   }>
   /** Transport-owned authority. Request bodies may provide only an audit label, never trust. */
   origin?: { host: CapabilityOriginHost; actorId?: string }
+  /** 请求带了外部助手身份头：即使没有连接证明，也按外部助手要项目钥匙。 */
+  mcpCaller?: boolean
   /** One cohesive, transport-owned project-session authority for every leased MCP capability. */
   projectSession?: Readonly<{
     authority: ProjectSessionAuthority
@@ -103,7 +110,7 @@ export type DispatchContext = {
   /** Bounded canvas landing check after creating/presenting a draft so MCP can report honest node placement. */
   draftLanding?: (projectId: string, operationId: string) => Promise<import('../shared/agentLane/draftCanvasLanding').DraftCanvasLanding | undefined>
   /** Single-engine canvas hand-over shared with the in-app agent panel (D2 Step 3). */
-  handOverToCanvas?: Pick<import('./canvasHandOver').CanvasHandOver, 'handOver'>
+  handOverToCanvas?: Pick<import('./canvasHandOver').CanvasHandOver, 'handOver' | 'outcome'>
   /** Marks a direct-policy presentation as requiring manual review on brake or hand-over failure. */
   markPolicyDecisionFailed?: (input: { params: Record<string, unknown>; lease: ProjectLeaseV2 }) => unknown | Promise<unknown>
 }
@@ -187,8 +194,19 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'document.read': {
       const lease = await leasedProject(effectiveCtx, params, 'document:read')
       throwIfRequestAborted(signal)
-      if (params.scope !== 'selection' && params.scope !== 'full') throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
-      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined)
+      if (params.scope !== 'selection' && params.scope !== 'full') {
+        throw new RpcError('Document scope is required', 400, {
+          code: 'capability_input_invalid',
+          nextAction: 'Retry with scope full or selection',
+          capability: 'document.read',
+        })
+      }
+      return readProjectDocument(
+        lease.projectId,
+        typeof params.documentId === 'string' ? params.documentId : undefined,
+        params.scope,
+        signal,
+      )
     }
     case 'document.write-target': {
       const lease = await leasedProject(effectiveCtx, params, 'document:write')
@@ -207,7 +225,7 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       return { questions, message: buildIntakeMessage(questions), maxQuestions: INTAKE_MAX_QUESTIONS }
     }
     case 'asset.import':
-      return dispatchAssetImport(params, signal)
+      return dispatchAssetImport(await leasedProjectParams(method, params, effectiveCtx), signal)
     case 'integration.begin':
     case 'integration.open_credentials':
     case 'integration.propose':

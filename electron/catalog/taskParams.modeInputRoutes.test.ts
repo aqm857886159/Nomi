@@ -57,37 +57,20 @@ import { selectTaskMapping, type ProfileKind } from "./types";
 import { definiteSendRefusalOf } from "../shared/generationDefiniteSendRefusal";
 import { driveEngineA, driveEngineB, installFetchCapture, seedParityCatalog } from "../parity/generationParityTestUtils";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
-import { upsertModelCatalogMapping, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalogStore";
+import { mutateCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalogStore";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
 import { setDesktopLocale } from "../desktopLocale";
 import { desktopT } from "../desktopStrings";
 import { createCatalogGenerationProvider } from "../capabilityCore/apimartGenerationProvider";
 import { readCatalog } from "./catalogStore";
 import { referenceKeyCapacityDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
+import { inputsAtFloor, routeAssetUrl as url } from "./modeInputFloor.testkit";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 
 const capture = installFetchCapture();
 const seeded = await seedParityCatalog([]);
 for (const vendor of seeded.vendors) upsertModelCatalogVendorApiKey(vendor.key, { apiKey: `sk-routes-${vendor.key}` });
 afterAll(() => capture.restore());
-
-const url = (kind: string, i: number) => `https://assets.example.com/routes/${kind}-${i}.${kind === "video" ? "mp4" : kind === "audio" ? "mp3" : "png"}`;
-
-/** 调用方交进来的素材（标准输入键），每个槽给它声明的下限件数。 */
-function inputsAtFloor(mode: ArchetypeMode): Record<string, unknown> {
-  const need = (kind: ArchetypeReferenceSlotKind) => mode.slots.filter((slot) => slot.kind === kind).reduce((sum, slot) => sum + slot.min, 0);
-  const list = (kind: string, n: number) => Array.from({ length: n }, (_, i) => url(kind, i + 1));
-  const images = need("image_ref");
-  const videos = need("video_ref") + need("source_video");
-  const audios = need("audio_ref");
-  return {
-    ...(need("first_frame") ? { firstFrameUrl: url("first", 1) } : {}),
-    ...(need("last_frame") ? { lastFrameUrl: url("last", 1) } : {}),
-    ...(images ? { referenceImages: list("image", images) } : {}),
-    ...(videos ? { referenceVideoUrls: list("video", videos) } : {}),
-    ...(audios ? { referenceAudioUrls: list("audio", audios) } : {}),
-  };
-}
 
 type Cell = { where: string; outcome: string };
 
@@ -188,7 +171,7 @@ function seedCustomVendor(vendorKey: string) {
 function seedRelayEdit(vendorKey: string, body: Record<string, unknown>) {
   seedCustomVendor(vendorKey);
   upsertModelCatalogModel({ vendorKey, modelKey: "seedream", kind: "image", enabled: true });
-  upsertModelCatalogMapping({ vendorKey, modelKey: "seedream", taskKind: "image_edit", name: "relay edit", create: { method: "POST", path: "/images/edit", body } });
+  mutateCatalog((tx) => tx.upsertMapping({ vendorKey, modelKey: "seedream", taskKind: "image_edit", name: "relay edit", create: { method: "POST", path: "/images/edit", body } }));
 }
 const relayEdit = (vendorKey: string, withImage: boolean) => driveEngineA(capture, {
   vendorKey, kind: "image_edit", prompt: "保留主体",
@@ -228,7 +211,7 @@ describe("自定义脚本接管（目录里留着不带图的旧 mapping）", ()
   it("给了图 → 不被发送前核输入拒（判定看不清：旧 body 不是派发那份）", async () => {
     seedCustomVendor("script-cc");
     upsertModelCatalogModel({ vendorKey: "script-cc", modelKey: "seedream", kind: "image", enabled: true, customCall: { modes: { edit: { script: "return 'data:image/png;base64,eA=='" } } } });
-    upsertModelCatalogMapping({ vendorKey: "script-cc", modelKey: "seedream", taskKind: "image_edit", name: "legacy", create: { method: "POST", path: "/legacy", body: { prompt: "{{request.prompt}}" } } });
+    mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "script-cc", modelKey: "seedream", taskKind: "image_edit", name: "legacy", create: { method: "POST", path: "/legacy", body: { prompt: "{{request.prompt}}" } } }));
     const record = await relayEdit("script-cc", true);
     expect(DEFINITE, JSON.stringify(record.failure)).not.toContain(record.failure?.code);
   });
@@ -248,13 +231,13 @@ describe("自定义脚本接管（目录里留着不带图的旧 mapping）", ()
       enabled: true,
       customCall: { modes: { layers: { script: "return 'data:image/png;base64,eA=='" } } },
     });
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: "script-layers",
       modelKey: "seedream-5-5",
       taskKind: "image_edit",
       name: "layers",
       create: { method: "POST", path: "/layers", body: { prompt: "{{request.prompt}}", image_urls: "{{request.params.image_urls}}", layer_decomposition: "{{request.params.layer_decomposition}}" } },
-    });
+    }));
     const record = await driveEngineA(capture, {
       vendorKey: "script-layers",
       kind: "image_edit",
@@ -271,7 +254,7 @@ describe("ComfyUI / 自定义工作流（没有档案、没有方式记录）", 
   it("给了图 / 没给图 → 判定都不跑（没有方式可判），不出确定拒收", async () => {
     seedCustomVendor("workflow-local");
     upsertModelCatalogModel({ vendorKey: "workflow-local", modelKey: "my-workflow", kind: "image", enabled: true });
-    upsertModelCatalogMapping({ vendorKey: "workflow-local", modelKey: "my-workflow", taskKind: "text_to_image", name: "workflow", create: { method: "POST", path: "/prompt", body: { prompt: { "1": { inputs: { text: "{{request.prompt}}", image: "{{request.params.comfy_image_1}}" } } } } } });
+    mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "workflow-local", modelKey: "my-workflow", taskKind: "text_to_image", name: "workflow", create: { method: "POST", path: "/prompt", body: { prompt: { "1": { inputs: { text: "{{request.prompt}}", image: "{{request.params.comfy_image_1}}" } } } } } }));
     for (const extras of [{ comfy_image_1: IMG }, {}]) {
       const record = await driveEngineA(capture, { vendorKey: "workflow-local", kind: "text_to_image", prompt: "一张图", extras: { modelKey: "my-workflow", nodeId: "parity-node", ...extras } });
       expect(DEFINITE, JSON.stringify(record.failure)).not.toContain(record.failure?.code);
@@ -423,6 +406,38 @@ const CJK = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
  * 改了再发走的那条：先按角色放参考，再进同一个入口）——验收线量到的三格是 Run 路按角色放参考那一步拒的，只扫入口本身量不到。
  */
 describe("性质：点名即可用——拒收原话点了名的方式，同一份输入只换方式号再发，不被任何发送前检查拒", () => {
+  it("Muse: two approved frame URLs plus 18 images survive the Run route; a 21st image never posts", async () => {
+    const cell = cells().find(item => item.vendorKey === "apimart" && item.modelKey === "muse-video-ext" && item.mode.id === "first_last")!;
+    const first = runRef("image", "first_frame", 1), last = runRef("image", "last_frame", 2);
+    const images = Array.from({ length: 18 }, (_, i) => runRef("image", "reference", i + 3));
+    const refs = [first, last, ...images];
+    const sent = await sendViaRun({ ...cell, refs }, cell.mode);
+    expect(sent.failure, JSON.stringify(sent.failure)).toBeUndefined();
+    expect(capture.calls).toHaveLength(1);
+    expect(sent.request?.body).toMatchObject({
+      generation_type: "first_last", first_frame_image: first.assetId, last_frame_image: last.assetId,
+      image_urls: images.map(ref => ref.assetId),
+    });
+    expect(sent.request?.body).not.toHaveProperty("image_with_roles");
+
+    const collision = await sendViaRun({ ...cell, refs: [...refs.slice(0, -1), runRef("image", "first_frame", 20)] }, cell.mode);
+    expect(collision.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+    const over = await sendViaRun({ ...cell, refs: [...refs, runRef("image", "reference", 21)] }, cell.mode);
+    expect(over.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+  });
+
+  it("Muse: a lone last frame cannot be retried as auto, but the complete pair still works", () => {
+    const cell = cells().find((item) => item.vendorKey === "apimart" && item.modelKey === "muse-video-ext"
+      && item.mode.id === "first_last" && item.refs.length === 1 && item.refs[0]!.role === "last_frame")!;
+    const refusal = sendHeadless(cell, cell.mode);
+    expect(definiteSendRefusalOf(refusal)?.code).toBe("mode_input_missing");
+    expect((refusal as { fitsModeId?: string }).fitsModeId).toBeUndefined();
+    const pair = [runRef("image", "first_frame", 1), ...cell.refs];
+    expect(sendHeadless({ ...cell, refs: pair }, cell.mode)).toBeNull();
+  });
+
   it("发送前入口（applyHeadlessParamDefaults）：全目录 × 五种输入；英文轨全部拒收原话不含中日韩字符", () => {
     const all = cells();
     const named: string[] = [];

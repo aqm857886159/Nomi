@@ -62,9 +62,8 @@ if (fs.existsSync(fbFile)) {
     const all = new Set()
     for (const fw of fb.frameworks || []) {
       for (const c of fw.capabilities || []) for (const s of c.scope || []) all.add(String(s).replace(/\/+$/, ''))
-      for (const s of fw.surface?.scope || []) all.add(String(s).replace(/\/+$/, ''))
     }
-    const sorted = [...all].filter(Boolean).sort()
+    const sorted = [...all].filter((s) => s.includes('/')).sort()
     topScopes = sorted.filter((s) => !sorted.some((p) => p !== s && s.startsWith(p + '/')))
   } catch {}
 }
@@ -80,12 +79,12 @@ const priorArtScopes = topScopes.length
 const BLOCKS = [
   ['model-integration', /接入模型|接模型|新模型|模型档案|模型能力|archetype|供应商模型/i,
     '【接模型】规则 R5.1：官方能力全接，没交付的写原因。正本 docs/engineering/rules.json\n'],
-  ['prior-art', priorArtRe,
-    `【先查别人】先用现成的；碰三方库先查官方文档。核心依赖区：${priorArtScopes}\n`],
   ['direction-check', /第 ?([3-9]|[三四五六七八九十]|[0-9]{2,}) ?轮|又坏了|又坏|还是不对|还是有问题|修了又|反复修|越修越/i,
     '【反复修】照规则 RW「反复修先停下看类根因」；先跑 node scripts/fix-churn.mjs <路径>\n'],
   ['dispatch', /派工|派活|子 ?agent|任务书|开 ?lane/i,
     '【派工】规则 R27「派工」；开写码线前跑 node scripts/line-capacity.mjs\n'],
+  ['prior-art', priorArtRe,
+    `【先查别人】先用现成的；碰三方库先查官方文档。核心依赖区：${priorArtScopes}\n`],
 ]
 
 const noDedupe = process.env.NOMI_SELF_CHECK_NO_DEDUPE === '1'

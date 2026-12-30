@@ -23,7 +23,7 @@ describe('用户亲手点「拆成镜头」交给 Agent 的那一条', () => {
     expect(text).toBe(`把这段拆成镜头\n\n${SENTENCE}`)
   })
 
-  it('「拆成镜头」这条消息只在启动器一处拼：别处不许再自己写 openStoryboardResult / 分镜技能 key（外壳只调 storyboardLaunchMessage）', () => {
+  it('「拆成镜头」这条消息只在启动器一处拼：别处不许再自己写 openStoryboardResult / 分镜技能 key（对话栏的启动口只调 storyboardLaunchMessage）', () => {
     const srcRoot = path.resolve(__dirname, '../../..')
     const offenders: string[] = []
     const walk = (dir: string) => {
@@ -38,9 +38,10 @@ describe('用户亲手点「拆成镜头」交给 Agent 的那一条', () => {
     }
     walk(srcRoot)
     expect(offenders).toEqual([])
+    const launchers = fs.readFileSync(path.join(srcRoot, 'workbench/ai/resident/useResidentLaunchers.ts'), 'utf8')
+    expect(launchers).toContain('storyboardLaunchMessage(')
     const shell = fs.readFileSync(path.join(srcRoot, 'workbench/ai/ProjectAgentResidentShell.tsx'), 'utf8')
-    expect(shell).toContain('storyboardLaunchMessage(')
-    expect(shell).not.toMatch(/skillKey\s*:/)
+    for (const source of [launchers, shell]) expect(source).not.toMatch(/skillKey\s*:/)
   })
 
   it('没有选中文字（从别处点拆分镜）：照样挂技能，不带 displayText', () => {

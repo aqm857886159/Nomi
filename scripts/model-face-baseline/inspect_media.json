@@ -1,0 +1,60 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "asset.read",
+  "description": "Inspect asset metadata and sound frames. Duration, resolution, fps or audible spans. No visuals/speech. Not for searching (search_media), dialogue (read_transcript) or canvas (look_at_canvas). assetId alone or with startFrame+endFrame.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "assetId": "asset-1"
+      },
+      "when": "Read one asset's record and container facts:"
+    },
+    {
+      "arguments": {
+        "assetId": "asset-1",
+        "endFrame": 120,
+        "startFrame": 0
+      },
+      "when": "Validate source frames 0-120 of a clip:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "media",
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "mcpTransportFields": null,
+  "name": "inspect_media",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "assetId": {
+        "description": "Asset id (never a path/filename).\nmaxLength=512.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "endFrame": {
+        "description": "Exclusive end frame.",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "startFrame": {
+        "description": "Start frame.",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "assetId"
+    ],
+    "type": "object"
+  }
+}

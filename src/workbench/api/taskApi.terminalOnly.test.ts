@@ -3,7 +3,8 @@
 // 这里把任务的每一种状态都过一遍两条入口（提交、轮询），非终态一律不产出事件，终态各报一次。
 // TASK_STATUS_PHASE 用 satisfies Record<TaskStatus,…> 写，新增状态不归类 = 编译红；这份测试再保证归类的行为对。
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TASK_STATUS_PHASE, type TaskStatus } from '../../../electron/shared/taskStatus'
+import { type TaskStatus } from '../../../electron/shared/taskStatus'
+import { TASK_STATUS_PHASE } from '../../../electron/shared/contracts/taskStatus'
 import { fetchWorkbenchTaskResultByVendor, runWorkbenchTaskByVendor } from './taskApi'
 
 const track = vi.fn(async () => ({ queued: true }))

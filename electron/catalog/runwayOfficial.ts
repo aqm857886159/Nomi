@@ -174,6 +174,24 @@ function normalizeRunwayVideoContract(body: unknown, _context?: RequestTransform
   // 内联 `startsWith` 链 = 第二个作者，正是本轮修的病）。
   const ratio = String(input.ratio || "").trim();
   const family = runwayVideoFamilyForModel(model);
+  // 画布按顺序合入 image_urls，外部调用也可显式指定帧。旧单图入口会把仅有的尾帧
+  // 映射到 image_url，故有帧资料时必须先核对角色，不能拿单图兜底补缺失的首帧。
+  if (family === "veo" && (input.image_urls !== undefined || input.first_frame_url || input.last_frame_url)) {
+    const { image_urls: combined, first_frame_url: first, last_frame_url: last } = input;
+    const ordered = combined ?? (last ? [first, last] : [first]);
+    const frames = runwayUriArray(ordered);
+    if (!Array.isArray(ordered) || frames.length !== ordered.length || frames.length < 1 || frames.length > 2
+      || (first && first !== frames[0]) || (last && last !== frames[1]) || (input.promptImage && input.promptImage !== frames[0])) {
+      throw new Error(desktopT("runway.veoFrames"));
+    }
+    delete input.image_urls;
+    delete input.first_frame_url;
+    delete input.last_frame_url;
+    input.promptImage = frames.length === 1 ? frames[0] : [
+      { uri: frames[0], position: "first" },
+      { uri: frames[1], position: "last" },
+    ];
+  }
   if (family && ratio) {
     const mapped = normalizeRunwayVideoRatio(model, ratio);
     if (mapped) input.ratio = mapped;
@@ -499,6 +517,7 @@ type RunwayVideoSpec = {
 // the receiving archetypes spell the same role differently (`first` / `frame` / `firstlast` /
 // `i2v`), and the id must stay stable when a mode is renamed. Roles a model's Runway union does
 // not offer are simply absent — grok/veo/happyhorse/gemini have no reference field.
+/** @internal 只给测试用 */
 export const RUNWAY_VIDEO_MAPPING_IDS = [
   "seed-runway-seedance2-t2v", "seed-runway-seedance2-image", "seed-runway-seedance2-refs",
   "seed-runway-seedance2_fast-t2v", "seed-runway-seedance2_fast-image", "seed-runway-seedance2_fast-refs",
@@ -512,6 +531,7 @@ export const RUNWAY_VIDEO_MAPPING_IDS = [
   "seed-runway-gemini_omni_flash-t2v", "seed-runway-gemini_omni_flash-image",
 ] as const;
 
+/** @internal 只给测试用 */
 export const RUNWAY_IMAGE_MAPPING_IDS = [
   "seed-runway-muse_image-t2i", "seed-runway-muse_image-i2i",
   "seed-runway-grok_imagine_image_2-t2i", "seed-runway-grok_imagine_image_2-i2i",
@@ -522,7 +542,6 @@ export const RUNWAY_IMAGE_MAPPING_IDS = [
   "seed-runway-gemini_image3_pro-t2i", "seed-runway-gemini_image3_pro-i2i",
   "seed-runway-gemini_image3-1_flash-t2i", "seed-runway-gemini_image3-1_flash-i2i",
   "seed-runway-gpt_image_2-t2i", "seed-runway-gpt_image_2-i2i",
-  "seed-runway-gemini_2-5_flash-t2i", "seed-runway-gemini_2-5_flash-i2i",
 ] as const;
 
 /**
@@ -552,7 +571,7 @@ const RUNWAY_VIDEO_SPECS: RunwayVideoSpec[] = [
 ];
 
 /**
- * `withImage` 只对**单图**角色为真：多图参考角色走 `POST /v1/text_to_video`（PR #342 —— Runway 的
+ * `withImage` 只对首帧（含可选尾帧）角色为真：多图参考角色走 `POST /v1/text_to_video`（PR #342 —— Runway 的
  * reference 联合体印在文生端点上，此前误发 image_to_video 且把参考数组塞进 `promptImage`）。
  * 故 `withImage` 与 `withReferences` 互斥，端点由前者决定。
  */
@@ -562,6 +581,11 @@ function runwayVideoCreate(spec: RunwayVideoSpec, role: RunwayVideoWireRole): Ht
   const body: Record<string, unknown> = {
     promptText: "{{request.prompt}}",
     ...(withImage ? { promptImage: "{{request.params.image_url}}" } : {}),
+    ...(withImage && spec.fields === "veo" ? {
+      image_urls: "{{request.params.image_urls}}",
+      first_frame_url: "{{request.params.first_frame_url}}",
+      last_frame_url: "{{request.params.last_frame_url}}",
+    } : {}),
     model: spec.modelKey,
   };
   if (spec.fields === "seedance") Object.assign(body, { audio: "{{request.params.generate_audio}}", duration: "{{request.params.duration}}", ratio: "{{request.params.aspect_ratio}}" });
@@ -571,16 +595,12 @@ function runwayVideoCreate(spec: RunwayVideoSpec, role: RunwayVideoWireRole): Ht
   if (spec.fields === "veo") Object.assign(body, { audio: "{{request.params.generate_audio}}", duration: "{{request.params.duration}}", ratio: "{{request.params.aspect_ratio}}" });
   if (spec.fields === "happyhorse") Object.assign(body, { duration: "{{request.params.duration}}", ...(withImage ? {} : { ratio: "{{request.params.aspect_ratio}}" }) });
   if (spec.fields === "gemini") Object.assign(body, { ratio: "{{request.params.aspect_ratio}}", duration: "{{request.params.duration}}" });
-  if (withReferences) {
-    // veo/gemini：OpenAPI 未印 reference 联合体，但 2026-09-02 实测（B 班）参考图上传 wire 校验通过
-    // （文档与实测冲突以实测为准并注明日期）；仅开图参考键，视频/音频参考仍限文档确认过的族。
-    if (spec.fields === "seedance" || spec.fields === "wan" || spec.fields === "hailuo" || spec.fields === "grok" || spec.fields === "veo" || spec.fields === "gemini") {
-      Object.assign(body, {
-        reference_image_urls: "{{request.params.reference_image_urls}}",
-        ...(spec.fields === "seedance" || spec.fields === "wan" || spec.fields === "hailuo" ? { reference_video_urls: "{{request.params.reference_video_urls}}" } : {}),
-        ...(spec.fields === "veo" || spec.fields === "gemini" ? {} : { reference_audio_urls: "{{request.params.reference_audio_urls}}" }),
-      });
-    }
+  if (withReferences && RUNWAY_FAMILIES_WITH_IMAGE_REFS.includes(spec.fields)) {
+    Object.assign(body, {
+      reference_image_urls: "{{request.params.reference_image_urls}}",
+      ...(RUNWAY_FAMILIES_WITH_VIDEO_REFS.includes(spec.fields) ? { reference_video_urls: "{{request.params.reference_video_urls}}" } : {}),
+      reference_audio_urls: "{{request.params.reference_audio_urls}}",
+    });
   }
   const drops = spec.fields === "grok"
     ? [...(withImage ? ["aspect_ratio"] : []), "generate_audio"]
@@ -674,41 +694,3 @@ export const RUNWAY_OFFICIAL_MODELS: RunwayModel[] = [
   ...RUNWAY_IMAGE_SPECS.map(runwayImageModel),
 ];
 
-export const RUNWAY_OFFICIAL_ENDPOINTS = [
-  "POST /v1/text_to_video",
-  "POST /v1/image_to_video",
-  "POST /v1/video_to_video",
-  "POST /v1/text_to_image",
-  "POST /v1/image_upscale",
-  "POST /v1/video_upscale",
-  "POST /v1/video_to_hdr",
-  "POST /v1/avatar_videos",
-  "POST /v1/character_performance",
-  "POST /v1/sound_effect",
-  "POST /v1/text_to_speech",
-  "POST /v1/speech_to_speech",
-  "POST /v1/voice_dubbing",
-  "POST /v1/voice_isolation",
-  "GET /v1/tasks/{id}",
-  "POST /v1/uploads",
-  "POST signed upload",
-] as const;
-
-/**
- * Official catalog entries that are intentionally not published as mappings.
- * Aleph 2 is video-to-video only and Act Two requires a character/reference
- * object with performance controls; neither has a faithful existing ProfileKind
- * or archetype slot. Keeping this declaration explicit prevents accidental
- * coercion into image_to_video and makes the gap visible in certification.
- */
-export const RUNWAY_OFFICIAL_BLOCKERS = [
-  { modelKey: "aleph2", reason: "video_to_video_only_profile_kind_missing" },
-  { modelKey: "act_two", reason: "specialized_character_performance_schema_missing" },
-  { modelKey: "gwm1_avatars", reason: "realtime_avatar_profile_kind_missing" },
-  { modelKey: "magnific_precision_upscaler_v2", reason: "image_upscale_profile_kind_missing" },
-  { modelKey: "magnific_video_upscaler_creative", reason: "video_upscale_profile_kind_missing" },
-  { modelKey: "ruby", reason: "video_to_hdr_profile_kind_missing" },
-  { modelKey: "eleven_voice_isolation", reason: "audio_to_audio_profile_kind_missing" },
-  { modelKey: "eleven_voice_dubbing", reason: "audio_to_audio_profile_kind_missing" },
-  { modelKey: "eleven_multilingual_sts_v2", reason: "audio_to_audio_profile_kind_missing" },
-] as const;

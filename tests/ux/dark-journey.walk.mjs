@@ -21,9 +21,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //     再用 `.catch(() => {})` 吞掉真实点击失败——定位器一过期，那一步就静默跳过，脚本继续截图。
 //     → 治法：所有点击走 `_assert.mjs` 的 clickOrFail（可见才点、点不到就抛）。
 //       同理删掉 dismissTour：它拿 /跳过|完成|知道了|开始创作/ 在全页乱点，是这份脚本里
-//       唯一会**自己制造导航**的东西，而它同样吞掉所有失败。tour 只由首页那张卡片显式触发
-//       （NomiStudioApp.tsx:423 playJourneyTour 是唯一入口，没有自动播放路径），
-//       本走查不点它，就没有 tour 要压。
+//       唯一会**自己制造导航**的东西，而它同样吞掉所有失败。引导 tour 2026-12-27 已经删掉。
 //
 //  ③ **每段只管截图，不管到没到。** 截图是产出，不是判据——截到什么都算数。
 //     → 治法：每段先断言「我到了这儿」（工作台的 data-workspace-mode + 本段独有的锚点），
@@ -45,6 +43,7 @@ import { expect, expectVisible, expectCount, clickOrFail, DEFAULT_TIMEOUT_MS, sc
 import { seedFinishedJourneyProject } from './fixtures/journey-project-fixture.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const shotsDir = path.join(walkEvidenceDir({ configured: process.env.EVIDENCE_DIR }), 'dark-journey')
@@ -126,8 +125,6 @@ const { app, win } = await launchNomiApp({
 try {
   // 暗色是这份走查的主题，钉死存储再 reload（存了就不再走「天黑自动暗」的时间策略）。
   // 同时压掉开屏动画——它会盖住首屏。
-  // 不再写 nomi:journey-tour:v1：那个键只切换首页卡片的文案（看一遍/重看一遍），
-  // 从来不阻止 tour 运行，写它会让人误以为 tour 被压住了（onboardingState.ts:94）。
   await win.evaluate(() => {
     localStorage.setItem('nomi-color-scheme', 'dark')
     localStorage.setItem('nomi:splash:v1', 'seen')
@@ -196,7 +193,7 @@ try {
   // 进度出现后仍可能失败；必须等终态并解码本次隔离项目的真实文件。
   await stage(win, 'J5-export-complete', async () => {
     const button = win.locator('[data-shell-topbar] [data-shell-export]:visible')
-    await clickOrFail(button, '导出 MP4')
+    await startPreviewExport(win)
     await expect(button).toHaveAttribute('data-export-busy', 'true', { timeout: stationTimeout() })
     await expect(button).toHaveAttribute('data-export-busy', 'false', { timeout: stationTimeout() })
     const exportsDir = path.join(seeded.projectRoot, 'exports')

@@ -10,7 +10,6 @@ import {
   tryAcquireWorkspaceManifestLock,
 } from "./workspaceManifestLock";
 import {
-  withWorkspaceManifestTransaction,
   withWorkspaceManifestTransactionSync,
   withWorkspaceManifestStagedTransaction,
   type WorkspaceManifestTransaction,
@@ -153,74 +152,66 @@ describe("workspace manifest transaction", () => {
     }
   });
 
-  it("holds the manifest lock until an async transaction callback settles", async () => {
+  it.each(["publish", "reject"])("keeps the lock through the staged pre-commit check (%s)", async (outcome) => {
     const root = makeTempDir();
+    const settingsRoot = makeTempDir();
+    const manifestPath = path.join(root, ".nomi", "project.json");
+    const before = { id: "project-1", revision: 4 };
+    const after = { ...before, revision: 5 };
+    fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
+    fs.writeFileSync(manifestPath, JSON.stringify(before));
     const entered = deferred();
     const finish = deferred();
-    const transaction = withWorkspaceManifestTransaction(root, async () => {
-      entered.resolve();
-      await finish.promise;
+    const error = new Error("pre-commit check failed");
+    const transaction = withWorkspaceManifestStagedTransaction(root, tx => {
+      tx.sync = {
+        settingsRoot, rootPath: root, id: after.id, revision: after.revision, kind: "content",
+        beforeCommit: async () => {
+          entered.resolve();
+          await finish.promise;
+          if (outcome === "reject") throw error;
+        },
+      };
+      tx.replaceJson(tx.manifestPath, after);
+      expect(tx.readJson(tx.manifestPath)).toEqual(after);
       return "done";
     });
 
-    await entered.promise;
-    expect(() =>
-      tryAcquireWorkspaceManifestLock(root, {
-        ownerId: "early-contender",
-        randomId: () => "early-contender-nonce",
-      }),
-    ).toThrow(WorkspaceManifestLockBusyError);
-
-    finish.resolve();
-    await expect(transaction).resolves.toBe("done");
-    const after = tryAcquireWorkspaceManifestLock(root, {
-      ownerId: "after-callback",
-      randomId: () => "after-callback-nonce",
-    });
-    releaseWorkspaceManifestLock(after);
-  });
-
-  it("releases after an async callback rejects while preserving the callback error", async () => {
-    const root = makeTempDir();
-    const entered = deferred();
-    const finish = deferred();
-    const callbackError = new Error("async callback failed");
-    const transaction = withWorkspaceManifestTransaction(root, async () => {
-      entered.resolve();
-      await finish.promise;
-      throw callbackError;
-    });
-
-    await entered.promise;
-    expect(() => tryAcquireWorkspaceManifestLock(root)).toThrow(WorkspaceManifestLockBusyError);
-    finish.resolve();
-    await expect(transaction).rejects.toBe(callbackError);
-
-    const after = tryAcquireWorkspaceManifestLock(root);
-    releaseWorkspaceManifestLock(after);
+    try {
+      await Promise.race([entered.promise, transaction]);
+      expect(() => tryAcquireWorkspaceManifestLock(root)).toThrow(WorkspaceManifestLockBusyError);
+      expect(JSON.parse(fs.readFileSync(manifestPath, "utf8"))).toEqual(before);
+    } finally {
+      finish.resolve();
+    }
+    if (outcome === "reject") await expect(transaction).rejects.toBe(error);
+    else await expect(transaction).resolves.toBe("done");
+    expect(JSON.parse(fs.readFileSync(manifestPath, "utf8"))).toEqual(outcome === "reject" ? before : after);
+    releaseWorkspaceManifestLock(tryAcquireWorkspaceManifestLock(root));
   });
 
   // N1 附带（V-plibrary 用例 C）：写者排队等锁期间项目根被删（回收 / 用户在资源管理器里删 / 同步盘挪走），
   // 此前每次重试都 mkdirSync(.nomi, {recursive}) 把根重新建出来，留下没清单、没登记的孤儿目录。
   // 不变量：取锁不能凭空造出项目根；根没了就明确报错、不再重试。
-  for (const kind of ["staged", "immediate"] as const) {
-    it(`${kind} 写者排队等锁时项目根被删：明确报错，不重建孤儿目录`, async () => {
-      const parent = makeTempDir();
-      const root = path.join(parent, "project");
-      fs.mkdirSync(root);
-      const holder = tryAcquireWorkspaceManifestLock(root);
-      let ran = false;
-      const writing = kind === "staged"
-        ? withWorkspaceManifestStagedTransaction(root, () => { ran = true; return 1; }, { retryDelayMs: 5 })
-        : withWorkspaceManifestTransaction(root, () => { ran = true; return 1; }, { retryDelayMs: 5 });
-      const settled = writing.then(() => null, (error: unknown) => error);
-      await new Promise((resolve) => setTimeout(resolve, 20)); // 进入重试
-      fs.rmSync(root, { recursive: true, force: true });
-      try { releaseWorkspaceManifestLock(holder); } catch { /* 锁目录已随根一起删掉 */ }
-      const error = await settled;
-      expect(ran).toBe(false);
-      expect(String((error as Error | null)?.message)).toMatch(/no longer exists/i);
-      expect(fs.existsSync(root)).toBe(false);
+  it("写者排队等锁时项目根被删：明确报错，不重建孤儿目录", async () => {
+    const parent = makeTempDir();
+    const root = path.join(parent, "project");
+    fs.mkdirSync(root);
+    const holder = tryAcquireWorkspaceManifestLock(root);
+    const waiting = deferred();
+    let ran = false;
+    const writing = withWorkspaceManifestStagedTransaction(root, () => { ran = true; }, {
+      retryDelayMs: 5,
+      processLiveness: () => { waiting.resolve(); return "alive"; },
     });
-  }
+    try {
+      await Promise.race([waiting.promise, writing]);
+      fs.rmSync(root, { recursive: true, force: true });
+    } finally {
+      try { releaseWorkspaceManifestLock(holder); } catch { /* 锁目录已随根一起删掉 */ }
+    }
+    await expect(writing).rejects.toThrow(/no longer exists/i);
+    expect(ran).toBe(false);
+    expect(fs.existsSync(root)).toBe(false);
+  });
 });

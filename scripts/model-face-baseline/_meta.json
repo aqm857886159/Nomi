@@ -4,7 +4,7 @@
     "read_script",
     "read_timeline",
     "preview_timeline",
-    "look_at_media",
+    "search_media",
     "list_models",
     "check_job",
     "search_library",
@@ -15,10 +15,9 @@
     "add_anchors",
     "update_shots",
     "generate",
-    "arrange_canvas",
+    "link_canvas_nodes",
     "make_artifact",
     "write_node_text",
-    "stage_shot",
     "add_clips",
     "insert_clips",
     "move_clips",
@@ -44,6 +43,16 @@
     "show_provider_models",
     "cancel_model_setup",
     "try_model",
-    "remove_model_provider"
+    "remove_model_provider",
+    "inspect_media",
+    "tidy_canvas",
+    "set_aspect_ratio",
+    "add_voiceovers",
+    "replace_clip_audio",
+    "arrange_shots",
+    "stage_scene",
+    "stage_cast",
+    "stage_camera",
+    "take_apart_video"
   ]
 }

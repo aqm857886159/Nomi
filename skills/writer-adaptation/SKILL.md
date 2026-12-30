@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 改编顾问——原著分析 / 改编策略 / 戏剧点提炼 / 结构映射 / 人物迁移。Nomi 创作区把小说/原著改编成剧本时参考。
         en: Transform source material into a coherent dramatic screenplay.
+      creatorSummary:
+        zh-CN: "把小说、文章或资料改写成适合拍成视频的脚本，提炼冲突点与场景结构。"
+        en: "Adapt novels, articles, or source material into a filmable script with clear beats."
       appliesTo:
       - text
       group:
@@ -23,7 +26,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-adaptation/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and strengthens scene-level BECAUSE causality rules.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-adaptation/SKILL.md
       preview:
@@ -102,7 +105,7 @@ license: AGPL-3.0-only
 
 ## 三、结构映射
 
-设计原著结构 → 剧本结构的映射：原著内容如何分配到剧本的段落与场景。
+设计原著结构 → 剧本结构的映射：按「因为前场……所以 / 但是本场……」重组段落与场景，删掉只靠时间顺序「然后」拼上的原著事件。
 
 **核心原则：不是平移，是重建。** 原著的章节划分 ≠ 剧本的段落划分。映射时：
 - **每一段落都要有自己的起承转合**——不能只是"原著第 3-4 章"。

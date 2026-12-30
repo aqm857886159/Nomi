@@ -16,12 +16,14 @@ import { generationNodeLedger } from '../generationCanvas/spend/spendConfirm'
 // 这里只把它们的结论换成交接失败的语义码（卡据此选文案与「去改镜 N」/「再试一次」）。
 import type { GenerationHandOverFailure } from '../../desktop/productionRunBridgeTypes'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { hasUsableModelForGenerationNode } from '../generationCanvas/adapters/modelOptionsAdapter'
 import { selectedModelKey, selectedVendor } from '../generationCanvas/runner/catalogTaskResolve'
 import { generationNodeInputsReady, unmetReferenceDependencyForNode } from '../generationCanvas/runner/generationRunController'
 import { promptRequiredForNode } from '../generationCanvas/runner/promptRequirement'
 import { resolveGenerationReferences } from '../generationCanvas/runner/generationReferenceResolver'
 import { narrowGenerationScope, planGenerationScope, type GenerationScopeBlockReason, type ScopeRowReason } from '../../../electron/shared/agentCapabilities/generationShotScope'
 import { scopeFactsOf } from '../generationCanvas/runner/generationScopeFacts'
+import { droppedNodeIds } from '../../../electron/shared/canvas/remake'
 import { directorPreviewSpendBlock } from '../generationCanvas/nodes/director/model/directorPreviewState'
 
 export type HandOverGraph = Readonly<{ nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }>
@@ -56,6 +58,7 @@ function nodeHandOverFailure(node: GenerationCanvasNode | undefined, graph: Hand
   // 下面几个判据只读不写；按它们的参数形状借用同一份数组，不为每个节点拷一遍整张画布（卡在渲染期每次画布变都会问）。
   const context = graph as { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] }
   if (directorPreviewSpendBlock(node.id, graph.nodes)) return rejected('director_preview_blocked')
+  if (!hasUsableModelForGenerationNode(node, context)) return rejected('model_not_selected')
   if (!waveDecidesReferences && !generationNodeInputsReady(node, context)) {
     return rejected(unmetReferenceDependencyForNode(node, context) ? 'reference_combination_invalid' : 'reference_required')
   }
@@ -86,6 +89,9 @@ export function handOverPrecheck(nodeIds: readonly string[], graph: HandOverGrap
     const failure = disabledCode ? notSent(disabledCode) : nodeHandOverFailure(byId.get(nodeId), graph, waveDecides.has(nodeId))
     if (failure) failures.set(nodeId, failure)
   }
+  // 他在拆解表里说了「不拍了」：谁来请求都不发。放在最后盖过别的原因：这一镜不拍，就没有「去改哪里」可说。
+  const dropped = droppedNodeIds(graph.nodes, graph.edges)
+  for (const nodeId of nodeIds) if (dropped.has(nodeId)) failures.set(nodeId, notSent('shot_dropped'))
   const passing = nodeIds.filter((nodeId) => !failures.has(nodeId))
   if (passing.length > 0) {
     for (const blocked of narrowGenerationScope(whole, passing, facts).blocked) failures.set(blocked.nodeId, rejected(BLOCKED_CODE[blocked.reason]))

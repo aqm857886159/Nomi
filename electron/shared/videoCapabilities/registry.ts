@@ -23,6 +23,7 @@ import { KLING_4_FLASH_ARCHETYPE } from "./kling4Flash";
 import { GROK_IMAGINE_VIDEO_15_OFFICIAL_ARCHETYPE } from "./grokImagineVideoOfficial";
 import { PIXVERSE_V6_ARCHETYPE, PIXVERSE_V6_MAX_ARCHETYPE } from "./pixverse6";
 import { FLUX_3_VIDEO_ARCHETYPE, MUSE_VIDEO_EXT_ARCHETYPE } from "./museFluxVideo";
+import { FLUX_3_VIDEO_SAMPLE_ARCHETYPE } from "./flux3VideoSample";
 import { METASO_VIDEO_PROFILES } from "./metasoVideos";
 import { MINIMAX_H3_METASO_ARCHETYPE } from "./minimaxH3Metaso";
 import { MINIMAX_H3_REGENERATION_METASO_ARCHETYPE } from "./minimaxH3RegenerationMetaso";
@@ -120,6 +121,7 @@ const SOURCE_BACKED_PROFILES: readonly ModelArchetype[] = [
   PIXVERSE_V6_ARCHETYPE,
   PIXVERSE_V6_MAX_ARCHETYPE,
   FLUX_3_VIDEO_ARCHETYPE,
+  FLUX_3_VIDEO_SAMPLE_ARCHETYPE,
   MUSE_VIDEO_EXT_ARCHETYPE,
   WAN_3_0_PRIME_APIMART_ARCHETYPE,
   VEO_31_FAST_OFFICIAL_ARCHETYPE,
@@ -198,32 +200,6 @@ export function unknownVideoArchetype(model: VideoCatalogModel): ModelArchetype 
       }),
     ],
   };
-}
-
-/**
- * 一个**模式 id**（`t2v` / `i2v` / `omni` / `firstlast` …）决定了它的任务种类吗？
- *
- * 决定得了：逐档案扫过全部 `modes`，同一个 id 在全仓从来没有映到两个不同的 `transportTaskKind`
- * （有的档案不声明，那就是它的默认，不算分歧）。这个函数**扫出来**这件事，不手抄一张表——
- * 上游新增一个档案、给同一个 id 换了种类，它会当场返回 undefined 而不是给出一个过期答案。
- *
- * 为什么要它（2026-09-22）：模型写了 `modeId: "i2v"` 却没写 `taskKind` 时，我们按提示词**猜**了一个
- * `text_to_video`，然后拿自己猜的那个去和模型**明说**的模式比对，再把冲突算在模型头上
- * （run2 A3/A6 三次，错误正文是「this shot asks for text_to_video」——而模型一个字都没这么说）。
- * 两个字段是同一件事实的两种写法，能 derive 就不该让模型两个都填。
- */
-export function transportTaskKindForModeId(modeId: string): string | undefined {
-  const wanted = modeId.trim().toLowerCase();
-  if (!wanted) return undefined;
-  const kinds = new Set<string>();
-  for (const archetype of SOURCE_BACKED_PROFILES) {
-    for (const mode of archetype.modes ?? []) {
-      if (mode.id.trim().toLowerCase() !== wanted) continue;
-      const declared = mode.transportTaskKind?.trim();
-      if (declared) kinds.add(declared);
-    }
-  }
-  return kinds.size === 1 ? [...kinds][0] : undefined;
 }
 
 export function sourceBackedVideoProfiles(): readonly ModelArchetype[] {

@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import i18n from '../../../../i18n'
-import { rescopeArchetypeVariant, specializeArchetypeForVendor, type ModelArchetype } from '../../../../../electron/shared/modelArchetypes'
+import { rescopeArchetypeVariant, type ModelArchetype } from '../../../../../electron/shared/modelArchetypes'
+import { specializeArchetypeForVendor } from '../../../../../electron/shared/modelArchetypes/entry'
 import { getArchetypeById } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
-import { archetypeModeById, archetypeModeModelEnum, type ResolvedReferenceValues } from './archetypeMeta'
+import { type ResolvedReferenceValues } from './archetypeMeta'
 import { ARCHETYPE_WIRE_MODEL, resolveWireModel } from '../../../../../electron/shared/modelArchetypes/wireModelIdentity'
 import { archetypeModeChoices } from './channelModeReach'
 import { effectiveModeParams } from '../../../../../electron/shared/modelArchetypes/modeParams'
@@ -20,9 +21,7 @@ import {
   ensureArchetypeNodeMeta,
   hasAnyArchetypeReference,
   mergeOrderedReferenceImageUrls,
-  modeHasCharacterSlot,
   normalizeArchetypeVariantMeta,
-  orderedSentImageReferenceUrls,
   orderedSentMediaReferenceUrls,
 } from './archetypeMeta'
 import { modeWrittenInMeta } from './modeTestHelpers'
@@ -104,6 +103,15 @@ describe('ensureArchetypeNodeMeta — 初次落地', () => {
   })
   it('已是该档案（含 variantId）→ 幂等返回 null（不循环）', () => {
     expect(ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2', modeId: 'firstlast', variantId: 'standard' } }, SEEDANCE)).toBeNull()
+  })
+  it('preserves unrecorded saved parameters on hydration but reconciles them on selection or a profile change', () => {
+    const archetype = getArchetypeById('agnes-video-2.5')!
+    const raw = { modelKey: 'agnes-video-2.5', modelVendor: 'agnes', size: '960P' }
+    const hydrated = ensureArchetypeNodeMeta(raw, archetype)!
+    expect(hydrated).toMatchObject({ ...raw, archetype: { id: archetype.id, modeId: 'text' } })
+    expect(ensureArchetypeNodeMeta(hydrated, archetype)).toBeNull()
+    expect(ensureArchetypeNodeMeta(raw, archetype, 'selection')).toMatchObject({ size: '720P' })
+    expect(ensureArchetypeNodeMeta({ ...raw, archetype: { id: 'agnes-video', modeId: 'text' } }, archetype)).toMatchObject({ size: '720P' })
   })
 })
 
@@ -216,10 +224,6 @@ describe('C3 全能参考 — 数组槽声明', () => {
   it('omni 无单图 frame 槽；首/尾帧模式无数组槽（互斥）', () => {
     expect(archetypeModeSlots(OMNI)).toEqual([])
     expect(archetypeModeArraySlots(SEEDANCE.modes.find((m) => m.id === 'first')!)).toEqual([])
-  })
-  it('modeHasCharacterSlot 只在 omni 为真', () => {
-    expect(modeHasCharacterSlot(OMNI)).toBe(true)
-    expect(modeHasCharacterSlot(SEEDANCE.modes.find((m) => m.id === 'first')!)).toBe(false)
   })
   it('hasAnyArchetypeReference：omni 放了参考数组 → true（修复 omni 误判"需要首帧"锁死生成）', () => {
     const empty = { archetype: { id: 'seedance-2', modeId: 'omni' } }
@@ -337,20 +341,6 @@ describe('option 2 单源 — 「有序参考图」连线在前、上传在后�
     expect(mergeOrderedReferenceImageUrls([' ', 'e1', ''], ['u1'], 9)).toEqual(['e1', 'u1']) // 空白过滤
   })
 
-  it('orderedSentImageReferenceUrls = buildArchetypeInputParams 给 image 槽的同一份列表（character{N} 编号锚点）', () => {
-    const meta = { archetype: { id: 'seedance-2', modeId: 'omni' }, referenceImageUrls: ['u1.png', 'u2.png'] }
-    const edges = ['e1.png', 'u2.png']
-    const ordered = orderedSentImageReferenceUrls(meta, modeWrittenInMeta(meta, SEEDANCE), edges)
-    expect(ordered).toEqual(['e1.png', 'u2.png', 'u1.png']) // 连线在前、u2 去重、上传 u1 追加
-    // 与实际发送的 reference_image_urls 逐位一致——@ 投影 character{N} 才不会张冠李戴。
-    expect(buildArchetypeInputParams(meta, modeWrittenInMeta(meta, SEEDANCE), { referenceImages: edges }).reference_image_urls).toEqual(ordered)
-  })
-
-  it('当前模式无 image 数组槽（首帧模式）→ []（@ 投影回退 no-op）', () => {
-    const meta = { archetype: { id: 'seedance-2', modeId: 'first' }, firstFrameUrl: 'F.png' }
-    expect(orderedSentImageReferenceUrls(meta, modeWrittenInMeta(meta, SEEDANCE), ['e1.png'])).toEqual([])
-  })
-
   it('omni 的图/视频/音频分别按各自槽顺序编号，顺序与发送输入一致', () => {
     const meta = {
       archetype: { id: 'seedance-2', modeId: 'omni' },
@@ -403,11 +393,6 @@ describe('C4 HappyHorse — 档案 + per-mode enum + 模型契约 input 键', ()
     ])
   })
 
-  it('archetypeModeModelEnum 取当前模式 enum（Seedance 无 enum → null）', () => {
-    expect(archetypeModeModelEnum(archetypeModeById(HAPPY, 'ref'))).toBe('happyhorse/reference-to-video')
-    expect(archetypeModeModelEnum(archetypeModeById(SEEDANCE, 'first'))).toBeNull()
-  })
-
   it('i2v：单图首帧但 input 是 image_urls[正好 1]（asArray 包成数组）+ 带 model enum', () => {
     const meta = { archetype: { id: 'happyhorse', modeId: 'i2v' }, firstFrameUrl: 'F.png' }
     expect(buildArchetypeInputParams(meta, modeWrittenInMeta(meta, HAPPY))).toEqual({ image_urls: ['F.png'] })
@@ -433,9 +418,6 @@ describe('C4 HappyHorse — 档案 + per-mode enum + 模型契约 input 键', ()
     const refSlot = archetypeModeArraySlots(edit).find((s) => s.metaKey === 'referenceImageUrls')!
     expect(refSlot.numbered).toBe(false)
     expect(refSlot.caption).toBeUndefined()
-    expect(modeHasCharacterSlot(edit)).toBe(false)
-    // 而「角色参考」模式是角色槽
-    expect(modeHasCharacterSlot(HAPPY.modes.find((m) => m.id === 'ref')!)).toBe(true)
   })
 
   it('i2v 模式标量参数无 aspect_ratio（U3：无比例时直接不渲染）', () => {
@@ -738,9 +720,10 @@ describe('变体轴 — ensureArchetypeNodeMeta 初始化变体', () => {
     expect((patch!.archetype as { id: string; modeId: string; variantId: string })).toEqual({ id: 'seedance-2-apimart', modeId: 't2v', variantId: 'fast' })
   })
   it('旧 meta 有档案但缺 variantId → 补默认变体（升级）', () => {
-    const patch = ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2-apimart', modeId: 'i2v' } }, SEEDANCE_APIMART)
+    const patch = ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2-apimart', modeId: 'i2v' }, resolution: '4k' }, SEEDANCE_APIMART)
     expect((patch!.archetype as { variantId: string }).variantId).toBe('fast')
     expect((patch!.archetype as { modeId: string }).modeId).toBe('i2v')
+    expect(patch!.resolution).toBe('720p')
   })
   it('已有有效 variantId → 幂等 null', () => {
     expect(ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2-apimart', modeId: 'i2v', variantId: 'fast' } }, SEEDANCE_APIMART)).toBeNull()

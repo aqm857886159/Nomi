@@ -1,4 +1,4 @@
-// 空画布：「+ 新建图片」换成一排任务卡，种类 = 左缘工具条常驻那几样（同一张意图表，不新增种类）。
+// 空分类复用同一底栏，只有整个项目还空着的「画面」才放六个试样。
 import fs from 'node:fs'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -25,6 +25,15 @@ vi.mock('../../../design/tooltip', () => {
   const pass = ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children)
   return { TooltipProvider: pass, Tooltip: pass, TooltipTrigger: pass, TooltipContent: () => null }
 })
+vi.mock('@radix-ui/react-dropdown-menu', () => {
+  const pass = ({ children }: { children?: React.ReactNode }) => React.createElement(React.Fragment, null, children)
+  const none = () => null
+  return {
+    Root: pass, Trigger: pass, Portal: none, Content: none,
+    Item: none, CheckboxItem: none, RadioGroup: none, RadioItem: none,
+    ItemIndicator: none, Group: none, Label: none, Separator: none,
+  }
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -32,16 +41,36 @@ afterEach(() => {
   useWorkbenchStore.setState({ categories: cloneBuiltinCategories(), activeCategoryId: DEFAULT_CATEGORY_ID })
 })
 
-const html = (readOnly = false, activeCategoryId = 'shots') =>
+const html = (readOnly = false, activeCategoryId = 'shots', totalNodes = 0, stageWidth = 1000) =>
   renderToStaticMarkup(
     React.createElement(CanvasEmptyState, {
-      activeCategoryId,
+      activeCategoryId, totalNodes, stageWidth,
       getInsertionPosition: () => ({ x: 0, y: 0 }),
       ...(readOnly ? { readOnly: true } : {}),
     } as React.ComponentProps<typeof CanvasEmptyState>),
   )
 
-describe('empty canvas task cards & toolbar exclusivity', () => {
+describe('empty canvas examples and a single creation dock', () => {
+  it('only shows the six actions in an empty writable shots project and shares one picker', () => {
+    const out = html()
+    expect([...out.matchAll(/data-example="([^"]+)"/g)].map(match => match[1]))
+      .toEqual(['move', 'same', 'fix', 'stage3d', 'cuts', 'join', 'sample', 'import'])
+    expect(out.match(/type="file"/g)).toHaveLength(1)
+    expect(out.match(/data-canvas-bottom-dock="true"/g)).toHaveLength(1)
+    for (const hidden of [html(true), html(false, 'shots', 1), html(false, 'scene'), html(false, 'custom')]) {
+      expect(hidden).not.toContain('data-canvas-examples')
+      expect(hidden).toContain('generationCommon.canvas.empty.title')
+    }
+    expect(html(false, 'cast')).toContain('data-canvas-bottom-dock="true"')
+    expect(html(true)).not.toContain('data-canvas-bottom-dock')
+  })
+
+  it('moves the remaining tools to More on narrow stages', () => {
+    const narrow = html(false, 'shots', 0, 360)
+    expect([...narrow.matchAll(/data-add-intent="([^"]+)"/g)].map(match => match[1])).toEqual(['image', 'video', 'import-file'])
+    expect(narrow).toContain('data-canvas-add-more="true"')
+  })
+
   it('lists exactly the resident toolbar intents in toolbar order and exposes matching data-node-kind attributes', () => {
     const out = html()
     const intents = canvasResidentAddIntents()
@@ -65,7 +94,7 @@ describe('empty canvas task cards & toolbar exclusivity', () => {
     expect(out).not.toContain('generationCommon.canvas.empty.dropHint')
   })
 
-  it('enforces strict mutual exclusion between empty-canvas starter tiles and bottom CanvasToolbar', () => {
+  it('mounts creation controls in only one overlay branch and hides both on read-only canvases', () => {
     expect(resolveCanvasCreationSurface({ readOnly: false, nodeCount: 0 })).toBe('empty-starter')
     expect(resolveCanvasCreationSurface({ readOnly: false, nodeCount: 1 })).toBe('toolbar')
     expect(resolveCanvasCreationSurface({ readOnly: false, nodeCount: 12 })).toBe('toolbar')
@@ -93,13 +122,13 @@ describe('empty canvas task cards & toolbar exclusivity', () => {
       const renderer = createReactTestRenderer({
         createInstance: (type, props) => {
           if (type === 'strong') title = String(props.children)
-          return { type, props }
+          return { type, props, closest: () => null }
         },
       })
       try {
         renderer.render(
           React.createElement(CanvasEmptyState, {
-            activeCategoryId,
+            activeCategoryId, totalNodes: 1,
             getInsertionPosition: () => ({ x: 0, y: 0 }),
           }),
         )

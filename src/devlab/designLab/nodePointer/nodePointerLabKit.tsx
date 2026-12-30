@@ -5,8 +5,7 @@
 // （externalHighlightShellClass），悬停读的是同一个 nodeExternalHighlightStore——实验室里没有 React Flow 投影，
 // 所以「悬停 → 节点亮」这里直接读 store（真画布那一头走投影，单测 + 对焦走查各钉一遍）。
 // 对话面板、Agent 那一句话、画布点阵是取景用的布景（样张同款），不是生产件。
-// 「生成中」那一格不带开始时间：状态条只说「生成中」（节点自己那一句），截图不随墙钟变；不去冻全局时钟——
-// 画布节点的结果图走延迟加载队列，队列按 Date.now 判空闲，冻住它图就永远排着。
+// 「生成中」那一格不带开始时间：状态条只说「生成中」（节点自己那一句）。
 import React, { type JSX } from 'react'
 import { cn } from '../../../utils/cn'
 import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
@@ -20,6 +19,7 @@ import { resolveNodeVisualSize } from '../../../workbench/generationCanvas/nodes
 import { externalHighlightShellClass, type ExternalNodeHighlight } from '../../../workbench/generationCanvas/reactFlow/generationCanvasReactFlowAdapter'
 import { NodePointer } from '../../../workbench/ai/pointer/NodePointer'
 import { NodePointerGroup, NodePointerReturnToChat } from '../../../workbench/ai/pointer/NodePointerGroup'
+import { ShotLineRows } from '../../../workbench/ai/pointer/ShotLineRows'
 import type { NodePointerSubject } from '../../../workbench/ai/pointer/nodePointerModel'
 import { useNodePointerStore } from '../../../workbench/ai/pointer/nodePointerStore'
 import { NomiEntryPreview } from '../../../ui/app-shell/shell/ShellNomiEntry'
@@ -87,6 +87,16 @@ function labNodes(locale: Locale): GenerationCanvasNode[] {
       status: 'success',
       result: poster(index + 1, '16:9', ['#c9d6dc|#93a9b8', '#3d4f5c|#c7a46a', '#a8b9a0|#5d7a63', '#3d4f5c|#c7a46a', '#e7c9a1|#c47e5a'][index]),
       meta: { ...VIDEO_META('16:9', 4), ...shot(`s${index + 1}`) },
+    })),
+    // 列表行全摊开用的 30 条：每三条里两条有人说话、一条只有画面。
+    ...Array.from({ length: 30 }, (_, index) => node({
+      id: `np-line-${index + 1}`,
+      prompt: [
+        L(locale, '雨夜楼道，小周说：「您好，外卖到了。」', 'A rainy stairwell. Zhou says: "Hello, your order is here."'),
+        L(locale, '门开了一半，陈阿姨问：「小周？你是……」', 'The door half opens. Ms. Chen asks: "Zhou? Are you…"'),
+        L(locale, '雨夜楼道，声控灯亮了一下', 'A rainy stairwell, the light blinks on'),
+      ][index % 3],
+      meta: VIDEO_META('9:16', 5),
     })),
   ]
 }
@@ -265,9 +275,15 @@ export function subjects(locale: Locale) {
     mixed: [{ nodeId: 'np-done' }, { nodeId: 'np-gen' }, { nodeId: 'np-failed' }] as NodePointerSubject[],
     five: Array.from({ length: 5 }, (_, index) => ({ nodeId: `np-five-${index + 1}` })) as NodePointerSubject[],
     four: Array.from({ length: 4 }, (_, index) => ({ nodeId: `np-five-${index + 1}` })) as NodePointerSubject[],
+    lines: Array.from({ length: 30 }, (_, index) => ({ nodeId: `np-line-${index + 1}` })) as NodePointerSubject[],
     portraitMix: [{ nodeId: 'np-done' }, { nodeId: 'np-tall-done' }, { nodeId: 'np-tall-draft' }] as NodePointerSubject[],
     tall: { nodeId: 'np-tall-done' } as NodePointerSubject,
   }
+}
+
+/** 对话里那一组行（生产件）：还没交出去、行尾不挂小动作。 */
+export function LabRows({ subjects: items }: { subjects: readonly NodePointerSubject[] }): JSX.Element {
+  return <ShotLineRows subjects={items} sent={false} rowAccessory={() => null} sentence={null}>{null}</ShotLineRows>
 }
 
 /** 一排单张 P1（宽 = 样张单卡宽）。 */

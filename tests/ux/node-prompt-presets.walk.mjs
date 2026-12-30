@@ -6,14 +6,17 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectOverlayReachable, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, canvasZoomStep, closeRailDrawer, collapseAgentPanel, ensureAgentPanelOpen, newProjectEntry, openRailDrawer, openSettings } from './_shell.mjs'
-import { findCanvasBlankPoint } from './_canvasHit.mjs'
+import { findCanvasBlankPoint, revealArrivals } from './_canvasHit.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const before = process.argv.includes('--before')
 const output = walkEvidenceDir()
 process.env.EVIDENCE_DIR = output
 const run = await launchNomiApp({ name: 'node-prompt-presets', settleMs: 0,
-  initialLocalStorage: { 'nomi:locale:v1': 'zh-CN', 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
+  mainRequire: [path.resolve('scripts/walkthrough-network-guard.cjs')],
+  env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '', NOMI_WALK_NET_LOG: path.join(output, 'network.jsonl') },
+  initialLocalStorage: { '__nomiE2E': '1', 'nomi:locale:v1': 'zh-CN', 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
 })
 const page = run.win
 page.setDefaultTimeout(stationTimeout({ operations: 2 }))
@@ -26,12 +29,19 @@ const editor = () => composer().locator('[data-node-composer-prompt] [data-promp
 const presetTrigger = () => composer().locator('[data-prompt-tool="effects"]')
 
 async function addNode(kind) {
-  const readIds = () => nodes.evaluateAll(elements => elements.map(el => el.getAttribute('data-node-id')))
+  // 画布只挂载视野内的节点。用只读查询核全量和身份，再真点到达提示查看刚建的那张。
+  await page.waitForFunction(() => Boolean(window.__nomiCanvasStore))
+  const readIds = () => page.evaluate(() => window.__nomiCanvasStore.getState().nodes.map(node => node.id))
   const previousIds = await readIds()
   await addCanvasNode(page, kind)
-  await expect(nodes).toHaveCount(previousIds.length + 1)
-  const [id] = (await readIds()).filter(id => !previousIds.includes(id))
-  selectedNode = nodes.and(page.locator(`[data-node-id="${id}"]`))
+  await expect.poll(readIds).toHaveLength(previousIds.length + 1)
+  const ids = await readIds()
+  expect(ids).toEqual(expect.arrayContaining(previousIds))
+  const added = ids.filter(id => !previousIds.includes(id))
+  expect(added).toHaveLength(1)
+  await revealArrivals(page)
+  selectedNode = nodes.and(page.locator(`[data-node-id="${added[0]}"]`))
+  await expect(selectedNode).toHaveAttribute('data-kind', kind)
   await expect(selectedNode).toHaveAttribute('data-selected', 'true')
   await expect(editor()).toBeVisible()
 }
@@ -90,7 +100,7 @@ async function createPersonalPrompt(kind, title, prompt) {
   const panel = await openRailDrawer(page, 'prompts', '侧栏「提示词库」')
   // 2026-10-24 改版：「新建」在抽屉标题行（点了切到「我的」+ 内联表单），来源分段删了。
   await page.locator('[data-shell-drawer="prompts"] header [data-prompt-new]').click()
-  await panel.getByPlaceholder('标题（选填，如「黄昏剪影」）').fill(title)
+  await panel.getByPlaceholder(uiText('zh-CN', 'libraries.prompt.composer.titlePlaceholder')).fill(title)
   await panel.getByPlaceholder('把验证过好用的提示词粘进来…').fill(prompt)
   await panel.getByRole('tablist', { name: '提示词类型', exact: true }).getByRole('tab', { name: kind === 'image' ? '图片' : '视频', exact: true }).click()
   await panel.getByRole('button', { name: '保存到库', exact: true }).click()

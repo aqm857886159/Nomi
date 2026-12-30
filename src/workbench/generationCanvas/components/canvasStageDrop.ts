@@ -29,7 +29,6 @@ import i18n from '../../../i18n'
 import { computeMediaMetaPatch } from '../nodes/nodeSizing'
 
 export const BROWSER_ASSET_DRAG_MIME = 'application/x-nomi-assets'
-export const LEGACY_BROWSER_ASSET_DRAG_MIME = 'application/x-nomi-browser-assets'
 
 export type CanvasStageDropContext = {
   readOnly: boolean
@@ -347,9 +346,7 @@ export function handleCanvasStageDrop(event: DragEvent<HTMLDivElement>, ctx: Can
   }
 
   // 3) 浏览器素材盒拖入：图片/视频创建媒体 asset 节点；提示词创建 text 节点。
-  const browserAssets = parseBrowserAssetDrag(
-    event.dataTransfer.getData(BROWSER_ASSET_DRAG_MIME) || event.dataTransfer.getData(LEGACY_BROWSER_ASSET_DRAG_MIME),
-  )
+  const browserAssets = parseBrowserAssetDrag(event.dataTransfer.getData(BROWSER_ASSET_DRAG_MIME))
   if (browserAssets.length) {
     event.preventDefault()
     event.stopPropagation()
@@ -398,7 +395,7 @@ export function importLocalFilesToGenerationCanvas(
       const notes: string[] = []
       for (const message of mediaImportRejectionMessages(result.rejected)) notes.push(message)
       if (result.failedCount > 0) notes.push(i18n.t('generationCommon.canvas.importFailedCount', { count: result.failedCount }))
-      if (notes.length) reportCanvasFeedback(notes.join(i18n.t('assetLibrary.listSeparator')), result.failedCount > 0 ? 'error' : 'warning', { projectId: projectContext.binding.projectId, identity: 'canvas-import', reason: 'import-incomplete' })
+      if (notes.length) reportCanvasFeedback(notes.join(i18n.t('assetLibrary.listSeparator')), result.failedCount > 0 ? 'error' : 'warning', { projectId: projectContext.binding.projectId, identity: 'canvas-import', reason: 'import-incomplete', validWhile: result.decodeNotice })
       // 只返回导入**成功**的：失败的卡留在画布上（error，可重试），不算导入好了。
       return result.succeededNodeIds
     })

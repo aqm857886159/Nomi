@@ -264,7 +264,7 @@ describe('P5 E1 adoption bridge', () => {
     const shots = Array.from({ length: 50 }, (_, index) => index + 1)
     const nodes = shots.map((shot) => ({
       id: `board-${shot}`, kind: 'image', title: `镜头 ${shot}`, status: 'success', shotIndex: shot, position: { x: 0, y: 0 },
-      meta: { dialogue: `第 ${shot} 句` }, result: { id: `shot-${shot}`, type: 'image', url: `data:image/svg+xml,${shot}`, createdAt: shot },
+      meta: { subtitle: `第 ${shot} 句` }, result: { id: `shot-${shot}`, type: 'image', url: `data:image/svg+xml,${shot}`, createdAt: shot },
     })) as never
     const result = await adoptStoryboardBatch({
       units: shots.map((shot) => ({ nodeId: `board-${shot}`, shotIndex: shot, role: 'still' as const })), readNodes: () => nodes,

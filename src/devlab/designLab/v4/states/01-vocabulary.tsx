@@ -5,13 +5,10 @@
 //
 // 顺序有意义：`labStates.mjs` 按本屏目录里 `NN-*.tsx` 的文件名排序解析，汇总口按同样顺序拼接，
 // 走查再拿活页面的 `window.__designLabStates` 与解析结果逐项比对——三者对不上当场红。
-import React, { type JSX } from 'react'
+import type { JSX } from 'react'
 import type { LaneSnapshot } from '../../../../../electron/shared/agentLane/laneProjection'
-import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { V4Intervention, V4Queue } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
-import { V4ContextRing } from '../../../../workbench/ai/v4/AgentPanelV4Context'
 import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
-import { TooltipProvider } from '../../../../design'
 import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockStatus'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from '../../../../workbench/ai/v4/AgentPanelV4Message'
 import { VENDOR_ERROR_IPC_MARKER } from '../../../../../electron/shared/vendorFailure'
@@ -86,18 +83,19 @@ function RetryStretchCell({ only }: { only: 'group' | 'process' }): JSX.Element 
   )
 }
 
-/** 过程明细里的工具级失败：紧凑一行（红标 + 一句话 + 展开 + 一个动作），不占整轮终止用的 errorbar。 */
+/** 过程里没做成的那一步：和别的步骤同一行格式，原因写全可换行，右边一颗钮；不占整轮终止用的 errorbar。 */
 function ToolFailureRowCell({ locale }: { locale: 'zh-CN' | 'en' }): JSX.Element {
   const ready = useV4Locale(locale)
   const fx = useV4Fixtures()
-  const reason = fx.t('agentPanelV4.capErrMoveOverlapSummary')
   if (!ready) return <Piece><div /></Piece>
   return (
     <Piece>
       <V4ToolFailureRow
-        reason={reason}
-        localizedReason={reason}
-        failure={{ code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' }}
+        receipt={{
+          label: fx.t('agentResident.toolTimelineWrite'), action: 'timeline', status: 'output-error',
+          summary: fx.t('agentPanelV4.capErrMoveOverlapSummary'),
+          failure: { code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' },
+        }}
         onAction={() => undefined}
       />
     </Piece>
@@ -121,6 +119,20 @@ function RequestRejectedErrorBarCell({ locale }: { locale: 'zh-CN' | 'en' }): JS
   return (
     <Piece>
       <V4ErrorBar reason={REJECTED_RAW} raw={REJECTED_RAW} onAction={() => undefined} onDismiss={() => undefined} />
+    </Piece>
+  )
+}
+
+/** 对话太长、模型装不下：整理停着时创作者会走到这一条。走生产的 `V4FlowRow`，主钮「新对话」。 */
+function ConversationTooLongCell(): JSX.Element {
+  const fx = useV4Fixtures()
+  return (
+    <Piece>
+      <V4FlowRow
+        item={{ kind: 'error', reason: fx.t('agentResident.faultContextOverflow'), raw: 'Your input exceeds the context window of this model', fault: { kind: 'context-overflow' } }}
+        darkMode={false}
+        handlers={{ onNewThread: () => undefined, onErrorAction: () => undefined }}
+      />
     </Piece>
   )
 }
@@ -245,41 +257,6 @@ function QueueCell({ pick }: { pick: keyof ReturnType<typeof useV4Fixtures>['que
     <Piece>
       <V4Queue rows={fx.queues[pick]} labels={labels.queue} />
     </Piece>
-  )
-}
-
-function ContextCell({ expanded, unknownWindow, tidy }: { expanded: boolean; unknownWindow?: boolean; tidy?: 'idle' | 'busy' }): JSX.Element {
-  const fx = useV4Fixtures()
-  const labels = useV4Labels()
-  // 分母未知那一格：真实目录里的对话模型多半没写 contextWindow（2026-09-06 打包版实测 21/21 都没有）。
-  const usage = unknownWindow ? { ...fx.context, max: undefined } : fx.context
-  return (
-    <Piece>
-      {/* 展开态的卡是绝对定位的，给它留出下方空间才截得到整张。 */}
-      <div style={{ height: tidy ? 320 : expanded ? 260 : 24 }}>
-        <V4ContextRing
-          usage={usage}
-          labels={labels.context}
-          expanded={expanded}
-          {...(tidy ? { tidy: { labels: labels.tidy, busy: tidy === 'busy', onTidy: () => undefined } } : {})}
-        />
-      </div>
-    </Piece>
-  )
-}
-
-/**
- * 角标的两个邻居（浏览器 / 设置）。取景框的视口是 1440，落在现役 `max-[1600px]` 断点里，
- * 所以它们在真机上就是 30px 图标方块——照抄那一档，才比得出「角标和它们等高」这件事。
- */
-function NeighborGhostButton({ icon }: { icon: React.ReactNode }): JSX.Element {
-  return (
-    <span
-      className="grid size-[30px] place-items-center rounded-[var(--nomi-radius-sm)] border border-transparent text-[var(--nomi-ink-80)]"
-      aria-hidden="true"
-    >
-      {icon}
-    </span>
   )
 }
 
@@ -472,6 +449,13 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     coverage: 'component-only',
     scheme: 'dark',
     render: () => <RequestRejectedErrorBarCell locale="en" />,
+  },
+  {
+    id: 'v4-errorbar-conversation-too-long',
+    name: '③ 整轮错误条 · 对话太长（先开一段新对话，这段还在）',
+    source: '2026-12-27 停一个坏了的功能 · 停点①',
+    coverage: 'component-only',
+    render: () => <ConversationTooLongCell />,
   },
   {
     id: 'v4-tool-stopped',
@@ -692,40 +676,5 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     // 形象的描边落在暗色底上还认不认得出来——浅色那五格证明不了这件事。
     scheme: 'dark',
     render: () => <DockCell status="needs-confirm" pendingCount={2} unreadCount={2} />,
-  },
-  {
-    id: 'v4-context-ring',
-    name: '⑧ Context 环 · 收起',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <ContextCell expanded={false} />,
-  },
-  {
-    id: 'v4-context-window-unknown',
-    name: '⑧ Context · 窗口未知时不画环，改说「已用 62.4K」',
-    source: '2026-09-06 打包版真实使用 · 目录里 21 个对话模型全都没写 contextWindow',
-    coverage: 'component-only',
-    render: () => <ContextCell expanded={false} unknownWindow />,
-  },
-  {
-    id: 'v4-context-expanded',
-    name: '⑧ Context 环 · 展开（真实 token + 花费）',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <ContextCell expanded />,
-  },
-  {
-    id: 'v4-context-tidy',
-    name: '⑧ Context 环 · 展开带「现在整理」',
-    source: '2026-12-26 用量圈拍板图 02',
-    coverage: 'component-only',
-    render: () => <ContextCell expanded tidy="idle" />,
-  },
-  {
-    id: 'v4-context-tidy-busy',
-    name: '⑧ Context 环 · 正在整理（钮与输入都收住）',
-    source: '2026-12-26 用量圈拍板图 08',
-    coverage: 'component-only',
-    render: () => <ContextCell expanded tidy="busy" />,
   },
 ]

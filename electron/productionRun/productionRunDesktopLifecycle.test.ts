@@ -88,19 +88,28 @@ function installOwner(main: () => FakeWindow = () => fakeWindow()) {
   return { build, built, lifecycle };
 }
 
-function install(owner = installOwner()) {
+function install(owner = installOwner(), argv?: readonly string[]) {
   const installed = installProductionRunDesktopLifecycle({
     isMcpStdio: false,
     allowE2eMultiInstance: false,
     hasSingleInstanceLock: true,
+    argv,
   });
   owner.lifecycle.flush = installed.flushPendingProductionDeepLink;
   const handler = appHandlers.get("second-instance");
   if (!handler) throw new Error("second-instance handler was not registered");
+  const openUrlHandler = appHandlers.get("open-url");
+  if (!openUrlHandler) throw new Error("open-url handler was not registered");
   return {
     ...owner,
+    flush: installed.flushPendingProductionDeepLink,
     secondInstance: (commandLine: string[] = [], additionalData?: unknown) =>
       handler(null, commandLine, "", additionalData),
+    openUrl: (rawUrl: string) => {
+      const event = { preventDefault: vi.fn() };
+      openUrlHandler(event, rawUrl);
+      return event;
+    },
   };
 }
 
@@ -181,6 +190,47 @@ describe("production run desktop lifecycle · 单实例再次启动", () => {
     await settle();
     expect(built).toHaveLength(1);
     expect(built[0]!.webContents.send.mock.calls).toEqual([["nomi:production-deep-link", { projectId: "p1" }]]);
+  });
+
+  it("零窗口时带内容深链再次启动：保留原始 URL 并在建窗后投递一次 { kind, slug }", async () => {
+    const { built, secondInstance } = install();
+    secondInstance(["Nomi.exe", "nomi://prompt/evolink-gpt-image-2-1"]);
+    await settle();
+    await settle();
+    expect(built).toHaveLength(1);
+    expect(built[0]!.webContents.send.mock.calls).toEqual([
+      ["nomi:production-deep-link", { kind: "prompt", slug: "evolink-gpt-image-2-1" }],
+    ]);
+  });
+
+  it("macOS open-url 投递合法内容深链，并拒绝未知动作或恶意 URL", async () => {
+    const owner = installOwner(() => fakeWindow({ visible: true }));
+    await openMainWindow();
+    const { built, openUrl } = install(owner);
+
+    const validEvent = openUrl("nomi://case/studio-light-2");
+    expect(validEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(built[0]!.webContents.send.mock.calls).toEqual([
+      ["nomi:production-deep-link", { kind: "case", slug: "studio-light-2" }],
+    ]);
+
+    built[0]!.webContents.send.mockClear();
+    logWarnMock.mockClear();
+    openUrl("nomi://unknown/demo");
+    openUrl("nomi://skill/../etc/passwd");
+    openUrl("javascript:alert(1)");
+    expect(built[0]!.webContents.send).not.toHaveBeenCalled();
+    expect(logWarnMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("Windows/Linux 冷启 argv 带 nomi://skill/<slug> 时，首窗就绪与重复冲刷仍只投递一次", async () => {
+    const owner = installOwner(() => fakeWindow({ visible: true }));
+    const { built, flush } = install(owner, ["C:\\Program Files\\Nomi\\Nomi.exe", "nomi://skill/brand-promo"]);
+    await openMainWindow();
+    flush();
+    expect(built[0]!.webContents.send.mock.calls).toEqual([
+      ["nomi:production-deep-link", { kind: "skill", slug: "brand-promo" }],
+    ]);
   });
 
   it("Issue #1629 回归：ChatGPT Desktop / Codex 以 Nomi Helper + mcpNodeLauncher.js 触发 second-instance 时，绝不恢复或聚焦已收起的主窗", async () => {

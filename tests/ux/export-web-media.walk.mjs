@@ -22,10 +22,10 @@ import fs from 'node:fs'
 import { clickOrFail, expectAbsent, proveProbe } from './_assert.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { CLIP_FRAMES, FPS, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, until, video, webFilm } from './_webMediaScene.mjs'
+import { CLIP_FRAMES, FPS, PICTURE_AT, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, shotLabel, until, video, webFilm } from './_webMediaScene.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, openProcess, recorded } from './agent-runtime-walk-support.mjs'
 
 const MIN = JSON.parse(fs.readFileSync(new URL('../../electron/shared/mainWindowSize.json', import.meta.url), 'utf8'))
 
@@ -101,6 +101,9 @@ try {
       ['music', 'audio', '配乐', `${origin}/music.m4a`, true, PIECE * 4],
     ],
   }, async ({ web, exportFilm, films, film, taken }) => {
+    // 先用抽图的那一帧校准。若把后面的运动画面也算进来，原图和自己都对不上。
+    const reference = likeness(video, PICTURE_AT, picture, 0)
+    check(reference > 0.9, `原视频抽图那一帧和图片相同（对照 ${reference}）`, reference)
     web(200)
     await exportFilm()
     check(films().length === 1, '图片加同一条视频用三次：导出了成片', films())
@@ -135,7 +138,7 @@ try {
 
   await scene('broken-off', { whileOpening: 503, clips: webFilm }, async ({ web, webDown, webUp, exportFilm, films, film, jobs, assets, said, shot }) => {
     const before = assets()
-    const names = ['0:00 处的「镜头一」、0:00 处的「配乐」的素材链接现在连不上，这次没有开始。检查网络，再来一次。']
+    const names = [`0:00 处的「${shotLabel('zh-CN', 1)} · 镜头一」、0:00 处的「配乐」的素材链接现在连不上，这次没有开始。检查网络，再来一次。`]
     const stopped = async (label) => {
       await exportFilm()
       const lines = await said()
@@ -163,7 +166,10 @@ try {
     await clickExport()
     await until('两条都在下', () => taken.length === 2)
     await shot('downloading')
-    await win().locator('[data-export-busy="true"]').first().click()
+    await clickOrFail(win().locator('[data-shell-topbar] [data-shell-export][data-export-busy="true"]:visible'), uiText('zh-CN', 'timelinePreview.exportBusyReason'))
+    // 两条素材都还在下载，未分配主进程作业号。打开任务面板不能顺手取消。
+    const preparing = win().locator('[data-nomi-right-panel="tasks"] [data-preview-export][data-task-id="preview-export"]')
+    await clickOrFail(preparing.locator('[data-task-action="cancel_preview_export"]'), '取消正在准备的这次导出')
     await exportEnds()
     check(films().length === 0 && jobs().length === 0, '下载中取消：没有成片，也没建任务', { films: films(), jobs: jobs() })
     check((await clips()).join() === before.join(), '下载中取消：时间轴一处没变', await clips())
@@ -218,7 +224,7 @@ try {
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
       return outcome
     }
-    /** 对话里最近那次「准备导出」自己是什么样；红条不用点开就看得见。 */
+    /** 对话里最近那次「准备导出」自己是什么样：收起的那一行写着导出没成，点开那一步自己写着为什么。 */
     const step = () => panel.locator(TOOL_RECEIPT).filter({ hasText: uiText('zh-CN', 'agentResident.toolExport') }).last().getAttribute('data-status')
     const reasons = panel.locator(TOOL_ERROR)
     const before = assets()
@@ -228,11 +234,12 @@ try {
     const refused = await askAndHear('dead', '把片子导出来')
     check(['镜头一', '配乐'].every((name) => refused.includes(name)) && refused.includes(uiTextWith('zh-CN', 'runtime.export.media.link-expired', { of: '', kind: '' })), 'Nomi 导出、链接死了：它拿到的是哪几段、为什么', refused)
     check(!refused.includes('The export is running'), 'Nomi 导出、链接死了：不会说「正在导出」', refused)
+    const row = panel.locator(PROCESS).last()
+    check((await row.locator(PROCESS_FAILED).innerText()).includes(uiText('zh-CN', 'agentResident.toolExport')), 'Nomi 导出、链接死了：不用点开，行上就写着导出没成', await row.innerText())
+    await openProcess(row)
     check(await step() === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), 'Nomi 导出、链接死了：对话里那一步是没做成，不是「完成」', await step())
-    const told = refused.slice(0, refused.indexOf('\nNext:')), oneLine = (text) => text.replace(/\s+/g, ' ')
-    check(oneLine(await reasons.innerText()).startsWith(oneLine(told)), 'Nomi 导出、链接死了：红条上写的和它拿到的是同一句', { told, line: await reasons.innerText() })
-    await clickOrFail(reasons.getByRole('button', { name: uiText('zh-CN', 'agentPanelV4.expand') }), '展开原因')
-    check(await reasons.locator('pre').innerText() === told, 'Nomi 导出、链接死了：点开是每一段各一句', await reasons.innerText())
+    const told = refused.slice(0, refused.indexOf('\nNext:'))
+    check(await reasons.innerText() === told, 'Nomi 导出、链接死了：点开一次就是每一段各一句，和它拿到的一样', { told, line: await reasons.innerText() })
     nothingLeft('Nomi 导出、链接死了')
     await shot('named')
 
@@ -251,11 +258,11 @@ try {
 
     release()
     web(200)
-    // 人点停的那一步本来就挂一条红条，不是导出特有的；这里只管真开始导出时不多挂一条。
+    // 人点停的那一步不算没成、不挂红条；这里只管真开始导出时也不多挂一条。
     const barsBefore = await reasons.count()
     const started = await askAndHear('again', '还是导出来吧')
     check(started.includes('The export is running'), '停完马上再叫一次：Nomi 说正在导出', started)
-    check(await step() === 'output-available' && await reasons.count() === barsBefore, '停完马上再叫一次：对话里那一步是做成了，没有多一条红条', await step())
+    check(await step() === 'output-available' && await reasons.count() === barsBefore, '停完马上再叫一次：对话里那一步是做成了，没有多一条没做成的', await step())
     await until('成片写好', () => films().length === 1)
     check(jobs().length === 1, '只有这一次建了任务', jobs())
     checkFilm(film(films()[0]), 'Nomi 导出的成片')
@@ -285,16 +292,22 @@ try {
   /** 第几段从第几秒开始，写成句子里的整秒。 */
   const time = (index) => { const seconds = Math.floor(index * CLIP_FRAMES / FPS); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }
   // 同一个原因只说一遍，按先后列：配乐从头开始，排在第一段后面。
-  const expired = [...Array.from({ length: 6 }, (_, index) => [time(index), `雨夜书店门口她回头看…门走进去 ${index + 1}`]), [time(6), '来源已删的那段']]
-  expired.splice(1, 0, ['0:00', '配乐'])
+  // 完整名字的前十字含镜号和分隔符，英文恰好占满十字。孤段和配乐仍只报名。
+  const expired = (locale) => {
+    const clips = Array.from({ length: 6 }, (_, index) => [
+      time(index), `${shotLabel(locale, index + 1)} · ${locale === 'zh-CN' ? '雨夜书' : ''}…门走进去 ${index + 1}`,
+    ])
+    clips.splice(1, 0, ['0:00', '配乐'])
+    return [...clips, [time(6), '来源已删的那段']]
+  }
   const says = {
     'zh-CN': [
-      `${expired.map(([at, name]) => `${at} 处的「${name}」`).join('、')}的素材链接已失效，这次没有开始。重新生成或在时间轴换掉，再来一次。`,
-      `${time(7)} 处的「车站」的视频文件在本机找不到了，这次没有开始。到画布重新生成或换掉，再来一次。`,
+      `${expired('zh-CN').map(([at, name]) => `${at} 处的「${name}」`).join('、')}的素材链接已失效，这次没有开始。重新生成或在时间轴换掉，再来一次。`,
+      `${time(7)} 处的「${shotLabel('zh-CN', 7)} · 车站」的视频文件在本机找不到了，这次没有开始。到画布重新生成或换掉，再来一次。`,
     ],
     en: [
-      `${expired.map(([at, name]) => `"${name}" at ${at}`).join(', ')}: the media link has expired, so this didn't start. Regenerate or replace on the timeline, then try again.`,
-      `"车站" at ${time(7)}: the video file is no longer on this computer, so this didn't start. Regenerate or replace on the canvas, then try again.`,
+      `${expired('en').map(([at, name]) => `"${name}" at ${at}`).join(', ')}: the media link has expired, so this didn't start. Regenerate or replace on the timeline, then try again.`,
+      `"${shotLabel('en', 7)} · 车站" at ${time(7)}: the video file is no longer on this computer, so this didn't start. Regenerate or replace on the canvas, then try again.`,
     ],
   }
   for (const locale of ['zh-CN', 'en']) {

@@ -4,7 +4,7 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
-import { lastCanvasView, placeBlockInVisibleArea, readCanvasView, registerCanvasViewMeasure, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { lastCanvasView, placeBlockInVisibleArea, readCanvasView, registerCanvasViewMeasure, visibleCanvasRect, visibleInsertionPoint } from './canvasVisibleArea'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 
 const stageSize = { width: 1000, height: 600 }
@@ -284,20 +284,41 @@ describe('canvasVisibleArea', () => {
       expect(area.height).toBe(660)
     })
 
-    it('visibleInsertionAreaSize appends initial composer footprint and focus padding', () => {
-      const base = getGenerationNodeDefaultSize('video')
-      const areaSize = visibleInsertionAreaSize('shots', bornNode('video'), base)
-      const composer = composerInitialFootprint('video')!
-      expect(areaSize).toEqual({
-        width: base.width,
-        height: Math.ceil(base.height + composer.gap + composer.height + CANVAS_FOCUS_PADDING),
+    it('prefers live viewport on CanvasView for the active category without freezing it when hidden', () => {
+      useWorkbenchStore.setState({
+        categoryViewports: {
+          shots: { zoom: 1, offset: { x: 0, y: 0 } },
+          characters: { zoom: 0.5, offset: { x: -100, y: -50 } },
+        },
       })
-      expect(visibleInsertionAreaSize('shots', bornNode('asset'), getGenerationNodeDefaultSize('asset'))).toEqual(
-        getGenerationNodeDefaultSize('asset'),
-      )
-      const bounds = visibleInsertionBounds('shots', bornNode('video'), base, { x: 0, y: 0, width: 1228, height: 785 })
-      const overhang = composerHorizontalOverhang('video', base.width, 1)
-      expect(bounds.area).toEqual({ x: overhang, y: 0, width: 1228 - overhang * 2, height: 785 })
+      const liveViewport = { categoryId: 'shots', zoom: 0.5, offset: { x: -400, y: -200 } }
+      let now: ReturnType<typeof readCanvasView> = { ...stage, viewport: liveViewport }
+      const unregister = registerCanvasViewMeasure(() => now)
+      try {
+        expect(visibleCanvasRect('shots')).toEqual({ x: 800, y: 400, width: 2000, height: 1200 })
+        expect(visibleCanvasRect('characters')).toEqual({ x: 200, y: 100, width: 2000, height: 1200 })
+        const point = visibleInsertionPoint('shots', bornNode('image'))!
+        expect(point.x).toBeGreaterThan(800)
+        expect(point.x).toBeLessThan(2800)
+        expect(lastCanvasView()).toEqual(stage)
+
+        now = { stage: { width: 0, height: 0 }, free: { left: 0, top: 0, width: 0, height: 0 }, viewport: liveViewport }
+        expect(visibleCanvasRect('shots')).toEqual({ x: 0, y: 0, width: 1000, height: 600 })
+      } finally {
+        unregister()
+      }
     })
+
+    it('tight horizontal strip shrinks side margin symmetrically so visibleInsertionPoint itself stays inside the free area', () => {
+      const zoom = 0.426
+      useWorkbenchStore.setState({ categoryViewports: { shots: { zoom, offset: { x: 0, y: 0 } } } })
+      const floatLeft = 610
+      const narrow = { stage: { width: 1220, height: 712 }, free: { left: 0, top: 0, width: floatLeft, height: 656 } }
+      const point = visibleInsertionPoint('shots', bornNode('image'), narrow)!
+      const centerOnScreen = (point.x + 340 / 2) * zoom
+      expect(centerOnScreen - 600 / 2).toBeGreaterThanOrEqual(-1e-6)
+      expect(centerOnScreen + 600 / 2).toBeLessThanOrEqual(floatLeft + 1e-6)
+    })
+
   })
 })

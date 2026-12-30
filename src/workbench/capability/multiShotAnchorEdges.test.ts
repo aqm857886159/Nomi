@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { materializeShots, type MaterializeShotInput } from './multiShotCanvasLanding'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
-import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
+import { isVisualAnchorNode } from '../../../electron/shared/canvas/anchorBible'
 import { encodeMention } from '../assets/promptMentions'
 import { applyCanvasAutoReference, canvasCallSheet, CANVAS_AUTO_REFERENCED_META_KEY } from '../generationCanvas/store/canvasAutoReference'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
@@ -77,6 +77,21 @@ describe('#5/#8 落地后画布上有「锚 → 视频」的边', () => {
     await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots })
     expect(state().edges).toEqual([])
     expect(landed.anchorEdges).toHaveLength(1)
+  })
+})
+
+describe('每镜的静帧（起草时写了首帧提示词）', () => {
+  it('落成一张图，跟着那一镜叫名字：人物 → 静帧 → 视频连上，不当定妆卡、不占镜号', async () => {
+    const still: MaterializeShotInput = { shotId: 's-1-frame', role: 'anchor', kind: 'image', anchorKind: 'frame', anchorIds: ['a-char'], prompt: '竖幅特写', candidate: { candidateId: 'c-still', revision: 1 } }
+    const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [anchor('a-char', 'character', '老叮'), { ...video('s-1', ['s-1-frame', 'a-char']), title: '老叮登场' }, still] })
+    const [person, frame, shot] = ['a-char', 's-1-frame', 's-1'].map((id) => nodeOf(landed, id)) as [ReturnType<typeof nodeOf>, ReturnType<typeof nodeOf>, ReturnType<typeof nodeOf>]
+    expect(frame.kind).toBe('image')
+    expect(frame.title).toContain('老叮登场')
+    expect(isVisualAnchorNode(frame)).toBe(false)
+    const pairs = state().edges.map((edge) => [edge.source, edge.target])
+    expect(pairs).toHaveLength(3)
+    expect(pairs).toEqual(expect.arrayContaining([[person.id, frame.id], [frame.id, shot.id], [person.id, shot.id]]))
+    expect(frame.meta?.referenceSheet).toBe(true)
   })
 })
 

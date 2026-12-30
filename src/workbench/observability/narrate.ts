@@ -68,14 +68,22 @@ function generatingNarration(ctx: ProgressNarrationContext): string {
     : i18n.t('generationCommon.observability.progress.generating')
 }
 
+function submittingNarration({ elapsedMs }: ProgressNarrationContext): string {
+  return typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) && elapsedMs >= 0
+    ? i18n.t('generationCommon.observability.progress.submittingElapsed', { seconds: Math.floor(elapsedMs / 1000) })
+    : i18n.t('generationCommon.observability.progress.submitting')
+}
+
 const NARRATE_PROGRESS: Record<GenerationProgressPhase, (ctx: ProgressNarrationContext) => string> = {
   queued: queuedNarration,
-  resolving: () => i18n.t('generationCommon.observability.progress.submitting'),
-  requesting: () => i18n.t('generationCommon.observability.progress.submitting'),
-  waiting: () => i18n.t('generationCommon.observability.progress.submitting'),
+  resolving: submittingNarration,
+  requesting: submittingNarration,
+  waiting: submittingNarration,
   generating: generatingNarration,
   'still-generating': (ctx) => typeof ctx.elapsedMs === 'number' && Number.isFinite(ctx.elapsedMs)
-    ? i18n.t('generationCommon.observability.progress.stillGeneratingElapsed', { minutes: Math.max(0, Math.floor(ctx.elapsedMs / 60000)) })
+    ? ctx.elapsedMs < 60000
+      ? i18n.t('generationCommon.observability.progress.stillGeneratingSeconds', { seconds: Math.max(0, Math.floor(ctx.elapsedMs / 1000)) })
+      : i18n.t('generationCommon.observability.progress.stillGeneratingElapsed', { minutes: Math.floor(ctx.elapsedMs / 60000) })
     : i18n.t('generationCommon.observability.progress.stillGenerating'),
   retrying: generatingNarration,
   finalizing: () => i18n.t('generationCommon.observability.progress.finalizing'),
@@ -110,7 +118,11 @@ export function narrateGenerationError(
 export function narrateFailureText(text: FailureText): string {
   if ('text' in text) return text.text
   const params = text.params
-    ? Object.fromEntries(Object.entries(text.params).map(([name, value]) => [name, typeof value === 'string' ? value : narrateModelKind(value.modelKind)]))
+    ? Object.fromEntries(Object.entries(text.params).map(([name, value]): [string, string | number] => {
+        // 拒发参数跨进程时都是字符串，i18next 只对数值 count 选择单复数。
+        if (typeof value !== 'string') return [name, narrateModelKind(value.modelKind)]
+        return [name, name === 'count' && /^\d+$/.test(value) ? Number(value) : value]
+      }))
     : undefined
   return i18n.t(text.key as TranslationKey, params)
 }
@@ -126,6 +138,7 @@ const ACTION_KEY: Record<GenerationErrorAction, string> = {
   'switch-model': 'switchModel',
   'switch-same-capability': 'switchSameCapability',
   'open-model-access': 'modelAccess',
+  'top-up': 'topUp',
   'fix-model-kind': 'fixModelKind',
   retry: 'retry',
   reconcile: 'reconcile',
@@ -153,6 +166,7 @@ export function narrateErrorActionLabel(
 /** Queue history outcomes stay in the narration owner too; cancellation is not failure. */
 export function narrateTaskOutcome(state: string, recoverable = false): string {
   if (recoverable) return i18n.t('taskCenter.row.recoverable')
+  if (state === 'running') return i18n.t('taskCenter.row.running')
   if (state === 'cancelled') return i18n.t('taskCenter.row.cancelled')
   if (state === 'error') return i18n.t('taskCenter.row.failed')
   if (state === 'success') return i18n.t('taskCenter.groups.done')

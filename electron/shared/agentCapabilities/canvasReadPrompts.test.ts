@@ -49,6 +49,14 @@ describe("看画布：同一场戏的九张卡分得开，点名就给整句", (
     expect(projectCanvasForAgent(result, left.slice(0, 1)).text).toContain(`尾${left[0].at(-1)}`);
   });
 
+  it("点名读过的正文算读过，后面才改得了；没给全的只算读了一段", () => {
+    const text = (id: string, body: string) => ({ id, kind: "text", title: id, prompt: body, position: { x: 0, y: 0 } });
+    const result = canvas({ extra: [text("short", "第一场，雨夜。"), text("long", "写满一整段".repeat(2_000))] });
+    const seen = (ids: string[]) => projectCanvasForAgent(result, ids).observed?.fields?.map((field) => [field.target[1], field.coverage]);
+    expect(seen(["short", "shot-1"])).toEqual([["short", "full"]]);
+    expect(seen(["long"])).toEqual([["long", "partial"]]);
+  });
+
   it("开头碰巧相同一小截、提示词短、两张卡一字不差：照原样写，不省", () => {
     const card = (id: string, prompt: string) => ({ id, kind: "image", title: id, prompt, position: { x: 0, y: 0 } });
     const tail = "，".padEnd(70, "远处有灯");

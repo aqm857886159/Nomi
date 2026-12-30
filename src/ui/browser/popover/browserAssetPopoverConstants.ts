@@ -5,7 +5,6 @@ export const CANVAS_IMPORT_TARGET_SELECTOR = '[data-nomi-generation-canvas-impor
 export const BROWSER_DIALOG_ROOT_SELECTOR = '.nomi-browser-dialog-root'
 export const PROMPT_EXTRACTION_SETTINGS_DIALOG_SELECTOR = '[data-nomi-prompt-extraction-settings-dialog="true"]'
 export const NOMI_ASSET_DRAG_MIME = 'application/x-nomi-assets'
-export const LEGACY_BROWSER_ASSET_DRAG_MIME = 'application/x-nomi-browser-assets'
 export const BROWSER_IMAGE_DRAG_MIME = 'application/x-nomi-browser-image'
 export const DOCK_EDGE_THRESHOLD = 32
 export const DOCK_GAP = 10

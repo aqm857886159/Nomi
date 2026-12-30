@@ -1,4 +1,6 @@
 import type { AssetRef } from '../../assets/assetTypes'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
+import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import type { TimelineState, TimelineClip } from '../../timeline/timelineTypes'
 import i18n from '../../../i18n'
 import { useShallow } from 'zustand/react/shallow'
@@ -25,6 +27,7 @@ export type ClipNodeSource = {
 
 export type ClipNodeMeta = {
   nodeRole: 'clip'
+  aspectRatio?: PreviewAspectRatio
   sourceNodeIds: string[]
   clips: ClipNodeSource[]
   /** 用户在节点内明确移除的上游节点；避免连接同步 effect 下一帧把它重新灌回来。 */
@@ -48,6 +51,7 @@ export function readClipNodeMeta(meta: Record<string, unknown> | undefined): Cli
     : []
   return {
     nodeRole: 'clip',
+    ...(isPreviewAspectRatio(record.aspectRatio) ? { aspectRatio: record.aspectRatio } : {}),
     sourceNodeIds: clips.map((clip) => clip.id),
     clips,
     ...(excludedSourceNodeIds.length ? { excludedSourceNodeIds } : {}),
@@ -86,10 +90,6 @@ export function appendClipNodeSource(meta: ClipNodeMeta, source: ClipNodeSource)
   }
 }
 
-export function updateClipNodeSource(meta: ClipNodeMeta, sourceId: string, patch: Partial<ClipNodeSource>): ClipNodeMeta {
-  return { ...meta, clips: meta.clips.map((clip) => (clip.id === sourceId ? { ...clip, ...patch } : clip)) }
-}
-
 export function clipNodeTimeline(meta: ClipNodeMeta, fps = 30): TimelineState {
   const safeFps = Math.max(1, Math.round(fps))
   let cursor = 0
@@ -121,22 +121,13 @@ export function clipNodeTimeline(meta: ClipNodeMeta, fps = 30): TimelineState {
   }).sort((left, right) => left.startFrame - right.startFrame)
   return {
     version: 1,
+    ...(meta.aspectRatio ? { aspects: [meta.aspectRatio] as const } : {}),
     fps: safeFps,
     scale: 1,
     playheadFrame: 0,
     // 自己的编号，不在默认三条轨的表里：图片和视频本来就混排在这一条上。只在内存里，不存盘。
     tracks: [{ id: 'clipTrack', type: 'visual', label: i18n.t('timelineEditor.track.videoLabel'), clips }],
     textClips: [],
-  }
-}
-
-export function removeClipNodeSource(meta: ClipNodeMeta, sourceId: string): ClipNodeMeta {
-  const clips = meta.clips.filter((clip) => clip.id !== sourceId)
-  return {
-    ...meta,
-    clips,
-    sourceNodeIds: clips.map((clip) => clip.id),
-    ...(meta.selectedClipId === sourceId ? { selectedClipId: clips[0]?.id } : {}),
   }
 }
 

@@ -54,6 +54,14 @@ describe("normalizeApimartModel", () => {
     expect(normalizeApimartModel("seedance-2.5", detail, null))
       .toMatchObject({ billing: "per-unit", category: "video", hasInputTier: true, imageRefKeepsTier: true, tokenSettledTiers: ["4k"] });
   });
+  it("Seedance 2.0 Mini: only uploaded videos have their own tier, so an image reference is quoted as a floor (doc-verified)", () => {
+    const row = priceSnapshot.vendors.apimart.models["seedance-2.0-mini"];
+    expect(row).toMatchObject({ billing: "per-unit", category: "video", hasInputTier: true, imageRefKeepsTier: true });
+    expect(row.unitRates).toMatchObject({ "480p": 0.0181512, "720p": 0.0390344 });
+    const detail = { success: true, data: { model_name: "seedance-2.0-mini", membership: { category: "video" }, billing_type: "per_second", resolution_enabled: true,
+      resolution_paid_prices: { "480P": 0.0181512, "720P": 0.0390344, "480P-input": 0.011, "720P-input": 0.0236 } } };
+    expect(normalizeApimartModel("seedance-2.0-mini", detail, null)).toMatchObject({ billing: "per-unit", hasInputTier: true, imageRefKeepsTier: true });
+  });
   it("Seedance 2.6: per-second tiers quoted as the reservation (all tiers settle by tokens, per-second = token rate × 16:9 frame), web_search unquotable", () => {
     // 形状取自 2026-12-20 的真实响应（api.apimart.ai/api/pricing/model?model=seedance-2-6）。
     const detail = { success: true, data: { model_name: "seedance-2-6", canonical_model_name: "doubao-seedance-2-6", membership: { category: "video" },
@@ -209,8 +217,8 @@ describe("normalizeApimartModel", () => {
       "mai-image-2.7-flash": ["1k", 0.0088],
       "minimax-h3-image": ["1k", 0.024],
       "minimax-h3-image-highspeed": ["1k", 0.04],
-      "pixverse-v6": ["720p", 0.032],
-      "pixverse-v6-max": ["720p", 0.0391112],
+      "pixverse-v6": ["540p", 0.024],
+      "pixverse-v6-max": ["540p", 0.032],
       "pixverse-v7": ["720p", 0.0568],
       "seedance-2-5-flash": ["720p", 0.14192],
       "seedance-2-6-flash": ["720p", 0.081216],

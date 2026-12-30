@@ -20,7 +20,10 @@ import { useWorkbenchStore, type WorkspaceMode } from "../../src/workbench/workb
 import { createDefaultWorkbenchDocument } from "../../src/workbench/workbenchTypes";
 import { createDesktopLaneTools } from "../agentLane/laneDesktopTools";
 import type { LaneToolOutcome } from "../agentLane/laneRuntimePort";
-import { laneFailureOfThrown } from "../shared/agentLane/laneToolContract";
+import i18n from "../../src/i18n";
+import { landWriting, startWriting } from "../../src/workbench/generationCanvas/runner/textGenerationDocument";
+import { laneToolFailureSummary } from "../../src/workbench/ai/lane/laneToolFailureText";
+import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from "../shared/agentLane/laneToolContract";
 import type { PreconditionSet, TargetRef } from "../shared/capabilityTargeting";
 import type { DesktopCanvasReadRuntime } from "./canvasReadMainRuntime";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority, type CanvasReadSurfaceRegistry } from "./canvasReadSurfaceRegistry";
@@ -28,6 +31,7 @@ import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegist
 import { createProjectAgentProposalReceiptService } from "./projectAgentProposalReceiptStore";
 import { resolveVerifiedCapabilityExecutionTarget } from "./verifiedCapabilityInvocation";
 import { openAndCommit } from "./canvasReadSurfaceTestSupport";
+import { buildToolErrorOutcome } from "./mcpToolErrorResults";
 
 // Give the desktop lane a real registry scoped to this test's project.
 const desktop = vi.hoisted(() => ({ registry: undefined as CanvasReadSurfaceRegistry | undefined }));
@@ -87,7 +91,7 @@ async function selectMiddleParagraph() {
   return opened;
 }
 
-async function writeScript(captured: ReturnType<typeof captureResidentSendContext>, args = { where: "selection", content: "revised" }): Promise<LaneToolOutcome> {
+async function writeScript(captured: ReturnType<typeof captureResidentSendContext>, args: unknown = { where: "selection", content: "revised" }): Promise<LaneToolOutcome> {
   const projectRoot = mkdtempSync(join(tmpdir(), "nomi-script-selection-"));
   onTestFinished(() => rmSync(projectRoot, { recursive: true, force: true }));
   mkdirSync(join(projectRoot, ".nomi"));
@@ -138,12 +142,14 @@ async function writeScript(captured: ReturnType<typeof captureResidentSendContex
     if (!tool) throw new Error("Missing write_script tool");
     // Production prepare translates where to nomi_document_edit and mints the verified invocation.
     try {
+      // Apply the verb's own normalisation and validation before binding the document.
+      call.args = tool.schema.parse(tool.prepareArguments ? tool.prepareArguments(args) : args);
       await lane.toolLifecycle.prepare(call, signal);
     } catch (error) {
       return { ok: false, failure: laneFailureOfThrown(call.toolName, error) };
     }
     await lane.toolLifecycle.approved(call, async () => {}, undefined);
-    return await act(async () => tool.execute(tool.schema.parse(call.args), { toolCallId: call.toolCallId, signal }));
+    return await act(async () => tool.execute(call.args, { toolCallId: call.toolCallId, signal }));
   } finally {
     lane.toolLifecycle.settled(call);
     lane.dispose();
@@ -173,6 +179,87 @@ function goTo(host: HTMLElement, page: WorkspaceMode) {
   act(() => { useWorkbenchStore.getState().setWorkspaceMode(page); });
 }
 
+describe("whole-script format protection", () => {
+  const addition = "船票留在码头。";
+  // Same words and revision. The editor requires the first block of a task to be a paragraph.
+  function draft(type: "codeBlock" | "paragraph") {
+    const [first, last] = script("第一场 雨夜码头\n\n林夏跳上船。").content;
+    const middle = { type, content: [{ type: "text", text: "EXT. PIER" }] };
+    const task = { type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [middle] }] };
+    return { ...createDefaultWorkbenchDocument(), updatedAt: 1000, contentJson: { type: "doc" as const, content: [first, task, last] } };
+  }
+
+  it("still appends from the canvas before opening the writing page and to a text card with the same unknown format", async () => {
+    const previous = useWorkbenchStore.getState();
+    onTestFinished(() => useWorkbenchStore.setState(previous));
+    const writable = draft("paragraph");
+    useWorkbenchStore.setState({ workspaceMode: "generation", workbenchDocuments: [writable], activeDocumentId: writable.id });
+    const text = getDocumentSessionPort().readFullText();
+    const result = await writeScript(captureResidentSendContext("generation", "Append", []), { where: "end", content: addition });
+    expect(result).toMatchObject({ ok: true, details: { applied: true } });
+    expect(getDocumentSessionPort().readFullText()).toBe(text + "\n" + addition);
+
+    const { contentJson } = draft("codeBlock");
+    const writing = startWriting({ contentJson, prompt: "" });
+    expect(landWriting(contentJson, { ...writing, text: addition }, true).contentJson?.content)
+      .toEqual([...contentJson.content, ...script(addition).content]);
+  });
+
+  it("leaves the editor's read-only script intact and reports its update instruction to the Agent and panel", async () => {
+    const { host } = await openScript();
+    const locked = draft("codeBlock");
+    const before = JSON.stringify(locked);
+    act(() => useWorkbenchStore.setState({ workbenchDocuments: [locked], activeDocumentId: locked.id }));
+    expect(host.querySelector("[data-document-unread]")?.textContent).toContain("EXT. PIER");
+    expect(host.querySelector('[contenteditable="true"]')).toBeNull();
+    const text = getDocumentSessionPort().readFullText();
+    expect(text).toMatch(/第一场 雨夜码头\s+EXT\. PIER\s+林夏跳上船。/);
+    const result = await writeScript(captureResidentSendContext("creation", "Append", []), { where: "end", content: addition });
+    expect.soft(JSON.stringify(useWorkbenchStore.getState().workbenchDocuments[0])).toBe(before);
+    expect.soft(getDocumentSessionPort().readFullText()).toBe(text);
+    expect(result).toMatchObject({ ok: false, failure: { code: "document_read_only" } });
+    if (result.ok) return;
+    const receipt = renderLaneToolFailure(result.failure);
+    expect(receipt).toContain(i18n.t("generationCommon.textDocument.unread", { lng: "en" }));
+    expect(receipt).not.toMatch(/applied|undo|cmd\+z|ctrl\+z/i);
+    for (const lng of ["zh-CN", "en"]) {
+      const t = i18n.getFixedT(lng);
+      expect(laneToolFailureSummary((key) => t(key as never), laneToolPublicFailure(result.failure))).toBe(i18n.t("generationCommon.textDocument.unread", { lng }));
+    }
+  });
+
+  it("rechecks the active script off page, refusing both whole writes but saving an ordinary continuation", async () => {
+    const previous = useWorkbenchStore.getState();
+    onTestFinished(() => useWorkbenchStore.setState(previous));
+    const { write, saved } = await connectOutside();
+    const locked = draft("codeBlock");
+    const writable = draft("paragraph");
+    const before = JSON.stringify(locked);
+    useWorkbenchStore.setState({ workspaceMode: "generation", workbenchDocuments: [writable, locked], activeDocumentId: locked.id });
+    const read = () => getDocumentSessionPort().readFullText();
+    const text = read();
+    for (const operation of ["append", "replace"]) {
+      const reply = await write(operation, addition);
+      expect.soft(reply).toMatchObject({ code: "document_read_only" });
+      for (const lng of ["zh-CN", "en"] as const) {
+        const message = buildToolErrorOutcome("nomi_document_edit", reply, lng).text;
+        expect.soft(message).toContain(i18n.t("generationCommon.textDocument.unread", { lng }));
+      }
+      expect.soft(read()).toBe(text);
+    }
+    expect.soft(saved).not.toHaveBeenCalled();
+    useWorkbenchStore.getState().setActiveDocumentId(writable.id);
+    expect(read()).toBe(text);
+    expect(await write("append", addition)).toMatchObject({ applied: true });
+    expect(read()).toBe(text + "\n" + addition);
+    expect(saved).toHaveBeenCalledOnce();
+    useWorkbenchStore.getState().setActiveDocumentId(locked.id);
+    expect(read()).toBe(text);
+    expect(JSON.stringify(useWorkbenchStore.getState().workbenchDocuments[1])).toBe(before);
+    expect(await write("replace_selection")).toMatchObject({ code: "document_position_unavailable" });
+  });
+});
+
 function expectSafeRefusal(result: LaneToolOutcome) {
   expect(stored()).toEqual(script(original));
   expect(result.ok).toBe(false);
@@ -183,6 +270,21 @@ function expectSafeRefusal(result: LaneToolOutcome) {
 }
 
 describe('P0-A1 · write_script where="selection"', () => {
+  it("rejects an unrecognised middle part instead of replacing a selection with only the two ends", async () => {
+    const { editor } = await selectMiddleParagraph();
+    const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
+    const before = getDocumentSessionPort().readState();
+    const result = await writeScript(turn, { where: "selection", content: ["re", { text: "lost" }, "vised"] });
+    expect.soft(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
+    expect.soft(stored()).toEqual(script(original));
+    expect.soft(getDocumentSessionPort().readState()).toEqual(before);
+    expect(result).toMatchObject({ ok: false, failure: { code: "tool_arguments_invalid" } });
+
+    const valid = await writeScript(turn, { where: "selection", content: ["re", "vi", "sed"] });
+    expect(valid).toMatchObject({ ok: true, details: { applied: true } });
+    expect(stored()).toEqual(script(rewritten));
+  });
+
   it("replaces only the selected paragraph in creation", async () => {
     const { editor } = await selectMiddleParagraph();
     const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
@@ -253,6 +355,17 @@ async function openEntrance(entrance: (typeof entrances)[number]) {
     return result.ok ? "applied" : result.failure.code;
   };
 }
+
+it.each(entrances)("does not report an empty edit as applied %s", async (entrance) => {
+  const { editor } = await selectMiddleParagraph();
+  const write = await openEntrance(entrance);
+  const before = getDocumentSessionPort().readState();
+  const outcome = await write("selection", " \t\n ");
+  expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
+  expect(stored()).toEqual(script(original));
+  expect(getDocumentSessionPort().readState()).toEqual(before);
+  expect(outcome).toBe("capability_input_invalid");
+});
 
 describe('where="cursor" needs a cursor the creator can see', () => {
   it.each(entrances)("asked %s about a script nobody has clicked into: nothing changes; after a click it works", async (entrance) => {

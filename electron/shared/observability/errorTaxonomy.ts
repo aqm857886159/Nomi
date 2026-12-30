@@ -18,13 +18,10 @@ export {
   projectDomainProblem,
   TIKHUB_ERROR_KINDS,
   PROJECT_TRASH_FAILURE_REASONS,
-  GENERATION_PROBLEM_CODE_LIST,
-  ADMISSION_REJECTION_CODES,
   isToolHintCode,
   isDomainWireCode,
   SAFE_CANVAS_READ_CODES,
   POLICY_CODES,
-  PUBLIC_ERROR_CODES,
   CLOSED_TRAJECTORY_TOOL_FAILURE_CODES,
   EXISTING_CONNECTION_ERROR_CODES,
 } from './errorTaxonomyDomains'
@@ -53,7 +50,7 @@ export type NomiErrorCode = NomiWireCode
 
 export type NomiProblemClass = 'ours' | 'vendor' | 'account' | 'network' | 'content' | 'user' | 'unknown'
 
-export type GenerationErrorAction = 'retry' | 'switch-model' | 'switch-same-capability' | 'open-model-access' | 'fix-model-kind' | 'reconcile' | 'view-task' | 'open-recoverable' | 'release-regenerate' | 'open-script' | 'edit-references'
+export type GenerationErrorAction = 'retry' | 'switch-model' | 'switch-same-capability' | 'open-model-access' | 'top-up' | 'fix-model-kind' | 'reconcile' | 'view-task' | 'open-recoverable' | 'release-regenerate' | 'open-script' | 'edit-references'
 
 export type GenerationReason = keyof typeof GENERATION
 type GenerationIdentity<K extends GenerationReason = GenerationReason> = {
@@ -92,6 +89,7 @@ type GenerationPresentation = {
   primary: GenerationErrorAction
   secondary: GenerationErrorAction | null
   actionContext?: string
+  blockedSampleResolution?: string
   /** 见 errorTaxonomyDomains.UnchangedResend。 */
   unchangedResend: UnchangedResend
   vendorSide: boolean
@@ -194,6 +192,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'reference-unsendable':
     case 'custom-script-failed': case 'custom-script-stalled-local': case 'custom-script-stalled':
     case 'model-disabled':
+    case 'model-paused':
     case 'request-header-invalid':
     case 'connector-invalid':
       return local(outboundCode, facts.refusalParams)
@@ -254,6 +253,15 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
   // 守卫给出的码在上面已经说完；素材两类下面还要按上下文超限再分一次，所以放它们过去。
   if ((transport.code === 'submission_not_sent' && !outboundCode?.startsWith('asset-')) || NOT_SENT_ADMISSION_CODES.has(transport.code ?? '')) {
     return local(transport.reason === 'connect_failed' ? 'network' : 'submission-not-sent')
+  }
+  if (facts.blockedSampleResolution) {
+    return {
+      ...reportFor('input', facts.fullDisplayRaw, providerMessage),
+      primary: 'view-task', secondary: null, unchangedResend: 'not-offered',
+      blockedSampleResolution: facts.blockedSampleResolution,
+      reason: { key: 'generationCommon.sample.channelLimit' },
+      hint: { key: 'generationCommon.sample.channelLimitHint' },
+    }
   }
   if (facts.noTextBrain) return local('model-config')
   if (facts.accountGate) {
@@ -332,10 +340,21 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     || facts.storyboardChanged) {
     return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.storyboardContentChanged' }, primary: 'retry', secondary: null, unchangedResend: 'same-request' }
   }
+  if (facts.finalRejected) {
+    return {
+      ...reportFor('input', facts.fullDisplayRaw, providerMessage),
+      primary: 'view-task', secondary: null, unchangedResend: 'not-offered',
+      reason: { key: 'generationCommon.sample.finalRejected' },
+      hint: { key: 'generationCommon.sample.finalRejectedHint' },
+    }
+  }
   const category = transport.category
   if (category && Object.prototype.hasOwnProperty.call(TRANSPORT_REASON, category)) {
     const kind = TRANSPORT_REASON[category as VendorErrorCategory]
     // 「没发到服务商」只在能证明没出门时才说。证明不了、或者已经收到过字，说的是「没等到完整回复」。
+    if (facts.submissionTransport) {
+      return local(transport.neverSent ? 'submission-not-sent' : 'submission-unknown')
+    }
     if (kind === 'network' && transport.neverSent === false) {
       const report = reportFor('no-complete-reply', facts.fullDisplayRaw)
       return facts.waitingSentence ? { ...report, hint: { text: facts.waitingSentence, ours: true } } : report

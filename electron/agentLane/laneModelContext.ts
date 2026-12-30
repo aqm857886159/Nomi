@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { projectAgentContextSnapshot } from '../shared/agentContextSnapshot'
+import { isCanvasResult, isCanvasResultId, projectAgentContextSnapshot, type CanvasResultSubject } from '../shared/agentContextSnapshot'
 import { MODEL_ANCHOR_GUIDANCE } from '../shared/agentCapabilities/availableModels'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import { modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry'
@@ -7,6 +7,8 @@ import { modelHandleOf } from '../shared/agentCapabilities/modelHandle'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import { readAspectRatioGeometry } from '../shared/aspectRatioValue'
 import type { GenerationDefaultTaskKind } from '../shared/contracts/generationModelDefaultsContract'
+import { STARTER_SHORT_MAX_SECONDS } from '../shared/generationAutoPolicy'
+import { loweringAsArray } from '../shared/generationLowering/slotInputKeys'
 
 /** 完整模型目录住在哪个动词上：与 lane 装配的是同一个（`modelCatalogReadSpec`）。 */
 const MODEL_CATALOG_READ_VERB = modelCatalogReadSpec().name
@@ -16,7 +18,14 @@ const MODEL_CATALOG_READ_VERB = modelCatalogReadSpec().name
  * `createGenerationDefaultModelResolver`（读设置 + 目录 + 可用性闸）；这里只是把它读出来的事实原样交给模型，
  * 不自己解释、不留副本。缺席的任务 = 用户没设，或设了但此刻用不了。
  */
-export type LaneDeclaredDefaults = Readonly<Partial<Record<GenerationDefaultTaskKind, Readonly<{ vendor: string; modelId: string }>>>>
+type LaneDefaultModel = Readonly<{ vendor: string; modelId: string }>
+/** 新装的人视频走「自动」：短、长两个和先按哪一档。有它时只说怎么挑，不给完整名字——模型照抄名字就绕过了 Nomi 的挑法。 */
+export type LaneStarterDefault = Readonly<{
+  resolution: string
+  short: LaneDefaultModel & Readonly<{ variantId?: string }>
+  long: (LaneDefaultModel & Readonly<{ variantId?: string }>) | null
+}>
+export type LaneDeclaredDefaults = Readonly<Partial<Record<GenerationDefaultTaskKind, LaneDefaultModel & Readonly<{ starter?: LaneStarterDefault }>>>>
 
 const DEFAULT_LINE: ReadonlyArray<readonly [GenerationDefaultTaskKind, string]> = [
   ['text_to_image', '图片默认（文生图）'], ['image_edit', '图片默认（改图 / 带参考图）'],
@@ -109,7 +118,7 @@ function formatModelCapabilityBrief(entry: AgentModelEntry): string {
   const slotParts = hasAnySlots || entry.modes.length > 1
     ? entry.modes.slice(0, 4).map((m) => {
         if (!m.slots?.length) return `${m.modeId}:无`
-        const desc = m.slots.map((s) => `${SLOT_KIND_LABEL[s.kind] ?? s.label}≤${s.max ?? 1}`).join('+')
+        const desc = m.slots.map((s) => `${SLOT_KIND_LABEL[s.kind] ?? s.label}${s.max !== undefined ? `≤${s.max}` : loweringAsArray(s) ? '多张' : '≤1'}`).join('+')
         return `${m.modeId}:${desc}`
       })
     : []
@@ -138,11 +147,22 @@ function modelDisplayNameOf(context: Pick<LaneComposerContext, 'availableModels'
   return entry?.displayName || entry?.label || modelId
 }
 
+/** 新装的人视频那两行：说清 Nomi 会怎么挑，和「没点名就别写」。 */
+function starterDefaultLine(label: string, starter: LaneStarterDefault, context: Pick<LaneComposerContext, 'availableModels'>): string {
+  const nameOf = ({ vendor, modelId, variantId }: LaneStarterDefault['short']): string => {
+    const variant = variantId && (context.availableModels ?? []).find((item) => item.modelId === modelId && item.vendor === vendor)?.variants?.find((item) => item.id === variantId)?.label
+    return [modelDisplayNameOf(context, vendor, modelId), variant].filter(Boolean).join(' ')
+  }
+  const long = starter.long ? `，更长的用 ${nameOf(starter.long)}` : ''
+  return `${label}：自动。不超过 ${STARTER_SHORT_MAX_SECONDS} 秒用 ${nameOf(starter.short)}${long}，先按 ${starter.resolution}。用户没点名型号就不写 model、modeId、variantId，没说清晰度就不写 resolution，Nomi 按每条的时长填。`
+}
+
 /** 只有实时 resolver 的答案能声明缺省；目录增量 / 历史索引未读默认时不猜。 */
 function formatDeclaredDefaults(defaults: LaneDeclaredDefaults | undefined, context: Pick<LaneComposerContext, 'availableModels'>): string[] {
   if (defaults === undefined) return []
   const lines = DEFAULT_LINE.map(([taskKind, label]) => {
     const declared = defaults[taskKind]
+    if (declared?.starter) return starterDefaultLine(label, declared.starter, context)
     return declared
       ? `${label}：${modelDisplayNameOf(context, declared.vendor, declared.modelId)}（${modelHandleOf(declared)}——仅供工具参数）`
       : `${label}：没有能用的已保存默认（含「自动选」）。`
@@ -151,7 +171,7 @@ function formatDeclaredDefaults(defaults: LaneDeclaredDefaults | undefined, cont
   const specLines: string[] = []
   for (const [taskKind] of DEFAULT_LINE) {
     const declared = defaults[taskKind]
-    if (!declared) continue
+    if (!declared || declared.starter) continue
     const handle = modelHandleOf(declared)
     if (seenHandles.has(handle)) continue
     seenHandles.add(handle)
@@ -173,13 +193,34 @@ function clipAmbientField(value: unknown, maxChars = 64): string {
   return str.length > maxChars ? `${str.slice(0, maxChars - 1)}…` : str
 }
 
+// An explicit empty array is the user's ×, even if the corresponding canvas cards remain highlighted.
+export function sentCanvasSelection({ target, contextSnapshot }: Pick<LaneComposerContext, 'target' | 'contextSnapshot'>) {
+  const handles = contextSnapshot?.handles.filter(handle => handle.kind === 'canvasNode') ?? []
+  if (target?.kind !== 'canvas' && !handles.length) return undefined
+  const ids = new Set<string>(target?.kind === 'canvas'
+    ? Array.isArray(target.nodeIds) ? target.nodeIds : []
+    : handles.filter(handle => handle.intentRole === 'subject' || handle.intentRole === 'target').map(handle => handle.targetId))
+  const subjects: CanvasResultSubject[] = []
+  for (const { targetId, revision, intentRole, canvasResult } of handles) {
+    if (target?.kind !== 'canvas' || intentRole !== 'subject' || !ids.has(targetId) || !isCanvasResult(canvasResult)) continue
+    const { resultId, versionNo } = canvasResult
+    subjects.push({ targetId, revision, canvasResult: { resultId, versionNo } })
+  }
+  return { ids, subjects }
+}
+
 // Both provider input and compaction must subtract exactly the rows they show.
 export function formatLaneAmbientFocus(
   context: Pick<LaneComposerContext, 'target' | 'admissionSurface' | 'documentId' | 'contextSnapshot'>,
 ): string {
   const { target, documentId } = context
   const surface = context.admissionSurface ?? target?.kind
-  const { text, listedHandles } = projectAgentContextSnapshot(context.contextSnapshot)
+  const selectedCanvas = sentCanvasSelection(context)
+  const snapshot = context.contextSnapshot
+  const { text, listedHandles } = projectAgentContextSnapshot(selectedCanvas && snapshot ? {
+    ...snapshot, handles: snapshot.handles.filter(handle => handle.kind !== 'canvasNode'
+      || handle.intentRole !== 'subject' || selectedCanvas.ids.has(handle.targetId)),
+  } : snapshot)
   const parts: string[] = []
   if (surface) parts.push(`surface=${clipAmbientField(surface, 32)}`)
   if (documentId) parts.push(`documentId=${clipAmbientField(documentId, 64)}`)
@@ -204,10 +245,13 @@ export function formatLaneAmbientFocus(
     if (target.kind === 'canvas') {
       selected('selectedNodes', target.nodeIds, covered)
       selected('selectedGroups', target.groupIds)
+      if (selectedCanvas?.subjects.length) parts.push(
+        'Use the sent canvasResult.resultId for each versioned subject, even if currentResultId differs. If unavailable, ask the user to reselect it.',
+      )
     } else selected('selectedClips', target.clipIds, covered)
   } else if (target?.kind === 'asset') {
     selected('selectedAssets', target.assetIds)
-  } else if (target?.kind === 'canvas-result') {
+  } else if (target?.kind === 'canvas-result' && isCanvasResultId(target.resultId)) {
     parts.push(`selectedResult=${clipAmbientField(target.nodeId, 48)}/${clipAmbientField(target.resultId, 48)}`)
   } else if (target?.kind === 'document' && target.anchor && !listedHandles.some(handle =>
     handle.kind === 'document' && handle.targetId === target.documentId &&

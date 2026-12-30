@@ -1,12 +1,13 @@
 import type { AgentModelEntry } from "../agentCapabilities/availableModels"
 import type { StoryboardRequestTarget } from '../agentCapabilities/generationInvocationContext'
+import type { StarterVideoResolution } from '../contracts/generationModelDefaultsContract'
 import type { ProjectAgentAttachmentRef } from '../workbenchInput'
 import type { ProjectAgentAttachmentClaim } from '../workbenchInput'
 import type { ProjectBinding } from '../projectBinding'
 import type { ProjectAgentApprovalPolicy } from '../agentCapabilities/capabilityApprovalPolicy';
 import { MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES, type AgentContextSnapshot } from '../agentContextSnapshot'
 import type { PreconditionSet, TargetRef } from '../capabilityTargeting'
-import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneThinkingLevel } from './laneContracts'
+import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneThinkingLevel, LaneTidyAt } from './laneContracts'
 import type { LaneErrorCode } from '../observability/errorTaxonomy'
 import type { ProjectAgentProposalReceiptWrite, ProjectAgentProposalReceiptTransition, ProjectAgentProposalReceiptClear, ProjectAgentProposalReceiptView } from '../projectAgentProposalReceipt'
 
@@ -92,7 +93,8 @@ export type LaneDesktopCommand = (LaneCommand | LaneReceiptCommand
   | { kind: 'single-shot-abort'; requestId: string }
   | { kind: 'workspace-open'; binding: ProjectBinding; model?: LaneComposerContext['model'] }
   | { kind: 'workspace-close' }
-  | { kind: 'workspace-policy'; policy: ProjectAgentApprovalPolicy }
+  | { kind: 'workspace-policy'; policy: ProjectAgentApprovalPolicy; expectedResolution?: StarterVideoResolution | null }
+  | { kind: 'workspace-tidy-at'; at: LaneTidyAt }
   | { kind: 'workspace-model'; model?: LaneComposerContext['model'] }
 ) & { workspaceId?: string; expectedLane?: string; expectedSessionId?: string; context?: LaneComposerContext }
 
@@ -106,7 +108,7 @@ export interface LaneRestoredDesktopInput {
 }
 
 export type LaneDesktopResult =
-  | ({ ok: true; workspaceId?: string; receipt?: ProjectAgentProposalReceiptView | null; cleared?: true; singleShot?: LaneProjection } & Omit<LaneCommandOutcome, 'restoredInput'> & { restoredInput?: readonly LaneRestoredDesktopInput[] })
+  | ({ ok: true; workspaceId?: string; approvalPolicy?: ProjectAgentApprovalPolicy; receipt?: ProjectAgentProposalReceiptView | null; cleared?: true; singleShot?: LaneProjection } & Omit<LaneCommandOutcome, 'restoredInput'> & { restoredInput?: readonly LaneRestoredDesktopInput[] })
   // 失败只出**码**。第二格刻意不叫 `message`——它不是给人看的话，是给日志/「技术详情」的诊断串
   // （可能是内部不变量断言、第三方栈文本，或一句没翻译的英文）。界面文案由渲染层按
   // `LANE_ERROR_TEXT_KEY[code]` 取；把这一格印到界面上就是 2026-09-11 那次红色英文原文泄漏。

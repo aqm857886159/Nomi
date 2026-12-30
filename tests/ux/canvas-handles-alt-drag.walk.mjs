@@ -2,55 +2,53 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 走查：连线「+」拉环 + Alt/⌥ 拖动复制 + 粘贴到鼠标处（2026-09-21）。
 //
 // 用户拍板（两条）：
-//   A. 「+」拉环：所有能连线的卡同一种拉环；**唯一选中即常驻可见**（不再要求鼠标悬停在卡上），跟手保留；
-//      多选退化为小圆点；未选中卡旁的连线照旧点得到（#656 常驻带子吞连线那版不许回来）。
+//   A. 「+」拉环：全画布只留「+」圈一种把手（2026-12-29 删掉灰圆点）；唯一选中常驻可见、跟手保留；
+//      未选中与多选平时卡边干净不常驻，悬停才在可用侧浮现同一个「+」圈（紧凑 48×44px 热区）；
+//      未选中卡旁的连线照旧点得到（#656 常驻带子吞连线那版不许回来）。
 //   B. 「Alt 是万能的」：Alt/⌥ 拖节点 / 拖框 / 拖结果堆叠里的单个版本 → 副本落在松手处、原件不动、⌘Z 一次撤掉；
 //      ⌘C 后把鼠标移到哪、⌘V 就粘在哪（鼠标不在画布上才回到画布中央）。
 //
 // 驱动：真实 Electron + 真实鼠标 / 键盘（Playwright mouse / keyboard，Alt 由 keyboard.down 按住，
 // 与真人按住 Option 拖动同一种输入）。项目以磁盘上的 project.json 打开（与用户打开自己的项目同一路径），
-// 媒体用登记表里的真实 4K HEVC 视频派生：两张 4K PNG 帧 + 一段 4 秒原码流切片（不转码，仍是 10-bit HEVC）。
+// 媒体用仓库自带的已登记真实素材（video-ai-shot-640x360 + deriveRegisteredFrames 抽帧），夜跑每晚可跑。
 //
 // 用法：
-//   export NOMI_REAL_MEDIA_DIR="$HOME/Desktop/视频/"
 //   pnpm run build && node tests/ux/canvas-handles-alt-drag.walk.mjs [zh-CN|en] [label]
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
-import ffmpegPath from 'ffmpeg-static'
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
-import { expect, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
+import { launchNomiApp } from './_launchApp.mjs'
+import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findCanvasBlankPoint, findFrameDragHandlePoint, findNodeHitPoint, CANVAS_FRAME_SELECTOR, CANVAS_STAGE_SELECTOR } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
+import { deriveRegisteredFrames, requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
-import { canvasControlsHelpDialog, canvasControlsHelpTrigger, collapseAgentPanel } from './_shell.mjs'
+import { canvasControlsHelpDialog, canvasControlsHelpTrigger, canvasZoomInAboveDetailLine, collapseAgentPanel } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const LOCALE = process.argv[2] === 'en' ? 'en' : 'zh-CN'
-const LABEL = process.argv[3] || 'run'
-const shotsDir = path.join(repoRoot, 'tests/ux/shots/canvas-handles-alt-drag', `${LABEL}-${LOCALE}`)
-fs.rmSync(shotsDir, { recursive: true, force: true })
-fs.mkdirSync(shotsDir, { recursive: true })
+const LABEL = process.argv[3] && !process.argv[3].startsWith('-') ? process.argv[3] : 'run'
+const shotsDir = walkEvidenceDir()
 
-// ── 真实素材（缺即红，不退回合成素材）。
-const { assets } = requireRealMediaAssets(['video-4k-hevc-10bit', 'image-4k-png'])
-const sourceVideo = assets.get('video-4k-hevc-10bit').file
-const derivedSpec = assets.get('image-4k-png').spec
+// ── 随仓真实素材（缺即红，不退回合成素材；不依赖本机私有目录，夜跑可直接运行）。
+const { assets } = requireRealMediaAssets(['video-ai-shot-640x360'])
+const sourceVideo = assets.get('video-ai-shot-640x360')
 const temp = makeTempDir('nomi-handles-alt-')
 const PROJECT_ID = 'project-handles-alt-drag'
 const fixture = createCanvasPerformanceFixture({ projectsDir: path.join(temp, 'projects'), scale: 'empty', projectId: PROJECT_ID, projectName: 'Alt 拖动复制验收' })
 const mediaDir = path.join(fixture.projectRoot, 'assets', 'imported')
 fs.mkdirSync(mediaDir, { recursive: true })
-for (const [name, at] of [['frame-a.png', '00:00:05'], ['frame-b.png', '00:00:40']]) {
-  const file = path.join(mediaDir, name)
-  execFileSync(ffmpegPath, ['-y', '-ss', at, '-i', sourceVideo, '-frames:v', '1', file], { stdio: 'pipe' })
-  if (fs.statSync(file).size < derivedSpec.minBytes) throw new Error(`抽帧 ${name} 过小，多半黑帧`)
-}
-execFileSync(ffmpegPath, ['-y', '-ss', '00:00:10', '-i', sourceVideo, '-t', '4', '-c', 'copy', '-an', path.join(mediaDir, 'clip.mov')], { stdio: 'pipe' })
+deriveRegisteredFrames('image-ai-shot-frame-png', mediaDir, [
+  { at: '0.5', name: 'frame-a.png' },
+  { at: '2.5', name: 'frame-b.png' },
+])
+fs.copyFileSync(sourceVideo.file, path.join(mediaDir, 'clip.mp4'))
 const url = (name) => `nomi-local://asset/${PROJECT_ID}/assets/imported/${name}`
 const imageResult = (id, name) => ({ id, type: 'image', url: url(name), thumbnailUrl: url(name), createdAt: 1 })
-const IMAGE_META = { imageWidth: 3840, imageHeight: 2160, imageAspectRatio: 16 / 9 }
+const IMAGE_META = {
+  imageWidth: sourceVideo.spec.width,
+  imageHeight: sourceVideo.spec.height,
+  imageAspectRatio: sourceVideo.spec.width / sourceVideo.spec.height,
+}
 
 // ── 画布：每一种节点各一张（GENERATION_NODE_KINDS 全表，走查按 kind 逐个选中验「+」圈），
 // 一张带两个版本的图片卡（结果堆叠），一个装着两张图的框，一条从 A 连到 B 的边（B 未选中时边要点得到）。
@@ -59,7 +57,7 @@ const KINDS = ['shot_table', 'text', 'character', 'scene', 'image', 'keyframe', 
 // 2026-10-08 用户拍板 ①（替换 09-21「所有种类都有」）：拉环只出现在用得上的一侧——左 = 收输入、右 = 给下游用。
 // 期望逐行抄拍板与种类定义（src/workbench/generationCanvas/nodes/registry.ts 的 connects；单测 nodeConnectionSides.test.ts 同一张表）。
 const RING_SIDES = {
-  shot_table: { left: false, right: false }, text: { left: false, right: true }, character: { left: true, right: true },
+  shot_table: { left: false, right: false }, text: { left: true, right: true }, character: { left: true, right: true },
   scene: { left: true, right: true }, image: { left: true, right: true }, keyframe: { left: true, right: true },
   video: { left: true, right: true }, audio: { left: true, right: true }, clip: { left: true, right: false },
   shot: { left: false, right: false }, output: { left: false, right: false }, panorama: { left: false, right: true },
@@ -86,7 +84,7 @@ const nodes = KINDS.map((kind, index) => {
   // 分镜表的卡面由表格文档驱动（meta.shotTable 必填）；这是 createDeconstructionShotTable 产出的空表原样。
   if (kind === 'shot_table') node.meta = { shotTable: SHOT_TABLE }
   if (kind === 'video') {
-    const result = { id: 'video-r1', type: 'video', url: url('clip.mov'), createdAt: 1 }
+    const result = { id: 'video-r1', type: 'video', url: url('clip.mp4'), createdAt: 1 }
     Object.assign(node, { result, history: [result], status: 'success' })
   }
   return node
@@ -282,6 +280,16 @@ async function undoOnce() {
   await win.keyboard.press(`${MOD}+z`)
   await waitForVisualQuiescence(win)
 }
+/** 延后媒体加载（DeferredNodeImage）在两帧壳绘 + requestIdleCallback 后才挂 <img>，用 Playwright 定位器等它真正上屏再读 src。 */
+async function waitNodeImageSrc(id) {
+  const img = win.locator(`${sel(id)} img`).first()
+  try {
+    await expect(img).toBeVisible({ timeout: stationTimeout() })
+    return await img.getAttribute('src')
+  } catch {
+    return null
+  }
+}
 async function stageBlankTarget(avoid = []) {
   // 舞台里一个离所有卡都远的空白点，用作「松手点」。
   const stage = await rectOf(CANVAS_STAGE_SELECTOR)
@@ -346,35 +354,83 @@ try {
   }
   results.kinds = kindRows
 
-  // ═══ A2 未选中卡 = 小圆点，几何对照旧设计（28px 命中 + 14px 圆点，× 当前缩放） ═══
+  // ═══ A2 未选中卡：平时边沿干净（hover 档、0 圈）；移上卡面 → 同一颗「+」圈浮现；移到圈上不消失 ═══
   await bringIntoView('kind-text')
   await clickBlank()
-  const vpDots = await readViewport()
-  const dotState = await handleState('kind-text')
-  results.dotGeometry = { zoom: vpDots.zoom, state: dotState }
-  // 文本卡只有右环（拍板 ①：文本不收输入）：右侧是小圆点、左侧没有圆点（旧断言「两侧都是小圆点」作废）。
-  const textDots = usableSides('text', dotState)
-  check(textDots.length === 1 && textDots.every((s) => s.affordance === 'dot') && unusableSides('text', dotState).every((s) => s.affordance === 'hidden'), 'A2·未选中卡在用得上的一侧是小圆点，另一侧不画', dotState.map((s) => s.affordance))
-  check(textDots.every((s) => s.hit && Math.abs(s.hit.w / vpDots.zoom - 28) <= 1 && Math.abs(s.icon.w / vpDots.zoom - 14) <= 1),
-    'A2·圆点几何：命中 28px、可见点 14px（画布坐标，逐字同迁移前 w-7 按钮 + 14px 点）', textDots.map((s) => ({ hit: s.hit.w / vpDots.zoom, icon: s.icon.w / vpDots.zoom })))
+  await win.mouse.move(4, 4)
+  await waitForVisualQuiescence(win)
+  const vpIdle = await readViewport()
+  const idleState = await handleState('kind-text')
+  results.hoverGeometry = { zoom: vpIdle.zoom, idleState }
+  const textUsable = usableSides('text', idleState)
+  check(textUsable.length >= 1 && textUsable.every((s) => s.affordance === 'hover' && !s.iconVisible) && unusableSides('text', idleState).every((s) => s.affordance === 'hidden'), 'A2·未选中卡平时在可用侧为 hover 档且不显示任何圈/点，用不上的一侧 hidden', idleState.map((s) => ({ side: s.side, affordance: s.affordance, visible: s.iconVisible })))
+  const textHit = await findNodeHitPoint(win, { nodeSelector: sel('kind-text') })
+  expect(textHit, 'kind-text 卡面可悬停').not.toBeNull()
+  await win.mouse.move(textHit.x, textHit.y)
+  await waitForVisualQuiescence(win)
+  const hoveredState = await handleState('kind-text')
+  const hoveredUsable = usableSides('text', hoveredState)
+  check(hoveredUsable.every((s) => s.affordance === 'hover' && s.iconVisible && s.plus && s.onTop && s.hit && Math.abs(s.hit.h / vpIdle.zoom - 44) <= 2),
+    'A2·悬停未选中卡：可用侧浮现同一颗「+」圈，紧凑热区约 44px 高', hoveredUsable.map((s) => ({ side: s.side, hit: s.hit, icon: s.icon, plus: s.plus, onTop: s.onTop })))
+  // 从卡面移到右侧「+」圈上，圈不能消失
+  const rightRingCenter = await win.evaluate(() => {
+    const icon = document.querySelector('.react-flow__node[data-id="kind-text"] .react-flow__handle[data-handleid="source-right"] .generation-canvas-react-flow__handle-icon')
+    const r = icon?.getBoundingClientRect()
+    return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+  })
+  expect(rightRingCenter, '未选中卡右侧悬停「+」圈有坐标').not.toBeNull()
+  await win.mouse.move(rightRingCenter.x, rightRingCenter.y, { steps: 10 })
+  await waitForVisualQuiescence(win)
+  const onRingState = await handleState('kind-text')
+  check(onRingState.some((s) => s.side === 'right' && s.iconVisible && s.plus && s.onTop), 'A2·从卡面移到「+」圈上，圈持续在位不闪断', onRingState)
 
-  // ═══ A3 多选 → 全体退回小圆点 ═══
-  // 两张上下相邻的卡（同一列）：先把两者的中点平移到舞台中央，两张都点得到。
+  // ═══ A3 多选 → 不常驻「+」圈（退回 hover 档），移开鼠标后 0 圈可见；悬停后点一下圈不出菜单也不退回单选 ═══
+  // 同一行左右相邻的两张：选中第一张后输入框在它下面展开，会盖住下一行的卡，盖不到旁边这张。
   await bringIntoView({ x: 250, y: 1150 })
   const firstPoint = await findNodeHitPoint(win, { nodeSelector: sel('kind-image') })
   expect(firstPoint, 'kind-image 点不到').not.toBeNull()
   await win.mouse.click(firstPoint.x, firstPoint.y)
-  const second = await findNodeHitPoint(win, { nodeSelector: sel('kind-clip') })
-  if (second) {
-    await win.keyboard.down('Shift')
-    await win.mouse.click(second.x, second.y)
-    await win.keyboard.up('Shift')
-  }
   await waitForVisualQuiescence(win)
-  // 剪辑卡没有右环（拍板 ①）：只看两张卡用得上的那几侧（旧断言把剪辑右侧也算进去，作废）。
-  const multi = [...usableSides('image', await handleState('kind-image')), ...usableSides('clip', await handleState('kind-clip'))]
-  check(Boolean(second) && multi.length === 3 && multi.every((s) => s.affordance === 'dot'), 'A3·多选两张 → 两张都退回小圆点', multi.map((s) => s.affordance))
-  await shot('02-multi-select-dots')
+  // 先在单选下证明「点圈会出菜单」，后面的缺席断言才有阳性对照。
+  const singleRing = await win.evaluate(() => {
+    const icon = document.querySelector('.react-flow__node[data-id="kind-image"] .react-flow__handle[data-handleid="source-right"] .generation-canvas-react-flow__handle-icon')
+    const r = icon?.getBoundingClientRect()
+    return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+  })
+  expect(singleRing, '单选 kind-image 右侧「+」圈有坐标').not.toBeNull()
+  await win.mouse.move(singleRing.x, singleRing.y)
+  await win.mouse.down()
+  await win.mouse.up()
+  const menuProof = await proveProbe(win.locator('[data-menu-item]').first(), '单选点「+」圈出菜单')
+  await win.keyboard.press('Escape')
+  await waitForVisualQuiescence(win)
+  const second = await findNodeHitPoint(win, { nodeSelector: sel('kind-keyframe') })
+  expect(second, 'kind-keyframe 点不到').not.toBeNull()
+  await win.keyboard.down('Shift')
+  await win.mouse.click(second.x, second.y)
+  await win.keyboard.up('Shift')
+  await win.mouse.move(4, 4)
+  await waitForVisualQuiescence(win)
+  const multi = [...usableSides('image', await handleState('kind-image')), ...usableSides('keyframe', await handleState('kind-keyframe'))]
+  check(multi.length === 4 && multi.every((s) => s.affordance === 'hover' && !s.iconVisible), 'A3·多选两张 → 不常驻圈，移开指针后 0 圈可见', multi.map((s) => ({ side: s.side, affordance: s.affordance, visible: s.iconVisible })))
+  await shot('02-multi-select-clean')
+  // 多选悬停后点一下圈（不拖）：不出菜单，也不把多选退回单选。
+  await win.mouse.move(firstPoint.x, firstPoint.y)
+  await waitForVisualQuiescence(win)
+  const multiRing = await win.evaluate(() => {
+    const icon = document.querySelector('.react-flow__node[data-id="kind-image"] .react-flow__handle[data-handleid="source-right"] .generation-canvas-react-flow__handle-icon')
+    const r = icon?.getBoundingClientRect()
+    return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+  })
+  if (multiRing) {
+    await win.mouse.move(multiRing.x, multiRing.y, { steps: 6 })
+    await win.mouse.down()
+    await win.mouse.up()
+    await waitForVisualQuiescence(win)
+  }
+  const selectedAfterRingClick = await win.locator('.react-flow__node.selected').count()
+  await expectAbsent(win.locator('[data-menu-item]'), { provenBy: menuProof, message: 'A3·多选时点一下悬停圈不出菜单' })
+  check(Boolean(multiRing) && selectedAfterRingClick === 2, 'A3·多选时点一下悬停圈不退回单选', { selectedAfterRingClick })
 
   // ═══ A4 选中一张卡时，穿过**未选中卡**外侧（带子若常驻就会盖住的位置）的连线仍点得到 ═══
   await selectNode('kind-image')
@@ -407,6 +463,9 @@ try {
     await shot('03-edge-beside-unselected-card-clickable')
   }
 
+  // ═══ B 组前放大到细节线以上：模拟创作者正常编辑缩放，避免失选卡退回轻量档、同时消除低缩放下阈值步长放大 ═══
+  await canvasZoomInAboveDetailLine(win, 'B 组前放大到细节线以上')
+
   // ═══ B1 Alt/⌥ 拖节点 → 副本落在松手处、原件不动、⌘Z 一次撤掉 ═══
   {
     const grab = await selectNode('kind-image')
@@ -427,12 +486,22 @@ try {
     const added = (await nodeIds()).filter((id) => !before.includes(id))
     const copy = added[0] ? await nodePosition(added[0]) : null
     const originalAfter = await nodePosition('kind-image')
-    // 抓点在卡上的相对位置保持不变 → 副本左上 = 原件左上 + (松手 - 抓点)。
+    // 抓点在卡上的相对位置保持不变 → 副本左上 = 原件左上 + (松手 - 抓点)；
+    // React Flow 拖动阈值按屏幕像素吃掉起步 2px，所以同时核「相对普通拖动一致（≤2 画布 px）」与「屏幕落点偏差 ≤3 px」。
     const expected = { x: originalBefore.x + (targetCanvas.x - grabCanvas.x), y: originalBefore.y + (targetCanvas.y - grabCanvas.y) }
     const deviation = copy ? { dx: Math.round(copy.x - expected.x), dy: Math.round(copy.y - expected.y) } : null
-    results.altDragNode = { added, deviation, originalMoved: { dx: Math.round(originalAfter.x - originalBefore.x), dy: Math.round(originalAfter.y - originalBefore.y) } }
+    const vsPlainDrag = copy && moved ? { dx: Math.round(copy.x - moved.x), dy: Math.round(copy.y - moved.y) } : null
+    const screenDeviation = copy ? { dx: Math.round((copy.x - expected.x) * vp.zoom), dy: Math.round((copy.y - expected.y) * vp.zoom) } : null
+    const copyImgUrl = added[0] ? await waitNodeImageSrc(added[0]) : null
+    results.altDragNode = { added, deviation, vsPlainDrag, screenDeviation, copyImgUrl, originalMoved: { dx: Math.round(originalAfter.x - originalBefore.x), dy: Math.round(originalAfter.y - originalBefore.y) } }
     check(added.length === 1, 'B1·Alt 拖节点多出一张副本', added)
-    check(deviation && Math.abs(deviation.dx) <= 2 && Math.abs(deviation.dy) <= 2, 'B1·副本落在松手处（抓点偏差 ≤2 画布 px）', deviation)
+    check(
+      vsPlainDrag && Math.abs(vsPlainDrag.dx) <= 2 && Math.abs(vsPlainDrag.dy) <= 2
+        && screenDeviation && Math.abs(screenDeviation.dx) <= 3 && Math.abs(screenDeviation.dy) <= 3,
+      'B1·副本落在松手处（与普通拖动一致 ≤2 画布 px，屏幕偏差 ≤3 px）',
+      { vsPlainDrag, screenDeviation, deviation },
+    )
+    check(Boolean(copyImgUrl && copyImgUrl.includes('frame-a.png')), 'B1·副本保留原卡画面', { copyImgUrl })
     check(results.altDragNode.originalMoved.dx === 0 && results.altDragNode.originalMoved.dy === 0, 'B1·原件原地不动', results.altDragNode.originalMoved)
     await shot('04-alt-drag-node')
     await undoOnce()
@@ -485,7 +554,7 @@ try {
     const trayHandles = await handleState('stack')
     check(trayHandles.every((s) => s.affordance === 'magnetic' && s.iconVisible && s.onTop), 'B3·版本卡片铺开时左右「+」圈仍在最上层（不被版本卡盖住）', trayHandles.map((s) => ({ side: s.side, onTop: s.onTop })))
     const cardBox = async () => {
-      const box = await grid.locator('[data-version-identity]').nth(1).boundingBox()
+      const box = await grid.locator('[data-version-identity]').nth(0).boundingBox()
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     }
     const grab = await cardBox()
@@ -504,14 +573,14 @@ try {
     await humanDrag(grab2, target2, { alt: true })
     const added = (await nodeIds()).filter((id) => !before.includes(id))
     const copy = added[0] ? await rectOf(sel(added[0])) : null
-    const copyUrl = added[0] ? await win.evaluate((s) => document.querySelector(s)?.querySelector('img')?.getAttribute('src') ?? null, sel(added[0])) : null
+    const copyUrl = added[0] ? await waitNodeImageSrc(added[0]) : null
     const deviation = copy ? { dx: Math.round(copy.cx - target2.x), dy: Math.round(copy.cy - target2.y) } : null
     const versionCards = await grid.locator('[data-version-identity]').count()
     results.altDragResult = { added, deviation, copyUrl, versionCards }
     check(added.length === 1, 'B3·Alt 拖第 2 张版本卡 → 多出一张独立卡', added)
     check(deviation && Math.abs(deviation.dx) <= 3 && Math.abs(deviation.dy) <= 3, 'B3·新卡中心落在松手点（屏幕 px 偏差 ≤3）', deviation)
     check(Boolean(copyUrl && copyUrl.includes('frame-b.png')), 'B3·新卡是第 2 张版本卡那张图', { copyUrl })
-    check(versionCards === 2, 'B3·原节点仍是 2 个版本', { versionCards })
+    check(versionCards === 1, 'B3·原节点仍是 2 个版本（主图在节点上，宫格 1 张旧版）', { versionCards })
     await shot('07-alt-drag-result-version')
     await undoOnce()
     check((await nodeIds()).length === before.length, 'B3·⌘Z 一次撤掉那张卡', { before: before.length, now: (await nodeIds()).length })
@@ -539,6 +608,8 @@ try {
     await shot('08-paste-at-pointer')
 
     // 鼠标离开舞台（移到窗口左上角外沿）→ 落在舞台中央。
+    // 放大到细节线以上后原卡在舞台中央附近，先平移到空白处避免触发重叠避让偏移。
+    await bringIntoView({ x: 3000, y: 3000 })
     const before2 = await nodeIds()
     await win.mouse.move(2, 2, { steps: 4 })
     await win.keyboard.press(`${MOD}+v`)

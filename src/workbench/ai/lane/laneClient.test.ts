@@ -1,12 +1,17 @@
 // 渲染层订阅：本层**零状态机**。所以这一族测试问的都是「它有没有偷偷记账」。
 import { describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { createReactTestRenderer } from '../v4/testReactRenderer'
+import { useAgentPanelV4Actions } from '../v4/useAgentPanelV4Actions'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { flushPermissionWrites } from './pendingLanePermissions'
 
 import type {
   LaneProjection, LaneWorkspaceProjection,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import type { LaneDesktopCommand } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import {
-  EMPTY_LANE_PROJECTION, EMPTY_LANE_WORKSPACE, createLaneClient, resolveLaneBridge, type LaneBridge, type LaneCommandResult,
+  EMPTY_LANE_PROJECTION, EMPTY_LANE_WORKSPACE, createLaneClient, laneClient, resolveLaneBridge, type LaneBridge, type LaneCommandResult,
 } from './laneClient'
 
 function fakeBridge() {
@@ -36,7 +41,7 @@ const projection = (text: string): LaneProjection => ({
     // 三行三态。这份夹具只关心「订阅有没有偷偷记账」，所以三行都停在「还没结算」那一态——
     // 但它们**必须存在**：`LaneUsage` 里没有「省略即 0」这条路了。
     cost: { state: 'unknown', reason: 'no-settled-turn' },
-    contextTokens: { state: 'unknown', reason: 'no-settled-turn' },
+    context: { tokens: { state: 'unknown', reason: 'no-settled-turn' }, tidyAt: 80, tidyCost: 'nothing' },
     reasoningTokens: { state: 'unknown', reason: 'no-settled-turn' },
   },
   thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },
@@ -44,6 +49,101 @@ const projection = (text: string): LaneProjection => ({
 })
 
 describe('laneClient', () => {
+  it.each([
+    ['切换前用旧工作区', 'a'], ['重连途中等新工作区', 'b'],
+  ])('%s完成已点的撤回，下一工作区与冷启均读到每步确认', async (_, target) => {
+    const before = useWorkbenchStore.getState()
+    const { bridge, sent } = fakeBridge()
+    const project = { projectId: 'a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 }
+    let stored: typeof before.projectAgentApprovalPolicy = { mode: 'request' }
+    let finish!: () => void
+    const receipt = new Promise<void>(resolve => { finish = resolve })
+    let ready!: () => void
+    const opening = new Promise<void>(resolve => { ready = resolve })
+    const setPolicy = vi.spyOn(laneClient, 'setPolicy')
+    bridge.send = async command => {
+      sent.push(command)
+      if (command.kind === 'workspace-open' && command.binding.projectId === 'b') await opening
+      if (command.kind === 'workspace-open') return { ok: true, workspaceId: command.binding.projectId, approvalPolicy: stored }
+      if (command.kind === 'workspace-policy') {
+        stored = command.policy
+        if (stored.mode === 'direct') await receipt
+      }
+      return { ok: true }
+    }
+    const renderer = createReactTestRenderer()
+    let actions!: ReturnType<typeof useAgentPanelV4Actions>
+    function Panel() {
+      actions = useAgentPanelV4Actions('generation', { snapshot: EMPTY_LANE_WORKSPACE, context: { full: false } } as unknown as Parameters<typeof useAgentPanelV4Actions>[1], vi.fn())
+      return null
+    }
+    laneClient.connect(bridge)
+    try {
+      await laneClient.open(project)
+      renderer.render(createElement(Panel))
+      renderer.flushPassiveEffects()
+      actions.setPermission('direct', '480p')
+      await vi.waitFor(() => expect(stored.mode).toBe('direct'))
+      actions.setPermission('request')
+      renderer.close()
+      if (target === 'b') laneClient.connect(bridge)
+      const next = laneClient.open({ ...project, projectId: 'b', immutableProjectUuid: 'uuid-b' })
+      finish()
+      if (target === 'b') {
+        await vi.waitFor(() => expect(setPolicy).toHaveBeenCalledWith({ mode: 'request' }, undefined))
+        expect(laneClient.context()).toBeNull()
+      }
+      ready()
+      await next
+      await flushPermissionWrites()
+      expect(sent.filter(command => command.kind === 'workspace-policy')
+        .map(command => [command.workspaceId, command.policy.mode])).toEqual([['a', 'direct'], [target, 'request']])
+      expect(useWorkbenchStore.getState().projectAgentApprovalPolicy.mode).toBe('request')
+      await laneClient.close()
+      const cold = createLaneClient(bridge)
+      expect(await cold.open(project)).toMatchObject({ approvalPolicy: { mode: 'request' } })
+      cold.connect(undefined)
+    } finally {
+      finish()
+      ready()
+      setPolicy.mockRestore()
+      laneClient.connect(undefined)
+      useWorkbenchStore.setState(before)
+    }
+  })
+
+  it('冷启和回库重开按主进程回执显示权限，旧项目晚到的回执不覆盖新项目', async () => {
+    const before = useWorkbenchStore.getState()
+    const { bridge, push, sent } = fakeBridge()
+    const project = { projectId: 'a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 }
+    let finish!: (result: LaneCommandResult) => void
+    const direct = { ok: true, workspaceId: 'one', approvalPolicy: { mode: 'direct' } } as const
+    bridge.send = async command => {
+      sent.push(command)
+      if (command.kind !== 'workspace-open') return { ok: true }
+      if (command.binding.projectId === 'b') return new Promise(resolve => { finish = resolve })
+      push({ ...workspace(projection('history')), workspaceId: 'one' })
+      return direct
+    }
+    const displayed = () => useWorkbenchStore.getState().projectAgentApprovalPolicy.mode
+    laneClient.connect(bridge)
+    try {
+      await laneClient.open(project)
+      expect(displayed()).toBe('direct')
+      await laneClient.close()
+      before.setProjectAgentApprovalPolicy({ mode: 'request' })
+      const late = laneClient.open({ ...project, projectId: 'b', immutableProjectUuid: 'uuid-b' })
+      await laneClient.open(project)
+      finish({ ok: true, workspaceId: 'late', approvalPolicy: { mode: 'request' } })
+      await late
+      expect(displayed()).toBe('direct')
+      expect(sent.some(command => command.kind === 'workspace-policy')).toBe(false)
+    } finally {
+      laneClient.connect(undefined)
+      useWorkbenchStore.setState(before)
+    }
+  })
+
   it('keeps failure visible and retries the last binding', async () => {
     const { bridge, sent } = fakeBridge()
     bridge.send = vi.fn()
@@ -412,6 +512,17 @@ it('R05 withholds old workspace pushes during a new open until its identity is a
 })
 
 describe('C23 late history delivery', () => {
+  it('改要点带着是哪条对话，主进程才认得', async () => {
+    const { bridge, sent, push } = fakeBridge()
+    bridge.send = async (command) => { sent.push(command); return command.kind === 'workspace-open' ? { ok: true, workspaceId: 'w' } : { ok: true } }
+    const client = createLaneClient(bridge)
+    await client.open({ projectId: 'a', immutableProjectUuid: 'a', projectGeneration: 1 })
+    push({ ...workspace(projection('在看的那条')), workspaceId: 'w' })
+    const context = { approvalPolicy: { mode: 'request' as const } }
+    await client.editSummary('c-1', '主角穿蓝外套', context)
+    expect(sent.at(-1)).toEqual({ kind: 'edit-summary', entryId: 'c-1', text: '主角穿蓝外套', context, workspaceId: 'w', expectedLane: 'main', expectedSessionId: 's-1' })
+  })
+
   it.each(['workspace', 'reconnect'] as const)('%s replacement rejects an old page and old approval without touching the new draft', async replacement => {
     const { useWorkbenchStore } = await import('../../workbenchStore')
     const before = useWorkbenchStore.getState()

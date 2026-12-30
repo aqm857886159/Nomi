@@ -102,7 +102,7 @@ describe('主进程自己读一条网页链接：存过就用本机那份', () =
     const project = readProject(projectId)!
     const clip = { id: 'clip', type: 'video', sourceNodeId: 'gone', label: '镜头一', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0, url: link('red.mp4') }
     const timeline = { version: 1, fps: 30, scale: 1, playheadFrame: 0, textClips: [], tracks: [{ id: 'videoTrack', type: 'video', label: '视频轨', clips: [clip] }] }
-    await saveProject(projectId, { ...project, payload: { ...project.payload as object, timeline } })
+    await saveProject(projectId, { kind: 'content', baseRevision: project.revision ?? 0, payload: { ...project.payload as object, timeline } })
     expect(resolveTargetMediaAsset(projectId).id).toBe(red.id)
   })
 })

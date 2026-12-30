@@ -76,14 +76,14 @@ async function run(): Promise<void> {
   const projectedBytes = Math.max(...Object.values(projected))
   console.log(`MCP tools/list projection: ${projectedBytes} bytes (zh-CN ${projected['zh-CN']}, en ${projected.en}; ratchet max ${maxBytesValue})`)
   if (projectedBytes > maxBytesValue) {
-    throw new Error(`MCP payload ratchet failed: ${projectedBytes} > ${maxBytesValue}`)
+    throw new Error(`MCP payload ratchet failed: ${projectedBytes} > ${maxBytesValue} (over by ${projectedBytes - maxBytesValue} bytes)`)
   }
 
   const [zh, en] = await Promise.all([payloadBytes('zh-CN'), payloadBytes('en')])
   const actualBytes = Math.max(zh, en)
   console.log(`MCP tools/list payload: ${actualBytes} bytes (zh-CN ${zh}, en ${en}; result max ${maxResultBytes})`)
   if (actualBytes > maxResultBytes) {
-    throw new Error(`MCP result budget exceeded: ${actualBytes} > ${maxResultBytes}`)
+    throw new Error(`MCP result budget exceeded: ${actualBytes} > ${maxResultBytes} (over by ${actualBytes - maxResultBytes} bytes)`)
   }
   console.log('MCP payload ratchet passed: baseline may only decrease')
 }

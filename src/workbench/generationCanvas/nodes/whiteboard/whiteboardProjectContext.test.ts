@@ -4,14 +4,14 @@ import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 
 const fixture = vi.hoisted(() => ({
   controller: new AbortController(),
-  capture: vi.fn(), persist: vi.fn(), crop: vi.fn(), feedback: vi.fn(),
+  capture: vi.fn(), persist: vi.fn(), feedback: vi.fn(),
   update: vi.fn(), add: vi.fn(), connect: vi.fn(), select: vi.fn(), size: vi.fn(),
   removeBackground: vi.fn(), fallback: vi.fn(), setters: [] as ReturnType<typeof vi.fn>[],
-  callbacks: [] as Promise<unknown>[], selection: null as unknown,
+  callbacks: [] as Promise<unknown>[],
   nodes: [] as GenerationCanvasNode[],
-  initialImageStatus: null as null | 'failed',
+  initialImageStatus: null as null | 'failed' | 'ready',
   boardState: null as null | import('./whiteboardTypes').WhiteboardState,
-  captureEffects: false, effects: [] as Array<() => void>, drawingHandle: null as null | import('./WhiteboardDrawingTool').WhiteboardDrawingToolHandle,
+  captureEffects: false, effects: [] as Array<() => void>, cleanups: [] as Array<() => void>, drawingHandle: null as null | import('./WhiteboardDrawingTool').WhiteboardDrawingToolHandle,
 }))
 vi.mock('react', async original => {
   const actual = await original<typeof import('react')>()
@@ -23,11 +23,10 @@ vi.mock('react', async original => {
     },
     useState: (initial: unknown) => {
       const setter = vi.fn(); fixture.setters.push(setter)
-      return [fixture.setters.length === 1 && fixture.selection ? fixture.selection
-        : typeof initial === 'function' ? initial() : initial === 'loading' && fixture.initialImageStatus ? fixture.initialImageStatus : initial, setter]
+      return [typeof initial === 'function' ? initial() : initial === 'loading' && fixture.initialImageStatus ? fixture.initialImageStatus : initial, setter]
     },
     useRef: (current: unknown) => ({ current: current ?? { captureViewportFile: fixture.capture, getState: () => fixture.boardState, isBusy: () => false, getSceneTransforms: () => ({ offsets: {}, assetTransforms: {}, flips: {} }) } }),
-    useMemo: (compute: () => unknown) => compute(), useEffect: (callback: () => void) => { if (fixture.captureEffects) fixture.effects.push(callback) }, useLayoutEffect: () => {}, useImperativeHandle: (_ref: unknown, create: () => typeof fixture.drawingHandle) => { if (fixture.captureEffects) fixture.drawingHandle = create() },
+    useMemo: (compute: () => unknown) => compute(), useEffect: (callback: () => void | (() => void)) => { if (fixture.captureEffects) fixture.effects.push(() => { const cleanup = callback(); if (typeof cleanup === 'function') fixture.cleanups.push(cleanup) }) }, useLayoutEffect: () => {}, useImperativeHandle: (_ref: unknown, create: () => typeof fixture.drawingHandle) => { if (fixture.captureEffects) fixture.drawingHandle = create() },
     forwardRef: (component: unknown) => component,
   } }
 })
@@ -44,7 +43,16 @@ vi.mock('@mantine/hooks', async () => {
 })
 vi.mock('./WhiteboardEditingToolbar', () => ({ WhiteboardEditingToolbar: 'toolbar' }))
 vi.mock('../nodeAttachedPanel', () => ({ useNodeAttachedPanel: () => {} }))
-vi.mock('./whiteboardSession', () => ({ registerWhiteboardFinish: () => () => {}, closeWhiteboard: () => {} }))
+vi.mock('./whiteboardSession', async (original) => {
+  const actual = await original<typeof import('./whiteboardSession')>()
+  return {
+    registerWhiteboardFinish: () => () => {},
+    closeWhiteboard: () => {},
+    useWhiteboardSession: { getState: () => ({ nodeId: null, cancelBaseline: null }) },
+    ensureWhiteboardCancelBaseline: actual.ensureWhiteboardCancelBaseline,
+    patchWhiteboardCancelBaseline: () => {},
+  }
+})
 vi.mock('react-dom', () => ({ createPortal: (element: unknown) => element }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../../../../i18n', () => ({ default: { t: (key: string) => key } }))
@@ -64,9 +72,6 @@ vi.mock('../../store/generationCanvasStore', () => {
 vi.mock('../../adapters/persistNodeImage', () => ({
   persistNodeImageFile: fixture.persist, dataUrlToFile: () => new File(['png'], 'screenshot.png', { type: 'image/png' }),
 }))
-vi.mock('../../components/screenshotCropGeometry', () => ({
-  cropScreenshotRegion: fixture.crop, normalizeSelectionRect: () => ({ x: 0, y: 0, width: 0.5, height: 0.5 }),
-}))
 vi.mock('./WhiteboardLeaferCanvas', () => ({ LeaferCanvas: 'leafer' }))
 vi.mock('./WhiteboardLibraryPanel', () => ({ WhiteboardLibraryPanel: 'library' }))
 vi.mock('./whiteboardState', async original => ({ ...await original<typeof import('./whiteboardState')>(), loadImageSize: fixture.size }))
@@ -74,7 +79,6 @@ vi.mock('../../../../lib/removeBackground', () => ({ removeBackgroundBlob: fixtu
 
 import InlineWhiteboard from './InlineWhiteboard'
 import WhiteboardDrawingTool from './WhiteboardDrawingTool'
-import { ScreenshotCropOverlay } from '../../components/ScreenshotCropOverlay'
 import { createDefaultWhiteboardState } from './whiteboardState'
 
 function find(tree: ReactNode, predicate: (element: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>> {
@@ -96,8 +100,8 @@ function screenshotProject() {
 }
 const source = { id: 'source', kind: 'image', title: 'source', position: { x: 0, y: 0 } } as GenerationCanvasNode
 beforeEach(() => {
-  vi.clearAllMocks(); fixture.controller = new AbortController(); fixture.setters = []; fixture.callbacks = []; fixture.selection = null
-  fixture.initialImageStatus = null; fixture.boardState = null; fixture.captureEffects = false; fixture.effects = []; fixture.drawingHandle = null
+  vi.clearAllMocks(); fixture.controller = new AbortController(); fixture.setters = []; fixture.callbacks = []
+  fixture.initialImageStatus = null; fixture.boardState = null; fixture.captureEffects = false; fixture.effects = []; fixture.cleanups = []; fixture.drawingHandle = null
   fixture.nodes = [source]
   fixture.add.mockReturnValue({ ...source, id: 'created' })
   fixture.persist.mockResolvedValue('nomi-local://stored')
@@ -175,20 +179,6 @@ it('ignores stale remove-background progress and does not persist its result', a
   expect(fixture.fallback).not.toHaveBeenCalled()
 })
 
-it('does not add or close a screenshot for the next project when cropping completes late', async () => {
-  fixture.selection = { start: { x: 0, y: 0 }, end: { x: 0.5, y: 0.5 } }
-  const cropped = deferred<{ dataUrl: string }>(); fixture.crop.mockReturnValue(cropped.promise)
-  const onClose = vi.fn()
-  const tree = ScreenshotCropOverlay({ capture: { url: 'nomi-local://capture', width: 100, height: 100 }, project: screenshotProject(), basePosition: { x: 0, y: 0 }, onClose })
-  const click = find(tree, node => node.type === 'button' && node.props.children === 'generationCommon.screenshot.commit').props.onClick as () => unknown
-  const pending = click(); replaceProject()
-  cropped.resolve({ dataUrl: 'data:image/png;base64,cG5n' })
-  await pending
-  expect(fixture.add).not.toHaveBeenCalled()
-  expect(fixture.update).not.toHaveBeenCalled()
-  expect(onClose).not.toHaveBeenCalled()
-})
-
 it.each(['image', 'whiteboard'] as const)('ignores %s screenshot completion after project replacement during storage', async sourceKind => {
   fixture.persist.mockImplementation(async () => {
     replaceProject(); fixture.update.mockClear(); fixture.setters.forEach(setter => setter.mockClear())
@@ -200,37 +190,6 @@ it.each(['image', 'whiteboard'] as const)('ignores %s screenshot completion afte
   expect(fixture.update).not.toHaveBeenCalled()
   expect(fixture.add).not.toHaveBeenCalled()
   expect(fixture.feedback).not.toHaveBeenCalled()
-  expect(fixture.setters.every(setter => setter.mock.calls.length === 0)).toBe(true)
-})
-
-it.each([
-  ['stored', async () => 'nomi-local://stored', 'nomi-local://stored'],
-  ['not stored', async () => null, 'data:image/png;base64,cG5n'],
-])('a cropped screenshot shows at once, and only the settled picture (%s) is saved and logged', async (_name, persist, settled) => {
-  fixture.selection = { start: { x: 0, y: 0 }, end: { x: 0.5, y: 0.5 } }
-  fixture.crop.mockResolvedValue({ dataUrl: 'data:image/png;base64,cG5n' })
-  fixture.persist.mockImplementation(persist)
-  fixture.update.mockImplementation((id: string, patch: Partial<GenerationCanvasNode>) => { fixture.nodes = [{ ...source, id, ...patch }] })
-  const tree = ScreenshotCropOverlay({ capture: { url: 'nomi-local://capture', width: 100, height: 100 }, project: screenshotProject(), basePosition: { x: 0, y: 0 }, onClose: vi.fn() })
-  await (find(tree, node => node.type === 'button' && node.props.children === 'generationCommon.screenshot.commit').props.onClick as () => Promise<void>)()
-  expect(fixture.update.mock.calls.map(([, patch, options]) => [patch.result.url, options])).toEqual([
-    ['data:image/png;base64,cG5n', { persist: false, emit: false }],
-    [settled, { history: false }],
-  ])
-})
-
-it('does not close a new screenshot overlay or rewrite its nodes after storage completes late', async () => {
-  fixture.selection = { start: { x: 0, y: 0 }, end: { x: 0.5, y: 0.5 } }
-  fixture.crop.mockResolvedValue({ dataUrl: 'data:image/png;base64,cG5n' })
-  fixture.persist.mockImplementation(async () => {
-    replaceProject(); fixture.update.mockClear(); fixture.setters.forEach(setter => setter.mockClear())
-    return 'nomi-local://old-project'
-  })
-  const onClose = vi.fn()
-  const tree = ScreenshotCropOverlay({ capture: { url: 'nomi-local://capture', width: 100, height: 100 }, project: screenshotProject(), basePosition: { x: 0, y: 0 }, onClose })
-  await (find(tree, node => node.type === 'button' && node.props.children === 'generationCommon.screenshot.commit').props.onClick as () => Promise<void>)()
-  expect(fixture.update).not.toHaveBeenCalled()
-  expect(onClose).not.toHaveBeenCalled()
   expect(fixture.setters.every(setter => setter.mock.calls.length === 0)).toBe(true)
 })
 
@@ -404,4 +363,75 @@ it.each([{ dimensions: undefined, expectedHeight: 337.5 }, { dimensions: { width
   InlineWhiteboard({ nodeId: 'source', sourceKind: 'image', initialState, initialImage: { url: 'nomi-local://old', aspectRatio: '16:9' }, onClose: vi.fn() })
   fixture.effects[0]()
   expect(fixture.update).toHaveBeenCalledWith('source', expect.objectContaining({ size: { width: 600, height: expectedHeight } }), { history: false, persist: false, emit: false })
+})
+
+it('Escape on a ready whiteboard cancels via onAbort instead of saving via onDone (Item 21)', () => {
+  fixture.initialImageStatus = 'ready'
+  const onDone = vi.fn(), onAbort = vi.fn()
+  const tree = WhiteboardDrawingTool({ ownerNodeId: 'source', initialImage: { url: 'nomi-local://source', aspectRatio: '16:9' }, onDone, onAbort })
+  const root = find(tree, node => typeof node.props.onKeyDownCapture === 'function')
+  ;(root.props.onKeyDownCapture as (event: unknown) => void)({ key: 'Escape', keyCode: 27, nativeEvent: {}, target: { closest: () => null }, preventDefault: vi.fn(), stopPropagation: vi.fn() })
+  expect(onAbort).toHaveBeenCalledOnce()
+  expect(onDone).not.toHaveBeenCalled()
+  // Positive contrast: clicking Done on the toolbar still saves.
+  const toolbar = find(tree, node => node.type === 'toolbar')
+  ;(toolbar.props.onDone as () => void)()
+  expect(onDone).toHaveBeenCalledOnce()
+})
+
+it('InlineWhiteboard abort cancels non-empty pending 250ms draft flush, skips unmount cleanup flush, and restores initial size/meta (Item 21)', () => {
+  vi.useFakeTimers()
+  try {
+    fixture.captureEffects = true
+    const draftBoard: import('./whiteboardTypes').WhiteboardState = {
+      ...createDefaultWhiteboardState(),
+      strokes: [{ id: 's-1', layerId: 'layer-1', tool: 'brush', color: '#2563eb', size: 10, path: 'M 1 1 L 20 20', points: [[1, 1, 0.5], [20, 20, 0.5]] }],
+    }
+    fixture.boardState = draftBoard
+    const originalResult = { id: 'orig-1', type: 'image' as const, url: 'nomi-local://orig', createdAt: 1 }
+    fixture.nodes = [{
+      ...source,
+      size: { width: 400, height: 225 },
+      result: originalResult,
+      meta: { imageWidth: 1280, imageHeight: 720, keepMe: 'untouched' },
+    }]
+    const onClose = vi.fn()
+    const tree = InlineWhiteboard({ nodeId: 'source', sourceKind: 'image', initialImage: { url: 'nomi-local://orig', aspectRatio: '16:9' }, onClose })
+    // Run effects so React registers the unmount cleanup returned by useEffect(() => flushDraft, [flushDraft]).
+    fixture.effects[1]?.()
+    expect(fixture.cleanups.length).toBeGreaterThan(0)
+    const tool = find(tree, node => typeof node.props.onAbort === 'function' && typeof node.props.onDraftChange === 'function')
+    // Simulate a non-empty doodle draft scheduled in the 250ms debounce window AND a prior flushed draft on the node.
+    fixture.nodes = [{
+      ...fixture.nodes[0],
+      size: { width: 512, height: 512 },
+      meta: {
+        ...fixture.nodes[0].meta,
+        whiteboardState: draftBoard,
+        whiteboardHasUnsavedChanges: true,
+        userResized: true,
+      },
+    }]
+    ;(tool.props.onDraftChange as () => void)()
+    ;(tool.props.onAbort as () => void)()
+
+    // Unmount cleanup (flushDraft) and advancing past 250ms must NOT re-flush the cancelled non-empty draft.
+    const updatesAfterAbort = fixture.update.mock.calls.length
+    for (const cleanup of fixture.cleanups) cleanup()
+    vi.advanceTimersByTime(500)
+
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(fixture.persist).not.toHaveBeenCalled()
+    expect(fixture.update.mock.calls.length).toBe(updatesAfterAbort)
+    const restoreCall = fixture.update.mock.calls.at(-1)!
+    expect(restoreCall[0]).toBe('source')
+    expect(restoreCall[1]).toEqual({
+      position: { x: 0, y: 0 },
+      size: { width: 400, height: 225 },
+      meta: { imageWidth: 1280, imageHeight: 720, keepMe: 'untouched' },
+    })
+    expect(restoreCall[2]).toEqual({ history: false, origin: 'runtime' })
+  } finally {
+    vi.useRealTimers()
+  }
 })

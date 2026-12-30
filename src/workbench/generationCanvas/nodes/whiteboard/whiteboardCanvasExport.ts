@@ -19,20 +19,6 @@ export function createViewportScreenshotFilename(): string {
   return `nomi-whiteboard-${timestamp}.png`
 }
 
-export async function exportViewportWithoutEditorOverlays(app: LeaferApp, filename: string) {
-  const editor = app.editor as LeaferEditorOverlay | undefined
-  const overlayState = hideEditorOverlays(editor)
-
-  try {
-    return await app.export(filename, {
-      screenshot: true,
-      pixelRatio: getViewportScreenshotPixelRatio(app.width, app.height)
-    })
-  } finally {
-    restoreEditorOverlays(editor, overlayState)
-  }
-}
-
 export async function exportViewportFileWithoutEditorOverlays(app: LeaferApp, filename: string): Promise<File> {
   const editor = app.editor as LeaferEditorOverlay | undefined
   const overlayState = hideEditorOverlays(editor)

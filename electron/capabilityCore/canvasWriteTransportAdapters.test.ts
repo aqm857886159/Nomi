@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CANVAS_WRITE_ALIASES } from "../shared/agentCapabilities/canvasWrite";
+import { directorWriteSemanticInputSchema } from "../shared/agentCapabilities/directorWrite";
 import type {
   CanvasWriteBatchRawEvidence,
   CanvasWriteRawEvidence,
 } from "../shared/agentCapabilities/canvasWriteEvidence";
 import { createMainCapabilityExecutorRegistry, type CanvasWritePort } from "./capabilityExecutorRegistry";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
-import { createPiCanvasWriteTransportAdapter } from "./canvasWriteTransportAdapters";
+import { createPiCanvasWriteTransportAdapter, projectCanonicalCanvasDisplayArgs } from "./canvasWriteTransportAdapters";
 import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 const RAW_EVIDENCE: CanvasWriteRawEvidence = {
@@ -198,7 +199,7 @@ describe("canvas.write Pi transport", () => {
     expect(test.capture).toHaveBeenCalledWith({ operation: "set_node_prompt", nodeId: "client-alias", signal });
     expect(prepared?.invocation.input).toEqual({
       operation: "set_node_prompt",
-      nodeId: "client-alias",
+      nodeId: "node-real",
       prompt: "new prompt",
     });
     expect(prepared?.invocation.target).toEqual({ kind: "canvas", nodeIds: ["node-real"] });
@@ -440,5 +441,14 @@ describe("director.write Pi transport (3D-BOX)", () => {
     const approval = { receiptProposalId: "receipt-d", approvalId: "approval-d", actionHash: prepared!.invocation.actionHash };
     const decision = await test.adapter.execute(prepared!, approval, signal);
     expect(decision).toMatchObject({ ok: true, result: { applied: true, operation: "create_director_plan", directorNodeId: "node-director", changeId: "canvas:v1:receipt-d" } });
+  });
+
+  it("projects canonical shotNodeId onto both shotId and shotNodeId approval display args", () => {
+    const canonical = directorWriteSemanticInputSchema.parse({ operation: "create_director_plan", shotNodeId: "node-real", plan: PLAN });
+    expect(projectCanonicalCanvasDisplayArgs({ shotId: "shot-8", scene: PLAN.scene }, canonical)).toEqual({
+      shotId: "node-real", scene: PLAN.scene,
+    });
+    expect(projectCanonicalCanvasDisplayArgs({ shotNodeId: "shot-8" }, canonical)).toEqual({ shotNodeId: "node-real" });
+    expect(projectCanonicalCanvasDisplayArgs({ scene: PLAN.scene }, canonical)).toEqual({ scene: PLAN.scene });
   });
 });

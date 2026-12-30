@@ -1,0 +1,840 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-workspace-registry-recovery",
+  "problem_type": "A missing, unreadable or partially understood library registry can be mistaken for authority to replace a whole set of project locations.",
+  "symptom": "Retry and creation can fail after a truncated location file. A non-array can show an empty library, then a later creation can overwrite the only link to a project outside the default folder.",
+  "direct_cause": "The old reader parsed malformed bytes directly and normalized a non-array to an empty list. Writers could run without owning the directory lock. Discovery marked a root complete before registration succeeded and could prefer a same-id copy over an offline binding.",
+  "class_root": "The read, discovery and replacement paths did not share a rule for when every existing binding could be preserved or deliberately recovered. A complete-looking list could hide an unsuccessful writer.",
+  "affected_population": [
+    "Desktop libraries with default, moved, separately stored or temporarily offline projects, including legacy location arrays without optional source fields.",
+    "Startup discovery, overlapping processes, explicit folder selection and location updates during creation or save."
+  ],
+  "scope_paths": [
+    "electron/workspace/workspaceRegistry.ts",
+    "electron/workspace/workspaceRegistryRecovery.ts",
+    "electron/workspace/workspaceManifest.ts",
+    "electron/workspace/legacyProjectMigration.ts",
+    "electron/projects/repository.ts",
+    "electron/workspace/workspaceRepository.ts",
+    "electron/workspace/workspaceIpc.ts",
+    "electron/main.ts",
+    "electron/desktopStrings.ts",
+    "src/workbench/library/localProjectStore.ts",
+    "src/workbench/library/openWorkspaceFlow.ts",
+    "src/workbench/library/ProjectLibraryPage.tsx",
+    "src/i18n/resources.ts"
+  ],
+  "entry_points": [
+    "Startup inspects the location table before the first ordinary desktop window. A damaged table can lead to a reviewed recovery plan and a separate archive destination.",
+    "A trusted folder selection can add an unregistered, readable project to a healthy library. The renderer refreshes the list on registeredOnly.",
+    "List and retry enter through the library store and projects IPC. Discovery and legacy lookup must respect prior bindings. Creation, save, origin backfill, removal and recovery use the registry owner.",
+    "Selecting an existing registered folder checks the selected location and the current page again after non-adopting inspection. It cannot reuse the creation acknowledgement.",
+    "After a refresh-only picker result or ordinary library load, the uncached card may separately request a read-only inspection. The registered root remains the authority for this check."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Which legacy rows are lossless, when a discovery is complete, and which action authorizes a location change follow the local registry, manifest and desktop contracts. No external format defines those decisions.",
+  "invariants": [
+    "Only an unseen missing table may begin empty. Reject lossy normalization, duplicate ids, unknown structures, read errors and the disappearance of a previously observed table. A healthy empty array is valid.",
+    "Check the registry before initialization. Discovery can add a new id but cannot displace an existing offline location. Mark discovery complete only after its registration callback succeeds.",
+    "All replacements require ownership of the registry lock. Never break a lock by age or publish on acquisition failure. An operation failure remains primary if release also fails. A release failure after a successful operation cannot be reported as verified success.",
+    "Use a read-only preview. Require matching complete identities in the primary and backup, recheck the selected directories, original bytes, session and lock before publication, and consume confirmation at most once. A valid backup can have an older revision.",
+    "For proven damage, preserve the original bytes at a new exclusive destination, flush and compare them, and obtain separate consent for an empty result. Never turn unknown input into a damaged-table recovery. An uncertain publication requires reconciliation without automatic replay.",
+    "Recovery and add-only registration change locations only. Preserve project files, media, accepted and pending sync fingerprints and removal markers. A refresh must not hydrate a project just added to the library.",
+    "Count success only when each writer acknowledges its own requests and exits normally, and the raw registry and subsequent list contain exactly their union without duplicates.",
+    "Opening a known folder cannot initialize the project, rebind it or use creation to claim external content. A fresh native selection is necessary when the frame or registered location changes.",
+    "A missing sync record never substitutes for a location. A card check with unknown sync evidence must match both the requested project and its registered root. It cannot bind a new root, recover a damaged location table or accept changed content."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/workspace/workspaceRegistry.ts",
+    "tests": [
+      "electron/workspace/workspaceRegistryProtection.test.ts",
+      "electron/workspace/workspaceRegistryRecovery.test.ts",
+      "electron/workspace/workspaceRegistry.concurrency.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "A default-root scan can see a different folder with the same id while the original registered location is offline. A partial view of the library cannot supersede that binding."
+  },
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/modelSettingsUsage.ts",
+      "symbol": "listRegisteredProjectIds"
+    },
+    {
+      "kind": "read",
+      "path": "electron/assets/localAssetFile.ts",
+      "symbol": "listRecentWorkspaces"
+    },
+    {
+      "kind": "read",
+      "path": "electron/backgroundLaunch.ts",
+      "symbol": "listRegisteredProjectIds"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/core.ts",
+      "symbol": "listProjects"
+    },
+    {
+      "kind": "read",
+      "path": "electron/desktopStrings.ts",
+      "symbol": "desktopTranslations"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "prepareWorkspaceRegistration"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "listProjects"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "select"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "inspectWorkspaceRecovery"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "localRecoveryDestination"
+    },
+    {
+      "kind": "read",
+      "path": "electron/preload.ts",
+      "symbol": "selectFolder"
+    },
+    {
+      "kind": "read",
+      "path": "electron/preload.ts",
+      "symbol": "listAsync"
+    },
+    {
+      "kind": "read",
+      "path": "electron/projects/projectsIpc.ts",
+      "symbol": "listProjects"
+    },
+    {
+      "kind": "read",
+      "path": "electron/projects/repository.ts",
+      "symbol": "findRecentWorkspace"
+    },
+    {
+      "kind": "read",
+      "path": "electron/projects/repository.ts",
+      "symbol": "legacyProjectDirById"
+    },
+    {
+      "kind": "read",
+      "path": "electron/projects/repository.ts",
+      "symbol": "listWorkspaceProjects"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/legacyProjectMigration.ts",
+      "symbol": "readWorkspaceManifestSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/legacyProjectMigration.ts",
+      "symbol": "listRegisteredRootPaths"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/legacyProjectMigration.ts",
+      "symbol": "discoveredRoots"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/legacyProjectMigration.ts",
+      "symbol": "discoverLegacyProjects"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "recoveryText"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "prepare"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "isSafe"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "listRegisteredWorkspaceRoots"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "inspectProjectsSyncBatch"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "selectWorkspaceFolder"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "preview"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "inspect"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "manifestIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "sameCompleteIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "settledManifestIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "snapshotFromRawManifest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "requireSettledIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceProjectIdentity.ts",
+      "symbol": "readSettledWorkspaceIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "validateRegistry"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "decodeRegistry"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "readRegistryDisk"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "checkLock"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "registryResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "readRegistryDiskAsync"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "readRecentWorkspaceEntries"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "readWorkspaceFolderProjectId"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "entryForBinding"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "applyWorkspaceBindingsBatch"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "archiveMatches"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "recoveryBytes"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "recoveryRows"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "inspectRegistryForRecovery"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "readWorkspaceManifestSnapshotAsync"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "requireSettledIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "inspectFolder"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "collect"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "isSafe"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "archiveAllowed"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "plan"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "listRecentWorkspaces"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "readWorkspaceManifestSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "readWorkspaceManifestSnapshotAsync"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "readWorkspaceFolderProjectId"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "assertWorkspaceFolderBindable"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "assertWorkspaceFolderBindableAsync"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "listRecentWorkspacesAsync"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "findRecentWorkspace"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "readWorkspaceManifestSnapshotAsync"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "listRegisteredWorkspaceRoots"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "loadFailedDescription"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "retryLoad"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/localProjectStore.ts",
+      "symbol": "listProjectRecords"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/localProjectStore.ts",
+      "symbol": "toLoadError"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/openWorkspaceFlow.ts",
+      "symbol": "selectFolder"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/openWorkspaceFlow.ts",
+      "symbol": "registeredOnly"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/openWorkspaceFlow.ts",
+      "symbol": "onRegistered"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/openWorkspaceFlow.ts",
+      "symbol": "refreshProjects"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "useLocalProjects"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "syncStatusBlocksOpen"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "syncInspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "syncInspectMany"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "projectsError"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "onRetryLoadProjects"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "hydrateProject"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "listAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "createWorkspacePicker"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "open"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "recoverLibraryAtStartup"
+    },
+    {
+      "kind": "write",
+      "path": "electron/preload.ts",
+      "symbol": "openFolder"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "discoverLegacyProjectsOnce"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "bindWorkspaceLocations"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "createWorkspaceProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "createWorkspaceProjectAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "removeWorkspaceReference"
+    },
+    {
+      "kind": "write",
+      "path": "electron/settings/projectLocationIpc.ts",
+      "symbol": "backfillWorkspaceOrigins"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/legacyProjectMigration.ts",
+      "symbol": "register"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/legacyProjectMigration.ts",
+      "symbol": "discoveredRoots"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "commit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "createProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "openWorkspaceFolder"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "chooseRecoveryPlan"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "writeJsonFileAtomic"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "writeJsonFileAtomicAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "acquireRegistryLockAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "withRegistryLockAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "writeRecentWorkspacesAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "withRegistryLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "writeRecentWorkspaces"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "mutateRegistryAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "keepRegistryBytes"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "publish"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "symbol": "commit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "bindWorkspaceLocation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "bindWorkspaceLocationAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "backfillWorkspaceOrigins"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "removeWorkspaceReference"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/library/openWorkspaceFlow.ts",
+      "symbol": "openFolder"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/library/openWorkspaceFlow.ts",
+      "symbol": "openWorkspaceProjectFromPicker"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "openWorkspaceFromLibrary"
+    }
+  ],
+  "door_reduction": {
+    "before": 67,
+    "after": 115,
+    "why_not": "Synchronous and queued consumers share a file but have different completion contracts. Startup recovery and adding one selected folder require different consent. Registration, conflict checks, exclusive preservation, locking and readback must remain observable. Library errors, picker results, settings, background work and asset resolution each consume a different projection. None gives the renderer a second registry writer. The card check and explicit adoption share one IPC channel. Only the read-only card request checks a location for a single attempt without registering or accepting content."
+  },
+  "generality_proof": "Both ordinary writes and reviewed recovery converge at workspaceRegistry. Preflight and final validation protect different intervals. The scanner and the legacy id lookup both retain known locations. Checking the returned records as well as the bytes detects an aborted writer even when its ids already exist. A read-only refusal alone fails the positive recovery and subsequent creation cases.",
+  "shared_boundaries": [
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "withRegistryLock",
+      "responsibility": "Require actual lock ownership for a synchronous mutation. A transition or recovery cannot lend its uncommitted snapshot to a reentrant writer."
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "withRegistryLockAsync",
+      "responsibility": "Serialize ordinary queued registration and explicit recovery on the same path. Check the owner before release and preserve the primary error when release also fails."
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "bindWorkspaceLocations",
+      "responsibility": "Apply discovery as a batch and report collisions without taking over a different registered root."
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "inspectRegistryForRecovery",
+      "responsibility": "Keep observed bytes private. Its publish closure awaits the locked recheck and exclusive preservation when needed. After the final session check, call writeRecentWorkspaces without yielding. Verify the result after release."
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "writeRecentWorkspaces",
+      "responsibility": "Use validateRegistry for the whole array, including a recovery replacement. Recheck ownership immediately before the synchronous atomic write."
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "writeRecentWorkspacesAsync",
+      "responsibility": "Validate queued replacements under the registry owner and use the existing asynchronous atomic writer."
+    },
+    {
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "readWorkspaceManifestSnapshotAsync",
+      "responsibility": "With requireSettledIdentity, validate the same pair of records via settledManifestIdentity before returning the recovery snapshot. Require valid schemas, matching id, UUID and generation. Preserve ordinary snapshot behavior for existing readers."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "entry_point": "backfillWorkspaceOrigins",
+      "disposition": "enforced",
+      "evidence": "Settings and list-time origin backfill use the same protected write. Reading an invalid table must not trigger a normalized whole-file rewrite."
+    },
+    {
+      "path": "electron/workspace/workspaceRepository.ts",
+      "entry_point": "createWorkspaceProject",
+      "disposition": "enforced",
+      "evidence": "The synchronous creation path checks registrability before initialization. An unreadable registry or an offline id collision must not create a replacement project."
+    },
+    {
+      "path": "electron/workspace/workspaceRepository.ts",
+      "entry_point": "createWorkspaceProjectAsync",
+      "disposition": "enforced",
+      "evidence": "Asynchronous creation checks the same preconditions and awaits binding. A failed location write still fails creation even if a failed sync acknowledgement would be tolerable."
+    },
+    {
+      "path": "electron/projects/repository.ts",
+      "entry_point": "listProjects",
+      "disposition": "enforced",
+      "evidence": "The discovery callback binds candidates before the once-only guard advances. A failed first read or registration must still allow X to appear with Y on retry."
+    },
+    {
+      "path": "electron/projects/repository.ts",
+      "entry_point": "legacyProjectDirById",
+      "disposition": "enforced",
+      "evidence": "The default-root lookup cross-checks the existing registration so an offline original is not displaced by a scanned copy."
+    },
+    {
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "entry_point": "inspectWorkspaceRecovery",
+      "disposition": "enforced",
+      "evidence": "The damaged-table plan validates candidate identity and consumes explicit confirmation. A revoked session during storage access must not publish. The positive fixture requires exact archived bytes and a successful cold read followed by creation."
+    },
+    {
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "entry_point": "prepareWorkspaceRegistration",
+      "disposition": "enforced",
+      "evidence": "A new candidate requires confirmation on a healthy table. Matching an existing path establishes location only. An id already bound elsewhere is blocked."
+    },
+    {
+      "path": "electron/workspace/workspaceIpc.ts",
+      "entry_point": "recoverLibraryAtStartup",
+      "disposition": "enforced",
+      "evidence": "The first window must wait for inspection, and loss of permission while waiting must prevent the dialog. A healthy table is silent. Only identified damage offers the preservation and review sequence."
+    },
+    {
+      "path": "src/workbench/library/openWorkspaceFlow.ts",
+      "entry_point": "openWorkspaceProjectFromPicker",
+      "disposition": "enforced",
+      "evidence": "The registeredOnly response triggers refresh without returning an id for hydration."
+    },
+    {
+      "path": "electron/workspace/workspaceIpc.ts",
+      "entry_point": "openWorkspaceFolder",
+      "disposition": "enforced",
+      "evidence": "The selected root and id must still match after the batch and second prepare. The picker returns an id for a usable project, a refresh-only result for a divergence or inconclusive inspection, and no project for an expired selection."
+    },
+    {
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "entry_point": "inspectProjectsSyncBatch",
+      "disposition": "not-affected",
+      "evidence": "This consumes registered roots for a non-adopting sync comparison. It cannot create a location or commit a recovery plan."
+    },
+    {
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "entry_point": "openProject",
+      "disposition": "enforced",
+      "evidence": "The page fixture hands off one matching unknown result without caching it. It rejects a mismatched root or id, a bare null batch result, a failed or superseded request and a verified conflict, including one observed during the request."
+    }
+  ],
+  "recurrence_of": "2026-10-29-project-location-owner",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "A previous location-owner repair protected a live original from a scanned duplicate. The same secondary-source takeover remained possible when the registered volume was offline. Unreadable and racing whole-file updates can affect unrelated projects on any retry.",
+    "same_class_scan": [
+      "Compared c49b962686 with the candidate on the same 24 selected production paths using scripts/door-map.mjs. A new file has no base occurrences. Counts identify kind, path and symbol, including bridge and presentation references, not disk writes.",
+      "Traced registry imports through direct consumers, including settings origin backfill, background launch, model usage, local asset lookup, sync root lookup, repository operations, discovery and the recovery planner. Followed the planner through main-process injections and the renderer list and picker.",
+      "Checked two bypasses of the location decision. Discovery and legacy lookup must both reject a competing root. Recovery and ordinary writes must both refuse an unverified replacement even when an apparently complete list would mask it.",
+      "A release error must remain observable after success without obscuring an earlier mutation error. Test revoked consent during I/O, a synchronous writer entering during preservation and a changed backup. Any committed result after revocation, overwritten evidence or unauthorized entry fails the contract.",
+      "At review, compare archived bytes, X and Y identity and payload, media references and sync evidence before and after recovery. Require Z to be readable, then a cold read and creation of W. For the two writers compare acknowledgements, exits, unique ids, disk and list. Predict zero lost bindings, silent replacements or content adoptions. Reopen on any discrepancy.",
+      "Rechecked the already registered path after the asynchronous picker change. A and prepared B both return the original id. Equal-revision external D must keep accepted A and pending B, and must return no id. None may create a project."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/workspace/workspaceRegistry.ts",
+    "invariant": "Only the registry owner can replace a validated location set while holding its lock. Recovery needs the observed snapshot and explicit consent.",
+    "failure_mode": "Reject unknown formats and lost ownership without substituting an empty array. Refuse an obsolete plan. Preserve possible publication as unverified when readback cannot establish the outcome.",
+    "exception_policy": "none",
+    "strategy": "Remove the unlocked mutation path and early discovery guard. Route both reviewed recovery actions through the same snapshot closure. Keep archive bytes and publication authority in the main process. Recheck directory identity and consent before the one replacement. Keep reviewed additions and already registered folders out of creation. The former only publish a location. The latter inspect without explicit adoption and recheck their binding. The card consumes a checked id and root for one load attempt without publishing a location or creating a ready badge.",
+    "artifacts": [
+      "electron/workspace/workspaceRegistry.ts",
+      "electron/workspace/workspaceRegistryRecovery.ts",
+      "electron/workspace/workspaceManifest.ts",
+      "electron/workspace/legacyProjectMigration.ts",
+      "electron/projects/repository.ts",
+      "electron/workspace/workspaceRepository.ts",
+      "electron/workspace/workspaceIpc.ts",
+      "electron/main.ts",
+      "src/workbench/library/openWorkspaceFlow.ts",
+      "src/workbench/library/ProjectLibraryPage.tsx"
+    ]
+  },
+  "regression_tests": [
+    "electron/workspace/workspaceRegistryProtection.test.ts",
+    "electron/workspace/workspaceRegistryRecovery.test.ts",
+    "electron/workspace/workspaceRegistry.concurrency.test.ts",
+    "electron/workspace/workspaceRegistry.test.ts",
+    "electron/workspace/workspaceIpc.recovery.test.ts",
+    "electron/workspace/workspaceIpc.test.ts",
+    "src/workbench/library/openWorkspaceFlow.test.ts",
+    "src/workbench/library/ProjectLibraryPage.folderMissing.test.tsx",
+    "src/workbench/library/localProjectStore.listFace.test.ts",
+    "electron/projects/projectLocation.matrix.test.ts",
+    "electron/workspace/workspaceSyncInterrupted.test.ts",
+    "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"
+  ],
+  "class_regression_tests": [
+    "electron/workspace/workspaceRegistryProtection.test.ts",
+    "electron/workspace/workspaceRegistryRecovery.test.ts",
+    "electron/workspace/workspaceRegistry.concurrency.test.ts",
+    "electron/workspace/workspaceIpc.recovery.test.ts",
+    "src/workbench/library/openWorkspaceFlow.test.ts",
+    "electron/workspace/workspaceIpc.test.ts",
+    "electron/workspace/workspaceSyncInterrupted.test.ts",
+    "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/workspace/workspaceRegistry.ts",
+      "electron/workspace/legacyProjectMigration.ts",
+      "electron/projects/repository.ts",
+      "electron/workspace/workspaceIpc.ts"
+    ],
+    "rationale": "Removed non-array-to-empty replacement, unlocked writes after failed lock acquisition, age-based lock takeover, premature discovery completion and default-copy takeover of an offline binding. The desktop picker no longer falls through from an existing registration to initialization."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The existing atomic JSON writer, manifest schema and queue remain in place. The defect concerns which application state may be published.",
+    "exit_criteria": []
+  },
+  "migration": "Continue reading the legacy array, including missing optional source fields. Preserve damaged bytes separately at the selected new destination. No new project field, lease, authorization or alternate registry is introduced.",
+  "residual_risks": [
+    "Two reads of the manifest pair cannot make external replacement atomic. The registry lock covers cooperative location writers. The final synchronous ownership check and atomic write still have a durability cost. Revocation and a reentrant writer were tested in an isolated process, not across independent applications.",
+    "A fresh process cannot distinguish a never-created table from one lost before startup. A stale lock can leave writes busy. A forced lock swap, a legacy writer or a separate profile is outside cooperative exclusion.",
+    "Creation can fail between manifest initialization and binding. A subsequent request cannot prove it is the same intent. A location does not prove consent to adopt external content.",
+    "The earlier two-writer observation lacked both exit receipts. It cannot identify the cause of a missing id. Process fixtures and substituted dialogs do not verify a full desktop restart, arbitrary mounts, real power loss or large-library responsiveness.",
+    "The re-selection fixture uses a native dialog substitute and a real repository. It checks the picker result and bytes, not subsequent card-cache freshness, recent-project shortcuts, deep links or a full desktop load.",
+    "Discovery and the native picker currently reject a different folder for the same id even if the original location is missing. This protects an offline original from a copy but can strand a genuinely renamed folder. Keep the rename and offline-copy acceptance criteria together. A matching id alone does not establish which physical folder was moved.",
+    "The location matrix uses a helper without the native registration dependency. Its direct-open branch cannot establish what the real chooser does after a rename. The restart and chooser expectations need separate evidence before release.",
+    "A verified card identity can become stale between preflight and hydration. A damaged sync table does not establish authorship. The handler and page fixtures cover the handoff separately from a real desktop restart."
+  ]
+}

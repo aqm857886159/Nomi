@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectBackupIndexKey, projectBackupKey, projectRecordKey } from './projectStorage'
-import { createLocalProject, deleteLocalProject, listLocalProjects, readLocalProject, renameLocalProject, saveProjectRecord } from './projectRepository'
+import { persistNewProject, deleteLocalProject, listLocalProjects, readLocalProject, renameLocalProject, saveProjectRecord } from './projectRepository'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { migrateProjectRecord } from './projectCategoryMigration'
@@ -38,28 +38,28 @@ describe('projectRepository workspace project creation', () => {
     mockedGetDesktopBridge.mockReset()
   })
 
-  it('desktop createLocalProject does not pass arbitrary rootPath through projects.create', () => {
-    const create = vi.fn((record: unknown) => ({ ...(record as object), id: 'desktop-id' }))
+  it('desktop persistNewProject does not pass arbitrary rootPath through projects.create', async () => {
+    const create = vi.fn(async (record: unknown) => ({ ...(record as object), id: 'desktop-id' }))
     mockedGetDesktopBridge.mockReturnValue(stubBridge({ create }))
 
-    createLocalProject('Desktop Project', undefined, { rootPath: '/Users/me/Work/Nomi Project' })
+    await persistNewProject('Desktop Project', undefined, { rootPath: '/Users/me/Work/Nomi Project' })
 
     expect(create).toHaveBeenCalledWith(expect.not.objectContaining({ rootPath: expect.any(String) }))
   })
 
-  it('browser fallback still creates local project without rootPath', () => {
+  it('browser fallback still creates local project without rootPath', async () => {
     mockedGetDesktopBridge.mockReturnValue(null)
 
-    const record = createLocalProject('Browser Project')
+    const record = await persistNewProject('Browser Project')
 
     expect(record).toMatchObject({ name: 'Browser Project', version: 1 })
     expect('rootPath' in record).toBe(false)
   })
 
-  it('new blank projects expose an empty two-row storyboard starter', () => {
+  it('new blank projects expose an empty two-row storyboard starter', async () => {
     mockedGetDesktopBridge.mockReturnValue(null)
 
-    const record = createLocalProject('空白项目')
+    const record = await persistNewProject('空白项目')
     const payload = record.payload
     const documentId = payload.activeDocumentId
     expect(payload.workbenchDocuments?.[0]?.id).toBe(documentId)
@@ -116,45 +116,45 @@ describe('projectRepository workspace project creation', () => {
     expect(planDefaultAspect(reopenedPlan!)).toBe('')
   })
 
-  it('same project title still creates independent project records', () => {
+  it('same project title still creates independent project records', async () => {
     mockedGetDesktopBridge.mockReturnValue(null)
 
-    const first = createLocalProject('Storyboard')
-    const second = createLocalProject('Storyboard')
+    const first = await persistNewProject('Storyboard')
+    const second = await persistNewProject('Storyboard')
 
     expect(second.id).not.toBe(first.id)
     expect(second.name).toBe(first.name)
   })
 
-  it('stamps seedKey onto programmatically seeded projects (idempotent example seeding, audit A8)', () => {
+  it('stamps seedKey onto programmatically seeded projects (idempotent example seeding, audit A8)', async () => {
     // seedKey 是播种身份：程序化播种用它判断「这个示例已播过」。名字不是身份——
-    // 此前以 projectName 重复 createLocalProject 堆出几十个重名示例项目。
-    const create = vi.fn((record: unknown) => record)
+    // 此前以 projectName 重复 persistNewProject 堆出几十个重名示例项目。
+    const create = vi.fn(async (record: unknown) => record)
     mockedGetDesktopBridge.mockReturnValue(stubBridge({ create }))
 
-    createLocalProject('示例：30 秒产品介绍', undefined, { seedKey: 'example:product-demo' })
+    await persistNewProject('示例：30 秒产品介绍', undefined, { seedKey: 'example:product-demo' })
 
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ seedKey: 'example:product-demo' }))
 
     mockedGetDesktopBridge.mockReturnValue(null)
-    const record = createLocalProject('手动项目')
+    const record = await persistNewProject('手动项目')
     expect('seedKey' in record).toBe(false)
   })
 
-  it('stamps draft:true on a freshly created blank project (no seedKey, no rootPath)', () => {
+  it('stamps draft:true on a freshly created blank project (no seedKey, no rootPath)', async () => {
     // 草稿态：新建空白零编辑会被启动 GC 回收。example（有 seedKey）/打开文件夹（有 rootPath）不打标记。
-    const create = vi.fn((record: unknown) => record)
+    const create = vi.fn(async (record: unknown) => record)
     mockedGetDesktopBridge.mockReturnValue(stubBridge({ create }))
 
-    createLocalProject('新建空白')
+    await persistNewProject('新建空白')
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ draft: true }))
 
     create.mockClear()
-    createLocalProject('示例', undefined, { seedKey: 'example:product-demo' })
+    await persistNewProject('示例', undefined, { seedKey: 'example:product-demo' })
     expect(create).toHaveBeenCalledWith(expect.not.objectContaining({ draft: true }))
 
     create.mockClear()
-    createLocalProject('外部', undefined, { rootPath: '/Users/me/Work/Folder' })
+    await persistNewProject('外部', undefined, { rootPath: '/Users/me/Work/Folder' })
     expect(create).toHaveBeenCalledWith(expect.not.objectContaining({ draft: true }))
   })
 
@@ -164,12 +164,12 @@ describe('projectRepository workspace project creation', () => {
     // 互斥正确、且过分类迁移必须 no-op（alreadyMigrated）。否则「新建空白被当 legacy
     // 迁移删默认节点」会从任意入口复发。
     beforeEach(() => {
-      // 浏览器降级：createLocalProject 直接返回记录（不经 IPC），可对记录断言。
+      // 浏览器降级：persistNewProject 返回本地记录（不经 IPC），可对记录断言。
       mockedGetDesktopBridge.mockReturnValue(null)
     })
 
-    it('blank project: draft + no seedKey + builtin categories + 空画布默认 + migration no-op', () => {
-      const record = createLocalProject()
+    it('blank project: draft + no seedKey + builtin categories + 空画布默认 + migration no-op', async () => {
+      const record = await persistNewProject()
 
       expect(record.draft).toBe(true)
       expect('seedKey' in record).toBe(false)
@@ -185,8 +185,8 @@ describe('projectRepository workspace project creation', () => {
       expect(diagnostic.migratedNodes).toBe(0)
     })
 
-    it('example project: seedKey + not draft + 空画布默认 + migration still no-op', () => {
-      const record = createLocalProject('示例：30 秒产品介绍', undefined, {
+    it('example project: seedKey + not draft + 空画布默认 + migration still no-op', async () => {
+      const record = await persistNewProject('示例：30 秒产品介绍', undefined, {
         seedKey: 'example:product-demo',
       })
 
@@ -280,15 +280,18 @@ describe('projectRepository workspace project creation', () => {
 it('passes the original background binding through the existing desktop save call', async () => {
   const expectedBinding = { projectId: 'project-a', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 3 }
   mockedGetDesktopBridge.mockReturnValue(null)
-  const fixture = createLocalProject('Original')
+  const fixture = await persistNewProject('Original')
   const record = { ...fixture, id: expectedBinding.projectId, immutableProjectUuid: expectedBinding.immutableProjectUuid, projectGeneration: expectedBinding.projectGeneration }
-  const save = vi.fn(async (_id: string, value: unknown) => ({ ok: true as const, value }))
+  const receipt = { ...record, revision: (record.revision ?? 0) + 1 }
+  const save = vi.fn().mockResolvedValueOnce({ ok: true, value: receipt })
   mockedGetDesktopBridge.mockReturnValue(stubBridge({ read: () => record, save }))
   await expect(saveProjectRecord(record.id, record.payload, expectedBinding, { viewportsOnly: true, previousRecord: record }))
     .rejects.toThrow(/binding/i)
   expect(save).not.toHaveBeenCalled()
-  await saveProjectRecord(record.id, record.payload, expectedBinding)
-  expect(save).toHaveBeenCalledExactlyOnceWith(record.id, expect.objectContaining({ expectedBinding, payload: record.payload }))
+  await expect(saveProjectRecord(record.id, record.payload, expectedBinding, { previousRecord: record })).resolves.toEqual(receipt)
+  expect(save).toHaveBeenCalledExactlyOnceWith(record.id, {
+    kind: 'content', baseRevision: record.revision, expectedBinding, payload: record.payload,
+  })
 })
 
 function installBrowserStorage() {
@@ -307,7 +310,7 @@ it('browser deletion survives an in-flight save and preserves another project’
   mockedGetDesktopBridge.mockReturnValue(null)
   const data = installBrowserStorage()
   try {
-    const project = createLocalProject()
+    const project = await persistNewProject()
     const neighbor = projectBackupIndexKey(project.id + '2')
     data.set(neighbor, '[2]')
     data.set(projectBackupIndexKey(project.id), '[1]')
@@ -326,8 +329,8 @@ it('delayed browser save after deletion does not resurrect the project (includin
   mockedGetDesktopBridge.mockReturnValue(null)
   const data = installBrowserStorage()
   try {
-    const project = createLocalProject('To Delete')
-    const survivor = createLocalProject('Survivor')
+    const project = await persistNewProject('To Delete')
+    const survivor = await persistNewProject('Survivor')
     await deleteLocalProject(project.id, 'unbind')
 
     await expect(saveProjectRecord(project.id, project.payload)).rejects.toThrow('Missing project')
@@ -353,17 +356,26 @@ it('overlapping browser save and consecutive renames keep revision strictly mono
   mockedGetDesktopBridge.mockReturnValue(null)
   const data = installBrowserStorage()
   try {
-    const project = createLocalProject('Initial Name')
+    const project = await persistNewProject('Initial Name')
     expect(project.revision).toBe(0)
 
     const pendingSave = saveProjectRecord(project.id, project.payload)
-    // Both renames commit before the in-flight save resumes from its microtask await (0 -> 1 -> 2).
-    const rename1 = renameLocalProject(project.id, 'Rename One')
-    const rename2 = renameLocalProject(project.id, 'Rename Two')
-    const [renamed1, renamed2, saved] = await Promise.all([rename1, rename2, pendingSave])
-
-    expect(renamed1?.revision).toBe(1)
-    expect(renamed2?.revision).toBe(2)
+    // 两次改名都按实际看到的名称提交。r0 正文不能借用后来才看见的版本。
+    const rename1 = renameLocalProject(project, 'Rename One')
+    const afterFirst = readLocalProject(project.id)!
+    expect(afterFirst.name).toBe('Rename One')
+    const rename2 = renameLocalProject(afterFirst, 'Rename Two')
+    const [renamed1, renamed2] = await Promise.all([
+      rename1, rename2, expect(pendingSave).rejects.toThrow('project_binding_stale'),
+    ])
+    expect(renamed1).toMatchObject({ previousName: 'Initial Name', name: 'Rename One', parentRevision: 0, revision: 1 })
+    expect(renamed2).toMatchObject({ previousName: 'Rename One', name: 'Rename Two', parentRevision: 1, revision: 2 })
+    await expect(renameLocalProject(project, 'Rename Two')).rejects.toMatchObject({
+      reason: { kind: 'name-conflict', currentName: 'Rename Two' },
+    })
+    const afterSecond = readLocalProject(project.id)!
+    expect(afterSecond.revision).toBe(2)
+    const saved = await saveProjectRecord(project.id, afterSecond.payload, undefined, { previousRecord: afterSecond })
     expect(saved.revision).toBe(3)
     expect(saved.name).toBe('Rename Two')
 
@@ -382,12 +394,19 @@ it('overlapping browser save and consecutive renames keep revision strictly mono
     expect(listed?.revision).toBe(3)
     expect(listed?.name).toBe('Rename Two')
 
-    // Two overlapping saves also advance revisions monotonically without regressing.
-    const [concurrentA, concurrentB] = await Promise.all([
-      saveProjectRecord(project.id, project.payload),
-      saveProjectRecord(project.id, project.payload),
+    // 同一份 r3 发出的两条正文只可写一次。另一条必须重新读 r4 才能提交。
+    const concurrent = await Promise.allSettled([
+      saveProjectRecord(project.id, saved.payload),
+      saveProjectRecord(project.id, saved.payload),
     ])
-    expect([concurrentA.revision, concurrentB.revision]).toEqual([4, 5])
+    expect(concurrent).toEqual([
+      { status: 'fulfilled', value: expect.objectContaining({ revision: 4, name: 'Rename Two' }) },
+      { status: 'rejected', reason: expect.objectContaining({ message: 'project_binding_stale' }) },
+    ])
+    const afterConcurrent = readLocalProject(project.id)!
+    expect(afterConcurrent.revision).toBe(4)
+    const retried = await saveProjectRecord(project.id, afterConcurrent.payload, undefined, { previousRecord: afterConcurrent })
+    expect(retried.revision).toBe(5)
     const finalLive = JSON.parse(data.get(projectRecordKey(project.id)) || 'null') as { revision: number }
     const finalBackup = JSON.parse(data.get(projectBackupKey(project.id)) || 'null') as { revision: number }
     expect(finalLive.revision).toBe(5)

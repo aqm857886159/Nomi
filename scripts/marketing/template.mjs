@@ -95,16 +95,45 @@ function videoGraph(content, shared, locale, poster, pageUrl) {
   }
 }
 
+// 接单广告片指南目前只有中英两版（同分镜课、对比总表，日文页不接）。
+const HOME_GUIDE_LINKS = {
+  'zh-CN': {
+    priceCalc: { path: '/tools/ai-video-cost-calculator', label: '算一条 30 秒 AI 广告片要花多少钱' },
+    flowSteps: { path: '/docs/start/first-project', label: '从接活到交片，八步怎么走' },
+  },
+  en: {
+    priceCalc: { path: '/tools/ai-video-cost-calculator', label: 'Estimate a 30-second AI ad cost' },
+    flowSteps: { path: '/docs/start/first-project', label: 'From client brief to final cut in 8 steps' },
+  },
+}
+
+const QUICKSTART_GUIDE_ENTRIES = {
+  'zh-CN': [
+    { path: '/docs/start/first-project', label: '从接活到交片，八步怎么走' },
+    { path: '/tools/ai-video-cost-calculator', label: '30 秒广告片成本计算器' },
+    { path: '/docs/guides/send-to-jianying', label: '送进剪映接着剪' },
+  ],
+  en: [
+    { path: '/docs/start/first-project', label: '8-step AI ad workflow' },
+    { path: '/tools/ai-video-cost-calculator', label: '30s AI ad cost calculator' },
+    { path: '/docs/guides/send-to-jianying', label: 'Send shots to Jianying' },
+  ],
+}
+
 function renderPrice(content, locale) {
   const price = content.price
+  const extra = HOME_GUIDE_LINKS[locale]?.priceCalc
+  const primary = `<a class="more-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a>`
+  const links = extra
+    ? `<div class="more-links">${primary}<a class="more-link" href="${escapeAttr(localizedPath(locale, extra.path))}">${escapeText(extra.label)} →</a></div>`
+    : primary
   return `<section class="block" id="price" aria-labelledby="price-title">
   <div class="wrap pair">
     <div class="pair-copy stack">
-      <p class="section-label">${escapeText(price.label)}</p>
       <h2 id="price-title">${lines(price.titleLines)}</h2>
       <p class="body">${escapeText(price.body)}</p>
     </div>
-    <div class="pair-visual">${renderPriceTable(locale)}<a class="more-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a></div>
+    <div class="pair-visual">${renderPriceTable(locale)}${links}</div>
   </div>
 </section>`
 }
@@ -120,7 +149,6 @@ function renderYours(content, shared, locale) {
   return `<section class="block" id="open" aria-labelledby="open-title">
   <div class="wrap">
     <div class="stack section-head">
-      <p class="section-label">${escapeText(yours.label)}</p>
       <h2 id="open-title">${lines(yours.titleLines)}</h2>
       <p class="body">${escapeText(yours.body)}</p>
     </div>
@@ -133,15 +161,19 @@ function renderYours(content, shared, locale) {
 
 function renderFlow(content, locale) {
   const flow = content.flow
+  const extra = HOME_GUIDE_LINKS[locale]?.flowSteps
+  const primary = `<a class="more-link" href="${escapeAttr(localizedPath(locale, '/features'))}">${escapeText(flow.more)} →</a>`
+  const links = extra
+    ? `<div class="more-links">${primary}<a class="more-link" href="${escapeAttr(localizedPath(locale, extra.path))}">${escapeText(extra.label)} →</a></div>`
+    : primary
   return `<section class="block" id="features" aria-labelledby="features-title">
   <div class="wrap">
     <div class="stack section-head">
-      <p class="section-label">${escapeText(flow.label)}</p>
       <h2 id="features-title">${lines(flow.titleLines)}</h2>
       <p class="body">${escapeText(flow.body)}</p>
     </div>
     <figure class="flow-shot live-slot" data-board="home.flow-live-demo"${liveDemoAttrs('list-view', locale, flow.liveDemoTitle)}>${shotImg(homeShot('canvas', locale), flow.shotAlt)}</figure>
-    <a class="more-link" href="${escapeAttr(localizedPath(locale, '/features'))}">${escapeText(flow.more)} →</a>
+    ${links}
   </div>
 </section>`
 }
@@ -213,14 +245,12 @@ function renderQuickstartMain(content, shared, version) {
       ${route.link ? `<a href="${escapeAttr(localizedPath(locale, route.link))}">${escapeText(route.linkLabel)} →</a>` : ''}
     </article>`).join('\n')
   const gotchas = q.gotchas.map((item) => `<details id="stuck-${escapeAttr(item.id)}"><summary>${escapeText(item.title)}</summary><p>${escapeText(item.body)}</p></details>`).join('')
-  // 分镜课和对比总表只有中英两版，日文上手页不接。
-  const entries = locale === 'ja' ? [] : [lessonEntry(locale), compareEntry(locale)].filter(Boolean)
+  // 分镜课、对比总表和接单指南只有中英两版，日文上手页不接。
+  const entries = locale === 'ja' ? [] : [...(QUICKSTART_GUIDE_ENTRIES[locale] ?? []), lessonEntry(locale), compareEntry(locale)].filter(Boolean)
   const next = [...q.next, ...entries].map((item) => `<a class="button quiet" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)}</a>`).join('')
   return `<section class="qs-hero">
   <div class="wrap">
-    <p class="eyebrow">${escapeText(q.eyebrow)}</p>
     <h1 class="display"><span>${escapeText(q.titleLead)}</span> <em>${escapeText(q.titleEmphasis)}</em></h1>
-    <p class="lede">${escapeText(q.lede)}</p>
   </div>
 </section>
 <section class="block qs-steps">
@@ -274,7 +304,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
         renderPrice(content, locale),
         renderYours(content, runtimeFacts, locale),
         renderFlow(content, locale),
-        renderDownloadBand(locale, { id: 'download' }),
+        renderDownloadBand(locale, { id: 'download', titleLines: content.hero.titleLines }),
         renderCommunity(content, runtimeFacts, locale),
       ].join('\n')
     : renderQuickstartMain(content, runtimeFacts, runtimeFacts.version)

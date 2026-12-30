@@ -7,7 +7,8 @@
 //   · 交接还在走（供应商门口在受理）时，任务中心把那份计划列在「等你处理」；
 //   · 在 Agent 里点了停止，上面的消息还一直在转。
 // 真实创作者会做的事：
-//   A. 在创作页写着稿子，切到「直接生成」，让 Agent 把三镜做成视频（Agent 起草落进创作页左栏，这一步看分镜表 / 左栏会不会自己变）；
+//   A. 在创作页写着稿子，切到「直接生成」，让 Agent 把三镜做成视频（纸上有字，Agent 起草时左边一格都不许动；
+//      左边空着、该自己打开的那一半归 tests/ux/see-storyboard.walk.mjs）；
 //   B. 回到生成页再说一次，看三个时刻：交接中（第 1 镜压在供应商门口）任务中心里是一批在跑的镜头、没有「等你处理」；
 //      三镜在飞时聊天里那一次生成下面三行都说「生成中」；全部出片后三行是缩略图、写着已生成，聊天里没有还在转的；
 //   C. Agent 在想的时候按停止。
@@ -20,8 +21,8 @@ import { stationTimeout } from '../../_station-budget.mjs'
 import { FIXTURE_APIMART_VENDOR } from '../../agent-runtime-fixture.mjs'
 import { laneMessages, readLaneTranscripts } from '../../agent-lane-observer.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, CREATION_PANEL, INTERVENTION_CONFIRM, PERMISSION_POPOVER,
-  expandResidentPanel, permissionTier, sendCanvas, sendCreation,
+  CANVAS_PANEL, COMPOSER, CREATION_PANEL, DOCUMENT,
+  expandResidentPanel, sendCanvas, sendCreation, switchToDirectTier,
 } from '../../agent-runtime-walk-support.mjs'
 import { lastUserText as lastUserTextOf, operationIdOf, scriptTurn } from '../brain.mjs'
 import { startPlaybook } from '../launch.mjs'
@@ -70,15 +71,18 @@ try {
     await expect(win().locator(`${CREATION_PANEL} ${COMPOSER}`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection'] })
 
-  await monitor.step('把权限档切到「直接生成」（二次确认上点头）', async () => {
-    await clickOrFail(win().locator(`${CREATION_PANEL} ${COMPOSER_PERMISSION}`), '权限档选择器')
-    await expect(win().locator(`${CREATION_PANEL} ${PERMISSION_POPOVER}`)).toBeVisible()
-    await clickOrFail(win().locator(`${CREATION_PANEL} ${permissionTier('direct')}`), '「全自动」')
-    const switchCard = win().locator(`${CREATION_PANEL} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-    await expect(switchCard, '切档要问一次').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    monitor.consentFullAuto({ label: '切到全自动（之后 Agent 的生成不再逐次问）' })
-    await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), '确认切到直接生成')
-    await expect(win().locator(`${CREATION_PANEL} [data-v4-block="auto-mode"]`), '全自动档的常驻提醒').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  // 纸上有字 = 左边有他的东西：下面 Agent 起草时，分镜表、左栏选中的那一行都不许自己变。
+  const note = EN ? 'Notes for the harbour piece.' : '渔港这条先记一笔。'
+  const paragraph = win().locator(DOCUMENT).locator('p').first()
+  await monitor.step('用户：在纸上写一句', async () => {
+    await clickOrFail(paragraph, '点进文稿正文首行')
+    await win().keyboard.insertText(note)
+    await expect(paragraph, '正文已写入，起草时不能自动打开分镜表').toHaveText(note, { timeout: DEFAULT_TIMEOUT_MS })
+  }, { surfaces: [], critical: true })
+
+  await monitor.step('把权限档切到「直接生成」', async () => {
+    monitor.consentFullAuto({ label: '切到直接生成（之后 Agent 的生成不再逐次问）' })
+    await switchToDirectTier(win().locator(CREATION_PANEL))
   }, { surfaces: [] })
 
   const creationTurn = scriptTurn(fixture, { label: 'pb05-creation', marker: MARK.creation, steps: draftSteps(EN ? 'I checked the storyboard.' : '我检查了分镜方案。') })
@@ -105,6 +109,7 @@ try {
       expect(['job_running', 'user_sees_confirm_card']).toContain(details?.nextAction?.kind)
     }
     await expect(win().locator(CREATION_PANEL)).not.toContainText(/这一步没成，Nomi 没有开始生成|Nomi (?:did not start generating|has not started generating)/i)
+    await expect(paragraph, '起草后原稿仍在').toHaveText(note, { timeout: DEFAULT_TIMEOUT_MS })
   }, { user: false, surfaces: [] })
   await monitor.settle('创作页那一轮之后')
 
@@ -156,7 +161,7 @@ try {
   // 那一次生成的收据下面挂的那一组镜头（每行指向画布上的一个节点）；它们的脸是节点自己此刻的样子。
   const operationId = () => run()?.generationPlan?.operationId ?? null
   const receiptGroup = () => win().locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-operation-id="${operationId()}"]`)
-  const receiptRows = () => receiptGroup().locator('[data-node-pointer="row"]')
+  const receiptRows = () => receiptGroup().locator('[data-node-pointer="line"]')
   const faces = async () => receiptRows().evaluateAll((rows) => rows.map((row) => row.getAttribute('data-node-pointer-face')))
   const chatSpinners = () => win().evaluate((selector) => {
     const panel = document.querySelector(selector)

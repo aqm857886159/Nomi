@@ -1,4 +1,6 @@
 import type { PlanAnchor, PlanShot, StoryboardPlan } from './storyboardPlan'
+import { collectShotFrameAutoReferenced, collectShotFrameBindings } from './shotFrames'
+import { planDefaultAspect } from './storyboardShotScope'
 
 /**
  * 分镜方案里**一行是谁、排第几**的唯一 owner：锚（参考卡）的 id、镜头的 id 与镜号都只在这里发、只在这里认。
@@ -58,7 +60,7 @@ type PlanSubjects = Pick<StoryboardPlan, 'anchors' | 'shots'>
 
 type SubjectIds = {
   anchors: readonly Pick<PlanAnchor, 'id' | 'referenceBindings'>[]
-  shots: readonly Pick<PlanShot, 'shotId' | 'index' | 'referenceBindings' | 'autoReferenced'>[]
+  shots: readonly Pick<PlanShot, 'shotId' | 'index' | 'shotKind' | 'referenceBindings' | 'autoReferenced' | 'frames' | 'inactiveFirstFrameDraft'>[]
 }
 
 function takenIds(plan: SubjectIds): Set<string> {
@@ -71,6 +73,8 @@ function takenIds(plan: SubjectIds): Set<string> {
   }
   for (const shot of plan.shots) {
     for (const id of shot.autoReferenced ?? []) taken.add(id)
+    for (const binding of collectShotFrameBindings(shot)) if (binding.anchorId) taken.add(binding.anchorId)
+    for (const id of collectShotFrameAutoReferenced(shot)) taken.add(id)
   }
   return taken
 }
@@ -146,15 +150,32 @@ export type AppendedStoryboardSubject = Readonly<{ role: StoryboardSubjectRole; 
  * false = 主体已带 id（主进程首建时已经用 `nextStoryboardSubjectIds` 发过，草稿与方案要同一套 id），这里只核。
  */
 export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPlan, subjects: ReadonlyArray<PlanAnchor | PlanShot>,
-  options: Readonly<{ assignIds: boolean }>): { plan: TPlan; added: AppendedStoryboardSubject[] } {
+  options: Readonly<{ assignIds: boolean; beforeShotId?: string }>): { plan: TPlan; added: AppendedStoryboardSubject[] } {
   const roles = subjects.map(subject => (isAnchor(subject) ? 'anchor' as const : 'shot' as const))
   const ids = nextStoryboardSubjectIds(plan, subjects.map((subject, position) => ({
     role: roles[position],
     ...(options.assignIds ? {} : { shotId: isAnchor(subject) ? subject.id : subject.shotId }),
   })))
+  const inheritedAspect = roles.includes('shot') && plan.aspectRatio === undefined && plan.shots.length > 0
+    ? planDefaultAspect(plan)
+    : ''
   const anchors = [...plan.anchors]
-  const shots = renumberStoryboardShots(plan.shots)
+  let shots = renumberStoryboardShots(plan.shots)
+  let insertIndex: number | undefined
+  if (options.beforeShotId) {
+    const at = shots.findIndex(shot => stableShotId(shot) === options.beforeShotId)
+    if (at < 0) {
+      const anchorHoldsShotNumber = plan.anchors.some(anchor => anchor.id === options.beforeShotId)
+      throw new StoryboardSubjectNotFoundError(
+        options.beforeShotId,
+        shots.map(value => ({ id: stableShotId(value), row: value.index })),
+        anchorHoldsShotNumber,
+      )
+    }
+    insertIndex = at
+  }
   const added: AppendedStoryboardSubject[] = []
+  const newShots: PlanShot[] = []
   subjects.forEach((subject, position) => {
     const id = ids[position]
     if (isAnchor(subject)) {
@@ -162,11 +183,21 @@ export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPl
       added.push({ role: 'anchor', id, title: subject.name })
       return
     }
+    if (insertIndex !== undefined) {
+      const row = insertIndex + newShots.length + 1
+      newShots.push({ ...subject, shotId: id, index: row })
+      added.push({ role: 'shot', id, row })
+      return
+    }
     const row = shots.length + 1
     shots.push({ ...subject, shotId: id, index: row })
     added.push({ role: 'shot', id, row })
   })
-  return { plan: { ...plan, anchors, shots }, added }
+  if (insertIndex !== undefined && newShots.length) {
+    shots.splice(insertIndex, 0, ...newShots)
+    shots = renumberStoryboardShots(shots)
+  }
+  return { plan: { ...plan, ...(inheritedAspect ? { aspectRatio: inheritedAspect } : {}), anchors, shots }, added }
 }
 
 /**

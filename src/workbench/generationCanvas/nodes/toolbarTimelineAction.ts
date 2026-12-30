@@ -23,7 +23,7 @@ export function useToolbarTimelineAction(nodeId: string, readOnly = false): {
     return current && canDragGenerationNodeToTimeline(current, { readOnly }) ? current : null
   }
   return {
-    label: t('timelineEditor.dragToTimeline'),
+    label: t('agentResident.toolTimelineAdd'),
     onClick: (event) => {
       event.preventDefault()
       event.stopPropagation()

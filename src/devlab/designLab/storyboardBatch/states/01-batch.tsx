@@ -27,11 +27,11 @@ const SOURCE_B5 = 'docs/plan/2026-10-06-storyboard-batch-select.md#B5b'
 const SOURCE_B7 = 'docs/plan/2026-10-06-storyboard-batch-select.md#B7'
 const ROW = 'src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx:169'
 const BAR = 'src/workbench/creation/storyboard/StoryboardSelectionToolbar.tsx:45'
-const BULK = 'src/workbench/creation/storyboard/StoryboardFilmAspect.tsx:32'
+const BULK = 'src/workbench/creation/storyboard/StoryboardFilmAspect.tsx:21'
 const CARD = 'src/workbench/ai/v4/AgentPanelV4Cards.tsx:208'
-const FOOTER_LABEL = 'src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx:52'
-const FOOTER_PROGRESS = 'src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx:40'
-const FOOTER_ISSUE = 'src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx:38'
+const FOOTER_LABEL = 'src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx:15'
+const FOOTER_PROGRESS = 'src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx:36'
+const FOOTER_ISSUE = 'src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx:33'
 
 export const BATCH_STATES: readonly LabState[] = [
   // ───── B2 ─────

@@ -1,5 +1,5 @@
 import React, { type JSX } from 'react'
-import { EditorContent, type Editor } from '@tiptap/react'
+import { EditorContent, ReactNodeViewRenderer, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Extension } from '@tiptap/core'
@@ -8,17 +8,25 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { cn } from '../../utils/cn'
 import { TIPTAP_PLACEHOLDER_CLASSES } from './tiptapPlaceholderClasses'
 import { AssetMention } from './AssetMentionNode'
+import AssetMentionChip from './AssetMentionChip'
 import type { MentionSelection } from './AssetMentionSuggestion'
 import type { CanvasMentionActions, MentionSuggestionItem, MentionUploadControls } from './AssetMentionSuggestionList'
 import { createPromptSuggestionMenu, type PromptSlashSource, type SuggestionKeys } from './promptSuggestionMenu'
 import { PromptSuggestionPanel } from './PromptSuggestionPanel'
+import { createPromptCommand } from './promptCommandExtension'
 import { createPromptReferenceHistory, type PromptReferenceHost } from './promptReferenceHistory'
-import { createPromptReferenceTag } from './referenceTagExtension'
+import { createPromptReferenceTag, referenceTagState } from './referenceTagExtension'
 import PromptReferenceStatus from './PromptReferenceStatus'
 import { AiRewriteExtension, getRewriteSession } from '../creation/aiRewrite/rewriteSession'
 import { promptToContent, contentToPrompt } from './promptEditorContent'
 import { useNomiTiptapEditor, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { promptRangeToDocRanges, promptRunsFromDocument, type PromptEditorSegment } from './promptEditorSkeleton'
+
+const AssetMentionWithView = AssetMention.extend({
+  addNodeView() {
+    return ReactNodeViewRenderer(AssetMentionChip)
+  },
+})
 
 // 生成节点的描述框(规范 §4):Tiptap 编辑器替换原 textarea —— 句中可放 18px 缩略图 chip(@ 内联媒体引用),
 // 内容与 node.prompt 字符串双向同步(持久化用 @[asset:url] 标记,见 promptMentions)。
@@ -59,7 +67,7 @@ export type PromptEditorProps = {
   onMentionSelect?: (item: MentionSuggestionItem) => MentionSelection
   /** 分镜提供附件入口，画布提供点选与上传动作。 */
   mentionUpload?: MentionUploadControls | CanvasMentionActions
-  /** 写到名字按 Tab 连上；字里的头像和它背后的参考一起来、一起没、一次 ⌘Z 一起退。只有画布给；不给的宿主参考各走各的路。 */
+  /** 写到名字按 Tab 连上，写到一半按 Tab 接上这一镜写好的字；字里的头像和它背后的参考一起来、一起没、一次 ⌘Z 一起退。只有画布给；不给的宿主参考各走各的路。 */
   references?: PromptReferenceHost
   /** S6-4 节点锁:false=只读(Tiptap 官方 editable/setEditable);缺省可编辑。 */
   editable?: boolean
@@ -167,9 +175,10 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
   const canvas = slashMenu?.host === 'canvas'
   const extensions = React.useMemo(() => [
     StarterKit.configure({ heading: false, bulletList: false, orderedList: false, blockquote: false, codeBlock: false, horizontalRule: false }),
-    Placeholder.configure({ placeholder: ({ editor }) => getRewriteSession(editor.state)?.status === 'result' ? '' : placeholderRef.current }),
-    AssetMention,
-    ...(canvas ? [AiRewriteExtension] : []),
+    // 灰字出着的时候，原来那句提示让开。
+    Placeholder.configure({ placeholder: ({ editor }) => getRewriteSession(editor.state)?.status === 'result' || referenceTagState(editor.state).offer?.kind === 'words' ? '' : placeholderRef.current }),
+    AssetMentionWithView,
+    ...(canvas ? [AiRewriteExtension, createPromptCommand(() => slashRef.current?.host === 'canvas' ? slashRef.current.onCommand : undefined)] : []),
     suggestionExt,
     promptSkeletonExt,
     ...referenceExts,

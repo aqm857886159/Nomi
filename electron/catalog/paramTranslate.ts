@@ -18,6 +18,9 @@ import {
 } from "../shared/audioCapabilities/seedAudio15WireFacts";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { tagNomiError } from "../shared/nomiErrorCodes";
+import { builtinVendorKeyOfKey } from "../shared/builtinVendorIdentity";
+import { SEEDREAM_55_4K_SIZES, SEEDREAM_55_MODEL, SEEDREAM_55_TIERS } from "../shared/imageCapabilities/seedream55WireFacts";
+import { admitNumber } from "../shared/videoCapabilities/paramValue";
 
 /** 一条翻译规则：产出一个 wire 字段。三种形态（可序列化）。 */
 export type ParamMapRule =
@@ -44,6 +47,24 @@ const OPENAI_MIN_PIXELS = 655360;
 const OPENAI_MAX_LONG_SHORT_RATIO = 3;
 const TIER_LONG_EDGE: Record<string, number> = { "1k": 1024, "2k": 2048, "4k": 3840 };
 
+// 存量视频映射也用同名转换，但不受图片尺寸域限制。
+function usesImageSizeLimits(taskKind?: string): boolean {
+  return taskKind === undefined || taskKind === "text_to_image" || taskKind === "image_edit";
+}
+
+function openAiSizeRatio(value: string | undefined) {
+  const ratio = (value || "").trim().toLowerCase();
+  if (!ratio || ratio === "auto") return undefined;
+  const m = ratio.match(/^(\d+)\s*[:x]\s*(\d+)$/);
+  if (!m) return undefined;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  if (!a || !b) return undefined;
+  const ratioMinOverMax = Math.min(a, b) / Math.max(a, b);
+  // `!(x >= 1/3)` 连 NaN（两边都大到溢出成 Infinity）也算超界：能解析成比例、却换算不出支持的尺寸，同样不能悄悄省略。
+  return { ratio, a, b, ratioMinOverMax, outside: !(ratioMinOverMax >= 1 / OPENAI_MAX_LONG_SHORT_RATIO) };
+}
+
 /**
  * 中性 (比例, 清晰度档位) → OpenAI 兼容像素 size。比例 auto/空 → undefined（省略 size，由站默认）。
  * 按档位取长边；量化后同时约束像素面积上下限与 3:1 比例（1K 宽图需要稍微放大）。
@@ -53,19 +74,12 @@ const TIER_LONG_EDGE: Record<string, number> = { "1k": 1024, "2k": 2048, "4k": 3
  * profileHttpRequest.templateContext → applyParamMap，所以没有哪条路在发出之前漏过它），渲染层按码给「没发出去、换个比例」的中英词条。
  */
 export function ratioResToOpenAiSize(values: Array<string | undefined>, taskKind?: string): string | undefined {
-  const ratio = (values[0] || "").trim().toLowerCase();
+  const shape = openAiSizeRatio(values[0]);
+  if (!shape) return undefined;
+  const { ratio, a, b, ratioMinOverMax } = shape;
   const res = (values[1] || "").trim().toLowerCase();
-  if (!ratio || ratio === "auto") return undefined;
-  const m = ratio.match(/^(\d+)\s*[:x]\s*(\d+)$/);
-  if (!m) return undefined;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  if (!a || !b) return undefined;
-  // Saved video mappings share this transform ID. Their size policy must not inherit image limits.
-  const imageTask = taskKind === undefined || taskKind === "text_to_image" || taskKind === "image_edit";
-  const ratioMinOverMax = Math.min(a, b) / Math.max(a, b);
-  // `!(x >= 1/3)` 连 NaN（两边都大到溢出成 Infinity）也算超界：能解析成比例、却换算不出支持的尺寸，同样不能悄悄省略。
-  if (imageTask && !(ratioMinOverMax >= 1 / OPENAI_MAX_LONG_SHORT_RATIO)) {
+  const imageTask = usesImageSizeLimits(taskKind);
+  if (imageTask && shape.outside) {
     const shown = ratio.length > 40 ? `${ratio.slice(0, 39)}…` : ratio;
     throw new Error(tagNomiError("aspect-ratio-unsupported", desktopT("imageSize.aspectRatioUnsupported", { ratio: shown })));
   }
@@ -278,6 +292,56 @@ function anyTrue(values: Array<string | undefined>): boolean | undefined {
   return parsed.some(Boolean);
 }
 
+function invalidParameter(parameter: string): never {
+  throw new Error(desktopT("modelConstraints.parameterCombination", { parameter }));
+}
+
+function validLayerSize(tier: string): boolean {
+  return tier === "auto" || SEEDREAM_55_TIERS.includes(tier);
+}
+
+function seedream55Size([size, resolution, split, layerSize]: Array<string | undefined>): string | undefined {
+  if (toBoolean([split])) {
+    const tier = layerSize?.trim() || "auto";
+    if (!validLayerSize(tier)) invalidParameter("layer_size");
+    return tier;
+  }
+  if (toUpperCase([size]) === "4K") invalidParameter("size");
+  if (toUpperCase([resolution]) !== "4K") return size;
+  // 不猜未知比例，也不把查表失败变成省略两个字段、按默认档收费。
+  return SEEDREAM_55_4K_SIZES.get(size?.trim() ?? "") ?? invalidParameter("size");
+}
+
+function seedream55Resolution([resolution, split]: Array<string | undefined>): string | undefined {
+  return toBoolean([split]) || toUpperCase([resolution]) === "4K" ? undefined : resolution;
+}
+
+function isSeedream55(vendorKey: string, model: unknown): boolean {
+  return model === SEEDREAM_55_MODEL && builtinVendorKeyOfKey(vendorKey) === "apimart";
+}
+
+// 只筛出可能需要提前渲染的无变换操作。真正的取值优先级和合规判定仍在公共渲染路径。
+export function needsImageSizePreflight(vendorKey: string, model: string, extras?: JsonRecord): boolean {
+  if (!isSeedream55(vendorKey, model)) return false;
+  return [extras, extras?.archetypeInput].some((params) => isJsonRecord(params)
+    && [params.size, params.resolution].some((value) => toUpperCase([asStringOrUndefined(value)]) === "4K"));
+}
+
+// 旧连接可持有独立模板，未必随内置映射一起升级。只拒绝非法成品，不改写用户的映射。
+export function assertTranslatedImageSize(vendorKey: string, body: unknown, selected: JsonRecord): void {
+  if (!isJsonRecord(body) || !isSeedream55(vendorKey, body.model)) return;
+  const split = toBoolean([asStringOrUndefined(body.layer_decomposition)]);
+  for (const key of ["size", "resolution"]) {
+    const value = asStringOrUndefined(body[key])?.trim();
+    if (value?.toUpperCase() === "4K" || (split && value && !validLayerSize(value))) invalidParameter(key);
+  }
+  // 模板可能同时丢掉像素转换和档位，或把档位写死。按翻译前的有效选择核对，不能只查字面量。
+  const resolution = asStringOrUndefined(selected.resolution);
+  if (toUpperCase([resolution]) !== "4K" || (split && toBoolean([asStringOrUndefined(selected.layer_decomposition)]))) return;
+  if (split || body.size !== seedream55Size([asStringOrUndefined(selected.size), resolution])) invalidParameter("size");
+  if ("resolution" in body) invalidParameter("resolution");
+}
+
 /**
  * 图层分离选项 `{ max_images, text_recognition }`（Seedream 5.5，docs.apimart.ai seedream-5-5/generation.md 2026-11-26 核）：
  * 层数 2–100 的整数（含底图，是上限），识别文字布尔。层数读不出 → 整个对象不发（上游按默认 30 拆）。
@@ -367,6 +431,14 @@ export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>
   toUpperCase,
   toString,
   omitAuto,
+  omitFalse: (values) => toBoolean(values) || undefined,
+  omitWithCompanion: ([value, companion]) => companion?.trim() ? undefined : value,
+  trimOptionalText: ([value]) => value?.trim() || undefined,
+  omniOutputSeconds: ([value, task]) => task === "edit" || !value?.trim() ? undefined : admitNumber(value) ?? invalidParameter("duration"),
+  // 可灵 4.0 共用图生映射。图生与续写即使带着旧参数也不发比例或声音设置。
+  kling4InputAspect: ([ratio, kind]) => kind === "reference" || kind === "edit" ? omitAuto([ratio]) : undefined,
+  // 参考默认生成新声，省略 auto 也兼容无视频输入。编辑默认保留原声，选 auto 要明确发出。
+  kling4InputAudio: ([audio, kind]) => kind === "edit" ? audio : kind === "reference" ? omitAuto([audio]) : undefined,
   agnesVideoWidth,
   agnesVideoHeight,
   agnesVideoNumFrames,
@@ -375,6 +447,8 @@ export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>
   toBoolean,
   toOptionalBoolean,
   anyTrue,
+  seedream55Size,
+  seedream55Resolution,
   layerDecompositionOptions,
   seedAudioConfig,
   seedAudioInclude,
@@ -390,6 +464,19 @@ function asStringOrUndefined(value: unknown): string | undefined {
   if (typeof value === "number") return String(value);
   if (typeof value === "boolean") return String(value);
   return undefined;
+}
+
+/** 只收窄当前映射必拒的输入。比例是尺寸转换的第一个实参，不一定叫 aspect_ratio。 */
+export function mappedImageOptionFilter(map: ParamMap | undefined, taskKind: string) {
+  if (!usesImageSizeLimits(taskKind) || !Array.isArray(map?.rules)) return undefined;
+  const keys = new Set<string>();
+  for (const rule of map.rules) {
+    if (!("fromMany" in rule) || !rule.fromMany[0]) continue;
+    const transform = PARAM_TRANSFORMS[rule.transform];
+    if (transform === ratioResToOpenAiSize || transform === ratioResToFalImageSize) keys.add(rule.fromMany[0]);
+  }
+  if (!keys.size) return undefined;
+  return (key: string, value: unknown): boolean => !keys.has(key) || !openAiSizeRatio(asStringOrUndefined(value))?.outside;
 }
 
 /**

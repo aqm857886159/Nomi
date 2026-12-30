@@ -31,8 +31,12 @@ export function toolResultText(body, callId) {
 }
 
 /** 最后一条消息是不是某次工具调用的结果（「轮到大脑读这个结果了」）。 */
+// 工具结果里带图（`preview_timeline`）时，pi 在它后面跟一条装图的用户消息，那条不是用户说的话：跳过它再看。
+const carriesToolImages = (message) => message?.role === 'user' && Array.isArray(message.content)
+  && message.content.some((part) => part?.type === 'text' && part.text === 'Attached image(s) from tool result:')
+
 function answersCall(body, callId) {
-  const last = (body?.messages ?? []).at(-1)
+  const last = (body?.messages ?? []).findLast((message) => !carriesToolImages(message))
   return last?.role === 'tool' && last.tool_call_id === callId
 }
 
@@ -55,7 +59,7 @@ export function scriptTurn(fixture, { label, marker, steps }) {
     void handle.received.then((record) => {
       const previous = index === 0 ? null : toolResultText(record.body, callIds[index - 1])
       const context = { previous, body: record.body }
-      // 工具那一步写成 `{ name, args }`——和夹具回复同一个形状，check:walkthrough-tool-args 才认得出、才去对 schema。
+      // 工具那一步写成 `{ name, args }`——和夹具回复同一个形状。
       const reply = step.name
         ? { type: 'tool', id: callIds[index], name: step.name, args: typeof step.args === 'function' ? step.args(context) : step.args, ...(step.text ? { text: typeof step.text === 'function' ? step.text(context) : step.text } : {}) }
         // 供应商整条回 HTTP 错误（带原始 JSON 体）：走「服务商报错 → Agent 面板那一行」。
@@ -89,10 +93,10 @@ export function scriptTurn(fixture, { label, marker, steps }) {
   return { callIds, arrivals, done: arrivals.at(-1) }
 }
 
-/** 写镜头的简版回执在标题里给出方案号；generate 仍返回完整结果。 */
+/** 写镜头的简版回执在内部工具参数行或历史标题里给出方案号；generate 仍返回完整结果。 */
 export function operationIdOf(text) {
   const receipt = receiptText(text)
-  return /^(?:Saved|Landed) draft summary operationId=(\S+)/m.exec(receipt)?.[1]
+  return /^(?:(?:Saved|Landed) draft summary|Tool arguments[^\n]*)\b[^\n]*\boperationId=([^\s,)]+)/m.exec(receipt)?.[1]
     ?? /"operationId":"([^"]+)"/.exec(receipt)?.[1] ?? null
 }
 

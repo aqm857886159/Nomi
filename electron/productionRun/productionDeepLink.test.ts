@@ -67,3 +67,73 @@ describe('三种链接形状（W3③ 扩宽：此前只认 /run/，工程级链�
     expect(() => resolveProductionDeepLink('nomi://project/p/node/../etc', repo)).toThrow()
   })
 })
+
+describe('content deep links', () => {
+  it.each([
+    ['skill', 'brand-promo'],
+    ['prompt', 'evolink-gpt-image-2-1'],
+    ['case', 'studio-light-2'],
+    ['skill', 'a'],
+  ] as const)('resolves nomi://%s/%s without reading a project', (kind, slug) => {
+    const read = vi.fn()
+    expect(resolveProductionDeepLink(`nomi://${kind}/${slug}`, { read })).toEqual({ kind, slug })
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('accepts the exact 64-character slug boundary', () => {
+    const slug = 'a'.repeat(64)
+    const read = vi.fn()
+    expect(resolveProductionDeepLink(`nomi://skill/${slug}`, { read })).toEqual({ kind: 'skill', slug })
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    '', '.', '..', '../safe', 'a/../safe', '%2e%2e/safe',
+    '%252e%252e', 'a%2fb', 'a%5cb', 'a\\b', 'a/b', 'a/',
+    'brand-promo/1.0.0/SKILL.md', 'a.b', '-a', 'a-', 'a--b',
+    'A', 'a_b', '中文', 'a?x=1', 'a?', 'a#x', 'a#',
+    'a\n', 'a\tb', 'a\0b', '<script>alert(1)</script>',
+    '%3Cscript%3Ealert(1)%3C/script%3E', 'x"onerror="alert(1)',
+    'a'.repeat(65),
+  ])('rejects unsafe slug %j', (slug) => {
+    const read = vi.fn()
+    expect(() => resolveProductionDeepLink(`nomi://skill/${slug}`, { read })).toThrow(/link|invalid|unsupported/i)
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    '',
+    '  nomi://skill/demo  ',
+    'nomi://skill',
+    'nomi://user@skill/demo',
+    'nomi://@skill/demo',
+    'nomi://prompt:123/demo',
+    'nomi://prompt:/demo',
+    'nomi://case//demo',
+    'nomi://unknown/demo',
+    'nomi://settings/automation',
+    'nomi://SKILL/demo',
+    'NOMI://skill/demo',
+    'nomi:skill/demo',
+    'nomi:///skill/demo',
+    'https://skill/demo',
+    'http://project/p',
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'nomi://project/p/run/%2e%2e?',
+    'nomi://project/p/run/%2e%2e#',
+    'nomi://project/p/run/.\t.',
+    'nomi://@project/p',
+    'nomi://project:/p',
+    'nomi://project//p',
+    'nomi://project/p/',
+    'nomi://project/p?',
+    'nomi://project/p#',
+    'nomi://project/p/run/r?artifact=a#',
+    `nomi://project/${'a'.repeat(2100)}`,
+  ])('rejects malformed or injected URL %j', (url) => {
+    const read = vi.fn()
+    expect(() => resolveProductionDeepLink(url, { read })).toThrow(/link|invalid|unsupported/i)
+    expect(read).not.toHaveBeenCalled()
+  })
+})

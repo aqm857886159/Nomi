@@ -6,6 +6,7 @@ import generations from '../../tests/fixtures/apimart/model-generations.json';
 import { buildHttpRequest, buildTemplateContext } from '../ai/requestPipeline';
 import { nomiModelConfigFor } from '../ai/vendorModelConnection';
 import { callModelOnce } from '../agentLane/laneModelCall.mjs';
+import { applyRequestTransformSync } from '../tasks/requestTransforms';
 import { firstMappedString } from '../tasks/responseParsing';
 import { EVERY_VARIANT, resolveModelArchetype } from '../shared/modelArchetypes';
 import { APIMART_AUDIO_MODELS } from './apimartAudios';
@@ -20,7 +21,7 @@ import { retiredModelFor } from '../shared/modelRetirement';
 import { type CatalogState, type HttpOperation } from './types';
 import { CATALOG_LATEST_SAMPLES, actualChargeOf, runCatalogLatestSamples, settleSampleTask } from '../../tests/ux/catalogLatestSamples';
 
-const VERSIONS = ['v6', 'v6-wild', 'v6-mini', 'v6.1', 'v6.1-wild'];
+const VERSIONS = ['v6-mini', 'v6.1', 'v6.1-wild'];
 const BRAINS = ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna',
   'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5.1',
   'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash',
@@ -61,8 +62,8 @@ describe('APIMart audio official field contracts and request previews', () => {
     const results = await runCatalogLatestSamples(async sample => {
       submitted.push(sample.modelKey);
       return { status: 'succeeded' };
-    }, { from: 'nomi-audio' });
-    const resumeAt = CATALOG_LATEST_SAMPLES.findIndex(sample => sample.modelKey === 'nomi-audio');
+    }, { from: 'seed-audio-1.5' });
+    const resumeAt = CATALOG_LATEST_SAMPLES.findIndex(sample => sample.modelKey === 'seed-audio-1.5');
     expect(submitted).toEqual(CATALOG_LATEST_SAMPLES.slice(resumeAt).map(sample => sample.modelKey));
     expect(submitted).not.toContain('suno-v6-mini');
     expect(results).toHaveLength(CATALOG_LATEST_SAMPLES.length - resumeAt);
@@ -119,7 +120,7 @@ describe('APIMart audio official field contracts and request previews', () => {
   it('checks every declared version against independently recorded official wire fields', () => {
     for (const model of APIMART_AUDIO_MODELS) {
       for (const mapping of model.mappings.filter(row => row.taskKind === 'text_to_audio')) {
-        const kind = mapping.create.path?.endsWith('/sounds') ? 'sounds' : model.modelKey === 'nomi-audio' ? 'tts'
+        const kind = mapping.create.path?.endsWith('/sounds') ? 'sounds'
           : model.modelKey.startsWith('flowmusic') ? 'lyria' : model.modelKey === 'seed-audio-1.5' ? 'seed-audio' : 'music';
         expect(unknownFields(mapping.create.body, contracts[kind].fields), `${model.modelKey}: ${contracts[kind].url}`).toEqual([]);
       }
@@ -129,7 +130,7 @@ describe('APIMart audio official field contracts and request previews', () => {
   it('detects the same field-name class outside Suno and outside the current version', () => {
     expect(unknownFields({ sound_type: 'loop' }, contracts.sounds.fields)).toEqual(['sound_type']);
     expect(unknownFields({ sound_tempo: 80 }, contracts.music.fields)).toEqual(['sound_tempo']);
-    expect(unknownFields({ speech_input: 'hello' }, contracts.tts.fields)).toEqual(['speech_input']);
+    expect(unknownFields({ speech_input: 'hello' }, contracts['seed-audio'].fields)).toEqual(['speech_input']);
     expect(unknownFields({ prompt: 'music' }, contracts.lyria.fields)).toEqual(['prompt']);
   });
 
@@ -159,12 +160,12 @@ describe('APIMart audio official field contracts and request previews', () => {
     }
   });
 
-  it('preserves the synchronous speech route and honest unknown generation price', () => {
-    const sample = preview('nomi-audio');
-    expect(sample.built.body).toMatchObject({ model: 'gpt-4o-mini-tts', voice: 'alloy', speed: 1, response_format: 'wav' });
-    expect(sample.mapping.create.audioResponse).toEqual({ type: 'binary', contentType: 'audio/wav', extension: 'wav' });
-    const state = applyBuiltinSeeds({ version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-07').state;
-    expect(state.models.find(row => row.vendorKey === 'apimart' && row.modelKey === 'nomi-audio')?.pricing).toBeUndefined();
+  it('sends a spoken line with the voice, speed and format the card shows', () => {
+    const sample = preview('seed-audio-1.5', { modeId: 'generate', preset_voice: 'speaker://zh_female_vv_uranus_bigtts', speech_rate: 20 });
+    expect(sample.built.url).toBe('https://api.apimart.ai/v1/audios/generations');
+    expect(sample.built.body).toMatchObject({ model: 'seed-audio-1.5', task_type: 'generate', audio_urls: ['speaker://zh_female_vv_uranus_bigtts'], output_format: 'mp3' });
+    expect(JSON.stringify(sample.built.body)).toContain('"speech_rate":20');
+    expect(applyRequestTransformSync(sample.mapping.create.request_transform, sample.built.body, {} as never)).toMatchObject({ prompt: expect.stringMatching(/@音频1.*“.+”/) });
   });
 });
 
@@ -368,12 +369,12 @@ describe('current brains and old catalog compatibility', () => {
       expect(state.models.find(next => next.vendorKey === row.vendorKey && next.modelKey === row.modelKey))
         .toMatchObject({ enabled: row.enabled, labelZh: row.labelZh, modelKey: row.modelKey, createdAt: row.createdAt });
     }
-    // Suno V5.5 两行 2026-12-05 下架：行与种子路由都摘掉，V6 的路由照在。
-    for (const modelKey of ['suno-v5.5', 'suno-sounds-v5.5']) {
+    // Suno V5.5 / V6 退役行与种子路由都摘掉，V6.1 的路由照在。
+    for (const modelKey of ['suno-v5.5', 'suno-sounds-v5.5', 'suno-v6', 'suno-sounds-v6']) {
       expect(state.mappings.filter(mapping => mapping.vendorKey === 'apimart' && mapping.modelKey === modelKey)).toEqual([]);
     }
-    const sounds = preview('suno-sounds-v6', { sound_type: 'loop', sound_tempo: 80, sound_key: 'Cm' });
-    expect(sounds.built.body).toMatchObject({ version: 'v6', type: 'loop', bpm: 80, key: 'Cm' });
+    const sounds = preview('suno-sounds-v6.1', { sound_type: 'loop', sound_tempo: 80, sound_key: 'Cm' });
+    expect(sounds.built.body).toMatchObject({ version: 'v6.1', type: 'loop', bpm: 80, key: 'Cm' });
     // 老用户升级后看到的价：旧的一手厂商价整份换成 APIMart 价目接口的有效值（缓存价接口没有就不留），读图声明照旧。
     for (const modelKey of ['deepseek-v4-pro']) {
       const upgraded = state.models.find(row => row.vendorKey === 'apimart' && row.modelKey === modelKey)!;

@@ -71,7 +71,9 @@ export type PendingSpendConfirm = Readonly<{
 }>;
 
 export type PendingSpendHandOverInput = Pick<PendingSpendConfirm, 'projectId' | 'operationId' | 'quoteId' | 'handOverRevision'>
-  & Readonly<{ presentationId?: string; presentationEpoch?: number; planVersion?: number; shotIds: readonly string[] }>;
+  & Readonly<{ presentationId?: string; presentationEpoch?: number; planVersion?: number; shotIds: readonly string[];
+      /** Ephemeral equality check on the UI gesture. Never approval authority or stored shot content. */
+      inputStamps?: Readonly<Record<string, string>> }>;
 
 /**
  * 「有没有待确认的一笔」的**完整**答案（2026-09-14；2026-10-05 起它随对话投影推给面板，不再被轮询）。

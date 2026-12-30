@@ -1,8 +1,12 @@
 import React from 'react'
+import { BOTTOM_DOCK_SELECTOR, resolveBottomDockScope } from '../../generation/workspaceBottomDocks'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { COMPOSER_ROOT_SELECTOR } from '../reactFlow/canvasLayerOrder'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 
+// 选中卡片的样片行也含价格、操作和拒绝原因，生成框在屏外时仍要给它让位。
+const EDITING_SURFACES = `${COMPOSER_ROOT_SELECTOR}, .generation-canvas-v2-node[data-selected="true"] [data-sample-row]`
 const SHADOW_MARGIN = 24
 type Rect = { left: number; top: number; right: number; bottom: number }
 
@@ -93,13 +97,13 @@ export function reportComposerRect(
 }
 
 /** 外框控件（含投影外扩范围）被一组生成框压住的部分（相对外框控件自己的左上角）。纯函数，便于单测。 */
-export function occludedHoles(dock: Rect, composers: readonly Rect[]): Rect[] {
+export function occludedHoles(dock: Rect, composers: readonly Rect[], margin = SHADOW_MARGIN): Rect[] {
   const holes: Rect[] = []
   const outer = {
-    left: dock.left - SHADOW_MARGIN,
-    top: dock.top - SHADOW_MARGIN,
-    right: dock.right + SHADOW_MARGIN,
-    bottom: dock.bottom + SHADOW_MARGIN,
+    left: dock.left - margin,
+    top: dock.top - margin,
+    right: dock.right + margin,
+    bottom: dock.bottom + margin,
   }
   for (const c of composers) {
     const left = Math.max(outer.left, c.left)
@@ -151,15 +155,18 @@ export function createFrameCoalescer(measure: () => void, requestFrame: (cb: () 
  * 生成框挂上/卸下或挪了位置（ComposerAnchor 每次提交后比真实矩形，见 useComposerOcclusionReport）、视口移动/缩放/拖动结束（onMoveEnd / onNodeDragStop / 滑杆松手）、生成框或外框控件自身变大小（去重 ResizeObserver）、窗口缩放。
  * 静止与平移/缩放手势期间零开销——不再挂 stage subtree / viewport style 监听器，也不在手势中读 getBoundingClientRect()。值没变不写 DOM。
  */
-export function useCanvasChromeOcclusion(ref: React.RefObject<HTMLElement | null>): void {
+export function useCanvasChromeOcclusion(
+  ref: React.RefObject<HTMLElement | null>,
+  { withAgentCorner = false }: { withAgentCorner?: boolean } = {},
+): void {
   const controller = useCanvasChromeOcclusionController()
-  const selectionKey = useGenerationCanvasStore((state) => state.selectedNodeIds.join('|'))
+  const selectionKey = useGenerationCanvasStore((state) => (state.selectedNodeIds.length === 1 ? state.selectedNodeIds[0]! : ''))
   const selectedGeometryKey = useGenerationCanvasStore((state) => {
-    if (state.selectedNodeIds.length !== 1) return ''
-    const selected = state.nodes.find((candidate) => candidate.id === state.selectedNodeIds[0])
+    const selected = state.selectedNodeIds.length === 1 ? selectCanvasNodeById(state, state.selectedNodeIds[0]) : undefined
     if (!selected) return ''
     const size = resolveNodeVisualSize(selected)
-    return `${selected.id}:${selected.position.x},${selected.position.y},${size.width},${size.height}`
+    const position = safeNodePosition(selected)
+    return `${selected.id}:${position.x},${position.y},${size.width},${size.height}`
   })
 
   const coalescerRef = React.useRef<ReturnType<typeof createFrameCoalescer> | null>(null)
@@ -169,6 +176,10 @@ export function useCanvasChromeOcclusion(ref: React.RefObject<HTMLElement | null
     const stage = el?.closest<HTMLElement>('[data-shortcut-surface="canvas"]')
     // 没有节点被选中就没有生成框，不用跑。
     if (!el || !stage || selectionKey === '') return undefined
+    // 右下角与加节点条共用这一轮测量。只让纸人整块退让，保留它的位置，避免重新排版后反复出现。
+    const corner = withAgentCorner
+      ? resolveBottomDockScope(stage).querySelector<HTMLElement>('[data-generation-agent-corner-slot]')
+      : null
     let applied: string | undefined
     const apply = (value: string | undefined) => {
       if (value === applied) return
@@ -195,12 +206,25 @@ export function useCanvasChromeOcclusion(ref: React.RefObject<HTMLElement | null
       }
     }
     const measure = () => {
-      const roots = [...stage.querySelectorAll<HTMLElement>(COMPOSER_ROOT_SELECTOR)]
-      syncObservedRoots(roots)
-      const composers = roots
-        .filter((node) => getComputedStyle(node).visibility !== 'hidden')
-        .map((node) => node.getBoundingClientRect())
+      const roots = [...stage.querySelectorAll<HTMLElement>(EDITING_SURFACES)]
+      const capsule = corner?.querySelector<HTMLElement>(BOTTOM_DOCK_SELECTOR)
+      syncObservedRoots(capsule ? [...roots, capsule] : roots)
       const box = el.getBoundingClientRect()
+      const composers: Rect[] = []
+      let sampleCovered = false
+      for (const node of roots) {
+        if (getComputedStyle(node).visibility === 'hidden') continue
+        const rect = node.getBoundingClientRect()
+        composers.push(rect)
+        // 样片行没有生成框的实色背景。局部裁剪会留下半个缩放钮，命中时让这一组整体退让。
+        if (node.hasAttribute('data-sample-row') && occludedHoles(box, [rect], 0).length) sampleCovered = true
+      }
+      const dockVisibility = sampleCovered ? 'hidden' : ''
+      if (el.style.visibility !== dockVisibility) el.style.visibility = dockVisibility
+      // 阴影相遇不算遮挡。纸人是真按钮，不能只剪去图像而留下点击区域。
+      const covered = capsule && occludedHoles(capsule.getBoundingClientRect(), composers, 0).length > 0
+      const visibility = covered ? 'hidden' : ''
+      if (corner && corner.style.visibility !== visibility) corner.style.visibility = visibility
       apply(clipPathForHoles(box.width, box.height, occludedHoles(box, composers)))
     }
     const coalescer = createFrameCoalescer(
@@ -211,6 +235,7 @@ export function useCanvasChromeOcclusion(ref: React.RefObject<HTMLElement | null
     )
     coalescerRef.current = coalescer
     resizeObserver?.observe(el)
+    if (corner) resizeObserver?.observe(corner)
     const unsubscribeController = controller?.subscribe(coalescer.schedule)
     window.addEventListener('resize', coalescer.schedule)
     coalescer.schedule()
@@ -221,9 +246,11 @@ export function useCanvasChromeOcclusion(ref: React.RefObject<HTMLElement | null
       resizeObserver?.disconnect()
       observedRoots.clear()
       window.removeEventListener('resize', coalescer.schedule)
+      if (corner) corner.style.visibility = ''
+      el.style.visibility = ''
       apply(undefined)
     }
-  }, [controller, ref, selectionKey])
+  }, [controller, ref, selectionKey, withAgentCorner])
 
   React.useEffect(() => {
     if (selectedGeometryKey) coalescerRef.current?.schedule()

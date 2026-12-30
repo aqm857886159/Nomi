@@ -79,7 +79,7 @@ describe('normalizePayload — storyboard design owner', () => {
     expect(designs?.[0].plan.shots).toHaveLength(1)
     expect(designs?.[0].plan.shots[0].prompt).toBe(plan.shots[0].prompt)
     expect(designs?.[0].plan.anchors[0].name).toBe(plan.anchors[0].name)
-    expect(designs?.[0].plan.shots[0].keyframe?.enabled).toBe(true)
+    expect(designs?.[0].plan.shots[0].frames?.[0]?.source.kind).toBe('generate')
     expect(designs?.[0].plan.shots[0].referenceBindings?.character?.[0].url).toBe('https://example/a.png')
   })
   it('migrates a retired map whose plan carries unknown historical keys', () => {
@@ -205,9 +205,9 @@ describe('normalizeRecord — 老项目的分镜方案必须活着穿过读侧',
   })
 })
 
-it('retains the shared assistant width and collapsed preference through project normalization', async () => {
+it('retains the panel widths and the clip library preference through project normalization', async () => {
   const { EDITING_PANEL_DEFAULTS } = await import('../preview/panelLayout')
-  const layout = { ...EDITING_PANEL_DEFAULTS, assistantWidth: 310, visibility: { ...EDITING_PANEL_DEFAULTS.visibility, assistant: false } }
+  const layout = { ...EDITING_PANEL_DEFAULTS, assistantWidth: 310, visibility: { source: false } }
   const saved = normalizePayload({ ...createDefaultWorkbenchProjectPayload(), editingPanelLayout: layout })
   expect(saved.editingPanelLayout).toEqual(layout)
   expect(normalizePayload(saved).editingPanelLayout).toEqual(layout)

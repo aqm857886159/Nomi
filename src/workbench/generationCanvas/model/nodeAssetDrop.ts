@@ -1,11 +1,12 @@
 // 拖入 / 连线 → 参考 的**纯**路由逻辑（无 React / 无 store / 无 toast，可单测）。
 // 职责：把「拖进来的东西的类型(image/video/audio)」映射出来，并按「放进去之后」现算的方式（modeForInputs）
 // 找到落哪一格、放不放得下（planNodeReferenceAdd）。写入由 nodeAssetWrite 经 appendArchetypeArrayValue 单源完成。
-import type { GenerationCanvasNode, GenerationNodeKind } from './generationCanvasTypes'
+import type { GenerationCanvasNode } from './generationCanvasTypes'
+import { imageListCapacity } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import { mediaKindFromExtension } from '../../../../electron/assets/mediaTypes'
-import { isImageLikeGenerationNodeKind, isVideoLikeGenerationNodeKind } from './generationNodeKinds'
 import {
   type ArchetypeArraySlot,
+  type ArchetypeMode,
   archetypeModeArraySlots,
   collectModeInputs,
   effectiveArchetypeModeWithUpload,
@@ -50,13 +51,6 @@ export function dropKindFromWorkspaceKind(kind: string | undefined | null): Asse
   return (kind && WORKSPACE_KIND[kind]) || null
 }
 
-/** 画布节点种类 → 该节点产物的资产类型（连线为参考时判断 source 是什么）。 */
-export function dropKindFromNodeKind(kind: GenerationNodeKind): AssetDropKind | null {
-  if (isVideoLikeGenerationNodeKind(kind)) return 'video'
-  if (isImageLikeGenerationNodeKind(kind)) return 'image'
-  return null
-}
-
 const DROP_KINDS: readonly AssetDropKind[] = ['image', 'video', 'audio']
 
 type NodeLike = Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>
@@ -66,9 +60,9 @@ type NodeLike = Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>
  * 按摆法落回首帧、尾帧或参考图。只有首帧 / 尾帧格的摆法（图生视频、首尾帧）也收得下一张上传图——
  * 以前只认 image_ref 格，往图生视频档案的文生节点拖一张图会被说「放不下」。
  */
-function imageListSlot(layout: ReferenceLayout): ArchetypeArraySlot | null {
+function imageListSlot(layout: ReferenceLayout & Pick<ArchetypeMode, 'attachmentLimits'>): ArchetypeArraySlot | null {
   const own = archetypeModeArraySlots(layout).find((slot) => slot.accept === 'image')
-  if (own) return own
+  if (own) return own.max === undefined ? own : { ...own, max: imageListCapacity(layout) }
   const frame = layout.slots.find((slot) => isImageUploadSlot(slot.kind))
   return frame ? { metaKey: REFERENCE_LIST_KEY, label: translateModelDisplayText(frame.label), min: 0, accept: 'image', numbered: false } : null
 }

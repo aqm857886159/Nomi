@@ -1,6 +1,6 @@
 import { generationFailedToast } from './_generationLockExitListChecks.mjs'
 import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
-import { expectCssColor, expectToken } from './_generationLockExitApprovedCard.mjs'
+import { expectToken, expectRetainedFailure, expectRetainedResult } from './_generationFailureSurface.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { GROUP_FRAME_SELECTOR, groupFrameGenerateAll } from './_groupFrame.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -61,6 +61,20 @@ export async function threePageLockExitJourney(input) {
   }
   const confirm = async () => { await page.locator(dialog).waitFor(); await confirmLockExitSpend(page, report, { shot }) }
   const submit = async (expectCard = false) => { const before = proxy.records.length; await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').first().click(); if (!expectCard) await confirmLockExitSpend(page, report, { shot, until: () => proxy.records.length > before }) }
+  const loseReply = async id => {
+    // 在已有 429 的卡上再试，旧状态也是 error。等这次的回执落盘才可比较下一笔确认前后的历史。
+    const snapshot = async () => (await nodes()).find(node => node.id === id)
+    const previous = new Set(((await snapshot()).runs ?? []).map(run => run.id))
+    const before = proxy.records.length
+    proxy.dropNextReply()
+    await submit()
+    await expect.poll(async () => {
+      const node = await snapshot()
+      const added = (node.runs ?? []).filter(run => !previous.has(run.id))
+      return [node.status, ...added.map(run => run.status)]
+    }, { timeout: stationTimeout({ operations: 5 }) }).toEqual(['error', 'error'])
+    assert.deepEqual(proxy.records.slice(before).map(request => request.dropped), [true])
+  }
   try {
     const design = await prepareLockExitStoryboard(input)
     report.shotIndices = Object.fromEntries(design.plan.shots.map(s => [s.shotId, s.index]))
@@ -81,6 +95,8 @@ export async function threePageLockExitJourney(input) {
     await expect.poll(async () => (await nodes()).filter(n => bound.some(b => b.id === n.id) && n.status === 'success').length, { timeout: stationTimeout({ operations: 5 }) }).toBe(5)
     report.checks.queue = true
     assert.equal(proxy.records.filter(r => r.forwarded).length, 5)
+    const batchStart = proxy.records.length
+    const originals = new Map((await nodes()).filter(n => n.meta?.storyboardDesignId === design.id).map(n => [n.id, n]))
 
     await canvas(); await page.evaluate(() => window.__nomiSetBatchConcurrency(null)); proxy.setLimit(1)
     await generateGroup()
@@ -93,24 +109,23 @@ export async function threePageLockExitJourney(input) {
     await expect(frameCounts).toBeInViewport()
     await expect(frameCounts).toHaveText(locale === 'en' ? 'Done 1 · 4 failed' : '已完成 1 · 失败 4', { timeout: stationTimeout({ operations: 5 }) })
     await expectAbsent(generationFailedToast(page), { provenBy: input.failureProof, message: '组框已显示失败数，不应重复通知' })
+    assert.equal(proxy.records.slice(batchStart).filter(r => r.rejected).length, 4)
     proxy.setLimit(2)
     const failed = (await nodes()).find(n => n.status === 'error' && n.meta?.shotId)
     assert.ok(failed)
     await canvas(failed.id)
     // board:UnknownResultCard/other-failures.red — retain the actual danger token on all three surfaces.
-    await expectCssColor(page.locator(`[data-node-id="${failed.id}"] [role="alert"]`).first(), 'background-color', 'color-mix(in oklch,var(--workbench-danger) 5%,var(--nomi-paper))')
+    const original = originals.get(failed.id)
+    assert.equal(original.status, 'success')
+    await expectRetainedFailure(page.locator(`[data-node-id="${failed.id}"][data-kind]`), original, failed, locale)
     await shot('429-canvas')
     await list(failed.id, false); await shot('429-list-small')
     await page.locator(`[data-list-card="${failed.id}"]`).click()
-    await expectCssColor(page.locator('[data-list-detail-preview] [role="alert"]').first(), 'background-color', 'color-mix(in oklch,var(--workbench-danger) 5%,var(--nomi-paper))')
+    await expectRetainedFailure(page.locator('[data-list-detail]'), original, (await nodes()).find(n => n.id === failed.id), locale)
     await shot('429-list-detail')
     assert.ok(!(await page.locator('[data-list-detail]').innerText()).includes('Error invoking remote method'))
-    const modelChip = page.locator('[data-list-detail]').getByRole('button', { name: t('generationCommon.parameters.model'), exact: true }).first()
-    await modelChip.evaluate(element => element.addEventListener('click', () => { element.dataset.lockExitModelClicked = 'true' }, { once: true }))
-    await page.locator('[data-list-detail-preview]').getByRole('button', { name: t('generationCommon.observability.action.switchModel.alt'), exact: true }).click()
-    await expect(modelChip).toHaveAttribute('data-lock-exit-model-clicked', 'true')
-    await page.keyboard.press('Escape')
-    report.checks.listModelChip = true
+    await expect(page.locator('[data-list-detail]')).toHaveAttribute('data-node-id', failed.id)
+    // The switch-model action belongs to the first-failure alert, exercised by offscreenBatchFailure.
     await storyboard(design.id, failed)
     const failedRowIndex = design.plan.shots.find(value => value.shotId === failed.meta.shotId).index
     await expectToken(page.locator(`[data-storyboard-row="${failedRowIndex}"] [data-storyboard-visual-box]`).first(), 'background-color', 'workbench-danger-soft')
@@ -124,9 +139,8 @@ export async function threePageLockExitJourney(input) {
     report.checks.quota = true
 
     await canvas(failed.id)
-    proxy.dropNextReply(); await submit()
-    await expect.poll(async () => (await nodes()).find(n => n.id === failed.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
-    await expect(page.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true })).toBeVisible()
+    await loseReply(failed.id)
+    await expect(page.locator(`[data-node-id="${failed.id}"]`).getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true })).toBeVisible()
     const count = proxy.records.length
     const runsBeforePermission = JSON.stringify((await nodes()).find(n => n.id === failed.id).runs)
     await submit(true)
@@ -135,23 +149,37 @@ export async function threePageLockExitJourney(input) {
     await page.locator('[data-spend-confirm-dialog]:visible').getByRole('button', { name: t('common.cancel'), exact: true }).click()
     assert.equal(proxy.records.length, count)
     // board:UnknownResultCard/restart.card — these checks also run in the final three-page journey.
-    await expectToken(page.locator(`[data-node-id="${failed.id}"] [role="status"]`).first(), 'background-color', 'nomi-paper')
+    const unknown = { name: t('generationCommon.observability.error.submissionUnknown.reason'), exact: true }
+    // A previous result stays visible. Its recovery card must be below the media on the very same node.
+    const retainedWarning = async surface => {
+      const current = (await nodes()).find(node => node.id === failed.id)
+      const row = await expectRetainedResult(surface, original, current)
+      const warning = row.getByRole('status', unknown)
+      await expect(warning).toBeVisible()
+      await expectToken(warning, 'background-color', 'nomi-paper')
+      await expectToken(warning, 'border-top-color', 'nomi-line')
+      const resend = warning.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.main'), exact: true })
+      await expect(resend).toBeVisible()
+      await expectToken(resend, 'background-color', 'nomi-ink')
+      await expect(resend).toBeEnabled()
+      return warning
+    }
+    await retainedWarning(page.locator(`[data-node-id="${failed.id}"][data-kind]`))
     await shot('unknown-canvas-light')
     await list(failed.id)
-    await expectToken(page.locator('[data-list-detail-preview] [role="status"]').first(), 'background-color', 'nomi-paper')
+    const listWarning = await retainedWarning(page.locator('[data-list-detail]'))
     await shot('unknown-list-detail-light')
-    await expect(page.locator('[data-list-detail-preview] [role="status"]')).toBeVisible()
+    await expect(listWarning).toBeVisible()
     await storyboard(design.id, failed)
     // board:UnknownResultCard/restart.storyboard-cell — use the shot cell as well as the asset-cell audit.
     await expectToken(page.locator(`[data-storyboard-row="${failedRowIndex}"] [data-storyboard-visual-box]`).first(), 'background-color', 'nomi-paper')
     report.checks.approvedPalette = true
     await shot('unknown-storyboard-shot')
-    await expect(page.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true })).toBeVisible()
+    await expect(page.locator(`[data-storyboard-row="${failedRowIndex}"]`).getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true })).toBeVisible()
     report.checks.refusedClickAndSameExit = true
 
     const asset = bound.find(n => n.meta?.anchorId)
-    await canvas(asset.id); proxy.dropNextReply(); await submit()
-    await expect.poll(async () => (await nodes()).find(n => n.id === asset.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
+    await canvas(asset.id); await loseReply(asset.id)
     await openStoryboardEditor(page, design.id)
     await expandAnchors()
     const assetRow = page.locator(`[data-storyboard-anchor-row="${asset.meta.anchorId}"]`)
@@ -175,7 +203,8 @@ export async function threePageLockExitJourney(input) {
     await openStoryboardEditor(page, design.id); await shot('restart-unknown-storyboard')
     report.checks.restart = true
     await canvas(failed.id); await list(failed.id)
-    await page.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
+    const restoredWarning = await retainedWarning(page.locator('[data-list-detail]'))
+    await restoredWarning.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
     await shot('list-release-confirm')
     await confirmLockExitSpend(page, report, { shot })
     await expect.poll(async () => (await nodes()).find(n => n.id === failed.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
@@ -192,16 +221,14 @@ export async function threePageLockExitJourney(input) {
     report.checks.anchorRelease = true
     await shot('storyboard-anchor-released-result')
     const canvasNode = bound.find(n => n.meta?.shotId && n.id !== failed.id)
-    await canvas(canvasNode.id); proxy.dropNextReply(); await submit()
-    await expect.poll(async () => (await nodes()).find(n => n.id === canvasNode.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
-    await page.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
+    await canvas(canvasNode.id); await loseReply(canvasNode.id)
+    await page.locator(`[data-node-id="${canvasNode.id}"]`).getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
     await shot('canvas-release-confirm')
     await confirmLockExitSpend(page, report, { shot })
     await expect.poll(async () => (await nodes()).find(n => n.id === canvasNode.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
     report.checks.canvasRelease = true
     await shot('canvas-released-result')
-    proxy.dropNextReply(); await submit()
-    await expect.poll(async () => (await nodes()).find(n => n.id === canvasNode.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
+    await loseReply(canvasNode.id)
     const occupied = await page.evaluate(({ projectId, nodeId }) => window.nomiDesktop.tasks.canvasOpenRuns({ projectId, nodeId }), { projectId, nodeId: canvasNode.id })
     assert.ok(occupied.length)
     const beforeTaskCenter = proxy.records.length

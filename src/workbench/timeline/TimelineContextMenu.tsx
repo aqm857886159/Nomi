@@ -6,8 +6,15 @@ import { arrangeMenuItem } from './arrangeableShots'
 import { resolveOpenSeams } from './timelineVisualFeedback'
 import { requestTimelineCopy, timelineKeyLabel } from './timelineShortcuts'
 import { spansFrame } from './kernel/timelineGeometry'
+import { hasSpokenCaptions } from './kernel/timelineFollow'
+import type { TimelineFileChoice } from './useTimelineFilePicker'
+import { isFileClip } from './clipSource'
+import { useClipSourceNode } from './useTimelineClipName'
+import { getGenerationNodeExecutionKind } from '../generationCanvas/model/generationNodeKinds'
+import { findClip, rowBeside } from './kernel/timelineClips'
 import { gapAt } from './kernel/timelineKernel'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
+import { pictureRows } from './timelineTypes'
 
 /**
  * 时间轴右键菜单。**2026-09-08 刀 1：只换实现，不动形态。**
@@ -38,6 +45,7 @@ export function TimelineContextMenu({
   y,
   onClose,
   onRegenerate,
+  onChooseFile,
   onChangeTransition,
   onArrange,
   onAddAssets,
@@ -48,6 +56,7 @@ export function TimelineContextMenu({
   y: number
   onClose: () => void
   onFeedback: (message: string) => void
+  onChooseFile?: (choice: TimelineFileChoice) => void
   onRegenerate?: (clipId: string) => void
   onChangeTransition?: (fromClipId: string, toClipId: string) => void
   /** 空轨上的「按顺序排好镜头」= 工具条「更多」里那一项，不是第二条链路。 */
@@ -62,6 +71,7 @@ export function TimelineContextMenu({
   const hasClipboard = useWorkbenchStore((state) => state.timelineClipboard !== null)
   const removeTimelineClips = useWorkbenchStore((state) => state.removeTimelineClips)
   const cutTimelineClipAtPlayhead = useWorkbenchStore((state) => state.cutTimelineClipAtPlayhead)
+  const moveTimelineClipByRow = useWorkbenchStore((state) => state.moveTimelineClipByRow)
   const closeTimelineGap = useWorkbenchStore((state) => state.closeTimelineGap)
   const removeTimelineTransition = useWorkbenchStore((state) => state.removeTimelineTransition)
   const setTimelineTransition = useWorkbenchStore((state) => state.setTimelineTransition)
@@ -92,8 +102,23 @@ export function TimelineContextMenu({
   // id 只做 React key 与走查锚点（`data-menu-item`），不进界面。
   type MenuItem = { id: string; label: string; shortcut?: string; danger?: boolean; disabled?: boolean; disabledReason?: string; onClick: () => void }
   const menuItems: Array<MenuItem | { kind: 'separator'; id: string }> = []
+  const clip = target.kind === 'clip' ? findClip(timeline, target.clipId)?.clip : undefined
+  const node = useClipSourceNode(clip)
   if (target.kind === 'clip') {
-    const clip = timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === target.clipId)
+    const sourceActions: MenuItem[] = []
+    if (clip && isFileClip(clip, node) && onChooseFile) {
+      const spoken = hasSpokenCaptions(timeline, clip)
+      const trackId = target.trackId
+      if (spoken) sourceActions.push({
+        id: 'relink-file', label: t('timelineEditor.relinkFile'), onClick: () => onChooseFile({ clip, trackId, relink: true }),
+      })
+      sourceActions.push({
+        id: 'choose-file', label: t(spoken ? 'timelineEditor.replaceFile' : 'timelineEditor.chooseFile'),
+        onClick: () => onChooseFile({ clip, trackId, relink: false }),
+      })
+    } else if (node && getGenerationNodeExecutionKind(node.kind) && onRegenerate) {
+      sourceActions.push({ id: 'regenerate', label: t('timelineEditor.regenerate'), onClick: () => onRegenerate(target.clipId) })
+    }
     // 打开菜单那一刻的播放头压不压得着这一段。
     const under = clip ? spansFrame(clip, useWorkbenchStore.getState().timelinePlayheadFrame) : false
     const cutItem = (side: 'left' | 'right', row: 'trimLeft' | 'trimRight'): MenuItem => ({
@@ -101,22 +126,29 @@ export function TimelineContextMenu({
       disabledReason: under ? undefined : t('timelineEditor.context.trimNeedsPlayhead'),
       onClick: () => cutTimelineClipAtPlayhead(side, target.clipId),
     })
+    const rowItem = (way: 'up' | 'down'): MenuItem => {
+      const free = rowBeside(timeline, target.clipId, way) !== undefined
+      return { id: `row-${way}`, label: t(way === 'up' ? 'timelineEditor.context.rowUp' : 'timelineEditor.context.rowDown'), shortcut: timelineKeyLabel(way === 'up' ? 'rowUp' : 'rowDown'),
+        disabled: !free, disabledReason: free ? undefined : t('timelineEditor.context.rowOutermost'), onClick: () => moveTimelineClipByRow(target.clipId, way) }
+    }
     menuItems.push(
       { id: 'split', label: t('timelineEditor.context.split'), shortcut: timelineKeyLabel('split'), onClick: () => clip && splitTimelineClip(clip.id, useWorkbenchStore.getState().timelinePlayheadFrame) },
       cutItem('left', 'trimLeft'),
       cutItem('right', 'trimRight'),
       { kind: 'separator', id: 'edit-separator' },
       ...clipboardItems(target.clipId),
-      { kind: 'separator', id: 'clip-separator' },
-      { id: 'regenerate', label: t('timelineEditor.regenerate'), onClick: () => onRegenerate?.(target.clipId) },
+      { kind: 'separator', id: 'row-separator' },
+      rowItem('up'),
+      rowItem('down'),
+      ...(sourceActions.length || clip?.type !== 'image' ? [{ kind: 'separator' as const, id: 'clip-separator' }] : []),
+      ...sourceActions,
       // 菜单是从**这一段**上点开的，静音就只静这一段（写 clip.audio，合同 §④#4）。
       // 上一版这里调的是 setTimelineTrackMuted：菜单写「静音」，动作却把整条轨都静了——
       // 名实不符，而且整轨静音在轨道头本来就有自己的按钮。
-      { id: 'mute', label: clip?.audio?.muted ? t('timelineEditor.context.unmute') : t('timelineEditor.context.mute'), onClick: () => {
-        if (!clip) return
+      ...(!clip || clip.type === 'image' ? [] : [{ id: 'mute', label: clip.audio?.muted ? t('timelineEditor.context.unmute') : t('timelineEditor.context.mute'), onClick: () => {
         setTimelineClipAudio([clip.id], { muted: !(clip.audio?.muted === true) })
         useWorkbenchStore.getState().selectTimelineClip(clip.id)
-      } },
+      } }]),
       { kind: 'separator', id: 'delete-separator' },
       { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: timelineKeyLabel('delete'), danger: true, onClick: () => removeTimelineClips(withSelection(target.clipId), true) },
       { id: 'delete-keep-gap', label: t('timelineEditor.context.deleteKeepGap'), shortcut: timelineKeyLabel('deleteKeepGap'), danger: true, onClick: () => removeTimelineClips(withSelection(target.clipId), false) },
@@ -130,10 +162,7 @@ export function TimelineContextMenu({
         const textClip = timeline.textClips.find((item) => item.id === target.textClipId)
         if (!textClip) return
         const centre = (textClip.startFrame + textClip.endFrame) / 2
-        const shot = timeline.tracks
-          .filter((item) => item.type !== 'audio')
-          .flatMap((item) => item.clips)
-          .find((item) => item.startFrame <= centre && centre < item.endFrame)
+        const shot = pictureRows(timeline)[0]?.clips.find((item) => item.startFrame <= centre && centre < item.endFrame)
         if (!shot) {
           onFeedback(t('timelineEditor.context.alignToShotMissing'))
           return
@@ -154,7 +183,9 @@ export function TimelineContextMenu({
         const source = (timeline.transitions ?? []).find((item) => item.fromClipId === target.fromClipId && item.toClipId === target.toClipId)
         if (!source) return
         const { type, durationFrames } = source
-        const seams = timeline.tracks.flatMap((track) => resolveOpenSeams(track, { type, durationFrames })).map((seam) => ({
+        // 只铺这一行：别的行盖在上面、垫在下面，接缝不在一处。
+        const row = timeline.tracks.find((track) => track.clips.some((clip) => clip.id === source.fromClipId))
+        const seams = (row ? resolveOpenSeams(row, { type, durationFrames }) : []).map((seam) => ({
           ...seam.transition, durationFrames: seam.durationFrames || undefined,
         }))
         if (seams.length === 0) {

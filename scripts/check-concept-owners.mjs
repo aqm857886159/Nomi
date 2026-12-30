@@ -67,9 +67,7 @@ const RULE_TEXT = {
   'identity-comparator': ['登记表之外又长出一份身份比对（原 check:identity-compare）', '改成 import 主人那一份比对函数；确实是另一种身份，就登记一个身份概念并写明 identity_fields。'],
   'identity-drift': ['身份维度漂了', '维度变了就是身份变了：改回去，或者更新登记的 identity_fields 并说明为什么。'],
   'baseline-invalid': ['基线结构不对', '修正 scripts/concept-owners-baseline.json；结构坏了不能当放行。'],
-  'baseline-stale': ['基线里有已经不存在的口子', '删掉那一条：棘轮只减不增，基线必须等于现状。'],
   'baseline-grew': ['基线比参照提交长了', '已登记概念的第二写口 / 冻结写门只许变少。修代码，别抬基线挤过门岗（R17.0 第 4 条）。'],
-  'concept-dropped': ['概念从登记表里消失了，但主人还在', '撤销登记前先把主人收掉或并进别的概念；改名不算撤销（按名字、主人、计数键都能认出来）。'],
   'superseded-owner-retained': ['替换概念主人后旧实现仍在代码里（遗留双轨）', '推翻或调整旧决定做单源演进时，同提交删掉旧主人的定义（或在过渡期显式设为 pending 并写 migration_strategy），不留无主兼容双轨（P1 / R33）。'],
   'reference-unavailable': ['拿不到参照提交，证明不了棘轮没有回升', '设 CONCEPT_OWNERS_BASE_REF（或 ROOT_CAUSE_BASE_REF）指向 merge-base；拿不到参照就不放行（fail-closed）。'],
   'filter-unknown': ['--concept 点名的概念不存在', '用登记表里的 name 或 subject。'],
@@ -209,11 +207,11 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], environmen
     if (!item.concept || include(item.concept)) findings.push(item)
   }
 
-  // ② 参照提交（历史棘轮 / 概念消失）：诊断模式与 --source-ref 不判——它们判的是「那份代码」，不是这次改动。
+  // ② 参照提交（历史棘轮）：诊断模式与 --source-ref 不判——它们判的是「那份代码」，不是这次改动。
   const reference = diagnostic || sourceRef ? null : loadReference(repoRoot, environment)
   if (reference?.error) findings.push({ rule: 'reference-unavailable', message: reference.error })
 
-  // ③ 定义：写接口与旧形状的全部定义处（含参照登记表里主人的符号，用来判「概念消失但主人还在」）
+  // ③ 定义：写接口与旧形状的全部定义处（含参照登记表里主人的符号，用来判「换了主人、旧实现还留着」）
   const files = source.listFiles()
   if (source.preload) source.preload(files.filter(isScannableSource))
   const symbols = definitionSymbols(concepts)

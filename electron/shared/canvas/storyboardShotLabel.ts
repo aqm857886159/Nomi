@@ -5,14 +5,15 @@
 // 全局的 `shotIndex`（画布节点「镜头 N」）只留作内部排序键，任何用户 / Agent 看得见的面
 // 都不再拿它称呼分镜镜头。
 //
-// 纯函数、跨进程共用：渲染层从工作台 store 的分镜方案取源，Agent 的 canvas.read 从读面随画布一起带来的
-// `storyboards` 投影取源（`storyboardLabelSourceSchema`）。两边同一个解析口，不各算一遍。
+// 纯函数、跨进程共用：渲染层从工作台 store 的分镜方案取源（`storyboardLabels.ts` 的 `storyboardLabelSource`），
+// Agent 的 canvas.read 从读面随画布一起带来的 `storyboards` 投影取源。两边同一个解析口，不各算一遍。
 import { z } from 'zod'
-import { stableShotId } from '../storyboard/storyboardSubjectIdentity'
 
 export const storyboardLabelSourceSchema = z.array(z.object({
   designId: z.string().min(1),
   title: z.string(),
+  /** 一个字都没写过（新建项目自带的那两行空格）。 */
+  blank: z.literal(true).optional(),
   shots: z.array(z.object({ shotId: z.string().min(1), index: z.int().positive() })),
 }))
 export type StoryboardLabelSource = z.infer<typeof storyboardLabelSourceSchema>
@@ -22,21 +23,15 @@ export type StoryboardShotLabel = {
   designTitle: string
   /** 分镜方案里的镜序。 */
   number: number
-  /** 项目里不止一份分镜：名字要带分镜名。 */
+  /** 项目里还有别的写过的分镜：名字要带分镜名。 */
   scoped: boolean
   /** 这是那一镜的首帧图（不是镜头本体）。 */
   firstFrame: boolean
 }
 
-type DesignLike = { id: string; title?: string; plan: { title?: string; shots: ReadonlyArray<{ shotId?: string; index: number }> } }
-
-/** 工作台里的分镜方案 → 编号源（只带编号需要的那几个字段）。 */
-export function storyboardLabelSourceFromDesigns(designsByDocumentId: Readonly<Record<string, readonly DesignLike[]>>): StoryboardLabelSource {
-  return Object.values(designsByDocumentId).flat().map((design) => ({
-    designId: design.id,
-    title: (design.title || design.plan.title || '').trim(),
-    shots: design.plan.shots.map((shot) => ({ shotId: stableShotId(shot), index: shot.index })),
-  }))
+/** 这份分镜的镜头，名字要不要带分镜名：项目里还有别的分镜才带，没写过的那份不算「别的分镜」。 */
+export function storyboardNameNeeded(source: StoryboardLabelSource, designId: string): boolean {
+  return source.some((other) => other.designId !== designId && !other.blank && other.shots.length > 0)
 }
 
 type NodeLike = { meta?: Record<string, unknown> | null }
@@ -50,8 +45,7 @@ export function resolveStoryboardShotLabel(node: NodeLike, source: StoryboardLab
   const design = source.find((candidate) => candidate.designId === designId)
   const shot = design?.shots.find((candidate) => candidate.shotId === shotId)
   if (!design || !shot) return null
-  const designs = source.filter((candidate) => candidate.shots.length > 0).length
-  return { designId, designTitle: design.title, number: shot.index, scoped: designs > 1, firstFrame: meta.storyboardKeyframe === true }
+  return { designId, designTitle: design.title, number: shot.index, scoped: storyboardNameNeeded(source, designId), firstFrame: meta.storyboardKeyframe === true }
 }
 
 /** Agent 面（模型读的中文画布摘要）用的写法；界面用 i18n 的同一句（generationList.shot / shotScoped）。 */

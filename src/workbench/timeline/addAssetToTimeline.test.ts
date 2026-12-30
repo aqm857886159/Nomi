@@ -10,12 +10,10 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { createDefaultTimeline, loadTimeline } from './kernel/timelineSavedForm'
 import {
-  addAssetToTimeline,
   addAssetToTimelineEnd,
   assetRefFromDragPayload,
   buildAssetTimelineClip,
-  resolveAssetDrop,
-  tryAddAssetFromDragData,
+  dropAssetsOnTimeline,
 } from './addAssetToTimeline'
 
 vi.mock('../../media/audioDurationProbe', () => ({ readAudioDurationSeconds: vi.fn() }))
@@ -66,10 +64,7 @@ describe('asset timeline actions', () => {
       .mockResolvedValueOnce(3)
       .mockResolvedValueOnce(2)
     const onFailure = vi.fn()
-    const drop = tryAddAssetFromDragData(JSON.stringify(items), {
-      fps: 30, startFrame: 10, targetTrackType: 'audio', onFailure,
-    })
-    expect(drop?.status).toBe('accept')
+    expect(dropAssetsOnTimeline(JSON.stringify(items), { startFrame: 10, layer: 0 }, onFailure)).not.toBeNull()
     await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(5))
     expect(store().timeline).toBe(timeline)
     finishFirst(1)
@@ -98,6 +93,40 @@ describe('asset timeline actions', () => {
     expect(still?.frameCount).toBe(90)
   })
 
+  it('rejects poster-only video before probing or materializing a clip', async () => {
+    const poster = {
+      ...payload('video'),
+      renderUrl: 'nomi-local://poster.jpg',
+      durationSeconds: 8,
+    }
+    expect(assetRefFromDragPayload(poster)).toBeNull()
+
+    const asset = assetRefFromDragPayload(payload('video'))!
+    const probes = {
+      readVideoMetadata: vi.fn(async () => ({ durationSeconds: 8, aspectRatio: undefined })),
+      readAudioDuration: vi.fn(async () => null),
+    }
+    expect(await buildAssetTimelineClip(
+      { ...asset, renderUrl: poster.renderUrl, durationSeconds: 8 },
+      { fps: 30, startFrame: 0 },
+      probes,
+    )).toBeNull()
+    expect(probes.readVideoMetadata).not.toHaveBeenCalled()
+  })
+
+  it.each(['video', 'audio'] as const)(
+    'does not assign fallback seconds to an unmeasured %s payload',
+    async (kind) => {
+      const asset = assetRefFromDragPayload(payload(kind))!
+      expect(asset.durationSeconds).toBeUndefined()
+      expect(assetToDragPayload(asset).durationSeconds).toBeUndefined()
+      expect(await buildAssetTimelineClip(asset, { fps: 30, startFrame: 0 }, {
+        readVideoMetadata: async () => null,
+        readAudioDuration: async () => null,
+      })).toBeNull()
+    },
+  )
+
   it('preserves known canvas duration on Asset Library drag when probe fails, while still rejecting truly unknown video', async () => {
     const store = useWorkbenchStore.getState
     const timeline = createDefaultTimeline()
@@ -118,10 +147,7 @@ describe('asset timeline actions', () => {
     expect(knownPayload.durationSeconds).toBe(10)
 
     const onKnownFailure = vi.fn()
-    const dropKnown = tryAddAssetFromDragData(serializeAssetLibraryDrag([knownPayload]), {
-      fps: 30, startFrame: 0, targetTrackType: 'video', onFailure: onKnownFailure,
-    })
-    expect(dropKnown?.status).toBe('accept')
+    void dropAssetsOnTimeline(serializeAssetLibraryDrag([knownPayload]), { startFrame: 0, layer: 0 }, onKnownFailure)
     await vi.waitFor(() => expect(store().timeline.tracks.flatMap((track) => track.clips)).toHaveLength(1))
     expect(onKnownFailure).not.toHaveBeenCalled()
     expect(store().timeline.tracks.flatMap((track) => track.clips)[0]).toMatchObject({
@@ -150,9 +176,7 @@ describe('asset timeline actions', () => {
     expect(unknownPayload.durationSeconds).toBeUndefined()
 
     const onUnknownFailure = vi.fn()
-    tryAddAssetFromDragData(serializeAssetLibraryDrag([unknownPayload]), {
-      fps: 30, startFrame: 300, targetTrackType: 'video', onFailure: onUnknownFailure,
-    })
+    void dropAssetsOnTimeline(serializeAssetLibraryDrag([unknownPayload]), { startFrame: 300, layer: 0 }, onUnknownFailure)
     await vi.waitFor(() => expect(onUnknownFailure).toHaveBeenCalledTimes(1))
     expect(store().timeline.tracks.flatMap((track) => track.clips)).toHaveLength(1)
     readVideo.mockReset().mockResolvedValue({ durationSeconds: 2, aspectRatio: 16 / 9 })
@@ -162,9 +186,7 @@ describe('asset timeline actions', () => {
     const error = new Error('Media probe failed')
     const probe = vi.mocked((await import('../../media/audioDurationProbe')).readAudioDurationSeconds).mockRejectedValue(error)
     const failure = new Promise<unknown>((resolve) => {
-      expect(tryAddAssetFromDragData(JSON.stringify(payload('audio')), {
-        fps: 30, startFrame: 0, targetTrackType: 'audio', onFailure: resolve,
-      })).toMatchObject({ status: 'accept' })
+      void dropAssetsOnTimeline(JSON.stringify(payload('audio')), { startFrame: 0, layer: 0 }, resolve)
     })
     await expect(failure).resolves.toBe(error)
     probe.mockRestore()
@@ -180,23 +202,36 @@ describe('asset timeline actions', () => {
     })
   })
 
-  it('accepts only the matching target track and reports the expected track', () => {
-    expect(resolveAssetDrop(payload('video'), 'video')).toMatchObject({ status: 'accept' })
-    expect(resolveAssetDrop(payload('video'), 'image')).toEqual({
-      status: 'reject',
-      expectedTrack: 'video',
-    })
+  it('回看旧版时明示加入和拖放都不复制外部素材，时间轴也不写', async () => {
+    copyProjectAsset.mockReset()
+    copyProjectAsset.mockRejectedValue(new Error('must not copy while looking back'))
+    const foreign = { ...payload('video'), renderUrl: 'nomi-local://asset/project-b/assets/media.mp4', origin: { source: 'project' as const, projectId: 'project-b', relativePath: 'assets/media.mp4' } }
+    const { timeline, timelineVersionsOpen } = useWorkbenchStore.getState()
+    useWorkbenchStore.setState({ timelineVersionsOpen: { viewed: { id: 'past', timeline, from: 0 } } })
+    try {
+      const project = withProjectAction((issued) => issued)!
+      expect(await addAssetToTimelineEnd(assetRefFromDragPayload(foreign)!, project)).toBe(false)
+      await dropAssetsOnTimeline(JSON.stringify(foreign), { startFrame: 0, layer: 0 }, vi.fn())
+      expect(copyProjectAsset).not.toHaveBeenCalled()
+      expect(useWorkbenchStore.getState().timeline).toBe(timeline)
+    } finally {
+      useWorkbenchStore.setState({ timelineVersionsOpen })
+    }
   })
-
   it('copies a project asset from another project in before the timeline write (was: rejected, so it could not be dragged in)', async () => {
     copyProjectAsset.mockReset()
     copyProjectAsset.mockRejectedValue(new Error('Source project not found'))
     const foreign = { ...payload('video'), renderUrl: 'nomi-local://asset/project-b/assets/media.mp4', origin: { source: 'project' as const, projectId: 'project-b', relativePath: 'assets/media.mp4' } }
     const onFailure = vi.fn()
-    const result = tryAddAssetFromDragData(JSON.stringify(foreign), { fps: 30, startFrame: 0, targetTrackType: 'video', onFailure })
-    expect(result).toEqual({ status: 'accept', kind: 'video' })
+    void dropAssetsOnTimeline(JSON.stringify(foreign), { startFrame: 0, layer: 0 }, onFailure)
     await vi.waitFor(() => expect(onFailure).toHaveBeenCalledTimes(1))
     expect(copyProjectAsset).toHaveBeenCalledWith({ sourceProjectId: 'project-b', targetProjectId: 'project-a', relativePath: 'assets/media.mp4' })
+    const timeline = useWorkbenchStore.getState().timeline
+    const report = vi.fn()
+    const project = withProjectAction((issued) => issued)!
+    expect(await addAssetToTimelineEnd(assetRefFromDragPayload(foreign)!, project, report)).toBe(false)
+    expect(report).toHaveBeenCalledWith(expect.stringMatching(/copyIntoProjectFailed|复制|copied/))
+    expect(useWorkbenchStore.getState().timeline).toBe(timeline)
     // 复制失败时给的是「没能复制到本项目」这句人话，不是别的项目的地址进了时间轴。
     expect(String((onFailure.mock.calls[0]?.[0] as Error)?.message)).toMatch(/copyIntoProjectFailed|复制|copied/)
   })
@@ -251,6 +286,20 @@ describe('同一份素材放两次：每段各有自己的编号', () => {
     useWorkbenchStore.setState({ timeline: createDefaultTimeline(), selectedTimelineClipIds: [] })
   })
 
+  it('明示加入和拖放共用采纳，不直接写轨，一步可撤销', async () => {
+    useWorkbenchStore.setState({ timelineHistory: createTimelineHistory() })
+    const write = vi.spyOn(useWorkbenchStore.getState(), 'addTimelineClipAtFrame')
+    try {
+      expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
+      expect(clips()).toHaveLength(1)
+      expect(write).not.toHaveBeenCalled()
+      useWorkbenchStore.getState().undoTimeline()
+      expect(clips()).toHaveLength(0)
+    } finally {
+      write.mockRestore()
+    }
+  })
+
   it('素材库点两次「加到末尾」：删掉一段，另一段还在', async () => {
     expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
     expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
@@ -262,9 +311,14 @@ describe('同一份素材放两次：每段各有自己的编号', () => {
   })
 
   it('放在开头、拖走、再放到开头：两段编号不同', async () => {
-    const first = (await addAssetToTimeline(asset, { fps: 30, startFrame: 0 }, project))!
+    const dropAtStart = async () => {
+      const clip = (await buildAssetTimelineClip(asset, { fps: 30, startFrame: 0 }))!
+      useWorkbenchStore.getState().addTimelineClipAtFrame(clip, 0)
+      return clip
+    }
+    const first = await dropAtStart()
     useWorkbenchStore.getState().dragTimelineClipTo(first.id, 300)
-    await addAssetToTimeline(asset, { fps: 30, startFrame: 0 }, project)
+    await dropAtStart()
     expect(clips().map((clip) => clip.startFrame)).toEqual([0, 300])
     expect(new Set(clips().map((clip) => clip.id)).size).toBe(2)
   })
@@ -288,7 +342,7 @@ describe('单个加到末尾：画面接在最后一个画面后面，不叠在�
     result: { id: `r-${type}`, type, url: urlOf[type], durationSeconds: 2, createdAt: 1 },
   }) as GenerationCanvasNode
   const entrances: Array<[string, (type: Medium) => Promise<unknown>]> = [
-    ['素材库点一下', (type) => addAssetToTimelineEnd(assetRefFromDragPayload(payload(type))!, project)],
+    ['素材库点加入', (type) => addAssetToTimelineEnd(assetRefFromDragPayload(payload(type))!, project)],
     ['画布节点「加入时间轴」', (type) => adoptGenerationNode(node(type))],
   ]
   const old = (type: Medium, startFrame: number, endFrame: number) => ({ id: `old-${type}`, type, sourceNodeId: `n-${type}`, label: type, startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0 })

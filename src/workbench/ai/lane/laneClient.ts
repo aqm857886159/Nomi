@@ -12,15 +12,19 @@
 // 状态下是三件不同的事（方案 §1.3）。判据本身仍不在这里——它在中立契约层的
 // `laneComposerIntent`，与主进程侧的验收门共用同一份。这一层只是照着它发命令。
 //
-import type {
-  LaneApprovalAction, LaneProjection, LaneSummary, LaneThinkingLevel,
-  LaneWorkspaceProjection,
+import {
+  laneCommandForConversation, laneTidyAtOf,
+  type LaneApprovalAction, type LaneProjection, type LaneSummary, type LaneThinkingLevel, type LaneTidyAt,
+  type LaneWorkspaceProjection,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
+import type { StarterVideoResolution } from '../../generationCanvas/model/generationModelDefaults'
 import type { LaneComposerContext, LaneConversationAddress, LaneDesktopCommand, LaneDesktopResult, LaneReceiptCommand, LaneSingleShotRequest } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
 import { laneComposerIntent, type LaneComposerIntent } from '../../../../electron/shared/agentLane/laneComposerIntent'
 import { LaneCommandFailure, laneCommandFailureAsResult } from './laneCommandFailure'
+import { flushPermissionWrites, permissionPending } from './pendingLanePermissions'
+import { useWorkbenchStore } from '../../workbenchStore'
 
 export type LaneCommandResult = LaneDesktopResult
 
@@ -53,7 +57,7 @@ export const EMPTY_LANE_PROJECTION: LaneProjection = Object.freeze({
   usage: Object.freeze({
     inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0,
     cost: Object.freeze({ state: 'unknown', reason: 'no-settled-turn' }),
-    contextTokens: Object.freeze({ state: 'unknown', reason: 'no-settled-turn' }),
+    context: Object.freeze({ tokens: Object.freeze({ state: 'unknown', reason: 'no-settled-turn' }), tidyAt: laneTidyAtOf(undefined), tidyCost: 'nothing' }),
     reasoningTokens: Object.freeze({ state: 'unknown', reason: 'no-settled-turn' }),
   }),
   thinking: Object.freeze({ supportedLevels: Object.freeze(['off' as const]), level: 'off', canTurnOff: true }),
@@ -74,7 +78,9 @@ export interface LaneClient {
   subscribeConnection(listener: (failure: LaneCommandResult | null) => void): () => void
   connectionFailure(): LaneCommandResult | null
   close(): Promise<void>
-  setPolicy(policy: LaneComposerContext['approvalPolicy']): Promise<LaneCommandResult>
+  setPolicy(policy: LaneComposerContext['approvalPolicy'], expectedResolution?: StarterVideoResolution | null): Promise<LaneCommandResult>
+  /** 「装到多少自动整理」：所有项目、所有对话共用这一份。 */
+  setTidyAt(at: LaneTidyAt): Promise<LaneCommandResult>
   setModel(model?: LaneComposerContext['model']): Promise<LaneCommandResult>
   setThinkingLevel(level: LaneThinkingLevel, expected?: LaneConversationAddress): Promise<LaneCommandResult>
   context(): Readonly<{ subscriptionId: string; binding: ProjectBinding }> | null
@@ -133,6 +139,8 @@ export interface LaneClient {
   abort(expected?: LaneConversationAddress): Promise<LaneCommandResult>
   /** 现在就把前面的对话整理成要点。`remember` 是他特意要记住的话，可以是空串。 */
   compact(remember: string, context: LaneComposerContext, expected?: LaneConversationAddress): Promise<LaneCommandResult>
+  /** 改最近一次整理出来的要点。`entryId` 是对话里那一行的。 */
+  editSummary(entryId: string, text: string, context: LaneComposerContext, expected?: LaneConversationAddress): Promise<LaneCommandResult>
   loadOlder(): Promise<LaneCommandResult>
   dispose(): void
 }
@@ -143,7 +151,10 @@ const NO_BRIDGE: LaneCommandResult = {
   diagnostic: 'nomiDesktop.agentLane is not exposed on this build',
 }
 
-export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBridge()): LaneClient {
+export function createLaneClient(
+  bridge: LaneBridge | undefined = resolveLaneBridge(),
+  onOpenPolicy?: (policy: LaneComposerContext['approvalPolicy']) => void,
+): LaneClient {
   let latest: LaneWorkspaceProjection = EMPTY_LANE_WORKSPACE
   let current: Readonly<{ subscriptionId: string; binding: ProjectBinding }> | null = null
   let reopen: { binding: ProjectBinding; model?: LaneComposerContext['model'] } | null = null
@@ -258,9 +269,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     const startedEpoch = epoch
     const input = command.kind === 'prompt' || command.kind === 'steer' || command.kind === 'follow-up'
     const submission = input ? { submittedAt: Date.now() } : {}
-    const scoped = input || command.kind === 'trace-visible-ack'
-      || command.kind === 'abort' || command.kind === 'approval' || command.kind === 'cancel-queued'
-      || command.kind === 'history-older' || command.kind === 'thinking-level' || command.kind === 'compact'
+    const scoped = laneCommandForConversation(command.kind)
     let address = scoped ? expected ?? conversation() : null
     // open / close 本身不能等自己（那是死锁），只有「装进这条对话」的命令要等。
     if (opening && command.kind !== 'workspace-open' && command.kind !== 'workspace-close') {
@@ -290,6 +299,11 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
 
   const open: LaneClient['open'] = async (binding, model) => {
     const generation = ++epoch
+    // 旧会话尚可写时先撤回；不能让旧命令反过来等待本次 opening。
+    if (current && permissionPending()) {
+      await flushPermissionWrites()
+      if (generation !== epoch) return stale()
+    }
     current = null
     reopen = null
     openingProjections.clear()
@@ -304,6 +318,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
       setConnectionFailure(result.ok ? null : result)
       if (generation === epoch && result.ok && result.workspaceId) {
         current = Object.freeze({ subscriptionId: result.workspaceId, binding: Object.freeze({ ...binding }) })
+        if (result.approvalPolicy) onOpenPolicy?.(result.approvalPolicy)
         const buffered = openingProjections.get(result.workspaceId)
         if (buffered) publish(buffered)
       }
@@ -329,6 +344,10 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     close: async () => {
       cancelFrames()
       const closing = ++epoch
+      if (current && permissionPending()) {
+        await flushPermissionWrites()
+        if (closing !== epoch) return
+      }
       reopen = null
       const result = await send({ kind: 'workspace-close' })
       if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic)
@@ -337,7 +356,8 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
         publish(EMPTY_LANE_WORKSPACE)
       }
     },
-    setPolicy: (policy) => send({ kind: 'workspace-policy', policy }),
+    setPolicy: (policy, expectedResolution) => send({ kind: 'workspace-policy', policy, expectedResolution }),
+    setTidyAt: (at) => send({ kind: 'workspace-tidy-at', at }),
     setModel: (model) => send({ kind: 'workspace-model', ...(model ? { model } : {}) }),
     setThinkingLevel: (level, expected) => send({ kind: 'thinking-level', level }, expected),
     context: () => current,
@@ -378,6 +398,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     abort: (expected) => send({ kind: 'abort' }, expected),
     compact: (remember, context, expected) =>
       send({ kind: 'compact', ...(remember.trim() ? { remember: remember.trim() } : {}), context }, expected),
+    editSummary: (entryId, text, context, expected) => send({ kind: 'edit-summary', entryId, text: text.trim(), context }, expected),
     loadOlder: () => {
       const before = latest.active.history?.before
       return before && latest.active.history?.hasMore
@@ -393,7 +414,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
 }
 
 /** One subscription owner for the persistent panel and collapsed dock. */
-export const laneClient = createLaneClient()
+export const laneClient = createLaneClient(resolveLaneBridge(), policy => useWorkbenchStore.getState().setProjectAgentApprovalPolicy(policy))
 
 // 走查探针（只读，仓里既有的 `__nomiE2E` 写法：只在 localStorage 置了旗才给值，生产不置旗）。
 // 真 App 走查要核「卡上画的就是宿主那一份」，而那一份唯一的来路就是这条投影——2026-10-05 起没有第二条去拉它的 IPC。

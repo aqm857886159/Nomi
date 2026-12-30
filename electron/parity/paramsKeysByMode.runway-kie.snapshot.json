@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 208,
-  "archetypes": 28,
+  "samples": 204,
+  "archetypes": 27,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -15,7 +15,7 @@
    "run": 0,
    "emptyValue": 0
   },
-  "pathsDiffer": 32
+  "pathsDiffer": 28
  },
  "pathDifferences": [
   {
@@ -169,30 +169,6 @@
    "runStatus": "refused:apimart_provider_error"
   },
   {
-   "id": "veo-3.1|runway|veo3.1_fast|reference->frame",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "veo-3.1|runway|veo3.1_fast|t2v->frame",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "veo-3.1|runway|veo3.1|reference->frame",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "veo-3.1|runway|veo3.1|t2v->frame",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
    "id": "wan-3.0|runway|wan3|firstlast->first",
    "kind": "one-refused",
    "canvasStatus": "sent",
@@ -292,10 +268,6 @@
   "nano-banana-2-lite|kie|nano-banana-2-lite|t2i->edit",
   "nano-banana-2|kie|nano-banana-2|edit->t2i",
   "nano-banana-2|kie|nano-banana-2|t2i->edit",
-  "nano-banana|kie|nano-banana|edit->t2i",
-  "nano-banana|kie|nano-banana|t2i->edit",
-  "nano-banana|runway|gemini_2.5_flash|edit->t2i",
-  "nano-banana|runway|gemini_2.5_flash|t2i->edit",
   "runway-gen4-image|runway|gen4_image|i2i->t2i",
   "runway-gen4-image|runway|gen4_image|t2i->i2i",
   "runway-gen4.5|runway|gen4.5|i2v->t2v",
@@ -1304,40 +1276,6 @@
    }
   },
   {
-   "id": "veo-3.1|runway|veo3.1_fast|reference->frame",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "veo-3.1|runway|veo3.1_fast|t2v->frame",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "veo-3.1|runway|veo3.1_fast|t2v->reference",
    "canvas": {
     "status": "refused:PreSendError",
@@ -1359,40 +1297,6 @@
    "canvas": {
     "status": "refused:PreSendError",
     "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "veo-3.1|runway|veo3.1|reference->frame",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "veo-3.1|runway|veo3.1|t2v->frame",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null

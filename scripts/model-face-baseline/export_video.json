@@ -29,21 +29,8 @@
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
-      "aspectRatio": {
-        "description": "Output aspect ratio.",
-        "enum": [
-          "16:9",
-          "9:16",
-          "1:1",
-          "4:5",
-          "3:4",
-          "4:3",
-          "21:9"
-        ],
-        "type": "string"
-      },
       "expectedRevision": {
-        "description": "The timeline revision from read_timeline.\nmaxLength=64.",
+        "description": "From read_timeline.\nmaxLength=64.",
         "pattern": "\\S",
         "type": "string"
       },

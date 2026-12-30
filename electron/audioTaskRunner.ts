@@ -14,6 +14,7 @@ import { checkpointAudioResponse } from "./productionRun/paidSubmissionReceipt";
 import { readNomiLocalAsset } from "./assets/localAssetFile";
 import { parseDataUrl } from "./assets/assetBytes";
 import { hardenedFetch } from "./hardenedFetch";
+import { withResultLandingEvidence } from "./outboundDispatchEvidence";
 import { isRedirectRefusal } from "./networkErrorDetails";
 import { firstString, isJsonRecord, trim, type JsonRecord } from "./jsonUtils";
 import { taskTemplateParams } from "./catalog/taskParams";
@@ -45,6 +46,7 @@ type AudioTaskInput = {
   projectId: string;
   nodeId: string;
   mapping: Mapping | null;
+  readonly beforeDispatch?: () => void;
 };
 
 export async function runAudioTask(input: AudioTaskInput): Promise<TaskResult> {
@@ -64,6 +66,7 @@ async function runTextToSpeech(input: AudioTaskInput): Promise<TaskResult> {
   // 声明驱动分流（P4）：NDJSON+base64 形状（豆包语音 unidirectional）走专属手搓分支，
   // 其余（缺省/binary，OpenAI 兼容裸音频字节）走下方通用路径。
   if (op.audioResponse === "ndjson-base64") return runDoubaoUnidirectionalTts(input, op);
+  input.beforeDispatch?.();
   const decoded = await executeSynchronousAudioOperation({ vendor, model, apiKey, request, operation: op, taskId });
   const saved = await saveGeneratedAudio(input, decoded.bytes, `tts-${taskId}.${decoded.extension}`, decoded.contentType);
   if (!saved) throw new Error(desktopT("dubbing.diskWriteFailed"));
@@ -96,6 +99,7 @@ async function runDoubaoUnidirectionalTts(input: AudioTaskInput, op: HttpOperati
   const body = JSON.stringify({ user: { uid: "nomi" }, req_params: reqParams });
 
   let audioBytes: Buffer;
+  input.beforeDispatch?.();
   try {
     // 豆包的 NDJSON 只是响应编解码差异，付费 POST 仍必须经过 vendorHttp 的统一出口：
     // 新连接、响应上限、重定向规则和写出证据都由 requestBinary 负责。
@@ -113,7 +117,7 @@ async function runDoubaoUnidirectionalTts(input: AudioTaskInput, op: HttpOperati
       {},
       body,
       undefined,
-      { maxResponseBytes: MAX_AUDIO_BYTES, paidSubmit: true },
+      { maxResponseBytes: MAX_AUDIO_BYTES, paidSubmit: true, acceptanceOperation: op },
     )).bytes;
   } catch (error: unknown) {
     if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
@@ -161,6 +165,7 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
   const localEngine = input.mapping?.create?.localEngine;
   if (localEngine) {
     const { runLocalSpeechTranscription } = await import("./localSpeech/localSpeechTaskBridge");
+    input.beforeDispatch?.();
     const raw = await runLocalSpeechTranscription({
       audioUrl,
       requestedTier: params[localEngine.tierParam],
@@ -201,19 +206,19 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
     resolveFile: async () => audio,
     send: async (form) => {
       const headers = Object.fromEntries(Object.entries(built.headers).filter(([key]) => key.toLowerCase() !== "content-type"));
+      // 表单已齐。拒发要原样上抛，不能被下面的网络错误翻译吃掉。
+      input.beforeDispatch?.();
       try {
-        return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form, undefined, { paidSubmit: true });
+        return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form, undefined, { paidSubmit: true, acceptanceOperation: op });
       } catch (error: unknown) {
         if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
         if (error instanceof VendorRequestError && error.structured.httpStatus) {
-          // Preserve the established user-facing error shape for this branch.
-          // The caught vendor error remains an internal detail by contract.
-          // eslint-disable-next-line preserve-caught-error -- keep the existing transcribe error surface
-          throw new Error(desktopT("transcribe.httpError", {
+          // 原错误挂在 cause 上（同 `dubbing.httpError`）：供应商当场说了「不」这件事由它带着走，丢了就会被当成「结果未知」锁住这一镜。
+          throw Object.assign(new Error(desktopT("transcribe.httpError", {
             vendor: vendor.key,
             status: error.structured.httpStatus,
             detail: error.structured.upstreamMsg || desktopT("common.noDetail"),
-          }));
+          })), { cause: error });
         }
         throw new Error(desktopT("transcribe.networkError", { vendor: vendor.key, detail: (error instanceof Error ? error.message : String(error)).slice(0, 256) }));
       }
@@ -224,7 +229,8 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
   const json = withTimedSegments(executed.response);
   const text = firstMappedString(json, (op.response_mapping || null) as JsonRecord | null, "text")
     || firstString(isJsonRecord(json) ? json.text : undefined);
-  if (!text) throw new Error(desktopT("transcribe.noText"));
+  // 供应商答了、只是没有字（静音、太短）：不是「结果未知」，标成「答了、没落成」，这一镜能直接再试，不用先去对账。
+  if (!text) throw withResultLandingEvidence(new Error(desktopT("transcribe.noText")));
   const raw = isJsonRecord(json) && !firstString(json.text) ? { ...json, text } : json;
   return { id: taskId, kind, status: "succeeded", assets: [], raw };
 }

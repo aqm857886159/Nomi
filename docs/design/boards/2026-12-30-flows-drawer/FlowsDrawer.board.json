@@ -1,0 +1,139 @@
+{
+  "$comment": "流程抽屉（引导清单图 11 与图 15）：空着时直接展示 3 条现成「进去 → 出来」可视化流程卡，点一下零花钱落画布；有自己保存的流程后分「我的」与「现成的」两段并出现搜索，标题行右上提供导入入口。",
+  "board": "FlowsDrawer",
+  "approvedOn": "2026-12-30",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "流程抽屉聚焦输入→输出缩略图流卡片与复用操作，折纸小人唯一留在右侧助手。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "用户",
+    "quote": "照推荐走（上传放最右）",
+    "canvas": "空着也有三条能直接用的流程卡，看得出什么进去、什么出来；有自己的流程后分「我的」和「现成的」并露出搜索，窄窗英文深色零溢出。",
+    "source": "D-1227-home-and-guides-flows-drawer"
+  },
+  "designIntent": "创作者在项目内打开左栏「流程」抽屉时，不再面对「还没有可复用的流程」死胡同，而是直接看到三条看得懂输入→输出缩略图的现成流程卡，点一下即可零花钱落上画布并单步撤销；保存自己的流程后自动切为搜索框 +「我的」+「现成的」两段结构，并在标题行右上提供 JSON 导入入口。",
+  "priorArt": "designs/library/2026-12-27-home-and-guides@5e4e74f0558e317ec111fd3506a8ab2be9aecd4a",
+  "boundarySheet": [
+    {
+      "where": "项目内「流程」抽屉空态与有自建流程态（1280×800 与 700×720 中英双轨）",
+      "max": "标题行右上导入按钮 + 空态直接 3 条现成输入→输出卡 / 有自建时搜索框 +「我的」+「现成的」两段",
+      "source": "src/workbench/library/WorkflowLibraryContent.tsx",
+      "layout": "4 张 40×50 缩略图与箭头在 280px 抽屉内单行排布不换行，窄窗 700×720 深色英文零横向溢出。",
+      "board": "FlowsDrawer",
+      "element": "flows-drawer.panel"
+    },
+    {
+      "where": "现成流程卡与自建流程卡",
+      "max": "输入→输出缩略图条 + 标题 + 一行说明，整卡可点落画布，自建卡悬停/聚焦露出收藏、编辑、删除",
+      "source": "src/workbench/library/WorkflowLibraryContent.tsx",
+      "layout": "去掉沉重实心底部按钮，点击整卡零花钱落上画布并切到生成页；导入与自建编辑沿用单弹窗入口。",
+      "board": "FlowsDrawer",
+      "element": "flows-drawer.starter-card"
+    }
+  ],
+  "components": [
+    "src/workbench/library/WorkflowLibraryContent.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "左栏「流程」抽屉（全工作区共享抽屉宿主）",
+      "files": [
+        "src/ui/app-shell/shell/ShellRail.tsx"
+      ],
+      "board": "FlowsDrawer",
+      "element": "flows-drawer.panel"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx",
+      "reason": "设计实验室最小窗口弹窗普查标本（ps-38-workflow-dialog）仅借 WorkflowLibraryContent 触发 WorkflowEditDialog 弹窗。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "FLOWS-DRAWER-1",
+      "function": "空着时直接展示 3 条现成输入→输出流程卡",
+      "before": "流程库为空时仅显示「还没有可复用的流程」空态文案，创作者无从上手",
+      "after": "flows-drawer.starter-card",
+      "placement": "direct",
+      "ifRemoved": "新用户点开「流程」抽屉只能看到空白提示，无法直接体验复用流程"
+    },
+    {
+      "censusId": "FLOWS-DRAWER-2",
+      "function": "自建流程与现成流程分区及输入→输出缩略图",
+      "before": "自建流程卡只显示单张缩略图与实心按钮，且未与现成流程分区、标题行缺少导入按钮",
+      "after": "flows-drawer.user-card",
+      "placement": "direct",
+      "ifRemoved": "创作者无法区分自己的与现成的流程，也看不出每个流程输入与输出的画面变化"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "流程抽屉空着也有三条能直接用的，看得出什么进去、什么出来；有自己的分「我的」和「现成的」。",
+      "source": "D-1227-home-and-guides-flows-drawer",
+      "stillValid": "本提交以内置三条现成输入→输出卡替换纯空态，自建流程自动抽输入→输出缩略图并按「我的 / 现成的」分区，且保留编辑弹窗与全部既有回归契约。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "flows-drawer.panel",
+      "region": "左栏「流程」抽屉内容区与标题行导入入口",
+      "label": "空态直接露出 3 条现成卡；有自建流程时露出搜索框与「我的」「现成的」两段",
+      "change": "modified",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/library/WorkflowLibraryContent.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"flows-drawer.panel\"]",
+      "assertions": [
+        "项目内无自建流程时隐藏搜索框与分组标题，直接展示 3 条现成输入→输出卡与右上导入按钮",
+        "存在自建流程时展示搜索框、「我的」与「现成的」两段，窄窗 700×720 英文深色零横向溢出"
+      ]
+    },
+    {
+      "id": "flows-drawer.starter-card",
+      "region": "现成流程卡片（3 条内置示例）",
+      "label": "输入→输出缩略图条 + 大白话标题与一行说明，点击零花钱落画布",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/library/WorkflowLibraryContent.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"flows-drawer.starter-card\"]",
+      "assertions": [
+        "三条现成卡全部展示真实离线缩略图（输入 → 输出，竖片出口带播放角标）",
+        "点击任意一条现成卡零花钱向画布插入对应节点与连线，单步可撤销"
+      ]
+    },
+    {
+      "id": "flows-drawer.user-card",
+      "region": "「我的」分段中的用户自建流程卡",
+      "label": "自动提取输入→输出缩略图条、标题、保存时间与悬停编辑/收藏/删除操作",
+      "change": "modified",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/library/WorkflowLibraryContent.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"flows-drawer.user-card\"]",
+      "assertions": [
+        "自建流程卡展示输入→输出缩略图（无图回退节点图 SVG），整卡可点放上画布",
+        "编辑、收藏、删除操作保持无障碍标签并触发既有编辑弹窗"
+      ]
+    }
+  ]
+}

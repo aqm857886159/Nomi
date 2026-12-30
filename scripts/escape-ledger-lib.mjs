@@ -5,7 +5,7 @@
 //
 // 为什么有这道门：用户发现的问题如果没人强制结账，修了现场就算完。
 //
-// 「类级」怎么判（只许一份实现，merge-preflight 也从这里取）：
+// 「类级」怎么判（只许一份实现，PR 正文判据与 check:escape-ledger 共用）：
 //   · kind = iron-law：指向一条铁律（⑩ ⑪ ⑫，或原来九条里的 inv:N），file 必须就是该铁律的检查文件，
 //     并且这条逃逸自己声明过属于这条铁律（ironLaws / existingInvariants）；
 //   · kind = matrix：矩阵 / 普查测试——file 是测试文件，且有「参数化或遍历一份清单」的形状
@@ -183,7 +183,7 @@ export function validateEscapeLedger(ledger, { today, exists = () => true, read 
   return { errors, warnings }
 }
 
-/** 两版账本之间「变成 fixed」的条目 id（新出现就是 fixed 的也算）。merge-preflight 与本门岗共用这一份判断。 */
+/** 两版账本之间「变成 fixed」的条目 id（新出现就是 fixed 的也算）。PR 正文判据（check-pr-judgement）与本门岗共用这一份判断。 */
 export function fixedTransitions(baseLedger, headLedger) {
   const before = new Map((baseLedger?.entries ?? []).map((entry) => [entry.id, entry.status]))
   return (headLedger?.entries ?? []).filter((entry) => entry.status === 'fixed' && before.get(entry.id) !== 'fixed').map((entry) => entry.id)

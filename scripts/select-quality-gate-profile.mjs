@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import { classifyValidationPolicy, packagingManifest, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
-import { gitNameStatus } from './lib/gitPaths.mjs'
+import { loadConceptRegistry } from './concept-registry-lib.mjs'
+import { gitNameStatus, trackedFiles } from './lib/gitPaths.mjs'
+import { filesReaching } from './pre-push-gate-inputs.mjs'
+import { classifyValidationPolicy, isPureTestOrDocFile, LARGE_CHANGE_FILES, packagingManifest, SPEND_WALK_REACHES, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/
 
@@ -32,6 +34,26 @@ function changedEntries({ cwd = process.cwd(), base, head } = {}) {
     : entry)
 }
 
+// 设计实验室只在浏览器里摆样子，走查开的是真应用。
+const isAppCode = (file) => /^(?:src|electron)\/.+\.[cm]?[jt]sx?$/.test(file) && !file.startsWith('src/devlab/') && !isPureTestOrDocFile(file)
+
+/**
+ * 花钱走查走得到的代码：从那几处决定（test-routing.json 的 reaches）顺着 import 往回走，一直走到应用入口。
+ * 决定住在哪个文件由概念登记说；它的写口也算，但不从写口往回走（写口常是大家都用的底层文件，往回走会带出半个仓）。
+ */
+export function spendReachOf(entries, { cwd = process.cwd(), base }) {
+  const touched = entries.filter((entry) => !entry.status.startsWith('A')).map((entry) => entry.oldPath ?? entry.path).filter(isAppCode)
+  if (!touched.length && !entries.some((entry) => isAppCode(entry.path))) return new Set()
+  const before = new Map(touched.map((file) => [file, execFileSync('git', ['show', `${base}:${file}`], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })]))
+  const concepts = new Map((loadConceptRegistry(cwd)?.concepts ?? []).map((concept) => [concept.subject, concept]))
+  const homes = SPEND_WALK_REACHES.map((subject) => {
+    if (!concepts.has(subject)) throw new Error(`花钱走查走到的「${subject}」不在概念登记里：改名了就改 docs/engineering/test-routing.json 的 reaches`)
+    return concepts.get(subject)
+  })
+  const reaching = filesReaching(homes.map((concept) => concept.owner.path), { files: trackedFiles({ cwd, roots: ['src', 'electron'] }).filter(isAppCode), root: cwd, before })
+  return new Set([...reaching, ...homes.flatMap((concept) => concept.write_api.map((entry) => entry.path))])
+}
+
 function resolveProfileAndBase(env = process.env, cwd = process.cwd()) {
   const eventName = env.GITHUB_EVENT_NAME || 'pull_request'
   const requestedMode = env.NOMI_VALIDATION_MODE || ''
@@ -47,7 +69,9 @@ function resolveProfileAndBase(env = process.env, cwd = process.cwd()) {
   const head = env.NOMI_HEAD_SHA || 'HEAD'
   const base = resolveComparisonBase({ cwd, eventName, base: rawBase, head })
   const entries = changedEntries({ cwd, base, head })
-  return { base, result: classifyValidationPolicy(entries, { eventName, requestedMode }) }
+  // 两头都有、比出来是空的：这份请求和主干合起来没有差别（常见的是同一处改动已经从别的请求进去了）。
+  const sameTree = eventName === 'pull_request' && Boolean(base && head) && entries.length === 0
+  return { base, result: classifyValidationPolicy(entries, { eventName, requestedMode, sameTree, spendReach: spendReachOf(entries, { cwd, base }) }) }
 }
 
 export function resolveProfileFromEnvironment(env = process.env, cwd = process.cwd()) {
@@ -66,7 +90,7 @@ export function writeGithubOutput(result, outputPath = process.env.GITHUB_OUTPUT
   }
   fs.appendFileSync(
     outputPath,
-    `${[...values, `reason=${result.reason}`, `changed_count=${result.files.length}`].join('\n')}\n`,
+    `${[...values, `reason=${result.reason}`, `changed_count=${result.files.length}`, `large=${result.files.length >= LARGE_CHANGE_FILES}`].join('\n')}\n`,
   )
 }
 
@@ -74,6 +98,6 @@ if (process.argv[1] && process.argv[1].endsWith('select-quality-gate-profile.mjs
   const { base, result } = resolveProfileAndBase()
   writeGithubOutput(result, process.env.GITHUB_OUTPUT, base)
   console.log(
-    `quality-gate policy: unit=${result.unit}, desktop=${result.desktop}, journeys=${result.journeys}, spendWalks=${result.spendWalks}, canvas=${result.canvas}, performance=${result.performance}, package=${result.package}, visual=${result.visual}, popup=${result.popup}, orphan=${result.orphan}, hooks=${result.hooks}, evals=${result.evals} (${result.reason}; ${result.files.length} changed files)`,
+    `quality-gate policy: unit=${result.unit}, desktop=${result.desktop}, journeys=${result.journeys}, spendWalks=${result.spendWalks}, canvas=${result.canvas}, performance=${result.performance}, package=${result.package}, popup=${result.popup}, orphan=${result.orphan}, hooks=${result.hooks}, evals=${result.evals} (${result.reason}; ${result.files.length} changed files)`,
   )
 }

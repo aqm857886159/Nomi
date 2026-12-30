@@ -1,0 +1,148 @@
+{
+  "$comment": "图上框一块第一次（引导清单图 32）：第一次手动进入「改一块」且草稿为空时，图上与写字框演一遍框选和写字，手一动就停，绝不写入真实草稿、绝不点亮发送或扣费。",
+  "board": "RegionEditFirstDemo",
+  "approvedOn": "2026-12-29",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "演示态只呈现图上虚线框、指针与写字框占位演练，折纸小人唯一留在右侧助手。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "用户",
+    "quote": "照推荐走（上传放最右）",
+    "canvas": "图上框一块第一次用到时东西自己演一遍（图上虚线框+指针拖出、写字框小图与字跟出来、底栏轻字「先演一遍，动一下鼠标就停」），手一动就停。",
+    "source": "D-1227-home-and-guides-region-edit-first"
+  },
+  "designIntent": "创作者第一次手动点开「改图 → 改一块」且尚未画框写字时，在原图上用纯展示虚线框与指针演一遍框选，同步在下方写字框展示演示裁块、逐字演示句与底栏「先演一遍，动一下鼠标就停」提示；任何真实鼠标移动、按下、滚轮或按键立刻停掉演示且不吞掉首下操作，绝不污染真实草稿、不暴露给助手、不点亮发送钮。",
+  "priorArt": "designs/library/2026-12-27-home-and-guides@5e4e74f0558e317ec111fd3506a8ab2be9aecd4a",
+  "boundarySheet": [
+    {
+      "where": "首次进入「改一块」播放演示时",
+      "max": "图上虚线框 + 指针 + 写字框小图 + 演示句 + 底栏「先演一遍，动一下鼠标就停」同时出现（1280×800 与 700×720 中英双轨）",
+      "source": "src/workbench/generationCanvas/regionEdit/RegionEditComposer.tsx",
+      "layout": "所有演示层均 pointer-events-none，绝不阻挡首次画框；发送钮保持禁用、真实草稿恒空、底栏提示不压住模型与价格。",
+      "board": "RegionEditFirstDemo",
+      "element": "region-edit-demo.stop-hint"
+    },
+    {
+      "where": "减少动态效果（prefers-reduced-motion）",
+      "max": "静态完整演示框与演示句停留 2.6 秒或被首次输入立刻打断",
+      "source": "src/workbench/generationCanvas/regionEdit/regionEditFirstDemo.ts",
+      "layout": "不跑逐帧动画，直接给静态终帧，任何指针/键盘输入立即收起。",
+      "board": "RegionEditFirstDemo",
+      "element": "region-edit-demo.ghost-box"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/regionEdit/regionEditFirstDemo.ts",
+    "src/workbench/generationCanvas/regionEdit/RegionEditLayer.tsx",
+    "src/workbench/generationCanvas/regionEdit/RegionEditComposer.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "图片节点首次手动点开「改一块」时的图上取景层",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx",
+        "src/workbench/generationCanvas/regionEdit/RegionEditStrip.tsx"
+      ],
+      "board": "RegionEditFirstDemo",
+      "element": "region-edit-demo.ghost-box"
+    },
+    {
+      "place": "图片节点首次手动点开「改一块」时的下方写字框",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
+      ],
+      "board": "RegionEditFirstDemo",
+      "element": "region-edit-demo.stop-hint"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/generationCanvas/regionEdit/regionEditForAgent.ts",
+      "reason": "助手代开「改一块」自带预填文案，不走首次手动演示。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "RE-DEMO-1",
+      "function": "首次进入「改一块」自动演一遍图上框选与写字",
+      "before": "首次打开只有静态顶部文字「在图上拖一块」与空写字框，没有动作示范",
+      "after": "region-edit-demo.ghost-box",
+      "placement": "direct",
+      "ifRemoved": "第一次用到局部改图的新手看不到先拖框再写字的完整动作示范"
+    },
+    {
+      "censusId": "RE-DEMO-2",
+      "function": "底栏「先演一遍，动一下鼠标就停」与首次输入即刻接管",
+      "before": "无首次演示及其接管提示",
+      "after": "region-edit-demo.stop-hint",
+      "placement": "direct",
+      "ifRemoved": "创作者不知演示可随时动一下鼠标打断接管"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "图上框一块第一次用到时东西自己演一遍，手一动就停；绝不写入真实草稿或点亮发送钮。",
+      "source": "D-1227-home-and-guides-region-edit-first",
+      "stillValid": "本提交落地纯展示演示层、首次输入即停与跨会话单次记忆，保持真实草稿与扣费零污染。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "region-edit-demo.ghost-box",
+      "region": "原图取景舞台内（pointer-events-none）",
+      "label": "演示用白色虚线框与右下角指针图标，按画布缩放反比保持线宽一致",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/regionEdit/RegionEditLayer.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"region-edit-demo.ghost-box\"]",
+      "assertions": [
+        "首次手动点开改一块时出现纯展示虚线框与指针，不生成真实 [data-region-box]",
+        "鼠标移动、按下、滚轮或按键立刻隐藏演示框且不阻挡首次画框"
+      ]
+    },
+    {
+      "id": "region-edit-demo.ghost-prompt",
+      "region": "写字框输入区占位浮层（pointer-events-none）",
+      "label": "演示裁块缩略图 + 逐字演示句（把伞换成红色的 / Make the umbrella red）与细光标",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/regionEdit/RegionEditComposer.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"region-edit-demo.ghost-prompt\"]",
+      "assertions": [
+        "演示播放期间真实 textarea.value 保持空串，不写入 RegionEditDraft 与 boxedAreas"
+      ]
+    },
+    {
+      "id": "region-edit-demo.stop-hint",
+      "region": "写字框底栏右侧、发送钮左侧",
+      "label": "轻字提示「先演一遍，动一下鼠标就停 / A quick demo. Move the mouse to stop」",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/regionEdit/RegionEditComposer.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"region-edit-demo.stop-hint\"]",
+      "assertions": [
+        "演示期间发送钮保持禁用，动一下鼠标或演完后提示消失，再次打开改一块不再重复演"
+      ]
+    }
+  ]
+}

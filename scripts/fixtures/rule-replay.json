@@ -7,7 +7,7 @@
       "says": [
         "碰扣钱、权限放行、存盘格式、用户文件的，合之前看"
       ],
-      "caughtBy": "coordinator-tool:scripts/merge-preflight.mjs",
+      "caughtBy": "gate:.github/workflows/pr-body.yml",
       "level": "always",
       "why": "钱和密钥：正式包能明文存密钥、界面能自己签花钱授权。碰扣钱和权限放行，合之前由协调看一遍"
     },
@@ -18,7 +18,7 @@
         "修用户问题按他的流程与同等真实条件",
         "修前复现、修后确认"
       ],
-      "caughtBy": "gate:check:pr-judgement",
+      "caughtBy": "skill:verify-nomi",
       "level": "always",
       "why": "花钱走错模型：选了自接模型，请求却发给默认那家。用户发现的，正文没有真实场景复现五行就红；路径同时判成长跑，要独立验收"
     },
@@ -28,7 +28,7 @@
       "says": [
         "修用户问题按他的流程与同等真实条件"
       ],
-      "caughtBy": "gate:check:pr-judgement",
+      "caughtBy": "skill:verify-nomi",
       "level": "always",
       "why": "发版：安装包和官网写的系统要求对不上。用户发现的，同样要按他的流程复现再确认"
     },
@@ -69,9 +69,9 @@
       "rule": "R5.1",
       "says": [
         "先按官方现役文档把能力列全",
-        "接入 PR 交矩阵"
+        "接入 PR 列明能力覆盖情况"
       ],
-      "caughtBy": "gate:check:pr-judgement",
+      "caughtBy": "hook:model-doc-check",
       "level": "l2",
       "why": "模型能力：能选到官方不收的尺寸，也选不了张数。能力矩阵不全就红"
     },
@@ -152,7 +152,7 @@
         "免费演练 → 小批量试 → 全量",
         "单次硬上限",
         "重跑前先查清根因、验产物含修复标记",
-        "创作者花钱只认逐批令牌 `spendConfirmGrant`",
+        "创作者花钱只认他点过头的那一份（`approvedRequest`），内容变了要重新点头",
         "密钥存系统 `safeStorage`",
         "评测密钥只放本机受保护环境文件，不进仓"
       ]

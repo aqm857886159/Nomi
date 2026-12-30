@@ -1,0 +1,349 @@
+{
+  "$comment": "剪辑页「历史版本」（2026-12-27）。整屏的图不进公开仓库，这里只登记元素。",
+  "board": "VersionHistory",
+  "approvedOn": "2026-12-27",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "这一列是记录，不是谁在说话；助手做的那几行只写「助手」两个字"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "协调（小改，没有新页面）",
+    "quote": "「图过，照这个做。两处你定的都对：放撤销旁边；不设上限」",
+    "canvas": "2026-12-27-go-back 的 01 到 08",
+    "source": "#454"
+  },
+  "designIntent": "觉得中午那版更好，打开就认得出是哪一行，先看一眼，一下回去，后悔了还回得来。",
+  "priorArt": "designs/preview/2026-12-27-go-back@34a303b1e84d3c2a5cfd492dc19ca9e117acfdbd",
+  "boundarySheet": [
+    {
+      "where": "一条片子留几版",
+      "max": "没有上限，画到 50 版、四天",
+      "source": "electron/projects/timelineVersions.ts 只往里加",
+      "layout": "按天分开，往下滚；点中的那一行自己滚出来，「回到这版」总看得见",
+      "board": "VersionHistory",
+      "element": "list.row"
+    },
+    {
+      "where": "一共分成几天",
+      "max": "没有上限，画到四天",
+      "source": "electron/projects/timelineVersions.ts 只往里加",
+      "layout": "一天一个小标题，跟着往下滚",
+      "board": "VersionHistory",
+      "element": "list.day"
+    },
+    {
+      "where": "一行说几样改动",
+      "max": "2 样，多了写「等」；悬停写全",
+      "source": "src/workbench/timeline/versions/timelineVersionName.ts 的 versionName",
+      "layout": "放不下就换行，不截",
+      "board": "VersionHistory",
+      "element": "list.row"
+    },
+    {
+      "where": "他当时说的那句有多长",
+      "max": "200 字",
+      "source": "src/workbench/timeline/versions/timelineVersionKeeper.ts 的 SAID_LENGTH",
+      "layout": "只占一行，长了截尾，悬停写全",
+      "board": "VersionHistory",
+      "element": "list.row"
+    },
+    {
+      "where": "那一版里几镜的素材没了",
+      "max": "写 3 个名字，再多写一共几段",
+      "source": "src/workbench/timeline/versions/timelineVersionBar.tsx 的 NAMED",
+      "layout": "只占一行，长了截尾，悬停写全",
+      "board": "VersionHistory",
+      "element": "viewing.lost"
+    },
+    {
+      "where": "回去以后会变成什么样",
+      "max": "2 样，多了写「等」",
+      "source": "src/workbench/timeline/versions/timelineVersionName.ts 的 versionName",
+      "layout": "只占一行，长了截尾，悬停写全；窄窗连缩放一起收掉，给它让地方",
+      "board": "VersionHistory",
+      "element": "viewing.bar"
+    }
+  ],
+  "components": [
+    "src/workbench/timeline/versions/timelineVersionList.tsx",
+    "src/workbench/timeline/versions/timelineVersionBar.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "剪辑页 · 右边那张卡：换成「历史版本」",
+      "files": [
+        "src/workbench/ai/resident/timelineAgentSurface.tsx",
+        "src/workbench/preview/PreviewWorkspace.tsx"
+      ],
+      "board": "VersionHistory",
+      "element": "list.row"
+    },
+    {
+      "place": "剪辑页 · 时间轴工具条：看旧版时整条换成一句话",
+      "files": [
+        "src/workbench/timeline/TimelineToolbar.tsx"
+      ],
+      "board": "VersionHistory",
+      "element": "viewing.bar"
+    }
+  ],
+  "appearsInExcluded": [],
+  "functionCensus": [
+    {
+      "function": "回到以前剪过的一版",
+      "before": "没有：撤销只管这一次打开",
+      "after": "list.go-back",
+      "placement": "direct",
+      "ifRemoved": "关掉再开，以前剪的样子就找不回来了"
+    },
+    {
+      "function": "看一眼以前那版长什么样",
+      "before": "没有",
+      "after": "viewing.bar",
+      "placement": "direct",
+      "ifRemoved": "只能先换回去才知道对不对"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "右边只有一张卡，里面是什么只看选中了什么",
+      "source": "docs/design/boards/2026-12-27-editing-layout（用户 2026-12-26）",
+      "stillValid": "算数：「历史版本」也在这张卡里，不另开一栏。选中一样东西，它就让给那样东西的属性"
+    },
+    {
+      "what": "撤销是一条线，回执上的撤销和 ⌘Z 是同一步",
+      "source": "docs/design/boards/2026-12-23-timeline（用户 2026-12-23）",
+      "stillValid": "算数：「回到这版」也是这条线上的一步，按撤销就退回去"
+    }
+  ],
+  "elements": [
+    {
+      "id": "toolbar.versions",
+      "region": "时间轴 · 工具条",
+      "label": "「历史版本」，在撤销、重做后面，字号和旁边一样；开着时底色变深。窄窗只留图标，悬停写字",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "selected"
+      ],
+      "component": "src/workbench/timeline/TimelineToolbar.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 go-back-to-a-cut：点它就看得见每一版"
+      ]
+    },
+    {
+      "id": "list.head",
+      "region": "右边那张卡",
+      "label": "「历史版本」和「×」；点「×」回到对话或属性，正在看的旧版也一起放下",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/timeline/versions/timelineVersionList.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 timelineVersionView：关掉那张卡就回到现在这版"
+      ]
+    },
+    {
+      "id": "list.day",
+      "region": "右边那张卡",
+      "label": "按天分开：今天、昨天，再早写日期",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark",
+        "max-count"
+      ],
+      "component": "src/workbench/timeline/versions/timelineVersionList.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 goBackToCut：每一版写着什么时候留的"
+      ]
+    },
+    {
+      "id": "list.row",
+      "region": "右边那张卡",
+      "label": "一行一版：几点、「助手」有底色或「你」没有、动了什么、片子多长；助手那几行下面是他当时说的那句",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "max-count",
+        "long-text",
+        "empty",
+        "error"
+      ],
+      "component": "src/workbench/timeline/versions/timelineVersionList.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 go-back-to-a-cut：六行，谁动的、说过什么都在",
+        "单测 versionFacts：动了什么是拿两版比出来的"
+      ]
+    },
+    {
+      "id": "list.now",
+      "region": "右边那张卡",
+      "label": "「现在」写在和眼前这条片子一样的那一行；回到哪一版，它就挪到哪一行",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/versions/timelineVersionList.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 go-back-to-a-cut：回去以后「现在」标在那一行"
+      ]
+    },
+    {
+      "id": "list.go-back",
+      "region": "右边那张卡",
+      "label": "点中的那一行底下一颗黑底「回到这版」；点了片子才换",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "loading",
+        "error"
+      ],
+      "component": "src/workbench/timeline/versions/timelineVersionList.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 go-back-to-a-cut：镜头、字幕、声音、转场和当时逐项一样",
+        "单测 goBackToCut：现在这版没留成就不换"
+      ]
+    },
+    {
+      "id": "viewing.bar",
+      "region": "时间轴 · 工具条",
+      "label": "看旧版时整条换成：在看哪天几点那一版、回去以后会变成什么样",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text"
+      ],
+      "component": "src/workbench/timeline/versions/timelineVersionBar.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 go-back-to-a-cut：看的时候盘上一个字没动"
+      ]
+    },
+    {
+      "id": "viewing.leave",
+      "region": "时间轴 · 工具条",
+      "label": "「不看了」；按 Esc、收掉那张卡、去别的页都是同一件事",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/timeline/versions/timelineVersionBar.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 timelineVersionView：几种走法都回到现在这版"
+      ]
+    },
+    {
+      "id": "viewing.marks",
+      "region": "时间轴",
+      "label": "和现在不一样的那几镜套一圈虚线框",
+      "change": "reuse",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/agent/TimelinePlanPreviewLayer.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 go-back-to-a-cut：看旧版时标出不一样的地方"
+      ]
+    },
+    {
+      "id": "viewing.lost",
+      "region": "时间轴 · 工具条",
+      "label": "那一版有素材没了：说清是哪一镜，回去以后那里空着",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark",
+        "error"
+      ],
+      "component": "src/workbench/timeline/versions/timelineVersionBar.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 go-back-to-a-cut：说清是哪一镜，后面的不往前挤"
+      ]
+    },
+    {
+      "id": "viewing.refused",
+      "region": "时间轴 · 工具条",
+      "label": "看着旧版动手改：这一行闪一下「在看旧版，先回到这版再改」，不弹框",
+      "change": "new",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/timeline/versions/timelineVersionBar.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 timelineVersionView：他亲手动的每一样都不收"
+      ]
+    },
+    {
+      "id": "viewing.export-off",
+      "region": "顶栏",
+      "label": "看旧版时「导出」灰着，悬停说先回到这一版或不看了再导出",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "disabled"
+      ],
+      "component": "src/ui/app-shell/shell/ShellExportButton.tsx",
+      "status": "implemented",
+      "owner": "I-go-back-454（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 go-back-to-a-cut：灰着，悬停说为什么"
+      ]
+    }
+  ]
+}

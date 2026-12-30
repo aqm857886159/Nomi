@@ -262,8 +262,8 @@ try {
   const grid = win.locator('[data-version-grid="stack"]')
   await expect.poll(() => overlayVisible(grid), { timeout: 3_000 }).toBe(true).catch(() => undefined)
   check(await overlayVisible(grid), 'P3 点角标：版本在原地铺开（看得见）', {})
-  const cardsReady = await expect(grid.locator('[data-version-card]')).toHaveCount(2).then(() => true, () => false)
-  check(cardsReady, 'P3 两版铺成两张卡', { cards: cardsReady ? 2 : await grid.locator('[data-version-card]').count() })
+  const cardsReady = await expect(grid.locator('[data-version-card]')).toHaveCount(1).then(() => true, () => false)
+  check(cardsReady, 'P3 两版展开不重复当前主图（宫格只摆 1 张旧版）', { cards: cardsReady ? 1 : await grid.locator('[data-version-card]').count() })
   await shot('02-version-cards')
   const card = (versionNo) => grid.locator(`[data-version-card="${versionNo}"]`)
   try {
@@ -271,7 +271,8 @@ try {
     const setPrimary = card(1).locator('[data-toolbar-action="set-primary"]')
     await expectHittable(setPrimary, 'P4 第 1 版悬停条「设为主图」')
     await setPrimary.click()
-    await expect(card(1)).toHaveAttribute('data-primary', 'true', { timeout: 3_000 })
+    await expect(card(1)).toHaveCount(0, { timeout: 3_000 })
+    await expect(card(2)).toHaveCount(1, { timeout: 3_000 })
     check(true, 'P4 在版本卡上把第 1 版设为主图', {})
   } catch (error) { check(false, 'P4 在版本卡上把第 1 版设为主图', String(error.message).split('\n')[0]) }
   const downloadPath = path.join(tempRoot, 'downloads', 'version-2.png')

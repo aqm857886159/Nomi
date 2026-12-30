@@ -32,7 +32,7 @@ const TOOL_READ = { tool: 'nomi_read' }
 
 function clientInfo(configPath: string, over: Partial<McpClientInfo> = {}): McpClientInfo {
   return {
-    installed: true, appInstalled: true, configPath, snippet: '{}', configState: 'current', launcherKind: 'packaged',
+    installed: true, appInstalled: true, configPath, revision: configPath, snippet: '{}', configState: 'current', launcherKind: 'packaged',
     configuredCommand: 'http://127.0.0.1:47173/mcp', configuredSettingsDir: null, ...over,
   }
 }
@@ -94,13 +94,14 @@ export function ConnectionStatusStage({ scenario, locale }: { scenario: StatusSc
     let selected = false
     let clicked = !plan.click
     const step = (): void => {
-      const radio = root.querySelector<HTMLInputElement>(`input[type="radio"][value="${plan.target}"]`)
+      const radio = root.querySelector<HTMLButtonElement>(`button[role="radio"][data-assistant-client="${plan.target}"]`)
       if (!radio) return
-      if (!selected && !radio.checked) {
+      const isChecked = radio.getAttribute('aria-checked') === 'true'
+      if (!selected && !isChecked) {
         selected = true
         radio.click()
       }
-      if (!radio.checked) return
+      if (!isChecked) return
       if (!clicked) {
         if (!settled) return
         const button = root.querySelector<HTMLButtonElement>(plan.click === 'test' ? '[data-assistant-test]' : '[data-assistant-uninstall]')

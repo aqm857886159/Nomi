@@ -2,6 +2,10 @@
   "name": "nomi",
   "compatibility_date": "2026-05-04",
   "main": "./worker/index.ts",
+  "build": {
+    "command": "node scripts/site/check-shallow-site-build.mjs --wrangler",
+    "watch_dir": "./worker"
+  },
   "assets": {
     "directory": "./marketing",
     "binding": "ASSETS",
@@ -9,5 +13,19 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/*.mp4", "/*.webm", "/clips/*", "/community/qr.png"]
   },
-  "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "nomi-site-clips" }]
+  "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "nomi-site-clips" }],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DOWNLOAD_COUNTER",
+        "class_name": "DownloadCounter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1-download-counter",
+      "new_sqlite_classes": ["DownloadCounter"]
+    }
+  ]
 }

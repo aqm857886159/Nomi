@@ -20,6 +20,9 @@ metadata:
       summary:
         zh-CN: 把用户给的任意东西（别家的 skill、一段流程文档、或一句需求）转写成一个能用的 Nomi 技能：映射工具、声明能力、换不了的标缺口。用户说「帮我把这个 skill 变成 Nomi 能用的」「照这个做一个技能」时用我。
         en: Turn an existing workflow or request into a usable Nomi skill.
+      creatorSummary:
+        zh-CN: "把一段创作流程、方法论或现成模板整理成可复用的 Nomi 技能。"
+        en: "Turn your workflow, checklist, or existing template into a reusable Nomi skill."
       appliesTo:
       - text
       group:
@@ -64,8 +67,9 @@ Nomi 技能能调用的工具就这些，**只能用这些**：
 |---|---|---|
 | `look_at_canvas` | 查画布现状 | 「查看已有素材/节点」 |
 | `add_shots` | 产出分镜方案（拆镜头，落创作区给用户审） | 「脚本拆解 / storyboard / 分镜设计」 |
-| `add_anchors` | 建可复用的角色、场景、道具或风格参考卡 | 「定妆 / 场景参考」 |
-| `arrange_canvas` | 连参考边（把角色/产品锚喂给镜头） | 「绑定参考图 / reference」 |
+| `add_anchors` | 建可复用的角色、场景、道具参考卡 | 「定妆 / 场景参考」 |
+| `link_canvas_nodes` | 连参考边（把角色/产品锚喂给镜头） | 「绑定参考图 / reference」 |
+| `tidy_canvas` | 自动整理画布节点排版 | 「整理画布 / 自动排版」 |
 | `update_shots` | 改某节点提示词 | 「编辑提示词」 |
 | `generate` | 按波次生成（图/视频） | 「批量生成 / 出图 / 出片」 |
 | `add_clips` | 把镜头按序排到时间轴 | 「合成 / 拼接」 |

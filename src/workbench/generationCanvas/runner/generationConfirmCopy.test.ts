@@ -65,10 +65,10 @@ describe('generation confirmation copy', () => {
   it('keeps text-only batches distinct from image and mixed batches', () => {
     const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: '改写' })
     const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: '画面' })
-    expect(spendCostKindForNodes([text.id])).toBe('text')
-    expect(spendCostKindForNodes([text.id, image.id])).toBe('mixed')
-    expect(describeGenerationCost(2, spendCostKindForNodes([text.id]))).toBe('将生成 2 段文本')
-    expect(describeGenerationCost(1, spendCostKindForNodes([image.id]))).toBe('将生成 1 张画面 · 预计约 1–3 分钟')
+    expect(spendCostKindForNodes([text])).toBe('text')
+    expect(spendCostKindForNodes([text, image])).toBe('mixed')
+    expect(describeGenerationCost(2, spendCostKindForNodes([text]))).toBe('将生成 2 段文本')
+    expect(describeGenerationCost(1, spendCostKindForNodes([image]))).toBe('将生成 1 张画面 · 预计约 1–3 分钟')
   })
 
   it.each([
@@ -83,6 +83,49 @@ describe('generation confirmation copy', () => {
     expect(confirmMessages).toEqual([i18n.t('generationCommon.spend.cost.media', {
       count, unit: i18n.t('generationCommon.spend.cost.units.image', { count }), minutes: '1–3',
     })])
+  })
+
+  it('#81: counts Runway muse_image 4-image and 14-image batch upscale outputs identically to pricing', async () => {
+    confirmAnswer = false
+    const store = useGenerationCanvasStore.getState()
+    const runway = store.addNode({ kind: 'image', prompt: 'poster' })
+    store.updateNode(runway.id, {
+      meta: {
+        modelVendor: 'runway',
+        modelKey: 'muse_image',
+        archetype: { id: 'runway-muse-image', modeId: 't2i' },
+        aspect_ratio: '1600:1600',
+        output_count: 4,
+      },
+    })
+    const upscale = store.addNode({ kind: 'image', prompt: 'studio' })
+    const refs = Array.from({ length: 14 }, (_, i) => `nomi-local://asset/ref-${i}.png`)
+    store.updateNode(upscale.id, {
+      meta: {
+        modelVendor: 'apimart',
+        vendor: 'apimart',
+        modelKey: 'gemini-nano-banana-3',
+        archetype: { id: 'gemini-nano-banana-3', modeId: 'upscale' },
+        referenceImageUrls: refs,
+        resolution: '8K',
+      },
+    })
+    await confirmAndRunNode(runway.id, { initiator: 'agent' })
+    await confirmAndRunNode(upscale.id, { initiator: 'agent' })
+    expect(confirmMessages).toEqual([
+      i18n.t('generationCommon.spend.cost.media', { count: 4, unit: i18n.t('generationCommon.spend.cost.units.image', { count: 4 }), minutes: '1–3' }),
+      i18n.t('generationCommon.spend.cost.media', { count: 14, unit: i18n.t('generationCommon.spend.cost.units.image', { count: 14 }), minutes: '1–3' }),
+    ])
+    // Batch combining both (4 + 14 = 18 outputs) derives from the same PriceCandidate outputCount owner.
+    expect(describeGenerationCost(2, 'image', undefined, [
+      { rowId: runway.id, request: null, outputCount: 4 },
+      { rowId: upscale.id, request: null, outputCount: 14 },
+    ])).toContain('18')
+    // Negative case: malformed outputCount never subtracts from runs.
+    expect(describeGenerationCost(2, 'image', undefined, [
+      { rowId: 'bad', request: null, outputCount: 0 },
+      { rowId: 'nan', request: null, outputCount: Number.NaN },
+    ])).toContain('2')
   })
 
   it('localizes text confirmation counts in English without a made-up duration', async () => {

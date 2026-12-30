@@ -10,6 +10,7 @@ import { INSPECTOR_STATES } from './states/02-inspector'
 import { CONTEXT_MENU_STATES } from './states/03-context-menu'
 import { SHORTCUTS_STATES } from './states/04-shortcuts'
 import { TIMELINE_SIX_TRACKS_STATES } from './states/05-timeline-six-tracks'
+import { EDITING_LIBRARY_ADD_STATES } from './states/06-editing-library-add'
 import type { LabState } from '../labScreen'
 
 export const EDITING_STATES: readonly LabState[] = [
@@ -18,4 +19,5 @@ export const EDITING_STATES: readonly LabState[] = [
   ...CONTEXT_MENU_STATES,
   ...SHORTCUTS_STATES,
   ...TIMELINE_SIX_TRACKS_STATES,
+  ...EDITING_LIBRARY_ADD_STATES,
 ]

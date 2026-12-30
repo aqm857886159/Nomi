@@ -2,26 +2,31 @@ import React, { type JSX } from 'react'
 import { useTimelineEditSession } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { cn } from '../../utils/cn'
-import { clientXToFrame, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
+import { captionRows } from './kernel/timelineCaptions'
+import { frameToPixel } from './kernel/timelineGeometry'
+import { buildSnapPoints, heldSnap, pixelThresholdToFrames, resolveSnap, snapEnds, snapLabel, type SnapResult } from './snapping'
+import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { ClipHint } from './TimelineClipLayers'
 import { TimelineTrackHead } from './TimelineTrackHead'
 import { shortText } from './timelineClipFace'
-import { TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
+import { timelineOnScreen } from './timelineLanding'
+import { captionRowBottom, captionRowsHeight, TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineTextClip } from './timelineTypes'
 import { usePinsToViewportLeft } from './timelineViewport'
 
 type BeginTextClipEdit = (event: React.PointerEvent<HTMLElement>, clip: TimelineTextClip, part: 'body' | 'left' | 'right') => void
 type TimelineTextClipItemProps = {
-  clip: TimelineTextClip; scale: number; fps: number; selected: boolean
+  clip: TimelineTextClip; row: number; scale: number; fps: number; selected: boolean
   emptyText: string; titleCardLabel: string; captionLabel: string; resizeLeftLabel: string; resizeRightLabel: string
   beginEdit: BeginTextClipEdit; onClickClip: (event: React.MouseEvent<HTMLButtonElement>, clip: TimelineTextClip) => void
 }
 
 const TimelineTextClipItem = React.memo(function TimelineTextClipItem({
-  clip, scale, fps, selected, emptyText, titleCardLabel, captionLabel, resizeLeftLabel, resizeRightLabel, beginEdit, onClickClip,
+  clip, row, scale, fps, selected, emptyText, titleCardLabel, captionLabel, resizeLeftLabel, resizeRightLabel, beginEdit, onClickClip,
 }: TimelineTextClipItemProps): JSX.Element {
   const left = frameToPixel(clip.startFrame, scale)
   const width = Math.max(1, frameToPixel(clip.endFrame - clip.startFrame, scale) - 1)
@@ -33,12 +38,12 @@ const TimelineTextClipItem = React.memo(function TimelineTextClipItem({
       <button
         type="button"
         className={cn(
-          'workbench-timeline-text-clip absolute inset-y-0 flex items-center overflow-clip rounded-nomi-sm p-0 text-left text-micro font-medium leading-4 cursor-grab touch-none active:cursor-grabbing hover:shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
+          'workbench-timeline-text-clip absolute flex items-center overflow-clip rounded-nomi-sm p-0 text-left text-micro font-medium leading-4 cursor-grab touch-none active:cursor-grabbing hover:shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
           // 没写字的只画虚线框：窄到放不下字的那些是实底，一眼分得开。
           clip.text ? 'border-0 bg-workbench-text-head text-nomi-ink' : 'border border-dashed border-nomi-ink-30 bg-transparent text-nomi-ink-60',
           selected && 'shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
         )}
-        style={{ left, width }} data-text-clip-id={clip.id} aria-label={text}
+        style={{ left, width, bottom: captionRowBottom(row), height: TIMELINE_ROW_HEIGHT.text }} data-text-clip-id={clip.id} aria-label={text}
         onPointerDown={(event) => beginEdit(event, clip, 'body')}
         onClick={(event) => onClickClip(event, clip)}
         onDoubleClick={() => requestPreviewTextEdit(clip.id)}
@@ -51,18 +56,29 @@ const TimelineTextClipItem = React.memo(function TimelineTextClipItem({
   )
 })
 
-/** 文字轨：一句都没有时不占行，只在预览标签出现；点选把 playhead 移到起点供编辑，拖动改时间。 */
+/** 字幕行长高了，下面的行留在原处：面板够高时它自己往上长；不够高、又正停在最上面时，把轨道区往下滚同样多。滚过一截的，浏览器自己会补。 */
+function keepRowsBelow(track: HTMLElement | null, grown: number): void {
+  const scroller = track?.closest('.workbench-timeline__tracks')
+  if (scroller && grown > 0 && scroller.scrollTop === 0) scroller.scrollTop = grown
+}
+
+/** 文字轨：一句都没有时不占行，只在预览标签出现；点选把 playhead 移到起点供编辑，拖动改时间。同一刻有两条就多画一层，两条都看得见。 */
 export default function TimelineTextTrack(): JSX.Element | null {
   const { t } = useTranslation()
-  const textClips = useWorkbenchStore((state) => state.timeline.textClips)
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
-  const fps = useWorkbenchStore((state) => state.timeline.fps)
+  const shown = useWorkbenchStore((state) => timelineOnScreen(shownTimeline(state), state.timelineLanding))
+  const { textClips } = shown, rows = captionRows(shown)
+  const height = captionRowsHeight(Math.max(rows.count, useWorkbenchStore((state) => state.timelineCaptionRowsHeld)))
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const clipsRef = React.useRef<HTMLDivElement | null>(null)
-  const scaleRef = React.useRef(scale)
-  scaleRef.current = scale
+  const drawnHeight = React.useRef(height)
+  React.useLayoutEffect(() => {
+    if (drawnHeight.current > 0) keepRowsBelow(clipsRef.current, height - drawnHeight.current)
+    drawnHeight.current = height
+  }, [height])
   const startEditSession = useTimelineEditSession()
   const draggedRef = React.useRef(false)
 
@@ -84,22 +100,65 @@ export default function TimelineTextTrack(): JSX.Element | null {
       const selection = store.selectedTimelineClipIds
       const group = part === 'body' && selection.length > 1 && selection.includes(id)
       if (!selection.includes(id)) store.selectTimelineClip(id)
-      const frameAt = (clientX: number) => {
-        const rect = clipsRef.current?.getBoundingClientRect()
-        return rect ? pixelToFrame(clientX - rect.left, scaleRef.current) : startFrame
-      }
-      const pressedAt = frameAt(event.clientX)
+      const pressed = store.timeline
+      const length = endFrame - startFrame
+      const excludeClipIds = new Set(group ? selection : [id])
+      const snaps = createDragSnapSwitch(event)
+      let cachedPlayhead = Number.NaN
+      let points: ReturnType<typeof buildSnapPoints> = []
       startEditSession({
         event,
         clickSlop: 3,
-        onMove: (move) => {
+        onMove: (move, travelled) => {
           draggedRef.current = true
-          const moved = frameAt(move.clientX) - pressedAt
-          if (part === 'right') return retimeTimelineTextClip(id, startFrame, Math.max(endFrame + moved, startFrame + 1))
-          const start = Math.max(0, startFrame + moved)
-          if (part === 'left') return retimeTimelineTextClip(id, Math.min(start, endFrame - 1), endFrame)
-          if (group) return useWorkbenchStore.getState().shiftTimelineClips(selection, moved)
-          retimeTimelineTextClip(id, start, start + endFrame - startFrame)
+          const live = useWorkbenchStore.getState()
+          const scaleNow = live.timeline.scale
+          const moved = Math.round(travelled.x / scaleNow)
+          const playheadFrame = live.timelinePlayheadFrame
+          const targets = { excludeClipIds, playheadFrame, includeText: true }
+          const enabled = snaps(move)
+          if (enabled && playheadFrame !== cachedPlayhead) {
+            cachedPlayhead = playheadFrame
+            points = buildSnapPoints(pressed, targets)
+          }
+          const threshold = pixelThresholdToFrames(scaleNow)
+          let snap: SnapResult | null = null
+
+          if (part === 'body') {
+            let start = Math.max(0, startFrame + moved)
+            if (enabled) {
+              const held = snapEnds(start, length, points, threshold)
+              start = held.start
+              snap = held.snap
+            }
+            if (group) live.dragTimelineClipTo(id, start, undefined, selection)
+            else retimeTimelineTextClip(id, start, start + length)
+          } else {
+            const wanted = (part === 'left' ? startFrame : endFrame) + moved
+            if (enabled) snap = resolveSnap(wanted, points, threshold)
+            const edge = snap?.frame ?? wanted
+            if (part === 'left') {
+              retimeTimelineTextClip(id, Math.max(0, Math.min(edge, endFrame - 1)), endFrame)
+            } else {
+              retimeTimelineTextClip(id, startFrame, Math.max(edge, startFrame + 1))
+            }
+          }
+
+          const after = useWorkbenchStore.getState()
+          const now = after.timeline.textClips.find((item) => item.id === id)
+          const edges = !now ? [] : part === 'body'
+            ? [now.startFrame, now.endFrame]
+            : [part === 'left' ? now.startFrame : now.endFrame]
+          const held = heldSnap(snap, edges, after.timeline, targets)
+          after.setTimelineSnapGuide(held ? { frame: held.frame, label: snapLabel(held.point) } : null)
+          if (part !== 'body') {
+            after.setTimelineTrimFrame(now ? (part === 'left' ? now.startFrame : now.endFrame - 1) : null)
+          }
+        },
+        onEnd: () => {
+          const live = useWorkbenchStore.getState()
+          live.setTimelineTrimFrame(null)
+          live.setTimelineSnapGuide(null)
         },
       })
     },
@@ -112,15 +171,14 @@ export default function TimelineTextTrack(): JSX.Element | null {
     t('timelineEditor.textTrack.resizeLeft'), t('timelineEditor.textTrack.resizeRight'),
   ]
   return (
-    <div className="workbench-timeline-track flex bg-workbench-lane" style={{ height: TIMELINE_ROW_HEIGHT.text }} data-testid="timeline-text-track" data-track-type="text">
+    <div className="workbench-timeline-track flex bg-workbench-lane" style={{ height }} data-testid="timeline-text-track" data-track-type="text">
       <TimelineTrackHead kind="text" />
       <div
         ref={clipsRef}
         className="workbench-timeline-track__clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair"
-        onPointerDown={(event) => { const rect = clipsRef.current?.getBoundingClientRect(); if (rect) setTimelinePlayhead(clientXToFrame(event.clientX, rect.left, scale)) }}
       >
         {textClips.map((clip) => (
-          <TimelineTextClipItem key={clip.id} clip={clip} scale={scale} fps={fps} selected={selectedClipIds.includes(clip.id)} emptyText={emptyText} titleCardLabel={titleCardLabel} captionLabel={captionLabel} resizeLeftLabel={resizeLeftLabel} resizeRightLabel={resizeRightLabel} beginEdit={beginEdit} onClickClip={onClickClip} />
+          <TimelineTextClipItem key={clip.id} clip={clip} row={rows.rowOf(clip.id)} scale={scale} fps={fps} selected={selectedClipIds.includes(clip.id)} emptyText={emptyText} titleCardLabel={titleCardLabel} captionLabel={captionLabel} resizeLeftLabel={resizeLeftLabel} resizeRightLabel={resizeRightLabel} beginEdit={beginEdit} onClickClip={onClickClip} />
         ))}
       </div>
     </div>

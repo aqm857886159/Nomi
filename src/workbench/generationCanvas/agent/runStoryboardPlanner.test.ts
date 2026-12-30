@@ -11,7 +11,6 @@ import { runStoryboardPlanner } from './runStoryboardPlanner'
 const plan = { title: 'this operation', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'rain' }] }
 const base = () => ({ storyText: 'story', projectId: 'A', target: 'production' as const, canWrite: () => true,
   snapshot: captureCanvasReadResult({ nodes: [{ id: 'node-A', kind: 'image', title: 'Captured A', prompt: 'old frame', position: { x: 0, y: 0 } }], edges: [], groups: [], selectedNodeIds: ['node-A'] }),
-  capturedCanvasReadSnapshot: { version: 1 as const, handleId: 'snapshot-A', nonce: 'nonce-A' },
 })
 beforeEach(() => {
   vi.clearAllMocks()
@@ -61,6 +60,23 @@ describe('storyboard planning is a pure isolated proposal', () => {
     expect(result.plan?.shots[0].modeId).toBe('ref')
     expect(result.plan?.shots[0].referenceBindings?.image_ref?.[0]).toMatchObject({ anchorId: 'hero', url: 'https://example.com/hero.png' })
     expect(JSON.parse(result.text).shots[0].modeId).toBe('t2v')
+  })
+
+  it('new plans only know picture cards; the style goes into every shot', async () => {
+    deps.send.mockResolvedValueOnce({ status: 'finished', text: JSON.stringify({ title: 'new', shots: plan.shots,
+      anchors: [{ id: 'hero', name: 'Hero', description: 'blue shirt', kind: 'character' }] }) })
+    expect((await runStoryboardPlanner(base())).plan?.anchors[0]).toMatchObject({ id: 'hero', carrier: 'visual' })
+    const { prompt } = deps.send.mock.calls[0][0]
+    expect(prompt).not.toContain('"carrier"')
+    expect(prompt).not.toContain('"style"')
+    expect(prompt).toContain('用同一句原话写进每一镜的 prompt')
+  })
+
+  it('an old style card survives a revision', async () => {
+    const old = { id: 'look', name: 'Look', description: 'warm film', kind: 'style' as const, carrier: 'text' as const, scope: 'all' as const }
+    const currentPlan = { ...plan, anchors: [old] }
+    deps.send.mockResolvedValueOnce({ status: 'finished', text: JSON.stringify(currentPlan) })
+    expect((await runStoryboardPlanner({ ...base(), currentPlan, revisionRequest: 'shorter' })).plan?.anchors).toEqual([old])
   })
 
   it('does not turn a cancelled response into a plan to materialize', async () => {

@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
-import { DesignButton, ICON_TIERS, NomiLoadingMark, NomiLogoMark, NomiWordmark, StatusBadge } from '../../design'
+import { DesignButton, DesignSwitch, ICON_TIERS, NomiLoadingMark, NomiLogoMark, NomiWordmark, StatusBadge } from '../../design'
 import { openWhatsNew } from '../../ui/app-shell/updateStore'
 import { useUpdater } from '../../ui/app-shell/useUpdater'
 import { FeedbackShareContent } from '../../ui/community/FeedbackShareContent'
@@ -99,16 +99,37 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
               )}
             </div>
           </div>
+          {updater.supported && updater.appInfo?.canCheckUpdates ? (
+            <SettingsRow
+              wideHint
+              title={t('about.earlyAccess')}
+              subtitle={t('about.earlyAccessDescription')}
+              data-about-early-access=""
+              trailing={(
+                <DesignSwitch
+                  aria-label={t('about.earlyAccess')}
+                  checked={updater.earlyAccess}
+                  onChange={(event) => updater.setEarlyAccess(event.currentTarget.checked)}
+                />
+              )}
+            />
+          ) : null}
+          {updater.rollbackVersion ? (
+            <SettingsRow
+              title={t('about.rollback', { version: updater.rollbackVersion })}
+              subtitle={t('about.rollbackDescription')}
+              data-about-rollback=""
+              chevron
+              onClick={updater.openRollback}
+            />
+          ) : null}
           {updater.appInfo && (() => {
             const { version } = updater.appInfo
             return (
               <SettingsRow
                 title={t('updateReminder.showcase.title')}
                 chevron
-                onClick={() => {
-                  onClose()
-                  openWhatsNew(version)
-                }}
+                onClick={() => openWhatsNew(version, onClose)}
               />
             )
           })()}

@@ -13,6 +13,7 @@ vi.mock("electron", async (original) => ({
 }));
 
 import { setupCanvasShots } from "../capabilityCore/canvasShotTestUtils";
+import { WHOLE_SCRIPT_APPROVED } from "../catalog/customCallAdmission";
 import { CustomCallScriptError, runCustomCallScript } from "../catalog/customCallRunner";
 import type { Model, Vendor } from "../catalog/types";
 import { redactError, redactLogValue } from "../logging/redact";
@@ -39,7 +40,7 @@ it("脚本原话里的路径、签名链接、密钥不随诊断包、日志、�
   const fx = setupCanvasShots({ transport: {
     networkTransport: "app-fetch",
     execute: async () => {
-      await runCustomCallScript({ vendor: { key: "acme" } as unknown as Vendor, model: { vendorKey: "acme", modelKey: "m" } as unknown as Model, apiKey: "k-test", script: `throw new Error(${JSON.stringify(WORDS)})`, prompt: "p", params: {}, taskKind: "text_to_image" })
+      await runCustomCallScript({ vendor: { key: "acme" } as unknown as Vendor, model: { vendorKey: "acme", modelKey: "m" } as unknown as Model, apiKey: "k-test", admission: WHOLE_SCRIPT_APPROVED, script: `throw new Error(${JSON.stringify(WORDS)})`, prompt: "p", params: {}, taskKind: "text_to_image" })
         .catch((error: unknown) => { thrownError = error instanceof CustomCallScriptError ? error.causeError ?? error : error; throw thrownError; });
       throw new Error("unreachable");
     },

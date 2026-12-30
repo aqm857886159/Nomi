@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { CategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
+import type { ProjectCardCover } from '../../../electron/shared/canvas/projectCoverDerive'
 import { canvasScopeStampSchema, type CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 
 import { createDefaultTimeline, saveTimeline, type SavedTimeline } from '../timeline/kernel/timelineSavedForm'
@@ -92,7 +93,7 @@ export const workbenchProjectRecordSchema = workbenchProjectSummarySchema.extend
 /** 项目来源：原生（默认根新建）/ 外部文件夹（「打开文件夹」绑定）。桌面端由后端按目录位置派生。 */
 type WorkbenchProjectSource = 'native' | 'folder'
 
-export type WorkbenchProjectSummary = {
+export type WorkbenchProjectSummary = ProjectCardCover & {
   id: string
   name: string
   createdAt: number
@@ -100,15 +101,6 @@ export type WorkbenchProjectSummary = {
   revision?: number
   savedAt?: number
   thumbStyle?: string
-  /** 可 `<img>` 渲染的封面（图片结果 / 视频 poster）。thumbnail = thumbnailUrls[0]。 */
-  thumbnail?: string
-  thumbnailUrls?: string[]
-  /**
-   * 无任何可 `<img>` 封面时的兜底：首个视频结果 url，项目库卡片用 `<video>` 首帧当封面
-   * （纯导入视频素材项目靠它有真封面）。**transient**：list/save 时从画布内容现场派生，
-   * 刻意不进持久化 schema——封面 URL 持久化会随环境/会话腐坏（bundle-asset 教训同族）。
-   */
-  coverVideoUrl?: string
   /**
    * 播种来源的幂等键（如 `example:product-demo`）。「一键示例」等程序化创建入口
    * 用它识别「这个种子已经播过」——名字不是身份，靠名字去重必堆重复项目（审计 A8）。
@@ -127,6 +119,10 @@ export type WorkbenchProjectSummary = {
   source?: WorkbenchProjectSource
   /** 仅桌面端有；项目真实根目录，用于打开 assets / exports 所在文件夹。 */
   rootPath?: string
+  immutableProjectUuid?: string
+  projectGeneration?: number
+  /** 旧目录没有项目 UUID 时，桌面读口交回的运行期实例凭据。 */
+  nativeDirectoryInstance?: string
   /** 仅桌面端有；最近项目指向的文件夹已不存在。 */
   missing?: boolean
   /** 仅桌面端有；这一项的数据读不出来（越界 / 其余读不出），卡片置灰不可打开，删除只解绑不删盘。 */
@@ -154,8 +150,6 @@ export type WorkbenchProjectPayload = {
 }
 
 export type WorkbenchProjectRecordV1 = WorkbenchProjectSummary & {
-  immutableProjectUuid?: string
-  projectGeneration?: number
   version: 1
   payload: WorkbenchProjectPayload
 }

@@ -1,3 +1,4 @@
+import { videoAspectDefaultPatch } from "./canvas/videoAspectSeed";
 // 全目录普查：Agent 说的比例在每一个「档案 × 变体 × 供应商分层 × 模式」组合上会落到哪里。
 //
 // 数法（与验收线 V-1023 对齐，设计卡 docs/plan/2026-10-05-agent-aspect-ratio-semantic.md §1 ⑥）：
@@ -7,10 +8,11 @@
 // 这些数是目录的事实，目录长了就会变：变的时候改这里的数，并在 PR 里说一句是哪个档案带来的。
 import { describe, expect, it } from "vitest";
 
-import { rescopeArchetypeVariant, specializeArchetypeForVendor } from "./modelArchetypes";
+import { rescopeArchetypeVariant } from "./modelArchetypes";
+import { specializeArchetypeForVendor } from "./modelArchetypes/entry";
 import { MODEL_ARCHETYPES } from "./modelArchetypes/builtInCatalog";
 import { aspectRatioControlKey, optionsAreAspectRatios, resolveAspectRatioChoice, sameAspectRatio } from "./aspectRatioValue";
-import { isAspectRatioControl, videoAspectDefaultPatch, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
+import { isAspectRatioControl, toAspectSeedControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
 
 type Combo = { id: string; kind: string; controls: Array<{ key: string; options: Array<{ value: unknown; text?: string }>; defaultValue?: unknown }> };
 
@@ -77,22 +79,36 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   // lite 去掉 reference 与 frame（×通用/runway = -4，含 2 像素档）。总计 497-6=491，有比例 337-6=331，无比例 147 不变，像素档 56-3=53。
   // 2026-12-27（U018–U023 渠道参数单源对齐）：补齐 vendorParams 分层（fal: seedream-5-pro / gpt-image-2 / seedance-2.5 / kling-3.0 / gemini-omni-1.1 / hitem3d，
   // kie: kling-3.0，minimax: minimax-h3-apimart），净增 +21 个组合（+16 有比例控件，+5 无比例控件，其中图层分离 +1 为 seedream-5-pro/fal/layers）。
-  it("总数与「有比例控件」的数和验收线对得上：512 个组合，按共享判据 347 个有比例控件", () => {
-    expect(combos).toHaveLength(512);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(347);
+  // 2026-12-27（自带配音停用，#2468）：nomi-audio 去掉停用的 gpt-4o-mini-tts（speech 模式）、拆出单模式 apimart-whisper（transcribe），
+  // 净减 -1 个无比例组合（总计 512-1=511，有比例 347 不变，无比例 152-1=151）。
+  // 2026-12-27（退役老型号与冗余档案，#469）：去掉 agnes-image（t2i/edit 2 个无比例组合）与 Suno v6 / v6-wild / sfx-v6 / sfx-v6-wild（4 个无比例组合），
+  // 净减 -6 个无比例组合（总计 511-6=505，有比例 347 不变，无比例 151-6=145）。
+  // 可灵 4.0 +3、Omni 1.2 两档 +4、Muse +8、FLUX 续拍 +1、FLUX 样片 +3。
+  // 其中只有可灵续写和 Omni Ext 续写沿用原片比例，不提供比例控件。
+  // 2026-12-30（APIMart 剩余 6 项参考图上限与 Hailuo 2.3 Fast 收口）：
+  //   - MiniMax-Hailuo-2.3-Fast 仅支持 i2v（allowedModeIds: ["i2v"]）：去掉 hailuo-2.3/fast/t2v（-1 无比例）；
+  //   - PixVerse V6 补齐多图融合 reference 模式（img_references 1–7 + size 比例）：+1 有比例；
+  //   - Grok Imagine 2.0 Ext（grok-imagine-image-2/apimart/i2i）改接 APIMart size 7 档比例，不再借 Runway 像素 ratio（+1 共享比例判据，-1 像素档）。
+  // 总数保持 524，有比例 364+2=366，无比例 147-1=146，像素档 53-1=52。
+  it("总数与「有比例控件」的数和验收线对得上：524 个组合，按共享判据 366 个有比例控件", () => {
+    expect(combos).toHaveLength(524);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(366);
   });
 
-  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），152 个没有比例选择，没有一个组合有两个比例控件", () => {
+  it("宿主翻译多认 12 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），146 个没有比例选择，没有一个组合有两个比例控件", () => {
     const outcomes = combos.map((combo) => resolveAspectRatioChoice("16:9", combo.controls));
-    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(152);
+    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(146);
+    for (const id of ["kling-v4/*/extend", "gemini-omni-1.2-flash-ext/*/extend"]) {
+      expect(outcomes[combos.findIndex((combo) => combo.id === id)], id).toMatchObject({ ok: false, reason: "no_ratio_control" });
+    }
     // 多出来的 5 个就是图层分离那几格（含 seedream-5-pro/fal/layers）。
     expect(combos.filter((combo) => combo.id.includes("layers") && !combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(5);
     expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "ambiguous")).toHaveLength(0);
   });
 
-  it("像素档的 53 个组合，说 16:9 / 9:16 全部直接对上（不再拒、不再列一串像素值）", () => {
+  it("像素档的 52 个组合，说 16:9 / 9:16 全部直接对上（不再拒、不再列一串像素值）", () => {
     const pixel = combos.filter(isPixelControl);
-    expect(pixel).toHaveLength(53);
+    expect(pixel).toHaveLength(52);
     for (const requested of ["16:9", "9:16"]) {
       const misses = pixel.filter((combo) => !resolveAspectRatioChoice(requested, combo.controls).ok).map((combo) => combo.id);
       expect(misses, `${requested} 在这些像素档组合上没对上`).toEqual([]);
@@ -118,11 +134,11 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
         const hasLandscape = control.options.some(({ value, text }) => sameAspectRatio(value, "16:9") || sameAspectRatio(text, "16:9"));
         const hasPortrait = control.options.some(({ value, text }) => sameAspectRatio(value, "9:16") || sameAspectRatio(text, "9:16"));
         if (isAspectRatioControl(dynamic)) {
-          if (hasLandscape) expect(videoAspectDefaultPatch([dynamic], { otherRatios: [] }), combo.id).not.toEqual({});
-          if (hasPortrait) expect(videoAspectDefaultPatch([dynamic], { otherRatios: [9 / 16] }), combo.id).not.toEqual({});
+          if (hasLandscape) expect(videoAspectDefaultPatch([toAspectSeedControl(dynamic)], { otherRatios: [] }), combo.id).not.toEqual({});
+          if (hasPortrait) expect(videoAspectDefaultPatch([toAspectSeedControl(dynamic)], { otherRatios: [9 / 16] }), combo.id).not.toEqual({});
         } else {
-          expect(videoAspectDefaultPatch([dynamic], { otherRatios: [] }), `${combo.id}:${control.key}`).toEqual({});
-          expect(videoAspectDefaultPatch([dynamic], { otherRatios: [9 / 16] }), `${combo.id}:${control.key}`).toEqual({});
+          expect(videoAspectDefaultPatch([toAspectSeedControl(dynamic)], { otherRatios: [] }), `${combo.id}:${control.key}`).toEqual({});
+          expect(videoAspectDefaultPatch([toAspectSeedControl(dynamic)], { otherRatios: [9 / 16] }), `${combo.id}:${control.key}`).toEqual({});
         }
       }
     }

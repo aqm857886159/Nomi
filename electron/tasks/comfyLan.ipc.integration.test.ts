@@ -55,16 +55,12 @@ import { CAPABILITY_APPLY_READY_CHANNEL, setRendererTarget } from "../capability
 import { registerTaskIpcHandlers } from "./taskIpcHandlers";
 import { registerOnboardingIpc } from "../ai/onboarding/onboardingIpc";
 import { buildWorld } from "../../tests/world";
-import { readCatalog } from "../catalog/catalogStore";
 import { COMFYUI_CURATED_MAPPINGS, COMFYUI_CURATED_MODELS } from "../catalog/comfyuiLocal";
-import { importComfyWorkflowToCatalog } from "../catalog/comfyuiWorkflowImportStore";
 import { sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
-import { runTestGeneration } from "../../src/ui/onboarding/workflowPage/runTestGeneration";
 import { runWorkbenchTaskByVendor } from "../../src/workbench/api/taskApi";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import { priceRequest, readPricePreviewOnce } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { printableQuote, priceTotalsText } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
-import sd15 from "../../docs/research/2026-09-11-comfyui-matrix-evidence/workflows/row1b-sd15-txt2img-ckpt-corrected-api.json";
 
 const vendorKey = "comfyui-local-studio";
 const lan = "http://192.168.1.42:8188";
@@ -137,26 +133,6 @@ afterAll(async () => {
 });
 
 describe("LAN ComfyUI", () => {
-  it("工作流试生成经候选 IPC 一次提交，取回图后晋级", async () => {
-    const binding = { promptNodeId: "6", promptInputKey: "text", outputNodeId: "9", outputKind: "image" } as const;
-    const text = JSON.stringify(sd15);
-    const staged = importComfyWorkflowToCatalog({ vendorKey, text, binding, labelZh: "Studio" }, "trial");
-    if (!staged.ok) throw new Error(staged.error);
-    expect(readCatalog().vendors.find(v => v.key === staged.vendorKey)?.baseUrlHint).toBe(lan);
-    const result = await runTestGeneration({
-      vendorKey, candidateVendorKey: staged.vendorKey, revisionId: staged.revisionId,
-      modelKey: staged.modelKey, binding, prompt: "trial", extras: {},
-    });
-    expect(result).toEqual({
-      ok: true, revisionId: staged.revisionId, remoteTaskId: "lan-job",
-      active: { vendorKey: staged.vendorKey, modelKey: staged.modelKey },
-    });
-    expect(requests).toEqual(["POST /prompt", "GET /history/lan-job", "GET /view"]);
-    expect(ipc.invoked).toEqual(["nomi:tasks:comfy-candidate-test"]);
-    expect(ipc.cards).toEqual([]);
-    expect(prompts).toMatchObject([{ "6": { inputs: { text: "trial" } } }]);
-  });
-
   it("已启用的工作流经普通任务 IPC 一次提交", async () => {
     const result = await runWorkbenchTaskByVendor(vendorKey, {
       kind: "text_to_image", prompt: "generate", extras: { nodeId: "lan", modelKey, ckpt_name: "local.safetensors" },
@@ -183,7 +159,7 @@ describe("LAN ComfyUI", () => {
       priceTotalsText(totals, lng, "credits", i18n.getFixedT(lng) as unknown as Parameters<typeof priceTotalsText>[3]));
     console.info(JSON.stringify({ local, paid, totals, printed }));
 
-    // 主线的估价统一带 ≈，本地工作流不计入 Relay 点数。
+    // 主线的估价统一写「约」，本地工作流不计入 Relay 点数。
     expect(ipc.invoked).toEqual(["nomi:onboarding:vendor-price-preview", "nomi:onboarding:vendor-price-preview"]);
     expect(JSON.stringify(local.price)).toBe('{"kind":"local","origin":"local","unit":"usd","usd":0,"source":"local:comfyui-local-studio","vendorName":"Studio"}');
     expect(printableQuote(local.price)).toBeNull();
@@ -192,8 +168,8 @@ describe("LAN ComfyUI", () => {
       unknownCount: 0, includesLowerBound: false, itemCount: 2,
     });
     expect(printed).toEqual([
-      { parts: [{ text: "≈12 点", unit: "credits" }], amount: "≈12 点", unknownCount: 0 },
-      { parts: [{ text: "≈12 credits", unit: "credits" }], amount: "≈12 credits", unknownCount: 0 },
+      { parts: [{ text: "约 12 点", unit: "credits" }], amount: "约 12 点", bare: "12 点", unknownCount: 0 },
+      { parts: [{ text: "about 12 credits", unit: "credits" }], amount: "about 12 credits", bare: "12 credits", unknownCount: 0 },
     ]);
     expect(ipc.cards).toEqual([]);
     expect(requests).toEqual([]);

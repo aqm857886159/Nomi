@@ -1,5 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { IconArrowsLeftRight } from '../../../../vendor/tablerIcons'
+import { WorkbenchButton } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
 import type { DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
@@ -10,6 +12,7 @@ import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { Icon } from '../../../../vendor/tablerIcons'
 import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendButton'
 import StoryboardComposerParams from './StoryboardComposerParams'
+import { shotPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import { buildStoryboardModeChangeParams, storyboardModelPick } from './storyboardComposerModel'
 
 /**
@@ -30,6 +33,8 @@ type Props = {
   shot: PlanShot
   /** 这一行真会用的档位：行上写的，没写就是画布那张节点上已经选好的（`shotModelChoice`）。 */
   variantId?: string | undefined
+  /** 由唯一主人 `resolveShotArchetypeMode`（`modeForInputs`）算出的当前生效模式，驱动方式格显示与参数面板。 */
+  effectiveModeId?: string | undefined
   modelOptions?: ModelOption[] | undefined
   /** 这一行**生效**的画幅（行覆盖 ?? 整片默认）——参数面板里比例那一组显示它。 */
   aspect: string
@@ -39,7 +44,7 @@ type Props = {
   /** 行内「生成 / 重试」；缺省 = 不渲染主按钮（如已生成态）。 */
   onGenerate?: (() => void) | undefined
   /**
-   * 这一镜正在跑。忙态同时是**闸**：`disabled` 让第二下点不进去（2026-09-11 用户实测连点三下 = 排队三次）。
+   * 这一镜正在跑。忙态同时是**闸**：第二下点了不动（2026-09-11 用户实测连点三下 = 排队三次）。
    */
   generating?: boolean
   /** 必填槽缺失等前置阻断：生成钮置灰并带说明，不放任退化出站。 */
@@ -47,15 +52,24 @@ type Props = {
   generateDisabledReason?: string | undefined
   /** 已生成/已锁定/可找回时替代主按钮的那枚状态标签（文案 + 收成图标时用哪个图标）。 */
   statusTag?: { icon: Icon; label: string } | null
+  /** 5 → 2 等两帧端点降级态的「更换首尾」入口与选两张确认条（取消在左、确认在右）。 */
+  changePair?: {
+    picking: boolean
+    pickedCount: number
+    onStart: () => void
+    onCancel: () => void
+    onConfirm: () => void
+  } | null
 }
 
 /** 这一镜用哪一类模型：「先出首帧再出视频」用的也是视频模型。 */
 const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
 
 export default function ShotComposerBar({
-  shot, variantId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag,
+  shot, variantId, effectiveModeId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag, changePair,
 }: Props): JSX.Element {
   const { t } = useTranslation()
+  const labelCost = useStoryboardRowCost(shotPriceKey(shot))
   const isImageShot = modelKindOf(shot) === 'image'
   const duration = effectiveShotDurationSec(shot)
   const orderedVendorKeys = useVendorPreferenceOrder()
@@ -70,10 +84,10 @@ export default function ShotComposerBar({
   const target = React.useMemo(() => ({
     modelKey: shot.modelKey,
     modelVendor: shot.modelVendor,
-    modeId: shot.modeId,
+    modeId: effectiveModeId ?? shot.modeId,
     variantId,
     params: { ...(shot.params ?? {}), ...(aspect ? { aspect_ratio: aspect } : {}), ...(isImageShot ? {} : { duration: shot.durationSec }) },
-  }), [shot.modelKey, shot.modelVendor, shot.modeId, variantId, shot.params, aspect, isImageShot, shot.durationSec])
+  }), [shot.modelKey, shot.modelVendor, effectiveModeId, shot.modeId, variantId, shot.params, aspect, isImageShot, shot.durationSec])
   const stayControl = React.useMemo((): DynamicModelControl[] => {
     if (!isImageShot) return []
     const seconds = [...new Set([3, ...DURATION_OPTIONS_SEC, duration])].sort((a, b) => a - b)
@@ -87,9 +101,58 @@ export default function ShotComposerBar({
     }]
   }, [isImageShot, duration, t])
 
+  if (changePair?.picking) {
+    return (
+      <div
+        className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-nomi-line-soft px-2 py-1.5"
+        data-shot-change-pair-bar="true"
+      >
+        <div className="flex items-center gap-2">
+          <WorkbenchButton
+            size="xs"
+            variant="default"
+            data-shot-change-pair-cancel="true"
+            onClick={changePair.onCancel}
+            className="shrink-0"
+          >
+            {t('storyboardEditor.frames.cancel')}
+          </WorkbenchButton>
+          <span className="text-caption tabular-nums text-nomi-ink-60">
+            {t('storyboardEditor.frames.changePairPickCount', { picked: changePair.pickedCount })}
+          </span>
+        </div>
+        <WorkbenchButton
+          size="xs"
+          variant="primary"
+          disabled={changePair.pickedCount < 2}
+          data-shot-change-pair-confirm="true"
+          onClick={changePair.onConfirm}
+          className="shrink-0"
+        >
+          {t('storyboardEditor.frames.confirm')}
+        </WorkbenchButton>
+      </div>
+    )
+  }
+
   return (
     // 分隔线和内边距是分镜这只框自己的（今天主线就这样）；底栏本身和画布同一份。
-    <div className="mt-auto border-t border-nomi-line-soft px-2 py-1.5">
+    <div className="mt-auto flex flex-col gap-1 border-t border-nomi-line-soft px-2 py-1.5">
+      {changePair ? (
+        <div className="flex items-center">
+          <WorkbenchButton
+            size="xs"
+            iconTier="corner"
+            variant="text"
+            data-shot-change-pair="true"
+            onClick={changePair.onStart}
+            className="h-6 shrink-0 px-1 text-caption text-nomi-ink-80"
+          >
+            <IconArrowsLeftRight aria-hidden />
+            {t('storyboardEditor.frames.changePair')}
+          </WorkbenchButton>
+        </div>
+      ) : null}
       <StoryboardComposerParams
         target={target}
         kind={isImageShot ? 'image' : 'video'}
@@ -122,6 +185,7 @@ export default function ShotComposerBar({
             busy: generating,
             disabled: generateDisabled,
             ...(generateDisabled && generateDisabledReason ? { title: generateDisabledReason } : {}),
+            labelCost,
             onClick: onGenerate,
             ariaLabel: t('storyboardEditor.frame.generateAria', { index: shot.index }),
             attrs: { 'data-storyboard-generate-state': generating ? 'busy' : 'idle' },

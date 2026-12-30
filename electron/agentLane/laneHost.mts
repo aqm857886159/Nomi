@@ -22,7 +22,7 @@ import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import { createLaneTurnBudget } from './laneTurnBudget.mjs';
 import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
-import { laneCompactionSettings } from './laneContextBudget.mjs';
+import { createLaneContextMeter } from './laneContextMeter.mjs';
 import { formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
 import { draftInputFromMessage, isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { createNomiProvider } from './laneModelProvider.mjs';
@@ -35,6 +35,7 @@ import type {
 import {
   LANE_APPROVAL_NOTE_TYPE,
   LANE_UI_NOTE_PREFIX,
+  laneTidyAtOf,
   laneNoteEntersModelContext,
   type LaneCommand,
   type LaneCommandOutcome,
@@ -55,20 +56,13 @@ import { laneContinuationText } from './laneContinuation.mjs';
 import {
   createLaneHostDrive,
   interruptedToolCalls,
-  type LaneOrderObservation,
 } from './laneHostDrive.mjs';
-
-export type { LaneOrderObservation };
 
 type LaneNativeDesktop = Awaited<ReturnType<typeof import('./laneNativeDesktop.mjs').openLaneNativeDesktop>>;
 const loadLaneNativeDesktop = () => import('./laneNativeDesktop.mjs');
 
 export const LANE_RETRY_POLICY = Object.freeze({ enabled: true, maxRetries: 3, baseDelayMs: 1_000 } as const);
 export const LANE_MAX_MODEL_REQUESTS: number | undefined = undefined;
-
-export interface LaneHandleWithObservations extends LaneHandle {
-  orderObservations(): readonly LaneOrderObservation[];
-}
 
 const ACTIVE_TOOLS_NOTE = 'nomi.ui.active-tools';
 
@@ -84,7 +78,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<LaneHandleWithObservations> => {
+export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<LaneHandle> => {
   assertUiOnlyNotes(LANE_APPROVAL_NOTE_TYPE, ACTIVE_TOOLS_NOTE);
   const inputs = createLaneInputAdmission();
   const laneName = options.laneName ?? 'main';
@@ -101,7 +95,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     throw cause;
   }
 
-  async function assemble(): Promise<LaneHandleWithObservations> {
+  async function assemble(): Promise<LaneHandle> {
     const { provider, model, credentials, pricingBasis } = await createNomiProvider(options.model, options.fetch, {
       firstTokenMs: options.watchdog?.firstTokenMs ?? LANE_STREAM_WATCHDOG.firstTokenMs,
       idleMs: options.watchdog?.idleMs ?? LANE_STREAM_WATCHDOG.idleMs,
@@ -136,14 +130,21 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       turn,
     });
 
+    const overflowed = (message: Parameters<typeof isContextOverflow>[0]) => isContextOverflow(message, options.model.contextWindow);
     const modelFacts: LaneModelFacts = {
       pricing: pricingBasis,
       supportedThinkingLevels: getSupportedThinkingLevels(model) as readonly LaneThinkingLevel[],
       toolInputFailure: toolInput.failureOf,
       isTransientError: isRetryableAssistantError,
-      isContextOverflow: (message) => isContextOverflow(message, options.model.contextWindow),
-      ...(options.model.contextWindow === undefined ? {} : { contextWindow: options.model.contextWindow }),
+      isContextOverflow: overflowed,
     };
+    const meter = createLaneContextMeter({
+      session,
+      config: () => options.model,
+      model: () => model,
+      tidyAt: () => laneTidyAtOf(options.tidyAt?.()),
+      isContextOverflow: overflowed,
+    });
 
     const models = createModels({ credentials });
     models.setProvider(provider);
@@ -238,8 +239,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       return { prompt: promptForRun, closing: closingForRun };
     };
 
-    const compactionSettings = laneCompactionSettings(model.contextWindow);
-
     const deferredCustomNotes: Array<{ entryId: string; customType: string; data?: JsonValue }> = [];
     let closed = false;
     let drive: ReturnType<typeof createLaneHostDrive> | undefined;
@@ -314,7 +313,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       return {
         ...projectLaneSnapshot(
           snapshot,
-          modelFacts,
+          { ...modelFacts, context: meter.usage() },
           gate?.pending(),
           history.entries(),
           history.previousInputId(),
@@ -376,7 +375,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       provider,
       credentials,
       getThinkingLevel: () => thinkingLevel,
-      compactionSettings,
+      meter,
       retryPolicy: LANE_RETRY_POLICY,
       turn,
       toolInput,
@@ -434,13 +433,16 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       sessionId,
       isRestartRecovery: lane.isRestartRecovery,
       chosenThinkingLevel: () => savedThinkingLevel(session),
+      refreshTidyAt: () => {
+        lane.tidyChoiceChanged();
+        publish();
+      },
       receiptAuthority: (proposalId) => findLaneReceiptAuthority(snapshot, proposalId),
       projection: () => projection,
       subscribe: (listener) => {
         listeners.add(listener);
         return () => { listeners.delete(listener); };
       },
-      orderObservations: () => lane.observations,
       execute: async (command: LaneCommand, executionOptions): Promise<LaneCommandOutcome> => {
         if (closed) throw new Error('Closed');
         if (command.kind === 'trace-visible-ack') {
@@ -540,6 +542,10 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         }
         if (command.kind === 'compact') {
           await lane.tidy(command.remember);
+          return {};
+        }
+        if (command.kind === 'edit-summary') {
+          await lane.editSummary(command.entryId, command.text);
           return {};
         }
         // abort

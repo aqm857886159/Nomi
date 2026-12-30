@@ -1,0 +1,269 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "本地手工三镜可复现，未请求模型或读取运行时会话。"
+  },
+  "id": "2026-12-26-writing-area-and-shot-selection",
+  "problem_type": "选区操作侵入可编辑内容",
+  "symptom": "英文暗色 1024 × 720 手工三镜，编辑第一或第二镜时选择操作条遮住第三镜左下模型钮。长稿编辑器选择后还要去顶栏找格式。 700 × 720 选两段后再打开助手浮窗，十个按钮仍启用，链接、AI 编辑、拆选段、图片、视频却点不到。",
+  "direct_cause": "分镜选择条在列表内部 sticky，滚动补偿只考虑目标行，邻行仍会被覆盖。写作选择条和顶栏的格式入口没有共用选择位置。 写作区的限宽选择器没匹配到实际正文。窄窗底行未避开收起后的助手。选镜条虽然已移出滚动区，列表缩小时仍可裁掉原本看全的末镜。 收起角标消失后直接把底行移回中心，忽略正在占用同一块区域的浮窗，也漏了只改 transform 的拖动。",
+  "class_root": "可编辑区域和选择操作各自占用同一块屏幕空间，未在宿主明确划分内容区和操作区。",
+  "affected_population": [
+    "英文与中文分镜的单选多选、编辑前后镜和滚动，窄窗与助手开关下的文稿选区。"
+  ],
+  "scope_paths": [
+    "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+    "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+    "src/workbench/creation/storyboard/StoryboardSelectionToolbar.tsx",
+    "src/workbench/creation/storyboard/storyboardShotTableTypes.ts",
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "src/workbench/creation/CreationWorkspace.tsx",
+    "src/workbench/creation/CreationDocumentSwitcher.tsx",
+    "src/workbench/creation/SelectionGeneratePopover.tsx",
+    "src/workbench/creation/WritingTools.tsx",
+    "src/workbench/creation/useWritingOutline.ts",
+    "src/i18n/locales/creationAi.ts"
+  ],
+  "entry_points": [
+    "创作页手工方案编辑或勾选镜头。",
+    "写作页跨段选字、改格式、导航标题及设计实验室共用预览。",
+    "选段时打开、移动、收起和停靠创作页助手浮窗。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "选镜条、标题与正文、选区条均由项目布局分配空间，复用现有编辑器和格式命令。",
+  "invariants": [
+    "模型钮所在滚动区和选镜条不重叠，选择操作单实例。",
+    "正文不受目录挤压，选段操作只占共用选区条，合成中暂停。",
+    "宽窗正文实际可写宽度 740 像素，窄窗跟随所在面板，不产生横向滚动。",
+    "角标与按钮相交才让位。展开助手后，底行收回它用不到的空位。",
+    "选镜条占用新空间时，能同时放下当前镜和原本可见的末镜就保留两者。两者不能同屏时保住正在编辑的镜头。",
+    "助手停靠与单纯离焦均保留原选段。浮窗遮挡时按实际按钮让路，放不下完整工具条时整条暂避，移开、收起或停靠后可操作同一选段。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+    "tests": [
+      "src/workbench/creation/storyboard/StoryboardPlanEditor.locales.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-25",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx",
+      "symbol": "WorkbenchEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/creationAiRewrite/SelectionActionsStage.tsx",
+      "symbol": "SelectionGeneratePopover"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/storyboard/states/03-zone.tsx",
+      "symbol": "StoryboardShotTable"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/storyboardBatch/storyboardBatchLabKit.tsx",
+      "symbol": "StoryboardSelectionToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/creationAi.ts",
+      "symbol": "zhCreationAi"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhCreationAi"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enCreationAi"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/CreationWorkspace.tsx",
+      "symbol": "WorkbenchEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/SelectionGeneratePopover.tsx",
+      "symbol": "resolveSelectionPosition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "StoryboardShotTable"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "symbol": "StoryboardSelectionToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardWorkspace.tsx",
+      "symbol": "StoryboardPlanEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "SelectionGeneratePopover"
+    }
+  ],
+  "door_reduction": {
+    "before": 13,
+    "after": 13,
+    "why_not": "既有设计实验室与工作区独立挂载，词条双语及其校验独立注册。没有新增第二个选择工具栏或格式命令源。"
+  },
+  "generality_proof": "滚动区和操作区按实际条高分配，镜号和语言无关。正文居中取决于实际可用宽，三标题门槛与文稿长度独立。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "StoryboardPlanEditor",
+      "responsibility": "分配正文、选镜条和页脚的独立行。"
+    },
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "WorkbenchEditor",
+      "responsibility": "居中的正文列和一个共用选区操作区。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx",
+      "entry_point": "WorkbenchEditor",
+      "disposition": "enforced",
+      "evidence": "复用同一正文布局或选区条。"
+    },
+    {
+      "path": "src/devlab/designLab/creationAiRewrite/SelectionActionsStage.tsx",
+      "entry_point": "SelectionGeneratePopover",
+      "disposition": "enforced",
+      "evidence": "复用同一正文布局或选区条。"
+    },
+    {
+      "path": "src/devlab/designLab/storyboard/states/03-zone.tsx",
+      "entry_point": "StoryboardShotTable",
+      "disposition": "enforced",
+      "evidence": "复用非悬浮选择条，正式编辑器将其置于滚动区外。"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardBatch/storyboardBatchLabKit.tsx",
+      "entry_point": "StoryboardSelectionToolbar",
+      "disposition": "enforced",
+      "evidence": "复用非悬浮选择条，正式编辑器将其置于滚动区外。"
+    },
+    {
+      "path": "src/i18n/locales/creationAi.ts",
+      "entry_point": "zhCreationAi",
+      "disposition": "enforced",
+      "evidence": "复用同一写作菜单和大纲词条。"
+    },
+    {
+      "path": "src/i18n/resources.ts",
+      "entry_point": "zhCreationAi",
+      "disposition": "enforced",
+      "evidence": "复用同一写作菜单和大纲词条。"
+    },
+    {
+      "path": "src/i18n/resources.ts",
+      "entry_point": "enCreationAi",
+      "disposition": "enforced",
+      "evidence": "复用同一写作菜单和大纲词条。"
+    },
+    {
+      "path": "src/workbench/creation/CreationWorkspace.tsx",
+      "entry_point": "WorkbenchEditor",
+      "disposition": "enforced",
+      "evidence": "复用同一正文布局或选区条。"
+    },
+    {
+      "path": "src/workbench/creation/SelectionGeneratePopover.tsx",
+      "entry_point": "resolveSelectionPosition",
+      "disposition": "enforced",
+      "evidence": "同一选区条按文字、浮窗和角标占用位置选择可用空位，底行只在真实按钮相交时让路。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "entry_point": "StoryboardShotTable",
+      "disposition": "enforced",
+      "evidence": "复用非悬浮选择条，正式编辑器将其置于滚动区外。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "entry_point": "StoryboardSelectionToolbar",
+      "disposition": "enforced",
+      "evidence": "复用非悬浮选择条，正式编辑器将其置于滚动区外。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardWorkspace.tsx",
+      "entry_point": "StoryboardPlanEditor",
+      "disposition": "enforced",
+      "evidence": "复用非悬浮选择条，正式编辑器将其置于滚动区外。"
+    },
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "entry_point": "SelectionGeneratePopover",
+      "disposition": "enforced",
+      "evidence": "复用同一正文布局或选区条。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "切换目标行时覆盖出现在相同屏幕位置，模型、提示词、编号不决定是否遮挡。",
+    "same_class_scan": [
+      "door-map.mjs 查写作和分镜的组件、定位和中英文注册共 13 个读入口。",
+      "检索选镜条挂载与滚动补偿，写作已有选区独立行，分镜仅在表内 sticky。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+    "invariant": "选镜条在分镜滚动区之外占独立行，写作沿用现有选区避让。",
+    "failure_mode": "没有选择就不占高度。单独预览表格没有外层宿主时仍按普通文流排版。",
+    "exception_policy": "none",
+    "strategy": "删除选镜条 sticky，宿主独立行按内容自动量高，列表只在目标被新行挤出时滚动。",
+    "artifacts": [
+      "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "src/workbench/creation/storyboard/StoryboardSelectionToolbar.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/creation/storyboard/StoryboardPlanEditor.locales.test.tsx",
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx",
+    "src/workbench/creation/WorkbenchEditor.browser.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/creation/storyboard/StoryboardPlanEditor.locales.test.tsx",
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx",
+    "src/workbench/creation/WorkbenchEditor.browser.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "src/workbench/creation/storyboard/StoryboardSelectionToolbar.tsx",
+      "src/workbench/creation/WorkbenchEditor.tsx"
+    ],
+    "rationale": "删掉列表内悬浮和基于覆盖的补偿、顶栏平铺格式。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "复用 Tiptap 的渲染节点和已有格式命令，未新增依赖。",
+    "exit_criteria": []
+  },
+  "migration": "现有项目不改内容与存储格式，无迁移。",
+  "residual_risks": [
+    "独立实窗需检查首中末行在各种宽度的命中、原生中文候选及万字长稿响应。",
+    "浏览器夹具复现浮窗尺寸与位置，原生窗口拖动、不同系统缩放及中文输入法候选仍须独立复核。"
+  ]
+}

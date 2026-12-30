@@ -15,6 +15,7 @@ import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
 /** 跨平台常驻的 7 个 coding 工具名。 */
 export const LANE_CODING_TOOL_NAMES = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash'] as const;
 export const LANE_WINDOWS_CODING_TOOL_NAMES = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash', 'powershell'] as const;
+/** @internal 只给测试用 */
 export type LaneCodingToolName = (typeof LANE_CODING_TOOL_NAMES)[number];
 export type AnyLaneCodingToolName = (typeof LANE_WINDOWS_CODING_TOOL_NAMES)[number];
 

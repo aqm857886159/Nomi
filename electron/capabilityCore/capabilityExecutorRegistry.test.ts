@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { logWarn } from "../logging/logger";
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from "../shared/agentCapabilities/verbDeclaration";
 import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
-import { createInternalDocumentReadVerifiedInvocationFactory } from "./verifiedCapabilityInvocation";
+import { DOCUMENT_READ_CAPABILITY } from "../shared/agentCapabilities/documentRead";
 import type { WorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
 import { createMcpConnectionContext } from "./mcpConnectionContext";
 import { createProjectSessionRuntime, createVerifiedProjectSessionBinding } from "./projectSessionRuntime";
@@ -19,6 +19,7 @@ import {
   type CanvasReadPort,
 } from "./capabilityExecutorRegistry";
 import { createMcpCanvasReadVerifiedInvocationFactory } from "./verifiedCapabilityInvocation";
+import { CANVAS_READ_INVOCATION_POLICY_REVISION, mintCapabilityInvocation, projectBinding } from "./verifiedCapabilityInvocationRuntime";
 
 vi.mock("../logging/logger", () => ({ logWarn: vi.fn() }));
 
@@ -52,6 +53,21 @@ const RAW_CANVAS = Object.freeze({
 
 function expectExecutionError(code: CapabilityExecutionError["code"]) {
   return expect.objectContaining({ code, name: "CapabilityExecutionError", message: code });
+}
+
+/** 读选中的那段稿子：已经核过身份的一次调用。 */
+function selectionReadInvocation() {
+  const { canonicalRootDigest } = BASE_IDENTITY;
+  const evidence = {
+    binding: projectBinding(BASE_IDENTITY), canonicalRootDigest, authorityRef: "fixture",
+    caller: { kind: "internal" as const, principal: "fixture", operationId: "document-operation" },
+  };
+  return mintCapabilityInvocation({
+    capability: DOCUMENT_READ_CAPABILITY, policyRevision: CANVAS_READ_INVOCATION_POLICY_REVISION,
+    semanticInput: { scope: "selection" as const }, target: { kind: "document" as const, documentId: "document-1" },
+    evidence, revalidate: async () => evidence,
+    executionTarget: { kind: "project", binding: evidence.binding, canonicalRootDigest },
+  });
 }
 
 function makeHarness() {
@@ -120,15 +136,7 @@ afterEach(() => {
 
 describe("main-only CapabilityExecutorRegistry", () => {
   it("dispatches document.read through its scoped document port and returns a safe result", async () => {
-    const identity = BASE_IDENTITY;
-    const invocation = await createInternalDocumentReadVerifiedInvocationFactory({
-      verifyBearer: async (bearer) => bearer === "bearer",
-      resolveProjectIdentity: async () => identity,
-      randomId: () => "document-operation",
-    }).mint({
-      bearer: "bearer",
-      requestBody: { projectId: identity.projectId, documentId: "document-1", scope: "selection" },
-    });
+    const invocation = selectionReadInvocation();
     const read = vi.fn(async ({ scope }: { scope: "full" | "selection" }) => ({
       text: scope === "selection" ? "selected" : "full",
       path: "/private/editor-state",
@@ -266,14 +274,7 @@ it('retains the sanitized failure reason from the verified renderer reply', asyn
 });
 
 it("logs a timed-out operation with the declared budget and elapsed time", async () => {
-  const invocation = await createInternalDocumentReadVerifiedInvocationFactory({
-    verifyBearer: async () => true,
-    resolveProjectIdentity: async () => BASE_IDENTITY,
-    randomId: () => "document-timeout",
-  }).mint({
-    bearer: "fixture",
-    requestBody: { projectId: BASE_IDENTITY.projectId, documentId: "doc", scope: "selection" },
-  });
+  const invocation = selectionReadInvocation();
   const read = vi.fn(({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
     signal.addEventListener("abort", () => reject(new Error("private renderer failure")), { once: true });
   }));

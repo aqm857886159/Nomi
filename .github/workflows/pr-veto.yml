@@ -1,0 +1,131 @@
+name: PR Veto
+
+# 同一个提交头上，仓库成员写或编辑「不通过」留言立刻摘掉已经挂上的 GitHub 自动合并并重跑 PR Body；
+# 再次写或编辑「通过」留言同样确定性地重跑 PR Body 解除红灯（#358 / #2455）。
+# 取消仍在运行的 PR Body 后必须轮询等到真正 completed 再触发 rerun，任何等待超时或重跑失败均 fail-closed 报错。
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-veto-${{ github.event.issue.number }}
+  cancel-in-progress: false
+  # 不能让后续留言挤掉排队中的撤签，已挂的自动合并仍由下方步骤立即摘除。
+  queue: max
+
+jobs:
+  veto:
+    name: PR Veto
+    # 没写「通过」两个字的评论不可能是结论：在这里就跳过，不排机器。
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: >-
+      github.event.issue.pull_request != null &&
+      contains(github.event.comment.body, '通过') &&
+      (github.event.comment.author_association == 'OWNER' ||
+       github.event.comment.author_association == 'MEMBER' ||
+       github.event.comment.author_association == 'COLLABORATOR')
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.issue.number }}
+      COMMENT_BODY: ${{ github.event.comment.body }}
+    steps:
+      - name: Detach auto-merge on veto and deterministically re-judge PR Body
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const OPEN_BLOCKER_RE = /(?:仍有|尚有|还有|存在|未解除的?|未关闭的?)\s*阻断|阻断\s*[:：]\s*(?!无|0|没有)\S/;
+            const body = String(process.env.COMMENT_BODY ?? "");
+            const first = body
+              .split(/\r?\n/, 1)[0]
+              .replace(/^[\s#>*「`\-*]+/u, "")
+              .replace(/^【[^】\r\n]{1,32}】\s*/u, "")
+              .trim();
+            const isVeto = first.startsWith("不通过");
+            const isPass = /^通过(?=$|[\s\p{P}`])/u.test(first);
+            const hasOpenBlocker = isPass && OPEN_BLOCKER_RE.test(first);
+            if (!isVeto && !isPass) {
+              console.log("Not a verdict comment; skipping.");
+              process.exit(0);
+            }
+            const repo = process.env.GH_REPO;
+            const prNumber = String(process.env.PR_NUMBER);
+            const pollMax = Math.max(1, Number(process.env.PR_VETO_POLL_MAX ?? 20));
+            const pollMs = Math.max(0, Number(process.env.PR_VETO_POLL_MS ?? 1500));
+            const rerunRetries = Math.max(1, Number(process.env.PR_VETO_RERUN_RETRIES ?? 3));
+            const sleep = (ms) => {
+              if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+            };
+            const gh = (args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+            const pr = JSON.parse(gh(["pr", "view", prNumber, "--repo", repo, "--json", "state,headRefOid,autoMergeRequest"]));
+            if (pr.state !== "OPEN") {
+              console.log(`PR #${prNumber} is ${pr.state}; skipping.`);
+              process.exit(0);
+            }
+            if (isVeto || hasOpenBlocker) {
+              if (pr.autoMergeRequest) {
+                gh(["pr", "merge", prNumber, "--repo", repo, "--disable-auto"]);
+                console.log(`Disabled auto-merge on PR #${prNumber} (head ${pr.headRefOid}).`);
+              } else {
+                console.log(`PR #${prNumber} had no auto-merge attached (head ${pr.headRefOid}).`);
+              }
+            }
+            const runsRes = JSON.parse(gh([
+              "api",
+              `repos/${repo}/actions/workflows/pr-body.yml/runs?event=pull_request&head_sha=${pr.headRefOid}&per_page=100`,
+            ]));
+            // 旧 run 再次启动会改变时间，不会改变 run_number。最新一项必须能明确归到本 PR。
+            const runs = runsRes.workflow_runs ?? [];
+            const latest = runs.reduce((a, b) => !a || b.run_number > a.run_number ? b : a, null);
+            if (!latest || runsRes.total_count !== runs.length || runs.some(run => !Number.isSafeInteger(run.run_number)) ||
+                !Number.isSafeInteger(latest.id) || latest.head_sha !== pr.headRefOid ||
+                latest.pull_requests?.length !== 1 || String(latest.pull_requests[0].number) !== prNumber) {
+              console.error(`Cannot verify the latest PR Body run for PR #${prNumber} at ${pr.headRefOid}; failing closed.`);
+              process.exit(1);
+            }
+            if (latest.status !== "completed") {
+              try {
+                gh(["run", "cancel", String(latest.id), "--repo", repo]);
+                console.log(`Requested cancel for in-progress PR Body run ${latest.id} (head ${pr.headRefOid}).`);
+              } catch (error) {
+                const msg = String(error.stderr || error.message || error);
+                if (!/already\s+completed|cannot\s+cancel.*completed/i.test(msg)) {
+                  console.error(`Failed to cancel in-progress PR Body run ${latest.id}: ${msg.trim()}`);
+                  process.exit(1);
+                }
+              }
+              let settled = false;
+              for (let attempt = 0; attempt < pollMax; attempt += 1) {
+                const state = JSON.parse(gh(["api", `repos/${repo}/actions/runs/${latest.id}`]));
+                if (state.status === "completed") {
+                  settled = true;
+                  break;
+                }
+                sleep(pollMs);
+              }
+              if (!settled) {
+                console.error(`PR Body run ${latest.id} did not reach completed after cancel; failing closed.`);
+                process.exit(1);
+              }
+            }
+            let lastError = null;
+            for (let attempt = 1; attempt <= rerunRetries; attempt += 1) {
+              try {
+                gh(["run", "rerun", String(latest.id), "--repo", repo]);
+                console.log(`Triggered rerun of PR Body run ${latest.id} for head ${pr.headRefOid}.`);
+                process.exit(0);
+              } catch (error) {
+                lastError = error;
+                if (attempt < rerunRetries) sleep(pollMs);
+              }
+            }
+            console.error(`Failed to rerun PR Body run ${latest.id}: ${String(lastError?.stderr || lastError?.message || lastError).trim()}`);
+            process.exit(1);
+          '

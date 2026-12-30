@@ -1,19 +1,20 @@
 import { shouldProbeSystemLocaleInE2e } from "./shared/productionRunE2eFixtureGate";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { createCanvasReadSurfacePreloadBridge } from './surfacePortPreloadBridge';
+import type { ProductionDeepLinkTarget } from "./shared/contracts/deepLink";
 import { getSetChannels, invokeSync } from "./preload/ipcCall";
 // 四族桥面各自成模块（R9：preload.ts 是组装层，桥面本身不占它的额度）。形状逐字节不变。
 import { creationBridge } from "./preload/creationBridge";
 import { mediaBridge } from "./preload/mediaBridge";
 import { modelOnboardingBridge } from "./preload/modelOnboardingBridge";
 import { runtimeBridge } from "./preload/runtimeBridge";
+import type { ProjectRenameNotice, ProjectSaveCommand } from "./shared/contracts/projectSave";
 import type { ProjectDeleteIntent } from "./shared/projectDeleteIntent";
 import type { UserPromptRestoreSnapshot } from "./shared/contracts/promptLibrary";
 
-type ProductionDeepLinkPayload = { projectId: string; runId?: string; nodeId?: string; artifactId?: string };
-let queuedProductionDeepLink: ProductionDeepLinkPayload | null = null;
-const productionDeepLinkListeners = new Set<(payload: ProductionDeepLinkPayload) => void>();
-ipcRenderer.on("nomi:production-deep-link", (_event, payload: ProductionDeepLinkPayload) => {
+let queuedProductionDeepLink: ProductionDeepLinkTarget | null = null;
+const productionDeepLinkListeners = new Set<(payload: ProductionDeepLinkTarget) => void>();
+ipcRenderer.on("nomi:production-deep-link", (_event, payload: ProductionDeepLinkTarget) => {
   queuedProductionDeepLink = payload;
   for (const listener of productionDeepLinkListeners) listener(payload);
   if (productionDeepLinkListeners.size > 0) queuedProductionDeepLink = null;
@@ -75,9 +76,8 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     reportStall: (report: unknown) => ipcRenderer.send("nomi:diagnostics:stall-report", report),
   },
   app: {
-    reopenLibraryWindow: () => ipcRenderer.send("nomi:app:reopen-library-window"),
     hardReloadWindow: () => ipcRenderer.send("nomi:app:hard-reload-window"),
-    onProductionDeepLink: (cb: (payload: ProductionDeepLinkPayload) => void) => {
+    onProductionDeepLink: (cb: (payload: ProductionDeepLinkTarget) => void) => {
       productionDeepLinkListeners.add(cb);
       if (queuedProductionDeepLink) {
         const pending = queuedProductionDeepLink;
@@ -154,24 +154,34 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     revealProjectFolder: (payload: unknown) => ipcRenderer.invoke("nomi:workspace:reveal-project-folder", payload),
     syncInspect: (payload: string | { projectId: string; adopt?: boolean }) => ipcRenderer.invoke("nomi:workspace:sync-inspect", payload),
     syncInspectMany: (projectIds: string[]) => ipcRenderer.invoke("nomi:workspace:sync-inspect-many", projectIds),
-    syncReveal: (projectId: string) => ipcRenderer.invoke("nomi:workspace:sync-reveal", projectId),
-    syncCopyConflict: (payload: unknown) => ipcRenderer.invoke("nomi:workspace:sync-copy-conflict", payload),
+    syncOpenConflict: (payload: { projectId: string; conflictId: string }) => ipcRenderer.invoke("nomi:workspace:sync-open-conflict", payload),
   },
   // 系统通知：任务跑完且窗口失焦时才发（判失焦在渲染层，主进程只负责发+点击拉回窗口）。
   notifications: {
     show: (payload: unknown) => ipcRenderer.invoke("nomi:notifications:show", payload),
   },
   projects: {
+    onChanged: (callback: (change?: ProjectRenameNotice) => void) => {
+      const notify = (_event: Electron.IpcRendererEvent, change?: ProjectRenameNotice) =>
+        change ? callback({ id: change.id, revision: change.revision }) : callback();
+      ipcRenderer.on("nomi:projects:changed", notify);
+      return () => { ipcRenderer.removeListener("nomi:projects:changed", notify); };
+    },
     listAsync: () => ipcRenderer.invoke("nomi:projects:list-async"),
-    create: (record: unknown) => invokeSync("nomi:projects:create", record),
+    create: (record: unknown) => ipcRenderer.invoke("nomi:projects:create", record),
     read: (projectId: string) => invokeSync("nomi:projects:read", projectId),
     readAsync: (projectId: string) => ipcRenderer.invoke("nomi:projects:read-async", projectId),
     quarantineWrite: (projectId: string, items: unknown) => ipcRenderer.invoke("nomi:projects:quarantine-write", projectId, items),
+    timelineVersions: {
+      keep: (projectId: string, version: unknown) => ipcRenderer.invoke("nomi:projects:timeline-version-keep", projectId, version),
+      list: (projectId: string) => ipcRenderer.invoke("nomi:projects:timeline-version-list", projectId),
+      read: (projectId: string, id: string) => ipcRenderer.invoke("nomi:projects:timeline-version-read", projectId, id),
+    },
     diagnose: (projectId: string) => ipcRenderer.invoke("nomi:projects:diagnose", projectId),
     recover: (projectId: string) => ipcRenderer.invoke("nomi:projects:recover", projectId),
     // Keep the envelope as ordinary data across contextBridge; renderer unwraps it once.
-    save: (projectId: string, record: unknown) =>
-      ipcRenderer.invoke("nomi:projects:save-async", projectId, record),
+    save: (...args: [projectId: string, command: ProjectSaveCommand]) =>
+      ipcRenderer.invoke("nomi:projects:save-async", ...args),
     applyCanvasNodePatch: (input: { projectId: string; nodeId: string; patch: Record<string, unknown>; expectedBinding?: unknown }) =>
       ipcRenderer.invoke("nomi:projects:apply-canvas-node-patch", input),
     delete: (projectId: string, intent: ProjectDeleteIntent) => ipcRenderer.invoke("nomi:projects:delete", projectId, intent),
@@ -207,10 +217,6 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     antigravityCancel: () => ipcRenderer.invoke("nomi:antigravity:cancel"),
     httpConnectionConfigure: (payload: unknown) =>
       ipcRenderer.invoke("nomi:integration-certification:http:configure", payload),
-    httpCertificationStart: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:integration-certification:http:start", payload),
-    certificationGet: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:integration-certification:get", payload),
     certificationCancel: (payload: unknown) =>
       ipcRenderer.invoke("nomi:integration-certification:cancel", payload),
     certificationList: (payload: unknown) =>

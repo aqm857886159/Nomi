@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import {
-  recommendVideoGeneration,
-  SEEDANCE_2_APIMART_ARCHETYPE,
-  SEEDANCE_2_5_APIMART_ARCHETYPE,
-  type VideoModelCandidate,
-} from "../videoCapabilities";
-import type { ArchetypeExpressionChannel, ModelArchetype } from "./types";
+import { recommendVideoGeneration } from "../videoCapabilities";
+import { validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
+import { HAILUO_2_3_ARCHETYPE } from "../videoCapabilities/hailuo23";
+import { MINIMAX_H3_APIMART_ARCHETYPE } from "../videoCapabilities/minimaxH3Apimart";
+import { SEEDANCE_2_APIMART_ARCHETYPE } from "../videoCapabilities/seedanceApimart";
+import { SEEDANCE_2_5_APIMART_ARCHETYPE } from "../videoCapabilities/seedance25Apimart";
+import type { VideoModelCandidate } from "../videoCapabilities/recommendation";
+import type { ArchetypeExpressionChannel } from "../videoCapabilities/types";
+import type { ModelArchetype } from "./types";
 
 const seedance20: VideoModelCandidate = {
   provider: "apimart",
@@ -232,5 +234,63 @@ describe("APIMart video recommendation", () => {
 
     expect(result.nextAction).toContain("参考图或参考视频");
     expect(result.nextAction).not.toContain("APIMart Seedance");
+  });
+
+  it("rejects MiniMax H3 firstlast when only first_frame is supplied and chooses first instead", () => {
+    const h3: VideoModelCandidate = {
+      provider: "apimart",
+      modelKey: "MiniMax-H3",
+      label: "MiniMax H3",
+      archetype: MINIMAX_H3_APIMART_ARCHETYPE,
+    };
+    const result = recommendVideoGeneration(
+      { prompt: "镜头缓慢推进", references: [{ kind: "image", role: "first_frame" }] },
+      [h3],
+    );
+
+    expect(result.recommendations.map((item) => item.modeId)).toEqual(["first"]);
+  });
+
+  it("rejects MiniMax H3 ref when aggregate references exceed maxTotalReferences (12)", () => {
+    const h3: VideoModelCandidate = {
+      provider: "apimart",
+      modelKey: "MiniMax-H3",
+      label: "MiniMax H3",
+      archetype: MINIMAX_H3_APIMART_ARCHETYPE,
+    };
+    const result = recommendVideoGeneration(
+      {
+        prompt: "多模态参考超出总数上限",
+        references: [
+          ...Array.from({ length: 9 }, () => ({ kind: "image" as const, role: "reference" as const })),
+          ...Array.from({ length: 3 }, () => ({ kind: "video" as const, role: "reference" as const })),
+          { kind: "audio" as const, role: "audio" as const },
+        ],
+      },
+      [h3],
+    );
+
+    expect(result.recommendations).toHaveLength(0);
+  });
+
+  it("respects Hailuo 2.3 cross-field resolution/duration constraint when quality=final and durationSeconds=10", () => {
+    const hailuo: VideoModelCandidate = {
+      provider: "apimart",
+      modelKey: "MiniMax-Hailuo-2.3",
+      label: "Hailuo 2.3",
+      archetype: HAILUO_2_3_ARCHETYPE,
+    };
+    const result = recommendVideoGeneration(
+      { prompt: "高清晰度长镜头", goals: { quality: "final", durationSeconds: 10 } },
+      [hailuo],
+    );
+
+    expect(result.recommendations[0]).toMatchObject({
+      modeId: "t2v",
+      params: { resolution: "1080p", duration: 6 },
+    });
+    expect(result.recommendations[0]?.limitations.join(" ")).toContain("超出");
+    const t2vMode = HAILUO_2_3_ARCHETYPE.modes.find((mode) => mode.id === "t2v")!;
+    expect(validateModeConstraints(t2vMode, result.recommendations[0]!.params, {})).toBeNull();
   });
 });

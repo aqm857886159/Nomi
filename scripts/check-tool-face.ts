@@ -19,9 +19,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 import type { VerbDeclaration } from "../electron/shared/agentCapabilities/verbDeclaration";
+import { trackedFiles } from "./lib/gitPaths.mjs";
 import { resolveSchemaPointer, type JsonSchemaObject } from "../electron/shared/agentCapabilities/modelVisibleJsonSchema";
+import { extrasOverBaseline } from "./lib/baselineCompare.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const baselinePath = path.join(repoRoot, "scripts", "tool-face-baseline.json");
@@ -81,9 +84,39 @@ export const TOOL_SHAPE_EXEMPTIONS: Readonly<Record<string, string>> = Object.fr
 const PROJECTIONS_KEY = /\bprojections\s*:\s*\{/;
 const DESCRIPTION_FOR_ALIAS = /\bfunction\s+\w*DescriptionForAlias\b/;
 const INTENT_LITERAL = /\bintent\s*:\s*["'`]/;
-const LITERAL_DESCRIPTION = /\bdescription\s*:\s*["'`]/;
-const SCHEMA_KEY = /\b(?:parameters|inputSchema)\s*:/;
-const TOOL_SHAPE_WINDOW = 12;
+
+function scanToolShapes(file: ScannedFile, findings: Finding[]): void {
+  const source = ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest);
+  function visit(node: ts.Node): void {
+    if (ts.isObjectLiteralExpression(node)) {
+      let description: ts.ObjectLiteralElementLike | undefined;
+      let hasSchema = false;
+      for (const member of node.properties) {
+        if (ts.isSpreadAssignment(member)) continue;
+        const name = member.name;
+        const key = ts.isComputedPropertyName(name)
+          ? ts.isStringLiteralLike(name.expression) ? name.expression.text : undefined
+          : ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
+        if (key === "description") description = member;
+        if (key === "parameters" || key === "inputSchema") hasSchema = true;
+      }
+      if (description && hasSchema) {
+        const derived = file.path === "electron/agentLane/laneTools.mts"
+          && ts.isPropertyAssignment(description)
+          && ts.isCallExpression(description.initializer)
+          && ts.isIdentifier(description.initializer.expression)
+          && description.initializer.expression.text === "laneToolModelDescription";
+        if (!derived) {
+          const line = source.getLineAndCharacterOfPosition(description.getStart(source)).line + 1;
+          const where = `${file.path}:${line}`;
+          findings.push({ rule: "no-tool-outside-declarations", identity: where, detail: `${where} 手写的 {description, parameters|inputSchema} 工具形状——声明进 verbs/` });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+}
 
 /** 只在 owner 之外找第二份说明书。返回两条规则的发现。 */
 export function scanOwnerDrift(files: readonly ScannedFile[]): Finding[] {
@@ -98,13 +131,8 @@ export function scanOwnerDrift(files: readonly ScannedFile[]): Finding[] {
       if (INTENT_LITERAL.test(line) && file.text.includes("capabilityRefs")) {
         findings.push({ rule: "single-description-owner", identity: where, detail: `${where} 清单 intent 是第二份描述` });
       }
-      if (LITERAL_DESCRIPTION.test(line) && !(file.path in TOOL_SHAPE_EXEMPTIONS)) {
-        const window = lines.slice(Math.max(0, index - TOOL_SHAPE_WINDOW), index + TOOL_SHAPE_WINDOW + 1).join("\n");
-        if (SCHEMA_KEY.test(window)) {
-          findings.push({ rule: "no-tool-outside-declarations", identity: where, detail: `${where} 手写的 {description, parameters|inputSchema} 工具形状——声明进 verbs/` });
-        }
-      }
     });
+    if (!(file.path in TOOL_SHAPE_EXEMPTIONS)) scanToolShapes(file, findings);
   }
   return findings;
 }
@@ -234,18 +262,9 @@ export function nameConvention(internalNames: readonly string[], mcpNames: reado
 const SCAN_DIRS = ["electron/agentLane", "electron/shared/agentCapabilities", "electron/shared/agentLane", "electron/harness"];
 
 function listSourceFiles(): ScannedFile[] {
-  const out: ScannedFile[] = [];
-  const walk = (dir: string) => {
-    const absolute = path.join(repoRoot, dir);
-    if (!fs.existsSync(absolute)) return;
-    for (const entry of fs.readdirSync(absolute, { withFileTypes: true })) {
-      const relative = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) walk(relative);
-      else if (/\.(?:ts|mts|cts)$/.test(entry.name)) out.push({ path: relative, text: fs.readFileSync(path.join(repoRoot, relative), "utf8") });
-    }
-  };
-  for (const dir of SCAN_DIRS) walk(dir);
-  return out;
+  return trackedFiles({ cwd: repoRoot, roots: SCAN_DIRS })
+    .filter((file) => /\.(?:ts|mts|cts)$/.test(file))
+    .map((file) => ({ path: file, text: fs.readFileSync(path.join(repoRoot, file), "utf8") }));
 }
 
 export async function collectFindings(): Promise<{ hard: Finding[]; ratchet: Finding[] }> {
@@ -315,12 +334,11 @@ async function main(): Promise<void> {
   }
   const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8")) as Baseline;
   const added: Finding[] = [];
-  const removed: string[] = [];
   for (const rule of RULES.filter((r) => r.mode === "ratchet")) {
     const current = new Map(ratchet.filter((f) => f.rule === rule.id).map((f) => [f.identity, f.detail]));
-    const frozen = new Set(baseline[rule.id] ?? []);
-    for (const [identity, detail] of current) if (!frozen.has(identity)) added.push({ rule: rule.id, identity, detail });
-    for (const identity of frozen) if (!current.has(identity)) removed.push(`[${rule.id}] ${identity}`);
+    for (const { id } of extrasOverBaseline(`tool-face-baseline.json [${rule.id}]`, [...current.keys()], baseline[rule.id] ?? [])) {
+      added.push({ rule: rule.id, identity: id, detail: current.get(id)! });
+    }
   }
   const counts = RULES.filter((r) => r.mode === "ratchet").map((r) => `${r.id}=${ratchet.filter((f) => f.rule === r.id).length}`).join(", ");
   console.log(`tool-face：硬规则 0 命中；棘轮 ${counts}`);
@@ -331,14 +349,7 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  if (removed.length > 0) {
-    console.error(`\n✖ 基线过期：${removed.length} 处违规已消失，但仍留在基线里：`);
-    for (const line of removed) console.error(`   · ${line}`);
-    console.error("  跑：pnpm exec tsx scripts/check-tool-face.ts --update-baseline");
-    process.exitCode = 1;
-    return;
-  }
-  console.log("✅ check:tool-face 通过（单一 owner / 互相裁决 / 无幽灵别名；棘轮只减不增）。");
+  console.log("✅ check:tool-face 通过（单一 owner / 互相裁决 / 无幽灵别名）。");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main();

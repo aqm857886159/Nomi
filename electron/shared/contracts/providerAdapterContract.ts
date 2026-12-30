@@ -36,3 +36,7 @@ const TERMINAL_RUN_STAGE_SET: ReadonlySet<AdapterRunStage> = new Set(TERMINAL_RU
 export function isTerminalAdapterRunStage(stage: AdapterRunStage): stage is TerminalAdapterRunStage {
   return TERMINAL_RUN_STAGE_SET.has(stage);
 }
+
+/** 认证远端提交状态和界面可重试判断共享同一份词表。 */
+export const CERTIFICATION_SUBMISSION_STATES = ["idle", "submitting", "submitted", "unknown", "settled"] as const;
+export type CertificationSubmissionState = typeof CERTIFICATION_SUBMISSION_STATES[number];

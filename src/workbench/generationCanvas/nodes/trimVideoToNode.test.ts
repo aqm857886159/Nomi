@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { requestTaskCancel } from '../runner/localTaskControl'
 
@@ -80,6 +81,14 @@ describe('直接剪辑：落卡 / 进度 / 结果', () => {
     await flush()
     expect(state().nodes.find((node) => node.id === card.id)).toMatchObject({ status: 'success', result: { type: 'video', url: 'nomi-local://trimmed' } })
     expect(state().nodes.find((node) => node.id === 'video')).toMatchObject({ status: 'success', result: { url: 'nomi-local://video' } })
+  })
+
+  it('把恰好 100 毫秒的区间原样传给主进程', async () => {
+    fixture.trim.mockResolvedValue({ url: 'nomi-local://trimmed', durationSeconds: 0.1 })
+    const range = { startSeconds: 1.1, endSeconds: 1.2 }
+    expect(startVideoTrim(video, range, vi.fn())).not.toBeNull()
+    expect(fixture.trim).toHaveBeenCalledWith(expect.objectContaining(range))
+    await flush()
   })
 
   it('区间短于 0.1 秒：不建卡、说清原因', () => {

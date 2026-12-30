@@ -74,6 +74,7 @@ const DEFAULT_COLLAPSED: readonly string[] = [
   'pixverse-v6-max',
   'muse-video-ext',
   'flux-3-video',
+  'flux-3-video-sample',
   'Omni-Flash-Ext',
   'gemini-omni-1.2-flash',
   'gemini-omni-1.2-flash-ext',
@@ -81,7 +82,6 @@ const DEFAULT_COLLAPSED: readonly string[] = [
   // 图片
   'gpt-image-2.5-sunburst',
   'gpt-image-2',
-  'gemini-3.1-flash-image-preview',
   'gemini-nano-banana-2.1-ext',
   'gemini-nano-banana-3-ext',
   'gemini-3.1-flash-lite-image',
@@ -169,7 +169,7 @@ export function applyModelBoxDefaults<T extends DefaultsRow>(
     .map(({ row }) => ({ row, collapsed: defaultCollapsed(row) }))
 }
 
-/** 测试用：两张表里登记的全部标识。 */
+/** 测试用：两张表里登记的全部标识。 @internal 只给测试用 */
 export function registeredModelBoxDefaultKeys(): string[] {
   return [...DEFAULT_ORDER, ...DEFAULT_COLLAPSED]
 }

@@ -30,6 +30,23 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
     expect(write({ options: setting("resolution", "2K"), aspectRatio: "16:9" }, { durationSec: 5 }))
       .toMatchObject({ shots: [{ parameters: { duration: 5, aspectRatio: "16:9", resolution: "2K" } }] });
   });
+  it("照着一条拆过的片子写：每一镜记上学的是哪几行，新加的记成没有来处；说了行没说哪张表就点明缺什么", () => {
+    const note = "多半在讲成分\n问话的她换成了一块秒表";
+    const { shots } = send("add_shots", { media: "video", filmTableId: "table-1", filmNote: note, shots: [
+      { prompt: "挤一条", filmRowIds: ["fact-3", "fact-4"] }, { prompt: "新加的一镜" },
+    ] }) as { shots: Array<{ storyboard?: unknown }> };
+    expect(shots[0]!.storyboard).toEqual({ learnedFrom: { tableNodeId: "table-1", rowIds: ["fact-3", "fact-4"], note } });
+    expect(shots[1]!.storyboard).toEqual({ learnedFrom: { tableNodeId: "table-1", rowIds: [], note } });
+    expect(() => write({}, { filmRowIds: ["fact-3"] })).toThrow(expect.objectContaining({
+      failure: expect.objectContaining({ issues: [expect.objectContaining({ path: "shots[0].filmRowIds", note: expect.stringContaining("add filmTableId") })] }),
+    }));
+  });
+  it("照着片子写的秒数是片子里占几秒：原样记下，拍几秒往上取；不照片子写的照旧一字不改", () => {
+    const rows = (fields: Record<string, unknown>) => (send("add_shots", { media: "video", ...fields, shots: [{ prompt: "p", durationSec: 2.5 }, { prompt: "p", durationSec: 4 }] }) as {
+      shots: Array<{ parameters: unknown; storyboard?: { learnedFrom: { seconds?: number } } }> }).shots;
+    expect(rows({ filmTableId: "table-1" }).map(shot => [shot.parameters, shot.storyboard!.learnedFrom.seconds])).toEqual([[{ duration: 3 }, 2.5], [{ duration: 4 }, 4]]);
+    expect(rows({}).map(shot => [shot.parameters, shot.storyboard])).toEqual([[{ duration: 2.5 }, undefined], [{ duration: 4 }, undefined]]);
+  });
   it("完整名字带供应商，略去名字由宿主补，引用只递 assetId", () => {
     expect(write({ model: "video-1@apimart" }, { references: ["asset-1"] }))
       .toMatchObject({ shots: [{ providerId: "apimart", modelId: "video-1", references: [{ assetId: "asset-1" }] }] });
@@ -52,8 +69,8 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
   it("新开和补写分开；单镜也保留标题，卡片写入作者信息", () => {
     expect(write({ operationId: "new" }, { title: "雨夜" })).toMatchObject({ operation: "create", newPlan: true, shots: [{ title: "雨夜" }] });
     expect(write({ operationId: "op-1" })).toMatchObject({ operation: "extend", operationId: "op-1" });
-    expect(send("add_anchors", { anchors: [{ title: "小雨", kind: "character", prompt: "雨衣", carrier: "visual" }] }))
-      .toMatchObject({ shots: [{ role: "anchor", prompt: "雨衣", title: "小雨", storyboard: { kind: "character", carrier: "visual" } }] });
+    expect(send("add_anchors", { anchors: [{ title: "小雨", kind: "character", prompt: "雨衣" }] }))
+      .toMatchObject({ shots: [{ role: "anchor", prompt: "雨衣", title: "小雨", storyboard: { kind: "character" } }] });
     expect(send("add_shots", { operationId: "op-2", media: "video", shots: [{ prompt: "a", title: "甲" }, { prompt: "b", references: ["c"] }] }))
       .toMatchObject({ operation: "extend", operationId: "op-2", shots: [{ title: "甲", taskKind: "text_to_video" }, { taskKind: "image_to_video" }] });
   });
@@ -101,8 +118,8 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
   it.each(SHOT_WRITES)("%s 给模型的每一层只有完整模型名，不出现供应商或候选格", name => {
     const schema = toPublishedJsonSchema(VERB_DECLARATIONS.find(verb => verb.name === name)!.schema);
     const json = JSON.stringify(schema);
-    expect(json).toContain('"model":');
-    if (name !== "add_anchors") expect(json).toContain('"firstFrameModel":');
+    if (name !== "arrange_shots") expect(json).toContain('"model":');
+    if (name !== "add_anchors" && name !== "arrange_shots") expect(json).toContain('"firstFrameModel":');
     expect(json).not.toMatch(/"(modelId|modelKey|vendor|providerId|modelVendor|candidate|provider|taskKind|parameters|storyboard)":/);
   });
 });
@@ -116,10 +133,10 @@ describe("「模型从哪拿到这个值」那条轴（投影接不住它，所�
 
   it("「还没进表」的清单也是棘轮：静默的空白与「想过了」长得一模一样，所以它必须被写出来", () => {
     expect([...NOT_YET_DECLARED].sort()).toEqual([
-      "arrange_canvas", "list_models", "look_at_media", "make_artifact",
-      "read_script", "read_timeline", "stage_shot", "start_model_setup", "write_script",
+      "list_models", "make_artifact",
+      "read_script", "read_timeline", "start_model_setup", "write_script",
     ]);
     // 两份名单不许有交集，加起来也不许漏掉任何一个动词——否则「没进表」就成了静默的第三种状态。
-    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(34);
+    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(43);
   });
 });

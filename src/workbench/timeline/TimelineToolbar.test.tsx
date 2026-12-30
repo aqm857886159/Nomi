@@ -11,7 +11,6 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { StoryboardDesign } from '../workbenchTypes'
 import { loadTimeline } from './kernel/timelineSavedForm'
-import { beginPointerSession } from './timelineGesture'
 import { TimelineToolbar } from './TimelineToolbar'
 import type { TimelineClip } from './timelineTypes'
 
@@ -46,9 +45,9 @@ function hint(name: string): string {
   act(() => { vi.advanceTimersByTime(2000) })
   return said
 }
-const show = () => act(() => root.render(
+const show = (canvas = true) => act(() => root.render(
   <MantineProvider><TooltipProvider>
-    <TimelineToolbar run={run} viewportWidth={1200} onRegenerate={regenerate} onAddMusic={addMusic} onArrange={() => {}} onOpenShortcuts={() => {}} onCollapse={() => {}} />
+    <TimelineToolbar run={run} viewportWidth={1200} onRegenerate={regenerate} onAddMusic={canvas ? addMusic : undefined} onArrange={() => {}} onOpenShortcuts={() => {}} onCollapse={canvas ? () => {} : undefined} />
   </TooltipProvider></MantineProvider>,
 ))
 const select = (...ids: string[]) => act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ids }))
@@ -95,13 +94,21 @@ describe('没选中任何一段', () => {
     expect(hint('undo')).toBe(i18n.t('timelineEditor.toolbar.undoNone'))
   })
 
-  it('「更多」里加得了配乐：生成页的素材栏不列音频，这一颗是那边唯一能点的入口', () => {
+  it('剪辑页的素材栏可直接试听，不在更多里提供只会切换筛选的添加配乐', () => {
+    show(false)
+    act(() => { item('more').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
+    const menu = document.querySelector('[role="menu"]')
+    expect(menu?.querySelector('[data-menu-item="arrange"]')).toBeTruthy()
+    expect(menu?.querySelector('[data-menu-item="add-music"]')).toBeNull()
+    expect(addMusic).not.toHaveBeenCalled()
+  })
+
+  it('生成页的素材栏不列音频，保留更多里的配乐入口', () => {
     act(() => { item('more').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
     const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((one) => one.textContent?.includes(i18n.t('timelineEditor.toolbar.addMusic')))!
     act(() => entry.click())
     expect(addMusic).toHaveBeenCalledOnce()
   })
-
   it('分割切的是播放头压着的那一镜，名字说出来；键盘上的 S 这时切不了，就不写这个键', () => {
     expect(hint('split')).toBe('分割镜 02')
     press('split')
@@ -116,41 +123,19 @@ describe('没选中任何一段', () => {
     expect(hint('split')).toBe(i18n.t('timelineEditor.toolbar.splitNone'))
   })
 
-  it('拖着播放头掠过每一镜的头一帧：分割不跟着一灰一黑地闪，松手才按停下的地方算', () => {
-    const at = (timelinePlayheadFrame: number) => act(() => useWorkbenchStore.setState({ timelinePlayheadFrame }))
-    let session!: ReturnType<typeof beginPointerSession>
-    act(() => { session = beginPointerSession({ event: { pointerId: 1, currentTarget: host } }) })
-    const seen = [0, 45, 90, 30].map((frame) => { at(frame); return item('split').disabled })
-    expect(seen).toEqual([false, false, false, false])
-    at(0)
-    act(() => session.cancel())
-    expect(item('split').disabled).toBe(true)
-  })
 })
 
 describe('选中一段', () => {
-  it('镜头：中间出「重新生成镜 02」，点了就是它；删除说的是真会删掉的那一镜，字幕留着就不提字幕；分割写上 S', () => {
+  it('镜头：中间什么都不出，再出一版在右边那张卡里；删除说的是真会删掉的那一镜，字幕留着就不提字幕；分割写上 S', () => {
     select('2')
-    expect(items()).toEqual(['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'regenerate', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
-    expect(item('regenerate').textContent).toBe('重新生成镜 02')
-    press('regenerate')
-    expect(regenerate).toHaveBeenCalledWith('2')
+    expect(items()).toEqual(['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
     expect(hint('delete')).toBe('删除镜 02（⌫）')
     expect(hint('split')).toBe('分割镜 02（S）')
   })
 
-  it('自己导入的素材、配乐：没有东西可以重新生成，中间那一格空着', () => {
-    for (const id of ['own', 'music']) {
-      select(id)
-      expect(items()).not.toContain('regenerate')
-    }
+  it('配乐：删除说的是它的名字', () => {
+    select('music')
     expect(hint('delete')).toBe('删除「雨夜钢琴」（⌫）')
-  })
-
-  it('这一镜正在生成：钮还在原地，点不了', () => {
-    act(() => useGenerationCanvasStore.setState({ nodes: [node(1), node(2, { status: 'running' })] }))
-    select('2')
-    expect(item('regenerate').disabled).toBe(true)
   })
 
   it('选中的是字幕：删除说的是字幕', () => {
@@ -188,10 +173,10 @@ describe('有一镜没生成出来', () => {
     expect(item('failed').textContent).not.toContain(i18n.t('timelineEditor.toolbar.keepsPrevious', { reason: 'upstream says no' }))
   })
 
-  it('选中了别的镜，中间说的是选中的那一镜', () => {
+  it('选中了别的好镜头，中间就空着', () => {
     fail()
     select('1')
     expect(items()).not.toContain('failed')
-    expect(item('regenerate').textContent).toBe('重新生成镜 01')
+    expect(items()).not.toContain('regenerate')
   })
 })

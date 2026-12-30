@@ -74,6 +74,7 @@
     {
       "place": "设计实验室 v4 屏（同一个生产组件，同一张图覆盖）",
       "files": [
+        "src/devlab/designLab/shotTable/RemadeChatStage.tsx",
         "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
         "src/devlab/designLab/v4/b2cFormFixtures.tsx",
         "src/devlab/designLab/v4/states/01-vocabulary.tsx",
@@ -98,6 +99,12 @@
       "what": "11-09：加「回到最新」圆钮，底部正中、不贴底才出现",
       "source": "docs/design/boards/2026-11-09-conversation-jump-to-latest/ConversationJumpToLatest.board.json",
       "stillValid": "算数：本板只加点"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "设计实验室的样品页（用量圈各种样子），只在开发时看，用的就是同一个生产组件"
     }
   ]
 }

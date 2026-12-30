@@ -4,8 +4,10 @@
  * 从 electron/preload.ts 抽出来（R9：preload.ts 顶着 800 行硬上限，每加一条桥都在撞线）。
  * 这里**只搬家、不改行为**：每个键、每条频道名、每句注释都逐字保留，preload.ts 用 `...mediaBridge` 组装，暴露给渲染层的对象形状逐字节不变。
  */
+import type { ScreenshotPreview } from "../shared/contracts/screenshotPreview";
 import { ipcRenderer, webUtils } from "electron";
 import type { AssetLocalizationEvent } from "../shared/assets/assetLocalizationEvent";
+import type { AutoSaveOutcome, AutoSavePrefs, AutoSaveSettings } from "../shared/contracts/autoSave";
 import { invokeSync, taskEventSubscription } from "./ipcCall";
 import type { ExportJobEvent } from "../export/exportJobManager";
 import { importNativeFileFromPreload } from "../assets/nativeFileBridge";
@@ -36,6 +38,7 @@ export const mediaBridge = {
       getPathForFile: (nativeFile) => webUtils.getPathForFile(nativeFile),
       invoke: (channel, request) => ipcRenderer.invoke(channel, request),
     }),
+    cancelImport: (payload: { requestId: string }) => ipcRenderer.invoke("nomi:assets:cancel-import", { requestId: payload.requestId }),
     copyFiles: (payload: unknown) => ipcRenderer.invoke("nomi:assets:copy-files", payload),
     storageCapacity: (payload: unknown) => ipcRenderer.invoke("nomi:assets:storage-capacity", payload),
     reportVideoCodecs: (payload: unknown) => ipcRenderer.invoke("nomi:assets:report-video-codecs", payload),
@@ -47,8 +50,8 @@ export const mediaBridge = {
     readSound: (payload: unknown) => ipcRenderer.invoke("nomi:assets:read-sound", payload),
     cancelReadSound: (payload: unknown) => ipcRenderer.invoke("nomi:assets:cancel-read-sound", payload),
     cancelPreview: (payload: unknown) => ipcRenderer.invoke("nomi:assets:cancel-preview", payload),
-    // 引导示例项目：把随包成图落成项目资产，回 clientId → nomi-local URL（渲染侧算不出稳定地址）。
-    seedOnboardingDemo: (payload: unknown) => ipcRenderer.invoke("nomi:assets:seed-onboarding-demo", payload),
+    // 随包片子：把画面、配乐和对话写进他刚建的项目，回每份素材的 nomi-local 地址（渲染侧算不出稳定地址）。
+    seedFirstFilm: (payload: unknown) => ipcRenderer.invoke("nomi:assets:seed-first-film", payload),
     download: (payload: unknown) =>
       ipcRenderer.invoke("nomi:assets:download", payload) as Promise<{
         ok: boolean;
@@ -57,11 +60,11 @@ export const mediaBridge = {
       }>,
     // 自动另存（生成完成即调，best-effort）+ 集中设置页读写/选目录。
     autoSave: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:assets:auto-save", payload) as Promise<{ ok: boolean; path?: string }>,
+      ipcRenderer.invoke("nomi:assets:auto-save", payload) as Promise<AutoSaveOutcome>,
     getAutoSavePrefs: () =>
-      ipcRenderer.invoke("nomi:settings:auto-save-get") as Promise<{ enabled: boolean; dir: string }>,
-    setAutoSavePrefs: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:settings:auto-save-set", payload) as Promise<{ enabled: boolean; dir: string }>,
+      ipcRenderer.invoke("nomi:settings:auto-save-get") as Promise<AutoSaveSettings>,
+    setAutoSavePrefs: (payload: AutoSavePrefs) =>
+      ipcRenderer.invoke("nomi:settings:auto-save-set", payload) as Promise<AutoSaveSettings>,
     pickSaveDir: () => ipcRenderer.invoke("nomi:settings:pick-dir") as Promise<{ dir: string }>,
   },
   browser: {
@@ -175,6 +178,12 @@ export const mediaBridge = {
       ipcRenderer.invoke("nomi:video:deconstruct", payload) as Promise<unknown>,
     cancelDeconstruct: (payload: unknown) =>
       ipcRenderer.invoke("nomi:video:deconstruct-cancel", payload) as Promise<{ ok: boolean }>,
+    listen: (payload: Record<string, unknown>) => ipcRenderer.invoke("nomi:video:listen", payload) as Promise<unknown>,
+    onListenProgress: (callback: (event: unknown) => void) => {
+      const listener = (_event: unknown, payload: unknown) => callback(payload);
+      ipcRenderer.on("nomi:video:listen-progress", listener);
+      return () => { ipcRenderer.removeListener("nomi:video:listen-progress", listener); };
+    },
   },
   screenshot: {
     get: () => ipcRenderer.invoke("nomi:screenshot:get") as Promise<unknown>,
@@ -182,8 +191,8 @@ export const mediaBridge = {
     openPermissionSettings: () => ipcRenderer.invoke("nomi:screenshot:open-permission-settings") as Promise<unknown>,
     // 走查专用：对应的 handler 只在主进程 NOMI_E2E=1 时注册，生产环境这里会直接 reject（门禁在主进程侧）。
     e2eCapture: () => ipcRenderer.invoke("nomi:screenshot:e2e-capture") as Promise<unknown>,
-    onCaptured: (cb: (payload: { url: string; width: number; height: number; surfaceBinding: unknown }) => void) => {
-      const listener = (_: unknown, value: { url: string; width: number; height: number; surfaceBinding: unknown }) => cb(value);
+    onCaptured: (cb: (payload: ScreenshotPreview) => void) => {
+      const listener = (_: unknown, value: ScreenshotPreview) => cb(value);
       ipcRenderer.on("nomi:screenshot:captured", listener);
       return () => ipcRenderer.removeListener("nomi:screenshot:captured", listener);
     },

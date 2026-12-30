@@ -1,11 +1,18 @@
 import { z } from 'zod'
 
 // Canonical values shared by the renderer controls, edit kernel and wire projections.
+export const previewAspectSchema = z.enum(['16:9', '9:16', '1:1', '4:5', '3:4', '4:3', '21:9'])
 export const FRAMING_SCALE_MIN = 0.25
 export const FRAMING_SCALE_MAX = 4
 export const OVERLAY_SCALE_MIN = 0.2
 export const OVERLAY_SCALE_MAX = 5
 export const TEXT_FONT_IDS = ['default', 'songti', 'kaiti', 'yuanti', 'serif-en'] as const
+
+export const DEFAULT_TEXT_FONT_ID: typeof TEXT_FONT_IDS[number] = 'default'
+export const DEFAULT_TEXT_POSITION = {
+  caption: { x: 0.5, y: 0.86 },
+  title: { x: 0.5, y: 0.5 },
+} as const
 
 export const framingSchema = z.strictObject({
   fit: z.enum(['contain', 'cover']).describe('Contain the whole image or cover the frame.'),
@@ -25,11 +32,18 @@ export const captionLookSchema = z.strictObject({
 })
 export type CaptionLook = z.infer<typeof captionLookSchema>
 
+/** 单改颜色沿用预设；切换预设时只保留这次指定的颜色。 */
+export function resolveCaptionLook(previous: CaptionLook | undefined, patch: Partial<CaptionLook>): CaptionLook {
+  return { preset: patch.preset ?? previous?.preset ?? 'legacy-bar', ...(patch.color ? { color: patch.color } : {}) }
+}
+
+const textPositionDescription = 'Text center'
+
 export const textLayoutSchema = z.strictObject({
   position: z.strictObject({
     x: z.number().min(0).max(1).describe('Fraction of width from left'),
     y: z.number().min(0).max(1).describe('Fraction of height from top'),
-  }).describe('Text center'),
+  }).describe(textPositionDescription),
   scale: z.number().min(OVERLAY_SCALE_MIN).max(OVERLAY_SCALE_MAX).describe('Text zoom'),
   look: captionLookSchema.describe('Caption appearance'),
   fontFamily: z.enum(TEXT_FONT_IDS).describe('Typeface'),
@@ -38,7 +52,9 @@ export const textLayoutSchema = z.strictObject({
 /** 只写要改的：位置也可以只写一个方向，另一个留原来的。 */
 export const textLayoutPatchSchema = textLayoutSchema.partial().extend({
   look: captionLookSchema.partial().refine(({ preset, color }) => (preset ?? color) !== undefined, 'write preset, color or both').optional(),
-  position: textLayoutSchema.shape.position.partial().refine(({ x, y }) => (x ?? y) !== undefined, { message: 'write x, y or both' }).describe('Text center').optional(),
+  position: textLayoutSchema.shape.position.partial()
+    .refine(({ x, y }) => (x ?? y) !== undefined, { error: 'write x, y or both' })
+    .describe(textPositionDescription).optional(),
 })
 export type TextLayoutPatch = z.infer<typeof textLayoutPatchSchema>
 

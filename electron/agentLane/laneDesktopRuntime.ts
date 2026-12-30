@@ -11,10 +11,13 @@ import { desktopT, getDesktopLocale } from '../i18n'
 import type { DesktopCanvasReadRuntime } from '../capabilityCore/canvasReadMainRuntime'
 import type { LaneIpcDependencies } from './laneIpc'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
-import type { LaneWorkspaceHandle } from '../shared/agentLane/laneContracts'
+import { LANE_TIDY_AT, type LaneWorkspaceHandle } from '../shared/agentLane/laneContracts'
 import { assertProjectAgentBinding, type ProjectBinding } from '../shared/projectBinding'
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabilities/capabilityApprovalPolicy'
+import { readConfirmedGenerationModelDefaults } from '../settings/generationModelDefaultsSettings'
+import { starterVideoResolutionOf } from '../shared/generationAutoPolicy'
 import { readAgentApprovalPolicy, writeAgentApprovalPolicy } from '../settings/agentApprovalPolicySettings';
+import { readAgentTidyAt, writeAgentTidyAt } from '../settings/agentTidySettings'
 import { getSettingsRoot, getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
 import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
@@ -120,6 +123,8 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
     setModel(model: LaneComposerContext['model']): Promise<void>
     receipts: ReturnType<typeof createProjectAgentProposalReceiptService>
   } | undefined
+  /** 盘上那份的内存副本：对话一秒问几十次，写口只有下面的 `updateTidyAt`。 */
+  let tidyAt: ReturnType<typeof readAgentTidyAt> | undefined
   function validate(event: IpcMainInvokeEvent) {
     if (!current) throw new Error('agent_lane_closed')
     surface.surfaceCapture.assertProjectSession(event, current.session)
@@ -161,11 +166,13 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       const binding = request.binding!
       assertProjectAgentBinding(binding)
       const session = surface.surfaceCapture.openProjectSession(event, binding)
-      const projectDir = resolveWorkspaceProjectDir(binding.projectId, getWorkspaceRepositoryDeps())
-      if (!projectDir) throw new Error('project_identity_unavailable')
-      const identity = await measureProjectOpenMainStage('lane-identity', () => ensureWorkspaceProjectIdentity(projectDir))
+      const registeredDir = resolveWorkspaceProjectDir(binding.projectId, getWorkspaceRepositoryDeps())
+      if (!registeredDir) throw new Error('project_identity_unavailable')
+      const identity = await measureProjectOpenMainStage('lane-identity', () => ensureWorkspaceProjectIdentity(registeredDir))
       if (identity.projectId !== binding.projectId || identity.immutableProjectUuid !== binding.immutableProjectUuid
         || identity.projectGeneration !== binding.projectGeneration) throw new Error('project_binding_stale')
+      // Keep migration, receipts and tools on the root whose identity we just validated, even through a junction.
+      const projectDir = identity.canonicalRootPath
       const { migrateLaneLegacy } = createRequire(__filename)('./laneNativeLoader.cjs') as { migrateLaneLegacy: MigrateLaneLegacy }
       await measureProjectOpenMainStage('lane-legacy-migration', () => migrateLaneLegacy({ projectDir, userDataDir: getSettingsRoot(), binding, locale: getDesktopLocale(),
         labels: (locale) => ({ summaryPrefix: desktopT('agent.legacySummary', {}, locale),
@@ -176,6 +183,8 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       let composer: LaneComposerContext = parseLaneComposerContext({
         ...(request.model ? { model: request.model } : {}), approvalPolicy: readAgentApprovalPolicy(),
       })
+      // 这次打开或明确切档时交给窗口的权限上限。临时读失败后的恢复不等于用户刚授权。
+      let confirmedPolicy = composer.approvalPolicy
       let activeInput = composer
       // Credentials are resolved on send. Opening a project must always permit reading its saved conversation.
       let selected: ReturnType<typeof selectModel> | undefined
@@ -229,6 +238,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           spend: spend.resolve,
           attachments: createDesktopLaneAttachments(binding.projectId),
           modelDefaults: readLaneDeclaredDefaults,
+          tidyAt: () => tidyAt ??= readAgentTidyAt(),
           approval: { hasUserInterface: true, spendPolicy: effectiveApprovalPolicy },
         }))
       } catch (error) { ports.dispose(); spend.dispose(); throw error }
@@ -237,7 +247,8 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
         // 用户切档 → 主进程那份权威值当场跟着变（写口只有这一个）。外部 MCP、全自动调度、
         // 下一次开项目读到的都是它；调用方永远没有第二条路把档位「说」出来。
         setPolicy: (policy: LaneComposerContext['approvalPolicy']) => {
-          composer = { ...composer, approvalPolicy: writeAgentApprovalPolicy(policy) }
+          confirmedPolicy = writeAgentApprovalPolicy(policy)
+          composer = { ...composer, approvalPolicy: confirmedPolicy }
         },
         setModel: async (nextModel: LaneComposerContext['model']) => {
           const parsed = parseLaneComposerContext({
@@ -271,8 +282,8 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           if (next.thinkingLevel !== undefined && opened.projection().active.thinking.supportedLevels.includes(next.thinkingLevel)) {
             await opened.execute({ kind: 'thinking-level', level: next.thinkingLevel })
           }
-          // 幂等写盘只归唯一持久化写口 `writeAgentApprovalPolicy`，这里不做第二层内存短路。
-          composer = { ...next, approvalPolicy: writeAgentApprovalPolicy(next.approvalPolicy) }
+          // 排队的旧消息不授权。磁盘可以收紧当前权限，不能把窗口看到的询问改成直接生成。
+          composer = { ...next, approvalPolicy: confirmedPolicy.mode === 'direct' ? readAgentApprovalPolicy() : confirmedPolicy }
         },
       }
       let exposed: LaneWorkspaceHandle
@@ -286,12 +297,27 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       }
       owner.workspace = exposed
       current = owner
-      return exposed
+      return Object.assign(exposed, { initialApprovalPolicy: confirmedPolicy })
     },
-    updatePolicy: (event, value, workspace) => {
+    updatePolicy: (event, value, workspace, expectedResolution) => {
       validate(event)
       if (current!.workspace !== workspace) throw new Error('agent_lane_workspace_stale')
-      current!.setPolicy(parseLaneComposerContext({ approvalPolicy: value }).approvalPolicy)
+      const policy = parseLaneComposerContext({ approvalPolicy: value }).approvalPolicy
+      if (policy.mode === 'direct') {
+        // 确认档位到切权限之间，设置页也可能改了默认。与写权限同步完成，不能按另一档免确认发送。
+        const resolution = starterVideoResolutionOf(readConfirmedGenerationModelDefaults())
+        if (resolution !== expectedResolution) throw new Error('agent_lane_invalid_command')
+      }
+      current!.setPolicy(policy)
+    },
+    updateTidyAt: (event, value, workspace) => {
+      validate(event)
+      if (current!.workspace !== workspace) throw new Error('agent_lane_workspace_stale')
+      const at = LANE_TIDY_AT.find((choice) => choice === value)
+      if (at === undefined) throw new Error('agent_lane_invalid_command')
+      writeAgentTidyAt(at)
+      tidyAt = at
+      workspace.refreshTidyAt()
     },
     updateModel: async (event, value, workspace) => {
       validate(event)

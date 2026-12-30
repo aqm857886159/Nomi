@@ -19,6 +19,7 @@ import { catalogDirectReceipt, directRefinement, materializeCatalogResult, readM
 import { expectedMediaKind, readProviderStatusWord, requestEchoUrls } from "../tasks/taskResultReading";
 import { productionGenerationPayloadHash } from "../productionRun/productionGenerationAuthorization";
 import { readCatalog } from "../catalog/catalogStore";
+import { refusePausedModel } from "../catalog/pausedModelRefusal";
 import { builtinVendorScopeMatches, isBuiltinDirectKeyVendor } from "../catalog/builtinVendorSeeds";
 import { hasBuiltinCuratedExecution } from "../catalog/seedBuiltins";
 import { isCertificationOwnedConnection } from "../catalog/certificationOwnership";
@@ -26,7 +27,7 @@ import { billingKindForTaskKind, selectTaskMapping } from "../catalog/types";
 import type { BillingModelKind, CatalogState, HttpOperation, Mapping, Model, ProfileKind, Vendor } from "../catalog/types";
 import { derivePublishedExecution } from "../shared/modelPublication";
 import { buildProfileHttpRequest, profileBodySnapshot, sendProfileJson, transformProfileBodySync, type ProfileRequestBody } from "../catalog/profileHttpRequest";
-import { applyHeadlessParamDefaults } from "../catalog/taskParams";
+import { prepareHeadlessTaskParams } from "../catalog/taskParams";
 import { imageEditGuardError } from "../catalog/taskParamsGuard";
 import { modelReferenceSelection } from "../catalog/modelCatalogListing";
 import { resolveCustomCallExecution } from "../catalog/customCallMode";
@@ -38,6 +39,7 @@ import { profileAcceptanceIdentity } from "../tasks/responseParsing";
 import { randomUUID } from "node:crypto";
 import type { TaskRequest } from "../runtime";
 import "../catalog/apimartMinimaxH3";
+import "../catalog/apimartSeedAudioVoice";
 import { productionFixtureBaseOrigin } from "../shared/productionRunE2eFixtureGate";
 import {
   assertNoProjectionCredential,
@@ -56,8 +58,6 @@ import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
 import { ApimartGenerationProviderError as CatalogGenerationProviderError } from "./apimartGenerationErrors";
 import { catalogFingerprint, strictBaseUrl, preparedForSelection, findPrepared, type CatalogSelection, type PreparedRequest } from "./apimartGenerationIdentity";
 
-
-export { ApimartGenerationProviderError as CatalogGenerationProviderError } from "./apimartGenerationErrors";
 
 export type CatalogGenerationProviderOptions = {
   /**
@@ -184,7 +184,7 @@ function projectionRequest(
 ): { body: JsonRecord; sealed: ProfileRequestBody; request: TaskRequest } {
   if (!input.prompt || !input.prompt.trim()) throw new CatalogGenerationProviderError(`${vendorKey} prompt is required`);
   // 参考图落哪条通道由**用户选的档案模式**回答（与画布同一份声明、同一个降级函数），不由 body 猜；
-  // 没有模式可读的，说成标准输入键，交给 applyHeadlessParamDefaults 里同一个降级函数按 body 推出的声明放。
+  // 没有模式可读的，说成标准输入键，交给 prepareHeadlessTaskParams 里同一个降级函数按 body 推出的声明放。
   const createBody = selection.mapping.create.body;
   const { meta, kind, modelKey } = selection.model;
   const modeIdentity = { meta, kind, modelKey, vendorKey, modeId: input.modeId, variantId: input.variantId };
@@ -196,15 +196,16 @@ function projectionRequest(
   const archetypeId = selection.model.meta && typeof selection.model.meta === "object" && !Array.isArray(selection.model.meta)
     ? (selection.model.meta as Record<string, unknown>).archetypeId
     : undefined;
-  let defaulted: Record<string, unknown>;
+  let prepared: ReturnType<typeof prepareHeadlessTaskParams>;
   try {
     // 封进合同的变体随请求交给主人（extras.archetype.variantId，与画布路同口径；没有就不带）。与引擎 A（runtime.ts）、清单、第三闸同一份完整身份：自写能力合同声明的参考上限在这里（出网前）就拒。
-    defaulted = applyHeadlessParamDefaults(input.variantId ? { ...parameters, archetype: { variantId: input.variantId } } : parameters, modelReferenceSelection(vendorKey, selection.model, selection.mapping.taskKind, input.modeId),
-      selection.mapping.create.defaultParams, selection.mapping.create.body) || {};
+    prepared = prepareHeadlessTaskParams(input.variantId ? { ...parameters, archetype: { variantId: input.variantId } } : parameters, modelReferenceSelection(vendorKey, selection.model, selection.mapping.taskKind, input.modeId),
+      selection.mapping.create.defaultParams, selection.mapping.create.body);
   } catch (error) {
     // 拒发的原话（「这个模型最多收 N 张图片参考。」）原样交给调用方，不改写成笼统的「defaults 无效」。
     throw new CatalogGenerationProviderError(error instanceof Error ? error.message : String(error), { cause: error });
   }
+  const defaulted = prepared.extras ?? {};
   // 发哪个 model 串不在这里决定：把封进合同的档案选择（模式 / 变体）交给参数层，由线上模型名的唯一 owner
   // （wireModelIdentity.resolveWireModel）按这条 mapping 的声明与连接名决定——与画布那条路同一个函数。
   // 以前这里自己用 transportModelId / headless 默认补 model，自建中转于是收到档案里别家的线上名（2026-10-16）。
@@ -239,6 +240,9 @@ function projectionRequest(
     true,
     selection.model.labelZh || selection.model.modelKey,
     selection.mapping.create.body,
+    undefined,
+    undefined,
+    { sends: "mapping-body", checkedVideoMode: prepared.checkedVideoMode, paramMap: selection.mapping.create.paramMap },
   );
   if (guardError) throw new CatalogGenerationProviderError(guardError);
   let built: ReturnType<typeof buildProfileHttpRequest>;
@@ -291,6 +295,7 @@ function applyCatalogRequestTransform(
   if (!name) return body;
   const context = {
     baseUrl: strictBaseUrl(selection.vendor.baseUrlHint, vendorKey),
+    ...(options.requireStable ? { sealedCatalogModelKey: selection.model.modelKey } : {}),
     request,
   };
   try {
@@ -307,7 +312,9 @@ function applyCatalogRequestTransform(
   }
 }
 
-type CatalogProvider = GenerationProvider & {
+// 这一家自己按报文指纹封存批过的那一份（`preparedByPayloadHash`），所以不另收 `approvedRequestHash`。
+export type CatalogProvider = Omit<GenerationProvider, "submit"> & {
+  submit: (request: unknown, idempotencyKey: string) => ReturnType<GenerationProvider["submit"]>;
   submitWithContext: (request: unknown, key: string, input: GenerationProviderRequestInputV1) => ReturnType<GenerationProvider["submit"]>;
 };
 
@@ -374,7 +381,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
     body: ProfileRequestBody | undefined,
     context: string,
-    submit?: { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true },
+    submit: { paidSubmit: false } | { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true; acceptanceOperation: HttpOperation },
   ): Promise<JsonRecord> => {
     try {
       // 方法名大小写由 requestJson 统一归一（与改动前的 toUpperCase 同一结果）。
@@ -420,7 +427,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const apiKey = requireApiKey(target.vendor);
     const built = renderOperation(target, operation, request, providerMeta, apiKey);
     const body = action === "cancel" && operation.body != null ? built.sealed : undefined;
-    const raw = await send(target.vendor, apiKey, built, body, `task ${action}`);
+    const raw = await send(target.vendor, apiKey, built, body, `task ${action}`, { paidSubmit: false });
     return { status: readProviderStatusWord(raw, operation.response_mapping ?? null, target.mapping.statusMapping), raw };
   };
 
@@ -456,6 +463,8 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     idempotencyKey: string,
     requestInput?: GenerationProviderRequestInputV1,
   ) => {
+    // 合同封存之后模型才被名单停住的，派发这一刻仍按同一处主人拒发，一个字节都不出去。
+    refusePausedModel(selection.vendor.key, selection.model.modelKey);
     const declaration = selection.mapping.create.idempotency;
     let boundIdempotencyKey: BoundIdempotencyKey | undefined;
     if (declaration) {
@@ -491,6 +500,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const identity = boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey } : {};
     const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`, {
       paidSubmit: true,
+      acceptanceOperation: selection.mapping.create,
       ...(boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey, idempotencyDeclaration: declaration, retryOnIdempotentFailure: true as const } : {}),
     });
     const createMapping = isJsonRecord(selection.mapping.create.response_mapping) ? selection.mapping.create.response_mapping : null;
@@ -620,7 +630,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     query: queryTask,
     async materialize(input) {
       const id = input.providerTaskId.trim();
-      return materializeCatalogResult(input, selectionByTaskId.get(id), () => taskTargetFor(id, input.context, "query")?.mapping);
+      return materializeCatalogResult(input, selectionByTaskId.get(id), () => taskTargetFor(id, input.context, "query")?.mapping, vendorKey);
     },
     async reconcile(input) {
       if (!input.providerTaskId?.trim()) return { disposition: "indeterminate" };

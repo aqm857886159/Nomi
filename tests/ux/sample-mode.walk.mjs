@@ -7,14 +7,14 @@
 //
 // 各站（NOMI_SAMPLE_WALK_STATIONS=menu,sample,hd,second,plain,expiry 只跑点名的；后面的站依赖前面的样片）：
 //   menu    ★9-1 菜单「Seedance 2.5」下一行就是样片行、说明原文、图标同一枚；生成框模型格写全名；清晰度只有 480p。
-//   sample  ★9-2 / ★9-6 出样片（1 次 POST，draft:true + 480p）→ 节点下方一行「样片 · 剩 2 天」+「出高清」；
+//   sample  ★9-2 / ★9-6 出样片（1 次 POST，draft:true + 480p）→ 节点下方一行「样片 · 剩 6 天」+「出高清」；
 //           发送键印样片这一行（480p）的真价；出高清钮印「价未知」，读屏说 token 原因 + 价目日期（1080p 成片按 token 结算）。几何：行在节点框下、生成框上。字号按 token。
 //   hd      ★9-3 点「出高清」不弹框，替身只收 1 次 POST，键集合恰为 {model, draft_task_id, resolution}；
 //           在路上：样片照常可见、下方写「高清生成中」；落地进第 2 版「高清版」，角标 2，第 1 版还在；切回第 1 版那一行回来。
 //   recovery  480p 与 1080p 各在受理后重启同一项目，取回原单，POST 增量各 1。
 //   second  ★9-4 第二次出高清先弹确认：取消 / Esc 都不发；确认后从缓存取回第 2 版，POST 总数不变。
 //   plain   ★9-5 普通 Seedance 2.5 选 480p 真出一条：没有这一行、没有「出高清」。
-//   expiry  ★9-2 只拨渲染进程的钟（Playwright clock）：剩 2 小时多 → 不提醒；剩 1 小时多 / 48 分钟 → 提醒色；过 72 小时 →
+//   expiry  ★9-2 只拨渲染进程的钟（Playwright clock）：剩 2 小时多 → 不提醒；剩 1 小时多 / 48 分钟 → 提醒色；过 168 小时 →
 //           「已过期」、没有「出高清」、只有「重拍样片」，点了按样片再发 1 次（draft:true）。
 //
 // 用法：pnpm run build && node tests/ux/sample-mode.walk.mjs
@@ -30,7 +30,7 @@ import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled
 import { stationTimeout } from './_station-budget.mjs'
 import { expectArrivalsReachable, findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNode, canvasFitView, canvasSetZoomPercent, canvasZoomOutAboveDetailLine, canvasZoomPercent, canvasZoomStep, createBlankProject, selectOrAddCanvasNode, ensureAgentPanelOpen, nodeModelTrigger, openNodeModelMenu, openNodeParams, selectedNodeComposer, switchWorkspace } from './_shell.mjs'
-import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { sendCostText, uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { encryptFixtureKey, startFakeApimartServer } from './_mcpL2Fixture.mjs'
 import { buildWorld } from './_world.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -39,7 +39,7 @@ import { expectFinalVersionCards, expectMakeFinalButton } from './_sampleModeRow
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const HOUR = 3_600_000
 const MINUTE = 60_000
-const TTL_HOURS = 72
+const TTL_HOURS = 168
 const SIZE = { width: 1100, height: 690 }
 const LONG = stationTimeout({ operations: 6 })
 
@@ -59,8 +59,7 @@ const ONLY = new Set((process.env.NOMI_SAMPLE_WALK_STATIONS || STATIONS.join(','
 // 价读入仓快照（和主进程同一份）：样片按父行 480p × 5 秒的积分；出高清不在此（token 结算）。
 const snapshotRows = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
 const creditsFor = (tier) => String(Math.round(snapshotRows.models['seedance-2.5'].unitRates[tier] * 5 * 10 * 100) / 100)
-// 发送键 / 重新打样钮上的估价带「≈」（用户 12-20 拍板：积分纯数字看着像实扣）。
-const sampleCredits = `≈${creditsFor('480p')}`
+const sampleCredits = (locale) => sendCostText(locale, creditsFor('480p'))
 // 出高清（样片转成片）官方 Billing：「Settlement uses the corresponding token unit price」→ 价目主人读请求体里的 draft_task_id，印「价未知 · 按 token」。
 const OUT = walkEvidenceDir()
 fs.mkdirSync(OUT, { recursive: true })
@@ -93,6 +92,7 @@ async function launch(world, run, fake) {
     syntheticCredentialStorage: true,
     mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
     initialLocalStorage: {
+      __nomiE2E: '1', // 与付费走查共用画布只读断言，切主图仍用真实按钮。
       'nomi:locale:v1': run.locale,
       'nomi-color-scheme': run.scheme,
       'nomi:splash:v1': 'seen',
@@ -312,16 +312,21 @@ async function setVersionsSpread(win, nodeId, spread) {
   await expect(badge).toHaveAttribute('aria-pressed', String(spread))
 }
 
-async function setPrimary(win, nodeId, versionNo) {
+async function returnToSample(win, nodeId, locale, { sampleTaskId, finalTaskId }, message, screenshot) {
+  const node = nodeById(win, nodeId)
   await setVersionsSpread(win, nodeId, true)
-  const card = win.locator(`[data-version-grid="${nodeId}"] [data-version-card="${versionNo}"]`).first()
-  if ((await card.getAttribute('data-primary')) !== 'true') {
-    const keep = nodeById(win, nodeId).locator('.generation-canvas-v2-node__preview').first()
-    await onCanvas(win, card, `hover v${versionNo}`, { hover: true, keep })
-    await onCanvas(win, card.locator('[data-toolbar-action="set-primary"]').first(), `set v${versionNo} primary`, { keep })
-  }
-  await expect(card, `v${versionNo} is primary`).toHaveAttribute('data-primary', 'true')
+  const check = primary => expectFinalVersionCards(node, locale, { message, sampleTaskId, finalTaskId, primary })
+  const ids = await check(2)
+  if (screenshot) await screenshotSettled(win, { path: screenshot })
+  const card = node.locator('[data-version-grid] [data-version-card="1"]')
+  const keep = node.locator('.generation-canvas-v2-node__preview').first()
+  await onCanvas(win, card, 'hover v1', { hover: true, keep })
+  await onCanvas(win, card.locator('[data-toolbar-action="set-primary"]'), 'set v1 primary', { keep })
+  const after = await check(1)
+  expect(after, `${message}：切主图保留两版身份`).toEqual(ids)
+  await expectFont(node.locator('[data-version-card="2"] [data-version-card-number]'), 'micro', message)
   await setVersionsSpread(win, nodeId, false)
+  return ids
 }
 
 async function station(name, run, fn) {
@@ -416,7 +421,7 @@ for (const run of RUNS) {
       const sendKey = selectedNodeComposer(win).locator('button[data-bar-segment="generate"]').first()
       // 价读入仓快照：样片按父行 480p 约价（sampleBillingRequest 换成父行的 480p），发送键印真价 + 价目日期，不再有「算不出」。
       const sampleAsOf = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', { date: new Date(`${snapshotRows.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
-      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits)
+      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits(locale))
       assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
       const before = videoCreates(fake)
       ctx.sendAt = await win.evaluate(() => Date.now())
@@ -438,7 +443,7 @@ for (const run of RUNS) {
       const row = node.locator('[data-sample-row]').first()
       await expect(row, 'board:SampleMode/sample.below-row：样片出完节点下方出这一行').toHaveAttribute('data-sample-state', 'ready', { timeout: LONG })
       const chip = row.locator('[data-sample-expiry]').first()
-      await expect(chip, 'board:SampleMode/sample.expiry-chip').toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 2 }))
+      await expect(chip, 'board:SampleMode/sample.expiry-chip').toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 6 }))
       await expect(chip).toHaveAttribute('data-sample-expiry', 'days')
       await expect(chip).not.toHaveAttribute('data-sample-expiry-warning', 'true')
       const hd = row.locator('[data-sample-make-final]').first()
@@ -448,7 +453,7 @@ for (const run of RUNS) {
       const hdDescription = (await hd.getAttribute('aria-description')) ?? ''
       assert(hdDescription.startsWith(uiText(locale, 'generationCommon.composer.sendCost.unknown.token')) && hdDescription.endsWith(sampleAsOf), `board:SampleMode/sample.hd-price：读屏说 token 原因并带价目日期，实际「${hdDescription}」`)
       // 价读入仓快照：样片这一行（480P × 5 秒）发送键印真价；出高清钮这一帧没有价（不印数、不印 0，也没有悬停句）。
-      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits)
+      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits(locale))
       assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
       await expectFont(chip, 'caption', 'board:SampleMode/sample.expiry-chip')
       await expectFont(hd, 'caption', 'board:SampleMode/sample.hd-button')
@@ -467,7 +472,7 @@ for (const run of RUNS) {
       if (geo.composerTop !== undefined) assert(geo.rowBottom <= geo.composerTop + 0.5, `board:SampleMode/sample.below-row：行底 ${geo.rowBottom} 压进生成框顶 ${geo.composerTop}`)
       assert(Math.abs(geo.lineHeight - 28 * geo.zoom) <= 1, `board:SampleMode/sample.below-row：行高 ${geo.lineHeight}（缩放 ${geo.zoom}）不是 28`)
       await onCanvas(win, chip, 'hover expiry chip', { hover: true })
-      await expect(win.locator('[data-sample-expiry-hover][role="tooltip"]').first(), 'board:SampleMode/sample.expiry-tooltip').toHaveText(uiTextWith(locale, 'generationCommon.sample.tooltip.days', { count: 2 }))
+      await expect(win.locator('[data-sample-expiry-hover][role="tooltip"]').first(), 'board:SampleMode/sample.expiry-tooltip').toHaveText(uiTextWith(locale, 'generationCommon.sample.tooltip.days', { count: 6 }))
       const tipShown = await proveProbe(win.locator('[data-sample-expiry-hover]'), '悬停时有效期提示在')
       await screenshotSettled(win, { path: shot('03-sample-ready') })
       // 指针真的移开（多步移动，像真鼠标）：一步跳走会停在 Radix 的「移向提示框」缓冲区里，提示一直开着、盖进后面的截图。
@@ -489,7 +494,7 @@ for (const run of RUNS) {
       assert.deepEqual(Object.keys(sent).sort(), SAMPLE_FINAL_KEYS, `出高清请求体键集合：${JSON.stringify(sent)}`)
       assert.equal(sent.draft_task_id, ctx.sampleTaskId, '出高清带的是这条样片的任务号')
       assert.equal(sent.resolution, '1080p', '出高清目标清晰度 1080p')
-      await nthVideoCreate(fake, before + 1, 'HD task created')
+      ctx.finalTaskId = (await nthVideoCreate(fake, before + 1, 'HD task created')).taskId
       // 在路上：样片照常可见、可播，下方写「高清生成中」。
       await expect(row, 'board:SampleMode/sample.hd-progress').toHaveAttribute('data-sample-state', 'final-active')
       const rowShown = await proveProbe(node.locator('[data-sample-row]'), '出高清在路上时样片那一行在')
@@ -511,12 +516,7 @@ for (const run of RUNS) {
       await expectAbsent(node.locator('[data-sample-row]'), { provenBy: rowShown, message: '高清版当主图：下方没有样片行' })
       assert.equal(videoCreates(fake), before + 1, '出高清只建 1 个任务')
       assert.equal(videoPosts(fake), postsBefore + 1, '出高清只 POST 1 次')
-      await setVersionsSpread(win, ctx.sampleNodeId, true)
-      const grid = win.locator(`[data-version-grid="${ctx.sampleNodeId}"]`).first()
-      await expectFinalVersionCards(grid, locale)
-      await expectFont(grid.locator('[data-version-card="2"] [data-version-card-number]'), 'micro', 'board:SampleMode/sample.version-hd')
-      await screenshotSettled(win, { path: shot('05-versions') })
-      await setPrimary(win, ctx.sampleNodeId, 1)
+      ctx.ids = await returnToSample(win, ctx.sampleNodeId, locale, ctx, 'board:SampleMode/sample.version-hd', shot('05-versions'))
       await expect(node.locator('[data-sample-row]').first(), '切回第 1 版，那一行回来').toHaveAttribute('data-sample-state', 'ready')
     })
 
@@ -563,10 +563,9 @@ for (const run of RUNS) {
       await clickOrFail(dialog.locator('[data-spend-confirm-action="confirm"]').first(), 'confirm second HD')
       await expectAbsent(node.locator('[data-sample-row]'), { provenBy: rowSeen, message: '确认后高清重新成为主图，样片行收起' }, LONG)
       await expect(node.locator('[data-version-badge]')).toHaveText('2')
-      await setVersionsSpread(win, ctx.sampleNodeId, true)
-      await expectFinalVersionCards(win.locator(`[data-version-grid="${ctx.sampleNodeId}"]`).first(), locale, { message: 'board:SampleMode/sample.second：再出高清确认后' })
+      const ids = await returnToSample(win, ctx.sampleNodeId, locale, ctx, 'board:SampleMode/sample.second：再出高清确认后')
+      expect(ids, '再确认取回原来的样片和高清版').toEqual(ctx.ids)
       assert.equal(videoPosts(fake), postsBefore, '切回已出过高清的样片再确认，POST 计数不增加')
-      await setPrimary(win, ctx.sampleNodeId, 1)
     })
 
     await station('plain', run, async () => {
@@ -756,7 +755,7 @@ for (const run of RUNS) {
       await expect(chip, 'board:SampleMode/sample.expiry-chip：过期').toHaveText(uiText(locale, 'generationCommon.sample.expiry.expired'))
       await expectAbsent(row.locator('[data-sample-make-final]'), { provenBy: makeFinalBefore, message: '过期后没有「出高清」' })
       const redraft = row.locator('[data-sample-redraft]').first()
-      await expect(redraft, 'board:SampleMode/sample.redraft-button').toHaveText(`${uiText(locale, 'generationCommon.sample.redraft')}${sampleCredits}`)
+      await expect(redraft, 'board:SampleMode/sample.redraft-button').toHaveText(`${uiText(locale, 'generationCommon.sample.redraft')}${sampleCredits(locale)}`)
       await expectFont(redraft, 'caption', 'board:SampleMode/sample.redraft-button')
       await screenshotSettled(win, { path: shot('09-expired') })
       fake.expireDraft(ctx.sampleTaskId)
@@ -793,7 +792,7 @@ for (const run of RUNS) {
       const final = () => row().locator('[data-sample-make-final]')
       const assertSampleReady = async () => {
         await expect(row()).toHaveAttribute('data-sample-state', 'ready', { timeout: LONG })
-        await expect(row().locator('[data-sample-expiry]')).toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 2 }))
+        await expect(row().locator('[data-sample-expiry]')).toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 6 }))
         await expectMakeFinalButton(final(), locale, { message: 'board:SampleMode/sample.recovery：样片行的「出高清」' })
       }
       const interrupt = async (taskId, landed) => {
@@ -829,9 +828,7 @@ for (const run of RUNS) {
       assert.deepEqual(hd.body, { model: 'seedance-2.5', draft_task_id: draft.taskId, resolution: '1080p' })
       await interrupt(hd.taskId, () => node().locator('[data-version-badge]'))
       await expect(node().locator('[data-version-badge]')).toHaveText('2')
-      await setVersionsSpread(win, id, true)
-      await expectFinalVersionCards(win.locator(`[data-version-grid="${id}"]`).first(), locale, { message: 'board:SampleMode/sample.recovery：取回的高清版' })
-      await setPrimary(win, id, 1)
+      await returnToSample(win, id, locale, { sampleTaskId: draft.taskId, finalTaskId: hd.taskId }, 'board:SampleMode/sample.recovery：取回的高清版')
       await assertSampleReady()
       assert.equal(videoPosts(fake) - beforeFinal, 1, '高清重启取回只下原单')
       console.log(`  recovery 1080p POST ${beforeFinal} → ${videoPosts(fake)}（+1）`)

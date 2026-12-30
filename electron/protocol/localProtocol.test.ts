@@ -33,7 +33,8 @@ vi.mock("../events/eventLogRepository", () => ({ appendEvents }));
 
 import { handleNomiLocalRequest } from "./localProtocol";
 import { createArtifactProjection, getArtifactPreviewSecret } from "../productionRun/artifactProjection";
-import { LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY } from "../contentSecurityPolicy";
+import { LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY } from "../shared/localArtifactPolicy";
+import { FIRST_FILM_FILE_NAMES, firstFilmRuntimeUrl } from "../shared/firstFilm";
 
 beforeAll(() => {
   projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-local-protocol-"));
@@ -320,8 +321,8 @@ describe("curated media protocol", () => {
     } finally { spy.mockRestore(); }
   });
 
-  it("serves bundled onboarding-demo runtime assets with exact MIME types and blocks traversal", async () => {
-    const url = "nomi-local://runtime/onboarding-demo/seedance-2.0-poster.jpg";
+  it("serves bundled runtime assets with exact MIME types and blocks traversal", async () => {
+    const url = "nomi-local://runtime/first-film/ending.jpg";
     const poster = await handleNomiLocalRequest(new Request(url));
     expect(poster.status).toBe(200);
     expectAssetHeaders(poster.headers, null);
@@ -336,12 +337,21 @@ describe("curated media protocol", () => {
     }
 
     for (const bad of [
-      "nomi-local://runtime/onboarding-demo/../../package.json",
-      "nomi-local://runtime/onboarding-demo/%2e%2e%2fpackage.json",
-      "nomi-local://runtime/onboarding-demo/nonexistent.mp4",
-      "nomi-local://runtime/onboarding-demo/readme.txt",
+      "nomi-local://runtime/first-film/../../package.json",
+      "nomi-local://runtime/first-film/%2e%2e%2fpackage.json",
+      "nomi-local://runtime/first-film/nonexistent.mp4",
+      "nomi-local://runtime/first-film/readme.txt",
     ]) {
       expect((await handleNomiLocalRequest(new Request(bad))).status).toBe(404);
     }
+  });
+
+  it("serves every file of the bundled first film, sound included", async () => {
+    for (const file of FIRST_FILM_FILE_NAMES) {
+      const response = await handleNomiLocalRequest(new Request(firstFilmRuntimeUrl(file), { headers: { Origin: "file://", Range: "bytes=0-1" } }));
+      expect(response.status, file).toBe(206);
+      expect(response.headers.get("Content-Type"), file).toBe({ ".jpg": "image/jpeg", ".mp4": "video/mp4", ".mp3": "audio/mpeg" }[path.extname(file)]);
+    }
+    expect((await handleNomiLocalRequest(new Request(firstFilmRuntimeUrl("another.mp3")))).status).toBe(404);
   });
 });

@@ -58,7 +58,7 @@ export async function checkSpendScopeJourney(walk, win) {
     await sendCanvas(win, `${id}：执行这一条分镜操作，保留其他草稿。`)
     await recorded(request.received, id, bound)
     const receipt = toolResultText((await recorded(result.received, done, bound)).body, id)
-    expect(receipt, `${name} 要明确回报已落画布，不能在超时之后靠迟到的节点过关`).toMatch(/^Landed draft summary operationId=\S+/)
+    expect(receipt, `${name} 要明确回报已落画布，不能在超时之后靠迟到的节点过关`).toMatch(/^Landed draft summary\b[\s\S]*\boperationId=\S+/)
     await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: panel.getByText(done, { exact: true }), doneTimeout: bound })
     return operationIdOf(receipt)
   }
@@ -95,7 +95,7 @@ export async function checkSpendScopeJourney(walk, win) {
   const baselineGraph = await graph()
   const operationId = await draft(
     Array.from({ length: 30 }, (_, index) => makeShot(index + 4)),
-    Array.from({ length: 3 }, (_, index) => ({ ...makeShot(index + 1, 'anchor'), kind: 'character', carrier: 'visual' })),
+    Array.from({ length: 3 }, (_, index) => ({ ...makeShot(index + 1, 'anchor'), kind: 'character' })),
   )
   const originalShots = (await readRun(operationId)).generationPlan.shots
   expect(originalShots).toHaveLength(33)
@@ -140,7 +140,7 @@ export async function checkSpendScopeJourney(walk, win) {
   expect(nodeParams((await liveNode(second)).meta).aspect, '第 2 镜节点上的比例改成了 16:9').toBe('16:9')
   await pointerAway(win)
   const secondHover = await rowTextOf(win, second)
-  expect(secondHover, '第 2 行的第二行读的是节点上改过的比例（和别的镜不同，回到它自己那一行）').toContain('16:9')
+  expect(secondHover, '第 2 行读的是节点上改过的比例（和别的镜不同，回到它自己那一行）').toContain('16:9')
   expect(await rowTextOf(win, third), '第 3 行没被第 2 镜的比例带走').not.toContain('16:9')
   expect((await cardFacts(win))?.params ?? '', '确认条那一行只写共同项：比例不同了就不再写比例').not.toContain('16:9')
   expect((await liveNode(third)).prompt, '第 3 镜节点上的提示词没变').toBe('CJ1_anchor_3 原始画面')

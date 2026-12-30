@@ -15,7 +15,7 @@ import {
   generationProblemNextActionEn,
   generationProblemFrom,
 } from '../shared/generationProblem';
-import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomy';
+import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomyDomains';
 import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision';
 import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope';
 import { issuesFromJsonSchema, renderToolInputIssue, issuesFromParameterRejection, safeToolIssue } from '../shared/agentLane/toolInputIssues';
@@ -454,12 +454,12 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         interrupted: {
           ids: ['c-replay-1', 'c-replay-2'],
           unpairedCalls: [
-            { type: 'toolCall', id: 'c-replay-1', name: 'look_at_media', arguments: {} },
-            { type: 'toolCall', id: 'c-replay-2', name: 'look_at_media', arguments: {} },
+            { type: 'toolCall', id: 'c-replay-1', name: 'search_media', arguments: {} },
+            { type: 'toolCall', id: 'c-replay-2', name: 'search_media', arguments: {} },
           ],
         },
         executableTools: () => [{
-          name: 'look_at_media',
+          name: 'search_media',
           executionPolicy: { kind: 'pure_read', replay: 'safe' },
           replay: 'safe',
           execute: async (id: string) => {
@@ -479,7 +479,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       expect(historyItems).toHaveLength(2);
       expect(settle).toHaveBeenCalledTimes(2);
       for (const id of ['c-replay-1', 'c-replay-2']) {
-        expect(settle).toHaveBeenCalledWith('look_at_media', true, expect.objectContaining({ code: expect.any(String) }), {}, id);
+        expect(settle).toHaveBeenCalledWith('search_media', true, expect.objectContaining({ code: expect.any(String) }), {}, id);
       }
       expect(JSON.stringify(settle.mock.calls)).not.toContain('demo987');
       expect(JSON.stringify(appended)).not.toContain('demo987');
@@ -533,9 +533,9 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
           getEntry: (id: string) => ({ id }),
         } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['session'],
         history: { append: () => undefined } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['history'],
-        interrupted: { ids: ['f3'], unpairedCalls: [{ type: 'toolCall', id: 'f3', name: 'look_at_media', arguments: {} }] },
+        interrupted: { ids: ['f3'], unpairedCalls: [{ type: 'toolCall', id: 'f3', name: 'search_media', arguments: {} }] },
         executableTools: () => [{
-          name: 'look_at_media',
+          name: 'search_media',
           executionPolicy: { kind: 'pure_read', replay: 'safe' },
           replay: 'safe',
           execute: async () => ({ isError: true, content: [{ type: 'text', text: 'Read failed' }], details: { error: '--api-key demo987' } }),
@@ -606,9 +606,9 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
           getEntry: (id: string) => ({ id }),
         } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['session'],
         history: { append: () => undefined } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['history'],
-        interrupted: { ids: ['hook-err'], unpairedCalls: [{ type: 'toolCall', id: 'hook-err', name: 'look_at_media', arguments: {} }] },
+        interrupted: { ids: ['hook-err'], unpairedCalls: [{ type: 'toolCall', id: 'hook-err', name: 'search_media', arguments: {} }] },
         executableTools: () => [{
-          name: 'look_at_media',
+          name: 'search_media',
           executionPolicy: { kind: 'pure_read', replay: 'safe' },
           replay: 'safe',
           execute: async () => ({ content: [], details: {} }),
@@ -741,10 +741,10 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         const laneHint = admissionNextActionEn(code, 'lane');
         expect(laneHint, code).not.toMatch(/\b(?:allowedKeys|closestKey|useField|expectedType|allowedValues|allowedVariantIds|nomi_model_setup)\b|`at`/);
         const mcpHint = admissionNextActionEn(code, 'mcp');
-        expect(mcpHint, code).not.toMatch(/\b(?:look_at_media|look_at_canvas|list_models|start_model_setup)\b/);
+        expect(mcpHint, code).not.toMatch(/\b(?:search_media|inspect_media|look_at_canvas|list_models|start_model_setup)\b/);
       }
       expect(ADMISSION_REJECTION_HINTS.mode_input_missing.en + ADMISSION_REJECTION_HINTS.mode_input_missing.recover.map((r) => r.en).join(' '))
-        .not.toMatch(/\b(?:look_at_media|look_at_canvas)\b/);
+        .not.toMatch(/\b(?:search_media|inspect_media|look_at_canvas)\b/);
 
       const deletedProviderInput = { code: 'unknown_model' as const, model: 'foo@bar', deletedProvider: 'bar' };
       expect(generationProblemModelText(deletedProviderInput, 'lane')).not.toContain('nomi_model_setup');

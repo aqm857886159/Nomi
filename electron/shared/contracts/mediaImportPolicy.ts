@@ -6,7 +6,7 @@
 //   · 画布那条路自己写了 30MB / 600MB 两个常量，而素材库「上传」按钮把图/视频转手给它，
 //     于是画布的上限悄悄变成了素材库的上限（用户看到「已跳过：1 个过大」，连数字都没有）；
 //   · 音频、Agent 附件、全景各自还有第三、第四、第五个常量。
-// 收口成一份声明后，新增入口只能来这里登记，不许在调用点自己判（`check:media-import-owner` 守）。
+// 收口成一份声明后，新增入口只能来这里登记，不许在调用点自己判。
 //
 // 住在 electron/shared/ 是因为渲染层也要用它：R26 只允许渲染层 import 中立契约层
 // （.dependency-cruiser.mjs 的 src-no-import-electron 对 `^electron/shared/` 放行）。
@@ -15,15 +15,20 @@
 // 这里回答「这个面收不收它、能收多大」（产品决定）。两者都是纯模块（只做数值/字符串运算，
 // 不碰 node:fs），renderer 与主进程同源 import。
 
-import { acceptAttrForKinds, type MediaKind } from '../../assets/mediaTypes'
+import { acceptAttrForKinds, mediaKindFromContentType, mediaKindFromExtension, type MediaKind } from '../../assets/mediaTypes'
 
 /**
  * 转出 `MediaKind`（R17.3 分层边界）：渲染层只许 import `electron/shared/contracts/`，
  * 而「这个面收哪些种类」的答案（`accepted`）本来就是本契约的一部分——
  * 拿着它却够不到它的类型，调用方只能自己抄一份联合，那才是真正的第二份真相源。
- * 纯类型转出，运行时零成本，不把 `mediaTypes` 的实现拖进渲染 bundle。
  */
 export type { MediaKind }
+export { acceptAttrForKinds }
+
+/** 文件预检和入库共用。先认扩展名，未知才看 MIME。入库前由主进程按实际字节校正文件名。 */
+export function mediaKindForImport(fileName: string, contentType: string): MediaKind | null {
+  return mediaKindFromExtension(fileName) ?? mediaKindFromContentType(contentType)
+}
 
 /** 能承载媒体的入口。新增入口必须在这里登记。 */
 export type MediaImportSurfaceId =
@@ -138,10 +143,20 @@ export function diskLimitBytes(capacity: StorageCapacity | null, kind: MediaKind
   return Math.floor(usable / diskFootprintMultiplier(kind))
 }
 
+// One rejection contract for preflight and the authoritative admission of staged source bytes.
+export class MediaImportRejectedError extends Error {
+  constructor(public readonly rejection: MediaImportRejection, public readonly fileName: string) {
+    super(`media import rejected: ${rejection.reason}`)
+    this.name = 'MediaImportRejectedError'
+  }
+}
+
 export type MediaImportRejection =
+  | { reason: 'decode-failed' }
   | { reason: 'unsupported-kind'; kind: MediaKind | null; accepted: readonly MediaKind[]; narrowedBecause: string | null }
   | { reason: 'no-disk-space'; fileBytes: number; freeBytes: number; neededBytes: number }
   | { reason: 'over-hard-cap'; fileBytes: number; capBytes: number; because: string }
+  | { reason: 'unreadable-photo' }
 
 /**
  * 把 `{ ok: false }` 分配到每个拒绝分支上，而不是写成 `{ ok: false } & MediaImportRejection`。
@@ -160,6 +175,15 @@ export type MediaImportCandidate = {
   kind: MediaKind | null
   /** 文件字节数；未知传 0（未知不当拒绝理由，交给落盘时的真实错误）。 */
   sizeBytes: number
+}
+
+/** 流还没有收完、类型尚不可信时，先按同一入口的硬上限停止读取。 */
+export function mediaImportSizeRejection(surfaceId: MediaImportSurfaceId, sizeBytes: number): Extract<MediaImportAdmission, { reason: 'over-hard-cap' }> | null {
+  const surface = MEDIA_IMPORT_SURFACES[surfaceId]
+  if (surface.hardCapBytes !== null && sizeBytes > surface.hardCapBytes) {
+    return { ok: false, reason: 'over-hard-cap', fileBytes: sizeBytes, capBytes: surface.hardCapBytes, because: surface.hardCapBecause || '' }
+  }
+  return null
 }
 
 /**
@@ -187,9 +211,8 @@ export function admitMediaImport(
     }
   }
   const sizeBytes = Number.isFinite(candidate.sizeBytes) && candidate.sizeBytes > 0 ? candidate.sizeBytes : 0
-  if (surface.hardCapBytes !== null && sizeBytes > surface.hardCapBytes) {
-    return { ok: false, reason: 'over-hard-cap', fileBytes: sizeBytes, capBytes: surface.hardCapBytes, because: surface.hardCapBecause || '' }
-  }
+  const oversized = mediaImportSizeRejection(surfaceId, sizeBytes)
+  if (oversized) return oversized
   const limit = diskLimitBytes(capacity, kind)
   if (limit !== null && sizeBytes > limit) {
     return {

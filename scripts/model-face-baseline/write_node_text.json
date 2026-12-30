@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Replace or append text inside an existing canvas text node. Revising words inside a text node. Not for shots (add_shots, add_anchors, update_shots), script (write_script) or new nodes (make_artifact).",
+  "description": "Replace or append text in an existing text node. Not for shots (add_shots, add_anchors, update_shots), script (write_script) or new nodes (make_artifact).",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -45,7 +45,7 @@
         "type": "string"
       },
       "text": {
-        "description": "Exact body; newlines become paragraphs.\nmaxLength=20000.",
+        "description": "Body (newlines = paragraphs).\nmaxLength=20000.",
         "pattern": "[\\s\\S]",
         "type": "string"
       }

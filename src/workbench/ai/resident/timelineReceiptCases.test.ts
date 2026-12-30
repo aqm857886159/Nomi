@@ -11,6 +11,7 @@ import { timelineEditBands } from '../../timeline/agent/timelinePlanPreview'
 import { timelineRevision } from '../../timeline/kernel/timelineKernel'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../../timeline/timelineTypes'
+import type { StoryboardDesign } from '../../workbenchTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { collapseV4Flow } from '../v4/agentPanelV4Collapse'
 import { showTimelineReceiptChange, timelineReceiptFacts } from './timelineReceipt'
@@ -24,18 +25,19 @@ vi.mock('../../timeline/buildGenerationNodeTimelineClip', async (original) => ({
 // Agent 改完，创作者手里只有四样：那一行字、播放头停在哪、哪几处标亮、撤几下能回去。
 // 期望全是对着片子手写的，没有一格从操作参数里抄。
 // 片子：开场 0–8 秒、近景 8–12 秒、回望 12–16 秒，每份素材 20 秒、都从第 2 秒放起；30 帧 = 1 秒。
-const shot = (id: string, label: string, startFrame: number, endFrame: number) => ({
+const shot = (id: string, label: string, startFrame: number, endFrame: number, sourceAspectRatio?: number) => ({
   id, type: 'video', sourceNodeId: `node-${id}`, label, startFrame, endFrame,
   frameCount: 600, offsetStartFrame: 60, offsetEndFrame: 540 - (endFrame - startFrame),
+  ...(sourceAspectRatio ? { sourceAspectRatio } : {}),
 })
 const line = (id: string, text: string, startFrame: number, endFrame: number) => ({ id, text, style: 'caption', startFrame, endFrame })
 const seam = (fromClipId: string, toClipId: string) => ({ id: `${fromClipId}-${toClipId}`, fromClipId, toClipId, type: 'dissolve', durationFrames: 15 })
 const TWO_LINES = [line('cap-b', '她推门', 300, 350), line('cap-c', '她回头', 380, 430)]
-type Film = { music?: boolean; lines?: ReturnType<typeof line>[]; seams?: ReturnType<typeof seam>[] }
-const film = ({ music, lines = TWO_LINES, seams = [] }: Film) => loadTimeline({
+type Film = { music?: boolean; lines?: ReturnType<typeof line>[]; seams?: ReturnType<typeof seam>[]; ratio?: number }
+const film = ({ music, lines = TWO_LINES, seams = [], ratio }: Film) => loadTimeline({
   version: 1, fps: 30, scale: 1,
   tracks: [
-    { id: 'videoTrack', type: 'video', label: '', clips: [shot('a', '开场', 0, 240), shot('b', '近景', 240, 360), shot('c', '回望', 360, 480)] },
+    { id: 'videoTrack', type: 'video', label: '', clips: [shot('a', '开场', 0, 240, ratio), shot('b', '近景', 240, 360, ratio), shot('c', '回望', 360, 480, ratio)] },
     { id: 'audioTrack', type: 'audio', label: '', clips: music ? [{ ...shot('bgm', '配乐', 0, 480), type: 'audio' }] : [] },
   ],
   textClips: lines, transitions: seams,
@@ -105,14 +107,18 @@ const CASES: Case[] = [
   { name: '同一条字幕改两次', does: [words('cap-b', { text: '甲' }), words('cap-b', { text: '乙' })], says: ['字幕「她推门」：改成「乙」'], lands: 300, marks: [300] },
   { name: '一条字幕一次改几样', does: [words('cap-b', { text: '门开了', style: 'title', scale: 1.5, endFrame: 370 })], says: ['字幕「她推门」：改成「门开了」 · 标题体 · 0:10.00 到 0:12.33 · 缩放至 150%'], lands: 300, marks: [300] },
   { name: '加一条字幕', does: [{ kind: 'text', action: 'add', id: 'intro', text: '归途', style: 'title', startFrame: 30, endFrame: 90 }], says: ['在 0:01.00 添加标题体「归途」'], lands: 30, marks: [30] },
-  { name: '取景', does: [{ kind: 'clip-framing', clipId: 'c', framing: { fit: 'cover', scale: 1.2, offsetX: -0.2 } }], says: ['调整「回望」取景：填充 · 缩放至 120% · 水平偏移 -20%'], lands: 360, marks: [360] },
+  { name: '取景', does: [{ kind: 'clip-framing', clipId: 'c', framing: { fit: 'cover', scale: 1.2, offsetX: -0.2 } }], says: ['调整「回望」取景：去掉黑边 · 缩放至 120% · 水平偏移 -20%'], lands: 360, marks: [360] },
   { name: '接到片尾', music: true, does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }] }], says: ['放上「雨夜」：0:16.00 到 0:19.00'], lands: 480, marks: [480] },
   { name: '一次放两段', does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }, { ...NEW, sourceStartFrame: 90 }] }], says: ['放上 2 段，共 5.00 秒'], lands: 480, marks: [480, 570] },
   { name: '想放的地方被占着', does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }], startFrame: 270 }], says: ['「雨夜」停在 0:08.00 到 0:11.00，要的是 0:09.00 到 0:12.00：「近景」在那里', '顺带挪了 2 段 · 2 条字幕跟着挪'], lands: 240, marks: [240] },
   { name: '插进有转场的接缝', seams: [seam('b', 'c')], does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }], beforeClipId: 'c' }], says: ['放上「雨夜」：0:12.00 到 0:15.00', '「近景」到「回望」的转场没了', '顺带挪了 1 段 · 1 条字幕跟着挪'], lands: 360, marks: [360] },
   { name: '换素材，长短不变', does: [{ kind: 'replace', clipId: 'b', ...NEW }], says: ['「近景」换成「雨夜」，位置和时长没动'], lands: 240, marks: [240] },
   { name: '换素材又剪短', does: [{ kind: 'replace', clipId: 'b', ...NEW }, trim('b', 'right', -30)], says: ['「近景」换成「雨夜」', '「近景」结尾收紧 1.00 秒', '1 条字幕跟着变短'], lands: 240, marks: [240] },
+  { name: '这一镜重拍了，换上新的一条', does: [{ kind: 'replace', clipId: 'b', sourceId: 'node-b' }], says: ['「近景」换成刚拍的这一条，位置和时长没动'], lands: 240, marks: [240] },
+  { name: '换成另一张卡，恰好同名', does: [{ kind: 'replace', clipId: 'b', sourceId: 'n-twin' }], says: ['「近景」换成另一条同名的，位置和时长没动'], lands: 240, marks: [240] },
   { name: '同一份素材改从别处放起', does: [{ kind: 'replace', clipId: 'b', sourceStartFrame: 150 }], says: ['「近景」改从素材第 5.00 秒放起，位置和时长没动'], lands: 240, marks: [240] },
+  { name: '改画幅成竖版，点出露黑边的三段', ratio: 16 / 9, does: [{ kind: 'aspect', aspectRatio: '9:16' }], says: ['画幅改成 9:16。3 段上下露黑边：开场、近景、回望'], lands: 0, marks: [0, 240, 360] },
+  { name: '改画幅但本来就是 16:9', does: [{ kind: 'aspect', aspectRatio: '16:9' }], says: [SAME], lands: 'stays', marks: [] },
 ]
 
 const REST = 77
@@ -132,16 +138,20 @@ const rowOf = (receipt: string, locale: 'zh-CN' | 'en' = 'zh-CN') => {
   const fixed = i18n.getFixedT(locale)
   return timelineReceiptFacts(new Map([['call', receipt]]), liveTimelineAgentStep()?.metadata.receiptProposalId, (key, values) => String(fixed(key as never, values as never)))('call')
 }
-const linesOf = (receipt: string, locale?: 'zh-CN' | 'en') => rowOf(receipt, locale)!.output!.split('\n').map((text) => text.replace(/^- /, ''))
+const linesOf = (receipt: string, locale?: 'zh-CN' | 'en') => {
+  const row = rowOf(receipt, locale)!
+  if (row.output !== undefined) return row.output.split('\n').map((text) => text.replace(/^- /, ''))
+  return row.summary !== undefined ? [row.summary] : []
+}
 const depth = () => useWorkbenchStore.getState().timelineHistory.entries.pastStates.length
 const marks = () => timelineEditBands(liveTimelineAgentStep()?.changes ?? []).map(({ startFrame }) => startFrame)
 
 beforeEach(() => {
-  useWorkbenchStore.setState({ timeline: film({}), timelinePlayheadFrame: REST, timelineHistory: createTimelineHistory() })
-  useGenerationCanvasStore.setState({ nodes: [{
-    id: 'n-new', kind: 'video', title: '雨夜', prompt: '', position: { x: 0, y: 0 }, status: 'success',
-    result: { id: 'r1', type: 'video', url: 'nomi-local://asset/project-a/assets/rain.mp4', createdAt: 1 },
-  }] as never, edges: [] })
+  useWorkbenchStore.setState({ timeline: film({}), timelinePlayheadFrame: REST, timelineHistory: createTimelineHistory(), storyboardDesignsByDocumentId: {} })
+  useGenerationCanvasStore.setState({ nodes: [['n-new', '雨夜', 'rain'], ['node-b', '近景', 'retake'], ['n-twin', '近景', 'twin']].map(([id, title, file]) => ({
+    id, kind: 'video', title, prompt: '', position: { x: 0, y: 0 }, status: 'success',
+    result: { id: `r-${id}`, type: 'video', url: `nomi-local://asset/project-a/assets/${file}.mp4`, createdAt: 1 },
+  })) as never, edges: [] })
 })
 
 describe('Agent 改完时间轴，创作者看到的', () => {
@@ -156,8 +166,18 @@ describe('Agent 改完时间轴，创作者看到的', () => {
     expect(marks()).toEqual(marked)
     expect(depth()).toBe(stays ? 0 : 1)
     const row = rowOf(receipt)!
+    if (says.length <= 1) {
+      expect(row.summary).toBe(says[0])
+      expect(row.output).toBeUndefined()
+    } else {
+      expect(row.summary).toBeUndefined()
+      expect(row.output).toBe(says.map((text) => `- ${text}`).join('\n'))
+    }
     expect([row.undoable, row.jumpable]).toEqual(stays ? [undefined, undefined] : [true, true])
     expect('changeId' in result).toBe(!stays)
+    // 「撤销这 N 处」数的是要它改的，不数被带着动的；有一处没照要求，或者什么都没变，就不给数。
+    const asked = says.filter((text) => !/^顺带|^跟着删掉|^\d+ 条字幕|转场没了$|放不出来$/.test(text))
+    expect(row.changes).toBe(stays || asked.some((text) => /停在|只拉了/.test(text)) ? undefined : asked.length)
     // 没变也一样：这一行直接看得见，不藏进「用了 N 个工具」。
     const shown = { kind: 'tool' as const, receipt: { action: 'timeline' as const, label: '', status: 'output-available' as const, ...row } }
     expect(collapseV4Flow([shown], (key) => key)).toEqual([shown])
@@ -207,5 +227,64 @@ describe('同一轮里试了几次', () => {
     expect(linesOf(second.receipt)).toEqual(['「近景」结尾收紧 1.00 秒', '「开场」到「近景」加叠化 0.50 秒', '1 条字幕跟着变短'])
     useWorkbenchStore.getState().undoTimeline()
     expect(timelineRevision(useWorkbenchStore.getState().timeline)).toBe(before)
+  })
+
+  it('带镜号与分镜表的镜头：中英文回执都显示秒数和规范镜号，不露帧数、节点 ID 或旧全局号', async () => {
+    const design = (id: string, title: string, count: number): StoryboardDesign => ({
+      id, documentId: 'doc', title, committed: true, status: 'draft', createdAt: 1, updatedAt: 1, sourceDocumentUpdatedAt: 1,
+      plan: {
+        title, anchors: [],
+        shots: Array.from({ length: count }, (_, index) => ({
+          shotId: `${id}-s${index + 1}`, index: index + 1, shotKind: 'video', durationSec: 4, anchorIds: [], prompt: `p${index + 1}`,
+        })),
+      },
+    })
+    useWorkbenchStore.setState({
+      storyboardDesignsByDocumentId: { doc: [design('rain', '雨夜', 3)] },
+      timeline: loadTimeline({
+        version: 1, fps: 30, scale: 1,
+        tracks: [
+          {
+            id: 'videoTrack', type: 'video', label: '',
+            clips: [{
+              id: 'clip-s3', type: 'video', sourceNodeId: 'node-rain-3', label: '镜头 7',
+              startFrame: 0, endFrame: 120, frameCount: 300, offsetStartFrame: 30, offsetEndFrame: 150,
+            }],
+          },
+          { id: 'audioTrack', type: 'audio', label: '', clips: [] },
+        ],
+        textClips: [], transitions: [],
+      }).timeline,
+    })
+    useGenerationCanvasStore.setState({
+      nodes: [
+        {
+          id: 'node-rain-3', kind: 'video', categoryId: 'shots', shotIndex: 7, title: '镜头 3',
+          prompt: '', position: { x: 0, y: 0 }, status: 'success',
+          meta: { storyboardDesignId: 'rain', shotId: 'rain-s3' },
+          result: { id: 'r-rain-3', type: 'video', url: 'nomi-local://asset/project-a/assets/s3.mp4', createdAt: 1 },
+        },
+        {
+          id: 'n-new', kind: 'video', categoryId: 'shots', shotIndex: 2, title: '巷口',
+          prompt: '', position: { x: 0, y: 0 }, status: 'success',
+          meta: { storyboardDesignId: 'rain', shotId: 'rain-s2' },
+          result: { id: 'r-rain-2', type: 'video', url: 'nomi-local://asset/project-a/assets/s2.mp4', createdAt: 1 },
+        },
+      ] as never,
+      edges: [],
+    })
+
+    const trimmed = await agentDoes([trim('clip-s3', 'left', 30)])
+    const zhTrim = rowOf(trimmed.receipt, 'zh-CN')!
+    const enTrim = rowOf(trimmed.receipt, 'en')!
+    expect(zhTrim.summary).toBe('「镜 03」开头收紧 1.00 秒')
+    expect(zhTrim.output).toBeUndefined()
+    expect(enTrim.summary).toBe('Tighten the head of “Shot 03” by 1.00s')
+    expect(enTrim.output).toBeUndefined()
+    expect(`${zhTrim.summary} ${enTrim.summary}`).not.toMatch(/30|镜头 7|node-rain-3|clip-s3/)
+
+    const replaced = await agentDoes([{ kind: 'replace', clipId: 'clip-s3', ...NEW }])
+    expect(rowOf(replaced.receipt, 'zh-CN')?.summary).toBe('「镜 03」换成「镜 02 · 巷口」，位置和时长没动')
+    expect(rowOf(replaced.receipt, 'en')?.summary).toBe('Replace “Shot 03” with “Shot 02 · 巷口”, same position and length')
   })
 })

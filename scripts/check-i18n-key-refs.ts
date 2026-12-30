@@ -30,10 +30,11 @@ import path from 'node:path'
 import process from 'node:process'
 import ts from 'typescript'
 import { zhCN, en } from '../src/i18n/resources'
+import { trackedFiles } from './lib/gitPaths.mjs'
+import { hasCopyReference, isCopySource } from './lib/i18nCopyReference.mjs'
 import { DYNAMIC_KEY_PREFIXES, type DynamicPrefix } from './lib/i18nDynamicKeyPrefixes'
 
 const ROOT = process.cwd()
-const SRC_ROOT = path.join(ROOT, 'src')
 const REPORT = process.argv.includes('--report')
 
 // ── 真实 resource 树(渲染层单一 default namespace,useTranslation() 全为裸调用、无 keyPrefix) ──
@@ -141,17 +142,6 @@ function matchDynamic(staticPrefix: string): DynamicPrefix | undefined {
 // ── 源码扫描 ──
 type Finding = { file: string; line: number; kind: string; detail: string }
 
-function isSourceFile(fileName: string): boolean {
-  const relative = path.relative(ROOT, fileName).replaceAll('\\', '/')
-  return (
-    !relative.includes('/__tests__/') &&
-    !/\.(?:test|spec|stories)\.[cm]?[jt]sx?$/.test(relative) &&
-    // 词典本身与其类型声明不算「引用」。
-    relative !== 'src/i18n/resources.ts' &&
-    !relative.startsWith('src/i18n/locales/')
-  )
-}
-
 // 取模板字面量的静态前缀:head 文本直到第一个 ${…}。`t(`a.b.${x}`)` → 'a.b'(去掉尾随的点)。
 // 若 head 为空(键完全从变量拼,如 `t(`${a}.${b}`)`)→ 返回 null,由调用方按「无静态前缀」报红。
 //
@@ -214,16 +204,16 @@ function lineOf(sourceFile: ts.SourceFile, node: ts.Node): number {
   return sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
 }
 
-function scanFile(fileName: string): Finding[] {
-  const sourceText = fs.readFileSync(fileName, 'utf8')
+function scanFile(relative: string): Finding[] {
+  const sourceText = fs.readFileSync(path.join(ROOT, relative), 'utf8')
+  if (!hasCopyReference(sourceText)) return []
   const sourceFile = ts.createSourceFile(
-    fileName,
+    relative,
     sourceText,
     ts.ScriptTarget.Latest,
     true,
-    fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    relative.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   )
-  const relative = path.relative(ROOT, fileName).replaceAll('\\', '/')
   const findings: Finding[] = []
 
   function checkStaticKey(key: string, line: number, kind: string): void {
@@ -337,7 +327,7 @@ function scanFile(fileName: string): Finding[] {
   return findings
 }
 
-const files = ts.sys.readDirectory(SRC_ROOT, ['.ts', '.tsx'], undefined, undefined).filter(isSourceFile)
+const files = trackedFiles({ cwd: ROOT, roots: ['src'] }).filter(isCopySource)
 const findings = files.flatMap(scanFile)
 
 // 稳定排序,报告可读。

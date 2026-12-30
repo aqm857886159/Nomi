@@ -8,14 +8,19 @@
 // `ProjectAgentApprovalPolicy.mode` 的三个值，spend 由 mode derive（定稿表 §2）。
 // 早先那版把三档做成中文字面量 union（'每步问' | '自动改' | '全自动'），
 // 既违反 R15（可见文字必须走 i18n），又凭空多了一份要和合同对齐的词表。
+import type { ReactNode } from 'react'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { PlanRow } from '../../shared/PlanRows'
+import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
+import type { TimelineClip } from '../../timeline/timelineTypes'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import type { LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
+import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
-import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
-import type { SendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { SendCostAmountUnit } from '../../generationCanvas/spend/sendCostFormat'
+import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -81,14 +86,19 @@ export type ComposerMode = 'idle' | 'running' | 'reference'
 /** 权限三档 = 合同里的 approvalPolicy.mode，不是第二份词表。 */
 export type PermissionTier = ProjectAgentApprovalPolicy['mode']
 
-/** composer 底栏可弹的三个层，一次只开一个（推理档位 2026-12-05 并进模型菜单，不再单开一层）。 */
-export type ComposerPopover = 'model' | 'skill' | 'permission'
+/** composer 底栏可弹的四个层，一次只开一个（推理档位 2026-12-05 并进模型菜单，不再单开一层）。 */
+export type ComposerPopover = 'model' | 'skill' | 'permission' | 'context'
 
-type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip'
-export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index:number }; id?: string; kind: V4ChipKind; label: string; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
+type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip' | 'node'
+export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index?:number }; id?: string; kind: V4ChipKind; label: string; versionNo?: number; deleted?: true; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
 
 /** 当前引用绑定主人动作；历史 V4Chip 只读，不携带取消选中。 */
-export type V4ComposerReference = V4Chip & Readonly<{ id: string; onRemove: () => void }>
+export type V4ComposerReference = V4Chip & Readonly<{
+  id: string
+  onRemove: () => void
+  /** 选中的是时间轴上的一段：画它采用的那一版、裁短后的起点。只给选区取图，不进历史消息和发送快照。 */
+  timelineClip?: TimelineClip
+}>
 
 export type ToolReceipt = Readonly<{
   /** Exact call identity for row actions; never an authorization record. */
@@ -98,7 +108,10 @@ export type ToolReceipt = Readonly<{
   /** 人话动词 + 对象，例如「读取时间轴」。 */
   label: string
   action: V4ActionFamily
+  /** 剪辑工具写入，不含读取或通用撤销。图标按具体动作分组，不能用于识别这类回执。 */
+  timelineEdit?: true
   status: V4ToolStatus
+  stopOutcome?: import('../../../../electron/shared/agentLane/laneContracts').LaneStopOutcome
   /** 行中摘要（「3 段 · 9.0s」）。 */
   summary?: string
   /** 还在跑时报的一句进度（「在听 xx，约还要 40 秒」）。写在收起的那一行上，不用点开。 */
@@ -120,6 +133,8 @@ export type ToolReceipt = Readonly<{
   undone?: boolean
   /** Agent 改完创作者又改过：点「撤销」不替他退，行下面显示这一句。 */
   undoHint?: string
+  /** 时间轴改动，要的都照做了：一共改了几处。选中一段时，这一行在属性下面只画成「撤销这 N 处」。 */
+  changes?: number
   /**
    * 这一行是**答完的反问**（`laneViewModel` 是唯一产地）。
    *
@@ -129,6 +144,7 @@ export type ToolReceipt = Readonly<{
    * 它登记在案的外部参照（AI Elements 七态），而这一行要改的本来就只是**怎么读**。
    */
   answered?: true
+  rereadAfterHandEdit?: true
   /**
    * 宿主确定性给出的一句提示（不是模型说的）：今天只有 3D-BOX 补丁覆盖了用户手调时的
    * 「这次改动覆盖了你在镜头 2 的手调，可撤销」（useDirectorPatchNotices 是唯一产地）。
@@ -136,12 +152,20 @@ export type ToolReceipt = Readonly<{
    */
   notice?: string
   /**
-   * 这一行是 `generate` 交出去的那一次出价（工具结果信封里的 `operationId`，`laneViewModel` 是唯一产地）。
+   * 这一行是 `generate` 交出去的那一次出价（工具结果信封里的单号和回号，`laneViewModel` 是唯一产地）。
    * 这一行下面挂这一次生成的那一组镜头（一行一个，实时读节点，点了照样定位；SpendAskSplit 板 chat.rows / chat.receipt），
    * 画在流水行外面、不随过程行收起：出价开着时是等确认的那一批，关了以后同一组下面加一行「✓ 已发出 N 段」。
    */
-  generation?: Readonly<{ operationId: string }>
+  generation?: GenerationOffer
+  /** 这一行写成（或改过）的那份分镜。这一回合末尾挂着指到它的那一条（`StoryboardPointer`）。 */
+  storyboard?: WrittenStoryboard
 }>
+
+/** 一次出价：哪一单（`operationId`）的哪一回（`presentationId`）。同一单可以分几回问；升级前的对话没记哪一回，就当最后一回。 */
+export type GenerationOffer = Readonly<{ operationId: string; presentationId?: string; stopped?: true }>
+
+/** 写进哪一份。`documentId` = 他说那句话时看着的原稿；缺席 = 在画布 / 剪辑页说的，写出来的是画布上的草稿镜头。 */
+export type WrittenStoryboard = Readonly<{ operationId: string; documentId?: string }>
 
 /**
  * 计划卡的一行。`group`：这一行所属的一组（「参考卡 2 张」「镜头 4 个」）——相邻行 group 不同时在它前面印一条小标题。
@@ -158,12 +182,8 @@ export type InterventionData = Readonly<{
   /** 槽头右端的小字（「不可逆」「可撤销」「付费」「≈ ¥0.48」）。 */
   badge?: string
   summary?: string
-  /** 原样待执行的系统命令（默认折叠，点开见全文；与摘要不符时以命令为准）。 */
-  command?: Readonly<{
-    text: string
-    toggleLabel: string
-    disclaimer: string
-  }>
+  /** 原样待执行的系统命令，一直摆在卡上。 */
+  command?: string
   scope?: string
   params?: readonly string[]
   /**
@@ -191,11 +211,15 @@ export type InterventionData = Readonly<{
    */
   answerDraft?: string
   plan?: readonly PlanRow[]
+  /** 付费确认条操作行左侧的整批预估合计（与画布确认卡 / 批量条共用 `PriceTotalsEstimate`，同价整批也始终展示）。 */
+  cost?: PriceTotals
+  /** 这一下大约多少钱（单次改图等无批量汇总时写在「取消 / 生成」那一行左边，与 `cost` 二选一渲染）。 */
+  estimate?: Readonly<{ text: string; unit: SendCostAmountUnit }>
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
    * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `sumPricesByUnit` + `priceTotalsText`，不标成总价 / Total）。
    * 全部算不出或仅本机跑（无已知价）时整块不出。
-   * 已知镜的字和单位记号就是发送键上那一格（`sendCostPrinted`）；算不出镜印 `—`（`unit: 'none'`，无硬币，绝不写 0）。
+   * 已知镜的字就是发送键上那一格（`sendCostPrinted`）；算不出镜印 `—`（`unit: 'none'`，绝不写 0）。
    */
   price?: Readonly<{
     perItem: readonly Readonly<{ label: string; amount: string; unit: SendCostAmountUnit }>[]
@@ -204,11 +228,13 @@ export type InterventionData = Readonly<{
     /** 仅含已知项的小计（`generationCommon.batchPlan.estCost` + `priceTotalsText` 产出，不标成总价 / Total）。 */
     subtotal: Readonly<{
       label: string
-      parts: readonly SendCostPrinted[]
+      amount: string
     }>
     /** 混有价未知项时接在小计后面的说明（「，另有 N 项没有价格」/「, N more without price」）。 */
     summary?: string
   }>
+  /** 付费卡按钮那一行左边：从谁的账户扣、还剩多少，余额不够时还差多少（`spendCardAccount` 产出）。这一下扣多少写在主按钮上。 */
+  account?: Readonly<{ text: string; hint: string; url?: string; short?: string }>
   /**
    * 槽头不画那颗 icon。
    *
@@ -221,8 +247,13 @@ export type InterventionData = Readonly<{
   /** 「不要」之后渐进披露的拒绝原因输入。 */
   reasonPlaceholder?: string
   confirmLabel?: string
-  /** 主按钮前的图标：`locate` = 这一下是去画布上那个节点（付费卡「去改镜 N」「去看镜 N」，板 card.failure.go-edit）。 */
-  confirmIcon?: 'locate'
+  /** 主按钮按这一句占住宽度：两格换来换去、换成「去充值」，两颗按钮都不跳，卡也不会因为折行长高。 */
+  confirmReserve?: string
+  /**
+   * 主按钮上的图标：`locate` = 这一下是去画布上那个节点（付费卡「去改镜 N」「去看镜 N」，板 card.failure.go-edit）；
+   * `external` = 这一下打开浏览器（余额不够时的「去充值」）。
+   */
+  confirmIcon?: 'locate' | 'external'
   /** 第二动作（「改一下」「换模型」「去配置」）。 */
   alternateLabel?: string
   /**
@@ -259,15 +290,17 @@ export type V4PagerState = Readonly<{ index: number; total: number }>
  * 里的分支也在，只是全仓没有任何一行代码构造得出它。反问已经有家了，这是第二份。
  */
 export type V4FlowItem = { readonly identity?: string } & (
-  | { kind: 'user'; text: string; chips?: readonly V4Chip[] }
+  // `aboutClipId` = 说这句话时在片子里选着的那一段，气泡最前面写它叫什么。
+  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string }
   // 一回合**一个**气泡：模型一轮回复在传输上是「一条消息里的若干块」（text / tool-call / text…），
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。
   | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string }
-  | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean }
+  | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean; retry?: LaneRetry }
   | { kind: 'tool'; receipt: ToolReceipt }
-  // 前面的对话在这里整理成了要点（拍板图 05）。`text` 是那份要点；原话照旧在它上面。
-  | { kind: 'tidied'; text: string }
+  // 前面的对话在这里整理成了要点（拍板图 05 / 13）。`text` 是给他看的那份，原话照旧在它上面。
+  // `source` = 能改时的原文（没遮密钥、没截短）；`entryId` 是存回去时认的那一条。
+  | { kind: 'tidied'; text: string; entryId: string; source?: string }
   // 同一个工具连着调 N 次时，N 行收据折成的那一行（`agentPanelV4Collapse.ts` 是唯一产地）。
   // 它**不是**第九个积木：展开体里逐条渲染的就是普通的一行收据。
   | {
@@ -282,12 +315,15 @@ export type V4FlowItem = { readonly identity?: string } & (
       reason?: string
       receipts: readonly ToolReceipt[]
     }
+  // 一轮落定后仍没做成的那一步：原因写全、带「重来」。同一步连着没成几次也只这一行（count）。
+  | { kind: 'tool-failed'; receipt: ToolReceipt & { summary: string }; count: number }
   // 反复试的过程里，模型说给自己听的那几段。收起态就是助手文本的一个状态。
   | {
       kind: 'process'; label: string; segments: readonly string[]; running?: boolean; toolCount?: number; retries?: number; elapsed?: string
-      /** 这一段里有**还没解决**的失败（只在回合落定后才为真）。带它的过程行默认展开——
-       *  定稿要求「错误留在它那一行」，而收起的过程行会把那一行连同红条一起藏掉。 */
-      failed?: true
+      /** 哪一步没成（「准备生成没成」）：只算**还没解决**的失败，回合落定后才有。写在收起的那一行上，过程行不自己展开。 */
+      failed?: string
+      /** 他叫停或关了软件，停在这儿：`label` 就是停在哪、怎么接着来那一句。不是失败。 */
+      stopped?: true
       /** 回合**进行中**、这一步正在重来时，展开过程行才看见的那句灰字。 */
       retryNote?: string
       details?: readonly { item: V4FlowItem; index: number }[]
@@ -301,8 +337,6 @@ export type V4FlowItem = { readonly identity?: string } & (
       transient?: true
       /** 看门狗 / pi 自己判的那几类（不是服务商原话）；在就不记「认不出」日志。 */
       fault?: LaneAssistantFault
-      /** 工具失败的结构化信封（有它则 V4ErrorBar 不走服务商 describeSurfaceFailure 猜测）。 */
-      failure?: LaneToolPublicFailure
     }
 )
 
@@ -316,24 +350,25 @@ export type QueueRowData = Readonly<{
 }>
 
 /**
- * 上下文环的数据。**每一项都可缺**——这是本类型最重要的一条。
- *
- * 现役面板头上那句「还能聊 ~40 轮」是 `Math.max(1, 40 - sessionTurns)`，一个写死的常数
- * 减法，不是任何真实用量。换掉它的意义就在于「印出来的数都是量出来的」，所以宿主没给的
- * 分项一律 `undefined` = **那一行不渲染**，不是 `?? 0`：
- *   - `max` 缺   → 环画灰、不给百分比（模型目录没写 contextWindow 就是没写）
- *   - `reasoning` 缺 → 供应商没报推理 token（多数不报），整行不出现
- *   - `cost` 缺  → 运行时对这个模型没有价目（中转/自建端点常见），不印 ¥0.00
- * 组件侧 `undefined` 一律「不渲染那一件」，单测钉死这条，防止以后有人拿 `?? 0` 糊回去。
+ * 这段对话装了多少（圈）、花了多少、怎么整理。数是主进程 `laneContextMeter` 量的，`laneViewModel` 只换成能印的字。
+ * 缺一项就是没有这个数，那一处不画，不拿 0 顶。
  */
 export type ContextUsage = Readonly<{
-  used?: number
-  max?: number
-  input?: string
-  output?: string
-  reasoning?: string
-  cache?: string
-  cost?: string
+  /** 占了百分之几，最多 100。缺 = 模型没写能装多少。 */
+  percent?: number
+  /** 刚整理完、供应商还没报新的数：前面写「≈」。 */
+  estimated?: true
+  /** 现在装了多少（「33.7K」）。缺 = 还没聊过，什么都不画。 */
+  used?: string
+  /** 关了自动、又真装满了：先别发，等他整理。 */
+  full?: true
+  /** 三类各占百分之几，加起来等于 `percent`。 */
+  parts?: Readonly<{ film: number; talk: number; other: number }>
+  /** 这段对话已经花了多少。缺 = 这个模型不要钱。 */
+  cost?: 'unknown' | Readonly<{ amount: string }>
+  tidyAt: LaneTidyAt
+  /** 现在整理一次多少钱。`nothing` = 还没有可整理的旧消息。 */
+  tidyCost: 'nothing' | 'unknown' | 'free' | Readonly<{ amount: string }>
 }>
 
 /**
@@ -353,3 +388,41 @@ export const PERMISSION_TIERS: readonly PermissionTier[] = ['request', 'direct']
 
 /** 默认「请求批准」。 */
 export const DEFAULT_PERMISSION_TIER: PermissionTier = 'request'
+
+/**
+ * 剪辑页右边只有一张卡：什么都没选，头上写片子多长，下面是对话；选中一段，换成 `side`（那一段的属性，自带头），
+ * 对话流和它的头藏在后面不卸载，读到哪、展开了什么都还在，这次说的话在属性下面露着。
+ */
+export type V4PanelCard = Readonly<{
+  title: string
+  detail?: string
+  /** 头右边那颗「×」：选中好几段时退回整条片子。 */
+  close?: Readonly<{ label: string; onClose: () => void }>
+  side?: ReactNode
+  /** 下面那一问一答只露这张卡打开以后说的。 */
+  onlyNewTalk?: boolean
+  placeholder: string
+}>
+
+/** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
+export type V4FlowHandlers = Readonly<{
+  onCopy?: (text: string) => void
+  onRetry?: (index: number) => void
+  onContinue?: (index: number) => void
+  onUndoTool?: (toolCallId: string) => void
+  onShowTool?: (toolCallId: string) => void
+  onErrorAction?: (index: number) => void
+  /** 对话太长那条错误上的「新对话」。 */
+  onNewThread?: (index: number) => void
+  /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
+  onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
+  /** 存他改过的要点。存成了才返回 true。 */
+  onSaveNotes?: (entryId: string, text: string) => Promise<boolean>
+  /** 他正在改要点（这时先别整理）。 */
+  onEditNotes?: (editing: boolean) => void
+}>
+
+export type V4QueueHandlers = Readonly<{
+  onAction?: (rowIndex: number, action: string) => void
+  onDestructiveAction?: (rowIndex: number) => void
+}>

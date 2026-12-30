@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { generationCandidateSchema, generationPlanInputSchema } from '../shared/agentCapabilities/generationPlanSchemas'
 import { generationCreateMcpSchema } from './mcpGenerationToolCatalog'
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
-import { validateToolArguments } from './mcpProtocol'
+import { validateToolArguments } from './mcpInputValidationDetails'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from './generationPlanning.testkit'
@@ -38,6 +38,14 @@ describe('MCP generation draft schema parity', () => {
       { references: [{ assetId: 'a', contentHash: 'h', version: 'bad' }] },
       { operationId: 'op', patch: { references: [{ assetId: 'a', contentHash: 'h', version: 'bad' }] } },
     ]) expect(validateToolArguments(tool.name, tool.runtimeInputSchema, { leaseHandle: 'lease', ...args })).not.toBeNull()
+  })
+
+  it('keeps learnedFrom in-app only and rejects it as an extra field on external MCP plans', () => {
+    const learnedFrom = { tableNodeId: 'table-1', rowIds: ['fact-1'], seconds: 3 }
+    expect(generationPlanInputSchema.safeParse({ operation: 'create', shots: [{ prompt: 'A sunrise', storyboard: { learnedFrom } }] }).success).toBe(true)
+    const externalShot = { leaseHandle: 'lease', shots: [{ prompt: 'A sunrise', storyboard: { learnedFrom } }] }
+    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, externalShot)).not.toBeNull()
+    expect(() => tool.build(externalShot)).toThrow(/learnedFrom/)
   })
 
   // 名字原本叫「…the same existing candidate rejection」——把「只给 prompt 的镜头会被拒」当成契约钉住了。

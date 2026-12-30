@@ -1,5 +1,6 @@
 // 失败原文里的各类「检测器」：看原文 / 供应商结构化字段，回答「是不是 X」。判定入口在 observability/errorTaxonomy.ts 的 decideProblem；
 // 这里只检测、不决定类别，也不产生任何词条文字。
+import { builtinVendorKeyOfKey } from './builtinVendorIdentity'
 import { detectBalance } from './vendorFailure'
 import { isRetrievalStageCode, matchNomiErrorCode, nomiErrorParams, stripNomiErrorCode } from './nomiErrorCodes'
 import { withoutIpcInvokeWrapper } from './contracts/ipcInvokeFailure'
@@ -152,7 +153,7 @@ export function legacyEvidence(upstream: string | undefined, raw: string): strin
 /** legacy 字符串 → 类别(老项目持久化的 node.error / 非 vendor 错误的兜底识别;文案不在这里)。`raw` 是 legacyEvidence 挑出的那段字。 */
 export function detectLegacyErrorKind(raw: string): GenerationReason | null {
   const lower = raw.toLowerCase()
-  // 输出截断（agentError.describeEmptyAgentReply 的 length 签名）最先判——它是确定性失败，
+  // 输出截断（旧版写下的「输出长度上限 / 内容被截断」）最先判——它是确定性失败，
   // 落进 unknown 会给出「稍等重试」的误导（重试必再撞）。短语来自我们自己的文案，单一来源。
   if (raw.includes('输出长度上限') || raw.includes('内容被截断')) return 'output-truncated'
   if (lower.includes('api key') || lower.includes('apikey') || lower.includes('unauthorized') || hasStatusCode(lower, '401'))
@@ -424,7 +425,7 @@ export function vendorOriginatedText(structured: VendorErrorStructuredLite | nul
 /**
  * 服务商这次回了话：回了非 2xx（`httpStatus`），或 200 里带着业务错误码（`logicalCode`）。`upstreamMsg` 这个字段名不是证据——
  * 服务商没回话时（连不上 / 超时 / 本机拒发 / 跳转被拒 / 请求头守卫 / 响应超限），vendorHttp 与 runtimeVendorError 也把本机的话写进去
- * （`fetch failed`、`ECONNRESET: read ECONNRESET`、我们自己的超时句）。主进程 audioTaskRunner / relayNativeWireUpgrade 同样按
+ * （`fetch failed`、`ECONNRESET: read ECONNRESET`、我们自己的超时句）。主进程 audioTaskRunner 同样按
  * httpStatus 认（2026-10-27 用户拍板：只认有来源的原话）。
  */
 export function vendorAnswered(structured: VendorErrorStructuredLite): boolean {
@@ -561,6 +562,7 @@ export function readGenerationFailureEvidence(input: {
   const providerMessage = cleanProviderMessage(upstream)
   const outboundCode = matchNomiErrorCode(raw)
   return {
+    submissionTransport: structured?.reasonCode === 'submission_transport',
     transport: { code: structured?.code, reason: structured?.reason, category: structured?.category, neverSent: structured?.neverSent },
     raw, outboundCode, providerMessage,
     refusalParams: nomiErrorParams(raw),
@@ -583,6 +585,13 @@ export function readGenerationFailureEvidence(input: {
     get modelUnavailable() { return detectModelUnavailableUpstream(structured?.upstreamCode, upstream, raw) },
     /** 服务商这次回了话（非 2xx 或业务码）；本机请求头守卫、连不上之类没有。 */
     vendorAnswered: structured !== null && vendorAnswered(structured),
+    // APIMart 的其他 400 还可能是过期、当前通道离线、内容拒绝等。只认官方列出的这一条。
+    blockedSampleResolution: structured?.httpStatus === 400 && builtinVendorKeyOfKey(structured.vendorKey) === 'apimart'
+      && structured.rejectedFinal?.archetypeId === 'seedance-2.5-apimart-sample'
+      && structured.rejectedFinal.resolution === '4k'
+      && structured.upstreamMsg?.trim().toLowerCase() === 'the account that created this draft cannot render 4k; a video rendered from this draft only supports resolution 1080p (got: 4k)'
+      ? structured.rejectedFinal.resolution : undefined,
+    finalRejected: structured?.httpStatus === 400 && Boolean(structured.rejectedFinal),
     /** 等到一半没等到：主进程说清是哪一种的那句话（等了多少秒、中途断了）。连接层抛出来的英文原因不算。 */
     waitingSentence: structured?.reasonCode === 'response_timeout' ? structured.upstreamMsg?.trim() || undefined : undefined,
     /** 上游码点名了某个参数（见 UPSTREAM_CODE_KINDS 的 input 行）。 */

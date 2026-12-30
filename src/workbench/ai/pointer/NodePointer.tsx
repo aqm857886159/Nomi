@@ -1,8 +1,7 @@
 // 聊天里的指向元素（NodePointer 板，2026-10-23 D2）：代表画布上的一个节点，长得和节点一样，点一下去节点。
 //
-// 一个零件三种密度（P2 是 P1 的窄屏 / 行内形态，不是第二套）：
+// 一个零件两种密度（P2 是 P1 的行内形态，不是第二套）；对话里一行一条的那一组是 ShotLineRows，读同一份事实：
 //   card = P1 镜像小卡（标题行在框外、画面同节点比例、下面一行只读摘要）；
-//   row  = P2 列表行（小缩略图 + 标题行 + 摘要 + 行尾状态图标）；
 //   chip = P2 句中小标签（圆缩略图 + 镜号 + 名字，嵌在 Agent 的话里自然折行）。
 // 节点的数据一样都不存：只订自己那一个节点（不随整个画布重渲），脸的判序在 nodePointerFace.ts；
 // 标题行、制作小标、状态条、等待面都挂节点自己的那几个组件 / 函数。悬停两边同亮，一律中性样式（不许蓝色描边，蓝只留在转圈上）。
@@ -10,9 +9,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  IconAlertCircle,
   IconAlertTriangle,
-  IconChevronRight,
   IconClock,
   IconClockSearch,
   IconFocus2,
@@ -20,10 +17,9 @@ import {
   IconLoader2,
   IconPlayerPause,
 } from '@tabler/icons-react'
-import { ICON_TIERS } from '../../../design/iconTiers'
-import { StatusSpinner } from '../v4/AgentPanelV4Icons'
 import { cn } from '../../../utils/cn'
-import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
+import { useHoverLink } from '../../generationCanvas/store/nodeExternalHighlightStore'
+import { visualAnchorKindOf } from '../../../../electron/shared/visualAnchorKind'
 import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
 import { GenerationWaitingSurface } from '../../generationCanvas/nodes/GenerationWaitingSurface'
 import { NodeCornerPill } from '../../generationCanvas/nodes/ProductionShotPlaceholder'
@@ -34,11 +30,11 @@ import {
   SLOT_ASPECT,
   frameTone,
   frameWidthPercent,
+  pointerReadout,
   usePointerModel,
   type NodePointerDensity,
   type NodePointerSubject,
   type PointerModel,
-  type Translate,
 } from './nodePointerModel'
 import { useNodePointerStore } from './nodePointerStore'
 import { revealNodeFromChat } from './revealNodeFromChat'
@@ -48,42 +44,76 @@ export type { NodePointerDensity, NodePointerSubject } from './nodePointerModel'
 /** 单个竖版槽高固定、宽按真比例（组里一格的 16:9 槽见 nodePointerModel 的 SLOT_ASPECT）。 */
 const SIDE_SLOT_HEIGHT = 96
 
+const LIT = 'border-transparent bg-nomi-ink-05'
 
-/** 读屏念的名字。失败时宿主给的结局（例如「没有发出去」）也要念：它是「这一镜有没有发出去、钱有没有花」的事实，不只念节点自己的原因。 */
-function ariaLabel(t: Translate, model: PointerModel, outcome?: string): string {
-  if (model.face.kind === 'removed') {
-    return model.shotText || model.title ? t('nodePointer.ariaDeleted', { name: model.name }) : t('nodePointer.deleted')
-  }
-  if (model.face.kind === 'unavailable') return t('nodePointer.ariaUnavailable', { name: model.name })
-  if (outcome && model.status) return t('nodePointer.ariaOutcome', { name: model.name, status: model.status, outcome })
-  const status = outcome ?? model.status
-  return status ? t('nodePointer.aria', { name: model.name, status }) : t('nodePointer.ariaPlain', { name: model.name })
-}
-
-/** 悬停 / 聚焦时把画布上那个节点点亮；离开、失焦、卸载只清自己点亮的那一下（同一节点被两个指向元素指着时不互相清）。 */
-function useHoverLink(nodeId: string, enabled: boolean): { hot: boolean; on: () => void; off: () => void } {
-  const owner = React.useId()
-  const [hot, setHot] = React.useState(false)
-  const on = React.useCallback(() => {
-    setHot(true)
-    if (enabled) useNodeExternalHighlightStore.getState().claimHover(nodeId, owner)
-  }, [enabled, nodeId, owner])
-  const off = React.useCallback(() => {
-    setHot(false)
-    useNodeExternalHighlightStore.getState().releaseHover(owner)
-  }, [owner])
-  React.useEffect(() => () => useNodeExternalHighlightStore.getState().releaseHover(owner), [owner])
-  return { hot, on, off }
+/** 对话里一行一个的指向长什么样：左边小图、中间名字和第二行、行尾一个小动作。节点、分镜都用这一行。 */
+export function PointerRow({
+  art,
+  artClassName,
+  wide,
+  lit = false,
+  gone,
+  trailing,
+  className,
+  children,
+  ...button
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {
+  art: React.ReactNode
+  artClassName: string
+  /** 回执那一档的横槽；不给是列表里的小方图。 */
+  wide: boolean
+  lit?: boolean
+  /** 指着的东西没了：整行静下来，点不动。 */
+  gone: boolean
+  trailing?: React.ReactNode
+}): JSX.Element {
+  return (
+    <button
+      {...button}
+      type="button"
+      aria-disabled={gone ? true : button['aria-disabled']}
+      className={cn(
+        'flex min-h-10 w-full min-w-0 items-center gap-2 rounded-nomi border border-nomi-line bg-nomi-paper py-1 pl-1 pr-2 text-left text-caption transition-colors',
+        lit && LIT,
+        className,
+        gone && 'cursor-default bg-nomi-ink-05',
+      )}
+    >
+      <span
+        className={cn(
+          'relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line',
+          wide ? 'grid h-[30px] w-[52px] place-items-center' : 'size-8',
+          artClassName,
+        )}
+      >
+        {art}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">{children}</span>
+      {trailing}
+    </button>
+  )
 }
 
 /**
- * 标题行：节点在就挂节点自己的 NodeShotLabel（改名两边一起变）；节点不在就用宿主的名字快照（已删除划线）。
- * `tailFrom`（组给的，见 nodePointerTitleTails）：从这儿起是「和兄弟格不一样的那一截」——前面那截公共开头先截（带省略号），这一截不截。
+ * 一个名字怎么截。`tailFrom`（组给的，见 nodePointerTitleTails）：从这儿起是「和兄弟格不一样的那一截」——
+ * 前面那截公共开头先截（带省略号），这一截不截。组里的格子和对话里只写名字的那几行用同一份。
  */
+export function PointerTitle({ title, tailFrom = 0, className }: { title: string; tailFrom?: number; className?: string }): JSX.Element {
+  if (tailFrom <= 0 || tailFrom >= title.length) return <span className={cn('min-w-0 truncate', className)} data-node-pointer-title="">{title}</span>
+  // 头一截可以截到只剩省略号，尾巴整截留着（尾巴自己比一格还宽时才在尾巴末端截）。whitespace-pre 留住两截之间那个空格。
+  return (
+    <span className={cn('flex min-w-0', className)} data-node-pointer-title="">
+      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{title.slice(0, tailFrom)}</span>
+      <span className="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre" data-node-pointer-title-tail="">{title.slice(tailFrom)}</span>
+    </span>
+  )
+}
+
+/** 标题行：节点在就挂节点自己的 NodeShotLabel（改名两边一起变）；节点不在就用宿主的名字快照（已删除划线）。 */
 function PointerLabel({
   model,
   narrow,
-  tailFrom = 0,
+  tailFrom,
 }: {
   model: PointerModel
   narrow: boolean
@@ -97,24 +127,7 @@ function PointerLabel({
     gone && 'text-nomi-ink-40',
     model.face.kind === 'removed' && 'line-through',
   )
-  const split = tailFrom > 0 && tailFrom < model.title.length
-  const titleNode =
-    hideTitle || !model.title ? null : split ? (
-      // 截中间：头一截可以截到只剩省略号，尾巴整截留着（尾巴自己比一格还宽时才在尾巴末端截）。whitespace-pre 留住两截之间那个空格。
-      <span className={cn('flex min-w-0', tone)} data-node-pointer-title="">
-        <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{model.title.slice(0, tailFrom)}</span>
-        <span
-          className="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre"
-          data-node-pointer-title-tail=""
-        >
-          {model.title.slice(tailFrom)}
-        </span>
-      </span>
-    ) : (
-      <span className={cn('min-w-0 truncate', tone)} data-node-pointer-title="">
-        {model.title}
-      </span>
-    )
+  const titleNode = hideTitle || !model.title ? null : <PointerTitle title={model.title} tailFrom={tailFrom} className={tone} />
   return (
     <span className={cn('flex h-[22px] min-w-0 items-center gap-1.5 text-caption')} title={model.name}>
       {model.node && !gone ? (
@@ -159,11 +172,13 @@ export function PointerFaceArt({
     if (face.kind === 'generating' || face.kind === 'processing')
       return <GenerationWaitingSurface previewLabel="" audio={model.node?.kind === 'audio'} statusLabel={face.kind === 'generating' ? face.feedback.message : undefined} />
     // 还没出画面：方框正中放这一镜的种类图标（视频是摄像机、图片是图片，和画布节点同一套），不留空白方框（SpendAskSplit 板 chat.rows）。
+    // 人物写名字头一个字：两个还没出图的人用同一个图标，分不清谁是谁。
+    const initial = visualAnchorKindOf(model.node) === 'character' ? [...model.title][0] : undefined
     const ThumbKindIcon = model.node ? getGenerationNodeIcon(model.node.kind) : null
     if (!ThumbKindIcon) return null
     return (
-      <span className="absolute inset-0 grid place-items-center text-nomi-ink-60" data-node-pointer-center="icon" aria-hidden="true">
-        <ThumbKindIcon size={14} stroke={1.8} />
+      <span className="absolute inset-0 grid place-items-center text-caption text-nomi-ink-60" data-node-pointer-center="icon" aria-hidden="true">
+        {initial ?? <ThumbKindIcon size={14} stroke={1.8} />}
       </span>
     )
   }
@@ -338,14 +353,6 @@ export type NodePointerProps = {
   suppressAwaitingConfirmation?: boolean
   /** 组给的：缩略图正中已被宿主挂的常驻小动作（「恢复」）占着——这一格不再画自己的正中件（已定位 / 状态胶囊 / 种类图标），判据见 pointerCenterTier。 */
   centerTaken?: boolean
-  /**
-   * 只对 row：第二行写什么。`summary`（默认）= 模型 · 时长那一行摘要；`status` = 只在这一镜有话要说时才有第二行——
-   * 已删除 / 失败原因 / 节点自己的状态（生成中、排队中、已去掉，不生成……）/ 宿主给的 `note`，都没有就只有一行（付费确认：每行都一样的参数在确认条上说一次）。
-   * `receipt` 用于交接后的镜头组，显示结果参数或节点反馈。
-   */
-  rowDetail?: 'summary' | 'status' | 'receipt'
-  /** 只对 row：行尾给宿主的小动作让出位置（小动作是行的兄弟、压在这一截上，见 NodePointerGroup 的 PointerRow）。 */
-  reserveTrailing?: boolean
 }
 
 export function NodePointer({
@@ -360,8 +367,6 @@ export function NodePointer({
   titleTail,
   suppressAwaitingConfirmation = false,
   centerTaken = false,
-  rowDetail = 'summary',
-  reserveTrailing = false,
 }: NodePointerProps): JSX.Element {
   const { t } = useTranslation()
   const model = usePointerModel(subject)
@@ -397,7 +402,7 @@ export function NodePointer({
     'data-node-pointer-id': subject.nodeId,
     'data-node-pointer-face': model.face.kind,
     'data-node-pointer-hot': lit ? 'true' : undefined,
-    'aria-label': overflow ? t('nodePointer.moreAria', { count: overflow.hidden }) : ariaLabel(t, model, failedOutcome),
+    'aria-label': overflow ? t('nodePointer.moreAria', { count: overflow.hidden }) : pointerReadout(t, model, failedOutcome),
     'aria-disabled': gone && !overflow ? true : undefined,
     'aria-expanded': overflow ? false : undefined,
     onClick: locate,
@@ -414,7 +419,7 @@ export function NodePointer({
         className={cn(
           // 嵌在一句话里：行高不跟着那句话走（leading 固定），镜号小胶囊按板缩到 18px 高。
           'inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-nomi-line bg-nomi-paper py-0 pl-[3px] pr-2.5 align-middle text-caption leading-[18px] text-nomi-ink transition-colors [&_[data-shot-number]]:py-0',
-          lit && 'border-transparent bg-nomi-ink-05',
+          lit && LIT,
           model.face.kind === 'failed' && 'border-nomi-danger-edge',
           gone && 'cursor-default bg-nomi-ink-05 text-nomi-ink-40',
         )}
@@ -428,70 +433,6 @@ export function NodePointer({
           <PointerFaceArt model={model} size="thumb" located={false} />
         </span>
         <PointerLabel model={model} narrow={narrow} />
-      </button>
-    )
-  }
-
-  if (density === 'row') {
-    const receipt = rowDetail === 'receipt'
-    const failure = receipt && model.face.kind === 'failed'
-    const hasLabel = Boolean(model.shotText || model.title)
-    const second =
-      model.face.kind === 'removed'
-        ? (hasLabel ? t('nodePointer.deleted') : null)
-        : model.face.kind === 'failed'
-          ? (failedOutcome ?? model.status)
-          : gone
-            ? null
-            : rowDetail === 'status'
-              ? (rowStatusLine(model, suppressAwaitingConfirmation) ?? subject.note ?? null)
-              : ((receipt ? rowReceiptLine(model, t) : rowProgressLine(model)) ?? model.summary(receipt ? 'receipt' : 'row')[0] ?? model.status)
-    return (
-      <button
-        {...common}
-        className={cn(
-          // 镜号小胶囊按 SpendAskSplit 板 `.chip`（source/Rows.dc.html：上下不留白、左右 6px，约 20×42）收紧；
-          // 圆角留 `rounded-nomi-sm`（6px，板上 5px 没有对应 token）。胶囊本体（`ShotNumberPill`）各处共用，这里只改对话行这一种；
-          // 节点删了只剩镜号快照的那一枚（`data-shot-snapshot`）跟着一起收，同一列里不出两种胶囊。
-          'flex min-h-10 w-full min-w-0 items-center gap-2 rounded-nomi border border-nomi-line bg-nomi-paper py-1 pl-1 pr-2 text-left text-caption transition-colors [&_[data-shot-number]]:px-1.5 [&_[data-shot-number]]:py-0 [&_[data-shot-snapshot]]:px-1.5 [&_[data-shot-snapshot]]:py-0',
-          reserveTrailing && 'pr-9',
-          lit && 'border-transparent bg-nomi-ink-05',
-          model.face.kind === 'failed' && 'border-nomi-danger-edge',
-          failure && 'bg-nomi-danger-soft',
-          gone && 'cursor-default bg-nomi-ink-05',
-        )}
-      >
-        <span
-          className={cn(
-            'relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line',
-            receipt ? 'grid h-[30px] w-[52px] place-items-center' : 'size-8',
-            frameTone(model.face),
-            failure && 'bg-nomi-danger-soft text-nomi-danger-ink ring-nomi-danger-edge',
-          )}
-        >
-          {failure ? <IconAlertCircle {...ICON_TIERS.corner} aria-hidden="true" />
-            : receipt && model.face.kind === 'generating' ? <StatusSpinner />
-            : <PointerFaceArt model={model} size="thumb" located={false} />}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <PointerLabel model={model} narrow={narrow} />
-          {second ? (
-            <span
-              className={cn(
-                'min-w-0 truncate text-nomi-ink-60',
-                model.face.kind === 'failed' && 'text-nomi-danger-ink',
-                model.face.kind === 'removed' && 'text-nomi-ink-40',
-              )}
-              title={second}
-              data-node-pointer-detail=""
-            >
-              {second}
-            </span>
-          ) : null}
-        </span>
-        {located ? <RowLocated /> : receipt && locatable ? (
-          <IconChevronRight {...ICON_TIERS.corner} className="shrink-0 text-nomi-ink-40" aria-hidden="true" />
-        ) : null}
       </button>
     )
   }
@@ -575,60 +516,5 @@ export function NodePointer({
         </>
       )}
     </button>
-  )
-}
-
-/**
- * 列表行「只写有话要说的」那一档（`rowDetail="status"`）的状态句：节点自己此刻在说的那一句（生成中 / 排队中 / 已去掉，不生成 /
- * 宿主给的「还没发」/ 已停原因 / 可找回）。结果、空卡没有话要说；「等你确认」在确认条正问着时不重复（`suppressAwaitingConfirmation`）。
- */
-function rowStatusLine(model: PointerModel, suppressAwaitingConfirmation: boolean): string | null {
-  const face = model.face
-  if (face.kind === 'generating' || face.kind === 'stopped' || face.kind === 'recoverable') return model.status
-  if (face.kind !== 'production') return null
-  if (model.hostStatus) return model.hostStatus
-  if (suppressAwaitingConfirmation && face.state.phase === 'awaiting_confirmation') return null
-  return model.status
-}
-
-/**
- * 摘要档（`rowDetail="summary"`）里，这一镜在路上时第二行改说状态（生成中 / 排队中 / 已停 / 可找回），不说摘要：
- * 行尾不再有状态图标（用户 2026-11-16 定，SpendAskSplit 板取代 NodePointer 板 pointer.p2.row 那一句和 pointer.state.*），
- * 状态只由缩略图和标题下这一行小字说；做完的那一行就是缩略图 + 标题 + 摘要，没有勾。
- */
-function rowProgressLine(model: PointerModel): string | null {
-  const face = model.face
-  if (face.kind === 'generating' || face.kind === 'stopped' || face.kind === 'recoverable') return model.status
-  if (face.kind === 'production' && face.state.phase === 'queued') return model.status
-  return null
-}
-
-/** 回执行的第二行：正向区分「排队 / 等你确认 / 已去掉 / 还没生成」，绝不把无缩略图的成功节点（如音频）误标为「还没生成」。 */
-function rowReceiptLine(model: PointerModel, t: Translate): string | null {
-  const progress = rowProgressLine(model)
-  if (progress) return progress
-  const face = model.face
-  if (face.kind === 'production') {
-    return face.state.phase === 'not_generated'
-      ? t('agentPanelV4.spendCard.receiptNotGenerated')
-      : model.status
-  }
-  if (face.kind === 'empty' && model.node?.status === 'idle') {
-    return t('agentPanelV4.spendCard.receiptNotGenerated')
-  }
-  return null
-}
-
-/** 行尾只剩一样东西：点过的那一行写「已定位」（它说的是你刚点了它，不是这一镜的状态）。 */
-function RowLocated(): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1 text-micro text-nomi-ink-60"
-      data-node-pointer-located="true"
-    >
-      <IconFocus2 size={12} stroke={1.8} aria-hidden="true" />
-      {t('nodePointer.located')}
-    </span>
   )
 }

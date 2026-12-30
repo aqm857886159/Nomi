@@ -359,6 +359,7 @@ export async function deleteAllTelemetryData(): Promise<void> {
   }
 }
 
+/** @internal 只给测试用 */
 export function resetTelemetryStoreForTests(): void {
   store.cleanupExternal?.()
   store.cleanupExternal = null

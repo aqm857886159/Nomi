@@ -6,7 +6,7 @@
   "trust_domain": "renderer",
   "fact_kind": "projection",
   "migration_status": "pending",
-  "migration_strategy": "五个直接读 workbenchStore.categoryViewports[*].zoom 的节点组件（NodeFloatingToolbar / NodeGeneratingOverlay / NodeImportingOverlay / NodeLabelRow / NodeGenerationComposer）改读 useCanvasLiveZoom；宿主不在 ReactFlowProvider 内的设计实验室登记例外并做性能验证后关 pending（Phase 0 施工卡 P0-5）。收口判据：categoryViewports 的读者只剩「画布记住的视角」自己的消费者。",
+  "migration_strategy": "三个直接读 workbenchStore.categoryViewports[*].zoom 的节点组件（NodeGeneratingOverlay / NodeImportingOverlay / NodeLabelRow）改读 useCanvasLiveZoom；宿主不在 ReactFlowProvider 内的设计实验室登记例外并做性能验证后关 pending（Phase 0 施工卡 P0-5）。收口判据：categoryViewports 的读者只剩「画布记住的视角」自己的消费者。",
   "owner": {
     "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
     "symbol": "selectFlowZoom"
@@ -41,13 +41,15 @@
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
     "src/workbench/generationCanvas/nodes/ClipNode.tsx",
     "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx",
-    "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
     "src/workbench/generationCanvas/nodes/NodeGeneratingOverlay.tsx",
     "src/workbench/generationCanvas/nodes/NodeImportingOverlay.tsx",
     "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
-    "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
     "src/workbench/generationCanvas/nodes/composerAnchor.tsx",
-    "src/workbench/generationCanvas/components/useAutoFitOnLoad.ts",
+    "src/workbench/generationCanvas/regionEdit/RegionEditLayer.tsx",
+    "src/workbench/generationCanvas/regionEdit/RegionEditStrip.tsx",
+    "src/workbench/generationCanvas/components/BatchPlanOverlay.tsx",
+    "src/workbench/generationCanvas/nodes/NodeVideoClipPanel.tsx",
+    "src/workbench/generationCanvas/nodes/NodeVideoControls.tsx",
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx",
     "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts",
@@ -64,5 +66,5 @@
     "electron/shared/canvas/canvasViewports.ts"
   ],
   "since": "2026-09-25",
-  "notes": "pending：React Flow transform[2] 是 live zoom 的唯一真相；workbenchStore.categoryViewports[*].zoom 只是持久化的记住视角，不应被当成实时缩放。程序动画的中间帧已不再写 store，但 NodeFloatingToolbar、NodeGeneratingOverlay、NodeImportingOverlay、NodeLabelRow、NodeGenerationComposer 仍直接读 store 副本。迁移目标是 useCanvasLiveZoom，若宿主不在 ReactFlowProvider 内必须显式登记设计实验室例外并做性能验证；完成前保留 pending。L39：项目投影、校验、还原及保存只传递分类视角，不驱动实时缩放。"
+  "notes": "pending：React Flow transform[2] 是 live zoom 的唯一真相；workbenchStore.categoryViewports[*].zoom 只是持久化的记住视角，不应被当成实时缩放。程序动画的中间帧已不再写 store，但 NodeGeneratingOverlay、NodeImportingOverlay、NodeLabelRow 仍直接读 store 副本。迁移目标是 useCanvasLiveZoom，若宿主不在 ReactFlowProvider 内必须显式登记设计实验室例外并做性能验证；完成前保留 pending。L39：项目投影、校验、还原及保存只传递分类视角，不驱动实时缩放。"
 }

@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 即兴生台词——让角色在设定好的世界里即兴对戏，长出编剧预设不出的真实口语与情节；再把即兴原料按「剪水→留金→上结构→转场景」消化成可拍剧本。Nomi 创作区想要自然口语/真实关系张力时用。
         en: Develop natural exchanges through character improvisation.
+      creatorSummary:
+        zh-CN: "通过角色即兴对戏长出自然口语和真实张力，再提炼成可拍的完整场景。"
+        en: "Improvise character exchanges to discover natural speech and tension, then shape them into scenes."
       appliesTo:
       - text
       group:
@@ -23,7 +26,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-improv/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and strengthens beat-level causality guidance.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-improv/SKILL.md
       preview:
@@ -158,7 +161,7 @@ license: AGPL-3.0-only
 
 ### 第三步 · 上结构
 
-把散金句嵌进戏剧形状——即兴给的是闲聊流，要补：
+把散金句嵌进因果戏剧形状——即兴给的是「然后」闲聊流，要补清每场前因，让每拍触发下拍或显出选择、转折：
 
 - **钩子 / 价值转变 / 弧光**：这场的价值从什么转到什么？金句放在转变的哪一拍？
 - **节奏**：单峰还是多峰？把金句排进「上升—顶点—收束」，别平铺；

@@ -69,5 +69,4 @@ export type CanvasPluginRegistry = {
   unregister: (pluginId: string) => boolean
   resolve: (typeId: string) => CanvasPluginNodeDefinition | undefined
   getManifest: (pluginId: string) => CanvasPluginManifest | undefined
-  listManifests: () => CanvasPluginManifest[]
 }

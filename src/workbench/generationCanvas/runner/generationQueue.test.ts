@@ -13,7 +13,7 @@ import { runGenerationNode, runGenerationNodesBatch, type RunGenerationNodeOptio
 import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
 import { buildAgentModelEntries } from '../agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { readNodeAspectRatio } from '../nodes/aspectRatio'
 import { captureApprovedGenerationInputs } from './runProjectDelivery'
 import { generationEditEffects } from './generationEditEffects'
@@ -37,6 +37,7 @@ import { planCanvasGenerationScope } from './generationScopeFacts'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
+import { consentsForTest } from './approvedCanvasRequestTestUtils'
 
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []),
@@ -114,7 +115,7 @@ describe('生成队列外化', () => {
       let untouched = ''
       const result = await runGenerationNodesByPlan(planOf([[first], [next], [third]]), {
         target: projectTarget, concurrency: 1, assertApprovedInputs: captureApprovedGenerationInputs(ids),
-        ...(entry === 'card' ? { canvasRunRecordIds: new Map(ids.map(id => [id, 'paid-' + id])) } : {}),
+        ...(entry === 'card' ? { canvasConsents: consentsForTest(Object.fromEntries(ids.map(id => [id, 'paid-' + id]))) } : {}),
         executor: async node => {
           if (node.id === next) {
             untouched = firstNode()
@@ -160,7 +161,7 @@ describe('生成队列外化', () => {
       }
       if (entry === 'single') await runGenerationNode(id, { ...options, ledger: 'run' })
       else await runGenerationNodesByPlan(planOf([[id]]), {
-        ...options, ...(entry === 'card' ? { canvasRunRecordIds: new Map([[id, 'paid-' + id]]) } : {}),
+        ...options, ...(entry === 'card' ? { canvasConsents: consentsForTest({ [id]: 'paid-' + id }) } : {}),
       })
       expect(calls).toEqual(['镜头 1'])
       expect(receipts[0]?.effects).toEqual(['running'])
@@ -723,7 +724,10 @@ describe('生成队列外化', () => {
     expect(useGenerationQueueStore.getState().batches[batchId]?.paused).toBe(false)
   })
 
-  it('批量成功后回填时间轴：引用该节点的 clip 换成新产物 URL（对齐单发路径）', async () => {
+  it.each([
+    ['他自己点的批量重新生成：片子里那段换成新的这一条', undefined, (id: string) => `https://example.com/${id}.png`],
+    ['助手替他重拍：新的先给他看，片子里还是原来那条', true as const, () => 'https://example.com/old.png'],
+  ])('%s', async (_name, keepsCut, playing) => {
     const [id] = addImageNodes(1)
     const staleClip = {
       id: 'c-batch-1', type: 'image', sourceNodeId: id, label: id, url: 'https://example.com/old.png',
@@ -737,13 +741,14 @@ describe('生成队列外化', () => {
 
     const result = await runGenerationNodesBatch([id], { target: projectTarget,
       concurrency: 1,
+      ...(keepsCut ? { keepsCut } : {}),
       executor: async () => [fakeResult(id)] as const,
     })
 
     expect(result.successes).toHaveLength(1)
+    expect(useGenerationCanvasStore.getState().nodes.find((node) => node.id === id)?.result?.url, '画布上都是新的').toBe(`https://example.com/${id}.png`)
     const clip = useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === 'c-batch-1')
-    // 修复前：批量路径不回填，时间轴 clip 仍指旧 URL。
-    expect(clip?.url).toBe(`https://example.com/${id}.png`)
+    expect(clip?.url).toBe(playing(id))
   })
 
   it('不变量③：不传 batchId 时行为不变（退化路径 = 回滚保险）', async () => {

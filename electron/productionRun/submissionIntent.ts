@@ -3,29 +3,27 @@ import fs from "node:fs";
 import path from "node:path";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { isJsonRecord } from "../jsonUtils";
-import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic } from "../jsonFile";
+import { readJsonFile, renameOnce, renameSyncWithRetry, writeJsonFileAtomic } from "../jsonFile";
 import { logWarn } from "../logging/logger";
+import { getSettingsRoot } from "../settings/settingsRoot";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionRunLock, inspectProductionRunLockFile } from "./productionRunLock";
-import { productionRunPaths } from "./productionRunPaths";
+import { productionRunPaths, productionRunsRoot } from "./productionRunPaths";
 import { createProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
+import { askForAppSpend, type AppSpendRequest, type AppSpendSource, type BatchAgreement } from "./appSpendDecision";
 import { createRunOwnedGenerationSubmission } from "./generationSubmission";
+import { admitApprovedRequest, approvedRequestDigest } from "./runApprovedAdmission";
 import { APP_EXECUTIONS_PROJECT_ID, assertPendingSpendIdentity, projectAppPendingSpendConfirm } from "./productionPendingSpend";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import type { RunTaskFn } from "../capabilityCore/core";
-import type { RunApprovedAdmission } from "../tasks/taskSpend";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
-import { submissionActions, type SubmissionActionProjection } from "../shared/productionSubmissionActions";
+import { endedBeforeAcceptance, submissionActions, type SubmissionActionProjection } from "../shared/productionSubmissionActions";
 import { PRODUCTION_RUN_SCHEMA_VERSION, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
 export class SubmissionDeclinedError extends Error {}
-export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" };
-export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
-  /** The order before this one has an uncertain outcome. Frozen here so the confirmation wording and every retry read one fact. */
-  priorOutcomeUnknown?: boolean;
-  /** A safe retry is still the same explicit order, including after a declined or closed card. */
-  explicitNew?: true; source?: AppSpendSource };
+/** 回答留在账上的几种：读说明和拆片子，断了重来要接着用，不再花一次钱。别的来源只留结局，不留他的内容。 */
+const keepsAnswer = (source: AppSpendSource | undefined) => !source || source.kind === "adapter-compile" || source.kind === "deconstruct";
 type Result = { id?: string; status?: string; assets?: unknown[]; raw?: unknown; error?: string };
 
 /** Why a record cannot carry another claim in place. Any value means: a plain call stays closed, an explicit new order moves the record aside. */
@@ -252,7 +250,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
       quiet?.release();
       const priorRequest = previousReceipt?.request;
       const priorOutcomeUnknown = retry ? !!priorRequest?.priorOutcomeUnknown
-        : explicitNew && (!previousReceipt || !!damage || previousReceipt.accepted === "unknown" || (previousReceipt.accepted === "not_sent" && !!priorRequest?.priorOutcomeUnknown));
+        : explicitNew && (!previousReceipt || !!damage || previousReceipt.accepted === "unknown" || (endedBeforeAcceptance(previousReceipt) && !!priorRequest?.priorOutcomeUnknown));
       if (explicitNew || (retry && priorRequest?.explicitNew)) request = { ...request, explicitNew: true, spendDecidedBy: "user" };
       // The mode is read at every attempt. A retry skips the person only when full-auto held at both ends,
       // so neither turning full-auto off nor turning it on after a human decision slips past the card.
@@ -379,7 +377,8 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     repository.executeBatch(projectId, runId, run.revision, commands);
   }
 
-  async function submit(claimed: Claim, dispatch: RunTaskFn, isActive?: () => boolean) {
+  /** `agreement`：他对一整批点过一次头的那种（拆片子），这一单在不在那一批里由它认。 */
+  async function submit(claimed: Claim, dispatch: RunTaskFn, isActive?: () => boolean, agreement?: BatchAgreement) {
     assertCurrent(claimed);
     const { runId } = claimed.pending;
     const order = structuredClone(claimed.frozen);
@@ -387,9 +386,11 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     const request = { kind: order.kind as import("../taskTypes").TaskRequest["kind"], prompt: order.prompt,
       extras: { ...order.params, modelKey, modelAlias: modelKey, nodeId: runId } };
     let confirmed = false;
+    let requestDigest = "";
     try {
-      const { askForAppSpend } = await import("./appSpendDecision");
-      const agreed = await askForAppSpend(claimed.pending, order, request, claimed.receipt.newAttemptRequiresUserConfirmation);
+      // 问他之前记下指纹：他点头的就是这一份。
+      requestDigest = approvedRequestDigest({ vendor, request });
+      const agreed = await askForAppSpend(claimed.pending, order, request, claimed.receipt.newAttemptRequiresUserConfirmation, agreement);
       confirmed = agreed && (isActive?.() ?? true);
     } finally { decide(claimed, confirmed); }
     if (!confirmed) throw new SubmissionDeclinedError("Submission was not confirmed");
@@ -397,14 +398,8 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     const submission = createRunOwnedGenerationSubmission({
       repository, envelopeFor: ({ jobId }) => envelopeFor(runId, jobId), safeRetryLimit: 0,
       dispatch: async ({ idempotencyKey }) => {
-        let used = false;
-        const { RUN_APPROVED_ADMISSION } = await import("../tasks/taskSpend");
-        const admission: RunApprovedAdmission = { ...RUN_APPROVED_ADMISSION, spendGate: async (charge) => {
-          if (used || charge.nodeId !== runId || charge.vendorKey !== vendor || charge.modelKey !== modelKey || charge.request.kind !== order.kind) {
-            throw new Error("Task does not match approved Run");
-          }
-          used = true;
-        } };
+        const admission = admitApprovedRequest(requestDigest, (charge) => charge.nodeId === runId && charge.vendorKey === vendor
+          && charge.modelKey === modelKey && charge.request.kind === order.kind);
         const observed = await observeSubmissionHandoffs(input.networkTransport, () =>
           dispatch({ vendor, request }, admission, { idempotencyKey: bindIdempotencyKey(idempotencyKey) }));
         if (!observed.ok) {
@@ -415,7 +410,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
         }
         result = observed.value;
         if (!result.id) throw new Error("Provider result has no durable task identity");
-        return { providerTaskId: result.id, ...(order.source ? {} : { result }) };
+        return { providerTaskId: result.id, ...(keepsAnswer(order.source) ? { result } : {}) };
       },
     });
     try {
@@ -447,5 +442,65 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     } catch (error) { logWarn("production-run", "submission-intent-record-result-failed", { intentId }, error); }
   }
 
-  return { read, current, observation, claim, submit, recordResult, intentId, projectRunOwner, claimProjectRun };
+  /**
+   * 这一单从头到尾说得清：账和每一张回执都读得出来，每一次要么从没点过头，要么收了尾、而且知道对方收没收。
+   * 有一处读不出来、有一次说不准、有挪开的坏记录，都不算——读得出来这一条先问，没点过头的也不例外。
+   */
+  async function settledBefore(cutoff: number, attempts: readonly string[]): Promise<boolean> {
+    for (const runId of attempts) if ((await fs.promises.stat(pathsOf(runId).dir)).mtimeMs >= cutoff) return false;
+    if (setAsideCount() > 0 || projectRunOwner() || !attempts.includes(issuedOperation() ?? attempts[0])) return false;
+    return attempts.every((runId) => {
+      const { run, damage } = readRecord(runId);
+      if (!run || damage || !(Date.parse(run.updatedAt) < cutoff)) return false;
+      const seen = run.jobs.map((job) => receipt(runId, job));
+      if (seen.some((one) => one.recordDamage)) return false;
+      return run.status === "draft"
+        || (["completed", "cancelled", "needs_attention"].includes(run.status) && seen.every((one) => one.accepted !== "unknown"));
+    });
+  }
+  /**
+   * 有结局、又放过了期限的一单整份忘掉，下次再来就是新的一单。每动一处之前再认一次锁还是不是自己的：
+   * 睡过一觉、被别人接走了就停手，那边新开的一单谁也不动。
+   * 先去掉「发过哪一单」再挪记录，挪完才删：断在半路，剩下的都还读得通，下次接着清。
+   */
+  async function forget(cutoff: number, attempts: readonly string[]): Promise<boolean> {
+    if (!await settledBefore(cutoff, attempts)) return false;
+    const lock = createProductionRunLock({ filePath: claims.lock, durability: "ephemeral" });
+    const gone = await lock.withLock(async (lease) => {
+      const leaving = path.join(claimDir, "forgotten");
+      const remove = (file: string) => { lock.assertOwned(lease); return fs.promises.rm(file, { recursive: true, force: true }); };
+      await remove(leaving);
+      await fs.promises.mkdir(leaving);
+      // 拿到锁之前可能刚有人又发了一次。
+      if (!await settledBefore(cutoff, attempts)) { await remove(leaving); return false; }
+      await remove(claims.issued);
+      for (const runId of attempts) { lock.assertOwned(lease); await renameOnce(pathsOf(runId).dir, path.join(leaving, runId)); }
+      for (const file of [claims.epoch, leaving]) await remove(file);
+      return true;
+    });
+    if (gone && !namesIn(claimDir).length) await fs.promises.rmdir(claimDir);
+    return gone;
+  }
+
+  return { read, current, observation, claim, submit, recordResult, intentId, projectRunOwner, claimProjectRun, forget };
+}
+
+/** 不属于任何项目的单子（写字、试跑、查参考、拆片子……）都记在这里。 */
+export const appExecutionsRoot = () => path.join(getSettingsRoot(), "app-executions");
+const KEEP_SETTLED_MS = 30 * 24 * 60 * 60_000;
+
+/** 有结局的单子放够 30 天就清（留着的回答也一样）；说不准成没成的一直留着。一单一单来，中间都让一下。 */
+export async function forgetSettledAppOrders(root = appExecutionsRoot(), now = Date.now()): Promise<number> {
+  const orders = new Map<string, string[]>();
+  for (const runId of namesIn(productionRunsRoot(root)).sort()) {
+    const intentId = runId.replace(/-attempt-(?:r\d+-)?\d+$/, "");
+    orders.set(intentId, [...(orders.get(intentId) ?? []), runId]);
+  }
+  let forgotten = 0;
+  for (const [intentId, attempts] of orders) {
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    try { if (await createSubmissionIntent({ root, scope: [], operationId: intentId }).forget(now - KEEP_SETTLED_MS, attempts)) forgotten += 1; }
+    catch (error) { logWarn("production-run", "settled-order-not-forgotten", { intentId }, error); }
+  }
+  return forgotten;
 }

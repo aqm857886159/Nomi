@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CatalogState } from "./types";
 import {
-  sanitizeRendererMappingMutation,
   sanitizeRendererModelMutation,
   sanitizeRendererVendorMutation,
   sanitizeRendererVendorApiKeyMutation,
@@ -66,25 +65,12 @@ describe("renderer Catalog mutation boundary", () => {
       },
       catalog,
     );
-    const mapping = sanitizeRendererMappingMutation(
-      {
-        id: "raw",
-        vendorKey: "relay",
-        modelKey: "image-1",
-        taskKind: "text_to_image",
-        enabled: true,
-        create: { method: "POST", path: "/generate" },
-      },
-      catalog,
-    );
-
     expect(vendor.enabled).toBe(false);
     expect((vendor.meta as Json | undefined)?.adapter).toBeUndefined();
     expect(model.enabled).toBe(false);
     expect((model.meta as { adapter: unknown }).adapter).toEqual(
       (catalog.models[0].meta as { adapter: unknown }).adapter,
     );
-    expect(mapping.enabled).toBe(false);
   });
 
   it("stages a renderer-created model as unverified even when adapter metadata is omitted", () => {
@@ -178,6 +164,46 @@ describe("renderer Catalog mutation boundary", () => {
 
     expect(sanitizeRendererVendorMutation({ key: "relay", baseUrlHint: "https://new.example/v1" }, catalog))
       .toMatchObject({ key: "relay", baseUrlHint: "https://new.example/v1" });
+  });
+
+  it("preserves omitted metadata when editing a certified vendor or existing certified model", () => {
+    const catalog = state();
+    const vendorMeta = {
+      adapter: { activeRevision: "revision-old" },
+      description: "keep vendor configuration",
+    };
+    const modelMeta = {
+      adapter: { state: "verified", modes: [{ taskKind: "text_to_image", state: "verified" }] },
+      customNote: "keep model configuration",
+    };
+    catalog.vendors[0] = { ...catalog.vendors[0], meta: vendorMeta } as never;
+    catalog.models[0] = { ...catalog.models[0], meta: modelMeta } as never;
+    catalog.mappings = [{
+      id: "m1",
+      vendorKey: "relay",
+      modelKey: "image-1",
+      taskKind: "text_to_image",
+      name: "img",
+      enabled: true,
+      create: { method: "POST", path: "/images" },
+      createdAt: "",
+      updatedAt: "",
+    }] as never;
+
+    const vendorPatch = sanitizeRendererVendorMutation(
+      { key: "relay", baseUrlHint: "https://new.example/v1" },
+      catalog,
+    );
+    expect(vendorPatch.meta).toBeUndefined();
+
+    const modelPatch = sanitizeRendererModelMutation(
+      { vendorKey: "relay", modelKey: "image-1", enabled: true },
+      catalog,
+    );
+    expect(modelPatch.meta).toBeUndefined();
+    expect(modelPatch.enabled).toBe(true);
+    expect(catalog.vendors[0].meta).toEqual(vendorMeta);
+    expect(catalog.models[0].meta).toEqual(modelMeta);
   });
 });
 

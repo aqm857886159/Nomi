@@ -815,6 +815,22 @@
       "modeId": "i2v"
     }
   },
+  "flux-3-video-sample/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "flux-3-video-sample",
+      "modelVendor": "kie",
+      "modeId": "i2v"
+    }
+  },
+  "flux-3-video-sample/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "flux-3-video-sample",
+      "modelVendor": "apimart",
+      "modeId": "i2v"
+    }
+  },
   "muse-video-ext/kie": {
     "image": {},
     "video": {
@@ -1609,43 +1625,11 @@
     },
     "video": {}
   },
-  "nomi-audio/kie": {
+  "apimart-whisper/kie": {
     "image": {},
     "video": {}
   },
-  "nomi-audio/apimart": {
-    "image": {},
-    "video": {}
-  },
-  "suno-v6/kie": {
-    "image": {},
-    "video": {}
-  },
-  "suno-v6/apimart": {
-    "image": {},
-    "video": {}
-  },
-  "suno-sfx-v6/kie": {
-    "image": {},
-    "video": {}
-  },
-  "suno-sfx-v6/apimart": {
-    "image": {},
-    "video": {}
-  },
-  "suno-v6-wild/kie": {
-    "image": {},
-    "video": {}
-  },
-  "suno-v6-wild/apimart": {
-    "image": {},
-    "video": {}
-  },
-  "suno-sfx-v6-wild/kie": {
-    "image": {},
-    "video": {}
-  },
-  "suno-sfx-v6-wild/apimart": {
+  "apimart-whisper/apimart": {
     "image": {},
     "video": {}
   },
@@ -2003,24 +1987,6 @@
       "modelKey": "rh-qwen-image-2.0",
       "modelVendor": "apimart",
       "modeId": "text",
-      "refModeId": "edit"
-    },
-    "video": {}
-  },
-  "agnes-image/kie": {
-    "image": {
-      "modelKey": "agnes-image",
-      "modelVendor": "kie",
-      "modeId": "t2i",
-      "refModeId": "edit"
-    },
-    "video": {}
-  },
-  "agnes-image/apimart": {
-    "image": {
-      "modelKey": "agnes-image",
-      "modelVendor": "apimart",
-      "modeId": "t2i",
       "refModeId": "edit"
     },
     "video": {}

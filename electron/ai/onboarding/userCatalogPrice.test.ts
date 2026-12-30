@@ -3,11 +3,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 // 只包一层计数、照原样调用：看价目主人每一步吃进去的是不是同一个对象（行为一个字节不变）。
 vi.mock('../../catalog/taskParams', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../catalog/taskParams')>()
-  return { ...real, applyHeadlessParamDefaults: vi.fn(real.applyHeadlessParamDefaults) }
+  return { ...real, prepareHeadlessTaskParams: vi.fn(real.prepareHeadlessTaskParams) }
 })
 vi.mock('../../catalog/profileHttpRequest', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../catalog/profileHttpRequest')>()
-  return { ...real, buildProfileHttpRequest: vi.fn(real.buildProfileHttpRequest) }
+  return { ...real, compileProfileOperationSync: vi.fn(real.compileProfileOperationSync) }
 })
 vi.mock('../../productionRun/shotPricing', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../productionRun/shotPricing')>()
@@ -26,13 +26,12 @@ import { printableQuote, sendCostDescription, sendCostPrinted } from '../../../s
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 import { buildWorld } from '../../../tests/world'
 import { readCatalog } from '../../catalog/catalogStore'
-import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
-import { applyHeadlessParamDefaults } from '../../catalog/taskParams'
+import { compileProfileOperationSync } from '../../catalog/profileHttpRequest'
+import { prepareHeadlessTaskParams } from '../../catalog/taskParams'
 import { deriveShotPrice } from '../../productionRun/shotPricing'
 import type { VendorPricePreview } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
-import { quoteSpendLine } from '../../spendQuote'
-import { quoteFinalRequest } from './vendorPricePreview'
+import { quoteFinalRequest, quoteSpendLine } from './vendorPricePreview'
 
 // 用户在目录里给模型填的价（「基价 2，时长 8 秒再加 3」）——价目主人「用户填了价」那一支。
 const pricing = { enabled: true, cost: 2, specCosts: [{ specKey: 'duration:8', enabled: true, cost: 3 }] }
@@ -76,9 +75,9 @@ function sendKey(target: GenerationCanvasNode): VendorPricePreview | null {
   return quoteFinalRequest(payload!, readCatalog())
 }
 
-const defaultsCalls = () => vi.mocked(applyHeadlessParamDefaults).mock.results
+const defaultsCalls = () => vi.mocked(prepareHeadlessTaskParams).mock.results
 const deriveCalls = () => vi.mocked(deriveShotPrice).mock.calls
-const renderCalls = () => vi.mocked(buildProfileHttpRequest).mock.calls
+const renderCalls = () => vi.mocked(compileProfileOperationSync).mock.calls
 
 describe('同源：用户目录价用的参数，就是渲染报文吃进去的那一个对象（默认值只补一次）', () => {
   it('用户填了价（APIMart Seedance 2.5）：补默认值 1 次；算价的参数 === 补完的那个对象 === 渲染报文的 request.extras', () => {
@@ -86,7 +85,7 @@ describe('同源：用户目录价用的参数，就是渲染报文吃进去的�
     expect(price).toMatchObject({ kind: 'estimate', origin: 'catalog', credits: 5 })
     expect(price).not.toHaveProperty('partialSelection')
     expect(defaultsCalls()).toHaveLength(1)
-    const filled = defaultsCalls()[0]!.value
+    const filled = defaultsCalls()[0]!.value.extras
     expect(defaultsCalls()[0]!.type).toBe('return')
     expect(deriveCalls()).toHaveLength(1)
     expect(deriveCalls()[0]![0].candidate.parameters).toBe(filled)
@@ -98,7 +97,7 @@ describe('同源：用户目录价用的参数，就是渲染报文吃进去的�
     const price = sendKey(node('image', { modelVendor: 'apimart', modelKey: 'gpt-image-2' }))
     expect(price).toMatchObject({ origin: 'snapshot' })
     expect(defaultsCalls()).toHaveLength(1)
-    const filled = defaultsCalls()[0]!.value
+    const filled = defaultsCalls()[0]!.value.extras
     expect(deriveCalls()).toHaveLength(0)
     expect(renderCalls()).toHaveLength(1)
     expect(renderCalls()[0]![0].request.extras).toBe(filled)
@@ -128,7 +127,7 @@ describe('参数没选全：照印用户填的基价，悬停说「按已选参�
   })
 })
 
-describe('没有官方价目快照的供应商：用户填的目录价在发送键、Agent 卡、令牌金额、批量条上是同一个数', () => {
+describe('没有官方价目快照的供应商：用户填的目录价在发送键、Agent 卡、发之前重报的价、批量条上是同一个数', () => {
   const t = i18n.getFixedT('zh-CN') as unknown as (key: string, options?: Record<string, unknown>) => string
   const shot = (index: number): PendingSpendShot => ({ shotId: `s${index}`, nodeId: `n${index}`, index, kind: 'video', draftedModel: { providerId: RELAY, modelId: 'sora-2' }, offer: 'undecided' })
   const facts = (index: number, price: VendorPricePreview | null): SpendCardShotFacts => ({
@@ -137,7 +136,7 @@ describe('没有官方价目快照的供应商：用户填的目录价在发送�
   })
   const pending: PendingSpendConfirm = { projectId: 'p1', runId: 'r1', operationId: 'op-1', planVersion: 1, quoteId: 'q1', handOverRevision: 0, currency: 'CNY', shots: [shot(1), shot(2)] }
 
-  it('中转站 Sora 2：键上 5 点 / 2 点；卡上逐镜逐字一样；令牌按同一份请求也是这两份价；批量条进「这一家的点数」一个桶', () => {
+  it('中转站 Sora 2：键上 5 点 / 2 点；卡上逐镜逐字一样；发之前按同一份请求重报也是这两份价；批量条进「这一家的点数」一个桶', () => {
     const eight = node('video', { modelVendor: RELAY, modelKey: 'sora-2', duration: 8 })
     const plain = node('video', { modelVendor: RELAY, modelKey: 'sora-2' })
     const keys = [sendKey(eight), sendKey(plain)]
@@ -151,10 +150,10 @@ describe('没有官方价目快照的供应商：用户填的目录价在发送�
     expect(card.slot.price?.perItem.map(({ amount, unit }) => ({ text: amount, unit })))
       .toEqual(keys.map((price) => sendCostPrinted(printableQuote(price)!, 'zh-CN', 'credits', t)))
 
-    // 令牌金额：引擎 A 按这一镜真要发的请求问同一个主人。
+    // 发之前重报的价：按这一镜真要发的请求问同一个主人。
     for (const [index, target] of [eight, plain].entries()) {
       const { vendor, request } = buildCatalogTaskRequest(target, { references: resolveGenerationReferences(target, { nodes: [target], edges: [] }) })
-      expect(quoteSpendLine({ vendorKey: vendor!, modelKey: 'sora-2', request }).price).toEqual(keys[index])
+      expect(quoteSpendLine({ vendorKey: vendor!, modelKey: 'sora-2', request }, readCatalog()).price).toEqual(keys[index])
     }
 
     // 批量条：唯一的按单位合计，进这一家的点数桶，不和美元相加。
@@ -163,7 +162,7 @@ describe('没有官方价目快照的供应商：用户填的目录价在发送�
   })
 })
 
-describe('查身份不绑在选映射上：自定义调用、没有映射的图片，用户填的价在发送键、Agent 卡、令牌金额、批量条上都有数', () => {
+describe('查身份不绑在选映射上：自定义调用、没有映射的图片，用户填的价在发送键、Agent 卡、发之前重报的价、批量条上都有数', () => {
   const t = i18n.getFixedT('zh-CN') as unknown as (key: string, options?: Record<string, unknown>) => string
   it.each([
     // 卡上逐镜明细只在各镜价不同时出：另一镜挑一个不同价的中转 Sora 2。
@@ -186,9 +185,9 @@ describe('查身份不绑在选映射上：自定义调用、没有映射的图�
     const card = projectSpendCard(pending, [fact(1, modelKey, key), fact(2, 'sora-2', otherKey)], { busy: false, stopping: false }, t, { locale: 'zh-CN', unit: 'credits' })!
     const printed = sendCostPrinted(printableQuote(key)!, 'zh-CN', 'credits', t)
     expect(card.slot.price?.perItem[0]).toMatchObject({ amount: printed.text, unit: printed.unit })
-    // 令牌金额：同一份请求问同一个主人。
+    // 发之前重报的价：同一份请求问同一个主人。
     const { vendor, request } = buildCatalogTaskRequest(target, { references: resolveGenerationReferences(target, { nodes: [target], edges: [] }) })
-    expect(quoteSpendLine({ vendorKey: vendor!, modelKey, request }).price).toEqual(key)
+    expect(quoteSpendLine({ vendorKey: vendor!, modelKey, request }, readCatalog()).price).toEqual(key)
     // 批量条：进这一家的点数桶，没有「估不出」。
     expect(sumPricesByUnit([{ vendorKey: RELAY, price: key }])).toMatchObject({ unknownCount: 0, subtotals: [{ bucket: `credits:${RELAY}`, credits }] })
   })

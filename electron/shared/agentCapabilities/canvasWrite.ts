@@ -5,21 +5,16 @@ import type { CapabilityContract } from "./capabilityContract";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import { edgeAdmissionFactsForModels } from "../canvas/edgeAdmission";
 import { cameraMoveParamsObjectSchema, stagingReferenceParamsSchema, STORYBOARD_INPUT_BATCH_LIMIT, storyboardPlanParamsSchema } from "./canvasModelShapes";
+import { MAX_PROMPT_CHARS, SHOT_FIELDS, askedShape, nonBlankPromptSchema } from "../storyboard/shotFields";
 
 // A saved plan can grow across calls. Only explicit input arrays consume the batch budget.
 export const changedShotIndexesSchema = z.array(z.int().min(1));
 
 const canonicalIdSchema = z.string().trim().min(1);
 const changeIdSchema = z.string().trim().min(1).max(200).describe("Versioned reversible change id returned by this write.");
-export const CANVAS_WRITE_MAX_PROMPT_CHARS = 262_144;
-const nonBlankPromptSchema = z
-  .string()
-  .max(CANVAS_WRITE_MAX_PROMPT_CHARS)
-  .refine((value) => value.trim().length > 0, {
-    error: "Prompt must contain non-whitespace content",
-  });
+export const CANVAS_WRITE_MAX_PROMPT_CHARS = MAX_PROMPT_CHARS;
 
-/** 画布节点上开放键名字段（`params` / `metadata`）的值：标量，不是「随便什么」。 */
+/** 画布节点上开放键名字段（`params`）的值：标量，不是「随便什么」。 */
 const canvasNodeMetaValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
 const canvasNodeKindSchema = z.enum([
@@ -63,7 +58,6 @@ export const plannedNodeSchema = z
       .max(CANVAS_WRITE_MAX_PROMPT_CHARS)
       .describe("Generation prompt in the user's language. Empty for agent-artifact."),
     position: z.object({ x: z.number(), y: z.number() }).optional(),
-    categoryId: z.string().trim().min(1).optional(),
     model: z.string().trim().min(1).describe("Full model name from nomi_read(target=models).").optional(),
     modeId: z.string().trim().min(1).describe("Catalog mode ID.").optional(),
     variantId: z
@@ -72,14 +66,15 @@ export const plannedNodeSchema = z
       .min(1)
       .optional()
       .describe("Variant for model, e.g. fast."),
-    params: z.record(z.string(), canvasNodeMetaValueSchema).optional(),
+    // 值有类型，键名开放。`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`
+    // ——「随便你」，而执行侧只认标量：模型据此塞进来的嵌套对象会一路走到落盘才炸。
+    params: z.record(z.string(), canvasNodeMetaValueSchema)
+      .describe("Settings by catalog key, e.g. resolution, duration. The nearest offered value lands; adjustments in the result lists every difference.")
+      .optional(),
     referenceSheet: z.boolean().describe("Reusable reference sheet.").optional(),
     storyboardKeyframe: z.boolean().optional(),
     staticFeatures: z.string().describe("Preserve these features.").optional(),
     dynamicFeatures: z.string().describe("Motion over time.").optional(),
-    // 值有类型，键名开放。`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`
-    // ——「随便你」，而执行侧只认标量：模型据此塞进来的嵌套对象会一路走到落盘才炸。
-    metadata: z.record(z.string(), canvasNodeMetaValueSchema).optional(),
     // agent-artifact（AI 手艺产物）专用：Agent 直接把文件内容交给画布，不调模型生成。
     // 渲染层负责把 content 落盘为项目资产并回填 meta.artifact.url。仅 kind=agent-artifact 可用
     //（superRefine 强制）；fileType 限定文本类（glb 二进制不走文本通道）。
@@ -115,6 +110,8 @@ const EDGE_ADMISSION_NOTE =
   `Text nodes supply only prompt context to: ${EDGE_ADMISSION_FACTS.textContextTargets.join(", ")}. Only the generic reference mode works for text. ` +
   `These kinds produce nothing to reference: ${EDGE_ADMISSION_FACTS.noOutputKinds.join(", ")}.`;
 
+export type PlannedCanvasNode = z.infer<typeof plannedNodeSchema>;
+
 export const plannedEdgeSchema = z
   .strictObject({
     sourceClientId: z.string().trim().min(1),
@@ -126,6 +123,8 @@ export const plannedEdgeSchema = z
         `Default reference. Keyframes use character_ref for cast, style_ref for style. first_frame uses an image or an explicitly approved video end frame. Check model slots per mode. ${EDGE_ADMISSION_NOTE} Unsupported edges appear in skippedEdges.`,
       ),
   });
+
+export type PlannedCanvasEdge = z.infer<typeof plannedEdgeSchema>;
 
 /**
  * `edges` 在 `create_canvas_nodes` 与 `connect_canvas_edges` 两支上曾经是**两个形状**
@@ -151,8 +150,6 @@ const createCanvasNodesInputSchema = z
       .describe("One sentence shown to the user before confirmation."),
     nodes: jsonTolerantArray(z.array(plannedNodeSchema).min(1).max(24)),
     edges: plannedEdgesField.optional(),
-    anchorCount: z.int().nonnegative().max(24).optional(),
-    groupCategoryId: z.string().trim().min(1).optional(),
   });
 
 const connectCanvasEdgesInputSchema = z
@@ -186,6 +183,14 @@ export const storyboardPlanActionInputSchema = z
     anchors: storyboardPlanParamsSchema.shape.anchors,
     shots: storyboardPlanParamsSchema.shape.shots,
   });
+
+/** 改镜能改哪几格：`SHOT_FIELDS` 的「改镜」那一列。 */
+const shotPatchShape = {
+  ...askedShape(SHOT_FIELDS, "patch"),
+  // 这两个是「怎么改」的写法，自己不是一格：接在提示词后面、比例收进 params 的比例槽。
+  promptAppend: nonBlankPromptSchema.describe("Append to prompt.").optional(),
+  aspectRatio: z.string().trim().min(1).optional(),
+};
 
 /**
  * Patch an existing storyboard through the canonical `nomi_canvas_plan` tool.
@@ -229,15 +234,7 @@ const storyboardPatchShotsInputSchema = z
         }
       }),
     patch: z
-      .strictObject({
-        prompt: nonBlankPromptSchema.describe("Replace prompt.").optional(),
-        promptAppend: nonBlankPromptSchema.describe("Append to prompt.").optional(),
-        shotKind: z.enum(["image", "video"]).optional(),
-        durationSec: z.int().min(1).max(60).optional(),
-        aspectRatio: z.string().trim().min(1).optional(),
-        modelKey: z.string().trim().min(1).optional(),
-        modelVendor: z.string().trim().min(1).optional(),
-      })
+      .strictObject(shotPatchShape)
       .refine((patch) => Object.keys(patch).length > 0, {
         error: "patch must name at least one field",
       })
@@ -505,8 +502,28 @@ export function canvasWritePiInputSchemaForAlias(alias: string) {
 }
 
 const reconciliationSchema = z.strictObject({ ok: z.boolean(), deviationCount: z.int().nonnegative() });
+/** 一处「你要 X，落的是 Y」。`field` 用写下的那个键名；`applied: null` = 这一样没落。 */
+const canvasNodeAdjustmentSchema = z
+  .strictObject({
+    clientId: canonicalIdSchema,
+    field: z.string().min(1),
+    requested: canvasNodeMetaValueSchema.nullable(),
+    applied: canvasNodeMetaValueSchema.nullable(),
+    reason: z.string().min(1),
+  });
+export type CanvasNodeAdjustment = Readonly<z.infer<typeof canvasNodeAdjustmentSchema>>;
+
 const skippedEdgeSchema = z
   .strictObject({ source: canonicalIdSchema, target: canonicalIdSchema, reason: z.string().trim().min(1) });
+
+export const nodeWriteResultSchema = z.strictObject({
+  applied: z.literal(true),
+  proposalId: canonicalIdSchema,
+  changeId: changeIdSchema,
+  operation: z.enum(["set_node_prompt", "set_node_text"]),
+  affectedNodeIds: z.array(canonicalIdSchema).length(1),
+  reconciliation: reconciliationSchema,
+});
 
 export const canvasWriteResultSchema = z.union([
   z
@@ -516,15 +533,7 @@ export const canvasWriteResultSchema = z.union([
       operation: z.literal("create_canvas_nodes"),
       ids: z.array(canonicalIdSchema).max(24),
     }),
-  z
-    .strictObject({
-      applied: z.literal(true),
-      proposalId: canonicalIdSchema,
-      changeId: changeIdSchema,
-      operation: z.enum(["set_node_prompt", "set_node_text"]),
-      affectedNodeIds: z.array(canonicalIdSchema).length(1),
-      reconciliation: reconciliationSchema,
-    }),
+  nodeWriteResultSchema,
   z
     .strictObject({
       applied: z.literal(true),
@@ -536,6 +545,8 @@ export const canvasWriteResultSchema = z.union([
       clientIdToNodeId: z.record(z.string(), canonicalIdSchema),
       connectedCount: z.int().nonnegative(),
       skippedEdges: z.array(skippedEdgeSchema),
+      /** 写下的和卡上真有的对不上的那几处；都对得上就没有这个键。 */
+      adjustments: z.array(canvasNodeAdjustmentSchema).min(1).optional(),
       reconciliation: reconciliationSchema,
     }),
   z
@@ -577,7 +588,7 @@ export const canvasWriteResultSchema = z.union([
       changeId: changeIdSchema,
       operation: z.literal("patch_shots"),
       changedShotIndexes: changedShotIndexesSchema,
-      changedFields: z.array(z.string().trim().min(1)).max(8),
+      changedFields: z.array(z.string().trim().min(1)).max(Object.keys(shotPatchShape).length),
       result: z.unknown(),
       reconciliation: reconciliationSchema,
     }),
@@ -632,15 +643,15 @@ export const CANVAS_WRITE_CAPABILITY = {
   version: 1,
   // `pi` surface 上只放模型可见的画布写动词（`verbs/writeVerbs.ts`）；operation 值不是别名，
   // 它们是 schema 里的枚举（`CANVAS_WRITE_OPERATIONS`）。
-  // 模型可见动词：arrange_canvas / make_artifact / write_node_text / stage_shot（都不能造生成类节点——那只归 add_shots）。
+  // 模型可见动词：link_canvas_nodes / tidy_canvas / make_artifact / write_node_text（都不能造生成类节点——那只归 add_shots / add_anchors）。
   aliases: {
-    pi: "arrange_canvas",
+    pi: "link_canvas_nodes",
     mcp: "nomi_canvas_edit",
     ui: "nomi_canvas_plan",
   },
   additionalAliases: {
-    // `stage_shot` 归 `director.write`（3D-BOX，2026-10-16 起唯一）；摆位参考 / 运镜参考两个操作只留给对外 MCP。
-    pi: Object.freeze(["make_artifact", "write_node_text"]),
+    // 3D-BOX（`stage_scene` / `stage_cast` / `stage_camera`）归 `director.write`；摆位参考 / 运镜参考两个操作只留给对外 MCP。
+    pi: Object.freeze(["tidy_canvas", "make_artifact", "write_node_text"]),
   },
   inputSchema: canvasWriteSemanticInputSchema,
   outputSchema: canvasWriteResultSchema,

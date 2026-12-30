@@ -27,7 +27,7 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
   },
 }));
 
-import { specializeArchetypeForVendor } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";

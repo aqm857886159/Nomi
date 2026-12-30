@@ -278,6 +278,11 @@ export function mcpToolDescription(contract: AnyCapabilityContract, specs: reado
   const lines = contract.id === "timeline.read"
     ? ["Timeline and revision, or startFrame + endFrame range.",
       ...specs.filter((spec) => spec.name === "preview_timeline").map((spec) => `For target=timeline_picture: ${spec.describe.does}`)]
+    : contract.id === "asset.read"
+    ? [
+      ...specs.filter((spec) => spec.name === "search_media").map((spec) => `Without assetId: ${spec.describe.does}`),
+      ...specs.filter((spec) => spec.name === "inspect_media").map((spec) => `With assetId: ${spec.describe.does}`),
+    ]
     : specs.length === 1
     ? [specs[0]!.describe.does]
     : specs.map((spec) => {
@@ -319,7 +324,8 @@ export function projectMcpTool(
   // 一契约多动词、且动词自己没有判别字段（`aliasBoundInput` 或必填根级枚举）时，对外工具用 `verb` 字段选动词。
   // 值就是动词名——不另起一套词表；内部面按名字选，外部面按同一个名字选。
   // target=timeline selects preview by frame, range by startFrame + endFrame, otherwise a snapshot.
-  const needsVerbDiscriminator = contract.id !== "timeline.read" && specs.length > 1
+  // asset.read keeps nomi_media_query wire-compatible without a verb discriminator (assetId routes inspect_media vs search_media).
+  const needsVerbDiscriminator = contract.id !== "timeline.read" && contract.id !== "asset.read" && specs.length > 1
     && specs.some((spec) => Object.keys(aliasBoundInputOf(spec)).length === 0 && Object.keys(rootEnumSelectors(spec)).length === 0);
   for (const spec of specs) {
     for (const [field, schema] of Object.entries(mcpTransportFieldsOf(spec))) transportOnly.set(field, schema);
@@ -400,6 +406,11 @@ export function resolveMcpSpec(
     // 看成片是 nomi_read 单独的一个 target（timeline_picture），不从参数里猜。
     return tool.specs.find((spec) => spec.name === "read_timeline");
   }
+  if (tool.contractId === "asset.read") {
+    // nomi_media_query 保持无 verb 判别字段的既有契约：给 assetId 走 inspect_media，不给走 search_media；
+    // 随后 parseDerivedCall 跑该动词自己的 .strict() schema，混传 query + assetId 同样当场拒收。
+    return tool.specs.find((spec) => spec.name === (args.assetId !== undefined ? "inspect_media" : "search_media"));
+  }
   const discriminatorFields = Object.keys(tool.discriminators);
   if (discriminatorFields.length > 0) {
     return tool.specs.find((spec) => {
@@ -425,8 +436,7 @@ export function resolveMcpSpec(
  *
  * 「必填」这一条不是修饰：`nomi_shot_reference_write` 的根上还有 `environment` / `layout` /
  * `move` / `speed` 等七八个**可选**枚举，把它们一并当判据就要求模型把它们全填上，
- * 于是 `create_staging_reference` 永远认领不到自己那次调用（`check:mcp-operation-constructible`
- * 当场抓到了这一条）。模型**必须**送的那个字段，才是能识别动作的那个字段。
+ * 于是 `create_staging_reference` 永远认领不到自己那次调用。模型**必须**送的那个字段，才是能识别动作的那个字段。
  */
 function rootEnumSelectors(spec: ModelFacingToolSpec): Record<string, readonly string[]> {
   const published = toPublishedJsonSchema(spec.schema);

@@ -1,4 +1,4 @@
 {
-  "why": "不平衡的文字（唯一一份名单）：还在变的文字不平衡——输入框、可编辑区（边打边整段重排）、流式中的模型输出（按「流式中」状态属性 data-streaming=\"true\" 判，MessageResponse 与思考块都带，不按组件列名单；结束后属性消失、整段只重排一次）；等宽块（pre / code / kbd）原样换行才对齐。CSS（tailwind.config.ts 的根上例外，只关 text-wrap-style）与短末行量具（scripts/lib/orphanLineProbe.mjs）都读这一份，不写第二处。验收：src/design/textWrap.browser.test.ts。",
-  "selector": "textarea, pre, code, kbd, [contenteditable]:not([contenteditable=\"false\"]), [data-streaming=\"true\"]"
+  "why": "不平衡的文字（唯一一份名单）：还在变的文字不平衡——输入框、可编辑区（边打边整段重排）、流式中的思考与写作（按「流式中」状态属性 data-streaming=\"true\" 判）；助手面板里成段的字不平衡——回答（data-ai-element=\"response\"）、你说的那段话（data-v4-block=\"user\"）和面板里的段落与清单（data-v4-panel 里的 p / li，及改动清单 data-v4-changes-list：没成的原因、红条、确认卡的说明、收据逐条清单；2026-12-27 / 2026-12-29）：栏宽只有 300–390，平衡会把每行都缩短，右边空出一大条，说完那一下整段还会跳一次；等宽块（pre / code / kbd）原样换行才对齐。CSS（tailwind.config.ts 的根上例外，只关 text-wrap-style）与短末行量具（scripts/lib/orphanLineProbe.mjs）都读这一份，不写第二处。验收：src/design/textWrap.browser.test.ts。",
+  "selector": "textarea, pre, code, kbd, [contenteditable]:not([contenteditable=\"false\"]), [data-streaming=\"true\"], [data-ai-element=\"response\"], [data-v4-block=\"user\"], [data-v4-panel=\"true\"] p, [data-v4-panel=\"true\"] li, [data-v4-changes-list=\"true\"]"
 }

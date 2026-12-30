@@ -5,17 +5,16 @@
 // 写完去生成页让 Nomi 起草三镜、摆上付费确认卡（本机夹具，零额度），再去预览页、把窗口调到 720 高（MacBook 常见）。
 // F2 的触发条件 = 预览页开着时窗口变矮（900 → 720）：Nomi 栏里那张付费卡的「生成」掉到窗外；直接以 720 高打开不出这个问题
 // （修前构建两条路都量过）。
-//   · board:WindowNarrow/creation.editor-grid —— 正文不被裁：编辑区宽 = 主区，正文宽 min(680, 主区) 居中，不出横向滚动。
-//   · board:WindowNarrow/creation.toolbar-overflow —— 工具条放不下的按钮从右往左收进「⋯」，撤销 / 重做钉在右端；
-//     拉宽到放得下时「⋯」消失、按钮全回来（只有「量出来放不下」一个阈值）。
-//   · board:WindowNarrow/creation.toolbar-more-menu —— 「⋯」菜单：图标 + 名字，按原分组分隔，右边对齐「⋯」；
+//   · board:WindowNarrow/creation.editor-grid —— 正文不被裁：编辑区宽 = 主区，正文宽 min(804, 主区) 居中，不出横向滚动。
+//   · board:WindowNarrow/creation.toolbar-overflow —— 格式由正文菜单、选区条和「⋯」承接，撤销、重做保持可见。
+//     拉宽和缩窄均保持格式入口，正文按工作面居中。
+//   · board:WindowNarrow/creation.toolbar-more-menu —— 「⋯」菜单：图标 + 名字，右边对齐「⋯」；
 //     点菜单里的「项目符号」真的把这一段变成列表，撤销真的撤回；Markdown 输入规则（「- 」起列表）照常。
 //   · board:WindowNarrow/preview.grid-rows —— 两条路都量：① 直接以 1100×720 打开预览页（协调 11-08 定的验收条件）；
 //     ② 预览页开着、窗口从 900 高缩到 720（调研当时的路径）。整页跟窗口一样高，Nomi 栏里付费卡的「生成」「取消」
 //     和底部输入框都在窗内，整页不出竖向滚动。
-//   · board:WindowNarrow/preview.side-strips —— 素材 / 属性收成的条照常画、宽 32、有名字；播放键和时间轴在窗内。
-//   · board:WindowNarrow/preview.min-player-comment —— panelLayout.ts 注释写的那笔账：Nomi 停靠时（1100）主区 684，
-//     播放器 ≥ 底线 400，点开的那一栏放得下。700–约 740 宽点不开是已知限制（用户 11-08「A 记为已知限制」），这里不量。
+//   · board:WindowNarrow/preview.side-strips —— 片库收起来一点地方都不占，打开钮在播放栏最左边、有名字；播放键和时间轴在窗内。
+//   · board:WindowNarrow/preview.min-player-comment —— 1100 宽时右边那张卡先收着，点纸人头叫出来，片子还有 684。
 // 中文 · 浅色一轮，英文 · 暗色一轮（截图两轨）。隔离资料 + 本机夹具供应商，一笔都不花（最后在卡上点「取消」）。
 //
 // NOMI_WALK_PHASE=before：在修复前的构建上跑，只量、只截图、不判（报告里记「改前」的数）；默认 after，全部断言。
@@ -23,7 +22,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { applyColorSchemeForShot, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { AGENT_PANEL, setAppLanguage, switchWorkspace } from './_shell.mjs'
+import { AGENT_PANEL, NOMI_ENTRY_COLLAPSED, setAppLanguage, switchWorkspace } from './_shell.mjs'
 import { createPresenter } from './_spendCardWalk.mjs'
 import { APPROVAL_CARD, closeSpendCard, COMPOSER, createRuntimeWalk, expandResidentPanel, INTERVENTION_CONFIRM, INTERVENTION_REJECT, openCanvas, PREVIEW_PANEL, recorded } from './agent-runtime-walk-support.mjs'
 
@@ -68,12 +67,6 @@ function creationGeometry(win) {
     const section = document.querySelector(editor)
     const scroll = section?.querySelector('.workbench-editor__scroll')
     const content = section?.querySelector('.tiptap')
-    const items = [...document.querySelectorAll(`${row} [data-overflow-item]`)].map((element) => ({
-      id: element.getAttribute('data-overflow-item'),
-      hidden: element.hasAttribute('data-overflowing') || getComputedStyle(element).display === 'none',
-      label: element.querySelector('button')?.getAttribute('aria-label') ?? '',
-      box: box(element.querySelector('button')),
-    }))
     const legacyButtons = [...document.querySelectorAll(`${toolbar} [data-rich-text-action]`)].map((element) => ({ id: element.getAttribute('data-rich-text-action'), box: box(element) }))
     return {
       innerWidth, innerHeight,
@@ -82,7 +75,7 @@ function creationGeometry(win) {
       toolbar: box(document.querySelector(toolbar)),
       content: box(content),
       scroll: scroll ? { scrollWidth: scroll.scrollWidth, clientWidth: scroll.clientWidth } : null,
-      items,
+      style: box(document.querySelector(`${toolbar} [data-writing-style]`)),
       legacyButtons,
       trigger: box(document.querySelector(trigger)),
       undo: box(document.querySelector(`${toolbar} [data-rich-text-action="undo"]`)),
@@ -94,21 +87,17 @@ function creationGeometry(win) {
 }
 
 function assertCreationNarrow(g, round) {
-  // 编辑区宽 = 主区：右边不越过 Nomi 栏，正文不出横向滚动，正文宽 ≤ 680 且不越出编辑区。
+  // 编辑区宽 = 主区：右边不越过 Nomi 栏，正文不出横向滚动，正文足宽且不越出编辑区。
   expect(g.section.right, `${A.grid}（${round}）：编辑区右沿不压到 Nomi 栏`).toBeLessThanOrEqual(g.agent.left + 0.5)
   expect(g.scroll.scrollWidth, `${A.grid}（${round}）：正文没有横向溢出`).toBeLessThanOrEqual(g.scroll.clientWidth + 1)
   expect(g.content.right, `${A.grid}（${round}）：正文右沿在编辑区里`).toBeLessThanOrEqual(g.section.right)
-  expect(g.content.width, `${A.grid}（${round}）：正文宽 min(680, 主区)`).toBeLessThanOrEqual(680)
+  expect(Math.abs(g.content.width - Math.min(804, g.scroll.clientWidth)), `${A.grid}（${round}）：正文宽 min(804, 滚动区可用宽度)`).toBeLessThanOrEqual(1)
   expect(g.toolbar.right, `${A.grid}（${round}）：工具条右沿在编辑区里`).toBeLessThanOrEqual(g.section.right + 0.5)
-  // 收起：有项收起时「⋯」在；收起的是排在后面的那一截（从右往左）；看得见的项不压「⋯」，「⋯」不压撤销。
-  const hidden = g.items.filter((item) => item.hidden)
-  expect(hidden.length, `${A.overflow}（${round}）：1100 + 停靠 340 时有按钮收进「⋯」`).toBeGreaterThan(0)
+  expect(Math.abs(g.content.left + g.content.right - g.section.left - g.section.right), `${A.grid}（${round}）：正文居中`).toBeLessThanOrEqual(2)
   expect(g.trigger, `${A.overflow}（${round}）：「⋯」在`).not.toBeNull()
-  const firstHidden = g.items.findIndex((item) => item.hidden)
-  expect(g.items.slice(firstHidden).every((item) => item.hidden), `${A.overflow}（${round}）：从右往左收（收起的是末尾连续一截）`).toBe(true)
-  const lastVisible = g.items.filter((item) => !item.hidden).at(-1)
-  expect(lastVisible.box.right, `${A.overflow}（${round}）：最后一颗看得见的按钮不压「⋯」`).toBeLessThanOrEqual(g.trigger.left)
-  expect(g.trigger.right, `${A.overflow}（${round}）：「⋯」不压撤销`).toBeLessThanOrEqual(g.undo.left)
+  expect(g.style.right).toBeLessThanOrEqual(g.undo.left)
+  expect(g.redo.right).toBeLessThanOrEqual(g.trigger.left)
+  expect(g.trigger.right).toBeLessThanOrEqual(g.split.left)
   // 撤销 / 重做永不让：不在可收的那一排里，钉在工具条右端（右边距 12）。
   expect(g.undoInRow, `${A.overflow}（${round}）：撤销 / 重做不在可收的那一排`).toBe(false)
   expect(g.redo.right).toBeLessThanOrEqual(g.split.left)
@@ -120,11 +109,19 @@ function assertCreationNarrow(g, round) {
 async function typeStory(win) {
   const text = win.locator(EDITOR_TEXT)
   await expect(text).toBeVisible()
-  await text.click()
-  for (const [index, paragraph] of STORY.entries()) {
-    if (index > 0) await win.keyboard.press('Enter')
+  const examples = win.locator('[data-board="u3.creation.empty-starter"]')
+  await expect(examples).toBeVisible()
+  await clickOrFail(text.locator('p').first(), '点进空白正文的首行')
+  await expect(text).toBeFocused()
+  await win.keyboard.insertText(STORY[0][0])
+  await expect(text).toHaveText(STORY[0][0])
+  await expect(examples).toBeHidden()
+  await win.keyboard.insertText(STORY[0].slice(1))
+  for (const paragraph of STORY.slice(1)) {
+    await win.keyboard.press('Enter')
     await win.keyboard.insertText(paragraph)
   }
+  await expect(text.locator('p')).toHaveText(STORY)
 }
 
 async function creationStation(walk, win, round) {
@@ -134,21 +131,21 @@ async function creationStation(walk, win, round) {
   report.window = await walk.resizeWindow(1100, 900).then(() => ({ width: 1100, height: 900 }))
   await win.waitForTimeout(400)
   const narrow = await creationGeometry(win)
-  report.creation1100 = { section: narrow.section, agent: narrow.agent, content: narrow.content, scroll: narrow.scroll, toolbar: narrow.toolbar, undo: narrow.undo, redo: narrow.redo, trigger: narrow.trigger, visible: narrow.items.filter((item) => !item.hidden).map((item) => item.id), hidden: narrow.items.filter((item) => item.hidden).map((item) => item.id), legacyButtons: narrow.legacyButtons.map((item) => `${item.id}@${item.box?.left}-${item.box?.right}`) }
+  report.creation1100 = { section: narrow.section, agent: narrow.agent, content: narrow.content, scroll: narrow.scroll, toolbar: narrow.toolbar, undo: narrow.undo, redo: narrow.redo, trigger: narrow.trigger, style: narrow.style, legacyButtons: narrow.legacyButtons.map((item) => `${item.id}@${item.box?.left}-${item.box?.right}`) }
   await shot(walk, win, `${round}-creation-1100x900`)
   if (!AFTER) return
   assertCreationNarrow(narrow, round)
 
-  // 只有一个阈值：拉宽到放得下，常用项全部回来，低频项仍在菜单；再拉回 1100，收起的那一截和刚才一样。
   await walk.resizeWindow(1440, 900)
-  await expect.poll(async () => (await creationGeometry(win)).items.filter((item) => item.hidden).length, { message: `${A.overflow}（${round}）：1440 放得下，一颗都不收` }).toBe(0)
   await expect(win.locator(TRIGGER)).toBeVisible()
-  report.creation1440 = await creationGeometry(win).then((g) => ({ section: g.section, visible: g.items.filter((item) => !item.hidden).length }))
+  const wide = await creationGeometry(win)
+  report.creation1440 = wide
+  assertCreationNarrow(wide, round)
   await shot(walk, win, `${round}-creation-1440x900`)
   await walk.resizeWindow(1100, 900)
-  await expect.poll(async () => (await creationGeometry(win)).items.filter((item) => item.hidden).map((item) => item.id).join(','), { message: `${A.overflow}（${round}）：拉回 1100，收起的还是同一截` }).toBe(report.creation1100.hidden.join(','))
+  await expect.poll(async () => (await creationGeometry(win)).section.width).toBe(narrow.section.width)
+  assertCreationNarrow(await creationGeometry(win), round)
 
-  // 「⋯」菜单：图标 + 名字、按原分组分隔、右边对齐「⋯」。
   await clickOrFail(win.locator(TRIGGER), `${A.menu}（${round}）：点「⋯」`)
   const menu = win.locator(MENU)
   await expect(menu, `${A.menu}（${round}）：菜单打开`).toBeVisible()
@@ -162,29 +159,25 @@ async function creationStation(walk, win, round) {
     return { rows, menuRight: rect.right, menuLeft: rect.left, menuTop: rect.top, triggerRight: trigger.right, triggerBottom: trigger.bottom, triggerActive: document.querySelector(triggerSelector).getAttribute('data-active') }
   }, { menuSelector: MENU, triggerSelector: TRIGGER })
   report.menu = menuFacts
-  const hiddenItems = narrow.items.filter((item) => item.hidden)
+  expect(menuFacts.rows.map(row => row.kind === 'separator' ? '|' : row.id), `${A.menu}（${round}）：格式按段分隔`).toEqual([
+    'bold', 'italic', 'strike', 'code', 'highlight', '|', 'blockquote', 'horizontal-rule',
+    '|', 'bullet-list', 'ordered-list', 'task-list', '|', 'table', 'link',
+  ])
   const itemRows = menuFacts.rows.filter((row) => row.kind === 'item')
-  expect(itemRows.map((row) => row.id), `${A.menu}（${round}）：收起项按原顺序，末尾是固定低频项`).toEqual([...hiddenItems.map((item) => item.id), 'code', 'horizontal-rule', 'table'])
-  expect(itemRows.slice(0, hiddenItems.length).map((row) => row.label), `${A.menu}（${round}）：菜单项名字 = 按钮的名字`).toEqual(hiddenItems.map((item) => item.label))
-  expect(itemRows.every((row) => row.icon), `${A.menu}（${round}）：每一项都有图标`).toBe(true)
-  const groupOf = (id) => ['bullet-list', 'ordered-list', 'task-list'].includes(id) ? 'list' : ['table', 'link'].includes(id) ? 'insert' : ['h1', 'h2', 'h3', 'blockquote', 'horizontal-rule'].includes(id) ? 'heading' : 'text'
-  const expectedSeparators = new Set(hiddenItems.map((item) => groupOf(item.id))).size
-  expect(menuFacts.rows.filter((row) => row.kind === 'separator').length, `${A.menu}（${round}）：按原分组画分隔线`).toBe(expectedSeparators)
+  expect(itemRows.every((row) => row.icon && row.label), `${A.menu}（${round}）：每一项都有图标和名称`).toBe(true)
   expect(Math.abs(menuFacts.menuRight - menuFacts.triggerRight), `${A.menu}（${round}）：菜单右边对齐「⋯」`).toBeLessThanOrEqual(1.5)
   expect(menuFacts.menuTop, `${A.menu}（${round}）：菜单在「⋯」下面`).toBeGreaterThanOrEqual(menuFacts.triggerBottom)
   expect(menuFacts.triggerActive, `${A.menu}（${round}）：开着时「⋯」是按下的样子`).toBe('true')
   await shot(walk, win, `${round}-creation-menu`)
 
   // 菜单里的「项目符号」真的起列表，撤销（钉在右端的那颗）真的撤回。
-  if (hiddenItems.some((item) => item.id === 'bullet-list')) {
+  {
     await clickOrFail(menu.locator('[data-menu-item="bullet-list"]'), `${A.menu}（${round}）：点「项目符号」`)
     await expect(win.locator(`${EDITOR_TEXT} ul`), `${A.menu}（${round}）：光标所在段变成列表`).toHaveCount(1)
     const listProof = await proveProbe(win.locator(`${EDITOR_TEXT} ul`), `${A.menu}（${round}）：菜单里点「项目符号」起了列表`)
     await expect(menu, `${A.menu}（${round}）：选完菜单关上`).toBeHidden()
     await clickOrFail(win.locator(`${TOOLBAR} [data-rich-text-action="undo"]`), `${A.overflow}（${round}）：点撤销`)
     await expectAbsent(win.locator(`${EDITOR_TEXT} ul`), { provenBy: listProof, message: `${A.overflow}（${round}）：撤销撤回了列表` })
-  } else {
-    await win.keyboard.press('Escape')
   }
   // 收起不影响 Markdown 输入规则：新起一段打「- 」照样起列表。
   await win.locator(EDITOR_TEXT).click()
@@ -209,7 +202,8 @@ function previewGeometry(win) {
       const rect = element.getBoundingClientRect()
       return { left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top), bottom: Math.round(rect.bottom), width: Math.round(rect.width), height: Math.round(rect.height) }
     }
-    const rails = [...document.querySelectorAll('.workbench-preview .workbench-panel-rail')].map((element) => ({ box: box(element), label: element.textContent.trim(), name: element.getAttribute('aria-label') }))
+    const reopen = document.querySelector('.workbench-preview [data-preview-source-expand]')
+    const source = { box: box(document.querySelector('#editing-surface-source')), reopen: reopen ? { box: box(reopen), name: reopen.getAttribute('aria-label') } : null }
     return {
       innerWidth, innerHeight,
       preview: box(document.querySelector('.workbench-preview')),
@@ -219,10 +213,10 @@ function previewGeometry(win) {
       spendCard: box(document.querySelector(`${agent} ${spend}`)),
       spendConfirm: box(document.querySelector(`${agent} ${spend} ${confirm}`)),
       spendReject: box(document.querySelector(`${agent} ${spend} ${reject}`)),
-      play: box(document.querySelector('.workbench-preview-player__play')),
+      play: box(document.querySelector('[data-preview-play]')),
       player: box(document.querySelector('.workbench-preview .workbench-preview-player')),
       timeline: box(document.querySelector('.workbench-preview .workbench-timeline__ruler-content') ?? document.querySelector('.workbench-preview .workbench-timeline__tracks')),
-      rails,
+      source,
       documentScrollHeight: document.scrollingElement.scrollHeight,
     }
   }, { agent: PREVIEW_PANEL, composer: COMPOSER, spend: SPEND, confirm: INTERVENTION_CONFIRM, reject: INTERVENTION_REJECT })
@@ -251,6 +245,9 @@ async function previewStation(walk, win, round) {
   await switchWorkspace(win, 'preview', `${round}：预览页`)
   await expect(win.locator('#editing-surface-root')).toBeVisible()
   await win.waitForTimeout(800)
+  // 1100 宽放不下三块，右边那张卡自己收着，纸人头上写着有事等他：点它，付费卡就在里面。
+  if (await win.locator(NOMI_ENTRY_COLLAPSED).count()) await clickOrFail(win.locator('.workbench-preview [data-shell-agent-collapsed-capsule]'), `${round}：点右下角的纸人头`)
+  await win.waitForTimeout(400)
   await expect(win.locator(`${PREVIEW_PANEL} ${SPEND}`), `${A.rows}（${round}）：预览页 Nomi 栏里那张付费卡在`).toBeAttached()
   const g = await previewGeometry(win)
   report.preview1100x720 = g
@@ -258,11 +255,9 @@ async function previewStation(walk, win, round) {
   if (AFTER) {
     assertPreviewFits(g, `${round}，直接以 720 高打开`)
     expect(g.player.width, `${A.floor}（${round}）：1100 停靠时播放器不低于底线 400`).toBeGreaterThanOrEqual(400)
-    expect(g.rails.length, `${A.strips}（${round}）：1100 停靠时至少一栏收成条`).toBeGreaterThan(0)
-    for (const rail of g.rails) {
-      expect(rail.box.width, `${A.strips}（${round}）：收起条宽 32（${rail.label}）`).toBe(32)
-      expect(rail.label.length, `${A.strips}（${round}）：收起条有名字`).toBeGreaterThan(0)
-    }
+    expect(g.source.box?.width, `${A.strips}（${round}）：1100 停靠时片库整个收走，不留条`).toBe(0)
+    expect(g.source.reopen?.name, `${A.strips}（${round}）：打开钮在、有名字`).toBeTruthy()
+    expect(g.source.reopen.box.left, `${A.strips}（${round}）：打开钮在片子那张卡里`).toBeGreaterThanOrEqual(g.player.left)
   }
   // ② 调研当时的路径：预览页开着、窗口从 900 高缩到 720（拖窗口下沿 / 半屏平铺 / 拔外接屏都会这样）。
   await walk.resizeWindow(1100, 900)

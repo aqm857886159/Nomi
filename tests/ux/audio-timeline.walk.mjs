@@ -11,9 +11,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
-import { screenshotSettled } from './_assert.mjs'
+import { require as tsxRequire } from 'tsx/cjs/api'
+import { expect, expectCount, expectVisible, screenshotSettled } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
+const { startAssetLibraryDrag } = tsxRequire('../../src/workbench/assets/assetLibraryDrag.ts', import.meta.url)
+const { isExportJobTerminalStatus } = tsxRequire('../../electron/shared/contracts/exportTypes.ts', import.meta.url)
 const require = createRequire(import.meta.url)
 const FFMPEG = require('ffmpeg-static')
 const FFPROBE = require('@ffprobe-installer/ffprobe').path
@@ -23,6 +29,9 @@ fs.mkdirSync(shotsDir, { recursive: true })
 const temp = makeTempDir('nomi-audio-timeline-')
 const AUDIO = path.join(temp, 'probe-tone-3s.mp3')
 execFileSync(FFMPEG, ['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3', '-c:a', 'libmp3lame', '-q:a', '4', AUDIO], { stdio: 'pipe' })
+// 纯配乐按产品约定不出黑片。先只验配乐能播，导出前再把同次入库的无声图片放到画面轨。
+const PICTURE = path.join(temp, 'probe-still.png')
+execFileSync(FFMPEG, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180', '-frames:v', '1', '-threads', '1', PICTURE], { stdio: 'pipe' })
 const OTHER_FORMATS = ['flac', 'm4a'].map((ext) => path.join(temp, `other-tone.${ext}`))
 for (const file of OTHER_FORMATS) execFileSync(FFMPEG, ['-y', '-i', AUDIO, file], { stdio: 'pipe' })
 
@@ -30,18 +39,49 @@ const userData = path.join(temp, 'user-data')
 const projectsDir = path.join(temp, 'projects')
 fs.mkdirSync(userData, { recursive: true })
 fs.mkdirSync(projectsDir, { recursive: true })
-const testStart = Date.now()
 
 const results = []
 let n = 0
 function check(name, ok, detail) { results.push({ name, ok }); console.log(`  ${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`) }
 
-let { app, win } = await launchNomiApp({ name: 'audio-timeline', userDataDir: userData, projectsDir })
+let { app, win } = await launchNomiApp({ name: 'audio-timeline', userDataDir: userData, projectsDir, initialLocalStorage: { 'nomi:locale:v1': 'zh-CN' } })
 const getWin = () => {
   const live = app.windows().filter((w) => !w.isClosed())
   win = live.find((w) => { try { return /projectId=/.test(w.url()) } catch { return false } }) || live[live.length - 1] || win
   return win
 }
+// 只验刚点出的这一部，空闲按钮、旧片或工作目录里的半成品都不是导出回执。
+async function exportFilm(win, projectId) {
+  const list = () => win.evaluate(() => window.nomiDesktop.exports.list())
+  const previous = new Set((await list()).map(job => job.id))
+  await startPreviewExport(win)
+  let job
+  await expect.poll(async () => {
+    if (job) {
+      job = await win.evaluate(id => window.nomiDesktop.exports.status(id), job.id)
+    } else {
+      const added = (await list()).filter(item => item.projectId === projectId && !previous.has(item.id))
+      if (added.length > 1) throw new Error('本次导出生成了多条任务')
+      job = added[0]
+    }
+    if (!job) {
+      const failure = await win.locator('[data-preview-export-error]:visible').allTextContents()
+      if (failure.length) throw new Error(failure.join(' · '))
+      return '尚未建导出任务'
+    }
+    if (isExportJobTerminalStatus(job.status) && job.status !== 'succeeded') {
+      throw new Error([job.status, job.error?.code, job.error?.message].filter(Boolean).join(' · '))
+    }
+    return job.status
+  }, { message: '本次音频导出任务完成', timeout: stationTimeout({ operations: 4 }) }).toBe('succeeded')
+  const receipt = await win.evaluate(id => window.nomiDesktop.exports.verify(id), job.id)
+  expect(receipt).toMatchObject({ jobId: job.id, verified: true, contentDecoded: true })
+  const out = fs.realpathSync.native(job.result.outputPath)
+  expect(out.startsWith(fs.realpathSync.native(projectsDir) + path.sep)).toBe(true)
+  expect(path.extname(out)).toBe('.mp4')
+  return out
+}
+
 async function snap(name) { n += 1; try { await screenshotSettled(getWin(), { path: path.join(shotsDir, `${String(n).padStart(2, '0')}-${name}.png`) }) } catch { /* */ } }
 async function dismiss() {
   for (let i = 0; i < 6; i++) {
@@ -51,10 +91,34 @@ async function dismiss() {
     await getWin().waitForTimeout(220)
   }
 }
-async function clickText(sel, text, ms = 1400) {
-  const el = getWin().locator(sel, { hasText: text }).first()
-  if (await el.count()) { await el.click({ timeout: 4000 }).catch(() => {}); await getWin().waitForTimeout(ms); return true }
-  return false
+// Chromium 的合成拖拽不自动带素材库 MIME，由同一个生产入口写入，然后拿真实 DataTransfer 拖到对应的轨道。
+async function dropAsset(win, projectId, { kind, name, relativePath }) {
+  const renderUrl = `nomi-local://asset/${encodeURIComponent(projectId)}/${relativePath.split('/').map(encodeURIComponent).join('/')}`
+  const asset = { kind, name, renderUrl, origin: { source: 'project', projectId, relativePath } }
+  const entries = []
+  startAssetLibraryDrag({ setData: (type, text) => entries.push([type, text]) }, [asset], asset)
+  const dataTransfer = await win.evaluateHandle((pairs) => {
+    const data = new DataTransfer()
+    for (const [type, text] of pairs) data.setData(type, text)
+    return data
+  }, entries)
+  try {
+    const timeline = win.locator('.workbench-timeline:visible').first()
+    await timeline.locator('.workbench-timeline__tracks').dispatchEvent('dragenter', { dataTransfer })
+    const track = timeline.locator(`[data-track-type="${kind}"]`)
+    const clips = track.locator('.workbench-timeline-track__clips')
+    await expectVisible(clips, `拖入 ${name} 后亮起对应轨道`)
+    await clips.evaluate((el, data) => {
+      const rect = el.getBoundingClientRect()
+      const opts = { bubbles: true, cancelable: true, clientX: rect.left + 1, clientY: rect.top + 20, dataTransfer: data }
+      for (const type of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(type, opts))
+    }, dataTransfer)
+    const landed = track.locator('.workbench-timeline-clip')
+    await expectCount(landed, 1, `${name} 只落一段`)
+    return landed
+  } finally {
+    await dataTransfer.dispose()
+  }
 }
 
 try {
@@ -63,11 +127,12 @@ try {
   await dismiss()
 
   // 空 NOMI_PROJECTS_DIR → 点「新建空白项目」建并进项目。
-  await clickText('button, [role="button"]', '新建空白项目', 2600)
+  await newProjectEntry(getWin()).click()
+  await getWin().waitForTimeout(2600)
   await dismiss()
   await getWin().waitForTimeout(1500)
-  const projectId = (/projectId=([^&]+)/.exec(getWin().url()) || [])[1] || ''
-  check('新建并进入项目', Boolean(projectId), decodeURIComponent(projectId).slice(-28))
+  const projectId = decodeURIComponent((/projectId=([^&]+)/.exec(getWin().url()) || [])[1] || '')
+  check('新建并进入项目', Boolean(projectId), projectId.slice(-28))
 
   // 上传 mp3 进库（音频走项目文件源）
   await getWin().evaluate(() => window.dispatchEvent(new CustomEvent('nomi-open-files-panel')))
@@ -76,47 +141,27 @@ try {
   const accept = (await picker.getAttribute('accept').catch(() => '')) || ''
   const unpickable = ['.mp3', '.wav', '.flac', '.m4a', '.mp4', '.mov'].filter((ext) => !accept.includes(ext))
   check('上传框认得音频和视频的扩展名', unpickable.length === 0, unpickable.length ? `不认 ${unpickable.join(' ')}，accept="${accept}"` : '')
-  await picker.setInputFiles([AUDIO, ...OTHER_FORMATS]).catch((e) => console.log('upload err', e.message))
-  await getWin().waitForTimeout(4000)
-  await getWin().keyboard.press('Escape').catch(() => {})
-
-  // 切到预览（时间轴在此）
-  await clickText('button, [role="button"], [role="tab"]', '预览', 1600)
-  await getWin().waitForTimeout(800)
-
-  // 合成拖放：读 workspace 文件拿音频 relativePath → 构造素材库拖拽 payload → 真 DragEvent 投到音频轨。
-  const dropResult = await getWin().evaluate(async (pid) => {
-    const bridge = window.nomiDesktop
-    const listed = await bridge.workspace.listFiles({ projectId: pid, limit: 500 })
-    const flat = []
-    const walk = (nodes) => { for (const nd of nodes) { flat.push(nd); if (nd.children) walk(nd.children) } }
-    walk(listed.items || [])
-    const audio = flat.find((f) => f.kind === 'audio' && /probe-tone/.test(f.name))
-    if (!audio) return { ok: false, why: 'audio not in workspace files', kinds: flat.map((f) => f.kind) }
-    const audioNames = flat.filter((f) => f.kind === 'audio').map((f) => f.name)
-    const renderUrl = `nomi-local://asset/${encodeURIComponent(pid)}/${audio.relativePath.split('/').map(encodeURIComponent).join('/')}`
-    const payload = JSON.stringify({ kind: 'audio', name: audio.name, renderUrl, origin: { source: 'project', projectId: pid, relativePath: audio.relativePath } })
-    const dt = new DataTransfer()
-    dt.setData('application/x-nomi-asset-ref', payload)
-    dt.setData('application/x-nomi-timeline-audio-0', '')
-    // 没有配乐时没有配乐行：拎着配乐进了时间轴，那一行才亮出来。
-    const timeline = [...document.querySelectorAll('.workbench-timeline')].find((panel) => panel.offsetParent)
-    const enter = timeline?.querySelector('.workbench-timeline__tracks')
-    enter?.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }))
-    await new Promise((settled) => setTimeout(settled, 300))
-    const trackClips = timeline?.querySelector('[data-track-type="audio"] .workbench-timeline-track__clips')
-    if (!trackClips) return { ok: false, why: '拎着配乐进来，配乐那一行没亮出来' }
-    const rect = trackClips.getBoundingClientRect()
-    const opts = { bubbles: true, cancelable: true, clientX: rect.left + 1, clientY: rect.top + 20, dataTransfer: dt }
-    trackClips.dispatchEvent(new DragEvent('dragenter', opts))
-    trackClips.dispatchEvent(new DragEvent('dragover', opts))
-    trackClips.dispatchEvent(new DragEvent('drop', opts))
-    return { ok: true, name: audio.name, audioNames }
-  }, projectId).catch((e) => ({ ok: false, why: e.message }))
-  check('音频在项目文件源 + 投放到音频轨', dropResult.ok, dropResult.why || dropResult.name)
-  const lost = OTHER_FORMATS.map((file) => path.extname(file)).filter((ext) => !dropResult.audioNames?.some((name) => name.endsWith(ext)))
+  const samples = [AUDIO, ...OTHER_FORMATS, PICTURE]
+  await picker.setInputFiles(samples)
+  let files
+  await expect.poll(async () => {
+    files = await getWin().evaluate(async (pid) => {
+      const listed = await window.nomiDesktop.workspace.listFiles({ projectId: pid, limit: 500 })
+      const flatten = (items) => items.flatMap(item => item.children?.length ? flatten(item.children) : [item])
+      return flatten(listed.items ?? [])
+    }, projectId)
+    return files.map(file => file.name)
+  }, { message: '三种音频与一张静帧都在项目里', timeout: stationTimeout() }).toEqual(expect.arrayContaining(samples.map(file => path.basename(file))))
+  await getWin().keyboard.press('Escape')
+  await switchWorkspace(getWin(), 'preview')
+  const audio = files.find(file => file.kind === 'audio' && file.name === path.basename(AUDIO))
+  const picture = files.find(file => file.kind === 'image' && file.name === path.basename(PICTURE))
+  expect(audio, '项目文件源认出 MP3').toBeDefined()
+  expect(picture, '项目文件源认出静帧').toBeDefined()
+  const music = await dropAsset(getWin(), projectId, audio)
+  check('音频在项目文件源 + 投放到音频轨', (await music.count()) === 1, audio.name)
+  const lost = OTHER_FORMATS.filter(sample => !files.some(file => file.kind === 'audio' && file.name === path.basename(sample)))
   check('flac、m4a 传进来也留得住', lost.length === 0, lost.length ? `不见了：${lost.join(' ')}` : '')
-  await getWin().waitForTimeout(2500) // readAudioDurationSeconds(异步) + 落 clip
 
   const clipProbe = await getWin().evaluate(() => {
     const clips = document.querySelectorAll('[data-track-type="audio"] .workbench-timeline-clip')
@@ -137,28 +182,21 @@ try {
   await getWin().locator('[aria-label="暂停"]:visible, [aria-label="播放"]:visible').first().click({ timeout: 1500 }).catch(() => {})
   await snap('preview-playing')
 
+  await dropAsset(getWin(), projectId, picture)
+  await expectCount(music, 1, '加画面后原配乐仍在')
+  await snap('picture-and-audio')
   // 真实导出 mp4 → ffprobe 验有 aac 音轨
-  await getWin().locator('[aria-label="导出 MP4"]').first().click({ timeout: 3000 }).catch((e) => console.log('export click', e.message))
-  // 等导出完成（白底视频+音频混音，几秒）
-  let out = null
-  for (let i = 0; i < 40 && !out; i++) {
-    await getWin().waitForTimeout(1500)
-    const docs = projectsDir
-    const found = []
-    const scan = (dir, depth) => { if (depth > 4) return; let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
-      for (const e of ents) { const p = path.join(dir, e.name); if (e.isDirectory()) scan(p, depth + 1); else if (e.name.endsWith('.mp4') && p.includes('/exports/')) { try { if (fs.statSync(p).mtimeMs > testStart) found.push(p) } catch { /* */ } } } }
-    try { scan(docs, 0) } catch { /* */ }
-    if (found.length) out = found.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]
-  }
-  if (out) {
+  try {
+    const out = await exportFilm(getWin(), projectId)
     let probe = ''
     try { probe = execFileSync(FFPROBE, ['-v', 'error', '-show_streams', '-select_streams', 'a', '-of', 'default=noprint_wrappers=1:nokey=0', out]).toString() } catch (e) { probe = `ffprobe err: ${e.message}` }
     const hasAudio = /codec_type=audio/.test(probe)
     const isAac = /codec_name=aac/.test(probe)
     check('导出 mp4 有音轨', hasAudio, path.basename(out))
     check('音轨编码=aac（混音成功）', isAac, (probe.match(/codec_name=\w+/) || [''])[0])
-  } else {
-    check('导出 mp4 有音轨', false, '未找到导出产物（导出可能未完成/失败）')
+  } catch (error) {
+    check('导出 mp4 有音轨', false, error.message)
+    throw error
   }
 } catch (e) {
   console.log('WALK ERROR:', e.stack || e.message)

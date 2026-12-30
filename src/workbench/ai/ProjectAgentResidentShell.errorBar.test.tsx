@@ -1,4 +1,5 @@
 import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../i18n'
 import i18n from '../../i18n'
@@ -9,16 +10,18 @@ import type { LaneClient } from './lane/laneClient'
 
 const hoisted = vi.hoisted(() => {
   const say = vi.fn<LaneClient['say']>()
+  const createLane = vi.fn<LaneClient['createLane']>(async () => ({ ok: true }) as Awaited<ReturnType<LaneClient['createLane']>>)
   const openFeedbackFor = vi.fn()
   const withProjectAction = vi.fn((run: (project: { binding: { projectId: string } }) => unknown) =>
     run({ binding: { projectId: 'proj-feedback-1' } }))
+  let activeParts: LaneWorkspaceProjection['active']['parts'] = []
   const workspace: LaneWorkspaceProjection = {
     workspaceId: 'workspace-a',
     lanes: [{ laneName: 'main', sessionId: 'session-main', createdAt: 1, updatedAt: 1 }],
     active: {
       lane: 'main',
       running: false,
-      parts: [],
+      get parts() { return activeParts },
       queues: [],
       usage: {
         inputTokens: 0,
@@ -26,7 +29,7 @@ const hoisted = vi.hoisted(() => {
         cacheReadTokens: 0,
         cacheWriteTokens: 0,
         totalTokens: 0,
-        contextTokens: { state: 'unknown', reason: 'no-settled-turn' },
+        context: { tokens: { state: 'unknown', reason: 'no-settled-turn' }, tidyAt: 80, tidyCost: 'nothing' },
         reasoningTokens: { state: 'unknown', reason: 'no-settled-turn' },
         cost: { state: 'unknown', reason: 'no-settled-turn' },
       },
@@ -58,6 +61,9 @@ const hoisted = vi.hoisted(() => {
     projectAgentApprovalPolicy: { mode: 'request' as const },
     setProjectAgentApprovalPolicy: vi.fn(),
     setStoryboardPlannerLauncher: vi.fn(),
+    setRemakeLauncher: vi.fn(),
+    beginStoryboardWriting: vi.fn(),
+    endStoryboardWriting: vi.fn(),
     timeline: null,
     activeDocumentId: 'doc-1',
     storyboardDesignsByDocumentId: {},
@@ -67,23 +73,30 @@ const hoisted = vi.hoisted(() => {
     setWorkspaceMode: vi.fn(),
   }
   let capturedSubmit: ((choice?: 'primary' | 'secondary') => void) | undefined
-  let capturedFlowHandlers: { onErrorAction?: (index: number) => void } | undefined
+  type FlowHandlers = { onErrorAction?: (index: number) => void; onNewThread?: (index: number) => void }
+  let capturedFlowHandlers: FlowHandlers | undefined
   let capturedFlow: Array<Record<string, unknown>> = []
   let capturedPanelHeight: number | undefined
   let capturedHasErrorBanner = false
   let renderErrorBanner = true
+  const textModel = { connected: true }
+  let capturedTail: React.ReactNode = null
   let mockConnectionFailure: { ok: false; code: string; diagnostic: string } | null = null
   return {
     say,
+    createLane,
     openFeedbackFor,
     withProjectAction,
     workspace,
     owner,
     storeState,
+    textModel,
+    getTail: () => capturedTail,
+    setTail: (tail: React.ReactNode) => { capturedTail = tail },
     getSubmit: () => capturedSubmit,
     setSubmit: (fn: ((choice?: 'primary' | 'secondary') => void) | undefined) => { capturedSubmit = fn },
     getFlowHandlers: () => capturedFlowHandlers,
-    setFlowHandlers: (handlers: { onErrorAction?: (index: number) => void } | undefined) => { capturedFlowHandlers = handlers },
+    setFlowHandlers: (handlers: FlowHandlers | undefined) => { capturedFlowHandlers = handlers },
     getFlow: () => capturedFlow,
     setFlow: (flow: Array<Record<string, unknown>>) => { capturedFlow = flow },
     getPanelHeight: () => capturedPanelHeight,
@@ -94,6 +107,7 @@ const hoisted = vi.hoisted(() => {
     setRenderErrorBanner: (enabled: boolean) => { renderErrorBanner = enabled },
     getConnectionFailure: () => mockConnectionFailure,
     setConnectionFailure: (failure: { ok: false; code: string; diagnostic: string } | null) => { mockConnectionFailure = failure },
+    setParts: (parts: LaneWorkspaceProjection['active']['parts']) => { activeParts = parts },
   }
 })
 
@@ -107,6 +121,7 @@ vi.mock('./lane/laneClient', () => ({
     conversation: () => ({ workspaceId: 'workspace-a', laneName: 'main', sessionId: 'session-main' }),
     prepareInput: async () => ({ workspaceId: 'workspace-a', laneName: 'main', sessionId: 'session-main' }),
     say: hoisted.say,
+    createLane: hoisted.createLane,
     abort: vi.fn(async () => ({ ok: true })),
     retryOpen: vi.fn(async () => false),
     connectionFailure: () => null,
@@ -125,11 +140,15 @@ vi.mock('../workbenchStore', () => ({
   ),
 }))
 
-vi.mock('../generationCanvas/store/generationCanvasStore', () => ({
-  useGenerationCanvasStore: {
-    getState: () => ({ persistRevision: 1, nodes: [], selectedNodeIds: [] }),
-  },
-}))
+vi.mock('../generationCanvas/store/generationCanvasStore', () => {
+  const canvasState = { persistRevision: 1, nodes: [], selectedNodeIds: [] }
+  return {
+    useGenerationCanvasStore: Object.assign(
+      (selector: (state: typeof canvasState) => unknown) => selector(canvasState),
+      { getState: () => canvasState },
+    ),
+  }
+})
 
 vi.mock('../../ui/community/FeedbackButton', () => ({
   openFeedbackFor: hoisted.openFeedbackFor,
@@ -144,7 +163,7 @@ vi.mock('../project/useOpenProjectId', () => ({
 }))
 
 vi.mock('../library/useHasTextModel', () => ({
-  useHasTextModel: () => ({ hasTextModel: true }),
+  useHasTextModel: () => ({ hasTextModel: hoisted.textModel.connected }),
 }))
 
 vi.mock('./v4/useAgentPanelV4Data', () => ({
@@ -177,7 +196,10 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
     composer?: typeof composer & { onSubmit?: (choice?: 'primary' | 'secondary') => void }
     errorBanner?: React.ReactNode
     flowHandlers?: { onErrorAction?: (index: number) => void }
+    flowTail?: React.ReactNode
+    empty?: React.ReactNode
   }) => {
+    hoisted.setTail(hoisted.getFlow().length ? props.flowTail : props.empty)
     composer = props.composer
     hoisted.setSubmit(props.composer?.onSubmit)
     hoisted.setFlowHandlers(props.flowHandlers)
@@ -188,7 +210,7 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
 }))
 
 vi.mock('./resident/TimelineAgentReceiptEffect', () => ({ TimelineAgentReceiptEffect: () => null }))
-vi.mock('./resident/timelineAgentSurface', () => ({ useTimelineAgentEditHighlight: () => null, useResidentTimelineReferences: () => [] }))
+vi.mock('./resident/timelineAgentSurface', () => ({ useTimelineAgentEditHighlight: () => null, useEditingCard: () => undefined }))
 vi.mock('./resident/useAgentReferenceMentions', () => ({
   useAgentReferenceMentions: () => ({
     editorRef: { current: null },
@@ -202,10 +224,9 @@ vi.mock('./resident/useAgentReferenceMentions', () => ({
   }),
 }))
 vi.mock('./composer/useComposerAttachments', () => ({
-  COMPOSER_ATTACHMENT_ACCEPT: '',
   useComposerAttachments: () => ({
-    inputRef: { current: null },
-    onInputChange: vi.fn(),
+    composerEntry: {},
+    dropTarget: {},
     removeAttachment: vi.fn(),
   }),
 }))
@@ -217,6 +238,7 @@ vi.mock('./resident/ResidentComposerContext', () => ({
     context: { target: { kind: 'canvas', nodeIds: [] } },
   }),
 }))
+vi.mock('./followStoryboardWriting', () => ({ useFollowStoryboardWriting: () => undefined }))
 vi.mock('./v4/useDirectorPatchNotices', () => ({ useDirectorPatchNotices: (flow: unknown) => flow }))
 vi.mock('../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag', () => ({ useShotFocusTag: () => null }))
 vi.mock('./resident/useShotVerifyFeedback', () => ({ useShotVerifyFeedback: () => null }))
@@ -243,15 +265,18 @@ type NodeTree = { type: string; props: Record<string, unknown> }
 let renderer: ReturnType<typeof createReactTestRenderer> | undefined
 
 beforeEach(() => {
+  vi.stubGlobal('document', new EventTarget())
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.stubGlobal('cancelAnimationFrame', () => undefined)
   hoisted.say.mockReset()
+  hoisted.createLane.mockClear()
   hoisted.openFeedbackFor.mockReset()
   hoisted.withProjectAction.mockClear()
   hoisted.storeState.setProjectAgentDraft.mockClear()
   hoisted.storeState.projectAgentDraft = '帮我做一个镜头'
   hoisted.storeState.projectAgentAdmissionId = null
+  hoisted.setParts([])
   hoisted.setSubmit(undefined)
   hoisted.setFlowHandlers(undefined)
   hoisted.setFlow([])
@@ -259,6 +284,8 @@ beforeEach(() => {
   hoisted.setHasErrorBanner(false)
   hoisted.setRenderErrorBanner(true)
   hoisted.setConnectionFailure(null)
+  hoisted.textModel.connected = true
+  hoisted.storeState.projectAgentRecoveredDrafts = []
   useResidentComposerFocusStore.setState({ request: null })
 })
 
@@ -271,7 +298,6 @@ afterEach(() => {
 describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V4ErrorBar and wires projectId to feedback', () => {
   it.each([{ isComposing: true }, { keyCode: 229 }])('keeps / open for IME Escape %o until normal Escape', nativeEvent => {
     vi.stubGlobal('HTMLInputElement', class {})
-    vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn() })
     let shell: NodeTree | undefined
     renderer = createReactTestRenderer<NodeTree>({
       createInstance(type, props) {
@@ -293,6 +319,27 @@ describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V
     expect(composer?.openPopover).toBe('skill')
     escape({})
     expect(composer?.openPopover).toBeNull()
+  })
+
+  it.each([
+    ['输入框空着：没答上的那句带过去，等他自己按发送', '', '把结尾改短一点'],
+    ['输入框里正写着别的：不动它', '我正写着的', null],
+  ])('对话太长，点「新对话」：开一段新的，旧的不删；%s', async (_case, draft, carried) => {
+    hoisted.storeState.projectAgentDraft = draft
+    hoisted.setParts([{ sequence: 0, entrySeq: 0, contentIndex: 0, kind: 'user', text: '把结尾改短一点' }])
+    hoisted.setFlow([
+      { kind: 'user', text: '第一句' },
+      { kind: 'user', text: '把结尾改短一点' },
+      { kind: 'error', reason: 'x', fault: { kind: 'context-overflow' } },
+    ])
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' }))
+    renderer.flushPassiveEffects()
+    hoisted.getFlowHandlers()!.onNewThread!(2)
+    await vi.waitFor(() => expect(hoisted.createLane).toHaveBeenCalledTimes(1))
+    expect(hoisted.say, '不替他发').not.toHaveBeenCalled()
+    if (carried) expect(hoisted.storeState.setProjectAgentDraft).toHaveBeenCalledWith(carried)
+    else expect(hoisted.storeState.setProjectAgentDraft).not.toHaveBeenCalled()
   })
 
   it('renders the true localized lane error & lane.* identity in V4ErrorBar (never unknown generation failure) and sends real projectId to openFeedbackFor', async () => {
@@ -531,5 +578,42 @@ describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V
     })
     expect(hoisted.say).toHaveBeenCalledOnce()
     expect(useResidentComposerFocusStore.getState().request).not.toBeNull()
+  })
+})
+
+describe('没连模型时他按了发送', () => {
+  const mount = () => {
+    renderer = createReactTestRenderer<NodeTree>({ createInstance: (type, props) => ({ type, props }), commitUpdate: (instance, props) => { instance.props = props } })
+    return () => { renderer!.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' })); renderer!.flushPassiveEffects() }
+  }
+  const said = () => renderToStaticMarkup(React.createElement(React.Fragment, null, hoisted.getTail()))
+
+  it('不发、不弹红的：他的话照气泡留在对话里；连上的那一刻替他发一次', async () => {
+    hoisted.say.mockResolvedValue({ ok: true })
+    hoisted.textModel.connected = false
+    const draw = mount()
+    draw()
+    hoisted.getSubmit()!('primary')
+    draw()
+    expect(hoisted.say).not.toHaveBeenCalled()
+    expect(hoisted.getHasErrorBanner()).toBe(false)
+    expect(hoisted.storeState.projectAgentDraft).toBe('')
+    expect(said()).toContain('帮我做一个镜头')
+
+    hoisted.textModel.connected = true
+    draw()
+    await vi.waitFor(() => expect(hoisted.say).toHaveBeenCalledOnce())
+    expect(JSON.stringify(hoisted.say.mock.calls[0])).toContain('帮我做一个镜头')
+    expect(hoisted.storeState.projectAgentRecoveredDrafts).toEqual([])
+    draw()
+    expect(hoisted.say).toHaveBeenCalledOnce()
+  })
+
+  it('连着模型：照旧直接发，不留气泡', async () => {
+    hoisted.say.mockResolvedValue({ ok: true })
+    mount()()
+    hoisted.getSubmit()!('primary')
+    await vi.waitFor(() => expect(hoisted.say).toHaveBeenCalledOnce())
+    expect(hoisted.storeState.projectAgentRecoveredDrafts).toEqual([])
   })
 })

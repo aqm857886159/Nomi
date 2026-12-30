@@ -3,13 +3,15 @@
 // 旧 listAvailableModels 只 filter(enabled) 就说「已接入且可用」——不验 key（kie 没配 key 也列为可用，
 // 调用它白白浪费一趟往返报「API key missing: kie」）、不说这个模型带不带得动参考。这里补两件真话：
 //   ① keyStatus：ok / missing / locked（复用 secrets.apiKeyDecryptStatus 的三态健康度，P1 不另写解密探测）；
-//   ② references：这个模型的 mapping body 到底带得动什么参考（复用 referenceReachability.bodyReferenceSupport，
-//      与第三闸/UI 收窄同源判据，P1 不另写一份），跨该模型所有 mapping 汇总，并记下「哪个 taskKind 模式能带」。
+//   ② references：按实际调用汇总参考种类。自接脚本只计真实模板可用的声明槽，映射沿用发送前的 bodyReferenceSupport。
 // 已发布模型即使没 key 也照列并带状态；adapter staging/failed 新行则不进入生产清单。
+import { originalTemplateSlots } from "./customCallContract";
 import { desktopT } from "../desktopStrings";
 import { type ApiKeyDecryptStatus, type KeyStatusProbe } from "./secrets";
 import { bodyReferenceSupport, type BodyReferenceSupport, type ModelModeBody } from "./referenceReachability";
-import { type CatalogState, type Mapping, type ProfileKind } from "./types";
+import { type CatalogState, type Mapping, type Model, type ProfileKind } from "./types";
+import { customCallPlan } from "../shared/capabilityModeManifest";
+import { acceptsMultipleDeclaredImages, SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 import { modelHasPublishedExecution } from "../shared/modelPublication";
 import type { ModelAvailability } from "../shared/modelAvailability";
 import { createCatalogAvailability } from "./catalogModelAvailability";
@@ -17,7 +19,7 @@ import { SINGLE_SHOT_GENERATION_MODULE_ID } from "../shared/generationModuleId";
 import type { ReferenceModelContext } from "../shared/modelArchetypes/referenceKeys";
 import type { ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 
-/** 一个模型跨其所有 mapping 汇总出的参考承载力 + 是哪些模式（taskKind）带得动。 */
+/** 汇总这个模型各方式的参考承载力，并列明哪些任务能带参考。 */
 export type ModelReferenceSupport = BodyReferenceSupport & {
   /** 携带参考的 taskKind 模式（如 image_to_video / image_edit）——供拒发建议/选型时点名"用哪个模式"。 */
   referenceModes: ProfileKind[];
@@ -45,7 +47,7 @@ export type ModelListingEntry = {
   usable: boolean;
   /** 一句人话状态（诚实敞口，D4）：可用就报可用；不可用各报缺口 + 该干什么。 */
   statusReason: string;
-  /** 该模型带得动的参考类别 + 承载模式（无 mapping 或纯文生 → 全 false / 空）。 */
+  /** 这个模型带得动的参考类别与承载方式，未声明且没有模板支持时为空。 */
   references: ModelReferenceSupport;
 };
 
@@ -70,6 +72,8 @@ function statusReasonFor(vendorName: string, availability: ModelAvailability, lo
       return desktopT("catalog.vendorDisabled", { vendorName }, locale);
     case "model_disabled":
       return desktopT("catalog.modelDisabled", { vendorName }, locale);
+    case "model_paused":
+      return desktopT("catalog.modelPaused", {}, locale);
     case "credential_locked":
       return desktopT("catalog.keyLocked", { vendorName }, locale);
     case "credential_needs_resave":
@@ -141,12 +145,34 @@ export function modelReferenceSelection(
   };
 }
 
-/** 跨该模型所有 mapping 汇总参考承载力（任一 mapping 能发 = 能发；记下携带参考的 taskKind）。 */
-function referenceSupportForModel(modelMappings: Mapping[], context: ReferenceModelContext): ModelReferenceSupport {
+// 没有记录代表没有原样模板限制。空数组表示无参考输入，null 表示缺必需槽，整个方式不可用。
+type TemplateLimits = Map<string, NonNullable<ReturnType<typeof originalTemplateSlots>> | null>;
+
+function referenceSupportForModel(modelMappings: Mapping[], model: Model, limits: TemplateLimits): ModelReferenceSupport {
+  const context = modelReferenceSelection(model.vendorKey, model);
   const out: ModelReferenceSupport = { image: false, video: false, audio: false, multiImage: false, referenceModes: [] };
   const modes = new Set<ProfileKind>();
+  const plan = customCallPlan(model);
+  const declared = plan?.manifest?.declared ?? [];
+  for (const mode of declared) {
+    const call = plan?.modes.get(mode.id);
+    if (!call) continue;
+    const allowed = originalTemplateSlots(call.script);
+    if (allowed && mode.slots.some((slot) => slot.min > 0 && !allowed.includes(slot.kind))) {
+      limits.set(mode.id, null);
+      continue;
+    }
+    if (allowed) limits.set(mode.id, allowed);
+    const slots = allowed ? mode.slots.filter((slot) => allowed.includes(slot.kind)) : mode.slots;
+    if (!slots.length) continue;
+    for (const slot of slots) out[SLOT_ACCEPTS[slot.kind][0]!] = true;
+    out.multiImage ||= acceptsMultipleDeclaredImages(slots);
+    modes.add(call.taskKind);
+  }
   for (const mapping of modelMappings) {
     if (!mapping.enabled) continue;
+    const matching = declared.filter((mode) => plan?.manifest?.modes[mode.id] === mapping.taskKind && (!mapping.modeId || mode.id === mapping.modeId));
+    if (matching.length && matching.every((mode) => plan?.modes.has(mode.id))) continue;
     const support = bodyReferenceSupport(mapping.create?.body, { ...context, taskKind: mapping.taskKind });
     out.image ||= support.image;
     out.video ||= support.video;
@@ -170,10 +196,17 @@ function referenceSupportForModel(modelMappings: Mapping[], context: ReferenceMo
  *
  * @param deps.keyStatusProbe 解密探测缝（house DI，默认真 apiKeyDecryptStatus）；测试注入 spy 断言「每 vendor 只探一次」。
  */
-export function deriveModelListing(
+type ListingDeps = { keyStatusProbe?: KeyStatusProbe; locale?: "en" | "zh-CN" };
+type ListingProjector<T> = (row: ModelListingEntry, model: Model, limits: TemplateLimits) => T;
+
+/** 目录和助手共用一次方式判定。原始模型和模板限制仅供主进程投影。 */
+export function deriveModelListing(state: CatalogState, deps?: ListingDeps): ModelListingEntry[];
+export function deriveModelListing<T>(state: CatalogState, deps: ListingDeps, project: ListingProjector<T>): T[];
+export function deriveModelListing<T>(
   state: CatalogState,
-  deps: { keyStatusProbe?: KeyStatusProbe; locale?: "en" | "zh-CN" } = {},
-): ModelListingEntry[] {
+  deps: ListingDeps = {},
+  project?: ListingProjector<T>,
+): (T | ModelListingEntry)[] {
   const vendorByKey = new Map(state.vendors.map((v) => [v.key, v] as const));
   // 钥匙的 per-vendor 记忆化住在可用性派生器里（同一份 memo 同时答「能不能用」和「钥匙什么态」）。
   // 这里再建第二份 Map 就是第二次 safeStorage 往返 + 第二行重复的解密失败日志。
@@ -186,7 +219,8 @@ export function deriveModelListing(
       const modelAvailability = availability.of(model);
       const keyStatus = availability.credentialStatusFor(model.vendorKey);
       const modelMappings = mappingsForModel(state.mappings, model.vendorKey, model.modelKey, model.modelAlias);
-      return {
+      const limits: TemplateLimits = new Map();
+      const row: ModelListingEntry = {
         vendor: model.vendorKey,
         vendorName,
         modelKey: model.modelKey,
@@ -196,7 +230,8 @@ export function deriveModelListing(
         keyStatus,
         usable: modelAvailability.usable,
         statusReason: statusReasonFor(vendorName, modelAvailability, deps.locale),
-        references: referenceSupportForModel(modelMappings, modelReferenceSelection(model.vendorKey, model)),
+        references: referenceSupportForModel(modelMappings, model, limits),
       };
+      return project ? project(row, model, limits) : row;
     });
 }

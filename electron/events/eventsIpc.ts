@@ -2,7 +2,7 @@
 // 渲染层只缓冲与投递;seq/ts/redact/截断/分段全部在 appendEvents 单点完成(§1.2 写路径唯一)。
 import { ipcMain } from "electron";
 import { assertTrustedSender } from "../ipcSenderGuard";
-import { appendEvents, readEvents, readRecoveryTail } from "./eventLogRepository";
+import { appendEvents, readEvents, readLegacyUploadReceipts, readRecoveryTail } from "./eventLogRepository";
 import type { NewNomiEvent } from "./types";
 import { deriveGenerationEtaStats } from "./generationEtaStats";
 
@@ -20,6 +20,11 @@ export function registerEventsIpc(): void {
   ipcMain.handle("nomi:events:recovery-tail", async (event, payload: { projectId?: string; afterSeq?: number }) => {
     assertTrustedSender(event);
     return readRecoveryTail(String(payload?.projectId || ""), Number(payload?.afterSeq) || 0);
+  });
+
+  ipcMain.handle("nomi:events:legacy-upload-receipts", (event, payload: { projectId: string; afterSeq: number }) => {
+    assertTrustedSender(event);
+    return readLegacyUploadReceipts(payload?.projectId, payload?.afterSeq);
   });
 
   // ETA 读口只回按 vendor/model/kind 聚合后的数字，不把原始提示词或 URL 带进 renderer。

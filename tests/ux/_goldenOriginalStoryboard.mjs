@@ -29,7 +29,7 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   const document = win.locator(DOCUMENT)
   await document.click()
   await document.selectText()
-  await clickOrFail(win.locator('.workbench-selection-popover').getByRole('button', { name: '拆成镜头', exact: true }), '原划词拆成三镜')
+  await clickOrFail(win.locator('.workbench-selection-popover').getByRole('button', { name: '拆选段', exact: true }), '原划词拆成三镜')
   await recorded(plan.received, 'original document storyboard request')
   await recorded(done.received, 'original storyboard saved')
   await expect.poll(async () => (await allDesigns()).filter(design => !beforeDesignIds.includes(design.id)),
@@ -40,13 +40,13 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   expect(originalPlan.shots.map(row => row.prompt)).toEqual(prompts)
   expect(originalPlan.shots.map(row => row.shotId)).toEqual(['shot-1', shotId, 'shot-3'])
   // 2026-09-21 合并 ①：这条原先是 `shots.map(row => row.title)).toEqual(titles)`，钉的是一个
-  // **不存在的契约**——`planShotSchema` 没有逐镜 `title` 这一格（zod 当场剥掉），分镜行的 UI 也不显示
-  // 逐镜标题（`StoryboardShotRow.tsx` 全文零处读它）。实测 plan 行的键恰好就是 schema 那几个。
+  // **不存在的契约**——助手写的逐镜 `title` 不落在行上（`SHOT_FIELDS.title` 那一行写着为什么不收），分镜行的 UI 也不显示
+  // 逐镜标题（`StoryboardShotRow.tsx` 全文零处读它）。
   // 模型拟的标题**没有丢**：`storyboardPlanFromDraftSubjects` 取第一条有名字的当方案名，
   // 也就是左栏方案行上那个名字。所以改成钉住真实契约的两条（判据：产品没回归，是断言写错了）：
   //   ① 逐镜不带 title —— 冒出来 = 有人又给「这一镜叫什么」加了第二个语义 owner；
   //   ② 模型写的标题成了方案的名字 —— 丢了就是真的丢了。
-  expect(originalPlan.shots.filter(row => 'title' in row), 'plan 行不带逐镜标题（planShotSchema 没有这一格）').toHaveLength(0)
+  expect(originalPlan.shots.filter(row => 'title' in row), 'plan 行不带逐镜标题（SHOT_FIELDS.title：哪个助手入口都不收）').toHaveLength(0)
   expect(originalPlan.title, '模型拟的标题成为方案名，不是被静默丢掉').toBe(titles[0])
   expect(originalPlan.shots.map(row => row.modelKey)).toEqual(prompts.map(() => FIXTURE_IMAGE_MODEL))
   // 2026-10-08 用户：「我们经常莫名其妙生成分镜表，这个可以删掉吧」。写方案不再往画布放任何节点（含分镜表视图）；

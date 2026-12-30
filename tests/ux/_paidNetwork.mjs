@@ -13,6 +13,7 @@ import os from 'node:os'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
+import { APIMART_TEXT_MODEL_KEYS } from './_paidEnvKey.mjs'
 
 // 判定函数与走查闸四层共用同一份（electron/shared/walkAllowlist.cjs），诊断不再自己写一套匹配。
 const { listsHost, parseAllowlist } = createRequire(import.meta.url)('../../electron/shared/walkAllowlist.cjs')
@@ -22,11 +23,12 @@ const { scrubText: scrubUrlText } = createRequire(import.meta.url)('../../script
 const { decideProblem } = tsxRequire('../../electron/shared/observability/errorTaxonomy.ts', import.meta.url)
 const { readGenerationFailureEvidence } = tsxRequire('../../electron/shared/generationFailureDetect.ts', import.meta.url)
 const { formatTaskFailureMessage } = tsxRequire('../../electron/shared/generationFailureWire.ts', import.meta.url)
-const { categorizeVendorFailure, encodeStructuredErrorMessage } = tsxRequire('../../electron/shared/vendorFailure.ts', import.meta.url)
+const { providerConcurrencyBusy, categorizeVendorFailure, encodeStructuredErrorMessage } = tsxRequire('../../electron/shared/vendorFailure.ts', import.meta.url)
 const { extractSseErrorPayload } = tsxRequire('../../electron/ai/modelCallFetch.ts', import.meta.url)
 const { modelCallFailure } = tsxRequire('../../electron/ai/runtimeVendorError.ts', import.meta.url)
 const { describeAgentError } = tsxRequire('../../electron/ai/agentError.ts', import.meta.url)
 const { looksLikeLogicalError } = tsxRequire('../../electron/ai/requestPipeline.ts', import.meta.url)
+const { hasReturnedTaskId } = tsxRequire('../../electron/tasks/responseParsing.ts', import.meta.url)
 const { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } = tsxRequire('../../electron/jsonUtils.ts', import.meta.url)
 
 /** 供应商 key → 它的成品下载域名。写法同闸：精确 origin，或 `*.域名`（含子域）。只放域名。 */
@@ -137,6 +139,11 @@ const STATION_RANK = Object.fromEntries(REHEARSAL_STATIONS.map((station, index) 
 const READ_METHODS = new Set(['GET', 'HEAD'])
 /** 大脑请求：通用文本协议的对话口（OpenAI chat/completions、responses，Anthropic messages），按路径认，不分供应商。 */
 const BRAIN_PATH = /\/(?:chat\/completions|responses|messages)$/
+function geminiRoute(pathname) {
+  const match = /^\/v1beta\/models\/(gemini-[^/:]+):(streamGenerateContent|generateContent)$/.exec(pathname)
+  if (!match || !APIMART_TEXT_MODEL_KEYS.includes(match[1])) return null
+  return { model: match[1], stream: match[2] === 'streamGenerateContent' }
+}
 /**
  * 没记方法的行（产品闸、走查闸 fetch 层不记方法）按路径推：查列表 / 查余额 / 查任务是读；路径是个文件（下载成片）、
  * 或主机是供应商的成片下载域，也是读；连接层没有路径（推不出来），宁低不高按读；声明过的上传口是上传；其余按创建算。
@@ -185,8 +192,18 @@ export function isVendorResultHost(host, vendorKey = null) {
 }
 const isStandInRow = (entry) => entry?.via === 'rehearsal-vendor' || entry?.via === 'rehearsal-relay'
 const isVendorRequestRow = (entry, vendorAllow) => entry?.kind === 'blocked' && entry?.role !== 'relay' && listsHost(vendorAllow, String(entry?.host ?? ''))
-function rowPath(entry) {
-  try { return new URL(String(entry?.url ?? '')).pathname } catch { return '' }
+function rowUrl(entry) {
+  try { return new URL(String(entry?.url ?? '')) } catch { return null }
+}
+
+// Gemini 原生读图和出图共用方法名。只认 APIMart 当前声明用原生协议的文本行。
+function isNativeTextRequest(url, host) {
+  const model = geminiRoute(url?.pathname ?? '')?.model
+  if (!model || host !== url.hostname) return false
+  const { APIMART_VENDOR_SEED } = tsxRequire('../../electron/catalog/apimartVendor.ts', import.meta.url)
+  if (url.origin !== APIMART_VENDOR_SEED.baseUrl) return false
+  const { APIMART_TEXT_MODELS } = tsxRequire('../../electron/catalog/apimartTexts.ts', import.meta.url)
+  return APIMART_TEXT_MODELS.some(row => row.modelKey === model && row.meta?.textProtocol === 'google-generative-ai')
 }
 
 /**
@@ -196,11 +213,14 @@ function rowPath(entry) {
  * 不是创建（2026-12-05：以前被推成创建，误判「走到了创建请求」）。
  */
 export function vendorRowClass(entry) {
-  const pathname = rowPath(entry)
+  const url = rowUrl(entry)
+  const pathname = url?.pathname ?? ''
   const method = entry?.method ? String(entry.method).toUpperCase() : null
   if (method && READ_METHODS.has(method)) return { station: 'vendor-read', methodInferred: false }
   if (vendorUploadPaths().has(pathname)) return { station: 'upload-relay', methodInferred: !method }
-  if (BRAIN_PATH.test(pathname)) return { station: 'brain', methodInferred: !method }
+  if (BRAIN_PATH.test(pathname) || ((!method || method === 'POST') && isNativeTextRequest(url, entry?.host))) {
+    return { station: 'brain', methodInferred: !method }
+  }
   if (!method) {
     const read = !pathname || pathname === '/' || READ_PATH.test(pathname) || isVendorResultHost(entry?.host)
     return { station: read ? 'vendor-read' : 'vendor-create', methodInferred: true }
@@ -388,6 +408,15 @@ export function classifyAllowedVendorResponse(entry) {
   const vendorKey = String(entry?.vendorKey || entryHost(entry) || 'vendor')
   const method = entry?.method ? String(entry.method).toUpperCase() : 'POST'
   if (status !== null && status >= 400) {
+    if (status === 429) {
+      let body
+      try { body = JSON.parse(rawText) } catch { body = rawText }
+      const message = isJsonRecord(body) ? pickUpstreamMessage(body, String) : rawText
+      const fields = isJsonRecord(body) ? { message, code: pickUpstreamCode(body), type: pickUpstreamType(body) } : { message }
+      if (!hasReturnedTaskId(body) && providerConcurrencyBusy(status, fields)) {
+        return { kind: 'concurrency_busy', vendorSide: true, providerMessage: message }
+      }
+    }
     const wire = describeAgentError(modelCallFailure({ vendorKey, attempt: { kind: 'http', status, url, body: rawText } }))
     return projectVendorResponse(wire)
   }
@@ -531,8 +560,10 @@ export async function startRehearsalStandIn({ origin, netLog, role = 'vendor', f
     }
     const bytes = Buffer.concat(chunks)
     append({ kind: 'blocked', method, url, body: describeStandInBody(bytes, req.headers['content-type']) })
-    if (answerChat && role !== 'relay' && method === 'POST' && pathname === '/v1/chat/completions') {
-      try { answerChat(JSON.parse(bytes.toString('utf8')), res) }
+    const gemini = geminiRoute(pathname)
+    const answer = gemini || pathname === '/v1/chat/completions' ? answerChat : null
+    if (answer && role !== 'relay' && method === 'POST') {
+      try { answer(JSON.parse(bytes.toString('utf8')), res, gemini) }
       catch (error) { reply(400, { error: { message: error.message } }) }
       return
     }

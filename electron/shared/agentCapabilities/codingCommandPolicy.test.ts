@@ -6,10 +6,10 @@
 // （`sandboxActive`），断言 sandboxed 那一组**整组翻成 ask**。翻不动 = 判定根本没看沙箱，
 // 那这套「沙箱内自动放行」就是句空话。
 import assert from "node:assert/strict";
-import { describe, it } from "vitest";
+import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import {
-  approvalPromptKindOf, classifyCommand, commandMatchesPattern, suggestCommandPattern,
+  classifyCommand, commandMatchesPattern, suggestCommandPattern,
   type CommandVerdict, type EscapeReasonId, type HardRuleId,
 } from "./codingCommandPolicy";
 
@@ -147,12 +147,6 @@ describe("codingCommandPolicy · 记住模式", () => {
     assert.equal(verdict.decision, "ask");
     assert.equal(verdict.rememberablePattern, null, "硬清单永不可记住");
   });
-
-  it("硬清单的卡上不给「记住」，越界的卡上给", () => {
-    assert.equal(approvalPromptKindOf(classify("git push origin main")), "every-time");
-    assert.equal(approvalPromptKindOf(classify("npm install three")), "session-scoped");
-    assert.equal(approvalPromptKindOf(classify("ls -la")), "none");
-  });
 });
 
 describe("codingCommandPolicy · 密钥清单认得同一个文件的每种拼法（Windows 上它是唯一一层）", () => {
@@ -188,6 +182,92 @@ describe("codingCommandPolicy · 密钥清单认得同一个文件的每种拼�
   it("归一只用来比对：项目内的反斜杠相对路径照旧落原来那一档，不被误拒", () => {
     assert.equal(classify(String.raw`cat src\main.ts`).decision, "auto-allow");
     assert.equal(classify(String.raw`cat src\main.ts`, false).tier, "escape");
+  });
+});
+
+describe("codingCommandPolicy · 密钥清单先把路径读成一种写法再比", () => {
+  // 2026-12-27：`Application\ Support/Nomi` 这种反斜杠空格落到一张可以「记住」的确认卡上，加引号写就直接拒。
+  beforeEach(() => { vi.stubEnv("HOME", "/Users/somebody"); vi.stubEnv("USERPROFILE", "/Users/somebody"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const SPELLINGS: readonly (readonly [string, string])[] = [
+    ["反斜杠空格", String.raw`cat ~/Library/Application\ Support/Nomi/settings.json`],
+    ["反斜杠夹在字母里", String.raw`cat ~/.con\fig/nomi/settings.json`],
+    ["反斜杠换行", "cat ~/.config/no\\\nmi/settings.json"],
+    ["引号拆开", String.raw`cat ~/.config/n"om"'i'/settings.json`],
+    ["$HOME 加引号", 'cat "$HOME/Library/Application Support/Nomi Preview/settings.json"'],
+    ["${HOME} 加 .", "cat ${HOME}/.config/./nomi/settings.json"],
+    ["..", "cat ~/.config/other/../nomi/settings.json"],
+    ["两个斜杠", "cat ~/.config//nomi/settings.json"],
+    ["大小写", String.raw`cat ~/library/APPLICATION\ support/NOMI/settings.json`],
+    ["整个目录", "cp -r ~/.nomi backup"],
+    ["先 cd 再写相对路径", "cd ~ && cat .ssh/id_rsa"],
+    ["光一个 cd 是回家目录", "cd\ncat .ssh/id_rsa"],
+    ["cd 到半路", 'cd "$HOME/.config"; cat nomi/settings.json'],
+    ["cd 的目标要跑了才知道", "cd $(dirname ~/x) && cat .ssh/id_rsa"],
+    ["-C 换目录", "tar -C ~ -cf keys.tar .aws"],
+    ["命令包在引号里", String.raw`bash -c "cat ~/Library/Application\ Support/Nomi/settings.json"`],
+    ["前面有 #", String.raw`cat a#1.txt b#2.txt ~/Library/Application\ Support/Nomi/settings.json`],
+    ["PowerShell", String.raw`cd $env:USERPROFILE; type .ssh\id_rsa`],
+  ];
+
+  for (const [how, command] of SPELLINGS) {
+    it(`直接拒，沙箱开或不开都一样 :: ${how} :: ${command}`, () => {
+      for (const sandboxActive of [true, false]) {
+        const verdict = classify(command, sandboxActive);
+        assert.equal(verdict.decision, "deny", `sandboxActive=${sandboxActive} 实得 ${verdict.tier}/${verdict.decision}`);
+        assert.equal((verdict as Extract<CommandVerdict, { tier: "hard-list" }>).rule, "secret-store");
+      }
+    });
+  }
+
+  it("项目自己的同名文件照旧放行；子 shell 里的 cd 出不来", () => {
+    for (const command of ["cat .npmrc", "cd src && cat .nomi/notes.md", "(cd /tmp && ls); cat .npmrc"]) {
+      assert.equal(classify(command).decision, "auto-allow", command);
+    }
+    assert.equal(classify("(cd ~ && ls); cat .npmrc").decision, "ask", "列了家目录要问，不是读了密钥");
+  });
+});
+
+describe("codingCommandPolicy · 碰没碰项目外，看路径读出来在哪", () => {
+  // 2026-12-27：只认写成 `/x`、`~/x` 的，`cat ../../x`、`cd ~ && ls` 在沙箱里直接放行。
+  beforeEach(() => { vi.stubEnv("HOME", "/Users/somebody"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const OUTSIDE: readonly string[] = [
+    "ls -la ..",
+    "cat ../../notes.md",
+    "cd .. && ls",
+    "cd src && cat ../../notes.md",
+    "cd ~ && ls",
+    "ls ~",
+    'cat "$HOME/Desktop/notes.md"',
+    "tar --file=../../all.tar -c src",
+    "git -C .. status",
+    "git -C src status; cat ../notes.md",
+    'bash -c "cat ../../notes.md"',
+    "python3 - <<'EOF'\nfor f in ['a.json','/Users/somebody/b.json']: print(open(f).read())\nEOF",
+    "python3 - <<'EOF'\nprint(open(f'/Users/somebody/{n}.json').read())\nEOF",
+  ];
+  for (const command of OUTSIDE) {
+    it(`要问 :: ${command}`, () => {
+      const verdict = classify(command);
+      assert.equal(verdict.tier === "escape" && verdict.reason, "outside-project-path", `实得 ${verdict.tier}/${verdict.decision}`);
+    });
+  }
+
+  it("没出项目的照旧不问", () => {
+    const inside = [
+      `cat ${PROJECT.replace(/ /g, "\\ ")}/src/main.ts`,
+      `cd "${PROJECT}" && bash -c 'cat "${PROJECT}/src/main.ts"'`,
+      "cd src && cat ../package.json",
+      "cd /tmp && ls",
+      'cd "$(git rev-parse --show-toplevel)" && grep -C 3 title notes.md',
+      "ls $(git rev-parse --show-toplevel)/src",
+      "git log main..feature",
+      "cat > page.html <<'EOF'\n<p>第一镜</p>\nEOF",
+    ];
+    for (const command of inside) assert.equal(classify(command).decision, "auto-allow", command);
   });
 });
 

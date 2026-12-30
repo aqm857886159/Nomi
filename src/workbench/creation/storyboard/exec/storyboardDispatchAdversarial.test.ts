@@ -15,6 +15,10 @@ import type { GenerationCanvasNode, GenerationNodeResult } from '../../../genera
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 
 const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), consent: vi.fn(), unknown: vi.fn(), release: vi.fn(async () => undefined), withdraw: vi.fn(), notify: vi.fn() }))
+vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
+  ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
 vi.mock('../../../library/localProjectStore', () => ({
   readLocalProjectAsync: async (id: string) => structuredClone(calls.disk.get(id) ?? null),
@@ -137,7 +141,7 @@ describe('T8 上锁标记（正确形状）', () => {
     expect(sendsOf(frozen.id)).toBe(0)
   })
   it('T8c 关键帧带上锁标记（只有 Agent metadata 透传才写得到）：整镜吞不吞', async () => {
-    const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', keyframe: { enabled: true } }; seed(current); anchorDone()
+    const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] }; seed(current); anchorDone()
     const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true, frozen: FROZEN })
     store().appendNodeRun(key.id, { id: 'kr', status: 'success' }); store().addNodeResult(key.id, imageResult('k'))
     calls.execute.mockImplementation(async (node: GenerationCanvasNode) => imageRun(node.id))

@@ -17,7 +17,6 @@ import type {
 } from '../model/generationCanvasTypes'
 import type { CanvasPluginNodeState } from '../plugins/canvasPluginTypes'
 import type { CanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
-import type { WorkbenchAiMessage } from '../../ai/workbenchAiTypes'
 import type { EdgeCapabilityResult } from '../agent/referenceEdgeCapability'
 import type { CanvasMutationOptions } from './canvasGuards'
 import type { UnreadCanvasContent } from './canvasSavedForm'
@@ -71,8 +70,7 @@ export type CanvasNodeActions = {
   /** Apply many user edits with one undo barrier and one persist revision. */
   updateNodes: (updates: readonly { nodeId: string; patch: Partial<Omit<GenerationCanvasNode, 'contentJson'>> }[]) => void
   updateNodePrompt: (nodeId: string, prompt: string, promptOverridden?: boolean) => void
-  /** 版本卡片铺开 / 收起（按节点存进项目，可撤销，同编组折叠）。 */
-  /** 铺开 / 收起版本卡片。铺开时带上往哪边铺（点开那一刻量的），收起时清掉。一步撤销。 */
+  /** 铺开 / 收起版本卡片（纯视图态，不占撤销步）。铺开时带上往哪边铺（点开那一刻量的），收起时清掉。 */
   setNodeResultStackOpen: (nodeId: string, open: boolean, side?: 'left' | 'right') => void
   /** 用户把某一版设为主图：一个撤销步；meta 是这一版的媒体尺寸（调用方读素材侧车算好，可省）。 */
   setNodeMainResult: (nodeId: string, resultIdentity: string, meta?: Record<string, unknown>) => void
@@ -126,7 +124,6 @@ export type CanvasGraphActions = FrameReferenceModeAction & {
    * （以后新进组的成员自动补一根）。图结构不变——组只是输入手势的语法糖，见 model/groupInputLinks.ts。
    */
   connectToGroup: (groupId: string) => GroupConnectResult
-  updateEdgeMode: (edgeId: string, mode: GenerationCanvasEdge['mode']) => void
   /** 单槽编辑解除该编组输入关系、保留其它槽；缺省仍按线菜单语义整组断开。 */
   disconnectEdge: (edgeId: string, options?: { scope: 'parameter' }) => void
   moveGroupNodes: (groupId: string, delta: { x: number; y: number }, options?: CanvasMutationOptions) => void
@@ -182,7 +179,7 @@ export type CanvasDocumentActions = {
   /** 打开项目：硬重置（清选区 / 剪贴板 / 暂存，撤销基线从这里起）。 */
   restoreSnapshot: (snapshot: unknown, projectId?: string) => void
   /** S5-b-1 崩溃恢复:把快照之后落盘的事件尾巴重放回投影(reducer 幂等)。 */
-  applyEventTail: (events: readonly CanvasRecoveryEvent[]) => void
+  applyEventTail: (events: readonly CanvasRecoveryEvent[], imports?: ReadonlyMap<GenerationCanvasNode, GenerationCanvasNode>) => void
   undo: () => void
   redo: () => void
   /**
@@ -217,18 +214,11 @@ export type GenerationCanvasState = {
   pendingConnectionSourceId: string
   pendingConnectionSourceSide: ConnectionAnchorSide
   pendingConnectionSourceKind: ConnectionEndpointKind
-  generationAiDraft: string
-  generationAiMessages: WorkbenchAiMessage[]
-  generationAiCollapsed: boolean
   canUndo: boolean
   canRedo: boolean
   hasClipboard: boolean
   heldNodeOutcomes: HeldNodeOutcomes
   captureHistory: () => void
-  setGenerationAiDraft: (draft: string) => void
-  setGenerationAiMessages: (messages: WorkbenchAiMessage[] | ((messages: WorkbenchAiMessage[]) => WorkbenchAiMessage[])) => void
-  setGenerationAiCollapsed: (collapsed: boolean) => void
-  resetGenerationAiConversation: () => void
   duplicateNodesForDrag: (nodeIds: string[]) => Map<string, string>
   /** Cmd/Ctrl+D：所选节点及其之间的边原地偏移复制，一个撤销点，不动用户剪贴板。 */
   duplicateSelectedNodes: () => void

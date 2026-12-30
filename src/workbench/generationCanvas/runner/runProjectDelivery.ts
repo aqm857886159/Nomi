@@ -1,5 +1,6 @@
+import { stamp } from '../../../../electron/shared/agentCapabilities/seenWrite'
 import { stableProjectAgentJson } from '../../../../electron/shared/legacyAgentJson'
-import { ASPECT_EXPLICIT_META_KEY } from '../nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { firstFrameResultAspect } from '../nodes/videoAspectSeed'
 import { connectedVideoAspectMeta } from '../store/canvasConnectDerivations'
 import { getGenerationNodeCatalogKind } from '../model/generationNodeKinds'
@@ -10,6 +11,8 @@ import { currentArchetypeVariant, effectiveArchetypeMode } from '../nodes/contro
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { projectConnectedTextInputs } from './connectedTextPrompt'
 import { planTextRun, textDocumentDigest } from './textGenerationDocument'
+import { planCanvasGenerationScope } from './generationScopeFacts'
+import { upstreamInBatch, type BatchOrder } from './approvedCanvasRequest'
 // 后台运行（已提交的生成 / 找回 / 本地派生）的项目归属与结局投递——唯一实现。
 //
 // 已批准行为：已提交的后台生成属于**原项目**，用户切页/切项目都不取消它。所以运行的项目身份
@@ -61,8 +64,11 @@ function applyToStore(nodeId: string, outcome: DeliveredOutcome): boolean {
 }
 
 export type RunGraph = { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] }
-export type ReadApproval = (graph: RunGraph, nodeId: string, plan?: import('../agent/storyboardPlan').StoryboardPlan) =>
-  'ok' | 'content' | 'upstream' | undefined
+export type ReadApproval = ((graph: RunGraph, nodeId: string, plan?: import('../agent/storyboardPlan').StoryboardPlan) =>
+  'ok' | 'content' | 'upstream' | undefined) & {
+  /** Ephemeral in-memory prompt captured at approval time (zero persisted storage fields). */
+  approvedPrompt?: (nodeId: string) => string | undefined
+}
 
 /**
  * 运行读它自己项目的画布：原项目正打开读 store（含未落盘编辑），否则读它在盘上的那一份——
@@ -183,7 +189,6 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]) {
         mode: archetype ? effectiveArchetypeMode(archetype, node, { nodes, edges }).mode.id : undefined,
         variant: archetype ? currentArchetypeVariant(archetype, meta)?.id : undefined,
         explicitAspect: meta[ASPECT_EXPLICIT_META_KEY] === true,
-        dialogue: meta.dialogue,
         edges: edges.filter(edge => edge.target === id),
         resolved: resolveGenerationReferences(node, { nodes, edges }),
         connectedText: projectConnectedTextInputs(node, { nodes, edges }),
@@ -240,12 +245,24 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]) {
     }
     return waitingForSource ? 'upstream' : 'ok'
   }
-  const inspect: ReadApproval = (graph, id) => {
-    try { return compare(graph, id) } catch { return undefined }
+  const initialPromptByNode = new Map(initial.nodes.filter(node => ids.has(node.id)).map(node => [node.id, node.prompt]))
+  const inspect: ReadApproval = Object.assign(
+    (graph: RunGraph, id: string) => {
+      try { return compare(graph, id) } catch { return undefined }
+    },
+    { approvedPrompt: (id: string) => initialPromptByNode.get(id) },
+  )
+  // 同一条线既可能取已有图，也可能等这一批重拍。交接前上游退出时，不能沿用旧同意。
+  let order: BatchOrder | undefined
+  const inputStamp = (nodeId: string) => {
+    const original = expected.get(nodeId)
+    if (original === undefined) return null
+    order ??= planCanvasGenerationScope('hand-over', nodeIds, initial, { busy: 'status' })
+    return stamp([original, upstreamInBatch(order, nodeId)])
   }
   return Object.assign((graph: RunGraph, executingNodeId: string, runId?: string) => {
     if (compare(graph, executingNodeId) !== 'ok') throw new Error('generation_input_changed')
     const approvedId = runId ?? graph.nodes.find(node => node.id === executingNodeId)?.runs?.[0]?.id
     if (approvedId) approvedRuns.set(executingNodeId, approvedId)
-  }, { inspect })
+  }, { inspect, inputStamp })
 }

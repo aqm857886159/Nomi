@@ -179,12 +179,11 @@ const VENDOR_IDENTITY_FIELDS = new Set([
   'providerKey', 'provider', 'providers',
 ])
 /**
- * 历史单一供应商上下文或碰撞消歧受控存量（原 scripts/model-identity-baseline.json 5 处，只减不增）：
+ * 历史单一供应商上下文或碰撞消歧受控存量（只减不增）：
  * 按「文件路径 → 允许的精确成员签名数组」逐处核对，避免整文件豁免导致同文件新增裸 modelKey 漏网。
  */
 export const MODEL_IDENTITY_FROZEN_ALLOWLIST = Object.freeze({
   'src/workbench/ai/assistantModelIdentity.ts': Object.freeze(['modelKey']), // labelForModel 碰撞消歧探测器：故意只按 modelKey 数重名供应商
-  'src/workbench/api/taskApi.ts': Object.freeze(['modelKey,revisionId,taskKind', 'modelKey,revisionId,taskKind']), // ComfyUI 候选认证：vendor 在首参或由全局唯一 revisionId 定界
   'src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts': Object.freeze(['archetype,modelKey']), // normalizeArchetypeVariantMeta：已在确定 ModelArchetype 内折叠旧变体串
   'src/workbench/observability/classifyError.ts': Object.freeze(['modelKey,registered,requested']), // modelKindFix 诊断载荷投影
 })
@@ -408,13 +407,12 @@ export const scriptNetworkRetryRule = {
   },
 }
 
-// ── 12. SM-gates-B2-9（迁自 check:batch-machines third-frozen-judgment）：禁第三份 frozen.at > 0 判据 ──
+// ── 12. SM-gates-B2-9（迁自 check:batch-machines third-frozen-judgment）：禁第二份 frozen.at > 0 判据 ──
 export const FROZEN_JUDGMENT_HOMES = Object.freeze([
-  'electron/capabilityCore/anchorBible.ts',
-  'src/workbench/generationCanvas/model/anchorBibleKeys.ts',
+  'electron/shared/canvas/anchorBible.ts',
 ])
 export const THIRD_FROZEN_JUDGMENT_MESSAGE =
-  '冻结判据（frozen.at > 0 数值门）只准两处：electron/capabilityCore/anchorBible.ts（权威 isAnchorFrozen）与 src/workbench/generationCanvas/model/anchorBibleKeys.ts（渲染层镜像）。请直接 import 这两处之一，禁止手写第三份。'
+  '冻结判据（frozen.at > 0 数值门）只准一处：electron/shared/canvas/anchorBible.ts 的 isAnchorFrozen，两侧都直接 import 它，禁止手写第二份。'
 
 function isAtTarget(rawNode) {
   const node = unwrapTsExpression(rawNode)

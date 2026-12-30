@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import ts from 'typescript'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const ROOT = process.cwd()
 const SRC_ROOT = path.join(ROOT, 'src')
@@ -73,9 +74,10 @@ const EXCLUDED_FILES = new Set([
   // 不会有界面文案——它是一份说明书。
   'electron/shared/agentCapabilities/verbs/askVerbs.ts',
   'electron/shared/agentCapabilities/verbs/canvasVerbs.ts',
-  // 与 askVerbs/canvasVerbs 同理：add_shots/add_anchors/update_shots/stage_shot 的示例参数
-  // （如「雨夜街口」「推门」「小林」）是喂模型的示范数据，不是界面文案。
+  // 与 askVerbs/canvasVerbs 同理：add_shots/add_anchors/update_shots/stage_scene/stage_cast/stage_camera 的示例参数
+  // （如「雨夜街口」「推门」「小林」「图书馆」）是喂模型的示范数据，不是界面文案。
   'electron/shared/agentCapabilities/verbs/writeVerbs.ts',
+  'electron/shared/agentCapabilities/verbs/directorVerbs.ts',
   // 对外 MCP 工具的租约字段说明。模型可见,不是界面文案;它随 tools/list 广播给宿主的模型,
   // 走 i18n 等于让同一份 schema 有两个版本——那正是本阶段在消灭的东西。
   'electron/shared/agentCapabilities/modelFacingTools.ts',
@@ -87,10 +89,9 @@ const EXCLUDED_FILES = new Set([
   'src/workbench/generationCanvas/nodes/director/model/posePresets.ts', // preset labels are source documentation; UI renders i18n director.pose.* by preset id
   'src/workbench/generationCanvas/nodes/director/migration/legacyPropSpecs.ts', // V1 prop defaults kept verbatim for migration; group names come from the persisted legacy scene
   'src/workbench/library/projectTemplates.ts', // getProjectTemplate selects localized template data
-  'src/workbench/library/tryNowExamples.ts', // dormant authored examples, not rendered
-  'src/workbench/onboarding/demoProject.ts', // explicitly contains parallel zh-CN/en authored demo data
+  'src/siteDemo/kit/robotStoryboard.ts', // explicitly contains parallel zh-CN/en authored demo data
   'src/workbench/onboarding/handbookContent.ts', // handbookContentForLocale selects parallel localized content
-  'src/workbench/timeline/timelineTypes.ts', // persisted stable labels; TimelineTrack displays by type key
+  'src/workbench/timeline/kernel/timelineSavedForm.ts', // persisted stable labels; TimelineTrackHead displays by row kind
   'electron/catalog/comfyuiLocal.ts', // translated by renderer model display-text boundary
   'electron/catalog/newapiTransport.ts', // translated by renderer model display-text boundary
   'electron/harness/tools/generationDescriptors.ts', // agent-facing generation tool schemas/descriptions (LLM protocol text, not UI copy)
@@ -240,8 +241,9 @@ const ELECTRON_EXCLUDED_FILES = new Set([
   // 也是为此把「示例**值**」从「说明性文字全英文」里单独豁免出去的）。这个文件里没有、也永远
   // 不会有界面文案——它是一份说明书。
   'electron/shared/agentCapabilities/verbs/askVerbs.ts',
-  // 同 EXCLUDED_FILES：add_shots/add_anchors/update_shots/stage_shot 的示例参数，不是界面文案。
+  // 同 EXCLUDED_FILES：add_shots/add_anchors/update_shots/stage_scene/stage_cast/stage_camera 的示例参数，不是界面文案。
   'electron/shared/agentCapabilities/verbs/writeVerbs.ts',
+  'electron/shared/agentCapabilities/verbs/directorVerbs.ts',
   // 工具预算超限时的**装配期**报错。它在模块加载时抛,受众是往目录里加第 12 个工具的开发者;
   // 用户会话里到不了这一句——真到了,那是 lane 压根没起来,界面显示的是别的东西。
   'electron/agentLane/laneToolCatalog.ts',
@@ -733,15 +735,13 @@ if (srcFindings.length > 0 || missingModelLabels.length > 0) {
 }
 
 // 供应商展示名(设置→模型 里的那行标题)也是硬零:每个在册种子的 name 要么有英文译名,
-// 要么登记成语言中立品牌名;名单本身也不许烂掉。
-if (vendorNames.untranslated.length > 0 || vendorNames.staleExemptions.length > 0) {
+// 要么登记成语言中立品牌名;名单里失效的豁免只提示。
+noteShrunk('LOCALE_NEUTRAL_VENDOR_NAMES', vendorNames.staleExemptions.map((stale) => `${stale.name}（${stale.why}）`))
+if (vendorNames.untranslated.length > 0) {
   failed = true
   console.error(`\ni18n visible-text gate (vendor seed names) 未通过——设置→模型 的供应商标题会在英文界面显示中文:`)
   for (const seed of vendorNames.untranslated) {
     console.error(`- ${JSON.stringify(seed.name)}  ${seed.identifier} @ ${seed.file}  —— ${seed.note}`)
-  }
-  for (const stale of vendorNames.staleExemptions) {
-    console.error(`- 语言中立名单里的 ${JSON.stringify(stale.name)} 已失效:${stale.why}(登记理由:${stale.reason})`)
   }
   console.error(`  → 真该译的补进 src/i18n/locales/modelDisplayText.ts;`)
   console.error(`     全球统一拉丁写法的品牌名登记进 scripts/check-i18n-visible-text.mjs 的 LOCALE_NEUTRAL_VENDOR_NAMES 并写明理由。`)

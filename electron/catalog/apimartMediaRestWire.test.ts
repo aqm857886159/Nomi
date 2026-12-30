@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
+import { validateModeConstraints } from "../shared/videoCapabilities/crossFieldConstraints";
 import { APIMART_IMAGE_MODELS } from "./apimartImages";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
 import { applyParamMap } from "./paramTranslate";
@@ -152,8 +153,8 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
     i2v: { model: "Omni-Flash-Ext", fields: ["model", "prompt", "size", "resolution", "duration", "image_urls", "generation_type"] },
   },
   "kling-v4": {
-    t2v: { model: "kling-v4", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration"], values: { duration: 5 } },
-    i2v: { model: "kling-v4", fields: ["model", "prompt", "resolution", "duration", "first_frame_image"] },
+    t2v: { model: "kling-v4", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "nsfw_check"], values: { duration: 5, nsfw_check: false } },
+    i2v: { model: "kling-v4", fields: ["model", "prompt", "resolution", "duration", "first_frame_image", "nsfw_check"], values: { nsfw_check: false } },
   },
   // 可灵 4.5 Preview（videos/kling-v4.5-preview/generation，2026-12-20）：比例「text-to-video only」，图生不发；默认 1080p、5 秒、16:9；nsfw_check 默认 false。
   "kling-v4.5-preview": {
@@ -179,13 +180,20 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
     i2v: { model: "pixverse-v6-max", fields: ["model", "prompt", "resolution", "duration", "audio", "image_urls"] },
   },
   "muse-video-ext": {
-    // 时长 / 清晰度 / 声音都由供应商固定，只有可选比例。
-    t2v: { model: "muse-video-ext", fields: ["model", "prompt"] },
-    i2v: { model: "muse-video-ext", fields: ["model", "prompt", "image_urls"] },
+    t2v: {
+      model: "muse-video-ext", fields: ["model", "prompt", "duration", "resolution", "generate_audio", "nsfw_check"],
+      values: { duration: 10, resolution: "720p", generate_audio: true, nsfw_check: false },
+    },
+    i2v: {
+      model: "muse-video-ext", fields: ["model", "prompt", "duration", "resolution", "generate_audio", "nsfw_check", "image_urls"],
+      values: { duration: 10, resolution: "720p", generate_audio: true, nsfw_check: false },
+    },
   },
   "flux-3-video": {
-    t2v: { model: "flux-3-video", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio"], values: { audio: true } },
-    i2v: { model: "flux-3-video", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio", "image_urls"] }, // 官方：有图时 aspect_ratio 仍可传（auto 跟随首图）
+    t2v: { model: "flux-3-video", fields: ["model", "prompt", "mode", "aspect_ratio", "resolution", "duration", "audio", "safety_tolerance", "nsfw_check"],
+      values: { mode: "t2v", duration: 5, resolution: "hd", audio: true, safety_tolerance: 2, nsfw_check: false } },
+    i2v: { model: "flux-3-video", fields: ["model", "prompt", "mode", "aspect_ratio", "resolution", "duration", "audio", "safety_tolerance", "nsfw_check", "image_urls"],
+      values: { mode: "i2v", aspect_ratio: "auto", safety_tolerance: 2, nsfw_check: false } },
   },
   "wan3.0-video-prime": {
     // Prime 与 Wan 3.0 同一份官方合同，只是 model id 与单价不同。
@@ -311,6 +319,152 @@ describe("APIMart 视频型号（上一代改档 + 剩余新型号）：每个�
   }
 });
 
+describe("Muse Video 2.0 — existing model binding, new media contract", () => {
+  const model = APIMART_VIDEO_MODELS.find((item) => item.modelKey === "muse-video-ext")!;
+  const render = (modeId: string | undefined, extras: Record<string, unknown>) =>
+    buildBody(model, "image_to_video", extras, modeId).body;
+  const clip = "https://example.invalid/source.mp4";
+  const sound = "https://example.invalid/source.mp3";
+  const pdf = "https://example.invalid/source.pdf";
+  const refs = (count: number, url: string) => Array.from({ length: count }, (_, i) => url + "?n=" + i);
+
+  it("keeps the stored mode, sends typed options and never substitutes a fixed value for auto", () => {
+    const image_urls = refs(9, REF);
+    expect(render("i2v", { image_urls })).toMatchObject({
+      model: "muse-video-ext", generation_type: "i2v", duration: 10, resolution: "720p", generate_audio: true, image_urls,
+    });
+    for (const duration of [4, 30, "auto"]) {
+      const body = buildBody(model, "text_to_video", {
+        duration, aspect_ratio: "21:9", resolution: "auto", generate_audio: false, negative_prompt: "blur", nsfw_check: true,
+      }, "t2v").body;
+      expect(body).toMatchObject({ duration, aspect_ratio: "21:9", resolution: "auto", generate_audio: false, negative_prompt: "blur", nsfw_check: true });
+    }
+    for (const duration of [3, 30.5, 31, -1]) expect(() => render("i2v", { image_urls, duration })).toThrow();
+  });
+
+  it("places named frames and counts both in the 20-image limit", () => {
+    const frames = { first_frame_image: REF, last_frame_image: REF2, image_urls: refs(18, REF) };
+    expect(render("first_last", frames)).toMatchObject({ generation_type: "first_last", ...frames });
+    expect(() => render("first_last", { ...frames, image_urls: refs(19, REF) })).toThrow();
+    expect(() => render("auto", { ...frames, image_urls: refs(19, REF) })).toThrow();
+    expect(() => render("auto", { last_frame_image: REF2 })).toThrow();
+    expect(render("frame", { first_frame_image: REF })).toMatchObject({ generation_type: "frame", first_frame_image: REF });
+    expect(render("frames", { image_urls: [REF, REF2] })).toMatchObject({ generation_type: "frames", image_urls: [REF, REF2] });
+  });
+
+  it("keeps edit, extension and video transfer separate, accepts exactly one source channel", () => {
+    for (const generation_type of ["v2v", "edit", "extend"]) {
+      const input = { video_urls: [clip], duration: "auto", generate_audio: false };
+      expect(render(generation_type, input)).toMatchObject({ generation_type, ...input });
+      const body = render(generation_type, { source_task_id: "task_previous", duration: "auto" });
+      expect(body).toMatchObject({ generation_type, extend_from_task_id: "task_previous", duration: "auto" });
+      expect(body).not.toHaveProperty("source_task_id");
+      expect(body).not.toHaveProperty("video_urls");
+      expect(() => render(generation_type, {})).toThrow();
+      expect(() => render(generation_type, { ...input, extend_from_task_id: "task_previous" })).toThrow();
+    }
+    expect(render(undefined, { generation_type: "extend", extend_from_task_id: "task_previous" }))
+      .toMatchObject({ generation_type: "extend", extend_from_task_id: "task_previous" });
+    expect(() => render("extend", { source_task_id: "task_a", extend_from_task_id: "task_b" })).toThrow();
+    expect(() => render("extend", { extend_from_task_id: "not_a_task" })).toThrow();
+    expect(() => render("reference", { extend_from_task_id: "task_previous" })).toThrow();
+  });
+
+  it("keeps audio and PDF references without fabricating an image and rejects excess media before building HTTP", () => {
+    const document_urls = refs(10, pdf);
+    expect(render("reference", { document_urls })).toMatchObject({ generation_type: "reference", document_urls });
+    expect(render("reference", { audio_urls: [sound] })).toMatchObject({ generation_type: "reference", audio_urls: [sound] });
+    const full = { image_urls: refs(20, REF), video_urls: refs(5, clip), audio_urls: refs(5, sound) };
+    expect(render("reference", full)).toMatchObject({ generation_type: "reference", ...full });
+    expect(() => render("reference", { ...full, document_urls: [pdf] })).toThrow();
+    expect(() => render("extend", { image_urls: refs(20, REF), document_urls, source_task_id: "task_previous" })).toThrow();
+    for (const invalid of [
+      {}, { image_urls: refs(21, REF) }, { video_urls: refs(6, clip) }, { audio_urls: refs(6, sound) },
+      { document_urls: refs(11, pdf) }, { document_urls: ["/local/file.pdf"] }, { document_urls: ["data:text/plain;base64,AAAA"] },
+    ]) expect(() => render("reference", invalid)).toThrow();
+  });
+
+  it("checks encoded bytes without creating large fixtures and keeps attachment payloads out of refusals", () => {
+    const mode = getArchetypeById("muse-video-ext")!.modes.find((candidate) => candidate.id === "reference")!;
+    const limits = mode.attachmentLimits!;
+    expect(limits.maxBytes).toBe(200 * 1024 * 1024);
+    const tiny = { ...mode, attachmentLimits: { ...limits, maxBytes: 4 } };
+    const image_urls = ["data:image/png;base64,AAAA"];
+    expect(validateModeConstraints(tiny, { image_urls, document_urls: ["data:application/pdf;base64,AA=="] })).toBeNull();
+    expect(validateModeConstraints(tiny, { image_urls, document_urls: ["data:application/pdf;base64,AAA="] }))
+      .toEqual({ kind: "parameter", key: "image_urls" });
+  });
+});
+
+describe("APIMart 可灵 4.0 的参考、编辑和续写", () => {
+  const model = APIMART_VIDEO_MODELS.find((item) => item.modelKey === "kling-v4")!;
+  const clip = "https://example.invalid/src.mp4";
+  const send = (modeId: string, extras: Record<string, unknown>) => buildBody(model, "image_to_video", {
+    archetype: { id: "kling-v4", modeId }, ...extras,
+  }, modeId, true).body;
+
+  it("参考按实际发出的三类素材合计，15 件可发，16 件即使各类没超也拒绝", () => {
+    const image_urls = Array.from({ length: 10 }, (_, i) => `https://example.invalid/${i}.png`);
+    const video_urls = [clip, "https://example.invalid/b.mp4"];
+    const audio_urls = Array.from({ length: 3 }, (_, i) => `https://example.invalid/${i}.mp3`);
+    const refs = { image_urls, video_urls, audio_urls };
+    expect(send("reference", { ...refs, nsfw_check: true, audio_setting: "origin", aspect_ratio: "21:9" })).toEqual({
+      ...refs, model: "kling-v4", prompt: "a quiet sunrise", omni_reference_task_type: "reference",
+      nsfw_check: true, audio_setting: "origin", aspect_ratio: "21:9", duration: 5, resolution: "720p",
+    });
+    const excess = { ...refs, video_urls: [...video_urls, "https://example.invalid/c.mp4"] };
+    const mode = getArchetypeById("kling-v4")!.modes.find((item) => item.id === "reference")!;
+    expect(validateModeConstraints(mode, excess)).toEqual({ kind: "references", max: 15 });
+    expect(() => send("reference", excess)).toThrow();
+    expect(() => send("reference", { audio_urls: [...audio_urls, "https://example.invalid/d.mp3"] })).toThrow();
+  });
+
+  it("只有图片也显式选参考，默认比例和声音不发，无参考视频不能保留原声", () => {
+    const image = { image_urls: [REF] };
+    const body = send("reference", { ...image, audio_setting: "auto" });
+    expect(body).toMatchObject({ ...image, omni_reference_task_type: "reference", nsfw_check: false });
+    expect(body).not.toHaveProperty("audio_setting");
+    expect(body).not.toHaveProperty("aspect_ratio");
+    expect(() => send("reference", { ...image, audio_setting: "origin" })).toThrow();
+  });
+
+  it("没有方式记录也按编辑标记跟随源片时长，显式秒数照发", () => {
+    const edit = { omni_reference_task_type: "edit", video_urls: [clip] };
+    const wire = (params: Record<string, unknown>) => buildBody(model, "image_to_video", params, undefined, true).body;
+    const body = wire(edit);
+    expect(body).toMatchObject({ ...edit, audio_setting: "origin" });
+    expect(body).not.toHaveProperty("duration");
+    expect(wire({ ...edit, duration: 6 })).toHaveProperty("duration", 6);
+    expect(wire({ ...edit, omni_reference_task_type: "extend" })).toHaveProperty("duration", 5);
+    expect(() => wire({ ...edit, video_urls: [] })).toThrow();
+  });
+
+  it("编辑恰收一段源视频，省时长和比例跟随原片，主动选 auto 必须生成新声", () => {
+    const src = { video_urls: [clip], image_urls: [REF] };
+    const body = send("edit", src);
+    expect(body).toMatchObject({ ...src, omni_reference_task_type: "edit", audio_setting: "origin" });
+    expect(body).not.toHaveProperty("aspect_ratio");
+    expect(body).not.toHaveProperty("duration");
+    expect(send("edit", { ...src, audio_setting: "auto", aspect_ratio: "9:16", duration: 6 }))
+      .toMatchObject({ audio_setting: "auto", aspect_ratio: "9:16", duration: 6 });
+    expect(() => send("edit", { image_urls: [REF] })).toThrow();
+    expect(() => send("edit", { video_urls: [clip, "https://example.invalid/b.mp4"] })).toThrow();
+  });
+
+  it("续写可指定目标尾帧，不能把编辑的声音和比例带进来", () => {
+    const mode = getArchetypeById("kling-v4")!.modes.find((item) => item.id === "extend")!;
+    expect(mode.params.map((control) => control.key)).toEqual(["resolution", "duration", "nsfw_check"]);
+    expect(send("extend", {
+      video_urls: [clip], last_frame_image: REF, duration: 8, aspect_ratio: "1:1", audio_setting: "auto",
+      archetypeInput: { aspect_ratio: "9:16", audio_setting: "origin", omni_reference_task_type: "edit" },
+    })).toEqual({
+      model: "kling-v4", prompt: "a quiet sunrise", omni_reference_task_type: "extend", video_urls: [clip],
+      last_frame_image: REF, duration: 8, resolution: "720p", nsfw_check: false,
+    });
+    expect(() => send("extend", { last_frame_image: REF })).toThrow();
+  });
+});
+
 // 2026-11-15：GPT Image 2.5 / 2.6 改图，比例「自动」= 请求里不带 size（官方：改图不传 size 就按第一张输入图的比例出）；
 // 选了具体比例照发。四个型号逐个走真实的发送前主人 + 目录模板。
 describe("GPT Image 2.5 / 2.6（APIMart）改图：比例「自动」不发 size，具体比例照发", () => {
@@ -327,15 +481,23 @@ describe("GPT Image 2.5 / 2.6（APIMart）改图：比例「自动」不发 size
   }
 });
 
-describe("Gemini Omni 1.2：多图参考和首尾帧的边界", () => {
-  it("多图参考带 omni_reference_task_type=reference；Flash 与 Ext 都有首尾帧；首尾帧最长 10 秒", () => {
-    const flash = getArchetypeById("gemini-omni-1.2-flash")!;
-    const ext = getArchetypeById("gemini-omni-1.2-flash-ext")!;
-    expect(flash.modes.find((mode) => mode.id === "reference")?.fixedParams).toEqual({ omni_reference_task_type: "reference" });
-    expect(ext.modes.map((mode) => mode.id)).toEqual(["t2v", "i2v", "firstlast", "reference"]);
-    const firstlast = flash.modes.find((mode) => mode.id === "firstlast")!;
-    expect(firstlast.params.find((param) => param.key === "duration")?.max).toBe(10);
-    expect(flash.modes.find((mode) => mode.id === "i2v")!.params.find((param) => param.key === "duration")?.max).toBe(15);
+describe("Gemini Omni 1.2：多图参考、首尾帧、改片和续写的边界", () => {
+  it.each(["gemini-omni-1.2-flash", "gemini-omni-1.2-flash-ext"])("%s 六种方式的顺序、操作和时长", (modelKey) => {
+    const { modes } = getArchetypeById(modelKey)!;
+    expect(modes.map((mode) => mode.id)).toEqual(["t2v", "i2v", "firstlast", "reference", "edit", "extend"]);
+    for (const id of ["reference", "edit", "extend"]) {
+      expect(modes.find((mode) => mode.id === id)?.fixedParams).toEqual({ omni_reference_task_type: id });
+    }
+    for (const mode of modes) {
+      const durations = mode.params.filter((param) => param.key === "duration");
+      if (mode.id === "edit") {
+        expect(durations).toHaveLength(0);
+      } else {
+        const max = mode.id === "firstlast" || mode.id === "extend" ? 10 : 15;
+        expect(durations).toHaveLength(1);
+        expect(durations[0]).toMatchObject({ min: 3, max, step: 1, defaultValue: 10 });
+      }
+    }
   });
 });
 
@@ -445,7 +607,7 @@ const multiImageLimits: Record<string, number | Record<string, number>> = {
   "gpt-image-2.6-flare": 4, "gpt-image-2.6-sunburst": 4,
   "gemini-nano-banana-2.1": 4, "gemini-nano-banana-3": { t2i: 4, i2i: 4 },
   "gemini-3.1-flash-lite-image": 4, "gemini-3.1-flash-lite-image-ext": 4,
-  "grok-imagine-image-2.0": 10, "grok-imagine-2.0-ext": 12,
+  "grok-imagine-image-2.0": 10, "grok-imagine-2.0-ext": { t2i: 12 },
   "wan2.7-image": 4, "wan2.7-image-pro": 4, "qwen-image-2.0": 6, "qwen-image-3.0": 6,
 };
 
@@ -494,4 +656,70 @@ it("validates the count in the final edit parameters before a paid request", () 
   const edit = (n: unknown) => buildBody(model, "image_edit", { n: 1, archetypeInput: { image_urls: [REF], n } }).body;
   expect(edit("4").n).toBe(4);
   for (const invalid of [7, 0, 1.5, null]) expect(() => edit(invalid)).toThrow();
+});
+
+describe("FLUX 3 Video · APIMart generation.md 2026-12-27", () => {
+  const key = "flux-3-video";
+  const sample = "flux-3-video-sample";
+  const clip = "https://example.invalid/source.mp4";
+  const row = (id: string) => APIMART_VIDEO_MODELS.find((item) => item.modelKey === id)!;
+
+  it("按输入指定模式，保留重复关键帧的顺序，续拍只发一段视频且保留 0 和 false", () => {
+    const frames = [REF2, REF, REF2];
+    const image = buildBody(row(key), "image_to_video", {
+      image_urls: frames, duration: 20, safety_tolerance: 4, mode: "v2v",
+    }, "i2v", true).body;
+    expect(image).toMatchObject({ mode: "i2v", image_urls: frames, duration: 20, safety_tolerance: 4 });
+    const video = buildBody(row(key), "image_to_video", {
+      referenceVideoUrls: [clip], resolution: "fhd", duration: 8, audio: false, safety_tolerance: 0, nsfw_check: true,
+    }, "v2v", true).body;
+    expect(video).toEqual({
+      model: key, mode: "v2v", prompt: "a quiet sunrise", video_urls: [clip], aspect_ratio: "auto",
+      resolution: "fhd", duration: 8, audio: false, safety_tolerance: 0, nsfw_check: true,
+    });
+    const single = buildBody(row(key), "image_to_video", { video_url: clip, resolution: "1080p" }, "v2v", true).body;
+    expect(single).toMatchObject({ mode: "v2v", video_urls: [clip], resolution: "fhd" });
+    expect(single).not.toHaveProperty("video_url");
+    expect(() => buildBody(row(key), "image_to_video", { video_urls: [clip], safety_tolerance: 5 }, "v2v", true)).toThrow();
+  });
+
+  it("样片封存后按原目录键复核，普通行不能借样片标记或外部参数混过", () => {
+    const recheck = (body: unknown, sealedCatalogModelKey: string) =>
+      applyRequestTransformSync("apimart-canonical-model-id", body, {
+        baseUrl: "", sealedCatalogModelKey, request: { extras: { modelKey: sample } },
+      });
+    const draft = buildBody(row(sample), "text_to_video", {}, "t2v", true).body;
+    expect(recheck(draft, sample)).toEqual(draft);
+    expect(() => recheck(draft, key)).toThrow();
+    expect(() => recheck({ ...draft, resolution: "fhd" }, sample)).toThrow();
+    const final = buildBody(row(sample), "text_to_video", {
+      archetype: { id: sample, modeId: "sample-final" }, draft_task_id: "task_fixture", resolution: "fhd",
+    }, "sample-final", true).body;
+    expect(recheck(final, sample)).toEqual(final);
+    expect(() => recheck(final, key)).toThrow();
+    expect(() => recheck({ ...final, prompt: "unexpected" }, sample)).toThrow();
+  });
+
+  it("样片继承三个入口、只出 hd，转正片只交样片号和目标清晰度", () => {
+    const profile = getArchetypeById(sample);
+    expect(profile?.sampleOf?.parentId).toBe(key);
+    expect(profile?.sampleOf?.spec.finalResolutions).toEqual(["fhd", "hd"]);
+    for (const [mode, inputs] of [
+      ["t2v", {}], ["i2v", { image_urls: [REF] }], ["v2v", { video_urls: [clip] }],
+    ] as const) {
+      const controls = profile!.modes.find((item) => item.id === mode)!.params;
+      expect(controls.find((item) => item.key === "resolution")?.options.map((item) => item.value)).toEqual(["hd"]);
+      const draft = buildBody(row(sample), mode === "t2v" ? "text_to_video" : "image_to_video", inputs, mode, true).body;
+      expect(draft).toMatchObject({ model: key, mode, resolution: "hd", draft: true, ...inputs });
+    }
+    for (const resolution of ["hd", "fhd"]) {
+      const final = buildBody(row(sample), "text_to_video", {
+        archetype: { id: sample, modeId: "sample-final" }, draft_task_id: "task_fixture",
+        resolution, duration: 17, audio: false, nsfw_check: true, safety_tolerance: 0,
+      }, "sample-final", true).body;
+      expect(final).toEqual({ model: key, draft_from_task_id: "task_fixture", resolution });
+    }
+    expect(() => buildBody(row(sample), "text_to_video", { resolution: "fhd" }, "t2v", true)).toThrow();
+    expect(() => buildBody(row(sample), "text_to_video", { draft_task_id: "task_fixture" }, "t2v", true)).toThrow();
+  });
 });

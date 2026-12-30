@@ -15,12 +15,17 @@ import { requestJson } from "../vendor/vendorHttp";
 import { vendorAuthSpec } from "./vendorAuthSpec";
 import { endpoint } from "../vendorEndpoint";
 import { extractVendorExtraHeaders } from "./catalogStore";
-import { taskTemplateParams } from "./taskParams";
-import { applyParamMap } from "./paramTranslate";
+import { prepareHeadlessTaskParams, sendRouteFor, taskTemplateParams, type SendRoute } from "./taskParams";
+import { projectOutboundPrompt } from "./taskParamsReferences";
+import { resolveCustomCallExecution, type ResolvedCustomCallExecution } from "./customCallMode";
+import { modelReferenceSelection } from "./modelCatalogListing";
+import type { ParameterReferenceSelection } from "./parameterReferenceContract";
+import { applyParamMap, assertTranslatedImageSize, needsImageSizePreflight } from "./paramTranslate";
 import { connectionWireModel, noMappingWireModel } from "../shared/modelArchetypes/wireModelIdentity";
-import { isComfyuiVendor, type HttpOperation, type Model, type Vendor } from "./types";
+import { isComfyuiVendor, type HttpOperation, type Mapping, type Model, type Vendor } from "./types";
 import { normalizeComfyuiBaseUrl } from "../comfyui/endpointResolver";
-import { trim } from "../jsonUtils";
+import { firstString, isJsonRecord, trim } from "../jsonUtils";
+import { assertNoReferenceResidueBeforeSend } from "../tasks/referenceResidueGuard";
 import {
   applyRequestTransform,
   applyRequestTransformSync,
@@ -32,22 +37,27 @@ import type { TaskRequest } from "../runtime";
 
 /** 共享 requestPipeline context 构造。铁律翻译层：渲染 body 前按 op 的 paramMap 把档案中性参数译成该站 wire 字段。
  *  传整条 op（不只 paramMap）：`params.model` 由线上模型名 owner 按「这条 op 声明了什么」决定。 */
-export function templateContext(
+export function templateContext(...args: Parameters<typeof prepareTemplateContext>): JsonRecord {
+  return prepareTemplateContext(...args).context;
+}
+
+function prepareTemplateContext(
   request: TaskRequest,
   model: Model,
   apiKey: string,
   providerMeta: JsonRecord = {},
   operation?: Pick<HttpOperation, "paramMap" | "wireModel">,
-): JsonRecord {
-  return buildTemplateContext({
+) {
+  const selected = taskTemplateParams(request, {
+    vendorKey: model.vendorKey,
+    modelKey: model.modelKey,
+    modelAlias: model.modelAlias,
+    modelMeta: model.meta,
+    operation,
+  });
+  const context = buildTemplateContext({
     request: request as unknown as JsonRecord,
-    params: applyParamMap(operation?.paramMap, taskTemplateParams(request, {
-      vendorKey: model.vendorKey,
-      modelKey: model.modelKey,
-      modelAlias: model.modelAlias,
-      modelMeta: model.meta,
-      operation,
-    }), request.kind),
+    params: applyParamMap(operation?.paramMap, selected, request.kind),
     model: model as unknown as JsonRecord,
     // `{{model.modelKey}}` 渲染成连接名（别名优先）——与 owner 的回落值同一个表达式。
     modelKey: connectionWireModel(model),
@@ -55,6 +65,7 @@ export function templateContext(
     providerMeta,
     uiLanguage: getDesktopTwoLetterLanguage(),
   });
+  return { selected, context };
 }
 
 /** 拿一个不是本模块封存的东西去发 / 去变换：带原因拒，不出网。 */
@@ -111,15 +122,16 @@ export async function transformProfileBody(
   return sealRendered(await applyRequestTransform(name, payload, context));
 }
 
-/** 受控变换阶段（同步，引擎 B 的批准 / 提交两头）：先跑校验再变换；异步变换照旧被共享注册表拒。 */
+/** 受控变换阶段（同步，引擎 B 与唯一编译器的同步约价）：默认先跑校验（隔离副本）再变换；异步变换照旧被共享注册表拒。 */
 export function transformProfileBodySync(
   name: string | undefined,
   body: ProfileRequestBody,
   context: RequestTransformContext,
+  options?: { validate?: boolean },
 ): ProfileRequestBody {
   const payload = payloadOf(body);
   if (!name) return body;
-  validateRequestTransformSync(name, payload, context);
+  if (options?.validate !== false) validateRequestTransformSync(name, payloadOf(body), context);
   return sealRendered(applyRequestTransformSync(name, payload, context));
 }
 
@@ -171,14 +183,16 @@ export async function sendNoMappingImageFallback(input: { vendor: Vendor; model:
 /** 从 (vendor, model, request, operation) 构造一次 profile HTTP 请求（method/url/headers/query/body + 脱敏 preview），
  *  并把渲染出的 body 封存成 `sealed`（发送只认它；`body` 只是预览，改它不影响发出去的那份）。
  *  extraHeaders（relay/网关自定义鉴权头）透传进 profile 路径（与文本路径同源）。 */
-export function buildProfileHttpRequest(input: {
+export type BuildProfileHttpRequestInput = {
   vendor: Vendor;
   model: Model;
   apiKey: string;
   request: TaskRequest;
   operation: HttpOperation;
   providerMeta?: JsonRecord;
-}): {
+};
+
+export type BuiltProfileHttpRequest = {
   method: string;
   url: string;
   headers: Record<string, string>;
@@ -186,8 +200,11 @@ export function buildProfileHttpRequest(input: {
   body: unknown;
   preview: unknown;
   sealed: ProfileRequestBody;
-} {
+};
+
+export function buildProfileHttpRequest(input: BuildProfileHttpRequestInput): BuiltProfileHttpRequest {
   const extraHeaders = extractVendorExtraHeaders(input.vendor);
+  const { selected, context } = prepareTemplateContext(input.request, input.model, input.apiKey, input.providerMeta, input.operation);
   const built = buildHttpRequest({
     baseUrl: isComfyuiVendor(input.vendor)
       ? normalizeComfyuiBaseUrl(String(input.vendor.baseUrlHint || ""))
@@ -197,11 +214,142 @@ export function buildProfileHttpRequest(input: {
     authScheme: input.vendor.authScheme ?? undefined,
     authQueryParam: input.vendor.authQueryParam ?? undefined,
     apiKey: input.apiKey,
-    context: templateContext(input.request, input.model, input.apiKey, input.providerMeta || {}, input.operation),
+    context,
     operation: input.operation,
     ...(extraHeaders ? { extraHeaders } : {}),
   });
+  assertTranslatedImageSize(input.vendor.key, built.body, selected);
   return { ...built, sealed: sealRendered(built.body) };
+}
+
+function buildChecked(
+  input: BuildProfileHttpRequestInput,
+  afterBuild?: (built: BuiltProfileHttpRequest) => BuiltProfileHttpRequest,
+): BuiltProfileHttpRequest {
+  const rendered = buildProfileHttpRequest(input);
+  return afterBuild ? afterBuild(rendered) : rendered;
+}
+
+export function extractRequestModelKey(extras: Record<string, unknown> | undefined): string {
+  return firstString(extras?.modelKey, extras?.modelAlias);
+}
+
+export function extractRequestModeId(extras: Record<string, unknown> | undefined): string | undefined {
+  const archetype = extras?.archetype;
+  const modeId = isJsonRecord(archetype) ? firstString(archetype.modeId) : firstString(extras?.modeId);
+  return modeId || undefined;
+}
+
+export type PreparedGenerationRequest = Readonly<{
+  vendor: Vendor;
+  model: Model;
+  mapping: Mapping | null;
+  modeId: string | undefined;
+  customCall: ResolvedCustomCallExecution | null;
+  customCallScript: string;
+  sendRoute: SendRoute;
+  referenceSelection: ParameterReferenceSelection & { readonly taskKind: string };
+  request: TaskRequest;
+  checkedVideoMode?: ReturnType<typeof prepareHeadlessTaskParams>["checkedVideoMode"];
+}>;
+
+/** 唯一请求准备入口：执行与约价共用同一份脚本选路、参考残留拒发、无头默认补齐与出站提示词投影。 */
+export function prepareGenerationRequest(input: {
+  vendor: Vendor;
+  model: Model;
+  request: TaskRequest;
+  mapping: Mapping | null;
+  modeId?: string;
+  residueLabel?: string;
+}): PreparedGenerationRequest {
+  const { vendor, model, mapping } = input;
+  const modeId = (input.modeId ?? extractRequestModeId(input.request.extras))?.trim() || undefined;
+  const customCall = resolveCustomCallExecution(model, input.request, mapping);
+  const customCallScript = customCall?.script || "";
+  const sendRoute = sendRouteFor(customCallScript, customCall?.declared);
+  const referenceSelection = modelReferenceSelection(
+    vendor.key,
+    model,
+    input.request.kind,
+    modeId || customCall?.declared?.id,
+  );
+  const label = input.residueLabel ?? `${model.modelKey}/${modeId || "-"}`;
+  const { extras, checkedVideoMode } = prepareHeadlessTaskParams(
+    assertNoReferenceResidueBeforeSend(input.request.extras, label, input.request.kind),
+    referenceSelection,
+    mapping?.create?.defaultParams,
+    mapping?.create?.body,
+    sendRoute,
+  );
+  const prompt = typeof input.request.prompt === "string"
+    ? projectOutboundPrompt(input.request.prompt, extras)
+    : input.request.prompt;
+  return {
+    vendor,
+    model,
+    mapping,
+    modeId,
+    customCall,
+    customCallScript,
+    sendRoute,
+    referenceSelection,
+    ...(checkedVideoMode ? { checkedVideoMode } : {}),
+    request: { ...input.request, extras, prompt },
+  };
+}
+
+export type CompiledProfileOperation = Readonly<{
+  transport: ProfileTransport;
+  body: ProfileRequestBody;
+  preview: unknown;
+}>;
+
+export function profileTransformContext(
+  vendor: Pick<Vendor, "baseUrlHint">,
+  request: TaskRequest,
+): RequestTransformContext {
+  return {
+    baseUrl: String(vendor.baseUrlHint || ""),
+    promptId: trim(request.extras?.comfyPromptId),
+    request,
+  };
+}
+
+function toTransport(built: BuiltProfileHttpRequest): ProfileTransport {
+  return Object.freeze({
+    method: built.method,
+    url: built.url,
+    headers: built.headers,
+    query: built.query,
+  });
+}
+
+/** 唯一异步编译器（引擎 A 出站）：渲染一次模板、过阶段守卫并经封存体跑声明变换。 */
+export async function compileProfileOperation(input: BuildProfileHttpRequestInput & {
+  afterBuild?: (built: BuiltProfileHttpRequest) => BuiltProfileHttpRequest;
+}): Promise<CompiledProfileOperation> {
+  const { afterBuild, ...buildInput } = input;
+  const built = buildChecked(buildInput, afterBuild);
+  const body = await transformProfileBody(
+    buildInput.operation.request_transform,
+    built.sealed,
+    profileTransformContext(buildInput.vendor, buildInput.request),
+  );
+  return Object.freeze({ transport: toTransport(built), body, preview: built.preview });
+}
+
+/** 唯一同步编译器（纯内存约价）：与执行共用同一模板渲染、上下文与封存变换边界（apiKey 固定空串、绝不出网）。 */
+export function compileProfileOperationSync(
+  input: Omit<BuildProfileHttpRequestInput, "apiKey">,
+): CompiledProfileOperation {
+  const built = buildChecked({ ...input, apiKey: "" });
+  const body = transformProfileBodySync(
+    input.operation.request_transform,
+    built.sealed,
+    profileTransformContext(input.vendor, input.request),
+    { validate: input.request.prompt !== "" },
+  );
+  return Object.freeze({ transport: toTransport(built), body, preview: built.preview });
 }
 
 /** Validate the rendered request before local asset localization and spend. */
@@ -213,11 +361,9 @@ export async function validateProfileRequestBeforeSpend(input: {
   operation: HttpOperation;
 }): Promise<void> {
   const transform = input.operation.request_transform;
+  if (!transform && (input.operation.process || input.operation.multipart
+    || !needsImageSizePreflight(input.vendor.key, connectionWireModel(input.model), input.request.extras))) return;
+  const preflight = buildChecked(input);
   if (!transform) return;
-  const preflight = buildProfileHttpRequest(input);
-  await validateRequestTransform(transform, preflight.body, {
-    baseUrl: String(input.vendor.baseUrlHint || ""),
-    promptId: trim(input.request.extras?.comfyPromptId),
-    request: input.request,
-  });
+  await validateRequestTransform(transform, preflight.body, profileTransformContext(input.vendor, input.request));
 }

@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 import type { CapabilityContract } from "./capabilityContract";
-import { timelineOperationSchema } from "../timeline/timelineOperations";
+import { inAppTimelineOperationSchema } from "../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
-import { timelineEditPlanSchema } from "./timelineRead";
+import { timelineEditPlanSchema, timelineTextFields } from "./timelineRead";
+import { previewAspectSchema } from "./timelineVisuals";
+import type { EditReader } from "./seenWrite";
 import type { ModelTimelineOperation } from "../timeline/timelineOperations";
 
 const canonicalIdSchema = z.string().trim().min(1);
@@ -11,7 +13,7 @@ const revisionSchema = canonicalIdSchema.max(64);
 const changeIdSchema = canonicalIdSchema.max(200).describe("Versioned reversible change id returned by a write.");
 /** 应用内的一份计划比外部的多一样 `from`：每一步是模型参数里哪一处写的（`timelineEditOf`），拒绝时照着那一处说。一次几条由工具自己限，拆成几步不再限。 */
 export const inAppTimelineEditPlanSchema = timelineEditPlanSchema.extend({
-  operations: z.array(timelineOperationSchema).min(1), from: z.array(z.array(z.string()).min(1)).optional(),
+  operations: z.array(inAppTimelineOperationSchema).min(1), from: z.array(z.array(z.string()).min(1)).optional(),
 });
 const applyEditPlanInputSchema = inAppTimelineEditPlanSchema.extend({ operation: z.literal("apply_edit_plan") });
 export const undoTimelineEditInputBaseSchema = z.strictObject({
@@ -39,23 +41,26 @@ const timelineDiagnosticSchema = z
 
 /** 每一列最多列这么多段；再多就在 notes 里说还有几段、重新读一次。 */
 export const TIMELINE_RECEIPT_LIMIT = 30;
-const frameSchema = z.number().int().safe().nonnegative();
-const shiftedSchema = z.array(z.object({ clipId: canonicalIdSchema, startFrame: frameSchema, wasStartFrame: frameSchema }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional();
+/** 每条回执说明的字符上限：timelineReceipt.ts 共用同一常量，源头杜绝超出回执校验导致 capability_receipt_unresolved。 */
+export const TIMELINE_RECEIPT_NOTE_MAX_CHARS = 1_000;
+const frameSchema = z.int().nonnegative();
+const shiftedSchema = z.array(z.strictObject({ clipId: canonicalIdSchema, startFrame: frameSchema, wasStartFrame: frameSchema })).max(TIMELINE_RECEIPT_LIMIT).optional();
 /** 改完以后时间轴上哪几段成了什么样。没有内容的列不写。 */
-export const timelineReceiptSchema = z.object({
+export const timelineReceiptSchema = z.strictObject({
   timelineId: z.literal("main"),
   totalFrames: frameSchema,
+  aspectRatio: previewAspectSchema.optional(),
   /** 点名改的。删掉的没有起止帧。 */
-  changed: z.array(z.object({
+  changed: z.array(z.strictObject({
     op: z.string(), clipId: canonicalIdSchema, sourceId: canonicalIdSchema.optional(),
-    startFrame: frameSchema.optional(), endFrame: frameSchema.optional(),
-  }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional(),
+    startFrame: frameSchema.optional(), endFrame: frameSchema.optional(), layer: z.int().optional(),
+  })).max(TIMELINE_RECEIPT_LIMIT).optional(),
   /** 没点名、被带着动了的画面和声音。 */
   pushed: shiftedSchema,
   captionsMoved: shiftedSchema,
-  captionsRemoved: z.array(z.object({ clipId: canonicalIdSchema, text: z.string() }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional(),
-  notes: z.array(z.string().max(1_000)).optional(),
-}).strict();
+  captionsRemoved: z.array(z.strictObject({ clipId: canonicalIdSchema, text: z.string() })).max(TIMELINE_RECEIPT_LIMIT).optional(),
+  notes: z.array(z.string().max(TIMELINE_RECEIPT_NOTE_MAX_CHARS)).optional(),
+});
 export type TimelineReceipt = z.infer<typeof timelineReceiptSchema>;
 
 export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
@@ -84,11 +89,33 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
       code: canonicalIdSchema.max(120).optional(),
       undone: z.boolean(),
       changeId: changeIdSchema.optional(),
+      /** 回到留过的一版时，换掉的那一版的编号：拿它再撤一次就回到退之前。 */
+      previousCut: changeIdSchema.optional(),
     }),
 ]);
 
 export type TimelineWriteInput = z.infer<typeof timelineWriteSemanticInputSchema>;
 export type TimelineWriteResult = z.infer<typeof timelineWriteResultSchema>;
+
+/** The model supplied the words, but learns their generated ids only from this receipt.
+ * Join by id, since rows can be reordered or omitted and the kernel can move the span. */
+export function offerAddedTimelineTexts(reader: EditReader, input: TimelineWriteInput, result: unknown) {
+  if (input.operation !== "apply_edit_plan") return;
+  const parsed = timelineWriteResultSchema.safeParse(result);
+  if (!parsed.success) return;
+  const receipt = parsed.data;
+  if (receipt.operation !== input.operation || !receipt.ok || !receipt.applied || receipt.replayed || receipt.validateOnly
+    || receipt.planId !== input.planId || receipt.baseRevision !== input.baseRevision) return;
+  const landed = new Map(receipt.changed?.filter(row => row.op === "text").map(row => [row.clipId, row]));
+  const fields = input.operations.flatMap(op => {
+    if (op.kind !== "text" || op.action !== "add") return [];
+    const row = landed.get(op.id);
+    if (row?.startFrame === undefined || row.endFrame === undefined) return [];
+    const { kind: _kind, action: _action, id, ...values } = op;
+    return timelineTextFields(id, { ...values, startFrame: row.startFrame, endFrame: row.endFrame });
+  });
+  if (fields.length) reader.show({ now: JSON.stringify(result), fields });
+}
 
 export function projectTimelineWriteResult(
   source: unknown,

@@ -15,7 +15,7 @@ import {
   EXPORT_READ_ALIASES, EXPORT_WRITE_ALIASES, exportReadInputForAlias, exportReadSemanticInputSchema,
   exportWriteInputForAlias, exportWriteSemanticInputSchema,
 } from "../exportCapabilities";
-import { generationPlanInputSchema } from "../generationPlanSchemas";
+import { lanePlanSchemaFor, lanePresentationFields } from "../generationPlanSchemas";
 import { verbToTransportCall, withTimelineHost, type TimelineVerbCall } from "../../../agentLane/laneVerbTransport";
 import { LIBRARY_SEARCH_ALIASES, librarySearchInputForAlias, librarySearchSemanticInputSchema } from "../librarySearch";
 import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
@@ -90,20 +90,22 @@ const CASES: readonly ProjectionCase[] = [
   },
   {
     verb: "generate",
-    hostSchema: generationPlanInputSchema.options[4],
+    hostSchema: lanePresentationFields,
     modelSchema: generateModelSchema,
     hostFill: GENERATE_HOST_FILL,
     sample: { operationId: "op-1" },
     // 生成 lane 没有 `*InputForAlias`：它的「补值 + 重过同一份 schema」就是传输层那一步加上宿主桥的
-    // `generationPlanInputSchema.parse`。这里走的是**生产那条真路**，不是在测试里重拼一遍。
-    admit: (args) => generationPlanInputSchema.parse(
-      verbToTransportCall({ toolCallId: "probe", toolName: "generate", args }, [])!.call.args,
-    ),
+    // `lanePlanSchemaFor(args).parse`。这里走的是**生产那条真路**，不是在测试里重拼一遍。
+    admit: (args) => {
+      const callArgs = verbToTransportCall({ toolCallId: "probe", toolName: "generate", args }, [])!.call.args;
+      return lanePlanSchemaFor(callArgs).parse(callArgs);
+    },
   },
   {
     verb: "check_job（导出域）",
     hostSchema: exportReadSemanticInputSchema.options[0],
-    modelSchema: checkJobModelSchema,
+    // `untilDone` 是等出完的那一处自己用掉的（`laneExtendedDesktopPorts`），导出读不知道有人在等。
+    modelSchema: checkJobModelSchema.omit({ untilDone: true }),
     hostFill: CHECK_JOB_HOST_FILL,
     sample: { domain: "export", jobId: "export-1" },
     admit: (args) => exportReadInputForAlias(EXPORT_READ_ALIASES.inspect, args),

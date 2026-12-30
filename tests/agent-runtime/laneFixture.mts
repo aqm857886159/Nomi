@@ -3,17 +3,17 @@
 // 只有**远端模型**是假的（复用 `httpFixture.mts` 那个真 HTTP 服务器）。pi 的循环、
 // 会话落盘、工具校验、闸全部是真的跑——把它们也 mock 掉，这套测试就只能证明
 // 「我写的 mock 和我写的断言一致」。
-import { mkdtemp, rm, readdir, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
-import { laneSessionsRoot, openLaneSession, type LaneSession } from '../../electron/agentLane/laneSession.mjs';
+import { laneSessionDirectory, laneSessionsRoot, openLaneSession, type LaneSession } from '../../electron/agentLane/laneSession.mjs';
 import { openLane } from '../../electron/agentLane/laneHost.mjs';
 
 import { createDocumentLaneTools, type DocumentLanePort } from '../../electron/agentLane/laneDocumentTools.js';
 import type { LaneApprovalOptions, OpenLaneOptions } from '../../electron/agentLane/laneRuntimePort.js';
 import { bindDocumentWrite, type DocumentWriteInput, type DocumentWriteResult } from '../../electron/shared/agentCapabilities/documentWrite.js';
-import { createHttpFixture, type FixtureReply } from './httpFixture.mjs';
+import { createHttpFixture, type CapturedRequest, type FixtureReply } from './httpFixture.mjs';
 
 // One after hook per test also closes sibling fixtures if one fixture fails.
 const cleanupsByTest = new WeakMap<TestContext, Array<() => Promise<void>>>();
@@ -97,6 +97,31 @@ export interface LaneFixture {
   http: Awaited<ReturnType<typeof createHttpFixture>>;
 }
 
+/**
+ * 96,000 的窗口里聊到该整理的那两步：先写很长的一段，再写短一点的一段，用量照字数报。
+ * 到线时前一步能收起来，后一步是刚说的，原样留着。`working` = 第二步还在用工具，这一轮没说完。
+ */
+export function fillsTheWindow(opening = '', { working = false } = {}): FixtureReply[] {
+  const read = (id: string) => ({ type: 'toolCall' as const, id, name: 'read_script', arguments: { scope: 'full' } });
+  return [
+    { type: 'message', parts: [{ type: 'text', text: opening + 'history '.repeat(18_000) }, read('read-first')], usage: { input: 8_000, output: 55_400 } },
+    { type: 'message', parts: [{ type: 'text', text: 'material '.repeat(4_500) }, ...(working ? [read('read-second')] : [])], usage: { input: 63_500, output: 15_600 } },
+  ];
+}
+
+/** 整理过一次以后，再写很长的一段又到线。 */
+export const FILLS_IT_AGAIN: FixtureReply = {
+  type: 'message', usage: { input: 23_700, output: 55_400 },
+  parts: [{ type: 'text', text: 'history '.repeat(18_000) }, { type: 'toolCall', id: 'read-third', name: 'read_script', arguments: { scope: 'full' } }],
+};
+
+/** 写要点的请求都回 `summary`，别的照单子一条条答：切在一回合中间时 pi 会分两份写，数请求数不可靠。 */
+export function talkWithSummary(summary: string, answers: FixtureReply[]): (request: CapturedRequest) => FixtureReply {
+  const left = [...answers];
+  return ({ raw }) => raw.includes('context summarization assistant') ? { type: 'text', text: summary }
+    : left.shift() ?? { type: 'error', status: 500, message: 'No fixture reply queued' };
+}
+
 async function allocateProjectDir(t?: TestContext): Promise<{
   projectDir: string;
   after: (fn: () => void | Promise<void>) => void;
@@ -124,9 +149,16 @@ async function allocateProjectDir(t?: TestContext): Promise<{
   return { projectDir, after, cleanup };
 }
 
+/** Existing releases wrote to an ordinary directory, before any current session writer runs. */
+export async function prepareMainDirectory(projectDir: string): Promise<string> {
+  const dir = laneSessionDirectory(projectDir, 'main');
+  await mkdir(dir, { recursive: true });
+  return dir;
+}
+
 export async function createLaneFixture(
   t: TestContext,
-  replies: FixtureReply[],
+  replies: Parameters<typeof createHttpFixture>[0],
   approval?: LaneApprovalOptions,
 ): Promise<LaneFixture> {
   const { projectDir, after } = await allocateProjectDir(t);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { projectShotNode, projectStoryboardDesign } from './storyboardProjection'
+import { projectShotNode, projectShotOntoNodeByPlanMode, projectStoryboardDesign } from './storyboardProjection'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import { ASPECT_EXPLICIT_META_KEY } from '../../../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 
 /**
  * 写回节点这一条路（改了分镜表 → 把行投影进已存在的画布节点）与落画布建节点是
@@ -23,7 +23,7 @@ const planOf = (aspectRatio?: string): StoryboardPlan => ({
       durationSec: 5,
       anchorIds: [],
       prompt: '镜三',
-      keyframe: { enabled: true, prompt: '首帧' },
+      frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }],
     },
   ],
   ...(aspectRatio !== undefined ? { aspectRatio } : {}),
@@ -92,11 +92,11 @@ describe('projectShotNode · 分镜写回的画幅记「明确选过」', () => 
     expect(written[ASPECT_EXPLICIT_META_KEY]).toBeUndefined()
   })
 
-  it('行只写了清晰度 size: 960P（Agnes Video 2.5 的 size 不是比例）→ 写进去，但不记明确选过', () => {
+  it('行只写了清晰度 size: 1080P（Agnes Video 2.5 的 size 不是比例）→ 写进去，但不记明确选过', () => {
     const plan = planOf()
-    plan.shots[0] = { ...plan.shots[0], params: { size: '960P' } }
+    plan.shots[0] = { ...plan.shots[0], params: { size: '1080P' } }
     const written = projected(plan, 0, onModel('agnes-video-2.5', 'agnes', { id: 'agnes-video-2.5', modeId: 'text' }))
-    expect(written.size).toBe('960P')
+    expect(written.size).toBe('1080P')
     expect(written[ASPECT_EXPLICIT_META_KEY]).toBeUndefined()
   })
 })
@@ -154,7 +154,51 @@ it('projects saved author edits into existing bound nodes only, retaining canvas
 
 it('disabled keyframe drafts never project into a stored keyframe node', () => {
   const plan = planOf('9:16')
-  plan.shots[2].keyframe = { enabled: false, prompt: 'retained', modelKey: 'old-image-model', params: { aspect_ratio: '1:1' } }
+  plan.shots[2] = { ...plan.shots[2], frames: undefined, inactiveFirstFrameDraft: { prompt: 'retained', modelKey: 'old-image-model', params: { aspect_ratio: '1:1' } } }
   expect(projectShotNode(plan, plan.shots[2], nodeOf(), 'keyframe', new Map())).toEqual({})
-  expect(plan.shots[2].keyframe.prompt).toBe('retained')
+  expect(plan.shots[2].inactiveFirstFrameDraft?.prompt).toBe('retained')
+})
+
+it('projectShotOntoNodeByPlanMode preserves stored modelLabel when mode switches on shot and frame nodes', () => {
+  const plan: StoryboardPlan = {
+    title: 't',
+    anchors: [],
+    shots: [{
+      index: 1,
+      shotId: 'shot-1',
+      shotKind: 'video',
+      durationSec: 5,
+      anchorIds: [],
+      prompt: '镜一',
+      modelKey: 'gpt-image-2',
+      modelVendor: 'apimart',
+      modeId: 'i2i',
+      frames: [{
+        id: 'frame-1',
+        source: {
+          kind: 'generate',
+          prompt: '首帧',
+          modelKey: 'gpt-image-2',
+          modelVendor: 'apimart',
+          modeId: 'i2i',
+        },
+      }],
+    }],
+  }
+  const existingNode = {
+    ...nodeOf(),
+    kind: 'image',
+    meta: {
+      modelKey: 'gpt-image-2',
+      modelVendor: 'apimart',
+      modelLabel: 'GPT Image 2',
+      archetype: { id: 'gpt-image-2', modeId: 't2i' },
+    },
+  } as unknown as GenerationCanvasNode
+
+  const shotPatch = projectShotOntoNodeByPlanMode(plan, { ...plan.shots[0], shotKind: 'image' }, existingNode, 'shot')
+  expect(shotPatch.meta?.modelLabel).toBe('GPT Image 2')
+
+  const framePatch = projectShotOntoNodeByPlanMode(plan, plan.shots[0], existingNode, { kind: 'frame', frameId: 'frame-1' })
+  expect(framePatch.meta?.modelLabel).toBe('GPT Image 2')
 })

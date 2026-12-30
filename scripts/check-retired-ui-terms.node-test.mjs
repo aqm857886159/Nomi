@@ -58,17 +58,62 @@ test('a missing or malformed glossary table fails the gate', (t) => {
 
 test('both published tiers retain the panel’s explanations and the irreversible-action confirmation', async () => {
   const { zhAgentPanelV4, enAgentPanelV4, zhIrreversibleApproval, enIrreversibleApproval } = await import('../src/i18n/locales/agentPanelV4.ts')
-  for (const [panel, confirmation, readme, prefix] of [
-    [zhAgentPanelV4, zhIrreversibleApproval, 'README.zh-CN.md', 'marketing/'],
-    [enAgentPanelV4, enIrreversibleApproval, 'README.md', 'marketing/en/'],
+  const { agentPermissions } = await import('./marketing/agent-permissions.mjs')
+  const repoRoot = fileURLToPath(new URL('../', import.meta.url))
+  let renderedCache = null
+  const renderPage = (locale, page) => {
+    if (!renderedCache) {
+      const out = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+            import { shared } from './scripts/marketing/content.mjs'
+            import { renderFeatures } from './scripts/marketing/features.mjs'
+            import { renderQuickstart } from './scripts/marketing/template.mjs'
+            console.log(JSON.stringify({
+              'zh-CN:features': renderFeatures('zh-CN', shared),
+              'zh-CN:quickstart': renderQuickstart('zh-CN', shared),
+              'en:features': renderFeatures('en', shared),
+              'en:quickstart': renderQuickstart('en', shared),
+            }))
+          `,
+        ],
+        { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+      )
+      assert.equal(out.status, 0, out.stderr)
+      renderedCache = JSON.parse(out.stdout.trim().split(/\r?\n/).at(-1))
+    }
+    return renderedCache[`${locale}:${page}`]
+  }
+  for (const [locale, panel, confirmation, readme, prefix] of [
+    ['zh-CN', zhAgentPanelV4, zhIrreversibleApproval, 'README.zh-CN.md', 'marketing/'],
+    ['en', enAgentPanelV4, enIrreversibleApproval, 'README.md', 'marketing/en/'],
   ]) {
-    assert.ok(panel.autoModeConfirmBody.includes(confirmation))
+    assert.ok(panel.permissionStillAsks.includes(confirmation))
+    const requiredCopy = [panel.permission.request, panel.permission.direct, panel.permissionWhy.request, panel.permissionWhy.direct, confirmation]
+    const readmeText = fs.readFileSync(new URL('../' + readme, import.meta.url), 'utf8')
+    for (const copy of requiredCopy) assert.ok(readmeText.includes(copy), `${readme}: missing ${copy}`)
     // 首页 2026-12-07 换成 A 稿（D-1207-site-style-a）后只讲价格 / 是你的 / 好用三件事，不再讲权限两档；讲权限的是功能页、上手页和教程。
     const pages = ['features', 'quickstart', 'docs/start/what-is-nomi', 'docs/start/first-project']
-    for (const file of [readme, ...pages.map((page) => prefix + page + '.html')]) {
-      const published = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8')
-      for (const copy of [panel.permission.request, panel.permission.direct, panel.permissionWhy.request, panel.permissionWhy.direct, confirmation]) {
-        assert.ok(published.includes(copy), `${file}: missing ${copy}`)
+    for (const page of pages) {
+      const file = prefix + page + '.html'
+      const url = new URL('../' + file, import.meta.url)
+      if (fs.existsSync(url)) {
+        const published = fs.readFileSync(url, 'utf8')
+        for (const copy of requiredCopy) assert.ok(published.includes(copy), `${file}: missing ${copy}`)
+      } else if (page === 'features' || page === 'quickstart') {
+        const published = renderPage(locale, page)
+        for (const copy of requiredCopy) assert.ok(published.includes(copy), `${file} (rendered): missing ${copy}`)
+      } else {
+        // 未构建教程 HTML 时直接核对源 MDX 与其引用的 agentPermissions 单源
+        const mdxFile = `marketing-docs/src/content/docs/${locale === 'en' ? 'en/' : ''}${page}.mdx`
+        const mdx = fs.readFileSync(new URL('../' + mdxFile, import.meta.url), 'utf8')
+        assert.ok(mdx.includes('agent-permissions.mjs'), `${mdxFile}: must import agent-permissions.mjs`)
+        const perm = agentPermissions[locale]
+        const combined = `${perm.defaultLabel}\n${perm.requestWhy}\n${perm.direct}\n${perm.directWhy}`
+        for (const copy of requiredCopy) assert.ok(combined.includes(copy), `${mdxFile}: agentPermissions missing ${copy}`)
       }
     }
   }

@@ -42,9 +42,9 @@ import { taskDomainSchema } from '../taskReference';
 //     声明映射。（这两个动词的模型面本身仍是投影——投在**导出域**上，那一半零 rename。）
 //   · **结构有损**（`add_shots, add_anchors or update_shots`）：嵌套层级变了、嵌套被拍平、参考素材的身份由宿主补
 //     → `draftShotsProjection.ts` 的显式变换，每个模型字段都解构、剩下的落进 `Record<string, never>`。
-//   · **模型面是构造出来的**（6 个）：`write_script` 的 `where`→`operation` 是**值**重映射；
-//     `read_timeline` / `look_at_media` 按「给了哪些参数」派生走宿主的哪一支；
-//     `arrange_canvas` / `make_artifact` / `stage_shot` 拼出整只节点结构。投影没有「改值」「选分支」
+//   · **模型面是构造出来的**：`write_script` 的 `where`→`operation` 是**值**重映射；
+//     `read_timeline` / `search_media` / `inspect_media` 构造宿主的对应分支；
+//     `link_canvas_nodes` / `tidy_canvas` / `make_artifact` / 导演的 `stage_scene`、`stage_cast`、`stage_camera` 组装写入参数。投影没有「改值」「选分支」
 //     「拼结构」这三个动作 → 它们仍住 `verbSemanticInput.ts`，由 `check:verb-host-conformance` 看着。
 //   · **宿主没有形状**（`look_at_canvas` / `list_models`：契约 `inputSchema` 是 `z.unknown()`）→ 没有可投影的
 //     东西。下一刀先把那两个契约的输入形状收出来，它们才谈得上投影。
@@ -56,7 +56,7 @@ import { CANVAS_DELETE_ALIAS, canvasDeletePiInputSchema, canvasDeleteSemanticInp
 import {
   EXPORT_READ_ALIASES, EXPORT_WRITE_ALIASES, exportReadSemanticInputSchema, exportWriteSemanticInputSchema,
 } from "../exportCapabilities";
-import { generationPlanInputSchema } from "../generationPlanSchemas";
+import { hasPresentationAddress, lanePresentationFields as generateHostSchema } from "../generationPlanSchemas";
 import { modelSetupOpenInputSchema } from "../modelSetup";
 import { LIBRARY_SEARCH_ALIASES, librarySearchSemanticInputSchema } from "../librarySearch";
 import { SKILL_WRITE_ALIASES, skillWriteSemanticInputSchema } from "../skillWrite";
@@ -72,7 +72,7 @@ import { TIMELINE_WRITE_ALIASES, undoTimelineEditInputBaseSchema } from "../time
 export type HostFill<Host extends ZodTypes.ZodType, Model extends ZodTypes.ZodType> =
   Omit<ZodTypes.infer<Host>, keyof ZodTypes.infer<Model>>;
 
-/** 从一份 zod 对象 schema 取字段名单。投影的两边名单都从这里来——**不许手抄第二份**。 */
+/** 从一份 zod 对象 schema 取字段名单。投影的两边名单都从这里来——**不许手抄第二份**。 @internal 只给测试用 */
 export function objectFieldKeys(schema: z.ZodType, label: string): readonly string[] {
   let node: z.core.$ZodType = schema;
   while (node instanceof z.ZodOptional || node instanceof z.ZodDefault || node instanceof z.ZodNullable || node instanceof z.ZodPipe) {
@@ -92,8 +92,9 @@ export function objectFieldKeys(schema: z.ZodType, label: string): readonly stri
  * 缺省搬到声明上（`readVerbs.ts` 的 `semanticInputOf`）之后，两个 profile 共用同一份。
  */
 export const readScriptModelSchema = documentReadSemanticInputSchema.extend({
-  scope: documentReadSemanticInputSchema.shape.scope.optional()
-    .describe("full (default) or selection."),
+  scope: documentReadSemanticInputSchema.shape.scope
+    .describe("full (default) or selection.")
+    .optional(),
 });
 
 /**
@@ -107,11 +108,12 @@ export const READ_SCRIPT_SCOPE_DEFAULT: DocumentReadInput["scope"] = "full";
 const searchLibraryHostSchema = librarySearchSemanticInputSchema;
 export const searchLibraryModelSchema = searchLibraryHostSchema.omit({ operation: true }).extend({
   query: searchLibraryHostSchema.shape.query.describe("Search keywords."),
-  kind: searchLibraryHostSchema.shape.kind.describe("Filter: image, video or skill."),
-  language: searchLibraryHostSchema.shape.language.describe("Preferred language rank boost (never filters)."),
+  kind: searchLibraryHostSchema.shape.kind.describe("Kind filter."),
+  language: searchLibraryHostSchema.shape.language.describe("Ranks this language first."),
   model: searchLibraryHostSchema.shape.model.describe("Model keyword filter."),
 });
 
+/** @internal 只给测试用 */
 export const SEARCH_LIBRARY_HOST_FILL: HostFill<typeof searchLibraryHostSchema, typeof searchLibraryModelSchema> = {
   operation: LIBRARY_SEARCH_ALIASES.search,
 };
@@ -131,12 +133,13 @@ export const SEARCH_LIBRARY_HOST_FILL: HostFill<typeof searchLibraryHostSchema, 
 const cancelJobHostSchema = exportWriteSemanticInputSchema.options[1];
 
 export const cancelJobModelSchema = cancelJobHostSchema.omit({ operation: true }).extend({
-  domain: taskDomainSchema.describe("Domain from taskRef."),
+  domain: taskDomainSchema.describe("From taskRef."),
   jobId: cancelJobHostSchema.shape.jobId.describe("The job to cancel."),
 });
 
 export type CancelJobModelArgs = z.infer<typeof cancelJobModelSchema>;
 
+/** @internal 只给测试用 */
 export const CANCEL_JOB_HOST_FILL: HostFill<typeof cancelJobHostSchema, typeof cancelJobModelSchema> = {
   operation: EXPORT_WRITE_ALIASES.cancel,
 };
@@ -146,13 +149,13 @@ export const CANCEL_JOB_HOST_FILL: HostFill<typeof cancelJobHostSchema, typeof c
 const exportVideoHostSchema = exportWriteSemanticInputSchema.options[0];
 
 export const exportVideoModelSchema = exportVideoHostSchema.omit({ operation: true }).extend({
-  expectedRevision: exportVideoHostSchema.shape.expectedRevision.describe("The timeline revision from read_timeline."),
+  expectedRevision: exportVideoHostSchema.shape.expectedRevision.describe("From read_timeline."),
   outputName: exportVideoHostSchema.shape.outputName.describe("File name without extension."),
-  aspectRatio: exportVideoHostSchema.shape.aspectRatio.describe("Output aspect ratio."),
   resolution: exportVideoHostSchema.shape.resolution.describe("Output resolution."),
   quality: exportVideoHostSchema.shape.quality.describe("Encoding quality preset."),
 });
 
+/** @internal 只给测试用 */
 export const EXPORT_VIDEO_HOST_FILL: HostFill<typeof exportVideoHostSchema, typeof exportVideoModelSchema> = {
   operation: EXPORT_WRITE_ALIASES.start,
 };
@@ -164,6 +167,7 @@ export const saveSkillModelSchema = skillWriteSemanticInputSchema.omit({ operati
   skillMarkdown: skillWriteSemanticInputSchema.shape.skillMarkdown.describe("Full SKILL.md (with frontmatter)."),
 });
 
+/** @internal 只给测试用 */
 export const SAVE_SKILL_HOST_FILL: HostFill<typeof skillWriteSemanticInputSchema, typeof saveSkillModelSchema> = {
   operation: SKILL_WRITE_ALIASES.author,
 };
@@ -175,6 +179,7 @@ export const SAVE_SKILL_HOST_FILL: HostFill<typeof skillWriteSemanticInputSchema
  * `canvasDeletePiInputSchema.extend({ operation })`，所以那份 pi schema 就是模型面，两边只有一份定义。
  * 这里不再起第二个名字（那会变成同一个形状的两个家），只把宿主自补的那个值显式声明出来——
  * 于是「藏了却没人补」在这个动词上同样是 tsc 红。
+ * @internal 只给测试用
  */
 export const DELETE_FROM_CANVAS_HOST_FILL:
   HostFill<typeof canvasDeleteSemanticInputSchema, typeof canvasDeletePiInputSchema> = {
@@ -189,7 +194,7 @@ export const DELETE_FROM_CANVAS_HOST_FILL:
  * `check:model-face-frozen` 当场拦住。
  */
 export const startModelSetupModelSchema = modelSetupOpenInputSchema.extend({
-  provider: modelSetupOpenInputSchema.shape.provider.describe("Optional provider name."),
+  provider: modelSetupOpenInputSchema.shape.provider.describe("Provider name."),
 });
 
 // ── undo · timeline.write ────────────────────────────────────────────────────
@@ -201,19 +206,23 @@ export const undoModelSchema = undoHostSchema.pick({ changeId: true }).extend({
   changeId: undoHostSchema.shape.changeId.describe("Canvas changeId (omit for last change).").optional(),
 });
 
+/** @internal 只给测试用 */
 export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSchema> = {
   operation: TIMELINE_WRITE_ALIASES.undo,
 };
 
 // ── generate · generation.plan（present 分支）────────────────────────────────
 
-const generateHostSchema = generationPlanInputSchema.options[4];
-
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
-  operationId: generateHostSchema.shape.operationId.describe("Plan operationId."),
-  shotIds: generateHostSchema.shape.shotIds.describe("Optional shot subset (default undecided/ungenerated)."),
-});
+  operationId: generateHostSchema.shape.operationId.describe("Plan id for shot ids or remaining shots. Omit for canvas node ids or change."),
+  shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids from look_at_canvas, or shot ids with operationId. Pass one picture node id with change."),
+  change: generateHostSchema.shape.change.describe("Edit only his boxedArea on picture shotIds[0] (omit operationId)."),
+}).refine(
+  hasPresentationAddress,
+  "Supply either change with one card id in shotIds (edit one area he boxed) or operationId / shotIds (generate drafted shots or canvas cards), never both.",
+);
 
+/** @internal 只给测试用 */
 export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof generateModelSchema> = {
   operation: "present",
 };
@@ -228,10 +237,12 @@ export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof gene
 const checkJobHostSchema = exportReadSemanticInputSchema.options[0];
 
 export const checkJobModelSchema = checkJobHostSchema.omit({ operation: true }).extend({
-  domain: taskDomainSchema.describe("Domain from taskRef (never infer from node ID)."),
-  jobId: checkJobHostSchema.shape.jobId.describe("Job id from taskRef."),
+  domain: taskDomainSchema.describe("From taskRef."),
+  jobId: checkJobHostSchema.shape.jobId.describe("From taskRef."),
+  untilDone: z.boolean().optional().describe("Wait for it to finish."),
 });
 
+/** @internal 只给测试用 */
 export const CHECK_JOB_HOST_FILL: HostFill<typeof checkJobHostSchema, typeof checkJobModelSchema> = {
   operation: EXPORT_READ_ALIASES.inspect,
 };

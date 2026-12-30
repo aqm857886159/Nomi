@@ -32,7 +32,6 @@ export const AUDIO_TRACK_MAX_SECONDS = 3000;
 type ExtractAudioTrackPayload = {
   videoUrl: string;
   projectId: string;
-  forceRerun?: boolean;
 };
 
 type ExtractAudioTrackResult = {
@@ -77,6 +76,14 @@ function runFfmpeg(ffmpegPath: string, args: string[], signal?: AbortSignal): Pr
   });
 }
 
+export function checkAudioTrackDuration(durationSeconds: number, enforceCloudDurationLimit = true): void {
+  if (enforceCloudDurationLimit && durationSeconds > AUDIO_TRACK_MAX_SECONDS) {
+    throw new AudioTrackError(
+      `视频太长（${Math.round(durationSeconds / 60)} 分钟），转写单次最多约 ${Math.round(AUDIO_TRACK_MAX_SECONDS / 60)} 分钟。先剪短再拆。`,
+    );
+  }
+}
+
 /**
  * 取音轨。**没有音轨不是错误**——广告片常是纯画面或只有背景音乐，
  * 这时返回 `hasAudio:false`，让拆解继续跑（对白列留空），而不是把整条链炸掉。
@@ -84,7 +91,7 @@ function runFfmpeg(ffmpegPath: string, args: string[], signal?: AbortSignal): Pr
 export async function extractAudioTrack(
   payload: ExtractAudioTrackPayload,
   /** 拆解的停止信号：abort 后下载 / 探测 / ffmpeg 子进程一起停，取出来的音轨也不写缓存。不传 = 跑完为止。 */
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; enforceCloudDurationLimit?: boolean; sourceFingerprint?: string } = {},
 ): Promise<ExtractAudioTrackResult> {
   const { videoUrl, projectId } = payload;
   const { signal } = options;
@@ -106,18 +113,13 @@ export async function extractAudioTrack(
     if (!meta.hasAudio) {
       return { url: "", hasAudio: false, durationSeconds };
     }
-    if (durationSeconds > AUDIO_TRACK_MAX_SECONDS) {
-      throw new AudioTrackError(
-        `视频太长（${Math.round(durationSeconds / 60)} 分钟），转写单次最多约 ${Math.round(AUDIO_TRACK_MAX_SECONDS / 60)} 分钟。先剪短再拆。`,
-      );
-    }
+    checkAudioTrackDuration(durationSeconds, options.enforceCloudDurationLimit);
 
     const file = await projectCacheFile({
       projectId,
       bucket: "audio-track",
       sourceUrl: videoUrl,
-      recipe: buildAudioTrackArgs("", ""),
-      force: payload.forceRerun,
+      recipe: [...buildAudioTrackArgs("", ""), options.sourceFingerprint ?? ""],
       produce: async () => {
         signal?.throwIfAborted();
         await runFfmpeg(ffmpegPath, buildAudioTrackArgs(filePath, outPath), signal);
@@ -130,6 +132,12 @@ export async function extractAudioTrack(
       },
     });
     if (!file) throw new AudioTrackError("音轨写盘失败");
+    // 裸 AAC 等源文件的时长可能只是估算值。云端实际上传的是这个 MP3，缓存命中也要核对。
+    if (options.enforceCloudDurationLimit !== false) {
+      const encoded = await probeMediaMetadata(file.absolutePath, signal ? { signal } : {});
+      // MP3 编码会补齐末帧，不能把恰好 3000 秒的录音拦下来。
+      checkAudioTrackDuration(Math.round(encoded.durationSeconds ?? durationSeconds));
+    }
     return { url: file.url, hasAudio: true, durationSeconds };
   } finally {
     cleanup();

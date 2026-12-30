@@ -21,6 +21,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectVisible, expectHidden, expectText, proveProbe, expectAbsent, scopedText, screenshotSettled } from './_assert.mjs'
+import { newProjectEntry } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const tempRoot = makeTempDir('nomi-anchor-checkpoint-')
@@ -42,24 +43,22 @@ function record(name, ok, detail) {
 
 const L = locale === 'en'
   ? {
-      newProject: 'New blank project',
       title: 'The lead character look is out',
       approvePrefix: 'Looks right', // 「Looks right — shoot 2 shots」
       defer: 'Not yet',
-      reworkThis: 'Reshoot this',
-      reworkSelected: 'Reshoot the selected ones first',
+      reworkThis: 'Redo this',
+      reworkSelected: 'Redo the selected ones first',
       badgeNew: 'Fresh',
       badgeReuse: 'Reused',
       // 内部词红线（英文别名一并挡）
       forbidden: ['anchor', 'checkpoint', 'freeze', 'seal', 'materialize', 'contract'],
     }
   : {
-      newProject: '新建空白项目',
       title: '主角形象出片了',
-      approvePrefix: '形象都对', // 「形象都对，开拍 2 镜」
+      approvePrefix: '参考都对', // 「参考都对，开拍 2 镜」
       defer: '先不拍',
-      reworkThis: '重拍这张',
-      reworkSelected: '先重拍选中的',
+      reworkThis: '重做这张',
+      reworkSelected: '先重做选中的',
       badgeNew: '新拍',
       badgeReuse: '复用上集',
       forbidden: ['锚', '检查点', '冻结', '封存', '物化', '合同'],
@@ -173,7 +172,7 @@ try {
     await win.reload()
     await win.waitForLoadState('domcontentloaded')
   }
-  await win.getByText(L.newProject, { exact: false }).first().click()
+  await newProjectEntry(win).click()
   await win.waitForFunction(() => window.location.hash.includes('projectId='), undefined, { timeout: 15_000 })
   const projectId = await win.evaluate(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('projectId'))
   if (!projectId) throw new Error('项目没打开')
@@ -317,7 +316,7 @@ try {
     await darkWin.waitForLoadState('domcontentloaded')
     await delay(800)
     isDark = await darkWin.evaluate(() => document.documentElement.getAttribute('data-mantine-color-scheme') === 'dark')
-    await darkWin.getByText(L.newProject, { exact: false }).first().click()
+    await newProjectEntry(darkWin).click()
     await darkWin.waitForFunction(() => window.location.hash.includes('projectId='), undefined, { timeout: 15_000 })
     const darkPid = await darkWin.evaluate(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('projectId'))
     await delay(1200)

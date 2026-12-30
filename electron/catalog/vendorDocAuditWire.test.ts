@@ -32,10 +32,19 @@ describe("official vendor-doc audit wire construction", () => {
     // 与 +7 apimart（GPT Image 2.5 两档各 2 = 4，Gemini 3 Pro 图 t2i+改图 = 2，Grok Imagine 2.0 **只有** t2i = 1）。
     // 2026-10-06 +2 kie：Topaz 图片放大、Recraft 清晰放大，各只有一条 image_edit（没有 prompt，见 imageUpscale.ts）。
     // 2026-12-25 −4 kie：KIE Suno V5.5 已停用，删除 4 条旧映射（music/extend/cover/sounds）。
-    expect(mappings.filter((mapping) => mapping.vendorKey === "kie")).toHaveLength(36);
+    // 2026-12-27 −2 kie：nomi-collab#469 退役 nano-banana 第一代（t2i + edit）。
+    expect(mappings.filter((mapping) => mapping.vendorKey === "kie")).toHaveLength(34);
     // 2026-09-28 −2 apimart：Sora 2 退役（文生 + 图生两条 mapping 随目录行一起摘掉）。
     // 2026-12-25 +4 apimart：新增 Suno V6.1 / V6.1 WILD 及各自 Sounds 映射。
-    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(141); // Seed Audio 1.5 生成 / 分离 / 配音（+3）； 2026-12-20 +4：可灵 4.5 Preview / Seedance 2.6 各文生 + 图生；2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射；之前 128
+    // 2026-12-27：停用 nomi-audio 后 140 条；#469 再退役 6 条。
+    // FLUX 3 Video 样片增加文生、媒体输入和转成片三条独立映射；
+    // Grok Imagine 2.0 Ext 增加 image_edit，PixVerse V6 增加多图融合 reference 独立映射（+2）。
+    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(139);
+    expect(mappings.filter((mapping) => mapping.modelKey === "flux-3-video-sample").map(({ id }) => id).sort()).toEqual([
+      "seed-apimart-flux-3-video-sample-final-text_to_video",
+      "seed-apimart-flux-3-video-sample-image_to_video",
+      "seed-apimart-flux-3-video-sample-text_to_video",
+    ]);
 
     for (const mapping of mappings) {
       const operation = mapping.create;

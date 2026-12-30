@@ -1,6 +1,6 @@
 // 设计实验室（Design Lab）—— Agent 面板的可拍板真相源。
 //
-// 2026-09-06 用户拍板：**以后 UI 交付以实验室截图拍板为准**（改没改到别处，由合并请求上的画面对照列出来），
+// 2026-09-06 用户拍板：**以后 UI 交付以实验室截图拍板为准**（改没改到别处，由主干每天那次画面对照列出来），
 // 不再靠手写 HTML 样张与人眼对比。手写样张的问题是结构性的：样张是 HTML、实现是 React，
 // 两套代码描述同一个东西，中间靠人脑翻译，漂移必然发生。实验室把这一层删掉——
 // 屏幕上那一格就是**现役 React 组件**渲染的，喂它固定夹具数据而已。
@@ -303,6 +303,8 @@ function mountCell(container: HTMLElement) {
   return root
 }
 
+// 字体先到再挂载：有的格子一挂上就点开菜单，菜单按那一刻的按钮位置落定；字体晚到，按钮挪了、菜单还在原处。
+await Promise.all(['Inter Variable', 'Fraunces Variable'].map((family) => document.fonts.load(`1em "${family}"`)))
 let root = mountCell(container)
 if (frameMode && params.get('orphan') === '1') {
   // 夹具有的自己钉语言，有的会点击并记住「以后再说」。第二轮要重新挂载并重新等 SingleState，

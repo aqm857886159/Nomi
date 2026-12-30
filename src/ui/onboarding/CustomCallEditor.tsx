@@ -2,11 +2,12 @@
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
-import { IconAlertTriangle, IconCheck, IconCopy, IconPlayerPlay, IconPlayerStop, IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCheck, IconCopy, IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import {
   DecisionBar,
   DesignButton,
+  WorkbenchButton,
   DesignModal,
   DesignTextarea,
   DesignTextInput,
@@ -30,6 +31,7 @@ import {
 import { CustomCallScopeSelector } from './CustomCallScopeSelector'
 import { customCallPersistedStateSignature } from './customCallEditorDirty'
 import { CustomCallContractSidebar } from './CustomCallContractSidebar'
+import { CustomCallTestLabel } from './CustomCallTestLabel'
 import { CUSTOM_CALL_NAME_CLASS, CustomCallTitle } from './CustomCallTitle'
 import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
 import { useCustomCallCatalogModel, useCustomCallTestRun } from './useCustomCallTestRun'
@@ -292,12 +294,13 @@ export function CustomCallEditor({
     }
   }, [target, bridge, selectedModeId, selectedScopeLabel, onSaved, onClose, t])
 
+  // 上一次试跑哪里没过：让内建 AI 修、复制给外部助手，说的是同一段。
+  const lastError = test.phase === 'done' && !test.ok
+    ? [test.errorMessage, ...(test.transcript ?? []).map((e) => e.errorMessage)].filter(Boolean).join('\n')
+    : ''
   // 内建 AI 与复制给外部助手共用同一份题面，避免变量契约漂移。
   const copyBrief = React.useCallback(async () => {
     if (!target || !bridge) return
-    const lastError = test.phase === 'done' && !test.ok
-      ? [test.errorMessage, ...(test.transcript ?? []).map((e) => e.errorMessage)].filter(Boolean).join('\n')
-      : ''
     const instruction = bridge.modelCatalog.customCallAiInstruction?.({
       vendorKey: target.vendorKey,
       modelKey: target.modelKey,
@@ -313,7 +316,7 @@ export function CustomCallEditor({
     } catch {
       setSaveError(t('onboardingProviders.customCall.saveFailed', { message: 'clipboard' }))
     }
-  }, [target, bridge, material, script, selectedMode, test, t])
+  }, [target, bridge, material, script, selectedMode, lastError, t])
 
   const insertTemplate = React.useCallback(
     (id: string) => {
@@ -413,20 +416,9 @@ export function CustomCallEditor({
           onPrimary: saveTestedScript,
         }
         : {
-          primaryLabel: (
-            <>
-              {testBusy
-                ? <IconPlayerStop size={14} stroke={1.8} aria-hidden="true" />
-                : <IconPlayerPlay size={14} stroke={1.8} aria-hidden="true" />}
-              {test.phase === 'cancelling'
-                ? t('onboardingProviders.customCall.testStopping')
-                : test.phase === 'running'
-                  ? t('onboardingProviders.customCall.testStop')
-                  : t('onboardingProviders.customCall.testRun')}
-            </>
-          ),
+          primaryLabel: <CustomCallTestLabel phase={test.phase} />,
           onPrimary: () => { void runOrCancelTest() },
-          primaryDisabled: Boolean(unsupportedScopeReason) || test.phase === 'cancelling' || (!testBusy && !script.trim()),
+          primaryDisabled: Boolean(unsupportedScopeReason) || test.phase === 'cancelling' || (!testBusy && (aiRunning || !script.trim())),
           ...(testPrimaryHint ? { primaryHint: testPrimaryHint } : {}),
           ...(testBusy ? { tone: 'danger' as const } : {}),
         })}
@@ -443,6 +435,7 @@ export function CustomCallEditor({
             modes={scriptModes}
             selectedModeId={selectedModeId}
             savedScripts={savedScripts}
+            disabled={testBusy}
             onSelect={(modeId) => { void selectMode(modeId) }}
           />
 
@@ -464,6 +457,7 @@ export function CustomCallEditor({
                   label: t(`onboardingProviders.customCall.template.${tpl.id}` as 'onboardingProviders.customCall.template.openaiImage'),
                 }))}
                 onChange={insertTemplate}
+                disabled={testBusy}
                 ariaLabel={t('onboardingProviders.customCall.templatesMenu')}
                 placeholder={t('onboardingProviders.customCall.templatesMenu')}
                 size="xs"
@@ -482,6 +476,8 @@ export function CustomCallEditor({
                 name: target.label,
                 scope: selectedScopeLabel,
               })}
+              // 试跑中改了脚本，跑着的就不是眼前这份了：先停，再改。
+              readOnly={testBusy}
               value={script}
               onChange={(e) => setScriptForMode(selectedModeId, e.currentTarget.value)}
             />
@@ -604,30 +600,20 @@ export function CustomCallEditor({
                   ))
                 )}
                 {!test.ok ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <DesignButton
-                      variant="filled"
-                      onClick={() => void runAi({ lastError: [test.errorMessage, ...(test.transcript ?? []).map((e) => e.errorMessage)].filter(Boolean).join('\n') })}
-                      leftSection={<IconSparkles size={14} stroke={1.8} aria-hidden="true" />}
-                    >
-                      {t('onboardingProviders.customCall.aiRepair')}
-                    </DesignButton>
-                    {/*
-                      「复制题面」是内建 AI 改不动之后的下一步，不是与它并列的第二个入口
-                      （设计系统 §1.5 一功能一个家）。所以：只在失败块里出现、排在 aiRepair 之后、
-                      前面加一句引导词把先后关系说出来。
-                    */}
-                    <span className="text-micro text-nomi-ink-40">{t('onboardingProviders.customCall.copyBriefLead')}</span>
-                    <DesignButton
-                      variant="light"
-                      onClick={() => void copyBrief()}
-                      leftSection={<IconCopy size={14} stroke={1.8} aria-hidden="true" />}
-                    >
-                      {briefCopied
-                        ? t('onboardingProviders.customCall.copyBriefDone')
-                        : t('onboardingProviders.customCall.copyBrief')}
-                    </DesignButton>
-                  </div>
+                  <DecisionBar
+                    size="md"
+                    // 「复制题面」是内建 AI 改不动之后的下一步，不是与它并列的第二个入口（设计系统 §1.5 一功能一个家）：
+                    // 只在失败块里出现、放最左和主动作隔开、前面一句引导词把先后关系说出来。
+                    leading={<>
+                      <span className="text-micro text-nomi-ink-40">{t('onboardingProviders.customCall.copyBriefLead')}</span>
+                      <WorkbenchButton iconTier="corner" onClick={() => void copyBrief()}>
+                        <IconCopy aria-hidden="true" />
+                        {t(briefCopied ? 'onboardingProviders.customCall.copyBriefDone' : 'onboardingProviders.customCall.copyBrief')}
+                      </WorkbenchButton>
+                    </>}
+                    primaryLabel={<><IconSparkles aria-hidden="true" />{t('onboardingProviders.customCall.aiRepair')}</>}
+                    onPrimary={() => void runAi({ lastError })}
+                  />
                 ) : null}
               </div>
             ) : null}
@@ -648,16 +634,13 @@ export function CustomCallEditor({
                 value={material}
                 onChange={(e) => setMaterial(e.currentTarget.value)}
               />
-              <div className="flex flex-wrap items-center gap-2">
-                <DesignButton
-                  variant={aiRunning ? 'light' : 'filled'}
-                  onClick={() => void runAi()}
-                  leftSection={<IconSparkles size={14} stroke={1.8} aria-hidden="true" />}
-                >
-                  {aiRunning ? t('onboardingProviders.customCall.aiStop') : t('onboardingProviders.customCall.aiGenerate')}
-                </DesignButton>
-                {aiError ? <span className="min-w-0 flex-1 text-caption text-workbench-danger">{aiError}</span> : null}
-              </div>
+              <DecisionBar
+                size="md"
+                leading={<span className="min-w-0 flex-1 text-caption text-workbench-danger">{aiError}</span>}
+                primaryLabel={<><IconSparkles aria-hidden="true" />{t(aiRunning ? 'onboardingProviders.customCall.aiStop' : 'onboardingProviders.customCall.aiGenerate')}</>}
+                primaryDisabled={testBusy}
+                onPrimary={() => void runAi()}
+              />
             </div>
           </details>
 

@@ -2,7 +2,7 @@
 // （`lanePiSession.mts` 打开它）。这里只留它没有的：排队的话归谁、这一轮记在哪句话名下、界面看到的状态、重开以后怎么接。
 import { randomUUID } from 'node:crypto';
 import type { AgentEvent } from '@earendil-works/pi-agent-core';
-import type { AgentSession, AgentSessionEvent, CompactionSettings } from '@earendil-works/pi-coding-agent';
+import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import {
   isContextOverflow, isRecoverableLength,
   type Api, type AssistantMessage, type CredentialStore, type JsonValue, type Model, type Models, type Provider, type RetryPolicy,
@@ -15,11 +15,11 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { isLaneInputMessage, isLaneResumeMessage, LANE_RESUME_MESSAGE_TYPE } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
-import { recordSupersededReadEdits, summarizeLaneConversation } from './laneContextBudget.mjs';
+import type { LaneContextMeter } from './laneContextMeter.mjs';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import {
   continuationTurnId, interruptedToolCalls, replayInterruptedToolCalls, trackRunningTool,
-  type LaneOrderObservation, type LiveLaneOperation, type QueuedMessageRecord,
+  type LiveLaneOperation, type QueuedMessageRecord,
 } from './laneHostRecovery.mjs';
 import { wrapTimedExecutableTools } from './lanePhaseTiming.mjs';
 import { openLanePiSession } from './lanePiSession.mjs';
@@ -27,7 +27,9 @@ import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_
 import { createLaneRequestComposer } from './laneRequestComposer.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
+import { editLaneSummary } from './laneSummaryEdits.mjs';
 import { keepThinkingChoice } from './laneThinkingStart.mjs';
+import { createLaneTidying } from './laneTidying.mjs';
 import { createLaneToolHooks } from './laneToolHooks.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
@@ -36,13 +38,7 @@ import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
 
 export { interruptedToolCalls };
-export type { LaneOrderObservation, LiveLaneOperation, QueuedMessageRecord };
-
-const PART_TYPE_BY_EVENT: Readonly<Record<string, string>> = {
-  text_start: 'text', text_delta: 'text', text_end: 'text',
-  thinking_start: 'thinking', thinking_delta: 'thinking', thinking_end: 'thinking',
-  toolcall_start: 'toolCall', toolcall_delta: 'toolCall', toolcall_end: 'toolCall',
-};
+export type { LiveLaneOperation, QueuedMessageRecord };
 
 type LaneInput = Pick<QueuedMessageRecord, 'message' | 'submittedAt'>;
 
@@ -56,7 +52,7 @@ export function createLaneHostDrive(deps: {
   provider: Provider;
   credentials: CredentialStore;
   getThinkingLevel: () => LaneThinkingLevel;
-  compactionSettings: CompactionSettings;
+  meter: LaneContextMeter;
   retryPolicy: RetryPolicy;
   turn: ReturnType<typeof createLaneTurnBudget>;
   toolInput: ReturnType<typeof createLaneToolInputBoundary>;
@@ -82,7 +78,6 @@ export function createLaneHostDrive(deps: {
   const pendingSteer: QueuedMessageRecord[] = [];
   const pendingFollowUp: QueuedMessageRecord[] = [];
   const consumedQueueIds = new Set<string>();
-  const observations: LaneOrderObservation[] = [];
   let liveOperation: LiveLaneOperation | null = null;
   let active: Promise<void> | null = null;
   let pi: AgentSession | undefined;
@@ -95,9 +90,16 @@ export function createLaneHostDrive(deps: {
   const toolHooks = createLaneToolHooks({
     session, options, tools, registeredToolNames, gate, turn, toolInput, toolAccessDenial: deps.toolAccessDenial, trace,
     getLiveOperation: () => liveOperation, consumedContext: composer.consumedContext,
+    hasQueuedMessages: () => pi?.agent.hasQueuedMessages() ?? false,
     appendCustomDuringOrAfterRun: deps.appendCustomDuringOrAfterRun, publish,
   });
-  const summaryStreamFn = createLaneStreamFn(models, options, { rewritePayload: false });
+  const tidying = createLaneTidying({
+    laneName, session, options, model, meter: deps.meter, retry: deps.retryPolicy, publish,
+    streamFn: createLaneStreamFn(models, options, { rewritePayload: false }),
+    tools: deps.executableTools,
+    stopped: () => liveOperation?.abortRequested === true,
+    failed: () => liveOperation?.tidyError !== undefined,
+  });
   const isOver = (op: LiveLaneOperation) => op.abortRequested || isClosed();
 
   // ── pi 的那一份对话：第一次真要用时才打开（光是翻看旧对话，不往文件里写一个字）。
@@ -107,7 +109,7 @@ export function createLaneHostDrive(deps: {
     const opened = await openLanePiSession({
       manager: session.manager, provider: deps.provider, credentials: deps.credentials, model, tools,
       systemPrompt: (await deps.systemPromptForRun(op.id)).prompt,
-      thinkingLevel: deps.getThinkingLevel(), compaction: deps.compactionSettings, retry: deps.retryPolicy,
+      thinkingLevel: deps.getThinkingLevel(), compaction: tidying.settings, retry: deps.retryPolicy,
       send: createLaneStreamFn(models, options),
       beforeTool: ({ toolCallId, toolName, args }, signal) => toolHooks.beforeTool(toolCallId, toolName, args, signal),
       composeRequest: async (messages) => {
@@ -124,9 +126,7 @@ export function createLaneHostDrive(deps: {
         trace.phase?.request();
         return composer.compose(op, messages);
       },
-      summarize: (event) => summarizeLaneConversation({
-        session, model, options, streamFn: summaryStreamFn, retry: deps.retryPolicy, event,
-      }),
+      summarize: tidying.summarize,
       onSummaryFailed: (error) => {
         if (liveOperation) liveOperation.tidyError = error;
         logWarn('agent', 'lane-compaction-failed', { lane: laneName }, error);
@@ -214,8 +214,6 @@ export function createLaneHostDrive(deps: {
       case 'message_update': {
         const inner = event.assistantMessageEvent;
         if (inner.type === 'text_delta' || inner.type === 'thinking_delta' || inner.type === 'toolcall_delta') trace.phase?.delta();
-        const partType = PART_TYPE_BY_EVENT[inner.type];
-        if (partType !== undefined && 'contentIndex' in inner) observations.push({ reported: inner.contentIndex, partType });
         if (event.message.role !== 'assistant') return;
         // 重发的请求开口了：「正在重试」到这里为止（开口之前它一直在）。
         op.retry = undefined;
@@ -243,6 +241,7 @@ export function createLaneHostDrive(deps: {
         turn.onMessageEnd(op.id, message);
         let stamp: LaneTracePublish | undefined;
         if (message.role === 'user' || isLaneInputMessage(message)) {
+          composer.changeInput(message, entry.timestamp);
           if (op.turnId === undefined) {
             begin(op, entry);
             return;
@@ -256,10 +255,8 @@ export function createLaneHostDrive(deps: {
           trace.onAssistantMessageEnd(op.id, message);
         }
         history.append(entry);
-        if (message.role === 'toolResult') {
-          await recordSupersededReadEdits(session, options.tools, entry.id);
-          stamp = trace.phase?.persisted(message.toolCallId);
-        }
+        if (message.role === 'assistant' || message.role === 'toolResult') await tidying.afterMessage();
+        if (message.role === 'toolResult') stamp = trace.phase?.persisted(message.toolCallId);
         if (message.role === 'assistant') {
           op.retry = undefined;
           op.streamingMessage = undefined;
@@ -380,6 +377,7 @@ export function createLaneHostDrive(deps: {
       }
     } finally {
       const endedAt = Date.now();
+      composer.changeInput();
       liveOperation = null;
       await flushDeferredNotes();
       publish(op.turnId === undefined ? undefined
@@ -487,7 +485,6 @@ export function createLaneHostDrive(deps: {
   }
 
   return {
-    observations,
     getLiveOperation: () => liveOperation,
     isRestartRecovery: () => liveOperation?.isRestartRecovery === true,
     isBusy: () => active !== null,
@@ -518,11 +515,22 @@ export function createLaneHostDrive(deps: {
         (error: unknown) => { reject(error as Error); return 'failed'; },
       )).catch(() => undefined);
     }),
+    /** 创作者改了整理出来的要点。正忙着就不改：这一轮用的还是旧的那份。 */
+    editSummary: async (entryId: string, text: string): Promise<void> => {
+      if (active) throw new Error('agent_lane_busy_running');
+      for (const entry of await editLaneSummary(session, entryId, text)) history.append(entry);
+      publish();
+    },
+    tidyChoiceChanged: tidying.choiceChanged,
     /** 停下。先让点头闸和 pi 在同一刻都知道「停了」，再等收尾。返回还没说出去的话。 */
     stop: async (cause: 'stopped' | 'window-closed'): Promise<QueuedMessageRecord[]> => {
       const unsaid = takeQueue();
       gate?.cancelAll(cause);
-      if (liveOperation) liveOperation.abortRequested = true;
+      if (liveOperation && !liveOperation.abortRequested) {
+        liveOperation.abortRequested = true;
+        if (cause === 'stopped') liveOperation.creatorStops = new Map();
+      }
+      tidying.stop();
       recoveryAbort?.abort();
       const aborted = pi?.abort();
       await active?.catch(() => undefined);
@@ -531,6 +539,9 @@ export function createLaneHostDrive(deps: {
       return unsaid;
     },
     setThinkingLevel: (next: LaneThinkingLevel): void => { pi?.setThinkingLevel(next); },
-    dispose: disposePi,
+    dispose: (): void => {
+      tidying.dispose();
+      disposePi();
+    },
   };
 }

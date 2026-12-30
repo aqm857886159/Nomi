@@ -13,6 +13,9 @@ metadata:
         zh-CN: 导演风格融合招式·大友启史 × 埃德加·赖特（时尚动作怪盗 DNA）——按情节类型（飙车/打斗/跑酷/盗窃潜入/文戏温情/时尚换装登场）分别配运镜 + 剪辑节奏 + 声画卡点；Nomi 做高燃动作 / 时尚怪盗戏、想要这种质感时套用。运镜写进镜头
           prompt，卡点节奏当时间轴剪辑参考，经应用内 Seedance / 可灵生成。
         en: Combine dynamic action, precise cutting and audiovisual rhythm.
+      creatorSummary:
+        zh-CN: "结合利落动作运镜与踩点剪辑节奏，打造时髦明快的动作与轻喜视觉质感。"
+        en: "Blend kinetic camera work with beat-matched editing for stylish, high-energy sequences."
       appliesTo:
       - text
       group:
@@ -23,7 +26,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-style-otomo-wright/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and aligns audio-in-prompt routing with director-sound.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-style-otomo-wright/SKILL.md
       preview:
@@ -42,7 +45,7 @@ license: AGPL-3.0-only
 
 **怎么在 Nomi 用**：
 - **运镜** → 写进镜头 `prompt`（推/拉/摇/跟 + 动作演进 + 节奏感），经应用内 Seedance / 可灵等视频模型生成。
-- **剪辑节奏 / 声画卡点** → 属**后期剪辑**，是你在 Nomi 时间轴上排片、卡切点的参考。⚠️ 视频模型的 `prompt` **不含音频**，别把 BPM / 音乐 / 声效写进画面提示词——那些只在你剪辑时用。
+- **剪辑节奏 / 声画卡点** → 属**后期剪辑**，是你在 Nomi 时间轴上排片、卡切点的参考。BGM 旋律与剪辑 BPM 卡点留给后期时间轴，不写进单镜画面提示词；台词与动作拟音是否写入提示词按所选模型是否支持原生音频分流（见 `director-sound`）。
 
 ---
 

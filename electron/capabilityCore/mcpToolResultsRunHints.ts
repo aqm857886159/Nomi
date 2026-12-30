@@ -48,6 +48,7 @@ export const STOP_REASON_HINT: Record<
   consent_expired: { label: "stop.consent_expired", next: "stop.consent_expired.next", action: "ask_user_to_continue" },
   // 按镜头算（#1139 B1）：这里是没有逐镜事实时的兜底，只说「没放上的那几镜没发」；有逐镜事实时见 landingHint。
   landing_failed: { label: "stop.landing_failed", next: "stop.landing_failed.next", action: "ask_user_to_open_project_and_continue" },
+  anchor_detached: { label: "stop.anchor_detached", next: "stop.anchor_detached.next", action: "rework_or_cancel" },
   failed: { label: "stop.failed", next: "stop.failed.next", action: "rework_or_cancel" },
   user_paused: { label: "stop.user_paused", next: "stop.user_paused.next", action: "resume_or_cancel" },
   user_cancelled: { label: "stop.user_cancelled", next: "stop.user_cancelled.next", action: "none" },
@@ -137,6 +138,7 @@ export function readBatchProgress(value: unknown): HandedOverBatchProgress | und
   const attentionShots = readShotProgressList(row.attentionShots);
   const unsubmittedShots = Array.isArray(row.unsubmittedShots) ? row.unsubmittedShots.map(str).filter(Boolean) : [];
   const readyNodeIds = Array.isArray(row.readyNodeIds) ? row.readyNodeIds.map(str).filter(Boolean) : [];
+  const inCutShots = readShotProgressList(row.inCutShots);
   const totalShots = typeof row.totalShots === "number" && Number.isFinite(row.totalShots)
     ? row.totalShots
     : completedShots.length + inFlightShots.length + attentionShots.length + unsubmittedShots.length;
@@ -150,6 +152,7 @@ export function readBatchProgress(value: unknown): HandedOverBatchProgress | und
     attentionShots,
     unsubmittedShots,
     readyNodeIds,
+    ...(inCutShots.length ? { inCutShots } : {}),
     budget: {
       currency: str(budget.currency) || "CNY",
       authorized: typeof budget.authorized === "number" ? budget.authorized : null,
@@ -194,6 +197,9 @@ export function formatBatchProgressLines(
       .map((shot) => (shot.nodeId ? `${shot.shotId} (${shot.nodeId})` : shot.shotId))
       .join(sep);
     details.push(desktopT("batch.readyShots", { shots: shotText }, locale));
+  }
+  if (batch.inCutShots?.length) {
+    details.push(desktopT("batch.inCut", { shots: batch.inCutShots.map((shot) => shot.title ?? shot.shotId).join(sep) }, locale));
   }
   const nextLines: string[] = [];
   if (batch.state === "completed" && batch.readyNodeIds.length > 0) {

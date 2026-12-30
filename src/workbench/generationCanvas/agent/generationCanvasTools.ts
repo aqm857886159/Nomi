@@ -1,8 +1,16 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { validateReferenceEdge, type EdgeSkipReason } from './referenceEdgeCapability'
+import { boxedAreas } from '../regionEdit/regionEditSession'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { storyboardLabelSourceFromDesigns } from '../../../../electron/shared/canvas/storyboardShotLabel'
+import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
+import { readDirectorSessionProject } from '../nodes/director/directorSessionRegistry'
+import { DIRECTOR_NODE_KIND, DIRECTOR_PLAN_META_KEY, DIRECTOR_PROJECT_META_KEY } from '../nodes/director/model/directorNodeMeta'
+import { readDirectorPlanMeta } from '../nodes/director/model/directorPreviewState'
+import { normalizeDirectorProject } from '../nodes/director/model/directorProject'
+import { deriveDirectorOverrides, directorIdentityConflict, readDirectorCompiledBase } from '../nodes/director/model/planOverrides'
+import { compiledBaseOf } from '../nodes/director/agent/directorCompiledBase'
+import { parseDirectorPlan } from '../../../../electron/shared/director/directorPlanSchema'
 
 export type CreateGenerationNodeToolInput = {
   kind: GenerationNodeKind
@@ -13,6 +21,10 @@ export type CreateGenerationNodeToolInput = {
   categoryId?: string
   /** bug①：agent 建议的模型/参数（modelKey/modelVendor/archetype/标量参数），写入 node.meta。 */
   meta?: Record<string, unknown>
+  /** 不给 = 这种卡的缺省大小。 */
+  size?: { width: number; height: number }
+  /** 建完选不选中它（缺省选中最后一个）。 */
+  select?: boolean
 }
 
 /** Renderer-owned document snapshot primitive for local planning and write RMW. */
@@ -20,14 +32,45 @@ export function readGenerationCanvasSnapshot() {
   return useGenerationCanvasStore.getState().readSnapshot()
 }
 
+/** 找出当前画布上已有创作者手调覆盖的 3D-BOX 节点（只读，不落盘），与 applyDirectorWrite 用同一套判据。 */
+function readDirectorHandAdjustedIds(nodes: readonly GenerationCanvasNode[]): string[] {
+  const ids: string[] = []
+  for (const node of nodes) {
+    if (node.kind !== DIRECTOR_NODE_KIND) continue
+    const raw = node.meta?.[DIRECTOR_PLAN_META_KEY] as { compiledBase?: unknown } | undefined
+    const current = readDirectorSessionProject(node.id) ?? normalizeDirectorProject(node.meta?.[DIRECTOR_PROJECT_META_KEY])
+    if (raw && directorIdentityConflict(current) !== undefined) {
+      ids.push(node.id)
+      continue
+    }
+    let compiledBase = readDirectorCompiledBase(raw?.compiledBase)
+    if (!compiledBase) {
+      const meta = readDirectorPlanMeta(node)
+      if (!meta) continue
+      const parsed = parseDirectorPlan(meta.plan)
+      if (!parsed.success) continue
+      compiledBase = compiledBaseOf(raw, parsed.data)
+    }
+    if (deriveDirectorOverrides(compiledBase, current).length > 0) ids.push(node.id)
+  }
+  return ids
+}
+
 /**
- * Agent / MCP 的 canvas.read 源：画布快照 + 分镜编号源（`storyboards`）。
+ * Agent / MCP 的 canvas.read 源：画布快照 + 他在图上正框着的那一块（`boxedArea`）+ 分镜编号源（`storyboards`）+ 3D-BOX 手调标记（`directorHandAdjustedIds`）。
  * 分镜镜头对模型只报分镜号（「<分镜名> · 镜 03」），编号在 canvasRead 投影里按同一个 owner 解析。
  */
 export function readCanvasReadSource() {
+  const snapshot = readGenerationCanvasSnapshot()
+  const boxed = boxedAreas(snapshot.nodes)
   return {
-    ...readGenerationCanvasSnapshot(),
-    storyboards: storyboardLabelSourceFromDesigns(useWorkbenchStore.getState().storyboardDesignsByDocumentId),
+    ...snapshot,
+    nodes: boxed.size === 0 ? snapshot.nodes : snapshot.nodes.map((node) => {
+      const boxedArea = boxed.get(node.id)
+      return boxedArea ? { ...node, boxedArea } : node
+    }),
+    storyboards: storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId),
+    directorHandAdjustedIds: readDirectorHandAdjustedIds(snapshot.nodes),
   }
 }
 

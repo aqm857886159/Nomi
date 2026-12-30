@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "model.setup.open",
-  "description": "Open model settings for a provider so the user can connect it. Only when the user asks. Never accept or store API keys (entered only in that panel). Inspect connected models with list_models. A Nomi panel opens for the user; this call stores nothing by itself.",
+  "description": "Open model settings for a provider connection. Only when the user asks. Never ask for/store API keys. Inspect models with list_models. A Nomi panel opens; this call stores nothing by itself.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -29,7 +29,7 @@
     "additionalProperties": false,
     "properties": {
       "provider": {
-        "description": "Optional provider name.\nmaxLength=80.",
+        "description": "Provider name.\nmaxLength=80.",
         "pattern": "\\S",
         "type": "string"
       }

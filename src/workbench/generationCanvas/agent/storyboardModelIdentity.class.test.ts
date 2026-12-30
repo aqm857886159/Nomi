@@ -7,15 +7,18 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
-import { pickImplicitVendorMatch } from '../../../config/modelIdentity'
+import { pickImplicitVendorMatch } from '../../../../electron/shared/contracts/vendorPreference'
 import { useDedupedModelSelect, type DedupedModelSelectView } from '../../common/useDedupedModelSelect'
 import { resolveGenerationPlan } from '../../../../electron/shared/videoCapabilities/planResolver'
+import { verbToTransportCall } from '../../../../electron/agentLane/laneVerbTransport'
+import { generationPlanInputSchema } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import type { VideoModelCandidate } from '../../../../electron/shared/videoCapabilities/recommendation'
 import { buildAgentModelEntries, pickStoryboardDefaultModel } from './availableModels'
 import { normalizeStoryboardAnchorDefaults } from './storyboardAnchorPolicy'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { storyboardPlanToCreateNodesArgs, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { applyLegacyKeyframePatch, type LegacyKeyframeInput } from '../../../../electron/shared/storyboard/shotFrames'
 import {
   addShot,
   insertShotAt,
@@ -197,6 +200,21 @@ describe('持久化边界：方案解析（重开项目 / materialize 能力）�
       title: 't', anchors: [],
       shots: [{ index: 1, durationSec: 5, anchorIds: [], prompt: 'p', modelKey: 'seedance', modelVendor: 'kie', keyframe: { enabled: true, modelKey: 'gpt-image-2', modelVendor: 'apimart' } }],
     })
-    expect(parsed.shots[0]).toMatchObject({ modelKey: 'seedance', modelVendor: 'kie', keyframe: { modelKey: 'gpt-image-2', modelVendor: 'apimart' } })
+    expect(parsed.shots[0]).toMatchObject({ modelKey: 'seedance', modelVendor: 'kie', frames: [{ id: 'frame-1', source: { kind: 'generate', modelKey: 'gpt-image-2', modelVendor: 'apimart' } }] })
+  })
+})
+
+describe('首帧图点到某一档：从助手那句话到要发出去的那张图，都是那一档', () => {
+  it('说「首帧用 Qwen Image 3.0 Pro」，起草收得下，落到画布上也是 Pro', () => {
+    const sent = verbToTransportCall({
+      toolCallId: 'c', toolName: 'add_shots',
+      args: { media: 'video', firstFrameModel: 'qwen-image-3-0-pro', shots: [{ prompt: '推门', firstFramePrompt: '门缝里的光' }] },
+    }, [{ vendor: 'apimart', modelId: 'qwen-image-3.0', modelAlias: null, kind: 'image' }])!.call.args
+    const drafted = generationPlanInputSchema.parse(sent) as { shots: { storyboard: { keyframe?: LegacyKeyframeInput } }[] }
+    const baseShot = shot({ shotId: 'shot-1', shotKind: 'video', durationSec: 5 })
+    const plan = planOf([drafted.shots[0]!.storyboard.keyframe ? { ...baseShot, ...applyLegacyKeyframePatch(baseShot, drafted.shots[0]!.storyboard.keyframe) } : baseShot])
+    const node = storyboardPlanToCreateNodesArgs(plan).nodes.find((candidate) => candidate.storyboardKeyframe)!
+    const entries = buildAgentModelEntries([{ value: 'qwen-image-3.0', modelKey: 'qwen-image-3.0', label: 'Qwen Image 3.0', vendor: 'apimart', kind: 'image', meta: { archetypeId: 'qwen-image-3' } } as ModelOption])
+    expect(buildPlannedNodeMeta(node, buildModelEntryIndex(entries))).toMatchObject({ modelKey: 'qwen-image-3.0', modelVendor: 'apimart', archetype: { variantId: 'pro' } })
   })
 })

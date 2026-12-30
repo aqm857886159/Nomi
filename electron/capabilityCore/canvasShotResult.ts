@@ -1,4 +1,4 @@
-import { jobEndedAfterProviderAnswer, latestJobForShot as latestJob } from '../shared/productionShotJobs'
+import { cancelledProviderQueue, jobEndedAfterProviderAnswer, latestJobForShot as latestJob, queuedForProvider } from '../shared/productionShotJobs'
 import { jobAwaitsRetrieval } from '../shared/productionShotPhase'
 export { latestJob }
 import { productionJobOpenAs } from '../shared/productionJobOpenAs'
@@ -35,6 +35,7 @@ function resultFromArtifacts(
       type: artifact.kind === "video" || artifact.kind === "audio" || artifact.kind === "model3d" ? artifact.kind : "image",
       url: localAssetUrl(run.projectId, artifact.projectRelativePath ?? ""),
       ...(artifact.width && artifact.height ? { width: artifact.width, height: artifact.height } : {}),
+      ...(artifact.lastFrame ? { lastFrame: { url: artifact.lastFrame.projectRelativePath ? localAssetUrl(run.projectId, artifact.lastFrame.projectRelativePath) : null } } : {}),
     })),
     raw: {},
   };
@@ -99,6 +100,8 @@ export function stalledScriptJob(run: ProductionRun | null): ProductionJob | und
 export function blockingReason(run: ProductionRun | null): "in_flight" | "needs_reconcile" | null {
   if (!run) return null;
   for (const job of run.jobs) {
+    if (cancelledProviderQueue(run, job)) continue;
+    if (queuedForProvider(job)) return "in_flight";
     const openAs = productionJobOpenAs(job.status);
     if (openAs) return openAs;
   }

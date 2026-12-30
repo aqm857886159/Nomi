@@ -7,6 +7,8 @@ import { modelHandleOf, resolveModelForTask, resolvedModelNameOf, type ModelHand
 import { catalogRowFor, catalogRowSnapshot } from "./modelAdmissionSchema";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import type { PlanCandidate } from "./executionContract";
+import type { GenerationStarterDefault } from "./generationDefaultModelResolver";
+import { starterVideoModelFor } from "../shared/generationAutoPolicy";
 import { ModuleRegistryError, type ModuleResolveInput } from "./moduleRegistry";
 import { builtinVendorDeletedUntilKeySaved } from "../catalog/catalogStore";
 
@@ -25,13 +27,17 @@ type SemanticGenerationDefault = Readonly<{
   providerId: string;
   modelId: string;
   mode: string;
+  starter?: GenerationStarterDefault;
 }>;
+
+/** 「没点名时用哪个模型」的那一问。生产只有一个答案：`createGenerationDefaultModelResolver`。 */
+export type SemanticGenerationDefaultResolver = (taskKind: GenerationDefaultTaskKind) => SemanticGenerationDefault | undefined;
 
 export type SemanticGenerationCandidateDeps = Readonly<{
   operationId: string;
   params: SemanticGenerationCandidateParams;
   candidateFrom: (value: unknown) => PlanCandidate;
-  defaultModelForTaskKind?: (taskKind: GenerationDefaultTaskKind) => SemanticGenerationDefault | undefined;
+  defaultModelForTaskKind?: SemanticGenerationDefaultResolver;
   /** Structural snapshot only; the handler may expose a registry without a snapshot in tests. */
   registry?: { snapshot?: () => readonly unknown[] };
   /**
@@ -155,7 +161,7 @@ function record(value: unknown, label: string): Record<string, unknown> {
 const CANVAS_VERSION_ID_PREFIX = /^(asset-gen-v2-|staging-shot-|video-trim-|panorama-asset-)/;
 
 export function unhostedCanvasVersionMessage(assetId: string): string {
-  return `${assetId} 看起来是画布上的一个版本/结果 id，但在这个项目的素材库里找不到对应文件（可能尚未落库，或当前项目窗口未打开）。请先用 look_at_media 确认它的库内 assetId，或保存到素材库后再引用。`;
+  return `${assetId} 看起来是画布上的一个版本/结果 id，但在这个项目的素材库里找不到对应文件（可能尚未落库，或当前项目窗口未打开）。请先用 search_media 确认它的库内 assetId，或保存到素材库后再引用。`;
 }
 
 export function pinAssetReference(item: unknown, resolve?: ResolveAssetReferenceIdentity): unknown {
@@ -168,17 +174,17 @@ export function pinAssetReference(item: unknown, resolve?: ResolveAssetReference
     return kind ? { ...reference, kind } : reference;
   }
   const assetId = text(reference.assetId);
-  if (!assetId) refuseArgument("参考素材需要 assetId（来自 look_at_media）", { field: "references" });
+  if (!assetId) refuseArgument("参考素材需要 assetId（来自 search_media）", { field: "references" });
   const identity = resolve?.(assetId);
   if (!identity) {
     // 模型最常见的错法分开说：镜头/节点 id、没有对应库文件的画布版本/结果 id、以及根本不在库里的 assetId。
     if (/^(gen-v2-|shot-)/.test(assetId)) {
-      refuseArgument(`${assetId} 看起来是画布上的一个镜头/节点 id，不是素材库里的文件。references 只收 look_at_media 给出的 assetId；要复用另一镜的形象，把它写进 storyboard.anchorIds。`, { field: "references" });
+      refuseArgument(`${assetId} 看起来是画布上的一个镜头/节点 id，不是素材库里的文件。references 只收 search_media 给出的 assetId；要复用另一镜的形象，把它写进 storyboard.anchorIds。`, { field: "references" });
     }
     if (CANVAS_VERSION_ID_PREFIX.test(assetId)) {
       refuseArgument(unhostedCanvasVersionMessage(assetId), { field: "references" });
     }
-    refuseArgument(`参考素材 ${assetId} 不在这个项目的素材库里，请先用 look_at_media 找到它的 assetId`, { field: "references" });
+    refuseArgument(`参考素材 ${assetId} 不在这个项目的素材库里，请先用 search_media 找到它的 assetId`, { field: "references" });
   }
   return { ...reference, contentHash: identity.contentHash, version: identity.version, ...(identity.kind ? { kind: identity.kind } : {}) };
 }
@@ -531,7 +537,8 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
   const named = namedCatalogModel(deps, explicitTaskKind(deps));
   const taskKind = shotTaskKind(deps, named);
   if (named?.resolved) deps.noteResolvedModelName?.(named.resolved);
-  const configured = deps.defaultModelForTaskKind?.(taskKind);
+  const parameters = record(deps.params.parameters, "parameters");
+  const configured = configuredForShot(deps, taskKind, parameters);
   // A production semantic request must never infer a spend-bearing model from
   // catalog row order. The only implicit identity is the saved Workbench
   // default; registry fallback is opt-in for no-provider unit fixtures only.
@@ -553,7 +560,9 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
   // 方式不从默认继承（2026-11-17 U4）：默认只答「哪个模型」，方式由归一按这个模型的档案 + 这次真放进来的参考现算
   // （`mcpGenerationVideoResolve.normalizeVideoCandidate` → `modeForInputs`）。说明白的 `modeId` / `variantId` 照收。
   const selectedModeId = text(deps.params.modeId) || named?.resolved?.modeId;
-  const selectedVariantId = text(deps.params.variantId) || named?.resolved?.variantId;
+  const selectedVariantId = text(deps.params.variantId) || named?.resolved?.variantId || (namedModelId ? undefined : configured?.variantId);
+  // 新装的人没点名型号：宿主替他挑的，盖一个戳。卡上那两格只认这个戳，不拿「恰好同一个模型」去猜。
+  const pickedForNewcomer = !namedModelId && !text(deps.params.variantId) && configured?.starterResolution !== undefined;
   const selected = {
     moduleId,
     providerId,
@@ -563,7 +572,7 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
     ...(selectedVariantId ? { variantId: selectedVariantId } : {}),
   };
   const mode = modeFromSnapshot(deps, selected, taskKind);
-  return deps.candidateFrom({
+  const candidate = deps.candidateFrom({
     candidateId: `cand-${deps.operationId}`,
     revision: 1,
     moduleId: selected.moduleId,
@@ -573,9 +582,22 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
     ...(selected.modeId ? { modeId: selected.modeId } : {}),
     ...(selected.variantId ? { variantId: selected.variantId } : {}),
     prompt,
-    parameters: record(deps.params.parameters, "parameters"),
+    parameters: pickedForNewcomer ? { resolution: configured?.starterResolution, ...parameters } : parameters,
     references: references(deps.params.references, deps.resolveAssetReferenceIdentity),
   });
+  return pickedForNewcomer ? { ...candidate, modelAuto: true } : candidate;
+}
+
+/** 这一镜没点名时落到谁：平常就是保存的默认；新装的人按这一镜的时长在短、长两个里取一个，并带上清晰度。 */
+function configuredForShot(
+  deps: Pick<SemanticGenerationCandidateDeps, "defaultModelForTaskKind">,
+  taskKind: GenerationDefaultTaskKind,
+  parameters: Record<string, unknown>,
+): (SemanticGenerationDefault & { variantId?: string; starterResolution?: string }) | undefined {
+  const configured = deps.defaultModelForTaskKind?.(taskKind);
+  if (!configured?.starter) return configured;
+  const picked = starterVideoModelFor(configured.starter, parameters);
+  return picked ? { ...configured, ...picked, starterResolution: configured.starter.resolution } : undefined;
 }
 
 /**
@@ -597,7 +619,7 @@ export type DeclaredDefaultDeviation = Readonly<{
 }>;
 
 export function declaredDefaultDeviations(
-  items: ReadonlyArray<{ shotId?: string; params: SemanticGenerationCandidateParams; candidate: Pick<PlanCandidate, "providerId" | "modelId" | "mode"> }>,
+  items: ReadonlyArray<{ shotId?: string; params: SemanticGenerationCandidateParams; candidate: Pick<PlanCandidate, "providerId" | "modelId" | "mode" | "modelAuto"> }>,
   defaultFor: SemanticGenerationCandidateDeps["defaultModelForTaskKind"],
   names: Readonly<Record<string, string>> = {},
 ): DeclaredDefaultDeviation[] {
@@ -606,6 +628,8 @@ export function declaredDefaultDeviations(
     // 种类读建好的候选（它在建镜头那一刻已经和点名的模型对过账），不再按提示词另猜一遍。
     const taskKind = normalized(candidate.mode);
     if (!isTaskKind(taskKind)) return [];
+    // 宿主替新装的人挑的就是默认本身（短、长两个都是），不是「换了别家」。
+    if (candidate.modelAuto) return [];
     const declared = defaultFor(taskKind);
     if (!declared || (declared.providerId === candidate.providerId && declared.modelId === candidate.modelId)) return [];
     const userDefault = `${declared.providerId}/${declared.modelId}`;

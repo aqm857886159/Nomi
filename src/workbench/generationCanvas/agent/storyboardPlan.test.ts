@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { effectiveShotDurationSec, storyboardPlanToCreateNodesArgs, storyboardShotToCreateNodesArgs, type StoryboardPlan } from './storyboardPlan'
 import { buildAnchorSheetPrompt } from './storyboardPromptCompiler'
-import { parseStoryboardPlan, storyboardPlanSchema } from './storyboardPlanSchema'
+import { parseStoryboardPlan, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { storyboardProfileForKey } from './storyboardProfiles'
 
 const PLAN: StoryboardPlan = {
@@ -302,7 +302,7 @@ describe('ffDesc/lfDesc 静态首尾帧分解（W2 §4.1，对齐 ViMax ff_desc/
         index: 1, shotKind: 'video', durationSec: 6, anchorIds: ['a-hero'],
         ffDesc: '中近景静态：主角坐在电脑前，冷蓝屏幕光照亮侧脸',
         prompt: '镜头缓慢推近，他抬手点击连接',
-        keyframe: { enabled: true },
+        frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }],
       }],
     }
     const { nodes } = storyboardPlanToCreateNodesArgs(plan, opts)
@@ -317,7 +317,7 @@ describe('ffDesc/lfDesc 静态首尾帧分解（W2 §4.1，对齐 ViMax ff_desc/
       shots: [{
         index: 1, shotKind: 'video', durationSec: 6, anchorIds: ['a-hero'],
         ffDesc: 'planner 给的首帧', prompt: '运动',
-        keyframe: { enabled: true, prompt: '用户手改的首帧' },
+        frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '用户手改的首帧' } }],
       }],
     }
     const { nodes } = storyboardPlanToCreateNodesArgs(plan, opts)
@@ -327,7 +327,7 @@ describe('ffDesc/lfDesc 静态首尾帧分解（W2 §4.1，对齐 ViMax ff_desc/
   it('两者都没有 → 退回 shot.prompt（今天的行为，零退化）', () => {
     const plan: StoryboardPlan = {
       ...base,
-      shots: [{ index: 1, shotKind: 'video', durationSec: 6, anchorIds: ['a-hero'], prompt: '镜头推进', keyframe: { enabled: true } }],
+      shots: [{ index: 1, shotKind: 'video', durationSec: 6, anchorIds: ['a-hero'], prompt: '镜头推进', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] }],
     }
     const { nodes } = storyboardPlanToCreateNodesArgs(plan, opts)
     expect(nodes.find((n) => n.clientId === 'shot-1-keyframe')?.prompt).toContain('镜头推进')
@@ -359,11 +359,14 @@ describe('图片+视频分镜（video shot + keyframe.enabled）', () => {
         shotKind: 'video',
         durationSec: 6,
         anchorIds: ['a-hero', 'a-room', 'a-style'],
-        keyframe: {
-          enabled: true,
-          prompt: '主角坐在电脑前，冷蓝屏幕光照亮侧脸，中近景静态构图',
-          params: { aspect_ratio: '16:9' },
-        },
+        frames: [{
+          id: 'frame-1',
+          source: {
+            kind: 'generate',
+            prompt: '主角坐在电脑前，冷蓝屏幕光照亮侧脸，中近景静态构图',
+            params: { aspect_ratio: '16:9' },
+          },
+        }],
         prompt: '镜头从电脑屏幕缓慢推近主角侧脸，他抬手点击连接',
       },
       {
@@ -371,7 +374,7 @@ describe('图片+视频分镜（video shot + keyframe.enabled）', () => {
         shotKind: 'video',
         durationSec: 6,
         anchorIds: ['a-hero', 'a-style'],
-        keyframe: { enabled: true, prompt: '主角眼眶湿润的面部特写，背景全黑' },
+        frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '主角眼眶湿润的面部特写，背景全黑' } }],
         prompt: '固定近景，主角喉结微动，眼神从克制到崩溃',
       },
     ],
@@ -429,7 +432,7 @@ describe('图片+视频分镜（video shot + keyframe.enabled）', () => {
   it('parseStoryboardPlan 兼容合法的 shots 字符串化数组', () => {
     const parsed = parseStoryboardPlan({ ...IMAGE_VIDEO_PLAN, shots: JSON.stringify(IMAGE_VIDEO_PLAN.shots) })
     expect(parsed.shots).toHaveLength(2)
-    expect(parsed.shots[0].keyframe?.enabled).toBe(true)
+    expect(parsed.shots[0].frames?.[0]?.source.kind).toBe('generate')
   })
 
   it('parseStoryboardPlan 拒绝残缺的 shots 字符串，避免猜修坏方案', () => {
@@ -669,7 +672,7 @@ describe('整片默认 → 落画布节点参数（film-level passthrough）', (
       title: '首帧',
       anchors: [],
       aspectRatio: '9:16',
-      shots: [{ index: 1, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '镜一', keyframe: { enabled: true, prompt: '首帧' } }],
+      shots: [{ index: 1, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '镜一', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }] }],
     }
     const { nodes } = storyboardPlanToCreateNodesArgs(plan)
     expect(nodes).toHaveLength(2)

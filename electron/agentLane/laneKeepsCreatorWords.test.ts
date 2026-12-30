@@ -9,10 +9,9 @@ import { projectTimelineReadResult } from '../shared/agentCapabilities/timelineR
 import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
-import { laneCompactionSettings, recordSupersededReadEdits } from './laneContextBudget.mts'
-import type { OpenLaneOptions } from './laneRuntimePort'
+import { bindLaneTool, type OpenLaneOptions } from './laneRuntimePort'
 import { openLaneSession } from './laneSession.mjs'
-import { tidySessionWhenFull } from '../../tests/agent-runtime/laneTidyFixture.mjs'
+import { openTidyingTalk } from '../../tests/agent-runtime/laneTidyFixture.mjs'
 
 const tempDirs: string[] = []
 
@@ -22,16 +21,17 @@ afterEach(() => {
   }
 })
 
-// Same calibration as coord-handoff/reports/R-agent-context-life-scripts/longchat.ts
 const FIXED_OVERHEAD_TOKENS = 27_000
-// 76_384 − 16_384 = 60_000：这段 40 镜长对话真的会过整理线的窗口。
-const CONTEXT_WINDOW = 76_384
+// 这段 40 镜长对话真的会过整理线的窗口；自动 80% 时线在 80,000。
+const CONTEXT_WINDOW = 100_000
+const LINE = 80_000
 const SHOTS = 40
 const pad = (n: number) => String(n).padStart(2, '0')
+/** 假供应商的数法，故意和 `laneContextMeter` 的估法不同。 */
 const realTokens = (text: string): number => {
   let total = 0
   for (const ch of text) {
-    total += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 0.6 : 0.3
+    total += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 1.1 : 0.35
   }
   return Math.ceil(total)
 }
@@ -72,7 +72,7 @@ const OMITTED_NOTE = '这一句太长没带，原文在文稿里或可重读'
 const SHOT_PROMPT = (n: number) =>
   `清晨的旧城街口，${n % 2 ? '少年阿川' : '外婆'}站在早餐铺前，蒸汽从笼屉里升起，侧逆光勾出发丝，35mm 镜头，中景，缓慢推近。背景有骑车经过的邻居，色调偏暖，胶片颗粒。镜号备注 ${n}，衣服是洗旧的蓝布衫，鞋上有泥，手里攥着一张折过的车票，眼神看向画外右侧。`
 
-const specs = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]
+const tools = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map((spec) => bindLaneTool(spec, async () => { throw new Error('这里只回放记录，不真跑工具') }))
 
 interface LongChatOptions {
   withOversizedTurn5?: boolean
@@ -89,12 +89,10 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     provider: 'fixture',
     models: [{ id: 'chat', contextWindow: CONTEXT_WINDOW, maxTokens: 4_096 }],
   })
-  const compactionPrompts: string[] = []
-
   const providerContent = vi.fn(async (msg: LaneInputMessage) => msg.content)
   const options: OpenLaneOptions = {
     projectDir,
-    tools: [],
+    tools,
     systemPrompt: 'sys',
     fetch: globalThis.fetch,
     model: {
@@ -103,6 +101,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
       modelId: 'chat',
       baseURL: 'https://fixture.invalid',
       authType: 'none',
+      contextWindow: CONTEXT_WINDOW,
     },
     input: {
       capture: () => ({ approvalPolicy: { mode: 'request' } }),
@@ -112,7 +111,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
       rewritePayload: (payload) => payload,
     },
   }
-  const settings = laneCompactionSettings(CONTEXT_WINDOW)
+  const talk = await openTidyingTalk({ session, faux, options })
 
   const shots = Array.from({ length: SHOTS }, (_, i) => ({ n: i + 1, prompt: SHOT_PROMPT(i + 1), version: 1 }))
   const videoId = (n: number) => `node-shot${pad(n)}-video-7f3a9c21`
@@ -167,6 +166,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     operation: 'read_timeline',
     revision: String(tlRev),
     fps: 30,
+    aspectRatio: '16:9',
     scale: 1,
     playheadFrame: 0,
     durationFrames: SHOTS * 90,
@@ -260,13 +260,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
   const compactIfNeeded = async (turn: number) => {
     if (opts.blockCompaction) return
     const before = totalRequestsTokens()
-    faux.setResponses([
-      fauxAssistantMessage('summary placeholder'),
-      fauxAssistantMessage('turn prefix placeholder'),
-    ])
-    const tidied = await tidySessionWhenFull({ session, faux, options, settings })
-    if (tidied) {
-      compactionPrompts.push(...tidied.requests)
+    if (await talk.next()) {
       compactions.push({
         turn,
         tokensBefore: before,
@@ -298,6 +292,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     })
   }
 
+  faux.setResponses(Array.from({ length: 40 }, () => fauxAssistantMessage('summary placeholder')))
   try {
     for (const [index, turn] of turns.entries()) {
       const turnNumber = index + 1
@@ -313,7 +308,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
       for (const step of turn.steps ?? []) {
         const id = `call-${++call}`
         await appendAssistant([fauxToolCall(step.tool, step.args, { id })])
-        const entryId = await session.appendMessage({
+        await session.appendMessage({
           role: 'toolResult',
           toolCallId: id,
           toolName: step.tool,
@@ -321,7 +316,6 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
           isError: false,
           timestamp: ++ts,
         } satisfies AgentMessage)
-        await recordSupersededReadEdits(session, specs, entryId)
         await compactIfNeeded(turnNumber)
       }
       await appendAssistant([{ type: 'text', text: turn.reply }])
@@ -336,22 +330,24 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     return {
       compactions,
       finalTokens: totalRequestsTokens(),
-      compactionPrompts,
+      compactionPrompts: talk.requests,
       prefixLengths,
       snapshotLengthAtCompaction: postCompactionSnapshots[0]?.length ?? 0,
     }
   } finally {
+    talk.dispose()
     await opened.release()
   }
 }
 
 describe('I-agent-keeps-creator-words: preserve creator utterances verbatim across compaction', () => {
-  it('keeps all 4 buried phrases verbatim in chronological order after compaction, stays under 40k tokens, and avoids re-compacting for 5 turns', async () => {
+  it('keeps all 4 buried phrases verbatim in chronological order after compaction, tidies only near the line, and avoids re-compacting for 5 turns', async () => {
     const result = await runFortyShotLongChat()
     expect(result.compactions.length).toBeGreaterThanOrEqual(1)
     const first = result.compactions[0]!
-    expect(first.tokensBefore).toBeGreaterThan(60_000)
-    expect(first.tokensAfter).toBeLessThan(40_000)
+    expect(first.tokensBefore).toBeGreaterThan(LINE * 0.9)
+    expect(first.tokensBefore).toBeLessThan(CONTEXT_WINDOW)
+    expect(first.tokensAfter).toBeLessThan(LINE * 0.7)
     // No re-compaction within the next 5 turns after the first compaction.
     if (result.compactions.length > 1) {
       expect(result.compactions[1]!.turn - first.turn).toBeGreaterThan(5)
@@ -386,8 +382,7 @@ describe('I-agent-keeps-creator-words: preserve creator utterances verbatim acro
     const result = await runFortyShotLongChat({ withOversizedTurn5: true })
     expect(result.compactions.length).toBeGreaterThanOrEqual(1)
     const first = result.compactions[0]!
-    // 6 万的线现在留最近 7,500（以前封顶 5,000）：整理完仍离线四分之一以上，五个回合内不再整理。
-    expect(first.tokensAfter).toBeLessThan(45_000)
+    expect(first.tokensAfter).toBeLessThan(LINE * 0.7)
     expect((result.compactions[1]?.turn ?? Infinity) - first.turn).toBeGreaterThan(5)
     expect(first.requestText).toContain(`第 5 句：${OMITTED_NOTE}`)
     expect(first.requestText).not.toContain(OVERSIZED_MARKER)
@@ -397,9 +392,9 @@ describe('I-agent-keeps-creator-words: preserve creator utterances verbatim acro
     }
   })
 
-  it('fails the goal if compaction is disabled (block-all exceeds 60k tokens)', async () => {
+  it('fails the goal if compaction is disabled (the talk outgrows the window)', async () => {
     const blocked = await runFortyShotLongChat({ blockCompaction: true })
     expect(blocked.compactions).toHaveLength(0)
-    expect(blocked.finalTokens).toBeGreaterThan(60_000)
+    expect(blocked.finalTokens).toBeGreaterThan(CONTEXT_WINDOW)
   })
 })

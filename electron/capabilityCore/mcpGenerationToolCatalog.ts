@@ -11,7 +11,7 @@ import { LOCAL_EDIT_ANNOTATIONS, READ_ONLY_ANNOTATIONS } from '../shared/agentCa
  */
 import { z } from "zod";
 import { toRuntimeJsonSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
-import { generationPlanInputSchema, GENERATION_RECONCILE_OUTCOMES } from "../shared/agentCapabilities/generationPlanSchemas";
+import { generationPlanInputSchema, GENERATION_RECONCILE_OUTCOMES, storyboardAuthorFieldsSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import {
   assertPaidBoundaryExternalSurface,
   paidBoundaryAnnotations,
@@ -25,16 +25,20 @@ const create = generationPlanInputSchema.options[1].omit({ operation: true, newP
 const edit = generationPlanInputSchema.options[2].shape;
 const identity = { providerId: true, modelId: true } as const;
 const selection = { model: create.shape.modelId };
+// External agents have no video-deconstruct tool, so learnedFrom stays in-app only;
+// if an external plan passes it anyway, the strict storyboard schema rejects it as an extra key.
+const externalStoryboard = z.lazy(() => storyboardAuthorFieldsSchema.unwrap().omit({ learnedFrom: true }));
 export const generationCreateMcpSchema = create.omit(identity).extend({
+  storyboard: externalStoryboard.optional(),
   ...selection,
-  shots: z.array(create.shape.shots.unwrap().element.omit(identity).extend(selection)).optional(),
+  shots: z.array(create.shape.shots.unwrap().element.omit(identity).extend({ storyboard: externalStoryboard.optional(), ...selection })).optional(),
 });
 const generationTransportSchema = generationCreateMcpSchema.extend({
   leaseHandle: z.string(),
   projectId: z.string().optional(),
   operationId: edit.operationId.optional(),
   shotId: edit.shotId.describe("shots[].shotId"),
-  patch: edit.patch.unwrap().omit(identity).extend(selection).optional(),
+  patch: edit.patch.unwrap().omit(identity).extend({ storyboard: externalStoryboard.optional(), ...selection }).optional(),
 }).refine(args => args.startSegment === undefined || !args.operationId, {
   path: ["startSegment"], message: "Continue the script without operationId. Each batch creates a new draft.",
 });
@@ -80,7 +84,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     // T6 · 预览草稿将用的模型/模式/参数/参考 + 定价；不调用模型、不封存（RO，编译预演相位）。
     name: "nomi_operation_preview",
     title: "预览生成方案与价格",
-    description: "预览模型/模式/参数/参考/不支持字段/定价；不调模型，未知价非0。",
+    description: "Preview a drafted operation's resolved model, mode, parameters, references, dropped fields, and price estimate (unknown price is null, never 0). Requires leaseHandle and operationId from nomi_operation_plan. Read-only; never starts generation. Next: nomi_operation_gate.",
     inputSchema: {
       type: "object",
       properties: operationAddress,
@@ -127,7 +131,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     // T8 · 在计划已封存且确认有效后开始单次生成（$ 提交）。前置 approvedReceiptId 有效，与 T7 分家（形状约束3）。
     name: "nomi_operation_execute",
     title: "执行已确认的生成",
-    description: "执行已批方案，重放幂等。",
+    description: "Start a sealed, approved generation using leaseHandle, operationId, and receipt from nomi_operation_gate. Spends credit; replay is idempotent for the same approved operationId. Never resubmit unknown status: use nomi_operation_control(action=reconcile).",
     inputSchema: {
       type: "object",
       properties: { waitMs: OPERATION_WAIT_MS, projectId: { type: "string" }, leaseHandle: { type: "string" }, operationId: { type: "string" }, receiptId: { type: "string" }, receiptToken: { type: "string" } },

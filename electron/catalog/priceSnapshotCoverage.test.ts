@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { priceFromSnapshot, quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { renderFinalPriceRequest } from "../ai/onboarding/vendorPriceRequest";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
-import { sendCostPillText, sendCostRoughPrinted } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
+import i18n from "../../src/i18n";
+import { sendCostPillText, sendCostRoughPrinted, type PriceTranslate } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import { ensureArchetypeNodeMeta } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import type { ActiveBuiltinCatalog } from "../shared/activeBuiltinCatalog.generated";
 import type { VendorPricePreview, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
 import { modeTransportFor, resolveModelArchetype } from "../shared/modelArchetypes";
@@ -11,6 +14,8 @@ import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { parsePriceSnapshot, snapshotModelId } from "./priceSnapshotShape";
 import snapshot from "./priceSnapshot.json";
+
+const tOf = (locale: string) => i18n.getFixedT(locale) as unknown as PriceTranslate;
 
 const { vendors } = parsePriceSnapshot(snapshot);
 // 和 gen-model-facts.mjs 的 collectActiveBuiltinModels 同源，包含别名和样片执行行。
@@ -84,14 +89,14 @@ describe("default media price coverage", () => {
   });
 
   it.each([
-    ["doubao-seedream-4.5", "seedream-4.5", { size: "1:1", resolution: "2K" }, 0.026, "≈0.26"],
-    ["flux-3-image", "flux-3-image", { aspect_ratio: "auto", resolution: "1k", grounding: true }, 0.048, "≈0.48"],
-  ] as const)("prints the default %s credit quote with ≈", (modelKey, model, fields, usd, credits) => {
+    ["doubao-seedream-4.5", "seedream-4.5", { size: "1:1", resolution: "2K" }, 0.026, "约 0.26 积分"],
+    ["flux-3-image", "flux-3-image", { aspect_ratio: "auto", resolution: "1k", grounding: true }, 0.048, "约 0.48 积分"],
+  ] as const)("prints the default %s credit quote in words", (modelKey, model, fields, usd, credits) => {
     const payload = imageNodeRequest(modelKey, modelKey === "doubao-seedream-4.5" ? "seedream" : modelKey);
     expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({ body: { model, ...fields } });
     const price = quoteFinalRequest(payload, catalog);
     expect(price).toMatchObject({ kind: "estimate", origin: "snapshot", usd });
-    if (price?.kind === "estimate") expect(sendCostPillText(price, "zh-CN", "credits")).toBe(credits);
+    if (price?.kind === "estimate") expect(sendCostPillText(price, "zh-CN", "credits", tOf("zh-CN"))).toBe(credits);
   });
 
   it("keeps Sunburst auto distinct from the published 1:1 output price at the same 1K quality", () => {
@@ -123,7 +128,7 @@ describe("default media price coverage", () => {
       kind: "text_to_image", prompt: "Waves", extras: { modelKey },
     } }, catalog);
     expect(price).toMatchObject({ kind: "rough", basis: "official-token", sourceReason: "token", usd: 0.02688 });
-    if (price?.kind === "rough") expect(sendCostRoughPrinted(price, "en", "credits").text).toBe("≈0.27");
+    if (price?.kind === "rough") expect(sendCostRoughPrinted(price, "en", "credits", tOf("en")).text).toBe("about 0.27 credits");
   });
 
   it.each([
@@ -149,6 +154,8 @@ describe("default media price coverage", () => {
       const { vendorKey, modelKey, kind } = model;
       if (kind !== "video" && kind !== "image") continue;
       if (vendorKey !== "apimart" && !vendors[vendorKey]) continue;
+      const snapshot = vendors[vendorKey]!;
+      if (snapshot.coverage === "listed-models" && !snapshot.models[snapshotModelId(snapshot, modelKey)]) continue;
       const id = vendorKey + "/" + modelKey;
       visited.add(id);
       const archetype = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: modelKey } });
@@ -190,4 +197,44 @@ describe("default media price coverage", () => {
     expect(unknown).toEqual([]);
     expect(nonExact).toEqual([]);
   });
+});
+
+describe("Agnes Video 2.5 official per-second prices", () => {
+  it("keeps other Agnes models outside the newly verified quote coverage", () => {
+    expect(Object.keys(vendors.agnes!.models)).toEqual(["agnes-video-2.5"]);
+    for (const modelKey of ["agnes-video-2.5-flash", "agnes-video-v2.0"]) {
+      expect(quoteFinalRequest({ vendorKey: "agnes", request: { kind: "text_to_video", prompt: "Waves", extras: { modelKey } } }, catalog)).toBeNull();
+    }
+  });
+
+  it("quotes the saved 960P canvas node using the same 720P request as generation", () => {
+    const node = createGenerationNode({ id: "video", kind: "video", prompt: "Waves" });
+    node.meta = ensureArchetypeNodeMeta({ modelVendor: "agnes", modelKey: "agnes-video-2.5", size: "960P", duration: "8" }, getArchetypeById("agnes-video-2.5")!)!;
+    const payload = priceRequest(node, { nodes: [node], edges: [] })!;
+    expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({ body: { size: "720P", seconds: "8" } });
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: "estimate", unit: "usd", usd: 0.2 });
+    expect(node.meta.size).toBe("960P");
+  });
+
+  it("uses the documented reference billing and does not claim a complete video-input quote", () => {
+    const payload: VendorPriceRequest = { vendorKey: "agnes", request: {
+      kind: "image_to_video", prompt: "Waves", extras: { modelKey: "agnes-video-2.5", mode: "reference", size: "1080P", duration: 8,
+        archetypeInput: { mode: "reference", images: Array.from({ length: 6 }, (_, i) => `https://example.com/${i}.png`) } },
+    } };
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: "estimate", usd: 0.325 });
+    const videoReference: VendorPriceRequest = { ...payload, request: { ...payload.request,
+      extras: { ...payload.request.extras, archetypeInput: { mode: "reference", videos: ["https://example.com/reference.mp4"] } },
+    } };
+    expect(quoteFinalRequest(videoReference, catalog)).toMatchObject({ kind: "rough", basis: "input-media-assumed" });
+  });
+
+  it.each([["720P", 0.025], ["1080P", 0.040], ["1K", 0.040], ["2K", 0.055]] as const)(
+    "quotes the rendered %s tier at its published rate", (size, rate) => {
+      const request: VendorPriceRequest = { vendorKey: "agnes", request: {
+        kind: "text_to_video", prompt: "Waves", extras: { modelKey: "agnes-video-2.5", size, duration: 8, aspect_ratio: "1:1" },
+      } };
+      expect(renderFinalPriceRequest(request, catalog)).toMatchObject({ body: { seconds: "8", size } });
+      expect(quoteFinalRequest(request, catalog)).toMatchObject({ kind: "estimate", unit: "usd", usd: 8 * rate });
+    },
+  );
 });

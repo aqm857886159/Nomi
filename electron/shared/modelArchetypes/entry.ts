@@ -2,7 +2,7 @@
 // 免得经 index.ts 转出的 ../videoCapabilities 绕成环（check:boundaries）。
 import { builtinVendorKeyOfKey } from "../builtinVendorIdentity";
 import { anchorsConsumedBy } from './anchorPolicy';
-import { modelNameSourceFor, scopeArchetypeModelNames, type ModelNameSource } from "./modelNameSource";
+import { connectionWireModel, modelNameSourceFor, scopeArchetypeModelNames, type ModelNameSource } from "./modelNameSource";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import { normalizeDeclaredControls } from "../videoCapabilities/paramValue";
 import type { ModelArchetype, ModelArchetypeVariant } from "./types";
@@ -89,6 +89,10 @@ function readArchetypeIdFromMeta(meta: unknown): string | null {
   return null;
 }
 
+export type VariantWithInputs = ModelArchetypeVariant & {
+  modeInputs?: Record<string, Pick<ModelArchetype["modes"][number], "slots" | "maxTotalReferences">>;
+};
+
 /**
  * 「全部档」记号：问的是这个模型**任一档**的事（剥掉别的档留下的旧键、画档位轴、名单层一行一模型……），
  * 不是某一档的参数。名字上看得出是有意的；用到它的生产文件是一张只减不增的名单（archetypeSingleEntry.structure.test.ts）。
@@ -109,10 +113,11 @@ export type ArchetypeVariantPick =
   | ((archetype: ModelArchetype) => ArchetypeVariantRequest)
   | typeof EVERY_VARIANT;
 
-/** 每份基础档案按（供应商, 型号名来源）作用域后的结果；同一组输入同一个对象（渲染层靠引用相等省重渲染）。 */
+/** 每份基础档案按（供应商, 型号名来源, 声明过额外限制的连接名）作用域后的结果；同一组输入同一个对象（渲染层靠引用相等省重渲染）。 */
 const scopedCache = new WeakMap<ModelArchetype, Map<string, ModelArchetype>>();
 /** 作用域后的档案按档收窄的结果；记着收窄时那份 paramOverrides 与 allowedModeIds（测试夹具会临时装卸），换了就重算。 */
 const narrowedCache = new WeakMap<ModelArchetype, Map<string, {
+  modeInputs: VariantWithInputs["modeInputs"];
   overrides: ModelArchetypeVariant["paramOverrides"];
   allowedModeIds: ModelArchetypeVariant["allowedModeIds"];
   value: ModelArchetype;
@@ -157,13 +162,25 @@ function archetypeCarriesModelNames(archetype: ModelArchetype): boolean {
 
 function scopedArchetype(base: ModelArchetype, model: ArchetypeModelLike): ModelArchetype {
   const source = archetypeCarriesModelNames(base) ? modelNameSourceFor(model) : undefined;
-  const key = `${typeof model.vendorKey === "string" ? model.vendorKey.trim() : ""}\u0000${source ?? ""}`;
+  const vendor = typeof model.vendorKey === "string" ? model.vendorKey.trim() : "";
+  // 只拆有独立约束的具体连接名。换供应商时也要能找回原名，不让别的连接占用这一份缓存。
+  const wire = base.connectionOptionConstraints ? connectionWireModel(model) : "";
+  const row = base.connectionOptionConstraints?.some((rule) => rule.modelKeys.includes(wire)) ? wire : "";
+  const key = `${vendor}\u0000${source ?? ""}\u0000${row}`;
   let byKey = scopedCache.get(base);
   const hit = byKey?.get(key);
   if (hit) return hit;
   // 型号名按供应商作用域解析：这家这一行不接受档案的型号名 → 档案只给参数（modelNameSource.ts，唯一一处）。
   const resolved = scopeArchetypeModelNames(specializeArchetypeForVendor(base, model.vendorKey), source);
-  const raw: ModelArchetype = { ...resolved, modes: resolved.modes.map((mode) => ({ ...mode, consumesAnchors: anchorsConsumedBy(mode) })) };
+  const extra = base.connectionOptionConstraints?.find((rule) => rule.vendorKey === vendor && rule.modelKeys.includes(row))?.byKey;
+  const raw: ModelArchetype = { ...resolved, modes: resolved.modes.map((mode) => {
+    const params = extra ? mode.params.map((control) => {
+      const rules = extra[control.key];
+      if (!Array.isArray(rules)) return control;
+      return { ...control, retainUnavailableValue: true as const, optionConstraints: [...(control.optionConstraints ?? []), ...rules] };
+    }) : mode.params;
+    return { ...mode, params, consumesAnchors: anchorsConsumedBy(mode) };
+  }) };
   // 声明门放在最后：供应商特化、型号名作用域都按档案原文做完，门里拿到的只有内部类型。
   const value = admitDeclaredModes(raw);
   if (!byKey) scopedCache.set(base, (byKey = new Map()));
@@ -177,34 +194,35 @@ function scopedArchetype(base: ModelArchetype, model: ArchetypeModelLike): Model
 
 /**
  * 按档收窄——**唯一一份写法**：按 `allowedModeIds` 收窄可用方式（如 Veo 3.1 Lite 仅 t2v），再给各方式的 params
- * 叠上这一档的 paramOverrides（如 Seedance fast 的清晰度只 480/720）。没有档、这一档没有改写且不限方式 →
+ * 叠上这一档的 paramOverrides，按 modeInputs 投影参考槽和总量限制。没有档、这一档没有改写且不限方式 →
  * 原样返回全集那个对象。改写按档案原文写，所以叠在声明门之前那份上，叠完的方式再过声明门；没改写的方式沿用全集里已过门的那个。
  */
 function narrowToVariant(every: ModelArchetype, pick: ArchetypeVariantPick): ModelArchetype {
   if (pick === EVERY_VARIANT) return every;
   const request = typeof pick === "function" ? pick(every) : pick;
-  const variant = resolveArchetypeVariant(every, { variantId: request.variantId, modelId: request.modelId });
+  const variant: VariantWithInputs | null = resolveArchetypeVariant(every, { variantId: request.variantId, modelId: request.modelId });
   const overrides = variant?.paramOverrides;
   const allowedModeIds = variant?.allowedModeIds;
-  if (!variant || (!overrides && !allowedModeIds)) return every;
+  if (!variant || (!overrides && !allowedModeIds && !variant.modeInputs)) return every;
   let byVariant = narrowedCache.get(every);
   const hit = byVariant?.get(variant.id);
-  if (hit && hit.overrides === overrides && hit.allowedModeIds === allowedModeIds) return hit.value;
+  if (hit && hit.modeInputs === variant.modeInputs && hit.overrides === overrides && hit.allowedModeIds === allowedModeIds) return hit.value;
   const raw = declaredRawOf.get(every) ?? every;
   const modes = every.modes.flatMap((mode, index) => {
     if (allowedModeIds && !allowedModeIds.includes(mode.id)) return [];
     const fn = overrides?.[mode.id];
-    if (!fn) return [mode];
+    const inputs = variant.modeInputs?.[mode.id];
+    if (!fn) return inputs ? [{ ...mode, ...inputs }] : [mode];
     const rawMode = raw.modes[index]?.id === mode.id ? raw.modes[index] : mode;
     const params = normalizeDeclaredControls(fn(rawMode.params));
-    return [{ ...mode, params: [...params] }];
+    return [{ ...mode, ...inputs, params: [...params] }];
   });
   const defaultModeId = modes.some((mode) => mode.id === every.defaultModeId)
     ? every.defaultModeId
     : (modes[0]?.id ?? every.defaultModeId);
   const value: ModelArchetype = { ...every, modes, defaultModeId };
   if (!byVariant) narrowedCache.set(every, (byVariant = new Map()));
-  byVariant.set(variant.id, { overrides, allowedModeIds, value });
+  byVariant.set(variant.id, { overrides, allowedModeIds, modeInputs: variant.modeInputs, value });
   const scope = resolvedScope.get(every);
   if (scope) resolvedScope.set(value, { ...scope, variant: request });
   everyVariantOf.set(value, every);
@@ -264,12 +282,20 @@ export function everyBuiltInArchetype(): readonly ModelArchetype[] {
   return MODEL_ARCHETYPES;
 }
 
+function resolveByIdOrUniqueLegacy(archetypeId: string | null | undefined): ModelArchetype | null {
+  const direct = getArchetypeById(archetypeId);
+  if (direct) return direct;
+  if (!archetypeId) return null;
+  const legacyCandidates = legacyArchetypesById.get(archetypeId);
+  return legacyCandidates?.length === 1 ? legacyCandidates[0] : null;
+}
+
 /**
  * 无界面 / Agent / MCP 发送缺参兜底：这个内置档案 × 任务种类 × 供应商的主方式声明了哪些默认值（推法见 catalogFacts.headlessDefaultsOf）。
- * 按目录行记着的 archetypeId 找（与以前那张生成表同一个键）；认不出 / 没有默认值 → undefined。
+ * 按目录行记着的 archetypeId 找（与以前那张生成表同一个键）；已退役档案 id 经唯一 legacyIds 迁移到后继；认不出 / 没有默认值 → undefined。
  */
 export function builtInHeadlessDefaults(archetypeId: string | null | undefined, taskKind: string, vendorKey: string | null | undefined): Readonly<Record<string, unknown>> | undefined {
-  const archetype = getArchetypeById(archetypeId);
+  const archetype = resolveByIdOrUniqueLegacy(archetypeId);
   const perKind = archetype ? headlessDefaultsOf(archetype)[taskKind] : undefined;
   if (!perKind) return undefined;
   return (typeof vendorKey === "string" ? perKind[vendorKey] : undefined) ?? perKind["*"];
@@ -277,7 +303,7 @@ export function builtInHeadlessDefaults(archetypeId: string | null | undefined, 
 
 /** 这个内置档案这种任务的 `size` 键是不是比例语义（推法见 catalogFacts.sizeRatioTaskKindsOf）；认不出档案或不是 → undefined（调用方回退按默认值猜）。 */
 export function builtInSizeIsRatioSemantic(archetypeId: string | null | undefined, taskKind: string): true | undefined {
-  const archetype = getArchetypeById(archetypeId);
+  const archetype = resolveByIdOrUniqueLegacy(archetypeId);
   return archetype && sizeRatioTaskKindsOf(archetype).has(taskKind) ? true : undefined;
 }
 
@@ -286,7 +312,7 @@ export function builtInSizeIsRatioSemantic(archetypeId: string | null | undefine
  * 认不出档案 → undefined。
  */
 export function builtInModeManifest(archetypeId: string | null | undefined): Readonly<{ defaultModeId: string; modes: Readonly<Record<string, string>> }> | undefined {
-  const archetype = getArchetypeById(archetypeId);
+  const archetype = resolveByIdOrUniqueLegacy(archetypeId);
   return archetype ? modeManifestOf(archetype) : undefined;
 }
 
@@ -347,7 +373,8 @@ function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null 
   // and fall through to the existing curated resolution path.
   const custom = customCapabilityArchetypeForModel(model);
   if (custom) return custom;
-  const explicit = getArchetypeById(readArchetypeIdFromMeta(model.meta));
+  const explicitId = readArchetypeIdFromMeta(model.meta);
+  const explicit = getArchetypeById(explicitId);
   if (explicit) {
     // A formerly shared profile may split by model version. Migrate only a declared
     // legacy ID with matching model identity; other explicit/user profiles keep priority.
@@ -357,6 +384,20 @@ function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null 
     const migrated = legacyCandidates.find((candidate) =>
       identifiers.some((identifier) => candidate.identifierPatterns.some((pattern) => matchesLastSegment(identifier, pattern))));
     return migrated ?? explicit;
+  }
+  if (explicitId) {
+    // Retired archetype IDs removed from MODEL_ARCHETYPES still migrate cleanly at read time
+    // when an active successor declares them in `legacyIds` (preserving v0.25.1 projects & custom relays).
+    const legacyCandidates = legacyArchetypesById.get(explicitId);
+    if (legacyCandidates?.length) {
+      const identifiers = [model.modelKey, model.modelAlias].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+      for (const match of [matchesCaseExact, matchesExact, matchesLastSegment]) {
+        const migrated = legacyCandidates.find((candidate) =>
+          identifiers.some((identifier) => candidate.identifierPatterns.some((pattern) => match(identifier, pattern))));
+        if (migrated) return migrated;
+      }
+      if (legacyCandidates.length === 1) return legacyCandidates[0];
+    }
   }
   const identifiers = [model.modelKey, model.modelAlias].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
   if (identifiers.length === 0) return null;
@@ -400,16 +441,17 @@ export function specializeArchetypeForVendor(archetype: ModelArchetype, vendorKe
     if (scope.model.vendorKey === key) return archetype;
     return narrowToVariant(scopedArchetype(scope.base, { ...scope.model, vendorKey: key }), scope.variant);
   }
-  if (!archetype.modes.some((mode) => mode.vendorParams?.[key] || mode.slots.some((slot) => slot.vendorMax?.[key] !== undefined))) return archetype;
+  if (!archetype.modes.some((mode) => mode.vendorParams?.[key] || mode.vendorHints?.[key] || mode.slots.some((slot) => slot.vendorMax?.[key] !== undefined))) return archetype;
   return {
     ...archetype,
     modes: archetype.modes.map((m) => {
       const vp = m.vendorParams?.[key];
+      const vh = m.vendorHints?.[key];
       const slots = m.slots.map((slot) => {
         const max = slot.vendorMax?.[key];
         return max === undefined ? slot : { ...slot, max };
       });
-      return { ...m, slots, params: vp ?? m.params };
+      return { ...m, ...(vh !== undefined ? { hint: vh } : {}), slots, params: vp ?? m.params };
     }),
   };
 }
@@ -472,4 +514,12 @@ export function builtInParameterKeys(): ReadonlySet<string> {
     }
   }
   return keys;
+}
+
+/**
+ * 目录里支持「改一块」且收标注线（`markup_url`）的那一族名称，供用户尚未连任何局部改图模型时点名引导。
+ * 收拢在档案唯一入口内，避免调用方在入口外遍历整张内置档案表。
+ */
+export function builtInRegionEditPreferredLabel(): string {
+  return MODEL_ARCHETYPES.find((archetype) => archetype.regionEdit?.key === "markup_url")?.label ?? "";
 }

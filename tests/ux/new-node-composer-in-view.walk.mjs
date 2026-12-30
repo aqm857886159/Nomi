@@ -68,7 +68,7 @@ const COMPOSER_HINT = '[data-canvas-composer-hint]'
 /** 两组文案都是拍板图 WindowNarrow 上同一个元素（功能普查 WN-28）：胶囊带这个锚点，走查失败信息带这条断言名。 */
 const EDGE_HINT_BOARD = 'canvas.edge-hint'
 const EDGE_HINT_ASSERT = `board:WindowNarrow/${EDGE_HINT_BOARD}`
-const IMPORT_INPUT = 'input[type="file"][accept="image/*,video/*"]'
+const IMPORT_INPUT = `${CANVAS_ADD_BAR} > input[type="file"][multiple]`
 const IMPORT_FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/test-upload.png')
 // 「生成面板在…」的两轨文案按键从词典取（generationCommon.canvas.arrival.composer.*），走查不另抄一份。
 const COMPOSER_HINT_TEXT = Object.fromEntries(['zh-CN', 'en'].map((locale) => [locale,
@@ -292,7 +292,7 @@ async function checkPortraitResult(win, tag, locale) {
 async function checkImport(win, tag) {
   const countBefore = await win.locator(NODE).count()
   const before = await readCanvasViewport(win)
-  await win.locator(IMPORT_INPUT).first().setInputFiles(IMPORT_FIXTURE)
+  await win.locator(IMPORT_INPUT).setInputFiles(IMPORT_FIXTURE)
   await win.waitForFunction(({ node, n }) => document.querySelectorAll(node).length > n, { node: NODE, n: countBefore }, { timeout: stationTimeout({ operations: 1 }) }).catch(() => {})
   await win.waitForTimeout(900)
   const after = await readCanvasViewport(win)
@@ -462,7 +462,13 @@ async function runCombo(size, track) {
           }
           // 默认窗口所有节点落点和主干差都不超过 20 像素（视频出生即 420×236、图片 340×340，不再按避让足迹虚抬）。
           if (want && m.node && want.y - m.node.y > 20) fail(`${label}：1440×960 落点 y ${m.node.y} 比主干基线 ${want.y} 提高了 ${(want.y - m.node.y).toFixed(1)}，超过 20`)
-          if (m.card && m.topDock !== null && m.card.bottom > m.topDock + 0.5) fail(`${label}：1440×960 底栏下沿 ${m.card.bottom.toFixed(1)} 压到停靠条上沿 ${m.topDock.toFixed(1)} 下面`)
+          // 只核底栏卡正下方的停靠条，横向哪怕仅重叠一小截也要核。
+          if (m.card) {
+            for (const dock of m.docks) {
+              if (dock.right <= m.card.x || dock.left >= m.card.x + m.card.w) continue
+              if (m.card.bottom > dock.top + 0.5) fail(`${label}：1440×960 底栏下沿 ${m.card.bottom.toFixed(1)} 压到停靠条上沿 ${dock.top.toFixed(1)} 下面（${dock.cls}）`)
+            }
+          }
         }
       }
       // 撤销这次新建，回到空画布再量下一种（Cmd/Ctrl+Z 是产品的撤销，不是绕过界面写 store）。

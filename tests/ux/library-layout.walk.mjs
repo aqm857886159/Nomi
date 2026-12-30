@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
+import { buildWorld } from './_world.mjs'
 import { expect, clickOrFail, proveProbe, expectAbsent, applyColorSchemeForShot, waitForVisualQuiescence } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -52,10 +53,13 @@ fs.writeFileSync(brokenSkillPath, '---\nname: walk-broken-manifest\ndescription:
 const notSkillPath = path.join(skillFiles, 'notes.txt')
 fs.writeFileSync(notSkillPath, 'not a skill')
 
+// 一个项目都没有时不露三个标签：先放一个项目。
+const projects = await buildWorld({ projects: [{ name: '走查' }] })
 const run = await launchNomiApp({
   name: 'library-layout',
   settleMs: 0,
   settingsDir,
+  projectsDir: projects.projectsDir,
   viewportSize: { width: 1440, height: 900 },
   mainRequire: [path.join(repoRoot, 'scripts', 'walkthrough-network-guard.cjs'), path.join(repoRoot, 'tests', 'ux', '_promptLibraryReadGate.cjs')],
   env: { NOMI_TEST_NETWORK_GUARD: '1' },
@@ -89,6 +93,17 @@ const toolbar = (tab) => win.locator(`[data-library-toolbar="${tab}"]`)
 const box = async (locator) => locator.boundingBox()
 const opacity = (locator) => locator.evaluate((element) => getComputedStyle(element).opacity)
 const middle = (rect) => rect.y + rect.height / 2
+const expectActionsAtTitle = async (card) => {
+  const actions = card.locator('[data-prompt-card-actions]')
+  const image = card.locator('img[data-skill-media="image"]')
+  await expect.poll(() => image.evaluate((img) => img.naturalWidth > img.naturalHeight &&
+    Math.abs(img.clientHeight - img.clientWidth * img.naturalHeight / img.naturalWidth) < 1),
+  { message: '横版封面没有按原图比例显示' }).toBe(true)
+  await expect.poll(async () => {
+    const [title, buttons] = await Promise.all([box(card.locator('[data-prompt-card-title]')), box(actions)])
+    return Boolean(title && buttons && middle(buttons) >= title.y && middle(buttons) <= title.y + title.height)
+  }, { message: '同排有更高的卡时，编辑和删除也应留在本卡标题行' }).toBe(true)
+}
 
 // 实心主按钮：背景不透明且很暗（ink 底）。§1.8 一屏一个实心：库页 0 个，详情各 1 个。只在亮色下数。
 const solidButtons = (locator) => locator.evaluate((root) => {
@@ -174,7 +189,7 @@ try {
   const loadingProof = await proveProbe(loading, '重试时正在加载提示词')
   await shot('states-loading-zh-light')
   await readGate('pass')
-  await expect(page.locator('[data-library-section="builtin:source:builtin-expressions"]'), '放行之后内置没读出来').toBeVisible()
+  await expect(page.locator('[data-library-section="builtin:category:Advertising"]'), '放行之后内置没读出来').toBeVisible()
   await Promise.all([
     expectAbsent(error, { provenBy: errorProof, message: '重试成功后仍显示错误' }),
     expectAbsent(loading, { provenBy: loadingProof, message: '重试成功后仍在加载' }),
@@ -218,11 +233,8 @@ try {
   // 没有横向滚动的标签排。
   expect(await libraryMain.evaluate((root) => [...root.querySelectorAll('*')].some((element) => element.scrollWidth > element.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(element).overflowX))), '提示词库页上有横向滚动').toBe(false)
 
-  // 首页每组一行真卡片 +「全部 N ›」；点了 = 只看这一组、全部摊开（同左侧分类）。
-  const expressions = page.locator('[data-library-section="builtin:source:builtin-expressions"]')
-  await expect(expressions, 'board:PromptLibrary/prompt-lib.group').toContainText('表情预设')
-  const more = expressions.locator('[data-library-show-all]')
-  await expect(more, 'board:PromptLibrary/prompt-lib.group-more').toContainText('全部 25')
+  // 首页每组一行真卡片 +「全部 N ›」；图 14 拍板广告排到内置最前，表情预设往后挪。
+  await expect(page.locator('[data-library-section^="builtin:"]').first()).toHaveAttribute('data-library-section', 'builtin:category:Advertising')
   // ★9 第 15 条：挂着的媒体元素 ≤ 首屏可见卡片 + 一屏预取；首页没露出来的卡、屏外的卡一张都不挂（不挂就不发请求）。
   const mounted = await page.locator('[data-library-scroll]').first().evaluate((scroll) => {
     const box = scroll.getBoundingClientRect()
@@ -234,6 +246,23 @@ try {
   expect(mounted.cards, '首页把没露出来的卡也挂上了').toBeLessThan(221)
   console.log(`[library-layout] prompt page home: visible cards ${mounted.visible}, mounted cards ${mounted.cards}, mounted media ${mounted.media}`)
   await shot('prompt-page-zh-light')
+  const expressions = page.locator('[data-library-section="builtin:source:builtin-expressions"]')
+  const promptScroll = page.locator('[data-library-scroll]').first()
+  let expressionsMounted = (await expressions.count()) > 0
+  for (let step = 0; step < 40 && !expressionsMounted; step += 1) {
+    const moved = await promptScroll.evaluate((el) => {
+      const before = el.scrollTop
+      el.scrollTop = Math.min(el.scrollHeight, before + Math.max(240, el.clientHeight * 0.8))
+      return el.scrollTop !== before
+    })
+    expressionsMounted = (await expressions.count()) > 0
+    if (!moved) break
+  }
+  await expressions.scrollIntoViewIfNeeded()
+  await expect(expressions, '滚动后表情预设组不可见').toBeInViewport()
+  await expect(expressions, 'board:PromptLibrary/prompt-lib.group').toContainText('表情预设')
+  const more = expressions.locator('[data-library-show-all]')
+  await expect(more, 'board:PromptLibrary/prompt-lib.group-more').toContainText('全部 25')
   const moreProof = await proveProbe(more, '表情预设有全部入口')
   await clickOrFail(more, '表情预设「全部 25 ›」')
   await expect(nav.locator('[data-library-category="builtin:source:builtin-expressions"]')).toHaveAttribute('aria-current', 'true')
@@ -317,6 +346,7 @@ try {
   const actions = qcard.locator('[data-prompt-card-actions]')
   expect(await opacity(actions), '编辑 / 删除平时就露着').toBe('0')
   await qcard.hover()
+  await expectActionsAtTitle(qcard)
   await expect.poll(() => opacity(actions), { message: '悬停没有露出编辑 / 删除' }).toBe('1')
   await win.mouse.move(720, 20)
   await expect.poll(() => opacity(actions)).toBe('0')
@@ -491,7 +521,7 @@ try {
   await expect(meta).toContainText('内置')
   await expect(meta).toContainText('AGPL-3.0-only')
   await expect(meta.locator('a[href^="https://github.com/"]')).toHaveText('来源')
-  await expect(skillDetail.getByRole('heading', { name: '一、一致性的五个维度', exact: true }), 'board:SkillDetail/skill-detail.body').toBeVisible()
+  await expect(skillDetail.getByRole('heading', { name: '一、一致性的六个维度', exact: true }), 'board:SkillDetail/skill-detail.body').toBeVisible()
   await expect(skillDetail, '正文里漏出了 frontmatter').not.toContainText('metadata:')
   await expect(skillDetail.locator('[data-skill-detail-export]'), 'board:SkillDetail/skill-detail.export').toHaveAttribute('aria-label', zh('libraries.skill.exportPackage'))
   await expectAbsent(skillDetail.locator('[data-skill-detail-delete]'), {
@@ -544,7 +574,7 @@ try {
   const skillsPanel = await openRailDrawer(win, 'skills', '左栏「Skill」')
   const skillsDrawer = railDrawer(win, 'skills')
   expect(Math.round((await box(skillsDrawer)).width), 'board:LibraryDrawers/drawer.panel').toBeGreaterThanOrEqual(270)
-  await expect(skillsDrawer.locator('header h2'), 'board:LibraryDrawers/drawer.title').toHaveText('Skill')
+  await expect(skillsDrawer.locator('header h2'), 'board:LibraryDrawers/drawer.title').toHaveText(zh('appShell.rail.skills'))
   await expect(skillsDrawer.locator('header [data-skill-import]'), 'board:LibraryDrawers/drawer.import').toBeVisible()
   await expect(skillsDrawer.locator('header [data-skill-new]'), 'board:LibraryDrawers/drawer.new').toBeEnabled()
   await expect(skillsPanel.locator('input[type="search"]'), 'board:LibraryDrawers/drawer.search').toBeVisible()
@@ -568,15 +598,16 @@ try {
   await clickOrFail(menu.getByRole('menuitemradio').filter({ hasText: '我的' }), '菜单里选「我的」')
   await expect(filter).toHaveText('我的')
   await expect(skillsPanel.locator('[data-skill-card]'), '我的技能不是两张').toHaveCount(2)
-  // 项目里「放进对话」能点：挂成技能芯片、切到创作（行为不变）。
+  // 放进当前页的对话，挂上技能后仍在生成画布。
   await clickOrFail(skillsPanel.locator('[data-skill-card="skill:walk-improv-scene"]'), '打开我的技能')
   const drawerDetail = win.getByRole('dialog', { name: 'walk-improv-scene', exact: true })
   await expect(drawerDetail.locator('[data-skill-detail-add-to-chat]')).toBeEnabled()
   await clickOrFail(drawerDetail.locator('[data-skill-detail-add-to-chat]'), '点「放进对话」')
-  await expect(win.locator('[data-v4-chip="skill"]').first(), 'board:SkillDetail/skill-detail.add-to-chat').toContainText('walk-improv-scene')
-  await expect(win.locator('[data-mode="creation"]').first()).toHaveAttribute('aria-current', 'page')
+  await expect(win.locator('[data-v4-chip="skill"]:visible').first(), 'board:SkillDetail/skill-detail.add-to-chat').toContainText('walk-improv-scene')
+  await expect(win.locator('[data-shell-stage-center] [data-mode="generation"]'), '放进对话不应离开生成画布').toHaveAttribute('aria-current', 'page')
 
-  // 提示词抽屉（这时在创作里）：两列，封面下标题 + 类型；「分类 ▾」里同时管图片 / 视频。
+  // 从创作页打开提示词，后面才能验证「放上画布」确实切回生成页。
+  await switchWorkspace(win, 'creation', '切到创作页再打开提示词抽屉')
   const promptsPanel = await openRailDrawer(win, 'prompts', '左栏「提示词」')
   const promptsDrawer = railDrawer(win, 'prompts')
   await expect(promptsDrawer.locator('header [data-prompt-new]')).toBeVisible()
@@ -598,6 +629,12 @@ try {
   })
   expect(clampedInside, '抽屉里的文字封面：正文该被截断、且截断后不露半行').toEqual({ clamped: true, inside: true })
   await shot('drawer-prompt-zh-light')
+  await drawerQcard.locator('button').first().focus()
+  await win.keyboard.press('Tab')
+  const drawerActions = drawerQcard.locator('[data-prompt-card-actions]')
+  await expect(drawerActions.locator('button').first()).toBeFocused()
+  await expect.poll(() => opacity(drawerActions)).toBe('1')
+  await expectActionsAtTitle(drawerQcard)
   await clickOrFail(promptFilter, '提示词「分类 ▾」')
   await clickOrFail(win.getByTestId('library-category-menu').getByRole('menuitemradio', { name: '视频', exact: true }), '菜单里选「视频」')
   await expect(promptFilter).toHaveText('我的 · 视频')

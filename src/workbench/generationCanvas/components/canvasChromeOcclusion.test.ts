@@ -164,6 +164,7 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
     let composerGetRectCalls = 0
     let dockGetRectCalls = 0
     const composerEl = {
+      hasAttribute: () => false,
       getBoundingClientRect: () => {
         composerGetRectCalls += 1
         return composerRect
@@ -184,7 +185,20 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
       },
     } as unknown as HTMLElement
 
+    let cornerReads = 0
+    let capsulePresent = true
+    const capsule = {
+      getBoundingClientRect: () => {
+        cornerReads++
+        return { left: 400, top: 660, right: 496, bottom: 740, width: 96, height: 80 }
+      },
+    }
+    const slot = {
+      style: { visibility: '' },
+      querySelector: () => capsulePresent ? capsule : null,
+    }
     const stageEl = {
+      closest: () => ({ querySelector: () => slot }),
       getAttribute: () => null,
       querySelectorAll: () => [composerEl],
     } as unknown as HTMLElement
@@ -198,7 +212,7 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
     function Harness() {
       controller = useCanvasChromeOcclusionController()!
       const ref = React.useRef<HTMLElement | null>(dockEl)
-      useCanvasChromeOcclusion(ref)
+      useCanvasChromeOcclusion(ref, { withAgentCorner: true })
       return null
     }
 
@@ -212,6 +226,9 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
       expect(composerGetRectCalls).toBe(1)
       expect(dockGetRectCalls).toBe(1)
       expect(styleMap.get('clip-path')).toContain('path(nonzero,')
+      expect(slot.style.visibility).toBe('hidden')
+      expect(cornerReads).toBe(1)
+      expect(observedCount.get(slot)).toBe(1)
       expect(observedCount.get(composerEl)).toBe(1)
 
       // 叠加手势暂停（zoom-slider + reactflow-move）：30 轮更新期间应保持 0 次测量。
@@ -236,6 +253,7 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
       expect(dockGetRectCalls).toBe(0)
 
       // 松开最后一个暂停锁：量 1 次并更新 clip-path，且不重复 observe 同一个 composerEl。
+      expect(cornerReads).toBe(1)
       controller.endPause('zoom-slider')
       flushRaf()
       expect(composerGetRectCalls).toBe(1)
@@ -244,9 +262,29 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
       expect(styleMap.get('clip-path')).toBe(
         clipPathForHoles(200, 40, occludedHoles({ left: 100, top: 700, right: 300, bottom: 740 }, [composerRect])),
       )
+      expect(cornerReads).toBe(2)
+      expect(slot.style.visibility).toBe('')
+      // 紧靠时阴影可以相遇，纸人不应消失。真遮住发送才整块让位。
+      composerRect = { left: 250, top: 550, right: 500, bottom: 659, width: 250, height: 109 }
+      controller.notifySettled()
+      flushRaf()
+      expect(slot.style.visibility).toBe('')
+      composerRect = { ...composerRect, bottom: 695, height: 145 }
+      controller.notifySettled()
+      flushRaf()
+      expect(slot.style.visibility).toBe('hidden')
+      capsulePresent = false
+      controller.notifySettled()
+      flushRaf()
+      expect(slot.style.visibility).toBe('')
+      capsulePresent = true
+      controller.notifySettled()
+      flushRaf()
+      expect(slot.style.visibility).toBe('hidden')
     } finally {
       renderer.close()
     }
+    expect(slot.style.visibility).toBe('')
   })
 })
 

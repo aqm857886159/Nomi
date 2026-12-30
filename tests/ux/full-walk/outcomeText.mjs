@@ -5,7 +5,9 @@
 // 纯函数：监视器（现场判）、单测（红 / 零误报）、欠账表（到期红）都读它。
 // 用户自己写的内容（[data-user-content] 与 Agent 面板里「用户那一条」[data-v4-block=user]）在取文字时就剔掉，不进这里。
 
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { desktopT } from '../_desktopStrings.mjs'
+const { findInternalId } = tsxRequire('../../../electron/shared/redaction/internalId.ts', import.meta.url)
 const J = (...parts) => new RegExp(parts.join(''), 'i')
 
 /** 原始 JSON 形状：带引号的键紧跟冒号，或 OpenAI 系错误类型名。一句人话里不会出现 `"code":`。 */
@@ -14,15 +16,6 @@ const RAW_JSON = [
   J('[{\\[]\\s*"[\\w$-]+"\\s*:'),
   J('"(?:message|code|type|param)"\\s*:\\s*(?:"|\\d|null)'),
   /invalid_request_error|insufficient_quota|rate_limit_exceeded|authentication_error/,
-]
-
-/** 内部 id 形状：供应商路由键、候选 / 操作 / 生成事务 id、分类标记。 */
-const INTERNAL_ID = [
-  /\b(?:apimart|kie)\/[a-z0-9][\w.-]*/i,
-  /\bcand-op-[\w-]+/,
-  /\bgen-v2-[\w-]+/,
-  /\bop-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
-  /\[nomi-classified:/,
 ]
 
 /** 价格 / 预算字样词表（zh / en 各一份）。词表本身是「检测用的」，不是界面文案；单测拿整本真实词典核对：除例外键外零命中。 */
@@ -92,6 +85,8 @@ export const NOT_MONEY = Object.freeze({
  * 走查监视器按同一批键从词典取值豁免。
  */
 export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
+  'generationCommon.production.status.submissionUnknown',
+  'generationCommon.phaseDeadline.stalledMaybeCharged',
   'generationCommon.observability.error.submissionUnknown.reason',
   'generationCommon.observability.error.nodeInFlight.reason',
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason',
@@ -101,6 +96,21 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
   'generationCommon.spend.resend.waiting',
   // 协调 2026-12-24 登记；依据用户 11-03 定的「结果不明的扣费提示保留原句、按键精确放行」和 11-15 定的「不断言实扣」。
   'onboardingProviders.customCall.testCancelled',
+  // 协调 2026-12-27 点名核过（#91）：都是说不准成没成，或再发一次真会再扣；依据同上两条。
+  'shotTable.interrupted',
+  'assetLibrary.pasteLink.errUpstream',
+  'runtime.modelTrial.scriptOrderMessage',
+])
+/**
+ * 只在他电脑上做的事：改字、换照片不发任何请求，不经过任何供应商，「不花钱」是 Nomi 自己能保证的事实。
+ * 只登记这种事，一句一键；精确原句锁在 check:i18n 的 LOCAL_ONLY_NO_COST_EXACT。会发请求的事照旧不许写。
+ * 图在 docs/design/boards/2026-12-27-first-film/。
+ */
+export const LOCAL_ONLY_NO_COST_KEYS = Object.freeze([
+  'firstFilm.screen.noAccount',
+  'firstFilm.newShot.wordsBlank',
+  'firstFilm.newShot.wordsEnding',
+  'firstFilm.newShot.wordsAny',
 ])
 /** 非金钱同形词：这些 key 的 free 只描述空间、方向、视图或惯用语，不表达费用。 */
 export const NON_MONEY_KEYS = Object.freeze([
@@ -122,7 +132,7 @@ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * 代价写明：单词值（如画幅 `Free`）抹掉的是屏上每一个大写的独立 `Free`；词典侧有 `check:i18n` 按键把关，监视器这一侧只能按字认。
  */
 export function compileExemptions(dictionaries) {
-  const keys = [...Object.keys(NOT_MONEY), ...NON_MONEY_KEYS, ...CHARGE_RISK_DISCLOSURE_KEYS]
+  const keys = [...Object.keys(NOT_MONEY), ...NON_MONEY_KEYS, ...CHARGE_RISK_DISCLOSURE_KEYS, ...LOCAL_ONLY_NO_COST_KEYS]
   const patterns = []
   for (const dictionary of Object.values(dictionaries ?? {})) {
     for (const key of keys) {
@@ -147,10 +157,8 @@ export function findLeaks(text, { exemptions = [] } = {}) {
     const match = pattern.exec(value)
     if (match) { leaks.push({ kind: 'raw-json', match: match[0] }); break }
   }
-  for (const pattern of INTERNAL_ID) {
-    const match = pattern.exec(value)
-    if (match) { leaks.push({ kind: 'internal-id', match: match[0] }); break }
-  }
+  const internalId = findInternalId(value)
+  if (internalId !== null) leaks.push({ kind: 'internal-id', match: internalId })
   const priceText = exemptions.reduce((rest, pattern) => rest.replace(pattern, ' '), value)
   const lower = priceText.toLowerCase()
   for (const word of [...PRICE_WORDING['zh-CN'], ...PRICE_WORDING.en]) {
@@ -171,9 +179,10 @@ export function findLeaks(text, { exemptions = [] } = {}) {
  */
 export function collectVisibleTextInPage() {
   const visible = (el) => el.getClientRects().length > 0
+  const USER_CONTENT = '[data-user-content], [data-v4-block="user"]'
   const clean = (el) => {
     const clone = el.cloneNode(true)
-    clone.querySelectorAll('[data-user-content], [data-v4-block="user"]').forEach((node) => node.remove())
+    clone.querySelectorAll(USER_CONTENT).forEach((node) => node.replaceWith(' '))
     return String(clone.innerText ?? clone.textContent ?? '').replace(/\s+/g, ' ').trim()
   }
   const picks = [
@@ -185,17 +194,10 @@ export function collectVisibleTextInPage() {
   const out = []
   for (const [source, selector] of picks) {
     for (const el of document.querySelectorAll(selector)) {
-      if (!visible(el) || el.closest('[data-user-content]')) continue
+      if (!visible(el) || el.closest(USER_CONTENT)) continue
       const text = clean(el)
       if (text) out.push({ source, text })
     }
   }
   return out
-}
-
-/** 欠账表：main 上已有的违例，带到期日、绑到会修它的 PR。过期后同一条违例重新算红。 */
-export function activeDebt(debts, { rule, kind, text, today }) {
-  return (debts ?? []).find((debt) => debt.rule === rule && debt.kind === kind
-    && String(today) <= String(debt.until)
-    && (!debt.textIncludes || String(text ?? '').includes(debt.textIncludes))) ?? null
 }

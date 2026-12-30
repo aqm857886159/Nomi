@@ -1,4 +1,5 @@
 import React from 'react'
+import type { ProductionDeepLinkTarget } from '../../../electron/shared/contracts/deepLink'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { NotificationTarget } from '../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -8,6 +9,8 @@ import { focusCanvasNodeWhenReady } from '../deepLinkFocus'
 import { useProductionRunStore } from '../production/productionRunStore'
 import { ProjectHydrationSupersededError } from './projectCanvasReadSurface'
 import { logRendererError } from '../../desktop/rendererLog'
+import { CONTENT_DEEP_LINK_EVENT, setContentDeepLinkDeferred, useContentDeepLinkHost } from '../library/libraryContentDeepLink'
+export { setContentDeepLinkDeferred }
 
 type Target = NotificationTarget & { artifactId?: string }
 type Navigation = {
@@ -44,8 +47,36 @@ export async function revealProjectTarget(target: Target, navigation: Navigation
   return navigation.activeProjectId.current === projectId && !navigation.isHydrating.current
 }
 
+/** Routes a single IPC deep-link payload without hydrating a project for content links. */
+export function routeProductionDeepLink(
+  payload: ProductionDeepLinkTarget | null | undefined,
+  reveal: (target: Target) => Promise<boolean>,
+): void {
+  if (!payload || typeof payload !== 'object') return
+  if (payload.kind !== undefined) {
+    if (
+      (payload.kind === 'skill' || payload.kind === 'prompt' || payload.kind === 'case') &&
+      typeof payload.slug === 'string' &&
+      payload.slug.length > 0
+    ) {
+      window.dispatchEvent(
+        new CustomEvent(CONTENT_DEEP_LINK_EVENT, { detail: { kind: payload.kind, slug: payload.slug } }),
+      )
+    }
+    return
+  }
+  if (typeof payload.projectId !== 'string') return
+  void reveal({
+    projectId: payload.projectId,
+    runId: typeof payload.runId === 'string' ? payload.runId.trim() : undefined,
+    artifactId: payload.artifactId,
+    nodeIds: typeof payload.nodeId === 'string' && payload.nodeId.trim() ? [payload.nodeId.trim()] : undefined,
+  })
+}
+
 export function useProjectNotificationTarget(navigation: Navigation): void {
   const { activeProjectId, isHydrating, hydrateProject } = navigation
+  useContentDeepLinkHost({})
   React.useEffect(() => {
     const reveal = async (target: Target): Promise<boolean> => {
       try { return await revealProjectTarget(target, { activeProjectId, isHydrating, hydrateProject }) } catch (error) {
@@ -61,8 +92,7 @@ export function useProjectNotificationTarget(navigation: Navigation): void {
     }
     window.addEventListener('nomi-reveal-notification', onNotification)
     const unbind = getDesktopBridge()?.app?.onProductionDeepLink?.((payload) => {
-      if (typeof payload?.projectId !== 'string') return
-      void reveal({ projectId: payload.projectId, runId: typeof payload.runId === 'string' ? payload.runId.trim() : undefined, artifactId: payload.artifactId, nodeIds: typeof payload.nodeId === 'string' && payload.nodeId.trim() ? [payload.nodeId.trim()] : undefined })
+      routeProductionDeepLink(payload, reveal)
     })
     return () => { window.removeEventListener('nomi-reveal-notification', onNotification); unbind?.() }
   }, [activeProjectId, isHydrating, hydrateProject])

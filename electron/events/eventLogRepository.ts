@@ -9,11 +9,19 @@
 //  - 恢复事件(`canvas.*`,v2):项目数据。原样写,一个字不改;重开项目时由 readRecoveryTail 接回画布;
 //  - 记录(其余,v1):给人看的。落盘前去掉上游原话(diskSafePayload,只留结构事实)再 redactDeep(评测安全铁律)。
 // 失败策略:事件落盘是旁路观察,任何 IO 失败只记一条日志(logging/logger),绝不打断产品主流程。
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { legacyUploadAsset, type LegacyUploadReceipt } from "../shared/canvas/canvasLegacyUpload";
+import { isDamaged } from "../shared/canvas/canvasLogDamage";
 import { createInterface } from "node:readline";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getWorkspaceRepositoryDeps } from "../runtimePaths";
+import { sameFileIdentity } from "../fileIdentity";
+import { getSettingsRoot, getWorkspaceRepositoryDeps } from "../runtimePaths";
+import { readWorkspaceManifestSnapshotAsync } from "../workspace/workspaceManifest";
+import { workspaceFileStamp, workspaceNomiDirAsync } from "../workspace/workspacePaths";
+import { findRegisteredWorkspaceRootAsync } from "../workspace/workspaceRegistry";
 import { resolveWorkspaceProjectDir } from "../workspace/workspaceRepository";
 import { redactDeep } from "../shared/redaction/redactKernel";
 import { diskSafePayload } from "../logging/diskSafeFailure";
@@ -54,12 +62,14 @@ type LogState = {
 
 const states = new Map<string, LogState>();
 let secretsProvider: () => readonly string[] = () => [];
-let projectDirResolver: (projectId: string) => string | null = (projectId) =>
-  resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps());
+let testProjectDir: ((projectId: string) => string | null) | undefined;
+function projectDirResolver(projectId: string) {
+  return testProjectDir ? testProjectDir(projectId) : resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps());
+}
 
-/** 测试用:覆盖 projectId→目录 解析(指向临时目录),并清内存态。 */
+/** 测试用:覆盖 projectId→目录 解析(指向临时目录),并清内存态。 @internal 只给测试用 */
 export function setEventLogProjectDirResolverForTests(resolver: (projectId: string) => string | null): void {
-  projectDirResolver = resolver;
+  testProjectDir = resolver;
   states.clear();
 }
 
@@ -78,11 +88,13 @@ function segmentPath(dir: string, segIndex: number): string {
   return path.join(dir, `log-${segIndex}.jsonl`);
 }
 
+const segmentNumber = (name: string) => /^log-(\d+)\.jsonl$/.exec(name)?.[1];
+
 function listSegments(dir: string): number[] {
   if (!fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir)
-    .map((name) => /^log-(\d+)\.jsonl$/.exec(name)?.[1])
+    .map(segmentNumber)
     .filter((seg): seg is string => seg !== undefined)
     .map((seg) => Number(seg))
     .sort((a, b) => a - b);
@@ -361,6 +373,173 @@ export function readRecoveryTail(projectId: string, afterSeq: number): CanvasRec
   }
 }
 
+const added = z.object({
+  kind: z.literal("asset"), status: z.literal("idle"), title: z.string(),
+  position: z.object({ x: z.number(), y: z.number() }),
+  history: z.array(z.never()), result: z.undefined().optional(),
+});
+const started = z.object({
+  status: z.literal("idle"), result: z.undefined().optional(), history: z.undefined().optional(),
+  meta: z.object({
+    source: z.literal("local-drop"), uploadStatus: z.literal("uploading"),
+    fileName: z.string().min(1).regex(/^[^\\/:]+$/),
+    importAttemptId: z.undefined().optional(), serverAssetId: z.undefined().optional(),
+  }),
+});
+const completed = z.object({
+  status: z.literal("success"),
+  meta: z.object({
+    source: z.literal("asset-upload"), uploadStatus: z.literal("uploaded"),
+    fileName: z.string(), serverAssetId: z.string(), importAttemptId: z.undefined().optional(),
+  }),
+  result: z.object({
+    type: z.enum(["image", "video"]), id: z.string(), assetId: z.string(), raw: legacyUploadAsset,
+  }),
+  history: z.tuple([z.unknown()]),
+});
+
+function matchLegacyDrop(projectId: string, nodeId: string, rows: NomiEvent[], cursor: number) {
+  const [create, start, finish] = rows;
+  if (rows.length !== 3 || !create || !start || !finish || start.seq > cursor ||
+      create.type !== "canvas.node.added" || start.type !== "canvas.node.updated" || finish.type !== "canvas.node.updated" ||
+      !create.txnId?.startsWith("asset-import-") || create.txnId !== start.txnId || create.txnId !== finish.txnId) return null;
+  const node = added.safeParse(create.payload.node);
+  const initial = started.safeParse(start.payload.patch);
+  const patch = finish.payload.patch;
+  if (!patch || typeof patch !== "object" || !("result" in patch) || !("history" in patch) ||
+      !Array.isArray(patch.history) || !isDeepStrictEqual(patch.result, patch.history[0])) return null;
+  const final = completed.safeParse(patch);
+  if (!node.success || !initial.success || !final.success) return null;
+  const fileName = initial.data.meta.fileName;
+  const { result, meta } = final.data;
+  const { asset } = result.raw;
+  const { contentHash, size, contentType, contentHashSize } = asset.data;
+  if (isDamaged(fileName) || node.data.title !== fileName || meta.fileName !== fileName ||
+      asset.projectId !== projectId || asset.id !== result.assetId || asset.id !== meta.serverAssetId ||
+      result.id !== `asset-${nodeId}-${asset.id}` || !contentType.startsWith(result.type + "/") ||
+      (contentHashSize !== undefined && contentHashSize !== size)) return null;
+  return { nodeId, fileName, position: node.data.position, kind: result.type, assetId: asset.id,
+    contentHash, size, txn: create.txnId, seq: finish.seq };
+}
+
+// A v1 batch is evidence only, never a replay. Require the entire history of each
+// node since the checkpoint. A second start, removal, or replacement invalidates it.
+function legacyUploadReceipts(projectId: string, cursor: number, checkpoint: NomiEvent, rows: NomiEvent[]): LegacyUploadReceipt[] {
+  const before = z.object({ nodes: z.array(z.object({ id: z.string() })) }).safeParse(checkpoint.payload.snapshot);
+  if (!before.success || checkpoint.seq >= cursor) return [];
+  const existing = new Set(before.data.nodes.map(node => node.id));
+  const byNode = new Map<string, NomiEvent[]>();
+  let seq = checkpoint.seq;
+  for (const row of rows) {
+    if (row.seq !== ++seq) return [];
+    const { node, nodeId } = row.payload;
+    const id = row.type === "canvas.node.added" && node && typeof node === "object" && "id" in node
+      ? node.id : row.type === "canvas.node.updated" ? nodeId : null;
+    if (typeof id !== "string" || !/^[\w-]+$/.test(id)) return [];
+    const batch = byNode.get(id) ?? [];
+    batch.push(row);
+    byNode.set(id, batch);
+  }
+  const receipts = Array.from(byNode, ([id, batch]) => existing.has(id) ? null : matchLegacyDrop(projectId, id, batch, cursor));
+  // The first completed sibling is only evidence for this exact batch and these bytes.
+  const originals = new Map<string, string>();
+  const key = (row: NonNullable<(typeof receipts)[number]>) =>
+    JSON.stringify([row.txn, row.assetId, row.kind, row.contentHash, row.size]);
+  for (const item of receipts) {
+    if (!item || item.seq > cursor) continue;
+    const identity = key(item);
+    if (!originals.has(identity)) originals.set(identity, item.nodeId);
+  }
+  return receipts.flatMap(row => {
+    if (!row || row.seq <= cursor) return [];
+    const sharedNodeId = originals.get(key(row));
+    if (!sharedNodeId) return [];
+    const { nodeId, fileName, position, kind, assetId, contentHash, size } = row;
+    return [{ nodeId, fileName, position, kind, assetId, contentHash, size, sharedNodeId }];
+  });
+}
+
+// 只沿已经可读的快照找目录。通用的目录解析能迁移根目录 project.json，不能用于探测。
+async function legacyProofDir(projectId: string) {
+  const root = testProjectDir ? testProjectDir(projectId) : await findRegisteredWorkspaceRootAsync(getSettingsRoot(), projectId);
+  if (!root || (await readWorkspaceManifestSnapshotAsync(root))?.id !== projectId) return null;
+  const metaDir = await workspaceNomiDirAsync(root);
+  return metaDir && path.join(metaDir, "events");
+}
+
+// 流式找末段，不整列或排序老项目的分片，不把枚举到一半的旧尾巴当成最新。
+async function lastProofSegment(dir: string) {
+  let latest = -1;
+  let examined = 0;
+  for await (const entry of await fs.promises.opendir(dir)) {
+    // 找末段也只花一轮事件的条目预算，不能让任意多的无关文件拖住探测。
+    if (++examined > SEGMENT_MAX_EVENTS) return -1;
+    const digits = segmentNumber(entry.name);
+    if (!digits) continue;
+    const index = Number(digits);
+    if (!Number.isSafeInteger(index) || String(index) !== digits) return -1;
+    latest = Math.max(latest, index);
+  }
+  return latest;
+}
+
+// 写端是在追加后轮转，所以单段允许最后一条跨过阈值。按已经核过的长度读同一句柄，
+// 读中变长、换件、短读都不能靠截断的前半段证明“后面没有替换”。
+async function readProofSegment(file: string, remaining: number) {
+  const before = await fs.promises.lstat(file, { bigint: true });
+  const size = Number(before.size);
+  if (!before.isFile() || !size || size > Math.min(remaining, SEGMENT_MAX_BYTES + MAX_EVENT_BYTES)) return null;
+  const handle = await fs.promises.open(file, "r");
+  try {
+    if (!sameFileIdentity(before, await handle.stat({ bigint: true }))) return null;
+    const buffer = Buffer.alloc(size);
+    if ((await handle.read(buffer, 0, size, 0)).bytesRead !== size) return null;
+    const lines = new TextDecoder("utf-8", { fatal: true }).decode(buffer).trimEnd().split("\n", SEGMENT_MAX_EVENTS + 1);
+    return lines.length <= SEGMENT_MAX_EVENTS ? { lines, size, stamp: workspaceFileStamp(before) } : null;
+  } finally {
+    await handle.close();
+  }
+}
+
+/** 最后一个完整的 v1 导入批次，只交出可核对的结构凭据。不能跳过坏行或按日志里的路径取文件。 */
+export async function readLegacyUploadReceipts(projectId: string, afterSeq: number): Promise<LegacyUploadReceipt[]> {
+  if (!projectId || !Number.isSafeInteger(afterSeq) || afterSeq <= 0) return [];
+  try {
+    const dir = await legacyProofDir(projectId);
+    if (!dir) return [];
+    const folder = await fs.promises.lstat(dir, { bigint: true });
+    if (!folder.isDirectory()) return [];
+    const stamps = new Map([[dir, workspaceFileStamp(folder)]]);
+    const latest = await lastProofSegment(dir);
+    // 至多两个轮转量。允许头尾各占半段、中间一整段，更早的分片不占读取预算。
+    let remaining = 2 * SEGMENT_MAX_BYTES;
+    const rows: NomiEvent[] = [];
+    for (let index = latest; index >= 0 && latest - index < 3; index--) {
+      const file = segmentPath(dir, index);
+      const segment = await readProofSegment(file, remaining);
+      if (!segment) return [];
+      remaining -= segment.size;
+      stamps.set(file, segment.stamp);
+      for (const line of segment.lines.reverse()) {
+        const event = JSON.parse(line) as NomiEvent;
+        if (event?.v !== 1 || !Number.isSafeInteger(event.seq) || event.seq <= 0) return [];
+        if (event.type === "canvas.snapshot.restored") {
+          for (const [name, stamp] of stamps) {
+            if (workspaceFileStamp(await fs.promises.lstat(name, { bigint: true })) !== stamp) return [];
+          }
+          return legacyUploadReceipts(projectId, afterSeq, event, rows.reverse());
+        }
+        if (event.source !== "user" || (event.type !== "canvas.node.added" && event.type !== "canvas.node.updated")) return [];
+        rows.push(event);
+      }
+    }
+  } catch {
+    // Missing or unreadable proof leaves the existing reselect action in place.
+    return [];
+  }
+  return [];
+}
+
 /** 读事件(全部段按 seq 升序,截断字段经 sidecar 还原),供轨迹查看/评测/统计消费。接回画布不走这里,走 readRecoveryTail。 */
 export function readEvents(projectId: string, opts: { fromSeq?: number } = {}): NomiEvent[] {
   try {
@@ -397,7 +576,7 @@ export async function* streamProjectEvents(projectId: string, types: ReadonlySet
   }
 }
 
-/** 测试用:清掉内存态(不动磁盘)。 */
+/** 测试用:清掉内存态(不动磁盘)。 @internal 只给测试用 */
 export function resetEventLogStateForTests(): void {
   states.clear();
 }

@@ -87,20 +87,20 @@ export function installProbe() {
     if (state.surfaces.length > 4000) state.surfaces.splice(0, 2000)
   }
 
-  const spinnerIds = new WeakMap()
-  const idOf = (el, prefix) => {
-    let id = spinnerIds.get(el)
-    if (!id) { id = `${prefix}${state.nextId++}`; spinnerIds.set(el, id) }
-    return id
-  }
+  let spinnerIds = new WeakMap()
+  const toastIds = new WeakMap()
   const sampleSpinners = () => {
     const now = Date.now()
     // 这份快照是几点采的：机器满载时定时器会被饿住，监视器读到的可能是几秒前的账（F7），要能看出来。
     state.spinnersSampledAt = now
     const seen = new Set()
+    const busy = new WeakMap()
     const consider = (el, kind) => {
-      if (!(el instanceof Element) || !visible(el)) return
-      const id = idOf(el, 's')
+      if (!(el instanceof Element)) return
+      // 同一按钮可多次提交。只有采到忙碌标记消失才分段，短暂透明或漏采不重置计时。
+      const id = busy.get(el) ?? spinnerIds.get(el) ?? `s${state.nextId++}`
+      busy.set(el, id)
+      if (!visible(el)) return
       seen.add(id)
       const entry = state.spinners[id] ?? (state.spinners[id] = { id, kind, desc: brief(el), firstSeen: now, lastSeen: now, gone: null })
       entry.owner = ownerOf(el)
@@ -115,13 +115,15 @@ export function installProbe() {
     }
     document.querySelectorAll('[aria-busy="true"]').forEach((el) => consider(el, 'aria-busy'))
     document.querySelectorAll('[data-v4-block="composer"][data-mode="running"]').forEach((el) => consider(el, 'agent-running'))
+    spinnerIds = busy
     for (const entry of Object.values(state.spinners)) if (!seen.has(entry.id) && !entry.gone) entry.gone = now
 
     // 7c / 9c：每一条 toast 的文字与「×N」都记下（toast 可能在步骤收尾前就自己关了）。
     const toasts = new Set()
     document.querySelectorAll('.mantine-Notification-root').forEach((root) => {
       if (!visible(root)) return
-      const id = idOf(root, 't')
+      const id = toastIds.get(root) ?? `t${state.nextId++}`
+      toastIds.set(root, id)
       toasts.add(id)
       const text = String(root.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 400)
       const occurrences = Number(String(root.querySelector('[data-notification-occurrences]')?.textContent ?? '').replace(/[^0-9]/g, '')) || 1

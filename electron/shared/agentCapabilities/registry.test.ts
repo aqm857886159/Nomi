@@ -29,6 +29,7 @@ import {
   GENERATION_RUN_READ_CAPABILITY,
   GENERATION_CONTROL_CAPABILITY,
 } from "./generation";
+import { TAKE_APART_VIDEO_CAPABILITY } from "./takeApartVideo";
 import { SKILL_WRITE_CAPABILITY } from "./skillWrite";
 import { LIBRARY_SEARCH_CAPABILITY } from "./librarySearch";
 import { CAPABILITY_ALIAS_ENTRIES, CAPABILITY_CONTRACTS, capabilityOperationAliasesFor, capabilityPlanReviewOf, resolveCapabilityAlias } from "./registry";
@@ -93,6 +94,7 @@ describe("capability contract registry", () => {
       GENERATION_RUN_READ_CAPABILITY,
       GENERATION_CONTROL_CAPABILITY,
       MODEL_SETUP_OPEN_CAPABILITY,
+      TAKE_APART_VIDEO_CAPABILITY,
       MODEL_ONBOARDING_SETUP_CAPABILITY,
       MODEL_ONBOARDING_TRY_CAPABILITY,
       MODEL_ONBOARDING_REMOVE_CAPABILITY,
@@ -139,6 +141,7 @@ describe("capability contract registry", () => {
       "generation.run.read",
       "generation.control",
       "model.setup.open",
+      "video.take-apart",
       "model.onboarding.setup",
       "model.onboarding.try",
       "model.onboarding.remove",
@@ -150,10 +153,10 @@ describe("capability contract registry", () => {
     const aliases = CAPABILITY_CONTRACTS.flatMap((contract) => Object.values(contract.aliases));
     expect(aliases).toEqual([
       "ask_user",
-      "look_at_media", "nomi_media_query", "get_media",
+      "search_media", "nomi_media_query", "get_media",
       "delete_from_canvas", "nomi_canvas_maintenance", "delete_canvas_nodes",
       "look_at_canvas", "nomi_canvas_read", "nomi_canvas_read",
-      "arrange_canvas", "nomi_canvas_edit", "nomi_canvas_plan",
+      "link_canvas_nodes", "nomi_canvas_edit", "nomi_canvas_plan",
       "read_script", "nomi_document_read", "read_full_text",
       "write_script", "nomi_document_edit", "insert_at_cursor",
       "nomi_export_job", "inspect_export_job", "export_video", "export_timeline",
@@ -166,21 +169,26 @@ describe("capability contract registry", () => {
       "add_shots", "nomi_resolve_generation_plan", "nomi_request_generation_gate",
       "check_job", "nomi_operation_read", "nomi_generation_status",
       "start_model_setup", "nomi_open_model_setup",
+      "take_apart_video",
       "connect_model_provider", "nomi_model_setup",
       // 试跑是付费能力，所以它有自己的契约与自己的名字（付费边界的判据全挂在 effect 上）。
       "try_model", "nomi_try_model",
       "remove_model_provider", "nomi_remove_provider",
       "nomi_operation_cancel", "nomi_run_cancel",
-      "stage_shot",
+      "stage_scene",
     ]);
     expect(CAPABILITY_CONTRACTS.find((contract) => contract.id === "canvas.read")?.exposure).toBe("mcp_safe");
     expect(CAPABILITY_CONTRACTS.every((contract) => CAPABILITY_EFFECT_CLASSES.includes(contract.effectClass))).toBe(true);
     expect(resolveCapabilityAlias(CANVAS_WRITE_CAPABILITY.aliases.pi)?.contract).toBe(CANVAS_WRITE_CAPABILITY);
     expect(capabilityOperationAliasesFor(CANVAS_WRITE_CAPABILITY.id, "pi")).toEqual([
+      "tidy_canvas",
       "make_artifact",
       "write_node_text",
     ]);
-    expect(resolveCapabilityAlias("stage_shot")?.contract).toBe(DIRECTOR_WRITE_CAPABILITY);
+    expect(resolveCapabilityAlias("stage_scene")?.contract).toBe(DIRECTOR_WRITE_CAPABILITY);
+    expect(resolveCapabilityAlias("stage_cast")?.contract).toBe(DIRECTOR_WRITE_CAPABILITY);
+    expect(resolveCapabilityAlias("stage_camera")?.contract).toBe(DIRECTOR_WRITE_CAPABILITY);
+    expect(resolveCapabilityAlias("stage_shot")).toBeUndefined();
     expect(resolveCapabilityAlias("nomi_set_node_prompt")).toBeUndefined();
     expect(resolveCapabilityAlias(DOCUMENT_WRITE_ALIASES.replace)?.contract).toBe(DOCUMENT_WRITE_CAPABILITY);
     expect(resolveCapabilityAlias(DOCUMENT_WRITE_ALIASES.append)?.contract).toBe(DOCUMENT_WRITE_CAPABILITY);

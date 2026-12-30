@@ -27,6 +27,7 @@ import { AGENT_PANEL, COLLAPSED_SHELL, backToLibrary, switchWorkspace } from './
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { resolveBrandFigureSize } from '../../src/design/brandPlaces.mts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = process.env.NOMI_ENTRY_SHOTS ? path.resolve(process.env.NOMI_ENTRY_SHOTS) : path.join(repoRoot, 'tests/ux/shots/nomi-entry-topbar')
@@ -69,7 +70,7 @@ const BOARD = {
 }
 
 // 「最挤」那几行该走到第几步（对照表 E1–E10；E5 / E6 是 Windows，这台机器量不到，记 unverified）。
-// 中文 700 是第 ③ 步：「预览」后面的时长写全到 12:13.33，比只写到秒宽约 16px，和英文、Windows 一样要把数字收起来。
+// 中文 700 写全 12:13.33 后，Mac（E1/E2）和 Windows（E5）要到 ③。Linux 没有这两处窗口钮让位，按实测空间核最早能放下的一步。
 const CROWDED_STEPS = {
   'zh-CN': { 700: 3, 900: 2, '900-installFailed': 2 },
   en: { 700: 3, 900: 2, '900-installFailed': 3 },
@@ -221,6 +222,10 @@ function measureBar(win) {
       leftWidth: left ? left.getBoundingClientRect().width : null,
       leftContent: left ? left.clientWidth - parseFloat(getComputedStyle(left).paddingLeft) - parseFloat(getComputedStyle(left).paddingRight) : null,
       nameShown: shown(name),
+      platform: header?.getAttribute('data-shell-platform'),
+      leftInset: left ? parseFloat(getComputedStyle(left).paddingLeft) : null,
+      menuMinRight: menu ? rect(menu).right - (shown(name) ? rect(name).width + parseFloat(getComputedStyle(menu).columnGap) : 0) : null,
+      metaText: meta.map((el) => el.textContent),
       toolbar: toolbarRect,
       actionsGroup: actionsGroup ? {
         rect: rect(actionsGroup),
@@ -255,12 +260,8 @@ function measureBar(win) {
         pose: capsuleFace?.getAttribute('data-nomi-agent-face') ?? null,
         faceRect: rect(capsuleFace),
         text: (capsule.textContent ?? '').trim(),
-        count: capsule.querySelector('[data-nomi-agent-count]')?.textContent ?? null,
         label: capsule.getAttribute('aria-label') ?? '',
         hasTitle: capsule.hasAttribute('title'),
-        dot: capsule.querySelector('[data-nomi-agent-dot]')?.getAttribute('data-nomi-agent-dot') ?? null,
-        ringAttached: Boolean(capsule.querySelector('[data-nomi-entry-progress]')),
-        faceSpinning: [...capsule.querySelectorAll('*')].some((node) => getComputedStyle(node).animationName.includes('spin') && getComputedStyle(node).animationPlayState === 'running'),
         clipped: capsule.scrollWidth > capsule.clientWidth + 1,
       } : null,
       panelHeaderRect: rect(panelHeader),
@@ -487,16 +488,16 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await shot(win, 'bar-1440-idle', true)
     }
 
-    // ── Option 2A D7：顶栏开关 36×36 安静态 + 右下 36×36 六姿态收起小方（A1–A6）+ 提示（D5、G1） ──
+    // ── Option 2A D7：顶栏开关 36×36 安静态 + 右下六姿态纸人（A1–A6；大小和动作由 _agentPersonaWalk.mjs 量）+ 提示（D5、G1） ──
     const lead = t('appShell.agent.entryOpen', { shortcut: process.platform === 'darwin' ? '⌘J' : 'Ctrl+J' })
     const status = (key, values) => t(`agentPanelV4.${key}`, values)
     const faceCases = [
-      { id: 'A1', name: 'idle', set: {}, pose: 'idle', dot: null, capsuleDot: null, tip: [lead, status('dockIdle')] },
-      { id: 'A2', name: 'unread', set: { unread: 3 }, pose: 'unread', dot: 'unread', capsuleDot: 'unread', tip: [lead, status('dockIdle'), t('appShell.agent.entryUnread', { count: 3 })] },
-      { id: 'A3', name: 'running', set: { face: 'running' }, pose: 'running', dot: null, capsuleDot: null, tip: [lead, status('dockRunning')] },
-      { id: 'A4', name: 'needs-confirm', set: { face: 'running', pending: 2 }, pose: 'needs-confirm', dot: 'needs-confirm', capsuleDot: null, capsuleText: '2', tip: [lead, status('dockNeedsConfirm', { count: 2 })] },
-      { id: 'A5', name: 'done', set: { face: 'done' }, pose: 'done', dot: 'done', capsuleDot: 'done', tip: [lead, status('dockDone')] },
-      { id: 'A6', name: 'failed', set: { face: 'failed' }, pose: 'failed', dot: 'failed', capsuleDot: 'failed', tip: [lead, status('dockFailed')] },
+      { id: 'A1', name: 'idle', set: {}, pose: 'idle', dot: null, tip: [lead, status('dockIdle')] },
+      { id: 'A2', name: 'unread', set: { unread: 3 }, pose: 'unread', dot: 'unread', tip: [lead, status('dockIdle'), t('appShell.agent.entryUnread', { count: 3 })] },
+      { id: 'A3', name: 'running', set: { face: 'running' }, pose: 'running', dot: null, says: status('dockRunning'), tip: [lead, status('dockRunning')] },
+      { id: 'A4', name: 'needs-confirm', set: { face: 'running', pending: 2 }, pose: 'needs-confirm', dot: 'needs-confirm', says: status('dockNeedsConfirm', { count: 2 }), tip: [lead, status('dockNeedsConfirm', { count: 2 })] },
+      { id: 'A5', name: 'done', set: { face: 'done' }, pose: 'done', dot: 'done', tip: [lead, status('dockDone')] },
+      { id: 'A6', name: 'failed', set: { face: 'failed' }, pose: 'failed', dot: 'failed', tip: [lead, status('dockFailed')] },
     ]
     await resize(1440)
     await goPage('generation')
@@ -505,12 +506,11 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await setAgent(item.set)
       const bar = await measureBar(win)
       const element = item.dot ? BOARD.dot : BOARD.face
-      check(`${element} ${item.id} ${item.name}：顶栏安静开关 data-shape=toggle（无脸无角标，${item.dot ? `点 ${item.dot}` : '无点'}），右下 36×36 小方 pose=${item.pose}、无文字（只有槽位）、唯一活体`, bar.entry?.shape === 'toggle' && bar.entry?.toggleIcon === true && bar.entry?.hasFace === false && bar.entry?.badge === null && bar.entry?.dot === item.dot && bar.capsule?.pose === item.pose && Math.round(bar.capsule?.rect?.width ?? 0) === 36 && Math.round(bar.capsule?.rect?.height ?? 0) === 36 && Math.round(bar.capsule?.faceRect?.width ?? 0) === 28 && bar.capsule?.dot === item.capsuleDot && bar.capsule?.text === (item.capsuleText ?? '') && bar.capsule?.count === (item.capsuleText ?? null) && /⌘J|Ctrl\+J/.test(bar.capsule?.label ?? '') && bar.capsule?.hasTitle === false && bar.livePersonaCount === 1, JSON.stringify({ entry: bar.entry && { shape: bar.entry.shape, dot: bar.entry.dot, hasFace: bar.entry.hasFace }, capsule: bar.capsule && { pose: bar.capsule.pose, w: bar.capsule.faceRect?.width, dot: bar.capsule.dot }, live: bar.livePersonaCount }))
+      check(`${element} ${item.id} ${item.name}：顶栏安静开关 data-shape=toggle（无脸无角标，${item.dot ? `点 ${item.dot}` : '无点'}），右下纸人 pose=${item.pose}、旁边${item.says ? `说「${item.says}」` : '没有字'}、唯一活体`, bar.entry?.shape === 'toggle' && bar.entry?.toggleIcon === true && bar.entry?.hasFace === false && bar.entry?.badge === null && bar.entry?.dot === item.dot && bar.capsule?.pose === item.pose && bar.capsule?.text === (item.says ?? '') && /⌘J|Ctrl\+J/.test(bar.capsule?.label ?? '') && bar.capsule?.hasTitle === false && bar.livePersonaCount === 1, JSON.stringify({ entry: bar.entry && { shape: bar.entry.shape, dot: bar.entry.dot, hasFace: bar.entry.hasFace }, capsule: bar.capsule && { pose: bar.capsule.pose, text: bar.capsule.text }, live: bar.livePersonaCount }))
       if (item.dot && bar.entry?.dotRect) {
         const inside = bar.entry.dotRect.right <= bar.entry.rect.right + 0.5 && bar.entry.dotRect.top >= bar.entry.rect.top - 0.5
         check(`${BOARD.dot} ${item.id} 点在按钮内`, inside, JSON.stringify(bar.entry.dotRect))
       }
-      if (item.name === 'running') check(`${BOARD.face} A3 在做时胶囊弧在转`, Boolean(bar.capsule?.faceSpinning))
       await shot(win, `face-${item.name}`, true)
       await shotAround(win, `capsule-${item.name}`, '[data-shell-agent-collapsed-capsule]', 20)
       const tip = await hoverTooltip({ stay: item.name === 'idle' })
@@ -520,13 +520,6 @@ async function runRound({ locale, scheme, tag, projectName }) {
         await leaveEntry()
       }
       await clickEntryOpens(`${item.id} ${item.name}`)
-    }
-    {
-      await win.emulateMedia({ reducedMotion: 'reduce' })
-      await setAgent({ face: 'running' })
-      const bar = await measureBar(win)
-      check(`${BOARD.face} A3 减弱动效下弧留着不转`, bar.capsule?.pose === 'running' && bar.capsule?.ringAttached === true && !bar.capsule?.faceSpinning)
-      await win.emulateMedia({ reducedMotion: 'no-preference' })
     }
     // 分镜页收起态不挂右下胶囊（避免压住底栏「+ 添加镜头 / 生成剩余 / 连接模型」）。
     {
@@ -604,7 +597,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       const bar = await measureBar(win)
       const panelHeaderPending = await win.locator(`${AGENT_PANEL} [data-v4-header-status="needs-confirm"]`).first().textContent().catch(() => null)
       const livePersonaCount = await win.locator('[data-persona-stage="live"]:visible').count().catch(() => 0)
-      check(`${BOARD.badge} C4 1440 面板停靠开着 + 等你确认 2：顶栏退成 toggle 开关（aria-pressed=true、无角标无脸），面板头 48px 承接唯一 38px 活小人与「等你确认 2 条」，无右下胶囊`, bar.entry?.shape === 'toggle' && bar.entry?.pressed === 'true' && bar.entry?.badge === null && bar.entry?.toggleIcon === true && bar.entry?.hasFace === false && bar.capsule === null && bar.panelHeaderRect?.height === 48 && Math.round(bar.panelFaceRect?.width ?? 0) === 38 && bar.panelFacePose === 'needs-confirm' && panelHeaderPending === status('dockNeedsConfirm', { count: 2 }) && livePersonaCount === 1, JSON.stringify({ entry: bar.entry && { shape: bar.entry.shape, pressed: bar.entry.pressed, badge: bar.entry.badge, toggleIcon: bar.entry.toggleIcon, hasFace: bar.entry.hasFace }, headerH: bar.panelHeaderRect?.height, faceW: bar.panelFaceRect?.width, facePose: bar.panelFacePose, capsule: bar.capsule, panelHeaderPending, livePersonaCount }))
+      check(`${BOARD.badge} C4 1440 面板停靠开着 + 等你确认 2：顶栏退成 toggle 开关（aria-pressed=true、无角标无脸），面板头 48px 承接唯一的纸人与「等你确认 2 条」，无右下胶囊`, bar.entry?.shape === 'toggle' && bar.entry?.pressed === 'true' && bar.entry?.badge === null && bar.entry?.toggleIcon === true && bar.entry?.hasFace === false && bar.capsule === null && bar.panelHeaderRect?.height === 48 && Math.abs((bar.panelFaceRect?.width ?? 0) - resolveBrandFigureSize('panelHeader', 'needs-confirm').width) <= 1 && bar.panelFacePose === 'needs-confirm' && panelHeaderPending === status('dockNeedsConfirm', { count: 2 }) && livePersonaCount === 1, JSON.stringify({ entry: bar.entry && { shape: bar.entry.shape, pressed: bar.entry.pressed, badge: bar.entry.badge, toggleIcon: bar.entry.toggleIcon, hasFace: bar.entry.hasFace }, headerH: bar.panelHeaderRect?.height, faceW: bar.panelFaceRect?.width, facePose: bar.panelFacePose, capsule: bar.capsule, panelHeaderPending, livePersonaCount }))
       const pressedBg = await win.evaluate(() => {
         const probe = document.createElement('div')
         probe.className = 'bg-nomi-ink-10'
@@ -691,8 +684,30 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await setAgent({ pending })
       await win.waitForTimeout(250)
       const bar = await measureBar(win)
+      await shot(win, `crowded-${key}`, true)
+      return { width, key, pending, bar }
+    }
+    const checkCrowded = ({ width, key, pending, bar }, full) => {
       const g = gaps(bar)
-      const want = CROWDED_STEPS[locale][key]
+      let want = CROWDED_STEPS[locale][key]
+      if (width === 700 && locale === 'zh-CN' && process.platform === 'linux') {
+        // 取同轮 900 的完整分段宽，不能拿 700 已经藏过数字的宽度反推它该不该藏。
+        const titles = [`${t('workspace.generationTab')} · 38/120`, `${t('workspace.previewTab')} · 12:13.33`]
+        const complete = [bar, full].every((sample) => sample.metaText.join('|') === '38/120|12:13.33' && titles.every((title) => sample.stepTitles.includes(title)))
+        const fullWidth = full.segment?.width
+        const room = bar.toolbar?.left - bar.menuMinRight - 2 * GAP
+        const shift = bar.header?.left + (bar.header?.width + fullWidth) / 2 + GAP - bar.toolbar?.left
+        check(`${BOARD.meta} Linux 700 / 900 两项进度及悬停全文一致，900 两项全露`, complete && full.metaShown === 2, full.stepTitles.join(' | '))
+        check(`${BOARD.yield} Linux 700 导出收起后分段仍需左移`,
+          bar.platform === 'other' && bar.leftInset === 12 && bar.vw === 700 && full.vw === 900 && bar.menuMinRight > 0 && room > 0 && fullWidth > 0 && shift > 0.5,
+          `完整宽 ${fullWidth} / 可用 ${room} / 需左移 ${shift}`)
+        if (fullWidth <= room + 0.5) {
+          want = 2
+          check(`${BOARD.segment} Linux 700 第 ② 步完整显示，只移到右侧留 12px`,
+            bar.metaShown === 2 && Math.abs(bar.segment?.width - fullWidth) <= 0.5 && Math.abs(g.shift - shift) <= 0.5 && Math.abs(g.right - GAP) <= 0.5,
+            `实际宽 ${bar.segment?.width} / 左移 ${g.shift} / 右距 ${g.right}`)
+        }
+      }
       check(`${BOARD.yield} ${key} 最挤（新版本 + 3 个任务 + 等你确认 ${pending} + 进度数字）：走到第 ${want} 步`, bar.step === String(want), `data-shell-yield-step=${bar.step}`)
       check(`${BOARD.segment} ${key} 分段离左簇 ≥12、离右簇 ≥12`, g.left !== null && g.left >= GAP - 0.5 && g.right !== null && g.right >= GAP - 0.5, `离左 ${g.left?.toFixed(1)} / 离右 ${g.right?.toFixed(1)} / 左移 ${g.shift?.toFixed(1)}`)
       check(`${BOARD.export} ${key}：第 ① 步导出收成图标`, bar.exportCompact === (want >= 1), `compact ${bar.exportCompact}`)
@@ -701,14 +716,15 @@ async function runRound({ locale, scheme, tag, projectName }) {
       check(`${BOARD.update} ${key}：${width < 900 || want >= 4 ? '「新版本」只留点，悬停出全句' : '「新版本」带字'}`, Boolean(bar.update) && bar.update.labelShown === !(width < 900 || want >= 4) && Boolean(bar.update.title), JSON.stringify(bar.update))
       check(`${BOARD.right} ${key}：入口还在最右、右留 8`, bar.order.at(-1) === 'entry' && bar.entry && Math.abs(bar.header.right - bar.entry.rect.right - 8) <= 0.5, bar.order.join(' > '))
       check(`${BOARD.entry} ${key}：窄宽下顶栏入口保持 36×36 安静开关（不塞小人脸/胶囊）`, bar.entry?.shape === 'toggle' && Math.round(bar.entry?.rect.width ?? 0) === 36 && bar.entry?.badge === null && bar.entry?.hasFace === false, JSON.stringify(bar.entry && { shape: bar.entry.shape, badge: bar.entry.badge, width: bar.entry.rect.width, hasFace: bar.entry.hasFace }))
-      await shot(win, `crowded-${key}`, true)
       return bar
     }
-    await crowded(700, 700, 12)
-    await crowded(900, 900, 120)
+    const tightPreview = await crowded(700, 700, 12)
+    const fullPreview = await crowded(900, 900, 120)
+    checkCrowded(tightPreview, fullPreview.bar)
+    checkCrowded(fullPreview)
     await sendUpdate([UPDATE_AVAILABLE, { type: 'error', message: '', stage: 'install', reason: 'other' }])
     await win.waitForTimeout(300)
-    const failedBar = await crowded(900, '900-installFailed', 120)
+    const failedBar = checkCrowded(await crowded(900, '900-installFailed', 120))
     {
       const overlap = failedBar.update?.rect && failedBar.segment ? Math.max(0, failedBar.segRight - failedBar.toolbar.left) : null
       check(`${BOARD.update} F3 900 装失败：右簇压上分段 = 0px（今天 88）`, overlap === 0, `压上 ${overlap}`)

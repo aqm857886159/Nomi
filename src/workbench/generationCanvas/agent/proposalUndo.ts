@@ -42,6 +42,7 @@ function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
+/** @internal 只给测试用 */
 export function setCommittedProposal(record: CommittedProposalRecord): void {
   const parsed = parseProjectAgentCommittedProposal(record)
   if (!parsed) throw new Error('Project Agent proposal receipt is invalid')
@@ -79,7 +80,7 @@ export function subscribeCommittedProposal(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** 从盘上数据还原 record:形状校验失败返回 null(损坏数据不种回,撤销入口宁缺勿错)。 */
+/** 从盘上数据还原 record:形状校验失败返回 null(损坏数据不种回,撤销入口宁缺勿错)。 @internal 只给测试用 */
 export function parseCommittedProposalRecord(input: unknown): CommittedProposalRecord | null {
   return parseProjectAgentCommittedProposal(input)
 }
@@ -361,7 +362,7 @@ export function detectLostUserEdits(record: CommittedProposalRecord): string[] {
 }
 
 /**
- * 整份放回节点字段的补偿（今天只有 3D-BOX 的 stage_shot 用：工程 + 计划 + 预演一起放回）会把提交之后这个节点上的
+ * 整份放回节点字段的补偿（今天只有 3D-BOX 的 director.write 用：工程 + 计划 + 预演一起放回）会把提交之后这个节点上的
  * 一切改动一并抹掉——包括用户在导演台里的手调。提交之后它又被别的事务改过 → 不撤，说明原因（统一撤销的冲突规则）。
  * 调用前先 flushEmbeddedEditors()，没落盘的手调也算「改过」。
  */

@@ -1,11 +1,10 @@
 import { cancelCanvasInputGestures, workspaceInputAttributes } from '../shortcutSurface'
 import { cancelCanvasDraggingWithin } from '../generationCanvas/components/canvasDraggingFlag'
 import { AssistantPane } from '../AssistantPane'
-import { assistantDockColumnsAnimated, assistantPaneWidth } from '../assistantWidthBounds'
+import { assistantDockColumns } from '../assistantWidthBounds'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronUp, IconLayoutList } from '@tabler/icons-react'
-import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '../../utils/cn'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -45,13 +44,6 @@ type GenerationWorkspaceProps = {
   agentCornerRef?: React.Ref<HTMLDivElement>
 }
 
-const ASSISTANT_LAYOUT_SPRING = {
-  type: 'spring',
-  stiffness: 320,
-  damping: 34,
-  mass: 0.9,
-} as const
-
 /**
  * 生成页（10-08 外壳拍板稿 Main / CanvasAgent）：被外壳底色包住的圆角工作面。
  *
@@ -71,11 +63,9 @@ export default function GenerationWorkspace({
 }: GenerationWorkspaceProps): JSX.Element {
   const { t } = useTranslation()
   const width = useWorkbenchStore((s) => s.editingPanelLayout.assistantWidth)
-  const reduceMotion = useReducedMotion()
   const timelineCollapsed = useWorkbenchStore((state) => state.timelinePanelCollapsed)
   const timelineHeight = useWorkbenchStore(generationTimelineHeight)
   const setTimelineCollapsed = useWorkbenchStore((state) => state.setTimelinePanelCollapsed)
-  const assistantTargetWidth = `${assistantPaneWidth(width)}px`
   const hasAssistant = Boolean(agentDockRef)
   // 「画布 | 列表」：画布始终挂着（落地宿主跟着它常驻、视口不重算），列表开着时画布只是不可见、不可交互。
   const generationView = useGenerationViewStore((state) => state.view)
@@ -108,24 +98,18 @@ export default function GenerationWorkspace({
     }, { timeout: 4000 })
     return () => idle.cancelIdleCallback?.(handle)
   }, [])
-  const assistantColumnWidth = hasAssistant ? (aiCollapsed ? '0px' : assistantTargetWidth) : '0px'
-  const isDockedAssistant = hasAssistant
   const workspaceStyle = {
-    '--generation-assistant-width': assistantColumnWidth,
-    '--generation-assistant-target-width': assistantTargetWidth,
-    // 停靠栏那一轨的最宽由会动画的变量给（收起 / 展开逐帧插值），放不下时 Grid 按容器真实宽度让到 308，不写存档。
-    gridTemplateColumns: isDockedAssistant ? assistantDockColumnsAnimated('var(--generation-assistant-width)') : 'minmax(0,1fr)',
+    // 面板没了画布就在同一帧铺满：这里不放宽度动画，慢下来的那一截会露出一条空的外壳底色。
+    gridTemplateColumns: hasAssistant && !aiCollapsed ? assistantDockColumns(width) : 'minmax(0,1fr)',
     gridTemplateRows: `minmax(0,1fr) ${timelineCollapsed ? '0px' : `${timelineHeight}px`}`,
     '--workbench-timeline-height': `${timelineHeight}px`,
   } as React.CSSProperties & {
-    '--generation-assistant-width': string
-    '--generation-assistant-target-width': string
     '--workbench-timeline-height': string
   }
 
   return (
     <GenerationPageLayerProvider value={pageLayer}>
-    <motion.section
+    <section
       className={cn(
         'workbench-generation',
         'relative',
@@ -133,9 +117,6 @@ export default function GenerationWorkspace({
         'w-full h-full overflow-hidden bg-nomi-chrome',
       )}
       style={workspaceStyle}
-      initial={false}
-      animate={{ '--generation-assistant-width': assistantColumnWidth } as Record<string, string>}
-      transition={reduceMotion ? { duration: 0 } : ASSISTANT_LAYOUT_SPRING}
       data-has-ai={hasAssistant ? 'true' : 'false'}
       data-ai-layout={hasAssistant ? (aiCollapsed ? 'overlay' : 'sidebar') : 'none'}
       aria-label={t('generationCommon.workspace.aria')}
@@ -148,11 +129,23 @@ export default function GenerationWorkspace({
           'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-panel bg-[var(--workbench-bg)] ring-1 ring-nomi-line-soft',
         )}
       >
-        <div ref={setCanvasCell} className={cn('workbench-generation__canvas', 'relative min-h-0 min-w-0 flex-1 overflow-hidden')}>
+        {/* 和内层舞台一样只裁切。hidden 仍能被聚焦或 scrollIntoView 悄悄滚动，连整张卡和底排都会一起错位。 */}
+        <div ref={setCanvasCell} className={cn('workbench-generation__canvas', 'relative min-h-0 min-w-0 flex-1 overflow-clip')}>
           {/* 格子里除灯箱以外的一切都住这一层（不占盒子，布局与命中照旧以格子为准）；灯箱 portal 到格子本身、在它外面，所以盖着时只有它能点。 */}
           <div ref={setPageLayerHost} className="contents" inert={canvasCovered} data-generation-canvas-content>
             {/* 「画布 | 列表」：画布始终挂着（落地宿主跟着它常驻、视口不重算），列表开着时画布只是不可见、不可交互。 */}
-            <div {...workspaceInputAttributes(active && !listOpen)} className={cn('absolute inset-0', listOpen && 'invisible [content-visibility:hidden]')} inert={listOpen} data-generation-canvas-surface>
+            <div
+              {...workspaceInputAttributes(active && !listOpen)}
+              className={cn(
+                'absolute inset-0',
+                !listOpen && '[&_.generation-canvas-v2-toolbar]:[anchor-name:--canvas-add]',
+                // 空态示例随浮窗做容器查询。切列表时让它完成重排，避免 Chromium 在取输入焦点时崩溃。
+                // 有卡的画布仍跳过子树布局；两种画布都保留挂载、不可见且不可交互。
+                listOpen && 'invisible [content-visibility:hidden] has-[[data-canvas-examples]]:[content-visibility:visible]',
+              )}
+              inert={listOpen}
+              data-generation-canvas-surface
+            >
               {canvas}
             </div>
             {listOpen ? (
@@ -162,12 +155,13 @@ export default function GenerationWorkspace({
                 </React.Suspense>
               </div>
             ) : null}
-            {/* 时间轴展开时的迷你画面窗与收起态 Agent 胶囊共用右下角列。 */}
-            <div className="pointer-events-none absolute right-3 bottom-3 z-[8] flex flex-col items-end gap-2" data-generation-corner-column>
-              <div ref={agentCornerRef} className="contents" data-generation-agent-corner-slot />
+            {/* 只把加节点条右边的空当给纸人。小画面窗始终在上面，宽度不跟空当一起缩。 */}
+            <div className="pointer-events-none absolute right-3 bottom-0 z-[8] left-[anchor(--canvas-add_right,0px)] flex flex-col items-end gap-2 [&>button]:w-max" data-generation-corner-column>
               {active && !timelineCollapsed ? <TimelineMiniPreview active={active} /> : null}
+              {/* 底边保留工具条的 16 + 40 高（空画布 16 + 54 高）和 8 间隙。纸人连同状态文字放不下时整体往上让，工具条不动。 */}
+              <div ref={agentCornerRef} className="flex w-full flex-wrap-reverse items-start justify-end gap-y-2 before:h-14 before:w-2 before:flex-none before:content-[''] [[data-generation-canvas-surface]:not([inert]):has([data-empty-canvas-tasks])~[data-generation-corner-column]_&]:before:h-[70px] [&>button]:w-max [&>button]:flex-none" data-generation-agent-corner-slot />
             </div>
-            {/* Agent 浮窗住这一层（外壳的 ShellAgentHost portal 进来；收起时入口在顶栏，这里什么都不挂）。 */}
+            {/* Agent 浮窗挂在独立层，收起后由顶栏或右下角纸人叫回。 */}
             <div ref={agentLayerRef} className="pointer-events-none absolute inset-0 z-[60]" data-generation-agent-layer />
             {/* 窄窗口里点了聊天里的指向元素、对话收起之后：底部正中「回到对话」（NodePointer 板 pointer.narrow.back）。 */}
             <NodePointerReturnDock surface="generation" />
@@ -184,14 +178,8 @@ export default function GenerationWorkspace({
           />
         ) : null}
       </div>
-      {/* 面板的落位由外壳给，两态都写明（停靠 = 内容行第 2 列；收起 = 内容行横跨两列的空壳，浮窗不住这里）。 */}
-      {hasAssistant ? (
-        <AssistantPane
-          dockRef={agentDockRef}
-          collapsed={aiCollapsed}
-          className={aiCollapsed ? 'row-start-1 row-end-2 col-span-full' : 'row-start-1 row-end-2 col-start-2'}
-        />
-      ) : null}
+      {/* 停靠栏落在内容行第 2 列；收起 / 浮窗时这里什么都不挂。 */}
+      {hasAssistant ? <AssistantPane dockRef={agentDockRef} collapsed={aiCollapsed} className="row-start-1 row-end-2 col-start-2" /> : null}
       {/* 时间轴展开时横贯整个工作区（`grid-column: 1 / -1`），面板被它顶上去（09-14 用户拍板）。
           容器关系由 generationWorkspaceLayout.structure.test.ts 锁住。 */}
       <div className={cn('workbench-generation__timeline', 'relative col-span-full min-w-0 min-h-0', !timelineCollapsed && 'pt-2')}>
@@ -208,7 +196,7 @@ export default function GenerationWorkspace({
           </div>
         )}
       </div>
-    </motion.section>
+    </section>
     </GenerationPageLayerProvider>
   )
 }

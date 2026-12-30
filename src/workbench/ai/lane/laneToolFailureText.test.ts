@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { enAgentToolFailure, zhAgentToolFailure } from '../../../i18n/locales/agentToolFailure'
 import { laneToolFailureOf, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import { generationProblemFrom, type GenerationProblem } from '../../../../electron/shared/generationProblem'
-import { GENERATION_PROBLEM_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
+import { GENERATION_PROBLEM_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomyDomains'
 import { AGENT_TOOL_FAILURE_CODES, AGENT_TOOL_FAILURE_TEXT_KEY, laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
 
 it('每个登记的工具失败码都有对应文案键，且没有多余的键', () => {
@@ -88,6 +88,13 @@ describe.each(tracks)('面板说「哪个字段 · 该填什么」，不说「�
     expect([laneToolFailureSummary(t, bare), laneToolFailureDetail(t, bare)]).toEqual([k('export_not_started'), k('export_not_started')])
   })
 
+  it('停止拆片后仍要核对时，先保留待核对提示，再说明从哪一镜接着来', () => {
+    const sentence = 'Continue reading from shot 4.'
+    const pending = laneToolFailureOf({ failure: { code: 'capability_receipt_unresolved', creatorSentence: sentence } })!
+    const combined = [k('capability_receipt_unresolved'), sentence].join(' ')
+    expect([laneToolFailureSummary(t, pending), laneToolFailureDetail(t, pending)]).toEqual([combined, combined])
+  })
+
   it('熔断拦下有自己的那句', () => {
     expect(laneToolFailureSummary(t, { code: 'tool_retry_stopped' })).toBe(k('tool_retry_stopped'))
   })
@@ -121,6 +128,7 @@ describe.each(tracks)('起草被拒说原因，不说笼统那句（$name）', (
   it('除 parameter_not_allowed 外每个码都有自己那一句，没有一句是笼统话', () => {
     const samples: Record<GenerationProblem['code'], LaneToolPublicFailure> = {
       unknown_model: rejected({ code: 'unknown_model', field: 'candidate.modelId', nearest: 'apimart/doubao-seedream-5-0-pro', next: 'use_nearest_model' }),
+      model_paused: rejected({ code: 'model_paused', next: 'offer_other_model' }),
       no_default_model: rejected({ code: 'no_default_model', media: 'image', next: 'pick_from_list_models' }),
       mode_not_in_model: rejected({ code: 'mode_not_in_model', allowed: ['text_to_video', 'image_to_video'], next: 'use_allowed_value' }),
       ratio_not_in_mode: rejected({ code: 'ratio_not_in_mode', field: 'aspectRatio', allowed: ['1:1', '16:9'], next: 'use_allowed_value' }),

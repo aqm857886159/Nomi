@@ -5,3 +5,11 @@ export const APIMART_MIRROR_DOMAINS = ["apib.ai", "aiuxu.com", "aishuch.com"] as
 export function apimartApiOrigin(domain: typeof APIMART_PRIMARY_DOMAIN | (typeof APIMART_MIRROR_DOMAINS)[number]): string {
   return `https://api.${domain}`;
 }
+
+/** 官方内置供应商的唯一充值入口（发送键缺额态、失败卡与任务中心「去充值」共用同一份）。 */
+export const APIMART_TOP_UP_URL = `https://${APIMART_PRIMARY_DOMAIN}/register?aff=t55VtP`;
+export const METASO_TOP_UP_URL = "https://metaso.cn/minimax-h3-console";
+export const OFFICIAL_VENDOR_TOP_UP_URLS: Readonly<Record<string, string>> = {
+  apimart: APIMART_TOP_UP_URL,
+  metaso: METASO_TOP_UP_URL,
+};

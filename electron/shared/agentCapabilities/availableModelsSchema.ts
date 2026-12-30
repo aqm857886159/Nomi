@@ -17,6 +17,7 @@ const agentParamShape = {
   mediaKind: z.enum(['image', 'video', 'audio']).optional(),
   options: z.array(z.strictObject(agentParamOptionShape)).max(1024),
   sharedSlotBudget: z.strictObject({ slot: z.enum(ARCHETYPE_REFERENCE_SLOT_KINDS), max: z.int().positive() }).optional(),
+  retainUnavailableValue: z.literal(true).optional(),
   optionConstraints: z.array(z.strictObject({
     // 参数 ↔ 参数，或参数 ↔ 参考槽（`slotEmpty`：这个槽没放东西时只剩 values；判定只在 crossFieldConstraints）。
     when: z.union([z.strictObject({ key: text, value }), z.strictObject({ slotEmpty: z.enum(ARCHETYPE_REFERENCE_SLOT_KINDS) })]),
@@ -24,7 +25,7 @@ const agentParamShape = {
   })).max(1024).optional(),
   defaultValue: value.optional(), min: z.number().optional(), max: z.number().optional(),
   step: z.number().optional(), placeholder: text.optional(),
-  presets: z.array(z.number()).max(64).optional(), note: text.optional(),
+  presets: z.array(z.strictObject(agentParamOptionShape)).max(64).optional(), note: text.optional(),
   // 「自动」档的报文值（时长 -1 = 交给模型自选）；在 min–max 之外也合法。
   autoValue: z.number().optional(),
   // 报文写法只由声明门写（paramValue.ts），渲染层投影的控件原样带过来。

@@ -3,7 +3,9 @@
 import { z } from "zod";
 import type { VerbDescription } from "../agentCapabilities/verbDeclaration";
 import type { VerbFieldProvenance } from "../agentCapabilities/verbs/verbFieldProvenance";
-import { atLeastOne, exactlyOneLanding, PLACE_MOST, shapeOf, TIMELINE_OPERATIONS as TABLE } from "./timelineOperations";
+import { atLeastOne, exactlyOneLanding, IN_APP_TIMELINE_OPERATIONS, layer, PLACE_MOST, shapeOf } from "./timelineOperations";
+
+const TABLE = IN_APP_TIMELINE_OPERATIONS;
 
 type Rows = typeof TABLE;
 export type TimelineToolName = Rows[keyof Rows]["tools"][number];
@@ -29,6 +31,7 @@ const list = <I extends z.ZodType>(item: I, most: number) => z.array(item).min(1
 const says = <Z extends z.ZodType>(field: Z, text: string): Z =>
   (field instanceof z.ZodOptional ? (field.unwrap() as z.ZodType).describe(text).optional() : field.describe(text)) as Z;
 const fromCanvas = ["model-authored", "from-read:look_at_canvas.id"] as const;
+const fromAudio = [...fromCanvas, "from-read:search_media.id"] as const;
 const fromTimeline = ["model-authored", "from-read:read_timeline.pictures"] as const;
 
 const { startFrame, beforeClipId, items } = shapeOf(TABLE.place.forms[0]);
@@ -64,15 +67,15 @@ const picked = <F extends z.ZodRawShape>(fields: F, item: object) => [z.object(f
 export const TIMELINE_TOOLS = {
   add_clips: tool("add_clips", {
     describe: { does: "Append shots or assets to the timeline in order.", params: "Audio starts at frame 0 unless startFrame is set. Use insert_clips to insert mid-timeline." },
-    schema: object({ clips: list(object({ ...source, startFrame: says(startFrame, "Placement frame (optional)") }), PLACE_MOST) }),
+    schema: object({ clips: list(object({ ...source, startFrame: says(startFrame, "Placement frame (optional)"), layer }), PLACE_MOST) }),
     example: { when: "Put the first 3 seconds of a shot at the end:", arguments: { clips: [{ sourceId: "node-4", sourceEndFrame: 90 }] } },
     source: { clips: fromCanvas },
     toOperations({ clips }, step) {
-      const each = clips.map(({ startFrame, ...item }, index) => ({ startFrame, item, from: `clips[${index}]` }));
-      const inOrder = each.filter(({ startFrame }) => startFrame === undefined);
+      const each = clips.map(({ startFrame, layer, ...item }, index) => ({ startFrame, layer, item, from: `clips[${index}]` }));
+      const inOrder = each.filter(({ startFrame, layer }) => (startFrame ?? layer) === undefined);
       return [
         ...inOrder.length ? [step({ kind: "place", items: inOrder.map(({ item }) => item) }, "", ...inOrder.map(({ from }) => from))] : [],
-        ...each.filter((clip) => !inOrder.includes(clip)).map(({ startFrame, item, from }) => step({ kind: "place", items: [item], startFrame }, from)),
+        ...each.filter((clip) => !inOrder.includes(clip)).map(({ startFrame, layer, item, from }) => step({ kind: "place", items: [item], startFrame, layer }, from)),
       ];
     },
   }),
@@ -84,7 +87,7 @@ export const TIMELINE_TOOLS = {
   }),
   move_clips: tool("move_clips", {
     describe: { does: "Move clips.", params: 'Pictures: beforeClipId or "end" (closes gaps). Audio, captions and titles: give startFrame.' },
-    schema: object({ moves: list(object({ clipId, beforeClipId: move.beforeClipId, startFrame: move.startFrame }).refine(...exactlyOneLanding), 64) }),
+    schema: object({ moves: list(object({ clipId, beforeClipId: move.beforeClipId, startFrame: move.startFrame, layer }).refine(...exactlyOneLanding), 64) }),
     source: { moves: fromTimeline },
     toOperations: ({ moves }, step) => moves.map((each, index) => step({ kind: "move", ...each }, `moves[${index}]`)),
   }),
@@ -137,6 +140,35 @@ export const TIMELINE_TOOLS = {
     schema: object({ items: list(object({ clipId, ...text, ...look }).refine(...atLeastOne({ ...text, ...look })), 128) }),
     source: { items: fromTimeline },
     toOperations: ({ items }, step) => items.map((item, index) => step({ kind: "text", action: "edit", ...placed(item) }, `items[${index}]`)),
+  }),
+  set_aspect_ratio: tool("set_aspect_ratio", {
+    describe: {
+      does: "Change the timeline aspect ratio, keeping all clips, timings and manual framings intact.",
+      params: "Returns which clips show black bars or crop; use set_clip_properties to adjust framing.",
+    },
+    schema: object({
+      aspectRatio: says(
+        shapeOf(TABLE.aspect.forms[0]).aspectRatio,
+        "Target aspect ratio (e.g. 9:16 or 16:9)",
+      ),
+    }),
+    example: { when: "Switch the cut to 9:16 portrait:", arguments: { aspectRatio: "9:16" } },
+    source: { aspectRatio: ["model-authored"] },
+    toOperations: ({ aspectRatio }, step) => [step({ kind: "aspect", aspectRatio }, "aspectRatio")],
+  }),
+  add_voiceovers: tool("add_voiceovers", {
+    describe: { does: "Place full voiceovers at exact timeline frames; overlapping items stack on new lines." },
+    schema: TABLE["place-voiceovers"].forms[0].omit({ kind: true }),
+    source: { items: fromAudio },
+    toOperations: ({ items }, step) => [
+      step({ kind: "place-voiceovers", items }, "", ...items.map((_, index) => `items[${index}]`)),
+    ],
+  }),
+  replace_clip_audio: tool("replace_clip_audio", {
+    describe: { does: "Mute a video clip and add matching audio from frame 0, trimmed to fit; short audio fails." },
+    schema: TABLE["replace-clip-audio"].forms[0].omit({ kind: true }),
+    source: { clipId: fromTimeline, sourceId: fromAudio },
+    toOperations: (args, step) => [step({ kind: "replace-clip-audio", ...args }, "")],
   }),
 } satisfies { [T in TimelineToolName]: { name: T } };
 

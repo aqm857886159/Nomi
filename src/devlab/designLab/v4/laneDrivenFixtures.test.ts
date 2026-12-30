@@ -27,10 +27,10 @@ const labels: LaneViewModelLabels = {
   thinkingLabel: '正在想…',
   formatTokens: (value) => String(value),
   formatCost: (usd) => `$${usd.toFixed(2)}`,
-  retryLabel: (attempt, maxAttempts) => `[retry ${attempt}/${maxAttempts}]`,
-  unknown: '—',
   attachmentUnavailable: '附件不可用',
   answered: '已回答',
+  interrupted: '中断',
+  rereadAfterHandEdit: '[reread-after-hand-edit]',
   skillLabel: (key) => `[skill:${key}]`,
 }
 
@@ -40,11 +40,12 @@ describe('design-lab fixtures driven by a LaneSnapshot (probe P6)', () => {
     const model = laneViewModel(projectLaneSnapshot(empty, LAB_MODEL_FACTS), labels)
     expect(model.items).toEqual([])
     expect(model.running).toBe(false)
-    expect(model.usage.max).toBeUndefined()
-    // 3b 三态：没登记价目的模型 → 花费「不可知」→ 渲染占位符，不是 0、也不是整行消失（那会像「这项不存在」）。
-    expect(model.usage.cost).toBe(labels.unknown)
-    // `AgentPanelV4Panel` renders `V4EmptyState` on `flow.length === 0`; the surface-derived
-    // starter chips are the shell's, so the pixel half of this cell waits for a lane-driven shell (stage 4).
+    // 还没聊过：圈的两个数都没有，不画 0。
+    expect(model.usage.percent).toBeUndefined()
+    expect(model.usage.used).toBeUndefined()
+    // 没登记价目的模型 → 有一句话说它没报价，不是 0、也不是整行消失（那会像「这项不存在」）。
+    expect(model.usage.cost).toBe('unknown')
+    // What shows on `flow.length === 0` comes from the shell (`V4EmptyState` reads the project), not from the lane.
   })
 
   it('single tool, in flight: matches the approved input-streaming cell field for field', () => {

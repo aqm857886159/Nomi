@@ -12,6 +12,9 @@ metadata:
       summary:
         zh-CN: 多角色调度方法论——3 人以上同框的站位设计/视线网络/注意力引导/前后景分层/AI 生成中的多角色一致性控制；Nomi 写多人 shot 的 prompt（谁站哪/朝向/视线/谁是焦点）时参考，走应用内 Seedance/可灵生成。
         en: Arrange positions, gaze and attention in scenes with multiple characters.
+      creatorSummary:
+        zh-CN: "安排三人以上同框的站位、视线与前后景层次，让多人镜头主次分明不混乱。"
+        en: "Organize positions, eyelines, and foreground/background depth for multi-person shots."
       appliesTo:
       - text
       group:
@@ -158,7 +161,7 @@ A -> B -> C -> D
 
 ## 多角色的一致性
 
-同一个人跨多个多人 shot 出现，靠 anchor 机制锁长相（Nomi 的锚/参考图 + 首尾帧承接，细节见 director-consistency，本文不重复）：镜头引用角色锚、**prompt 里不重描外貌**，只写这一刻的站位/朝向/视线/动作。站位模板与视线网络负责的是**空间关系**，anchor 负责的是**身份不漂移**，两者叠加才稳。
+同一个人跨多个多人 shot 出现，靠 anchor 机制锁长相（Nomi 的锚/参考图 + 首尾帧承接，细节见 director-consistency，本文不重复）：镜头引用角色锚，**图连上了就不重描外貌**，写这一刻的站位/朝向/视线/动作，再加全片那句风格（每一镜同一句原话）。站位模板与视线网络负责的是**空间关系**，anchor 负责的是**身份不漂移**，两者叠加才稳。
 
 站位相关的一致性提醒：
 - 别让两个角色站几乎同一位置（会融合），拉开前后景或左右距离。

@@ -8,9 +8,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
-import { findConnectionStartPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { pressConnectionStart, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitViewButton, newProjectEntry } from './_shell.mjs'
 import { GROUP_FRAME_SELECTOR, groupFrameHeader } from './_groupFrame.mjs'
+import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
+import { buildWorld } from './_world.mjs'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/group-ports')
 fs.rmSync(shotsDir, { recursive: true, force: true })
@@ -45,8 +47,12 @@ async function snapNear(win, name, locator, pad = 30) {
   return box
 }
 
+// 四张图都发得出去，确认卡才有东西可确认：接一家本机假供应商，每张写一句提示词（发不出去的不上卡，直接在节点上说原因）。
+const world = buildWorld({ builtinSeeds: false, projects: [] })
+const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: world.settingsDir })
 const { app, win } = await launchNomiApp({
   name: 'group-ports',
+  world,
   args: ['--no-proxy-server'],
   settleMs: 0,
   initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen' },
@@ -62,6 +68,9 @@ if (!addImageVisible) { console.error('❌ 找不到「添加图片节点」'); 
 for (let i = 0; i < 4; i += 1) {
   await addImage.click({ timeout: 4000 })
   await expect.poll(() => win.locator('[data-node-id]').count()).toBeGreaterThanOrEqual(i + 1)
+  const promptBox = win.locator('[data-composer-host="canvas"]:visible [data-prompt-box] [contenteditable="true"]').first()
+  await promptBox.fill(`书店橱窗，第 ${i + 1} 张`)
+  await promptBox.blur() // 光标离开输入框，后面的全选才是选节点，不是选字
 }
 await expect.poll(() => win.locator('[data-node-id]').count()).toBeGreaterThanOrEqual(4)
 
@@ -153,6 +162,7 @@ if (await cancelBtn.count()) await cancelBtn.click({ timeout: 4000 }).catch(() =
 await expect.poll(() => win.locator('[data-group-toolbar="true"]').count()).toBeGreaterThan(0)
 const veilGone = await win.evaluate(() => !Array.from(document.querySelectorAll('[data-spend-confirm-dialog]')).some((element) => element.textContent?.includes('开始生成')))
 check('取消后确认卡收掉', veilGone)
+check('取消 = 一次都没发给供应商', fixture.images.length === 0, String(fixture.images.length))
 
 // ③ 连到组：加一个组外节点 → 从它拉线 → 组框应变成可落点（虚线 + 加深底色）
 await addImage.click({ timeout: 4000 })
@@ -170,10 +180,10 @@ await expect.poll(() => win.locator(`.react-flow__node[data-id="${srcId}"] .gene
 // 和「点一下连接点再点目标」的 click 路是两条，必须两条都真的通（走查第一版就是漏了 pointerup 那条）。
 const handle = win.locator(`.react-flow__node[data-id="${srcId}"] .generation-canvas-react-flow__handle[data-side="right"]`).last()
 check('找得到连接点', await handle.waitFor({ state: 'visible' }).then(() => true, () => false))
-// 按人按的地方起线：卡外那颗「+」圈，不是 1px 测量锚点（见 _canvasHit.mjs findConnectionStartPoint）。
-const hb = await findConnectionStartPoint(win, { handleSelector: `.react-flow__node[data-id="${srcId}"] .generation-canvas-react-flow__handle--source[data-side="right"]` })
+// 按人按的地方起线：卡外那颗「+」圈（见 _canvasHit.mjs pressConnectionStart）。按住以后画布不再自己动，落点在这之后量。
+await pressConnectionStart(win, { handleSelector: `.react-flow__node[data-id="${srcId}"] .generation-canvas-react-flow__handle--source[data-side="right"]` })
 const gbox0 = await win.locator('.generation-canvas-v2__group-box').first().boundingBox()
-if (!hb || !gbox0) { console.error('❌ 连接点/组框没盒子'); await app.close(); process.exit(1) }
+if (!gbox0) { console.error('❌ 组框没盒子'); await app.close(); process.exit(1) }
 // 落点必须是**组框内、且没压着任何节点**的空白：压着节点是「连那一个」（节点优先，这是设计），
 // 随手猜坐标会连成 1 根然后误判成 bug。这里扫一遍真实元素栈找一个真空白点。
 const dropPoint = await win.evaluate((gb) => {
@@ -191,26 +201,6 @@ const dropPoint = await win.evaluate((gb) => {
 }, gbox0)
 check('组框内找得到不压节点的空白落点', Boolean(dropPoint), JSON.stringify(dropPoint))
 if (!dropPoint) { await app.close(); process.exit(1) }
-await win.mouse.move(hb.x, hb.y)
-const hitHandle = await win.evaluate(({ x, y }) => {
-  const hit = document.elementFromPoint(x, y)?.closest('.generation-canvas-react-flow__handle')
-  return {
-    viewport: { width: window.innerWidth, height: window.innerHeight },
-    point: { x, y },
-    stack: document.elementsFromPoint(x, y).slice(0, 8).map((element) => ({
-      tag: element.tagName,
-      className: element.className?.toString() || '',
-      nodeId: element.closest('.react-flow__node')?.getAttribute('data-id') || null,
-    })),
-    handle: hit ? {
-      nodeId: hit.closest('.react-flow__node')?.getAttribute('data-id'),
-      handleId: hit.getAttribute('data-handleid'),
-      handleType: hit.getAttribute('data-nodeid') ? hit.className.toString() : null,
-    } : null,
-  }
-}, { x: hb.x, y: hb.y })
-check('连接点中心命中 React Flow 握把', hitHandle.handle?.nodeId === srcId, JSON.stringify({ box: hb, ...hitHandle }))
-await win.mouse.down()
 await win.mouse.move(dropPoint.x, dropPoint.y, { steps: 12 })
   await expect.poll(() => win.locator('.generation-canvas-v2__group-box').first().evaluate((element) => getComputedStyle(element).borderStyle)).toBe('dashed')
 
@@ -247,5 +237,6 @@ const restored = await win.evaluate(() => {
 check('连完组框恢复常态（不再是虚线）', restored !== 'dashed', String(restored))
 
 await app.close()
+await fixture.close()
 console.log(fail.length ? `\n❌ ${fail.length} 条不达标:\n - ${fail.join('\n - ')}` : '\n✅ 全部达标')
 process.exit(fail.length ? 1 : 0)

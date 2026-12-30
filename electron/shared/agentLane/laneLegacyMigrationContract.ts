@@ -3,6 +3,11 @@ import type { ProjectBinding } from '../projectBinding';
 import type { DesktopLocale } from '../../desktopLocale';
 
 export interface LegacyImportLabels { summaryPrefix: string; unverifiedToolResult: string }
+export interface LegacyArchiveProtection<Identity, Bytes> {
+  directory(path: string): Promise<void>;
+  file(path: string, expected: Identity | undefined): Promise<Identity | undefined>;
+  stage(path: string, bytes: Bytes, check: () => void): Promise<Identity>;
+}
 export interface LegacyMigrationOptions {
   projectDir: string; userDataDir: string; binding: ProjectBinding;
   locale: DesktopLocale; labels: (locale: DesktopLocale) => LegacyImportLabels;

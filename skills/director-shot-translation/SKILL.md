@@ -14,6 +14,9 @@ metadata:
         zh-CN: 把「镜头意图」翻译成视频提示词的手册——运镜翻译表（推/拉/摇/跟/环绕…→提示词措辞）、焦点翻译、复合镜头(多 clip)模式、污染词替换铁律、把抽象动作/情绪换成物理动作。Nomi 写视频 shot 的 `prompt`
           字段时参考。
         en: Translate a shot intention into precise visual generation instructions.
+      creatorSummary:
+        zh-CN: "把想拍的画面、景别和运镜转成视频模型听得懂的具体动作描述，减少画面跑偏。"
+        en: "Translate shot ideas and camera moves into concrete visual descriptions models follow accurately."
       appliesTo:
       - text
       group:
@@ -24,7 +27,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-shot-translation/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and aligns dialogue/audio prompt routing with director-sound.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-shot-translation/SKILL.md
       preview:
@@ -45,9 +48,9 @@ license: AGPL-3.0-only
 
 ## 三条底层认知（决定怎么写）
 
-1. **参考图承担 90% 视觉信息**。角色长相、场景陈设、光影、服装都在参考图里锁定了——`prompt` **只写动态**：运镜翻译 + 人物行动 + 台词。绝不重复参考图已有的静态外观（重复只会稀释、还可能和参考图打架）。精度靠参考图的质量与精准对应，不靠文字堆长。
+1. **参考图承担 90% 视觉信息**。角色长相、场景陈设、光影、服装都在参考图里锁定了——`prompt` **只写动态**：运镜翻译 + 人物行动（台词与关键动作拟音仅在所选视频模型支持原生音频时写入，分流规则见 `director-sound`）。绝不重复参考图已有的静态外观（重复只会稀释、还可能和参考图打架）。精度靠参考图的质量与精准对应，不靠文字堆长。
 2. **一条 = 一段连续叙事，一个情绪核心**。写之前先一句话定这镜的**整体感受**（他在忍 / 空荡的孤独 / 危险逼近 / 松了口气），所有细节都往这一个感受靠。宁可只写 2 个准的，别堆 5 个平的。自检：读起来像并列清单（A、B、C、D）＝错，模型会糊；所有细节都在说**同一件事**＝对。
-3. **只写动态、不写抽象**。不写情绪词、氛围词、音效（那些是后期/参考图的事）；动作直接取用，只做下面的污染词替换。
+3. **只写动态、不写抽象**。不写抽象情绪词、氛围词或 BGM（BGM 与无原生音轨模型的声效归后期，详见 `director-sound`）；动作直接取用，只做下面的污染词替换。
 
 ## 情绪核心怎么翻（抽象情绪 → 物理动作）
 

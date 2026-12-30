@@ -84,7 +84,7 @@ try {
   // ── ② 按下去：真的发出去，而且发的是**这家自己的**那份报文 ──
   const nodeId = (await readProject(win, projectId)).payload.generationCanvas.nodes[0].id
   await clickOrFail(card.locator(INTERVENTION_CONFIRM), '卡上的主按钮「生成」', { noWaitAfter: true })
-  // 先等「有结论」再判对错：被拒会写在那一镜那一行第二行里（不是超时的形状）。
+  // 先等「有结论」再判对错：被拒会写在那一镜那一行里（不是超时的形状）。
   await expect.poll(async () => {
     if (walk.fixture.images.length > 0) return 'sent'
     const facts = await cardFacts(win)

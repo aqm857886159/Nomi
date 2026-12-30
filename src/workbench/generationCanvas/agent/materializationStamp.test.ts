@@ -9,7 +9,8 @@ vi.mock('./availableModels', async (importOriginal) => ({
   listAvailableModelsForAgent: vi.fn(async () => []),
 }))
 
-import { applyCanvasToolCall, resetClientIdRegistry, resolveCanvasToolNodeId } from './applyCanvasToolCall'
+import { applyCanvasToolCall, resolveCanvasToolNodeId } from './applyCanvasToolCall'
+import { resetClientIdRegistry, resolveCanvasNodeReference } from './clientIdRegistry'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
   indexMaterializedNodes,
@@ -22,6 +23,24 @@ import { storyboardShotToCreateNodesArgs, type PlanShot } from './storyboardPlan
 import { listAvailableModelsForAgent } from './availableModels'
 
 describe('materialization stamp (pure)', () => {
+  it('旧版按位置写入的首帧章按帧号识别，旧项目无帧号的首图保持原键', () => {
+    const operationId = 'storyboard:design'
+    const meta = { shotId: 's1', materializationOperationId: operationId, storyboardKeyframe: true }
+    const nodes = [
+      { id: 'second', kind: 'image' as const, meta: { ...meta, storyboardFrameId: 'frame-2', materializationClientId: 's1-keyframe' } },
+      { id: 'first', kind: 'image' as const, meta: { ...meta, storyboardFrameId: 'frame-1', materializationClientId: 's1-frame-frame-1' } },
+    ]
+    const targets = [{ clientId: 's1-keyframe' }, { clientId: 's1-frame-frame-2' }]
+    const index = indexMaterializedNodes(nodes)
+    const byClient = materializedNodeIdsByClientId(nodes, operationId, targets)
+    for (const [clientId, id] of [['s1-keyframe', 'first'], ['s1-frame-frame-2', 'second']] as const) {
+      expect(index.get(materializationKey({ operationId, clientId }))).toBe(id)
+      expect(byClient.get(clientId)).toBe(id)
+    }
+    const legacy = [{ id: 'legacy', kind: 'image' as const, meta: { ...meta, materializationClientId: 's1-keyframe' } }]
+    expect(materializedNodeIdsByClientId(legacy, operationId, targets)).toEqual(new Map([['s1-keyframe', 'legacy']]))
+  })
+
   it('章的身份是两段：同 clientId 落在不同 operation 下是两个节点', () => {
     const index = indexMaterializedNodes([
       { id: 'n1', meta: { materializationOperationId: 'op-a', materializationClientId: 's1' } },
@@ -99,12 +118,26 @@ describe('create_canvas_nodes idempotency lives in the write boundary', () => {
     const original = structuredClone(useGenerationCanvasStore.getState().nodes[0])
     await applyCanvasToolCall('create_canvas_nodes', row('video'))
     await applyCanvasToolCall('create_canvas_nodes', row('video'))
-    await applyCanvasToolCall('create_canvas_nodes', row('image'))
+    const reusedImage = (await applyCanvasToolCall('create_canvas_nodes', row('image'))) as {
+      clientIdToNodeId: Record<string, string>
+    }
     const nodes = useGenerationCanvasStore.getState().nodes
     expect(nodes).toHaveLength(2)
     expect(nodes.find(node => node.kind === 'image')).toEqual(original)
-    expect(nodes.find(node => node.kind === 'video')?.meta).toMatchObject({ shotId: 's1', storyboardDesignId: 'd' })
-    expect(resolveCanvasToolNodeId('s1')).toBe(original.id)
+    const video = nodes.find(node => node.kind === 'video')
+    expect(video?.meta).toMatchObject({ shotId: 's1', storyboardDesignId: 'd' })
+    expect(reusedImage.clientIdToNodeId.s1).toBe(original.id)
+    expect(resolveCanvasNodeReference('s1', nodes)).toEqual({
+      kind: 'ambiguous',
+      requestedId: 's1',
+      candidates: expect.arrayContaining([
+        expect.objectContaining({ id: original.id }),
+        expect.objectContaining({ id: video!.id }),
+      ]),
+    })
+    if (version === 'current') {
+      expect(resolveCanvasToolNodeId('image:s1', nodes)).toBe(original.id)
+    }
   })
 
   const args = () => ({

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from './generationCanvasStore'
+import { useGenerationCanvasStore } from './generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getClipboard } from './canvasClipboard'
@@ -51,6 +52,37 @@ it('Alt drag copies selected graph, preserves original positions and clipboard, 
   expect(state().readDocumentSnapshot()).toEqual(before)
   state().redo()
   expect(state().nodes.filter((node) => [...mapping.values()].includes(node.id)).every((node) => node.position.x === 400)).toBe(true)
+})
+
+it('Alt drag on a multi-version image node preserves result, full version history and resultVersionMax at drop position', () => {
+  const v1 = { id: 'stack-v1', type: 'image' as const, url: 'nomi-local://asset/p/frame-a.png', thumbnailUrl: 'nomi-local://asset/p/frame-a.png', versionNo: 1, createdAt: 1 }
+  const v2 = { id: 'stack-v2', type: 'image' as const, url: 'nomi-local://asset/p/frame-b.png', thumbnailUrl: 'nomi-local://asset/p/frame-b.png', versionNo: 2, createdAt: 2 }
+  const source: GenerationCanvasNode = {
+    ...image('stack'),
+    status: 'success',
+    result: v2,
+    history: [v2, v1],
+    resultVersionMax: 2,
+    meta: { imageWidth: 640, imageHeight: 360, imageAspectRatio: 16 / 9 },
+  }
+  state().restoreSnapshot({ nodes: [source], edges: [], groups: [] })
+  const before = state().readDocumentSnapshot()
+  const mapping = state().duplicateNodesForDrag(['stack'])
+  const copyId = mapping.get('stack')!
+  state().moveNode(copyId, { x: 540, y: 280 })
+
+  const original = state().nodes.find((node) => node.id === 'stack')!
+  const copy = state().nodes.find((node) => node.id === copyId)!
+  expect(original.position).toEqual({ x: 120, y: 100 })
+  expect(original.history).toEqual([v2, v1])
+  expect(copy.position).toEqual({ x: 540, y: 280 })
+  expect(copy.result).toEqual(v2)
+  expect(copy.history).toEqual([v2, v1])
+  expect(copy.resultVersionMax).toBe(2)
+  expect(copy.status).toBe('success')
+
+  state().undo()
+  expect(state().readDocumentSnapshot()).toEqual(before)
 })
 
 it('shares the archetype total reference budget across uploaded audio, pending image edges and video edges', () => {

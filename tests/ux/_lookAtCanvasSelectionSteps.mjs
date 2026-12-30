@@ -12,14 +12,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { tsImport } from 'tsx/esm/api'
 
 import { DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
 import { envKeyOf } from './_paidEnvKey.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, COMPOSER_STOP, EMPTY_STATE, ERROR_BAR,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, EMPTY_STATE, ERROR_BAR, HISTORY_BUTTON, THREAD_MENU,
   chooseAssistantModel, composerText, newConversation, openCanvas, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 import {
@@ -32,7 +31,6 @@ import {
  * 产物里找不到它 = 跑的不是这次要验的修复，openPaidWalk 当场拒跑（一分钱不花）。单测核对它确实在源码里。
  */
 export const SELECTION_MARKER = '节点行里标了「选中」'
-export const OMITTED_CANVAS_MARKER = 'call look_at_canvas with no arguments'
 
 /** 量具数字的定义（写进证据，PR 正文照抄）。 */
 export const SELECTION_METRICS = Object.freeze({
@@ -74,27 +72,6 @@ function loadSnapshotProjector() {
 function loadContextSnapshotProjector() {
   const { projectAgentContextSnapshot } = tsxRequire('../../electron/shared/agentContextSnapshot.ts', import.meta.url)
   return projectAgentContextSnapshot
-}
-
-/** 宿主发给模型之前对消息做的那一步（SessionManager.appendContextEdit + collectSupersededReadEdits + 内部工具声明），诊断用。 */
-async function loadSentTransform() {
-  const { SessionManager } = await import('@earendil-works/pi-coding-agent')
-  // 这一份里真用到 pi，pi 只给 import、不给 require。
-  const { collectSupersededReadEdits } = await tsImport('../../electron/agentLane/laneContextBudget.mts', import.meta.url)
-  const { modelFacingToolSpecs } = tsxRequire('../../electron/shared/agentCapabilities/modelFacingToolRegistry.ts', import.meta.url)
-  const specs = modelFacingToolSpecs('internal')
-  return (messages) => {
-    const manager = SessionManager.inMemory('/nomi-lane/walk')
-    for (const message of messages) {
-      const id = manager.appendMessage(message)
-      if (message.role === 'toolResult') {
-        for (const edit of collectSupersededReadEdits(manager.getBranch(), specs, id)) {
-          manager.appendContextEdit(edit.targetId, { content: [{ type: 'text', text: edit.note }] })
-        }
-      }
-    }
-    return manager.buildSessionContext().messages
-  }
 }
 
 /** 经画布 store 的真动作布场景：44 个节点按 spec 顺序落画布（不选），再选中其中 40 个。返回带真 id 的场景。 */
@@ -209,25 +186,47 @@ function projectionLedgerFromTranscript(transcript, sessions) {
 }
 
 /** 一轮：新对话 → 重设选区 → 发话 → 等落地 → 读这一轮新出现的转录 → 判分。量具自己出的错记在 harnessError，不算模型的。 */
-export async function runSelectionRound({ win, projectRoot, scene, round, transform, ask = SELECTION_ASK, score = scoreSelectionRound, beforeSend = async () => {} }) {
+export async function runSelectionRound({ win, projectRoot, scene, round, ask = SELECTION_ASK, score = scoreSelectionRound, beforeSend = async () => {} }) {
   const record = { round, startedAt: new Date().toISOString(), harnessError: null }
   const startedAt = Date.now()
   const before = new Set(readLaneTranscripts(projectRoot).map((session) => session.path))
   const roundSessions = () => readLaneTranscripts(projectRoot).filter((session) => !before.has(session.path))
+  let step = 'newConversation'
   try {
     await newConversation(win, CANVAS_PANEL)
+    step = 'emptyState'
     await expect(win.locator(`${CANVAS_PANEL} ${EMPTY_STATE}`), '新对话的空态').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    step = 'noShare'
     const noShare = win.getByRole('button', { name: '不分享', exact: true }).first()
     if (await noShare.isVisible().catch(() => false)) await noShare.click()
+    step = 'reapplySelection'
     record.selectedBeforeSend = await reapplySelection(win, scene)
     const snapshot = await win.evaluate(() => JSON.parse(JSON.stringify(window.__nomiCanvasStore.getState().readSnapshot())))
+    step = 'projection'
     const projection = loadSnapshotProjector()(snapshot)
     record.projection = { total: projection.total, listed: projection.listed, omitted: projection.omitted, truncated: projection.truncated }
+    step = 'beforeSend'
     await beforeSend({ record, scene, projection: record.projection })
+    step = 'sendAccepted'
     record.sendAttempts = await sendAccepted(win, ask)
+    step = 'settleRound'
     record.settle = await settleRound({ win, roundSessions })
   } catch (error) {
-    record.harnessError = String(error?.message ?? error).split('\n')[0].slice(0, 300)
+    // 只在失败后读控件状态，不收集输入、弹窗正文、调用栈或画布内容。
+    const controls = await win.evaluate(({ panel, history, menu, send, stop }) => {
+      const root = document.querySelector(panel)
+      if (!root) return 'panel=absent'
+      const button = root.querySelector(send)
+      const action = !button ? 'absent' : root.querySelector(stop) ? 'stop' : button.disabled ? 'disabled' : 'enabled'
+      return [
+        `width=${Math.round(root.getBoundingClientRect().width)}`,
+        `history=${Boolean(root.querySelector(history)?.getClientRects().length)}`,
+        `menu=${Boolean(document.querySelector(menu)?.getClientRects().length)}`,
+        `send=${action}`,
+        `overLimit=${Boolean(root.querySelector('[data-board="agent.selection-chip.over-limit"]'))}`,
+      ].join(' ')
+    }, { panel: CANVAS_PANEL, history: HISTORY_BUTTON, menu: THREAD_MENU, send: COMPOSER_SEND, stop: COMPOSER_STOP }).catch(() => 'panel=unavailable')
+    record.harnessError = `[${step} ${controls}] ${String(error?.message ?? error).split('\n')[0]}`.slice(0, 300)
   }
   record.ms = Date.now() - startedAt
   const sessions = roundSessions()
@@ -239,7 +238,7 @@ export async function runSelectionRound({ win, projectRoot, scene, round, transf
   if (transcript.assistantTexts.length > 1) record.assistantTexts = transcript.assistantTexts
   record.projection = projectionLedgerFromTranscript(transcript, sessions) ?? record.projection
   record.score = score({ scene, transcript, projection: record.projection })
-  record.view = answerTimeView({ scene, sessions, transform })
+  record.view = answerTimeView({ scene, sessions })
   return record
 }
 
@@ -271,7 +270,6 @@ export async function runSelectionJourney(journey, { walk, modelLabel, expectedM
   const scene = await seedSelectionScene(win)
   const snapshot = await win.evaluate(() => JSON.parse(JSON.stringify(window.__nomiCanvasStore.getState().readSnapshot())))
   const facts = sceneProjectionFacts(scene, snapshot, loadProjector())
-  const transform = await loadSentTransform()
   const byKey = new Map(scene.nodes.map((node) => [node.key, node]))
   journey.scene = {
     nodes: scene.nodes.length, selected: scene.selectedIds.length, total: facts.total, markedSelected: facts.markedSelectedCount,
@@ -286,7 +284,7 @@ export async function runSelectionJourney(journey, { walk, modelLabel, expectedM
   if (problems.length) throw new Error(`场景不成立，没有发话（一个 token 都没花）：\n  ${problems.join('\n  ')}`)
   for (let round = 1; round <= rounds; round += 1) {
     await beforeRound(round, scene)
-    const record = await runSelectionRound({ win, projectRoot, scene, round, transform })
+    const record = await runSelectionRound({ win, projectRoot, scene, round })
     journey.rounds.push(record)
     await walk.snap(`r${round}-answer`).catch(() => {})
     const { score, view } = record

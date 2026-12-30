@@ -5,17 +5,22 @@ import { recordTaskSettlement } from '../telemetry/taskSettlement'
 import { app, clipboard, dialog, ipcMain } from "electron";
 import path from "node:path";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
-import { getAutoSavePrefs, setAutoSavePrefs, type AutoSavePrefs } from "./downloadPrefs";
+import { setAutoSavePrefs } from "./downloadPrefs";
+import type { AutoSavePrefs } from "../shared/contracts/autoSave";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
 import { copyProjectAsset, importRemoteAsset } from "./projectAssetStore";
+import { MediaImportRejectedError } from "./assetImportAdmission";
 import { providerMediaSaveFailure } from "./providerMediaFetch";
 import type { AssetImportResult } from '../shared/contracts/assetImportResult';
 import type { LocalFileImportPayload } from './localFileImport';
 import type { AssetImportFailure } from '../shared/contracts/assetImportResult';
 import type { ProjectInteractionCapture } from './projectInteractionCapture';
-import { surfacePortFailure } from '../shared/surfacePortBinding';
+import { SurfacePortWireError, surfacePortFailure } from '../shared/surfacePortBinding';
 import { registerOnboardingDemoAssetSourceDir } from '../onboarding/demoAssetSource';
 import { createIpcRequestRegistry, type IpcRequestRegistry, type IpcRequestSender } from '../ipcRequestRegistry';
+import { isJsonRecord } from '../jsonUtils';
+import { ignoreExpectedError } from '../shared/expectedError';
+import type { NativeImportProgress } from './assetImportProgress';
 import { registerQuitDrain } from '../quitTeardown';
 
 /**
@@ -29,8 +34,8 @@ function importFailure(error: unknown, reason: AssetImportFailure['reason'] = 'i
 }
 
 /**
- * 导入类请求（界面导入、拷贝文件、懒自愈）都登在中立的 ipcRequestRegistry 上，不带请求号：
- * 没有渲染层撤回口，同一个窗口同时来几件互不相撤。登记里回 null = 停下；懒自愈自己会合法地回 null
+ * 只有可撤回的本地选择传请求号；匿名导入、拷贝文件、懒自愈仍可同时进行。
+ * 登记里回 null = 停下；懒自愈自己会合法地回 null
  * （本就可播 / 无法处理），所以结果先装进箱子，箱子是 null 才是停下。
  */
 function runImport<T>(
@@ -38,8 +43,14 @@ function runImport<T>(
   sender: IpcRequestSender,
   assertCurrent: (() => void) | undefined,
   work: (signal: AbortSignal) => Promise<T>,
+  requestId = "",
 ): Promise<{ result: T } | null> {
-  return imports.run(sender, "", assertCurrent, async (signal) => ({ result: await work(signal) }));
+  return imports.run(sender, requestId, assertCurrent, async (signal) => ({ result: await work(signal) }));
+}
+
+function importRequestId(payload: unknown): string {
+  const id = (payload as { requestId?: unknown } | null)?.requestId;
+  return typeof id === "string" && id.length <= 128 && id === id.trim() ? id : "";
 }
 
 async function observeAssetImport<T>(work: () => Promise<T>): Promise<T> {
@@ -63,26 +74,57 @@ async function importAssetResult(
   capture: () => (() => void) | undefined,
   allowSourcePath: boolean,
   imports: IpcRequestRegistry,
-  sender: IpcRequestSender,
+  sender: Electron.WebContents,
 ): Promise<AssetImportResult<unknown>> {
   let rejectReason: AssetImportFailure['reason'] = 'import-failed';
   try {
     const asset = await observeAssetImport(async () => {
       const assertCurrent = capture();
-      const { importLocalFile, MediaImportRejectedError, AssetImportCancelledError } = await import('./localFileImport');
-      try {
-        const done = await runImport(imports, sender, assertCurrent, (signal) => importLocalFile(payload as LocalFileImportPayload, {
-          allowSourcePath,
-          assertCurrent,
-          signal,
-        }));
-        if (done) return done.result;
-        assertCurrent?.();
-        throw new AssetImportCancelledError();
-      } catch (error) {
-        if (error instanceof MediaImportRejectedError) rejectReason = error.rejection.reason;
-        throw error;
-      }
+      const requestId = importRequestId(payload);
+      // 先登记，再加载导入模块。点停可能紧跟在 invoke 后，不能漏掉这一段。
+      const done = await runImport(imports, sender, assertCurrent, async (signal) => {
+        const { importLocalFile } = await import('./localFileImport');
+        signal.throwIfAborted();
+        let active = true;
+        // 回复原发起方。匿名调用、字节通道和非标地址继续沿用原回执。
+        const unowned = allowSourcePath && isJsonRecord(payload) && !String(payload.ownerNodeId || '').trim();
+        const requestProgress: NativeImportProgress | undefined = unowned && /^[A-Za-z0-9_-]{1,128}$/.test(requestId)
+          ? {
+              requestId,
+              send(progress) {
+                if (!active || signal.aborted || sender.isDestroyed()) return;
+                try {
+                  assertCurrent?.();
+                  sender.send('nomi:assets:localization-started', progress);
+                } catch (error) {
+                  active = false;
+                  ignoreExpectedError('asset-import-progress-recipient-gone', error);
+                }
+              },
+            }
+          : undefined;
+        try {
+          const result = await importLocalFile(payload as LocalFileImportPayload, { allowSourcePath, assertCurrent, signal, requestProgress });
+          if (!requestProgress || !isJsonRecord(result) || !isJsonRecord(result.data)) return result;
+          // 只裁剪 IPC 副本。保留项目相对路径和 nomi-local 地址，主进程仍用原记录认领预览。
+          const data = { ...result.data };
+          delete data.absolutePath;
+          delete data.sourcePath;
+          delete data.previewPath;
+          return { ...result, data };
+        } catch (error) {
+          if (!signal.aborted && error instanceof MediaImportRejectedError) rejectReason = error.rejection.reason;
+          throw error;
+        } finally {
+          active = false;
+        }
+      }, requestId);
+      // 用户点停后仍可确认已入库的原片，切换项目后不能把旧回执交给新项目。
+      assertCurrent?.();
+      if (done) return done.result;
+      if (requestId) throw new SurfacePortWireError('capability_cancelled');
+      const { AssetImportCancelledError } = await import('./localFileImport');
+      throw new AssetImportCancelledError();
     });
     return { ok: true, asset };
   } catch (error) {
@@ -128,7 +170,7 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   };
   registerQuitDrain('asset-import-abort', stopImports, { required: false });
   registerQuitDrain('asset-import-transcode', stopImports, { required: true, timeoutMs: IMPORT_QUIT_DRAIN_TIMEOUT_MS });
-  // 随包引导示例图目录：引导 seed 与「旧项目里的构建产物地址 → 项目资产」迁移都从这里读原图。
+  // 随包片子与旧示例图所在的 resources/：第一屏、片子写进项目、「旧项目里的构建产物地址 → 项目资产」迁移都从这里读。
   // 放 `resources/` 而不是 `src/`（Vite 加内容哈希，只有渲染进程算得出地址——事故起点）或 `public/`（进包两份）；
   // `resources/**` 在 package.json > build.files 里随包走，dev（仓库根）与打包版（app.asar 根）是同一条相对路径。
   // 登记的是解析函数：用到时才取 app 路径，注册本身不依赖 Electron app 已就绪。
@@ -177,6 +219,14 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   ipcMain.handle("nomi:assets:missing-files", async (event, payload) => {
     assertTrustedSender(event);
     const urls = (payload as { urls?: unknown } | null)?.urls;
+    if (payload?.verifyUploadContent !== undefined) {
+      const projectId = payload.verifyUploadContent?.projectId;
+      if (typeof projectId !== "string" || !Array.isArray(urls) || urls.length > 500 || !urls.every((url) => typeof url === "string")) {
+        throw new Error("Invalid upload verification request");
+      }
+      const { unverifiedLocalUploads } = await import("./localAssetFile");
+      return unverifiedLocalUploads(projectId, urls);
+    }
     const { missingLocalAssets } = await import("./localAssetFile");
     return missingLocalAssets(Array.isArray(urls) ? urls.filter((url): url is string => typeof url === "string") : []);
   });
@@ -207,6 +257,10 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
     assertTrustedSender(event);
     return importAssetResult(payload, () => captureInteraction(event, payload), true, imports, event.sender);
   });
+  ipcMain.handle("nomi:assets:cancel-import", (event, payload) => {
+    assertTrustedSender(event);
+    return imports.cancel(event.sender.id, importRequestId(payload));
+  });
   ipcMain.handle("nomi:assets:import-remote-url", async (event, payload): Promise<AssetImportResult<unknown>> => {
     assertTrustedSender(event);
     try {
@@ -216,7 +270,9 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
         return importRemoteAsset(payload, { assertCurrent, untrustedRendererIpc: true });
       });
       return { ok: true, asset };
-    } catch (error) { return importFailure(error, providerMediaSaveFailure(error)); }
+    } catch (error) {
+      return importFailure(error, error instanceof MediaImportRejectedError ? error.rejection.reason : providerMediaSaveFailure(error));
+    }
   });
   // 懒自愈也是导入转码那扇门：跟着发起窗口和应用退出走，同一个排空等它真停。
   ipcMain.handle("nomi:assets:ensure-playable", async (event, payload) => {
@@ -259,11 +315,11 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
     assertTrustedSender(event);
     return soundRequests.cancel(event.sender.id, String((payload as { requestId?: unknown } | null)?.requestId || ""));
   });
-  // 引导示例项目的预置成图 → 真项目资产（拿稳定 nomi-local URL；构建产物 URL 不配写进用户数据）。
-  ipcMain.handle("nomi:assets:seed-onboarding-demo", async (event, payload) => {
+  // 随包片子 → 他自己项目里的素材和对话（拿稳定 nomi-local URL；构建产物 URL 不配写进用户数据）。
+  ipcMain.handle("nomi:assets:seed-first-film", async (event, payload) => {
     assertTrustedSender(event);
-    const { seedOnboardingDemoAssets } = await import("../onboarding/demoAssetSeed");
-    return seedOnboardingDemoAssets(payload);
+    const { seedFirstFilm } = await import("../onboarding/demoAssetSeed");
+    return seedFirstFilm(payload);
   });
   ipcMain.handle("nomi:assets:download", async (event, payload) => {
     assertTrustedSender(event);
@@ -278,15 +334,15 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
     return autoSaveAssetToDisk(String(p.url || ""), String(p.suggestedName || ""));
   });
   // 集中设置页「文件与保存」：读/写自动另存开关+目录、选目录。
-  ipcMain.handle("nomi:settings:auto-save-get", (event) => {
+  ipcMain.handle("nomi:settings:auto-save-get", async (event) => {
     assertTrustedSender(event);
-    return getAutoSavePrefs();
+    return (await import("./autoSaveAsset")).readAutoSaveSettings();
   });
-  ipcMain.handle("nomi:settings:auto-save-set", (event, payload) => {
+  ipcMain.handle("nomi:settings:auto-save-set", async (event, payload) => {
     assertTrustedSender(event);
     const p = (payload || {}) as Partial<AutoSavePrefs>;
     setAutoSavePrefs({ enabled: Boolean(p.enabled), dir: String(p.dir || "") });
-    return getAutoSavePrefs();
+    return (await import("./autoSaveAsset")).readAutoSaveSettings();
   });
   ipcMain.handle("nomi:settings:pick-dir", async (event) => {
     assertTrustedSender(event);

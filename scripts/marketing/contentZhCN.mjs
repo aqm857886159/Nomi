@@ -41,13 +41,11 @@ export const zhCN = {
     filmMetaDesc: '从分镜脚本、多角色参考到画布双视图与成片导出的商业级 AI 视频画布。直连自有 API Key、中转站或本地 ComfyUI，每镜发送前明示预估费用，全程无需订阅。',
   },
   price: {
-    label: '01 / 价格',
     titleLines: ['同样的模型，', '价格更低。'],
     body: '内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。每一镜点之前，就知道大概花多少。',
     more: '查看完整价格透明页与出处',
   },
   yours: {
-    label: '02 / 是你的',
     titleLines: ['不收订阅费。', '钱，直接付给模型。'],
     body: '用你自己的 Key、中转站，或本地 ComfyUI。开源，想接什么接什么；项目和成片都在你自己的硬盘上。',
     ways: [
@@ -58,7 +56,6 @@ export const zhCN = {
     repoLabel: 'Nomi 的 GitHub 仓库',
   },
   flow: {
-    label: '03 / 好用',
     titleLines: ['一个故事，', '拆成一镜一镜。'],
     body: '文稿、分镜、画布、时间轴，一个窗口里做完，导出 MP4。',
     shotAlt: '真实界面：生成画布与六个镜头',
@@ -105,10 +102,8 @@ export const zhCN = {
       description: '四步上手 Nomi：下载安装、接一个模型、跟 Agent 说你想拍什么、挑片排片导出。附常见问题：要花多少钱、要不要显卡、素材会不会上传。',
       imageAlt: 'Nomi 快速上手',
     },
-    eyebrow: '快速上手',
     titleLead: '从下载，',
     titleEmphasis: '到第一个镜头。',
-    lede: '四步。唯一要准备的是一个模型供应商的 Key——没有的话，第二步告诉你去哪拿。',
     steps: [
       { id: 'install', label: '下载安装', title: '下载对应你电脑的安装包', description: '安装包暂时没有做签名，第一次打开系统会拦一下，照下面做就行。' },
       { id: 'connect', label: '接模型', title: '接一个模型，贴一个 Key', description: '打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。', image: promoStill('newmodel'), imageAlt: '设置里的「用 AI 帮我接入」卡片' },
@@ -125,8 +120,8 @@ export const zhCN = {
     ],
     routesTitle: '我想做 X，走哪条路',
     routes: [
-      { id: 'same-face', title: '让同一个人在每个镜头里长一样', body: '给角色锁一张参考卡。分镜表里用到它的镜头都会带上这张参考，模型就知道是同一个人。', link: '/prompts/character', linkLabel: '角色设定提示词' },
-      { id: 'blocking', title: '比较同一个镜头的多个版本', body: '在生成画布里对同一节点重做多次，历次版本并排保留；选定满意的那一版再往后接视频或进时间轴。', link: '/features#canvas-versions', linkLabel: '画布多版本' },
+      { id: 'same-face', title: '让同一个人在每个镜头里长一样', body: '给角色锁一张参考卡。分镜表里用到它的镜头都会带上这张参考，模型就知道是同一个人。', link: '/docs/guides/consistent-product-character', linkLabel: '产品和人物怎么做到每一镜都一样' },
+      { id: 'blocking', title: '比较同一个镜头的多个版本', body: '在生成画布里对同一节点重做多次，历次版本并排保留；选定满意的那一版再往后接视频或进时间轴。', link: '/docs/guides/redo-one-shot', linkLabel: '客户只说「这一镜不行」，怎么只改这一镜' },
       { id: 'camera', title: '让镜头动起来', body: '在提示词库的「运镜」里挑一种写法（推、拉、摇、跟、环绕……），套到镜头上，或者抄进提示词里。', link: '/prompts/camera', linkLabel: '运镜提示词' },
       { id: 'pick-model', title: '不知道用哪个模型', body: '先看模型库：每个模型能做哪几种生成、能放几份参考、最长多久、哪几家能接，都列在一页上。', link: '/models', linkLabel: '模型库' },
       { id: 'sound', title: '加字幕、配乐', body: '切到「预览」，在时间轴下方点「+ 字幕」「+ 配乐」，排好后导出 MP4。', link: null, linkLabel: null },

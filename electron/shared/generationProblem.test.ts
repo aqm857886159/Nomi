@@ -10,11 +10,12 @@ import {
   isGenerationProblemCode,
   type GenerationProblemInput,
 } from "./generationProblem";
-import { GENERATION_PROBLEM_CODE_LIST } from "./observability/errorTaxonomy";
+import { GENERATION_PROBLEM_CODE_LIST } from "./observability/errorTaxonomyDomains";
 
 /** 每个码一份典型入参（带上只给模型读的事实，好验它们不进公开那一份）。 */
 const SAMPLES: Readonly<Record<GenerationProblemInput["code"], GenerationProblemInput>> = {
   unknown_model: { code: "unknown_model", field: "candidate.modelId", model: "volcengine/doubao-seedream-5-0-pro", nearest: "apimart/doubao-seedream-5-0-pro" },
+  model_paused: { code: "model_paused", model: "paint@acme" },
   no_default_model: { code: "no_default_model", field: "candidate.modelId", media: "image" },
   mode_not_in_model: { code: "mode_not_in_model", field: "taskKind", model: "apimart/doubao-seedance-2.0", value: "text_to_image", allowed: ["text_to_video", "image_to_video"] },
   ratio_not_in_mode: { code: "ratio_not_in_mode", field: "aspectRatio", model: "apimart/z-image-turbo", value: "21:9", allowed: ["1:1", "16:9"] },

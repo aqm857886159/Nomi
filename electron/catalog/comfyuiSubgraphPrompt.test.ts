@@ -10,9 +10,8 @@
 // 子图 "Image to Video (MiniMax H3)" 内含 MiniMaxH3ImageToVideo / BasicGuider / BasicScheduler /
 // UNETLoader / CLIPLoader / CreateVideo …），不自己编——本轮栽过「编错 fixture 把自己骗过去」。
 import { describe, expect, it } from "vitest";
-import {
-  analyzeComfyWorkflow, buildImportedWorkflow, inputKeyOf, roleBoundInputKeys, type ComfyGraph,
-} from "./comfyuiWorkflowImport";
+import { analyzeComfyWorkflow, buildImportedWorkflow, type ComfyGraph } from "./comfyuiWorkflowImport";
+import { inputKeyOf, roleBoundInputKeys } from "./comfyuiWorkflowBindingNormalize";
 
 const PROMPT_TEXT =
   "Realistic live-action cinematic look, action movie trailer: practical film photography style, a post-rain dusk metropolis, anamorphic lens, shallow depth of field.";

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React, { act } from 'react'
+import { HeadlessMantineProvider } from '@mantine/core'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/react'
@@ -11,18 +12,22 @@ import type { ComposerPopover } from '../ai/v4/agentPanelV4Types'
 import type { SkillListItemDto } from '../api/skillApi'
 import { AgentPanelV4Composer, V4SkillPopover } from '../ai/v4/AgentPanelV4Composer'
 import type { LibraryPrompt } from '../api/promptLibraryApi'
-import { AiRewriteBar } from '../creation/aiRewrite/AiRewriteBar'
+import { NodePromptAssistNotice } from '../generationCanvas/nodes/NodePromptAssistNotice'
 import { NodePromptOptimizer } from '../generationCanvas/nodes/NodePromptOptimizer'
-import { canvasSlashMenu, useNodePromptRewrite } from '../generationCanvas/nodes/nodePromptRewrite'
+import { canvasSlashMenu, useNodePromptAssist } from '../generationCanvas/nodes/nodePromptRewrite'
 import { NodePromptToolCluster } from '../generationCanvas/nodes/NodePromptToolCluster'
 import { pickCanvasNode } from '../generationCanvas/store/canvasPickMode'
 import NodeGenerationComposer from '../generationCanvas/nodes/NodeGenerationComposer'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { resetSendCostUnitForTest, setSendCostUnit } from '../generationCanvas/spend/sendCostUnitStore'
 import type { MentionSuggestionItem } from './AssetMentionSuggestionList'
 import { runRewriteModel } from '../creation/aiRewrite/rewriteModel'
 import { TooltipProvider } from '../../design'
 
 vi.mock('../creation/aiRewrite/rewriteModel', () => ({ runRewriteModel: vi.fn() }))
+vi.mock('../api/promptLibraryApi', async original => ({
+  ...await original<typeof import('../api/promptLibraryApi')>(), getTextBrain: async () => ({ vendor: 'apimart', modelKey: 'gemini-4-neon' }),
+}))
 vi.mock('../generationCanvas/nodes/NodeParameterControls', () => ({
   default: ({ footer, onOpenMentions }: { footer?: { tools: React.ReactNode }; onOpenMentions?: () => void }) => footer
     ? <NodePromptToolCluster ariaLabel="Tools">{footer.tools}</NodePromptToolCluster>
@@ -78,13 +83,12 @@ function Agent({ owner, ready }: { owner: PromptEditorProps['owner']; ready(edit
       curation: { kind: 'skill', title: { 'zh-CN': row.name, en: row.name }, summary: { 'zh-CN': row.desc, en: row.desc } },
     } as unknown as SkillListItemDto)),
     promptItems: [], userPromptItems: [], selectedPromptId: null, activeSkillKey: null,
-    getDraft: owner.getSnapshot, clearSlashDraft: () => { throw Error('whole draft cleared') }, focusComposer: vi.fn(),
   })
   return <AgentPanelV4Composer draft={{ ...owner, write(next, previous, mapping) { owner.write(next, previous, mapping); source.handleDraftWrite(next) } }}
     onEditorReady={ready} onSubmit={submit} openPopover={popover} onTogglePopover={source.togglePopover}
     onPopoverKeyDown={source.handleComposerKeyDown}
-    popover={popover === 'skill' && <V4SkillPopover rows={source.commandRows} loading={false} autoFocus={false}
-      pickerRef={source.pickerRef} onSelect={source.selectRow} onClose={source.dismissPopover} onManage={manage} />}
+    popover={popover === 'skill' && <V4SkillPopover rows={source.commandRows} loading={false}
+      pickerRef={source.pickerRef} onSelect={source.selectRow} onManage={manage} />}
     mentionSearch={() => [{ key: 'cat', label: 'Cat', url: 'local:cat', group: 'current' }]} onMentionSelect={() => 1} />
 }
 
@@ -95,6 +99,7 @@ async function mount(canvas = false) {
     host: 'canvas',
     rows: query => rows.filter(row => row.name.toLowerCase().includes(query.toLowerCase())),
     onSelect: pick,
+    onCommand: pick,
   }
   await act(async () => {
     root.render(<TooltipProvider>{canvas
@@ -165,10 +170,10 @@ describe('PromptSlashMenu on live editors', () => {
 
   it('refreshes an open @ when assets arrive and ignores the previous search finishing late', async () => {
     const owner = { id: 'fixed', getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
-    const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', url: 'local:cat', group: 'library' }
-    const upload = { openFilePicker: vi.fn(), inputRef: React.createRef<HTMLInputElement>(), onInputChange: vi.fn(), isDragging: false }
+    const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', displayLabel: 'Shot 07 · Cat', url: 'local:cat', group: 'library' }
+    const upload = { addFiles: vi.fn() }
     const render = (mentionSearch: PromptEditorProps['mentionSearch']) =>
-      root.render(<PromptEditor owner={owner} onReady={instance => { editor = instance }} mentionSearch={mentionSearch} mentionUpload={upload} />)
+      root.render(<HeadlessMantineProvider><PromptEditor owner={owner} onReady={instance => { editor = instance }} mentionSearch={mentionSearch} mentionUpload={upload} /></HeadlessMantineProvider>)
     let finish!: (items: MentionSuggestionItem[]) => void
     await act(async () => render(() => new Promise(resolve => { finish = resolve })))
     await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
@@ -176,12 +181,21 @@ describe('PromptSlashMenu on live editors', () => {
     const refreshed = vi.fn(async () => [item])
     await act(async () => render(refreshed))
     expect(refreshed).toHaveBeenCalledWith('ca')
-    expect(active()).toContain('Cat')
+    expect(active()).toContain('Shot 07 · Cat')
+    const option = menu()?.querySelector('[aria-selected=true]')
+    expect(option?.getAttribute('aria-label')).toBe(item.displayLabel)
+    expect(option?.getAttribute('title')).toBe(item.displayLabel)
     await act(async () => finish([]))
     expect(active()).toContain('Cat')
     await act(async () => render(() => []))
     expect(menu()?.querySelector('[role=status]')?.textContent).toBe(i18n.t('assetLibrary.mentionEmpty'))
     expect(menu()?.textContent).toContain(i18n.t('assetLibrary.mentionUpload'))
+    const picker = menu()!.querySelector<HTMLInputElement>('input[type="file"]')!
+    expect(picker.multiple).toBe(false)
+    const file = new File(['cat'], 'cat.png', { type: 'image/png' })
+    Object.defineProperty(picker, 'files', { value: [file] })
+    act(() => { picker.dispatchEvent(new Event('change', { bubbles: true })) })
+    expect(upload.addFiles).toHaveBeenCalledWith([file])
     act(() => render(() => [item]))
     expect(active()).toContain('Cat')
   })
@@ -267,7 +281,7 @@ describe('PromptSlashMenu on live editors', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(39)
     await act(async () => {
       root.render(<PromptEditor owner={owner} onReady={instance => { editor = instance }}
-        slashMenu={{ host: 'canvas', rows: () => library, onSelect: pick }} />)
+        slashMenu={{ host: 'canvas', rows: () => library, onSelect: pick, onCommand: pick }} />)
     })
     await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
     await type('/')
@@ -308,52 +322,53 @@ const prompt = {
   promptType: 'image', tags: [], source: '', sourceId: 'user', sourceUrl: '', referenceImages: [{ url: 'local:rain' }],
 } satisfies LibraryPrompt
 
+let shot = ''
 function Canvas({ connected }: { connected: boolean }) {
   const [current, setCurrent] = React.useState<Editor | null>(null)
-  const rewrite = useNodePromptRewrite(current, 'node', true)
+  const assist = useNodePromptAssist({ editor: current, nodeId: 'node', enabled: true, isVideo: false, getDraft: () => draft, shot: () => shot })
   return <TooltipProvider>
     <PromptEditor
       owner={{ id: 'fixed', subscribe: () => () => {}, getSnapshot: () => draft, write: next => { draft = next } }}
       onReady={instance => { editor = instance; setCurrent(instance) }}
       placeholder={i18n.t('generationCommon.slash.hint')}
-      slashMenu={canvasSlashMenu({ items: [prompt], hasTextModel: connected, rewrite, isVideo: false, getDraft: () => draft, onPrompt: pick })}
+      slashMenu={canvasSlashMenu({ items: [prompt], hasTextModel: connected, editor: current, assist, getDraft: () => draft, onPrompt: pick })}
     />
-    <AiRewriteBar editor={current} rewrite={rewrite} hasTextModel={connected} />
-    <NodePromptOptimizer rewrite={rewrite} isVideo={false} />
+    <NodePromptAssistNotice assist={assist} />
+    <NodePromptOptimizer assist={assist} />
   </TooltipProvider>
 }
 
 async function canvas(text: string, connected = true) {
   draft = text
+  shot = ''
   await act(async () => { root.render(<Canvas connected={connected} />) })
   await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
   await act(async () => { editor.commands.setTextSelection(1 + text.length); editor.view.focus() })
 }
 const board = (id: string) => document.querySelector<HTMLElement>('[data-board="' + id + '"]')
-const barKey = async (key: string) => act(async () => {
-  board('assist.bar')!.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-})
+const notice = (why: string) => document.querySelector<HTMLElement>('[data-board="write.notice"][data-notice="' + why + '"]')
 const click = async (element: HTMLElement | null) => act(async () => { element!.click() })
+const written = () => vi.waitFor(() => { expect(board('write.words')).toBeTruthy(); return board('write.words')!.textContent })
+const asked = () => model.mock.calls.map(([call]) => [call.original, call.requirement.instruction])
 
 describe('PromptAssistInline and canvas slash commands', () => {
-  it.each([['/assist', 'en'], ['/帮写', 'zh-CN'], ['/帮写', 'en']])('opens a direct %s match in %s without a no-results notice', async (query, locale) => {
+  it.each([['/assist', 'en'], ['/帮写', 'zh-CN'], ['/帮写', 'en']])('picking %s in %s puts the command in the box and calls nothing', async (query, locale) => {
     await i18n.changeLanguage(locale)
     await canvas('rain')
     await type(query)
     expect(board('slash.canvas.tool-assist')).toBeTruthy()
     expect(board('slash.empty-match')).toBeNull()
     await press('Enter')
-    expect(board('assist.bar')).toBeTruthy()
+    expect(board('write.command')?.textContent).toBe('/' + i18n.t('generationCommon.slash.assistCommand') + ' ')
+    expect(document.querySelector('[data-command-hint]')?.getAttribute('data-command-hint')).toBe(i18n.t('generationCommon.optimizer.commandHint'))
+    expect(draft).toBe('rain')
+    expect(model).not.toHaveBeenCalled()
   })
 
-  it.each(['zh-CN', 'en'])('site demo intercepts only the inline submit for %s', async locale => {
+  it.each(['zh-CN', 'en'])('site demo explains that writing needs the desktop app in %s', async locale => {
     await i18n.changeLanguage(locale)
     await canvas('rain')
-    expect(desktopOnlyAction(board('assist.trigger'))).toBeNull()
-    await click(board('assist.trigger'))
-    const send = board('assist.bar')!.querySelector('button')!
-    expect(send.getAttribute('aria-label')).toBe(i18n.t('creationAi.rewrite.send'))
-    expect(desktopOnlyAction(send.querySelector('svg'))).toMatchObject({ why: 'local' })
+    expect(desktopOnlyAction(board('write.n'))).toMatchObject({ why: 'local' })
   })
 
   it('inserts a matching local preset in place, even without a model, and undoes it once', async () => {
@@ -372,7 +387,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     expect(menu()).toBeNull()
   })
 
-  it.each(['zh-CN', 'en'])('shows both tools, fallback, and the localized model link in %s', async locale => {
+  it.each(['zh-CN', 'en'])('without a model: the list says so, one press says so and links to it in %s', async locale => {
     await i18n.changeLanguage(locale)
     await canvas('rain', false)
     await type('/zzzz')
@@ -381,91 +396,190 @@ describe('PromptAssistInline and canvas slash commands', () => {
     await press('Enter')
     expect(draft).toBe('rain/zzzz')
     await press('Escape')
-    expect(board('assist.trigger')?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.optimizer.aria'))
-    await click(board('assist.trigger'))
-    expect(board('assist.no-text-model')?.textContent).toContain(i18n.t('creationAi.rewrite.noTextModel'))
-    await barKey('Enter')
-    expect(model).not.toHaveBeenCalled()
-    await barKey('Escape')
-    expect(board('assist.bar')).toBeNull()
+    expect(board('write.n')?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.optimizer.aria'))
+    model.mockResolvedValueOnce({ ok: false, aborted: false, reason: i18n.t('creationAi.rewrite.noTextModel'), code: 'no-text-model' })
+    await click(board('write.n'))
+    expect(notice('no-text-model')?.textContent).toContain(i18n.t('creationAi.rewrite.noTextModel'))
+    expect(notice('no-text-model')?.querySelector('button')?.textContent).toBe(i18n.t('creationAi.noTextModel.settings'))
+    await press('Escape')
+    expect(notice('no-text-model')).toBeNull()
     expect(draft).toBe('rain/zzzz')
   })
 
-  it('only sends on explicit input, retries a failure and previews before Enter commits', async () => {
+  it('one press writes on: grey after his words, Tab takes it, one undo returns his words', async () => {
     await canvas('rain')
-    await type('/')
-    await press('Enter')
+    model.mockResolvedValueOnce({ ok: false, aborted: false, reason: 'offline' }).mockResolvedValueOnce({ ok: true, text: ' at night.' })
+    await click(board('write.n'))
+    expect(notice('failed')?.textContent).toContain('offline')
+    await click(board('write.n'))
+    expect(asked()).toEqual([['rain', ''], ['rain', '']])
+    expect(notice('failed')).toBeNull()
+    expect(await written()).toContain(' at night.')
     expect(draft).toBe('rain')
-    expect(document.activeElement).toBe(board('assist.bar')?.querySelector('input'))
-    expect(model).not.toHaveBeenCalled()
-    model.mockResolvedValueOnce({ ok: false, aborted: false, reason: 'offline' })
-      .mockResolvedValueOnce({ ok: true, text: 'fog' })
-    await barKey('Enter')
-    expect(board('assist.failed')?.textContent).toContain('offline')
-    expect(draft).toBe('rain')
-    await click(board('assist.bar')!.querySelector('button'))
-    expect(model).toHaveBeenCalledTimes(2)
-    expect(board('assist.diff')?.querySelector('.nomi-ai-rewrite-del')?.textContent).toBe('rain')
-    expect(board('assist.diff')?.querySelector('[data-rewrite-add]')?.textContent).toBe('fog')
-    expect(board('assist.accept-discard')?.querySelectorAll('button')).toHaveLength(2)
-    expect(draft).toBe('rain')
-    await barKey('Enter')
-    expect(draft).toBe('fog')
-    expect(board('assist.bar')).toBeNull()
+    await press('Tab')
+    expect(draft).toBe('rain at night.')
+    expect(board('write.words')).toBeNull()
     await act(async () => { editor.commands.undo() })
     expect(draft).toBe('rain')
   })
 
-  it('allows an idea over an empty prompt and never treats the accepted text as a new command', async () => {
+  it.each(['Escape', 'typing'])('grey words nobody took are gone after %s', async how => {
+    await canvas('rain')
+    model.mockResolvedValueOnce({ ok: true, text: ' at night.' })
+    await click(board('write.n'))
+    await written()
+    if (how === 'typing') await type('y'); else await press('Escape')
+    expect(board('write.words')).toBeNull()
+    expect(draft).toBe(how === 'typing' ? 'rainy' : 'rain')
+  })
+
+  it('a requirement runs on Enter only, never lands in the prompt, and Tab takes the marked change', async () => {
+    await canvas('rain')
+    await type('/')
+    await press('Enter')
+    await type('换成黄昏')
+    expect(document.querySelector('[data-command-hint]')).toBeNull()
+    expect(draft).toBe('rain')
+    expect(menu()).toBeNull()
+    await press('Enter', true)
+    expect(model).not.toHaveBeenCalled()
+    model.mockResolvedValueOnce({ ok: true, text: 'dusk' })
+    await press('Enter')
+    expect(asked()).toEqual([['rain', '换成黄昏']])
+    expect(board('write.command')).toBeNull()
+    expect(board('assist.diff')?.querySelector('.nomi-ai-rewrite-del')?.textContent).toBe('rain')
+    expect(board('assist.diff')?.querySelector('[data-rewrite-add]')?.textContent).toBe('dusk')
+    expect(document.querySelectorAll('[data-rewrite-action]')).toHaveLength(1)
+    expect(draft).toBe('rain')
+    await press('Tab')
+    expect(draft).toBe('dusk')
+    expect(board('assist.diff')).toBeNull()
+  })
+
+  it('Esc drops the command and leaves the rest; an empty command is the same as pressing N', async () => {
+    await canvas('rain')
+    await type('/')
+    await press('Enter')
+    await type('fog')
+    await press('Escape')
+    expect(board('write.command')).toBeNull()
+    expect(editor.getText()).toBe('rain')
+    await type('/')
+    await press('Enter')
+    model.mockResolvedValueOnce({ ok: true, text: ' at night.' })
+    await press('Enter')
+    expect(asked()).toEqual([['rain', '']])
+    expect(await written()).toContain(' at night.')
+  })
+
+  it('an empty box: nothing to go on asks for a line; with the shot from the storyboard it just writes', async () => {
     await canvas('')
-    await click(board('assist.trigger'))
-    const input = board('assist.empty-prompt-idea')!
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'night')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    await click(board('write.n'))
+    expect(board('write.command')).toBeTruthy()
+    expect(model).not.toHaveBeenCalled()
+    await press('Escape')
+    shot = '林夏推门进来'
     model.mockResolvedValueOnce({ ok: true, text: '/night/day' })
-    await barKey('Enter')
-    expect(board('assist.diff')?.querySelector('[data-rewrite-add]')?.textContent).toBe('/night/day')
-    expect(draft).toBe('')
-    await barKey('Enter')
+    await click(board('write.n'))
+    expect(model.mock.calls[0]![0].requirement.shot).toBe(shot)
+    await written()
+    await press('Tab')
     expect(draft).toBe('/night/day')
     expect(menu()).toBeNull()
   })
 
-  it('rejects blank submissions, displays unchanged, and cancels a result without a write', async () => {
-    await canvas('')
-    await click(board('assist.trigger'))
-    expect(board('assist.empty-prompt-idea')).toBeTruthy()
-    await barKey('Enter')
-    expect(model).not.toHaveBeenCalled()
-    await barKey('Escape')
-    await type('rain')
-    await click(board('assist.trigger'))
-    model.mockResolvedValueOnce({ ok: false, aborted: false, reason: 'same', code: 'unchanged' })
-      .mockResolvedValueOnce({ ok: true, text: 'fog' })
-    await barKey('Enter')
-    expect(board('assist.unchanged')).toBeTruthy()
-    expect(board('assist.accept-discard')).toBeNull()
-    await barKey('Enter')
-    await click(document.querySelector('[data-rewrite-action=discard]'))
-    expect(draft).toBe('rain')
-    expect(board('assist.diff')).toBeNull()
-    expect(board('assist.bar')).toBeNull()
+  it.for(['zh-CN', 'en'])('pointing at N says about how much this press costs, and that a press on waiting grey words writes again in %s', async (locale, { signal }) => {
+    await i18n.changeLanguage(locale)
+    const price = { kind: 'rough', mediaKind: 'text', origin: 'snapshot', basis: 'official-token', sourceReason: 'token', source: 't', asOf: '2026-12-23',
+      unit: 'usd', usd: 0.04, credits: 0.4, creditsConversionAsOf: '2026-12-01' }
+    const ask = vi.fn(async (_request: unknown): Promise<unknown> => price)
+    vi.stubGlobal('nomiDesktop', { onboarding: { vendorPricePreview: ask } })
+    const point = async (into: boolean) => act(async () => {
+      board('write.n')!.dispatchEvent(new MouseEvent(into ? 'pointerover' : 'pointerout', { bubbles: true, relatedTarget: document.body }))
+      if (into) board('write.n')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
+      else board('write.n')!.dispatchEvent(new MouseEvent('pointerleave'))
+    })
+    // 等到对上为止；这一条自己超时就停手，继续轮询已卸载的编辑器会干扰后面的用例。
+    const until = async (check: () => void): Promise<void> => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
+      try { check() } catch (mismatch) {
+        if (signal.aborted) throw mismatch
+        await until(check)
+      }
+    }
+    const tip = (key: 'aria' | 'again', cost = '') => until(() => {
+      expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t(`generationCommon.optimizer.${key}`) + cost)
+    })
+    const about = (amount: string) => ' · ' + i18n.t('generationCommon.composer.sendCost.amount.about', { amount })
+    const cost = about(i18n.t('generationCommon.composer.sendCost.amount.credits', { value: '0.4' }))
+    await canvas('rain')
+    expect(ask).not.toHaveBeenCalled()
+    await point(true)
+    await tip('aria', cost)
+    // 问的就是点下去会发的那一份，报读的名字不带钱数。
+    expect(ask.mock.calls[0]![0]).toMatchObject({ vendorKey: 'apimart', request: { kind: 'prompt_refine', prompt: expect.stringContaining('rain'), extras: { modelKey: 'gemini-4-neon' } } })
+    expect(board('write.n')?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.optimizer.aria'))
+    await point(false)
+    model.mockResolvedValueOnce({ ok: true, text: ' at night.' })
+    await click(board('write.n'))
+    await written()
+    await point(true)
+    await tip('again', cost)
+    // 发送键那边选了人民币，这里跟着换。
+    await act(async () => { setSendCostUnit('cny') })
+    await tip('again', about('¥0.27'))
+    await act(async () => { resetSendCostUnitForTest() })
+    // 鼠标停在 N 上不动：收下、打「/帮写 …」、红绿标出来，再点都要花钱，约多少一直在；新价回来以前留着上一个数。
+    await press('Tab')
+    await tip('aria', cost)
+    await type('/')
+    await press('Enter')
+    await type('dusk')
+    await tip('aria', cost)
+    model.mockResolvedValueOnce({ ok: true, text: 'dusk' })
+    let answer!: (next: unknown) => void
+    ask.mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    ask.mockClear()
+    await press('Enter')
+    expect(board('assist.diff')).toBeTruthy()
+    expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t('generationCommon.optimizer.aria') + cost)
+    await until(() => { expect(ask).toHaveBeenCalled() })
+    expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t('generationCommon.optimizer.aria') + cost)
+    await act(async () => answer({ ...price, usd: 0.05, credits: 0.5 }))
+    await tip('aria', cost.replace('0.4', '0.5'))
+    await press('Tab')
+    await point(false)
+    // 没有价钱资料：只说做什么，不写「价未知」。
+    ask.mockResolvedValue(null)
+    await type('y')
+    await point(true)
+    await until(() => { expect(JSON.stringify(ask.mock.lastCall)).toContain('dusky') })
+    await tip('aria')
+    expect(model).toHaveBeenCalledTimes(2)
+  })
+
+  it('pressing N again while it writes stops it', async () => {
+    await canvas('rain')
+    model.mockImplementationOnce(() => new Promise(() => {}))
+    await click(board('write.n'))
+    expect(board('assist.pending')).toBeTruthy()
+    expect(board('write.n')?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.optimizer.running'))
+    await click(board('write.n'))
+    expect(model.mock.calls[0]![0].signal.aborted).toBe(true)
+    expect(board('assist.pending')).toBeNull()
   })
 
   it('disarms a running request on user edit and ignores a late completion', async () => {
     await canvas('rain')
     let finish!: () => void
     model.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true, text: 'late' }) }))
-    await click(board('assist.trigger'))
-    await barKey('Enter')
+    await click(board('write.n'))
     expect(board('assist.pending')).toBeTruthy()
     await type(' today')
     await act(async () => finish())
     expect(model.mock.calls[0]![0].signal.aborted).toBe(true)
-    expect(board('assist.stale')?.textContent).toBe(i18n.t('generationCommon.optimizer.stale'))
-    expect(board('assist.accept-discard')).toBeNull()
+    expect(notice('stale')?.textContent).toContain(i18n.t('generationCommon.optimizer.stale'))
+    expect(board('write.words')).toBeNull()
     expect(draft).toBe('rain today')
   })
 })

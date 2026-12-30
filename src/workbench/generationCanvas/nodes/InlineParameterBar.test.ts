@@ -117,7 +117,7 @@ describe('InlineParameterBar 摘要 pill', () => {
 
   it('一颗摘要 pill，一颗参数 chip 都不摆', () => {
     const { html } = render([ratio, duration, generateAudio], { aspect_ratio: '9:16', duration: 5 })
-    expect(html).toContain('data-parameter-summary="9:16 · 5 · 生成音频"')
+    expect(html).toContain('data-parameter-summary="9:16 · 时长 5 · 生成音频"')
     expect(html).not.toContain('data-parameter-chip')
     expect(html).not.toContain('data-parameter-more')
     expect(captured.iconButtons).toHaveLength(0)
@@ -158,14 +158,17 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
   // 控件长什么样住在 `controls/ParameterControlBody.tsx`（R9 拆巨壳时整体搬过去的，不是复制）。
   // 下面每条不变量都断在**它真正归属的那层**——断错层就是假绿。
   const source = readFileSync(fileURLToPath(new URL('./InlineParameterBar.tsx', import.meta.url)), 'utf8')
+  const parts = readFileSync(fileURLToPath(new URL('./InlineParameterBarParts.tsx', import.meta.url)), 'utf8')
   const body = readFileSync(
     fileURLToPath(new URL('./controls/ParameterControlBody.tsx', import.meta.url)),
     'utf8',
   )
 
   it('passes supplier semantics through the shared option renderer', () => {
-    expect(source).toMatch(
-      /<ParameterOptionGroup[\s\S]*?modelSelect\.providerOptions\.map\([\s\S]*?modelSelect\.onProviderPick[\s\S]*?requestedPurpose="provider"[\s\S]*?\/>/,
+    expect(source).toContain('providerOptions={modelSelect.providerOptions}')
+    expect(source).toContain('onProviderPick={modelSelect.onProviderPick}')
+    expect(parts).toMatch(
+      /<ParameterOptionGroup[\s\S]*?providerOptions\.map\([\s\S]*?onProviderPick[\s\S]*?requestedPurpose="provider"[\s\S]*?\/>/,
     )
   })
 
@@ -225,7 +228,6 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
 })
 
 // 2026-10-11 走查 §4：清单「加载中」不许被画成「没有模型」——那是点节点先闪空态的根因。
-// 特征钉子（方向检查 docs/engineering/direction-check-2026-10-11-model-catalog-lifecycle.md §4）。
 describe('InlineParameterBar 清单空态（走查 §4）', () => {
   function renderEmpty(
     status: 'loading' | 'ready' | 'api_unreachable' | 'incomplete',

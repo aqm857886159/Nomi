@@ -9,6 +9,7 @@
 import { everyBuiltInArchetype, resolveModelArchetype, variantRecordedInMeta, type ArchetypeReferenceSlotKind, type ModelArchetype } from '../modelArchetypes'
 import { isComfyuiDeclaredOnlyMeta, parameterReferenceModelIdentity, readParameterReferenceSlotsContract } from '../contracts/parameterReferenceContract'
 import { GENERIC_REFERENCE_SLOTS, SLOT_ACCEPTS, type ReferenceAssetKind } from '../modelArchetypes/anchorPolicy'
+import type { ModeInput } from '../modelArchetypes/modeForInputs'
 import { NODE_EXECUTION_KIND_BY_NODE_KIND } from './nodeExecutionKinds'
 
 export type EdgeAdmissionMode = 'reference' | 'first_frame' | 'last_frame' | 'style_ref' | 'character_ref' | 'composition_ref'
@@ -115,19 +116,30 @@ export const EDGE_MODE_SLOTS: Record<EdgeAdmissionMode, readonly ArchetypeRefere
 }
 
 /** 一条「挂在节点身上的参考需求」：它想落的槽种类集合 × 源资产类型（`modeForInputs` 的一件输入就是它）。 */
-export type ReferenceDemand = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind }
+export type ReferenceDemand = ModeInput
+
+export function referenceDemandForEdge(source: EdgeEndpoint | undefined, mode: string = 'reference'): ReferenceDemand | undefined {
+  const asset = source && referenceAssetKindForNode(source)
+  if (!asset || !Object.prototype.hasOwnProperty.call(EDGE_MODE_SLOTS, mode)) return
+  return { slots: EDGE_MODE_SLOTS[mode as EdgeAdmissionMode], asset }
+}
 
 /** 参考的用途 → 对应的连线语义（首 / 尾帧照名；角色、通用、音频都按通用参考，落哪一格由目标的槽位解析定）。 */
 export function edgeModeForReferenceRole(role: string | undefined): EdgeAdmissionMode {
   return role === 'first_frame' || role === 'last_frame' ? role : 'reference'
 }
 
+// 只有画布连线能为视频抽取接力首帧。普通上传只写视频槽，不能用首帧给视频列表扩容。
+const VIDEO_UPLOAD_SLOTS = EDGE_MODE_SLOTS.reference.filter((kind) => kind !== 'first_frame')
+
 /**
- * 一条按用途给出的参考（不是连线）要的槽：和那条用途对应的连线要的一样。画布的上传列表和主进程的候选参考
+ * 一条按用途给出的参考（不是连线）要的槽。画布的上传列表和主进程的候选参考
  * （`{kind, role}`，缺 kind 按图片——传输层的缺省也是图片）都经这一处折成 `modeForInputs` 的输入，不各写一张。
  */
 export function referenceDemandForRole(role: string | undefined, asset: ReferenceAssetKind): ReferenceDemand {
-  return { slots: EDGE_MODE_SLOTS[edgeModeForReferenceRole(role)], asset }
+  const mode = edgeModeForReferenceRole(role)
+  if (asset === 'image' && (role === undefined || role === 'reference')) return { slots: EDGE_MODE_SLOTS.reference, asset, imageList: true }
+  return { slots: asset === 'video' && mode === 'reference' ? VIDEO_UPLOAD_SLOTS : EDGE_MODE_SLOTS[mode], asset }
 }
 
 /** 候选上的参考（主进程的 `PlanCandidate.references`）→ 这次的输入。 */
@@ -155,6 +167,23 @@ export function archetypeForMeta(meta: unknown): ModelArchetype | null {
     modelAlias: typeof record.modelAlias === 'string' ? record.modelAlias : undefined,
     meta,
   }, { variant: variantRecordedInMeta(meta, modelKey) })
+}
+
+export type NodeReferenceArm =
+  | { kind: 'archetype'; archetype: ModelArchetype }
+  | { kind: 'generic' }
+  | { kind: 'declared-only' }
+
+/** 与发送侧共用工作流归属判据，有效的自定义能力合同和内置档案走同一条路径。 */
+export function nodeReferenceArm(meta: unknown): NodeReferenceArm {
+  if (isComfyuiDeclaredOnlyMeta(meta)) return { kind: 'declared-only' }
+  const archetype = archetypeForMeta(meta)
+  return archetype ? { kind: 'archetype', archetype } : { kind: 'generic' }
+}
+
+/** 旧的按槽存的键（firstFrameUrl…）算不算「旧键」：只有档案那一臂算（发送侧也只在档案分支归一，catalogTaskActions）。 */
+export function referenceListFoldsLegacyKeys(meta: unknown): boolean {
+  return nodeReferenceArm(meta).kind === 'archetype'
 }
 
 /** 显式参数或目标档案声明的槽。只有未指定能力时才用通用并集。 */

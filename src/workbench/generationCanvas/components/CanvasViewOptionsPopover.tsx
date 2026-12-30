@@ -16,11 +16,11 @@ const ROW_CLASS = cn(
 )
 
 /** 行上的说明走设计系统的 Tooltip（不用原生 title——导航簇一律是样式化 tooltip）。 */
-function RowTip({ tip, children }: { tip: string; children: JSX.Element }): JSX.Element {
+function RowTip({ tip, onEscape, children }: { tip: string; onEscape: (event: KeyboardEvent) => void; children: JSX.Element }): JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right">{tip}</TooltipContent>
+      <TooltipContent side="right" onEscapeKeyDown={onEscape}>{tip}</TooltipContent>
     </Tooltip>
   )
 }
@@ -46,8 +46,16 @@ export function CanvasViewOptionsPopover({
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const occlusion = useCanvasChromeOcclusionController()
+  const optionsRef = React.useRef<HTMLDivElement>(null)
   const sliderDraggingRef = React.useRef(false)
   const roundedZoom = Math.round(zoomPercent)
+
+  // 行提示会先消费 Escape。焦点仍在本面板时，同一次按键也收起预设，不接管别的浮层。
+  const closeWithTip = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || !(event.target instanceof Node) || !optionsRef.current?.contains(event.target)) return
+    event.stopPropagation()
+    onClose()
+  }
 
   const endSliderPause = React.useCallback(() => {
     if (!sliderDraggingRef.current) return
@@ -60,12 +68,13 @@ export function CanvasViewOptionsPopover({
   return (
     <AnchoredPopover anchorRef={anchorRef} align="start" side="top" gap={8} onClose={onClose}>
       <div
-        className="grid w-[200px] gap-0.5 rounded-nomi border border-workbench-border bg-nomi-paper p-1.5 shadow-workbench-pop"
+        className="grid w-max min-w-[min(12.5rem,calc(100vw-16px))] max-w-[min(22rem,calc(100vw-16px))] gap-0.5 rounded-nomi border border-workbench-border bg-nomi-paper p-1.5 shadow-workbench-pop"
+        ref={optionsRef}
         role="group"
         aria-label={t('generationCommon.navigation.viewOptions')}
         data-canvas-view-options="true"
       >
-        <RowTip tip={nodeCount === 0 ? t('generationCommon.navigation.emptyCanvas') : t('generationCommon.navigation.fitAll')}>
+        <RowTip onEscape={closeWithTip} tip={nodeCount === 0 ? t('generationCommon.navigation.emptyCanvas') : t('generationCommon.navigation.fitAll')}>
           <button
             type="button"
             className={ROW_CLASS}
@@ -81,7 +90,7 @@ export function CanvasViewOptionsPopover({
             <span>{t('generationCommon.navigation.fitAll')}</span>
           </button>
         </RowTip>
-        <RowTip tip={t('generationCommon.navigation.resetView')}>
+        <RowTip onEscape={closeWithTip} tip={t('generationCommon.navigation.resetView')}>
           <button
             type="button"
             className={ROW_CLASS}
@@ -97,7 +106,7 @@ export function CanvasViewOptionsPopover({
             <span className="tabular-nums">100%</span>
           </button>
         </RowTip>
-        <RowTip tip="50%">
+        <RowTip onEscape={closeWithTip} tip="50%">
           <button
             type="button"
             className={ROW_CLASS}
@@ -113,7 +122,7 @@ export function CanvasViewOptionsPopover({
             <span className="tabular-nums">50%</span>
           </button>
         </RowTip>
-        <RowTip tip="200%">
+        <RowTip onEscape={closeWithTip} tip="200%">
           <button
             type="button"
             className={ROW_CLASS}

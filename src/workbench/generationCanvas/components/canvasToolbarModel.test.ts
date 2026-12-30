@@ -7,6 +7,7 @@ import {
   canvasFullAddSections,
   canvasMoreAddSections,
   canvasResidentAddIntents,
+  compactResident,
   canvasToolbarNodeKinds,
 } from './canvasToolbarModel'
 
@@ -94,19 +95,29 @@ describe('「+」菜单：点开、一个菜单两个入口（2026-10-08 Claude 
   const emptyState = fs.readFileSync(new URL('./CanvasEmptyState.tsx', import.meta.url), 'utf8')
 
   it('底部加节点条最后一颗「+」点开（不再悬停展开：hover 计时器与间隙桥整套删了，P1 不留两套）', () => {
-    expect(toolbar).toContain('onClick={() => setMoreOpen((open) => !open)}')
+    expect(toolbar).toContain('trigger={<TooltipTrigger asChild>')
+    expect(toolbar).not.toContain('moreAnchorRef')
     expect(toolbar).not.toContain('MORE_MENU_HOVER_DELAY_MS')
     expect(toolbar).not.toContain('data-canvas-more-hover-bridge')
     expect(toolbar).not.toContain('openTimerRef')
   })
 
-  it('加节点条的「+」和空画布起步行的「更多」是同一个菜单组件、同一份数据', () => {
+  it('窄画布把常驻区移出的入口放进更多，既不重复也不找回主动隐藏的工具', () => {
+    const preference = { schemaVersion: 1 as const, hiddenIntentIds: ['clip'], orderedIntentIds: ['audio', 'text'] }
+    const visible = canvasResidentAddIntents(preference).filter(compactResident)
+    const more = canvasMoreAddSections(preference, true).flatMap(section => section.intents)
+    expect(more.map(intent => intent.id)).toEqual(['audio', 'text', 'director', 'model3d', 'panorama', 'whiteboard'])
+    expect([...visible, ...more].map(intent => intent.id).sort())
+      .toEqual(canvasFullAddSections(preference).flatMap(section => section.intents.map(intent => intent.id)).sort())
+  })
+
+  it('空画布与有卡画布共用一条底栏和一个更多菜单', () => {
     expect(toolbar).toContain('<CanvasMoreAddMenu')
-    expect(emptyState).toContain("import { CanvasMoreAddMenu } from './CanvasToolbar'")
-    expect(emptyState).toContain('<CanvasMoreAddMenu')
+    expect(emptyState).toContain('<CanvasToolbar empty')
+    expect(emptyState).not.toContain('<CanvasMoreAddMenu')
     // 菜单内容只来自 canvasMoreAddSections（= 「空间」一组），不在别处另列一份。
-    const menu = toolbar.slice(toolbar.indexOf('export function CanvasMoreAddMenu'), toolbar.indexOf('type NodeAddMenuProps'))
-    expect(menu).toContain('canvasMoreAddSections(preference)')
+    const menu = toolbar.slice(toolbar.indexOf('function CanvasMoreAddMenu'), toolbar.indexOf('type NodeAddMenuProps'))
+    expect(menu).toContain('canvasMoreAddSections(preference, compact)')
     expect(emptyState).not.toContain('canvasMoreAddSections')
   })
 })

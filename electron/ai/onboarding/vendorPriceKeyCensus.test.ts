@@ -19,18 +19,17 @@ const snapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart ?? null
 // 目录新加一个键、这里没人归类，约价会悄悄变成「不报价」——这条在 CI 先红，点名是哪个模型哪个键。
 describe('every priced image and video template key is classified for price quotes', () => {
   const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-08T00:00:00Z').state
-  // 改图里只有图层分离报价（body 读 layer_decomposition 的那几条），它们的键也必须都登记过。
+  // 覆盖所有内置图片与视频模板（含改图 / 放大 / 图层分离），避免新加键在改图路径漏登记。
   const priced = (m: (typeof catalog.mappings)[number]) => m.taskKind === 'text_to_image' || m.taskKind === 'text_to_video'
-    || m.taskKind === 'image_to_video'
-    || (m.taskKind === 'image_edit' && Object.keys((m.create?.body ?? {}) as object).includes('layer_decomposition'))
+    || m.taskKind === 'image_to_video' || m.taskKind === 'image_edit'
   const rows = catalog.mappings.filter(m => m.vendorKey === 'apimart' && priced(m) && m.create)
   it('covers a real catalog (not an empty loop)', () => {
     expect(rows.filter(m => m.taskKind !== 'image_to_video').length).toBeGreaterThan(40)
     expect(rows.filter(m => m.taskKind === 'image_to_video').length).toBeGreaterThanOrEqual(33)
-    expect(rows.filter(m => m.taskKind === 'image_edit').map(m => m.modelKey).sort()).toEqual(['doubao-seedream-5-0-pro', 'seedream-5-5'])
+    expect(rows.filter(m => m.taskKind === 'image_edit').length).toBeGreaterThanOrEqual(10)
   })
   it('reads image, video and audio inputs as query fields', () => {
-    for (const key of ['first_frame_image', 'last_frame_image', 'image_with_roles', 'video_urls', 'audio_urls']) {
+    for (const key of ['first_frame_image', 'last_frame_image', 'image_with_roles', 'img_references', 'video_urls', 'audio_urls']) {
       expect(classifyPriceKey('any', key), key).toBe('query')
     }
   })

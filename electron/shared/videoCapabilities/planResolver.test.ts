@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelArchetype, ModelParameterControl } from "./types";
 import type { VideoModelCandidate } from "./recommendation";
 import { MINIMAX_H3_ARCHETYPE } from "./minimaxH3";
-import { applyMergeProposal, applySplitProposal, resolveGenerationPlan } from "./planResolver";
-import type { PlanShotInput } from "./planResolver";
+import { resolveGenerationPlan } from "./planResolver";
 
 const candidateFor = (archetype: ModelArchetype, modelKey = archetype.id, provider = "kie"): VideoModelCandidate => ({
   provider,
@@ -211,42 +210,68 @@ describe("planResolver · 拆条建议", () => {
     expect("reason" in splitProposals[0]!).toBe(false);
   });
 
-  it("枚举 10s 上限模型：24s 拆成 10+9+5，均落在 [5,10]", () => {
-    const enumCap = candidateFor(ENUM_CAP_ARCHETYPE);
-    const { splitProposals } = resolveGenerationPlan({
-      shots: [{ id: "long", durationSec: 24, sceneAnchorId: "s1" }],
-      candidates: [enumCap],
+  it.each([
+    { tiers: [5, 10], target: 24, expected: [10, 10, 5] },
+    { tiers: [5, 10], target: 18, expected: [10, 10] },
+    { tiers: [6, 10], target: 18, expected: [6, 6, 6] },
+    { tiers: [6, 10], target: 24, expected: [6, 6, 6, 6] },
+  ])("allocates $target seconds using only $tiers", ({ tiers, target, expected }) => {
+    const candidate = candidateFor({
+      ...ENUM_CAP_ARCHETYPE,
+      modes: ENUM_CAP_ARCHETYPE.modes.map(mode => ({
+        ...mode,
+        params: [{
+          ...ENUM_DURATION,
+          defaultValue: tiers[0]!,
+          options: tiers.map(value => ({ value, label: String(value) })),
+        }],
+      })),
     });
-    const pieces = splitProposals[0]!.pieces.map((piece) => piece.durationSec);
-    expect(pieces).toEqual([10, 9, 5]);
-    expect(pieces.every((value) => value >= 5 && value <= 10)).toBe(true);
-  });
-});
-
-describe("planResolver · 采纳建议（应用函数）", () => {
-  it("applyMergeProposal：原位替换、保持镜序、时长求和、锚取并集", () => {
-    const shots: PlanShotInput[] = [
-      { id: "shot1", durationSec: 5, sceneAnchorId: "s1", anchorIds: ["anchor-1"] },
-      { id: "shot2", durationSec: 5, sceneAnchorId: "s1", anchorIds: ["anchor-1"] },
-      { id: "shot3", durationSec: 4, sceneAnchorId: "s2", anchorIds: ["anchor-2"] },
-    ];
-    const { mergeProposals } = resolveGenerationPlan({ shots, candidates: [candidateFor(ENUM_CAP_ARCHETYPE)] });
-    const merged = applyMergeProposal(shots, mergeProposals[0]!);
-    expect(merged.map((shot) => shot.id)).toEqual(["merge-shot1+shot2", "shot3"]);
-    expect(merged[0]!.durationSec).toBe(10);
-    expect(merged[0]!.anchorIds).toEqual(["anchor-1"]);
-    expect(merged[0]!.sceneAnchorId).toBe("s1");
+    const { splitProposals, issues } = resolveGenerationPlan({
+      shots: [{ id: "long", durationSec: target }],
+      candidates: [candidate],
+    });
+    const pieces = splitProposals[0]!.pieces.map(piece => piece.durationSec);
+    expect(pieces).toEqual(expected);
+    expect(pieces.every(value => tiers.includes(value))).toBe(true);
+    expect(pieces.reduce((sum, value) => sum + value, 0)).toBeGreaterThanOrEqual(target);
+    expect(issues.find(issue => issue.code === "duration.overflow")?.params.pieces)
+      .toBe(pieces.length);
   });
 
-  it("applySplitProposal：拆成连续镜、首镜保 id、段时长为建议值", () => {
-    const shot: PlanShotInput = { id: "long", durationSec: 40, sceneAnchorId: "s1", anchorIds: ["anchor-1"] };
-    const { splitProposals } = resolveGenerationPlan({ shots: [shot], candidates: [H3] });
-    const pieces = applySplitProposal(shot, splitProposals[0]!);
-    expect(pieces).toHaveLength(3);
-    expect(pieces[0]!.id).toBe("long");
-    expect(pieces[1]!.id).toBe("long-2");
-    expect(pieces[2]!.durationSec).toBe(10);
-    expect(pieces[0]!.anchorIds).toEqual(["anchor-1"]);
+  it("keeps the narrative sum and allocates a supported merge duration", () => {
+    const { mergeProposals } = resolveGenerationPlan({
+      shots: [
+        { id: "a", durationSec: 3, sceneAnchorId: "s" },
+        { id: "b", durationSec: 4, sceneAnchorId: "s" },
+      ],
+      candidates: [candidateFor(ENUM_CAP_ARCHETYPE)],
+    });
+    expect(mergeProposals).toHaveLength(1);
+    expect(mergeProposals[0]).toMatchObject({
+      shotDurations: [3, 4],
+      totalSec: 7,
+      durationSec: 10,
+      advisory: false,
+    });
+  });
+
+  it("多条 0s 超短镜合并仍给出合法最低档位，不再丢掉合并建议或给出 0s", () => {
+    const { mergeProposals } = resolveGenerationPlan({
+      shots: [
+        { id: "z1", durationSec: 0, sceneAnchorId: "s1" },
+        { id: "z2", durationSec: 0, sceneAnchorId: "s1" },
+        { id: "z3", durationSec: 0, sceneAnchorId: "s1" },
+      ],
+      candidates: [H3],
+    });
+    expect(mergeProposals).toHaveLength(1);
+    expect(mergeProposals[0]).toMatchObject({
+      shotDurations: [0, 0, 0],
+      totalSec: 0,
+      durationSec: 4,
+      advisory: false,
+    });
   });
 });
 

@@ -67,6 +67,8 @@ describe('dispatcher 路由闭包（名单外不许 fail-open）', () => {
     expect(both).toEqual([])
   })
 
+  // 这一条故意不跟「名单少了只提示」走：名单按路由名放行，残行会让以后同名的路由不经复核就带着旧判词；
+  // 扫描器认不出某种新写法时，「登记了却扫不到」也是唯一会响的地方。
   it('登记表里没有陈旧行（登记了一个已经不存在的 case = 判词没人核）', () => {
     const methods = new Set(cases.map((entry) => entry.method))
     expect(Object.keys(LOCAL_BEARER_ROUTE_REGISTER).filter((method) => !methods.has(method))).toEqual([])

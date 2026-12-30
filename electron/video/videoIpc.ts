@@ -5,11 +5,14 @@
 // 与 main.ts 里其余 nomi:video:* handler 语义完全一致。重活模块用动态 import()，避免加载期把
 // ffmpeg/模型编排链一并拉进启动路径。
 import { ipcMain } from "electron";
+import { desktopT } from "../i18n";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { createIpcRequestRegistry } from "../ipcRequestRegistry";
 import { registerQuitDrain } from "../quitTeardown";
+import { isFeaturePaused } from "../update/pausedFeatures";
 import { registerVideoDepthIpc } from "./depthVideoIpc";
 import type { ProjectInteractionCapture } from "../assets/projectInteractionCapture";
+import type { DeconstructionNews } from "../shared/canvas/shotTable";
 
 /**
  * 拆解请求的入口校验（2026-10-27 拆解取消第一刀）：requestId 是取消口寻址用的，projectBinding 是这次拆解归哪个项目会话的凭据。
@@ -74,7 +77,7 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
   // 停止（docs/plan/2026-10-27-deconstruct-cancel.md）：每次拆解按「发送方:requestId」进请求登记，渲染层撤回 /
   // 发起窗口销毁 / 项目会话失效 / 退出汇成一个 signal 交给编排——已取消就不再起新的本机子进程、不再进付费闸。
   // 停下回 null（不是失败）。登记在第一个 await 之前，动态 import 期间到达的取消也找得到它。
-  const deconstructRequests = createIpcRequestRegistry();
+  const stoppable = createIpcRequestRegistry();
   ipcMain.handle("nomi:video:deconstruct", async (event, payload) => {
     assertTrustedSender(event);
     const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
@@ -82,75 +85,54 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     // 在任何 await 之前按发起动作的绑定加入窗口的项目会话：已经不是这个窗口的项目 = 已停。
     let assertCurrent: (() => void) | undefined;
     try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
-    return deconstructRequests.run(event.sender, requestId, assertCurrent, async (signal) => {
+    if (isFeaturePaused("deconstruct")) throw new Error(desktopT("feature.paused"));
+    const report = (news: DeconstructionNews): void => {
+      if (!event.sender.isDestroyed()) event.sender.send("nomi:video:deconstruction-progress", { requestId, projectId: raw.projectId, ...news });
+    };
+    return stoppable.run(event.sender, requestId, assertCurrent, async (signal) => {
       const { deconstructVideo } = await import("./deconstructVideo");
-      const { authorizeDeconstructSpend } = await import("./deconstructSpend");
       return deconstructVideo(payload, {
         signal,
-        // 钱的闸：切点/抽帧跑完、镜数已知之后，一次报价、一次确认、一颗令牌覆盖整批
-        // （`spendConfirmGrant.ts` 是「问人 + 铸令牌」的唯一那条链，与外部 agent 生成同源）。
-        authorizeSpend: (plan) => authorizeDeconstructSpend(plan),
-        onPhase: (phase, detail) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send("nomi:video:deconstruction-progress", { requestId, projectId: raw.projectId, phase, ...(detail ? { detail } : {}) });
-          }
-        },
+          // 这条通道只收主窗口里起的（上面 assertTrustedSender 已核）：他亲手点的、应用内助手替他起的，一样待遇（D-1216-a3）。
+          origin: { kind: "nomi-ui-click" },
+          onPhase: (phase, detail) => report({ phase, ...(detail ? { detail } : {}) }),
+          onReading: (reading) => report({ reading }),
       });
     });
   });
-  // 取消口：同一个窗口按 requestId 撤自己那次拆解（别的窗口撤不动）。撤了之后编排不再起新的一步、不再进付费闸；
+  // 取消口：同一个窗口按 requestId 撤自己那次拆解或听写（别的窗口撤不动）。撤了之后编排不再起新的一步、不再进付费闸；
   // 已经过了付费闸的那一次照常结算（在途断开是第二刀）。
   ipcMain.handle("nomi:video:deconstruct-cancel", async (event, payload) => {
     assertTrustedSender(event);
     const requestId = typeof (payload as { requestId?: unknown } | null)?.requestId === "string" ? String((payload as { requestId: string }).requestId).trim() : "";
-    return { ok: deconstructRequests.cancel(event.sender.id, requestId) };
+    return { ok: stoppable.cancel(event.sender.id, requestId) };
   });
 
-  // 按需语音转写入口（Slice 2B）：与拆解共用同一条理解服务（understanding.ts）与花钱确认链路。
-  ipcMain.handle("nomi:video:transcribe", async (event, payload) => {
+  // 剪辑页「自动字幕」听时间轴上的一段：听过的当场给稿，没听过的本机起一次（和助手读稿同一次听写、同一份缓存，不花钱）。
+  // 停和拆解同一份登记：创作者按「停」、换了项目、关了窗口，引擎和下载一起停，回 null。
+  ipcMain.handle("nomi:video:listen", async (event, payload) => {
     assertTrustedSender(event);
     const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
-    const requestId = requireBoundProjectRequestId("nomi:video:transcribe", raw);
+    const requestId = requireBoundProjectRequestId("nomi:video:listen", raw);
     let assertCurrent: (() => void) | undefined;
     try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
-    return deconstructRequests.run(event.sender, requestId, assertCurrent, async (signal) => {
-      const { transcribeProjectAsset } = await import("./understanding");
-      const { authorizeTranscribeSpend } = await import("./deconstructSpend");
-      return transcribeProjectAsset({
+    return stoppable.run(event.sender, requestId, assertCurrent, async (signal) => {
+      const { listenToProjectAsset } = await import("./transcriptListening");
+      const heard = await listenToProjectAsset({
         projectId: String(raw.projectId),
-        ...(typeof raw.sourceAssetId === "string" && raw.sourceAssetId.trim() ? { sourceAssetId: raw.sourceAssetId.trim() } : {}),
-        ...(raw.transcribe === "cloud" || (raw.transcribe && typeof raw.transcribe === "object")
-          ? { transcribe: raw.transcribe as { vendorKey: string; modelKey: string } | "cloud" }
-          : {}),
-        ...(typeof raw.language === "string" && raw.language.trim() ? { language: raw.language.trim() } : {}),
-        ...(raw.forceRerun === true ? { forceRerun: true } : {}),
+        clipUrl: String(raw.clipUrl || ""),
+        allowDownload: raw.allowDownload === true,
         signal,
-        authorizeSpend: async (plan) => {
-          const nodeId = `transcribe:${requestId}`;
-          const grantId = await authorizeTranscribeSpend({
-            projectId: plan.projectId,
-            nodeId,
-            leg: plan.leg,
-            parameters: plan.parameters,
-          });
-          return grantId ? { grantId, nodeId } : null;
-        },
-        onDetail: (detail) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send("nomi:video:transcribe-progress", { requestId, projectId: raw.projectId, detail });
-          }
+        onNote: (text, downloading) => {
+          if (!event.sender.isDestroyed()) event.sender.send("nomi:video:listen-progress", { requestId, download: downloading ? text : null });
         },
       });
+      return signal.aborted ? null : heard;
     });
-  });
-  ipcMain.handle("nomi:video:transcribe-cancel", async (event, payload) => {
-    assertTrustedSender(event);
-    const requestId = typeof (payload as { requestId?: unknown } | null)?.requestId === "string" ? String((payload as { requestId: string }).requestId).trim() : "";
-    return { ok: deconstructRequests.cancel(event.sender.id, requestId) };
   });
   // 退出收摊：在跑的拆解全撤、此后不再接新拆解（drain 立刻生效），退出那几秒里不再发新的付费调用；只中止、不等落定。
   // 挂在这里而不是 main.ts（同 depthVideoIpc）。
-  registerQuitDrain("video-deconstruct-requests", () => { void deconstructRequests.drain(); }, { required: true, timeoutMs: 250 });
+  registerQuitDrain("video-deconstruct-requests", () => { void stoppable.drain(); }, { required: true, timeoutMs: 250 });
 
   // 深度视频处理节点的五个原语同属 video 家族，挂在这里而不是 main.ts —— main.ts 是已登记的
   // 巨壳（828 行封顶），每加一个子系统就往里塞两行，正是它长成这样的原因。

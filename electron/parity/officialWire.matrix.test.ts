@@ -42,9 +42,9 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
   },
 }));
 
-import { specializeArchetypeForVendor } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { modeIsTaskChoice } from "../shared/modelArchetypes/modeForInputs";
+import { imageListCapacity, modeIsTaskChoice } from "../shared/modelArchetypes/modeForInputs";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { videoArchetypeIdFromMeta } from "../shared/videoCapabilities";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
@@ -99,6 +99,8 @@ type Cell = {
   n: number;
 };
 
+const cellUrls = ({ n }: Cell) => Array.from({ length: n }, (_, i) => refUrl(i + 1));
+
 function buildCells() {
   const cells: Array<{ cell: Cell; row: (typeof catalog.models)[number]; mode: Mode; archetype: Archetype }> = [];
   const rows = catalog.models.filter((m) => m.vendorKey === "apimart" && (m.kind === "video" || m.kind === "image"));
@@ -110,7 +112,10 @@ function buildCells() {
     for (const mode of archetype.modes) {
       const imgSlots = mode.slots.filter((s: { kind: string }) => ["first_frame", "last_frame", "image_ref"].includes(s.kind));
       const cap = imgSlots.reduce((s: number, slot: { kind: string; max?: number }) => s + (slot.max ?? (slot.kind === "image_ref" ? 3 : 1)), 0);
-      const sizes = imgSlots.length ? [0, 1, cap] : [0];
+      // A larger catalog limit must not retire the previous boundary. Probe the shared ceiling as well as the slot sum.
+      const prefix = `${row.modelKey}|${mode.id}|n=`;
+      const previous = Object.keys(bodiesSnapshot.bodies).filter(key => key.startsWith(prefix)).map(key => Number(key.slice(prefix.length)));
+      const sizes = imgSlots.length ? [0, 1, Math.min(cap, imageListCapacity(mode)), cap, ...previous] : [0];
       for (const n of [...new Set(sizes)]) {
         cells.push({
           cell: {
@@ -131,9 +136,10 @@ function buildCells() {
   return cells;
 }
 
-function canvasNode(entry: ReturnType<typeof buildCells>[number]) {
+type BoundSlots = ReturnType<typeof placeUploadedImages>["bySlot"];
+function canvasNode(entry: ReturnType<typeof buildCells>[number], bound?: BoundSlots) {
   const { cell, row, mode, archetype } = entry;
-  const urls = Array.from({ length: cell.n }, (_, i) => refUrl(i + 1));
+  const urls = cellUrls(cell);
   return {
     ...createGenerationNode({ id: "n", kind: cell.kind, prompt: "一个镜头" }),
     meta: {
@@ -141,7 +147,7 @@ function canvasNode(entry: ReturnType<typeof buildCells>[number]) {
       modelVendor: "apimart",
       vendor: "apimart",
       archetype: { id: archetype.id, modeId: mode.id },
-      ...(cell.n ? { referenceImageUrls: urls } : {}),
+      ...(cell.n && !bound ? { referenceImageUrls: urls } : {}),
     },
   } as never;
 }
@@ -155,10 +161,14 @@ function canvasSendsThisMode(entry: ReturnType<typeof buildCells>[number]): bool
   return effectiveArchetypeMode(entry.archetype, node as never, { nodes: [node as never], edges: [] }).mode.id === entry.mode.id;
 }
 
-async function runCanvas(entry: ReturnType<typeof buildCells>[number]): Promise<Wire> {
-  const node = canvasNode(entry);
+async function runCanvas(entry: ReturnType<typeof buildCells>[number], bound?: BoundSlots): Promise<Wire> {
+  const node = canvasNode(entry, bound);
   try {
-    const req = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) }).request;
+    const at = (kind: string) => bound?.[entry.mode.slots.findIndex((slot) => slot.kind === kind)];
+    const references = bound
+      ? { referenceImages: at("image_ref") ?? [], firstFrameUrl: at("first_frame")?.[0], lastFrameUrl: at("last_frame")?.[0] }
+      : resolveGenerationReferences(node, { nodes: [node], edges: [] });
+    const req = buildCatalogTaskRequest(node, { references }).request;
     const rec = await driveEngineA(capture, { vendorKey: "apimart", kind: req.kind, prompt: req.prompt, extras: req.extras as never });
     return (rec.request?.body ?? rec.failure) as Wire;
   } catch (e) {
@@ -166,14 +176,14 @@ async function runCanvas(entry: ReturnType<typeof buildCells>[number]): Promise<
   }
 }
 
-async function runCatalog(entry: ReturnType<typeof buildCells>[number]): Promise<Wire> {
+async function runCatalog(entry: ReturnType<typeof buildCells>[number], bound?: BoundSlots): Promise<Wire> {
   const { cell, row, mode } = entry;
-  const urls = Array.from({ length: cell.n }, (_, i) => refUrl(i + 1));
+  const urls = cellUrls(cell);
   try {
-    const placed = placeUploadedImages(mode, urls);
+    const bySlot = bound ?? placeUploadedImages(mode, urls).bySlot;
     const refs: Array<{ assetId: string; contentHash: string; version: number; kind: "image"; role: string }> = [];
     mode.slots.forEach((slot: { kind: string }, i: number) =>
-      (placed.bySlot[i] ?? []).forEach((u: string) =>
+      (bySlot[i] ?? []).forEach((u: string) =>
         refs.push({
           assetId: u,
           contentHash: `h-${refs.length}`,
@@ -347,12 +357,35 @@ describe("官方字段矩阵：夹具", () => {
   });
 });
 
+// 槽位之和超过图片总限时分两次量：列表中未用的图不能发；旧合同已经绑定的图不能被悄悄截掉。
+async function checkOverflowUploads(entry: ReturnType<typeof buildCells>[number]): Promise<BoundSlots | undefined> {
+  const { cell, mode } = entry;
+  const max = mode.attachmentLimits?.maxImages;
+  if (max === undefined || cell.n <= max) return;
+  const urls = cellUrls(cell);
+  const placed = placeUploadedImages(mode, urls);
+  expect(placed.bySlot.flat()).toEqual(urls.slice(0, max));
+  expect(placed.unused).toEqual(urls.slice(max));
+  const active = cells.find(({ cell: c }) => c.modelKey === cell.modelKey && c.modeId === cell.modeId && c.n === max);
+  if (!active || !canvasSendsThisMode(entry)) throw new Error(cell.id + ": 找不到同方式的上限对照");
+  const canvas = await runCanvas(entry);
+  const run = await runCatalog(entry);
+  expect(judgeCell(active, canvas, run)).toEqual([]);
+  expect([...bodyDrift(active.cell.id, "canvas", canvas), ...bodyDrift(active.cell.id, "run", run)]).toEqual([]);
+
+  // 重放旧项目按每槽上限填满的角色，两个发送入口仍用完整的现行档案拒绝超额合同，逐字核对原拒绝指纹。
+  const bound = placeUploadedImages({ slots: mode.slots }, urls).bySlot;
+  expect(bound.flat()).toEqual(urls);
+  return bound;
+}
+
 describe("官方字段矩阵：模型 × 模式 × 两条路 × 参考图数", () => {
   for (const entry of cells) {
     const gap = knownRed.fixtureGaps.find((g) => g.modelMode === `${entry.cell.modelKey}|${entry.cell.modeId}`);
     it(entry.cell.id + (gap ? "（无官方夹具：没量过）" : ""), async () => {
-      const canvas = canvasSendsThisMode(entry) ? await runCanvas(entry) : CANVAS_NOT_THIS_MODE;
-      const run = await runCatalog(entry);
+      const bound = await checkOverflowUploads(entry);
+      const canvas = canvasSendsThisMode(entry) ? await runCanvas(entry, bound) : CANVAS_NOT_THIS_MODE;
+      const run = await runCatalog(entry, bound);
       if (REFUSED_MISSING_INPUT_ON_RUN.includes(entry.cell.id)) expect((run as { code?: string } | null)?.code, "缺方式必需输入：Run 路必须不发").toBe("mode_input_missing");
       const violations = judgeCell(entry, canvas, run);
       if (dumpPath) dump.push({ cell: entry.cell.id, violations, canvas, run });

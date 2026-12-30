@@ -12,7 +12,7 @@ const MIRRORS = 'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCa
 export const VERSION_ENTRY_STATES: readonly LabState[] = [
   {
     id: 'vc-b1-resting',
-    name: '平时：节点就是一张图 + 右上角一个数字「4」；左右小圆点是连线把手',
+    name: '平时：节点就是一张图 + 右上角一个数字「4」；边沿干净，悬停才出「+」连线把手',
     source: SOURCE,
     mirrors: MIRRORS,
     coverage: 'shell',

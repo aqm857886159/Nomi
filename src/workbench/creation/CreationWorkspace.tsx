@@ -15,8 +15,9 @@ export default function CreationWorkspace({ aiCollapsed = false, agentDockRef }:
   const { t } = useTranslation()
   const width = useWorkbenchStore(state => state.editingPanelLayout.assistantWidth)
   // Creation is the source of truth for the script. A blank structural
-  // storyboard starter must never redirect a fresh user away from the editor;
-  // storyboard mode is entered only by an explicit "open storyboard" action.
+  // storyboard starter must never redirect a fresh user away from the editor.
+  // Storyboard mode is entered when the user opens a storyboard, or when the assistant
+  // starts writing one while this page is blank and idle (workbenchDocumentSlice.followAssistant).
   // 创作内容树不住这里：它在左栏「文稿」抽屉里（10-08 外壳重设计），切文稿也可以用编辑器工具条最左的「文稿名 ▾」。
   return (
     <section
@@ -32,9 +33,8 @@ export default function CreationWorkspace({ aiCollapsed = false, agentDockRef }:
     >
       <div className="min-w-0 min-h-0 flex flex-col">
         <div className="min-h-0 flex-1" data-creation-surface="source">
-          {/* The script remains visible in Creation; opening a storyboard is an
-              explicit navigation action so a starter row cannot hide the draft. */}
-          <WorkbenchEditor />
+          {/* The script remains visible in Creation; a starter row never hides the draft. */}
+          <WorkbenchEditor assistantOpen={Boolean(agentDockRef && !aiCollapsed)} />
         </div>
       </div>
       {agentDockRef ? <AssistantPane dockRef={agentDockRef} collapsed={aiCollapsed} /> : null}

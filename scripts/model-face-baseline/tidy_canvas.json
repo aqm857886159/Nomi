@@ -1,0 +1,39 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "canvas.write",
+  "description": "Tidy layout of one canvas category automatically. Overlapping or messy cards. Not for linking nodes (link_canvas_nodes) or deleting nodes (delete_from_canvas).",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {},
+      "when": "Tidy the open canvas category:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "maintenance",
+  "mcpGuidelines": [
+    "Local and reversible. Report only what userSees confirms."
+  ],
+  "mcpTransportFields": null,
+  "name": "tidy_canvas",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "categoryId": {
+        "description": "Category id (default: open).",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

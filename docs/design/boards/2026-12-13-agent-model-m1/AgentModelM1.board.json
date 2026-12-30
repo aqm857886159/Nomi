@@ -33,7 +33,7 @@
       "board": "2026-12-05-agent-model-thinking/AgentModelThinking",
       "element": "agent.composer.model-level",
       "was": "输入栏模型钮纯文字读作「模型名 · 档」，无品牌识别图标",
-      "now": "输入栏模型钮左侧增加当前对话模型 16px 单色品牌标（NomiIdentityIcon size=sm），宽面板上限 196px、留 gap-1 px-1 透气间距，默认停靠 340 与最窄 300 仍由家族名先让、≤285 去「·」",
+      "now": "输入栏模型钮左侧增加当前对话模型 16px 单色品牌标（NomiIdentityIcon size=sm），宽面板上限 196px、留 gap-1 px-1 透气间距，放不下全名就整个不写家族名（12-27 改）、≤303 去「·」",
       "reason": "与画布底栏模型格保持单源品牌识别一致（modelFamilyIcons.ts），扫一眼即辨当前对话模型家族"
     }
   ],
@@ -102,7 +102,6 @@
       "files": [
         "src/devlab/designLab/v4/states/02-composer.tsx",
         "src/devlab/designLab/v4/states/03-flow.tsx",
-        "src/devlab/designLab/v4/states/07-auto-mode.tsx",
         "src/devlab/designLab/v4/b2cFormFixtures.tsx",
         "src/devlab/designLab/v4/agentPanelV4LabKit.tsx"
       ],
@@ -110,13 +109,18 @@
       "element": "agent.model-menu.reasoning-row"
     }
   ],
-  "appearsInExcluded": [],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
+      "reason": "只算权限菜单第二档那一句写什么，画的还是输入框里同一个弹层"
+    }
+  ],
   "boundarySheet": [
     {
       "where": "输入栏模型钮：16px 品牌标 + 最长模型名 + 最长档位，默认停靠面板 340（行宽 314）",
       "max": "「[品牌标] Claude Sonnet 5.5 · 超高」/「[品牌标] Claude Sonnet 5.5 · XHigh」；目录里最长名「Qwen 3.8 2.4T A95B」「DeepSeek V4.1 Flash」",
       "source": "假 APIMart 目录对话模型 24 个（ui.mjs --vendor fake-apimart 实读）；档名 src/i18n/locales/agentPanelV4.ts thinkingShort",
-      "layout": "钮最宽 196（含 16px 品牌标与 gap-1 px-1，面板拉宽时才碰得到）、与 Skill / 批准 / 发送同排；挤时家族名先缩、缩到连「两个字 + …」都放不下就整段不画，后半截不缩，档位不省略；整排不溢出、发送钮在框内",
+      "layout": "钮最宽 196（含 16px 品牌标与 gap-1 px-1，面板拉宽时才碰得到）、与 Skill / 批准 / 发送同排；放不下全名就整个不写家族名、留型号（12-27 改），型号自己放不下才在末尾省略，档位不省略；整排不溢出、发送钮在框内",
       "board": "AgentModelM1",
       "element": "agent.composer.model-level"
     },
@@ -124,7 +128,7 @@
       "where": "输入栏模型钮：最窄面板 300（1060 宽停靠，行宽 274）",
       "max": "同家族四个 GPT-6 要分得清；「GPT-6.1 Terra · 超高 / XHigh」在设计实验室与 agent-panel-mechanics 夹具里演",
       "source": "WindowNarrow 板 composer.tight 阈值；agent-panel-mechanics.walk.mjs 340 / 300 实量",
-      "layout": "容器 ≤285 时档位去「·」只留档名、Skill 只留图标；名字家族名先让，16px 品牌标 + 后半截 + 档位完整可见",
+      "layout": "容器 ≤303 时档位去「·」只留档名，≤285 时 Skill 最后才收成图标；放不下全名就整个不写家族名（12-27 改），16px 品牌标 + 型号 + 档位完整可见",
       "board": "AgentModelM1",
       "element": "agent.composer.model-level"
     },
@@ -148,7 +152,7 @@
   "elements": [
     {
       "id": "agent.composer.model-level",
-      "label": "输入栏模型钮读作「[16px 品牌标] 模型名 · 档」（GPT-6.1 Sol · 高）：不支持档位或档为「关」时不带档；名字挤时家族名先让、版本和型号最后让；容器 ≤285 去「·」；档位普通字色",
+      "label": "输入栏模型钮读作「[16px 品牌标] 模型名 · 档」（GPT-6.1 Sol · 高）：不支持档位或档为「关」时不带档；放不下全名就整个不写家族名（12-27 改）；容器 ≤303 去「·」；档位普通字色",
       "change": "changed",
       "component": "src/workbench/ai/v4/AgentPanelV4ModelTrigger.tsx",
       "anchor": "[data-board=\"agent.composer.model-level\"]",

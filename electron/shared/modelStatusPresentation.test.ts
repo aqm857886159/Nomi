@@ -1,4 +1,4 @@
-// 「怎么说」的家（D-1117-delete-verification）：五档、点色、连接级折叠（Q1 / Q2，协调 2026-11-18 批）。
+// 「怎么说」的家（D-1117-delete-verification）：六档、点色、连接级折叠（Q1 / Q2，协调 2026-11-18 批）。
 // 这里钉的是**规则本身**：每个出口都只拿这里的结论，所以出口之间不会再说成两句话。
 import { describe, expect, it } from "vitest";
 import { deriveModelAvailability, MODEL_UNUSABLE_REASONS, type ModelAvailability } from "./modelAvailability";
@@ -13,7 +13,7 @@ import {
 const usable: ModelAvailability = { usable: true };
 const unusable = (reason: Exclude<ModelAvailability, { usable: true }>["reason"]): ModelAvailability => ({ usable: false, reason } as ModelAvailability);
 
-describe("模型级：五档，只看主人的结论 + 格式任务在不在跑", () => {
+describe("模型级：六档，只看主人的结论 + 格式任务在不在跑", () => {
   it.each([
     ["可使用", usable, false, "ready", "success"],
     ["能用时哪怕格式任务在跑也是可使用（能选就是绿）", usable, true, "ready", "success"],
@@ -21,6 +21,7 @@ describe("模型级：五档，只看主人的结论 + 格式任务在不在跑"
     ["没 key → 待接入", unusable("credential_missing"), false, "notConnected", "neutral"],
     ["模型被关 → 已关闭", unusable("model_disabled"), false, "disabled", "neutral"],
     ["连接被关 → 已关闭", unusable("vendor_disabled"), false, "disabled", "neutral"],
+    ["被名单停住 → 暂时停用，不说待设置（没有东西要补）", unusable("model_paused"), false, "paused", "warning"],
     ["缺请求格式 → 待设置", unusable("model_unpublished"), false, "needsSetup", "warning"],
     ["声明缺字段 → 待设置", unusable("capability_incomplete"), false, "needsSetup", "warning"],
     ["钥匙解不开 → 待设置", unusable("credential_locked"), false, "needsSetup", "warning"],
@@ -34,7 +35,7 @@ describe("模型级：五档，只看主人的结论 + 格式任务在不在跑"
     });
   });
 
-  it("主人的每一种原因都落到五档之一（新加原因不会掉进空档）", () => {
+  it("主人的每一种原因都落到六档之一（新加原因不会掉进空档）", () => {
     for (const reason of MODEL_UNUSABLE_REASONS) {
       const presentation = presentModelStatus({ availability: { usable: false, reason } as ModelAvailability });
       expect(MODEL_STATUS_STATES).toContain(presentation.state);
@@ -100,12 +101,19 @@ describe("连接级折叠（Q2 的顺序）", () => {
       .toEqual(presentStatusCount("needsSetup", 2));
   });
 
-  it("一个模型都还没选的连接 → 0 个待设置，不说「0 个已关闭」", () => {
-    expect(presentConnectionStatus({ models: [] })).toEqual(presentStatusCount("needsSetup", 0));
+  it("⑥ 没有可用的、没有要补的，只剩停住的 → N 个暂时停用；还有要补的照旧先说待设置", () => {
+    expect(presentConnectionStatus({ models: [row(unusable("model_paused")), row(unusable("model_disabled"))] })).toEqual(presentStatusCount("paused", 1));
+    expect(presentConnectionStatus({ models: [row(unusable("model_paused")), row(unusable("model_unpublished"))] })).toEqual(presentStatusCount("needsSetup", 1));
+    expect(presentConnectionStatus({ models: [row(unusable("model_paused")), row(usable)] })).toEqual(presentStatusCount("ready", 1));
+  });
+
+  it("空连接没有待设置项，缺凭据仍优先", () => {
+    expect(presentConnectionStatus({ models: [] })).toMatchObject({ state: "empty", tone: "neutral", count: 0 });
+    expect(presentConnectionStatus({ keyMissing: true, models: [] }).state).toBe("notConnected");
   });
 
   it("带数的键和不带数的键各自成一组，词条键只从这里出", () => {
-    for (const state of ["ready", "configuring", "needsSetup", "disabled"] as const) {
+    for (const state of ["ready", "configuring", "needsSetup", "disabled", "paused"] as const) {
       expect(presentStatusCount(state, 3).labelKey).toBe(`onboardingProviders.modelStatus.count.${state}`);
     }
   });

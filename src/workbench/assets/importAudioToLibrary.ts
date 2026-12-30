@@ -1,99 +1,113 @@
-// 音频文件 → 项目素材库的导入（纯落项目文件，不建画布节点）。
-//
-// 为什么独立成路：图片/视频导入走 importLocalMediaFilesToGenerationCanvas（建画布素材节点，
-// 可拖到画布）；音频没有画布节点 archetype（canvasNodeToAssetRefs 本就排除 audio），它从「项目
-// 文件」这条源进素材池——生成的 TTS 音频就是这么进音频 tab 的。所以音频上传只需落项目文件，
-// 落盘后 uniqueAssetPath 保留原扩展名（.mp3/.wav/.m4a…），workspace 索引按扩展名归类成 audio。
-
-import { importWorkbenchLocalAssetFile } from '../api/assetUploadApi'
-import { extensionsForKind } from '../../../electron/assets/mediaTypes'
+// 剪辑片库的图、视频和音频，以及画布素材库的音频，只写入当前项目，不创建画布节点。
+import { AssetImportError } from '../../../electron/shared/contracts/assetImportResult'
+import { importWorkbenchLocalAssetFile, LocalFileReselectionRequired, type WorkbenchAssetDto, type LocalFileProgress } from '../api/assetUploadApi'
 import { logRendererError } from '../../desktop/rendererLog'
-import {
-  admitMediaImport,
-  type MediaImportRejection,
-  type StorageCapacity,
-} from '../../../electron/shared/contracts/mediaImportPolicy'
+import { filterImportableMediaFiles, IMPORT_CONCURRENCY, type MediaImportSkip } from './uploadClassification'
+import { rememberImportNotice } from './importFileNotice'
 import { readStorageCapacitySnapshot } from './storageCapacitySnapshot'
 import { isProjectImportCancellation, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 
-// 从媒体类型单一真相源派生，与 workspaceFileIndex 的音频分类同源（不再手维护第二份）。
-const AUDIO_EXTENSIONS = new Set(extensionsForKind('audio'))
-
-/** 文件是否音频：MIME 优先，缺 MIME 时回落扩展名（部分系统拖来的音频 file.type 为空）。 */
-export function isAudioFile(file: File): boolean {
-  const type = (file.type || '').toLowerCase()
-  if (type.startsWith('audio/')) return true
-  if (type) return false
-  const ext = (file.name.split('.').pop() || '').toLowerCase()
-  return AUDIO_EXTENSIONS.has(ext)
-}
-
-function audioSignature(file: File): string {
-  return [file.name || '', file.type || '', typeof file.size === 'number' ? file.size : 0].join('|')
-}
-
-export type AudioImportFilter = {
-  files: File[]
-  skippedDuplicateCount: number
-  rejected: Array<{ fileName: string; rejection: MediaImportRejection }>
-}
-
-/** 去重 + 准入（纯函数便于单测）。上限不再是本文件的常量——由磁盘余量派生（mediaImportPolicy）。 */
-export function filterImportableAudioFiles(files: File[], capacity: StorageCapacity | null): AudioImportFilter {
-  const seen = new Set<string>()
-  let skippedDuplicateCount = 0
-  const rejected: AudioImportFilter['rejected'] = []
-  const out: File[] = []
-  for (const file of files) {
-    const signature = audioSignature(file)
-    if (seen.has(signature)) {
-      skippedDuplicateCount += 1
-      continue
-    }
-    seen.add(signature)
-    const admission = admitMediaImport(
-      'asset-library',
-      { kind: 'audio', sizeBytes: typeof file.size === 'number' ? file.size : 0 },
-      capacity,
-    )
-    if (!admission.ok) {
-      rejected.push({ fileName: file.name || '', rejection: admission })
-      continue
-    }
-    out.push(file)
-  }
-  return { files: out, skippedDuplicateCount, rejected }
-}
-
-export type AudioImportResult = {
+export type LibraryImportResult = {
   uploadedCount: number
   skippedDuplicateCount: number
-  rejected: Array<{ fileName: string; rejection: MediaImportRejection }>
+  rejected: MediaImportSkip[]
   failedCount: number
 }
 
-/**
- * 把音频文件落进项目素材库（项目文件源）。返回各计数供调用方提示。
- * 落盘后调用方负责触发库刷新（useAssetPool.refresh）——项目文件源不像画布 store 自动反应。
- */
-export async function importAudioFilesToLibrary(
+export type LibrarySkip =
+  | 'duplicate' | 'unsupported-kind' | 'over-hard-cap' | 'no-disk-space'
+  | 'decode-failed' | 'unreadable-photo' | 'unreadable' | 'reselect-local-file'
+export type LibrarySettlement = { index: number; asset: WorkbenchAssetDto } | { name: string; reason: LibrarySkip }
+export type EditingCopyBudget = {
+  count: number
+  originalBytes: number
+  claimedBytes: number
+  freeBytes: number | null
+  noRoom: number
+}
+
+type LibraryOptions = {
+  signal?: AbortSignal
+  names?: ReadonlyMap<File, string>
+  onProgress?: (file: File, event?: LocalFileProgress) => void
+  onSettled?: (item: LibrarySettlement) => void
+  confirmCopy?: (budget: EditingCopyBudget) => Promise<boolean>
+}
+
+function skipReason(error: unknown): LibrarySkip {
+  if (error instanceof LocalFileReselectionRequired) return 'reselect-local-file'
+  if (error instanceof AssetImportError) {
+    const { reason } = error
+    if (reason === 'unreadable-photo' || reason === 'decode-failed' || reason === 'no-disk-space'
+      || reason === 'unsupported-kind' || reason === 'over-hard-cap') return reason
+  }
+  return 'unreadable'
+}
+
+/** 仅按实际回执报告进展。队列只占用固定数量的读写任务，停止后等在途任务收尾。 */
+export async function importFilesToLibrary(
   inputFiles: File[],
   project: ProjectExecutionContext,
-): Promise<AudioImportResult> {
-  const filtered = filterImportableAudioFiles(inputFiles, await readStorageCapacitySnapshot(project.binding.projectId))
-  project.assertCurrent()
+  options: LibraryOptions = {},
+): Promise<LibraryImportResult> {
+  const { signal = project.signal, names, onSettled, confirmCopy } = options
+  const check = () => {
+    project.assertCurrent()
+    signal.throwIfAborted()
+  }
+  check()
+  const capacity = await readStorageCapacitySnapshot(project.binding.projectId)
+  check()
+  const label = (file: File) => names?.get(file) || file.name
+  const filtered = filterImportableMediaFiles('asset-library', inputFiles, capacity, names,
+    file => onSettled?.({ name: label(file), reason: 'duplicate' }))
+  let noRoom = 0
+  for (const { fileName, rejection } of filtered.rejected) {
+    if (rejection.reason === 'no-disk-space') noRoom++
+    onSettled?.({ name: fileName, reason: rejection.reason })
+  }
+  const { claimedBytes, originalBytes } = filtered
+  // Before starting any work, confirm a large estimate or an incomplete selection once.
+  if (confirmCopy && filtered.files.length > 0 && (claimedBytes >= 1024 ** 3 || noRoom > 0)) {
+    const agreed = await confirmCopy({
+      count: filtered.files.length, originalBytes, claimedBytes, noRoom, freeBytes: capacity?.freeBytes ?? null,
+    })
+    if (!agreed) throw new DOMException('Import declined', 'AbortError')
+  }
+  check()
+  const position = new Map<File, number>()
+  inputFiles.forEach((file, index) => {
+    if (!position.has(file)) position.set(file, index)
+  })
   let failedCount = 0
-  await Promise.all(
-    filtered.files.map(async (file) => {
+  const queue = filtered.files.values()
+  const worker = async () => {
+    for (const file of queue) {
+      check()
+      let asset: WorkbenchAssetDto
       try {
-        await importWorkbenchLocalAssetFile(file, file.name, { projectBinding: project.binding, assertCurrent: project.assertCurrent })
+        asset = await importWorkbenchLocalAssetFile(file, file.name, {
+          projectBinding: project.binding, assertCurrent: project.assertCurrent, signal,
+          onProgress: options.onProgress && (event => options.onProgress?.(file, event)),
+        })
       } catch (error) {
-        if (isProjectImportCancellation(error)) throw error
+        if (signal.aborted || isProjectImportCancellation(error)) throw error
         failedCount += 1
-        logRendererError('asset-audio-import-failed', error)
+        onSettled?.({ name: label(file), reason: skipReason(error) })
+        logRendererError('asset-import-failed', error)
+        continue
+      } finally {
+        options.onProgress?.(file)
       }
-    }),
-  )
+      if (asset) rememberImportNotice(asset, project)
+      onSettled?.({ index: position.get(file)!, asset })
+    }
+  }
+  const workers = await Promise.allSettled(Array.from({ length: Math.min(IMPORT_CONCURRENCY, filtered.files.length) }, worker))
+  check()
+  for (const result of workers) {
+    if (result.status === 'rejected') throw result.reason
+  }
   return {
     uploadedCount: filtered.files.length - failedCount,
     skippedDuplicateCount: filtered.skippedDuplicateCount,

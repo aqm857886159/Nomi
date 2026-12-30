@@ -13,6 +13,9 @@ metadata:
         zh-CN: 中国古装题材形制知识——服饰造型(朝代/身份/发冠/妆容/色彩等级)、建筑形制(屋顶等级/开间/斗拱/院落/衙门公堂)、礼仪调度、穿帮自检，以及古装参考图/视频提示词要点(古匾汉字放开、现代穿帮 avoid)；Nomi
           做古装短片/微短剧时参考。
         en: Check period costumes, architecture and staging for historical coherence.
+      creatorSummary:
+        zh-CN: "古装题材服饰、朝代、建筑形制与礼仪自查，避免年代混搭和现代穿帮。"
+        en: "Check period costumes, architecture, and etiquette so historical shorts stay accurate and free of anachronisms."
       appliesTo:
       - text
       group:
@@ -142,7 +145,7 @@ license: AGPL-3.0-only
 
 ## 五、AI 提示词翻译要点
 
-- **英文风格前缀常用词**（写进角色/场景 anchor 或镜头 prompt）：`photoreal live-action / ancient Chinese <dynasty> period drama / Hanfu / traditional Chinese architecture / <屋顶式样> roof / candlelit interior / muted elegant palette`；导演风格可叠（侯孝贤/张艺谋等）。
+- **英文风格前缀常用词**（写进角色/场景参考卡；镜头 prompt 里也要写，每一镜用同一句）：`photoreal live-action / ancient Chinese <dynasty> period drama / Hanfu / traditional Chinese architecture / <屋顶式样> roof / candlelit interior / muted elegant palette`；导演风格可叠（侯孝贤/张艺谋等）。
 - **avoid 清单（古装专用·关键·归生图阶段）**：
   ```
   avoid modern objects, avoid english letters, avoid printed font, avoid watermark, avoid logo, avoid HUD elements, avoid zipper, avoid plastic buttons, avoid wristwatch, avoid eyeglasses, avoid modern hairstyle, avoid dyed hair, avoid modern makeup, avoid electric light, avoid bright saturated neon, avoid interior staircase（堂内场景加）

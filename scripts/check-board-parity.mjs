@@ -30,7 +30,7 @@
 //       node scripts/check-board-parity.mjs --debt     （打印已批过板的欠账汇总）
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { checkChangedBoardApprovals, parseBoardParityBase } from './lib/boardApprovalSource.mjs'
+import { checkChangedBoardApprovals, parseBoardParityBase, resolveBoardReference } from './lib/boardApprovalSource.mjs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -450,24 +450,20 @@ export function makeReferrerScanner(root = REPO_ROOT, roots = ['src', 'electron'
   const SOURCE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
   const TEST = /\.(?:test|spec|e2e)\.[^.]+$|\.node-test\.[cm]?js$|(?:^|\/)__tests__\//
   const files = []
+  // 只在本轮共享目录项与探测结果。符号链接、扫描范围外及大小写不同的路径仍按文件系统解析。
+  const regular = new Map()
   const walk = (dir) => {
     if (!fs.existsSync(dir)) return
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
       const full = path.join(dir, entry.name)
+      if (entry.isFile()) regular.set(full, true)
       if (entry.isDirectory()) walk(full)
       else if (SOURCE.test(entry.name)) files.push(full)
     }
   }
   for (const sub of roots) walk(path.join(root, sub))
   const toRel = (abs) => path.relative(root, abs).split(path.sep).join('/')
-  const resolve = (from, spec) => {
-    if (!spec.startsWith('.')) return null
-    const base = path.resolve(path.dirname(from), spec)
-    const candidates = [base, ...['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs'].map((ext) => base + ext), ...['index.ts', 'index.tsx', 'index.js', 'index.mjs'].map((name) => path.join(base, name)), base.replace(/\.(?:m?js|jsx)$/, '.ts'), base.replace(/\.(?:m?js|jsx)$/, '.tsx')]
-    const hit = candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile())
-    return hit ? toRel(hit) : null
-  }
   // uses：target → Map(引用方 → 取的名字集合；'*' = 整个模块 / 默认导入 / 动态导入)；reexports：target → Map(桶 → 转出的名字)
   const uses = new Map()
   const reexports = new Map()
@@ -482,8 +478,8 @@ export function makeReferrerScanner(root = REPO_ROOT, roots = ['src', 'electron'
     if (TEST.test(rel)) continue
     const text = fs.readFileSync(file, 'utf8')
     for (const { specifier, kind, names } of relativeModuleReferences(text)) {
-      const target = resolve(file, specifier)
-      if (target) add(kind === 'export' ? reexports : uses, target, rel, names)
+      const target = resolveBoardReference(file, specifier, regular)
+      if (target) add(kind === 'export' ? reexports : uses, toRel(target), rel, names)
     }
   }
   return (component) => {

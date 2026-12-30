@@ -3,8 +3,8 @@ import { z, type ZodType } from "zod";
 import { toRuntimeJsonSchema, toStandardModelSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 
 import type { CapabilityContract } from "../shared/agentCapabilities/capabilityContract";
-import { CANVAS_READ_CAPABILITY } from "../shared/agentCapabilities/canvasRead";
-import { CANVAS_WRITE_CAPABILITY, canvasWriteResultSchema, canvasWriteSemanticInputSchema } from "../shared/agentCapabilities/canvasWrite";
+import { CANVAS_READ_CAPABILITY, MAX_CANVAS_TEXT_NODE_CHARACTERS } from "../shared/agentCapabilities/canvasRead";
+import { CANVAS_WRITE_CAPABILITY, canvasWriteResultSchema, canvasWriteSemanticInputSchema, nodeWriteResultSchema } from "../shared/agentCapabilities/canvasWrite";
 import { flattenDiscriminatedUnion, operationRequirements } from "../shared/agentCapabilities/flatModelInput";
 import { CANVAS_DELETE_CAPABILITY, canvasDeletePiInputSchema, canvasDeleteSemanticInputSchema, canvasDeleteResultSchema } from "../shared/agentCapabilities/canvasDelete";
 import { DOCUMENT_READ_CAPABILITY, documentReadResultSchema } from "../shared/agentCapabilities/documentRead";
@@ -245,8 +245,8 @@ const exportJobMcpInput = z.strictObject({ ...contractModelSchema("inspect_expor
 // Retain full paths on nested Zod issues at runtime. Flatten only for publication.
 const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
 // tools/list 字节有只减不增的上限：只把字段名再说一遍的说明不发给外部客户端。带单位、取值、先后关系的都留着。
-export const TIMELINE_EDIT_NAME_ONLY_NOTES: ReadonlySet<unknown> = new Set(["Target", "Start", "End", "Text", "Text zoom", "Typeface",
-  "Mix patch", "View patch", "Silence", "Caption preset ID", "Text color override (#RRGGBB)"]);
+export const TIMELINE_EDIT_NAME_ONLY_NOTES: ReadonlySet<unknown> = new Set(["Text zoom", "Typeface",
+  "Mix patch", "View patch", "Caption preset ID", "Text color override (#RRGGBB)"]);
 const timelineEditTransportSchema = transportSchemaFromZod(
   flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Action" }),
   { label: "timelineEdit", modelVisible: false, omitNotes: TIMELINE_EDIT_NAME_ONLY_NOTES },
@@ -392,7 +392,7 @@ export const CANVAS_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(CANV
 // 对外画布写面是**手写传输**（与 `nomi_timeline_edit` / `nomi_export_job` 同一族，`check:tool-face` 的
 // `mcp-transport-catalog` 棘轮登记）：一契约一工具，`operation` 是契约自己的判别字段（含分镜写入——它们在内部面
 // 归 `add_shots`，MCP 侧的生成面还没收编，这里切了外部宿主就没地方写分镜），schema 从契约语义输入扁平派生；
-// 描述从 `arrange_canvas` / `make_artifact` / `stage_shot` 三个声明派生（`createMcpCapabilityResolver`）。
+// 描述从 `link_canvas_nodes` / `tidy_canvas` / `make_artifact` / `write_node_text` 声明派生（`createMcpCapabilityResolver`）。
 // 外部画布面按动词拆名与 #754（接模型 4 工具）同一刀定，不在这里另造第 21 个动词声明去凑数。
 const canvasEditMcpInput = z.looseObject({ ...leaseField });
 // 发布走与动词声明同一个发布器（`toPublishedJsonSchema`：record 字段带值类型、枚举带说明），只在外面套租约字段。
@@ -418,7 +418,14 @@ export const CANVAS_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
     operation: "create_canvas_nodes", summary: "Add text",
     nodes: [{ clientId: "n", kind: "text", title: "Intro", prompt: "Rain" }],
   } }),
-  outputSchema: canvasWriteResultSchema,
+  outputSchema: z.union([
+    ...canvasWriteResultSchema.options,
+    nodeWriteResultSchema.extend({
+      operation: z.literal("set_node_text"),
+      replacedText: z.string().min(1).max(MAX_CANVAS_TEXT_NODE_CHARACTERS),
+      replacedTextTruncated: z.literal(true).optional(),
+    }),
+  ]),
   parseCall(args) {
     const { leaseHandle, projectId, ...semanticArgs } = canvasEditMcpInput.parse(args);
     const semanticInput = canvasWriteSemanticInputSchema.parse(semanticArgs);
@@ -439,6 +446,7 @@ const CANVAS_MAINTENANCE_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   contract: CANVAS_DELETE_CAPABILITY,
   authority: Object.freeze({ kind: "project_session", requiredScope: CANVAS_DELETE_CAPABILITY.requiredScope }),
   port: Object.freeze({ kind: "canvas", access: "write" }),
+  description: "Delete specific canvas nodes (operation=delete_canvas_nodes with nodeIds and confirmation) or undo a prior delete (operation=undo_canvas_delete with changeId). Requires leaseHandle. Destructive on delete; for creating, linking, editing, or tidying nodes use nomi_canvas_edit.",
   transportInputSchema: canvasMaintenanceTransportSchema,
   outputSchema: canvasDeleteResultSchema,
   parseCall(args) {

@@ -1,10 +1,26 @@
+import { modeForInputs, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
+import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
+import type { ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes/types'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { nodeShotField, overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
 import type { ModelOption } from '../../../../config/models'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { defaultCarrierForKind } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import {
+  collectShotFrameBindings,
+  frameImagePlanFromSource,
+  hasOpeningGeneratedFrame,
+  openingFramePlanOrDraft,
+  shotFrameById,
+  type FrameImagePlan,
+} from '../../../../../electron/shared/storyboard/shotFrames'
+import { visualAnchorKindOfPlan } from '../../../../../electron/shared/visualAnchorKind'
+import {
+  resolveShotFramesForModel,
+  resolveShotModeFromInputs,
+  type ResolvedShotFrameDisplay,
+} from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { firstFrameEdgeSlot } from '../../../generationCanvas/runner/referenceSlots'
 import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
@@ -15,28 +31,87 @@ import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
  * 只读投影——档案是另一个真相源（P4 通用第一：按 slot 声明渲染，不为具体模型写 if）。
  */
 
-/** 解析该镜当前生效的档案 mode，按这一镜的档位收窄（modeId 缺省 → 档案默认 mode；档位缺省 → 默认档）。无模型/无档案 → null。 */
+/**
+ * 解析该镜当前生效的档案 mode 与画面参与集合（单一主人：`resolveShotModeFromInputs` → `modeForInputs`）：
+ * - 用户明确选过 `modeId`：听用户的，画面按该模式能力标「这次不发」；
+ * - 未选过 `modeId`：按这一镜这次会发的画面（含待出图）与行上参考现算，行显示、报价、真发共用同一结果。
+ */
 export function resolveShotArchetypeMode(
   modelOption: ModelOption | null | undefined,
-  { modeId, variantId }: Readonly<Pick<PlanModelChoice, 'modeId' | 'variantId'>>,
-): { archetype: ModelArchetype; mode: ArchetypeMode } | null {
+  shot: Readonly<Pick<PlanModelChoice, 'modeId' | 'variantId'>>
+    & Partial<Pick<PlanShot, 'shotKind' | 'frames' | 'endpointChoice' | 'modelKey' | 'modelVendor' | 'referenceBindings'>>,
+): { archetype: ModelArchetype; mode: ArchetypeMode; frameDisplay: ResolvedShotFrameDisplay } | null {
   if (!modelOption) return null
   const archetype = resolveModelArchetype({
     modelKey: modelOption.modelKey || modelOption.value,
     modelAlias: modelOption.modelAlias,
     vendorKey: modelOption.vendor,
     meta: modelOption.meta,
-  }, { variant: { variantId, modelId: modelOption.modelKey || modelOption.value } })
+  }, { variant: { variantId: shot.variantId, modelId: modelOption.modelKey || modelOption.value } })
   if (!archetype) return null
-  const modes = archetype.modes
-  const mode = modes.find((m) => m.id === modeId) ?? modes.find((m) => m.id === archetype.defaultModeId) ?? modes[0]
+  const { mode, frameDisplay } = resolveShotModeFromInputs(archetype, {
+    ...shot,
+    modelKey: shot.modelKey ?? modelOption.modelKey ?? modelOption.value,
+    modelVendor: shot.modelVendor ?? modelOption.vendor,
+  })
   if (!mode) return null
-  return { archetype, mode }
+  return { archetype, mode, frameDisplay }
+}
+
+export function keyframePromptId(shotKey: string): string {
+  return `keyframe:${shotKey}`
+}
+
+export function framePromptId(shotKey: string, frameId: string): string {
+  return `frame:${shotKey}:${frameId}`
+}
+
+export function transitionPromptId(shotKey: string, fromFrameId: string, toFrameId: string): string {
+  return `transition:${shotKey}:${fromFrameId}:${toFrameId}`
+}
+
+type KeyframeModelTarget = Pick<FrameImagePlan, 'modelKey' | 'modelVendor' | 'modeId' | 'variantId'>
+
+function resolveFrameImagePlanModel(plan: FrameImagePlan | undefined, defaults: KeyframeModelTarget = {}) {
+  const target = plan?.modelKey ? plan : defaults
+  const modeId = plan?.modeId ?? target.modeId
+  const variantId = plan?.modelKey ? plan.variantId : target.variantId
+  const archetype = resolveModelArchetype({ modelKey: target.modelKey ?? '', vendorKey: target.modelVendor }, { variant: { variantId, modelId: target.modelKey } })
+  const inputs: ModeInput[] = Object.keys(plan?.referenceBindings ?? {}).flatMap(key => {
+    const kind = key as ArchetypeReferenceSlotKind
+    const asset = SLOT_ACCEPTS[kind]?.[0]
+    return asset ? bindingsOf(plan?.referenceBindings, key).map(() => ({ slots: [kind], asset })) : []
+  })
+  const mode = archetype ? modeForInputs(archetype, inputs, modeId ? { modeId, chosenBy: 'unknown' } : null).mode : null
+  return { modelKey: target.modelKey, modelVendor: target.modelVendor, modeId: mode?.id ?? modeId, variantId, archetype, mode }
+}
+
+/** Resolve the image prerequisite independently of the video's model. */
+export function resolveKeyframeModel(shot: PlanShot, defaults: KeyframeModelTarget = {}) {
+  return resolveFrameImagePlanModel(openingFramePlanOrDraft(shot) ?? undefined, defaults)
+}
+
+/** Resolve the image model for any generated frame by ID. */
+export function resolveFrameModel(shot: PlanShot, frameId: string, defaults: KeyframeModelTarget = {}) {
+  const frame = shotFrameById(shot, frameId)
+  const plan = frame?.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : undefined
+  return resolveFrameImagePlanModel(plan, defaults)
+}
+
+export function keyframeNodeModel(node: GenerationCanvasNode | null | undefined): KeyframeModelTarget {
+  const archetype = node?.meta?.archetype as { modeId?: string; variantId?: string } | undefined
+  return {
+    modelKey: typeof node?.meta?.modelKey === 'string' ? node.meta.modelKey : undefined,
+    modelVendor: typeof node?.meta?.modelVendor === 'string' ? node.meta.modelVendor : undefined,
+    modeId: archetype?.modeId,
+    variantId: archetype?.variantId,
+  }
 }
 
 /** 这一行参考列里摆着的绑定，是不是来自这张锚（binding.anchorId）。「引用」只有这一种读法：看得见的绑定。 */
 export function shotBindsAnchor(shot: PlanShot, anchorId: string): boolean {
-  return Object.values(shot.referenceBindings ?? {}).some((bindings) => Array.isArray(bindings) && bindings.some((binding) => binding?.anchorId === anchorId && Boolean(binding.url)))
+  const shotBindings = Object.values(shot.referenceBindings ?? {}).flatMap((bindings) => (Array.isArray(bindings) ? bindings : []))
+  return [...shotBindings, ...collectShotFrameBindings(shot)].some((binding) => binding?.anchorId === anchorId && Boolean(binding.url))
 }
 
 /**
@@ -45,7 +120,7 @@ export function shotBindsAnchor(shot: PlanShot, anchorId: string): boolean {
  * 现在 anchorIds 不产生任何作用，等待 / 锁定 / 参考已变这些行状态只认看得见的绑定。
  */
 export function referencedVisualAnchors(shot: PlanShot, anchors: readonly PlanAnchor[]): PlanAnchor[] {
-  return anchors.filter((anchor) => (anchor.carrier ?? defaultCarrierForKind(anchor.kind)) === 'visual' && shotBindsAnchor(shot, anchor.id))
+  return anchors.filter((anchor) => visualAnchorKindOfPlan(anchor) !== null && shotBindsAnchor(shot, anchor.id))
 }
 
 /**
@@ -59,7 +134,7 @@ export function plannedFirstFrameSlot(
   mode: ArchetypeMode | null | undefined,
   shot: PlanShot,
 ): ArchetypeReferenceSlot | null {
-  if (!mode || shot.shotKind === 'image' || shot.keyframe?.enabled !== true) return null
+  if (!mode || !hasOpeningGeneratedFrame(shot)) return null
   return firstFrameEdgeSlot(mode.slots)
 }
 
@@ -84,18 +159,43 @@ function missingRequiredSlotsOf(
   mode: ArchetypeMode | null | undefined,
   bindings: ReferenceBindingMap | undefined,
   credits: RequiredSlotCredits,
+  frameSlotCounts?: Readonly<Record<string, number>>,
 ): ArchetypeReferenceSlot[] {
   if (!mode) return []
   return mode.slots.filter((slot) => {
     if (slot.min < 1) return false
     const bound = bindingsOf(bindings, slot.kind).length
-    const planned = credits.plannedFirstFrame?.kind === slot.kind ? 1 : 0
+    const fromFrames = frameSlotCounts?.[slot.kind] ?? 0
+    const planned = fromFrames > 0 ? fromFrames : (credits.plannedFirstFrame?.kind === slot.kind ? 1 : 0)
     const own = slotAsArray(slot) ? bound + planned : Math.max(bound, planned)
     return own < slot.min
   })
 }
 
-/** 镜头行的那一份：绑定 = `shot.referenceBindings`，来源 = 计划首帧。锚不再单独记功——它要算，就得摆成绑定。 */
+function includedFrameSlotCredits(
+  mode: ArchetypeMode | null | undefined,
+  shot: PlanShot,
+): Record<string, number> | undefined {
+  if (!mode || shot.shotKind === 'image' || !(shot.frames && shot.frames.length > 0)) return undefined
+  const display = resolveShotFramesForModel(shot, { mode })
+  const included = display.items.filter((item) => item.included)
+  if (included.length === 0) return undefined
+  const counts: Record<string, number> = {}
+  const hasFirst = mode.slots.some((slot) => slot.kind === 'first_frame')
+  const hasLast = mode.slots.some((slot) => slot.kind === 'last_frame')
+  const hasImageRef = mode.slots.some((slot) => slot.kind === 'image_ref')
+  if (hasFirst || hasLast) {
+    const firstCount = included.some((item) => item.badge === 'first' || (item.badge !== 'last' && included.length >= 1)) ? 1 : 0
+    const lastCount = included.some((item) => item.badge === 'last') ? 1 : 0
+    if (hasFirst && firstCount > 0) counts.first_frame = firstCount
+    if (hasLast && lastCount > 0) counts.last_frame = lastCount
+  } else if (hasImageRef) {
+    counts.image_ref = included.length
+  }
+  return counts
+}
+
+/** 镜头行的那一份：绑定 = `shot.referenceBindings`，来源 = 计划首帧与已包含的多画面。锚不再单独记功——它要算，就得摆成绑定。 */
 export function missingRequiredSlots(
   mode: ArchetypeMode | null | undefined,
   shot: PlanShot,
@@ -103,7 +203,7 @@ export function missingRequiredSlots(
 ): ArchetypeReferenceSlot[] {
   return missingRequiredSlotsOf(mode, shot.referenceBindings, {
     plannedFirstFrame: plannedFirstFrameSlot(mode, shot),
-  })
+  }, includedFrameSlotCredits(mode, shot))
 }
 
 // 参考列的视图模型**不在这一层**：v6 改成「一个槽一个格」之后它由 `shotReferenceCells.ts` 拥有

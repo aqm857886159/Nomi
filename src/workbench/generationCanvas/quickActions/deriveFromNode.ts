@@ -228,6 +228,7 @@ export function pickDerivedModel(
     options: options.filter(fits),
     orderedVendorKeys,
     isAiling: isModelRecentlyAiling,
+    starter: null, // 只挑图片模型；便宜档只管视频
   })?.option
   return autoOption ?? options.find(fits) ?? null
 }

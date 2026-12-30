@@ -18,6 +18,7 @@ import { createSubmissionIntent } from "../../productionRun/submissionIntent";
 import { SubmissionNotDispatchedError } from "../../productionRun/submissionOutbox";
 import { UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../../shared/contracts/modelTrialSpend";
 import { tryModel, type TryModelDeps } from "./tryModel";
+import { bundleColdProcess } from "../../testSupport/coldProcess.testkit";
 
 const ipc = vi.hoisted(() => new Map<string, (event: unknown, payload: unknown) => void>());
 // 就绪宣告的来源守卫查 BrowserWindow 登记表，这里的假窗口不在表里；守卫本身由 ipcSenderGuard.test 管。
@@ -52,7 +53,7 @@ const sha = (bytes: Buffer | string) => crypto.createHash("sha256").update(bytes
 function assertTrialResult(value: unknown): asserts value is Result {
   expect(value).toMatchObject({ ok: expect.any(Boolean), submission: {
     protocol: "try-model-intent-lock", intentId: expect.any(String), operationId: expect.any(String), attemptId: expect.any(String),
-    accepted: expect.stringMatching(/^(unknown|accepted|not_sent)$/), allowedActions: expect.any(Array),
+    accepted: expect.stringMatching(/^(unknown|accepted|not_sent|rejected)$/), allowedActions: expect.any(Array),
     newAttemptRequiresUserConfirmation: true,
   } });
   if (value && typeof value === "object" && "ok" in value && value.ok === true) {
@@ -74,6 +75,8 @@ describe("model trial intent class matrix", () => {
   /** The intent of every money card the real gate asked the renderer to show, in order. */
   let cards: string[] = [];
   let vendorKey: string;
+  let restarted: Awaited<ReturnType<typeof bundleColdProcess>>;
+  let anotherHost: Awaited<ReturnType<typeof bundleColdProcess>>;
 
   const appRoot = () => path.join(settings, "app-executions");
   const runDir = (intentId: string) => path.join(appRoot(), ".nomi/runs", intentId);
@@ -88,7 +91,7 @@ describe("model trial intent class matrix", () => {
     return result;
   }
   async function restartedTrial(input: Arguments): Promise<Result> {
-    const result: unknown = JSON.parse((await exec(process.execPath, [path.resolve("tests/fixtures/try-model-intent-restart.mjs"), settings, JSON.stringify(input)])).stdout);
+    const result: unknown = JSON.parse((await exec(process.execPath, [restarted.file, settings, JSON.stringify(input)])).stdout);
     assertTrialResult(result);
     return result;
   }
@@ -170,7 +173,7 @@ describe("model trial intent class matrix", () => {
   }
   /** A new process claims through the shared layer. It can be released at a barrier, or told to die mid-claim. */
   function hostProcess(hostRoot: string, options: Record<string, unknown>) {
-    const child = fork(path.resolve("tests/fixtures/submission-intent-host.mjs"), [hostRoot, "another host", JSON.stringify(options)], { silent: true, execArgv: [] });
+    const child = fork(anotherHost.file, [hostRoot, "another host", JSON.stringify(options)], { silent: true, execArgv: [] });
     let stdout = "";
     let stderr = "";
     child.stdout?.on("data", (chunk) => { stdout += chunk; });
@@ -214,6 +217,8 @@ describe("model trial intent class matrix", () => {
   }
 
   beforeAll(async () => {
+    [restarted, anotherHost] = await Promise.all(["try-model-intent-restart.mjs", "submission-intent-host.mjs"]
+      .map((fixture) => bundleColdProcess(fixture, { electron: "cold-host-electron.cjs" })));
     root = fs.mkdtempSync(path.join(os.tmpdir(), "try-intent-class-"));
     server = http.createServer((request, response) => {
       if (request.url === "/image.png") { response.writeHead(200, { "content-type": "image/png" }); response.end(PNG); return; }
@@ -247,7 +252,11 @@ describe("model trial intent class matrix", () => {
   afterEach(() => { setRendererTarget(null); vi.useRealTimers(); });
   afterAll(async () => {
     vi.unstubAllEnvs();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    restarted?.dispose(); anotherHost?.dispose();
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
     fs.rmSync(root, { recursive: true, force: true });
   });
 

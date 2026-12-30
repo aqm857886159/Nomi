@@ -34,7 +34,7 @@ import { NOMI_OVERLAY_Z_INDEX } from './overlayLayers'
  *         解不出就**根本不开**；`Trigger` 一律开；
  *       - 连线拖到空白松手（`NodeDeriveMenu`）：根本没有触发元素。
  *     宿主保留它原本的手势编排一行不动，原语接手定位/避让/键盘/点外关闭/Esc。给 `point` 的文件由
- *     `menu.structure.test.ts` 登记（只这 3 个 + 1 个冻结存量）；`anchorRect` 是还没迁到 `trigger` 的按钮下拉。
+ *     `menu.structure.test.ts` 登记（只这 5 个 + 1 个冻结存量）；`anchorRect` 是还没迁到 `trigger` 的按钮下拉。
  *
  * ## 为什么 `modal={false}`
  *
@@ -59,8 +59,10 @@ type WorkbenchMenuItemBase = {
   label: string
   /** 可选：多数画布菜单有图标，时间轴/侧栏/原稿列表现役就是没有（清单 C9）。 */
   icon?: WorkbenchMenuIcon
-  /** 位于主文案右侧、勾选槽或快捷键左侧的次级附注值（价格、数量等），与键盘快捷键 `shortcut` 分离。 */
-  trailing?: string
+  /** 紧跟在主文案后面的一句灰字，和它同一行（「9:16 抖音、快手」）。 */
+  note?: string
+  /** 位于主文案右侧、勾选槽或快捷键左侧的次级附注（价格、数量、一颗小图标），与键盘快捷键 `shortcut` 分离。 */
+  trailing?: React.ReactNode
   /** 右对齐的快捷键提示。文案由调用方给——平台适配各家写法不同（清单 C10）。 */
   shortcut?: string
   /** 项内第二行灰字说明（现役唯一消费者是框菜单的「解散」）。 */
@@ -75,6 +77,7 @@ type WorkbenchMenuItemBase = {
 }
 
 export type WorkbenchMenuAction = WorkbenchMenuItemBase & {
+  button?: React.ReactElement
   kind?: 'action'
   /** 危险项（红字）。 */
   danger?: boolean
@@ -105,9 +108,12 @@ type WorkbenchMenuSeparator = { kind: 'separator'; id: string }
 
 /** 有名字的一段（现役靠 `role="group"` + 一行标题实现，如画布「添加节点」的三段）。 */
 type WorkbenchMenuGroup = {
+  dataAttributes?: WorkbenchMenuItemBase['dataAttributes']
   kind: 'group'
   id: string
   label?: string
+  /** 标题是给人读的一句话（不是一类的名字）时，字重字号另给。 */
+  labelClassName?: string
   items: readonly WorkbenchMenuNode[]
 }
 
@@ -138,6 +144,7 @@ export type WorkbenchMenuAnchorRect = Readonly<{ left: number; top: number; widt
 
 /** 两条入口共用的菜单内容与皮肤。 */
 type WorkbenchMenuSkinProps = {
+  status?: string
   items: WorkbenchMenuItems
   /** 菜单本身的无障碍名。现役 6 个菜单没有（清单 C15），迁一个补一个。 */
   ariaLabel?: string
@@ -237,8 +244,14 @@ export type WorkbenchContextMenuProps = WorkbenchMenuSkinProps & {
 /** 面板与项的默认皮肤 = 2026-08-20 用户拍板的节点右键菜单那一套。 */
 // max-height 用 Radix 量出来的「这一边还剩多高」：两边都放不下时菜单收高度、里面滚动，而不是被推回去压住锚点。
 // 用 popper 层的变量名——DropdownMenu 与 ContextMenu 各自的别名都映射到它，一处兼容两个 Root。
-const CONTENT_CLASS =
-  'grid gap-0.5 p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto'
+/** 菜单的壳：底色、线、圆角、影子。不是菜单但长得该和菜单一样的小窗（助手的历史）用同一份，不另配颜色。 */
+export const WORKBENCH_MENU_PANEL_CLASS = 'p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop'
+export const WORKBENCH_MENU_CONTENT_WIDTH =
+  'w-max min-w-[min(9.25rem,calc(100vw-16px))] max-w-[min(22rem,calc(100vw-16px))]'
+const CONTENT_CLASS = cn(
+  'grid gap-0.5 max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto',
+  WORKBENCH_MENU_PANEL_CLASS,
+)
 const ITEM_CLASS = cn(
   'group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi',
   'font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer',
@@ -251,7 +264,7 @@ const ITEM_CLASS = cn(
 // disabled 态不挂 data-danger，由 data-[disabled] 正常走灰字。
 const DANGER_ITEM_CLASS = 'data-[danger]:text-workbench-danger data-[danger]:[&_svg]:text-workbench-danger'
 const SHORTCUT_CLASS = 'text-nomi-ink-40 tabular-nums'
-const SEPARATOR_CLASS = 'h-px my-1 mx-2 bg-nomi-line'
+export const WORKBENCH_MENU_SEPARATOR_CLASS = 'h-px my-1 mx-2 bg-nomi-line'
 const GROUP_LABEL_CLASS = 'px-2 py-1 text-micro text-workbench-muted select-none'
 /**
  * 分段与单选组的盒子也要是一列 grid，和面板本身同一个间距。项是 `inline-flex`：直接挂在面板（grid）下
@@ -317,6 +330,7 @@ function MenuItemBody({
             )}
           >
             {item.label}
+            {item.note ? <span data-menu-note className="ml-2 font-normal text-nomi-ink-60">{item.note}</span> : null}
           </span>
           {item.description ? (
             <span data-menu-description className="text-micro text-nomi-ink-40">{item.description}</span>
@@ -370,15 +384,20 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
       return (
         <p.Separator
           key={node.id}
-          className={cn(SEPARATOR_CLASS, ctx.separatorClassName)}
+          className={cn(WORKBENCH_MENU_SEPARATOR_CLASS, ctx.separatorClassName)}
         />
       )
     }
     if (node.kind === 'group') {
       return (
-        <p.Group key={node.id} className={GROUP_CLASS}>
+        <p.Group
+          key={node.id}
+          className={GROUP_CLASS}
+          aria-label={node.label}
+          {...node.dataAttributes}
+        >
           {node.label ? (
-            <p.Label data-menu-label className={GROUP_LABEL_CLASS}>{node.label}</p.Label>
+            <p.Label data-menu-label className={cn(GROUP_LABEL_CLASS, node.labelClassName)}>{node.label}</p.Label>
           ) : null}
           {renderNodes(node.items, ctx)}
         </p.Group>
@@ -424,9 +443,17 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
         </p.CheckboxItem>
       )
     }
+    const body = (
+      <MenuItemBody
+        item={node}
+        shortcutClassName={ctx.shortcutClassName}
+        primitives={p}
+      />
+    )
     return (
       <p.Item
         key={node.id}
+        asChild={Boolean(node.button)}
         disabled={node.disabled}
         title={node.disabled ? node.disabledReason : undefined}
         data-menu-item={node.id}
@@ -435,7 +462,7 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
         className={cn(ITEM_CLASS, ctx.itemClassName, node.danger && DANGER_ITEM_CLASS)}
         onSelect={selectHandler(node, node.onSelect)}
       >
-        <MenuItemBody item={node} shortcutClassName={ctx.shortcutClassName} primitives={p} />
+        {node.button ? React.cloneElement(node.button, undefined, body) : body}
       </p.Item>
     )
   })
@@ -516,6 +543,11 @@ export function WorkbenchContextMenu({
             onCloseAutoFocus={keepFocusMovedByItem(contentRef)}
           >
             {renderNodes(resolveItems(skin.items), { ...skin, primitives: CONTEXT_PRIMITIVES })}
+            {skin.status && (
+              <p role="status" className="m-0 px-2 text-micro text-nomi-danger">
+                {skin.status}
+              </p>
+            )}
           </ContextMenuPrimitive.Content>
         </ContextMenuPrimitive.Portal>
       ) : null}
@@ -588,6 +620,11 @@ function TriggerDropdownMenu({
           }}
         >
           {open ? renderNodes(resolveItems(skin.items), { ...skin, primitives: DROPDOWN_PRIMITIVES }) : null}
+          {open && skin.status && (
+            <p role="status" className="m-0 px-2 text-micro text-nomi-danger">
+              {skin.status}
+            </p>
+          )}
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>
@@ -672,6 +709,11 @@ function PointDropdownMenu({
           }}
         >
           {open ? renderNodes(resolveItems(skin.items), { ...skin, primitives: DROPDOWN_PRIMITIVES }) : null}
+          {open && skin.status && (
+            <p role="status" className="m-0 px-2 text-micro text-nomi-danger">
+              {skin.status}
+            </p>
+          )}
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>

@@ -12,6 +12,7 @@
  *   · 模型默认「跟随 Agent 的模型」（节点上没选文本模型 = 运行时用 Agent 的文本大脑，见 textActions），也可以手动换。
  */
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
+import { getCatalogStoreState, isCatalogRowPaused, subscribeCatalogStore } from '../../../config/modelCatalogCache'
 import { isConfirmedEmptyCatalogStatus } from '../../../config/modelCatalogStatus'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
@@ -157,17 +158,22 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     }
   }, [nodeId, onFeedback])
 
+  const address = nodeSelectedModelAddress(meta)
+  React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
+  const modelPaused = Boolean(address.vendorKey && address.modelKey && isCatalogRowPaused(address.vendorKey, address.modelKey))
+  const pausedReason = modelPaused ? t('common.modelPaused') : undefined
+
   const runPreset = React.useCallback((id: TextProcessPresetId) => {
-    if (readOnly || running) return
+    if (readOnly || running || modelPaused) return
     runTextPreset(nodeId, id, onFeedback)
-  }, [readOnly, nodeId, onFeedback, running])
+  }, [readOnly, nodeId, onFeedback, running, modelPaused])
 
   const runInstruction = React.useCallback(() => {
-    if (readOnly || running) return
+    if (readOnly || running || modelPaused) return
     // 写了要求再发，就按这句话来，不再是上次点的预设。怎么写由 textGenerationDocument 定，和整组生成同一处。
     setMeta({}, ['textGenPreset'])
     void start()
-  }, [readOnly, running, setMeta, start])
+  }, [readOnly, running, modelPaused, setMeta, start])
 
   // A controlled input must see its own write before the next keystroke, even between canvas frames.
   const instruction = useGenerationCanvasStore(state => selectCanvasNodeById(state, nodeId)?.prompt ?? '')
@@ -194,8 +200,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     || modelOptionsState.status === 'incomplete'
   )
   const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
-  const canSend = !readOnly && !running && !catalogBlocked && canSendText({ meta: node.meta, prompt: instruction })
-  const address = nodeSelectedModelAddress(meta)
+  const canSend = !readOnly && !running && !catalogBlocked && !modelPaused && canSendText({ meta: node.meta, prompt: instruction })
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected
     ? t('onboardingProviders.entries.modelChipEmpty')
@@ -263,8 +268,8 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
                   className={TEXT_ACTION_CLASS}
                   data-preset={id}
                   data-active={activePreset === id && running ? 'true' : 'false'}
-                  disabled={readOnly || running || Boolean(block)}
-                  title={block ? presetBlockHint(block) : undefined}
+                  disabled={readOnly || running || modelPaused || Boolean(block)}
+                  title={pausedReason ?? (block ? presetBlockHint(block) : undefined)}
                   onClick={(event) => { event.stopPropagation(); runPreset(id) }}
                 >
                   <span>{t(TEXT_PROCESS_PRESET_LABEL_KEY[id])}</span>
@@ -315,7 +320,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
             disabled={readOnly || running}
             testId="model-menu"
           />
-          {noTextModelConnected && !readOnly ? (
+          {noTextModelConnected && !modelPaused && !readOnly ? (
             <TooltipProvider delayDuration={150}>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -344,6 +349,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
               data-text-composer="send"
               className={cn(GENERATE_BUTTON_CLASS, 'h-7 w-7')}
               aria-label={t('generationCommon.textProcess.send')}
+              title={pausedReason}
               disabled={!canSend}
               onClick={(event) => { event.stopPropagation(); runInstruction() }}
             >

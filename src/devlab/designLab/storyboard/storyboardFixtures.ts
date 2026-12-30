@@ -1,5 +1,6 @@
 import type { ModelOption } from '../../../config/models'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../workbench/generationCanvas/agent/storyboardPlan'
+import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
 import type { ShotRowExec, AnchorCardRuntime } from '../../../workbench/creation/storyboard/exec/storyboardRowStatus'
 import type { ShotVariant } from '../../../workbench/creation/storyboard/shotRow/shotVariants'
 
@@ -38,8 +39,8 @@ export const STILL_WIDE = still('#4a3a2a', '#1a1410', 'wide')
  */
 // 目录行带档案 id（生产的目录行就带；模型菜单的品牌图标和能力描述靠它）。
 export const LAB_VIDEO_MODELS: ModelOption[] = [
-  { value: 'seedance-2-5', label: 'Seedance 2.5', vendor: 'kie', vendorName: 'kie', modelKey: 'bytedance/seedance-2-5', meta: { archetypeId: 'seedance-2.5' } },
-  { value: 'veo-3-1', label: 'Veo 3.1', vendor: 'kie', vendorName: 'kie', modelKey: 'veo-3.1', meta: { archetypeId: 'veo-3.1' } },
+  { value: 'bytedance/seedance-2-5', label: 'Seedance 2.5', vendor: 'kie', vendorName: 'kie', modelKey: 'bytedance/seedance-2-5', meta: { archetypeId: 'seedance-2.5' } },
+  { value: 'veo-3.1', label: 'Veo 3.1', vendor: 'kie', vendorName: 'kie', modelKey: 'veo-3.1', meta: { archetypeId: 'veo-3.1' } },
 ]
 
 export const LAB_IMAGE_MODELS: ModelOption[] = [
@@ -86,7 +87,7 @@ export function labShot(over: Partial<PlanShot> & { index: number }): PlanShot {
     durationSec: 5,
     anchorIds: [],
     prompt: '远景，雨后天台，@林薇 独自站在栏杆边，霓虹反光，缓推',
-    modelKey: 'seedance-2-5',
+    modelKey: 'bytedance/seedance-2-5',
     modeId: 'first',
     referenceBindings: { first_frame: [{ url: STILL_ROOFTOP, name: '天台夜景', anchorId: 'a-rooftop' }] },
     ...over,
@@ -112,7 +113,6 @@ export function labExec(over?: Partial<ShotRowExec>): ShotRowExec {
     recoverableNode: null, failedNode: null,
     ignoredAnchors: [],
     missingSlots: [],
-    plannedFirstFrame: null,
     changedRefs: [],
     resultUrl: null,
     progressPercent: null,
@@ -123,10 +123,15 @@ export function labExec(over?: Partial<ShotRowExec>): ShotRowExec {
   }
 }
 
+/** 在分镜表里出的参考图，画布上都有对应那张卡；图下「重新出 / 锁住」只在有卡时画，所以样板给了图就带上卡。 */
+function labAnchorNode(anchor: PlanAnchor, url: string): GenerationCanvasNode {
+  return { id: `lab-${anchor.id}`, kind: 'image', title: anchor.name, position: { x: 0, y: 0 }, status: 'success', result: { id: `lab-${anchor.id}-v1`, type: 'image', url, createdAt: 0 } }
+}
+
 export function labAnchorRuntime(anchor: PlanAnchor, over?: Partial<AnchorCardRuntime>): AnchorCardRuntime {
   return {
     anchor,
-    node: null,
+    node: over?.resultUrl ? labAnchorNode(anchor, over.resultUrl) : null,
     visual: anchor.carrier === 'visual',
     resultUrl: null,
     generating: false,

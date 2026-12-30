@@ -4,7 +4,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
-import { boardApprovalSubject } from '../../scripts/lib/coordApprovals.mjs'
+import { boardApprovalSubject } from '../../scripts/lib/governanceRatchets.mjs'
 import { assertBoardAnchor, readApprovedBoardHtml } from './_boardAnchorAssert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -21,7 +21,7 @@ function locator(root) {
   }
 }
 
-const refundCopy = uiText('zh-CN', 'onboardingProviders.apimartConnect.fineprint.refundHeading')
+const refundCopy = uiText('zh-CN', 'onboardingProviders.apimartConnect.steps.topup.refund')
 const offer = (copy) => `<span data-board="refund" style="padding:10px">${copy}</span>`
 const frames = [
   ['Main', 'zh-CN', 'light', refundCopy],

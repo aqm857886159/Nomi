@@ -74,6 +74,21 @@ describe('用户声明的默认模型：模型看得到，且说的是同一个�
     expect(text).toContain('以用户点名的为准')
   })
 
+  it('新装的人视频走「自动」：说清怎么挑、没点名就别写；不给完整名字，照抄了就绕过这条规则', () => {
+    const fresh = {
+      ...context, availableModels: [
+        { vendor: 'apimart', modelId: 'sd-2', kind: 'video', displayName: 'Seedance 2.0', defaultModeId: 't2v', modes: [{ modeId: 't2v', params: [] }], variants: [{ id: 'mini', label: 'Mini' }] },
+        { vendor: 'apimart', modelId: 'sd-25', kind: 'video', displayName: 'Seedance 2.5', defaultModeId: 't2v', modes: [{ modeId: 't2v', params: [] }] },
+      ],
+    } as unknown as LaneComposerContext
+    const short = { vendor: 'apimart', modelId: 'sd-2', variantId: 'mini' }
+    const text = formatLaneModelIndex(fresh, { text_to_video: { vendor: 'apimart', modelId: 'sd-2', starter: { resolution: '720p', short, long: { vendor: 'apimart', modelId: 'sd-25' } } } })
+    const line = text.split('\n').find((item) => item.includes('视频默认（文生视频）'))!
+    for (const said of ['15 秒', 'Seedance 2.0 Mini', 'Seedance 2.5', '720p']) expect(line).toContain(said)
+    expect(line).not.toContain('sd-2@apimart')
+    expect(line).not.toContain('没有能用的已保存默认')
+  })
+
   it('未读取默认：目录增量和历史索引不能把未知说成自动选', () => {
     expect(formatLaneModelIndex(context)).not.toContain('没有能用的已保存默认')
     const changed = { ...context, availableModels: [{ ...context.availableModels![0], displayName: 'Updated' }] }

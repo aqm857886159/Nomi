@@ -22,7 +22,8 @@ import {
   type McpCapabilityAdapter,
 } from "./mcpCapabilityProjection";
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
-import { createMcpProtocol, validateToolArguments, type McpTransport } from "./mcpProtocol";
+import { createMcpProtocol, type McpTransport } from "./mcpProtocol";
+import { validateToolArguments } from "./mcpInputValidationDetails";
 import { RpcTransportError } from "./mcpRpcError";
 import { buildToolErrorOutcome } from "./mcpToolErrorResults";
 

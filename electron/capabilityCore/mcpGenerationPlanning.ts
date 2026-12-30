@@ -27,13 +27,15 @@ import {
 } from "./mcpGenerationVideoResolve";
 import type { ProjectLeaseV2 } from "./projectLease";
 import { GenerationProviderCapabilityError } from "./generationRuntimeAdapter";
-import { applyShotRevision, executeCanvasPlanPatchBatch, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
+import { addressPresentation, type AddressedPresentation } from "./generationPresentationAddress";
+import { applyShotRevision, executeCanvasPlanPatchBatch, newDraftReceipt, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
+import { withShotStills, withStillEdits } from "./shotStills";
 import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
 import { settingReceipt, type DraftStage } from "./generationAuthoredSettings";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
-import { generationCandidateSchema, shotRevisionSchema, type ShotRevision } from "../shared/agentCapabilities/generationPlanSchemas";
+import { generationCandidateSchema, shotArrangementSchema, shotRevisionSchema, type ShotAddress, type ShotArrangement, type ShotRevision } from "../shared/agentCapabilities/generationPlanSchemas";
 import { resolveProviderReadiness } from "./mcpGenerationProviderReadiness";
 import {
   buildMultiShotGateProjectionFor,
@@ -43,6 +45,7 @@ import {
   handleReadOperation,
   readinessReceiptFields,
 } from "./generationGateProjections";
+import { refusePausedCandidate } from "../catalog/pausedModelRefusal";
 import type { DocumentPlansAuthoring, PlanningCallContext } from "./generationPlanningDependencies";
 import type { GenerationOperation } from "./generationOperationTypes";
 import type { GenerationPlanningCallDependencies, GenerationPlanningHandler } from "./mcpGenerationTools";
@@ -58,6 +61,20 @@ function candidateFrom(value: unknown): PlanCandidate {
 
 type PlanningInput = Parameters<GenerationPlanningHandler>[0];
 
+function inDesktopLane(input: PlanningInput) {
+  return input.origin?.host === "nomi" && input.origin.actorId === "project-agent-host";
+}
+
+// Only the reader issued for this desktop turn can identify an earlier write.
+// The model's params and the renderer's storyboardTarget are selectors, not credentials.
+function desktopEditTurn(input: PlanningInput, lease: ProjectLeaseV2) {
+  const origin = input.editReader?.origin;
+  if (!inDesktopLane(input) || !input.turnId?.trim() || origin?.kind !== "desktop"
+    || !origin.scope.sessionId || origin.scope.immutableProjectUuid !== lease.immutableProjectUuid
+    || origin.scope.projectGeneration !== lease.projectGeneration) return;
+  return { origin, turnId: input.turnId };
+}
+
 /**
  * 一份候选 → 一份执行合同。**全仓唯一的编译口**（preview / gate_request / 多镜密封都走它）。
  *
@@ -72,6 +89,8 @@ function compileCandidateContract(
   candidate: PlanCandidate,
   projectId: string,
 ) {
+  // 停住的模型不编新合同；已经封好的合同不重编，照常跑完。摆卡那一步不编合同，由账本的 `present` 自己拒。
+  refusePausedCandidate(candidate);
   const referenceSourceUrls = hasMentions(candidate.prompt) && deps.resolveStoryboardReferenceUrl
     ? candidate.references.map((reference) => deps.resolveStoryboardReferenceUrl!(projectId, reference))
     : undefined;
@@ -87,13 +106,21 @@ async function handleCreateOperation(
   lease: ProjectLeaseV2,
   operationId: string,
 ): Promise<unknown> {
-  const { params } = input;
   const { projectId } = lease;
   const { registry, operations } = ctx.deps;
-  const planId = ctx.documentPlans.planToExtend(projectId, input.origin?.sourceDocument, input.storyboardTarget, params.newPlan === true, input.turnId);
-  const previous = planId ? await operations.read(projectId, planId) : undefined;
-  const current = previous && previous.sourceDocumentId === input.origin?.sourceDocument?.documentId ? previous : undefined;
+  const beforeShotId = typeof input.params.beforeShotId === "string" && input.params.beforeShotId.trim() ? input.params.beforeShotId.trim() : undefined;
+  let planId = ctx.documentPlans.planToExtend(projectId, input.origin?.sourceDocument, input.storyboardTarget, input.params.newPlan === true, input.turnId);
+  if (!planId && beforeShotId && ctx.deps.requestRenderer && input.origin?.sourceDocument) {
+    planId = await ctx.documentPlans.resolveBeforeShotPlanId(projectId, input.origin.sourceDocument.documentId, beforeShotId);
+  }
+  const previous = planId ? await readOperationAllowMissing(operations.read, projectId, planId) : undefined;
+  const current = previous && previous.sourceDocumentId === input.origin?.sourceDocument?.documentId
+    ? previous
+    : planId && beforeShotId && input.origin?.sourceDocument
+      ? ({ projectId, operationId: planId, sourceDocumentId: input.origin.sourceDocument.documentId, state: "draft" } as GenerationOperation)
+      : undefined;
   if (current) assertExtendable(current);
+  const params = input.origin?.sourceDocument ? input.params : withShotStills(input.params, current?.shots ?? [], assetKindIn(ctx, projectId));
   const resolvedNames: ResolvedModelName[] = [];
   const noteName = (entry: ResolvedModelName) => { resolvedNames.push(entry); };
   const multi = await ctx.admitDraftShots(projectId, params, registry, noteName, current?.shots);
@@ -109,7 +136,7 @@ async function handleCreateOperation(
     ...(multi?.receipt ?? settingReceipt([{ shotId: shots[0]!.shotId, ...single! }])),
   };
   if (current) {
-    return ctx.extendedReceipt(current, shots, namesReceipt, `Added to plan ${current.operationId}, which this request already drafted, instead of starting a second plan. ${addShotsGuidance(current.operationId)}`);
+    return ctx.extendedReceipt(current, shots, namesReceipt, beforeShotId ? undefined : `Added to plan ${current.operationId}, which this request already drafted, instead of starting a second plan. ${addShotsGuidance(current.operationId)}`, beforeShotId);
   }
   // The top-level candidate must match the first shot at sealing.
   const candidate = shots[0]!.candidate;
@@ -117,15 +144,19 @@ async function handleCreateOperation(
   const entries = single ? [{ params, candidate }] : authored.length
     ? shots.map((shot, i) => ({ shotId: shot.shotId, params: (authored[i] ?? {}) as Record<string, unknown>, candidate: shot.candidate }))
     : [];
-  return persistCreatedDraft({
-    operations, saveDocumentPlan: ctx.documentPlans.saveDocumentPlan,
+  const saved = await persistCreatedDraft({
+    operations, saveDocumentPlan: (project, source, id, rows, target, turn) =>
+      ctx.documentPlans.saveDocumentPlan(project, source, id, rows, target, turn, input.editReader),
     operationId, projectId, candidate, ...(multi || single?.storyboard ? { shots } : {}), planShots: shots, now: ctx.now(), origin: input.origin,
     storyboardTarget: input.storyboardTarget, turnId: input.turnId, cardHidden: params.cardHidden === true,
     policySnapshot: input.approvalPolicy, namesReceipt,
     deviations: declaredDefaultDeviations(entries, ctx.deps.defaultModelForTaskKind, input.modelNames),
     anchorsOnly: !!multi && multi.shots.every((shot) => shot.role === "anchor"),
   });
+  return input.editReader && !input.origin?.sourceDocument ? { ...saved, ...newDraftReceipt(operationId, shots) } : saved;
 }
+
+const assetKindIn = (ctx: PlanningCallContext, projectId: string) => (assetId: string) => ctx.deps.resolveAssetReferenceIdentity?.(projectId, assetId);
 
 function assertExtendable(operation: GenerationOperation): void {
   if (!operation.sourceDocumentId && (operation.state !== "draft" || !operation.shots?.length)) {
@@ -141,14 +172,17 @@ async function handleExtendOperation(
 ): Promise<unknown> {
   assertExtendable(current);
   const resolvedNames: ResolvedModelName[] = [];
+  const beforeShotId = typeof params.beforeShotId === "string" && params.beforeShotId.trim() ? params.beforeShotId.trim() : undefined;
   const result = await ctx.admitDraftShots(
-    lease.projectId, { shots: params.shots }, ctx.deps.registry, entry => { resolvedNames.push(entry); }, current.shots,
+    lease.projectId,
+    current.sourceDocumentId ? { shots: params.shots } : withShotStills({ shots: params.shots }, current.shots ?? [], assetKindIn(ctx, lease.projectId)),
+    ctx.deps.registry, entry => { resolvedNames.push(entry); }, current.shots,
   );
   if (!result) refuseArgument("Adding to a plan needs the new shots.");
   return ctx.extendedReceipt(current, result.shots, {
     ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
     ...result.receipt,
-  });
+  }, undefined, beforeShotId);
 }
 
 async function handlePresentOperation(
@@ -156,6 +190,7 @@ async function handlePresentOperation(
   input: PlanningInput,
   lease: ProjectLeaseV2,
   operationId: string,
+  bindings?: AddressedPresentation,
 ): Promise<unknown> {
   // `generate` 动词：把草稿摆到用户面前。草稿一字不动，只让报价卡可投影；点头/花钱仍是用户在卡上的动作。
   // The durable owner validates lifecycle and preserves prior execution evidence.
@@ -163,23 +198,34 @@ async function handlePresentOperation(
   // × 收回的是**这一次出价**，不是那份计划——对同一份草稿再 `generate` 就是重新出价，必须放行。
   // 2026-10-27：`shotIds` 原样交给 Run 主人，摆哪几镜只在 `presentGenerationPlan` 按出价账算（不点名 = 最近一张卡上还没定的，
   // 一镜不剩就拒）；这里不预解析。回执的 `shots` 就是这一次出价摆的镜。
-  const operation = await ctx.deps.operations.present(lease.projectId, operationId, ctx.now(), input.params.shotIds, input.storyboardTarget, input.approvalPolicy);
+  const operation = await ctx.deps.operations.present(lease.projectId, operationId, ctx.now(), input.params.shotIds, input.storyboardTarget, input.approvalPolicy, ...(bindings ? [bindings] as const : []));
   const shots = shotsOnOffer(operation);
   return { operation, taskRef: generationTaskReference(operation.operationId), shots, nextAction: "await_user" };
 }
 
+async function arrangeShots(ctx: PlanningCallContext, input: PlanningInput, lease: ProjectLeaseV2, arrangement: ShotArrangement) {
+  const { projectId } = lease;
+  const { designId, documentId } = await ctx.documentPlans.resolveArrangeTarget({
+    projectId, arrangement, target: input.storyboardTarget,
+    readOperation: (pid, id) => readOperationAllowMissing(ctx.deps.operations.read, pid, id),
+  });
+  const current = await readOperationAllowMissing(ctx.deps.operations.read, projectId, designId);
+  return ctx.documentPlans.arrangeDocumentPlan(projectId, documentId, designId, arrangement.arrange, current, input.editReader);
+}
+
 async function reviseShots(ctx: PlanningCallContext, input: PlanningInput, lease: ProjectLeaseV2, revision: ShotRevision) {
   const { projectId } = lease, { operations, requestRenderer } = ctx.deps;
-  return applyShotRevision(projectId, revision, input.storyboardTarget, ctx.deps, async (params, sourceDocumentId, stage) => {
+  return applyShotRevision(projectId, revision, input.storyboardTarget, ctx.deps, async (params, sourceDocumentId, stage, addresses) => {
     const { operationId } = params;
     const current = await readOperationAllowMissing(operations.read, projectId, operationId);
     if (current && current.sourceDocumentId !== sourceDocumentId) refuseArgument("Stale plan address. Next: read the project again.");
     if (current && current.state !== "draft") refuseArgument(`${operationId} was approved as a whole and no longer takes changes. Next: use add_shots with operationId "new".`);
     if (sourceDocumentId) {
-      await patchStoryboardAuthoring({ sourceDocumentId }, params, projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, requestRenderer, ctx.deps, stage);
-    } else if (current) await handlePlanPatchOperation(ctx, current, { ...input, params }, lease, operationId, stage);
+      await patchStoryboardAuthoring({ sourceDocumentId, editReader: input.editReader, turnId: desktopEditTurn(input, lease)?.turnId },
+        params, projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, requestRenderer, ctx.deps, stage);
+    } else if (current) await handlePlanPatchOperation(ctx, current, { ...input, params }, lease, operationId, stage, addresses);
     else refuseArgument("The draft no longer exists. Next: read the project again.");
-  });
+  }, input.editReader);
 }
 
 async function handlePlanPatchOperation(
@@ -189,21 +235,30 @@ async function handlePlanPatchOperation(
   lease: ProjectLeaseV2,
   operationId: string,
   stage?: DraftStage,
+  addresses?: ShotAddress[],
 ): Promise<unknown> {
-  const { params } = input;
-  return executeCanvasPlanPatchBatch({
-    current, stage,
-    params,
-    projectId: lease.projectId,
-    operationId,
-    now: ctx.now,
-    registry: ctx.deps.registry,
+  const { projectId } = lease, { operations, registry } = ctx.deps;
+  const { params, added } = withStillEdits(current.shots ?? [], input.params, assetKindIn(ctx, projectId));
+  const stills = added.length ? (await ctx.admitDraftShots(projectId, { shots: added }, registry, undefined, current.shots))!.shots : [];
+  let write: Parameters<DraftStage>[0] | undefined;
+  await executeCanvasPlanPatchBatch({
+    current: stills.length ? { ...current, shots: [...current.shots ?? [], ...stills] } : current,
+    params, projectId, operationId, now: ctx.now, registry, addresses, editReader: input.editReader,
     videoModelCandidates: ctx.deps.videoModelCandidates,
     defaultModelForTaskKind: ctx.deps.defaultModelForTaskKind,
     resolvePatchReferences: ctx.resolvePatchReferences,
-    resolveAsset: assetId => ctx.deps.resolveAssetReferenceIdentity?.(lease.projectId, assetId),
-    applyPatch: (patch, now, shotId, envelope) => ctx.deps.operations.patch(lease.projectId, operationId, patch, now, shotId, input.storyboardTarget, envelope),
+    resolveAsset: assetKindIn(ctx, projectId),
+    applyPatch: (patch, now, shotId, envelope, verify) =>
+      operations.patch(projectId, operationId, patch, now, shotId, input.storyboardTarget, envelope, verify),
+    stage: (apply) => { write = apply; },
   });
+  const save: Parameters<DraftStage>[0] = async (saved) => {
+    if (stills.length) await operations.append(current, stills, ctx.now());
+    return write!(saved);
+  };
+  if (!stage) return save(() => undefined);
+  stage(save);
+  return {};
 }
 
 function handlePreviewOperation(
@@ -253,12 +308,16 @@ async function handleGateRequestOperation(
   if (current.sourceDocumentId) refuseArgument("This draft came from a storyboard; use the original storyboard confirmation instead of requesting a gate here.");
   // 逐镜（2026-09-30）：这一次封哪几镜——点到的那几镜；不点名 = 最近一张卡上还没定、也还没封的（2026-10-27，一镜不剩就拒）。
   // 一次没点完、盖着别的镜的那份等人授权先撤掉（只解封它盖着的镜），再按这一次的范围封（`resolveGateScope`）。
+  // 过了期还没人答的那一份批不了了：同样先撤掉，再按它盖的那几镜重封重问。不撤，这份草稿就再也要不到确认。
   let base = current;
   let decision = resolveGateScope(base, params.shotIds);
-  if (decision.kind === "abandon-then-seal") {
+  const lapsed = decision.kind === "reuse" && base.authorization?.status === "waiting"
+    && Date.parse(base.authorization.envelope.expiresAt) <= Date.parse(ctx.now());
+  const asked = lapsed && decision.kind === "reuse" ? decision.scope : params.shotIds;
+  if (decision.kind === "abandon-then-seal" || lapsed) {
     if (!ctx.deps.operations.abandonWaitingAuthorization) throw Object.assign(new Error("generation_scope_invalid"), { code: "generation_scope_invalid" });
     base = await ctx.deps.operations.abandonWaitingAuthorization(lease.projectId, operationId, ctx.now()) as typeof current;
-    decision = resolveGateScope(base, params.shotIds);
+    decision = resolveGateScope(base, asked);
   }
   const needsSeal = decision.kind === "seal";
   const scope = decision.kind === "abandon-then-seal" ? undefined : decision.scope;
@@ -290,7 +349,8 @@ async function handleGateRequestOperation(
     : base;
   // P4 S2: the receipt's cost ceiling is the known derived price. 价格算不出 → `null`，
   // 卡上走「暂时算不出价格」那一档；**永远不是 ¥0**。
-  const expiresAt = new Date(Date.parse(ctx.now()) + 10 * 60 * 1000).toISOString();
+  // 到期时间只有一个：封好的那份授权自己的。它也印进签了名的卡片内容，现算一个「此刻 + 10 分钟」会让同一份授权再问一次就对不上。
+  const expiresAt = sealed.authorization?.envelope.expiresAt ?? new Date(Date.parse(ctx.now()) + 10 * 60 * 1000).toISOString();
   // P4 S4: for a multi-shot operation, build the real display.shots (the S3a card's data) and use the
   // PLAN-LEVEL cost as the receipt ceiling. A single-shot op omits `shots` → flat card, unchanged.
   const multiShot = buildMultiShotGateProjectionFor(ctx.deps, sealed, scope);
@@ -307,16 +367,19 @@ async function dispatchOperationCapability(
   operationId: string,
   current: GenerationOperation | null,
   storedLeftovers: readonly unknown[],
+  addressed?: AddressedPresentation,
 ): Promise<unknown> {
   const { params } = input;
   const docResult = await dispatchDocumentAuthoringCapability({
     capability: input.capability,
     operationId,
     current,
-    resolveDocumentId: () => ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
+    resolveDocumentId: async () => addressed?.sourceDocumentId ?? ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
     preview: (sourceDocumentId) => ctx.documentPlans.previewDocumentPlan(lease.projectId, sourceDocumentId, operationId, current),
-    present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds, ctx.deps.requestRendererDecision),
-    patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, ctx.deps),
+    present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds,
+      ctx.deps.requestRendererDecision, addressed?.presentationTargets, addressed?.excludedShotIds, desktopEditTurn(input, lease)),
+    patch: (sourceDocumentId) => patchStoryboardAuthoring(
+      { sourceDocumentId, editReader: input.editReader, turnId: desktopEditTurn(input, lease)?.turnId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, ctx.deps),
   });
   if (docResult !== undefined) return docResult;
   if (!current) throw new GenerationOperationNotFoundError();
@@ -324,7 +387,7 @@ async function dispatchOperationCapability(
     case "extend":
       return handleExtendOperation(ctx, current, lease, params);
     case "present":
-      return handlePresentOperation(ctx, input, lease, operationId);
+      return handlePresentOperation(ctx, input, lease, operationId, addressed);
     case "plan":
       return handlePlanPatchOperation(ctx, current, input, lease, operationId);
     case "preview":
@@ -361,15 +424,16 @@ async function dispatchOperationCapability(
  * 一次调用的规划逻辑。这里面不许放跨调用要记住的状态——每次调用都重新绑一遍；
  * 要记的（同一请求起草出的方案）由外面建好传进来。
  */
-export function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans: DocumentPlansAuthoring) {
+export function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans: DocumentPlansAuthoring, reader: PlanningInput["editReader"]) {
   const now = deps.now ?? (() => new Date().toISOString());
   const contractFor = (candidate: PlanCandidate, projectId: string) => compileCandidateContract(deps, candidate, projectId);
   const resolvePatchReferences = (projectId: string, value: unknown) => resolvePatchReferencesFor(deps, projectId, value);
   /** 文稿由分镜表接收并读回实时方案，画布由原 Run 追加。两条路都保留原方案编号。 */
-  const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: DraftNamesReceipt, note?: string) => {
+  const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: DraftNamesReceipt, note?: string, beforeShotId?: string) => {
     const receipt = { taskRef: generationTaskReference(operation.operationId), nextAction: draftContinuationNextAction(names), ...names, ...(note ? { note } : {}) };
-    if (!operation.sourceDocumentId) return { ...receipt, operation: await deps.operations.append(operation, shots, now()) };
-    const extended = await documentPlans.extendDocumentPlan(operation, shots);
+    if (!operation.sourceDocumentId) return { ...receipt, operation: await deps.operations.append(operation, shots, now()),
+      ...(reader ? newDraftReceipt(operation.operationId, shots) : {}) };
+    const extended = await documentPlans.extendDocumentPlan(operation, shots, reader, beforeShotId);
     // Numbering follows the live table, which may already contain hand-added shots.
     const assigned = new Map(shots.map((shot, index) => [shot.shotId, extended.storyboardExtended.added[index]!.id]));
     const adjustments = names.adjustments?.map(item => item.shotId
@@ -405,17 +469,29 @@ export function planningForCall(deps: GenerationPlanningCallDependencies, docume
     if (input.capability === "resolve") return resolvePlanAdvisory(deps.videoModelCandidates, input.params);
     if (!input.lease) throw new Error("A verified project lease is required");
     if (input.capability === "context") return handleContextQuery(deps, input.lease);
+    if (input.capability === "plan" && input.params.arrange) {
+      return arrangeShots(ctx, input, input.lease, shotArrangementSchema.parse({ operation: "patch", ...input.params }));
+    }
     if (input.capability === "plan" && Array.isArray(input.params.items)) {
       return reviseShots(ctx, input, input.lease, shotRevisionSchema.parse({ operation: "patch", ...input.params }));
     }
-    const operationId = typeof input.params.operationId === "string" && input.params.operationId.trim()
-      ? input.params.operationId.trim()
-      : `op-${crypto.randomUUID()}`;
+    const addressed = input.capability === "present" && inDesktopLane(input)
+      ? await addressPresentation(input.lease.projectId, input.params, input.storyboardTarget, deps) : undefined;
+    const supplied = typeof input.params.operationId === "string" ? input.params.operationId.trim() : "";
+    if (input.capability === "present" && !addressed && !supplied) refuseArgument("Name the plan or its current canvas cards.", { field: "operationId" });
+    const operationId = addressed?.operationId ?? (supplied || `op-${crypto.randomUUID()}`);
+    const prepared = addressed?.shotIds ? { ...input, params: { ...input.params, operationId, shotIds: addressed.shotIds } } : input;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
     const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
+    if (addressed && (stored ? stored.sourceDocumentId !== addressed.sourceDocumentId : !addressed.sourceDocumentId))
+      refuseArgument("The card no longer belongs to this plan. Check the canvas again.", { field: "shotIds" });
+    if (addressed?.shotIds && input.checkPresentation) {
+      const blocked = await input.checkPresentation(operationId, addressed.shotIds);
+      if (blocked) return { blockedPresentation: blocked };
+    }
     // 文稿预览读编辑器正本，不用首批 Run 清理旧镜头。改稿和补镜只核各自目标镜，preview、gate_request 等读点共用整稿清理。
     if (!stored || input.capability === "plan" || input.capability === "extend" || (stored.sourceDocumentId && input.capability === "preview")) {
-      return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
+      return dispatchOperationCapability(ctx, prepared, input.lease, operationId, stored, [], addressed);
     }
     const normalizedDraft = await normalizeStoredDraft({
       operation: stored,
@@ -426,6 +502,6 @@ export function planningForCall(deps: GenerationPlanningCallDependencies, docume
       videoModelCandidates: deps.videoModelCandidates,
       patch: (projectId, id, patch, at, shotId) => deps.operations.patch(projectId, id, patch, at, shotId),
     });
-    return dispatchOperationCapability(ctx, input, input.lease, operationId, normalizedDraft.operation as typeof stored, normalizedDraft.clearedParameters);
+    return dispatchOperationCapability(ctx, prepared, input.lease, operationId, normalizedDraft.operation as typeof stored, normalizedDraft.clearedParameters, addressed);
   };
 }

@@ -11,6 +11,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   3.2c 拖末段向左进片头空位：换序成功、拖动中比例不变
 //   3.2+ 正例：不越过邻居进空位成功；向左越过邻居进空位成功
 //   3.3  拖完片段播放头不动（进空位 / 越过邻居 / 被拒，三种松手都一样）
+//   row- 往最上面、画面最下面、两行中间拖：亮出一条，松手真多一行，落点和亮着的那个框分毫不差；拖空的行自己收；撤销一次退干净
 //   3.4  播放中连续拖时间刻度 10 次（每次跨切点），松手 1.5s 后仍在播、舞台 video 没停
 import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
@@ -71,10 +72,11 @@ function buildTimeline(projectId, point = '') {
       url: `nomi-local://asset/${encodeURIComponent(projectId)}/assets/generated/shot-${index + 1}.mp4`,
     }
   })
+  const voices = point !== 'row-voice' ? [] : clips.map((clip, index) => ({ ...clip, id: `voice-${index + 1}`, type: 'audio', sourceNodeId: `voice-node-${index + 1}`, startFrame: clip.startFrame + 10, endFrame: clip.endFrame - 10, offsetEndFrame: clip.offsetEndFrame + 20 }))
   return { version: 1, fps: FPS, scale: 1.5, playheadFrame: 0, tracks: [
     { id: 'imageTrack', type: 'image', label: 'Image', clips: [] },
     { id: 'videoTrack', type: 'video', label: 'Video', clips },
-    { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [] },
+    { id: 'audioTrack', type: 'audio', label: 'Audio', clips: voices },
   ], textClips: [], transitions: point === 'trans-orphan' ? [{ fromClipId: 'clip-2', toClipId: 'clip-3', type: 'dissolve', durationFrames: 12 }] : [] }
 }
 
@@ -139,6 +141,9 @@ async function withProject(point, body) {
     await app.close().catch(() => {})
   }
 }
+
+const timelineText = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', key)
+const addSeams = (panel) => panel.locator(`button[data-timeline-seam="add"][aria-label="${timelineText('timelinePreview.previewInspector.addTransition')}"]`)
 
 function makeKit(win, panel, point) {
   const clipLoc = (index) => panel.locator(`[data-testid="timeline-clip"][data-clip-id="clip-${index}"]`)
@@ -261,7 +266,79 @@ async function clickRulerAtFrame(kit, frame) {
   await kit.win.waitForTimeout(200)
 }
 
+/** 屏上从上到下每一行：是画面还是声音、第几层、里面有谁。 */
+const rowsNow = (kit) => kit.panel.locator('[data-testid="timeline-track"][data-row-layer]').evaluateAll((nodes) => nodes
+  .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+  .map((row) => `${row.dataset.rowKind} ${row.dataset.rowLayer}: ${[...row.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => [clip.dataset.clipId.replace('clip-', ''), clip.getBoundingClientRect().x]).sort((a, b) => a[1] - b[1]).map(([id]) => id).join(' ')}`))
+
+/**
+ * 按住一段，拖到某一行的上面、下面、紧贴着它下沿的缝，或它里面，停住看一眼，松手。
+ * 只认屏幕：亮着的那条写着什么、落点的框在哪、别的行在按住期间有没有上下跳、松手以后那一段在哪。
+ */
+async function carryToEdge(kit, index, { layer, side, dxPx = 0 }) {
+  const loc = kit.clipLoc(index)
+  const from = kit.center(await kit.box(loc))
+  const still = kit.clipLoc(1)
+  await kit.win.mouse.move(from.x, from.y)
+  await kit.win.mouse.down()
+  await kit.win.mouse.move(from.x + 8, from.y, { steps: 3 })
+  const top = (await kit.box(still)).y
+  const row = await kit.box(kit.panel.locator(`[data-row-kind="picture"][data-row-layer="${layer}"]`))
+  await kit.win.mouse.move(from.x + dxPx, { top: row.y - 8, bottom: row.y + row.height + 10, seam: row.y + row.height + 1, middle: row.y + row.height / 2 }[side], { steps: 24 })
+  await kit.win.waitForTimeout(200)
+  const lit = kit.panel.locator('[data-timeline-new-row="lit"], [data-timeline-new-row="between"]')
+  const said = await lit.count() ? (await lit.first().innerText()).trim() : null
+  const outline = kit.panel.locator('[data-timeline-outline="landing"]')
+  const shown = await outline.count() ? await kit.box(outline.first()) : null
+  const jumped = Math.round(Math.abs((await kit.box(still)).y - top) * 10) / 10
+  const strip = await lit.count() ? (await kit.box(lit.first())).height : 0
+  const between = await lit.count() > 0 && await lit.first().getAttribute('data-timeline-new-row') === 'between'
+  await kit.shot(`hold-${index}`)
+  const held = (await kit.box(still)).y
+  await kit.win.mouse.up()
+  await kit.win.waitForTimeout(400)
+  const landed = await kit.box(loc)
+  await kit.shot(`drop-${index}`)
+  // 松手那一下：落下的在亮着的框里，别的行一像素不动，上下左右都算。插在两行中间时亮的是一条线：新的一行从线往上长，下沿贴着线。
+  const offBy = shown && Math.round(Math.max(Math.abs(shown.x - landed.x), between ? Math.abs(shown.y - landed.y - landed.height) : Math.abs(shown.y - landed.y), Math.abs((await kit.box(still)).y - held)) * 10) / 10
+  return { said, jumped, strip, offBy, rows: await rowsNow(kit) }
+}
+const says = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', `timelineEditor.track.${key}`)
+const undo = async (kit) => { await kit.win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z'); await kit.win.waitForTimeout(300) }
+
 const points = {
+  async 'row-over'(kit) {
+    const before = await rowsNow(kit)
+    const up = await carryToEdge(kit, 3, { layer: 0, side: 'top', dxPx: -120 })
+    record('row-over', '拖过最上面：亮着「盖在上面一行」，松手真多一行，落点和亮着的框分毫不差，按住期间别的行不跳', Boolean(up.said?.startsWith(says('newRowOver'))) && up.offBy !== null && up.offBy < 1 && up.jumped < 1 && up.rows.join() === 'picture 1: 3,picture 0: 1 2 4', up)
+    const back = await carryToEdge(kit, 3, { layer: 0, side: 'middle', dxPx: 0 })
+    record('row-over', '拖回主行：不亮新行那条，拖空的那一行自己收了', back.said === null && back.rows.length === before.length, back)
+    await undo(kit)
+    await undo(kit)
+    const undone = await rowsNow(kit)
+    record('row-over', '两次撤销回到最初', undone.join() === before.join(), { undone })
+  },
+  async 'row-voice'(kit) {
+    const before = await rowsNow(kit)
+    const up = await carryToEdge(kit, 3, { layer: 0, side: 'top', dxPx: -120 })
+    record('row-voice', '有配音的一镜拖过最上面：配音要另开的那一行按住时就画出来，把上面的行顶上来，落点也不掉回主行；松手一像素不动', Boolean(up.said?.startsWith(says('newRowOver'))) && up.offBy !== null && up.offBy < 1 && up.rows.join() === 'picture 1: 3,picture 0: 1 2 4,sound 0: voice-1 voice-2 voice-4,sound 1: voice-3', up)
+    await undo(kit)
+    const undone = await rowsNow(kit)
+    record('row-voice', '撤销一次就回到最初', undone.join() === before.join(), { undone })
+  },
+  async 'row-under'(kit) {
+    const before = await rowsNow(kit)
+    const down = await carryToEdge(kit, 3, { layer: 0, side: 'bottom', dxPx: 60 })
+    record('row-under', '拖过画面最下面：亮着「垫在下面一行」，松手真多一行，落点分毫不差；亮出那一条时画面行最多往上让它那么高，松手一像素不动', Boolean(down.said?.startsWith(says('newRowUnder'))) && down.offBy !== null && down.offBy < 1 && down.jumped <= down.strip + 2 && down.rows.join() === 'picture 0: 1 2 4,picture -1: 3', down)
+    await undo(kit)
+    const undone = await rowsNow(kit)
+    record('row-under', '撤销一次就回到最初', undone.join() === before.join(), { undone })
+  },
+  async 'row-between'(kit) {
+    await carryToEdge(kit, 4, { layer: 0, side: 'top', dxPx: -200 })
+    const between = await carryToEdge(kit, 3, { layer: 1, side: 'seam', dxPx: -60 })
+    record('row-between', '两行中间的缝也插得进一行：上面那行往上让', Boolean(between.said) && between.offBy !== null && between.offBy < 1 && between.rows.join() === 'picture 2: 4,picture 1: 3,picture 0: 1 2', between)
+  },
   async '3.2b'(kit) {
     // D 形状：删第 3 段造出空位，第 1 段向右拖进空位（越过第 2 段）。
     await removeClip(kit, 3)
@@ -345,16 +422,17 @@ const points = {
     record('handle', '正例：播放头把手拖 240px，播放头跟着走', moved > 100, { movedFrames: Math.round(moved) })
   },
   async seam(kit) {
-    // 正例：接缝圆钮仍能点出转场（PR-B 挪位置后也必须一直绿）。
-    const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
-    const seam = kit.panel.locator(`button[aria-label="${label}"]`).first()
+    // 点空接缝只打开选择器，选了叠化才落到这两段之间。
+    const seam = addSeams(kit.panel).first()
     const sb = await kit.box(seam)
     const c = kit.center(sb)
     await kit.win.mouse.move(c.x, c.y)
     await kit.win.mouse.click(c.x, c.y)
+    const picker = kit.win.getByRole('dialog', { name: timelineText('timelineEditor.transition.pickerTitle'), exact: true })
+    await picker.getByRole('button', { name: timelineText('timelineEditor.transition.types.dissolve'), exact: true }).click()
     await kit.win.waitForTimeout(400)
-    const count = await kit.panel.locator('[data-timeline-transition]').count()
-    record('seam', '正例：点接缝圆钮，时间轴上出现转场', count >= 1, { transitions: count })
+    const count = await kit.panel.locator('[data-timeline-transition="ready"][data-transition-from="clip-1"][data-transition-to="clip-2"][data-transition-type="dissolve"]').count()
+    record('seam', '正例：点首个接缝并选叠化，第一、二段间出现生效的转场', count === 1, { transitions: count })
   },
   async zoom(kit) {
     // 正例：手动放大后拖播放头 / 拖片段，松手不会被自动适配弹回（手势结束只在时长或视口真变时才重新适配）。
@@ -380,8 +458,7 @@ const points = {
     await kit.win.mouse.move(b2.x + b2.width, b2.y + b2.height / 2)
     await kit.win.waitForTimeout(300)
     await panelShot(kit, 'hover-track')
-    const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
-    const btn = await kit.box(kit.panel.locator(`button[aria-label="${label}"]`).nth(1))
+    const btn = await kit.box(addSeams(kit.panel).nth(1))
     await kit.win.mouse.move(btn.x + btn.width / 2, btn.y + btn.height / 2)
     await kit.win.waitForTimeout(300)
     await panelShot(kit, 'hover-button')
@@ -439,8 +516,7 @@ const points = {
     const heights = []
     let seamsDuring = 0
     let seamsHiddenDuring = true
-    const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
-    const seamButtons = kit.panel.locator(`button[aria-label="${label}"]`)
+    const seamButtons = addSeams(kit.panel)
     const seamProof = await proveProbe(seamButtons, '接缝圆钮在没拖动时可见')
     const { lostBeforeUp } = await dragClip(kit, 2, 2.5 * CLIP_FRAMES * ppf, { watchCapture: true, midSample: async () => {
       n += 1
@@ -591,7 +667,7 @@ const points = {
     record('switch', '预览 → 生成 → 预览：每个面板的内容都按自己的宽度铺满（不停在另一边的比例上）', inGeneration >= inPreview * 0.9 && inGeneration <= 1 && Math.abs(backInPreview - inPreview) < 0.05, { inPreview, inGeneration, backInPreview })
   },
   async '3.4'(kit) {
-    const playButton = kit.win.locator('.workbench-preview-player__play').first()
+    const playButton = kit.win.locator('[data-preview-play]').first()
     const labelIsPause = async () => (await playButton.getAttribute('aria-label')) === uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelinePreview.pause')
     // 记录 play() 的拒绝（只读旁证）：AbortError 不得导致停播。
     await kit.win.evaluate(() => {
@@ -639,7 +715,7 @@ const points = {
   },
 }
 
-const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'snap-swap', 'edge-long', 'gap-line', 'line-true', 'line-name', 'edge-when', 'edge-min', 'trans-orphan']
+const order = ['row-over', 'row-voice', 'row-under', 'row-between', '3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'snap-swap', 'edge-long', 'gap-line', 'line-true', 'line-name', 'edge-when', 'edge-min', 'trans-orphan']
 for (const point of order) {
   if (!wanted(point)) continue
   try {

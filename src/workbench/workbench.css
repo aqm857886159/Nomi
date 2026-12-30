@@ -160,6 +160,17 @@
   border-radius: 3px;
 }
 
+/* 浮条只借顶层段间距。沿用 Tiptap 现有选区标记，正文节点不添样式或空行。 */
+.workbench-editor__scroll[data-selection-room] .workbench-editor__content > p:has(+ p .nomi-persistent-selection) {
+  --writing-block-lift: var(--selection-prev-lift);
+  translate: 0 calc(-1 * var(--writing-block-lift));
+}
+
+.workbench-editor__scroll[data-selection-room] .workbench-editor__content > :is(p, h1, h2, h3):has(+ p + p .nomi-persistent-selection) {
+  --writing-block-lift: var(--selection-prior-lift);
+  translate: 0 calc(-1 * var(--writing-block-lift));
+}
+
 /* 待办列表（Tiptap v3 用原生 checkbox：label > input + span，非 ColaMD 的 ::before）。 */
 .workbench-editor__content ul[data-type='taskList'] {
   list-style: none;

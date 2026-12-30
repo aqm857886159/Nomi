@@ -1,4 +1,6 @@
+import { stamp, type Evidence, type Observation } from './seenWrite'
 import type { CanvasReadResult } from "./canvasRead";
+import type { CanvasResultSubject } from "../agentContextSnapshot";
 import { parsePromptSegments } from "../storyboard/promptMentions";
 import { SHOT_TABLE_COMPACT_CHARACTERS, formatShotTableForAgent } from "./canvasReadShotTable";
 
@@ -91,14 +93,72 @@ function createPromptWriter(maxCharacters: number) {
 }
 
 /** 紧凑文本，加上它对选区做的账（让调用方 / 测试读事实，而不是反过来解析排版）。 */
-type CanvasAgentProjection = Readonly<{ text: string; selection: CanvasSelectionAccount }>;
+type CanvasAgentProjection = Readonly<{ text: string; selection: CanvasSelectionAccount; observed?: Observation }>;
+
+/** 渲染层现算的实时约价（与按钮同一个出口）：分镜方案逐镜/合计，以及画布各生成卡的约价。 */
+export type AgentPricedAnchor = Readonly<{ id: string; kind: string; name: string; cost?: string }>;
+export type AgentPricedShot = Readonly<{
+  index: number;
+  shotId: string;
+  title?: string;
+  prompt: string;
+  durationSec?: number;
+  aspect?: string;
+  model?: string;
+  cost?: string;
+}>;
+export type AgentPricedStoryboard = Readonly<{
+  designId: string;
+  documentId: string;
+  title: string;
+  aspectRatio?: string;
+  anchors: readonly AgentPricedAnchor[];
+  shots: readonly AgentPricedShot[];
+  totalCost?: string;
+  unknownCount?: number;
+  allUnknown?: boolean;
+}>;
+export type AgentPricedOverview = Readonly<{
+  storyboards: readonly AgentPricedStoryboard[];
+  canvasCosts?: Readonly<Record<string, string>>;
+}>;
 
 const EMPTY_SELECTION: CanvasSelectionAccount = Object.freeze({ total: 0, listed: 0, omitted: 0 });
 
+export function canvasBody(id: string, text: string, partial = false): Evidence {
+  return { target: ['canvas', id], field: 'body', stamp: stamp(text || undefined), coverage: partial ? 'partial' : 'full' }
+}
+
+export function selectedBodiesForAgent(result: CanvasReadResult, ids: ReadonlySet<string>) {
+  const selectedText: Record<string, string> = Object.create(null)
+  const fields: Evidence[] = []
+  let text = ''
+  for (const node of result.nodes) {
+    if (node.kind !== 'text' || !ids.has(node.id) || !node.text || node.textTruncated) continue
+    selectedText[node.id] = node.text
+    const next = JSON.stringify({ selectedText })
+    if (next.length > MAX_CANVAS_PROMPT_CHARACTERS) break
+    fields.push(canvasBody(node.id, node.text))
+    text = next
+  }
+  return { text, fields }
+}
+
 type CanvasCard = CanvasReadResult["nodes"][number];
 
+function formatDirectorSummary(director: NonNullable<CanvasCard["director"]>): string {
+  if (director.manualStage) return " | 3D-BOX manual-stage (create new with stage_scene)";
+  const shots = boundedJoin(director.shots ?? [], 120, ",", (name) => compactHead(name, 40)).text;
+  const actors = boundedJoin(director.actors ?? [], 80, ",", (name) => compactHead(name, 40)).text;
+  const setPieces = director.setPieces?.length ? ` setPieces=${boundedJoin(director.setPieces, 60, ",", (name) => compactHead(name, 40)).text}` : "";
+  const hand = director.handAdjusted ? " handAdjusted" : "";
+  const target = director.previewTargetNodeId ? `→${compactHead(director.previewTargetNodeId, 120)}` : "";
+  const asset = director.previewAssetId ? ` previewAssetId=${compactHead(director.previewAssetId, 120)}` : "";
+  return ` | 3D-BOX revision=${director.revision ?? ""} shots=${shots} actors=${actors}${setPieces}${hand} issues=${director.issueCount ?? 0} preview=${director.preview ?? "none"}${target}${asset}`;
+}
+
 /** 一张卡的身份行；`words` 是提示词和正文那一格，总表放摘要，点名读时整句另起一段。 */
-function cardLine(node: CanvasCard, selected: boolean, words: string): string {
+function cardLine(node: CanvasCard, selected: boolean, words: string, sent?: CanvasResultSubject["canvasResult"], cost?: string): string {
   const storyboardDesignId = (node as unknown as { meta?: { storyboardDesignId?: unknown } }).meta?.storyboardDesignId;
   const flags = [
     selected ? "选中" : null,
@@ -117,14 +177,17 @@ function cardLine(node: CanvasCard, selected: boolean, words: string): string {
     typeof storyboardDesignId === "string" && storyboardDesignId.trim() ? ` | storyboard:${storyboardDesignId.trim()}` : "",
     ` | ${compactHead(node.title, 80)}`,
     flags.length ? ` | ${flags.join(",")}` : "",
+    cost ? ` | cost=${cost}` : "",
+    sent ? ` | canvasResult: ${JSON.stringify(sent)}` : "",
     words,
+    node.boxedArea ? ` | 他在图上框了一块 boxedArea: ${JSON.stringify(node.boxedArea.box)}${node.boxedArea.change ? `，写了「${compactHead(node.boxedArea.change, 200)}」` : "，还没写要改成什么"}` : "",
     node.currentResultId ? ` | currentResultId: ${compactHead(node.currentResultId, 120)}` : "",
     resultIds && resultIds !== node.currentResultId ? ` | resultIds: ${resultIds}` : "",
     node.operationId ? ` | operationId: ${compactHead(node.operationId, 120)}` : "",
     node.shotId ? ` | shotId: ${compactHead(node.shotId, 120)}` : "",
     node.taskRef ? ` | taskRef: ${JSON.stringify(node.taskRef)}` : "",
     node.shotTable ? ` | 分镜表 ${node.shotTable.rowCount} 镜（行见下方）` : "",
-    node.director ? ` | 3D-BOX revision=${node.director.revision} shots=${boundedJoin(node.director.shots, 120, ",", (name) => compactHead(name, 40)).text} actors=${boundedJoin(node.director.actors, 80, ",", (name) => compactHead(name, 40)).text}${node.director.setPieces.length ? ` setPieces=${boundedJoin(node.director.setPieces, 60, ",", (name) => compactHead(name, 40)).text}` : ""} issues=${node.director.issueCount} preview=${node.director.preview}${node.director.previewTargetNodeId ? `→${compactHead(node.director.previewTargetNodeId, 120)}` : ""}${node.director.previewAssetId ? ` previewAssetId=${compactHead(node.director.previewAssetId, 120)}` : ""}` : "",
+    node.director ? formatDirectorSummary(node.director) : "",
   ].join("");
 }
 
@@ -160,28 +223,31 @@ function promptHeads(nodes: readonly CanvasCard[]): (node: CanvasCard) => string
 }
 
 /** 点了名的那几张：身份行，加整句提示词、正文、分镜表。放不下的和画布上没有的都把编号说出来。 */
-function namedCards(result: CanvasReadResult, nodeIds: readonly string[]): CanvasAgentProjection {
+function namedCards(result: CanvasReadResult, nodeIds: readonly string[], versions?: ReadonlyMap<string, CanvasResultSubject["canvasResult"]>, canvasCosts?: Readonly<Record<string, string>>): CanvasAgentProjection {
   const byId = new Map(result.nodes.map((node) => [node.id, node]));
   const selectedIds = new Set(result.selectedNodeIds ?? []);
   const wanted = [...new Set(nodeIds)];
   const unknown = wanted.filter((id) => !byId.has(id));
   const left: string[] = [];
   let shownSelected = 0;
+  const fields: Evidence[] = [];
   // 留 1,000 字给最后那两句编号。
   const writer = createPromptWriter(MAX_CANVAS_PROMPT_CHARACTERS - 1_000);
   for (const id of wanted) {
     const node = byId.get(id);
     if (!node) continue;
     const card = [
-      cardLine(node, selectedIds.has(id), ""),
+      cardLine(node, selectedIds.has(id), "", versions?.get(id), canvasCosts?.[id]),
       node.prompt ? `完整提示词:\n${node.prompt}` : "",
       node.text ? `文本正文${node.textTruncated ? "(已截断)" : ""}:\n${node.text}` : "",
       node.shotTable ? formatShotTableForAgent({ id, title: node.title, table: node.shotTable }, SHOT_TABLE_COMPACT_CHARACTERS) : "",
     ].filter(Boolean).join("\n");
     // 头一张再长也给，截在哪看得见；后面的整张放得下才给。
-    if (!writer.text()) writer.appendRemaining(card);
+    let cut = false;
+    if (!writer.text()) cut = writer.appendRemaining(card);
     else if (!writer.appendLine(`\n${card}`)) { left.push(id); continue; }
     if (selectedIds.has(id)) shownSelected += 1;
+    if (node.text) fields.push(canvasBody(id, node.text, cut || node.textTruncated));
   }
   const ids = (list: readonly string[]) => boundedJoin(list, 400, ", ", (id) => compactHead(id, 120)).text;
   return {
@@ -191,7 +257,39 @@ function namedCards(result: CanvasReadResult, nodeIds: readonly string[]): Canva
       unknown.length ? `画布上没有这些编号: ${ids(unknown)}` : "",
     ].filter(Boolean).join("\n\n"),
     selection: { total: shownSelected, listed: shownSelected, omitted: 0 },
+    observed: { fields },
   };
+}
+
+function formatStoryboardsForAgent(storyboards: readonly AgentPricedStoryboard[], maxCharacters: number): string {
+  const writer = createPromptWriter(maxCharacters);
+  for (const sb of storyboards) {
+    const partialUnknown = sb.unknownCount && sb.totalCost && !sb.allUnknown
+      ? `, 另有 ${sb.unknownCount} 镜价未知未计入` : "";
+    const meta = [
+      `operationId=${sb.designId}`,
+      sb.aspectRatio ? `aspect=${sb.aspectRatio}` : "",
+      sb.totalCost ? `镜头合计=${sb.totalCost}${partialUnknown}` : "",
+    ].filter(Boolean).join(", ");
+    if (!writer.appendLine(`- 方案「${compactHead(sb.title, 80)}」(${meta})`)) break;
+    for (const anchor of sb.anchors) {
+      const line = `  - 参考卡「${compactHead(anchor.name, 60)}」(shotId=${anchor.id}, kind=${anchor.kind}${anchor.cost ? `, cost=${anchor.cost}` : ""})`;
+      if (!writer.appendLine(line)) return writer.text();
+    }
+    for (const shot of sb.shots) {
+      const attrs = [
+        `shotId=${shot.shotId}`,
+        shot.durationSec ? `${shot.durationSec}s` : "",
+        shot.aspect ? `aspect=${shot.aspect}` : "",
+        shot.model ? `model=${shot.model}` : "",
+        shot.cost ? `cost=${shot.cost}` : "",
+      ].filter(Boolean).join(", ");
+      const title = shot.title ? `「${compactHead(shot.title, 40)}」` : "";
+      const line = `  - 镜 ${shot.index}${title} (${attrs}): ${compactHead(shot.prompt, 80)}`;
+      if (!writer.appendLine(line)) return writer.text();
+    }
+  }
+  return writer.text();
 }
 
 /** Compact Pi presentation of the canonical, already-safe canvas.read result. */
@@ -203,9 +301,22 @@ export function formatCanvasForAgent(result: CanvasReadResult): string {
  * 紧凑文本的唯一 owner。选区那一块的不变量：节点行上的「选中」标记与总数对得上；
  * 选中的节点优先进入节点预算，放不下就明说列出了多少。给了 `nodeIds` 就只回那几张，账也只算那几张。截断不是静默的——`…` 说的是节点 / 边 / 分镜表被截了；写在提示词最前面，是说开头和上面某张相同。
  */
-export function projectCanvasForAgent(result: CanvasReadResult, nodeIds: readonly string[] = []): CanvasAgentProjection {
-  if (result.nodes.length === 0) return { text: "画布当前为空。", selection: EMPTY_SELECTION };
-  if (nodeIds.length) return namedCards(result, nodeIds);
+export function projectCanvasForAgent(
+  result: CanvasReadResult,
+  nodeIds: readonly string[] = [],
+  subjects?: readonly CanvasResultSubject[],
+  priced?: AgentPricedOverview | null,
+): CanvasAgentProjection {
+  if (result.nodes.length === 0) {
+    const storyboards = priced?.storyboards ?? [];
+    if (storyboards.length === 0) return { text: "画布当前为空。", selection: EMPTY_SELECTION };
+    return {
+      text: `画布当前为空。\n\n当前项目分镜方案（约价与生成按钮一致）：\n${formatStoryboardsForAgent(storyboards, MAX_CANVAS_PROMPT_CHARACTERS - 80)}`,
+      selection: EMPTY_SELECTION,
+    };
+  }
+  const versions = subjects?.length ? new Map(subjects.map(item => [item.targetId, item.canvasResult])) : undefined;
+  if (nodeIds.length) return namedCards(result, nodeIds, versions, priced?.canvasCosts);
 
   const selectedAll = result.selectedNodeIds ?? [];
   const selectedIds = new Set(selectedAll);
@@ -218,8 +329,16 @@ export function projectCanvasForAgent(result: CanvasReadResult, nodeIds: readonl
   const promptHeadOf = promptHeads(orderedNodes);
   const nodes = boundedJoin(orderedNodes, NODE_SUMMARY_BUDGET, "\n", (node) => {
     const promptHead = promptHeadOf(node);
-    return cardLine(node, selectedIds.has(node.id), `${promptHead ? ` | prompt: ${promptHead}` : ""}${node.text ? ` | text: ${compactHead(node.text, 60)}${node.textTruncated ? "(正文已截断)" : ""}` : ""}`);
+    return cardLine(
+      node,
+      selectedIds.has(node.id),
+      `${promptHead ? ` | prompt: ${promptHead}` : ""}${node.text ? ` | text: ${compactHead(node.text, 60)}${node.textTruncated ? "(正文已截断)" : ""}` : ""}`,
+      versions?.get(node.id),
+      priced?.canvasCosts?.[node.id],
+    );
   });
+  const shown = orderedNodes.slice(0, nodes.listed).filter(node => node.text)
+  const fullBodies = new Set(shown.filter(node => node.text === compactHead(node.text!, 60)).map(node => node.id))
   const listedSelected = orderedNodes.slice(0, nodes.listed).filter((node) => selectedIds.has(node.id)).length;
   const selection: CanvasSelectionAccount = selectedAll.length === 0
     ? EMPTY_SELECTION
@@ -244,32 +363,31 @@ export function projectCanvasForAgent(result: CanvasReadResult, nodeIds: readonl
   });
 
   // 完整提示词 / 正文跟所有选中的节点走；预算不够时沿用正文截断提示。
-  let promptTruncated = false;
-  let promptsOmitted = false;
   const coreTruncated = nodes.truncated || edges.truncated || tableBudgetTruncated;
-  for (const node of result.nodes) {
-    if (!selectedIds.has(node.id) || node.prompt.length <= 60) continue;
-    const heading = `「${compactHead(node.title, 80)}」(${compactHead(node.id, 120)}) 完整提示词:`;
-    if (writer.remaining() <= heading.length + 2) {
-      promptsOmitted = true;
-      break;
+  const selected = result.nodes.filter(node => selectedIds.has(node.id))
+  let truncated = false
+  let omitted = false
+  for (const field of ['prompt', 'text'] as const) {
+    for (const node of selected) {
+      const value = node[field]
+      if (!value || value === compactHead(value, 60)) continue
+      const label = field === 'prompt' ? '完整提示词' : '文本正文' + (node.textTruncated ? '(已截断)' : '')
+      const heading = `「${compactHead(node.title, 80)}」(${compactHead(node.id, 120)}) ${label}:`
+      if (writer.remaining() <= heading.length + 2) { omitted = true; break }
+      writer.appendLine('')
+      writer.appendLine(heading)
+      truncated = writer.appendRemaining(value, coreTruncated ? 2 : 0)
+      if (truncated) break
+      if (field === 'text') fullBodies.add(node.id)
     }
-    writer.appendLine("");
-    writer.appendLine(heading);
-    promptTruncated = writer.appendRemaining(node.prompt, coreTruncated ? 2 : 0);
-    if (promptTruncated) break;
+    if (truncated) break
   }
-  for (const node of result.nodes) {
-    if (promptTruncated || !selectedIds.has(node.id) || !node.text || node.text.length <= 60) continue;
-    const heading = `「${compactHead(node.title, 80)}」(${compactHead(node.id, 120)}) 文本正文${node.textTruncated ? "(已截断)" : ""}:`;
-    if (writer.remaining() <= heading.length + 2) {
-      promptsOmitted = true;
-      break;
-    }
+  if (priced?.storyboards.length && writer.remaining() > 160) {
     writer.appendLine("");
-    writer.appendLine(heading);
-    promptTruncated = writer.appendRemaining(node.text, coreTruncated ? 2 : 0);
+    writer.appendLine("分镜方案（约价与生成按钮一致）：");
+    writer.appendLine(formatStoryboardsForAgent(priced.storyboards, writer.remaining()));
   }
-  if ((coreTruncated || promptsOmitted) && !promptTruncated) writer.appendLine("…");
-  return { text: writer.text(), selection };
+  if ((coreTruncated || omitted) && !truncated) writer.appendLine("…");
+  const fields = shown.map(node => canvasBody(node.id, node.text!, !fullBodies.has(node.id) || node.textTruncated))
+  return { text: writer.text(), selection, observed: { fields } };
 }

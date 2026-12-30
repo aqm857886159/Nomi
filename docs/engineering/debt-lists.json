@@ -1,5 +1,5 @@
 {
-  "$comment": "已知问题清单与登记表的总账（2026-12-20，用户：发现的问题当下处理，不冻结存量）。kind：debt=已知问题清单（是债，只许减、清零后同一提交删清单文件和读它的门岗代码）；registry=合法名单（不是债）；capacity=容量上限（字节、行数，只许往下调）。判据在 scripts/check-rule-aliases.mjs：文件名带 baseline / allowlist / known-red / debt / freeze 的 .json 没登记 → 红；kind:debt 的项数比 merge-base 多 → 红；merge-base 上登记过、文件还在、条目却被删掉 → 红。",
+  "$comment": "已知问题清单与登记表的总账（2026-12-20，用户：发现的问题当下处理，不冻结存量）。kind：debt=已知问题清单（是债，只许减、清零后同一提交删清单文件和读它的门岗代码）；registry=合法名单（不是债）；capacity=容量上限（字节、行数，只许往下调）。判据在 scripts/check-rule-aliases.mjs：文件名带 baseline / allowlist / known-red / debt / freeze 的 .json 没登记 → 红；相对 merge-base 新增债务或将债务改类 → 红；merge-base 上登记过、非 check:filesize、非无读者历史审计报告且文件还在、条目却被删掉 → 红。",
   "entries": [
     {
       "file": "scripts/marketing/note-baseline.json",
@@ -10,11 +10,6 @@
       "file": "scripts/keydown-listener-baseline.json",
       "gate": "src/workbench/modalInputLayerCensus.test.ts",
       "kind": "capacity"
-    },
-    {
-      "file": "docs/audit/2026-09-09-ux-experience-merge-baseline.json",
-      "gate": "无读者（历史记录）",
-      "kind": "debt"
     },
     {
       "file": "docs/engineering/concept-owners/delivery.renderer-sync-ipc-freeze.json",
@@ -37,18 +32,13 @@
       "kind": "registry"
     },
     {
-      "file": "docs/engineering/real-media-debt.json",
-      "gate": "check:real-media-fixture",
-      "kind": "debt"
-    },
-    {
       "file": "docs/engineering/test-cold-import-baseline.json",
       "gate": "lint:ci",
       "kind": "debt"
     },
     {
       "file": "electron/capabilityCore/fixtures/live-generation-runtime.baseline-33.json",
-      "gate": "无读者（夹具）",
+      "gate": "electron/capabilityCore/liveGenerationRuntime.performance.test.ts、electron/capabilityCore/liveGenerationRuntime.realCatalog.performance.test.ts",
       "kind": "debt"
     },
     {
@@ -77,16 +67,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/agent-facing-tool-names-baseline.json",
-      "gate": "check:agent-facing-tool-names",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/announced-card-rendered-baseline.json",
-      "gate": "check:announced-card",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/boundaries-baseline.json",
       "gate": "check:boundaries",
       "kind": "debt"
@@ -102,16 +82,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/control-copy-baseline.json",
-      "gate": "check:controls",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/dangling-tailwind-baseline.json",
-      "gate": "check:dangling-tailwind",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/design-bypass-baseline.json",
       "gate": "check:controls",
       "kind": "debt"
@@ -119,16 +89,6 @@
     {
       "file": "scripts/design-row-edge-baseline.json",
       "gate": "check:tokens",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/doc-status-baseline.json",
-      "gate": "check:doc-status",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/docs-index-baseline.json",
-      "gate": "check:docs-index",
       "kind": "debt"
     },
     {
@@ -187,28 +147,13 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/media-import-owner-baseline.json",
-      "gate": "check:media-import-owner",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/mockup-contracts-baseline.json",
-      "gate": "check:mockup-contracts",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/mockup-contracts-html-baseline.json",
-      "gate": "check:mockup-contracts",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/model-face-baseline/_meta.json",
       "gate": "scripts/check-model-face-frozen.mjs",
       "kind": "debt"
     },
     {
       "file": "scripts/model-schema-baseline.json",
-      "gate": "check:model-schema",
+      "gate": "electron/agentLane/laneToolInputBoundary.test.ts、laneOutboundWireEvidence.test.ts（只读空表）",
       "kind": "debt"
     },
     {
@@ -219,11 +164,6 @@
     {
       "file": "scripts/overlay-z-baseline.json",
       "gate": "check:tokens",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/platform-archetypes-baseline.json",
-      "gate": "check:platform-archetypes",
       "kind": "debt"
     },
     {
@@ -262,18 +202,8 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/test-types-baseline.json",
-      "gate": "check:test-types",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/tool-face-baseline.json",
       "gate": "check:tool-face",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/unmapped-token-baseline.json",
-      "gate": "check:dangling-tailwind",
       "kind": "debt"
     },
     {
@@ -283,7 +213,7 @@
     },
     {
       "file": "scripts/vocabularies-baseline.json",
-      "gate": "scripts/check-vocabularies-test-helpers.mjs",
+      "gate": "check:vocabularies",
       "kind": "debt"
     },
     {
@@ -298,23 +228,18 @@
     },
     {
       "file": "tests/ux/feel-baseline.json",
-      "gate": "check:feel",
+      "gate": "scripts/feel-nightly.mjs",
       "kind": "debt"
     },
     {
       "file": "tests/ux/feel-exemptions.json",
-      "gate": "check:feel",
+      "gate": "scripts/feel-nightly.mjs",
       "kind": "registry"
     },
     {
       "file": "tests/ux/full-walk/escapeLedger/USER-20261016-main-process-decode-freeze.json",
       "gate": "check:escape-ledger",
       "kind": "registry"
-    },
-    {
-      "file": "tests/ux/full-walk/outcomeDebts.json",
-      "gate": "tests/ux/full-walk/monitor.mjs",
-      "kind": "debt"
     },
     {
       "file": "electron/integrationCertification/integrationSession.ts",
@@ -337,21 +262,6 @@
       "kind": "debt"
     },
     {
-      "file": "src/workbench/timeline/kernel/timelineKernel.ts",
-      "gate": "check:filesize",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/concept-owners-lib.mjs",
-      "gate": "check:filesize",
-      "kind": "debt"
-    },
-    {
-      "file": "electron/productionRun/productionRunService.ts",
-      "gate": "check:filesize",
-      "kind": "debt"
-    },
-    {
       "file": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
       "gate": "check:filesize",
       "kind": "debt"
@@ -367,37 +277,7 @@
       "kind": "debt"
     },
     {
-      "file": "src/workbench/generationCanvas/nodes/ClipNode.tsx",
-      "gate": "check:filesize",
-      "kind": "debt"
-    },
-    {
-      "file": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
-      "gate": "check:filesize",
-      "kind": "debt"
-    },
-    {
-      "file": "src/ui/onboarding/OnboardingDrawer.tsx",
-      "gate": "check:filesize",
-      "kind": "debt"
-    },
-    {
-      "file": "src/workbench/assets/AssetLibraryPanel.tsx",
-      "gate": "check:filesize",
-      "kind": "debt"
-    },
-    {
       "file": "src/ui/onboarding/CustomCallEditor.tsx",
-      "gate": "check:filesize",
-      "kind": "debt"
-    },
-    {
-      "file": "electron/capabilityCore/mcpGenerationTools.ts",
-      "gate": "check:filesize",
-      "kind": "debt"
-    },
-    {
-      "file": "electron/catalog/assetLocalization.ts",
       "gate": "check:filesize",
       "kind": "debt"
     },

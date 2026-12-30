@@ -3,7 +3,7 @@ import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { CanvasEmptyState } from '../components/CanvasEmptyState'
 import { resolveCanvasCreationSurface } from '../components/canvasToolbarModel'
-import { CanvasNavigationStack } from '../components/CanvasNavigationStack'
+import { CanvasBottomRow, CanvasNavigationStack } from '../components/CanvasNavigationStack'
 import NodeContextMenu, { type NodeContextMenuAction } from '../components/NodeContextMenu'
 import FrameContextMenu, { type FrameContextMenuAction } from '../components/FrameContextMenu'
 import type { CanvasFrameMenuState } from '../components/useCanvasFrameActions'
@@ -110,6 +110,12 @@ export function GenerationCanvasReactFlowOverlays({
 }: GenerationCanvasReactFlowOverlaysProps): JSX.Element {
   // 选区在浮层这一层自己订阅（右键菜单的「编组 / 复制变体」、小地图的选中高亮），画布壳不因选中重渲。
   const selectedNodeIds = useGenerationCanvasStore((state) => state.selectedNodeIds)
+  const fitExamples = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (!fitExamples.current || !nodes.length) return
+    fitExamples.current = false
+    if (!readOnly && activeCategoryId === 'shots') onFitView()
+  }, [activeCategoryId, nodes.length, onFitView, readOnly])
   const selectedSet = React.useMemo(() => new Set(selectedNodeIds), [selectedNodeIds])
   // 添加菜单偏好在共同宿主层加载一次：0 节点空画布起步格、有节点底部工具条与空白右键菜单共用同一份显隐/排序，0→1 节点切换无异步迟滞重排。
   React.useEffect(() => {
@@ -124,13 +130,34 @@ export function GenerationCanvasReactFlowOverlays({
   const menuTarget = connectionCreateMenu?.sourceSide === 'left' && connectionCreateMenu.sourceKind === 'node'
     ? allNodes.find((node) => node.id === connectionCreateMenu.sourceNodeId)
     : undefined
+  const navigation = (
+    <CanvasNavigationStack
+      readOnly={readOnly}
+      nodes={nodes}
+      selectedIds={selectedSet}
+      zoom={zoom}
+      zoomPercent={zoomPercent}
+      offset={offset}
+      stageSize={stageSize}
+      minimapVisible={minimapVisible}
+      onToggleMinimap={onToggleMinimap}
+      onJumpToCanvasPoint={onJumpToCanvasPoint}
+      onFitView={onFitView}
+      onResetView={onResetView}
+      onTidy={onTidy}
+      onZoomTo={onZoomTo}
+      frameToolArmed={frameToolArmed}
+      onToggleFrameTool={onToggleFrameTool}
+    />
+  )
   return (
     <>
       {screenshotOverlay}
       {nodes.length === 0 ? (
-        <CanvasEmptyState activeCategoryId={activeCategoryId} getInsertionPosition={getInsertionPosition} readOnly={readOnly} />
-      ) : resolveCanvasCreationSurface({ readOnly, nodeCount: nodes.length }) === 'toolbar' ? (
-        <CanvasToolbar getInsertionPosition={getInsertionPosition} categoryId={activeCategoryId} stageWidth={stageSize.width || undefined} />
+        <CanvasEmptyState
+          activeCategoryId={activeCategoryId} totalNodes={allNodes.length} getInsertionPosition={getInsertionPosition}
+          navigation={navigation} readOnly={readOnly} stageWidth={stageSize.width || undefined} onFitAfterPlacement={() => { fitExamples.current = true }}
+        />
       ) : null}
       <CanvasPickModeLayer />
       {contextNodeMenu && contextNodeMenu.target !== 'blank' ? (
@@ -149,25 +176,19 @@ export function GenerationCanvasReactFlowOverlays({
         />
       ) : contextNodeMenu ? (
         <NodeAddMenu
-          className="generation-canvas-react-flow__context-node-menu generation-canvas-v2__context-node-menu z-[20]"
-          style={{ left: contextNodeMenu.stageX, top: contextNodeMenu.stageY }}
+          className="generation-canvas-react-flow__context-node-menu generation-canvas-v2__context-node-menu"
+          point={{ x: contextNodeMenu.clientX, y: contextNodeMenu.clientY }}
+          onClose={onCloseContextNodeMenu}
           onPointerDown={(event) => event.stopPropagation()}
-          onContextMenu={(event) => event.preventDefault()}
           onAddNode={onAddContextNode}
           onImportFiles={onImportContextFiles}
         />
       ) : null}
       {frameMenu ? (
         <FrameContextMenu
-          className="generation-canvas-react-flow__frame-menu generation-canvas-v2__frame-menu z-[20]"
-          style={{ left: frameMenu.stageX, top: frameMenu.stageY }}
-          frameName={frameMenu.frameName}
-          canGenerate={frameMenu.canGenerate}
-          generateDisabledReason={frameMenu.generateDisabledReason}
-          canSendToTimeline={frameMenu.canSendToTimeline}
-          timelineDisabledReason={frameMenu.timelineDisabledReason}
+          className="generation-canvas-react-flow__frame-menu generation-canvas-v2__frame-menu"
+          {...frameMenu}
           onPointerDown={(event) => event.stopPropagation()}
-          onContextMenu={(event) => event.preventDefault()}
           onAction={onFrameMenuAction}
         />
       ) : null}
@@ -204,24 +225,14 @@ export function GenerationCanvasReactFlowOverlays({
           </AssetPickerPopover>
         </div>
       ) : null}
-      <CanvasNavigationStack
-        readOnly={readOnly}
-        nodes={nodes}
-        selectedIds={selectedSet}
-        zoom={zoom}
-        zoomPercent={zoomPercent}
-        offset={offset}
-        stageSize={stageSize}
-        minimapVisible={minimapVisible}
-        onToggleMinimap={onToggleMinimap}
-        onJumpToCanvasPoint={onJumpToCanvasPoint}
-        onFitView={onFitView}
-        onResetView={onResetView}
-        onTidy={onTidy}
-        onZoomTo={onZoomTo}
-        frameToolArmed={frameToolArmed}
-        onToggleFrameTool={onToggleFrameTool}
-      />
+      {nodes.length > 0 || readOnly ? (
+        <CanvasBottomRow>
+          {navigation}
+          {resolveCanvasCreationSurface({ readOnly, nodeCount: nodes.length }) === 'toolbar' ? (
+            <CanvasToolbar getInsertionPosition={getInsertionPosition} categoryId={activeCategoryId} />
+          ) : null}
+        </CanvasBottomRow>
+      ) : null}
       {hasBatchPlanPreview ? (
         // 批量确认条：舞台层，与导航簇、加节点条平级（不是导航簇的孩子）；波次徽标由它自己经 ViewportPortal 落到节点上。
         <React.Suspense fallback={null}>

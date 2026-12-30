@@ -99,6 +99,7 @@
     {
       "place": "Agent 面板级失败条（输入框上方，起不来 / 连不上 / 整轮失败）",
       "files": [
+        "src/workbench/ai/residentPanelNotices.tsx",
         "src/workbench/ai/ProjectAgentResidentShell.tsx"
       ],
       "board": "FailureActionsOneTable",
@@ -134,6 +135,10 @@
     {
       "file": "src/devlab/designLab/v4/states/03-flow.tsx",
       "reason": "设计实验室 v4 流程屏，用假数据演示既有错误条，不是产品里的一处"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "reason": "成品下方只在 release-regenerate 时复用 NodeErrorReport，显示上次结果不明的提示。这里不会显示本板 fa.node-title 的本机拦截标题。"
     },
     {
       "file": "src/devlab/designLab/retiredModels/retiredModelsLabKit.tsx",

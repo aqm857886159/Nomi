@@ -7,7 +7,9 @@ import type { ProductionRunListChange, ProductionRunSummary } from '../../../ele
 import '../../i18n'
 import { TaskCenterButton } from './TaskCenterButton'
 import { TaskCenterPanel } from './TaskCenterPanel'
+import { useTaskCenterOverlayStore } from './taskCenterOverlayStore'
 import { useProductionRunStore } from '../production/productionRunStore'
+import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 
 vi.mock('./TaskCenterPanel', () => ({ TaskCenterPanel: vi.fn(() => null) }))
 
@@ -57,6 +59,7 @@ function fixture() {
     }),
     ring: () => host.querySelector('[data-task-center-ring]'),
     dot: () => host.querySelector('[data-task-center-dot]'),
+    pending: () => host.querySelector('[data-task-center-trigger]')?.getAttribute('data-task-center-pending'),
     progress: () => host.querySelector('[data-task-center-trigger]')?.getAttribute('data-task-center-progress'),
     panel: () => vi.mocked(TaskCenterPanel).mock.calls.at(-1)![0],
   }
@@ -79,11 +82,53 @@ describe('TaskCenterButton project snapshots', () => {
     vi.clearAllMocks()
   })
 
+  it('keeps the production activity ring during generation and export', async () => {
+    const { entries, batches } = useGenerationQueueStore.getState()
+    try {
+      await view.render('a')
+      act(() => useGenerationQueueStore.setState({
+        entries: [{
+          id: 'b1:shot',
+          batchId: 'b1',
+          nodeId: 'shot',
+          waveIndex: 0,
+          state: 'queued',
+          enqueuedAt: 1000,
+        }],
+        batches: {
+          b1: {
+            id: 'b1', projectId: 'a', createdAt: 0, total: 1,
+            cancelRequested: false, paused: false, consecutiveFailures: 0,
+          },
+        },
+      }))
+      expect(view.pending()).toBe('1')
+      expect(view.ring()).toBeNull()
+
+      view.change({ type: 'upsert', summary: run('running', 1) })
+      expect(view.pending()).toBe('2')
+      expect(view.ring()?.querySelector('circle[stroke-dasharray="28 54"]')).toBeTruthy()
+      expect(view.ring()?.querySelector('[stroke-dashoffset]')).toBeNull()
+      expect(view.progress()).toBeNull()
+
+      view.pushJob('progress', job('encoding', 0.65))
+      expect(view.ring()).toBeTruthy()
+      expect(view.progress()).toBeNull()
+
+      view.change({ type: 'upsert', summary: run('completed', 2) })
+      expect(view.ring()).toBeNull()
+      expect(view.pending()).toBe('2')
+    } finally {
+      act(() => useGenerationQueueStore.setState({ entries, batches }))
+    }
+  })
+
   it('loads both snapshots once and stays idle after 3500ms', async () => {
     view.productionRuns.list.mockResolvedValue([run('completed')])
     view.exports.list.mockResolvedValue([job('encoding', 0.42), job('failed', 0, 'b')])
     await view.render('a')
-    expect(view.progress()).toBe('42')
+    expect(view.progress()).toBeNull()
+    expect(view.panel().exportJobs[0]?.progress.ratio).toBe(0.42)
     expect(view.dot()).toBeNull()
     expect(view.panel().productionRuns[0]?.status).toBe('completed')
     await act(async () => { vi.advanceTimersByTime(3500) })
@@ -128,13 +173,20 @@ describe('TaskCenterButton project snapshots', () => {
     expect(view.ring()).toBeTruthy()
   })
 
-  it('updates the export ring, panel and error dot even if the first selection was unavailable', async () => {
+  it('keeps export progress in the panel and does not toggle it closed on a second request', async () => {
     view.exports.list.mockRejectedValueOnce(new Error('no active project'))
     await view.render('a')
     view.pushJob('status', job('queued'))
-    expect(view.ring()).toBeTruthy()
+    expect(view.pending()).toBe('1')
+    expect(view.ring()).toBeNull()
     view.pushJob('progress', job('encoding', 0.65))
-    expect(view.progress()).toBe('65')
+    expect(view.progress()).toBeNull()
+    expect(view.ring()).toBeNull()
+    for (let count = 0; count < 2; count += 1) {
+      act(() => useTaskCenterOverlayStore.setState(({ openRequestSeq }) => ({ openRequestSeq: openRequestSeq + 1 })))
+      expect(view.panel().opened).toBe(true)
+      expect(view.panel().exportJobs[0]?.progress.ratio).toBe(0.65)
+    }
     view.pushJob('result', job('succeeded', 1))
     expect(view.ring()).toBeNull()
     expect(view.panel().exportJobs[0]?.status).toBe('succeeded')
@@ -157,12 +209,14 @@ describe('TaskCenterButton project snapshots', () => {
     view.change({ type: 'upsert', summary: run('completed', 3) })
     view.change({ type: 'deleted', projectId: 'a', runId: 'gone', revision: 4 })
     view.pushJob('progress', job('encoding', 0.81))
-    expect(view.progress()).toBe('81')
+    expect(view.progress()).toBeNull()
+    expect(view.panel().exportJobs[0]?.progress.ratio).toBe(0.81)
     await act(async () => {
       finishRuns([run('running', 1), run('running', 2, 'a', 'gone'), run('completed', 1, 'a', 'past')])
       finishJobs([job('queued'), job('cancelled', 0, 'a', 'past')])
     })
-    expect(view.progress()).toBe('81')
+    expect(view.progress()).toBeNull()
+    expect(view.panel().exportJobs[0]?.progress.ratio).toBe(0.81)
     expect(view.panel().productionRuns.map(item => item.runId).sort()).toEqual(['past', 'r'])
     expect(view.panel().exportJobs).toHaveLength(2)
   })
@@ -187,7 +241,8 @@ describe('TaskCenterButton project snapshots', () => {
       finishRuns([run('running')])
       finishJobs([job('failed')])
     })
-    expect(view.progress()).toBe('35')
+    expect(view.progress()).toBeNull()
+    expect(view.panel().exportJobs[0]?.progress.ratio).toBe(0.35)
     expect(view.dot()).toBeNull()
     expect(view.panel().productionRuns).toEqual([])
     await view.render(null)

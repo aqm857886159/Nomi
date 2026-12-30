@@ -2,13 +2,17 @@
 // 节点卡、分镜镜头行 / 参考卡、任务中心都从这里取，不各写一份 querySelector / CustomEvent。
 import { storedModelName } from '../generationCanvas/nodes/storedModelName'
 import { peekExactCatalogRowLabel } from '../../config/modelCatalogCache'
-import { IconListCheck, IconCode, IconListDetails, IconPhoto, IconRefresh, IconReplace, IconSettings, IconWand } from '@tabler/icons-react'
+import { IconListCheck, IconCode, IconExternalLink, IconListDetails, IconPhoto, IconRefresh, IconReplace, IconSettings, IconWand } from '@tabler/icons-react'
 import i18n from '../../i18n'
-import { isKnownVendor } from '../../config/knownVendors'
+import { getKnownVendor, isKnownVendor } from '../../config/knownVendors'
 import { setPendingCustomCallIntent } from '../../ui/onboarding/customCallIntent'
 import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
+import { OFFICIAL_VENDOR_TOP_UP_URLS } from '../../../electron/shared/vendorDomains'
+import { parseVendorErrorFromMessage } from '../../../electron/shared/generationFailureWire'
 import { isComfyuiVendorKey } from '../generationCanvas/model/comfyuiVendor'
 import { parameterReferenceModelIdentity } from '../../../electron/shared/contracts/parameterReferenceContract'
+import { nodeSelectedModelAddress } from '../generationCanvas/nodes/controls/parameterControlModel'
+import { markTopUpOpened, peekCachedTopUpUrl } from '../generationCanvas/spend/useVendorBalance'
 import type { GenerationErrorAction } from './narrate'
 
 export const FAILURE_ACTION_ICON: Readonly<Record<GenerationErrorAction, typeof IconRefresh>> = {
@@ -16,6 +20,7 @@ export const FAILURE_ACTION_ICON: Readonly<Record<GenerationErrorAction, typeof 
   'switch-model': IconReplace,
   'switch-same-capability': IconReplace,
   'open-model-access': IconSettings,
+  'top-up': IconExternalLink,
   'fix-model-kind': IconWand,
   // 「查看任务」去的是任务中心：和任务中心按钮同一个动作，用同一个图标。
   reconcile: IconListCheck,
@@ -69,6 +74,45 @@ export function openModelAccess(): void {
   window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } }))
 }
 
+/** 从失败记录、结构化错误报文或节点模型选择中提取产生余额不足的那家供应商 key。 */
+export function failureVendorKeyOf(input: {
+  message?: string
+  attemptVendorKey?: string
+  meta?: Record<string, unknown>
+}): string | undefined {
+  const fromAttempt = input.attemptVendorKey?.trim()
+  if (fromAttempt) return fromAttempt
+  const fromWire = input.message ? parseVendorErrorFromMessage(input.message)?.vendorKey?.trim() : ''
+  if (fromWire) return fromWire
+  const fromMeta = nodeSelectedModelAddress(input.meta).vendorKey?.trim()
+  return fromMeta || undefined
+}
+
+/** 余额不足「去充值」的唯一目标地址：与画布发送键的「去充值」共用同一份官方充值页 / 缓存 balance.topUpUrl。 */
+export function resolveVendorTopUpUrl(vendorKey?: string): string | null {
+  const key = vendorKey?.trim()
+  if (!key) return null
+  const cached = peekCachedTopUpUrl(key)
+  if (cached) return cached
+  const root = builtinVendorKeyOfKey(key)
+  const official = OFFICIAL_VENDOR_TOP_UP_URLS[root]
+  if (official) return official
+  const promo = getKnownVendor(root)?.promo?.url?.trim()
+  return promo || null
+}
+
+/** 「去充值」：打开与发送键同一充值地址并登记切回自动刷新余额；无充值地址的自定义中转回退设置 › 模型。 */
+export function openVendorTopUp(vendorKey?: string, explicitUrl?: string): void {
+  const url = explicitUrl?.trim() || resolveVendorTopUpUrl(vendorKey)
+  if (!url) {
+    openModelAccess()
+    return
+  }
+  const key = vendorKey?.trim()
+  if (key) markTopUpOpened(key)
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
 const nextFrame = () => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()) })
 
 /** 节点还没挂上屏时，每隔这么多帧再对焦一次（生成页第一次打开要先懒加载，那一帧派的对焦没人接）。 */
@@ -76,6 +120,7 @@ const REFOCUS_EVERY_FRAMES = 30
 
 type NodeWaitOptions = Readonly<{
   focus: (nodeId: string) => void
+  source?: Element | null
   waitFrame?: () => Promise<void>
   maxAttempts?: number
 }>
@@ -93,7 +138,16 @@ function visibleNode(nodeId: string, stage: Element | null): Element | null {
 /** 把画布带到这个节点（`focus`：切到画布、选中、居中），等要对焦的控件出现；约 2 秒没出现就停在节点上，不编报错。 */
 async function onNodeControlReady(nodeId: string, options: NodeWaitOptions, act: (node: Element | null) => boolean): Promise<boolean> {
   const { focus, waitFrame = nextFrame, maxAttempts = 120 } = options
+  // 列表和隐藏的画布同时保留同一节点。发起操作的详情卸载时，不能转去操作画布副本。
+  const detail = options.source?.closest('[data-list-detail]')
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (detail) {
+      if (!options.source?.isConnected || !detail.contains(options.source)) return false
+      if (detail.getAttribute('data-node-id') !== nodeId || detail.closest('[inert]')) return false
+      if (act(detail.querySelector('[data-inspector-composer]'))) return true
+      await waitFrame()
+      continue
+    }
     const stage = document.querySelector('.generation-canvas-v2__stage')
     // A passing card may intersect the stage before its picker arrives. Never restart a live pan.
     const moving = stage?.hasAttribute('data-viewport-animating')

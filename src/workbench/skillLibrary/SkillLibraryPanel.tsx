@@ -14,13 +14,16 @@ import { IconPackage, IconUpload, IconWand } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { DesignEmptyState, DesignSearchInput, WorkbenchIconButton } from '../../design'
 import { notify } from '../../ui/notificationPolicy'
+import { showInfoToast } from '../../utils/showInfoToast'
 import { showUndoToast } from '../../utils/showUndoToast'
 import { useWorkbenchStore } from '../workbenchStore'
+import { openAgent } from '../../ui/app-shell/shell/agentFormStore'
 import type { SkillListItemDto } from '../api/skillApi'
 import { useWorkbenchSkills } from './useWorkbenchSkills'
 import { parseSkillImportFile, type SkillImportParse } from './parseSkillImport'
 import { parseSkillDrop } from './skillDropIntake'
 import { markLibraryUsed, sortByLibraryUsage, useLibraryUsageVersion } from '../library/libraryDiscovery'
+import { consumeContentDeepLink, usePendingContentDeepLink } from '../library/libraryContentDeepLink'
 import { galleryEntries, matchesGalleryQuery, type SkillGalleryEntry } from './skillGallery'
 import { SkillDetail } from './SkillDetail'
 import { SkillMedia } from './SkillMedia'
@@ -42,6 +45,14 @@ import { LibrarySectionList, type LibraryGridSpec } from '../library/LibrarySect
 import { useElementWidth } from '../creation/storyboard/shotRow/useElementWidth'
 
 const SKILL_AUTHOR_KEY = 'skill-author'
+
+// 草稿只有一个技能或提示词位。复用已有的移除操作，抽屉没有替换授权。
+function skillConflict(state: ReturnType<typeof useWorkbenchStore.getState>, key: string) {
+  if (state.creationActiveSkill?.key === key) return undefined
+  if (state.projectAgentDraftIntent?.systemPrompt !== undefined) return 'libraries.skill.recoveredDraft' as const
+  if (state.creationActiveSkill || state.selectedLibraryPrompt) return 'libraries.skill.occupied' as const
+  return undefined
+}
 
 /** 条卡排法（量自拍板图）：宽页 78 高、列距 / 行距 12、组距 22，最多 3 列；抽屉 66 高、行距 6、组距 16。 */
 const SKILL_GRID: Record<LibraryHost, LibraryGridSpec> = {
@@ -71,23 +82,44 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const setScrollElement = React.useCallback((element: HTMLDivElement | null) => { scrollElementRef.current = element }, [])
   const usageVersion = useLibraryUsageVersion()
 
-  const { items, remove, importPackage, exportPackage } = useWorkbenchSkills(true)
-  const setWorkspaceMode = useWorkbenchStore((s) => s.setWorkspaceMode)
-  const setCreationActiveSkill = useWorkbenchStore((s) => s.setCreationActiveSkill)
+  const { items, loaded = true, loading = false, error = null, remove, importPackage, exportPackage } = useWorkbenchSkills(true)
+  const pendingDeepLink = usePendingContentDeepLink()
+  const blocked = useWorkbenchStore(s => selected ? skillConflict(s, selected.skill.name) : undefined)
+  const authorBlocked = useWorkbenchStore(s => skillConflict(s, SKILL_AUTHOR_KEY))
 
   // 项目库页上没有打开的项目：「放进对话」「用 AI 新建」挂的芯片没有对话可去，会漏进下一个新建的项目（真机 J-01）。
   // 这两颗在页上禁用并说原因（C1），在项目里的抽屉里照常。
   const needsProjectReason = page ? t('libraries.layout.needsProject') : undefined
 
+  const allEntries = React.useMemo(() => galleryEntries(items, i18n.language), [items, i18n.language])
+
+  React.useEffect(() => {
+    if (!pendingDeepLink || pendingDeepLink.kind !== 'skill' || !loaded || loading) return
+    const { slug, requestId } = pendingDeepLink
+    const matched = allEntries.find(
+      (entry) =>
+        entry.skill.name === slug ||
+        entry.skill.directoryName === slug ||
+        entry.id === slug ||
+        entry.id === `skill:${slug}`,
+    )
+    consumeContentDeepLink(requestId)
+    if (matched) {
+      setSelected(matched)
+    } else if (!error) {
+      showInfoToast(t('libraries.skill.deepLinkNotFound', { slug }), `skill-deep-link:${slug}`)
+    }
+  }, [pendingDeepLink, loaded, loading, error, allEntries, t])
+
   const sections = React.useMemo(() => {
     // The usage hook is the same-window invalidation signal for recency.
     void usageVersion
     return buildLibrarySections(
-      galleryEntries(items, i18n.language),
+      allEntries,
       (entry) => (entry.skill.origin === 'user' ? { segment: 'mine' } : { segment: 'builtin', group: entry.group }),
       { mine: t('libraries.layout.mine'), other: t('libraries.layout.other') },
     ).map((section) => ({ ...section, items: sortByLibraryUsage(section.items, 'skill', (entry) => entry.skill.directoryName) }))
-  }, [items, i18n.language, t, usageVersion])
+  }, [allEntries, t, usageVersion])
   const navGroups = React.useMemo(() => libraryNavGroups(sections, t('libraries.layout.all')), [sections, t])
   const spec = SKILL_GRID[host]
   const width = useElementWidth(scrollElementRef, 'content') ?? 0
@@ -99,24 +131,22 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
     homeCount: libraryHomeCount(columns),
   }), [sections, category, trimmedQuery, columns])
 
-  // 在创作区锁定一个技能并切到创作区（与 ActiveSkillChip 的 onSelect 同口径）；抽屉随工作模式切换自己让开。
-  const gotoCreationWith = React.useCallback(
-    (skill: { key: string } | null) => {
-      setCreationActiveSkill(skill)
-      setWorkspaceMode('creation')
-    },
-    [setCreationActiveSkill, setWorkspaceMode],
-  )
+  const putInChat = (key: string): boolean => {
+    const state = useWorkbenchStore.getState()
+    if (page || skillConflict(state, key)) return false
+    // 重复点同一个只打开当前页助手，保留已有版本和修订号。
+    if (state.creationActiveSkill?.key !== key) state.setCreationActiveSkill({ key })
+    openAgent(state.workspaceMode)
+    return true
+  }
 
-  const handleAddToChat = React.useCallback(
-    (skill: SkillListItemDto) => {
-      gotoCreationWith({ key: skill.name })
-      markLibraryUsed('skill', skill.directoryName)
-    },
-    [gotoCreationWith],
-  )
+  const handleAddToChat = (skill: SkillListItemDto) => {
+    if (!putInChat(skill.name)) return
+    markLibraryUsed('skill', skill.directoryName)
+    setSelected(null)
+  }
 
-  const handleNewWithAi = React.useCallback(() => gotoCreationWith({ key: SKILL_AUTHOR_KEY }), [gotoCreationWith])
+  const handleNewWithAi = () => { putInChat(SKILL_AUTHOR_KEY) }
 
   // 导出：技能包对象 → JSON Blob → 浏览器下载，不弹系统对话框。
   const handleExport = React.useCallback(
@@ -256,7 +286,8 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   ) : (
     <>
       {importButton}
-      <WorkbenchIconButton size="sm" icon={<IconWand />} label={t('libraries.skill.createAria')} onClick={handleNewWithAi} data-skill-new />
+      <WorkbenchIconButton size="sm" icon={<IconWand />} label={t('libraries.skill.createAria')} onClick={handleNewWithAi}
+        disabled={Boolean(authorBlocked)} title={authorBlocked ? t(authorBlocked) : t('libraries.skill.createAria')} data-skill-new />
     </>
   )
 
@@ -356,9 +387,9 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       {selected ? (
         <SkillDetail
           entry={selected}
-          addToChatBlockedReason={needsProjectReason}
+          addToChatBlockedReason={needsProjectReason ?? (blocked ? t(blocked) : undefined)}
           onClose={() => setSelected(null)}
-          onAddToChat={() => { handleAddToChat(selected.skill); setSelected(null) }}
+          onAddToChat={() => handleAddToChat(selected.skill)}
           onExport={() => { void handleExport(selected.skill) }}
           onDelete={selected.skill.origin === 'user' ? () => { void handleDelete(selected.skill); setSelected(null) } : undefined}
         />

@@ -6,7 +6,7 @@ import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import { promptSlashRows } from '../../assets/promptSlashRows'
 import type { PromptSlashRow, SuggestionKeys } from '../../assets/promptSuggestionMenu'
 import { matchesLibraryQuery } from '../../library/libraryDiscovery'
-import { skillDisplayTitle } from '../../skillLibrary/skillDisplay'
+import { skillDisplaySummary, skillDisplayTitle } from '../../skillLibrary/skillDisplay'
 
 type AgentSlashItems = {
   skills: readonly SkillListItemDto[]
@@ -17,14 +17,13 @@ type AgentSlashItems = {
 }
 
 export function buildAgentSlashRows(input: AgentSlashItems & { query: string; language: string; sectionSkills: string }): PromptSlashRow[] {
-  const locale = input.language.startsWith('zh') ? 'zh-CN' : 'en'
   const skills = input.skills
     .filter(skill => skill.curation?.kind !== 'effect')
     .sort((a, b) => a.origin === b.origin ? 0 : a.origin === 'user' ? -1 : 1)
     .map(skill => ({
       id: 'skill:' + skill.name, skillKey: skill.name,
       name: skillDisplayTitle(skill, input.language),
-      desc: skill.curation?.summary[locale] ?? skill.description ?? skill.stageLabels.join(' · '),
+      desc: skillDisplaySummary(skill, input.language) || skill.stageLabels.join(' · '),
       cover: skill.cover,
       preview: skill.preview,
       illustration: skill.curation?.preview?.provenance === 'illustration',
@@ -40,24 +39,20 @@ export function useAgentSlashMenu(input: AgentSlashItems & {
   setPopover: React.Dispatch<React.SetStateAction<ComposerPopover | null>>
   onSelectSkill(key: string): void
   onSelectPrompt(prompt: LibraryPrompt | null): void
-  getDraft(): string
-  clearSlashDraft(): void
-  focusComposer(): void
 }) {
   const { t, i18n } = useTranslation()
   const pickerRef = React.useRef<SuggestionKeys | null>(null)
   const { setPopover } = input
   const closeSkill = React.useCallback(() => setPopover(current => current === 'skill' ? null : current), [setPopover])
   const togglePopover = React.useCallback((next: ComposerPopover, open?: boolean) => {
-    if (next === 'skill' && open === false) closeSkill()
-    else setPopover(current => current === next && !open ? null : next)
-  }, [closeSkill, setPopover])
+    // 说了开还是关就照做；关一个已经关着的不动：Esc 会从面板和弹窗两处各说一次「关」。
+    setPopover(current => (open ?? current !== next) ? next : current === next ? null : current)
+  }, [setPopover])
   const handleDraftWrite = React.useCallback((text: string) => {
     if (text === '') closeSkill()
   }, [closeSkill])
   return {
     togglePopover, handleDraftWrite, pickerRef,
-    openedBySlash: input.popover === 'skill',
     dismissPopover: () => setPopover(null),
     handleComposerKeyDown: (event: KeyboardEvent) => pickerRef.current?.onKeyDown(event) ?? false,
     commandRows: (query: string) => buildAgentSlashRows({ ...input, query, language: i18n.language, sectionSkills: t('agentPanelV4.sectionSkills') }),
@@ -65,7 +60,5 @@ export function useAgentSlashMenu(input: AgentSlashItems & {
       if (row.prompt) input.onSelectPrompt(row.prompt)
       else if (row.skillKey) input.onSelectSkill(row.skillKey)
     },
-    // The resident shell also hosts model and permission pickers. Only the editor owns slash search.
-    categories: undefined, commandQuery: undefined, setCommandQuery: undefined,
   }
 }

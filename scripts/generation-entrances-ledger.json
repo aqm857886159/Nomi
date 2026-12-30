@@ -13,7 +13,7 @@
       "site": "electron/capabilityCore/canvasTransportProvider.ts::runTask",
       "count": 1,
       "entrances": ["canvas-node-run"],
-      "note": "画布单节点 ↑ 收敛后的那条路：单镜 Run 的提交出口 → 画布传输执行器 → 这里（lazyCanvasTransport）带 RUN_APPROVED_ADMISSION 调运行时的 runTask（同一段传输，批准在 Run 的门上）。"
+      "note": "画布单节点 ↑ 收敛后的那条路：单镜 Run 的提交出口 → 画布传输执行器 → 这里（lazyCanvasTransport）带批准那份请求的指纹调运行时的 runTask（同一段传输，批准在 Run 的门上，进门先核是不是批过的那一份）。"
     },
     {
       "site": "src/workbench/generationCanvas/runner/catalogTaskActions.ts::runTask",
@@ -56,14 +56,19 @@
       "reason": "引擎 B 的请求骨架构造，与引擎 A 共用同一个 buildProfileHttpRequest。2026-09-21（BL-1）从 1 处涨到 2 处，两处各有裁决：①projectionRequest 用占位密钥渲染，产出拿去封印/给用户批准的那份 body（密钥绝不进 body，assertNoProjectionCredential 守着）；②renderOperation 在提交/轮询那一刻用真密钥渲染，只取 method/url/headers/query——端点、鉴权方案词、网关额外头、query 式鉴权因此与引擎 A 逐字同源，而发出去的 body 仍是①封存的那一份。两处不是两个入口，是同一次提交的「批准形状」与「传输形状」。"
     },
     {
-      "site": "electron/runtime.ts::buildProfileHttpRequest",
-      "count": 1,
-      "reason": "引擎 A 的请求骨架构造（runTask 内部）。"
-    },
-    {
       "site": "electron/catalog/profileHttpRequest.ts::buildProfileHttpRequest",
       "count": 1,
-      "reason": "本体：validateProfileRequestBeforeSpend 的付费前预飞，在引擎 A 内部。"
+      "reason": "本体（唯一请求编译器 #81）：validateProfileRequestBeforeSpend、引擎 A（compileProfileOperation）与纯内存约价（compileProfileOperationSync）共用这唯一一处 buildProfileHttpRequest + 封存变换调用。"
+    },
+    {
+      "site": "electron/runtime.ts::compileProfileOperation",
+      "count": 1,
+      "reason": "引擎 A 的唯一请求编译与封存变换入口（#81，内部走 profileHttpRequest.buildProfileHttpRequest）。"
+    },
+    {
+      "site": "electron/ai/onboarding/vendorPriceRequest.ts::compileProfileOperationSync",
+      "count": 1,
+      "reason": "发送键约价的纯内存同步编译投影（#81）：apiKey 固定为空，与执行共用同一模板渲染与封存变换，渲染出的报文绝不出网。"
     },
     {
       "site": "electron/catalog/multipartOperation.ts::buildProfileHttpRequest",
@@ -79,16 +84,6 @@
       "site": "electron/audio/synchronousAudioResponse.ts::buildProfileHttpRequest",
       "count": 1,
       "reason": "上面那条的响应侧（查询/取回），不发生成。"
-    },
-    {
-      "site": "electron/catalog/catalogCommit.ts::buildProfileHttpRequest",
-      "count": 1,
-      "reason": "目录提交期的请求渲染校验，不带真实密钥、不出站。"
-    },
-    {
-      "site": "electron/ai/onboarding/vendorPriceRequest.ts::buildProfileHttpRequest",
-      "count": 1,
-      "reason": "发送键约价的纯内存投影：apiKey 固定为空，复用最终 create mapping 渲染请求形状以取准确型号 / 参数，只返回有限的 VendorPriceQuery，渲染出的报文不发送。价格主人 vendorPricePreview 随后只读入仓的带日期价目快照（不联网、不带 Key、不透传生成报文）；vendorPricePreview.test.ts 用真实内置图片 / 视频映射核对：投影不出站（断网也能报价）、只认官方 origin、坏 method / path 不报价。"
     },
     {
       "site": "electron/main.ts::runTask",
@@ -111,7 +106,7 @@
       "reason": "ComfyUI 候选工作流自检，不产出用户作品。"
     },
     {
-      "site": "electron/video/deconstructVideo.ts::runTask",
+      "site": "electron/video/deconstructSpend.ts::runTask",
       "count": 1,
       "reason": "视频拆解（抽帧描述），不是生成入口。"
     },

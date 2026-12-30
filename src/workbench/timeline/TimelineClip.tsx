@@ -1,14 +1,17 @@
+import { useMediaViewport } from './timelineViewport'
 import { pulseSnap } from './pulseSnap'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
 import { captionsRidingWith } from './kernel/timelineFollow'
-import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
-import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
+import { clipVisibleFrames, frameToPixel, pixelToFrame, sourceLeft } from './kernel/timelineGeometry'
+import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapEnds, snapLabel, type SnapResult } from './snapping'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
-import type { TimelineClip as TimelineClipData } from './timelineTypes'
+import type { TimelineClip as TimelineClipData, TimelineRowRole } from './timelineTypes'
+import { aimAtRows, landedIn, measureTimelineRows } from './timelineLanding'
 import { ClipHint, TimelineClipDissolve, TimelineClipHead, TimelineClipPicture, TimelineClipWave, TimelineDragHint, type ClipHintTarget } from './TimelineClipLayers'
 import { TimelineGenerationFeedback } from './TimelineGenerationFeedback'
 import { useClipSound, type ClipSound } from './useClipSound'
@@ -17,7 +20,7 @@ import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { usePlayableClip } from './timelinePlaybackUrl'
 import { useTimelineEditSession } from './timelineGesture'
-import { timelineTimecodePrecise } from './timelineTimecode'
+import { dropReading, signedTimecode, timelineTimecodePrecise } from './timelineTimecode'
 import { useTimelineClipName } from './useTimelineClipName'
 
 type ClipHandleProps = {
@@ -28,6 +31,8 @@ type ClipHandleProps = {
   selected: boolean
   /** 段够宽，画得下两边的把手。 */
   shown: boolean
+  /** 正往外拉，这一头的素材已经到头。 */
+  spent: boolean
   splitMode: boolean
   width: number
   /** 从把手往里还能抓多宽。 */
@@ -36,7 +41,7 @@ type ClipHandleProps = {
 }
 
 /** 把手看得见的那条宽 8，能抓的地方每侧 16；窄段各让出三分之一，中间留给点选和拖动。 */
-const TimelineClipHandle = React.memo(function TimelineClipHandle({ edge, label, height, selected, shown, splitMode, width, grab, onTrim }: ClipHandleProps): JSX.Element {
+const TimelineClipHandle = React.memo(function TimelineClipHandle({ edge, label, height, selected, shown, spent, splitMode, width, grab, onTrim }: ClipHandleProps): JSX.Element {
   const left = edge === 'left'
   return (
     <button
@@ -61,7 +66,7 @@ const TimelineClipHandle = React.memo(function TimelineClipHandle({ edge, label,
       onPointerDown={(event) => onTrim(event, edge)}
     >
       {/* 整条都抓得住；没选中时从名字条下面画起，不压名字。 */}
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-nomi-ink" style={{ top: selected ? 0 : height }} aria-hidden="true" />
+      <span className={cn('pointer-events-none absolute inset-x-0 bottom-0', spent ? 'bg-nomi-danger' : 'bg-nomi-ink')} style={{ top: selected ? 0 : height }} aria-hidden="true" />
       <span className={cn('pointer-events-none absolute bottom-0 w-px bg-nomi-paper', left ? '-right-px' : '-left-px')} style={{ top: height }} aria-hidden="true" />
       <span className="pointer-events-none absolute left-[3px] top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-nomi-ink-30" aria-hidden="true" />
     </button>
@@ -70,10 +75,14 @@ const TimelineClipHandle = React.memo(function TimelineClipHandle({ edge, label,
 
 type TimelineClipProps = {
   clip: TimelineClipData
+  /** 画在哪种行里：多高、怎么分层都照行，不照它是图片还是视频。 */
+  role: TimelineRowRole
   /** 开头有多少帧和前一段叠在一起。 */
   enterFrames?: number
   /** 叠的是哪一段；没有就是从黑场进来。 */
   enterFrom?: TimelineClipData
+  /** 正被拎去别的行，跟着指针上下走。节点一直留在原来那一行里：挪了父节点浏览器就丢捕获，手势当场断掉。 */
+  lifted?: boolean
 }
 
 const EDGE_FIELD = { left: 'startFrame', right: 'endFrame' } as const
@@ -93,24 +102,33 @@ type ClipBodyProps = TimelineClipProps & {
   endLabel: string
 }
 
+/** 真实时长有多宽就多宽，段和段之间露 1 像素缝。 */
+const clipBounds = (clip: TimelineClipData, scale: number) => ({ left: frameToPixel(clip.startFrame, scale), width: Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1) })
 /** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
-function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
+function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
   // 仅订阅"本 clip 是否选中"（布尔），避免选区变化时所有 clip 重渲染
   const isSelected = useWorkbenchStore((state) => state.selectedTimelineClipIds.includes(clip.id))
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
 
   const [isDragging, setIsDragging] = React.useState(false)
-  const [landing, setLanding] = React.useState<{ start: number; captions: number; copy: boolean } | null>(null)
+  const [landing, setLanding] = React.useState<{ start: number; moved: number; captions: number; copy: boolean } | null>(null)
   const { t } = useTranslation()
   // 剪刀模式：悬停时切点线相对本 clip 左缘的像素位置（null = 不在切点范围/未悬停）
   const [cutPx, setCutPx] = React.useState<number | null>(null)
   // 裁剪提示「裁完多长，少了多少」，只在拖边时出现。
-  // 只记从哪条边、哪一帧开始裁；显示的数按片段现在真实的边算（可能被相邻片段或素材长度挡住）。
-  const [trimming, setTrimming] = React.useState<{ edge: 'left' | 'right'; from: number } | null>(null)
-  // 起点往后挪是变短，终点往后挪是变长。
-  const grownFrames = trimming ? (clip[EDGE_FIELD[trimming.edge]] - trimming.from) * (trimming.edge === 'left' ? -1 : 1) : 0
+  // 裁左合拢后起点不动，变化量看实际露出的长度；spent = 还在往外拉，可素材到头了。
+  const [trimming, setTrimming] = React.useState<{ edge: 'left' | 'right'; length: number; spent: boolean } | null>(null)
+  const grownFrames = trimming ? clipVisibleFrames(clip) - trimming.length : 0
   const clipRef = React.useRef<HTMLDivElement | null>(null)
+  // 手里那一段说离这一行多高，写在这一行上：一起拎着的几段都照它走。
+  const [lift, setLift] = React.useState<{ clientY: number; grab: number } | null>(null)
+  React.useLayoutEffect(() => {
+    const row = clipRef.current?.parentElement?.parentElement
+    if (!row || !lift) return
+    row.style.setProperty('--timeline-lift', `${lift.clientY - lift.grab - row.getBoundingClientRect().top}px`)
+    return () => { row.style.removeProperty('--timeline-lift') }
+  })
   const lastSnapLabelRef = React.useRef<string | null>(null)
   const didDragRef = React.useRef(false)
 
@@ -139,23 +157,24 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
     (event: React.PointerEvent<HTMLButtonElement>, edge: 'left' | 'right') => {
       event.preventDefault()
       event.stopPropagation()
-      const startX = event.clientX
       const pressed = useWorkbenchStore.getState().timeline
-      const trim = { edge, from: clip[EDGE_FIELD[edge]] }
+      const from = clip[EDGE_FIELD[edge]]
+      const trim = { edge, length: clipVisibleFrames(clip) }
       const excludeClipIds = new Set([clip.id])
       let cachedPlayhead = Number.NaN
       let cachedSnapPoints: ReturnType<typeof buildSnapPoints> = []
       let lastDeltaFrame: number | null = null
+      let lastKeepGap = false
       let lastSnapEnabled: boolean | null = null
       lastSnapLabelRef.current = null
       const snaps = createDragSnapSwitch(event)
 
       startEditSession({
         event,
-        onMove: (moveEvent) => {
+        onMove: (moveEvent, travelled) => {
           const store = useWorkbenchStore.getState()
           const { scale: scaleNow } = store.timeline
-          let deltaFrame = Math.round((moveEvent.clientX - startX) / scaleNow)
+          let deltaFrame = Math.round(travelled.x / scaleNow)
           const playheadFrame = store.timelinePlayheadFrame
           const playheadChanged = playheadFrame !== cachedPlayhead
           if (playheadChanged) {
@@ -164,16 +183,27 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
           }
           const targets = { excludeClipIds, playheadFrame }
           const snapEnabled = snaps(moveEvent)
-          const snap = snapEnabled ? resolveSnap(trim.from + deltaFrame, cachedSnapPoints, pixelThresholdToFrames(scaleNow)) : null
-          if (snap) deltaFrame = snap.frame - trim.from
-          if (!playheadChanged && deltaFrame === lastDeltaFrame && snapEnabled === lastSnapEnabled) return
+          const snap = snapEnabled ? resolveSnap(from + deltaFrame, cachedSnapPoints, pixelThresholdToFrames(scaleNow)) : null
+          if (snap) deltaFrame = snap.frame - from
+          const keepGap = moveEvent.altKey
+          if (!playheadChanged && deltaFrame === lastDeltaFrame && snapEnabled === lastSnapEnabled && keepGap === lastKeepGap) return
+          lastKeepGap = keepGap
           lastDeltaFrame = deltaFrame
           lastSnapEnabled = snapEnabled
-          store.resizeTimelineClip(clip.id, edge, deltaFrame)
-          applySnapGuide(heldSnap(snap, [clipNow(clip)[EDGE_FIELD[edge]]], useWorkbenchStore.getState().timeline, targets))
-          if (deltaFrame !== 0) setTrimming(trim)
+          store.resizeTimelineClip(clip.id, edge, deltaFrame, { keepGap })
+          const now = clipNow(clip), reached = now[EDGE_FIELD[edge]]
+          const wantedGrow = edge === 'left' ? -deltaFrame : deltaFrame
+          const actualGrow = clipVisibleFrames(now) - trim.length
+          const spent = wantedGrow > actualGrow && sourceLeft(now, edge) <= 0
+          const arrived = from + (edge === 'left' ? -actualGrow : actualGrow)
+          applySnapGuide(heldSnap(snap, [arrived], useWorkbenchStore.getState().timeline, targets))
+          // 刚按下、还没挪出一帧时不算在裁。裁开了再拖回原处也接着显示，大画面一直看着手里这一头。
+          if (deltaFrame === 0 && useWorkbenchStore.getState().timelineTrimFrame === null) return
+          setTrimming((was) => was?.spent === spent ? was : { ...trim, spent })
+          store.setTimelineTrimFrame(edge === 'left' ? reached : reached - 1)
         },
         onEnd: () => {
+          useWorkbenchStore.getState().setTimelineTrimFrame(null)
           useWorkbenchStore.getState().setTimelineSnapGuide(null)
           setTrimming(null)
         },
@@ -191,7 +221,6 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
       // Shift 用于多选切换，不启动拖动（交给 onClick 处理）
       if (event.shiftKey) return
       event.preventDefault()
-      const startX = event.clientX
       didDragRef.current = false
       lastSnapLabelRef.current = null
 
@@ -209,7 +238,11 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
       const pressed = store.timeline
       const length = Math.max(1, clipVisibleFrames(clip))
       // 拖出时间轴外，落点提示收起来。
-      const area = (event.currentTarget as Element).closest('.workbench-timeline')?.getBoundingClientRect()
+      const panel = (event.currentTarget as Element).closest('.workbench-timeline')
+      const area = panel?.getBoundingClientRect()
+      const aim = panel ? aimAtRows(() => measureTimelineRows(panel)) : undefined
+      const grab = event.clientY - event.currentTarget.getBoundingClientRect().top
+      const home = pressed.tracks.find((track) => track.clips.some((item) => item.id === clip.id))
 
       setIsDragging(true)
 
@@ -222,64 +255,53 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
         onEnd: () => {
           setIsDragging(false)
           setLanding(null)
+          setLift(null)
           useWorkbenchStore.getState().setTimelineSnapGuide(null)
+          useWorkbenchStore.getState().setTimelineLanding(null)
         },
       })
 
       /** ⌥ 按着 = 拖走一份新的；松开变回挪动。两条都从按下之前重算，撤销只有一次。 */
-      function dragTo(moveEvent: Pick<PointerEvent, 'clientX' | 'clientY' | 'altKey' | 'metaKey' | 'ctrlKey'>) {
+      function dragTo(moveEvent: Pick<PointerEvent, 'clientX' | 'clientY' | 'altKey' | 'metaKey' | 'ctrlKey'>, travelled: { x: number }) {
         if (adding && !didDragRef.current) useWorkbenchStore.getState().selectTimelineClip(clip.id, { additive: true })
         didDragRef.current = true
         const now = useWorkbenchStore.getState()
         const { scale: scaleNow } = now.timeline
-        let desiredStart = Math.max(0, clip.startFrame + Math.round((moveEvent.clientX - startX) / scaleNow))
+        let desiredStart = Math.max(0, clip.startFrame + Math.round(travelled.x / scaleNow))
         let guide: SnapResult | null = null
         // 排除整个选区（成组同速平移，不互相吸附）
         const targets = { excludeClipIds: selectionSet, playheadFrame: now.timelinePlayheadFrame }
         if (snaps(moveEvent)) {
-          const points = buildSnapPoints(pressed, targets)
-          const threshold = pixelThresholdToFrames(scaleNow)
-          const snapStart = resolveSnap(desiredStart, points, threshold)
-          const snapEnd = resolveSnap(desiredStart + length, points, threshold)
-          if (snapStart && (!snapEnd || Math.abs(snapStart.deltaFrame) <= Math.abs(snapEnd.deltaFrame))) {
-            desiredStart = Math.max(0, snapStart.frame)
-            guide = snapStart
-          } else if (snapEnd) {
-            desiredStart = Math.max(0, snapEnd.frame - length)
-            guide = snapEnd
-          }
+          const held = snapEnds(desiredStart, length, buildSnapPoints(pressed, targets), pixelThresholdToFrames(scaleNow))
+          desiredStart = held.start
+          guide = held.snap
         }
-        // 多选整组平移，碰到没选中的就停；单片按序插入（落空位原样放下，压到别的片段 / 越过片尾就插进顺序位置）。
-        if (moveEvent.altKey) {
-          now.dragCopyTimelineClips(selection.includes(clip.id) ? selection : [clip.id], desiredStart - clip.startFrame)
-          now.setTimelineSnapGuide(null)
-          showLanding(moveEvent)
-          return
-        }
-        if (selection.length > 1) now.shiftTimelineClips(selection, desiredStart - clip.startFrame)
-        else now.dragTimelineClipTo(clip.id, desiredStart)
-        const { startFrame, endFrame } = clipNow(clip)
-        applySnapGuide(heldSnap(guide, [startFrame, endFrame], useWorkbenchStore.getState().timeline, targets))
-        showLanding(moveEvent)
-      }
+        // 去指针所在的那一行，按序插入（落空位原样放下，压到别的片段 / 越过片尾就插进顺序位置）；选中的几段一起去。
+        const { clientX, clientY, altKey } = moveEvent
+        const target = aim?.(clip.type === 'audio' ? 'sound' : 'picture', clientY)
+        if (altKey) now.dragCopyTimelineClips(selection, desiredStart - clip.startFrame, target)
+        else now.dragTimelineClipTo(clip.id, desiredStart, target, selection)
 
-      /** 提示写的是内核这次排完的结果：手里那一段（或它的副本）落在哪、跟着几条字幕。 */
-      function showLanding({ clientX, clientY, altKey }: Pick<PointerEvent, 'clientX' | 'clientY' | 'altKey'>) {
-        if (area?.height && (clientX < area.left || clientX > area.right || clientY < area.top || clientY > area.bottom)) return setLanding(null)
-        const { timeline, selectedTimelineClipIds: landed } = useWorkbenchStore.getState()
+        // 下面写的、画的都是内核这次排完的结果：手里那一段（或它的副本）落在哪、跟着几条字幕。
+        const { timeline, selectedTimelineClipIds: landed, timelineLanding } = useWorkbenchStore.getState()
         const starts = (of: typeof timeline, ids: readonly string[]) => of.tracks.flatMap((track) => track.clips).filter((item) => ids.includes(item.id)).sort((a, b) => a.startFrame - b.startFrame)
         const held = starts(timeline, landed)[starts(pressed, selection).findIndex((item) => item.id === clip.id)]
-        if (held) setLanding({ start: held.startFrame, captions: captionsRidingWith(timeline, landed), copy: altKey })
+        const away = Boolean(held) && !timeline.tracks.find((track) => track.id === home?.id)?.clips.includes(held)
+        setLift(away ? { clientY, grab } : null)
+        applySnapGuide(held ? heldSnap(guide, [held.startFrame, held.endFrame], timeline, { ...targets, excludeClipIds: new Set([...selection, ...landed]) }) : null)
+        const outside = area?.height && (clientX < area.left || clientX > area.right || clientY < area.top || clientY > area.bottom)
+        // 要多出一行时，这几句写在那一条上：手里这一段可能有半截伸到面板外面。
+        const opens = held && timelineLanding && landedIn(timelineLanding.before, timeline, held.id)?.opens
+        if (outside || opens) setLanding(null)
+        else if (held) setLanding({ start: held.startFrame, moved: held.startFrame - clip.startFrame, captions: captionsRidingWith(timeline, landed), copy: altKey })
       }
     },
     [applySnapGuide, clip, startEditSession],
   )
 
-  const left = frameToPixel(clip.startFrame, scale)
-  // 真实时长有多宽就多宽，段和段之间露 1 像素缝。
-  const width = Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1)
-  const layers = TIMELINE_CLIP_LAYERS[clip.type]
-  const height = TIMELINE_ROW_HEIGHT[clip.type]
+  const { left, width } = clipBounds(clip, scale)
+  const layers = TIMELINE_CLIP_LAYERS[role]
+  const height = TIMELINE_ROW_HEIGHT[role]
   // 文件丢了的视频问不出有没有声音，也不用问：画面补满，只说素材找不到。
   const waveHeight = sound.wave === 'none' || (sound.wave === 'unknown' && state.kind === 'lost') ? 0 : layers.wave
   const showHandles = width >= CLIP_HANDLES_MIN_WIDTH
@@ -309,7 +331,9 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
         top: 0,
         width,
         height,
-        zIndex: isDragging ? 5 : ring !== null ? 4 : undefined,
+        zIndex: isDragging || lifted ? 5 : ring !== null ? 4 : undefined,
+        opacity: lifted ? 0.8 : undefined,
+        translate: lifted ? '0 var(--timeline-lift, 0px)' : undefined,
         cursor: splitMode ? 'col-resize' : isDragging ? 'grabbing' : undefined,
       }}
       onClick={(event) => {
@@ -361,18 +385,14 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
         beginDrag(event)
       }}
     >
-      <div
-        ref={clipRef}
-        className={cn('absolute inset-0 overflow-clip rounded-nomi-sm', clip.type === 'audio' ? 'bg-workbench-audio-wave-bg' : 'bg-workbench-video-wave-bg')}
-        style={corner}
-      >
+      <div ref={clipRef} className={cn('absolute inset-0 overflow-clip rounded-nomi-sm', clip.type === 'audio' ? 'bg-workbench-audio-wave-bg' : 'bg-workbench-video-wave-bg')} style={corner}>
         {layers.picture ? <TimelineClipPicture key={state.kind === 'lost' ? 'lost' : 'here'} {...layer} {...picture} /> : null}
-        {enterFrames ? <TimelineClipDissolve from={enterFrom} width={Math.min(width, Math.max(6, frameToPixel(enterFrames, scale)))} {...picture} /> : null}
+        {enterFrames ? <TimelineClipDissolve left={left} from={enterFrom} width={Math.min(width, Math.max(6, frameToPixel(enterFrames, scale)))} {...picture} /> : null}
         {layers.picture && state.kind === 'generating' ? <TimelineGenerationFeedback text={state.detail} percent={state.percent} left={left} width={width} {...picture} /> : null}
         {waveHeight > 0 ? <TimelineClipWave {...layer} height={waveHeight} sound={sound} /> : null}
-        <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} state={state} />
-        <TimelineClipHandle edge="left" label={startLabel} {...handle} />
-        <TimelineClipHandle edge="right" label={endLabel} {...handle} />
+        <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} state={state} thumb={role === 'overlay'} />
+        <TimelineClipHandle edge="left" label={startLabel} spent={trimming?.edge === 'left' && trimming.spent} {...handle} />
+        <TimelineClipHandle edge="right" label={endLabel} spent={trimming?.edge === 'right' && trimming.spent} {...handle} />
       </div>
       {ring !== null ? <span className="pointer-events-none absolute inset-y-0 rounded-nomi-sm border-2 border-nomi-ink" style={{ ...corner, left: ring, right: ring }} aria-hidden="true" /> : null}
       {/* 剪刀模式切点线：橙色虚线 + 剪刀图标，跟随光标 */}
@@ -389,20 +409,21 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
       ) : null}
       {landing ? (
         <TimelineDragHint offset={frameToPixel(landing.start - clip.startFrame, scale)}>
-          {t(landing.copy ? 'timelineEditor.track.copyAt' : 'timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(landing.start, fps) })}
-          {landing.captions > 0 ? <span className="ml-[1em]">{t('timelineEditor.track.withCaptions', { count: landing.captions })}</span> : null}
+          {dropReading(t, fps, landing).map((words, index) => <span key={index} className={cn(index > 0 && 'ml-[1em]')}>{words}</span>)}
         </TimelineDragHint>
       ) : null}
       {trimming ? (
         <span
           className={cn(
             'workbench-timeline-clip__trim-tag',
-            'pointer-events-none absolute bottom-full z-30 whitespace-nowrap rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] tabular-nums text-nomi-paper',
+            'pointer-events-none absolute bottom-full z-30 whitespace-nowrap rounded-nomi-sm px-2 py-[3px] text-caption leading-[18px] tabular-nums text-nomi-paper',
+            trimming.spent ? 'bg-nomi-danger' : 'bg-nomi-ink',
             trimming.edge === 'left' ? 'left-0' : 'right-0',
           )}
+          data-source-spent={trimming.spent}
           aria-hidden="true"
         >
-          {`${duration}\u3000${grownFrames < 0 ? '−' : '+'}${timelineTimecodePrecise(Math.abs(grownFrames), fps)}`}
+          {[duration, signedTimecode(grownFrames, fps), trimming.spent && t(trimming.edge === 'left' ? 'timelineEditor.clip.sourceStart' : 'timelineEditor.clip.sourceEnd')].filter(Boolean).join('\u3000')}
         </span>
       ) : null}
     </div>
@@ -410,13 +431,14 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
 }
 
 /** 名字、多长、声音这些跟比例无关的在这一层算好，缩放时不重算，提示也不跟着重画。 */
-function TimelineClip({ clip, enterFrames, enterFrom }: TimelineClipProps): JSX.Element {
+function TimelineClip({ clip, role, enterFrames, enterFrom, lifted }: TimelineClipProps): JSX.Element {
   const { t } = useTranslation()
-  const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps) || 30
   const name = useTimelineClipName(clip)
   const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
   const played = usePlayableClip(clip)
   const playedFrom = usePlayableClip(enterFrom)
+  useMediaViewport(played.url, React.useCallback(() => clipBounds(clip, shownTimeline(useWorkbenchStore.getState()).scale), [clip]))
   const sound = useClipSound(played, fps)
   const state = useClipState(clip)
   // 停上去：哪一镜、多长；全名；这一段怎么了；波形没读出来时说一声。
@@ -428,7 +450,7 @@ function TimelineClip({ clip, enterFrames, enterFrom }: TimelineClipProps): JSX.
   ].filter(Boolean).join('\n')
   return (
     <ClipHint hint={hint}>
-      <ClipBody clip={clip} played={played} enterFrames={enterFrames} enterFrom={playedFrom} fps={fps} name={name} duration={duration} sound={sound} state={state} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
+      <ClipBody clip={clip} role={role} played={played} enterFrames={enterFrames} enterFrom={playedFrom} lifted={lifted} fps={fps} name={name} duration={duration} sound={sound} state={state} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
     </ClipHint>
   )
 }

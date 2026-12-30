@@ -153,3 +153,23 @@ describe('remove 收片段编号，也收字幕编号', () => {
     expect(result.diagnostics[0].message).toContain('caption-z. The timeline has clip-a, clip-c, caption-b, caption-c')
   })
 })
+
+describe('aspect 回执', () => {
+  it('改到新画幅时报出目标画幅和会露黑边的片段，已在目标画幅时直接说明没改动', () => {
+    const base = film()
+    const ratios = new Map([['clip-a', 16 / 9], ['clip-c', 16 / 9]])
+    const ops: TimelineOperation[] = [{ kind: 'aspect', aspectRatio: '9:16' }]
+    const changed = editTimeline(base, ops)
+    const receipt = timelineReceipt(base, changed.timeline, ops, changed, [], ratios)
+    expect(receipt.aspectRatio).toBe('9:16')
+    expect(receipt.notes?.[0]).toContain('Aspect ratio changed to 9:16.')
+    expect(receipt.notes?.[0]).toContain('2 clips show top/bottom black bars')
+    expect(receipt.notes?.[0]).toContain('clip-a, clip-c')
+
+    const noop = editTimeline(changed.timeline, ops)
+    expect(noop.timeline).toBe(changed.timeline)
+    const noopReceipt = timelineReceipt(changed.timeline, noop.timeline, ops, noop, [], ratios)
+    expect(noopReceipt.aspectRatio).toBeUndefined()
+    expect(noopReceipt.notes).toEqual(['Already 9:16; nothing on the timeline changed'])
+  })
+})

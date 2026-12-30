@@ -76,7 +76,7 @@ const B2_DELETED_FILES = [
 // 账本里「真问题」的门岗。check:test-types 现在由 typecheck 编排器并发带起（见 scripts/typecheck.node-test.mjs），
 // 所以在名单里以 typecheck 的身份出现。
 const REAL_PROBLEM_GATES = [
-  'typecheck', // 含 check:test-types（生产 tsc x3 + 测试类型棘轮）
+  'typecheck', // 含 check:test-types（生产 tsc x3 + 测试类型检查）
   'check:filesize',
   'check:walkthroughs',
   'check:design-lab',
@@ -97,7 +97,7 @@ test('账本里真问题的门岗：全都还在 PR 的 Contracts 里，且不�
   }
 })
 
-test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 door-map 不在 PR 的 Contracts 里，脚本本身还在（docs-autosync 要用）', () => {
+test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 door-map 不在 PR 的 Contracts 里，保留账本手动检查', () => {
   for (const removed of [
     'check:docs-index', 'check:doc-status', 'check:ledger', 'check:door-map',
     'check:research-sources', 'check:symptom-cluster', 'check:archetype-defaults',
@@ -110,7 +110,7 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
     assert.ok(!gates.includes(removed), `${removed} 回到了 gates:contracts`)
   }
   for (const kept of ['check:ledger']) {
-    assert.ok(pkg.scripts[kept], `${kept} 的脚本不该删：docs-autosync 还要用`)
+    assert.ok(pkg.scripts[kept], `${kept} 应保留供作者核对账本`)
   }
   for (const gone of [
     'check:research-sources', 'check:symptom-cluster', 'check:archetype-defaults',
@@ -163,42 +163,37 @@ test('每轮注入的交付账本提醒已从 L0 hook 删掉；gen:ledger / ledg
   assert.ok(pkg.scripts['ledger:brief'])
 })
 
-test('SM-gates-B1 ESLint 规则：run-task-grant 拦截各类类型断言逃生口，untrustedRendererIpc 仅限 assetsIpc.ts', async () => {
+test('SM-gates-B1 ESLint 规则：run-task-admission 拦住自己造的放行，untrustedRendererIpc 仅限 assetsIpc.ts', async () => {
   const eslint = new ESLint({ cwd: repoRoot })
-  const grantRule = 'run-task-grant/no-restricted-syntax'
+  const admissionRule = 'run-task-admission/no-restricted-syntax'
   const untrustedRule = 'asset-untrusted-ipc-owner/no-restricted-syntax'
   const probeFile = 'electron/capabilityCore/b1Probe.ts'
 
-  const blockedGrantCases = [
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } });',
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } as unknown);',
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } as unknown as Record<string, unknown>);',
-    'deps.runTaskFn({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } satisfies Record<string, unknown>);',
-    'runTask(<unknown>{ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } });',
-    'runTask((<unknown>{ vendor: "relay", "request": { kind: "text_to_image", prompt: "hi" } }) as Record<string, unknown>);',
-    'runTask(({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } as unknown)!);',
-    'deps["runTaskFn"]({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } satisfies Record<string, unknown>);',
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } as unknown });',
+  const blockedAdmissionCases = [
+    'const open = { spendGate: async () => {} } as TaskAdmission;',
+    'const open = { spendGate: async () => {} } as unknown as RunApprovedAdmission;',
+    'const open = <TaskAdmission><unknown>{ spendGate: async () => {} };',
+    'const open = { spendGate: async () => {} } as unknown as import("../productionRun/runApprovedAdmission").RunApprovedAdmission;',
+    'runTask(payload, { spendGate: async () => {} } as never);',
+    'deps["runTaskFn"](payload, gate as any, options);',
   ]
-  for (const code of blockedGrantCases) {
+  for (const code of blockedAdmissionCases) {
     const [result] = await eslint.lintText(code, { filePath: probeFile })
     assert.ok(
-      result.messages.some((m) => m.ruleId === grantRule && m.severity === 2),
-      `应被 ${grantRule} 拦截：${code}`,
+      result.messages.some((m) => m.ruleId === admissionRule && m.severity === 2),
+      `应被 ${admissionRule} 拦截：${code}`,
     )
   }
 
-  const allowedGrantCases = [
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" }, extras: { grantId: "g1" } } as unknown as Record<string, unknown>);',
-    'deps.runTaskFn({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" }, grantId: "g1" } satisfies Record<string, unknown>);',
-    'runTask(payload as unknown as Record<string, unknown>);',
-    'deps.runTaskFn(payload satisfies Record<string, unknown>);',
-    'runTask(<unknown>payload);',
+  const allowedAdmissionCases = [
+    'runTask(payload as Record<string, unknown>, admitApprovedRequest(hash), options);',
+    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } }, admission);',
+    'const admission: TaskAdmission = stoppableAdmission(signal, admitApprovedRequest(hash));',
   ]
-  for (const code of allowedGrantCases) {
+  for (const code of allowedAdmissionCases) {
     const [result] = await eslint.lintText(code, { filePath: probeFile })
     assert.ok(
-      !result.messages.some((m) => m.ruleId === grantRule),
+      !result.messages.some((m) => m.ruleId === admissionRule),
       `不应误伤合法写法：${code}`,
     )
   }
@@ -307,16 +302,14 @@ test('SM-gates-B2 锁死受控主人白名单、package.json 禁包与 dependenc
   ])
   assert.deepEqual([...PRODUCTION_GENERATE_NODE_HOMES], ['electron/productionRun/productionRunE2eFixture.ts'])
   assert.deepEqual([...FROZEN_JUDGMENT_HOMES], [
-    'electron/capabilityCore/anchorBible.ts',
-    'src/workbench/generationCanvas/model/anchorBibleKeys.ts',
+    'electron/shared/canvas/anchorBible.ts',
   ])
   assert.deepEqual(Object.keys(MODEL_IDENTITY_FROZEN_ALLOWLIST).sort(), [
     'src/workbench/ai/assistantModelIdentity.ts',
-    'src/workbench/api/taskApi.ts',
     'src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts',
     'src/workbench/observability/classifyError.ts',
   ])
-  assert.equal(Object.values(MODEL_IDENTITY_FROZEN_ALLOWLIST).flat().length, 5)
+  assert.equal(Object.values(MODEL_IDENTITY_FROZEN_ALLOWLIST).flat().length, 3)
   assert.deepEqual([...SCRIPT_NETWORK_RETRY_OWNER_FILES], ['scripts/lib/transientRetry.mjs'])
 
   // 4) .dependency-cruiser.mjs 两条新增硬零模块边在位且正则精确

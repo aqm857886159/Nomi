@@ -13,10 +13,13 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { parseFfmpegProgressChunk } from "../export/ffmpegProgress";
 import { probeMediaMetadata } from "../export/mediaProbe";
+import { registerInflightProbe } from "../inflightProbe";
 import { writeGeneratedAsset } from "../runtime";
 import { captureAssetWriteContext } from "../assets/assetWriteContext";
+import { ignoreExpectedError } from "../shared/expectedError";
 import type { ProjectBinding } from "../shared/projectBinding";
 import { resolveVideoLocalPath } from "./extractVideoFrame";
+import { trimDurationMs } from "../shared/canvas/videoTrimRange";
 import { buildTrimVideoArgs, clampTrimRange } from "./trimVideoArgs";
 
 type TrimVideoPayload = {
@@ -41,7 +44,16 @@ class TrimVideoError extends Error {
 
 /** 正在跑的剪辑任务（jobId → 取消开关）。同一时刻最多 2 个（与胶片条并发闸同口径）。 */
 const running = new Map<string, AbortController>();
+const inflight = new Set<Promise<void>>();
 const MAX_CONCURRENT_TRIMS = 2;
+
+registerInflightProbe("video-trim", {
+  count: () => running.size + inflight.size,
+  settle: async () => {
+    for (const controller of running.values()) controller.abort();
+    await Promise.allSettled([...inflight]);
+  },
+});
 
 export function cancelTrimJob(jobId: string): boolean {
   const controller = running.get(jobId);
@@ -52,23 +64,40 @@ export function cancelTrimJob(jobId: string): boolean {
 
 function runFfmpeg(ffmpegPath: string, args: string[], signal: AbortSignal, onOutTime: (seconds: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new TrimVideoError("已取消"));
+      return;
+    }
     ensureExecutable(ffmpegPath);
     const child = spawn(ffmpegPath, args, { windowsHide: true });
     let stderr = "";
-    const kill = () => { try { child.kill("SIGKILL"); } catch { /* already gone */ } };
-    if (signal.aborted) kill();
+    let settled = false;
+    const finish = (done: () => void) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", kill);
+      done();
+    };
+    const kill = () => {
+      try {
+        child.kill("SIGKILL");
+      } catch (error) {
+        ignoreExpectedError("trim-video-ffmpeg-kill-already-exited", error);
+      }
+    };
     signal.addEventListener("abort", kill, { once: true });
     child.stderr?.on("data", (chunk) => { stderr += String(chunk); });
     child.stdout?.on("data", (chunk) => {
       const progress = parseFfmpegProgressChunk(String(chunk));
       if (typeof progress.outTimeMs === "number" && progress.outTimeMs >= 0) onOutTime(progress.outTimeMs / 1000);
     });
-    child.on("error", reject);
+    child.on("error", (error) => finish(() => reject(signal.aborted ? new TrimVideoError("已取消") : error)));
     child.on("close", (code) => {
-      signal.removeEventListener("abort", kill);
-      if (signal.aborted) reject(new TrimVideoError("已取消"));
-      else if (code === 0) resolve();
-      else reject(new TrimVideoError(`ffmpeg 剪辑失败（code ${code}）：${stderr.trim().slice(-300) || "(无 stderr)"}`));
+      finish(() => {
+        if (signal.aborted) reject(new TrimVideoError("已取消"));
+        else if (code === 0) resolve();
+        else reject(new TrimVideoError(`ffmpeg 剪辑失败（code ${code}）：${stderr.trim().slice(-300) || "(无 stderr)"}`));
+      });
     });
   });
 }
@@ -90,19 +119,34 @@ export async function trimVideoToAsset(
   if (!ffmpegPath) throw new TrimVideoError("找不到 ffmpeg 可执行文件");
 
   const controller = new AbortController();
+  let releaseInflight!: () => void;
+  const done = new Promise<void>((resolve) => { releaseInflight = resolve; });
+  inflight.add(done);
   running.set(jobId, controller);
   let cleanupSource = () => {};
   const outPath = path.join(os.tmpdir(), `nomi-trim-${crypto.randomUUID()}.mp4`);
   try {
-    const source = await resolveVideoLocalPath(videoUrl, projectId);
+    let source: { filePath: string; cleanup: () => void };
+    try {
+      source = await resolveVideoLocalPath(videoUrl, projectId, controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted) throw new TrimVideoError("已取消");
+      throw error;
+    }
     cleanupSource = source.cleanup;
     if (controller.signal.aborted) throw new TrimVideoError("已取消");
-    const meta = await probeMediaMetadata(source.filePath).catch(() => null);
+    const meta = await probeMediaMetadata(source.filePath, { signal: controller.signal }).catch((error) => {
+      if (controller.signal.aborted) throw new TrimVideoError("已取消");
+      ignoreExpectedError("trim-video-probe-metadata-optional", error);
+      return null;
+    });
+    if (controller.signal.aborted) throw new TrimVideoError("已取消");
     const range = clampTrimRange(payload.startSeconds, payload.endSeconds, typeof meta?.durationSeconds === "number" ? meta.durationSeconds : 0);
-    const duration = range.end - range.start;
+    const duration = trimDurationMs(range.start, range.end) / 1000;
     await runFfmpeg(ffmpegPath, buildTrimVideoArgs({ inputPath: source.filePath, outputPath: outPath, startSeconds: range.start, durationSeconds: duration }), controller.signal, (seconds) => {
       options.onProgress?.(Math.max(0, Math.min(0.99, seconds / duration)));
     });
+    if (controller.signal.aborted) throw new TrimVideoError("已取消");
     if (!fs.existsSync(outPath) || fs.statSync(outPath).size === 0) throw new TrimVideoError("ffmpeg 未产出有效 mp4");
     // 发布前最后一次复验项目身份：换了项目就不发布（assertCurrent 抛的是项目取消，不当成剪辑失败）。
     options.assertCurrent?.();
@@ -118,6 +162,8 @@ export async function trimVideoToAsset(
   } finally {
     running.delete(jobId);
     cleanupSource();
-    try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch { /* non-fatal */ }
+    try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch (error) { ignoreExpectedError("trim-video-temp-cleanup", error); }
+    inflight.delete(done);
+    releaseInflight();
   }
 }

@@ -1,5 +1,7 @@
+import type { ScreenshotPreview } from '../../electron/shared/contracts/screenshotPreview'
 import type { ProjectBinding } from '../../electron/shared/projectBinding'
 import type { DeconstructionProgress, ShotCutCoverage } from '../../electron/shared/canvas/shotTable'
+import type { ListenResult } from '../../electron/shared/localSpeech/listenResult'
 import type { VideoDepthMainOwnedPhase } from '../../electron/shared/canvas/videoDepthRun'
 /**
  * 媒体类桥口（抽帧 / 胶片条 / 按镜头拆 / 全局截图）的类型。
@@ -96,7 +98,8 @@ export type DesktopMediaBridge = {
       customColumns?: { name: string; hint?: string }[]
       concurrency?: number
       shotIndexes?: number[]
-      /** 这次拆解挂在哪个分镜表节点上：付费令牌按它记预算，报价卡也按它说是哪张表。 */
+      retryShotRange?: { startSeconds: number; endSeconds: number }
+      /** 这次拆解挂在哪个分镜表节点上：账按它记、断了按它接着来，报价卡也按它说是哪张表。 */
       nodeId?: string
     }) => Promise<{
       shots: {
@@ -119,19 +122,20 @@ export type DesktopMediaBridge = {
       }[]
       durationSeconds: number
       hasAudio: boolean
-      /** 这张表是不是整条片子（超上限时自动抬了阈值，全片覆盖不变但行变少）。 */
-      cutCoverage: ShotCutCoverage
       failedShotIndexes: number[]
       /** 整次拆解层面的原因（如「对白没取到」）；UI 顶部一行显示，不摊进每一格。 */
       failureReason?: string
       /** 失败类别（机器可读）。`local-speech` = 本地离线转写那一路挂了，UI 据此给「改用云端重试」。 */
       failureKind?: 'local-speech'
-    } | null>
+    } & ({ cutCoverage: ShotCutCoverage; retryShot?: never } | { retryShot: true; cutCoverage?: never }) | null>
     /**
      * 撤回这个窗口发起的那次拆解（按 requestId）。不等回话也行：撤了之后主进程不再起新的一步、不再进付费闸，
      * 那次 `deconstruct` 回 `null`。已经过了付费闸的那一次照常结算（在途断开是第二刀）。
      */
     cancelDeconstruct: (payload: { requestId: string }) => Promise<{ ok: boolean }>
+    /** 听时间轴上的一段说了什么（本机、不花钱），听完才回。用 cancelDeconstruct 按 requestId 停；停了、换了项目回 null。 */
+    listen: (payload: { requestId: string; projectId: string; projectBinding: ProjectBinding; clipUrl: string; allowDownload?: boolean }) => Promise<ListenResult | null>
+    onListenProgress: (callback: (event: { requestId: string; /** 正在下载识别文件：下到哪了。 */ download: string | null }) => void) => () => void
   }
   /**
    * 全局截图热键（默认关，见 electron/screenshot/screenshotHotkey.ts）。
@@ -145,7 +149,7 @@ export type DesktopMediaBridge = {
     /** 走查专用：handler 只在主进程 NOMI_E2E=1 时注册（全局热键是 OS 级按键，Playwright 发不出去）。 */
     e2eCapture?: () => Promise<{ ok: boolean }>
     /** surfaceBinding：主进程抓屏前固定的项目面绑定，渲染层据此判断是否仍是原项目（不当授权用）。 */
-    onCaptured: (cb: (payload: { url: string; width: number; height: number; surfaceBinding: unknown }) => void) => () => void
+    onCaptured: (cb: (payload: ScreenshotPreview) => void) => () => void
     onDenied: (cb: (payload: { screenAccess: string }) => void) => () => void
     onFailed: (cb: (payload: { reason: string }) => void) => () => void
   }

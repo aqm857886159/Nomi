@@ -1,7 +1,7 @@
 import { libraryGroup, type LibraryCategory } from '../library/libraryGroups'
 import type { SkillListItemDto } from '../api/skillApi'
 import { matchesLibraryQuery } from '../library/libraryDiscovery'
-import { skillDisplayTitle } from './skillDisplay'
+import { skillDisplaySummary, skillDisplayTitle } from './skillDisplay'
 
 /**
  * 技能库里的一条。技能库只列 `kind: skill`（用户 10-24 拍板 Q1：效果、提示词都回提示词库）——
@@ -24,13 +24,12 @@ export type SkillGalleryEntry = {
 }
 
 export function galleryEntries(skills: readonly SkillListItemDto[], language: string): SkillGalleryEntry[] {
-  const locale = language.startsWith('zh') ? 'zh-CN' : 'en'
   // 只认 kind: skill（没有策展信息的外部技能也是技能）；以后多出别的 kind，默认不进技能库（Q1，反例「新源没过滤 kind」）。
   return skills.filter((skill) => (skill.curation?.kind ?? 'skill') === 'skill').map((skill) => ({
     id: `skill:${skill.name}`,
     group: libraryGroup(skill, language),
     title: skillDisplayTitle(skill, language),
-    description: skill.curation?.summary[locale] ?? skill.description ?? '',
+    description: skillDisplaySummary(skill, language),
     body: skill.body ?? '',
     cover: skill.cover,
     preview: skill.preview,

@@ -23,8 +23,8 @@ import path from "node:path";
 
 import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic, type WriteJsonFileAtomicOptions } from "./jsonFile";
 
-/** 语法损坏（读得到字节、解析不了）与打不开（锁/权限/IO）要分开处置：前者留底，后者别碰。 */
-type ConfigReadFailureReason = "corrupt" | "unreadable";
+/** 语法损坏（读得到字节、解析不了）、结构非法（合法 JSON 但骨架不合规）与打不开（锁/权限/IO）要分开处置：只有语法损坏才改名留底，后两者原地不动。 */
+export type ConfigReadFailureReason = "corrupt" | "unreadable" | "invalid_schema";
 
 export type ConfigFileReadResult<T> =
   | { status: "ok"; value: T }
@@ -72,6 +72,33 @@ export function configQuarantineNotice(filePath: string): ConfigReadFailure | nu
   return quarantines.get(key(filePath)) ?? null;
 }
 
+/** Record a non-parse failure (such as invalid_schema) in the write-ban ledger without quarantining the file. */
+export function recordConfigReadFailure(
+  filePath: string,
+  reason: ConfigReadFailureReason,
+  message: string,
+): ConfigReadFailure {
+  const resolved = key(filePath);
+  const existing = readFailures.get(resolved);
+  const entry: ConfigReadFailure = {
+    filePath: resolved,
+    reason,
+    message,
+    quarantinedPath: reason === "corrupt" ? (existing?.quarantinedPath ?? null) : null,
+    at: existing?.reason === reason ? existing.at : new Date().toISOString(),
+  };
+  readFailures.set(resolved, entry);
+  if (reason !== "corrupt") quarantines.delete(resolved);
+  return entry;
+}
+
+/** Clear read-failure and stale quarantine notices after the file reads cleanly again (external recovery). */
+export function clearConfigReadFailure(filePath: string): void {
+  const resolved = key(filePath);
+  readFailures.delete(resolved);
+  quarantines.delete(resolved);
+}
+
 
 /** Windows 文件名不许有 `:`，ISO 时间戳直接拼上去会写不出来（而且失败得很晚）。 */
 function timestampSuffix(at: Date): string {
@@ -104,23 +131,19 @@ export function configVersionBackupPath(filePath: string, version: number): stri
  */
 export function readConfigFile<T>(filePath: string, isValid?: (value: unknown) => boolean): ConfigFileReadResult<T> {
   const resolved = key(filePath);
-  if (!fs.existsSync(resolved)) return { status: "missing" };
   try {
     const value = readJsonFile(resolved);
     if (isValid && !isValid(value)) throw new SyntaxError(`config file has an unusable shape: ${resolved}`);
     readFailures.delete(resolved);
+    quarantines.delete(resolved);
     return { status: "ok", value: value as T };
   } catch (error) {
+    if ((error as NodeJS.ErrnoException | null | undefined)?.code === "ENOENT") {
+      return { status: "missing" };
+    }
     const reason: ConfigReadFailureReason = error instanceof SyntaxError ? "corrupt" : "unreadable";
     const message = error instanceof Error ? error.message : String(error);
-    const existing = readFailures.get(resolved);
-    readFailures.set(resolved, {
-      filePath: resolved,
-      reason,
-      message,
-      quarantinedPath: existing?.quarantinedPath ?? null,
-      at: existing?.at ?? new Date().toISOString(),
-    });
+    recordConfigReadFailure(resolved, reason, message);
     return { status: "failed", reason, message };
   }
 }
@@ -199,14 +222,31 @@ export function snapshotConfigVersion(filePath: string, version: number): string
   return target;
 }
 
+/** 同目录里属于这份配置的文件名：它自己、上一版 `.bak`、带版本号的留底、读坏后改名留下的那份。 */
+function configFileFamily(filePath: string): string[] {
+  const stem = `${path.basename(filePath, path.extname(filePath))}.`;
+  return fs.readdirSync(path.dirname(filePath)).filter((name) => name.startsWith(stem));
+}
+
+/**
+ * 这份配置在这台机器上从来没有过。文件不在还不够：读坏的那份会被改名留底，下一次启动看着就像没有文件——
+ * 那是老用户，留底和备份就是他来过的痕迹。连目录都没有 = 从没装过；别的原因看不了，就当他来过。
+ */
+export function configNeverExisted(filePath: string): boolean {
+  try {
+    return configFileFamily(path.resolve(filePath)).length === 0;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+}
+
 function pruneVersionBackups(filePath: string): void {
   const dir = path.dirname(filePath);
   const ext = path.extname(filePath);
   const base = path.basename(filePath, ext);
   const pattern = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.v(\\d+)\\.bak${ext.replace(".", "\\.")}$`);
   try {
-    const versions = fs
-      .readdirSync(dir)
+    const versions = configFileFamily(filePath)
       .map((name) => ({ name, match: pattern.exec(name) }))
       .filter((entry): entry is { name: string; match: RegExpExecArray } => entry.match !== null)
       .map((entry) => ({ name: entry.name, version: Number(entry.match[1]) }))

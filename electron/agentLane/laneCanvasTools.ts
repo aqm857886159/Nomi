@@ -1,55 +1,84 @@
-// Agent lane · `canvas.read` / `canvas.write` 的**执行那一半**。
+import { seenFirstText } from "../shared/agentCapabilities/seenWrite";
+// Agent lane · `canvas.read` / `canvas.write` 的**执行那一半**，以及 3D-BOX `director.write` 唯一共享的回执/拒绝格式化。
 //
 // 说明书那一半是 `verbs/readVerbs.ts` 的 `look_at_canvas` 与 `verbs/writeVerbs.ts` 的
-// `arrange_canvas` / `make_artifact` / `stage_shot`。动词参数 → 契约 `CanvasWriteInput` 的翻译住在声明上
-// （`verbs/verbSemanticInput.ts` 的 `canvasWriteInputOf`，两个 profile 共用），这里只执行。
-// 造生成类节点的入口**不在这里**——那只归 `add_shots`；三个画布写动词的 `prepareArguments` 已在 ajv 之前
+// `link_canvas_nodes` / `make_artifact` / `write_node_text`，以及延迟组 `"maintenance"` 的 `tidy_canvas`
+// 和延迟组 `"director"` 的 `stage_scene` / `stage_cast` / `stage_camera`（`verbs/directorVerbs.ts`）。
+// 延迟组工具默认不在本模块重复装配（统一由 `laneExtendedTools.ts` + `laneExtendedDesktopPorts.ts` 路由）；
+// 独立单测如需直接绑定导演工具，可显式传 `{ includeDeferred: true }`。
+// 动词参数 → 契约输入的翻译住在声明上，这里只执行。
+// 造生成类节点的入口**不在这里**——那只归 `add_shots` / `add_anchors`；画布写动词的 `prepareArguments` 已在 ajv 之前
 // 把这种意图按 `wrong_verb` 拒掉。
 import { canvasReadResultSchema, type CanvasReadResult } from "../shared/agentCapabilities/canvasRead";
 import { type CanvasWriteInput, type CanvasWriteResult } from "../shared/agentCapabilities/canvasWrite";
 import { specsForCapability } from "../shared/agentCapabilities/modelFacingToolRegistry";
-import { projectsToProfile } from "../shared/agentCapabilities/modelFacingTools";
-import { projectCanvasForAgent } from "../shared/agentCapabilities/canvasReadCompact";
+import { projectsToProfile, toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
+import { projectCanvasForAgent, type AgentPricedOverview } from "../shared/agentCapabilities/canvasReadCompact";
 import { bindLaneTool, type LaneToolDescriptor, type LaneToolExecutionContext } from "./laneRuntimePort";
-import { toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteInput, type DirectorWriteResult } from "../shared/agentCapabilities/directorWrite";
 import { LaneDomainFailure } from "../shared/agentLane/laneToolContract";
 
+import { sentCanvasSelection } from './laneModelContext'
+import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
+
 /** 领域侧。lane 不认识 React Flow，只认识「读一次画布」和「提一次可撤销的改动」。 */
 export interface CanvasLanePort {
+  context?(): Pick<LaneComposerContext, 'target' | 'contextSnapshot'>;
   read(context: LaneToolExecutionContext): Promise<unknown>;
+  readPricedOverview?(context: LaneToolExecutionContext): Promise<AgentPricedOverview | null>;
   write(input: CanvasWriteInput, context: LaneToolExecutionContext): Promise<CanvasWriteResult>;
   /**
-   * 3D-BOX：同一个渲染端写口，契约 `director.write`。可选：只测画布读写的夹具不必提供；
-   * 没接上时，`stage_shot` 如实报「这个宿主不支持」。
+   * 3D-BOX：同一个渲染端写口，契约 `director.write`。仅在显式 `includeDeferred: true` 的独立测试夹具使用；
+   * 生产路径走延迟组 `laneExtendedDesktopPorts` → `canvasWrite`。
    */
   writeDirector?(input: DirectorWriteInput, context: LaneToolExecutionContext): Promise<DirectorWriteResult>;
 }
 
-export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[] {
-  const specs = [...specsForCapability("canvas.read"), ...specsForCapability("canvas.write"), ...specsForCapability(DIRECTOR_WRITE_CAPABILITY.id)]
-    .filter(spec => projectsToProfile(spec, "internal"))
+export function createCanvasLaneTools(
+  port: CanvasLanePort,
+  options?: { readonly includeDeferred?: boolean },
+): LaneToolDescriptor[] {
+  const includeDeferred = options?.includeDeferred === true;
+  const specs = [
+    ...specsForCapability("canvas.read"),
+    ...specsForCapability("canvas.write"),
+    ...(includeDeferred ? specsForCapability(DIRECTOR_WRITE_CAPABILITY.id) : []),
+  ].filter((spec) => projectsToProfile(spec, "internal") && (includeDeferred || !spec.internalGroup));
   return specs.map((spec) => {
     if (spec.contractId === "canvas.read") {
       return bindLaneTool(spec, async (args, context) => {
+        const sent = port.context && sentCanvasSelection(port.context());
         const result: CanvasReadResult = canvasReadResultSchema.parse(await port.read(context));
-        const projection = projectCanvasForAgent(result, (args as { nodeIds?: string[] }).nodeIds);
-        return { ok: true, text: projection.text, details: { nodeCount: result.nodes.length, selection: projection.selection } };
+        if (sent) {
+          const nodes = new Map(result.nodes.map(node => [node.id, node]));
+          for (const { targetId, canvasResult } of sent.subjects) {
+            const node = nodes.get(targetId);
+            if (node?.currentResultId !== canvasResult.resultId && !node?.resultIds?.includes(canvasResult.resultId)) {
+              throw new LaneDomainFailure({ code: "capability_target_stale",
+                message: "The selected canvas version is no longer available in this view.",
+                nextAction: "Ask the user to reselect the version. Do not substitute the current image." });
+            }
+          }
+          result.selectedNodeIds = [...sent.ids].filter(id => nodes.has(id));
+        }
+        const priced = port.readPricedOverview ? await port.readPricedOverview(context).catch(() => null) : null;
+        const projection = projectCanvasForAgent(result, (args as { nodeIds?: string[] }).nodeIds, sent?.subjects, priced);
+        return { ok: true, text: projection.text, observed: projection.observed, details: { nodeCount: result.nodes.length, selection: projection.selection } };
       });
     }
     if (spec.contractId === DIRECTOR_WRITE_CAPABILITY.id) {
       return bindLaneTool(spec, async (args, context) => {
         const input = toSemanticInput(spec, args as Record<string, unknown>) as DirectorWriteInput;
-        if (!port.writeDirector) throw new LaneDomainFailure({ code: "capability_unsupported", message: "This host has no 3D-BOX director surface, so stage_shot cannot build a preview here.", nextAction: "Tell the user the 3D-BOX preview is not available in this session. Nothing was changed." });
+        if (!port.writeDirector) {
+          throw new LaneDomainFailure({
+            code: "capability_unsupported",
+            message: `This host has no 3D-BOX director surface, so ${spec.name} cannot update a preview here.`,
+            nextAction: "Tell the user the 3D-BOX preview is not available in this session. Nothing was changed.",
+          });
+        }
         const result = await port.writeDirector(input, context);
-        if (!result.applied) throw new LaneDomainFailure(directorRejection(result));
-        return { ok: true, text: directorReceiptText(result), details: result, nextAction: {
-          kind: "none" as const,
-          userSees: result.unchanged
-            ? "Nothing changed: the plan already says this."
-            : "The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.",
-          changeId: result.changeId,
-        } };
+        if (!result.applied) throw new LaneDomainFailure(directorRejection(result, spec.name));
+        return { ok: true, text: directorReceiptText(result), details: result, nextAction: directorNextAction(result) };
       });
     }
     return bindLaneTool(spec, async (args, context) => {
@@ -60,20 +89,23 @@ export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[
   });
 }
 
-function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): { kind: "none"; userSees: string; changeId?: string } {
+export function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): { kind: "none"; userSees: string; changeId?: string } {
+  if (seenFirstText(receipt)) return { kind: "none", userSees: "Nothing changed on the canvas." };
   if ("cancelled" in receipt) return { kind: "none", userSees: "Nothing changed: the user declined the proposal." };
   const what = input.operation === "connect_canvas_edges" ? "the new reference links"
     : input.operation === "tidy_canvas" ? "the tidied layout"
       : input.operation === "set_node_text" ? "the new text in the node (the node is marked as edited by you in the change card)"
-      : input.operation === "create_canvas_nodes" ? "the new artifact node"
-        : "the new director reference node next to the shot";
-  return { kind: "none", userSees: `The canvas shows ${what}; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.`, changeId: receipt.changeId };
+        : input.operation === "create_canvas_nodes" ? "the new artifact node"
+          : "the new director reference node next to the shot";
+  return { kind: "none", userSees: `The canvas shows ${what}; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.`, ...(receipt.changeId ? { changeId: receipt.changeId } : {}) };
 }
 
 /**
  * 模型看到的是一张**收据**，不是被写进去的正文——正文它自己刚写的，回显一遍只是在烧上下文。
  */
-function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteResult): string {
+export function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteResult): string {
+  const shownFirst = seenFirstText(receipt);
+  if (shownFirst) return shownFirst;
   if ("cancelled" in receipt) return `The user declined the ${input.operation} proposal. Nothing changed on the canvas.`;
   const lines = [`Applied directly (undoable).`];
   if ("clientIdToNodeId" in receipt) {
@@ -88,24 +120,41 @@ function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteRes
   return lines.join("\n");
 }
 
-
-
 type DirectorRejected = Extract<DirectorWriteResult, { applied: false }>;
 type DirectorApplied = Extract<DirectorWriteResult, { applied: true }>;
 
+export function directorNextAction(result: DirectorApplied): { kind: "none"; userSees: string; changeId: string } {
+  return {
+    kind: "none",
+    userSees: result.unchanged
+      ? "Nothing changed: the plan already says this."
+      : "The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.",
+    changeId: result.changeId,
+  };
+}
+
 /** 领域拒绝 → 模型读得懂的失败：哪里不成立、当前修订号、下一步。画布在这种结果里一个字没动。 */
-function directorRejection(result: DirectorRejected) {
+export function directorRejection(result: DirectorRejected, toolName = "stage_scene") {
   const why = result.messages.join("; ");
   if (result.rejected === "stale_revision") {
-    return { code: "capability_target_stale", message: `The 3D-BOX plan changed since you read it (baseRevision is stale${result.currentRevision ? `; current revision is ${result.currentRevision}` : ""}).`,
-      nextAction: "Read it again with look_at_canvas or use the plan from the last stage_shot result, rebuild the edits against that revision, then call stage_shot again. Nothing was changed." };
+    return {
+      code: "capability_target_stale",
+      message: `The 3D-BOX plan changed since you read it (baseRevision is stale${result.currentRevision ? `; current revision is ${result.currentRevision}` : ""}).`,
+      nextAction: `Read it again with look_at_canvas or use the revision from the last 3D-BOX result, then call ${toolName} again with that baseRevision. Nothing was changed.`,
+    };
   }
   if (result.rejected === "target_missing") {
-    return { code: "capability_target_stale", message: `stage_shot could not find its target: ${why}.`,
-      nextAction: "Read the canvas with look_at_canvas and use an id that is there now. Nothing was changed." };
+    return {
+      code: "capability_target_stale",
+      message: `${toolName} could not apply to its target: ${why}.`,
+      nextAction: "Read the canvas with look_at_canvas (or call stage_scene to create a new 3D-BOX preview). Nothing was changed.",
+    };
   }
-  return { code: "capability_input_invalid", message: `The director plan was not applied: ${why}.`,
-    nextAction: "Fix exactly these points and call stage_shot again. Nothing was changed." };
+  return {
+    code: "capability_input_invalid",
+    message: `The director plan was not applied: ${why}.`,
+    nextAction: `Fix exactly these points and call ${toolName} (or stage_scene to create a new preview) again. Nothing was changed.`,
+  };
 }
 
 type PlanShotView = { id: string; index: number; size?: string };
@@ -125,16 +174,27 @@ function overrideLabel(item: string, shots: ReadonlyMap<string, PlanShotView>): 
   return item;
 }
 
+function attachmentSummary(preview: DirectorApplied["preview"]): string {
+  if (!preview.targetNodeId) return "standalone";
+  return preview.targetShotTitle
+    ? `attached to video shot "${preview.targetShotTitle}" ${preview.targetNodeId}`
+    : `attached to video shot ${preview.targetNodeId}`;
+}
+
 /**
- * 收据：修订号、被覆盖的手调、逐 cut 实测（与计划要求并排写明）、问题、预演状态，最后是规范化后的完整计划（下一次补丁的基准）。
- * 真实测试 ④ 两条教训定了写法：①计划 JSON 里的 size 是「要求」，模型曾把它当实测复述（说的≠摆的）——每行实测都点名「实测」并把计划要求写在旁边；
- * ②被覆盖的手调此前根本不在收据里，模型没法提——现在逐条列出、并说明撤销能放回来（面板上另有宿主确定性的一句，不靠这里）。
+ * 3D-BOX 唯一收据格式化（`laneCanvasTools` 与 `laneExtendedTools` 共用）：
+ * 首行强制区分 `Created NEW` vs `Updated EXISTING` 与挂接镜头标题/standalone；
+ * 其后列明被覆盖的手调、逐 cut 实测（与计划要求并排）、问题、预演状态与规范化完整计划。
  */
-function directorReceiptText(result: DirectorApplied): string {
+export function directorReceiptText(result: DirectorApplied): string {
   const shots = planShotsOf(result.plan);
-  const lines = [result.unchanged
-    ? `Unchanged: the plan already says this (revision ${result.revision}). No recompile, no new preview.`
-    : `Applied (undoable: undo with changeId ${result.changeId}). 3D-BOX node ${result.directorNodeId}, revision ${result.revision}.`];
+  const attach = attachmentSummary(result.preview);
+  const firstLine = result.unchanged
+    ? `Unchanged: the plan already says this for EXISTING 3D-BOX node ${result.directorNodeId} (${attach}), revision ${result.revision}. No recompile, no new preview.`
+    : result.operation === "create_director_plan"
+      ? `Created NEW 3D-BOX node ${result.directorNodeId} (${attach}), revision ${result.revision} (undoable: undo with changeId ${result.changeId}).`
+      : `Updated EXISTING 3D-BOX node ${result.directorNodeId} (${result.touched.length ? `${result.touched.join(", ")}; ` : ""}${attach}), revision ${result.revision} (undoable: undo with changeId ${result.changeId}).`;
+  const lines = [firstLine];
   if (result.touched.length) lines.push(`Changed: ${result.touched.join(", ")}.`);
   if (result.reorderedOverrides.length) {
     lines.push(`Hand adjustments REPLACED by this edit: ${result.reorderedOverrides.map((item) => overrideLabel(item, shots)).join(", ")}. The user had adjusted these by hand; tell them in one sentence that this change replaced those adjustments and that undo brings them back.`);

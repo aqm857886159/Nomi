@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
-import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant, specializeArchetypeForVendor } from "../shared/modelArchetypes";
+import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { declaredModeParams } from "../shared/modelArchetypes/modeParams";
 import { modeTransportFor } from "../shared/videoCapabilities";
@@ -28,7 +29,7 @@ import registry from "./apimartShownEqualsSent.known-red.json";
 
 const VENDOR = "apimart";
 /** 登记条数上限：只许往下改。修好几格就把登记删几条、这里同步改小。 */
-const REGISTERED_AT_MOST = 13;
+const REGISTERED_AT_MOST = 0;
 const KNOWN_RED: Readonly<Record<string, string>> = registry.cells;
 
 type Create = {

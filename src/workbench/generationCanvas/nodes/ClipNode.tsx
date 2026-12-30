@@ -5,6 +5,7 @@ import { IconDownload, IconExternalLink, IconScissors } from '@tabler/icons-reac
 import { NOMI_OVERLAY_Z_INDEX, NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { viewedAspect } from '../../timeline/composition'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { invalidateAllProjectAssets } from '../../assets/useAllProjectAssets'
 import AssetPicker from '../../assets/AssetPicker'
@@ -12,6 +13,7 @@ import AssetPickerPopover from '../../assets/AssetPickerPopover'
 import { ClipEmptyTry } from '../quickActions/NodeTryList'
 import type { AssetRef } from '../../assets/assetTypes'
 import { useOpenProjectId } from '../../project/useOpenProjectId'
+import { useGenerationPageLayerActive } from '../../generation/pageLayerContext'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import {
   appendClipNodeSource,
@@ -81,6 +83,9 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   const [exporting, setExporting] = React.useState<ClipNodeExportAction | null>(null)
   const [exportScope, setExportScope] = React.useState<ClipNodeExportScope>('full')
   const [editingOpen, setEditingOpen] = React.useState(false)
+  // 浮层挂在 body，画布藏起来时不再接收别页的鼠标和按键，回来仍是刚才那一段。
+  const canvasActive = useGenerationPageLayerActive()
+  const editingVisible = canvasActive && editingOpen
   const [exportMenuOpen, setExportMenuOpen] = React.useState(false)
   const [uploading, setUploading] = React.useState(false)
   const [uploadError, setUploadError] = React.useState<string | null>(null)
@@ -90,7 +95,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   const [anchorRect, setAnchorRect] = React.useState<DOMRect | null>(null)
   const visualSize = resolveNodeVisualSize(node)
   const sizeBounds = getNodeSizeBounds(node.kind)
-  const { preview, handlePointerDown, handlePointerMove, handlePointerUp } = useNodeDragResize({ reportFeedback,
+  const { preview, handlePointerDown, handlePointerMove, handlePointerUp } = useNodeDragResize({
     node,
     selected,
     readOnly,
@@ -113,7 +118,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   )
   const selectedClipId = meta.selectedClipId ? `clip-${meta.selectedClipId}` : undefined
   const activeClip = timelineClips.find((clip) => clip.id === selectedClipId)
-  const visualMode = resolveClipNodeVisualMode({ hasClips: timelineClips.length > 0, editingOpen, selectedClip: Boolean(activeClip) })
+  const visualMode = resolveClipNodeVisualMode({ hasClips: timelineClips.length > 0, editingOpen: editingVisible, selectedClip: Boolean(activeClip) })
   const clipActionDisabledReason = exporting
     ? t('generationCommon.clipNode.exporting')
     : !activeClip
@@ -131,11 +136,11 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     : clipActionDisabledReason ?? t('generationCommon.clipNode.splitUnavailable')
 
   React.useEffect(() => {
+    if (!selected || !canvasActive) setPlaying(false)
     if (selected) return
     setEditingOpen(false)
     setExportMenuOpen(false)
-    setPlaying(false)
-  }, [selected])
+  }, [canvasActive, selected])
 
   useTimelinePlaybackClock({
     playing,
@@ -147,7 +152,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   })
 
   React.useLayoutEffect(() => {
-    if (!editingOpen || !articleRef.current) return
+    if (!editingVisible || !articleRef.current) return
     const updateAnchor = () => setAnchorRect(articleRef.current?.getBoundingClientRect() ?? null)
     updateAnchor()
     window.addEventListener('resize', updateAnchor)
@@ -156,7 +161,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       window.removeEventListener('resize', updateAnchor)
       window.removeEventListener('scroll', updateAnchor, true)
     }
-  }, [canvasZoom, editingOpen, exportMenuOpen, node.position.x, node.position.y, visualSize.width, visualSize.height])
+  }, [canvasZoom, editingVisible, exportMenuOpen, node.position.x, node.position.y, visualSize.width, visualSize.height])
 
   const persist = React.useCallback((next: ReturnType<typeof readClipNodeMeta>, options?: { history?: boolean }) => {
     updateNode(node.id, { meta: { ...(node.meta ?? {}), clip: next } }, options)
@@ -386,7 +391,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
           timeline: task.timeline,
           shownIn: timeline,
           generationNodes: useGenerationCanvasStore.getState().nodes,
-          aspectRatio: '16:9',
+          aspectRatio: viewedAspect(task.timeline),
           projectId,
           resolution: '1080p',
           quality: 'standard',
@@ -455,7 +460,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   }, [])
 
   useClipNodeShortcuts({
-    enabled: selected && editingOpen && !readOnly, surfaceRef: articleRef, activeClip, meta, timeline, timelineClips, durationFrames, playheadFrame,
+    enabled: selected && editingVisible && !readOnly, surfaceRef: articleRef, activeClip, meta, timeline, timelineClips, durationFrames, playheadFrame,
     closeEditing, seekPlayheadFrame, applyClipEdit, handleSplitClip, handleRemoveClip, handleDuplicateClip, handleNudgeClip,
   })
 
@@ -580,7 +585,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         </div>
       </div>
 
-      {exportMenuOpen && !readOnly && exportLayerStyle ? createPortal(
+      {canvasActive && exportMenuOpen && !readOnly && exportLayerStyle ? createPortal(
         <div
           style={exportLayerStyle}
           className="w-[248px] rounded-nomi border border-nomi-line bg-nomi-paper p-2 text-nomi-ink shadow-nomi-lg"
@@ -623,7 +628,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         </div>, document.body,
       ) : null}
 
-      {pickerOpen ? (
+      {canvasActive && pickerOpen ? (
         <AssetPickerPopover onClose={closePicker}>
           <div className="grid gap-1.5">
             <AssetPicker

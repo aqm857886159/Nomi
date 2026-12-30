@@ -104,6 +104,8 @@ export type HandlesStageProps = {
   locale?: LabLocale
   nodes: GenerationCanvasNode[]
   selectedId?: string
+  /** 模拟鼠标悬停在这张未选中卡上（触发生产悬停通道，展示同一颗「+」圈）。 */
+  hoverId?: string
   /** 像用户一样在选中卡这一侧的「+」上点一下（走生产把手的点击 → 生产菜单）。 */
   menu?: 'left' | 'right'
   /** 对这张卡进「在画布上点选」（生产 pickCanvasInputFor）。 */
@@ -112,7 +114,7 @@ export type HandlesStageProps = {
   height?: number
 }
 
-export function HandlesStage({ locale = 'zh-CN', nodes, selectedId, menu, pickFor, width = CANVAS_HANDLES_CELL_WIDTH, height = CANVAS_HANDLES_CELL_HEIGHT }: HandlesStageProps): JSX.Element {
+export function HandlesStage({ locale = 'zh-CN', nodes, selectedId, hoverId, menu, pickFor, width = CANVAS_HANDLES_CELL_WIDTH, height = CANVAS_HANDLES_CELL_HEIGHT }: HandlesStageProps): JSX.Element {
   React.useMemo(() => installCatalogBridge(), [])
   const localeReady = useLabLocale(locale)
   const [chunkReady, setChunkReady] = React.useState(false)
@@ -140,6 +142,15 @@ export function HandlesStage({ locale = 'zh-CN', nodes, selectedId, menu, pickFo
   useWhenMounted(ready ? () => {
     const root = rootRef.current
     if (!root || nodes.some((node) => !nodeEl(root, node.id))) return false
+    if (hoverId) {
+      const targetNode = nodeEl(root, hoverId)
+      const existingHit = targetNode?.querySelector<HTMLElement>('.generation-canvas-react-flow__handle-hit')
+      if (!existingHit || existingHit.getBoundingClientRect().width === 0) {
+        const shell = targetNode?.querySelector<HTMLElement>('.generation-canvas-react-flow__node-shell')
+        shell?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+        return false
+      }
+    }
     if (menu && selectedId && !opened) {
       const hit = nodeEl(root, selectedId)?.querySelector<HTMLElement>(`.generation-canvas-react-flow__handle--source[data-side="${menu}"] .generation-canvas-react-flow__handle-hit`)
       if (!hit || hit.getBoundingClientRect().width === 0) return false
@@ -148,7 +159,7 @@ export function HandlesStage({ locale = 'zh-CN', nodes, selectedId, menu, pickFo
     }
     if (pickFor) pickCanvasInputFor(pickFor)
     return true
-  } : null, [ready, menu, selectedId, nodes, opened, pickFor])
+  } : null, [ready, hoverId, menu, selectedId, nodes, opened, pickFor])
 
   const openedNode = opened ? liveNodes.find((node) => node.id === opened.nodeId) : undefined
   return (

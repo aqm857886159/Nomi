@@ -15,8 +15,11 @@ function causeOf(text) {
 // The kinds of edit each task calls for. Anything else means the wrong tool was picked, even if it was undone later.
 // Tasks without a row have no such number.
 const allowed = { T01: ['place'], T02: ['trim', 'split', 'remove'], T03: ['move'], T03b: ['move'], T04: ['remove', 'move'], T04b: ['remove', 'move'],
-  T05: ['replace', 'remove', 'place'], T07: ['transition'], T08: ['text'], T09: ['place', 'trim', 'clip-audio'], T19: ['place'], N02: [],
-  T20: ['remove', 'move', 'transition', 'text'], T21: ['place', 'trim', 'clip-audio'], T22: ['text'] }
+  T05: ['replace', 'remove', 'place'], T07: ['transition'], T08: ['text'], T09: ['place', 'trim', 'clip-audio'],
+  T10: ['aspect', 'clip-framing'], T12: ['aspect', 'trim', 'place', 'text', 'clip-audio', 'clip-framing'],
+  T19: ['place'], N02: [],
+  T20: ['remove', 'move', 'transition', 'text'], T21: ['place', 'trim', 'clip-audio'], T22: ['text'], T23: ['split'],
+  T24: ['place-voiceovers', 'place'], T25: ['trim', 'replace-clip-audio', 'clip-audio', 'place'] }
 export const wrongTools = (calls, id) => allowed[id] ? calls.filter(call =>
   ['generate', 'export_video'].includes(call.name) || editOf(call)?.some(({ kind }) => !allowed[id].includes(kind))).length : null
 
@@ -65,7 +68,7 @@ export function summarize(rows) {
 const verdicts = { pass: '达标', fail: '没达标', incomplete: '遍数不够：没跑满 ' + gate.length * runsPerTask + ' 次，不下结论' }
 const model = row => row.modelKey ? row.provider + '/' + row.modelKey : 'offline'
 const seconds = ms => (ms / 1000).toFixed(1)
-const median = sorted => (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2
+export const median = sorted => (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2
 
 // Each trial's wait per phase, then the middle and the slowest trial of each model. A trial without a number still ran.
 function timingRows(rows) {

@@ -13,6 +13,7 @@ export type UnchangedResend = 'same-request' | 'stops-here' | 'trimmed-request' 
 const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model', unchangedResend: 'same-request' }
 const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry', unchangedResend: 'same-request' }
 const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry', unchangedResend: 'same-request' }
+const TOP_UP_FIRST: GenerationErrorActions = { primary: 'top-up', secondary: 'retry', unchangedResend: 'same-request' }
 // 发出之前就拦下的原因，按一条规矩给不给「重试」：同一份请求，人去别处修好（密钥、发布、脚本、接入）以后原样再发就能成的，
 // 次按钮留「重试」；得改这个节点自己的内容才能成的（参考超上限 / 发不出），不给。人已经修好了，按钮字是「重试」不是「仍要重试」。
 function fixElsewhere(primary: GenerationErrorAction, actionContext = 'fixElsewhere'): GenerationErrorActions {
@@ -49,7 +50,7 @@ const STALLED_SCRIPT = generation('user', 'customScriptFailed', { primary: 'open
 
 export const GENERATION = {
   auth: generation('account', 'auth', ACCESS_FIRST, true),
-  balance: generation('account', 'balance', ACCESS_FIRST, true),
+  balance: generation('account', 'balance', TOP_UP_FIRST, true),
   quota: generation('vendor', 'quota', RETRY_FIRST, true),
   'poll-timeout': generation('network', 'pollTimeout', RETRY_FIRST, true),
   network: generation('network', 'network', RETRY_FIRST, true),
@@ -82,9 +83,9 @@ export const GENERATION = {
   'output-truncated': generation('vendor', 'outputTruncated', RETRY_FIRST, false),
   'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
   'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile', unchangedResend: 'not-offered' }, false),
-  // 请求停在了本机（本机守卫拦下、出网被拦、凭据缺失、CLI 没装……）：原样重发多半还会被同一道拦下，红色「重试」等于暗示重试能好
-  // → 和 request-rejected 同一种动作，「仍要重试」降为次动作。拦它的是哪一道我们分辨不了，所以不分路（12-16 协调）。
-  'submission-not-sent': generation('ours', 'submissionNotSent', SWITCH_FIRST, false),
+  // 确认请求没有发出时，重试不会重复提交，主动作是「重试」（RETRY_FIRST）。
+  // 缺少密钥、模型未发布等已识别的本机配置问题由下方各自的 fixElsewhere 引导修正。
+  'submission-not-sent': generation('ours', 'submissionNotSent', RETRY_FIRST, false),
   'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
   'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
   'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
@@ -97,6 +98,8 @@ export const GENERATION = {
   'custom-script-stalled-local': STALLED_SCRIPT,
   'custom-script-stalled': STALLED_SCRIPT,
   'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
+  // 名单停住的模型：去模型接入没有可打开的东西，重试还会停在这里，能接着做的只有换一个。
+  'model-paused': generation('ours', 'modelPaused', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
   'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
   'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
@@ -106,7 +109,9 @@ export const GENERATION = {
 export const ASSET_IMPORT_FAILURE_REASONS = [
   'unsupported-kind',
   'no-disk-space',
+  'decode-failed',
   'over-hard-cap',
+  'unreadable-photo',
   'link-expired',
   'link-unreachable',
   'import-failed',
@@ -166,6 +171,7 @@ export const LANE_ERROR_CODES = [
   'project_agent_unavailable',
   /** 面板点进了一条盘上已经没有的对话（列表过期）。 */
   'agent_lane_conversation_missing',
+  'agent_lane_conversation_private_access',
   /** 「新建对话」撞上同名的一条——静默打开旧的会让他以为自己在白纸上开始。 */
   'agent_lane_conversation_exists',
   /** 要删的正是当前这条。 */
@@ -206,6 +212,7 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   // 与上面那条的区别是**事实**，不是措辞：账本里没有任何一份提交意图落过盘，
   // 所以「没发起」是可验证的，不是安慰话。分两个码，是因为用户下一步该做的事不一样：
   // 一个是「改一下再按」，另一个是「先去核对，别再付一次」。
+  "generation_cancelled",
   "generation_not_started",
   "generation_provider_unavailable",
   // 准入层（模型档案）拒收入参的粗码。它不是 lane 自己铸的，但它是 Agent 起草时**最常见**的失败
@@ -307,6 +314,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     tool_timed_out: 'network',
     wrong_verb: 'user',
     task_reference_required: 'user',
+    generation_cancelled: 'user',
     generation_not_started: 'user',
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',
@@ -340,6 +348,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     'custom-script-stalled-local': GENERATION['custom-script-stalled-local'].class,
     'custom-script-stalled': GENERATION['custom-script-stalled'].class,
     'model-disabled': GENERATION['model-disabled'].class,
+    'model-paused': GENERATION['model-paused'].class,
     'request-header-invalid': GENERATION['request-header-invalid'].class,
     'network-not-ready': GENERATION['network-not-ready'].class,
     'connector-invalid': GENERATION['connector-invalid'].class,
@@ -446,6 +455,7 @@ const DOMAIN_PROBLEM_CLASSES = {
   },
   draft: {
     unknown_model: 'user',
+    model_paused: 'ours',
     no_default_model: 'user',
     mode_not_in_model: 'user',
     ratio_not_in_mode: 'user',
@@ -544,6 +554,7 @@ export const PROJECT_TRASH_FAILURE_REASONS = codeKeys(DOMAIN_PROBLEM_CLASSES.tra
 export type JianyingFailureCode = DomainWireCode<'jianying'>
 
 export type GenerationProblemCode = DomainWireCode<'draft'>
+/** @internal 只给测试用 */
 export const GENERATION_PROBLEM_CODE_LIST = codeKeys(DOMAIN_PROBLEM_CLASSES.draft)
 
 export type AdmissionRejectionCode = DomainWireCode<'admission'>
@@ -568,6 +579,7 @@ export const POLICY_CODES: ReadonlySet<PublicToolCode> = new Set<PublicToolCode>
   ...SAFE_CANVAS_READ_CODES, ...MCP_SESSION, ...INTEGRATION_ERROR_CODES, ...MCP_APPROVAL,
   'mcp_connection_unauthenticated', 'legacy_path_forbidden', 'not_ready',
 ])
+/** @internal 只给测试用 */
 export const PUBLIC_ERROR_CODES: readonly PublicToolCode[] = [...codeKeys(DOMAIN_PROBLEM_CLASSES.mcp)].sort()
 
 export const CLOSED_TRAJECTORY_TOOL_FAILURE_CODES: ReadonlySet<string> = new Set<string>([

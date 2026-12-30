@@ -10,7 +10,7 @@
 // 不再由假服务演价目 / 出错 / 超时（那三种状态已不存在）。
 //
 // 真实任务（中文、英文各一遍）：
-//   1. Seedance 2.0 Mini · 5 秒 720P：键上硬币 + 积分数（= 快照单价 × 5 × 10）；悬停那一句 = 登记原文 + 价目日期那一句。
+//   1. Seedance 2.0 Mini · 5 秒 720P：键上「约 N 积分」（N = 快照单价 × 5 × 10）；悬停那一句 = 登记原文 + 价目日期那一句。
 //   2. 改时长、再改清晰度：数字各变一次，等于快照对应规格；中途不闪 0、新数出现后旧数不再回来。
 //   4. 下限与粗估依据（板 2026-12-14 01-spend）：
 //      a. Seedance 2.5 · 720P · 5 秒（文生）：有数 = 0.216 × 5 × 10 = 10.8；
@@ -43,9 +43,10 @@ import { uploadThroughPlus } from './_composerPlus.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { sendTooltipLines } from './_sendTooltip.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { readButtonReach } from './_generateReach.mjs'
 import { panCanvasUntilInside } from './_canvasHit.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { sendCostText, uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
@@ -87,8 +88,8 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 const credits = (usd) => String(Math.round(usd * 10 * 100) / 100)
-// 键上的估价一律带「≈」（用户 12-20 拍板：积分纯数字看着像实扣）；上限 / 下限另印 ≤ / ≥。悬停那一句里的数不带记号，用 credits()。
-const approxCredits = (_locale, usd) => `≈${credits(usd)}`
+// 键上的估价一律写「约 N 积分」；上限 / 下限写「最多 / 至少」。悬停那一句里的数用 credits()。
+const approxCredits = (locale, usd) => sendCostText(locale, credits(usd))
 const usdText = (usd) => `$${Math.round(usd * 1000) / 1000}`
 const nonGet = () => calls.filter((call) => call.method !== 'GET').length
 const priceReads = () => calls.filter((call) => call.path.startsWith('/api/pricing')).length
@@ -146,9 +147,12 @@ try {
     const options = {
       name: `send-cost-estimate-${locale}`, userDataDir: settingsDir, settingsDir, projectsDir: path.join(root, 'projects'),
       syntheticCredentialStorage: true,
-      env: { NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: origin }]) },
+      mainRequire: [path.resolve('scripts/walkthrough-network-guard.cjs')],
+      env: { NOMI_WALK_ALLOW_ORIGINS: '', NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: origin }]) },
       initialLocalStorage: { 'nomi-color-scheme': scheme, 'nomi:locale:v1': locale, 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen',
-        'nomi-onboarding-checklist:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
+        'nomi-onboarding-checklist:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
+        // 这条走查从积分看起（新装的人默认按界面语言写人民币 / 美元）。
+        'nomi.sendCostUnit': 'credits' },
     }
     fs.mkdirSync(options.projectsDir, { recursive: true })
     await seedSavedFixtureCredentials(options, ['apimart'])
@@ -252,8 +256,12 @@ try {
       const fiveUsd = rate('seedance-2.0-mini', '720p') * 5
       if (!BASELINE) {
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, fiveUsd), { timeout: stationTimeout() })
-        pillShown = await proveProbe(pill, 'send key shows the estimate')
-        await expect(pillGroup.locator('svg').first(), 'board:ModelSurfaces/cost.send-pill').toHaveClass(/tabler-icon-coin/)
+        pillShown = await proveProbe(pillGroup.locator('[data-send-cost="credits"][data-send-cost-unit="credits"]:visible'), 'send group shows the estimate in credits')
+        // 硬币已从设计移除。先在同一计价组用同类 SVG 探针找出真实发送箭头。
+        const arrowShown = await proveProbe(pillGroup.locator('[data-bar-segment="generate"] svg.tabler-icon-arrow-up:visible'), 'priced send group has its up arrow')
+        await expectAbsent(pillGroup.locator('svg.tabler-icon-coin, svg.tabler-icon-coins'), {
+          provenBy: arrowShown, message: 'board:ModelSurfaces/cost.send-pill：单位写成字，不画硬币',
+        })
         await expect(send).toHaveAttribute('data-price-source', /seedance-2\.0-mini/)
       }
       if (perfFile) {
@@ -315,7 +323,7 @@ try {
         await win.waitForTimeout(400)
         const frames = await stopRecording(win)
         const values = frames.map((frame) => frame.value)
-        assert(!values.some((value) => /^[≈≥≤]?0([.,]0+)?$/.test(value)), `no 0 flashed: ${values}`)
+        assert(!values.some((value) => /(^|\s)0([.,]0+)?(\s|$)/.test(value)), `no 0 flashed: ${values}`)
         const firstNew = values.indexOf(expected)
         assert(values.slice(firstNew).every((value) => value === expected), `old value never returns after the new one: ${values}`)
         assert(values.every((value) => [before, expected, 'arrow'].includes(value)), `only old / new / arrow while updating: ${values}`)
@@ -330,9 +338,9 @@ try {
       const s25 = rate('seedance-2.5', '720p') * 5
       await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
       record.task4a = { pill: await pill.innerText() }
-      // b. 放进 1 张参考图 → 「≥ 数」，悬停是下限那一句 + 日期；不再是只剩箭头。
+      // b. 放进 1 张参考图 → 「至少 N 积分」，悬停是下限那一句 + 日期；不再是只剩箭头。
       await uploadThroughPlus(composer, path.resolve('resources/onboarding-demo/shot-5.jpg'), 'add 1 reference image')
-      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${credits(s25)}`, { timeout: stationTimeout() })
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(sendCostText(locale, credits(s25), 'atLeast'), { timeout: stationTimeout() })
       const lowerHover = await hoverText()
       assert(lowerHover.text.includes(credits(s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
       assert(lowerHover.text.endsWith(asOfSentence(locale)), `lower-bound hover ends with the price-list date: ${lowerHover.text}`)
@@ -351,7 +359,6 @@ try {
       const checkRough = async (amount, basisKey, label) => {
         const text = approxCredits(locale, amount)
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(text, { timeout: stationTimeout() })
-        await expect(pillGroup.locator('svg.tabler-icon-coin')).toHaveCount(1)
         const hover = await hoverText()
         assert(hover.text.includes(uiText(locale, basisKey)), hover.text)
         assert(hover.text.includes(text) && hover.text.endsWith(asOfSentence(locale)), hover.text)
@@ -396,16 +403,14 @@ try {
       await win.setViewportSize({ width: 700, height: 720 })
       await expect.poll(() => win.evaluate(() => window.innerWidth), { timeout: stationTimeout() }).toBeLessThan(720)
       // 视口收窄后浮框还在原处、右半截出了窗口；真人会把画布拖过来再看——照做（中键拖，同 panCanvasUntilInside），拖不进来也照实记。
-      // 左右只留 8（700 宽里舞台放不下 600 的浮框再加左缘 72）；下面照默认留 72，让开右下角常驻钮和缩放条，不然截出来发送键被常驻钮盖住。
+      // 保留真实中键拖动。生成框进了舞台就要能发，不用再点卡片让视口上移。
       const narrowPan = await panCanvasUntilInside(win, composer, { margin: { left: 8, right: 8, top: 8 } })
+      assert(narrowPan.ok, `narrow: composer must pan into the stage: ${narrowPan.reason}`)
       await summaryClearOfTools('narrow window')
       const narrowBox = await fits('narrow')
-      const sendReachable = await send.first().evaluate((el) => {
-        const r = el.getBoundingClientRect()
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-        return Boolean(hit && el.contains(hit))
-      })
-      assert(sendReachable, 'narrow: after panning the composer into view, nothing covers the send key')
+      record.narrowSend = await readButtonReach(send)
+      assert(record.narrowSend.hitIsButton && !record.narrowSend.disabled, 'narrow: after panning the composer into view, nothing covers the send key')
+      assert((await readButtonReach(pill)).hitIsButton, 'narrow: the estimate is reachable')
       assert(Math.abs(narrowBox.width - wideBox.width) < 1, `composer keeps its width in a narrow window: ${wideBox.width} → ${narrowBox.width}`)
       await frame('narrow')
       record.longest = { pill: await pill.innerText(), composerWidth: wideBox.width, narrowComposerWidth: narrowBox.width, narrowPan: { ok: narrowPan.ok, reason: narrowPan.reason ?? null } }

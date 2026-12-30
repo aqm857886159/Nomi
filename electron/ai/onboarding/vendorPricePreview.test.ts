@@ -129,7 +129,8 @@ describe("priceFromSnapshot (pure)", () => {
       defaultTier: "std", unitRates: { std: 1, sound: 2, pro: 3, ...tiers } } } }));
     expect(quote({ "std-audio": 5, "std-sound": 4 })).toMatchObject({ kind: "rough", usd: 5 });
     expect(quote({ "std-sound": 4 })).toMatchObject({ kind: "rough", usd: 4 });
-    expect(quote({}, "pro")).toMatchObject({ kind: "rough", usd: 3 });
+    // 表里有声音档但当前档位（pro）未列对应声音价时，拒报而不是按无声价 3 低报。
+    expect(quote({}, "pro")).toMatchObject({ kind: "unknown", reason: "not-listed" });
   });
   it.each([
     ["gpt-image-2-official", 0.00488], ["minimax-h3-image", 0.024], ["minimax-h3-image-highspeed", 0.04],
@@ -760,5 +761,21 @@ describe("Metaso video credits from the final request", () => {
         request: { kind: "image_to_video", prompt: "", extras: { modelKey, modeId: "first", resolution: "720p", duration: 5 } },
       }, catalog)).toMatchObject({ kind: "unknown", reason: "auto-param", asOf: "2026-12-16" });
     }
+  });
+});
+
+describe("读一张图（拆片逐镜读画面）按 token 结算：给约数，不给准价", () => {
+  const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "seed").state;
+  const file = parsePriceSnapshot(priceSnapshotJson);
+  const read = (modelKey: string, vendorKey = "apimart") => quoteFinalRequest({ vendorKey, request: { kind: "image_to_prompt", prompt: "", extras: { modelKey } } }, catalog, file);
+  it("目录行写着官方 token 单价：约数 = 一次读图的实测用量 × 单价，只算粗估", () => {
+    const { tokenPricing } = catalog.models.find((model) => model.vendorKey === "apimart" && model.modelKey === "gemini-3.8-flash")!;
+    const price = read("gemini-3.8-flash");
+    expect(price).toMatchObject({ kind: "rough", basis: "official-token", unit: "usd", perCall: true, asOf: tokenPricing!.source.checkedAt });
+    expect((price as { usd: number }).usd).toBeCloseTo((1178 * tokenPricing!.inputPerMTokUsd + 1160 * tokenPricing!.outputPerMTokUsd) / 1e6, 8);
+  });
+  it("没有登记单价的读图模型照旧估不出，不拿别的型号顶", () => {
+    expect(catalog.models.some((model) => model.vendorKey === "apimart" && model.modelKey === "no-such-reader")).toBe(false);
+    expect(read("no-such-reader")).toBeNull();
   });
 });

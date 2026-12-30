@@ -31,6 +31,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { clickOrFail, expect, holdAbsent, waitForVisualQuiescence } from './_assert.mjs'
+import { expectCanvasViewportHeld, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { SPEND_DIALOG, openPaidWalk } from './_paidRun.mjs'
 import { readRealCatalog } from './_realProfile.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
@@ -147,7 +148,7 @@ try {
 
   // ② 调用计数器：订阅 undici 的 diagnostics_channel（App 唯一出站入口 appFetch 在模块加载时抓了原生 fetch，
   //    补丁 globalThis.fetch 是拦不到它的——2026-10-11 真付费实测计数全 0 就是这个）。只计数、不拦截：
-  //    上限由两处守住——开拆前本地数镜 > 上限就不点「拆解」；令牌只覆盖这一批那几次（spendGrant 的 maxAttemptsPerNode）。
+  //    上限由两处守住——开拆前本地数镜 > 上限就不点「拆解」；主进程一镜一单、一单只发一次（productionRun/appBatch.ts）。
   //    夹具模式下同时数夹具收到的请求，两个数必须相等——用地面真值证明计数器本身是对的。
   await app.evaluate(() => {
     const counts = { vision: 0, transcribe: 0, other: 0 }
@@ -168,6 +169,7 @@ try {
   // ③ 选中视频 → 浮条「拆解 ▾ → 拆成镜头表」：**只建表、不开拆**（2026-10-18 拆解前选模型）——没有报价卡、一个请求都不发
   await videoNode.click()
   await clickOrFail(win.getByRole('button', { name: L('generationCommon.videoToolbar.breakDown'), exact: true }).first(), '浮条「拆解」')
+  const beforeTable = await waitForCanvasViewportSettled(win)
   await clickOrFail(win.getByRole('menuitem', { name: new RegExp(`^${L('generationCommon.videoToolbar.shotTable')}`) }), '菜单「拆成镜头表」')
   const dialog = win.locator(SPEND_DIALOG)
   const table = win.locator('[data-testid="shot-table-node"]').first()
@@ -176,11 +178,24 @@ try {
   // 出站计数器本身由夹具模式对过地面真值（计数 = 夹具收到的请求数），这里比的是整只计数器，不是界面上的「不存在」。
   expect(await callCounts(), '建表 = 一个付费请求都没发').toEqual({ vision: 0, transcribe: 0, other: 0 })
   // 新表落在源视频右边、可能在屏外：画布不自动挪视口，点边缘「新节点在右侧」框进来（useCanvasArrivalHint）
+  await expectCanvasViewportHeld(win, beforeTable, '建表不要替创作者移动画布')
   const arrival = win.locator('[data-canvas-arrival-hint]')
   if (await arrival.count()) await clickOrFail(arrival.first(), '边缘「新节点在右侧」')
   await waitForVisualQuiescence(win)
   const bar = win.locator('.react-flow__node:has([data-testid="shot-table-node"]) [data-shot-table-composer="deconstruct"]').first()
   await expect(bar, '新表被选中，下方拆解栏出现').toBeVisible({ timeout: stationTimeout() })
+
+  // 表中心已在视口内、拆解栏却被裁时，用户只点现有的边缘提示。
+  const hint = win.locator('[data-canvas-composer-hint]')
+  if (await hint.count()) {
+    await expect(hint).toHaveAccessibleName(L('shotTable.node.composer'))
+    await walk.snap('deconstruct-bar-hint')
+    await clickOrFail(hint, '拆解栏边缘提示')
+    await waitForCanvasViewportSettled(win)
+    await expect(hint).toBeHidden()
+    await walk.snap('deconstruct-bar-revealed')
+  }
+  await expect(bar.locator('[data-testid="shot-table-restart-deconstruction"]'), '主按钮完整露出').toBeInViewport({ ratio: 1 })
 
   // ④ 下方拆解栏「读图」选所选模型
   const picker = bar.getByRole('button', { name: L('shotTable.visionModel') }).or(bar.getByRole('combobox', { name: L('shotTable.visionModel') })).first()

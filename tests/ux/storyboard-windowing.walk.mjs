@@ -153,7 +153,8 @@ async function openPlan(win) {
 
 async function passZhLight() {
   console.log('[windowing] zh · 亮 · 1280×800')
-  const smoke = await launchCoreSmoke({ name: 'storyboard-windowing-zh', seed, needs: [], locale: 'zh-CN', preferences: { 'nomi-color-scheme': 'light' }, extras: { mainRequire: [path.join(repoRoot, 'tests', 'ux', '_quietWalk.cjs')], env: { ELECTRON_EXTRA_LAUNCH_ARGS: '--disable-features=CalculateNativeWinOcclusion' } } })
+  // 空目录会把生成钮换成「连接模型」。只提供本机夹具目录，不开生成执行通路。
+  const smoke = await launchCoreSmoke({ name: 'storyboard-windowing-zh', seed, needs: ['loopbackProvider'], syntheticCredentialStorage: true, locale: 'zh-CN', preferences: { 'nomi-color-scheme': 'light' }, extras: { mainRequire: [path.join(repoRoot, 'tests', 'ux', '_quietWalk.cjs')], env: { ELECTRON_EXTRA_LAUNCH_ARGS: '--disable-features=CalculateNativeWinOcclusion' } } })
   try {
     await smoke.openProject()
     const win = smoke.win
@@ -272,7 +273,7 @@ async function passZhLight() {
       provenBy: await proveProbe(win.locator(promptBox(1)), '表首第 1 镜提示词已进入视口'),
       message: '从页脚加镜前末镜尚未挂载',
     })
-    await editor(win).locator('[data-storyboard-plan-footer]').getByRole('button', { name: uiText('zh-CN', 'storyboardEditor.addShot'), exact: true }).click()
+    await editor(win).locator('[data-storyboard-plan-header]').getByRole('button', { name: uiText('zh-CN', 'storyboardEditor.addShot'), exact: true }).click()
     const appendedPrompt = win.locator(promptBox(SHOTS + 1))
     await expect(appendedPrompt).toBeInViewport({ timeout: stationTimeout() })
     await expect(appendedPrompt).toBeFocused({ timeout: stationTimeout() })
@@ -297,7 +298,7 @@ async function passZhLight() {
       const base = (id, shotId) => ({ id, kind: 'video', title: shotId, position: { x: 0, y: 0 }, status, meta: { storyboardDesignId: designId, shotId } })
       store.setState((state) => ({ nodes: [...state.nodes.filter((node) => !ids.includes(node.id)), base(ids[0], 'shot-2'), base(ids[1], 'shot-200')] }))
     }, { status, designId: DESIGN })
-    const generateState = (n) => win.locator(`${rowSel(n)} [data-storyboard-generate-state]`).first().getAttribute('data-storyboard-generate-state').catch(() => null)
+    const generateState = (n) => win.locator(`${rowSel(n)} [data-storyboard-generate-state]`).first().getAttribute('data-storyboard-generate-state')
     check(await win.evaluate(() => Boolean(window.__nomiCanvasStore)), '⑩ 走查桥在（__nomiE2E）')
     await scrollTo(win, 'top')
     await setNodeStatus('running')
@@ -409,6 +410,8 @@ async function passZhLight() {
     check(await expect(win.locator(rowSel(SHOTS + 1))).toHaveCount(1).then(() => true, () => false), '⑧ 滚到底末镜挂着')
     check(bottom.rows <= 16, '⑧ 滚到底仍只挂视口附近的行', `${bottom.rows}`)
     await shot(win, 'zh-light-bottom')
+    const { images, videos } = smoke.needs.loopbackProvider
+    check(images.length === 0 && videos.length === 0, '分镜滚动与状态刷新不提交图片或视频生成')
   } finally {
     await smoke.close()
   }

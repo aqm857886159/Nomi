@@ -1,0 +1,436 @@
+{
+  "$comment": "新版里有一块坏了，先停住它：停着的那颗按钮还在、灰着，旁边一句话。设置的「关于」页多一个「抢先体验」开关，开着它升上来的人多一行「退回」。没有新画的样子，全部是现成组件自己的灰着、小字和开关。",
+  "board": "PausedFeature",
+  "approvedOn": "2026-12-27",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "待协调看图",
+    "date": "2026-12-27",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "「点到被关的功能，原地一句『暂时停用，修好会回来』，按钮还在、灰着」「抢先体验：设置里『更新』那一行旁边一个开关，照现有设置行的样子」",
+    "canvas": "真软件截图，浅色深色、中文英文（不进仓库）",
+    "source": "PR 正文的「拍板图」"
+  },
+  "designIntent": "创作者赶片子的时候点到一块坏的，最想知道的是：是我弄错了，还是软件坏了；等一等有没有用。按钮留在原处说明功能没被拿走，灰着说明现在点不了，一句话答完两件事。不弹窗、不加横幅、不加图标：别的都照常，没道理打断他。抢先体验放在「检查更新」旁边，因为它改的就是新版什么时候到。",
+  "brand": {
+    "shows": "none",
+    "why": "创作者这一刻在担心手上的活做不做得完，什么都不放"
+  },
+  "priorArt": "designs/library/2026-12-27-paused-feature@92910c836312a724cd66f58349547dfb7b4ac42c",
+  "boundarySheet": [
+    {
+      "where": "单镜重试那一格 · 英文最长",
+      "max": "「Paused for now. It’ll be back once it’s fixed.」",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_FEATURE_SENTENCE）",
+      "layout": "格子宽不变，句子折行，那一行跟着长高",
+      "board": "PausedFeature",
+      "element": "paused.retry-shot"
+    },
+    {
+      "where": "拆解栏 · 英文最长",
+      "max": "同一句",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_FEATURE_SENTENCE）",
+      "layout": "换掉表名下面教他点「拆解」的那行小字，放不下折两行，栏不长高",
+      "board": "PausedFeature",
+      "element": "paused.deconstruct"
+    },
+    {
+      "where": "用量圈点开后的那一栏 · 英文最长",
+      "max": "同一句",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_FEATURE_SENTENCE）",
+      "layout": "弹窗宽 288 不变，换掉「原话都留着」那行，折成两行",
+      "board": "PausedFeature",
+      "element": "paused.tidy"
+    },
+    {
+      "where": "关于页「抢先体验」· 英文最长",
+      "max": "「Get new versions first. Go back to the last one anytime」",
+      "source": "src/i18n/resources.ts（about.earlyAccessDescription）",
+      "layout": "说明折行，开关不被挤小",
+      "board": "PausedFeature",
+      "element": "about.early-access"
+    },
+    {
+      "where": "关于页「退回」· 最长",
+      "max": "「Go back to 0.26.10」加「Download and install it. Your projects and settings stay」",
+      "source": "src/i18n/resources.ts（about.rollback / about.rollbackDescription）",
+      "layout": "说明折行，箭头不被挤小",
+      "board": "PausedFeature",
+      "element": "about.rollback"
+    },
+    {
+      "where": "导出菜单第二项 · 英文最长",
+      "max": "「Paused for now. It’ll be back once it’s fixed.」",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_FEATURE_SENTENCE）",
+      "layout": "和原来那行小字同一个位置，菜单宽不变，放不下就折行",
+      "board": "PausedFeature",
+      "element": "paused.jianying"
+    },
+    {
+      "where": "模型钮后面 · 最长的模型名加英文最长",
+      "max": "「Seedance 2.5 Pro Fast」加「Paused」；中文加「暂时停用」",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_WORD）",
+      "layout": "底栏放不下时换到第二行，发送键和价钱不动",
+      "board": "PausedFeature",
+      "element": "paused.model-chip"
+    },
+    {
+      "where": "模型列表第一行 · 英文最长",
+      "max": "「Paused for now. Pick another to keep going.」",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_MODEL_SENTENCE）",
+      "layout": "名字下面单独一行，菜单宽不变",
+      "board": "PausedFeature",
+      "element": "paused.model-row"
+    },
+    {
+      "where": "对话太长那条 · 英文最长",
+      "max": "「This conversation is too long for the model. Continue in a new conversation, and this one stays here. Or pick a model with a larger context.」",
+      "source": "src/i18n/locales/agentResident.ts（faultContextOverflow）",
+      "layout": "折成三四行，下面一排按钮",
+      "board": "PausedFeature",
+      "element": "paused.tidy-too-long"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/nodes/shotTable/ShotTableComposer.tsx",
+    "src/workbench/generationCanvas/nodes/shotTable/ShotTableGrid.tsx",
+    "src/ui/app-shell/shell/ShellExportCard.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+    "src/workbench/settings/AboutSection.tsx",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Receipt.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布上点开拆解表，表下面的操作栏",
+      "files": [
+        "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.deconstruct"
+    },
+    {
+      "place": "拆解表里没读出来的那一镜，重试那一格",
+      "files": [
+        "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.retry-shot"
+    },
+    {
+      "place": "顶栏「导出」按钮下面的小卡（Mac）",
+      "files": [
+        "src/ui/app-shell/shell/ShellExportButton.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.jianying"
+    },
+    {
+      "place": "助手面板用量圈点开后的卡片最下面",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.tidy"
+    },
+    {
+      "place": "设置 › 关于，版本那一行下面",
+      "files": [
+        "src/workbench/settings/SettingsDialog.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "about.early-access"
+    },
+    {
+      "place": "画布上图片、视频、声音节点的底栏",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.model-chip"
+    },
+    {
+      "place": "分镜里镜头和参考卡的底栏",
+      "files": [
+        "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.model-chip"
+    },
+    {
+      "place": "画布上图片节点框一块局部重绘时的底栏",
+      "files": [
+        "src/workbench/generationCanvas/regionEdit/RegionEditComposer.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.model-chip"
+    },
+    {
+      "place": "对话里，模型说装不下那一轮的下面",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.tidy-too-long"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/03-flow.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/workbench/ai/v4/AgentPanelV4SandboxNotice.tsx",
+      "reason": "只复用 V4ContextNotice 样式壳显示沙箱提示，不渲染用量圈或整理表单"
+    },
+    {
+      "file": "src/workbench/ai/residentPanelNotices.tsx",
+      "reason": "只渲染面板顶部的发送或连接失败横幅，不含流内 context-overflow 的「新对话」分支"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "PF-1",
+      "function": "点到坏掉的功能时知道是软件的事、会回来",
+      "before": "没有。点了报一句看不懂的错，或者一直转",
+      "after": "paused.deconstruct",
+      "placement": "direct",
+      "ifRemoved": "会以为自己弄错了，换模型、重装、重拆，白花时间和钱"
+    },
+    {
+      "censusId": "PF-2",
+      "function": "新版一出就先拿到",
+      "before": "没有。放量时轮到谁是抽签",
+      "after": "about.early-access",
+      "placement": "direct",
+      "ifRemoved": "愿意先试的人只能去官网手动装"
+    },
+    {
+      "censusId": "PF-3",
+      "function": "先试的那一版不好用，回到上一版",
+      "before": "没有。要自己翻旧版下载页",
+      "after": "about.rollback",
+      "placement": "direct",
+      "ifRemoved": "先试的人出了问题没有退路，下次不敢再先试"
+    },
+    {
+      "censusId": "PF-4",
+      "function": "选着的模型出了毛病，知道别再点、换一个就好",
+      "before": "没有。照样能点，一次次失败，有人连点几十次",
+      "after": "paused.model-chip",
+      "placement": "direct",
+      "ifRemoved": "会一直点同一个坏模型，白花钱白等"
+    },
+    {
+      "censusId": "PF-5",
+      "function": "整理停着、对话又太长时还能接着聊",
+      "before": "只有一句「太长了」，按钮是重试，再试还是装不下",
+      "after": "paused.tidy-too-long",
+      "placement": "direct",
+      "ifRemoved": "卡在这一段对话里，不知道该怎么往下走"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "关于页是一张版本检查更新的卡，下面是帮助与引导",
+      "source": "docs/design/boards/2026-11-29-settings-redesign/SettingsRedesign.board.json（settings.about.unified）",
+      "stillValid": "算数：两行加在同一张卡里，用同一种设置行，别的没动"
+    },
+    {
+      "what": "导出菜单两项：导出 MP4、去剪映接着改，第二项带一行小字",
+      "source": "src/ui/app-shell/shell/ShellExportButton.tsx",
+      "stillValid": "算数：停着时只换那行小字、压灰，顺序和位置不动"
+    },
+    {
+      "what": "整理对话那一栏在用量圈点开后的最下面",
+      "source": "docs/design/boards/2026-12-26-usage-ring/ContextTidy.board.json（tidy.form）",
+      "stillValid": "算数：停着时只换最下面那行字、压灰"
+    },
+    {
+      "what": "上游下线的模型，在模型钮上带一个红色的「已下线」",
+      "source": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx（retired.node-model-chip）",
+      "stillValid": "算数：同一个位置、同一种小字；暂时停用用灰的，因为修好会回来"
+    }
+  ],
+  "elements": [
+    {
+      "id": "paused.deconstruct",
+      "region": "拆解表下面的操作栏",
+      "label": "「拆解 / 重新拆解」灰着，下面一行灰色小字「暂时停用，修好会回来」；表格、选模型、加列照常",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableComposer.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "名单停了拆解，十分钟内按钮点不动、出现那句话；导出 MP4 照常能点",
+        "名单改回来，不用重开，按钮又能点、那句话没了"
+      ]
+    },
+    {
+      "id": "paused.retry-shot",
+      "region": "拆解表里没读出来的那一镜",
+      "label": "那一镜的「重试」灰着，下面同一句话",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableGrid.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "停着时单镜重试点不动，说同一句话"
+      ]
+    },
+    {
+      "id": "paused.jianying",
+      "region": "导出菜单第二项",
+      "label": "「去剪映接着改」灰着，下面那行小字换成同一句话；「导出 MP4」照常",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/ui/app-shell/shell/ShellExportCard.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "停着时这一项点不动，说同一句话；第一项照常"
+      ]
+    },
+    {
+      "id": "paused.tidy",
+      "region": "用量圈点开后最下面那一栏",
+      "label": "「现在整理」灰着，下面那行「原话都留着」换成同一句话；聊天照常",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "停着时钮和前面那个空格都灰着、点不动，说同一句话；对话照样能发"
+      ]
+    },
+    {
+      "id": "paused.model-chip",
+      "region": "图片、视频、声音节点底栏的模型钮",
+      "label": "模型名后面跟灰色小字「暂时停用」，整句在点开的菜单第一行；价钱照印，旁边的发送键灰着",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "名单停了选着的模型，十分钟内名字后面出现「暂时停用」、发送键点不动；已经发出去的照常出结果",
+        "换一个模型，发送键马上能点；名单改回来，原来那个也自己恢复"
+      ]
+    },
+    {
+      "id": "paused.model-row",
+      "region": "点开模型钮，列表第一行",
+      "label": "停着的那个灰着、点不动，下面一行同一句话；别的模型照常能选",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "停着的那一行点不动、说同一句话；下面的都能选"
+      ]
+    },
+    {
+      "id": "paused.tidy-too-long",
+      "region": "对话里那条错误",
+      "label": "「这段对话太长了」，一颗「新对话」；点了开一段新的，没发出去的那句留在输入框，旧的还在",
+      "change": "added",
+      "states": [
+        "error",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "整理停着、模型说装不下，出这一条；点了能接着聊，旧的那段还在列表里"
+      ]
+    },
+    {
+      "id": "about.early-access",
+      "region": "设置 › 关于，版本那一行下面",
+      "label": "一行「抢先体验」：新版先给你，不用排队；随时能退回上一版。右边一个开关，默认关",
+      "change": "added",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/settings/AboutSection.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "打开后不看放量比例，一有新版就收到；关掉回到排队",
+        "关掉软件再开，开关还是他拨的样子"
+      ]
+    },
+    {
+      "id": "about.rollback",
+      "region": "「抢先体验」下面，只在开着它升上来以后出现",
+      "label": "一行「退回 0.26.0」：下载这一版装回来，项目和设置都在。点了打开那一版的下载页",
+      "change": "added",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/settings/AboutSection.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "没开过抢先体验的人看不到这一行",
+        "点了给的是自己这台电脑的安装包，同时离开抢先体验"
+      ]
+    }
+  ]
+}

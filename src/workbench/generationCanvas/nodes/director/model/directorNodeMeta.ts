@@ -12,7 +12,7 @@ export const DIRECTOR_PROJECT_META_KEY = 'directorProject'
 export const STAGING_AUTO_CAPTURE_META_KEY = 'stagingAutoCapture'
 /** AI 来导：运镜参考待离屏出片的标志（{ targetNodeId?, fps, frameCount, move }） */
 export const CAMERA_MOVE_AUTO_CAPTURE_META_KEY = 'cameraMoveAutoCapture'
-/** 3D-BOX：导演计划正本 + 修订号（{ plan, revision }）；`stage_shot`（director.write）是唯一写者 */
+/** 3D-BOX：导演计划正本 + 修订号（{ plan, revision }）；`director.write`（`stage_scene` / `stage_cast` / `stage_camera`）是唯一写者 */
 export const DIRECTOR_PLAN_META_KEY = 'directorPlan'
 /** 3D-BOX：预演状态（rendering 即离屏出片标志；ready / failed 由常驻 Host 写回），花钱准入读它 */
 export const DIRECTOR_PREVIEW_META_KEY = 'directorPreview'

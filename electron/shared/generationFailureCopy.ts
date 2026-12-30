@@ -1,4 +1,5 @@
 // 展示 errorTaxonomy 决定的失败原因。外部助手使用闭合码的恢复建议；界面根据任务来源选择动作和 i18n 词条。
+import { DOCUMENT_READ_ONLY_COPY } from "./surfacePortBinding";
 import { ADMISSION_REJECTION_HINTS, GENERATION_INPUT_INVALID_CODE, GENERATION_INPUT_INVALID_HINT } from "./agentCapabilities/admissionRejectionHints";
 
 import { isToolHintCode, type GenerationErrorAction, type GenerationReason, type NomiProblemDetails, type ToolHintCode } from "./observability/errorTaxonomy";
@@ -129,6 +130,10 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
   capability_unsupported: {
     zh: '当前位置不支持这项操作', en: 'This operation is unavailable here',
     recover: [{ zh: '查看工具列出的可用操作，选择适用的操作', en: 'Check the operations listed for this tool and choose a supported one' }],
+  },
+  document_read_only: {
+    ...DOCUMENT_READ_ONLY_COPY,
+    recover: [{ zh: '未改动文稿。仍可读取全文，请勿重复写入', en: 'Nothing changed. You can still read the script. Do not retry the write.' }],
   },
   document_position_unavailable: {
     zh: '当前文稿没有可用的光标或选区', en: 'No cursor or selection is available for this document',

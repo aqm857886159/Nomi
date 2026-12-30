@@ -7,9 +7,6 @@ import type { ProjectLeaseV2 } from "./projectLease";
 import type { CatalogOwned, GenerationPlanningAuthorizationInput, GenerationPlanningCallDependenciesOf, GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 import { unhostedCanvasVersionMessage } from "./semanticGenerationCandidate";
-import { coldstartEtaForGate, gateRowsFor } from "./generationGateProjections";
-
-export { coldstartEtaForGate, gateRowsFor };
 
 /**
  * The semantic MCP surface is deliberately data-only.  These tools are the
@@ -22,7 +19,7 @@ export { coldstartEtaForGate, gateRowsFor };
  * resolveMethod(args)→内部路由键（SEMANTIC_GENERATION_ROUTES 据此选 capability）。
  */
 
-export type { GenerationOperationDraftShot, StoryboardPlanResult } from "./mcpGenerationMultiShot";
+export type { GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
 export type { GenerationOperation, GenerationOperationStore } from "./generationOperationTypes";
 import type { GenerationAuthorizationPreparation, GenerationOperation } from "./generationOperationTypes";
 
@@ -73,19 +70,21 @@ function mapReferences(list: unknown, map: ReadonlyMap<string, string>): unknown
 }
 
 function visitReferenceArrays(params: Record<string, unknown>, onList: (list: unknown) => unknown): Record<string, unknown> {
-  const next: Record<string, unknown> = { ...params };
-  const update = (target: Record<string, unknown>, key: string) => {
-    if (Array.isArray(target[key])) target[key] = onList(target[key]);
+  const mapShot = (shot: Record<string, unknown>): Record<string, unknown> => {
+    const candidate = asPlainRecord(shot.candidate);
+    return {
+      ...shot,
+      ...(Array.isArray(shot.references) ? { references: onList(shot.references) } : {}),
+      ...(candidate && Array.isArray(candidate.references) ? { candidate: { ...candidate, references: onList(candidate.references) } } : {}),
+    };
   };
-  update(next, "references");
-  const candidate = asPlainRecord(next.candidate);
-  if (candidate && Array.isArray(candidate.references)) next.candidate = { ...candidate, references: onList(candidate.references) };
+  const next = mapShot(params);
   const patch = asPlainRecord(next.patch);
   if (patch && Array.isArray(patch.references)) next.patch = { ...patch, references: onList(patch.references) };
   if (Array.isArray(next.shots)) {
     next.shots = next.shots.map((shot) => {
       const rec = asPlainRecord(shot);
-      return rec && Array.isArray(rec.references) ? { ...rec, references: onList(rec.references) } : shot;
+      return rec ? mapShot(rec) : shot;
     });
   }
   for (const key of ["items", "patches"] as const) {
@@ -101,34 +100,68 @@ function visitReferenceArrays(params: Record<string, unknown>, onList: (list: un
   return next;
 }
 
+function unavailableCanvasSubject(): never {
+  return refuseArgument("无法核实你选中的这版图片。请先让用户重新选择，不要换成主图或其他图片继续。", { field: "references" });
+}
+
 async function resolveCanvasReferencesInParams(
   projectId: string,
   params: Record<string, unknown>,
-  requestRenderer: NonNullable<GenerationPlanningHandlerDependencies["requestRenderer"]>,
-  resolveIdentity: (projectId: string, assetId: string) => unknown,
+  requestRenderer: GenerationPlanningHandlerDependencies["requestRenderer"],
+  resolveIdentity: GenerationPlanningHandlerDependencies["resolveAssetReferenceIdentity"],
+  subjects: NonNullable<GenerationInvocationContext["canvasSubjects"]>,
 ): Promise<Record<string, unknown>> {
+  const bound = new Map<string, typeof subjects[number]>();
   const unresolved: string[] = [];
   const seen = new Set<string>();
   visitReferenceArrays(params, (list) => {
     for (const item of list as unknown[]) {
       const id = unpinnedRefIdOf(item);
+      const rawId = asPlainRecord(item)?.assetId;
+      const key = id ?? (typeof rawId === "string" ? rawId.trim() : "");
+      if (!key) continue;
+      // An explicit, sent version precedes even an identically named library asset.
+      const matches = subjects.filter(({ targetId, canvasResult }) =>
+        key === targetId || key === canvasResult.resultId || key === targetId + ":" + canvasResult.resultId);
+      if (matches.length) {
+        if (!id || matches.length !== 1) unavailableCanvasSubject();
+        bound.set(id, matches[0]!);
+        continue;
+      }
+      if (subjects.some(({ targetId }) => key.startsWith(targetId + ":"))) unavailableCanvasSubject();
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      if (!resolveIdentity(projectId, id)) unresolved.push(id);
+      if (!resolveIdentity?.(projectId, id)) unresolved.push(id);
     }
     return list;
   });
-  if (unresolved.length === 0) return params;
-  let reply: unknown;
-  try {
-    reply = await requestRenderer(CANVAS_RESOLVE_ASSET_IDS_OP, { projectId, ids: unresolved }, CANVAS_RESOLVE_TIMEOUT_MS);
-  } catch {
+  if (!bound.size && !unresolved.length) return params;
+  if (!resolveIdentity || !requestRenderer) {
+    if (bound.size) unavailableCanvasSubject();
     return params;
   }
-  const body = asPlainRecord(reply);
-  if (!body) return params;
+  // Keep subject aliases out of the legacy id lookup. An older renderer may only resolve ordinary ids.
+  const selected = [...new Set(bound.values())].map(({ targetId, revision, canvasResult: { resultId, versionNo } }) =>
+    ({ targetId, revision, canvasResult: { resultId, versionNo } }));
+  if (new Set(selected.map(subject => subject.targetId)).size !== selected.length) unavailableCanvasSubject();
+  let reply: unknown;
+  try {
+    reply = await requestRenderer(CANVAS_RESOLVE_ASSET_IDS_OP, {
+      projectId, ids: unresolved, ...(selected.length ? { canvasSubjects: selected } : {}),
+      ...(subjects.length && unresolved.length ? { includeCanvasSourceIds: true } : {}),
+    }, CANVAS_RESOLVE_TIMEOUT_MS);
+  } catch {
+    if (bound.size) unavailableCanvasSubject();
+    return params;
+  }
+  const body = asPlainRecord(reply) ?? {};
   const resolvedRaw = asPlainRecord(body.resolved) ?? {};
   const verified = new Map<string, string>();
+  for (const [alias, subject] of bound) {
+    const asset = resolvedRaw[subject.targetId];
+    if (typeof asset !== "string" || !asset || resolveIdentity(projectId, asset)?.kind !== "image") unavailableCanvasSubject();
+    verified.set(alias, asset);
+  }
   const unresolvedSet = new Set(unresolved);
   const unhosted = new Set<string>(
     Array.isArray(body.unhosted)
@@ -138,9 +171,16 @@ async function resolveCanvasReferencesInParams(
         .filter((id) => unresolvedSet.has(id))
       : [],
   );
+  const owners = asPlainRecord(body.canvasSourceIds) ?? {};
   for (const id of unresolved) {
     const mapped = typeof resolvedRaw[id] === "string" ? resolvedRaw[id].trim() : "";
     if (!mapped) continue;
+    // Sent versions were already bound above. A loose result id from that card
+    // can only point at a different version. Never substitute it for the sent one.
+    const owner = owners[id];
+    if (subjects.length && (typeof owner !== "string" || !owner || subjects.some(subject => subject.targetId === owner))) {
+      unavailableCanvasSubject();
+    }
     if (resolveIdentity(projectId, mapped)) verified.set(id, mapped);
     else unhosted.add(id);
   }
@@ -173,8 +213,9 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
       if (!assets.has(key)) assets.set(key, resolve(projectId, assetId));
       return assets.get(key);
     } : undefined;
-    const params = cachedResolve && shared.requestRenderer && input.lease?.projectId && CANVAS_ID_CAPABILITIES.has(input.capability)
-      ? await resolveCanvasReferencesInParams(input.lease.projectId, input.params, shared.requestRenderer, cachedResolve)
+    const subjects = input.origin?.host === "nomi" && input.origin.actorId === "project-agent-host" ? input.canvasSubjects : undefined;
+    const params = input.lease?.projectId && CANVAS_ID_CAPABILITIES.has(input.capability) && (subjects?.length || (cachedResolve && shared.requestRenderer))
+      ? await resolveCanvasReferencesInParams(input.lease.projectId, input.params, shared.requestRenderer, cachedResolve, subjects ?? [])
       : input.params;
     return planningForCall({
       ...shared,
@@ -185,7 +226,7 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
       defaultModelForTaskKind: call.defaultModelForTaskKind,
       get videoModelCandidates() { return call.videoModelCandidates; },
       ...inCall,
-    }, documentPlans)({ ...input, params });
+    }, documentPlans, input.editReader)({ ...input, params });
   };
 }
 
@@ -197,9 +238,11 @@ export type GenerationPlanningHandler = (input: {
   lease?: ProjectLeaseV2;
   origin?: { host: string; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } };
   turnId?: string;
+  checkPresentation?: GenerationInvocationContext['checkPresentation'];
   storyboardTarget?: GenerationInvocationContext['storyboardTarget'];
+  canvasSubjects?: GenerationInvocationContext['canvasSubjects'];
+  editReader?: GenerationInvocationContext['editReader'];
   modelNames?: GenerationInvocationContext['modelNames'];
   approvalPolicy?: ProjectAgentApprovalPolicy;
 }) => unknown | Promise<unknown>;
 
-export { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";

@@ -176,11 +176,44 @@ export function isRetiredShotTableNode(node: { kind?: unknown; meta?: unknown })
  * 为什么要 detail：云端转写几秒就回来了，一个阶段名够用；本地转写第一次用要先下几百 MB、
  * 之后按段跑几分钟——一条没有进度的几分钟等待在用户那里和「卡死了」长得一模一样。
  * 文案在主进程按用户语言生成（`desktopT`），渲染层原样显示，不在两边各拼一次。
+ *
+ * `reading` 是另一种：边读边给正在看的人看。只在内存里画，不写进表——整份结果另回，表以那一份为准。
  */
-export type DeconstructionProgress = { requestId: string; projectId: string; phase: 0 | 1 | 2; detail?: string }
+export type DeconstructionNews = { phase: 0 | 1 | 2; detail?: string } | { reading: DeconstructionReading }
+export type DeconstructionProgress = { requestId: string; projectId: string } & DeconstructionNews
+
+/** 开读前先报切出来的每一镜（`cut`）；之后每读完一镜报这一镜（`shot`，没读出来也报，带原因）；台词听完报一次（`lines`）。 */
+export type DeconstructionReading =
+  | { cut: readonly { index: number; startSeconds: number; endSeconds: number }[] }
+  | { shot: DeconstructionShot }
+  | { lines: readonly { index: number; text: string }[] }
+
+/** 拆出来的一镜：主进程产出，界面按同一个形状读。 */
+export type DeconstructionShot = {
+  index: number
+  startSeconds: number
+  endSeconds: number
+  durationSeconds: number
+  /** 原片帧（该镜中点那张）：**只读对照**，不喂给出片模型。 */
+  sourceFrameUrl: string
+  shotSize: string
+  mood: string
+  visual: string
+  onScreenText: string
+  dialogue: string
+  /** 上一镜的话说到了这一镜 → UI 标「承接上镜」，别让用户以为漏词了。 */
+  carriedOver: boolean
+  imagePrompt: string
+  motionPrompt: string
+  custom: Record<string, string>
+  /** 这一镜的画面分析没成功（其余字段仍可用，比如对白）。诚实标出来，不假装拆成功。 */
+  visionFailed?: boolean
+  /** 这一镜为什么没读出来（供应商原话/抽帧失败）。空着的格子背后总有一句能说的话。 */
+  failureReason?: string
+}
 
 /**
  * 拆解「短片不弹报价卡，长片才弹」的分界（2026-10-18 用户拍板）：一共不超过这么多次调用（读图 N 镜 + 转写）时，点「拆解」那一下就是确认。
- * 主进程的钱闸（electron/video/deconstructSpend.ts）与拆解栏的说明文案读同一个数。
+ * 主进程问不问他（electron/productionRun/appSpendDecision.ts 的 askForAppBatch）与拆解栏的说明文案读同一个数。
  */
 export const DECONSTRUCT_ASK_ABOVE_CALLS = 30

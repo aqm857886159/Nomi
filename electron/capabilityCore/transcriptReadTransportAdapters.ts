@@ -1,3 +1,4 @@
+import { desktopT } from "../i18n";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import {
   TRANSCRIPT_READ_ALIASES,
@@ -8,7 +9,8 @@ import {
   type TranscriptReadResult,
 } from "../shared/agentCapabilities/transcriptRead";
 import { findTranscript, readTranscript, TranscriptServiceError } from "../video/understanding";
-import { listenToProjectAsset, type ListenResult } from "../video/transcriptListening";
+import type { ListenResult } from "../shared/localSpeech/listenResult";
+import { listenToProjectAsset } from "../video/transcriptListening";
 import { RpcError } from "./rpcError";
 
 export type PiTranscriptReadTransportAdapter = Readonly<{
@@ -29,6 +31,7 @@ export type TranscriptReadContext = Readonly<{
 function notListenedNote(heard: Exclude<ListenResult, { state: "heard" }>): string {
   const lead = "Not listened to yet; do not claim there is no speech.";
   if (heard.state === "listening") return `${lead} Listening now, ${heard.secondsLeft > 0 ? `about ${heard.secondsLeft}s left` : "taking longer than estimated"}${heard.detail ? ` (${heard.detail})` : ""}. Call read_transcript again; do not ask the user to transcribe.`;
+  if (heard.state === "paused") return `${lead} Listening is switched off while we repair it. Tell the user exactly this and do not call again or look for another way to transcribe: ${desktopT("feature.paused")}`;
   if (heard.state === "failed") return `${lead} Listening failed: ${heard.reason}`;
   return `${lead} The free on-device speech file is not downloaded: about ${heard.megabytes} MB, roughly ${heard.minutes} min. Ask the user once, then call read_transcript with allowDownload: true.`;
 }

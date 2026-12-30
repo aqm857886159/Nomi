@@ -52,20 +52,39 @@ const settings = {
   model: ["from-read:list_models.model"], variantId: ["from-read:list_models.variants"],
   modeId: ["from-read:list_models.modeId"], options: ["from-read:list_models.params"], aspectRatio: ["model-authored"],
 } as const;
-const writable = ["model-authored", "from-read:look_at_media.assetId", "host-resolved"] as const;
+const writable = ["model-authored", "from-read:search_media.id", "host-resolved"] as const;
 const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldProvenance[]>>>> = Object.freeze({
+  search_media: {
+    query: ["model-authored"],
+    kinds: ["model-authored"],
+    limit: ["model-authored"],
+  },
+  inspect_media: {
+    assetId: ["from-read:search_media.id", "from-read:look_at_canvas.id"],
+    startFrame: ["model-authored"],
+    endFrame: ["model-authored"],
+  },
+  link_canvas_nodes: {
+    "links.fromId": ["from-read:look_at_canvas.id"],
+    "links.toId": ["from-read:look_at_canvas.id"],
+    "links.role": ["model-authored"],
+  },
+  tidy_canvas: {
+    categoryId: ["model-authored"],
+  },
   search_library: {
     query: ["model-authored"],
     kind: ["model-authored"],
     language: ["model-authored"],
     model: ["model-authored"],
   },
+  take_apart_video: { nodeId: ["from-read:look_at_canvas.id"] },
   save_skill: { dirName: ["model-authored"], skillMarkdown: ["model-authored"] },
   look_at_canvas: { nodeIds: ["from-read:look_at_canvas.id"] },
   delete_from_canvas: { nodeIds: ["from-read:look_at_canvas.id"], reason: ["model-authored"] },
   export_video: {
     expectedRevision: ["from-read:read_timeline.revision"],
-    outputName: ["model-authored"], aspectRatio: ["model-authored"],
+    outputName: ["model-authored"],
     resolution: ["model-authored"], quality: ["model-authored"],
   },
   preview_timeline: {
@@ -73,7 +92,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     endFrame: ["model-authored", "from-read:read_timeline.endFrame"],
   },
   read_transcript: {
-    sourceAssetId: ["from-read:look_at_media.assetId", "from-read:find_transcript.sourceAssetId"],
+    sourceAssetId: ["from-read:search_media.id", "from-read:find_transcript.sourceAssetId"],
     fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
     toFrame: ["model-authored", "from-read:find_transcript.endFrame"],
     maxSegments: ["model-authored"],
@@ -81,7 +100,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
   },
   find_transcript: {
     query: ["model-authored"],
-    sourceAssetId: ["from-read:look_at_media.assetId"],
+    sourceAssetId: ["from-read:search_media.id"],
     maxMatches: ["model-authored"],
   },
   ...Object.fromEntries(Object.values(TIMELINE_TOOLS).map(({ name, source }) => [name, source])),
@@ -89,13 +108,42 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
   generate: {
     operationId: planRef,
     shotIds: ["from-read:look_at_canvas.id"],
+    change: ["model-authored"],
   },
-  check_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
+  check_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"], untilDone: ["model-authored"] },
   cancel_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
-  add_shots: { ...settings, shots: writable, firstFrameModel: settings.model, media: ["model-authored"], durationSec: ["model-authored"] },
+  add_shots: { ...settings, shots: [...writable, "from-read:look_at_canvas.rows"], filmTableId: ["from-read:look_at_canvas.id"], filmNote: ["model-authored"], firstFrameModel: settings.model, media: ["model-authored"], durationSec: ["model-authored"],
+    beforeShotId: ["from-read:look_at_canvas.id", "from-read:add_shots.shotId"] },
   add_anchors: { ...settings, anchors: writable },
   update_shots: { operationId: planRef, items: [...writable, "from-read:look_at_canvas.id", "from-read:add_shots.shotId",
     ...settings.model, ...settings.modeId, ...settings.options, ...settings.variantId] },
+  arrange_shots: {
+    operationId: planRef,
+    remove: ["from-read:look_at_canvas.id", "from-read:add_shots.shotId"],
+    move: ["from-read:look_at_canvas.id", "from-read:add_shots.shotId", "model-authored"],
+    duplicate: ["from-read:look_at_canvas.id", "from-read:add_shots.shotId"],
+    title: ["model-authored"],
+  },
+  stage_scene: {
+    shotId: ["from-read:look_at_canvas.id"],
+    scene: ["model-authored"],
+    actors: ["model-authored"],
+    blocking: ["model-authored"],
+    shots: ["model-authored"],
+  },
+  stage_cast: {
+    directorNodeId: ["from-read:look_at_canvas.id"],
+    baseRevision: ["from-read:look_at_canvas.revision"],
+    actors: ["model-authored"],
+    setPieces: ["model-authored"],
+    blocking: ["model-authored"],
+    scene: ["model-authored"],
+  },
+  stage_camera: {
+    directorNodeId: ["from-read:look_at_canvas.id"],
+    baseRevision: ["from-read:look_at_canvas.revision"],
+    shots: ["model-authored"],
+  },
 });
 
 /**
@@ -113,8 +161,8 @@ export const PROVENANCE_UNVERIFIABLE: Readonly<Record<string, string>> = Object.
  * 这份名单是下一刀的工作量，不是豁免。
  */
 export const NOT_YET_DECLARED: readonly string[] = Object.freeze([
-  "read_script", "read_timeline", "look_at_media", "list_models",
-  "write_script", "arrange_canvas", "make_artifact", "stage_shot", "start_model_setup",
+  "read_script", "read_timeline", "list_models",
+  "write_script", "make_artifact", "start_model_setup",
 ]);
 
 function outputFieldNames(verb: string, declarations: readonly VerbDeclaration[]): ReadonlySet<string> | undefined {
@@ -198,4 +246,5 @@ export function assertVerbFieldProvenance(declarations: readonly VerbDeclaration
   }
 }
 
+/** @internal 只给测试用 */
 export const VERB_FIELD_PROVENANCE = RAW;

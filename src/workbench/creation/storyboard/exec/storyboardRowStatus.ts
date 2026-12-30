@@ -3,20 +3,23 @@ import { progressViewOf } from '../../../generationCanvas/model/progressView'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
 import type { ModelOption } from '../../../../config/models'
-import { type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../../../electron/shared/storyboard/storyboardPlan'
+import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
+import { hasOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
+import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
-import { isAnchorFrozen } from '../../../generationCanvas/model/anchorBibleKeys'
+import { isAnchorFrozen } from '../../../../../electron/shared/canvas/anchorBible'
 import { hasUsableResult, storyboardRowScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
-import { missingRequiredSlots, plannedFirstFrameSlot, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice } from '../shotRow/shotRowModel'
-import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
+import { missingRequiredSlots, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice } from '../shotRow/shotRowModel'
+import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, reservedFrameIdsByShot, storedAnchorImage } from './storyboardNodeBinding'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
 
 /**
  * 分镜行的**执行态 derive 层**（纯函数，v5 B）：行状态不是存的，是从「plan × 画布节点」推出来的
  * ——生成中/已生成/失败读绑定节点，等参考卡/缺必填读 plan×锚节点，锁定读节点 frozen 标记
- * （与参考卡定妆同一把锁、同一个 meta 键，anchorBibleKeys 单源）。
+ * （与参考卡定妆同一把锁、同一个 meta 键，anchorBible 单源）。
  * 组头/标题/footer 的计数全从同一份 derive 来（F2：禁静态快照）。
  */
 
@@ -35,17 +38,26 @@ import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
 export const SHOT_ROW_STATUSES = ['ready', 'anchor-ignored', 'missing-required', 'generating', 'failed', 'recoverable', 'done', 'locked'] as const
 export type ShotRowStatus = (typeof SHOT_ROW_STATUSES)[number]
 
-export type PlannedFirstFrame = {
-  slotKind: ArchetypeReferenceSlot['kind']
-  url: string | null
+/** 单张画面的执行态（派生自 `ShotRowStatus`，停在原格展示进度、结果或失败原因与单独重试）。 */
+export type ShotFrameExecState = {
+  status: Extract<ShotRowStatus, 'ready' | 'generating' | 'done' | 'failed' | 'recoverable'>
+  nodeId: string | null
+  resultUrl: string | null
+  progressPercent: number | null
+  errorMessage: string | null
 }
 
 export type ShotRowExec = {
+  reservedFrameIds?: ReadonlySet<string>
   status: ShotRowStatus
   /** 该行绑定的画布节点（未 materialize 则 null）。 */
   node: GenerationCanvasNode | null
   /** 图片+视频镜的首帧图节点。 */
   keyframeNode: GenerationCanvasNode | null
+  /** 每一张画面各自的执行态（frameId → 状态/缩略图/错误原因）。 */
+  frameStates?: Readonly<Record<string, ShotFrameExecState>>
+  /** 当前模型包含、尚未出图的待生成画面张数（用于页脚「先出画面再出视频」计数）。 */
+  pendingFrameCount?: number
   /**
    * 处于「可找回」态的那个节点（本体或首帧图）。免费找回按钮要拿它的 id 调
    * `recoverNodeResult`——它可能是首帧图节点，所以不能让消费方拿 `node` 猜。
@@ -59,11 +71,6 @@ export type ShotRowExec = {
    * **参考列的红格**都读这一份——参考列不再自己拿「必填 + 没绑定」另判一遍（0.22.0 误报）。
    */
   missingSlots: ArchetypeReferenceSlot[]
-  /**
-   * 计划首帧：生成时首帧图落进的那个槽 + 首帧图已出来时的缩略图（还没出来 = null）。
-   * 参考列把它画进那一格——那一格生成时本来就会被首帧填上。没开首帧 / 本模式收不下 → null。
-   */
-  plannedFirstFrame: PlannedFirstFrame | null
   /**
    * 参考已变（v5 §v3-3）：本行产物生成时用的参考图版本（吃参考节点的 meta.refSnapshot，
    * 提交时由 runner 打戳）与锚节点**当前** result 不一致的锚。done 态才亮
@@ -101,6 +108,75 @@ function resultDisplayUrl(node: GenerationCanvasNode | null): string | null {
   return typeof url === 'string' && url ? url : null
 }
 
+function deriveShotFrameStates(
+  shot: PlanShot,
+  designId: string,
+  nodes: readonly GenerationCanvasNode[],
+  mode: ArchetypeMode | null,
+): {
+  frameStates: Record<string, ShotFrameExecState>
+  includedFrameNodes: GenerationCanvasNode[]
+  pendingFrameCount: number
+} {
+  const frameStates: Record<string, ShotFrameExecState> = {}
+  const includedFrameNodes: GenerationCanvasNode[] = []
+  let pendingFrameCount = 0
+  const display = resolveShotFramesForModel(shot, { mode })
+  for (const item of display.items) {
+    if (item.frame.source.kind !== 'generate') {
+      const url = item.frame.source.binding.url || null
+      frameStates[item.frame.id] = { status: url ? 'done' : 'ready', nodeId: null, resultUrl: url, progressPercent: null, errorMessage: null }
+      continue
+    }
+    const frameNode = findShotFrameNode(nodes, designId, shot, item.frame.id)
+    const frameActive = isNodeActive(frameNode)
+    const frameFailed = !frameActive && isNodeFailed(frameNode)
+    const frameRecoverable = !frameActive && !frameFailed && isNodeRecoverable(frameNode)
+    const frameDone = Boolean(frameNode && hasUsableResult(frameNode))
+    const framePercent = frameActive ? progressViewOf(frameNode)?.percent : undefined
+    frameStates[item.frame.id] = {
+      status: frameActive ? 'generating' : frameFailed ? 'failed' : frameRecoverable ? 'recoverable' : frameDone ? 'done' : 'ready',
+      nodeId: frameNode?.id ?? null,
+      resultUrl: resultDisplayUrl(frameNode),
+      progressPercent: typeof framePercent === 'number' && Number.isFinite(framePercent) ? Math.max(0, Math.min(100, framePercent)) : null,
+      errorMessage: frameFailed || frameRecoverable ? frameNode?.error || null : null,
+    }
+    if (item.included) {
+      if (frameNode) includedFrameNodes.push(frameNode)
+      if (!frameDone) pendingFrameCount += 1
+    }
+  }
+  return { frameStates, includedFrameNodes, pendingFrameCount }
+}
+
+function changedShotRefs(
+  plan: StoryboardPlan,
+  shot: PlanShot,
+  designId: string,
+  nodes: readonly GenerationCanvasNode[],
+  refConsumer: GenerationCanvasNode | null,
+): PlanAnchor[] {
+  const rawSnapshot = (refConsumer?.meta as Record<string, unknown> | undefined)?.refSnapshot
+  const snapshot = rawSnapshot && typeof rawSnapshot === 'object' && !Array.isArray(rawSnapshot)
+    ? (rawSnapshot as Record<string, unknown>)
+    : null
+  if (!snapshot) return []
+  const changed: PlanAnchor[] = []
+  for (const anchor of referencedVisualAnchors(shot, plan.anchors)) {
+    const anchorNode = findAnchorNode(nodes, designId, anchor)
+    const currentResultId = anchorNode?.result?.id
+    const usedResultId = anchorNode ? snapshot[anchorNode.id] : undefined
+    if (
+      typeof usedResultId === 'string' && usedResultId
+      && typeof currentResultId === 'string' && currentResultId
+      && currentResultId !== usedResultId
+    ) {
+      changed.push(anchor)
+    }
+  }
+  return changed
+}
+
 export function deriveShotRowExec(input: {
   plan: StoryboardPlan
   shot: PlanShot
@@ -111,23 +187,25 @@ export function deriveShotRowExec(input: {
 }): ShotRowExec {
   const { plan, shot, designId, nodes, mode } = input
   const node = findShotNode(nodes, designId, shot)
-  const keyframeEnabled = shot.shotKind !== 'image' && shot.keyframe?.enabled === true
+  const keyframeEnabled = hasOpeningGeneratedFrame(shot)
   const keyframeNode = keyframeEnabled ? findShotKeyframeNode(nodes, designId, shot) : null
 
+  const frames = shot.shotKind === 'image' ? [] : (shot.frames ?? [])
+  const { frameStates, includedFrameNodes, pendingFrameCount } = frames.length > 0
+    ? deriveShotFrameStates(shot, designId, nodes, mode)
+    : { frameStates: {}, includedFrameNodes: [], pendingFrameCount: 0 }
+  const activeFrameNode = includedFrameNodes.find(isNodeActive) ?? (isNodeActive(keyframeNode) ? keyframeNode : null)
+  const failedFrameNode = includedFrameNodes.find(isNodeFailed) ?? (isNodeFailed(keyframeNode) ? keyframeNode : null)
+  const recoverableFrameNode = includedFrameNodes.find(isNodeRecoverable) ?? (isNodeRecoverable(keyframeNode) ? keyframeNode : null)
+
   // 这一行参考列里摆着、当前模式却用不上的参考图（逐张点名）。
-  // 以前这里还要看「引用的锚有没有出图 / 有没有锁定」来决定行是不是在等——那是按 anchorIds 连边时代的事：
-  // 锚出了图才有得连。现在没有任何自动连边，发出去的只有参考列里已经摆着的图，行没有东西可等。
   const ignoredAnchors = ignoredShotAnchors(plan, shot, mode)
 
   const missingSlots = missingRequiredSlots(mode, shot, plan.anchors)
-  const plannedSlot = plannedFirstFrameSlot(mode, shot)
-  const plannedFirstFrame: PlannedFirstFrame | null = plannedSlot
-    ? { slotKind: plannedSlot.kind, url: keyframeNode && hasUsableResult(keyframeNode) ? resultDisplayUrl(keyframeNode) : null }
-    : null
   const locked = Boolean(node && isAnchorFrozen(node) && hasUsableResult(node))
-  const generating = isNodeActive(node) || isNodeActive(keyframeNode)
-  const failedNode = isNodeFailed(node) ? node : isNodeFailed(keyframeNode) ? keyframeNode : null
-  const recoverableNode = isNodeRecoverable(node) ? node : isNodeRecoverable(keyframeNode) ? keyframeNode : null
+  const generating = isNodeActive(node) || Boolean(activeFrameNode)
+  const failedNode = isNodeFailed(node) ? node : failedFrameNode
+  const recoverableNode = isNodeRecoverable(node) ? node : recoverableFrameNode
   const done = Boolean(node && hasUsableResult(node))
 
   // 真失败排在可找回之前：两个节点一个 error 一个 recoverable 时，红态才是那一行的真相
@@ -146,49 +224,66 @@ export function deriveShotRowExec(input: {
               ? 'missing-required'
               : ignoredAnchors.length ? 'anchor-ignored' : 'ready'
 
-  // 参考已变：diff「吃参考节点」（有首帧则锚边连在首帧图上）的提交时快照 vs 锚节点当前 result。
-  // 快照里没这把锚（旧产物/后加的引用）不亮——只有确知「跑时用的是旧版」才报，不造假警报。
-  const changedRefs: PlanAnchor[] = []
-  if (status === 'done') {
-    const refConsumer = keyframeNode ?? node
-    const rawSnapshot = (refConsumer?.meta as Record<string, unknown> | undefined)?.refSnapshot
-    const snapshot = rawSnapshot && typeof rawSnapshot === 'object' && !Array.isArray(rawSnapshot)
-      ? (rawSnapshot as Record<string, unknown>)
-      : null
-    if (snapshot) {
-      for (const anchor of referencedVisualAnchors(shot, plan.anchors)) {
-        const anchorNode = findAnchorNode(nodes, designId, anchor)
-        const currentResultId = anchorNode?.result?.id
-        const usedResultId = anchorNode ? snapshot[anchorNode.id] : undefined
-        if (
-          typeof usedResultId === 'string' && usedResultId
-          && typeof currentResultId === 'string' && currentResultId
-          && currentResultId !== usedResultId
-        ) {
-          changedRefs.push(anchor)
-        }
-      }
-    }
-  }
+  const changedRefs = status === 'done'
+    ? changedShotRefs(plan, shot, designId, nodes, keyframeNode ?? node)
+    : []
 
-  const activeNode = isNodeActive(node) ? node : isNodeActive(keyframeNode) ? keyframeNode : null
+  const activeNode = isNodeActive(node) ? node : activeFrameNode
   const activeProgress = progressViewOf(activeNode)
   const percent = activeProgress?.percent
   return {
     status,
     node,
     keyframeNode,
+    ...(frames.length > 0 ? { frameStates, pendingFrameCount } : {}),
     recoverableNode,
     failedNode,
     ignoredAnchors,
     missingSlots,
-    plannedFirstFrame,
     changedRefs,
     resultUrl: resultDisplayUrl(node),
     progressPercent: typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null,
     progressMessage: activeProgress?.message || null,
     errorMessage: failedNode?.error || null,
     locked,
+  }
+}
+
+/**
+ * 左侧视频预览列的执行态投影：视频列只说视频自己有没有在出、有没有失败。
+ * 某张画面在生成或失败时，只画在那一格缩略图和单框里，不把左侧视频框染红、变灰或叠出第二套错误与重试。
+ */
+export function videoVisualExec(
+  shot: Pick<PlanShot, 'shotKind' | 'frames'>,
+  exec: ShotRowExec,
+): ShotRowExec {
+  if (shot.shotKind === 'image' || !(shot.frames && shot.frames.length > 0)) return exec
+  const videoGenerating = isNodeActive(exec.node)
+  const videoFailed = !videoGenerating && isNodeFailed(exec.node)
+  const videoRecoverable = !videoGenerating && !videoFailed && isNodeRecoverable(exec.node)
+  const videoDone = Boolean(exec.node && hasUsableResult(exec.node))
+  const frameOnlyState = (exec.status === 'generating' && !videoGenerating)
+    || (exec.status === 'failed' && !videoFailed)
+    || (exec.status === 'recoverable' && !videoRecoverable)
+  if (!frameOnlyState) return exec
+  const status: ShotRowStatus = exec.locked
+    ? 'locked'
+    : videoDone
+      ? 'done'
+      : exec.missingSlots.length > 0
+        ? 'missing-required'
+        : exec.ignoredAnchors.length > 0
+          ? 'anchor-ignored'
+          : 'ready'
+  return {
+    ...exec,
+    status,
+    keyframeNode: null,
+    failedNode: null,
+    recoverableNode: null,
+    progressPercent: null,
+    progressMessage: null,
+    errorMessage: null,
   }
 }
 
@@ -229,7 +324,6 @@ export function deriveNodeRowExec(
     failedNode,
     ignoredAnchors: [],
     missingSlots: [],
-    plannedFirstFrame: null,
     changedRefs: [],
     resultUrl: resultDisplayUrl(node),
     progressPercent: typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null,
@@ -255,16 +349,21 @@ export function deriveStoryboardRowRuntimes(input: {
   imageModelOptions: readonly ModelOption[]
   videoModelOptions: readonly ModelOption[]
   nodes: readonly GenerationCanvasNode[]
+  past?: readonly { before: StoryboardPlan }[]
 }): StoryboardRowRuntime[] {
   const { plan, designId, imageModelOptions, videoModelOptions, nodes } = input
+  const reserved = reservedFrameIdsByShot(designId, nodes, input.past)
   return plan.shots.map((shot) => {
     const options = shot.shotKind === 'image' ? imageModelOptions : videoModelOptions
     const node = findShotNode(nodes, designId, shot)
     const choice = shotModelChoice(shot, node)
-    // 与模型框回显、执行落地同一个判定口：记了 vendor 按 (key, vendor)；没记按 pickImplicitVendorMatch。
+    // 与模型框回显、报价和执行落地同一个判定口（modeForInputs 单一主人）。
     const modelOption = findModelOptionByIdentifier(options, choice.modelKey, choice.modelVendor, peekVendorPreferenceOrder())
-    const mode = resolveShotArchetypeMode(modelOption, choice)?.mode ?? null
-    return { shot, mode, exec: deriveShotRowExec({ plan, shot, designId, nodes, mode }) }
+    const mode = resolveShotArchetypeMode(modelOption, { ...shot, ...choice })?.mode ?? null
+    const exec = deriveShotRowExec({ plan, shot, designId, nodes, mode })
+    const ids = reserved.get(stableShotId(shot))
+    if (ids) exec.reservedFrameIds = ids
+    return { shot, mode, exec }
   })
 }
 
@@ -292,6 +391,7 @@ export type AnchorCardRuntime = {
 export function deriveAnchorCardRuntimes(input: {
   plan: StoryboardPlan
   designId: string
+  projectId?: string | null | undefined
   nodes: readonly GenerationCanvasNode[]
 }): AnchorCardRuntime[] {
   const { plan, designId, nodes } = input
@@ -306,7 +406,7 @@ export function deriveAnchorCardRuntimes(input: {
       anchor,
       node,
       visual,
-      resultUrl: resultDisplayUrl(node),
+      resultUrl: node ? resultDisplayUrl(node) : visual ? storedAnchorImage(anchor, input.projectId) : null,
       generating,
       failed,
       recoverable,

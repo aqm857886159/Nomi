@@ -33,9 +33,10 @@ vi.mock("electron", () => ({
 import {
   listModelCatalogMappings,
   listModelCatalogVendors,
-  upsertModelCatalogMapping,
+  mutateCatalog,
   upsertModelCatalogVendor,
 } from "./catalogStore";
+import { upsertRendererCatalogVendor } from "./rendererCatalogMutation";
 import type { Mapping, Vendor } from "./types";
 
 function makeTempDir(prefix: string): string {
@@ -128,21 +129,52 @@ describe("vendor upsert 不丢字段（整类）", () => {
   it("同类入口：mapping upsert 不丢 delivery / abandon（导入的传输契约）", () => {
     upsertModelCatalogVendor({ key: "acme-relay", name: "Acme", baseUrlHint: "https://relay.acme.example/v1" });
     const create = { method: "POST", path: "/images" };
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: "acme-relay",
       taskKind: "text_to_image",
       name: "acme t2i",
       create,
       delivery: "synchronous" satisfies Mapping["delivery"],
       abandon: { via: "poll-to-completion" } satisfies Mapping["abandon"],
-    });
+    }));
     const before = listModelCatalogMappings().find((m) => m.vendorKey === "acme-relay");
     expect(before?.delivery).toBe("synchronous");
 
-    upsertModelCatalogMapping({ id: before?.id, vendorKey: "acme-relay", taskKind: "text_to_image", name: "acme t2i 改名", create });
+    mutateCatalog((tx) => tx.upsertMapping({ id: before?.id, vendorKey: "acme-relay", taskKind: "text_to_image", name: "acme t2i 改名", create }));
     const after = listModelCatalogMappings().find((m) => m.vendorKey === "acme-relay");
     expect(after?.name).toBe("acme t2i 改名");
     expect(after?.delivery).toBe("synchronous");
     expect(after?.abandon).toEqual({ via: "poll-to-completion" });
+  });
+
+  it("双连接更新已有连接时保留兄弟顺序，且渲染层省略 meta 写口不丢认证连接元数据", () => {
+    upsertModelCatalogVendor({
+      key: "second-conn",
+      name: "Second",
+      baseUrlHint: "https://second.example/v1",
+      authType: "bearer",
+      meta: { adapter: { activeRevision: "rev-1" }, description: "keep-me" },
+    });
+    upsertModelCatalogVendor({
+      key: "first-conn",
+      name: "First",
+      baseUrlHint: "https://first.example/v1",
+      authType: "bearer",
+    });
+    expect(listModelCatalogVendors().map((v) => v.key)).toEqual(["first-conn", "second-conn"]);
+
+    upsertRendererCatalogVendor({
+      key: "second-conn",
+      baseUrlHint: "https://second-next.example/v1",
+    });
+
+    const vendors = listModelCatalogVendors();
+    expect(vendors.map((v) => v.key)).toEqual(["first-conn", "second-conn"]);
+    expect(vendors[0]?.baseUrlHint).toBe("https://first.example/v1");
+    expect(vendors[1]?.baseUrlHint).toBe("https://second-next.example/v1");
+    expect(vendors[1]?.meta).toEqual({
+      adapter: { activeRevision: "rev-1" },
+      description: "keep-me",
+    });
   });
 });

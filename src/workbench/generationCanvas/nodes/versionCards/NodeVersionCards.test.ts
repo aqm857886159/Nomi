@@ -9,6 +9,7 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }))
 
 const { NodeVersionCountBadge, NodeVersionGrid } = await import('./NodeVersionCards')
+const { NodeVersionCardsHost } = await import('./NodeVersionCardsHost')
 const { layoutVersionGrid, versionGridItems } = await import('./versionGridLayout')
 const { toolbarButtonClass } = await import('../toolbarButtonClass')
 const { __resetVersionGridCoverageForTests, escapeBelongsToVersionGrid, isLabelCoveredByOtherGrids, lastOpenedVersionGrid, publishVersionGridCoverage, registerOpenVersionGrid } = await import('./versionGridCoverage')
@@ -162,5 +163,41 @@ describe('Esc 收起版本宫格 · 归属与顺序', () => {
     expect(lastOpenedVersionGrid()).toBe('a')
     releaseA()
     expect(lastOpenedVersionGrid()).toBeNull()
+  })
+})
+
+describe('NodeVersionCardsHost · 展开旧版本时不重复当前主图 (#343)', () => {
+  it('3 版节点展开后角标仍写 3，宫格只列其余 2 版而不重复当前激活版本', () => {
+    const history = [3, 2, 1].map((versionNo) => ({
+      id: `v${versionNo}`,
+      type: 'image' as const,
+      url: `nomi-local://asset/v${versionNo}.png`,
+      thumbnailUrl: `nomi-local://asset/v${versionNo}.png`,
+      createdAt: versionNo,
+      versionNo,
+    }))
+    const html = renderToStaticMarkup(React.createElement(NodeVersionCardsHost, {
+      node: {
+        id: 'n-dedup',
+        kind: 'image',
+        title: 'Shot',
+        prompt: '',
+        categoryId: 'shots',
+        position: { x: 0, y: 0 },
+        status: 'success',
+        result: history[0],
+        history,
+        resultStackOpen: true,
+        resultStackSide: 'right',
+        meta: {},
+      },
+      readOnly: false,
+      nodeSize: NODE,
+      onFeedback: () => undefined,
+    }))
+    expect(/<button[^>]*data-version-badge[^>]*>3<\/button>/.test(html)).toBe(true)
+    const renderedIds = [...html.matchAll(/data-version-identity="([^"]+)"/g)].map((match) => match[1])
+    expect(renderedIds).toEqual(['v2', 'v1'])
+    expect(renderedIds).not.toContain('v3')
   })
 })

@@ -2,12 +2,14 @@
 // （从 taskParams.ts 按职责拆出，2026-11-15，函数体逐字不变）。
 import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { desktopT } from "../i18n";
-import { bodyReferencedParamKeys } from "./paramTranslate";
+import { applyParamMap, bodyReferencedParamKeys, type ParamMap } from "./paramTranslate";
+import type { ArchetypeMode } from "../shared/modelArchetypes/types";
+import { taskSourceFor } from "../shared/videoCapabilities/crossFieldConstraints";
 import { bodyReferenceSupport, type ModelModeBody, type ReferenceFamily } from "./referenceReachability";
 import { comparableReferenceUrl, comparableReferenceValues } from "./outboundReferenceUrl";
 import type { ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 import { carriedReferenceFamilies, carriedReferences, hasImageEditReferences } from "./taskParamsReferences";
-import { taskTemplateParams, type TaskParamsInput } from "./taskParams";
+import { taskTemplateParams, type SendRoute, type TaskParamsInput } from "./taskParams";
 
 /**
  * L3 诚实护栏第三闸（纯函数）：**这条 wire 的 body 到底读不读得到我要发的参考素材**。
@@ -138,6 +140,29 @@ export const NO_MAPPING_FALLBACK_BODY = {
  * modeBodies（可选）：这个模型**所有模式**的 create body。给了则第三闸拒发时多附一句"可走的路"（交付4，
  * reachableModeSuggestion），点名哪个模式带得动携带的参考；不给则维持原拒发文案（语义/零扣费保证不变）。
  */
+type GuardRoute = SendRoute & { readonly checkedVideoMode?: ArchetypeMode; readonly paramMap?: ParamMap };
+
+/** 模式已验过数量、别名、双源和格式。这里只确认同一份输入真能走到这份模板。 */
+function carriesDeclaredVideoInput(
+  request: TaskParamsInput,
+  body: unknown,
+  selected: ParameterReferenceSelection | undefined,
+  route?: GuardRoute,
+): boolean {
+  if (route?.sends !== "mapping-body" || !route.checkedVideoMode || !body) return false;
+  const task = taskSourceFor(route.checkedVideoMode);
+  const docs = route.checkedVideoMode.attachmentLimits?.documents;
+  if (!task?.enabled && !docs?.max) return false;
+  const params = taskTemplateParams(request, selected);
+  const wire = applyParamMap(route.paramMap, params, "image_to_video");
+  const keys = bodyReferencedParamKeys(body);
+  const id = task?.enabled ? params[task.key] ?? (task.alias && params[task.alias]) : undefined;
+  if (task && id) return keys.includes(task.key) && wire[task.key] === id;
+  const items = docs && params[docs.key];
+  return !!docs?.max && Array.isArray(items) && items.length > 0
+    && keys.includes(docs.key) && wire[docs.key] === items;
+}
+
 /** 只要那句话的调用方（尺子 / 预检）读这个投影；真派发抛 `imageEditGuardRefusal` 那个错误本身，原因才带得出去。 */
 export function imageEditGuardError(...args: Parameters<typeof imageEditGuardRefusal>): string | null {
   return imageEditGuardRefusal(...args)?.message ?? null;
@@ -152,6 +177,7 @@ export function imageEditGuardRefusal(
   createBody?: unknown,
   modeBodies?: ModelModeBody[],
   selected?: ParameterReferenceSelection,
+  route?: GuardRoute,
 ): Error | null {
   // image_to_prompt is a runtime-fixed multimodal text path: executeTextTask
   // inlines its referenceImages into the one model call itself, so it has no
@@ -186,8 +212,11 @@ export function imageEditGuardRefusal(
     }
   }
   if (kind !== "image_edit" && kind !== "image_to_video") return null;
+  // 手填脚本已经按本次方式的槽下限查过必需输入。传输名称本身不能把“可选”改成必需一张图。
+  if (route?.sends === "script" && route.declared) return null;
   const what = kind === "image_edit" ? "图生图" : "图生视频";
-  if (!hasImageEditReferences(request, selected)) {
+  if (!hasImageEditReferences(request, selected)
+      && !(kind === "image_to_video" && hasMapping && carriesDeclaredVideoInput(request, createBody, selected, route))) {
     const missingReference = `${what}缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成${kind === "image_edit" ? "，或切回「文生图」" : ""}。`;
     return new PreSendError("reference-missing", missingReference, { mode: kind });
   }

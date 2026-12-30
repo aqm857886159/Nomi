@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { desktopT } from '../desktopStrings'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
 
 // MCP 协议层的 elicitation 付费确认握手。
@@ -157,7 +158,7 @@ describe('nomi-mcp · 创意门由服务端强制 elicitation', () => {
     const response = await harness.next()
     expect(response.id).toBe(2)
     expect(response.result).not.toMatchObject({ isError: true })
-    expect(harness.invoke).toHaveBeenNthCalledWith(1, 'production.get', { projectId: 'project-1', runId: 'run-1' }, expect.anything())
+    expect(harness.invoke).toHaveBeenNthCalledWith(1, 'production.get', { projectId: 'project-1', leaseHandle: 'lease-1', runId: 'run-1' }, expect.anything())
     expect(harness.invoke).toHaveBeenNthCalledWith(2, 'production.decide-gate', {
       leaseHandle: 'lease-1',
       projectId: 'project-1', runId: 'run-1', gateId: 'gate-direction-v1', decision: 'approved', choiceKey: 'studio',
@@ -189,8 +190,8 @@ describe('nomi-mcp · 创意门由服务端强制 elicitation', () => {
     })
     const elicit = await harness.next()
     expect(elicit.method).toBe('elicitation/create')
-    // 视觉确认语义：标题让真人「先过目定妆照」，不是泛化创意门文案。
-    expect(JSON.stringify(elicit.params)).toContain('定妆照')
+    // 视觉确认语义：标题使用参考样图检查点专用文案，不是泛化创意门文案。
+    expect(JSON.stringify(elicit.params)).toContain(desktopT('creative.checkpointTitle', {}, 'zh-CN'))
     harness.send({ jsonrpc: '2.0', id: elicit.id, result: { action: 'accept', content: { confirm: true } } })
     const response = await harness.next()
     expect(response.id).toBe(2)

@@ -239,6 +239,28 @@ describe('rehearsalVerdict', () => {
     // 收窄之前的创建行不数
     expect(rehearsalShotsReached([loaded, create, loaded, create], { lockedAtEntry: 3, vendorAllow: judgedAllow })).toBe(1)
   })
+  it.each(['streamGenerateContent', 'generateContent'])('recognizes APIMart native text reads without counting a media creation: %s', operation => {
+    const url = `https://api.apimart.ai/v1beta/models/gemini-3.8-flash:${operation}?alt=sse`
+    const brain = { kind: 'blocked', via: 'rehearsal-vendor', role: 'vendor', method: 'POST', host: 'api.apimart.ai', url }
+    const entries = [loaded, brain]
+    const options = { lockedAtEntry: 1, judgedAllow, endsAt: 'brain' }
+    expect(rehearsalShouldStop(entries, options)).toBe('endpoint')
+    expect(rehearsalVerdict({ ...options, entries, stoppedBy: 'endpoint' })).toMatchObject({
+      passed: true, station: 'brain', shots: { reached: 1 },
+    })
+    expect(rehearsalVerdict({ entries, lockedAtEntry: 1, judgedAllow })).toMatchObject({
+      passed: false, status: 'brain-only', shots: { reached: 0 },
+    })
+    expect(vendorRowClass({ ...brain, method: undefined })).toEqual({ station: 'brain', methodInferred: true })
+    expect(vendorRowClass({ ...brain, method: 'GET' }).station).toBe('vendor-read')
+    for (const model of ['gemini-3.1-flash-image-preview', 'gemini-3.8-flash-extra']) {
+      const other = { ...brain, url: url.replace('gemini-3.8-flash', model) }
+      expect(vendorRowClass(other).station).toBe('vendor-create')
+      expect(rehearsalVerdict({ ...options, entries: [loaded, other] })).toMatchObject({ passed: false, shots: { reached: 0 } })
+    }
+    expect(vendorRowClass({ ...brain, host: 'example.test', url: url.replace(brain.host, 'example.test') }).station).not.toBe('brain')
+  })
+
   it('真问题 3 · a script whose end is the create request but that only reached the brain (chat/completions) is its own status, never a pass', () => {
     const brain = { kind: 'blocked', via: 'rehearsal-vendor', role: 'vendor', method: 'POST', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/chat/completions' }
     const verdict = rehearsalVerdict({ entries: [loaded, brain], lockedAtEntry: 1, judgedAllow, scriptError: new Error('Target closed'), stoppedBy: 'brain' })
@@ -324,6 +346,36 @@ describe('rehearsalVerdict', () => {
     expect(rehearsalShouldStop([loaded, vendorPost], { lockedAtEntry: 1, judgedAllow, holdForScript: true, endsAt: 'vendor-create', now: Date.now() })).toBe('guard-block')
     expect(rehearsalVerdict({ entries: [loaded, vendorPost, standInPost], lockedAtEntry: 1, judgedAllow, hold: true, stoppedBy: 'guard-block' }).passed).toBe(false)
     expect(rehearsalShouldStop([loaded, elsewhere], { lockedAtEntry: null, judgedAllow })).toBe('foreign')
+  })
+  it.each([
+    ['generateContent', false],
+    ['streamGenerateContent', true],
+  ])('Gemini HTTP stand-in supports %s', async (method, stream) => {
+    const { answerRehearsalChat } = await import('./agent-runtime-fixture.mjs')
+    const dir = makeTempDir('nomi-gemini-http-')
+    const netLog = path.join(dir, 'net.jsonl')
+    const answerChat = answerRehearsalChat('test', 'fallback', () => ({ type: 'text', text: 'ok' }))
+    const server = await startRehearsalStandIn({ origin: 'https://api.apimart.ai', netLog, answerChat })
+    try {
+      const route = `/v1beta/models/gemini-4-neon:${method}`
+      const post = (url) => fetch(server.origin + url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Edit' }] }] }),
+      })
+      const res = await post(route + (stream ? '?alt=sse' : ''))
+      expect(res.status).toBe(200)
+      const wire = await res.text()
+      expect(wire.startsWith('data: ')).toBe(stream)
+      const chunk = JSON.parse(stream ? wire.slice(6) : wire)
+      expect(chunk.modelVersion).toBe('gemini-4-neon')
+      expect(chunk.candidates[0].content.parts).toEqual([{ text: 'ok' }])
+      expect((await post('/v1/videos/generations')).status).toBe(400)
+      expect((await post(`/prefix${route}`)).status).toBe(400)
+    } finally {
+      await server.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
   it('stand-in vendor (no-key tier): answers only the declared free probe and upload, records every other request with method + path + scrubbed body, never logs headers', async () => {
     const dir = makeTempDir('nomi-stand-in-')
@@ -455,6 +507,14 @@ describe('paidRunVerdict · 真付费总闸判据（按产品 decideProblem 归�
     // 400 没有点名参数的码：产品说「服务商拒绝了这次请求」（不猜参数），判据跟着产品走。
     expect(classifyAllowedVendorResponse(responseRow(400, { error: { message: 'Invalid input: replay rejected' } }))).toMatchObject({ kind: 'request-rejected', vendorSide: true })
     expect(classifyAllowedVendorResponse(responseRow(200, { id: 'resp_1', status: 'completed' }))).toBeNull()
+  })
+
+  it('keeps a busy provider distinct from exhausted quota in the paid run verdict', () => {
+    const busy = responseRow(429, { error: { message: 'concurrent video task limit reached, please retry later (1002)' } })
+    expect(classifyAllowedVendorResponse(busy)?.kind).toBe('concurrency_busy')
+    const entries = [loaded, busy, responseRow(200, { id: 'accepted' })]
+    expect(paidRunVerdict({ entries, lockedAtEntry: 1, allow, vendorAllow }).passed).toBe(true)
+    expect(paidRunVerdict({ entries, lockedAtEntry: 1, allow, vendorAllow, scriptError: new Error('unfinished') }).status).toBe('failed')
   })
 
   it.each([

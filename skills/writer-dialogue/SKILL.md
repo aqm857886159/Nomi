@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 对白专家（David Mamet 方法论）——台词创作 / 潜台词设计 / 角色语言个性化 / 对白节拍分析 / 沉默设计。Nomi 创作区写剧本/对白时参考。
         en: Write distinctive dialogue, subtext and purposeful silence.
+      creatorSummary:
+        zh-CN: "打磨人物台词、潜台词、说话节奏与留白，让每句对白都推动情节。"
+        en: "Sharpen spoken lines, subtext, rhythm, and silence so every line moves the scene forward."
       appliesTo:
       - text
       group:
@@ -23,7 +26,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-dialogue/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and strengthens beat-level causality guidance.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-dialogue/SKILL.md
       preview:
@@ -126,7 +129,7 @@ Nomi 创作区写剧本、写对白时用这套方法论。以 David Mamet（《
 
 ## 三、节拍（Beat）理论
 
-对白不是句子的堆叠，而是**节拍**的序列。
+对白不是句子的堆叠，而是因果相扣的**节拍**序列——每场接住前因，每拍逼出下一拍的策略变化、选择或转折，不写原地打转的「然后」闲聊。
 
 ### 节拍的定义
 

@@ -2,7 +2,10 @@
 // 类测试：不点名哪家模型，只看参数表的三种形状——没有时长、有档位、有范围。
 import { describe, expect, it } from "vitest";
 
-import { admitAuthoredDurationWithAdjustment } from "./generationAuthoredSettings";
+import { admitAuthoredDurationWithAdjustment, authorInputs } from "./generationAuthoredSettings";
+import { parameterFieldForControl } from "./modelAdmissionSchema";
+import { landedModeParams } from "../shared/canvas/plannedNodeMeta";
+import { paramSeconds } from "../shared/videoCapabilities/paramValue";
 import { ContractCompilationError, type PlanCandidate } from "./executionContract";
 
 const candidate = (parameters: Record<string, unknown>): PlanCandidate => ({
@@ -61,6 +64,36 @@ describe("admitAuthoredDuration", () => {
     expect(admitAuthoredDurationWithAdjustment(candidate({ duration: 8 }), { aspect_ratio: { type: "enum", enum: ["16:9"] } }))
       .toMatchObject({ candidate: { parameters: {} }, cleared: "durationSec" });
     expect(admitAuthoredDurationWithAdjustment(candidate({ duration: 8 }), {}).candidate.parameters).toEqual({});
+  });
+
+  it("明列的自动时长按原值落地，不折成数值档或默认秒数", () => {
+    const control = {
+      key: "duration", type: "select" as const, label: "时长", defaultValue: 10,
+      options: ["auto", 4, 10, 30].map(value => ({ value, label: String(value) })),
+    };
+    const duration = parameterFieldForControl(control);
+    const input = candidate({ duration: "auto" });
+    const result = admitAuthoredDurationWithAdjustment(input, { duration });
+    expect(result).toEqual({ candidate: input });
+    expect(result.candidate.parameters).toEqual({ duration: "auto" });
+    const landed = landedModeParams([control], result.candidate.parameters);
+    expect(landed.params.duration).toBe("auto");
+    expect(paramSeconds(landed.params)).toBeUndefined();
+    expect(admitAuthoredDurationWithAdjustment(candidate({ duration: "4" }), { duration }).candidate.parameters).toEqual({ duration: 4 });
+  });
+
+  it("自动时长不能借其他键或未知档位，也不能与旧时长键、分镜秒数并存", () => {
+    const duration = { type: "enum" as const, enum: ["auto", 4, 30] };
+    for (const params of [
+      { durationSeconds: "auto" }, { duration: "AUTO" }, { duration: " auto " }, { duration: "other" },
+      { duration: "auto", durationSeconds: 4 }, { duration: 4, durationSeconds: "auto" },
+      { duration: "auto", durationSeconds: "auto" },
+    ]) expect(() => admitAuthoredDurationWithAdjustment(candidate(params), { duration })).toThrow(ContractCompilationError);
+    const input = candidate({ duration: "auto" });
+    expect(() => admitAuthoredDurationWithAdjustment(input, {})).toThrow(ContractCompilationError);
+    expect(() => admitAuthoredDurationWithAdjustment(input, { duration: { type: "string" } })).toThrow(ContractCompilationError);
+    expect(() => admitAuthoredDurationWithAdjustment(input, { duration: { type: "enum", enum: ["4", "30"] } })).toThrow(ContractCompilationError);
+    expect(() => authorInputs(input, { storyboard: { durationSec: 4 } })).toThrow(ContractCompilationError);
   });
 
   it("不是正的秒数：拒", () => {

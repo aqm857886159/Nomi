@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_IMAGE_SECONDS } from '../../generationCanvas/model/buildClipFromGenerationNode'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { StoryboardRowRuntime } from './exec/storyboardRowStatus'
-import { buildStoryboardPlaybackQueue, filterPlanByAnchor, hiddenGeneratingCount, positionsForAnchorFilter, resolveResultTargetShotIndex } from './storyboardDInteractions'
+import { buildStoryboardPlaybackQueue, hiddenGeneratingCount, positionsForAnchorFilter } from './storyboardDInteractions'
 import { duplicateShotAt, insertShotAt } from '../../generationCanvas/agent/storyboardPlanEdits'
 
 const plan: StoryboardPlan = {
@@ -27,7 +27,6 @@ function row(position: number, status: StoryboardRowRuntime['exec']['status'], u
       recoverableNode: null, failedNode: null,
       ignoredAnchors: [],
       missingSlots: [],
-      plannedFirstFrame: null,
       changedRefs: [],
       resultUrl: url ?? null,
       progressPercent: null,
@@ -41,8 +40,6 @@ function row(position: number, status: StoryboardRowRuntime['exec']['status'], u
 describe('storyboard D interaction pure functions', () => {
   it('filters positions by the anchor bound on the row (anchorIds alone do not count) without renumbering the source plan', () => {
     expect(positionsForAnchorFilter(plan, 'hero')).toEqual([0, 2])
-    expect(filterPlanByAnchor(plan, 'hero').shots.map((shot) => shot.shotId)).toEqual(['shot-1', 'shot-3'])
-    expect(filterPlanByAnchor(plan, 'hero').shots.map((shot) => shot.index)).toEqual([1, 3])
   })
 
   it('counts generating rows hidden by the active filter', () => {
@@ -66,12 +63,6 @@ describe('storyboard D interaction pure functions', () => {
     const queue = buildStoryboardPlaybackQueue([row(0, 'ready'), row(1, 'failed')])
     expect(queue).toHaveLength(2)
     expect(queue.every((item) => !item.playable)).toBe(true)
-  })
-
-  it('resolves the next shot by default but accepts any other shot as target', () => {
-    expect(resolveResultTargetShotIndex(plan.shots, 0)).toBe(1)
-    expect(resolveResultTargetShotIndex(plan.shots, 0, 2)).toBe(2)
-    expect(resolveResultTargetShotIndex(plan.shots, 2)).toBeNull()
   })
 
   it('inserts a blank shot with the previous shot generation settings and duplicates content with a new identity', () => {

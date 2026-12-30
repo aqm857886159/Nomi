@@ -4,24 +4,35 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TranslationKey } from '../../../../i18n/translationKey'
-import { IconAlertCircle, IconClock } from '../../../../vendor/tablerIcons'
-import { ICON_TIERS } from '../../../../design'
+import { IconAlertCircle, IconClock, IconX } from '../../../../vendor/tablerIcons'
+import { ICON_TIERS, NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../../design'
 import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
+import { getCatalogStoreState, isCatalogRowPaused, subscribeCatalogStore } from '../../../../config/modelCatalogCache'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
 import { classifyGenerationError } from '../../../observability/classifyError'
-import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
+import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { failureVendorKeyOf, openModelAccess, openVendorTopUp } from '../../../observability/failureActionPorts'
+import { narrateErrorActionLabel } from '../../../observability/narrate'
+import { ErrorDetailsDisclosure, SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
 import { confirmAndRunNode } from '../../runner/generationRunController'
+import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { NodeErrorReport } from '../NodeErrorReport'
+import { requestNodePromptFocus } from '../nodePromptFocus'
+import { nodePreservedResultFailure } from '../../store/nodeRunOutcome'
+import type { NodeInlineFailure } from '../useNodeImageEditing'
 import { useSampleFinalCost, useSendCost, type SendCost } from '../../spend/useSendCost'
-import { SendCostAmount } from '../../spend/SendCostAmount'
 import { useComposerGraph } from '../composerGraphSnapshot'
 import { startGenerationFromComposer } from '../composerRun'
+import { nodeSelectedModelAddress } from '../controls/parameterControlModel'
 import { NODE_BELOW_ROW_GAP } from '../nodeSizing'
 import { useNodeOutsideRowsHidden } from '../nodeOutsideRows'
+import { retiredVoiceSuccessor } from '../sameCapabilityAlternative'
+import { useRetiredSuccessor } from '../useSameCapabilityAlternative'
 
 type NodeSampleRowProps = {
   node: GenerationCanvasNode
@@ -36,7 +47,182 @@ type NodeSampleRowProps = {
 
 export function NodeSampleRow({ node, onFeedback, flowWidth, readOnly = false, onSpace }: NodeSampleRowProps): JSX.Element | null {
   const facts = React.useMemo(() => sampleRowOf(node), [node])
-  return facts ? <SampleRowBody node={node} facts={facts} onFeedback={onFeedback} flowWidth={flowWidth} readOnly={readOnly} onSpace={onSpace} /> : null
+  return facts ? <SampleRowBody key={JSON.stringify([facts.sample.vendorKey, facts.sample.modelKey, facts.sample.draftTaskId])} node={node} facts={facts} onFeedback={onFeedback} flowWidth={flowWidth} readOnly={readOnly} onSpace={onSpace} /> : null
+}
+
+/**
+ * 卡下方共享可关闭失败条：承载「已有成品时重新生成失败」与「原地抠图/改图失败」，绝不铺粉红或白底条盖住原图。
+ * 住在与 NodeSampleRow 同一个下方行模块里，复用同一套 `onSpace` 高度上报让生成框下移不重叠。
+ */
+export function NodeBelowFailureStrip({
+  node,
+  failure,
+  onDismissFailure,
+  info,
+  onDismissInfo,
+  inFlow = false,
+  readOnly = false,
+  offsetTop = 0,
+  onSpace,
+}: {
+  node: GenerationCanvasNode
+  failure?: NodeInlineFailure | null
+  onDismissFailure?: () => void
+  info?: string | null
+  onDismissInfo?: () => void
+  inFlow?: boolean
+  readOnly?: boolean
+  offsetTop?: number
+  onSpace?: (space: number) => void
+}): JSX.Element | null {
+  const { t, i18n } = useTranslation()
+  const hidden = useNodeOutsideRowsHidden() && !inFlow
+  const stripRef = React.useRef<HTMLDivElement>(null)
+  const regenFailure = nodePreservedResultFailure(node)
+  const inlineFailure = failure?.message.trim() ? failure : null
+  const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null
+  const retiredSuccessor = useRetiredSuccessor(regenActions?.kind === 'model-retired' ? node.id : undefined)
+  const hasFailure = Boolean(inlineFailure || regenFailure)
+  const infoMessage = !hasFailure && info?.trim() ? info : null
+  const active = hasFailure || Boolean(infoMessage)
+
+  React.useLayoutEffect(() => {
+    if (!onSpace) return
+    const element = stripRef.current
+    if (!active || !element) {
+      onSpace(0)
+      return
+    }
+    const report = () => onSpace(NODE_BELOW_ROW_GAP + element.offsetHeight)
+    report()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(report)
+    observer?.observe(element)
+    return () => { observer?.disconnect(); onSpace(0) }
+  }, [active, hasFailure, onSpace])
+
+  if (!active) return null
+
+  const position = inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]'
+  const rowStyle: React.CSSProperties | undefined = inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }
+
+  if (infoMessage) {
+    return (
+      <div
+        ref={stripRef}
+        role="status"
+        data-node-below-info-strip="true"
+        className={cn(
+          'flex items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60 shadow-nomi-sm',
+          position,
+        )}
+        style={rowStyle}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{infoMessage}</span>
+        {onDismissInfo ? (
+          <WorkbenchIconButton
+            icon={<IconX aria-hidden />}
+            iconTier="corner"
+            size="sm"
+            label={t('common.close')}
+            onClick={(event) => { event.stopPropagation(); onDismissInfo() }}
+            className="-mr-0.5 size-5 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+          />
+        ) : null}
+      </div>
+    )
+  }
+
+  // 上一笔可能已扣费。保留成品，在其下复用原确认与查任务入口，不降为普通重试。
+  if (!readOnly && regenFailure && regenActions?.primary === 'release-regenerate') {
+    return (
+      <div ref={stripRef} data-node-below-failure-strip="true" className={position} style={rowStyle} onPointerDown={(event) => event.stopPropagation()}>
+        <NodeErrorReport
+          belowResult message={regenFailure} nodeId={node.id} meta={node.meta} run={node.runs?.[0]}
+          onDismiss={() => {
+            useGenerationCanvasStore.getState().dismissNodeError(node.id)
+            requestNodePromptFocus(node.id, 'caret')
+          }}
+        />
+      </div>
+    )
+  }
+
+  const successorVoice = retiredVoiceSuccessor(node.meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
+  const retiredHint = retiredSuccessor
+    ? successorVoice
+      ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: retiredSuccessor.option.label, voice: successorVoice })
+      : t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: retiredSuccessor.option.label })
+    : null
+  const message = inlineFailure?.message ?? retiredHint ?? regenActions?.reason ?? ''
+  const action = readOnly
+    ? null
+    : inlineFailure
+      ? inlineFailure.onRetry
+        ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
+        : null
+      : retiredSuccessor
+        ? {
+            label: narrateErrorActionLabel('switch-same-capability', 'primary', { model: retiredSuccessor.option.label }),
+            onClick: retiredSuccessor.apply,
+            boardAnchor: 'retired.fail-switch-successor' as const,
+          }
+        : regenActions?.primary === 'open-model-access'
+          ? { label: t('onboardingProviders.entries.connectModel'), onClick: () => openModelAccess(), boardAnchor: undefined }
+          : regenActions?.primary === 'retry'
+            ? { label: t('generationCommon.observability.action.retry.main'), onClick: () => { void confirmAndRunNode(node.id, { initiator: 'user' }) }, boardAnchor: undefined }
+            : null
+
+  const handleDismiss = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (inlineFailure) onDismissFailure?.()
+    if (regenFailure) useGenerationCanvasStore.getState().dismissNodeError(node.id)
+  }
+
+  return (
+    <div
+      ref={stripRef}
+      role="status"
+      data-node-below-failure-strip="true"
+      className={cn(
+        'flex items-start gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption leading-snug text-nomi-danger-ink shadow-nomi-sm',
+        position,
+      )}
+      style={rowStyle}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span>{message}</span>
+        {regenActions?.providerReply ? (
+          <>
+            <p className="m-0 text-nomi-ink-60">{regenActions.hint}</p>
+            <ErrorDetailsDisclosure {...regenActions.providerReply} />
+          </>
+        ) : null}
+      </div>
+      {action ? (
+        <WorkbenchButton
+          variant="text"
+          size="sm"
+          data-board={action.boardAnchor}
+          onClick={(event) => { event.stopPropagation(); action.onClick() }}
+          className="h-auto shrink-0 whitespace-nowrap bg-transparent px-1 py-0 text-caption font-medium text-nomi-accent hover:bg-transparent hover:underline"
+        >
+          {action.label}
+        </WorkbenchButton>
+      ) : null}
+      <WorkbenchIconButton
+        icon={<IconX aria-hidden />}
+        iconTier="corner"
+        size="sm"
+        label={t('generationCommon.error.dismiss')}
+        title={t('generationCommon.error.dismiss')}
+        onClick={handleDismiss}
+        className="-mr-0.5 size-5 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+      />
+    </div>
+  )
 }
 
 function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }: NodeSampleRowProps & { facts: SampleRowFacts }): JSX.Element {
@@ -51,15 +237,35 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
     onFeedback(`${report.reason} ${report.hint}`)
   }
   const failure = run?.phase === 'failed' && !actionError ? run.error : actionError
+  const topUpPrimary = failure && generationFailureActions(failure).primary === 'top-up' ? (
+    <WorkbenchButton
+      type="button"
+      variant="text"
+      size="sm"
+      data-sample-failure-top-up=""
+      onClick={(event) => {
+        event.stopPropagation()
+        openVendorTopUp(failureVendorKeyOf({ message: failure, attemptVendorKey: sample.vendorKey, meta: node.meta }))
+      }}
+      className="h-auto min-h-0 px-0 py-0 text-caption font-semibold text-nomi-accent hover:bg-transparent hover:underline"
+    >
+      {narrateErrorActionLabel('top-up', 'primary')}
+    </WorkbenchButton>
+  ) : undefined
   const spec = sample.archetype.sampleOf.spec
-  const resolution = sampleFinalResolution(spec)
+  const previous = run?.phase === 'failed' ? node.runs?.[0]?.attempt?.sampleFinalResolution : undefined
+  const [choice, setChoice] = React.useState(() => previous && spec.finalResolutions.includes(previous) ? previous : sampleFinalResolution(spec))
+  const blocked = failure ? classifyGenerationError(failure).blockedSampleResolution : undefined
+  // 通道明确拒绝时只改可选档位，不发新请求。按钮、约价和下一次手动提交读同一个值。
+  const resolution = choice !== blocked && spec.finalResolutions.includes(choice) ? choice : sampleFinalResolution(spec)
+  React.useEffect(() => { if (choice !== resolution) setChoice(resolution) }, [choice, resolution])
   // 每秒按同一格时钟算一次，只在小标要换字 / 换色时重渲。
-  const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now, sample.remoteExpiresAt)))
+  const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now)))
   const expiry = React.useMemo(() => JSON.parse(expiryKey) as SampleExpiry | null, [expiryKey])
   React.useEffect(() => { setActionError('') }, [node.id, node.status, sample.draftTaskId, run?.phase])
   const expired = expiry?.kind === 'expired'
   const hidden = useNodeOutsideRowsHidden() && !inFlow
-  const busy = node.status === 'queued' || node.status === 'running'
+  const busy = node.status === 'queued' || node.status === 'running' || node.status === 'recoverable'
   // 重拍样片照节点现在的设置发：节点已经换成别的模型时，这颗按钮不是「重拍样片」，不画（发新的走生成框）。
   const onSampleRow = (node.meta?.archetype as { id?: unknown } | undefined)?.id === sample.archetype.id
   const rowRef = React.useRef<HTMLDivElement>(null)
@@ -94,14 +300,30 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
         ) : readOnly ? null : expired ? (
           onSampleRow ? <RedraftButton node={node} onFeedback={reportActionError} /> : null
         ) : (
-          <MakeFinalButton node={node} sample={sample} resolution={resolution} disabled={busy} onFeedback={reportActionError}
-            onDeclined={() => rowRef.current?.querySelector<HTMLButtonElement>('[data-sample-make-final]')?.focus({ preventScroll: true })} />
+          <>
+            <span className="text-caption text-nomi-ink-60">{t('generationCommon.sample.fullPrice')}</span>
+            {spec.finalResolutions.length > 1 ? (
+              <NomiSegmented
+                fit="content"
+                density="compact"
+                ariaLabel={t('generationCommon.sample.finalResolution')}
+                value={resolution}
+                onChange={setChoice}
+                options={spec.finalResolutions.map(value => ({
+                  value, label: value, disabled: busy || value === blocked,
+                  dataAttrs: { 'data-sample-resolution': value },
+                }))}
+              />
+            ) : null}
+            <MakeFinalButton node={node} sample={sample} resolution={resolution} disabled={busy || resolution === blocked} onFeedback={reportActionError}
+              onDeclined={() => rowRef.current?.querySelector<HTMLButtonElement>('[data-sample-make-final]')?.focus({ preventScroll: true })} />
+          </>
         )}
       </div>
       {failure && (!expired || actionError) ? (
         <div data-sample-final-failure="" role="status" className="m-0 flex gap-1.5 text-caption leading-[18px] text-nomi-danger-ink">
           <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
-          <SurfaceFailure raw={failure} title={reason => t('generationCommon.sample.failed', { reason })} />
+          <SurfaceFailure raw={failure} primary={topUpPrimary} title={reason => t('generationCommon.sample.failed', { reason })} />
         </div>
       ) : null}
     </div>
@@ -179,12 +401,13 @@ const ROW_BUTTON_CLASS = cn(
   'transition-[box-shadow,transform] duration-nomi-micro ease-nomi-out',
 )
 
-/** 钮上的价：和发送键同一个单位（积分带硬币、货币只写 ≈ 数）；估不出 / 忙着 = 不印数、不印 0。 */
-function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
+/** 钮上的价：和发送键同一句（「约 8.46 积分」）；估不出 / 忙着 = 不印数、不印 0。 */
+function RowButton({ label, ariaLabel, cost, disabled, disabledReason, onClick, ...attrs }: {
   label: string
   ariaLabel: string
   cost: SendCost
   disabled?: boolean
+  disabledReason?: string
   onClick: () => void
 } & Record<`data-${string}`, string>): JSX.Element {
   const button = (
@@ -193,20 +416,21 @@ function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
       className={ROW_BUTTON_CLASS}
       aria-label={ariaLabel}
       aria-description={cost.description}
+      title={disabledReason}
       disabled={disabled}
       onClick={(event) => { event.stopPropagation(); onClick() }}
       {...attrs}
     >
       {label}
       {cost.credits !== undefined ? (
-        <span data-sample-cost="credits" data-sample-cost-unit={cost.unit ?? 'credits'} className="inline-flex items-center gap-[3px] tabular-nums text-nomi-ink-60">
-          <SendCostAmount text={cost.credits} unit={cost.unit} />
+        <span data-sample-cost="credits" data-sample-cost-unit={cost.unit ?? 'credits'} className="tabular-nums text-nomi-ink-60">
+          {cost.credits}
         </span>
       ) : null}
     </button>
   )
-  // 悬停：有数时说动作全名；估不出（钮上写「价未知」）时说发送键那一句（原因 + 价目日期）。
-  const hover = (cost.credits === undefined || cost.unit === 'none') && cost.description ? cost.description : ariaLabel
+  // 悬停：停用时先说停用原因；否则有数时说动作全名，估不出时说发送键那一句（原因 + 价目日期）。
+  const hover = disabledReason ?? ((cost.credits === undefined || cost.unit === 'none') && cost.description ? cost.description : ariaLabel)
   return (
     <TooltipProvider delayDuration={120}>
       <Tooltip delayDuration={120}>
@@ -226,9 +450,13 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
   onFeedback: (message: string) => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const cost = useSampleFinalCost(sample, resolution, { idle: !disabled })
+  React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
+  const paused = isCatalogRowPaused(sample.vendorKey, sample.modelKey)
+  const effectiveDisabled = disabled || paused
+  const cost = useSampleFinalCost(sample, resolution, { idle: !effectiveDisabled })
   // 第一次按下就发；这条样片已出过高清 → 控制器先弹「再出高清」确认（取消什么都不发）。
   const makeFinal = async () => {
+    if (paused) return
     try {
       const outcome = await confirmAndRunNode(node.id, { initiator: 'user', sampleFinal: { draftTaskId: sample.draftTaskId, resolution } })
       // 准入期间原按钮被「高清生成中」替换。等弹窗卸载和它自己的还焦点定时器走完再交回同一行的新按钮。
@@ -241,7 +469,8 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
       label={t('generationCommon.sample.makeFinal')}
       ariaLabel={t('generationCommon.sample.makeFinalAria', { resolution })}
       cost={cost}
-      disabled={disabled}
+      disabled={effectiveDisabled}
+      disabledReason={paused ? t('common.modelPaused') : undefined}
       onClick={() => { void makeFinal() }}
     />
   )
@@ -250,10 +479,15 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
 /** 过期后：按节点现在的设置再出一条样片（和生成框 ↑ 同一个口），钮上印样片价。 */
 function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFeedback: (message: string) => void }): JSX.Element {
   const { t } = useTranslation()
+  React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
   const graph = useComposerGraph(node.id)
   const busy = node.status === 'queued' || node.status === 'running'
-  const cost = useSendCost(node, graph, { idle: !busy })
+  const address = nodeSelectedModelAddress((node.meta || {}) as Record<string, unknown>)
+  const paused = Boolean(address.vendorKey && address.modelKey && isCatalogRowPaused(address.vendorKey, address.modelKey))
+  const effectiveDisabled = busy || paused
+  const cost = useSendCost(node, graph, { idle: !effectiveDisabled })
   const redraft = async () => {
+    if (paused) return
     try { await startGenerationFromComposer(node, true) }
     catch (error) { onFeedback(error instanceof Error ? error.message : t('generationCommon.batchPlan.authorizationFailed')) }
   }
@@ -263,7 +497,8 @@ function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFee
       label={t('generationCommon.sample.redraft')}
       ariaLabel={t('generationCommon.sample.redraft')}
       cost={cost}
-      disabled={busy}
+      disabled={effectiveDisabled}
+      disabledReason={paused ? t('common.modelPaused') : undefined}
       onClick={() => { void redraft() }}
     />
   )

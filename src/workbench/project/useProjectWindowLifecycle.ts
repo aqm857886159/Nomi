@@ -7,7 +7,8 @@ import { toast } from '../../ui/toast'
 import { shareInFlight } from './projectCreationFlight'
 import { projectOperationFailureText } from './projectOperationFailureText'
 import { logRendererError } from '../../desktop/rendererLog'
-import { flushLaneDeletes, hiddenLaneIds } from '../ai/lane/pendingLaneDeletes'
+import { flushLaneDeletes, pendingLaneDeletes } from '../ai/lane/pendingLaneDeletes'
+import { flushPermissionWrites, permissionPending } from '../ai/lane/pendingLanePermissions'
 import { laneClient } from '../ai/lane/laneClient'
 import { ProjectHydrationSupersededError, type ProjectCanvasReadSurfaceCoordinator } from './projectCanvasReadSurface'
 
@@ -20,10 +21,12 @@ export function useProjectLeaveAction(leave: () => Promise<void>): () => Promise
 /** A second delete may arrive while persistence or a lock release is in flight. */
 export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | null) {
   await flushLaneDeletes()
-  const { persistActiveWorkbenchProjectNow } = await import('./workbenchProjectSession')
+  const [{ persistActiveWorkbenchProjectNow }, { settleTimelineVersions }] = await Promise.all([import('./workbenchProjectSession'), import('../timeline/versions/timelineVersionKeeper')])
+  await settleTimelineVersions()
   await persistActiveWorkbenchProjectNow('close')
   await unbind?.()
   await flushLaneDeletes()
+  if (permissionPending()) await flushPermissionWrites()
 }
 
 /** Suspension revokes the outgoing lane's authority. Dispatch synchronously
@@ -37,10 +40,14 @@ export async function suspendProjectSession(
   isCurrent: () => boolean,
   unbind?: (() => Promise<void>) | null,
 ) {
-  if (unbind || hiddenLaneIds().size) {
+  if (unbind || pendingLaneDeletes().size) {
     // A failed save is reported by the subscription itself and must not block opening another project.
     if (unbind) await saveBeforeProjectExit(unbind).catch((error) => ignoreExpectedError('outgoing-project-save-already-reported', error))
     else await flushLaneDeletes()
+    if (!isCurrent()) throw new ProjectHydrationSupersededError()
+  }
+  if (permissionPending()) {
+    await flushPermissionWrites()
     if (!isCurrent()) throw new ProjectHydrationSupersededError()
   }
   const epoch = surface.beginHydration()
@@ -52,6 +59,7 @@ export async function suspendProjectSession(
 
 export async function releaseProjectSession(surface: Pick<ProjectCanvasReadSurfaceCoordinator, 'releaseCurrent'>) {
   await flushLaneDeletes()
+  if (permissionPending()) await flushPermissionWrites()
   await surface.releaseCurrent()
   if (laneClient.context()) await laneClient.close()
 }
@@ -59,7 +67,7 @@ export async function releaseProjectSession(surface: Pick<ProjectCanvasReadSurfa
 /** 关机 / 注销时主进程只给几百毫秒：不弹框，把已欠的保存写完就回执。 */
 export function bindShutdownProjectFlush(): (() => void) | undefined {
   return getDesktopBridge()?.window?.onProjectFlushRequest?.(async () => {
-    await Promise.all([flushLaneDeletes(), import('./workbenchProjectSession').then(m => m.flushPendingWorkbenchProjectSaves())])
+    await Promise.all([flushLaneDeletes(), flushPermissionWrites(), import('./workbenchProjectSession').then(m => m.flushPendingWorkbenchProjectSaves())])
   })
 }
 

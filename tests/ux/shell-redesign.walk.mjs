@@ -145,7 +145,7 @@ if (want('library-empty')) {
     close = launched.close
     const win = launched.win
     await expect(win.locator('[data-shell-topbar]'), '空项目库没有 44px 顶栏').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await expect(win.locator('[data-library-tab-button="projects"]'), '项目库没有页签').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(win.locator('[data-library-first-run]'), '空项目库没有第一屏').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     measures.libraryEmpty = { topbar: await box(win, '[data-shell-topbar]'), rail: await box(win, '[data-shell-rail]') }
     await shoot(win, 'library-empty')
   } finally {
@@ -248,21 +248,48 @@ try {
     expect(probeBox.left, '槽没挂在分段右边').toBeGreaterThan(stepperAfter.right)
     await shoot(win, 'check-topbar-slot')
     await win.evaluate(() => document.getElementById('walk-slot-probe')?.remove())
-    // ① 加节点条：横排、水平居中于内容区、贴底（在时间轴窄条之上）。
+    // ① 底边永远一排（#222）：画布 700 / 814 / 1100 三档，看画布（缩放条 + 帮助）和往画布加东西同一条底边、互不压住；
+    //    加东西那条放得下就在正中，放不下就贴着帮助往右排。
+    const browserWindow = await launched.app.browserWindow(win)
+    const resizeContent = async (next) => {
+      await browserWindow.evaluate((w, size) => w.setContentSize(size.width, size.height), { width: next, height })
+      await win.setViewportSize({ width: next, height })
+    }
+    const startWidth = await win.evaluate(() => window.innerWidth)
+    for (const canvasWidth of [700, 814, 1100]) {
+      const current = await rect('.workbench-generation__canvas')
+      await resizeContent(Math.round((await win.evaluate(() => window.innerWidth)) + canvasWidth - current.width))
+      await expect.poll(async () => Math.round((await rect('.workbench-generation__canvas')).width), { message: `画布没调到 ${canvasWidth}`, timeout: DEFAULT_TIMEOUT_MS }).toBe(canvasWidth)
+      const stage = await rect('.workbench-generation__canvas')
+      const addBar = await rect(CANVAS_ADD_BAR)
+      const zoomBar = await rect(CANVAS_ZOOM_BAR)
+      const help = await rect('[data-view-option="controls-help"]')
+      expect(Boolean(addBar?.width && zoomBar?.width && help?.width), `${canvasWidth}: 底边有一组看不见`).toBe(true)
+      const buttons = await win.evaluate((bar) => [...document.querySelectorAll(`${bar} [data-add-intent]`)].map((el) => ({ intent: el.getAttribute('data-add-intent'), top: Math.round(el.getBoundingClientRect().top) })), CANVAS_ADD_BAR)
+      expect(buttons.map((b) => b.intent), '常驻位：图片 视频 声音 文字 剪辑 导入').toEqual(['image', 'video', 'audio', 'text', 'clip', 'import-file'])
+      expect(new Set(buttons.map((b) => b.top)).size, `${canvasWidth}: 加节点条不是一条横排`).toBe(1)
+      expect(Math.abs(zoomBar.bottom - addBar.bottom), `${canvasWidth}: 两组不在同一排`).toBeLessThanOrEqual(1)
+      expect(Math.abs(help.bottom - addBar.bottom), `${canvasWidth}: 帮助不在同一排`).toBeLessThanOrEqual(1)
+      expect(stage.bottom - addBar.bottom, `${canvasWidth}: 加节点条没贴着底`).toBeLessThanOrEqual(24)
+      expect(zoomBar.left - stage.left, `${canvasWidth}: 缩放簇不在左下`).toBeLessThanOrEqual(24)
+      expect(help.left, `${canvasWidth}: 帮助压住缩放簇`).toBeGreaterThanOrEqual(zoomBar.right)
+      expect(addBar.left, `${canvasWidth}: 加节点条压住帮助`).toBeGreaterThanOrEqual(help.right)
+      const corner = await rect('[data-generation-agent-corner-slot] button')
+      if (corner) {
+        const fits = stage.right - 12 - corner.width >= addBar.right + 8
+        expect(Math.abs(corner.bottom - (fits ? stage.bottom : addBar.top - 8)), `${canvasWidth}: Nomi 未按右侧空当落位`).toBeLessThanOrEqual(1)
+        expect(corner.left >= addBar.right + 8 || corner.bottom <= addBar.top - 8, `${canvasWidth}: 加节点条压住右下角的 Nomi`).toBe(true)
+      }
+      const stageCenter = stage.left + stage.width / 2
+      if (stageCenter - addBar.width / 2 >= help.right + 8) expect(Math.abs(addBar.cx - stageCenter), `${canvasWidth}: 放得下却没在正中`).toBeLessThanOrEqual(2)
+      else expect(Math.abs(addBar.left - help.right - 8), `${canvasWidth}: 放不下时没贴着帮助`).toBeLessThanOrEqual(1)
+      measures.bottomRow = { ...(measures.bottomRow ?? {}), [canvasWidth]: { zoomBar: [zoomBar.left, zoomBar.right], help: [help.left, help.right], addBar: [addBar.left, addBar.right], corner: corner ? [corner.left, corner.right] : null } }
+      await shoot(win, 'check-canvas-chrome')
+    }
+    await resizeContent(startWidth)
     const stage = await rect('.workbench-generation__canvas')
     const addBar = await rect(CANVAS_ADD_BAR)
-    const buttons = await win.evaluate((bar) => [...document.querySelectorAll(`${bar} [data-add-intent]`)].map((el) => ({ intent: el.getAttribute('data-add-intent'), top: Math.round(el.getBoundingClientRect().top), left: Math.round(el.getBoundingClientRect().left) })), CANVAS_ADD_BAR)
-    expect(buttons.map((b) => b.intent), '常驻位：图片 视频 声音 文字 剪辑 导入').toEqual(['image', 'video', 'audio', 'text', 'clip', 'import-file'])
-    expect(new Set(buttons.map((b) => b.top)).size, '加节点条不是一条横排').toBe(1)
-    expect(Math.abs(addBar.cx - (stage.left + stage.width / 2)), `加节点条中心 ${addBar.cx} 没落在内容区中线 ${stage.left + stage.width / 2}`).toBeLessThanOrEqual(2)
-    // 舞台窄于 820 时加节点条整体上抬 44px，让出左下缩放簇那一排（CanvasToolbar 的 ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH）。
-    const lifted = stage.width < 820
-    expect(stage.bottom - addBar.bottom, '加节点条没贴着底').toBeLessThanOrEqual(lifted ? 24 + 44 : 24)
-    // ② 缩放簇：左下，五个控件；⋯ 里原来的控件都在。
     const zoomBar = await rect(CANVAS_ZOOM_BAR)
-    expect(zoomBar.left - stage.left, '缩放簇不在左下').toBeLessThanOrEqual(24)
-    expect(stage.bottom - zoomBar.bottom, '缩放簇没贴着底').toBeLessThanOrEqual(24)
-    if (!lifted) expect(Math.abs(zoomBar.bottom - addBar.bottom), '缩放簇与加节点条底边不齐').toBeLessThanOrEqual(1)
     const zoomBefore = await canvasZoomPercent(win)
     await canvasZoomStep(win, 'in')
     await expect.poll(() => canvasZoomPercent(win), { message: '点 + 没放大', timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(zoomBefore)
@@ -572,12 +599,12 @@ try {
     await expect(win.locator('[data-shell-drawer-shots]'), '剪辑页目录抽屉没有镜头格').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await win.waitForTimeout(800)
     await shoot(win, 'preview-catalog')
-    // 点抽屉里的镜头 = 追加到时间轴末尾（原 PreviewSourcePanel「镜头」页签同一个动作）。
+    // 点抽屉镜头的「加入」= 追加到时间轴末尾（原 PreviewSourcePanel「镜头」页签同一个动作）。
     if (want('check-preview-append')) {
       const clips = win.locator('[data-testid="timeline-clip"]')
       const before = await clips.count()
-      await clickOrFail(win.locator('[data-shell-drawer-shots] [data-testid="preview-source-shot"]').first(), '点抽屉里的镜头 1')
-      await expect.poll(() => clips.count(), { message: '点抽屉镜头后时间轴没多一段', timeout: stationTimeout() }).toBe(before + 1)
+      await clickOrFail(win.locator('[data-shell-drawer-shots] [data-add-to-timeline]').first(), '加入抽屉里的镜头 1')
+      await expect.poll(() => clips.count(), { message: '点加入后时间轴没多一段', timeout: stationTimeout() }).toBe(before + 1)
       measures.previewAppend = { before, after: await clips.count() }
       await shoot(win, 'check-preview-append')
     }
@@ -618,21 +645,26 @@ try {
     // #35 剪辑页布局菜单：顶栏右簇「剪辑布局」图标钮（窄于 1440 只剩图标 + ▾）。
     await clickOrFail(win.locator('.nomi-stepper__step[data-mode="preview"]'), '#35 切到剪辑页')
     await win.waitForTimeout(800)
-    const layoutTrigger = win.locator('[data-shell-topbar] button[aria-label="布局"]').first()
+    const layoutTitle = uiText(locale, 'timelinePreview.previewLayout.title')
+    const layoutTrigger = win.locator('[data-shell-topbar]').getByRole('button', { name: layoutTitle, exact: true }).first()
     await clickOrFail(layoutTrigger, '#35 顶栏剪辑布局菜单')
-    const layoutMenu = win.locator('[data-shell-topbar] [role="menu"][aria-label="布局"]').first()
+    const layoutMenu = win.getByRole('menu', { name: layoutTitle, exact: true })
     await expect(layoutMenu, '#35 布局菜单没打开').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await expect(layoutMenu.locator('[role="menuitemcheckbox"]').first(), '#35 面板显隐项不在').toBeVisible()
     await expect(layoutMenu.locator('[role="menuitemradio"]').first(), '#35 布局预设不在').toBeVisible()
     const panelToggles = await layoutMenu.locator('[role="menuitemcheckbox"]').count()
     const presets = await layoutMenu.locator('[role="menuitemradio"]').count()
-    await expect(layoutMenu.locator('[role="menuitem"]').last(), '#35 恢复默认不在').toBeVisible()
+    const defaultLayout = uiText(locale, 'timelinePreview.previewLayout.presets.default')
+    const focusLayout = uiText(locale, 'timelinePreview.previewLayout.presets.focus')
+    await expect(layoutMenu.getByRole('menuitemradio'), '#35 布局只有两种预设').toHaveText([defaultLayout, focusLayout])
+    // 面板开关和互斥预设以外没有单独的重置命令，避免绑定另一处菜单的同名文案。
+    await expect(layoutMenu.locator('[role^="menuitem"]'), '#35 只有面板开关与两项布局，无额外重置命令').toHaveCount(panelToggles + 2)
     const firstToggle = layoutMenu.locator('[role="menuitemcheckbox"]').first()
     const checkedBefore = await firstToggle.getAttribute('aria-checked')
     await clickOrFail(firstToggle, '#35 切一个面板显隐')
     await expect(firstToggle, '#35 面板显隐点了没变').not.toHaveAttribute('aria-checked', checkedBefore ?? '')
     await shoot(win, 'check-parity-layout-menu')
-    await clickOrFail(layoutMenu.locator('[role="menuitem"]').last(), '#35 恢复默认')
+    await clickOrFail(layoutMenu.getByRole('menuitemradio', { name: defaultLayout, exact: true }), '#35 回到默认布局')
     parity.layoutMenu = { panelToggles, presets }
 
     // #44 / #45 时间轴：回生成页点窄条 ^ 展开，工具条、右键、拖播放头都在（上一步剪辑页已追加了一段）。
@@ -861,9 +893,9 @@ try {
     expect(railHit, '#50 导演台开着时左栏「文稿」被盖住点不到').toBe(true)
     await shoot(win, 'check-parity2-director')
     await clickOrFail(win.locator('[data-testid="director-exit"]').first(), '#50 导演台左上「退出」')
-    await clickOrFail(win.locator('[data-confirm-dialog-confirm]').first(), '#50 确认退出导演台')
+    // 保存成功直接回画布。导演层未卸载或留下确认框，都没有完成返回。
     const canvasProof = await proveProbe(win.locator('.workbench-generation__canvas'), '画布在（判导演台关掉之前先证探针活着）')
-    await expectAbsent(director, { provenBy: canvasProof, message: '#50 退出导演台后浮层还在' })
+    await expectAbsent(director.or(win.locator('[data-confirm-dialog-surface]')), { provenBy: canvasProof, message: '#50 点一次返回后导演台或确认框还在' })
     parity2.director = directorRect
 
     // #3 顶栏项目菜单改名：Enter 生效、Esc 放弃。
@@ -936,39 +968,70 @@ try {
     parity2.docs = { newDoc: true, renameDoc: true, deleteDoc: true, duplicatePlan: true, renamePlan: true, deletePlan: true, newPlan: true }
     if (await docs.isVisible().catch(() => false)) await clickOrFail(win.locator('[data-shell-rail-item="docs"]'), '#22 收起文稿抽屉')
 
-    // #37 剪辑页面板布局 Cmd+Z：切掉一个面板，Cmd+Z 回来。
+    // #37 只改一次布局。片库收起后整个不占地方，展开钮在播放栏最左边。
     await clickOrFail(win.locator('.nomi-stepper__step[data-mode="preview"]'), '#37 切到剪辑页')
-    await win.waitForTimeout(800)
-    const layoutTrigger = win.locator('[data-shell-topbar] button[aria-label="布局"]').first()
-    const layoutMenu = win.locator('[data-shell-topbar] [role="menu"][aria-label="布局"]').first()
+    const sourcePanel = win.locator('[data-testid="editing-surface-source"]')
+    const sourceCollapse = sourcePanel.locator('[data-preview-source-collapse]')
+    const sourceCollapseSeen = await proveProbe(sourceCollapse, '#37 收起前片库应展开')
+    const layoutTitle = uiText(locale, 'timelinePreview.previewLayout.title')
+    const layoutTrigger = win.locator('[data-shell-topbar]').getByRole('button', { name: layoutTitle, exact: true }).first()
+    const layoutMenu = win.getByRole('menu', { name: layoutTitle, exact: true })
+    const toggle = layoutMenu.getByRole('menuitemcheckbox', { name: uiText(locale, 'timelinePreview.previewLayout.panels.source'), exact: true })
     await clickOrFail(layoutTrigger, '#37 打开布局菜单')
-    const toggle = layoutMenu.locator('[role="menuitemcheckbox"]').first()
-    const checked0 = await toggle.getAttribute('aria-checked')
-    await clickOrFail(toggle, '#37 切掉一个面板')
+    await expect(toggle, '#37 初始片库应已勾选').toHaveAttribute('aria-checked', 'true')
+    await clickOrFail(toggle, '#37 收起片库')
+    await expect(toggle, '#37 片库菜单项应已取消勾选').toHaveAttribute('aria-checked', 'false')
     await win.keyboard.press('Escape')
-    await win.locator('.workbench-preview-player__control-bar').first().click({ position: { x: 300, y: 20 } })
-    // 布局撤销绑的是 metaKey（现役：PreviewWorkspace 只认 Cmd+Z；Windows 上 Ctrl+Z 归时间轴撤销，main 上同样如此）。
-    await win.keyboard.press('Meta+z')
+    await expect(layoutTrigger, '#37 布局菜单还没关').toHaveAttribute('aria-expanded', 'false')
+    await expect(win.locator('[data-testid="editing-surface-preview"] [data-preview-source-expand]'), '#37 片库未收起（播放栏最左边应露出展开钮）').toBeVisible()
+    await expectAbsent(sourceCollapse, { provenBy: sourceCollapseSeen, message: '#37 片库内容未收走' })
+    await win.keyboard.press('ControlOrMeta+z')
+    await expect(sourceCollapse, '#37 一次撤销后片库没有展开').toBeVisible()
     await clickOrFail(layoutTrigger, '#37 再开布局菜单看')
-    await expect(layoutMenu.locator('[role="menuitemcheckbox"]').first(), '#37 Cmd+Z 没撤回面板布局').toHaveAttribute('aria-checked', checked0 ?? 'true')
+    await expect(toggle, '#37 撤销后布局菜单未恢复勾选').toHaveAttribute('aria-checked', 'true')
     await win.keyboard.press('Escape')
-    parity2.layoutUndo = 'toggle → cmd+z restored'
+    parity2.layoutUndo = 'source open → collapsed → Mod+Z restored'
 
     // #33 播放控件：播放 / 暂停、逐帧、静音、全屏。
-    const bar = win.locator('.workbench-preview-player__control-bar').first()
+    await expect(layoutTrigger, '#33 再看布局后菜单仍未收起').toHaveAttribute('aria-expanded', 'false')
+    const bar = win.locator('[data-preview-controls]').first()
+    // 单跑 check-parity2 时没经过 #32 的「加入」。从刚恢复的片库加入种子成图一次，不重加已有片段。
+    const movieClips = win.locator('.workbench-preview [data-testid="timeline-clip"]')
+    const beforePlay = await movieClips.count()
+    if (!beforePlay) {
+      const shot = sourcePanel.locator('[data-testid="preview-source-shot"][data-node-id="shot-1"]')
+      await expect(shot, '#33 片库没有原项目里已出图的第 1 镜').toBeVisible()
+      await clickOrFail(shot.locator('..').locator('button[data-add-to-timeline]'), '#33 加入第 1 镜')
+      await expect(movieClips, '#33 点一次加入应恰好落一段').toHaveCount(1, { timeout: stationTimeout() })
+    }
+    parity2.playbackClips = { before: beforePlay, after: await movieClips.count() }
+    await expect(bar.locator('[data-preview-play]'), '#33 有片段后播放仍不可用').toBeEnabled()
     await clickOrFail(bar.getByRole('button', { name: '播放' }), '#33 播放')
     await expect(bar.getByRole('button', { name: '暂停' }), '#33 播放后没变暂停').toBeVisible({ timeout: stationTimeout() })
     await clickOrFail(bar.getByRole('button', { name: '暂停' }), '#33 暂停')
-    const timeText = () => bar.locator('[data-control-scope="transport"] span').first().innerText()
+    const timeText = () => bar.locator('[data-preview-timecode] > span').first().innerText()
     const t0 = await timeText()
     await clickOrFail(bar.getByRole('button', { name: '下一帧' }), '#33 下一帧')
     await clickOrFail(bar.getByRole('button', { name: '下一帧' }), '#33 下一帧')
     await clickOrFail(bar.getByRole('button', { name: '上一帧' }), '#33 上一帧')
-    await clickOrFail(bar.getByRole('button', { name: '静音' }), '#33 静音')
-    await expect(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute') }), '#33 静音后按钮没翻面').toBeVisible()
-    await clickOrFail(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute') }), '#33 解除静音')
+    // 静音在喇叭小条里。
+    await clickOrFail(bar.locator('[data-preview-volume]'), '#33 点喇叭')
+    await clickOrFail(win.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.mute'), exact: true }), '#33 静音')
+    await expect(win.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute'), exact: true }), '#33 静音后按钮没翻面').toBeVisible()
+    await clickOrFail(win.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute'), exact: true }), '#33 解除静音')
+    await clickOrFail(bar.locator('[data-preview-volume]'), '#33 收起喇叭')
     await clickOrFail(bar.getByRole('button', { name: '全屏' }), '#33 全屏')
-    await expect.poll(() => win.evaluate(() => Boolean(document.fullscreenElement)), { message: '#33 全屏没进去', timeout: stationTimeout() }).toBe(true)
+    await expect.poll(() => win.evaluate(() => {
+      const stage = document.querySelector('.workbench-preview-player__stage')
+      const room = document.fullscreenElement
+      if (!stage || !room || stage.parentElement !== room) return false
+      const rect = stage.getBoundingClientRect()
+      const [w, h] = (stage.getAttribute('data-aspect-ratio') ?? '').split(':').map(Number)
+      const width = Math.min(room.clientWidth, room.clientHeight * w / h)
+      return Math.abs(rect.width - width) <= 1 &&
+        Math.abs(rect.height - width * h / w) <= 1 &&
+        getComputedStyle(room).backgroundColor === 'rgb(0, 0, 0)'
+    }), { message: '#33 全屏预览须按房间尺寸保持画幅', timeout: stationTimeout() }).toBe(true)
     expect(await launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((one) => one.isFullScreen())), '#33 走查占走了整块屏幕（_quietWalk.cjs 该拦住）').toBe(false)
     // 不等 exitFullscreen 的承诺（它可能永远不回来），按「退没退出来」判，到点就红。
     await expect.poll(() => win.evaluate(() => { if (document.fullscreenElement) void document.exitFullscreen(); return Boolean(document.fullscreenElement) }), { message: '#33 全屏退不出来', timeout: stationTimeout() }).toBe(false)
@@ -976,8 +1039,12 @@ try {
     parity2.player = { timeBeforeStep: t0, timeAfterStep: await timeText() }
 
     // #34 文字层：加一条字幕、在画面上拖动、双击改字。
-    await clickOrFail(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.addText') }), '#34 打开「文字」')
-    await clickOrFail(bar.getByRole('menuitem', { name: '字幕' }), '#34 加字幕')
+    // 预览条窄时文字组移入更多，里面同时有「自动字幕」和手动字幕。只点手动那一项。
+    const textTrigger = await bar.locator('[data-overflow-item="text"][data-overflowing]').count()
+      ? bar.locator('[data-overflow-trigger]')
+      : bar.getByRole('button', { name: uiText(locale, 'timelinePreview.addText'), exact: true })
+    await clickOrFail(textTrigger, '#34 打开「文字」')
+    await clickOrFail(win.getByRole('menuitem', { name: uiText(locale, 'timelinePreview.caption'), exact: true }), '#34 加字幕')
     // 新加的字幕直接进编辑态（现役：addText 后立刻 setEditingTextId），先写一句再拖。
     const firstEditor = win.locator('.workbench-preview-player textarea').first()
     await expect(firstEditor, '#34 加字幕后没进编辑').toBeVisible({ timeout: stationTimeout() })
@@ -1003,6 +1070,7 @@ try {
     await expect(textEditor, '#34 双击文字层没进编辑').toBeVisible({ timeout: stationTimeout() })
     await textEditor.fill('走查字幕')
     await textEditor.press('Enter')
+    await expect(selectedText, '#34 画面上的已提交字幕没有改成新内容').toHaveAttribute('data-text-lines', '走查字幕')
     await expect(win.locator('.workbench-preview-player').getByText('走查字幕').first(), '#34 改字没生效').toBeVisible({ timeout: stationTimeout() })
     await shoot(win, 'check-parity2-preview-text')
     parity2.textLayer = { moved: { dx: Math.round((box1?.x ?? 0) - box0.x), dy: Math.round((box1?.y ?? 0) - box0.y) }, edited: '走查字幕' }

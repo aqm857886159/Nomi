@@ -35,7 +35,7 @@ export function trackAnchoredPopover(
  *
  * **为什么按内容分而不是按名字分**：`role="menu"` 不等于菜单。三个活生生的反例——它们名字里带
  * menu、role 也写着 menu，但都属于上表第二行（要读/要填的内容），该走本组件而不是 `WorkbenchMenu`：
- *   · `workbench/ai/ProjectAgentResidentShell.tsx:514` 会话列表——每行两个可聚焦按钮（切换 + 删除）、
+ *   · `workbench/ai/resident/ResidentThreadMenu.tsx` 会话列表（已在本组件里）——每行两个可聚焦按钮（切换 + 删除）、
  *     头部还有「新会话」动作；菜单项的语义是「一项一动作」；
  *   · `workbench/generationCanvas/nodes/NodeGenerationComposer.tsx:179` 提示词选择器——hover 出图文
  *     预览副面板、`max-h-[310px]` 滚动长列表，是 listbox/picker；
@@ -114,7 +114,7 @@ export type AnchoredPopoverProps = {
   children: React.ReactNode
 }
 
-type Placement = { top: number; left: number; maxHeight?: number }
+type Placement = ReturnType<typeof resolveAnchoredPopoverPlacement> & { maxWidth: number }
 
 
 /** 浮层内容在流里的自然高度：直接子元素的布局高度之和（不受外壳 maxHeight 影响，也不算绝对定位的后代）。 */
@@ -166,7 +166,8 @@ export function AnchoredPopover({
     if (!anchor || !anchor.isConnected) return
     const size = { width: pop?.offsetWidth || 300, height: naturalContentHeight(pop) || 360 }
     const rectTarget = anchorContainerSelector ? (anchor.closest<HTMLElement>(anchorContainerSelector) ?? anchor) : anchor
-    setPlacement(resolveAnchoredPopoverPlacement(
+    const viewport = boundaryRectRef.current?.(size) ?? { width: window.innerWidth, height: window.innerHeight }
+    const placement = resolveAnchoredPopoverPlacement(
       anchorRectRef.current ? anchorRectRef.current() : rectTarget.getBoundingClientRect(),
       // 高度量内容的自然高：被 maxHeight 收过的外壳高度会让下一次判成「放得下」，来回抖；
       // 也不能用外壳的 scrollHeight——浮层里自己挂出来的下拉（NomiSelect 的 portalTarget 指回浮层）是绝对定位的，
@@ -174,9 +175,11 @@ export function AnchoredPopover({
       size,
       align,
       gap,
-      boundaryRectRef.current?.(size) ?? { width: window.innerWidth, height: window.innerHeight },
+      viewport,
       side,
-    ))
+    )
+    // 与定位函数两侧各 8px 的留白一致，边界可能只是工作区的一栏。
+    setPlacement({ ...placement, maxWidth: Math.max(0, viewport.width - 16) })
   }, [align, anchorContainerSelector, anchorRef, gap, side])
 
   // 两段式：先按估计尺寸放一次，渲染后按实测尺寸修正（修正前 visibility:hidden，不闪）。
@@ -250,6 +253,7 @@ export function AnchoredPopover({
         position: 'fixed',
         top: placement?.top ?? -9999,
         left: placement?.left ?? -9999,
+        maxWidth: placement?.maxWidth,
         zIndex: zIndex ?? NOMI_OVERLAY_Z_INDEX.popover,
         // 放好位置前用 opacity 0 而不是 visibility:hidden——FocusScope 在挂载时就要聚焦，hidden 的元素聚焦不上。
         opacity: placement ? 1 : 0,

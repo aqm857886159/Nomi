@@ -1,0 +1,175 @@
+{
+  "$comment": "文稿抽屉（引导清单图 12）：空项目展示一张可点空白稿纸（写第一句，或者整篇贴进来），点一下进创作页并自动聚焦编辑器；已有文稿展示标题、开头两行摘要与拆出的镜头缩略条 + 镜数。",
+  "board": "DocsDrawer",
+  "approvedOn": "2026-12-30",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "左栏文稿抽屉只展示文稿列表与空白稿纸入口，折纸小人唯一留在右侧助手。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "用户",
+    "quote": "照推荐走（上传放最右）",
+    "canvas": "文稿抽屉空着换成一张可点空白稿纸（写第一句，或者整篇贴进来）；写过的每一篇带开头两句摘要和它拆出来的镜头小图与镜数，不用点开就能认出哪篇。",
+    "source": "D-1227-home-and-guides-docs-drawer"
+  },
+  "designIntent": "创作者打开左栏「文稿」抽屉时，空项目不再看到冰冷的「未命名项目」与空方案入口，而是看到一张带竖线光标的空白稿纸，点一下直接进入创作页并把光标放进编辑器开写；已有文稿的每一张卡同时展示标题、正文开头两句摘要、以及该稿拆出镜头的缩略图条和镜数，悬停时保留新建方案、重命名与删除三个行内动作。",
+  "priorArt": "designs/library/2026-12-27-home-and-guides@5e4e74f0558e317ec111fd3506a8ab2be9aecd4a",
+  "boundarySheet": [
+    {
+      "where": "空白项目打开左栏「文稿」抽屉（1280×800 与 700×720 中英双轨）",
+      "max": "单张 132px 边框空白稿纸卡片 + 光标竖线 + 单句引导提示",
+      "source": "src/workbench/creation/DocumentListSidebar.tsx",
+      "layout": "铺满抽屉内宽（左右 14px 留白），点击立即切换到创作页、收起抽屉并聚焦编辑器正文；悬停露出新建方案、重命名、删除图标。",
+      "board": "DocsDrawer",
+      "element": "docs-drawer.blank-sheet"
+    },
+    {
+      "where": "已有文稿与已出片分镜的项目打开「文稿」抽屉（1280×800 与 700×720 中英双轨）",
+      "max": "标题 + 最多 2 行正文摘要 + 最多 5 张 32×44 镜头缩略图 + 真实总镜数",
+      "source": "src/workbench/creation/DocumentListSidebar.tsx",
+      "layout": "当前文稿浅强调底色，无冗余文件图标与展开箭头；缩略图仅取图片或带缩略图的视频，不把裸视频地址塞进 img；标题自由换行不裁切。",
+      "board": "DocsDrawer",
+      "element": "docs-drawer.shot-strip"
+    }
+  ],
+  "components": [
+    "src/workbench/creation/DocumentListSidebar.tsx",
+    "src/workbench/creation/creationDocsDrawerModel.ts",
+    "src/workbench/creation/creationEditorFocus.ts"
+  ],
+  "appearsIn": [
+    {
+      "place": "左栏「文稿」抽屉宿主（标题栏「+」新建文稿并进创作聚焦，同文稿点击也收起抽屉）",
+      "files": [
+        "src/ui/app-shell/shell/ShellRail.tsx"
+      ],
+      "board": "DocsDrawer",
+      "element": "docs-drawer.doc-list"
+    },
+    {
+      "place": "创作页编辑器（消费抽屉发出的聚焦请求，仅主动打开文稿时落光标）",
+      "files": [
+        "src/workbench/creation/WorkbenchEditor.tsx"
+      ],
+      "board": "DocsDrawer",
+      "element": "docs-drawer.blank-sheet"
+    },
+    {
+      "place": "创作页顶部文稿下拉（切稿与新建文稿共用同一聚焦与打开动作）",
+      "files": [
+        "src/workbench/creation/CreationDocumentSwitcher.tsx"
+      ],
+      "board": "DocsDrawer",
+      "element": "docs-drawer.doc-excerpt"
+    }
+  ],
+  "appearsInExcluded": [],
+  "functionCensus": [
+    {
+      "censusId": "DOCS-DRAWER-1",
+      "function": "空白项目点击空白稿纸直达创作页并聚焦开写",
+      "before": "新项目打开文稿抽屉看到「未命名项目 + 新建方案」，点击同文稿既不收抽屉也不聚焦编辑器",
+      "after": "docs-drawer.blank-sheet",
+      "placement": "direct",
+      "ifRemoved": "新创作者打开文稿抽屉不知道从哪开始写第一句，且点开后仍要再点一次正文区"
+    },
+    {
+      "censusId": "DOCS-DRAWER-2",
+      "function": "文稿卡直接预览开头两句与拆出的镜头缩略图及镜数",
+      "before": "抽屉里每篇只显示标题与方案数，多篇文稿必须逐篇点开才能认出内容与画面进度",
+      "after": "docs-drawer.shot-strip",
+      "placement": "direct",
+      "ifRemoved": "多文稿项目里创作者无法在抽屉里一眼分辨每篇写了什么、拍出了几镜"
+    },
+    {
+      "censusId": "DOCS-DRAWER-3",
+      "function": "从文稿直接新建空白分镜方案、重命名（含输入法防误触）与删除",
+      "before": "每篇文稿下方常驻「+ 新建方案」行造成视觉噪音，且行内改名缺少输入法组字保护",
+      "after": "docs-drawer.doc-list",
+      "placement": "direct",
+      "ifRemoved": "未接文本模型或想手填分镜表的创作者将失去手动新建空白方案的唯一入口"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "文稿树唯一住在左栏「文稿」抽屉，行内动作 ≤3 个直接摆图标（悬停/聚焦露出），删分镜方案不弹确认走撤销条。",
+      "source": "D-1227-home-and-guides-docs-drawer",
+      "stillValid": "本提交保留文稿抽屉唯一挂载、行内 ≤3 图标与方案删除撤销语义，并将空态升级为可点空白稿纸、有内容态升级为摘要加镜头缩略条。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "docs-drawer.blank-sheet",
+      "region": "空项目文稿抽屉内容区顶部",
+      "label": "132px 边框空白稿纸与「写第一句，或者整篇贴进来 / Write a line, or paste the whole script」",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/DocumentListSidebar.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"docs-drawer.blank-sheet\"]",
+      "assertions": [
+        "仅当项目只有一篇未命名空白文稿且无方案时呈现空白稿纸",
+        "点击空白稿纸切到创作页、收起抽屉并自动把光标落进正文编辑器"
+      ]
+    },
+    {
+      "id": "docs-drawer.doc-list",
+      "region": "非空项目文稿抽屉主体",
+      "label": "文稿卡片列表（无文件图标与展开箭头，当前稿浅强调底色）",
+      "change": "modified",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/DocumentListSidebar.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"docs-drawer.doc-list\"]",
+      "assertions": [
+        "悬停/聚焦露出新建方案、重命名、删除图标，行内改名在输入法组字期间不提前提交或取消"
+      ]
+    },
+    {
+      "id": "docs-drawer.doc-excerpt",
+      "region": "每张文稿卡标题下方",
+      "label": "最多两行的文稿正文纯文本摘要",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/DocumentListSidebar.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"docs-drawer.doc-excerpt\"]",
+      "assertions": [
+        "非空文稿展示开头纯文本摘要并最多两行截断，空白正文不占多余高度"
+      ]
+    },
+    {
+      "id": "docs-drawer.shot-strip",
+      "region": "有已出片单方案的文稿卡底部",
+      "label": "32×44 镜头缩略图条（最多 5 张）+ 真实总镜数（如 4 镜 / 4 shots）",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/DocumentListSidebar.tsx",
+      "status": "implemented",
+      "anchor": "[data-board=\"docs-drawer.shot-strip\"]",
+      "assertions": [
+        "点击缩略条进入对应分镜方案编辑器，无缩略图的裸视频地址不被当作 img 渲染"
+      ]
+    }
+  ]
+}

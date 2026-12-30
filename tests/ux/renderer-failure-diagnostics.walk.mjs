@@ -20,11 +20,12 @@ import { strFromU8, unzipSync } from 'fflate'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectVisible, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { newProjectEntry } from './_shell.mjs'
 
 const LOCALE = process.argv[2] === 'en' ? 'en' : 'zh-CN'
 const UI = LOCALE === 'en'
-  ? { newProject: /^New blank project/, document: 'Creation document editor', inUse: 'This project is in use elsewhere', settings: 'Settings', general: 'General', exportBundle: 'Export bundle' }
-  : { newProject: /^新建空白项目/, document: '创作文档编辑区', inUse: '项目正被别处占用', settings: '设置', general: '通用', exportBundle: '导出诊断' }
+  ? { document: 'Creation document editor', inUse: 'This project is in use elsewhere', settings: 'Settings', general: 'General', exportBundle: 'Export bundle' }
+  : { document: '创作文档编辑区', inUse: '项目正被别处占用', settings: '设置', general: '通用', exportBundle: '导出诊断' }
 const DOCUMENT = `[aria-label="${UI.document}"] .tiptap[contenteditable="true"]`
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/renderer-failure-diagnostics', LOCALE)
 fs.rmSync(shotsDir, { recursive: true, force: true })
@@ -56,7 +57,7 @@ try {
   }, targetZip)
 
   // ── 1. 像用户一样：项目库 → 新建空白项目 → 落在创作页 ─────────────────────────
-  await clickOrFail(win.getByRole('button', { name: UI.newProject }), '新建空白项目')
+  await clickOrFail(newProjectEntry(win), '新建空白项目')
   await expect.poll(() => app.windows().some((page) => /projectId=/.test(page.url())), { timeout: stationTimeout({ operations: 2 }) }).toBe(true)
   win = app.windows().find((page) => /projectId=/.test(page.url()))
   await expectVisible(win.locator(DOCUMENT), '创作文档编辑区', stationTimeout({ operations: 2 }))
@@ -76,8 +77,11 @@ try {
 
   // ── 3. 真编辑 → 自动保存 → 失败提示出现在界面上 ──────────────────────────────
   // 三格预算：自动保存的防抖 + 主进程按「锁忙」重试到放弃（约 5s）+ 回到界面。
-  await win.locator(DOCUMENT).click()
-  await win.keyboard.type('雨夜里一只猫回头看镜头')
+  const firstLine = win.locator(DOCUMENT).locator('p').first()
+  const sentence = '雨夜里一只猫回头看镜头'
+  await clickOrFail(firstLine, '创作正文首行')
+  await win.keyboard.type(sentence)
+  await expect(firstLine, '真实键入已落到正文').toHaveText(sentence)
   await expectVisible(win.getByText(UI.inUse, { exact: true }).first(), `界面上的保存失败提示「${UI.inUse}」`, stationTimeout({ operations: 3 }))
   await screenshotSettled(win, { path: path.join(shotsDir, '01-save-failed.png') })
 

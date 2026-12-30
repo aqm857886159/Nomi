@@ -300,7 +300,9 @@ describe('字幕和配音跟着镜头走', () => {
       (node) => moveClipNode(node, 'clip-c', 100), { ta: 10, tc: 110, tb: 260, voice: 210 }],
     ['右键靠拢删', () => rightClick('a', 'delete'), ['remove_clips', { clipIds: ['a'], ripple: true }],
       (node) => removeClipNode(node, 'clip-a'), { tb: 60, tc: 110, voice: 10 }],
-    ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50 }] }],
+    ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50, ripple: true }] }],
+      (node) => resizeClipNode(node, 'clip-b', 'right', -50, true), { ta: 10, tb: 120, tc: 160, voice: 110 }],
+    ['拖右边裁短并留空', () => gesture(() => store().resizeTimelineClip('b', 'right', -50, { keepGap: true })), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50 }] }],
       (node) => resizeClipNode(node, 'clip-b', 'right', -50), { ta: 10, tb: 120, tc: 210, voice: 110 }],
   ])('%s：手动、Agent 逐字段相同，剪辑节点的画面也一样，各一步撤销', async (_name, byHand, call, inNode, expected) => {
     const edited = manual(base, byHand)
@@ -319,7 +321,7 @@ describe('一步撤销', () => {
   const base = timelineOf([clip('a', 0, 120)], { textClips: [caption('t1', 10, 40), caption('t2', 60, 90)] })
 
   it.each([
-    ['拖动画面取景', () => store().setTimelineClipFraming('a', { offsetX: 0.2 })],
+    ['拖动画面取景', () => store().setTimelineClipFraming(['a'], { offsetX: 0.2 })],
     ['改字幕大小', () => store().updateTimelineTextClipTransform('t1', { scale: 1.5 })],
   ])('%s', (_name, run) => {
     const edited = manual(base, run)
@@ -373,7 +375,7 @@ describe('把镜头接到片尾', () => {
   }) as GenerationCanvasNode
 
   it('配乐比画面长：按钮和 Agent 逐字段相同，字幕和转场也跟着上轨', async () => {
-    useGenerationCanvasStore.setState({ edges: [], nodes: [shot('n1', 1, { dialogue: '灯亮了', transition: { type: 'dissolve', durationFrames: 6 } }), shot('n2', 2, {})] })
+    useGenerationCanvasStore.setState({ edges: [], nodes: [shot('n1', 1, { subtitle: '灯亮了', transition: { type: 'dissolve', durationFrames: 6 } }), shot('n2', 2, {})] })
     const base = loadTimeline({
       tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('a', 0, 90)] }, { id: 'audioTrack', type: 'audio', clips: [clip('music', 0, 390, { type: 'audio' })] }],
     }).timeline
@@ -409,9 +411,13 @@ describe('同一份素材放两次', () => {
 
   it('素材库点两次「加到末尾」：两段编号不同，删一段只少一段', async () => {
     open(timelineOf([]))
-    const project = {} as ProjectExecutionContext
-    await addAssetToTimelineEnd(picture, project)
-    await addAssetToTimelineEnd(picture, project)
+    const project: ProjectExecutionContext = {
+      binding: { projectId: 'p', immutableProjectUuid: '7b8948bf-f758-4e57-a2ad-31bfb40ad319', projectGeneration: 1 },
+      signal: new AbortController().signal,
+      assertCurrent: () => undefined,
+    }
+    expect(await addAssetToTimelineEnd(picture, project)).toBe(true)
+    expect(await addAssetToTimelineEnd(picture, project)).toBe(true)
     const placed = live().tracks.flatMap((track) => track.clips)
     expect(placed.map((item) => item.startFrame)).toEqual([0, 90])
     expect(new Set(placed.map((item) => item.id)).size).toBe(2)
@@ -438,5 +444,29 @@ describe('删节点再撤销', () => {
     expect(videoClips(live())).toEqual([])
     store().reconcileTimelineForRestoredNodes(['node-a', 'node-b'])
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
+  })
+})
+
+describe('手动拉长越过空当', () => {
+  it('先填五帧空当，再推开七帧，一步撤销', async () => {
+    const base = timelineOf([
+      clip('a', 0, 20, { frameCount: 32, offsetEndFrame: 12 }),
+      clip('b', 25, 45),
+    ], { textClips: [caption('tb', 30, 40)] })
+
+    const dragged = manual(base, () => gesture(() => store().resizeTimelineClip('a', 'right', 30)))
+    expect(find(dragged, 'a')).toMatchObject({ endFrame: 32, offsetEndFrame: 0 })
+    expect(find(dragged, 'b')).toMatchObject({ startFrame: 32, endFrame: 52 })
+    expect(dragged.textClips[0]).toMatchObject({ startFrame: 37, endFrame: 47 })
+    store().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
+
+    const filled = await agent(base, 'set_clip_properties', {
+      items: [{ clipId: 'a', durationFrames: 25 }],
+    })
+    const extended = await agent(filled, 'set_clip_properties', {
+      items: [{ clipId: 'a', durationFrames: 32, ripple: true }],
+    })
+    expect(timelineContentOf(extended)).toEqual(timelineContentOf(dragged))
   })
 })

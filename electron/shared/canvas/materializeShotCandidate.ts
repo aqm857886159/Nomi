@@ -6,6 +6,7 @@
 // （2026-10-22 R-d2-defaults #2：变体没过线，Agent 选的标准 / Mini 落到节点变回 Fast）。
 // 现在线类型只在这里，主进程按 `PlanCandidate` 的每个键归类、渲染层按每个线字段归类（两张穷举表），
 // 新加的键不归类就过不了 typecheck。
+import type { PlannedNodeModelInput } from "./plannedNodeMeta";
 
 /**
  * 一镜候选的**模型身份与选择**，随落地报文过 RPC。它是画布节点模型的唯一来源：带上它，渲染层就不再
@@ -44,6 +45,8 @@ export type MaterializeShotCandidateWire = {
   parameters?: Record<string, string | number | boolean>;
   /** Machine defaults remain editable when the connected first frame changes. */
   derivedVideoAspectKey?: string;
+  /** 没人点名、宿主替新装的人挑的模型。节点上就是「自动」那个标记，确认卡的两格清晰度只认它。 */
+  modelAuto?: true;
   /**
    * 候选钉住的参考（与 `PlanCandidate.references` 同序），换成**本项目素材库里的地址**过线。
    *
@@ -56,3 +59,49 @@ export type MaterializeShotCandidateWire = {
    */
   references?: Array<{ url: string; kind: "image" | "video" | "audio"; role?: "character" | "first_frame" | "last_frame" | "reference" | "audio" }>;
 };
+
+/**
+ * 落地报文里的候选（`MaterializeShotCandidateWire`）的渲染半：主进程线类型的同一份，只是渲染层收到时
+ * 除了身份与版本，其余键都可能缺（旧报文 / 只动已有节点的重放），所以放宽成可选——**不另写第二份类型**。
+ */
+export type LandedShotCandidate =
+  Pick<MaterializeShotCandidateWire, "candidateId" | "revision">
+  & Partial<Omit<MaterializeShotCandidateWire, "candidateId" | "revision">>;
+
+/** 这个线字段渲染层不喂给节点模型，以及为什么。 */
+type NotNodeModel = { readonly notNodeModel: string };
+
+/**
+ * 每一个线字段在渲染层落到哪——穷举表：主进程给线上加一个字段而这里没归类，typecheck 就红
+ * （变体就是「线上有、渲染层没喂给节点」那一类，2026-10-22 R-d2-defaults #2）。
+ * 值是 `buildPlannedNodeMeta` 入参的键，或者一句「不喂」的理由。
+ */
+const LANDED_CANDIDATE_FIELDS: { readonly [K in keyof Required<MaterializeShotCandidateWire>]: keyof PlannedNodeModelInput | NotNodeModel } = {
+  candidateId: { notNodeModel: "来源戳（candidateStamp），不是模型参数" },
+  revision: { notNodeModel: "来源戳（candidateStamp），据它判断要不要重绑定" },
+  vendor: "vendor",
+  modelKey: "modelKey",
+  modeId: "modeId",
+  variantId: "variantId",
+  parameters: "params",
+  derivedVideoAspectKey: "derivedVideoAspectKey",
+  modelAuto: "modelAuto",
+  mode: { notNodeModel: "任务种类；节点的方式由 modeId 定，任务种类在节点路由方式推出" },
+  references: { notNodeModel: "参考不是模型参数：首次落地 / 改稿经 planReferenceProjection 摆进节点参考列表或连真边（landedShotIntent）" },
+};
+
+/**
+ * 落地报文里的候选 → 节点 meta 唯一构造器（`buildPlannedNodeMeta`）的入参。首次落地（新建节点）、重绑定
+ * （已落节点、候选 revision 变新）、外部助手直接建卡（主进程 `canvasNodeAdmission`）**共用这一个**——
+ * 以前各手写一份，变体几处都没写，节点停在默认变体。
+ * 候选没有模型身份 → null（不知道是哪个模型就不假装知道它的参数）。
+ */
+export function plannedInputFromCandidate(candidate: LandedShotCandidate | undefined): PlannedNodeModelInput | null {
+  if (!candidate?.modelKey) return null;
+  const input: Record<string, unknown> = {};
+  for (const [field, target] of Object.entries(LANDED_CANDIDATE_FIELDS)) {
+    const value = candidate[field as keyof LandedShotCandidate];
+    if (typeof target === "string" && value !== undefined) input[target] = value;
+  }
+  return input as PlannedNodeModelInput;
+}

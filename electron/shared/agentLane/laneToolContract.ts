@@ -29,9 +29,10 @@ export { verbMutates as laneToolMutates, verbBillable as laneToolBillable, appro
 import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools";
 import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../agentCapabilities/verbDeclaration";
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
-import { hasCredentialBearingDiagnostic, type CreatorSentence, type LaneToolPublicFailure } from "./laneToolFailureEnvelope";
+import { handEditReason, hasCredentialBearingDiagnostic, type CreatorSentence, type LaneToolPublicFailure } from "./laneToolFailureEnvelope";
 import { generationProblemOf, type GenerationProblem } from "../generationProblem";
 import { timelineFailureRecordFrom, type TimelineFailureRecord } from "./timelineFailureRecord";
+import { CanvasAmbiguousReferenceError, CanvasCollidingClientIdError } from "../agentCapabilities/canvasWriteEvidence";
 import { capabilityProjectionSpecFor, isBlockedAction, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
@@ -111,6 +112,7 @@ export interface LaneToolFailureShape {
   readonly issues?: readonly ToolInputIssue[];
   /** 那一面现在的样子，和读工具给的是同一份；接在 `message` 后面给模型看，不进公开信封。 */
   readonly now?: string;
+  readonly staleReason?: LaneToolPublicFailure["staleReason"];
   /** 一个对的调用（工具自己的 `examples[0].arguments`）。模型照着改最快；不进公开信封。 */
   readonly example?: unknown;
   /**
@@ -221,6 +223,14 @@ export function laneFailureOfThrown(
   input: Readonly<{ args?: unknown; schema?: unknown; example?: unknown }> = {},
 ): LaneToolFailureShape {
   if (error instanceof LaneDomainFailure) return safeLaneFailure(error.failure);
+  if (error instanceof CanvasAmbiguousReferenceError || error instanceof CanvasCollidingClientIdError) {
+    return safeLaneFailure({
+      code: "capability_input_invalid",
+      message: error.message,
+      nextAction: error.nextAction,
+      recoveryAction: "retry-turn",
+    });
+  }
   const record = error && typeof error === "object" ? error as Record<string, unknown> : {};
   // Older descriptor ports throw a bare registered code. Never take free text as a reason.
   const code = toolField(record.code ?? record.errorCode ?? record.message);
@@ -284,6 +294,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     ...(useInstead ? { useInstead } : {}),
     ...(input.example !== undefined ? { example: input.example } : {}),
     ...(input.now ? { now: input.now } : {}),
+    ...(input.now ? handEditReason(code, input.staleReason) : {}),
     ...(toolField(input.reason) ? { reason: input.reason } : {}),
     ...(input.recoveryAction ? { recoveryAction: input.recoveryAction } : {}),
     ...(input.targetSurface ? { targetSurface: input.targetSurface } : {}),
@@ -308,6 +319,7 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
     ...(failure.creatorSentence ? { creatorSentence: failure.creatorSentence } : {}),
     ...(failure.recoveryAction ? { recoveryAction: failure.recoveryAction } : {}),
     ...(failure.targetSurface ? { targetSurface: failure.targetSurface } : {}),
+    ...handEditReason(failure.code, failure.staleReason),
     ...(failure.record ? { record: failure.record } : {}),
   };
 }
@@ -318,11 +330,12 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
  * 形状对齐 `capabilityCore/dispatcher.ts:557-565` 今天已经在用的那个——不是新发明的，
  * 是把内部路径接到已经做对的那一份上。允许的差异只有一条：MCP 侧回结构化字段（宿主自己
  * 会渲染），模型侧回渲染好的正文（模型只读文本）。
+ * @internal 只给测试用
  */
 export function laneToolFailureToRpc(input: LaneToolFailureShape): Readonly<Record<string, unknown>> {
   const failure = safeLaneFailure(input);
   // 对外 MCP 的形状不变：那两格只给本机自己的记录。
-  const { record: _record, ...publicFailure } = laneToolPublicFailure(failure);
+  const { record: _record, staleReason: _staleReason, ...publicFailure } = laneToolPublicFailure(failure);
   return {
     ...publicFailure,
     ...(failure.reason ? { reason: failure.reason } : {}),

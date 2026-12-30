@@ -6,6 +6,7 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { VendorRequestError } from "../vendor/vendorHttp";
+import { WHOLE_SCRIPT_APPROVED } from "./customCallAdmission";
 import { collectCustomCallAssets, collectCustomCallText, CustomCallScriptError, runCustomCallScript } from "./customCallRunner";
 
 describe("collectCustomCallText", () => {
@@ -40,6 +41,7 @@ describe("collectCustomCallText", () => {
 
   it("lets a test run preview a small saveFile result without writing project assets", async () => {
     const outcome = await runCustomCallScript({
+      admission: WHOLE_SCRIPT_APPROVED,
       vendor: { key: "custom", baseUrlHint: "https://example.com" } as never,
       model: { modelKey: "m", kind: "video" } as never,
       apiKey: "",
@@ -107,6 +109,7 @@ describe("customCall binary HTTP response → saveFile byte fidelity", () => {
     const { baseUrl } = await startBinaryFixtureServer();
     let savedBytes: Buffer | null = null;
     const outcome = await runCustomCallScript({
+      admission: WHOLE_SCRIPT_APPROVED,
       vendor: { key: "custom-bin", name: "Bin", baseUrlHint: baseUrl, authType: "bearer", enabled: true } as never,
       model: { vendorKey: "custom-bin", modelKey: "m1", kind: "video", enabled: true } as never,
       apiKey: "sk-test-bin",
@@ -136,6 +139,7 @@ return await saveFile(bytes, 'mp4', 'video/mp4');
     const { baseUrl, uploadedMultipartBody } = await startBinaryFixtureServer();
     let savedBytes: Buffer | null = null;
     await runCustomCallScript({
+      admission: WHOLE_SCRIPT_APPROVED,
       vendor: { key: "custom-bin", name: "Bin", baseUrlHint: baseUrl, authType: "bearer", enabled: true } as never,
       model: { vendorKey: "custom-bin", modelKey: "m1", kind: "video", enabled: true } as never,
       apiKey: "sk-test-bin",
@@ -158,6 +162,7 @@ return await saveFile(bytes, 'mp4', 'video/mp4');
     expect(Buffer.compare(savedBytes!, NON_UTF8_MP4)).toBe(0);
 
     const err = await runCustomCallScript({
+      admission: WHOLE_SCRIPT_APPROVED,
       vendor: { key: "custom-bin", name: "Bin", baseUrlHint: baseUrl, authType: "bearer", enabled: true } as never,
       model: { vendorKey: "custom-bin", modelKey: "m1", kind: "video", enabled: true } as never,
       apiKey: "sk-test-bin",

@@ -25,13 +25,13 @@ export type AdmissionHintTransport = "lane" | "mcp";
 export const MCP_MEDIA_SEARCH = `${ASSET_READ_CAPABILITY.aliases.mcp} (leaseHandle, query="")`;
 
 const LANE_ADMISSION_RECOVER_EN: Readonly<Record<AdmissionRejectionCode, string>> = {
-  unknown_parameter: "Use one of the allowed field names listed above (prefer the suggested match when present); if a draft field is named instead of parameters, put the value in that top-level draft field",
-  parameter_type_mismatch: "Rewrite the value to match the expected type listed above (a number as a number, a boolean as true / false, no quotes; to leave it unset drop the key or write null)",
-  parameter_not_in_enum: "Pick one of the allowed values listed above",
-  parameter_out_of_range: "Use a value within the min/max bounds listed above",
-  missing_required_parameter: "Supply the missing required parameter listed above (a required parameter cannot be null)",
+  unknown_parameter: "Use a listed option name in options, or move a suggested draft field to the top level",
+  parameter_type_mismatch: 'Use options: [{ name, value }] with string values like "true" or "720". Never pass an unquoted boolean, number or null. To unset an option, omit it or use reset',
+  parameter_not_in_enum: "Use a listed value as a string in options",
+  parameter_out_of_range: "Use a value inside the listed bounds. For options, pass the number as a string",
+  missing_required_parameter: "Supply the required option with a string value in options",
   unknown_variant: "Pick one of the allowed variants listed above; if none are listed this model has no variants, so omit variantId",
-  mode_input_missing: "Call look_at_media (or look_at_canvas) to get the asset ids and pass them in shots[].references, or omit modeId for text generation",
+  mode_input_missing: "Call search_media (or look_at_canvas) to get the asset ids and pass them in references, or omit modeId for text generation",
 };
 
 export const ADMISSION_REJECTION_HINTS: Readonly<Record<AdmissionRejectionCode, { zh: string; en: string; recover: readonly Line[] }>> = {

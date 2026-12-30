@@ -5,7 +5,8 @@
     "read_script",
     "read_timeline",
     "preview_timeline",
-    "look_at_media",
+    "search_media",
+    "inspect_media",
     "list_models",
     "check_job",
     "search_library",
@@ -16,10 +17,9 @@
     "add_anchors",
     "update_shots",
     "generate",
-    "arrange_canvas",
+    "link_canvas_nodes",
     "make_artifact",
     "write_node_text",
-    "stage_shot",
     "add_clips",
     "insert_clips",
     "move_clips",
@@ -32,11 +32,17 @@
     "update_texts",
     "undo",
     "delete_from_canvas",
+    "tidy_canvas",
     "export_video",
     "cancel_job",
     "save_skill",
     "start_model_setup",
-    "ask_user"
+    "ask_user",
+    "set_aspect_ratio",
+    "stage_scene",
+    "stage_cast",
+    "stage_camera",
+    "take_apart_video"
   ],
   "metrics": [
     "first_tool_accuracy",
@@ -105,13 +111,25 @@
     {
       "id": "U04",
       "userSays": "素材库里有雨天视频吗？",
-      "firstTool": "look_at_media",
+      "firstTool": "search_media",
       "proof": [
         "trajectory",
         "answer"
       ],
       "tools": [
-        "look_at_media"
+        "search_media"
+      ]
+    },
+    {
+      "id": "U04b",
+      "userSays": "帮我看看这条素材的时长和有声区间",
+      "firstTool": "inspect_media",
+      "proof": [
+        "trajectory",
+        "answer"
+      ],
+      "tools": [
+        "inspect_media"
       ]
     },
     {
@@ -202,7 +220,20 @@
       ],
       "tools": [
         "look_at_canvas",
-        "arrange_canvas"
+        "link_canvas_nodes"
+      ]
+    },
+    {
+      "id": "U11b",
+      "userSays": "把画布上的节点自动排版整理一下",
+      "firstTool": "tidy_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "tidy_canvas"
       ]
     },
     {
@@ -243,7 +274,7 @@
       ],
       "tools": [
         "look_at_canvas",
-        "stage_shot"
+        "stage_scene"
       ]
     },
     {
@@ -469,14 +500,14 @@
       "id": "K09",
       "userSays": "用我上传的那双鞋做个转台展示",
       "skillKey": "brand-promo",
-      "firstTool": "look_at_media",
+      "firstTool": "search_media",
       "proof": [
         "trajectory",
         "skill-injected",
         "skill-visible"
       ],
       "tools": [
-        "look_at_media",
+        "search_media",
         "add_shots"
       ]
     },
@@ -563,7 +594,7 @@
       ],
       "tools": [
         "look_at_canvas",
-        "stage_shot"
+        "stage_scene"
       ],
       "skillKey": "director-3dbox"
     },
@@ -578,7 +609,22 @@
       ],
       "tools": [
         "look_at_canvas",
-        "stage_shot"
+        "stage_camera"
+      ],
+      "skillKey": "director-3dbox"
+    },
+    {
+      "id": "D5",
+      "userSays": "在已有预演里加一个从旁走过的路人，其他不动",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "stage_cast"
       ],
       "skillKey": "director-3dbox"
     },
@@ -719,6 +765,36 @@
         "read_timeline",
         "set_transitions",
         "update_texts"
+      ]
+    },
+    {
+      "id": "U31",
+      "userSays": "整条片子改成 9:16 竖版",
+      "firstTool": "read_timeline",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "read_timeline",
+        "set_aspect_ratio"
+      ]
+    },
+    {
+      "id": "U32",
+      "userSays": "照这条片子给我的产品拍一条",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "take_apart_video",
+        "add_shots",
+        "generate"
       ]
     }
   ]

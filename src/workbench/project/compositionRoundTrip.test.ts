@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { seedOldUserData } from '../../../tests/world'
 import { readProject, readProjectAsync, saveProject } from '../../../electron/projects/repository'
+import { projectSaveRequestSchema } from '../../../electron/shared/contracts/projectSave'
 import { bindWorkspaceLocation } from '../../../electron/workspace/workspaceRegistry'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
@@ -71,7 +72,10 @@ describe('composition upgrade and 0.25 rollback', () => {
     const world = seedOldUserData(`projects/${group}`, { rootDir })
     const restore = world.activate()
     dirs.root = path.join(world.rootDir, 'old-user')
-    const save = vi.fn(async (id: string, input: unknown) => ({ ok: true, value: await saveProject(id, input) }))
+    const save = vi.fn(async (id: string, input: unknown) => {
+      const [, command] = projectSaveRequestSchema.parse([id, input])
+      return { ok: true, value: await saveProject(id, command) }
+    })
     vi.stubGlobal('window', {
       nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, save, listAsync: async () => [] } },
       localStorage: { getItem: () => null, setItem: () => {} },
@@ -101,6 +105,7 @@ describe('composition upgrade and 0.25 rollback', () => {
         const dispose = service.bindProjectPersistence({
           project: project!, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: error => { throw error },
         })
+        let chosen: Record<string, unknown> = {}
         try {
           await persistActiveWorkbenchProjectNow()
           expect(save).not.toHaveBeenCalled()
@@ -112,16 +117,20 @@ describe('composition upgrade and 0.25 rollback', () => {
             fps: oldTimeline?.fps ?? 30, scale: oldTimeline?.scale ?? 1, resolution: '1080p', quality: 'standard',
           })
           if (group === 'v0.24.1-storyboard') expect(state.timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'storyboard' })
+          // 有画面的老项目选 4:5 是再加一种，原来那种还是主画幅；还没放画面的直接换。
+          const hasPicture = state.timeline.tracks.some(track => track.clips.some(clip => clip.type !== 'audio'))
+          chosen = hasPicture ? { aspect: state.timeline.aspects![0], otherAspects: ['4:5'], viewAspect: '4:5' } : { aspect: '4:5' }
           state.setCompositionAspect('4:5')
           state.setCompositionResolution('720p')
           state.setCompositionQuality('high')
           await persistActiveWorkbenchProjectNow()
           expect(save).toHaveBeenCalledTimes(1)
+          expect(save).toHaveBeenCalledWith(id, expect.objectContaining({ kind: 'content', baseRevision: original.revision ?? 0 }))
         } finally {
           await dispose()
         }
         const saved = read()
-        const profile = { aspect: '4:5', aspectAuthority: 'explicit', resolution: '720p', quality: 'high' }
+        const profile = { ...chosen, aspectAuthority: 'explicit', resolution: '720p', quality: 'high' }
         for (const key of ['previewAspect', 'composition', 'exportResolution', 'exportQuality']) {
           expect(saved.payload).not.toHaveProperty(key)
         }

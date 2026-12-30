@@ -95,12 +95,12 @@ function countModelPickerClicks(scope: HTMLElement) {
   return () => clicks
 }
 
-/** 主次期望（表 §二）：守卫与 400 同主次；429 主重试；余额不足与节点卡同主（检查模型）；结果不明走「再发一次 / 查看任务」。 */
+/** 从左到右的次序，主动作在最右（表 §二）：守卫主重试；400 换模型；429 主重试；余额不足与节点卡同主（去充值）；结果不明走「再发一次 / 查看任务」。 */
 const EXPECTED: Record<FiveFailureCase, () => string[]> = {
-  guard: () => [label.switchModel(), label.retryAnyway()],
-  rejected: () => [label.switchModel(), label.retryAnyway()],
-  ratelimit: () => [label.retry(), label.switchModel()],
-  'insufficient-balance': () => [tx('generationCommon.observability.action.modelAccess.main'), label.retryAnyway()],
+  guard: () => [label.switchModel(), label.retry()],
+  rejected: () => [label.retryAnyway(), label.switchModel()],
+  ratelimit: () => [label.switchModel(), label.retry()],
+  'insufficient-balance': () => [label.retryAnyway(), tx('generationCommon.observability.action.topUp.main')],
   'unknown-result': () => [label.sendAgain(), label.viewTask()],
 }
 
@@ -119,10 +119,10 @@ describe.each([['镜头行', shotRow], ['参考卡', anchorRow]] as const)('%s �
           return
         }
         // 主钮实心、次钮无框文字钮
-        expect(buttons[0].className).toMatch(/\bbg-(?:nomi|workbench)-danger\b/)
-        expect(buttons[1].className).toMatch(/\bbg-transparent\b/)
-        expect(buttons[1].className).toMatch(/\bborder-0\b/)
-        if (kind === 'guard' || kind === 'rejected') expect(buttonsNamed(scope, label.retry())).toHaveLength(0)
+        expect(buttons[1].className).toMatch(/\bbg-(?:nomi|workbench)-danger\b/)
+        expect(buttons[0].className).toMatch(/\bbg-transparent\b/)
+        expect(buttons[0].className).toMatch(/\bborder-0\b/)
+        if (kind === 'rejected') expect(buttonsNamed(scope, label.retry())).toHaveLength(0)
         const pickerClicks = countModelPickerClicks(scope)
         const switchButton = buttons.find((button) => button.textContent?.trim() === label.switchModel())
         const rerunButton = scope.querySelector<HTMLButtonElement>('[data-storyboard-retry-state]')!
@@ -178,16 +178,16 @@ describe('原因：一行只说一次，400 原话只在悬停（表 #7/#8/#9/#1
 describe('余额不足：分镜的主钮与节点卡对同一条错误一致（表 #11）', () => {
   it('主钮同名、没有第二个同义钮', async () => {
     const { scope } = await shotRow('insufficient-balance')
-    const shotPrimary = names(failureButtons(scope))[0]
+    const shotPrimary = names(failureButtons(scope)).at(-1)!
     await act(async () => root.render(<MantineProvider env="test"><NodeErrorReport message={raws['insufficient-balance']} onRetry={() => {}} /></MantineProvider>))
-    const cardPrimary = (host.querySelector('[role="alert"] button')?.getAttribute('aria-label') ?? '').trim()
+    const cardPrimary = names(Array.from(host.querySelectorAll<HTMLElement>('[role="alert"] [data-decision-group] button'))).at(-1)
     expect(shotPrimary).toBe(cardPrimary)
     const again = await shotRow('insufficient-balance')
     expect(buttonsNamed(again.scope, shotPrimary)).toHaveLength(1)
   })
 })
 
-describe('节点卡 · 守卫拦下（表 #30）：标题中性化，主次与改前一致', () => {
+describe('节点卡 · 守卫拦下（表 #30）：标题中性化，重试优先', () => {
   it.each(['zh-CN', 'en'] as const)('%s', async (lang) => {
     await i18n.changeLanguage(lang)
     const onRetry = vi.fn<() => void>()
@@ -202,6 +202,59 @@ describe('节点卡 · 守卫拦下（表 #30）：标题中性化，主次与�
     const actionNames = Array.from(card.querySelectorAll('button'))
       .map((button) => (button.getAttribute('aria-label') || button.textContent || '').trim())
       .filter((name) => name === label.switchModel() || name === label.retryAnyway() || name === label.retry())
-    expect(actionNames).toEqual([label.switchModel(), label.retryAnyway()])
+    expect(actionNames).toEqual([label.switchModel(), label.retry()])
   })
+})
+
+function renderedCard(target: { shotId?: string; anchorId?: string }, locked: boolean): GenerationCanvasNode {
+  return {
+    id: 'ready', kind: 'image', title: '', position: { x: 0, y: 0 },
+    meta: { storyboardDesignId: DESIGN, ...target, ...(locked ? { frozen: { at: 1, by: 'user' } } : {}) },
+    result: { id: 'picture', type: 'image', url: 'nomi-local://fixture/frame.jpg', createdAt: 1 },
+  }
+}
+
+it.each([
+  ['zh-CN', 'empty'], ['zh-CN', 'done'], ['zh-CN', 'locked'], ['en', 'locked'],
+] as const)('镜头菜单只提供当前画面可用的定稿动作 · %s · %s', async (lang, state) => {
+  await i18n.changeLanguage(lang)
+  const toggle = vi.fn()
+  const nodes = state === 'empty' ? [] : [renderedCard({ shotId: SHOT.shotId! }, state === 'locked')]
+  const exec = deriveShotRowExec({ plan: PLAN, shot: SHOT, designId: DESIGN, nodes, mode: null })
+  await mount(<StoryboardShotRow shot={SHOT} promptSource={owner(SHOT.prompt)} anchors={[]} modelOptions={OPTIONS} exec={exec}
+    aspect="16:9" frameBox={{ width: 240, height: 135 }} onChangeAspect={() => {}} onUpdate={() => null}
+    onRemove={() => {}} onToggleFrozen={toggle} />)
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-storyboard-row-menu-trigger]')!.click() })
+  const menu = document.querySelector<HTMLElement>('[data-storyboard-row-menu]')!
+  const freeze = buttonsNamed(menu, tx('storyboardEditor.frame.freeze'))
+  const release = buttonsNamed(menu, tx('storyboardEditor.frame.undoFinalize'))
+  expect(freeze).toHaveLength(state === 'done' ? 1 : 0)
+  expect(release).toHaveLength(state === 'locked' ? 1 : 0)
+  if (state === 'empty') return
+  await act(async () => { (freeze[0] ?? release[0])!.click() })
+  expect(toggle).toHaveBeenCalledOnce()
+})
+
+it.each(['zh-CN', 'en'] as const)('参考卡锁住后，原来重生成的位置不能点成解锁 · %s', async lang => {
+  await i18n.changeLanguage(lang)
+  const regenerate = vi.fn()
+  const toggle = vi.fn()
+  const render = async (locked: boolean) => {
+    const nodes = [renderedCard({ anchorId: ANCHOR.id }, locked)]
+    const [runtime] = deriveAnchorCardRuntimes({ plan: PLAN, designId: DESIGN, nodes })
+    await mount(<StoryboardAnchorRow runtime={runtime} aspect="16:9" modelOptions={OPTIONS} onUpdate={() => null}
+      onChangeKind={() => {}} onRemove={() => {}} onGenerate={() => {}} onRegenerate={regenerate} onToggleFrozen={toggle} />)
+    return Array.from(host.querySelectorAll<HTMLButtonElement>('[data-storyboard-actbar="anchor"] button'))
+  }
+  const before = await render(false)
+  expect(names(before)).toEqual([tx('storyboardEditor.frame.regenerate'), tx('storyboardEditor.anchor.freezeTitle')])
+  expect(before[0]!.disabled).toBe(false)
+  const after = await render(true)
+  await act(async () => { after[0]!.click() })
+  expect(toggle).not.toHaveBeenCalled()
+  expect(regenerate).not.toHaveBeenCalled()
+  expect(names(after)).toEqual([tx('storyboardEditor.frame.regenerate'), tx('storyboardEditor.frame.unfreeze')])
+  expect(after[0]!.disabled).toBe(true)
+  await act(async () => { after[1]!.click() })
+  expect(toggle).toHaveBeenCalledOnce()
 })
