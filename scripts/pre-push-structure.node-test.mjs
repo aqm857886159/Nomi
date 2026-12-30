@@ -19,6 +19,7 @@ import { hasCopyReference } from './lib/i18nCopyReference.mjs'
 import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
 import {
+  draftPlan,
   selectDraftGates,
   useChangedWaits,
   BODY_GATES,
@@ -63,6 +64,9 @@ const DIRECT_KILL_EXCEPTIONS = Object.freeze({
 
 /** 每道门岗的扫描器「实际会读」的样例路径：新增 / 改动任何一个，选择器都必须选中它。改扫描范围不改 GATE_INPUTS，这条就红。 */
 const SCANNER_READS = {
+  'check:filesize': ['electron/catalog/catalogStore.ts', 'scripts/x.mjs', 'scripts/lib/fileSizeInputs.mjs'],
+  'check:self-written': ['electron/agentLane/laneLegacyFiles.ts', 'docs/engineering/self-written.json', 'scripts/self-written-lib.mjs'],
+  'check:framework-boundary': ['electron/agentLane/laneSession.mts', 'docs/engineering/framework-boundaries.json', 'scripts/framework-boundary-baseline.json'],
   'check:boundaries': [
     'src/ui/A.tsx', 'src/devlab/Lab.tsx', 'electron/main.ts', 'electron/agentLane/loader.cts', 'electron/bridge.mts',
     'workers/nomi-asset-relay/src/index.mjs', '.dependency-cruiser.mjs', 'scripts/check-boundaries.mjs',
@@ -333,9 +337,11 @@ test('草稿也在本机拦等待与越层引用，纯文档不排全库扫描',
   const unit = 'src/workbench/generationCanvas/runner/autoSaveGenerated.test.ts'
   const feature = 'src/workbench/ai/v4/useComposerAttachments.ts'
   const names = files => selectDraftGates(files).sort()
-  assert.deepEqual(names([unit]), [evidence, waits])
-  assert.deepEqual(names([feature]), [boundaries, evidence])
-  assert.deepEqual(names([unit, feature, 'docs/使用说明.md']), [boundaries, evidence, waits])
+  const testGates = ['check:test-copy-literals', waits, 'typecheck']
+  assert.deepEqual(names([unit]), [evidence, ...testGates])
+  const production = [boundaries, 'check:filesize', 'check:framework-boundary', evidence, 'check:self-written']
+  assert.deepEqual(names([feature]), production)
+  assert.deepEqual(names([unit, feature, 'docs/使用说明.md']), [...production, ...testGates])
   for (const paths of [[], ['docs/使用说明.md'], ['src/animation.css'], ['marketing/index.html']]) {
     assert.deepEqual(names(paths), [evidence])
   }
@@ -349,6 +355,60 @@ test('草稿也在本机拦等待与越层引用，纯文档不排全库扫描',
   assert.equal(useChangedWaits([unit]), true)
   assert.ok(selectGates([unit]).includes(waits))
   assert.ok(names(null).includes(boundaries))
+})
+
+test('草稿复用体积与自写检查的输入，正式推送仍全选', () => {
+  const size = 'check:filesize'
+  const registry = 'check:self-written'
+  const picked = (files) => selectDraftGates(files).filter((name) => [size, registry].includes(name))
+  for (const files of [null, ['src/a.ts', 'src/b.tsx'], ['electron\\bridge.mts']]) assert.deepEqual(picked(files), [size, registry])
+  for (const file of ['scripts/x.mjs', 'scripts/lib/fileSizeInputs.mjs']) assert.deepEqual(picked([file]), [size])
+  for (const file of ['docs/engineering/self-written.json', 'src/i18n/locales/u.ts']) assert.deepEqual(picked([file]), [registry])
+  for (const file of ['src/a.test.ts', 'src/a.d.ts', 'scripts/a.node-test.mjs', 'docs/x.md']) assert.deepEqual(picked([file]), [])
+  for (const gate of [size, registry]) assert.ok(selectGates(['docs/x.md']).includes(gate))
+})
+
+const typeArgs = (plan) => {
+  const argv = plan.scans.find((scan) => scan.name === 'typecheck').argv
+  const original = SCAN_TESTS.find((scan) => scan.name === 'typecheck').argv
+  assert.deepEqual(argv.slice(0, original.length), original)
+  return argv.slice(original.length)
+}
+
+test('草稿用测试工程和脚本引用选类型，框架与词典按输入命中', () => {
+  assert.ok(selectDraftGates(['docs/engineering/framework-boundaries.json']).includes('check:framework-boundary'))
+  assert.ok(selectDraftGates(['electron/catalog/modelCatalogListing.test.ts']).includes('check:test-copy-literals'))
+  for (const file of ['scripts/lib/releaseHighlightAudit.mjs', 'scripts/check-release-notes.ts', 'tests/agent-runtime/example.test.mts',
+    'electron/capabilityCore/modelSchemaMetaValidator.generated.cjs', 'electron/tsconfig.pi.json', 'tsconfig.base.json']) {
+    assert.deepEqual(typeArgs(draftPlan([file.replaceAll('/', '\\')])), ['--draft-tests'], file)
+  }
+  for (const file of ['tests/ux/a.walk.mjs', 'tests/ux/fixtures/a.tsx', 'scripts/check-file-sizes.node-test.mjs', 'marketing/data/site-data.json']) {
+    assert.ok(!selectDraftGates([file]).includes('typecheck'), file)
+  }
+  assert.ok(selectDraftGates(null).includes('typecheck'))
+  assert.deepEqual(typeArgs(draftPlan(null)), [])
+})
+
+test('草稿只为应用工程的显式 TS 值导入排一次类型检查', () => {
+  const root = makeTempDir('nomi-prepush-app-')
+  const count = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+    fs.writeFileSync(path.join(root, file), text)
+    return typeArgs(draftPlan([file, file.replaceAll('/', '\\')], root)).filter((arg) => arg === '--draft-app').length
+  }
+  const value = "import { x } from './example.mts'"
+  for (const text of [value, "export { x } from './example.ts'", "const f = () => import('./example.tsx')"]) {
+    assert.equal(count('src/probe.tsx', text), 1, text)
+  }
+  for (const file of ['src/probe.test.ts', 'src/probe.test.tsx', 'src/vendor/tablerIcons.ts', 'electron/probe.ts']) assert.equal(count(file, value), 0, file)
+  for (const text of ["import type { T } from './example.mts'", "export type { T } from './example.ts'", "import './example.mjs'", '// ' + value, JSON.stringify(value)]) {
+    assert.equal(count('src/probe.ts', text), 0, text)
+  }
+  assert.ok(!draftPlan(['src/deleted.ts'], root).selected.includes('typecheck'))
+  const mixed = draftPlan(['src/probe.tsx', 'src/probe.test.ts'], root)
+  assert.deepEqual(typeArgs(mixed), ['--draft-tests', '--draft-app'])
+  assert.equal(mixed.selected.filter((name) => name === 'typecheck').length, 1)
+  assert.ok(selectGates(['src/probe.test.ts']).includes('typecheck'))
 })
 
 test('真实控件路径和改名在草稿与正式推送都检查，测试替身和无关改动不触发', () => {

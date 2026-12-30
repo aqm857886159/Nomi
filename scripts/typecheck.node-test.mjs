@@ -12,8 +12,8 @@ import { trackedFiles } from './lib/gitPaths.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
 import { TYPECHECK_PROJECTS, TYPECHECK_STARTED } from './lib/typecheckProjects.mjs'
 import { makeTempDir } from './_test-temp.mjs'
-import { TYPECHECK_JOBS, runTypecheckJobs, withTypecheckSlot } from './typecheck.mjs'
-import { GATE_TIMEOUT_MS } from './pre-push-contracts.mjs'
+import { TYPECHECK_JOBS, runTypecheckJobs, typecheckJobs, withTypecheckSlot } from './typecheck.mjs'
+import { GATE_TIMEOUT_MS, SCAN_TESTS } from './pre-push-contracts.mjs'
 import { gateTimer } from './lib/gateProcess.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -66,6 +66,17 @@ test('五份检查一份都不少：app / electron / electron-pi（--noEmit）/ 
   for (const job of TYPECHECK_JOBS) {
     if (job.script) assert.ok(fs.existsSync(path.join(repoRoot, job.script)), `${job.script} 不存在`)
   }
+})
+
+test('只有草稿的 IPC 调用选相应工程，手动和正式推送仍并发五份', () => {
+  const scan = SCAN_TESTS.find(({ name }) => name === 'typecheck')
+  const both = [...scan.argv, '--draft-app', '--draft-tests']
+  const names = (...args) => typecheckJobs([...scan.argv, ...args], true).map((job) => job.name)
+  assert.deepEqual(names('--draft-app'), ['tsc app'])
+  assert.deepEqual(names('--draft-tests'), ['check:test-types'])
+  assert.deepEqual(names('--draft-tests', '--draft-app'), ['tsc app', 'check:test-types'])
+  assert.equal(typecheckJobs(both, false), TYPECHECK_JOBS)
+  assert.equal(typecheckJobs(scan.argv, true), TYPECHECK_JOBS)
 })
 
 test('package.json：typecheck 走编排器；gates:contracts 里 typecheck 在、check:test-types 不再单列（由 typecheck 带起）', () => {

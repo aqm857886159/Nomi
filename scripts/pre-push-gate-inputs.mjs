@@ -4,27 +4,70 @@
 // 10-09 复审实证：选择器与扫描器各写一份路径规则，tokens 漏了 .css 与它的依赖脚本、vocabularies 漏了 .mts / .cts。
 // 谁改了扫描器的范围，就改这里；scripts/pre-push-contracts.node-test.mjs 的契约测试拿扫描器实际会读的样例路径喂选择器，漏了就红。
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE } from './lib/datedDebts.mjs'
+import { isScannedSourceFile } from './lib/fileSizeInputs.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import { hasCopyReference, isCopySource } from './lib/i18nCopyReference.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
-import { TYPECHECK_INPUT } from './lib/typecheckProjects.mjs'
+import { TEST_TYPES_JOB, TYPECHECK_INPUT, TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
+import { SELF_WRITTEN_FILE, isProductionCode } from './self-written-lib.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const SOURCE_EXTS = ['ts', 'tsx', 'mts', 'cts']
 
+/** 只选出应用工程的显式 TS 值导入。语法交给兼容版 TypeScript，是否违法仍由 tsc app 判。 */
+export function touchesAppTypeScriptImport(files, root = repoRoot) {
+  if (!files.some((file) => TYPECHECK_INPUT.test(file))) return false
+  const { include, exclude = [] } = JSON.parse(fs.readFileSync(path.join(repoRoot, TYPECHECK_PROJECTS.app), 'utf8'))
+  return files.some((file) => {
+    if (!include.some((glob) => path.posix.matchesGlob(file, glob)) || exclude.some((glob) => path.posix.matchesGlob(file, glob))) return false
+    let source
+    try { source = fs.readFileSync(path.join(root, file), 'utf8') } catch (error) {
+      if (error.code === 'ENOENT') return false
+      throw error
+    }
+    if (!SOURCE_EXTS.some((ext) => source.includes('.' + ext))) return false
+    const ts = createRequire(import.meta.url)('typescript')
+    function visit(node) {
+      let specifier
+      if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) specifier = node.moduleSpecifier
+      if (ts.isExportDeclaration(node) && !node.isTypeOnly) specifier = node.moduleSpecifier
+      if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) specifier = node.arguments[0]
+      if (specifier && ts.isStringLiteralLike(specifier)) return SOURCE_EXTS.includes(path.posix.extname(specifier.text).slice(1))
+      return ts.forEachChild(node, visit)
+    }
+    return visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest))
+  })
+}
+
 /**
  * roots + exts：目录下该扩展名的任何文件都算输入；files：固定文件（含数据 / 基线）；entries：入口脚本，
  * 它和它的相对 import 闭包（实现依赖）也算输入；match（可选）：全仓任何位置命中该正则的路径也算输入——
  * 给「登记类核对」用：触发条件是「新增 / 改动被登记对象」，不能只是核对自己的输入。
+ * accepts（可选）复用扫描器本身的路径判据。
  * holds（可选）：(路径, 内容) 说这份文件算不算输入，给只看路径分不出来的用；follow（可选）：顺着 import 往里走时只走命中的文件，
  * 别的只算直接引用到的那一层。
  */
 export const GATE_INPUTS = Object.freeze({
   // 整库类型检查：不按工程挑，判据只有 TYPECHECK_INPUT 一条（合并树核验用同一条）
   typecheck: { roots: [], exts: [], files: [], match: TYPECHECK_INPUT, entries: ['scripts/typecheck.mjs', 'scripts/check-test-types.mjs'] },
+  'check:filesize': {
+    roots: [], exts: [], files: [], entries: ['scripts/check-file-sizes.mjs'], accepts: isScannedSourceFile,
+  },
+  'check:self-written': {
+    roots: [], exts: [], files: [SELF_WRITTEN_FILE], entries: ['scripts/check-self-written.mjs'], accepts: isProductionCode,
+  },
+  'check:framework-boundary': {
+    roots: [], exts: [],
+    files: [FRAMEWORK_REGISTRY_FILE, FRAMEWORK_BASELINE_FILE, 'scripts/framework-boundary-advisory-exemptions.json', 'scripts/mcp-jsonrpc-literal-cap.json', 'package.json', 'pnpm-lock.yaml'],
+    entries: ['scripts/check-framework-boundary.mjs'],
+    match: /^(?:src|electron)\/(?!.*\.(?:test|spec|node-test)\.).*\.(?:tsx?|[mc]ts)$/,
+  },
   // 对齐 CRUISE_TARGETS 和 .dependency-cruiser.mjs 的 exclude，devlab 仍属生产入口。
   'check:boundaries': {
     roots: [], exts: [],
@@ -183,9 +226,34 @@ export function touchesGateInputs(name, changedFiles, root) {
   const fixed = new Set(input.files)
   return changedFiles.map((file) => file.split(path.win32.sep).join('/')).some((file) => {
     if (fixed.has(file) || impl.has(file)) return true
-    if (input.match?.test(file)) return true
+    if (input.accepts?.(file) || input.match?.test(file)) return true
     if (input.holds && holds(file)) return true
     const ext = path.posix.extname(file).slice(1)
     return input.exts.includes(ext) && input.roots.some((dir) => file.startsWith(`${dir}/`))
   })
+}
+
+// 草稿只在改动测试类型输入时复用现有增量 typecheck，正式推送和 CI 的选择不动。
+// tsconfig.test.json 还包括 scripts/**/*.ts。allowJs 使这些入口引用的 JS 也会改变调用签名。
+export function touchesDraftTestTypes(files) {
+  if (!files.some(file => TYPECHECK_INPUT.test(file))) return false
+  const inputs = implementationFiles(GATE_INPUTS.typecheck.entries)
+  if (files.some(file => inputs.has(file) || file === 'package.json' || file === 'pnpm-lock.yaml')) return true
+  // 使用两份测试工程自己的 include。浏览器夹具与 devlab 有各自的工程。
+  for (const project of TEST_TYPES_JOB.projects) {
+    const dir = path.posix.dirname(project)
+    if (files.includes(project)) return true
+    let config
+    try { config = JSON.parse(fs.readFileSync(path.join(repoRoot, project), 'utf8')) } catch { return true }
+    if (config.extends && files.includes(path.posix.join(dir, config.extends))) return true
+    if (!Array.isArray(config.include)) return true
+    if (config.include.some(pattern => files.some(file => path.posix.matchesGlob(file, path.posix.join(dir, pattern))))) return true
+  }
+  const scripts = files.filter(file => /^scripts\/.*\.(?:[cm]?js|json)$/.test(file))
+  if (!scripts.length) return false
+  // 已删路径在新图中找不到，保守选中。只沿 scripts 内部追溯，避免扫描整个应用。
+  if (scripts.some(file => !fs.existsSync(path.join(repoRoot, file)))) return true
+  const entries = gitPaths(['ls-files', '--', 'scripts/*.ts'], { cwd: repoRoot })
+  const imported = implementationFiles(entries, undefined, /^scripts\//)
+  return scripts.some(file => imported.has(file))
 }
