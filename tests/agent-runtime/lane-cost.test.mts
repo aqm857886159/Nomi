@@ -12,11 +12,17 @@
 // 写死 `rates.input / 1_000_000 * tokens`（`pi-ai/dist/models.js:543-547`）。写成「每千」不会报错，
 // 只会让金额差 1000 倍 —— 下面那条手算断言就是为了让那种错当场翻红。
 import assert from 'node:assert/strict';
+import { link, mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
+import { LOCAL_TEXT_VENDOR_KEY } from '../../electron/localRuntime/localTextVendorSeed.js';
 import type { LaneMetric } from '../../electron/shared/agentLane/laneContracts.js';
 import { createLaneFixture } from './laneFixture.mjs';
 import type { FixtureReply } from './httpFixture.mjs';
+import { laneSessionDirectory, laneSessionsRoot, openLaneSession, otherChatCosts } from '../../electron/agentLane/laneSession.mjs';
+import { LANE_TRACE_NOTE } from '../../electron/agentLane/laneTrace.mjs';
+import { openLaneWorkspace } from '../../electron/agentLane/laneWorkspace.mjs';
 
 /**
  * DeepSeek V4 Flash 官网价（峰价档），2026-09-07 实查
@@ -171,3 +177,182 @@ test('推理档由 getSupportedThinkingLevels derive；off 被标 null 的模型
   assert.equal(thinking.canTurnOff, false,
     '关不掉思考的模型必须有对应态 —— 画一个按下去不生效的「关闭」比不画更糟');
 });
+
+// #424 · 从真实 pi 会话读，不能靠两次面板读数相减。每次测量互不依赖。
+const rates = { inputPerMTokUsd: 1, outputPerMTokUsd: 2 };
+function dollars(metric: LaneMetric | undefined, micro: number) {
+  assert.ok(metric);
+  assert.ok(Math.abs(knownValue(metric, 'chat') - micro / 1_000_000) < 1e-12);
+}
+
+// 冷开、换对话和删除的命令已返回，此时其他对话还未计入。只等待一次订阅通知。
+async function waitProjectCost(workspace: Awaited<ReturnType<typeof openLaneWorkspace>>) {
+  const before = workspace.projection().active;
+  assert.deepEqual(before.usage.projectCost, { state: 'unknown', reason: 'incomplete-cost-history' });
+  const after = await new Promise<typeof before>((resolve, reject) => {
+    const stop = workspace.subscribe(next => { stop(); clearTimeout(timer); resolve(next.active); });
+    const timer = setTimeout(() => { stop(); reject(new Error('project cost refresh missing')); }, 5000);
+  });
+  assert.equal(after.lane, before.lane);
+  assert.equal(after.usage.turnId, before.usage.turnId);
+  assert.deepEqual(after.usage.turnCost, before.usage.turnCost);
+  assert.deepEqual(after.usage.cost, before.usage.cost);
+}
+
+test('#424 · 一句、会话、全片各算自己的，换模型、换对话、冷开和另一项目不串', async t => {
+  const f = await createLaneFixture(t, [10, 20, 30].map(input =>
+    ({ type: 'text' as const, text: 'OK', usage: { input, output: 4 } })));
+  const model = { ...f.options.model, tokenPricing: rates };
+  const live = await openLaneWorkspace({ ...f.options, model });
+  try {
+    await live.execute({ kind: 'prompt', text: 'one' });
+    dollars(live.projection().active.usage.turnCost, 18);
+    await live.configureModel({ ...model, tokenPricing: { ...rates, inputPerMTokUsd: 2 } });
+    await live.execute({ kind: 'prompt', text: 'two' });
+    const usage = live.projection().active.usage;
+    dollars(usage.turnCost, 48);
+    dollars(usage.cost, 66);
+    await live.execute({ kind: 'lane-create', laneName: 'other' });
+    await waitProjectCost(live);
+    dollars(live.projection().active.usage.projectCost, 66);
+    await live.execute({ kind: 'prompt', text: 'three' });
+    dollars(live.projection().active.usage.turnCost, 68);
+    dollars(live.projection().active.usage.projectCost, 134);
+  } finally { await live.close(); }
+
+  const separate = await createLaneFixture(t, []);
+  const isolated = await openLaneWorkspace({ ...separate.options, model: undefined });
+  try {
+    await waitProjectCost(isolated);
+    assert.equal(isolated.projection().active.usage.projectCost?.state, 'unknown');
+  } finally { await isolated.close(); }
+
+  // 同名目录下即使是合法的 pi 头，别的项目的同一份文件也不纳入本片。
+  const original = await openLaneSession({ projectDir: f.projectDir, laneName: 'main', readOnly: true });
+  const path = original.session.metadata.path;
+  await original.release();
+  const folder = laneSessionDirectory(separate.projectDir, 'main');
+  await mkdir(folder, { recursive: true });
+  const copy = join(folder, basename(path));
+  await link(path, copy);
+  try {
+    assert.deepEqual(await otherChatCosts(separate.projectDir, 'separate', 'other'),
+      { state: 'unknown', reason: 'incomplete-cost-history' });
+  } finally { await unlink(copy); }
+
+  const cold = await openLaneWorkspace({ ...f.options, model: undefined });
+  try {
+    dollars(cold.projection().active.usage.turnCost, 68);
+    await waitProjectCost(cold);
+    dollars(cold.projection().active.usage.projectCost, 134);
+    await cold.execute({ kind: 'lane-select', laneName: 'main' });
+    cold.previewModel?.(f.options.model);
+    dollars(cold.projection().active.usage.turnCost, 48);
+    await waitProjectCost(cold);
+    dollars(cold.projection().active.usage.projectCost, 134);
+    // 两个旧范围的统计尚未完成，照常切回、删掉另一条。不能回放旧对话或旧总额。
+    await cold.execute({ kind: 'lane-select', laneName: 'other' });
+    dollars(cold.projection().active.usage.turnCost, 68);
+    await cold.execute({ kind: 'lane-select', laneName: 'main' });
+    dollars(cold.projection().active.usage.turnCost, 48);
+    await cold.execute({ kind: 'lane-delete', laneName: 'other' });
+    await waitProjectCost(cold);
+    dollars(cold.projection().active.usage.projectCost, 66);
+  } finally { await cold.close(); }
+});
+
+test('#424 · 本地不算平台费，缺价不能由新模型补，已知这一句仍可读', async t => {
+  const f = await createLaneFixture(t, [1, 2, 3].map(() => ({ type: 'text' as const, text: 'OK' })));
+  const live = await openLaneWorkspace({ ...f.options, model: { ...f.options.model, providerId: LOCAL_TEXT_VENDOR_KEY, authType: 'none', apiKey: undefined } });
+  try {
+    await live.execute({ kind: 'prompt', text: 'local' });
+    assert.deepEqual(live.projection().active.usage.turnCost, { state: 'not-applicable', reason: 'local-assistant' });
+    assert.equal(f.http.requests[0]?.headers.authorization, undefined);
+    await live.configureModel(f.options.model);
+    await live.execute({ kind: 'prompt', text: 'no price' });
+    await live.configureModel({ ...f.options.model, tokenPricing: rates });
+    await live.execute({ kind: 'prompt', text: 'priced' });
+    dollars(live.projection().active.usage.turnCost, 18);
+    assert.equal(live.projection().active.usage.projectCost?.state, 'unknown');
+  } finally { await live.close(); }
+  const cold = await openLaneWorkspace({ ...f.options, model: undefined });
+  try {
+    dollars(cold.projection().active.usage.turnCost, 18);
+    await waitProjectCost(cold);
+    assert.deepEqual(cold.projection().active.usage.projectCost, { state: 'unknown', reason: 'incomplete-cost-history' });
+  } finally { await cold.close(); }
+});
+
+test('#424 · 同一句的多次请求和自动整理都计一次，编辑要点不加钱', async t => {
+  const f = await createLaneFixture(t, []);
+  const { session, release } = await openLaneSession({ projectDir: f.projectDir });
+  const reply = assistant({ input: 20, output: 4, cacheRead: 0, cacheWrite: 0 });
+  reply.usage.cost.total = 0.000028;
+  const summary = { ...reply.usage, cost: { ...reply.usage.cost, total: 0.000007 } };
+  try {
+    const id = await session.appendMessage({ role: 'user', content: 'one', timestamp: 1 });
+    await session.appendMessage(reply);
+    await session.appendUsage('compaction', { provider: reply.provider, id: reply.model }, summary);
+    const summaryId = await session.appendCompaction('auto', id, 24, {}, true);
+    await session.appendMessage({ ...reply, timestamp: 2 });
+    await session.appendCustomEntry(LANE_TRACE_NOTE, {
+      runId: 'r', fromTipId: null, tipId: session.getTipId(), pricing: 'priced', tools: [],
+      model: { provider: reply.provider, model: reply.model }, status: 'completed',
+    });
+    await session.appendCompaction('edit', id, 48, { editOf: summaryId }, true);
+  } finally { await release(); }
+  const cold = await openLaneWorkspace({ ...f.options, model: undefined });
+  try {
+    dollars(cold.projection().active.usage.turnCost, 63);
+    dollars(cold.projection().active.usage.cost, 63);
+    await waitProjectCost(cold);
+    dollars(cold.projection().active.usage.projectCost, 63);
+  } finally { await cold.close(); }
+});
+
+test('#424 · 旧 Windows 目录只按原表头和文件身份计一次，迁盘不改档', async t => {
+  const { projectDir } = await createLaneFixture(t, []);
+  // 与 lane-identity-host-path 同一代 v4 格式。C: 仅是历史 cwd 的内容，夹具只写临时项目。
+  const folder = join(laneSessionsRoot(projectDir), '--C--nomi-lane-windows-legacy--');
+  await mkdir(folder, { recursive: true });
+  const id = '11111111-1111-4111-8111-111111111111';
+  const file = join(folder, id + '.jsonl');
+  const reply = assistant({ input: 20, output: 4, cacheRead: 0, cacheWrite: 0 });
+  reply.usage.cost.total = 0.000028;
+  const transcript = (cwd: string, sessionId = id) => [
+    { v: 4, kind: 'header', storageVersion: 1, id: sessionId, cwd, createdAt: 1000 },
+    { kind: 'entry', seq: 1, id: 'answer', parentId: null, timestamp: 1001, type: 'message', message: reply },
+    { kind: 'entry', seq: 2, id: 'trace', parentId: null, timestamp: 1002, type: 'custom', customType: LANE_TRACE_NOTE,
+      data: { runId: 'r', fromTipId: null, tipId: 'answer', pricing: 'priced', status: 'completed', tools: [],
+        model: { provider: reply.provider, model: reply.model } } },
+  ].map(row => JSON.stringify(row)).join('\n') + '\n';
+  const scan = () => otherChatCosts(projectDir, 'current', 'main');
+  const cwd = 'C:\\nomi-lane\\windows-legacy';
+  const raw = transcript(cwd);
+  await writeFile(file, raw);
+  dollars(await scan(), 28);
+  assert.equal(await readFile(file, 'utf8'), raw);
+
+  const unknown = { state: 'unknown', reason: 'incomplete-cost-history' };
+  await writeFile(file, transcript('Z:\\nomi-lane\\windows-legacy'));
+  assert.deepEqual(await scan(), unknown);
+  await writeFile(file, transcript(cwd, '22222222-2222-4222-8222-222222222222'));
+  assert.deepEqual(await scan(), unknown);
+  await writeFile(file, raw);
+  const modern = laneSessionDirectory(projectDir, 'windows-legacy');
+  await mkdir(modern, { recursive: true });
+  await writeFile(join(modern, basename(file)), transcript('/nomi-lane/windows-legacy'));
+  assert.deepEqual(await scan(), unknown);
+});
+
+// ── 上面几条共用的最小构件 ────────────────────────────────────────────────────
+
+function assistant(usage: { input: number; output: number; cacheRead: number; cacheWrite: number }) {
+  return {
+    role: 'assistant' as const, content: [{ type: 'text' as const, text: 'ok' }],
+    api: 'openai-completions' as const, provider: 'nomi-lane', model: 'chosen-model',
+    usage: { ...usage, totalTokens: usage.input + usage.output + usage.cacheRead + usage.cacheWrite,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    stopReason: 'stop' as const, timestamp: 1,
+  };
+}

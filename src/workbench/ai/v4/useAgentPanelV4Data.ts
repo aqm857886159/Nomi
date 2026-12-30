@@ -336,7 +336,10 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     status: 'queued' as const,
     actions: [t('agentPanelV4.queueDelete')],
   }))
-  const context = view.usage
+  // 扫描期间先报未知。全新项目还没有其他对话，别让空圈闪一下。
+  const context = view.usage.used === undefined && view.usage.cost === undefined && view.usage.projectCost === 'unknown'
+    && !snapshot.lanes.some(lane => lane.laneName !== snapshot.active.lane)
+    ? { ...view.usage, projectCost: undefined } : view.usage
 
   return {
     connectionFailure,

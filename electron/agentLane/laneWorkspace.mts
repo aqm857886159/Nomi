@@ -7,11 +7,13 @@ import { awaitWithAbortSignal, createLaneInputAdmission } from './laneInputAdmis
 //   · 删除 = `deleteLaneSession`
 // 项目只另存当前选择的 laneName/sessionId 指针；恢复时必须重新对上盘上的真实会话列表。
 import type {
-  LaneCommand, LaneCommandOutcome, LaneHandle, LaneProjection, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
+  LaneCommand, LaneCommandOutcome, LaneHandle, LaneMetric, LaneProjection, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
 } from '../shared/agentLane/laneContracts.js';
 import { conversationTitle } from '../shared/agentLane/laneInputMessage.js';
 import { openLaneHistory } from './laneHistory.mjs';
-import { deleteLaneSession, listLaneSessions, openLaneSession } from './laneSession.mjs';
+import { deleteLaneSession, listLaneSessions, openLaneSession, otherChatCosts } from './laneSession.mjs';
+import { addChatCosts, incomplete } from './laneChatCosts.mjs';
+import { logWarn } from '../logging/logger.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { PendingSpendRead } from '../shared/contracts/pendingSpendConfirm.js';
 import { readLaneWorkspaceSelection, writeLaneWorkspaceSelection } from './laneWorkspaceSelection.js';
@@ -71,9 +73,34 @@ export async function openLaneWorkspace(
     throw error;
   }
   let lanes: readonly LaneSummary[] = composeLanes();
-  const opening = active.projection();
-  let projection: LaneWorkspaceProjection = withSpend({ lanes: lanesWithActiveTitle(opening), active: opening });
+  let others: LaneMetric = incomplete;
+  let costScan: AbortController | undefined;
+  let projection: LaneWorkspaceProjection = projectWorkspace();
   let unsubscribeActive = active.subscribe(() => publish());
+  refreshCosts();
+
+  function invalidateCosts(): void {
+    costScan?.abort();
+    costScan = undefined;
+    others = incomplete;
+  }
+
+  // 先交出当前对话。只有结构变化才重读其他文件，刷新时从当前宿主取最新回执。
+  function refreshCosts(): void {
+    if (closed || structuralPending || costScan) return;
+    costScan = new AbortController();
+    const { signal } = costScan;
+    const { projectDir } = options;
+    const { laneName, sessionId } = active;
+    setImmediate(() => {
+      if (signal.aborted) return;
+      void otherChatCosts(projectDir, sessionId, laneName, signal).then(cost => {
+        if (signal.aborted || closed || active.sessionId !== sessionId || active.laneName !== laneName) return;
+        others = cost;
+        if (!active.projection().running) publish();
+      }).catch(error => logWarn('agent', 'lane-project-cost-refresh-failed', undefined, error));
+    });
+  }
 
   function composeLanes(): readonly LaneSummary[] {
     if (!ephemeralSummary || diskLanes.some((lane) => lane.laneName === ephemeralSummary!.laneName)) {
@@ -89,20 +116,27 @@ export async function openLaneWorkspace(
     selection = next;
   }
 
-  function withSpend(next: LaneWorkspaceProjection): LaneWorkspaceProjection {
-    return options.spend ? { ...next, spend: options.spend() } : next;
+  function projectWorkspace(): LaneWorkspaceProjection {
+    const snapshot = active.projection();
+    const usage = snapshot.usage;
+    const projectCost = addChatCosts(others, usage.cost);
+    return {
+      lanes: lanesWithActiveTitle(snapshot),
+      active: { ...snapshot, usage: { ...usage, projectCost } },
+      ...(options.spend ? { spend: options.spend() } : {}),
+    };
   }
 
   function publish(): void {
     if (closed || structuralPending) return;
-    const snapshot = active.projection();
-    projection = withSpend({ lanes: lanesWithActiveTitle(snapshot), active: snapshot });
+    projection = projectWorkspace();
     for (const listener of listeners) listener(projection);
   }
 
   function publishClosed(): void {
     if (projection.closed) return;
     closed = true;
+    invalidateCosts();
     unsubscribeActive();
     const snapshot = active.projection();
     const parts = snapshot.parts.map((part) => {
@@ -161,6 +195,7 @@ export async function openLaneWorkspace(
       structuralPending -= 1;
       if (changesLane) laneChangePending -= 1;
       publish();
+      refreshCosts();
     });
     structure = next.catch(() => undefined);
     return next;
@@ -192,6 +227,7 @@ export async function openLaneWorkspace(
   }
 
   async function switchTo(laneName: string, nextOptions = options, persistOptions?: { createLane?: boolean }): Promise<void> {
+    invalidateCosts();
     unsubscribeActive();
     try {
       const priorEphemeral = ephemeralSummary;
@@ -260,6 +296,7 @@ export async function openLaneWorkspace(
       lanes = composeLanes();
       return;
     }
+    invalidateCosts();
     if (!(await deleteLaneSession(options.projectDir, command.laneName))) {
       throw new Error('agent_lane_conversation_missing');
     }

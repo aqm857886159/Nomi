@@ -2,7 +2,7 @@
 //
 // 圈在输入框的工具行里、「批准」左边，平时灰色不写数；悬停看占了多少，点开看明细、改什么时候自动整理、现在就整理。
 // 数从主进程 `laneContextMeter` 量好、`laneViewModel` 换成百分比，这里不再算。
-// 没有的数不拿 0 顶：模型没写能装多少，圈画成虚线，用了多少点开再看；还没聊过就什么都不放。
+// 没有的数不拿 0 顶：模型没写能装多少，圈画成虚线，用了多少点开再看；本片也没聊过就什么都不放。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
@@ -45,9 +45,10 @@ export function V4ContextRing({ usage, tidy, open = false, held = false, coversC
   const { t } = useTranslation()
   const anchorRef = React.useRef<HTMLButtonElement>(null)
   const { percent, used, full } = usage
-  if (used === undefined) return null
+  if (used === undefined && usage.projectCost === undefined) return null
   const known = percent !== undefined
-  const hint = known ? t('agentPanelV4.contextHint', { amount: amountOf(usage) }) : t('agentPanelV4.contextNoSize')
+  const hint = used === undefined ? t('agentPanelV4.contextSpent')
+    : known ? t('agentPanelV4.contextHint', { amount: amountOf(usage) }) : t('agentPanelV4.contextNoSize')
   return (
     <>
       <TooltipProvider delayDuration={250} disableHoverableContent>
@@ -104,17 +105,32 @@ export function V4ContextRing({ usage, tidy, open = false, held = false, coversC
 
 function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage; tidy: V4TidyControls; held: boolean; onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
-  const { percent, used, full, parts, cost, tidyAt, tidyCost } = usage
+  const { percent, used, full, parts, turnCost, cost, projectCost, tidyAt, tidyCost } = usage
   const title = React.useId()
+  const scoped = turnCost !== undefined || projectCost !== undefined
+  // 三处都是同一条说明时只写一次。旧投影只有会话一项，仍和下方的整理说明去重。
+  const sharedNote = typeof turnCost === 'string' && turnCost === cost && cost === projectCost ? turnCost : undefined
+  const session = cost === 'unknown' && tidyCost === 'unknown' ? undefined : cost
+  const chatRows: readonly (readonly [string, ContextUsage['cost']])[] = scoped && !sharedNote ? [
+    [t('agentPanelV4.contextTurn'), turnCost],
+    [t('agentPanelV4.contextTitle'), cost],
+    [t('agentPanelV4.contextProject'), projectCost],
+  ] : [
+    [t('agentPanelV4.contextSpent'), sharedNote ?? session],
+  ]
   const rows: readonly (readonly [string, string])[] = [
     ...(parts ? ([
       [t('agentPanelV4.contextFilm'), parts.film],
       [t('agentPanelV4.contextTalk'), parts.talk],
       [t('agentPanelV4.contextOther'), parts.other],
     ] as const).filter(([, share]) => share > 0).map(([name, share]) => [name, `${share}%`] as const) : []),
-    // 整理一次多少钱也不知道时，下面那句已经说了，不说两遍。
-    ...(cost === undefined || (cost === 'unknown' && tidyCost === 'unknown') ? []
-      : [[t('agentPanelV4.contextSpent'), cost === 'unknown' ? sendCostUnknownPill(t) : cost.amount] as const]),
+    ...chatRows.flatMap(([label, estimate]) => {
+      if (!estimate) return []
+      const value = estimate === 'unknown' ? sendCostUnknownPill(t)
+        : estimate === 'local' ? t('agentPanelV4.contextLocal')
+          : scoped ? '≈' + estimate.amount : estimate.amount
+      return [[label, value] as const]
+    }),
   ]
   return (
     <section
@@ -123,11 +139,15 @@ function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage;
       data-v4-block="context"
       className="w-[288px] max-w-[calc(100vw-16px)] rounded-nomi border border-nomi-line bg-nomi-paper text-caption leading-[18px] text-nomi-ink-60 shadow-nomi-md"
     >
-      <div className="flex items-center gap-2 pb-0.5 pl-3.5 pr-1.5 pt-1.5">
-        <strong id={title} className="text-body-sm font-semibold text-nomi-ink">{t('agentPanelV4.contextTitle')}</strong>
-        <span className="min-w-0 flex-1" data-v4-context-amount="">
-          {percent === undefined ? t('agentPanelV4.contextUsed', { amount: used }) : t('agentPanelV4.contextShare', { amount: amountOf(usage) })}
-        </span>
+      <div className="flex items-center justify-between gap-2 pb-0.5 pl-3.5 pr-1.5 pt-1.5">
+        <strong id={title} className="text-body-sm font-semibold text-nomi-ink">
+          {used === undefined ? t('agentPanelV4.contextSpent') : t('agentPanelV4.contextTitle')}
+        </strong>
+        {used === undefined ? null : (
+          <span className="min-w-0 flex-1" data-v4-context-amount="">
+            {percent === undefined ? t('agentPanelV4.contextUsed', { amount: used }) : t('agentPanelV4.contextShare', { amount: amountOf(usage) })}
+          </span>
+        )}
         <WorkbenchIconButton size="sm" icon={<IconX />} label={t('agentPanelV4.contextClose')} onClick={onClose} />
       </div>
       <div className="px-3.5 pb-2.5">
@@ -160,7 +180,7 @@ function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage;
           />
         </div>
       )}
-      <V4TidyForm tidy={tidy} cost={tidyCost} autoFocus={full} onDone={onClose} />
+      {used === undefined ? null : <V4TidyForm tidy={tidy} cost={tidyCost} autoFocus={full} onDone={onClose} />}
     </section>
   )
 }

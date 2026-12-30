@@ -282,7 +282,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           thinkingLevel,
           activeToolNames: [...activeToolNames],
         },
-        stats: session.getStats(),
+        stats: session.getStats(!liveOp),
         operation,
         queues,
         faulted: false,

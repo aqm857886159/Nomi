@@ -26,6 +26,7 @@ import type {
   LaneApprovalNote,
   LaneCanvasReference,
   LaneContextUsage,
+  LaneMetric,
   LanePart,
   LanePendingApproval,
   LaneProjection,
@@ -128,7 +129,14 @@ function partShares(parts: NonNullable<LaneContextUsage['parts']>, percent: numb
 }
 
 /** 主进程量好的数 → 圈和弹窗能印的字。没有的数就缺着，绝不画 0。 */
-function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: LaneViewModelLabels): ContextUsage {
+function contextUsageOf({ context, cost, turnId, turnCost, projectCost }: LaneProjection['usage'], labels: LaneViewModelLabels, lastInput?: string): ContextUsage {
+  const estimate = (metric?: LaneMetric): ContextUsage['cost'] => {
+    if (!metric) return undefined
+    if (metric.state === 'known') return { amount: labels.formatCost(metric.value) }
+    if (metric.state === 'not-applicable') return metric.reason === 'local-assistant' ? 'local' : undefined
+    // 新开空对话没有应计项。旧投影只给会话一项，仍保留原来的未知态。
+    return metric.reason === 'no-settled-turn' && projectCost ? undefined : 'unknown'
+  }
   const { tokens, capacity, parts, tidyCost } = context
   const known = tokens.state === 'known'
   const percent = known && capacity ? Math.min(100, Math.round((tokens.value / capacity) * 100)) : undefined
@@ -138,8 +146,10 @@ function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: Lane
     ...(known ? { used: labels.formatTokens(tokens.value) } : {}),
     ...(context.full ? { full: true as const } : {}),
     ...(percent === undefined || !parts ? {} : { parts: partShares(parts, percent) }),
-    // 不按量收费的模型整行不画：界面不谈钱，也不替它说「免费」。
-    ...(cost.state === 'not-applicable' ? {} : { cost: cost.state === 'known' ? { amount: labels.formatCost(cost.value) } : 'unknown' as const }),
+    // 整理后原话可能不在这一页；还看得见时，旧回执不能冒充新一句。
+    turnCost: turnId && (!lastInput || turnId === lastInput) ? estimate(turnCost) : undefined,
+    cost: estimate(cost),
+    projectCost: estimate(projectCost),
     tidyAt: context.tidyAt,
     // 是个大概数：不到一分钱也写一分，不写成 0。
     tidyCost: tidyCost === 'nothing' ? tidyCost
@@ -525,7 +535,7 @@ export function laneViewModel(
     ...(projection.retry ? { retry: projection.retry } : {}),
     ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
-    usage: contextUsageOf(projection.usage, labels),
+    usage: contextUsageOf(projection.usage, labels, turnId),
   }
 }
 

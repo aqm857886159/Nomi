@@ -267,25 +267,47 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     try {
       hoisted.workspace = {
         ...original,
-        active: { ...original.active, usage: { ...original.active.usage, cost: { state: 'known', value: quote.usd } } },
+        active: { ...original.active, usage: {
+          ...original.active.usage, cost: { state: 'known', value: quote.usd },
+          turnId: 'last', turnCost: { state: 'known', value: 0.000046 }, projectCost: { state: 'known', value: 0.001162 },
+        } },
       }
       hoisted.listModels.mockResolvedValue([])
       setSendCostUnit('credits')
       renderer = createReactTestRenderer()
       renderer.render(React.createElement(Harness))
       await flush()
-      const yuan = { amount: publicEstimateCny(quote, 'zh-CN') }
-      expect(latestData!.context.cost).toEqual(yuan)
+      const amounts = (format: typeof publicEstimateCny) => ({
+        turnCost: { amount: format({ ...quote, usd: 0.000046 }, 'zh-CN') },
+        cost: { amount: format(quote, 'zh-CN') },
+        projectCost: { amount: format({ ...quote, usd: 0.001162 }, 'zh-CN') },
+      })
+      expect(latestData!.context).toMatchObject(amounts(publicEstimateCny))
       setSendCostUnit('usd')
       await flush()
-      expect(latestData!.context.cost).toEqual({ amount: publicEstimateUsd(quote, 'zh-CN') })
+      expect(latestData!.context).toMatchObject(amounts(publicEstimateUsd))
       setSendCostUnit('cny')
       await flush()
-      expect(latestData!.context.cost).toEqual(yuan)
+      expect(latestData!.context).toMatchObject(amounts(publicEstimateCny))
+      // 只有空白对话、正在读取时不冒出一个圈；有历史、记录不全时明确说未知。
+      hoisted.workspace = { ...original, active: { ...original.active, usage: {
+        ...original.active.usage, projectCost: { state: 'unknown', reason: 'incomplete-cost-history' },
+      } } }
+      renderer.render(React.createElement(Harness))
+      await flush()
+      expect(latestData!.context.projectCost).toBeUndefined()
+      hoisted.workspace = { ...hoisted.workspace, lanes: [
+        ...original.lanes, { laneName: 'other', sessionId: 'older', createdAt: 0, updatedAt: 1 },
+      ] }
+      renderer.render(React.createElement(Harness))
+      await flush()
+      expect(latestData!.context.projectCost).toBe('unknown')
       hoisted.workspace = original
       renderer.render(React.createElement(Harness))
       await flush()
       expect(latestData!.context.cost).toBe('unknown')
+      expect(latestData!.context.turnCost).toBeUndefined()
+      expect(latestData!.context.projectCost).toBeUndefined()
       expect(hoisted.say).not.toHaveBeenCalled()
     } finally {
       hoisted.workspace = original

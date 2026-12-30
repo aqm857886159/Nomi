@@ -46,6 +46,23 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
 
 
 describe('lane panel mechanics migrated from the retired V4 projection', () => {
+  it('上一句只认当前输入，保留本地助手和不完整记录的区别，不把新开对话算成零', () => {
+    const input = part({ kind: 'user', entryId: 'now', text: '镜头再慢一点' })
+    const read = (change: Partial<LaneUsage>, parts = [input]) =>
+      laneViewModel(projection(parts, { usage: usageOf(change) }), labels).usage
+    const usage = {
+      turnId: 'now', turnCost: { state: 'not-applicable', reason: 'local-assistant' } as const,
+      cost: KNOWN(0.002), projectCost: UNKNOWN('incomplete-cost-history'),
+    }
+    expect(read(usage)).toMatchObject({ turnCost: 'local', cost: { amount: '$0.0020' }, projectCost: 'unknown' })
+    expect(read({ ...usage, turnId: 'old', turnCost: KNOWN(0.001) }).turnCost).toBeUndefined()
+    expect(read({ ...usage, turnCost: UNKNOWN('model-has-no-pricing') }).turnCost).toBe('unknown')
+    const empty = read({ projectCost: KNOWN(0.003), turnCost: UNKNOWN('no-settled-turn') }, [])
+    expect(empty.turnCost).toBeUndefined()
+    expect(empty.cost).toBeUndefined()
+    expect(empty.projectCost).toEqual({ amount: '$0.0030' })
+  })
+
   it('写用了多少走同一把缩写尺子', () => {
     const usedOf = (value: number) => laneViewModel(projection([], { usage: usageOf({ context: { tokens: KNOWN(value), tidyAt: 80, tidyCost: 'nothing' } }) }),
       { ...labels, formatTokens: formatV4Tokens }).usage.used

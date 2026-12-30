@@ -6,9 +6,11 @@
 //   2. 谁在持有它（进程内同一份 `.jsonl` 只允许一个所有者，防双写损坏，见上游 #8852）；
 //   3. 文件与目录权限（Windows 沿用项目的访问权限，POSIX 尽力收紧为 0o600 / 0o700）；
 //   4. 存量 `0.85.1` v4 JSONL 打开前单向无损升级至 v3（`laneSessionV4Migration.mts`）。
-import { open, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, readdir, readFile, realpath, rm, stat, type FileHandle } from 'node:fs/promises';
+import { assertPlainDirectories, sameFileIdentity } from '../fileIdentity.js';
 import { join, relative, resolve, sep } from 'node:path';
-import { assertPlainDirectories } from '../fileIdentity.js';
+import { z } from 'zod';
 import { ignoreExpectedError } from '../shared/expectedError.js';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { LANE_INPUT_TYPE } from '../shared/agentLane/laneInputMessage.js';
@@ -35,20 +37,21 @@ import {
   convertV4SessionContentToV3,
   LANE_TRACE_CUSTOM_TYPES,
   parseAnyLaneSessionHeader,
+  type ParsedLaneSessionHeader,
   upgradeV4SessionFileIfNeeded,
 } from './laneSessionV4Migration.mjs';
 import { readOpeningWords } from './laneOpeningWords.mjs';
 import { laneTraceDirectory, writeLaneTrace, writeTraceFile, type LaneTraceTurn } from './laneTrace.mjs';
 import { refreshLiveLaneTrace } from './laneTraceRecorder.mjs';
-
-const LANE_LEAF_POINTER_NOTE = 'nomi.session.leaf';
+import type { LaneMetric } from '../shared/agentLane/laneContracts.js';
+import { addChatCosts, incomplete, recordedCosts } from './laneChatCosts.mjs';
+import {
+  entryStats, indexLaneEntries, isLeafPointerEntry, LANE_LEAF_POINTER_NOTE,
+  readLaneEntries, toTimestampMs, type LaneEntryIndex,
+} from './laneSessionEntries.mjs';
 
 function isDetachedTraceEntry(entry: SessionEntry): boolean {
   return entry.type === 'custom' && entry.parentId === null && LANE_TRACE_CUSTOM_TYPES.has(entry.customType);
-}
-
-function isLeafPointerEntry(entry: SessionEntry): entry is Extract<SessionEntry, { type: 'custom' }> {
-  return entry.type === 'custom' && entry.parentId === null && entry.customType === LANE_LEAF_POINTER_NOTE;
 }
 
 function restorePersistedLeaf(manager: PiSessionManager): void {
@@ -142,10 +145,10 @@ export interface LaneSessionSummary {
 
 const HEADER_READ_BYTES = 4_096;
 
-async function readFirstLine(filePath: string): Promise<string | undefined> {
+async function readFirstLine(filePath: string, source?: FileHandle): Promise<string | undefined> {
   let handle;
   try {
-    handle = await open(filePath, 'r');
+    handle = source ?? await open(filePath, 'r');
     const buffer = Buffer.allocUnsafe(HEADER_READ_BYTES);
     const { bytesRead } = await handle.read(buffer, 0, HEADER_READ_BYTES, 0);
     if (bytesRead === 0) return undefined;
@@ -156,7 +159,7 @@ async function readFirstLine(filePath: string): Promise<string | undefined> {
     rethrowLaneAccessFailure(error);
     return undefined;
   } finally {
-    await handle?.close().catch(() => undefined);
+    if (!source) await handle?.close().catch(() => undefined);
   }
 }
 
@@ -217,104 +220,84 @@ async function listAllSessionMetadata(projectDir: string, laneName?: string): Pr
   return all;
 }
 
-function emptyUsage(): Usage {
-  return {
-    input: 0,
-    output: 0,
-    cacheRead: 0,
-    cacheWrite: 0,
-    totalTokens: 0,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-  };
+const legacySessionId = z.uuid();
+
+// 只核项目内已枚举到的名字。历史盘符不参与路径拼接，移到另一台机器后仍可核对。
+function matchesCostFile(header: ParsedLaneSessionHeader, folder: string, file: string, drive: string): boolean {
+  if (!header.cwd.startsWith(LANE_IDENTITY_ROOT) || laneSessionSlug(drive + header.cwd) !== folder) return false;
+  if (!drive) return true;
+  const name = header.cwd.slice(LANE_IDENTITY_ROOT.length);
+  return header.format === 'v4' && header.legacyDrive === drive
+    && !!name && !/[/\\:]/.test(name)
+    && file === header.id + '.jsonl';
 }
 
-function addUsage(target: Usage, delta: Usage | undefined): void {
-  if (!delta) return;
-  target.input += delta.input ?? 0;
-  target.output += delta.output ?? 0;
-  target.cacheRead += delta.cacheRead ?? 0;
-  target.cacheWrite += delta.cacheWrite ?? 0;
-  target.totalTokens += delta.totalTokens ?? 0;
-  if (delta.cost) {
-    target.cost.input += delta.cost.input ?? 0;
-    target.cost.output += delta.cost.output ?? 0;
-    target.cost.cacheRead += delta.cost.cacheRead ?? 0;
-    target.cost.cacheWrite += delta.cost.cacheWrite ?? 0;
-    target.cost.total += delta.cost.total ?? 0;
-  }
-}
-
-function toTimestampMs(iso: string): number {
-  const parsed = Date.parse(iso);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function toLaneEntry(entry: SessionEntry, seq: number): LaneEntry {
-  const base = {
-    id: entry.id,
-    parentId: entry.parentId,
-    seq,
-    timestamp: toTimestampMs(entry.timestamp),
-  };
-  switch (entry.type) {
-    case 'message':
-      return { ...base, type: 'message', message: entry.message as AgentMessage };
-    case 'custom':
-      return { ...base, type: 'custom', customType: entry.customType, ...(entry.data === undefined ? {} : { data: entry.data as JsonValue }) };
-    case 'compaction':
-      return {
-        ...base,
-        type: 'compaction',
-        summary: entry.summary,
-        firstKeptEntryId: entry.firstKeptEntryId,
-        tokensBefore: entry.tokensBefore,
-        ...(entry.details === undefined ? {} : { details: entry.details as JsonValue }),
-        ...(entry.usage ? { usage: entry.usage } : {}),
-        ...(entry.fromHook === undefined ? {} : { fromHook: entry.fromHook }),
-      };
-    case 'branch_summary':
-      return {
-        ...base,
-        type: 'branch_summary',
-        fromId: entry.fromId,
-        summary: entry.summary,
-        ...(entry.details === undefined ? {} : { details: entry.details as JsonValue }),
-        ...(entry.usage ? { usage: entry.usage } : {}),
-        ...(entry.fromHook === undefined ? {} : { fromHook: entry.fromHook }),
-      };
-    case 'context_edit':
-      return { ...base, type: 'context_edit', targetId: entry.targetId, replacement: entry.replacement };
-    case 'model_change':
-      return { ...base, type: 'model_change', provider: entry.provider, modelId: entry.modelId };
-    case 'thinking_level_change':
-      return { ...base, type: 'thinking_level_change', thinkingLevel: entry.thinkingLevel };
-    case 'usage':
-      return {
-        ...base,
-        type: 'usage',
-        kind: entry.kind,
-        provider: entry.provider,
-        model: entry.model,
-        usage: entry.usage,
-        ...(entry.note === undefined ? {} : { note: entry.note }),
-      };
-    case 'label':
-      return { ...base, type: 'label', targetId: entry.targetId, label: entry.label };
-    case 'session_info':
-      return { ...base, type: 'session_info', ...(entry.name === undefined ? {} : { name: entry.name }) };
-    case 'custom_message':
-      return {
-        ...base,
-        type: 'message',
-        message: {
-          role: 'custom',
-          customType: entry.customType,
-          content: entry.content,
-          display: entry.display,
-          ...(entry.details === undefined ? {} : { details: entry.details }),
-          timestamp: base.timestamp,
-        } as AgentMessage,
-      };
+/** 只在工作区开、切、删时读其他会话。pi 解析原文，不开第二个写者，不生成轨迹。 */
+export async function otherChatCosts(projectDir: string, activeId: string, activeLane: string, signal?: AbortSignal): Promise<LaneMetric> {
+  const root = laneSessionsRoot(projectDir);
+  let sum: LaneMetric = { state: 'unknown', reason: 'no-settled-turn' };
+  const seen = new Set<string>();
+  try {
+    signal?.throwIfAborted();
+    const canonical = await realpath(projectDir);
+    for (const path of [projectDir, join(projectDir, '.nomi'), root]) {
+      const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (!info) return sum;
+      if (!info.isDirectory() || info.isSymbolicLink()) return incomplete;
+    }
+    const { parseSessionEntries } = await loadSessionManagerModule();
+    for (const dir of await readdir(root, { withFileTypes: true })) {
+      signal?.throwIfAborted();
+      const letter = /^--([A-Za-z])--/.exec(dir.name)?.[1];
+      const drive = letter ? letter + ':' : '';
+      if (!dir.name.startsWith(laneSessionSlug(drive + LANE_IDENTITY_ROOT).slice(0, -2))) continue;
+      if (drive && !dir.name.endsWith('--')) continue;
+      if (!dir.isDirectory() || dir.isSymbolicLink()) return incomplete;
+      const folder = join(root, dir.name);
+      for (const file of await readdir(folder, { withFileTypes: true })) {
+        if (!file.name.endsWith('.jsonl')) continue;
+        if (!file.isFile() || file.isSymbolicLink()) return incomplete;
+        if (drive && !legacySessionId.safeParse(file.name.slice(0, -'.jsonl'.length)).success) return incomplete;
+        signal?.throwIfAborted();
+        const path = join(folder, file.name);
+        const expected = join(laneSessionsRoot(canonical), dir.name, file.name);
+        const linked = await lstat(path, { bigint: true });
+        if (!linked.isFile() || linked.nlink !== 1n || await realpath(path) !== expected) return incomplete;
+        const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+        let entries: LaneEntryIndex | undefined;
+        try {
+          const before = await handle.stat({ bigint: true });
+          if (!sameFileIdentity(linked, before) || !before.isFile() || before.nlink !== 1n) return incomplete;
+          signal?.throwIfAborted();
+          const header = parseAnyLaneSessionHeader(await readFirstLine(path, handle) ?? '');
+          // 派生副本或身份交叉不能当作独立用量。只读当前对话的表头。
+          if (!header?.id || header.parentSession || seen.has(header.id)
+            || !matchesCostFile(header, dir.name, file.name, drive)) return incomplete;
+          seen.add(header.id);
+          const name = header.cwd.slice(LANE_IDENTITY_ROOT.length);
+          if (header.id === activeId) {
+            if (name !== activeLane) return incomplete;
+            continue;
+          }
+          entries = await readLaneEntries({ handle, size: before.size, header, name, signal }, parseSessionEntries);
+          if (!entries) return incomplete;
+          const after = await lstat(path, { bigint: true });
+          if (!sameFileIdentity(before, after) || !after.isFile() || after.nlink !== 1n
+            || before.size !== after.size || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) return incomplete;
+        } finally {
+          await handle.close();
+        }
+        signal?.throwIfAborted();
+        sum = addChatCosts(sum, recordedCosts(entries).cost);
+      }
+    }
+    return sum;
+  } catch {
+    // 费用不可知不应阻止打开对话。
+    return incomplete;
   }
 }
 
@@ -328,7 +311,7 @@ export interface LaneSession {
   getEntry(id: string): LaneEntry | undefined;
   getEntries(ids: readonly string[]): Map<string, LaneEntry>;
   getTipId(): string | null;
-  getStats(): LaneSnapshot['stats'];
+  getStats(settled?: boolean): LaneSnapshot['stats'];
   buildSessionContext(): PiSessionContext;
   /** 发给模型的那份对话，每条带着它在对话文件里的出处。给了 `atId` 就是停在那一条时的样子。 */
   projection(atId?: string | null): SessionProjection;
@@ -359,21 +342,7 @@ function createLaneSessionAdapter(
     if (metadata.path && !manager.isPersisted()) throw new Error('agent_lane_read_only');
   };
 
-  const indexedEntries = (): { list: LaneEntry[]; byId: Map<string, LaneEntry> } => {
-    const raw = manager.getEntries();
-    const list: LaneEntry[] = [];
-    const byId = new Map<string, LaneEntry>();
-    let seq = 0;
-    for (let index = 0; index < raw.length; index += 1) {
-      const item = raw[index]!;
-      if (isLeafPointerEntry(item)) continue;
-      seq += 1;
-      const converted = toLaneEntry(item, seq);
-      list.push(converted);
-      byId.set(converted.id, converted);
-    }
-    return { list, byId };
-  };
+  const indexedEntries = () => indexLaneEntries(manager.getEntries());
 
   const branchEntries = (fromId?: string | null): LaneEntry[] => {
     if (fromId === null) return [];
@@ -453,21 +422,13 @@ function createLaneSessionAdapter(
       return result;
     },
     getTipId: () => manager.getLeafId(),
-    getStats: () => {
-      const { list } = indexedEntries();
-      const usage = emptyUsage();
-      let messageCount = 0;
-      for (const entry of list) {
-        if (entry.type === 'message') {
-          messageCount += 1;
-          if (entry.message.role === 'assistant') addUsage(usage, entry.message.usage);
-        } else if ((entry.type === 'compaction' || entry.type === 'branch_summary') && entry.usage) {
-          addUsage(usage, entry.usage);
-        } else if (entry.type === 'usage') {
-          addUsage(usage, entry.usage);
-        }
-      }
-      return { messageCount, usage };
+    getStats: (settled = true) => {
+      const entries = indexedEntries();
+      const { messageCount, usage } = entryStats(entries);
+      const chatCosts = settled
+        ? recordedCosts(entries, manager.getLeafId())
+        : { cost: incomplete, turnCost: incomplete };
+      return { messageCount, usage, chatCosts };
     },
     buildSessionContext: () => manager.buildSessionContext(),
     projection: (atId) => (atId === undefined ? manager.buildSessionProjection() : buildSessionProjection(manager.getEntries(), atId)),

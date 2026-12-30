@@ -8040,6 +8040,7 @@
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
+        "electron/agentLane/laneSessionEntries.mts",
         "electron/agentLane/laneOpeningWords.mts",
         "electron/agentLane/laneSessionV4Migration.mts",
         "electron/agentLane/laneFileSystem.mts",
@@ -8154,10 +8155,11 @@
     },
     {
       "id": "lane-trace",
-      "capability": "pi 条目的可重建视图：耗时记录、位置脱敏、回执权威关联",
+      "capability": "pi 条目的可重建视图：耗时记录、位置脱敏、回执权威关联和保留对话的费用估算",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneTrace.mts",
+        "electron/agentLane/laneChatCosts.mts",
         "electron/agentLane/laneTraceRecorder.mts",
         "electron/agentLane/lanePhaseTiming.mts",
         "electron/capabilityCore/rendererRequestObservation.ts",
