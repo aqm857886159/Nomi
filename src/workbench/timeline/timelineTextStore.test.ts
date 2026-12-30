@@ -6,6 +6,7 @@ import { resolveFontStack, normalizeTextFontId } from './textFonts'
 import { captionPaint, resolveTextBox } from './textLayout'
 import { editTimeline } from './kernel/timelineKernel'
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
+import { TIMELINE_TOOLS } from '../../../electron/shared/timeline/timelineTools'
 
 const store = () => useWorkbenchStore.getState()
 const textClips = () => store().timeline.textClips
@@ -72,16 +73,23 @@ describe('片名标题的颜色与样子', () => {
     useWorkbenchStore.setState({ timeline: createDefaultTimeline(), timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [] })
   })
 
-  it('标题换成黄色：画出来就是黄色，浅底看不清所以换深色底', () => {
+  it('助手把标题调大换成黄色：画出来就是黄色，浅底看不清所以换深色底', () => {
     const id = store().addTimelineTextClip('title', 0)
-    store().updateCaptions(id, false, { color: filmFrame.caption.yellow })
-    expect(captionPaint(textClips()[0])).toEqual({ color: filmFrame.caption.yellow, outline: undefined, backdrop: filmFrame.caption.box })
+    const steps = TIMELINE_TOOLS.update_texts.stepsOf({ items: [{ clipId: id, scale: 1.5, color: filmFrame.caption.yellow }] })
+    const { timeline } = editTimeline(store().timeline, steps.map((step) => step.operation))
+    expect(captionPaint(timeline.textClips[0])).toEqual({ color: filmFrame.caption.yellow, outline: undefined, backdrop: filmFrame.caption.box })
+    // 右侧面板那一行写的是同一份。
+    store().updateCaptions(id, false, { color: filmFrame.caption.white })
+    expect(textClips()[0].look?.color).toBe(filmFrame.caption.white)
   })
 
-  it('没选过颜色的标题一点不变；选了深色（浅底看得清）底也不换', () => {
+  it('没选过颜色的标题一点不变；深色字底不换；浅底样子的字幕配浅色字同样换深底', () => {
     store().addTimelineTextClip('title', 0)
-    expect(captionPaint(textClips()[0])).toEqual({ color: filmFrame.text, outline: undefined, backdrop: filmFrame.pill })
-    expect(captionPaint({ ...textClips()[0], look: { preset: 'legacy-bar', color: '#0a0a0c' } }).backdrop).toBe(filmFrame.pill)
+    const title = textClips()[0]
+    expect(captionPaint(title)).toEqual({ color: filmFrame.text, outline: undefined, backdrop: filmFrame.pill })
+    const colored = (color: string) => ({ preset: 'legacy-bar', color })
+    expect(captionPaint({ ...title, look: colored(filmFrame.caption.punchOutline) }).backdrop).toBe(filmFrame.pill)
+    expect(captionPaint({ ...title, style: 'caption', look: colored(filmFrame.caption.white) }).backdrop).toBe(filmFrame.caption.box)
   })
 
   it('标题写样子预设：画不出来，整步拒绝，不回成功', () => {
