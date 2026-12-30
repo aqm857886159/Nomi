@@ -134,13 +134,12 @@ export function onPreviewExportRequested(
     if (readOnly) event.stopImmediatePropagation()
     handle((event as CustomEvent<readonly PreviewAspectRatio[]>).detail)
   }
-  const events = readOnly ? [PREVIEW_EXPORT_EVENT, PREVIEW_EXPORT_CARD_EVENT] : [PREVIEW_EXPORT_EVENT]
-  const options = { capture: readOnly }
-  for (const type of events) window.addEventListener(type, listener, options)
+  const controller = new AbortController()
+  const options = { capture: readOnly, signal: controller.signal }
+  window.addEventListener(PREVIEW_EXPORT_EVENT, listener, options)
+  if (readOnly) window.addEventListener(PREVIEW_EXPORT_CARD_EVENT, listener, options)
   if (exportWaiting) { const aspects = exportWaiting; exportWaiting = null; handle(aspects) }
-  return () => {
-    for (const type of events) window.removeEventListener(type, listener, options)
-  }
+  return () => controller.abort()
 }
 
 export function openPreviewExportCard(): void {
