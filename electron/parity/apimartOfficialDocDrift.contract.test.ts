@@ -22,6 +22,7 @@ import { selectTaskMapping } from "../catalog/types";
 import { formatLaneModelIndex } from "../agentLane/laneModelContext";
 import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
 import { agentModelEntry, modelSpecRow } from "../shared/agentCapabilities/modelSpecProjection";
+import { agentModelEntrySchema } from "../shared/agentCapabilities/availableModelsSchema";
 import { acceptsMultipleDeclaredImages } from "../shared/modelArchetypes/anchorPolicy";
 import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes/entry";
 import { referenceKeyCapacityDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
@@ -304,6 +305,7 @@ describe("APIMart official .md spec drift contract", () => {
       }
 
       const entry = agentModelEntry({ vendor: "apimart", modelKey: tc.modelKey, modelAlias: model.modelAlias, label: tc.label, kind: tc.kind, meta: model.meta })!;
+      expect(() => agentModelEntrySchema.parse(entry)).not.toThrow();
       expect(modelSpecRow(entry).accepts.multiImage, `${tc.modelKey} modelSpecRow.accepts.multiImage`).toBe(true);
       const laneText = formatLaneModelIndex(
         { model: { vendorKey: "apimart", modelKey: "text" }, availableModels: [entry] } as unknown as LaneComposerContext,
@@ -312,14 +314,19 @@ describe("APIMart official .md spec drift contract", () => {
       expect(laneText, `${tc.modelKey} laneModelContext`).toContain("图多张");
     }
 
-    // Positive control: explicit scalar slot (asArray: false) without max remains single-image scalar.
+    const grok2 = seededState.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "grok-imagine-2.0-ext")!;
+    const grok2Entry = agentModelEntry({ vendor: "apimart", modelKey: "grok-imagine-2.0-ext", modelAlias: grok2.modelAlias, label: "Grok Imagine 2.0", kind: "image", meta: grok2.meta })!;
+    expect(() => agentModelEntrySchema.parse(grok2Entry)).not.toThrow();
+
+    // Positive control: explicit scalar slot (asArray: false) without max remains single-image scalar and schema-clean.
     expect(acceptsMultipleDeclaredImages([{ kind: "image_ref", asArray: false }])).toBe(false);
     expect(acceptsMultipleDeclaredImages([{ kind: "first_frame" }])).toBe(false);
     expect(acceptsMultipleDeclaredImages([{ kind: "image_ref" }])).toBe(true);
     const scalarEntry = {
       modelId: "scalar-custom", modelAlias: null, vendor: "custom", label: "Scalar Custom", kind: "image" as const, defaultModeId: "edit",
-      modes: [{ modeId: "edit", vendorTerm: "edit", intent: "edit", hint: "", params: [], slots: [{ kind: "image_ref" as const, label: "图", asArray: false }] }],
+      modes: [{ modeId: "edit", vendorTerm: "edit", intent: "edit", hint: "", params: [], slots: [{ kind: "image_ref" as const, label: "图", max: 1 }] }],
     };
+    expect(() => agentModelEntrySchema.parse(scalarEntry)).not.toThrow();
     expect(modelSpecRow(scalarEntry).accepts.multiImage).toBe(false);
     const scalarOverlay = headlessReferenceOverlay(
       { referenceImages: ["https://assets.example.com/only-one.png"] },

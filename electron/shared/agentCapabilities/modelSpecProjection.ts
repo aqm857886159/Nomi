@@ -17,6 +17,7 @@
 // 为什么薄的那一档必须真薄：108 个模型的完整说明书是十万字量级，塞进每一回合就是把
 // 上下文烧光、把工具写对率拖垮。薄名单只留**选型需要的最少字段**，选定之后再查那一个。
 import { acceptsMultipleDeclaredImages } from "../modelArchetypes/anchorPolicy";
+import { loweringAsArray } from "../generationLowering/slotInputKeys";
 import type { AgentModelEntry, AgentModelVariant } from "./availableModels";
 import { missingDeclaredCapabilityFields } from "../customCapabilityContract";
 import { EVERY_VARIANT, resolveArchetypeVariant, resolveModelArchetype } from "../modelArchetypes";
@@ -52,13 +53,15 @@ export function agentModelEntry(row: {
           hint: mode.hint,
           ...(mode.consumesAnchors ? { consumesAnchors: mode.consumesAnchors } : {}),
           params: mode.params,
-          slots: mode.slots.map((slot) => ({
-            kind: slot.kind,
-            label: slot.label,
-            ...(slot.max !== undefined ? { max: slot.max } : {}),
-            ...(slot.asArray === false ? { asArray: false } : {}),
-            ...(slot.characterIndexed ? { characterIndexed: true as const } : {}),
-          })),
+          slots: mode.slots.map((slot) => {
+            const max = slot.max ?? (loweringAsArray(slot) ? undefined : 1);
+            return {
+              kind: slot.kind,
+              label: slot.label,
+              ...(max !== undefined ? { max } : {}),
+              ...(slot.characterIndexed ? { characterIndexed: true as const } : {}),
+            };
+          }),
         }))
       : kind === "text" ? [{ modeId: "chat", vendorTerm: "chat", intent: "generate or rewrite text", hint: "", params: [], slots: [] }] : [],
     ...(archetype?.variants?.length
