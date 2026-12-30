@@ -97,7 +97,7 @@ async function fourPlaces(unit: SendCostUnit): Promise<Record<'send' | 'hd' | 'r
   env.now = T0 + HOUR
   const send = amountAt(renderToStaticMarkup(<SendKey />), 'data-send-cost-unit')
   const hd = amountAt(renderToStaticMarkup(<NodeSampleRow node={sampleNode} onFeedback={() => undefined} />), 'data-sample-cost-unit')
-  env.now = T0 + 72 * HOUR
+  env.now = T0 + 168 * HOUR
   const redraft = amountAt(renderToStaticMarkup(<NodeSampleRow node={sampleNode} onFeedback={() => undefined} />), 'data-sample-cost-unit')
   return { send, hd, redraft, confirm: await confirmPrimary(unit) }
 }

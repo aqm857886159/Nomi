@@ -201,10 +201,3 @@ export function collectVisibleTextInPage() {
   }
   return out
 }
-
-/** 欠账表：main 上已有的违例，带到期日、绑到会修它的 PR。过期后同一条违例重新算红。 */
-export function activeDebt(debts, { rule, kind, text, today }) {
-  return (debts ?? []).find((debt) => debt.rule === rule && debt.kind === kind
-    && String(today) <= String(debt.until)
-    && (!debt.textIncludes || String(text ?? '').includes(debt.textIncludes))) ?? null
-}

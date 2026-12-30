@@ -1,7 +1,7 @@
 // 方式由整张画布上的连线与卡片自己的上传共同决定。窗口与外部写入共用同一个输入集。
 import type { ModelArchetype } from '../modelArchetypes'
 import { modeForInputs, readModePreference, type ModeInput } from '../modelArchetypes/modeForInputs'
-import { EDGE_MODE_SLOTS, referenceDemandForEdge } from './edgeAdmission'
+import { referenceDemandForEdge, referenceDemandForRole } from './edgeAdmission'
 import { firstFrameLeftEmpty, readArchetypeArray, readParkedReferences, readReferenceList } from './canvasReferenceList'
 import { findNodeResultUrl, type ResultSource } from './canvasReferenceUrl'
 
@@ -12,8 +12,6 @@ type InputGraph = {
 }
 
 export type CollectedModeInputs = { inputs: ModeInput[]; firstFrameEmpty: boolean }
-
-const UPLOAD_SLOTS = EDGE_MODE_SLOTS.reference
 
 /**
  * 这个节点这次实际放进来的东西：画布边（边的角色 × 源素材种类；上游还没出图也算——先跑上游备齐参考）
@@ -39,7 +37,7 @@ export function collectModeInputs(node: Pick<ModeNode, 'id' | 'meta' | 'kind'>, 
   }
   // 和落格、发送一样，同一素材既有连线又从素材库选过时，保留边的用途，上传不重复占位。
   const addUpload = (url: string, asset: ModeInput['asset']) => {
-    if (!linked.get(url.trim())?.some(input => input.asset === asset)) inputs.push({ slots: UPLOAD_SLOTS, asset })
+    if (!linked.get(url.trim())?.some(input => input.asset === asset)) inputs.push(referenceDemandForRole(undefined, asset))
   }
   const parked = new Set(readParkedReferences(meta))
   for (const url of readReferenceList(meta)) if (!parked.has(url)) addUpload(url, 'image')

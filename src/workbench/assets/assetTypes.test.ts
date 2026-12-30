@@ -4,6 +4,7 @@ import type { WorkspaceFileNode } from '../../../electron/workspace/workspaceFil
 import {
   assetAspectRatioFromMetadata,
   assetDimensionsFromMetadata,
+  assetPixelRatio,
   canvasNodeToAssetRefs,
   workspaceNodeToAssetRef,
   flattenWorkspaceFiles,
@@ -41,16 +42,43 @@ describe('canvasNodeToAssetRefs', () => {
     expect(canvasNodeToAssetRefs(canvasNode({}))).toEqual([])
   })
 
-  it('falls back to thumbnailUrl when url is absent and defaults name to kind', () => {
-    const ref = canvasNodeToAssetRefs(canvasNode({ result: { id: 'r', type: 'video', thumbnailUrl: 'nomi-local://t.jpg' } as never }))[0]
+  it('keeps a video poster available without inventing a playable source', () => {
+    const ref = canvasNodeToAssetRefs(canvasNode({
+      result: { id: 'r', type: 'video', thumbnailUrl: 'nomi-local://t.jpg' } as never,
+    }))[0]
+    expect(ref).toMatchObject({
+      kind: 'video',
+      name: 'video',
+      renderUrl: '',
+      thumbUrl: 'nomi-local://t.jpg',
+    })
+  })
+
+  it('uses a real provider video before its poster', () => {
+    const ref = canvasNodeToAssetRefs(canvasNode({
+      result: {
+        id: 'r',
+        type: 'video',
+        providerUrl: 'https://cdn.example.com/v.mp4',
+        thumbnailUrl: 'nomi-local://t.jpg',
+      } as never,
+    }))[0]
+    expect(ref?.renderUrl).toBe('https://cdn.example.com/v.mp4')
+    expect(ref?.thumbUrl).toBe('nomi-local://t.jpg')
+  })
+
+  it('preserves thumbnail-only still images', () => {
+    const ref = canvasNodeToAssetRefs(canvasNode({
+      result: { id: 'r', type: 'image', thumbnailUrl: 'nomi-local://t.jpg' } as never,
+    }))[0]
     expect(ref?.renderUrl).toBe('nomi-local://t.jpg')
-    expect(ref?.name).toBe('video')
   })
 
   it('includes non-primary history results once', () => {
-    const first = { id: 'r1', type: 'image', url: 'a.png', createdAt: 1 } as never
-    const second = { id: 'r2', type: 'image', url: 'b.png', createdAt: 2 } as never
-    const refs = canvasNodeToAssetRefs(canvasNode({ result: first, history: [first, second] }))
+    const first = { id: 'r1', type: 'image', url: 'a.png', createdAt: 1 } as const
+    const second = { id: 'r2', type: 'image', url: 'b.png', createdAt: 2, raw: { width: 256, height: 288 } } as const
+    const refs = canvasNodeToAssetRefs(canvasNode({ result: first, history: [first, second], meta: { imageWidth: 288, imageHeight: 256 } }))
+    expect(refs.map(assetPixelRatio)).toEqual([288 / 256, 256 / 288])
     expect(refs.map((ref) => ref.ownerResultId)).toEqual(['r1', 'r2'])
   })
 

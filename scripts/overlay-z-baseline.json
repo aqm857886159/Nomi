@@ -26,9 +26,5 @@
   "src/workbench/generationCanvas/spend/AnchorCheckpointCard.tsx": {
     "count": 1,
     "reason": "形象确认卡里的看大图层（fixed inset-0，4400）：整张卡挂在 SpendConfirmDialog（dialog 9100）的层叠上下文里，4400 只和卡内兄弟比、不与根层的层比；迁移时改成卡内局部层，不上刻度（所以不会盖住或被花钱确认卡盖住）"
-  },
-  "src/workbench/onboarding/HandbookPanel.tsx": {
-    "count": 1,
-    "reason": "手册面板（Portal，fixed inset-0，行内 4000）：接管整屏的查看器，该进 applicationModal 档；现与 floatingPanel 同数，留待以后迁"
   }
 }

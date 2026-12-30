@@ -1,4 +1,4 @@
-import { getSchema, markInputRule, markPasteRule, type AnyExtension } from '@tiptap/core'
+import { getSchema, markInputRule, markPasteRule, type AnyExtension, type JSONContent } from '@tiptap/core'
 import { Highlight } from '@tiptap/extension-highlight'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
@@ -40,10 +40,17 @@ export function richTextSchema(): Schema {
   return contentSchema ??= getSchema(RICH_TEXT_CONTENT_EXTENSIONS)
 }
 
+/** 零块的旧稿也是可写的空稿。编辑器和会话都先补齐根节点，不改存着的正文。 */
+export function editorDocumentContent(doc: JSONContent, schema = richTextSchema()): JSONContent {
+  return doc?.type === schema.topNodeType.name && !doc.content?.length
+    ? schema.topNodeType.createAndFill(doc.attrs)!.toJSON()
+    : doc
+}
+
 /** 存着的正文 → 文档；有这一版不认识的格式（或不成一篇）就是 null。 */
-export function parseRichText(body: unknown): ProseMirrorNode | null {
+export function parseRichText(body: unknown, schema = richTextSchema()): ProseMirrorNode | null {
   try {
-    const doc = richTextSchema().nodeFromJSON(body)
+    const doc = schema.nodeFromJSON(body)
     doc.check()
     return doc
   } catch {

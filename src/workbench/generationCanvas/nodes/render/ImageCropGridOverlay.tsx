@@ -1,4 +1,6 @@
 import React, { type JSX } from 'react'
+import { ICON_TIERS } from '../../../../design'
+import { IconPointer } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
 import { MIN_REGION_SIDE, regionFromDrag, type PixelSize, type RegionRect } from '../../regionEdit/regionEdit'
 import { containedImageBox, defaultCropRect, type DisplayBox } from './cropGridGeometry'
@@ -25,6 +27,8 @@ export type CropRegion = Readonly<{
   label: string
   /** 改之前那一版：盖在同一块地方，`shown` 时看它、不画框。 */
   before: Readonly<{ url: string; shown: boolean }> | null
+  /** 首次打开时的只读演示虚线框与指针位置（绝不写入真实草稿、绝不拦指针事件）。 */
+  demo?: Readonly<{ rect: RegionRect; cursor: Readonly<{ x: number; y: number }> }> | null
   onRect: (rect: RegionRect) => void
   /** 手指按下去的那一刻（正看着改之前就先回到现在这一版）。 */
   onBegin: () => void
@@ -53,6 +57,7 @@ type ActiveDrag = {
   startRect: CropRect
   startCols: number[]
   startRows: number[]
+  didModify: boolean
 }
 
 const MIN_CROP = 0.06
@@ -147,6 +152,7 @@ export default function ImageCropGridOverlay({
       startRect: rect,
       startCols: cols,
       startRows: rows,
+      didModify: false,
     }
     ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
   }
@@ -165,13 +171,17 @@ export default function ImageCropGridOverlay({
       if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= 4) return
       const at = (x: number, y: number) => ({ x: (x - drag.boxLeft) / Math.max(1, drag.boxWidth), y: (y - drag.boxTop) / Math.max(1, drag.boxHeight) })
       const drawn = regionFromDrag(at(drag.startX, drag.startY), at(event.clientX, event.clientY))
-      if (drawn) region?.onRect(drawn)
+      if (drawn) {
+        drag.didModify = true
+        region?.onRect(drawn)
+      }
       return
     }
 
     if (t.kind === 'move') {
       const x = clamp01(Math.min(s.x + dx, 1 - s.w))
       const y = clamp01(Math.min(s.y + dy, 1 - s.h))
+      drag.didModify = true
       setRect({ x: Math.max(0, x), y: Math.max(0, y), w: s.w, h: s.h })
       return
     }
@@ -199,6 +209,7 @@ export default function ImageCropGridOverlay({
         nr = clamp01(Math.max(right + dx, s.x + minSide))
         nb = clamp01(Math.max(bottom + dy, s.y + minSide))
       }
+      drag.didModify = true
       setRect({ x: nx, y: ny, w: Math.max(minSide, nr - nx), h: Math.max(minSide, nb - ny) })
       return
     }
@@ -226,10 +237,17 @@ export default function ImageCropGridOverlay({
   }
 
   const endDrag = (event: React.PointerEvent) => {
+    const drag = dragRef.current
+    if (!drag) return
+    event.stopPropagation()
+    dragRef.current = null
+    if (drag.didModify && region?.rect) region.onDrawn()
+  }
+
+  const cancelDrag = (event: React.PointerEvent) => {
     if (!dragRef.current) return
     event.stopPropagation()
     dragRef.current = null
-    if (region?.rect) region.onDrawn()
   }
 
   const pct = (v: number) => `${v * 100}%`
@@ -253,7 +271,7 @@ export default function ImageCropGridOverlay({
         onDoubleClick={(event) => event.stopPropagation()}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
-        onPointerCancel={endDrag}
+        onPointerCancel={cancelDrag}
       >
         <div
           ref={boxRef}
@@ -281,6 +299,8 @@ export default function ImageCropGridOverlay({
           ) : null}
           {region.rect && stage && !region.before?.shown ? (
             <RegionBox region={region} stage={stage} beginDrag={beginDrag} />
+          ) : !region.rect && region.demo && stage && !region.away && !region.busy && !region.before?.shown ? (
+            <RegionDemoBox demo={region.demo} zoom={region.zoom} stage={stage} />
           ) : null}
         </div>
       </div>
@@ -294,7 +314,7 @@ export default function ImageCropGridOverlay({
       onPointerDown={(event) => event.stopPropagation()}
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}
-      onPointerCancel={endDrag}
+      onPointerCancel={cancelDrag}
     >
       <div
         ref={boxRef}
@@ -436,6 +456,54 @@ function RegionBox({ region, stage, beginDrag }: {
           onPointerDown={beginDrag({ kind: 'corner', corner })}
         />
       )) : null}
+    </>
+  )
+}
+
+/** 第一次进入「改一块」时的纯展示演示虚线框与指针：pointer-events-none，绝不阻挡真实画框。 */
+function RegionDemoBox({ demo, zoom, stage }: {
+  demo: Readonly<{ rect: RegionRect; cursor: Readonly<{ x: number; y: number }> }>
+  zoom: number
+  stage: DisplayBox
+}): JSX.Element {
+  const px = 1 / (zoom || 1)
+  const box = {
+    left: demo.rect.x * stage.width,
+    top: demo.rect.y * stage.height,
+    width: demo.rect.width * stage.width,
+    height: demo.rect.height * stage.height,
+  }
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        data-region-demo-box=""
+        data-board="region-edit-demo.ghost-box"
+        className="pointer-events-none absolute rounded-nomi-sm"
+        style={{
+          ...box,
+          border: `${1.5 * px}px dashed var(--nomi-media-ink)`,
+          outline: `${px}px solid var(--nomi-media-veil)`,
+        }}
+      />
+      <span
+        aria-hidden="true"
+        data-region-demo-cursor=""
+        className="pointer-events-none absolute text-nomi-ink"
+        style={{
+          left: demo.cursor.x * stage.width,
+          top: demo.cursor.y * stage.height,
+          transform: `translate(-2px, -2px) scale(${px})`,
+          transformOrigin: 'top left',
+        }}
+      >
+        <IconPointer
+          size={ICON_TIERS.bar.size}
+          stroke={ICON_TIERS.bar.stroke}
+          className="fill-nomi-ink stroke-nomi-paper"
+          aria-hidden="true"
+        />
+      </span>
     </>
   )
 }

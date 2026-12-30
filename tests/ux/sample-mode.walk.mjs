@@ -7,14 +7,14 @@
 //
 // 各站（NOMI_SAMPLE_WALK_STATIONS=menu,sample,hd,second,plain,expiry 只跑点名的；后面的站依赖前面的样片）：
 //   menu    ★9-1 菜单「Seedance 2.5」下一行就是样片行、说明原文、图标同一枚；生成框模型格写全名；清晰度只有 480p。
-//   sample  ★9-2 / ★9-6 出样片（1 次 POST，draft:true + 480p）→ 节点下方一行「样片 · 剩 2 天」+「出高清」；
+//   sample  ★9-2 / ★9-6 出样片（1 次 POST，draft:true + 480p）→ 节点下方一行「样片 · 剩 6 天」+「出高清」；
 //           发送键印样片这一行（480p）的真价；出高清钮印「价未知」，读屏说 token 原因 + 价目日期（1080p 成片按 token 结算）。几何：行在节点框下、生成框上。字号按 token。
 //   hd      ★9-3 点「出高清」不弹框，替身只收 1 次 POST，键集合恰为 {model, draft_task_id, resolution}；
 //           在路上：样片照常可见、下方写「高清生成中」；落地进第 2 版「高清版」，角标 2，第 1 版还在；切回第 1 版那一行回来。
 //   recovery  480p 与 1080p 各在受理后重启同一项目，取回原单，POST 增量各 1。
 //   second  ★9-4 第二次出高清先弹确认：取消 / Esc 都不发；确认后从缓存取回第 2 版，POST 总数不变。
 //   plain   ★9-5 普通 Seedance 2.5 选 480p 真出一条：没有这一行、没有「出高清」。
-//   expiry  ★9-2 只拨渲染进程的钟（Playwright clock）：剩 2 小时多 → 不提醒；剩 1 小时多 / 48 分钟 → 提醒色；过 72 小时 →
+//   expiry  ★9-2 只拨渲染进程的钟（Playwright clock）：剩 2 小时多 → 不提醒；剩 1 小时多 / 48 分钟 → 提醒色；过 168 小时 →
 //           「已过期」、没有「出高清」、只有「重拍样片」，点了按样片再发 1 次（draft:true）。
 //
 // 用法：pnpm run build && node tests/ux/sample-mode.walk.mjs
@@ -39,7 +39,7 @@ import { expectFinalVersionCards, expectMakeFinalButton } from './_sampleModeRow
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const HOUR = 3_600_000
 const MINUTE = 60_000
-const TTL_HOURS = 72
+const TTL_HOURS = 168
 const SIZE = { width: 1100, height: 690 }
 const LONG = stationTimeout({ operations: 6 })
 
@@ -443,7 +443,7 @@ for (const run of RUNS) {
       const row = node.locator('[data-sample-row]').first()
       await expect(row, 'board:SampleMode/sample.below-row：样片出完节点下方出这一行').toHaveAttribute('data-sample-state', 'ready', { timeout: LONG })
       const chip = row.locator('[data-sample-expiry]').first()
-      await expect(chip, 'board:SampleMode/sample.expiry-chip').toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 2 }))
+      await expect(chip, 'board:SampleMode/sample.expiry-chip').toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 6 }))
       await expect(chip).toHaveAttribute('data-sample-expiry', 'days')
       await expect(chip).not.toHaveAttribute('data-sample-expiry-warning', 'true')
       const hd = row.locator('[data-sample-make-final]').first()
@@ -472,7 +472,7 @@ for (const run of RUNS) {
       if (geo.composerTop !== undefined) assert(geo.rowBottom <= geo.composerTop + 0.5, `board:SampleMode/sample.below-row：行底 ${geo.rowBottom} 压进生成框顶 ${geo.composerTop}`)
       assert(Math.abs(geo.lineHeight - 28 * geo.zoom) <= 1, `board:SampleMode/sample.below-row：行高 ${geo.lineHeight}（缩放 ${geo.zoom}）不是 28`)
       await onCanvas(win, chip, 'hover expiry chip', { hover: true })
-      await expect(win.locator('[data-sample-expiry-hover][role="tooltip"]').first(), 'board:SampleMode/sample.expiry-tooltip').toHaveText(uiTextWith(locale, 'generationCommon.sample.tooltip.days', { count: 2 }))
+      await expect(win.locator('[data-sample-expiry-hover][role="tooltip"]').first(), 'board:SampleMode/sample.expiry-tooltip').toHaveText(uiTextWith(locale, 'generationCommon.sample.tooltip.days', { count: 6 }))
       const tipShown = await proveProbe(win.locator('[data-sample-expiry-hover]'), '悬停时有效期提示在')
       await screenshotSettled(win, { path: shot('03-sample-ready') })
       // 指针真的移开（多步移动，像真鼠标）：一步跳走会停在 Radix 的「移向提示框」缓冲区里，提示一直开着、盖进后面的截图。
@@ -792,7 +792,7 @@ for (const run of RUNS) {
       const final = () => row().locator('[data-sample-make-final]')
       const assertSampleReady = async () => {
         await expect(row()).toHaveAttribute('data-sample-state', 'ready', { timeout: LONG })
-        await expect(row().locator('[data-sample-expiry]')).toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 2 }))
+        await expect(row().locator('[data-sample-expiry]')).toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 6 }))
         await expectMakeFinalButton(final(), locale, { message: 'board:SampleMode/sample.recovery：样片行的「出高清」' })
       }
       const interrupt = async (taskId, landed) => {

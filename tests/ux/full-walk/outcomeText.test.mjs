@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { leaksInternals } from '../../../src/workbench/ai/resident/residentToolText'
-import { activeDebt, CHARGE_RISK_DISCLOSURE_KEYS, compileExemptions, findLeaks, LOCAL_ONLY_NO_COST_KEYS, NON_MONEY_KEYS, NOT_MONEY, PRICE_WORDING } from './outcomeText.mjs'
+import { CHARGE_RISK_DISCLOSURE_KEYS, compileExemptions, findLeaks, LOCAL_ONLY_NO_COST_KEYS, NON_MONEY_KEYS, NOT_MONEY, PRICE_WORDING } from './outcomeText.mjs'
 import { loadDictionaries } from './invariants.mjs'
 
 const kinds = (text) => findLeaks(text).map((leak) => leak.kind)
@@ -119,17 +119,6 @@ describe('不误报', () => {
 
   it('词表本身不含单字泛词（防止把正常的「budget / 预算」都抓成违例）', () => {
     for (const word of [...PRICE_WORDING['zh-CN'], ...PRICE_WORDING.en]) expect(word.length).toBeGreaterThanOrEqual(2)
-  })
-})
-
-describe('欠账表', () => {
-  const debts = [{ rule: 'ui-leaked-internals', kind: 'price-wording', until: '2026-10-15', boundTo: '#947' }]
-  it('未到期算已登记，到期后重新算红', () => {
-    expect(activeDebt(debts, { rule: 'ui-leaked-internals', kind: 'price-wording', today: '2026-10-02' })).not.toBeNull()
-    expect(activeDebt(debts, { rule: 'ui-leaked-internals', kind: 'price-wording', today: '2026-10-16' })).toBeNull()
-  })
-  it('登记的是价格字样，不能顺带放过原始 JSON', () => {
-    expect(activeDebt(debts, { rule: 'ui-leaked-internals', kind: 'raw-json', today: '2026-10-02' })).toBeNull()
   })
 })
 

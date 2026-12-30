@@ -75,6 +75,7 @@ export function nextFloatingToolbarPlacement(input: {
   stage: ScreenRect
   applied: FloatingToolbarPlacement
   centerOnNode?: boolean
+  avoid?: Pick<ScreenRect, 'left' | 'right' | 'top' | 'bottom'>
 }): FloatingToolbarPlacement | null {
   const { rect, layoutWidth, stage, applied } = input
   if (!(rect.width > 0) || !(layoutWidth > 0)) return null
@@ -86,10 +87,23 @@ export function nextFloatingToolbarPlacement(input: {
   const limit = Math.max(FLOATING_TOOLBAR_MIN_WIDTH, Math.floor(availableWidth - 2 * FLOATING_TOOLBAR_EDGE)) / scale
   const maxWidthChanged = applied.maxWidth === undefined || Math.abs(limit - applied.maxWidth) * scale > SETTLE_PX
   const nextMaxWidth = maxWidthChanged ? limit : applied.maxWidth
-  const rawShiftX = input.centerOnNode && availableWidth - 2 * FLOATING_TOOLBAR_EDGE >= FLOATING_TOOLBAR_MIN_WIDTH
+  let rawShiftX = input.centerOnNode && availableWidth - 2 * FLOATING_TOOLBAR_EDGE >= FLOATING_TOOLBAR_MIN_WIDTH
     ? 0
     : floatingToolbarShift({ rectLeft: rect.left, rectRight: rect.right, appliedShift: applied.shiftX, scale, min: stage.left + FLOATING_TOOLBAR_EDGE, max: stage.right - FLOATING_TOOLBAR_EDGE })
   const rawShiftY = floatingToolbarShift({ rectLeft: rect.top, rectRight: rect.bottom, appliedShift: applied.shiftY, scale, min: stage.top + FLOATING_TOOLBAR_EDGE, max: stage.bottom - FLOATING_TOOLBAR_EDGE })
+  // 判断正常夹取后的屏幕位置，不能拿上一次避让后的位置判断，否则每次测量都会跳回去。
+  const { avoid } = input
+  if (avoid && avoid.left - stage.left >= rect.width + 2 * FLOATING_TOOLBAR_EDGE) {
+    const dx = (rawShiftX - applied.shiftX) * scale
+    const dy = (rawShiftY - applied.shiftY) * scale
+    if (rect.left + dx < avoid.right && rect.right + dx > avoid.left
+      && rect.top + dy < avoid.bottom && rect.bottom + dy > avoid.top) {
+      rawShiftX = floatingToolbarShift({
+        rectLeft: rect.left, rectRight: rect.right, appliedShift: applied.shiftX, scale,
+        min: stage.left + FLOATING_TOOLBAR_EDGE, max: avoid.left - FLOATING_TOOLBAR_EDGE,
+      })
+    }
+  }
   const shiftXChanged = Math.abs(rawShiftX - applied.shiftX) * scale > SETTLE_PX
   const shiftYChanged = Math.abs(rawShiftY - applied.shiftY) * scale > SETTLE_PX
   if (!maxWidthChanged && !shiftXChanged && !shiftYChanged) return null

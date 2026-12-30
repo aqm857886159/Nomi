@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 const stripComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 const OWNER = 'src/workbench/common/richTextActions.tsx'
 const SHELLS = [
-  'src/workbench/creation/WorkbenchEditor.tsx',
+  'src/workbench/creation/WritingTools.tsx',
   'src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx',
 ]
 
@@ -42,6 +42,11 @@ describe('格式按钮只有一份定义', () => {
   it('owner 订阅编辑器事务取按下 / 禁用态', () => {
     // 读的是不是此刻这个实例，由 useEditorValue 一处定（eslint 不许别处用 useEditorState），真浏览器用例在 TextDocumentNode.browser.test.ts。
     expect(codeOf(OWNER)).toMatch(/useEditorValue\(editor,/)
+  })
+
+  it('文稿顶栏和选段浮条都接同一份格式控件', () => {
+    expect(codeOf('src/workbench/creation/WorkbenchEditor.tsx')).toMatch(/<WritingFormats\b/)
+    expect(codeOf('src/workbench/creation/SelectionGeneratePopover.tsx')).toMatch(/<SelectionFormats\b/)
   })
 
   for (const shell of SHELLS) {

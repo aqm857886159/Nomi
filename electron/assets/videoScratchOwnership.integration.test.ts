@@ -1,4 +1,5 @@
 // Synthetic media only. Observe the actual process boundary, then decode the published receipt independently.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -12,9 +13,13 @@ import { localAssetUrl } from "./assetPaths";
 import { ensurePlayableAsset, importLocalFile } from "./localFileImport";
 import { reapAbandonedUploadStaging, sweepAbandonedUploadStaging } from "./scratchCleanup";
 
+// Either conversion can finish probing first. Abort only the child owned by this call.
+const cancelAtSpawn = new AsyncLocalStorage<AbortController>();
+function cancelConversion(payload: unknown, controller: AbortController) {
+  return cancelAtSpawn.run(controller, () => ensurePlayableAsset(payload, { signal: controller.signal }));
+}
 const watch = vi.hoisted(() => ({
   home: "", outputs: [] as string[], plans: [] as string[], fail: false,
-  cancel: undefined as AbortController | undefined,
 }));
 vi.mock("electron", () => ({ app: { getPath: () => watch.home, getAppPath: () => process.cwd() } }));
 vi.mock("./assetEvents", async original => ({ ...await original<object>(), broadcastAssetsUpdated: vi.fn() }));
@@ -29,8 +34,7 @@ vi.mock("node:child_process", async original => {
     watch.plans.push(codec);
     const args = watch.fail ? [...argv.slice(0, -1), "-f", "invalid_muxer", output] : argv;
     const child: ChildProcess = actual.spawn(command, args, options);
-    const controller = watch.cancel;
-    watch.cancel = undefined;
+    const controller = cancelAtSpawn.getStore();
     child.once("spawn", () => {
       if (process.env.NOMI_368_TRACE) console.info("conversion", child.pid, codec, output, watch.fail, !!controller);
       controller?.abort();
@@ -71,7 +75,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   watch.outputs.length = watch.plans.length = 0;
   watch.fail = false;
-  watch.cancel = undefined;
 });
 afterAll(() => leave?.());
 
@@ -147,21 +150,22 @@ for (const [format, codec] of [["mkv", "copy"], ["mov", "libx264"]] as const) {
   it(format + " cancels only the requested conversion after spawn", async () => {
     const video = original(format);
     const controller = new AbortController();
-    watch.cancel = controller;
-    await expect(ensurePlayableAsset(video.payload, { signal: controller.signal })).rejects.toMatchObject({ code: "cancelled" });
+    await expect(cancelConversion(video.payload, controller)).rejects.toMatchObject({ code: "cancelled" });
     expect(controller.signal.aborted).toBe(true);
     video.check(codec);
   });
   it(format + " isolates cancellation from a concurrent conversion", async () => {
     const video = original(format);
     const controller = new AbortController();
-    watch.cancel = controller;
-    const results = await Promise.allSettled([ensurePlayableAsset(video.payload, { signal: controller.signal }),
-      ensurePlayableAsset(video.payload)]);
-    expect(results[0]).toMatchObject({ status: "rejected", reason: { code: "cancelled" } });
-    expect(results[1].status).toBe("fulfilled");
+    const [other, cancelled] = await Promise.allSettled([
+      ensurePlayableAsset(video.payload),
+      cancelConversion(video.payload, controller),
+    ]);
+    expect(new Set(watch.outputs).size).toBe(2);
+    expect(cancelled).toMatchObject({ status: "rejected", reason: { code: "cancelled" } });
+    expect(other.status).toBe("fulfilled");
     video.check(codec);
-    if (results[1].status === "fulfilled") verify(results[1].value as Result, video.relative);
+    if (other.status === "fulfilled") verify(other.value as Result, video.relative);
   }, 30_000);
   it(format + " rolls back an interrupted library write", async () => {
     const video = original(format);

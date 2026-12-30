@@ -5,6 +5,8 @@ import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { COMPOSER_ROOT_SELECTOR } from '../reactFlow/canvasLayerOrder'
 import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 
+// 选中卡片的样片行也含价格、操作和拒绝原因，生成框在屏外时仍要给它让位。
+const EDITING_SURFACES = `${COMPOSER_ROOT_SELECTOR}, .generation-canvas-v2-node[data-selected="true"] [data-sample-row]`
 const SHADOW_MARGIN = 24
 type Rect = { left: number; top: number; right: number; bottom: number }
 
@@ -204,13 +206,21 @@ export function useCanvasChromeOcclusion(
       }
     }
     const measure = () => {
-      const roots = [...stage.querySelectorAll<HTMLElement>(COMPOSER_ROOT_SELECTOR)]
+      const roots = [...stage.querySelectorAll<HTMLElement>(EDITING_SURFACES)]
       const capsule = corner?.querySelector<HTMLElement>(BOTTOM_DOCK_SELECTOR)
       syncObservedRoots(capsule ? [...roots, capsule] : roots)
-      const composers = roots
-        .filter((node) => getComputedStyle(node).visibility !== 'hidden')
-        .map((node) => node.getBoundingClientRect())
       const box = el.getBoundingClientRect()
+      const composers: Rect[] = []
+      let sampleCovered = false
+      for (const node of roots) {
+        if (getComputedStyle(node).visibility === 'hidden') continue
+        const rect = node.getBoundingClientRect()
+        composers.push(rect)
+        // 样片行没有生成框的实色背景。局部裁剪会留下半个缩放钮，命中时让这一组整体退让。
+        if (node.hasAttribute('data-sample-row') && occludedHoles(box, [rect], 0).length) sampleCovered = true
+      }
+      const dockVisibility = sampleCovered ? 'hidden' : ''
+      if (el.style.visibility !== dockVisibility) el.style.visibility = dockVisibility
       // 阴影相遇不算遮挡。纸人是真按钮，不能只剪去图像而留下点击区域。
       const covered = capsule && occludedHoles(capsule.getBoundingClientRect(), composers, 0).length > 0
       const visibility = covered ? 'hidden' : ''
@@ -237,6 +247,7 @@ export function useCanvasChromeOcclusion(
       observedRoots.clear()
       window.removeEventListener('resize', coalescer.schedule)
       if (corner) corner.style.visibility = ''
+      el.style.visibility = ''
       apply(undefined)
     }
   }, [controller, ref, selectionKey, withAgentCorner])

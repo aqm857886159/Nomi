@@ -306,12 +306,10 @@ export const STORYBOARD_RAW_PARAMS_ALLOWED = Object.freeze([
   'src/workbench/generationCanvas/agent/storyboardShotScope.ts',
   'src/workbench/generationCanvas/agent/storyboardPlanEdits.ts',
   'src/workbench/generationCanvas/agent/storyboardPatchShots.ts',
-  'src/workbench/generationCanvas/agent/storyboardPlan.ts',
   'src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx',
   'src/workbench/creation/storyboard/shotRow/shotRowModel.ts',
   'src/workbench/creation/storyboard/shotPresentation.ts',
   'src/workbench/creation/storyboard/exec/storyboardOverrideActions.ts',
-  'src/workbench/creation/storyboard/exec/storyboardProjection.ts',
   'src/workbench/creation/storyboard/StoryboardShotTable.tsx',
   'src/workbench/ai/resident/residentToolDisplay.ts',
 ])
@@ -366,14 +364,12 @@ const storyboardOwnerRule = {
         }
       },
       MemberExpression(node) {
-        if (
-          !allowRawParams
-          && !node.computed
-          && node.property.type === 'Identifier'
-          && node.property.name === 'params'
-          && node.object.type === 'Identifier'
-          && (node.object.name === 'shot' || node.object.name === 'keyframe')
-        ) {
+        if (allowRawParams || node.object.type !== 'Identifier') return
+        if (node.object.name !== 'shot' && node.object.name !== 'keyframe') return
+        const readsParams = node.computed
+          ? node.property.type === 'Literal' && node.property.value === 'params'
+          : node.property.type === 'Identifier' && node.property.name === 'params'
+        if (readsParams) {
           context.report({ node, messageId: 'rawShotParams' })
         }
       },

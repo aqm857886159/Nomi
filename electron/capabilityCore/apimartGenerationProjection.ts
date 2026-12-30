@@ -120,6 +120,30 @@ function referenceChannelCount(parameters: Record<string, unknown>, group: RunRe
   return countOf(groupValue(parameters, group));
 }
 
+/** 只有档案分槽、且每一笔授权都在自己的位置上，才把图片列表与首尾帧合计。 */
+function approvedSplitImageCount(input: GenerationProviderRequestInputV1, mode: ArchetypeMode | null): number {
+  const approved = input.referenceUrls;
+  if (!approved || !mode?.slots.some(slot => slot.kind === "image_ref")
+      || !mode.slots.some(slot => slot.kind === "first_frame" || slot.kind === "last_frame")) return 0;
+  const list = groupValue(input.parameters, groupOf("list", "image_urls"));
+  if (!Array.isArray(list) || !list.length) return 0;
+  const frames = new Set<string>();
+  let index = 0;
+  for (const ref of input.references) {
+    if (!ref.kind) return 0; // 旧合同没有逐项类型，不借别的通道凑数量。
+    if (ref.kind !== "image") continue;
+    const url = approved[spendReferenceKey(ref)];
+    if (!url) return 0;
+    if (ref.role === "first_frame" || ref.role === "last_frame") {
+      if (frames.has(ref.role) || !mode.slots.some(slot => slot.kind === ref.role)) return 0;
+      if (groupValue(input.parameters, groupOf("frame", `${ref.role}_url`)) !== url) return 0;
+      frames.add(ref.role);
+    } else if (list[index++] !== url) return 0;
+  }
+  const count = frames.size + index;
+  return frames.size > 0 && index === list.length && count <= (mode.attachmentLimits?.maxImages ?? Infinity) ? count : 0;
+}
+
 /**
  * Ensure every contract reference has a provider-reachable URL. The
  * ExecutionContract deliberately stores asset identity, not transient URLs;
@@ -128,6 +152,7 @@ function referenceChannelCount(parameters: Record<string, unknown>, group: RunRe
  */
 function assertResolvedReferences(
   input: GenerationProviderRequestInputV1,
+  mode: ArchetypeMode | null,
   combineKey: string | null,
   isDeliverable: ProviderReferenceValueValidator,
 ): void {
@@ -142,6 +167,7 @@ function assertResolvedReferences(
     referenceChannelCount(parameters, groupOf("role-objects", "image_with_roles")),
     referenceChannelCount(parameters, groupOf("frame", "first_frame_url")) + referenceChannelCount(parameters, groupOf("frame", "last_frame_url")),
     combined,
+    combineKey ? 0 : approvedSplitImageCount(input, mode),
   );
   const videoAvailable = referenceChannelCount(parameters, groupOf("list", "video_urls"));
   const audioAvailable = referenceChannelCount(parameters, groupOf("list", "audio_urls"));
@@ -200,7 +226,7 @@ export function placeRunReferences(
     }
   }
   const projected = { ...input, parameters };
-  assertResolvedReferences(projected, combineKey, isDeliverable);
+  assertResolvedReferences(projected, mode, combineKey, isDeliverable);
   return { ...projected, placedReferenceKeys };
 }
 

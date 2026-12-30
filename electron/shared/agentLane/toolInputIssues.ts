@@ -445,7 +445,7 @@ export function issuesFromParameterRejection(rejection: ParameterRejectionLike):
     case "unknown_parameter":
       return [{ path, kind: "unknown_field",
         ...(rejection.allowedKeys?.length ? { allowed: rejection.allowedKeys.slice(0, ALLOWED_FIELD_LIMIT) } : {}),
-        ...(rejection.useField ? { nearest: rejection.useField, note: `this belongs in the draft field ${rejection.useField}, not in parameters` }
+        ...(rejection.useField ? { nearest: rejection.useField, note: `move this option from options to the draft field ${rejection.useField}` }
           : rejection.closestKey ? { nearest: rejection.closestKey } : {}) }];
     case "parameter_type_mismatch":
       return [{ path, kind: "wrong_type", ...(rejection.expectedType ? { expected: rejection.expectedType } : {}) }];

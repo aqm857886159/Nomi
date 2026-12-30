@@ -165,9 +165,34 @@ describe('方式菜单穷举（视频档案 × 每种方式 × 0–4 张图）',
     expect(item.menu!.rows.map((row) => modeRowName(tOf('en'), row))).toEqual([EN.T2V, EN.I2V, EN.REF, EN.FL])
   })
 
-  it('可灵 4.0 只有两种：文生视频 / 图生视频（首尾帧并在图生视频里）', () => {
+  it.each(['flux-3-video', 'flux-3-video-sample'])('%s 单段续拍保留动作名和同菜单的图生视频', (id) => {
+    const { archetype, menu } = cases.find((item) => item.archetype.id === id && item.inputName === 'video')!
+    const extension = archetype.modes.find((mode) => mode.id === 'v2v')!
+    expect(menu!.rows.map((row) => [row.id, modeRowName(tOf('zh-CN'), row), row.kind])).toEqual([
+      ['t2v', ZH.T2V, 'text'],
+      ['i2v', ZH.I2V, 'image'],
+      ['v2v', extension.vendorTerm, 'reference'],
+    ])
+    expect(menu!.rows.find((row) => row.id === 'v2v')!.disabled).toBe(false)
+  })
+
+  it('lets the creator choose a Muse source task without attaching a video first', () => {
+    const item = cases.find(row => row.archetype.id === 'muse-video-ext' && row.inputName === 'none')!
+    expect(item.resolved.mode.id).toBe('t2v')
+    for (const id of ['v2v', 'edit', 'extend']) {
+      expect(item.menu?.rows.find(row => row.id === id)?.disabled).toBe(false)
+    }
+  })
+
+  it('可灵 4.0 保留文生和图生，放一段视频可选参考、编辑与续写', () => {
     const kling = cases.find((item) => item.archetype.id === 'kling-v4' && item.inputName === 'none')!
-    expect(kling.menu!.rows.map((row) => modeRowName(tOf('zh-CN'), row))).toEqual([ZH.T2V, ZH.I2V])
+    expect(kling.menu!.rows.map((row) => row.id)).toEqual(['t2v', 'i2v', 'reference', 'edit', 'extend'])
+    expect(kling.menu!.rows.slice(0, 2).map((row) => modeRowName(tOf('zh-CN'), row))).toEqual([ZH.T2V, ZH.I2V])
+    const withVideo = cases.find((item) => item.archetype.id === 'kling-v4' && item.inputName === 'video')!
+    expect(withVideo.menu!.rows.filter((row) => !row.disabled).map((row) => row.id)).toEqual(['reference', 'edit', 'extend'])
+    const two = cases.find((item) => item.archetype.id === 'kling-v4' && item.inputName === 'two')!
+    expect(modeForInputs(two.archetype, two.inputs, { modeId: 'i2v', chosenBy: 'unknown' }))
+      .toMatchObject({ mode: { id: 'i2v' }, status: 'ok', taken: 2 })
   })
 })
 

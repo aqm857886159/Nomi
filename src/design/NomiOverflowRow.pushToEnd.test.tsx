@@ -105,3 +105,17 @@ describe('NomiOverflowRow pushToEnd', () => {
     }
   })
 })
+
+it('only mounts the menu when all commands are menu-only', async () => {
+  await act(async () => {
+    root.render(
+      <TooltipProvider>
+        <NomiOverflowRow overflowItems={[{ id: 'copy', label: 'Copy', onSelect: () => undefined }]} overflowLabel="Options" />
+      </TooltipProvider>,
+    )
+  })
+  const row = host.querySelector('[data-nomi-overflow-row]')!
+  expect(row.querySelector('[data-overflow-trigger]')).not.toBeNull()
+  expect(row.querySelector('[data-overflow-item]')).toBeNull()
+  expect(resized.has(row)).toBe(false)
+})

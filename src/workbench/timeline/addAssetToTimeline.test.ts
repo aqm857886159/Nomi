@@ -93,6 +93,40 @@ describe('asset timeline actions', () => {
     expect(still?.frameCount).toBe(90)
   })
 
+  it('rejects poster-only video before probing or materializing a clip', async () => {
+    const poster = {
+      ...payload('video'),
+      renderUrl: 'nomi-local://poster.jpg',
+      durationSeconds: 8,
+    }
+    expect(assetRefFromDragPayload(poster)).toBeNull()
+
+    const asset = assetRefFromDragPayload(payload('video'))!
+    const probes = {
+      readVideoMetadata: vi.fn(async () => ({ durationSeconds: 8, aspectRatio: undefined })),
+      readAudioDuration: vi.fn(async () => null),
+    }
+    expect(await buildAssetTimelineClip(
+      { ...asset, renderUrl: poster.renderUrl, durationSeconds: 8 },
+      { fps: 30, startFrame: 0 },
+      probes,
+    )).toBeNull()
+    expect(probes.readVideoMetadata).not.toHaveBeenCalled()
+  })
+
+  it.each(['video', 'audio'] as const)(
+    'does not assign fallback seconds to an unmeasured %s payload',
+    async (kind) => {
+      const asset = assetRefFromDragPayload(payload(kind))!
+      expect(asset.durationSeconds).toBeUndefined()
+      expect(assetToDragPayload(asset).durationSeconds).toBeUndefined()
+      expect(await buildAssetTimelineClip(asset, { fps: 30, startFrame: 0 }, {
+        readVideoMetadata: async () => null,
+        readAudioDuration: async () => null,
+      })).toBeNull()
+    },
+  )
+
   it('preserves known canvas duration on Asset Library drag when probe fails, while still rejecting truly unknown video', async () => {
     const store = useWorkbenchStore.getState
     const timeline = createDefaultTimeline()

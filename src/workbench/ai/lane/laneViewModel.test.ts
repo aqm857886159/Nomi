@@ -69,6 +69,29 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
 }
 
 describe('laneViewModel', () => {
+  it('only the host receipt can distinguish an explicit stop from an interrupted or old result', () => {
+    const cancelled = { code: 'capability_cancelled' }
+    const rows = [
+      { failure: cancelled, stopOutcome: 'stopped' as const },
+      { failure: cancelled },
+      { failure: { code: 'capability_receipt_unresolved' }, stopOutcome: 'check' as const },
+    ].map((meta, i) => toolRow({ toolCallId: `call-${i}`, toolName: 'preview_timeline', status: 'failed',
+      text: 'Tool execution was cancelled before completion.', meta }))
+    rows.push(part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
+      data: { toolCallId: 'call-0', toolName: 'preview_timeline', decision: 'cancelled', cause: 'stopped' } }))
+    const view = laneViewModel(projection(rows), { ...labels, toolFailure: () => 'Keep the genuine error.' })
+    const receipts = view.items.flatMap(item => item.kind === 'tool' ? [item.receipt] : [])
+    expect(receipts).toMatchObject([
+      { status: 'output-denied', stopOutcome: 'stopped' },
+      { status: 'output-error', summary: 'Keep the genuine error.' },
+      { status: 'output-error', stopOutcome: 'check', failure: { code: 'capability_receipt_unresolved' } },
+    ])
+    expect(receipts[0]).not.toHaveProperty('failure')
+    expect(receipts[0]?.summary).toBeUndefined()
+    expect(receipts[0]?.output).toBeUndefined()
+    expect(receipts[1]).not.toHaveProperty('stopOutcome')
+  })
+
   it('keeps the fresh body model-only and marks only confirmed rereads', () => {
     const failure = laneToolPublicFailure({ code: 'capability_target_stale', staleReason: 'creator_hand_edit',
       message: 'Target changed.', nextAction: 'Revise.', now: 'private body' })

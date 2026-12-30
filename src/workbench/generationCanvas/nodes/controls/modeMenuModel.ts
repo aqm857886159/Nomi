@@ -23,7 +23,7 @@ export type ModeMenuRow = {
   id: string
   /** 这一行是哪一类（定图标）；撞名时类不变、名字改用档案真名。 */
   kind: ModeDisplayKind
-  /** 有它就用它当名字：kind 是 other，或两个方式归成同一类（撞名）时的档案真名（已翻译过的 vendorTerm）；否则按 kind 取统一叫法。 */
+  /** 有它就用它当名字：未分类、撞名或单段视频编辑时的档案真名（已翻译过的 vendorTerm）；否则按 kind 取统一叫法。 */
   vendorTerm?: string
   disabled: boolean
   description: ModeMenuText
@@ -175,14 +175,17 @@ export function buildModeMenu(args: {
     const { kind, clash } = named[index]!
     const transition = args.transition?.(mode)
     const takesEffect = transition ? transition.kind === 'convert' : modeForInputs(archetype, inputs, { modeId: mode.id, chosenBy: 'human' }, { firstFrameEmpty }).mode.id === mode.id
-    const name: ModeMenuText | string = clash || kind === 'other' ? termOf(mode) : { key: modeKindNameKey(kind) }
+    // 单段源视频编辑保留档案里的动作名。先消解撞名，才能保留同菜单的图生视频和原图标。
+    const source = mode.slots.length === 1 ? slotOf(mode, 'video_ref') : undefined
+    const singleVideoEdit = mode.intent === 'edit' && source?.min === 1 && capacity(source) === 1
+    const name: ModeMenuText | string = clash || kind === 'other' || singleVideoEdit ? termOf(mode) : { key: modeKindNameKey(kind) }
     const description = transition?.kind === 'blocked' ? { key: `${KEY}.${transition.reason}` } : takesEffect
       ? enabledDescription(shape, mode)
       : inputs.length === 0 ? emptyDescription(shape, mode) : blockedDescription(mode, inputs, firstFrameEmpty, name)
     return {
       id: mode.id,
       kind,
-      ...(clash || kind === 'other' ? { vendorTerm: termOf(mode) } : {}),
+      ...(typeof name === 'string' ? { vendorTerm: name } : {}),
       disabled: !takesEffect,
       description,
     }
