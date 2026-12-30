@@ -26,9 +26,10 @@ test('P2 现案反例：生成文件被篡改或缺失时 --check 必须报红',
   const expected = await generateModelFactsOutputs(repoRoot)
 
   // 复制必需只读输入源（指向仓库里的真实 node_modules/@earendil-works/pi-ai 与 electron/catalog）
-  fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tmp, 'node_modules'))
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tmp, 'node_modules'), linkType)
   fs.mkdirSync(path.join(tmp, 'electron'), { recursive: true })
-  fs.symlinkSync(path.join(repoRoot, 'electron/catalog'), path.join(tmp, 'electron/catalog'))
+  fs.symlinkSync(path.join(repoRoot, 'electron/catalog'), path.join(tmp, 'electron/catalog'), linkType)
   fs.mkdirSync(path.join(tmp, 'electron/shared'), { recursive: true })
 
   // 1) 缺失生成文件 → 必红
