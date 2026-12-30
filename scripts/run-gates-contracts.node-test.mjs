@@ -314,6 +314,12 @@ test('同一实现文件或散落在其他命令的参数不能替代显式执�
   assert.deepEqual(checkCoverage(scripts).missing, ['check:example'])
   scripts.gates = 'echo pnpm run check:example && echo scripts/run-gates-contracts.mjs check:example'
   assert.deepEqual(checkCoverage(scripts).missing, ['check:example'])
+  scripts.gates = 'echo "sample && pnpm run check:example && done"'
+  assert.deepEqual(checkCoverage(scripts).missing, ['check:example'])
+  scripts.gates = 'node scripts/run-gates-contracts.mjs --advisory=check:example lint'
+  assert.deepEqual(checkCoverage(scripts).missing, ['check:example'])
+  scripts.gates = 'python3 scripts/with-gates-lock.py --command "echo ok && pnpm run check:example"'
+  assert.deepEqual(checkCoverage(scripts).missing, [])
   scripts.gates = 'pnpm run check:example'
   assert.deepEqual(checkCoverage(scripts).missing, [])
 })

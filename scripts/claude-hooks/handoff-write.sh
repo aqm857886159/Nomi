@@ -16,11 +16,11 @@ command -v python3 >/dev/null 2>&1 || exit 0
 DIR="$ROOT/.claude/handoff"
 TS=$(date +%Y%m%d-%H%M%S)
 
-CARD=$(python3 - "$TS" 3<<<"$INPUT" <<'PY'
+CARD=$(SC_INPUT="$INPUT" python3 -X utf8 - "$TS" <<'PY'
 import json, os, sys
 
 try:
-    event = json.load(os.fdopen(3))
+    event = json.loads(os.environ['SC_INPUT'])
     path = event.get('transcript_path')
     if event.get('trigger') != 'auto' or not path or not os.path.isfile(path):
         sys.exit(0)

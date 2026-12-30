@@ -11,6 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parse } from 'shell-quote'
 import { TIER_COMMANDS } from './run-gates-tests.mjs'
 import { SLOW_TEST_FILES } from './pre-push-related-tests.mjs'
 
@@ -59,24 +60,32 @@ function readPackageJson() {
  * 不认得的写法宁可漏认（漏认 = 那个脚本没被算作已覆盖 = 报红），也不瞎认——
  * 本门岗的失败方向必须是「多报红」而不是「多报绿」：假红看得见，假绿看不见。
  */
+function* gateInvocations(command) {
+  const steps = [[]]
+  for (const token of parse(command, name => '$' + name)) {
+    if (['&&', '||', ';'].includes(token.op)) steps.push([])
+    else steps.at(-1).push(token)
+  }
+  for (const argv of steps) {
+    // 普通参数里写的命令只是文字。只有仓内锁的 --command 参数还要当作命令解析。
+    if (argv[0] !== 'python3' || !['scripts/with-gates-lock.py', './scripts/with-gates-lock.py'].includes(argv[1])) yield argv
+    else if (argv[2] === '--') yield argv.slice(3)
+    else if (argv[2] === '--command' && typeof argv[3] === 'string') yield* gateInvocations(argv[3])
+  }
+}
+
 function extractScriptRefs(command, knownScripts) {
   const refs = new Set()
-  // 仅展开仓内锁包装器执行的命令，普通命令的参数不算执行边。
-  const shell = command.replace(/^python3 (?:\.\/)?scripts\/with-gates-lock\.py --(?:command\s+["']?)?\s*/, '')
-  for (const step of shell.split(/&&|\|\||[;\n]/)) {
-    const [bin, arg, ...args] = step.trim().replace(/["']$/, '').split(/\s+/)
+  for (const [bin, arg, ...args] of gateInvocations(command)) {
     if (['pnpm', 'npm', 'yarn'].includes(bin)) {
       const name = arg === 'run' ? args[0] : arg
       if (knownScripts.has(name)) refs.add(name)
     }
-    if (bin !== 'node' || !arg) continue
+    if (bin !== 'node' || typeof arg !== 'string') continue
     const runner = arg.replace(/^\.\//, '')
     if (runner === GATES_RUNNER) {
-      for (const token of args) {
-        for (const name of token.replace(/^--advisory=/, '').split(',')) {
-          if (knownScripts.has(name)) refs.add(name)
-        }
-      }
+      // runner 只执行独立实参，--advisory= 负责标记，不会另起一项。
+      for (const name of args) if (knownScripts.has(name)) refs.add(name)
     }
     if (runner === TIER_RUNNER) {
       for (const tier of Object.values(TIER_COMMANDS)) {
