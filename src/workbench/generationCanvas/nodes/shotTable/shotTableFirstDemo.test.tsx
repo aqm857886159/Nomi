@@ -118,6 +118,88 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     vi.unstubAllGlobals()
   })
 
+
+  describe('图 33 冷缓存', () => {
+    function LiveStrip() {
+      const demo = useVideoSplitFirstDemoStore((s) => s.active)
+      return demo
+        ? <ShotTableFirstDemoStrip node={sampleVideoNode} demo={demo} reportFeedback={() => {}} />
+        : null
+    }
+
+    const paint = async (filmstrip: Record<string, unknown>) => {
+      mocks.filmstrip = filmstrip
+      await act(async () => { root!.render(<MantineProvider><LiveStrip /></MantineProvider>) })
+    }
+    const tick = async (ms: number) => {
+      await act(async () => { vi.advanceTimersByTime(ms) })
+    }
+    const visible = () => [...document.querySelectorAll<HTMLElement>('[data-video-split-demo-tile]')]
+      .filter((el) => Number(el.style.opacity) > 0)
+    const connect = () => document.querySelector<HTMLButtonElement>('[data-video-split-demo-cta="connect"]')
+    const strip = { status: 'ready', url: 'nomi-local://cache/strip.jpg', tiles: 16, tileAspect: 9 / 16 }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] })
+      seedShotTableCatalog(false)
+      root = createRoot(document.body.appendChild(document.createElement('div')))
+      expect(maybeStartVideoSplitFirstDemo(sampleVideoNode.id)).toBe(true)
+    })
+
+    afterEach(async () => {
+      await act(async () => { dismissVideoSplitFirstDemo(sampleVideoNode.id) })
+      vi.useRealTimers()
+    })
+
+    it('胶片解码后才从第一格起播，缓存等待不抵扣动画时长', async () => {
+      await paint({ status: 'pending' })
+      await tick(640)
+      expect(connect()?.disabled).toBe(false)
+      expect.soft(visible()).toHaveLength(0)
+      await paint(strip)
+      expect(visible()).toHaveLength(1)
+      expect(visible()[0]?.querySelector<HTMLElement>('span[style]')?.style.backgroundImage).toContain('strip.jpg')
+      await tick(640)
+      expect(visible().length).toBeGreaterThan(1)
+      expect(visible().length).toBeLessThan(9)
+      await tick(680)
+      expect(visible()).toHaveLength(9)
+      expect(visible().map((tile) => {
+        const frame = tile.querySelector<HTMLElement>('span[style]')
+        expect(frame?.style.backgroundImage).toContain('strip.jpg')
+        return Math.round(parseFloat(frame!.style.backgroundPosition) * 15 / 100)
+      })).toEqual([0, 2, 4, 6, 8, 9, 11, 13, 15])
+      expect(mocks.deconstructToShotTable).not.toHaveBeenCalled()
+    })
+
+    it('在等待中接管，迟到的真帧直接定格，不补播', async () => {
+      await paint({ status: 'pending' })
+      await tick(320)
+      await act(async () => { window.dispatchEvent(new Event('pointerdown', { bubbles: true })) })
+      expect.soft(visible()).toHaveLength(0)
+      await paint(strip)
+      expect(visible()).toHaveLength(9)
+      await tick(320)
+      expect(visible()).toHaveLength(9)
+      expect(connect()?.disabled).toBe(false)
+      expect(mocks.deconstructToShotTable).not.toHaveBeenCalled()
+    })
+
+    it.each(['pending', 'failed'])('%s 不用封面冒充拆镜，入口始终可用，迟到结果不重开', async (status) => {
+      await paint({ status })
+      await tick(5000)
+      expect.soft(visible()).toHaveLength(0)
+      expect(connect()?.disabled).toBe(false)
+      await act(async () => { connect()!.click() })
+      expect(mocks.openModelCatalog).toHaveBeenCalledTimes(1)
+      expect(mocks.deconstructToShotTable).not.toHaveBeenCalled()
+      await paint(strip)
+      await tick(1600)
+      expect(document.querySelector('[data-video-split-demo]')).toBeNull()
+      expect(useVideoSplitFirstDemoStore.getState().active).toBeNull()
+    })
+  })
+
   it('纯函数：逐格递增、reduced-motion 直接定格、tile 映射与时长镜数估算正确', () => {
     expect(computeVideoSplitVisibleCount(0, false)).toBe(1)
     expect(computeVideoSplitVisibleCount(600, false)).toBeGreaterThan(1)

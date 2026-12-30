@@ -17,7 +17,6 @@ import { CANVAS_LAYER } from '../../reactFlow/canvasLayerOrder'
 import { sendCostPrinted } from '../../spend/sendCostFormat'
 import { knownDurationOf } from '../extractVideoFrameToNode'
 import { useNodeAttachedPanel } from '../nodeAttachedPanel'
-import { readNodeMediaAspectRatio } from '../nodeSizing'
 import { useDeconstructActions } from './deconstructLegChoice'
 import { lastDeconstructModelChoice } from './shotTableModelChoice'
 import { deconstructToShotTable } from './factBridge'
@@ -27,6 +26,7 @@ import {
   computeFilmstripTileIndex,
   dismissVideoSplitFirstDemo,
   estimateDeconstructShotCount,
+  playVideoSplitFrames,
   resolveVisionPreclickEstimate,
   type VideoSplitFirstDemoView,
 } from './shotTableFirstDemo'
@@ -62,14 +62,16 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
   })
 
   const filmstrip = useFilmstrip(node.result?.url)
+  const ready = filmstrip?.status === 'ready'
+  React.useEffect(() => {
+    if (ready && (!host || active)) playVideoSplitFrames(node.id)
+  }, [active, host, node.id, ready])
+
   const tables = useGenerationCanvasStore(useShallow((state) => state.nodes.filter((card) => card.kind === 'shot_table')))
   const source = React.useMemo(() => lastDeconstructModelChoice(tables), [tables])
   const { action, vision, blockedReason } = useDeconstructActions(source, Boolean(node.result?.url))
   const durationSeconds = knownDurationOf(node)
   const shotCount = estimateDeconstructShotCount(durationSeconds)
-  const tileAspect = clampedTileAspect(
-    filmstrip?.status === 'ready' ? filmstrip.tileAspect : (readNodeMediaAspectRatio(node) ?? undefined),
-  )
   const estimate = React.useMemo(
     () => (action.kind === 'split' ? resolveVisionPreclickEstimate(vision.eligibleOptions, source.visionModel, shotCount) : { known: false as const }),
     [action.kind, shotCount, source.visionModel, vision.eligibleOptions],
@@ -82,7 +84,6 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
         t,
       ).text
     : undefined
-  const fallbackPoster = node.result?.thumbnailUrl
   if (host && !active) return null
 
   const handleConnect = (): void => {
@@ -120,12 +121,10 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
         data-board="video-split-demo.shot-strip"
         className="grid w-full grid-cols-9 gap-1.5"
       >
-        {SLOTS.map((index) => {
+        {ready && SLOTS.map((index) => {
           const revealed = index < demo.visibleCount
           const targetOpacity = VIDEO_SPLIT_DEMO_OPACITIES[index] ?? 0.12
-          const tileIndex = filmstrip?.status === 'ready'
-            ? computeFilmstripTileIndex(index, VIDEO_SPLIT_DEMO_COUNT, filmstrip.tiles)
-            : 0
+          const tileIndex = computeFilmstripTileIndex(index, VIDEO_SPLIT_DEMO_COUNT, filmstrip.tiles)
           return (
             <div
               key={index}
@@ -139,26 +138,17 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
               <div
                 aria-label={t('shotTable.firstDemo.shotLabel', { index: index + 1 })}
                 className="relative max-h-[156px] w-full overflow-hidden rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05"
-                style={{ aspectRatio: String(tileAspect) }}
+                style={{ aspectRatio: String(clampedTileAspect(filmstrip.tileAspect)) }}
               >
-                {filmstrip?.status === 'ready' ? (
-                  <span
-                    aria-hidden="true"
-                    className="block size-full bg-no-repeat"
-                    style={{
-                      backgroundImage: `url(${JSON.stringify(filmstrip.url)})`,
-                      backgroundSize: `${filmstrip.tiles * 100}% 100%`,
-                      backgroundPosition: `${filmstrip.tiles > 1 ? (tileIndex / (filmstrip.tiles - 1)) * 100 : 0}% 0%`,
-                    }}
-                  />
-                ) : fallbackPoster ? (
-                  <img
-                    src={fallbackPoster}
-                    alt=""
-                    draggable={false}
-                    className="size-full object-cover"
-                  />
-                ) : null}
+                <span
+                  aria-hidden="true"
+                  className="block size-full bg-no-repeat"
+                  style={{
+                    backgroundImage: `url(${JSON.stringify(filmstrip.url)})`,
+                    backgroundSize: `${filmstrip.tiles * 100}% 100%`,
+                    backgroundPosition: `${filmstrip.tiles > 1 ? (tileIndex / (filmstrip.tiles - 1)) * 100 : 0}% 0%`,
+                  }}
+                />
               </div>
               <span className="mt-1 select-none text-caption tabular-nums text-nomi-ink-60">{index + 1}</span>
             </div>
@@ -167,7 +157,7 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
       </div>
       <div
         data-video-split-demo-bar=""
-        className="mt-3 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2"
+        className={cn('flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2', ready && 'mt-3')}
       >
         <span
           data-video-split-demo-question=""

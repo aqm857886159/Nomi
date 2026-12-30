@@ -164,11 +164,18 @@ export function maybeStartVideoSplitFirstDemo(nodeId: string): boolean {
     })
     return true
   }
-  const startedAt = performance.now()
   useVideoSplitFirstDemoStore.setState({
     active: { nodeId, visibleCount: 1, settled: false },
   })
-  attachMotionSettleListeners(startedAt)
+  attachMotionSettleListeners(performance.now())
+  return true
+}
+
+/** 胶片解码后才计时。等待时已接管、关闭或切到别的节点，都不补播。 */
+export function playVideoSplitFrames(nodeId: string): void {
+  const demo = useVideoSplitFirstDemoStore.getState().active
+  if (demo?.nodeId !== nodeId || demo.settled || activeFrameId !== null) return
+  const startedAt = performance.now()
   const tick = (): void => {
     const current = useVideoSplitFirstDemoStore.getState().active
     if (!current || current.nodeId !== nodeId || current.settled) {
@@ -187,7 +194,6 @@ export function maybeStartVideoSplitFirstDemo(nodeId: string): boolean {
     activeFrameId = requestAnimationFrame(tick)
   }
   activeFrameId = requestAnimationFrame(tick)
-  return true
 }
 
 /** 订阅某视频节点此刻的首次拆片子示范状态。 */
