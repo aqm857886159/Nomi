@@ -94,12 +94,12 @@
 
 历史清单中无法确认的锚点写「未定」。已有的走查说明保存在可选字符串数组 `assertions` 中。迁移保留各元素原状态、责任人和用户决定。确认对应组件后即可补入锚点。
 
-- `check:board-parity` 校验每张清单。R2、R3、R5–R8 检查元素身份与状态、缺项主人、推迟或放弃的用户原话与日期、旧功能去处、状态词表和 PR 正文认领。R9 要求 2026-12-27 起的板 `priorArt` 是一行指路，本机设了 `NOMI_DESIGN_REPO`（设计资料库的本机路径）就进去核那次提交里真有这份，没设就明说没核；更早的板不查这一栏。
+- `check:board-parity` 校验每张清单。R2、R3、R5–R8 检查元素身份与状态、缺项主人、推迟或放弃的用户原话与日期、旧功能去处、状态词表。R9 要求 2026-12-27 起的板 `priorArt` 是一行指路，本机设了 `NOMI_DESIGN_REPO`（设计资料库的本机路径）就进去核那次提交里真有这份，没设就明说没核；更早的板不查这一栏。
 - 边界表 R10（`boundarySheet`）：日期目录 ≥ 2026-11-13 的板必须有。是数组时至少 1 行，每行 `where / max / source / layout / board / element` 六个字段都非空，`board` 是同目录里存在的板名，`element` 是本清单里存在的元素 id；是 `{ none }` 时原因非空。更早的板不查，但写了就按同样的规则查。状态词表加了 `max-count`（元素要覆盖「最大数量」时用）。
 - 设计流程输入 R12–R15（2026-11-14 用户拍板的几句的执行）：只查日期目录 ≥ 2026-11-15 的板（目录名带后缀按开头日期算，取不到看 `approvedOn`），更早的板不追溯、写了也不查。
   - R12 出现在哪几处：门岗列出直接引用 `components` 里每个文件的源文件（`src/`、`electron/` 下，测试文件和只取类型的引用不算，设计实验室的屏算；桶文件 `export { X } from` 不算一处，换成从桶里取了 X 的文件；更远的间接引用不追），每个都要在某行 `appearsIn.files` 里，或在 `appearsInExcluded` 里写理由。`components` 里的文件互相引用不算一处。
   - R13 普查加列：`functionCensus` 每项有 `placement`；`menu` 要 `frequency` 和 `peerPlacement`；没删的要 `ifRemoved`。
-  - R14 以前定过什么：`priorDecisions` ≥1 行，或 `{ notFound }`。
+  - 以前定过什么：`priorDecisions` ≥1 行，或 `{ notFound }`。
   - R15 边界表覆盖：`states` 里有 `max-count` 或 `long-text` 的元素，必须被边界表某一行的 `element` 指到；边界表写 `{ none }` 却有这样的元素也红。它查不到「这个元素会变多却没标 `max-count`」——那一步还是出图的人数。
   - 合同差异口径（`compareBoardManifests`，短档核实「base/head 清单有没有差异」用）：`components / appearsIn / appearsInExcluded / priorDecisions` 和普查的四个新列是出图依据，不算差异；`priorArt` 照旧算。
 - R17 按元素检查生产组件 `component`。已放弃和已移除的元素豁免，历史缺口沿用 `scripts/board-component-legacy.json` 的只减不增上限。
@@ -107,4 +107,4 @@
 
 ## 方向检查（自写登记 gate-family）
 
-拍板清单的状态、主人与用户决定由 `scripts/check-board-parity.mjs` 维护，状态登记在 `tests/ux/design-lab/labStates.mjs`，浏览器定位和断言归 Playwright。门岗随 `gate-family` 于 2026-11-30 复评，依据见 [第三轮独立方向检查 §5](../plan/2026-11-27-direction-check-board-diff-r3.md)。
+拍板清单的状态、主人与用户决定由 `scripts/check-board-parity.mjs` 维护，状态登记在 `tests/ux/design-lab/labStates.mjs`，浏览器定位和断言归 Playwright。验收流程见 [交付与评审](delivery-and-review.md)。

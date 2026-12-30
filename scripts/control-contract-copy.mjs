@@ -20,8 +20,6 @@
 //
 // 诚实边界：只看走 i18n 的文案（硬编码中文由 check:i18n 拦，不重做）；
 // 「一屏是不是只有一个主动作」「这个动作有没有公认图形」是构图与隐喻判断，任何 AST 都测不了。
-//
-// 棘轮：scripts/control-copy-baseline.json，只减不增。
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'

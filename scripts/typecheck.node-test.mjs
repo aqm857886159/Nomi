@@ -104,7 +104,7 @@ test('没跑起来也算红（失败方向只有一个）', async () => {
 test('动过任何代码 / JSON / 锁文件就选中 typecheck，含没有任何工程直接收录的间接依赖与已删文件；只改文档不选', async () => {
   const { touchesGateInputs } = await import('./pre-push-gate-inputs.mjs')
   for (const file of ['electron/agentLane/laneHostDrive.mts', 'tests/setup/modalTitleAssertions.ts', 'src/ui/app-shell/shell/ShellTopBar.tsx',
-    'electron/agentLane/deleted-file.mts', 'tests/ux/fixtures/deep/nested.tsx', 'tsconfig.app.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json']) {
+    'electron/agentLane/deleted-file.mts', 'tests/ux/fixtures/deep/nested.tsx', 'tsconfig.app.json', 'package.json', 'pnpm-lock.yaml']) {
     assert.equal(touchesGateInputs('typecheck', [file]), true, file)
   }
   assert.equal(touchesGateInputs('typecheck', ['docs/engineering/x.md', 'src/styles/app.css']), false)
