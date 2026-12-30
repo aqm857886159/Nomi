@@ -4,7 +4,7 @@
 //   时间轴的一段  nomi:clip/<片段>
 //   片子的第几秒  nomi:time/<秒>
 // `n` 是它在这句话里的号（①②③）。用户指的才有；助手说到一样东西时没有。
-import { MIN_REGION_SIDE, type RegionRect } from '../../generationCanvas/regionEdit/regionEdit'
+import { MIN_REGION_SIDE, type RegionRect } from './imageRegion'
 
 export type Thing =
   | Readonly<{ kind: 'node'; nodeId: string; take?: string }>
@@ -90,24 +90,5 @@ export function nextNumber(links: readonly ThingLink[]): number {
   return Math.max(0, ...links.map((link) => link.n ?? 0)) + 1
 }
 
-/**
- * 小图只露出圈住的那一块：窗口多宽多高、整张图在窗口后面多大、往左上挪多少。
- * 圈得又长又窄时窗口宽夹在上下限里，居中露一截。
- */
-export function croppedPicture(box: RegionRect, aspect: number, height: number, limits: Readonly<{ min: number; max: number }>): Readonly<{
-  width: number; height: number; image: Readonly<{ width: number; height: number; left: number; top: number }>
-}> {
-  const wanted = (box.width / box.height) * aspect * height
-  const width = Math.min(limits.max, Math.max(limits.min, wanted))
-  // 盖满窗口的最小放大：图的显示高 = 让圈住的那一块既够宽又够高。
-  const imageHeight = Math.max(height / box.height, width / box.width / aspect)
-  const imageWidth = imageHeight * aspect
-  return {
-    width, height,
-    image: {
-      width: imageWidth, height: imageHeight,
-      left: width / 2 - (box.x + box.width / 2) * imageWidth,
-      top: height / 2 - (box.y + box.height / 2) * imageHeight,
-    },
-  }
-}
+/** 号写成字：①②③，过了二十写 (21)。 */
+export const thingMark = (n: number): string => (n <= 20 ? String.fromCodePoint(0x245f + n) : `(${n})`)

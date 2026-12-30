@@ -3,7 +3,7 @@
 import React, { type JSX } from 'react'
 import { NomiMarkdown } from '../../common/NomiMarkdown'
 import { useTranslation } from 'react-i18next'
-import { parseThingUrl } from '../pointer/thingLink'
+import { parseThingUrl } from '../../../../electron/shared/thingLink'
 import { ThingTag } from '../pointer/ThingTag'
 import type { V4AssistantStatus } from './agentPanelV4Types'
 

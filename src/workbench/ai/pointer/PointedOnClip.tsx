@@ -3,7 +3,7 @@ import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { PointedNumber } from './PointedNumber'
 import { pointAt, usePointing, useThingsOnClip } from './pointedThings'
-import { sameThing, type Thing } from './thingLink'
+import { sameThing, type Thing } from '../../../../electron/shared/thingLink'
 import { useLitFromHost } from './useLitFromHost'
 
 /**

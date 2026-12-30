@@ -7,7 +7,7 @@ import { AssetThumb } from './AssetTile'
 import { ReferenceNamesContext } from './referenceNames'
 import type { AssetKind, AssetRef } from './assetTypes'
 import { ThingTag } from '../ai/pointer/ThingTag'
-import { parseThingUrl } from '../ai/pointer/thingLink'
+import { parseThingUrl } from '../../../electron/shared/thingLink'
 
 // @ 内联媒体引用 chip 的 nodeview 组件:句中「16px 小图 + 名字」（B3：不写图1、图2）。
 // 名字由宿主经 ReferenceNamesContext 给（画布生成框 / 分镜行）；没有登记的地方（Agent 消息、旧引用）仍回落到「图片N」。

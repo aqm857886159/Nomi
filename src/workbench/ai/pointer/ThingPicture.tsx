@@ -1,11 +1,11 @@
 import React, { type JSX } from 'react'
 import { useFilmstrip } from '../../../media/useFilmstrip'
 import { cn } from '../../../utils/cn'
-import type { RegionRect } from '../../generationCanvas/regionEdit/regionEdit'
+import type { RegionRect } from '../../../../electron/shared/imageRegion'
 import { filmstripCell, resolveTimelineClipPreviewMedia } from '../../timeline/timelineClipPreview'
 import { usePlayableClip } from '../../timeline/timelinePlaybackUrl'
 import type { TimelineClip } from '../../timeline/timelineTypes'
-import { croppedPicture } from './thingLink'
+import { croppedPicture } from './croppedPicture'
 
 /** 小图最窄、最宽是它高的几倍：再瘦高的图也认得出，再宽的也不把一句话撑开。 */
 const LIMITS = { min: 0.7, max: 1.8 } as const

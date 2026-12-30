@@ -18,7 +18,7 @@ import type { GenerationNodeResult } from '../../generationCanvas/model/generati
 import { listNodeMediaResults, resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
 import { canvasImageSourceOf, canvasVideoPosterOf } from '../../generationCanvas/nodes/canvasImageSource'
 import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
-import type { RegionRect } from '../../generationCanvas/regionEdit/regionEdit'
+import type { RegionRect } from '../../../../electron/shared/imageRegion'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useHoverLink } from '../../generationCanvas/store/nodeExternalHighlightStore'
@@ -31,7 +31,7 @@ import { ActionIcon } from '../v4/AgentPanelV4Icons'
 import { PointedNumber } from './PointedNumber'
 import { lightThing, ThingTagRemoval, unlightThing, usePointing, useThingGlow } from './pointedThings'
 import { revealThing } from './revealThing'
-import { parseThingUrl, type Thing } from './thingLink'
+import { parseThingUrl, type Thing } from '../../../../electron/shared/thingLink'
 import { ClipPicture, StillPicture, type PictureSize } from './ThingPicture'
 
 const SMALL: PictureSize = { height: 20 }

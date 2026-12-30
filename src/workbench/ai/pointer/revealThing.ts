@@ -2,7 +2,7 @@
 import { useWorkbenchStore } from '../../workbenchStore'
 import { flashThing } from './pointedThings'
 import { revealNodeFromChat } from './revealNodeFromChat'
-import type { Thing } from './thingLink'
+import type { Thing } from '../../../../electron/shared/thingLink'
 
 /** 正开着的这一页就有时间轴：留在这一页，收着的话展开。没有时间轴的页才换到剪辑页。 */
 function showTimeline(): void {

@@ -1,7 +1,7 @@
 // 屏「指到的东西」· 圆的还是方的：10 月 23 日那张板上句中小标签是圆的，这一版是方的。同一段话、同两只杯子，并排给人挑。
 import React, { type JSX } from 'react'
 import { NodePointer } from '../../../../workbench/ai/pointer/NodePointer'
-import { parseThingUrl } from '../../../../workbench/ai/pointer/thingLink'
+import { parseThingUrl } from '../../../../../electron/shared/thingLink'
 import { AgentPanelV4Markdown } from '../../../../workbench/ai/v4/AgentPanelV4Markdown'
 import { NomiMarkdown } from '../../../../workbench/common/NomiMarkdown'
 import type { LabState } from '../../labScreen'

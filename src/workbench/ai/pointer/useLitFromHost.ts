@@ -1,6 +1,6 @@
 import React from 'react'
 import { lightThing, unlightThing } from './pointedThings'
-import type { Thing } from './thingLink'
+import type { Thing } from '../../../../electron/shared/thingLink'
 
 /** 反过来也亮：鼠标停在那张卡、那一段上，句子里指着它的那枚标签跟着亮。记号挂在谁身上就听谁的。 */
 export function useLitFromHost(ref: React.RefObject<HTMLElement | null>, thing: Thing | null): void {

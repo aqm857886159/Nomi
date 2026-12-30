@@ -13,11 +13,12 @@ import { draggedRect, type RectHold } from '../../generationCanvas/nodes/render/
 import { RegionBox } from '../../generationCanvas/nodes/render/ImageCropGridOverlay'
 import { useContainedImageBox } from '../../generationCanvas/nodes/render/useContainedImageBox'
 import { useCanvasLiveZoom } from '../../generationCanvas/reactFlow/canvasViewportScale'
-import { MIN_REGION_SIDE, regionFromDrag, type PixelSize, type RegionRect } from '../../generationCanvas/regionEdit/regionEdit'
+import { regionFromDrag } from '../../generationCanvas/regionEdit/regionEdit'
+import { MIN_REGION_SIDE, type PixelSize, type RegionRect } from '../../../../electron/shared/imageRegion'
 import { cn } from '../../../utils/cn'
 import { PointedNumber } from './PointedNumber'
 import { lightThing, moveArea, pointAt, unlightThing, usePointing, useThingGlow, useThingsOnNode } from './pointedThings'
-import { sameThing, type Thing, type ThingInText } from './thingLink'
+import { sameThing, type Thing, type ThingInText } from '../../../../electron/shared/thingLink'
 import { useLitFromHost } from './useLitFromHost'
 
 type Area = Extract<Thing, { kind: 'area' }>

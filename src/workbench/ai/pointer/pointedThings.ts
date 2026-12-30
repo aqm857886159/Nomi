@@ -8,11 +8,11 @@ import type { Editor } from '@tiptap/react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { mentionUrlsInOrder } from '../../assets/promptMentions'
-import type { RegionRect } from '../../generationCanvas/regionEdit/regionEdit'
+import type { RegionRect } from '../../../../electron/shared/imageRegion'
 import { EXTERNAL_FLASH_MS } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { nextNumber, parseThingUrl, sameThing, thingUrl, type Thing, type ThingInText } from './thingLink'
+import { nextNumber, parseThingUrl, sameThing, thingUrl, type Thing, type ThingInText } from '../../../../electron/shared/thingLink'
 
 type PointingState = {
   /** 「指一处」按下了：在卡上拖是圈一处，点是指这张卡，点一段是指这一段。 */

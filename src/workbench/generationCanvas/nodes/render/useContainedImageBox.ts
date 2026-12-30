@@ -1,5 +1,5 @@
 import React from 'react'
-import type { PixelSize } from '../../regionEdit/regionEdit'
+import type { PixelSize } from '../../../../../electron/shared/imageRegion'
 import { containedImageBox, type DisplayBox } from './cropGridGeometry'
 
 /** 图在这个容器里真正占的那一块（去掉两边留白），容器变大小跟着量。裁剪、改一块、指一处的框都按它摆。 */
