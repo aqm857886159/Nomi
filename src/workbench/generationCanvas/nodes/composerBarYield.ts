@@ -57,7 +57,7 @@ export const COMPOSER_YIELD_NONE: ComposerYieldStep = Object.freeze({ sendIconOn
  */
 export function composerYieldPick({ sendCollapsible, costCollapsible, modeCollapsible, statusCollapsible, summaryCandidates, lines, available, allowWrap = true }: {
   sendCollapsible: boolean
-  /** 生成钮上印着约价且允许在挤时先收到悬停（分镜带字钮、或锁单行的画布圆钮）。 */
+  /** 生成钮的字后面印着约价。 */
   costCollapsible: boolean
   modeCollapsible: boolean
   statusCollapsible: boolean
@@ -152,8 +152,8 @@ export type ComposerBarMeasure = {
   modeDelta: number
   /** 摘要格：除字以外的外框、每一档的字宽；没有摘要 = null。 */
   summary: { frame: number; candidates: readonly number[] } | null
-  /** 生成钮：带字钮 = 字宽 + 约价；可收价的画布圆钮 = 完整带价胶囊宽 / 收价后的纯圆钮宽；其余 = 本来占的宽。 */
-  send: { label: number; cost: number } | { roundCost: number; icon: number } | { occupied: number }
+  /** 生成钮：钮上有字 = 字宽（外框见 `COMPOSER_SEND_FRAME`）+ 字后面约价连同它前面那道缝的宽（没有 = 0）；没字 = 本来占的宽。 */
+  send: { label: number; cost: number } | { occupied: number }
   /** 后半组里其余不让的件与后半组里件之间的缝（不含状态小标）。 */
   fixed: number
   /** 身份和后半组同一行时两者之间的缝。 */
@@ -169,13 +169,8 @@ export type ComposerBarMeasure = {
 export function composerBarLines(measure: ComposerBarMeasure, step: ComposerYieldStep, sendFrame: { label: number; icon: number }): number[] {
   const { summary, send } = measure
   const identity = measure.identity - (step.modeIconOnly ? measure.modeDelta : 0)
-  const sendWidth = 'label' in send
-    ? step.sendIconOnly ? sendFrame.icon : send.label + sendFrame.label + (step.sendCostHidden ? 0 : send.cost)
-    : 'roundCost' in send
-      ? step.sendCostHidden ? send.icon : send.roundCost
-      : send.occupied
   const tail = (summary ? summary.frame + summary.candidates[step.summaryIndex]! : 0)
-    + sendWidth
+    + ('label' in send ? step.sendIconOnly ? sendFrame.icon : send.label + sendFrame.label + (step.sendCostHidden ? 0 : send.cost) : send.occupied)
     + measure.fixed + measure.status(step.statusIconOnly)
   return step.wrapped ? [identity, tail] : [identity + measure.rowGap + tail]
 }

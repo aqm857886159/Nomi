@@ -132,11 +132,11 @@ describe('composerBarLines 按样子算每一行要多宽', () => {
     expect(line({}) - line({ sendIconOnly: true, sendCostHidden: true })).toBe(50 + 36 + 33 - 28)
   })
 
-  it('可收价的画布圆钮按完整胶囊宽 / 纯圆钮宽算，不读活 DOM 防震荡', () => {
-    const roundPriced: ComposerBarMeasure = { ...measure, send: { roundCost: 98, icon: 30 }, status: () => 0 }
+  it('画布圆钮占宽固定按 occupied 计，sendCostHidden 不缩减价格宽度', () => {
+    const roundPriced: ComposerBarMeasure = { ...measure, send: { occupied: 98 }, status: () => 0 }
     const full = composerBarLines(roundPriced, COMPOSER_YIELD_NONE, FRAME)[0]!
     const hidden = composerBarLines(roundPriced, { ...COMPOSER_YIELD_NONE, sendCostHidden: true }, FRAME)[0]!
-    expect(full - hidden).toBe(68)
+    expect(full).toBe(hidden)
   })
 
   it('钮上没字（不可收）按它本来占的宽，没有摘要就不算摘要', () => {

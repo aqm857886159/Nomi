@@ -211,7 +211,7 @@ it('locks singleLine HUD bars to flex-nowrap at >= 480px and falls back to wrap 
   }
 })
 
-it('preserves focused currency unit switcher at 574px tight singleLine while still collapsing plain text round cost', async () => {
+it('keeps both currency unit switcher and plain text round cost visibly mounted at 574px tight singleLine', async () => {
   const { host, render, frames, observers, lastId, cleanup } = setupBar()
   try {
     const onSend = vi.fn()
@@ -268,7 +268,7 @@ it('preserves focused currency unit switcher at 574px tight singleLine while sti
     expect(host.querySelector('button[data-composer-action="generate"]')).toBe(generateButton)
     expect(onSend).not.toHaveBeenCalled()
 
-    // Plain non-interactive round cost (without unit switcher) still collapses at tight 574px while preserving button identity.
+    // Plain non-interactive round cost (without unit switcher) MUST also remain visible at tight 574px (never hidden into hover tooltip).
     await render(undefined, true, {
       ariaLabel: 'Generate',
       onClick: onSend,
@@ -279,7 +279,10 @@ it('preserves focused currency unit switcher at 574px tight singleLine while sti
     })
     const plainGenButton = host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')!
     await measureAt(574)
-    expect(host.querySelector('[data-send-cost="credits"]')).toBeNull()
+    expect(row.classList.contains('flex-nowrap')).toBe(true)
+    expect(row.hasAttribute('data-node-composer-footer-wrapped')).toBe(false)
+    expect(row.querySelector('[data-nomi-select-text]')?.classList.contains('truncate')).toBe(true)
+    expect(host.querySelector('[data-send-cost="credits"]')?.textContent).toBe('~0.35 credits')
     expect(host.querySelector('button[data-composer-action="generate"]')).toBe(plainGenButton)
     expect(onSend).not.toHaveBeenCalled()
   } finally {

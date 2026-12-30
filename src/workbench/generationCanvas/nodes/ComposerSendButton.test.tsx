@@ -291,10 +291,10 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     expect(svgClasses(cnyHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
   })
 
-  it('单行浮框超长模型名让价时（sendCostHidden）：纯文字约价收成纯 ↑；带币种切换菜单时保留菜单按钮与键盘焦点，生成钮 DOM 实例不变且零误发', async () => {
+  it('花钱前价钱必须一眼看得见：画布圆钮无论是否带币种切换菜单，在 sendCostHidden 下都始终保留可见约价，生成钮 DOM 实例与键盘焦点不变且零误发', async () => {
     const plainHtml = render(<ComposerSendButton {...round} cost={priced} />, false, true)
-    expect(visibleText(plainHtml)).toBe('')
-    expect(plainHtml).not.toContain('data-send-cost=')
+    expect(visibleText(plainHtml)).toBe('约 19.5 积分')
+    expect(plainHtml).toContain('data-send-cost="credits"')
     expect(plainHtml.match(/<button/g)).toHaveLength(1)
     expect(plainHtml).toContain('data-send-cost-trigger=""')
     expect(plainHtml).toContain(`aria-description="${priced.description}"`)
@@ -335,13 +335,10 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
       expect(onSend).not.toHaveBeenCalled()
 
       await act(() => root.render(renderWrap(false, priced)))
-      expect(host.querySelector('[data-send-cost="credits"]')).not.toBeNull()
+      expect(host.querySelector('[data-send-cost="credits"]')?.textContent).toBe('约 19.5 积分')
       await act(() => root.render(renderWrap(true, priced)))
       expect(host.querySelector('button[data-composer-action="generate"]')).toBe(genButton)
-      expect(host.querySelector('[data-send-cost="credits"]')).toBeNull()
-      await act(() => root.render(renderWrap(false, priced)))
-      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(genButton)
-      expect(host.querySelector('[data-send-cost="credits"]')).not.toBeNull()
+      expect(host.querySelector('[data-send-cost="credits"]')?.textContent).toBe('约 19.5 积分')
       expect(onSend).not.toHaveBeenCalled()
     } finally {
       await act(() => root.unmount())
