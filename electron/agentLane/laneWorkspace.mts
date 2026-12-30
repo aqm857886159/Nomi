@@ -199,6 +199,7 @@ export async function openLaneWorkspace(
       const priorEphemeral = ephemeralSummary;
       const priorLevel = priorEphemeral?.laneName === laneName ? active.chosenThinkingLevel?.() : undefined;
       await active.close();
+      if (laneName !== active.laneName) options.toolLifecycle?.conversationClosed?.(active, 'switch');
       assertOpen();
       const createSessionId = priorEphemeral?.laneName === laneName ? priorEphemeral.sessionId : undefined;
       const openInput: LaneWorkspaceOptions = {
@@ -262,6 +263,7 @@ export async function openLaneWorkspace(
       throw new Error('agent_lane_conversation_in_use');
     }
     if (ephemeralSummary?.laneName === command.laneName) {
+      options.toolLifecycle?.conversationClosed?.(ephemeralSummary, 'delete');
       ephemeralSummary = undefined;
       lanes = composeLanes();
       return;
@@ -269,6 +271,8 @@ export async function openLaneWorkspace(
     if (!(await deleteLaneSession(options.projectDir, command.laneName))) {
       throw new Error('agent_lane_conversation_missing');
     }
+    const deleted = diskLanes.find(lane => lane.laneName === command.laneName);
+    if (deleted) options.toolLifecycle?.conversationClosed?.(deleted, 'delete');
     diskLanes = await readLanes();
     lanes = composeLanes();
   }

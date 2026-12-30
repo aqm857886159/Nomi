@@ -312,6 +312,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   }
 
   const toolLifecycle: Required<NonNullable<OpenLaneOptions['toolLifecycle']>> = {
+    conversationClosed: input.memory.conversationClosed,
     modelInput: input.memory.modelInput,
     async prepare(wire, signal) {
       const spec = byName.get(wire.toolName)

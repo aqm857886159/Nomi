@@ -287,15 +287,16 @@ export function createDesktopLaneTools(input: {
   return {
     tools: [...tools, ...extended.tools].map(memory.watch),
     toolLifecycle: {
-      async modelInput(id, messages, captureSelection) {
-        memory.modelInput(id, messages)
+      conversationClosed: memory.conversationClosed,
+      async modelInput(id, messages, captureSelection, laneName) {
+        memory.modelInput(id, messages, captureSelection, laneName)
         if (!captureSelection) return
         const ids = sentCanvasSelection(input.context())?.ids
         if (!ids?.size) return
         const read = await readCanvas(randomUUID(), new AbortController().signal)
         if (!read?.ok) return
         const selected = selectedBodiesForAgent(canvasReadResultSchema.parse(read.result), ids)
-        if (selected.text) return { text: selected.text, attached: () => memory.forInput(selected, id) }
+        if (selected.text) return { text: selected.text, attached: () => memory.forInput(selected, id, laneName) }
       },
       prepare: async (call, signal) => { await toolLifecycle.prepare(call, signal); await extended.toolLifecycle.prepare(call, signal) },
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },
