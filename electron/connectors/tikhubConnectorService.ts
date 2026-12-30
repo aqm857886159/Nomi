@@ -146,7 +146,7 @@ async function importShareVideo(projectId: string, shareText: string): Promise<T
  */
 let lastReferenceMedia: { platform: ReferencePlatform; urls: Record<string, string> } | null = null;
 
-/** 跑一次检索。中文关键词打英文索引平台时由本层决定是否转译（当前：不自动译，先诚实回显现状）。 */
+/** 跑一次检索。沿用用户已在面板确认的实际检索词，这里不另外调用翻译服务。 */
 export async function searchTikhubReferences(payload: unknown): Promise<ReferenceSearchResult> {
   const raw = (payload || {}) as JsonRecord;
   const platform = raw.platform;

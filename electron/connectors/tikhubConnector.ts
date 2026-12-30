@@ -23,13 +23,17 @@ import { resolveTikhubHost, failoverTikhubHost } from "./tikhubRoute";
 import { buildSearchResult, extractMediaUrls } from "./referenceSearch";
 import {
   REFERENCE_PLATFORM_FACTS,
-  type ReferencePlatform,
+  SHARE_VIDEO_ENDPOINTS,
+  detectSharePlatform,
+  extractShareUrl,
+  type ShareUrlPlatform,
+  type ReferenceSearchQuery,
   type ReferenceSearchResult,
 } from "../shared/contracts/referenceSearch";
 
 export { TIKHUB_CONNECTOR_ID } from "./tikhubHosts";
 
-export type ShareUrlPlatform = "douyin" | "tiktok";
+export { detectSharePlatform, extractShareUrl, type ShareUrlPlatform, type ReferenceSearchQuery } from "../shared/contracts/referenceSearch";
 
 // connector 层错误分类单一 owner 在中立契约层（renderer+main 共用 + 唯一一份 kind 提取器）：
 export type { TikhubErrorKind };
@@ -50,24 +54,6 @@ export class TikhubConnectorError extends Error {
     this.status = status;
     if (providerAnswer) this.providerAnswer = providerAnswer;
   }
-}
-
-/**
- * 从分享文本里判平台。抖音口令常夹在长文本里（含 v.douyin.com 短链），TikTok 是
- * tiktok.com / vm.tiktok.com。判不出返回 null（上层报 unsupported-platform）。
- */
-export function detectSharePlatform(shareText: string): ShareUrlPlatform | null {
-  const text = String(shareText || "").toLowerCase();
-  if (/douyin\.com|iesdouyin\.com|抖音/.test(text)) return "douyin";
-  if (/tiktok\.com/.test(text)) return "tiktok";
-  return null;
-}
-
-/** 从一段可能含中文/表情的分享文本里抠出第一个 http(s) URL；没有则返回原文（端点自己也能吃口令）。 */
-export function extractShareUrl(shareText: string): string {
-  const text = String(shareText || "");
-  const match = text.match(/https?:\/\/[^\s"'<>）)]+/i);
-  return match ? match[0] : text.trim();
 }
 
 export type ResolvedShareVideo = {
@@ -338,7 +324,7 @@ async function resolveOnLine(
   if (platform === "douyin") {
     // 首选：一步拿高画质无水印直链。region=CN 让抖音返回国内 CDN（下载更快）。
     const hq = await ask({
-      path: "/api/v1/douyin/web/fetch_video_high_quality_play_url",
+      path: SHARE_VIDEO_ENDPOINTS.douyinHighQuality.path,
       query: buildQuery({ share_url: shareUrl, region: "CN" }),
     }, "billed");
     const hqData = hq.data;
@@ -348,12 +334,12 @@ async function resolveOnLine(
         platform,
         playUrl: originalUrl,
         videoId: isJsonRecord(hqData) ? trim(hqData.video_id) || undefined : undefined,
-        unitPriceUsd: 0.005,
+        unitPriceUsd: SHARE_VIDEO_ENDPOINTS.douyinHighQuality.basePriceUsd,
       };
     }
   }
   const detail = await ask({
-    path: platform === "douyin" ? "/api/v1/douyin/web/fetch_one_video_by_share_url" : "/api/v1/tiktok/app/v3/fetch_one_video_by_share_url",
+    path: SHARE_VIDEO_ENDPOINTS[platform].path,
     query: buildQuery({ share_url: shareUrl }),
   }, "billed");
   const playUrl = extractPlayUrlFromAweme(detail.data);
@@ -416,24 +402,6 @@ export async function resolveShareVideo(
 // 前者在这里吸收，后者交给 referenceSearch.ts 的 normalizer。
 // 方案：docs/plan/2026-09-07-find-reference-connector.md
 
-/** 一次检索的请求参数（平台无关的那部分）。 */
-export type ReferenceSearchQuery = {
-  platform: ReferencePlatform;
-  /** 用户原样输入的关键词。 */
-  keyword: string;
-  /**
-   * 实际打给上游的关键词。中文 → 英文索引平台时由调用方译好传进来，
-   * 归一层据此产出 `translationReason` 让 UI 回显。不传就用 keyword。
-   */
-  effectiveKeyword?: string;
-  /** TikTok 广告库限定：国家码，默认 US。其它平台忽略。 */
-  countryCode?: string;
-  /** TikTok 广告库限定：广告目标（1 流量 2 应用安装 3 转化 4 视频浏览 5 触达 6 潜客 7 商品销售）。 */
-  objective?: number;
-  /** 时间窗（天）。TikTok 广告库用 period；抖音映射到 publish_time 档位。 */
-  periodDays?: number;
-};
-
 /** 每个平台的出站形状（路径 + 方法 + 参数组装）。新增平台只加一条。 */
 function buildSearchRequest(
   q: ReferenceSearchQuery,
@@ -443,7 +411,7 @@ function buildSearchRequest(
   if (q.platform === "tiktok") {
     // POST。⚠️ limit 实测上限是 20——文档写「最大 50」是错的（传 30/50 都 422）。
     return {
-      path: "/api/v1/tiktok/ads/search_ads",
+      path: facts.searchPath,
       query: {},
       body: {
         keyword,
@@ -460,14 +428,14 @@ function buildSearchRequest(
     // POST。sort_type 1 = 最多点赞；publish_time 只认 0/1/7/180 这几档。
     const bucket = q.periodDays == null ? "0" : q.periodDays <= 1 ? "1" : q.periodDays <= 7 ? "7" : "180";
     return {
-      path: "/api/v1/douyin/search/fetch_video_search_v1",
+      path: facts.searchPath,
       query: {},
       body: { keyword, cursor: 0, sort_type: "1", publish_time: bucket, content_type: "1" },
     };
   }
   // 小红书是 GET + query，且时间筛选是**中文枚举**（填错不报错，只是静默失效）。
   return {
-    path: "/api/v1/xiaohongshu/app_v2/search_notes",
+    path: facts.searchPath,
     query: buildQuery({
       keyword,
       page: "1",

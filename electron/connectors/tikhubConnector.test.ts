@@ -40,6 +40,18 @@ describe("平台识别 + URL 抽取", () => {
     expect(detectSharePlatform("https://www.tiktok.com/t/ZTFNEj8Hk/")).toBe("tiktok");
     expect(detectSharePlatform("https://youtube.com/watch?v=x")).toBeNull();
   });
+  it.each([
+    ["抖音海外版 https://vm.tiktok.com/t/link/ https://v.douyin.com/other/", "tiktok"],
+    ["https://m.IESDOUYIN.com/short/", "douyin"],
+    ["复制打开抖音 口令", "douyin"],
+    ["https://example.org/?ref=tiktok.com", null],
+    ["https://notdouyin.com/ 抖音", null],
+    ["https://tiktok.com.invalid/ https://v.douyin.com/other/", null],
+    ["https://douyin.com@example.org/", null],
+    ["抖音 https://%", null],
+  ])("分享平台只由发单的第一条链接决定 %s", (text, platform) => {
+    expect(detectSharePlatform(text)).toBe(platform);
+  });
   it("从长文本里抠出第一个 http URL，没有则原样返回", () => {
     expect(extractShareUrl("看看这个 https://v.douyin.com/abc/ 很赞")).toBe("https://v.douyin.com/abc/");
     expect(extractShareUrl("  纯口令没有链接  ")).toBe("纯口令没有链接");

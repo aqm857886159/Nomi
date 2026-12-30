@@ -75,6 +75,54 @@ export type ReferenceItem = {
   evidence: readonly ReferenceEvidence[];
 };
 
+// A share link skips search. Douyin may need a separate detail request.
+export type ShareUrlPlatform = "douyin" | "tiktok";
+export const SHARE_VIDEO_ENDPOINTS = {
+  douyinHighQuality: { path: "/api/v1/douyin/web/fetch_video_high_quality_play_url", basePriceUsd: 0.005 },
+  douyin: { path: "/api/v1/douyin/web/fetch_one_video_by_share_url", basePriceUsd: 0.001 },
+  tiktok: { path: "/api/v1/tiktok/app/v3/fetch_one_video_by_share_url", basePriceUsd: 0.001 },
+} as const;
+
+/** 从一段可能含中文/表情的分享文本里抠出第一个 http(s) URL；没有则返回原文（端点自己也能吃口令）。 */
+export function extractShareUrl(shareText: string): string {
+  const text = String(shareText || "");
+  const match = text.match(/https?:\/\/[^\s"'<>）)]+/i);
+  return match ? match[0] : text.trim();
+}
+
+/** 报价和请求只认将要发送的首条 URL。纯抖音口令仍交给端点解析。 */
+export function detectSharePlatform(shareText: string): ShareUrlPlatform | null {
+  const target = extractShareUrl(shareText);
+  if (!/https?:\/\//i.test(target)) return target.includes("抖音") ? "douyin" : null;
+  try {
+    const { hostname } = new URL(target);
+    const matches = (domain: string) => hostname === domain || hostname.endsWith("." + domain);
+    if (matches("douyin.com") || matches("iesdouyin.com")) return "douyin";
+    if (matches("tiktok.com")) return "tiktok";
+  } catch {
+    // Reject malformed links before placing an order.
+  }
+  return null;
+}
+
+/** 一次检索的请求参数（平台无关的那部分）。 */
+export type ReferenceSearchQuery = {
+  platform: ReferencePlatform;
+  /** 用户原样输入的关键词。 */
+  keyword: string;
+  /**
+   * 实际打给上游的关键词。中文 → 英文索引平台时由调用方译好传进来，
+   * 归一层据此产出 `translationReason` 让 UI 回显。不传就用 keyword。
+   */
+  effectiveKeyword?: string;
+  /** TikTok 广告库限定：国家码，默认 US。其它平台忽略。 */
+  countryCode?: string;
+  /** TikTok 广告库限定：广告目标（1 流量 2 应用安装 3 转化 4 视频浏览 5 触达 6 潜客 7 商品销售）。 */
+  objective?: number;
+  /** 时间窗（天）。TikTok 广告库用 period；抖音映射到 publish_time 档位。 */
+  periodDays?: number;
+};
+
 /** 一次检索的归一结果。 */
 export type ReferenceSearchResult = {
   platform: ReferencePlatform;
@@ -101,6 +149,9 @@ export type ReferenceSearchResult = {
  * 官方 SDK 文档也建议每次 ≤30（github.com/TikHub/TikHub-API-Python-SDK）。
  */
 type ReferencePlatformFacts = {
+  /** 端点与每次成功检索的基础单价一起登记，账户折扣另计。 */
+  searchPath: string;
+  basePriceUsd: number;
   /** 单次请求条数（实测上限）。 */
   pageSize: number;
   /** 检索索引的语言。'zh' = 中文原生可用；'en' = 需把中文关键词转成英文再搜。 */
@@ -109,10 +160,11 @@ type ReferencePlatformFacts = {
   hasAdPerformance: boolean;
 };
 
+// TikHub 公共目录 get_all_endpoints_info，2026-12-30。每个关键词只取一页，后续手动扩展范围另计。
 export const REFERENCE_PLATFORM_FACTS: Readonly<Record<ReferencePlatform, ReferencePlatformFacts>> = {
-  douyin: { pageSize: 20, indexLanguage: "zh", hasAdPerformance: false },
-  xhs: { pageSize: 20, indexLanguage: "zh", hasAdPerformance: false },
-  tiktok: { pageSize: 20, indexLanguage: "en", hasAdPerformance: true },
+  douyin: { searchPath: "/api/v1/douyin/search/fetch_video_search_v1", basePriceUsd: 0.01, pageSize: 20, indexLanguage: "zh", hasAdPerformance: false },
+  xhs: { searchPath: "/api/v1/xiaohongshu/app_v2/search_notes", basePriceUsd: 0.01, pageSize: 20, indexLanguage: "zh", hasAdPerformance: false },
+  tiktok: { searchPath: "/api/v1/tiktok/ads/search_ads", basePriceUsd: 0.001, pageSize: 20, indexLanguage: "en", hasAdPerformance: true },
 };
 
 /** 运行时白名单：合法平台值 Set（IPC 入参校验用；类型的运行时投影，单一真相源在上方联合类型）。 */

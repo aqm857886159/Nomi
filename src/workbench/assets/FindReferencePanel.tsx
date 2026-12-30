@@ -14,16 +14,21 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPhoto, IconTrendingUp, IconExternalLink, IconPlus } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { DecisionBar, DesignSearchInput, WorkbenchButton } from '../../design'
+import { DesignEmptyState, DesignSearchInput, DesignTextInput, NomiSelect, WorkbenchButton } from '../../design'
+import { publicEstimateUsd } from '../generationCanvas/spend/sendCostFormat'
+import { containsHan, useReferenceTranslation } from './useReferenceTranslation'
+import { AD_OBJECTIVES, AD_PERIODS, regionName, type ReferenceFilters } from './referenceFilters'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { toast } from '../../ui/toast'
 import { tikhubErrorKindOf } from '../../../electron/shared/contracts/tikhubErrorKinds'
 import { TIKHUB_ERROR_KEY } from './pasteShareLinkImport'
 import {
   REFERENCE_PLATFORMS,
+  detectSharePlatform,
+  SHARE_VIDEO_ENDPOINTS,
   type ReferenceEvidence,
   type ReferenceItem,
-  type ReferencePlatform,
+  REFERENCE_PLATFORM_FACTS,
   type ReferenceSearchResult,
 } from '../../../electron/shared/contracts/referenceSearch'
 
@@ -38,13 +43,13 @@ const METRIC_KEY: Record<ReferenceEvidence['metric'], string | null> = {
 
 export type FindReferencePanelProps = {
   projectId: string | null
-  platform: ReferencePlatform
-  onPlatformChange: (platform: ReferencePlatform) => void
+  filters: ReferenceFilters
+  onFiltersChange: (filters: ReferenceFilters) => void
   /**
    * 输入的是分享链接时的出口——直接复用既有「贴链接导入」那条路，
    * 不在本组件里另写一份解析/下载/落盘（P1：无并行版）。
    */
-  onShareLink: (text: string) => void
+  onShareLink: (text: string) => void | Promise<void>
   /** 落成素材后回流刷新素材库。 */
   onImported: () => void
   /** 没配 key 时引导去设置。 */
@@ -54,51 +59,83 @@ export type FindReferencePanelProps = {
 
 export function FindReferencePanel({
   projectId,
-  platform,
-  onPlatformChange,
+  filters,
+  onFiltersChange,
   onShareLink,
   onImported,
   onNeedKey,
   className,
 }: FindReferencePanelProps): JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { platform } = filters
   const [keyword, setKeyword] = React.useState('')
+  const [countryDraft, setCountryDraft] = React.useState<string | null>(null)
+  const englishId = React.useId()
+  const countryCode = countryDraft ?? filters.countryCode
+  const facts = REFERENCE_PLATFORM_FACTS[platform]
+  const quote = (usd: number) => publicEstimateUsd({ unit: 'usd', usd }, i18n.language)
+  const price = quote(facts.basePriceUsd)
+  const term = keyword.trim()
+  const isLink = /https?:\/\//i.test(term)
+  const linkPlatform = isLink ? detectSharePlatform(term) : null
+  const showAds = !isLink && facts.hasAdPerformance
+  const needsEnglish = !isLink && facts.indexLanguage === 'en' && containsHan(term)
+  const [english, changeEnglish] = useReferenceTranslation(needsEnglish ? term : '')
+  const effectiveKeyword = needsEnglish ? english.trim() : term
+  const region = showAds ? regionName(countryCode, i18n.language) : undefined
+  const disabledReason = !term ? t('assetLibrary.findReference.placeholder')
+    : isLink && !linkPlatform ? t('assetLibrary.pasteLink.errUnsupported')
+    : isLink && !projectId ? t('assetLibrary.findReference.needProject')
+    : !getDesktopBridge()?.connector?.tikhub ? t('assetLibrary.findReference.desktopOnly')
+    : needsEnglish && (!effectiveKeyword || containsHan(effectiveKeyword)) ? t('assetLibrary.findReference.englishHint')
+    : showAds && !region ? t('assetLibrary.findReference.country') : null
   const [running, setRunning] = React.useState(false)
   const [result, setResult] = React.useState<ReferenceSearchResult | null>(null)
   const [addingId, setAddingId] = React.useState<string | null>(null)
   const [addedIds, setAddedIds] = React.useState<ReadonlySet<string>>(new Set())
   const inputRef = React.useRef<HTMLInputElement | null>(null)
 
-  /** 把焦点送回输入框——「改」与「换个词」都是同一个动作：回去改那个词。 */
-  const focusKeyword = React.useCallback(() => {
-    inputRef.current?.focus()
-  }, [])
+  // A held Enter or a second event in the same render must not send a second paid request.
+  const pending = React.useRef(false)
+  const focusKeyword = () => {
+    if (needsEnglish) document.getElementById(englishId)?.focus()
+    else inputRef.current?.focus()
+  }
 
   const platformName = t(`assetLibrary.findReference.platform.${platform}`)
-
-  const runSearch = React.useCallback(async (periodDays?: number) => {
-    const term = keyword.trim()
-    if (!term || running) return
-    // 一个输入框两种意图：贴链接 = 我已经知道要哪条；输关键词 = 我还不知道。
-    // 链接交给既有导入路径（它自己会校验平台与口令文本）。
-    if (/https?:\/\//i.test(term)) {
-      onShareLink(term)
+  const runSearch = async (periodDays = filters.periodDays) => {
+    if (pending.current) return
+    if (disabledReason) {
+      if (needsEnglish && !english.trim()) focusKeyword()
       return
     }
     const bridge = getDesktopBridge()
     if (!bridge?.connector?.tikhub) return
+    pending.current = true
     setRunning(true)
+    setResult(null)
     try {
-      const next = await bridge.connector.tikhub.searchReferences({ platform, keyword: term, periodDays })
+      if (isLink) {
+        await onShareLink(term)
+        return
+      }
+      if (showAds && periodDays !== filters.periodDays) onFiltersChange({ ...filters, periodDays })
+      const next = await bridge.connector.tikhub.searchReferences({
+        platform,
+        keyword: term,
+        ...(needsEnglish ? { effectiveKeyword } : {}),
+        ...(showAds ? { countryCode, periodDays, ...(filters.objective ? { objective: filters.objective } : {}) } : {}),
+      })
       setResult(next)
     } catch (error) {
       const kind = tikhubErrorKindOf(error)
       if (kind === 'missing-key') onNeedKey()
       toast(t(TIKHUB_ERROR_KEY[kind ?? 'bad-response']), 'error')
     } finally {
+      pending.current = false
       setRunning(false)
     }
-  }, [keyword, onNeedKey, onShareLink, platform, running, t])
+  }
 
   /**
    * 「加入素材库」不可用的原因（null = 可用）。
@@ -114,112 +151,161 @@ export function FindReferencePanel({
     return null
   }, [projectId, t])
 
-  const addToLibrary = React.useCallback(async (item: ReferenceItem) => {
-    if (blockedReason || addingId) return
+  const addToLibrary = async (item: ReferenceItem) => {
+    const key = item.platform + ':' + item.id
+    if (blockedReason || !projectId || pending.current || addedIds.has(key)) return
     const bridge = getDesktopBridge()
     if (!bridge?.connector?.tikhub) return
+    pending.current = true
     setAddingId(item.id)
     try {
-      await bridge.connector.tikhub.importReference({ projectId: projectId as string, platform: item.platform, itemId: item.id })
-      setAddedIds((prev) => new Set(prev).add(item.id))
+      await bridge.connector.tikhub.importReference({ projectId, platform: item.platform, itemId: item.id })
+      setAddedIds((prev) => new Set(prev).add(key))
       toast(t('assetLibrary.findReference.added'), 'success')
       onImported()
     } catch (error) {
       const kind = tikhubErrorKindOf(error)
       toast(t(TIKHUB_ERROR_KEY[kind ?? 'bad-response']), 'error')
     } finally {
+      pending.current = false
       setAddingId(null)
     }
-  }, [addingId, blockedReason, onImported, projectId, t])
+  }
 
+  const changeKeyword = (next: string) => {
+    setKeyword(next)
+    if (!next.trim() || /https?:\/\//i.test(next)) setResult(null)
+  }
+
+  const onEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return
+    event.preventDefault()
+    void runSearch()
+  }
+
+  const draftChanged = result !== null && result.effectiveKeyword !== effectiveKeyword
+  const canWiden = showAds && !draftChanged && filters.periodDays < 180
   const isEmptyResult = result !== null && result.items.length === 0
 
   return (
     <div className={cn('border-t border-nomi-line bg-nomi-bg', className)} data-find-reference-panel>
-      {/* 平台行：项目级设定，不是筛选器 */}
-      <div className="flex items-center gap-1.5 px-3 pt-2.5 pb-2">
-        <span className="shrink-0 text-micro text-nomi-ink-40">{t('assetLibrary.findReference.platformLabel')}</span>
-        {REFERENCE_PLATFORMS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            data-platform={id}
-            data-active={id === platform}
-            aria-pressed={id === platform}
-            className={cn(
-              'h-6 rounded-full border px-2.5 text-caption transition-[background,color,border-color] duration-nomi-fast ease-nomi-fast',
-              id === platform
-                ? 'border-transparent bg-nomi-accent-soft font-semibold text-nomi-accent'
-                : 'border-nomi-line bg-nomi-paper text-nomi-ink-60 hover:text-nomi-ink',
-              id === platform && 'cursor-default',
-            )}
-            // 当前平台那颗**本来就点不动**（你没法「切到」你已经在的平台）。
-            // 写成 disabled 而不是 handler 里 `if (id === platform) return`：
-            // 后者是 §1.6 C1 明令禁止的静默守卫（check:controls 会红），而且点当前平台
-            // 若走进 setResult(null) 还会把用户的结果白白清掉。
-            disabled={id === platform}
-            title={id === platform ? t('assetLibrary.findReference.currentPlatform') : undefined}
-            onClick={() => {
-              // 换平台必须清结果：证据格 / 筛选维度 / 要不要转译**都随平台 derive**，
-              // 留着上一个平台的列表 = 用户以为「这就是新平台上的片子」。
-              // 2026-09-08 走查实拍：切到 TikTok 后列表还是抖音的，副行仍写着「收藏」——
-              // 而收藏是抖音/小红书的指标，TikTok 广告库根本没有这个数。
-              setResult(null)
-              setAddedIds(new Set())
-              onPlatformChange(id)
-            }}
-          >
-            {t(`assetLibrary.findReference.platform.${id}`)}
-          </button>
-        ))}
-        <span className="flex-1" />
-        <span className="text-micro text-nomi-ink-30">{t('assetLibrary.findReference.projectScope')}</span>
-      </div>
-
-      <div className="px-3 pb-2">
-        <DesignSearchInput
-          ref={inputRef}
-          className="w-full"
-          value={keyword}
-          onChange={setKeyword}
-          placeholder={t('assetLibrary.findReference.placeholder')}
-          ariaLabel={t('assetLibrary.findReference.entry')}
-          onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter') void runSearch() }}
-        />
-      </div>
-
-      {/* 转译回显：不回显 = 用户不知道结果为什么长这样 */}
-      {result?.translationReason ? (
-        <div className="px-3 pb-2 text-caption text-nomi-ink-40">
-          {t('assetLibrary.findReference.translated', {
-            term: result.effectiveKeyword,
-            reason: t(`assetLibrary.findReference.reason.${result.translationReason}`),
-          })}
-          {' · '}
-          <button type="button" className="text-nomi-accent hover:underline" onClick={focusKeyword}>
-            {t('assetLibrary.findReference.editTerm')}
-          </button>
+      <fieldset disabled={running || !!addingId} className="min-w-0">
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5 pb-2" role="group"
+          aria-label={t('assetLibrary.findReference.platformLabel')}>
+          {REFERENCE_PLATFORMS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              data-platform={id}
+              data-active={id === platform}
+              aria-pressed={id === platform}
+              className={cn(
+                'h-6 rounded-full border px-2.5 text-caption transition-[background,color,border-color] duration-nomi-fast ease-nomi-fast',
+                id === platform
+                  ? 'cursor-default border-transparent bg-nomi-accent-soft font-semibold text-nomi-accent'
+                  : 'border-nomi-line bg-nomi-paper text-nomi-ink-60 hover:text-nomi-ink',
+              )}
+              disabled={id === platform}
+              title={id === platform ? t('assetLibrary.findReference.currentPlatform') : undefined}
+              onClick={() => {
+                setResult(null)
+                setCountryDraft(null)
+                onFiltersChange({ ...filters, platform: id })
+              }}
+            >
+              {t(`assetLibrary.findReference.platform.${id}`)}
+            </button>
+          ))}
+          {!isLink && <span className="ml-auto text-caption text-nomi-ink-60" data-reference-price>
+            {t('assetLibrary.findReference.basePrice', { price })}
+          </span>}
         </div>
-      ) : null}
+        <div className="flex items-center gap-2 px-3 pb-2">
+          <DesignSearchInput
+            ref={inputRef}
+            className="min-w-0 flex-1"
+            value={keyword}
+            onChange={changeKeyword}
+            placeholder={t('assetLibrary.findReference.placeholder')}
+            ariaLabel={t('assetLibrary.findReference.entry')}
+            onKeyDown={onEnter}
+          />
+          <WorkbenchButton variant="primary" size="sm" loading={running} onClick={() => void runSearch()}
+            disabled={!!disabledReason} title={disabledReason || undefined}>
+            {t(isLink ? 'assetLibrary.findReference.importLink' : 'assetLibrary.findReference.search')}
+          </WorkbenchButton>
+        </div>
+        {isLink && (
+          <div className="px-3 pb-2 text-caption text-nomi-ink-60" data-reference-link-price>
+            {linkPlatform === 'douyin'
+              ? t('assetLibrary.findReference.douyinImportPrice', {
+                price: quote(SHARE_VIDEO_ENDPOINTS.douyinHighQuality.basePriceUsd),
+                extra: quote(SHARE_VIDEO_ENDPOINTS.douyin.basePriceUsd),
+              })
+              : linkPlatform === 'tiktok'
+                ? t('assetLibrary.findReference.tiktokImportPrice', { price: quote(SHARE_VIDEO_ENDPOINTS.tiktok.basePriceUsd) })
+                : t('assetLibrary.pasteLink.errUnsupported')}
+          </div>
+        )}
+        {needsEnglish && (
+          <div className="flex items-center gap-2 px-3 pb-2">
+            <label className="shrink-0 text-caption text-nomi-ink-60" htmlFor={englishId}>
+              {t('assetLibrary.findReference.english')}
+            </label>
+            <DesignTextInput id={englishId} size="xs" className="min-w-0 flex-1" data-reference-english
+              placeholder={t('assetLibrary.findReference.englishHint')}
+              value={english} onChange={(event) => changeEnglish(event.currentTarget.value)} onKeyDown={onEnter} />
+          </div>
+        )}
+        {showAds && (
+          <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
+            <DesignTextInput aria-label={t('assetLibrary.findReference.country')} data-reference-country
+              size="xs" className="w-12" maxLength={2} placeholder={filters.countryCode} value={countryCode}
+              error={!region} onChange={(event) => {
+                const code = event.currentTarget.value.trim().toUpperCase()
+                setResult(null)
+                setCountryDraft(code)
+                if (regionName(code, i18n.language)) onFiltersChange({ ...filters, countryCode: code })
+              }} />
+            <span className="max-w-24 truncate text-caption text-nomi-ink-60" title={region}>
+              {region ?? t('assetLibrary.findReference.countryHint')}
+            </span>
+            <NomiSelect size="xs" ariaLabel={t('assetLibrary.findReference.objective')} value={String(filters.objective)}
+              options={AD_OBJECTIVES.map((key, id) => ({ value: String(id), label: t(`assetLibrary.findReference.goals.${key}`) }))}
+              onChange={(value) => { setResult(null); onFiltersChange({ ...filters, objective: Number(value) }) }} />
+            <NomiSelect size="xs" ariaLabel={t('assetLibrary.findReference.time')} value={String(filters.periodDays)}
+              options={AD_PERIODS.map((days) => ({ value: String(days), label: t('assetLibrary.findReference.days', { days }) }))}
+              onChange={(value) => { setResult(null); onFiltersChange({ ...filters, periodDays: Number(value) }) }} />
+          </div>
+        )}
+      </fieldset>
+
+      {draftChanged && result && (
+        <div className="px-3 pb-2 text-caption text-nomi-ink-60 break-words" data-reference-previous>
+          {t('assetLibrary.findReference.previousTerm', { term: result.effectiveKeyword })}
+        </div>
+      )}
 
       {running ? (
         <div className="px-3 pb-3 text-caption text-nomi-ink-40" role="status">
           {t('assetLibrary.findReference.searching')}
         </div>
       ) : isEmptyResult ? (
-        // 三段式：发生什么 / 为什么 / 下一步。「不是搜坏了」这句必须有——
-        // 实测 keyword+period=30 真的会返回 0 条，没这句用户会判定功能坏了。
-        <div className="mx-3 mb-3 rounded-nomi-sm border border-nomi-warning/40 bg-nomi-warning-soft px-3 py-2.5" role="status">
-          <div className="text-body-sm font-semibold text-nomi-ink">{t('assetLibrary.findReference.noResultTitle')}</div>
-          <div className="mt-1 text-caption leading-relaxed text-nomi-ink-60">
-            {t('assetLibrary.findReference.noResultBody', { platform: platformName })}
-          </div>
-          <DecisionBar
-            size="md"
-            className="mt-2.5"
-            middle={<WorkbenchButton onClick={focusKeyword}>{t('assetLibrary.findReference.changeTerm')}</WorkbenchButton>}
-            primaryLabel={t('assetLibrary.findReference.widen')}
-            onPrimary={() => void runSearch(180)}
+        <div role="status">
+          <DesignEmptyState
+            density="inline"
+            title={t('assetLibrary.findReference.noResultTitle')}
+            description={t(canWiden ? 'assetLibrary.findReference.widenAdvice' : 'assetLibrary.findReference.noResultBody', { platform: platformName })}
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <WorkbenchButton onClick={focusKeyword}>{t('assetLibrary.findReference.changeTerm')}</WorkbenchButton>
+                {canWiden && (
+                  <WorkbenchButton variant="primary" data-reference-widen onClick={() => void runSearch(180)}>
+                    {t('assetLibrary.findReference.widen', { price })}
+                  </WorkbenchButton>
+                )}
+              </div>
+            }
           />
         </div>
       ) : result ? (
@@ -228,7 +314,7 @@ export function FindReferencePanel({
             <ReferenceCard
               key={item.id}
               item={item}
-              added={addedIds.has(item.id)}
+              added={addedIds.has(item.platform + ':' + item.id)}
               adding={addingId === item.id}
               blockedReason={blockedReason}
               onAdd={() => void addToLibrary(item)}
