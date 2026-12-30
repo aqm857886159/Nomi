@@ -21,6 +21,8 @@ import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useProductionCanvasLandingStore } from '../../../workbench/production/productionCanvasLandingStore'
 import { useNodePointerStore } from '../../../workbench/ai/pointer/nodePointerStore'
 import { AgentPanelV4Panel, type AgentPanelV4PanelProps } from '../../../workbench/ai/v4/AgentPanelV4Panel'
+import { V4ReceiptNotice } from '../../../workbench/ai/v4/AgentPanelV4Receipt'
+import { DesignNumberInput } from '../../../design'
 import { V4Intervention } from '../../../workbench/ai/v4/AgentPanelV4Cards'
 import { useV4Labels } from '../../../workbench/ai/v4/agentPanelV4Labels'
 import { AgentPanelV4SpendCardBody } from '../../../workbench/ai/v4/AgentPanelV4SpendCardBody'
@@ -132,6 +134,8 @@ export type SpendLabScenario = Readonly<{
   draftedOther?: boolean
   /** 第一次花钱的人：条上多出 480p / 720p 两格和账户那一处。 */
   starter?: SpendLabStarter
+  /** 仅供取景的宿主决定。没有真实的整片额度或扣款。 */
+  budget?: 'start' | 'near' | 'paused' | 'continued'
 }>
 
 /** 12 镜的标题（探索稿 Split / Rows 那一组）。 */
@@ -182,6 +186,7 @@ function labNode(shot: SpendLabShot, locale: Locale, starter?: SpendLabStarter):
   const model = shotModel(shot)
   const ratio = shot.ratio ?? '16:9'
   const portrait = ratio === '9:16'
+  const updatedAt = Date.now()
   return {
     id: spendLabNodeId(shot.shot),
     kind,
@@ -203,8 +208,8 @@ function labNode(shot: SpendLabShot, locale: Locale, starter?: SpendLabStarter):
                   ? 'running'
                   : 'idle',
         }),
-    // 「提交中」= 节点自己的运行记录走到把任务发给模型那一步（状态条读的就是这一格）；不带开始时间，截图不随墙钟变。
-    ...(shot.node === 'submitting' ? { progress: { heartbeat: { phase: 'requesting' as const, updatedAt: 1 }, updatedAt: 1 } } : {}),
+    // 「提交中」= 节点自己的运行记录走到把任务发给模型那一步（状态条读的就是这一格）。没有开始时间时状态条用进度更新时间计秒。
+    ...(shot.node === 'submitting' ? { progress: { heartbeat: { phase: 'requesting' as const, updatedAt }, updatedAt } } : {}),
     // 无头 Chromium 不解 H.264：结果给成首帧图（指向元素读的也正是这一张）。
     ...(shot.node === 'done' ? { result: { id: `lab-spend-art-${shot.shot}`, type: 'image' as const, url: shotArt(shot.shot, ratio, toneOf(shot.shot)), createdAt: 1 } } : {}),
     meta: {
@@ -498,7 +503,7 @@ function useSpendLaneLabels() {
  * 真面板：上面对话流（Agent 那一句 + 那一批镜头一行一个；完成态是那一轮——用户那句话、收起的过程行、助手结语和末尾那一组实时回执）、输入框上方那一条确认、下面输入框。条与那一组都由生产件从夹具现算（`useAgentPanelSpendCard`、
  * `laneViewModel`、`collapseV4Flow`），这里一个字都不手写。
  */
-export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WIDTH, height = 640, flow, composer }: {
+export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WIDTH, height = 640, flow, composer, advanceBudget }: {
   scenario: SpendLabScenario
   locale?: Locale
   width?: number
@@ -506,6 +511,7 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
   /** 换掉上面那段对话（嵌进别的屏的整块面板格子时用那一屏自己的对话）。 */
   flow?: readonly V4FlowItem[]
   composer?: AgentPanelV4PanelProps['composer']
+  advanceBudget?: () => void
 }): JSX.Element {
   const read = React.useMemo(() => labRead(scenario), [scenario])
   const spend = useAgentPanelSpendCard(read)
@@ -526,7 +532,7 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
     // 那一组由面板画在它后面（`flowWithReceipts`）。这里照这个样子摆，不画一条假的「完成」。
     const prepare: V4FlowItem = {
       kind: 'tool',
-      receipt: { label: L(locale, '准备生成', 'Prepare generation'), action: scenario.shots[0]?.kind === 'image' ? 'image' : 'video', status: 'input-available' },
+      receipt: { label: L(locale, '准备生成', 'Prepare generation'), action: scenario.shots[0]?.kind === 'image' ? 'image' : 'video', status: scenario.budget === 'start' || scenario.budget === 'paused' ? 'approval-requested' : 'input-available' },
     }
     return scenario.message
       ? [{ kind: 'user', text: L(locale, scenario.message[0], scenario.message[1]) }, prepare]
@@ -537,11 +543,41 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
   const body = spend.body ? <AgentPanelV4SpendCardBody {...spend.body} narrow={width <= 320} /> : null
   // 保留输入框上下文。只有「直接生成」会遇到刹车，菜单与线上共用同一档位。
   const brakeComposer = { context: fx.context, ...composer, ...(scenario.brake ? { permission: 'direct' as const } : {}) }
+  // 只回放两份已知的演练决定。换档、缺价、金额尚无对应决定时不放行，也不调用宿主。
+  const [limit, setLimit] = React.useState<string | number>(5)
+  const { budget } = scenario
+  const asking = spend.body?.asking
+  const quoted = asking && asking.totals.unknownCount === 0 && !asking.totals.includesLowerBound && asking.totals.subtotals.length === 1
+    && spend.resolution === '720p' && !spend.slot?.actionsDisabled
+  const ready = quoted && advanceBudget && ((budget === 'start' && limit === 5 && asking.nodeIds.length === 2)
+    || (budget === 'paused' && limit === 8 && asking.nodeIds.length === 1))
+  const slot = budget && spend.slot && !spend.slot.progress && !ready ? { ...spend.slot, actionsDisabled: true as const } : spend.slot
+  const label = L(locale, '这条最多花', 'Limit for this video')
+  const budgetRow = budget && (
+    <div className="flex min-w-0 flex-col gap-1.5" data-lab-budget={budget}>
+      <div className="flex items-center justify-between gap-2 text-body-sm text-nomi-ink">
+        <span>{label}</span>
+        <DesignNumberInput
+          aria-label={label} prefix="¥" value={limit} onChange={setLimit} className="w-24" size="xs"
+          allowNegative={false} decimalScale={2} hideControls readOnly={budget === 'near' || budget === 'continued'}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); event.currentTarget.blur() }
+          }}
+        />
+      </div>
+      {budget === 'start' && limit === 5 && quoted ? <V4ReceiptNotice text={L(locale, '上限内能拍前两镜。第 3 镜先不发。', 'This covers shots 1 and 2. Shot 3 will wait.')} /> : null}
+      {budget === 'near' ? <V4ReceiptNotice text={L(locale, '快到上限了，第 3 镜可能会超。', 'Near the limit. There may not be enough left for shot 3.')} /> : null}
+      {budget === 'paused' && limit === 5 && quoted ? <V4ReceiptNotice text={L(locale, '第 3 镜会超出上限，已暂停。前两镜已保留。', 'Paused. Shots 1 and 2 are saved. Shot 3 would exceed the limit.')} /> : null}
+    </div>
+  )
   return (
     <AgentPanelV4Panel
       flow={lead}
-      slotHandlers={{ ...V4_LAB_SLOT_HANDLERS, onConfirm: spend.primary, onReject: spend.discard }}
-      {...(spend.slot ? { slot: spend.slot } : {})}
+      flowTail={budgetRow}
+      slotHandlers={budget
+        ? { ...V4_LAB_SLOT_HANDLERS, onConfirm: () => { if (ready) advanceBudget?.() } }
+        : { ...V4_LAB_SLOT_HANDLERS, onConfirm: spend.primary, onReject: spend.discard }}
+      {...(slot ? { slot } : {})}
       {...(spend.slot && body ? { slotBody: body } : {})}
       width={width}
       height={height}

@@ -62,6 +62,9 @@ const A = {
 }
 
 const SHOT_DIR = path.join(REPO_ROOT, 'tests/ux/shots/design-lab-spend-card')
+// 单取预算提案时保留旧版实拍，沿用走查自带的独立目录入口。
+const onlyBudget = process.env.ONLY?.split(',').every(id => id.trim().startsWith('spend-budget-'))
+const budgetDir = onlyBudget ? path.join(REPO_ROOT, 'tests/ux/shots', `design-lab-spend-budget-${Date.now()}-${process.pid}`) : null
 const NODE = (shot) => `lab-spend-node-${shot}`
 const MONEY = /[¥￥$€£]|\d+\.\d{2}|积分|credits/
 
@@ -440,6 +443,47 @@ function waitForToggle(page, shot) {
   }, NODE(shot), { timeout: 3000 })
 }
 
+// 取景只回放本地决定，没有生成入口。节点、进度、报价和按钮仍从原卡取。
+async function expectFilmLimit(page, state, record, bar, group) {
+  const locale = localeOf(state.id)
+  const start = state.id.startsWith('spend-budget-start')
+  const near = state.id.startsWith('spend-budget-near')
+  const step = start ? 'start' : near ? 'near' : 'paused'
+  const tail = page.locator(`[data-lab-budget="${step}"]`)
+  const field = tail.locator('input:not([type="hidden"])')
+  const fail = (why) => record(`${state.id}: ${why}`)
+  if (!(await field.isVisible()) || await field.inputValue() !== '¥5') return fail('未显示初始整片上限')
+  if (bar.editors || bar.pointers || (bar.confirmRight !== null && bar.confirmRight > bar.right + 1)) fail('确认条不应放输入框、镜头或截断主键')
+  await tail.locator('[data-v4-notice]').waitFor({ state: 'visible', timeout: 3000 })
+  if (group.rows?.some(row => /\d{7,}/.test(row.detail ?? ''))) fail('状态条误用纪元时间计秒')
+  const faces = start ? ['production', 'production'] : ['result', near ? 'generating' : 'result', 'production']
+  expectRows(state, record, group, { total: faces.length, faces })
+  await noAccentOutline(page, state, record)
+  if (near) {
+    const hint = tr(locale, 'agentPanelV4.spendBatchProgressVideo', { current: 2, total: 2 })
+    if (!bar.progress?.includes(hint) || bar.confirm || bar.dismiss?.disabled !== false) fail('提醒时应仍在发第二镜，且可取消')
+    return
+  }
+  const expected = tr(locale, start ? 'agentPanelV4.spendCard.tier.generate' : 'agentPanelV4.spendCard.tier.generateRest', { count: start ? 2 : 1 })
+  const estimate = sendCostText(locale, start ? '¥4.19' : '¥2.10')
+  if (bar.confirm?.text !== expected || bar.confirm?.price !== estimate || bar.confirm.disabled !== !start) return fail(`镜数、报价或主键不符 ${JSON.stringify(bar.confirm)}`)
+  if (start) return
+  const confirm = page.locator('[data-v4-control="confirm"]')
+  const shot = page.locator(`[data-design-lab-shot="${state.id}"]`)
+  const keep = (step) => budgetDir && shot.screenshot({ path: path.join(budgetDir, `${state.id}-${step}.png`), animations: 'disabled' })
+  await field.fill('8')
+  await field.press('Enter')
+  if (await field.inputValue() !== '¥8' || !(await confirm.isEnabled())) return fail('调额未解锁原确认键，或输入回车误发')
+  expectRows(state, record, await groupFacts(page), { total: 3, faces })
+  await keep('edited')
+  await confirm.click()
+  await page.locator('[data-lab-budget="continued"]').waitFor({ state: 'visible', timeout: 3000 })
+  expectRows(state, record, await groupFacts(page), { total: 3, faces: ['result', 'result', 'generating'] })
+  const continued = await barFacts(page)
+  await keep('continued')
+  if (!continued?.progress || continued.confirm) fail('继续后应只在提交第 3 镜')
+}
+
 async function expectSpendCardState(page, state, record) {
   const locale = localeOf(state.id)
   if (darkOf(state.id)) {
@@ -505,6 +549,7 @@ async function expectSpendCardState(page, state, record) {
   if (!bar) { record(`${state.id} ${A.actions}: 输入框上方没有那一条确认`); return }
   const group = await groupFacts(page)
 
+  if (state.id.startsWith('spend-budget-')) return expectFilmLimit(page, state, record, bar, group)
   switch (state.id) {
     case 'spend-single':
     case 'spend-single-en-dark-narrow': {
@@ -740,6 +785,7 @@ async function expectSpendCardState(page, state, record) {
 
 await walkDesignLabScreen({
   screen: 'spend-card',
+  ...(budgetDir ? { outDir: budgetDir, bundle: true } : {}),
   title: '付费确认（镜头在对话里 + 输入框上方一条确认）',
   role: 'walk-spend-card',
   cellWidth: 438,

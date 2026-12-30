@@ -68,6 +68,24 @@ const firstOffer = (shot: Partial<SpendLabShot>, starter: SpendLabStarter, extra
 })
 const CHEAP: SpendLabStarter = { resolution: '480p', remain: 12 }
 
+// 取景只演两份主机决定。保留同一组节点和报价夹具，前两镜已拍后，只有第 3 镜还可提交。
+const BUDGET_SOURCE = 'src/devlab/designLab/spendCard/spendCardLabKit.tsx · 整条预算提案（待审）'
+const budgetOffer = firstOffer({ duration: 8 }, { resolution: '720p', unit: 'cny', remain: 12 })
+const [one, two, three] = budgetOffer.shots
+const finished = (shot: SpendLabShot): SpendLabShot => ({ ...shot, offer: 'sent', node: 'done' })
+const budgetStart: SpendLabScenario = { ...budgetOffer, budget: 'start', shots: budgetOffer.shots.slice(0, 2) }
+const budgetNear: SpendLabScenario = {
+  ...budgetOffer, budget: 'near',
+  shots: [finished(one!), { ...two!, offer: 'handing_over', bound: true, node: 'submitting' }, three!],
+}
+const budgetPaused: SpendLabScenario = {
+  ...budgetOffer, budget: 'paused', shots: [finished(one!), finished(two!), three!],
+}
+const budgetContinued: SpendLabScenario = {
+  ...budgetOffer, budget: 'continued',
+  shots: [finished(one!), finished(two!), { ...three!, offer: 'handing_over', bound: true, node: 'submitting' }],
+}
+
 const SCENARIOS = {
   /** 第一次花钱：停在 480p，两格各写三条一共多少。 */
   first: firstOffer({}, CHEAP),
@@ -159,10 +177,17 @@ const SCENARIOS = {
   unreadable: { shots: THREE_SAME, unreadable: true },
 } satisfies Record<string, SpendLabScenario>
 
-function Cell({ scenario, locale = 'zh-CN', scene, width = WIDE, composer }: { scenario: SpendLabScenario; locale?: Locale; scene?: SpendLabScene; width?: number; composer?: React.ComponentProps<typeof SpendCardPanel>['composer'] }): JSX.Element {
+function Cell({ scenario: initial, locale = 'zh-CN', scene, width = WIDE, composer }: { scenario: SpendLabScenario; locale?: Locale; scene?: SpendLabScene; width?: number; composer?: React.ComponentProps<typeof SpendCardPanel>['composer'] }): JSX.Element {
+  const [preview, setPreview] = React.useState<SpendLabScenario>()
+  const scenario = preview ?? initial
+  const next = scenario.budget === 'start' ? budgetNear : scenario.budget === 'paused' ? budgetContinued : null
   return (
     <SpendCardStage scenario={scenario} locale={locale} {...(scene ? { scene } : {})}>
-      <SpendCardPanel scenario={scenario} locale={locale} width={width} {...(composer ? { composer } : {})} />
+      <SpendCardPanel
+        scenario={scenario} locale={locale} width={width}
+        {...(composer ? { composer } : {})}
+        {...(next ? { advanceBudget: () => setPreview(next) } : {})}
+      />
     </SpendCardStage>
   )
 }
@@ -642,5 +667,50 @@ export const SPEND_CARD_STATES: readonly LabState[] = [
     source: SOURCE_Q1,
     coverage: 'shell',
     render: () => <Cell scenario={SCENARIOS.unreadable} />,
+  },
+  {
+    id: 'spend-budget-start',
+    name: '整条预算 · 拍三镜前定上限，先拍前两镜',
+    source: BUDGET_SOURCE,
+    coverage: 'component-only',
+    render: () => <Cell key="spend-budget-start" scenario={budgetStart} />,
+  },
+  {
+    id: 'spend-budget-start-en-dark-narrow',
+    name: '整条预算 · 拍三镜前定上限，先拍前两镜（English · dark · 320）',
+    source: BUDGET_SOURCE,
+    coverage: 'component-only',
+    scheme: 'dark',
+    render: () => <Cell key="spend-budget-start-en-dark-narrow" scenario={budgetStart} locale="en" width={NARROW} />,
+  },
+  {
+    id: 'spend-budget-near',
+    name: '整条预算 · 第 2 镜在发，提醒余款可能不够',
+    source: BUDGET_SOURCE,
+    coverage: 'component-only',
+    render: () => <Cell key="spend-budget-near" scenario={budgetNear} />,
+  },
+  {
+    id: 'spend-budget-near-en-dark-narrow',
+    name: '整条预算 · 第 2 镜在发，提醒余款可能不够（English · dark · 320）',
+    source: BUDGET_SOURCE,
+    coverage: 'component-only',
+    scheme: 'dark',
+    render: () => <Cell key="spend-budget-near-en-dark-narrow" scenario={budgetNear} locale="en" width={NARROW} />,
+  },
+  {
+    id: 'spend-budget-paused',
+    name: '整条预算 · 第 3 镜前停，改上限后再确认',
+    source: BUDGET_SOURCE,
+    coverage: 'component-only',
+    render: () => <Cell key="spend-budget-paused" scenario={budgetPaused} />,
+  },
+  {
+    id: 'spend-budget-paused-en-dark-narrow',
+    name: '整条预算 · 第 3 镜前停，改上限后再确认（English · dark · 320）',
+    source: BUDGET_SOURCE,
+    coverage: 'component-only',
+    scheme: 'dark',
+    render: () => <Cell key="spend-budget-paused-en-dark-narrow" scenario={budgetPaused} locale="en" width={NARROW} />,
   },
 ]
