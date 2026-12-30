@@ -11,7 +11,7 @@
       "maxBytes": 15466
     },
     "docs/engineering/agent-orchestration-playbook.md": {
-      "maxBytes": 4936
+      "maxBytes": 4733
     },
     "docs/engineering/delivery-and-review.md": {
       "maxBytes": 10432
@@ -20,13 +20,13 @@
       "maxBytes": 1666
     },
     "docs/engineering/design-pipeline.md": {
-      "maxBytes": 15347
+      "maxBytes": 3921
     },
     "docs/engineering/execution-modes.md": {
-      "maxBytes": 4893
+      "maxBytes": 3814
     },
     "docs/engineering/codex/rules.md": {
-      "maxBytes": 7285
+      "maxBytes": 7133
     },
     "scripts/claude-hooks/self-check.sh": {
       "maxBytes": 5501
