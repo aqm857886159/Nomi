@@ -476,7 +476,7 @@ async function importFilesInProject(
     const kind = dropKindFromFile(file) === 'video' ? 'video' as const : 'image' as const
     // 摆之前先读大小：卡一出现就按真实占位排开，不等节点渲染时回填。读不出按默认大小摆，文件照进。
     const objectUrl = createObjectUrl(file)
-    let dimensions: ImageDimensions | null = null
+    let dimensions: ImageDimensions | null
     let durationSeconds: number | null = null
     try {
       if (kind === 'image') dimensions = await readImageDimensions(objectUrl)
