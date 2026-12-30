@@ -126,7 +126,16 @@ for (const screen of LAB_SCREEN_IDS) {
           await settled()
         }
         const shot = page.locator(`[data-design-lab-shot="${state.id}"]`)
-        if (state.capture !== 'viewport') await expect(shot).toBeVisible()
+        if (state.capture !== 'viewport') {
+          await expect(shot).toBeVisible()
+          // 宿主沿用应用的 overflow:hidden。高格按实际内容增高取景，保留原宽和整屏浮层的标尺。
+          const viewport = page.viewportSize()
+          const box = await shot.boundingBox()
+          if (box && viewport && box.height > viewport.height) {
+            await page.setViewportSize({ ...viewport, height: Math.ceil(box.height) })
+            await expect(shot).toBeInViewport({ ratio: 1 })
+          }
+        }
         if (screen === 'process-feedback') {
           await page.clock.runFor(state.id === 'pf-fx-final-reveal' ? 400 : state.id === 'pf-fx-done-clean' ? 3201 : 1000)
           // 导入中的卡没有生成状态药丸（它本来就不是生成）——这两条跨面断言只对生成态成立。
@@ -168,6 +177,12 @@ for (const screen of LAB_SCREEN_IDS) {
             .filter((node) => ['absolute', 'fixed'].includes(getComputedStyle(node).position) && !(node.offsetParent && cell.contains(node.offsetParent)))
             .map((node) => node.getAttribute('data-node-id') || node.getAttribute('data-kind') || 'unknown'))
           expect(escaped, `${state.id}：节点卡按格子外的元素定位，会撑出格子——用 LabCanvasNodeHost 包住`).toEqual([])
+          if (screen === 'storyboard-frames' && ['sf-07-six-shots-mixed', 'sf-08-narrow-700'].includes(state.id)) {
+            const rows = shot.locator('[data-design-lab-stage="storyboard-frames-table"] [data-storyboard-row]')
+            await expect(rows).toHaveCount(6)
+            await expect(rows.first()).toBeInViewport({ ratio: 1 })
+            await expect(rows.last()).toBeInViewport({ ratio: 1 })
+          }
         }
         // 浮层类形态走 BodyPortal + fixed 定位，根本不在舞台的子树里——按元素截会截出
         // 「浮层没打开」的假证据，所以这一族改截整屏（注册项里显式声明 capture: 'viewport'）。
