@@ -13,8 +13,25 @@ import { writeFileAtomicSync } from './lib/atomicFile.mjs'
 import { retryTransient } from './lib/transientRetry.mjs'
 import { normalizeArch, normalizePlatform } from './packaging/native-binaries.cjs'
 
-export const { SHOT_CUT_DETECT_THRESHOLD, buildDetectFilter, parseShotCutOutput } =
-  createRequire(import.meta.url)('../electron/video/shotCutDetectRule.cjs')
+export const SHOT_CUT_DETECT_THRESHOLD = 0.1
+
+export function buildDetectFilter(threshold) {
+  return `select='gt(scene,${threshold})',metadata=print:file=-`
+}
+
+export function parseShotCutOutput(stdout) {
+  const cuts = []
+  const re = /pts:(\d+)\s+pts_time:([\d.]+)[\s\S]*?lavfi\.scene_score=([\d.]+)/g
+  let match = re.exec(stdout)
+  while (match) {
+    const pts = Number.parseInt(match[1] ?? '', 10)
+    const seconds = Number.parseFloat(match[2] ?? '')
+    const score = Number.parseFloat(match[3] ?? '')
+    if (Number.isFinite(pts) && Number.isFinite(seconds) && Number.isFinite(score)) cuts.push({ seconds, score, pts })
+    match = re.exec(stdout)
+  }
+  return cuts
+}
 
 export const FFMPEG_STATIC_VERSION = '6.1.1'
 export const FFMPEG_STATIC_RELEASE_TAG = 'b6.1.1'

@@ -36,7 +36,10 @@ async function openPlan(locale: string, select = false) {
     await act(async () => { root.render(<MantineProvider env="test"><StoryboardPlanEditor /></MantineProvider>) })
     const panel = container.querySelector<HTMLElement>('[data-storyboard-editor]')!
     expect(panel.querySelectorAll('[data-storyboard-row]')).toHaveLength(2)
-    expect(panel.textContent).toContain(i18n.t('storyboardEditor.backToCreation', { lng: locale }))
+    const backLabel = i18n.t('storyboardEditor.backToCreation', { lng: locale })
+    const back = [...panel.querySelectorAll<HTMLButtonElement>('[data-storyboard-plan-header] button')]
+      .find(button => button.getAttribute('aria-label') === backLabel)
+    expect(back?.title).toBe(backLabel)
     const labels = [...panel.querySelectorAll('[aria-label], [title], [placeholder], [data-placeholder]')].flatMap(el =>
       ['aria-label', 'title', 'placeholder', 'data-placeholder'].map(key => el.getAttribute(key)).filter(Boolean))
     expect(labels).toContain(i18n.t('storyboardEditor.titlePlaceholder', { lng: locale }))
@@ -54,10 +57,15 @@ async function openPlan(locale: string, select = false) {
         expect(bar).toBeTruthy()
         expect(scroll.contains(bar)).toBe(false)
         expect(bar.className).not.toContain('sticky')
-        act(() => { bar.querySelector('button')!.click() })
+        const clear = [...bar.querySelectorAll('button')].find(button =>
+          button.getAttribute('aria-label') === i18n.t('storyboardEditor.selection.clear', { lng: locale }))
+        act(() => { clear!.click() })
         expect(panel.querySelector('[data-storyboard-selection-toolbar]')).toBeNull()
       }
     }
+    act(() => { back!.click() })
+    expect(useWorkbenchStore.getState().workspaceMode).toBe('creation')
+    expect(useWorkbenchStore.getState().activeStoryboardId).toBeNull()
   } finally {
     await act(async () => { root.unmount() })
     container.remove()

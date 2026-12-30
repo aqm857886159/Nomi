@@ -36,6 +36,10 @@ export type StoryboardShotTableProps = {
   onStoryboardShotSelect?: (shot: StoryboardPlan['shots'][number]) => void
   /** 行内「生成」（画面格常驻按钮 / 失败重试）。 */
   onGenerateRow: (runtime: StoryboardRowRuntime) => void
+  /** 单张画面「生成图片 / 重试」：只出这一张，不连带视频。 */
+  onGenerateFrameRow?: ((runtime: StoryboardRowRuntime, frameId: string) => void) | undefined
+  /** 选中工具栏第一颗「生成」：只生成当前勾选的可执行镜头。 */
+  onGenerateSelected?: ((runtimes: StoryboardRowRuntime[]) => void) | undefined
   /** 浮条 ↻ 原地重生成。 */
   onRegenerateRow: (runtime: StoryboardRowRuntime) => void
   /**

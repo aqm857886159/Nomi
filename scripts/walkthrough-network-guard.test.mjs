@@ -201,6 +201,8 @@ describe('walkthrough network guard', () => {
   })
 
   it('records scrubbed allowed-response rows when an allowed vendor returns an HTTP error or 200 error envelope, even without NOMI_WALK_NET_BODIES, while keeping normal 200 responses silent', () => {
+    // ISO timestamps can include 12.5 (e.g. 20:00:12.519Z). Use a balance that cannot be a timestamp.
+    const testBalance = 7319.582463
     const dir = makeTempDir('nomi-net-guard-vendor-resp-')
     temps.push(dir)
     const log = path.join(dir, 'net.jsonl')
@@ -217,7 +219,7 @@ describe('walkthrough network guard', () => {
           return new Response(JSON.stringify({ code: 402, msg: '账户余额不足，请充值' }), { status: 200, headers: { 'content-type': 'application/json' } })
         }
         if (pathname === '/v1/balance') {
-          return new Response(JSON.stringify({ remain_balance: 12.5 }), { status: 200, headers: { 'content-type': 'application/json' } })
+          return new Response(JSON.stringify({ remain_balance: ${testBalance} }), { status: 200, headers: { 'content-type': 'application/json' } })
         }
         return new Response(new Uint8Array(64), { status: 200, headers: { 'content-type': 'video/mp4' } })
       }
@@ -236,7 +238,8 @@ describe('walkthrough network guard', () => {
     })
     expect(result.status, result.stderr).toBe(0)
     const rawLog = fs.readFileSync(log, 'utf8')
-    expect(rawLog).not.toMatch(/sk-live-1234567890abcdef|SECRET|URL_SECRET|12\.5/)
+    expect(rawLog).not.toMatch(/sk-live-1234567890abcdef|SECRET|URL_SECRET|remain_balance/)
+    expect(rawLog).not.toContain(String(testBalance))
     const entries = rawLog.split('\n').filter(Boolean).map((line) => JSON.parse(line))
     expect(entries.filter((entry) => entry.kind === 'allowed-request')).toEqual([])
     const responses = entries.filter((entry) => entry.kind === 'allowed-response')

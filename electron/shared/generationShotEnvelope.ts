@@ -1,6 +1,7 @@
 // 镜头身份、标题和编排字段只供展示与编排，不能进供应商请求。投影用 generationShotEnvelopeOf 整体搬运，
 // 避免翻译、密封、门卡或持久化逐字段重建时丢失标题。换模型或改候选版本也须保留这些字段。
 import type { PlanShot } from "./storyboard/storyboardPlan";
+import type { LegacyKeyframeInput } from "./storyboard/shotFrames";
 import type { VisualAnchorKind } from "./visualAnchorKind";
 
 // 加字段时只改本文件的类型 + 键名常量，两者由下面那行编译期断言钉在一起，漏改当场报错。
@@ -29,7 +30,7 @@ type AnchorShotEnvelope = EnvelopeBase & { role: "anchor"; anchorKind?: VisualAn
  * `shot`（或缺省）= 视频镜。`anchorIds` = 起草准入解析后的、本镜引用的视觉锚的 shotId（只作落地的输入：
  * 落地以后依赖只有画布上的边，没有人再把它当依赖读）。
  */
-export type ShotAuthorFields = Pick<PlanShot, "sceneId" | "keyframe">;
+export type ShotAuthorFields = Pick<PlanShot, "sceneId"> & { keyframe?: LegacyKeyframeInput };
 type VideoShotEnvelope = EnvelopeBase & ShotAuthorFields & { role?: "shot"; anchorIds?: readonly string[] };
 export type ShotAuthorPatch = ShotAuthorFields & { title?: string; anchorIds?: readonly string[] };
 

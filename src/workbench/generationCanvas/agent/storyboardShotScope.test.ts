@@ -119,19 +119,19 @@ describe('resolveShotParams：整片默认 → 逐镜请求参数', () => {
   })
 
   it('首帧图跟着整片画幅走：首帧与它喂的视频必须同画幅', () => {
-    const plan = planOf([{ ...shot(1), keyframe: { enabled: true, prompt: '首帧' } }], '9:16')
+    const plan = planOf([{ ...shot(1), frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }] }], '9:16')
     expect(resolveKeyframeParams(plan, plan.shots[0])).toEqual({ aspect_ratio: '9:16' })
   })
 
   it('首帧自己写了画幅时按它自己的来（行覆盖对首帧同样生效）', () => {
-    const plan = planOf([{ ...shot(1, '1:1'), keyframe: { enabled: true, params: { aspect_ratio: '1:1' } } }], '9:16')
+    const plan = planOf([{ ...shot(1, '1:1'), frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '', params: { aspect_ratio: '1:1' } } }] }], '9:16')
     expect(resolveKeyframeParams(plan, plan.shots[0])).toEqual({ aspect_ratio: '1:1' })
   })
 
   it('a disabled keyframe draft retains its authored ratio but does not override film defaults', () => {
-    const plan = planOf([{ ...shot(1), keyframe: { enabled: false, prompt: 'saved', params: { aspect_ratio: '1:1' } } }], '9:16')
+    const plan = planOf([{ ...shot(1), inactiveFirstFrameDraft: { prompt: 'saved', params: { aspect_ratio: '1:1' } } }], '9:16')
     expect(resolveKeyframeParams(plan, plan.shots[0])).toEqual({ aspect_ratio: '9:16' })
-    expect(plan.shots[0].keyframe).toEqual({ enabled: false, prompt: 'saved', params: { aspect_ratio: '1:1' } })
+    expect(plan.shots[0].inactiveFirstFrameDraft).toEqual({ prompt: 'saved', params: { aspect_ratio: '1:1' } })
   })
 
   it('resolver 不改 plan/shot 本体（继承仍是读时算的，不抄进每一行）', () => {

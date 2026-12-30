@@ -2,29 +2,42 @@
 // 拆解的停止信号一路交到下载 / ffprobe / ffmpeg 子进程：停了就杀子进程（spawn 的 signal），
 // 取出来的音轨、联系表不写缓存；一开始就停了的，一个子进程都不起。抽帧那一层见 extractVideoFrameProjectContext.test.ts。
 import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import { DETECT_STDOUT, DETECT_STDERR } from './shotDecode.testFixtures'
 import fs from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mock = vi.hoisted(() => ({
-  spawns: [] as Array<{ signal?: AbortSignal; finish: (stdout?: string) => void }>,
+  spawns: [] as Array<{ signal?: AbortSignal; kill: ReturnType<typeof vi.fn>; finish: (stdout?: string | Buffer, stderr?: string) => void }>,
   probeSignals: [] as Array<AbortSignal | undefined>,
   resolveSignals: [] as Array<AbortSignal | undefined>,
   cacheWrites: [] as string[],
 }))
 // 子进程替身照 Node 的样子：abort 即杀，先 `error`（AbortError）再 `close`；finish = ffmpeg 正常写完。
 vi.mock('node:child_process', async (importOriginal) => ({ ...await importOriginal<typeof import('node:child_process')>(), spawn: (_bin: string, args: string[], options?: { signal?: AbortSignal }) => {
-  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() })
-  const finish = (stdout = '') => {
+  const kill = vi.fn(() => true)
+  const child = Object.assign(new EventEmitter(), { kill, stdout: new EventEmitter(), stderr: new PassThrough() })
+  const finish = (stdout: string | Buffer = '', stderr?: string) => {
     const out = args[args.length - 1]
     if (out && out !== '-') fs.writeFileSync(out, 'bytes')
-    if (stdout) child.stdout.emit('data', stdout)
+    if (Buffer.isBuffer(stdout)) {
+      child.stdout.emit('data', stdout.subarray(0, -1))
+      child.stdout.emit('data', stdout.subarray(-1))
+    } else if (stdout) child.stdout.emit('data', stdout)
+    if (args.includes('rawvideo')) {
+      const pts = stderr ?? DETECT_STDERR
+      child.stderr.write(pts.slice(0, 48))
+      child.stderr.write(pts.slice(48))
+    }
+    child.stderr.end()
     child.emit('close', 0)
   }
   options?.signal?.addEventListener('abort', () => {
     child.emit('error', Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }))
+    child.stderr.destroy()
     child.emit('close', null)
   }, { once: true })
-  mock.spawns.push({ signal: options?.signal, finish })
+  mock.spawns.push({ signal: options?.signal, finish, kill })
   return child
 } }))
 vi.mock('../export/ffmpegRunner', () => ({ resolveFfmpegPath: () => '/isolated/ffmpeg' }))
@@ -46,10 +59,9 @@ vi.mock('../logging/logger', () => ({ logInfo: vi.fn() }))
 
 import { extractAudioTrack } from './extractAudioTrack'
 import { detectShotCuts } from './detectShotCuts'
+import * as track from './shotTrack'
 
 const payload = { videoUrl: 'nomi-local://isolated/clip.mp4', projectId: 'isolated' }
-// 真实 ffmpeg 输出形状（同 detectShotCuts.test.ts 的样本）：2 秒处一刀。
-const DETECT_STDOUT = 'frame:0    pts:20480   pts_time:2\nlavfi.scene_score=0.673689\n'
 const untilSpawned = (count: number) => vi.waitFor(() => expect(mock.spawns.length).toBeGreaterThanOrEqual(count))
 
 beforeEach(() => {
@@ -110,6 +122,47 @@ describe('找切点', () => {
     expect(mock.spawns[0]?.signal).toBe(controller.signal)
     controller.abort()
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(mock.spawns).toHaveLength(1)
+    expect(mock.cacheWrites).toEqual([])
+  })
+
+  it('按实际收到的完整帧限制轨道，跨块多出一帧也要停止且不交付半张表', async () => {
+    const plan = vi.spyOn(track, 'planShotTrack').mockReturnValue({ width: 96, height: 54, maxFrames: 74 })
+    try {
+      const pending = detectShotCuts(payload)
+      await untilSpawned(1)
+      const job = mock.spawns[0]!
+      job.finish(DETECT_STDOUT)
+      await expect(pending).rejects.toThrow(/剪短/)
+      expect(job.kill).toHaveBeenCalledTimes(1)
+      expect(mock.spawns).toHaveLength(1)
+      expect(mock.cacheWrites).toEqual([])
+    } finally { plan.mockRestore() }
+  })
+
+  it('已有一条帧轨在解码，排队的拆片取消后不会再启动解码', async () => {
+    const a = new AbortController()
+    const b = new AbortController()
+    const first = detectShotCuts(payload, { signal: a.signal })
+    await untilSpawned(1)
+    const second = detectShotCuts(payload, { signal: b.signal })
+    const settled = Promise.allSettled([first, second])
+    await vi.waitFor(() => expect(mock.probeSignals).toContain(b.signal))
+    b.abort()
+    a.abort()
+    expect(await settled).toMatchObject([
+      { status: 'rejected', reason: { name: 'AbortError' } },
+      { status: 'rejected', reason: { name: 'AbortError' } },
+    ])
+    expect(mock.spawns).toHaveLength(1)
+    expect(mock.cacheWrites).toEqual([])
+  })
+
+  it('帧时间戳不全时拒绝交付，不能用平均帧率猜切点', async () => {
+    const pending = detectShotCuts(payload)
+    await untilSpawned(1)
+    mock.spawns[0]!.finish(DETECT_STDOUT, '[Parsed_showinfo_1 @ 0x100] n: 0 pts: 0 pts_time:0 fmt:rgb24\n')
+    await expect(pending).rejects.toThrow('时间戳')
     expect(mock.spawns).toHaveLength(1)
     expect(mock.cacheWrites).toEqual([])
   })
