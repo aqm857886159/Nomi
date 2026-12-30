@@ -151,9 +151,8 @@ function contextUsageOf({ context, cost, turnId, turnCost, projectCost }: LanePr
     cost: estimate(cost),
     projectCost: estimate(projectCost),
     tidyAt: context.tidyAt,
-    // 是个大概数：不到一分钱也写一分，不写成 0。
     tidyCost: tidyCost === 'nothing' ? tidyCost
-      : tidyCost.state === 'known' ? { amount: labels.formatCost(Math.max(0.01, tidyCost.value)) }
+      : tidyCost.state === 'known' ? { amount: labels.formatCost(tidyCost.value) }
         : tidyCost.state === 'unknown' ? 'unknown' : 'free',
   }
 }

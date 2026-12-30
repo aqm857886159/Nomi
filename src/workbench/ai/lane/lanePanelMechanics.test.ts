@@ -63,6 +63,15 @@ describe('lane panel mechanics migrated from the retired V4 projection', () => {
     expect(empty.projectCost).toEqual({ amount: '$0.0030' })
   })
 
+  it('整理沿用预估小额原值，免费、无报价和无旧消息分别显示', () => {
+    const amount = (tidyCost: LaneUsage['context']['tidyCost']) =>
+      laneViewModel(projection([], { usage: usageOf({ context: { tokens: KNOWN(40_000), tidyAt: 80, tidyCost } }) }), labels).usage.tidyCost
+    expect(amount(KNOWN(0.00195))).toEqual({ amount: labels.formatCost(0.00195) })
+    expect(amount({ state: 'not-applicable', reason: 'model-is-free' })).toBe('free')
+    expect(amount(UNKNOWN('model-has-no-pricing'))).toBe('unknown')
+    expect(amount('nothing')).toBe('nothing')
+  })
+
   it('写用了多少走同一把缩写尺子', () => {
     const usedOf = (value: number) => laneViewModel(projection([], { usage: usageOf({ context: { tokens: KNOWN(value), tidyAt: 80, tidyCost: 'nothing' } }) }),
       { ...labels, formatTokens: formatV4Tokens }).usage.used
