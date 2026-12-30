@@ -6,6 +6,7 @@ import type { ProjectExecutionContext } from '../../project/projectCanvasReadSur
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import type { GenerationRunInputOptions } from '../runner/generationNodeReadiness'
+import type { confirmAndRunNode } from '../runner/generationRunController'
 import { sampleFinalCredits } from './useSendCost'
 import { prepareCardPrices, confirmGenerationSpend, describeGenerationCost, generationCostContextForNode, generationSpendNeedsCard, generationSpendsCredits, spendCostKind, withGenerationEtaStats, type CardPrices, type ResendPrice } from './spendConfirm'
 import { sameApprovableRequest, withAwaitedFilled } from '../../../../electron/shared/canvas/approvedRequest'
@@ -56,7 +57,7 @@ export function singleNodeSpendCard(input: {
   graph: ComposerGraph
   sampleFinal: GenerationRunInputOptions['sampleFinal']
   regionEdit: GenerationRunInputOptions['regionEdit']
-  opts: Parameters<typeof import('../runner/generationRunController').confirmAndRunNode>[1]
+  opts: Parameters<typeof confirmAndRunNode>[1]
 }) {
   const { project, nodeId, node, spending, graph, sampleFinal, regionEdit, opts } = input
   const current = (): PriceCandidate => opts.deferredMaterialization?.price ?? (node
