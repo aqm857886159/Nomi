@@ -19,6 +19,9 @@ import { ffmpeg, installPointer, sleep, startFilm } from './_screenFilm.mjs'
 
 const VIEWPORT = { width: 1280, height: 720 }
 const DSF = 3 // 竖版把历史版本那一列放大三倍，母带按三倍采才不是放大发虚。
+const TALL_SOURCE = { width: 1280, height: 620 }
+// 竖版时间轴那一条裁多宽（CSS 像素）：要放得下看旧版时的一整行说明，英文那行更长。
+const STRIP_WIDTH = { 'zh-CN': 724, en: 812 }
 const PROJECT_ID = 'donghe-hand-cream-ad'
 const FIRST_FILM = path.join(repoRoot, 'resources', 'first-film')
 const MAX_REPO_BYTES = 3 * 1024 * 1024
@@ -46,6 +49,7 @@ const copy = (locale) => {
       title: t('结尾加一句话', 'Add a closing line'),
       clean: t('字幕先都去掉', 'Drop all the captions'),
       short: t('手背那一段再短一点', 'Make the cream close-up shorter'),
+      quiet: t('音乐再小一点，跟画面一起收', 'Lower the music and end it with the picture'),
     },
     done: t('好了，改完了。', 'Done.'),
   }
@@ -88,9 +92,9 @@ function buildProject(locale) {
 }
 
 /** 开软件进剪辑页。录像时每次都是新开的一只。 */
-async function open(locale, { c, world }) {
+async function open(locale, { c, world }, viewport = VIEWPORT) {
   const launched = await launchNomiApp({
-    name: 'docs-media-go-back', world, timeout: 300_000, viewportSize: VIEWPORT,
+    name: 'docs-media-go-back', world, timeout: 300_000, viewportSize: viewport,
     mainRequire: path.join(repoRoot, 'scripts', 'walkthrough-network-guard.cjs'),
     env: { NOMI_RENDERER_URL: '', VITE_DEV_SERVER_URL: '', NOMI_DESKTOP_DEV: '', NOMI_E2E_PRODUCTION_FIXTURE: '0', NOMI_DISABLE_AUTO_UPDATE: '1', NOMI_TEST_NETWORK_GUARD: '1' },
     initialLocalStorage: {
@@ -110,9 +114,12 @@ async function open(locale, { c, world }) {
   await sleep(1200)
   const consent = win.locator('[data-v4-block="consent"] [data-v4-consent-decline]').first()
   if (await consent.isVisible().catch(() => false)) await consent.click()
-  // 左边的镜头清单这条片子用不上，收起来，画面让给播放器。
-  const collapse = win.locator('[data-preview-source-collapse]').first()
-  if (await collapse.isVisible().catch(() => false)) await collapse.click()
+  // 左边的镜头清单这条片子用不上，收起来，画面让给播放器。收起的状态会跟着项目记住，下次打开就已经是收着的。
+  const collapse = win.getByRole('button', { name: uiText(locale, 'previewSource.collapse') }).first()
+  const expand = win.getByRole('button', { name: uiText(locale, 'previewSource.expand') }).first()
+  await expect(collapse.or(expand).first()).toBeVisible()
+  if (await collapse.isVisible()) await collapse.click()
+  await expect(expand, '左边的镜头清单收起来了').toBeVisible()
   await sleep(600)
   return { app, win }
 }
@@ -191,7 +198,8 @@ async function makeHistory(locale, project) {
     await assistant(c.ask.title, () => [['add_texts', { texts: [{ style: 'title', text: c.closing, startFrame: 200, endFrame: 250 }] }]])
     await assistant(c.ask.clean, (cut) => [['remove_clips', { clipIds: captions(cut) }]])
     await assistant(c.ask.short, () => [['set_clip_properties', { items: [{ clipId: 's2', durationFrames: 40, ripple: true }] }]])
-    await remove(SHOTS[0])
+    // 最后一步收配乐：和画面一样长，播放头不会跑进没有画面的地方。这一步不清转场（清掉最后一处转场再重开，列表认不出「现在」）。
+    await assistant(c.ask.quiet, (cut) => [['set_clip_properties', { items: [{ clipId: 'music', gainDb: -14, durationFrames: Math.max(...cut.tracks.find((track) => track.type === 'video').clips.map((clip) => clip.endFrame)) }] }]])
 
     await view.versions.click()
     await expect(view.rows.first()).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
@@ -240,66 +248,89 @@ const scrollList = (win, to, ms) => win.locator('[data-version-list]').evaluate(
   requestAnimationFrame(step)
 }), { to, ms })
 
-/** 竖版要裁的三块（CSS 像素）：播放画面、时间轴左边带「历史版本」的那一段、历史版本那一列。 */
+/** 在刻度尺上点到第几秒（片头那格刻度写着 0:00.00，片段左边缘是 0 秒）。 */
+async function seek(win, seconds) {
+  const timeline = win.locator('.workbench-preview .workbench-timeline')
+  const ruler = await timeline.getByText('0:00.00', { exact: true }).boundingBox()
+  const one = await timeline.getByText('0:01.00', { exact: true }).boundingBox()
+  await win.mouse.click(ruler.x + (one.x - ruler.x) * seconds, ruler.y + ruler.height / 2)
+}
+
+/** 时间轴放大缩小到整条片子大约占这么宽（CSS 像素）。 */
+async function fitTimeline(win, width) {
+  const span = () => win.locator('.workbench-preview .workbench-timeline [data-testid="timeline-clip"]')
+    .evaluateAll((clips) => { const boxes = clips.map((clip) => clip.getBoundingClientRect()); return Math.max(...boxes.map((b) => b.right)) - Math.min(...boxes.map((b) => b.left)) })
+  for (let i = 0; i < 14 && await span() > width; i += 1) { await win.locator('.workbench-preview [data-toolbar-item="zoom-out"]').click(); await sleep(120) }
+}
+
+/** 竖版要裁的几块（CSS 像素）：播放画面、时间轴左边带「历史版本」的那一段、历史版本那一列。 */
 async function regions(win) {
   const stage = await win.locator('video[data-preview-stage-role]:not([data-preview-stage-role="standby"])').first().boundingBox()
   const button = await ui(win).versions.boundingBox()
   const list = await win.locator('[data-version-list]').boundingBox()
-  return { stage, button, list }
+  const clip = await win.locator('.workbench-preview .workbench-timeline [data-testid="timeline-clip"]').first().boundingBox()
+  const panel = await win.locator('.workbench-preview .workbench-timeline').boundingBox()
+  return { stage, button, list, clip, panel }
 }
 
-async function recordMain(locale, project, history, work) {
-  const { app, win } = await open(locale, project)
+/** 一镜到底：现在这版在播 → 历史版本 → 滑到最早 → 先看 → 回到这版 → 点刚才那版换回来。指针停下来就得有事发生。 */
+async function recordMain(locale, project, history, work, { viewport, timelineWidth }) {
+  const { app, win } = await open(locale, project, viewport)
   try {
     const view = ui(win)
-    const pointer = await installPointer(win, { x: 640, y: 400 })
-    await win.locator('[data-preview-controls]:visible button').first().click() // 回到片头
-    await sleep(500)
-    await view.play.click()
-    const film = await startFilm(win, path.join(work, 'main'))
+    const pointer = await installPointer(win, { x: 330, y: viewport.height - 150 })
+    // 从 4.6 秒起播：停下来时现在这版和最早那版画面不一样（结尾定版 / 伸手拿起），换版在原地就看得出来。
+    await seek(win, 4.6)
+    // 先定播放头再缩时间轴：缩小以后刻度不再是一秒一格。
+    if (timelineWidth) await fitTimeline(win, timelineWidth)
+    await sleep(600)
+    const film = await startFilm(win, path.join(work, `main-${viewport.height}`))
     const beats = []
     const beat = (name) => beats.push([name, Number(film.mark().toFixed(2))])
-    await sleep(900)
-    await pointer.click(view.versions, 700)
+    await win.evaluate(() => document.activeElement?.blur())
+    await win.keyboard.press('Space')
+    await sleep(300)
+    await pointer.click(view.versions, 650)
     beat('打开历史版本')
+    await win.evaluate(() => document.activeElement?.blur())
+    await win.keyboard.press('Space') // 停住画面，后面换版只有版本在变
     await expect(view.rows.first()).toBeVisible()
-    await sleep(350)
-    const rect = await regions(win)
     await expect(view.rows.first().locator('[data-version-current]'), '重开以后最上面那行标着「现在」').toBeVisible()
-    await pointer.pointAt(view.list, 450, { x: 0.62, y: 0.45 })
-    await sleep(500)
-    beat('开始往下滑')
-    const overflow = await scrollList(win, 'bottom', 2400)
-    beat('到最早那版')
+    const rect = await regions(win)
     await sleep(700)
     const count = await view.rows.count()
-    await pointer.click(view.rows.last().locator('button').first(), 500, { x: 0.45, y: 0.5 })
-    beat('点最早那版先看')
+    beat('往下滑')
+    const [overflow] = await Promise.all([scrollList(win, 'bottom', 1900), pointer.pointAt(view.list, 800, { x: 0.45, y: 0.6 })])
+    beat('到最早那版')
+    await pointer.click(view.rows.last().locator('button').first(), 450, { x: 0.74, y: 0.5 })
+    beat('先看最早那版')
     await expect(view.goBack).toBeVisible()
-    await sleep(2300)
-    await pointer.click(view.goBack, 600, { x: 0.3, y: 0.5 })
+    await sleep(1800)
+    await pointer.click(view.goBack, 500, { x: 0.6, y: 0.55 })
     beat('确认回去')
     await expect.poll(() => savedCut(win), { message: '回到最早那版', timeout: DEFAULT_TIMEOUT_MS }).toEqual(history.original)
     await expect(view.rows.last().locator('[data-version-current]'), '「现在」挪到最早那行').toBeVisible()
-    await sleep(1700)
-    await pointer.pointAt(view.list, 450, { x: 0.62, y: 0.35 })
+    await sleep(1250)
     beat('滑回最上面')
-    await scrollList(win, 'top', 1300)
-    await sleep(700)
-    await pointer.click(view.rows.first().locator('button').first(), 500, { x: 0.45, y: 0.5 })
-    beat('点刚才那版')
+    await scrollList(win, 'top', 1100)
+    await pointer.click(view.rows.first().locator('button').first(), 550, { x: 0.74, y: 0.5 })
+    beat('先看刚才那版')
     await expect(view.goBack).toBeVisible()
     await sleep(1300)
-    await pointer.click(view.goBack, 500, { x: 0.3, y: 0.5 })
+    await pointer.click(view.goBack, 450, { x: 0.6, y: 0.55 })
     beat('换回来')
     await expect.poll(() => savedCut(win), { message: '换回刚才那版', timeout: DEFAULT_TIMEOUT_MS }).toEqual(history.current)
-    await sleep(1900)
+    await expect(view.rows.first().locator('[data-version-current]')).toBeVisible()
+    // 指针收到「现在」上：停在别的行上会让人以为那一行才是现在。
+    await sleep(350)
+    await pointer.pointAt(view.rows.first().locator('[data-version-current]'), 500, { x: -0.6, y: 0.5 })
+    await sleep(1300)
     const result = await film.stop()
     const after = await view.rows.count()
-    console.log(`[go-back ${locale}] 主片 ${result.seconds.toFixed(2)}s，抓到 ${result.captured} 帧，每秒 ${result.perSecond.join('/')}；列表超出 ${overflow}px；行数 ${count} → ${after}`)
+    console.log(`[go-back ${locale}] 主片 ${viewport.width}×${viewport.height}：${result.seconds.toFixed(2)}s，抓到 ${result.captured} 帧，每秒 ${result.perSecond.join('/')}；列表超出 ${overflow}px；行数 ${count} → ${after}`)
     console.log(`[go-back ${locale}] ${beats.map(([name, at]) => `${at}s ${name}`).join(' · ')}`)
     if (after !== history.count || count !== history.count) throw new Error(`回去前后行数不对：${history.count} / ${count} / ${after}`)
-    return { ...result, rect, beats }
+    return { ...result, rect }
   } finally {
     await app.close()
   }
@@ -315,6 +346,7 @@ async function recordBlank(locale, project, history, work) {
   try {
     const { win } = opened
     const view = ui(win)
+    await fitTimeline(win, 640) // 最早那版比现在长一半，缩小到它也装得下
     // 播放头停在那一段本来在的位置：最早那版里它从第几帧起。
     const lost = history.original.tracks.find((track) => track.type === 'video').clips.find((clip) => clip.id === shot.id)
     const ruler = await win.locator('.workbench-preview .workbench-timeline').boundingBox()
@@ -327,20 +359,19 @@ async function recordBlank(locale, project, history, work) {
     await expect(view.rows.first()).toBeVisible()
     await scrollList(win, 'bottom', 200)
     await sleep(600)
-    const pointer = await installPointer(win, { x: 900, y: 420 })
+    const pointer = await installPointer(win, { x: 1040, y: 330 })
     const film = await startFilm(win, path.join(work, 'blank'))
-    await sleep(500)
-    await pointer.click(view.rows.last().locator('button').first(), 600, { x: 0.45, y: 0.5 })
+    await sleep(200)
+    await pointer.click(view.rows.last().locator('button').first(), 550, { x: 0.74, y: 0.5 })
     const bar = win.locator('[data-version-bar]')
     await expect(bar).toContainText(uiTextWith(locale, 'timelineEditor.clip.lost', { clip: uiTextWith(locale, 'timelineVersions.titled', { title: locale === 'zh-CN' ? shot.zh : shot.en }) }), { timeout: DEFAULT_TIMEOUT_MS })
-    const rect = { ...(await regions(win).catch(() => ({}))), bar: await bar.boundingBox() }
-    await sleep(1900)
-    await pointer.click(view.goBack, 500, { x: 0.3, y: 0.5 })
+    await sleep(1100)
+    await pointer.click(view.goBack, 450, { x: 0.6, y: 0.55 })
     await expect.poll(() => savedCut(win), { message: '别的照常回来', timeout: DEFAULT_TIMEOUT_MS }).toEqual(history.original)
-    await sleep(1300)
+    await sleep(800)
     const result = await film.stop()
     console.log(`[go-back ${locale}] 空着那条 ${result.seconds.toFixed(2)}s，抓到 ${result.captured} 帧`)
-    return { ...result, rect }
+    return result
   } finally {
     await opened.app.close()
     fs.renameSync(aside, file)
@@ -348,34 +379,39 @@ async function recordBlank(locale, project, history, work) {
 }
 
 const H264 = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', '30', '-movflags', '+faststart', '-an']
-const wide = (master, out) => ffmpeg(['-i', master, '-vf', 'scale=1920:1080:flags=lanczos', ...H264, out])
+const BACKDROP = '0xe7e3dc'
 
-/** 竖版：上面播放画面，中间「历史版本」按钮和时间轴，下面那一列放大。三块都从同一条母带裁，时间对得上。 */
-function tall({ master, seconds, rect }, out) {
-  const px = (v) => Math.round((v * DSF) / 2) * 2
-  const crop = (x, y, w, h) => `crop=${px(w)}:${px(h)}:${px(x)}:${px(y)}`
-  const stage = crop(rect.stage.x, rect.stage.y, rect.stage.width, rect.stage.height)
-  const stripW = 540
-  const stripH = Math.min(VIEWPORT.height - rect.button.y + 8, 190)
-  const strip = crop(Math.max(0, rect.button.x - 108), rect.button.y - 10, stripW, stripH)
-  const listTop = rect.list.y - 48
+/** 横版：软件画面不占满，顶上那一条空出来放客户那句话。 */
+const wide = ({ master, seconds }, out) => ffmpeg(['-i', master, '-filter_complex',
+  `color=c=${BACKDROP}:s=1920x1080:r=30:d=${seconds.toFixed(3)}[bg];[0:v]scale=1600:900:flags=lanczos[app];[bg][app]overlay=160:150:shortest=1`, ...H264, out])
+
+/** 竖版：顶上同样空一条；下面依次是播放画面、「历史版本」按钮和时间轴、那一列放大。三块从同一条母带裁，时间对得上。 */
+function tall({ master, seconds, rect }, out, stripW) {
+  const even = (v) => Math.round(v / 2) * 2
+  const crop = (x, y, w, h) => `crop=${even(w * DSF)}:${even(h * DSF)}:${even(x * DSF)}:${even(y * DSF)}`
+  const top = 230
+  const gap = 18
+  const stripX = rect.panel.x + 4
+  const stripY = rect.button.y - 10
+  const stripH = rect.clip.y + rect.clip.height + 1 - stripY
+  const stripOut = even((1080 * stripH) / stripW)
+  const listY = rect.list.y - 48
   const listW = rect.list.width
-  const listH = rect.list.height + 48 - 4
-  const stripOut = Math.round((1080 * stripH) / stripW / 2) * 2
-  const listScale = 1000 / listW
-  const listOut = Math.min(980, Math.round((listH * listScale) / 2) * 2)
-  const listCropH = listOut / listScale
-  const gap = 24
-  const stageOut = Math.floor((1920 - stripOut - listOut - gap * 4) / 2) * 2
+  const listH = rect.list.height + 48 - 6
+  const listScale = Math.min(3, 780 / listH)
+  const listOutW = even(listW * listScale)
+  const listOut = even(listH * listScale)
+  const stageOut = even(1920 - top - stripOut - listOut - gap * 3)
+  console.log(`[go-back] 竖版：画面高 ${stageOut}，时间轴 1080×${stripOut}，列表 ${listOutW}×${listOut}（放大 ${listScale.toFixed(2)} 倍）`)
   const graph = [
-    `color=c=0xefede9:s=1080x1920:r=30:d=${seconds.toFixed(3)}[bg]`,
+    `color=c=${BACKDROP}:s=1080x1920:r=30:d=${seconds.toFixed(3)}[bg]`,
     '[0:v]split=3[a][b][c]',
-    `[a]${stage},scale=-2:${stageOut}:flags=lanczos[stage]`,
-    `[b]${strip},scale=1080:${stripOut}:flags=lanczos[strip]`,
-    `[c]${crop(rect.list.x, listTop, listW, listCropH)},scale=1000:${listOut}:flags=lanczos[list]`,
-    `[bg][stage]overlay=(W-w)/2:${gap}:shortest=0[one]`,
-    `[one][strip]overlay=0:${gap * 2 + stageOut}[two]`,
-    `[two][list]overlay=40:${gap * 3 + stageOut + stripOut}:shortest=1`,
+    `[a]${crop(rect.stage.x, rect.stage.y, rect.stage.width, rect.stage.height)},scale=-2:${stageOut}:flags=lanczos[stage]`,
+    `[b]${crop(stripX, stripY, stripW, stripH)},scale=1080:${stripOut}:flags=lanczos[strip]`,
+    `[c]${crop(rect.list.x, listY, listW, listH)},scale=${listOutW}:${listOut}:flags=lanczos[list]`,
+    `[bg][stage]overlay=(W-w)/2:${top}[one]`,
+    `[one][strip]overlay=0:${top + stageOut + gap}[two]`,
+    `[two][list]overlay=(W-w)/2:${top + stageOut + gap + stripOut + gap}:shortest=1`,
   ].join(';')
   ffmpeg(['-i', master, '-filter_complex', graph, ...H264, out])
 }
@@ -398,14 +434,18 @@ export async function recordTimelineGoBack(locales, mediaRoot) {
     const project = buildProject(locale)
     const history = await makeHistory(locale, project)
     spreadTimes(project.root)
-    const main = await recordMain(locale, project, history, work)
-    const blank = await recordBlank(locale, project, history, work)
     const name = (suffix) => path.join(outDir, `timeline-go-back${suffix}.${locale}.mp4`)
-    wide(main.master, name('-16x9'))
-    tall(main, name('-9x16'))
-    wide(blank.master, name('-blank-16x9'))
-    written.push(name('-16x9'), name('-9x16'), name('-blank-16x9'))
-    repoCopies.push([name('-16x9'), path.join(mediaRoot, locale, 'timeline-go-back.webm')], [name('-blank-16x9'), path.join(mediaRoot, locale, 'timeline-go-back-blank.webm')])
+    // NOMI_GO_BACK_ONLY=wide：只出横版主片，先看一眼再跑其余。
+    const onlyWide = process.env.NOMI_GO_BACK_ONLY === 'wide'
+    wide(await recordMain(locale, project, history, work, { viewport: VIEWPORT }), name('-16x9'))
+    written.push(name('-16x9'))
+    if (!onlyWide) {
+      // 竖版另录一遍：窗口矮一点，历史版本那一列才能放大到手机上读得清。
+      tall(await recordMain(locale, project, history, work, { viewport: TALL_SOURCE, timelineWidth: 410 }), name('-9x16'), STRIP_WIDTH[locale])
+      wide(await recordBlank(locale, project, history, work), name('-blank-16x9'))
+      written.push(name('-9x16'), name('-blank-16x9'))
+      repoCopies.push([name('-16x9'), path.join(mediaRoot, locale, 'timeline-go-back.webm')], [name('-blank-16x9'), path.join(mediaRoot, locale, 'timeline-go-back-blank.webm')])
+    }
     if (process.env.NOMI_GO_BACK_KEEP) console.log(`[go-back ${locale}] 母带和帧留在 ${work}`)
     else cleanupTestTemp(work)
   }
