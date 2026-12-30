@@ -12,6 +12,8 @@ import {
   BLOCK_GRID_W,
   blockDiff,
   estimateSimilarity,
+  frameDetail,
+  frameGrad,
   madFrames,
   meanOf,
   medianOf,
@@ -137,26 +139,6 @@ export function findGradual(
     }
   }
   return found;
-}
-
-function frameGrad(t: Uint8Array, w: number, h: number): [number, number] {
-  let gx = 0;
-  let gy = 0;
-  for (let y = 0; y < h; y += 1) {
-    const row = y * w;
-    for (let x = 0; x < w - 1; x += 1) gx += Math.abs(t[row + x + 1] - t[row + x]);
-  }
-  for (let y = 0; y < h - 1; y += 1) {
-    const r0 = y * w;
-    const r1 = (y + 1) * w;
-    for (let x = 0; x < w; x += 1) gy += Math.abs(t[r1 + x] - t[r0 + x]);
-  }
-  return [gx / Math.max(1, h * (w - 1)), gy / Math.max(1, (h - 1) * w)];
-}
-
-function frameDetail(t: Uint8Array, w: number, h: number): number {
-  const [gx, gy] = frameGrad(t, w, h);
-  return gx + gy;
 }
 
 function activeSpan(
