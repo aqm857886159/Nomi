@@ -5,7 +5,6 @@ import {
   type GenerationNodeKind,
   type GenerationNodePluginDefinition,
 } from '../nodes/registry'
-import type { GenerationCanvasNode } from './generationCanvasTypes'
 import i18n, { SUPPORTED_LOCALES } from '../../../i18n'
 
 export { GENERATION_NODE_KINDS }
