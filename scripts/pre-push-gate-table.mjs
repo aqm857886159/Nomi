@@ -22,6 +22,8 @@ export const PRE_PUSH_ALIASES = Object.freeze({
  * 推送前的输出会把这类门单独点名（「完整版只在 CI 跑，本机只跑了 X」），不用同名别名掩盖只覆盖了一部分。
  */
 export const PARTIAL_LOCAL = Object.freeze({
+  'check:model-face-frozen': { by: 'check:model-face-snapshot', note: '本机比对真实工具清单和冻结对照，隔离副本上的变异自检只在 CI 运行' },
+  'check:verb-host-conformance': { by: 'check:verb-host-shapes', note: '本机在动词声明和宿主相关改动上跑判据，其余目录改动与变异自检交给 CI' },
   'check:design-lab': { by: 'check:design-lab-mirrors', note: '完整版要 python 锁 + tsc（本机约 30 秒）；推送前只跑纯 node 的结构 + mirrors 行号检查（2–3 秒）。画面不在这道门里比，主干每天比一次（lab-daily.yml）' },
   'check:site': { by: 'check:site-data', note: '完整 check:site 要整套官网构建产物与链接检查（本机约 150 秒以上）；推送前只跑其中的「官网数据是否过期」一项（单跑约 2 秒），输入范围见 GATE_INPUTS' },
   'lint:ci': { by: 'lint:changed', note: '全库 eslint 总警告数只在 CI 数；推送前只查改动文件（警告数不得比 base 多、错误一律拦）' },
@@ -49,7 +51,6 @@ export const CI_ONLY = Object.freeze([
       'check:mcp-scope-reachable',
       'check:credential-origin',
       'check:reference-contract',
-      'check:model-schema',
       'check:release-notes',
     ],
   },
@@ -69,7 +70,7 @@ export const CI_ONLY = Object.freeze([
     ],
   },
   {
-    reason: '2026-10-10 Windows 路径问题已修（scripts/lib/repoPaths.mjs，storyboard-owner / transport-assembly / spend-receipt 已接进推送前）；这三道在本机 Windows 实测绿，但要在进程里加载整个 electron/capabilityCore 的 TS 导入闭包并做变异自检（5–43 秒）、输入范围是 electron 全树，每次碰 electron 都跑一遍太贵，留在 CI',
+    reason: '完整变异自检在隔离副本执行，留在 CI。工具清单和宿主合同的本机部分详见 PARTIAL_LOCAL',
     gates: [
       'check:model-face-frozen',
       'check:verb-host-conformance',

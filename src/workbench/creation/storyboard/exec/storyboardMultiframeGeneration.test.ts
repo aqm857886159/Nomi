@@ -1,0 +1,554 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from '../../../../config/modelCatalogCache'
+import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
+import type { ModelCatalogHealthDto, ModelCatalogModelDto } from '../../../api/modelCatalogApi'
+import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../../project/projectSessionTestHarness'
+import { KLING_4_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/kling4'
+import { FLUX_3_VIDEO_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/museFluxVideo'
+import { DREAMINA_MULTIFRAME_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/dreaminaMultiframe'
+import { splitTransitionLines } from '../../../../../electron/catalog/dreaminaCodec'
+import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
+import { buildCatalogTaskRequest } from '../../../generationCanvas/runner/catalogTaskActions'
+import { resolveGenerationReferences } from '../../../generationCanvas/runner/generationReferenceResolver'
+import { resolveModelArchetype, EVERY_VARIANT } from '../../../../../electron/shared/modelArchetypes'
+import { savedShotSchema } from '../../../../../electron/shared/storyboard/storyboardPlanSchema'
+import { patchGeneratedFramePlanById, setShotEndpointChoice, type ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
+import { compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
+import { storyboardShotToCreateNodesArgs, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import type { GenerationNodeExecutor } from '../../../generationCanvas/runner/generationNodeExecutor'
+import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
+import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
+import { useWorkbenchStore } from '../../../workbenchStore'
+import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
+import { deriveShotRowExec, type StoryboardRowRuntime } from './storyboardRowStatus'
+import { lazyModelEntryIndex, shotFrameArgs, shotFrameDraft, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
+import { generateShotFrame, runStoryboardBatch } from './storyboardRowActions'
+
+const calls = vi.hoisted(() => ({ execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn() }))
+
+const fixtureModels: ModelCatalogModelDto[] = [
+  {
+    modelKey: 'flux-3-video', labelZh: 'FLUX 3 Video', kind: 'video', vendorKey: 'apimart',
+    meta: { archetypeId: 'flux-3-video' }, enabled: true, published: true,
+    publishedModes: ['image_to_video', 'text_to_video'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
+  },
+  {
+    modelKey: 'kling-v4', labelZh: 'Kling 4', kind: 'video', vendorKey: 'apimart',
+    meta: { archetypeId: 'kling-v4' }, enabled: true, published: true,
+    publishedModes: ['image_to_video', 'text_to_video'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
+  },
+  {
+    modelKey: 'dreamina-multiframe', labelZh: 'Dreamina Multiframe', kind: 'video', vendorKey: 'dreamina',
+    meta: { archetypeId: 'dreamina-multiframe' }, enabled: true, published: true,
+    publishedModes: ['image_to_video'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
+  },
+  {
+    modelKey: 'MiniMax-H3', labelZh: 'MiniMax-H3', kind: 'video', vendorKey: 'apimart',
+    enabled: true, published: true, publishedModes: ['image_to_video', 'text_to_video'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
+  },
+  {
+    modelKey: 'gpt-image-2', labelZh: 'GPT Image 2', kind: 'image', vendorKey: 'apimart',
+    meta: { archetypeId: 'agnes-image' }, enabled: true, published: true,
+    publishedModes: ['text_to_image'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
+  },
+]
+
+fixtureModels.push({ ...fixtureModels.at(-1)!, vendorKey: 'openai' })
+
+const health: ModelCatalogHealthDto = {
+  ok: true,
+  counts: { vendors: 3, enabledVendors: 3, models: fixtureModels.length, enabledModels: fixtureModels.length, mappings: 6, enabledMappings: 6, enabledApiKeys: 0 },
+  byKind: [
+    { kind: 'image', enabledModels: 2, executableModels: 2 },
+    { kind: 'video', enabledModels: 4, executableModels: 4 },
+  ],
+  issues: [],
+}
+
+vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>()),
+  ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
+vi.mock('../../../api/modelCatalogApi', () => ({
+  listWorkbenchModelCatalogModels: async ({ kind, vendorKey }: { kind?: string; vendorKey?: string } = {}) =>
+    fixtureModels.filter((model) => (!kind || model.kind === kind) && (!vendorKey || model.vendorKey === vendorKey)),
+  getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
+    const revision = getCatalogStoreGeneration()
+    if (knownRevision === revision) return { revision }
+    const options = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
+    return { revision, entries: buildAgentModelEntries(options.flat()) }
+  },
+  listWorkbenchModelCatalogVendors: async () => [
+    { key: 'apimart', name: 'Apimart', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' },
+    { key: 'openai', name: 'OpenAI', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' },
+    { key: 'dreamina', name: 'Dreamina', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' },
+  ],
+  getWorkbenchModelCatalogHealth: async () => health,
+}))
+vi.mock('../../../generationCanvas/model/generationModelDefaults', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../generationCanvas/model/generationModelDefaults')>()),
+  loadGenerationModelDefaults: async () => ({ image: { modelKey: 'gpt-image-2', vendorKey: 'apimart' } }),
+}))
+vi.mock('../../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: [] }) }))
+vi.mock('../../../api/taskApi', () => ({
+  canvasResendDecide: (input: Parameters<typeof import('../../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) =>
+    import('../../../api/canvasResendDecideTestUtils').then((fake) => fake.canvasResendDecideLikeMain(input)),
+  canvasOpenRuns: vi.fn(async () => []),
+  consentCanvasShots: calls.consent,
+  withdrawCanvasShots: vi.fn(),
+  releaseCanvasShotRun: vi.fn(async () => undefined),
+}))
+vi.mock('../../../generationCanvas/runner/generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
+
+const KLING_I2V = KLING_4_ARCHETYPE.modes.find((mode) => mode.id === 'i2v')!
+const FLUX_I2V = FLUX_3_VIDEO_ARCHETYPE.modes.find((mode) => mode.id === 'i2v')!
+const DREAMINA_MF = DREAMINA_MULTIFRAME_ARCHETYPE.modes.find((mode) => mode.id === 'multiframe')!
+
+function assetFrames(count: number): ShotFrame[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    id: `frame-${idx + 1}`,
+    source: {
+      kind: 'asset',
+      binding: { url: `nomi-local://asset/p/assets/f-${idx + 1}.png`, name: `画面 ${idx + 1}` },
+    },
+  }))
+}
+
+function generatedFrames(count: number): ShotFrame[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    id: `frame-${idx + 1}`,
+    source: {
+      kind: 'generate',
+      prompt: `生成第 ${idx + 1} 帧画面`,
+      modelKey: 'gpt-image-2',
+      modelVendor: 'apimart',
+      modeId: 't2i',
+    },
+  }))
+}
+
+let session: ProjectSessionTestHarness
+
+beforeEach(async () => {
+  notifyModelOptionsRefresh()
+  calls.execute.mockReset().mockImplementation(async (node) => [{
+    id: `result-${node.id}`,
+    type: node.kind === 'image' ? 'image' : 'video',
+    url: `https://fixture.invalid/${node.id}.${node.kind === 'image' ? 'png' : 'mp4'}`,
+    createdAt: 1,
+  }])
+  calls.confirm.mockReset().mockResolvedValue(true)
+  calls.consent.mockReset().mockImplementation(async (input: { shots: Array<{ runRecordId: string }> }) =>
+    input.shots.map((one) => `canvas-${one.runRecordId}`),
+  )
+  vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockImplementation(calls.confirm)
+  session = createProjectSessionTestHarness()
+  await session.open('project-a')
+  useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+  useGenerationQueueStore.setState({ entries: [], batches: {} })
+  useWorkbenchStore.getState().hydrateWorkbenchDocuments(
+    [{ id: 'doc', version: 1, title: '末班车', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }],
+    'doc',
+  )
+})
+
+afterEach(() => {
+  session.dispose()
+  vi.restoreAllMocks()
+})
+
+const quiet = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await vi.waitFor(() =>
+    expect(Object.values(useGenerationQueueStore.getState().batches).every((b) => (b as { finishedAt?: number }).finishedAt)).toBe(true),
+  )
+}
+
+describe('分镜多画面接上生成：出站、报价、批次与老项目一字不差', () => {
+  it('五张换成收两张的模型：只发首尾两张、另三张没丢，换首尾与切回后原样都在', async () => {
+    const fiveAssets = assetFrames(5)
+    const klingShot: PlanShot = {
+      index: 4,
+      shotId: 'shot-4',
+      shotKind: 'video',
+      durationSec: 5,
+      anchorIds: [],
+      modelKey: 'kling-v4',
+      modelVendor: 'apimart',
+      modeId: 'i2v',
+      prompt: '镜头穿过怀表的裂纹',
+      frames: fiveAssets,
+    }
+
+    // 1. 默认 5 → 2：出站只有 #1（first_frame）和 #5（last_frame），#2/#3/#4 不发、也没从 shot.frames 丢掉
+    const defaultOutbound = compileShotOutbound(klingShot, 'shot', { archetype: KLING_4_ARCHETYPE, mode: KLING_I2V })
+    expect(defaultOutbound.prompt).toBe('镜头穿过怀表的裂纹')
+    expect(defaultOutbound.referenceBindings.first_frame?.map((b) => b.url)).toEqual(['nomi-local://asset/p/assets/f-1.png'])
+    expect(defaultOutbound.referenceBindings.last_frame?.map((b) => b.url)).toEqual(['nomi-local://asset/p/assets/f-5.png'])
+    expect(defaultOutbound.referenceBindings.image_ref).toBeUndefined()
+    expect(klingShot.frames).toHaveLength(5)
+
+    // 2. 「更换首尾」点 #4 与 #2 → 按顺序只发 #2（first_frame）和 #4（last_frame）
+    const customPairShot: PlanShot = {
+      ...klingShot,
+      ...setShotEndpointChoice(klingShot, { modelKey: 'kling-v4', modeId: 'i2v', frameIds: ['frame-4', 'frame-2'] }),
+    }
+    const customOutbound = compileShotOutbound(customPairShot, 'shot', { archetype: KLING_4_ARCHETYPE, mode: KLING_I2V })
+    expect(customOutbound.referenceBindings.first_frame?.map((b) => b.url)).toEqual(['nomi-local://asset/p/assets/f-2.png'])
+    expect(customOutbound.referenceBindings.last_frame?.map((b) => b.url)).toEqual(['nomi-local://asset/p/assets/f-4.png'])
+
+    // 3. 切回 FLUX 3 Video（收 10 张）：五张按原顺序全部恢复出站
+    const backToFlux: PlanShot = { ...customPairShot, modelKey: 'flux-3-video', modeId: 'i2v' }
+    const fluxOutbound = compileShotOutbound(backToFlux, 'shot', { archetype: FLUX_3_VIDEO_ARCHETYPE, mode: FLUX_I2V })
+    expect(fluxOutbound.referenceBindings.image_ref?.map((b) => b.url)).toEqual([
+      'nomi-local://asset/p/assets/f-1.png',
+      'nomi-local://asset/p/assets/f-2.png',
+      'nomi-local://asset/p/assets/f-3.png',
+      'nomi-local://asset/p/assets/f-4.png',
+      'nomi-local://asset/p/assets/f-5.png',
+    ])
+
+    // 4. 五张待生成画面在 Kling 4 上做草稿与报价：只建首尾两张图 + 1 条视频（共 3 份，不为被排除的 3 张建节点或计价）
+    const fiveGenShot: PlanShot = { ...klingShot, frames: generatedFrames(5) }
+    const plan: StoryboardPlan = { title: '末班车', anchors: [], shots: [fiveGenShot] }
+    const ctx = { documentId: 'doc', designId: 'design', plan }
+    const prepared = await shotRowArgs(ctx, fiveGenShot, KLING_I2V)
+    const drafts = await shotRowDrafts(ctx, fiveGenShot, prepared, lazyModelEntryIndex())
+    expect(drafts).toHaveLength(3)
+    expect(drafts.slice(0, 2).map((d) => d.node.meta?.storyboardFrameId)).toEqual(['frame-1', 'frame-5'])
+    expect(drafts[2]?.node.kind).toBe('video')
+  })
+
+  it('二十张画面按顺序发出并带 19 段过渡词，草稿只为缺失的生成帧建图', async () => {
+    const frames = assetFrames(20)
+    frames[18] = { id: 'frame-19', source: { kind: 'generate', prompt: '挂钟特写', modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' } }
+    frames[19] = { id: 'frame-20', source: { kind: 'generate', prompt: '回到玻璃门前', modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' } }
+    const frameTransitions = frames.slice(0, -1).map((frame, index) => ({
+      fromFrameId: frame.id,
+      toFrameId: frames[index + 1]!.id,
+      prompt: `过渡段 ${index + 1} 到 ${index + 2}`,
+    }))
+    const twentyShot: PlanShot = {
+      index: 6,
+      shotId: 'shot-6',
+      shotKind: 'video',
+      durationSec: 5,
+      anchorIds: [],
+      modelKey: 'dreamina-multiframe',
+      modelVendor: 'dreamina',
+      modeId: 'multiframe',
+      prompt: '梦境快切',
+      frames,
+      frameTransitions,
+    }
+
+    const outbound = compileShotOutbound(twentyShot, 'shot', {
+      archetype: DREAMINA_MULTIFRAME_ARCHETYPE,
+      mode: DREAMINA_MF,
+      frameUrls: {
+        'frame-19': 'nomi-local://asset/p/assets/f-19.png',
+        'frame-20': 'nomi-local://asset/p/assets/f-20.png',
+      },
+    })
+    expect(outbound.referenceBindings.image_ref?.map((b) => b.url)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `nomi-local://asset/p/assets/f-${i + 1}.png`),
+    )
+    const lines = splitTransitionLines(outbound.prompt)
+    expect(lines).toHaveLength(19)
+    expect(lines[0]).toBe('过渡段 1 到 2')
+    expect(lines[18]).toBe('过渡段 19 到 20')
+
+    const plan: StoryboardPlan = { title: '梦境', anchors: [], shots: [twentyShot] }
+    const ctx = { documentId: 'doc', designId: 'design', plan }
+    const prepared = await shotRowArgs(ctx, twentyShot, DREAMINA_MF)
+    const drafts = await shotRowDrafts(ctx, twentyShot, prepared, lazyModelEntryIndex())
+    expect(drafts).toHaveLength(3)
+    expect(drafts.slice(0, 2).map((d) => d.node.meta?.storyboardFrameId)).toEqual(['frame-19', 'frame-20'])
+
+    // 同一镜在报价时使用占位，取回两张生成图后用真实结果。两条链都必须保住原来的 20 个位置。
+    const video = drafts.at(-1)!
+    const expected = outbound.referenceBindings.image_ref!.map((item) => item.url)
+    const pending = drafts.slice(0, 2)
+    const quoted = [...expected.slice(0, 18), ...pending.map(({ node }) => awaitedMediaToken(node.id, 'image'))]
+    const nodes = video.graph.nodes.map((node) => {
+      const index = pending.findIndex((draft) => draft.node.id === node.id)
+      if (index === -1) return node
+      const url = expected[18 + index]!
+      return { ...node, result: { id: url, type: 'image' as const, url, createdAt: 1 } }
+    })
+    const references = resolveGenerationReferences(video.node, { nodes, edges: video.graph.edges })
+    const { request } = buildCatalogTaskRequest(video.node, { references })
+    expect.soft(request.extras?.archetypeInput).toMatchObject({ mf_images: expected })
+    expect.soft(request.extras?.referenceImages).toEqual(expected)
+    expect.soft(video.price.request?.request.extras?.archetypeInput).toMatchObject({ mf_images: quoted })
+    expect.soft(video.price.request?.request.extras?.referenceImages).toEqual(quoted)
+
+    // A → B → A 指的是三个时间点，即使首尾是同一份素材，仍需向多帧接口投递三次。
+    const loop = {
+      ...twentyShot,
+      frames: [frames[0]!, frames[1]!, { ...frames[0]!, id: 'frame-3' }],
+      frameTransitions: frameTransitions.slice(0, 2),
+    }
+    const loopCtx = { ...ctx, plan: { ...plan, shots: [loop] } }
+    const loopArgs = await shotRowArgs(loopCtx, loop, DREAMINA_MF)
+    const [loopDraft] = await shotRowDrafts(loopCtx, loop, loopArgs, lazyModelEntryIndex())
+    const loopRefs = resolveGenerationReferences(loopDraft!.node, loopDraft!.graph)
+    const loopRequest = buildCatalogTaskRequest(loopDraft!.node, { references: loopRefs }).request
+    expect(loopRequest.extras?.archetypeInput).toMatchObject({ mf_images: [expected[0], expected[1], expected[0]] })
+  })
+
+  it('没点过头绝不发请求；单帧生成只出该帧；先出首帧只出缺的首帧且跳过已出好的', async () => {
+    const shot1: PlanShot = {
+      index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+      modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '镜一',
+      frames: generatedFrames(3),
+    }
+    const shot2: PlanShot = {
+      index: 2, shotId: 'shot-2', shotKind: 'video', durationSec: 5, anchorIds: [],
+      modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '镜二',
+      frames: generatedFrames(2),
+    }
+    const plan: StoryboardPlan = { title: '末班车', anchors: [], shots: [shot1, shot2] }
+    useWorkbenchStore.getState().hydrateStoryboardDesigns({
+      doc: [{ id: 'design', documentId: 'doc', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }],
+    })
+    const ctx = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }
+    const rows: StoryboardRowRuntime[] = [
+      { shot: shot1, mode: KLING_I2V, exec: deriveShotRowExec({ plan, shot: shot1, designId: 'design', nodes: [], mode: KLING_I2V }) },
+      { shot: shot2, mode: KLING_I2V, exec: deriveShotRowExec({ plan, shot: shot2, designId: 'design', nodes: [], mode: KLING_I2V }) },
+    ]
+
+    // 1. 没点过头（拒绝确认）→ 不建节点、不发任何请求
+    calls.confirm.mockResolvedValueOnce(false)
+    const declined = await runStoryboardBatch(ctx, rows)
+    expect(declined).toBe('declined')
+    expect(calls.execute).not.toHaveBeenCalled()
+    expect(useGenerationCanvasStore.getState().nodes.filter((n) => n.kind !== 'shot_table')).toHaveLength(0)
+
+    // 2. 单帧「生成图片」只出 frame-3，不触发视频、不建其他帧
+    calls.confirm.mockResolvedValueOnce(true)
+    await generateShotFrame(ctx, shot1, 'frame-3')
+    await quiet()
+    expect(calls.execute).toHaveBeenCalledTimes(1)
+    const executedNode = calls.execute.mock.calls[0]![0]
+    expect(executedNode.meta?.storyboardFrameId).toBe('frame-3')
+    expect(executedNode.kind).toBe('image')
+
+    // 模拟 frame-3 失败：exec.frameStates['frame-3'] 停在原格带失败原因
+    useGenerationCanvasStore.getState().updateNode(executedNode.id, { status: 'error', error: '模型超时' })
+    const failedExec = deriveShotRowExec({
+      plan, shot: shot1, designId: 'design', nodes: useGenerationCanvasStore.getState().nodes, mode: KLING_I2V,
+    })
+    expect(failedExec.frameStates?.['frame-3']).toMatchObject({ status: 'failed', errorMessage: '模型超时' })
+
+    // 3. 「先出首帧」打开：shot-1 首帧已出好、shot-2 首帧未出 → 只出 shot-2 首帧，不重出 shot-1 首帧也不出视频
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [{
+        id: 'node-s1-f1', kind: 'image', title: '镜 1 首帧', position: { x: 0, y: 0 }, status: 'success',
+        result: { id: 'res-s1-f1', type: 'image', url: 'nomi-local://asset/p/assets/s1-f1.png', createdAt: 1 },
+        meta: { storyboardDesignId: 'design', shotId: 'shot-1', storyboardFrameId: 'frame-1', storyboardKeyframe: true },
+      }],
+      edges: [], groups: [], selectedNodeIds: [],
+    })
+    calls.execute.mockClear()
+    calls.confirm.mockResolvedValueOnce(true)
+    const rowsForFirst = [
+      { shot: shot1, mode: KLING_I2V, exec: deriveShotRowExec({ plan, shot: shot1, designId: 'design', nodes: useGenerationCanvasStore.getState().nodes, mode: KLING_I2V }) },
+      { shot: shot2, mode: KLING_I2V, exec: deriveShotRowExec({ plan, shot: shot2, designId: 'design', nodes: useGenerationCanvasStore.getState().nodes, mode: KLING_I2V }) },
+    ]
+    await runStoryboardBatch(ctx, rowsForFirst, { firstFramesOnly: true })
+    await quiet()
+    expect(calls.execute).toHaveBeenCalledTimes(1)
+    const dispatchedNode = calls.execute.mock.calls[0]![0]
+    expect(dispatchedNode.meta?.shotId).toBe('shot-2')
+    expect(dispatchedNode.meta?.storyboardFrameId).toBe('frame-1')
+    expect(dispatchedNode.kind).toBe('image')
+  })
+
+  it('生成帧改回默认模型，首帧报价、整镜报价和原卡重生成都用当前默认供应商', async () => {
+    const shot: PlanShot = {
+      index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+      modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '镜一',
+      frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '车站', modelKey: 'gpt-image-2', modelVendor: 'openai' } }],
+    }
+    const reset = { ...shot, ...patchGeneratedFramePlanById(shot, 'frame-1', {
+      modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined,
+    }) }
+    const plan: StoryboardPlan = { title: '末班车', anchors: [], shots: [reset] }
+    const ctx = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }
+    const canvas = useGenerationCanvasStore.getState
+    canvas().restoreSnapshot({
+      nodes: [{
+        id: 'existing', kind: 'image', title: '车站', position: { x: 0, y: 0 }, prompt: '车站',
+        meta: { storyboardDesignId: 'design', shotId: 'shot-1', storyboardFrameId: 'frame-1', storyboardKeyframe: true,
+          modelKey: 'gpt-image-2', modelVendor: 'openai', vendor: 'openai' },
+      }],
+      edges: [], groups: [], selectedNodeIds: [],
+    })
+
+    const entries = lazyModelEntryIndex()
+    const first = await shotFrameDraft(ctx, reset, 'frame-1', null, entries)
+    const [row] = await shotRowDrafts(ctx, reset, await shotRowArgs(ctx, reset, KLING_I2V), entries)
+    for (const draft of [first, row]) {
+      expect(draft?.node).toMatchObject({ id: 'existing', meta: { modelVendor: 'apimart', vendor: 'apimart' } })
+      expect(draft?.price.request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2' } } })
+    }
+    expect(canvas().nodes[0]?.meta?.modelVendor).toBe('openai')
+    canvas().updateNode('existing', {
+      status: 'success', result: { id: 'old', type: 'image', url: 'nomi-local://asset/project-a/assets/old.png', createdAt: 1 },
+    })
+    await generateShotFrame(ctx, reset, 'frame-1')
+    await quiet()
+    expect(calls.execute).toHaveBeenCalledTimes(1)
+    const sent = calls.execute.mock.calls[0]![0]
+    expect(sent).toMatchObject({ id: 'existing', meta: { modelVendor: 'apimart', vendor: 'apimart', storyboardFrameId: 'frame-1' } })
+    expect(buildCatalogTaskRequest(sent, { references: resolveGenerationReferences(sent, canvas()) }).vendor).toBe('apimart')
+  })
+
+  it.each(['移到第一格', '删掉旧首帧'])('第二帧%s，报价和发单跟随原帧身份，旧图不被复用', async (action) => {
+    const canvas = useGenerationCanvasStore.getState
+    const [first] = generatedFrames(1)
+    const next: ShotFrame = {
+      id: 'frame-2',
+      source: { kind: 'generate', prompt: '镜头跟随列车', modelKey: 'gpt-image-2', modelVendor: 'openai', modeId: 't2i' },
+    }
+    const setup = (frames: ShotFrame[]) => {
+      const shot: PlanShot = {
+        index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+        modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '镜一', frames,
+      }
+      const plan: StoryboardPlan = { title: '末班车', anchors: [], shots: [shot] }
+      useWorkbenchStore.getState().hydrateStoryboardDesigns({
+        doc: [{ id: 'design', documentId: 'doc', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }],
+      })
+      return { ctx: { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }, shot }
+    }
+    const old = setup([first!, next])
+    await generateShotFrame(old.ctx, old.shot, first!.id)
+    await quiet()
+    const original = canvas().nodes.find(node => node.meta?.storyboardFrameId === first!.id)!
+    expect(original.meta?.modelVendor).toBe('apimart')
+    expect(original.result?.url).toBeTruthy()
+    const { ctx, shot } = setup(action === '移到第一格' ? [next, first!] : [next])
+    const args = await shotFrameArgs(ctx, shot, next.id)
+    const draft = await shotFrameDraft(ctx, shot, next.id, args, lazyModelEntryIndex())
+    expect(draft?.price.request?.vendorKey).toBe('openai')
+    await generateShotFrame(ctx, shot, next.id)
+    await quiet()
+    expect(calls.execute).toHaveBeenCalledTimes(2)
+    const sent = calls.execute.mock.calls[1]![0]
+    expect(sent.id).not.toBe(original.id)
+    expect(sent.meta).toMatchObject({ storyboardFrameId: next.id, modelVendor: 'openai' })
+    expect(buildCatalogTaskRequest(sent, { references: resolveGenerationReferences(sent, canvas()) }).vendor).toBe('openai')
+    expect(canvas().nodes.find(n => n.id === original.id)).toMatchObject({
+      result: original.result, prompt: original.prompt, meta: { storyboardFrameId: first!.id, modelVendor: 'apimart' },
+    })
+  })
+
+  it('已落首图和视频后再加第二张，只补尾图并接回原视频，重复放置不生成', async () => {
+    const canvas = useGenerationCanvasStore.getState
+    const place = async (frames: ShotFrame[]) => {
+      const shot: PlanShot = {
+        index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+        modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '镜一', frames,
+      }
+      const plan: StoryboardPlan = { title: '末班车', anchors: [], shots: [shot] }
+      const ctx = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }
+      const exec = deriveShotRowExec({ plan, shot, designId: ctx.designId, nodes: canvas().nodes, mode: KLING_I2V })
+      await runStoryboardBatch(ctx, [{ shot, mode: KLING_I2V, exec }], { placementOnly: true, groupTitle: plan.title })
+    }
+    await place(generatedFrames(1))
+    const opening = canvas().nodes.find(node => node.meta?.storyboardFrameId === 'frame-1')!
+    const video = canvas().nodes.find(node => node.kind === 'video')!
+    canvas().updateNodePrompt(opening.id, '在画布上改过的首图')
+    canvas().updateNodePrompt(video.id, '在画布上改过的视频')
+    await place(generatedFrames(2))
+    expect(canvas().nodes).toHaveLength(3)
+    const closing = canvas().nodes.find(node => node.meta?.storyboardFrameId === 'frame-2')!
+    expect(closing.kind).toBe('image')
+    expect(canvas().nodes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: opening.id, prompt: '在画布上改过的首图' }),
+      expect.objectContaining({ id: video.id, prompt: '在画布上改过的视频' }),
+    ]))
+    expect(canvas().edges).toHaveLength(2)
+    expect(canvas().edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: opening.id, target: video.id, mode: 'first_frame' }),
+      expect.objectContaining({ source: closing.id, target: video.id, mode: 'last_frame' }),
+    ]))
+    const before = structuredClone({ nodes: canvas().nodes, edges: canvas().edges, groups: canvas().groups })
+    await place(generatedFrames(2))
+    expect({ nodes: canvas().nodes, edges: canvas().edges, groups: canvas().groups }).toEqual(before)
+    expect(calls.confirm).not.toHaveBeenCalled()
+    expect(calls.consent).not.toHaveBeenCalled()
+    expect(calls.execute).not.toHaveBeenCalled()
+  })
+
+  it('旧首帧迁入后加尾图，原片行和剪辑秒数不改变首尾与视频的三笔报价请求', async () => {
+    const base: PlanShot = {
+      index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+      modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '穿过车站',
+    }
+    const first = { prompt: '站台入口', modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
+    const old = { ...base, keyframe: { enabled: true, ...first } }
+    const original = structuredClone(old)
+    const migrated = savedShotSchema.parse(old)
+    const learnedFrom = { tableNodeId: 'table', rowIds: ['fact-3', 'fact-4'], seconds: 4.5, note: '合并站台两镜' }
+    const tail = generatedFrames(2)[1]!
+    const remade = savedShotSchema.parse({ ...migrated, learnedFrom, frames: [...migrated.frames!, tail] })
+    const direct: PlanShot = { ...base, frames: [{ id: 'frame-1', source: { kind: 'generate', ...first } }, tail] }
+    expect(remade).toEqual({ ...direct, learnedFrom })
+    const entries = lazyModelEntryIndex()
+    const prices = async (shot: PlanShot) => {
+      const ctx = { documentId: 'doc', designId: 'design', plan: { title: '末班车', anchors: [], shots: [shot] } }
+      const drafts = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, KLING_I2V), entries)
+      return drafts.map(({ price }) => price)
+    }
+    const baseline = await prices(direct)
+    expect(baseline.map(({ request }) => request?.request.extras?.modelKey)).toEqual(['gpt-image-2', 'gpt-image-2', 'kling-v4'])
+    expect(await prices(remade)).toEqual(baseline)
+    expect(old).toEqual(original)
+    expect(calls.execute).not.toHaveBeenCalled()
+  })
+
+  it('少于两张的老项目（0 张与 1 张首帧）：出站、落画布与草稿请求与改前一字不差', async () => {
+    const minimax = resolveModelArchetype({ modelKey: 'MiniMax-H3', vendorKey: 'apimart' }, { variant: EVERY_VARIANT })!
+    const minimaxMode = minimax.modes.find((m) => m.slots.length > 0)!
+    const slotKind = minimaxMode.slots[0]!.kind
+
+    // 0 张老项目镜头
+    const legacyZero: PlanShot = {
+      index: 1, shotId: 'legacy-0', shotKind: 'video', durationSec: 5, anchorIds: [],
+      modelKey: 'MiniMax-H3', modelVendor: 'apimart', modeId: minimaxMode.id,
+      prompt: '一条巨龙盘在山顶',
+      referenceBindings: { [slotKind]: [{ url: 'nomi-local://asset/p/assets/row-ref.png', name: '参考' }] },
+    }
+    expect(compileShotOutbound(legacyZero, 'shot')).toEqual({
+      prompt: '一条巨龙盘在山顶',
+      referenceBindings: { [slotKind]: [{ url: 'nomi-local://asset/p/assets/row-ref.png', name: '参考' }] },
+    })
+
+    // 1 张首帧老项目镜头
+    const legacyOne: PlanShot = {
+      index: 2, shotId: 'legacy-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+      modelKey: 'MiniMax-H3', modelVendor: 'apimart', modeId: minimaxMode.id,
+      prompt: '推镜穿过雨幕',
+      frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '雨夜玻璃门首帧', modelKey: 'gpt-image-2', modelVendor: 'apimart' } }],
+    }
+    expect(compileShotOutbound(legacyOne, 'shot')).toEqual({ prompt: '推镜穿过雨幕', referenceBindings: {} })
+    expect(compileShotOutbound(legacyOne, 'keyframe')).toEqual({ prompt: '雨夜玻璃门首帧', referenceBindings: {} })
+
+    const plan: StoryboardPlan = { title: '老项目', anchors: [], shots: [legacyZero, legacyOne] }
+    const argsZero = storyboardShotToCreateNodesArgs(plan, legacyZero, { storyboardDesignId: 'design' })
+    expect(argsZero.nodes).toHaveLength(1)
+    expect(argsZero.edges).toHaveLength(0)
+
+    const argsOne = storyboardShotToCreateNodesArgs(plan, legacyOne, { storyboardDesignId: 'design' })
+    expect(argsOne.nodes.map((n) => ({ clientId: n.clientId, kind: n.kind, prompt: n.prompt, storyboardKeyframe: n.storyboardKeyframe }))).toEqual([
+      { clientId: 'legacy-1-keyframe', kind: 'image', prompt: '雨夜玻璃门首帧', storyboardKeyframe: true },
+      { clientId: 'legacy-1', kind: 'video', prompt: '推镜穿过雨幕', storyboardKeyframe: undefined },
+    ])
+    expect(argsOne.edges).toEqual([
+      { sourceClientId: 'legacy-1-keyframe', targetClientId: 'legacy-1', mode: 'first_frame' },
+    ])
+  })
+})

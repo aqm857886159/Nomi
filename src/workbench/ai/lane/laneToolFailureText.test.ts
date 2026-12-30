@@ -88,6 +88,13 @@ describe.each(tracks)('面板说「哪个字段 · 该填什么」，不说「�
     expect([laneToolFailureSummary(t, bare), laneToolFailureDetail(t, bare)]).toEqual([k('export_not_started'), k('export_not_started')])
   })
 
+  it('停止拆片后仍要核对时，先保留待核对提示，再说明从哪一镜接着来', () => {
+    const sentence = 'Continue reading from shot 4.'
+    const pending = laneToolFailureOf({ failure: { code: 'capability_receipt_unresolved', creatorSentence: sentence } })!
+    const combined = [k('capability_receipt_unresolved'), sentence].join(' ')
+    expect([laneToolFailureSummary(t, pending), laneToolFailureDetail(t, pending)]).toEqual([combined, combined])
+  })
+
   it('熔断拦下有自己的那句', () => {
     expect(laneToolFailureSummary(t, { code: 'tool_retry_stopped' })).toBe(k('tool_retry_stopped'))
   })

@@ -16,6 +16,7 @@ import type { ParamMap } from "./paramTranslate";
 import { APIMART_CREATE_TASK_ID_PATH, APIMART_IMAGE_QUERY_OP, APIMART_STATUS_MAPPING } from "./apimartVendor";
 import "./apimartModelIds";
 import { ARCHETYPE_WIRE_MODEL } from "../shared/modelArchetypes/wireModelIdentity";
+import { SEEDREAM_55_MODEL } from "../shared/imageCapabilities/seedream55WireFacts";
 
 const CREATE_HEADERS = { Authorization: "Bearer {{user_api_key}}", "Content-Type": "application/json" };
 
@@ -88,11 +89,19 @@ const IMAGE_URLS = "{{request.params.image_urls}}"; // 改图模式的输入图�
 // 普通改图的报文一个字节不变。档案方式见 shared/modelArchetypes/modeForInputs.ts 的图层分离段；清晰度档存 layer_size，在这里写成 wire 的 size。
 const LAYER_DECOMPOSITION = "{{request.params.layer_decomposition}}";
 const LAYER_DECOMPOSITION_OPTIONS = "{{request.params.layer_decomposition_options}}";
+// 同名 fromMany：精确像素和分层时，resolution 的转换结果为空，applyParamMap 会移除原键。
+const SEEDREAM_55_PARAM_MAP: ParamMap = {
+  rules: [
+    { wire: "size", fromMany: ["size", "resolution"], transform: "seedream55Size" },
+    { wire: "resolution", fromMany: ["resolution"], transform: "seedream55Resolution" },
+  ],
+};
 const SEEDREAM_LAYER_PARAM_MAP: ParamMap = {
   rules: [
+    { wire: "size", fromMany: ["size", "resolution", "layer_decomposition", "layer_size"], transform: "seedream55Size" },
+    { wire: "resolution", fromMany: ["resolution", "layer_decomposition"], transform: "seedream55Resolution" },
     { wire: "layer_decomposition", fromMany: ["layer_decomposition"], transform: "toBoolean" },
     { wire: "layer_decomposition_options", fromMany: ["layer_count", "text_recognition"], transform: "layerDecompositionOptions" },
-    { wire: "size", from: "layer_size" },
   ],
 };
 // 5.0 Pro 的图层分离只有开关（层数写死、不识别文字、清晰度走上游默认）。
@@ -177,14 +186,15 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
     editBody: { size: SIZE, resolution: RESOLUTION, background: BACKGROUND, output_format: OUTPUT_FORMAT, watermark: WATERMARK, nsfw_check: NSFW_CHECK, image_urls: IMAGE_URLS, layer_decomposition: LAYER_DECOMPOSITION },
     editParamMap: SEEDREAM_PRO_LAYER_PARAM_MAP,
   }),
-  // Seedream 5.5（2026-11-12 照 docs.apimart.ai seedream-5-5/generation.md 对账，能力表见 docs/models/capabilities/seedream-5-5.md）。
+  // Seedream 5.5（2026-12-27 照 docs.apimart.ai seedream-5-5/generation.md 对账，能力表见 docs/models/capabilities/seedream-5-5.md）。
   imageModel({
-    modelKey: "seedream-5-5", labelZh: "Seedream 5.5", archetypeId: "seedream-5-5",
+    modelKey: SEEDREAM_55_MODEL, labelZh: "Seedream 5.5", archetypeId: "seedream-5-5",
     t2iBody: { size: SIZE, resolution: RESOLUTION, background: BACKGROUND, output_format: OUTPUT_FORMAT, watermark: WATERMARK, nsfw_check: NSFW_CHECK },
     editBody: {
       size: SIZE, resolution: RESOLUTION, background: BACKGROUND, output_format: OUTPUT_FORMAT, watermark: WATERMARK, nsfw_check: NSFW_CHECK, image_urls: IMAGE_URLS,
       layer_decomposition: LAYER_DECOMPOSITION, layer_decomposition_options: LAYER_DECOMPOSITION_OPTIONS,
     },
+    paramMap: SEEDREAM_55_PARAM_MAP,
     editParamMap: SEEDREAM_LAYER_PARAM_MAP,
   }),
   // 共享档案（kie 已建）：Seedream / GPT-Image-2（Nano Banana 第一代 2026-12-05 下架，见 electron/shared/modelRetirement.ts） —— apimart 专属 params 由档案 vendorParams 提供。

@@ -22,10 +22,12 @@ permissions:
   contents: read
   pull-requests: read
 
-# 连改几次正文只留最新一次；检查结论只认最新一次（scripts/lib/prBodyCheck.mjs）。
+# 旧 run 的复评和新编辑进入并发组的次序不确定。同一 PR 的同一头串行现取正文和留言，
+# 不因后来入队的复评挤掉正在运行或等候中的新检查。新提交不必等旧头。
 concurrency:
-  group: pr-body-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: pr-body-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+  queue: max
 
 env:
   # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。

@@ -54,8 +54,8 @@
 | `node scripts/generate-process-tiering-replay.mjs` | 重新生成流程分档的历史回放夹具（要完整 git 历史；期望由 `scripts/process-tier.node-test.mjs` 现算） |
 | `pnpm run check:escape-ledger` | 逃逸账本结账门岗（P2）：账本格式不合法 → 红；条目改成 `fixed` 必须同时有类级检查（铁律 ⑩ ⑪ ⑫ / inv:N 或矩阵 / 普查测试）、合入 PR 号；`candidate` 超 14 天警告。细则见 `docs/engineering/experience-system.md` |
 | `pnpm run perf:scenarios` | 性能场景统一跑法（需先 `pnpm run build`）：按 `tests/perf/scenarios/` 登记表逐个跑，每个 ≥5 次取中位数和 p95，对照预算和基线出表；`--id` / `--runs` / `--list` / `--smoke` / `--update-baseline [--noisy]` / `--out`。规矩与登记流程 `docs/engineering/perf-scenarios.md` |
-| `pnpm run check:perf-scenarios` | 性能场景登记表结构门岗；PR 里的 `perf-scenario` 证据行由 `check:pr-judgement` 判 |
+| `pnpm run check:perf-scenarios` | 性能场景登记表结构检查。场景政策变化由云端 PR Body 核对批准记录 |
 | `pnpm run check:board-parity` | 校验元素清单、状态、责任人和功能去处；真窗按画板分镜在对应走查核对。 |
-| `node scripts/check-pr-judgement.mjs --pr --stage=push` | PR 正文判据（推送前 + CI「PR Body」）：按功能分类推路由——设计卡 `### 功能分类` 必须覆盖路径推出的类别、`## 验收证据` 逐项有证据或「未验证：原因」；并判规则与门岗改动范围（`## 碰到的规则与门岗` 逐个点名）。路由表 `docs/engineering/test-routing.json`；`--gaps` 列出工具缺口 |
+| `node scripts/check-pr-judgement.mjs --stage=push` | PR 正文检查。核对底线与合同批准、否决、付费运行号、老项目实证、密钥、自写增长、新依赖与机器产出体积。云端 PR Body 用 `--stage=merge` |
 | `rg --no-ignore-dot <pattern> docs/` | 检索被根 `.rgignore` 忽略的归档计划 / 审计 / 证据文档（**勿用 `--no-ignore`**，否则会同时绕过 `.gitignore` 去扫 `node_modules/`） |
 | `pnpm run test:mcp-real-client` | 构建后用本机登录的 Codex CLI 在隔离的临时 Nomi 目录里真连一遍，会用掉 Codex 额度；`node tests/system/mcp-real-client.mjs --client claude --dry-run` 只看 Claude 那条命令，不花额度 |

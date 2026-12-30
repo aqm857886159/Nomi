@@ -55,6 +55,10 @@ function fieldShapeForControl(control: ModelParameterControl): ParameterField {
       return { type: "number", enum: values, ...bounds };
     }
     if (values.length > 0 && values.every((value) => typeof value === "boolean")) return { type: "boolean", enum: values };
+    // A mixed numeric/text menu is still a closed list, including any automatic setting.
+    if (values.length > 0 && values.every((value) => typeof value === "string" || (typeof value === "number" && Number.isFinite(value)))) {
+      return { type: "enum", enum: values, ...bounds };
+    }
     return control.options.some((option) => typeof option.value === "number") ? { type: "number", ...bounds } : { type: "string" };
   }
   if (control.type === "number") return { type: "number", ...bounds, ...(control.autoValue === undefined ? {} : { autoValue: control.autoValue }) };

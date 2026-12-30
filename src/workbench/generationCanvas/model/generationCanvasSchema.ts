@@ -66,7 +66,11 @@ const tiptapDocJsonSchema = z.object({ type: z.literal('doc') }).passthrough()
 export const generationNodeRunRecordSchema = z.object({
   id: z.string().min(1),
   status: generationNodeRunStatusSchema,
-  attempt: z.object({ vendorKey: z.string().min(1), modelKey: z.string().min(1), draftTaskId: z.string().min(1).optional(), editedFrom: z.string().min(1).optional() }).optional(),
+  attempt: z.object({
+    vendorKey: z.string().min(1), modelKey: z.string().min(1),
+    draftTaskId: z.string().min(1).optional(), sampleFinalResolution: z.string().min(1).optional(),
+    editedFrom: z.string().min(1).optional(),
+  }).optional(),
   projectId: z.string().optional(),
   taskId: z.string().optional(),
   taskKind: generationNodeTaskKindSchema.optional(),

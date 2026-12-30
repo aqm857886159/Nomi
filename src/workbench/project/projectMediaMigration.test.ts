@@ -11,6 +11,35 @@ describe('canvas media dimension migration', () => {
     expect(findCanvasResultMediaDimensions(result, [{ id: 'asset-r1', data: { width: 1600, height: 900 } }])).toEqual({ width: 1600, height: 900 })
   })
 
+  it('uses the original image even when newer images have no separate thumbnails', () => {
+    const original = { id: 'r1', type: 'image' as const, url: 'nomi-local://asset/p/original.png', createdAt: 1 }
+    const assets = [
+      { id: 'rotated', data: { url: 'nomi-local://asset/p/rotated.png', width: 256, height: 288 } },
+      { id: 'original', data: { url: original.url, width: 288, height: 256 } },
+    ]
+    expect(findCanvasResultMediaDimensions(original, assets)).toEqual({ width: 288, height: 256 })
+    expect(findCanvasResultMediaDimensions({ ...original, assetId: 'original' }, assets)).toEqual({ width: 288, height: 256 })
+    expect(findCanvasResultMediaDimensions(original, assets.slice(0, 1))).toBeNull()
+  })
+
+  it('prefers the asset ID, then the original URL, before a shared preview', () => {
+    const assets = [
+      { data: { thumbnailUrl: result.thumbnailUrl, width: 64, height: 64 } },
+      { data: { url: result.url, width: 640, height: 360 } },
+      { id: result.assetId, data: { width: 1600, height: 900 } },
+    ]
+    expect(findCanvasResultMediaDimensions(result, assets)).toEqual({ width: 1600, height: 900 })
+    expect(findCanvasResultMediaDimensions(result, assets.slice(0, 2))).toEqual({ width: 640, height: 360 })
+    expect(findCanvasResultMediaDimensions(result, assets.slice(0, 1))).toEqual({ width: 64, height: 64 })
+  })
+
+  it('does not match a legacy video just because both URLs are missing or empty', () => {
+    const video = { id: 'v', type: 'video' as const, createdAt: 1 }
+    const record = { data: { width: 1920, height: 1080 } }
+    expect(findCanvasResultMediaDimensions(video, [record])).toBeNull()
+    expect(findCanvasResultMediaDimensions({ ...video, url: '' }, [{ data: { ...record.data, url: '' } }])).toBeNull()
+  })
+
   it('backfills missing node meta once from the asset record', async () => {
     const record = {
       id: 'p', name: 'p', version: 1, createdAt: 1, updatedAt: 1,

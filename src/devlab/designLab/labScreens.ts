@@ -3,6 +3,7 @@ import { CREATION_COLUMNS_STATES } from './creationColumns/states/01-columns'
 import { CREATION_AI_REWRITE_STATES } from './creationAiRewrite/states/01-rewrite'
 import { SELECTION_ACTIONS_STATES } from './creationAiRewrite/states/02-selection-actions'
 import { SHOT_TABLE_STATES } from './shotTable/states/01-table'
+import { REMADE_CHAT_STATES } from './shotTable/states/02-chat'
 import { GENERATION_LIST_STATES } from './generationList/states/01-list'
 import { GENERATION_LIST_CELL_HEIGHT, GENERATION_LIST_CELL_WIDTH } from './generationList/generationListLabKit'
 import { PROCESS_FEEDBACK_STATES } from './processFeedback/states/01-process-feedback'
@@ -22,6 +23,8 @@ import { CANVAS_FRAME_CELL_HEIGHT, CANVAS_FRAME_CELL_WIDTH } from './canvasFrame
 import { CANVAS_ADD_CELL_HEIGHT, CANVAS_ADD_CELL_WIDTH } from './canvasAddMenu/canvasAddMenuLabKit'
 import { EDITING_STATES } from './editing/editingStates'
 import { STORYBOARD_STATES } from './storyboard/storyboardStates'
+import { STORYBOARD_FRAMES_STATES } from './storyboardFrames/storyboardFramesStates'
+import { FRAMES_STAGE_HEIGHT, FRAMES_STAGE_WIDTH } from './storyboardFrames/storyboardFramesLabKit'
 import { STORYBOARD_REUSE_STATES } from './storyboardReuse/storyboardReuseStates'
 import { STORYBOARD_BATCH_STATES } from './storyboardBatch/storyboardBatchStates'
 import { STAGE_HEIGHT, STAGE_WIDTH } from './storyboard/storyboardLabKit'
@@ -78,7 +81,7 @@ export const LAB_SCREENS: readonly LabScreen[] = [
   // Agent 面板的付费确认（SpendAskSplit 板，2026-11-15 拆开）：镜头在对话里一行一个，输入框上方一条确认（共同参数 + 「生成 N 段」）。
   { id: 'spend-card', label: '付费确认（镜头在对话里 + 输入框上方一条确认）', states: SPEND_CARD_STATES, cell: { width: SPEND_CARD_CELL_WIDTH, height: SPEND_CARD_CELL_HEIGHT } },
   { id: 'find-reference', label: '找参考', states: FIND_REFERENCE_STATES, cell: { width: 1260, height: 650 } },
-  { id: 'shot-table', label: '画布 · 拆解表', states: SHOT_TABLE_STATES, cell: { width: 992, height: 452 } },
+  { id: 'shot-table', label: '画布 · 拆解表', states: [...SHOT_TABLE_STATES, ...REMADE_CHAT_STATES], cell: { width: 992, height: 452 } },
   { id: 'generation-list', label: '生成页 · 列表视图', states: GENERATION_LIST_STATES, cell: { width: GENERATION_LIST_CELL_WIDTH, height: GENERATION_LIST_CELL_HEIGHT } },
   { id: 'process-feedback', label: '生成过程反馈 C1', states: PROCESS_FEEDBACK_STATES, cell: { width: 800, height: 560 } },
   { id: 'settings-sound', label: '提醒与声音', states: SETTINGS_SOUND_STATES, cell: { width: 564, height: 550 } },
@@ -104,6 +107,12 @@ export const LAB_SCREENS: readonly LabScreen[] = [
     label: '分镜表 v6',
     states: STORYBOARD_STATES,
     cell: { width: STAGE_WIDTH, height: STAGE_HEIGHT + 120 },
+  },
+  {
+    id: 'storyboard-frames',
+    label: '分镜 · 多画面单框（#99）',
+    states: STORYBOARD_FRAMES_STATES,
+    cell: { width: FRAMES_STAGE_WIDTH, height: FRAMES_STAGE_HEIGHT },
   },
   {
     id: 'storyboard-reuse',

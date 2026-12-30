@@ -248,7 +248,7 @@ export const GEMINI_IMAGE_3_PRO_ARCHETYPE: ModelArchetype = {
     {
       ...RUNWAY_OPENAPI_SOURCE,
       covers:
-        "/v1/text_to_image 的 gemini_image3_pro 变体：ratio 30 值（1344:768 起，含 1024:1024，**不含 1280:720 / 1360:768 / auto_1k / auto_2k**）、referenceImages maxItems 14、outputCount 属性存在但 spec 未给 min/max",
+        "/v1/text_to_image 的 gemini_image3_pro 变体：ratio 30 值（1344:768 起，含 1024:1024，**不含 1280:720 / 1360:768 / auto_1k / auto_2k**）、referenceImages maxItems 14、outputCount 枚举 1 或 4",
     },
     {
       url: "https://docs.apimart.ai/en/api-reference/images/gemini-3-pro/generation.md",
@@ -280,7 +280,7 @@ export const GEMINI_IMAGE_31_FLASH_ARCHETYPE: ModelArchetype = {
     {
       ...RUNWAY_OPENAPI_SOURCE,
       covers:
-        "/v1/text_to_image 的 gemini_image3.1_flash 变体：ratio 56 值（512:512 起至 11264:1408，含 1024:1024，**不含 1280:720 / 1360:768 / auto_1k / auto_2k**）、referenceImages maxItems 14、outputCount 属性存在但 spec 未给 min/max",
+        "/v1/text_to_image 的 gemini_image3.1_flash 变体：ratio 56 值（512:512 起至 11264:1408，含 1024:1024，**不含 1280:720 / 1360:768 / auto_1k / auto_2k**）、referenceImages maxItems 14、outputCount 枚举 1 或 4",
     },
   ],
   modes: runwayImageModes("gemini_image3.1_flash"),

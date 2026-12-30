@@ -1,6 +1,5 @@
 import React, { type JSX } from 'react'
-import { IconArrowLeft } from '@tabler/icons-react'
-import { ICON_TIERS, IconActionButton } from '../../design'
+import { SettingsPageHeader } from '../../workbench/settings/SettingsPrimitives'
 import { cn } from '../../utils/cn'
 
 export function ModelSettingsPageSurface({
@@ -24,19 +23,12 @@ export function ModelSettingsPageSurface({
 }): JSX.Element {
   return (
     <section data-model-settings-page={page} className="flex min-h-0 w-full flex-1 flex-col">
-      <header className="flex h-14 min-h-14 shrink-0 items-center gap-2 border-b border-nomi-line bg-nomi-paper px-4 pr-12">
-        <IconActionButton
-          data-model-settings-back
-          disabled={backDisabled}
-          onClick={onBack}
-          aria-label={backLabel}
-          title={backLabel}
-          size={28}
-          className="!size-7 shrink-0 text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-          icon={<IconArrowLeft size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />}
-        />
-        <div className="min-w-0 flex-1">{title}</div>
-      </header>
+      <SettingsPageHeader
+        title={title}
+        backLabel={backLabel}
+        onBack={onBack}
+        backDisabled={backDisabled}
+      />
       <div
         className={cn(
           'min-h-0 w-full flex-1 overflow-y-auto p-4',

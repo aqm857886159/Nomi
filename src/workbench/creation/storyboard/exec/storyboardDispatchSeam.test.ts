@@ -138,7 +138,7 @@ const priceChange = (shotId: string, resolution = '4K') => { const latest = read
 const notified = () => calls.notify.mock.calls.map(([input]) => ({ reason: input.reason, type: input.type, message: input.message, actionLabel: input.actionLabel }))
 
 describe('二-1 带关键帧的镜', () => {
-  const videoPlan = () => { const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', keyframe: { enabled: true } }; return current }
+  const videoPlan = () => { const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] }; return current }
   it('T1a 关键帧早已出图：批量只发主节点一次，关键帧 0 次', async () => {
     const current = videoPlan(); seed(current)
     const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })

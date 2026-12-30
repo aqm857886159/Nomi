@@ -17,7 +17,7 @@ import {
   IconCheck, IconChevronDown, IconCopy, IconExternalLink,
 } from '@tabler/icons-react'
 
-import { DesignSegmentedControl } from '../../design'
+import { NomiSegmented } from '../../design'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { cn } from '../../utils/cn'
 import type { McpInfo } from '../../desktop/mcpBridgeTypes'
@@ -169,16 +169,17 @@ export function AiAssistedOnboardingCard({
       ) : (
         <>
           {hosts.length > 1 ? (
-            <DesignSegmentedControl
-              size="xs"
-              fullWidth
-              className={task ? '[@container_(max-width:330px)]:!grid [@container_(max-width:330px)]:grid-cols-2' : undefined}
-              classNames={task ? { indicator: '!bg-nomi-ink', label: 'data-[active]:!text-nomi-paper' } : undefined}
+            <NomiSegmented
+              ariaLabel={t('onboardingProviders.assistant.name')}
+              density="compact"
+              className={task ? '[@container_(max-width:330px)]:!grid-cols-2' : undefined}
+              itemClassName={task ? 'aria-checked:bg-nomi-ink aria-checked:text-nomi-paper' : undefined}
               value={host}
               onChange={value => setHost(value as AssistantClientKey | AssistedOnboardingHost)}
-              data={hosts.map(key => ({
+              options={hosts.map(key => ({
                 value: key,
                 label: key === 'other' ? t('onboardingProviders.assistedOnboarding.otherHost') : ASSISTANT_CLIENT_LABEL[key],
+                dataAttrs: { 'data-assistant-host': key },
               }))}
             />
           ) : null}

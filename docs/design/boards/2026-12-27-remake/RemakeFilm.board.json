@@ -1,0 +1,414 @@
+{
+  "$comment": "照一条片子拍自己的：拆解表多出「新的这一镜」一栏、助手花钱条的三种说法、对话里的四张卡（参考图出好了、先拍那一镜、新旧两条挑一条、片子好了）。",
+  "board": "RemakeFilm",
+  "approvedOn": "2026-12-27",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "用户",
+    "quote": "没啥问题",
+    "canvas": "设计资料库 24 张图（不进仓库），编号 00–23",
+    "source": "D-1227-remake-picture-ok",
+    "note": "用户点头的是 05:02 发给他的两张：四步全貌、原片和新的挨着看。表头那句留砍、表底总价、划掉一镜和找回、新旧两条挑一条，是三个扮的创作者试过以后加的，协调看总图放行，那两张里还没有；这四处不写用户原话。参考图那一步改成每镜先出一张静帧，用户还没回话，界面上没有，不在这张板里。"
+  },
+  "designIntent": "接广告片的人把客户的参考片拖进来，说一句「照这个给我的产品拍一条」。他要随时看得见三件事：原片那一镜是什么、我的这一镜写成了什么、拍出来是哪一条；还要在花钱之前知道这一下拍哪几镜、整条大概多少。以前这些散在画布上几十张卡里，新稿和原片对不上号。",
+  "brand": {
+    "shows": "none",
+    "why": "表和卡里放的是创作者自己的片子；花钱条按第一问不放。助手的样子已经在面板标题上，不再放第二个。"
+  },
+  "priorArt": "designs/writing/2026-12-27-remake@f2249f4",
+  "components": [
+    "src/workbench/generationCanvas/nodes/shotTable/RemadeTable.tsx",
+    "src/workbench/generationCanvas/nodes/shotTable/RemadeRow.tsx",
+    "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
+    "src/workbench/generationCanvas/nodes/shotTable/ReshootMenu.tsx",
+    "src/workbench/ai/pointer/RemakeFilmCards.tsx",
+    "src/workbench/ai/pointer/RemakePicturesCard.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布上那张拆解表的正文",
+      "files": [
+        "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"
+      ],
+      "board": "RemakeFilm",
+      "element": "remake.rows"
+    },
+    {
+      "place": "助手对话里，拍好那一批的回执位置",
+      "files": [
+        "src/workbench/ai/pointer/GenerationReceiptPointers.tsx"
+      ],
+      "board": "RemakeFilm",
+      "element": "remake.take"
+    },
+    {
+      "place": "助手对话里，剪好那一轮的末尾",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "RemakeFilm",
+      "element": "remake.film"
+    }
+  ],
+  "appearsInExcluded": [],
+  "boundarySheet": [
+    {
+      "where": "边读边填 · 最多镜",
+      "max": "一条片子最多切 121 镜，最多 4 镜同时在读",
+      "source": "electron/video/detectShotCuts.ts（MAX_CUTS）、electron/video/deconstructVideo.ts（DECONSTRUCT_CONCURRENCY）",
+      "layout": "切出来几镜就摆几行，表自己滚到正在读的那一行；只有头一镜没读回来的转圈",
+      "board": "RemakeFilm",
+      "element": "remake.reading"
+    },
+    {
+      "where": "拆解表 · 最多镜",
+      "max": "原片最多 121 镜，新片按同样多算",
+      "source": "electron/video/shotCutCoverage.test.ts",
+      "layout": "表正文自己滚，表头和表底不动；远看收成小卡，写镜数和进度",
+      "board": "RemakeFilm",
+      "element": "remake.rows"
+    },
+    {
+      "where": "一镜的画面和台词 · 最长",
+      "max": "没有上限，由助手写多长定",
+      "source": "electron/shared/agentCapabilities/verbs/writeVerbs.ts（add_shots 的 prompt）",
+      "layout": "平时最多三行收成省略号，点一行就地展开看全",
+      "board": "RemakeFilm",
+      "element": "remake.rows"
+    },
+    {
+      "where": "表头那句「留了几段、砍了几段」· 最长",
+      "max": "原片段数没有上限；理由由助手写",
+      "source": "electron/shared/canvas/remake.ts（note）",
+      "layout": "一行收成省略号，点开在下面列出每一段",
+      "board": "RemakeFilm",
+      "element": "remake.gist"
+    },
+    {
+      "where": "花钱条点名的镜 · 最多",
+      "max": "五镜以内逐个写镜号，再多写「拍其余 N 镜」",
+      "source": "src/workbench/ai/v4/remakeSpendCard.ts（NAMED_SHOTS）",
+      "layout": "按钮一行不折；窄面板里钱数和按钮分两行",
+      "board": "RemakeFilm",
+      "element": "remake.ask"
+    },
+    {
+      "where": "面板最窄 · 新旧两条并排",
+      "max": "面板 320 宽、英文按钮最长",
+      "source": "src/workbench/ai/ProjectAgentResidentShell.tsx（size.width）",
+      "layout": "两条各占一半，按钮靠右，放不下时折到下一行",
+      "board": "RemakeFilm",
+      "element": "remake.pick"
+    },
+    {
+      "where": "参考图放大在对话里 · 最多几张、最窄",
+      "max": "人物和产品图都没有上限；面板最窄 320 宽",
+      "source": "src/workbench/ai/ProjectAgentResidentShell.tsx（size.width）",
+      "layout": "画出来的一排两张，他自己给的一排三张，多了往下排；名字一行收成省略号",
+      "board": "RemakeFilm",
+      "element": "remake.pictures"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "RM-1",
+      "function": "双击表里的字改原片那一镜",
+      "before": "拆解表每一格双击能改",
+      "after": "remake.rows",
+      "placement": "direct",
+      "ifRemoved": "读错的台词改不了，新稿照错的写"
+    },
+    {
+      "censusId": "RM-2",
+      "function": "点一行跳到画布上那张卡",
+      "before": "点一下就跳走",
+      "after": "remake.rows",
+      "placement": "direct",
+      "ifRemoved": "想改提示词时要在画布上自己找那一镜；现在点一下是展开，双击才跳"
+    },
+    {
+      "censusId": "RM-3",
+      "function": "重拍一镜并换一档型号",
+      "before": "去画布上那张卡的参数里换型号，再点生成",
+      "after": "remake.reshoot",
+      "placement": "direct",
+      "ifRemoved": "九镜里只有一镜不行，要先找到那张卡"
+    },
+    {
+      "censusId": "RM-4",
+      "function": "不要某一镜",
+      "before": "把画布上那张卡删掉，原片那一镜对着谁就断了",
+      "after": "remake.drop",
+      "placement": "direct",
+      "ifRemoved": "删了以后想不起来原来写的是什么"
+    },
+    {
+      "censusId": "RM-5",
+      "function": "导出",
+      "before": "自己切到预览页再点导出",
+      "after": "remake.film",
+      "placement": "direct",
+      "ifRemoved": "片子剪好了还要自己找导出在哪"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "花钱条上不顺带改参数，只留清晰度那一排",
+      "source": "用户 2026-10-22（docs/design/2026-10-08-approved-designs.md §⑪ 第 4 条）",
+      "stillValid": "算数：型号只写名字，换型号在那一镜的「重拍」里或直接说"
+    },
+    {
+      "what": "出价时能点名计划里的任何一镜",
+      "source": "用户 2026-10-27（electron/productionRun/productionGenerationPresentationEdits.ts）",
+      "stillValid": "算数，没动"
+    },
+    {
+      "what": "拆片 30 次以内直接拆，31 次起整批问一次",
+      "source": "用户 2026-12-16（electron/video/deconstructSpend.ts）",
+      "stillValid": "算数，没动"
+    },
+    {
+      "what": "没有新片的拆解表照原来的样子",
+      "source": "docs/design/boards/2026-10-18/ShotTableNode.board.json",
+      "stillValid": "算数：只有照着它写过新片的表才多出一栏"
+    }
+  ],
+  "elements": [
+    {
+      "id": "remake.rows",
+      "region": "拆解表正文",
+      "label": "原片和新的一左一右挨着，一行一镜；新的这一格写画面、台词、用了谁和哪几张产品图；拍好的放那一条，悬停就动；点一行展开，双击跳到那张卡",
+      "change": "added",
+      "states": [
+        "selected",
+        "long-text",
+        "max-count",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/RemadeRow.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "没有新片的表和以前一样",
+        "两个新镜学同一镜时各占一行",
+        "没拍的写「没拍」，不写失败"
+      ],
+      "userDecision": {
+        "quote": "没啥问题",
+        "date": "2026-12-27"
+      }
+    },
+    {
+      "id": "remake.gist",
+      "region": "拆解表表头",
+      "label": "一行说清留了几段、砍了几段、为什么；点开看砍掉的是哪几段；右边写新片几镜、几秒",
+      "change": "added",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/RemadeTable.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "段数和秒数从表里的行算出来，划掉一镜就跟着变",
+        "新片的秒数和时间轴一样长"
+      ],
+      "decidedBy": "Mac 协调 2026-12-27 看总图放行"
+    },
+    {
+      "id": "remake.total",
+      "region": "拆解表表底",
+      "label": "花了多少、再花大约多少，参考图和镜头分开写",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/RemadeTable.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "钱从报价那一处来，表里不另算",
+        "两家的积分分开写，不加成一个数"
+      ],
+      "decidedBy": "Mac 协调 2026-12-27 看总图放行"
+    },
+    {
+      "id": "remake.drop",
+      "region": "新的这一镜那一格",
+      "label": "悬停才加重的 ×；划掉后这一格变灰、字留着，写「不拍了」，旁边一颗「找回」；原片那一格不动",
+      "change": "added",
+      "states": [
+        "disabled",
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/RemadeRow.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "划掉的不上花钱条、不算进镜数和秒数",
+        "找回以后和划掉之前一样"
+      ],
+      "decidedBy": "Mac 协调 2026-12-27 看总图放行"
+    },
+    {
+      "id": "remake.reshoot",
+      "region": "新的这一镜那一格",
+      "label": "「重拍」点开是几档，每档写约多少钱，越往下越好也越贵；挑一档就替他把话说给助手",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ReshootMenu.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "挑一档不直接花钱，花钱条照样出来等他点",
+        "最下面能去看更多型号"
+      ],
+      "userDecision": {
+        "quote": "没啥问题",
+        "date": "2026-12-27"
+      }
+    },
+    {
+      "id": "remake.ask",
+      "region": "助手花钱条",
+      "label": "按钮写清拍哪几镜（拍第 8 镜 / 拍其余 8 镜 / 重拍第 3 镜）；写清几张产品图带上了、哪一镜没带并给一个「带上」；先拍一镜时写不满意只重拍这一镜",
+      "change": "added",
+      "states": [
+        "max-count",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4SpendCardBody.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "划掉的镜不出现在条上",
+        "按「带上」只加没带的那几镜，不动别的"
+      ],
+      "userDecision": {
+        "quote": "没啥问题",
+        "date": "2026-12-27"
+      }
+    },
+    {
+      "id": "remake.pictures",
+      "region": "助手对话",
+      "label": "参考图出好了，人物当场放大给他认，名字在图下面，旁边一颗重出单张的按钮；他自己给的产品图跟在下面，写「你给的」",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/pointer/RemakePicturesCard.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点「重出」只替他说一句，花不花钱还是在花钱条上点",
+        "只重出一张时，产品图不再摆一遍"
+      ],
+      "userDecision": {
+        "quote": "没啥问题",
+        "date": "2026-12-27"
+      }
+    },
+    {
+      "id": "remake.take",
+      "region": "助手对话",
+      "label": "先拍的那一镜拍好了，当场放大放给他看；名字还没有图的人物写名字头一个字",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/pointer/RemakeFilmCards.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "只有最后一次交出去的那一镜放大，旧的收回一行"
+      ],
+      "userDecision": {
+        "quote": "没啥问题",
+        "date": "2026-12-27"
+      }
+    },
+    {
+      "id": "remake.pick",
+      "region": "助手对话",
+      "label": "重拍以后新旧两条挨着放，写明哪条在片子里；「换进片子」或「用原来的」（图上多一个「还」字，按钮的字收在四个以内）",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/pointer/RemakeFilmCards.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "他点之前片子不变",
+        "换的只有画面，位置和长短不动"
+      ],
+      "decidedBy": "Mac 协调 2026-12-27 看总图放行"
+    },
+    {
+      "id": "remake.film",
+      "region": "助手对话",
+      "label": "片子好了：封面、几镜几秒、花了多少，「导出」和「去剪辑」（图上写「去剪辑里改」，按钮的字收在四个以内）",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/pointer/RemakeFilmCards.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "每一镜都进了片子才出现",
+        "预览页没打开过，点导出也接着导"
+      ],
+      "userDecision": {
+        "quote": "没啥问题",
+        "date": "2026-12-27"
+      }
+    },
+    {
+      "id": "remake.reading",
+      "region": "拆解表正文",
+      "label": "拆的时候一行行边读边填：读到的填上，正在读的转圈，没读出来的给「重读」",
+      "change": "added",
+      "states": [
+        "loading",
+        "error",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "读一镜填一镜，不等整条读完",
+        "整份读完后以表为准；停了、断了不留半张"
+      ],
+      "userDecision": {
+        "quote": "没啥问题",
+        "date": "2026-12-27"
+      }
+    }
+  ]
+}

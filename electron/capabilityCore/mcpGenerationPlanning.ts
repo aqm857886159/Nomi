@@ -30,6 +30,7 @@ import { GenerationProviderCapabilityError } from "./generationRuntimeAdapter";
 import { addressPresentation, type AddressedPresentation } from "./generationPresentationAddress";
 import { applyShotRevision, executeCanvasPlanPatchBatch, newDraftReceipt, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
+import { withShotStills, withStillEdits } from "./shotStills";
 import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
 import { settingReceipt, type DraftStage } from "./generationAuthoredSettings";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
@@ -105,11 +106,10 @@ async function handleCreateOperation(
   lease: ProjectLeaseV2,
   operationId: string,
 ): Promise<unknown> {
-  const { params } = input;
   const { projectId } = lease;
   const { registry, operations } = ctx.deps;
-  const beforeShotId = typeof params.beforeShotId === "string" && params.beforeShotId.trim() ? params.beforeShotId.trim() : undefined;
-  let planId = ctx.documentPlans.planToExtend(projectId, input.origin?.sourceDocument, input.storyboardTarget, params.newPlan === true, input.turnId);
+  const beforeShotId = typeof input.params.beforeShotId === "string" && input.params.beforeShotId.trim() ? input.params.beforeShotId.trim() : undefined;
+  let planId = ctx.documentPlans.planToExtend(projectId, input.origin?.sourceDocument, input.storyboardTarget, input.params.newPlan === true, input.turnId);
   if (!planId && beforeShotId && ctx.deps.requestRenderer && input.origin?.sourceDocument) {
     planId = await ctx.documentPlans.resolveBeforeShotPlanId(projectId, input.origin.sourceDocument.documentId, beforeShotId);
   }
@@ -120,6 +120,7 @@ async function handleCreateOperation(
       ? ({ projectId, operationId: planId, sourceDocumentId: input.origin.sourceDocument.documentId, state: "draft" } as GenerationOperation)
       : undefined;
   if (current) assertExtendable(current);
+  const params = input.origin?.sourceDocument ? input.params : withShotStills(input.params, current?.shots ?? [], assetKindIn(ctx, projectId));
   const resolvedNames: ResolvedModelName[] = [];
   const noteName = (entry: ResolvedModelName) => { resolvedNames.push(entry); };
   const multi = await ctx.admitDraftShots(projectId, params, registry, noteName, current?.shots);
@@ -155,6 +156,8 @@ async function handleCreateOperation(
   return input.editReader && !input.origin?.sourceDocument ? { ...saved, ...newDraftReceipt(operationId, shots) } : saved;
 }
 
+const assetKindIn = (ctx: PlanningCallContext, projectId: string) => (assetId: string) => ctx.deps.resolveAssetReferenceIdentity?.(projectId, assetId);
+
 function assertExtendable(operation: GenerationOperation): void {
   if (!operation.sourceDocumentId && (operation.state !== "draft" || !operation.shots?.length)) {
     refuseArgument('This canvas plan is already submitted or has no shot list. Start a new draft with operationId="new".');
@@ -171,7 +174,9 @@ async function handleExtendOperation(
   const resolvedNames: ResolvedModelName[] = [];
   const beforeShotId = typeof params.beforeShotId === "string" && params.beforeShotId.trim() ? params.beforeShotId.trim() : undefined;
   const result = await ctx.admitDraftShots(
-    lease.projectId, { shots: params.shots }, ctx.deps.registry, entry => { resolvedNames.push(entry); }, current.shots,
+    lease.projectId,
+    current.sourceDocumentId ? { shots: params.shots } : withShotStills({ shots: params.shots }, current.shots ?? [], assetKindIn(ctx, lease.projectId)),
+    ctx.deps.registry, entry => { resolvedNames.push(entry); }, current.shots,
   );
   if (!result) refuseArgument("Adding to a plan needs the new shots.");
   return ctx.extendedReceipt(current, result.shots, {
@@ -232,21 +237,28 @@ async function handlePlanPatchOperation(
   stage?: DraftStage,
   addresses?: ShotAddress[],
 ): Promise<unknown> {
-  const { params } = input;
-  return executeCanvasPlanPatchBatch({
-    current, stage, addresses, editReader: input.editReader,
-    params,
-    projectId: lease.projectId,
-    operationId,
-    now: ctx.now,
-    registry: ctx.deps.registry,
+  const { projectId } = lease, { operations, registry } = ctx.deps;
+  const { params, added } = withStillEdits(current.shots ?? [], input.params, assetKindIn(ctx, projectId));
+  const stills = added.length ? (await ctx.admitDraftShots(projectId, { shots: added }, registry, undefined, current.shots))!.shots : [];
+  let write: Parameters<DraftStage>[0] | undefined;
+  await executeCanvasPlanPatchBatch({
+    current: stills.length ? { ...current, shots: [...current.shots ?? [], ...stills] } : current,
+    params, projectId, operationId, now: ctx.now, registry, addresses, editReader: input.editReader,
     videoModelCandidates: ctx.deps.videoModelCandidates,
     defaultModelForTaskKind: ctx.deps.defaultModelForTaskKind,
     resolvePatchReferences: ctx.resolvePatchReferences,
-    resolveAsset: assetId => ctx.deps.resolveAssetReferenceIdentity?.(lease.projectId, assetId),
+    resolveAsset: assetKindIn(ctx, projectId),
     applyPatch: (patch, now, shotId, envelope, verify) =>
-      ctx.deps.operations.patch(lease.projectId, operationId, patch, now, shotId, input.storyboardTarget, envelope, verify),
+      operations.patch(projectId, operationId, patch, now, shotId, input.storyboardTarget, envelope, verify),
+    stage: (apply) => { write = apply; },
   });
+  const save: Parameters<DraftStage>[0] = async (saved) => {
+    if (stills.length) await operations.append(current, stills, ctx.now());
+    return write!(saved);
+  };
+  if (!stage) return save(() => undefined);
+  stage(save);
+  return {};
 }
 
 function handlePreviewOperation(

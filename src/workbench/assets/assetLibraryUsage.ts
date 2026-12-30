@@ -1,5 +1,5 @@
 import type { AssetLibraryDragPayload } from './assetLibraryDrag'
-import type { AssetRef } from './assetTypes'
+import { mediaSource, type AssetRef } from './assetTypes'
 
 export type AssetLibraryUsageContext = 'canvas' | 'timeline'
 export type AssetLibrarySourceFilter = 'all' | 'project'
@@ -85,7 +85,7 @@ export function assetToDragPayload(
   return {
     kind: asset.kind,
     name: asset.name,
-    renderUrl: asset.renderUrl,
+    renderUrl: mediaSource(asset.kind, asset.renderUrl),
     ...(asset.thumbUrl && asset.thumbUrl !== asset.renderUrl ? { thumbUrl: asset.thumbUrl } : {}),
     ...(asset.dimensions ? { dimensions: asset.dimensions } : {}),
     ...(durationSeconds !== undefined ? { durationSeconds } : {}),

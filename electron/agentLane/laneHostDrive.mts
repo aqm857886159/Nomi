@@ -90,6 +90,7 @@ export function createLaneHostDrive(deps: {
   const toolHooks = createLaneToolHooks({
     session, options, tools, registeredToolNames, gate, turn, toolInput, toolAccessDenial: deps.toolAccessDenial, trace,
     getLiveOperation: () => liveOperation, consumedContext: composer.consumedContext,
+    hasQueuedMessages: () => pi?.agent.hasQueuedMessages() ?? false,
     appendCustomDuringOrAfterRun: deps.appendCustomDuringOrAfterRun, publish,
   });
   const tidying = createLaneTidying({
@@ -525,7 +526,10 @@ export function createLaneHostDrive(deps: {
     stop: async (cause: 'stopped' | 'window-closed'): Promise<QueuedMessageRecord[]> => {
       const unsaid = takeQueue();
       gate?.cancelAll(cause);
-      if (liveOperation) liveOperation.abortRequested = true;
+      if (liveOperation && !liveOperation.abortRequested) {
+        liveOperation.abortRequested = true;
+        if (cause === 'stopped') liveOperation.creatorStops = new Map();
+      }
       tidying.stop();
       recoveryAbort?.abort();
       const aborted = pi?.abort();

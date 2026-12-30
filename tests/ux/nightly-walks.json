@@ -154,6 +154,7 @@
     "复制、粘贴、撤销、删除的快捷键": "canvas-shortcuts.walk.mjs",
     "切走窗口再回来，不以为还按着修饰键": "canvas-stuck-modifier.walk.mjs",
     "加号、按住 Alt 拖一份、连线": "canvas-three-gestures.walk.mjs",
+    "按住 Alt 拖卡片、编组框和版本卡复制，以及全种节点的加号拉环": "canvas-handles-alt-drag.walk.mjs",
     "刚打开就选中图片，画布不崩": "canvas-toolbar-open-select.walk.mjs",
     "缩放时图片视频不闪不丢": "canvas-zoom-media-continuity.walk.mjs",
     "节点上的指引跟着状态走": "contextual-node-guidance.walk.mjs",

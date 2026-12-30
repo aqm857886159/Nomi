@@ -41,13 +41,19 @@ describe("帮写、改写一次约多少", () => {
     for (const output of [115, 253, 378, 539, 1381, 2109, 2462, 2995]) expect(output).toBeLessThanOrEqual(REWRITE_OUTPUT_TOKENS * 1.1);
   });
 
-  it("没有单价的回空，不写未知；聊天和看图写字照旧不报", () => {
+  it("没有单价的回空，不写未知；聊天照旧不报；看图写字按读一张图报，不套帮写的用量", () => {
     const { tokenPricing: _, ...unpriced } = row("gemini-4-neon");
     const without = { ...catalog, models: catalog.models.map((m) => (m === row("gemini-4-neon") ? unpriced : m)) };
     expect(quoteFinalRequest(rewrite("gemini-4-neon"), without)).toBeNull();
     expect(quoteFinalRequest(rewrite("no-such-model"), catalog)).toBeNull();
     expect(quoteFinalRequest(rewrite("gemini-4-neon", "雨夜", "chat"), catalog)).toBeNull();
-    expect(quoteFinalRequest(rewrite("gemini-4-neon", "雨夜", "image_to_prompt"), catalog)).toBeNull();
+    // 读一张图实测 1178 进、1160 出（拆片逐镜读画面量的），乘这一行的官方单价；和提示词多长无关。
+    const { inputPerMTokUsd, outputPerMTokUsd } = row("gemini-4-neon").tokenPricing!;
+    for (const prompt of ["雨夜", "雨夜".repeat(500)]) {
+      expect(quoteFinalRequest(rewrite("gemini-4-neon", prompt, "image_to_prompt"), catalog)).toMatchObject({
+        kind: "rough", mediaKind: "image", perCall: true, usd: expect.closeTo((1178 * inputPerMTokUsd + 1160 * outputPerMTokUsd) / 1e6, 8),
+      });
+    }
   });
 
   it("同一台 APIMart：发送键写什么单位，气泡就写什么单位", () => {

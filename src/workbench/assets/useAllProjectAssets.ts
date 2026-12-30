@@ -2,6 +2,7 @@ import React from 'react'
 import { canvasPreviewFieldsFromReceipt } from '../../../electron/shared/canvas/canvasMediaPreview'
 import { getDesktopBridge, type DesktopAssetDto } from '../../desktop/bridge'
 import { buildWorkspaceFileUrl } from '../explorer/workspaceFileDrag'
+import type { AssetLibraryUsageContext } from './assetLibraryUsage'
 import {
   assetAspectRatioFromMetadata,
   assetDimensionsFromMetadata,
@@ -105,11 +106,12 @@ export function assetTimeValue(asset: AssetRef): number {
   return idTime ? Number(idTime) : 0
 }
 
-// 非剪辑入口不按项目补列。只在来源或项目变更时重建索引，每次回执沿用同一份。
+// 画布打开项目素材时和剪辑共用原件索引。画布只补各版尺寸，不改海报和时长。
 export function useProjectLibraryAssets({
-  projectId, allProjectAssets, canvasAssets, workspaceProjectAssets, order, listedFiles, filter,
+  projectId, usageContext, allProjectAssets, canvasAssets, workspaceProjectAssets, order, listedFiles, filter,
 }: {
   projectId: string | null
+  usageContext: AssetLibraryUsageContext
   allProjectAssets: readonly AssetRef[]
   canvasAssets: readonly AssetRef[]
   workspaceProjectAssets: readonly AssetRef[]
@@ -127,10 +129,10 @@ export function useProjectLibraryAssets({
     for (const asset of allSourceAssets) {
       if (asset.origin.source === 'project' && asset.origin.projectId === projectId) byUrl.set(asset.renderUrl, asset)
     }
-    return { projectId, byUrl }
-  }, [allSourceAssets, projectId])
+    return { projectId, byUrl, usageContext }
+  }, [allSourceAssets, projectId, usageContext])
   const currentProjectAssets = React.useMemo(() => {
-    const imported = order?.size && projectLibrary
+    const imported = order?.size && projectLibrary?.usageContext === 'timeline'
       ? [...projectLibrary.byUrl.values()].filter(({ origin }) => origin.source === 'project' && order.has(origin.relativePath)) : []
     return mergeProjectLibraryAssets(canvasAssets, listedFiles(workspaceProjectAssets), imported, projectLibrary)
   }, [canvasAssets, listedFiles, order, projectLibrary, workspaceProjectAssets])
@@ -145,7 +147,7 @@ export function useProjectLibraryAssets({
 // 只有本批导入允许在树被截断时额外补列。重选和重开都没有批次，也能取到实测时长。
 export function mergeProjectLibraryAssets(
   canvas: readonly AssetRef[], workspace: readonly AssetRef[], imported: readonly AssetRef[],
-  library?: { projectId: string; byUrl: ReadonlyMap<string, AssetRef> },
+  library?: { projectId: string; byUrl: ReadonlyMap<string, AssetRef>; usageContext?: AssetLibraryUsageContext },
 ): AssetRef[] {
   const receipts = library?.byUrl ?? new Map(imported.map(asset => [asset.renderUrl, asset]))
   if (!receipts.size) return mergeAssetRefs(canvas, workspace, imported)
@@ -158,10 +160,14 @@ export function mergeProjectLibraryAssets(
       if (!library
         || asset.renderUrl !== buildWorkspaceFileUrl(match.origin.projectId, match.origin.relativePath)) return asset
     } else if (asset.origin.projectId !== match.origin.projectId || asset.origin.relativePath !== match.origin.relativePath) return asset
+    const dimensions = asset.origin.source === 'canvas' && asset.renderUrl !== asset.thumbUrl
+      && !asset.dimensions && (asset.kind === 'image' || asset.kind === 'video') && match.dimensions
+    const measured = dimensions ? { ...asset, dimensions, aspectRatio: dimensions.width / dimensions.height } : asset
+    if (library?.usageContext === 'canvas') return measured
     const thumbnail = asset.origin.source === 'project' && !asset.thumbUrl && match.thumbUrl
     const seconds = asset.durationSeconds === undefined && match.durationSeconds
-    if (!thumbnail && !seconds) return asset
-    return { ...asset, ...(thumbnail ? { thumbUrl: thumbnail } : {}), ...(seconds ? { durationSeconds: seconds } : {}) }
+    if (!thumbnail && !seconds) return measured
+    return { ...measured, ...(thumbnail ? { thumbUrl: thumbnail } : {}), ...(seconds ? { durationSeconds: seconds } : {}) }
   }
   return mergeAssetRefs(canvas.map(fill), workspace.map(fill), imported)
 }

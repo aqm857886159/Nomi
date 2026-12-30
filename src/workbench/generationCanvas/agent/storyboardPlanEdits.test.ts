@@ -135,17 +135,17 @@ describe('storyboardPlanEdits — 镜头', () => {
     const p = addShot({
       ...base(),
       shots: [
-        { index: 1, shotKind: 'video', keyframe: { enabled: true, prompt: '首帧' }, durationSec: 5, anchorIds: [], prompt: '视频' },
+        { index: 1, shotKind: 'video', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧' } }], durationSec: 5, anchorIds: [], prompt: '视频' },
       ],
     })
-    expect(p.shots.at(-1)).toMatchObject({ index: 2, shotKind: 'video', keyframe: { enabled: true, prompt: '' }, durationSec: 5 })
+    expect(p.shots.at(-1)).toMatchObject({ index: 2, shotKind: 'video', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }], durationSec: 5 })
   })
 
   it('两镜中间插一镜，带走的和在末尾加一镜一样多：先出首帧图、场、模型、画幅都跟着前一镜', () => {
     const first = {
       index: 1, shotId: 'shot-1', shotKind: 'video' as const, sceneId: 'scene-1', durationSec: 5, anchorIds: ['anchor-1'], prompt: '视频',
       modelKey: 'seedance', modelVendor: 'kie', modeId: 't2v', variantId: 'fast', params: { aspect_ratio: '9:16', seed: 7 },
-      keyframe: { enabled: true, prompt: '首帧', modelKey: 'nano' },
+      frames: [{ id: 'frame-1', source: { kind: 'generate' as const, prompt: '首帧', modelKey: 'nano' } }],
     }
     const inserted = insertShotAt({ ...base(), shots: [first, { ...base().shots[1], shotId: 'shot-2' }] }, 1).shots[1]!
     const appended = addShot({ ...base(), shots: [first] }).shots[1]!
@@ -153,7 +153,7 @@ describe('storyboardPlanEdits — 镜头', () => {
     expect(inserted).toEqual({
       index: 2, shotId: inserted.shotId, shotKind: 'video', sceneId: 'scene-1', durationSec: 5, anchorIds: [], prompt: '',
       modelKey: 'seedance', modelVendor: 'kie', modeId: 't2v', variantId: 'fast', params: { aspect_ratio: '9:16' },
-      keyframe: { enabled: true, prompt: '' },
+      frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }],
     })
   })
 
@@ -205,43 +205,43 @@ describe('storyboardPlanEdits — 镜头类型档位', () => {
     expect(shotTypeOf({ index: 1, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: 'p' })).toBe('video')
     expect(shotTypeOf({ index: 1, durationSec: 5, anchorIds: [], prompt: 'p' })).toBe('video')
     expect(
-      shotTypeOf({ index: 1, shotKind: 'video', durationSec: 5, keyframe: { enabled: true }, anchorIds: [], prompt: 'p' }),
+      shotTypeOf({ index: 1, shotKind: 'video', durationSec: 5, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }], anchorIds: [], prompt: 'p' }),
     ).toBe('image-video')
-    // keyframe 存在但没 enabled ≠ image-video
+    // 未启用草稿 ≠ image-video
     expect(
-      shotTypeOf({ index: 1, shotKind: 'video', durationSec: 5, keyframe: { prompt: 'k' }, anchorIds: [], prompt: 'p' }),
+      shotTypeOf({ index: 1, shotKind: 'video', durationSec: 5, inactiveFirstFrameDraft: { prompt: 'k' }, anchorIds: [], prompt: 'p' }),
     ).toBe('video')
   })
 
-  it('image→video：时长兜底 5s + 清模型/模式/参数 + 不带 keyframe', () => {
+  it('image→video：时长兜底 5s + 清模型/模式/参数 + 不带活动首帧', () => {
     const shot = { index: 1, shotKind: 'image' as const, durationSec: 0, anchorIds: [], prompt: 'p', modelKey: 'm', modeId: 'md', params: { a: 1 } }
     const patch = shotKindPatch(shot, 'video')
     expect(patch).toMatchObject({ shotKind: 'video', durationSec: 5 })
     expect(patch.modelKey).toBeUndefined()
     expect(patch.modeId).toBeUndefined()
     expect(patch.params).toBeUndefined()
-    expect(patch.keyframe).toBeUndefined()
+    expect(patch.frames).toBeUndefined()
   })
 
-  it('video→image：清 keyframe + 清模型三件套，不留时长（图片镜无时长）', () => {
-    const shot = { index: 1, shotKind: 'video' as const, durationSec: 8, keyframe: { enabled: true, prompt: 'k' }, anchorIds: [], prompt: 'p', modelKey: 'm' }
+  it('video→image：暂存视频画面序列 + 清模型三件套，不留时长（图片镜无时长）', () => {
+    const shot = { index: 1, shotKind: 'video' as const, durationSec: 8, frames: [{ id: 'frame-1', source: { kind: 'generate' as const, prompt: 'k' } }], anchorIds: [], prompt: 'p', modelKey: 'm' }
     const patch = shotKindPatch(shot, 'image')
     expect(patch).toMatchObject({ shotKind: 'image' })
-    expect(patch.keyframe).toBeUndefined()
+    expect(shotTypeOf({ ...shot, ...patch })).toBe('image')
     expect(patch.modelKey).toBeUndefined()
     expect(patch).not.toHaveProperty('durationSec')
   })
 
-  it('→image-video：置 keyframe.enabled 并保留已写的首帧提示词；已有时长不被覆盖', () => {
-    const shot = { index: 1, shotKind: 'video' as const, durationSec: 8, keyframe: { prompt: 'k' }, anchorIds: [], prompt: 'p' }
+  it('→image-video：恢复未启用草稿为活动生成首帧；已有时长不被覆盖', () => {
+    const shot = { index: 1, shotKind: 'video' as const, durationSec: 8, inactiveFirstFrameDraft: { prompt: 'k' }, anchorIds: [], prompt: 'p' }
     expect(shotKindPatch(shot, 'image-video')).toMatchObject({
       shotKind: 'video',
       durationSec: 8,
-      keyframe: { enabled: true, prompt: 'k' },
+      frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: 'k' } }],
     })
     // 从图片镜过来：时长兜底 5、首帧提示词为空串
     const img = { index: 1, shotKind: 'image' as const, durationSec: 0, anchorIds: [], prompt: 'p' }
-    expect(shotKindPatch(img, 'image-video')).toMatchObject({ durationSec: 5, keyframe: { enabled: true, prompt: '' } })
+    expect(shotKindPatch(img, 'image-video')).toMatchObject({ durationSec: 5, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] })
   })
 })
 

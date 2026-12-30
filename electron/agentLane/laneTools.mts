@@ -3,6 +3,7 @@ import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import type { Tool } from '@earendil-works/pi-ai';
 import { makeStrictJsonSchema } from '@earendil-works/pi-ai/api/constrained-sampling';
 import { formatSize, truncateHead } from '@earendil-works/pi-coding-agent';
+import { desktopT } from '../desktopStrings.js';
 import { logWarn } from '../logging/logger.js';
 import { LANE_MODEL_OUTPUT_MAX_BYTES, LANE_MODEL_OUTPUT_MAX_LINES } from '../shared/agentLane/laneContracts.js';
 import {
@@ -22,7 +23,7 @@ import {
   type LaneToolFailureShape,
 } from '../shared/agentLane/laneToolContract.js';
 import { issuesFromZod } from '../shared/agentLane/toolInputIssues.js';
-import type { LaneToolPublicFailure } from '../shared/agentLane/laneToolFailureEnvelope.js';
+import { creatorSentenceOf, type LaneToolPublicFailure } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts.js';
 import type { LaneToolDescriptor } from './laneRuntimePort.js';
 import { toModelVisibleSchema } from './laneToolSchema.mjs';
@@ -50,6 +51,14 @@ export function rememberToolFailure(toolCallId: string, failure: LaneToolFailure
 export function throwLaneToolFailure(toolCallId: string, failure: LaneToolFailureShape): never {
   rememberToolFailure(toolCallId, failure);
   throw new LaneToolFailure(failure);
+}
+
+/**
+ * 他按了停、或把软件关了，这一步没走完。这不是失败：说清停在哪、怎么接着来。
+ * `sentence` 由知道进度的那个工具在跑的时候给（`LaneToolExecutionContext.ifStopped`）。
+ */
+export function stoppedToolFailure(toolName: string, sentence = desktopT('agent.toolStopped')): LaneToolFailureShape {
+  return { ...laneFailureOfThrown(toolName, { code: 'capability_cancelled' }), ...creatorSentenceOf(sentence) };
 }
 
 export function takePendingToolFailure(toolCallId: string): LaneToolFailureShape | undefined {
@@ -238,8 +247,13 @@ export function createLaneTools(
         : {}),
       execute: async (toolCallId, params, parentSignal, onUpdate) => {
         parentSignal?.throwIfAborted();
+        let stoppedSentence: string | undefined;
+        const stoppedByUser = (): unknown => {
+          rememberToolFailure(toolCallId, stoppedToolFailure(descriptor.name, stoppedSentence));
+          return parentSignal?.reason;
+        };
         const fail = (error: unknown): never => {
-          if (parentSignal?.aborted) throw parentSignal.reason;
+          if (parentSignal?.aborted) throw stoppedByUser();
           const failure = laneFailureOfThrown(descriptor.name, error, { args: params, schema: parameters, example: descriptor.examples[0]?.arguments });
           // The capability owner records its own timeout. Never record it as the deadlock guard firing.
           if (failure.code !== 'capability_timeout') rememberToolFailure(toolCallId, failure);
@@ -262,7 +276,7 @@ export function createLaneTools(
         let onAbort!: () => void;
         const stopped = new Promise<never>((_resolve, reject) => {
           onAbort = () => {
-            if (parentSignal?.aborted) { reject(parentSignal.reason); return; }
+            if (parentSignal?.aborted) { reject(stoppedByUser()); return; }
             const failure = timeoutFailure(descriptor.name, guardTimeoutMs);
             rememberToolFailure(toolCallId, failure);
             reject(new LaneToolFailure(failure));
@@ -278,6 +292,7 @@ export function createLaneTools(
         const execution = async () => descriptor.execute(bound.data, {
           toolCallId,
           signal,
+          ifStopped: (sentence) => { stoppedSentence = sentence; },
           ...(onUpdate ? { onProgress: (note: string) => onUpdate({ content: [{ type: 'text', text: note }], details: {} }) } : {}),
           ...(() => { const decision = approvalDecision?.(toolCallId); return decision ? { approvalDecision: decision } : {}; })(),
           ...(() => { const answer = approvalAnswer?.(toolCallId); return answer ? { approvalAnswer: answer } : {}; })(),

@@ -85,3 +85,10 @@ describe("准入拒绝指引表（唯一 owner）", () => {
     }
   });
 });
+
+it("lane recovery uses string options and verb-independent references", () => {
+  const hint = admissionNextActionEn("parameter_type_mismatch");
+  for (const literal of ["options", '"true"', '"720"', "reset"]) expect(hint).toContain(literal);
+  expect(admissionNextActionEn("unknown_parameter")).toContain("options");
+  expect(admissionNextActionEn("mode_input_missing")).toContain("in references");
+});
