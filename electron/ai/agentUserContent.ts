@@ -44,6 +44,10 @@ export function modelImageInputSupport(
   return builtinCatalogModelKeys(model.vendorKey).has(model.modelKey) ? 'unsupported' : 'unknown'
 }
 
+/** 发给它的图会不会被这扇门丢掉（对话模型才问）：随目录下发给窗口，发之前就能说。 */
+export const dropsPictures = (model: Pick<Model, 'kind' | 'vendorKey' | 'modelKey' | 'meta'>): true | undefined =>
+  model.kind === 'text' && modelImageInputSupport(model) === 'unsupported' ? true : undefined
+
 function isPdf(attachment: AgentUserAttachment): boolean {
   return attachment.contentType.toLowerCase().includes('pdf') || attachment.fileName.toLowerCase().endsWith('.pdf')
 }

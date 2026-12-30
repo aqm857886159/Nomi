@@ -21,6 +21,8 @@ import type { CatalogState } from "./types";
 import { BUILTIN_VENDOR_SEEDS } from "./builtinVendorSeeds";
 import { applyBuiltinSeeds, hasBuiltinCuratedExecution } from "./seedBuiltins";
 
+import { modelImageInputSupport } from "../ai/agentUserContent";
+import { nomiModelConfigFor } from "../ai/vendorModelConnection";
 import { upsertRendererCatalogVendorApiKey } from "./rendererCatalogMutation";
 import { readCatalog, listModelCatalogVendors, listModelCatalogModels, mutateCatalog } from "./catalogStore";
 
@@ -236,4 +238,20 @@ describe("每一类各自的正路（用户反馈里被点名的四种情形）"
     await upsertRendererCatalogVendorApiKey("my-relay", { apiKey: "sk-relay" });
     expect(readCatalog().vendors.find((vendor) => vendor.key === "my-relay")?.enabled).toBe(true);
   });
+});
+
+it("窗口拿到的「看不了图」和真发图的那扇门逐行一致；自己加的、没声明的不算看不了", () => {
+  const seeded = seededCatalog();
+  const own = { ...seeded.models.find((model) => model.kind === "text")!, modelKey: "my-own-model", labelZh: "My own", meta: {} };
+  seeded.models.push(own);
+  fs.writeFileSync(path.join(mockedUserDataRoot, "model-catalog.json"), JSON.stringify(seeded), "utf8");
+  const { vendors } = readCatalog();
+  const rows = listModelCatalogModels({ kind: "text" });
+  const gate = rows.map((row) => {
+    const vendor = { ...vendors.find((candidate) => candidate.key === row.vendorKey)!, baseUrlHint: "https://vendor.example/v1" };
+    return modelImageInputSupport(row, nomiModelConfigFor(vendor, row, "test").kind) === "unsupported";
+  });
+  expect(rows.map((row) => row.cannotSeePictures === true)).toEqual(gate);
+  expect(new Set(gate).size).toBe(2);
+  expect(rows.find((row) => row.modelKey === own.modelKey)!.cannotSeePictures).toBeUndefined();
 });

@@ -58,13 +58,17 @@ function canvasNodes(locale: LabLocale): GenerationCanvasNode[] {
   })
 }
 
-/** 目录里多一个会说话的模型，并且已经选好它：不选就发不出去。只是个名字，没有谁会真去叫它。 */
-function chooseAssistantModel(): void {
+/** 目录里多两个会说话的模型（一个看不了图、一个看得了），并且选好其中一个：不选就发不出去。只是名字，没有谁会真去叫它们。 */
+function chooseAssistantModel(blind: boolean): void {
   const { modelCatalog } = (window as unknown as { nomiDesktop: { modelCatalog: { listModels: (params?: { kind?: string }) => Array<Record<string, unknown>> } } }).nomiDesktop
   const others = modelCatalog.listModels
-  const brain = { modelKey: 'deepseek-v4-pro', vendorKey: 'apimart', labelZh: 'DeepSeek V4 Pro', kind: 'text', meta: { supportsTools: true }, enabled: true, published: true, availability: { usable: true } }
-  modelCatalog.listModels = (params) => [...others(params), ...(!params?.kind || params.kind === 'text' ? [brain] : [])]
-  setAssistantModelPref({ vendorKey: brain.vendorKey, modelKey: brain.modelKey })
+  const brain = { vendorKey: 'apimart', kind: 'text', enabled: true, published: true, availability: { usable: true } }
+  const brains = [
+    { ...brain, modelKey: 'deepseek-v4-pro', labelZh: 'DeepSeek V4 Pro', meta: { supportsTools: true }, cannotSeePictures: true },
+    { ...brain, modelKey: 'claude-sonnet-5-5', labelZh: 'Claude Sonnet 5.5', meta: { supportsTools: true, supportsImageInput: true } },
+  ]
+  modelCatalog.listModels = (params) => [...others(params), ...(!params?.kind || params.kind === 'text' ? brains : [])]
+  setAssistantModelPref({ vendorKey: brain.vendorKey, modelKey: brains[blind ? 0 : 1]!.modelKey })
 }
 
 /** 助手那一头：开着的一条对话，里面是预先放好的几句；点发送只把那句话接在后面。 */
@@ -95,9 +99,9 @@ function clipOfShot(shot: number): string {
   return clips.find((clip) => clip.sourceNodeId === SHOTS[shot - 1]!.id)!.id
 }
 
-async function seed(locale: LabLocale, talk: LabTalk | undefined): Promise<void> {
+async function seed(locale: LabLocale, talk: LabTalk | undefined, blind: boolean): Promise<void> {
   installPointerCatalog()
-  chooseAssistantModel()
+  chooseAssistantModel(blind)
   await Promise.all(SHOTS.map((shot) => { const image = new Image(); image.src = picture(shot.picture); return image.decode().catch(() => undefined) }))
   const draft = { ...useWorkbenchStore.getState().workbenchDocuments[0]!, id: DOCUMENT_ID, title: projectName(locale) }
   useWorkbenchStore.setState({
@@ -112,19 +116,19 @@ async function seed(locale: LabLocale, talk: LabTalk | undefined): Promise<void>
   await openLane(talk?.(clipOfShot) ?? [])
 }
 
-/** 整页取景台。`talk` = 打开时对话里已经有的几句；给了 `children` 就只摆它，片子还是这一部。 */
-export function PointedThingsStage({ locale = 'zh-CN', talk, children }: { locale?: LabLocale; talk?: LabTalk; children?: React.ReactNode }): JSX.Element {
+/** 整页取景台。`talk` = 打开时对话里已经有的几句；给了 `children` 就只摆它，片子还是这一部；`blind` = 选着的模型看不了图。 */
+export function PointedThingsStage({ locale = 'zh-CN', talk, blind = false, children }: { locale?: LabLocale; talk?: LabTalk; blind?: boolean; children?: React.ReactNode }): JSX.Element {
   const [seeded, setSeeded] = React.useState(false)
   React.useEffect(() => {
     const release = holdDesignLabReady('pointed-things:seed')
     let gone = false
-    void seed(locale, talk).then(() => {
+    void seed(locale, talk, blind).then(() => {
       if (gone) return
       setSeeded(true)
       window.setTimeout(() => { useWorkbenchStore.getState().requestCanvasFit('shots'); window.setTimeout(release, 700) }, 300)
     })
     return () => { gone = true; release(); laneClient.connect(undefined) }
-  }, [talk, locale])
+  }, [talk, locale, blind])
   return (
     <LabLocaleGate locale={locale}>
       <TooltipProvider>

@@ -12,7 +12,7 @@ import { useAgentSlashMenu } from './resident/agentSlashMenu'
 // 这里剩下的都是**只有真实运行时才有的东西**（DOM 尺寸、事件桥、文件选择器）。
 import { useOpenProjectId } from '../project/useOpenProjectId'
 import { machineHold } from '../../ui/app-shell/shell/agentFormStore'
-import { startPointing, stopPointing, usePointing } from './pointer/pointedThings'
+import { startPointing, stopPointing, thingsIn, usePointing } from './pointer/pointedThings'
 import React, { type JSX } from 'react'
 import type { NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useTranslation } from 'react-i18next'
@@ -411,7 +411,8 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
    * 这一格待用户拍板（PR 正文里单独标出）。
    */
   const setThinkingLevel = actions.setThinkingLevel
-  const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  const blindToPointed = data.selectedModel?.cannotSeePictures === true && thingsIn(draft).some(({ thing }) => thing.kind !== 'time')
+  const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel, blindToPointed), [data, t, setThinkingLevel, blindToPointed])
   // 查询中、失败或局部目录都不证明没有模型。图片或视频有得选时仍要能改默认。
   const connectOnly = data.catalogReady && !modelRows.some(row =>
     row.kind !== 'reasoning' && row.options?.some(option => option.value !== '' && !option.disabled))
@@ -520,7 +521,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
         quoteOutlet={!collapsed && !activeSlot ? showQuoteHere : undefined}
         {...(paidSlot?.body ? { slotBody: paidSlot.body } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
-        composerBanner={<V4ComposerBanner data={data} actions={actions} written={draft.trim() !== ''} contextOpen={popover === 'context'} />}
+        composerBanner={<V4ComposerBanner data={data} actions={actions} written={draft.trim() !== ''} contextOpen={popover === 'context'} onSwitchModel={blindToPointed ? () => slashMenu.togglePopover('model', true) : undefined} />}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
         persona={useProjectedOverride
