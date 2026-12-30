@@ -209,10 +209,18 @@ export function useCanvasChromeOcclusion(
       const roots = [...stage.querySelectorAll<HTMLElement>(EDITING_SURFACES)]
       const capsule = corner?.querySelector<HTMLElement>(BOTTOM_DOCK_SELECTOR)
       syncObservedRoots(capsule ? [...roots, capsule] : roots)
-      const composers = roots
-        .filter((node) => getComputedStyle(node).visibility !== 'hidden')
-        .map((node) => node.getBoundingClientRect())
       const box = el.getBoundingClientRect()
+      const composers: Rect[] = []
+      let sampleCovered = false
+      for (const node of roots) {
+        if (getComputedStyle(node).visibility === 'hidden') continue
+        const rect = node.getBoundingClientRect()
+        composers.push(rect)
+        // 样片行没有生成框的实色背景。局部裁剪会留下半个缩放钮，命中时让这一组整体退让。
+        if (node.hasAttribute('data-sample-row') && occludedHoles(box, [rect], 0).length) sampleCovered = true
+      }
+      const dockVisibility = sampleCovered ? 'hidden' : ''
+      if (el.style.visibility !== dockVisibility) el.style.visibility = dockVisibility
       // 阴影相遇不算遮挡。纸人是真按钮，不能只剪去图像而留下点击区域。
       const covered = capsule && occludedHoles(capsule.getBoundingClientRect(), composers, 0).length > 0
       const visibility = covered ? 'hidden' : ''
@@ -239,6 +247,7 @@ export function useCanvasChromeOcclusion(
       observedRoots.clear()
       window.removeEventListener('resize', coalescer.schedule)
       if (corner) corner.style.visibility = ''
+      el.style.visibility = ''
       apply(undefined)
     }
   }, [controller, ref, selectionKey, withAgentCorner])

@@ -81,7 +81,7 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
         return <div data-stage data-shortcut-surface="canvas" className="[&_.generation-canvas-v2-toolbar]:[anchor-name:--canvas-add]" style={{ position: 'relative', width, height: 500 }}>
           <div className="absolute inset-0" data-generation-canvas-surface>
             {selected && <div className="generation-canvas-v2-node" data-node-id={node.id} data-selected="true">
-              <div data-sample-row="" style={{ position: 'absolute', bottom: 4, left: 28, width: 570, height: 98 }}>样片渠道不支持 4K</div>
+              <div data-sample-row="" style={{ position: 'absolute', bottom: 4, left: 158, width: 410, height: 98 }}>样片渠道不支持 4K</div>
             </div>}
             <ReactFlowProvider>
               <GenerationCanvasReactFlowOverlays
@@ -179,6 +179,13 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
         return !row.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
       }).map(button => button.getAttribute('aria-label'))
     })).toEqual([])
+    // 样片从缩放组中间穿过时，不能只剩左半截或留下隐藏的键盘焦点。
+    const navigation = page.locator('[data-board="u2.canvas.view-nav"]')
+    await expect.poll(() => navigation.evaluate(el => getComputedStyle(el).visibility)).toBe('hidden')
+    await sample.evaluate(el => { el.style.height = '1px' })
+    await expect.poll(async () => (await measure(page)).misses).toEqual([])
+    await sample.evaluate(el => { el.style.height = '98px' })
+    await expect.poll(() => navigation.evaluate(el => getComputedStyle(el).visibility)).toBe('hidden')
     await page.evaluate('window.__selectSample(false)')
     await expect.poll(async () => (await measure(page)).misses).toEqual([])
     // 空画布工具条高 54px（比常态 40px 多 14px）：900–1100px 窗口（舞台 832/932/1032）里折行后的纸人必须让到空工具条上沿再留 8px。
