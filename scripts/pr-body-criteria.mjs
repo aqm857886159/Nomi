@@ -439,5 +439,8 @@ export function evaluatePrBody({ body, files = [], comments = undefined, allowli
   const weight = checkGeneratedWeight(normalized, effectiveAllowlist.allowlist, { headAllowlist: effectiveAllowlist.headAllowlist, unapprovedGlobs: effectiveAllowlist.unapprovedGlobs })
   const lines = [...core.lines, ...pinned.lines, ...weight.lines]
   const blocked = !core.ok || !weight.ok || pinned.blocked
-  return { lines, blocked, bottomLine: core.bottomLine, boardContracts: core.boardContracts, ratchets: core.ratchets, blockers: core.blockers, classification, judgement, processTier, weight }
+  // 只向排队者说明谁能消掉当前阻断。既有判据、放行和否决不读这个标记。
+  const { review, ...others } = core.blockers
+  const awaitingReview = review.awaitingReview === true && weight.ok && !pinned.blocked && Object.values(others).every(b => b.ok)
+  return { lines, blocked, awaitingReview, bottomLine: core.bottomLine, boardContracts: core.boardContracts, ratchets: core.ratchets, blockers: core.blockers, classification, judgement, processTier, weight }
 }

@@ -213,7 +213,9 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
   const parsed = parseReviewBlock(bottomLine.selfWritten ? extractProseLines(body).join('\n') : body)
   const lines = []
   let ok = true
-  const flag = (message, { hardAlways = false } = {}) => {
+  let needsAuthor = false
+  const flag = (message, { hardAlways = false, missingSignature = false } = {}) => {
+    needsAuthor ||= !missingSignature
     if (!hardAlways && stage === 'push') lines.push(`⚠ ${message}（推送档只提醒，合并档必过）`)
     else {
       ok = false
@@ -240,7 +242,7 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
 
   // 1) 必须有明确的「通过」结论（无未解除阻断）
   if (!parsed.verdictLine) {
-    flag(`碰底线（${bottomLine.labels.join('、')}）需要一份非作者「通过」+ 提交号（如 \`通过：<一句话> <提交号>\`）`)
+    flag(`碰底线（${bottomLine.labels.join('、')}）需要一份非作者「通过」+ 提交号（如 \`通过：<一句话> <提交号>\`）`, { missingSignature: true })
   } else {
     const { verdict, blocked } = classifyVerdictLine(parsed.verdictLine)
     const excerpt = parsed.verdictLine.slice(0, 60)
@@ -313,7 +315,7 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
     }
   }
 
-  return { ok, applicable: true, lines }
+  return { ok, applicable: true, lines, awaitingReview: !ok && !needsAuthor }
 }
 
 const PAID_CLAIM_RE = /(?:真花(?:过|了)钱|真花钱了|(?:已|跑了|跑过|完成|执行了|做了)\s*(?:真付费|真花钱|付费实跑|付费抽检)|实际(?:扣费|付费|花费)|花了\s*(?:[$¥￥]\s*\d|\d+(?:\.\d+)?\s*(?:元|美元|块|刀|美金|USD|CNY))|真付费(?:抽检|实跑|验证|通过|完成|跑)|付费(?:抽检|实跑)|真机付费|spend-paid-sample\s*[:：]|(?:ran|executed|completed|verified)\s+(?:a\s+)?(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)|\b(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)\b\s*(?:[:：=]|ok|pass|passed|done))/i

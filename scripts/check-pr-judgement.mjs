@@ -200,7 +200,12 @@ function main() {
   }
   if (result.blocked) {
     // 合并档跑在「PR Body」检查里，正文一改（edited）它自动重判；推送档只在推送前的钩子里跑。
-    if (!result.weight.ok) console.error('✖ 请修正上述文件或登记表后重新提交。')
+    if (stage === 'merge' && process.env.GITHUB_ACTIONS === 'true') {
+      // 固定文本，绝不把 PR 提供的标题、正文和评论写入工作流指令。
+      console.error(result.awaitingReview
+        ? '::error title=PR Body / review::当前提交只缺非作者的验收结论。已有意见时把原文和出处写回独立验收。'
+        : '::error title=PR Body / author::请先处理上面列出的阻断项。正文改动会自动重判。')
+    } else if (!result.weight.ok) console.error('✖ 请修正上述文件或登记表后重新提交。')
     else console.error(stage === 'merge'
       ? '✖ PR 正文判据（合并档）没过：在 GitHub 上把 PR 正文改好即可，「PR Body」检查会自动重判，不必重推、不必点重跑。'
       : '✖ PR 正文判据（推送档）没过：改好 PR 正文再推；已经推了的，「PR Body」检查会自动重判。')

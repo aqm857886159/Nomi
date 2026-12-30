@@ -38,6 +38,31 @@ const FIVE_LINE = [
 
 const HEAD40 = 'abcdef1234567890abcdef1234567890abcdef12'
 
+test('合并档区分只等独立意见和作者还需补材料，二者都不能放行', () => {
+  const check = (body, more = {}) => evaluatePrBody({
+    files: [{ path: 'scripts/pr-open.mjs', status: 'M' }],
+    body, stage: 'merge', evidence: { headSha: HEAD40 }, ...more,
+  })
+  const waiting = FIVE_LINE + '\n验收 HEAD：' + HEAD40
+  const result = check(waiting)
+  assert.equal(result.blocked, true)
+  assert.equal(result.awaitingReview, true)
+  for (const blocked of [
+    check(FIVE_LINE),
+    check(waiting, { newDependencyNames: ['some-library'] }),
+    check(waiting, { selfWrittenGrowth: 13 }),
+    check(waiting + '\n不通过：仍有阻断 ' + HEAD40),
+    check(FIVE_LINE + '\n验收 HEAD：' + 'a'.repeat(40)),
+  ]) {
+    assert.equal(blocked.blocked, true)
+    assert.equal(blocked.awaitingReview, false)
+  }
+  const signed = check(waiting + '\n通过：已核对放行边界 ' + HEAD40)
+  assert.equal(signed.blocked, false)
+  assert.equal(signed.awaitingReview, false)
+  assert.equal(check(waiting, { stage: 'push' }).awaitingReview, false)
+})
+
 const STAR = [
   '## 设计卡',
   '| ★1 用户怎么用 | 谁在什么时刻 | 创作者推送前就看到全部门岗结果以便当场改掉 | 人工 |',
