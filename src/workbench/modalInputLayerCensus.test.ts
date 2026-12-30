@@ -286,7 +286,6 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/workbench/generationCanvas/components/useCanvasContextNodeMenu.ts': { role: 'state', why: '指针被系统取消时清掉待开的菜单状态' },
   'src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts': { role: 'boundary', why: '参数面板的外点和 Esc' },
   'src/workbench/generationCanvas/regionEdit/RegionEditStrip.tsx': { role: 'state', why: '按住对比原图时在 pointerup/pointercancel 结束临时预览，不执行工作区命令' },
-  'src/workbench/onboarding/HandbookPanel.tsx': { role: 'own-layer', why: '手册自己的 Esc' },
   'src/workbench/project/useProjectWindowLifecycle.ts': { role: 'window-command', why: '窗口硬刷新前先存盘，和有没有弹层无关' },
   'src/workbench/taskCenter/TaskCenterPanel.tsx': { role: 'own-layer', why: '任务中心自己的 Esc' },
   'src/workbench/timeline/TimelinePanel.tsx': { role: 'boundary', why: '时间轴快捷键和帮助键' },

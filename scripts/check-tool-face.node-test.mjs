@@ -40,16 +40,59 @@ test('no-tool-outside-declarations：手写的 {description 字面量, parameter
     text: 'export const rogue = {\n  name: "rogue_tool",\n  description: "Hand-written second registry.",\n  parameters: Type.Object({}),\n};',
   }])
   assert.deepEqual(found.map((f) => f.rule), ['no-tool-outside-declarations'])
-  // 派生：description 是表达式不是字面量。
+  // laneTools 从声明派生说明书，文件里的其他手写工具仍须检查。
   assert.deepEqual(scanOwnerDrift([{
-    path: 'electron/agentLane/derived.mts',
+    path: 'electron/agentLane/laneTools.mts',
     text: 'const t = {\n  name: spec.name,\n  description: laneToolModelDescription(spec),\n  parameters: toModelVisibleSchema(spec.schema),\n};',
   }]), [])
   // 登记过的豁免必须带理由，且理由说的是「不是领域工具」。
   for (const [file, reason] of Object.entries(TOOL_SHAPE_EXEMPTIONS)) {
     assert.match(reason, /不碰领域|不是领域/, file)
-    assert.deepEqual(scanOwnerDrift([{ path: file, text: 'description: "x",\nparameters: {}' }]), [])
+    assert.deepEqual(scanOwnerDrift([{ path: file, text: 'const t = { description: "x", parameters: {} }' }]), [])
   }
+})
+
+test('no-tool-outside-declarations：同一对象跨越 13 行仍能识别工具形状', () => {
+  const path = 'electron/agentLane/rogue.mts'
+  const text = [
+    'const rogue = {',
+    '  description: "Hand-written tool",',
+    ...Array.from({ length: 14 }, (_, i) => `  field${i}: ${i},`),
+    '  parameters: Type.Object({}),',
+    '}',
+  ].join('\n')
+  const found = scanOwnerDrift([{ path, text }])
+  assert.deepEqual(found.map(({ rule, identity }) => [rule, identity]), [
+    ['no-tool-outside-declarations', `${path}:2`],
+  ])
+})
+
+test('no-tool-outside-declarations：相邻对象、注释和嵌套对象不拼成工具', () => {
+  const text = [
+    'const a = { description: "Only a description" }',
+    'const b = { parameters: {} }',
+    '// description: "comment", inputSchema: {}',
+    '/* description: "comment", parameters: {} */',
+    'const c = { description: "Outer", meta: { inputSchema: {} } }',
+    'const d = { ...parameters, description: "Spread only" }',
+    'const e = { [description]: "Dynamic", parameters: {} }',
+  ].join('\n')
+  assert.deepEqual(scanOwnerDrift([{ path: 'electron/agentLane/nearby.mts', text }]), [])
+})
+
+test('no-tool-outside-declarations：识别静态键、简写和展开旁的自有属性', () => {
+  const path = 'electron/agentLane/laneTools.mts'
+  const text = [
+    'const a = { ...base, description, parameters }',
+    'const b = { ["inputSchema"]: schema, "description": "Tool" }',
+    'const c = { parameters: schema, description: otherDescription(spec) }',
+  ].join('\n')
+  const found = scanOwnerDrift([{ path, text }])
+  assert.deepEqual(found.map(({ rule, identity }) => [rule, identity]), [
+    ['no-tool-outside-declarations', `${path}:1`],
+    ['no-tool-outside-declarations', `${path}:2`],
+    ['no-tool-outside-declarations', `${path}:3`],
+  ])
 })
 
 test('mutual-tiebreak：同组单向点名被抓到（报的是缺的那一侧）；双向点名不被误伤；不同组不比', () => {

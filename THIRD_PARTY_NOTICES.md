@@ -54,3 +54,9 @@ Nomi opens HEIC photos with `heic-decode@2.1.0` (ISC, © Kiril Vatev) and `libhe
 
 - Music: *Blessed is the Wood* by Daniel William Lawrence, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), from [Zenodo record 20898495](https://zenodo.org/records/20898495), shortened to fit the film.
 - Clips and product photo: generated for Nomi through APIMart, whose [terms](https://apimart.ai/terms) (clause 5) assign the output to the account holder. The brand and the product are fictional.
+
+## rea-video (shot boundary detection)
+
+Nomi’s TypeScript shot boundary detector (`electron/video/shotTrack.ts`, `electron/video/shotFrameOps.ts`, `electron/video/shotTransitions.ts`, and `electron/video/shotBoundaryDetect.ts`) is derived from `rea-video` (`rea_video/shots.py`, `rea_video/transitions.py`, and `rea_video/media.py`), Copyright 2026 JuneYaooo, licensed under the [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+- Modifications: ported from Python/NumPy/OpenCV to pure TypeScript typed arrays so Nomi detects shot boundaries locally without bundling Python or OpenCV, replacing OpenCV optical flow and LK/RANSAC similarity with compact block-matching motion estimation and Shi-Tomasi + RANSAC 2D similarity on 96px thumbnails.

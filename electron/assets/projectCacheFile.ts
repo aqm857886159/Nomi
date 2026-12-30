@@ -7,17 +7,18 @@
 //
 // 文件名 = <素材地址>-<素材版本 + 做法>：调用方给不了名字，只给「哪份素材、怎么做」。
 // 文件在就直接用（重开项目不重抽）；素材或做法变了名字就变，同一素材的旧份在新份写成后清掉。
-// 同一条素材（同一个桶里）只留一种做法：以后要加第二种尺寸，先改这个文件，否则两种会轮流删掉对方。
+// 一条素材在桶里留几份由桶说了算：胶片条、联系表、音轨只有一份，写新的就清旧的；`film-frames` 一条片子切出很多张
+// （第几秒是哪一张写在做法里），而且拆解表存着它们的地址，所以各留各的、谁也不清谁。
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { writeJsonBytesAtomicAsync } from "../jsonFile";
 import { logInfo } from "../logging/logger";
 import { projectDirById } from "../projects/repository";
-import { localAssetUrl } from "./assetPaths";
+import { localAssetUrl, readLocalAssetAddress } from "./assetPaths";
 import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
 
-const EXTENSIONS = { filmstrip: "jpg", "shot-cuts": "jpg", "audio-track": "mp3" } as const;
+const EXTENSIONS = { filmstrip: "jpg", "shot-cuts": "jpg", "audio-track": "mp3", "film-frames": "jpg" } as const;
 
 export type ProjectCacheBucket = keyof typeof EXTENSIONS;
 export type ProjectCacheFile = { url: string; absolutePath: string };
@@ -25,6 +26,12 @@ export type ProjectCacheFile = { url: string; absolutePath: string };
 /** 「盘上这份文件是哪一版」的唯一写法：大小 + 修改时间，不读内容。转写缓存与这里共用。 */
 export function fileVersionFingerprint(stat: { size: bigint; mtimeNs: bigint }, locator: string): string {
   return `file:${stat.size}:${stat.mtimeNs}:${locator}`;
+}
+
+/** 这个地址指的是不是项目里的缓存文件。 */
+export function isProjectCacheUrl(url: string): boolean {
+  const address = readLocalAssetAddress(url);
+  return Boolean(address) && path.posix.normalize(address!.relativePath.replace(/\\/g, "/")).startsWith(".nomi/cache/");
 }
 
 const digest = (text: string) => crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
@@ -44,7 +51,8 @@ export async function projectCacheFile(request: {
   const projectDir = projectDirById(String(projectId || "").trim());
   if (!projectDir) throw new Error("Project not found");
   const directory = path.join(projectDir, ".nomi", "cache", bucket);
-  const source = digest(sourceUrl);
+  const manyPerSource = bucket === "film-frames";
+  const source = digest(manyPerSource ? JSON.stringify([sourceUrl, ...request.recipe]) : sourceUrl);
   const lock = path.join(directory, source);
   while (pending.has(lock)) await pending.get(lock)?.catch(() => undefined);
 
@@ -60,7 +68,7 @@ export async function projectCacheFile(request: {
     const bytes = await request.produce();
     if (!bytes) return null;
     await writeJsonBytesAtomicAsync(absolutePath, bytes);
-    for (const name of await fs.promises.readdir(directory)) {
+    for (const name of manyPerSource ? [] : await fs.promises.readdir(directory)) {
       if (name === fileName || !name.startsWith(`${source}-`)) continue;
       await fs.promises.rm(path.join(directory, name), { force: true }).catch(() => undefined);
     }

@@ -1,10 +1,11 @@
-import type { AssetRef } from '../assets/assetTypes'
+import { mediaSource, type AssetRef } from '../assets/assetTypes'
 import { assetSourceId } from './clipSource'
+import { DEFAULT_IMAGE_SECONDS } from '../generationCanvas/model/buildClipFromGenerationNode'
 import type { TimelineClip, TimelineClipType } from './timelineTypes'
 import i18n from '../../i18n'
 
 export const DEFAULT_DURATION_SECONDS: Record<TimelineClipType, number> = {
-  image: 3,
+  image: DEFAULT_IMAGE_SECONDS,
   video: 5,
   audio: 10,
 }
@@ -28,14 +29,14 @@ export function buildClipFromAssetRef(
   options: { fps: number; startFrame: number; durationSeconds?: number | null },
 ): TimelineClip | null {
   if (asset.kind !== 'image' && asset.kind !== 'video' && asset.kind !== 'audio') return null
-  const url = String(asset.renderUrl || '').trim()
+  const url = mediaSource(asset.kind, asset.renderUrl)
   if (!url) return null
 
   const fps = options.fps > 0 ? options.fps : 30
   const startFrame = Math.max(0, Math.floor(options.startFrame))
-  const probedSeconds = options.durationSeconds && options.durationSeconds > 0
-    ? options.durationSeconds
-    : null
+  const probedSeconds = [options.durationSeconds, asset.durationSeconds].find(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0,
+  )
   const seconds = asset.kind === 'image'
     ? DEFAULT_DURATION_SECONDS.image
     : probedSeconds ?? DEFAULT_DURATION_SECONDS[asset.kind]

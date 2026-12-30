@@ -22,11 +22,16 @@ import {
 } from '../../generationCanvas/agent/storyboardPlanEdits'
 import type { PlanShot } from '../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
-import { useShotMentionPool, useShotMentionSource, type ShotMentionPool } from './shotRow/useShotMentionSource'
-import { StoryboardRowDensityContext, useStoryboardRowsDensity } from './shotRow/storyboardRowDensity'
+import { deriveStoryboardBatch } from './exec/storyboardRowStatus'
+import { useShotMentionPool, useShotRowMentions, type ShotMentionPool } from './shotRow/useShotMentionSource'
+import { StoryboardRowDensityContext, StoryboardRowWidthContext, useStoryboardRowsMetrics } from './shotRow/storyboardRowDensity'
 import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
+import { framePromptId, keyframePromptId, transitionPromptId } from './shotRow/shotRowModel'
+import { openingGeneratedFramePlan, shotFrameById, shotFrameTransitionPrompt } from '../../../../electron/shared/storyboard/shotFrames'
+import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
+import { useStoryboardDefaultModel } from './shotRow/useStoryboardDefaultModel'
 import StoryboardShotRow from './shotRow/StoryboardShotRow'
 import { densityBox, frameMediaBox, isPortraitBox, type FrameMediaBox } from './shotRow/shotFrameGeometry'
 import {
@@ -108,11 +113,8 @@ function ShotRowWithMention({
   anchorCards: AnchorCardRuntime[]
   pool: ShotMentionPool
 }): JSX.Element {
-  const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload } = useShotMentionSource(
-    rowProps.shot,
-    anchorCards,
-    pool,
-  )
+  const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
+    useShotRowMentions(rowProps.shot, anchorCards, pool)
   return (
     <StoryboardShotRow
       {...rowProps}
@@ -121,12 +123,15 @@ function ShotRowWithMention({
       referenceByUrl={referenceByUrl}
       currentRefUrls={currentReferenceUrls}
       mentionUpload={mentionUpload}
+      frameMentionInput={frameMentionInput}
     />
   )
 }
 
-export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef }: Props): JSX.Element {
+export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef }: Props): JSX.Element {
   const { t } = useTranslation()
+  const orderedVendorKeys = useVendorPreferenceOrder()
+  const imageDefault = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
   const shotModelOptions = React.useMemo(() => [...imageModelOptions, ...videoModelOptions], [imageModelOptions, videoModelOptions])
   // 正在拖的、拖到上面的是哪一镜：记稳定编号，不记位置（拖的时候表可能被助手改过）。
   const [draggedShotId, setDraggedShotId] = React.useState<string | null>(null)
@@ -139,8 +144,8 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   React.useImperativeHandle(appendRevealRef, () => setAppendedShotId, [])
 
   const tableRef = React.useRef<HTMLDivElement>(null)
-  // 行宽档位：行区量**一次**，经 context 递给每一行（行不再各量自己）。
-  const density = useStoryboardRowsDensity(tableRef)
+  // 行宽与档位：行区量**一次**，经 context 递给每一行（行不再各量自己）。
+  const { density, width: rowWidth } = useStoryboardRowsMetrics(tableRef)
   // @ 候选的素材池：整张表一份（挂载即扫一次项目文件），各行只读。
   const mentionPool = useShotMentionPool(projectId)
   const rowFocus = useWorkbenchStore((state) => state.storyboardRowFocus)
@@ -450,12 +455,57 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     })
     const onUpdate = (edit: PlanShotEdit): PlanShot | null =>
       onChange((latest) => editShot(latest, shotKey, edit))?.shots.find((candidate) => stableShotId(candidate) === shotKey) ?? null
+    const previousRuntime = pos > 0 ? rows[pos - 1] : undefined
+    const previousNode = previousRuntime?.exec.node
+    const previousResult = previousNode?.result
+    const tailUrl = previousResult?.lastFrame?.url?.trim()
+    const previousShotTail = previousRuntime && previousNode && previousResult?.type === 'video' && tailUrl
+      ? {
+        shotId: stableShotId(previousRuntime.shot),
+        shotIndex: previousRuntime.shot.index,
+        nodeId: previousNode.id,
+        resultId: previousResult.id,
+        url: tailUrl,
+        name: previousRuntime.shot.title?.trim() || undefined,
+      }
+      : null
     const commonRowProps = {
       shot,
+      projectId,
+      imageModelOptions,
+      previousShotTail,
       promptSource: {
         id: shotKey,
         subscribe: planSource.subscribe,
         getSnapshot: () => planSource.getSnapshot()?.shots.find((candidate) => stableShotId(candidate) === shotKey)?.prompt ?? '',
+      },
+      keyframePromptSource: {
+        id: keyframePromptId(shotKey),
+        subscribe: planSource.subscribe,
+        getSnapshot: () => {
+          const found = planSource.getSnapshot()?.shots.find(candidate => stableShotId(candidate) === shotKey)
+          return (found ? openingGeneratedFramePlan(found)?.prompt : undefined) ?? ''
+        },
+      },
+      framePromptSourceOf: (frameId: string) => ({
+        id: framePromptId(shotKey, frameId),
+        subscribe: planSource.subscribe,
+        getSnapshot: () => {
+          const found = planSource.getSnapshot()?.shots.find((candidate) => stableShotId(candidate) === shotKey)
+          const frame = found ? shotFrameById(found, frameId) : null
+          return frame?.source.kind === 'generate' ? frame.source.prompt : ''
+        },
+      }),
+      transitionPromptSourceOf: (fromFrameId: string, toFrameId: string) => ({
+        id: transitionPromptId(shotKey, fromFrameId, toFrameId),
+        subscribe: planSource.subscribe,
+        getSnapshot: () => {
+          const found = planSource.getSnapshot()?.shots.find((candidate) => stableShotId(candidate) === shotKey)
+          return found ? shotFrameTransitionPrompt(found, fromFrameId, toFrameId) : ''
+        },
+      }),
+      keyframeDefaultModel: {
+        modelKey: imageDefault?.modelKey ?? imageDefault?.value, modelVendor: imageDefault?.vendor,
       },
       actionBusy: pendingActions?.has(`shot:${shotKey}`),
       anchors: plan.anchors,
@@ -464,6 +514,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       durationWarning: durationWarnings?.get(shotKey),
       exec: runtime?.exec,
       onGenerate: runtime ? () => onGenerateRow(runtime) : undefined,
+      onGenerateFrame: runtime && onGenerateFrameRow ? (frameId: string) => onGenerateFrameRow(runtime, frameId) : undefined,
       onRegenerate: runtime ? () => onRegenerateRow(runtime) : undefined,
       onRecover: runtime && onRecoverRow ? () => onRecoverRow(runtime) : undefined,
       onToggleFrozen: runtime ? () => onToggleFrozenRow(runtime) : undefined,
@@ -561,6 +612,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
         if (key && key !== focusedItemKey) setFocusedItemKey(key)
       }}
     >
+      <StoryboardRowWidthContext.Provider value={rowWidth}>
       <StoryboardRowDensityContext.Provider value={density}>
       <StoryboardPromptHistoryContext.Provider value={promptHistoryRef.current}>
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
@@ -590,10 +642,13 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
         </div>
       </StoryboardPromptHistoryContext.Provider>
       </StoryboardRowDensityContext.Provider>
+      </StoryboardRowWidthContext.Provider>
     </div>
     {toolbarVisible ? (
         <StoryboardSelectionToolbar
           selectedCount={selectedRows.length}
+          onGenerate={onGenerateSelected ? () => onGenerateSelected(selectedRows) : undefined}
+          generateDisabled={deriveStoryboardBatch(selectedRows).runnable.length === 0}
           onDelete={() => { void deleteSelected() }}
           onClear={() => setSelectedShotIds(new Set())}
           onAgentHandoff={onAgentHandoff ? () => onAgentHandoff(selectedRows) : undefined}

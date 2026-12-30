@@ -121,6 +121,20 @@ export type PlanReferenceBinding = {
 /** 旧草稿里没写 shotKind 的镜头，落画布与算时长时按这个种类处理（既有行为；改它会改按镜头的花钱语义）。发给规划 LLM 的 schema 说明与落画布共用这一个常量。 */
 export const LEGACY_OMITTED_SHOT_KIND = 'video' as const
 
+/**
+ * 这一镜照着参考片的哪几镜写的（画布上那张拆解表 + 表里的行）。只给人对照和让助手回头读，**从不发给出片模型**
+ * （发什么只由 `compileShotOutbound` 从节点的提示词与参考算，它不读这里）。
+ * `rowIds` 按参考片次序；几镜并成一镜就写几个；空 = 参考片里没有这一镜、是新片自己加的。
+ * `seconds` 是这一镜在新片里占几秒（剧本写的，剪的时候裁回它）；拍几秒是节点自己的时长，型号有最短、只收整秒，常常比它长。
+ * `note` 是助手写这一批镜时说的两句：第一行砍掉的多半是什么，第二行改得最大的一处。
+ */
+export type ShotLearnedFrom = { tableNodeId: string; rowIds: string[]; seconds?: number; note?: string }
+
+/** 照着片子拍的一镜按剧本的秒数拆成两个：片子里占几秒、拍几秒。拍短了补不回来，所以往上取整；型号的最短、最长由准入那一层落。 */
+export function filmAndClipSeconds(learned: ShotLearnedFrom, seconds: number | undefined): { learnedFrom: ShotLearnedFrom; clipSeconds?: number } {
+  return seconds ? { learnedFrom: { ...learned, seconds }, clipSeconds: Math.ceil(seconds) } : { learnedFrom: learned }
+}
+
 /** 一镜：两格身份 + `SHOT_FIELDS` 里的每一格（每格是什么、归谁写，看那张表）。 */
 export type PlanShot = ShotContent & {
   index: number

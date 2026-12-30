@@ -2,13 +2,14 @@ import { selectPrimaryAspect, selectCompositionQuality, selectCompositionResolut
 import { computeTimelineDuration } from '../timeline/timelineMath'
 import { pictureRows, type TimelineState } from '../timeline/timelineTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { prepareTimelineExport } from '../export/exportApi'
 import { TimelineMediaError } from '../export/timelineMedia'
 import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
-import { storyboardPlanToCreateNodesArgs } from '../generationCanvas/agent/storyboardPlan'
+import { prepareStoryboardPlanMaterialization } from '../generationCanvas/agent/storyboardPlan'
 import { projectPlanShotsOntoCreatedNodes } from '../creation/storyboard/exec/storyboardProjection'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
 import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../generationCanvas/agent/availableModels'
@@ -58,7 +59,7 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
     resolveStoryboardImageDefault(),
     resolveStoryboardVideoDefault(),
   ])
-  const args = storyboardPlanToCreateNodesArgs(plan, {
+  const prepared = prepareStoryboardPlanMaterialization(plan, {
     ...(imageDefault.modelKey ? { defaultImageModelKey: imageDefault.modelKey } : {}),
     ...(imageDefault.modelVendor ? { defaultImageModelVendor: imageDefault.modelVendor } : {}),
     ...(imageDefault.modeId ? { defaultImageModeId: imageDefault.modeId } : {}),
@@ -67,10 +68,11 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
     ...(videoDefault.modelVendor ? { defaultVideoModelVendor: videoDefault.modelVendor } : {}),
     ...(videoDefault.modeId ? { defaultVideoModeId: videoDefault.modeId } : {}),
     ...(materializationOperationId ? { materializationOperationId } : {}),
-  })
+  }, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
   // 幂等归写边界所有（applyCanvasToolCall 的 create_canvas_nodes 认物化章）：进程在画布已提交、
   // Production 合同还没挂上时挂掉，下一次重放会复用带章的旧节点而不是再建一份分镜。
   // 这里**不再手写第二份去重**（P1）——边也一并由写边界解析，不需要另调 connect_nodes。
+  const { args } = prepared
   const applied = (await applyCanvasToolCall('create_canvas_nodes', args)) as {
     createdNodeIds?: unknown
     clientIdToNodeId?: unknown
@@ -80,7 +82,7 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
   const canvasState = useGenerationCanvasStore.getState()
   const resolveForPlan = (id: string) => clientIdToNodeId[id] || resolveCanvasToolNodeId(id, canvasState.nodes)
   // 落地后按各镜当前模式投影「行上的提示词 + 参考图」进节点：与分镜表点生成同一个投影（对等测试 shotOutbound.parity）。
-  projectPlanShotsOntoCreatedNodes(plan, resolveForPlan, canvasState)
+  projectPlanShotsOntoCreatedNodes(prepared.plan, resolveForPlan, canvasState)
   const liveNodes = useGenerationCanvasStore.getState().nodes
   const nodeById = new Map(liveNodes.map((node) => [node.id, node]))
   const bindings = args.nodes

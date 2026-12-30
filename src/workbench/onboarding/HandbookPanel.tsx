@@ -68,7 +68,7 @@ function HandbookIcon({
 }): JSX.Element | null {
   const Cmp = HANDBOOK_ICON[iconKey]
   if (!Cmp) return null
-  return <Cmp size={size} stroke={1.6} className={className} />
+  return <Cmp size={size} stroke={1.8} className={className} />
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }): JSX.Element {
@@ -78,33 +78,23 @@ function SectionTitle({ children }: { children: React.ReactNode }): JSX.Element 
 export function HandbookPanel({ opened, onClose }: Props): JSX.Element | null {
   const { t, i18n } = useTranslation()
   const content = handbookContentForLocale(i18n.resolvedLanguage || i18n.language)
-  React.useEffect(() => {
-    if (!opened) return
-    const handler = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [opened, onClose])
-
   if (!opened) return null
 
   return (
-    <DesignModal opened={opened} onClose={onClose} centered size={680} zIndex={4000}
-      closeOnEscape={false} trapFocus={false} returnFocus={false}
+    <DesignModal opened={opened} onClose={onClose} centered size={680}
       closeButtonProps={{ 'aria-label': t('onboardingProviders.handbook.closeAria') }}
       // 名字 = 看得见的手册标题（外壳放进 Modal.Title；读屏念的和眼睛看到的是同一句，WCAG 2.5.3）；
       // 图标和字标走标题栏插槽摆在名字两边。插槽这一格占原来标题元素的位置（行距 1）。
       title={content.title}
       classNames={{ title: 'text-title font-bold text-nomi-ink' }}
       header={(name, rowAlignment) => <span className={`flex gap-2 leading-none ${rowAlignment}`}>
-        <IconMap size={18} stroke={1.6} className="text-nomi-accent" />
+        <IconMap size={18} stroke={1.8} className="text-nomi-accent" />
         {name}
         <NomiWordmark fontSize={13} className="text-nomi-ink-40" />
       </span>}
     >
           {/* 正文（滚动区） */}
-          <div className={cn('flex flex-col gap-5')}>
+          <div className={cn('flex flex-col gap-5 [container-type:inline-size]')}>
             <p className={cn('text-caption text-nomi-ink-40 m-0')}>{content.subtitle}</p>
 
             {/* 流水线一行图 */}
@@ -125,7 +115,7 @@ export function HandbookPanel({ opened, onClose }: Props): JSX.Element | null {
                       {step.label}
                     </span>
                     {i < content.pipeline.length - 1 ? (
-                      <IconArrowRight size={14} stroke={1.6} className={cn('text-nomi-ink-40')} />
+                      <IconArrowRight size={14} stroke={1.8} className={cn('text-nomi-ink-40')} />
                     ) : null}
                   </React.Fragment>
                 ))}
@@ -138,7 +128,7 @@ export function HandbookPanel({ opened, onClose }: Props): JSX.Element | null {
               <p className={cn('text-caption text-nomi-ink-60 m-0')}>
                 {t('onboardingProviders.handbook.firstWinDescription')}
               </p>
-              <div className={cn('grid gap-2.5 grid-cols-2 max-[560px]:grid-cols-1')}>
+              <div className={cn('grid gap-2.5 grid-cols-2 [@container_(max-width:520px)]:grid-cols-1')}>
                 {content.firstWin.map((step) => (
                   <div key={step.n} className={cn('rounded-nomi border border-nomi-line bg-nomi-paper p-3')}>
                     <div className={cn('flex items-center gap-2 mb-1')}>
@@ -207,7 +197,7 @@ export function HandbookPanel({ opened, onClose }: Props): JSX.Element | null {
             {/* 卡住了看这里 */}
             <section className={cn('flex flex-col gap-2')}>
               <SectionTitle>{t('onboardingProviders.handbook.gotchasTitle')}</SectionTitle>
-              <div className={cn('grid gap-2.5 grid-cols-2 max-[560px]:grid-cols-1')}>
+              <div className={cn('grid gap-2.5 grid-cols-2 [@container_(max-width:520px)]:grid-cols-1')}>
                 {content.gotchas.map((g) => (
                   <div key={g.title} className={cn('rounded-nomi bg-nomi-ink-05 p-3')}>
                     <div className={cn('flex items-center gap-2 mb-1 text-body-sm font-medium text-nomi-ink')}>

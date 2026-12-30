@@ -386,7 +386,7 @@ it('说明文字不是标签：带句读的、以 Hint/Description 结尾的键�
   expect(copyScan(root)).toEqual([])
 })
 
-it('全仓控件文案违规不超过棘轮基线', async () => {
+it('全仓控件文案零违规', async () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const files = []
   const walk = (dir) => {
@@ -397,7 +397,5 @@ it('全仓控件文案违规不超过棘轮基线', async () => {
     }
   }
   walk(path.join(root, 'src'))
-  const baseline = new Set(JSON.parse(fs.readFileSync(path.join(root, 'scripts/control-copy-baseline.json'), 'utf8')).offenders)
-  const added = copyOffenders({ root, files }).filter((o) => !baseline.has(o.id))
-  expect(added).toEqual([])
+  expect(copyOffenders({ root, files })).toEqual([])
 })

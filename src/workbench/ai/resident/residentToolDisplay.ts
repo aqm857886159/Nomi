@@ -73,7 +73,7 @@ function canonicalCapabilityId(name: string, args?: unknown): string {
  * （3D-BOX 计划补丁、画布排版），面板上不能叫「调整时间线」。返回撤回的是哪一面（没点名、结果又还没回来时
  * 说不准，就是 unknown）；不是撤销返回 null。
  */
-function undoSurfaceOf(name: string, args?: unknown): ChangeKind | 'unknown' | null {
+export function undoSurfaceOf(name: string, args?: unknown): ChangeKind | 'unknown' | null {
   if (!toolIdentity(name, args).split(' ').includes(TIMELINE_WRITE_ALIASES.undo)) return null
   const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
   if (record.undone === 'canvas' || record.undone === 'timeline' || record.undone === 'version' || record.undone === 'storyboard') return record.undone
@@ -162,6 +162,7 @@ const VERB_DISPLAY = {
   search_media: { name: 'agentResident.toolMediaSearch', summary: 'agentResident.toolMediaSearchSummary' },
   inspect_media: { name: 'agentResident.toolMediaInspect', summary: 'agentResident.toolMediaInspectSummary' },
   write_node_text: { name: 'agentResident.toolNodeTextWrite', summary: 'agentResident.toolNodeTextWriteSummary' },
+  take_apart_video: { name: 'agentResident.toolTakeApart', summary: 'agentResident.toolTakeApartSummary' },
   link_canvas_nodes: { name: 'agentResident.toolCanvasLink', summary: 'agentResident.toolCanvasLinkSummary' },
   tidy_canvas: { name: 'agentResident.toolCanvasTidy', summary: 'agentResident.toolCanvasTidySummary' },
   make_artifact: { name: 'agentResident.toolCanvasWriteArtifact', summary: 'agentResident.toolCanvasWriteArtifactSummary' },
@@ -180,7 +181,7 @@ const VERB_DISPLAY = {
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 
 function verbDisplay(name: string, rawArgs?: unknown) {
-  let verb = name
+  let verb = name === 'video.take-apart' ? 'take_apart_video' : name
   if (name === 'director.write') {
     switch (asRecord(rawArgs)?.operation) {
       case 'create_director_plan':

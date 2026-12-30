@@ -30,6 +30,10 @@ export function serializeAssetLibraryDrag(payload: AssetLibraryDragPayload | rea
 
 /** 从素材库拖出去：拖几份，松手就落下几份。 */
 export function startAssetLibraryDrag(data: DataTransfer, payloads: readonly AssetLibraryDragPayload[]): void {
+  if (!payloads.length || payloads.some(item => !item.renderUrl.trim())) {
+    data.effectAllowed = 'none'
+    return
+  }
   data.effectAllowed = 'copy'
   data.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
   markTimelineIncomingAssets(data, payloads)

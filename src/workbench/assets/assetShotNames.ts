@@ -8,7 +8,7 @@ import type { StoryboardLabelSource } from '../../../electron/shared/canvas/stor
 import { parseNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
 import { buildWorkspaceFileUrl } from '../explorer/workspaceFileDrag'
 import { storyboardDesignSchema } from '../creation/storyboard/storyboardDesignSchema'
-import { customShotTitle, formatStoryboardShotLabel, resolveDisplayShotLabel, storyboardLabelSource } from '../generation/list/storyboardLabels'
+import { customShotTitle, formatStoryboardShotLabel, nodeDisplayName, resolveDisplayShotLabel, storyboardLabelSource } from '../generation/list/storyboardLabels'
 import { generationCanvasEdgeSchema, generationCanvasNodeSchema } from '../generationCanvas/model/generationCanvasSchema'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { listNodeResultVersions, resultIdentity } from '../generationCanvas/model/nodeResultLifecycle'
@@ -17,7 +17,7 @@ import { mentionFilter, searchKey, type AssetRef } from './assetTypes'
 type ShotNode = Pick<GenerationCanvasNode, 'id' | 'kind' | 'title' | 'meta' | 'categoryId' | 'shotIndex' | 'result' | 'history' | 'resultVersionMax'>
 type ShotName = { title: string; label: ReturnType<typeof resolveDisplayShotLabel>; version?: number }
 export type AssetShotNames = Map<string, ShotName | null>
-export type AssetCaption = { title: string; version?: string; full: string }
+export type AssetCaption = { title: string; version?: string; full: string; videoShot?: { number: string; title: string } }
 type Translate = Parameters<typeof formatStoryboardShotLabel>[0]
 
 // 目录是落盘时确定的来源（assetPaths.assetBucketFromMeta），文件名、主图位置和当前打开的项目都不能证明归属。
@@ -100,7 +100,10 @@ export function assetCaption(asset: AssetRef, names: ReadonlyMap<string, ShotNam
   if (asset.origin.source === 'project' && (asset.origin.projectId !== target.projectId || asset.origin.relativePath !== target.relativePath)) return original
   const info = names.get(buildWorkspaceFileUrl(target.projectId, target.relativePath))
   if (!info) return original
-  return shotCaption(info, t, filename, searchQuery)
+  const caption = shotCaption(info, t, filename, searchQuery)
+  if (asset.kind !== 'video' || !info.label || searchQuery) return caption
+  const { number, title, shot } = nodeDisplayName(info.title, info.label, t)
+  return { ...caption, videoShot: { number, title: title || shot } }
 }
 
 function shotCaption(info: ShotName, t: Translate, filename: string, searchQuery = ''): AssetCaption {

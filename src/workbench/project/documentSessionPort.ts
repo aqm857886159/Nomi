@@ -106,6 +106,21 @@ export function overrideDocumentSessionPort(port: DocumentSessionPort): () => vo
   }
 }
 
+/** 外部请求只认创作者当前页面、当前文稿里的真实非空选区。 */
+export function readCurrentDocumentSelection(documentId?: string): { text: string } {
+  const { activeDocumentId, workspaceMode } = useWorkbenchStore.getState()
+  if (!activeDocumentId || (documentId !== undefined && documentId !== activeDocumentId)) {
+    positionUnavailable()
+  }
+
+  const { anchor } = documentStateOnPage(workspaceMode)
+  if (anchor.kind !== 'range' || anchor.from >= anchor.to) positionUnavailable()
+
+  const text = getDocumentSessionPort().readSelectionText()
+  if (!text.length) positionUnavailable()
+  return { text }
+}
+
 /**
  * 渲染层 surface port 的两个文稿 handler（`registerProjectCanvasReadSurface` 用）。
  * 只剩一个判据：lane/MCP 带来的 documentId 不是当前活动文档 = 真·陈旧（切过项目/切过文档）。

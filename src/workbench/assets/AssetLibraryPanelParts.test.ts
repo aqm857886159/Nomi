@@ -6,7 +6,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { isAssetGridActivationKey } from './assetLibraryUsage'
 import { AssetGridCell } from './AssetLibraryPanelParts'
 import { TooltipProvider } from '../../design'
-import type { AssetRef } from './assetTypes'
+import i18n from '../../i18n'
+import { buildNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { assetCaption, assetShotNames } from './assetShotNames'
+import { assetPixelRatio, canvasNodeToAssetRefs, mediaGridIsPortrait, type AssetRef } from './assetTypes'
 
 vi.mock('react-i18next', async (original) => ({
   ...await original<typeof import('react-i18next')>(),
@@ -35,6 +39,7 @@ describe('AssetGridCell compact presentation', () => {
     )
     const row = markup(file)
     expect(row).toContain('take 01.mp4')
+    expect(row).toContain('<bdi title="take 01.mp4"')
     expect(row).toContain('title="0:04.25"')
     expect(row).toContain('>0:04</time>')
     expect(markup({ ...file, kind: 'audio', durationSeconds: 0.25 })).toContain('>0:00.25</time>')
@@ -46,7 +51,7 @@ describe('AssetGridCell compact presentation', () => {
     }
   })
 
-  it('shows one filename line and uses known intrinsic ratio for the media frame', () => {
+  it('shows one filename line and renders the image uncropped inside the shared uniform frame', () => {
     const asset: AssetRef = {
       id: 'portrait',
       kind: 'image',
@@ -56,12 +61,27 @@ describe('AssetGridCell compact presentation', () => {
       dimensions: { width: 2, height: 3 },
       origin: { source: 'project', projectId: 'p', relativePath: 'portrait-2x3.png' },
     }
-    const html = renderToStaticMarkup(
+    const landscapeGrid = renderToStaticMarkup(
       React.createElement(TooltipProvider, null,
         React.createElement(AssetGridCell, { asset, compact: true, draggable: false })),
     )
-    expect(html).toContain('portrait-2x3.png')
-    expect(html).toContain('aspect-ratio:0.6666666666666666')
+    expect(landscapeGrid).toContain('portrait-2x3.png')
+    expect(landscapeGrid).toContain('aspect-ratio:16 / 9')
+    expect(landscapeGrid).toContain('object-contain')
+    const portraitGrid = renderToStaticMarkup(
+      React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, { asset, compact: true, gridPortrait: true, draggable: false })),
+    )
+    expect(portraitGrid).toContain('aspect-ratio:9 / 16')
+  })
+
+  it('picks 9:16 only when real pixel ratios are majority portrait; ties and missing dimensions use 16:9', () => {
+    expect(mediaGridIsPortrait([16 / 9, 16 / 9, 9 / 16])).toBe(false)
+    expect(mediaGridIsPortrait([9 / 16, 9 / 16, 16 / 9])).toBe(true)
+    expect(mediaGridIsPortrait([16 / 9, 9 / 16])).toBe(false)
+    expect(mediaGridIsPortrait([undefined, null, 1])).toBe(false)
+    expect(assetPixelRatio({ dimensions: { width: 480, height: 270 } })).toBe(480 / 270)
+    expect(assetPixelRatio({})).toBeUndefined()
   })
 })
 
@@ -88,6 +108,16 @@ describe('Editing project asset preview', () => {
       expect(card.getAttribute('aria-haspopup')).toBe('dialog')
       expect(add).not.toBeNull()
       expect(add!.type).toBe('button')
+      expect(add!.textContent?.trim()).toBe('')
+      expect(add!.className).toContain('size-6')
+      expect(add!.className).toContain('rounded-full')
+      expect(add!.className).toContain('bg-nomi-paper/90')
+      expect(add!.className).toContain('[&>svg]:size-[13px]')
+      expect(add!.className).toContain('opacity-0')
+      expect(add!.className).toContain('group-hover/tile:opacity-100')
+      expect(add!.className).toContain('group-focus-within/tile:opacity-100')
+      expect(add!.className).toContain('top-[5px]')
+      expect(add!.className).toContain('right-[5px]')
       expect(add!.getAttribute('aria-label')).toBe('timelineEditor.addNamed:2.png')
       expect(add!.closest('[role="button"],[draggable="true"]')).toBeNull()
       expect(add!.tabIndex).toBe(0)
@@ -194,6 +224,34 @@ describe('AssetGridCell selection tick', () => {
 })
 
 describe('素材卡片的镜名和媒体标识', () => {
+  it.each(['en', 'zh-CN'])('剪辑竖格的镜号不挤占镜名，悬停和操作仍用全称 (%s)', lng => {
+    const node: GenerationCanvasNode = {
+      id: 'n', kind: 'video', categoryId: 'shots', shotIndex: 2, title: lng === 'en' ? 'Entry' : '入场',
+      position: { x: 0, y: 0 },
+      result: { type: 'video', id: 'r', createdAt: 1, durationSeconds: 3.5, url: buildNomiLocalAssetUrl('p', 'assets/generated/entry.mp4') },
+    }
+    const asset = canvasNodeToAssetRefs(node)[0]
+    const caption = assetCaption(asset, assetShotNames('p', [node], new Map(), []), (key, values) => i18n.t(key, { ...values, lng }))
+    const render = (editing: boolean) => {
+      const html = renderToStaticMarkup(React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, {
+          asset, caption, compact: true, gridPortrait: true, showDuration: editing,
+          onSelect: vi.fn(), onAddToTimeline: editing ? vi.fn() : undefined,
+        })))
+      return new DOMParser().parseFromString(html, 'text/html')
+    }
+    const cell = render(true)
+    expect(cell.querySelector('[data-media-caption] bdi')?.textContent).toBe(node.title)
+    expect(cell.querySelector('[data-media-frame] b')?.textContent).toBe('02')
+    expect(cell.querySelector('bdi')?.title).toBe(caption.title)
+    expect(cell.querySelector('[aria-haspopup="dialog"]')?.getAttribute('aria-label')).toContain(caption.full)
+    expect(cell.querySelector('[data-add-to-timeline]')?.getAttribute('aria-label')).toContain(caption.full)
+    expect(cell.querySelector('time')?.title).toBe('0:03.50')
+    const other = render(false)
+    expect(other.querySelector('bdi')?.textContent).toBe(caption.title)
+    expect(other.querySelector('[data-media-frame] b')).toBeNull()
+  })
+
   it.each([true, false])('compact=%s 时显示镜名和版本，视频只保留播放三角', compact => {
     const asset: AssetRef = {
       id: 'movie', kind: 'video', name: 'video-123.mp4', source: 'project',
@@ -208,5 +266,31 @@ describe('素材卡片的镜名和媒体标识', () => {
     expect(html).toContain('>Version 3</span>')
     expect(html).not.toContain('assetLibrary.video')
     expect(html.match(/<svg\b/g)).toHaveLength(1)
+  })
+
+  it('横向视频放在统一素材格里时：画面居中不裁、时长常驻右下角、「+」是右上角 24px 浅圆', () => {
+    const landscape: AssetRef = {
+      id: 'wide-video',
+      kind: 'video',
+      name: 'street.mp4',
+      durationSeconds: 7.25,
+      dimensions: { width: 1280, height: 720 },
+      renderUrl: 'nomi-local://asset/p/assets/street.mp4',
+      thumbUrl: 'nomi-local://asset/p/assets/street.jpg',
+      source: 'project',
+      origin: { source: 'project', projectId: 'p', relativePath: 'assets/street.mp4' },
+    }
+    const html = renderToStaticMarkup(React.createElement(TooltipProvider, null,
+      React.createElement(AssetGridCell, { asset: landscape, compact: true, showDuration: true, onSelect: () => undefined, onAddToTimeline: () => undefined })))
+    expect(html).toContain('data-media-frame="true"')
+    expect(html).toContain('aspect-ratio:16 / 9')
+    expect(html).toContain('object-contain')
+    expect(html).toContain('data-media-duration="true"')
+    const duration = new DOMParser().parseFromString(html, 'text/html').querySelector('time')
+    expect(duration?.title).toBe('0:07.25')
+    expect(duration?.classList.contains('pointer-events-auto')).toBe(true)
+    expect(html).toContain('bottom-[5px] right-[5px]')
+    expect(html).toContain('size-6 rounded-full bg-nomi-paper/90')
+    expect(html).toContain('right-[5px] top-[5px]')
   })
 })

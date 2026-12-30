@@ -968,9 +968,11 @@ try {
     parity2.docs = { newDoc: true, renameDoc: true, deleteDoc: true, duplicatePlan: true, renamePlan: true, deletePlan: true, newPlan: true }
     if (await docs.isVisible().catch(() => false)) await clickOrFail(win.locator('[data-shell-rail-item="docs"]'), '#22 收起文稿抽屉')
 
-    // #37 只改一次布局。关闭菜单后不能再点舞台左上角，那里是展开片库的按钮。
+    // #37 只改一次布局。片库收起后整个不占地方，展开钮在播放栏最左边。
     await clickOrFail(win.locator('.nomi-stepper__step[data-mode="preview"]'), '#37 切到剪辑页')
     const sourcePanel = win.locator('[data-testid="editing-surface-source"]')
+    const sourceCollapse = sourcePanel.locator('[data-preview-source-collapse]')
+    const sourceCollapseSeen = await proveProbe(sourceCollapse, '#37 收起前片库应展开')
     const layoutTitle = uiText(locale, 'timelinePreview.previewLayout.title')
     const layoutTrigger = win.locator('[data-shell-topbar]').getByRole('button', { name: layoutTitle, exact: true }).first()
     const layoutMenu = win.getByRole('menu', { name: layoutTitle, exact: true })
@@ -981,9 +983,10 @@ try {
     await expect(toggle, '#37 片库菜单项应已取消勾选').toHaveAttribute('aria-checked', 'false')
     await win.keyboard.press('Escape')
     await expect(layoutTrigger, '#37 布局菜单还没关').toHaveAttribute('aria-expanded', 'false')
-    await expect(sourcePanel.locator('.workbench-panel-rail'), '#37 片库未收成窄条').toBeVisible()
+    await expect(win.locator('[data-testid="editing-surface-preview"] [data-preview-source-expand]'), '#37 片库未收起（播放栏最左边应露出展开钮）').toBeVisible()
+    await expectAbsent(sourceCollapse, { provenBy: sourceCollapseSeen, message: '#37 片库内容未收走' })
     await win.keyboard.press('ControlOrMeta+z')
-    await expect(sourcePanel.locator('[data-preview-source-collapse]'), '#37 一次撤销后片库没有展开').toBeVisible()
+    await expect(sourceCollapse, '#37 一次撤销后片库没有展开').toBeVisible()
     await clickOrFail(layoutTrigger, '#37 再开布局菜单看')
     await expect(toggle, '#37 撤销后布局菜单未恢复勾选').toHaveAttribute('aria-checked', 'true')
     await win.keyboard.press('Escape')
@@ -1018,7 +1021,17 @@ try {
     await clickOrFail(win.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute'), exact: true }), '#33 解除静音')
     await clickOrFail(bar.locator('[data-preview-volume]'), '#33 收起喇叭')
     await clickOrFail(bar.getByRole('button', { name: '全屏' }), '#33 全屏')
-    await expect.poll(() => win.evaluate(() => Boolean(document.fullscreenElement)), { message: '#33 全屏没进去', timeout: stationTimeout() }).toBe(true)
+    await expect.poll(() => win.evaluate(() => {
+      const stage = document.querySelector('.workbench-preview-player__stage')
+      const room = document.fullscreenElement
+      if (!stage || !room || stage.parentElement !== room) return false
+      const rect = stage.getBoundingClientRect()
+      const [w, h] = (stage.getAttribute('data-aspect-ratio') ?? '').split(':').map(Number)
+      const width = Math.min(room.clientWidth, room.clientHeight * w / h)
+      return Math.abs(rect.width - width) <= 1 &&
+        Math.abs(rect.height - width * h / w) <= 1 &&
+        getComputedStyle(room).backgroundColor === 'rgb(0, 0, 0)'
+    }), { message: '#33 全屏预览须按房间尺寸保持画幅', timeout: stationTimeout() }).toBe(true)
     expect(await launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((one) => one.isFullScreen())), '#33 走查占走了整块屏幕（_quietWalk.cjs 该拦住）').toBe(false)
     // 不等 exitFullscreen 的承诺（它可能永远不回来），按「退没退出来」判，到点就红。
     await expect.poll(() => win.evaluate(() => { if (document.fullscreenElement) void document.exitFullscreen(); return Boolean(document.fullscreenElement) }), { message: '#33 全屏退不出来', timeout: stationTimeout() }).toBe(false)

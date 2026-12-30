@@ -1,5 +1,15 @@
 import { z } from 'zod'
 import { LEGACY_OMITTED_SHOT_KIND, type PlanModelChoice } from './storyboardPlan'
+import {
+  frameImagePlanSchema,
+  frameTransitionSchema,
+  generationParamValueSchema,
+  inheritShotFrames,
+  planModelChoiceShape as frameModelChoiceShape,
+  referenceBindingsSchema,
+  shotEndpointChoiceSchema,
+  shotFrameSchema,
+} from './shotFrames'
 import { shotAspectOverride } from './storyboardShotScope'
 
 /**
@@ -48,45 +58,22 @@ export const nonBlankPromptSchema = z.string().max(MAX_PROMPT_CHARS)
   .refine((value) => value.trim().length > 0, { message: 'Prompt must contain non-whitespace content' })
 const name = z.string().trim().min(1)
 
-/**
- * 生成参数的值。**不是 `z.unknown()`**：`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`——
- * 键名不可枚举是真话（参数名由所选模型的档案决定），但「值随便什么都行」不是。模型据此会塞进嵌套对象、数组，
- * 而执行侧只认标量。键名开放、值有类型，才是这个字段的实话。
- */
-const generationParamValueSchema = z.union([z.string(), z.number(), z.boolean()])
+/** 一条参考绑定：`url` 是发送真相，其余是来源事实（各键的意思见 `PlanReferenceBinding`）。镜头、参考卡、生成画面同一套。 */
+export { referenceBindingsSchema }
 
-/** 一条参考绑定：`url` 是发送真相，其余是来源事实（各键的意思见 `PlanReferenceBinding`）。镜头和参考卡同一套。 */
-export const referenceBindingsSchema = z.record(z.array(z.object({
-  url: z.string().min(1), name: z.string().optional(), sourceNodeId: z.string().min(1).optional(),
-  anchorId: z.string().min(1).optional(), ignore: z.string().optional(),
-})))
+/** 镜头、参考卡、生成画面选的模型是同一份形状（`PlanModelChoice`）：少登记一个字段，zod 就在存盘时把它静默丢掉。 */
+export const planModelChoiceShape = frameModelChoiceShape satisfies Record<keyof PlanModelChoice, z.ZodOptional<z.ZodString>>
 
-/** 镜头、参考卡、首帧图选的模型是同一份形状（`PlanModelChoice`）：少登记一个字段，zod 就在存盘时把它静默丢掉。 */
-export const planModelChoiceShape = {
-  modelKey: z.string().optional(), modelVendor: z.string().optional(), modeId: z.string().optional(), variantId: z.string().optional(),
-} satisfies Record<keyof PlanModelChoice, z.ZodOptional<z.ZodString>>
+/** 这一镜照着参考片的哪几镜写的；只给人对照和让助手回头读，从不发给出片模型。 */
+export const shotLearnedFromSchema = z.object({
+  tableNodeId: z.string().min(1), rowIds: z.array(z.string().min(1)),
+  seconds: z.number().positive().optional(), note: z.string().optional(),
+}).strict()
+  .describe('Shots of a taken-apart film this one follows: its table node id, row ids in film order (none = newly added), its seconds in the new film (the clip may run longer), and a note on what was cut and what changed.')
 
 const NOT_FOR_AGENTS = '只由产品自己写'
 const UNREAD = '出图不读它，画面写在 prompt 里'
 const unreadAsk = { whole: off(UNREAD), patch: off(UNREAD), inApp: off(UNREAD) }
-
-/** 首帧图（图片+视频镜）自己的几格，是同一种格子的第二张小表。它由整稿、起草和软件里的助手写，改镜不碰。 */
-export const KEYFRAME_FIELDS = {
-  enabled: { schema: z.boolean().optional(),
-    ask: { whole: z.boolean().optional().describe('Only for image-plus-video. Generate first frame first.') } },
-  prompt: { schema: z.string().optional(),
-    ask: { whole: z.string().optional().describe('Still composition, light, pose and setting.') } },
-  modelKey: { schema: planModelChoiceShape.modelKey,
-    ask: { whole: z.string().optional().describe('Image model key. Omit for saved default.') } },
-  modelVendor: { schema: planModelChoiceShape.modelVendor,
-    ask: { whole: z.string().optional().describe('Its provider.') } },
-  modeId: { schema: planModelChoiceShape.modeId,
-    ask: { whole: z.string().optional().describe('Image mode. Prefer reference/edit for visual anchors.') } },
-  variantId: { schema: planModelChoiceShape.variantId,
-    ask: { whole: z.string().optional().describe('Such as pro.') } },
-  params: { schema: z.record(z.unknown()).optional(),
-    ask: { whole: z.record(generationParamValueSchema).optional().describe('Declared image model parameters.') } },
-} satisfies Record<string, { schema: z.ZodTypeAny; ask: { whole: z.ZodTypeAny | Off } }>
 
 /** 行的先后就是盘上键的先后，不要重排。`index` 和 `shotId` 是身份，归 `storyboardSubjectIdentity`，不在表里。 */
 export const SHOT_FIELDS = {
@@ -97,6 +84,15 @@ export const SHOT_FIELDS = {
   sceneId: cell(z.string().min(1).optional().describe('Scene id; omit when the story has no scene grouping.'), {
     ask: { whole: z.string().min(1).optional().describe('Group adjacent shots by scene ID.'), patch: off('分场在分镜表里拖'), inApp: ['sceneId'] },
     goesWith: false, inherit: true,
+  }),
+  /** 照着参考片写的那一镜才有；拆解表据它把「原片这一镜」和「新的这一镜」摆在一行。 */
+  learnedFrom: cell(shotLearnedFromSchema.optional(), {
+    ask: {
+      whole: off('照着参考片写走起草（add_shots）'),
+      patch: off('照着哪几镜在写镜时定，改镜不换对应原片行'),
+      inApp: off('只在 add_shots 传 filmTableId / filmRowIds / filmNote，改镜不换来处'),
+    },
+    goesWith: false, inherit: false,
   }),
   /**
    * 'image' = 图片镜（落 image 节点、绑图片模型）；'video' = 视频镜。盘上缺省（旧草稿）按 'video' 兜底，不加默认值。
@@ -186,13 +182,27 @@ export const SHOT_FIELDS = {
   /** 衔接说明。 */
   continuity: cell(z.union([z.string(), z.number().finite(), z.record(z.unknown())]).optional(), { ask: unreadAsk, goesWith: false, inherit: false }),
   /**
-   * 图片+视频模式：逻辑上仍是一条视频镜，落画布时先建一张首帧 image 节点，再用 first_frame 边喂给视频节点。
-   * shots[] 因此仍按真实镜头数计数，不用把「首帧图」伪装成另一条镜头。
+   * 一镜的有序画面列表（首帧、中间帧、尾帧）。旧字段 `keyframe` 已退役，读旧项目与旧助手入参时在 `shotFrames.ts`
+   * 统一迁入这里；生成画面的结果挂在画布节点 `storyboardDesignId × shotId × storyboardFrameId` 上。
    */
-  keyframe: cell(z.object(storedShape(KEYFRAME_FIELDS)).optional(), {
-    ask: { whole: z.object(askedShape(KEYFRAME_FIELDS, 'whole')).strict().optional().describe("This shot's first-frame plan."),
-      patch: off('首帧图走起草'), inApp: ['firstFramePrompt', 'firstFrameModel'] },
-    goesWith: false, inherit: (value, from) => (from.shotKind === 'video' && value.enabled === true ? { enabled: true, prompt: '' } : undefined),
+  frames: cell(z.array(shotFrameSchema).optional(), {
+    ask: { whole: off('外部整稿面暂沿用旧首帧入参，落盘即迁入 frames'), patch: off('画面编辑走分镜表'), inApp: ['firstFramePrompt', 'firstFrameModel'] },
+    goesWith: false, inherit: (value, from) => inheritShotFrames(value, from),
+  }),
+  /** 相邻画面对之间的过渡描述（如 Dreamina 多帧 20 张 → 19 段），按稳定帧 ID 对保存。 */
+  frameTransitions: cell(z.array(frameTransitionSchema).optional(), {
+    ask: { whole: off('多帧过渡在分镜表编辑'), patch: off('多帧过渡在分镜表编辑'), inApp: off('软件助手暂不直接写多帧过渡') },
+    goesWith: false, inherit: false,
+  }),
+  /** 两帧模型下创作者手动改选的首尾帧 ID 对；未写时默认按画面顺序取首尾。 */
+  endpointChoice: cell(shotEndpointChoiceSchema.optional(), {
+    ask: { whole: off(NOT_FOR_AGENTS), patch: off(NOT_FOR_AGENTS), inApp: off(NOT_FOR_AGENTS) },
+    goesWith: false, inherit: false,
+  }),
+  /** 旧 `keyframe.enabled === false`（或关闭生成首帧后）保留的可恢复草稿；不在 `frames` 中，不出图、不计费。 */
+  inactiveFirstFrameDraft: cell(frameImagePlanSchema.optional(), {
+    ask: { whole: off(NOT_FOR_AGENTS), patch: off(NOT_FOR_AGENTS), inApp: off(NOT_FOR_AGENTS) },
+    goesWith: false, inherit: false,
   }),
   /**
    * 镜名。先留住：以后的版本写进来，这一版读一遍存一遍不会弄丢；还送不到卡上，所以外部助手两个入口都不开。

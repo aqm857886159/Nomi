@@ -9,6 +9,7 @@ import { ICON_TIERS } from '../../../design/iconTiers'
 import { cn } from '../../../utils/cn'
 import { useStoryboardShotLabel } from '../../generation/list/storyboardLabels'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
+import { remadeShotNumber } from '../../generationCanvas/nodes/shotTable/remadeShots'
 import { GenerationWaitingSurface } from '../../generationCanvas/nodes/GenerationWaitingSurface'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -171,9 +172,10 @@ function ShotLine({ subject, index, count, layout, sent, accessory, tailFrom }: 
   const { t } = useTranslation()
   const model = usePointerModel(subject)
   const shotNumber = useStoryboardShotLabel(model.node)?.number
+  const filmNumber = useGenerationCanvasStore(state => remadeShotNumber(selectCanvasNodeById(state, subject.nodeId), state.nodes))
   const kind = model.node && getGenerationNodeExecutionKind(model.node.kind)
   // 视频一定有第几条；图和声音是一样东西（「外卖员小周」），没排进分镜就没有号。节点没了，名字里带着它原来是哪一镜。
-  const number = shotNumber ?? (kind === 'video' ? index + 1 : null)
+  const number = shotNumber ?? filmNumber ?? (kind === 'video' ? index + 1 : null)
   const locatable = nodePointerLocatable(model.face)
   const located = useNodePointerStore((state) => state.locatedNodeId === subject.nodeId) && locatable
   const hover = useHoverLink(subject.nodeId, locatable)

@@ -6,10 +6,10 @@ import { nodeSelectedModelAddress } from '../../generationCanvas/nodes/controls/
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { pickedModelName } from '../../generationCanvas/spend/nodeMadeWith'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { storedModelLabel } from '../../generationCanvas/nodes/storedModelName'
 
-function storedModelName(node: GenerationCanvasNode | undefined): string {
-  const meta = node?.meta || {}
-  return (typeof meta.modelLabel === 'string' && meta.modelLabel.trim()) || nodeSelectedModelAddress(meta).modelKey || ''
+function fallbackModelLabel(node: GenerationCanvasNode | undefined): string {
+  return storedModelLabel(node?.meta) || nodeSelectedModelAddress(node?.meta).modelKey || ''
 }
 
 /**
@@ -21,16 +21,18 @@ export function useCatalogModelName(): (node: GenerationCanvasNode | undefined) 
   const image = useModelOptionsState('image').options
   const video = useModelOptionsState('video').options
   const audio = useModelOptionsState('audio').options
+  const text = useModelOptionsState('text').options
+  const model3d = useModelOptionsState('model3d').options
   return React.useCallback((node) => {
     const meta = node?.meta || {}
     const address = nodeSelectedModelAddress(meta)
     if (!address.modelKey) return null
-    for (const options of [image, video, audio]) {
+    for (const options of [image, video, audio, text, model3d]) {
       const option = findModelOptionByIdentifier(options, address.modelKey, address.vendorKey)
       if (option) return pickedModelName(options, option, meta)
     }
     return null
-  }, [image, video, audio])
+  }, [image, video, audio, text, model3d])
 }
 
 /**
@@ -39,7 +41,7 @@ export function useCatalogModelName(): (node: GenerationCanvasNode | undefined) 
  */
 export function useModelLabels(): (node: GenerationCanvasNode | undefined) => string {
   const nameOf = useCatalogModelName()
-  return React.useCallback((node) => nameOf(node) || storedModelName(node), [nameOf])
+  return React.useCallback((node) => nameOf(node) || fallbackModelLabel(node), [nameOf])
 }
 
 /** 大详情头上的模型名：读的就是生成框读的那份选项（同一个 hook、同一个 requiredMode）。 */
@@ -50,5 +52,5 @@ export function useNodeModelLabel(node: GenerationCanvasNode | undefined): strin
   const meta = node.meta || {}
   const address = nodeSelectedModelAddress(meta)
   const option = findModelOptionByIdentifier(options, address.modelKey, address.vendorKey)
-  return (option && pickedModelName(options, option, meta)) || storedModelName(node)
+  return (option && pickedModelName(options, option, meta)) || fallbackModelLabel(node)
 }

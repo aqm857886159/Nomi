@@ -282,7 +282,7 @@ describe('主进程拒发（reference-not-in-use）落在节点上读得出来',
     const { request } = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) })
     const raw = { ...node.meta, referenceImageUrls: [...node.meta.referenceImageUrls, ...REFERENCE_FILES.map(hosted)], archetypeInput: request.extras?.archetypeInput ?? {} }
     let message = ''
-    try { assertNoReferenceResidueBeforeSend(raw, 'paid-shot-b3') } catch (error) { message = String(error?.message ?? error) }
+    try { assertNoReferenceResidueBeforeSend(raw, 'paid-shot-b3', 'image_to_video') } catch (error) { message = String(error?.message ?? error) }
     expect(message).toMatch(/NOMI_ERR::reference-not-in-use::/)
     // 渲染层存的是原样消息；经 IPC 回来的错会被包一层前缀，码标记还在。
     const stored = `Error invoking remote method 'nomi:tasks:run': Error: ${message}`
