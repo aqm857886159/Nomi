@@ -8,15 +8,14 @@ import { pathToFileURL } from 'node:url'
 import { parse } from 'parse5'
 import { routeFromOutputPath } from '../marketing/routes.mjs'
 
-// 只读标签属性，脚本正文和注释里的 HTML 示例不是资源。保留外链脚本、锚点和视频的两个地址。
+// 只读标签属性，脚本正文和注释里的 HTML 示例不是资源。链接、图片、视频连相对地址一起收；
+// 别的属性只要写着站内地址也收：演示框、按钮记着的片子、字幕、分享图，页面脚本会照着去取，少了页面上只是悄悄缺一块。
 export function refs(html) {
   const result = []
   function visit(node) {
-    if (['a', 'img', 'source', 'video', 'link', 'script'].includes(node.tagName)) {
-      for (const name of ['href', 'src', 'poster']) {
-        const attr = node.attrs.find((item) => item.name === name)
-        if (attr) result.push([node.tagName, attr.value])
-      }
+    const media = ['a', 'img', 'source', 'video', 'link', 'script'].includes(node.tagName)
+    for (const { name, value } of node.attrs ?? []) {
+      if ((media && ['href', 'src', 'poster'].includes(name)) || /^\s*(\/(?!\/)|https:\/\/nomiaqm\.com\/)/.test(value)) result.push([node.tagName, value])
     }
     for (const child of node.content?.childNodes ?? node.childNodes ?? []) visit(child)
   }

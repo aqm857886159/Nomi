@@ -104,6 +104,27 @@ test('封面和视频分开查，外部脚本只查一次，不访问行内示�
   assert.ok(!requests.includes('/inline.png') && !requests.includes('/comment.png'))
 })
 
+// 首页的在线演示就这么在线上缺过：框写在 data- 属性里，等人滚到那儿才由脚本去取，取不到页面照样好看，没人发现。
+test('页面引用了没打包的文件就报红：演示框、按钮记着的片子、字幕、分享图，还有演示自己的脚本', async () => {
+  const site = { '/': [
+    '<figure data-live-demo="/assets/demo/site-demo.html?demo=list-view&amp;lang=en"></figure>',
+    '<button data-src="/clips/one.mp4">播</button>',
+    '<video><track src="/one.vtt"></video>',
+    '<meta property="og:image" content="https://nomiaqm.com/share.jpg">',
+    '<p data-note="看 /这里 不是地址" data-file="shot.png"></p>',
+  ].join('') }
+  const files = { '/clips/one.mp4': 'v', '/one.vtt': 'v', '/share.jpg': 'v' }
+  const demo = { '/assets/demo/site-demo.html?demo=list-view&lang=en': '<script src="./app.js"></script>' }
+  const none = await run(site)
+  assert.equal(none.code, 1)
+  assert.match(none.out, /4 处不对/)
+  for (const k of ['/assets/demo/site-demo.html', '/clips/one.mp4', '/one.vtt', '/share.jpg']) assert.ok(none.out.includes('404 ' + k), none.out)
+  const half = await run({ ...site, ...files, ...demo })
+  assert.match(half.out, /1 处不对/)
+  assert.match(half.out, /404 \/assets\/demo\/app\.js/)
+  assert.equal((await run({ ...site, ...files, ...demo, '/assets/demo/app.js': 'v' })).code, 0)
+})
+
 test('单独跑也读代理设置：要走代理才连得上预览地址的电脑不会误报打不开', async () => {
   let asked = 0
   const refuse = (q, r) => { asked++; r.writeHead(502); r.end() }

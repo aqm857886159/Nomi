@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 像用户一样把官网点一遍：每一页的每个链接、图片、视频都真的打开；每种页面挑一张，把能点的按钮逐个点一下。
+// 像用户一样把官网点一遍：每一页的每个链接、图片、视频，还有写在别的属性里的站内文件，都真的打开；每种页面挑一张，把能点的按钮逐个点一下。
 // node scripts/site/click-site.mjs [网址，默认线上] [--links-only]   有一处打不开就退出码 1。上线走 go-live.sh，它会来叫这里。
 // 只从页面出发找地址，不从源码猜；相对地址、锚点、站内绝对地址全按浏览器的规则算。
 // 另外两样页面上看不出来，单独查：三个平台的安装包真取一个字节；线上现在有的页，这一版一页不能少。
@@ -16,7 +16,7 @@ const seen = new Map(), from = new Map(), ids = new Map(), hashes = [], queue = 
 const push = (u, page) => { const k = u.pathname + u.search; if (!from.has(k)) { from.set(k, page); queue.push(k) } }
 async function visit(k) {
   for (let n = 0; ; n++) try {
-    const page = !path.extname(k.split('?')[0]) || /\.(html|md)$/.test(k)
+    const page = /^(|\.html|\.md)$/.test(path.extname(k.split('?')[0]))
     const r = await fetch(new URL(k, base), { method: page ? 'GET' : 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(20000), headers })
     if (page && new URL(r.url).origin !== base.origin) return void seen.set(k, '页面跳到站外')
     seen.set(k, r.status)
