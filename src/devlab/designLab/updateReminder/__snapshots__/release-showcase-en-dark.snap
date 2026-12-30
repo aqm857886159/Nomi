@@ -1,0 +1,44 @@
+# update-reminder/release-showcase-en-dark
+弹窗「Updated to 0.25.2」
+  图标：sparkles
+  字：Updated to 0.25.2
+  按钮 「Close」 图标：svg(0 0 15 15)
+  图片（有）
+  视频（有）「A wide shot of a robot on a workbench switches to a vertical close-up. The shot is reframed, then both versions appear selected for export.」
+  按钮 「Enlarge “A wide shot of a robot on a workbench switches to a vertical close-up. The shot is reframed, then both versions appear selected for export.”」 图标：zoom-in
+  按钮 「Play demo」 图标：player-play
+  字：v0.25.2 What’s new One edit, two ways to frame it Frame each version separately and export both together. Nomi for Mac requires macOS 13 or later.
+  图片（有）「The mug is selected. The prompt reads “Make the mug red. Keep the light on the base.”」
+  按钮 「Enlarge “The mug is selected. The prompt reads “Make the mug red. Keep the light on the base.””」 图标：zoom-in
+  字：Image editing
+  字：Edit one part of an image Your client wants the cup in red. Draw a box around it, describe the change in a sentence, then compare the result with the original. The area outside the box may change slightly, too.
+  图片（有）「The product shot now comes first. The timeline reads Bot, Meet, Sunset. The panel on the right lists the change and offers Undo.」
+  按钮 「Enlarge “The product shot now comes first. The timeline reads Bot, Meet, Sunset. The panel on the right lists the change and offers Undo.”」 图标：zoom-in
+  字：Assistant edits
+  字：Let the assistant edit your video Say “Move the product shot to the start” and the assistant edits the timeline for you. Review the changes and undo them all in one step.
+  图片（有）「Next to the portrait preview, the export panel shows both landscape 16:9 and portrait 9:16 selected at 720p.」
+  按钮 「Enlarge “Next to the portrait preview, the export panel shows both landscape 16:9 and portrait 9:16 selected at 720p.”」 图标：zoom-in
+  字：Framing
+  字：Export landscape and portrait versions together Adjust the framing for each aspect ratio separately, then select the versions you want and export them in one go.
+  图片（有）「The export panel on Mac lets you send the timeline to Jianying in the current aspect ratio.」
+  按钮 「Enlarge “The export panel on Mac lets you send the timeline to Jianying in the current aspect ratio.”」 图标：zoom-in
+  字：Jianying
+  字：Keep editing in Jianying (Mac only) Send the entire video to Jianying in the current aspect ratio. You’ll see a list of any transitions or fonts that couldn’t be matched.
+  字：More improvements & fixes
+  字：Other improvements
+  列表
+    字：Turn speech in your video into captions automatically.
+    字：Go back to an earlier version if an edit doesn’t work out.
+    字：Type the image’s name in your prompt and press Tab to link it as a reference.
+    字：Try the built-in examples on an empty canvas or timeline.
+    字：Paste screenshots directly into the assistant chat.
+    字：See the estimated cost in credits on the Generate button.
+    字：Save an extra copy of newly generated images and videos automatically in a folder you choose.
+    字：We also fixed 131 issues.
+  字：Before you upgrade
+  列表
+    字：Nomi for Mac requires macOS 13 or later.
+    字：If you go back to 0.25.1, you’ll see only the assistant’s replies in chats you had after upgrading. Return to the new version to see the full conversations again.
+  字：Usage data can be turned off in Settings › General › Privacy & diagnostics
+  链接 「Full release notes」 图标：external-link
+  按钮 「Start creating」

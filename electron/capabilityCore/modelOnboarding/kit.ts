@@ -13,7 +13,7 @@
  * 「AI 直接写供应商适配器」（prior-art 报告），所以成功率只能靠「例子 + 校验 + 真实报错」
  * 三件顶上去——不是靠提示词写得更长。
  */
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { z } from "zod";
 
 import { adapterContractJsonSchema, ADAPTER_CONTRACT_INSTRUCTIONS } from "../../providerAdapter/agentCompileRequest";
 import { adapterDraftSchema } from "../../providerAdapter/validator";
@@ -30,13 +30,9 @@ let cachedCardSchema: Record<string, unknown> | undefined;
  * （`catalog/declaredProviderRegistration.ts`），不落在 schema 上——schema 拦不住第二次提交。
  */
 function declarationCardJsonSchema(): Record<string, unknown> {
-  // 与 `agentCompileRequest.ts` 同一处理：zod-to-json-schema 的公开签名在这种深度的 schema 上
-  // 会把 tsc 推到 TS2589，转换本身是运行时正确的。
-  const convert = zodToJsonSchema as unknown as (schema: unknown, options: Record<string, unknown>) => Record<string, unknown>;
-  cachedCardSchema ||= convert(adapterDraftSchema, {
-    name: "NomiProviderDeclarationCard",
-    $refStrategy: "none",
-    target: "jsonSchema7",
+  cachedCardSchema ||= z.toJSONSchema(adapterDraftSchema.meta({ id: "NomiProviderDeclarationCard" }), {
+    io: "input",
+    target: "draft-07",
   });
   return cachedCardSchema;
 }

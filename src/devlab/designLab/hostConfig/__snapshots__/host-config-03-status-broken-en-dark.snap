@@ -1,0 +1,17 @@
+# host-config/host-config-03-status-broken-en-dark
+图片（有）
+字：AI agents 1 Install your assistant · 2 Connect Nomi · 3 Ask to check Configuration broken
+分组「AI agents」
+  单选 「Claude Code」 选中
+  单选 「Claude Desktop」
+  单选 「Codex」
+  单选 「Cursor」
+图标：alert-triangle
+字：Connection configuration needs an update Claude Code is looking for an older version of Nomi. Upgrade the connection to use the current version.
+按钮 「Upgrade Claude Code connection」 图标：refresh
+按钮 「Remove connection」
+字：Other clients
+字：Paste the generic configuration into the MCP settings of Cline, Windsurf, pi-mcp-adapter or another client. It contains a separate local credential. Keep it private.
+按钮 「Copy config」 图标：copy 不能点
+按钮 「View guide」 图标：external-link
+字：Open Nomi before you use it. When Nomi is closed, your assistant will say it cannot connect.

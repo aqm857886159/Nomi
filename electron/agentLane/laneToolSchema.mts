@@ -16,15 +16,13 @@
 //
 // 模型 schema 只使用通用标准支持的声明；标准外约束保留在 description。
 // laneTools.mts 的 descriptor.schema.safeParse 仍以原 Zod 校验，返回既有结构化错误。
-import { z, type ZodTypeAny } from 'zod';
+import { z, type ZodType } from 'zod';
 import { modelFacingBranch } from '../shared/agentCapabilities/jsonArgTolerance.js';
 import {
   collectStructuralFailures, collectVendorCompatibilityFailures, NON_BLANK_STRING_PATTERN, NON_EMPTY_STRING_PATTERN,
   runtimeConstraintDescription, toPublishedJsonSchema,
 } from '../shared/agentCapabilities/modelVisibleJsonSchema.js';
 import { collectStandardSchemaFailures } from '../capabilityCore/modelSchemaStandardCheck.js';
-
-const KIND = z.ZodFirstPartyTypeKind;
 
 /** 转换器吃掉了信息时抛这个。它带上「丢了什么」，因为「schema 不合法」这句话救不了任何人。 */
 export class ModelSchemaInformationLoss extends Error {
@@ -49,23 +47,7 @@ interface JsonFacts {
   requiredNames: Set<string>
 }
 
-function unwrap(schema: ZodTypeAny): ZodTypeAny {
-  const def = schema._def as { typeName?: string; innerType?: ZodTypeAny; schema?: ZodTypeAny; type?: ZodTypeAny };
-  switch (def.typeName) {
-    case KIND.ZodOptional:
-    case KIND.ZodNullable:
-    case KIND.ZodDefault:
-    case KIND.ZodReadonly:
-    case KIND.ZodBranded:
-      return def.innerType ? unwrap(def.innerType) : schema;
-    case KIND.ZodEffects:
-      return def.schema ? unwrap(def.schema) : schema;
-    default:
-      return schema;
-  }
-}
-
-function collectExpectations(rawSchema: ZodTypeAny, path: string, out: Expectation[], seen: Set<ZodTypeAny>): void {
+function collectExpectations(rawSchema: ZodType, path: string, out: Expectation[], seen: Set<ZodType>): void {
   // 过渡补丁 T1 的「同一个值的 JSON 文本」那一支**不进模型可见 schema**
   // （`modelVisibleJsonSchema.ts` 会把它摘掉，理由是字段级 `anyOf` 在 Google legacy
   // 路径上同样不被支持）。所以也不能拿它当「必须过桥的信息」——不然门岗会要求产物里
@@ -79,86 +61,55 @@ function collectExpectations(rawSchema: ZodTypeAny, path: string, out: Expectati
     const text = description;
     out.push({ label: `${path} 的 .describe() 文案「${text}」`, satisfied: (facts) => [...facts.descriptions].some((published) => published === text || published.startsWith(`${text}\n`)) });
   }
-  const inner = unwrap(schema);
-  if (inner !== schema) {
-    collectExpectations(inner, path, out, seen);
-    return;
+  const visit = (child: z.core.$ZodType, at = path) => {
+    if (child instanceof z.ZodType) collectExpectations(child, at, out, seen);
+  };
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable || schema instanceof z.ZodDefault
+    || schema instanceof z.ZodReadonly || schema instanceof z.ZodLazy) {
+    visit(schema.unwrap());
+  } else if (schema instanceof z.ZodPipe) {
+    visit(schema.in instanceof z.ZodTransform ? schema.out : schema.in);
+  } else if (schema instanceof z.ZodObject) {
+    for (const [key, field] of Object.entries(schema.shape)) {
+      out.push({ label: `${path}.${key} 这个字段名`, satisfied: facts => facts.propertyNames.has(key) });
+      if (!z.safeParse(field, undefined).success) {
+        out.push({ label: `${path}.${key} 的「必填」`, satisfied: facts => facts.requiredNames.has(key) });
+      }
+      visit(field, `${path}.${key}`);
+    }
+  } else if (schema instanceof z.ZodEnum || schema instanceof z.ZodLiteral) {
+    const literal = schema instanceof z.ZodLiteral;
+    for (const value of literal ? schema.values : schema.options) {
+      if (typeof value !== 'string') continue;
+      out.push({ label: `${path} 的${literal ? '字面量' : '枚举值'}「${value}」`, satisfied: facts => facts.enumValues.has(value) });
+    }
+  } else if (schema instanceof z.ZodUnion) {
+    schema.options.forEach((option, index) => visit(option, `${path}|${index}`));
+  } else if (schema instanceof z.ZodRecord) {
+    visit(schema.valueType, `${path}{}`);
+  } else if (schema instanceof z.ZodArray) {
+    visit(schema.element, `${path}[]`);
   }
-  const def = schema._def as Record<string, unknown>;
-  switch (def.typeName) {
-    case KIND.ZodObject: {
-      const shape = (schema as z.ZodObject<z.ZodRawShape>).shape;
-      for (const [key, value] of Object.entries(shape)) {
-        out.push({ label: `${path}.${key} 这个字段名`, satisfied: (facts) => facts.propertyNames.has(key) });
-        const optional = (value as ZodTypeAny).isOptional();
-        if (!optional) {
-          out.push({ label: `${path}.${key} 的「必填」`, satisfied: (facts) => facts.requiredNames.has(key) });
-        }
-        collectExpectations(value as ZodTypeAny, `${path}.${key}`, out, seen);
+  // Read the original checks independently of the exported JSON Schema.
+  for (const check of schema.def.checks ?? []) {
+    const bound = (check as z.core.$ZodChecks)._zod.def;
+    const unit = schema instanceof z.ZodArray ? 'Items' : 'Length';
+    switch (bound.check) {
+      case 'min_length': expectNumber(out, path, 'min' + unit, bound.minimum); break;
+      case 'max_length': expectNumber(out, path, 'max' + unit, bound.maximum); break;
+      case 'length_equals':
+        expectNumber(out, path, 'min' + unit, bound.length);
+        expectNumber(out, path, 'max' + unit, bound.length);
+        break;
+      case 'greater_than':
+      case 'less_than': {
+        if (typeof bound.value !== 'number') break;
+        const min = bound.check === 'greater_than';
+        expectNumber(out, path, bound.inclusive ? (min ? 'minimum' : 'maximum')
+          : (min ? 'exclusiveMinimum' : 'exclusiveMaximum'), bound.value);
+        break;
       }
-      return;
     }
-    case KIND.ZodEnum: {
-      for (const value of def.values as readonly string[]) {
-        out.push({ label: `${path} 的枚举值「${value}」`, satisfied: (facts) => facts.enumValues.has(value) });
-      }
-      return;
-    }
-    case KIND.ZodNativeEnum: {
-      for (const value of Object.values(def.values as Record<string, unknown>)) {
-        if (typeof value !== 'string') continue;
-        out.push({ label: `${path} 的枚举值「${value}」`, satisfied: (facts) => facts.enumValues.has(value) });
-      }
-      return;
-    }
-    case KIND.ZodLiteral: {
-      const value = def.value;
-      if (typeof value === 'string') {
-        out.push({ label: `${path} 的字面量「${value}」`, satisfied: (facts) => facts.enumValues.has(value) });
-      }
-      return;
-    }
-    case KIND.ZodString: {
-      for (const check of (def.checks ?? []) as Array<{ kind: string; value?: number }>) {
-        if (check.kind === 'min') expectNumber(out, path, 'minLength', check.value);
-        if (check.kind === 'max') expectNumber(out, path, 'maxLength', check.value);
-      }
-      return;
-    }
-    case KIND.ZodNumber: {
-      // `.positive()` 是 `min(0, inclusive:false)`，产物是 `exclusiveMinimum` 而不是
-      // `minimum`。忽略这个标志会让门岗去找一个永远不存在的关键字，于是每个用了
-      // `.positive()` 的契约都装配失败——一条把正确写法判红的规则，比没有规则更糟。
-      for (const check of (def.checks ?? []) as Array<{ kind: string; value?: number; inclusive?: boolean }>) {
-        if (check.kind === 'min') {
-          expectNumber(out, path, check.inclusive === false ? 'exclusiveMinimum' : 'minimum', check.value);
-        }
-        if (check.kind === 'max') {
-          expectNumber(out, path, check.inclusive === false ? 'exclusiveMaximum' : 'maximum', check.value);
-        }
-      }
-      return;
-    }
-    case KIND.ZodArray: {
-      const array = def as { minLength?: { value: number }; maxLength?: { value: number }; type: ZodTypeAny };
-      if (array.minLength) expectNumber(out, path, 'minItems', array.minLength.value);
-      if (array.maxLength) expectNumber(out, path, 'maxItems', array.maxLength.value);
-      collectExpectations(array.type, `${path}[]`, out, seen);
-      return;
-    }
-    case KIND.ZodUnion:
-    case KIND.ZodDiscriminatedUnion: {
-      const options = (def.options as ZodTypeAny[] | Map<unknown, ZodTypeAny>);
-      const list = Array.isArray(options) ? options : [...options.values()];
-      list.forEach((option, index) => collectExpectations(option, `${path}|${index}`, out, seen));
-      return;
-    }
-    case KIND.ZodRecord: {
-      collectExpectations(def.valueType as ZodTypeAny, `${path}{}`, out, seen);
-      return;
-    }
-    default:
-      return;
   }
 }
 
@@ -169,9 +120,9 @@ const LOWER_BOUND_KEYWORDS = new Set(['minimum', 'exclusiveMinimum', 'minLength'
  * 一条数值界的「没丢」判据。
  *
  * **不是逐字相等**，是「产物不比契约松」。理由是生成器会合并同向的界：
- * `z.number().int().safe().nonnegative()` 声明了 `min(-2^53)` 和 `min(0)` 两条，
+ * `z.int().nonnegative()` 声明了 `min(-2^53)` 和 `min(0)` 两条，
  * 产物只留更紧的 `minimum: 0`。逐字相等会把这个**正确**的合并判成信息丢失，
- * 于是每个用了 `.safe()` 的契约都装配失败——一条把正确写法判红的规则比没有规则更糟。
+ * 于是每个用了整数范围的契约都装配失败——一条把正确写法判红的规则比没有规则更糟。
  *
  * 方向反过来同样安全：门岗要防的是「产物比契约松」（模型以为能填的比实际多，
  * 于是它填了，然后在执行边界被拒），产物更紧只会让模型少犯错。
@@ -247,7 +198,7 @@ export interface ModelVisibleSchemaOptions {
  * `pi-agent-core/dist/types.d.ts:347`），不要去松 schema——松 schema 松的是**所有**调用，
  * 而 `prepareArguments` 只捏合这一次。
  */
-export function toModelVisibleSchema(schema: ZodTypeAny, options: ModelVisibleSchemaOptions): Record<string, unknown> {
+export function toModelVisibleSchema(schema: ZodType, options: ModelVisibleSchemaOptions): Record<string, unknown> {
   const json = toPublishedJsonSchema(schema);
   assertModelVisibleSchemaLossless(schema, json, options);
   return json;
@@ -262,7 +213,7 @@ export function toModelVisibleSchema(schema: ZodTypeAny, options: ModelVisibleSc
  * `tools.mts:47-49` 的来历——一个为了方便开的口子，最后成了静默抹平的入口。
  */
 export function assertModelVisibleSchemaLossless(
-  schema: ZodTypeAny, json: Record<string, unknown>, options: ModelVisibleSchemaOptions,
+  schema: ZodType, json: Record<string, unknown>, options: ModelVisibleSchemaOptions,
 ): void {
   const facts: JsonFacts = {
     descriptions: new Set(), patterns: new Set(), enumValues: new Set(), numbers: new Map(),

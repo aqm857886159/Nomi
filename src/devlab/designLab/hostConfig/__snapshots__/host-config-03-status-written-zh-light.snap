@@ -1,0 +1,24 @@
+# host-config/host-config-03-status-written-zh-light
+图片（有）
+字：AI 助手 1 安装助手 2 接入 Nomi 3 发一句话核对 已配置，等待助手
+分组「AI 助手」
+  单选 「Claude Code」
+  单选 「Claude Desktop」
+  单选 「Codex」 选中
+  单选 「Cursor」
+图标：plug-connected
+字：已写入 Codex 配置 重启 Codex 后生效。 配置能用：24 个工具可用，等助手来连。
+按钮 「撤销接入」
+按钮 「重新写入」
+按钮 「测试连接」
+字：允许 Codex 自动发起制作 关闭时它只能起草方案、查看状态并跳转回 Nomi；发起生成前仍然每次都要你确认。
+开关 「允许 Codex 自动发起制作」
+字：把下面这句话发给 Codex，核对项目总数。若已断开，重启助手再试。
+字：“ 请读取 Nomi 项目列表，告诉我有几个项目。不要打开、新建或修改项目，也不要生成内容。 ”
+按钮 「复制核对句」 图标：copy
+按钮 「想让它替你接一个新模型？去「模型」页拿指引 →」
+字：其他客户端
+字：将通用配置粘贴到 Cline、Windsurf 或 pi-mcp-adapter 等客户端的 MCP 设置。配置含独立的本机凭证，请勿分享。
+按钮 「复制配置」 图标：copy 不能点
+按钮 「看用法」 图标：external-link
+字：用之前先打开 Nomi。Nomi 关着时，助手那边会直接提示连不上。

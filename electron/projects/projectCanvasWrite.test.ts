@@ -9,9 +9,10 @@ vi.mock("electron", () => ({ app: { isPackaged: false, getPath: (name: string) =
 import { replayCanvasEvents, type CanvasProjection } from "../../src/workbench/generationCanvas/events/canvasEventReducer";
 import { appendEvents, readRecoveryTail } from "../events/eventLogRepository";
 import { withWorkspaceManifestStagedTransaction } from "../workspace/workspaceManifestTransaction";
+import { workspaceProjectBackupFile, workspaceProjectFile } from "../workspace/workspacePaths";
 import { applyCanvasNodePatch, withCanvasOnDisk } from "./projectCanvasWrite";
 import { fixtureRename } from "./__tests__/fixtureRename";
-import { createProject, legacyProjectDirById, listProjects, readProject, readProjectAsync, saveProject, updateProject } from "./repository";
+import { createProject, legacyProjectDirById, listProjects, projectDirById, readProject, readProjectAsync, saveProject, updateProject } from "./repository";
 
 type Payload = { generationCanvas: { nodes: Array<Record<string, unknown>> } } & Record<string, unknown>;
 const payloadOf = (id: string) => readProject(id)!.payload as Payload;
@@ -106,6 +107,26 @@ describe("changing a project on disk", () => {
     expect(opened).toMatchObject({ id, name: "My/Film", revision: 1 });
     expect((opened.payload as Payload).generationCanvas.nodes[0].title).toBe("renamed");
     expect(readRecoveryTail(id, 0)).toEqual([]);
+  });
+
+  it("an unregistered project that lost its manifest never falls back to the draft from before the upgrade", async () => {
+    await addNode("n2");
+    const folder = projectDirById(id)!;
+    await withWorkspaceManifestStagedTransaction(folder, (tx) => {
+      tx.replaceJson(path.join(tx.canonicalRootPath, "project.json"), { id, version: 1, name: "Before the upgrade", payload: {} });
+    });
+    fs.rmSync(workspaceProjectFile(folder));
+    vi.stubEnv("NOMI_SETTINGS_DIR", path.join(dirs.root, "settings-without-it"));
+    const files = () => [path.join(folder, "project.json"), workspaceProjectBackupFile(folder)].map((file) => fs.readFileSync(file, "utf8"));
+    const before = files();
+    const change = vi.fn((current) => ({ ...current, payload: { overwritten: true } }));
+
+    expect.soft(readProject(id)).toBeNull();
+    await expect.soft(readProjectAsync(id)).resolves.toBeNull();
+    await expect.soft(updateProject(id, change)).resolves.toBeNull();
+    expect.soft(change).not.toHaveBeenCalled();
+    expect.soft(files()).toEqual(before);
+    expect.soft(fs.existsSync(workspaceProjectFile(folder))).toBe(false);
   });
 
   it("a read for opening sees every change queued before it", async () => {

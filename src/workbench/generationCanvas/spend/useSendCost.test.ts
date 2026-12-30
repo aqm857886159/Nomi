@@ -27,6 +27,7 @@ it('exposes the rough pill without a quote for downstream consumers or the confi
   }
   renderToStaticMarkup(React.createElement(Probe))
   expect(seen[0]?.credits).toMatch(/^约 /)
+  expect(seen[0]).toMatchObject({ hudEstimate: expect.stringMatching(/^~\d/) })
   expect(seen[0]?.description).toContain('Cloud')
   expect(seen[0]?.quote).toBeUndefined()
   expect(seen[0]).not.toHaveProperty('quote')

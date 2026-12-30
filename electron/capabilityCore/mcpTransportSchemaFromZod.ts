@@ -1,7 +1,7 @@
 // 能力核 · 把一份 Zod 校验器**派生**成 MCP 传输层广播的 JSON Schema（单一真相源）。
 //
 // 治的是 R14.1 型「同一契约两份手写定义」：canvas.write 的执行边界是 canvasWrite.ts 的 Zod
-// discriminated union（`.strict()`），而 tools/list 里对外广播的却是另一份**手抄的扁平超集**。
+// discriminated union（`z.strictObject()`），而 tools/list 里对外广播的却是另一份**手抄的扁平超集**。
 // 两份必然漂移，而且漂移的方向是致命的：广播那份 `additionalProperties:false` + 属性表漏了
 // propose_storyboard_plan 的 title/anchors/shots、create_camera_move 的 shotClientId、
 // create_staging_reference 的 characters/customBlocking —— 于是这些字段在到达 Zod **之前**就被打掉，
@@ -16,7 +16,7 @@
 // 对外广播的关键字白名单在这里做发布期检查（名单本身住 modelSchemaStandardCheck.ts）：运行时校验引擎是官方 SDK 的
 // JSON Schema 校验器（mcpProtocol.ts 的 validateToolArguments），它对不认识的关键字是放行的——所以「广播出去的 schema
 // 只用宿主普遍认得的那几种关键字」这条约束必须在发布时卡住，而不是指望运行时报错。
-import type { ZodTypeAny } from "zod";
+import type { ZodType } from "zod";
 import { toRuntimeJsonSchema, toStandardModelSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 import { collectStandardSchemaFailures } from "./modelSchemaStandardCheck";
 
@@ -178,7 +178,7 @@ export type TransportSchemaOptions = Readonly<{
 /** Keep object receipts intact. For large operation unions advertise the required
  * intersection, leaving variant fields open (e.g. preview images move to content).
  * The canonical presenter still validates the full Zod branch before projection. */
-export function outputSchemaFromZod(schema: ZodTypeAny): SchemaLike | undefined {
+export function outputSchemaFromZod(schema: ZodType): SchemaLike | undefined {
   const { $schema: _dialect, ...json } = toRuntimeJsonSchema(schema);
   if (json.type === "object") return json;
   if (!branchesOf(json)) return undefined; // z.unknown() on composite adapters
@@ -194,7 +194,7 @@ export function outputSchemaFromZod(schema: ZodTypeAny): SchemaLike | undefined 
  * 从一份 Zod schema 派生传输层 JSON Schema（校验器子集内的扁平超集）。
  * 派生失败（出现校验器不认的关键字）**当场抛**：宁可启动时红，也不要广播一份「像在校验其实没有」的 schema。
  */
-export function transportSchemaFromZod(schema: ZodTypeAny, options: TransportSchemaOptions): SchemaLike {
+export function transportSchemaFromZod(schema: ZodType, options: TransportSchemaOptions): SchemaLike {
   const flattened = flatten(toRuntimeJsonSchema(schema));
   const properties: JsonRecord = {
     ...(isRecord(flattened.properties) ? flattened.properties : {}),

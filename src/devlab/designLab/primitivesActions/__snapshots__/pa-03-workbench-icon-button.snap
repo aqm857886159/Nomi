@@ -1,0 +1,12 @@
+# primitives-actions/pa-03-workbench-icon-button
+字：size=sm 裸态（画布选择工具条：少数不覆写的那批）
+按钮 「新建」 图标：plus
+按钮 「AI 改写」 图标：sparkles
+按钮 「删除」 图标：trash
+字：透明底 + 逐动作 hover 色（工具条：40/42 都这么覆写）
+按钮 「分割」 图标：cut
+按钮 「复制」 图标：plus
+按钮 「删除」 图标：trash
+字：disabled + 外层 span 挂原因（禁用钮不触发 hover，提示只能挂外面）
+按钮 「分割」 图标：cut 不能点
+按钮 「删除」 图标：trash 不能点

@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestMutationSync, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
+import { ensureWorkspaceFolders, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestMutationSync, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
 import { listRegisteredRootPaths } from "./workspaceRegistry";
 import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins } from "./workspaceSyncBaseline";
-import { workspaceNomiDir } from "./workspacePaths";
+import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { normalizeWorkspaceProjectRecord, type RecentWorkspaceEntry, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 const LEGACY_PROJECT_FILE = "project.json";
@@ -17,13 +17,15 @@ export function legacyProjectFile(rootPath: string): string {
   return path.join(path.resolve(rootPath), LEGACY_PROJECT_FILE);
 }
 
-export async function hasLegacyProjectFileAsync(rootPath: string): Promise<boolean> {
-  try {
-    const filePath = legacyProjectFile(rootPath);
-    return (await fsp.stat(filePath)).isFile();
-  } catch {
-    return false;
-  }
+/**
+ * 这个文件夹有没有过新版清单。根目录的旧 project.json 只在答案是「没有」时才是项目内容：
+ * 升级后它一直留着没人改，清单丢了也轮不到它，最后的稿子在备份里，由创作者点头恢复。
+ * 看正本和备份两个文件：新建和升级都在同一次事务里写下两份，单丢一份仍认得出。
+ * `.nomi` 文件夹不算数，锁、日志、移除标记都会在没升级过的项目里先建它。读不出时照抛，不把「不知道」当「没有」。
+ */
+export function hasEverHadManifest(rootPath: string): boolean {
+  return [workspaceProjectFile(rootPath), workspaceProjectBackupFile(rootPath)]
+    .some((file) => fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined);
 }
 
 function removedFromLibraryMarkerPath(rootPath: string): string {
@@ -112,50 +114,41 @@ function readLegacyProjectSummary(rootPath: string): Omit<WorkspaceProjectRecord
   }
 }
 
+/** 旧稿变成清单只有这一处。锁内判断：等锁时别的写者可能已经放好了清单。备份和正本同一次事务落盘，从此单丢一份也认得出升级过。 */
 function applyLegacyMigration(rootPath: string, context: WorkspaceManifestMutationContext): WorkspaceProjectRecordV2 | null {
   if (context.current) return context.current;
-  const canonicalLegacyPath = legacyProjectFile(context.canonicalRootPath);
-  if (!fs.existsSync(canonicalLegacyPath)) return null;
-  const raw = context.readProjectJsonWithEmbeddedMediaSlimming(canonicalLegacyPath);
-  if (!raw || typeof raw !== "object" || !raw || Array.isArray(raw)) return null;
-  return context.replace(toWorkspaceRecord(rootPath, raw as LegacyProjectRecord));
+  if (hasEverHadManifest(context.canonicalRootPath)) return null;
+  const raw = context.readProjectJsonWithEmbeddedMediaSlimming(legacyProjectFile(context.canonicalRootPath));
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  ensureWorkspaceFolders(context.canonicalRootPath);
+  const record = toWorkspaceRecord(rootPath, raw as LegacyProjectRecord);
+  context.replaceBackup(record);
+  return context.replace(record);
+}
+
+/** 取锁会建 `.nomi`，没有旧稿的文件夹在这里就停，不往里建东西。升没升级过只在锁内判。 */
+function hasDraftToMigrate(rootPath: string): boolean {
+  return !isLegacyProjectSuppressed(rootPath)
+    && Boolean(fs.statSync(legacyProjectFile(rootPath), { throwIfNoEntry: false })?.isFile());
+}
+
+function unreadableDraftIsNoDraft(error: unknown): null {
+  if (error instanceof SyntaxError) return null;
+  throw error;
 }
 
 export function migrateLegacyProjectFolder(rootPath: string): WorkspaceProjectRecordV2 | null {
-  if (isLegacyProjectSuppressed(rootPath)) {
-    return null;
-  }
-  const initialLegacyPath = legacyProjectFile(rootPath);
-  if (!fs.existsSync(initialLegacyPath) && !hasWorkspaceManifest(rootPath)) {
-    return null;
-  }
-
-  ensureWorkspaceFolders(rootPath);
+  if (!hasDraftToMigrate(rootPath)) return null;
   try {
     return withWorkspaceManifestMutationSync(rootPath, (context) => applyLegacyMigration(rootPath, context));
   } catch (error) {
-    if (error instanceof SyntaxError) return null;
-    throw error;
+    return unreadableDraftIsNoDraft(error);
   }
 }
 
 export async function migrateLegacyProjectFolderAsync(rootPath: string): Promise<WorkspaceProjectRecordV2 | null> {
-  if (isLegacyProjectSuppressed(rootPath)) {
-    return null;
-  }
-  const initialLegacyPath = legacyProjectFile(rootPath);
-  const legacyExists = await fsp.access(initialLegacyPath).then(() => true, () => false);
-  if (!legacyExists && !hasWorkspaceManifest(rootPath)) {
-    return null;
-  }
-
-  await ensureWorkspaceFoldersAsync(rootPath);
-  try {
-    return await withWorkspaceManifestStagedMutation(rootPath, (context) => applyLegacyMigration(rootPath, context));
-  } catch (error) {
-    if (error instanceof SyntaxError) return null;
-    throw error;
-  }
+  if (!hasDraftToMigrate(rootPath)) return null;
+  return withWorkspaceManifestStagedMutation(rootPath, (context) => applyLegacyMigration(rootPath, context)).catch(unreadableDraftIsNoDraft);
 }
 
 export type LegacyDiscoveryOptions = {

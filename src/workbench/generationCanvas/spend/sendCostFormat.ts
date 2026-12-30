@@ -238,6 +238,12 @@ function amountText(quote: VendorPriceQuoteAmount, locale: string, unit: SendCos
   return effectiveUnit === 'credits' ? t('generationCommon.composer.sendCost.amount.credits', { value }) : value
 }
 
+/** 只缩短浮框上的约数。上限、下限沿用完整印法，描述、回执与确认按钮也不改。 */
+export function composerEstimateText(price: VendorPriceQuote | VendorPriceRough, locale: string, unit: SendCostUnit, t: PriceTranslate): string | undefined {
+  if (price.kind !== 'rough' && AMOUNT_KEYS[price.kind] !== AMOUNT_KEYS.estimate) return undefined
+  return t('generationCommon.composerB3.estimate', { amount: amountText(price, locale, unit, t) })
+}
+
 /** 只给人看的合计：粗估也当约价加进来。要不要点头、名额扣多少仍认 `sumPricesByUnit`，那里粗估不算数。 */
 export function priceTotalsForDisplay(items: readonly PricedItem[]): PriceTotals {
   return sumPricesByUnit(items.map((item) => {

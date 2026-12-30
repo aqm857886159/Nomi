@@ -16,11 +16,11 @@ export const inAppTimelineEditPlanSchema = timelineEditPlanSchema.extend({
   operations: z.array(inAppTimelineOperationSchema).min(1), from: z.array(z.array(z.string()).min(1)).optional(),
 });
 const applyEditPlanInputSchema = inAppTimelineEditPlanSchema.extend({ operation: z.literal("apply_edit_plan") });
-export const undoTimelineEditInputBaseSchema = z.object({
+export const undoTimelineEditInputBaseSchema = z.strictObject({
   changeId: changeIdSchema,
   expectedRevision: revisionSchema.optional(),
   reason: z.string().trim().max(300).optional(),
-}).strict();
+});
 const undoTimelineEditInputSchema = undoTimelineEditInputBaseSchema.extend({
   operation: z.literal("undo_timeline_edit"),
 });
@@ -31,42 +31,41 @@ export const timelineWriteSemanticInputSchema = z.union([
 ]);
 
 const timelineDiagnosticSchema = z
-  .object({
+  .strictObject({
     code: canonicalIdSchema.max(120),
     severity: z.enum(["error", "warning"]),
     path: z.string().max(500),
     message: z.string().max(1_000),
-    operationIndex: z.number().int().safe().nonnegative().optional(),
-  })
-  .strict();
+    operationIndex: z.int().nonnegative().optional(),
+  });
 
 /** 每一列最多列这么多段；再多就在 notes 里说还有几段、重新读一次。 */
 export const TIMELINE_RECEIPT_LIMIT = 30;
 /** 每条回执说明的字符上限：timelineReceipt.ts 共用同一常量，源头杜绝超出回执校验导致 capability_receipt_unresolved。 */
 export const TIMELINE_RECEIPT_NOTE_MAX_CHARS = 1_000;
-const frameSchema = z.number().int().safe().nonnegative();
-const shiftedSchema = z.array(z.object({ clipId: canonicalIdSchema, startFrame: frameSchema, wasStartFrame: frameSchema }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional();
+const frameSchema = z.int().nonnegative();
+const shiftedSchema = z.array(z.strictObject({ clipId: canonicalIdSchema, startFrame: frameSchema, wasStartFrame: frameSchema })).max(TIMELINE_RECEIPT_LIMIT).optional();
 /** 改完以后时间轴上哪几段成了什么样。没有内容的列不写。 */
-export const timelineReceiptSchema = z.object({
+export const timelineReceiptSchema = z.strictObject({
   timelineId: z.literal("main"),
   totalFrames: frameSchema,
   aspectRatio: previewAspectSchema.optional(),
   /** 点名改的。删掉的没有起止帧。 */
-  changed: z.array(z.object({
+  changed: z.array(z.strictObject({
     op: z.string(), clipId: canonicalIdSchema, sourceId: canonicalIdSchema.optional(),
-    startFrame: frameSchema.optional(), endFrame: frameSchema.optional(), layer: z.number().int().safe().optional(),
-  }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional(),
+    startFrame: frameSchema.optional(), endFrame: frameSchema.optional(), layer: z.int().optional(),
+  })).max(TIMELINE_RECEIPT_LIMIT).optional(),
   /** 没点名、被带着动了的画面和声音。 */
   pushed: shiftedSchema,
   captionsMoved: shiftedSchema,
-  captionsRemoved: z.array(z.object({ clipId: canonicalIdSchema, text: z.string() }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional(),
+  captionsRemoved: z.array(z.strictObject({ clipId: canonicalIdSchema, text: z.string() })).max(TIMELINE_RECEIPT_LIMIT).optional(),
   notes: z.array(z.string().max(TIMELINE_RECEIPT_NOTE_MAX_CHARS)).optional(),
-}).strict();
+});
 export type TimelineReceipt = z.infer<typeof timelineReceiptSchema>;
 
 export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
   z
-    .object({
+    .strictObject({
       operation: z.literal("apply_edit_plan"),
       ok: z.boolean(),
       revision: revisionSchema,
@@ -77,14 +76,13 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
       replayed: z.boolean().optional(),
       validateOnly: z.boolean().optional(),
       baseRevision: revisionSchema.optional(),
-      appliedOperationCount: z.number().int().safe().nonnegative().optional(),
+      appliedOperationCount: z.int().nonnegative().optional(),
       diagnostics: z.array(timelineDiagnosticSchema).optional(),
       changeId: changeIdSchema.optional(),
     })
-    .merge(timelineReceiptSchema.partial())
-    .strict(),
+    .extend(timelineReceiptSchema.partial().shape),
   z
-    .object({
+    .strictObject({
       operation: z.literal("undo_timeline_edit"),
       ok: z.boolean(),
       revision: revisionSchema,
@@ -93,8 +91,7 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
       changeId: changeIdSchema.optional(),
       /** 回到留过的一版时，换掉的那一版的编号：拿它再撤一次就回到退之前。 */
       previousCut: changeIdSchema.optional(),
-    })
-    .strict(),
+    }),
 ]);
 
 export type TimelineWriteInput = z.infer<typeof timelineWriteSemanticInputSchema>;
@@ -134,7 +131,7 @@ export const TIMELINE_WRITE_ALIASES = Object.freeze({
   undo: "undo_timeline_edit",
 });
 
-export function timelineWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
+export function timelineWritePiInputSchemaForAlias(alias: string) {
   switch (alias) {
     case TIMELINE_WRITE_ALIASES.applyPlan:
       return inAppTimelineEditPlanSchema;
@@ -148,7 +145,7 @@ export function timelineWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny 
 export function timelineWriteInputForAlias(alias: string, value: unknown): TimelineWriteInput | undefined {
   const schema = timelineWritePiInputSchemaForAlias(alias);
   if (!schema) return undefined;
-  const parsed = schema.parse(value) as Record<string, unknown>;
+  const parsed = schema.parse(value);
   return timelineWriteSemanticInputSchema.parse({ operation: alias, ...parsed });
 }
 

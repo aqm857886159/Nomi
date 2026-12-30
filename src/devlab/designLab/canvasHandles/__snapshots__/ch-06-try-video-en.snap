@@ -1,0 +1,21 @@
+# canvas-handles/ch-06-try-video-en
+分组
+  字：Shot 3
+  图标：video
+  字：Video Describe motion below, or connect start & end frames
+  列表「Try」
+    按钮 「Image to video」
+    字：·
+    按钮 「First & last frame」
+  按钮 「Add reference: upload or pick from library」 图标：plus
+  输入框 占位：Describe the camera, action, and pacing...
+  按钮 「Auto · Seedance 2」 语义名：Model 图标：chevron-down
+  按钮 「Text to video」 语义名：Mode 图标：typography,chevron-down
+  按钮 「16:9 · 720p · 5s」 语义名：Generation parameters 图标：chevron-down
+  分组「Prompt helpers」
+    按钮 「Prompt presets」 图标：file-text
+    按钮 「Translate prompt (Chinese ↔ English; select text to translate only that part)」 图标：language 不能点
+    按钮 「Write with Nomi」 图标：pencil
+  按钮 「Generate asset」 图标：arrow-up
+  图标：plus
+  图标：plus

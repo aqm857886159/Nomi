@@ -10,6 +10,7 @@ import { PR_BODY_TEMPLATE } from './lib/prBodyBlockers.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { enableAutoMerge } from './merge-pr.mjs'
 import { openWorkRoot, openWorkText, ownPlaces } from './open-work.mjs'
+import { changesBetween } from './stale-green.mjs'
 
 export { PR_BODY_TEMPLATE }
 
@@ -129,6 +130,14 @@ async function open(argv) {
     throw new Error(`PR #${prNumber} 远端 head（${remoteHeadSha}）与本地提交（${localHeadSha}）不一致，拒绝开启自动合并`)
   }
   if (prView?.isDraft === true) return
+
+  // 给全仓上新锁的不自动合：绿灯一亮就进主线，等不到有人看它对着的是哪一版主线（stale-green.mjs）。
+  const forkPoint = execFileSync('git', ['merge-base', localHeadSha, 'origin/main'], { encoding: 'utf8' }).trim()
+  const { locks } = changesBetween(process.cwd(), forkPoint, localHeadSha)
+  if (locks.length) {
+    console.log(`[pr:open] PR #${prNumber} 没开自动合并：它给全仓上了新锁（${locks.join('、')}）。绿了以后 pnpm run merge:pr -- ${prNumber}，它会先看绿灯是不是对着此刻的主线。`)
+    return
+  }
 
   const outcome = enableAutoMerge({
     pr: prNumber,
