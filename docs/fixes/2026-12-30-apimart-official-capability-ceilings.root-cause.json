@@ -1,0 +1,222 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-30-apimart-official-capability-ceilings",
+  "problem_type": "apimart-capability-ceiling-truncation-and-cross-vendor-drift",
+  "symptom": "APIMart image, video, audio, and text models dropped official reference ceilings, variant mode gates, audio parameters, and text context windows/reasoning levels (e.g., nano-banana APIMart capped at 10 refs instead of 14, MiniMax-Hailuo-2.3-Fast exposing invalid t2v mode, gpt-image-2/veo-3.1/grok-imagine-1.5-video lacking explicit APIMart vendorParams, whisper-1 dropping prompt/temperature/ISO-639-1 languages and 25MB pre-send guard, suno-sounds dropping audio_format, lyria-3.5 dropping lyrics/seed, seed-audio-1.5 allowing preset_voice to exceed 6 audio_urls or mix with image_urls, and 4 text models missing piOwnerMap/relayOverrides facts).",
+  "direct_cause": "Archetype declarations, audio catalog mappings, and piOwnerMap.json omitted vendor-specific APIMart overrides, variant allowedModeIds, official audio parameters, pre-send request validation, and existing pi-ai@1.10.0 model rows or relayOverrides.",
+  "class_root": "Capability intake lacked per-vendor ceiling declarations and shared pre-send boundary checks across image, video, audio, and text models, allowing shared archetypes to silently inherit narrower sibling limits and letting audio/text parameters diverge from live official vendor specifications.",
+  "affected_population": [
+    "All Nomi desktop creators using APIMart image, video, audio, or text models (including custom aliases, Whisper transcription, Suno Sounds, Lyria 3.5, Seed Audio 1.5, MiniMax Hailuo 2.3 Fast, Qwen 3.8 Max, DeepSeek V4.1 Flash, and Gemini 4 Hydrogen)"
+  ],
+  "scope_paths": [
+    "electron/shared/modelArchetypes/nanoBanana.ts",
+    "electron/shared/modelArchetypes/gptImage2.ts",
+    "electron/shared/modelArchetypes/nanoBanana3.ts",
+    "electron/shared/modelArchetypes/nanoBananaLite.ts",
+    "electron/shared/modelArchetypes/runwayNativeImage.ts",
+    "electron/shared/videoCapabilities/veo31.ts",
+    "electron/shared/videoCapabilities/grokImagine15Video.ts",
+    "electron/shared/videoCapabilities/hailuo23.ts",
+    "electron/shared/modelArchetypes/audioArchetype.ts",
+    "electron/shared/modelArchetypes/sunoAudio.ts",
+    "electron/shared/modelArchetypes/lyria35.ts",
+    "electron/catalog/apimartAudios.ts",
+    "electron/audioTaskRunner.ts",
+    "electron/catalog/apimartSeedAudioVoice.ts",
+    "electron/catalog/piOwnerMap.json",
+    "electron/shared/modelFacts.generated.ts"
+  ],
+  "entry_points": [
+    "Model archetype vendor specialization (specializeArchetypeForVendor / resolveModelArchetype)",
+    "APIMart audio task execution and request transforms (runAudioTask / validateSeedAudioGenerateBody)",
+    "Upstream text model fact generation and projection (piOwnerMap.json -> declaredTextModelMeta)"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/gemini-2.5-flash-image-preview/generation.md",
+      "checked_at": "2026-12-30",
+      "purpose": "Verify APIMart Gemini 2.5 Flash Image supports up to 14 reference images in image_urls and nano-banana-ext alias."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/minimax-hailuo-2.3/generation.md",
+      "checked_at": "2026-12-30",
+      "purpose": "Verify MiniMax-Hailuo-2.3-Fast requires first_frame_image (image-to-video only)."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/audios/whisper-1.md",
+      "checked_at": "2026-12-30",
+      "purpose": "Verify whisper-1 supports prompt (<=224 tokens), temperature (0-1), ISO-639-1 language codes, and 25 MB max file size."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/audios/music/sounds.md",
+      "checked_at": "2026-12-30",
+      "purpose": "Verify Suno Sounds V6 supports audio_format (mp3, m4a, wav) and integer bpm (1-300)."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/audios/flow-music/music-lyria-3-5.md",
+      "checked_at": "2026-12-30",
+      "purpose": "Verify Lyria 3.5 supports optional lyrics and string seed fields."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md",
+      "checked_at": "2026-12-30",
+      "purpose": "Verify Seed Audio 1.5 generate accepts up to 6 audio_urls (including preset_voice) and forbids combining image_urls with audio_urls."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/texts/qwen3.8-max/guide.md",
+      "checked_at": "2026-12-30",
+      "purpose": "Verify Qwen 3.8 Max thinking is always-on (offToken: null, enable_thinking: false ignored in stream)."
+    }
+  ],
+  "invariants": [
+    "Every multi-vendor archetype bound to APIMart declares explicit APIMart vendorParams and vendorMax ceilings matching live APIMart specs.",
+    "MiniMax-Hailuo-2.3-Fast only exposes the i2v mode required by first_frame_image.",
+    "APIMart Whisper, Suno Sounds, Lyria 3.5, and Seed Audio 1.5 expose and enforce their official multipart/JSON parameters, 25 MB upload bound, and generate reference exclusion/cap.",
+    "APIMart text models present in @earendil-works/pi-ai@1.10.0 are mapped in piOwnerMap.json with evidence-backed relayOverrides projected deterministically into modelFacts.generated.ts."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/catalog/apimartSeedAudioVoice.ts",
+    "tests": [
+      "electron/catalog/apimartOfficialCeilingRemediation.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-30",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "declaredTextModelMeta"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "runAudioTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/channelFacts.ts",
+      "symbol": "specializeArchetypeForVendor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelArchetypes/entry.ts",
+      "symbol": "specializeArchetypeForVendor"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "The four doors represent distinct runtime planes: apimartTexts.ts projects generated text model facts, runtime.ts dispatches synchronous audio tasks to audioTaskRunner, entry.ts resolves specialized archetypes for UI/planning callers, and channelFacts.ts exposes vendor-specialized channel facts for catalog/pricing inspection."
+  },
+  "generality_proof": "Fixing the single-source archetype definitions, audio transform/runner guards, and piOwnerMap-generated text facts enforces official APIMart ceilings uniformly across canvas UI, MCP/Agent planning, pre-send request validation, and model context-window/reasoning projection without per-caller patches.",
+  "shared_boundaries": [
+    {
+      "path": "electron/catalog/apimartSeedAudioVoice.ts",
+      "symbol": "validateSeedAudioGenerateBody",
+      "responsibility": "Enforces Seed Audio 1.5 generate audio_urls <= 6 (including preset_voice) and image_urls vs audio_urls mutual exclusion before spend/dispatch."
+    },
+    {
+      "path": "electron/audioTaskRunner.ts",
+      "symbol": "runAudioTask",
+      "responsibility": "Enforces Whisper 25 MB upload bound and forwards declared prompt/temperature multipart fields."
+    },
+    {
+      "path": "electron/shared/videoCapabilities/hailuo23.ts",
+      "symbol": "HAILUO_2_3_ARCHETYPE",
+      "responsibility": "Constrains MiniMax-Hailuo-2.3-Fast to i2v mode at the archetype source."
+    },
+    {
+      "path": "electron/shared/modelArchetypes/nanoBanana.ts",
+      "symbol": "NANO_BANANA_ARCHETYPE",
+      "responsibility": "Declares APIMart vendorMax: 14 reference ceiling without altering KIE or Runway ceilings."
+    },
+    {
+      "path": "electron/shared/modelFacts.generated.ts",
+      "symbol": "UPSTREAM_TEXT_MODEL_FACTS",
+      "responsibility": "Provides single-source contextWindow, reasoningLevels, offToken, and inputModalities generated from pi-ai + piOwnerMap.json."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/shared/modelArchetypes/gptImage2.ts",
+      "entry_point": "GPT_IMAGE_2_ARCHETYPE",
+      "disposition": "enforced",
+      "evidence": "Added explicit vendorParams.apimart and gpt-image-2-ext alias so APIMart specialization never falls back implicitly."
+    },
+    {
+      "path": "electron/shared/videoCapabilities/veo31.ts",
+      "entry_point": "VEO_3_1_ARCHETYPE",
+      "disposition": "enforced",
+      "evidence": "Added explicit vendorParams.apimart across t2v, reference, and frame modes."
+    },
+    {
+      "path": "electron/shared/videoCapabilities/grokImagine15Video.ts",
+      "entry_point": "GROK_IMAGINE_1_5_VIDEO_ARCHETYPE",
+      "disposition": "enforced",
+      "evidence": "Added explicit vendorParams.apimart across t2v and i2v modes."
+    },
+    {
+      "path": "electron/catalog/apimartAudios.ts",
+      "entry_point": "APIMART_AUDIO_MODELS",
+      "disposition": "enforced",
+      "evidence": "Wired Whisper prompt/temperature, Suno Sounds audio_format, and Lyria 3.5 lyrics/seed directly in single-source create operations."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any future APIMart or multi-vendor model onboarding can reintroduce borrowed caps, unspecialized cross-vendor params, missing audio fields, or missing piOwnerMap rows unless enforced at shared model sources and paired with whole-catalog ceiling contracts.",
+    "same_class_scan": [
+      "Audited all 96 APIMart models (26 Image, 36 Video, 9 Audio, 25 Text) against 182 live docs.apimart.ai Markdown specifications and @earendil-works/pi-ai@1.10.0.",
+      "Verified zero overlap with open peer PR #2598 while fixing every non-overlapping Image, Video, Audio, and Text APIMart ceiling defect."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/catalog/apimartSeedAudioVoice.ts",
+    "invariant": "Invalid MiniMax-Hailuo-2.3-Fast t2v selections, Whisper >25 MB payloads, Seed Audio 1.5 mixed image+audio or >6 audio_urls payloads, and unmapped pi-ai text model facts cannot be produced by UI, Agent, or headless callers.",
+    "failure_mode": "Disallowed modes are stripped at archetype resolution, oversized Whisper uploads and invalid Seed Audio 1.5 combinations fail closed pre-send before spend, and text facts are generated deterministically by gen:model-facts.",
+    "exception_policy": "none",
+    "strategy": "Declare official APIMart ceilings directly in single-source archetypes, request transforms, audioTaskRunner, and piOwnerMap.json so canvas UI, MCP/Agent planning, pricing, and wire execution consume one shared core.",
+    "artifacts": [
+      "electron/catalog/apimartSeedAudioVoice.ts",
+      "electron/audioTaskRunner.ts",
+      "electron/shared/videoCapabilities/hailuo23.ts",
+      "electron/shared/modelArchetypes/nanoBanana.ts",
+      "electron/shared/modelFacts.generated.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalog/apimartOfficialCeilingRemediation.test.ts",
+    "electron/catalog/piReasoningParity.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/apimartOfficialCeilingRemediation.test.ts",
+    "electron/catalog/piReasoningParity.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "No parallel legacy paths existed; all single-source archetypes, audio mappings, and piOwnerMap-generated facts were updated in place."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "All required text model rows are already present in installed @earendil-works/pi-ai@1.10.0; APIMart image/video/audio capabilities are governed by official API contracts rather than third-party npm packages.",
+    "exit_criteria": []
+  },
+  "migration": "No saved-project schema migration is required; existing nodes resolve updated archetypes and optional parameters cleanly with backwards-compatible defaults.",
+  "residual_risks": [
+    "Image/video wire-template and officialWire.bodies.snapshot.json changes overlapping open PR #2598 (e.g. qwen-image-2.0, muse-image-ext, grok-imagine-2.0-ext, grok-imagine-1.5-video-apimart, viduq4-preview, wan2.7) are intentionally deferred to a post-#2598 follow-up to avoid merge conflicts.",
+    "Paid APIMart live probes for thinking off-tokens on 4 additional models, Claude native /v1/messages migration, and 13-model text vision/PDF verification were not executed in this $0-spend PR."
+  ]
+}

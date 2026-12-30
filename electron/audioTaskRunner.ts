@@ -34,7 +34,8 @@ import { requestBinary, requestMultipart, VendorRequestError } from "./vendor/ve
 
 const TTS_PATH = "/v1/audio/speech";
 const TRANSCRIBE_PATH = "/v1/audio/transcriptions";
-const MAX_AUDIO_BYTES = 30 * 1024 * 1024; // Whisper 侧上限 25MB，留余量
+const MAX_AUDIO_BYTES = 30 * 1024 * 1024; // TTS 下载响应上限 30MB
+const WHISPER_MAX_AUDIO_BYTES = 25 * 1024 * 1024; // Whisper 官方上传上限 25MB
 
 type AudioTaskInput = {
   vendor: Vendor;
@@ -175,7 +176,12 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
   }
 
   const audio = await readAudioBytes(audioUrl);
+  if (model.modelKey === "whisper-1" && audio.bytes.byteLength > WHISPER_MAX_AUDIO_BYTES) {
+    throw new Error(desktopT("assetUpload.channelTooLarge", { channel: "Whisper (25 MB)" }));
+  }
   const language = firstString(params.language);
+  const prompt = trim(request.prompt);
+  const temperature = params.temperature != null && params.temperature !== "" ? String(params.temperature) : "";
   const op: HttpOperation = input.mapping?.create ?? {
     method: "POST",
     path: TRANSCRIBE_PATH,
@@ -190,6 +196,8 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
     fields: {
       model: firstString(params.model),
       language,
+      prompt,
+      temperature,
       response_format: "verbose_json",
     },
     fileField: "file",

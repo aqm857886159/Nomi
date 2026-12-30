@@ -17,7 +17,12 @@ const PARAMS: ModelParameterControl[] = [
 export const HAILUO_2_3_ARCHETYPE: ModelArchetype = {
   id: "hailuo-2.3",
   family: "hailuo",
-  sources: [{ url: "https://docs.apimart.ai/en/api-reference/videos/minimax-hailuo-2.3/generation.md", checkedAt: "2026-09-08", vendorKey: "apimart", covers: "1080p supports only 6 seconds for standard and Fast" }],
+  sources: [{
+    url: "https://docs.apimart.ai/en/api-reference/videos/minimax-hailuo-2.3/generation.md",
+    checkedAt: "2026-12-30",
+    vendorKey: "apimart",
+    covers: "1080p supports only 6 seconds for standard and Fast; MiniMax-Hailuo-2.3-Fast requires first_frame_image (i2v only)",
+  }],
   label: "Hailuo 2.3",
   kind: "video",
   defaultModeId: "t2v",
@@ -35,7 +40,7 @@ export const HAILUO_2_3_ARCHETYPE: ModelArchetype = {
   // 变体：标准 / Fast（低延迟）。modelKey = 实际发请求的 model 字符串。
   variants: [
     { id: "standard", label: "标准", modelKey: "MiniMax-Hailuo-2.3", identifierPatterns: ["minimax-hailuo-2.3", "hailuo-2-3"] },
-    { id: "fast", label: "Fast", modelKey: "MiniMax-Hailuo-2.3-Fast", identifierPatterns: ["minimax-hailuo-2.3-fast"] },
+    { id: "fast", label: "Fast", modelKey: "MiniMax-Hailuo-2.3-Fast", identifierPatterns: ["minimax-hailuo-2.3-fast"], allowedModeIds: ["i2v"] },
   ],
   defaultVariantId: "standard",
 };
