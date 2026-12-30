@@ -25,8 +25,6 @@ type ConnectionSide = 'left' | 'right'
 export type CanvasConnectionCreateMenu = {
   sourceNodeId: string
   sourceSide: ConnectionSide
-  stageX: number
-  stageY: number
   canvasX: number
   canvasY: number
   /** 这条线接出每一类节点的判定（接不上的带原因，菜单里灰掉；至少一类接得上才会开菜单）。 */
@@ -304,19 +302,14 @@ export function useGenerationCanvasReactFlowMenus({
       cancelConnection()
       return
     }
-    const rect = hostRef.current?.getBoundingClientRect()
-    if (!rect) {
+    if (!hostRef.current) {
       cancelConnection()
       return
     }
-    const stageX = point.clientX - rect.left
-    const stageY = point.clientY - rect.top
     const canvasPoint = getCanvasPointFromClientPoint(point.clientX, point.clientY)
     setConnectionCreateMenu({
       sourceNodeId: started.nodeId,
       sourceSide: started.side,
-      stageX: Math.max(8, Math.min(rect.width - 140, stageX)),
-      stageY: Math.max(8, Math.min(rect.height - 90, stageY)),
       canvasX: Math.round(canvasPoint.x),
       canvasY: Math.round(canvasPoint.y),
       verdicts,
@@ -337,13 +330,10 @@ export function useGenerationCanvasReactFlowMenus({
     if (!node) return
     const verdicts = connectionMenuVerdicts({ nodeId, side, sourceKind: 'node' })
     if (!verdicts.length) return
-    const rect = hostRef.current?.getBoundingClientRect()
     const placement = resolveRingMenuPlacement(node, side, 'image')
     setConnectionCreateMenu({
       sourceNodeId: nodeId,
       sourceSide: side,
-      stageX: rect ? clientX - rect.left : clientX,
-      stageY: rect ? clientY - rect.top : clientY,
       canvasX: placement.x,
       canvasY: placement.y,
       verdicts,
@@ -352,7 +342,7 @@ export function useGenerationCanvasReactFlowMenus({
       exactPosition: false,
       sourceKind: 'node',
     })
-  }, [hostRef, readOnly])
+  }, [readOnly])
 
   // 左「+」菜单底下两项：都先关菜单（取消那条待连的线），再交给素材选择器 / 点选模式去接。
   const handleAddInputFromAssets = React.useCallback(() => {

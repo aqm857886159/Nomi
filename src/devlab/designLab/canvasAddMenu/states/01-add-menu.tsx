@@ -41,6 +41,7 @@ export const CANVAS_ADD_MENU_STATES: readonly LabState[] = [
     name: '「更多」展开 · 两段带名字（更多 / 空间）',
     source: '现役 CanvasToolbar.tsx 的 more 菜单 ← canvasMoreAddSections()（§1.5.3 分段要有名字）',
     coverage: 'shell',
+    capture: 'viewport',
     render: () => (
       <CanvasAddStage openMore>
         <Rail />
@@ -52,10 +53,12 @@ export const CANVAS_ADD_MENU_STATES: readonly LabState[] = [
     name: '空白处右键 · 三段列全（生成 / 导入 / 空间）',
     source: '现役 NodeAddMenu ← canvasFullAddSections()；落点语义见 useCanvasMenuActions.ts',
     coverage: 'shell',
+    capture: 'viewport',
     render: () => (
       <CanvasAddStage>
         <NodeAddMenu
-          className="!left-16 !top-8"
+          point={{ x: 64, y: 32 }}
+          onClose={noop}
           onAddNode={noop}
           onImportFiles={noop}
         />

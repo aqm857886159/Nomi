@@ -16,7 +16,6 @@ export {
   CHANGED_VALUE_TONE,
   DesignChangedValue,
   DesignPercentInput,
-  DesignSegmentedControl,
   DesignSlider,
   DesignSwitch,
   DesignTextInput,
@@ -41,7 +40,7 @@ export type {
   
   
 } from './menu'
-export { NomiBrand, NomiWordmark, NomiAILabel, NomiAgentFigure, NomiLoadingMark, NomiLogoMark, NomiStepper } from './identity'
+export { NomiBrand, NomiWordmark, NomiAgentFigure, NomiLoadingMark, NomiLogoMark, NomiStepper } from './identity'
 
 export { NomiSelect } from './NomiSelect'
 export type {  NomiSelectOption,  } from './NomiSelect'

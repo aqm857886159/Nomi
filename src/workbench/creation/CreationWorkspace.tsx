@@ -34,7 +34,7 @@ export default function CreationWorkspace({ aiCollapsed = false, agentDockRef }:
       <div className="min-w-0 min-h-0 flex flex-col">
         <div className="min-h-0 flex-1" data-creation-surface="source">
           {/* The script remains visible in Creation; a starter row never hides the draft. */}
-          <WorkbenchEditor />
+          <WorkbenchEditor assistantOpen={Boolean(agentDockRef && !aiCollapsed)} />
         </div>
       </div>
       {agentDockRef ? <AssistantPane dockRef={agentDockRef} collapsed={aiCollapsed} /> : null}

@@ -1424,6 +1424,7 @@
         "capability_target_stale",
         "capability_unsupported",
         "document_position_unavailable",
+        "document_read_only",
         "media_not_found",
         "project_binding_stale",
         "project_identity_unavailable",

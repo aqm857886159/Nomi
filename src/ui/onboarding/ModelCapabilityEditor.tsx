@@ -13,7 +13,7 @@ import { readCatalogModelByIdentity } from '../../config/modelCatalogCache'
 import { confirmDialog, DesignButton } from '../../design'
 import { shouldReduceMotion } from '../../design/motion'
 import type { ChipModel } from './ModelChipGroups'
-import { ModelSettingsPageHeader } from './ModelSettingsWorkspacePages'
+import { SettingsPageHeader } from '../../workbench/settings/SettingsPrimitives'
 import { CapabilityModeEditor } from './CapabilityModeEditor'
 import {
   createCapabilityContractDraft,
@@ -244,7 +244,7 @@ export function ModelCapabilityEditor({
       data-model-settings-model={model?.modelKey}
       data-settings-unsaved={dirty ? 'true' : undefined}
     >
-      <ModelSettingsPageHeader
+      <SettingsPageHeader
         title={activeMode
           ? t('onboardingProviders.workspace.capability.editor.editModeTitle')
           : t('onboardingProviders.workspace.capability.editor.title')}

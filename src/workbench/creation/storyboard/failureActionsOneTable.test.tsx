@@ -205,3 +205,56 @@ describe('节点卡 · 守卫拦下（表 #30）：标题中性化，重试优�
     expect(actionNames).toEqual([label.switchModel(), label.retry()])
   })
 })
+
+function renderedCard(target: { shotId?: string; anchorId?: string }, locked: boolean): GenerationCanvasNode {
+  return {
+    id: 'ready', kind: 'image', title: '', position: { x: 0, y: 0 },
+    meta: { storyboardDesignId: DESIGN, ...target, ...(locked ? { frozen: { at: 1, by: 'user' } } : {}) },
+    result: { id: 'picture', type: 'image', url: 'nomi-local://fixture/frame.jpg', createdAt: 1 },
+  }
+}
+
+it.each([
+  ['zh-CN', 'empty'], ['zh-CN', 'done'], ['zh-CN', 'locked'], ['en', 'locked'],
+] as const)('镜头菜单只提供当前画面可用的定稿动作 · %s · %s', async (lang, state) => {
+  await i18n.changeLanguage(lang)
+  const toggle = vi.fn()
+  const nodes = state === 'empty' ? [] : [renderedCard({ shotId: SHOT.shotId! }, state === 'locked')]
+  const exec = deriveShotRowExec({ plan: PLAN, shot: SHOT, designId: DESIGN, nodes, mode: null })
+  await mount(<StoryboardShotRow shot={SHOT} promptSource={owner(SHOT.prompt)} anchors={[]} modelOptions={OPTIONS} exec={exec}
+    aspect="16:9" frameBox={{ width: 240, height: 135 }} onChangeAspect={() => {}} onUpdate={() => null}
+    onRemove={() => {}} onToggleFrozen={toggle} />)
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-storyboard-row-menu-trigger]')!.click() })
+  const menu = document.querySelector<HTMLElement>('[data-storyboard-row-menu]')!
+  const freeze = buttonsNamed(menu, tx('storyboardEditor.frame.freeze'))
+  const release = buttonsNamed(menu, tx('storyboardEditor.frame.undoFinalize'))
+  expect(freeze).toHaveLength(state === 'done' ? 1 : 0)
+  expect(release).toHaveLength(state === 'locked' ? 1 : 0)
+  if (state === 'empty') return
+  await act(async () => { (freeze[0] ?? release[0])!.click() })
+  expect(toggle).toHaveBeenCalledOnce()
+})
+
+it.each(['zh-CN', 'en'] as const)('参考卡锁住后，原来重生成的位置不能点成解锁 · %s', async lang => {
+  await i18n.changeLanguage(lang)
+  const regenerate = vi.fn()
+  const toggle = vi.fn()
+  const render = async (locked: boolean) => {
+    const nodes = [renderedCard({ anchorId: ANCHOR.id }, locked)]
+    const [runtime] = deriveAnchorCardRuntimes({ plan: PLAN, designId: DESIGN, nodes })
+    await mount(<StoryboardAnchorRow runtime={runtime} aspect="16:9" modelOptions={OPTIONS} onUpdate={() => null}
+      onChangeKind={() => {}} onRemove={() => {}} onGenerate={() => {}} onRegenerate={regenerate} onToggleFrozen={toggle} />)
+    return Array.from(host.querySelectorAll<HTMLButtonElement>('[data-storyboard-actbar="anchor"] button'))
+  }
+  const before = await render(false)
+  expect(names(before)).toEqual([tx('storyboardEditor.frame.regenerate'), tx('storyboardEditor.anchor.freezeTitle')])
+  expect(before[0]!.disabled).toBe(false)
+  const after = await render(true)
+  await act(async () => { after[0]!.click() })
+  expect(toggle).not.toHaveBeenCalled()
+  expect(regenerate).not.toHaveBeenCalled()
+  expect(names(after)).toEqual([tx('storyboardEditor.frame.regenerate'), tx('storyboardEditor.frame.unfreeze')])
+  expect(after[0]!.disabled).toBe(true)
+  await act(async () => { after[1]!.click() })
+  expect(toggle).toHaveBeenCalledOnce()
+})
