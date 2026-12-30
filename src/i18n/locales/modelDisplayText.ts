@@ -79,6 +79,10 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   '最多 5 个参考（图+视频合计），角色/风格一致性直出；提示词可用「图1」「视频1」指代':
     'Up to 5 references in total (images + videos) for character/style consistency; refer to them as "image 1" / "video 1" in the prompt',
   参考图融合: 'Reference image blend',
+  多图融合: 'Multi-image blend',
+  '融合 1–7 张参考图生成视频': 'Blend 1–7 reference images into a video',
+  '公网参考图驱动视频': 'Generate video from public reference images',
+  '参考图驱动视频；比例自动跟随图片': 'Reference-image driven video; aspect ratio follows the images automatically',
   参考图作首帧驱动: 'Use a reference image as the first frame',
   参考音频: 'Reference audio',
   克隆音色参考: 'Voice-clone reference',

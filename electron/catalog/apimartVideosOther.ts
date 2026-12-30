@@ -43,7 +43,7 @@ export const HAPPYHORSE_1_1 = videoModel({
   t2vBody: { resolution: RESOLUTION, size: SIZE, duration: DURATION, seed: SEED },
   i2vBody: { resolution: RESOLUTION, size: SIZE, duration: DURATION, seed: SEED, first_frame_image: FIRST_FRAME_IMAGE, image_urls: IMAGE_URLS },
 });
-// Grok Imagine 1.5：文生/图生共用标准视频端点。图生最多 7 图，比例自动跟随参考图，故不发 size。
+// Grok Imagine 1.5：文生/图生共用标准视频端点。APIMart 图生最多 14 张参考图，比例自动跟随参考图，故不发 size。
 export const GROK_IMAGINE_1_5 = videoModel({
   modelKey: "grok-imagine-1.5-video-apimart", labelZh: "Grok Imagine 1.5", archetypeId: "grok-imagine-1.5-video",
   requestTransform: "apimart-canonical-model-id",
@@ -74,12 +74,29 @@ export const GROK_IMAGINE_VIDEO_1_5_OFFICIAL = videoModel({
   i2vBody: { resolution: RESOLUTION, duration: DURATION, image_urls: IMAGE_URLS },
   paramMap: OPTIONAL_ASPECT_PARAM_MAP,
 });
-// PixVerse V6：比例字段 size；单图 image_urls，首尾帧 first_frame_image + last_frame_image（互斥由模式投影保证）。
-export const PIXVERSE_V6 = videoModel({
-  modelKey: "pixverse-v6", labelZh: "PixVerse V6", archetypeId: "pixverse-v6",
-  t2vBody: { size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO },
-  i2vBody: { resolution: RESOLUTION, duration: DURATION, audio: AUDIO, image_urls: IMAGE_URLS, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE },
-});
+// PixVerse V6：单图 image_urls / 首尾帧 first_frame_image + last_frame_image 共用 i2v 映射；
+// 多图融合（img_references 1–7 张 + size）独立 modeId: "reference" 映射，结构上保证 image_urls 与 img_references 永不混发。
+export const PIXVERSE_V6 = withMapping(
+  videoModel({
+    modelKey: "pixverse-v6", labelZh: "PixVerse V6", archetypeId: "pixverse-v6",
+    t2vBody: { size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO },
+    i2vBody: { resolution: RESOLUTION, duration: DURATION, audio: AUDIO, image_urls: IMAGE_URLS, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE },
+  }),
+  {
+    id: "seed-apimart-pixverse-v6-reference-image_to_video",
+    taskKind: "image_to_video", modeId: "reference", name: "PixVerse V6 · 多图融合",
+    create: {
+      method: "POST", path: "/v1/videos/generations", headers: CREATE_HEADERS,
+      body: {
+        model: "{{model.modelKey}}", prompt: "{{request.prompt}}",
+        size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO,
+        img_references: "{{request.params.img_references}}",
+      },
+      response_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
+      provider_meta_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
+    },
+  },
+);
 // PixVerse V6 Max：比例字段 aspect_ratio；图生刚好 1 张。
 export const PIXVERSE_V6_MAX = videoModel({
   modelKey: "pixverse-v6-max", labelZh: "PixVerse V6 Max", archetypeId: "pixverse-v6-max",

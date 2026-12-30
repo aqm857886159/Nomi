@@ -29,7 +29,7 @@ import registry from "./apimartShownEqualsSent.known-red.json";
 
 const VENDOR = "apimart";
 /** 登记条数上限：只许往下改。修好几格就把登记删几条、这里同步改小。 */
-const REGISTERED_AT_MOST = 13;
+const REGISTERED_AT_MOST = 0;
 const KNOWN_RED: Readonly<Record<string, string>> = registry.cells;
 
 type Create = {

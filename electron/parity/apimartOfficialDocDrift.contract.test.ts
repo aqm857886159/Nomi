@@ -49,18 +49,11 @@ export type DocDriftViolation = {
 const IMAGE_SLOT_KINDS = new Set(["image_ref", "first_frame", "last_frame", "character_ref"]);
 
 /**
- * Shrink-only ratchet of pre-existing APIMart ceiling gaps discovered by the 2026-12-30 live `.md` audit
- * that touch wire/snapshot files reserved by an in-flight PR and are scheduled for the immediate follow-up batch.
- * Never add new entries here — unlock the archetype instead, and delete entries as soon as they are fixed.
+ * Shrink-only ratchet of pre-existing APIMart ceiling gaps discovered by the 2026-12-30 live `.md` audit.
+ * All 8 discovered gaps are now unlocked (empty set); never add new entries here — keep every APIMart model at its
+ * official reference-image ceiling.
  */
-const KNOWN_PRE_PR3_DOC_CEILING_GAPS: ReadonlySet<string> = new Set([
-  "grok-imagine-1.5-video-apimart", // official doc: Maximum 14 images (archetype currently 7)
-  "grok-imagine-2.0-ext", // official doc: up to 5 images (archetype currently 3)
-  "grok-imagine-video-1.5", // official doc: no fixed reference-image count limit (archetype currently 1)
-  "muse-image-ext", // official doc: up to 10 attachments (archetype currently 9)
-  "pixverse-v6", // official doc: 1-7 reference images (archetype currently 2)
-  "qwen-image-2.0", // official doc: unbounded image_urls array (archetype currently 4)
-]);
+const KNOWN_PRE_PR3_DOC_CEILING_GAPS: ReadonlySet<string> = new Set();
 
 function archetypeImageCeiling(archetype: ModelArchetype | null | undefined): number | "unbounded" | 0 {
   if (!archetype) return 0;

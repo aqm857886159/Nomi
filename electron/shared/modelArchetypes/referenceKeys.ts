@@ -112,6 +112,7 @@ const headlessReferenceKeyDeclarations: Readonly<Record<string, ReferenceKeyDecl
 const apimartReferenceKeyDeclarations: Readonly<Record<string, ReferenceKeyDeclaration>> = {
   image_urls: { family: "image", multiImage: true },
   imageUrls: { family: "image", multiImage: true },
+  img_references: { family: "image", multiImage: true },
   input_urls: { family: "image", multiImage: true },
   inputUrls: { family: "image", multiImage: true },
   reference_image_urls: { family: "image", multiImage: true },
