@@ -720,15 +720,12 @@ test('when / paid：每项证据 when 只有 pr | manual-full；manual-full 不�
   assert.ok(requiredEvidence(['spend'], table).some((item) => item.id === 'spend-paid-sample' && item.paid))
 })
 
-test('不设定时触发：路由表与文档里没有「每晚 / nightly」，全量跑 workflow 只有 workflow_dispatch、没有 schedule', () => {
+test('含真实规模性能的体验全量只手动触发（走查每晚自动跑是另一条 workflow）', () => {
   const read = (rel) => fs.readFileSync(path.join(here, '..', rel), 'utf8')
   const workflow = read('.github/workflows/full-experience-run.yml')
   assert.match(workflow, /^on:\s*\n\s+workflow_dispatch:/m)
   assert.doesNotMatch(workflow.replace(/^\s*#.*$/gm, ''), /schedule\s*:|cron\s*:/)
   assert.equal(table.fullRun.trigger, 'workflow_dispatch')
-  for (const rel of ['docs/engineering/test-routing.json', 'docs/engineering/experience-system.md', 'docs/plan/2026-10-06-test-routing.md']) {
-    assert.doesNotMatch(read(rel), /每晚|nightly/i, rel)
-  }
 })
 
 test('全量跑：路由表 fullRun.commands 里的每一层都是真实存在的 package.json 脚本，id 唯一，一层红了后面照跑，报告列出没覆盖的', async () => {
