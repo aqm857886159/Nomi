@@ -29,8 +29,8 @@ h4 { font-size: var(--text-body); font-weight: 600; line-height: var(--leading-h
 h1 em { font-style: normal; }
 button, input, select, textarea { font: inherit; color: inherit; }
 code, pre, kbd { font-family: var(--font-mono); font-size: var(--text-caption); line-height: var(--leading-caption); }
-small, .caption { font-size: var(--text-caption); line-height: var(--leading-caption); }
-.caption { color: var(--fg-secondary); }
+small, .meta { font-size: var(--text-caption); line-height: var(--leading-caption); }
+.meta { color: var(--fg-secondary); }
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--accent); }
 img, video { max-width: 100%; display: block; }
@@ -102,6 +102,7 @@ summary { cursor: pointer; }
 /* 两栏只有两个外壳。.pair = 图文行：两栏内容块竖直居中对齐。.cols = 长内容并排（价格表 + 注意事项这类各自很长的栏）：顶对齐。 */
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); align-items: stretch; }
 .pair > * { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.pair > .shot { align-self: center; }
 .pair.flip > :first-child { order: 2; }
 .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: start; }
 .cols > * { min-width: 0; }
@@ -147,6 +148,7 @@ a.media-card:hover, .media-card:target { border-color: var(--accent); color: inh
 /* 竖着排的一叠、点列表、点开再看的折叠块 */
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
 .bullets { padding-left: var(--space-4); display: grid; gap: var(--space-2); color: var(--fg-secondary); }
+.body + .bullets, .bullets + .actions { margin-top: var(--space-3); }
 .fold { border: 1px solid var(--border-subtle); border-radius: var(--radius-card); padding-inline: var(--space-4); }
 .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-3); font-weight: 600; list-style: none; }
 .fold > summary::-webkit-details-marker { display: none; }
@@ -164,7 +166,8 @@ a.media-card:hover, .media-card:target { border-color: var(--accent); color: inh
 .faq details > p { padding-bottom: var(--space-4); color: var(--fg-secondary); }
 
 /* 页底下载条 */
-.download-band-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.download-band-inner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.download-band-inner > :last-child { flex: none; }
 .download-band p { margin-top: var(--space-2); color: var(--fg-secondary); }
 
 /* 说明与出处那一条：比正常的一节矮 */
@@ -214,6 +217,7 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
   .nav-links a { padding-block: var(--space-2); }
   .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .reading { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .download-band-inner { flex-wrap: wrap; }
   .toc { position: static; max-height: none; }
   .cols { grid-template-columns: minmax(0, 1fr); }
   .block { padding-block: var(--space-5); }

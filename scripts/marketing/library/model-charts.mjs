@@ -75,12 +75,14 @@ function renderSingleRankSvg(rows, targetRowSlug, { width, labelX, plotLeft, plo
   const height = Math.round(gridBottom + 32)
 
   const gridLines = []
-  for (let tick = domainMin; tick <= domainMax; tick += step) {
+  // 窄图上刻度挨得太近时隔一个写一个，数字不叠在一起。
+  const labelEvery = (step / span) * (plotRight - plotLeft) < CHART_TEXT_PX * 2.6 ? 2 : 1
+  for (let tick = domainMin, n = 0; tick <= domainMax; tick += step, n += 1) {
     const tx = xOf(tick)
     if (tx < plotLeft - 4 || tx > plotRight + 4) continue
     gridLines.push(
       `<line x1="${tx.toFixed(1)}" y1="12" x2="${tx.toFixed(1)}" y2="${gridBottom.toFixed(1)}" class="grid"/>` +
-      `<text x="${tx.toFixed(1)}" y="${(gridBottom + 20).toFixed(1)}" text-anchor="middle">${tick}</text>`,
+      (n % labelEvery ? '' : `<text x="${tx.toFixed(1)}" y="${(gridBottom + 20).toFixed(1)}" text-anchor="middle">${tick}</text>`),
     )
   }
 

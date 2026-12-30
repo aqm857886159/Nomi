@@ -305,7 +305,7 @@ function renderWatch(item, locale, runtimeFacts) {
       <h2>${escapeText(copy.transcriptTitle)}</h2>
       <div class="stack">
         <ol class="lesson-transcript">${transcript}</ol>
-        <p class="note">${escapeText(copy.credit)}</p>
+        <p>${escapeText(copy.credit)}</p>
         <a class="text-link" href="${to(lessonPath(other))}">${zh ? '下一课' : 'Next lesson'} · ${escapeText(other[locale].title)} →</a>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { english } from './contentEn.mjs'
-import { macFloor, promoStill } from './contentShared.mjs'
+import { macFloor } from './contentShared.mjs'
 
 export const japanese = {
   path: '/ja/', htmlLang: 'ja', ogLocale: 'ja_JP',
@@ -70,9 +70,9 @@ export const japanese = {
     titleLead: 'ダウンロードから', titleEmphasis: '最初のカットまで。',
     steps: [
       { id: 'install', label: 'インストール', title: 'パソコンに合った版をダウンロード', description: 'インストーラーは署名前のため、初回は警告が出ることがあります。公式の配布元から入手したことを確認してから進めてください。' },
-      { id: 'connect', label: '接続', title: 'APIキーでモデルをつなぐ', description: '設定のモデル一覧でAPIMartかKie.aiを選び、各社のサイトで発行したキーを貼り付けます。中継サービスやローカルのComfyUIも使えます。接続作業はClaude CodeやCodexにも頼めます。', image: promoStill('newmodel'), imageAlt: '外部のAIに接続作業を依頼する設定画面' },
-      { id: 'ask', label: '指示', title: 'つくりたい映像を伝える', description: '新規プロジェクトを開き、右のエージェントに「夕暮れの路地で少年がロボットを拾う場面を、3カットで15秒に」のように伝えます。初期設定では生成前に確認が入ります。自動実行に切り替えても、取り消せない操作は毎回確認します。', image: promoStill('agent'), imageAlt: 'エージェントがキャンバスに並べた4枚のキーフレーム' },
-      { id: 'export', label: '書き出し', title: 'テイクを選び、順番を整えて書き出す', description: '気になるカットだけ、絵コンテでプロンプトやモデルを変えて撮り直せます。人物の顔をそろえるには参照カードを固定します。タイムラインで順番と尺を整え、MP4に書き出しましょう。', image: promoStill('storyboard'), imageAlt: '4カットの生成が完了した絵コンテ' },
+      { id: 'connect', label: '接続', title: 'APIキーでモデルをつなぐ', description: '設定のモデル一覧でAPIMartかKie.aiを選び、各社のサイトで発行したキーを貼り付けます。中継サービスやローカルのComfyUIも使えます。接続作業はClaude CodeやCodexにも頼めます。', imageAlt: '設定の「Add model service」：APIMartとKie.aiを接続（英語版）' },
+      { id: 'ask', label: '指示', title: 'つくりたい映像を伝える', description: '新規プロジェクトを開き、右のエージェントに「夕暮れの路地で少年がロボットを拾う場面を、3カットで15秒に」のように伝えます。初期設定では生成前に確認が入ります。自動実行に切り替えても、取り消せない操作は毎回確認します。', imageAlt: 'Nomiの入力欄に書いた指示（英語版）' },
+      { id: 'export', label: '書き出し', title: 'テイクを選び、順番を整えて書き出す', description: '気になるカットだけ、絵コンテでプロンプトやモデルを変えて撮り直せます。人物の顔をそろえるには参照カードを固定します。タイムラインで順番と尺を整え、MP4に書き出しましょう。', imageAlt: 'タイムラインに4カットを並べたプレビュー画面（英語版）' },
     ],
     installTip: 'Macでは「システム設定」→「プライバシーとセキュリティ」→「このまま開く」を、WindowsのSmartScreenでは「詳細情報」→「実行」を選びます。',
     faqTitle: 'よくある質問',

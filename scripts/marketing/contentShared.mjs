@@ -43,7 +43,6 @@ export const shared = Object.freeze({
   promoLoop: { 'zh-CN': siteFilmSrc('nomi-promo-loop'), en: siteFilmSrc('nomi-promo-loop-en'), ja: siteFilmSrc('nomi-promo-loop-en') },
 })
 
-export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`
 
 /**
  * 首页的画面，全部来自我们自己的片子和真组件（中英各一张，日文用英文版）。尺寸写死防跳版。
@@ -57,6 +56,12 @@ const HOME_SHOT_SIZES = Object.freeze({
   'step-layer': { width: 1840, height: 1208 },
   'step-sound': { width: 2000, height: 990 },
   'step-formats': { width: 1120, height: 579 },
+  // 上手页和功能页：前两张是片子里的真组件画面（RELAY 36 秒、37 秒），后三张是真软件截图的局部放大。
+  'step-ask': { width: 1120, height: 456 },
+  'agent-reply': { width: 1120, height: 519 },
+  'step-connect': { width: 548, height: 206 },
+  'agent-permission': { width: 450, height: 482 },
+  'agent-connect': { width: 872, height: 600 },
 })
 export const homeShot = (name, locale) => {
   const size = HOME_SHOT_SIZES[name]

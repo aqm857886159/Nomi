@@ -2,7 +2,7 @@
 // 只写已合入并可验证的能力；不支持的功能（精确对口型）与平台限制（Mac 未苹果签名）照实说明。保留截图集中在 FEATURE_SHOT_DIMS。
 import { localizedRoutes } from './routes.mjs'
 import { agentPermissions } from './agent-permissions.mjs'
-import { contentByLocale } from './content.mjs'
+import { contentByLocale, homeShot } from './content.mjs'
 import { FILMS, filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from './films.mjs'
 import { libraryPaths } from './library/data.mjs'
 import { lessonLink } from './watch-pages.mjs'
@@ -13,20 +13,15 @@ import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } fr
 
 const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
 
-/** 未由单片替代的能力保留界面截图（2026-12-07 实采，中英分版本裁切，避开浮动角标）。 */
-const FEATURE_SHOT_DIMS = {
-  'canvas-list-view': { width: 1200, height: 496 },
-  'agent-ask-cards': { width: 1200, height: 850 },
-  'agent-permission': { width: 1200, height: 850 },
-  'agent-connect-assistant': { width: 1200, height: 919 },
+/** 没有单片讲的能力配一张真画面（图和尺寸都在 contentShared.mjs 的 homeShot）。 */
+const FEATURE_SHOTS = {
+  'canvas-list-view': 'live-demo',
+  'agent-ask-cards': 'agent-reply',
+  'agent-permission': 'agent-permission',
+  'agent-connect-assistant': 'agent-connect',
 }
 
-function featureShotFor(id, locale) {
-  const dims = FEATURE_SHOT_DIMS[id]
-  if (!dims) return null
-  const suffix = locale === 'zh-CN' ? 'zh' : 'en'
-  return { src: `/assets/features-2026-12-07/${id}-${suffix}.webp`, ...dims }
-}
+const featureShotFor = (id, locale) => (FEATURE_SHOTS[id] ? homeShot(FEATURE_SHOTS[id], locale) : null)
 
 const zhCN = {
   path: '/features',
@@ -345,13 +340,14 @@ export function renderFeatures(locale, runtimeFacts) {
     const shot = featureShotFor(item.id, locale)
     const flip = shotIndex++ % 2 ? ' flip' : ''
     const link = item.link ? `<a class="text-link" href="${escapeAttr(localizedPath(locale, item.link.path))}">${escapeText(item.link.label)} →</a>` : ''
+    const links = link + lessonLink(item.id, locale)
     return `<section class="block" id="${escapeAttr(item.id)}">
   <div class="wrap pair${flip}">
     <div class="feature-copy">
       <h2>${escapeText(item.title)}</h2>
       <p class="body">${escapeText(item.body)}</p>
       <ul class="bullets">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
-      <div class="actions">${link}${lessonLink(item.id, locale)}</div>
+      ${links ? `<div class="actions">${links}</div>` : ''}
     </div>
     <figure class="shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async" /></figure>
   </div>

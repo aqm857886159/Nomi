@@ -25,6 +25,7 @@ export const proseCss = `
 .prose blockquote { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-left: 3px solid var(--accent); border-radius: var(--radius-card); background: var(--bg-surface); }
 .prose blockquote > :first-child { margin-top: 0; }
 .prose hr { margin: var(--space-5) 0; border: 0; border-top: 1px solid var(--border-subtle); }
+.prose hr:has(+ h2) { display: none; }
 `
 
 const libraryOnlyCss = `
@@ -44,7 +45,7 @@ const libraryOnlyCss = `
 .prompt-text { padding: var(--space-3) var(--space-3) var(--space-6); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-canvas); color: var(--fg-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .media-card .prompt-text, .card .prompt-text { max-height: calc(var(--space-7) * 3); overflow: auto; }
 .prose pre.prompt-text { margin: 0; padding-bottom: var(--space-6); }
-.slot { padding-inline: var(--space-1); border-radius: var(--radius-control); background: var(--accent-tint); color: var(--accent); }
+.slot { word-break: keep-all; padding-inline: var(--space-1); border-radius: var(--radius-control); background: var(--accent-tint); color: var(--accent); }
 .prompt-block .copy-button { position: absolute; right: var(--space-2); bottom: var(--space-2); }
 .alt-name { font-size: var(--text-caption); font-weight: 400; color: var(--fg-secondary); }
 
@@ -65,6 +66,7 @@ const libraryOnlyCss = `
 /* 对比表：宽屏是表，窄屏一项一块、每行「列名：内容」，不横滑 */
 .compare-tier { display: block; margin-top: var(--space-1); font-weight: 400; color: var(--fg-secondary); }
 .cmp-table tbody th a { color: var(--accent); }
+.compare-matrix thead th { min-width: var(--space-7); word-break: keep-all; }
 @media (max-width: 760px) {
   .cmp-wrap { overflow: visible; }
   .cmp-table, .cmp-table tbody, .cmp-table tr, .cmp-table th, .cmp-table td { display: block; width: auto; min-width: 0; }

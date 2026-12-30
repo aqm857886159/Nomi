@@ -26,7 +26,7 @@ const zhCN = {
         { q: '可灵 3.0、Seedance 2.0、Veo 3.1 Fast、Suno V6 这些模型怎么看各自参考价？', a: `可灵 3.0、Nano Banana Pro、GPT Image 2 等已对照厂商官网公开价的行展示在本节末尾的参考价表与「价格」页；Seedance 2.0、Seedance 2.5、Veo 3.1 Fast 与 Suno V6 均在「价格」页单列 ${PRICE_CHECKED} 核对的 APIMart 公开参考价，并在画布发送键旁实时预估。` },
         { q: '点击生成前能知道这一镜大概花多少吗？', a: '可以。Nomi 在画布发送按钮旁提供悬浮计费胶囊，根据你当前选定的模型、清晰度和时长提前估出参考用量；生成完成后按服务商实际返回记账。' },
         { home: true, q: '有没有不花钱也能跑通测试的方法？', a: '有两条路：一是在设置接入魔搭社区等提供免费额度的渠道，二是把计算路由切到你自己的本地 ComfyUI；另外在做高清成片前也可以先用画布的样片模式低成本验证构图。' },
-        { q: '为什么不同页面上不直接写死绝对低价？', a: `各模型渠道与官方定价随时间动态调整，Nomi 不经手交易也不保证任意渠道在任意时段一定最低；我们只展示标注了核对日期（${PRICE_CHECKED}）和公开出处的参考价对照表。` },
+        { q: '为什么价格都写着核对日期，不说「全网最低」？', a: `各模型渠道与官方定价随时间动态调整，Nomi 不经手交易也不保证任意渠道在任意时段一定最低；我们只展示标注了核对日期（${PRICE_CHECKED}）和公开出处的参考价对照表。` },
       ],
     },
     {
@@ -85,7 +85,7 @@ const english = {
         { q: 'Where can I check reference rates for Kling 3.0, Seedance 2.0, Veo 3.1 Fast, and Suno V6?', a: `Rates verified against vendor public pricing (Kling 3.0, Nano Banana Pro, GPT Image 2) appear in the table at the end of this section and on the Pricing page. Seedance 2.0, Seedance 2.5, Veo 3.1 Fast, and Suno V6 APIMart rates as of ${PRICE_CHECKED} are listed separately on the Pricing page and estimated live in the canvas composer.` },
         { q: 'Can I preview estimated cost before clicking Generate?', a: 'Yes. Selecting a model, resolution, and duration on the canvas updates the pre-run estimate capsule beside the send button before your task launches.' },
         { home: true, q: 'Can I test workflows without paying first?', a: 'Yes — connect free model tiers such as ModelScope or route image/video generation through your own local ComfyUI setup, and use lower-cost draft/sample modes to validate framing before final renders.' },
-        { q: 'Why does Nomi avoid blanket lowest-price claims?', a: `Provider pricing moves dynamically and Nomi does not control upstream billing. We publish checked reference sheets stamped with an exact date (${PRICE_CHECKED}) and public source links.` },
+        { q: 'Why do prices carry a check date instead of a “lowest price” claim?', a: `Provider pricing moves dynamically and Nomi does not control upstream billing. We publish checked reference sheets stamped with an exact date (${PRICE_CHECKED}) and public source links.` },
       ],
     },
     {
@@ -205,7 +205,7 @@ export function renderFaqPage(locale, runtimeFacts) {
     titleLead: content.footer.faq,
     anchors,
     actions: [
-      { label: content.nav.pricing, href: '/pricing', primary: true },
+      { label: content.nav.pricing, href: '/pricing' },
       { label: content.nav.quickstart, href: '/quickstart' },
     ],
     crumbs,

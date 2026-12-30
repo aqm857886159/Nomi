@@ -55,7 +55,7 @@ function renderHero(content, shared, locale, poster, filmSrc, fileExists) {
     <p class="lede">${escapeText(hero.lede)}</p>
     <div class="actions">
       <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>${filmSrc ? `\n      ${renderWatchFilmLink({ filmSrc, label: hero.play })}` : ''}
-      <span class="caption">${escapeText(hero.platforms)}</span>
+      <span class="meta">${escapeText(hero.platforms)}</span>
     </div>
     <div id="film" role="group" aria-label="${escapeAttr(hero.filmLabel)}">${frame}</div>
   </div>
@@ -182,7 +182,7 @@ function renderCost(content, locale) {
   <div class="wrap reading">
     <div class="stack">
       <h2 id="same-models-title">${lines(price.titleLines)}</h2>
-      <p class="note">${escapeText(price.body)}</p>
+      <p class="body">${escapeText(price.body)}</p>
     </div>
     <div class="stack">${renderPriceTable(locale)}<div class="actions">${links}</div></div>
   </div>
@@ -210,7 +210,7 @@ function renderClosing(content) {
       <h2 id="download-title-home">${lines(closing.titleLines)}</h2>
       <div class="actions">
         <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>
-        <span class="caption">${escapeText(hero.platforms)}</span>
+        <span class="meta">${escapeText(hero.platforms)}</span>
       </div>
     </div>
     <div><figure class="shot">${shotImg(homeStill('nomi-window'), closing.alt)}</figure></div>
@@ -248,7 +248,7 @@ function renderCommunity(content, shared, locale) {
         <p>${escapeText(c.teamsDescription)}</p>
         <div class="actions">
           <a class="button" href="${escapeAttr(shared.businessUrl)}" ${externalAttrs}>${escapeText(c.submit)}</a>
-          <span class="caption">${escapeText(fillTemplate(c.teamsWechat, { wechatId: shared.wechatId }))}</span>
+          <span class="meta">${escapeText(fillTemplate(c.teamsWechat, { wechatId: shared.wechatId }))}</span>
         </div>
       </div>
     </div>
@@ -256,13 +256,16 @@ function renderCommunity(content, shared, locale) {
 </section>`
 }
 
+/** 上手四步里后三步各一张真画面。 */
+const QUICKSTART_SHOTS = { connect: 'step-connect', ask: 'step-ask', export: 'hero' }
+
 function renderQuickstartMain(content, shared, version) {
   const q = content.quickstart
   const locale = content.htmlLang
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
-      ? `<div class="stack"><p class="caption"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${installHelp(content, escapeText(q.installTip))}</div>`
-      : `<div><figure class="shot"><img src="${escapeAttr(step.image)}" alt="${escapeAttr(step.imageAlt)}" width="1920" height="1080" loading="lazy" decoding="async" /></figure></div>`
+      ? `<div class="stack"><p class="meta"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${installHelp(content, escapeText(q.installTip))}</div>`
+      : `<figure class="shot">${shotImg(homeShot(QUICKSTART_SHOTS[step.id], locale), step.imageAlt)}</figure>`
     return `<section class="block step" id="step-${escapeAttr(step.id)}">
   <div class="wrap pair">
     <div>
@@ -291,7 +294,7 @@ function renderQuickstartMain(content, shared, version) {
   const next = [...q.next, ...entries].map((item) => `<a class="button" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)}</a>`).join('')
   return `<section class="page-hero">
   <div class="wrap">
-    <h1><span>${escapeText(q.titleLead)}</span> <em>${escapeText(q.titleEmphasis)}</em></h1>
+    <h1>${escapeText(`${q.titleLead}${locale === 'en' ? ' ' : ''}${q.titleEmphasis}`)}</h1>
   </div>
 </section>
 ${steps}

@@ -1,4 +1,4 @@
-import { macFloor, promoStill, zhPermissionSummary } from './contentShared.mjs'
+import { macFloor, zhPermissionSummary } from './contentShared.mjs'
 
 export const zhCN = {
   path: '/',
@@ -99,9 +99,9 @@ export const zhCN = {
     titleEmphasis: '到第一个镜头。',
     steps: [
       { id: 'install', label: '下载安装', title: '下载对应你电脑的安装包', description: '安装包暂时没有做签名，第一次打开系统会拦一下，照下面做就行。' },
-      { id: 'connect', label: '接模型', title: '接一个模型，贴一个 Key', description: '打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。', image: promoStill('newmodel'), imageAlt: '设置里的「用 AI 帮我接入」卡片' },
-      { id: 'ask', label: '跟 Agent 说', title: '说你想拍什么', description: `新建项目，在右边的 Agent 面板里用大白话说：拍什么、几个镜头、大概多长。${zhPermissionSummary}`, image: promoStill('agent'), imageAlt: 'Agent 在画布上出了四张关键帧' },
-      { id: 'export', label: '挑片导出', title: '挑满意的版本，排好，导出', description: '不满意的镜头在分镜表里改提示词、换模型、再生成一版；角色要统一就锁一张参考卡。排好时间轴，导出 MP4。', image: promoStill('storyboard'), imageAlt: '分镜表里四个镜头都已出片' },
+      { id: 'connect', label: '接模型', title: '接一个模型，贴一个 Key', description: '打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。', imageAlt: '设置里的「添加模型服务」：接入 APIMart、接入 Kie.ai' },
+      { id: 'ask', label: '跟 Agent 说', title: '说你想拍什么', description: `新建项目，在右边的 Agent 面板里用大白话说：拍什么、几个镜头、大概多长。${zhPermissionSummary}`, imageAlt: '在 Nomi 的输入框里写一句要求，右下角是「批准」和发送' },
+      { id: 'export', label: '挑片导出', title: '挑满意的版本，排好，导出', description: '不满意的镜头在分镜表里改提示词、换模型、再生成一版；角色要统一就锁一张参考卡。排好时间轴，导出 MP4。', imageAlt: '预览页：四个镜头排在时间轴上，右上角是「导出 MP4」' },
     ],
     installTip: 'macOS：第一次打开被拦时，到「系统设置 → 隐私与安全性」点「仍要打开」。Windows：提示风险时点「更多信息 → 仍要运行」。',
     faqTitle: '常见问题',

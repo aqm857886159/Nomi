@@ -129,9 +129,10 @@ export function probeFoundation({ edges = true } = {}) {
     if (!full && boxed(el, style)) { add(left, box.left, el); add(right, box.right, el); return }
     if (!full && (hasOwnText(el) || /^(?:H[1-6]|P)$/.test(el.tagName))) { add(left, el.tagName === 'BLOCKQUOTE' ? box.left : innerLeft, el); return }
     const kids = [...el.children].filter((kid) => shown(kid) && !/^(?:absolute|fixed)$/.test(getComputedStyle(kid).position))
-    // 一行里有没有左右并排的两块（不看书写次序：图文互换过左右的也是一行）。
+    // 一行里有没有左右并排的两块（不看书写次序：图文互换过左右的也是一行）；多列的格子哪怕只放了一张卡，也按格子的外框算。
     const boxes = kids.map((kid) => kid.getBoundingClientRect())
-    const row = /grid|flex/.test(style.display) && boxes.some((a) => boxes.some((b) => b.left >= a.right - 1 && b.top < a.bottom && b.bottom > a.top))
+    const row = (style.display === 'grid' && style.gridTemplateColumns.split(' ').length > 1)
+      || (/grid|flex/.test(style.display) && boxes.some((a) => boxes.some((b) => b.left >= a.right - 1 && b.top < a.bottom && b.bottom > a.top)))
     if (row && !full) {
       add(left, innerLeft, el); add(right, innerRight, el)
       for (const kid of kids) {

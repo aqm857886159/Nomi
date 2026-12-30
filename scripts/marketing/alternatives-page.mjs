@@ -196,14 +196,12 @@ export function metaFor(locale) {
 function renderSources(locale, page, repositoryUrl) {
   const urls = libtvSources()
   const links = urls.map((url) => `<li><a href="${escapeAttr(url)}" ${externalAttrs}>${escapeText(pathOf(url))}</a></li>`).join('')
-  const head = locale === 'zh-CN' ? `${page.sourcesLabel}（${libtv.checkedOn} 核对）` : `${page.sourcesLabel} (checked ${libtv.checkedOn})`
   return `<section class="block fine-print" data-board="alt.sources">
   <div class="wrap reading">
     <h2>${escapeText(page.sourcesLabel)}</h2>
     <div class="stack">
-      <p class="note">${escapeText(head)}</p>
       <ul class="alt-sources">${links}</ul>
-      <p class="note"><a href="${escapeAttr(`${repositoryUrl}/issues/new`)}" ${externalAttrs}>${escapeText(page.report)}</a></p>
+      <p><a class="text-link" href="${escapeAttr(`${repositoryUrl}/issues/new`)}" ${externalAttrs}>${escapeText(page.report)}</a></p>
       ${note(escapeText(page.staleNote))}
       ${note(escapeText(page.trademark), 'data-board="alt.trademark"')}
     </div>

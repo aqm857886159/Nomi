@@ -297,7 +297,6 @@ const COPY = {
       `两步合计视频 ${SNAPSHOT_COST_SUMMARY.twoStepVideoTotal}，加上 12 张 2K 关键帧 ${SNAPSHOT_COST_SUMMARY.keyframeTotal}，共 ${SNAPSHOT_COST_SUMMARY.twoStepWithKeyframes}；光视频一项比全程 1080p 少花 ${SNAPSHOT_COST_SUMMARY.twoStepSavings}。`,
     ],
     sampleHonest: `这里先说一句实话：普通模型换清晰度重跑一次，画面不会和 480p 试拍那条一模一样——低清试的是动作、节奏和提示词写法。当前只有带「样片模式」的 Seedance 2.5（样片模式）能直接照着那条 480p 样片出 1080p 成片（72 小时内用样片号点「出高清」，不重发提示词和参考）：样片阶段按 Seedance 2.5 的 480p 算（${SNAPSHOT_COST_SUMMARY.sampleDraftRate} / 秒，30 秒试 2 轮约 ${SNAPSHOT_COST_SUMMARY.sampleDraftTwoTakes}）；出高清这一步 APIMart 按 token 单价结算，不按固定每秒标价（同日普通 Seedance 2.5 的 1080p 公开价为 ${SNAPSHOT_COST_SUMMARY.sampleFinalRefRate} / 秒，供参考）。`,
-    sourceLine: `以上数字均为预估，${SNAPSHOT_COST_DISCLAIMER['zh-CN']}`,
   },
   en: {
     heading: 'What does a 30-second AI ad cost by shots and resolution?',
@@ -318,7 +317,6 @@ const COPY = {
       `Combined video is ${SNAPSHOT_COST_SUMMARY.twoStepVideoTotal}, plus 12 keyframes at ${SNAPSHOT_COST_SUMMARY.keyframeTotal} = ${SNAPSHOT_COST_SUMMARY.twoStepWithKeyframes} total — saving ${SNAPSHOT_COST_SUMMARY.twoStepSavings} on video renders alone.`,
     ],
     sampleHonest: `One honest caveat: on standard models, re-running a shot at 1080p generates a new take rather than an exact frame-for-frame copy of the 480p clip — the draft pass validates motion, pacing, and prompt wording. Right now, only Seedance 2.5 (Draft mode) upgrades a completed 480p draft directly into a matching 1080p final (via Make HD within 72 hours using the draft task ID, without resending prompts or references): drafts bill at Seedance 2.5's 480p rate (${SNAPSHOT_COST_SUMMARY.sampleDraftRate}/s, or ~${SNAPSHOT_COST_SUMMARY.sampleDraftTwoTakes} for 2 passes of 30s), while Make HD settles on APIMart by token unit price rather than a fixed per-second table (standard Seedance 2.5 at 1080p is ${SNAPSHOT_COST_SUMMARY.sampleFinalRefRate}/s for reference).`,
-    sourceLine: `All figures above are estimates. ${SNAPSHOT_COST_DISCLAIMER.en}`,
   },
 }
 
@@ -344,7 +342,6 @@ export function renderAdCostBreakdown(locale) {
       <p>${escapeHtml(copy.twoStepIntro)}</p>
       <ul class="bullets">${stepsHtml}</ul>
       <p>${escapeHtml(copy.sampleHonest)}</p>
-      <p class="note">${escapeHtml(copy.sourceLine)}</p>
     </div>
   </div>
 </section>`

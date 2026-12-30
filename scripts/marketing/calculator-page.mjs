@@ -36,7 +36,6 @@ const zhCN = {
     alt: 'Nomi 画布上参考图和首尾帧接好后，发送键旁显示这一镜约多少积分',
     width: 1280,
     height: 800,
-    label: '画布发任务前，发送键旁会先显示这一镜约多少积分，确认后再点发送。',
   },
   caseTitle: '我们自己做过的一条实测片：为什么重做预算不能按 1 次算',
   caseBody: '我们做过一条 22.25 秒的雪夜车站短片，最后成片只用了 2 镜（1 条远景接 1 条已有近景）。就为了远景里四只小鸟落位不乱，那一轮 MiniMax H3 跑了 8 次有效生成才挑出第 7 条，而且第 56 帧还是多飞进来一只鸟，最后在第 53 帧切走并用落地声接上。',
@@ -90,7 +89,6 @@ const english = {
     alt: 'Nomi canvas showing reference and start/end frames wired to a shot with the pre-run credit estimate next to Send',
     width: 1280,
     height: 800,
-    label: 'The canvas shows the estimated credits next to the send button before you submit a shot.',
   },
   caseTitle: 'A real short we built: why 1-take budgets fail in practice',
   caseBody: 'In our 22.25-second snow-station short, the final edit uses just 2 shots (one wide shot cut into an existing close-up). Getting the wide shot clean took 8 completed MiniMax H3 takes before we picked take 7 — and an extra bird still entered at frame 56, so we cut away at frame 53 and landed the fourth thump over the close-up.',
@@ -273,7 +271,6 @@ ${renderAdCostBreakdown(locale)}
     <div class="stack">
       <ol class="bullets">${workflowList}</ol>
       <figure class="shot"><img src="${escapeAttr(page.workflowShot.src)}" alt="${escapeAttr(page.workflowShot.alt)}" width="${page.workflowShot.width}" height="${page.workflowShot.height}" loading="lazy" decoding="async" /></figure>
-      <p class="note">${escapeText(page.workflowShot.label)}</p>
     </div>
   </div>
 </section>

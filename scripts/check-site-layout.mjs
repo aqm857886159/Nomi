@@ -1,23 +1,35 @@
 #!/usr/bin/env node
-// 官网图文两栏版面门岗（2026-12-20）。
+// 官网版面门岗：两把尺子，同一次开页量完。
 //
-// 毛病：左边的图和右边的文字排不齐（用户 12-20）。老首页价格区左栏比右栏长 107px，格子等高也看不出来。
+// 一、底子（2026-12-31，规则和量法在 lib/siteStyleRules.mjs）：很多人先后往同一个站添东西，怎么让它始终像一个人做的。
+//   写不出来 = 页面样式里直接写一个字号、颜色、圆角、间距、宽度的数就红，数只活在 marketing/tokens.css；
+//   整页量   = 1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、同一行卡片标题齐平；390 宽没有吸住压正文的目录。
+//   390 左右晃由 check-site-orphan-lines 逐页量，不写第二遍。
+//
+// 二、图文两栏（2026-12-20）。毛病：左边的图和右边的文字排不齐（用户 12-20）。老首页价格区左栏比右栏长 107px，格子等高也看不出来。
 // 所以这里不量格子，量「看得见的内容」：
 //   两栏 = 按真实版面认（不看类名）：某元素是 grid 或横向 flex，恰有两个并排的可见子块，一块带图/表/svg 等媒体、另一块有文字。
 //   对齐 = 两栏各自内容块（文字行、图片、表格的并集）的竖直中线差 ≤8px，1440 和 1024 宽、中英都量。
-//   外壳 = 认出的两栏只许两种：`.pair`（图文行，量中线）和 `.cols`（各自很长的内容并排，居中会难看，量上沿 ≤4px）；styles.mjs 里各一份。自己再写一个两栏就红。
+//   外壳 = 认出的两栏只许三种，styles.mjs 里各一份：`.pair`（图文各半，量中线）、`.cols`（各自很长的内容并排，居中会难看，量上沿 ≤4px）、
+//   `.reading`（左边一条标签、右边正文；右边就是一张图时按图文行量中线，否则量上沿）。自己再写一个两栏就红。
 // 外部请求一律拦掉，页面用本机后备字（同短末行门岗）。
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
+import { listHtmlFiles, readRelative } from './marketing/html-scan.mjs'
 import { baseRoute } from './marketing/routes.mjs'
 import { listSitePages, startStaticServer } from './check-site-orphan-lines.mjs'
+import { foundationProblems, probeFoundation, rawPageStyles, rawStyleValues } from './lib/siteStyleRules.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PAIR_WIDTHS = Object.freeze([1440, 1024])
 export const PAIR_MIDLINE_TOLERANCE_PX = 8
 export const PAIR_TOP_TOLERANCE_PX = 4
-/** 文档站（Starlight，另一套生成器）与技能附属资料小页（noindex，仅作内容载体）不归这条门岗。 */
+export const PHONE_WIDTH = 390
+/** 文档站自己的那份样式：框架带来的 CSS 不归我们，这份归。 */
+export const DOCS_CSS = 'marketing-docs/src/styles/nomi.css'
+/** 文档站（Starlight，另一套生成器）与技能附属资料小页（noindex，仅作内容载体）：不量两栏和边线。 */
 export const isGeneratedPage = (page) => !/^\/docs(?:[./]|$)/.test(baseRoute(page)) && !/^\/skills\/[^/]+\/files\//.test(baseRoute(page))
 
 /** 浏览器里：找出所有图文两栏，量两栏内容块的竖直中线。 */
@@ -78,7 +90,7 @@ export function probePairs() {
     rows.push({
       selector: `${parent.tagName.toLowerCase()}${parent.className && typeof parent.className === 'string' ? '.' + parent.className.trim().split(/\s+/).join('.') : ''}`,
       id: parent.closest('[id]')?.id ?? '',
-      shell: parent.classList.contains('pair') ? 'pair' : parent.classList.contains('cols') ? 'cols' : '',
+      shell: parent.classList.contains('pair') ? 'pair' : parent.classList.contains('cols') ? 'cols' : parent.classList.contains('reading') ? (parent.matches(':has(> figure)') ? 'pair' : 'cols') : '',
       topDelta: Math.abs(a.top - b.top),
       midlineDelta: Math.abs((ca.top + ca.bottom) / 2 - (cb.top + cb.bottom) / 2),
     })
@@ -86,36 +98,62 @@ export function probePairs() {
   return rows
 }
 
-export async function measurePairs({ siteDir, pages, widths = PAIR_WIDTHS, css = '' }) {
+/** 逐页打开量一遍：rows = 图文两栏；foundation = 底子（文档站的版式是框架的，只量字号和卡片标题，不量边线）。 */
+export async function measureLayout({ siteDir, pages, widths = PAIR_WIDTHS, css = '', concurrency = 4 }) {
   const { server, origin } = await startStaticServer(siteDir)
   const browser = await chromium.launch()
   const rows = []
-  try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const foundation = []
+  const queue = [...pages]
+  const worker = async () => {
+    const context = await browser.newContext({ viewport: { width: widths[0], height: 900 } })
     await context.route((url) => !url.href.startsWith(origin), (route) => route.abort())
     const tab = await context.newPage()
-    for (const page of pages) {
+    for (let page = queue.shift(); page; page = queue.shift()) {
+      const generated = isGeneratedPage(page)
+      await tab.setViewportSize({ width: widths[0], height: 900 })
+      await tab.goto(origin + page, { waitUntil: 'load' })
+      if (css) await tab.addStyleTag({ content: css })
+      await tab.evaluate(() => document.fonts.ready)
+      foundation.push(...foundationProblems(page, await tab.evaluate(probeFoundation, { edges: generated })))
+      if (!generated) continue
       for (const width of widths) {
         await tab.setViewportSize({ width, height: 900 })
-        await tab.goto(origin + page, { waitUntil: 'load' })
-        if (css) await tab.addStyleTag({ content: css })
-        await tab.evaluate(() => document.fonts.ready)
         for (const row of await tab.evaluate(probePairs)) rows.push({ page, width, ...row })
       }
+      await tab.setViewportSize({ width: PHONE_WIDTH, height: 844 })
+      foundation.push(...foundationProblems(page, await tab.evaluate(probeFoundation, { edges: false }), { phone: true }))
     }
+    await context.close()
+  }
+  try {
+    await Promise.all(Array.from({ length: Math.min(concurrency, pages.length) }, worker))
   } finally {
     await browser.close()
     server.close()
   }
-  return rows
+  const byPage = (a, b) => (a.page === b.page ? b.width - a.width : a.page.localeCompare(b.page))
+  return { rows: rows.sort(byPage), foundation: foundation.sort() }
+}
+
+/** 样式里直接写的数：主站每一页真正发出去的样式，加文档站自己那份。同一条在很多页出现只报一次，后面写明多少页。 */
+export function rawStyleProblems(pages, readPage, docsCss) {
+  const seen = new Map()
+  const note = (where, item) => {
+    const key = `${item.kind}：${item.selector} { ${item.declaration} }`
+    seen.set(key, [...(seen.get(key) ?? []), where])
+  }
+  for (const page of pages) for (const item of rawPageStyles(readPage(page))) note(page, item)
+  for (const item of rawStyleValues(docsCss)) note(DOCS_CSS, item)
+  return [...seen].map(([key, where]) => `直接写了${key}（${where[0]}${where.length > 1 ? ` 等 ${where.length} 页` : ''}）`)
 }
 
 export function pairProblems(rows, tolerance = PAIR_MIDLINE_TOLERANCE_PX) {
   const problems = []
   for (const row of rows) {
     const where = `${row.page} @${row.width}px ${row.selector}${row.id ? `（#${row.id}）` : ''}`
-    if (!row.shell) problems.push(`${where}：自己写了两栏外壳。两栏只用 .pair（图文行）或 .cols（长内容并排）`)
-    if (row.shell === 'cols' && row.topDelta > PAIR_TOP_TOLERANCE_PX) problems.push(`${where}：.cols 两栏上沿差 ${row.topDelta.toFixed(1)}px（容差 ${PAIR_TOP_TOLERANCE_PX}px）`)
+    if (!row.shell) problems.push(`${where}：自己写了两栏外壳。两栏只用 .pair（图文行）、.cols（长内容并排）或 .reading（左标签右正文）`)
+    if (row.shell === 'cols' && row.topDelta > PAIR_TOP_TOLERANCE_PX) problems.push(`${where}：两栏上沿差 ${row.topDelta.toFixed(1)}px（容差 ${PAIR_TOP_TOLERANCE_PX}px）`)
     if (row.shell !== 'cols' && row.midlineDelta > tolerance) problems.push(`${where}：左右内容块竖直中线差 ${row.midlineDelta.toFixed(1)}px（容差 ${tolerance}px）`)
   }
   return problems
@@ -123,17 +161,26 @@ export function pairProblems(rows, tolerance = PAIR_MIDLINE_TOLERANCE_PX) {
 
 async function main() {
   const siteDir = path.join(repoRoot, 'marketing')
-  const pages = listSitePages(siteDir).filter(isGeneratedPage)
-  const rows = await measurePairs({ siteDir, pages })
-  const problems = pairProblems(rows)
-  if (!rows.length) problems.push('没有量到任何图文两栏：首页价格区和社区区本该有')
-  if (problems.length) {
-    console.error(`✖ 官网图文两栏版面门岗未通过（${problems.length} 处）`)
+  const all = listSitePages(siteDir)
+  const isDocs = (page) => /^\/docs(?:[./]|$)/.test(baseRoute(page))
+  // 样式这把尺子连技能附属资料小页也扫：它们不量版面，但用的是同一份样式。
+  const styled = listHtmlFiles(repoRoot).filter((file) => !isDocs(file.replace(/^marketing/, '')))
+  const raw = rawStyleProblems(styled, (file) => readRelative(repoRoot, file), fs.readFileSync(path.join(repoRoot, DOCS_CSS), 'utf8'))
+  const measured = all.filter((page) => isDocs(page) || isGeneratedPage(page))
+  const { rows, foundation } = await measureLayout({ siteDir, pages: measured })
+  const pairs = pairProblems(rows)
+  if (!rows.length) pairs.push('没有量到任何图文两栏：首页的分镜步骤和下载区本该有')
+  const report = (title, problems, fix) => {
+    if (!problems.length) return
+    console.error(`✖ ${title}（${problems.length} 处）`)
     for (const line of problems.slice(0, 40)) console.error(`  - ${line}`)
-    console.error('  → 两栏只用 .pair / .cols（styles.mjs）；.pair 的内容块中线要对齐。')
-    return 1
+    console.error(`  → ${fix}`)
   }
-  console.log(`✅ 官网图文两栏版面门岗通过：${pages.length} 页 × ${PAIR_WIDTHS.join(' / ')}px，共 ${rows.length} 个两栏，中线差都 ≤${PAIR_MIDLINE_TOLERANCE_PX}px，外壳都是 .pair / .cols`)
+  report('官网样式里直接写了数', raw, '改用 scripts/marketing/tokens.css 里的名字。名字不够用，先想是不是又多了一档；真要加，加在 tokens.css，不加在页面里。')
+  report('官网整页没守住底子', foundation, '用现成零件（styles.mjs：.wrap / .reading / .card-grid / .card）摆，不为一页另开宽度、字号或缩进。')
+  report('官网图文两栏没对齐', pairs, '两栏只用 .pair / .cols / .reading（styles.mjs）；.pair 的内容块中线要对齐。')
+  if (raw.length + foundation.length + pairs.length) return 1
+  console.log(`✅ 官网版面门岗通过：${styled.length} 页样式里没有直接写的数；${measured.length} 页字号、边线、同行标题都守住底子；${rows.length} 个图文两栏中线差都 ≤${PAIR_MIDLINE_TOLERANCE_PX}px，外壳都是 .pair / .cols / .reading`)
   return 0
 }
 

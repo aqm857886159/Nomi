@@ -130,10 +130,10 @@ const zhCN = {
     pickOpen: '看模型详解 →',
     videoTitle: '视频模型规格与评测',
     videoNote: '注：Artificial Analysis Video Arena v2.1 以可灵 3.0 1080p 为 1,000 Elo 锚点；Higgsfield Video Arena 采用独立盲测榜单，不同榜单分数不可直接跨榜相减。',
-    videoCols: ['模型', '单次时长', '最高清晰度', 'Nomi 参考上限', '原生声音', '公开评测快照', '最适合 / 真实局限', '可接渠道'],
+    videoCols: ['模型', '单次时长', '最高清晰度', 'Nomi 参考上限', '原生声音', '公开评测', '适合什么 / 要注意', '可接渠道'],
     imageTitle: '图片模型规格与评测',
-    imageNote: '注：公开评测引自 Artificial Analysis Image T2I / Editing v2.1（2026-12 快照）；Nomi 内置各模型参数与参考上限以右侧可接渠道档案为准。',
-    imageCols: ['模型', '最高清晰度', '参考图上限', '画幅与特性', '公开评测快照', '最适合 / 真实局限', '可接渠道'],
+    imageNote: '注：公开评测引自 Artificial Analysis Image T2I / Editing v2.1（2026-12 快照）；参考图能放几张，以你在 Nomi 里选的渠道为准。',
+    imageCols: ['模型', '最高清晰度', '参考图上限', '画幅与特性', '公开评测', '适合什么 / 要注意', '可接渠道'],
     faqTitle: '混用模型与选择渠道',
     faqs: [
       { q: '同一部片子里可以同时用可灵、Seedance 2.5、Veo 3.1 和 Nano Banana 3 吗？', a: '可以。在 Nomi 的分镜表和生成画布里，每个镜头和节点都独立绑定模型与供应商。常见工作流是先用 Nano Banana 3 或 GPT Image 2.6 Sunburst 定下角色和场景关键帧，再分别交给 Seedance 2.5、可灵 3.0 或 HappyWan 生成视频。' },

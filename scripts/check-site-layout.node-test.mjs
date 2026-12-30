@@ -4,9 +4,18 @@ import { makeTempDir } from './_test-temp.mjs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { PAIR_MIDLINE_TOLERANCE_PX, isGeneratedPage, measurePairs, pairProblems } from './check-site-layout.mjs'
+import { DOCS_CSS, PAIR_MIDLINE_TOLERANCE_PX, isGeneratedPage, measureLayout, pairProblems, rawStyleProblems } from './check-site-layout.mjs'
+import { rawPageStyles, rawStyleValues } from './lib/siteStyleRules.mjs'
 
-const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../marketing')
+const here = path.dirname(fileURLToPath(import.meta.url))
+const siteDir = path.resolve(here, '../marketing')
+const OLD_DIR = path.join(here, 'fixtures/site-foundation')
+const OLD_PAGE = '/old-skill-page.html'
+/** 点过头的那一种页（技能页）加各类页一张：技能列表、提示词、模型、对比、价格、常见问题、更新、看片、首页。 */
+const FOUNDATION_PAGES = ['/skills/director-consistency.html', '/en/skills/director-consistency.html', '/skills.html', '/prompts/camera.html', '/models/seedance-2-5.html', '/models/compare.html', '/pricing.html', '/faq.html', '/changelog.html', '/watch/ai-unboxing.html', '/index.html']
+const read = (page) => fs.readFileSync(path.join(siteDir, page), 'utf8')
+const foundationOf = async (page, css) => (await measureLayout({ siteDir, pages: [page], css })).foundation
+const measurePairs = async (options) => (await measureLayout(options)).rows
 const PAGES = ['/index.html', '/en/index.html', '/ja/index.html', '/features.html', '/ja/features.html', '/ja/quickstart.html', '/quickstart.html']
 
 function fixtureSite(html) {
@@ -15,6 +24,39 @@ function fixtureSite(html) {
   return dir
 }
 const LONG = '这是一段足够长的说明文字，用来撑出左栏的高度。'.repeat(12)
+
+test('底子·正例：各类页一张，样式里没有直接写的数，字号、边线、同行标题都守住', async () => {
+  assert.deepEqual(rawStyleProblems(FOUNDATION_PAGES, read, fs.readFileSync(path.join(here, '..', DOCS_CSS), 'utf8')), [])
+  assert.deepEqual((await measureLayout({ siteDir, pages: FOUNDATION_PAGES })).foundation, [])
+})
+
+test('底子·反例：换底子之前线上的技能页，两把尺子都要红（字号 14 种、左右边线各 3 条）', async () => {
+  const kinds = new Set(rawPageStyles(fs.readFileSync(path.join(OLD_DIR, OLD_PAGE), 'utf8')).map((item) => item.kind))
+  for (const kind of ['没用底子', '颜色', '圆角', '字号', '行高', '间距', '宽度']) assert.ok(kinds.has(kind), `应当扫出「${kind}」，实际：${[...kinds].join('、')}`)
+  const { foundation } = await measureLayout({ siteDir: OLD_DIR, pages: [OLD_PAGE] })
+  for (const word of ['字号 14 种', '左边线 3 条', '右边线 3 条']) assert.ok(foundation.some((line) => line.includes(word)), `应当报「${word}」，实际：${foundation.join(' | ')}`)
+})
+
+test('底子·种坏样子 1：在好页面的样式里直接写字号、颜色、圆角、宽度的数，各红一条；写名字、一像素的线不红', () => {
+  const bad = rawPageStyles(read('/skills.html').replace('</style>', '.x { font-size: 15px; color: #fff; border-radius: 10px; max-width: 640px; }</style>'))
+  assert.deepEqual(bad.map((item) => item.kind), ['字号', '颜色', '圆角', '宽度'])
+  assert.deepEqual(rawPageStyles(read('/skills.html').replace('<main', '<main style="padding:12px"')).map((item) => item.kind), ['间距'])
+  assert.deepEqual(rawStyleValues('.x { font-size: var(--text-body); border: 1px solid var(--border-subtle); padding: 0 var(--space-3); border-radius: 50%; }'), [])
+})
+
+test('底子·种坏样子 2：同一行里有一张卡的标题被顶低，红；一节自己缩进去，多出一条左边线，红', async () => {
+  const titles = await foundationOf('/skills.html', '.card-grid > :nth-child(3n+2) :is(h2, h3) { padding-top: 0; margin-top: 24px; }')
+  assert.ok(titles.some((line) => line.includes('同一行的标题高低差')), titles.join(' | '))
+  const shifted = await foundationOf('/faq.html', 'main > .block:nth-of-type(3) > .wrap { padding-left: 90px; }')
+  assert.ok(shifted.some((line) => line.includes('主内容左边线')), shifted.join(' | '))
+})
+
+test('底子·种坏样子 3：页面自己多用一档字号、手机上目录还吸在屏幕上，都红', async () => {
+  const sizes = await foundationOf('/skills/director-consistency.html', '.prose p { font-size: 18px; } .prose li { font-size: 15px; }')
+  assert.ok(sizes.some((line) => line.includes('字号 7 种')), sizes.join(' | '))
+  const stuck = await foundationOf('/skills/director-consistency.html', '.toc { position: sticky !important; top: 0; }')
+  assert.ok(stuck.some((line) => line.includes('@390px')), stuck.join(' | '))
+})
 
 test('正例：首页、功能页、快速上手中英在 1440 和 1024 宽下，每个两栏内容块中线都对齐', async () => {
   const rows = await measurePairs({ siteDir, pages: PAGES })
