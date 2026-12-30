@@ -297,7 +297,7 @@ function settledStatus(isError: boolean, denied: boolean): V4ToolStatus {
  */
 function laneApprovalWasAnswer(note: LaneApprovalNote, args: unknown): boolean {
   if (note.decision === 'answered') return true
-  return note.decision === 'denied' && parseQuestionSheet(args) !== undefined
+  return note.decision === 'denied' && Boolean(note.reason) && parseQuestionSheet(args) !== undefined
 }
 
 /**
@@ -495,9 +495,10 @@ export function laneViewModel(
       push({
         kind: 'tool',
         receipt: denial !== undefined
-          ? laneApprovalWasAnswer(denial, args) && denial.reason
-            ? { ...withoutSummary, status: 'output-denied', answered: true as const,
-                label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
+          ? laneApprovalWasAnswer(denial, args)
+            // 没带原话的，是他在输入框里打字答的：那句话就是下面那条消息，这一行只说「已回答」。
+            ? { ...withoutSummary, status: 'output-denied', answered: true as const, label: labels.answered,
+                ...(denial.reason ? { summary: redactResidentSensitiveText(denial.reason) } : {}), trailing: '' }
             : { ...withoutSummary, status: 'output-denied', ...(denial.decision === 'cancelled' ? { trailing: labels.interrupted } : {}) }
           : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
             ...(stopOutcome === 'check' ? { stopOutcome: 'check' as const } : {}),

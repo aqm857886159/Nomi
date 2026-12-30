@@ -51,6 +51,7 @@ export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Gen
   }
   const next = shots.generating.length > 0
     ? "Do not call generate again for the shots that are generating."
-    : "Do not call generate again right now and do not redraft on your own; ask him what he would like instead.";
+    // 他打了字：下一步写在他那条消息里，这里再说「先问他要什么」就和那条打架。
+    : shots.closedBy === "user_wrote" ? "" : "Do not call generate again right now and do not redraft on your own; ask him what he would like instead.";
   return { kind: shots.generating.length > 0 ? "job_running" : "none", userSees: `${parts.join(" ")} ${next}`.trim() };
 }

@@ -10,7 +10,7 @@
 // 「先说什么后做什么」在数据里就不存在了；这道门送出去的是 `LaneProjection`，
 // 一串**有序的段**，顺序是记下来的不是推出来的。
 import type {
-  LaneApprovalDecision, LaneAttachmentResolver, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
+  LaneApprovalAnswer, LaneApprovalDecision, LaneAttachmentResolver, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
 } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shared/agentLane/laneToolContract'
 import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
@@ -74,13 +74,13 @@ export type LaneToolExecutionContext = {
    */
   approvalDecision?: LaneApprovalDecision
   /**
-   * 用户回答这道题时的**原话**（只有 `approvalDecision === 'answered'` 才有）。
+   * 用户怎么答的这道题（只有 `approvalDecision === 'answered'` 才有）。
    *
-   * `ask_user` 的 execute 读它，把这句话原样作为**成功形状**的 tool result 交回模型。
+   * `ask_user` 的 execute 读它，作为**成功形状**的 tool result 交回模型。
    * 2026-09-22 之前「他答上了」走的是 `block`，而 pi 对 block 硬编码 `isError: true`——
    * 模型收到的是一条「ask_user 失败了」，正文恰好是他那句答案（run4 六次全中）。
    */
-  approvalAnswer?: string
+  approvalAnswer?: LaneApprovalAnswer
 }
 
 export type LaneToolDescriptor = LaneToolSpec & {

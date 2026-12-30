@@ -465,7 +465,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
         recordTurnGenerationHold(input.context?.(), outcome.text)
         await generation.withdrawPresentation(operationId, 'user_wrote')
         const shots = await generation.readPresentationOutcome(operationId)
-        return decided({ outcome: 'redirected', userSaid: outcome.text, ...(shots ? { shots } : {}) })
+        return decided({ outcome: 'redirected', ...(shots ? { shots } : {}) })
       }
       // 回合被停下 / 窗口关了：**不等**收回落盘就把钩子还给 pi。这一支多半跑在退出路上，等它就是让 pi 的
       // abort 收不了尾——进程带着一个 `cancel_requested` 的半截回合退出，重开后这条对话永远停在「在跑」，

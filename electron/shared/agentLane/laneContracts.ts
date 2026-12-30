@@ -513,9 +513,13 @@ export type LaneHoldOutcome =
    * 卡待决时用户在输入框里打了字（裁决 E：那句话就是对这道闸的回答，绝不石沉大海）。
    * 它**不是** ×：「把第二镜改短点」不是在说「这份方案我不要了」。所以收回的只是这一次出价，
    * 计划留着——模型照那句话改完，对同一份草稿再出一次价。
+   * `text` 只给宿主认「先别生成」；模型读的是紧跟着的那条消息，工具结果里不再写一遍。
    */
   | Readonly<{ kind: "redirected"; text: string }>
   | Readonly<{ kind: "cancelled"; cause: LaneApprovalCancelCause }>
+
+/** 他怎么答的提问卡。在输入框里打字答的，那句话是紧跟着的一条平常消息（画面、附件都在），工具结果只说「在下一条」。 */
+export type LaneApprovalAnswer = Readonly<{ words: string; inNextMessage: boolean }>
 
 export interface LaneApprovalNote {
   readonly toolCallId: string

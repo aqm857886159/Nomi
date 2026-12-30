@@ -3,7 +3,7 @@ import { getDesktopLocale } from '../desktopLocale'
 import { uiActionLabel } from '../shared/contracts/uiActionLabels'
 import { areaEditSchema, type AreaEdit, type AreaEditRefusal, type AreaEditReply } from '../shared/agentCapabilities/areaEdit'
 import type { RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
-import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
+import { GENERATE_USER_DECISION_KEY, WROTE_INSTEAD_OF_DECIDING, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolNextAction'
 import { LaneDomainFailure, toolArgumentsRejected } from '../shared/agentLane/laneToolContract'
 import type { OpenLaneOptions } from './laneRuntimePort'
@@ -99,7 +99,7 @@ export async function decideAreaEdit(
   }
   const reply = await asked
   const sent = reply?.status === 'decided' && reply.decision === 'started'
-  if (outcome.kind === 'redirected') return decided({ outcome: 'redirected', userSaid: outcome.text }, sent)
+  if (outcome.kind === 'redirected') return decided({ outcome: 'redirected' }, sent)
   if (!reply) return notStarted('Nomi\'s window closed or reloaded before he answered.')
   if (reply.status === 'refused') return notStarted(refusalMessage(reply.reason))
   if (sent) return decided({ outcome: 'approved' }, true)
@@ -115,7 +115,7 @@ export function areaEditReceipt(result: unknown, decision: GenerateUserDecision 
   const nothingSent = 'Nothing was sent and nothing was spent. The picture is unchanged; the box and the sentence stay on it.'
   if (decision.outcome === 'redirected') {
     return { kind: edit.sent ? 'job_running' : 'none',
-      userSees: `While he was being asked to approve the edit, the user wrote: "${decision.userSaid}". ${edit.sent ? running : nothingSent} Do what he wrote; call generate with change again only if he still wants an edit.` }
+      userSees: `${WROTE_INSTEAD_OF_DECIDING} ${edit.sent ? running : nothingSent}` }
   }
   if (decision.outcome === 'approved') return { kind: 'job_running', userSees: `The user approved. ${running}` }
   return { kind: 'none', userSees: `The user did not approve the edit. ${nothingSent} Acknowledge it briefly and wait for what he wants; do not ask again on your own.` }

@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import type { Model, Vendor } from '../catalog/types'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-pointed-request-'))
@@ -28,7 +29,11 @@ import { regionPixels, type RegionRect } from '../shared/imageRegion'
 import { encodeMention } from '../shared/storyboard/promptMentions'
 import { thingUrl, type Thing } from '../shared/thingLink'
 import { formatCreatorWordsForCompaction } from './laneContextBudget.mts'
+import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { extendedLaneInputs } from '../../tests/setup/extendedLanePorts'
 import { createDesktopLaneInput } from './laneDesktopInput'
+import { createLaneExtendedDesktopPorts } from './laneExtendedDesktopPorts'
+import { openLane } from './laneHost.mjs'
 import { callModelOnce } from './laneModelCall.mjs'
 
 const ffmpeg = resolveFfmpegPath()!
@@ -159,6 +164,57 @@ describe('句子里的 ① 对着的，就是他圈的那块画面', () => {
     const handles = message.details.contextSnapshot!.handles.map((handle) => ({ ...handle, extensions: { name: 3 } }))
     const { text } = await sent({ ...message, details: { ...message.details, contextSnapshot: { version: AGENT_CONTEXT_SNAPSHOT_VERSION, handles } } })
     expect(text).toContain('① 调亮')
+  })
+})
+
+describe('问价卡开着时圈一块说一句', () => {
+  it('卡收回，那一块的画面和他的话照平常发出去、只出现一次；没生成、没扣费、没多跑一轮', async ({ onTestFinished }) => {
+    const projectDir = makeTempDir('lane-circled-while-asked-')
+    onTestFinished(() => cleanupTestTemp(projectDir))
+    const http = await createHttpFixture([
+      { type: 'tool', calls: [{ id: 'priced', name: 'generate', arguments: { operationId: 'op-1' } }] },
+      { type: 'text', text: '好。' },
+    ])
+    onTestFinished(http.close)
+    const withdrawPresentation = vi.fn(async () => undefined)
+    const tryExecute = vi.fn(async () => ({ ok: true as const, result: { operationId: 'op-1', nextAction: 'await_user' } }))
+    const ports = createLaneExtendedDesktopPorts({
+      ...extendedLaneInputs({ projectId: 'p1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 }),
+      generation: () => ({ tryExecute, withdrawPresentation, dispose: vi.fn(), readPresentationOutcome: async () => (
+        { closedBy: 'user_wrote' as const, generating: [], failedBeforeSending: [], removed: [], takenByCanvas: [], undecided: [{ shotId: 's1', reason: 'user_wrote' as const }] }) }),
+      spendCard: { whenCardCloses: () => ({ closed: new Promise<void>(() => {}), settled: Promise.resolve(), dispose: vi.fn() }) },
+    })
+    onTestFinished(() => ports.dispose())
+    const target = model()
+    let composer = say('生成。').details
+    const lane = await openLane({
+      projectDir, fetch: globalThis.fetch, systemPrompt: 'Use the tool.',
+      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+      input: createDesktopLaneInput({ projectId: 'p1', capture: () => composer, activate: () => undefined, prepare: async (captured) => captured, model: () => ({ model: target, kind: 'openai-compatible' }) }),
+      tools: ports.tools.filter((tool) => tool.name === 'generate'), toolLifecycle: ports.toolLifecycle,
+      approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
+    })
+    onTestFinished(() => lane.close())
+    const waiting = new Promise<void>((resolve) => { lane.subscribe((at) => { if (at.awaitingDecisionToolCallIds?.includes('priced')) resolve() }) })
+    const turn = lane.execute({ kind: 'prompt', text: '生成。' })
+    await waiting
+    const words = `${tag(area(cup), 1)} 这块也调亮`
+    composer = say(words).details
+    await lane.execute({ kind: 'steer', text: words })
+    await turn
+
+    expect(http.requests).toHaveLength(2)
+    const messages = http.requests[1]!.body.messages as { role: string; content: string | Part[] }[]
+    expect(messages.at(-2)!.role).toBe('tool')
+    expect(messages.at(-2)!.content).toContain('it is the next message')
+    expect(messages.at(-2)!.content).toContain('Not generated and nothing spent for s1')
+    const said = messages.at(-1)!
+    expect(said.role).toBe('user')
+    expect(differs(pictureOf(said.content as Part[], '①')!, BLUE.old, cup)).toBeLessThan(2)
+    expect(http.requests[1]!.raw.split('这块也调亮'), '他的话只出现一次').toHaveLength(2)
+    expect(http.requests[1]!.raw).not.toMatch(/nomi:canvas/)
+    expect(withdrawPresentation).toHaveBeenCalledExactlyOnceWith('op-1', 'user_wrote')
+    expect(tryExecute, '只摆过那一次报价，没有点头').toHaveBeenCalledTimes(1)
   })
 })
 

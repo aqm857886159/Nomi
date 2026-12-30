@@ -527,7 +527,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     expect(generation.withdrawPresentation).not.toHaveBeenCalled()
   })
 
-  it('卡待决时用户打了字（E）→ redirected：出价收回（没决定的镜记「用户打了字」）、计划留着，那句话一字不改交给模型', async () => {
+  it('卡待决时用户打了字（E）→ redirected：出价收回（没决定的镜记「用户打了字」）、计划留着；他的话在下一条消息里，结果里不抄', async () => {
     const f = setup()
     const generation = { tryExecute: vi.fn(async () => presentedCard), withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => wroteOutcome), dispose: vi.fn() }
     const { gate, host } = withGate(f, generation)
@@ -538,8 +538,9 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     await approving
     const outcome = await f.execute(generateCall) as { ok: boolean; details?: { userDecision?: unknown }; nextAction?: { userSees: string } }
     expect(outcome.ok).toBe(true)
-    expect(outcome.details?.userDecision).toEqual({ outcome: 'redirected', userSaid: '第二镜改成竖版', shots: wroteOutcome })
-    expect(outcome.nextAction?.userSees).toContain('第二镜改成竖版')
+    expect(outcome.details?.userDecision).toEqual({ outcome: 'redirected', shots: wroteOutcome })
+    expect(JSON.stringify(outcome)).not.toContain('第二镜改成竖版')
+    expect(outcome.nextAction?.userSees).toContain('it is the next message')
     expect(outcome.nextAction?.userSees).toContain('shot-1')
     expect(generation.withdrawPresentation).toHaveBeenCalledWith('op-1', 'user_wrote')
   })
