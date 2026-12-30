@@ -246,8 +246,9 @@ function templateKeys(value: unknown, at: string): { key: string; at: string }[]
 }
 
 describe("内置请求模板的键名", () => {
-  // 供应商按键名逐字认：头尾多一个空白，那一项就当没发。唯一一处例外等官方页能读到再处理——
-  // kie Seedance 2.0 的官方页 2026-12-31 回 404，带空格的写法没法对证，不猜。
+  // 供应商按键名逐字认：头尾多一个空白，那一项就可能等于没发。
+  // 唯一例外只点名 kieSeedance.ts 里 `reference_video_urls ` 这一个键（它挂在下面两条路由上）：
+  // 官方页今天读不到（2026-12-31 回 404），等 KIE 是否还卖 Seedance 有了结论，一起改或一起删。
   const UNVERIFIED = ["seed-kie-seedance2-image_to_video", "seed-kie-seedance2-text_to_video"]
     .map((id) => `${id}.create.body.input.reference_video_urls `);
 
