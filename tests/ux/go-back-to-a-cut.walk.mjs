@@ -278,7 +278,8 @@ try {
   await oneNow(7, '删掉唯一一处叠化，关掉重开')
   await shot('11-reopened')
   await goBack(FIRST, first, '从这里照样回得到第一轮')
-  await expect(rows(), '回去不多出一行').toHaveCount(7)
+  await goBack(word('done.shotRemoved', { clip: word('titled', { title: '推门进店' }) }), bare, '再换回删过的这版')
+  await oneNow(7, '回去再回来，一行没多')
 
   // 那一版用着的素材后来被移走了：说清是哪一镜，那里空着，后面的不往前挤。
   fs.renameSync(path.join(assetsDir, 'imported', 'short.mp4'), path.join(staged, 'short.moved.mp4'))
