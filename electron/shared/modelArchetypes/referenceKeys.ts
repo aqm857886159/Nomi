@@ -20,7 +20,7 @@
 // 新请求体多读一个参考键而没进这张表，那里先红。
 import { everyBuiltInArchetype, resolveModelArchetype } from "./index";
 import type { ModelArchetype, ArchetypeMode, ArchetypeReferenceSlot } from "./types";
-import { loweringInputKey } from "../generationLowering/slotInputKeys";
+import { loweringAsArray, loweringInputKey } from "../generationLowering/slotInputKeys";
 import { modeTransportFor } from "../videoCapabilities/modeTransport";
 
 export type ReferenceFamily = "image" | "video" | "audio";
@@ -112,6 +112,7 @@ const headlessReferenceKeyDeclarations: Readonly<Record<string, ReferenceKeyDecl
 const apimartReferenceKeyDeclarations: Readonly<Record<string, ReferenceKeyDeclaration>> = {
   image_urls: { family: "image", multiImage: true },
   imageUrls: { family: "image", multiImage: true },
+  img_references: { family: "image", multiImage: true },
   input_urls: { family: "image", multiImage: true },
   inputUrls: { family: "image", multiImage: true },
   reference_image_urls: { family: "image", multiImage: true },
@@ -329,7 +330,9 @@ function modelDeclarationForModeKey(mode: ArchetypeMode, key: string): Reference
       : undefined;
     return {
       family,
-      multiImage: max === undefined ? sameFamily.some((slot) => slot.asArray === true) : max > 1,
+      multiImage: max === undefined
+        ? sameFamily.length > 1 || sameFamily.some((slot) => slot.max === undefined && loweringAsArray(slot))
+        : max > 1,
       ...(max === undefined ? {} : { max }),
       source: "model-declaration",
     };
@@ -401,5 +404,10 @@ export function referenceKeyCapacityDeclarationFor(
 /** 通用参考键全集由同一份带媒体类别的声明表派生。 */
 export const GENERIC_REFERENCE_KEYS: ReadonlySet<string> = new Set([
   ...REFERENCE_KEY_DECLARATIONS.keys(),
+  // Documents are references for cleanup and URL sanitisation. Do not lower them into an image, video or audio slot.
+  ...Array.from(everyBuiltInArchetype()).flatMap((archetype) => archetype.modes.flatMap((mode) => {
+    const docs = mode.attachmentLimits?.documents;
+    return docs ? [docs.key] : [];
+  })),
   REFERENCE_PARKED_KEY,
 ]);

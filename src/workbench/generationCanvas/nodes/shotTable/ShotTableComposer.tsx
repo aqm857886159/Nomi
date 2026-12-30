@@ -1,17 +1,18 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconTable } from '@tabler/icons-react'
+import { IconPlugConnected, IconTable } from '@tabler/icons-react'
 import { WorkbenchButton, promptDialog } from '../../../../design'
-import { usePausedFeature } from '../../../../desktop/pausedFeatureStore'
+import { openApimartConnect } from '../../../../ui/onboarding/apimartConnectRoute'
 import type { DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { CANVAS_LAYER } from '../../reactFlow/canvasLayerOrder'
 import { ComposerAnchor } from '../composerAnchor'
 import { DeconstructModelPicker } from './DeconstructModelPicker'
-import { useDeconstructLegChoice } from './deconstructLegChoice'
+import { useDeconstructActions } from './deconstructLegChoice'
 import { cancelDeconstruction, deconstructToShotTable } from './factBridge'
-import { canRestartDeconstruction } from './deconstructionLifecycle'
+import { canRestartDeconstruction, deconstructionRunningText } from './deconstructionLifecycle'
 import { editShotTableFacts } from './shotTableActions'
+import { formatClock } from '../../../generation/list/generationListMediaFacts'
 
 type Props = {
   nodeId: string
@@ -36,19 +37,12 @@ type Props = {
  * 勾了镜头 = 用选中的镜头出分镜图（现有 generate 行为不变，只换入口位置）。
  * 主按钮能不能点的判据仍归终态 owner（`canRestartDeconstruction`），这里不再列一遍状态词。
  */
-/** 源视频时长写成 m:ss（拍板稿「雨夜参考片 · 0:15」）。先取整再拆分，59.6 秒不会写成 0:60。 */
-const clockOf = (seconds: number): string => { const total = Math.round(seconds); return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}` }
-
 export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, sourceThumbnail, sourceSeconds, hasRows, selectedRowIds, onError }: Props): JSX.Element {
   const { t } = useTranslation()
   const anchorRef = React.useRef<HTMLDivElement>(null)
   const running = table.source.status === 'running'
   // 选的模型用不了：不悄悄换、也不让拆（拆了等于花钱去撞一个已知用不了的模型）；「改用云端」只盖过转写腿，读图腿失效照样拦。
-  const visionStale = useDeconstructLegChoice('vision', table).stale
-  const transcribeStale = useDeconstructLegChoice('transcribe', table).stale
-  // 停用排在模型失效前面：停着的时候换个模型也拆不了，别支使人去换。
-  const paused = usePausedFeature('deconstruct')
-  const blockedReason = paused ? t('common.featurePaused') : visionStale || transcribeStale ? t('shotTable.node.staleBlocked') : undefined
+  const { vision, action, paused, stale, blockedReason, cloudBlocked } = useDeconstructActions(table.source, sourceAvailable)
   const run = (transcribe?: 'cloud') => {
     withProjectAction((project) => {
       void deconstructToShotTable(table.source.sourceNodeId, project, transcribe).catch((cause: unknown) => onError(cause instanceof Error ? cause.message : String(cause)))
@@ -88,10 +82,10 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
                 : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-nomi bg-nomi-ink-05 text-nomi-ink-60"><IconTable size={18} stroke={1.5} /></span>}
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span data-testid="shot-table-source-line" className="truncate text-body-sm">{sourceSeconds !== undefined && sourceSeconds > 0
-                  ? t('shotTable.node.composerTitleWithLength', { title: table.source.title || t('shotTable.title'), length: clockOf(sourceSeconds) })
+                  ? t('shotTable.node.composerTitleWithLength', { title: table.source.title || t('shotTable.title'), length: formatClock(sourceSeconds) })
                   : t('shotTable.node.composerTitle', { title: table.source.title || t('shotTable.title') })}</span>
                 {/* 停用的那句就写在「怎么点」这一行里：点不了的时候不再教他点，底栏也不长高。 */}
-                <span data-testid={paused && !running ? 'shot-table-paused' : undefined} className="line-clamp-2 text-micro text-nomi-ink-60">{paused && !running ? blockedReason : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
+                <span data-testid={paused && !running ? 'shot-table-paused' : undefined} className="line-clamp-2 text-micro text-nomi-ink-60">{running ? deconstructionRunningText(table.source, t) : paused ? blockedReason : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
               </span>
             </div>
             <div className="h-px bg-nomi-line-soft" />
@@ -103,15 +97,17 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
               <span aria-hidden className="flex-1" />
               <span className="flex items-center gap-2">
                 {/* 本地离线转写挂了时的出口：用户点的一下才走云端，代码不许失败时自己切（那样会在不知情时花钱）。 */}
-                {table.source.failureKind === 'local-speech' && !running
-                  && <WorkbenchButton size="sm" variant="default" data-testid="shot-table-retry-cloud" disabled={!sourceAvailable || paused || visionStale} title={paused || visionStale ? blockedReason : undefined} onClick={() => run('cloud')}>{t('shotTable.retryWithCloud')}</WorkbenchButton>}
+                {table.source.failureKind === 'local-speech' && !running && !vision.noModel
+                  && <WorkbenchButton size="sm" variant="default" data-testid="shot-table-retry-cloud" disabled={!sourceAvailable || cloudBlocked} title={cloudBlocked ? blockedReason : undefined} onClick={() => run('cloud')}>{t('shotTable.retryWithCloud')}</WorkbenchButton>}
                 {running
                   ? <WorkbenchButton size="sm" variant="default" data-testid="shot-table-cancel-deconstruction" onClick={() => { cancelDeconstruction(nodeId) }}>{t('shotTable.cancel')}</WorkbenchButton>
                   : canRestartDeconstruction(table.source.status)
-                    && <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-restart-deconstruction" disabled={!sourceAvailable || Boolean(blockedReason)} title={!sourceAvailable ? t('shotTable.sourceVideoMissing') : blockedReason} onClick={() => run()}>{hasRows ? t('shotTable.retry') : t('shotTable.node.deconstruct')}</WorkbenchButton>}
+                    && (action.kind === 'connect'
+                      ? <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-connect-model" onClick={openApimartConnect}><IconPlugConnected />{t('shotTable.firstDemo.connect')}</WorkbenchButton>
+                      : <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-restart-deconstruction" disabled={action.disabled} title={!sourceAvailable ? t('shotTable.sourceVideoMissing') : blockedReason} onClick={() => run()}>{hasRows ? t('shotTable.retry') : t('shotTable.node.deconstruct')}</WorkbenchButton>)}
               </span>
             </div>
-            {blockedReason && !paused && !running && <p role="status" data-testid="shot-table-model-stale" className="m-0 text-micro text-nomi-danger">{blockedReason}</p>}
+            {stale && blockedReason && !paused && !running && <p role="status" data-testid="shot-table-model-stale" className="m-0 text-micro text-nomi-danger">{blockedReason}</p>}
           </>
         )}
       </div>

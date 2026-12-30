@@ -1,5 +1,11 @@
+import { readFileSync } from 'node:fs'
+import postcss from 'postcss'
+import tailwindcss from 'tailwindcss'
+import tailwindConfig from '../../../tailwind.config'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { drainWorkspacePersistenceWrites, readWorkspaceProject, saveWorkspaceProject } from '../../../electron/workspace/workspaceRepository'
+import { buildWorld } from '../../../tests/world'
 import { bundleProduct, openProductPage, type ProductBundle } from '../../design/productPage.testkit'
 
 /**
@@ -10,11 +16,17 @@ import { bundleProduct, openProductPage, type ProductBundle } from '../../design
 const HARNESS = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
 import { Notifications } from '@mantine/notifications'
 import { NomiPreviewHost } from './src/design/previewHost'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
+import DocumentListSidebar from './src/workbench/creation/DocumentListSidebar'
+import { useCreationEditorFocusStore } from './src/workbench/creation/creationEditorFocus'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
+import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
 import { getDocumentSessionPort } from './src/workbench/project/documentSessionPort'
+import { openLocalProject, saveProjectRecord } from './src/workbench/project/projectRepository'
+import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from './src/workbench/project/workbenchProjectSession'
 import { workbenchStoreLifetime } from './src/workbench/workbenchStoreLifetime'
 import { docToPlainText } from './electron/shared/canvas/textNodeBody'
 
@@ -63,20 +75,81 @@ window.agentInserts = (documentId, content) => {
 window.position = () => getDocumentSessionPort().readState().anchor.kind
 window.liveEditor = () => document.querySelector('.ProseMirror').editor
 const root = createRoot(document.getElementById('root'))
+window.withDocs = () => {
+  store().setWorkspaceMode('creation')
+  root.render(
+    <NomiPreviewHost locale="zh-CN">
+      <div style={{ width: 650, height: 400 }}><WorkbenchEditor /></div>
+      <div style={{ width: 240 }}><DocumentListSidebar /></div>
+    </NomiPreviewHost>,
+  )
+}
+window.drawerFocused = () => useCreationEditorFocusStore.getState().request === null && document.activeElement === window.liveEditor()?.view.dom
+window.selectedDraft = () => getDocumentSessionPort().readSelectionText()
 window.park = () => root.render(null)
 window.show = () => root.render(
   <NomiPreviewHost locale="zh-CN"><div style={{ width: 800, height: 500 }}><WorkbenchEditor /></div><Notifications /></NomiPreviewHost>,
 )
+
+// 选段建草稿留在写作页。预先选一张真实画布卡，查后一张是否抢了原选区。
+window.startDraftSelection = () => {
+  useWorkbenchStore.setState({ workspaceMode: 'creation' })
+  return useGenerationCanvasStore.getState().addNode({ kind: 'image', title: 'Before', prompt: 'Existing' }).id
+}
+window.readDraftSelection = () => {
+  const { nodes, selectedNodeIds } = useGenerationCanvasStore.getState()
+  return {
+    mode: store().workspaceMode, selectedNodeIds,
+    nodes: nodes.map(({ kind, prompt }) => ({ kind, prompt })),
+    selection: window.liveEditor().state.selection.toJSON(),
+  }
+}
+
+// 复现 700 × 720 工作区。只替换外壳的可移动浮窗，文稿、选区、按钮与滚动沿用产品。
+window.withWritingPanel = locale => {
+  useWorkbenchStore.setState({ storyboardPlannerLauncher: text => { window.receivedSelection = text } })
+  window.writeFromOutside('A', Array.from({ length: 30 }, (_, i) => 'A small boat ' + i))
+  root.render(
+    <NomiPreviewHost locale={locale} colorScheme={locale === 'en' ? 'dark' : 'light'}>
+      <div data-shell-content style={{ position: 'absolute', left: 60, top: 44, width: 632, height: 668 }}>
+        <WorkbenchEditor />
+        <div data-shell-agent-layer data-agent-form="collapsed" style={{ position: 'absolute', inset: 0, zIndex: 60, pointerEvents: 'none' }}>
+          <div hidden style={{ position: 'absolute', width: 386, height: 503, pointerEvents: 'auto' }}>
+            <section data-agent-float="creation" style={{ width: '100%', height: '100%', background: 'var(--nomi-paper)' }}><input /></section>
+          </div>
+        </div>
+      </div>
+    </NomiPreviewHost>,
+  )
+}
+
+// 只有跨进程这一跳由测试桥接。写盘和重新打开走正常项目路径，编辑器重建时不回放输入。
+window.saveDraft = async previousRecord => {
+  const bridge = window.nomiDesktop
+  try {
+    window.nomiDesktop = { projects: { save: window.saveTestProject } }
+    await saveProjectRecord(previousRecord.id, readCurrentWorkbenchProjectPayload(), undefined, { previousRecord })
+  } finally { window.nomiDesktop = bridge }
+}
+window.restoreDraft = async record => {
+  flushSync(window.park)
+  workbenchStoreLifetime.releaseProject()
+  const project = await openLocalProject(record.id, { readProject: async () => ({ record }) })
+  restoreWorkbenchProjectPayload(project.payload, project.id)
+  flushSync(window.show)
+}
 window.show()
 `
 
+let rewriteModelIntercepted = false
 /** 改写只有模型的回复是假的：选字、开条、出结果、接受 / 放弃都走产品代码。 */
 const FAKE_REWRITE_MODEL = {
   name: 'fake-rewrite-model',
   setup(build: { onLoad: (options: { filter: RegExp }, load: () => { contents: string; loader: string }) => void }) {
-    build.onLoad({ filter: /aiRewrite\/rewriteModel\.ts$/ }, () => ({
-      contents: `export async function runRewriteModel() { return { ok: true, text: 'Rewritten.' } }`, loader: 'ts',
-    }))
+    build.onLoad({ filter: /[\\/]aiRewrite[\\/]rewriteModel\.ts$/ }, () => {
+      rewriteModelIntercepted = true
+      return { contents: `export async function runRewriteModel() { return { ok: true, text: 'Rewritten.' } }`, loader: 'ts' }
+    })
   },
 }
 
@@ -122,18 +195,114 @@ const rewriteFirstLine = async (): Promise<void> => {
 
 beforeAll(async () => {
   script = await bundleProduct(HARNESS, { plugins: [FAKE_REWRITE_MODEL] })
+  if (!rewriteModelIntercepted) throw new Error('FAKE_REWRITE_MODEL 未接管文稿改写入口，停止打开测试页面')
   browser = await chromium.launch()
 }, 120_000)
 afterAll(async () => { await browser?.close() })
-beforeEach(async () => {
+async function openEditorPage() {
   page = await browser.newPage({ viewport: { width: 900, height: 600 } })
   page.setDefaultTimeout(5000)
   await openProductPage(page, { scripts: [script] })
   await page.locator(EDITOR).waitFor()
-}, 30_000)
+}
+beforeEach(openEditorPage, 30_000)
 afterEach(async () => {
   try { expect(await call('window.pageErrors')).toEqual([]) } finally { await page.close() }
 })
+
+it('选段建图片和视频草稿时留在正文，画布原来选中的卡不变', async () => {
+  const id = await call<string>('window.startDraftSelection()')
+  const before = await docNow()
+  const nodes = [{ kind: 'image', prompt: 'Existing' }]
+  for (const [index, kind, prompt] of [[0, 'image', 'A one.'], [1, 'video', 'A two.']] as const) {
+    await page.locator(EDITOR + ' p').nth(index).click()
+    await press('Home')
+    await press('Shift+End')
+    // 原生 Shift+End 会先返回，再由 ProseMirror 处理 selectionchange。选段工具出现后才读端点。
+    const action = page.locator('[data-selection-action="' + kind + '"]')
+    await action.waitFor()
+    const selected = await call('window.liveEditor().state.selection.toJSON()')
+    expect(selected).toEqual({ type: 'text', anchor: index ? 9 : 1, head: index ? 15 : 7 })
+    await action.click()
+    nodes.push({ kind, prompt })
+    expect(await call('window.readDraftSelection()')).toEqual({ mode: 'creation', selectedNodeIds: [id], nodes, selection: selected })
+    expect(await docNow()).toEqual(before)
+  }
+})
+
+it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动作仍能命中 · %s', async locale => {
+  await page.setViewportSize({ width: 700, height: 720 })
+  const content = ['src/workbench/creation/*.tsx', 'src/workbench/common/*.tsx', 'src/workbench/WorkspacePanelFrame.ts', 'src/design/actions*.tsx']
+  const css = await postcss([tailwindcss({ ...tailwindConfig, content, safelist: [] })])
+    .process('@tailwind base; @tailwind utilities;', { from: undefined })
+  await page.addStyleTag({ content: css.css + readFileSync('src/theme/nomi-tokens.css', 'utf8') + readFileSync('src/workbench/workbench.css', 'utf8') })
+  await call('window.withWritingPanel("' + locale + '")')
+  await page.locator(EDITOR).filter({ hasText: 'A small boat' }).waitFor()
+  await call('window.liveEditor().chain().focus().setTextSelection({from: 35, to: 57}).run()')
+  const bar = page.locator('.workbench-selection-popover')
+  await bar.waitFor()
+  const available = () => bar.locator('button:enabled').evaluateAll(buttons => buttons.filter(button => {
+    const { left, right, top, height } = button.getBoundingClientRect()
+    return [(left + right) / 2, right - 3].every(x => button.contains(document.elementFromPoint(x, top + height / 2)))
+  }).length)
+  // 跨段时只有链接本来就不能点。九项均命中，并单独核对禁用项，避免少渲染一颗也能通过。
+  const checkCrossParagraph = async () => {
+    await expect.poll(available).toBe(9)
+    expect(await bar.locator('button:disabled').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-rich-text-action')))).toEqual(['link'])
+  }
+  const selection = () => call('window.liveEditor().state.selection.toJSON()')
+  const scroll = page.locator('.workbench-editor__scroll')
+  const original = await docNow()
+  const selected = await selection()
+  const offset = await scroll.evaluate(el => el.scrollTop)
+  expect(selected).toEqual({ type: 'text', anchor: 35, head: 57 })
+  expect(await bar.getAttribute('data-placement')).toBe('dock')
+  await checkCrossParagraph()
+  // 正常态按两种主题比较实际按钮，不能靠浮条底色掩盖单独的透明底。
+  const pair = await bar.locator('[data-selection-cluster="beside-ai-edit"] button').evaluateAll(buttons =>
+    buttons.map(button => {
+      const { color, backgroundColor, borderColor, borderWidth, fontSize, fontWeight } = getComputedStyle(button)
+      return { color, backgroundColor, borderColor, borderWidth, fontSize, fontWeight }
+    }),
+  )
+  expect(pair).toHaveLength(2)
+  expect(pair[0]).toEqual(pair[1])
+
+  const layer = page.locator('[data-shell-agent-layer]')
+  const move = (x: number, y: number) => layer.evaluate((el, [x, y]) => {
+    if (el.getAttribute('data-agent-form') !== 'float') el.setAttribute('data-agent-form', 'float')
+    const box = el.firstElementChild as HTMLElement
+    if (box.hidden) box.hidden = false
+    box.style.transform = 'translate(' + x + 'px,' + y + 'px)'
+  }, [x, y])
+  await move(231, 151)
+  await layer.locator('input').click()
+  await checkCrossParagraph()
+  expect(await selection()).toEqual(selected)
+  expect(await scroll.evaluate(el => el.scrollTop)).toBe(offset)
+  expect(await docNow()).toEqual(original)
+
+  // 横向没有一组格式按钮的空间时整条让路，保持高度和选区。只改 transform 也要恢复。
+  await move(123, 151)
+  await expect.poll(() => bar.evaluate(el => el instanceof HTMLElement && el.inert && getComputedStyle(el).visibility === 'hidden')).toBe(true)
+  expect(await available()).toBe(0)
+  await move(123, 0)
+  await checkCrossParagraph()
+  await move(231, 151)
+  await checkCrossParagraph()
+  await layer.evaluate(el => { el.setAttribute('data-agent-form', 'dock'); el.firstElementChild!.remove() })
+  await checkCrossParagraph()
+  expect(await selection()).toEqual(selected)
+  await bar.locator('[data-rich-text-action="bold"]').click()
+  expect(await call('window.liveEditor().isActive("bold")')).toBe(true)
+  await press(UNDO)
+  expect(await docNow()).toEqual(original)
+  await bar.locator('[data-selection-action="storyboard"]').click()
+  expect(await call('window.receivedSelection')).toBe('small boat 2\nA small')
+  await call('window.liveEditor().chain().focus().setTextSelection({from: 35, to: 45}).run()')
+  await expect.poll(available).toBe(10)
+  expect(await bar.locator('[data-rich-text-action="link"]').isEnabled()).toBe(true)
+}, 30_000)
 
 describe('写作页：两篇文稿各是各的', () => {
   it('甲乙互切，不管撤销多少次，两篇都还是自己的字', async () => {
@@ -336,6 +505,35 @@ describe('写作页：两篇文稿各是各的', () => {
     expect(await bodies()).toEqual({ A: `${A}你`, B: `${B}?` })
   })
 
+  it('抽屉重选本篇，回到仍选中的那句话，不跳到末尾', async () => {
+    await call('window.withDocs()')
+    const row = page.locator('[data-document-row="A"] button[data-document-id="A"]')
+    await row.waitFor()
+    await page.locator(EDITOR + ' p').first().click({ position: { x: 1, y: 8 } })
+    await press('ControlOrMeta+Home')
+    await press('Shift+ArrowRight', 'A one.'.length)
+    await page.waitForFunction("window.getSelection()?.toString() === 'A one.'")
+    const range = await call('window.liveEditor().state.selection.toJSON()')
+    await row.click()
+    await page.waitForFunction('window.drawerFocused()')
+    expect(await call('window.liveEditor().state.selection.toJSON()')).toEqual(range)
+    expect(await call('window.position()')).toBe('range')
+    expect(await bodies()).toEqual({ A, B })
+  })
+
+  it('抽屉换到乙篇，自动聚焦后不补点正文，第一次键盘选字即可拿到乙的选区', async () => {
+    await call('window.withDocs()')
+    await page.locator('[data-document-row="B"] button[data-document-id="B"]').click()
+    await page.locator(EDITOR).filter({ hasText: 'B two.' }).waitFor()
+    await page.waitForFunction('window.drawerFocused()')
+    await press('ControlOrMeta+Home')
+    await press('Shift+ArrowRight', 'B one.'.length)
+    await page.waitForFunction("window.selectedDraft() === 'B one.'")
+    expect(await call('window.position()')).toBe('range')
+    await page.keyboard.type('Next')
+    expect(await bodies()).toEqual({ A, B: 'Next\nB two.' })
+  })
+
   it('光标只算在点过的那一篇：切过去还没点，助手问到的是整篇，不是上一篇的位置', async () => {
     await typeAtEnd('!')
     expect(await call('window.position()')).not.toBe('whole-document')
@@ -354,6 +552,64 @@ describe('写作页：两篇文稿各是各的', () => {
     await press(UNDO, 4)
     expect(await bodies()).toEqual({ A: 'Copy one.\nCopy two.' })
   })
+
+  it('标题、两种列表和局部加粗一起写入，存一次重开后整段改动仍能一步撤销', async () => {
+    const original = await docNow()
+    const untouched = await call('window.saved("B")')
+    const passage = '## 离港\n\n- 收好**船票**\n- 解缆\n\n1. 推镜\n2. 切远景'
+    await page.locator(`${EDITOR} p`).last().click()
+    expect(await call('window.position()')).toBe('cursor')
+    await call(`window.agentAppends('A', ${JSON.stringify(passage)})`)
+    const formatted = await docNow()
+    const heading = () => page.locator(`${EDITOR} h2`)
+    await heading().click()
+    await press(UNDO)
+    expect(await docNow()).toEqual(original)
+    expect(await bodies()).toEqual({ A, B })
+    await press(REDO)
+    expect(await docNow()).toEqual(formatted)
+
+    const saved = await call('window.saved("A")')
+    const world = buildWorld({ builtinSeeds: false, projects: [{ name: '离港' }] })
+    const restore = world.activate()
+    try {
+      const project = world.projects[0] as { id: string }
+      const deps = { settingsRoot: world.settingsDir, defaultProjectsRoot: world.projectsDir }
+      let saves = 0
+      await page.exposeFunction('saveTestProject', async (id: string, input: Parameters<typeof saveWorkspaceProject>[1]) => {
+        expect(id).toBe(project.id)
+        saves += 1
+        return { ok: true, value: await saveWorkspaceProject(id, input, deps) }
+      })
+      await call(`window.saveDraft(${JSON.stringify(project)})`)
+      expect(saves).toBe(1)
+      expect(await call('window.pageErrors')).toEqual([])
+      await page.close()
+      await openEditorPage()
+      const record = readWorkspaceProject(project.id, deps)
+      expect(record?.payload).toMatchObject({
+        activeDocumentId: 'A', workbenchDocuments: [{ id: 'A', contentJson: saved }, { id: 'B', contentJson: untouched }],
+      })
+
+      await call(`window.restoreDraft(${JSON.stringify(record)})`)
+      await heading().click()
+      expect(await heading().allTextContents()).toEqual(['离港'])
+      expect(await page.locator(`${EDITOR} ul > li`).allTextContents()).toEqual(['收好船票', '解缆'])
+      expect(await page.locator(`${EDITOR} ul > li strong`).allTextContents()).toEqual(['船票'])
+      expect(await page.locator(`${EDITOR} ol > li`).allTextContents()).toEqual(['推镜', '切远景'])
+      expect(await docNow()).toEqual(formatted)
+      expect(await call('window.liveEditor().can().undo()')).toBe(false)
+      await press('ControlOrMeta+a')
+      await press('Backspace')
+      expect(await bodies()).toEqual({ A: '', B })
+      await press(UNDO)
+      expect(await docNow()).toEqual(formatted)
+      expect(await call('window.saved("A")')).toEqual(saved)
+      expect(await call('window.saved("B")')).toEqual(untouched)
+    } finally {
+      try { await drainWorkspacePersistenceWrites() } finally { restore(); world.cleanup() }
+    }
+  }, 30_000)
 
   it('关掉项目再打开，字一个不差，撤销也从头记', async () => {
     await typeAtEnd('!')

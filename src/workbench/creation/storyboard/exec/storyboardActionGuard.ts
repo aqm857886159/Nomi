@@ -1,9 +1,11 @@
+import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/availableModels'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { isRunTargetLoaded, readRunProjectRecord } from '../../../generationCanvas/runner/runProjectDelivery'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import type { RowActionContext } from './storyboardRowActions'
 import { stableProjectAgentJson } from '../../../../../electron/shared/legacyAgentJson'
 import { stableShotId, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
 import type { ReadApproval, RunGraph } from '../../../generationCanvas/runner/runProjectDelivery'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
@@ -14,6 +16,23 @@ import type { EditStoryboardPlan } from '../../../generationCanvas/agent/storybo
 /** Compare the same JSON shape that project persistence retains, including Agent optional fields. */
 function storyboardComparableContent(value: unknown): string {
   return stableProjectAgentJson(JSON.parse(JSON.stringify(value)))
+}
+
+/** Shared editor + guard helper: apply canvas auto-references (resolving default image model only for keyframes that omit one). */
+export async function syncCanvasAutoReferences(
+  designId: string,
+  current: StoryboardPlan | null | undefined,
+  editPlan: EditStoryboardPlan,
+  isCurrent: () => boolean = () => true,
+): Promise<void> {
+  if (!current) return
+  const defaults = current.shots.some(shot => { const plan = openingGeneratedFramePlan(shot); return Boolean(plan && !plan.modelKey) })
+    ? await resolveStoryboardImageDefault()
+    : undefined
+  if (!isCurrent()) return
+  const referenced = <P extends StoryboardPlan>(plan: P): P =>
+    autoReferenceFromCanvas(plan, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries, defaults)
+  if (referenced(current) !== current) editPlan(referenced)
 }
 
 /** Approval owns its selected shots; execution owns only the row bound to that node. */
@@ -57,9 +76,7 @@ export function createStoryboardActionGuard(input: {
       if (compare && compare(await currentPlan()) === 'content') throw new Error('storyboard_content_conflict')
     }, { inspect }),
     async refreshReferences() {
-      const referenced = <P extends StoryboardPlan>(plan: P): P => autoReferenceFromCanvas(plan, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
-      const current = await currentPlan()
-      if (referenced(current) !== current) input.editPlan(referenced)
+      await syncCanvasAutoReferences(input.designId, await currentPlan(), input.editPlan)
       // Re-read the canonical plan after the write; the editor effect can have committed first.
       baseline = structuredClone(await currentPlan())
       return baseline

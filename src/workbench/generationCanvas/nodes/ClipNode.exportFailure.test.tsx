@@ -111,6 +111,17 @@ it('exports one clip at a time, and still places each one by where the creator s
   expect(said()).toBe(unreadable)
 })
 
+it.each([undefined, '9:16'] as const)('exports the local clip aspect %s with the original default', async aspectRatio => {
+  const { nodes, updateNode } = useGenerationCanvasStore.getState()
+  const { meta } = nodes.find(node => node.id === nodeId)!
+  const clip = { ...(meta!.clip as Record<string, unknown>), aspectRatio }
+  await act(async () => updateNode(nodeId, { meta: { ...meta, clip } }))
+  exportFilm.mockClear()
+  await exportFailsWith(new Error('stop at export boundary'))
+  expect(exportFilm).toHaveBeenCalledTimes(1)
+  expect(exportFilm.mock.calls[0][0].aspectRatio).toBe(aspectRatio ?? '16:9')
+})
+
 it('says nothing when the export was cancelled in the task center', async () => {
   const cancelled = new Error('Export cancelled')
   cancelled.name = 'ExportCancelledError'

@@ -10,10 +10,10 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import { useStore } from 'zustand'
 import type { NodePointerSubject } from '../pointer/nodePointerModel'
 import type { SpendCardAsk, SpendCardPointer } from './agentPanelSpendCard'
+import type { GenerationOffer } from './agentPanelV4Types'
 
-export type SpendOfferRows = Readonly<{
-  /** 这一次出价的号：对话里那一条生成记录带着同一个号（`receipt.generation.operationId`）。 */
-  operationId: string
+/** 这一次出价的号：对话里那一条生成记录带着同一个号（`receipt.generation`）。 */
+export type SpendOfferRows = GenerationOffer & Readonly<{
   pointers: readonly SpendCardPointer[]
   /** 主按钮这一下要交的那几条和它们一共多少（卡上写着的那个数）；正在发出 / 失败时没有。 */
   asking?: SpendCardAsk
@@ -26,7 +26,7 @@ export type SpendOfferRows = Readonly<{
 type SpendOfferRowsState = Readonly<{
   offer: SpendOfferRows | null
   /** 最后一次问他的那几条和那个数。卡收掉以后还在：下面那句「都发出去了，扣约」说的就是他点头时看着的数，不另算。 */
-  asked: (SpendCardAsk & Readonly<{ operationId: string }>) | null
+  asked: (SpendCardAsk & GenerationOffer) | null
 }>
 
 export type SpendOfferRowsStore = StoreApi<SpendOfferRowsState>
@@ -45,23 +45,32 @@ export function usePublishSpendOfferRows(offer: SpendOfferRows): void {
   const store = React.useContext(SpendOfferRowsContext)
   React.useLayoutEffect(() => {
     if (!store) return undefined
-    store.setState({ offer, ...(offer.asking ? { asked: { ...offer.asking, operationId: offer.operationId } } : {}) })
+    store.setState({
+      offer,
+      ...(offer.asking ? { asked: { ...offer.asking, operationId: offer.operationId, ...(offer.presentationId ? { presentationId: offer.presentationId } : {}) } } : {}),
+    })
     return () => {
       if (store.getState().offer === offer) store.setState({ offer: null })
     }
   }, [store, offer])
 }
 
-/** 对话里那一组读：这一次出价此刻的行（`operationId` 不给 = 此刻挂着的那一笔，不管号）。 */
-export function useSpendOfferRows(operationId?: string): SpendOfferRows | null {
+/** 两处说的是不是同一回出价。有一边没记哪一回（升级前的对话），就只比单号。 */
+export function sameOffer(left: GenerationOffer, right: GenerationOffer): boolean {
+  return left.operationId === right.operationId
+    && (!left.presentationId || !right.presentationId || left.presentationId === right.presentationId)
+}
+
+/** 对话里那一组读：这一次出价此刻的行；挂着的是别的一回就是空。 */
+export function useSpendOfferRows(operationId: string, presentationId?: string): SpendOfferRows | null {
   const store = React.useContext(SpendOfferRowsContext) ?? EMPTY_STORE
-  return useStore(store, (state) => (state.offer && (operationId === undefined || state.offer.operationId === operationId) ? state.offer : null))
+  return useStore(store, (state) => (state.offer && sameOffer(state.offer, { operationId, presentationId }) ? state.offer : null))
 }
 
 /** 他点头时看着的那几条和那个数（只认这一次出价的）。 */
-export function useSpendAsked(operationId: string): SpendCardAsk | null {
+export function useSpendAsked(operationId: string, presentationId?: string): SpendCardAsk | null {
   const store = React.useContext(SpendOfferRowsContext) ?? EMPTY_STORE
-  return useStore(store, (state) => (state.asked?.operationId === operationId ? state.asked : null))
+  return useStore(store, (state) => (state.asked && sameOffer(state.asked, { operationId, presentationId }) ? state.asked : null))
 }
 
 /** 一行要指的那个节点（还没落到画布上的那一镜 nodeId 是空串：指向元素画中性占位、不可点）。 */

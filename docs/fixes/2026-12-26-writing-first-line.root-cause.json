@@ -1,0 +1,206 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "不接模型时已经复现，源头是写作页呈现位置和动作标签，不涉及对话或运行时上下文。"
+  },
+  "id": "2026-12-26-writing-first-line",
+  "problem_type": "写作入口与正文位置和取文范围脱节",
+  "symptom": "空稿提示和首字相差约 198 CSS px，选段与整篇按钮同名，三句连排选中间一句时上一句或下一句被盖住。0b963ab7ad 已避让，但有空位时仍把操作放在约 491 CSS px 外。",
+  "direct_cause": "提示取滚动区三分之一高度。浮条只算编辑器外框和顶栏，未留出相邻内容块。初版避让将紧邻两块都占用误当成整屏无空位。两种取文动作的词条同名。",
+  "class_root": "写作区的视觉定位缺少与实际内容块共用的边界。标签与动作范围未一并核验。",
+  "affected_population": [
+    "中英文写作，空稿首笔、密排长文及窄窗选段拆镜头。"
+  ],
+  "scope_paths": [
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "src/workbench/creation/SelectionGeneratePopover.tsx",
+    "src/i18n/locales/creationAi.ts"
+  ],
+  "entry_points": [
+    "创作页打开文稿后点空提示，选中文字后分别使用顶栏和选区条。",
+    "两处设计实验室预览复用相同的编辑器或选区条。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "本次只调整现有正文布局、选区条位置和已有启动器的文案，用户取文范围由 Nomi 的两个入口定义。",
+  "invariants": [
+    "首行提示和首段同源，不占用点击、编辑内容或撤销。",
+    "整篇与选段可辨且只提交各自文本一次，密稿保留上下文和操作。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/creation/WorkbenchEditor.tsx",
+    "tests": [
+      "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-25",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx",
+      "symbol": "WorkbenchEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/creationAiRewrite/SelectionActionsStage.tsx",
+      "symbol": "SelectionGeneratePopover"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/creationAi.ts",
+      "symbol": "zhCreationAi"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhCreationAi"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enCreationAi"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellRail.tsx",
+      "symbol": "DocumentListSidebar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/CreationWorkspace.tsx",
+      "symbol": "WorkbenchEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/SelectionGeneratePopover.tsx",
+      "symbol": "resolveSelectionPosition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "SelectionGeneratePopover"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "创作页、两种设计实验室各有独立挂载入口。文稿抽屉只读方案清单，编辑器内另挂选区操作。共用定位和词条，不合并不同宿主。浮条定位、两个语种的资源注册和译文结构检查各有独立用途。"
+  },
+  "generality_proof": "新项目、旧的空文稿以及设计实验室都走相同首行和选区组件。尺寸由实际行盒、相邻块和选区条给出，与正文语言、段落数量、窗口宽度解耦。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "WorkbenchEditor",
+      "responsibility": "首段、整篇入口和滚动区的布局归属。"
+    },
+    {
+      "path": "src/workbench/creation/SelectionGeneratePopover.tsx",
+      "symbol": "SelectionGeneratePopover",
+      "responsibility": "选段操作的唯一渲染及定位入口。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx",
+      "entry_point": "WorkbenchEditor",
+      "disposition": "enforced",
+      "evidence": "直接挂载文稿，沿用正文首行。"
+    },
+    {
+      "path": "src/devlab/designLab/creationAiRewrite/SelectionActionsStage.tsx",
+      "entry_point": "SelectionGeneratePopover",
+      "disposition": "enforced",
+      "evidence": "单独挂载选区工具，同一套判位。"
+    },
+    {
+      "path": "src/i18n/locales/creationAi.ts",
+      "entry_point": "zhCreationAi",
+      "disposition": "enforced",
+      "evidence": "两语共用译文字段结构。"
+    },
+    {
+      "path": "src/i18n/resources.ts",
+      "entry_point": "zhCreationAi",
+      "disposition": "enforced",
+      "evidence": "按当前界面语言注册写作入口标签。"
+    },
+    {
+      "path": "src/i18n/resources.ts",
+      "entry_point": "enCreationAi",
+      "disposition": "enforced",
+      "evidence": "按当前界面语言注册写作入口标签。"
+    },
+    {
+      "path": "src/ui/app-shell/shell/ShellRail.tsx",
+      "entry_point": "DocumentListSidebar",
+      "disposition": "not-affected",
+      "evidence": "抽屉不渲染文稿首行或选区操作，单独检查语言。"
+    },
+    {
+      "path": "src/workbench/creation/CreationWorkspace.tsx",
+      "entry_point": "WorkbenchEditor",
+      "disposition": "enforced",
+      "evidence": "创作页实际文稿直接挂载编辑器。"
+    },
+    {
+      "path": "src/workbench/creation/SelectionGeneratePopover.tsx",
+      "entry_point": "resolveSelectionPosition",
+      "disposition": "enforced",
+      "evidence": "唯一位置计算处理上、下和底行。"
+    },
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "entry_point": "SelectionGeneratePopover",
+      "disposition": "enforced",
+      "evidence": "整篇入口与独立选区工具共用工作区。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "换项目或换语言仍有两个同名操作。短稿、长稿都存在相邻正文被盖住的情形。",
+    "same_class_scan": [
+      "door-map.mjs WorkbenchEditor SelectionGeneratePopover DocumentListSidebar resolveSelectionPosition zhCreationAi enCreationAi 在 3500 个文件中数出 9 个读入口。",
+      "检索 data-document-storyboard 与 data-selection-action，顶栏取 getText，selectionActions 的 agent-storyboard 取选区。12 月 5 日旧案的指针穿透仍有效，不属点击拦截复发。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/creation/WorkbenchEditor.tsx",
+    "invariant": "空提示锚定首段，密稿的操作行和正文同属一个网格，按可见块实测净空，越过占用的相邻块后仍能就近操作，正文区无位才停底。",
+    "failure_mode": "未取得选区或整段离屏不出条，正文无净空时工具在独立行继续可用。",
+    "exception_policy": "none",
+    "strategy": "删除按视口比例定位提示与强制下置浮条的路径，唯一工作区内用首段定位，选区操作只占一个位置。用双语标题和实际启动器入参锁住范围。",
+    "artifacts": [
+      "src/workbench/creation/WorkbenchEditor.tsx",
+      "src/workbench/creation/SelectionGeneratePopover.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/creation/WorkbenchEditor.tsx",
+      "src/workbench/creation/SelectionGeneratePopover.tsx",
+      "src/i18n/locales/creationAi.ts"
+    ],
+    "rationale": "删去居中引导、两处同名和下方强制钳位，原有取文和撤销路径不变。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Nomi 的布局与标签问题，不改变富文本或其他外部依赖。",
+    "exit_criteria": []
+  },
+  "migration": "现有项目不改内容与存储格式，无迁移。",
+  "residual_risks": [
+    "须复查中英、亮暗、滚动首末行和跨屏选区，原生输入法候选及系统缩放另排。"
+  ]
+}

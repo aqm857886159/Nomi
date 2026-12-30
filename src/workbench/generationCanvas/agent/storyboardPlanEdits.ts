@@ -3,6 +3,12 @@ import { effectiveShotDurationSec, type PlanAnchor, type PlanShot, type Storyboa
 import { planModelChoiceOf } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { authoredPlanAnchorSchema } from './storyboardPlanSchema'
 import { clearedWith, inheritFrom } from '../../../../electron/shared/storyboard/shotFields'
+import {
+  duplicateShotFrameData,
+  hasOpeningGeneratedFrame,
+  setOpeningGeneratedFrameEnabled,
+  stripAnchorFromShotFrames,
+} from '../../../../electron/shared/storyboard/shotFrames'
 import { keepOwnAspect } from '../../../../electron/shared/storyboard/storyboardShotScope'
 import { nextStoryboardSubjectIds, renumberStoryboardShots, stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 
@@ -133,13 +139,14 @@ export function removeAnchor<P extends StoryboardPlan>(plan: P, id: string): P {
   if (anchors.length === plan.anchors.length) return plan
   const shots = plan.shots.map((shot) => {
     const slots = Object.entries(shot.referenceBindings ?? {})
-    if (!slots.some(([, bindings]) => bindings.some((binding) => binding.anchorId === id))) return shot
+    const strippedShot = stripAnchorFromShotFrames(shot, id)
+    if (!slots.some(([, bindings]) => bindings.some((binding) => binding.anchorId === id))) return strippedShot
     const referenceBindings = Object.fromEntries(slots.map(([slot, bindings]) => [slot, bindings.map((binding) => {
       if (binding.anchorId !== id) return binding
       const { anchorId: _removed, ...asset } = binding
       return asset
     })]))
-    return { ...shot, referenceBindings }
+    return { ...strippedShot, referenceBindings }
   })
   return { ...plan, anchors, shots }
 }
@@ -166,7 +173,14 @@ export function duplicateShotAt<P extends StoryboardPlan>(plan: P, pos: number, 
   const source = plan.shots[pos]
   if (!source) return plan
   const [shotId] = nextStoryboardSubjectIds(plan, [{ role: 'shot' }], reservedShotIds)
-  const copy: PlanShot = { ...source, shotId, index: source.index + 1, anchorIds: [...source.anchorIds], ...(source.params ? { params: { ...source.params } } : {}), ...(source.keyframe ? { keyframe: { ...source.keyframe, ...(source.keyframe.params ? { params: { ...source.keyframe.params } } : {}) } } : {}) }
+  const copy: PlanShot = {
+    ...source,
+    shotId,
+    index: source.index + 1,
+    anchorIds: [...source.anchorIds],
+    ...(source.params ? { params: { ...source.params } } : {}),
+    ...duplicateShotFrameData(source),
+  }
   const shots = [...plan.shots]
   shots.splice(pos + 1, 0, copy)
   return { ...plan, shots: renumber(shots) }
@@ -304,26 +318,29 @@ export type ShotTypeValue = 'image' | 'video' | 'image-video'
 export function shotTypeOf(shot: PlanShot): ShotTypeValue {
   const kind = shot.shotKind ?? 'video'
   if (kind === 'image') return 'image'
-  return shot.keyframe?.enabled === true ? 'image-video' : 'video'
+  return hasOpeningGeneratedFrame(shot) ? 'image-video' : 'video'
 }
 
 /**
  * 跨目录选择模型时的镜头类型补丁。
  *
  * 切类型清掉模型/模式/参数——两种类的模型目录不通用，留着会张冠李戴（落画布按种类取默认兜底）；
- * 切到视频档时时长兜底 5s；image-video 档置 keyframe.enabled 并保留已写的首帧提示词。
+ * 切到图片镜暂存原视频画面序列（切回视频可恢复）；切到视频档时时长兜底 5s；
+ * image-video 档启用生成首帧并恢复已保存的未启用草稿。
  */
 export function shotKindPatch(shot: PlanShot, next: ShotTypeValue): PlanShotPatch {
   const cleared = planModelSelection(undefined, undefined)
-  if (next === 'image') return { shotKind: 'image', keyframe: undefined, ...cleared }
+  if (next === 'image') return { shotKind: 'image', ...cleared }
   const durationSec = shot.durationSec > 0 ? shot.durationSec : DEFAULT_VIDEO_DURATION_SEC
   if (next === 'image-video') {
     return {
       shotKind: 'video',
       durationSec,
-      keyframe: { ...(shot.keyframe || {}), enabled: true, prompt: shot.keyframe?.prompt || '' },
+      ...setOpeningGeneratedFrameEnabled(shot, true),
       ...cleared,
     }
   }
-  return { shotKind: 'video', keyframe: undefined, durationSec, ...cleared }
+  // 图片镜只是暂存原视频序列。切回视频不等于用户手动关闭首帧。
+  if (shot.shotKind === 'image') return { shotKind: 'video', durationSec, ...cleared }
+  return { shotKind: 'video', ...setOpeningGeneratedFrameEnabled(shot, false), durationSec, ...cleared }
 }

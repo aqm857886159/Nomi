@@ -2,7 +2,7 @@ import type { AssetRef } from '../../assets/assetTypes'
 import { pushUndoSnapshot } from '../events/canvasPatchHistory'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import type { GenerationCanvasEdgeMode, GenerationNodeKind } from '../model/generationCanvasTypes'
-import { resolveCanvasReferenceConnection } from '../model/canvasReferenceConnection'
+import { resolveCanvasReferenceConnection, resolveMentionReference } from '../model/canvasReferenceConnection'
 import { completeNodeConnection } from '../nodes/completeNodeConnection'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { enterCanvasPickMode } from '../store/canvasPickMode'
@@ -88,6 +88,21 @@ function connectExistingInput(sourceId: string, targetId: string): void {
   runAsSingleUndoStep(txn('connect-input'), () => {
     store().startConnection(targetId, 'left')
     completeNodeConnection(sourceId)
+  })
+}
+
+/** 把画布上那几张图接成这几张卡的参考（规则同 @ 一张图：只落参考格，不动首尾帧），一步撤销。放满了就到此为止，不挤掉已经放好的。 */
+export function addPictureReferences(targetIds: readonly string[], sourceIds: readonly string[]): void {
+  runAsSingleUndoStep(txn('picture-references'), () => {
+    for (const targetId of targetIds) {
+      for (const sourceId of sourceIds) {
+        const { nodes, edges, connectNodes } = store()
+        const target = nodes.find((node) => node.id === targetId)
+        const plan = target && resolveMentionReference(target, nodes, edges, 'image')
+        if (!plan?.ok) break
+        connectNodes(sourceId, targetId, plan.edgeMode)
+      }
+    }
   })
 }
 

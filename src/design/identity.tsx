@@ -21,13 +21,6 @@ type NomiLoadingMarkProps = {
   label?: string
 }
 
-type NomiAILabelProps = {
-  markSize?: number
-  wordSize?: number
-  className?: string
-  suffix?: string
-}
-
 type NomiStepperProps = {
   value: 'creation' | 'storyboard' | 'generation' | 'preview'
   onChange: (mode: 'creation' | 'storyboard' | 'generation' | 'preview') => void
@@ -242,25 +235,6 @@ export function NomiLoadingMark({ size = 18, className, label }: NomiLoadingMark
     >
       <NomiLogoMark size={size} className={cn('nomi-loading-mark__logo', 'block')} />
     </span>
-  )
-}
-
-export function NomiAILabel({ markSize = 22, wordSize = 14, className, suffix = 'AI' }: NomiAILabelProps): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <div
-      className={cn('nomi-ai-label', 'inline-flex items-center gap-2 shrink-0', className)}
-      aria-label={t('brand.aiLabel', { suffix })}
-    >
-      <NomiLogoMark size={markSize} />
-      <span className={cn('nomi-ai-label__text', 'leading-none')} style={{ fontSize: wordSize }}>
-        <NomiWordmark className="nomi-ai-label__word text-nomi-ink" />
-        <span className={cn('nomi-ai-label__suffix', 'font-nomi-display text-nomi-ink-60 tracking-[-0.01em]')}>
-          {' '}
-          {suffix}
-        </span>
-      </span>
-    </div>
   )
 }
 

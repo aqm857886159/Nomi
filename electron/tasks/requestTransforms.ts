@@ -11,6 +11,8 @@ export type RequestTransformContext = {
   baseUrl: string;
   /** ComfyUI 等协议可由调用层在 HTTP 前预生成任务 id；其他 transform 不使用。 */
   promptId?: string;
+  /** 封存体再次校验时由执行侧提供的原目录键。上游型号可能已归一，不从请求参数回猜。 */
+  sealedCatalogModelKey?: string;
   /** Optional immutable request view for preflight-only semantic validation. */
   request?: unknown;
 };

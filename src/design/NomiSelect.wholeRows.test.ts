@@ -7,7 +7,7 @@ import { fittedOptionsHeight } from './anchoredPopoverPlacement'
 
 /**
  * NomiSelect 自己的一条规则（2026-11-14 方向检查：共用组件的能力不靠各调用方各带开关）：
- * 选项不超过 8 行的菜单整个露出、不滚；超过 8 行的照旧按固定最高（380 / 240）在菜单里滚。
+ * 选项不超过 8 行的菜单整个露出；更长的操作按整行滚动，其余长列表仍按固定最高（380 / 240）滚动。
  * 量法是纯 DOM：这里用最小的假元素喂几何，测的是取高度的规则本身；真窗口里的样子由实验室格和走查截图看。
  */
 function fakeList({ rows, rowHeight, chrome = 30 }: { rows: number; rowHeight: number; chrome?: number }) {
@@ -52,9 +52,32 @@ describe('NomiSelect：不超过 8 行整个露出', () => {
     expect(source).toContain('if (!list || !isOpenRef.current || list.scrollHeight === 0) return')
   })
 
-  it('全目录方式最多几种：不超过 8（方式菜单永远整个露出）', () => {
-    const most = Math.max(...MODEL_ARCHETYPES.map((archetype) => archetype.modes.length))
-    console.info('[mode-menu rows] most modes in catalog:', most)
-    expect(most).toBeLessThanOrEqual(NOMI_SELECT_WHOLE_ROWS)
+  it('全目录每个方式菜单：短菜单整露，长菜单首屏 8 整行，所有方式都还在滚动区内', () => {
+    const rows = MODEL_ARCHETYPES.find(item => item.id === 'muse-video-ext')!.modes
+    expect(rows.map(row => row.id)).toEqual([
+      't2v', 'auto', 'i2v', 'frame', 'first_last', 'frames', 'reference', 'v2v', 'edit', 'extend',
+    ])
+    for (const model of MODEL_ARCHETYPES) {
+      const list = fakeList({ rows: model.modes.length, rowHeight: 52 })
+      const elements = model.modes.map((_, i) => ({
+        getBoundingClientRect: () => ({ top: 100 + i * 52, bottom: 100 + (i + 1) * 52 }),
+      }))
+      Object.assign(list, { querySelectorAll: () => elements })
+      const height = fittedOptionsHeight(list, 2000, NOMI_SELECT_WHOLE_ROWS)
+      expect(height, model.id).toBe(Math.min(model.modes.length, NOMI_SELECT_WHOLE_ROWS) * 52)
+      expect(list.scrollHeight, model.id).toBe(model.modes.length * 52)
+    }
+  })
+
+  it('说明换行、已经滚动过或剩余空间不足时，量实际的完整行，不沿用平均高度', () => {
+    const list = fakeList({ rows: 10, rowHeight: 54 })
+    const ends = [44, 108, 152, 216, 260, 324, 368, 432, 476, 540]
+    const rows = ends.map((end, i) => ({
+      getBoundingClientRect: () => ({ top: (ends[i - 1] ?? 0) - 36, bottom: end - 36 }),
+    }))
+    Object.assign(list, { querySelectorAll: () => rows })
+    expect(fittedOptionsHeight(list, 600, NOMI_SELECT_WHOLE_ROWS)).toBe(432)
+    expect(fittedOptionsHeight(list, 228, NOMI_SELECT_WHOLE_ROWS)).toBe(152)
+    expect(fittedOptionsHeight(list, 58, NOMI_SELECT_WHOLE_ROWS)).toBe(28)
   })
 })

@@ -1,3 +1,7 @@
+// 推送入口和类型检查进程共同使用，避免排队消耗执行预算。
+export const TYPECHECK_ENTRY = 'scripts/typecheck.mjs'
+export const TYPECHECK_STARTED = 'nomi:typecheck:started'
+
 // 整库类型检查实际编译哪些 tsconfig 的唯一正本（scripts/typecheck.mjs、scripts/check-test-types.mjs、推送前门岗与合并树核验都从这里读）。
 // 2026-10-09 复审：推送前选择器曾手写一份目录清单，选中的文件有一大半根本没有任何 tsc program 编译——选择范围和实际执行脱节。
 export const TYPECHECK_PROJECTS = Object.freeze({

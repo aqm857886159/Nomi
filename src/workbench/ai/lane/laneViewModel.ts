@@ -3,6 +3,7 @@ import { numberPromptReferences } from '../../assets/promptMentions'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
 import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
 import { maskResidentSensitiveText, redactResidentSensitiveText } from '../resident/residentToolText'
+import { undoSurfaceOf } from '../resident/residentToolDisplay'
 import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // Agent lane · 视图投影（纯函数，唯一 owner）
 //
@@ -46,7 +47,6 @@ import { actionFamilyForCapability } from '../v4/agentPanelV4ActionFamily'
 import type {
   ContextUsage,
   ToolReceipt,
-  V4ActionFamily,
   V4Chip,
   V4FlowItem,
   V4ToolStatus,
@@ -94,6 +94,8 @@ export interface LaneViewModelLabels {
    * `vocabularies-baseline.json:1449`）；而在这里换一句话，说的正是这一行实际发生的事。
    */
   answered: string
+  /** 他按了停、软件关了：那一步没走完，不是失败，也不是他拒绝了。行尾写这个词。 */
+  interrupted: string
   rereadAfterHandEdit: string
   /**
    * 技能 key → 用户在技能库里看到的那个名字。
@@ -150,6 +152,8 @@ export interface LaneViewModel {
   items: readonly V4FlowItem[]
   usage: ContextUsage
   running: boolean
+  /** Only a host-marked tool stop in the current user turn suppresses the completion hint. */
+  toolInterrupted?: boolean
   /**
    * 排着队还没被送出去的插话（v4 的积木⑥「队列行」）。
    *
@@ -190,13 +194,6 @@ export function laneInterventionSource(pending: LanePendingApproval): V4Interven
   }
 }
 
-function familyFor(toolName: string, args: unknown): V4ActionFamily {
-  const resolved = resolveModelToolCapabilityId(toolName, args)
-  // 认不出来的别名走 `write`：它是「动了什么东西」里最不宣称具体对象的那个。
-  // 猜一个具体 icon（比如看名字里有没有 "image"）会在收据上印一个我们没量过的断言。
-  return resolved ? actionFamilyForCapability(resolved, args) : 'write'
-}
-
 function receiptFor(
   part: Extract<LanePart, { kind: 'tool' }>,
   labels: LaneViewModelLabels,
@@ -207,13 +204,16 @@ function receiptFor(
   const args = toolCall.rawInput
   const status = toolCall.status ?? 'pending'
   const summary = labels.toolSummary(toolName, args)
+  const capability = resolveModelToolCapabilityId(toolName, args)
   const progress = status === 'in_progress' ? laneToolMetaOf(toolCall)?.progressNote : undefined
   return {
     toolCallId: toolCall.toolCallId,
     label: labels.toolLabel(toolName, args),
     ...(summary ? { summary: redactResidentSensitiveText(summary) } : {}),
     ...(progress ? { progress: redactResidentSensitiveText(progress) } : {}),
-    action: familyFor(toolName, args),
+    // 未识别的别名沿用通用图标。剪辑回执认能力，通用撤销虽同属 timeline.write 也可能撤的是画布。
+    action: capability ? actionFamilyForCapability(capability, args) : 'write',
+    ...(capability === 'timeline.write' && undoSurfaceOf(toolName, args ?? {}) === null ? { timelineEdit: true } : {}),
     // ACP 四态 → AI Elements 七态：pending / in_progress 落定之前不许写 output-available。
     status: waiting ? 'approval-requested' : status === 'in_progress' ? 'input-available' : 'input-streaming',
   }
@@ -341,6 +341,7 @@ export function laneViewModel(
   /** 他最后一句话在哪。更早的那次停止只留「已停止」：话已经往下说了，再点「继续」会把后面的都丢掉。 */
   const lastSaid = projection.parts.reduce((at, part) => part.kind === 'user' ? part.sequence : at, -1)
   let turnId: string | undefined
+  let toolInterrupted = false
   let turn = 0
   let sourceDocumentId: string | undefined
   let identity: string | undefined
@@ -368,6 +369,7 @@ export function laneViewModel(
     if (part.kind === 'user') {
       // 用户说话 = 新回合开始。这是转录里唯一硬的回合分界（模型一轮回复内部没有分界可言）。
       turnId = part.entryId
+      toolInterrupted = false
       turn += 1
       sourceDocumentId = part.storyboardTarget?.sourceDocumentId
       // 名字只从 `labels.skillLabel`（技能库的 `skillDisplayTitle`）来。快照的 `name` 是主进程按 SKILL.md
@@ -428,10 +430,14 @@ export function laneViewModel(
       const toolName = toolCall.name ?? toolCall.title
       const args = toolCall.rawInput
       const status = toolCall.status ?? 'pending'
-      const denial = denials.get(toolCall.toolCallId)
+      // 本次工具的最终回执比旧的取消注记更具体。待核对不能回退为已停止。
+      const isError = status === 'failed'
+      const stopOutcome = isError ? meta?.stopOutcome : undefined
+      if (stopOutcome) toolInterrupted = true
+      const denial = stopOutcome ? undefined : denials.get(toolCall.toolCallId)
       const stopped = meta?.failure?.code === 'generation_cancelled' || meta?.failure?.code === 'capability_cancelled'
         || denial?.decision === 'cancelled'
-      if (toolName === 'generate' && stopped) {
+      if (toolName === 'generate' && !stopOutcome && stopped) {
         const id = args && typeof args === 'object' && 'operationId' in args ? args.operationId : undefined
         const operationId = typeof id === 'string' ? id.trim() : undefined
         const receipt = receiptFor(part, labels, false)
@@ -450,11 +456,14 @@ export function laneViewModel(
         push({ kind: 'tool', receipt: receiptFor(part, labels, waitingOnOffer || waitingOnApproval) })
         continue
       }
-      const isError = status === 'failed'
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
+      if (stopOutcome === 'stopped') {
+        push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-denied', stopOutcome: 'stopped' } })
+        continue
+      }
       const refused = meta?.failure
-      if (isError && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
+      if (isError && !stopOutcome && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
         push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-error', rereadAfterHandEdit: true,
           label: labels.rereadAfterHandEdit, trailing: '' } })
         continue
@@ -479,6 +488,7 @@ export function laneViewModel(
         ? nonEmptyId(meta?.nextAction?.operationId)
           ?? (meta?.nextAction?.kind === 'job_running' ? nonEmptyId(meta.nextAction.jobId) : undefined)
         : undefined
+      const generationRound = generationOperationId ? nonEmptyId(meta?.nextAction?.presentationId) : undefined
       const writtenOperationId = !isError && isCurrentShotWrite(toolName)
         ? nonEmptyId(meta?.nextAction?.operationId)
         : undefined
@@ -488,14 +498,16 @@ export function laneViewModel(
           ? laneApprovalWasAnswer(denial, args) && denial.reason
             ? { ...withoutSummary, status: 'output-denied', answered: true as const,
                 label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
-            : { ...withoutSummary, status: 'output-denied' }
+            : { ...withoutSummary, status: 'output-denied', ...(denial.decision === 'cancelled' ? { trailing: labels.interrupted } : {}) }
           : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+            ...(stopOutcome === 'check' ? { stopOutcome: 'check' as const } : {}),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
             ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
             ...(failureEnvelope ? { failure: failureEnvelope } : {}),
+            ...(failureEnvelope?.code === 'capability_cancelled' ? { trailing: labels.interrupted } : {}),
             ...(!isError && toolCall.toolCallId === undoableToolCallId
               && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),
-            ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
+            ...(generationOperationId ? { generation: { operationId: generationOperationId, ...(generationRound ? { presentationId: generationRound } : {}) } } : {}),
             ...(writtenOperationId ? { storyboard: { operationId: writtenOperationId, ...(sourceDocumentId ? { documentId: sourceDocumentId } : {}) } } : {}),
             output: isError && failureText ? redactResidentSensitiveText(failureText) : undefined,
             ...(isError ? {} : receiptFacts?.(toolCall.toolCallId)) },
@@ -507,6 +519,7 @@ export function laneViewModel(
   return {
     items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at)),
     running: projection.running,
+    ...(toolInterrupted ? { toolInterrupted } : {}),
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。
     queues: projection.queues,
     ...(projection.retry ? { retry: projection.retry } : {}),

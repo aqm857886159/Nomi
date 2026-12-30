@@ -1,0 +1,568 @@
+{
+  "modelKey": "kling-v4",
+  "fetchedAt": "2026-12-27",
+  "modes": {
+    "t2v": {
+      "why": "文生视频不带素材。",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "| Text-to-video | No image, video, or audio assets |",
+        "evidenceLevel": "mode-definition",
+        "interpretation": "同一接口按素材选择方式，无图像、视频和音频时为文生视频。"
+      }
+    },
+    "i2v": {
+      "why": "首帧恰好一张，尾帧可选。角色数组还允许中间帧。",
+      "referenceKeys": {
+        "first_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "meaning": {
+            "roles": [
+              "first_frame"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "First-frame image URL for image-to-video."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "First-frame image URL for image-to-video."
+        },
+        "last_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "meaning": {
+            "roles": [
+              "last_frame"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "Last-frame image URL for image-to-video, or target last-frame image URL for extension."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Last-frame image URL for image-to-video, or target last-frame image URL for extension."
+        },
+        "image_urls": {
+          "shape": "string[]",
+          "max": 2,
+          "meaning": {
+            "roles": [
+              "first_frame",
+              "last_frame"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "The first image is the first frame, and the second is the last frame."
+          },
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Image-to-video: the first image is the first frame and the second is the last frame; up to 2 images."
+        },
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 10,
+          "roles": [
+            "first_frame",
+            "last_frame",
+            "keyframe",
+            "middle_frame"
+          ],
+          "meaning": {
+            "roles": [
+              "$role"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "Each item contains `url` and `role`."
+          },
+          "aliases": {
+            "values": {
+              "middle_frame": "keyframe"
+            },
+            "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "`keyframe` | Intermediate frame for image-to-video; `middle_frame` is also accepted."
+          },
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "For image-to-video, the first frame, last frame, and intermediate frames must total no more than 10 images."
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "role:first_frame"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Exactly 1 first frame is required"
+        }
+      ],
+      "roleCaps": [
+        {
+          "role": "first_frame",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Exactly 1 first frame is required"
+        },
+        {
+          "role": "last_frame",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "A first frame, optionally a last frame"
+        },
+        {
+          "role": "keyframe",
+          "max": 8,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Intermediate frame for image-to-video; `middle_frame` is also accepted. Used in array order, up to 8 images"
+        }
+      ],
+      "jointCaps": [
+        {
+          "keys": [
+            "first_frame_image",
+            "last_frame_image",
+            "image_urls",
+            "image_with_roles"
+          ],
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "For image-to-video, the first frame, last frame, and intermediate frames must total no more than 10 images."
+        }
+      ],
+      "intent": {
+        "roles": [
+          "first_frame",
+          "last_frame",
+          "keyframe"
+        ],
+        "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "For image-to-video, the first frame, last frame, and intermediate frames must total no more than 10 images."
+      },
+      "oneImage": {
+        "key": "image_urls",
+        "meaning": "first_frame",
+        "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "the first image is the first frame"
+      },
+      "discriminators": [
+        {
+          "key": "omni_reference_task_type",
+          "values": [
+            "auto"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`auto`: selects text-to-video, image-to-video, or reference-based generation from the assets"
+        }
+      ]
+    },
+    "reference": {
+      "why": "仅用普通图片数组时需显式指定全能参考。参考视频总长至多 30 秒，每段音频为 5 至 30 秒。",
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "meaning": {
+            "roles": [
+              "first_frame",
+              "last_frame"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "Image-to-video: the first image is the first frame and the second is the last frame; up to 2 images.",
+            "max": 2,
+            "cases": [
+              {
+                "when": {
+                  "key": "omni_reference_task_type",
+                  "equals": "reference"
+                },
+                "roles": [
+                  "reference_image"
+                ],
+                "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+                "fetchedAt": "2026-12-27",
+                "quote": "When explicitly set to `reference`, images in `image_urls` are treated as reference images.",
+                "max": 10
+              },
+              {
+                "when": {
+                  "anyPresent": [
+                    "video_urls",
+                    "audio_urls",
+                    "image_with_roles"
+                  ]
+                },
+                "roles": [
+                  "reference_image"
+                ],
+                "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+                "fetchedAt": "2026-12-27",
+                "quote": "Supply `video_urls`, `audio_urls`, or `reference_image` in `image_with_roles`",
+                "max": 10
+              }
+            ]
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference-based generation and video editing: up to 10 reference images."
+        },
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 10,
+          "roles": [
+            "reference_image"
+          ],
+          "meaning": {
+            "roles": [
+              "$role"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "Each item contains `url` and `role`."
+          },
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference-based generation and video editing: up to 10 reference images."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 5,
+          "countsAsInput": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference videos for reference-based generation: up to 5 clips, using no more than 30 seconds in total."
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 3,
+          "countsAsInput": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference audio for reference-based generation: up to 3 clips, each 5–30 seconds long."
+        }
+      },
+      "intent": {
+        "roles": [
+          "reference_image"
+        ],
+        "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "`reference_image` | Reference image for reference-based generation"
+      },
+      "oneImage": {
+        "key": "image_urls",
+        "meaning": "reference_image",
+        "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "images in `image_urls` are treated as references."
+      },
+      "requires": [
+        {
+          "when": [
+            "image_urls"
+          ],
+          "anyOf": [
+            "omni_reference_task_type",
+            "video_urls",
+            "audio_urls",
+            "role:reference_image"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Supply `video_urls`, `audio_urls`, or `reference_image` in `image_with_roles`; alternatively, explicitly set `omni_reference_task_type: \"reference\"`"
+        },
+        {
+          "when": [
+            "audio_setting"
+          ],
+          "anyOf": [
+            "video_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Only for video editing or reference-based generation with reference videos."
+        }
+      ],
+      "jointCaps": [
+        {
+          "keys": [
+            "image_urls",
+            "image_with_roles"
+          ],
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference-based generation and video editing: up to 10 reference images."
+        },
+        {
+          "keys": [
+            "image_urls",
+            "image_with_roles",
+            "video_urls",
+            "audio_urls"
+          ],
+          "max": 15,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference images, videos, and audio combined must total no more than 15 assets for reference-based generation."
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "omni_reference_task_type",
+          "values": [
+            "auto",
+            "reference"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Supports `auto`, `reference`, `edit`, and `extend`."
+        },
+        {
+          "key": "audio_setting",
+          "values": [
+            "origin",
+            "auto"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Supports `origin` (preserve input video audio) and `auto` (generate new audio)."
+        }
+      ]
+    },
+    "edit": {
+      "why": "编辑需要一段至少 3 秒的源视频，超过 30 秒取前 30 秒。省略时长则跟随源视频。",
+      "referenceKeys": {
+        "video_url": {
+          "shape": "string",
+          "max": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Input video URL for editing or extension."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 1,
+          "min": 1,
+          "countsAsInput": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "For video editing or extension, you may instead supply exactly 1 video URL in place of `video_url`"
+        },
+        "image_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference-based generation and video editing: up to 10 reference images."
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "video_url",
+            "video_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`edit`: video editing; requires an input video."
+        },
+        {
+          "when": [],
+          "anyOf": [
+            "omni_reference_task_type"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Set `omni_reference_task_type: \"edit\"` and supply an input video"
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "video_url"
+          ],
+          "b": [
+            "video_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "exactly 1 video URL in place of `video_url`"
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "omni_reference_task_type",
+          "values": [
+            "edit"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Set `omni_reference_task_type: \"edit\"`"
+        },
+        {
+          "key": "audio_setting",
+          "values": [
+            "origin",
+            "auto"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Supports `origin` (preserve input video audio) and `auto` (generate new audio)."
+        }
+      ]
+    },
+    "extend": {
+      "why": "续写需要一段源视频，可给目标尾帧。时长指追加段，返回合成视频。",
+      "referenceKeys": {
+        "video_url": {
+          "shape": "string",
+          "max": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Input video URL for editing or extension."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 1,
+          "min": 1,
+          "countsAsInput": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "For video editing or extension, you may instead supply exactly 1 video URL in place of `video_url`"
+        },
+        "last_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "meaning": {
+            "roles": [
+              "last_frame"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "Last-frame image URL for image-to-video, or target last-frame image URL for extension."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Last-frame image URL for image-to-video, or target last-frame image URL for extension."
+        },
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 1,
+          "roles": [
+            "last_frame"
+          ],
+          "meaning": {
+            "roles": [
+              "$role"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "Each item contains `url` and `role`."
+          },
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Supply a target last frame with `last_frame_image` or `last_frame` in `image_with_roles`."
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "video_url",
+            "video_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`extend`: video extension; requires an input video."
+        },
+        {
+          "when": [],
+          "anyOf": [
+            "omni_reference_task_type"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Set `omni_reference_task_type: \"extend\"` and supply an input video"
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "video_url"
+          ],
+          "b": [
+            "video_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "exactly 1 video URL in place of `video_url`"
+        },
+        {
+          "a": [
+            "video_url",
+            "video_urls"
+          ],
+          "b": [
+            "aspect_ratio",
+            "audio_setting"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Extension does not support `aspect_ratio` or `audio_setting`."
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "omni_reference_task_type",
+          "values": [
+            "extend"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Set `omni_reference_task_type: \"extend\"`"
+        }
+      ],
+      "roleCaps": [
+        {
+          "role": "last_frame",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Supply a target last frame with `last_frame_image` or `last_frame` in `image_with_roles`."
+        }
+      ],
+      "intent": {
+        "roles": [
+          "last_frame"
+        ],
+        "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "`last_frame` | Last frame for image-to-video, or target last frame for extension"
+      }
+    }
+  }
+}

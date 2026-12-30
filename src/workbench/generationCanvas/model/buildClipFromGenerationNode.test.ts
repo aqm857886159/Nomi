@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildClipFromGenerationNode, applyRegeneratedResultToClip } from './buildClipFromGenerationNode'
+import { buildClipFromGenerationNode, applyRegeneratedResultToClip, generationTimelineIncoming } from './buildClipFromGenerationNode'
 import type { GenerationCanvasNode, GenerationNodeResult } from './generationCanvasTypes'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 
@@ -39,6 +39,28 @@ describe('buildClipFromGenerationNode URL 口径（本地 url 优先）', () => 
     expect(buildClipFromGenerationNode(makeNode({}))).toBeNull()
     expect(buildClipFromGenerationNode(makeNode(null))).toBeNull()
   })
+
+  it('rejects a poster-only video even when its duration is recorded', () => {
+    const node = makeNode({
+      type: 'video',
+      thumbnailUrl: 'nomi-local://poster.jpg',
+      durationSeconds: 8,
+    })
+    expect(buildClipFromGenerationNode(node)).toBeNull()
+  })
+
+  it('retains a real provider video and its independent poster', () => {
+    const node = makeNode({
+      type: 'video',
+      providerUrl: 'https://cdn.example.com/v.mp4',
+      thumbnailUrl: 'nomi-local://poster.jpg',
+    })
+    expect(buildClipFromGenerationNode(node)).toMatchObject({
+      type: 'video',
+      url: 'https://cdn.example.com/v.mp4',
+      thumbnailUrl: 'nomi-local://poster.jpg',
+    })
+  })
 })
 
 describe('buildClipFromGenerationNode 视频时长真相序（修「拖入视频一律 5 秒」）', () => {
@@ -67,6 +89,19 @@ describe('buildClipFromGenerationNode 视频时长真相序（修「拖入视频
   it('两者皆无 → 回退默认 5 秒', () => {
     const clip = buildClipFromGenerationNode(videoNode({}), { fps: 30 })
     expect(clip?.frameCount).toBe(150) // 5s * 30fps
+  })
+
+  it('keeps an unmeasured duration out of incoming drag metadata', () => {
+    expect(generationTimelineIncoming(videoNode({}))).toEqual({ kind: 'video' })
+  })
+
+  it('reads measured audio duration from durationSec', () => {
+    const audio = {
+      ...makeNode({ type: 'audio', url: 'nomi-local://score.mp3' }),
+      meta: { durationSec: 12.5 },
+    }
+    expect(generationTimelineIncoming(audio)).toEqual({ kind: 'audio', seconds: 12.5 })
+    expect(buildClipFromGenerationNode(audio, { fps: 30 })?.frameCount).toBe(375)
   })
 })
 

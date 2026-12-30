@@ -74,6 +74,7 @@
     {
       "place": "设计实验室 v4 屏（同一个生产组件，同一张图覆盖）",
       "files": [
+        "src/devlab/designLab/shotTable/RemadeChatStage.tsx",
         "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
         "src/devlab/designLab/v4/b2cFormFixtures.tsx",
         "src/devlab/designLab/v4/states/01-vocabulary.tsx",

@@ -763,3 +763,19 @@ describe("Metaso video credits from the final request", () => {
     }
   });
 });
+
+describe("读一张图（拆片逐镜读画面）按 token 结算：给约数，不给准价", () => {
+  const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "seed").state;
+  const file = parsePriceSnapshot(priceSnapshotJson);
+  const read = (modelKey: string, vendorKey = "apimart") => quoteFinalRequest({ vendorKey, request: { kind: "image_to_prompt", prompt: "", extras: { modelKey } } }, catalog, file);
+  it("目录行写着官方 token 单价：约数 = 一次读图的实测用量 × 单价，只算粗估", () => {
+    const { tokenPricing } = catalog.models.find((model) => model.vendorKey === "apimart" && model.modelKey === "gemini-3.8-flash")!;
+    const price = read("gemini-3.8-flash");
+    expect(price).toMatchObject({ kind: "rough", basis: "official-token", unit: "usd", perCall: true, asOf: tokenPricing!.source.checkedAt });
+    expect((price as { usd: number }).usd).toBeCloseTo((1178 * tokenPricing!.inputPerMTokUsd + 1160 * tokenPricing!.outputPerMTokUsd) / 1e6, 8);
+  });
+  it("没有登记单价的读图模型照旧估不出，不拿别的型号顶", () => {
+    expect(catalog.models.some((model) => model.vendorKey === "apimart" && model.modelKey === "no-such-reader")).toBe(false);
+    expect(read("no-such-reader")).toBeNull();
+  });
+});

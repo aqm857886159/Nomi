@@ -73,13 +73,15 @@ describe('分镜页脚：让位的是说明文字，不是要用户去做事的�
     expect(enFooterValues.some((value) => value.includes('Cost is confirmed'))).toBe(false)
   })
 
-  /** 页脚右组放操作；左组仍是 `min-w-0` + `truncate`（摘要让位、按钮不让位）。 */
-  it('右组放添加镜头和生成，左组仍然是会让位的那一侧', () => {
+  it('常用操作在常驻表头，状态和待补摘要在页脚，允许窄宽重排', () => {
+    const header = stripComments(read('src/workbench/creation/storyboard/StoryboardPlanEditorHeader.tsx'))
+    expect(header).toContain('data-storyboard-add-shot="true"')
+    expect(editor).toContain('<StoryboardPlanEditorHeader')
+    expect(editor).toContain('onGenerate={onRunBatch}')
+    expect(header).toContain('flex-wrap')
     expect(editor).toContain('<StoryboardPlanEditorFooter')
-    expect(footer).toContain('data-storyboard-add-shot="true"')
-    expect(footer).toContain('data-storyboard-batch="true"')
     expect(footer).toContain('data-storyboard-progress="true"')
-    expect(footer.slice(footer.indexOf('shrink-0'))).not.toContain('text-micro text-nomi-ink-40')
+    expect(footer).toContain('data-storyboard-work-summary="true"')
     expect(footer).toContain('min-w-0')
   })
 })

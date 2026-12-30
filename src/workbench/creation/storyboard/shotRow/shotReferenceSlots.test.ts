@@ -114,7 +114,7 @@ describe('missingRequiredSlots — 按声明算，绑定能让它变绿', () => 
   // 这里曾经钉的是「只认 first_frame 槽」——于是只有 image_ref 的图生视频模式（APIMart Seedance 2.0 i2v 等
   // 18 个）开了首帧也永远红、永远进不了批量，生成时那张首帧却照样发了出去。
   it('planned video keyframes credit the slot generation actually fills (first_frame, else image_ref)', () => {
-    const planned = shotOf({ shotKind: 'video', keyframe: { enabled: true } })
+    const planned = shotOf({ shotKind: 'video', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] })
     expect(missingRequiredSlots(SEEDANCE_FIRST, planned, [])).toEqual([])
     expect(missingRequiredSlots(VEO_FRAME, planned, [])).toEqual([])
     expect(missingRequiredSlots(SEEDANCE_FIRSTLAST, planned, []).map(slot => slot.kind)).toEqual(['last_frame'])
@@ -123,29 +123,32 @@ describe('missingRequiredSlots — 按声明算，绑定能让它变绿', () => 
   })
 
   it('APIMart Seedance 2.0 图生视频 + 开了首帧：不缺参考；没开首帧才缺', () => {
-    expect(missingRequiredSlots(APIMART_SEEDANCE_2_I2V, shotOf({ keyframe: { enabled: true } }), [])).toEqual([])
+    const enabledFrame: NonNullable<PlanShot['frames']> = [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }]
+    expect(missingRequiredSlots(APIMART_SEEDANCE_2_I2V, shotOf({ frames: enabledFrame }), [])).toEqual([])
     expect(missingRequiredSlots(APIMART_SEEDANCE_2_I2V, shotOf(), []).map(slot => slot.kind)).toEqual(['image_ref'])
-    expect(missingRequiredSlots(APIMART_SEEDANCE_2_I2V, shotOf({ shotKind: 'image', keyframe: { enabled: true } }), []).map(slot => slot.kind))
+    expect(missingRequiredSlots(APIMART_SEEDANCE_2_I2V, shotOf({ shotKind: 'image', frames: enabledFrame }), []).map(slot => slot.kind))
       .toEqual(['image_ref'])
   })
 
   it('数组槽里计划首帧与已绑定参考都会发出去，两者相加（min=2 的多帧模式）', () => {
+    const enabledFrame: NonNullable<PlanShot['frames']> = [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }]
     const twoRequired = { ...APIMART_SEEDANCE_2_I2V, slots: APIMART_SEEDANCE_2_I2V.slots.map(slot => ({ ...slot, min: 2 })) }
-    expect(missingRequiredSlots(twoRequired, shotOf({ keyframe: { enabled: true } }), []).map(slot => slot.kind)).toEqual(['image_ref'])
-    expect(missingRequiredSlots(twoRequired, shotOf({ keyframe: { enabled: true }, referenceBindings: { image_ref: [{ url: 'b.png' }] } }), []))
+    expect(missingRequiredSlots(twoRequired, shotOf({ frames: enabledFrame }), []).map(slot => slot.kind)).toEqual(['image_ref'])
+    expect(missingRequiredSlots(twoRequired, shotOf({ frames: enabledFrame, referenceBindings: { image_ref: [{ url: 'b.png' }] } }), []))
       .toEqual([])
   })
 
   it('disabled keyframes and image shots do not supply a planned first frame', () => {
-    for (const shot of [shotOf({ keyframe: { enabled: false } }), shotOf({ shotKind: 'image', keyframe: { enabled: true } })]) {
+    const enabledFrame: NonNullable<PlanShot['frames']> = [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }]
+    for (const shot of [shotOf({ inactiveFirstFrameDraft: { prompt: 'draft' } }), shotOf({ shotKind: 'image', frames: enabledFrame })]) {
       expect(missingRequiredSlots(SEEDANCE_FIRST, shot, []).map(slot => slot.kind)).toEqual(['first_frame'])
     }
-    expect(missingRequiredSlots(SEEDANCE_FIRST, shotOf({ keyframe: { enabled: true } }), [])).toEqual([])
+    expect(missingRequiredSlots(SEEDANCE_FIRST, shotOf({ frames: enabledFrame }), [])).toEqual([])
   })
 
   it('a planned first frame and a bound first frame do not count as two sources', () => {
     const mode = { ...SEEDANCE_FIRST, slots: SEEDANCE_FIRST.slots.map(slot => ({ ...slot, min: 2 })) }
-    const planned = shotOf({ keyframe: { enabled: true }, referenceBindings: { first_frame: [{ url: 'frame.png' }] } })
+    const planned = shotOf({ frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }], referenceBindings: { first_frame: [{ url: 'frame.png' }] } })
     expect(missingRequiredSlots(mode, planned, []).map(slot => slot.kind)).toEqual(['first_frame'])
   })
 

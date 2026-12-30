@@ -176,11 +176,10 @@ export function findCanvasResultMediaDimensions(
   assets: readonly PersistedAsset[],
 ): MediaDimensions | null {
   if (!result || (result.type !== 'image' && result.type !== 'video')) return null
-  const asset = assets.find((candidate) => {
-    if (result.assetId && candidate.id === result.assetId) return true
-    const data = candidate.data || {}
-    return data.url === result.url || data.thumbnailUrl === result.thumbnailUrl
-  })
+  // Asset lists are newest first. A missing or shared preview must never outrank the original.
+  const asset = (result.assetId ? assets.find((candidate) => candidate.id === result.assetId) : undefined)
+    ?? (result.url ? assets.find((candidate) => candidate.data?.url === result.url) : undefined)
+    ?? (result.thumbnailUrl ? assets.find((candidate) => candidate.data?.thumbnailUrl === result.thumbnailUrl) : undefined)
   if (!asset) return null
   return assetDimensionsFromMetadata(asset.data, result.type) || readMediaDimensions(asset.data?.width, asset.data?.height)
 }

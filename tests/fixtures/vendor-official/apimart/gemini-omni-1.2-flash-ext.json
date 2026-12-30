@@ -1,0 +1,618 @@
+{
+  "modelKey": "gemini-omni-1.2-flash-ext",
+  "fetchedAt": "2026-12-27",
+  "modes": {
+    "t2v": {
+      "why": "文生视频只使用文字描述和输出参数",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "{\n  \"model\": \"gemini-omni-1.2-flash-ext\",\n  \"prompt\": \"Aerial shot over a misty mountain lake at sunrise.\",\n  \"duration\": 15,\n  \"resolution\": \"1080p\",\n  \"aspect_ratio\": \"9:16\"\n}",
+        "evidenceLevel": "text-only-example",
+        "interpretation": "纯文字示例没有参考素材，不能据此判断同一接口拒绝图片或视频。"
+      }
+    },
+    "i2v": {
+      "wireModel": "gemini-omni-1.2-flash-ext",
+      "referenceKeys": {
+        "first_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "First-frame image. The first frame of the generated video is this image."
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "first_frame_image"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "First-frame image. The first frame of the generated video is this image."
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "first_frame_image",
+            "last_frame_image"
+          ],
+          "b": [
+            "video_urls",
+            "extend_from_task_id",
+            "video_url"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Video + first / last frames | Remove `first_frame_image`, `last_frame_image`, and `first_frame` / `last_frame` roles"
+        },
+        {
+          "a": [
+            "first_frame_image",
+            "last_frame_image"
+          ],
+          "b": [
+            "image_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`image_urls` cannot be passed with `first_frame_image` or `last_frame_image`."
+        }
+      ]
+    },
+    "firstlast": {
+      "wireModel": "gemini-omni-1.2-flash-ext",
+      "referenceKeys": {
+        "first_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "First-frame image. The first frame of the generated video is this image."
+        },
+        "last_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Last-frame image for first-and-last-frame generation"
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "first_frame_image"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`last_frame_image` must be passed together with `first_frame_image`"
+        },
+        {
+          "when": [],
+          "anyOf": [
+            "last_frame_image"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Passing it together with `last_frame_image` generates a first-and-last-frame video."
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "first_frame_image",
+            "last_frame_image"
+          ],
+          "b": [
+            "video_urls",
+            "extend_from_task_id",
+            "video_url"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Video + first / last frames | Remove `first_frame_image`, `last_frame_image`, and `first_frame` / `last_frame` roles"
+        },
+        {
+          "a": [
+            "first_frame_image",
+            "last_frame_image"
+          ],
+          "b": [
+            "image_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`image_urls` cannot be passed with `first_frame_image` or `last_frame_image`."
+        },
+        {
+          "a": [
+            "last_frame_image"
+          ],
+          "b": [
+            "system_prompt",
+            "negative_prompt"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "In first-and-last-frame mode, `duration` supports 3–10 seconds (10 seconds if omitted), and `system_prompt` / `negative_prompt` cannot be passed."
+        }
+      ]
+    },
+    "reference": {
+      "wireModel": "gemini-omni-1.2-flash-ext",
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "min": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference image array for multi-image reference (characters, products, styles, etc.). Supports 1–10 images."
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "image_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`reference` - Multi-image reference. Use with `image_urls`"
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "generation_type"
+          ],
+          "b": [
+            "omni_reference_task_type"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`generation_type` and `omni_reference_task_type` cannot be passed together."
+        },
+        {
+          "a": [
+            "first_frame_image",
+            "last_frame_image"
+          ],
+          "b": [
+            "image_urls"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`image_urls` cannot be passed with `first_frame_image` or `last_frame_image`."
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "omni_reference_task_type",
+          "values": [
+            "reference",
+            "reference_to_video"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "* `reference` - Multi-image reference. Use with `image_urls`\n* `text_to_video` / `image_to_video` / `reference_to_video` - Text-to-Video / first frame / reference images"
+        },
+        {
+          "key": "generation_type",
+          "values": [
+            "reference"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Compatible field, equivalent to `omni_reference_task_type`. Allowed values: `frame` (same as `image_to_video`), `reference`, `edit`, `extend`."
+        }
+      ]
+    },
+    "edit": {
+      "wireModel": "gemini-omni-1.2-flash-ext",
+      "referenceKeys": {
+        "video_urls": {
+          "shape": "string[]",
+          "max": 1,
+          "min": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Array of videos to edit or extend. Only 1 video is supported."
+        },
+        "extend_from_task_id": {
+          "shape": "string",
+          "max": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "A task ID on this platform (`task_01…`)."
+        },
+        "video_url": {
+          "shape": "string",
+          "max": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "You can also use the single-value field `video_url` instead; pass only one of them."
+        },
+        "image_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "min": 1,
+          "meaning": {
+            "roles": [
+              "reference_image"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "In editing and extension, images always remain references, even when only 1 image is provided."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Editing (`edit`) and extension (`extend`) can include 1–10 reference images alongside a source specified by `video_urls` or `extend_from_task_id`.",
+          "exercised": false
+        },
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 10,
+          "exercised": false,
+          "defaultRole": {
+            "value": "reference_image",
+            "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "any other value or an empty role is treated as a reference image."
+          },
+          "meaning": {
+            "roles": [
+              "$role"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "`first_frame` is the first frame and `last_frame` is the last frame (1 image each)"
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "For editing or extension, use `reference_image`, another non-frame role, or omit the role. The total reference image limit is 10."
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "video_urls",
+            "video_url",
+            "extend_from_task_id"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`edit` - Edit a video. Use with `video_urls` or `extend_from_task_id`"
+        },
+        {
+          "when": [],
+          "anyOf": [
+            "omni_reference_task_type",
+            "generation_type"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "When `video_urls` or `extend_from_task_id` is passed, a task type is required (`omni_reference_task_type`, or the compatible field `generation_type`)"
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "omni_reference_task_type",
+          "values": [
+            "edit",
+            "auto"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Passing `edit` or `extend` explicitly is recommended; `auto` is treated as `edit`."
+        },
+        {
+          "key": "generation_type",
+          "values": [
+            "edit"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Compatible field, equivalent to `omni_reference_task_type`. Allowed values: `frame` (same as `image_to_video`), `reference`, `edit`, `extend`."
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "video_urls"
+          ],
+          "b": [
+            "video_url"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "You can also use the single-value field `video_url` instead; pass only one of them."
+        },
+        {
+          "a": [
+            "video_urls"
+          ],
+          "b": [
+            "extend_from_task_id"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`extend_from_task_id` cannot be passed together with `video_urls`"
+        },
+        {
+          "a": [
+            "video_url"
+          ],
+          "b": [
+            "extend_from_task_id"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Only 1 source video, up to 15 seconds, is allowed"
+        },
+        {
+          "a": [
+            "generation_type"
+          ],
+          "b": [
+            "omni_reference_task_type"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`generation_type` and `omni_reference_task_type` cannot be passed together."
+        },
+        {
+          "a": [
+            "video_urls",
+            "video_url",
+            "extend_from_task_id"
+          ],
+          "b": [
+            "first_frame_image",
+            "last_frame_image",
+            "role:first_frame",
+            "role:last_frame"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Video + first / last frames | Remove `first_frame_image`, `last_frame_image`, and `first_frame` / `last_frame` roles"
+        },
+        {
+          "a": [
+            "video_urls",
+            "video_url",
+            "extend_from_task_id"
+          ],
+          "b": [
+            "duration",
+            "seconds"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Do not pass `duration` / `seconds` when editing"
+        }
+      ],
+      "jointCaps": [
+        {
+          "keys": [
+            "image_urls",
+            "image_with_roles"
+          ],
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "The total reference image limit is 10."
+        }
+      ]
+    },
+    "extend": {
+      "wireModel": "gemini-omni-1.2-flash-ext",
+      "referenceKeys": {
+        "video_urls": {
+          "shape": "string[]",
+          "max": 1,
+          "min": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Array of videos to edit or extend. Only 1 video is supported."
+        },
+        "extend_from_task_id": {
+          "shape": "string",
+          "max": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "A task ID on this platform (`task_01…`)."
+        },
+        "video_url": {
+          "shape": "string",
+          "max": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "You can also use the single-value field `video_url` instead; pass only one of them."
+        },
+        "image_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "min": 1,
+          "meaning": {
+            "roles": [
+              "reference_image"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "In editing and extension, images always remain references, even when only 1 image is provided."
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Editing (`edit`) and extension (`extend`) can include 1–10 reference images alongside a source specified by `video_urls` or `extend_from_task_id`.",
+          "exercised": false
+        },
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 10,
+          "exercised": false,
+          "defaultRole": {
+            "value": "reference_image",
+            "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "any other value or an empty role is treated as a reference image."
+          },
+          "meaning": {
+            "roles": [
+              "$role"
+            ],
+            "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+            "fetchedAt": "2026-12-27",
+            "quote": "`first_frame` is the first frame and `last_frame` is the last frame (1 image each)"
+          },
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "For editing or extension, use `reference_image`, another non-frame role, or omit the role. The total reference image limit is 10."
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "video_urls",
+            "video_url",
+            "extend_from_task_id"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`extend` - Extend a video by appending new content at the end. Use with `video_urls` or `extend_from_task_id`"
+        },
+        {
+          "when": [],
+          "anyOf": [
+            "omni_reference_task_type",
+            "generation_type"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "When `video_urls` or `extend_from_task_id` is passed, a task type is required (`omni_reference_task_type`, or the compatible field `generation_type`)"
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "omni_reference_task_type",
+          "values": [
+            "extend"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`extend` - Extend a video by appending new content at the end. Use with `video_urls` or `extend_from_task_id`"
+        },
+        {
+          "key": "generation_type",
+          "values": [
+            "extend"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Compatible field, equivalent to `omni_reference_task_type`. Allowed values: `frame` (same as `image_to_video`), `reference`, `edit`, `extend`."
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "video_urls"
+          ],
+          "b": [
+            "video_url"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "You can also use the single-value field `video_url` instead; pass only one of them."
+        },
+        {
+          "a": [
+            "video_urls"
+          ],
+          "b": [
+            "extend_from_task_id"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`extend_from_task_id` cannot be passed together with `video_urls`"
+        },
+        {
+          "a": [
+            "video_url"
+          ],
+          "b": [
+            "extend_from_task_id"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Only 1 source video, up to 15 seconds, is allowed"
+        },
+        {
+          "a": [
+            "generation_type"
+          ],
+          "b": [
+            "omni_reference_task_type"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "`generation_type` and `omni_reference_task_type` cannot be passed together."
+        },
+        {
+          "a": [
+            "video_urls",
+            "video_url",
+            "extend_from_task_id"
+          ],
+          "b": [
+            "first_frame_image",
+            "last_frame_image",
+            "role:first_frame",
+            "role:last_frame"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Video + first / last frames | Remove `first_frame_image`, `last_frame_image`, and `first_frame` / `last_frame` roles"
+        }
+      ],
+      "jointCaps": [
+        {
+          "keys": [
+            "image_urls",
+            "image_with_roles"
+          ],
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "The total reference image limit is 10."
+        }
+      ]
+    }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md",
+      "fetchedAt": "2026-12-27",
+      "quote": "Video generation model name. Fixed as `gemini-omni-1.2-flash-ext`."
+    }
+  ]
+}

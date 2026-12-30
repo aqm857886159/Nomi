@@ -58,6 +58,18 @@ describe('点「改这行字」打开哪一份', () => {
     expect(seedFirstFilm).toHaveBeenCalledTimes(1)
   })
 
+  it('已有作品从问号重看首片，另建示例，原片和素材不再写入', async () => {
+    const mine = await ensureFirstFilmProject('zh-CN')
+    const before = structuredClone(disk.get(mine))
+    seedFirstFilm.mockClear()
+    const example = await ensureFirstFilmProject('zh-CN', 'example')
+    expect(example).not.toBe(mine)
+    expect(disk.get(mine)).toEqual(before)
+    expect(seedFirstFilm).toHaveBeenCalledTimes(1)
+    expect(seedFirstFilm).toHaveBeenCalledWith(expect.objectContaining({ projectId: example }))
+    expect(ending(example).endFrame).toBe(426)
+  })
+
   it('删掉再点：给一份新的，编号不同，字是原来的', async () => {
     const first = await ensureFirstFilmProject('zh-CN')
     disk.delete(first)

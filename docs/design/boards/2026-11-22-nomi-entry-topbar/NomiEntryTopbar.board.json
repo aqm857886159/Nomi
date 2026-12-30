@@ -276,6 +276,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/ui/app-shell/shell/ShellHelpMenu.tsx",
+      "reason": "顶栏右上问号入口复用顶栏图标按钮样式，由 HelpMenu 设计板独立覆盖。"
+    },
+    {
       "file": "src/workbench/generationCanvas/regionEdit/RegionEditStrip.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 做「正在改」的忙态，不是顶栏入口，不算入口真身出现的一处"
     },
@@ -286,6 +290,14 @@
     {
       "file": "src/ui/app-shell/shell/ShellExportButton.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 做导出忙态，不是顶栏入口，不算入口真身出现的一处"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
+      "reason": "只取品牌加载标 NomiLoadingMark 给拆解表里正在读的那一行转圈，不是顶栏入口，不算入口真身出现的一处"
+    },
+    {
+      "file": "src/workbench/ai/resident/useResidentLaunchers.ts",
+      "reason": "不画入口：点「重拍」「用新的」时面板收着就先打开，只调 machineHold"
     },
     {
       "file": "src/workbench/ai/resident/timelineAgentSurface.tsx",
@@ -478,6 +490,10 @@
     {
       "file": "src/workbench/settings/AboutSection.tsx",
       "reason": "只用了 NomiWordmark / NomiLoadingMark / NomiLogoMark，不是 Agent 脸也不是顶栏，本次不碰"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/shotRow/ShotFrameStrip.tsx",
+      "reason": "只取品牌加载标 NomiLoadingMark 给正在生成的画面缩略图转圈，不是顶栏入口，不算入口真身出现的一处"
     }
   ],
   "boundarySheet": [

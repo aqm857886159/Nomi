@@ -13,6 +13,8 @@ import { resolveGenerationReferences } from '../runner/generationReferenceResolv
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/canvasEventEmitter'
 import { collectModeInputs } from '../nodes/controls/archetypeMeta'
 import { taskTemplateParams } from '../../../../electron/catalog/taskParams'
+import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
+import { renderFinalPriceRequest } from '../../../../electron/ai/onboarding/vendorPriceRequest'
 import i18n from '../../../i18n'
 import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { currentReferenceMedia } from '../nodes/mentionCandidates'
@@ -41,6 +43,74 @@ function mode() {
   return effectiveArchetypeMode(archetypeForNode(target())!, target(), store()).mode.id
 }
 describe('explicit frame to reference mode switch', () => {
+  it('keeps a mentioned source video once when switching from edit to extend, but never turns an image mention into a frame', () => {
+    const clip = 'nomi-local://asset/project/source.mp4'
+    const photo = 'nomi-local://asset/project/end.png'
+    const prompt = 'Continue ' + encodeMention(clip)
+    const shot: GenerationCanvasNode = {
+      id: 'shot', kind: 'video', title: 'Shot', prompt, position: { x: 0, y: 0 },
+      meta: {
+        modelKey: 'kling-v4', modelVendor: 'apimart', vendor: 'apimart', referenceVideoUrls: [clip],
+        archetype: { id: 'kling-v4', modeId: 'edit', modeChosenBy: 'human' },
+      },
+    }
+    store().restoreSnapshot({ nodes: [shot], edges: [], groups: [] })
+    const node = target()
+    const archetype = archetypeForNode(node)!
+    expect(mode()).toBe('edit')
+    const menu = buildModeMenu({ nodeKind: 'video', archetype, visible: archetypeModeChoices(archetype),
+      ...collectModeInputs(node, store()), resolvedModeId: mode(), transition: option => frameReferenceMode(node, archetype, option, store()) })
+    expect(menu?.rows.find(row => row.id === 'i2v')?.disabled).toBe(true)
+    expect(menu?.rows.find(row => row.id === 'extend')?.disabled).toBe(false)
+    expect(choose('extend')).toBe(true)
+    expect(mode()).toBe('extend')
+    expect(target().prompt).toBe(prompt)
+    const { vendor, request } = buildCatalogTaskRequest(target(), { references: resolveGenerationReferences(target(), store()) })
+    const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, 'seed').state
+    const final = renderFinalPriceRequest({ vendorKey: vendor, request }, catalog)
+    expect(final).toMatchObject({ body: { prompt: 'Continue @video1', omni_reference_task_type: 'extend', video_urls: [clip] } })
+    expect(final).not.toHaveProperty('body.image_urls')
+    expect(final).not.toHaveProperty('body.last_frame_image')
+
+    expect(choose('edit')).toBe(true)
+    store().updateNode('shot', { prompt: prompt + ' ' + encodeMention(photo), meta: { ...target().meta, referenceImageUrls: [photo] } })
+    const original = store().readDocumentSnapshot()
+    expect(choose('extend')).toBe(false)
+    expect(store().readDocumentSnapshot()).toEqual(original)
+  })
+
+  it('Muse keeps a numbered mention in the reference list when switching to first_last', () => {
+    const a = 'nomi-local://a.png', b = 'nomi-local://b.png', c = 'nomi-local://c.png'
+    const modelKey = 'muse-video-ext'
+    const shot: GenerationCanvasNode = {
+      id: 'shot', kind: 'video', title: 'Shot', position: { x: 0, y: 0 }, prompt: 'Follow ' + encodeMention(a),
+      meta: {
+        modelKey, modelVendor: 'apimart', vendor: 'apimart', referenceImageUrls: [a, b, c],
+        archetype: { id: modelKey, modeId: 'reference', modeChosenBy: 'human' },
+      },
+    }
+    store().restoreSnapshot({ nodes: [shot], edges: [], groups: [] })
+    const request = () => buildCatalogTaskRequest(target(), { references: resolveGenerationReferences(target(), store()) }).request
+    expect(mode()).toBe('reference')
+    expect(request().prompt).toBe('Follow @image1')
+    const node = target()
+    const archetype = archetypeForNode(node)!
+    const menu = buildModeMenu({ nodeKind: 'video', archetype, visible: archetypeModeChoices(archetype),
+      ...collectModeInputs(node, store()), resolvedModeId: mode(), transition: option => frameReferenceMode(node, archetype, option, store()) })
+    const original = store().readDocumentSnapshot()
+    expect.soft(menu?.rows.find(row => row.id === 'first_last')?.disabled).toBe(true)
+    expect(choose('first_last')).toBe(false)
+    expect(store().readDocumentSnapshot()).toEqual(original)
+
+    store().updateNode('shot', { prompt: 'Follow ' + encodeMention(c) })
+    expect(request().prompt).toBe('Follow @image3')
+    expect(choose('first_last')).toBe(true)
+    expect(mode()).toBe('first_last')
+    const after = request()
+    expect(after.prompt).toBe('Follow @image1')
+    expect(taskTemplateParams(after)).toMatchObject({ first_frame_image: a, last_frame_image: b, image_urls: [c] })
+  })
+
   it('menu → convert → undo/redo → mention → serialize → reopen, with last frame connected first', () => {
     open(edges)
     expect(mode()).toBe('firstlast')

@@ -1,7 +1,7 @@
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
-import { isFree, mapMainRow, placeInRow, type KeptTimeline, type KeptShots } from './timelineClips'
+import { findClip, isFree, mapMainRow, placeInRow, type KeptTimeline, type KeptShots } from './timelineClips'
 import { backdropRow, pictureRows, soundRows, underRows, type TimelineClip, type TimelineState, type TimelineTextClip } from '../timelineTypes'
-import { byStart, moveTo, normalizeKernelTimeline, type Span } from './timelineGeometry'
+import { byStart, lastEndOf, moveTo, normalizeKernelTimeline, type Span } from './timelineGeometry'
 import type { Notes } from './timelineInspect'
 
 // 挪、裁、删、插镜头以后别的轨怎么跟，只在这一个文件里。归属每次现算，不存盘。
@@ -267,4 +267,38 @@ export function closeShots(timeline: KeptTimeline, freed: readonly Span[]): Requ
 export function freedBy(shots: readonly TimelineClip[], gone: (shot: TimelineClip) => boolean): Span[] {
   const left = shots.filter((shot) => !gone(shot))
   return shots.filter(gone).reduce<Span[]>((free, shot) => [...free, ...uncovered(shot, [...left, ...free])], [])
+}
+
+/** 成组拖动最多能挪多少：选中的不压到没选中的，也不越过 0。跟着选中镜头一起走的不算挡路。 */
+export function clampShift(timeline: TimelineState, ids: ReadonlySet<string>, deltaFrame: number): number {
+  let low = -Number.MAX_SAFE_INTEGER
+  let high = Number.MAX_SAFE_INTEGER
+  const shots = shotsOf(timeline)
+  for (const track of timeline.tracks) {
+    const others = track.clips.filter((clip) => !ids.has(clip.id) && !ids.has(shotUnder(shots, clip)?.id ?? ''))
+    for (const clip of track.clips.filter((item) => ids.has(item.id))) {
+      low = Math.max(low, lastEndOf(others.filter((other) => other.endFrame <= clip.startFrame)) - clip.startFrame)
+      high = others.reduce((limit, other) => other.startFrame >= clip.endFrame ? Math.min(limit, other.startFrame - clip.endFrame) : limit, high)
+    }
+  }
+  return low > high ? 0 : Math.max(low, Math.min(high, deltaFrame))
+}
+
+/** 这一帧落在哪一段空当里（后面还有镜头才算）。没有 = null。 */
+export function gapAt(timeline: TimelineState, frame: number): Span | null {
+  const shots = shotsOf(timeline).all
+  return uncovered({ startFrame: 0, endFrame: lastEndOf(shots) }, shots).find((gap) => gap.startFrame <= frame && frame < gap.endFrame) ?? null
+}
+
+/** Q/W 只裁段内。拖柄给相对按下时的位移，越界仍交给 trim 按素材、字幕和邻居限幅。 */
+export function cutSideOperation(timeline: TimelineState, clipId: string, at: number | { deltaFrame: number; keepGap?: boolean }, side: 'left' | 'right') {
+  const clip = findClip(timeline, clipId)?.clip
+  const drag = typeof at !== 'number'
+  if (!clip || (!drag && (at <= clip.startFrame || at >= clip.endFrame))) return null
+  const deltaFrame = drag ? at.deltaFrame : at - (side === 'left' ? clip.startFrame : clip.endFrame)
+  const shorter = side === 'left' ? deltaFrame > 0 : deltaFrame < 0
+  const shots = shotsOf(timeline)
+  const fillGap = drag && !at.keepGap && !shorter && shots.inMain.has(clipId)
+  const ripple = fillGap || (shorter && !(drag && at.keepGap) && shots.all.includes(clip))
+  return { kind: 'trim' as const, clipId, edge: side, deltaFrame, ripple, fillGap }
 }

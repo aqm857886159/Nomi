@@ -15,6 +15,8 @@ const CHECKLIST_KEY = 'nomi:checklist:v1'
 const CHECKLIST_FIRST_SHOWN_KEY = 'nomi:checklist-first-shown:v1'
 const CHECKLIST_DISMISSED_KEY = 'nomi:checklist-dismissed:v1'
 const FIRST_GENERATION_TELEMETRY_KEY = 'nomi:first-generation-telemetry:v1'
+/** 第一次点开「改一块」时自动演一遍框选与写字（图 32）；演过或被用户手停后不再重复演。 */
+const REGION_EDIT_FIRST_DEMO_KEY = 'nomi:region-edit-first-demo:v1'
 let promptShownReportedThisSession = false
 
 /** 0.24 只读迁移键：不再由渲染层写入，仅在升级首启读取并移交主进程 telemetry-settings.json。 */
@@ -22,6 +24,8 @@ const LEGACY_AGENT_CONSENT_KEY = 'nomi:agent-consent-asked:v1'
 const LEGACY_AGENT_CONSENT_SCOPE_KEY = 'nomi:agent-consent-scope-asked:v2'
 /** 用户是否已完成过至少一轮 Agent 对话（用于延后首次遥测询问卡，避免新建空项目首屏打断）。 */
 const FIRST_AGENT_TURN_KEY = 'nomi:first-agent-turn-completed:v1'
+/** 引导清单图 33「拆片子第一次」：首次导入视频上画布时演一遍拆镜预览，跨会话只演一次。 */
+export const VIDEO_SPLIT_FIRST_DEMO_KEY = 'nomi:video-split-first-demo:v1'
 
 /** 同窗口内跨组件同步 onboardingState 持久标记变更的事件名（例如画布完成首图生成后通知空态询问卡）。 */
 export const ONBOARDING_STATE_SYNC_EVENT = 'nomi-onboarding-state-sync'
@@ -178,6 +182,35 @@ export function markChecklistDismissed(): void {
   }
 }
 
+/** 是否已经看过首次「改一块」自动演示。localStorage 不可用时 fail-closed 返回 true，避免每次都重复演。 */
+export function hasSeenRegionEditFirstDemo(): boolean {
+  try {
+    return window.localStorage.getItem(REGION_EDIT_FIRST_DEMO_KEY) === '1'
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+    return true
+  }
+}
+
+/** 记下首次「改一块」演示已经看过或被用户手动打断，跨项目、跨重启不再自动演。 */
+export function markRegionEditFirstDemoSeen(): void {
+  try {
+    window.localStorage.setItem(REGION_EDIT_FIRST_DEMO_KEY, '1')
+    notifyOnboardingStateChanged()
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+  }
+}
+
+/** @internal 仅测试用 */
+export function resetRegionEditFirstDemoForTests(): void {
+  try {
+    window.localStorage.removeItem(REGION_EDIT_FIRST_DEMO_KEY)
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+  }
+}
+
 /** 首次显示时间戳：仅第一次写入（已存在不覆盖），返回最终值。注入 now 便于测试。 */
 export function ensureChecklistFirstShownAt(now: number): number {
   try {
@@ -254,6 +287,34 @@ export function tryConsumeFirstGenerationTelemetry(): boolean {
 /** @internal 只给测试用 */
 export function resetOnboardingTelemetrySessionForTests(): void {
   promptShownReportedThisSession = false
+}
+
+/** 是否已看过「拆片子第一次」示范。localStorage 不可用时保守返回 true（不重复弹演示）。 */
+export function hasSeenVideoSplitFirstDemo(): boolean {
+  try {
+    return window.localStorage.getItem(VIDEO_SPLIT_FIRST_DEMO_KEY) === '1'
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+    return true
+  }
+}
+
+/** 记下已看过「拆片子第一次」示范，跨会话不再重复演。 */
+export function markVideoSplitFirstDemoSeen(): void {
+  try {
+    window.localStorage.setItem(VIDEO_SPLIT_FIRST_DEMO_KEY, '1')
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+  }
+}
+
+/** @internal 只给测试用 */
+export function resetVideoSplitFirstDemoForTests(): void {
+  try {
+    window.localStorage.removeItem(VIDEO_SPLIT_FIRST_DEMO_KEY)
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+  }
 }
 
 export type ConsentMode = 'cn' | 'opt-in' | 'scope' | 'us'

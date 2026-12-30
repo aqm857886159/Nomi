@@ -56,7 +56,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     timelinePlayheadFrame: { none: '实时播放头帧，持久化时并入 timeline.playheadFrame' },
     timelineHistory: 'session-undo', storyboardHistoryByDesignId: 'session-undo', detachedTimelineClips: 'session-undo', timelineClipboard: 'session-undo', timelineLanding: 'session-undo',
     workspaceMode: UI_STATE, activeCategoryId: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
-    creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' },
+    creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' }, remakeLauncher: { none: '视图发布的回调函数，不是数据' },
     activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, storyboardFollow: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
     timelineVersionsOpen: { none: '正在看的那一版是从盘上的历史版本读出来的，它用着的文件已经记在 useTimelineVersionStore.files' },
@@ -80,6 +80,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   },
   'useAgentFormViewStore': { machineBySurface: UI_STATE, canvasFollows: UI_STATE },
   'useNodePromptFocusStore': { request: UI_STATE },
+  'useCreationEditorFocusStore': { request: UI_STATE },
   'useWhiteboardSession': {
     nodeId: UI_STATE,
     cancelBaseline: { none: '画板会话打开前快照，仅用于 Esc 取消回退，引用来自节点本身或当前编辑草稿，关板与切项目时清空' },
@@ -116,6 +117,8 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useRegionEditAsks': {
     asks: { none: '助手发起的区域改图待确认项：只存节点 id、draftKey、模型目录与回调，源图在节点本身（已在 content 里）' },
   },
+  'useRegionEditFirstDemoStore': { active: UI_STATE },
+  'useVideoSplitFirstDemoStore': { active: UI_STATE },
   'useFirstFilmProgress': {
     projectId: UI_STATE,
     exported: UI_STATE,

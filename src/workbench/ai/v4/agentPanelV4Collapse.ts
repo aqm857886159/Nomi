@@ -53,7 +53,9 @@ function toolGroupFor(receipts: readonly ToolReceipt[], t: Translate): V4FlowIte
       : normalizedLastStatus
   // 原因取**第一条**失败的摘要：后面几次是同一个错的复读，第一条才是模型撞上的那堵墙。
   const reason = failures[0]?.summary
-  const trailing = allFailed
+  // 全停在同一个词上（都是「中断」）就写那个词：他自己叫停的几步不是「全部失败」。
+  const said = (allFailed || allDenied) && receipts.every((receipt) => receipt.trailing === last.trailing) ? last.trailing : undefined
+  const trailing = said ? said : allFailed
     ? t('agentPanelV4.toolGroupAllFailed')
     : allDenied
       ? t('agentPanelV4.toolGroupAllDenied')
@@ -97,9 +99,10 @@ function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<Too
   }
   let run: ToolReceipt[] = []
   for (const receipt of receipts) {
-    if (receipt.rereadAfterHandEdit) {
+    // 停止和待核对各说各的，不能并入相邻的「全做完」或「全失败」。
+    if (receipt.stopOutcome || stoppedByUser(receipt) || receipt.rereadAfterHandEdit) {
       flush(run); run = []
-      out.push({ kind: 'tool', receipt })
+      flush([receipt])
       continue
     }
     if (run.length && groupKey(run[0]!) !== groupKey(receipt)) { flush(run); run = [] }
@@ -108,6 +111,11 @@ function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<Too
   flush(run)
   return out
 }
+
+// 「待核对」优先。旧生成单认停止指针，关闭时的读片进度认工具留下的具名回执；裸取消码可能来自别处。
+const stoppedByUser = (receipt: ToolReceipt): boolean => receipt.stopOutcome !== 'check'
+  && (receipt.stopOutcome === 'stopped' || receipt.generation?.stopped === true
+    || (receipt.failure?.code === 'capability_cancelled' && Boolean(receipt.failure.creatorSentence)))
 
 type FlowTiming = {
   turns: readonly { turnId: string; createdAt: string; updatedAt: string }[]
@@ -200,7 +208,9 @@ export function collapseV4Flow(
     const turn = timing?.turns.find(entry => entry.turnId === last.turnId)
     const running = isStretchRunning(stretch, receipts, turn, timing, live, awaitingUser, index, end, lastUserIndex, flow.length)
     const work = stretch.filter(item => item.kind !== 'assistant')
-    const attempts = receipts.filter(receipt => !receipt.rereadAfterHandEdit)
+    // 叫停下一次并不说明上一次失败已经解决；待核对的写入也不能算作重试。
+    const attempts = receipts.filter(receipt => !receipt.rereadAfterHandEdit && !receipt.stopOutcome && !stoppedByUser(receipt))
+    const checks = running ? [] : receipts.filter(receipt => receipt.stopOutcome === 'check')
     // An unsuccessful attempt counts as a retry only if the same operation was attempted again.
     const retried = attempts.filter((receipt, at) => receipt.status === 'output-error'
       && attempts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
@@ -219,7 +229,7 @@ export function collapseV4Flow(
     // Keep original receipt indices for actions; merging thoughts must not reindex tools.
     const details: { item: V4FlowItem; index: number }[] = []
     let taken = 0
-    for (const item of emitTools(receipts, new Set(unresolved), t)) {
+    for (const item of emitTools(receipts, new Set([...unresolved, ...checks]), t)) {
       const first = receipts[taken]!
       details.push({ item, index: index + stretch.findIndex(entry => entry.kind === 'tool' && entry.receipt === first) })
       taken += item.kind === 'tool-group' || item.kind === 'tool-failed' ? item.count : 1
@@ -238,14 +248,22 @@ export function collapseV4Flow(
     const activeProgress = activeReceipts.filter(receipt => receipt.progress).at(-1)?.progress
     const streamingThought = [...thoughts].reverse().find(item => item.streaming === true)
     const streamingAssistant = stretch.some(item => item.kind === 'assistant' && item.status === 'streaming')
-    const summaryLabel = retried.length
-      ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
+    const failed = [
+      unresolved.length > 1
+        ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: unresolved[0]!.label })
+        : unresolved.length === 1 && t('agentPanelV4.processFailed', { name: unresolved[0]!.label }),
+      checks.length > 0 && t('agentPanelV4.spendCard.pointerUnclear'),
+    ].filter(Boolean).join(' · ')
+    // 拆片的中断句带着镜号，比通用的停止提示更具体。真正的失败和待核对仍优先。
+    const progress = last.failure?.code === 'capability_cancelled' && stoppedByUser(last) ? last.summary : undefined
+    const stopped = !running && !failed && (progress || (!retried.length && receipts.some(stoppedByUser)
+      && !stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')))
+    const summaryLabel = stopped ? progress ?? t('agentPanelV4.stoppedNotice')
+      : retried.length ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
       : t('agentPanelV4.processSummary', { count: receipts.length })
     out.push({
       identity: stretch[0]?.identity ? `${stretch[0].identity}:process` : undefined, kind: 'process', running, toolCount: receipts.length, retries: retried.length,
-      ...(unresolved.length > 0 ? { failed: unresolved.length > 1
-        ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: unresolved[0]!.label })
-        : t('agentPanelV4.processFailed', { name: unresolved[0]!.label }) } : {}),
+      ...(failed ? { failed } : {}),
       // 展开才见的那句灰字。**不做成一条 thinking 明细**：明细里的 kind 有各自的契约
       // （C77：跑着的过程行不摆思考明细），借它的壳说别的话迟早撞车。
       ...(attempt > 0 ? { retryNote: t('agentPanelV4.processRetryingDetail') } : {}),
@@ -259,6 +277,7 @@ export function collapseV4Flow(
         summaryLabel,
         t,
       }),
+      ...(stopped ? { stopped: true as const } : {}),
       ...(elapsed ? { elapsed } : {}), details,
       segments: work.flatMap(item => item.kind === 'thinking' ? [item.meta || item.label] : []),
     })

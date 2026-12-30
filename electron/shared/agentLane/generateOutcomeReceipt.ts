@@ -34,7 +34,6 @@ export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Gen
     parts.push(shots.generating.length === total
       ? `All ${total} shot(s) on the card are generating; the user clicked generate for each${hasInternal(shots.generating) ? "" : ` (${shotList(shots.generating)})`}. His provider credit is being spent.`
       : `Generating now, because the user clicked generate for each of them: ${shotList(shots.generating)}. His provider credit is being spent for these.`);
-    parts.push("Live status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress.");
   }
   if (shots.failedBeforeSending.length > 0) {
     parts.push(`The user clicked generate for ${shotList(shots.failedBeforeSending)}, but it failed before the provider accepted it (it was never sent, or the provider refused it on the spot): nothing was generated and nothing was spent for these.`);

@@ -164,6 +164,7 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
     let composerGetRectCalls = 0
     let dockGetRectCalls = 0
     const composerEl = {
+      hasAttribute: () => false,
       getBoundingClientRect: () => {
         composerGetRectCalls += 1
         return composerRect

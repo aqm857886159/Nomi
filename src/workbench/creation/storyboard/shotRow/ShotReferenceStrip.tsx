@@ -1,24 +1,21 @@
+import { stripNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useOpenProjectId } from '../../../project/useOpenProjectId'
-import { AnchoredPopover } from '../../../../design'
+import { AnchoredPopover, WorkbenchIconButton } from '../../../../design'
 import AssetTile, { AssetRow } from '../../../assets/AssetTile'
 import AssetPicker from '../../../assets/AssetPicker'
 import AssetPickerPopover from '../../../assets/AssetPickerPopover'
 import { PromptMentionPicker } from '../../../assets/PromptSuggestionPanel'
 import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import type { AssetKind, AssetRef } from '../../../assets/assetTypes'
-import { importWorkbenchLocalAssetFile } from '../../../api/assetUploadApi'
-import { assetUrl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import { referenceSlotAccept } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
+import { assertKeyframeReferenceBindings, bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
 import { modeTakingReferences, placeReference, type ReferenceOwner, type RefusedReference } from './shotReferencePlacement'
-import type { ReferenceNotice } from './shotReferenceEdits'
-import type { PlannedFirstFrame } from '../exec/storyboardRowStatus'
-import { IconPhoto } from '../../../../vendor/tablerIcons'
+import { useShotReferenceUpload, type ReferenceNotice } from './shotReferenceEdits'
+import { IconPlus } from '../../../../vendor/tablerIcons'
 import { useStoryboardRowNarrow } from './storyboardRowDensity'
 import { cn } from '../../../../utils/cn'
 import { densityBox } from './shotFrameGeometry'
@@ -61,11 +58,10 @@ type Props = {
   canSwitchMode: boolean
   /** 图没放进去时说的那句话，一行一份：提示词里 @、粘贴放不下，说在同一个地方。 */
   notice: ReferenceNotice
-  /**
-   * 计划首帧（图片+视频镜：生成时先出首帧图、再把它发进这一槽）。排在最前面，没有 ×、没有序号——
-   * 它不是用户摆的参考（删不掉也换不了），也不是提示词里的芯片；还没出图时是一格虚线占位。
-   */
-  planned?: PlannedFirstFrame | null
+  requireAll?: boolean
+  /** 始终保留「+」加参考入口；模型真不收参考图时置灰并悬停说明原因。 */
+  alwaysShowAdd?: boolean
+  disabledAddReason?: string
   /**
    * 摆在哪、占多大（宽档值；窄档在这里按行的档位缩，与画面格同一个 context）：
    *   · `below`：横版 / 方图，排在预览框下面，宽 = 预览框宽，折行（窄档一行放不下折成 +N）；
@@ -77,54 +73,125 @@ type Props = {
   layout: { placement: 'above' } | { placement: 'below'; width: number } | { placement: 'right'; columnWidth: number; frameWidth: number; frameHeight: number }
 }
 
-type Tile = { slot: ArchetypeReferenceSlot; slotKey: string; indexInSlot: number; number: number; url: string; name: string; kind: AssetKind }
+type Tile = { slot: ArchetypeReferenceSlot | undefined; slotKey: string; indexInSlot: number; number: number; url: string; name: string; kind: AssetKind }
+
+function buildReferenceTiles(
+  declared: ReadonlyMap<string, ArchetypeReferenceSlot>,
+  bindings: ReferenceBindingMap | undefined,
+  requireAll: boolean | undefined,
+): Tile[] {
+  let counter = 0
+  return Object.keys(bindings ?? {}).flatMap((slotKey) => bindingsOf(bindings, slotKey).map((binding, indexInSlot) => {
+    counter += 1
+    const slot = declared.get(slotKey)
+    if (!slot && !requireAll) return null
+    return {
+      slot,
+      slotKey,
+      indexInSlot,
+      number: counter,
+      url: binding.url,
+      name: binding.name?.trim() || translateModelDisplayText(slot?.label ?? slotKey),
+      kind: slot ? referenceSlotAccept(slot.kind) as AssetKind : 'image' as const,
+    }
+  }).filter((tile): tile is Tile => tile !== null))
+}
+
+function keyframeBindingError(mode: ArchetypeMode | null | undefined, bindings: ReferenceBindingMap | undefined, requireAll: boolean | undefined): string {
+  if (!requireAll || !mode) return ''
+  try {
+    assertKeyframeReferenceBindings(mode, bindings)
+    return ''
+  } catch (cause) {
+    return stripNomiErrorCode(cause instanceof Error ? cause.message : String(cause))
+  }
+}
+
+function stripGeometry(layout: Props['layout'], narrow: boolean): { size: number; width: number; height: number } {
+  const above = layout.placement === 'above'
+  const size = narrow || above ? 28 : 36
+  const scaled = (value: number): number => densityBox({ width: value, height: 0 }, narrow).width
+  if (layout.placement === 'right') {
+    return {
+      size,
+      width: scaled(layout.columnWidth) - scaled(layout.frameWidth) - RIGHT_GAP,
+      height: densityBox({ width: layout.frameWidth, height: layout.frameHeight }, narrow).height,
+    }
+  }
+  return { size, width: layout.placement === 'below' ? scaled(layout.width) : 0, height: 0 }
+}
+
+function renderDisabledAddTile(tileClass: string, ariaLabel: string, reason?: string): JSX.Element {
+  return (
+    <span className="inline-flex shrink-0" title={reason}>
+      <WorkbenchIconButton
+        disabled
+        size="sm"
+        iconTier="corner"
+        icon={<IconPlus aria-hidden />}
+        label={reason || ariaLabel}
+        data-storyboard-ref-add="disabled"
+        className={cn(tileClass, 'border border-dashed border-nomi-line bg-nomi-ink-05 text-nomi-ink-30 disabled:opacity-60')}
+      />
+    </span>
+  )
+}
+
+function isStripEmpty(parts: {
+  tileCount: number
+  canAdd: boolean
+  showDisabledAdd: boolean
+  mentionEntry: Props['mention']
+  noticeMessage: string | null
+  bindingError: string
+}): boolean {
+  return parts.tileCount === 0 && !parts.canAdd && !parts.showDisabledAdd && !parts.mentionEntry && !parts.noticeMessage && !parts.bindingError
+}
 
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onEdit, onRemove, onInsertMention, mention, canSwitchMode, notice, planned, layout,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, mention, canSwitchMode, notice, layout, requireAll, alwaysShowAdd, disabledAddReason,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
   const narrow = useStoryboardRowNarrow()
   const above = layout.placement === 'above'
-  const size = narrow || above ? 28 : 36
-  const scaled = (value: number): number => densityBox({ width: value, height: 0 }, narrow).width
   const right = layout.placement === 'right'
-  const width = layout.placement === 'right' ? scaled(layout.columnWidth) - scaled(layout.frameWidth) - RIGHT_GAP : layout.placement === 'below' ? scaled(layout.width) : 0
-  const height = layout.placement === 'right' ? densityBox({ width: layout.frameWidth, height: layout.frameHeight }, narrow).height : 0
+  const { size, width, height } = stripGeometry(layout, narrow)
   const [pickerOpen, setPickerOpen] = React.useState(false)
   // @ 列表开着时 = 挑中一项后要执行的那一下（起 @ 时定下的光标位置）。
   const [insertMention, setInsertMention] = React.useState<((item: MentionSuggestionItem) => void) | null>(null)
   const closeMention = (): void => setInsertMention(null)
   const [overflowOpen, setOverflowOpen] = React.useState(false)
-  const [uploading, setUploading] = React.useState(false)
+  const { uploading, upload } = useShotReferenceUpload(projectId, notice)
   const overflowRef = React.useRef<HTMLButtonElement>(null)
   // 序号 = 这张在「所有绑定按槽展开」那份有序列表里的位置——与提示词芯片编号同一份列表。
   const declared = new Map((mode?.slots ?? []).map((slot) => [slot.kind as string, slot]))
-  let counter = 0
-  const tiles: Tile[] = Object.keys(bindings ?? {}).flatMap((slotKey) => bindingsOf(bindings, slotKey).map((binding, indexInSlot) => {
-    counter += 1
-    const slot = declared.get(slotKey)
-    if (!slot) return null
-    return { slot, slotKey, indexInSlot, number: counter, url: binding.url, name: binding.name?.trim() || translateModelDisplayText(slot.label), kind: referenceSlotAccept(slot.kind) as AssetKind }
-  }).filter((tile): tile is Tile => tile !== null))
+  const tiles = buildReferenceTiles(declared, bindings, requireAll)
 
   const row = { mode, archetype: archetype ?? null, canSwitchMode }
   const targetMode = modeTakingReferences(row)
   const accepts = [...new Set((targetMode?.slots ?? []).map((slot) => referenceSlotAccept(slot.kind)))]
   const canAdd = Boolean(targetMode) && accepts.length > 0
 
+  const bindingError = keyframeBindingError(mode, bindings, requireAll)
   const mentionEntry = !mode && !archetype ? mention : undefined
-  if (tiles.length === 0 && !canAdd && !planned && !mentionEntry && !notice.message) return null
+  const showDisabledAdd = Boolean(alwaysShowAdd && !canAdd && !mentionEntry)
+  if (isStripEmpty({ tileCount: tiles.length, canAdd, showDisabledAdd, mentionEntry, noticeMessage: notice.message, bindingError })) return null
 
   const place = (asset: { url: string; kind: AssetKind; name?: string; sourceNodeId?: string }): boolean => {
-    const tried: { refused?: RefusedReference } = {}
+    const tried: { refused?: RefusedReference; error?: string } = {}
     const landed = onEdit((latest) => {
       const placement = placeReference(row, latest, asset, true)
-      if (placement.status === 'placed') return placement.patch
+      if (placement.status === 'placed') {
+        const error = placement.patch.referenceBindings ? keyframeBindingError(targetMode, placement.patch.referenceBindings, requireAll) : ''
+        if (error) { tried.error = error; return {} }
+        return placement.patch
+      }
       tried.refused = placement
       return {}
     })
     if (!landed) return false
+    if (tried.error) { notice.show(tried.error); return false }
     if (tried.refused) {
       if (tried.refused.status !== 'no-slot') notice.showRefused(tried.refused)
       return false
@@ -133,29 +200,9 @@ export default function ShotReferenceStrip({
     return true
   }
 
-  const upload = async (file: File): Promise<void> => {
-    await withProjectAction(async (context) => {
-      setUploading(true)
-      try {
-        const kind: AssetKind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
-        const uploaded = await importWorkbenchLocalAssetFile(file, file.name, {
-          projectBinding: context.binding, assertCurrent: context.assertCurrent,
-          ...(kind === 'image' ? { taskKind: 'image_edit' as const } : {}),
-        })
-        context.assertCurrent()
-        if (place({ url: assetUrl(uploaded), kind, name: uploaded.name || file.name })) setPickerOpen(false)
-      } catch (cause) {
-        if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(cause)) return
-        notice.show(cause instanceof Error ? cause.message : String(cause))
-      } finally {
-        if (isProjectExecutionContextCurrent(context)) setUploading(false)
-      }
-    })
-  }
-
   const tileClass = narrow || above ? 'w-7 h-7' : 'w-9 h-9'
   const renderTile = (tile: Tile): JSX.Element => above ? renderChip(tile) : (
-    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={translateModelDisplayText(tile.slot.label)} data-storyboard-ref-thumb={tile.number}>
+    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })} data-storyboard-ref-thumb={tile.number}>
       <AssetTile
         className={tileClass}
         asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
@@ -167,7 +214,7 @@ export default function ShotReferenceStrip({
 
   // 镜头行的「小图 + 名字」：名字就是提示词里同一块的名字（绑定里存的），超长截断（和 @ 块一样不换行）。
   const renderChip = (tile: Tile): JSX.Element => (
-    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={translateModelDisplayText(tile.slot.label)} data-storyboard-ref-thumb={tile.number}
+    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })} data-storyboard-ref-thumb={tile.number}
       className="inline-flex h-7 max-w-[160px] items-center gap-1.5 rounded-pill bg-nomi-accent-soft pr-2.5">
       <AssetTile
         className="w-7 h-7"
@@ -182,7 +229,7 @@ export default function ShotReferenceStrip({
   // 窄档只排一行：放得下几格（含「+」）就放几张，其余收进「+N」。宽档折行，全摆。
   const perRow = Math.max(1, Math.floor((width + GAP) / (size + GAP)))
   const perColumn = right ? Math.max(1, Math.floor((height + GAP) / (size + GAP))) : 0
-  const reserved = (canAdd ? 1 : 0) + (planned ? 1 : 0)
+  const reserved = canAdd ? 1 : 0
   // 放得下的格数：竖版 = 右边那条带的列数 × 行数；横版窄档 = 一行；横版宽档折行不限。
   const capacity = above ? Number.POSITIVE_INFINITY : right ? perRow * perColumn : narrow ? perRow : Number.POSITIVE_INFINITY
   const fold = tiles.length + reserved > capacity
@@ -221,28 +268,15 @@ export default function ShotReferenceStrip({
                 onPick={(asset: AssetRef) => {
                   if (place({ url: asset.renderUrl, kind: asset.kind, name: asset.name, ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}) })) setPickerOpen(false)
                 }}
-                onUpload={(file) => { void upload(file) }}
+                onUpload={(file) => upload(file, asset => { if (place(asset)) setPickerOpen(false) })}
                 onBrowseAll={() => { setPickerOpen(false); window.dispatchEvent(new CustomEvent('nomi-open-files-panel')) }}
               />
             </AssetPickerPopover>
           ) : null,
         } : null}
       >
-        {planned ? (
-          <span title={t('storyboardEditor.slot.plannedFirstFrameTitle', { label: translateModelDisplayText(declared.get(planned.slotKind)?.label ?? '') })} data-storyboard-ref-planned="first-frame">
-            {planned.url ? (
-              <AssetTile
-                className={tileClass}
-                asset={{ id: planned.url, kind: 'image', name: t('storyboardEditor.slot.plannedFirstFrame'), renderUrl: planned.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
-              />
-            ) : (
-              <span className="grid place-items-center rounded-nomi-sm border border-dashed border-nomi-ink-20 bg-nomi-ink-05 text-nomi-ink-30" style={{ width: size, height: size }} aria-hidden>
-                <IconPhoto size={14} stroke={1.6} />
-              </span>
-            )}
-          </span>
-        ) : null}
         {shown.map(renderTile)}
+        {showDisabledAdd ? renderDisabledAddTile(tileClass, t('storyboardEditor.row.atRefAria'), disabledAddReason) : null}
         {fold && hidden > 0 ? (
           <button
             ref={overflowRef}
@@ -262,7 +296,7 @@ export default function ShotReferenceStrip({
         <AnchoredPopover anchorRef={overflowRef} align="start" gap={6} onClose={() => setOverflowOpen(false)}>
           <div className="flex max-w-[240px] flex-wrap gap-1 rounded-nomi-sm border border-nomi-line bg-nomi-paper p-2 shadow-nomi-md" data-storyboard-ref-overflow="true">
             {tiles.map((tile) => (
-              <span key={`all-${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={translateModelDisplayText(tile.slot.label)}>
+              <span key={`all-${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })}>
                 <AssetTile
                   className="w-9 h-9"
                   asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
@@ -274,7 +308,7 @@ export default function ShotReferenceStrip({
           </div>
         </AnchoredPopover>
       ) : null}
-      {notice.message ? <span className="text-micro leading-tight text-workbench-danger" role="alert" style={above ? undefined : { maxWidth: width }}>{notice.message}</span> : null}
+      {notice.message || bindingError ? <span className="text-micro leading-tight text-workbench-danger" role="alert" style={above ? undefined : { maxWidth: width }}>{notice.message || bindingError}</span> : null}
     </div>
   )
 }

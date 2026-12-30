@@ -22,6 +22,25 @@ export function shareInFlight<T>(slot: InFlightSlot<T>, start: () => Promise<T>)
 export type ProjectCreationOutcome = { projectId: string; opened: boolean }
 
 /**
+ * 项目创建单飞编排：沿用 `shareInFlight` 去重（在飞期间只建一个项目），但只有实际执行了
+ * 自己 `start` 的首个调用方拿到原始 `opened`；后来并车的一方恒拿到 `opened: false`，
+ * 从源头阻止教程或首片逻辑把样片写进同时在飞的普通新建项目或另一条教程项目。
+ */
+export function shareProjectCreation(
+  slot: InFlightSlot<ProjectCreationOutcome>,
+  start: () => Promise<ProjectCreationOutcome>,
+): Promise<ProjectCreationOutcome> {
+  const joinedExisting = slot.current !== null
+  let startedByCaller = false
+  return shareInFlight(slot, async () => {
+    startedByCaller = true
+    return start()
+  }).then((outcome) => (
+    !joinedExisting && startedByCaller ? outcome : { projectId: outcome.projectId, opened: false }
+  ))
+}
+
+/**
  * 打开刚建好的项目。被后来的打开顶掉（用户已经转去开别的项目）不是创建失败：
  * 项目已经在盘上了，只是这一次没去打开它，所以返回 false，不往外抛。
  * 其余错误照常抛给入口去报。

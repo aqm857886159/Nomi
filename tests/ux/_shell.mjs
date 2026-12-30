@@ -329,7 +329,7 @@ export const CANVAS_ADD_MORE_MENU = '.generation-canvas-v2-toolbar__more-menu'
 export const CANVAS_ZOOM_BAR = '.generation-canvas-v2__zoom-bar'
 export const CANVAS_NAV_STACK = '.generation-canvas-v2__navigation-stack'
 const CANVAS_VIEW_OPTIONS = '[data-canvas-view-options]'
-const DIRECT_NAV_OPTIONS = new Set(['minimap', 'tidy', 'frame-tool', 'fit-view', 'controls-help'])
+const DIRECT_NAV_OPTIONS = new Set(['minimap', 'tidy', 'frame-tool', 'fit-view'])
 const navAny = (key) => new RegExp(`^(${alternatives([`generationCommon.navigation.${key}`])})$`)
 
 /** 加节点入口（空画布 0 节点时是正中起步格，有节点后是底部正中横排工具条；只读画布两处都不挂）。 */
@@ -514,9 +514,18 @@ export const canvasResetView = (win, label = 'reset view') => runCanvasViewOptio
 export const canvasToggleFrameTool = (win, label = 'toggle frame tool') => runCanvasViewOption(win, 'frame-tool', label)
 export const canvasTidy = (win, label = 'tidy canvas') => runCanvasViewOption(win, 'tidy', label)
 
-/** 打开「画布操作」帮助浮层（经 ⋯ 里的那一行）；浮层开着时 ⋯ 保持开着，关帮助用 Esc。 */
+/** 图 35 的右上问号，项目库和各工作区共用。 */
+export async function openShellHelp(win, label = 'open help') {
+  await clickOrFail(await canvasControlsHelpTrigger(win), `${label}（开顶栏问号）`)
+  const menu = win.locator('[data-shell-help-menu]')
+  await expect(menu, `${label}：问号菜单没打开`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  return menu
+}
+
+/** 打开「画布操作」快捷键弹窗（经顶栏右上「？」→「快捷键」，图 35）；关弹窗用 Esc。 */
 export async function openCanvasControlsHelp(win, label = 'open canvas controls help') {
-  await runCanvasViewOption(win, 'controls-help', label)
+  const menu = await openShellHelp(win, label)
+  await clickOrFail(menu.locator('[data-shell-help-shortcuts]'), `${label}（点快捷键）`)
 }
 
 /** 把缩放调到某个百分数（拖 ⋯ 里的滑块）。调完收起 ⋯。 */
@@ -543,9 +552,9 @@ export async function canvasFrameToolButton(win) {
   return canvasViewOption(win, 'frame-tool')
 }
 
-/** 「画布操作」帮助触发钮（位于 1 键导航条旁，带 `[data-view-option="controls-help"]`；禁止开弹窗、点空白或 `.locator('button')`）。 */
+/** 顶栏右上「？」帮助入口（画布操作快捷键已随图 35 迁至此处）。 */
 export async function canvasControlsHelpTrigger(win) {
-  return canvasViewOption(win, 'controls-help')
+  return win.locator('[data-shell-help]').first()
 }
 
 /** 画框工具此刻是不是就绪（直接读 1 键导航条按钮的 aria-pressed，不开关弹窗）。 */
@@ -727,7 +736,6 @@ export async function switchGenerationView(win, to, label = `switch to ${to}`) {
 // 生成类出口只该在假供应商世界（ui.mjs up --vendor fake-apimart）里用：它们像用户一样点「生成」，真供应商下会花钱。
 
 const FIRST_FILM_OPEN = '[data-first-film-open]'
-const FIRST_FILM_PILL = '[data-library-tour]'
 const APIMART_AVAILABLE = '[data-model-home-available="apimart"]'
 const APIMART_PAGE = '[data-apimart-connect-page]'
 const SPEND_CONFIRM_ACTION = '[data-spend-confirm-action]'
@@ -737,13 +745,22 @@ const NODE_TOOLBAR_TIMELINE = '[data-node-floating-toolbar] [data-toolbar-action
 const TIMELINE_CLIP = '[data-clip-id]'
 
 /**
- * 在项目库里打开随包的那条片子：空库是第一屏的「改这行字」，库里有项目时是顶部的「新手引导」。
+ * 在项目库里打开随包的那条片子。空库点首屏，有项目从右上问号重开。
  * 等到进了项目、停在预览。不在项目库就红。
  */
 export async function openFirstFilm(win, label = 'open the bundled film') {
   await assertInLibrary(win, label)
-  const entry = win.locator(`${FIRST_FILM_OPEN}, ${FIRST_FILM_PILL}`).first()
-  await clickOrFail(entry, label)
+  // 读完库再选入口，避免把加载中的空列表当成首启。
+  const firstRun = win.locator(FIRST_FILM_OPEN)
+  await expect(firstRun.or(win.locator('[data-project-card]')).first(), `${label}：首屏或已有项目没有出现`).toBeVisible()
+  if (await firstRun.isVisible()) {
+    await clickOrFail(firstRun, label)
+  } else {
+    const help = await openShellHelp(win, label)
+    const tutorial = help.locator('[data-shell-help-tutorial]').first()
+    await expect(tutorial, `${label}：首片必须在第一格`).toHaveAttribute('data-shell-help-tutorial', 'first-film')
+    await clickOrFail(tutorial, label)
+  }
   await expect(win.locator(`${STAGE_CENTER} [data-mode="preview"]`).first(), `${label}：点完没有停在预览`).toHaveAttribute('aria-current', 'page')
 }
 
@@ -950,7 +967,7 @@ export async function openTimelineClipMenu(win, label = 'open timeline clip menu
 export async function showCreationDocument(win, label = 'show creation document') {
   const editor = win.locator('[data-creation-editor="true"]:visible').first()
   if (await editor.isVisible().catch(() => false)) return
-  const back = win.locator('[data-storyboard-plan-footer="true"]:visible').getByRole('button', { name: new RegExp(`^(${alternatives(['storyboardEditor.backToCreation'])})$`) }).first()
+  const back = win.locator('[data-storyboard-plan-header="true"]:visible').getByRole('button', { name: new RegExp(`^(${alternatives(['storyboardEditor.backToCreation'])})$`) }).first()
   await clickOrFail(back, `${label}：点分镜编辑器底栏「返回原稿」`)
   await expect(editor, `${label}：点了「返回原稿」，文稿编辑器没出来`).toBeVisible()
 }
