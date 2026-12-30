@@ -70,6 +70,12 @@ export function isOrderedKeyframeSlot(slot: ArchetypeMode['slots'][number]): boo
   return slot.inputKey === 'image_urls' && slot.label === '关键帧'
 }
 
+/** 只放一张图时这个模型走哪种方式；没有哪种单凭图就能跑（如续写还得有视频）→ null。 */
+function modeForOnePicture(archetype: ModelArchetype): ArchetypeMode | null {
+  const picked = modeForInputs(archetype, [{ slots: ['image_ref'], asset: 'image' }], null)
+  return picked.status === 'ok' ? picked.mode : null
+}
+
 /** 按模型档案的槽位声明推导时间关键帧能力（无档案时默认首尾两帧语义、无硬上限）。 */
 export function resolveTemporalFrameCapability(
   archetype: ModelArchetype | null | undefined,
@@ -173,18 +179,17 @@ export function resolveTemporalFrameCapability(
     }
   }
 
-  // 3.5 明确限定在某个参考图模式（如全能参考 omni）时，允许按 image_ref 上限接收画面
-  if (restricted && activeMode) {
-    const imageRefSlot = activeMode.slots.find((slot) => slot.kind === 'image_ref')
-    if (imageRefSlot) {
-      return {
-        semantics: 'ordered',
-        minFrames: imageRefSlot.min,
-        maxFrames: typeof imageRefSlot.max === 'number' && Number.isFinite(imageRefSlot.max) ? imageRefSlot.max : null,
-        supportsTransitions: false,
-        frameModeId: activeMode.id,
-        hasNamedEndpointSlots: false,
-      }
+  // 3.5 只有参考图格能收图：画面按那个方式的参考图上限收。限定了方式就问它；没限定，由「放一张图走哪种方式」的唯一主人挑。
+  const referenceMode = restricted ? activeMode : modeForOnePicture(archetype)
+  const imageRefSlot = referenceMode?.slots.find((slot) => slot.kind === 'image_ref')
+  if (referenceMode && imageRefSlot) {
+    return {
+      semantics: 'ordered',
+      minFrames: allowsTextOnly ? 0 : imageRefSlot.min,
+      maxFrames: typeof imageRefSlot.max === 'number' && Number.isFinite(imageRefSlot.max) ? imageRefSlot.max : null,
+      supportsTransitions: false,
+      frameModeId: referenceMode.id,
+      hasNamedEndpointSlots: false,
     }
   }
 
