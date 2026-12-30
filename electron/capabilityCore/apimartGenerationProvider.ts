@@ -12,6 +12,7 @@ import { deriveMappingCapabilities } from "../catalog/mappingCapabilities";
 import { providerReferenceValueValidator } from "./generationProviderReferenceValue";
 import type { GenerationProviderCancelResult, GenerationProvider, GenerationProviderRequestInputV1, GenerationProviderTaskContext } from "./generationRuntimeAdapter";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
+import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { appFetch } from "../appFetch";
 import { VendorRequestError } from "../vendor/vendorHttp";
 import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
@@ -24,11 +25,12 @@ import { builtinVendorScopeMatches, isBuiltinDirectKeyVendor } from "../catalog/
 import { hasBuiltinCuratedExecution } from "../catalog/seedBuiltins";
 import { isCertificationOwnedConnection } from "../catalog/certificationOwnership";
 import { billingKindForTaskKind, selectTaskMapping } from "../catalog/types";
-import type { BillingModelKind, CatalogState, HttpOperation, Mapping, Model, ProfileKind, Vendor } from "../catalog/types";
+import type { BillingModelKind, CatalogState, HttpOperation, Mapping, ProfileKind, Vendor } from "../catalog/types";
 import { derivePublishedExecution } from "../shared/modelPublication";
-import { buildProfileHttpRequest, profileBodySnapshot, sendProfileJson, transformProfileBodySync, type ProfileRequestBody } from "../catalog/profileHttpRequest";
+import { assertNoReferencesOutsideSubmit } from "../catalog/referenceStage";
+import { buildProfileHttpRequest, compileProfileOperation, profileBodySnapshot, sendProfileJson, transformProfileBodySync, type BuiltProfileHttpRequest, type ProfileRequestBody, type ProfileTransport } from "../catalog/profileHttpRequest";
 import { applyHeadlessParamDefaults } from "../catalog/taskParams";
-import { imageEditGuardError } from "../catalog/taskParamsGuard";
+import { imageEditGuardRefusal } from "../catalog/taskParamsGuard";
 import { modelReferenceSelection } from "../catalog/modelCatalogListing";
 import { resolveCustomCallExecution } from "../catalog/customCallMode";
 import { extractVendorExtraHeaders } from "../catalog/catalogStore";
@@ -222,7 +224,7 @@ function projectionRequest(
     throw new CatalogGenerationProviderError(`${vendorKey} model ${selection.model.modelKey} runs through a custom call script this executor cannot execute`);
   }
   // 七项引擎差异之四：图生图/图生视频**一张参考都没带**时，引擎 A 在付费前就拒发
-  // （`runtime.ts` 的 imageEditGuardError）；引擎 B 此前照发不误 —— 用户意图「拿图改」，
+  // （`runtime.ts` 的 imageEditGuardRefusal）；引擎 B 此前照发不误 —— 用户意图「拿图改」，
   // 结果静默退化成纯文生，钱照扣、拿回来的东西跟参考图毫无关系。同一把尺子收在这里。
   // 引擎 B 的参考住在合同里（`input.references` + 授权时封存的 URL 表），这把共享尺子读「headless extras 带了哪些参考」——
   // 所以把封存的 URL 按它认得的标准键喂进去，不在这里另写一份判据（那就成了同一个问题的第二个答案）。
@@ -233,14 +235,14 @@ function projectionRequest(
     // 合同里显式写死的 canonical 参数（付款卡直接给 `image_urls` 的那条路）同样算数。
     ...resolvedReferenceUrls(defaulted, isDeliverable),
   ])];
-  const guardError = imageEditGuardError(
+  const guardError = imageEditGuardRefusal(
     selection.mapping.taskKind,
     { extras: { ...defaulted, ...(approvedReferenceUrls.length ? { referenceImages: approvedReferenceUrls } : {}) } },
     true,
     selection.model.labelZh || selection.model.modelKey,
     selection.mapping.create.body,
   );
-  if (guardError) throw new CatalogGenerationProviderError(guardError);
+  if (guardError) throw new CatalogGenerationProviderError(guardError.message, { cause: guardError });
   let built: ReturnType<typeof buildProfileHttpRequest>;
   try {
     built = buildProfileHttpRequest({
@@ -373,7 +375,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
   const send = async (
     vendor: Vendor,
     apiKey: string,
-    built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
+    built: ProfileTransport,
     body: ProfileRequestBody | undefined,
     context: string,
     submit: { paidSubmit: false } | { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true; acceptanceOperation: HttpOperation },
@@ -394,35 +396,49 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     }
   };
 
-  /** 渲染一条 op（create / query）——与引擎 A 同一个渲染器，真 key 只在这一层出现。 */
-  const renderOperation = (
-    selection: { vendor: Vendor; model: Model; mapping: Pick<Mapping, "id"> },
-    operation: HttpOperation,
-    request: TaskRequest,
-    providerMeta: JsonRecord,
-    apiKey: string,
-  ) => {
-    const vendor = networkVendor(selection.vendor);
-    strictBaseUrl(vendor.baseUrlHint, vendorKey);
-    const built = buildProfileHttpRequest({ vendor, model: selection.model, apiKey, request, operation, providerMeta });
-    // 合同被改成把钱发去别的域名时当场拒：渲染出来的 origin 必须还在用户保存的那个 base 上。
-    if (new URL(built.url).origin !== new URL(strictBaseUrl(vendor.baseUrlHint, vendorKey)).origin) {
-      throw new CatalogGenerationProviderError(`${vendorKey} catalog mapping ${selection.mapping.id} renders an off-origin URL`);
-    }
-    return built;
+  /** 提交与查单共用连接和来源约束。先验证实际地址，再交给目录声明的变换。 */
+  const transportFor = (target: Target) => {
+    const vendor = networkVendor(target.vendor);
+    const origin = new URL(strictBaseUrl(vendor.baseUrlHint, vendorKey)).origin;
+    const check = (built: BuiltProfileHttpRequest) => {
+      if (new URL(built.url).origin !== origin) {
+        throw new CatalogGenerationProviderError(`${vendorKey} catalog mapping ${target.mapping.id} renders an off-origin URL`);
+      }
+      return built;
+    };
+    return { vendor, check };
   };
 
   const taskTargetFor = createTaskTargetResolver({
     vendorKey, catalogReader, networkVendor, select, assertDirectKeyContract, selectionByTaskId,
   });
 
-  const observe = async (taskId: string, target: Target, operation: HttpOperation, action: "query" | "cancel") => {
-    const providerMeta = { task_id: taskId, query_id: taskId, id: taskId };
+  const observe = async (
+    taskId: string, target: Target, operation: HttpOperation, action: "query" | "cancel",
+    receipt?: GenerationProviderTaskContext["acceptance"],
+  ) => {
+    const providerMeta: JsonRecord = { task_id: taskId, query_id: taskId, id: taskId };
+    // 仅恢复查询声明中与受理号同源的别名。通用 id 可能是另一个号码，未签的 rawReceipt 不是受理凭证。
+    const { create } = target.mapping;
+    if (action === "query" && create.provider_meta_mapping) {
+      for (const [key, source] of Object.entries(create.provider_meta_mapping)) {
+        if (key in providerMeta || typeof source !== "string" || source !== create.response_mapping?.task_id) continue;
+        if (!Object.values(operation.query ?? {}).includes(`{{providerMeta.${key}}}`)) continue;
+        if (receipt?.source !== "catalog" || receipt.remoteTaskId !== taskId ||
+          profileAcceptanceIdentity(receipt.rawAcceptance, create, "").providerMeta[key] !== taskId) {
+          throw new CatalogGenerationProviderError(RETRIEVAL_UNAVAILABLE_MESSAGE);
+        }
+        providerMeta[key] = taskId;
+      }
+    }
     const request = transportTaskRequest(target, "", providerMeta);
     const apiKey = requireApiKey(target.vendor);
-    const built = renderOperation(target, operation, request, providerMeta, apiKey);
-    const body = action === "cancel" && operation.body != null ? built.sealed : undefined;
-    const raw = await send(target.vendor, apiKey, built, body, `task ${action}`, { paidSubmit: false });
+    const { vendor, check } = transportFor(target);
+    const { transport, body } = await compileProfileOperation({
+      vendor, model: target.model, apiKey, request, operation, providerMeta,
+      afterBuild: (built) => assertNoReferencesOutsideSubmit("query", check(built)),
+    });
+    const raw = await send(target.vendor, apiKey, transport, body, `task ${action}`, { paidSubmit: false });
     return { status: readProviderStatusWord(raw, operation.response_mapping ?? null, target.mapping.statusMapping), raw };
   };
 
@@ -437,7 +453,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const target = taskTargetFor(taskId, context, "query");
     if (!target) throw new CatalogGenerationProviderError(`${vendorKey} cannot poll task ${taskId} without the model it was submitted with`);
     if (!target.mapping.query) throw new CatalogGenerationProviderError(`${vendorKey} catalog mapping ${target.mapping.id} declares no task query`);
-    return observe(taskId, target, target.mapping.query, "query");
+    return observe(taskId, target, target.mapping.query, "query", receipt);
   };
 
   const cancelTask = async (providerTaskId: string, context?: GenerationProviderTaskContext): Promise<GenerationProviderCancelResult> => {
@@ -489,7 +505,8 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const rendered = requestByPreparedKey.get(preparedKey(prepared));
     if (!rendered) throw sealMissing();
     const apiKey = requireApiKey(selection.vendor);
-    const built = renderOperation(selection, selection.mapping.create, rendered, {}, apiKey);
+    const { vendor, check } = transportFor(selection);
+    const built = check(buildProfileHttpRequest({ vendor, model: selection.model, apiKey, request: rendered, operation: selection.mapping.create }));
     // **发的是封存过的那份 body**（用户批准的就是它），传输层（method/url/headers/query）
     // 才是这一刻按真 key 现渲染的。两者分开，正是「批准的是 A、发出去的是 B」的反面。
     const identity = boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey } : {};
