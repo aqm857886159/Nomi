@@ -23,7 +23,7 @@ function keepsMentions(node: GenerationCanvasNode, mode: ArchetypeMode, graph: C
 export function frameReferenceMode(node: GenerationCanvasNode, archetype: ModelArchetype, mode: ArchetypeMode, graph: ComposerGraph) {
   const hasFrameSlot = mode.slots.some(slot => slot.kind === 'first_frame' || slot.kind === 'last_frame')
   const imageSlot = mode.slots.find(slot => slot.kind === 'image_ref')
-  if (hasFrameSlot && !imageSlot && !keepsMentions(node, mode, graph)) {
+  if (hasFrameSlot && !keepsMentions(node, mode, graph)) {
     return { kind: 'blocked', reason: 'editMentionsFirst' } as const
   }
   if (!imageSlot || hasFrameSlot || !['reference', 'multimodal', 'character'].includes(String(mode.intent))) return null
