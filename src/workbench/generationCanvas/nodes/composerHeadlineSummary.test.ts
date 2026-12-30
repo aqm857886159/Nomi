@@ -93,12 +93,12 @@ describe('composerHeadlineSummary · 自动档', () => {
     expect(summary({ isVideoLike: true, controls: [adaptive], meta: { aspect_ratio: 'adaptive' } })).toBe(autoLabels.autoLabel)
   })
 
-  it('比例默认「自动」且有其它摘要值时省略冗余比例，只剩比例时仍保留；显式比例照旧显示', () => {
+  it('共用摘要保留自动比例、自动时长与显式比例', () => {
     const video = { isVideoLike: true, controls: [adaptive, { ...duration, autoValue: -1 }] }
-    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: -1 } })).toBe(autoLabels.autoDurationLabel)
-    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: 8 } })).toBe('8s')
+    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: -1 } })).toBe(`${autoLabels.autoLabel} · ${autoLabels.autoDurationLabel}`)
+    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: 8 } })).toBe(`${autoLabels.autoLabel} · 8s`)
     const image = { isImageLike: true, controls: [adaptive, resolution] }
-    expect(summary({ ...image, meta: { aspect_ratio: 'adaptive', resolution: '2K' } })).toBe('2K')
+    expect(summary({ ...image, meta: { aspect_ratio: 'adaptive', resolution: '2K' } })).toBe(`${autoLabels.autoLabel} · 2K`)
     expect(summary({ ...image, meta: { aspect_ratio: '16:9', resolution: '2K' } })).toBe('16:9 · 2K')
   })
 

@@ -3,7 +3,7 @@ import React, { type JSX } from 'react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchIconButton } from '../../../design'
 
 /** 簇容器：一个有名字的分组（§1.5.3「分段要有名字」），走查按这个属性找它。 */
-export function NodePromptToolCluster({ ariaLabel, children }: { ariaLabel: string; children: React.ReactNode }): JSX.Element {
+export function NodePromptToolCluster({ ariaLabel, children, compact }: { ariaLabel: string; compact?: boolean; children: React.ReactNode }): JSX.Element {
   return (
     <TooltipProvider delayDuration={120}>
       <div
@@ -11,7 +11,7 @@ export function NodePromptToolCluster({ ariaLabel, children }: { ariaLabel: stri
         aria-label={ariaLabel}
         data-prompt-tool-cluster="true"
         data-bar-segment="prompt-tools"
-        className="inline-flex shrink-0 items-center gap-0"
+        className={`inline-flex shrink-0 items-center ${compact ? 'gap-0' : 'gap-0.5'}`}
       >
         {children}
       </div>

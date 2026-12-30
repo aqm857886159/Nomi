@@ -1148,6 +1148,7 @@ export const zhGenerationCommon = {
   composerB3: {
     generateTip: '生成',
     quantityImage: '×{{count}}',
+    estimate: '~{{amount}}',
     quantityVideo: '×{{count}}',
     quantity: '数量',
   },
@@ -1270,8 +1271,8 @@ export const zhGenerationCommon = {
       // 用户在模型目录里自己填的价（用户填的优先）：没有价目日期。
       catalogEstimate: '这次约 {{value}} 积分。按你在模型目录里填的价算，出完按实际扣费记。',
       catalogPartialSelection: '参数还没选全，按已选的参数估。',
-      // 键上那一句：数带单位，约估用「~」、上下限写「最多 / 至少」（12-27 起不画硬币）。
-      amount: { credits: '{{value}} 积分', about: '~{{amount}}', atMost: '最多 {{amount}}', atLeast: '至少 {{amount}}' },
+      // 键上那一句：数带单位，前面写「约 / 最多 / 至少」（12-27 起不画硬币）。
+      amount: { credits: '{{value}} 积分', about: '约 {{amount}}', atMost: '最多 {{amount}}', atLeast: '至少 {{amount}}' },
       creditsPill: '{{value}} 点',
       creditsEstimate: '这次约 {{value}} 点。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。',
       creditsOutputEstimate: '仅输出约 {{value}} 点 · 实际按 token 结算，出完按{{vendor}}实际扣费记。',
@@ -3349,6 +3350,7 @@ export const enGenerationCommon = {
   composerB3: {
     generateTip: 'Generate',
     quantityImage: '×{{count}}',
+    estimate: '~{{amount}}',
     quantityVideo: '×{{count}}',
     quantity: 'Quantity',
   },
@@ -3466,7 +3468,7 @@ export const enGenerationCommon = {
       usdOnlyLowerBoundCny: 'At least about {{cny}} ({{usd}}). The price list covers the output only; reference media are billed on top. Converted at PBOC midpoint ({{date}}, {{pair}}); recorded at the actual {{vendor}} charge once done.',
       catalogEstimate: 'About {{value}} credits this time, from the price you set in the model catalog. Recorded at the actual charge once done.',
       catalogPartialSelection: 'Not every option is chosen yet; estimated from the ones you picked.',
-      amount: { credits: '{{value}} credits', about: '~{{amount}}', atMost: 'up to {{amount}}', atLeast: 'at least {{amount}}' },
+      amount: { credits: '{{value}} credits', about: 'about {{amount}}', atMost: 'up to {{amount}}', atLeast: 'at least {{amount}}' },
       creditsPill: '{{value}} credits',
       creditsEstimate: 'About {{value}} credits this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.',
       creditsOutputEstimate: 'Output estimate {{value}} credits · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.',

@@ -153,7 +153,7 @@ describe('rough display is isolated from confirmation prices', () => {
     expect(video).toMatch(/5 秒|5 seconds/)
     expect(video).not.toMatch(/张|per image/i)
     for (const text of [image, video]) {
-      expect(text.match(/~|约|about|粗估|rough estimate/gi)).toHaveLength(1)
+      expect(text.match(/约|about|粗估|rough estimate/gi)).toHaveLength(1)
       expect(text).toContain('APIMart')
     }
   })
@@ -174,8 +174,8 @@ it('键上那一句逐字：单位写成字，不画硬币（用户 12-27）', a
     return sendCostPillText(quote, locale, unit, inst.t.bind(inst))
   }
   const upper: VendorPriceQuote = { ...amount, kind: 'upper-bound', bound: { by: 'layers' } }
-  expect(await text('zh-CN', amount, 'credits')).toBe('~2 积分')
-  expect(await text('en', amount, 'credits')).toBe('~2 credits')
+  expect(await text('zh-CN', amount, 'credits')).toBe('约 2 积分')
+  expect(await text('en', amount, 'credits')).toBe('about 2 credits')
   expect(await text('zh-CN', upper, 'credits')).toBe('最多 2 积分')
   expect(await text('en', { ...amount, kind: 'lower-bound' }, 'usd')).toBe('at least $0.20')
   expect(await text('zh-CN', { ...amount, kind: 'lower-bound' }, 'cny')).toBe('至少 ¥1.34')

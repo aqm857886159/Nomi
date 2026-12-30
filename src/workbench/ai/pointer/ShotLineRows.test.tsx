@@ -159,7 +159,7 @@ describe('点了「生成」以后', () => {
     await sent(() => ({ status: 'running', progress: { report: { phase: 'generating', percent: 25, updatedAt: Date.now() }, updatedAt: Date.now() } }))
     expect(lines()).toHaveLength(3)
     expect(lines()[0]!.textContent).toMatch(/^1「您好，外卖到了。」生成中.*25%$/)
-    expect(host.querySelector('[data-v4-block="generation-sent-line"]')!.textContent).toBe('3 条都发出去了，扣~2.72 积分。')
+    expect(host.querySelector('[data-v4-block="generation-sent-line"]')!.textContent).toBe('3 条都发出去了，扣约 2.72 积分。')
   })
 
   it('没交全（中途停下）不说「都发出去了」，也不写那个整批的数', async () => {

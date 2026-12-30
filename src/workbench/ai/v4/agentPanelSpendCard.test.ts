@@ -138,9 +138,9 @@ describe('付费卡投影 · 等人决定', () => {
     // 中英文真实词典下小计前缀与未知项说明都准确且不标成总价。
     const zh = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('zh-CN') as unknown as typeof t, { locale: 'zh-CN', unit: 'credits' })!
     const en = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('en') as unknown as typeof t, { locale: 'en', unit: 'credits' })!
-    expect(zh.slot.price?.subtotal).toEqual({ label: '预估：', amount: '~0.7 积分' })
+    expect(zh.slot.price?.subtotal).toEqual({ label: '预估：', amount: '约 0.7 积分' })
     expect(zh.slot.price?.summary).toBe('，另有 1 项没有价格')
-    expect(en.slot.price?.subtotal).toEqual({ label: 'Estimate:', amount: '~0.7 credits' })
+    expect(en.slot.price?.subtotal).toEqual({ label: 'Estimate:', amount: 'about 0.7 credits' })
     expect(en.slot.price?.summary).toBe(', 1 more without price')
     expect(zh.slot.price?.subtotal.label).not.toContain('总价')
     expect(en.slot.price?.subtotal.label).not.toMatch(/total/i)
@@ -205,7 +205,7 @@ describe('付费卡投影 · 等人决定', () => {
       i18n.getFixedT('zh-CN') as unknown as typeof t,
       { locale: 'zh-CN', unit: 'credits' },
     )!
-    expect(multiUnit.slot.price?.subtotal.amount).toBe('~0.7 积分 + 5 点')
+    expect(multiUnit.slot.price?.subtotal.amount).toBe('约 0.7 积分 + 5 点')
   })
 
   it('图片：主按钮说「张」；有一段视频就说视频', () => {

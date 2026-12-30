@@ -112,7 +112,7 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
               busy,
               ariaLabel: t('generationCommon.regionEdit.send'),
               cost: cost.description ? {
-                credits: cost.credits,
+                credits: cost.hudEstimate ?? cost.credits,
                 description: cost.description,
                 unit: cost.unit,
                 unitOptions: cost.unitOptions,

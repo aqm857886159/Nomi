@@ -99,10 +99,13 @@ export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta
       return { key: control.key, text, dropRank: HEADLINE_DROP_RANK[control.key] ?? 0 }
     })
     .filter((part) => part.text)
-  // 比例处于默认「自动」且旁边已有清晰度 / 时长等有效信息时，省略冗余的「自动」（如「自动 · 1K」→「1K」）；
-  // 仅剩比例一个值时照旧保留「自动」，避免摘要胶囊变空。
-  const nonDefaultAutoRatio = parts.filter((part) => !(RATIO_KEYS.has(part.key) && part.text === autoLabel))
-  return nonDefaultAutoRatio.length > 0 ? nonDefaultAutoRatio : parts
+  return parts
+}
+
+/** 只改变浮框量宽与绘制的候选，悬停、分镜和成品详情仍能看到完整的自动比例。 */
+export function compactHeadlineParts<T extends { key?: string; text: string }>(parts: readonly T[], autoLabel: string): readonly T[] {
+  const compact = parts.filter(({ key, text }) => !key || !RATIO_KEYS.has(key) || text !== autoLabel)
+  return compact.length ? compact : parts
 }
 
 /** 摘要从全到简的几档：全部 → 去掉退让序最小的一批 → …，至少留一个值。 */

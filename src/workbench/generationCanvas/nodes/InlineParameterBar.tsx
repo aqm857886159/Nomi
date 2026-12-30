@@ -10,7 +10,7 @@ import type { ModelOption } from '../../../config/models'
 import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
 import { type DynamicCatalogControl, type DynamicModelControl, controlDiffersFromDefault, parameterPlacement } from './controls/parameterControlModel'
 import { resolveArchetypeForOption } from './nodeModelArchetype'
-import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
+import { compactHeadlineParts, fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
 import { COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH, COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
@@ -66,7 +66,7 @@ type InlineParameterBarProps = {
    * 整值地退（比例 → 有声 → 清晰度 → 时长，边界样张 K4），一个值不截半截；它排在让法顺序的第 ③ 步（composerBarYield.ts）。
    * 不传 = 面板里各参数的当前值，从后往前整值地退。
    */
-  summaryParts?: readonly { text: string; dropRank: number }[]
+  summaryParts?: readonly { key?: string; text: string; dropRank: number }[]
   /**
    * 摘要格最前面的图标（图层分离那一格的叠层图标，板 2026-11-26-layer-split · layers.composer-cell）。
    * 有它，让法在摘要整值退完之后再多一档「只剩图标」（裁定 C-E5），悬停 / 读屏给全文。不传 = 原样。
@@ -223,7 +223,8 @@ export default function InlineParameterBar({
   // 候选宽由原件加减纯文字与外框推得；关闭的影子根不承载控件身份。
   // 摘要格带图标时，整值退完还能再退一档：只剩图标（空串 = 只画图标，悬停 / 读屏给全文）。
   // 宿主每次渲染都能给出新的数组和回调。只有实际要量的文字或控件变化才重建尺子。
-  const partsKey = parts.map((part) => `${part.dropRank}\u0000${part.text}`).join('\u0001')
+  const visibleParts = footer?.singleLine && summaryParts?.length ? compactHeadlineParts(summaryParts, autoLabel) : parts
+  const partsKey = visibleParts.map((part) => `${part.dropRank}\u0000${part.text}`).join('\u0001')
   const hasFooter = Boolean(footer)
   const hasSummaryIcon = Boolean(summaryIcon)
   const fitCandidates = React.useMemo(() => {
@@ -438,7 +439,7 @@ export default function InlineParameterBar({
     const actions = (
       <>
         {footer.tools || hasAdvanced ? (
-          <NodePromptToolCluster ariaLabel={footer.toolsLabel ?? t('generationCommon.composerBarV1.promptTools')}>
+          <NodePromptToolCluster compact={footer.singleLine} ariaLabel={footer.toolsLabel ?? t('generationCommon.composerBarV1.promptTools')}>
             {footer.tools}
             {hasAdvanced ? (
               <AdvancedSettingsIconButton open={showAdvanced} changed={advancedChanged} onToggle={() => { advancedJustOpened.current = !advancedOpen; setAdvancedOpen(!advancedOpen) }} />

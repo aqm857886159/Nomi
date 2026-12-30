@@ -56,7 +56,8 @@ describe('时长控件里的「自动」档', () => {
     expect(html).not.toContain('>自动<')
   })
 
-  it.each(['zh-CN', 'en'] as const)('%s 底栏省略冗余默认自动比例，同时保留自动时长并在挤到只剩时长时仍能认出', (locale) => {
+  it.each(['zh-CN', 'en'] as const)('%s 底栏区分自动比例和自动时长，挤到只剩时长时仍能认出', (locale) => {
+    const ratio = i18n.t('generationCommon.parameters.auto', { lng: locale })
     const duration = i18n.t('generationCommon.composerBarV1.autoSeconds', { lng: locale })
     const summary = composerBarSummary({
       t: (key, values) => {
@@ -66,9 +67,9 @@ describe('时长控件里的「自动」档', () => {
       workflowParamCount: undefined, mode: null, sendCost: null, spokenLine: '',
       isImageLike: false, isVideoLike: true, controls, meta: { size: 'adaptive', duration: -1 },
     })
-    expect(summary.summaryOverride).toBe(`720p · ${duration}`)
+    expect(summary.summaryOverride).toBe(`${ratio} · 720p · ${duration}`)
     expect(summaryFitCandidates(summary.summaryParts ?? [])).toEqual([
-      `720p · ${duration}`, duration,
+      `${ratio} · 720p · ${duration}`, `720p · ${duration}`, duration,
     ])
   })
 })
