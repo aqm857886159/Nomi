@@ -11,6 +11,7 @@ import type {
 } from "../catalog/types";
 import type { ModelListResult } from "../ai/onboarding/modelListProbe";
 import type { VendorAuthSpec } from "../ai/requestPipeline";
+import { extractVendorExtraHeaders } from "../catalog/vendorExtraHeaders";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { modelListErrorRedactor, publicModelListUrl } from "../ai/onboarding/modelListSafety";
 import type { CertificationContractBinding } from "../integrationCertification/types";
@@ -52,10 +53,11 @@ export type ExistingConnectionAdapterStartInput = {
   headers?: Record<string, string>;
   proxyUrl?: string;
   models: ExistingConnectionModel[];
+  modeRetry?: ProviderAdapterRun["modeRetry"];
   certification: CertificationContractBinding;
 };
 
-type PublicProviderAdapterRun = Omit<ProviderAdapterRun, "connectionFingerprint">;
+type PublicProviderAdapterRun = Omit<ProviderAdapterRun, "connectionFingerprint" | "modeRetry">;
 
 type PublicFailure = {
   ok: false;
@@ -122,23 +124,10 @@ function providerKind(value: Vendor["providerKind"]): AiSdkProviderKind {
   return value === "anthropic" || value === "openai-responses" ? value : "openai-compatible";
 }
 
-function extraHeaders(vendor: Vendor): Record<string, string> | undefined {
-  const meta = vendor.meta && typeof vendor.meta === "object" && !Array.isArray(vendor.meta)
-    ? vendor.meta as Record<string, unknown>
-    : {};
-  const raw = meta.extraHeaders;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const clean = Object.fromEntries(
-    Object.entries(raw as Record<string, unknown>)
-      .map(([key, value]) => [key.trim(), String(value ?? "").trim()] as const)
-      .filter(([key, value]) => key && value),
-  );
-  return Object.keys(clean).length ? clean : undefined;
-}
-
 function publicRun(run: ProviderAdapterRun, credential: string): PublicProviderAdapterRun {
   const projected = structuredClone(run) as Partial<ProviderAdapterRun>;
   delete projected.connectionFingerprint;
+  delete projected.modeRetry;
   return redactDeep(projected as PublicProviderAdapterRun, [credential], "[REDACTED]");
 }
 
@@ -193,7 +182,7 @@ function resolveConnection(
     baseUrl,
     vendor,
     apiKey,
-    headers: extraHeaders(vendor),
+    headers: extractVendorExtraHeaders(vendor),
   };
 }
 
@@ -217,13 +206,22 @@ function selectedCertificationModels(
   return selected;
 }
 
-// 重试按型号编译整张说明卡。取消时个别格式检查可能完成了，但候选尚未发布。
-// 只有原连接上仍能用、用途相同且整项通过的型号才从批量计划中移除。
-function batchRetryKeys(
+// 单型号和整批共用一份计划。只复用同一连接上仍在发布的通过项。
+function planRetry(
   run: ProviderAdapterRun,
   connection: ResolvedConnection,
   state: CatalogState,
-): string[] {
+  selected: readonly string[],
+): { keys: readonly string[]; modeRetry?: ProviderAdapterRun["modeRetry"] } | null {
+  // 发布过整个型号后，即使后来改连接或停用，也不能借重试重新启用它。
+  // 取消发生在发布前时没有 activeRevision，仍要按下面的目录证据判断。
+  const passed = new Set(run.activeRevision ? run.models
+    .filter((model) => model.modes.length && model.modes.every((mode) => mode.state === "verified"))
+    .map((model) => model.modelKey) : []);
+  const pendingKeys = () => selected.filter((key) => !passed.has(key));
+  const protectedModels = run.activeRevision ? run.models.filter((model) =>
+    selected.includes(model.modelKey) && model.modes.some((mode) => mode.state === "verified")
+      && model.modes.some((mode) => mode.state !== "verified")) : [];
   const fingerprint = connectionFingerprint({
     baseUrl: connection.baseUrl,
     authType: connection.vendor.authType || "bearer",
@@ -232,7 +230,7 @@ function batchRetryKeys(
     headers: connection.headers,
     proxyUrl: connection.vendor.network?.proxyUrl,
   });
-  if (fingerprint !== run.connectionFingerprint) return run.selectedModelKeys;
+  if (fingerprint !== run.connectionFingerprint) return protectedModels.length ? null : { keys: pendingKeys() };
 
   const vendorKey = connection.vendor.key;
   // 只复用 resolveConnection 刚从同一份目录读出的这家凭据，不再解密一次。
@@ -240,17 +238,26 @@ function batchRetryKeys(
     record === state.apiKeysByVendor[vendorKey] && connection.apiKey ? "ok" : "missing");
   const active = new Map(state.models.filter((model) => model.vendorKey === vendorKey)
     .map((model) => [model.modelKey, model]));
-  const passed = new Set<string>();
+  const partial: string[] = [];
   for (const result of run.models) {
+    if (!selected.includes(result.modelKey) || passed.has(result.modelKey)) continue;
     const current = active.get(result.modelKey);
-    if (!current || current.kind !== result.kind || !result.modes.length || !availability.of(current).usable) continue;
+    if (!current || current.kind !== result.kind || !availability.of(current).usable) continue;
     const { publishedModes } = derivePublishedExecution(current, { mappings: state.mappings });
-    if (result.modes.length === publishedModes.length
-      && result.modes.every((mode) => mode.state === "verified" && publishedModes.includes(mode.taskKind))) {
+    const verified = new Set(result.modes.filter((mode) => mode.state === "verified").map((mode) => mode.taskKind));
+    if (!verified.size || verified.size !== publishedModes.length || !publishedModes.every((kind) => verified.has(kind))) continue;
+    if (verified.size === result.modes.length) {
       passed.add(result.modelKey);
+    } else {
+      const adapter = (current.meta as { adapter?: { activeRevision?: string; runId?: string } } | undefined)?.adapter;
+      if (run.activeRevision && adapter?.activeRevision === run.activeRevision && adapter.runId === run.id) partial.push(result.modelKey);
     }
   }
-  return run.selectedModelKeys.filter((key) => !passed.has(key));
+  if (protectedModels.some((model) => !partial.includes(model.modelKey))) return null;
+  return {
+    keys: pendingKeys(),
+    ...(partial.length ? { modeRetry: { runId: run.id, modelKeys: partial } } : {}),
+  };
 }
 
 function persistedRetryModels(
@@ -283,6 +290,7 @@ async function startResolvedConnection(
   connection: ResolvedConnection,
   models: ExistingConnectionModel[],
   certification: CertificationContractBinding,
+  modeRetry?: ProviderAdapterRun["modeRetry"],
 ): Promise<ExistingConnectionStartResult> {
   try {
     const run = await dependencies.startAdapter({
@@ -297,6 +305,7 @@ async function startResolvedConnection(
       ...(connection.headers ? { headers: connection.headers } : {}),
       ...(connection.vendor.network?.proxyUrl ? { proxyUrl: connection.vendor.network.proxyUrl } : {}),
       models,
+      ...(modeRetry ? { modeRetry } : {}),
       certification,
     });
     return { ok: true, run: publicRun(run, connection.apiKey) };
@@ -385,14 +394,51 @@ export function createExistingConnectionActions(
           error: "This verification task is still running and cannot be retried yet",
         };
       }
-      const sourceVendorKey = previous.lineageRootVendorKey
-        || dependencies.getCertificationSourceVendorKey?.(previous.id)
-        || previous.vendorKey;
+      const requested = String(modelKey || "").trim();
+      const selected = requested ? [requested] : previous.selectedModelKeys;
+      // 子单里的 activeRevision 只说明至少一个型号发布。其余型号继续使用各自上次发布的证据。
+      const inherited = previous.modeRetry;
+      const groups = new Map<string, string[]>();
+      for (const key of selected) {
+        const published = previous.activeRevision && previous.models.some((model) =>
+          model.modelKey === key && model.modes.some((mode) => mode.state === "verified"));
+        const sourceId = inherited?.modelKeys.includes(key) && !published ? inherited.runId : previous.id;
+        const group = groups.get(sourceId) ?? [];
+        group.push(key);
+        groups.set(sourceId, group);
+      }
+      const conflict: PublicFailure = {
+        ok: false, code: "RUN_MODELS_MISSING",
+        error: "The published model or its connection changed. Select the current model again.",
+      };
       const state = dependencies.readCatalog();
-      const connection = resolveConnection(sourceVendorKey, dependencies, state);
-      if ("ok" in connection) return connection;
-      const requestedModelKey = String(modelKey || "").trim() || undefined;
-      const keys = requestedModelKey ? [requestedModelKey] : batchRetryKeys(previous, connection, state);
+      let retry: { connection: ResolvedConnection; keys: readonly string[]; modeRetry?: ProviderAdapterRun["modeRetry"] } | undefined;
+      for (const [sourceId, selectedKeys] of groups) {
+        const fromOriginal = sourceId !== previous.id;
+        const source = fromOriginal ? dependencies.getAdapterRun(sourceId) : previous;
+        if (!source || (fromOriginal && !source.activeRevision)) {
+          return { ok: false, code: "RUN_NOT_FOUND", error: "The original adapter publication was not found" };
+        }
+        const vendorKey = source.activeRevision ? source.vendorKey : source.lineageRootVendorKey
+          || dependencies.getCertificationSourceVendorKey?.(source.id)
+          || source.vendorKey;
+        const connection = resolveConnection(vendorKey, dependencies, state);
+        if ("ok" in connection) return connection;
+        const plan = selectedKeys.every((key) => previous.selectedModelKeys.includes(key) && source.selectedModelKeys.includes(key))
+          ? planRetry(source, connection, state, selectedKeys)
+          : null;
+        // 同一批只有一份连接及修订引用。不能把丢失证据的局部修复扩大成整卡编译。
+        if (!plan) return { ...conflict, connection: connection.summary };
+        const protectedKeys = fromOriginal ? selectedKeys : plan.keys.filter((key) => inherited?.modelKeys.includes(key));
+        if (protectedKeys.some((key) => !plan.modeRetry?.modelKeys.includes(key))) {
+          return { ...conflict, connection: connection.summary };
+        }
+        if (retry?.keys.length && plan.keys.length) return conflict;
+        if (!retry || plan.keys.length) retry = { connection, ...plan };
+      }
+      if (!retry) return conflict;
+      const { connection, keys, modeRetry } = retry;
+      if (!keys.length) return { ok: true, run: publicRun(previous, connection.apiKey) };
       const models = persistedRetryModels(previous, connection.summary, keys);
       if (!models) {
         return {
@@ -402,7 +448,7 @@ export function createExistingConnectionActions(
           connection: connection.summary,
         };
       }
-      return startResolvedConnection(dependencies, connection, models, certification);
+      return startResolvedConnection(dependencies, connection, models, certification, modeRetry);
     },
   };
 }

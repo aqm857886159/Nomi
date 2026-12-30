@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { CompilerLanguageModel } from "./compiler";
+import type { CompilerLanguageModel, SelectedModel } from "./compiler";
 import type { OperationLedger } from "../integrationCertification/operationLedger";
 import type { PromotionJournal } from "../integrationCertification/promotionJournal";
 import {
@@ -10,7 +10,7 @@ import {
 } from "../integrationCertification/providerAdapterCoordinator";
 import { certificationModeOperationKey } from "../integrationCertification/modeIdentity";
 import { resolveHostVendorKey } from "../catalog/connectionVendorKey";
-import type { BillingModelKind, Model, Vendor } from "../catalog/types";
+import type { Model, Vendor } from "../catalog/types";
 import { compileOrders, type CompileOrders } from "./compilerOrders";
 import { AdapterNeedsAiError, compileProviderAdapter } from "./compiler";
 import type { DiscoveredDocs } from "./docsDiscovery";
@@ -46,6 +46,7 @@ import {
   completedModelCount,
 } from "./serviceFallback";
 import { discoverAndCompileMediaModels, prepareRunCompilation } from "./serviceCompilation";
+import { restrictRetryDraft, restoreVerifiedModes, readRetryModes } from "./serviceRetry";
 import { normalizeProviderAdapterInput, registerProviderConnection } from "./registration";
 import {
   activeRunsSupersededBy,
@@ -86,7 +87,7 @@ export type ProviderAdapterServiceDependencies = {
     languageModels: readonly CompilerLanguageModel[];
     providerBaseUrl: string;
     authType: AdapterAuthType;
-    selectedModels: Array<{ modelKey: string; label: string; kind: BillingModelKind }>;
+    selectedModels: SelectedModel[];
     docs: DiscoveredDocs["sources"];
     signal?: AbortSignal;
   }) => Promise<ProviderAdapterCompilation>;
@@ -183,7 +184,7 @@ export class ProviderAdapterService {
     });
   }
 
-  async start(rawInput: ProviderAdapterStartInput): Promise<ProviderAdapterRun> {
+  async start(rawInput: ProviderAdapterStartInput, modeRetry?: ProviderAdapterRun["modeRetry"]): Promise<ProviderAdapterRun> {
     const input = normalizeProviderAdapterInput(rawInput, "verify");
     // #831：这里只解析到「这一族的 root」，和 registration.ts 同一支。落在哪条兄弟连接上
     // 由目录写入层决定 —— 身份判据只许有一个 owner，而它必须是读得到目录的那一层。
@@ -200,6 +201,7 @@ export class ProviderAdapterService {
     const { run, staged } = await this.certification.completePreparedStart({
       connection: input,
       operation: prepared.operation,
+      modeRetry,
       sourceVendorKey: vendorKey,
       connectionFingerprint: connectionFingerprint({
         baseUrl: input.baseUrl,
@@ -353,6 +355,7 @@ export class ProviderAdapterService {
       // 文本的接法全行业已统一到 OpenAI /v1/chat/completions，文本模型跑起来也不读编译出来的草稿——
       // 旧行为：全部无差别走完整流程，两个 DeepSeek 文本模型烧掉 132 秒后判死。
       const runInput = this.store.getRunInput(id);
+      const retry = readRetryModes(this.store, initial.modeRetry);
       const compilation = await prepareRunCompilation({
         connection,
         runInput,
@@ -382,22 +385,37 @@ export class ProviderAdapterService {
                 languageModels,
                 providerBaseUrl: String(connection.vendor.baseUrlHint || ""),
                 authType: (connection.vendor.authType || "bearer") as AdapterAuthType,
-                selectedModels: [{ modelKey: model.modelKey, label: model.labelZh, kind: model.kind }],
+                selectedModels: [{
+                  modelKey: model.modelKey, label: model.labelZh, kind: model.kind,
+                  ...(retry.has(model.modelKey) ? { taskKinds: retry.get(model.modelKey)!.pending } : {}),
+                }],
                 docs: found.sources,
                 signal,
               }),
             ),
           });
+          // 旧用途已有明确声明。编译失败时不能把通用模板当成修复结果发布。
+          if ([...retry.keys()].some((key) => !compiled.compiledModelKeys.has(key))) {
+            throw new Error("The requested modes could not be compiled");
+          }
           return compiled.compilation;
         },
       });
-      const candidate: ProviderAdapterDraft = compilation.draft;
+      const candidate = restrictRetryDraft(compilation.draft, retry);
       // 一次自检，没有第二轮。**自动修复整族删了**（2026-09-11 用户拍板「删掉所有会花用户钱的
       // 自动逻辑」）：它的机制是「失败 → 叫 AI 重写说明卡 → 再发一次真实生成 → 全量回归」，
       // 最坏 3 轮 × 2 模式 = 6 次付费出图，而它修的正是我们自己按 kind 写死的那份配方。
       // 根因治在配方层（transportDelivery.ts 的声明式交付形状），不靠事后花钱重试（P2）。
       const verification = await this.verifyDraft(id, connection, candidate, 1, compilation.failures);
       const results = verification.results;
+      const retained = restoreVerifiedModes(candidate, results, retry);
+      if (retained.size) this.updateRunIfActive(id, (run) => ({
+        ...run,
+        models: run.models.map((model) => ({
+          ...model,
+          modes: [...(retained.get(model.modelKey) || []), ...model.modes],
+        })),
+      }));
       const deadlineReached = Boolean(verification.deadlineError);
       const repairError = verification.deadlineError;
       const compileError = compileErrorBanner(compilation.failures);

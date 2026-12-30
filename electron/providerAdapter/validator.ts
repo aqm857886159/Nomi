@@ -19,7 +19,8 @@ import {
   declaredSelfCheckSchema,
 } from "./declarationCard";
 import { assertNeutralDeclarationParameters } from "./promotionMeta";
-import type { AdapterModeDraft, AdapterModelDraft, ProviderAdapterDraft } from "./types";
+import { certificationModeIdentity } from "../integrationCertification/modeIdentity";
+import type { AdapterModeDraft, AdapterModelDraft, ProviderAdapterDraft, ProviderAdapterRevision } from "./types";
 
 const allowedMethods = new Set(["GET", "POST", "PUT", "PATCH"]);
 const allowedTemplateRoots = new Set(["user_api_key", "model", "request", "providerMeta"]);
@@ -559,8 +560,18 @@ function stableValue(value: unknown): unknown {
   );
 }
 
+function stableDigest(value: unknown): string {
+  return crypto.createHash("sha256").update(JSON.stringify(stableValue(value))).digest("hex");
+}
+
 export function adapterRevisionDigest(draft: ProviderAdapterDraft): string {
-  return crypto.createHash("sha256").update(JSON.stringify(stableValue(draft))).digest("hex");
+  return stableDigest(draft);
+}
+
+// A content digest still verifies old drafts. A publication also belongs to one connection and one set of passed modes.
+export function adapterRevisionId({ vendorKey, digest, verifiedModes }: Pick<ProviderAdapterRevision, "vendorKey" | "digest" | "verifiedModes">): string {
+  const modes = new Set(verifiedModes.map(({ modelKey, taskKind }) => certificationModeIdentity(modelKey, taskKind)));
+  return "adapter-revision-" + stableDigest([vendorKey, digest, [...modes].sort()]).slice(0, 20);
 }
 
 export { adapterDraftSchema };

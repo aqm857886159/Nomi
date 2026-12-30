@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CompilerLanguageModel } from "./compiler";
+import { compileProviderAdapter, type CompilerLanguageModel, type SelectedModel } from "./compiler";
 
 let userDataRoot = "";
 
@@ -25,9 +25,16 @@ import {
   listModelCatalogVendors,
   readCatalog,
   mutateCatalog,
+  upsertModelCatalogVendor,
 } from "../catalog/catalogStore";
+import { upsertRendererCatalogModel } from "../catalog/rendererCatalogMutation";
+import { providerProxyUrl } from "../providerNetwork";
 import { CURRENT_CATALOG_VERSION, type CatalogState } from "../catalog/types";
 import { ProviderAdapterService, type ProviderAdapterServiceDependencies } from "./service";
+import { registerDeclaredProvider } from "../catalog/declaredProviderRegistration";
+import { AdapterPromotionRecoveryRequiredError } from "../integrationCertification/providerAdapterCoordinator";
+import { PromotionJournal } from "../integrationCertification/promotionJournal";
+import { validateProviderAdapterDraft } from "./validator";
 import { defaultCatalog } from "./serviceCatalog";
 import { ProviderAdapterStore } from "./store";
 import { verifyAdapterMode } from "./verifier";
@@ -455,6 +462,370 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
       }
     },
   );
+
+  // 兼容旧修订夹具，故意让旧卡缺少产物映射。真实编译路径见下方跨修订用例。
+  it.each(["single", "batch", "omitted"] as const)(
+    "retries only the missing mode after reopening a partially published model (%s)",
+    async (entry) => {
+      const file = path.join(userDataRoot, "provider-adapters.json");
+      const compiled: unknown[] = [];
+      const checked: string[] = [];
+      let sequence = 0;
+      const open = () => new ProviderAdapterService(new ProviderAdapterStore(file), serviceDependencies({
+        id: () => `retry-mode-${++sequence}`,
+        compile: async ({ selectedModels, providerBaseUrl }) => {
+          const retrying = compiled.length > 0;
+          compiled.push(selectedModels);
+          const draft = candidateDraft();
+          draft.provider.baseUrl = providerBaseUrl;
+          const model = draft.models[0];
+          const original = model.modes[0];
+          original.create.response_mapping = { image_url: "data.0.url" };
+          // A second answer cannot rewrite a passing route, even if it ignores the requested scope.
+          if (retrying) original.create.path = "/wrong-replacement";
+          if (entry !== "omitted" || compiled.length !== 2) model.modes.push({
+            taskKind: "image_edit",
+            referenceParam: "image",
+            referenceShape: "single",
+            create: {
+              method: "POST",
+              path: "/candidate-edit",
+              body: { prompt: "{{request.prompt}}", image: "{{request.params.image}}" },
+              ...(retrying ? { response_mapping: { image_url: "data.0.url" } } : {}),
+            },
+            sourceUrls: original.sourceUrls,
+          });
+          // The normal repair returns only the missing mode.
+          if (retrying && entry === "single") model.modes.shift();
+          return { draft, failures: [] };
+        },
+        verify: async (input) => {
+          checked.push(input.mode.taskKind);
+          return verifyAdapterMode(input);
+        },
+      }));
+      const connect = (provider: ProviderAdapterService) =>
+        new ConnectionCertificationService({ http: new HttpProviderConnector(provider) });
+      const first = open();
+      const start = await connect(first).startExistingHttp({
+        entryPoint: "manual-ui", idempotencyKey: "mode-first", vendorKey: rootVendorKey,
+        models: [{ modelKey: targetModelKey, kind: "image" }],
+      });
+      if (!start.ok) throw new Error(start.code);
+      await first.executeRun(start.run.id);
+      const partial = first.getRun(start.run.id);
+      expect(partial).toMatchObject({ stage: "partial", models: [{ modes: [
+        { taskKind: "text_to_image", state: "verified" }, { taskKind: "image_edit", state: "failed" },
+      ] }] });
+      const active = (vendorKey: string) => readCatalog().mappings.find((row) =>
+        row.vendorKey === vendorKey && row.modelKey === targetModelKey && row.taskKind === "text_to_image" && row.enabled);
+      const saved = active(start.run.vendorKey);
+      expect(saved?.create.path).toBe("/candidate-image");
+      const retry = await connect(open()).retryHttp({
+        runId: start.run.id, idempotencyKey: "mode-again",
+        ...(entry === "single" ? { modelKey: targetModelKey } : {}),
+      });
+      if (!retry.ok) throw new Error(retry.code);
+      expect(retry.run).not.toHaveProperty("modeRetry");
+      const resumed = open();
+      await resumed.executeRun(retry.run.id);
+      expect(compiled).toHaveLength(2);
+      expect(compiled[1]).toMatchObject([{ modelKey: targetModelKey, taskKinds: ["image_edit"] }]);
+      expect(checked).toEqual(["text_to_image", "image_edit", ...(entry === "omitted" ? [] : ["image_edit"])]);
+      expect(resumed.getRun(start.run.id)).toEqual(partial);
+      if (entry === "omitted") {
+        expect(resumed.getRun(retry.run.id)).toMatchObject({
+          stage: "failed", modeRetry: { runId: start.run.id, modelKeys: [targetModelKey] },
+        });
+        expect(active(start.run.vendorKey)).toEqual(saved);
+        const again = await connect(resumed).retryHttp({ runId: retry.run.id, idempotencyKey: "mode-recover" });
+        if (!again.ok) throw new Error(again.code);
+        await resumed.executeRun(again.run.id);
+        expect(compiled[2]).toMatchObject([{ modelKey: targetModelKey, taskKinds: ["image_edit"] }]);
+        expect(checked).toEqual(["text_to_image", "image_edit", "image_edit"]);
+        expect(resumed.getRun(again.run.id)?.stage).toBe("completed");
+        expect(active(again.run.vendorKey)?.create).toEqual(saved?.create);
+        return;
+      }
+      expect(resumed.getRun(retry.run.id)).toMatchObject({ stage: "completed", models: [{ modes: [
+        partial!.models[0].modes[0], { taskKind: "image_edit", state: "verified" },
+      ] }] });
+      expect(active(retry.run.vendorKey)?.create).toEqual(saved?.create);
+      expect(listModelCatalogModels({ vendorKey: retry.run.vendorKey }).find((row) => row.modelKey === targetModelKey))
+        .toMatchObject({ enabled: true, publishedModes: ["text_to_image", "image_edit"] });
+      const stale = await connect(resumed).retryHttp({ runId: start.run.id, idempotencyKey: "mode-stale" });
+      expect(stale.ok).toBe(false);
+      expect(active(retry.run.vendorKey)?.create).toEqual(saved?.create);
+    },
+  );
+
+  type RetryHooks = { catalog?: typeof defaultCatalog; onCompiled?: () => void };
+  async function partialImageFixture(scenario?: "mixed batch" | "shared default" | "passed sibling") {
+    const other = "image-v2";
+    const mixed = scenario === "mixed batch" || scenario === "passed sibling";
+    const passesInitially = (key: string) => scenario === "passed sibling" && key === targetModelKey;
+    const keys = mixed ? [targetModelKey, other] : [targetModelKey];
+    const file = path.join(userDataRoot, "provider-adapters.json");
+    const compiled: SelectedModel[] = [];
+    const checked: string[] = [];
+    let sequence = 0;
+    // 每次重开都从盘上读任务。编译、参数校验、发布走实际路径，只替换模型的文字回答。
+    const open = (round: number, { catalog = defaultCatalog, onCompiled }: RetryHooks = {}) => new ProviderAdapterService(new ProviderAdapterStore(file), serviceDependencies({
+      catalog,
+      id: () => `partial-${keys.length}-${++sequence}`,
+      resolveLanguageModels: () => [{ providerId: "compiler", modelId: "fixture" } as CompilerLanguageModel],
+      compile: async (input) => {
+        const [selected] = input.selectedModels;
+        compiled.push(selected);
+        const sourceUrls = [input.docs[0].url];
+        const response_mapping = { image_url: "data.0.url" };
+        const quality = scenario === "shared default" ? { quality: "{{request.params.quality}}" } : {};
+        const edit = {
+          taskKind: "image_edit", referenceParam: "image", referenceShape: "single", sourceUrls,
+          create: { method: "POST", path: "/edit", response_mapping,
+            body: { prompt: "{{request.prompt}}", image: "{{request.params.image}}", ...quality } },
+        };
+        const contract = {
+          modes: round === 0 ? [{
+            taskKind: "text_to_image", sourceUrls,
+            create: { method: "POST", path: "/original", response_mapping,
+              body: { prompt: "{{request.prompt}}", ...quality } },
+          }, edit] : [edit],
+          ...(scenario === "shared default" && round > 0 ? { parameters: [{
+            key: "quality", label: "Quality", type: "select", default: "high",
+            options: [{ value: "high", label: "High" }, { value: "low", label: "Low" }],
+          }] } : {}),
+        };
+        const answer = await compileProviderAdapter(input, { generate: async () => ({ text: JSON.stringify(contract) }) });
+        onCompiled?.();
+        return answer;
+      },
+      verifyTimeoutMs: 20,
+      verify: (input) => {
+        const key = input.model.modelKey;
+        checked.push(`${key}/${input.mode.taskKind}`);
+        // 真实编译器不会接收缺产物映射的旧卡。以局部自检超时构造可恢复的失败记录。
+        if (input.mode.taskKind === "image_edit" && ((round === 0 && !passesInitially(key)) || (round === 1 && key === other))) {
+          return new Promise<never>(() => {});
+        }
+        return verifyAdapterMode(input);
+      },
+    }));
+    const connect = (provider: ProviderAdapterService) =>
+      new ConnectionCertificationService({ http: new HttpProviderConnector(provider) });
+    const first = open(0);
+    const start = await connect(first).startExistingHttp({
+      entryPoint: "manual-ui", idempotencyKey: "partial-start", vendorKey: rootVendorKey,
+      models: keys.map((modelKey) => ({ modelKey, kind: "image" as const })),
+    });
+    if (!start.ok) throw new Error(start.code);
+    await first.executeRun(start.run.id);
+    const original = first.getRun(start.run.id)!;
+    expect(original.stage).toBe("partial");
+    for (const key of keys) {
+      expect(original.models.find((model) => model.modelKey === key)?.modes).toMatchObject([
+        { taskKind: "text_to_image", state: "verified" },
+        { taskKind: "image_edit", state: passesInitially(key) ? "verified" : "failed" },
+      ]);
+    }
+    const published = (vendorKey: string, key: string) => {
+      const catalog = readCatalog();
+      const model = catalog.models.find((row) => row.vendorKey === vendorKey && row.modelKey === key && row.enabled);
+      const mapping = catalog.mappings.find((row) => row.vendorKey === vendorKey && row.modelKey === key
+        && row.taskKind === "text_to_image" && row.enabled);
+      return { model, mapping };
+    };
+    const key = mixed ? other : targetModelKey;
+    const before = published(original.vendorKey, key);
+    expect(before.mapping?.create.path).toBe("/original");
+    expect(before.mapping?.create.defaultParams).toBeUndefined();
+    const retry = async (hooks: RetryHooks = {}) => {
+      const second = open(1, hooks);
+      const pending = await connect(second).retryHttp({ runId: original.id, idempotencyKey: "partial-retry" });
+      if (!pending.ok) throw new Error(pending.code);
+      await second.executeRun(pending.run.id);
+      expect(compiled.slice(keys.length)).toHaveLength(keys.length);
+      expect(compiled.slice(keys.length).every((model) => model.taskKinds?.join() === "image_edit")).toBe(true);
+      return second.getRun(pending.run.id)!;
+    };
+    return { before, checked, compiled, connect, file, key, keys, open, original, published, retry };
+  }
+
+  it.each(["mixed batch", "shared default"] as const)(
+    "keeps the published mode across retry revisions (%s)",
+    async (scenario) => {
+      const { before, checked, compiled, connect, key, keys, open, original, published, retry } = await partialImageFixture(scenario);
+      const child = await retry();
+      if (scenario === "shared default") {
+        expect(checked).toEqual([`${key}/text_to_image`, `${key}/image_edit`, `${key}/image_edit`]);
+        expect(child.stage).toBe("failed");
+        expect(child.error).toContain("changed an already published request or capability");
+        expect(published(original.vendorKey, key)).toEqual(before);
+        expect(published(child.vendorKey, key).mapping).toBeUndefined();
+        return;
+      }
+      expect(child.stage).toBe("partial");
+      expect(child.activeRevision).toBeTruthy();
+      expect(child.models.find((model) => model.modelKey === key)?.modes).toMatchObject([
+        { taskKind: "image_edit", state: "failed" },
+      ]);
+      expect(published(original.vendorKey, key)).toEqual(before);
+      const promotedSibling = published(child.vendorKey, targetModelKey);
+      expect(promotedSibling.mapping?.create.path).toBe("/original");
+      const third = open(2);
+      const again = await connect(third).retryHttp({ runId: child.id, modelKey: key, idempotencyKey: "partial-last" });
+      if (!again.ok) throw new Error(again.code);
+      expect(third.getRun(again.run.id)?.modeRetry).toEqual({ runId: original.id, modelKeys: [key] });
+      await third.executeRun(again.run.id);
+      expect(compiled.slice(2 * keys.length)).toMatchObject([{ modelKey: key, taskKinds: ["image_edit"] }]);
+      expect(checked.filter((item) => item === `${key}/text_to_image`)).toHaveLength(1);
+      expect(third.getRun(again.run.id)).toMatchObject({ stage: "completed", models: [{
+        modelKey: key, modes: [{ taskKind: "text_to_image", state: "verified" }, { taskKind: "image_edit", state: "verified" }],
+      }] });
+      expect(published(again.run.vendorKey, key).mapping?.create).toEqual(before.mapping?.create);
+      expect(published(child.vendorKey, targetModelKey)).toEqual(promotedSibling);
+    },
+  );
+
+  it("retries only the missing edit when a fully published sibling was disabled", async () => {
+    const { compiled, checked, connect, key, keys, open, original, published } = await partialImageFixture("passed sibling");
+    expect(original.models.find((row) => row.modelKey === targetModelKey)?.modes.map((mode) => mode.state)).toEqual(["verified", "verified"]);
+    upsertRendererCatalogModel({ vendorKey: original.vendorKey, modelKey: targetModelKey, enabled: false });
+    const disabled = readCatalog().models.find((row) => row.vendorKey === original.vendorKey && row.modelKey === targetModelKey);
+    expect(disabled?.enabled).toBe(false);
+
+    const provider = open(2);
+    const next = await connect(provider).retryHttp({ runId: original.id, idempotencyKey: "retry-pending-only" });
+    if (!next.ok) throw new Error(next.code);
+    await provider.executeRun(next.run.id);
+    expect.soft(next.run.selectedModelKeys).toEqual([key]);
+    expect.soft(compiled.slice(keys.length)).toMatchObject([{ modelKey: key, taskKinds: ["image_edit"] }]);
+    expect.soft(checked.slice(keys.length * 2)).toEqual([`${key}/image_edit`]);
+    expect(provider.getRun(next.run.id)?.stage).toBe("completed");
+    expect(published(next.run.vendorKey, targetModelKey).model).toBeUndefined();
+    expect(readCatalog().models.find((row) => row.vendorKey === original.vendorKey && row.modelKey === targetModelKey)).toEqual(disabled);
+  });
+
+  it("keeps a saved proxy switched off when the missing edit is published", async () => {
+    const proxyUrl = "http://proxy.example.test:3128";
+    mutateCatalog((tx) => {
+      tx.upsertVendor({ key: rootVendorKey, networkCredentials: { mode: "set", proxyUrl } });
+    });
+    const { original, retry } = await partialImageFixture();
+    upsertModelCatalogVendor({ key: original.vendorKey, network: { proxyEnabled: false } });
+    const vendor = (key: string) => readCatalog().vendors.find((row) => row.key === key)!;
+    const source = vendor(original.vendorKey);
+    expect(source.network?.proxyUrl).toBeTruthy();
+    expect(providerProxyUrl(source)).toBeUndefined();
+
+    const child = await retry();
+    expect(child.stage).toBe("completed");
+    const active = vendor(child.vendorKey);
+    expect.soft(providerProxyUrl(active)).toBeUndefined();
+    expect(active.network).toEqual(source.network);
+  });
+
+  it("keeps a script saved during repair and the parent revision when the draft is identical", async () => {
+    const { original, retry, key, file, published } = await partialImageFixture();
+    const parentId = original.activeRevision!;
+    const parent = new ProviderAdapterStore(file).getRevision(parentId)!;
+    expect(parent.verifiedModes).toEqual([{ modelKey: key, taskKind: "text_to_image" }]);
+    const script = "return { images: [] }";
+    const child = await retry({
+      onCompiled() {
+        upsertRendererCatalogModel({
+          vendorKey: original.vendorKey, modelKey: key, customCall: { modes: { generate: { script } } },
+        });
+      },
+    });
+    // 两次声明相同，首轮仅因改图超时而少了一条已通过的用途。回滚子单不能覆盖或删除父单修订。
+    expect.soft(new ProviderAdapterStore(file).getRevision(parentId)).toEqual(parent);
+    expect.soft(child.stage).toBe("stale");
+    expect.soft(published(original.vendorKey, key).model?.customCall?.modes?.generate.script).toBe(script);
+    expect(published(child.vendorKey, key).model).toBeUndefined();
+  });
+
+  it("preserves the retry source across publication (connection settings)", async () => {
+    const { original, retry, key, published } = await partialImageFixture();
+    const vendor = (vendorKey: string) => readCatalog().vendors.find((item) => item.key === vendorKey);
+    const settings = {
+      authScheme: "Token",
+      assetIngestion: { strategy: "inline-base64", accepts: ["image"] },
+      credentialBinding: { authScheme: "Token" },
+    } as const;
+    mutateCatalog((tx) => {
+      tx.upsertVendor({
+        key: original.vendorKey, authScheme: settings.authScheme, assetIngestion: settings.assetIngestion,
+        networkCredentials: { mode: "preserve" },
+      });
+      // 用户确认过新的认证方式。目录的唯一写门同时把现有凭据绑定到新配置。
+      tx.upsertApiKey(original.vendorKey, { apiKey: "active-key", enabled: true });
+    });
+    expect(vendor(original.vendorKey)).toMatchObject(settings);
+    const child = await retry();
+    expect(child.stage).toBe("completed");
+    expect(published(child.vendorKey, key).mapping?.create.path).toBe("/original");
+    expect(vendor(child.vendorKey)).toMatchObject({ enabled: true, ...settings });
+  });
+
+  it("preserves the retry source across publication (source replaced)", async () => {
+    const { original, retry, key, published } = await partialImageFixture();
+    const vendor = readCatalog().vendors.find((item) => item.key === original.vendorKey)!;
+    let replacement: ReturnType<typeof published> | undefined;
+    const child = await retry({
+      onCompiled() {
+        // 旧任务已经读过 A，等待改图说明期间用户交来了同一连接、同一型号的新卡。
+        const card = candidateDraft();
+        card.provider.baseUrl = vendor.baseUrlHint!;
+        card.assetIngestion = { strategy: "none", sourceUrl: card.sources[0].url };
+        const mode = card.models[0].modes[0];
+        mode.create.path = "/new-declaration";
+        mode.create.response_mapping = { image_url: "data.0.url" };
+        registerDeclaredProvider({
+          vendorKey: original.vendorKey,
+          card: validateProviderAdapterDraft(card, { providerBaseUrl: card.provider.baseUrl, selectedModelKeys: [key] }),
+        });
+        replacement = published(original.vendorKey, key);
+      },
+    });
+    expect(replacement?.mapping?.create.path).toBe("/new-declaration");
+    expect.soft(child.stage).toBe("stale");
+    expect.soft(published(original.vendorKey, key)).toEqual(replacement);
+    expect(published(child.vendorKey, key).mapping).toBeUndefined();
+  });
+
+  it("preserves the retry source across publication (committed replay)", async () => {
+    const { original, key, published, retry, open, compiled, checked, file } = await partialImageFixture();
+    const child = await retry({
+      catalog: {
+        ...defaultCatalog,
+        promote(input) {
+          const result = defaultCatalog.promote(input);
+          // 目录已持久化，模拟进程在日志收到回执前退出。
+          if (result.status === "committed") throw new AdapterPromotionRecoveryRequiredError([input.run.id]);
+          return result;
+        },
+      },
+    });
+    const journal = new PromotionJournal(new ProviderAdapterStore(file).integrationCertificationPath("promotion-journal.json"));
+    const entry = () => journal.get(`promotion-${child.id}`);
+    expect(entry()?.state).toBe("catalog_committing");
+    expect(published(original.vendorKey, key).mapping).toBeUndefined();
+    expect(published(child.vendorKey, key).mapping?.create.path).toBe("/original");
+    const resumed = open(2);
+    try {
+      resumed.resumeInterrupted();
+      expect(resumed.getRun(child.id)).toMatchObject({ stage: "completed", activeRevision: entry()?.proposedRevisionId });
+      expect(entry()?.runFinalizedAt).toBeTruthy();
+      expect(published(original.vendorKey, key).mapping).toBeUndefined();
+      expect(listModelCatalogModels({ vendorKey: child.vendorKey }).find((model) => model.modelKey === key))
+        .toMatchObject({ enabled: true, publishedModes: ["text_to_image", "image_edit"] });
+      expect(compiled).toHaveLength(2);
+      expect(checked).toHaveLength(3);
+    } finally {
+      resumed.stopWatchdog();
+    }
+  });
 
   it("retries a cleaned failed revision from its lineage source and publishes the new revision", async () => {
     let sequence = 0;

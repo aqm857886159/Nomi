@@ -221,13 +221,15 @@ export class ProviderAdapterStore {
     return found ? clone(found) : undefined;
   }
 
-  upsertRevision(revision: ProviderAdapterRevision): ProviderAdapterRevision {
+  /** Only the attempt that inserted the revision may clean it up after an aborted promotion. */
+  upsertRevision(revision: ProviderAdapterRevision): boolean {
     return this.mutate((fresh) => {
-      const revisions = [...fresh.revisions];
-      const index = revisions.findIndex((item) => item.id === revision.id);
-      if (index >= 0) revisions[index] = clone(revision);
-      else revisions.push(clone(revision));
-      return { state: { ...fresh, revisions }, result: revision };
+      const existing = fresh.revisions.find((item) => item.id === revision.id);
+      if (existing && (existing.vendorKey !== revision.vendorKey || existing.digest !== revision.digest)) {
+        throw new Error("Provider adapter revision belongs to a different publication");
+      }
+      if (!existing) fresh.revisions.push(clone(revision));
+      return { state: fresh, result: !existing };
     });
   }
 
@@ -238,7 +240,9 @@ export class ProviderAdapterStore {
 
   deleteRevision(id: string): void {
     this.mutate((fresh) => ({
-      state: { ...fresh, revisions: fresh.revisions.filter((revision) => revision.id !== id) },
+      state: fresh.runs.some((run) => run.activeRevision === id)
+        ? fresh
+        : { ...fresh, revisions: fresh.revisions.filter((revision) => revision.id !== id) },
       result: undefined,
     }));
   }

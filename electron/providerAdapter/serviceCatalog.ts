@@ -4,12 +4,15 @@ import {
   normalizeProviderKind,
   readCatalog,
 } from "../catalog/catalogStore";
+import { isDeepStrictEqual } from "node:util";
+import { deriveCredentialBinding, judgeCredentialDestination, readCredentialBinding } from "../catalog/credentialBinding";
 import { metaWithoutExtraHeaders, type ExplicitNetworkCredentialOp } from "../catalog/networkConfigStore";
 import { apiKeyDecryptStatus, decryptApiKeyRecord, decryptStoredApiKeyRecord } from "../catalog/secrets";
 import type { CatalogState, Model, ProfileKind, Vendor } from "../catalog/types";
 import { humanizeModelKey } from "../catalog/modelLabel";
 import {
   adapterPublicationModeMask,
+  derivePublishedExecution,
   modelHasPublishedExecution,
   withAdapterPublicationModeMask,
 } from "../shared/modelPublication";
@@ -53,13 +56,14 @@ export type StagedProviderAdapterCatalog = {
 
 export type ProviderAdapterCatalogPort = {
   register(input: ProviderAdapterRegisterInput & { vendorKey: string; savedAt: string }): { vendor: Vendor; models: Model[] };
-  stage(input: ProviderAdapterConnectionInput & { vendorKey: string; runId: string }): StagedProviderAdapterCatalog;
+  stage(input: ProviderAdapterConnectionInput & { vendorKey: string; runId: string; retrySourceKey?: string }): StagedProviderAdapterCatalog;
   findStagedRun?(runId: string): { vendorKey: string; lineageRootVendorKey: string } | null;
   load(vendorKey: string, selectedModelKeys: readonly string[]): LoadedConnection | null | Promise<LoadedConnection | null>;
   promote(input: {
     run: ProviderAdapterRun;
     draft: ProviderAdapterDraft;
     revision: ProviderAdapterRevision;
+    retrySource?: { run: ProviderAdapterRun; revision: ProviderAdapterRevision };
     verifiedModes: Array<{ modelKey: string; taskKind: ProfileKind }>;
   }): ProviderAdapterPromotionResult;
   fail(run: ProviderAdapterRun): void;
@@ -110,6 +114,23 @@ function settleVerifiedReplacements(
   return new Map(assertDeclaredReplacementOwnership(vendorKey, replacements).map((settled) => [settled.modelKey, settled]));
 }
 
+/** A retry cannot replace an edited route or capability in the source revision through a new sibling. */
+export function assertRetrySource(
+  run: ProviderAdapterRun,
+  revision: ProviderAdapterRevision,
+  keys: readonly string[],
+  before = readCatalog(),
+): void {
+  const active = new Set(before.models.filter((model) =>
+    model.vendorKey === run.vendorKey && model.enabled && modelOwnedByRun(model, run.id)
+      // A generated mapping cannot stand in for a user script, wire alias or custom rate.
+      && !model.customCall && (!model.modelAlias || model.modelAlias === model.modelKey)
+      && !model.pricing && !model.tokenPricing && !model.free
+      && asRecord(asRecord(model.meta).adapter).activeRevision === revision.id).map((model) => model.modelKey));
+  if (keys.some((key) => !active.has(key))) throw new Error("The source adapter revision changed");
+  settleVerifiedReplacements(before, { run, draft: revision.draft }, new Set(keys), revision.verifiedModes);
+}
+
 /** Existing published execution survives registration/repair; staged adapter rows do not become active by enabled alone. */
 function hasPublishedExecution(state: ReturnType<typeof readCatalog>, model: Model | undefined): boolean {
   return modelHasPublishedExecution(model, {
@@ -145,6 +166,7 @@ function upsertStagedVendor(
     input: ProviderAdapterConnectionInput;
     identity: PlannedStagedVendor;
     sourceVendorKey: string;
+    retrySourceKey?: string;
   },
 ): Vendor {
   const { before, input, identity, sourceVendorKey } = params;
@@ -155,6 +177,19 @@ function upsertStagedVendor(
     || persistedState?.vendors.find((vendor) => vendor.key === sourceVendorKey)
     || before.vendors.find((vendor) => vendor.key === identity.sourceVendorKey)
     || before.vendors.find((vendor) => vendor.key === sourceVendorKey);
+  // A retry moves existing routes to an isolated vendor. Only that same confirmed
+  // connection can supply its auth scheme and upload policy. Never copy a binding:
+  // upsertApiKey binds the new vendor after the destination check.
+  const retry = params.retrySourceKey;
+  if (retry && (!identity.isolated || sourceVendor?.key !== retry || sourceVendorKey !== retry ||
+      !judgeCredentialDestination({
+        binding: readCredentialBinding(sourceVendor),
+        url: input.baseUrl,
+        placement: { ...input, authScheme: sourceVendor.authScheme },
+        codeDeclaredOrigins: [],
+      }).allowed)) {
+    throw new Error("The original provider connection has changed");
+  }
   const cleanHeaders = Object.fromEntries(
     Object.entries(input.headers || {}).filter(([key, value]) => key.trim() && value.trim()),
   );
@@ -179,7 +214,10 @@ function upsertStagedVendor(
     authType: input.authType,
     authHeader: input.authHeader || null,
     authQueryParam: input.authQueryParam || null,
+    ...(retry ? { authScheme: sourceVendor?.authScheme || "", assetIngestion: sourceVendor?.assetIngestion ?? null } : {}),
     providerKind: normalizeProviderKind(input.providerKind),
+    ...(retry && sourceVendor?.network?.proxyEnabled !== undefined
+      ? { network: { proxyEnabled: sourceVendor.network.proxyEnabled } } : {}),
     networkCredentials,
     meta: {
       ...asRecord(metaWithoutExtraHeaders(existingVendor?.meta)),
@@ -277,7 +315,9 @@ export const defaultCatalog: ProviderAdapterCatalogPort = {
       throw new Error("The saved connection credential needs to be saved again before authentication can continue");
     }
     return mutateCatalog((tx, persistedState) => {
-      const vendor = upsertStagedVendor(tx, persistedState, { before, input, identity, sourceVendorKey });
+      const vendor = upsertStagedVendor(tx, persistedState, {
+        before, input, identity, sourceVendorKey, retrySourceKey: input.retrySourceKey,
+      });
       if (input.authType === "none") tx.deleteApiKey(targetVendorKey);
       else tx.upsertApiKey(targetVendorKey, { apiKey: input.apiKey, enabled: true });
       const models = input.models.map((selected) => {
@@ -364,6 +404,37 @@ export const defaultCatalog: ProviderAdapterCatalogPort = {
     });
     const candidateVendor = before.vendors.find((vendor) => vendor.key === input.run.vendorKey);
     if (!candidateVendor) return { status: "no-lease" };
+    if (input.run.modeRetry) {
+      // Catalog commit is atomic. A crash can leave the journal one step behind.
+      // In that case the old models are already off. Do not switch them twice.
+      const published = committedModes.every(({ modelKey, taskKind }) => {
+        const model = before.models.find((row) => row.vendorKey === input.run.vendorKey && row.modelKey === modelKey);
+        return model && asRecord(asRecord(model.meta).adapter).activeRevision === input.revision.id
+          && derivePublishedExecution(model, { mappings: before.mappings }).publishedModes.includes(taskKind);
+      });
+      if (published) return { status: "committed", committedModes };
+      const source = input.retrySource;
+      const keys = input.run.modeRetry.modelKeys.filter((key) => committedModes.some((mode) => mode.modelKey === key));
+      if (keys.length) {
+        const vendor = before.vendors.find((item) => item.key === source?.run.vendorKey);
+        const predecessors = candidateModelPredecessors(candidateVendor.meta);
+        if (!source || source.run.id !== input.run.modeRetry.runId || source.run.activeRevision !== source.revision.id
+          || !vendor?.enabled || keys.some((key) => predecessors[key]?.vendorKey !== vendor.key)
+          || !isDeepStrictEqual(deriveCredentialBinding(vendor, ""), deriveCredentialBinding(candidateVendor, ""))
+          || !isDeepStrictEqual(vendor.assetIngestion, candidateVendor.assetIngestion)
+          || !isDeepStrictEqual(vendor.network, candidateVendor.network)
+          || !isDeepStrictEqual(extractVendorExtraHeaders(vendor), extractVendorExtraHeaders(candidateVendor))) {
+          return { status: "no-lease" };
+        }
+        try {
+          assertRetrySource(source.run, source.revision, keys, before);
+        } catch {
+          // A later manual registration is not a new certification run. Keep the
+          // current publication and let the existing journal retire this one.
+          return { status: "no-lease" };
+        }
+      }
+    }
     let replacements: Map<string, SettledDeclaredReplacement>;
     try {
       replacements = settleVerifiedReplacements(before, input, ownedModelKeys, committedModes);
