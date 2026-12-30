@@ -265,6 +265,7 @@ async function recordMain(locale, project, history, work) {
     await expect(view.rows.first()).toBeVisible()
     await sleep(350)
     const rect = await regions(win)
+    await expect(view.rows.first().locator('[data-version-current]'), '重开以后最上面那行标着「现在」').toBeVisible()
     await pointer.pointAt(view.list, 450, { x: 0.62, y: 0.45 })
     await sleep(500)
     beat('开始往下滑')
