@@ -822,6 +822,23 @@ describe('add_voiceovers 与 replace_clip_audio（#475 旁白与换音）', () =
 })
 
 describe('set_aspect_ratio（#488 三条必过反例 + 幂等）', () => {
+  it('同一轮改竖版并剪短第一镜，一步撤销、一步重做整轮', async () => {
+    useWorkbenchStore.getState().setTimelinePlayhead(0)
+    const lane = await openTimelineLane()
+    const saved = () => JSON.stringify(saveTimeline(timeline(), null))
+    const before = saved()
+    await edit('set_aspect_ratio', { aspectRatio: '9:16' }, lane)
+    await edit('set_clip_properties', { items: [{ clipId: 'clip-a', durationFrames: 90, ripple: true }] }, lane)
+    expect(viewedAspect(timeline())).toBe('9:16')
+    expect(clips()).toEqual(['clip-a 0-90', 'clip-b 90-210', 'clip-c 210-330'])
+    const after = saved()
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
+    useWorkbenchStore.getState().undoTimeline()
+    expect(saved()).toBe(before)
+    useWorkbenchStore.getState().redoTimeline()
+    expect(saved()).toBe(after)
+  })
+
   it('反例 1：传错值 9x16 被拒，时间轴不动，且错误说明列出全部 7 个合法值', async () => {
     const before = timelineRevision(timeline())
     const parsed = TIMELINE_TOOLS.set_aspect_ratio.schema.safeParse({ aspectRatio: '9x16' })
