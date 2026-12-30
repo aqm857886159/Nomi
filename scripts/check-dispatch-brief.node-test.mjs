@@ -339,11 +339,15 @@ describe('归谁：实现线和设计线派工前点名现成库或唯一主人'
     const probe = ['范围：找出哪些步骤让新手停下。不碰：产品代码。停点：交一张取舍表。', CALLER_NONE, query].join('\n')
     const check = (text, name = 'D-notes.md') => checkDispatchBrief(text, { name, hotspots: [] })
     assert.deepEqual(check(probe), [])
-    for (const heading of ['# V-操作对照', '验收线']) {
+    for (const heading of ['# I-交互', '# V-操作对照', '验收线']) {
       assert.match(check(heading + '\n' + probe).join(), /缺「归谁：」/)
     }
     assert.match(check(probe, 'I-notes.md').join(), /缺「归谁：」/)
     assert.match(check(probe + '\n修改 src/a.ts 并开 PR').join(), /缺「归谁：」/)
+    assert.match(check(probe + '\n修改「src/a.ts」').join(), /缺「归谁：」/)
+    assert.deepEqual(check(probe + '\n不改「src/a.ts」'), [])
+    assert.match(check(probe, 'V-notes.md').join(), /待调研后定/)
+    assert.doesNotMatch(check(probe.replace(query, ''), 'V-notes.md').join(), /归谁|待调研后定/)
     assert.match(check(probe + '\n' + OWNER).join(), /缺「归谁：」/)
     assert.match(check(probe.replace(query, '归谁：现成库（待调研后定）')).join(), /缺「归谁：」/)
   })

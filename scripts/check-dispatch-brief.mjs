@@ -430,7 +430,8 @@ export function checkDispatchBrief(text, {
   const instructions = text.replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
   const wide = WHOLE_REPO_DELETE.exec(instructions)
   if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
-  const reviewing = acceptance || isAcceptanceBrief(text, name) || /^\s*(?:#{1,6}\s+)?V-/.test(text.split('\n', 1)[0])
+  const kind = /^\s*(?:#{1,6}\s+)?([IV])-/.exec(text.split('\n', 1)[0])?.[1]
+  const reviewing = acceptance || isAcceptanceBrief(text, name) || kind === 'V'
   problems.push(...secondCheckProblems(text, { name, acceptance: reviewing }))
   if (!implementation && !design && !acceptance && isReadOnlyBrief(text, name)) {
     for (const c of CHECKS) if (c.key !== '不碰清单' && !c.re.test(text)) problems.push(`缺${c.key}：${c.readOnlyHint ?? c.hint}`)
@@ -442,11 +443,13 @@ export function checkDispatchBrief(text, {
   if (MODEL_FACING_TOOL_CHANGE.test(text) && !MODEL_FACING_TOOL_CHECKLIST.test(text)) problems.push('讲到模型可见工具改动：任务书必须引用 docs/engineering/model-facing-tool-checklist.md（先调研再动代码）')
   if (implementation && !DELETE_ANSWER.test(text)) problems.push('缺「删掉：」一行：先答这件事能不能直接删（选 / 不选，加一句理由），再写怎么修或怎么做（CLAUDE.md P5 三条路）')
   if (implementation || design) {
-    const allowResearch = design && !implementation && !reviewing && !asksToChangeCode(instructions)
+    const allowResearch = design && !implementation && kind !== 'I' && !reviewing && !asksToChangeCode(text)
     if (!hasOwnerAnswer(instructions, allowResearch)) {
       problems.push(allowResearch ? OWNER_HINT + '只做设计探索也可写「归谁：待调研后定」。' : OWNER_HINT)
     }
     problems.push(...callerAnswerProblems(text))
+  } else if (reviewing && [...instructions.matchAll(OWNER_LINE)].some(([, , value]) => value.includes('待调研后定'))) {
+    problems.push('验收任务不能写「归谁：待调研后定」。仅做设计探索时可用。')
   }
   if (implementation || acceptance) problems.push(...goalContractProblems(text, { implementation }))
   const formatInstruction = '报告第一行以『通过』或『不通过』开头'
