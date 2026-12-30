@@ -49,7 +49,7 @@ const copy = (locale) => {
       title: t('结尾加一句话', 'Add a closing line'),
       clean: t('字幕先都去掉', 'Drop all the captions'),
       short: t('手背那一段再短一点', 'Make the cream close-up shorter'),
-      quiet: t('音乐再小一点，跟画面一起收', 'Lower the music and end it with the picture'),
+      quiet: t('音乐再小一点，跟画面一起收', 'Quieter music, ending with the cut'),
     },
     done: t('好了，改完了。', 'Done.'),
   }
@@ -435,17 +435,23 @@ export async function recordTimelineGoBack(locales, mediaRoot) {
     const history = await makeHistory(locale, project)
     spreadTimes(project.root)
     const name = (suffix) => path.join(outDir, `timeline-go-back${suffix}.${locale}.mp4`)
-    // NOMI_GO_BACK_ONLY=wide：只出横版主片，先看一眼再跑其余。
-    const onlyWide = process.env.NOMI_GO_BACK_ONLY === 'wide'
-    wide(await recordMain(locale, project, history, work, { viewport: VIEWPORT }), name('-16x9'))
-    written.push(name('-16x9'))
-    if (!onlyWide) {
+    // NOMI_GO_BACK_ONLY=wide|tall|blank：只录这一条 mp4（不写进仓的 webm）。整套一种语言约 3 分钟，机器忙时分开录。
+    const only = process.env.NOMI_GO_BACK_ONLY
+    const want = (part) => !only || only === part
+    if (want('wide')) {
+      wide(await recordMain(locale, project, history, work, { viewport: VIEWPORT }), name('-16x9'))
+      written.push(name('-16x9'))
+    }
+    if (want('tall')) {
       // 竖版另录一遍：窗口矮一点，历史版本那一列才能放大到手机上读得清。
       tall(await recordMain(locale, project, history, work, { viewport: TALL_SOURCE, timelineWidth: 410 }), name('-9x16'), STRIP_WIDTH[locale])
-      wide(await recordBlank(locale, project, history, work), name('-blank-16x9'))
-      written.push(name('-9x16'), name('-blank-16x9'))
-      repoCopies.push([name('-16x9'), path.join(mediaRoot, locale, 'timeline-go-back.webm')], [name('-blank-16x9'), path.join(mediaRoot, locale, 'timeline-go-back-blank.webm')])
+      written.push(name('-9x16'))
     }
+    if (want('blank')) {
+      wide(await recordBlank(locale, project, history, work), name('-blank-16x9'))
+      written.push(name('-blank-16x9'))
+    }
+    if (!only) repoCopies.push([name('-16x9'), path.join(mediaRoot, locale, 'timeline-go-back.webm')], [name('-blank-16x9'), path.join(mediaRoot, locale, 'timeline-go-back-blank.webm')])
     if (process.env.NOMI_GO_BACK_KEEP) console.log(`[go-back ${locale}] 母带和帧留在 ${work}`)
     else cleanupTestTemp(work)
   }
