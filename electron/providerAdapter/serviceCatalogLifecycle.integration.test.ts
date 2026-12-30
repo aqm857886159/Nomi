@@ -560,9 +560,10 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
   );
 
   type RetryHooks = { catalog?: typeof defaultCatalog; onCompiled?: () => void };
-  async function partialImageFixture(scenario?: "mixed batch" | "shared default" | "passed sibling") {
+  async function partialImageFixture(scenario?: "mixed batch" | "shared default" | "passed sibling" | "failed sibling" | "repaired default" | "conflicting default") {
     const other = "image-v2";
-    const mixed = scenario === "mixed batch" || scenario === "passed sibling";
+    const mixed = scenario === "mixed batch" || scenario === "passed sibling" || scenario === "failed sibling";
+    const failedSibling = (key: string) => scenario === "failed sibling" && key === targetModelKey;
     const passesInitially = (key: string) => scenario === "passed sibling" && key === targetModelKey;
     const keys = mixed ? [targetModelKey, other] : [targetModelKey];
     const file = path.join(userDataRoot, "provider-adapters.json");
@@ -579,7 +580,8 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
         compiled.push(selected);
         const sourceUrls = [input.docs[0].url];
         const response_mapping = { image_url: "data.0.url" };
-        const quality = scenario === "shared default" ? { quality: "{{request.params.quality}}" } : {};
+        const replaceQuality = scenario === "repaired default" || scenario === "conflicting default";
+        const quality = replaceQuality || scenario === "shared default" ? { quality: "{{request.params.quality}}" } : {};
         const edit = {
           taskKind: "image_edit", referenceParam: "image", referenceShape: "single", sourceUrls,
           create: { method: "POST", path: "/edit", response_mapping,
@@ -589,10 +591,10 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
           modes: round === 0 ? [{
             taskKind: "text_to_image", sourceUrls,
             create: { method: "POST", path: "/original", response_mapping,
-              body: { prompt: "{{request.prompt}}", ...quality } },
+              body: { prompt: "{{request.prompt}}", ...(scenario === "repaired default" ? {} : quality) } },
           }, edit] : [edit],
-          ...(scenario === "shared default" && round > 0 ? { parameters: [{
-            key: "quality", label: "Quality", type: "select", default: "high",
+          ...(replaceQuality || (scenario === "shared default" && round > 0) ? { parameters: [{
+            key: "quality", label: "Quality", type: "select", default: round ? "high" : "low",
             options: [{ value: "high", label: "High" }, { value: "low", label: "Low" }],
           }] } : {}),
         };
@@ -605,7 +607,8 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
         const key = input.model.modelKey;
         checked.push(`${key}/${input.mode.taskKind}`);
         // 真实编译器不会接收缺产物映射的旧卡。以局部自检超时构造可恢复的失败记录。
-        if (input.mode.taskKind === "image_edit" && ((round === 0 && !passesInitially(key)) || (round === 1 && key === other))) {
+        if ((round === 0 && failedSibling(key)) || (input.mode.taskKind === "image_edit" &&
+            ((round === 0 && !passesInitially(key)) || (round === 1 && key === other)))) {
           return new Promise<never>(() => {});
         }
         return verifyAdapterMode(input);
@@ -624,7 +627,7 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
     expect(original.stage).toBe("partial");
     for (const key of keys) {
       expect(original.models.find((model) => model.modelKey === key)?.modes).toMatchObject([
-        { taskKind: "text_to_image", state: "verified" },
+        { taskKind: "text_to_image", state: failedSibling(key) ? "failed" : "verified" },
         { taskKind: "image_edit", state: passesInitially(key) ? "verified" : "failed" },
       ]);
     }
@@ -638,7 +641,7 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
     const key = mixed ? other : targetModelKey;
     const before = published(original.vendorKey, key);
     expect(before.mapping?.create.path).toBe("/original");
-    expect(before.mapping?.create.defaultParams).toBeUndefined();
+    expect(before.mapping?.create.defaultParams).toEqual(scenario === "conflicting default" ? { quality: "low" } : undefined);
     const retry = async (hooks: RetryHooks = {}) => {
       const second = open(1, hooks);
       const pending = await connect(second).retryHttp({ runId: original.id, idempotencyKey: "partial-retry" });
@@ -650,6 +653,25 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
     };
     return { before, checked, compiled, connect, file, key, keys, open, original, published, retry };
   }
+
+  it.each(["repaired default", "conflicting default"] as const)(
+    "publishes only the checked request after a change in defaults (%s)",
+    async (scenario) => {
+      const { before, key, original, published, retry } = await partialImageFixture(scenario);
+      const child = await retry();
+      const edit = readCatalog().mappings.find((row) => row.vendorKey === child.vendorKey &&
+        row.modelKey === key && row.taskKind === "image_edit" && row.enabled);
+      if (scenario === "conflicting default") {
+        expect(child.stage).toBe("failed");
+        expect(published(original.vendorKey, key)).toEqual(before);
+        expect(edit).toBeUndefined();
+        return;
+      }
+      expect(child.stage).toBe("completed");
+      expect(published(child.vendorKey, key).mapping?.create).toEqual(before.mapping?.create);
+      expect(edit?.create.defaultParams).toEqual({ quality: "high" });
+    },
+  );
 
   it.each(["mixed batch", "shared default"] as const)(
     "keeps the published mode across retry revisions (%s)",
@@ -684,6 +706,47 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
       }] });
       expect(published(again.run.vendorKey, key).mapping?.create).toEqual(before.mapping?.create);
       expect(published(child.vendorKey, targetModelKey)).toEqual(promotedSibling);
+    },
+  );
+
+  it.each(["disabled", "renamed", "priced during repair", "unchanged"] as const)(
+    "checks the existing model behind an entirely failed sibling (%s)",
+    async (scenario) => {
+      const { compiled, connect, key, keys, open, original, published } = await partialImageFixture("failed sibling");
+      const source = { vendorKey: rootVendorKey, modelKey: targetModelKey };
+      const current = () => readCatalog().models.find((row) => row.vendorKey === rootVendorKey && row.modelKey === targetModelKey);
+      if (scenario === "disabled") upsertRendererCatalogModel({ ...source, enabled: false });
+      if (scenario === "renamed") upsertRendererCatalogModel({ ...source, modelAlias: "my-image" });
+      const provider = open(2, {
+        onCompiled() {
+          if (scenario === "priced during repair") {
+            upsertRendererCatalogModel({ ...source, pricing: { enabled: true, cost: 73, specCosts: [] } });
+          }
+        },
+      });
+      const retry = await connect(provider).retryHttp({
+        runId: original.id, idempotencyKey: "mixed-repair",
+        ...(scenario === "renamed" ? { modelKey: targetModelKey } : {}),
+      });
+      if (scenario === "disabled" || scenario === "renamed") {
+        expect(retry).toMatchObject({ ok: false, code: "RUN_MODELS_MISSING" });
+        expect(compiled).toHaveLength(keys.length);
+        expect(current()).toMatchObject(scenario === "disabled" ? { enabled: false } : { modelAlias: "my-image" });
+        return;
+      }
+      if (!retry.ok) throw new Error(retry.code);
+      await provider.executeRun(retry.run.id);
+      const child = provider.getRun(retry.run.id)!;
+      if (scenario === "priced during repair") {
+        expect(child.stage).toBe("stale");
+        expect(current()).toMatchObject({ enabled: true, pricing: { cost: 73 } });
+        expect(published(original.vendorKey, key).mapping?.create.path).toBe("/original");
+        expect(published(child.vendorKey, targetModelKey).model).toBeUndefined();
+        return;
+      }
+      expect(child.stage).toBe("completed");
+      expect(published(child.vendorKey, key).mapping?.create.path).toBe("/original");
+      expect(published(child.vendorKey, targetModelKey).model?.enabled).toBe(true);
     },
   );
 

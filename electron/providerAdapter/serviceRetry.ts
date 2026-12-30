@@ -17,7 +17,7 @@ type RetryModes = Map<string, {
 /** Read the original publication, not the most recent run with a similar model name. */
 export function readRetryModes(store: ProviderAdapterStore, ref: ProviderAdapterRun["modeRetry"]): RetryModes {
   const plan: RetryModes = new Map();
-  if (!ref) return plan;
+  if (!ref?.modelKeys.length) return plan;
   const run = store.getRun(ref.runId);
   const revision = run?.activeRevision ? store.getRevision(run.activeRevision) : undefined;
   if (!run || !revision || revision.vendorKey !== run.vendorKey || revision.digest !== adapterRevisionDigest(revision.draft)) {
@@ -67,23 +67,31 @@ export function restoreVerifiedModes(
     const candidate = draft.models.find((item) => item.modelKey === key)!;
     const keep = new Set(verified.map((row) => row.taskKind));
     const previous = projectDeclaredModel(model, vendorKey, [...keep]);
-    const existing = new Set(model.parameters?.map((param) => param.key));
+    const incoming = projectDeclaredModel({ ...candidate, labelZh: model.labelZh }, vendorKey, added);
+    // 旧失败项的参数不能覆盖刚验证的声明。仅保留已发布用途仍使用的控件。
+    const used = new Set(previous.contract?.modes.flatMap((mode) => mode.params.map((param) => param.key)));
+    const params = model.parameters?.filter((param) => !previous.contract || used.has(param.key)) || [];
+    const existing = new Set(params.map((param) => param.key));
     const merged = {
       ...candidate,
       labelZh: model.labelZh,
       modes: [...model.modes.filter((mode) => keep.has(mode.taskKind)), ...candidate.modes],
-      ...(model.parameters ? {
-        parameters: [...model.parameters, ...(candidate.parameters || []).filter((param) => !existing.has(param.key))],
+      ...(params.length ? {
+        parameters: [...params, ...(candidate.parameters || []).filter((param) => !existing.has(param.key))],
       } : {}),
     };
-    // 新用途的共享参数可能改变旧用途的默认请求和控件，即使原始模板一个字也没变。
+    // 共享参数既可能改旧请求，也可能悄悄改回刚修好的请求。比较实际合并后的两组投影。
     const next = projectDeclaredModel(merged, vendorKey, [...keep, ...added]);
-    const ids = new Set(previous.contract?.modes.map((mode) => mode.id));
-    const retainedDigest = ({ contract, mappings }: DeclaredModelProjection) => capabilityFactDigest({
-      contract: contract && { ...contract, modes: contract.modes.filter((mode) => ids.has(mode.id)) },
-      mappings: mappings.filter((mapping) => keep.has(mapping.taskKind)),
-    });
-    if (retainedDigest(previous) !== retainedDigest(next)) {
+    const matches = (source: DeclaredModelProjection) => {
+      const ids = new Set(source.contract?.modes.map((mode) => mode.id));
+      const digest = ({ contract, mappings }: DeclaredModelProjection) => capabilityFactDigest({
+        modes: contract?.modes.filter((mode) => ids.has(mode.id)),
+        mappings: mappings.filter((mapping) => source.taskKinds.includes(mapping.taskKind)),
+      });
+      return digest(source) === digest(next);
+    };
+    if (previous.contract?.defaultModeId !== next.contract?.defaultModeId ||
+        previous.contract?.transportTaskKind !== next.contract?.transportTaskKind || !matches(previous) || !matches(incoming)) {
       throw new Error("The adapter retry changed an already published request or capability");
     }
     Object.assign(candidate, merged);

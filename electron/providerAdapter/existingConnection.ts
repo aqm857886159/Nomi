@@ -1,5 +1,6 @@
 import { redactDeep } from '../shared/redaction/redactKernel';
 import type { ExistingConnectionErrorCode, ModelListFailureKind } from "../shared/observability/errorTaxonomy";
+import { candidateModelPredecessors, canSwitchRetryModel, retryModelSources } from "../catalog/stagedVendorIdentity";
 import { createCatalogAvailability } from "../catalog/catalogModelAvailability";
 import type { ApiKeyRecord } from "../catalog/secrets";
 import type {
@@ -206,13 +207,15 @@ function selectedCertificationModels(
   return selected;
 }
 
+type RetryPlan = { keys: readonly string[]; modeRetry?: ProviderAdapterRun["modeRetry"] };
+
 // 单型号和整批共用一份计划。只复用同一连接上仍在发布的通过项。
 function planRetry(
   run: ProviderAdapterRun,
   connection: ResolvedConnection,
   state: CatalogState,
   selected: readonly string[],
-): { keys: readonly string[]; modeRetry?: ProviderAdapterRun["modeRetry"] } | null {
+): RetryPlan | null {
   // 发布过整个型号后，即使后来改连接或停用，也不能借重试重新启用它。
   // 取消发生在发布前时没有 activeRevision，仍要按下面的目录证据判断。
   const passed = new Set(run.activeRevision ? run.models
@@ -258,6 +261,34 @@ function planRetry(
     keys: pendingKeys(),
     ...(partial.length ? { modeRetry: { runId: run.id, modelKeys: partial } } : {}),
   };
+}
+
+// 整卡失败的型号可能仍在另一行正常使用。拿实际会被替换的行和旧单比，不能借用同批通过项的设置。
+function guardRetryModels(
+  run: ProviderAdapterRun,
+  state: CatalogState,
+  connection: ResolvedConnection,
+  dependencies: ExistingConnectionActionsDependencies,
+  plan: RetryPlan,
+): RetryPlan | null {
+  const keys = plan.keys.filter((key) => !plan.modeRetry?.modelKeys.includes(key) &&
+    !run.models.find((model) => model.modelKey === key)?.modes.some((mode) => mode.state === "verified"));
+  if (!keys.length) return plan;
+  const previous = candidateModelPredecessors(state.vendors.find((vendor) => vendor.key === run.vendorKey)?.meta);
+  const current = retryModelSources(state, connection.vendor.key, keys);
+  for (const key of keys) {
+    const source = current[key];
+    if (previous[key] && source?.vendorKey !== previous[key].vendorKey) return null;
+    if (!source) continue;
+    if (!canSwitchRetryModel(state, key, previous[key] ?? source, connection.vendor)) return null;
+    if (source.vendorKey !== connection.vendor.key) {
+      const other = resolveConnection(source.vendorKey, dependencies, state);
+      if ("ok" in other || other.apiKey !== connection.apiKey || other.baseUrl !== connection.baseUrl) return null;
+    }
+  }
+  // A whole-model retry has no previous passing modes, but still switches a live row.
+  return plan.modeRetry || !Object.keys(current).length ? plan :
+    { ...plan, modeRetry: { runId: run.id, modelKeys: [] } };
 }
 
 function persistedRetryModels(
@@ -412,21 +443,26 @@ export function createExistingConnectionActions(
         error: "The published model or its connection changed. Select the current model again.",
       };
       const state = dependencies.readCatalog();
-      let retry: { connection: ResolvedConnection; keys: readonly string[]; modeRetry?: ProviderAdapterRun["modeRetry"] } | undefined;
+      let retry: (RetryPlan & { connection: ResolvedConnection }) | undefined;
       for (const [sourceId, selectedKeys] of groups) {
         const fromOriginal = sourceId !== previous.id;
         const source = fromOriginal ? dependencies.getAdapterRun(sourceId) : previous;
         if (!source || (fromOriginal && !source.activeRevision)) {
           return { ok: false, code: "RUN_NOT_FOUND", error: "The original adapter publication was not found" };
         }
-        const vendorKey = source.activeRevision ? source.vendorKey : source.lineageRootVendorKey
+        const usesPublication = source.activeRevision && source.models.some((model) =>
+          selectedKeys.includes(model.modelKey) && model.modes.some((mode) => mode.state === "verified"));
+        const saved = candidateModelPredecessors(state.vendors.find((vendor) => vendor.key === source.vendorKey)?.meta);
+        const vendorKey = usesPublication ? source.vendorKey : (selectedKeys.length === 1 && saved[selectedKeys[0]]?.vendorKey)
+          || source.lineageRootVendorKey
           || dependencies.getCertificationSourceVendorKey?.(source.id)
           || source.vendorKey;
         const connection = resolveConnection(vendorKey, dependencies, state);
         if ("ok" in connection) return connection;
-        const plan = selectedKeys.every((key) => previous.selectedModelKeys.includes(key) && source.selectedModelKeys.includes(key))
+        const initial = selectedKeys.every((key) => previous.selectedModelKeys.includes(key) && source.selectedModelKeys.includes(key))
           ? planRetry(source, connection, state, selectedKeys)
           : null;
+        const plan = initial && guardRetryModels(source, state, connection, dependencies, initial);
         // 同一批只有一份连接及修订引用。不能把丢失证据的局部修复扩大成整卡编译。
         if (!plan) return { ...conflict, connection: connection.summary };
         const protectedKeys = fromOriginal ? selectedKeys : plan.keys.filter((key) => inherited?.modelKeys.includes(key));

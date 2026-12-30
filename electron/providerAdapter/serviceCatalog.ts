@@ -4,8 +4,7 @@ import {
   normalizeProviderKind,
   readCatalog,
 } from "../catalog/catalogStore";
-import { isDeepStrictEqual } from "node:util";
-import { deriveCredentialBinding, judgeCredentialDestination, readCredentialBinding } from "../catalog/credentialBinding";
+import { judgeCredentialDestination, readCredentialBinding } from "../catalog/credentialBinding";
 import { metaWithoutExtraHeaders, type ExplicitNetworkCredentialOp } from "../catalog/networkConfigStore";
 import { apiKeyDecryptStatus, decryptApiKeyRecord, decryptStoredApiKeyRecord } from "../catalog/secrets";
 import type { CatalogState, Model, ProfileKind, Vendor } from "../catalog/types";
@@ -19,6 +18,8 @@ import {
 import {
   candidateLineageMeta,
   candidateModelPredecessors,
+  canMoveRetryRow,
+  canSwitchRetryModel,
   candidatePromotionPredecessorMeta,
   candidateSourceVendorKey,
   newCandidateRevisionId,
@@ -123,9 +124,7 @@ export function assertRetrySource(
 ): void {
   const active = new Set(before.models.filter((model) =>
     model.vendorKey === run.vendorKey && model.enabled && modelOwnedByRun(model, run.id)
-      // A generated mapping cannot stand in for a user script, wire alias or custom rate.
-      && !model.customCall && (!model.modelAlias || model.modelAlias === model.modelKey)
-      && !model.pricing && !model.tokenPricing && !model.free
+      && canMoveRetryRow(model)
       && asRecord(asRecord(model.meta).adapter).activeRevision === revision.id).map((model) => model.modelKey));
   if (keys.some((key) => !active.has(key))) throw new Error("The source adapter revision changed");
   settleVerifiedReplacements(before, { run, draft: revision.draft }, new Set(keys), revision.verifiedModes);
@@ -404,6 +403,7 @@ export const defaultCatalog: ProviderAdapterCatalogPort = {
     });
     const candidateVendor = before.vendors.find((vendor) => vendor.key === input.run.vendorKey);
     if (!candidateVendor) return { status: "no-lease" };
+    const predecessors = candidateModelPredecessors(candidateVendor.meta);
     if (input.run.modeRetry) {
       // Catalog commit is atomic. A crash can leave the journal one step behind.
       // In that case the old models are already off. Do not switch them twice.
@@ -413,17 +413,15 @@ export const defaultCatalog: ProviderAdapterCatalogPort = {
           && derivePublishedExecution(model, { mappings: before.mappings }).publishedModes.includes(taskKind);
       });
       if (published) return { status: "committed", committedModes };
+      // 全失败的兄弟型号也可能停掉一条现用的行。动笔前整批判断，避免只切过去一半。
+      if (committedModes.some(({ modelKey }) => predecessors[modelKey] &&
+          !canSwitchRetryModel(before, modelKey, predecessors[modelKey], candidateVendor))) return { status: "no-lease" };
       const source = input.retrySource;
       const keys = input.run.modeRetry.modelKeys.filter((key) => committedModes.some((mode) => mode.modelKey === key));
       if (keys.length) {
         const vendor = before.vendors.find((item) => item.key === source?.run.vendorKey);
-        const predecessors = candidateModelPredecessors(candidateVendor.meta);
         if (!source || source.run.id !== input.run.modeRetry.runId || source.run.activeRevision !== source.revision.id
-          || !vendor?.enabled || keys.some((key) => predecessors[key]?.vendorKey !== vendor.key)
-          || !isDeepStrictEqual(deriveCredentialBinding(vendor, ""), deriveCredentialBinding(candidateVendor, ""))
-          || !isDeepStrictEqual(vendor.assetIngestion, candidateVendor.assetIngestion)
-          || !isDeepStrictEqual(vendor.network, candidateVendor.network)
-          || !isDeepStrictEqual(extractVendorExtraHeaders(vendor), extractVendorExtraHeaders(candidateVendor))) {
+          || !vendor?.enabled || keys.some((key) => predecessors[key]?.vendorKey !== vendor.key)) {
           return { status: "no-lease" };
         }
         try {
@@ -444,7 +442,6 @@ export const defaultCatalog: ProviderAdapterCatalogPort = {
       defaultCatalog.fail(input.run);
       throw error;
     }
-    const predecessors = candidateModelPredecessors(candidateVendor.meta);
     const switchedModelKeys = new Set(
       committedModes
         .filter((mode) => ownedModelKeys.has(mode.modelKey))

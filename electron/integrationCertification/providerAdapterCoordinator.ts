@@ -286,7 +286,7 @@ export class ProviderAdapterCertificationCoordinator {
     if (run.modeRetry && !source?.vendorKey) throw new Error("The original provider connection is no longer available");
     const staged = this.catalog.stage({
       ...input.connection, vendorKey: input.sourceVendorKey, runId: operation.runId,
-      ...(source ? { retrySourceKey: source.vendorKey } : {}),
+      ...(source ? { retrySourceKey: run.modeRetry?.modelKeys.length ? source.vendorKey : input.sourceVendorKey } : {}),
     });
     if (input.checkpoint) await input.checkpoint("after_catalog_stage");
     run = this.store.upsertRun({

@@ -533,13 +533,15 @@ export class ProviderAdapterService {
           if (!(error instanceof AdapterWaitError)) throw error;
           if (error.reason === "cancelled" || error.reason === "terminal") throw error;
           if (error.reason === "deadline") deadlineError = error.message;
+          // 本机单步超时没有访问服务商，不能把它记成地址不可达。
+          const stepTimeout = error.reason === "step_timeout";
           verified = {
             ok: false,
             taskKind: mode.taskKind,
             stage: "contract",
             error: error.message,
-            errorCategory: "network",
-            selfCheckReason: "endpoint_unreachable",
+            errorCategory: stepTimeout ? "timeout" : "network",
+            selfCheckReason: stepTimeout ? "step_timeout" : "endpoint_unreachable",
           };
         }
         const modeResult = modeResultFromVerification({
