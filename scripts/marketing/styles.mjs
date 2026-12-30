@@ -85,6 +85,7 @@ summary { cursor: pointer; }
 .page-hero .actions, .page-hero .chips { margin-top: var(--space-4); }
 .title-line { display: block; }
 .body { margin-top: var(--space-3); max-width: var(--track-prose); color: var(--fg-secondary); }
+.turn { display: inline-block; } /* 说明、标题里的一截（shell.mjs 的 renderTurns、titleTurns）：放得下就不拆 */
 .block { padding-block: var(--space-6); border-top: 1px solid var(--border-subtle); }
 .block > .wrap:not(.reading, .pair, .cols, .card-grid, .download-band-inner) > * + * { margin-top: var(--space-4); }
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-3); }

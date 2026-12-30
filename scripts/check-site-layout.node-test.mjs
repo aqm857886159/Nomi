@@ -65,6 +65,19 @@ test('底子·种坏样子 4：竖图不设上限（换底子那天的样子）�
   assert.ok(tall.some((line) => line.includes('超过半屏')), tall.join(' | '))
 })
 
+test('底子·种坏样子 5：手机上一问一答从一截中间折，红；只在两截之间断、一截自己就超过一行，不红', async () => {
+  const pages = ['/index.html', '/en/index.html', '/ja/index.html', '/features.html', '/ja/features.html']
+  const turns = async (options) => (await measureLayout(options)).foundation.filter((line) => line.includes('折成'))
+  assert.deepEqual(await turns({ siteDir, pages }), [])
+  // 去掉「放得下就不拆」那一条，就是 12-31 首页手机版的样子：「存／一次」「先出／几张图」「免费／开源」。
+  const before = await turns({ siteDir, pages, css: '.turn { display: inline !important; }' })
+  for (const words of ['存一次，下回打 / 就调出来。', '先出几张图，选中再做视频。', '免费开源，模型用多少付多少。']) assert.ok(before.some((line) => line.startsWith('/index.html') && line.includes(words)), `应当报「${words}」，实际：${before.join(' | ')}`)
+  // 不用现成零件、直接写一段字，照样量得出来；一截本来就比一行长的，照常折。
+  const plain = (text) => turns({ siteDir: fixtureSite(`<main><p style="width:200px;font-size:16px">${text}</p></main>`), pages: ['/index.html'] })
+  assert.equal((await plain('每次都要重写？存一次，下回就调出来。')).length, 1)
+  assert.deepEqual(await plain('每次都要重写？<br>存一次，下回打一个斜杠它就自己出来了，不用再从头写。'), [])
+})
+
 test('正例：首页、功能页、快速上手中英在 1440 和 1024 宽下，每个两栏内容块中线都对齐', async () => {
   const rows = await measurePairs({ siteDir, pages: PAGES })
   assert.ok(rows.length >= 30, `应量到不少两栏，实际 ${rows.length}`)

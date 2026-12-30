@@ -7,7 +7,7 @@ import { buildMetadata } from './metadata.mjs'
 import { note } from './note.mjs'
 import { renderPriceExamples, renderPriceTable } from './prices.mjs'
 import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions, renderFaqList } from './shell.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions, renderFaqList, renderTurns, titleTurns } from './shell.mjs'
 import { baseCss, homeCss } from './styles.mjs'
 import { compareEntry, lessonEntry } from './watch-pages.mjs'
 
@@ -52,7 +52,7 @@ function renderHero(content, shared, locale, poster, filmSrc, fileExists) {
   return `<section class="page-hero home-hero" id="top">
   <div class="wrap">
     <h1>${lines(hero.titleLines)}</h1>
-    <p class="lede">${escapeText(hero.lede)}</p>
+    ${renderTurns(hero.lede, 'lede')}
     <div class="actions">
       <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>${filmSrc ? `\n      ${renderWatchFilmLink({ filmSrc, label: hero.play })}` : ''}
       <span class="meta">${escapeText(hero.platforms)}</span>
@@ -72,7 +72,7 @@ function renderFilms(content, locale, fileExists) {
     const frameId = `film-${key}`
     const frame = renderFilmFrame({ id: frameId, poster: homeStill(`film-${key}`), alt: copy.title, filmSrc: full, ariaLabel: copy.watch, fileExists })
     const watch = fileExists(full) ? `<div class="actions">${renderWatchFilmLink({ filmSrc: full, targetId: frameId, label: copy.watch })}</div>` : ''
-    return `<article class="stack">${frame}<h3>${escapeText(copy.title)}</h3><p class="body">${escapeText(copy.body)}</p>${watch}</article>`
+    return `<article class="stack">${frame}<h3>${titleTurns(copy.title)}</h3>${renderTurns(copy.body)}${watch}</article>`
   })
   return `<section class="block" aria-labelledby="films-title">
   <div class="wrap">
@@ -100,10 +100,10 @@ function renderSteps(content, locale) {
   const textLink = (path, label) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, path))}">${escapeText(label)} →</a>`
   return HOME_STEPS.map((step) => {
     const copy = step.film ? (FILMS[step.film].copy[locale] ?? FILMS[step.film].copy.en) : null
-    const title = copy ? escapeText(copy.title) : lines(flow.titleLines)
+    const title = copy ? titleTurns(copy.title) : lines(flow.titleLines)
     const text = `<p class="eyebrow">${escapeText(content.stepLabels[step.id])}</p>
       <h2 id="step-${step.id}-title">${title}</h2>
-      <p class="body">${escapeText(copy ? copy.body : flow.body)}</p>
+      ${renderTurns(copy ? copy.body : flow.body)}
       <div class="actions">${copy
         ? textLink(`/features#${step.feature}`, copy.watch)
         : [textLink('/features', flow.more), guide ? textLink(guide.path, guide.label) : ''].join('')}</div>`

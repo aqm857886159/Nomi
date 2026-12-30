@@ -1,7 +1,7 @@
 // 官网九条单片（及首页共享帧壳）的唯一真源：路径（视频走 R2 /clips/*，封面留仓）、中英日三语文案、全宽画面壳、外部「看整片」入口、演示说明与地球影像署名。
 // 画面上不压按钮、不压字；无声循环（1280 宽、≤2 MB）与有声整片（720p、≤24 MB）的播放脚本共用 client.mjs 里同一段代码。
 import fs from 'node:fs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath } from './shell.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, renderTurns, titleTurns } from './shell.mjs'
 import { isRegisteredSiteFilmPath, siteFilmSrc } from './site-films-manifest.mjs'
 export { filmFrameCss, filmShowcaseCss } from './styles.mjs'
 
@@ -331,8 +331,8 @@ export function renderFilmShowcase({
   const actions = [watchHtml, linkHtml, extraHtml].filter(Boolean).join('')
   const inner = `${frame}
   <div class="film-showcase-copy">
-    <h2>${escapeText(copy.title)}</h2>
-    <p class="body">${escapeText(copy.body)}</p>
+    <h2>${titleTurns(copy.title)}</h2>
+    ${renderTurns(copy.body)}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
   </div>`
   const idAttr = id ? ` id="${escapeAttr(id)}"` : ''

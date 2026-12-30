@@ -1,7 +1,7 @@
 // 官网底子的两把尺子（check-site-layout.mjs 用）：
 //   1. 样式里只许写名字：字号、行高、颜色、圆角、间距、宽度的数只活在 scripts/marketing/tokens.css。
 //      扫的是构建产物里真正发给浏览器的 <style> 和 style=、svg 属性，不扫生成器源码（CSS 散在十来个模块里，`#add` 这种锚点会误报）。
-//   2. 整页量一遍：1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、同一行卡片标题齐平；390 宽没有吸住不放的目录。
+//   2. 整页量一遍：1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、同一行卡片标题齐平；390 宽没有吸住不放的目录、开头的图不超过半屏、一问一答的短说明不从一截中间折。
 //      左右摇（390 横向溢出）由 check-site-orphan-lines.mjs 逐页量，不在这里写第二遍。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -88,6 +88,7 @@ export function rawPageStyles(html, { tokens = siteTokensCss() } = {}) {
 export function probeFoundation({ edges = true } = {}) {
   const vw = document.documentElement.clientWidth
   const shown = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+  const distinctTops = (rects) => rects.filter((rect, i) => !rects.slice(0, i).some((other) => Math.abs(other.top - rect.top) < rect.height / 2)).length
   const label = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).join('.') : ''}`
 
   // 字号：看得见的每一段字的计算字号；svg 里的字按画出来的大小算。
@@ -176,7 +177,30 @@ export function probeFoundation({ edges = true } = {}) {
     .map((el) => ({ el: label(el.parentElement), height: Math.round(el.getBoundingClientRect().height) }))
     .filter(({ height }) => height > innerHeight / 2)
 
-  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, titles, stuck, tallHero }
+  // 一问一答的短说明（问号后面还有话），和首屏大标题下那句：一截（到问号、句号为止）一行放得下，就不许折成两行。
+  // 不看用没用现成零件，只量画出来占几行；长文（.prose）里的问句照常折。
+  const splitTurns = []
+  for (const el of (main ?? document.body).querySelectorAll('p')) {
+    const text = el.textContent
+    if (!(/[?？]\s*[^\s?？]/.test(text) || el.matches('.home-hero .lede')) || el.closest('.prose') || !shown(el)) continue
+    const letters = []
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) for (let i = 0; i < node.length; i += 1) letters.push([node, i])
+    const style = getComputedStyle(el)
+    const room = el.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+    for (const { 0: turn, index } of text.matchAll(/\S(?:[^？！。?!.]|[?!.](?!\s|$))*[？！。?!.]*/g)) {
+      const range = document.createRange()
+      range.setStart(...letters[index])
+      const [lastNode, lastAt] = letters[index + turn.trimEnd().length - 1]
+      range.setEnd(lastNode, lastAt + 1)
+      const rects = [...range.getClientRects()].filter((rect) => rect.width > 0)
+      const lines = distinctTops(rects)
+      const width = rects.reduce((sum, rect) => sum + rect.width, 0)
+      if (lines > 1 && width <= room) splitTurns.push({ el: label(el), text: turn.trim(), lines })
+    }
+  }
+
+  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, titles, stuck, tallHero, splitTurns }
 }
 
 /** 把相差不超过容差的边归成一条线：返回 [{ at, el, count }]。 */
@@ -195,6 +219,7 @@ export function foundationProblems(page, probe, { phone = false } = {}) {
   const problems = []
   if (phone) {
     for (const { el, height } of probe.tallHero) problems.push(`${page} @390px：开头那张图 ${el} 高 ${height}px，超过半屏，打开页面只看得见一张图`)
+    for (const { el, text, lines } of probe.splitTurns) problems.push(`${page} @390px：${el} 里「${text}」一行放得下却折成 ${lines} 行（用 shell.mjs 的 renderTurns，只在两截之间断）`)
     for (const el of probe.stuck) problems.push(`${page} @390px：${el} 还吸在屏幕上，会压住正文（手机上要跟着正文走）`)
     return problems
   }

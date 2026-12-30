@@ -9,7 +9,7 @@ import { lessonLink } from './watch-pages.mjs'
 import { renderDownloadBand, renderJump, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
-import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from './shell.mjs'
+import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, titleTurns } from './shell.mjs'
 
 const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
 
@@ -344,7 +344,7 @@ export function renderFeatures(locale, runtimeFacts) {
     return `<section class="block" id="${escapeAttr(item.id)}">
   <div class="wrap pair${flip}">
     <div class="feature-copy">
-      <h2>${escapeText(item.title)}</h2>
+      <h2>${titleTurns(item.title)}</h2>
       <p class="body">${escapeText(item.body)}</p>
       <ul class="bullets">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
       ${links ? `<div class="actions">${links}</div>` : ''}
