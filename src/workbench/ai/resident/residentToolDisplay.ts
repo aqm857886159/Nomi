@@ -162,6 +162,7 @@ const VERB_DISPLAY = {
   search_media: { name: 'agentResident.toolMediaSearch', summary: 'agentResident.toolMediaSearchSummary' },
   inspect_media: { name: 'agentResident.toolMediaInspect', summary: 'agentResident.toolMediaInspectSummary' },
   write_node_text: { name: 'agentResident.toolNodeTextWrite', summary: 'agentResident.toolNodeTextWriteSummary' },
+  take_apart_video: { name: 'agentResident.toolTakeApart', summary: 'agentResident.toolTakeApartSummary' },
   link_canvas_nodes: { name: 'agentResident.toolCanvasLink', summary: 'agentResident.toolCanvasLinkSummary' },
   tidy_canvas: { name: 'agentResident.toolCanvasTidy', summary: 'agentResident.toolCanvasTidySummary' },
   make_artifact: { name: 'agentResident.toolCanvasWriteArtifact', summary: 'agentResident.toolCanvasWriteArtifactSummary' },
@@ -180,7 +181,7 @@ const VERB_DISPLAY = {
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 
 function verbDisplay(name: string, rawArgs?: unknown) {
-  let verb = name
+  let verb = name === 'video.take-apart' ? 'take_apart_video' : name
   if (name === 'director.write') {
     switch (asRecord(rawArgs)?.operation) {
       case 'create_director_plan':

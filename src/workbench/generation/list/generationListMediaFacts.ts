@@ -15,6 +15,12 @@ export function readDurationSeconds(node: GenerationCanvasNode): number | null {
   return isFiniteNumber(value) && value > 0 ? value : null
 }
 
+/** 整条片子的长短写成 m:ss（「0:30」「2:41」）。先取整再拆分，59.6 秒不会写成 0:60。 */
+export function formatClock(seconds: number): string {
+  const total = Math.round(seconds)
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
 export function formatSeconds(seconds: number): string {
   const whole = Math.round(seconds)
   return whole >= 60 ? `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}` : `${whole}s`

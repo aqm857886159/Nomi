@@ -33,7 +33,8 @@ import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/share
 import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draftCanvasLanding'
 import { landedNodeLive, recordLandedWrite, applyAgentRevision, intentStampMeta, placeLandedReferences, projectAnchorEdges } from './landedShotIntent'
 import { resolveReferenceSlots } from '../generationCanvas/runner/referenceSlots'
-import { ANCHOR_KIND_META_KEY, anchorKindToNodeKind, type VisualAnchorKind } from '../../../electron/shared/visualAnchorKind'
+import { sparseRemake, type RemakePace } from '../../../electron/shared/canvas/remake'
+import { ANCHOR_KIND_META_KEY, anchorKindToNodeKind, isShotStill, SHOT_STILL_KIND, shotStillId, takesPlanCards, type PlanCardKind } from '../../../electron/shared/visualAnchorKind'
 import { withCanvasGestureContext } from '../generationCanvas/events/canvasGestureContext'
 import { pushUndoSnapshot } from '../generationCanvas/events/canvasPatchHistory'
 import { interruptPendingCanvasWrite } from '../generationCanvas/events/canvasWriteBoundary'
@@ -64,8 +65,8 @@ export type MaterializeShotInput = ShotAuthorFields & {
   role?: 'anchor' | 'shot'
   kind?: GenerationNodeKind
   /** 视觉锚的种类（角色 / 场景 / 道具参考卡）：节点 kind 由它经 `anchorKindToNodeKind` 定，道具再写 `meta.anchorKind`。 */
-  anchorKind?: VisualAnchorKind
-  /** 视频镜引用的视觉锚的 shotId（起草 / 改稿准入已解析）：落地据它建「锚 → 视频」的边。 */
+  anchorKind?: PlanCardKind
+  /** 视频镜（和镜头的静帧）引用的卡的 shotId（起草 / 改稿准入已解析）：落地据它建「卡 → 这一镜」的边。 */
   anchorIds?: readonly string[]
   title?: string
   autoTitle?: boolean
@@ -117,6 +118,8 @@ type MaterializeShotsResult = {
    */
   anchorEdges: Array<{ source: string; target: string }>
   editEffects?: ReturnType<typeof generationEditEffects>
+  /** 照着一条片子拍、可切得太稀：两边各几镜（回执当场说给助手，见 electron/shared/canvas/remake.ts）。 */
+  sparse?: RemakePace
   wrote?: LandedWrite[]
 }
 
@@ -208,6 +211,17 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   // 全部落进同一分类（分镜组），锚按 kind、镜落 shots。跨分类混编时以「镜头组」为主分类。
   const groupCategoryId: BuiltinCanvasCategoryId = 'shots'
 
+  // 没标题时说「镜头 N」（N = 这一批里的顺序），**不**回退成 shotId：shotId 是候选/事务的内部标识
+  // （`cand-op-…`），印成节点标题用户读不懂，也不是他起的名字。静帧跟着它那一镜叫。
+  const titleOf = (shot: MaterializeShotInput): string => {
+    const own = (shot.title || '').trim()
+    if (own) return own
+    const parent = isShotStill(shot) ? incoming.find((other) => shotStillId(other.shotId) === shot.shotId) : undefined
+    return parent
+      ? i18n.t('generationCommon.production.canvasLanding.stillTitle', { shot: titleOf(parent) })
+      : i18n.t('generationCommon.production.canvasLanding.shotFallbackTitle', { shot: ordered.indexOf(shot) + 1 })
+  }
+
   const clientIdToNodeId: Record<string, string> = Object.fromEntries(existingByShot.entries())
   const createdNodeIds: string[] = []
   const missing = ordered.filter((shot) => !existingByShot.has(shot.shotId))
@@ -264,9 +278,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
         return {
           clientId: shot.shotId,
           kind,
-          // 没标题时说「镜头 N」（N = 这一批里的顺序），**不**回退成 shotId：shotId 是候选/事务的内部标识
-          // （`cand-op-…`），印成节点标题用户读不懂，也不是他起的名字。
-          title: (shot.title || '').trim() || i18n.t('generationCommon.production.canvasLanding.shotFallbackTitle', { shot: ordered.indexOf(shot) + 1 }),
+          title: titleOf(shot),
           prompt: typeof shot.prompt === 'string' ? shot.prompt : '',
           // 候选的模型身份与选择：节点模型以它为准（写边界 buildPlannedNodeMeta 负责校验 + 补全档案参数）；
           // 入参只从 plannedInputFromCandidate 来——与 Agent 改稿（landedShotIntent）同一个投影。
@@ -282,10 +294,11 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
             ...shotAuthorFields(shot),
             ...(shot.role ? { productionShotRole: shot.role } : {}),
             // 道具没有自己的节点种类：落成图片节点，靠这一格被认成视觉锚（唯一判断见 `visualAnchorKindOf`）。
-            ...(shot.role === 'anchor' && shot.anchorKind === 'prop' ? { [ANCHOR_KIND_META_KEY]: 'prop' } : {}),
+            // 静帧也是图片节点，同一格写明它是一镜的静帧（`isShotStillNode`）。
+            ...(shot.role === 'anchor' && (shot.anchorKind === 'prop' || shot.anchorKind === SHOT_STILL_KIND) ? { [ANCHOR_KIND_META_KEY]: shot.anchorKind } : {}),
             ...candidateStamp(shot.candidate),
             // 这一次从起草写进节点的是哪几样（指纹）：Agent 之后改稿只写它真改了的那几样。
-            ...(shot.candidate ? intentStampMeta({ candidate: shot.candidate, prompt: shot.prompt, title: shot.title }, shot.role === 'anchor' ? undefined : []) : {}),
+            ...(shot.candidate ? intentStampMeta({ candidate: shot.candidate, prompt: shot.prompt, title: shot.title }, takesPlanCards(shot) ? [] : undefined) : {}),
           },
         }
       }),
@@ -342,7 +355,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   }
   project.assertCurrent()
 
-  // 「锚 → 视频」的边：只给本次落下的 / 候选变新的视频镜建（revision 没变 = 幂等重放，一条不碰）。
+  // 「卡 → 这一镜」的边（人物卡 → 静帧 → 视频）：只给本次落下的 / 候选变新的视频镜建（revision 没变 = 幂等重放，一条不碰）。
   // 认领来的分镜行节点（文档那条线）不连：它们归分镜行管，下游只认画布上的边。
   const anchorNodeIdByShot = new Map<string, string>()
   for (const shot of ordered) {
@@ -352,11 +365,11 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   const missingIds = new Set(missing.map((shot) => shot.shotId))
   for (const shot of [...missing, ...rebindable]) {
     const nodeId = clientIdToNodeId[shot.shotId]
-    if (shot.role === 'anchor' || !nodeId || adoptedByShot.has(shot.shotId)) continue
+    if (!takesPlanCards(shot) || !nodeId || adoptedByShot.has(shot.shotId)) continue
     projectAnchorEdges({ nodeId, anchorIds: shot.anchorIds ?? [], anchorNodeIdByShot, isNew: missingIds.has(shot.shotId), inTxn: inLandingTxn })
   }
   const anchorNodeIds = new Set(anchorNodeIdByShot.values())
-  const shotNodeIds = new Set(ordered.filter((shot) => shot.role !== 'anchor' && !adoptedByShot.has(shot.shotId)).map((shot) => clientIdToNodeId[shot.shotId]).filter((id): id is string => Boolean(id)))
+  const shotNodeIds = new Set(ordered.filter((shot) => takesPlanCards(shot) && !adoptedByShot.has(shot.shotId)).map((shot) => clientIdToNodeId[shot.shotId]).filter((id): id is string => Boolean(id)))
   const { nodes, edges } = useGenerationCanvasStore.getState()
   const anchorEdges = edges
     .filter((edge) => anchorNodeIds.has(edge.source) && shotNodeIds.has(edge.target))
@@ -457,7 +470,8 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   editEffects.push(...generationEditEffects(project.binding.projectId, rebindable.map(shot => ({
     shotId: shot.shotId, nodeId: existingByShot.get(shot.shotId)!, revision: shot.candidate!.revision,
   })), beforeEdit))
-  return { bindings, createdNodeIds, groupId, anchorEdges, ...(editEffects.length ? { editEffects } : {}), ...(writes.size ? { wrote: [...writes.values()] } : {}) }
+  const sparse = sparseRemake(allNodeIds, useGenerationCanvasStore.getState().nodes)
+  return { bindings, createdNodeIds, groupId, anchorEdges, ...(editEffects.length ? { editEffects } : {}), ...(writes.size ? { wrote: [...writes.values()] } : {}), ...(sparse ? { sparse } : {}) }
 }
 
 type AttachShotResultPayload = {

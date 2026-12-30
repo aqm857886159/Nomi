@@ -322,6 +322,7 @@ export const zhAgentPanelV4 = {
   // 答完那一行收据的头两个字。协议上那次是 deny（lane 只有准/不准），
   // 但用户没有拒绝任何东西，他回答了一个问题。
   questionAnswered: '已回答',
+  toolInterrupted: '中断',
   rereadAfterHandEdit: '你刚改过这一处，先看了最新内容',
   receiptUndone: '已撤销',
   undoChanges_one: '撤销这 {{count}} 处',
@@ -650,6 +651,7 @@ export const zhAgentPanelV4 = {
       generation_reference_scope_changed: '这一镜在上传参考图期间被改过，没有发出去。',
       project_not_open: '这个项目已经不在前台了。',
       canvas_node_missing: '画布上已经没有这个节点了。',
+      shot_dropped: '你在拆解表里说了这一镜不拍。',
       resend_confirmation_required: '这次没有重发。请先核对上一次的结果，再到画布上确认是否重发。',
       node_generation_in_flight: '这个节点上还有一次生成在路上，这一段没有再发。等它出结果再决定要不要重发。',
       node_needs_reconcile: '这个节点上一次生成的结果还没核对，先在节点上找回它。',
@@ -987,6 +989,7 @@ export const enAgentPanelV4 = {
   questionRetryExhausted_one: '1 try failed — your call.',
   questionRetryExhausted_other: '{{count}} tries and none went through — your call.',
   questionAnswered: 'Answered',
+  toolInterrupted: 'Interrupted',
   rereadAfterHandEdit: 'You just edited this. I read the latest version first.',
   receiptUndone: 'Undone',
   undoChanges_one: 'Undo this change',
@@ -1282,6 +1285,7 @@ export const enAgentPanelV4 = {
       generation_reference_scope_changed: 'This shot changed while its reference was uploading, so nothing was sent.',
       project_not_open: 'This project is no longer open.',
       canvas_node_missing: 'This node is no longer on the canvas.',
+      shot_dropped: 'You dropped this shot in the breakdown table.',
       resend_confirmation_required: 'This request was skipped. Check the previous result, then confirm on the canvas before resending.',
       node_generation_in_flight: 'This node already has a generation on its way, so it wasn\'t sent again — you won\'t pay twice.',
       node_needs_reconcile: 'This node\'s last generation hasn\'t been checked yet. Recover it on the node first.',

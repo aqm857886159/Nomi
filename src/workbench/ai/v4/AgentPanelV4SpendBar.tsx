@@ -84,6 +84,7 @@ export function V4SpendBar({
   data,
   confirmRef,
   body,
+  estimate,
   labels,
   onConfirm,
   onReject,
@@ -95,6 +96,7 @@ export function V4SpendBar({
   confirmRef?: React.Ref<HTMLButtonElement>
   /** 卡体（指向元素 + 说明行，`AgentPanelV4SpendCardBody`）。给了就替掉 `data.params` 那排只读 chip。 */
   body?: React.ReactNode
+  estimate?: React.ReactNode
   labels: { confirm: string; reject: string; cancel: string; confirmReject: string }
   onConfirm?: () => void
   onReject?: (reason?: string) => void
@@ -139,11 +141,11 @@ export function V4SpendBar({
         // 放不下时账户那一处自己占一行，两颗按钮折到下面，仍是一组、靠右（设计系统决定栏的换行规则）。
         <>
         {data.account ? <V4SpendAccount account={data.account} /> : null}
-        {data.estimate ? (
+        {estimate ?? (data.estimate ? (
           <span className="mr-auto text-caption font-semibold tabular-nums text-nomi-ink" data-v4-block="spend-estimate" data-send-cost-unit={data.estimate.unit}>
             {data.estimate.text}
           </span>
-        ) : null}
+        ) : null)}
         <span className="flex max-w-full grow items-center justify-end gap-1.5" data-v4-block="card-actions">
           {dismiss}
           <WorkbenchButton

@@ -30,6 +30,23 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
     expect(write({ options: setting("resolution", "2K"), aspectRatio: "16:9" }, { durationSec: 5 }))
       .toMatchObject({ shots: [{ parameters: { duration: 5, aspectRatio: "16:9", resolution: "2K" } }] });
   });
+  it("照着一条拆过的片子写：每一镜记上学的是哪几行，新加的记成没有来处；说了行没说哪张表就点明缺什么", () => {
+    const note = "多半在讲成分\n问话的她换成了一块秒表";
+    const { shots } = send("add_shots", { media: "video", filmTableId: "table-1", filmNote: note, shots: [
+      { prompt: "挤一条", filmRowIds: ["fact-3", "fact-4"] }, { prompt: "新加的一镜" },
+    ] }) as { shots: Array<{ storyboard?: unknown }> };
+    expect(shots[0]!.storyboard).toEqual({ learnedFrom: { tableNodeId: "table-1", rowIds: ["fact-3", "fact-4"], note } });
+    expect(shots[1]!.storyboard).toEqual({ learnedFrom: { tableNodeId: "table-1", rowIds: [], note } });
+    expect(() => write({}, { filmRowIds: ["fact-3"] })).toThrow(expect.objectContaining({
+      failure: expect.objectContaining({ issues: [expect.objectContaining({ path: "shots[0].filmRowIds", note: expect.stringContaining("add filmTableId") })] }),
+    }));
+  });
+  it("照着片子写的秒数是片子里占几秒：原样记下，拍几秒往上取；不照片子写的照旧一字不改", () => {
+    const rows = (fields: Record<string, unknown>) => (send("add_shots", { media: "video", ...fields, shots: [{ prompt: "p", durationSec: 2.5 }, { prompt: "p", durationSec: 4 }] }) as {
+      shots: Array<{ parameters: unknown; storyboard?: { learnedFrom: { seconds?: number } } }> }).shots;
+    expect(rows({ filmTableId: "table-1" }).map(shot => [shot.parameters, shot.storyboard!.learnedFrom.seconds])).toEqual([[{ duration: 3 }, 2.5], [{ duration: 4 }, 4]]);
+    expect(rows({}).map(shot => [shot.parameters, shot.storyboard])).toEqual([[{ duration: 2.5 }, undefined], [{ duration: 4 }, undefined]]);
+  });
   it("完整名字带供应商，略去名字由宿主补，引用只递 assetId", () => {
     expect(write({ model: "video-1@apimart" }, { references: ["asset-1"] }))
       .toMatchObject({ shots: [{ providerId: "apimart", modelId: "video-1", references: [{ assetId: "asset-1" }] }] });
@@ -120,6 +137,6 @@ describe("「模型从哪拿到这个值」那条轴（投影接不住它，所�
       "read_script", "read_timeline", "start_model_setup", "write_script",
     ]);
     // 两份名单不许有交集，加起来也不许漏掉任何一个动词——否则「没进表」就成了静默的第三种状态。
-    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(42);
+    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(43);
   });
 });

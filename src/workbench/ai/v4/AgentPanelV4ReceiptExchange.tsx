@@ -2,13 +2,13 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkbenchButton } from '../../../design/actions'
-import type { flowWithReceipts } from '../pointer/generationReceiptFacts'
+import type { flowWithFilm } from '../pointer/generationReceiptFacts'
 import { IconArrowBackUp } from './AgentPanelV4Icons'
 import type { ToolReceipt } from './agentPanelV4Types'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { UndoRequest, useReceiptUndo } from './useReceiptUndo'
 
-type FlowRow = ReturnType<typeof flowWithReceipts>[number]
+type FlowRow = ReturnType<typeof flowWithFilm>[number]
 
 /** 点撤销可能立刻从完整对话跳到片段属性。两边认同一张回执，手改退掉或换对话就忘掉这次点击。 */
 export function V4ReceiptUndoScope({ rows, conversationKey, children }: {
@@ -73,7 +73,7 @@ function V4LastExchangeSlot({ shown, rows, running, conversationKey, drawRow, on
       undo.push(<V4ChangesUndo key={`undo-${receipt.toolCallId}`} receipt={receipt} onUndo={() => { if (receipt.toolCallId) onUndo(receipt.toolCallId) }} />)
       return false
     }
-    return item.kind !== 'process' || Boolean(item.running || item.failed || flowItemNotices(item).length)
+    return item.kind !== 'process' || Boolean(item.running || item.failed || item.stopped || flowItemNotices(item).length)
   })
   return <div className="flex max-h-[50%] shrink-[99] flex-col gap-3 overflow-y-auto border-t border-nomi-line-soft px-4 pb-2.5 pt-2 [&>*]:shrink-0" data-v4-last-exchange="true">
     {said.map(drawRow)}{undo}

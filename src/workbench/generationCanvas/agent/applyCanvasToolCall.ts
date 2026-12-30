@@ -21,8 +21,9 @@ import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../electron/sh
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../events/canvasGestureContext'
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { plannedNodeSize, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
+import { shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import type { StoryboardPlan } from './storyboardPlan'
 import { withDefaultStoryboardAspect } from './storyboardShotScope'
@@ -484,8 +485,10 @@ export async function applyCanvasToolCall(
           meta: { artifact: { fileType: artifact.fileType, url: artifact.url } },
         }
       }
+      const size = plannedNodeSize({ kind, meta })
       return {
         kind,
+        ...(size ? { size } : {}),
         // groupCategoryId 在则整批落同一分类（分镜方案：角色/场景/镜头落在一起）；否则按 kind
         // 归类（镜头→分镜、角色→cast、场景→scene）。character/scene kind 不参与 shotIndex，
         // 故落进 shots 也不抢「镜头 N」编号（见 model/shotNumbering.ts）。
@@ -522,7 +525,10 @@ export async function applyCanvasToolCall(
     // 单节点：尊重 agent 指定位置（增量添加可能要贴近某节点），否则同走避让布局。
     const single = total === 1 ? incoming[0] as { position?: { x?: unknown; y?: unknown } } : null
     const requestedPosition = single?.position
+    // 照一条片子写的几镜落下来，他正对着拆解表看：不选中，免得冒出最后一镜的输入框盖住表。
+    const besideFilm = inputs.some((input) => shotLearnedFrom(input.meta))
     inputs.forEach((input, index) => {
+      if (besideFilm) input.select = false
       input.position = {
         x: typeof requestedPosition?.x === 'number' ? requestedPosition.x : layout[index].x,
         y: typeof requestedPosition?.y === 'number' ? requestedPosition.y : layout[index].y,
