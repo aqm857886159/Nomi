@@ -14,7 +14,7 @@ import {
 /**
  * 片子的每一版，一版一个文件：`.nomi/timeline-versions/<时间>-<内容号>.json.gz`。
  *   · 只加不改：没有总目录，也就没有「目录和文件对不上」；坏了一个只少那一行；
- *   · 内容号写在文件名里：剪得一样的不留第二份，看一眼文件名就知道；
+ *   · 文件名里的内容号只为不重名：剪得一不一样由渲染层照内容现算，这里不拿它认；
  *   · 原子写，写不成就抛，由要留的那一方决定接下来做什么（「回到这一版」会停住不换）；
  *   · 不设上限，不替创作者删。
  * 时间轴那一份在这里不拆开看：它的唯一主人是 `src/workbench/timeline/kernel/timelineSavedForm.ts`。
@@ -40,34 +40,33 @@ async function versionIds(projectDir: string): Promise<string[]> {
   return names.filter((name) => name.endsWith(SUFFIX)).map((name) => name.slice(0, -SUFFIX.length)).filter((id) => VERSION_ID.test(id));
 }
 
-/** 留一版。剪得一样的已经有了就不再写（fresh=false），给回原来那一行。 */
-export async function keepTimelineVersion(projectDir: string, input: unknown): Promise<{ row: TimelineVersionRow; fresh: boolean }> {
+const hasTimeline = (version: unknown): version is Pick<TimelineVersion, "timeline"> => {
+  const { timeline } = (version ?? {}) as Partial<TimelineVersion>;
+  return Boolean(timeline) && typeof timeline === "object" && !Array.isArray(timeline);
+};
+
+/** 留一版，给回它那一行。 */
+export async function keepTimelineVersion(projectDir: string, input: unknown): Promise<TimelineVersionRow> {
   const version = timelineVersionRowSchema.parse(input);
-  const { files: _files, ...row } = version;
-  const { timeline } = input as TimelineVersion;
-  if (!timeline || typeof timeline !== "object" || Array.isArray(timeline)) throw new Error("timeline version without a timeline");
-  for (const id of await versionIds(projectDir)) {
-    if (!id.endsWith(`-${row.content}`)) continue;
-    // 坏了的那份不算留过，照常再写一份。
-    const kept = await readRow(projectDir, id);
-    if (kept) return { row: kept.row, fresh: false };
-  }
-  const id = `${stampOf(row.at)}-${row.content}`;
-  const bytes = await gzip(JSON.stringify({ ...version, timeline }));
+  if (!hasTimeline(input)) throw new Error("timeline version without a timeline");
+  const { files: _files, content, ...row } = version;
+  const id = `${stampOf(row.at)}-${content}`;
+  const bytes = await gzip(JSON.stringify({ ...version, timeline: input.timeline }));
   await writeJsonBytesAtomicAsync(path.join(versionsDir(projectDir), id + SUFFIX), bytes);
-  return { row: { ...row, id }, fresh: true };
+  return { ...row, id };
 }
 
 export async function readTimelineVersion(projectDir: string, id: unknown): Promise<TimelineVersion> {
   if (typeof id !== "string" || !VERSION_ID.test(id)) throw new Error("invalid timeline version id");
   const bytes = await gunzip(await fs.promises.readFile(path.join(versionsDir(projectDir), id + SUFFIX)));
-  const saved = JSON.parse(bytes.toString("utf8")) as { timeline?: unknown };
+  const saved: unknown = JSON.parse(bytes.toString("utf8"));
+  if (!hasTimeline(saved)) throw new Error("timeline version without a timeline");
   return { ...timelineVersionRowSchema.parse(saved), timeline: saved.timeline };
 }
 
 async function readRow(projectDir: string, id: string): Promise<{ row: TimelineVersionRow; files: string[] } | null> {
   try {
-    const { timeline: _timeline, files, ...row } = await readTimelineVersion(projectDir, id);
+    const { timeline: _timeline, content: _content, files, ...row } = await readTimelineVersion(projectDir, id);
     return { row: { ...row, id }, files };
   } catch (error) {
     // 打不开（没权限、盘出错）和坏了不一样：它还在，用着什么说不准，不能当没有。

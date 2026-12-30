@@ -30,7 +30,7 @@ export { normalizeKernelTimeline }
 /** unseen 是文件里认不出的内容：创作者和 Agent 都看不到，不进版本号，也不进改动清单。 */
 const seenKeys = (value: object) => Object.keys(value).filter((key) => key !== 'unseen')
 /** 对象按字段名排好，和写进去的先后无关。 */
-const sorted = (_key: string, value: unknown): unknown => value && typeof value === 'object' && !Array.isArray(value)
+export const sorted = (_key: string, value: unknown): unknown => value && typeof value === 'object' && !Array.isArray(value)
   ? Object.fromEntries(seenKeys(value).sort((left, right) => left.localeCompare(right)).map((key) => [key, (value as Record<string, unknown>)[key]])) : value
 
 function diffWalk(before: unknown, after: unknown, path: string, entries: TimelineDiffEntry[]): void {
