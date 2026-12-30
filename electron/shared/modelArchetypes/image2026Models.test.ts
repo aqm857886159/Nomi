@@ -128,13 +128,13 @@ describe("Qwen-Image 3.0（apimart）", () => {
     expect(resolveModelArchetype(apimart("qwen-image-2.0"), { variant: EVERY_VARIANT })?.id).toBe("qwen-image");
   });
 
-  it("改图参考图 1–3 张（2.0 档案写的是 4，别照抄）", () => {
+  it("改图参考图 1–3 张（2.0 官方不设硬上限，别照抄）", () => {
     // qwen-image-3.0/generation.md：image_urls「1-3 images」。
     const slot = editSlotOf("qwen-image-3");
     expect(slot.min).toBe(1);
     expect(slot.max).toBe(3);
-    // 对照：2.0 那份仍是 4，证明两档确实没共用同一个槽定义。
-    expect(editSlotOf("qwen-image").max).toBe(4);
+    // 对照：2.0 官方文档不设硬上限（undefined），证明两档确实没共用同一个槽定义。
+    expect(editSlotOf("qwen-image").max).toBeUndefined();
   });
 
   it("变体 modelKey = 实际发请求的 model 字符串", () => {

@@ -1,0 +1,11 @@
+# update-reminder/update-08-install-failed-en
+弹窗「The update could not be installed」
+  字：The update could not be installed
+  按钮 「Close」 图标：svg(0 0 15 15)
+  图标：alert-triangle
+  字：The installer could not start. Retry to install again.
+  按钮 「Copy details」
+  按钮 「Report Issue」
+  按钮 「Technical details」 图标：chevron-right
+  按钮 「Later」
+  按钮 「Retry」

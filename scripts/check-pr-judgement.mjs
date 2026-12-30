@@ -31,6 +31,7 @@ import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { SELF_WRITTEN_FILE, registryChanges, selfWrittenGrowth } from './self-written-lib.mjs'
 import { newDependencies, prChanges } from './lib/prChanges.mjs'
+import { detectNewUiShortWords } from './lib/uiShortWords.mjs'
 
 const repoRoot = process.env.PR_JUDGEMENT_REPO_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -184,7 +185,8 @@ function main() {
     const registryText = show(headRef, SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
     const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: headRef, registry: JSON.parse(registryText) })
     const newDependencyNames = newDependencies({ git, base, head: headRef })
-    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
+    const newUiShortWords = detectNewUiShortWords({ files, show, base, head: headRef }).words
+    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
   }
   const labels = result.bottomLine?.labels ?? []
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)

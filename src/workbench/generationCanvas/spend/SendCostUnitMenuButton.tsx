@@ -58,7 +58,7 @@ export function SendCostUnitMenuButton({
           data-send-cost-unit={unit}
           aria-label={switchAriaLabel ?? displayText}
           onClick={(event) => event.stopPropagation()}
-          className="inline-flex h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-pill border-0 bg-transparent px-1.5 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80 transition-colors hover:bg-nomi-ink-10 hover:text-nomi-ink data-[state=open]:bg-nomi-ink-20 data-[state=open]:text-nomi-ink"
+          className="inline-flex h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-pill border-0 bg-transparent px-1 whitespace-nowrap text-caption font-semibold tabular-nums text-nomi-ink-80 transition-colors hover:bg-nomi-ink-10 hover:text-nomi-ink data-[state=open]:bg-nomi-ink-20 data-[state=open]:text-nomi-ink"
         >
           {displayText}
         </button>

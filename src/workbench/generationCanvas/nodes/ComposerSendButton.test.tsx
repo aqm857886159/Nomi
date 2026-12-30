@@ -291,6 +291,62 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     expect(svgClasses(cnyHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
   })
 
+  it('花钱前价钱必须一眼看得见：画布圆钮无论是否带币种切换菜单，在 sendCostHidden 下都始终保留可见约价，生成钮 DOM 实例与键盘焦点不变且零误发', async () => {
+    const plainHtml = render(<ComposerSendButton {...round} cost={priced} />, false, true)
+    expect(visibleText(plainHtml)).toBe('约 19.5 积分')
+    expect(plainHtml).toContain('data-send-cost="credits"')
+    expect(plainHtml.match(/<button/g)).toHaveLength(1)
+    expect(plainHtml).toContain('data-send-cost-trigger=""')
+    expect(plainHtml).toContain(`aria-description="${priced.description}"`)
+    expect(svgClasses(plainHtml)).toHaveLength(1)
+    expect(svgClasses(plainHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
+
+    const costWithMenu = {
+      ...priced, unit: 'credits' as const, unitOptions, unitMenuHeading: '预计', onUnitChange: () => undefined,
+    }
+    const menuHtml = render(<ComposerSendButton {...round} cost={costWithMenu} />, false, true)
+    expect(menuHtml.match(/<button/g)).toHaveLength(2)
+    expect(menuHtml).toContain('data-send-cost-group=""')
+    expect(menuHtml).toContain('data-send-cost-unit="credits"')
+    expect(visibleText(menuHtml)).toBe('约 19.5 积分')
+
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const onSend = vi.fn()
+    try {
+      const renderWrap = (hidden: boolean, costProp: typeof priced | typeof costWithMenu) => (
+        <ComposerBarYieldContext.Provider value={{ sendIconOnly: false, sendCostHidden: hidden, statusIconOnly: false }}>
+          <ComposerSendButton ariaLabel={round.ariaLabel} onClick={onSend} cost={costProp} />
+        </ComposerBarYieldContext.Provider>
+      )
+      await act(() => root.render(renderWrap(false, costWithMenu)))
+      const genButton = host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')
+      const unitButton = host.querySelector<HTMLButtonElement>('[data-send-cost-group] button[aria-haspopup="menu"]')
+      expect(genButton).toBeInstanceOf(HTMLButtonElement)
+      expect(unitButton).toBeInstanceOf(HTMLButtonElement)
+      await act(() => { unitButton!.focus() })
+      expect(document.activeElement).toBe(unitButton)
+      await act(() => root.render(renderWrap(true, costWithMenu)))
+      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(genButton)
+      expect(host.querySelector('[data-send-cost-group] button[aria-haspopup="menu"]')).toBe(unitButton)
+      expect(unitButton!.isConnected).toBe(true)
+      expect(document.activeElement).toBe(unitButton)
+      expect(onSend).not.toHaveBeenCalled()
+
+      await act(() => root.render(renderWrap(false, priced)))
+      expect(host.querySelector('[data-send-cost="credits"]')?.textContent).toBe('约 19.5 积分')
+      await act(() => root.render(renderWrap(true, priced)))
+      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(genButton)
+      expect(host.querySelector('[data-send-cost="credits"]')?.textContent).toBe('约 19.5 积分')
+      expect(onSend).not.toHaveBeenCalled()
+    } finally {
+      await act(() => root.unmount())
+      host.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('余额不足（板 ModelSurfaces cost.low-balance）：同一行换成「还差 N 积分 · 去充值 ↗」，缺额用 text-nomi-warning-ink 保证对比度，忙着时仍走忙态', () => {
     const lowBalance = {
       shortfallText: '还差 7.6 积分',

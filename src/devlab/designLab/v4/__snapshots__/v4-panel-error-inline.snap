@@ -1,0 +1,31 @@
+# agent-panel-v4/v4-panel-error-inline
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+字：No m i
+按钮 「历史会话」 图标：history
+按钮 「收起面板」 图标：layout-sidebar-right-collapse
+字：读一遍当前文稿，告诉我最长的一段是哪个。
+图标：file-text
+字：读取文稿
+字：3 段 · 412 字
+图标：check
+字：0.3s
+图标：chevron-right
+字：clips: 3 · duration: 9.0s · selected: clip-2 (0:03–0:06)
+字：最长的是第二段「她把红色杯子放在白色桌面上…」，共 61 字。已在文稿里标出来。
+图标：alert-triangle
+字：供应商 500 · 未扣费 完整的原始报文见「技术详情」。
+按钮 「关闭提示」 图标：x
+按钮 「重来」
+按钮 「换个模型」
+按钮 「复制详情」
+按钮 「反馈问题」
+按钮 「技术详情」 图标：chevron-right
+输入框 「给 Nomi 的消息」 占位：继续告诉 Nomi 要改什么…
+按钮 「添加文件」 图标：plus
+按钮 「GPT-6 Astra · 高」 图标：chevron-down
+按钮 「技能」 图标：package 不能点
+按钮 「占了 62%，点开整理」 图标：svg(0 0 16 16)
+按钮 「请求批准」 图标：hand-stop
+按钮 「发送」 图标：arrow-up 不能点

@@ -1,0 +1,15 @@
+# storyboard/sb-slot-01-no-references
+按钮 「拖动调整镜头顺序」 图标：grip-vertical
+按钮 「镜头操作」 图标：dots
+按钮 「01」 语义名：选择镜 1 提示：远景，雨后天台，@林薇 独自站在栏杆边， · bytedance/seedance-2-5 · 5s
+分组「镜 1 画面序列」
+  按钮 「视频」 图标：video 选中
+  按钮 「画面」 语义名：添加画面 图标：plus
+按钮 「加参考」 图标：plus
+输入框 「镜 1 提示词」 占位：这镜画什么：运镜 + 动作演进（不复述参考卡里的静态描述） 值：远景，雨后天台，@林薇 独自站在栏杆边，霓虹反光，缓推
+按钮 「Seedance 2.5」 语义名：模型 图标：chevron-down
+按钮 「文生视频」 语义名：生成方式 图标：typography,chevron-down
+按钮 「9:16 · 720p · 5s」 语义名：生成参数 图标：chevron-down
+分组「写提示词」
+  按钮 「高级设置」 图标：adjustments-horizontal
+按钮 「生成」 语义名：生成镜 1 图标：arrow-up

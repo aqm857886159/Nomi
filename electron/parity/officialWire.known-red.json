@@ -171,27 +171,6 @@
       }
     },
     {
-      "modelMode": "pixverse-v6|firstlast",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "pixverse-v6|i2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "pixverse-v6|t2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
       "modelMode": "veo3.1-fast-official|i2v",
       "reason": {
         "key": "fixture",

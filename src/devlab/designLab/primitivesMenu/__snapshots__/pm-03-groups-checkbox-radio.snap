@@ -1,0 +1,14 @@
+# primitives-menu/pm-03-groups-checkbox-radio
+字：菜单本体 Portal 到 body（fixed 贴视口点位），所以这一格截的是整屏 分组标题（面板 / 预设）+ checkbox（多选、选完不关）+ radio（单选、选完就关）。右侧对勾对齐 NomiSelect，固定占 14px 槽，勾与不勾的行不会左右错开。
+按钮 「布局」 展开
+菜单「布局」
+  分组「面板」
+    字：面板
+    勾选 「属性」 图标：check 选中
+    勾选 「素材」
+    勾选 「时间轴」
+  分组
+    字：预设
+    单选 「剪辑」 图标：check 选中
+    单选 「审片」
+    单选 「专注」

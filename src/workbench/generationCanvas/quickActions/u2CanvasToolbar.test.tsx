@@ -267,7 +267,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
       expect(frameBtn.getAttribute('aria-pressed')).toBe('false')
 
       const helpBtn = container.querySelector<HTMLButtonElement>('[data-view-option="controls-help"]')
-      expect(helpBtn).not.toBeNull()
+      expect(helpBtn).toBeNull()
       const trigger = zoomBar!.querySelector<HTMLButtonElement>('[data-canvas-view-trigger="true"]')
       expect(trigger).not.toBeNull()
       expect(trigger!.getAttribute('aria-label')).toBe(i18n.t('generationCommon.navigation.viewOptions'))

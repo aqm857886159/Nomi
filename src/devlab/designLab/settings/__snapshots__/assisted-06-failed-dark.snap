@@ -1,0 +1,19 @@
+# settings/assisted-06-failed-dark
+字：用 AI 帮我接入 让你在用的 AI 助手（Claude Code、Codex 等）把别家模型接进 Nomi
+图标：chevron-right
+字：Codex 接入 Seedance 2.0 没有接进来
+图标：alert-triangle
+字：停在「试跑一次验证」这一步。 原因代码 402 insufficient_balance。
+字：在本页检查连接，必要时更换 API Key，再让助手重试。
+按钮 「返回指引」
+列表
+  图标：circle-check
+  字：建立接入会话 助手说明了要接什么 · draft
+  图标：circle-check
+  字：你贴 Key 在 Nomi 的安全页里，助手看不到 · needs_credential
+  图标：circle-check
+  字：找模型、挑模型 读对方的模型列表，或由助手手填候选 · needs_input → discovering → needs_selection
+  图标：alert-circle
+  字：试跑一次验证 发出请求前会先弹确认 · ready_to_certify → certifying
+  图标：circle-dashed
+  字：出现在上面的「已接入」里 带一次真实产出当凭据 · committing → completed

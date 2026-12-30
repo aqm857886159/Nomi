@@ -1,0 +1,8 @@
+# primitives-surfaces/ps-11-confirm-dialog
+字：confirmDialog + ConfirmDialogHost（禁用原生 confirm/alert/prompt 的替代原语）
+弹窗「删除这个镜头？」
+  字：删除这个镜头？
+  按钮 图标：svg(0 0 15 15)
+  字：删除后画布上的连线一并断开，可用 Cmd+Z 撤销。
+  按钮 「取消」
+  按钮 「删除」

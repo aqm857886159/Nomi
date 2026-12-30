@@ -1,7 +1,7 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // F6 + F5 走查（2026-08-25「预算焦虑短剧创作者」真机走查抓出）：
-//   F6 上手清单第一步「接入模型」的绿勾不得撒谎——key 记录在、但本机解不开（locked）时不得打勾。
-//   F5 拆镜头缺可用文本大脑时，不得把英文原串直通用户（走 recovery 卡人话）。
+//   F6 模型启用且有密文，但本机解不开（locked），项目库和 Agent 必须诚实提示未连接。
+//   F5 没有可用文本模型时，保留拆镜头请求并提示如何接入，不能泄漏服务端英文散句。
 //
 // 现场根因（同一处判据错位）：hasApiKey = 密文字节还在（不证解得开）。旧 useHasTextModel 只看
 // 「catalog 有 enabled 的 text 模型」→ locked 也打勾 / 也不出恢复卡 → 用户拆镜头撞
@@ -12,12 +12,11 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // → apiKeyDecryptStatus=locked（无论本机 safeStorage 是否可用都成立，见 secrets.ts）。text 模型 enabled，
 // 于是「catalog 有 enabled text 模型」为真、「真能用」为假——正是走查现场。
 //
-// 断言：① 第一步 [data-step="model"][data-done="false"]（不打勾）；② 拆镜头报错走 recovery 卡而非英文原串。
-// 阳性对照（proveProbe）：先证清单面板 + 四个步骤项确实渲染出来（探针活着），否则 data-done 断言是空话。
-// 10-08 起清单在「设置 → 通用」最上面（顶栏设置钮带未完成点），不再是顶栏下拉。
+// 图 35 移除四步清单后，先确认密文、可用性和启用状态，再走项目库与创作区的实际入口。
 import { launchNomiApp } from './_launchApp.mjs'
-import { clickOrFail, expectVisible, proveProbe, expect, screenshotSettled } from './_assert.mjs'
-import { stationTimeout } from './_station-budget.mjs'
+import { clickOrFail, expectVisible, expect, screenshotSettled } from './_assert.mjs'
+import { ensureAgentPanelOpen } from './_shell.mjs'
+import { CREATION_PANEL, sendCreation, USER_BUBBLE } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -140,7 +139,6 @@ async function dismissIntro() {
     for (const key of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) {
       localStorage.setItem(key, 'seen')
     }
-    localStorage.removeItem('nomi:checklist-dismissed:v1')
   })
 }
 
@@ -158,67 +156,41 @@ async function openCreationWorkspace() {
 
 try {
   await dismissIntro()
+  // F6 先证明真是本机解不开的凭据，不能让空库或停用的模型蒙混过关。
+  const locked = await win.evaluate(async (key) => {
+    const catalog = window.nomiDesktop.modelCatalog
+    const vendor = (await catalog.listVendors()).find((row) => row.key === key)
+    const models = await catalog.listModels({ vendorKey: key, kind: 'text' })
+    const text = models.find((row) => row.modelKey === 'locked-text-4')
+    return { saved: vendor?.credentialMaterialSaved, usable: vendor?.hasApiKey, enabled: text?.enabled }
+  }, vendorKey)
+  expect(locked, 'F6 密文仍在、凭据不可用、文本模型已启用').toEqual({ saved: true, usable: false, enabled: true })
+  const banner = win.locator('[data-model-banner="true"]')
+  await expectVisible(banner, 'F6 已有项目且凭据不可用时要提示连接')
+  await expect(banner).toContainText(uiText('zh-CN', 'library.textModelMissing'))
+  await expect(banner.locator('button')).toHaveText(uiText('zh-CN', 'library.connectTextModel'))
+  await screenshotSettled(win, { path: path.join(shotsDir, '01-locked-library.png') })
+
   await openCreationWorkspace()
+  await ensureAgentPanelOpen(win)
+  const panel = win.locator(CREATION_PANEL)
+  const pointer = panel.locator('[data-agent-pointer="apimart"]')
+  await expectVisible(pointer, 'F6 创作区也提示接入')
+  await expect(pointer.locator('[data-agent-pointer-action="apimart"]')).toHaveText(
+    uiText('zh-CN', 'onboardingProviders.entries.agentPointerTitle'),
+  )
 
-  // —— F6：打开上手清单，断言第一步「接入模型」**没打勾**（key locked，真实不可用）——
-  // 10-08 外壳重设计：清单现在经「设置 → 关于 → 上手 4 步指引」打开；顶栏只在设置钮上留一个未完成点。
-  await clickOrFail(win.locator('[data-shell-settings]').first(), '顶栏设置（带上手未完成点）', { timeout: stationTimeout() })
-  await clickOrFail(win.locator('[data-settings-tab-id="about"]').first(), '设置「关于」页签', { timeout: stationTimeout() })
-  await clickOrFail(win.locator('[data-about-onboarding-entry]'), '打开上手指引')
-  const panel = win.locator('[data-onboarding-checklist="settings"]').first()
-  await expectVisible(panel, '设置「关于」里的上手清单应出现')
-  await screenshotSettled(win, { path: path.join(shotsDir, '01-checklist-open.png') })
-
-  // 阳性对照：四个步骤项确实渲染（探针活着）——否则下面 data-done 断言是空话。
-  const stepItems = panel.locator('li[data-step]')
-  await proveProbe(stepItems, '清单四步项确实渲染出来（data-step 探针活着）')
-
-  const modelStep = panel.locator('li[data-step="model"]').first()
-  await expectVisible(modelStep, '第一步「接入模型」应在清单里')
-  const modelDone = await modelStep.getAttribute('data-done')
-  console.log('  [F6] 第一步 data-done =', modelDone)
-  expect(
-    modelDone,
-    'F6 绿勾撒谎：key 记录在但本机解不开（locked）时，第一步「接入模型」不该打勾——'
-      + '真实拆镜头会失败，勾却是绿的（2026-08-25 走查）。',
-  ).toBe('false')
-
-  // 关掉设置回到工作区（清单在设置弹窗里，不再有「下拉盖住工作区」这回事）。
-  await win.keyboard.press('Escape')
-  await panel.waitFor({ state: 'hidden', timeout: stationTimeout() })
-
-  // locked 凭据下空态展示接入指引。把同一条拆分镜请求填入消息框，再走真实发送和报错路径。
-  await win.getByRole('textbox', { name: uiText('zh-CN', 'agentPanelV4.message'), exact: true }).fill('请把当前文稿拆成分镜表。')
-  await clickOrFail(win.getByRole('button', { name: '发送', exact: true }).first(), 'Agent 面板「发送」', { timeout: stationTimeout() })
-
-  // 缺大脑是**确定性**失败（不发网络请求，chooseTextModel 直接抛）——很快落终态。
-  // recovery 卡锚点：data-recovery="no-text-model"；错误卡锚点：面板级错误带 data-agent-error（v4 起错误由外壳那条带说）。
-  const recovery = win.locator('[data-recovery="no-text-model"]').first()
-  const errorCard = win.locator('[data-agent-error="true"]').first()
-  // 等两者之一出现（都算「错误态被人话化的卡」，而不是原始英文串裸奔）。
-  await expect
-    .poll(
-      async () => ((await recovery.count()) > 0 ? 'recovery' : (await errorCard.count()) > 0 ? 'errorcard' : 'none'),
-      { timeout: 30_000, message: '拆镜头失败后应出现 recovery 卡或错误卡（人话化），而不是原始英文串' },
-    )
-    .not.toBe('none')
-  await screenshotSettled(win, { path: path.join(shotsDir, '02-storyboard-error.png') })
-
-  // 关键（正向锚定，别读空区域制造假绿）：从**实际渲染出来的那张卡**读文本——它必然非空、且必含人话，
-  // 断言这段人话里**不含**英文原串（F5 根因就是这句被直通）。读卡本身而非「消息区容器」，
-  // 因为 recovery 卡不一定挂在 .workbench-creation-ai__messages 里（实测它挂在助手面板另一处）。
-  await recovery.or(errorCard).first().waitFor({ state: 'visible' })
-  const card = (await recovery.first().isVisible().catch(() => false)) ? recovery : errorCard
-  const cardText = (await card.innerText()).replace(/\s+/g, ' ').trim()
-  console.log('  [F5] 错误卡文本:', cardText.slice(0, 240))
-  // 正向证据：卡里必有人话（非空、且是中文引导），证明我们确实读到了那张卡、不是空区域。
-  expect(cardText.length, 'F5 探针失效：读到的错误卡文本为空——断言可能是空过（读错了元素）').toBeGreaterThan(8)
-  expect(
-    cardText.includes('No local text model') || cardText.includes('Open model settings'),
-    `F5 英文原串直通：错误卡文案里出现了服务端英文散句。\n实际文本：${cardText.slice(0, 240)}`,
-  ).toBe(false)
-
-  console.log('✅ F6+F5 通过：locked key 下第一步不打勾、拆镜头错误走人话卡不甩英文串。')
+  // F5 接入提示在发送前就有。发送后必须另有本次用户气泡，且仍给出中文引导。
+  const request = '请把当前文稿拆成分镜表。'
+  await sendCreation(win, request)
+  const bubble = panel.locator(USER_BUBBLE)
+  await expectVisible(bubble, 'F5 保留待发送的用户请求')
+  await expect(bubble).toHaveText(request)
+  await expectVisible(pointer, 'F5 发送后仍能找到接入说明')
+  await expect(pointer).toContainText(uiText('zh-CN', 'onboardingProviders.entries.agentPointerBody'))
+  expect(await panel.innerText(), 'F5 不能把英文报错直接甩给用户').not.toMatch(/No local text model|Open model settings/i)
+  await screenshotSettled(win, { path: path.join(shotsDir, '02-storyboard-request-kept.png') })
+  console.log('✅ F6+F5 通过：凭据不可用时提示接入，保留拆镜头请求，未泄漏英文报错。')
   await closeApp()
 } catch (error) {
   console.error(error)

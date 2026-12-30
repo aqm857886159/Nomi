@@ -1,0 +1,49 @@
+# generation-list/list-detail-image-en-dark
+字：Storyboard · Rainy convenience store 3
+按钮 「Shot 01 5s Wide shot, Lin Wei by the store awning after rain」
+按钮 「Shot 02 Generating Close-up, Lin Wei in profile, droplets run from her hair」 图标：photo
+按钮 「Shot 03 Not generated Top down, wet lanes under neon geometry」 图标：photo
+字：Poster pass 2
+按钮 「Poster 01 Vertical poster, store neon and puddle reflections」
+按钮 「Poster 02 Generation failed Square poster, a pocket watch in a puddle」 图标：photo
+字：Ungrouped 8
+按钮 「Street push-in 8s Rainy street corner, slow push-in」
+按钮 「Empty video Not generated No prompt yet」 图标：photo
+按钮 「Voiceover · opening Whispered: the rain never stopped that night」 图标：wave-sine
+按钮 「Ambience Generation failed Rain and distant traffic」 图标：wave-sine
+按钮 「Shot notes Scene one: a rainy convenience store. Lin Wei pushes the door open and shakes out her umbrella. The clerk looks up and recognises her. A horn sounds in the distance.」 图标：file-text
+按钮 「Empty text No prompt yet」 图标：file-text
+按钮 「Asset 03 Not generated No prompt yet」 图标：photo
+按钮 「Watch close-up Pocket watch close-up, chain around fingers」
+分组「Watch close-up」
+  按钮 「Back to list」 图标：arrow-left
+  字：Watch close-up
+  字：Generated
+  字：GPT Image 2
+  按钮 「Add to timeline」 图标：timeline
+  按钮 「Open canvas」 图标：eye
+  按钮 「More actions」 图标：dots
+  按钮 「Older version」 图标：chevron-left 不能点
+  字：Version 1 of 1
+  按钮 「Newer version」 图标：chevron-right 不能点
+  分组「Image actions」
+    按钮 「Remove background」 提示：Remove the background, add the result to the stack, and set it as primary 图标：scissors
+    按钮 「Whiteboard」 提示：Edit on the whiteboard and import the current image automatically 图标：brush
+    按钮 「Edit」 图标：adjustments-horizontal,chevron-down
+    按钮 「Video」 图标：video
+    按钮 「Angles」 图标：camera,chevron-down
+  按钮「watch.png」
+    图片（有）「watch.png」
+    按钮 「Disconnect」 图标：x
+  按钮 「Add reference: upload or pick from library」 图标：plus
+  字：1 reference · edits from image
+  输入框 占位：Describe this frame... 值：Pocket watch close-up, chain around fingers
+  按钮 「GPT Image 2」 语义名：Model 图标：chevron-down
+  按钮 「1:1 · 2K」 语义名：Generation parameters 图标：chevron-down
+  分组「Prompt helpers」
+    按钮 「Prompt presets」 图标：file-text
+    按钮 「Translate prompt (Chinese ↔ English; select text to translate only that part)」 图标：language
+    按钮 「Write with Nomi」 图标：pencil
+  按钮 「Regenerate」 图标：arrow-up
+按钮 「Edit image」
+按钮 「More effects」

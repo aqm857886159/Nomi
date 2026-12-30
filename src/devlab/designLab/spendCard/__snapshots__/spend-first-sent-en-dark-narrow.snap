@@ -1,0 +1,28 @@
+# spend-card/spend-first-sent-en-dark-narrow
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+字：No m i
+按钮 「Conversation history」 图标：history
+按钮 「Collapse panel」 图标：layout-sidebar-right-collapse
+字：Turn this opening into three vertical shots.
+图标：file-text
+字：1 step
+图标：chevron-right
+图标：list-check
+字：Prepare generation
+字：Prepare a media generation
+图标：check
+字：Done
+字：All three are being made and will land on the canvas.
+按钮 「1 “Hello, your order is here.” Generating」 语义名：1 “Hello, your order is here.”, Generating. Opens it on the canvas 提示：“Hello, your order is here.” Generating
+按钮 「2 “Zhou? Are you…” Generating」 语义名：2 “Zhou? Are you…”, Generating. Opens it on the canvas 提示：“Zhou? Are you…” Generating
+按钮 「3 “It is me. I still deliver, and I never forgot that bowl of noodles.” Generating」 语义名：3 “It is me. I still deliver, and I never forgot that bowl of noodles.”, Generating. Opens it on the canvas 提示：“It is me. I still deliver, and I never forgot that bowl of noodles.” Generating
+字：All 3 are on their way, about 2.72 credits.
+输入框 「Message Nomi」 占位：Tell Nomi what to change…
+按钮 「Add files」 图标：plus
+按钮 「GPT-5.6」 图标：chevron-down
+按钮 「Skills」 图标：package 不能点
+按钮 「62% full. Click to summarize」 图标：svg(0 0 16 16)
+按钮 「Ask first」 图标：hand-stop
+按钮 「Send」 图标：arrow-up 不能点

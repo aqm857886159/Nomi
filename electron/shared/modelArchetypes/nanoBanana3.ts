@@ -105,7 +105,15 @@ function covers(modelId: string, aspectKey: "size" | "aspect_ratio", isOfficial:
   );
 }
 
-function nanoBanana3(modelId: string, label: string, aspectKey: "size" | "aspect_ratio", isOfficial: boolean, billing: string, imageLimit: string): ModelArchetype {
+function nanoBanana3(
+  modelId: string,
+  label: string,
+  aspectKey: "size" | "aspect_ratio",
+  isOfficial: boolean,
+  billing: string,
+  imageLimit: string,
+  aliases: string[] = [],
+): ModelArchetype {
   return {
     id: modelId,
     family: "nano-banana",
@@ -113,7 +121,7 @@ function nanoBanana3(modelId: string, label: string, aspectKey: "size" | "aspect
     kind: "image",
     defaultModeId: "t2i",
     transportTaskKind: "text_to_image",
-    identifierPatterns: [modelId],
+    identifierPatterns: [modelId, ...aliases],
     sources: [{ url: SOURCE_URL, checkedAt: "2026-12-10", vendorKey: "apimart", covers: covers(modelId, aspectKey, isOfficial, billing, imageLimit) }],
     ...(isOfficial ? { regionEdit: { key: "mask_url" as const, paint: "white" as const, minSourcePixels: 250_000, maxSourcePixels: 4_194_304, keepsSourceSize: true as const } } : {}),
     modes: [
@@ -169,4 +177,5 @@ export const NANO_BANANA_3_EXT_ARCHETYPE = nanoBanana3(
   false,
   "按分辨率档逐张计费（Ext 不传 n）",
   "image_urls 最多 14 张（改图单张 ≤10MB）",
+  ["nano-banana-3-ext"],
 );

@@ -1,0 +1,19 @@
+# primitives-surfaces/ps-38-workflow-dialog
+输入框
+字：流程库
+按钮 「导入流程」 图标：upload
+图标：search
+输入框 「搜索流程」 占位：搜流程…
+列表「流程库」
+  页签 「全部」 选中
+  页签 「最近用过」
+  页签 「收藏」
+字：我的
+按钮 「Census 来自 其他项目」 图标：svg(0 0 64 44)
+按钮 「收藏流程」 图标：star
+按钮 「编辑资料」 图标：pencil
+按钮 「删除流程「Census」」 图标：x
+字：现成的
+按钮 「一张产品图，三个场景 白底图进去，三张场景图出来」 图标：arrow-right
+按钮 「每一镜都是同一个人 一张脸进去，四镜长得一样」 图标：arrow-right
+按钮 「三张图，接成一条竖片 每张动 5 秒，按顺序排上时间轴」 图标：arrow-right,player-play-filled

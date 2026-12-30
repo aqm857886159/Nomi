@@ -835,8 +835,12 @@ test('the Design Lab trial selects once, captures small changes in place and gat
     assert.equal(job.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
     assert.equal(job.steps.find(step => step.id === 'capture').run, 'node tests/ux/design-lab/localRelative.mjs --capture')
     assert.equal(job.steps[0].with['persist-credentials'], false)
+    assert.equal(job.steps[0].with['fetch-tags'], false)
+    assert.equal(job.steps[0]['timeout-minutes'], 5)
     assert.equal(job.steps[1].run, 'git config --global --add safe.directory "$GITHUB_WORKSPACE"')
   }
+  assert.equal(select['timeout-minutes'], 20)
+  assert.equal(select.steps.find(step => step.id === 'plan')['timeout-minutes'], 8)
   assert.deepEqual([select, split, review].map(job => runCommands(job).filter(cmd => cmd.includes('pnpm install')).length), [1, 0, 0])
   for (const [job, artifact, mode] of [[split, 'lab-prepared', '--capture'], [review, 'lab-review-runtime', '--review']]) {
     const upload = select.steps.find(step => step.with?.name === artifact)
@@ -874,6 +878,11 @@ test('界面图主干每天比一次，合并请求上不拍；没比成也写�
   assert.deepEqual(runCommands(Object.values(starter.jobs)[0]), ['node scripts/ci/mainFullRound.mjs', 'node scripts/ci/labDaily.mjs --start'])
   assert.equal(Object.values(starter.jobs)[0].steps.at(-1).if, '${{ !cancelled() }}')
   assert.ok(starter.on.schedule.length)
+  // 没比成当天主干必须红，但绝不拦合并请求。
+  const mainLabCheck = workflow.jobs.contracts.steps.find((step) => step.run === 'node scripts/ci/labDaily.mjs --check')
+  assert.ok(mainLabCheck, 'Quality Gate 主干 Contracts 缺当天样张健康检查')
+  assert.equal(mainLabCheck.if, "${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}")
+  assert.equal(mainLabCheck.env.GH_TOKEN, '${{ github.token }}')
   assert.deepEqual(Object.keys(workflow.jobs).filter(id => String(workflow.jobs[id]['runs-on']).startsWith('macos')), ['mac-package'])
 })
 

@@ -38,7 +38,7 @@ function resolveSnapshot(vendorKey: string, snapshot?: VendorPriceSnapshot | nul
  */
 export const PRICE_QUERY_KEYS: ReadonlySet<string> = new Set([
   'model', 'n', 'count', 'quality', 'resolution', 'duration', 'size', 'audio', 'generate_audio',
-  'image_urls', 'images', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles', 'mask_url',
+  'image_urls', 'images', 'img_references', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles', 'mask_url',
   'layer_decomposition', 'layer_decomposition_options',
 ])
 /** 任何模型上都不改价、约价时直接忽略的键（内容本身、随机种子、水印、比例）。 */
@@ -508,6 +508,8 @@ export function priceQueryFromFinalRequest(
   if (imageUrls !== undefined && !Array.isArray(imageUrls)) return { reason: 'not-listed' }
   const images = body.images
   if (images !== undefined && !Array.isArray(images)) return { reason: 'not-listed' }
+  const imgReferences = body.img_references
+  if (imgReferences !== undefined && !Array.isArray(imgReferences)) return { reason: 'not-listed' }
   // apimartVideos 的共用模板按模式择一发送帧、角色图或 image_urls。最终报文若有多组，按实发张数累加。
   const frames = agnesVideo25 ? [body.first_frame, body.last_frame] : [body.first_frame_image, body.last_frame_image]
   let frameCount = 0
@@ -543,6 +545,7 @@ export function priceQueryFromFinalRequest(
   }
   const referenceCount = (Array.isArray(imageUrls) ? imageUrls.length : 0)
     + (Array.isArray(images) ? images.length : 0)
+    + (Array.isArray(imgReferences) ? imgReferences.length : 0)
     + frameCount
     + (Array.isArray(roleImages) ? roleImages.length : 0)
     + contentImages

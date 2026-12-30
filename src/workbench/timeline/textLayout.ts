@@ -22,14 +22,25 @@ export function captionPreset(clip: TimelineTextClip) {
   return id === undefined ? CAPTION_PRESETS[4] : CAPTION_PRESETS.find(p => p.preset === id) ?? CAPTION_PRESETS[0]
 }
 
+/** WCAG 相对亮度；颜色来自 `#rrggbb` 或令牌里的 `rgb()/rgba()`，透明度不算。 */
+function luminance(css: string): number {
+  const channels = css.startsWith('#') ? [1, 3, 5].map(at => parseInt(css.slice(at, at + 2), 16)) : css.match(/[\d.]+/g)!.slice(0, 3).map(Number)
+  const [r, g, b] = channels.map(value => value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+/** 浅底上看得清：对比至少 3:1（WCAG 大字线）。比底还亮的字一定不到。 */
+const readsOnPill = (color: string): boolean => (luminance(filmFrame.pill) + 0.05) / (luminance(color) + 0.05) >= 3
+
 /** 这条字用什么颜色画：预览、导出成片和去剪映同一份。 */
 export function captionPaint(clip: TimelineTextClip) {
   const { preset, color, outline } = captionPreset(clip)
   const legacy = preset === 'legacy-bar'
+  const own = clip.look?.color
   return {
-    color: (clip.style === 'caption' && clip.look?.color) || (legacy ? filmFrame.text : color),
+    color: own || (legacy ? filmFrame.text : color),
     outline: outline ? { color: preset === 'punch-yellow-stroke' ? colors.punchOutline : colors.outline, width: outline } : undefined,
-    backdrop: legacy ? filmFrame.pill : preset === 'variety-dark-box' ? colors.box : undefined,
+    // 浅底胶囊上自己选的字色看不清，就换深色底；没选过颜色的不动。
+    backdrop: legacy ? (own && !readsOnPill(own) ? colors.box : filmFrame.pill) : preset === 'variety-dark-box' ? colors.box : undefined,
   }
 }
 
