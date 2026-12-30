@@ -455,7 +455,7 @@ describe('U1-3 等待中客户端取消了这次调用（真回环）', () => {
       controller.abort(new Error('client cancelled the tool call'))
       const ended = await Promise.race([settled, new Promise((resolve) => setTimeout(() => resolve('still-waiting'), 1_000))])
       // 让主进程那边先看到连接断开，再模拟人回来点「生成」。
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      await until(() => renderer.asks.length === 2, 'Nomi 收到撤回')
       expect.soft(renderer.asks[1]).toMatchObject({
         channel: 'generation.gate.withdraw', payload: { challengeId: renderer.asks[0]!.payload.challengeId },
       })
@@ -502,6 +502,7 @@ describe('U2-1 批准已被用掉，再拿同一张挑战来确认', () => {
     authority.consumeReceipt(String(approved.receiptToken))
     const again = authorities.confirmGenerationInNomi!({ challengeToken: challenge.token }).then((value) => value as Record<string, unknown>)
     await new Promise((resolve) => setTimeout(resolve, 20))
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是没有再弹第二张
     expect(renderer.asks.length).toBe(1)
     renderer.asks[1]?.answer({ confirmed: true })
     const result = await again
@@ -782,8 +783,7 @@ describe('U2-3 客户端路（预期变化）：已批未用再确认，再问�
     elicit.asks[0]!.answer(ACCEPT)
     const approved = await first
     const again = gate.requestGenerationConfirmation(projectionOf(challenge))
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(elicit.asks).toHaveLength(2)
+    await until(() => elicit.asks.length === 2, '第二次客户端确认')
     elicit.asks[1]!.answer(ACCEPT)
     const result = await again
     expect(result.receiptId).toBe(approved.receiptId)

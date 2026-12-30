@@ -106,12 +106,11 @@ export const GATE_INPUTS = Object.freeze({
   'check:model-face-snapshot': { roots: ['electron/shared/agentCapabilities', 'electron/agentLane', 'electron/capabilityCore'], exts: SOURCE_EXTS, files: ['scripts/model-face-baseline.json'], entries: ['scripts/check-model-face-frozen.mjs'], match: /^scripts\/model-face-baseline\// },
   'check:verb-host-shapes': { roots: ['electron/shared/agentCapabilities', 'electron/agentLane', 'electron/capabilityCore'], exts: SOURCE_EXTS, files: ['scripts/provenance-unverifiable-baseline.json', 'electron/shared/generationShotEnvelope.ts', 'electron/shared/capabilityModeManifest.ts'], entries: ['scripts/check-verb-host-conformance.mjs', 'electron/agentLane/laneVerbTransport.ts'] },
   // check:i18n 整道（中英两边键齐不齐、英文带数的有没有单复数、引用的键在不在词典里、文案谈没谈钱）：词典，和引用了文案键的源码。
-  // 2026-12-27：剪辑页那份缺单复数和动态键登记，推送前只跑了抄文案一段，云端十五分钟后才红。没碰文案的改动不跑；
-  // 按中文字样判错误的写法（check-i18n-fragile-match）出在没引用文案的文件里时，仍由云端拦。
+  // 2026-12-27：剪辑页那份缺单复数和动态键登记，推送前只跑了抄文案一段，云端十五分钟后才红。没碰文案的改动不跑。
   'check:i18n': {
     roots: ['src/i18n'], exts: ['ts'], holds: (file, source) => isCopySource(file) && hasCopyReference(source),
-    files: ['electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts', 'scripts/i18n-fragile-match-baseline.json'],
-    entries: ['scripts/check-i18n-count-plural.node-test.mjs', 'scripts/check-i18n-no-cost-claims.node-test.mjs', 'scripts/check-i18n-no-cost-claims.mjs', 'scripts/check-i18n-key-parity.ts', 'scripts/check-i18n-key-refs.ts', 'scripts/check-i18n-fragile-match.mjs'],
+    files: ['electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts'],
+    entries: ['scripts/check-i18n-count-plural.node-test.mjs', 'scripts/check-i18n-no-cost-claims.node-test.mjs', 'scripts/check-i18n-no-cost-claims.mjs', 'scripts/check-i18n-key-parity.ts', 'scripts/check-i18n-key-refs.ts'],
     follow: /^(?:scripts|tests)\//,
   },
   'test:control-contract': { roots: [], exts: [], files: [], entries: ['scripts/check-control-contract.test.mjs'] },

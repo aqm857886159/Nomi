@@ -809,8 +809,11 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
       await paid.walk.start({ first: true })
       await paid.lockToAuthorizedModels({ id: 'win' })
       fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, createRow(new Date().toISOString()))
-      await new Promise((resolve) => setTimeout(resolve, 700))
-      expect(seen.stopped > 0).toBe(stops)
+      if (stops) await vi.waitFor(() => expect(seen.stopped).toBeGreaterThan(0), { timeout: 20_000 })
+      else {
+        await new Promise((resolve) => setTimeout(resolve, 700))
+        expect(seen.stopped).toBe(0)
+      }
       await paid.finish(undefined)
     }
     process.exitCode = 0
@@ -991,7 +994,6 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
   })
 
   const createRow = (pathname = '/v1/videos/generations') => `${JSON.stringify({ kind: 'blocked', via: 'rehearsal-vendor', role: 'vendor', method: 'POST', host: 'api.apimart.ai', url: `https://api.apimart.ai${pathname}`, at: new Date().toISOString() })}\n`
-  const settle = (ms = 700) => new Promise((resolve) => setTimeout(resolve, ms))
 
   it('真问题 1 · 自己判请求体的脚本：兜底超时关了 App，脚本随后报的判据错不许吞 → 不过，错的原文进结果和收据', async () => {
     const { seen, deps, receipts, root } = fakeWalk()
@@ -999,8 +1001,7 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     await paid.walk.start({ first: true })
     await paid.lockToAuthorizedModels({ id: 'win' })
     fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, createRow())
-    await settle(1500)
-    expect(seen.stopped).toBeGreaterThan(0)
+    await vi.waitFor(() => expect(seen.stopped).toBeGreaterThan(0), { timeout: 20_000 })
     await paid.finish(new Error('样片没过：A1：请求体判据没过：omni_reference_task_type 是 "reference"，应是 edit'))
     expect(paid.walk.report.rehearsal).toMatchObject({ passed: false, status: 'failed', stoppedBy: 'idle' })
     expect(paid.walk.report.rehearsal.reason).toMatch(/兜底超时[\s\S]*omni_reference_task_type/)
@@ -1047,8 +1048,7 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     const { seen, deps, receipts, root } = fakeWalk()
     const paid = await openAndLock(deps, noKeyEnv(root))
     fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, createRow('/v1/chat/completions'))
-    await settle()
-    expect(seen.stopped).toBeGreaterThan(0)
+    await vi.waitFor(() => expect(seen.stopped).toBeGreaterThan(0), { timeout: 20_000 })
     process.exitCode = 1
     await paid.finish(new Error('Target page, context or browser has been closed'))
     expect(paid.walk.report.rehearsal).toMatchObject({ passed: false, status: 'brain-only', station: 'brain', stoppedBy: 'brain' })
