@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { strToU8, unzipSync, zipSync } from 'fflate'
 
 import {
+  isImportableTextPath,
   packageFromEnvelope,
   packageFromMarkdown,
   packageFromZipEntries,
   readFrontmatterName,
   stripCommonPrefix,
 } from './parseSkillImport'
+import { isSafeSkillFilePath } from '../../../electron/shared/skillPackageRules'
 
 const SKILL_MD = `---
 name: brand.promo
@@ -197,10 +199,7 @@ describe('shared skill-package path classification', () => {
     expect(result.skipped.sort()).toEqual(['C:/x.md', 'a /x.md'])
   })
 
-  it('uses the shared executable-zone and traversal rules', async () => {
-    const { isImportableTextPath } = await import('./parseSkillImport')
-    const { isSafeSkillFilePath } = await import('../../../electron/shared/skillPackageRules')
-
+  it('uses the shared executable-zone and traversal rules', () => {
     expect(isImportableTextPath).toBe(isSafeSkillFilePath)
     expect(isImportableTextPath('scripts\\run.py')).toBe(true)
     expect(isImportableTextPath('scripts/readme.md')).toBe(false)
