@@ -38,6 +38,7 @@ export default function ClipNodePreview({
   const [muted, setMuted] = React.useState(true)
   const fps = Math.max(1, timeline.fps || 30)
   const durationFrame = timeline.tracks.flatMap((track) => track.clips).reduce((max, clip) => Math.max(max, clip.endFrame), 0)
+  const totalTime = timelineTimecodePrecise(durationFrame, fps)
   const activeClip = resolveActiveClipsAtFrame(timeline, playheadFrame)[0] ?? null
   const videoClip = activeClip?.type === 'video' ? activeClip : null
   const rawVideoUrl = videoClip?.url ?? ''
@@ -121,8 +122,11 @@ export default function ClipNodePreview({
           className="shrink-0 bg-nomi-bg text-nomi-ink hover:bg-nomi-accent-soft hover:text-nomi-accent"
           onClick={() => setMuted((value) => !value)}
         />
-        <span className="tabular-nums shrink-0 whitespace-nowrap text-center font-mono text-micro text-nomi-ink-60">
-          {timelineTimecodePrecise(playheadFrame, fps)} / {timelineTimecodePrecise(durationFrame, fps)}
+        <span
+          className="tabular-nums shrink-0 whitespace-nowrap text-center font-mono text-micro text-nomi-ink-60"
+          style={{ width: `${2 * totalTime.length + 3}ch` }}
+        >
+          {timelineTimecodePrecise(playheadFrame, fps)} / {totalTime}
         </span>
         <input
           type="range"
