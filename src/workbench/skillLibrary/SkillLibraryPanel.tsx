@@ -330,7 +330,6 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       size={host}
       onOpen={() => setSelectedDirectory(skillDirectory(entry))}
       data-skill-card={entry.id}
-      data-board={page ? undefined : 'skills-drawer.card'}
       title={entry.title}
     >
       <LibraryEntryFace
@@ -342,7 +341,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
         )}
       />
     </LibraryStripCard>
-  ), [host, page])
+  ), [host])
 
   const list = (
     <LibrarySectionList

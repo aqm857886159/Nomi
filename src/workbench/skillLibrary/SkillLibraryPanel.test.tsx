@@ -123,7 +123,7 @@ describe('SkillLibraryContent', () => {
       expect(mineItem).toBeDefined()
       act(() => mineItem!.click())
 
-      const cards = () => Array.from(container.querySelectorAll('[data-skill-card][data-board="skills-drawer.card"]'),
+      const cards = () => Array.from(container.querySelectorAll('[data-library-host="drawer"] [data-skill-card]'),
         (item) => item.getAttribute('data-skill-card'))
       expect(cards()).toHaveLength(2)
       const search = container.querySelector<HTMLInputElement>('input[type="search"]')!
