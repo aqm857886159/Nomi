@@ -41,7 +41,7 @@ export type EditingPanelLayoutSlice = {
   /** 切 tab；顺带保证片库是展开的——收起时切 tab 等于什么都没发生。 */
   askTimelineAssets: (kinds: readonly AssetKind[] | null) => void
   setPreviewSourceTab: (tab: PreviewSourceTab) => void
-  /** 窗口窄到片库只剩一条时，人刚点开了它：片子让到 384。窗口宽窄一翻、关掉片库、点开右卡就没了。不存盘。 */
+  /** 窗口窄到片库自动收起时，人刚点开了它：片子让到 384。窗口宽窄一翻、关掉片库、点开右卡就没了。不存盘。 */
   editingSourceOpenedNow: boolean
   /** 右卡放不放得下并排，由剪辑页量那一排得出；`first` = 刚打开这一页的第一次对齐，不播过渡。 */
   setEditingRightCardFits: (fits: boolean, first?: boolean) => void
@@ -73,7 +73,7 @@ type LayoutActionName = {
 /**
  * 布局这一片每个动作让不让项目落盘——必须声明，不声明编译不过（表 `satisfies Record<LayoutActionName, …>`，
  * 同画布 CANVAS_ACTION_LAYERS 的做法）。
- * - `user`：人在剪辑页亲手改布局（菜单、收起条、拖缝、⌘Z、预设）；
+ * - `user`：人在剪辑页亲手改布局（菜单、收起/展开钮、拖缝、⌘Z、预设）；
  * - `agent`：Agent 的 `layout.write`；
  * - `display`：只改此刻怎么显示，或只是把存着的读回来——**不落盘**。
  * 落盘只有 commitEditingLayout 一个口，它只收非 display 层的动作名；新动作不归类、或拿 display 动作去落盘，都编译不过。

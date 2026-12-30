@@ -162,7 +162,7 @@ export async function deconstructToShotTable(
     })
     // 主进程回 null = 这次拆解被停下了（用户取消 / 项目换了 / 窗口没了）：不写结果、不落失败；
     // 表的终态由取消那一下（已取消）或下面 finally 的收敛（已中断）给。
-    if (!result) return id
+    if (!result || result.retryShot) return id
     // A completion from a departed project must never write into its successor.
     if (!canWrite()) return id
     // 用户在这次跑的中途按了「取消」：结果作废，取消态是终态，不许被迟到的 ready 拽回去。
@@ -239,10 +239,11 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
   if (!table || table.source.kind !== 'deconstruction' || !('rows' in table) || !table.rows || !projectId) return
   // 还没拆完时表里没有行，这一镜在读着的那份里。
   const reading = deconstructionReading(tableNodeId)?.find(shot => factRowId(shot.index) === rowId)
-  const order = reading?.index ?? table.rows.find(item => item.rowId === rowId)?.order
+  const shot = reading ?? table.rows.find(item => item.rowId === rowId)
   const source = canvas.nodes.find(node => node.id === table.source.sourceNodeId)
   const deconstruct = getDesktopBridge()?.video?.deconstruct
-  if (order === undefined || !source?.result?.url || !deconstruct || project.signal.aborted) return
+  if (!shot || !source?.result?.url || !deconstruct || project.signal.aborted) return
+  const order = 'index' in shot ? shot.index : shot.order
   const vision = await visionLegPayload(table)
   if (project.signal.aborted || getUndoJournalGeneration() !== generation || !isProjectExecutionContextCurrent(project)) return
   // 单镜重试也走同一条停止边界：没有取消按钮（不改界面），项目被换走 / 窗口要关时撤主进程那 1 次读图。
@@ -250,7 +251,8 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
   const stopMain = (): void => { stopMainDeconstruction(requestId) }
   project.signal.addEventListener('abort', stopMain, { once: true })
   noteShotReread(tableNodeId, order, undefined)
-  const result = await deconstruct({ requestId, projectBinding: project.binding, videoUrl: source.result.url, projectId, shotIndexes: [order], nodeId: tableNodeId, ...vision,
+  const result = await deconstruct({ requestId, projectBinding: project.binding, videoUrl: source.result.url, projectId, shotIndexes: [order],
+    retryShotRange: { startSeconds: shot.startSeconds, endSeconds: shot.endSeconds }, nodeId: tableNodeId, ...vision,
     customColumns: table.columns.filter(column => column.kind === 'custom').map(column => ({ name: column.columnId, hint: column.hint || column.labelKey })),
   }).catch((error: unknown) => {
     noteShotReread(tableNodeId, order, reading?.read)
@@ -268,6 +270,7 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
     const rows = latest.rows.map(item => item.rowId !== rowId ? item : {
       ...fresh, rowId: item.rowId, order: item.order, startSeconds: item.startSeconds, endSeconds: item.endSeconds,
       durationSeconds: item.durationSeconds, keyframeRef: item.keyframeRef ?? fresh.keyframeRef,
+      cells: { ...fresh.cells, dialogue: item.cells.dialogue ?? '' }, carriedOver: item.carriedOver,
     })
     return { ...latest, rows, source: { ...latest.source, failedShotIndexes: rows.filter(item => item.visionFailed).map(item => item.order) },
       revision: latest.revision + 1, updatedAt: new Date().toISOString() }
