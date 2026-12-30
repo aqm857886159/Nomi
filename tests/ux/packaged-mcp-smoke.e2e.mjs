@@ -294,6 +294,35 @@ try {
   assert(guiCapabilityDir === capabilityDir && gui.capabilityDir === capabilityDir, 'GUI and helper capability directories agree')
   const endpoint = await waitForEndpoint(capabilityDir, 10_000)
   assert(Boolean(endpoint), 'Packaged Nomi MCP HTTP endpoint is live')
+  if (process.platform === 'win32') {
+    // 只替代剪映编译器。用包内主进程走真实目录发布，防止仓库依赖或旧版 rename 冒充包内原生加载。
+    const loaded = await gui.app.evaluate(async ({ app }, draftsDir) => {
+      const p = process.getBuiltinModule('node:path')
+      const io = process.getBuiltinModule('node:fs').promises
+      const root = app.getAppPath()
+      if (!app.isPackaged || process.arch !== 'x64' || p.basename(root) !== 'app.asar') return false
+      const fromApp = process.getBuiltinModule('node:module').createRequire(p.join(root, 'package.json'))
+      const inBundle = file => file.startsWith(root + p.sep) || file.startsWith(root + '.unpacked' + p.sep)
+      if (!inBundle(fromApp.resolve('koffi'))) return false
+      const { publishDraft } = fromApp('./dist-electron/export/jianying/jianyingDraft.js')
+      await io.mkdir(draftsDir)
+      const name = '可删 打包检查'
+      const result = await publishDraft({
+        staging: p.join(draftsDir, 'stage'), draftsDir, name, spec: { tracks: [] }, signal: new AbortController().signal,
+        compile: async ({ outDir }) => {
+          await io.mkdir(outDir)
+          for (const file of ['draft_info.json', 'draft_content.json']) {
+            await io.writeFile(p.join(outDir, file), '{"tracks":[]}', { flag: 'wx' })
+          }
+        },
+      })
+      const native = Object.keys(fromApp.cache).filter(file => p.basename(file) === 'koffi.node')
+      return native.length === 1 && inBundle(native[0]) && result === p.join(draftsDir, name)
+        && (await io.readFile(p.join(result, 'draft_content.json'), 'utf8')) === '{"tracks":[]}'
+    }, path.join(tempRoot, 'packaged-jianying'))
+    assert(loaded, 'Windows x64 Jianying draft published with the packaged native module')
+    console.log('PACKAGED WINDOWS DRAFT PASS: native module loaded from the package, synthetic draft published')
+  }
   const evidence = []
   for (const client of clients) evidence.push(await smokeClient(client, { endpoint }))
   evidence.push(await smokeClient('generic', { signed: false, endpoint }))
