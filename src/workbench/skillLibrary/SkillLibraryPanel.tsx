@@ -10,9 +10,9 @@
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconPackage, IconUpload, IconWand } from '@tabler/icons-react'
+import { IconUpload, IconWand } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { DesignEmptyState, DesignSearchInput, WorkbenchIconButton } from '../../design'
+import { DesignEmptyState, DesignSearchInput, NomiLoadingMark, WorkbenchIconButton } from '../../design'
 import { notify } from '../../ui/notificationPolicy'
 import { showInfoToast } from '../../utils/showInfoToast'
 import { showUndoToast } from '../../utils/showUndoToast'
@@ -112,7 +112,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
     consumeContentDeepLink(requestId)
     if (matched) {
       setSelectedDirectory(skillDirectory(matched))
-    } else if (!error) {
+    } else if (error === null) {
       showInfoToast(t('libraries.skill.deepLinkNotFound', { slug }), `skill-deep-link:${slug}`)
     }
   }, [pendingDeepLink, loaded, loading, error, allEntries, t])
@@ -131,13 +131,10 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const width = useElementWidth(scrollElementRef, 'content') ?? 0
   const columns = libraryColumns(width, { minCardWidth: spec.minCardWidth, gap: spec.columnGap, max: spec.maxColumns })
   const trimmedQuery = query.trim()
-  const mineEmpty = category === LIBRARY_SECTION_MINE
-    && !trimmedQuery
-    && !sections.find((section) => section.id === LIBRARY_SECTION_MINE)?.items.length
-  // 图 13：「我的」空着时在抽屉里直接露出现成的技能，避免把整页遮成空态。
-  const revealReadyMade = !page && loaded && !loading && !error && mineEmpty
-    && sections.some((section) => section.segment === 'builtin' && section.items.length > 0)
-  const effectiveCategory = revealReadyMade ? LIBRARY_CATEGORY_ALL : category
+  // 图 13：分类仍是「我的」，按搜索前的个人库判空，所见的内置卡也能搜到。
+  const showBuiltins = category === LIBRARY_SECTION_MINE && loaded && !loading && error === null
+    && !sections.some((section) => section.segment === 'mine' && section.items.length > 0)
+  const effectiveCategory = showBuiltins ? LIBRARY_CATEGORY_ALL : category
   const views = React.useMemo(() => librarySectionsView(sections, {
     category: effectiveCategory,
     match: trimmedQuery ? (entry) => matchesGalleryQuery(entry, trimmedQuery) : undefined,
@@ -306,24 +303,20 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
 
   const receipts = Object.entries(feedback).filter(([, message]) => message)
   const nothing = !views.some((view) => view.items.length > 0)
-  const emptyState = revealReadyMade ? (
-    <div
-      className="mb-3 rounded-nomi border border-nomi-line bg-nomi-ink-05/40 px-3 py-2 text-caption text-nomi-ink-60"
-      data-library-mine-empty
-      data-board="skills-drawer.mine-empty-hint"
-    >
-      {t('libraries.skill.mineEmptyInline')}
-    </div>
-  ) : mineEmpty ? (
-    <div className="flex min-h-full items-center justify-center" data-library-mine-empty>
+  const status = !items.length && (!loaded || loading) ? (
+    <div data-library-loading>
       <DesignEmptyState
-        icon={<span className="grid size-11 place-items-center rounded-panel bg-nomi-ink-05 text-nomi-ink-40"><IconPackage size={20} stroke={1.5} /></span>}
-        title={t('libraries.skill.noMine')}
-        description={t('libraries.skill.mineEmptyHint')}
-        className="[&>div:last-child]:max-w-[440px]"
+        icon={<NomiLoadingMark size={28} />}
+        title={t('workspace.loading', { label: t('sidebar.skillLibrary') })}
+        density="inline"
       />
     </div>
-  ) : nothing ? (
+  ) : !items.length && error !== null ? (
+    <div data-library-error role="alert">
+      <DesignEmptyState title={t('errors.chunkFailed', { label: t('sidebar.skillLibrary') })} density="inline" />
+    </div>
+  ) : null
+  const emptyState = nothing ? (
     <DesignEmptyState
       title={trimmedQuery ? t('libraries.skill.noMatch') : t('libraries.skill.noBuiltin')}
       action={trimmedQuery ? <LibraryFilterReset setQuery={setQuery} resetFilters={() => setCategory(LIBRARY_CATEGORY_ALL)} /> : undefined}
@@ -365,7 +358,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       scrollRef={setScrollElement}
       className={page ? 'pb-8 pr-1' : 'px-3 pb-3 pt-1'}
     >
-      {emptyState}
+      {status ?? emptyState}
     </LibrarySectionList>
   )
 

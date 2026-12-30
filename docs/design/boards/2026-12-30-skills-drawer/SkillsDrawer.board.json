@@ -16,16 +16,16 @@
     "canvas": "左栏「技能」抽屉卡片标题与说明改用大白话写清替创作者做什么，去掉术语与套件名；「我的」空着时直接把现成技能露出来。",
     "source": "D-1227-home-and-guides-skills-drawer"
   },
-  "designIntent": "创作者在项目内打开左栏「技能」抽屉时，每张卡片一眼读懂产出结果，不必先理解工业化套件、FACS、3D-BOX 或灰模预演等内部术语；切到「我的」尚无个人技能时，抽屉保留轻提示并直接列出下方现成技能，同时详情弹窗绑定技能 ID，切换语言或刷新库时文案实时同步。",
+  "designIntent": "创作者在项目内打开左栏「技能」抽屉时，每张卡片一眼读懂产出结果，不必先理解工业化套件、FACS、3D-BOX 或灰模预演等内部术语；切到「我的」尚无个人技能时，抽屉直接列出内置技能，可按原搜索框检索，同时详情弹窗绑定技能 ID，切换语言或刷新库时文案实时同步。",
   "priorArt": "designs/library/2026-12-27-home-and-guides@5e4e74f0558e317ec111fd3506a8ab2be9aecd4a",
   "boundarySheet": [
     {
       "where": "项目内「技能」抽屉（全部 / 我的为空，1280×800 与 700×720 中英双轨）",
-      "max": "搜索框 + 分类筛选 + 大白话技能卡列表（「我的」为空时顶部一行轻提示 + 下方现成技能）",
+      "max": "搜索框 + 分类筛选 + 大白话技能卡列表（「我的」为空时直接列内置技能）",
       "source": "src/workbench/skillLibrary/SkillLibraryPanel.tsx",
       "layout": "沿用既有抽屉壳与虚拟列表宽度；「我的」为空时不铺整屏空态阻断挑技能，窄窗 700×720 零横向溢出。",
       "board": "SkillsDrawer",
-      "element": "skills-drawer.mine-empty-hint"
+      "element": "skills-drawer.card"
     },
     {
       "where": "内置技能卡片标题与说明（中英双轨）",
@@ -53,7 +53,7 @@
   "appearsInExcluded": [
     {
       "file": "src/workbench/library/ProjectLibraryPage.tsx",
-      "reason": "项目库宽页保留独立的「我的」空态导入引导，仅项目内抽屉在「我的」为空时直接露出现成技能。"
+      "reason": "项目库宽页由 2026-10-24/SkillLibrary.board.json 登记，与抽屉共用相同的分类和检索。"
     }
   ],
   "functionCensus": [
@@ -69,7 +69,7 @@
       "censusId": "SKILLS-DRAWER-2",
       "function": "抽屉「我的」为空时直接露出现成技能",
       "before": "抽屉切到「我的」没有个人技能时整屏显示空态，盖住了所有现成技能",
-      "after": "skills-drawer.mine-empty-hint",
+      "after": "skills-drawer.card",
       "placement": "direct",
       "ifRemoved": "新用户切到「我的」后只剩空白提示，需要再切回全部才能挑现成技能"
     }
@@ -82,24 +82,6 @@
     }
   ],
   "elements": [
-    {
-      "id": "skills-drawer.mine-empty-hint",
-      "region": "技能抽屉选中「我的」且尚无个人技能时的列表顶部",
-      "label": "一行轻提示「还没有自己的技能，可以先试试下面这些现成的。」并在下方直接展示现成技能",
-      "change": "added",
-      "states": [
-        "narrow",
-        "zh-en",
-        "dark"
-      ],
-      "component": "src/workbench/skillLibrary/SkillLibraryPanel.tsx",
-      "status": "implemented",
-      "anchor": "[data-board=\"skills-drawer.mine-empty-hint\"]",
-      "assertions": [
-        "抽屉选中「我的」且无个人技能时显示顶部轻提示并在下方直接露出内置现成技能卡片",
-        "输入无匹配搜索词时仍显示搜索空态与重置按钮，不误显示现成列表"
-      ]
-    },
     {
       "id": "skills-drawer.card",
       "region": "技能抽屉内容列表中的内置技能卡",
@@ -115,7 +97,9 @@
       "anchor": "[data-board=\"skills-drawer.card\"]",
       "assertions": [
         "全部内置技能标题与创作者说明不含工业化套件/全资产大师/FACS/3D-BOX/灰模预演/白模预演/好莱坞剧作法等术语",
-        "点开技能详情后切换语言或刷新技能列表，详情标题与简介实时更新"
+        "点开技能详情后切换语言或刷新技能列表，详情标题与简介实时更新",
+        "个人库为空时选中我的，直接露出内置卡，搜可见标题命中同一卡片；加入个人技能后只列自己的。",
+        "输入无匹配搜索词时仍显示搜索空态与重置按钮，不误显示现成列表"
       ]
     }
   ]

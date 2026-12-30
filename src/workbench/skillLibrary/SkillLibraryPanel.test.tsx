@@ -105,7 +105,7 @@ describe('SkillLibraryContent', () => {
     document.body.innerHTML = ''
   })
 
-  it('reveals ready-made built-in skills under a compact hint when Mine is empty in drawer host, while keeping search no-match intact', () => {
+  it('searches the visible built-ins in an empty Mine drawer without an extra hint', () => {
     state.items = [
       builtinSkill('camera-previs-guide', '运镜', 'Camera moves', '定好机位和镜头走法', 'Plan camera moves'),
       builtinSkill('director-3dbox', '先看站位', 'Block it first', '摆出人物站位和机位', 'Block characters first'),
@@ -123,18 +123,23 @@ describe('SkillLibraryContent', () => {
       expect(mineItem).toBeDefined()
       act(() => mineItem!.click())
 
-      const hint = container.querySelector('[data-library-mine-empty][data-board="skills-drawer.mine-empty-hint"]')
-      expect(hint).not.toBeNull()
-      expect(hint?.textContent).toBe('libraries.skill.mineEmptyInline')
-      const cards = container.querySelectorAll('[data-skill-card][data-board="skills-drawer.card"]')
-      expect(cards).toHaveLength(2)
-
+      const cards = () => Array.from(container.querySelectorAll('[data-skill-card][data-board="skills-drawer.card"]'),
+        (item) => item.getAttribute('data-skill-card'))
+      expect(cards()).toHaveLength(2)
       const search = container.querySelector<HTMLInputElement>('input[type="search"]')!
-      act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'zzznomatch404')
+      const type = (value: string) => act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value)
         search.dispatchEvent(new Event('input', { bubbles: true }))
       })
-      expect(container.querySelector('[data-board="skills-drawer.mine-empty-hint"]')).toBeNull()
+      type(state.items[0].label)
+      expect(cards()).toEqual(['skill:camera-previs-guide'])
+      act(() => container.querySelector<HTMLButtonElement>('[data-skill-card]')!.click())
+      expect(container.querySelector('[data-skill-detail]')?.getAttribute('data-skill-detail')).toBe('camera-previs-guide')
+      act(() => container.querySelector<HTMLButtonElement>('[data-detail-close]')!.click())
+      type('')
+      expect(cards()).toHaveLength(2)
+      expect(container.querySelector('[data-library-mine-empty]')).toBeNull()
+      type('zzznomatch404')
       expect(container.querySelectorAll('[data-skill-card]')).toHaveLength(0)
       expect(container.textContent).toContain('libraries.skill.noMatch')
       const reset = [...container.querySelectorAll('button')]
@@ -145,23 +150,27 @@ describe('SkillLibraryContent', () => {
     }
   })
 
-  it('keeps the full empty state without revealing built-ins when Mine is empty in page host', () => {
-    state.items = [
-      builtinSkill('camera-previs-guide', '运镜', 'Camera moves', '定好机位和镜头走法', 'Plan camera moves'),
-    ]
-    const container = document.createElement('div')
-    document.body.appendChild(container)
+  it('shows built-ins on the empty Mine page only until a personal skill appears', () => {
+    const ready = builtinSkill('camera-previs-guide', '运镜', 'Camera moves', '定好机位和镜头走法', 'Plan camera moves')
+    state.items = [ready]
+    const container = document.body.appendChild(document.createElement('div'))
+    const toolbar = document.createElement('div')
     const root = createRoot(container)
+    const render = () => act(() => root.render(<SkillLibraryContent host="page" toolbarHost={toolbar} />))
     try {
-      act(() => root.render(<SkillLibraryContent host="page" toolbarHost={null} />))
-      const mineTab = container.querySelector<HTMLButtonElement>('[data-library-category="mine"]')
-      expect(mineTab).not.toBeNull()
-      act(() => mineTab!.click())
+      render()
+      const mineTab = container.querySelector<HTMLButtonElement>('[data-library-category="mine"]')!
+      act(() => mineTab.click())
+      expect(container.querySelector('[data-skill-card="skill:camera-previs-guide"]')).not.toBeNull()
+      expect(container.querySelector('[data-library-mine-empty]')).toBeNull()
+      expect(toolbar.querySelector<HTMLButtonElement>('[data-skill-import]')?.disabled).toBe(false)
+      expect(toolbar.querySelector<HTMLButtonElement>('[data-skill-new]')?.disabled).toBe(true)
 
-      expect(container.querySelector('[data-library-mine-empty]')).not.toBeNull()
-      expect(container.querySelector('[data-board="skills-drawer.mine-empty-hint"]')).toBeNull()
-      expect(container.textContent).toContain('libraries.skill.noMine')
-      expect(container.querySelectorAll('[data-skill-card]')).toHaveLength(0)
+      state.items = [ready, { ...ready, origin: 'user', name: 'personal', directoryName: 'personal', curation: undefined }]
+      render()
+      expect(mineTab.getAttribute('aria-current')).toBe('true')
+      expect(container.querySelector('[data-skill-card="skill:camera-previs-guide"]')).toBeNull()
+      expect(container.querySelector('[data-skill-card="skill:personal"]')).not.toBeNull()
     } finally {
       act(() => root.unmount())
     }
