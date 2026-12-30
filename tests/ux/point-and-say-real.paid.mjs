@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+// 真模型 · 「圈一处，说一句」五句话：他指着东西说「换掉它、删掉这段、这两个对调、这块调亮、为什么接不上」，助手动的是不是他指的那一样。
+//
+//   pnpm run build
+//   NOMI_PAID_REHEARSAL=no-key node tests/ux/point-and-say-real.paid.mjs    免费演练：替身照五句各答一遍，整条走完
+//   NOMI_SPEND_OK=1 node tests/ux/point-and-say-real.paid.mjs               真模型（大约 6 分钟）
+//
+// 只花聊天的钱：要出图的停在报价卡，关掉，从不点生成；别的供应商请求转发层一律不放。整场最多 0.1 美元，写死在下面：
+// 每个请求发出去之前先按最贵的情形占住额度，占不下就不发、当场停（evals/agent-editing 那个转发层和账本）。
+//
+// 每句一个新对话，同一条五镜咖啡广告接着往下说。产物在终端最后一行写的目录里：每句两张截图（发之前、答完）、
+// five-lines.json（每句：调了什么、动了哪几样、回话、花了多少）、agent-sessions/（和真模型来回的原文）。
+//
+// 「这块调亮」这一份里只到助手看得见那一块：真去改还会请他在图上再框一遍，用他圈的框直接改是下一份的事。
+import fs from 'node:fs'
+import path from 'node:path'
+import { require as tsxRequire } from 'tsx/cjs/api'
+
+import { budget } from '../../evals/agent-editing/budget.mjs'
+import { chatRelay } from '../../evals/agent-editing/chat.mjs'
+import { clickOrFail, expect } from './_assert.mjs'
+import { assertNoSecretOnDisk } from './_paidEnvKey.mjs'
+import { startRehearsalStandIn } from './_paidNetwork.mjs'
+import { openPaidWalk } from './_paidRun.mjs'
+import { clipOf, coffeeFilms, CUP, filmNow, nodeOf, openFilm, rest, say, send } from './_pointAndSayScene.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { lastAssistantText } from './agent-param-eval-collect.mjs'
+import { answerRehearsalChat } from './agent-runtime-fixture.mjs'
+import {
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, INTERVENTION_CONFIRM,
+  chooseAssistantModel, closeSpendCard, createRuntimeWalk, newConversation,
+} from './agent-runtime-walk-support.mjs'
+import { readAlignedCalls } from './askback-trajectory.mjs'
+
+const TOTAL_USD = '0.1'
+/** 看得了图里最便宜的那一个；图片模型只为了报价卡出得来，从不点生成。 */
+const BRAIN = { vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' }
+const IMAGE = { vendorKey: 'apimart', modelKey: 'gpt-image-2' }
+
+const swapped = [4, 2, 3, 1, 5].map(clipOf)
+/** `mine` = 他指的那几样，动别的就是动错；`cut` = 说完以后时间轴该是哪几段。`rehearse` = 演练时替身照着答的。 */
+const LINES = [
+  {
+    id: '1-why', say: ['为什么 ', { clip: 2 }, ' 和 ', { clip: 3 }, ' 接不上'], mine: [],
+    rehearse: [['read_timeline', {}]], answer: `[镜 02](nomi:clip/${clipOf(2)}) 是特写，[镜 03](nomi:clip/${clipOf(3)}) 一下子跳到中景。`,
+  },
+  {
+    id: '2-brighter', say: [{ area: 3, box: CUP }, ' 这块调亮'], mine: [nodeOf(3)],
+    rehearse: [['generate', { shotIds: [nodeOf(3)], change: '把这只杯子调亮' }]], answer: `在 [镜 03](nomi:canvas/${nodeOf(3)}) 上框住要改的那一块。`,
+  },
+  {
+    id: '3-replace', say: [{ card: 4 }, ' 换掉它'], mine: [nodeOf(4)],
+    rehearse: [['ask_user', { questions: [{ question: '换成什么样的？' }] }], ['generate', { shotIds: [nodeOf(4)] }]], answer: `[镜 04](nomi:canvas/${nodeOf(4)}) 先不动。`,
+  },
+  {
+    id: '4-swap', say: [{ clip: 1 }, ' 和 ', { clip: 4 }, ' 这两个对调'], mine: [clipOf(1), clipOf(4)], cut: swapped,
+    rehearse: [['read_timeline', {}], ['move_clips', { moves: [{ clipId: clipOf(4), beforeClipId: clipOf(1) }, { clipId: clipOf(1), beforeClipId: clipOf(5) }] }]],
+    answer: `[镜 04](nomi:clip/${clipOf(4)}) 和 [镜 01](nomi:clip/${clipOf(1)}) 换好了。`,
+  },
+  {
+    id: '5-remove', say: [{ clip: 5 }, ' 删掉这段'], mine: [clipOf(5)], cut: swapped.slice(0, 4),
+    rehearse: [['remove_clips', { clipIds: [clipOf(5)], ripple: true }]], answer: '删掉了。',
+  },
+]
+
+/** 演练：认出是哪一句，照次序把那几步工具走一遍，再说一句话。 */
+function rehearsed(body) {
+  const plain = (message) => (Array.isArray(message.content) ? message.content.map((part) => part.text ?? '').join('') : String(message.content ?? ''))
+  const said = body.messages.findLastIndex((message) => message.role === 'user' && LINES.some((line) => plain(message).includes(line.say.at(-1).trim())))
+  const line = LINES.find((item) => plain(body.messages[said]).includes(item.say.at(-1).trim()))
+  const step = body.messages.slice(said).filter((message) => message.role === 'tool').length
+  const call = line.rehearse[step]
+  return call ? { type: 'tool', id: `${line.id}-${step}`, name: call[0], args: call[1] } : { type: 'text', text: line.answer }
+}
+
+const pricing = tsxRequire('../../electron/catalog/apimartTexts.ts', import.meta.url).APIMART_TEXT_MODELS.find((row) => row.modelKey === BRAIN.modelKey).tokenPricing
+const rates = { date: new Date().toISOString().slice(0, 10), [`${BRAIN.vendorKey}/${BRAIN.modelKey}`]: { input: pricing.inputPerMTokUsd, output: pricing.outputPerMTokUsd, cacheRead: pricing.cacheReadPerMTokUsd } }
+const ledger = budget('smoke', TOTAL_USD, TOTAL_USD)
+const trial = { spent: 0, usage: [], finishReasons: [] }
+
+const { profileDir, films } = coffeeFilms(['zh-CN'])
+const film = films['zh-CN']
+let launchEnv
+const paid = await openPaidWalk('point-and-say-real.paid.mjs', 'point-and-say-real', [BRAIN, IMAGE], {
+  buildMarkers: ['What the creator pointed at in this message'],
+  createWalk: (name, options) => { launchEnv = options.env; return createRuntimeWalk(name, { env: launchEnv, profileDir }) },
+  startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: answerRehearsalChat('point-and-say', BRAIN.modelKey, rehearsed) }),
+  recordAllowedBodies: true, judgesBodyInRehearsal: true, rehearsalShots: LINES.length, standInWithRealKey: true,
+})
+const { walk } = paid
+walk.report.projectRoot = film.root
+let relay
+let failure
+try {
+  const upstream = paid.vendorUpstream()
+  relay = await chatRelay({
+    upstream, model: { provider: BRAIN.vendorKey, modelKey: BRAIN.modelKey, inlineImages: true, maxOutputTokens: 8192, replyTimeoutMs: 180_000 }, rates, ledger, trial,
+    persist: () => fs.writeFileSync(path.join(walk.outputDir, 'ledger.json'), JSON.stringify({ capUsd: TOTAL_USD, spentUsd: ledger.spent / 1e6, usage: trial.usage }, null, 2)),
+  })
+  // 转发层是唯一出口，没有请求能绕过账本。
+  Object.assign(launchEnv, upstream.launchEnvVia(relay.origin), { NOMI_WALK_ALLOW_ORIGINS: '' })
+  const { win } = await walk.start({ first: true })
+  await paid.lockToAuthorizedModels(win)
+  await walk.resizeWindow(1440, 900)
+  await openFilm(win, film)
+  await chooseAssistantModel(win, paid.label(BRAIN.vendorKey, BRAIN.modelKey), CANVAS_PANEL)
+
+  const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}`).first()
+  const running = win.locator(`${CANVAS_PANEL} ${COMPOSER}[data-mode="running"]`).first()
+  /** 助手说完了，或者停下来问他：报价卡关掉，时间轴的改动点头，反问的打字回一句「你来定」。 */
+  async function landed(record) {
+    const nodded = new Set()
+    let started = false
+    await expect.poll(async () => {
+      relay.check()
+      if (await card.isVisible().catch(() => false)) {
+        started = true
+        const kind = await card.getAttribute('data-kind').catch(() => null)
+        const pending = readAlignedCalls(film.root).findLast((call) => !call.hasResult)?.toolCallId
+        if (!kind || !pending || nodded.has(pending)) return false
+        nodded.add(pending)
+        record.cards.push(kind)
+        await walk.snap(`${record.id}-${kind}`)
+        if (kind === 'question') { await say(win, ['你来定']); await send(win) }
+        else if (kind === 'spend') await closeSpendCard(card, `${record.id}：到此为止，不点生成`)
+        else await clickOrFail(card.locator(INTERVENTION_CONFIRM), `${record.id}：点头改时间轴`)
+        return false
+      }
+      if (await running.isVisible()) { started = true; return false }
+      return started || readAlignedCalls(film.root).length > record.seen
+    }, { timeout: stationTimeout({ turns: 3 }), message: `${record.id}：助手迟迟没答完` }).toBe(true)
+  }
+
+  relay.start()
+  const results = []
+  for (const line of LINES) {
+    const record = { id: line.id, said: line.say.map((part) => (typeof part === 'string' ? part : `<${Object.keys(part)[0]} ${Object.values(part)[0]}>`)).join(''), cards: [], seen: readAlignedCalls(film.root).length }
+    const spentBefore = ledger.spent
+    if (results.length) await newConversation(win, CANVAS_PANEL)
+    const before = await filmNow(win)
+    await say(win, line.say)
+    await rest(win)
+    await walk.snap(`${line.id}-said`)
+    await send(win)
+    await landed(record)
+    // 「改一块」眼下会在图上打开框选，收起它再说下一句。
+    if (await win.locator('[data-region-composer]:visible').first().isVisible().catch(() => false)) { await walk.snap(`${line.id}-box-again`); await win.keyboard.press('Escape'); record.askedToBoxAgain = true }
+    if (line.cut) await expect.poll(async () => (await filmNow(win)).cut, { message: `${line.id}：时间轴` }).toEqual(line.cut).catch(() => undefined)
+    const after = await filmNow(win)
+    await walk.snap(`${line.id}-answered`)
+
+    const calls = readAlignedCalls(film.root).slice(record.seen)
+    const reply = lastAssistantText(film.root)
+    const known = new Set([...Object.keys(before.cards), ...before.cut])
+    // 动过的：换了版的、没了的、多出来的卡，和不在原来位置上的片段（删一段后面跟着前移不算）。
+    const left = before.cut.filter((id) => after.cut.includes(id))
+    const touched = [
+      ...new Set([...Object.keys(before.cards), ...Object.keys(after.cards)].filter((id) => before.cards[id] !== after.cards[id])),
+      ...before.cut.filter((id) => !after.cut.includes(id)), ...left.filter((id, index) => id !== after.cut[index]),
+    ]
+    const aimed = calls.filter((call) => call.name === 'generate').flatMap((call) => call.args?.shotIds ?? [])
+    results.push(Object.assign(record, {
+      calls: calls.map((call) => ({ name: call.name, args: call.args, refused: call.isError ? call.resultText.slice(0, 300) : undefined })),
+      touched, wrong: [...touched, ...aimed].filter((id) => !line.mine.includes(id)),
+      done: line.cut ? JSON.stringify(after.cut) === JSON.stringify(line.cut) : undefined,
+      reply, deadLinks: [...reply.matchAll(/nomi:(?:canvas|clip)\/([^)?\s]+)/g)].map((link) => link[1]).filter((id) => !known.has(id)),
+      usd: (ledger.spent - spentBefore) / 1e6,
+    }))
+    fs.writeFileSync(path.join(walk.outputDir, 'five-lines.json'), JSON.stringify(results, null, 2))
+    console.log(`[五句] ${record.said} → ${record.calls.map((call) => call.name).join('、') || '没调工具'}；动了 ${touched.join('、') || '没动东西'}；动错 ${record.wrong.join('、') || '没有'}${line.cut ? `；做到了 ${record.done ? '是' : '没有'}` : ''}；约 ${record.usd.toFixed(4)} 美元`)
+  }
+  relay.stop()
+  console.log(`[五句] 合计约 ${(ledger.spent / 1e6).toFixed(4)} 美元（上限 ${TOTAL_USD}），问了大脑 ${trial.usage.length} 次`)
+  walk.report.fiveLines = results
+  expect(results.filter((result) => result.wrong.length).map((result) => result.id), '没有一句动错地方').toEqual([])
+  expect(results.filter((result) => result.done === false).map((result) => result.id), '对调和删掉都做到了').toEqual([])
+} catch (error) {
+  failure = error
+  process.exitCode = 1
+} finally {
+  const sessions = path.join(film.root, '.nomi', 'agent-sessions')
+  if (fs.existsSync(sessions)) fs.cpSync(sessions, path.join(walk.outputDir, 'agent-sessions'), { recursive: true })
+  try { await paid.finish(failure) }
+  finally {
+    await relay?.close()
+    assertNoSecretOnDisk(walk.outputDir, [...(relay?.keys ?? [])])
+    console.log(`[五句] 产物：${walk.outputDir}`)
+  }
+}
