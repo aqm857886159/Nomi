@@ -46,7 +46,7 @@ export const APIMART_WHISPER_ARCHETYPE: ModelArchetype = {
       url: "https://docs.apimart.ai/en/api-reference/audios/whisper-1.md",
       checkedAt: "2026-12-30",
       vendorKey: "apimart",
-      covers: "POST /v1/audio/transcriptions model whisper-1; multipart file up to 25 MB, optional language (ISO-639-1), optional prompt (<=224 tokens), optional temperature (0-1), verbose_json segments.",
+      covers: "POST /v1/audio/transcriptions model whisper-1; multipart file up to 25 MB, optional language (ISO-639-1), optional temperature (0-1), verbose_json segments.",
     },
   ],
   modes: [

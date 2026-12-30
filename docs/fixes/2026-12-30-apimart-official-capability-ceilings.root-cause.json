@@ -2,7 +2,7 @@
   "schema_version": 3,
   "id": "2026-12-30-apimart-official-capability-ceilings",
   "problem_type": "apimart-capability-ceiling-truncation-and-cross-vendor-drift",
-  "symptom": "APIMart image, audio, and text models dropped official reference ceilings, custom official aliases, audio parameters, and text context windows/reasoning levels (e.g., nano-banana APIMart capped at 10 refs instead of 14, missing official custom aliases like gpt-image-2-ext/nano-banana-ext, whisper-1 dropping prompt/temperature/ISO-639-1 languages and 25MB pre-send guard, suno-sounds dropping audio_format, lyria-3.5 dropping lyrics/seed, seed-audio-1.5 allowing preset_voice to exceed 6 audio_urls or mix uploaded audio with image_urls, and 4 text models missing piOwnerMap/relayOverrides facts).",
+  "symptom": "APIMart image, audio, and text models dropped official reference ceilings, custom official aliases, audio parameters, and text context windows/reasoning levels (e.g., nano-banana APIMart capped at 10 refs instead of 14, missing official custom aliases like gpt-image-2-ext/nano-banana-ext, whisper-1 dropping temperature/ISO-639-1 languages and 25MB pre-send guard, suno-sounds dropping audio_format, lyria-3.5 dropping lyrics/seed, seed-audio-1.5 allowing preset_voice to exceed 6 audio_urls or mix uploaded audio with image_urls, and 4 text models missing piOwnerMap/relayOverrides facts).",
   "direct_cause": "Archetype declarations, audio catalog mappings, and piOwnerMap.json omitted vendor-specific APIMart overrides, official custom aliases, official audio parameters, pre-send request validation, and existing pi-ai@1.10.0 model rows or relayOverrides.",
   "class_root": "Capability intake lacked per-vendor ceiling declarations and shared pre-send boundary checks across image, audio, and text models, allowing shared archetypes to silently inherit narrower sibling limits and letting audio/text parameters diverge from live official vendor specifications.",
   "affected_population": [
@@ -39,7 +39,7 @@
       "kind": "official-doc",
       "url": "https://docs.apimart.ai/en/api-reference/audios/whisper-1.md",
       "checked_at": "2026-12-30",
-      "purpose": "Verify whisper-1 supports prompt (<=224 tokens), temperature (0-1), ISO-639-1 language codes, and 25 MB max file size."
+      "purpose": "Verify whisper-1 supports temperature (0-1), ISO-639-1 language codes, and 25 MB max file size."
     },
     {
       "kind": "official-doc",
@@ -116,7 +116,7 @@
     {
       "path": "electron/audioTaskRunner.ts",
       "symbol": "runAudioTask",
-      "responsibility": "Enforces Whisper 25 MB upload bound and forwards declared prompt/temperature multipart fields."
+      "responsibility": "Enforces Whisper 25 MB upload bound and forwards declared temperature/language multipart fields without leaking hidden stale prompt text."
     },
     {
       "path": "electron/shared/modelArchetypes/nanoBanana.ts",
@@ -140,7 +140,7 @@
       "path": "electron/catalog/apimartAudios.ts",
       "entry_point": "APIMART_AUDIO_MODELS",
       "disposition": "enforced",
-      "evidence": "Wired Whisper prompt/temperature, Suno Sounds audio_format, and Lyria 3.5 lyrics/seed (toString) directly in single-source create operations."
+      "evidence": "Wired Whisper temperature, Suno Sounds audio_format, and Lyria 3.5 lyrics/seed (toString) directly in single-source create operations while omitting request.prompt from Whisper transcribe."
     }
   ],
   "recurrence_of": null,

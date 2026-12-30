@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { desktopT } from "../desktopStrings";
+import * as vendorHttp from "../vendor/vendorHttp";
 import { BUILTIN_VOICE_SUCCESSORS } from "../shared/audioCapabilities/seedAudio15WireFacts";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
@@ -53,7 +54,7 @@ describe("APIMart official capability ceiling remediation (Image / Video / Audio
     expect(resolveModelArchetype({ vendorKey: "apimart", modelKey: "gpt-image-2-ext" }, { variant: EVERY_VARIANT })?.id).toBe("gpt-image-2");
   });
 
-  it("wires official Whisper prompt/temperature/languages and rejects >25MB uploads pre-send", async () => {
+  it("wires official Whisper temperature/languages, omits hidden stale prompt, and rejects >25MB uploads pre-send", async () => {
     const whisper = APIMART_AUDIO_MODELS.find((row) => row.modelKey === "whisper-1")!;
     const mapping = whisper.mappings[0]!;
     const archetype = getArchetypeById("apimart-whisper")!;
@@ -63,7 +64,7 @@ describe("APIMart official capability ceiling remediation (Image / Video / Audio
     expect(tempControl).toMatchObject({ type: "number", min: 0, max: 1, step: 0.1 });
 
     const sentFields: Record<string, string> = {};
-    const request = { kind: "transcribe" as const, prompt: "Nomi studio glossary", extras: { language: "es", temperature: 0.2, file: "https://example.com/clip.mp3" } };
+    const request = { kind: "transcribe" as const, prompt: "隐藏未清掉的旧配音台词", extras: { language: "es", temperature: 0.2, file: "https://example.com/clip.mp3" } };
     const params = taskTemplateParams(request, { vendorKey: "apimart", modelKey: "whisper-1", modelMeta: { archetypeId: "apimart-whisper" }, operation: mapping.create });
     const context = buildTemplateContext({ request, params, model: { modelKey: "whisper-1" }, modelKey: "whisper-1", apiKey: "fixture-only" });
     await executeMultipartOperation({
@@ -77,11 +78,41 @@ describe("APIMart official capability ceiling remediation (Image / Video / Audio
         return { text: "hola" };
       },
     });
-    expect(sentFields).toMatchObject({ model: "whisper-1", language: "es", prompt: "Nomi studio glossary", temperature: "0.2", response_format: "verbose_json" });
+    expect(sentFields).toEqual({ model: "whisper-1", language: "es", temperature: "0.2", response_format: "verbose_json" });
+    expect(sentFields).not.toHaveProperty("prompt");
 
-    const oversizedDataUrl = `data:audio/mpeg;base64,${Buffer.alloc(25 * 1024 * 1024 + 16).toString("base64")}`;
     const apimartVendor = seeded.vendors.find((v) => v.key === "apimart") as Vendor;
     const whisperModel = seeded.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "whisper-1")!;
+    const runnerFields: Record<string, string> = {};
+    const multipartSpy = vi.spyOn(vendorHttp, "requestMultipart").mockImplementation(async (_vendor, _key, _url, _headers, _query, form) => {
+      for (const [k, v] of form.entries()) {
+        if (typeof v === "string") runnerFields[k] = v;
+      }
+      return { text: "hola" };
+    });
+    try {
+      await runAudioTask({
+        vendor: apimartVendor,
+        model: whisperModel,
+        apiKey: "fixture-only",
+        request: {
+          kind: "transcribe",
+          prompt: "隐藏未清掉的旧配音台词",
+          extras: { language: "es", temperature: 0.2, file: `data:audio/mpeg;base64,${Buffer.from("abc").toString("base64")}` },
+        },
+        kind: "transcribe",
+        taskId: "t-omit-prompt",
+        projectId: "proj-test",
+        nodeId: "node-test",
+        mapping: null,
+      });
+    } finally {
+      multipartSpy.mockRestore();
+    }
+    expect(runnerFields).toEqual({ model: "whisper-1", language: "es", temperature: "0.2", response_format: "verbose_json" });
+    expect(runnerFields).not.toHaveProperty("prompt");
+
+    const oversizedDataUrl = `data:audio/mpeg;base64,${Buffer.alloc(25 * 1024 * 1024 + 16).toString("base64")}`;
     await expect(runAudioTask({
       vendor: apimartVendor,
       model: whisperModel,

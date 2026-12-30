@@ -72,7 +72,7 @@ const SUNO_SOUNDS_BODY = {
   audio_format: "{{request.params.audio_format}}",
 } satisfies Record<"model" | "prompt" | "type" | "bpm" | "key" | "audio_format", string>;
 
-// 转写 Whisper：multipart（file + model + language + prompt + temperature + response_format）由 audioTaskRunner 组装；
+// 转写 Whisper：multipart（file + model + language + temperature + response_format）由 audioTaskRunner 组装；
 // 这里 create 仅提供端点 + model enum 意图，runner 不当 JSON 发。verbose_json 拿 segments 供「生成字幕」。
 const WHISPER_CREATE: HttpOperation = {
   method: "POST",
@@ -82,7 +82,6 @@ const WHISPER_CREATE: HttpOperation = {
     fields: {
       model: "{{model.modelKey}}",
       language: "{{request.params.language}}",
-      prompt: "{{request.prompt}}",
       temperature: "{{request.params.temperature}}",
       response_format: "verbose_json",
     },

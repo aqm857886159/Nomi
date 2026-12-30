@@ -180,7 +180,6 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
     throw new Error(desktopT("assetUpload.channelTooLarge", { channel: "Whisper (25 MB)" }));
   }
   const language = firstString(params.language);
-  const prompt = trim(request.prompt);
   const temperature = params.temperature != null && params.temperature !== "" ? String(params.temperature) : "";
   const op: HttpOperation = input.mapping?.create ?? {
     method: "POST",
@@ -196,7 +195,6 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
     fields: {
       model: firstString(params.model),
       language,
-      prompt,
       temperature,
       response_format: "verbose_json",
     },
