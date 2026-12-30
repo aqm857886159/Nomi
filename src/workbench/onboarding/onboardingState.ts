@@ -15,6 +15,8 @@ const CHECKLIST_KEY = 'nomi:checklist:v1'
 const CHECKLIST_FIRST_SHOWN_KEY = 'nomi:checklist-first-shown:v1'
 const CHECKLIST_DISMISSED_KEY = 'nomi:checklist-dismissed:v1'
 const FIRST_GENERATION_TELEMETRY_KEY = 'nomi:first-generation-telemetry:v1'
+/** 第一次点开「改一块」时自动演一遍框选与写字（图 32）；演过或被用户手停后不再重复演。 */
+const REGION_EDIT_FIRST_DEMO_KEY = 'nomi:region-edit-first-demo:v1'
 let promptShownReportedThisSession = false
 
 /** 0.24 只读迁移键：不再由渲染层写入，仅在升级首启读取并移交主进程 telemetry-settings.json。 */
@@ -173,6 +175,35 @@ export function isChecklistDismissed(): boolean {
 export function markChecklistDismissed(): void {
   try {
     window.localStorage.setItem(CHECKLIST_DISMISSED_KEY, '1')
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+  }
+}
+
+/** 是否已经看过首次「改一块」自动演示。localStorage 不可用时 fail-closed 返回 true，避免每次都重复演。 */
+export function hasSeenRegionEditFirstDemo(): boolean {
+  try {
+    return window.localStorage.getItem(REGION_EDIT_FIRST_DEMO_KEY) === '1'
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+    return true
+  }
+}
+
+/** 记下首次「改一块」演示已经看过或被用户手动打断，跨项目、跨重启不再自动演。 */
+export function markRegionEditFirstDemoSeen(): void {
+  try {
+    window.localStorage.setItem(REGION_EDIT_FIRST_DEMO_KEY, '1')
+    notifyOnboardingStateChanged()
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+  }
+}
+
+/** @internal 仅测试用 */
+export function resetRegionEditFirstDemoForTests(): void {
+  try {
+    window.localStorage.removeItem(REGION_EDIT_FIRST_DEMO_KEY)
   } catch (error) {
     ignoreStorageUnavailable(error)
   }

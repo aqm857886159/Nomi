@@ -30,6 +30,7 @@ import { ImageQuickActionsToolbarHost } from '../quickActions/ImageQuickActionsT
 import { RegionEditLayer } from '../regionEdit/RegionEditLayer'
 import { RegionEditStrip } from '../regionEdit/RegionEditStrip'
 import { closeRegionEdit, openRegionEdit, useRegionEditOf } from '../regionEdit/regionEditSession'
+import { startRegionEditFirstDemoIfEligible } from '../regionEdit/regionEditFirstDemo'
 import { useArtifactNodeSlots } from './artifact/artifactNodeSlots'
 import { canvasImageSourceOf } from './canvasImageSource'
 import { DeferredNodeImage } from './DeferredNodeMedia'
@@ -183,7 +184,11 @@ function NodeStageSurfaceBody({
   }, [actionsActive, cancelEdit, editGrid, isListDetail, readOnly, whiteboardOpen])
   // 「改一块」开在这张卡上、而且他正看着它：浮条换成那条小条，生成框换成写字框（NodeGenerationComposer 自己判同一件事）。
   const regionEdit = useRegionEditOf(node, actionsActive && !whiteboardOpen)
-  const openRegion = React.useCallback(() => openRegionEdit(node.id), [node.id])
+  const openRegion = React.useCallback(() => {
+    openRegionEdit(node.id)
+    const demoPrompt: string = t('generationCommon.regionEdit.firstDemoPrompt')
+    startRegionEditFirstDemoIfEligible(node, demoPrompt.length)
+  }, [node, t])
   const closeRegion = React.useCallback(() => closeRegionEdit(node.id), [node.id])
   useModalEscapeHandler(regionEdit !== null && regionEdit.view.kind !== 'running', {
     canHandle: () => workspaceInputSurfaceIsActive(previewRef.current),
