@@ -37,6 +37,7 @@ import {
   WORKFLOW_LIBRARY_UPDATED_EVENT,
   type WorkflowLibraryEntry,
 } from './workflowLibrary'
+import { resolveNodeVisualSize } from '../generationCanvas/nodes/nodeSizing'
 
 type WorkflowLibraryContentProps = {
   projectId: string | null
@@ -53,7 +54,7 @@ const FILTERS: WorkflowFilter[] = ['all', 'recent', 'favorites']
 function insertionPosition(): { x: number; y: number } {
   const nodes = useGenerationCanvasStore.getState().nodes
   if (!nodes.length) return { x: 120, y: 120 }
-  const right = Math.max(...nodes.map((node) => node.position.x + (node.size?.width || 280)))
+  const right = Math.max(...nodes.map((node) => node.position.x + resolveNodeVisualSize(node).width))
   const top = Math.min(...nodes.map((node) => node.position.y))
   return { x: Math.round(right + 80), y: Math.max(80, Math.round(top)) }
 }

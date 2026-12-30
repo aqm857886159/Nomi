@@ -25,7 +25,7 @@ import {
   useWhiteboardSession,
   type WhiteboardCancelBaseline,
 } from './whiteboardSession'
-import { computeMediaMetaPatch, mediaNodeSize } from '../nodeSizing'
+import { computeMediaMetaPatch, mediaNodeSize, resolveNodeVisualSize } from '../nodeSizing'
 import i18n from '../../../../i18n'
 
 type InlineWhiteboardProps = {
@@ -340,7 +340,7 @@ export default function InlineWhiteboard({
             }),
             prompt: '',
             position: {
-              x: Math.round((latestSource?.position.x || 120) + (latestSource?.size?.width || 320) + 80),
+              x: Math.round((latestSource?.position.x || 120) + (latestSource ? resolveNodeVisualSize(latestSource).width : 0) + 80),
               y: Math.round((latestSource?.position.y || 360) + 260),
             },
             categoryId: latestSource?.categoryId || 'shots',

@@ -214,8 +214,9 @@ export async function applyStarterFlowToCanvas(
   t: TFunction,
 ): Promise<boolean> {
   const [
-    { addAssetLibraryNode },
-    { getGenerationNodeFootprintSize },
+    { addAssetLibraryNode, readDroppedMediaSize },
+    { occupiedSize },
+    { NODE_RENDER_SAFETY },
     { completeNodeConnection },
     { resolveRingMenuPlacement },
     { runAsSingleUndoStep },
@@ -223,7 +224,8 @@ export async function applyStarterFlowToCanvas(
     { useWorkbenchStore },
   ] = await Promise.all([
     import('../generationCanvas/components/canvasStageDrop'),
-    import('../generationCanvas/model/generationNodeKinds'),
+    import('../generationCanvas/store/resolveInsertionPosition'),
+    import('../../../electron/shared/canvas/canvasNodeLayout'),
     import('../generationCanvas/nodes/completeNodeConnection'),
     import('../generationCanvas/quickActions/connectionMenuModel'),
     import('../generationCanvas/quickActions/nodeInputActions'),
@@ -257,7 +259,7 @@ export async function applyStarterFlowToCanvas(
       const source = canvas().nodes.find((node) => node.id === sourceId)
       if (!source) return
       const origin = resolveRingMenuPlacement(source, 'right', 'image')
-      const pitch = getGenerationNodeFootprintSize('image').height
+      const pitch = occupiedSize({ kind: 'image' }).height + NODE_RENDER_SAFETY
       const targets = canvas().addNodes(prompts.map((prompt, index) => ({
         kind: 'image' as const,
         categoryId: 'shots',
@@ -280,15 +282,19 @@ export async function applyStarterFlowToCanvas(
     for (const { key } of verticalFilmInputs) {
       const asset = await importBundledSample(key, project, t)
       if (!asset) return false
-      imported.push(asset)
+      // 先量出图多大再落：卡片按图的比例长高，竖图按默认素材卡排会一张压一张。
+      imported.push({ ...asset, dimensions: await readDroppedMediaSize('image', asset.renderUrl) })
     }
+    project.assertCurrent()
     runAsSingleUndoStep(`starter-flow-${starterId}-${Date.now()}`, () => {
-      const assetHeight = getGenerationNodeFootprintSize('asset').height
-      const sourceIds = imported.map((asset, index) => addAssetLibraryNode(
-        asset,
-        { x: position.x, y: position.y + index * assetHeight },
-        'shots',
-      ))
+      const rows: number[] = []
+      let nextY = position.y
+      const sourceIds = imported.map((asset) => {
+        rows.push(nextY)
+        const id = addAssetLibraryNode(asset, { x: position.x, y: nextY }, 'shots')
+        nextY += occupiedSize(canvas().nodes.find((node) => node.id === id)!).height + NODE_RENDER_SAFETY
+        return id
+      })
       let clip = emptyClipNodeMeta()
       clip.aspectRatio = '9:16'
       for (const [index, asset] of imported.entries()) {
@@ -308,7 +314,7 @@ export async function applyStarterFlowToCanvas(
         kind: 'clip',
         categoryId: 'shots',
         title: t('libraries.workflow.starters.verticalFilm.clipTitle'),
-        position: { x: clipOrigin.x, y: position.y + assetHeight },
+        position: { x: clipOrigin.x, y: rows[1]! },
         meta: { clip },
         select: true,
       })
