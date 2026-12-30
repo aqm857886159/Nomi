@@ -10,6 +10,7 @@ import TimelinePanel from '../../../../workbench/timeline/TimelinePanel'
 import type { KernelTimeline } from '../../../../workbench/timeline/kernel/timelineSavedForm'
 import type { TimelineClip, TimelineTrack } from '../../../../workbench/timeline/timelineTypes'
 import { useWorkbenchStore } from '../../../../workbench/workbenchStore'
+import { holdDesignLabReady } from '../../labReadyHold'
 import { THUMBS, VIDEO as SILENT_VIDEO, VOICE, VOICED_VIDEO } from '../../videoNodeNext/videoNodeNextFixtures'
 import { labTimeline } from '../editingFixtures'
 import { FixedStage } from '../editingLabKit'
@@ -42,6 +43,22 @@ function SixTracks({ down = 0 }: { down?: number }): JSX.Element {
   }, [])
   const stage = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => { stage.current?.querySelector('.workbench-timeline__tracks')?.scrollTo(0, down) }, [down])
+  // 同一段素材可用好几次。等现役时间轴画好每段波形，不在实验室再解一次。
+  React.useLayoutEffect(() => {
+    const root = stage.current
+    if (!root) return undefined
+    const release = holdDesignLabReady('editing:six-tracks')
+    const audible = SIX_TRACKS.flatMap(track => track.clips).filter(clip => clip.url === VOICE || clip.url === VOICED_VIDEO)
+    const settle = (): void => {
+      if (!audible.every(clip => root.querySelector(`[data-clip-id="${clip.id}"] [data-wave="drawn"] [data-audio-waveform="strip"]`))) return
+      observer.disconnect()
+      release()
+    }
+    const observer = new MutationObserver(settle)
+    observer.observe(root, { childList: true, subtree: true, attributeFilter: ['data-wave'] })
+    settle()
+    return () => { observer.disconnect(); release() }
+  }, [])
   return (
     <FixedStage width={860} height={360}>
       <div ref={stage} className="h-full">
