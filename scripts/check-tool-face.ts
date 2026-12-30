@@ -19,6 +19,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 import type { VerbDeclaration } from "../electron/shared/agentCapabilities/verbDeclaration";
 import { trackedFiles } from "./lib/gitPaths.mjs";
@@ -83,9 +84,39 @@ export const TOOL_SHAPE_EXEMPTIONS: Readonly<Record<string, string>> = Object.fr
 const PROJECTIONS_KEY = /\bprojections\s*:\s*\{/;
 const DESCRIPTION_FOR_ALIAS = /\bfunction\s+\w*DescriptionForAlias\b/;
 const INTENT_LITERAL = /\bintent\s*:\s*["'`]/;
-const LITERAL_DESCRIPTION = /\bdescription\s*:\s*["'`]/;
-const SCHEMA_KEY = /\b(?:parameters|inputSchema)\s*:/;
-const TOOL_SHAPE_WINDOW = 12;
+
+function scanToolShapes(file: ScannedFile, findings: Finding[]): void {
+  const source = ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest);
+  function visit(node: ts.Node): void {
+    if (ts.isObjectLiteralExpression(node)) {
+      let description: ts.ObjectLiteralElementLike | undefined;
+      let hasSchema = false;
+      for (const member of node.properties) {
+        if (ts.isSpreadAssignment(member)) continue;
+        const name = member.name;
+        const key = ts.isComputedPropertyName(name)
+          ? ts.isStringLiteralLike(name.expression) ? name.expression.text : undefined
+          : ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
+        if (key === "description") description = member;
+        if (key === "parameters" || key === "inputSchema") hasSchema = true;
+      }
+      if (description && hasSchema) {
+        const derived = file.path === "electron/agentLane/laneTools.mts"
+          && ts.isPropertyAssignment(description)
+          && ts.isCallExpression(description.initializer)
+          && ts.isIdentifier(description.initializer.expression)
+          && description.initializer.expression.text === "laneToolModelDescription";
+        if (!derived) {
+          const line = source.getLineAndCharacterOfPosition(description.getStart(source)).line + 1;
+          const where = `${file.path}:${line}`;
+          findings.push({ rule: "no-tool-outside-declarations", identity: where, detail: `${where} 手写的 {description, parameters|inputSchema} 工具形状——声明进 verbs/` });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+}
 
 /** 只在 owner 之外找第二份说明书。返回两条规则的发现。 */
 export function scanOwnerDrift(files: readonly ScannedFile[]): Finding[] {
@@ -100,13 +131,8 @@ export function scanOwnerDrift(files: readonly ScannedFile[]): Finding[] {
       if (INTENT_LITERAL.test(line) && file.text.includes("capabilityRefs")) {
         findings.push({ rule: "single-description-owner", identity: where, detail: `${where} 清单 intent 是第二份描述` });
       }
-      if (LITERAL_DESCRIPTION.test(line) && !(file.path in TOOL_SHAPE_EXEMPTIONS)) {
-        const window = lines.slice(Math.max(0, index - TOOL_SHAPE_WINDOW), index + TOOL_SHAPE_WINDOW + 1).join("\n");
-        if (SCHEMA_KEY.test(window)) {
-          findings.push({ rule: "no-tool-outside-declarations", identity: where, detail: `${where} 手写的 {description, parameters|inputSchema} 工具形状——声明进 verbs/` });
-        }
-      }
     });
+    if (!(file.path in TOOL_SHAPE_EXEMPTIONS)) scanToolShapes(file, findings);
   }
   return findings;
 }

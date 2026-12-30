@@ -241,13 +241,11 @@ export const SLOW_GATES_NOTE = '其余 Contracts 门岗仍在 CI 的 gates:contr
 /** 解析 package.json 里某个脚本，返回要跑的 node 命令（拆成 argv 数组）列表。改到门岗自己的文件时连它的单测一起跑。 */
 export function gateCommands(scriptText, changedFiles) {
   const segments = String(scriptText).split(/\s+&&\s+/).map((segment) => segment.trim()).filter(Boolean)
-  const check = segments[segments.length - 1]
-  const tests = segments.slice(0, -1)
   const referenced = (segment) => (segment.match(/\.\/[^\s]+/g) ?? []).map((ref) => ref.replace(/^\.\//, ''))
   const changed = new Set(changedFiles)
-  const commands = []
-  for (const segment of tests) if (referenced(segment).some((file) => changed.has(file))) commands.push(segment)
-  commands.push(check)
+  const commands = segments.filter((segment) =>
+    !/\bnode\s+--test\b/.test(segment) || referenced(segment).some((file) => changed.has(file)),
+  )
   return commands.map((command) => {
     const argv = command.split(/\s+/)
     if (argv[0] !== 'node') throw new Error(`推送前门岗只认 node 命令，遇到：${command}（要纳入就在 PRE_PUSH_GATES 里换成 node 脚本）`)
