@@ -283,8 +283,8 @@ describe('MCP semantic operation production-path matrix', () => {
     const missingNamed = await client.call(25, 'nomi_document_read', { leaseHandle, documentId: 'missing-document', scope: 'full' })
     expect(outcomeCode(missingNamed)).toBe('document_not_found')
     expect(JSON.stringify(missingNamed.result)).not.toMatch(/初稿|空文档追加/)
-    expect(readProjectDocument(PROJECT_ID, undefined)).toEqual({ text: '空文档追加' })
-    expect(readProjectDocument(PROJECT_ID, 'doc-1').text).toBe(afterRepeated.result?.structuredContent?.text)
+    expect(await readProjectDocument(PROJECT_ID, undefined, 'full')).toEqual({ text: '空文档追加' })
+    expect((await readProjectDocument(PROJECT_ID, 'doc-1', 'full')).text).toBe(afterRepeated.result?.structuredContent?.text)
     const currentRecord = readWorkspaceProject(PROJECT_ID, fixture.deps)!
     await saveWorkspaceProject(PROJECT_ID, {
       kind: 'content', baseRevision: currentRecord.revision,

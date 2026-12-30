@@ -96,6 +96,7 @@
     "radar:models": "tsx scripts/model-radar.ts",
     "radar:models:probe": "tsx scripts/model-liveness.ts",
     "radar:docs": "tsx scripts/model-doc-drift.ts",
+    "apimart:docs:sync": "tsx scripts/sync-apimart-doc-contracts.mts",
     "apimart:health": "tsx scripts/apimart-model-health.ts",
     "check:tikhub-search": "node --test ./scripts/research/tikhub-search.node-test.mjs",
     "research:tikhub": "node ./scripts/research/tikhub-search.mjs",
