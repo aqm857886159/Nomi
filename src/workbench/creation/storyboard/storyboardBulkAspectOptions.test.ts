@@ -34,3 +34,14 @@ it('derives the image choices from the active route without rewriting an old sel
   expect(storyboardBulkAspectOptions(narrowed, '4:1')).toContainEqual({ value: '4:1', label: '4:1', disabled: true })
   expect(plan.aspectRatio).toBe('4:1')
 })
+
+it('a saved pixel-written film aspect stays selectable next to the ratio it means, and is not rewritten', () => {
+  const models: ModelOption[] = [{ value: 'veo3.1', modelKey: 'veo3.1', vendor: 'runway', label: 'Veo', kind: 'video' }]
+  const plan: StoryboardPlan = { title: 'Film', anchors: [], aspectRatio: '1280:720', shots: [{
+    index: 1, shotKind: 'video', durationSec: 8, prompt: 'Shot', anchorIds: [], modelKey: 'veo3.1', modelVendor: 'runway',
+  }] }
+  const derived = projectAspectOptions(plan, [], models)
+  expect(derived).toEqual(['16:9', '9:16', '1280:720'])
+  expect(storyboardBulkAspectOptions(derived, '1280:720')).toContainEqual({ value: '1280:720', label: '1280:720' })
+  expect(plan.aspectRatio).toBe('1280:720')
+})
