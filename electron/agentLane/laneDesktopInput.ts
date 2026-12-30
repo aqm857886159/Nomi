@@ -16,6 +16,8 @@ import { requireLaneAttachments } from './laneDesktopAttachments'
 import { readNomiLocalAsset } from '../assets/localAssetFile'
 import { extractTextFromLocalAsset } from '../files/extractText'
 import { buildAgentUserContent, projectAcceptedPrompt, projectAgentPromptForSend, modelImageInputSupport, type AgentUserAttachment } from '../ai/agentUserContent'
+import { pointedPicture } from '../ai/pointedPicture'
+import { pointedInMessage, withoutPointed } from '../shared/pointedContext'
 import { readModelDeclaration } from '../catalog/modelDeclaration'
 import { rewritePdfPayload, type NativePdf } from '../ai/nativePdfPayload'
 
@@ -216,8 +218,11 @@ export function createDesktopLaneInput(input: {
       const attachments = sendable(refs)
       const missing = (why: 'gone' | 'unread') => refs.filter((ref) => ref.missing === why).length
       const { model } = selected
+      const { contextSnapshot } = message.details
       const content = await buildAgentUserContent({
-        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(message.details), formatStoryboardRequestTarget(message.details.storyboardTarget), formatLaneModelDelta(message.details, previous)].filter(Boolean).join('\n\n'),
+        pointed: pointedInMessage(message.content, contextSnapshot),
+        ...(compacting ? {} : { pointedPicture }),
+        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(contextSnapshot ? { ...message.details, contextSnapshot: withoutPointed(contextSnapshot) } : message.details), formatStoryboardRequestTarget(message.details.storyboardTarget), formatLaneModelDelta(message.details, previous)].filter(Boolean).join('\n\n'),
         attachments,
         missing: { gone: missing('gone'), unread: missing('unread') },
         imageInput: modelImageInputSupport(model, selected.kind),

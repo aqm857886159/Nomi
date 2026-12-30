@@ -149,6 +149,8 @@ export type LanePart =
       readonly storyboardTarget?: StoryboardRequestTarget
       /** 发这句话时在片子里选着的那一段（只选了一段才有）；叫什么由界面现算。 */
       readonly aboutClipId?: string
+      /** 这句话里指着的几样，发的时候叫什么（链接 → 名字）。 */
+      readonly pointedNames?: Readonly<Record<string, string>>
       /** 发这句话时挂着的附件（顺序 = 用户挂的顺序）。缺席 = 这句话没挂附件。 */
       readonly attachments?: readonly LaneUserAttachment[]
       readonly canvasReferences?: readonly LaneCanvasReference[]

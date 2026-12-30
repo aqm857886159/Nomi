@@ -1095,7 +1095,27 @@
       "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮"
     },
     {
-      "path": "src/workbench/ai/pointer/thingLink*",
+      "path": "electron/shared/imageRegion.ts",
+      "reason": "图上圈住的一块：0–1 的位置落到哪几个像素、最小能圈多大；改一块和「指到的东西」同一个算法"
+    },
+    {
+      "path": "electron/shared/pointedContext*",
+      "reason": "指到的东西（2026-12-31）：①②③ 发出去那一刻各是哪张卡、哪一版、哪一块，跟着那句话走；换版、改名、删了也还认得出"
+    },
+    {
+      "path": "electron/ai/pointedPicture*",
+      "reason": "把创作者圈的那一块裁成给模型看的图：读图、转正、裁、缩都是随包 ffmpeg，这里只写哪一块"
+    },
+    {
+      "path": "src/workbench/ai/resident/pointedReferenceContext*",
+      "reason": "指到的东西（2026-12-31）：发出去那一刻从画布和时间轴读出它叫什么、是哪一版、画面在哪"
+    },
+    {
+      "path": "src/workbench/ai/pointer/croppedPicture*",
+      "reason": "指到的东西（2026-12-31）：标签里的小图只露圈住的那一块"
+    },
+    {
+      "path": "electron/shared/thingLink*",
       "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮；这里是它的链接写法，写法照 OpenFilm（MIT）的「一样东西一条链接」"
     },
     {
