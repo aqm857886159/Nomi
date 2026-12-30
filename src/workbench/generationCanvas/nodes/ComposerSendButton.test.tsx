@@ -291,38 +291,58 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     expect(svgClasses(cnyHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
   })
 
-  it('单行浮框超长模型名让价时（sendCostHidden）：圆钮收成纯 ↑，完整约价留在悬停与读屏里，按钮 DOM 实例不变', async () => {
+  it('单行浮框超长模型名让价时（sendCostHidden）：纯文字约价收成纯 ↑；带币种切换菜单时保留菜单按钮与键盘焦点，生成钮 DOM 实例不变且零误发', async () => {
+    const plainHtml = render(<ComposerSendButton {...round} cost={priced} />, false, true)
+    expect(visibleText(plainHtml)).toBe('')
+    expect(plainHtml).not.toContain('data-send-cost=')
+    expect(plainHtml.match(/<button/g)).toHaveLength(1)
+    expect(plainHtml).toContain('data-send-cost-trigger=""')
+    expect(plainHtml).toContain(`aria-description="${priced.description}"`)
+    expect(svgClasses(plainHtml)).toHaveLength(1)
+    expect(svgClasses(plainHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
+
     const costWithMenu = {
       ...priced, unit: 'credits' as const, unitOptions, unitMenuHeading: '预计', onUnitChange: () => undefined,
     }
-    for (const c of [priced, costWithMenu]) {
-      const html = render(<ComposerSendButton {...round} cost={c} />, false, true)
-      expect(visibleText(html)).toBe('')
-      expect(html).not.toContain('data-send-cost=')
-      expect(html.match(/<button/g)).toHaveLength(1)
-      expect(html).toContain('data-send-cost-trigger=""')
-      expect(html).toContain(`aria-description="${priced.description}"`)
-      expect(svgClasses(html)).toHaveLength(1)
-      expect(svgClasses(html)[0]).toMatch(/\btabler-icon-arrow-up\b/)
-    }
+    const menuHtml = render(<ComposerSendButton {...round} cost={costWithMenu} />, false, true)
+    expect(menuHtml.match(/<button/g)).toHaveLength(2)
+    expect(menuHtml).toContain('data-send-cost-group=""')
+    expect(menuHtml).toContain('data-send-cost-unit="credits"')
+    expect(visibleText(menuHtml)).toBe('约 19.5 积分')
+
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const host = document.body.appendChild(document.createElement('div'))
     const root = createRoot(host)
+    const onSend = vi.fn()
     try {
-      const wrap = (hidden: boolean) => (
+      const renderWrap = (hidden: boolean, costProp: typeof priced | typeof costWithMenu) => (
         <ComposerBarYieldContext.Provider value={{ sendIconOnly: false, sendCostHidden: hidden, statusIconOnly: false }}>
-          <ComposerSendButton {...round} cost={costWithMenu} />
+          <ComposerSendButton ariaLabel={round.ariaLabel} onClick={onSend} cost={costProp} />
         </ComposerBarYieldContext.Provider>
       )
-      await act(() => root.render(wrap(false)))
-      const buttonBefore = host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')
-      expect(buttonBefore).toBeInstanceOf(HTMLButtonElement)
-      await act(() => root.render(wrap(true)))
-      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(buttonBefore)
-      expect(host.querySelector('[data-send-cost="credits"]')).toBeNull()
-      await act(() => root.render(wrap(false)))
-      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(buttonBefore)
+      await act(() => root.render(renderWrap(false, costWithMenu)))
+      const genButton = host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')
+      const unitButton = host.querySelector<HTMLButtonElement>('[data-send-cost-group] button[aria-haspopup="menu"]')
+      expect(genButton).toBeInstanceOf(HTMLButtonElement)
+      expect(unitButton).toBeInstanceOf(HTMLButtonElement)
+      await act(() => { unitButton!.focus() })
+      expect(document.activeElement).toBe(unitButton)
+      await act(() => root.render(renderWrap(true, costWithMenu)))
+      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(genButton)
+      expect(host.querySelector('[data-send-cost-group] button[aria-haspopup="menu"]')).toBe(unitButton)
+      expect(unitButton!.isConnected).toBe(true)
+      expect(document.activeElement).toBe(unitButton)
+      expect(onSend).not.toHaveBeenCalled()
+
+      await act(() => root.render(renderWrap(false, priced)))
       expect(host.querySelector('[data-send-cost="credits"]')).not.toBeNull()
+      await act(() => root.render(renderWrap(true, priced)))
+      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(genButton)
+      expect(host.querySelector('[data-send-cost="credits"]')).toBeNull()
+      await act(() => root.render(renderWrap(false, priced)))
+      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(genButton)
+      expect(host.querySelector('[data-send-cost="credits"]')).not.toBeNull()
+      expect(onSend).not.toHaveBeenCalled()
     } finally {
       await act(() => root.unmount())
       host.remove()

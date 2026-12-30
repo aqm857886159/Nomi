@@ -248,6 +248,7 @@ export default function InlineParameterBar({
   const sendCost = sendText !== null && !footer?.send?.busy ? footer?.send?.labelCost : undefined
   const roundCostText = sendText === null && !footer?.send?.busy && !footer?.send?.lowBalance ? footer?.send?.cost?.credits : undefined
   const roundCostHasUnitSwitcher = roundCostText !== undefined && Boolean(footer?.send?.cost?.unitOptions?.length && footer?.send?.cost?.onUnitChange)
+  const roundCostCollapsible = roundCostText !== undefined && !roundCostHasUnitSwitcher
   const hasProvider = modelSelect.providerOptions.length > 1
   const hasPanel = panelControls.length > 0 || hasProvider || Boolean(modeChoices?.length && onModeSelect) || Boolean(panelFooter)
   // 没有面板可开、宿主要求照样摆一格（层数写死的模型）：静态格，样子同摘要 pill、没有 ▾、不可点。
@@ -265,7 +266,7 @@ export default function InlineParameterBar({
   // 清单里没有的件（这只底栏的钮没字、方式没图标、摘要档数变少）不算让。
   const yieldStep: ComposerYieldStep = yielding ? {
     sendIconOnly: sendCollapsible && fitStep.sendIconOnly,
-    sendCostHidden: Boolean(sendCost || (roundCostText !== undefined && hudLockedSingleLine)) && fitStep.sendCostHidden,
+    sendCostHidden: Boolean(sendCost || (roundCostCollapsible && hudLockedSingleLine)) && fitStep.sendCostHidden,
     modeIconOnly: modeCollapsible && fitStep.modeIconOnly,
     statusIconOnly: fitStep.statusIconOnly,
     summaryIndex: Math.min(fitStep.summaryIndex, summaryCandidates - 1),
@@ -329,16 +330,16 @@ export default function InlineParameterBar({
       const extra = fixed.filter(el => el !== statusTag).reduce((sum, el) => sum + occupied(el), 0) + gap(tail) * Math.max(0, tailItems - 1)
       const singleLineLocked = Boolean(footer?.singleLine && available >= COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH)
       setHudLockedSingleLine((previous) => (previous === singleLineLocked ? previous : singleLineLocked))
-      const roundCostCollapsible = roundCostText !== undefined && singleLineLocked
+      const canCollapseRoundCost = roundCostCollapsible && singleLineLocked
       const measure: ComposerBarMeasure = {
         identity: fullIdentity,
         modeDelta,
         summary: summary ? { frame: summaryFrame, candidates: slots.summaries.map(width) } : null,
         send: sendText !== null
           ? { label: width(slots.send), cost: sendCost ? 4 + width(slots.cost) : 0 }
-          : roundCostCollapsible
+          : canCollapseRoundCost
             ? {
-                roundCost: width(slots.cost) + (roundCostHasUnitSwitcher ? COMPOSER_SEND_FRAME.roundUnitCost : COMPOSER_SEND_FRAME.roundPlainCost),
+                roundCost: width(slots.cost) + COMPOSER_SEND_FRAME.roundPlainCost,
                 icon: COMPOSER_SEND_FRAME.roundIcon,
               }
             : { occupied: occupied(send) },
@@ -348,7 +349,7 @@ export default function InlineParameterBar({
       }
       const next = composerYieldPick({
         sendCollapsible: sendText !== null,
-        costCollapsible: Boolean(sendCost) || roundCostCollapsible,
+        costCollapsible: Boolean(sendCost) || canCollapseRoundCost,
         modeCollapsible,
         statusCollapsible,
         summaryCandidates: slots.summaries.length,
@@ -395,7 +396,7 @@ export default function InlineParameterBar({
       if (frame !== null) cancelAnimationFrame(frame)
     }
   }, [yielding, footer?.hostDensity, footer?.singleLine, hideModel, modelCatalogStatus.status, modeText, modeGlyph, modeCollapsible, sendText, sendCost,
-    roundCostText, roundCostHasUnitSwitcher, showSummary, staticSummary, fitCandidates, emptySummaryText])
+    roundCostText, roundCostCollapsible, showSummary, staticSummary, fitCandidates, emptySummaryText])
   const summaryText = fitCandidates ? fitCandidates[Math.min(yieldStep.summaryIndex, fitCandidates.length - 1)] ?? fullSummaryText : fullSummaryText
   const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, sendCostHidden: yieldStep.sendCostHidden, statusIconOnly: yieldStep.statusIconOnly }), [yieldStep.sendIconOnly, yieldStep.sendCostHidden, yieldStep.statusIconOnly])
 

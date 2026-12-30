@@ -15,7 +15,7 @@ const sendPress = cn(sendMotion, TEXT_BUTTON_PRESS)
 
 // 带字框 = 左右内边距 + 图标 + 间距；圆钮框 = 胶囊壳净占宽（含 `-mr-0.5` 与内边距、不含价格文字宽）；校准走查对照实际绘制，不能用它们反过来画 CSS。
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
-export const COMPOSER_SEND_FRAME = { label: 36, icon: 28, roundIcon: 30, roundPlainCost: 46, roundUnitCost: 44 } as const
+export const COMPOSER_SEND_FRAME = { label: 36, icon: 28, roundIcon: 30, roundPlainCost: 46 } as const
 
 type ComposerSendCostUnit = 'credits' | 'cny' | 'usd'
 
@@ -177,7 +177,7 @@ export function ComposerSendButton({
         } : {}),
       }
     : undefined
-  const unitMenu = usesCostTooltip && !sendCostHidden && hasUnitSwitcher && cost.unitOptions && cost.onUnitChange ? (
+  const unitMenu = usesCostTooltip && hasUnitSwitcher && cost.unitOptions && cost.onUnitChange ? (
     <SendCostUnitMenuButton
       displayText={credits}
       unit={activeUnit === 'none' ? 'credits' : activeUnit}
