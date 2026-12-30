@@ -459,6 +459,10 @@ test('阻断 2（真花过钱必须有运行号）：声称真花钱却无运行
 })
 
 test('阻断 2 的否定只管本句，实际扣费要看当段凭据', () => {
+  const first = '1. 实际扣费 2 元，任务号：task_01MA961A8S416CVP5SY7G3VT4C'
+  const both = first + '\n2. 实际扣费 3 元'
+  assert.equal(checkPaidRunId(both, { paidStrict: true }).ok, false)
+  assert.equal(checkPaidRunId(both + '，运行号：paid-20261226-02').ok, true)
   const original = '未调用真实供应商、未在安装版整程生成，不涉及实际扣费。'
   for (const text of [original, '未访问真实供应商、未产生实际扣费，未验证移动硬盘', '没有实际付费，未产生实际花费', '未涉及实际扣费', '实际扣费规则应附编号', '未执行真付费实跑', '真花过钱需填写运行号，付费抽检必须留证']) {
     const result = checkPaidRunId(text, { paidStrict: true })

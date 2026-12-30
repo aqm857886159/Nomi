@@ -382,6 +382,11 @@ test('自写登记增加或放宽才要独立复核，净增零也不能自批',
   assert.equal(judge(added, '作者：A\n【B】通过：已核 9876abc\n提交号：' + HEAD).blocked, true)
   assert.equal(judge(added, '<!-- 作者：A -->\n【B】通过：已核 ' + HEAD).blocked, true)
   assert.equal(judge(added, '作者：A\n【待补】通过：已核 ' + HEAD).blocked, true)
+  for (const authors of ['甲、乙', '甲,乙', '甲\n作者：乙']) {
+    assert.equal(judge(added, '作者：' + authors + '\n【乙】通过：已核 ' + HEAD).blocked, true)
+    assert.equal(judge(added, '作者：' + authors + '\n【丙】通过：已核 ' + HEAD).blocked, false)
+  }
+  assert.equal(judge(added, '作者：A\n【B】通过：已核 9876abc\n提交号：9876abc, ' + HEAD).blocked, true)
   assert.equal(judge(added, '作者：A\n【B】通过：已核 ' + HEAD).blocked, false)
   assert.equal(judge(added, acceptanceBody({ link: '', head: HEAD })).blocked, false)
 })

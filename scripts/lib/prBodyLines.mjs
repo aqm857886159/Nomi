@@ -145,13 +145,13 @@ export function checkPaidRunEvidence(prose, paidStrict = false) {
   const paid = proseBlocks(prose).filter((block) => block.some(claims))
   if (paid.length === 0) return { ok: true, applicable: false, lines: [] }
 
-  const runId = paid.map((block) => extractConcreteRunId(block.join('\n'))).find(Boolean)
-  if (!runId) {
+  const runIds = paid.map((block) => extractConcreteRunId(block.join('\n')))
+  if (!runIds.every(Boolean)) {
     return {
       ok: false,
       applicable: true,
       lines: ['✖ 正文记录了真花钱 / 付费实跑，但写着付费的那一段里没有编号：在同一行写 `运行号：<编号>`、`任务号：<厂商任务号>` 或 `actions/runs/<数字>`（不接受占位词；别处的编号不算）'],
     }
   }
-  return { ok: true, applicable: true, lines: [`✅ 真花钱实跑：运行号 ${runId}`] }
+  return { ok: true, applicable: true, lines: [`✅ 真花钱实跑：运行号 ${runIds.join('、')}`] }
 }

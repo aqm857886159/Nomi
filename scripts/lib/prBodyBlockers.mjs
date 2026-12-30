@@ -199,12 +199,13 @@ function parseReviewBlock(body) {
   }
 
   // 4. 非作者校验（不要求模型名、机器名或编号格式；仅当正文显式标了作者与审核人且相同时拦截自验）
-  const author = /(?:^|\n)\s*(?:[-*]\s*)?(?:作者|实现线|线\/负责人)\s*[:：]\s*([^，,；;|\r\n]+)/.exec(String(body ?? ''))?.[1]?.trim() ?? null
+  const authors = [...String(body ?? '').matchAll(/^(?:[ \t]*[-*])?[ \t]*(?:作者|实现线|线\/负责人)\s*[:：][ \t]*([^\r\n]+)/gm)]
+    .flatMap((m) => m[1].split(/[，,、；;|＋+&]|\s+\/\s+/)).map(LINE_ID_KEY).filter(Boolean)
   const reviewer = /(?:^|\n)\s*(?:[-*]\s*)?(?:审核人|复核人|验收人|验收线(?:\s*编号)?)\s*[:：]\s*([^，,；;|\r\n]+)/.exec(searchText)?.[1]?.trim()
     ?? verdictTag
     ?? null
 
-  return { sectionPresent: section !== null, verdictLine, heads: uniqueHeads, link, author, reviewer, verdictTag }
+  return { sectionPresent: section !== null, verdictLine, heads: uniqueHeads, link, authors, reviewer, verdictTag }
 }
 
 /**
@@ -229,19 +230,18 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
 
   if (bottomLine.selfWritten) {
     if (bottomLine.selfWritten.category === 'missing-registry') flag('请先取齐登记表的基线和 PR 头再核对')
-    const author = LINE_ID_KEY(parsed.author)
     const reviewer = LINE_ID_KEY(parsed.reviewer)
-    if (!author || !reviewer || PLACEHOLDER_FIELD.test(author) || PLACEHOLDER_FIELD.test(reviewer)) {
+    if (!parsed.authors.length || !reviewer || parsed.authors.some((id) => PLACEHOLDER_FIELD.test(id)) || PLACEHOLDER_FIELD.test(reviewer)) {
       flag('新增或扩大自写登记，请写作者和实际复核人，如「作者：甲」与「【乙】通过：核对登记范围 加提交号」')
     }
-    if (parsed.verdictTag && LINE_ID_KEY(parsed.verdictTag) === author && reviewer !== author) {
+    if (parsed.verdictTag && LINE_ID_KEY(parsed.verdictTag) !== reviewer && parsed.authors.includes(LINE_ID_KEY(parsed.verdictTag))) {
       flag('自写登记的通过由作者本人署名，须由非作者复核', { hardAlways: true })
     }
   }
 
   // 非作者自验拦截（仅在双方身份均写明且相同时触发；不要求写模型名、机器名或编号）
-  if (parsed.author && parsed.reviewer && LINE_ID_KEY(parsed.author) && LINE_ID_KEY(parsed.author) === LINE_ID_KEY(parsed.reviewer)) {
-    flag(`审核人 ${parsed.reviewer} 与作者 ${parsed.author} 相同——碰底线改动须由非作者给出「通过」`, { hardAlways: true })
+  if (parsed.authors.includes(LINE_ID_KEY(parsed.reviewer))) {
+    flag(`审核人 ${parsed.reviewer} 也在作者名单中——碰底线改动须由非作者给出「通过」`, { hardAlways: true })
   }
 
   // 1) 必须有明确的「通过」结论（无未解除阻断）
@@ -295,9 +295,8 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
     checkHeadMatch('验收 HEAD', parsed.heads)
     if (bottomLine.selfWritten && parsed.verdictLine) {
       const signed = extractHexShas(parsed.verdictLine)
-      if (signed.length && !signed.some((sha) => parsed.heads.some((head) => shaPrefixMatches(head, sha)))) {
-        checkHeadMatch('自写登记复核行', signed)
-      }
+      // 正文列出多次提交时，不能拿另一行的新号替代复核人签的旧号。
+      if (signed.length && !(parsed.heads.length === 1 && signed.includes(parsed.heads[0]))) checkHeadMatch('自写登记复核行', signed)
     }
   }
 
