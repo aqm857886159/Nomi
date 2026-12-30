@@ -9,7 +9,7 @@ export const segmentJudgementSchema = z.object({
 
 export const visualReviewSchema = z.object({
   segments: z.array(segmentJudgementSchema),
-  userScore: z.number().int().min(1).max(5),
+  userScore: z.int().min(1).max(5),
   leastLike: z.array(z.object({ timecode: z.string().min(1), problem: z.string().min(1) })).min(1).max(3),
   measurableClaims: z.array(z.object({
     kind: z.enum(['direction', 'shot_size', 'cut_count', 'other']),

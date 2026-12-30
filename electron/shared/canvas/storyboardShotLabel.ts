@@ -14,7 +14,7 @@ export const storyboardLabelSourceSchema = z.array(z.object({
   title: z.string(),
   /** 一个字都没写过（新建项目自带的那两行空格）。 */
   blank: z.literal(true).optional(),
-  shots: z.array(z.object({ shotId: z.string().min(1), index: z.number().int().positive() })),
+  shots: z.array(z.object({ shotId: z.string().min(1), index: z.int().positive() })),
 }))
 export type StoryboardLabelSource = z.infer<typeof storyboardLabelSourceSchema>
 

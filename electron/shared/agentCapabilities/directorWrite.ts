@@ -26,7 +26,7 @@ const changeIdSchema = z.string().trim().min(1).max(200);
 const entityIdSchema = z.string().min(1).max(MAX_ENTITY_ID);
 const actorIdSchema = entityIdSchema.regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/);
 const touchedSchema = z.array(z.string().max(MAX_TOUCH_LENGTH)).max(MAX_TOUCHED);
-const finiteNumber = z.number().finite();
+const finiteNumber = z.number();
 const windowSchema = z.tuple([finiteNumber.nonnegative(), finiteNumber.nonnegative()])
   .refine(([a, b]) => b > a, "window end must be greater than start");
 const relationEnum = z.enum(DIRECTOR_PLACEMENT_RELATIONS);
@@ -48,7 +48,7 @@ export function isDirectorWriteInput(input: { readonly operation: string }): inp
   return isDirectorWriteOperation(input.operation);
 }
 
-const createDirectorPlanInputSchema = z.object({
+const createDirectorPlanInputSchema = z.strictObject({
   operation: z.literal("create_director_plan"),
   /** 为哪一镜（画布上的视频 / 镜头节点）搭预演；省略 = 独立预演，不挂任何节点。 */
   shotNodeId: canonicalIdSchema.optional(),
@@ -66,7 +66,7 @@ const createDirectorPlanInputSchema = z.object({
         rows.forEach(({ id }, index) => {
           if (id.length > MAX_ENTITY_ID) {
             ctx.addIssue({
-              code: z.ZodIssueCode.custom,
+              code: "custom",
               path: [...path, index, "id"],
               message: `Entity id exceeds ${MAX_ENTITY_ID} characters`,
             });
@@ -75,49 +75,49 @@ const createDirectorPlanInputSchema = z.object({
       }
       if (count > MAX_TOUCHED) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: `A scene may create at most ${MAX_TOUCHED} entities`,
         });
       }
     }),
-}).strict();
+});
 
-const castActorUpsertSchema = z.object({
+const castActorUpsertSchema = z.strictObject({
   id: actorIdSchema,
   remove: z.boolean().optional(),
   kind: actorKindEnum.optional(),
   desc: z.string().min(1).optional(),
-  placement: z.object({ relation: relationEnum, ref: z.string().min(1) }).strict().optional(),
-  anchors: z.record(anchorNameSchema, z.object({ x: finiteNumber, y: finiteNumber, z: finiteNumber }).strict().optional()).optional(),
-}).strict();
+  placement: z.strictObject({ relation: relationEnum, ref: z.string().min(1) }).optional(),
+  anchors: z.record(anchorNameSchema, z.strictObject({ x: finiteNumber, y: finiteNumber, z: finiteNumber }).optional()).optional(),
+});
 
-const castSetPieceUpsertSchema = z.object({
+const castSetPieceUpsertSchema = z.strictObject({
   id: entityIdSchema,
   remove: z.boolean().optional(),
   kind: z.string().min(1).optional(),
-  relation: z.object({ type: relationEnum, ref: z.string().min(1) }).strict().optional(),
-}).strict();
+  relation: z.strictObject({ type: relationEnum, ref: z.string().min(1) }).optional(),
+});
 
-const castBlockingActionSchema = z.object({
+const castBlockingActionSchema = z.strictObject({
   verb: blockingVerbEnum,
   target: z.string().min(1).optional(),
   window: windowSchema,
   action: z.string().min(1).optional(),
-}).strict();
+});
 
-const castBlockingUpsertSchema = z.object({
+const castBlockingUpsertSchema = z.strictObject({
   actor: entityIdSchema,
   remove: z.boolean().optional(),
   actions: z.array(castBlockingActionSchema).optional(),
-}).strict();
+});
 
-const castSceneUpsertSchema = z.object({
+const castSceneUpsertSchema = z.strictObject({
   environment: environmentEnum.optional(),
   template: templateEnum.optional(),
   tags: z.array(z.string().min(1)).optional(),
-}).strict();
+});
 
-const upsertDirectorCastInputSchema = z.object({
+const upsertDirectorCastInputSchema = z.strictObject({
   operation: z.literal("upsert_director_cast"),
   directorNodeId: canonicalIdSchema,
   baseRevision: z.string().trim().min(1).max(64),
@@ -125,23 +125,23 @@ const upsertDirectorCastInputSchema = z.object({
   setPieces: z.array(castSetPieceUpsertSchema).min(1).max(MAX_TOUCHED).optional(),
   blocking: z.array(castBlockingUpsertSchema).min(1).max(MAX_TOUCHED).optional(),
   scene: castSceneUpsertSchema.optional(),
-}).strict();
+});
 
-const cameraMovePartialSchema = z.object({
+const cameraMovePartialSchema = z.strictObject({
   kind: moveKindEnum.optional(),
   direction: z.enum(["left", "right", "up", "down", "forward", "backward"]).optional(),
   amount: finiteNumber.positive().optional(),
   speed: z.enum(["slow", "medium", "fast"]).optional(),
   easing: z.enum(["linear", "ease_in", "ease_out", "ease_in_out"]).optional(),
-}).strict();
+});
 
 const cameraShotAngleSchema = z.union([
   z.enum(["front", "three_quarter", "side", "side_rear", "back"]),
-  z.object({ over_shoulder: z.string().min(1) }).strict(),
-  z.object({ pov: z.string().min(1) }).strict(),
+  z.strictObject({ over_shoulder: z.string().min(1) }),
+  z.strictObject({ pov: z.string().min(1) }),
 ]);
 
-const cameraShotUpsertSchema = z.object({
+const cameraShotUpsertSchema = z.strictObject({
   id: entityIdSchema,
   remove: z.boolean().optional(),
   window: windowSchema.optional(),
@@ -152,14 +152,14 @@ const cameraShotUpsertSchema = z.object({
   angle: cameraShotAngleSchema.optional(),
   height: z.enum(["eye", "low", "high", "overhead"]).optional(),
   move: cameraMovePartialSchema.optional(),
-}).strict();
+});
 
-const upsertDirectorCameraInputSchema = z.object({
+const upsertDirectorCameraInputSchema = z.strictObject({
   operation: z.literal("upsert_director_camera"),
   directorNodeId: canonicalIdSchema,
   baseRevision: z.string().trim().min(1).max(64),
   shots: z.array(cameraShotUpsertSchema).min(1).max(MAX_TOUCHED),
-}).strict();
+});
 
 export const directorWriteSemanticInputSchema = z.discriminatedUnion("operation", [
   createDirectorPlanInputSchema,
@@ -178,13 +178,13 @@ export const directorWriteSemanticInputSchema = z.discriminatedUnion("operation"
     + Number(hasScene);
   if (count === 0) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       message: "provide at least one of actors, setPieces, blocking or scene",
     });
   }
   if (count > MAX_TOUCHED) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       message: `A cast edit may touch at most ${MAX_TOUCHED} entities`,
     });
   }
@@ -196,25 +196,25 @@ export function directorWriteReferenceIds(input: DirectorWriteInput): string[] {
   return input.operation === "create_director_plan" ? (input.shotNodeId ? [input.shotNodeId] : []) : [input.directorNodeId];
 }
 
-const issueSchema = z.object({
+const issueSchema = z.strictObject({
   kind: z.string().trim().min(1).max(64),
   message: z.string().max(2_000),
-  time: z.number().finite().optional(),
+  time: z.number().optional(),
   ref: z.string().max(512).optional(),
-}).strict();
+});
 
-const cutSchema = z.object({
+const cutSchema = z.strictObject({
   /** 计划里覆盖这段时间的镜头名；测量切点与计划窗口对不上时为 null。 */
   shot: z.string().nullable(),
-  start: z.number().finite(),
-  end: z.number().finite(),
+  start: z.number(),
+  end: z.number(),
   /** 实测景别；没有可测主体 = null。 */
   shotSize: z.string().nullable(),
   /** 实测运镜 id。 */
   move: z.string(),
-}).strict();
+});
 
-const previewSchema = z.object({
+const previewSchema = z.strictObject({
   status: z.enum(DIRECTOR_PREVIEW_STATUSES),
   targetNodeId: canonicalIdSchema.optional(),
   /** 挂接到的视频镜头标题（回执首行直接点名，不让模型只报节点 id）。 */
@@ -224,9 +224,9 @@ const previewSchema = z.object({
   /** ready 时预演在项目素材库里的 id（`add_shots` 的 references 收它）。 */
   assetId: z.string().trim().min(1).max(512).optional(),
   reason: z.string().max(200).optional(),
-}).strict();
+});
 
-const directorWriteAppliedSchema = z.object({
+const directorWriteAppliedSchema = z.strictObject({
   applied: z.literal(true),
   proposalId: canonicalIdSchema,
   changeId: changeIdSchema,
@@ -246,7 +246,7 @@ const directorWriteAppliedSchema = z.object({
   /** 没有直接点名、但重编译后变了的实体 id（其上的手改照常保留）。 */
   changedEntities: z.array(z.string().max(512)).max(400),
   preview: previewSchema,
-}).strict();
+});
 
 /**
  * 领域拒绝（修订过期 / 改动不成立 / 编译不过）：渲染端在事务里**什么都不写**、照常提交一条空收据，
@@ -262,14 +262,14 @@ export function boundDirectorRejectionMessages(messages: readonly string[]): str
   return bounded.length ? bounded : ["invalid director write"];
 }
 
-const directorWriteRejectedSchema = z.object({
+const directorWriteRejectedSchema = z.strictObject({
   applied: z.literal(false),
   proposalId: canonicalIdSchema,
   operation: z.enum(DIRECTOR_WRITE_OPERATIONS),
   rejected: z.enum(["stale_revision", "invalid_patch", "compile_failed", "target_missing"]),
   messages: z.array(z.string().max(MAX_REJECTION_MESSAGE_LENGTH)).min(1).max(MAX_TOUCHED),
   currentRevision: z.string().max(64).optional(),
-}).strict();
+});
 
 export const directorWriteResultSchema = z.union([directorWriteAppliedSchema, directorWriteRejectedSchema]);
 export type DirectorWriteResult = z.infer<typeof directorWriteResultSchema>;
@@ -282,7 +282,7 @@ export const DIRECTOR_WRITE_CAPABILITY = {
     pi: Object.freeze(["stage_cast", "stage_camera"]),
   },
   // 计划 schema 带默认值（输入 ≠ 输出形状），契约类型只认单一形状：解析后的才是语义输入。
-  inputSchema: directorWriteSemanticInputSchema as unknown as z.ZodType<DirectorWriteInput>,
+  inputSchema: directorWriteSemanticInputSchema,
   outputSchema: directorWriteResultSchema,
   effect: "reversible_write",
   effectClass: "reversible_local",

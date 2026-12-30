@@ -322,7 +322,11 @@ export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const ifNeeded = process.argv.includes('--if-needed')
-  if (process.argv.includes('--wrangler')) {
+  if (process.env.WORKERS_CI === '1') {
+    // Cloudflare 每次合进主线都会自动发布；wrangler 发布前必跑这里，失败就不发。官网换不换由人决定，不由合并决定。
+    console.error('✖ 官网只从 pnpm run site:go 上线，云端自动构建不发布')
+    process.exitCode = 1
+  } else if (process.argv.includes('--wrangler')) {
     // https://developers.cloudflare.com/workers/wrangler/custom-builds/#wrangler_command-environment-variable
     const command = process.env.WRANGLER_COMMAND
     if (command !== 'dev' && command !== 'types' && !checkBuiltFiles(process.cwd(), console.error)) process.exitCode = 1

@@ -189,20 +189,20 @@ function refusalProblem(value: unknown): GenerationProblem {
 // Keeping a second method table once dropped valid create and patch fields.
 const operations = new Map<string, GenerationMethodName>();
 const capabilityFor = new Map<string, string>([[GENERATION_METHODS.start, "start"]]);
-const legacySchemas = new Map<string, z.ZodTypeAny>();
-const byId = z.object({ operationId: z.string().trim().min(1) }).strict();
+const legacySchemas = new Map<string, z.ZodObject>();
+const byId = z.strictObject({ operationId: z.string().trim().min(1) });
 for (const branch of [...generationPlanInputSchema.options, ...generationStatusInputSchema.options]) {
   const operation = branch.shape.operation.value;
   const method = GENERATION_METHODS[operation];
   if (!method) throw new Error(`generation schema has no method for "${operation}"`);
   operations.set(operation, method);
   capabilityFor.set(method, operation === "patch" ? "plan" : operation);
-  const schema: z.AnyZodObject = branch;
+  const schema: z.ZodObject = branch;
   if (operation !== "read" && operation !== "cancel") legacySchemas.set(method, schema.omit({ operation: true }));
 }
 
 /** @internal 只给测试用 */
-export function legacyMethodSchema(toolName: string): z.ZodTypeAny {
+export function legacyMethodSchema(toolName: string): z.ZodObject {
   return legacySchemas.get(toolName) ?? byId;
 }
 
