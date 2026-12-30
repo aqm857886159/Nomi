@@ -22,7 +22,7 @@
   <img src="docs/assets/readme/zh/hero.webp" alt="Nomi 里的真界面：画布上一张护手霜产品图，照它拍出三段画面，再到剪辑页放成片。" width="100%">
 </picture></a></p>
 
-<p align="center"><sub>一张护手霜的产品图，做成 14 秒的竖屏广告。这张图和三段画面，生成花了约 2.2 元（480p），和助手聊天另算。<br>装好 Nomi 第一次打开，这份项目就在里面。<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">看&nbsp;Nomi&nbsp;的&nbsp;90&nbsp;秒宣传片</a></sub></p>
+<p align="center"><sub>一张护手霜的产品图，做成 14 秒的竖屏广告。一张产品图加三段画面，生成一遍约 2.2 元（480p），和助手聊天另算。<br>装好 Nomi 第一次打开，这份项目就在里面。<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">看&nbsp;Nomi&nbsp;的&nbsp;90&nbsp;秒宣传片</a></sub></p>
 
 <h3 align="center">先看片子。</h3>
 

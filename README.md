@@ -22,7 +22,7 @@
   <img src="docs/assets/readme/en/hero.webp" alt="Inside Nomi: one product photo of a hand cream on the canvas, three shots made from it, then the finished vertical ad playing above the timeline." width="100%">
 </picture></a></p>
 
-<p align="center"><sub>One product photo, one 14-second vertical ad. The photo and the three shots cost about $0.33 to generate at 480p; assistant chat is extra.<br>The project is there the first time you open Nomi. <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">Watch&nbsp;the&nbsp;Nomi&nbsp;film&nbsp;(90s)</a></sub></p>
+<p align="center"><sub>One product photo, one 14-second vertical ad. One product photo and three shots cost about $0.33 per pass at 480p; assistant chat is extra.<br>The project is there the first time you open Nomi. <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">Watch&nbsp;the&nbsp;Nomi&nbsp;film&nbsp;(90s)</a></sub></p>
 
 <h3 align="center">Watch the films first.</h3>
 
