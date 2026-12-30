@@ -10,7 +10,7 @@ CI 按风险面分层，选哪几档只看 `scripts/validation-policy.mjs`，本
 
 **推不上去时**：同分支上一轮还在跑时，钩子印出已红和未完项，多数照推；只有改到 50 个文件以上、已有红、单测或静态检查未出完才等（有真冲突不等，见 `scripts/lib/pushRound.mjs` 的 `WORTH_WAITING`，无跳过开关）。一份请求连红三轮就换做法（同上脚本计数）：回一条「换做法：和前三轮哪里不一样」即可再推。CI 耗时和浪费跑 `pnpm run ci:waste -- --since 24h`。
 
-**Quality Gate 里 job 被调度器以「排不上托管机」取消，由 `.github/workflows/capacity-requeue.yml` 自动重排，不用再手动 `gh run rerun`**（判定 `scripts/ci/capacityRequeue.mjs`：注解含 `not acquired by Runner of type hosted`、没跑过 step、同 run 无 failure / timed_out、head 仍是当前头、离这轮第一次开跑不到 18 小时；步骤失败、像素差异、孤字、超时、被新推送顶掉的取消一律不重排）。合并扫描与收据按最新 attempt 判；看到 Quality Gate 红先看该 workflow 的 summary 有没有「已自动重排」。
+合并扫描与收据都要核对当前提交的最新检查结果。Quality Gate 被取消时，先看是否已有更新的提交、同一轮是否有失败的步骤，再决定是否重跑。
 
 ## 交付身份只走统一命令（R11）
 
