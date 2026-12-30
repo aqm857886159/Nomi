@@ -122,7 +122,9 @@ function nextActionFor(
     // keep the provider-facing tail single-source instead of repeating it.
     // 没有编号 = 什么都没变，也就没有可撤的（重放同一份计划的带着原来的编号）。
     if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
-    return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
+    // 改画幅是否画出高亮取决于实际受影响的片段，缺尺寸或都合幅时没有标记。
+    const mark = typeof record.aspectRatio === 'string' ? '' : ' and marked on the timeline'
+    return { kind: 'none', userSees: `The timeline edit is applied${mark}. It is reversible: one undo takes back everything you changed on the timeline this turn.` }
   }
   if (isCurrentShotWrite(verb)) {
     const saved: LaneToolNextAction = !Array.isArray(record.revised) ? draftSavedAction(result, generationHeld)
