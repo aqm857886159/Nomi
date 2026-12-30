@@ -237,7 +237,12 @@ export const APIMART_AUDIO_MODELS: ApimartAudioModel[] = [
             length: "{{request.params.length}}",
             seed: "{{request.params.seed}}",
           }),
-          paramMap: { rules: [{ wire: "bpm", fromMany: ["bpm"], transform: "toString" }] },
+          paramMap: {
+            rules: [
+              { wire: "bpm", fromMany: ["bpm"], transform: "toString" },
+              { wire: "seed", fromMany: ["seed"], transform: "toString" },
+            ],
+          },
         },
         query: APIMART_MUSIC_QUERY,
         statusMapping: APIMART_MUSIC_STATUS,

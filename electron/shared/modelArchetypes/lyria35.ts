@@ -29,7 +29,7 @@ export const LYRIA_35_ARCHETYPE: ModelArchetype = {
         { key: "lyrics", label: "歌词", type: "text", options: [], placeholder: "可选" },
         { key: "bpm", label: "BPM", type: "number", options: [], min: 1, placeholder: "可选" },
         { key: "length", label: "时长(秒)", type: "number", options: [], min: 1, max: 240, defaultValue: 60 },
-        { key: "seed", label: "随机种子", type: "text", options: [], placeholder: "可选" },
+        { key: "seed", label: "随机种子", type: "number", options: [], min: 0, step: 1, placeholder: "可选" },
       ],
     },
   ],

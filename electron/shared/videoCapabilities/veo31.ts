@@ -62,12 +62,12 @@ export const VEO_3_1_ARCHETYPE: ModelArchetype = {
   // "veo3.1_fast" 是 Runway 的判别串（veo3.1 已在前面）。
   identifierPatterns: ["veo-3.1", "veo3.1", "veo3.1-fast", "veo3.1-fast-ext", "veo3.1-quality", "veo3.1-quality-ext", "veo3.1-lite", "veo3.1-lite-ext", "veo3.1_fast"],
   modes: [
-    { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成视频", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: PARAMS, vendorParams: { apimart: PARAMS, runway: RUNWAY_PARAMS } },
+    { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成视频", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS } },
     {
       id: "reference", intent: "single", vendorTerm: "参考图", hint: "参考图驱动（最多 3 张）", promptRequired: true,
       transportTaskKind: "image_to_video",
       slots: [{ kind: "image_ref", label: "参考图", min: 1, max: 3, inputKey: "image_urls" }],
-      params: PARAMS, vendorParams: { apimart: PARAMS, runway: RUNWAY_PARAMS },
+      params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS },
       fixedParams: { generation_type: "reference" },
     },
     {
@@ -79,7 +79,7 @@ export const VEO_3_1_ARCHETYPE: ModelArchetype = {
       ],
       // 首尾帧 → image_urls 有序扁平数组 [首url, 尾url]（位置语义，非 role 对象）。
       combineSlotsInto: { key: "image_urls", flat: true },
-      params: PARAMS, vendorParams: { apimart: PARAMS, runway: RUNWAY_PARAMS },
+      params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS },
       fixedParams: { generation_type: "frame" },
     },
   ],

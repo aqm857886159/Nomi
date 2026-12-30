@@ -54,7 +54,7 @@ export const GROK_IMAGINE_1_5_VIDEO_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "text_to_video",
       slots: [],
       params: T2V_PARAMS,
-      vendorParams: { apimart: T2V_PARAMS, runway: RUNWAY_PARAMS },
+      vendorParams: { runway: RUNWAY_PARAMS },
     },
     {
       id: "i2v",
@@ -65,7 +65,7 @@ export const GROK_IMAGINE_1_5_VIDEO_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "image_to_video",
       slots: [{ kind: "image_ref", label: "参考图", min: 1, max: 7, inputKey: "image_urls" }],
       params: COMMON_PARAMS,
-      vendorParams: { apimart: COMMON_PARAMS, runway: RUNWAY_PARAMS },
+      vendorParams: { runway: RUNWAY_PARAMS },
     },
   ],
 };

@@ -88,7 +88,7 @@ export const GPT_IMAGE_2_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "text_to_image",
       slots: [],
       params: PARAMS,
-      vendorParams: { apimart: PARAMS, kie: KIE_PARAMS, runway: RUNWAY_PARAMS, fal: FAL_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, runway: RUNWAY_PARAMS, fal: FAL_PARAMS },
     },
     {
       id: "i2i",
@@ -101,7 +101,7 @@ export const GPT_IMAGE_2_ARCHETYPE: ModelArchetype = {
       // KIE 接受 16 张；APIMart 的 image_urls 合计最多 15 张。
       slots: [{ kind: "image_ref", label: "输入图", min: 1, max: 16, vendorMax: { apimart: 15 }, inputKey: "input_urls" }],
       params: PARAMS,
-      vendorParams: { apimart: PARAMS, kie: KIE_PARAMS, runway: RUNWAY_PARAMS, fal: FAL_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, runway: RUNWAY_PARAMS, fal: FAL_PARAMS },
     },
   ],
 };

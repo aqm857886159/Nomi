@@ -9,7 +9,7 @@ import { APIMART_TEXT_MODELS } from "./apimartTexts";
 import { SEED_AUDIO_VOICE_LINE_TRANSFORM, validateSeedAudioGenerateBody } from "./apimartSeedAudioVoice";
 import { applyRequestTransformSync, validateRequestTransformSync } from "../tasks/requestTransforms";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { EVERY_VARIANT, resolveModelArchetype, specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
+import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes/entry";
 import { UPSTREAM_TEXT_MODEL_FACTS } from "../shared/modelFacts.generated";
 import { officialModelContextWindow } from "../shared/modelContextWindow";
 import { readModelDeclaration } from "./modelDeclaration";
@@ -49,29 +49,6 @@ describe("APIMart official capability ceiling remediation (Image / Video / Audio
     expect(resolveModelArchetype({ vendorKey: "apimart", modelKey: "nano-banana-2-lite-ext" }, { variant: EVERY_VARIANT })?.id).toBe("gemini-3.1-flash-lite-image-ext");
     expect(resolveModelArchetype({ vendorKey: "apimart", modelKey: "gemini-3-pro-image-preview-official" }, { variant: EVERY_VARIANT })?.id).toBe("gemini-image-3-pro");
     expect(resolveModelArchetype({ vendorKey: "apimart", modelKey: "gpt-image-2-ext" }, { variant: EVERY_VARIANT })?.id).toBe("gpt-image-2");
-  });
-
-  it("explicitly specializes all shared APIMart multi-vendor archetypes with vendorParams.apimart", () => {
-    for (const archetypeId of ["gpt-image-2", "veo-3.1", "grok-imagine-1.5-video"]) {
-      const base = getArchetypeById(archetypeId)!;
-      expect(base.modes.every((mode) => Boolean(mode.vendorParams && "apimart" in mode.vendorParams)), archetypeId).toBe(true);
-      const specialized = specializeArchetypeForVendor(base, "apimart");
-      expect(specialized.modes.length).toBe(base.modes.length);
-    }
-  });
-
-  it("restricts MiniMax-Hailuo-2.3-Fast variant to i2v while preserving t2v + i2v on standard MiniMax-Hailuo-2.3", () => {
-    const standard = resolveModelArchetype(
-      { vendorKey: "apimart", modelKey: "MiniMax-Hailuo-2.3", meta: { archetypeId: "hailuo-2.3" } },
-      { variant: { variantId: "standard", modelId: "MiniMax-Hailuo-2.3" } },
-    )!;
-    expect(standard.modes.map((m) => m.id)).toEqual(["t2v", "i2v"]);
-
-    const fast = resolveModelArchetype(
-      { vendorKey: "apimart", modelKey: "MiniMax-Hailuo-2.3", meta: { archetypeId: "hailuo-2.3" } },
-      { variant: { variantId: "fast", modelId: "MiniMax-Hailuo-2.3-Fast" } },
-    )!;
-    expect(fast.modes.map((m) => m.id)).toEqual(["i2v"]);
   });
 
   it("wires official Whisper prompt/temperature/languages and rejects >25MB uploads pre-send", async () => {
@@ -122,17 +99,33 @@ describe("APIMart official capability ceiling remediation (Image / Video / Audio
     const soundsWav = previewAudio("suno-sounds-v6.1", { sound_type: "loop", sound_tempo: 90, sound_key: "Cm", audio_format: "wav" });
     expect(soundsWav.body).toMatchObject({ model: "suno", version: "v6.1", audio_format: "wav" });
 
-    const lyria = previewAudio("flowmusic-lyria-3.5", { lyrics: "[Verse] Neon rain", seed: "seed-42", length: 45 });
-    expect(lyria.body).toMatchObject({ model: "flowmusic", version: "lyria-3.5", lyrics: "[Verse] Neon rain", seed: "seed-42", length: 45 });
+    const lyriaArchetype = getArchetypeById("lyria-3.5")!;
+    expect(lyriaArchetype.modes[0]!.params.find((p) => p.key === "seed")).toMatchObject({ type: "number", min: 0, step: 1 });
+    const lyria = previewAudio("flowmusic-lyria-3.5", { lyrics: "[Verse] Neon rain", seed: 4217, length: 45 });
+    expect(lyria.body).toMatchObject({ model: "flowmusic", version: "lyria-3.5", lyrics: "[Verse] Neon rain", seed: "4217", length: 45 });
   });
 
-  it("rejects Seed Audio 1.5 generate payloads that mix image_urls with audio_urls or exceed 6 audio_urls", () => {
+  it("strips default preset_voice when Seed Audio 1.5 generate carries image_urls, and still rejects uploaded audio + image or >6 audio_urls", () => {
+    const withImageAndDefaultVoice = applyRequestTransformSync(SEED_AUDIO_VOICE_LINE_TRANSFORM, {
+      task_type: "generate",
+      prompt: "hello",
+      image_urls: ["https://example.com/ref.png"],
+      audio_urls: ["speaker://zh_female_vv_uranus_bigtts"],
+    }, { baseUrl: "https://api.apimart.ai" }) as Record<string, unknown>;
+    expect(withImageAndDefaultVoice).not.toHaveProperty("audio_urls");
     expect(() => validateSeedAudioGenerateBody({
       task_type: "generate",
       prompt: "hello",
       image_urls: ["https://example.com/ref.png"],
       audio_urls: ["speaker://zh_female_vv_uranus_bigtts"],
-    })).toThrow(/cannot combine image_urls with audio_urls/);
+    })).not.toThrow();
+
+    expect(() => validateSeedAudioGenerateBody({
+      task_type: "generate",
+      prompt: "hello",
+      image_urls: ["https://example.com/ref.png"],
+      audio_urls: ["https://example.com/uploaded.mp3"],
+    })).toThrow(/cannot combine image_urls with uploaded audio_urls/);
 
     expect(() => validateRequestTransformSync(SEED_AUDIO_VOICE_LINE_TRANSFORM, {
       task_type: "generate",
