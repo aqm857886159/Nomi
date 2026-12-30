@@ -23,9 +23,9 @@ it('keeps small shapes and schema-like data inline and avoids orphaned definitio
 })
 
 it('shares nested branches without losing constraints or replacing the root signature', () => {
-  const leaf = z.object({ title: z.string().trim().min(1).describe('Required title') }).strict()
-  const branch = z.object({ list: z.array(leaf).min(1), choice: z.union([leaf, z.boolean()]) }).strict()
-  const schema = z.object({ left: branch, right: branch, index: z.record(leaf) }).strict()
+  const leaf = z.strictObject({ title: z.string().trim().min(1).describe('Required title') })
+  const branch = z.strictObject({ list: z.array(leaf).min(1), choice: z.union([leaf, z.boolean()]) })
+  const schema = z.strictObject({ left: branch, right: branch, index: z.record(z.string(), leaf) })
   const raw = toRuntimeJsonSchema(schema)
   const json = toStandardModelSchema(raw)
   expect(json.type).toBe('object')
@@ -82,11 +82,11 @@ it.each([
 
 it('shares wrapped string constraints across internal and transport publication', () => {
   const field = z.string().trim().min(1)
-  const schema = z.object({
+  const schema = z.strictObject({
     name: field.optional(), label: field.nullable(), title: field.default('title'),
     body: z.string().min(1), longer: z.string().trim().min(2).max(8),
-    code: field.regex(/^x/), address: field.email(),
-  }).strict()
+    code: field.regex(/^x/), address: z.email().min(1),
+  })
   const published = toModelVisibleSchema(schema, options)
   expect(toStandardModelSchema(toRuntimeJsonSchema(schema))).toEqual(published)
   expect(transportSchemaFromZod(schema, { label: 'probe' }).properties).toMatchObject({
@@ -99,8 +99,28 @@ it('shares wrapped string constraints across internal and transport publication'
     code: { pattern: '^x', description: 'minLength=1.' },
     address: { format: 'email', description: 'minLength=1.' },
   })
-  expect(published.properties).not.toHaveProperty('address.pattern')
+  expect(published.properties).toHaveProperty('address.pattern', z.toJSONSchema(z.email()).pattern)
   expect(toRuntimeJsonSchema(schema).properties).toMatchObject({
     name: { minLength: 1 }, body: { minLength: 1 }, title: { default: 'title' },
   })
+})
+
+it('publishes the strict input before a transform and keeps defaults optional for MCP and pi', () => {
+  const schema = z.strictObject({
+    prompt: z.string().trim().min(1).transform(text => text.length),
+    count: z.int().min(1).default(1),
+  })
+  const raw = toRuntimeJsonSchema(schema)
+  expect(raw.$schema).toBe('https://json-schema.org/draft/2020-12/schema')
+  for (const view of [raw, transportSchemaFromZod(schema, { label: 'probe' }), toModelVisibleSchema(schema, options)]) {
+    expect(view).toMatchObject({
+      type: 'object', additionalProperties: false, required: ['prompt'],
+      properties: { prompt: { type: 'string', pattern: '\\S' }, count: { type: 'integer', minimum: 1 } },
+    })
+    const validator = compile(view as JsonSchema, { formats, unresolvedRefs: 'reject' })
+    expect(validator.check({ prompt: 'go' })).toBe(true)
+    expect(validator.check({ prompt: ' ' })).toBe(false)
+    expect(validator.check({ prompt: 'go', extra: true })).toBe(false)
+  }
+  expect(schema.parse({ prompt: ' go ' })).toEqual({ prompt: 2, count: 1 })
 })

@@ -1,0 +1,10 @@
+# primitives-actions/pa-07-icon-action-button
+字：size-7 + 禁用（设置页排序箭头：首尾必有一个是禁用的）
+按钮 「上移」 图标：chevron-up 不能点
+按钮 「下移」 图标：chevron-down
+字：size-11 sm:size-8 响应式触控靶（10 处逐字复制的那套）
+按钮 「删除这一档」 图标：trash
+按钮 「重试」 图标：refresh
+按钮 「设置」 图标：settings
+字：⚠️ 组件默认尺寸（size-8 裸态）：13/13 调用点都被 className 盖掉，生产实际见不到
+按钮 「设置」 图标：settings

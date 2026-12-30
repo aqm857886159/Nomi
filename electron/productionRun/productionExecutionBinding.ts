@@ -2,9 +2,9 @@ import { z } from "zod";
 
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 
-const productionExecutionBindingSchema = z.object({
+const productionExecutionBindingSchema = z.strictObject({
   immutableProjectUuid: z.string().trim().min(1),
-  projectGeneration: z.number().int().nonnegative(),
+  projectGeneration: z.int().nonnegative(),
   runId: z.string().trim().min(1),
   shotId: z.string().trim().min(1),
   contractHash: hashSchema,
@@ -13,8 +13,8 @@ const productionExecutionBindingSchema = z.object({
   providerIdempotencyKey: z.string().trim().min(1),
   requestFingerprint: hashSchema,
   runtimeEnvelopeRef: z.string().trim().min(1),
-  fencingEpoch: z.number().int().nonnegative(),
-}).strict();
+  fencingEpoch: z.int().nonnegative(),
+});
 
 export type ProductionExecutionBinding = z.infer<typeof productionExecutionBindingSchema>;
 

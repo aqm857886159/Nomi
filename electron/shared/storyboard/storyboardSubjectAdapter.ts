@@ -127,7 +127,7 @@ const text = z.string().trim().min(1)
  * 当场拒绝并说是哪个字段。以前这里收的是一个随便什么键都行的对象，没有家的字段（档位、镜名）就静默没了，
  * 回执照样说存好了（2026-12-26）。
  */
-const storyboardRowPatchSchema = z.object({
+const storyboardRowPatchSchema = z.strictObject({
   /** 参考卡 → 名字；镜头没有标题。 */
   title: z.string().optional(),
   prompt: z.string().optional(),
@@ -136,10 +136,10 @@ const storyboardRowPatchSchema = z.object({
   modeId: text.nullable().optional(),
   /** 图还是视频。 */
   taskKind: text.optional(),
-  parameters: z.record(z.unknown()).optional(),
+  parameters: z.record(z.string(), z.unknown()).optional(),
   /** 行上的其余字段（时长、首帧图、运镜…）。类型由方案自己的 schema 判，这里只判它在不在这一行上。 */
-  storyboard: z.record(z.unknown()).optional(),
-}).strict()
+  storyboard: z.record(z.string(), z.unknown()).optional(),
+})
 
 /** 这一行没有这个字段的家：和字段写错同一种拒绝（调用方已经会把 ZodError 说成「哪个字段、要什么」）。 */
 function refuseRowField(path: string[], message: string): never {

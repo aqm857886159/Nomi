@@ -1,0 +1,9 @@
+# agent-panel-v4/v4-errorbar-request-rejected-en-dark
+图标：alert-triangle
+字：This turn stopped: The provider rejected this request Retrying as is will likely fail again. You can switch models, or see the provider's message in Technical details.
+按钮 「Dismiss」 图标：x
+按钮 「Switch model」
+按钮 「Retry anyway」
+按钮 「Copy details」
+按钮 「Report Issue」
+按钮 「Technical details」 图标：chevron-right

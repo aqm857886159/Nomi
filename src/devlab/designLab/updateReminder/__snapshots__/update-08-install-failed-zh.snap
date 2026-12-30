@@ -1,0 +1,11 @@
+# update-reminder/update-08-install-failed-zh
+弹窗「更新没装上」
+  字：更新没装上
+  按钮 「关闭」 图标：svg(0 0 15 15)
+  图标：alert-triangle
+  字：安装程序没能启动。点重试再装一次。
+  按钮 「复制详情」
+  按钮 「反馈问题」
+  按钮 「技术详情」 图标：chevron-right
+  按钮 「稍后」
+  按钮 「重试」

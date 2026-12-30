@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dailyPage, nextRound } from './labDaily.mjs'
+import { dailyHealth, dailyPage, nextRound } from './labDaily.mjs'
 
 const at = (beijing) => Date.parse(`2026-12-28T${beijing}:00+08:00`)
 const run = (beijing, conclusion, head_sha, day = '2026-12-28') =>
@@ -38,4 +38,21 @@ test('标题一眼分得开：变了几格、0 格、有格画不出来、没比
   assert.match(broken.body, /不等于没变/)
   assert.match(broken.body, /- compare .*没认领的文件/)
   assert.doesNotMatch(broken.body, /gh run download/)
+})
+
+test('没比成当天主干必须红；没到点、正在比、已经比成不误红', () => {
+  const failed = { ...run('05:23', 'failure', 'today'), html_url: 'https://github.com/o/r/actions/runs/91' }
+  const timedOut = { ...run('07:23', 'cancelled', 'today'), html_url: 'https://github.com/o/r/actions/runs/92' }
+  // 两个反例：今天只跑一次就挂、两次都挂（超时取消）→ 主干判红并给出重跑命令
+  const red1 = dailyHealth({ now: at('08:10'), runs: [failed, green] })
+  assert.equal(red1.ok, false)
+  assert.match(red1.reason, /今天样张没比成.*actions\/runs\/91.*base=last-green/)
+  const red2 = dailyHealth({ now: at('09:00'), runs: [timedOut, failed, green] })
+  assert.equal(red2.ok, false)
+  assert.match(red2.reason, /2 次均未绿.*cancelled/)
+  // 正例：还没到点 / 今天还没起 / 正在重跑 / 今天已经绿过 → 不拦主干
+  assert.equal(dailyHealth({ now: at('04:59'), runs: [red, green] }).ok, true)
+  assert.equal(dailyHealth({ now: at('05:10'), runs: [red, green] }).ok, true)
+  assert.equal(dailyHealth({ now: at('06:00'), runs: [run('05:50', null, 'today'), failed, green] }).ok, true)
+  assert.equal(dailyHealth({ now: at('09:00'), runs: [run('07:30', 'success', 'today'), failed, green] }).ok, true)
 })

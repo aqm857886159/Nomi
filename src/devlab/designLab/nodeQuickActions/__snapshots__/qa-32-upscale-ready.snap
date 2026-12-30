@@ -1,0 +1,29 @@
+# node-quick-actions/qa-32-upscale-ready
+分组「图片操作」
+  按钮 「交给助手」 图标：nomi-logo
+  按钮 「生成视频」 图标：video 不能点
+  按钮 「抠图」 提示：抠图（去除背景，加入堆叠并设为主图） 图标：scissors
+  按钮 「改图」 图标：adjustments-horizontal,chevron-down 展开
+  按钮 「多机位与宫格」 图标：camera,chevron-down
+  按钮 「更多」 图标：dots
+  按钮 「加入时间轴」 图标：timeline
+图片（有）
+字：雨夜街口 · 定场
+按钮 「改图」 展开
+按钮 「多机位与宫格」
+按钮 「更多图片操作」
+菜单「改图」
+  分组「生成新图」
+    字：生成新图
+    菜单项 「改一块」 图标：marquee-2
+    菜单项 「图层分离」 图标：stack-2
+    菜单项 「高清」 图标：zoom-scan
+    菜单项 「扩图」 图标：viewport-wide
+  分组「本机处理」
+    字：本机处理
+    菜单项 「画板」 图标：brush
+    菜单项 「裁剪」 图标：crop
+    菜单项 「向左旋转 90°」 图标：rotate-2
+    菜单项 「向右旋转 90°」 图标：rotate-clockwise-2
+    菜单项 「水平翻转」 图标：flip-horizontal
+    菜单项 「垂直翻转」 图标：flip-vertical

@@ -154,7 +154,7 @@ export const FEATURES = {
   },
   // ── 全量体检补的到达（2026-12-05）。guide = 清点 features.json 里从这一屏开始的「新手必会」功能 id（新手指南按它取步骤）──
   'first-film': {
-    summary: '随包片子（第一屏点「改这行字」，库里有项目时点「新手引导」，停在预览）',
+    summary: '随包片子（首屏点「改这行字」，已有项目从右上问号第一格重开，停在预览）',
     exits: ['_shell.mjs#dismissBlockingSurfaces', '_shell.mjs#leaveProjectIfOpen', '_shell.mjs#openFirstFilm'],
     async goto(ctx) {
       await shell.dismissBlockingSurfaces(ctx.win(), 'goto first-film（先关掉开着的弹层或接入页）')

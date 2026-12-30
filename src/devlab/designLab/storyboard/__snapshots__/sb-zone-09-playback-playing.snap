@@ -1,0 +1,9 @@
+# storyboard/sb-zone-09-playback-playing
+字：播放弹层状态 镜序 进度
+弹窗「lab-playback-image 放大预览」
+  按钮 「关闭预览」 图标：x
+  按钮 「←」 语义名：上一镜 不能点
+  字：镜 1 / 3
+  按钮 「→」 语义名：下一镜
+  字：lab-playback-image
+  图片（有）「lab-playback-image」

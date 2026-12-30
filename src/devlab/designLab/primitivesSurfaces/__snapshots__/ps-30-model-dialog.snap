@@ -1,0 +1,22 @@
+# primitives-surfaces/ps-30-model-dialog
+弹窗「APIMart」
+  字：APIMart
+  按钮 「关闭」 图标：x
+  按钮 「返回」 图标：arrow-left
+  字：APIMart 管理连接、模型和调用方式。
+  图片（有）
+  字：APIMart 4 / 4 个模型已启用 4 个可使用
+  字：凭证已保存
+  按钮 「更换」
+  按钮 「断开」
+  字：接入地址 https://api.apimart.ai
+  按钮 「修改」 语义名：编辑 APIMart 接入地址 图标：pencil
+  字：文本 4 / 4
+  按钮 「DeepSeek V4 Pro」 图标：check
+  按钮 「DeepSeek V4.1 Flash」
+  字：供应商清单里暂时没有它
+  按钮 「删除」
+  按钮 「Gemini 3.8 Flash」 图标：check
+  按钮 「MiniMax H3 · Context-IR 提示词增强」 图标：check
+  字：如果你愿意，可以用我们的链接注册；不愿意也可以直接去官方注册。
+  按钮 「用我们的链接」 图标：external-link

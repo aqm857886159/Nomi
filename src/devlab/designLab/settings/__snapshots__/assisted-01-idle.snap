@@ -1,0 +1,12 @@
+# settings/assisted-01-idle
+字：用 AI 帮我接入 让你在用的 AI 助手（Claude Code、Codex 等）把别家模型接进 Nomi
+图标：chevron-right
+分组「AI 助手」
+  单选 「WorkBuddy」
+  单选 「Codex」
+  单选 「Claude Code」 选中
+  单选 「其它」
+图标：check
+字：Claude Code 的配置里已有 Nomi
+按钮 「复制指引」 图标：copy
+按钮 「看内容 任务提示词 · 技能文件」 图标：chevron-down

@@ -208,6 +208,16 @@ const scenes = {
 
     await backToLibrary(win)
     await expect(win.locator('[data-project-card]'), '项目库里就这一条，叫他写的那句').toContainText(LINE)
+    await expectAbsent(win.locator('[data-library-tour]'), {
+      provenBy: await proveProbe(win.locator('[data-project-card]'), '项目库已有项目'),
+      message: '项目库不再重复展示上方引导',
+    })
+    const home = film.folder()
+    await openFirstFilm(win, '项目库右上问号第一格重开首片')
+    await expect(film.title, '保留创作者自己写的那句').toContainText(LINE)
+    expect(film.folder(), '重开同一条片子，不另建一份').toBe(home)
+    await shot('08-问号重开首片')
+    await backToLibrary(win)
     await createBlankProject(win)
     await switchWorkspace(win, 'preview')
     await expectAbsent(film.hint, { provenBy: await proveProbe(win.locator('.workbench-preview-player__stage'), '剪辑页的画面'), message: '别的项目里一条提示都没有' })

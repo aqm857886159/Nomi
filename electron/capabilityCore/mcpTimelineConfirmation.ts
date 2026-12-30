@@ -51,13 +51,13 @@ const COPY = {
  */
 const appendsShotsOnly = z.object({
   operation: z.literal('apply'),
-  plan: z.object({
-    planId: z.unknown(), baseRevision: z.unknown(), summary: z.unknown(),
-    operations: z.array(z.object({
+  plan: z.strictObject({
+    planId: z.unknown().optional(), baseRevision: z.unknown().optional(), summary: z.unknown().optional(),
+    operations: z.array(z.strictObject({
       kind: z.literal('place'),
-      items: z.array(z.object({ sourceId: z.string() }).strict()).min(1),
-    }).strict()).min(1),
-  }).strict(),
+      items: z.array(z.strictObject({ sourceId: z.string() })).min(1),
+    })).min(1),
+  }),
 })
 
 /** 主进程用：这一笔时间轴改动没有人点过头，是不是非要人点头不可。读不到画布就抛，照样不做。 */

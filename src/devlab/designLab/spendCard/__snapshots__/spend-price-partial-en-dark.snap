@@ -1,0 +1,32 @@
+# spend-card/spend-price-partial-en-dark
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+字：No m i
+按钮 「Conversation history」 图标：history
+按钮 「Collapse panel」 图标：layout-sidebar-right-collapse
+字：Drafted 3 shots.
+图标：movie
+字：Prepare generation
+图标：loader-2
+字：Running
+按钮 「1 A paper boat is set on a quiet morning stream; the camera follows it at water level 4s」 语义名：1 A paper boat is set on a quiet morning stream; the camera follows it at water level, Waiting for you. Opens it on the canvas 提示：A paper boat is set on a quiet morning stream; the camera follows it at water level 4s 图标：video
+按钮 「Skip Shot 01」 图标：x
+按钮 「2 The boat threads through floating leaves that brush its sides as it turns 5s」 语义名：2 The boat threads through floating leaves that brush its sides as it turns, Waiting for you. Opens it on the canvas 提示：The boat threads through floating leaves that brush its sides as it turns 5s 图标：video
+按钮 「Skip Shot 02」 图标：x
+按钮 「3 Wide shot: the boat drifts away until it is a small white dot on the river 4s」 语义名：3 Wide shot: the boat drifts away until it is a small white dot on the river, Waiting for you. Opens it on the canvas 提示：Wide shot: the boat drifts away until it is a small white dot on the river 4s 图标：video
+按钮 「Skip Shot 03」 图标：x
+字：Seedance 2 (Nomi's pick) · 16:9 · 480p
+图标：chevron-right
+字：Per shot
+字：· Estimate: about 1.4 credits , 1 more without price
+字：Shot 01 · Seedance 2 · 16:9 · 4s about 0.7 credits Shot 02 · Seedance 2 · 16:9 · 5s — Shot 03 · Seedance 2 · 16:9 · 4s about 0.7 credits
+按钮 「Cancel」
+按钮 「Generate 3 · at least 1.4 credits ⏎」
+输入框 「Message Nomi」 占位：Tell Nomi what to change…
+按钮 「Add files」 图标：plus
+按钮 「GPT-5.6」 图标：chevron-down
+按钮 「Skills」 图标：package 不能点
+按钮 「62% full. Click to summarize」 图标：svg(0 0 16 16)
+按钮 「Ask first」 图标：hand-stop
+按钮 「Send」 图标：arrow-up 不能点

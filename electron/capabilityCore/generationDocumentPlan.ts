@@ -108,7 +108,7 @@ export type StoryboardExtendedFact = DocumentRowReceipt & Readonly<{
 const storyboardSnapshotSchema = z.object({
   designId: z.string().min(1),
   plan: storyboardDraftPlanSchema,
-  durationSeconds: z.number().finite().nonnegative(),
+  durationSeconds: z.number().nonnegative(),
 });
 
 /** The Run identifies the draft. Only the document owns its current rows, order and clip lengths.
@@ -243,7 +243,7 @@ const blockerSchema: z.ZodType<ResolveBlocker> = z.discriminatedUnion('kind', [
     durationMin: positiveSeconds, durationSec: seconds, totalSec: seconds, shotIds: z.array(identifier).min(2), shotDurations: z.array(seconds),
   }).refine(p => p.shotIds.length === p.shotDurations.length && p.durationMin <= p.durationMax) }),
   z.object({ kind: z.literal('issue'), issue: z.object({
-    code: z.enum(PLAN_ISSUE_CODES), shotId: identifier.optional(), params: z.record(z.union([z.string(), z.number()])),
+    code: z.enum(PLAN_ISSUE_CODES), shotId: identifier.optional(), params: z.record(z.string(), z.union([z.string(), z.number()])),
   }).refine(({ code, params }) => {
     if (params.modelLabel !== undefined && !identifier.safeParse(params.modelLabel).success) return false;
     if (code === 'param.unknown' || code === 'param.clamped' || code === 'param.value') return identifier.safeParse(params.key).success;

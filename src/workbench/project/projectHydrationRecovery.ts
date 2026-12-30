@@ -54,7 +54,7 @@ export async function hydrateWorkbenchProjectWithRecovery(input: Readonly<{
   } else if (diagnostic?.rootPath) {
     const reveal = await confirmDialog({
       title: t('studio.projectRepairTitle'),
-      message: t('studio.projectRepairMessage', { path: diagnostic.rootPath }),
+      message: t(diagnostic.status === 'no-permission' ? 'studio.projectNoPermission' : 'studio.projectRepairMessage', { path: diagnostic.rootPath }),
       confirmLabel: t('studio.openProjectFolder'),
       cancelLabel: t('common.cancel'),
       tone: 'info',

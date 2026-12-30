@@ -131,13 +131,11 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
       expect([!!nomi, !!more, !!workflow], context).toEqual([true, true, saved])
       expect.soft(misses, context).toEqual([])
       expect.soft(minTarget, context).toBeGreaterThanOrEqual(28)
-      // 先要三样都看得见：全藏掉时「互不相交」会自动成立。
-      expect({ width, nav: !!nav, help: !!help, add: !!add }).toEqual({ width, nav: true, help: true, add: true })
+      // 左下画布问号已迁至顶栏右上 HelpMenu，底栏只留缩放条与加节点条同一排。
+      expect({ width, nav: !!nav, help: !!help, add: !!add }).toEqual({ width, nav: true, help: false, add: true })
       expect.soft(addTops, `${width}: 加东西那条折行了`).toHaveLength(1)
       expect.soft(Math.abs(nav!.bottom - add!.bottom), `${width}: 两组不在同一排`).toBeLessThanOrEqual(1)
-      expect.soft(Math.abs(help!.bottom - add!.bottom), `${width}: 帮助不在同一排`).toBeLessThanOrEqual(1)
-      expect.soft(help!.left - nav!.right, `${width}: 帮助压住导航`).toBeGreaterThanOrEqual(0)
-      expect.soft(add!.left - help!.right, `${width}: 加东西压住帮助`).toBeGreaterThanOrEqual(0)
+      expect.soft(add!.left - nav!.right, `${width}: 加东西压住导航`).toBeGreaterThanOrEqual(0)
       // 纸人按自身实宽判断能否贴底。容得下时必须贴底，否则只允许让到工具条上方。
       expect.soft(stage.right - add!.right, `${width}: 加东西伸进右下角`).toBeGreaterThanOrEqual(52)
       const fits = stage.right - 12 - (nomi!.right - nomi!.left) >= add!.right + 8

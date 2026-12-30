@@ -1,0 +1,2 @@
+# primitives-surfaces/ps-01-status-badge-tones
+字：variant=light（默认）· neutral / info / success / warning / danger 待生成 排队中 已完成 需确认 失败 variant=filled 待生成 排队中 已完成 需确认 失败 variant=outline · size=xs / sm / md xs sm md

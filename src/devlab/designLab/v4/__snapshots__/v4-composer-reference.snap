@@ -1,0 +1,16 @@
+# agent-panel-v4/v4-composer-reference
+图标：file-text
+字：参考.png
+按钮 「移除 参考.png」 图标：x
+图标：books
+字：编剧 · Kasdan
+按钮 「移除 编剧 · Kasdan」 图标：x
+图标：file-text
+字：推门近景 · 0:03–0:06
+按钮 「取消选中第 1 项 推门近景 · 0:03–0:06」 图标：x
+输入框 「给 Nomi 的消息」 占位：继续告诉 Nomi 要改什么… 值：照这张图的风格，把推门近景重做一版
+按钮 「添加文件」 图标：plus
+按钮 「GPT-5.6」 图标：chevron-down
+按钮 「技能」 图标：package 选中 不能点
+按钮 「请求批准」 图标：hand-stop
+按钮 「发送」 图标：arrow-up

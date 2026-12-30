@@ -471,6 +471,7 @@ describe("外部生成工具表逐字节不变", () => {
     // 2026-12-28 (T3)：补齐外部生成工具 nomi_operation_preview / nomi_operation_execute 过短的描述（入参表逐字节不变），model-schema-baseline 与 field-descriptions-complete 同步归零。
     // 2026-12-29 (#2300)：storyboardAuthorFieldsSchema.keyframe 经 .pick() 白名单投影加入 referenceBindings（排除内部台账 autoReferenced），仍在 47174B 棘轮上限内。
     // 2026-12-29 (#464)：nomi_operation_plan 的 create / extend 分支增加可选 beforeShotId（插入到指定镜头前）。
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("d8067057310dd7c944e61af061db4c4a4a2453055437e372f2e355bb521a1bd8");
+    // #2188：只有 nomi_operation_plan 改由 Zod 4 生成递归 $defs，省略等价的 additionalProperties: true；字段、约束和说明不变。
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("5814d89924e55e8a94ce82e592a1c48939b55f7a2565d07a6b34e13d21ef0125");
   });
 });

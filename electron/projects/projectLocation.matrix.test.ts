@@ -60,6 +60,8 @@ import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { prepareWorkspaceRegistration } from "../workspace/workspaceRegistryRecovery";
 import { openWorkspaceFolder, selectWorkspaceFolder } from "../workspace/workspaceIpc";
+import { withWorkspaceManifestStagedTransaction } from "../workspace/workspaceManifestTransaction";
+import { workspaceProjectFile } from "../workspace/workspacePaths";
 import { findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
 import { rendererCreate } from "./__tests__/rendererCreate";
 import { createProject, createProjectAsync, deleteProject, diagnoseProject, listProjects, projectDirById, readProject } from "./repository";
@@ -611,9 +613,15 @@ describe("二、状态 × 入口（不变量 ①②③⑤）", () => {
     expect(readProject(project.id)).toMatchObject({ id: project.id });
   });
 
-  it("从项目库移除（文件夹还在默认根里）：重启后启动对账不把它找回来", async () => {
+  it.each(["清单还在", "清单丢了，根目录留着升级前的旧稿"])("从项目库移除（文件夹还在默认根里，%s）：重启后启动对账不把它找回来", async (state) => {
     await startApp();
     const project = await createNative("移除后别回来");
+    if (state !== "清单还在") {
+      await withWorkspaceManifestStagedTransaction(project.root, (tx) => {
+        tx.replaceJson(path.join(tx.canonicalRootPath, "project.json"), { id: project.id, name: "升级前", version: 1, payload: {} });
+      });
+      fs.rmSync(workspaceProjectFile(project.root));
+    }
     await deleteProject(project.id, "unbind");
     for (let round = 0; round < 2; round += 1) {
       await startApp();

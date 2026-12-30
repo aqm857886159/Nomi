@@ -1,4 +1,4 @@
-import type { TimelineVersion, TimelineVersionRow } from '../../../../electron/shared/contracts/timelineVersions'
+import type { TimelineVersion } from '../../../../electron/shared/contracts/timelineVersions'
 import { unwrapIpcResult } from '../../../../electron/shared/contracts/ipcResult'
 import { logRendererError } from '../../../desktop/rendererLog'
 import i18n from '../../../i18n'
@@ -8,14 +8,15 @@ import { storyboardLabelSource, timelineClipName } from '../../generation/list/s
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { itemsOf, timelineContentText, timelineRevision, withTimelineProfile } from '../kernel/timelineKernel'
-import { saveTimeline, type KernelTimeline, type UnreadTimelineContent } from '../kernel/timelineSavedForm'
+import { itemsOf, timelineRevision } from '../kernel/timelineKernel'
+import { saveTimeline, type KernelTimeline, type SavedTimeline } from '../kernel/timelineSavedForm'
 import { looksSame } from '../kernel/timelineShown'
 import { liveTimeline } from '../timelineCommit'
 import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
-import { computeTimelineDuration, DEFAULT_TIMELINE_PROFILE } from '../timelineMath'
+import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineClip } from '../timelineTypes'
-import { listOpenVersions, timelineVersionBridge, useTimelineVersionStore } from './timelineVersionStore'
+import { contentNow } from './timelineVersionContent'
+import { listOpenVersions, newestFirst, timelineVersionBridge, useTimelineVersionStore } from './timelineVersionStore'
 import { openedFacts, versionFacts } from './versionFacts'
 
 /**
@@ -27,27 +28,16 @@ const QUIET_MS = 5 * 60_000
 const LONGEST_MS = 15 * 60_000
 const SAID_LENGTH = 200
 
-/** content = 剪得一不一样，看这个号。 */
-type Cut = { timeline: KernelTimeline; unread: UnreadTimelineContent | null; content: Promise<string> }
+/** saved = 要写进盘的那一份；content = 剪得一不一样，看这个号。 */
+type Cut = { timeline: KernelTimeline; saved: SavedTimeline; content: Promise<string> }
 type Who = { by: 'assistant' | 'you'; turnId?: string; said?: string }
 /** 同一个人接连动的这一段。base = 他动手之前。 */
 type Stretch = Who & { base: Cut; startedAt: number; lastAt: number }
 
-const contents = new WeakMap<object, Promise<string>>()
-/** 剪得一样就是同一个号。清晰度和质量是怎么导出，不是怎么剪，不算。 */
-export function contentIdOf(timeline: KernelTimeline): Promise<string> {
-  const known = contents.get(timeline)
-  if (known) return known
-  const { resolution, quality } = DEFAULT_TIMELINE_PROFILE
-  const id = crypto.subtle.digest('SHA-256', new TextEncoder().encode(timelineContentText(withTimelineProfile(timeline, { resolution, quality }))))
-    .then((digest) => Array.from(new Uint8Array(digest, 0, 8), (byte) => byte.toString(16).padStart(2, '0')).join(''))
-  contents.set(timeline, id)
-  return id
-}
-
 function cutNow(): Cut {
   const state = useWorkbenchStore.getState()
-  return { timeline: liveTimeline(state), unread: state.unreadTimelineContent, content: contentIdOf(state.timeline) }
+  const timeline = liveTimeline(state)
+  return { timeline, saved: saveTimeline(timeline, state.unreadTimelineContent), content: contentNow(state) }
 }
 const isEmpty = ({ timeline }: Cut) => itemsOf(timeline).length === 0
 
@@ -71,7 +61,6 @@ export function called(clip: TimelineClip) {
   return number ? { number } : title ? { title } : {}
 }
 
-const newestFirst = (left: TimelineVersionRow, right: TimelineVersionRow) => right.at.localeCompare(left.at) || right.id.localeCompare(left.id)
 const logNotKept = (error: unknown) => logRendererError('timeline-version-not-kept', error)
 
 /** 这一版用着的文件：存下来的那份里写着的，加上此刻真正在放的那份（片段上写的可能还是网页链接，或者那一版搬过家）。 */
@@ -84,11 +73,12 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
   let seen = cutNow()
   let stretch: Stretch | undefined
   let quiet: ReturnType<typeof setTimeout> | undefined
-  /** 确认已经落盘的内容号（盘上读回 + 本次 write 成功）。 */
-  let persisted: Set<string> | undefined
+  /** 确认已经落盘的内容号：本次写成的，加上盘上读回的。盘上读不出来，也认得自己写过的。 */
+  const persisted = new Set<string>()
+  let known = false
   /** 自动留版时因画面/声音一致跳过的内容号，保留原元数据以便回到旧版前兜底落盘。 */
   const ignoredSame = new Map<string, { row: Pick<TimelineVersion, 'by' | 'said' | 'done'>; at: number }>()
-  const isKnown = (content: string) => Boolean(persisted?.has(content) || ignoredSame.has(content))
+  const isKnown = (content: string) => persisted.has(content) || ignoredSame.has(content)
   let stopped = false
   const isActive = () => !stopped && activeKeeperToken === token
   const assertActive = () => {
@@ -109,19 +99,18 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
     }).catch(logNotKept)
   }
 
-  async function loadKnown(): Promise<Set<string>> {
-    if (persisted) return persisted
-    const { rows } = await listOpenVersions(projectId, isActive)
-    persisted = new Set(rows.map(({ content }) => content))
-    return persisted
+  async function loadKnown(): Promise<void> {
+    if (known) return
+    for (const { content } of await listOpenVersions(projectId, isActive)) persisted.add(content)
+    known = true
   }
 
   async function write(cut: Cut, row: Pick<TimelineVersion, 'by' | 'said' | 'done'>, at: number): Promise<void> {
     if (!isActive()) return
     const bridge = timelineVersionBridge()
     if (!bridge) return
-    const { timeline, unread } = cut
-    const [content, saved] = [await cut.content, saveTimeline(timeline, unread)]
+    const { timeline, saved } = cut
+    const content = await cut.content
     if (!isActive()) return
     const files = filesOf(timeline, saved)
     // 先算进「在用」再写：写的这一小会儿里，它用着的画面也删不掉。
@@ -129,10 +118,10 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
     const kept = unwrapIpcResult(await bridge.keep(projectId, {
       ...row, content, files, at: new Date(at).toISOString(), seconds: computeTimelineDuration(timeline) / timeline.fps, timeline: saved,
     }), 'nomi:projects:timeline-version-keep')
-    persisted?.add(content)
+    persisted.add(content)
     ignoredSame.delete(content)
     if (!isActive()) return
-    useTimelineVersionStore.setState(({ rows }) => ({ rows: rows && [kept.row, ...rows.filter(({ id }) => id !== kept.row.id)].sort(newestFirst) }))
+    useTimelineVersionStore.setState(({ rows }) => ({ rows: rows && [{ ...kept, content }, ...rows].sort(newestFirst) }))
   }
 
   /** 这一段到此为止，留下来。撤回去了的、看不出变化的不留（force=true 时强制确认已落盘）。没留成就还是这一段，下回接着留。 */
@@ -142,7 +131,7 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
     if (stretch && !isEmpty(seen)) {
       const content = await seen.content
       if (!isActive()) return
-      if (!(force ? persisted?.has(content) : isKnown(content))) {
+      if (!(force ? persisted.has(content) : isKnown(content))) {
         const { base, by, said, lastAt } = stretch
         const meta = { by, ...(said ? { said } : {}), done: versionFacts(base.timeline, seen.timeline, called) }
         if (!force && looksSame(base.timeline, seen.timeline)) ignoredSame.set(content, { row: meta, at: lastAt })
@@ -157,17 +146,17 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
     const [content, before] = [await now.content, seen]
     if (!isActive()) return
     if (content === await before.content) { seen = now; return }
-    const already = await loadKnown().catch((error: unknown) => { logNotKept(error); return new Set<string>() })
+    await loadKnown().catch(logNotKept)
     if (!isActive()) return
     try {
       // 开始留之前就有的那一份（老项目、上次没来得及留的），第一次动它之前先留下。
       const beforeContent = await before.content
       if (!isActive()) return
-      if (!stretch && !isEmpty(before) && !already.has(beforeContent) && !ignoredSame.has(beforeContent)) {
+      if (!stretch && !isEmpty(before) && !isKnown(beforeContent)) {
         await write(before, { done: openedFacts(before.timeline) }, savedAt)
       }
       if (!isActive()) return
-      if (stretch && !already.has(content) && !ignoredSame.has(content) && (stretch.by !== who.by || stretch.turnId !== who.turnId || (isEmpty(now) && !isEmpty(stretch.base)))) await close()
+      if (stretch && !isKnown(content) && (stretch.by !== who.by || stretch.turnId !== who.turnId || (isEmpty(now) && !isEmpty(stretch.base)))) await close()
     } catch (error) {
       // 前一段没留成（盘满了）：记下来，手头这一段照常往后记，不把它算到别人头上。
       logNotKept(error)
@@ -175,7 +164,7 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
     }
     if (!isActive()) return
     seen = now
-    if (already.has(content) || ignoredSame.has(content) || (stretch && content === await stretch.base.content)) { clearTimeout(quiet); stretch = undefined; return }
+    if (isKnown(content) || (stretch && content === await stretch.base.content)) { clearTimeout(quiet); stretch = undefined; return }
     stretch = { base: before, startedAt: at, ...stretch, ...who, lastAt: at }
     waitForQuiet(at)
   }
@@ -216,14 +205,14 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
         if (!(stretch?.turnId && turnRunning())) await close()
       })
     },
-    /** 现在这版一定留好，留不成就抛。给回留好的是哪一份：这期间又动过，它就不是现在那一份了。 */
+    /** 现在这版一定留好，留不成就抛。给回留好的是哪一份、它的内容号：这期间又动过，它就不是现在那一份了。 */
     keepNow: () => {
       if (!isActive()) return Promise.reject(new Error('project closed while keeping timeline versions'))
       return next(async () => {
         assertActive()
         const { timeline } = useWorkbenchStore.getState()
         const [now, who, at] = [cutNow(), whoMadeIt(), Date.now()]
-        const already = await loadKnown()
+        await loadKnown()
         assertActive()
         await take(now, who, at)
         assertActive()
@@ -231,12 +220,12 @@ function createKeeper(projectId: string, savedAt: number, token: symbol) {
         assertActive()
         const content = await seen.content
         assertActive()
-        if (!isEmpty(seen) && !already.has(content) && !persisted?.has(content)) {
+        if (!isEmpty(seen) && !persisted.has(content)) {
           const skipped = ignoredSame.get(content)
           await write(seen, skipped ? skipped.row : { done: [] }, skipped ? skipped.at : Date.now())
           assertActive()
         }
-        return timeline
+        return { timeline, content }
       })
     },
     stop() {

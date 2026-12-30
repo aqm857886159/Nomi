@@ -2,11 +2,12 @@
 // 唯一合并入口（pnpm run merge:pr -- <PR 号> [--head <sha>] [--repo owner/name] [--dry-run]）：
 // 只做一件事：读取 PR 状态与精确 headRefOid，并开启 GitHub Auto-Merge（精确锁定 --match-head-commit）。
 // 若 PR 已全绿且 GitHub 提示无需 --auto（in clean status / already mergeable），自动回退为同提交号直接合并。
-// 零本机二次扫描（质量与底线判据全部归云端 Quality Gate + PR Body 检查）。
+// 零本机二次扫描（质量与底线判据全部归云端 Quality Gate + PR Body 检查）；只多问一句绿灯还算不算数（stale-green.mjs）。
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
+import { judgeGreen } from './stale-green.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SHA_RE = /^[0-9a-f]{40,64}$/i
@@ -110,6 +111,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   const {
     execRead = execGhReadSync,
     execWrite = execGhWriteSync,
+    judge = judgeGreen,
     root = repoRoot,
     log = console.log,
     warn = console.warn,
@@ -150,6 +152,19 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   }
   if (head && !headSha.toLowerCase().startsWith(head)) {
     err(`✖ PR #${pr} 当前 head（${headSha}）与指定 --head（${head}）不一致，拒绝合并`)
+    return 1
+  }
+
+  // 绿灯是对着哪一版主线的：对着旧主线、而两边有一边给全仓上了新锁，就先重查。判据只在 stale-green.mjs。
+  try {
+    const { green, locks, stale } = judge({ head: headSha, cwd: root })
+    const wait = stale || (!green && locks.length ? `它给全仓上了新锁（${locks.join('、')}），绿了、并且是对着此刻的主线绿的才合` : '')
+    if (wait) {
+      err(`✖ PR #${pr} 先不合：${wait}`)
+      return 1
+    }
+  } catch (error) {
+    err(`✖ PR #${pr} 没查成它的绿灯对着哪一版主线：${errorTextOf(error).split('\n')[0]}`)
     return 1
   }
 

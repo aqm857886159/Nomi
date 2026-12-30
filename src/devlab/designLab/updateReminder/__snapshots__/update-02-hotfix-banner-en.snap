@@ -1,0 +1,56 @@
+# update-reminder/update-02-hotfix-banner-en
+图标：nomi-logo
+字：Projects
+分组「Global actions」
+  按钮 「Update 0.23.1」 语义名：Update 0.23.1 · Mac hotfix: upgrading, opening old projects, and quitting now work
+  按钮 「Open browser」 图标：browser
+  按钮 「Help」 图标：help
+  按钮 「Settings」 图标：settings
+分组「0.23.1 fix」
+  字：0.23.1 fix Mac hotfix: upgrading, opening old projects, and quitting now work
+  按钮 「View」
+  按钮 「Close」 图标：x
+列表「Library tabs」
+  页签 「Projects」 选中
+  页签 「Skills」
+  页签 「Prompts」
+图标：search
+输入框 「Search projects」 占位：Search projects
+按钮 「Open folder」 图标：folder-open
+按钮 「New project」 图标：plus
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：雨夜入场 · 第二版
+  字：24 min ago
+  按钮 「Delete project 雨夜入场 · 第二版」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：城市夜跑广告
+  字：3 hr ago
+  按钮 「Delete project 城市夜跑广告」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：猫咖开业短片
+  字：1 day ago
+  按钮 「Delete project 猫咖开业短片」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：毕业季回忆
+  字：2 days ago
+  按钮 「Delete project 毕业季回忆」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：新品耳机 15 秒
+  字：5 days ago
+  按钮 「Delete project 新品耳机 15 秒」 提示：Delete project 图标：trash
+按钮
+  图片（有）
+  按钮 「Continue creating」
+  字：旅行 vlog 剪辑
+  字：12 days ago
+  按钮 「Delete project 旅行 vlog 剪辑」 提示：Delete project 图标：trash

@@ -54,10 +54,6 @@ test('cross-process exact copies stay debt until a neutral runtime contract exis
       'electron/providerAdapter/types.ts::type:AdapterModeState/type-union',
       'src/desktop/onboardingBridgeTypes.ts::type:DesktopAdapterModeResult/property:state/type-union',
     ],
-    [
-      'electron/workspace/workspaceRepository.ts::type:WorkspaceProjectDiagnosticStatus/type-union',
-      'src/desktop/bridge.ts::type:DesktopBridge/property:projects/property:diagnose/property:status/type-union',
-    ],
   ]
 
   for (const group of crossProcessGroups) {
@@ -77,6 +73,7 @@ test('cross-process exact copies stay debt until a neutral runtime contract exis
     'electron/shared/contracts/taskStatus.ts::function:isTerminalTaskStatus/type-union',
     'electron/shared/contracts/providerAdapterContract.ts::variable:ADAPTER_RUN_STAGES/as-const',
     'electron/shared/contracts/providerAdapterContract.ts::variable:TERMINAL_RUN_STAGES/as-const',
+    'electron/shared/contracts/projectDiagnostic.ts::type:WorkspaceProjectDiagnostic/property:status/type-union',
   ]) {
     assert.equal(registeredSites.has(site), true, `${site} has converged on the neutral shared contract`)
     assert.equal(debtBySite.has(site), false, site)
@@ -92,6 +89,8 @@ test('cross-process exact copies stay debt until a neutral runtime contract exis
     'electron/providerAdapter/liveHarness.ts::variable:TERMINAL/set',
     'electron/providerAdapter/store.ts::variable:TERMINAL_ADAPTER_STAGES/set',
     'src/ui/onboarding/adapterVerificationViewModel.ts::variable:TERMINAL_STAGES/set',
+    'electron/workspace/workspaceRepository.ts::type:WorkspaceProjectDiagnosticStatus/type-union',
+    'src/desktop/bridge.ts::type:DesktopBridge/property:projects/property:diagnose/property:status/type-union',
   ]) {
     assert.equal(debtBySite.has(retired), false, `${retired} must stay retired, not re-listed as debt`)
   }

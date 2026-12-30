@@ -1,0 +1,9 @@
+# primitives-actions/pa-06-design-button-busy
+字：disabled（light / filled · 页脚那对同时禁用）
+按钮 「返回」 不能点
+按钮 「确认接入」 不能点
+字：loading + disabled + type=submit（表单提交：真实形态）
+按钮 「正在验证」 图标：nomi-logo 不能点
+字：加载中
+按钮 「正在启动」 图标：nomi-logo 不能点
+字：加载中

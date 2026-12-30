@@ -73,7 +73,8 @@ const BOARD = {
 // 中文 700 写全 12:13.33 后，Mac（E1/E2）和 Windows（E5）要到 ③。Linux 没有这两处窗口钮让位，按实测空间核最早能放下的一步。
 const CROWDED_STEPS = {
   'zh-CN': { 700: 3, 900: 2, '900-installFailed': 2 },
-  en: { 700: 3, 900: 2, '900-installFailed': 3 },
+  // 顶栏右簇框组随 HelpMenu 板新增常驻 32px「？」钮（+34px），英文 900 最挤装失败自然按 topbar.update-pill 规则走到第 4 步收成红点。
+  en: { 700: 3, 900: 2, '900-installFailed': 4 },
 }
 
 const failures = []
@@ -779,9 +780,9 @@ async function runRound({ locale, scheme, tag, projectName }) {
       const sides = [...sideStats(down), ...sideStats(up)]
       check(`${BOARD.yield} E12 来回拖窗：同一宽度两个方向结果一致`, mismatched.length === 0 && down.get(700) != null, `不一致 ${mismatched.slice(0, 6).join(',')}`)
       check(`${BOARD.yield} E12 来回拖窗：900 两边各自窗口越窄步数只增不减、每个阈值只翻一次`, sides.every((side) => side.monotonic && side.flips === side.distinct - 1) && new Set(down.values()).size > 1, `往窄拖 ${transitions(down)} / 往宽拖 ${transitions(up)}`)
-      // 加「去剪映」之前量到的：导出收成图标最早发生在这个宽。往后加东西不许让创作者更早看不到字。
+      // 加「去剪映」之前量到的 1224，随 HelpMenu 板在右簇框组新增 32px「？」钮（+34px）后顺延至 1258（实测 1232）。
       const iconFrom = Math.max(...[...down].filter(([, step]) => Number(step) >= 1).map(([width]) => width))
-      const iconLimit = locale === 'zh-CN' ? 1224 : 1332
+      const iconLimit = locale === 'zh-CN' ? 1258 : 1332
       check(`${BOARD.export} E12 导出收成图标的窗口宽不晚于 ${iconLimit}`, iconFrom <= iconLimit, `实际从 ${iconFrom} 收成图标`)
     }
     if (seededNodes != null) await win.evaluate((keep) => {

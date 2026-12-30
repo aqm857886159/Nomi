@@ -1,0 +1,10 @@
+# update-reminder/update-06-dialog-ready-en
+弹窗「Nomi 0.23.0 is ready」
+  字：Nomi 0.23.0 is ready Confirm each shot one by one. Stop means stop, and when Nomi is unsure it says so
+  按钮 「Close」 图标：svg(0 0 15 15)
+  字：It installs automatically when you quit Nomi.
+  图标：shield-check
+  字：Your local projects and media stay intact
+  链接 「Full release notes」 图标：external-link
+  按钮 「Later」
+  按钮 「Restart to try v0.23.0」

@@ -1,0 +1,10 @@
+# primitives-actions/pa-05-design-button-variants
+字：页脚那对：light（返回）+ filled（确认）· 最常见的真实形态
+按钮 「返回」
+按钮 「确认接入」
+字：subtle / default（次级动作）
+按钮 「跳过」
+按钮 「高级设置」
+字：图标两写法：leftSection（28 处）与 icon 作 children（约等量）
+按钮 「导出」 图标：download
+按钮 「重试」 图标：refresh

@@ -1,0 +1,14 @@
+# primitives-surfaces/ps-14-identity
+字：NomiWordmark · 13 / 17 / 24px（m 恒 accent，其余色由调用方给） No m i No m i No m i
+字：NomiBrand（标记 + 字标 · 顶栏裸用）/ NomiLogoMark size=24
+图标：svg(0 0 28 28)
+字：No m i
+图标：nomi-logo
+字：NomiLoadingMark · 14 / 18 / 32px + label（约 8 处真实调用点都传 label）
+图标：nomi-logo
+图标：nomi-logo
+图标：nomi-logo
+字：NomiStepper · 三段（真状态，可点）
+按钮 「创作」
+按钮 「生成」
+按钮 「预览」

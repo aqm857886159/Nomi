@@ -330,10 +330,10 @@ function codexBlock(server: McpServerEntry): string {
 }
 
 // 路径和目的实例由主进程解析。只带回内容条件，不暴露额外原文，也不登记许可。
-export const mcpTargetSchema = z.object({
+export const mcpTargetSchema = z.strictObject({
   client: z.string().refine(isValidMcpClientKey),
   revision: z.string().regex(/^[a-f0-9]{64}$/),
-}).strict()
+})
 
 export function targetRevision(client: string, target: string, format: ClientSpec['format'], doc: NomiDocument | null, expected: Launcher): string {
   return createHash('sha256').update(JSON.stringify([client, target, format, expected, doc ? [doc.identity] : null])).digest('hex')

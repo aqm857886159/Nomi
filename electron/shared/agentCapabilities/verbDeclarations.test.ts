@@ -68,7 +68,7 @@ describe("动词声明 · 装配期不变量", () => {
     expect(() => assemble(mutate("undo", onlyDoes))).not.toThrow();
     const branching = (d: VerbDeclaration): VerbDeclaration => ({
       ...d,
-      schema: z.object({ choice: z.union([z.object({ a: z.string() }).strict(), z.object({ b: z.number() }).strict()]).describe("Choice") }).strict(),
+      schema: z.strictObject({ choice: z.union([z.strictObject({ a: z.string() }), z.strictObject({ b: z.number() })]).describe("Choice") }),
       examples: [],
       describe: { does: d.describe.does },
     });

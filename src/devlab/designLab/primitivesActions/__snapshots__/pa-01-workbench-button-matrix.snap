@@ -1,0 +1,12 @@
+# primitives-actions/pa-01-workbench-button-matrix
+字：default / primary · md（对话框页脚那对，最常见的成对形态）
+按钮 「稍后」
+按钮 「立即更新」
+字：default / primary · sm（画布内联工具条）
+按钮 「取消」
+按钮 「确认」
+字：accent · sm + shrink-0（全仓唯一的 accent 调用点形状）
+按钮 「让 AI 修一下」
+字：带图标（[&>svg]:size-4 由组件统一，调用点写的 size 会被丢掉）
+按钮 「生成」 图标：player-play
+按钮 「新建」 图标：plus
