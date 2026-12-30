@@ -120,7 +120,7 @@ function initialImageLayout(dimensions: ImageDimensions | null) {
 }
 
 function layoutColumns(count: number): number {
-  // 近似方阵：几张还是几十张都排成一屏看得完的块，不越排越长。
+  // 近似方阵：几张还是几十张都排成方块，不越排越长。一屏放不下时画布不自己动，由边缘提示说还有几张在外面。
   return Math.max(1, Math.ceil(Math.sqrt(count)))
 }
 
