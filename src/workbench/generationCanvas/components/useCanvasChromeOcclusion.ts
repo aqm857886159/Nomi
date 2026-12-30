@@ -5,6 +5,8 @@ import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { COMPOSER_ROOT_SELECTOR } from '../reactFlow/canvasLayerOrder'
 import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 
+// 选中卡片的样片行也含价格、操作和拒绝原因，生成框在屏外时仍要给它让位。
+const EDITING_SURFACES = `${COMPOSER_ROOT_SELECTOR}, .generation-canvas-v2-node[data-selected="true"] [data-sample-row]`
 const SHADOW_MARGIN = 24
 type Rect = { left: number; top: number; right: number; bottom: number }
 
@@ -204,7 +206,7 @@ export function useCanvasChromeOcclusion(
       }
     }
     const measure = () => {
-      const roots = [...stage.querySelectorAll<HTMLElement>(COMPOSER_ROOT_SELECTOR)]
+      const roots = [...stage.querySelectorAll<HTMLElement>(EDITING_SURFACES)]
       const capsule = corner?.querySelector<HTMLElement>(BOTTOM_DOCK_SELECTOR)
       syncObservedRoots(capsule ? [...roots, capsule] : roots)
       const composers = roots
