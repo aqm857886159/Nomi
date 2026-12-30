@@ -34,7 +34,7 @@ import { NOMI_OVERLAY_Z_INDEX } from './overlayLayers'
  *         解不出就**根本不开**；`Trigger` 一律开；
  *       - 连线拖到空白松手（`NodeDeriveMenu`）：根本没有触发元素。
  *     宿主保留它原本的手势编排一行不动，原语接手定位/避让/键盘/点外关闭/Esc。给 `point` 的文件由
- *     `menu.structure.test.ts` 登记（只这 3 个 + 1 个冻结存量）；`anchorRect` 是还没迁到 `trigger` 的按钮下拉。
+ *     `menu.structure.test.ts` 登记（只这 5 个 + 1 个冻结存量）；`anchorRect` 是还没迁到 `trigger` 的按钮下拉。
  *
  * ## 为什么 `modal={false}`
  *
@@ -77,6 +77,7 @@ type WorkbenchMenuItemBase = {
 }
 
 export type WorkbenchMenuAction = WorkbenchMenuItemBase & {
+  button?: React.ReactElement
   kind?: 'action'
   /** 危险项（红字）。 */
   danger?: boolean
@@ -107,6 +108,7 @@ type WorkbenchMenuSeparator = { kind: 'separator'; id: string }
 
 /** 有名字的一段（现役靠 `role="group"` + 一行标题实现，如画布「添加节点」的三段）。 */
 type WorkbenchMenuGroup = {
+  dataAttributes?: WorkbenchMenuItemBase['dataAttributes']
   kind: 'group'
   id: string
   label?: string
@@ -142,6 +144,7 @@ export type WorkbenchMenuAnchorRect = Readonly<{ left: number; top: number; widt
 
 /** 两条入口共用的菜单内容与皮肤。 */
 type WorkbenchMenuSkinProps = {
+  status?: string
   items: WorkbenchMenuItems
   /** 菜单本身的无障碍名。现役 6 个菜单没有（清单 C15），迁一个补一个。 */
   ariaLabel?: string
@@ -243,6 +246,8 @@ export type WorkbenchContextMenuProps = WorkbenchMenuSkinProps & {
 // 用 popper 层的变量名——DropdownMenu 与 ContextMenu 各自的别名都映射到它，一处兼容两个 Root。
 /** 菜单的壳：底色、线、圆角、影子。不是菜单但长得该和菜单一样的小窗（助手的历史）用同一份，不另配颜色。 */
 export const WORKBENCH_MENU_PANEL_CLASS = 'p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop'
+export const WORKBENCH_MENU_CONTENT_WIDTH =
+  'w-max min-w-[min(9.25rem,calc(100vw-16px))] max-w-[min(22rem,calc(100vw-16px))]'
 const CONTENT_CLASS = cn(
   'grid gap-0.5 max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto',
   WORKBENCH_MENU_PANEL_CLASS,
@@ -385,7 +390,12 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
     }
     if (node.kind === 'group') {
       return (
-        <p.Group key={node.id} className={GROUP_CLASS}>
+        <p.Group
+          key={node.id}
+          className={GROUP_CLASS}
+          aria-label={node.label}
+          {...node.dataAttributes}
+        >
           {node.label ? (
             <p.Label data-menu-label className={cn(GROUP_LABEL_CLASS, node.labelClassName)}>{node.label}</p.Label>
           ) : null}
@@ -433,9 +443,17 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
         </p.CheckboxItem>
       )
     }
+    const body = (
+      <MenuItemBody
+        item={node}
+        shortcutClassName={ctx.shortcutClassName}
+        primitives={p}
+      />
+    )
     return (
       <p.Item
         key={node.id}
+        asChild={Boolean(node.button)}
         disabled={node.disabled}
         title={node.disabled ? node.disabledReason : undefined}
         data-menu-item={node.id}
@@ -444,7 +462,7 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
         className={cn(ITEM_CLASS, ctx.itemClassName, node.danger && DANGER_ITEM_CLASS)}
         onSelect={selectHandler(node, node.onSelect)}
       >
-        <MenuItemBody item={node} shortcutClassName={ctx.shortcutClassName} primitives={p} />
+        {node.button ? React.cloneElement(node.button, undefined, body) : body}
       </p.Item>
     )
   })
@@ -525,6 +543,11 @@ export function WorkbenchContextMenu({
             onCloseAutoFocus={keepFocusMovedByItem(contentRef)}
           >
             {renderNodes(resolveItems(skin.items), { ...skin, primitives: CONTEXT_PRIMITIVES })}
+            {skin.status && (
+              <p role="status" className="m-0 px-2 text-micro text-nomi-danger">
+                {skin.status}
+              </p>
+            )}
           </ContextMenuPrimitive.Content>
         </ContextMenuPrimitive.Portal>
       ) : null}
@@ -597,6 +620,11 @@ function TriggerDropdownMenu({
           }}
         >
           {open ? renderNodes(resolveItems(skin.items), { ...skin, primitives: DROPDOWN_PRIMITIVES }) : null}
+          {open && skin.status && (
+            <p role="status" className="m-0 px-2 text-micro text-nomi-danger">
+              {skin.status}
+            </p>
+          )}
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>
@@ -681,6 +709,11 @@ function PointDropdownMenu({
           }}
         >
           {open ? renderNodes(resolveItems(skin.items), { ...skin, primitives: DROPDOWN_PRIMITIVES }) : null}
+          {open && skin.status && (
+            <p role="status" className="m-0 px-2 text-micro text-nomi-danger">
+              {skin.status}
+            </p>
+          )}
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>

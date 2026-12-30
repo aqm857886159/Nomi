@@ -78,13 +78,14 @@ describe('是不是样片：只读结果自己的来历', () => {
   it('样片行出的结果是样片：样片号、发给谁、出片时刻都读得出', () => {
     const facts = sampleFactsOf({ runs: [] }, sampleResult())
     expect(facts).toMatchObject({ draftTaskId: 'draft-1', vendorKey: 'apimart', modelKey: 'doubao-seedance-2.5-sample', createdAt: T0 })
-    expect(facts?.archetype.sampleOf.spec).toEqual({ ttlHours: 72, draftResolution: '480p', finalResolutions: ['1080p'] })
+    expect(facts?.archetype.sampleOf.spec).toEqual({ ttlHours: 168, draftResolution: '480p', finalResolutions: ['1080p', '4k'] })
   })
 
   it('反例：普通 2.5 出的 480p、老项目没来历的结果、高清版本身，都不是样片', () => {
     expect(sampleFactsOf({ runs: [] }, plainResult())).toBeNull()
     expect(sampleFactsOf({ runs: [] }, { ...sampleResult(), provenance: undefined } as GenerationNodeResult)).toBeNull()
     expect(sampleFactsOf({ runs: [] }, finalResult())).toBeNull()
+    expect(sampleFactsOf({ runs: [] }, sampleResult('s2', 'https://example.invalid/video.mp4'))).toBeNull()
     expect(isSampleFinalResult(finalResult())).toBe(true)
     expect(isSampleFinalResult(sampleResult())).toBe(false)
   })
@@ -125,6 +126,27 @@ it('从真实归一化结果读取冻结的文生方式，发送键和高清按�
   expect(quoteFinalRequest(final!, catalog)).toMatchObject({ kind: 'unknown', reason: 'token', asOf: '2026-12-25' })
 })
 
+it('FLUX 样片与成片保留原连接，拒绝混搭型号、来源冲突与未完成回执', () => {
+  const key = 'flux-3-video-sample'
+  const extras = { modelVendor: 'apimart--original', modelKey: key, archetype: { id: key, modeId: 'v2v' } }
+  const result = (delta = {}, provider = 'apimart') => ({
+    ...sampleResult('flux', 'task_flux'), model: key, remoteExpiresAt: T0 + HOUR,
+    provenance: { provider, timestamp: T0, params: { extras: { ...extras, ...delta } } },
+  }) as GenerationNodeResult
+  const facts = sampleFactsOf({}, result())
+  expect(facts).toMatchObject({ vendorKey: 'apimart--original', modelKey: key, taskKind: 'image_to_video' })
+  expect(sampleFinalRetryOf(node({ result: result() }), 'task_flux', T0 + 90 * HOUR)).toEqual({ draftTaskId: 'task_flux', resolution: 'fhd' })
+  expect(sampleFactsOf({}, result({ modelKey: 'flux-3-video' }))).toBeNull()
+  expect(sampleFactsOf({}, result({}, 'apimart--other'))).toBeNull()
+  expect(sampleFactsOf({ runs: [run({ id: 'r', resultId: 'flux', status: 'running' })] }, result())).toBeNull()
+  const final = { archetype: { id: key, modeId: 'sample-final' }, draft_from_task_id: 'task_flux', resolution: 'hd' }
+  expect(isSampleFinalResult(result(final))).toBe(true)
+  expect(isSampleFinalResult(result({ ...final, draft_task_id: 'task_wrong' }))).toBe(false)
+  expect(sampleFactsOf({}, result({ draft_from_task_id: 'task_flux' }))).toBeNull()
+  const stale = node({ prompt: 'new', meta: { ...extras, archetype: { id: key, modeId: 't2v' }, draft_from_task_id: 'task_flux' } })
+  expect(() => buildCatalogTaskRequest(stale)).toThrow()
+})
+
 describe('还剩多久（C-D3）', () => {
   const at = (remaining: number) => sampleExpiry(T0, 72, T0 + 72 * HOUR - remaining)
   it('≥24 小时按天向下取整；1–24 小时按小时向下取整；不到 1 小时按分钟向上取整、不出 0', () => {
@@ -141,16 +163,17 @@ describe('还剩多久（C-D3）', () => {
     expect(at(0)).toEqual({ kind: 'expired', warning: false })
     expect(sampleExpiry(T0, undefined, T0)).toBeNull()
   })
-  it('上游返回精确 remoteExpiresAt 时优先按真实过期时刻判定剩余时长与可否出高清重试，缺省平滑回退 createdAt + ttlHours', () => {
-    const exactExpiresAt = T0 + 5 * HOUR
-    const withRemoteExpiry = { ...sampleResult('sample-exact', 'draft-exact', T0), remoteExpiresAt: exactExpiresAt } as GenerationNodeResult
-    const facts = sampleFactsOf({ runs: [] }, withRemoteExpiry)
-    expect(facts?.remoteExpiresAt).toBe(exactExpiresAt)
-    expect(sampleExpiry(T0, 72, T0 + 4 * HOUR, exactExpiresAt)).toEqual({ kind: 'hours', count: 1, warning: true })
-    expect(sampleExpiry(T0, 72, exactExpiresAt, exactExpiresAt)).toEqual({ kind: 'expired', warning: false })
-    const subject = node({ result: withRemoteExpiry })
-    expect(sampleFinalRetryOf(subject, 'draft-exact', T0 + 4 * HOUR)).toEqual({ draftTaskId: 'draft-exact', resolution: '1080p' })
-    expect(sampleFinalRetryOf(subject, 'draft-exact', exactExpiresAt + 1)).toBeNull()
+  it('旧项目只剩历史结果，视频链接先到期仍可凭原样片号出高清', () => {
+    const sample = { ...sampleResult(), remoteExpiresAt: T0 + 5 * HOUR }
+    const subject = node({ result: plainResult(), history: [sample] })
+    expect(sampleFinalRetryOf(subject, 'draft-1', sample.remoteExpiresAt + 1)).toEqual({ draftTaskId: 'draft-1', resolution: '1080p' })
+    expect(sample.remoteExpiresAt).toBe(T0 + 5 * HOUR)
+  })
+  it('只有运行记录带链接期限，链接还有效也不能延长样片任务', () => {
+    const deadline = T0 + 168 * HOUR
+    const subject = node({ runs: [run({ id: 'r', resultId: 'sample-1', remoteExpiresAt: deadline + HOUR })] })
+    expect(sampleFinalRetryOf(subject, 'draft-1', deadline - 1, '4k')).toEqual({ draftTaskId: 'draft-1', resolution: '4k' })
+    expect(sampleFinalRetryOf(subject, 'draft-1', deadline)).toBeNull()
   })
 })
 
@@ -194,6 +217,6 @@ describe('重试出高清只带样片号和清晰度', () => {
   })
   it('样片已不在版本栈 / 已过期：不给重试（如实留着失败，不退回重新出样片）', () => {
     expect(sampleFinalRetryOf(node(), 'draft-gone', T0 + HOUR)).toBeNull()
-    expect(sampleFinalRetryOf(node(), 'draft-1', T0 + 72 * HOUR)).toBeNull()
+    expect(sampleFinalRetryOf(node(), 'draft-1', T0 + 168 * HOUR)).toBeNull()
   })
 })

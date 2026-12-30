@@ -12,11 +12,9 @@
 // 补 `label`（约 8 处真实调用点传它，那是转圈的无障碍名字）；`NomiIdentityIcon` 补 `src`
 // 品牌图层（生产的主形态是图层压在字母回退上，此前 8 个样本一个都没有 src，
 // 只陈列了那个在生产里属于例外的回退层），并把两字母回退改成单字母（真实 fallback 都是一个字）。
-// 另外 `NomiAILabel` 是**零采纳件**，此前这一格没标出来——已在样本标签上写明。
 import React from 'react'
 
 import {
-  NomiAILabel,
   NomiBrand,
   NomiIdentityIcon,
   NomiLoadingMark,
@@ -37,7 +35,7 @@ const SOURCE_IDENTITY = 'src/design/identity.tsx · docs/design/nomi-design-syst
 export const STRUCTURE_STATES: readonly LabState[] = [
   {
     id: 'ps-14-identity',
-    name: 'Nomi 身份族 · 字标 / 品牌 / 标记 / 转圈 / AI 标 / 步进',
+    name: 'Nomi 身份族 · 字标 / 品牌 / 标记 / 转圈 / 步进',
     source: SOURCE_IDENTITY,
     mirrors: [
       'src/ui/app-shell/shell/ShellTopBar.tsx:340',
@@ -61,9 +59,6 @@ export const STRUCTURE_STATES: readonly LabState[] = [
         <Specimen label="NomiBrand（标记 + 字标 · 顶栏裸用）/ NomiLogoMark size=24">
           <NomiBrand />
           <NomiLogoMark size={24} />
-        </Specimen>
-        <Specimen label="⚠️ NomiAILabel：组件已实现，生产零调用点（本格是能力展示，不是现役形态）">
-          <NomiAILabel />
         </Specimen>
         {/*
           ⚠️ 「全仓唯一转圈件」这句话是假的（本次已从上面的样本标签里删掉）：另有 4 处
@@ -144,7 +139,6 @@ export const STRUCTURE_STATES: readonly LabState[] = [
           <NomiPreviewHost>
             <div className="flex items-center gap-3">
               <NomiBrand />
-              <NomiAILabel />
               <NomiLoadingMark size={18} />
             </div>
           </NomiPreviewHost>

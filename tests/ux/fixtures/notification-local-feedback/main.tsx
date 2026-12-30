@@ -64,7 +64,17 @@ function Production() {
   return <ProductionRunTaskCard projectId={run.projectId} view={status.view} playbookName={run.playbook.name}
     actionError={status.actionError} onPrimaryAction={status.onPrimaryAction} onControl={status.onControl} />
 }
-if (new URLSearchParams(location.search).get('scenario') === 'browser') writeBookmarks([{ id: 'policy-bookmark', title: 'Policy bookmark', url: 'https://example.com', createdAt: 1 }])
+if (new URLSearchParams(location.search).get('scenario') === 'browser') {
+  writeBookmarks([
+    { id: 'policy-bookmark', title: 'Policy bookmark', url: 'https://example.com', createdAt: 1 },
+    ...Array.from({ length: 10 }, (_, index) => ({
+      id: `bookmark-${index + 2}`,
+      title: `Bookmark ${index + 2}`,
+      url: `https://example.com/${index + 2}`,
+      createdAt: index + 2,
+    })),
+  ])
+}
 
 function Stage() {
   const [enabled, setEnabled] = React.useState(false)

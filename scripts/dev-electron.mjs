@@ -222,7 +222,7 @@ async function measureRendererResource(label, url, timeoutMs = 15000) {
 
 async function measureRendererBootResources(baseUrl) {
   if (process.env.NOMI_MEASURE_RENDERER_BOOT !== "1") return;
-  const resources = [
+  const bootResources = [
     ["index", "/index.html"],
     ["vite-client", "/@vite/client"],
     ["react", "/.tmp/vite/deps/react.js"],
@@ -232,17 +232,17 @@ async function measureRendererBootResources(baseUrl) {
     ["tailwind", "/tailwind.generated.css"],
     ["router", "/src/NomiRouterApp.tsx"],
   ];
-  for (const [label, file] of resources) {
+  for (const [label, file] of bootResources) {
     await measureRendererResource(label, new URL(file, baseUrl).toString(), 5000);
   }
 }
 
 async function warmRendererShell(baseUrl) {
   const startedAt = Date.now();
-  const resources = [
+  const bootResources = [
     ["index", "/index.html"],
   ];
-  for (const [label, file] of resources) {
+  for (const [label, file] of bootResources) {
     await measureRendererResource(label, new URL(file, baseUrl).toString());
   }
   console.log(`▶  Vite shell warmed in ${Date.now() - startedAt}ms`);

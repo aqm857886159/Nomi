@@ -34,7 +34,7 @@
     "additionalProperties": false,
     "properties": {
       "domain": {
-        "description": "Domain from taskRef.",
+        "description": "From taskRef.",
         "enum": [
           "generation",
           "export"

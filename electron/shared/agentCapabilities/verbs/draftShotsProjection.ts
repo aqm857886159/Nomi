@@ -12,7 +12,7 @@ import { admitNumber, SECONDS_KEYS } from "../../videoCapabilities/paramValue";
 import { ASPECT_RATIO_SEMANTIC_KEY, sameAspectRatio } from "../../aspectRatioValue";
 import { generationProblemFrom } from "../../generationProblem";
 import { GENERATION_INPUT_INVALID_CODE } from "../admissionRejectionHints";
-import { planModelChoiceOf } from "../../storyboard/storyboardPlan";
+import { filmAndClipSeconds, planModelChoiceOf } from "../../storyboard/storyboardPlan";
 import type { InAppWord } from "../../storyboard/shotFields";
 import type { ShotWrite } from "../isShotWrite";
 import { addAnchorsSchema, addShotsSchema, arrangeShotsSchema, updateShotsSchema } from "./writeVerbs";
@@ -28,7 +28,7 @@ type AddWord = Exclude<keyof Add, "shots" | "operationId" | "beforeShotId"> | ke
 // `SHOT_FIELDS` 说软件里的助手能用这个词写一镜 → 它写镜头和改镜头的两个工具都得有这个词；反过来，工具里有的词下面 `project` 都得接住。
 void ((word: InAppWord): AddWord & Exclude<keyof Update, "shotId" | "kind"> => word);
 type LaneModelRow = ModelHandleRow & Readonly<{ kind?: string }>;
-type Input = Omit<Update, "shotId"> & Partial<Record<AddWord, unknown>> & { kind?: StoryboardAuthorFields["kind"] };
+type Input = Omit<Update, "shotId"> & Pick<Add, "filmTableId" | "filmNote"> & Pick<Add["shots"][number], "filmRowIds"> & { kind?: StoryboardAuthorFields["kind"] };
 const LIST_MODELS_NEXT = "Copy a full name exactly as list_models or the model index prints it.";
 
 function modelNameRejected(tool: ShotWrite, issues: readonly ToolInputIssue[], unknown: Readonly<{ path: string; written: string; nearest?: string }> | undefined): LaneDomainFailure {
@@ -79,7 +79,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
   };
   const project = (item: Input, index: number): ShotRevision["items"][number]["patch"] => {
     const { title, prompt, media, references, anchorIds, model, modeId, variantId, options, reset, aspectRatio, durationSec,
-      firstFramePrompt, firstFrameModel, sceneId, kind, ...unhandled } = item;
+      firstFramePrompt, firstFrameModel, sceneId, kind, filmTableId, filmRowIds, filmNote, ...unhandled } = item;
     void (unhandled satisfies Record<string, never>);
     const path = tool === "update_shots" ? `items[${index}].` : "";
     const refs = Boolean(references?.length);
@@ -92,12 +92,16 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       ...(reset ?? []).map(key => [key === "durationSec" ? "duration" : key, null]),
       ...(options ?? []).map(({ name, value }) => [name, value]),
     ]);
+    // 照着一条拆过的片子写：每一镜都记得归哪张表（没写行号 = 原片没有、自己加的），剧本的秒数留给剪辑，拍的时候往上取整。
+    const film = filmTableId
+      ? filmAndClipSeconds({ tableNodeId: filmTableId, rowIds: filmRowIds ?? [], ...(filmNote && { note: filmNote }) }, durationSec)
+      : undefined;
     const at = path || (kind ? `anchors[${index}].` : `shots[${index}].`);
     if (durationSec !== undefined) {
       if (SECONDS_KEYS.some(key => parameters[key] != null && admitNumber(parameters[key]) !== durationSec)) {
         issues.push({ path: at + "durationSec", kind: "not_allowed", note: "Conflicting lengths. Next: keep one durationSec and remove the length from options." });
       }
-      parameters.duration = durationSec;
+      parameters.duration = film?.clipSeconds ?? durationSec;
     }
     if (aspectRatio !== undefined) {
       const other = parameters[ASPECT_RATIO_SEMANTIC_KEY];
@@ -106,8 +110,12 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       }
       parameters[ASPECT_RATIO_SEMANTIC_KEY] = aspectRatio;
     }
+    if (filmRowIds?.length && !filmTableId) {
+      issues.push({ path: at + "filmRowIds", kind: "not_allowed", note: "Row ids need the table they belong to. Next: add filmTableId, the shot table's node id from look_at_canvas." });
+    }
     const storyboard: StoryboardAuthorFields = {
       ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }),
+      ...(film && { learnedFrom: film.learnedFrom }),
       ...(firstFramePrompt || still ? { keyframe: {
         ...(firstFramePrompt && { enabled: true, prompt: firstFramePrompt }),
         ...(still && planModelChoiceOf({ modelKey: still.modelId, modelVendor: still.providerId, modeId: still.modeId, variantId: still.variantId })),

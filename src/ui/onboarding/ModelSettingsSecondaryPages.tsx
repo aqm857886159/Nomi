@@ -41,7 +41,7 @@ export function ConnectionWorkspacePage({
 }): JSX.Element {
   const { t } = useTranslation()
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto" data-model-settings-page="connection" data-model-settings-vendor={vendorKey}>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="connection" data-model-settings-vendor={vendorKey}>
       <SettingsPageHeader
         title={title}
         subtitle={t('onboardingProviders.workspace.connectionSubtitle')}
@@ -60,7 +60,7 @@ export function ConnectionWorkspacePage({
           </DesignButton>
         ) : null}
       />
-      <div className="mx-auto w-full max-w-[920px] flex-1 p-4">
+      <div className="mx-auto min-h-0 w-full max-w-[920px] flex-1 overflow-y-auto p-4">
         {handoff ? (
           <section
             className="mb-4 flex flex-col gap-3 rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 px-3 py-3 sm:flex-row sm:items-center"

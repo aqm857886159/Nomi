@@ -13,3 +13,15 @@ export const THUMBS = [
   new URL('./assets/clip-07.jpg', import.meta.url).href,
   new URL('./assets/clip-08.jpg', import.meta.url).href,
 ]
+/** 真实长宽一致的样张静帧：横图 480×270（16:9），竖图取仓库既有首片素材（258×448 与 496×864）。 */
+export const LANDSCAPE_STILLS = [
+  new URL('./fixtures/seg1.jpg', import.meta.url).href,
+  new URL('./fixtures/seg2.jpg', import.meta.url).href,
+  new URL('./fixtures/seg3.jpg', import.meta.url).href,
+] as const
+export const PORTRAIT_STILLS = {
+  still1: new URL('../../../../resources/first-film/still-1.jpg', import.meta.url).href,
+  still2: new URL('../../../../resources/first-film/still-2.jpg', import.meta.url).href,
+  still3: new URL('../../../../resources/first-film/still-3.jpg', import.meta.url).href,
+  ending: new URL('../../../../resources/first-film/ending.jpg', import.meta.url).href,
+} as const

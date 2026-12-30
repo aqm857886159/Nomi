@@ -3,6 +3,7 @@ import { storyboardPlanToCreateNodesArgs } from '../agent/storyboardPlan'
 import { applyCanvasToolCall } from '../agent/applyCanvasToolCall'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import { NODE_RENDER_SAFETY } from '../model/generationNodeKinds'
+import { resolveGroupFrameRect } from '../model/canvasGroupFrameRect'
 import { buildAspectRatioNodePatch, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { resolveAspectUpdates, type NodeBox } from './resolveInsertionPosition'
 
@@ -165,6 +166,30 @@ describe('portrait card placement', () => {
         expect(height).toBeGreaterThan(width)
       }
       checkSpacing(cards)
+    } finally {
+      store.restoreSnapshot(previous)
+    }
+  })
+
+  it('frames a vertical plan as tightly before the films come back as after', async () => {
+    const store = useGenerationCanvasStore.getState()
+    const previous = store.readSnapshot()
+    const read = () => useGenerationCanvasStore.getState()
+    try {
+      store.restoreSnapshot({ nodes: [], edges: [], groups: [] })
+      await applyCanvasToolCall('create_canvas_nodes', {
+        nodes: Array.from({ length: 4 }, () => ({ kind: 'video', metadata: { size: '9:16' } })), groupCategoryId: 'shots',
+      }, { source: 'agent', txnId: 'vertical-film' })
+      read().createGroup('shots', 'Film', { nodeIds: read().nodes.map((node) => node.id) })
+      const filmed = read().nodes.map((node) => ({
+        ...node, meta: { ...node.meta, videoAspectRatio: 9 / 16 }, result: { id: node.id, type: 'video' as const, url: 'nomi-local://' + node.id, createdAt: 1 },
+      }))
+      const group = read().groups[0]!
+      const byId = new Map(filmed.map((node) => [node.id, node]))
+      const drawn = resolveGroupFrameRect(group, byId)!.rect
+      const shrinkWrapped = resolveGroupFrameRect({ ...group, frameBounds: undefined }, byId)!.rect
+      expect(drawn.w - shrinkWrapped.w).toBeLessThan(2)
+      expect(drawn.h - shrinkWrapped.h).toBeLessThan(2)
     } finally {
       store.restoreSnapshot(previous)
     }

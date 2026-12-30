@@ -151,7 +151,7 @@ describe('settings dialog structure', () => {
     expect(settingsSource).not.toContain('<Portal>')
     expect(settingsSource).toContain('size={800}')
     expect(settingsSource).toContain('data-settings-frame="fixed"')
-    expect(settingsSource).toContain('h-[600px] max-h-full')
+    expect(settingsSource).toContain('h-[min(600px,calc(100dvh-64px))]')
     expect(settingsSource).toContain('w-full')
     expect(settingsSource).not.toContain('!max-w-none')
     expect(settingsSource).toContain('sm:w-[188px]')

@@ -62,6 +62,18 @@ describe('分镜行：参数与参考复用画布那一套，不许再造第二�
     expect(row).toContain("placement: 'above'")
   })
 
+  it('一镜只有一个提示词框：单行画面条切换编辑目标，旧上下叠放的首帧框与行内首帧开关已删', () => {
+    expect(row).toContain('<ShotFrameStrip')
+    expect(row).toContain('<ShotActiveFrameEditor')
+    expect(row).not.toContain('data-storyboard-keyframe-block')
+    expect(row).not.toContain('keyframeFirst')
+    expect(row).not.toContain('DesignSwitch')
+    const activeFrameEditor = stripComments(read('src/workbench/creation/storyboard/shotRow/ShotActiveFrameEditor.tsx'))
+    expect(activeFrameEditor).toContain('<ShotReferenceStrip')
+    expect(activeFrameEditor).toContain('<PromptEditor')
+    expect(row.match(/<ShotReferenceStrip\b/g)).toHaveLength(1)
+  })
+
   it('旧的参考列 / 让位表 / 宽窄参考列整套已删，不许复活', () => {
     for (const gone of [
       'ShotReferenceZone.tsx', 'ShotReferenceSlotPopover.tsx', 'shotReferenceStackGeometry.ts',
@@ -129,10 +141,13 @@ describe('分镜行：对齐（预览框全表同一只、「生成」每行同�
     expect(composerParams).toContain('useStoryboardDefaultModel(')
     expect(composerParams).toMatch(/description:\s*defaultIdentity\s*\?/)
     expect(composerParams).toContain('leadingModelOption={leadingModelOption}')
-    expect(composerParams).toContain('resolveStoryboardImageDefault()')
-    expect(composerParams).toContain('resolveStoryboardVideoDefault()')
+    const defaultModel = stripComments(read('src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts'))
+    expect(defaultModel).toContain('resolveStoryboardImageDefault()')
+    expect(defaultModel).toContain('resolveStoryboardVideoDefault()')
     const bar = stripComments(read('src/workbench/generationCanvas/nodes/InlineParameterBar.tsx'))
-    expect(bar).toContain("[{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions]")
+    expect(bar).toContain('leadingOption={leadingModelOption}')
+    const picker = stripComments(read('src/workbench/common/ModelPicker.tsx'))
+    expect(picker).toContain("[{ value: '', ...leadingOption }, ...modelSelect.modelOptions]")
   })
 
   it('动作条在图下方常驻，不是压在图上的悬停浮层（设计系统 §1.5.3 反例）', () => {

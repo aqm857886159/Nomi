@@ -33,9 +33,6 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import {
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -45,75 +42,23 @@ import {
 } from '../../../design'
 import {
   IconArrowUp,
-  IconBooks,
-  IconBulb,
   IconCheck,
   IconPackage,
   IconPlus,
-  IconX,
   PermissionIcon,
 } from './AgentPanelV4Icons'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
 import { V4ModelTrigger } from './AgentPanelV4ModelTrigger'
 import { V4ContextRing, type V4TidyControls } from './AgentPanelV4Context'
-import { AttachmentFace } from './AttachmentFace'
-import { TimelineSelectionChip } from './TimelineSelectionChip'
+import { ComposerChip } from './AttachmentFace'
 import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useComposerHeight, shouldSubmitComposer } from './agentPanelV4Logic'
 import type { ComposerMode, ComposerPopover, ContextUsage, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
 
-import { SkillMedia } from '../../skillLibrary/SkillMedia'
 import { isConfirmEnter } from '../../generationCanvas/spend/confirmEnter'
 export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
-
-function ComposerChip({ chip, removeLabel, onRemove = chip.onRemove }: {
-  chip: V4ComposerReference
-  removeLabel: string
-  onRemove?: () => void
-}): JSX.Element {
-  const isLibraryChip = chip.kind === 'skill' || chip.kind === 'prompt'
-  const content = (
-    <span
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-nomi-sm text-caption',
-        chip.kind === 'clip' ? 'min-h-6 max-w-full self-center py-0.5' : 'h-6',
-        isLibraryChip
-          ? 'bg-nomi-ink-05 pl-2 pr-1.5 text-nomi-ink'
-          : 'border border-nomi-line pl-1 pr-2 text-micro text-nomi-ink-80',
-      )}
-      data-v4-chip={chip.kind}
-      data-v4-chip-id={chip.id}
-    >
-      {chip.kind === 'clip' ? (
-        <TimelineSelectionChip clip={chip.timelineClip} title={chip.label} />
-      ) : chip.kind === 'skill' ? (
-        <IconBooks size={14} stroke={1.6} className="shrink-0 text-nomi-ink-80" aria-hidden="true" data-v4-chip-icon="skill" />
-      ) : chip.kind === 'prompt' ? (
-        <IconBulb size={14} stroke={1.6} className="shrink-0 text-nomi-ink-80" aria-hidden="true" data-v4-chip-icon="prompt" />
-      ) : (
-        <AttachmentFace chip={chip} />
-      )}
-      {chip.kind !== 'clip' && <span className="max-w-[150px] truncate">{chip.label}</span>}
-      <button
-        type="button"
-        aria-label={`${removeLabel} ${chip.label}`}
-        className="grid size-[18px] shrink-0 place-items-center rounded-sm text-nomi-ink-40 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
-        onClick={onRemove}
-      >
-        <IconX size={12} />
-      </button>
-    </span>
-  )
-  if (!isLibraryChip) return content
-  return <HoverCard><HoverCardTrigger asChild>{content}</HoverCardTrigger>
-    <HoverCardContent side="top">
-      <SkillMedia cover={chip.cover} preview={chip.preview} illustration={chip.illustration} play className="mb-2 max-h-60 w-full object-contain" />
-      <strong>{chip.label}</strong><p className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-caption leading-relaxed">{chip.description}</p>
-    </HoverCardContent>
-  </HoverCard>
-}
 
 export type AgentPanelV4ComposerProps = {
   panelHeight?: number
@@ -229,7 +174,11 @@ export function AgentPanelV4Composer({
   } : undefined
   const editorRef = React.useRef<Editor | null>(null)
   const [editorElement, setEditorElement] = React.useState<HTMLElement | null>(null)
+  const [inputFocused, setInputFocused] = React.useState(false)
   const editable = !draftReadOnly && draft !== EMPTY_DRAFT
+  // 剪辑页输入框里的小人：点进去、写了字都让开，字从最左边写起；空着离开才回来。
+  const faceYielded = Boolean(focused || inputFocused || value.length > 0)
+  const showFace = Boolean(card?.face && !faceYielded)
   const skillDisabledReason = !slashMenu || !editable ? t('agentPanelV4.skillUnavailable') : !editorElement ? t('common.loading') : undefined
   const [measuredRows, setMeasuredRows] = React.useState(hardRows)
   const handleEditorReady = React.useCallback((editor: Editor) => {
@@ -411,12 +360,24 @@ export function AgentPanelV4Composer({
         </div>
       ) : null}
       <ReferenceNamesContext.Provider value={referenceNames}>
-      {/* 两种排法里输入框都在同一个位置：换排法不重建它，正写着的字和光标都还在。 */}
-      <div className={card ? cn('flex min-h-14 flex-1 items-center gap-2 pr-2.5', card.face ? 'pl-2' : 'pl-4') : 'contents'}>
-      {card?.face}
+      {/* 两种排法里输入框都在同一个位置：换排法、小人让开都不重建它，正写着的字和光标不跳。 */}
+      <div
+        className={card ? cn('flex min-h-14 flex-1 items-center gap-2 pr-2.5', showFace ? 'pl-2' : 'pl-4') : 'contents'}
+        data-v4-composer-face-hidden={card?.face && !showFace ? 'true' : undefined}
+        onMouseDown={card ? (event) => {
+          if (!editable) return
+          const target = event.target as Element | null
+          if (target?.closest('button, [data-prompt-box="true"]')) return
+          event.preventDefault()
+          editorRef.current?.commands.focus()
+        } : undefined}
+      >
+      {showFace ? <span className="shrink-0" data-v4-composer-face="true">{card!.face}</span> : null}
       <PromptEditor
         owner={draft} editable={editable}
         onReady={handleEditorReady} slashMenu={slashMenu}
+        onFocus={() => setInputFocused(true)}
+        onBlur={() => setInputFocused(false)}
         inputAttributes={COMPOSER_INPUT_ATTRIBUTES}
         mentionReferences={mentionReferences} mentionSearch={mentionSearch} onMentionSelect={onMentionSelect}
         onKeyDownCapture={event => {
@@ -436,7 +397,7 @@ export function AgentPanelV4Composer({
         placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : placeholder ?? card?.placeholder ?? (running ? t('agentPanelV4.placeholderRunning') : t(fresh ? 'agentPanelV4.placeholderFresh' : 'agentPanelV4.placeholder'))}
         ariaLabel={t('agentPanelV4.message')}
         className={cn('min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]',
-          card && 'min-w-0 self-stretch px-0 py-4 text-body leading-6 [&_.ProseMirror]:min-h-6 [&_.is-editor-empty]:before:text-nomi-ink-60',
+          card && 'min-w-0 self-stretch px-0 py-4 text-body-sm leading-6 [&_.ProseMirror]:min-h-6 [&_.is-editor-empty]:before:text-nomi-ink-60',
           editingClips && 'flex flex-col py-1 [&_.ProseMirror]:my-auto [&_.ProseMirror]:shrink-0')}
       />
       {card ? sendButton : null}
@@ -457,7 +418,7 @@ export function AgentPanelV4Composer({
           走查在 1060 / 1100 量发送钮在输入框内、这一排不溢出、名字末尾和档位露全。按内容量，不看窗口宽。 */}
       <div
         className={cn('h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]', card && '-mt-1 h-[34px] px-2 pb-1 pt-0',
-          card?.brief && !value && !chips?.length && !openPopover && 'hidden group-focus-within/ask:block')}
+          card?.brief && !focused && !inputFocused && !value && !chips?.length && !openPopover && 'hidden group-focus-within/ask:block')}
       >
       <V4Row as="div" className="h-full [@container_(max-width:379px)]:gap-0.5" data-board="agent.composer.single-tier">
         {onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
@@ -591,40 +552,40 @@ export function V4PermissionPopover({
       data-board="permission.menu"
     >
       <TooltipProvider delayDuration={500} disableHoverableContent>
-      <div role="radiogroup" className="flex flex-col" aria-label={t('agentPanelV4.permissionGroup')}>
-        {PERMISSION_TIERS.map((tier) => {
-          const active = tier === permission
-          return (
-            <Tooltip key={tier}>
-              <TooltipTrigger asChild>
-                <V4Row as="button"
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  data-tier={tier}
-                  data-active={active ? 'true' : undefined}
-                  onClick={() => onSelect?.(tier)}
-                  className="h-7 w-full cursor-pointer gap-2 whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2 text-left text-caption text-nomi-ink hover:bg-nomi-ink-05 [@container_(max-width:329px)]:gap-1.5 [@container_(max-width:329px)]:px-1.5"
-                >
-                  {/* 窄的时候放不下行尾那个勾，就让它顶替左边的图标。 */}
-                  <span className={cn('inline-flex shrink-0', active && '[@container_(max-width:329px)]:hidden')}><PermissionIcon tier={tier} /></span>
-                  {active ? <IconCheck size={16} stroke={2} className="hidden shrink-0 [@container_(max-width:329px)]:block" aria-hidden="true" /> : null}
-                  <span className={active ? 'font-semibold' : 'font-medium'}>{t(`agentPanelV4.permission.${tier}`)}</span>
-                  <span data-v4-permission-why={tier} className="min-w-0 flex-1 truncate tabular-nums text-nomi-ink-60">
-                    {tier === 'direct' && directAt ? (
-                      <><span className="[@container_(max-width:329px)]:hidden">{t('agentPanelV4.permissionLine.directLead')}</span>{directAt}</>
-                    ) : t(`agentPanelV4.permissionLine.${tier}`)}
-                  </span>
-                  {active ? <IconCheck size={16} stroke={2} className="shrink-0 [@container_(max-width:329px)]:hidden" aria-hidden="true" /> : null}
-                </V4Row>
-              </TooltipTrigger>
-              <TooltipContent side="top" data-v4-permission-rules={tier}>
-                {[t(`agentPanelV4.permissionWhy.${tier}`), ...(tier === 'direct' ? [t('agentPanelV4.permissionStillAsks')] : [])].join('\n')}
-              </TooltipContent>
-            </Tooltip>
-          )
-        })}
-      </div>
+        <div role="radiogroup" className="flex flex-col" aria-label={t('agentPanelV4.permissionGroup')}>
+          {PERMISSION_TIERS.map((tier) => {
+            const active = tier === permission
+            return (
+              <Tooltip key={tier}>
+                <TooltipTrigger asChild>
+                  <V4Row as="button"
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-tier={tier}
+                    data-active={active ? 'true' : undefined}
+                    onClick={() => onSelect?.(tier)}
+                    className="h-7 w-full cursor-pointer gap-2 whitespace-nowrap rounded-nomi-sm border-0 bg-transparent px-2 text-left text-caption text-nomi-ink hover:bg-nomi-ink-05 [@container_(max-width:329px)]:gap-1.5 [@container_(max-width:329px)]:px-1.5"
+                  >
+                    {/* 窄的时候放不下行尾那个勾，就让它顶替左边的图标。 */}
+                    <span className={cn('inline-flex shrink-0', active && '[@container_(max-width:329px)]:hidden')}><PermissionIcon tier={tier} /></span>
+                    {active ? <IconCheck size={16} stroke={2} className="hidden shrink-0 [@container_(max-width:329px)]:block" aria-hidden="true" /> : null}
+                    <span className={active ? 'font-semibold' : 'font-medium'}>{t(`agentPanelV4.permission.${tier}`)}</span>
+                    <span data-v4-permission-why={tier} className="min-w-0 flex-1 truncate tabular-nums text-nomi-ink-60">
+                      {tier === 'direct' && directAt ? (
+                        <><span className="[@container_(max-width:329px)]:hidden">{t('agentPanelV4.permissionLine.directLead')}</span>{directAt}</>
+                      ) : t(`agentPanelV4.permissionLine.${tier}`)}
+                    </span>
+                    {active ? <IconCheck size={16} stroke={2} className="shrink-0 [@container_(max-width:329px)]:hidden" aria-hidden="true" /> : null}
+                  </V4Row>
+                </TooltipTrigger>
+                <TooltipContent side="top" data-v4-permission-rules={tier}>
+                  {[t(`agentPanelV4.permissionWhy.${tier}`), ...(tier === 'direct' ? [t('agentPanelV4.permissionStillAsks')] : [])].join('\n')}
+                </TooltipContent>
+              </Tooltip>
+            )
+          })}
+        </div>
       </TooltipProvider>
     </aside>
   )

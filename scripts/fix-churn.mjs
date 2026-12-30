@@ -314,7 +314,7 @@ export function evaluateUnits(history, afterIndex, nowMs, files, units) {
   return hits
 }
 
-/** 单个路径的体检（给 edit-time-reminder 用）。 */
+/** 单个路径的体检。 */
 export function churnFor(root, rel, opts = {}) {
   const file = norm(rel)
   const dir = path.posix.dirname(file)

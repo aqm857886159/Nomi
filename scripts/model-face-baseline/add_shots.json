@@ -63,6 +63,16 @@
         "description": "Seconds",
         "type": "number"
       },
+      "filmNote": {
+        "description": "2 lines: cut; main change",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "filmTableId": {
+        "description": "Source shot table",
+        "pattern": "\\S",
+        "type": "string"
+      },
       "firstFrameModel": {
         "description": "First-frame image model",
         "pattern": "\\S",
@@ -130,6 +140,14 @@
             "durationSec": {
               "description": "Seconds",
               "type": "number"
+            },
+            "filmRowIds": {
+              "description": "Rows there, e.g. fact-3",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
             },
             "firstFramePrompt": {
               "description": "First-frame still prompt\nmaxLength=8000.",

@@ -379,7 +379,7 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
       for (const declaredOption of entry.declared.options) {
         const raw = declaredOption.value as string | number;
         const value = admitNumber(raw)!;
-        const outputs = entry.row.kind === "image" && entry.control.key === "n" ? value : 1;
+        const outputs = entry.row.kind === "image" && (entry.control.key === "n" || entry.control.key === "output_count") ? value : 1;
         const expectedPrice = (pricing.cost + value) * outputs;
         const wire = wireFor(entry, raw);
         const sends: Sent[] = [];

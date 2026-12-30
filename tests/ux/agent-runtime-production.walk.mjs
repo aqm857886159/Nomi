@@ -75,7 +75,7 @@ try {
   const document = win.locator(DOCUMENT)
   await document.click()
   await document.selectText()
-  const selectionStoryboardButton = win.locator('.workbench-selection-popover').getByRole('button', { name: '拆成镜头', exact: true })
+  const selectionStoryboardButton = win.locator('.workbench-selection-popover').getByRole('button', { name: '拆选段', exact: true })
   await expect(selectionStoryboardButton).toBeEnabled()
   await expect(win.locator('[data-workspace-mode="creation"]')).toBeVisible()
   const panelProof = await proveProbe(win.locator(CREATION_PANEL), '主动拆分前的创作区 Agent 面板')

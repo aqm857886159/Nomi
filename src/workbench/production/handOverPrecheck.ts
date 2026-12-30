@@ -23,6 +23,7 @@ import { promptRequiredForNode } from '../generationCanvas/runner/promptRequirem
 import { resolveGenerationReferences } from '../generationCanvas/runner/generationReferenceResolver'
 import { narrowGenerationScope, planGenerationScope, type GenerationScopeBlockReason, type ScopeRowReason } from '../../../electron/shared/agentCapabilities/generationShotScope'
 import { scopeFactsOf } from '../generationCanvas/runner/generationScopeFacts'
+import { droppedNodeIds } from '../../../electron/shared/canvas/remake'
 import { directorPreviewSpendBlock } from '../generationCanvas/nodes/director/model/directorPreviewState'
 
 export type HandOverGraph = Readonly<{ nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }>
@@ -88,6 +89,9 @@ export function handOverPrecheck(nodeIds: readonly string[], graph: HandOverGrap
     const failure = disabledCode ? notSent(disabledCode) : nodeHandOverFailure(byId.get(nodeId), graph, waveDecides.has(nodeId))
     if (failure) failures.set(nodeId, failure)
   }
+  // 他在拆解表里说了「不拍了」：谁来请求都不发。放在最后盖过别的原因：这一镜不拍，就没有「去改哪里」可说。
+  const dropped = droppedNodeIds(graph.nodes, graph.edges)
+  for (const nodeId of nodeIds) if (dropped.has(nodeId)) failures.set(nodeId, notSent('shot_dropped'))
   const passing = nodeIds.filter((nodeId) => !failures.has(nodeId))
   if (passing.length > 0) {
     for (const blocked of narrowGenerationScope(whole, passing, facts).blocked) failures.set(blocked.nodeId, rejected(BLOCKED_CODE[blocked.reason]))

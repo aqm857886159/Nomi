@@ -27,7 +27,7 @@ import type { TranslationKey } from '../../i18n/translationKey'
 import { formatUsageAgo } from '../../ui/onboarding/assistantActivationState'
 import { formatCreditValue } from '../generationCanvas/spend/sendCostFormat'
 import { formatElapsed } from './taskCenterEntries'
-import type { GenerationTaskCenterProjection, TaskCenterFailureLead, TaskCenterHistoryAttempt, TaskCenterProjection } from './taskCenterProjection'
+import type { GenerationTaskCenterProjection, OneOffRunRequest, TaskCenterFailureLead, TaskCenterHistoryAttempt, TaskCenterProjection } from './taskCenterProjection'
 import { narrateErrorActionLabel } from '../observability/narrate'
 
 const SAMPLE_EXPIRY_LABEL_KEY = {
@@ -108,6 +108,12 @@ function formatSettledCreditText(
   return null
 }
 
+function oneOffRetryLabel(run: OneOffRunRequest, t: ReturnType<typeof useTranslation>['t']): string {
+  return 'sampleFinal' in run
+    ? t('generationCommon.sample.retryFinal', { resolution: run.sampleFinal.resolution })
+    : t('taskCenter.row.retry')
+}
+
 function resolveActionLabel(
   row: TaskCenterProjection,
   t: ReturnType<typeof useTranslation>['t'],
@@ -117,8 +123,9 @@ function resolveActionLabel(
   if (action.kind === 'cancel_export_job' || action.kind === 'cancel_preview_export') return t('taskCenter.row.cancel')
   if (action.kind === 'reveal_export_output') return t('timelinePreview.showExportedFile')
   if (action.kind === 'return_to_export') return t('taskCenter.exportJob.returnToExport')
-  if (action.kind === 'make_sample_hd') return t('generationCommon.sample.makeFinal')
-  if (action.kind === 'retry_generation' || action.kind === 'retry_one_off') return t('taskCenter.row.retry')
+  if (action.kind === 'make_sample_hd') return t('generationCommon.sample.paidFinal', { resolution: action.sampleFinal.resolution })
+  if (action.kind === 'retry_one_off') return oneOffRetryLabel(action.run, t)
+  if (action.kind === 'retry_generation') return t('taskCenter.row.retry')
   if (action.kind === 'fix_failure') return narrateErrorActionLabel(action.lead, 'primary')
   if (action.kind === 'recover_generation') return t('generationCommon.production.runAction.retry-retrieval')
   return row.cancel === 'free' ? t('taskCenter.row.cancel') : t('taskCenter.row.interrupt')
@@ -363,9 +370,6 @@ export function TaskRow({
                   size="sm"
                   variant={isPrimaryAction ? 'primary' : 'default'}
                   data-task-action={row.action.kind}
-                  aria-label={row.action.kind === 'make_sample_hd'
-                    ? t('generationCommon.sample.makeFinalAria', { resolution: row.action.sampleFinal.resolution })
-                    : undefined}
                   onClick={(event) => {
                     event.stopPropagation()
                     onAction()
@@ -426,7 +430,7 @@ export function TaskRow({
                     }}
                     className="shrink-0"
                   >
-                    {t('taskCenter.row.retry')}
+                    {oneOffRetryLabel(attempt.action.run, t)}
                   </WorkbenchButton>
                 ) : null}
               </div>

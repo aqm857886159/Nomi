@@ -9,6 +9,7 @@
 import { everyBuiltInArchetype, resolveModelArchetype, variantRecordedInMeta, type ArchetypeReferenceSlotKind, type ModelArchetype } from '../modelArchetypes'
 import { isComfyuiDeclaredOnlyMeta, parameterReferenceModelIdentity, readParameterReferenceSlotsContract } from '../contracts/parameterReferenceContract'
 import { GENERIC_REFERENCE_SLOTS, SLOT_ACCEPTS, type ReferenceAssetKind } from '../modelArchetypes/anchorPolicy'
+import type { ModeInput } from '../modelArchetypes/modeForInputs'
 import { NODE_EXECUTION_KIND_BY_NODE_KIND } from './nodeExecutionKinds'
 
 export type EdgeAdmissionMode = 'reference' | 'first_frame' | 'last_frame' | 'style_ref' | 'character_ref' | 'composition_ref'
@@ -115,7 +116,7 @@ export const EDGE_MODE_SLOTS: Record<EdgeAdmissionMode, readonly ArchetypeRefere
 }
 
 /** 一条「挂在节点身上的参考需求」：它想落的槽种类集合 × 源资产类型（`modeForInputs` 的一件输入就是它）。 */
-export type ReferenceDemand = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind }
+export type ReferenceDemand = ModeInput
 
 export function referenceDemandForEdge(source: EdgeEndpoint | undefined, mode: string = 'reference'): ReferenceDemand | undefined {
   const asset = source && referenceAssetKindForNode(source)
@@ -128,12 +129,17 @@ export function edgeModeForReferenceRole(role: string | undefined): EdgeAdmissio
   return role === 'first_frame' || role === 'last_frame' ? role : 'reference'
 }
 
+// 只有画布连线能为视频抽取接力首帧。普通上传只写视频槽，不能用首帧给视频列表扩容。
+const VIDEO_UPLOAD_SLOTS = EDGE_MODE_SLOTS.reference.filter((kind) => kind !== 'first_frame')
+
 /**
- * 一条按用途给出的参考（不是连线）要的槽：和那条用途对应的连线要的一样。画布的上传列表和主进程的候选参考
+ * 一条按用途给出的参考（不是连线）要的槽。画布的上传列表和主进程的候选参考
  * （`{kind, role}`，缺 kind 按图片——传输层的缺省也是图片）都经这一处折成 `modeForInputs` 的输入，不各写一张。
  */
 export function referenceDemandForRole(role: string | undefined, asset: ReferenceAssetKind): ReferenceDemand {
-  return { slots: EDGE_MODE_SLOTS[edgeModeForReferenceRole(role)], asset }
+  const mode = edgeModeForReferenceRole(role)
+  if (asset === 'image' && (role === undefined || role === 'reference')) return { slots: EDGE_MODE_SLOTS.reference, asset, imageList: true }
+  return { slots: asset === 'video' && mode === 'reference' ? VIDEO_UPLOAD_SLOTS : EDGE_MODE_SLOTS[mode], asset }
 }
 
 /** 候选上的参考（主进程的 `PlanCandidate.references`）→ 这次的输入。 */

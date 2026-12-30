@@ -1,6 +1,5 @@
 import { makeTempDir } from './_test-temp.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -26,10 +25,9 @@ function fixture() {
   for (const file of ['scripts/check-test-types.mjs', 'scripts/lib/typecheckProjects.mjs', 'scripts/lib/tsc-run.mjs']) {
     write(root, file, fs.readFileSync(path.join(repoRoot, file), 'utf8'))
   }
-  write(root, 'scripts/test-types-baseline.json', { 'legacy.test.ts': 1 })
   const compilerOptions = { strict: true, noEmit: true, skipLibCheck: true, types: [] }
   write(root, 'tsconfig.test.json', { compilerOptions, include: ['legacy.test.ts'] })
-  write(root, 'legacy.test.ts', 'const legacy: number = "legacy debt";\n')
+  write(root, 'legacy.test.ts', 'const legacy: number = 1;\n')
   write(root, 'tests/agent-runtime/tsconfig.json', {
     compilerOptions: { ...compilerOptions, module: 'NodeNext', moduleResolution: 'NodeNext' },
     include: ['native.test.mts'],
@@ -46,25 +44,21 @@ function check(root, args = []) {
 }
 
 describe('test type gate failure boundaries', () => {
-  test('keeps legacy debt ratcheted while requiring zero native diagnostics', () => {
+  test('requires zero diagnostics from both projects', () => {
     const root = fixture()
     const result = check(root)
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0)
     expect(`${result.stdout}\n${result.stderr}`).toMatch(/agent-runtime.*0/)
-    expect(JSON.parse(fs.readFileSync(path.join(root, 'scripts/test-types-baseline.json'), 'utf8')))
-      .toEqual({ 'legacy.test.ts': 1 })
   })
 
-  test('a native error cannot hide behind the legacy baseline or update-baseline', () => {
+  test.each(['legacy.test.ts', 'tests/agent-runtime/native.test.mts'])('rejects type errors even with the retired update flag: %s', (file) => {
     const root = fixture()
-    write(root, 'tests/agent-runtime/native.test.mts', 'export const native: number = "wrong";\n')
+    write(root, file, 'export const native: number = "wrong";\n')
     for (const args of [[], ['--update-baseline']]) {
       const result = check(root, args)
       expect(result.status).toBe(1)
       expect(`${result.stdout}\n${result.stderr}`).toContain('TS2322')
     }
-    expect(JSON.parse(fs.readFileSync(path.join(root, 'scripts/test-types-baseline.json'), 'utf8')))
-      .toEqual({ 'legacy.test.ts': 1 })
   })
 
   test.each(['tsconfig.test.json', 'tests/agent-runtime/tsconfig.json'])(
@@ -76,8 +70,6 @@ describe('test type gate failure boundaries', () => {
         expect(result.status).toBe(1)
         expect(`${result.stdout}\n${result.stderr}`).toContain('TS5023')
       }
-      expect(JSON.parse(fs.readFileSync(path.join(root, 'scripts/test-types-baseline.json'), 'utf8')))
-        .toEqual({ 'legacy.test.ts': 1 })
     },
   )
 

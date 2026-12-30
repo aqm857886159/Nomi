@@ -1,0 +1,94 @@
+{
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Must be `kling-v4`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "Whether to run content moderation before submitting the video task.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "prompt",
+      "quote": "Optional for image-to-video; required for all other modes.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "duration",
+      "quote": "Generated duration in seconds, from `3` to `30`; default: `5`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "resolution",
+      "quote": "Output resolution: `720p` or `1080p`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "Supports `16:9`, `9:16`, `1:1`, and `21:9`. Reference-based generation also supports `auto`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "image_urls",
+      "quote": "Reference-based generation and video editing: up to 10 reference images.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "image_with_roles",
+      "quote": "Image list with roles. Each item contains `url` and `role`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "first_frame_image",
+      "quote": "First-frame image URL for image-to-video.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "last_frame_image",
+      "quote": "Last-frame image URL for image-to-video, or target last-frame image URL for extension.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "video_urls",
+      "quote": "Reference videos for reference-based generation: up to 5 clips, using no more than 30 seconds in total.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "video_url",
+      "quote": "Input video URL for editing or extension.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "audio_urls",
+      "quote": "Reference audio for reference-based generation: up to 3 clips, each 5–30 seconds long.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "omni_reference_task_type",
+      "quote": "Supports `auto`, `reference`, `edit`, and `extend`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    },
+    {
+      "name": "audio_setting",
+      "quote": "Only for video editing or reference-based generation with reference videos.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md",
+      "fetchedAt": "2026-12-27"
+    }
+  ]
+}

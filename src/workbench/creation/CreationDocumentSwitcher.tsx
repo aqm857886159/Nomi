@@ -61,7 +61,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
         ref={triggerRef}
         type="button"
         className={cn(
-          'inline-flex h-7 min-w-0 max-w-[220px] shrink-0 items-center gap-1.5 rounded-nomi-sm px-2',
+          'inline-flex h-7 min-w-[45px] max-w-[220px] shrink items-center gap-1 rounded-nomi-sm px-1',
           'bg-transparent text-body-sm font-medium text-nomi-ink hover:bg-nomi-ink-05',
         )}
         aria-label={t('appShell.docSwitcher.aria', { title })}

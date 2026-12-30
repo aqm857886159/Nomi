@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LaneCanvasReference, LanePart } from '../../../../electron/shared/agentLane/laneContracts'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../generationCanvas/model/generationCanvasTypes'
+import { resolveResidentSelection } from './residentContextSnapshot'
 import { sentCanvasMediaSelector } from './sentCanvasMedia'
 
 const image = (versionNo: number): GenerationNodeResult => ({
@@ -75,5 +76,41 @@ describe('sent canvas chip media', () => {
     const valid = card(image(2), [image(2)])
     expect(lookup([valid, valid]).get(ref)).toBeNull()
     expect(lookup([]).get(unversioned)).toBeNull()
+  })
+
+  it('recognizes a freshly dropped asset card whose result has not been backfilled with versionNo yet, and still marks it deleted once removed', () => {
+    const droppedResult: GenerationNodeResult = {
+      id: 'asset-node-p3-asset-3',
+      type: 'image',
+      url: 'nomi-local://project/assets/product-3.png',
+      thumbnailUrl: 'nomi-local://project/assets/product-3-thumb.jpg',
+      createdAt: 1,
+    }
+    const droppedCard: GenerationCanvasNode = {
+      id: 'node-p3',
+      title: 'product-3.png',
+      kind: 'asset',
+      position: { x: 0, y: 0 },
+      result: droppedResult,
+      history: [droppedResult],
+    }
+    // 发出前：composer 用 resolveResidentSelection 给这张刚拖进来的图编成第 1 版。
+    const selection = resolveResidentSelection({
+      canvas: { nodes: [droppedCard], selectedNodeIds: [droppedCard.id], revision: '1' },
+    })
+    const handle = selection.snapshot.handles[0]!
+    const sent: LaneCanvasReference = {
+      targetId: handle.targetId,
+      title: handle.display.title,
+      ...(handle.canvasResult ? { canvasResult: handle.canvasResult } : {}),
+    }
+    expect(sent).toEqual({ targetId: 'node-p3', title: 'product-3.png', canvasResult: { resultId: droppedResult.id, versionNo: 1 } })
+
+    // 发出后：同一张卡还在画布上（未重开项目、未补写 versionNo），气泡芯片要显示封面而不是判「已删除」。
+    const lookup = read([sent])
+    expect(lookup([droppedCard]).get(sent)).toBe(droppedResult.thumbnailUrl)
+    // 真把卡或这版删掉时，照旧诚实判 null（已删除）。
+    expect(lookup([]).get(sent)).toBeNull()
+    expect(lookup([{ ...droppedCard, result: undefined, history: [] }]).get(sent)).toBeNull()
   })
 })

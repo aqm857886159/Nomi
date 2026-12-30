@@ -6,7 +6,9 @@ import { shownTimeline } from './timelineCommit'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { cn } from '../../utils/cn'
 import { captionRows } from './kernel/timelineCaptions'
-import { frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
+import { frameToPixel } from './kernel/timelineGeometry'
+import { buildSnapPoints, heldSnap, pixelThresholdToFrames, resolveSnap, snapEnds, snapLabel, type SnapResult } from './snapping'
+import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { ClipHint } from './TimelineClipLayers'
 import { TimelineTrackHead } from './TimelineTrackHead'
 import { shortText } from './timelineClipFace'
@@ -72,8 +74,6 @@ export default function TimelineTextTrack(): JSX.Element | null {
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const clipsRef = React.useRef<HTMLDivElement | null>(null)
-  const scaleRef = React.useRef(scale)
-  scaleRef.current = scale
   const drawnHeight = React.useRef(height)
   React.useLayoutEffect(() => {
     if (drawnHeight.current > 0) keepRowsBelow(clipsRef.current, height - drawnHeight.current)
@@ -100,29 +100,66 @@ export default function TimelineTextTrack(): JSX.Element | null {
       const selection = store.selectedTimelineClipIds
       const group = part === 'body' && selection.length > 1 && selection.includes(id)
       if (!selection.includes(id)) store.selectTimelineClip(id)
-      const frameAt = (clientX: number) => {
-        const rect = clipsRef.current?.getBoundingClientRect()
-        return rect ? pixelToFrame(clientX - rect.left, scaleRef.current) : startFrame
-      }
-      const pressedAt = frameAt(event.clientX)
+      const pressed = store.timeline
+      const length = endFrame - startFrame
+      const excludeClipIds = new Set(group ? selection : [id])
+      const snaps = createDragSnapSwitch(event)
+      let cachedPlayhead = Number.NaN
+      let points: ReturnType<typeof buildSnapPoints> = []
       startEditSession({
         event,
         clickSlop: 3,
-        onMove: (move) => {
+        onMove: (move, travelled) => {
           draggedRef.current = true
-          const moved = frameAt(move.clientX) - pressedAt
-          const start = Math.max(0, startFrame + moved)
-          if (part !== 'body') {
-            if (part === 'left') retimeTimelineTextClip(id, Math.min(start, endFrame - 1), endFrame)
-            else retimeTimelineTextClip(id, startFrame, Math.max(endFrame + moved, startFrame + 1))
-            // 和裁镜头一样，大画面看着手里这一头。
-            const { timeline, setTimelineTrimFrame } = useWorkbenchStore.getState(), now = timeline.textClips.find((item) => item.id === id)
-            return setTimelineTrimFrame(now ? (part === 'left' ? now.startFrame : now.endFrame - 1) : null)
+          const live = useWorkbenchStore.getState()
+          const scaleNow = live.timeline.scale
+          const moved = Math.round(travelled.x / scaleNow)
+          const playheadFrame = live.timelinePlayheadFrame
+          const targets = { excludeClipIds, playheadFrame, includeText: true }
+          const enabled = snaps(move)
+          if (enabled && playheadFrame !== cachedPlayhead) {
+            cachedPlayhead = playheadFrame
+            points = buildSnapPoints(pressed, targets)
           }
-          if (group) return useWorkbenchStore.getState().dragTimelineClipTo(id, start, undefined, selection)
-          retimeTimelineTextClip(id, start, start + endFrame - startFrame)
+          const threshold = pixelThresholdToFrames(scaleNow)
+          let snap: SnapResult | null = null
+
+          if (part === 'body') {
+            let start = Math.max(0, startFrame + moved)
+            if (enabled) {
+              const held = snapEnds(start, length, points, threshold)
+              start = held.start
+              snap = held.snap
+            }
+            if (group) live.dragTimelineClipTo(id, start, undefined, selection)
+            else retimeTimelineTextClip(id, start, start + length)
+          } else {
+            const wanted = (part === 'left' ? startFrame : endFrame) + moved
+            if (enabled) snap = resolveSnap(wanted, points, threshold)
+            const edge = snap?.frame ?? wanted
+            if (part === 'left') {
+              retimeTimelineTextClip(id, Math.max(0, Math.min(edge, endFrame - 1)), endFrame)
+            } else {
+              retimeTimelineTextClip(id, startFrame, Math.max(edge, startFrame + 1))
+            }
+          }
+
+          const after = useWorkbenchStore.getState()
+          const now = after.timeline.textClips.find((item) => item.id === id)
+          const edges = !now ? [] : part === 'body'
+            ? [now.startFrame, now.endFrame]
+            : [part === 'left' ? now.startFrame : now.endFrame]
+          const held = heldSnap(snap, edges, after.timeline, targets)
+          after.setTimelineSnapGuide(held ? { frame: held.frame, label: snapLabel(held.point) } : null)
+          if (part !== 'body') {
+            after.setTimelineTrimFrame(now ? (part === 'left' ? now.startFrame : now.endFrame - 1) : null)
+          }
         },
-        onEnd: () => useWorkbenchStore.getState().setTimelineTrimFrame(null),
+        onEnd: () => {
+          const live = useWorkbenchStore.getState()
+          live.setTimelineTrimFrame(null)
+          live.setTimelineSnapGuide(null)
+        },
       })
     },
     [retimeTimelineTextClip, startEditSession],

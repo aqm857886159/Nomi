@@ -64,30 +64,13 @@ import { desktopT } from "../desktopStrings";
 import { createCatalogGenerationProvider } from "../capabilityCore/apimartGenerationProvider";
 import { readCatalog } from "./catalogStore";
 import { referenceKeyCapacityDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
+import { inputsAtFloor, routeAssetUrl as url } from "./modeInputFloor.testkit";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 
 const capture = installFetchCapture();
 const seeded = await seedParityCatalog([]);
 for (const vendor of seeded.vendors) upsertModelCatalogVendorApiKey(vendor.key, { apiKey: `sk-routes-${vendor.key}` });
 afterAll(() => capture.restore());
-
-const url = (kind: string, i: number) => `https://assets.example.com/routes/${kind}-${i}.${kind === "video" ? "mp4" : kind === "audio" ? "mp3" : "png"}`;
-
-/** 调用方交进来的素材（标准输入键），每个槽给它声明的下限件数。 */
-function inputsAtFloor(mode: ArchetypeMode): Record<string, unknown> {
-  const need = (kind: ArchetypeReferenceSlotKind) => mode.slots.filter((slot) => slot.kind === kind).reduce((sum, slot) => sum + slot.min, 0);
-  const list = (kind: string, n: number) => Array.from({ length: n }, (_, i) => url(kind, i + 1));
-  const images = need("image_ref");
-  const videos = need("video_ref") + need("source_video");
-  const audios = need("audio_ref");
-  return {
-    ...(need("first_frame") ? { firstFrameUrl: url("first", 1) } : {}),
-    ...(need("last_frame") ? { lastFrameUrl: url("last", 1) } : {}),
-    ...(images ? { referenceImages: list("image", images) } : {}),
-    ...(videos ? { referenceVideoUrls: list("video", videos) } : {}),
-    ...(audios ? { referenceAudioUrls: list("audio", audios) } : {}),
-  };
-}
 
 type Cell = { where: string; outcome: string };
 
@@ -423,6 +406,38 @@ const CJK = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
  * 改了再发走的那条：先按角色放参考，再进同一个入口）——验收线量到的三格是 Run 路按角色放参考那一步拒的，只扫入口本身量不到。
  */
 describe("性质：点名即可用——拒收原话点了名的方式，同一份输入只换方式号再发，不被任何发送前检查拒", () => {
+  it("Muse: two approved frame URLs plus 18 images survive the Run route; a 21st image never posts", async () => {
+    const cell = cells().find(item => item.vendorKey === "apimart" && item.modelKey === "muse-video-ext" && item.mode.id === "first_last")!;
+    const first = runRef("image", "first_frame", 1), last = runRef("image", "last_frame", 2);
+    const images = Array.from({ length: 18 }, (_, i) => runRef("image", "reference", i + 3));
+    const refs = [first, last, ...images];
+    const sent = await sendViaRun({ ...cell, refs }, cell.mode);
+    expect(sent.failure, JSON.stringify(sent.failure)).toBeUndefined();
+    expect(capture.calls).toHaveLength(1);
+    expect(sent.request?.body).toMatchObject({
+      generation_type: "first_last", first_frame_image: first.assetId, last_frame_image: last.assetId,
+      image_urls: images.map(ref => ref.assetId),
+    });
+    expect(sent.request?.body).not.toHaveProperty("image_with_roles");
+
+    const collision = await sendViaRun({ ...cell, refs: [...refs.slice(0, -1), runRef("image", "first_frame", 20)] }, cell.mode);
+    expect(collision.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+    const over = await sendViaRun({ ...cell, refs: [...refs, runRef("image", "reference", 21)] }, cell.mode);
+    expect(over.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+  });
+
+  it("Muse: a lone last frame cannot be retried as auto, but the complete pair still works", () => {
+    const cell = cells().find((item) => item.vendorKey === "apimart" && item.modelKey === "muse-video-ext"
+      && item.mode.id === "first_last" && item.refs.length === 1 && item.refs[0]!.role === "last_frame")!;
+    const refusal = sendHeadless(cell, cell.mode);
+    expect(definiteSendRefusalOf(refusal)?.code).toBe("mode_input_missing");
+    expect((refusal as { fitsModeId?: string }).fitsModeId).toBeUndefined();
+    const pair = [runRef("image", "first_frame", 1), ...cell.refs];
+    expect(sendHeadless({ ...cell, refs: pair }, cell.mode)).toBeNull();
+  });
+
   it("发送前入口（applyHeadlessParamDefaults）：全目录 × 五种输入；英文轨全部拒收原话不含中日韩字符", () => {
     const all = cells();
     const named: string[] = [];

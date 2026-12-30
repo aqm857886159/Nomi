@@ -54,6 +54,7 @@ const shotFields = {
   anchorIds: names.optional().describe("Cards from add_anchors"),
   firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
   sceneId: text.optional().describe("Shared scene id"),
+  filmRowIds: names.optional().describe("Rows there, e.g. fact-3"),
 };
 export const addShotsSchema = z.object({
   shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("Story order"),
@@ -61,6 +62,8 @@ export const addShotsSchema = z.object({
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
   firstFrameModel: text.optional().describe("First-frame image model"),
+  filmTableId: text.optional().describe("Source shot table"),
+  filmNote: text.optional().describe("2 lines: cut; main change"),
   beforeShotId: text.optional().describe("Insert before id"),
   operationId: newPlan,
 }).strict();
@@ -69,7 +72,7 @@ export const addAnchorsSchema = z.object({
     // 没有「风格」这一种：卡上的字不会替你写进镜头，写错时这句说明随拒收一起回给模型。
     kind: authoredPlanAnchorSchema.shape.kind.describe("Depicted subject; for style/color, write it in every shot's prompt."),
     title: title.describe("Name"),
-    prompt: prompt.describe("Full look (face, clothes, marks), no action"),
+    prompt: prompt.describe("Full look (face, clothes, marks)"),
     references,
   }).strict()).min(1).max(40).describe("Cards"),
   ...shotModelSettings, operationId: newPlan,
@@ -86,7 +89,7 @@ export const updateShotsSchema = z.object({
     firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
     firstFrameModel: text.optional().describe("Image model for first frame"),
     sceneId: text.optional().describe("Scene id"),
-    media: media.optional().describe("image or video"),
+    media: media.optional().describe("Media"),
     ...shotModelSettings,
     reset: names.optional().describe("Fields/settings to reset"),
   }).strict()).min(1).max(40).describe("One per shot"),
@@ -139,8 +142,8 @@ const prepareWriteScriptArguments = (() => {
   return (args: unknown): Record<string, unknown> => {
     if (typeof args === "string" && !args.trim().startsWith("{")) return { content: args };
     const record = shared(args);
-    if (Array.isArray(record.content)) {
-      record.content = record.content.filter((part): part is string => typeof part === "string").join("");
+    if (Array.isArray(record.content) && record.content.every((part) => typeof part === "string")) {
+      record.content = record.content.join("");
     }
     return record;
   };
@@ -223,7 +226,7 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Edit existing shots or reference cards.",
       useWhen: "Changing prompt, title, duration, ratio, model, options or refs.",
       notWhen: "New shots: add_shots; links: link_canvas_nodes; text nodes: write_node_text.",
-      params: "Patches supplied fields only; shotId from look_at_canvas or last reply. reset clears to default; lists replace; options merge by name. Repeat style across prompts.",
+      params: "Patches supplied fields; shotId from look_at_canvas/last reply. reset clears; lists replace; options merge. Repeat style.",
     },
     examples: [{ when: "Change two existing shots.", arguments: {"items":[{"shotId":"shot-3","prompt":"近景，她抬头看向窗外，手停在杯沿","durationSec":5},{"shotId":"shot-5","aspectRatio":"9:16"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["items"] }),

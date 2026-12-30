@@ -8,9 +8,6 @@
 
 /** 分段离两簇至少留这么宽。 */
 export const TOPBAR_YIELD_GAP = 12
-/** 「新版本」带字、Nomi 胶囊放得下的最窄顶栏宽（窄于它：「新版本」一律只留点，入口只出角标）。 */
-const TOPBAR_ROOMY_WIDTH = 900
-
 export type TopbarYieldStep = 0 | 1 | 2 | 3 | 4
 
 export type TopbarYieldMeasure = {
@@ -32,7 +29,7 @@ export type TopbarYieldMeasure = {
   metaSaving: number
   /** 导出收成图标省下的宽（同上）。 */
   exportSaving: number
-  /** 「新版本」收成小点省下的宽（同上；窄于 900 本来就只有点，= 0）。 */
+  /** 「新版本」收成小点省下的宽（同上）。 */
   updateSaving: number
 }
 
@@ -44,9 +41,8 @@ export type TopbarYield = {
 
 export const TOPBAR_YIELD_NONE: TopbarYield = { step: 0, shift: 0 }
 
-/** 「新版本」此刻收没收成点：窄于 900 一律收；900 起只有走到第 ④ 步才收。 */
-export function topbarUpdateCompact(barWidth: number, step: TopbarYieldStep): boolean {
-  return barWidth < TOPBAR_ROOMY_WIDTH || step >= 4
+export function topbarUpdateCompact(_barWidth: number, step: TopbarYieldStep): boolean {
+  return step >= 4
 }
 
 /**
@@ -54,13 +50,12 @@ export function topbarUpdateCompact(barWidth: number, step: TopbarYieldStep): bo
  * 放不下也走到第 ④ 步为止（Windows 700 英文那一格，E6 推迟）。
  */
 export function resolveTopbarYield(measure: TopbarYieldMeasure, current: TopbarYieldStep): TopbarYield {
-  const updateApplied = current >= 4 && measure.barWidth >= TOPBAR_ROOMY_WIDTH
+  const updateApplied = current >= 4
   const segmentFull = measure.segmentWidth + (current >= 3 ? measure.metaSaving : 0)
   const toolbarFull = measure.toolbarWidth + (current >= 1 ? measure.exportSaving : 0) + (updateApplied ? measure.updateSaving : 0)
   const gap = TOPBAR_YIELD_GAP
   let fallback: TopbarYield = TOPBAR_YIELD_NONE
   for (const step of [0, 1, 2, 3, 4] as const) {
-    if (step === 4 && measure.barWidth < TOPBAR_ROOMY_WIDTH) break
     const toolbar = toolbarFull - (step >= 1 ? measure.exportSaving : 0) - (step >= 4 ? measure.updateSaving : 0)
     const rightLeft = measure.rightEdge - toolbar
     const segment = segmentFull - (step >= 3 ? measure.metaSaving : 0)

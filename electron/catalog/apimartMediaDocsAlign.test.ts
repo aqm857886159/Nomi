@@ -1,7 +1,7 @@
 /**
  * 按 APIMart 官方页对齐的四处（2026-11-07 核），画布路的契约：
  *   ① Gemini Omni 1.2 Flash Ext 有首尾帧（官方 Scenario 3：first_frame_image + last_frame_image）；
- *   ② Omni 1.2 两条通道的比例只有 16:9 | 9:16、默认 16:9，没有「自动」；
+ *   ② Omni 1.2 可选比例只有 16:9 | 9:16、默认 16:9，没有「自动」。Ext 续写沿用原片比例；
  *   ③ Vidu Q4 参考生：1–15 张，1 张也按参考（image_with_roles + role reference_image），不在背后换成图生；
  *   ④ Grok Imagine Image 2.0 官方通道：不带 X-APIMart-Response-Version 头，按平台默认形状 data[0].task_id 取任务号。
  * Run 路（MCP / ProductionRun）由 electron/parity/apimartDocsAlignRunPath.test.ts 与 combineRolesParity.test.ts 钉。
@@ -73,16 +73,36 @@ describe("① Gemini Omni 1.2 Flash Ext 有首尾帧", () => {
 
 describe("② Omni 1.2 比例只有 16:9 | 9:16，没有「自动」", () => {
   for (const archetypeId of ["gemini-omni-1.2-flash", "gemini-omni-1.2-flash-ext"]) {
-    it(`${archetypeId}：每种方式的比例选项都是 16:9 / 9:16、默认 16:9`, () => {
+    it(`${archetypeId}：仅 Ext 续写沿用原片比例，其余方式只有 16:9 / 9:16、默认 16:9`, () => {
       const archetype = getArchetypeById(archetypeId)!;
       for (const mode of archetype.modes) {
-        const aspect = mode.params.find((param) => param.key === "aspect_ratio");
-        expect(aspect, `${archetypeId}/${mode.id} 声明比例`).toBeTruthy();
-        expect(aspect!.options.map((option) => option.value), `${archetypeId}/${mode.id}`).toEqual(["16:9", "9:16"]);
-        expect(aspect!.defaultValue).toBe("16:9");
+        const ratios = mode.params.filter((param) => param.key === "aspect_ratio");
+        const locked = archetypeId === "gemini-omni-1.2-flash-ext" && mode.id === "extend";
+        expect(ratios, `${archetypeId}/${mode.id} 比例控件`).toHaveLength(locked ? 0 : 1);
+        if (locked) {
+          expect(mode.fixedParams ?? {}).not.toHaveProperty("aspect_ratio");
+        } else {
+          expect(ratios[0]!.options.map((option) => option.value), `${archetypeId}/${mode.id}`).toEqual(["16:9", "9:16"]);
+          expect(ratios[0]!.defaultValue).toBe("16:9");
+        }
       }
       // 无界面缺参兜底的默认值里也不许有 auto。
       expect(JSON.stringify(headlessDefaultsOf(archetype))).not.toMatch(/"aspect_ratio":"auto"/);
+    });
+
+    // 2026-12-27 两份 generation.md：只有 Flash Ext 的 extend 固定沿用源视频比例。
+    it(`${archetypeId}：同一段视频改片和续写的比例、时长按操作落在实际请求上`, () => {
+      const video = "https://example.invalid/source.mp4";
+      for (const modeId of ["edit", "extend"]) {
+        const { body } = renderCanvasBody(archetypeId, modeId, { referenceVideos: [video] });
+        expect(body).toMatchObject({ model: archetypeId, omni_reference_task_type: modeId, video_urls: [video] });
+        expect(body).not.toHaveProperty("extend_from_task_id");
+        expect(body).not.toHaveProperty("seconds");
+        if (modeId === "edit") expect(body).not.toHaveProperty("duration");
+        else expect(body.duration).toBe(10);
+        if (archetypeId === "gemini-omni-1.2-flash-ext" && modeId === "extend") expect(body).not.toHaveProperty("aspect_ratio");
+        else expect(body.aspect_ratio).toBe("16:9");
+      }
     });
   }
 

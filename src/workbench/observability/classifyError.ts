@@ -42,6 +42,7 @@ export type GenerationErrorReport = {
    * 文案是给人看的、还要翻译，用正则从它里面抠 modelKey 是必然会烂的耦合。
    */
   modelKindFix?: { modelKey: string; registered: string; requested: string }
+  blockedSampleResolution?: string
   /**
    * 这次失败是不是**服务商那一侧**的事（分类的类别本身说了算，`unknown` 看有没有供应商说的话）。
    * 任何点名供应商说「它失败了」的界面（切家提示）只在它为 true 时才有资格：我们自己这一侧的失败
@@ -73,6 +74,7 @@ export function projectGenerationFailure(decision: NomiProblemDetails): Generati
         : { providerMessage: decision.providerMessage }
       : {}),
     ...(decision.modelKindFix ? { modelKindFix: decision.modelKindFix } : {}),
+    ...(decision.blockedSampleResolution ? { blockedSampleResolution: decision.blockedSampleResolution } : {}),
     ...(decision.unknownWithoutDetail ? { unknownWithoutDetail: true } : {}),
     vendorSide: decision.vendorSide,
     raw: decision.raw || i18n.t('generationCommon.observability.error.unknown.reason'),

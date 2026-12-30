@@ -22,7 +22,7 @@ import { modeWrittenInMeta } from '../../../generationCanvas/nodes/controls/mode
 
 const FRAME_URL = 'https://fixture.invalid/storyboard-first-frame.png'
 
-const keyframeShot: PlanShot = { index: 1, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: 'p', keyframe: { enabled: true } }
+const keyframeShot: PlanShot = { index: 1, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: 'p', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] }
 
 /** 发送路径用计划首帧填了这个槽几张（把槽单独拎出来构造请求体，看首帧 URL 有没有出现在里面）。 */
 function sentByFirstFrameEdge(archetype: ModelArchetype, mode: ArchetypeMode, slot: ArchetypeReferenceSlot): number {

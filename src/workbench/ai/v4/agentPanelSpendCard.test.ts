@@ -240,6 +240,13 @@ describe('付费卡投影 · 不生成 / 恢复 / 删除 / 节点上点过 ↑',
     expect(card.primary).toEqual({ kind: 'generate', shotIds: [] })
   })
 
+  it('拆解表里说了「不拍了」的一镜：和去掉一样，不数它、不算它的钱、不说成没发出去；宿主那本账晚一步也一样', () => {
+    const card = project([shot(1), shot(2), shot(3, { offer: 'not_sent' })], [facts(1), facts(2, { dropped: true }), facts(3, { dropped: true })])
+    expect(card.primary).toEqual({ kind: 'generate', shotIds: ['s1'] })
+    expect(card.slot).not.toHaveProperty('failed')
+    expect(card.pointers.map((pointer) => [pointer.exclusion, pointer.outcome])).toEqual([['exclude', undefined], ['restore', undefined], ['restore', undefined]])
+  })
+
   it('节点被删：指向元素「已删除」、不能恢复，N 跟着变（3.12）；宿主还没记上删除时也不交它', () => {
     const card = project(
       [shot(1), shot(2, { offer: 'removed' }), shot(3)],
@@ -307,7 +314,7 @@ describe('付费卡投影 · 失败留在卡里', () => {
     expect(card.slot.title).toBe('agentPanelV4.spendCard.failedTitle.notSent(shot=镜 02)')
     expect(card.slot.failed).toBe(true)
     expect(card.slot.dismissLabel).toBe('agentPanelV4.spendCard.decline')
-    expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.retry')
+    expect(card.slot.confirmLabel).toBe(`agentPanelV4.spendCard.retry · ${aboutCredits('0.7')}`)
     expect(card.notices, '原因只说一遍：条上不再摆红字原因（2026-11-16）').toEqual([])
     expect(card.pointers[2]!.hostStatus).toBe('agentPanelV4.spendCard.pointerNotSentYet')
     expect(card.pointers[1]!.hostFailure).toBe('agentPanelV4.spendCard.pointerFailed')

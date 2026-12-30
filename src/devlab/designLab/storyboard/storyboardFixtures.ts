@@ -113,7 +113,6 @@ export function labExec(over?: Partial<ShotRowExec>): ShotRowExec {
     recoverableNode: null, failedNode: null,
     ignoredAnchors: [],
     missingSlots: [],
-    plannedFirstFrame: null,
     changedRefs: [],
     resultUrl: null,
     progressPercent: null,

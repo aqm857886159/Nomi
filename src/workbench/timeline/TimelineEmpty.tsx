@@ -64,7 +64,7 @@ export function TimelineEmpty({ onCanvas, onArrange, viewportWidth = 0 }: {
       <div
         aria-hidden="true"
         data-timeline-empty-strip="true"
-        className="pointer-events-none flex min-w-0 flex-1 items-stretch gap-1 overflow-hidden"
+        className="pointer-events-none flex min-h-0 min-w-0 flex-1 items-stretch gap-1 overflow-hidden"
       >
         {ghosts.map(({ shot, width, frames }) => (
           <div
@@ -93,15 +93,15 @@ export function TimelineEmpty({ onCanvas, onArrange, viewportWidth = 0 }: {
     return (
       <div
         className={cn(
-          'sticky left-[var(--workbench-timeline-label-width)] ml-[var(--workbench-timeline-label-width)] mr-3 flex min-h-0 flex-1 overflow-hidden',
-          onCanvas ? 'flex-row items-center gap-3 py-1.5' : 'flex-col gap-2 py-2',
+          'sticky left-[var(--workbench-timeline-label-width)] ml-[var(--workbench-timeline-label-width)] mr-3 flex min-h-0 flex-1',
+          onCanvas ? 'flex-row overflow-hidden items-center gap-3 py-1.5' : 'flex-col gap-2 py-2',
         )}
         style={viewportWidth > 0 ? { width: Math.max(200, viewportWidth - 12) } : undefined}
         data-timeline-empty="ready"
       >
         {strip}
         {onCanvas ? button : (
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 shrink-0 items-center gap-3">
             <p className="m-0 min-w-0 flex-1 truncate text-caption text-nomi-ink-60">{t('timelineEditor.empty.dragOwn')}</p>
             {button}
           </div>

@@ -79,7 +79,7 @@ describe('normalizePayload — storyboard design owner', () => {
     expect(designs?.[0].plan.shots).toHaveLength(1)
     expect(designs?.[0].plan.shots[0].prompt).toBe(plan.shots[0].prompt)
     expect(designs?.[0].plan.anchors[0].name).toBe(plan.anchors[0].name)
-    expect(designs?.[0].plan.shots[0].keyframe?.enabled).toBe(true)
+    expect(designs?.[0].plan.shots[0].frames?.[0]?.source.kind).toBe('generate')
     expect(designs?.[0].plan.shots[0].referenceBindings?.character?.[0].url).toBe('https://example/a.png')
   })
   it('migrates a retired map whose plan carries unknown historical keys', () => {

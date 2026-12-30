@@ -42,7 +42,7 @@ const MUTATIONS = [
       '    semanticInputOf: (args) => ({ scope: (args as { scope?: DocumentReadInput["scope"] }).scope ?? READ_SCRIPT_SCOPE_DEFAULT }),\n', ''],
   ]],
   ['C 类 · 时长落在一个**存在但语义不对**的宿主字段上（类型看不出来，喂真值才红）', [
-    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "      parameters.duration = durationSec;",
+    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "      parameters.duration = film?.clipSeconds ?? durationSec;",
       "      void durationSec;"],
     ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "...identity, ...(modeId && { modeId })",
       "...identity, ...(durationSec !== undefined && { mode: String(durationSec) }), ...(modeId && { modeId })"],

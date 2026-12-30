@@ -1,9 +1,8 @@
 import type { StoryboardShotTableProps as Props } from './storyboardShotTableTypes'
 import React, { type JSX } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { defaultRangeExtractor, measureElement, observeElementRect, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { observeBottomDockClearance } from '../../generation/workspaceBottomDocks'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronRight, IconPlayerPlay, IconPlus } from '@tabler/icons-react'
 import { storyboardProfileForKey } from '../../generationCanvas/agent/storyboardProfiles'
@@ -22,11 +21,16 @@ import {
 } from '../../generationCanvas/agent/storyboardPlanEdits'
 import type { PlanShot } from '../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
-import { useShotMentionPool, useShotMentionSource, type ShotMentionPool } from './shotRow/useShotMentionSource'
-import { StoryboardRowDensityContext, useStoryboardRowsDensity } from './shotRow/storyboardRowDensity'
+import { deriveStoryboardBatch } from './exec/storyboardRowStatus'
+import { useShotMentionPool, useShotRowMentions, type ShotMentionPool } from './shotRow/useShotMentionSource'
+import { StoryboardRowDensityContext, StoryboardRowWidthContext, useStoryboardRowsMetrics } from './shotRow/storyboardRowDensity'
 import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
+import { framePromptId, keyframePromptId, transitionPromptId } from './shotRow/shotRowModel'
+import { openingGeneratedFramePlan, shotFrameById, shotFrameTransitionPrompt } from '../../../../electron/shared/storyboard/shotFrames'
+import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
+import { useStoryboardDefaultModel } from './shotRow/useStoryboardDefaultModel'
 import StoryboardShotRow from './shotRow/StoryboardShotRow'
 import { densityBox, frameMediaBox, isPortraitBox, type FrameMediaBox } from './shotRow/shotFrameGeometry'
 import {
@@ -108,11 +112,8 @@ function ShotRowWithMention({
   anchorCards: AnchorCardRuntime[]
   pool: ShotMentionPool
 }): JSX.Element {
-  const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload } = useShotMentionSource(
-    rowProps.shot,
-    anchorCards,
-    pool,
-  )
+  const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
+    useShotRowMentions(rowProps.shot, anchorCards, pool)
   return (
     <StoryboardShotRow
       {...rowProps}
@@ -121,12 +122,15 @@ function ShotRowWithMention({
       referenceByUrl={referenceByUrl}
       currentRefUrls={currentReferenceUrls}
       mentionUpload={mentionUpload}
+      frameMentionInput={frameMentionInput}
     />
   )
 }
 
-export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef }: Props): JSX.Element {
+export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef, selectionHost }: Props): JSX.Element {
   const { t } = useTranslation()
+  const orderedVendorKeys = useVendorPreferenceOrder()
+  const imageDefault = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
   const shotModelOptions = React.useMemo(() => [...imageModelOptions, ...videoModelOptions], [imageModelOptions, videoModelOptions])
   // 正在拖的、拖到上面的是哪一镜：记稳定编号，不记位置（拖的时候表可能被助手改过）。
   const [draggedShotId, setDraggedShotId] = React.useState<string | null>(null)
@@ -139,8 +143,8 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   React.useImperativeHandle(appendRevealRef, () => setAppendedShotId, [])
 
   const tableRef = React.useRef<HTMLDivElement>(null)
-  // 行宽档位：行区量**一次**，经 context 递给每一行（行不再各量自己）。
-  const density = useStoryboardRowsDensity(tableRef)
+  // 行宽与档位：行区量**一次**，经 context 递给每一行（行不再各量自己）。
+  const { density, width: rowWidth } = useStoryboardRowsMetrics(tableRef)
   // @ 候选的素材池：整张表一份（挂载即扫一次项目文件），各行只读。
   const mentionPool = useShotMentionPool(projectId)
   const rowFocus = useWorkbenchStore((state) => state.storyboardRowFocus)
@@ -316,14 +320,45 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   }, [focusShot, foldedScenes, filterAnchorId, workspaceMode])
   const selectedRows = rows.filter((runtime) => selectedShotIds.has(runtime.shot.shotId ?? `index:${runtime.shot.index}`))
   const toolbarVisible = selectedRows.length > 0
+  const lastItemKey = items.at(-1)?.key
+  const previousBarHeight = React.useRef(0)
   React.useLayoutEffect(() => {
     const scroll = scrollRef?.current
-    if (!scroll || !toolbarVisible) return
-    // Reveal the range endpoint or toggled shot, never another member of the selection.
-    const key = selectionTarget.current
-    const row = key ? itemElementOf(key)?.querySelector<HTMLElement>('[data-storyboard-row][data-selected]') : null
-    return observeBottomDockClearance(scroll, row ?? null)
-  }, [itemElementOf, scrollRef, selectedShotIds, toolbarVisible])
+    if (!scroll || !toolbarVisible) {
+      previousBarHeight.current = 0
+      return
+    }
+    const reveal = (selectionChanged: boolean) => {
+      const height = selectionHost?.offsetHeight ?? 0
+      const growth = height - previousBarHeight.current
+      previousBarHeight.current = height
+      if (!selectionChanged && growth <= 0) return
+      const key = selectionTarget.current
+      const row = key ? itemElementOf(key)?.querySelector<HTMLElement>('[data-storyboard-row][data-selected]') : null
+      if (!row) return
+      const viewport = scroll.getBoundingClientRect()
+      const bounds = row.getBoundingClientRect()
+      const room = Math.floor(bounds.top - viewport.top)
+      if (room <= 0) return
+      let bottom = bounds.bottom
+      // 选镜条挤小列表前已在末尾时，尽量保住刚才能看全的末镜。
+      // 只量已挂载的末行，目标行放不下时仍优先当前编辑位置。
+      const remaining = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
+      if (growth > 0 && remaining <= growth + 1 && lastItemKey && lastItemKey !== key) {
+        const last = itemElementOf(lastItemKey)?.querySelector('[data-storyboard-row]')?.getBoundingClientRect()
+        if (last && last.top >= viewport.top && last.bottom <= viewport.bottom + Math.min(growth, room)) {
+          bottom = Math.max(bottom, last.bottom)
+        }
+      }
+      const overflow = Math.min(Math.ceil(bottom - viewport.bottom), room)
+      if (overflow > 0) scroll.scrollTop += overflow
+    }
+    reveal(true)
+    if (!selectionHost || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => reveal(false))
+    observer.observe(selectionHost)
+    return () => observer.disconnect()
+  }, [itemElementOf, lastItemKey, scrollRef, selectedShotIds, selectionHost, toolbarVisible])
   const selectKeyOf = (shot: StoryboardRowRuntime['shot']): string => shot.shotId ?? `index:${shot.index}`
   const onSelectShot = (position: number, event: React.MouseEvent): void => {
     selectionTarget.current = shotKeyOf(rows[position].shot)
@@ -450,12 +485,57 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     })
     const onUpdate = (edit: PlanShotEdit): PlanShot | null =>
       onChange((latest) => editShot(latest, shotKey, edit))?.shots.find((candidate) => stableShotId(candidate) === shotKey) ?? null
+    const previousRuntime = pos > 0 ? rows[pos - 1] : undefined
+    const previousNode = previousRuntime?.exec.node
+    const previousResult = previousNode?.result
+    const tailUrl = previousResult?.lastFrame?.url?.trim()
+    const previousShotTail = previousRuntime && previousNode && previousResult?.type === 'video' && tailUrl
+      ? {
+        shotId: stableShotId(previousRuntime.shot),
+        shotIndex: previousRuntime.shot.index,
+        nodeId: previousNode.id,
+        resultId: previousResult.id,
+        url: tailUrl,
+        name: previousRuntime.shot.title?.trim() || undefined,
+      }
+      : null
     const commonRowProps = {
       shot,
+      projectId,
+      imageModelOptions,
+      previousShotTail,
       promptSource: {
         id: shotKey,
         subscribe: planSource.subscribe,
         getSnapshot: () => planSource.getSnapshot()?.shots.find((candidate) => stableShotId(candidate) === shotKey)?.prompt ?? '',
+      },
+      keyframePromptSource: {
+        id: keyframePromptId(shotKey),
+        subscribe: planSource.subscribe,
+        getSnapshot: () => {
+          const found = planSource.getSnapshot()?.shots.find(candidate => stableShotId(candidate) === shotKey)
+          return (found ? openingGeneratedFramePlan(found)?.prompt : undefined) ?? ''
+        },
+      },
+      framePromptSourceOf: (frameId: string) => ({
+        id: framePromptId(shotKey, frameId),
+        subscribe: planSource.subscribe,
+        getSnapshot: () => {
+          const found = planSource.getSnapshot()?.shots.find((candidate) => stableShotId(candidate) === shotKey)
+          const frame = found ? shotFrameById(found, frameId) : null
+          return frame?.source.kind === 'generate' ? frame.source.prompt : ''
+        },
+      }),
+      transitionPromptSourceOf: (fromFrameId: string, toFrameId: string) => ({
+        id: transitionPromptId(shotKey, fromFrameId, toFrameId),
+        subscribe: planSource.subscribe,
+        getSnapshot: () => {
+          const found = planSource.getSnapshot()?.shots.find((candidate) => stableShotId(candidate) === shotKey)
+          return found ? shotFrameTransitionPrompt(found, fromFrameId, toFrameId) : ''
+        },
+      }),
+      keyframeDefaultModel: {
+        modelKey: imageDefault?.modelKey ?? imageDefault?.value, modelVendor: imageDefault?.vendor,
       },
       actionBusy: pendingActions?.has(`shot:${shotKey}`),
       anchors: plan.anchors,
@@ -464,6 +544,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       durationWarning: durationWarnings?.get(shotKey),
       exec: runtime?.exec,
       onGenerate: runtime ? () => onGenerateRow(runtime) : undefined,
+      onGenerateFrame: runtime && onGenerateFrameRow ? (frameId: string) => onGenerateFrameRow(runtime, frameId) : undefined,
       onRegenerate: runtime ? () => onRegenerateRow(runtime) : undefined,
       onRecover: runtime && onRecoverRow ? () => onRecoverRow(runtime) : undefined,
       onToggleFrozen: runtime ? () => onToggleFrozenRow(runtime) : undefined,
@@ -533,8 +614,8 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
               type="button"
               onClick={() => { editHere((latest, position) => insertShotAt(latest, position, reservedShotIds)) }}
               aria-label={t('storyboardEditor.selection.insert')}
-              // 也在 focus-within 时现身：只靠 hover 的话键盘用户永远看不见这个入口。
-              className="absolute inset-x-2 top-1/2 z-[2] hidden h-5 -translate-y-1/2 items-center justify-center rounded-full border border-nomi-line bg-nomi-paper text-nomi-accent shadow-nomi-sm group-hover/insert:flex group-focus-within/insert:flex focus:flex"
+              // 保留 Tab 顺序。未聚焦时只有细缝响应悬停，上下两镜仍能点击。
+              className="absolute inset-x-2 top-1/2 z-[2] flex h-5 -translate-y-1/2 items-center justify-center rounded-full border border-nomi-line bg-nomi-paper text-nomi-accent shadow-nomi-sm pointer-events-none opacity-0 group-hover/insert:pointer-events-auto group-hover/insert:opacity-100 focus:pointer-events-auto focus:opacity-100"
             >
               <IconPlus size={13} stroke={1.8} />
             </button>
@@ -545,10 +626,19 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     )
   }
 
+  const toolbar = toolbarVisible ? (
+    <StoryboardSelectionToolbar
+      selectedCount={selectedRows.length}
+      onGenerate={onGenerateSelected ? () => onGenerateSelected(selectedRows) : undefined}
+      generateDisabled={deriveStoryboardBatch(selectedRows).runnable.length === 0}
+      onDelete={() => { void deleteSelected() }}
+      onClear={() => setSelectedShotIds(new Set())}
+      onAgentHandoff={onAgentHandoff ? () => onAgentHandoff(selectedRows) : undefined}
+    />
+  ) : null
+
   return (
-    // 外层不裁切：多选浮条是 `sticky`，它的「粘住」只认**最近的滚动祖先**——放在 `overflow-hidden` 的框里，
-    // 那个框就成了它的滚动祖先（却永远不滚），浮条于是不跟屏、只在滚到最底时才出现。
-    // 浮条在行区外按实高占位。flow-root 保留末尾外边距，抵消 sticky 上移的 inset，行与浮条之间仍有间距。
+    // 选镜条由列表外的独立行承载。无宿主的样板仍就地渲染。
     <div className="flow-root">
     <div
       ref={tableRef}
@@ -561,6 +651,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
         if (key && key !== focusedItemKey) setFocusedItemKey(key)
       }}
     >
+      <StoryboardRowWidthContext.Provider value={rowWidth}>
       <StoryboardRowDensityContext.Provider value={density}>
       <StoryboardPromptHistoryContext.Provider value={promptHistoryRef.current}>
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
@@ -590,15 +681,9 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
         </div>
       </StoryboardPromptHistoryContext.Provider>
       </StoryboardRowDensityContext.Provider>
+      </StoryboardRowWidthContext.Provider>
     </div>
-    {toolbarVisible ? (
-        <StoryboardSelectionToolbar
-          selectedCount={selectedRows.length}
-          onDelete={() => { void deleteSelected() }}
-          onClear={() => setSelectedShotIds(new Set())}
-          onAgentHandoff={onAgentHandoff ? () => onAgentHandoff(selectedRows) : undefined}
-        />
-      ) : null}
+    {selectionHost ? createPortal(toolbar, selectionHost) : toolbar}
     </div>
   )
 }

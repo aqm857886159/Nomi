@@ -12,6 +12,7 @@ import { registerQuitDrain } from "../quitTeardown";
 import { isFeaturePaused } from "../update/pausedFeatures";
 import { registerVideoDepthIpc } from "./depthVideoIpc";
 import type { ProjectInteractionCapture } from "../assets/projectInteractionCapture";
+import type { DeconstructionNews } from "../shared/canvas/shotTable";
 
 /**
  * 拆解请求的入口校验（2026-10-27 拆解取消第一刀）：requestId 是取消口寻址用的，projectBinding 是这次拆解归哪个项目会话的凭据。
@@ -85,17 +86,17 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     let assertCurrent: (() => void) | undefined;
     try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
     if (isFeaturePaused("deconstruct")) throw new Error(desktopT("feature.paused"));
+    const report = (news: DeconstructionNews): void => {
+      if (!event.sender.isDestroyed()) event.sender.send("nomi:video:deconstruction-progress", { requestId, projectId: raw.projectId, ...news });
+    };
     return stoppable.run(event.sender, requestId, assertCurrent, async (signal) => {
       const { deconstructVideo } = await import("./deconstructVideo");
       return deconstructVideo(payload, {
         signal,
-        // 这条通道只收主窗口里起的（上面 assertTrustedSender 已核）：他亲手点的、应用内助手替他起的，一样待遇（D-1216-a3）。
-        origin: { kind: "nomi-ui-click" },
-        onPhase: (phase, detail) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send("nomi:video:deconstruction-progress", { requestId, projectId: raw.projectId, phase, ...(detail ? { detail } : {}) });
-          }
-        },
+          // 这条通道只收主窗口里起的（上面 assertTrustedSender 已核）：他亲手点的、应用内助手替他起的，一样待遇（D-1216-a3）。
+          origin: { kind: "nomi-ui-click" },
+          onPhase: (phase, detail) => report({ phase, ...(detail ? { detail } : {}) }),
+          onReading: (reading) => report({ reading }),
       });
     });
   });

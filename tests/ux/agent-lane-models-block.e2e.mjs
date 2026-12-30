@@ -55,7 +55,7 @@ try {
   fixture.expectText({ label: 'resident storyboard launch', reply: { type: 'text', text: 'MODELS_BLOCK_VERIFIED' } })
   await win.locator(DOCUMENT).fill('小禾来到河边修鞋摊，拍摄修鞋师傅。请拆成分镜。')
   await win.locator(DOCUMENT).selectText()
-  await win.locator('.workbench-selection-popover').getByRole('button', { name: '拆成镜头', exact: true }).click()
+  await win.locator('.workbench-selection-popover').getByRole('button', { name: '拆选段', exact: true }).click()
   await expect(win.locator('body')).toContainText('MODELS_BLOCK_VERIFIED', { timeout: stationTimeout({ operations: 2 }) })
   assert.equal(fixture.requests.length, 1)
   const users = fixture.requests[0].body.messages.filter((message) => message.role === 'user')

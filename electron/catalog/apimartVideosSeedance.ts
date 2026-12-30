@@ -36,8 +36,8 @@ const SEEDANCE_2_6_EXTRA_BODY = { ...SEEDANCE_2_5_EXTRA_BODY, web_search: "{{req
 const SEEDANCE_2_6_T2V_BODY = { ...SEEDANCE_T2V_BODY, ...SEEDANCE_2_6_EXTRA_BODY };
 const SEEDANCE_2_6_I2V_BODY = { ...SEEDANCE_I2V_BODY, ...SEEDANCE_2_6_EXTRA_BODY, omni_reference_task_type: "{{request.params.omni_reference_task_type}}" };
 
-// Seedance 2.5 样片转成片（docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation，2026-11-26 取）：
-// 「draft_task_id: Generate a 1080p final video from a completed draft」，继承字段「do not resend」「even identical values return 400」
+// Seedance 2.5 样片转成片（docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md，2026-12-27）
+// 默认 1080p 或选 4k。继承字段即使和原值相同也不重发。
 // → body 只有 model / draft_task_id / resolution，不经 videoCreateOp（那里固定塞 prompt），照 H3 再生成的写法。
 const SEEDANCE_2_5_SAMPLE_FINAL_CREATE_OP: HttpOperation = {
   method: "POST",
