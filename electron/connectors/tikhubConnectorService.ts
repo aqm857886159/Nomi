@@ -2,6 +2,9 @@
 //
 // 凭据复用 catalog 的 safeStorage 存储（apiKeysByVendor['tikhub']），不另起加密管线（P1）。
 // 解析出的直链原样进 importRemoteAsset（现有下载/校验/落盘链路，走 hardenedFetch）。
+import { createHash } from "node:crypto";
+import { BoundedCache } from "../shared/boundedCache";
+import { REFERENCE_LINK_MEMO_LIMIT } from "../shared/assets/providerMediaRetrievalBudget";
 import { readCatalog, upsertModelCatalogVendorApiKey, clearModelCatalogVendorApiKey } from "../catalog/catalogStore";
 import { apiKeyDecryptStatus, decryptApiKeyRecord, type ApiKeyDecryptStatus } from "../catalog/secrets";
 import { importRemoteAsset } from "../assets/projectAssetStore";
@@ -16,6 +19,7 @@ import {
   type ResolvedShareVideo,
 } from "./tikhubConnector";
 import {
+  extractShareUrl,
   isReferencePlatform,
   type ReferencePlatform,
   type ReferenceSearchResult,
@@ -81,7 +85,7 @@ export type TikhubImportResult = {
 };
 
 /** 花钱解析出来、下载却没成的那一条：再点一次接着下载，不再解析一次。只留在内存里；接着下还是不成就丢掉（短时链接多半过期了）。 */
-let paidShare: { shareText: string; resolved: ResolvedShareVideo } | null = null;
+const paidShares = new BoundedCache<string, { resolved: ResolvedShareVideo; evidence: AssetSourceFact }>({ maxEntries: REFERENCE_LINK_MEMO_LIMIT });
 /** 正在导入的那一条：同一条链接连着点，等的是同一次，不再下一单。 */
 const importing = new Map<string, Promise<TikhubImportResult>>();
 
@@ -95,19 +99,21 @@ export async function importTikhubShareUrl(payload: unknown): Promise<TikhubImpo
   const shareText = trim(raw.shareUrl ?? raw.shareText);
   if (!projectId) throw new TikhubConnectorError("bad-response", "缺少 projectId。");
   if (!shareText) throw new TikhubConnectorError("unsupported-platform", "请粘贴分享链接。");
-  const identity = JSON.stringify([projectId, shareText]);
+  // 每次都先核凭据。并发和接着下载只认实际发出的完整链接，不存明文密钥。
+  const apiKey = readTikhubApiKey();
+  const identity = createHash("sha256").update(JSON.stringify([projectId, apiKey, extractShareUrl(shareText)])).digest("hex");
   const already = importing.get(identity);
   if (already) return already;
-  const started = importShareVideo(projectId, shareText).finally(() => importing.delete(identity));
+  const started = importShareVideo(projectId, shareText, apiKey, identity).finally(() => importing.delete(identity));
   importing.set(identity, started);
   return started;
 }
 
-async function importShareVideo(projectId: string, shareText: string): Promise<TikhubImportResult> {
-  const paid = paidShare?.shareText === shareText ? paidShare.resolved : null;
-  paidShare = null;
-  const resolved = paid ?? await resolveShareVideo(shareText, readTikhubApiKey());
-  const evidence: AssetSourceFact = {
+async function importShareVideo(projectId: string, shareText: string, apiKey: string, identity: string): Promise<TikhubImportResult> {
+  const paid = paidShares.get(identity);
+  paidShares.delete(identity);
+  const resolved = paid?.resolved ?? await resolveShareVideo(shareText, apiKey);
+  const evidence: AssetSourceFact = paid?.evidence ?? {
     source: "connector",
     connectorId: TIKHUB_CONNECTOR_ID,
     originalUrl: shareText,
@@ -126,7 +132,7 @@ async function importShareVideo(projectId: string, shareText: string): Promise<T
     }, { sourceEvidence: evidence });
     return { asset, resolved };
   } catch (error) {
-    if (!paid) paidShare = { shareText, resolved };
+    if (!paid) paidShares.set(identity, { resolved, evidence });
     throw error;
   }
 }

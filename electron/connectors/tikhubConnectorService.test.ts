@@ -11,6 +11,7 @@ const upsertModelCatalogVendorApiKey = vi.fn();
 const clearModelCatalogVendorApiKey = vi.fn();
 const importRemoteAsset = vi.fn();
 // 凭据态：默认「已存且可解密」= ok，让「校验通过→落盘→回 ok」这条正路能走通。
+let fixtureKey = "the-key";
 let decryptStatus: "ok" | "missing" = "missing";
 
 vi.mock("./tikhubConnector", async (importOriginal) => {
@@ -33,7 +34,7 @@ vi.mock("../catalog/catalogStore", () => ({
 }));
 vi.mock("../catalog/secrets", () => ({
   apiKeyDecryptStatus: () => decryptStatus,
-  decryptApiKeyRecord: () => (decryptStatus === "ok" ? "the-key" : ""),
+  decryptApiKeyRecord: () => (decryptStatus === "ok" ? fixtureKey : ""),
 }));
 
 import { importTikhubReference, importTikhubShareUrl, saveTikhubApiKey, searchTikhubReferences } from "./tikhubConnectorService";
@@ -47,6 +48,7 @@ beforeEach(() => {
   upsertModelCatalogVendorApiKey.mockReset();
   clearModelCatalogVendorApiKey.mockReset();
   importRemoteAsset.mockReset();
+  fixtureKey = "the-key";
   decryptStatus = "missing";
   vi.stubEnv("NOMI_E2E", undefined);
   vi.stubEnv("NOMI_TIKHUB_TEST_ORIGIN", undefined);
@@ -94,6 +96,61 @@ describe("importTikhubShareUrl — 解析后带 source evidence 落成项目素�
       resolved.push(resolveShareVideo.mock.calls.length);
     }
     expect(resolved).toEqual([1, 1, 2]);
+  });
+
+  it("同项目同一网址的两种分享文案只下一单，查询串不同各自落素材", async () => {
+    decryptStatus = "ok";
+    resolveShareVideo.mockResolvedValue({ platform: "douyin", playUrl: "https://cdn.example/q.mp4" });
+    const share = { projectId: "p", shareUrl: "https://v.douyin.com/q/?id=1" };
+    const quoted = { ...share, shareUrl: "抖音 " + share.shareUrl + " 看这里" };
+    await Promise.all([
+      importTikhubShareUrl(quoted),
+      importTikhubShareUrl(share),
+      importTikhubShareUrl({ ...share, shareUrl: "https://v.douyin.com/q/?id=2" }),
+    ]);
+    expect([resolveShareVideo.mock.calls.length, importRemoteAsset.mock.calls.length]).toEqual([2, 2]);
+    expect(importRemoteAsset.mock.calls[0][1].sourceEvidence.originalUrl).toBe(quoted.shareUrl);
+  });
+
+  it("下载失败后另一条链接和另一项目都不占这次重下，链接过期后不自行再付一次", async () => {
+    decryptStatus = "ok";
+    const share = { projectId: "a", shareUrl: "https://v.douyin.com/resume/" };
+    const quoted = { ...share, shareUrl: "抖音 " + share.shareUrl };
+    resolveShareVideo.mockResolvedValueOnce({ platform: "douyin", playUrl: "https://cdn.example/paid.mp4" })
+      .mockResolvedValue({ platform: "douyin", playUrl: "https://cdn.example/other.mp4" });
+    importRemoteAsset.mockRejectedValueOnce(new Error("download failed"));
+    await expect(importTikhubShareUrl(quoted)).rejects.toThrow("download failed");
+    await importTikhubShareUrl({ ...quoted, projectId: "b" });
+    await importTikhubShareUrl({ ...share, shareUrl: "https://v.douyin.com/other/" });
+    importRemoteAsset.mockRejectedValueOnce(new Error("expired"));
+    await expect(importTikhubShareUrl(share)).rejects.toThrow("expired");
+    expect(importRemoteAsset.mock.calls.map(([input]) => [input.projectId, input.url])).toEqual([
+      ["a", "https://cdn.example/paid.mp4"],
+      ["b", "https://cdn.example/other.mp4"],
+      ["a", "https://cdn.example/other.mp4"],
+      ["a", "https://cdn.example/paid.mp4"],
+    ]);
+    expect(importRemoteAsset.mock.calls[3][1].sourceEvidence).toEqual(importRemoteAsset.mock.calls[0][1].sourceEvidence);
+    expect(resolveShareVideo).toHaveBeenCalledTimes(3);
+    await importTikhubShareUrl(share);
+    expect(resolveShareVideo).toHaveBeenCalledTimes(4);
+  });
+
+  it("重下也要当前凭据有效，切换连接后不能复用上一份直链", async () => {
+    decryptStatus = "ok";
+    const share = { projectId: "p", shareUrl: "https://v.douyin.com/credential/" };
+    resolveShareVideo.mockResolvedValueOnce({ platform: "douyin", playUrl: "https://cdn.example/first.mp4" })
+      .mockResolvedValueOnce({ platform: "douyin", playUrl: "https://cdn.example/second.mp4" });
+    importRemoteAsset.mockRejectedValueOnce(new Error("download failed"));
+    await expect(importTikhubShareUrl(share)).rejects.toThrow("download failed");
+    decryptStatus = "missing";
+    await expect(importTikhubShareUrl(share)).rejects.toMatchObject({ kind: "missing-key" });
+    expect(importRemoteAsset).toHaveBeenCalledOnce();
+    decryptStatus = "ok";
+    fixtureKey = "other-key";
+    await importTikhubShareUrl(share);
+    expect(resolveShareVideo).toHaveBeenCalledTimes(2);
+    expect(importRemoteAsset.mock.calls[1][0].url).toBe("https://cdn.example/second.mp4");
   });
 });
 
