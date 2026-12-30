@@ -50,9 +50,8 @@ async function mountStage() {
     const pan = useGenerationCanvasReactFlowPointer({
       hostRef, flow, readOnly: false, activeCategoryId: 'shots', rememberCategoryViewport: vi.fn(),
     })
-    const frameMenu = { onFrameMenu: frame.openFrameMenu, onCloseFrameMenu: frame.frameMenu?.onClose }
     const menus = useGenerationCanvasReactFlowMenus({
-      ...store, ...pan, ...frameMenu, readOnly: false, hostRef, zoomRef, offsetRef, activeCategoryId: 'shots',
+      ...store, ...pan, frameActions: frame, readOnly: false, hostRef, zoomRef, offsetRef, activeCategoryId: 'shots',
       nodeById: new Map(nodes.map(node => [node.id, node])), visibleGroups: store.groups,
       handleConnectToGroup: store.connectToGroup, groupSelectedNodes: () => store.groupSelectedNodes('shots'),
       getCanvasPointFromClientPoint: (x, y) => ({ x, y }), pasteAtClientPoint: vi.fn(),

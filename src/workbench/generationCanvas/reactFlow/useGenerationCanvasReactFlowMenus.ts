@@ -4,6 +4,7 @@ import React from 'react'
 import type { OnConnectEnd, OnConnectStart } from '@xyflow/react'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { GenerationNodeKind } from '../model/generationCanvasTypes'
+import type { useCanvasFrameActions } from '../components/useCanvasFrameActions'
 import type { NodeContextMenuAction } from '../components/NodeContextMenu'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { completeNodeConnection } from '../nodes/completeNodeConnection'
@@ -77,8 +78,7 @@ type UseGenerationCanvasReactFlowMenusArgs = {
   handleCanvasPointerEnd: (event?: React.PointerEvent<HTMLDivElement>) => void
   shouldSuppressContextMenu: () => boolean
   /** 右键落在框体上时改开框菜单（与头部 ⋯ 同一份）；由 useCanvasFrameActions 拥有那份状态。 */
-  onFrameMenu?: (frameId: string, point: { x: number; y: number }) => void
-  onCloseFrameMenu?: () => void
+  frameActions?: Pick<ReturnType<typeof useCanvasFrameActions>, 'openFrameMenu' | 'frameMenu'>
   /**
    * 框工具就绪时的画框手势（**冒泡阶段**）；返回 true = 这次 pointerdown 归画框，
    * 画布自己的平移记账就不必再记。就绪期间 React Flow 已被 `panOnDrag={false}` 停用，
@@ -121,8 +121,7 @@ export function useGenerationCanvasReactFlowMenus({
   handleCanvasPointerMove,
   handleCanvasPointerEnd,
   shouldSuppressContextMenu,
-  onFrameMenu,
-  onCloseFrameMenu,
+  frameActions,
   onFrameToolPointerDown,
 }: UseGenerationCanvasReactFlowMenusArgs): {
   contextNodeMenu: CanvasContextNodeMenu | null
@@ -149,6 +148,7 @@ export function useGenerationCanvasReactFlowMenus({
   handleAddInputFromAssets: () => void
   handleAddInputPickOnCanvas: () => void
 } {
+  const onCloseFrameMenu = frameActions?.frameMenu?.onClose
   const connectionStartRef = React.useRef<ConnectionStart | null>(null)
   const [connectionCreateMenu, setConnectionCreateMenu] = React.useState<CanvasConnectionCreateMenu | null>(null)
   const [assetInputPicker, setAssetInputPicker] = React.useState<CanvasAssetInputPicker | null>(null)
@@ -174,7 +174,7 @@ export function useGenerationCanvasReactFlowMenus({
     pendingConnectionSourceId,
     clearSelection,
     ensureNodeSelected: ensureContextNodeSelected,
-    onFrameMenu,
+    onFrameMenu: frameActions?.openFrameMenu,
   })
 
   const closeConnectionCreateMenu = React.useCallback(() => {
