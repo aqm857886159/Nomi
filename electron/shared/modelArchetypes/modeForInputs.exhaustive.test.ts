@@ -156,4 +156,18 @@ describe('modeForInputs 穷举（档案 × 存着的方式 × 输入）', () => 
     })
     expect(wrong.map(label)).toEqual([])
   })
+
+  it('PixVerse V6：无偏好旧卡 1 图保 i2v、2 图保 firstlast，3–7 图自动切 reference，显式选 reference 1–2 图也走 reference', () => {
+    const pixverse = MODEL_ARCHETYPES.find((candidate) => candidate.id === 'pixverse-v6')!
+    const uploaded = (count: number): ModeInput[] => Array.from({ length: count }, () => ({
+      slots: ['image_ref', 'first_frame', 'last_frame'], asset: 'image',
+    }))
+    expect(modeForInputs(pixverse, uploaded(1), null)).toMatchObject({ mode: { id: 'i2v' }, status: 'ok', taken: 1 })
+    expect(modeForInputs(pixverse, uploaded(2), null)).toMatchObject({ mode: { id: 'firstlast' }, status: 'ok', taken: 2 })
+    expect(modeForInputs(pixverse, uploaded(3), null)).toMatchObject({ mode: { id: 'reference' }, status: 'ok', taken: 3 })
+    expect(modeForInputs(pixverse, uploaded(7), null)).toMatchObject({ mode: { id: 'reference' }, status: 'ok', taken: 7 })
+    expect(modeForInputs(pixverse, uploaded(1), { modeId: 'reference', chosenBy: 'human' })).toMatchObject({ mode: { id: 'reference' }, status: 'ok', taken: 1 })
+    expect(modeForInputs(pixverse, uploaded(2), { modeId: 'reference', chosenBy: 'human' })).toMatchObject({ mode: { id: 'reference' }, status: 'ok', taken: 2 })
+    expect(modeForInputs(pixverse, uploaded(1), { modeId: 'i2v', chosenBy: 'human' })).toMatchObject({ mode: { id: 'i2v' }, status: 'ok', taken: 1 })
+  })
 })

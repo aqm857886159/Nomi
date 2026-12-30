@@ -56,6 +56,7 @@ export function agentModelEntry(row: {
             kind: slot.kind,
             label: slot.label,
             ...(slot.max !== undefined ? { max: slot.max } : {}),
+            ...(slot.asArray === false ? { asArray: false } : {}),
             ...(slot.characterIndexed ? { characterIndexed: true as const } : {}),
           })),
         }))
@@ -122,10 +123,8 @@ function acceptsOf(entry: AgentModelEntry): ModelSpecFacts["accepts"] {
     image: [...kinds].some((kind) => IMAGE_SLOTS.has(kind)),
     video: kinds.has("video_ref") || kinds.has("source_video"),
     audio: kinds.has("audio_ref"),
-    // 能不能一次吃多张图：看声明的槽容量，不另立判据。
-    multiImage: entry.archetypeId?.startsWith("custom-capability:")
-      ? entry.modes.some((mode) => acceptsMultipleDeclaredImages(mode.slots))
-      : slots.some((slot) => IMAGE_SLOTS.has(slot.kind) && (slot.max ?? 1) > 1),
+    // 能不能一次吃多张图：看声明的槽容量，内置档案与自写能力合同共用唯一判据。
+    multiImage: entry.modes.some((mode) => acceptsMultipleDeclaredImages(mode.slots)),
   };
 }
 

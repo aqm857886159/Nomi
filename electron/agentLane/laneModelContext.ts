@@ -8,6 +8,7 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { readAspectRatioGeometry } from '../shared/aspectRatioValue'
 import type { GenerationDefaultTaskKind } from '../shared/contracts/generationModelDefaultsContract'
 import { STARTER_SHORT_MAX_SECONDS } from '../shared/generationAutoPolicy'
+import { loweringAsArray } from '../shared/generationLowering/slotInputKeys'
 
 /** 完整模型目录住在哪个动词上：与 lane 装配的是同一个（`modelCatalogReadSpec`）。 */
 const MODEL_CATALOG_READ_VERB = modelCatalogReadSpec().name
@@ -117,7 +118,7 @@ function formatModelCapabilityBrief(entry: AgentModelEntry): string {
   const slotParts = hasAnySlots || entry.modes.length > 1
     ? entry.modes.slice(0, 4).map((m) => {
         if (!m.slots?.length) return `${m.modeId}:无`
-        const desc = m.slots.map((s) => `${SLOT_KIND_LABEL[s.kind] ?? s.label}≤${s.max ?? 1}`).join('+')
+        const desc = m.slots.map((s) => `${SLOT_KIND_LABEL[s.kind] ?? s.label}${s.max !== undefined ? `≤${s.max}` : loweringAsArray(s) ? '多张' : '≤1'}`).join('+')
         return `${m.modeId}:${desc}`
       })
     : []

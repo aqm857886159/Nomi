@@ -54,6 +54,7 @@ export const PIXVERSE_V6_ARCHETYPE: ModelArchetype = {
     },
     {
       id: "reference", intent: "character", vendorTerm: "多图融合", hint: "融合 1–7 张参考图生成视频", promptRequired: true, transportTaskKind: "image_to_video",
+      fallbackAutoSelect: true,
       slots: [{ kind: "image_ref", label: "参考图", min: 1, max: 7, inputKey: "img_references" }],
       params: [{ key: "size", label: "比例", type: "select", options: opt(RATIOS), defaultValue: "16:9" }, RESOLUTION, DURATION, AUDIO],
     },

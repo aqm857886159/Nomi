@@ -16,7 +16,15 @@
 import { describe, expect, it } from "vitest";
 import officialDocContracts from "../../tests/fixtures/apimart/official-doc-contracts.json";
 import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
+import { buildProfileHttpRequest, prepareGenerationRequest } from "../catalog/profileHttpRequest";
+import { headlessReferenceOverlay } from "../catalog/taskParams";
+import { selectTaskMapping } from "../catalog/types";
+import { formatLaneModelIndex } from "../agentLane/laneModelContext";
+import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
+import { agentModelEntry, modelSpecRow } from "../shared/agentCapabilities/modelSpecProjection";
+import { acceptsMultipleDeclaredImages } from "../shared/modelArchetypes/anchorPolicy";
 import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes/entry";
+import { referenceKeyCapacityDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
 import type { ModelArchetype } from "../shared/modelArchetypes/types";
 
 type DocContractEntry = {
@@ -243,5 +251,80 @@ describe("APIMart official .md spec drift contract", () => {
         knownGaps: new Set(["gemini-nano-banana-3"]),
       }),
     ).toEqual([expect.objectContaining({ modelKey: "gemini-nano-banana-3", reason: "stale-known-gap" })]);
+  });
+
+  it("unbounded array slots (slot.max === undefined) preserve multi-image array shape/order on Agent headless & HTTP wire paths, while keeping explicit scalar slots scalar", () => {
+    const apimartVendor = seededState.vendors.find((v) => v.key === "apimart")!;
+    const cases = [
+      { modelKey: "qwen-image-2.0", taskKind: "image_edit" as const, modeId: "edit", label: "Qwen-Image 2.0", kind: "image" as const },
+      { modelKey: "grok-imagine-video-1.5", taskKind: "image_to_video" as const, modeId: "i2v", label: "Grok Imagine Video 1.5 官方", kind: "video" as const },
+    ];
+
+    for (const tc of cases) {
+      const model = seededState.models.find((m) => m.vendorKey === "apimart" && m.modelKey === tc.modelKey)!;
+      const mapping = selectTaskMapping(seededState.mappings, "apimart", tc.taskKind, tc.modelKey, tc.modeId)!;
+      const context = { vendorKey: "apimart", modelKey: tc.modelKey, modelAlias: model.modelAlias, modelMeta: model.meta, taskKind: tc.taskKind };
+
+      const decl = referenceKeyCapacityDeclarationFor("image_urls", context);
+      expect(decl, tc.modelKey).toMatchObject({ family: "image", multiImage: true, source: "model-declaration" });
+      expect(decl?.max, tc.modelKey).toBeUndefined();
+
+      const archId = resolveLiveArchetype({
+        vendorKey: "apimart",
+        modelKey: tc.modelKey,
+        modelAlias: model.modelAlias,
+        kind: tc.kind,
+        meta: model.meta as Record<string, unknown> | undefined,
+      })!.id;
+
+      for (const count of [1, 2, 5]) {
+        const refs = Array.from({ length: count }, (_, i) => `https://assets.example.com/${tc.modelKey}/img-${i + 1}.png`);
+        const overlay = headlessReferenceOverlay({ referenceImages: refs }, mapping.create.body, context);
+        expect(overlay.image_urls, `${tc.modelKey} overlay (${count})`).toEqual(refs);
+
+        const prepared = prepareGenerationRequest({
+          vendor: apimartVendor,
+          model,
+          mapping,
+          modeId: tc.modeId,
+          request: {
+            kind: tc.taskKind,
+            prompt: "retain exact reference order",
+            extras: { modelKey: tc.modelKey, archetype: { id: archId, modeId: tc.modeId }, referenceImages: refs },
+          },
+        });
+        const built = buildProfileHttpRequest({
+          vendor: apimartVendor,
+          model,
+          apiKey: "test-key",
+          operation: mapping.create,
+          request: prepared.request,
+        });
+        expect((built.body as Record<string, unknown>).image_urls, `${tc.modelKey} wire body (${count})`).toEqual(refs);
+      }
+
+      const entry = agentModelEntry({ vendor: "apimart", modelKey: tc.modelKey, modelAlias: model.modelAlias, label: tc.label, kind: tc.kind, meta: model.meta })!;
+      expect(modelSpecRow(entry).accepts.multiImage, `${tc.modelKey} modelSpecRow.accepts.multiImage`).toBe(true);
+      const laneText = formatLaneModelIndex(
+        { model: { vendorKey: "apimart", modelKey: "text" }, availableModels: [entry] } as unknown as LaneComposerContext,
+        { [tc.taskKind]: { vendor: "apimart", modelId: tc.modelKey } },
+      );
+      expect(laneText, `${tc.modelKey} laneModelContext`).toContain("图多张");
+    }
+
+    // Positive control: explicit scalar slot (asArray: false) without max remains single-image scalar.
+    expect(acceptsMultipleDeclaredImages([{ kind: "image_ref", asArray: false }])).toBe(false);
+    expect(acceptsMultipleDeclaredImages([{ kind: "first_frame" }])).toBe(false);
+    expect(acceptsMultipleDeclaredImages([{ kind: "image_ref" }])).toBe(true);
+    const scalarEntry = {
+      modelId: "scalar-custom", modelAlias: null, vendor: "custom", label: "Scalar Custom", kind: "image" as const, defaultModeId: "edit",
+      modes: [{ modeId: "edit", vendorTerm: "edit", intent: "edit", hint: "", params: [], slots: [{ kind: "image_ref" as const, label: "图", asArray: false }] }],
+    };
+    expect(modelSpecRow(scalarEntry).accepts.multiImage).toBe(false);
+    const scalarOverlay = headlessReferenceOverlay(
+      { referenceImages: ["https://assets.example.com/only-one.png"] },
+      { first_frame_image: "{{request.params.first_frame_image}}" },
+    );
+    expect(scalarOverlay).toEqual({ first_frame_image: "https://assets.example.com/only-one.png" });
   });
 });

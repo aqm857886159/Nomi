@@ -20,7 +20,7 @@
 // 新请求体多读一个参考键而没进这张表，那里先红。
 import { everyBuiltInArchetype, resolveModelArchetype } from "./index";
 import type { ModelArchetype, ArchetypeMode, ArchetypeReferenceSlot } from "./types";
-import { loweringInputKey } from "../generationLowering/slotInputKeys";
+import { loweringAsArray, loweringInputKey } from "../generationLowering/slotInputKeys";
 import { modeTransportFor } from "../videoCapabilities/modeTransport";
 
 export type ReferenceFamily = "image" | "video" | "audio";
@@ -330,7 +330,9 @@ function modelDeclarationForModeKey(mode: ArchetypeMode, key: string): Reference
       : undefined;
     return {
       family,
-      multiImage: max === undefined ? sameFamily.some((slot) => slot.asArray === true) : max > 1,
+      multiImage: max === undefined
+        ? sameFamily.length > 1 || sameFamily.some((slot) => slot.max === undefined && loweringAsArray(slot))
+        : max > 1,
       ...(max === undefined ? {} : { max }),
       source: "model-declaration",
     };

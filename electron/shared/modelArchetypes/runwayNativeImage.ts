@@ -55,7 +55,10 @@ function runwayImageModes(
   const params = runwayImageParams(model);
   const max = RUNWAY_IMAGE_REFERENCE_MAX[model];
   const apimartT2i = apimart ? { vendorParams: { apimart: apimart.params } } : {};
-  const apimartI2i = apimart && !apimart.t2iOnly ? { vendorParams: { apimart: apimart.i2iParams ?? apimart.params } } : {};
+  const apimartI2i = apimart && !apimart.t2iOnly ? {
+    vendorParams: { apimart: apimart.i2iParams ?? apimart.params },
+    ...(apimart.i2iMax !== undefined ? { vendorHints: { apimart: `用参考图（最多 ${apimart.i2iMax} 张）指导或编辑图片` } } : {}),
+  } : {};
   return [
     {
       id: "t2i",
