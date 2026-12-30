@@ -352,7 +352,7 @@ const DISCLOSURE_COPY = Object.freeze({
   },
   en: {
     label: 'Production & imagery credits',
-    demo: 'The films show Nomi’s real interface. Projects, assets, some assistant replies and the cost figures were prepared in advance, and the waiting is cut out. The picture includes 3D rendering, compositing and AI-generated imagery. Actual features and prices depend on the version and models you use.',
+    demo: 'The films show the real Nomi interface. Projects, assets, some assistant replies and the cost figures were prepared in advance, and waiting time is cut; the pictures include 3D rendering, compositing and AI generation. Actual features and prices depend on your version and the models you use.',
     syntheticVoice: 'The closing brand name uses a synthetic voice.',
     earthHeading: 'Earth imagery credits',
     earthLine1: `Greg Shirah, <a href="https://svs.gsfc.nasa.gov/3615" ${externalAttrs}>NASA Goddard Scientific Visualization Studio, 3615</a>. Blue Marble Next Generation by Reto Stöckli. Cloud composite by NOAA CPC.`,
