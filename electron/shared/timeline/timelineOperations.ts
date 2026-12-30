@@ -210,6 +210,7 @@ export const TIMELINE_OPERATIONS = {
       text_clip_not_found: "use one of the text ids listed here",
       text_id_conflict: "give the new text an id that is not on the timeline yet",
       text_time_invalid: "write an endFrame after startFrame",
+      text_title_preset: "drop preset for titles (color, position, scale and fontFamily work), or use style caption",
       text_layout_invalid: "write x and y from 0 to 1, and scale or fontFamily within their limits",
     },
   },

@@ -289,7 +289,7 @@ export function ComposerSendButton({
             data-board={unitMenu ? cost?.boardAnchor : undefined}
             className={cn(
               unitMenu
-                ? '-my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 items-center gap-1 rounded-pill bg-nomi-ink-10 py-0 pl-1 pr-0.5'
+                ? '-my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 items-center gap-0.5 rounded-pill bg-nomi-ink-10 py-0 pl-1 pr-0.5'
                 : 'inline-flex shrink-0',
               hasDisabledRedirect && 'cursor-pointer',
             )}
@@ -321,7 +321,7 @@ export function ComposerSendButton({
             >
               {showPrice ? (
                 <>
-                  <span data-send-cost={activeUnit === 'none' ? 'unknown' : 'credits'} className="inline-flex items-center gap-1 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit} data-board={cost.boardAnchor ?? 'cost.send-pill'}>
+                  <span data-send-cost={activeUnit === 'none' ? 'unknown' : 'credits'} className="inline-flex items-center gap-1 whitespace-nowrap text-caption font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit} data-board={cost.boardAnchor ?? 'cost.send-pill'}>
                     {credits}
                   </span>
                   <span

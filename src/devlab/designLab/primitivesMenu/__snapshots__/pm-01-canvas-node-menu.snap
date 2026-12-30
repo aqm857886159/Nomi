@@ -1,0 +1,9 @@
+# primitives-menu/pm-01-canvas-node-menu
+字：菜单本体 Portal 到 body（fixed 贴视口点位），所以这一格截的是整屏 画布节点右键菜单：5 项、倒数第 2 项前一条分隔线、删除是危险项、粘贴与建组禁用并带 title 说明。
+按钮 「节点操作」 展开
+菜单「节点操作」
+  菜单项 「复制 ⌘ C」 图标：copy
+  菜单项 「剪切 ⌘ X」 图标：cut
+  菜单项 「粘贴 ⌘ V」 提示：剪贴板是空的 图标：clipboard 不能点
+  菜单项 「建组 ⌘ G」 提示：至少选中两个节点才能建组 图标：layers-subtract 不能点
+  菜单项 「删除 Del」 图标：trash

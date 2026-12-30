@@ -28,8 +28,8 @@ import { useProjectRenameInput, type RenameProject } from '../../../workbench/pr
 import { useLocalProjects, type LocalProjectSummary } from '../../../workbench/library/localProjectStore'
 import { useOnboardingProgress } from '../../../workbench/onboarding/onboardingProgress'
 import { BAR_ACTIONS_GROUP, BAR_ICON_BUTTON } from './barIconButton'
-import { DotMark } from './DotMark'
 import { ShellExportButton } from './ShellExportButton'
+import { ShellHelpMenu } from './ShellHelpMenu'
 import { BarTooltip } from './BarTooltip'
 import { NomiEntryButton } from './ShellNomiEntry'
 import { useNomiEntry } from './useNomiEntry'
@@ -230,8 +230,6 @@ type ShellTopBarProps = {
   renameTarget?: LocalProjectSummary | null
   onRenameProject?: RenameProject
   onOpenSettings?: () => void
-  /** 设置上那颗「上手还有几步」的点。还没有项目的人先看片子，不催他。 */
-  settingsDot?: boolean
   /** 生成页「画布 | 列表」切换（列表线提供；列表视图还没进 main）。 */
   viewSwitcher?: React.ReactNode
   /** 左栏收起时，左端多一颗「展开左栏」。 */
@@ -269,7 +267,6 @@ export function ShellTopBar({
   renameTarget,
   onRenameProject,
   onOpenSettings,
-  settingsDot = true,
   viewSwitcher,
   railCollapsed = false,
   onExpandRail,
@@ -278,8 +275,8 @@ export function ShellTopBar({
 }: ShellTopBarProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const platform = shellChromePlatform()
-  const onboarding = useOnboardingProgress()
-  const stepsLeft = settingsDot && onboarding.active ? onboarding.total - onboarding.doneCount : 0
+  // 保持被动上手进度统计常驻落盘，设置齿轮不再显示蓝点（引导清单 #35）。
+  useOnboardingProgress()
   const updateKey = useUpdateStore((state) => `${state.updater.phase}:${state.updater.errorStage ?? ''}`)
   const headerRef = React.useRef<HTMLElement | null>(null)
   const leftRef = React.useRef<HTMLDivElement | null>(null)
@@ -398,11 +395,11 @@ export function ShellTopBar({
                 <IconBrowser aria-hidden="true" />
               </button>
             </BarTooltip>
+            <ShellHelpMenu workspaceMode={workspaceMode} />
             {onOpenSettings ? (
-              <BarTooltip label={stepsLeft > 0 ? t('appShell.topbar.settingsDot', { count: stepsLeft }) : t('settings.title')}>
+              <BarTooltip label={t('settings.title')}>
                 <button type="button" className={BAR_ICON_BUTTON} aria-label={t('settings.title')} onClick={onOpenSettings} data-shell-settings>
                   <IconSettings aria-hidden="true" />
-                  {stepsLeft > 0 ? <DotMark className="ring-nomi-paper" /> : null}
                 </button>
               </BarTooltip>
             ) : null}

@@ -10,10 +10,10 @@
 //   2. 顶栏 Nomi 入口与 Agent 面板指路卡（entry.persona-setup + O1c-agent entry.agent-pointer）：
 //      · 在画布点顶栏 Nomi 入口展开常驻 Agent 面板，面板内不塞任何输入框表单，只展示身份行、两句说明与「连接 APIMart」指路卡；
 //      · 底栏模型按钮显示「未连模型」，弹层底部左「连接模型」直达大页、右「去设置」直达设置 › 模型首页；
-//   3. 已有项目未连模型提示条与全仓六处「连接模型」收口（O1b-library：entry.library-banner + entry.copy-unify）：
+//   3. 已有项目未连模型提示条与模型设置入口（O1b-library：entry.library-banner + entry.copy-unify）：
 //      · 回项目库（1 个项目 + 0 可用连接）：不出首屏主卡，顶部出现单段流动提示条「还没连模型 出图、出视频、Agent 都靠一个 APIMart 账户，通常几分钟连好。」+「连接模型」；
 //      · 验 zh / dark / en / 1100×690 窄窗（标题不被挤成竖条、零横向溢出）；
-//      · 设置 › 通用上手清单第 1 步「连接模型」先关设置再开大页；新手手册四处旧平台名已全部切换为 APIMart 三步；
+//      · 设置里点 APIMart 后先关设置，进入和提示条相同的接入页，没有旧平台名；
 //   4. 连好即消失与已存 Key 停用文本模型一键自愈（entry.kept-recovery）：
 //      · 经本机回环保存合法 Key 后回到项目库，提示条自动消失；
 //      · 保留已存 Key 仅停用文本模型后进项目打开 Agent 面板，原样出现「启用 {{model}}」一键恢复卡，点击当场恢复。
@@ -45,7 +45,7 @@ import {
   createBlankProject,
   ensureAgentPanelOpen,
   nodeModelTrigger,
-  openSettings,
+  openApimartConnect,
   selectOrAddCanvasNode,
   selectedNodeComposer,
   setAppLanguage,
@@ -385,7 +385,7 @@ try {
   await win.keyboard.press('Escape')
   await expectHidden(bigPage, 'Esc 返回工作台')
 
-  // ── 3. 已有项目未连模型提示条与全仓六处「连接模型」统一（O1b-library：entry.library-banner + entry.copy-unify）──
+  // ── 3. 已有项目未连模型提示条与设置入口（O1b-library：entry.library-banner + entry.copy-unify）──
   await backToLibrary(win, { label: '返回已有项目的项目库' })
   await expectCount(win.locator('[data-library-first-run]'), 0, '已有项目时不出第一屏')
   const modelBanner = win.locator('[data-model-banner="true"]')
@@ -441,26 +441,11 @@ try {
   await win.keyboard.press('Escape')
   await expectHidden(bigPage, 'Esc 回项目库')
 
-  // entry.copy-unify（MS-53 + MS-83）：新手手册无旧平台名，且设置 › 通用上手清单第 1 步先关设置再开大页
-  await win.evaluate(() => {
-    window.dispatchEvent(new CustomEvent('nomi-open-handbook'))
-  })
-  const handbookDialog = win.getByRole('dialog').first()
-  await expectVisible(handbookDialog, `${BOARD.copyUnify}（打开新手手册核验 MS-83）`)
-  const handbookText = (await handbookDialog.textContent()) ?? ''
-  expect(handbookText.includes('APIMart'), `${BOARD.copyUnify}：新手手册写明 APIMart 接入步骤`).toBe(true)
-  expect(/agnes/i.test(handbookText), `${BOARD.copyUnify}：新手手册零旧平台残留`).toBe(false)
-  await win.keyboard.press('Escape')
-  await expectHidden(handbookDialog, 'Esc 关闭新手手册')
-
-  const aboutDialog = await openSettings(win, { tab: 'about', label: `${BOARD.copyUnify}（打开设置 › 关于）` })
-  await clickOrFail(aboutDialog.locator('[data-about-onboarding-entry]'), '打开上手指引')
-  const checklistStepBtn = aboutDialog.locator('[data-onboarding-step-connect="true"]')
-  await expectVisible(checklistStepBtn, `${BOARD.copyUnify}（MS-53 上手清单第 1 步）`)
-  await expect(checklistStepBtn, BOARD.copyUnify).toContainText(uiText('zh-CN', 'onboarding.steps.model.label'))
-  await clickOrFail(checklistStepBtn, `${BOARD.copyUnify}（点上手清单「连接模型」）`)
-  await expectHidden(settingsDialog(win), `${BOARD.copyUnify}：先自动关闭设置弹窗`)
-  await expectVisible(bigPage, `${BOARD.copyUnify}：上手清单直达整窗连接 APIMart 大页`)
+  // 图 35 收走了旧清单和独立手册。从模型设置的实际入口走到同一页，保留下一步的回环保存。
+  await openApimartConnect(win, { label: `${BOARD.copyUnify}（设置 › 模型 › APIMart）` })
+  await expectHidden(settingsDialog(win), `${BOARD.copyUnify}：接入页打开后设置弹窗已关闭`)
+  await expect(bigPage, BOARD.copyUnify).toContainText('APIMart')
+  expect(await bigPage.innerText(), `${BOARD.copyUnify}：接入步骤不出现旧平台名`).not.toMatch(/agnes/i)
 
   // ── 4. 保存合法 Key 后项目库提示条消失 + 已存 Key 停用文本模型一键恢复（entry.kept-recovery）──
   await win.evaluate((validKey) => {

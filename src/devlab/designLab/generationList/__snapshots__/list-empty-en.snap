@@ -1,0 +1,11 @@
+# generation-list/list-empty-en
+图标：stack-2
+字：No generation nodes yet
+分组「Create nodes or import assets in list view」
+  输入框
+  按钮 「Image」 语义名：Add Image node 图标：photo
+  按钮 「Video」 语义名：Add Video node 图标：video
+  按钮 「Audio」 语义名：Add Audio node 图标：wave-sine
+  按钮 「Text」 语义名：Add Text node 图标：typography
+  按钮 「Import」 语义名：Import file 图标：upload
+按钮 「Open canvas」

@@ -1,0 +1,17 @@
+# host-config/host-config-03-status-none-zh-light
+图片（有）
+字：AI 助手 1 安装助手 2 接入 Nomi 3 发一句话核对 未接入
+分组「AI 助手」
+  单选 「Claude Code」
+  单选 「Claude Desktop」
+  单选 「Codex」 选中
+  单选 「Cursor」
+图标：plug-connected
+字：还没接入 Codex 一键把 Nomi 接进 Codex——之后你一句话，它就能在 Nomi 里建项目、拆镜头、用你配好的模型真出图。
+按钮 「一键接入 Codex」 图标：plug-connected
+按钮 「复制 Codex 配置」 图标：copy
+字：其他客户端
+字：将通用配置粘贴到 Cline、Windsurf 或 pi-mcp-adapter 等客户端的 MCP 设置。配置含独立的本机凭证，请勿分享。
+按钮 「复制配置」 图标：copy 不能点
+按钮 「看用法」 图标：external-link
+字：用之前先打开 Nomi。Nomi 关着时，助手那边会直接提示连不上。

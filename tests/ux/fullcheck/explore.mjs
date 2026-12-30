@@ -85,7 +85,7 @@ const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(f
 const safeName = (text) => String(text).replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/-+/g, '-').slice(0, 60)
 // 点了会建项目、改掉整个资料的入口（词典键，在当前语言下取名、按前缀认）：空库点了，第一屏从此不再画。
 // 其中打开随包片子的两颗把人带进那个项目，排到这一屏最后点，下一屏换新项目进，不在那个项目里量。
-const FIRST_FILM_KEYS = ['firstFilm.screen.open', 'appShell.library.tour']
+const FIRST_FILM_KEYS = ['firstFilm.screen.open', 'appShell.help.tutorials.firstFilm']
 const LEAVE_KEYS = ['appShell.library.newProject', ...FIRST_FILM_KEYS]
 
 // 新项目默认名里的建项目时刻（projectRepository.formatDefaultProjectName：zh「12/05 10:05」、en「12/05, 10:05 AM」，撞名再加「(2)」）。

@@ -8,6 +8,7 @@
 //      窄窗下点入口临时开浮窗并聚焦、再点临时收起、窄于 900 胶囊退角标、拉宽自动停回，全程存档零写入。
 // 判据：把这三处任一入口侧接线删掉，对应测试必须真实报红。
 import { createRequire } from 'node:module'
+import { HeadlessMantineProvider } from '@mantine/core'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -466,7 +467,7 @@ function mountTopbarAndHost(options: MountOptions = {}) {
 
   const renderApp = (mode = workspaceMode) => {
     tree.render(
-      <>
+      <HeadlessMantineProvider env="test">
         <ShellTopBar
           workspaceMode={mode}
           onWorkspaceModeChange={() => undefined}
@@ -480,7 +481,7 @@ function mountTopbarAndHost(options: MountOptions = {}) {
           layerTarget={fakeLayerTarget}
           agent={<ComposerFocusReceiver editor={editor} />}
         />
-      </>,
+      </HeadlessMantineProvider>,
     )
   }
   renderApp()

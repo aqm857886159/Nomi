@@ -13,11 +13,11 @@ const opt = (values: string[]): ModelParameterControl["options"] => values.map((
 const SIZES = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "5:4", "4:5", "21:9"];
 const PARAMS: ModelParameterControl[] = [{ key: "size", label: "比例", type: "select", options: opt(SIZES), defaultValue: "auto" }, imageOutputCount(4)];
 
-function nanoBananaLite(modelId: string, label: string): ModelArchetype {
+function nanoBananaLite(modelId: string, label: string, aliases: string[] = []): ModelArchetype {
   return {
     id: modelId, family: "nano-banana", label, kind: "image",
     defaultModeId: "t2i", transportTaskKind: "text_to_image",
-    identifierPatterns: [modelId],
+    identifierPatterns: [modelId, ...aliases],
     sources: [{
       url: "https://docs.apimart.ai/en/api-reference/images/gemini-3.1-flash/generation-lite.md", checkedAt: "2026-11-07", vendorKey: "apimart",
       covers:
@@ -37,4 +37,4 @@ function nanoBananaLite(modelId: string, label: string): ModelArchetype {
 }
 
 export const NANO_BANANA_LITE_ARCHETYPE = nanoBananaLite("gemini-3.1-flash-lite-image", "Nano Banana Lite");
-export const NANO_BANANA_LITE_EXT_ARCHETYPE = nanoBananaLite("gemini-3.1-flash-lite-image-ext", "Nano Banana Lite Ext");
+export const NANO_BANANA_LITE_EXT_ARCHETYPE = nanoBananaLite("gemini-3.1-flash-lite-image-ext", "Nano Banana Lite Ext", ["nano-banana-2-lite-ext"]);

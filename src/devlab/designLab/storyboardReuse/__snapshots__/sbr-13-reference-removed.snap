@@ -1,0 +1,20 @@
+# storyboard-reuse/sbr-13-reference-removed
+按钮 「拖动调整镜头顺序」 图标：grip-vertical
+按钮 「镜头操作」 图标：dots
+按钮 「03」 语义名：选择镜 3 提示：近景， 霓虹招牌下，@[asset:da · 原来的模型 · 3s
+按钮「旧怀表」
+  图片（有）「旧怀表」
+  按钮 「移除旧怀表」 图标：x
+字：旧怀表
+按钮 「加参考」 图标：plus
+输入框「镜 3 提示词」
+  字：近景， 霓虹招牌下，
+  图片（有）「旧怀表」
+  字：旧怀表
+  字：在积水里反光
+按钮 「Nano Banana 2」 语义名：模型 图标：chevron-down
+按钮 「改图」 语义名：生成方式 图标：chevron-down
+按钮 「16:9 · 1K」 语义名：生成参数 图标：chevron-down
+分组「写提示词」
+  按钮 「高级设置」 图标：adjustments-horizontal
+按钮 「生成」 语义名：生成镜 3 图标：arrow-up

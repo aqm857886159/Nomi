@@ -17,7 +17,25 @@ import { UPSTREAM_TEXT_MODEL_FACTS, type ThinkingLevelMap } from "../shared/mode
 import ownerMapJson from "./piOwnerMap.json";
 
 type PiRow = { id: string; api?: string; reasoning?: boolean; thinkingLevelMap?: Record<string, string | null> };
-type PiOwner = { file: string; api: string; id?: string; declareReasoning?: boolean };
+type PiOwner = {
+  file: string;
+  api: string;
+  id?: string;
+  declareReasoning?: boolean;
+  relayOverrides?: {
+    offToken?: string | null;
+    thinkingLevelMap?: Record<string, string | null>;
+  };
+};
+
+function expectedThinkingLevelMapOf(owner: PiOwner, pi: PiRow): Record<string, string | null> | undefined {
+  const base = pi.thinkingLevelMap ? { ...pi.thinkingLevelMap } : undefined;
+  const merged = owner.relayOverrides?.thinkingLevelMap ? { ...(base ?? {}), ...owner.relayOverrides.thinkingLevelMap } : base;
+  if (owner.relayOverrides && Object.prototype.hasOwnProperty.call(owner.relayOverrides, "offToken")) {
+    return { ...(merged ?? {}), off: owner.relayOverrides.offToken ?? null };
+  }
+  return merged;
+}
 
 const PI_OWNER: Record<string, PiOwner> = ownerMapJson.models as Record<string, PiOwner>;
 
@@ -43,8 +61,9 @@ export function reasoningDeclarationProblems(model: Row, owners: Record<string, 
   if (!pi) return [`${model.modelKey}: 主人 ${owner.file}#${owner.api} 里没有这一行`];
   const problems: string[] = [];
   if (pi.reasoning !== true) problems.push(`${model.modelKey}: 主人说它不会推理`);
-  if (JSON.stringify(sortKeys(declared.thinkingLevelMap)) !== JSON.stringify(sortKeys(pi.thinkingLevelMap))) {
-    problems.push(`${model.modelKey}: 档位表 ${JSON.stringify(declared.thinkingLevelMap)} ≠ 主人的 ${JSON.stringify(pi.thinkingLevelMap)}`);
+  const expectedMap = expectedThinkingLevelMapOf(owner, pi);
+  if (JSON.stringify(sortKeys(declared.thinkingLevelMap)) !== JSON.stringify(sortKeys(expectedMap))) {
+    problems.push(`${model.modelKey}: 档位表 ${JSON.stringify(declared.thinkingLevelMap)} ≠ 主人的 ${JSON.stringify(expectedMap)}`);
   }
   if (declared.thinkingLevelMap?.off === undefined) problems.push(`${model.modelKey}: 「关」那一格没写（null 或真关时发的值）`);
   return problems;
@@ -62,7 +81,7 @@ describe("内置行的推理档位表 = 生成真源 modelFacts.generated.ts（�
       const generated = UPSTREAM_TEXT_MODEL_FACTS[modelKey as keyof typeof UPSTREAM_TEXT_MODEL_FACTS];
       expect(generated, `missing generated fact for ${modelKey}`).toBeDefined();
       expect(generated.reasoning).toBe(Boolean(pi!.reasoning));
-      expect(sortKeys(generated.thinkingLevelMap ?? undefined)).toEqual(sortKeys(pi!.thinkingLevelMap));
+      expect(sortKeys(generated.thinkingLevelMap ?? undefined)).toEqual(sortKeys(expectedThinkingLevelMapOf(owner, pi!)));
     }
   });
 
@@ -84,7 +103,7 @@ describe("内置行的推理档位表 = 生成真源 modelFacts.generated.ts（�
       .map(([key]) => key)
       .sort();
     expect(declared.map((model) => model.modelKey).sort()).toEqual(expectedDeclared);
-    expect(declared.length).toBe(15);
+    expect(declared.length).toBe(16);
     expect(declared.flatMap((model) => reasoningDeclarationProblems(model))).toEqual([]);
   });
 

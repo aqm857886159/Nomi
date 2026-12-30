@@ -1,0 +1,15 @@
+# agent-panel-v4/v4-composer-reference-button
+输入框「给 Nomi 的消息」
+  图片（空）
+  图片（有）「女主肖像」
+  字：女主肖像
+  字：走进
+  图片（有）「海边小镇」
+  字：海边小镇
+  字：，镜头缓慢推近。
+按钮 「加参考」 图标：pointer
+按钮 「添加文件」 图标：plus
+按钮 「Claude」 图标：chevron-down
+按钮 「技能」 图标：package 不能点
+按钮 「请求批准」 图标：hand-stop
+按钮 「发送」 图标：arrow-up

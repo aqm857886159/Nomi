@@ -1,0 +1,11 @@
+# primitives-forms/pf-05-search-input
+字：size=sm（30px · 紧凑面板）
+图标：search
+输入框 「搜索项目」 占位：搜索项目
+图标：search
+输入框 「搜索项目」 占位：搜索项目 值：海边
+字：size=md（36px · 宽松页面 · w-[280px] 同项目库）
+图标：search
+输入框 「搜索素材」 占位：搜索素材
+图标：search
+输入框 「搜索素材」 占位：搜索素材 值：逆光

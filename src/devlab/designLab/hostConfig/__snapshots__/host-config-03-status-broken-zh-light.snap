@@ -1,0 +1,17 @@
+# host-config/host-config-03-status-broken-zh-light
+图片（有）
+字：AI 助手 1 安装助手 2 接入 Nomi 3 发一句话核对 配置已失效
+分组「AI 助手」
+  单选 「Claude Code」 选中
+  单选 「Claude Desktop」
+  单选 「Codex」
+  单选 「Cursor」
+图标：alert-triangle
+字：接入配置需要更新 Claude Code 还在查找旧版 Nomi。请升级连接，改用当前版本。
+按钮 「升级接入 Claude Code」 图标：refresh
+按钮 「撤销接入」
+字：其他客户端
+字：将通用配置粘贴到 Cline、Windsurf 或 pi-mcp-adapter 等客户端的 MCP 设置。配置含独立的本机凭证，请勿分享。
+按钮 「复制配置」 图标：copy 不能点
+按钮 「看用法」 图标：external-link
+字：用之前先打开 Nomi。Nomi 关着时，助手那边会直接提示连不上。

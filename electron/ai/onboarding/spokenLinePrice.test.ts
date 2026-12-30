@@ -87,9 +87,16 @@ describe('看不出念多久的：照旧按六分钟报「最多」', () => {
   })
 
   it.each(['audio_urls', 'image_urls', 'video_urls'])('还带了参考素材（%s）', (key) => {
-    const { vendorKey, request } = askedBy(card(TEN_SECONDS))
+    const { vendorKey, request } = askedBy(key === 'image_urls' ? card(TEN_SECONDS, {}) : card(TEN_SECONDS))
     const archetypeInput = { ...(request.extras?.archetypeInput as object), [key]: ['https://example.com/reference'] }
     const quote = quoteFinalRequest({ vendorKey, request: { ...request, extras: { ...request.extras, archetypeInput } }, spokenSeconds: 12 }, readCatalog())
     expect(quote).toMatchObject({ kind: 'upper-bound' })
+  })
+
+  it.each([vivi.presetVoice, knightley.presetVoice, 'file://voice-01ABC'])('参考图和手选音色 %s 不能一起发，不能给出删掉音色后的报价', (preset_voice) => {
+    const { vendorKey, request } = askedBy(card(TEN_SECONDS, { preset_voice }))
+    const archetypeInput = { ...(request.extras?.archetypeInput as object), image_urls: ['https://example.com/reference'] }
+    const quote = quoteFinalRequest({ vendorKey, request: { ...request, extras: { ...request.extras, archetypeInput } }, spokenSeconds: 12 }, readCatalog())
+    expect(quote).toMatchObject({ kind: 'unknown', reason: 'auto-param' })
   })
 })
