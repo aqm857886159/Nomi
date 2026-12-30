@@ -121,7 +121,7 @@ describe('分镜表：连着改两下，两下都在', () => {
     const css = await postcss([tailwindcss({ ...tailwindConfig, content: ['src/workbench/creation/storyboard/StoryboardShotTable.tsx'], safelist: [] })])
       .process('@tailwind base; @tailwind utilities;', { from: undefined })
     const style = await page.addStyleTag({ content: css.css })
-    onTestFinished(() => style.evaluate(element => element.remove()))
+    onTestFinished(() => style.evaluate(node => { node.parentNode?.removeChild(node) }))
     const insert = page.locator('[data-storyboard-insert-line="2"] button')
     const visible = () => insert.evaluate(button => button.matches(':focus') && getComputedStyle(button).opacity === '1')
     await page.mouse.move(0, 0)
