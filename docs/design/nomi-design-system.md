@@ -844,9 +844,9 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 **花钱那一下**（用户 2026-12-27「花钱的大弹窗一处不留，换成写在按钮上、写在那一行」）：
 
-- 几镜、多少钱写在他按的那颗按钮上（§1.8.1）；点一下出多份的先等 5 秒才真发，撤回不扣钱（随 nomi-collab#468 做）；只出一份的点了就发。先报价、再凭那份报价发，不变。
+- 几镜、多少钱写在他按的那颗按钮上（§1.8.1）；点一下出多份的先等 5 秒才真发，撤回不扣钱（正在做，还没上）；只出一份的点了就发。先报价、再凭那份报价发，不变。
 - 助手替他发的，付费卡长在对话里，没有倒计时，不自动决定。
-- `SpendConfirmDialog` 也在那张单里整个拆掉。拆完之前老入口照走，**新入口不许接它**。
+- `SpendConfirmDialog` 正在整个拆掉。拆完之前老入口照走，**新入口不许接它**。
 - 「要不要先问」只由 `spend/spendConfirm.ts` 的 `spendConfirmationRequirement` 判：谁发起、一下几份、是不是第一次把素材传到外面。不看金额，各入口只报事实。
 
 ### 3.9 品牌规则：每个新画面答一题（登记表 `src/design/brandPlaces.mts`，组件 `src/design/identity.tsx`）
@@ -1159,7 +1159,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 
 视觉：一行一个生产单元（镜头/锚）的密集表格行——固定几何列（画面格列、参考列）+ 一个占满剩余宽度的提示词块，模型/模式/参数收进提示词块内部的底栏，不做成表格列。
 
-规格与完整规则见合同文档，不在此复制细节：**`docs/design/2026-09-05-storyboard-table-v6-design-contract.md` §2/§6**（行 grid `14px 136px 200px minmax(0,1fr)`、画面格列固定宽+媒体框按比例缩放、动作条在图下方不压图）。
+来历见 `docs/design/2026-09-05-storyboard-table-v6-design-contract.md` §2/§6，现在长什么样以代码为准（行 grid `14px 136px 200px minmax(0,1fr)`、画面格列固定宽+媒体框按比例缩放、动作条在图下方不压图）。
 
 何时用 / 何时不用：
 - 用：需要"批量冗余观察 + 逐条精细编辑"两件事共存的密集列表（分镜表是目前唯一实例）。
@@ -1171,7 +1171,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 
 视觉：一个槽（不是一张素材）在参考列/列表里的固定占位——单张素材是普通 tile；≥2 张素材时叠成"手抓扑克"扇形（首张正放最上，其余以左下角为轴逐张多转 13°，露出右上角）+ 右下角 `已用/上限` 计数角标，点开出浮层网格增删排序。
 
-规格与完整规则见合同文档，不在此复制细节：**`docs/design/2026-09-05-storyboard-table-v6-design-contract.md` §4/§6**（槽 vs 素材的语义区分、`characterIndexed` 编号规则、`max` 缺省时的角标画法）。
+来历见 `docs/design/2026-09-05-storyboard-table-v6-design-contract.md` §4/§6，现在长什么样以代码为准（槽 vs 素材的语义区分、`characterIndexed` 编号规则、`max` 缺省时的角标画法）。
 
 何时用 / 何时不用：
 - 用：一个数据槽可能装多个素材、且槽本身需要在密集列表里占**固定**视觉预算的场景。
