@@ -398,5 +398,20 @@
     "id": "bili-bv1kmkx6ce6e-9",
     "date": "2026-12-31",
     "reason": "WEAK：画面左上压着别家平台 rhTV.ai 的标"
+  },
+  {
+    "id": "yt-n7xsjn7xpz4-0",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面右下压着别家平台 Runway 的标，Muse Image 是 Meta 的模型"
+  },
+  {
+    "id": "yt-n7xsjn7xpz4-12",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面右下压着别家平台 Runway 的标，Muse Image 是 Meta 的模型"
+  },
+  {
+    "id": "bili-bv1fgyyzje49-373",
+    "date": "2026-12-31",
+    "reason": "WEAK：后半段和封面标着 Seedance2.5，不是 MAGI-2 的作品"
   }
 ]

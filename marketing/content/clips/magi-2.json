@@ -32,36 +32,6 @@
       }
     },
     {
-      "id": "bili-bv1fgyyzje49-373",
-      "workUrl": "https://www.bilibili.com/video/BV1fgyyzJE49",
-      "start": 373,
-      "end": 381,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 852,
-        "h": 478
-      },
-      "width": 852,
-      "height": 478,
-      "bytes": 504854,
-      "sha256": "39dde7daeb626797fdf7eabc0828dfd1574491c3dfe2aae7d9fca811ce8090ea",
-      "posterSha256": "3976bba4ec0f9c95663fe917defbc70778aee68c7e13c7b5c6378192d5f688ec",
-      "previewBytes": 211295,
-      "previewSha256": "070c3a2b8f977f0ce7d0d297a27c95ef9ebd578090b5bb67514f9380715cd6b6",
-      "durationSec": 8,
-      "curation": {
-        "reviewer": "L-1935-curation",
-        "date": "2026-12-14",
-        "ip": "none",
-        "music": "none",
-        "sexual": "none",
-        "ui": "none",
-        "celeb": "none",
-        "weak": "none"
-      }
-    },
-    {
       "id": "yt-in5brvid5bm-17",
       "workUrl": "https://www.youtube.com/watch?v=in5bRvId5BM",
       "start": 17.5,
