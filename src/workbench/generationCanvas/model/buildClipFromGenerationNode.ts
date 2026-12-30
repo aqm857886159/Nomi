@@ -1,6 +1,7 @@
 import type { TimelineClip, TimelineClipType } from '../../timeline/timelineTypes'
 import type { GenerationCanvasNode, GenerationNodeResult } from './generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from './generationNodeKinds'
+import { generationMediaSource, storedDurationSeconds } from '../../assets/assetTypes'
 
 /**
  * 图片素材的默认停留秒数——时间轴 clip 与分镜表「图片镜停留时长」的**单一真相源**
@@ -20,14 +21,9 @@ function readString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-/**
- * clip 播放 URL 口径：本地 url > providerUrl > thumbnailUrl（PR#54：本地持久文件优先，
- * 不再优先会过期的 ComfyUI/CDN providerUrl；providerUrl 仅在无本地拷贝时兜底）。
- * 与 referenceUrl.resultUrl 同序但**不过 asUrl 的 vendor 白名单**——clip.url 供本地 <video>/<img>
- * 播放，file:// / nomi-local:// 等本地 scheme 都合法；被 vendor 白名单收紧会把 file:// 产物误丢成 null clip（记忆 url-priority-inconsistency）。
- */
+/** 与素材库共用媒体源选择。只有静图允许缩略图作为源。 */
 function pickClipUrl(result: GenerationNodeResult | null | undefined): string {
-  return readString(result?.url) || readString(result?.providerUrl) || readString(result?.thumbnailUrl)
+  return result ? generationMediaSource(result) : ''
 }
 
 function readPositiveNumber(value: unknown): number | null {
@@ -74,15 +70,31 @@ function resolveFrameCount(
   return Math.max(1, Math.round(seconds * fps))
 }
 
-export function hasRecordedGenerationDuration(node: GenerationCanvasNode, resultId?: string): boolean {
+export function recordedGenerationDuration(node: GenerationCanvasNode, resultId?: string): number | undefined {
   const result = resolveSelectedResult(node, resultId)
-  const meta = node.meta as Record<string, unknown> | undefined
-  return readPositiveNumber(result?.durationSeconds) !== null || readPositiveNumber(meta?.videoDuration) !== null
+  return result ? storedDurationSeconds(node, result) : undefined
+}
+
+export function hasRecordedGenerationDuration(node: GenerationCanvasNode, resultId?: string): boolean {
+  return recordedGenerationDuration(node, resultId) !== undefined
 }
 
 function isBlockedByActiveStatus(node: GenerationCanvasNode, resultId?: string): boolean {
   if (node.status !== 'queued' && node.status !== 'running' && node.status !== 'error') return false
   return !readString(resultId)
+}
+
+export function generationTimelineIncoming(
+  node: GenerationCanvasNode,
+): { kind: TimelineClipType; seconds?: number } | null {
+  if (!node?.id || isBlockedByActiveStatus(node)) return null
+  const result = resolveSelectedResult(node)
+  if (!result || !pickClipUrl(result)) return null
+  const kind = resolveClipType(node, result)
+  const seconds = kind === 'image'
+    ? readPositiveNumber(node.meta?.imageDurationSec) ?? DEFAULT_IMAGE_SECONDS
+    : storedDurationSeconds(node, result)
+  return { kind, ...(seconds !== undefined ? { seconds } : {}) }
 }
 
 export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?: BuildClipOptions): TimelineClip | null {
@@ -103,7 +115,7 @@ export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?
   if (!url) return null
 
   const meta = node.meta as Record<string, unknown> | undefined
-  const metaDurationSeconds = readPositiveNumber(meta?.videoDuration)
+  const metaDurationSeconds = result ? storedDurationSeconds(node, result) : undefined
   const imageDurationSeconds = readPositiveNumber(meta?.imageDurationSec)
   const frameCount = resolveFrameCount(type, result, fps, metaDurationSeconds, imageDurationSeconds)
 
