@@ -122,7 +122,6 @@ export function modelArgumentTolerance(shape: ModelToleranceShape): (args: unkno
 
   return (args: unknown): Record<string, unknown> => {
     const record = { ...unwrapWholeArguments(args) };
-    if (knownFields) for (const key of Object.keys(record)) if (!knownFields.has(key)) delete record[key];
 
     for (const [canonical, alternatives] of aliases) {
       if (record[canonical] !== undefined && record[canonical] !== null) continue;
@@ -133,6 +132,8 @@ export function modelArgumentTolerance(shape: ModelToleranceShape): (args: unkno
         break;
       }
     }
+
+    if (knownFields) for (const key of Object.keys(record)) if (!knownFields.has(key)) delete record[key];
 
     for (const field of arrayFields) {
       const value = parseJsonText(record[field], field);
