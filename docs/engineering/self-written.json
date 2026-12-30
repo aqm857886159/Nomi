@@ -7546,6 +7546,30 @@
   ],
   "entries": [
     {
+      "id": "adapter-publication-mode-retry",
+      "capability": "在已有供应商连接上只补没通过的用途，原有型号、已验证的请求和用户编辑保持有效",
+      "status": "justified",
+      "paths": [
+        "electron/providerAdapter/serviceRetry.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "p-retry 和 retryWithBackoff",
+          "source": "electron/shared/retryPolicy.ts:49"
+        },
+        {
+          "name": "certificationModeIdentity",
+          "source": "electron/integrationCertification/modeIdentity.ts:12"
+        },
+        {
+          "name": "projectDeclaredModel 和 capabilityFactDigest",
+          "source": "electron/providerAdapter/promotionMeta.ts:155"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：重试由用户选择要补的模型用途。复用现有用途标识、发布投影与摘要复核原合同。p-retry 只决定同一个动作何时再做一次，无法判断哪些用途已经发布或新默认值会不会改变原请求。这里不做自动重发或退避。",
+      "revisitWhen": "供应商发布层能按连接和修订原子地合并用途、保留旧参数并拒绝冲突时迁回发布层"
+    },
+    {
       "id": "provider-submission-queue",
       "capability": "供应商明确拒绝并发提交后，按原授权排队并恢复单镜头提交",
       "status": "justified",
