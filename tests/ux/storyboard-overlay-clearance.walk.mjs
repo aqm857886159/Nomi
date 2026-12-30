@@ -80,7 +80,8 @@ for (const locale of ['zh-CN', 'en']) {
     await capture('selected')
 
     await toEnd()
-    await expect.poll(() => scroll.evaluate(el => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop))).toBe(0)
+    // scrollHeight 和 clientHeight 取整，scrollTop 可停在半个 CSS 像素上。
+    await expect.poll(() => scroll.evaluate(el => Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop))).toBeLessThanOrEqual(1)
     const last = await row.boundingBox()
     const dock = await toolbar.boundingBox()
     console.log({ locale, pillBottom: pill.y + pill.height, selectedTop: bar.y, lastBottom: last.y + last.height, dockTop: dock.y })
