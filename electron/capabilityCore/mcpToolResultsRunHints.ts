@@ -185,9 +185,9 @@ export function formatBatchProgressLines(
   const details: string[] = [];
   if (batch.budget.anySpent) {
     if (batch.budget.actual !== null) {
-      details.push(desktopT("batch.spend.actual", { currency: batch.budget.currency, amount: batch.budget.actual }, locale));
+      details.push(desktopT("batch.spend.actual", { amount: desktopT("spend.points", { points: batch.budget.actual }, locale) }, locale));
     } else if (batch.budget.authorized !== null) {
-      details.push(desktopT("batch.spend.authorizedPending", { currency: batch.budget.currency, amount: batch.budget.authorized }, locale));
+      details.push(desktopT("batch.spend.authorizedPending", { amount: desktopT("spend.points", { points: batch.budget.authorized }, locale) }, locale));
     } else {
       details.push(desktopT("batch.spend.unknownPending", {}, locale));
     }
