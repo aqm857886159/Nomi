@@ -5,6 +5,7 @@ import {
   type ProjectSaveCommand, type ProjectViewportsCommand,
 } from "../shared/contracts/projectSave";
 import { keepOriginalProjectFile, stageWorkspaceWrite, type RenameTicket, type WorkspaceWrite, type WorkspaceWriteResult } from "./workspaceProjectWrite";
+import { creationSnapshot, type WorkspaceCreation } from "./workspaceRegistryOrigins";
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { availableProjectName } from "../shared/projectNaming";
 import {
@@ -196,7 +197,7 @@ export function createWorkspaceProject(
 }
 
 export async function createWorkspaceProjectAsync(
-  input: { rootPath: string; record: unknown; origin?: WorkspaceOrigin },
+  input: WorkspaceCreation,
   deps: WorkspaceRepositoryDeps,
 ): Promise<WorkspaceReadRecord> {
   return trackWorkspaceWrite((async () => {
@@ -206,6 +207,8 @@ export async function createWorkspaceProjectAsync(
       if (error.code !== "ENOENT") throw error;
       return null;
     });
+    if (input.prepareFresh && (target || input.origin?.source !== "native" ||
+      path.dirname(selectedRoot) !== input.origin.nativeRootPath)) throw new Error("project_binding_stale");
     const existingId = target ? readWorkspaceFolderProjectId(selectedRoot) : null;
     const initial = workspaceCreateInitInput(input.record);
     const { names, registeredRoot } = await assertWorkspaceFolderBindableAsync(deps.settingsRoot, existingId
@@ -215,30 +218,35 @@ export async function createWorkspaceProjectAsync(
     if (initial.autoName && initial.name) initial.name = availableProjectName(initial.name, names);
     const claim = existingId ?? initial.id;
     const prior = claim ? await readWorkspaceSyncBaselineAsync(deps.settingsRoot, claim, rootPath) : null;
+    if (input.prepareFresh && prior === undefined) throw new Error("Workspace sync registration unavailable");
     if (!existingId && prior) throw new Error("Workspace id is already registered");
     const observed = existingId ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
     let instance: Promise<string | undefined> | undefined;
-    const initialized = await initializeWorkspaceAsync(rootPath, { ...initial, onFresh: () => {
+    const prepared = input.prepareFresh ? await input.prepareFresh(names) : undefined;
+    if (input.prepareFresh && !prepared) throw new Error("Incomplete workspace");
+    const initialized = prepared ? prepared.record : await initializeWorkspaceAsync(rootPath, { ...initial, onFresh: () => {
       if (input.origin?.source === "folder" || (input.origin?.source === "native" && path.dirname(rootPath) === input.origin.nativeRootPath)) {
         instance = nativeDirectoryInstanceAsync(rootPath);
       }
     } });
     const record = normalizeWorkspaceProjectRecord(initialized);
-    const opened = observed ?? await instance;
+    const opened = prepared?.nativeInstance ?? observed ?? await instance;
     const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
-    await bindWorkspaceLocationAsync(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
-    const manifestPath = workspaceProjectFile(rootPath);
-    const bytes = await fs.promises.readFile(manifestPath).catch((error: NodeJS.ErrnoException) => {
-      if (error?.code !== "ENOENT") throw error;
-      return null;
-    });
-    if (bytes !== null) {
-      const contentHash = crypto.createHash("sha256").update(bytes).digest("hex");
-      const createdStamp = manifestStamp(rootPath);
-      rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp, record);
-      if (!prior) await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, {
+    const binding = { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin };
+    if (!prepared) await bindWorkspaceLocationAsync(deps.settingsRoot, binding);
+    const snapshot = await creationSnapshot(rootPath, initial.id, prepared, manifestStamp);
+    if (snapshot) {
+      const { contentHash, stamp } = snapshot;
+      const remember = () => rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, stamp, record);
+      if (!prepared) remember();
+      const confirmed = prior || await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, {
         rootPath, revision: record.revision, contentHash, nativeInstance: opened,
       }, { created: true });
+      if (prepared) {
+        if (!confirmed || !stamp) throw new Error("Workspace sync registration unavailable");
+        await bindWorkspaceLocationAsync(deps.settingsRoot, binding, undefined, { instance: prepared.nativeInstance, stamp });
+        remember();
+      }
     }
     return openedInDirectory(normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath }), opened, opened && await nativeDirectoryInstanceAsync(rootPath));
   })());
