@@ -17,6 +17,7 @@ import {
   type CanvasContextNodeMenu,
 } from '../components/useCanvasContextNodeMenu'
 import { buildCanvasMenuActions } from '../components/useCanvasMenuActions'
+import { isCanvasMenuTarget } from '../components/canvasPointerGestureModel'
 import { resolveCanvasDropTargetFromDom } from './canvasConnectionDropTarget'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 
@@ -77,6 +78,7 @@ type UseGenerationCanvasReactFlowMenusArgs = {
   shouldSuppressContextMenu: () => boolean
   /** 右键落在框体上时改开框菜单（与头部 ⋯ 同一份）；由 useCanvasFrameActions 拥有那份状态。 */
   onFrameMenu?: (frameId: string, point: { x: number; y: number }) => void
+  onCloseFrameMenu?: () => void
   /**
    * 框工具就绪时的画框手势（**冒泡阶段**）；返回 true = 这次 pointerdown 归画框，
    * 画布自己的平移记账就不必再记。就绪期间 React Flow 已被 `panOnDrag={false}` 停用，
@@ -120,6 +122,7 @@ export function useGenerationCanvasReactFlowMenus({
   handleCanvasPointerEnd,
   shouldSuppressContextMenu,
   onFrameMenu,
+  onCloseFrameMenu,
   onFrameToolPointerDown,
 }: UseGenerationCanvasReactFlowMenusArgs): {
   contextNodeMenu: CanvasContextNodeMenu | null
@@ -198,12 +201,18 @@ export function useGenerationCanvasReactFlowMenus({
   }, [handleStageContextMenu])
 
   const handleStagePointerDownCapture = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    // 框体拖动和辅助键平移都会拦住冒泡。只收舞台内的旧菜单，Portal 里的操作交给菜单自身。
+    if ((contextNodeMenu || onCloseFrameMenu) && event.target instanceof Element
+      && event.currentTarget.contains(event.target) && !isCanvasMenuTarget(event.target)) {
+      onCloseFrameMenu?.()
+      if (contextNodeMenu) closeContextNodeMenu()
+    }
     if (prepareContextMenuPointerDown(event)) {
       event.stopPropagation()
       return
     }
     handleCanvasPointerDownCapture(event)
-  }, [handleCanvasPointerDownCapture, prepareContextMenuPointerDown])
+  }, [closeContextNodeMenu, contextNodeMenu, handleCanvasPointerDownCapture, onCloseFrameMenu, prepareContextMenuPointerDown])
 
   // 冒泡阶段：画框先过一手。它只在工具就绪时认领空白左键，而那一刻 React Flow 的
   // panOnDrag 已经是 false（GenerationCanvasReactFlowViewport），所以事件走到这里时

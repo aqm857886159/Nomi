@@ -353,6 +353,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     handleCanvasPointerEnd,
     shouldSuppressContextMenu,
     onFrameMenu: frameActions.openFrameMenu,
+    onCloseFrameMenu: frameActions.frameMenu?.onClose,
     onFrameToolPointerDown: frameTool.handlePointerDown,
   })
 
