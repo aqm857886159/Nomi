@@ -100,7 +100,7 @@ function withEmpty(timeline: KernelTimeline, where: Path, empty: unknown): Kerne
 }
 const emptyLike = (value: unknown): unknown[] => [undefined, ...(Array.isArray(value) ? [[]] : typeof value === 'object' ? [{}] : typeof value === 'string' ? [''] : [])]
 
-it('每个「空的就不写进文件」的字段，空着留一版、存盘、关掉再开，那一行还是「现在」', async () => {
+it('每个「空的就不写进文件」的字段，空着留一版、存盘、关掉再开，存盘前后号一样，那一行还是「现在」', async () => {
   const full = everyField
   // 去掉它、存盘再读，那样东西还在、这个字段没回来：它就是「空的就不写」的。没了它连存都存不了的是必填的，内存里不会没有。
   const reread = (timeline: KernelTimeline) => { try { return loadTimeline(onDisk(saveTimeline(timeline, null))).timeline } catch { return null } }
@@ -122,10 +122,10 @@ it('每个「空的就不写进文件」的字段，空着留一版、存盘、�
     const project = `field-${index}`
     open(project, undefined)
     useWorkbenchStore.setState({ timeline, unreadTimelineContent: null })
-    await openVersionKeeper()!.keepNow()
+    const { content: before } = await openVersionKeeper()!.keepNow()
     open(project, saved())
     await settleTimelineVersions()
-    if (rows().length !== 1 || await linesNow(project) !== 1) lost.push(name)
+    if (rows().length !== 1 || rows()[0].content !== before || await linesNow(project) !== 1) lost.push(name)
   }
   expect(lost).toEqual([])
 })
