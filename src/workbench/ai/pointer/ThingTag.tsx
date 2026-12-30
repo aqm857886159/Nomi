@@ -1,0 +1,189 @@
+// 「指到的东西」的标签：全软件只有这一种长相。
+//
+// 用户写的话里、发出去以后的历史里、助手的回话里都是它；画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒也都是它。
+//   · 先靠小图认，字只写最短的那个名字；用户指的带号（①②③），和画布、时间轴上的号同一个样子。
+//   · 停上去：那边那样东西一起亮，画布和时间轴都不动；再停一会儿出大图。
+//   · 点它：带你过去，那边闪一下。
+//   · 指的东西没了：写「已删除」，点不动。
+import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useShallow } from 'zustand/react/shallow'
+import { AnchoredPopover } from '../../../design/AnchoredPopover'
+import { IconX } from '../../../vendor/tablerIcons'
+import { cn } from '../../../utils/cn'
+import { nodeDisplayName, type TimelineClipName } from '../../generation/list/storyboardLabels'
+import { useDisplayShotLabel } from '../../generation/list/useDisplayShotLabel'
+import type { GenerationNodeResult } from '../../generationCanvas/model/generationCanvasTypes'
+import { listNodeMediaResults, resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
+import { canvasImageSourceOf, canvasVideoPosterOf } from '../../generationCanvas/nodes/canvasImageSource'
+import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
+import type { RegionRect } from '../../generationCanvas/regionEdit/regionEdit'
+import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { useHoverLink } from '../../generationCanvas/store/nodeExternalHighlightStore'
+import { fullClipName } from '../../timeline/timelineClipFace'
+import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
+import type { TimelineClip } from '../../timeline/timelineTypes'
+import { useTimelineClipName } from '../../timeline/useTimelineClipName'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { ActionIcon } from '../v4/AgentPanelV4Icons'
+import { PointedNumber } from './PointedNumber'
+import { lightThing, unlightThing, usePointing, useThingGlow } from './pointedThings'
+import { revealThing } from './revealThing'
+import { parseThingUrl, type Thing } from './thingLink'
+import { ClipPicture, StillPicture } from './ThingPicture'
+
+const PICTURE = 20
+const BIG_PICTURE = 160
+const BIG_PICTURE_AFTER_MS = 280
+
+/** 输入框里的标签多一颗 ×；历史和回话里没有。 */
+export const ThingTagRemoval = React.createContext<((url: string) => void) | null>(null)
+
+type TagProps = Readonly<{ url: string; thing: Thing; n?: number; words?: string }>
+type FaceProps = TagProps & Readonly<{
+  /** 最短的名字；空 = 说不出名字。 */
+  name: string
+  /** 名字后面淡一号的几个字（时间轴上的几秒）。 */
+  note?: string
+  /** 大图下面那一两行：全名，和它在时间轴上从几秒到几秒。 */
+  full: readonly string[]
+  gone?: boolean
+  picture: (height: number) => JSX.Element | null
+}>
+
+function TagFace({ url, thing, n, name, note, full, gone = false, picture }: FaceProps): JSX.Element {
+  const { t } = useTranslation()
+  const remove = React.useContext(ThingTagRemoval)
+  const ref = React.useRef<HTMLSpanElement>(null)
+  const { hot, flash } = useThingGlow(thing)
+  const [big, setBig] = React.useState(false)
+  // 整张卡：画布上那张卡跟着亮，走画布已有的那一条。
+  const card = useHoverLink(thing.kind === 'node' ? thing.nodeId : '', thing.kind === 'node' && !gone)
+  const timer = React.useRef<number | undefined>(undefined)
+  const enter = (): void => {
+    if (gone) return
+    card.on()
+    lightThing(thing)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setBig(true), BIG_PICTURE_AFTER_MS)
+  }
+  const leave = React.useCallback((): void => {
+    window.clearTimeout(timer.current)
+    setBig(false)
+    card.off()
+    unlightThing(thing)
+  }, [card, thing])
+  const leaveRef = React.useRef(leave)
+  React.useEffect(() => { leaveRef.current = leave })
+  React.useEffect(() => () => leaveRef.current(), [])
+  const spoken = gone ? t('nodePointer.deleted') : name || t('nodePointer.untitled')
+  return (
+    <span ref={ref} contentEditable={false} data-thing-tag={thing.kind} data-thing-url={url} data-hot={hot || undefined} data-flash={flash || undefined}
+      className="group/thing relative -top-px mx-0.5 inline-flex align-middle" onPointerEnter={enter} onPointerLeave={leave}>
+      <button type="button" disabled={gone} aria-label={[n, spoken, note].filter(Boolean).join(' ')}
+        tabIndex={remove ? -1 : undefined}
+        onFocus={remove ? undefined : enter} onBlur={remove ? undefined : leave}
+        onMouseDown={remove ? (event) => event.preventDefault() : undefined}
+        onClick={() => { leave(); void revealThing(thing, spoken) }}
+        className={cn('inline-flex h-6 max-w-[220px] items-center gap-1 rounded-nomi-sm bg-nomi-paper px-0.5 text-caption font-medium leading-none text-nomi-ink transition-shadow duration-nomi-fast',
+          gone ? 'cursor-default pr-1.5 text-nomi-ink-40 ring-1 ring-inset ring-nomi-line'
+            : flash ? '[box-shadow:0_0_0_1.5px_var(--nomi-ink),0_0_0_5px_color-mix(in_oklab,var(--nomi-ink)_12%,transparent)]'
+              : hot ? '[box-shadow:0_0_0_1.5px_var(--nomi-ink)]' : '[box-shadow:0_0_0_1px_var(--nomi-line)]')}>
+        {n ? <PointedNumber n={n} className={cn('ml-0.5', gone && 'bg-nomi-ink-30')} /> : null}
+        {gone ? null : picture(PICTURE)}
+        <span className={cn('truncate', n || !gone ? 'pl-0.5' : 'pl-1.5', !note && 'pr-1')}>{spoken}</span>
+        {note && !gone ? <span className="shrink-0 pr-1 font-normal tabular-nums text-nomi-ink-60">{note}</span> : null}
+      </button>
+      {remove ? (
+        <button type="button" tabIndex={-1} aria-label={t('agentPanelV4.pointing.remove', { name: spoken })} data-thing-remove=""
+          onMouseDown={(event) => event.preventDefault()} onClick={() => remove(url)}
+          className="absolute -right-2 -top-2 hidden size-4 place-items-center rounded-pill bg-nomi-ink text-nomi-paper before:absolute before:-inset-1 group-hover/thing:grid">
+          <IconX size={10} stroke={2.4} aria-hidden="true" />
+        </button>
+      ) : null}
+      {big ? (
+        <AnchoredPopover anchorRef={ref} gap={8} side="top" passThrough>
+          <span data-thing-big="" className="block w-min rounded-nomi border border-nomi-line bg-nomi-paper p-1 text-caption text-nomi-ink-80 shadow-nomi-md">
+            {picture(BIG_PICTURE)}
+            {full.map((line) => <span key={line} className="block w-0 min-w-full px-1 pt-1 tabular-nums last:pb-0.5">{line}</span>)}
+          </span>
+        </AnchoredPopover>
+      ) : null}
+    </span>
+  )
+}
+
+const shortName = (name: TimelineClipName): string => fullClipName({ ...name, title: '' }) || name.title
+
+function pictureUrl(result: GenerationNodeResult | undefined): string {
+  return (result?.type === 'video' ? canvasVideoPosterOf(result) : canvasImageSourceOf(result)) ?? ''
+}
+
+/** 圈住的一处：小图只露那一块，大图是整张加上那个框。 */
+function AreaPicture({ src, box, height }: { src: string; box: RegionRect; height: number }): JSX.Element {
+  if (height <= PICTURE) return <StillPicture src={src} box={box} height={height} />
+  return (
+    <span className="relative block w-fit">
+      <StillPicture src={src} height={height} />
+      <span aria-hidden="true" className="absolute [box-shadow:inset_0_0_0_1.5px_var(--nomi-media-ink),0_0_0_1px_var(--nomi-media-veil)]"
+        style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }} />
+    </span>
+  )
+}
+
+function CanvasTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: 'node' | 'area' }> }): JSX.Element {
+  const { t } = useTranslation()
+  const take = thing.kind === 'area' ? thing.take : null
+  const node = useGenerationCanvasStore(useShallow((state) => {
+    const found = selectCanvasNodeById(state, thing.nodeId)
+    if (!found) return { here: false, ready: state.isReady, title: '', kind: '', src: '' }
+    const shown = take === null ? found.result : listNodeMediaResults(found).find((entry) => resultIdentity(entry) === take)
+    return { here: true, ready: true, title: found.title ?? '', kind: found.kind, src: pictureUrl(shown) }
+  }))
+  const label = useDisplayShotLabel(thing.nodeId)
+  const live = usePointing((state) => (state.live?.url === tag.url ? state.live.box : null))
+  const name = nodeDisplayName(node.title, label, t)
+  const box = thing.kind === 'area' ? live ?? thing.box : null
+  const KindIcon = getGenerationNodeIcon(node.kind)
+  return (
+    <TagFace {...tag} thing={thing} name={tag.words || shortName(name)} full={[fullClipName(name) || t('nodePointer.untitled')]} gone={node.ready && !node.here}
+      picture={(height) => (!node.src ? <KindIcon size={14} stroke={1.8} aria-hidden="true" /> : box ? <AreaPicture src={node.src} box={box} height={height} /> : <StillPicture src={node.src} height={height} />)} />
+  )
+}
+
+const clipById = (id: string) => (state: { timeline: { tracks: readonly { clips: readonly TimelineClip[] }[] } }): TimelineClip | undefined =>
+  state.timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === id)
+
+function ClipTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: 'clip' }> }): JSX.Element {
+  const { t } = useTranslation()
+  const clip = useWorkbenchStore(clipById(thing.clipId))
+  const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
+  const name = useTimelineClipName(clip)
+  const at = (frame: number): string => timelineTimecodePrecise(frame, fps, true)
+  return (
+    <TagFace {...tag} thing={thing} name={tag.words || shortName(name)} gone={!clip}
+      note={clip ? at(clip.startFrame) : undefined}
+      full={clip ? [fullClipName(name), `${at(clip.startFrame)}–${at(clip.endFrame)}`].filter(Boolean) : []}
+      picture={(height) => (clip && (clip.type === 'video' || clip.type === 'image') ? <ClipPicture clip={clip} height={height} /> : <ActionIcon action={clip?.type === 'audio' ? 'audio' : 'document'} />)} />
+  )
+}
+
+function TimeTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: 'time' }> }): JSX.Element {
+  const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
+  const frame = Math.round(thing.seconds * fps)
+  const clip = useWorkbenchStore((state) => state.timeline.tracks.flatMap((track) => track.clips)
+    .find((entry) => (entry.type === 'video' || entry.type === 'image') && entry.startFrame <= frame && frame < entry.endFrame))
+  const at = timelineTimecodePrecise(frame, fps, true)
+  return <TagFace {...tag} thing={thing} name={at} full={[at]} picture={(height) => (clip ? <ClipPicture clip={clip} height={height} /> : null)} />
+}
+
+/** 一条链接画成一枚标签。`words` = 回话里写的那几个字（东西还在就照它叫）。 */
+export function ThingTag({ url, words }: { url: string; words?: string }): JSX.Element | null {
+  const link = React.useMemo(() => parseThingUrl(url), [url])
+  if (!link) return null
+  const { thing, n } = link
+  if (thing.kind === 'clip') return <ClipTag url={url} thing={thing} n={n} words={words} />
+  if (thing.kind === 'time') return <TimeTag url={url} thing={thing} n={n} words={words} />
+  return <CanvasTag url={url} thing={thing} n={n} words={words} />
+}

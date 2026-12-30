@@ -30,11 +30,11 @@ const picture = (name: string): string => Object.entries(files).find(([key]) => 
 const DESIGN_ID = 'lab-coffee-design'
 const DOCUMENT_ID = 'lab-coffee-doc'
 const SHOTS = [
-  { id: 'lab-coffee-1', picture: 'sunrise-pour-over-ritual', width: 576, height: 1024, x: 0, y: 0, w: 190, zh: '晨光手冲', en: 'Sunrise pour-over' },
-  { id: 'lab-coffee-2', picture: 'espresso-slow-pour', width: 1024, height: 576, x: 250, y: 0, w: 330, zh: '慢慢流下来', en: 'Slow espresso' },
-  { id: 'lab-coffee-3', picture: 'desk-coffee-morning-ritual', width: 1024, height: 1024, x: 640, y: 0, w: 330, zh: '桌上那一杯', en: 'Cup on the desk' },
-  { id: 'lab-coffee-4', picture: 'burnt-tongue-steady-sip', width: 576, height: 1024, x: 1030, y: 0, w: 190, zh: '第一口', en: 'First sip' },
-  { id: 'lab-coffee-5', picture: 'thermal-data-overlay-smart-mug', width: 1024, height: 576, x: 1280, y: 0, w: 330, zh: '还是热的', en: 'Still hot' },
+  { id: 'lab-coffee-1', picture: 'sunrise-pour-over-ritual', width: 576, height: 1024, x: 0, y: 0, w: 292, zh: '晨光手冲', en: 'Sunrise pour-over' },
+  { id: 'lab-coffee-2', picture: 'espresso-slow-pour', width: 1024, height: 576, x: 332, y: 0, w: 412, zh: '慢慢流下来', en: 'Slow espresso' },
+  { id: 'lab-coffee-3', picture: 'desk-coffee-morning-ritual', width: 1024, height: 1024, x: 784, y: 0, w: 519, zh: '桌上那一杯', en: 'Cup on the desk' },
+  { id: 'lab-coffee-4', picture: 'burnt-tongue-steady-sip', width: 576, height: 1024, x: 1343, y: 0, w: 292, zh: '第一口', en: 'First sip' },
+  { id: 'lab-coffee-5', picture: 'thermal-data-overlay-smart-mug', width: 1024, height: 576, x: 332, y: 290, w: 412, zh: '还是热的', en: 'Still hot' },
 ] as const
 
 const projectName = (locale: LabLocale): string => (locale === 'en' ? 'Slow morning · 30s ad' : '慢一点 · 咖啡广告 30 秒')

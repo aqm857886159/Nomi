@@ -10,6 +10,7 @@ import type { MentionSuggestionItem } from '../../assets/AssetMentionSuggestionL
 import { composerMediaReferences } from '../projectAgentAttachments'
 import { contentToPrompt } from '../../assets/promptEditorContent'
 import type { ComposerAttachment } from '../composer/composerAttachmentTypes'
+import { connectSentence } from '../pointer/pointedThings'
 import type { UseComposerAttachments } from '../composer/useComposerAttachments'
 
 const kindOf = (item: ComposerAttachment) => dropKindFromFile({ type: item.contentType, name: item.fileName })
@@ -104,6 +105,6 @@ export function useAgentReferenceMentions({ projectId, conversationKey, attachme
     }
   }, [attachments, references, draft, admissionRevision, conversationKey, projectId])
   return { editorRef, addReference, mentionSearch, onMentionSelect, references, onChange,
-    onReady: React.useCallback((editor:Editor)=>{ editorRef.current=editor; bumpAdmission() }, []),
+    onReady: React.useCallback((editor:Editor)=>{ editorRef.current=editor; connectSentence(editor); bumpAdmission() }, []),
     hiddenAttachmentIds: new Set(attachments.filter(item=>isMedia(item) && item.status==='ready' && item.url && mentionUrlsInOrder(draft).includes(item.url)).map(item=>item.id)) }
 }

@@ -6,11 +6,20 @@ import { cn } from '../../utils/cn'
 import { AssetThumb } from './AssetTile'
 import { ReferenceNamesContext } from './referenceNames'
 import type { AssetKind, AssetRef } from './assetTypes'
+import { ThingTag } from '../ai/pointer/ThingTag'
+import { parseThingUrl } from '../ai/pointer/thingLink'
 
 // @ 内联媒体引用 chip 的 nodeview 组件:句中「16px 小图 + 名字」（B3：不写图1、图2）。
 // 名字由宿主经 ReferenceNamesContext 给（画布生成框 / 分镜行）；没有登记的地方（Agent 消息、旧引用）仍回落到「图片N」。
 // 单独成文件,让 AssetMentionNode 只导出 Tiptap Node(非组件)——避免 react-refresh/only-export-components 警告。
-export default function AssetInlineReference({ url, index: suppliedIndex, kind: suppliedKind = 'image', children }: { url: string; index?: number; kind?: 'image' | 'video' | 'audio'; children?: React.ReactNode }): JSX.Element {
+export default function AssetInlineReference(props: ReferenceProps): JSX.Element {
+  // 指到的东西（画布的卡、圈的一处、时间轴一段）有自己的标签；别的照旧是素材。
+  return parseThingUrl(props.url) ? <ThingTag url={props.url} /> : <MediaReference {...props} />
+}
+
+type ReferenceProps = { url: string; index?: number; kind?: 'image' | 'video' | 'audio'; children?: React.ReactNode }
+
+function MediaReference({ url, index: suppliedIndex, kind: suppliedKind = 'image', children }: ReferenceProps): JSX.Element {
   const { t } = useTranslation()
   const index = Number(suppliedIndex)
   const kind: AssetKind = suppliedKind

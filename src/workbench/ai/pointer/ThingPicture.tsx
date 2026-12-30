@@ -1,0 +1,41 @@
+import React, { type JSX } from 'react'
+import { useFilmstrip } from '../../../media/useFilmstrip'
+import { cn } from '../../../utils/cn'
+import type { RegionRect } from '../../generationCanvas/regionEdit/regionEdit'
+import { filmstripCell, resolveTimelineClipPreviewMedia } from '../../timeline/timelineClipPreview'
+import { usePlayableClip } from '../../timeline/timelinePlaybackUrl'
+import type { TimelineClip } from '../../timeline/timelineTypes'
+import { croppedPicture } from './thingLink'
+
+/** 小图最窄、最宽是它高的几倍：再瘦高的图也认得出，再宽的也不把一句话撑开。 */
+const LIMITS = { min: 0.7, max: 1.8 } as const
+const WHOLE: RegionRect = { x: 0, y: 0, width: 1, height: 1 }
+
+/** 一张图里的那一块（不给 `box` 就是整张）。图没读出来之前先占住位置，不跳。 */
+export function StillPicture({ src, box = WHOLE, height, className }: { src: string; box?: RegionRect; height: number; className?: string }): JSX.Element {
+  const [aspect, setAspect] = React.useState(1)
+  const fit = croppedPicture(box, aspect, height, { min: height * LIMITS.min, max: height * LIMITS.max })
+  return (
+    <span aria-hidden="true" className={cn('relative block shrink-0 overflow-hidden rounded-sm bg-nomi-ink-05', className)} style={{ width: fit.width, height }}>
+      <img src={src} alt="" draggable={false} decoding="async" className="absolute max-w-none"
+        style={fit.image} onLoad={(event) => { const { naturalWidth, naturalHeight } = event.currentTarget; if (naturalHeight) setAspect(naturalWidth / naturalHeight) }} />
+    </span>
+  )
+}
+
+/** 时间轴上一段的开头那一格：视频取胶片格，图片取图。只画它自己用的那一版。 */
+export function ClipPicture({ clip, height, className }: { clip: TimelineClip; height: number; className?: string }): JSX.Element | null {
+  const played = usePlayableClip(clip)
+  const strip = useFilmstrip(played.type === 'video' ? played.url : '')
+  const still = resolveTimelineClipPreviewMedia(played)
+  if (strip?.status === 'ready') {
+    const width = Math.min(height * LIMITS.max, Math.max(height * LIMITS.min, height * strip.tileAspect))
+    const cell = Math.max(height, width / strip.tileAspect)
+    return (
+      <span aria-hidden="true" className={cn('grid shrink-0 place-content-center overflow-hidden rounded-sm', className)} style={{ width, height }}>
+        <span style={{ height: cell, width: cell * strip.tileAspect, ...filmstripCell(strip, played, played.offsetStartFrame) }} />
+      </span>
+    )
+  }
+  return still.kind === 'image' ? <StillPicture src={still.src} height={height} className={className} /> : null
+}
