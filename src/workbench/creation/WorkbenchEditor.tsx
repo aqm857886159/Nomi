@@ -31,6 +31,7 @@ import {
   type DocumentTextReader,
 } from './documentWriteTarget'
 import { documentSessionState, overrideDocumentSessionPort, type DocumentSessionPort } from '../project/documentSessionPort'
+import { useCreationEditorFocusRequest } from './creationEditorFocus'
 import { sameDocumentContent } from './sameDocumentContent'
 
 /** 离开一篇时留下的撤销记录，回来接着用（怎么认、什么时候放掉见 NomiEditorOwner.leftUndo）。 */
@@ -196,6 +197,15 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
     [editor],
   )
 
+  const creationEditorVisible = useWorkbenchStore((state) => state.workspaceMode === 'creation' && state.activeStoryboardId === null)
+  const focusEditorForDrawer = React.useCallback(() => {
+    if (!isEditorReady(editor) || typeof document === 'undefined') return false
+    // 同篇重选只交还键盘，保留当前光标和选区。点正文外的空白处才去文末。
+    editor.view.focus()
+    return document.activeElement === editor.view.dom
+  }, [editor])
+  useCreationEditorFocusRequest(documentId, Boolean(creationEditorVisible && isEditorReady(editor)), focusEditorForDrawer)
+
   const handleScrollAreaMouseDownCapture = React.useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       if (event.button !== 0) return
@@ -288,7 +298,8 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
       return current
     }
     // 编辑器生来就带一个位置，那不是创作者的光标：得到过焦点才算。换一篇就是换一个编辑器，自然重新算。
-    let cursorPlaced = false
+    // 抽屉请求可能在此 effect 订阅之前就已把键盘交给新编辑器。
+    let cursorPlaced = editor.isFocused
     const trackCursor = ({ transaction }: { transaction: Transaction }) => {
       if (transaction.getMeta('focus') || transaction.getMeta('preventUpdate')) cursorPlaced = editor.isFocused
     }
