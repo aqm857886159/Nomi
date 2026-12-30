@@ -13,7 +13,7 @@ import { isProjectImportCancellation, type ProjectExecutionContext } from '../..
 import { surfacePortFailure } from '../../../../electron/shared/surfacePortBinding'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { dropKindFromFile } from '../model/nodeAssetDrop'
-import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
+import { readImagePixelSize, readVideoDurationSeconds } from '../../../media/videoDurationProbe'
 import { getGenerationNodeDefaultSize, getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
 import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlacement'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -124,7 +124,8 @@ function layoutColumns(count: number): number {
   return Math.max(1, Math.ceil(Math.sqrt(count)))
 }
 
-function layoutImportPositions(
+/** 一批卡怎么排开的唯一一份：拖电脑文件、素材库、内置浏览器都问它。 */
+export function layoutImportPositions(
   basePosition: { x: number; y: number },
   sizes: Array<{ width: number; height: number } | undefined>,
 ): Array<{ x: number; y: number }> {
@@ -136,21 +137,6 @@ function layoutImportPositions(
     x: Math.round(basePosition.x + (index % columns) * cellWidth),
     y: Math.round(basePosition.y + Math.floor(index / columns) * cellHeight),
   }))
-}
-
-function readBrowserImageDimensions(url: string): Promise<ImageDimensions | null> {
-  if (typeof Image === 'undefined') return Promise.resolve(null)
-  return new Promise((resolve) => {
-    const image = new Image()
-    image.onload = () => {
-      resolve({
-        width: image.naturalWidth || image.width,
-        height: image.naturalHeight || image.height,
-      })
-    }
-    image.onerror = () => resolve(null)
-    image.src = url
-  })
 }
 
 function deriveLabelFromFileName(fileName: string): string {
@@ -475,7 +461,7 @@ async function importFilesInProject(
 ): Promise<GenerationAssetImportResult> {
   const createObjectUrl = options.createObjectUrl ?? ((file: File) => URL.createObjectURL(file))
   const revokeObjectUrl = options.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url))
-  const readImageDimensions = options.readImageDimensions ?? readBrowserImageDimensions
+  const readImageDimensions = options.readImageDimensions ?? readImagePixelSize
   const capacity = options.capacity !== undefined ? options.capacity : await readStorageCapacitySnapshot(context.binding.projectId)
   context.assertCurrent()
   const { files: accepted, ...admission } = filterImportableMediaFiles('generation-canvas', inputFiles, capacity)
