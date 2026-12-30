@@ -7,7 +7,6 @@
 // 产物目录在 .tmp/ 下（和 Vite 自己的预打包缓存同一处）：.gitignore 已忽略、package.json 的 build.files
 // 只收 dist/ 等，进不了安装包；eslint 也忽略 .tmp/**——gates:contracts 里 lint:ci 排在 check:design-lab 之后，
 // 产物放在会被 lint 的位置，压缩过的 js 会报上万条。labBundle.test.mjs 把这三条都钉住。
-import fs from 'node:fs'
 import path from 'node:path'
 import { REPO_ROOT } from './labStates.mjs'
 
@@ -37,7 +36,7 @@ export function bundleDirIsPackaged(bundleDir, buildFiles, repoRoot = REPO_ROOT)
 // 修在这一处：**只在样张这一次打包里**，把 electron/shared/firstFilm.ts 的地址函数换成打包产物里的真文件
 // （Vite 的 `?url`，文件取自 resources/first-film/）。产品的 vite.config.ts、产品组件、firstFilm.ts 本身一个字不动，
 // 安装包里还是 nomi-local:// 地址。以后别的样张再用到这几张图，不用各写一份路径。
-// 文件清单是现读目录，不手抄：resources/first-film/ 里多一份，样张就多送一份。
+// 文件清单由 vite.lab.config.mjs 现读目录，不手抄：resources/first-film/ 里多一份，样张就多送一份。
 
 const FIRST_FILM_MODULE = /[\\/]electron[\\/]shared[\\/]firstFilm\.ts$/
 /** firstFilm.ts 里拼地址的那一句：换掉它就是换掉全部随包图的出处。找不到就整趟打包报错，不悄悄放过。 */
@@ -58,15 +57,18 @@ export function rewriteFirstFilmModule(code, files) {
   return `${imports}${table}${code.replace(FIRST_FILM_URL_TEMPLATE, `(__LAB_FIRST_FILM[file] ?? ${FIRST_FILM_URL_TEMPLATE})`)}`
 }
 
+/** 随包图所在目录。哪些文件在里面由 vite.lab.config.mjs 现读目录交进来，这里只管改写。 */
+export const FIRST_FILM_DIR = path.join(REPO_ROOT, 'resources', 'first-film')
+
 /** 只给 vite.lab.config.mjs 用的 Vite 插件：样张打包里 `firstFilmRuntimeUrl()` 给出真文件地址。 */
-export function labFirstFilmAssets(dir = path.join(REPO_ROOT, 'resources', 'first-film')) {
+export function labFirstFilmAssets(names, dir = FIRST_FILM_DIR) {
   return {
     name: 'nomi-lab-first-film-assets',
     enforce: 'pre',
     transform(code, id) {
       const file = id.split('?')[0]
       if (!FIRST_FILM_MODULE.test(file)) return null
-      const files = fs.readdirSync(dir).sort().map((name) => ({
+      const files = [...names].sort().map((name) => ({
         file: name,
         specifier: path.relative(path.dirname(file), path.join(dir, name)).split(path.sep).join('/'),
       }))

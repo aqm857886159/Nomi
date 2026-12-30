@@ -5,7 +5,7 @@ import path from 'node:path'
 import { ESLint } from 'eslint'
 import { describe, expect, it } from 'vitest'
 import { FIRST_FILM_FILE_NAMES } from '../../../electron/shared/firstFilm'
-import { FIRST_FILM_URL_TEMPLATE, LAB_BUNDLE_DIR, bundleDirIsPackaged, labFirstFilmAssets, packagedRoots, rewriteFirstFilmModule } from './labBundle.mjs'
+import { FIRST_FILM_DIR, FIRST_FILM_URL_TEMPLATE, LAB_BUNDLE_DIR, bundleDirIsPackaged, labFirstFilmAssets, packagedRoots, rewriteFirstFilmModule } from './labBundle.mjs'
 import { REPO_ROOT } from './labStates.mjs'
 
 const buildFiles = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).build.files
@@ -44,16 +44,17 @@ describe('实验室打包产物的位置', () => {
 
 describe('样张里软件自带的图', () => {
   const firstFilmPath = path.join(REPO_ROOT, 'electron/shared/firstFilm.ts')
-  const run = (id) => labFirstFilmAssets().transform(fs.readFileSync(firstFilmPath, 'utf8'), id)
+  const run = (id) => labFirstFilmAssets(FIRST_FILM_FILE_NAMES).transform(fs.readFileSync(firstFilmPath, 'utf8'), id)
 
   it('firstFilm.ts 真身被改写：每个随包文件都有真文件引用，原地址只留作兜底', () => {
     const out = run(firstFilmPath).code
+    for (const name of FIRST_FILM_FILE_NAMES) expect(fs.existsSync(path.join(FIRST_FILM_DIR, name)), `${name} 在 resources/first-film/ 里`).toBe(true)
     for (const name of FIRST_FILM_FILE_NAMES) expect(out, name).toContain(`../../resources/first-film/${name}?url`)
     expect(out).toContain(`(__LAB_FIRST_FILM[file] ?? ${FIRST_FILM_URL_TEMPLATE})`)
   })
 
   it('别的模块不碰', () => {
-    expect(labFirstFilmAssets().transform('x', path.join(REPO_ROOT, 'src/main.tsx'))).toBeNull()
+    expect(labFirstFilmAssets([]).transform('x', path.join(REPO_ROOT, 'src/main.tsx'))).toBeNull()
   })
 
   it('firstFilm.ts 改了拼地址的写法，打包当场报错而不是悄悄放过', () => {
@@ -62,7 +63,7 @@ describe('样张里软件自带的图', () => {
 
   it('产品打包配置一个字不带它（样张代码不进安装包）', () => {
     expect(fs.readFileSync(path.join(REPO_ROOT, 'vite.config.ts'), 'utf8')).not.toMatch(/labFirstFilmAssets|design-lab/)
-    expect(fs.readFileSync(path.join(REPO_ROOT, 'tests/ux/design-lab/vite.lab.config.mjs'), 'utf8')).toMatch(/labFirstFilmAssets\(\)/)
+    expect(fs.readFileSync(path.join(REPO_ROOT, 'tests/ux/design-lab/vite.lab.config.mjs'), 'utf8')).toMatch(/labFirstFilmAssets\(fs\.readdirSync\(FIRST_FILM_DIR\)\)/)
   })
 
   it('样张里不再手写这几张图的路径', () => {
