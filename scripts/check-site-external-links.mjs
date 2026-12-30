@@ -7,10 +7,11 @@
 //   node scripts/check-site-external-links.mjs [--root <目录>] [--base <git-ref>]
 //   node scripts/check-site-external-links.mjs --files <file1> [file2 ...]
 //   node scripts/check-site-external-links.mjs --all
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { baseRevision } from './lib/baseRevision.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import { rootFromArgs } from './marketing/html-scan.mjs'
 import { getBenchmark } from './marketing/library/benchmarks.mjs'
 import { loadFront, splitEditorial } from './marketing/library/editorial.mjs'
@@ -132,34 +133,14 @@ export async function checkDossierExternalLinks(files, { fetchImpl = fetch, time
   }
 }
 
-function gitLines(root, args) {
-  try {
-    const out = execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-    return out.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-  } catch {
-    return []
-  }
-}
-
-export function changedDossierPaths(root, { baseRef = process.env.SITE_LINKS_BASE_REF || process.env.ROOT_CAUSE_BASE_REF || 'origin/main' } = {}) {
-  const found = new Set()
-  const isDossier = (p) => p.startsWith(DOSSIER_PREFIX) && p.endsWith('.md')
-  const baseCommit = baseRef && !/^0+$/.test(baseRef) ? gitLines(root, ['merge-base', 'HEAD', baseRef])[0] : null
-  if (baseCommit) {
-    for (const file of gitLines(root, ['diff', '--name-only', '--diff-filter=ACMR', `${baseCommit}...HEAD`, '--', DOSSIER_PREFIX])) {
-      if (isDossier(file)) found.add(file)
-    }
-  }
-  for (const args of [
+export function changedDossierPaths(root, { baseRef } = {}) {
+  const base = baseRevision(root, baseRef, process.env.SITE_LINKS_BASE_REF, process.env.ROOT_CAUSE_BASE_REF)
+  const changed = [
+    ['diff', '--name-only', '--diff-filter=ACMR', `${base}...`, '--', DOSSIER_PREFIX],
     ['diff', '--name-only', '--diff-filter=ACMR', 'HEAD', '--', DOSSIER_PREFIX],
-    ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '--', DOSSIER_PREFIX],
     ['ls-files', '--others', '--exclude-standard', '--', DOSSIER_PREFIX],
-  ]) {
-    for (const file of gitLines(root, args)) {
-      if (isDossier(file)) found.add(file)
-    }
-  }
-  return [...found].filter((rel) => fs.existsSync(path.join(root, rel))).sort()
+  ].flatMap((args) => gitPaths(args, { cwd: root }))
+  return [...new Set(changed)].filter((file) => file.endsWith('.md') && fs.existsSync(path.join(root, file))).sort()
 }
 
 function parseArgs(argv) {

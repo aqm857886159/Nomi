@@ -20,8 +20,8 @@
 // 不扫 docs/plan、docs/research、docs/audit、docs/lessons、docs/fixes 这些带日期的历史记录：它们写的是当时的编号。
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { ALWAYS_END, ALWAYS_START, injectAlways, liveRuleFiles, POINTER, pointerTo, renderView, RULE_EVIDENCE, RULES_HOST, RULES_JSON, RULES_VIEW } from './gen-rules-view.mjs'
 
@@ -407,41 +407,6 @@ export function ruleHealth(data, { today, baseData = null } = {}) {
   }
 }
 
-/** origin/main（或给定 ref）上的 rules.json；读不到（浅克隆、首次引入）就返回 null，④ 跳过。 */
-export function readBaseRules(cwd = repoRoot, refs = ['origin/main', 'main']) {
-  for (const ref of refs) {
-    const text = gitShow(cwd, ref, RULES_JSON)
-    if (text !== null) return JSON.parse(text)
-  }
-  return null
-}
-
-function gitShow(cwd, ref, file) {
-  try {
-    return execFileSync('git', ['show', `${ref}:${file}`], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })
-  } catch {
-    return null
-  }
-}
-
-/** merge-base（HEAD 与 origin/main / main 的分叉点）的提交号；找不到（浅克隆、没有主线）返回 null。 */
-export function resolveMergeBase(cwd = repoRoot, refs = ['origin/main', 'main']) {
-  for (const ref of refs) {
-    try {
-      return execFileSync('git', ['merge-base', 'HEAD', ref], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null
-    } catch {
-      /* 试下一个 */
-    }
-  }
-  return null
-}
-
-function readBaseJson(cwd, sha, file) {
-  if (!sha) return null
-  const text = gitShow(cwd, sha, file)
-  return text === null ? null : JSON.parse(text)
-}
-
 function main() {
   const read = (file) => {
     const full = path.join(repoRoot, file)
@@ -456,7 +421,7 @@ function main() {
   if (process.argv.includes('--health')) {
     const i = process.argv.indexOf('--since')
     const since = i > 0 ? process.argv[i + 1] : null
-    const h = ruleHealth(data, { today: new Date().toISOString().slice(0, 10), baseData: since ? readBaseRules(repoRoot, [since]) : null })
+    const h = ruleHealth(data, { today: new Date().toISOString().slice(0, 10), baseData: since ? jsonAtRevision(repoRoot, since, RULES_JSON) : null })
     console.log(`规则体检：${data.rules.length} 条里过了复查日 ${h.overdue.length} 条${h.overdue.length ? `（${h.overdue.join('、')}）` : ''}`)
     if (since) console.log(h.added === null ? `读不到 ${since} 上的 ${RULES_JSON}` : `相对 ${since}：新增 ${h.added.join('、') || '无'}；删除 ${h.removed.join('、') || '无'}`)
     return
@@ -464,10 +429,10 @@ function main() {
   const tracked = trackedFiles({ cwd: repoRoot })
   const files = ruleFiles(tracked)
   const references = collectReferences(read, files)
-  const baseData = readBaseRules()
+  const base = baseRevision(repoRoot)
+  const baseData = jsonAtRevision(repoRoot, base, RULES_JSON)
   const pkg = JSON.parse(read('package.json') ?? '{}')
   const checkExists = makeEnforcementChecker({ scripts: pkg.scripts ?? {}, exists: (p) => fs.existsSync(path.join(repoRoot, p)) })
-  const mergeBase = resolveMergeBase()
   const sizeOf = (file) => {
     const full = path.join(repoRoot, file)
     return fs.existsSync(full) ? fs.statSync(full).size : null
@@ -484,8 +449,8 @@ function main() {
     ...checkPointers({ readFile: read, files, exists, scripts: pkg.scripts ?? {} }),
     ...checkReplay({ data, replay: parse(RULE_REPLAY) }),
     ...evaluate({ data, baseData, viewText: read(RULES_VIEW) ?? '', hostText: read(RULES_HOST) ?? '', evidenceText: read(RULE_EVIDENCE) ?? '', references, checkExists, today: new Date().toISOString().slice(0, 10) }),
-    ...checkRuleHomes({ homes, baseHomes: readBaseJson(repoRoot, mergeBase, RULE_HOMES), sizeOf }),
-    ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: readBaseJson(repoRoot, mergeBase, DEBT_LISTS), files: tracked.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),
+    ...checkRuleHomes({ homes, baseHomes: jsonAtRevision(repoRoot, base, RULE_HOMES), sizeOf }),
+    ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: jsonAtRevision(repoRoot, base, DEBT_LISTS), files: tracked.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),
   ]
   if (errors.length > 0) {
     console.error(`\n✖ check:rule-aliases 红了（${errors.length} 条）：`)
@@ -495,7 +460,7 @@ function main() {
   }
   const aliasCount = [...buildIndex(data).index.keys()].length - data.rules.length
   console.log(
-    `✔ check:rule-aliases：${data.rules.length} 条规则、${aliasCount} 个旧号，${references.length} 处引用全部解析得到${baseData ? '' : '（origin/main 上还没有 rules.json，加一删二跳过）'}`,
+    `✔ check:rule-aliases：${data.rules.length} 条规则、${aliasCount} 个旧号，${references.length} 处引用全部解析得到`,
   )
 }
 

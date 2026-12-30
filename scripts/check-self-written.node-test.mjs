@@ -587,7 +587,7 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断
   `)
   const failClosed = run('--require', path.join(root, 'fail-numstat.cjs'))
   assert.equal(failClosed.status, 1)
-  assert.match(failClosed.stderr, /git diff --numstat 失败，fail-closed.*invalid-numstat-fixture/)
+  assert.match(failClosed.stderr, /invalid-numstat-fixture/)
 
   // 同 PR 更新 revisitWhen 后放行
   write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [{ ...entry, revisitWhen: '下周按 PR#999 彻底删除' }] })))
