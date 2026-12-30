@@ -78,6 +78,7 @@ import { autoReferencePlan } from "../../src/workbench/creation/storyboard/exec/
 import { loadStoryboardDefaultModels } from "../../src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import { shotFrameClientId, type PlanShot, type StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
+import { editShot } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { applyHumanModeChoice, effectiveArchetypeMode } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { addAssetUrlToNode } from "../../src/workbench/generationCanvas/nodes/nodeAssetWrite";
@@ -87,6 +88,8 @@ import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/
 import { priceCandidateOf } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import { normalizePayload } from "../../src/workbench/project/projectNormalize";
+import { createDefaultWorkbenchProjectPayload } from "../../src/workbench/project/projectRecordSchema";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
@@ -545,3 +548,47 @@ it("助手写进分镜表的一行：没人选过的方式不存下来，放的�
   expect(cells).toBeGreaterThan(0);
   expect(problems).toEqual([]);
 }, 120_000);
+
+// ── 存盘里的方案（真读口 `normalizePayload`，读盘、存盘都过它） ──
+
+const reopened = (shots: readonly unknown[]): StoryboardPlan => {
+  const design = { id: "design", documentId: DOCUMENT.documentId, title: "Doc", plan: { title: "Doc", anchors: [], shots }, committed: false, status: "draft",
+    sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 };
+  const payload = JSON.parse(JSON.stringify({ ...createDefaultWorkbenchProjectPayload(), storyboardDesignsByDocumentId: { [DOCUMENT.documentId]: [design] } })) as unknown;
+  return normalizePayload(payload).storyboardDesignsByDocumentId![DOCUMENT.documentId]![0]!.plan as StoryboardPlan;
+};
+/** 有「只写文字」的方式、放一张图也能跑的视频模型，和它那个文字方式。 */
+const withTextMode = subjects.flatMap((subject) => {
+  const text = subject.archetype.modes.find((mode) => mode.slots.length === 0);
+  return subject.kind === "video" && text && subject.archetype.modes.some(takesOnePicture) ? [{ subject, text }] : [];
+});
+
+it("0.25.2 存下的方案打开：宿主替他存的「文生」不算他选的，首帧图照样在行上、报价和请求里", async () => {
+  const problems: string[] = [];
+  for (const { subject, text } of withTextMode) {
+    // 0.25.2 的助手写一镜、没点名方式，存下来就是这个样子（在那一版代码上跑出来抄的）。
+    const plan = reopened([{ index: 1, shotId: "shot-1", shotKind: "video", durationSec: 0, anchorIds: [], prompt: "推门",
+      modelKey: subject.modelKey, modelVendor: subject.vendorKey, modeId: text.id, keyframe: { enabled: true, prompt: "门前" } }]);
+    const measured = await measureStoryboardShot(subject, plan, []);
+    if (measured.blocked || measured.using.length !== 1) problems.push(`${subject.label}：行上按 ${measured.mode}，发 [${measured.using.join("、")}]`);
+    problems.push(...problemsOf(measured).map((problem) => `${subject.label}：${problem}`));
+  }
+  expect(withTextMode.length).toBeGreaterThan(0);
+  expect(problems).toEqual([]);
+}, 60_000);
+
+it("在这一版里他自己点了文生：存盘重开还是文生，行上写这次不发，请求里一张都没有", async () => {
+  const problems: string[] = [];
+  for (const { subject, text } of withTextMode) {
+    const before = reopened([{ index: 1, shotId: "shot-1", shotKind: "video", durationSec: 5, anchorIds: [], prompt: "推门",
+      modelKey: subject.modelKey, modelVendor: subject.vendorKey, frames: [{ id: "frame-1", source: { kind: "generate", prompt: "门前" } }] }]);
+    const chosen = editShot(before, "shot-1", () => ({ modeId: text.id }));
+    const plan = reopened(chosen.shots);
+    const measured = await measureStoryboardShot(subject, plan, []);
+    if (plan.shots[0]!.modeId !== text.id || measured.using.length || measured.notSent.join() !== "frame-1") {
+      problems.push(`${subject.label}：存着 ${plan.shots[0]!.modeId}，发 [${measured.using.join("、")}]，写不发 [${measured.notSent.join("、")}]`);
+    }
+    problems.push(...problemsOf(measured).map((problem) => `${subject.label}：${problem}`));
+  }
+  expect(problems).toEqual([]);
+}, 60_000);

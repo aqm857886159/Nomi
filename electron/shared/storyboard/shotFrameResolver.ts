@@ -1,8 +1,9 @@
 import { resolveModelArchetype } from '../modelArchetypes'
 import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy'
+import { MODEL_ARCHETYPES } from '../modelArchetypes/builtInCatalog'
 import { modeForInputs, statedMode, type ModeInput } from '../modelArchetypes/modeForInputs'
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from '../modelArchetypes/types'
-import type { ShotFrame, ShotFrameFields } from './shotFrames'
+import { migrateSavedShotKeyframeInput, type ShotFrame, type ShotFrameFields } from './shotFrames'
 
 /**
  * 分镜多画面的只读解析层（单一规则主人，按模型档案实时推导，不硬编码供应商或模型名）。
@@ -158,6 +159,22 @@ export function statedShotMode(
   const kept = changed && fits(changed) ? changed : before && (hadPictures || fits(before)) ? before : undefined
   if (changed && changed !== kept) return { kept, refused: { mode: changed, as: named! } }
   return { kept, ...(before && !kept ? { refused: { mode: before, as: before.id } } : {}) }
+}
+
+/**
+ * 读存盘的一镜：旧首帧图（`keyframe`）折成画面，同一步清掉收不了画面的方式。旧版里那张图照样发，方式多半是替他写的；
+ * 不清，升级后就成了「选着文生」，图不出、也不发。只认旧形状：新版存的没有 `keyframe`，他自己点的方式不碰。
+ */
+export function migrateSavedShotInput(raw: unknown): unknown {
+  const next = migrateSavedShotKeyframeInput(raw)
+  if (next === raw || (raw as { frames?: unknown }).frames !== undefined) return next
+  const { modeId, ...shot } = next as ShotModeResolutionInput
+  if (!modeId || !Array.isArray(shot.frames) || !shot.frames.length) return next
+  const own = shot.modelKey ? resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } }) : null
+  // 没记模型（跟默认）或认不出：叫这个名字的方式在哪个视频模型上都不收画面，才算。
+  const named = own ? [own] : MODEL_ARCHETYPES.filter((archetype) => archetype.kind === 'video' && archetype.modes.some((mode) => mode.id === modeId))
+  const drops = named.length > 0 && named.every((archetype) => modeDropsPictures(archetype, { ...shot, modeId }))
+  return drops ? shot : next
 }
 
 const hasUrl = (binding: { url?: string } | null | undefined): boolean => Boolean(binding?.url?.trim())
