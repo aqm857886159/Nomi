@@ -1,0 +1,1989 @@
+{
+  "schemaVersion": 1,
+  "sourceIndex": "https://docs.apimart.ai/llms.txt",
+  "syncedAt": "2026-12-30",
+  "models": {
+    "MiniMax-H3": {
+      "modelKey": "MiniMax-H3",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio_urls",
+        "duration",
+        "first_frame_image",
+        "image_urls",
+        "image_with_roles",
+        "last_frame_image",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "role",
+        "url",
+        "video_urls",
+        "watermark",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 9,
+      "imageLimitEvidence": "reference images ≤ 9"
+    },
+    "MiniMax-H3-Max": {
+      "modelKey": "MiniMax-H3-Max",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/max.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio_urls",
+        "duration",
+        "first_frame_image",
+        "image_urls",
+        "image_with_roles",
+        "last_frame_image",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "role",
+        "url",
+        "video_urls",
+        "watermark",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 9,
+      "imageLimitEvidence": "at most 9 images"
+    },
+    "MiniMax-H3-Regeneration": {
+      "modelKey": "MiniMax-H3-Regeneration",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/regeneration.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "model",
+        "nsfw_check",
+        "source_task_id"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "MiniMax-Hailuo-2.3": {
+      "modelKey": "MiniMax-Hailuo-2.3",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/minimax-hailuo-2.3/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "duration",
+        "fast_pretreatment",
+        "first_frame_image",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "prompt_optimizer",
+        "resolution",
+        "watermark"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": false,
+      "maxImages": 1,
+      "imageLimitEvidence": "first_frame_image"
+    },
+    "Omni-Flash-Ext": {
+      "modelKey": "Omni-Flash-Ext",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/omni-flash-ext/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "generation_type",
+        "image_urls",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "size",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 3,
+      "imageLimitEvidence": "provide 3 images"
+    },
+    "doubao-seedance-2.0": {
+      "modelKey": "doubao-seedance-2.0",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/seedance-2-0/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "audio_urls",
+        "duration",
+        "generate_audio",
+        "image_urls",
+        "image_with_roles",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "return_last_frame",
+        "role",
+        "seed",
+        "size",
+        "tools",
+        "type",
+        "url",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 9,
+      "imageLimitEvidence": "Maximum of 9 reference images"
+    },
+    "doubao-seedance-2.5": {
+      "modelKey": "doubao-seedance-2.5",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "audio_urls",
+        "draft",
+        "draft_task_id",
+        "duration",
+        "generate_audio",
+        "image_urls",
+        "image_with_roles",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "output_format",
+        "prompt",
+        "resolution",
+        "return_last_frame",
+        "role",
+        "seed",
+        "size",
+        "tools",
+        "type",
+        "url",
+        "video_urls",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 30,
+      "imageLimitEvidence": "Max 30 images"
+    },
+    "doubao-seedance-2.5-sample": {
+      "modelKey": "doubao-seedance-2.5-sample",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "audio_urls",
+        "draft",
+        "draft_task_id",
+        "duration",
+        "generate_audio",
+        "image_urls",
+        "image_with_roles",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "output_format",
+        "prompt",
+        "resolution",
+        "return_last_frame",
+        "role",
+        "seed",
+        "size",
+        "tools",
+        "type",
+        "url",
+        "video_urls",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 30,
+      "imageLimitEvidence": "Max 30 images"
+    },
+    "doubao-seedream-4.5": {
+      "modelKey": "doubao-seedream-4.5",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/seedream-4.5/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "optimize_prompt_options.mode",
+        "prompt",
+        "resolution",
+        "sequential_image_generation",
+        "sequential_image_generation_options",
+        "size",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 14,
+      "imageLimitEvidence": "image_urls + n <= 15 (max 14 refs)"
+    },
+    "doubao-seedream-5-0-pro": {
+      "modelKey": "doubao-seedream-5-0-pro",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "background",
+        "image_urls",
+        "layer_decomposition",
+        "model",
+        "n",
+        "nsfw_check",
+        "optimize_prompt_options",
+        "output_format",
+        "prompt",
+        "resolution",
+        "size",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "up to 10 reference images"
+    },
+    "flowmusic-lyria-3.5": {
+      "modelKey": "flowmusic-lyria-3.5",
+      "kind": "audio",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/audios/flow-music/music-lyria-3-5.md"
+      ],
+      "endpoint": "POST /v1/music/generations",
+      "requestFields": [
+        "bpm",
+        "length",
+        "lyrics",
+        "model",
+        "seed",
+        "sound_prompt",
+        "title",
+        "version"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "flux-3-image": {
+      "modelKey": "flux-3-image",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/flux-3-image/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "grounding",
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "safety_tolerance",
+        "size"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "up to 10 images"
+    },
+    "flux-3-image-klein": {
+      "modelKey": "flux-3-image-klein",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/flux-3-image-klein/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "output_format",
+        "prompt",
+        "resolution",
+        "safety_tolerance",
+        "seed",
+        "size",
+        "steps"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "up to 10 images"
+    },
+    "flux-3-video": {
+      "modelKey": "flux-3-video",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "draft",
+        "draft_from_task_id",
+        "duration",
+        "image_urls",
+        "mode",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "safety_tolerance",
+        "video_url",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "keyframes, 1~10"
+    },
+    "gemini-3-pro-image-preview": {
+      "modelKey": "gemini-3-pro-image-preview",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gemini-3-pro/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "official_fallback",
+        "prompt",
+        "resolution",
+        "size"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 14,
+      "imageLimitEvidence": "Maximum 14 images"
+    },
+    "gemini-3.1-flash-lite-image": {
+      "modelKey": "gemini-3.1-flash-lite-image",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gemini-3.1-flash/generation-lite.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "size",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 14,
+      "imageLimitEvidence": "Maximum 14 reference images"
+    },
+    "gemini-3.1-flash-lite-image-ext": {
+      "modelKey": "gemini-3.1-flash-lite-image-ext",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gemini-3.1-flash/generation-lite.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "size",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 14,
+      "imageLimitEvidence": "Maximum 14 reference images"
+    },
+    "gemini-nano-banana-2.1": {
+      "modelKey": "gemini-nano-banana-2.1",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-2.1/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "official_fallback",
+        "prompt",
+        "resolution",
+        "size",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": "no fixed reference image count limit"
+    },
+    "gemini-nano-banana-2.1-ext": {
+      "modelKey": "gemini-nano-banana-2.1-ext",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-2.1/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "official_fallback",
+        "prompt",
+        "resolution",
+        "size",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": "no fixed reference image count limit"
+    },
+    "gemini-nano-banana-3": {
+      "modelKey": "gemini-nano-banana-3",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "background",
+        "document_urls",
+        "google_image_search",
+        "google_search",
+        "image_urls",
+        "layer_decomposition",
+        "mask_url",
+        "media_resolution",
+        "mime_type",
+        "model",
+        "n",
+        "nsfw_check",
+        "output_format",
+        "prompt",
+        "resolution",
+        "size",
+        "system_instruction",
+        "task",
+        "thinking_level",
+        "video_urls",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 14,
+      "imageLimitEvidence": "up to 14 input images"
+    },
+    "gemini-nano-banana-3-ext": {
+      "modelKey": "gemini-nano-banana-3-ext",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "background",
+        "document_urls",
+        "google_image_search",
+        "google_search",
+        "image_urls",
+        "layer_decomposition",
+        "mask_url",
+        "media_resolution",
+        "mime_type",
+        "model",
+        "n",
+        "nsfw_check",
+        "output_format",
+        "prompt",
+        "resolution",
+        "size",
+        "system_instruction",
+        "task",
+        "thinking_level",
+        "video_urls",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 14,
+      "imageLimitEvidence": "up to 14 input images"
+    },
+    "gemini-omni-1.2-flash": {
+      "modelKey": "gemini-omni-1.2-flash",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "extend_from_task_id",
+        "first_frame_image",
+        "image_urls",
+        "image_with_roles",
+        "last_frame_image",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "prompt",
+        "resolution",
+        "role",
+        "url",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 10,
+      "imageLimitEvidence": "Up to 10 images"
+    },
+    "gemini-omni-1.2-flash-ext": {
+      "modelKey": "gemini-omni-1.2-flash-ext",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash-ext/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "extend_from_task_id",
+        "first_frame_image",
+        "generation_type",
+        "image_urls",
+        "image_with_roles",
+        "last_frame_image",
+        "model",
+        "negative_prompt",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "prompt",
+        "resolution",
+        "role",
+        "system_prompt",
+        "url",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 10,
+      "imageLimitEvidence": "1–10 images"
+    },
+    "gpt-image-2": {
+      "modelKey": "gpt-image-2",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "official_fallback",
+        "prompt",
+        "resolution",
+        "size"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 15,
+      "imageLimitEvidence": "Up to 15 reference images"
+    },
+    "gpt-image-2.5-flare": {
+      "modelKey": "gpt-image-2.5-flare",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.5/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "background",
+        "image_urls",
+        "mask_url",
+        "model",
+        "moderation",
+        "n",
+        "nsfw_check",
+        "output_compression",
+        "output_format",
+        "prompt",
+        "quality",
+        "resolution",
+        "size"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 16,
+      "imageLimitEvidence": "Up to 16 images"
+    },
+    "gpt-image-2.5-sunburst": {
+      "modelKey": "gpt-image-2.5-sunburst",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.5/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "background",
+        "image_urls",
+        "mask_url",
+        "model",
+        "moderation",
+        "n",
+        "nsfw_check",
+        "output_compression",
+        "output_format",
+        "prompt",
+        "quality",
+        "resolution",
+        "size"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 16,
+      "imageLimitEvidence": "Up to 16 images"
+    },
+    "gpt-image-2.6-flare": {
+      "modelKey": "gpt-image-2.6-flare",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "background",
+        "complexity",
+        "effort",
+        "image_urls",
+        "mask_url",
+        "model",
+        "moderation",
+        "n",
+        "nsfw_check",
+        "output_compression",
+        "output_format",
+        "prompt",
+        "quality",
+        "reasoning",
+        "resolution",
+        "safety_identifier",
+        "size",
+        "svg"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 16,
+      "imageLimitEvidence": "Up to 16 reference images"
+    },
+    "gpt-image-2.6-sunburst": {
+      "modelKey": "gpt-image-2.6-sunburst",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "background",
+        "complexity",
+        "effort",
+        "image_urls",
+        "mask_url",
+        "model",
+        "moderation",
+        "n",
+        "nsfw_check",
+        "output_compression",
+        "output_format",
+        "prompt",
+        "quality",
+        "reasoning",
+        "resolution",
+        "safety_identifier",
+        "size",
+        "svg"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 16,
+      "imageLimitEvidence": "Up to 16 reference images"
+    },
+    "grok-imagine-1.5-video-apimart": {
+      "modelKey": "grok-imagine-1.5-video-apimart",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/grok-imagine/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "duration",
+        "image_urls",
+        "image_with_roles",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "role",
+        "size",
+        "url"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 14,
+      "imageLimitEvidence": "Maximum 14 images"
+    },
+    "grok-imagine-2.0-ext": {
+      "modelKey": "grok-imagine-2.0-ext",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/grok-imagine-2.0-ext/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "response_format",
+        "size",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 5,
+      "imageLimitEvidence": "up to 5 images"
+    },
+    "grok-imagine-image-2.0": {
+      "modelKey": "grok-imagine-image-2.0",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/grok-imagine-2.0-ext/official.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "image_urls",
+        "model",
+        "n",
+        "nsfw_check",
+        "prompt",
+        "quality",
+        "resolution"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 3,
+      "imageLimitEvidence": "One to three reference images"
+    },
+    "grok-imagine-video-1.5": {
+      "modelKey": "grok-imagine-video-1.5",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/grok-imagine/official.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "image_urls",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "url",
+        "video"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": "does not define a fixed reference-image count limit"
+    },
+    "happyhorse-1.1": {
+      "modelKey": "happyhorse-1.1",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/happyhorse-1.1/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "duration",
+        "first_frame_image",
+        "image_urls",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "seed",
+        "size",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": false,
+      "maxImages": 9,
+      "imageLimitEvidence": "1–9 images"
+    },
+    "happywan": {
+      "modelKey": "happywan",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "audio_urls",
+        "duration",
+        "dynamic_range",
+        "generation_type",
+        "image_urls",
+        "image_with_roles",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "output_format",
+        "prompt",
+        "resolution",
+        "return_last_frame",
+        "video_urls",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 50,
+      "imageLimitEvidence": "up to 50 reference images"
+    },
+    "happywan-prime": {
+      "modelKey": "happywan-prime",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "audio_urls",
+        "duration",
+        "dynamic_range",
+        "generation_type",
+        "image_urls",
+        "image_with_roles",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "output_format",
+        "prompt",
+        "resolution",
+        "return_last_frame",
+        "video_urls",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 50,
+      "imageLimitEvidence": "up to 50 reference images"
+    },
+    "hy-image-v3.5-preview": {
+      "modelKey": "hy-image-v3.5-preview",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/hy-image-v3.5-preview/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "height",
+        "image_urls",
+        "model",
+        "n",
+        "negative_prompt",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "seed",
+        "size",
+        "width"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 5,
+      "imageLimitEvidence": "up to 5 images"
+    },
+    "kling-3.0-turbo": {
+      "modelKey": "kling-3.0-turbo",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/kling-3.0-turbo/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "first_frame_image",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "watermark"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": false,
+      "maxImages": 1,
+      "imageLimitEvidence": "first_frame_image"
+    },
+    "kling-v3": {
+      "modelKey": "kling-v3",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "duration",
+        "element_list",
+        "image_urls",
+        "mode",
+        "model",
+        "multi_prompt",
+        "multi_shot",
+        "negative_prompt",
+        "nsfw_check",
+        "prompt",
+        "shot_type",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 2,
+      "imageLimitEvidence": "Maximum 2 images"
+    },
+    "kling-v4": {
+      "modelKey": "kling-v4",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio_setting",
+        "audio_urls",
+        "duration",
+        "first_frame_image",
+        "image_urls",
+        "image_with_roles",
+        "last_frame_image",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "prompt",
+        "resolution",
+        "video_url",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 10,
+      "imageLimitEvidence": "up to 10 reference images"
+    },
+    "kling-v4-flash": {
+      "modelKey": "kling-v4-flash",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/kling-v4-flash/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio_setting",
+        "duration",
+        "first_frame_image",
+        "image_urls",
+        "image_with_roles",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "prompt",
+        "resolution",
+        "seconds",
+        "video_url",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "Up to 10 reference images"
+    },
+    "kling-v4.5-preview": {
+      "modelKey": "kling-v4.5-preview",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "first_frame_image",
+        "image_urls",
+        "image_with_roles",
+        "last_frame_image",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 2,
+      "imageLimitEvidence": "Up to 2 images"
+    },
+    "magi-2": {
+      "modelKey": "magi-2",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "audio_urls",
+        "duration",
+        "enhance_prompt",
+        "first_frame_image",
+        "generate_audio",
+        "image_urls",
+        "image_with_roles",
+        "last_frame_image",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "prompt",
+        "resolution",
+        "seconds",
+        "seed",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 10,
+      "imageLimitEvidence": "at most 10 reference images"
+    },
+    "muse-image-ext": {
+      "modelKey": "muse-image-ext",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/muse-image-ext/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio_urls",
+        "document_urls",
+        "image_urls",
+        "language",
+        "model",
+        "n",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "size",
+        "video_urls",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "up to 10 attachments"
+    },
+    "muse-video-ext": {
+      "modelKey": "muse-video-ext",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio_urls",
+        "document_urls",
+        "duration",
+        "extend_from_task_id",
+        "first_frame_image",
+        "generate_audio",
+        "generation_type",
+        "image_urls",
+        "image_with_roles",
+        "language",
+        "last_frame_image",
+        "model",
+        "n",
+        "negative_prompt",
+        "nsfw_check",
+        "output_format",
+        "prompt",
+        "resolution",
+        "size",
+        "video_urls",
+        "webhook"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 20,
+      "imageLimitEvidence": "image_urls, first_frame_image, last_frame_image, image_with_roles: 20"
+    },
+    "pixverse-v6": {
+      "modelKey": "pixverse-v6",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/pixverse-v6/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "audio",
+        "duration",
+        "extend_from_task_id",
+        "first_frame_image",
+        "generate_multi_clip_switch",
+        "image_urls",
+        "img_references",
+        "last_frame_image",
+        "model",
+        "motion_mode",
+        "negative_prompt",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "seed",
+        "size",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 7,
+      "imageLimitEvidence": "1-7 reference images"
+    },
+    "pixverse-v6-max": {
+      "modelKey": "pixverse-v6-max",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/pixverse-v6-max/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "duration",
+        "image_urls",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "quality",
+        "resolution",
+        "seed"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 1,
+      "imageLimitEvidence": "Supply 1 image"
+    },
+    "qwen-image-2.0": {
+      "modelKey": "qwen-image-2.0",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/qwen-image/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "negative_prompt",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "size"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "qwen-image-3.0": {
+      "modelKey": "qwen-image-3.0",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/qwen-image-3.0/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "image_urls",
+        "model",
+        "n",
+        "negative_prompt",
+        "nsfw_check",
+        "prompt",
+        "prompt_extend",
+        "prompt_extend_mode",
+        "resolution",
+        "size"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 3,
+      "imageLimitEvidence": "1-3 images"
+    },
+    "seed-audio-1.5": {
+      "modelKey": "seed-audio-1.5",
+      "kind": "audio",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md"
+      ],
+      "endpoint": "POST /v1/audios/generations",
+      "requestFields": [
+        "audio_config",
+        "audio_urls",
+        "dubbing_config",
+        "image_urls",
+        "include",
+        "model",
+        "output_format",
+        "prompt",
+        "task_type",
+        "video_urls",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 1,
+      "imageLimitEvidence": "accepts one reference image"
+    },
+    "seedance-2-6": {
+      "modelKey": "seedance-2-6",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "audio_urls",
+        "duration",
+        "generate_audio",
+        "image_urls",
+        "image_with_roles",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "output_format",
+        "prompt",
+        "resolution",
+        "return_last_frame",
+        "role",
+        "seed",
+        "size",
+        "tools",
+        "type",
+        "url",
+        "video_urls",
+        "watermark",
+        "web_search"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 30,
+      "imageLimitEvidence": "At most 30 images"
+    },
+    "seedream-5-5": {
+      "modelKey": "seedream-5-5",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/seedream-5-5/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "background",
+        "image_urls",
+        "layer_decomposition",
+        "layer_decomposition_options",
+        "max_images",
+        "model",
+        "n",
+        "nsfw_check",
+        "optimize_prompt_options",
+        "output_format",
+        "prompt",
+        "resolution",
+        "size",
+        "text_recognition",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "up to 10 reference images"
+    },
+    "suno-sounds-v6-mini": {
+      "modelKey": "suno-sounds-v6-mini",
+      "kind": "audio",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/audios/music/sounds.md"
+      ],
+      "endpoint": "POST /v1/music/generations/sounds",
+      "requestFields": [
+        "audio_format",
+        "bpm",
+        "key",
+        "model",
+        "prompt",
+        "type",
+        "version"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "suno-sounds-v6.1": {
+      "modelKey": "suno-sounds-v6.1",
+      "kind": "audio",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/audios/music/sounds.md"
+      ],
+      "endpoint": "POST /v1/music/generations/sounds",
+      "requestFields": [
+        "audio_format",
+        "bpm",
+        "key",
+        "model",
+        "prompt",
+        "type",
+        "version"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "suno-sounds-v6.1-wild": {
+      "modelKey": "suno-sounds-v6.1-wild",
+      "kind": "audio",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/audios/music/sounds.md"
+      ],
+      "endpoint": "POST /v1/music/generations/sounds",
+      "requestFields": [
+        "audio_format",
+        "bpm",
+        "key",
+        "model",
+        "prompt",
+        "type",
+        "version"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "suno-v6-mini": {
+      "modelKey": "suno-v6-mini",
+      "kind": "audio",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/audios/music/generation.md"
+      ],
+      "endpoint": "POST /v1/music/generations",
+      "requestFields": [
+        "audio_format",
+        "audio_weight",
+        "auto_lyrics",
+        "custom",
+        "custom_model_id",
+        "duration",
+        "instrumental",
+        "max_mode",
+        "model",
+        "negative_tags",
+        "persona_id",
+        "prompt",
+        "style",
+        "style_weight",
+        "title",
+        "variety",
+        "version",
+        "vocal_gender",
+        "weirdness_constraint"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "suno-v6.1": {
+      "modelKey": "suno-v6.1",
+      "kind": "audio",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/audios/music/generation.md"
+      ],
+      "endpoint": "POST /v1/music/generations",
+      "requestFields": [
+        "audio_format",
+        "audio_weight",
+        "auto_lyrics",
+        "custom",
+        "custom_model_id",
+        "duration",
+        "instrumental",
+        "max_mode",
+        "model",
+        "negative_tags",
+        "persona_id",
+        "prompt",
+        "style",
+        "style_weight",
+        "title",
+        "variety",
+        "version",
+        "vocal_gender",
+        "weirdness_constraint"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "suno-v6.1-wild": {
+      "modelKey": "suno-v6.1-wild",
+      "kind": "audio",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/audios/music/generation.md"
+      ],
+      "endpoint": "POST /v1/music/generations",
+      "requestFields": [
+        "audio_format",
+        "audio_weight",
+        "auto_lyrics",
+        "custom",
+        "custom_model_id",
+        "duration",
+        "instrumental",
+        "max_mode",
+        "model",
+        "negative_tags",
+        "persona_id",
+        "prompt",
+        "style",
+        "style_weight",
+        "title",
+        "variety",
+        "version",
+        "vocal_gender",
+        "weirdness_constraint"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "veo3.1-fast": {
+      "modelKey": "veo3.1-fast",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "enable_gif",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "veo3.1-fast-official": {
+      "modelKey": "veo3.1-fast-official",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "enhance_prompt",
+        "first_frame_image",
+        "generate_audio",
+        "last_frame_image",
+        "model",
+        "negative_prompt",
+        "nsfw_check",
+        "person_generation",
+        "prompt",
+        "resize_mode",
+        "resolution",
+        "sample_count",
+        "seed"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 2,
+      "imageLimitEvidence": "first_frame_image + last_frame_image"
+    },
+    "veo3.1-quality-official": {
+      "modelKey": "veo3.1-quality-official",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "enhance_prompt",
+        "first_frame_image",
+        "generate_audio",
+        "last_frame_image",
+        "model",
+        "negative_prompt",
+        "nsfw_check",
+        "person_generation",
+        "prompt",
+        "resize_mode",
+        "resolution",
+        "sample_count",
+        "seed"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 2,
+      "imageLimitEvidence": "first_frame_image + last_frame_image"
+    },
+    "viduq3": {
+      "modelKey": "viduq3",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/vidu-q3/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "duration",
+        "image_urls",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "seed"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 7,
+      "imageLimitEvidence": "1-7 images"
+    },
+    "viduq3-pro": {
+      "modelKey": "viduq3-pro",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/vidu-q3-pro/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "duration",
+        "image_urls",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "seed"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 2,
+      "imageLimitEvidence": "Maximum 2 images"
+    },
+    "viduq3-turbo": {
+      "modelKey": "viduq3-turbo",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/vidu-q3-pro/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "duration",
+        "image_urls",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "seed"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 2,
+      "imageLimitEvidence": "Maximum 2 images"
+    },
+    "viduq4-preview": {
+      "modelKey": "viduq4-preview",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/vidu-q4-preview/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "audio_url",
+        "audio_urls",
+        "duration",
+        "first_frame_image",
+        "image_urls",
+        "image_with_roles",
+        "last_frame_image",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "role",
+        "seed",
+        "size",
+        "url",
+        "video_url",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": true,
+      "hasLastFrameImage": true,
+      "maxImages": 15,
+      "imageLimitEvidence": "1–15 for reference"
+    },
+    "wan2.7": {
+      "modelKey": "wan2.7",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/wan2.7/generation.md",
+        "https://docs.apimart.ai/en/api-reference/videos/wan2.7-r2v/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "audio_url",
+        "duration",
+        "image_urls",
+        "image_with_roles",
+        "model",
+        "negative_prompt",
+        "nsfw_check",
+        "prompt",
+        "prompt_extend",
+        "resolution",
+        "seed",
+        "size",
+        "video_urls",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 2,
+      "imageLimitEvidence": "2 images:"
+    },
+    "wan2.7-image": {
+      "modelKey": "wan2.7-image",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/wan2.7-image/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "bbox_list",
+        "color_palette",
+        "enable_sequential",
+        "image_urls",
+        "model",
+        "n",
+        "negative_prompt",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "seed",
+        "size",
+        "thinking_mode",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 9,
+      "imageLimitEvidence": "Up to 9 images"
+    },
+    "wan2.7-image-pro": {
+      "modelKey": "wan2.7-image-pro",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/wan2.7-image/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "bbox_list",
+        "color_palette",
+        "enable_sequential",
+        "image_urls",
+        "model",
+        "n",
+        "negative_prompt",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "seed",
+        "size",
+        "thinking_mode",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 9,
+      "imageLimitEvidence": "Up to 9 images"
+    },
+    "wan3.0-video": {
+      "modelKey": "wan3.0-video",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "audio",
+        "audio_url",
+        "audio_urls",
+        "duration",
+        "file_url",
+        "generation_type",
+        "image_urls",
+        "image_with_roles",
+        "link_url",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "prompt_extend",
+        "resolution",
+        "seed",
+        "size",
+        "video_urls",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "Reference images: ≤ 10"
+    },
+    "wan3.0-video-prime": {
+      "modelKey": "wan3.0-video-prime",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "audio",
+        "audio_url",
+        "audio_urls",
+        "duration",
+        "file_url",
+        "generation_type",
+        "image_urls",
+        "image_with_roles",
+        "link_url",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "prompt_extend",
+        "resolution",
+        "seed",
+        "size",
+        "video_urls",
+        "watermark"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "Reference images: ≤ 10"
+    },
+    "whisper-1": {
+      "modelKey": "whisper-1",
+      "kind": "audio",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/audios/whisper-1.md"
+      ],
+      "endpoint": "POST /v1/audio/transcriptions",
+      "requestFields": [
+        "file",
+        "language",
+        "model",
+        "prompt",
+        "response_format",
+        "temperature"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    },
+    "z-image-turbo": {
+      "modelKey": "z-image-turbo",
+      "kind": "image",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/images/z-image-turbo/generation.md"
+      ],
+      "endpoint": "POST /v1/images/generations",
+      "requestFields": [
+        "model",
+        "nsfw_check",
+        "prompt",
+        "prompt_extend",
+        "resolution",
+        "size"
+      ],
+      "hasImageUrls": false,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": null,
+      "imageLimitEvidence": null
+    }
+  }
+}
