@@ -291,6 +291,45 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     expect(svgClasses(cnyHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
   })
 
+  it('单行浮框超长模型名让价时（sendCostHidden）：圆钮收成纯 ↑，完整约价留在悬停与读屏里，按钮 DOM 实例不变', async () => {
+    const costWithMenu = {
+      ...priced, unit: 'credits' as const, unitOptions, unitMenuHeading: '预计', onUnitChange: () => undefined,
+    }
+    for (const c of [priced, costWithMenu]) {
+      const html = render(<ComposerSendButton {...round} cost={c} />, false, true)
+      expect(visibleText(html)).toBe('')
+      expect(html).not.toContain('data-send-cost=')
+      expect(html.match(/<button/g)).toHaveLength(1)
+      expect(html).toContain('data-send-cost-trigger=""')
+      expect(html).toContain(`aria-description="${priced.description}"`)
+      expect(svgClasses(html)).toHaveLength(1)
+      expect(svgClasses(html)[0]).toMatch(/\btabler-icon-arrow-up\b/)
+    }
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    try {
+      const wrap = (hidden: boolean) => (
+        <ComposerBarYieldContext.Provider value={{ sendIconOnly: false, sendCostHidden: hidden, statusIconOnly: false }}>
+          <ComposerSendButton {...round} cost={costWithMenu} />
+        </ComposerBarYieldContext.Provider>
+      )
+      await act(() => root.render(wrap(false)))
+      const buttonBefore = host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')
+      expect(buttonBefore).toBeInstanceOf(HTMLButtonElement)
+      await act(() => root.render(wrap(true)))
+      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(buttonBefore)
+      expect(host.querySelector('[data-send-cost="credits"]')).toBeNull()
+      await act(() => root.render(wrap(false)))
+      expect(host.querySelector('button[data-composer-action="generate"]')).toBe(buttonBefore)
+      expect(host.querySelector('[data-send-cost="credits"]')).not.toBeNull()
+    } finally {
+      await act(() => root.unmount())
+      host.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('余额不足（板 ModelSurfaces cost.low-balance）：同一行换成「还差 N 积分 · 去充值 ↗」，缺额用 text-nomi-warning-ink 保证对比度，忙着时仍走忙态', () => {
     const lowBalance = {
       shortfallText: '还差 7.6 积分',

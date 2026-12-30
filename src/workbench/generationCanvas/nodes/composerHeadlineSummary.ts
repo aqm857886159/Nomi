@@ -58,6 +58,7 @@ export function controlDisplayValue(control: DynamicModelControl, meta: Record<s
  * 数小的先退；时长最后（它直接决定价格）。不在表里的值不进摘要。
  */
 const HEADLINE_DROP_RANK: Record<string, number> = { aspect_ratio: 0, size: 0, ratio: 0, generate_audio: 1, audio: 1, resolution: 2, duration: 3 }
+const RATIO_KEYS = new Set(['aspect_ratio', 'size', 'ratio'])
 
 export type HeadlinePart = { key: string; text: string; dropRank: number }
 
@@ -98,7 +99,10 @@ export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta
       return { key: control.key, text, dropRank: HEADLINE_DROP_RANK[control.key] ?? 0 }
     })
     .filter((part) => part.text)
-  return parts
+  // 比例处于默认「自动」且旁边已有清晰度 / 时长等有效信息时，省略冗余的「自动」（如「自动 · 1K」→「1K」）；
+  // 仅剩比例一个值时照旧保留「自动」，避免摘要胶囊变空。
+  const nonDefaultAutoRatio = parts.filter((part) => !(RATIO_KEYS.has(part.key) && part.text === autoLabel))
+  return nonDefaultAutoRatio.length > 0 ? nonDefaultAutoRatio : parts
 }
 
 /** 摘要从全到简的几档：全部 → 去掉退让序最小的一批 → …，至少留一个值。 */

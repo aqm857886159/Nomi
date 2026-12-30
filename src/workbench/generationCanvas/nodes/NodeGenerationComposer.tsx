@@ -555,6 +555,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           readMappings={readMappings}
           footer={{
             className: 'mt-auto pt-1',
+            singleLine: true,
             kindMismatch: modelAttempt === 'kind-mismatch',
             onAdvancedHeightChange: setAdvancedHeight,
             toolsLabel: t('generationCommon.composerBarV1.promptTools'),

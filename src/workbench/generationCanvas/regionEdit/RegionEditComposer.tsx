@@ -106,6 +106,7 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
           onParameterControlChange={(control, value) => setMeta(parameterControlChangePatch(control, value))}
           footer={{
             className: 'mt-auto pt-1',
+            singleLine: true,
             send: {
               title: missing ?? t('generationCommon.regionEdit.send'),
               busy,

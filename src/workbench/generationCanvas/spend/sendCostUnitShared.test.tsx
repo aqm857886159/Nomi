@@ -116,7 +116,7 @@ describe('约价单位：发送键、出高清、重拍样片、确认框主钮�
         expect({ place, ...amount }).toEqual({ place, unit, text: expected })
       }
     }
-    expect(seen.credits.send.text).toBe('约 21.6 积分')
+    expect(seen.credits.send.text).toBe('~21.6 积分')
     // 三种单位印出来的字互不相同：四处确实跟着切了，不是碰巧一样。
     expect(new Set([seen.credits.send.text, seen.cny.send.text, seen.usd.send.text]).size).toBe(3)
   })

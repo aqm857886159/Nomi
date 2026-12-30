@@ -11,7 +11,7 @@ export function NodePromptToolCluster({ ariaLabel, children }: { ariaLabel: stri
         aria-label={ariaLabel}
         data-prompt-tool-cluster="true"
         data-bar-segment="prompt-tools"
-        className="inline-flex shrink-0 items-center gap-0.5"
+        className="inline-flex shrink-0 items-center gap-0"
       >
         {children}
       </div>
