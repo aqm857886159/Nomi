@@ -83,7 +83,7 @@ describe("APIMart official capability ceiling remediation (Image / Video / Audio
     expect(langControl.options.length).toBeGreaterThanOrEqual(15);
     expect(tempControl).toMatchObject({ type: "number", min: 0, max: 1, step: 0.1 });
 
-    let sentFields: Record<string, string> = {};
+    const sentFields: Record<string, string> = {};
     const request = { kind: "transcribe" as const, prompt: "Nomi studio glossary", extras: { language: "es", temperature: 0.2, file: "https://example.com/clip.mp3" } };
     const params = taskTemplateParams(request, { vendorKey: "apimart", modelKey: "whisper-1", modelMeta: { archetypeId: "apimart-whisper" }, operation: mapping.create });
     const context = buildTemplateContext({ request, params, model: { modelKey: "whisper-1" }, modelKey: "whisper-1", apiKey: "fixture-only" });
