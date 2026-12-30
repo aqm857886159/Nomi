@@ -24,6 +24,8 @@ const LEGACY_AGENT_CONSENT_KEY = 'nomi:agent-consent-asked:v1'
 const LEGACY_AGENT_CONSENT_SCOPE_KEY = 'nomi:agent-consent-scope-asked:v2'
 /** 用户是否已完成过至少一轮 Agent 对话（用于延后首次遥测询问卡，避免新建空项目首屏打断）。 */
 const FIRST_AGENT_TURN_KEY = 'nomi:first-agent-turn-completed:v1'
+/** 引导清单图 33「拆片子第一次」：首次导入视频上画布时演一遍拆镜预览，跨会话只演一次。 */
+export const VIDEO_SPLIT_FIRST_DEMO_KEY = 'nomi:video-split-first-demo:v1'
 
 /** 同窗口内跨组件同步 onboardingState 持久标记变更的事件名（例如画布完成首图生成后通知空态询问卡）。 */
 export const ONBOARDING_STATE_SYNC_EVENT = 'nomi-onboarding-state-sync'
@@ -285,6 +287,34 @@ export function tryConsumeFirstGenerationTelemetry(): boolean {
 /** @internal 只给测试用 */
 export function resetOnboardingTelemetrySessionForTests(): void {
   promptShownReportedThisSession = false
+}
+
+/** 是否已看过「拆片子第一次」示范。localStorage 不可用时保守返回 true（不重复弹演示）。 */
+export function hasSeenVideoSplitFirstDemo(): boolean {
+  try {
+    return window.localStorage.getItem(VIDEO_SPLIT_FIRST_DEMO_KEY) === '1'
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+    return true
+  }
+}
+
+/** 记下已看过「拆片子第一次」示范，跨会话不再重复演。 */
+export function markVideoSplitFirstDemoSeen(): void {
+  try {
+    window.localStorage.setItem(VIDEO_SPLIT_FIRST_DEMO_KEY, '1')
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+  }
+}
+
+/** @internal 只给测试用 */
+export function resetVideoSplitFirstDemoForTests(): void {
+  try {
+    window.localStorage.removeItem(VIDEO_SPLIT_FIRST_DEMO_KEY)
+  } catch (error) {
+    ignoreStorageUnavailable(error)
+  }
 }
 
 export type ConsentMode = 'cn' | 'opt-in' | 'scope' | 'us'
