@@ -136,13 +136,14 @@ export function roundNumber(text) {
   return /^\d+$/.test(raw) ? Number(raw) : (CN[raw] ?? (raw.length === 2 && raw[0] === '十' ? 10 + (CN[raw[1]] ?? 0) : 0))
 }
 
-function hasConcreteOwner(instructions) {
+function hasOwnerAnswer(instructions, allowResearch) {
   const lines = [...instructions.matchAll(OWNER_LINE)]
   if (lines.length !== 1) return false
   const [, kind, answer] = lines[0]
   const target = answer.trim().replace(/。$/, '')
     .replace(/^[（(](.*)[）)]$/, '$1').trim()
     .replace(/^`(.*)`$/, '$1')
+  if (allowResearch && !kind && target === '待调研后定') return true
   if (kind !== '现成库' && OWNER_FILE.test(target)) return true
   return kind !== '唯一主人' && OWNER_PACKAGE.test(target) && !/^(?:none|na|tbd|todo|unknown|null)$/i.test(target)
 }
@@ -429,7 +430,8 @@ export function checkDispatchBrief(text, {
   const instructions = text.replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
   const wide = WHOLE_REPO_DELETE.exec(instructions)
   if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
-  problems.push(...secondCheckProblems(text, { name, acceptance: acceptance || isAcceptanceBrief(text, name) }))
+  const reviewing = acceptance || isAcceptanceBrief(text, name) || /^\s*(?:#{1,6}\s+)?V-/.test(text.split('\n', 1)[0])
+  problems.push(...secondCheckProblems(text, { name, acceptance: reviewing }))
   if (!implementation && !design && !acceptance && isReadOnlyBrief(text, name)) {
     for (const c of CHECKS) if (c.key !== '不碰清单' && !c.re.test(text)) problems.push(`缺${c.key}：${c.readOnlyHint ?? c.hint}`)
     return [...problems, ...localFullRunProblems(text), ...hardPartProblems(text, { name })]
@@ -440,13 +442,15 @@ export function checkDispatchBrief(text, {
   if (MODEL_FACING_TOOL_CHANGE.test(text) && !MODEL_FACING_TOOL_CHECKLIST.test(text)) problems.push('讲到模型可见工具改动：任务书必须引用 docs/engineering/model-facing-tool-checklist.md（先调研再动代码）')
   if (implementation && !DELETE_ANSWER.test(text)) problems.push('缺「删掉：」一行：先答这件事能不能直接删（选 / 不选，加一句理由），再写怎么修或怎么做（CLAUDE.md P5 三条路）')
   if (implementation || design) {
-    if (!hasConcreteOwner(instructions)) problems.push(OWNER_HINT)
+    const allowResearch = design && !implementation && !reviewing && !asksToChangeCode(instructions)
+    if (!hasOwnerAnswer(instructions, allowResearch)) {
+      problems.push(allowResearch ? OWNER_HINT + '只做设计探索也可写「归谁：待调研后定」。' : OWNER_HINT)
+    }
     problems.push(...callerAnswerProblems(text))
   }
   if (implementation || acceptance) problems.push(...goalContractProblems(text, { implementation }))
   const formatInstruction = '报告第一行以『通过』或『不通过』开头'
-  const acceptanceTitle = /^\s*(?:#{1,6}\s+)?V-/.test(text.split('\n', 1)[0])
-  if ((acceptance || acceptanceTitle || isAcceptanceBrief(text, name)) && !text.includes(formatInstruction)) {
+  if (reviewing && !text.includes(formatInstruction)) {
     problems.push(`验收任务书缺报告格式说明，请补上「${formatInstruction}」。`)
   }
   const scope = briefSection(text, '范围|scope').split(/^\s*(?:不在范围|范围外)[：:]/m, 1)[0]
