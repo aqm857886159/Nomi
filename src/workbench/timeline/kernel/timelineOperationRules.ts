@@ -241,18 +241,24 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
   },
   'caption-look'(timeline, { clipId, applyToAll, edit }) {
     return applyTextLayout(timeline, clip => {
-      if (clip.style !== 'caption' || (!applyToAll && clip.id !== clipId)) return
+      // 标题只认颜色这一项，且只改点名的那条；「所有字幕」不带上它。
+      const named = clip.id === clipId
+      if (clip.style === 'caption' ? !(named || applyToAll) : !(named && 'color' in edit)) return
       if ('preset' in edit || 'color' in edit) return { look: edit }
       if ('fontFamily' in edit) return { fontFamily: edit.fontFamily }
       return 'y' in edit ? { position: { y: edit.y } } : { scale: edit.scale }
     })
   },
   text(timeline, operation) {
+    // 标题只有浅底那一种画法：写了别的样子预设画不出来，不能回成功。
+    const titlePreset = (style: string) => operation.action !== 'remove' && style === 'title' && operation.look?.preset !== undefined && operation.look.preset !== 'legacy-bar'
+      && refuse('text_title_preset', 'operation.look.preset', 'Titles do not support caption presets')
     const layout = (next: KeptTimeline, id: string) => operation.action !== 'remove' && hasTextLayout(operation) ? applyTextLayout(next, clip => clip.id === id ? operation : undefined) : next
     if (operation.action === 'add') {
       const { id, text, style, startFrame, endFrame, sourceNodeId } = operation
       if (takenIds(timeline).has(id)) refuse('text_id_conflict', 'operation.id', `${id} is already used`)
       requireTextRange(startFrame, endFrame)
+      titlePreset(style)
       const added = atFreeSpan(timeline, bringIn(withDefaultLook({ id, text, style, ...(sourceNodeId ? { sourceNodeId } : {}), startFrame, endFrame })))
       return layout({ ...timeline, textClips: [...timeline.textClips, added] }, id)
     }
@@ -261,6 +267,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (operation.action === 'remove') return { ...timeline, textClips: timeline.textClips.filter((item) => item !== clip) }
     const { text = clip.text, style = clip.style, startFrame = clip.startFrame, endFrame = clip.endFrame } = operation
     requireTextRange(startFrame, endFrame)
+    titlePreset(style)
     const next = layout(text === clip.text && style === clip.style ? timeline : withTextClip(timeline, id, { ...choose(clip, 'style', style), text }), id)
     return startFrame === clip.startFrame && endFrame === clip.endFrame ? next : retimeText(next, next.textClips.find((item) => item.id === id) ?? clip, startFrame, endFrame)
   },
