@@ -119,3 +119,29 @@ test('model-doc-check.sh：修改 electron/shared/modelArchetypes/ 下原型文�
   const missTest = runModelDocHook('/repo/electron/shared/modelArchetypes/builtInCatalog.test.ts')
   assert.equal(missTest, null)
 })
+
+test('图片、音频、文本能力文件都触发模型文档检查', () => {
+  for (const file of ['imageCapabilities/model.ts', 'audioCapabilities/model.ts', 'textModelCapabilities.ts']) {
+    const hit = runModelDocHook('/repo/electron/shared/' + file)
+    assert.match(hit?.hookSpecificOutput?.additionalContext ?? '', /R5\.1/)
+  }
+})
+
+test('自动压缩保留用户消息，过滤四种现行提醒，手动压缩不写卡', () => {
+  const root = makeTempDir('nomi-handoff-')
+  const transcript = path.join(root, 'session log.jsonl')
+  const card = path.join(root, '.claude/handoff/latest.md')
+  const messages = ['【接模型】', '【先查别人】', '【反复修】', '【派工】', '继续上次工作']
+  fs.writeFileSync(transcript, messages.map(content => JSON.stringify({ role: 'user', content })).join('\n'))
+  for (const trigger of ['manual', 'auto']) {
+    const result = spawnSync('bash', [path.join(repoRoot, 'scripts/claude-hooks/handoff-write.sh')], {
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      input: JSON.stringify({ trigger, transcript_path: transcript }),
+    })
+    assert.equal(result.status, 0)
+    assert.equal(fs.existsSync(card), trigger === 'auto')
+  }
+  const text = fs.readFileSync(card, 'utf8')
+  assert.match(text, /继续上次工作/)
+  assert.doesNotMatch(text, /【/)
+})

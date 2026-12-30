@@ -12,7 +12,6 @@ const SRC = fileURLToPath(new URL('../../../', import.meta.url))
 
 const EXISTING_VIEWPORT_BREAKPOINTS = new Set([
   'src/ui/browser/popover/BrowserAssetPopoverView.tsx max-[760px]:',
-  'src/workbench/onboarding/HandbookPanel.tsx max-[560px]:',
   'src/workbench/preview/EditingLayoutMenu.tsx max-[1440px]:',
   'src/workbench/generationCanvas/components/generationCanvasGeometry.ts window.innerWidth < 700',
 ])

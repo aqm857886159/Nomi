@@ -56,7 +56,6 @@ import { acceptsClipDropTypes } from '../nodes/clipNodeDrop'
 import { CANVAS_DRAGGING_OWNER, beginCanvasDragging, type CanvasDragLease } from '../components/canvasDraggingFlag'
 import {
   BROWSER_ASSET_DRAG_MIME,
-  LEGACY_BROWSER_ASSET_DRAG_MIME,
   handleCanvasStageDrop,
 } from '../components/canvasStageDrop'
 import {
@@ -541,7 +540,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
 
   const handleDragOver = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
     if (readOnly) return
-    const droppableTypes = ['Files', WORKSPACE_FILE_DRAG_MIME, ASSET_LIBRARY_DRAG_MIME, BROWSER_ASSET_DRAG_MIME, LEGACY_BROWSER_ASSET_DRAG_MIME, CANVAS_RESULT_DRAG_MIME]
+    const droppableTypes = ['Files', WORKSPACE_FILE_DRAG_MIME, ASSET_LIBRARY_DRAG_MIME, BROWSER_ASSET_DRAG_MIME, CANVAS_RESULT_DRAG_MIME]
     if (droppableTypes.some((type) => event.dataTransfer.types.includes(type))) {
       event.preventDefault()
       event.dataTransfer.dropEffect = 'copy'

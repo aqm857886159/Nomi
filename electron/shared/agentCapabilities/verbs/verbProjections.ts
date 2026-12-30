@@ -112,8 +112,8 @@ export const READ_SCRIPT_SCOPE_DEFAULT: DocumentReadInput["scope"] = "full";
 const searchLibraryHostSchema = librarySearchSemanticInputSchema;
 export const searchLibraryModelSchema = searchLibraryHostSchema.omit({ operation: true }).extend({
   query: searchLibraryHostSchema.shape.query.describe("Search keywords."),
-  kind: searchLibraryHostSchema.shape.kind.describe("Filter: image, video or skill."),
-  language: searchLibraryHostSchema.shape.language.describe("Preferred language rank boost (never filters)."),
+  kind: searchLibraryHostSchema.shape.kind.describe("Kind filter."),
+  language: searchLibraryHostSchema.shape.language.describe("Ranks this language first."),
   model: searchLibraryHostSchema.shape.model.describe("Model keyword filter."),
 });
 
@@ -137,7 +137,7 @@ export const SEARCH_LIBRARY_HOST_FILL: HostFill<typeof searchLibraryHostSchema, 
 const cancelJobHostSchema = exportWriteSemanticInputSchema.options[1];
 
 export const cancelJobModelSchema = cancelJobHostSchema.omit({ operation: true }).extend({
-  domain: taskDomainSchema.describe("Domain from taskRef."),
+  domain: taskDomainSchema.describe("From taskRef."),
   jobId: cancelJobHostSchema.shape.jobId.describe("The job to cancel."),
 });
 
@@ -153,7 +153,7 @@ export const CANCEL_JOB_HOST_FILL: HostFill<typeof cancelJobHostSchema, typeof c
 const exportVideoHostSchema = exportWriteSemanticInputSchema.options[0];
 
 export const exportVideoModelSchema = exportVideoHostSchema.omit({ operation: true }).extend({
-  expectedRevision: exportVideoHostSchema.shape.expectedRevision.describe("The timeline revision from read_timeline."),
+  expectedRevision: exportVideoHostSchema.shape.expectedRevision.describe("From read_timeline."),
   outputName: exportVideoHostSchema.shape.outputName.describe("File name without extension."),
   resolution: exportVideoHostSchema.shape.resolution.describe("Output resolution."),
   quality: exportVideoHostSchema.shape.quality.describe("Encoding quality preset."),
@@ -198,7 +198,7 @@ export const DELETE_FROM_CANVAS_HOST_FILL:
  * `check:model-face-frozen` 当场拦住。
  */
 export const startModelSetupModelSchema = modelSetupOpenInputSchema.extend({
-  provider: modelSetupOpenInputSchema.shape.provider.describe("Optional provider name."),
+  provider: modelSetupOpenInputSchema.shape.provider.describe("Provider name."),
 });
 
 // ── undo · timeline.write ────────────────────────────────────────────────────
@@ -241,8 +241,9 @@ export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof gene
 const checkJobHostSchema = exportReadSemanticInputSchema.options[0];
 
 export const checkJobModelSchema = checkJobHostSchema.omit({ operation: true }).extend({
-  domain: taskDomainSchema.describe("Domain from taskRef (never infer from node ID)."),
-  jobId: checkJobHostSchema.shape.jobId.describe("Job id from taskRef."),
+  domain: taskDomainSchema.describe("From taskRef."),
+  jobId: checkJobHostSchema.shape.jobId.describe("From taskRef."),
+  untilDone: z.boolean().optional().describe("Wait for it to finish."),
 });
 
 /** @internal 只给测试用 */

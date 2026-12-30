@@ -26,7 +26,7 @@ describe('shot table read-through view', () => {
   // 响的检测器，防「每个显示处各写一遍 toFixed」那一族回归（P1：精度只有一个 owner）。
   it('keeps the shot table display layer free of its own rounding', () => {
     const here = path.dirname(fileURLToPath(import.meta.url))
-    for (const file of ['ShotTableGrid.tsx', 'selectShotTableRows.ts']) {
+    for (const file of ['ShotTableGrid.tsx', 'ReadingTable.tsx', 'selectShotTableRows.ts']) {
       const source = readFileSync(path.join(here, file), 'utf8')
       expect(source, `${file} must not round shot times itself`).not.toMatch(/toFixed|Math\.round|toPrecision/)
     }

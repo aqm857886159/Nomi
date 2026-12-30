@@ -316,7 +316,8 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
         action: { kind: 'interrupt_generation', nodeId: 'local' }, attemptCount: 2,
         historyAttempts: [{ id: 'run:older', action: null }],
       })
-      expect(view.summary).toMatchObject({ running: 1, overallProgressPercent: 40 })
+      expect(view.summary.running).toBe(1)
+      expect(view.summary).not.toHaveProperty('overallProgressPercent')
     }
   })
   const sample = {
@@ -526,7 +527,7 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     ])
   })
 
-  it('D2a/D2b：已完成未过期样片直接提供「出高清」动作、已过期不给；活跃批次计算整体进度环百分比与今日账单', () => {
+  it('已完成未过期样片提供「出高清」动作、已过期不给；活跃批次保留单镜进度与今日账单', () => {
     const sampleDraft = {
       id: 'res-sample-hd',
       type: 'video' as const,
@@ -574,8 +575,9 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     const view = buildTaskCenterView({ projectId: 'project-test', entries: liveEntries, batches: batchMap, nodes, fallbackTitle: 'Shot', now: T0 + HOUR })
     const fast = summarizeTaskCenterGeneration({ projectId: 'project-test', entries: liveEntries, batches: batchMap, nodes })
     expect(view.summary).toEqual(fast)
-    // 批次内 3 镜：1 完成(100) + 1 运行中(60) + 1 排队(0) = 53%
-    expect(view.summary.overallProgressPercent).toBe(53)
+    expect(view.summary).toMatchObject({ running: 1, queued: 1 })
+    expect(view.summary).not.toHaveProperty('overallProgressPercent')
+    expect(view.rows.find((row) => row.nodeId === 's-running')?.percent).toBe(60)
     expect(view.rows.find((r) => r.nodeId === 's-sample')).toMatchObject({
       isBatchMember: true,
       batchTotal: 3,

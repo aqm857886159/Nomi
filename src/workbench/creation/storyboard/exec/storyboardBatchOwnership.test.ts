@@ -254,7 +254,7 @@ it.each(entries.flatMap(entry => endings.map(ending => ({ entry, ending }))))('B
 })
 
 it.each(['main', 'keyframe'] as const)('B6: taking over the %s with a run excludes the entire keyframe/main shot', async part => {
-  const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', keyframe: { enabled: true } }; seed(current)
+  const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] }; seed(current)
   const main = useGenerationCanvasStore.getState().addNode({ kind: 'video', prompt: 'main', meta: { storyboardDesignId: 'design', shotId: 'shot-2' } })
   const key = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'key', meta: { storyboardDesignId: 'design', shotId: 'shot-2', storyboardKeyframe: true } })
   const release = holdAnchors(), batch = editor(current).runBatch()

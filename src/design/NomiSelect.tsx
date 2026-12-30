@@ -194,12 +194,14 @@ export function NomiSelect({
 }: NomiSelectProps): JSX.Element {
   const { t } = useTranslation()
   const [more, setMore] = React.useState(false)
+  const [chipsOpenRow, setChipsOpenRow] = React.useState<string | null>(null)
   const [search, setSearch] = React.useState('')
   const combobox = useCombobox({
     onDropdownClose: () => {
       combobox.resetSelectedOption()
       setSearch('')
       setMore(false)
+      setChipsOpenRow(null)
       if (optionsRef.current) {
         optionsRef.current.scrollTop = 0
         optionsRef.current.style.maxHeight = ''
@@ -298,8 +300,8 @@ export function NomiSelect({
                   </span>
                 ) : null}
                 {option.chips?.length ? (
-                  <span className="flex shrink-0 items-center gap-1">
-                    {option.chips.slice(0, MAX_ROW_CHIPS).map((chip) => (
+                  <span className={cn('flex shrink-0 items-center gap-1', chipsOpenRow === option.value && 'max-w-[180px] flex-wrap justify-end')}>
+                    {option.chips.slice(0, chipsOpenRow === option.value ? undefined : MAX_ROW_CHIPS).map((chip) => (
                       <button
                         key={chip.value}
                         type="button"
@@ -321,10 +323,20 @@ export function NomiSelect({
                         {chip.label}
                       </button>
                     ))}
-                    {option.chips.length > MAX_ROW_CHIPS ? (
-                      <span className="text-micro leading-none text-nomi-ink-40">
+                    {option.chips.length > MAX_ROW_CHIPS && chipsOpenRow !== option.value ? (
+                      <button
+                        type="button"
+                        title={option.chips.slice(MAX_ROW_CHIPS).map((chip) => chip.label).join(' · ')}
+                        className="cursor-pointer rounded-pill px-1 py-[1px] text-micro leading-none text-nomi-ink-40 hover:text-nomi-accent"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          setChipsOpenRow(option.value)
+                        }}
+                      >
                         {t('common.plusMore', { count: option.chips.length - MAX_ROW_CHIPS })}
-                      </span>
+                      </button>
                     ) : null}
                   </span>
                 ) : null}
@@ -337,7 +349,7 @@ export function NomiSelect({
           </React.Fragment>
         )
       }),
-    [visibleOptions, value, hasRichRows, searchable, onChipChange, t],
+    [visibleOptions, value, hasRichRows, searchable, onChipChange, t, chipsOpenRow],
   )
 
   // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。只剩图标时连下拉小箭头一起收（和提示词工具那排纯图标钮同一个样子，

@@ -1,9 +1,14 @@
 // 盘上那份剧本的读和写（项目没在窗口里打开时）。正文怎么读、怎么写不在这里定：和窗口共用
 // shared/document/documentContent，这里只负责「哪一篇」和「放回整份记录」。写只由网关在写盘队列里调用，见 gateway.ts。
 import { documentContentHash, documentPlainText, mintDocumentId, storedDocuments, writeDocumentContent } from '../shared/document/documentContent'
+import type { DocumentReadInput, DocumentReadResult } from '../shared/agentCapabilities/documentRead'
 import type { DocumentWholeWrite, DocumentWriteResult } from '../shared/agentCapabilities/documentWrite'
+import { DOCUMENT_POSITION_UNAVAILABLE_ADVICE } from '../shared/surfacePortBinding'
 import { readProject, type ProjectRecord } from '../projects/repository'
 import { normalizeSnapshot } from './canvasGraph'
+import { readProjectFromOutside } from './projectOutsideAccess'
+import { RendererUnavailableError, requestRenderer } from './rendererBridge'
+import { RpcError, throwIfRequestAborted } from './rpcError'
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -30,8 +35,47 @@ export function documentWriteTarget(projectId: string): { projectName: string } 
   return { projectName: projectOf(projectId).name }
 }
 
-/** 外部没有光标：要选区也按整篇读，不编一个范围。真的选区由窗口里的编辑器回答。 */
-export function readProjectDocument(projectId: string, documentId: string | undefined): { text: string } {
+function selectionUnavailable(): never {
+  throw new RpcError(DOCUMENT_POSITION_UNAVAILABLE_ADVICE.message, 409, {
+    code: 'document_position_unavailable',
+    nextAction: DOCUMENT_POSITION_UNAVAILABLE_ADVICE.nextAction,
+    capability: 'document.read',
+  })
+}
+
+/** 选区只由当前项目的编辑器回答。盘上没有选区。 */
+export async function readProjectDocument(
+  projectId: string,
+  documentId: string | undefined,
+  scope: DocumentReadInput['scope'],
+  signal?: AbortSignal,
+): Promise<DocumentReadResult> {
+  throwIfRequestAborted(signal)
+
+  if (scope === 'selection') {
+    const reply = await readProjectFromOutside(
+      { projectId, ...(signal ? { signal } : {}) },
+      async () => {
+        try {
+          return await requestRenderer(
+            'document.read',
+            { projectId, documentId, scope },
+            15_000,
+          )
+        } catch (error) {
+          if (error instanceof RendererUnavailableError) return null
+          throw error
+        }
+      },
+      async () => null,
+    )
+
+    throwIfRequestAborted(signal)
+    const text = record(reply).text
+    if (typeof text !== 'string' || text.length === 0) selectionUnavailable()
+    return { text }
+  }
+
   const { documents, at } = locate(record(projectOf(projectId).payload), documentId)
   if (at >= documents.length) throw notFound()
   return { text: documentPlainText(record(documents[at]).contentJson) }

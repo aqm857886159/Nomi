@@ -5,6 +5,7 @@ import {
   cleanFraming,
   clipFramingImpact,
   computeFramedRect,
+  hasFramingBarsChoice,
   keepFilled,
   resolveClipFraming,
 } from './clipFraming'
@@ -162,5 +163,37 @@ describe('clipFramingImpact', () => {
     expect(clipFramingImpact({ type: 'video' }, '9:16')).toBeUndefined()
     expect(clipFramingImpact({ type: 'video' }, '9:16', 16 / 9)).toMatchObject({ kind: 'bars', edges: 'top-bottom' })
     expect(clipFramingImpact({ type: 'audio', sourceAspectRatio: 16 / 9 }, '9:16')).toBeUndefined()
+  })
+})
+
+describe('hasFramingBarsChoice', () => {
+  it('shows unknown sources and hides identical aspect ratios', () => {
+    expect(hasFramingBarsChoice({ type: 'video' }, '16:9')).toBe(true)
+    expect(hasFramingBarsChoice({
+      type: 'video', sourceAspectRatio: 16 / 9,
+    }, '16:9')).toBe(false)
+  })
+
+  it.each([
+    [0.97, false],
+    [0.9699, true],
+    [1 / 0.97, false],
+    [1 / 0.9699, true],
+  ] as const)('uses the automatic crop boundary at %f', (sourceAspectRatio, visible) => {
+    const clip = {
+      type: 'video' as const,
+      sourceAspectRatio,
+      framings: { every: { ...DEFAULT_CLIP_FRAMING, fit: 'cover' as const } },
+    }
+    expect(hasFramingBarsChoice(clip, '1:1')).toBe(visible)
+  })
+
+  it('preserves the choice for an explicitly contained close-fit clip', () => {
+    const clip = { type: 'video' as const, sourceAspectRatio: 480 / 832 }
+    expect(hasFramingBarsChoice(clip, '9:16')).toBe(false)
+    expect(hasFramingBarsChoice({
+      ...clip,
+      framings: { every: DEFAULT_CLIP_FRAMING },
+    }, '9:16')).toBe(true)
   })
 })

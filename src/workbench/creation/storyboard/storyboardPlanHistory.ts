@@ -23,6 +23,45 @@ function sameJson(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
 }
 
+function singleFramePromptEditKey(shotId: string, before: PlanShot, after: PlanShot): string | null {
+  const bFrames = before.frames ?? []
+  const aFrames = after.frames ?? []
+  if (bFrames.length !== aFrames.length || bFrames.length === 0) return null
+  const { frames: _bf, ...restBefore } = before
+  const { frames: _af, ...restAfter } = after
+  if (!sameJson(restBefore, restAfter)) return null
+  let hitFrameId: string | null = null
+  for (let i = 0; i < bFrames.length; i += 1) {
+    const bf = bFrames[i]!
+    const af = aFrames[i]!
+    if (bf === af) continue
+    if (bf.id !== af.id || bf.role !== af.role || bf.source.kind !== 'generate' || af.source.kind !== 'generate') return null
+    if (bf.source.prompt === af.source.prompt) return null
+    const { prompt: _bp, ...bSrcRest } = bf.source
+    const { prompt: _ap, ...aSrcRest } = af.source
+    if (!sameJson(bSrcRest, aSrcRest)) return null
+    if (hitFrameId !== null) return null
+    hitFrameId = bf.id
+  }
+  return hitFrameId ? `shot:${shotId}:frame:${hitFrameId}:prompt` : null
+}
+
+function singleTransitionPromptEditKey(shotId: string, before: PlanShot, after: PlanShot): string | null {
+  const { frameTransitions: bt = [], ...restBefore } = before
+  const { frameTransitions: at = [], ...restAfter } = after
+  if (!sameJson(restBefore, restAfter)) return null
+  const mapBefore = new Map(bt.map((item) => [`${item.fromFrameId}:${item.toFrameId}`, item.prompt]))
+  const mapAfter = new Map(at.map((item) => [`${item.fromFrameId}:${item.toFrameId}`, item.prompt]))
+  const allKeys = new Set([...mapBefore.keys(), ...mapAfter.keys()])
+  let changedKey: string | null = null
+  for (const key of allKeys) {
+    if ((mapBefore.get(key) ?? '') === (mapAfter.get(key) ?? '')) continue
+    if (changedKey !== null) return null
+    changedKey = key
+  }
+  return changedKey ? `shot:${shotId}:transition:${changedKey}:prompt` : null
+}
+
 function shotTextFieldKey(before: PlanShot, after: PlanShot): string | null {
   const id = stableShotId(before)
   if (id !== stableShotId(after)) return null
@@ -31,14 +70,7 @@ function shotTextFieldKey(before: PlanShot, after: PlanShot): string | null {
     const { prompt: _ap, promptSegments: _as, ...restAfter } = after
     return sameJson(restBefore, restAfter) ? `shot:${id}:prompt` : null
   }
-  if (before.keyframe?.enabled && after.keyframe?.enabled && before.keyframe.prompt !== after.keyframe.prompt) {
-    const { keyframe: bk, ...restBefore } = before
-    const { keyframe: ak, ...restAfter } = after
-    const { prompt: _bp, ...bkRest } = bk
-    const { prompt: _ap, ...akRest } = ak
-    return sameJson(restBefore, restAfter) && sameJson(bkRest, akRest) ? `shot:${id}:keyframe.prompt` : null
-  }
-  return null
+  return singleFramePromptEditKey(id, before, after) ?? singleTransitionPromptEditKey(id, before, after)
 }
 
 function anchorTextFieldKey(before: PlanAnchor, after: PlanAnchor): string | null {

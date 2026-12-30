@@ -77,3 +77,13 @@ it('「几镜都这样」：全片一步改完、一步撤回；已经都一样�
   act(() => { store().undoTimeline() })
   expect(fits()).toEqual(['cover', undefined, undefined])
 })
+
+it('手选铺满超过自动裁切上限时，仍可选择留黑边', () => {
+  open([makeVideoClip({
+    sourceAspectRatio: (16 / 9) * 0.9699,
+    framings: {
+      '16:9': { fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 },
+    },
+  })], '16:9')
+  expect(bars()).not.toBeNull()
+})

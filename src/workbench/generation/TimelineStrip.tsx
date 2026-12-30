@@ -24,12 +24,13 @@ export function TimelineStrip({ onExpand, label, expandLabel, icon, expandIcon }
     const clips = (timeline.tracks ?? []).flatMap((track) => track.clips ?? [])
     const clipCount = clips.length + (timeline.textClips?.length ?? 0)
     const durationLabel = timelineTimecodePrecise(computeTimelineDuration(timeline), timeline.fps)
-    const thumbs = clips
-      .filter((clip) => clip.type !== 'audio')
+    const visualClips = clips.filter((clip) => clip.type !== 'audio')
+    const thumbs = visualClips
       .sort((a, b) => a.startFrame - b.startFrame)
       .slice(0, MAX_THUMBS)
       .map((clip) => ({ id: clip.id, url: clip.thumbnailUrl || (clip.type === 'image' ? clip.url : undefined) }))
-    return { clipCount, durationLabel, thumbs, more: Math.max(0, clips.length - MAX_THUMBS) }
+    const more = Math.max(0, visualClips.length - thumbs.length)
+    return { clipCount, durationLabel, thumbs, more }
   }, [timeline])
   return (
     <button
@@ -55,8 +56,8 @@ export function TimelineStrip({ onExpand, label, expandLabel, icon, expandIcon }
             ? <img key={thumb.id} src={thumb.url} alt="" className="h-[18px] w-[30px] shrink-0 rounded-sm object-cover" />
             : <span key={thumb.id} className="h-[18px] w-[30px] shrink-0 rounded-sm bg-nomi-ink-10" />
         ))}
-        {summary.more ? <span className="pl-1 text-micro text-nomi-ink-40">+{summary.more}</span> : null}
       </span>
+      {summary.more ? <span className="shrink-0 text-micro text-nomi-ink-40" aria-hidden="true">+{summary.more}</span> : null}
       <span className="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60" aria-hidden="true">{expandIcon}</span>
     </button>
   )

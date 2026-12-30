@@ -170,3 +170,32 @@ describe('handleCanvasStageDrop — 落在松手的那一点', () => {
     expect(second?.position).toEqual(first?.position)
   })
 })
+
+describe('browser asset drag protocol', () => {
+  it('reads the canonical browser MIME exactly once on an empty drop', () => {
+    const event = libraryDrop([])
+    const getData = vi.fn((_type: string) => '')
+    event.dataTransfer.getData = getData
+
+    handleCanvasStageDrop(event, dropCtx)
+
+    const browserReads = getData.mock.calls
+      .map(([type]) => type)
+      .filter((type) => /^application\/x-nomi-(?:browser-)?assets$/.test(type))
+
+    expect(browserReads).toEqual(['application/x-nomi-assets'])
+  })
+
+  it('accepts a canonical browser prompt drop', () => {
+    const event = libraryDrop([])
+    event.preventDefault = vi.fn()
+    event.dataTransfer.getData = (type: string) =>
+      type === 'application/x-nomi-assets'
+        ? JSON.stringify([{ id: 'p1', type: 'prompt', prompt: 'test' }])
+        : ''
+
+    handleCanvasStageDrop(event, dropCtx)
+
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+  })
+})

@@ -179,12 +179,11 @@ const VENDOR_IDENTITY_FIELDS = new Set([
   'providerKey', 'provider', 'providers',
 ])
 /**
- * 历史单一供应商上下文或碰撞消歧受控存量（原 scripts/model-identity-baseline.json 5 处，只减不增）：
+ * 历史单一供应商上下文或碰撞消歧受控存量（只减不增）：
  * 按「文件路径 → 允许的精确成员签名数组」逐处核对，避免整文件豁免导致同文件新增裸 modelKey 漏网。
  */
 export const MODEL_IDENTITY_FROZEN_ALLOWLIST = Object.freeze({
   'src/workbench/ai/assistantModelIdentity.ts': Object.freeze(['modelKey']), // labelForModel 碰撞消歧探测器：故意只按 modelKey 数重名供应商
-  'src/workbench/api/taskApi.ts': Object.freeze(['modelKey,revisionId,taskKind', 'modelKey,revisionId,taskKind']), // ComfyUI 候选认证：vendor 在首参或由全局唯一 revisionId 定界
   'src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts': Object.freeze(['archetype,modelKey']), // normalizeArchetypeVariantMeta：已在确定 ModelArchetype 内折叠旧变体串
   'src/workbench/observability/classifyError.ts': Object.freeze(['modelKey,registered,requested']), // modelKindFix 诊断载荷投影
 })

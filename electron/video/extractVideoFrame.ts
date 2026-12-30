@@ -35,9 +35,9 @@ type ExtractVideoFramePayload = {
 type ExtractVideoFrameResult = { url: string };
 
 type ExtractVideoFrameOptions = {
-  /** 可信主进程交互断言（IPC 按 sender 会话签发）；后台调用方（审片环/拆解）不传，只固定磁盘身份。 */
+  /** 可信主进程交互断言（IPC 按 sender 会话签发）；后台调用方不传，只固定磁盘身份。 */
   assertCurrent?: () => void;
-  /** 拆解的停止信号：abort 后下载 / 探测 / ffmpeg 子进程一起停，抽出来的帧也不发布。不传 = 跑完为止。 */
+  /** 停止信号：abort 后下载 / 探测 / ffmpeg 子进程一起停，抽出来的帧也不发布。不传 = 跑完为止。 */
   signal?: AbortSignal;
 };
 
@@ -88,6 +88,9 @@ export async function resolveVideoLocalPath(
   throw new VideoFrameError(`无法识别的视频地址：${videoUrl.slice(0, 80)}`);
 }
 
+/** ffmpeg 的 `-q:v`：jpg 看不出压过。 */
+const FRAME_QUALITY = "3";
+
 /** 末尾留出的余量：避开 EOF 黑帧 / 解码边界（尾帧与「截帧 → 当前帧」播到最后一刻共用）。 */
 const END_MARGIN_SECONDS = 0.1;
 
@@ -133,18 +136,57 @@ function runFfmpeg(ffmpegPath: string, args: string[], signal?: AbortSignal): Pr
   });
 }
 
-/**
- * 抽一帧落成项目素材。失败一律抛 VideoFrameError —— **绝不返回视频/封面冒充**
- * （resolver 的「不冒充」不变量靠这里兜底：上游拿到 error 就标人话错误、不裸跑）。
- */
+/** 从视频里切出一帧的字节。失败一律抛 VideoFrameError —— **绝不返回视频/封面冒充**。 */
+async function cutFrame(
+  { videoUrl, which, projectId }: ExtractVideoFramePayload,
+  extension: "png" | "jpg",
+  signal?: AbortSignal,
+): Promise<Buffer> {
+  const ffmpegPath = resolveFfmpegPath();
+  if (!ffmpegPath) throw new VideoFrameError("找不到 ffmpeg 可执行文件");
+  const { filePath, cleanup } = await resolveVideoLocalPath(videoUrl, projectId, signal);
+  const outPath = path.join(os.tmpdir(), `nomi-frame-${crypto.randomUUID()}.${extension}`);
+  try {
+    const ss = await resolveSeekSeconds(filePath, which, signal);
+    // 输入端粗 seek（快速跳过）+ 输出端精 seek（解码精确到目标帧）—— 又快又准，
+    // 避开 -sseof 在部分封装上的不稳（handoff §5 坑）。
+    const inputSeek = Math.max(0, ss - 2);
+    signal?.throwIfAborted();
+    await runFfmpeg(ffmpegPath, [
+      "-y",
+      "-ss", String(inputSeek),
+      "-i", filePath,
+      "-ss", String(ss - inputSeek),
+      "-frames:v", "1",
+      "-q:v", FRAME_QUALITY,
+      "-update", "1",
+      outPath,
+    ], signal);
+    if (!fs.existsSync(outPath) || fs.statSync(outPath).size === 0) {
+      throw new VideoFrameError("ffmpeg 未产出有效帧图");
+    }
+    // 子进程恰好写完、信号才到：这一帧也不发布、不进缓存。
+    signal?.throwIfAborted();
+    return fs.readFileSync(outPath);
+  } finally {
+    cleanup();
+    try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch { /* non-fatal */ }
+  }
+}
+
+function assertFramePayload({ videoUrl, projectId }: ExtractVideoFramePayload): void {
+  if (!videoUrl || typeof videoUrl !== "string") throw new VideoFrameError("缺少源视频地址");
+  if (!projectId || typeof projectId !== "string") throw new VideoFrameError("缺少 projectId");
+}
+
+/** 用户自己要的一帧（截帧、镜头接力）：落成项目素材，进素材库。 */
 export async function extractVideoFrameToAsset(
   payload: ExtractVideoFramePayload,
   options: ExtractVideoFrameOptions = {},
 ): Promise<ExtractVideoFrameResult> {
-  const { videoUrl, which, projectId } = payload;
+  assertFramePayload(payload);
+  const { which, projectId } = payload;
   const { signal } = options;
-  if (!videoUrl || typeof videoUrl !== "string") throw new VideoFrameError("缺少源视频地址");
-  if (!projectId || typeof projectId !== "string") throw new VideoFrameError("缺少 projectId");
   signal?.throwIfAborted();
   // 动作起点固定项目身份（根目录 + 完整绑定 + 交互断言），ffmpeg 之后的发布只认这一份，不再按 projectId 现查目录。
   const context = await captureAssetWriteContext(projectId, payload.projectBinding, options.assertCurrent);
@@ -155,48 +197,39 @@ export async function extractVideoFrameToAsset(
     if (cached) return { url: cached };
   }
 
-  const ffmpegPath = resolveFfmpegPath();
-  if (!ffmpegPath) throw new VideoFrameError("找不到 ffmpeg 可执行文件");
+  const bytes = await cutFrame(payload, "png", signal);
+  const label = which === "first" ? "first" : which === "last" ? "last" : `at-${which}s`;
+  const record = await writeGeneratedAsset(projectId, bytes, `frame-${label}-${crypto.randomUUID().slice(0, 8)}.png`, "image/png", {
+    kind: "generated",
+    source: "video-frame",
+  }, "image", context) as { data?: { url?: string } };
+  const url = record?.data?.url;
+  if (!url) throw new VideoFrameError("抽出的帧图写盘失败");
+  frameCache.set(key, url);
+  return { url };
+}
 
-  const { filePath, cleanup } = await resolveVideoLocalPath(videoUrl, projectId, signal);
-  const outPath = path.join(os.tmpdir(), `nomi-frame-${crypto.randomUUID()}.png`);
-  try {
-    const ss = await resolveSeekSeconds(filePath, which, signal);
-    // 输入端粗 seek（快速跳过）+ 输出端精 seek（解码精确到目标帧）—— 又快又准，
-    // 避开 -sseof 在部分封装上的不稳（handoff §5 坑）。
-    const inputSeek = Math.max(0, ss - 2);
-    const outputSeek = ss - inputSeek;
-    const args = [
-      "-y",
-      "-ss", String(inputSeek),
-      "-i", filePath,
-      "-ss", String(outputSeek),
-      "-frames:v", "1",
-      "-q:v", "3",
-      "-update", "1",
-      outPath,
-    ];
-    signal?.throwIfAborted();
-    await runFfmpeg(ffmpegPath, args, signal);
-    if (!fs.existsSync(outPath) || fs.statSync(outPath).size === 0) {
-      throw new VideoFrameError("ffmpeg 未产出有效帧图");
-    }
-    // 子进程恰好写完、信号才到：这一帧也不发布、不进缓存。
-    signal?.throwIfAborted();
-    const bytes = fs.readFileSync(outPath);
-    const label = which === "first" ? "first" : which === "last" ? "last" : `at-${which}s`;
-    const record = await writeGeneratedAsset(projectId, bytes, `frame-${label}-${crypto.randomUUID().slice(0, 8)}.png`, "image/png", {
-      kind: "generated",
-      source: "video-frame",
-    }, "image", context) as { data?: { url?: string } };
-    const url = record?.data?.url;
-    if (!url) throw new VideoFrameError("抽出的帧图写盘失败");
-    frameCache.set(key, url);
-    return { url };
-  } finally {
-    cleanup();
-    try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch { /* non-fatal */ }
-  }
+/**
+ * 拆解一条片子时切的一帧：给读图模型看、给拆解表左边那一格对照，不是用户的素材。
+ * 落项目缓存区，**不进素材库**——一条 60 镜的片子要切近两百张，进了库会把他自己的产品图挤得找不到。
+ * 每一帧各有各的名字、互不清掉；重开项目再拆直接用盘上那张。
+ */
+export async function extractFilmFrame(
+  payload: Pick<ExtractVideoFramePayload, "videoUrl" | "projectId"> & { seconds: number },
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<ExtractVideoFrameResult> {
+  const request: ExtractVideoFramePayload = { videoUrl: payload.videoUrl, projectId: payload.projectId, which: payload.seconds };
+  assertFramePayload(request);
+  signal?.throwIfAborted();
+  const file = await projectCacheFile({
+    projectId: payload.projectId,
+    bucket: "film-frames",
+    sourceUrl: payload.videoUrl,
+    recipe: ["frame", String(payload.seconds), FRAME_QUALITY],
+    produce: () => cutFrame(request, "jpg", signal),
+  });
+  if (!file) throw new VideoFrameError("抽出的帧图写盘失败");
+  return { url: file.url };
 }
 
 // ---------- 胶片缩略图条（时间轴 clip 全员真帧的基建） ----------

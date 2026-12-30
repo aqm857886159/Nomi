@@ -33,4 +33,53 @@ describe('铺满的画面挪位置，预览和导出画在同一处', () => {
     expect(framingToMediaStyle({ fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 }, STAGE)).toBeUndefined()
     expect(framingToMediaStyle({ fit: 'contain', scale: 1, offsetX: 0.1, offsetY: 0 }, STAGE)).toEqual({ transform: 'translate(27px, 0px) scale(1)' })
   })
+
+  it.each([
+    [4000, 3000, 0.25, 0, 0],
+    [4000, 3000, 0.5, 0, 0],
+    [4000, 3000, 0.5, 0.08, -0.1],
+    [1000, 3000, 0.75, -0.1, 0.1],
+    [4000, 3000, 0.99, 0.2, 0],
+  ])(
+    'cover %i×%i at %f keeps the full fitted media box',
+    (width, height, scale, offsetX, offsetY) => {
+      const framing: ClipFraming = { fit: 'cover', scale, offsetX, offsetY }
+      const style = framingToMediaStyle(framing, STAGE, width / height)!
+      const rect = computeFramedRect(framing, STAGE.width, STAGE.height, width, height)
+      expect(style.left).toBeCloseTo(rect.x, 6)
+      expect(style.top).toBeCloseTo(rect.y, 6)
+      expect(style.width).toBeCloseTo(rect.width, 6)
+      expect(style.height).toBeCloseTo(rect.height, 6)
+      expect(style.maxWidth).toBe('none')
+      expect(style.maxHeight).toBe('none')
+      expect(style.transform).toBeUndefined()
+    },
+  )
+
+  it('does not clip a 320px fitted picture to a 135px transformed box', () => {
+    const style = framingToMediaStyle(
+      { fit: 'cover', scale: 0.5, offsetX: 0, offsetY: 0 },
+      STAGE,
+      4 / 3,
+    )!
+    expect(style.width).toBeCloseTo(320)
+    expect(style.height).toBeCloseTo(240)
+    expect(style.left).toBeCloseTo(-25)
+    expect(style.top).toBeCloseTo(120)
+    const visibleWidth = Math.min(STAGE.width, Number(style.left) + Number(style.width))
+      - Math.max(0, Number(style.left))
+    expect(visibleWidth).toBeCloseTo(270)
+  })
+
+  it.each([1, 1.5, 4])('keeps object-position panning at scale %f', (scale) => {
+    const framing: ClipFraming = { fit: 'cover', scale, offsetX: 0.4, offsetY: 0 }
+    const style = framingToMediaStyle(framing, STAGE, 4 / 3)!
+    expect(style.objectPosition).toBe(`calc(50% + ${108 / scale}px) calc(50% + 0px)`)
+    expect(style.width).toBeUndefined()
+    const rect = computeFramedRect(framing, 270, 480, 4000, 3000)
+    expect(rect.x).toBeLessThanOrEqual(0)
+    expect(rect.x + rect.width).toBeGreaterThanOrEqual(270)
+    expect(rect.y).toBeLessThanOrEqual(0)
+    expect(rect.y + rect.height).toBeGreaterThanOrEqual(480)
+  })
 })

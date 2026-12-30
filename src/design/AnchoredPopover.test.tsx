@@ -32,3 +32,21 @@ describe('AnchoredPopover initialFocus', () => {
     expect(await focusAfterOpening(false)).toBe('page')
   })
 })
+
+it('leaves both 8px gutters inside an offset 300px panel', async () => {
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(
+      <AnchoredPopover boundaryRect={() => new DOMRect(400, 120, 300, 500)}>
+        <div data-panel-content className="w-[328px] max-w-full" />
+      </AnchoredPopover>,
+    ))
+    const panel = document.querySelector<HTMLElement>('[data-panel-content]')!.parentElement!
+    expect(panel.style.maxWidth).toBe('284px')
+    expect(panel.style.left).toBe('408px')
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})

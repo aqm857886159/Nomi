@@ -519,14 +519,14 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
     }
 
     const panelContent = panel === 'materials' ? (
-      <div className="w-[360px] overflow-hidden">
+      <div className="w-[min(360px,calc(100vw-16px))] max-w-full overflow-hidden">
         <WhiteboardLibraryPanel compact activeObject={activeCanvasObject} activeTab={activeLibraryTab} assetPanelItems={assetPanelItems}
           canvasImageItems={canvasImageItems} resultItems={resultItems} onActiveTabChange={setActiveLibraryTab}
           onAssetDragEnd={() => setAssetDragOver(false)} onAssetDragStart={handleAssetDragStart} onDeleteTarget={deleteCanvasObject}
           onSelectAsset={selectAssetPanelItem} onToggleLayerVisibility={toggleLayerVisibility} />
       </div>
     ) : panel === 'layers' ? (
-      <div className="max-h-[320px] w-[300px] nowheel overflow-y-auto p-1">
+      <div className="max-h-[320px] w-[min(300px,calc(100vw-16px))] max-w-full nowheel overflow-y-auto p-1">
         {[...state.layers].reverse().map((layer) => {
           const target: CanvasObjectTarget | undefined = layer.kind === 'group' ? { kind: 'group', id: layer.id }
             : state.canvasAssets.find((item) => item.layerId === layer.id) ? { kind: 'asset', id: state.canvasAssets.find((item) => item.layerId === layer.id)!.id }

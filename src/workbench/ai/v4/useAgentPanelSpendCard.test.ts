@@ -48,6 +48,7 @@ vi.mock('../../generation/list/generationListModelLabels', () => {
   return { useCatalogModelName: () => nameOf, useModelLabels: () => (node: never) => nameOf(node) ?? '' }
 })
 
+import { awaitedMediaToken } from '../../../../electron/shared/canvas/approvedRequest'
 import i18n from '../../../i18n'
 import { ownPendingCanvasWrite } from '../../generationCanvas/events/canvasWriteBoundary'
 import { createProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
@@ -59,6 +60,7 @@ import type { ProductionActionResult } from '../../production/productionRunApi'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
+import { createDeconstructionShotTable } from '../../generationCanvas/nodes/shotTable/shotTableFacts'
 import { createReactTestRenderer } from './testReactRenderer'
 import { spendActionFailureCopy } from './spendCardFailure'
 import { pendingSpendOfRead, useAgentPanelSpendCard, type AgentPanelSpendCard } from './useAgentPanelSpendCard'
@@ -351,7 +353,39 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(api.body?.pointers[1]?.note).toContain('9:16')
   })
 
-  it('输入变化后，等新价到卡上才重试一次，同张卡只交变化的未发镜头', async () => {
+  it('同批上游未出图时按一张输入图问价；上游另已送达时只读真实结果', async () => {
+    const vendorPricePreview = vi.fn().mockResolvedValue(null)
+    vi.stubGlobal('window', { nomiDesktop: { onboarding: { vendorPricePreview } } })
+    const model = { modelVendor: 'apimart', modelKey: 'seedream-5-5', resolution: '2K' }
+    const draftedModel = { providerId: model.modelVendor, modelId: model.modelKey }
+    seedCanvas([
+      node('n1', { ...model, archetype: { id: model.modelKey, modeId: 't2i' } }),
+      node('n2', { ...model, archetype: { id: model.modelKey, modeId: 'edit' } }),
+    ])
+    useGenerationCanvasStore.getState().connectNodes('n1', 'n2', 'reference')
+    const card = (first: PendingSpendShot['offer']) => ready(offer([
+      shot(1, { draftedModel, offer: first }), shot(2, { draftedModel }),
+    ]))
+    const view = mount(card('undecided'))
+    await view.settle()
+    const expectReference = (url: string) => expect(vendorPricePreview).toHaveBeenCalledWith(expect.objectContaining({
+      vendorKey: 'apimart',
+      request: expect.objectContaining({
+        kind: 'image_edit',
+        extras: expect.objectContaining({ nodeId: 'n2', referenceImages: [url] }),
+      }),
+    }))
+    expectReference(awaitedMediaToken('n1', 'image'))
+    const url = 'https://fixture.invalid/received.png'
+    useGenerationCanvasStore.getState().updateNode('n1', { result: { id: 'ready-1', type: 'image', url, createdAt: 1 } })
+    vendorPricePreview.mockClear()
+    view.render(card('sent'))
+    await view.settle()
+    expectReference(url)
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+  })
+
+  it.each(['generation_quote_changed', 'provider_not_reached'] as const)('输入变化后，等新价到卡上才重试一次，同张卡只交变化的未发镜头 %s', async code => {
     const price = { kind: 'estimate', origin: 'catalog', unit: 'usd', usd: 0.7, credits: 7,
       creditsConversionAsOf: '2026-11-23', source: 'catalog:apimart/doubao-seedance-2.0' } as const
     const next = deferred<typeof price>()
@@ -372,7 +406,7 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     editNode('n2', { resolution: '720p' })
     const view = mount(ready(offer([
       shot(1, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_requote_required' } }),
-      shot(2, { kind: 'video', draftedModel, offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_quote_changed' } }),
+      shot(2, { kind: 'video', draftedModel, offer: 'not_sent', failure: { kind: 'not_sent', code } }),
       shot(3, { offer: 'sent' }), shot(4),
     ], { handOverRevision: 2 })))
     expect(api.slot?.actionsDisabled).toBe(true)
@@ -647,6 +681,56 @@ describe('读不到的卡', () => {
     expect(api.body).toBeUndefined()
     api.primary()
     expect(host.handOverSpend).not.toHaveBeenCalled()
+  })
+})
+
+describe('拆解表里说了「不拍了」的镜', () => {
+  const table = (dropped: string[]): GenerationCanvasNode => ({ id: 'table', kind: 'shot_table', title: '', prompt: '', position: { x: 0, y: 0 }, status: 'idle',
+    meta: { shotTable: createDeconstructionShotTable('film', '原片'), remake: { dropped } } })
+  const shots = () => [1, 2, 3].map((index) => node(`n${index}`, { learnedFrom: { tableNodeId: 'table', rowIds: [] } }))
+  const droppedNow = () => useGenerationCanvasStore.getState().nodes.find((entry) => entry.id === 'table')?.meta?.remake
+
+  it('拍新片第八镜，确认和行操作说的是同一镜，保留本批交接标识', async () => {
+    const film = Array.from({ length: 9 }, (_, index) => ({
+      ...node(`n${index + 1}`, { learnedFrom: { tableNodeId: 'table', rowIds: [] } }),
+      kind: 'video' as const, shotIndex: 21 + index,
+    }))
+    seedCanvas([table([]), ...film])
+    const view = mount(ready(offer([shot(1, { nodeId: 'n8', kind: 'video' })])))
+    await view.settle()
+    expect(api.slot?.confirmLabel).toContain(i18n.t('shotTable.remade.shootShot', { shot: 8 }))
+    expect(api.body?.pointers).toMatchObject([{ nodeId: 'n8', shotId: 's1', shotRef: i18n.t('shotTable.remade.shotNumber', { shot: 8 }) }])
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+  })
+
+  it('出价来之前就划掉的：主按钮不交它，宿主那本账跟着去掉一次；找回来，账也放回去', async () => {
+    seedCanvas([table(['n2']), ...shots()])
+    const card = mount(ready(offer([shot(1), shot(2), shot(3)])))
+    await card.settle()
+    expect(host.removeSpendShot.mock.calls.map((call) => call[3])).toEqual(['s2'])
+    api.primary()
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's3'] })
+    await card.settle()
+    card.render(ready(offer([shot(1), shot(2, { offer: 'removed' }), shot(3)], { handOverRevision: 1 })))
+    editNode('table', { remake: { dropped: [] } })
+    await card.settle()
+    expect(host.restoreSpendShot.mock.calls.map((call) => call[3])).toEqual(['s2'])
+  })
+
+  it('卡上点「不生成 ×」写的是拆解表那一份名单；宿主不收也只问一次，不弹、不追着问', async () => {
+    seedCanvas([table([]), ...shots()])
+    host.removeSpendShot.mockResolvedValue({ ok: false, code: 'refused' })
+    const card = mount(ready(offer([shot(1), shot(2), shot(3)])))
+    api.body!.onExclude('s3')
+    await card.settle()
+    expect(droppedNow()).toEqual({ dropped: ['n3'] })
+    await card.settle()
+    expect(host.removeSpendShot).toHaveBeenCalledTimes(1)
+    expect(host.toast).not.toHaveBeenCalled()
+    api.body!.onRestore('s3')
+    await card.settle()
+    expect(droppedNow()).toEqual({ dropped: [] })
+    expect(host.restoreSpendShot).not.toHaveBeenCalled()
   })
 })
 

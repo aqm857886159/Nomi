@@ -20,18 +20,19 @@ import { nodeRunOutcomePatch } from '../store/nodeRunOutcome'
 import { localProcessingError } from '../../observability/localProcessingError'
 import { videoTrimProgressPhase } from '../model/localProcessingPhase'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { MIN_TRIM_DURATION_MS, trimDurationMs } from '../../../../electron/shared/canvas/videoTrimRange'
 import { frameTimecode, roundFrameSeconds } from './frameTimecode'
 import i18n from '../../../i18n'
 
 /** 剪辑区间（秒，已按 0.1 秒取整——和面板读数是同一个数）。 */
 export type VideoTrimRange = { startSeconds: number; endSeconds: number }
 
-export const MIN_TRIM_SECONDS = 0.1
+export const MIN_TRIM_SECONDS = MIN_TRIM_DURATION_MS / 1000
 
 function normalizeTrimRange(range: VideoTrimRange): VideoTrimRange | null {
   const startSeconds = roundFrameSeconds(range.startSeconds)
   const endSeconds = roundFrameSeconds(range.endSeconds)
-  return endSeconds - startSeconds >= MIN_TRIM_SECONDS - 1e-9 ? { startSeconds, endSeconds } : null
+  return trimDurationMs(startSeconds, endSeconds) >= MIN_TRIM_DURATION_MS ? { startSeconds, endSeconds } : null
 }
 
 let jobSeq = 0

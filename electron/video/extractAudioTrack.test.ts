@@ -5,6 +5,7 @@ import {
   AUDIO_TRACK_MAX_SECONDS,
   AUDIO_TRACK_SAMPLE_RATE,
   buildAudioTrackArgs,
+  checkAudioTrackDuration,
 } from "./extractAudioTrack";
 
 describe("buildAudioTrackArgs", () => {
@@ -43,4 +44,10 @@ describe("音频规格常量", () => {
     const estimatedBytes = (AUDIO_TRACK_MAX_SECONDS * 64_000) / 8;
     expect(estimatedBytes).toBeLessThan(25 * 1024 * 1024);
   });
+});
+
+it("allows a 51-minute local interview and keeps the cloud upload limit", () => {
+  expect(() => checkAudioTrackDuration(3060, false)).not.toThrow();
+  expect(() => checkAudioTrackDuration(3060)).toThrow(/50/);
+  expect(() => checkAudioTrackDuration(3000)).not.toThrow();
 });

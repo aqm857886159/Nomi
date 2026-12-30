@@ -10,8 +10,9 @@ import { ComposerAnchor } from '../composerAnchor'
 import { DeconstructModelPicker } from './DeconstructModelPicker'
 import { useDeconstructActions } from './deconstructLegChoice'
 import { cancelDeconstruction, deconstructToShotTable } from './factBridge'
-import { canRestartDeconstruction } from './deconstructionLifecycle'
+import { canRestartDeconstruction, deconstructionRunningText } from './deconstructionLifecycle'
 import { editShotTableFacts } from './shotTableActions'
+import { formatClock } from '../../../generation/list/generationListMediaFacts'
 
 type Props = {
   nodeId: string
@@ -36,9 +37,6 @@ type Props = {
  * 勾了镜头 = 用选中的镜头出分镜图（现有 generate 行为不变，只换入口位置）。
  * 主按钮能不能点的判据仍归终态 owner（`canRestartDeconstruction`），这里不再列一遍状态词。
  */
-/** 源视频时长写成 m:ss（拍板稿「雨夜参考片 · 0:15」）。先取整再拆分，59.6 秒不会写成 0:60。 */
-const clockOf = (seconds: number): string => { const total = Math.round(seconds); return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}` }
-
 export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, sourceThumbnail, sourceSeconds, hasRows, selectedRowIds, onError }: Props): JSX.Element {
   const { t } = useTranslation()
   const anchorRef = React.useRef<HTMLDivElement>(null)
@@ -84,10 +82,10 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
                 : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-nomi bg-nomi-ink-05 text-nomi-ink-60"><IconTable size={18} stroke={1.5} /></span>}
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span data-testid="shot-table-source-line" className="truncate text-body-sm">{sourceSeconds !== undefined && sourceSeconds > 0
-                  ? t('shotTable.node.composerTitleWithLength', { title: table.source.title || t('shotTable.title'), length: clockOf(sourceSeconds) })
+                  ? t('shotTable.node.composerTitleWithLength', { title: table.source.title || t('shotTable.title'), length: formatClock(sourceSeconds) })
                   : t('shotTable.node.composerTitle', { title: table.source.title || t('shotTable.title') })}</span>
                 {/* 停用的那句就写在「怎么点」这一行里：点不了的时候不再教他点，底栏也不长高。 */}
-                <span data-testid={paused && !running ? 'shot-table-paused' : undefined} className="line-clamp-2 text-micro text-nomi-ink-60">{paused && !running ? blockedReason : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
+                <span data-testid={paused && !running ? 'shot-table-paused' : undefined} className="line-clamp-2 text-micro text-nomi-ink-60">{running ? deconstructionRunningText(table.source, t) : paused ? blockedReason : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
               </span>
             </div>
             <div className="h-px bg-nomi-line-soft" />

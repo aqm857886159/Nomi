@@ -424,11 +424,14 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       const controls = calls('timelinePreview.controls')
       const timecode = host.querySelector<HTMLElement>('[data-preview-timecode]')!
       const now = timecode.firstElementChild as HTMLElement
-      const width = now.style.width
+      const width = now.style.minWidth
       for (let frame = 3; frame <= 60; frame += 3) tick(frame)
-      expect(now.classList.contains('[contain:strict]')).toBe(true)
+      expect(now.classList.contains('[contain:layout_style]')).toBe(true)
+      expect(now.classList.contains('shrink-0')).toBe(true)
+      expect(timecode.classList.contains('whitespace-nowrap')).toBe(true)
+      expect(timecode.classList.contains('overflow-hidden')).toBe(false)
       expect(width).toContain('ch')
-      expect(now.style.width).toBe(width)
+      expect(now.style.minWidth).toBe(width)
       expect(framingSpy.mock.calls.length).toBe(framingCallsAfterMount)
       expect(videoSpy.volumeWrites).toEqual([])
       expect(videoSpy.mutedWrites).toEqual([])
@@ -456,6 +459,7 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       tick(153)
       expect(t).not.toHaveBeenCalled()
       expect(timecode.textContent).toBe('0:05.10/ 0:20.00')
+      expect(timecode.title).toBe('0:05.10 / 0:20.00')
       t.mockRestore()
     } finally {
       act(() => {

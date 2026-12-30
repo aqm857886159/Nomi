@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
 import { getDesktopLocale, setDesktopLocale } from "../desktopLocale";
 import { desktopT } from "../desktopStrings";
+import { isExecutableSkillPath } from "../shared/skillPackageRules";
 import { canCreateSymlink } from "../testSupport/canCreateSymlink";
 import {
   SKILL_PACKAGE_VERSION,
@@ -13,7 +14,6 @@ import {
   deleteUserSkill,
   exportSkillPackageByName,
   importSkillPackageToUserDir,
-  isExecutableSkillPath,
   normalizeSkillImportInput,
   isSafeSkillFilePath,
   readSkillDirFiles,
