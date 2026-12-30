@@ -2,6 +2,10 @@
 // 表里标「露出 / 替创作者定」的落点，档案里必须真有；档案里的每个方式 / 参数 / 输入槽 / 固定参数，表里必须有一行认领；
 // 标「不露出」的 absent 记号，档案里必须真没有。记号写法见 docs/models/capabilities/README.md。
 import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
+import { missingIntakeProofs } from '../../../scripts/lib/modelIntake.mjs'
+import { readTreeTexts, resolveMergeBase } from '../../../scripts/lib/walkthroughBaselineGuard.mjs'
 import { describe, expect, it } from 'vitest'
 import { specializeArchetypeForVendor } from './entry'
 import { getArchetypeById, MODEL_ARCHETYPES } from './builtInCatalog'
@@ -243,6 +247,7 @@ export function checkRequestFields(table: CapabilityTable, requestFields: Readon
 // 表 → 官方夹具（tests/fixtures/vendor-official/apimart/<modelKey>.json）。
 const FIXTURE_BY_ARCHETYPE: Record<string, string> = {
   'kling-v4': 'request-fields/kling-v4',
+  'flux-3-video-sample': 'request-fields/flux-3-video',
   'muse-video-ext': 'request-fields/muse-video-ext',
   'kling-v4-flash': 'kling-v4-flash', 'kling-v4.5-preview': 'kling-v4.5-preview', 'seedance-2-6-apimart': 'seedance-2-6', 'minimax-h3-apimart': 'MiniMax-H3', 'minimax-h3-max': 'MiniMax-H3-Max', 'seedance-2.5-apimart': 'doubao-seedance-2.5',
   'kling-3.0': 'kling-v3', 'veo-3.1': 'veo3.1-fast', 'wan-3.0-apimart': 'wan3.0-video',
@@ -315,6 +320,20 @@ export function autoTierWithoutDoc(archetypes: readonly ModelArchetype[], list: 
 const tables = load()
 
 describe('capability tables (docs/models/capabilities) vs archetypes', () => {
+  it('requires a capability table for each newly seeded vendor, kind and model key', () => {
+    // 名单由 check:model-facts 保证与种子一致。只读可信基准的生成类型，不执行旧版本代码。
+    const root = fileURLToPath(new URL('../../../', import.meta.url))
+    const base = process.env.EVIDENCE_BASE_REF || process.env.NOMI_CHANGED_BASE || resolveMergeBase(root)
+    if (!base) throw new Error('Step 0 需要主线基准，先取回 origin/main 及其历史')
+    const catalog = 'electron/shared/activeBuiltinCatalog.generated.ts'
+    const [before] = readTreeTexts(root, base, [catalog], /activeBuiltinCatalog\.generated\.ts$/)
+    const { models } = applyBuiltinSeeds(
+      { version: 1, vendors: [], models: [], mappings: [], apiKeysByVendor: {} },
+      '2026-12-13T00:00:00.000Z',
+    ).state
+    expect(missingIntakeProofs({ baseText: before?.text, models, tables })).toEqual([])
+  })
+
   it('ships a table for each docs-aligned model', () => {
     expect(tables.map((t) => t.archetypeId).sort()).toEqual(Object.keys(FIXTURE_BY_ARCHETYPE).sort())
   })

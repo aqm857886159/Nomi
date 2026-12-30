@@ -395,6 +395,35 @@
       "maxImages": 10,
       "imageLimitEvidence": "keyframes, 1~10"
     },
+    "flux-3-video-sample": {
+      "modelKey": "flux-3-video-sample",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio",
+        "draft",
+        "draft_from_task_id",
+        "duration",
+        "image_urls",
+        "mode",
+        "model",
+        "nsfw_check",
+        "prompt",
+        "resolution",
+        "safety_tolerance",
+        "video_url",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 10,
+      "imageLimitEvidence": "keyframes, 1~10"
+    },
     "gemini-3-pro-image-preview": {
       "modelKey": "gemini-3-pro-image-preview",
       "kind": "image",
