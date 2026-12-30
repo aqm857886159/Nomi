@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { isBuildSourceFile } from './lib/buildInputRefScan.mjs'
 
 describe('Vite dependency pre-bundling', () => {
   it('keeps i18n dependencies explicit when automatic discovery is disabled', () => {
@@ -34,7 +35,9 @@ describe('Vite dependency pre-bundling', () => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name)
         if (entry.isDirectory()) { if (entry.name !== 'node_modules') walk(full); continue }
-        if (!/\.(ts|tsx)$/.test(entry.name) || /\.(test|spec|bench)\.|\.d\.ts$/.test(entry.name)) continue
+        // 测试/测试辅助（.test/.spec/.testkit、__tests__、fixtures）不进构建，不算渲染依赖：判断与构建输入扫描共用 isBuildSourceFile。
+        if (!/\.(ts|tsx)$/.test(entry.name) || /\.bench\.|\.d\.ts$/.test(entry.name)) continue
+        if (!isBuildSourceFile(path.relative(root, full).split(path.sep).join('/'))) continue
         for (const match of fs.readFileSync(full, 'utf8').matchAll(IMPORT_RE)) specs.add(match[1] ?? match[2])
       }
     }

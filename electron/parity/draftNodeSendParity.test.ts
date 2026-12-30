@@ -112,9 +112,7 @@ const NOT_SENT_BY_DESIGN: Readonly<Record<string, string>> = {};
  * 档案声明了、APIMart 目录没给这个模型发布的方式（Agent 起草当场被宿主拒：「cannot do …」），不进格子。
  * 棘轮：目录哪天发布了，下面「目录前提」会红，提醒把它移回格子里。键 = `模型/方式`。
  */
-const UNPUBLISHED_ARCHETYPE_MODES: Readonly<Record<string, string>> = {
-  "grok-imagine-2.0-ext/i2i": "APIMart 只给这一行发布了文生图（electron/catalog/apimartImages.ts）",
-};
+const UNPUBLISHED_ARCHETYPE_MODES: Readonly<Record<string, string>> = {};
 
 // ── 收集阶段就要知道有哪些格，所以目录在顶层种好。 ──
 const capture: FetchCapture = installFetchCapture();

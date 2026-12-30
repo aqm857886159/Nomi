@@ -120,6 +120,8 @@ export type ArchetypeMode = {
   intent: ArchetypeIntent;
   vendorTerm: string;
   hint: string;
+  /** Vendor-specialized hint copy when a provider's slot ceiling or mode behavior differs from the base archetype. */
+  vendorHints?: Record<string, string>;
   slots: ArchetypeReferenceSlot[];
   /** Combined file count across this mode's reference slots. */
   maxTotalReferences?: number;
@@ -162,6 +164,11 @@ export type ArchetypeMode = {
    * （modeForInputs）。名字与判据也在 modelArchetypes/modeForInputs.ts 的图层分离段。
    */
   layerSplit?: { maxLayers: number };
+  /**
+   * Yields automatic mode selection when another non-fallback mode accepts just as many inputs;
+   * still selected automatically when inputs exceed other modes or when explicitly chosen.
+   */
+  fallbackAutoSelect?: boolean;
 };
 
 export interface ModelArchetypeVariant {

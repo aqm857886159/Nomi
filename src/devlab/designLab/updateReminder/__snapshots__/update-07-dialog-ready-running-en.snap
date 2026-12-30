@@ -1,0 +1,8 @@
+# update-reminder/update-07-dialog-ready-running-en
+弹窗「Nomi 0.23.0 is ready」
+  字：Nomi 0.23.0 is ready Confirm each shot one by one. Stop means stop, and when Nomi is unsure it says so
+  按钮 「Close」 图标：svg(0 0 15 15)
+  图标：alert-triangle
+  字：3 tasks are still running. Restarting now would interrupt them. The update installs automatically when you quit Nomi.
+  链接 「Full release notes」 图标：external-link
+  按钮 「Got it」

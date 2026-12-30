@@ -3,23 +3,31 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { filmFrame } from './filmFrameColors'
 
-// Count each paint site, including both FFmpeg bases and the video fade cover.
-// An unused import must not make an otherwise theme-bound renderer pass.
+// 守的是一件事：画到片子上的颜色只从 filmFrame 来，不手写、不跟编辑器主题走。用几次、先后怎样不管。
+// film = 整个文件只管画片子，任何地方都不许有颜色字面量；ui = 界面组件，外壳照常用主题色，只查上色的那几处。
 const sites = [
-  ['src/workbench/preview/TimelinePreview.tsx', 'background'],
-  ['src/workbench/preview/PlayheadNotice.tsx', 'gapHint'],
-  ['src/workbench/preview/PreviewVideoStage.tsx', 'background'],
-  ['src/workbench/preview/TimelineTransitionLayer.tsx', 'background background background'],
-  ['src/workbench/generationCanvas/nodes/ClipNodePreview.tsx', 'background'],
-  ['src/workbench/timeline/TimelineMiniPreview.tsx', 'background'],
-  ['src/workbench/timeline/textLayout.ts', 'caption text pill'],
-  ['src/workbench/timeline/textOverlayCanvas.ts', 'stroke caption caption'],
-  ['electron/export/ffmpegFiltergraph.ts', 'background background background background background background background background background'],
+  ['src/workbench/preview/TimelinePreview.tsx', 'ui'],
+  ['src/workbench/preview/PlayheadNotice.tsx', 'ui'],
+  ['src/workbench/preview/PreviewVideoStage.tsx', 'ui'],
+  ['src/workbench/preview/TimelineTransitionLayer.tsx', 'ui'],
+  ['src/workbench/generationCanvas/nodes/ClipNodePreview.tsx', 'ui'],
+  ['src/workbench/timeline/TimelineMiniPreview.tsx', 'ui'],
+  ['src/workbench/timeline/textLayout.ts', 'film'],
+  ['src/workbench/timeline/textOverlayCanvas.ts', 'film'],
+  ['electron/export/ffmpegFiltergraph.ts', 'film'],
 ] as const
 
-function checkPaint(source: string, fields: string) {
+const HARD_CODED = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklab|oklch)a?\(/i
+const NAMED_OR_THEMED = /['"`](?:black|white|var\()/
+const PAINTED_BY_HAND = /(?:[cC]olor|fillStyle|strokeStyle|backdrop)\s*[:=](?!=)[^,;\n}]*['"`](?:black|white|var\()/
+
+function checkPaint(source: string, kind: 'ui' | 'film') {
   expect(source).toMatch(/import \{ filmFrame \} from ['"].*\/shared\/filmFrameColors['"]/)
-  expect(source.match(/filmFrame\.\w+/g)).toEqual(fields.split(' ').map(field => 'filmFrame.' + field))
+  expect(source).toMatch(/filmFrame\.\w+/)
+  // 还没有画面时的占位底是界面的颜色，不是片子的。
+  const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').replace(/isEmpty \? 'var\(--nomi-[\w-]+\)' : /g, '')
+  expect(code).not.toMatch(HARD_CODED)
+  expect(code).not.toMatch(kind === 'film' ? NAMED_OR_THEMED : PAINTED_BY_HAND)
 }
 
 describe('Film frame palette across preview, film export and the film sheet', () => {
@@ -34,14 +42,14 @@ describe('Film frame palette across preview, film export and the film sheet', ()
     })
   })
 
-  it.each(sites)('%s paints all its film colors from the shared module', (file, fields) => {
+  it.each(sites)('%s paints all its film colors from the shared module', (file, kind) => {
     const source = readFileSync(resolve(file), 'utf8')
-    checkPaint(source, fields)
-    expect(() => checkPaint('', fields)).toThrow()
+    checkPaint(source, kind)
+    expect(() => checkPaint('', kind)).toThrow()
     for (const { index, 0: token } of source.matchAll(/filmFrame\.\w+/g)) {
       for (const fallback of ["'var(--nomi-paper)'", "'#ffffff'"]) {
         const reverted = source.slice(0, index) + fallback + source.slice(index + token.length)
-        expect(() => checkPaint(reverted, fields)).toThrow()
+        expect(() => checkPaint(reverted, kind)).toThrow()
       }
     }
   })

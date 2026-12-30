@@ -607,7 +607,7 @@ const multiImageLimits: Record<string, number | Record<string, number>> = {
   "gpt-image-2.6-flare": 4, "gpt-image-2.6-sunburst": 4,
   "gemini-nano-banana-2.1": 4, "gemini-nano-banana-3": { t2i: 4, i2i: 4 },
   "gemini-3.1-flash-lite-image": 4, "gemini-3.1-flash-lite-image-ext": 4,
-  "grok-imagine-image-2.0": 10, "grok-imagine-2.0-ext": 12,
+  "grok-imagine-image-2.0": 10, "grok-imagine-2.0-ext": { t2i: 12 },
   "wan2.7-image": 4, "wan2.7-image-pro": 4, "qwen-image-2.0": 6, "qwen-image-3.0": 6,
 };
 

@@ -1,0 +1,21 @@
+# agent-panel-v4/v4-wired-running
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+字：No m i
+字：正在做…
+按钮 「历史会话」 图标：history
+按钮 「收起面板」 图标：layout-sidebar-right-collapse
+字：把这段结尾收紧一点
+图标：brain
+字：正在想… 0s
+字：给 2、3 之间加叠化
+按钮 「取消这条指令」
+字：排队的指令可以取消后重发
+输入框 「给 Nomi 的消息」 占位：可继续输入，将排队发送… 值：给 2、3 之间加叠化
+按钮 「加参考」 图标：pointer
+按钮 「添加文件」 图标：plus
+按钮 「选择模型」 图标：chevron-down
+按钮 「技能」 图标：package
+按钮 「请求批准」 图标：hand-stop
+按钮 「发送」 图标：arrow-up

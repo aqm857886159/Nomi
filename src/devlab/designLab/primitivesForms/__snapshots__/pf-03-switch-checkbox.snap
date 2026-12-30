@@ -1,0 +1,15 @@
+# primitives-forms/pf-03-switch-checkbox
+字：Switch · 裸开关 + aria-label，文字归左边那行（12/16 · 主形态）
+字：允许自动读取项目文件
+开关 「允许自动读取项目文件」 选中
+字：允许自动花费额度
+开关 「允许自动花费额度」
+字：Switch · 自带 label + labelPosition=left（3/16 · 少数派）
+开关 选中
+字：生成后自动进入预览
+字：Switch · 禁用但仍受控（真实禁用开关不脱离数据）
+字：截图快捷键（系统未授权）
+开关 「截图快捷键」 选中 不能点
+字：Checkbox · 全仓唯一用法：<button> 行里的装饰性对勾（aria-hidden）
+按钮 「Seedream 4.5」 图标：svg(0 0 10 7)
+按钮 「Nano Banana Pro」 图标：svg(0 0 10 7)

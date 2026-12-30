@@ -1421,7 +1421,7 @@
           "参考图/改图"
         ],
         "references": {
-          "image_ref": 3
+          "image_ref": 5
         },
         "resolutions": [],
         "aspectRatios": [
@@ -1652,7 +1652,7 @@
           "图生视频"
         ],
         "references": {
-          "image_ref": 7
+          "image_ref": 14
         },
         "resolutions": [
           "480p",
@@ -4626,7 +4626,7 @@
           "改图"
         ],
         "references": {
-          "image_ref": 4
+          "image_ref": 3
         },
         "resolutions": [
           "1K",
@@ -5233,7 +5233,7 @@
           "图生视频"
         ],
         "references": {
-          "image_ref": 1
+          "image_ref": null
         },
         "resolutions": [
           "480p",
@@ -5281,15 +5281,17 @@
         "intents": [
           "text",
           "single",
-          "firstlast"
+          "firstlast",
+          "character"
         ],
         "modeTerms": [
           "文生视频",
           "图生视频",
-          "首尾帧"
+          "首尾帧",
+          "多图融合"
         ],
         "references": {
-          "image_ref": 1,
+          "image_ref": 7,
           "first_frame": 1,
           "last_frame": 1
         },

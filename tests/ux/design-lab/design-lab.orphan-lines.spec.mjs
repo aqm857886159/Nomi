@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import { expect, test as base } from '@playwright/test'
 import { isListedOnly, probeOrphanLines, probeWrapOverrides, UNBALANCED_TEXT_SELECTOR } from '../../../scripts/lib/orphanLineProbe.mjs'
+import { UNSERVED_RUNTIME_MESSAGE, watchUnservedRuntimeUrls } from './labPage.mjs'
 import { LAB_SCREEN_IDS, readLabStates } from './labStates.mjs'
 
 // 只共享这一趟静态包的 HTTP 缓存。每格新页面隔离 JS、sessionStorage、视口和初始化脚本。
@@ -55,6 +56,7 @@ for (const screen of LAB_SCREEN_IDS) {
         // 样张要的文件都得在包里：要不到就会画成「图已失效」，截图和量字量的都是坏画面。只记已经发生的请求，不多等。
         const missing = []
         // 格子自己抛的错也算没量到：点不到按钮时画面停在上一步，量出来的是另一格。
+        const unservedRuntime = watchUnservedRuntimeUrls(page)
         const errors = []
         page.on('pageerror', (error) => errors.push(String(error)))
         page.on('response', (response) => { if (response.status() >= 400) missing.push(`${response.status()} ${response.url()}`) })
@@ -80,6 +82,7 @@ for (const screen of LAB_SCREEN_IDS) {
           }
           if (locale === 'zh-CN') await page.setViewportSize(defaultSize)
         }
+        expect(unservedRuntime, `${screen}/${state.id} ${UNSERVED_RUNTIME_MESSAGE}`).toEqual([])
         expect(missing, `${screen}/${state.id} 有要不到的文件：样张用的图写进包里（Vite 的 ?inline，见 nodeComposerBar/referencePictures.ts），别指望测试服务器现送`).toEqual([])
         expect(errors, `${screen}/${state.id} 渲染期间抛了错，量到的不是这一格`).toEqual([])
         const violations = found.filter((hit) => !isListedOnly(hit))

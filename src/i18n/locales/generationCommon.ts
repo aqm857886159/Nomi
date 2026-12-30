@@ -932,6 +932,8 @@ export const zhGenerationCommon = {
     zoom: '放大到这张',
     placeholder: '这一块改成什么？',
     placeholderAgain: '还要改就再拖一块',
+    firstDemoPrompt: '把伞换成红色的',
+    firstDemoHint: '先演一遍，动一下鼠标就停',
     outsideMayShift: '框外也可能微变',
     onlyThese: '只有这些能改一块',
     send: UI_ACTION_LABELS.regionEditSend['zh-CN'],
@@ -1157,8 +1159,9 @@ export const zhGenerationCommon = {
   // A 类（决定出什么/花多少）留底栏；B 类（帮我写提示词）收成提示词框右上角一簇纯 icon；锁回节点浮条。
   composerB3: {
     generateTip: '生成',
-    quantityImage: '{{count}} 张',
-    quantityVideo: '{{count}} 个',
+    quantityImage: '×{{count}}',
+    estimate: '~{{amount}}',
+    quantityVideo: '×{{count}}',
     quantity: '数量',
   },
   // 视频节点底栏「方式」一格（2026-11-12 拍板样张 A–J）：四个统一叫法 + 菜单每行下面的小字。
@@ -3167,6 +3170,8 @@ export const enGenerationCommon = {
     zoom: 'Zoom in on this image',
     placeholder: 'What should this area become?',
     placeholderAgain: 'Drag another box to keep editing',
+    firstDemoPrompt: 'Make the umbrella red',
+    firstDemoHint: 'A quick demo. Move the mouse to stop',
     outsideMayShift: 'Outside the box may shift slightly',
     onlyThese: 'Only these can edit one area',
     send: UI_ACTION_LABELS.regionEditSend.en,
@@ -3373,6 +3378,7 @@ export const enGenerationCommon = {
   composerB3: {
     generateTip: 'Generate',
     quantityImage: '×{{count}}',
+    estimate: '~{{amount}}',
     quantityVideo: '×{{count}}',
     quantity: 'Quantity',
   },

@@ -90,13 +90,16 @@ describe('composerHeadlineSummary · 自动档', () => {
   }
 
   it('「自动」档报本地化字样，不露 auto / adaptive 原值（审计 A11）', () => {
-    expect(summary({ isVideoLike: true, controls: [adaptive], meta: { aspect_ratio: 'adaptive' } })).toBe('自动')
+    expect(summary({ isVideoLike: true, controls: [adaptive], meta: { aspect_ratio: 'adaptive' } })).toBe(autoLabels.autoLabel)
   })
 
-  it('比例和时长都交给模型时，时长单独标明，切回定长仍报秒数', () => {
+  it('共用摘要保留自动比例、自动时长与显式比例', () => {
     const video = { isVideoLike: true, controls: [adaptive, { ...duration, autoValue: -1 }] }
-    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: -1 } })).toBe('自动 · 自动时长')
-    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: 8 } })).toBe('自动 · 8s')
+    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: -1 } })).toBe(`${autoLabels.autoLabel} · ${autoLabels.autoDurationLabel}`)
+    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: 8 } })).toBe(`${autoLabels.autoLabel} · 8s`)
+    const image = { isImageLike: true, controls: [adaptive, resolution] }
+    expect(summary({ ...image, meta: { aspect_ratio: 'adaptive', resolution: '2K' } })).toBe(`${autoLabels.autoLabel} · 2K`)
+    expect(summary({ ...image, meta: { aspect_ratio: '16:9', resolution: '2K' } })).toBe('16:9 · 2K')
   })
 
   it('每个整值带退让顺序：比例先退、清晰度其次、时长最后（K4）', () => {

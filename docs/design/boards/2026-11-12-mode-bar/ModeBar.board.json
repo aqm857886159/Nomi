@@ -371,7 +371,7 @@
       "where": "K4 · 底栏（最窄 560 宽的生成框）（样张 K4-bar-longest）",
       "max": "中文「Seedance 2.0 Fast + 全能参考 + 21:9 · 1080p · 15s」，英文「Seedance 2.0 Fast + First & last frame」",
       "source": "NODE_COMPOSER_WIDTH = 560；最长模型名 / 方式名 / 参数值来自模型目录与 i18n",
-      "layout": "一行放得下就一行；让法顺序：① 参数那一格整值地退（比例 → 有声 → 清晰度 → 时长留到最后）→ ② 全收了一行还放不下，整组折成两行：第一行模型 + 方式，摘要和右边几颗整组掉到第二行靠右，生成钮在最后一行最右；模型名永远写全、不截（D-1220-bar-wrap-full-name，替换 2026-11-12 的「永远一行、模型名末尾省略」）。四处底栏的完整让法以 ComposerParams 的 bar.params 为准（composerBarYield.ts）；「变体」格已并进模型菜单、底栏不再有它（2026-11-12 协调拍板，依据原则第 4 条「名字和影响花钱的最后让」）",
+      "layout": "600 宽浮框（内宽 574 ≥ 480）保持单行不折两行：摘要省略默认「自动」比例、数量「×1」去分隔线、约价「~」前缀；超长模型名时先收约价进 ↑ 悬停，不再把右半组踹到第二行。仅窄容器（< 480px，分镜行 / 窄列）走整组折两行退路（D-1220-bar-wrap-full-name）。四处底栏让法以 ComposerParams 的 bar.params 为准（composerBarYield.ts）；「变体」格已并进模型菜单、底栏不再有它（2026-11-12 协调拍板）。",
       "board": "ModeBar",
       "element": "bar.params"
     },

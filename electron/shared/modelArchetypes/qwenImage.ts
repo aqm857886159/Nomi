@@ -23,12 +23,18 @@ export const QWEN_IMAGE_ARCHETYPE: ModelArchetype = {
   defaultModeId: "t2i",
   transportTaskKind: "text_to_image",
   identifierPatterns: ["qwen-image", "qwen-image-2.0", "qwen-image-2-0", "qwen-image-2.0-pro", "qwen-image-2-0-pro"],
+  sources: [{
+    url: "https://docs.apimart.ai/en/api-reference/images/qwen-image/generation.md",
+    checkedAt: "2026-12-30",
+    vendorKey: "apimart",
+    covers: "POST /v1/images/generations，model qwen-image-2.0 / qwen-image-2.0-pro；image_urls 数组官方未设固定张数上限，不人为截断。",
+  }],
   modes: [
     { id: "t2i", intent: "text", vendorTerm: "文生图", hint: "纯文字生成图像", promptRequired: true, transportTaskKind: "text_to_image", slots: [], params: PARAMS },
     {
       id: "edit", intent: "edit", vendorTerm: "改图", hint: "给图 + 提示词改图", promptRequired: true,
       transportTaskKind: "image_edit",
-      slots: [{ kind: "image_ref", label: "输入图", min: 1, max: 4, inputKey: "image_urls" }],
+      slots: [{ kind: "image_ref", label: "输入图", min: 1, inputKey: "image_urls" }],
       params: PARAMS,
     },
   ],

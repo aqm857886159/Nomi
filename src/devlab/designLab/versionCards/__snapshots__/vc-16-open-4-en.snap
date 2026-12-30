@@ -1,0 +1,10 @@
+# version-cards/vc-16-open-4-en
+字：Scene · Rain alley
+按钮 「4」 语义名：Collapse versions 选中
+分组「Actions for version 3」
+  按钮 「Make primary」
+  按钮 「Download」 图标：download
+  按钮 「Delete」 图标：trash
+按钮 「Version 3」 语义名：Preview version 3
+按钮 「Version 2」 语义名：Preview version 2
+按钮 「Version 1」 语义名：Preview version 1

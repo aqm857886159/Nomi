@@ -303,6 +303,7 @@ export function modeForInputs(
     const order = [
       Number(takesAll(fit)) - Number(takesAll(best.fit)),
       fit.taken - best.fit.taken,
+      Number(!mode.fallbackAutoSelect) - Number(!best.mode.fallbackAutoSelect),
       best.fit.rankSum - fit.rankSum,
       workflowClass(best.mode) - workflowClass(mode),
       Number(mode === preferred) - Number(best.mode === preferred),

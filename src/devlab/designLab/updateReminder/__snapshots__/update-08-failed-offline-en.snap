@@ -1,0 +1,11 @@
+# update-reminder/update-08-failed-offline-en
+弹窗「The update did not finish downloading」
+  字：The update did not finish downloading
+  按钮 「Close」 图标：svg(0 0 15 15)
+  图标：alert-triangle
+  字：Nomi could not reach the network. Retry once you are back online.
+  按钮 「Copy details」
+  按钮 「Report Issue」
+  按钮 「Technical details」 图标：chevron-right
+  按钮 「Later」
+  按钮 「Retry」

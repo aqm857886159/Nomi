@@ -85,14 +85,19 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   // 净减 -6 个无比例组合（总计 511-6=505，有比例 347 不变，无比例 151-6=145）。
   // 可灵 4.0 +3、Omni 1.2 两档 +4、Muse +8、FLUX 续拍 +1、FLUX 样片 +3。
   // 其中只有可灵续写和 Omni Ext 续写沿用原片比例，不提供比例控件。
-  it("总数与「有比例控件」的数和验收线对得上：524 个组合，按共享判据 364 个有比例控件", () => {
+  // 2026-12-30（APIMart 剩余 6 项参考图上限与 Hailuo 2.3 Fast 收口）：
+  //   - MiniMax-Hailuo-2.3-Fast 仅支持 i2v（allowedModeIds: ["i2v"]）：去掉 hailuo-2.3/fast/t2v（-1 无比例）；
+  //   - PixVerse V6 补齐多图融合 reference 模式（img_references 1–7 + size 比例）：+1 有比例；
+  //   - Grok Imagine 2.0 Ext（grok-imagine-image-2/apimart/i2i）改接 APIMart size 7 档比例，不再借 Runway 像素 ratio（+1 共享比例判据，-1 像素档）。
+  // 总数保持 524，有比例 364+2=366，无比例 147-1=146，像素档 53-1=52。
+  it("总数与「有比例控件」的数和验收线对得上：524 个组合，按共享判据 366 个有比例控件", () => {
     expect(combos).toHaveLength(524);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(364);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(366);
   });
 
-  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），147 个没有比例选择，没有一个组合有两个比例控件", () => {
+  it("宿主翻译多认 12 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），146 个没有比例选择，没有一个组合有两个比例控件", () => {
     const outcomes = combos.map((combo) => resolveAspectRatioChoice("16:9", combo.controls));
-    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(147);
+    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(146);
     for (const id of ["kling-v4/*/extend", "gemini-omni-1.2-flash-ext/*/extend"]) {
       expect(outcomes[combos.findIndex((combo) => combo.id === id)], id).toMatchObject({ ok: false, reason: "no_ratio_control" });
     }
@@ -101,9 +106,9 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
     expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "ambiguous")).toHaveLength(0);
   });
 
-  it("像素档的 53 个组合，说 16:9 / 9:16 全部直接对上（不再拒、不再列一串像素值）", () => {
+  it("像素档的 52 个组合，说 16:9 / 9:16 全部直接对上（不再拒、不再列一串像素值）", () => {
     const pixel = combos.filter(isPixelControl);
-    expect(pixel).toHaveLength(53);
+    expect(pixel).toHaveLength(52);
     for (const requested of ["16:9", "9:16"]) {
       const misses = pixel.filter((combo) => !resolveAspectRatioChoice(requested, combo.controls).ok).map((combo) => combo.id);
       expect(misses, `${requested} 在这些像素档组合上没对上`).toEqual([]);

@@ -61,6 +61,24 @@ function simulate({ k, natural, layout, stageRect, roundLayout = false }: {
 }
 
 describe('nextFloatingToolbarPlacement：一次测量就是不动点（React #185 的类回归）', () => {
+  it('首次框选：贴顶的浮条让出演示框，空间足够时保持居中，无空间时保住关闭入口', () => {
+    const stage = { left: 60, right: 692, top: 44, bottom: 676, width: 632 }
+    const initial: FloatingToolbarPlacement = { shiftX: 0, shiftY: 0, maxWidth: 616 }
+    const screen = (p: FloatingToolbarPlacement) =>
+      screenBox(1, { left: 285, top: -232 }, { width: 214, height: 38 }, p)
+    const place = (applied: FloatingToolbarPlacement, left: number, top: number) => {
+      const avoid = { left, top, right: left + 149, bottom: top + 214 }
+      return nextFloatingToolbarPlacement({ rect: screen(applied), layoutWidth: 214, stage, applied, avoid })
+    }
+    const narrow = place(initial, 362, 45)!
+    expect(screen(narrow).right).toBeLessThan(362)
+    expect(screen(narrow).left).toBeGreaterThanOrEqual(stage.left + 8)
+    expect(screen(narrow).top).toBe(stage.top + 8)
+    expect(place(narrow, 362, 45)).toBeNull()
+    expect(place(narrow, 362, 189)?.shiftX).toBe(0)
+    expect(place(narrow, 200, 45)?.shiftX).toBe(0)
+  })
+
   it('报告现场：store 缩放 1、React Flow 2.1、浮条比舞台宽——三次提交内停下，不再来回打转', () => {
     // 数字取自 2026-10-06 真机诊断（tests/ux/canvas-toolbar-open-select.walk.mjs --trace）：
     // 浮条布局宽 644、屏幕宽 1352（= 644 × 2.1），舞台 [60, 858] × [88, 933]。

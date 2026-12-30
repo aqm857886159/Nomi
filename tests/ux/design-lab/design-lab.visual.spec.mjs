@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import { pairTolerance } from './pairTolerance.mjs'
 import { expect, test } from '@playwright/test'
+import { UNSERVED_RUNTIME_MESSAGE, watchUnservedRuntimeUrls } from './labPage.mjs'
 import { LAB_SCREEN_IDS, readLabStates } from './labStates.mjs'
 
 // Match the real macOS GPU backend for WebGL states; software shader compilation can block the page.
@@ -102,6 +103,7 @@ for (const screen of LAB_SCREEN_IDS) {
           // THREE.Clock 的起点和采样均取 performance.now()。只固定这两页的采样时间，保留真实加载、渲染帧和骨骼。
           await page.addInitScript(() => Object.defineProperty(performance, 'now', { value: () => 0 }))
         }
+        const unservedRuntime = watchUnservedRuntimeUrls(page)
         const errors = []
         page.on('pageerror', (error) => errors.push(String(error)))
         if (screen === 'process-feedback') {
@@ -127,6 +129,7 @@ for (const screen of LAB_SCREEN_IDS) {
         }
         const shot = page.locator(`[data-design-lab-shot="${state.id}"]`)
         if (state.capture !== 'viewport') await expect(shot).toBeVisible()
+        expect(unservedRuntime, `${screen}/${state.id} ${UNSERVED_RUNTIME_MESSAGE}`).toEqual([])
         if (screen === 'process-feedback') {
           await page.clock.runFor(state.id === 'pf-fx-final-reveal' ? 400 : state.id === 'pf-fx-done-clean' ? 3201 : 1000)
           // 导入中的卡没有生成状态药丸（它本来就不是生成）——这两条跨面断言只对生成态成立。

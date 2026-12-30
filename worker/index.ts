@@ -33,6 +33,7 @@ export default {
         request.method,
         url.pathname.slice("/download/".length),
         env.DOWNLOAD_COUNTER,
+        (work) => ctx?.waitUntil(work),
       );
     }
     if (url.pathname === ACK_PATH) {

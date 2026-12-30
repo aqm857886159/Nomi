@@ -41,6 +41,8 @@ export function planPhotoSwap(timeline: TimelineState, shots: readonly TimelineC
   const look = staying.find((clip) => clip.id === FIRST_FILM_ENDING.id)
   const { style, scale, position, fontFamily: savedFont } = { ...FIRST_FILM_ENDING, ...look }
   const fontFamily = normalizeTextFontId(savedFont)
+  // 标题只带得走颜色：旧存盘里写过的样子预设本来就没画出来，原样带上会被内核拒。
+  const kept = style === 'title' ? look?.look?.color && { color: look.look.color } : look?.look
   const taken = new Set(takenIds(timeline))
   const blanks = shots
     .map((shot) => ({ startFrame: shot.startFrame + 2, endFrame: shot.endFrame - 2 }))
@@ -59,7 +61,7 @@ export function planPhotoSwap(timeline: TimelineState, shots: readonly TimelineC
       ]),
       ...(gone.size ? [{ kind: 'remove' as const, clipIds: [...gone] }] : []),
       ...blanks.map((blank): TimelineOperation => ({
-        kind: 'text', action: 'add', text: '', ...blank, style, scale, position, fontFamily, ...(look?.look ? { look: look.look } : {}),
+        kind: 'text', action: 'add', text: '', ...blank, style, scale, position, fontFamily, ...(kept ? { look: kept } : {}),
       })),
     ],
     firstBlank: blanks[0] ?? null,

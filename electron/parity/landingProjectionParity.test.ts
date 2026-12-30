@@ -92,18 +92,19 @@ const apimartVideoRows: Row[] = videoModels.filter((model) => model.vendorKey ==
 
 afterAll(() => { capture.restore(); });
 
-/** 不需要参考图就能发的那个方式（默认方式优先）：这条测试比的是变体 / 比例，不是参考通道。 */
-function textOnlyMode(row: Row) {
-  const modes = row.source.archetype.modes;
+/** 不需要参考图就能发的那个方式（默认方式优先；传入变体时按变体裁出的模式判）：这条测试比的是变体 / 比例，不是参考通道。 */
+function textOnlyMode(row: Row, variantId?: string) {
+  const archetype = variantId ? rescopeArchetypeVariant(row.source.archetype, { variantId, modelId: undefined }) : row.source.archetype;
+  const modes = archetype.modes;
   const free = modes.filter((mode) => !mode.slots.some((slot) => slot.min >= 1));
-  return free.find((mode) => mode.id === row.source.archetype.defaultModeId) ?? free[0];
+  return free.find((mode) => mode.id === archetype.defaultModeId) ?? free[0];
 }
 
 /** 宿主那一侧：Agent 起草的候选经宿主真归一（变体 / 方式 / 出站 model 都在这一步定）。 */
 async function hostCandidate(row: Row, extra: Partial<PlanCandidate> = {}): Promise<PlanCandidate> {
   const { normalizeVideoCandidate } = await import("../capabilityCore/mcpGenerationVideoResolve");
   const { deriveUsableVideoModelCandidates } = await import("../capabilityCore/usableVideoModelCandidates");
-  const mode = textOnlyMode(row)!;
+  const mode = textOnlyMode(row, extra.variantId)!;
   return normalizeVideoCandidate({
     candidateId: "cand-1", revision: 1, moduleId: "generation.single-shot",
     providerId: row.vendorKey, modelId: row.modelKey,
@@ -187,7 +188,8 @@ describe("目录前提（否则下面的格子是空转）", () => {
 
 describe("类级：任一带变体的模型 × 任一变体，落地节点的变体 === 宿主归一后的候选变体（全部内置供应商）", () => {
   for (const row of variantRows) {
-    const variants: Array<string | undefined> = [undefined, ...(row.archetype.variants ?? []).map((variant) => variant.id)];
+    const variants: Array<string | undefined> = [undefined, ...(row.archetype.variants ?? []).map((variant) => variant.id)]
+      .filter((variantId) => Boolean(textOnlyMode(row, variantId)));
     for (const variantId of variants) {
       const label = `${row.vendorKey}/${row.modelKey} 变体=${variantId ?? "（不写）"}`;
       const knownSplit = HOST_MODEL_REWRITE_SPLIT.has(`${row.vendorKey}/${row.modelKey}`);
@@ -203,7 +205,8 @@ describe("类级：任一带变体的模型 × 任一变体，落地节点的变
 
 describe("APIMart：节点上点 ↑ 发出的 model === 宿主路发出的 model（本机假上游抓真请求体）", () => {
   for (const row of apimartVideoRows) {
-    const variants: Array<string | undefined> = [undefined, ...((row.archetype.variants?.length ?? 0) > 1 ? row.archetype.variants!.map((variant) => variant.id) : [])];
+    const variants: Array<string | undefined> = [undefined, ...((row.archetype.variants?.length ?? 0) > 1 ? row.archetype.variants!.map((variant) => variant.id) : [])]
+      .filter((variantId) => Boolean(textOnlyMode(row, variantId)));
     for (const variantId of variants) {
       const label = `apimart/${row.modelKey} 变体=${variantId ?? "（不写）"}`;
       it(label, async () => {
@@ -235,10 +238,11 @@ async function buildAsExternalAssistant(settings: Record<string, unknown>) {
  */
 describe("外部助手建的卡 === Nomi 自己起草落下来的卡（APIMart 每个视频模型 × 每一档）", () => {
   for (const row of apimartVideoRows) {
-    const variants: Array<string | undefined> = [undefined, ...((row.archetype.variants?.length ?? 0) > 1 ? row.archetype.variants!.map((variant) => variant.id) : [])];
+    const variants: Array<string | undefined> = [undefined, ...((row.archetype.variants?.length ?? 0) > 1 ? row.archetype.variants!.map((variant) => variant.id) : [])]
+      .filter((variantId) => Boolean(textOnlyMode(row, variantId)));
     for (const variantId of variants) {
       it(`apimart/${row.modelKey} 变体=${variantId ?? "（不写）"}`, async () => {
-        const chosen = { modeId: textOnlyMode(row)!.id, ...(variantId ? { variantId } : {}) };
+        const chosen = { modeId: textOnlyMode(row, variantId)!.id, ...(variantId ? { variantId } : {}) };
         const { meta, receipt } = await buildAsExternalAssistant({ model: `${row.modelKey}@${row.vendorKey}`, ...chosen, params: { duration: 0.5 } });
         expect(meta).toEqual(landedNodeMeta(await hostCandidate(row, { ...chosen, parameters: { duration: 0.5 } })));
         expect(receipt.adjustments).toEqual([

@@ -377,13 +377,13 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
     t2iBody: { size: SIZE, resolution: RESOLUTION },
     editBody: { size: SIZE, resolution: RESOLUTION, image_urls: "{{request.params.reference_image_urls}}" },
   }),
-  // Grok Imagine 2.0 Ext（2026-09-18 照 docs.apimart.ai grok-imagine-2.0-ext/generation.md 对账）：
-  // 同样复用已有档案 `grok-imagine-image-2`（Runway 那条线是同一个产品）。
-  // 当前映射接文生图，支持 n 1–12。
-  // ⚠️ 不发 resolution：该模型只认 `"quality"` 一个值，档案因此不声明该控件（见档案注释）。
+  // Grok Imagine 2.0 Ext（2026-12-30 照 docs.apimart.ai grok-imagine-2.0-ext/generation.md 对账）：
+  // 复用档案 `grok-imagine-image-2`；文生图 n 1–12，参考图改图 image_urls 最多 5 张且单次出 1 张（省略 n 与 resolution）。
+  // ⚠️ 不发 resolution：文生图唯一合法值为 `"quality"`（带图须省略），不发即走平台默认。
   imageModel({
     modelKey: "grok-imagine-2.0-ext", labelZh: "Grok Imagine 2.0", archetypeId: "grok-imagine-image-2",
     t2iBody: { n: COUNT, size: SIZE },
+    editBody: { size: SIZE, image_urls: "{{request.params.reference_image_urls}}" },
   }),
   // 独占档案（apimart 专属，新建）：Qwen-Image / Z-Image-Turbo。
   // Imagen 4 已退役（2026-07-30：上游 Google 确定性 404，见 seedBuiltins 的 RETIRED_APIMART_IMAGE_*）
@@ -397,7 +397,7 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
   }),
   // Qwen-Image 3.0（2026-08-26 照 docs.apimart.ai qwen-image-3.0/generation.md 对账）：
   // 变体标准/Pro（Pro 强于密集排版与文字渲染）→ body model 取 {{request.params.model}}。
-  // ⚠️ 改图参考图**只收 1–3 张**（2.0 是 4 张，别照抄）——档案槽已按 3 收口。
+  // ⚠️ 改图参考图**只收 1–3 张**（2.0 官方不限张数，3.0 明写 1–3）——档案槽已按 3 收口。
   imageModel({
     modelKey: "qwen-image-3.0", labelZh: "Qwen-Image 3.0", archetypeId: "qwen-image-3", modelRef: VARIANT_MODEL_REF,
     t2iBody: { n: COUNT, size: SIZE, resolution: RESOLUTION, negative_prompt: NEGATIVE_PROMPT },

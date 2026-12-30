@@ -486,7 +486,7 @@
     {
       "id": "entry.copy-unify",
       "artboard": "O1a-canvas",
-      "label": "全 App 六种「去接入」说法统一为「连接模型」并指向同一页：上手清单第 1 步、创作页无文本模型提示、分镜批量 / 策略页空提示、新手手册四处 Agnes 改写为 APIMart 三步、「系统模型管理」改「设置 › 模型」",
+      "label": "创作页无文本模型提示、分镜批量和策略页空提示统一为「连接模型」。手册保留 APIMart 三步和「设置 › 模型」。首片教程在顶栏问号。",
       "change": "changed",
       "states": [
         "empty",
@@ -1022,7 +1022,7 @@
       "function": "新手引导",
       "before": "通用 · 「上手清单」第 1 步「接入模型」（「连一个 AI 服务（用你自己的 Key）」，有文本模型即自动勾）（src/workbench/onboarding/OnboardingChecklist.tsx）",
       "after": "entry.copy-unify",
-      "afterNote": "上手清单第 1 步改文案「连接模型」并指向出发页"
+      "afterNote": "引导清单第 34 项撤下设置中的四步表。模型连接留在真实缺模型的入口，首片演示由右上问号重开。"
     },
     {
       "censusId": "MS-56",

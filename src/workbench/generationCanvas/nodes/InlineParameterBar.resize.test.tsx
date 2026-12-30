@@ -29,17 +29,26 @@ function setupBar(withMode = false) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  const bar = (trailing?: React.ReactNode, hostDensity?: string) => <MantineProvider env="test">
+  const bar = (
+    trailing?: React.ReactNode,
+    hostDensity?: string,
+    singleLine?: boolean,
+    send?: React.ComponentProps<typeof InlineParameterBar>['footer'] extends infer F ? F extends { send?: infer S } ? S : never : never,
+  ) => <MantineProvider env="test">
     <InlineParameterBar modelOptions={modelOptions} selectedModelOption={modelOptions[0]}
       modelCatalogStatus={{ status: 'ready', message: '' }} renderedControls={[]} archetype={null} meta={{}}
       modeMenu={withMode ? {
         value: 'ref', ariaLabel: 'mode', heading: 'mode', onChange: vi.fn(),
         options: [{ value: 'ref', label: 'Ref', glyph: <i /> }],
       } : undefined}
-      summaryParts={[{ text: '16:9', dropRank: 1 }, { text: 'HD', dropRank: 0 }]} summaryStatic footer={{ trailing, hostDensity }}
+      summaryParts={[{ text: '16:9', dropRank: 1 }, { text: 'HD', dropRank: 0 }]} summaryStatic footer={{ trailing, hostDensity, singleLine, send }}
       onModelChange={vi.fn()} onCatalogControlChange={vi.fn()} onParameterControlChange={vi.fn()} />
   </MantineProvider>
-  const render = (trailing?: React.ReactNode) => act(async () => root.render(bar(trailing)))
+  const render = (
+    trailing?: React.ReactNode,
+    singleLine?: boolean,
+    send?: React.ComponentProps<typeof InlineParameterBar>['footer'] extends infer F ? F extends { send?: infer S } ? S : never : never,
+  ) => act(async () => root.render(bar(trailing, undefined, singleLine, send)))
   const cleanup = async () => {
     await act(async () => root.unmount())
     host.remove()
@@ -162,6 +171,120 @@ it.each([false, true])('settles at the wrap boundary with a remounted mode trigg
     expect(await sample(142)).toEqual(Array(4).fill([true, '16:9 · HD', false]))
     expect(await sample(143)).toEqual(Array(4).fill([false, '16:9', false]))
     expect(await sample(183)).toEqual(Array(4).fill([false, '16:9 · HD', false]))
+  } finally {
+    await cleanup()
+  }
+})
+
+it('locks singleLine HUD bars to flex-nowrap at >= 480px and falls back to wrap below 480px', async () => {
+  const { host, render, frames, observers, lastId, cleanup } = setupBar()
+  try {
+    await render(undefined, true)
+    const row = host.querySelector<HTMLElement>('[data-node-composer-footer]')!
+    const identity = row.querySelector('[data-yield-item]')
+    const summary = row.querySelector<HTMLElement>('[data-parameter-summary]')!
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === row) return new DOMRect(0, 0, parseFloat(row.style.width) || 574, 28)
+      if (this === identity) return new DOMRect(0, 0, 520, 28)
+      if (this === summary) return new DOMRect(0, 0, 80, 28)
+      if (this.getRootNode() instanceof ShadowRoot) return new DOMRect(0, 0, 60, 28)
+      return new DOMRect(0, 0, 0, 28)
+    })
+    const measureAt = async (width: number) => {
+      row.style.width = `${width}px`
+      const activeObserver = [...observers].reverse().find(item => item.targets.has(row))!
+      activeObserver.notify()
+      const tick = frames.get(lastId())!
+      frames.delete(lastId())
+      await act(async () => tick(16))
+    }
+    await measureAt(574)
+    expect(row.classList.contains('flex-nowrap')).toBe(true)
+    expect(row.hasAttribute('data-node-composer-footer-wrapped')).toBe(false)
+    expect(row.querySelector('[data-nomi-select-text]')?.classList.contains('truncate')).toBe(true)
+    await measureAt(340)
+    expect(row.classList.contains('flex-wrap')).toBe(true)
+    expect(row.hasAttribute('data-node-composer-footer-wrapped')).toBe(true)
+    expect(row.querySelector('[data-nomi-select-text]')?.classList.contains('[overflow-wrap:anywhere]')).toBe(true)
+  } finally {
+    await cleanup()
+  }
+})
+
+it('keeps both currency unit switcher and plain text round cost visibly mounted at 574px tight singleLine', async () => {
+  const { host, render, frames, observers, lastId, cleanup } = setupBar()
+  try {
+    const onSend = vi.fn()
+    const onUnitChange = vi.fn()
+    const unitOptions = [
+      { unit: 'credits' as const, label: 'Credits', formatted: '0.35' },
+      { unit: 'usd' as const, label: 'USD', formatted: '$0.04' },
+      { unit: 'cny' as const, label: 'CNY', formatted: '¥0.26' },
+    ]
+    await render(undefined, true, {
+      ariaLabel: 'Generate',
+      onClick: onSend,
+      cost: {
+        credits: '~$0.04',
+        description: 'Estimated ~$0.04',
+        unit: 'usd',
+        unitOptions,
+        unitMenuHeading: 'Estimated',
+        onUnitChange,
+      },
+    })
+    const row = host.querySelector<HTMLElement>('[data-node-composer-footer]')!
+    const identity = row.querySelector('[data-yield-item]')
+    const summary = row.querySelector<HTMLElement>('[data-parameter-summary]')!
+    const unitButton = host.querySelector<HTMLButtonElement>('[data-send-cost-group] button[aria-haspopup="menu"]')!
+    const generateButton = host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')!
+    expect(unitButton).toBeInstanceOf(HTMLButtonElement)
+    expect(generateButton).toBeInstanceOf(HTMLButtonElement)
+    await act(async () => { unitButton.focus() })
+    expect(document.activeElement).toBe(unitButton)
+
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === row) return new DOMRect(0, 0, parseFloat(row.style.width) || 574, 28)
+      if (this === identity) return new DOMRect(0, 0, 490, 28)
+      if (this === summary) return new DOMRect(0, 0, 60, 28)
+      if (this.hasAttribute('data-send-cost-group')) return new DOMRect(0, 0, 96, 30)
+      if (this.getRootNode() instanceof ShadowRoot) return new DOMRect(0, 0, 68, 28)
+      return new DOMRect(0, 0, 0, 28)
+    })
+
+    const measureAt = async (width: number) => {
+      row.style.width = `${width}px`
+      const activeObserver = [...observers].reverse().find(item => item.targets.has(row))!
+      activeObserver.notify()
+      const tick = frames.get(lastId())!
+      frames.delete(lastId())
+      await act(async () => tick(16))
+    }
+
+    await measureAt(574)
+    expect(row.classList.contains('flex-nowrap')).toBe(true)
+    expect(unitButton.isConnected).toBe(true)
+    expect(document.activeElement).toBe(unitButton)
+    expect(host.querySelector('button[data-composer-action="generate"]')).toBe(generateButton)
+    expect(onSend).not.toHaveBeenCalled()
+
+    // Plain non-interactive round cost (without unit switcher) MUST also remain visible at tight 574px (never hidden into hover tooltip).
+    await render(undefined, true, {
+      ariaLabel: 'Generate',
+      onClick: onSend,
+      cost: {
+        credits: '~0.35 credits',
+        description: 'Estimated ~0.35 credits',
+      },
+    })
+    const plainGenButton = host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')!
+    await measureAt(574)
+    expect(row.classList.contains('flex-nowrap')).toBe(true)
+    expect(row.hasAttribute('data-node-composer-footer-wrapped')).toBe(false)
+    expect(row.querySelector('[data-nomi-select-text]')?.classList.contains('truncate')).toBe(true)
+    expect(host.querySelector('[data-send-cost="credits"]')?.textContent).toBe('~0.35 credits')
+    expect(host.querySelector('button[data-composer-action="generate"]')).toBe(plainGenButton)
+    expect(onSend).not.toHaveBeenCalled()
   } finally {
     await cleanup()
   }

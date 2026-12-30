@@ -56,6 +56,14 @@ export const zhShotTable = {
     costReading: '拆片', costReferences: '参考图', costShots_one: '{{count}} 镜', costShots_other: '{{count}} 镜', costReshoots: '重拍',
     costVoices: '配音', costVoicesIncluded: '含在镜头里', costCaptions: '字幕', costCaptionsLocal: '本机添加',
   },
+  firstDemo: {
+    aria: '拆片子示范',
+    question: '拆成一镜一镜，再换成你的产品？',
+    split: '拆开',
+    splitWithPrice: '拆开 · {{price}}',
+    connect: '连接模型',
+    shotLabel: '第 {{index}} 镜',
+  },
 }
 export const enShotTable = {
   factsEmpty: 'Deconstruct again to read this reference video',
@@ -112,5 +120,13 @@ export const enShotTable = {
     whole: 'Whole film ≈ {{price}}', wholeAtLeast: 'Whole film, at least {{price}}', spent: 'Spent ≈ {{price}}', spentAtLeast: 'Spent at least {{price}}',
     costReading: 'Reading', costReferences: 'References', costShots_one: '1 shot', costShots_other: '{{count}} shots', costReshoots: 'Reshoots',
     costVoices: 'Voices', costVoicesIncluded: 'in the shots', costCaptions: 'Captions', costCaptionsLocal: 'Added locally',
+  },
+  firstDemo: {
+    aria: 'Video split preview',
+    question: 'Split it shot by shot, then swap in your product?',
+    split: 'Split',
+    splitWithPrice: 'Split · {{price}}',
+    connect: 'Connect models',
+    shotLabel: 'Shot {{index}}',
   },
 }

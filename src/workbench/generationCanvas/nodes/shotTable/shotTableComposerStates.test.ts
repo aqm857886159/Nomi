@@ -68,13 +68,28 @@ describe('拆解栏：选的模型用不了时不悄悄换、不让拆', () => {
     expect(render({ visionModel: { vendorKey: 'relay', modelKey: 'claude-sonnet-5-5' } })).not.toContain('data-testid="shot-table-model-stale"')
   })
 
-  it('没选过（自动）：不算失效', () => {
+  it('没选过（自动）且读图目录已确认为空：主按钮切为「连接模型」，不标失效、不放行拆解或改用云端', () => {
     catalog.text = []
     catalog.loading = false
     catalog.status = undefined
     catalog.error = null
     catalog.statusMessage = ''
-    expect(render({})).not.toContain('data-testid="shot-table-model-stale"')
+    const html = render({ status: 'failed', failureKind: 'local-speech' })
+    expect(html).not.toContain('data-testid="shot-table-model-stale"')
+    expect(html).toContain('data-testid="shot-table-connect-model"')
+    expect(html).not.toContain('data-testid="shot-table-restart-deconstruction"')
+    expect(html).not.toContain('data-testid="shot-table-retry-cloud"')
+  })
+
+  it('目录已确认为空但表上存着旧读图模型：仍给可点的「连接模型」出口', () => {
+    catalog.text = []
+    catalog.loading = false
+    catalog.status = undefined
+    catalog.error = null
+    catalog.statusMessage = ''
+    const html = render({ visionModel: { vendorKey: 'relay', modelKey: 'retired-vl' } })
+    expect(html).toContain('data-testid="shot-table-connect-model"')
+    expect(html).not.toContain('data-testid="shot-table-restart-deconstruction"')
   })
 
   it('目录还在加载或读取失败时，不误切到「去接入」，也不把已选模型误报为失效', () => {
@@ -84,6 +99,7 @@ describe('拆解栏：选的模型用不了时不悄悄换、不让拆', () => {
     catalog.error = null
     catalog.statusMessage = ''
     const loadingEmptyHtml = render({})
+    expect(primary(loadingEmptyHtml)).toMatch(/ disabled=""/)
     expect(loadingEmptyHtml).toContain(zhRuntime.modelCatalog.loading)
     expect(loadingEmptyHtml).not.toContain('未连接平台')
     const loadingChosenHtml = render({ visionModel: { vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' } })
@@ -94,6 +110,7 @@ describe('拆解栏：选的模型用不了时不悄悄换、不让拆', () => {
     catalog.error = new Error('ipc down')
     catalog.statusMessage = '模型目录加载失败：ipc down'
     const errorHtml = render({})
+    expect(primary(errorHtml)).toMatch(/ disabled=""/)
     expect(errorHtml).toContain(zhRuntime.modelCatalog.loadFailed)
     expect(errorHtml).not.toContain('未连接平台')
 

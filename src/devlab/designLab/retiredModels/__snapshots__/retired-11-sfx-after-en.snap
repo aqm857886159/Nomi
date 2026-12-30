@@ -1,0 +1,18 @@
+# retired-models/retired-11-sfx-after-en
+字：雨声
+图标：wave-sine
+输入框 不能点
+按钮 「Add reference: upload or pick from library」 图标：plus
+输入框 占位：Enter dialogue or narration...
+按钮 「Suno Sounds V5.5 Removed」 语义名：Model 提示：Suno Sounds V5.5 图标：chevron-down
+分组「Prompt helpers」
+  按钮 「Prompt presets」 图标：file-text
+按钮 「Generate asset」 图标：arrow-up
+按钮 「Resize node from the n direction」 提示：Resize node
+按钮 「Resize node from the s direction」 提示：Resize node
+按钮 「Resize node from the e direction」 提示：Resize node
+按钮 「Resize node from the w direction」 提示：Resize node
+按钮 「Resize node from the ne direction」 提示：Resize node
+按钮 「Resize node from the nw direction」 提示：Resize node
+按钮 「Resize node from the se direction」 提示：Resize node
+按钮 「Resize node from the sw direction」 提示：Resize node

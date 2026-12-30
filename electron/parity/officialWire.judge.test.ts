@@ -134,7 +134,9 @@ describe("official judge: class boundaries", () => {
       expect(m.noReference.interpretation).toBeTruthy();
     }
     expect(mode("z-image-turbo", "t2i").noReference?.evidenceLevel).toBe("documentation-omission");
-    expect(mode("grok-imagine-2.0-ext", "i2i").noReference?.evidenceLevel).toBe("explicit-rejection");
+    expect(mode("grok-imagine-2.0-ext", "t2i").noReference?.evidenceLevel).toBe("text-only-example");
+    expect(mode("grok-imagine-2.0-ext", "i2i").noReference).toBeUndefined();
+    expect(mode("grok-imagine-2.0-ext", "i2i").referenceKeys.image_urls.max).toBe(5);
   });
   it("Wan 2.7 documented role defaults are legal shapes", () => {
     expect(assertions("wan2.7", "i2v", { image_with_roles: [{ url: urls(1)[0] }] }, 1)).toEqual([]);

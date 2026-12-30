@@ -1,0 +1,9 @@
+# agent-panel-v4/v4-errorbar-request-rejected
+图标：alert-triangle
+字：这一轮没跑完：服务商拒绝了这次请求 原样重试多半还会被拒。可以换个模型，或在技术详情里看服务商原话。
+按钮 「关闭提示」 图标：x
+按钮 「换个模型」
+按钮 「仍要重试」
+按钮 「复制详情」
+按钮 「反馈问题」
+按钮 「技术详情」 图标：chevron-right

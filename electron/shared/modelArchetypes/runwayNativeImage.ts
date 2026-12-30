@@ -50,12 +50,15 @@ const RUNWAY_OPENAPI_SOURCE = {
 function runwayImageModes(
   model: Parameters<typeof runwayImageParams>[0],
   refLabel = "参考图",
-  apimart?: { params: ModelParameterControl[]; t2iOnly?: boolean },
+  apimart?: { params: ModelParameterControl[]; i2iParams?: ModelParameterControl[]; i2iMax?: number; t2iOnly?: boolean },
 ): ModelArchetype["modes"] {
   const params = runwayImageParams(model);
   const max = RUNWAY_IMAGE_REFERENCE_MAX[model];
   const apimartT2i = apimart ? { vendorParams: { apimart: apimart.params } } : {};
-  const apimartI2i = apimart && !apimart.t2iOnly ? { vendorParams: { apimart: apimart.params } } : {};
+  const apimartI2i = apimart && !apimart.t2iOnly ? {
+    vendorParams: { apimart: apimart.i2iParams ?? apimart.params },
+    ...(apimart.i2iMax !== undefined ? { vendorHints: { apimart: `用参考图（最多 ${apimart.i2iMax} 张）指导或编辑图片` } } : {}),
+  } : {};
   return [
     {
       id: "t2i",
@@ -75,7 +78,14 @@ function runwayImageModes(
       hint: `用参考图（最多 ${max} 张）指导或编辑图片`,
       promptRequired: true,
       transportTaskKind: "image_edit",
-      slots: [{ kind: "image_ref", label: refLabel, min: 1, max, inputKey: "reference_image_urls" }],
+      slots: [{
+        kind: "image_ref",
+        label: refLabel,
+        min: 1,
+        max,
+        ...(apimart?.i2iMax !== undefined ? { vendorMax: { apimart: apimart.i2iMax } } : {}),
+        inputKey: "reference_image_urls",
+      }],
       params,
       ...apimartI2i,
     },
@@ -85,12 +95,18 @@ function runwayImageModes(
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
 /** APIMart 的 Grok Imagine 2.0 Ext：`size` 7 档朝向式。
- *  **不声明 resolution**：文档里该字段唯一合法值是 `"quality"`（且明写「never use public quality field」），
- *  一个只有一个值的下拉是纯噪音（R2）——不发即走平台默认。
+ *  文生图 n 1–12；带参考图（最多 5 张）每次固定出 1 张（官方要求省略 n 或发 1，且省略 resolution）。
+ *  **不声明 resolution**：文生图唯一合法值是 `"quality"`（且明写「never use public quality field」），不发即走平台默认。
  */
+const APIMART_GROK_IMAGINE_2_SIZE: ModelParameterControl = {
+  key: "size", label: "比例", type: "select", options: opt(["1:1", "2:3", "3:2", "3:4", "4:3", "16:9", "9:16"]), defaultValue: "16:9",
+};
 const APIMART_GROK_IMAGINE_2_PARAMS: ModelParameterControl[] = [
   imageOutputCount(12),
-  { key: "size", label: "比例", type: "select", options: opt(["1:1", "2:3", "3:2", "3:4", "4:3", "16:9", "9:16"]), defaultValue: "16:9" },
+  APIMART_GROK_IMAGINE_2_SIZE,
+];
+const APIMART_GROK_IMAGINE_2_I2I_PARAMS: ModelParameterControl[] = [
+  APIMART_GROK_IMAGINE_2_SIZE,
 ];
 
 /** APIMart 的 Gemini 3 Pro Image：`size` 11 档 + `resolution` 大写 1K/2K/4K。
@@ -195,7 +211,7 @@ export const RUNWAY_MUSE_IMAGE_ARCHETYPE: ModelArchetype = {
   modes: runwayImageModes("muse_image"),
 };
 
-/** Runway exposes both modes. The APIMart Ext catalog entry maps text generation (1–12 outputs). */
+/** Runway and APIMart both expose text-to-image and reference-image generation (APIMart: up to 5 reference images, 1 output with references). */
 export const GROK_IMAGINE_IMAGE_2_ARCHETYPE: ModelArchetype = {
   id: "grok-imagine-image-2",
   family: "grok-imagine",
@@ -213,16 +229,19 @@ export const GROK_IMAGINE_IMAGE_2_ARCHETYPE: ModelArchetype = {
     },
     {
       url: "https://docs.apimart.ai/en/api-reference/images/grok-imagine-2.0-ext/generation.md",
-      checkedAt: "2026-09-18",
+      checkedAt: "2026-12-30",
       vendorKey: "apimart",
       covers:
         "POST /v1/images/generations，model 固定 `grok-imagine-2.0-ext`；size 7 档 1:1|2:3|3:2|3:4|4:3|9:16|16:9（亦收像素别名）；" +
-        "n 1–12(默认 1)；resolution 唯一合法值 `quality`（文档另注「never use public quality field」）；" +
-        "response_format 仅 `url`；nsfw_check 布尔(默认 false)；文生图 n 1–12，编辑限一张；" +
-        "计价 $0.08 / 成功出图；提交返回 202 + data.id，轮询 GET /v1/tasks/{id}，图 URL 有效期 72 小时",
+        "文生图 n 1–12(默认 1)，参考图改图 image_urls 最多 5 张且单次固定出 1 张（省略 n 与 resolution）；" +
+        "response_format 仅 `url`；nsfw_check 布尔(默认 false)；图 URL 有效期 72 小时",
     },
   ],
-  modes: runwayImageModes("grok_imagine_image_2", "参考图", { params: APIMART_GROK_IMAGINE_2_PARAMS, t2iOnly: true }),
+  modes: runwayImageModes("grok_imagine_image_2", "参考图", {
+    params: APIMART_GROK_IMAGINE_2_PARAMS,
+    i2iParams: APIMART_GROK_IMAGINE_2_I2I_PARAMS,
+    i2iMax: 5,
+  }),
 };
 
 /** Gemini Image 3 Pro —— Google 的图像模型（与 `nano-banana` 的 Gemini 2.5 Flash Image 是不同产品）。
@@ -242,7 +261,7 @@ export const GEMINI_IMAGE_3_PRO_ARCHETYPE: ModelArchetype = {
   transportTaskKind: "text_to_image",
   // `nano-banana-pro` = 同一个模型的另一个名字（Nano Banana Pro；APIMart 文档里是 -official 那条的别名）。
   // 原先误挂在第一代 nano-banana 档案上，2026-09-28 挪到这里。
-  identifierPatterns: ["gemini_image3_pro", APIMART_GEMINI_PRO.modelKey, APIMART_GEMINI_PRO.alias, "nano-banana-pro"],
+  identifierPatterns: ["gemini_image3_pro", APIMART_GEMINI_PRO.modelKey, "gemini-3-pro-image-preview-official", APIMART_GEMINI_PRO.alias, "nano-banana-pro"],
   legacyIds: ["runway-image"],
   sources: [
     {

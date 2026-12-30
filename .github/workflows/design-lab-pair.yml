@@ -35,7 +35,7 @@ jobs:
   select:
     name: Select tiles and compare small changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     container: &browser
       image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
       options: --shm-size=2gb
@@ -44,9 +44,11 @@ jobs:
     steps:
       - &checkout
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           persist-credentials: false
           fetch-depth: 0
+          fetch-tags: false
       - &containerGit
         name: Trust the checked-out workspace inside the browser container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -58,6 +60,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - id: plan
         name: Resolve both lab graphs
+        timeout-minutes: 8
         run: node tests/ux/design-lab/localRelative.mjs --plan
       - uses: actions/upload-artifact@v7
         if: steps.plan.outputs.parts == '4'

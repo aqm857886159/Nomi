@@ -26,7 +26,7 @@
 > cameraLens.ts: 竖直 FOV ↔ 焦段 mm（24mm 片高，12–300mm），fov 是真相；exportAspectRatio；取景框 frameGuideSize（四周 80px 内边距装画幅）+ POV 的 FOV 补偿 povVerticalFov（fov' = 2·atan(tan(fov/2)·H/框高)）；8 档常用焦段
 > cameraPresets.ts: 14 个机位预设（主体局部空间坐标；参照系 = 主体位置 + 水平朝向 + 各轴尺度大小，不吃俯仰 / 横滚 / 源轴翻转）+ buildCameraFromPreset（只给位姿不挂看向；「当前视角」= 自由相机位姿 + round(fov)）
 > lights.ts: 三种灯默认位姿/强度、7 色温预设、4 快捷朝向、createLight
-> hotkeys.ts: 默认键位单一真相（视口/时间轴/全局作用域）+ matchesHotkey / formatHotkey（meta = ⌘/Ctrl）；ikMode / fkMode（W / E，仅骨骼页聚焦时生效）
+> hotkeys.ts: 默认键位单一真相（视口/时间轴/全局作用域）+ matchesHotkey / formatHotkey（meta = ⌘/Ctrl）；ikMode / fkMode（W / E，仅骨骼页聚焦时生效）；DIRECTOR_HELP_SECTIONS 提供四组快捷键说明
 > clips.ts: 片段几何：找空位（fitClipAt 点哪儿落哪儿：塞不下缩到空档、点在片段里才退到下一空位）、重叠、左右边界、裁剪/分割/紧贴复制、路标归属、upsertWaypointAt、路标拖动夹紧
 > editLayer.ts: 编辑层三态 rest / keyframe / evaluated-readonly（词表 owner）+ findTrajectoryClipAt / findWaypointAt
 > waypointAim.ts: 单/批路标按各自时间采样目标，转源父空间并按对象XYZ/相机YXZ烘焙朝向；目标metadata只记选择，非动态跟踪
