@@ -67,6 +67,7 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'tests/world/world.locks.test.mjs',
       'tests/ux/launcherDirs.test.mjs',
       'electron/shared/modelArchetypes/capabilityTables.contract.test.ts',
+      'electron/parity/modelCapabilityCeiling.contract.test.ts',
       'src/workbench/generationCanvas/spend/sendCostFormat.test.ts',
       'tests/relay-onboarding/profile-statuses.test.mjs',
       'electron/catalog/upgradeKeepsWorkingModels.test.ts',
