@@ -339,7 +339,7 @@ it('does not start an import if the picker returns while viewing an older cut', 
   expect(useWorkbenchStore.getState().timeline).toBe(timeline)
 })
 
-it.each(['row', 'version', 'project'])('does not replace after a mid-import change of %s', async change => {
+it.each(['row', 'version', 'project', 'words'])('does not replace after a mid-import change of %s', async change => {
   const drawer = document.createElement('div')
   drawer.textContent = 'batch result'
   const timeline = openLayeredTimeline(drawer)
@@ -352,7 +352,16 @@ it.each(['row', 'version', 'project'])('does not replace after a mid-import chan
   expect(importNativeFile).toHaveBeenCalledTimes(1)
   expect(host.textContent).toContain('pending.wav')
   expect(drawer.textContent).toBe('batch result')
-  if (change === 'row') {
+  if (change === 'words') {
+    const state = useWorkbenchStore.getState
+    const clip = findClip(timeline, 'music')!.clip
+    // 选文件时还没有口播。原声识别先于导入完成，创作者又校对了目标段。
+    act(() => { expect(state().addSpokenCaptions(new Map([[clip.url!, [{ start: 1, end: 1.5, text: '第7站' }]]]))).toBe(2) })
+    const line = state().timeline.textClips.find(item => item.startFrame === 75)!
+    act(() => state().updateTimelineTextClip(line.id, '第9站'))
+    expect(findClip(state().timeline, 'music')?.clip).toBe(clip)
+    expect(state().timeline.textClips.find(item => item.id === line.id)).toMatchObject({ spoken: true, text: '第9站' })
+  } else if (change === 'row') {
     act(() => useWorkbenchStore.getState().moveTimelineClipByRow('music', 'up'))
     expect(findClip(useWorkbenchStore.getState().timeline, 'music')?.track.id).toBe('audioTrack')
   } else if (change === 'version') {
@@ -367,7 +376,7 @@ it.each(['row', 'version', 'project'])('does not replace after a mid-import chan
   expect(after.timeline).toBe(before.timeline)
   expect(after.persistRevision).toBe(before.persistRevision)
   expect(after.timelineHistory.entries.pastStates).toHaveLength(count)
-  if (change === 'row') expect(host.querySelector('[data-timeline-action-feedback]')?.textContent).toBe(i18n.t('timelineEditor.fileTargetChanged'))
+  if (change === 'row' || change === 'words') expect(host.querySelector('[data-timeline-action-feedback]')?.textContent).toBe(i18n.t('timelineEditor.fileTargetChanged'))
   else expect(host.querySelector('[data-timeline-action-feedback]')).toBeNull()
 })
 

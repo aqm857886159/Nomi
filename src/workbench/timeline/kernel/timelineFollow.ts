@@ -78,10 +78,10 @@ const speakersOf = ({ main, apart, sounds }: Shots, item: Item): TimelineClip[] 
   : [main, apart, sounds].flatMap((lane) => under(lane, item)).filter((clip) => clip.sourceNodeId === item.sourceNodeId).sort((left, right) => overlapOf(right, item) - overlapOf(left, item))
 
 /** 原位换文件不删片段，排在首位的说话者就是 followShots 会认的那一段。 */
-export function hasSpokenCaptions(timeline: TimelineState, clip: TimelineClip): boolean {
-  if (clip.type === 'image' || !timeline.textClips.length) return false
+export function spokenCaptionsFor(timeline: TimelineState, clip: TimelineClip): TimelineTextClip[] {
+  if (clip.type === 'image' || !timeline.textClips.length) return []
   const shots = shotsOf(timeline)
-  return timeline.textClips.some(caption => speakersOf(shots, caption)[0]?.id === clip.id)
+  return timeline.textClips.filter(caption => caption.sourceNodeId === clip.sourceNodeId && speakersOf(shots, caption)[0]?.id === clip.id)
 }
 
 /** 归哪一镜。听出来的字幕见上一条；别的字幕看开头落在哪，那一刻上下有好几段时，认它自己记着的那份素材（见 signed），没记就是主行那一镜。别的行上的归它压着一半以上的那一镜；把「它压着一半以上的那一镜」和「它盖住一半或以上的镜头」放在一起，里面只要有两镜前后不重叠，就算铺底，不跟着任何一镜走。主行自己就是镜头，从不归谁；垫在底下的图片只归主行。第一行以外的声音，整段在上面下面另外放的那一段里，就归那一段：提上去的镜头带着自己的配音。 */
