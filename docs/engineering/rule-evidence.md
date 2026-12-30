@@ -12,7 +12,7 @@ CI 里 check:self-written / prior-art 有红记录；用户纠正过「先接入
 
 ## P2
 
-2026-11-09 用户认可三层定稿，回放 13 个真实案例；「## 系统改进」②③证据暂由协调人工查，G1 另线交付，本次保留 manual；复盘里同类复发仍在（行 2 与行 60 同为 CI 缺 Chromium）；合同 647 份；2026-10-09 用户纠正「不能只记入长期记忆」：存量记忆里几十条工程规则只有协调会话读得到，子 agent 与 Codex 看不见（10-08 外壳重设计样张没走 Claude Design，就是因为那条规则只在记忆里），已普查搬进仓库（docs/lessons/memory-only-rules-are-invisible-to-other-agents.md）
+2026-11-09 用户认可三层定稿，回放 13 个真实案例；「## 系统改进」②③证据暂由协调人工查，G1 另线交付，本次保留 manual；复盘里同类复发仍在（行 2 与行 60 同为 CI 缺 Chromium）；合同 647 份；2026-10-09 用户纠正「不能只记入长期记忆」：存量记忆里几十条工程规则只有协调会话读得到，子 agent 与 Codex 看不见（10-08 外壳重设计样张被用户指「明显很丑」，相关把关规则当时只在记忆里），已普查搬进仓库（docs/lessons/memory-only-rules-are-invisible-to-other-agents.md）
 
 ## RW
 

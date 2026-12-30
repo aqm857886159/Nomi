@@ -1,0 +1,18 @@
+# canvas-handles/ch-05-try-image-en
+分组
+  字：Shot 2
+  图标：photo
+  字：Image Describe a frame below, or connect a reference image
+  列表「Try」
+    按钮 「Reference to image」
+  按钮 「Add reference」 图标：plus
+  输入框 占位：Describe this frame...
+  按钮 「Auto · GPT Image 2」 语义名：Model 图标：chevron-down
+  按钮 「Auto · 1K」 语义名：Generation parameters 图标：chevron-down
+  分组「Prompt helpers」
+    按钮 「Prompt presets」 图标：file-text
+    按钮 「Translate prompt (Chinese ↔ English; select text to translate only that part)」 图标：language 不能点
+    按钮 「Write with Nomi」 图标：pencil
+  按钮 「Generate asset」 图标：arrow-up
+  图标：plus
+  图标：plus

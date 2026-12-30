@@ -1,0 +1,5 @@
+# editing/shortcuts-01-dialog
+弹窗「快捷键」
+  字：快捷键
+  按钮 「关闭」 图标：svg(0 0 15 15)
+  字：播放 / 暂停 Space 前后一帧 ← / → 前后 10 帧 Shift+← / Shift+→ 上 / 下一个剪切点 ↑ / ↓ 片头 / 片尾 Home / End 在播放头处分割 Ctrl+B 分割选中片段 S 选择工具 A 分割工具 B 全选 Ctrl+A 选中播放头左 / 右侧 [ / ] 复制 Ctrl+C 剪切 Ctrl+X 粘贴 Ctrl+V 创建副本 Ctrl+D 删除 ⌫ 删除，留空当 Shift+⌫ 向左裁剪 Q 向右裁剪 W 微移选中 < / > 挪到上一行 Alt+↑ 挪到下一行 Alt+↓ 切换吸附 N 缩小 / 放大 Ctrl+− / − / Ctrl+＋ / ＋ 看全片 Shift+Z / 0 导出 Ctrl+E 全屏预览 Shift+Ctrl+F 撤销 Ctrl+Z 重做 Shift+Ctrl+Z 收起 / 展开 Nomi Ctrl+\ 快捷键面板 ?

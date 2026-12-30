@@ -1,0 +1,15 @@
+# retired-models/retired-22-image-fail-narrow-en-more
+字：雨夜街口
+图标：photo
+按钮 「Dismiss this error」 图标：x
+字：It's no longer in the model list, so retrying won't help. Nano Banana 2.1 Ext does everything it did; switching won't start a generation.
+按钮 「Copy details」
+按钮 「Report Issue」
+按钮 「Technical details」 图标：chevron-right
+按钮 「More」 图标：dots 选中 展开
+按钮 「Use Nano Banana 2.1 Ext」 图标：replace
+按钮 「More」 展开
+菜单「More」
+  菜单项 「Copy details」
+  菜单项 「Report Issue」
+  勾选 「Technical details」

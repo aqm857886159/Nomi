@@ -1,0 +1,9 @@
+# retired-models/retired-25-settings-after-en
+分组「Default model for new nodes」
+  字：Default model for new nodes
+  字：Image Text to image · Edit
+  按钮 「Removed · using Auto (GPT Image 2.6 Sunburst)」 语义名：Default model for Image 图标：chevron-down
+  按钮 「Use Nano Banana 2.1 Ext」 图标：replace
+  字：Video Text to video · Image to video
+  按钮 「Auto · Seedance 2.5」 语义名：Default model for Video 图标：chevron-down
+字：Auto uses the strongest model for the task; the name shown is the one that runs.

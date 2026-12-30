@@ -1,0 +1,8 @@
+# retired-models/retired-23-settings-today
+分组「新建节点默认用哪个模型」
+  字：新建节点默认用哪个模型
+  字：图片 文字出图 · 改图
+  按钮 「已不可用 · 用自动（GPT Image 2.6 Sunburst）」 语义名：图片 默认模型 图标：chevron-down
+  字：视频 文字出视频 · 图片出视频
+  按钮 「自动 · Seedance 2.5」 语义名：视频 默认模型 图标：chevron-down
+字：「自动」 用这件事现在最强的模型；写出来的就是实际会用的那个。

@@ -3,7 +3,10 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import { resolveFontStack, normalizeTextFontId } from './textFonts'
-import { resolveTextBox } from './textLayout'
+import { captionPaint, resolveTextBox } from './textLayout'
+import { editTimeline } from './kernel/timelineKernel'
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
+import { TIMELINE_TOOLS } from '../../../electron/shared/timeline/timelineTools'
 
 const store = () => useWorkbenchStore.getState()
 const textClips = () => store().timeline.textClips
@@ -62,5 +65,35 @@ describe('字幕：界面那几个动作', () => {
     expect(normalizeTextFontId('不存在')).toBeUndefined()
     expect(resolveFontStack(undefined)).toBe(resolveFontStack('default'))
     expect(resolveFontStack('乱写')).toBe(resolveFontStack('default'))
+  })
+})
+
+describe('片名标题的颜色与样子', () => {
+  beforeEach(() => {
+    useWorkbenchStore.setState({ timeline: createDefaultTimeline(), timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [] })
+  })
+
+  it('助手把标题调大换成黄色：画出来就是黄色，浅底看不清所以换深色底', () => {
+    const id = store().addTimelineTextClip('title', 0)
+    const steps = TIMELINE_TOOLS.update_texts.stepsOf({ items: [{ clipId: id, scale: 1.5, color: filmFrame.caption.yellow }] })
+    const { timeline } = editTimeline(store().timeline, steps.map((step) => step.operation))
+    expect(captionPaint(timeline.textClips[0])).toEqual({ color: filmFrame.caption.yellow, outline: undefined, backdrop: filmFrame.caption.box })
+    // 右侧面板那一行写的是同一份。
+    store().updateCaptions(id, false, { color: filmFrame.caption.white })
+    expect(textClips()[0].look?.color).toBe(filmFrame.caption.white)
+  })
+
+  it('没选过颜色的标题一点不变；深色字底不换；浅底样子的字幕配浅色字同样换深底', () => {
+    store().addTimelineTextClip('title', 0)
+    const title = textClips()[0]
+    expect(captionPaint(title)).toEqual({ color: filmFrame.text, outline: undefined, backdrop: filmFrame.pill })
+    const colored = (color: string) => ({ preset: 'legacy-bar', color })
+    expect(captionPaint({ ...title, look: colored(filmFrame.caption.punchOutline) }).backdrop).toBe(filmFrame.pill)
+    expect(captionPaint({ ...title, style: 'caption', look: colored(filmFrame.caption.white) }).backdrop).toBe(filmFrame.caption.box)
+  })
+
+  it('标题写样子预设：画不出来，整步拒绝，不回成功', () => {
+    const result = editTimeline(store().timeline, [{ kind: 'text', action: 'add', id: 't', text: '周末出逃记', style: 'title', startFrame: 0, endFrame: 90, look: { preset: 'punch-yellow-stroke' } }])
+    expect(result.ok).toBe(false)
   })
 })

@@ -14,7 +14,7 @@
 **threeUI 适用面**（2026-09-07 登记）：营销站 `nomiaqm.com` 首屏与背景氛围、scene3d / 3D 导演台的氛围与微动效节奏；**不适用**主工作台高密度 UI（面板/表格/节点/时间线/设置——其上无对应素材）。营销站不在 `src/` token 门岗覆盖范围，scene3d 走既有 three/R3F 栈。
 
 **使用规则**：
-1. 只借鉴结构、质感、动效节奏、光照语言 → 在 Claude Design 画布按 Nomi 设计系统出高保真稿，不照抄布局密度。
+1. 只借鉴结构、质感、动效节奏、光照语言 → 挑方向时画布、草图都行（标「只挑方向」），选中的方向按 Nomi 设计系统直接写成生产组件进样张页拍图去批，不照抄布局密度。
 2. 授权红线：Community（免费）未声明开源/商用授权；Pro（$99/年 或 $199 终身）条款明示源码不进公开产物、不得再分发。Nomi 是公开 AGPL 仓库 → **任何档位的 threeUI 代码/截图都不入库**，要引用只放外链。
 3. 任务涉及营销站或 3D 视觉时，先过一遍 `threeui.com/browse` 相关分类（Landing Pages / Hero / Backgrounds / Text Animation / Buttons）做结构参考，再动手。
 
@@ -24,4 +24,4 @@
 验收区域使用静态 `data-mockup-region="<区域 id>"`；每个区域必须在合同 `reconciliation` 中有且只有一行。其他 `data-*` 仍按功能域命名，例如 `data-agent-header`、`data-storyboard-plan-card`。
 
 **Q：看中 threeUI 某个效果，能不能直接用？**
-不能搬源（授权见「外部参考来源」红线）。要效果就走**手法自研**：分析它的结构/动效/光照语言 → 用 Nomi 已有 three/R3F 或 CSS 自己写一版，按获批画布稿实现。Nomi 已有 three@0.184 + @react-three/fiber，自研成本可控，且完全绕开授权与 R1 并行版问题。
+不能搬源（授权见「外部参考来源」红线）。要效果就走**手法自研**：分析它的结构/动效/光照语言 → 用 Nomi 已有 three/R3F 或 CSS 自己写成生产组件、放进样张页拍图去批，批完只接数据，不再照画布稿写第二遍。Nomi 已有 three@0.184 + @react-three/fiber，自研成本可控，且完全绕开授权与 R1 并行版问题。

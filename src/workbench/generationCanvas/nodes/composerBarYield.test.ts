@@ -60,6 +60,20 @@ describe('composerYieldPick 按重要性清单放回', () => {
     expect(pick(1000)).toEqual(COMPOSER_YIELD_NONE)
   })
 
+  it('锁单行（allowWrap: false）：宽不够也绝不折两行，优先把圆钮约价收进悬停省出宽度', () => {
+    const hudLines = (s: ComposerYieldStep) => [290 + (s.modeIconOnly ? 0 : 50) + WIDTH.summary[s.summaryIndex]! + (s.sendCostHidden ? 30 : 104) + 160]
+    const extreme = composerYieldPick({
+      sendCollapsible: false, costCollapsible: true, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3,
+      lines: hudLines, available: 574, allowWrap: false,
+    })
+    expect(extreme).toEqual({ sendIconOnly: false, sendCostHidden: true, modeIconOnly: false, statusIconOnly: false, summaryIndex: 2, wrapped: false })
+    const roomy = composerYieldPick({
+      sendCollapsible: false, costCollapsible: true, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3,
+      lines: hudLines, available: 620, allowWrap: false,
+    })
+    expect(roomy).toEqual({ sendIconOnly: false, sendCostHidden: false, modeIconOnly: true, statusIconOnly: false, summaryIndex: 1, wrapped: false })
+  })
+
   it('一行放得下就不折：逐宽扫，折行只出现在全收一行也放不下的宽（留半像素余量，宁可多折不让浏览器替我们折）', () => {
     for (let budget = 60; budget <= 400; budget += 0.25) {
       expect(pick(budget).wrapped).toBe(lineWidths({ ...COMPOSER_YIELD_NONE, sendIconOnly: true, modeIconOnly: true, summaryIndex: 2 }, false)[0]! > budget - COMPOSER_FIT_MARGIN)
@@ -116,6 +130,13 @@ describe('composerBarLines 按样子算每一行要多宽', () => {
     const line = (patch: Partial<ComposerYieldStep>) => composerBarLines(priced, { ...COMPOSER_YIELD_NONE, ...patch }, FRAME)[0]!
     expect(line({}) - line({ sendCostHidden: true })).toBe(33)
     expect(line({}) - line({ sendIconOnly: true, sendCostHidden: true })).toBe(50 + 36 + 33 - 28)
+  })
+
+  it('画布圆钮占宽固定按 occupied 计，sendCostHidden 不缩减价格宽度', () => {
+    const roundPriced: ComposerBarMeasure = { ...measure, send: { occupied: 98 }, status: () => 0 }
+    const full = composerBarLines(roundPriced, COMPOSER_YIELD_NONE, FRAME)[0]!
+    const hidden = composerBarLines(roundPriced, { ...COMPOSER_YIELD_NONE, sendCostHidden: true }, FRAME)[0]!
+    expect(full).toBe(hidden)
   })
 
   it('钮上没字（不可收）按它本来占的宽，没有摘要就不算摘要', () => {
