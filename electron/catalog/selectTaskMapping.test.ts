@@ -97,6 +97,7 @@ describe("混合桶普查：一条不带方式 + 若干带方式", () => {
   const MIXED_BUCKETS = [
     "apimart|image_edit|gemini-nano-banana-3",
     "apimart|image_edit|gemini-nano-banana-3-ext",
+    "apimart|image_to_video|pixverse-v6",
     SAMPLE_BUCKET,
     "apimart|text_to_video|flux-3-video-sample",
   ];
@@ -116,10 +117,21 @@ describe("混合桶普查：一条不带方式 + 若干带方式", () => {
     expect(selectTaskMapping(state.mappings, "apimart", "image_to_video", key, "sample-final")).toBeNull();
   }
 
-  it("内置目录：样片行的文生桶 + Nano Banana 3 / Ext 的放大改图桶", () => {
+  function expectPixverseRoutes(state: CatalogState) {
+    const key = "pixverse-v6";
+    const i2v = (mode?: string) => selectTaskMapping(state.mappings, "apimart", "image_to_video", key, mode);
+    expect(i2v()?.id).toBe("seed-apimart-pixverse-v6-image_to_video");
+    expect(i2v("i2v")).toBe(i2v());
+    expect(i2v("firstlast")).toBe(i2v());
+    expect(i2v("reference")?.id).toBe("seed-apimart-pixverse-v6-reference-image_to_video");
+    expect(i2v("reference")?.create.body).toMatchObject({ img_references: "{{request.params.img_references}}", size: "{{request.params.size}}" });
+  }
+
+  it("内置目录：样片行的文生桶 + Nano Banana 3 / Ext 的放大改图桶 + PixVerse V6 多图融合桶", () => {
     const state = applyBuiltinSeeds(empty, "2026-12-10").state;
     expect(mixedBuckets(state)).toEqual(MIXED_BUCKETS);
     expectFluxRoutes(state);
+    expectPixverseRoutes(state);
   });
   it.each(OLD)("旧版目录 %s：原样 0 个；升级后只多这些已知混合桶", (dir) => {
     const original = readCatalog(dir);
@@ -127,6 +139,7 @@ describe("混合桶普查：一条不带方式 + 若干带方式", () => {
     const state = applyBuiltinSeeds(structuredClone(original), "2026-12-10").state;
     const upgraded = mixedBuckets(state);
     expectFluxRoutes(state);
+    expectPixverseRoutes(state);
     expect(upgraded.filter((key) => !MIXED_BUCKETS.includes(key))).toEqual([]);
   });
 });

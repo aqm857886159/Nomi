@@ -12,7 +12,7 @@
 // 每次取页面都新建上下文、用完必关、回调抛错也得关。拿假 browser 断言这三件事，
 // 比起真跑 34 次快而且不看机器脸色。
 import { describe, expect, it } from 'vitest'
-import { withFreshLabPage } from './labPage.mjs'
+import { watchUnservedRuntimeUrls, withFreshLabPage } from './labPage.mjs'
 import { readLabStates } from './labStates.mjs'
 import { AUTO_BUNDLE_STATE_THRESHOLD, shouldBundleLabWalk } from './walkScreen.mjs'
 
@@ -126,5 +126,23 @@ describe('多状态走查默认走打包托管', () => {
       if (/import\s*\(\s*['"`]\/src\//.test(code)) offenders.push(entry)
     }
     expect(offenders).toEqual([])
+  })
+})
+
+describe('请求守卫：没人送的 nomi-local://runtime/', () => {
+  const fakePage = () => {
+    const handlers = {}
+    return { handlers, on: (event, handler) => { handlers[event] = handler } }
+  }
+  const request = (url) => ({ url: () => url })
+
+  it('请求一发出就记下，同一地址只记一次；别的地址不记', () => {
+    const page = fakePage()
+    const urls = watchUnservedRuntimeUrls(page)
+    page.handlers.request(request('nomi-local://runtime/first-film/still-1.jpg'))
+    page.handlers.requestfailed(request('nomi-local://runtime/first-film/still-1.jpg'))
+    page.handlers.request(request('http://127.0.0.1:5197/assets/a.js'))
+    page.handlers.request(request('nomi-local://asset/lab/preview.mp4'))
+    expect(urls).toEqual(['nomi-local://runtime/first-film/still-1.jpg'])
   })
 })

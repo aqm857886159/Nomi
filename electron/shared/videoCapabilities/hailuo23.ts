@@ -32,10 +32,10 @@ export const HAILUO_2_3_ARCHETYPE: ModelArchetype = {
       params: PARAMS,
     },
   ],
-  // 变体：标准 / Fast（低延迟）。modelKey = 实际发请求的 model 字符串。
+  // 变体：标准 / Fast（低延迟，官方仅支持带首帧图 i2v）。modelKey = 实际发请求的 model 字符串。
   variants: [
     { id: "standard", label: "标准", modelKey: "MiniMax-Hailuo-2.3", identifierPatterns: ["minimax-hailuo-2.3", "hailuo-2-3"] },
-    { id: "fast", label: "Fast", modelKey: "MiniMax-Hailuo-2.3-Fast", identifierPatterns: ["minimax-hailuo-2.3-fast"] },
+    { id: "fast", label: "Fast", modelKey: "MiniMax-Hailuo-2.3-Fast", identifierPatterns: ["minimax-hailuo-2.3-fast"], allowedModeIds: ["i2v"] },
   ],
   defaultVariantId: "standard",
 };

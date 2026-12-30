@@ -1,6 +1,6 @@
 {
  "summary": {
-  "samples": 534,
+  "samples": 540,
   "archetypes": 61,
   "samplesWithLeaks": {
    "canvas": 0,
@@ -1111,11 +1111,17 @@
   "pixverse-v6-max|apimart|pixverse-v6-max|i2v->t2v",
   "pixverse-v6-max|apimart|pixverse-v6-max|t2v->i2v",
   "pixverse-v6|apimart|pixverse-v6|firstlast->i2v",
+  "pixverse-v6|apimart|pixverse-v6|firstlast->reference",
   "pixverse-v6|apimart|pixverse-v6|firstlast->t2v",
   "pixverse-v6|apimart|pixverse-v6|i2v->firstlast",
+  "pixverse-v6|apimart|pixverse-v6|i2v->reference",
   "pixverse-v6|apimart|pixverse-v6|i2v->t2v",
+  "pixverse-v6|apimart|pixverse-v6|reference->firstlast",
+  "pixverse-v6|apimart|pixverse-v6|reference->i2v",
+  "pixverse-v6|apimart|pixverse-v6|reference->t2v",
   "pixverse-v6|apimart|pixverse-v6|t2v->firstlast",
   "pixverse-v6|apimart|pixverse-v6|t2v->i2v",
+  "pixverse-v6|apimart|pixverse-v6|t2v->reference",
   "qwen-image-3|apimart|qwen-image-3.0|edit->t2i",
   "qwen-image-3|apimart|qwen-image-3.0|t2i->edit",
   "qwen-image|apimart|qwen-image-2.0|edit->t2i",
@@ -1839,7 +1845,7 @@
    }
   },
   {
-   "id": "grok-imagine-image-2|apimart|grok-imagine-2.0-ext|i2i->t2i",
+   "id": "grok-imagine-image-2|apimart|grok-imagine-2.0-ext|t2i->i2i",
    "canvas": {
     "status": "sent",
     "statusWithParams": "sent",
@@ -1849,24 +1855,7 @@
    },
    "run": {
     "status": "sent",
-    "statusWithParams": "refused:unknown_parameter",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "grok-imagine-image-2|apimart|grok-imagine-2.0-ext|t2i->i2i",
-   "canvas": {
-    "status": "refused:PreSendError",
-    "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:unsupported_capability",
-    "statusWithParams": "refused:unsupported_capability",
+    "statusWithParams": "refused:apimart_provider_error",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -2996,6 +2985,40 @@
   },
   {
    "id": "pixverse-v6-max|apimart|pixverse-v6-max|t2v->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "pixverse-v6|apimart|pixverse-v6|reference->firstlast",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "pixverse-v6|apimart|pixverse-v6|reference->i2v",
    "canvas": {
     "status": "sent",
     "statusWithParams": "sent",

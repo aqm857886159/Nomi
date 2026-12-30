@@ -31,10 +31,13 @@ describe('APIMart request contract（发送前通用一步）', () => {
     expect(mappings.map(mapping => mapping.taskKind)).toEqual(['text_to_video', 'image_to_video']);
     for (const mapping of mappings) expect(mapping.create.request_transform).toBeUndefined();
   });
-  it.each(['standard', 'fast'])('Hailuo 2.3（%s）1080p + 10 秒在发送前拒，原话不变', variantId => {
+  it('Hailuo 2.3（standard t2v / fast i2v）1080p + 10 秒在发送前拒，fast 仅支持 i2v', () => {
     const parameter = desktopT('modelConstraints.parameterCombination', { parameter: 'duration' });
-    expect(() => send('MiniMax-Hailuo-2.3', 'hailuo-2.3', 'text_to_video', 't2v', { resolution: '1080p', duration: 10 }, variantId)).toThrow(parameter);
-    expect(() => send('MiniMax-Hailuo-2.3', 'hailuo-2.3', 'text_to_video', 't2v', { resolution: '1080p', duration: 6 }, variantId)).not.toThrow();
+    expect(() => send('MiniMax-Hailuo-2.3', 'hailuo-2.3', 'text_to_video', 't2v', { resolution: '1080p', duration: 10 }, 'standard')).toThrow(parameter);
+    expect(() => send('MiniMax-Hailuo-2.3', 'hailuo-2.3', 'text_to_video', 't2v', { resolution: '1080p', duration: 6 }, 'standard')).not.toThrow();
+    expect(() => send('MiniMax-Hailuo-2.3', 'hailuo-2.3', 'text_to_video', 't2v', { resolution: '1080p', duration: 6 }, 'fast')).toThrow(/not supported by variant/i);
+    expect(() => send('MiniMax-Hailuo-2.3', 'hailuo-2.3', 'image_to_video', 'i2v', { resolution: '1080p', duration: 10, first_frame_image: 'https://example.com/first.png' }, 'fast')).toThrow(parameter);
+    expect(() => send('MiniMax-Hailuo-2.3', 'hailuo-2.3', 'image_to_video', 'i2v', { resolution: '1080p', duration: 6, first_frame_image: 'https://example.com/first.png' }, 'fast')).not.toThrow();
   });
   it('MiniMax H3：第 13 件参考在发送前拒，原话不变；正好 12 件照发', () => {
     const total = desktopT('modelConstraints.referenceTotal', { max: 12 });
