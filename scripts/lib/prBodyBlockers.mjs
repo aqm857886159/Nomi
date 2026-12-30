@@ -10,6 +10,7 @@
 //   6. 新引进了一个库，要有一行「新依赖 名字：」写它和另外两家各多少人用。
 // 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
 import { detectBoardContractChanges, detectGovernanceRatchets } from './governanceRatchets.mjs'
+import { checkPaidRunEvidence, PLACEHOLDER_FIELD } from './prBodyLines.mjs'
 import { bottomLineRulesOf } from './bottomLinePaths.mjs'
 import { checkApprovedPictureNod, checkUiShortWordsLine } from './uiShortWords.mjs'
 
@@ -203,7 +204,7 @@ function parseReviewBlock(body) {
     ?? verdictTag
     ?? null
 
-  return { sectionPresent: section !== null, verdictLine, heads: uniqueHeads, link, author, reviewer }
+  return { sectionPresent: section !== null, verdictLine, heads: uniqueHeads, link, author, reviewer, verdictTag }
 }
 
 /**
@@ -215,7 +216,7 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
   if (!bottomLine?.hit) {
     return { ok: true, applicable: false, lines: ['· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件），无需独立验收'] }
   }
-  const parsed = parseReviewBlock(body)
+  const parsed = parseReviewBlock(bottomLine.selfWritten ? extractProseLines(body).join('\n') : body)
   const lines = []
   let ok = true
   const flag = (message, { hardAlways = false } = {}) => {
@@ -223,6 +224,18 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
     else {
       ok = false
       lines.push(`✖ ${message}`)
+    }
+  }
+
+  if (bottomLine.selfWritten) {
+    if (bottomLine.selfWritten.category === 'missing-registry') flag('请先取齐登记表的基线和 PR 头再核对')
+    const author = LINE_ID_KEY(parsed.author)
+    const reviewer = LINE_ID_KEY(parsed.reviewer)
+    if (!author || !reviewer || PLACEHOLDER_FIELD.test(author) || PLACEHOLDER_FIELD.test(reviewer)) {
+      flag('新增或扩大自写登记，请写作者和实际复核人，如「作者：甲」与「【乙】通过：核对登记范围 加提交号」')
+    }
+    if (parsed.verdictTag && LINE_ID_KEY(parsed.verdictTag) === author && reviewer !== author) {
+      flag('自写登记的通过由作者本人署名，须由非作者复核', { hardAlways: true })
     }
   }
 
@@ -280,6 +293,12 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
     flag('碰底线改动缺少验收提交号（写 `验收 HEAD：<提交号>` 或在「通过」同行附 7–40 位提交号）')
   } else {
     checkHeadMatch('验收 HEAD', parsed.heads)
+    if (bottomLine.selfWritten && parsed.verdictLine) {
+      const signed = extractHexShas(parsed.verdictLine)
+      if (signed.length && !signed.some((sha) => parsed.heads.some((head) => shaPrefixMatches(head, sha)))) {
+        checkHeadMatch('自写登记复核行', signed)
+      }
+    }
   }
 
   // 3) 若贴了报告链接且环境支持读取报告本体，则一并核对报告内容（不强制要求贴链接）
@@ -303,85 +322,8 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
   return { ok, applicable: true, lines }
 }
 
-const PAID_CLAIM_RE = /(?:真花(?:过|了)钱|真花钱了|(?:已|跑了|跑过|完成|执行了|做了)\s*(?:真付费|真花钱|付费实跑|付费抽检)|实际(?:扣费|付费|花费)|花了\s*(?:[$¥￥]\s*\d|\d+(?:\.\d+)?\s*(?:元|美元|块|刀|美金|USD|CNY))|真付费(?:抽检|实跑|验证|通过|完成|跑)|付费(?:抽检|实跑)|真机付费|spend-paid-sample\s*[:：]|(?:ran|executed|completed|verified)\s+(?:a\s+)?(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)|\b(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)\b\s*(?:[:：=]|ok|pass|passed|done))/i
-const PAID_RULE_DESC_RE = /(?:真花(?:过|了)?钱|真付费|付费(?:实跑|抽检)|real[\s-]*spend|paid[\s-]*(?:run|sample))\s*(?:时)?(?:需|须|必须|要|应|才|拦截|检查|阻断|门岗|规则|判据|校验|要求|条款|逻辑)/gi
-const PAID_NEGATION_RE = /(?:没碰钱|未碰钱|不碰钱|没花钱|未花钱|不花钱|无花钱|无真付费|未真付费|没有真花(?:过|了)?钱|未真花(?:过|了)?钱|未触发付费|未执行真付费|不涉及(?:花钱|扣费|付费)|零花费|0\s*元|no\s+paid|zero[\s-]*spend|协调豁免\s*[:：]\s*(?!(?:无|暂无|待填|待定|tbd|todo|n\/a)\s*$)\S{4,}|按约定由协调|合并前(?:执行|补跑))/i
-const PAID_QUESTION_PREFIX_RE = /^\s*(?:[-*]\s*)?\d+\.\s*碰没碰钱和老项目\s*[:：]\s*/
-const REVIEW_QUOTE_LINE_RE = /^\s*(?:[-*]\s*)?(?:报告首行|报告第一行|结论原文)\s*[:：]/
-const PAID_UNVERIFIED_RE = /(?:未验证|不适用)\s*[:：]\s*\S{2,}/
-const PLACEHOLDER_RUN_ID = /^(?:待填|待定|待补|待出|无|暂无|暂无运行号|tbd|todo|pending|none|null|n\/a|xxx+|0{4,}|placeholder|<[^>]+>)$/i
-const EXPLICIT_RUN_ID_FIELD = /(?:运行号|run[\s_-]*id)\s*[:：=#]\s*`?([^\s，,；;）)`]+)/gi
-const CONCRETE_RUN_ID_PATTERNS = [
-  /actions\/runs\/\d{5,}/i,
-  /(?:运行号|run[\s_-]*id|run#?)\s*[:：=#]?\s*`?([A-Za-z0-9][A-Za-z0-9._-]{3,})`?/i,
-  /\b(?:paid|spend|eval|smoke|run)[-_][0-9]{6,}[A-Za-z0-9._-]*/i,
-  // 厂商给这一次生成发的任务号
-  /(?:任务号|task[\s_-]*id)\s*[:：=#]?\s*`?([A-Za-z0-9][A-Za-z0-9._-]{5,})`?/i,
-  /\btask_[A-Za-z0-9]{8,}\b/i,
-]
-
-/** 一段 = 一个条目或一个自然段：空行、标题、顶格的编号 / 列表符号各起一段（缩进的续行算上一段的）。 */
-function proseBlocks(lines) {
-  const blocks = [[]]
-  for (const line of lines) {
-    if (!line.trim()) { blocks.push([]); continue }
-    if (/^(?:#{1,6}\s|\d+[.、)]|[-*+]\s)/.test(line)) blocks.push([])
-    blocks.at(-1).push(line)
-  }
-  return blocks
-}
-
-function extractConcreteRunId(text) {
-  for (const pattern of CONCRETE_RUN_ID_PATTERNS) {
-    const match = pattern.exec(text)
-    if (!match) continue
-    const candidate = (match[1] ?? match[0]).trim()
-    if (!candidate || PLACEHOLDER_RUN_ID.test(candidate)) continue
-    if (/\d/.test(candidate) && candidate.length >= 5) return candidate
-  }
-  return null
-}
-
-/**
- * 阻断 2：真花过钱必须有具体运行号（禁止占位词）。
- * 区分「本 PR 确实执行了真付费实跑」与「正文介绍规则/明确声明没碰钱、零花费」。
- */
 export function checkPaidRunId(body, { paidStrict = false } = {}) {
-  const prose = extractProseLines(body)
-  const fullProse = prose.join('\n')
-
-  for (const match of fullProse.matchAll(EXPLICIT_RUN_ID_FIELD)) {
-    const rawId = match[1].trim()
-    if (PLACEHOLDER_RUN_ID.test(rawId) || !/\d/.test(rawId) || rawId.length < 5) {
-      return {
-        ok: false,
-        applicable: true,
-        lines: [`✖ 真花过钱必须填写具体运行号（收到占位/无效值「${rawId}」；格式如 \`运行号：run-20261226-001\` 或 \`actions/runs/<数字>\`）`],
-      }
-    }
-  }
-
-  const claims = (line) => {
-    if (REVIEW_QUOTE_LINE_RE.test(line)) return false
-    const content = line.replace(PAID_QUESTION_PREFIX_RE, '').replace(PAID_RULE_DESC_RE, '')
-    if (!PAID_CLAIM_RE.test(content)) return false
-    if (PAID_NEGATION_RE.test(content)) return false
-    if (!paidStrict && PAID_UNVERIFIED_RE.test(content)) return false
-    return true
-  }
-  // 凭据只在写着花过钱的那一段里找：别处的走查编号不是这次付费的号
-  const paid = proseBlocks(prose).filter((block) => block.some(claims))
-  if (paid.length === 0) return { ok: true, applicable: false, lines: [] }
-
-  const runId = paid.map((block) => extractConcreteRunId(block.join('\n'))).find(Boolean)
-  if (!runId) {
-    return {
-      ok: false,
-      applicable: true,
-      lines: ['✖ 正文记录了真花钱 / 付费实跑，但写着付费的那一段里没有编号：在同一行写 `运行号：<编号>`、`任务号：<厂商任务号>` 或 `actions/runs/<数字>`（不接受占位词；别处的编号不算）'],
-    }
-  }
-  return { ok: true, applicable: true, lines: [`✅ 真花钱实跑：运行号 ${runId}`] }
+  return checkPaidRunEvidence(extractProseLines(body), paidStrict)
 }
 
 const SAVE_EVIDENCE_CONTEXT_RE = /(?:老项目|旧项目|旧数据|旧版|老用户|老模型|迁移|存盘|upgrade-path|old-user-data|oldUser|legacy|4\.\s*碰没碰钱和老项目|3\.\s*怎么验的)/i
@@ -697,7 +639,12 @@ export function runBodyBlockers({
     ...resolvedRatchets.labels,
     ...(uiShortWords.needsReview ? ['无图新词'] : []),
   ]
-  const review = checkBottomLineReview(body, { bottomLine: { hit: reviewLabels.length > 0, labels: [...new Set(reviewLabels)] }, stage, headSha, readReport, headRelation })
+  const reviewRequirement = {
+    hit: reviewLabels.length > 0,
+    labels: [...new Set(reviewLabels)],
+    selfWritten: resolvedRatchets.hits?.find(({ category }) => category === 'self-written' || category === 'missing-registry'),
+  }
+  const review = checkBottomLineReview(body, { bottomLine: reviewRequirement, stage, headSha, readReport, headRelation })
   const appearanceNodLines = appearanceCoveredByNod
     ? [`✅ 改批过的样子：正文已写批过的图（${approvedPictureNod.picture}）与点头人（${approvedPictureNod.nodder}），直接放行`]
     : approvedPictureNod.matched && approvedPictureNod.reason ? [`✖ ${approvedPictureNod.reason}`] : []
