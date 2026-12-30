@@ -5,7 +5,7 @@ import { landedDraftReceipt } from "./generationPlanPatch";
 import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_DRAFT_FIELDS, WRITTEN_SHOT_IDS, draftCanvasLandingOf, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
 import { undecidedShotIds, type GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 import { GenerationScopeRefusal, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../shared/agentCapabilities/generationShotScope';
-import { GenerationOperationNotFoundError, productionTaskAbsenceCode } from '../productionRun/productionRunErrors';
+import { productionTaskAbsenceCode } from '../productionRun/productionRunErrors';
 import { GenerationProviderCapabilityError, GenerationProviderObservationError, GenerationRuntimeBindingError } from './generationRuntimeAdapter';
 import { ProductionGenerationAuthorizationError } from '../productionRun/productionGenerationAuthorization';
 import { z } from "zod";
@@ -28,7 +28,7 @@ import { spendDecisionByPolicy, type SpendDecisionByPolicy } from "../shared/age
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { POLICY_SETTLEMENT_TIMEOUT_MS, type CanvasHandOver } from "./canvasHandOver";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
-import { shotDurationSeconds } from "./mcpGenerationVideoResolve";
+import { shotCandidateFactsOf, type ShotCandidateFacts } from "./generationShotCandidateFacts";
 
 /**
  * Main-process transport for the semantic generation vocabulary.
@@ -60,14 +60,6 @@ export type PiGenerationTransportAdapter = Readonly<{
   /** 宿主内部、只读：停它是不是一样都收不回了（`stopHasNothingToRecall`）。读不到 → false，照旧弹确认卡。 */
   stopHasNothingToRecall?(operationId: string): boolean;
   dispose(): void;
-}>;
-
-type ReadCandidate = { references?: ReadonlyArray<{ assetId?: unknown }>; parameters?: Record<string, unknown> };
-
-/** 出卡前预检读的每一镜候选事实（键 "" = 单镜草稿那一镜）。 */
-export type ShotCandidateFacts = Readonly<{
-  references: Readonly<Record<string, readonly string[]>>;
-  durationSeconds: Readonly<Record<string, number>>;
 }>;
 
 type GenerationLeaseFactory = (binding: ProjectBinding) => ProjectLeaseV2 | Promise<ProjectLeaseV2>;
@@ -640,28 +632,7 @@ export function createPiGenerationTransportAdapter(
     async readShotCandidateFacts(operationIdToRead) {
       if (disposed) throw new Error("surface_port_unavailable");
       const signal = new AbortController().signal;
-      let read: { operation?: { candidate?: ReadCandidate; shots?: ReadonlyArray<{ shotId?: unknown; candidate?: ReadCandidate }> } };
-      try {
-        read = await plan("read", { operationId: operationIdToRead }, await lease(signal), signal) as typeof read;
-      } catch (error) {
-        // 他自己新建 / 复制的分镜只在文稿里，主进程没有第二份候选可以和预演对不上：预演照样按画布上的卡查。id 是编的，下一步出价会照实拒。
-        if (error instanceof GenerationOperationNotFoundError) return { references: {}, durationSeconds: {} };
-        throw error;
-      }
-      const operation = read?.operation;
-      if (!operation) throw new Error("generation_operation_not_found");
-      const assetIdsOf = (references: ReadonlyArray<{ assetId?: unknown } | undefined> | undefined) =>
-        (references ?? []).flatMap((reference) => typeof reference?.assetId === "string" ? [reference.assetId] : []);
-      // 单镜草稿没有 shots 数组，参考在 operation.candidate 上：按「一镜」处理，键 "" = 没有镜头 id 的那一镜。
-      const entries: Array<[string, ReadCandidate | undefined]> = Array.isArray(operation.shots)
-        ? operation.shots.flatMap((shot) => typeof shot.shotId === "string" ? [[shot.shotId, shot.candidate] as [string, ReadCandidate | undefined]] : [])
-        : [["", operation.candidate]];
-      const durationSeconds: Record<string, number> = {};
-      for (const [shotId, shotCandidate] of entries) {
-        const seconds = shotCandidate ? shotDurationSeconds({ parameters: shotCandidate.parameters ?? {} } as never) : undefined;
-        if (typeof seconds === "number" && seconds > 0) durationSeconds[shotId] = seconds;
-      }
-      return { references: Object.fromEntries(entries.map(([shotId, shotCandidate]) => [shotId, assetIdsOf(shotCandidate?.references)])), durationSeconds };
+      return shotCandidateFactsOf(async () => plan("read", { operationId: operationIdToRead }, await lease(signal), signal));
     },
     stopHasNothingToRecall(operationIdToStop) {
       if (disposed || !deps.readRun) return false;

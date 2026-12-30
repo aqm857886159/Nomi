@@ -9,6 +9,15 @@ export type AddressedPresentation = {
   presentationTargets?: PresentationTarget[]; excludedShotIds?: string[];
 };
 
+/** 他自己新建 / 复制的分镜只在文稿里，账本里一镜都没有：说「整份都生成」时，它在哪份文稿也只有窗口知道。 */
+async function wholePlanInDocument(
+  projectId: string, operationId: string, requestRenderer: GenerationPlanningCoreDependencies["requestRenderer"],
+): Promise<AddressedPresentation | undefined> {
+  const reply = await requestRenderer?.("storyboard.has-design", { projectId, inspectTargets: true, forPresentation: true, canvasTargets: [] }, 15_000);
+  const sourceDocumentId = Array.isArray(reply) ? (reply as ShotAddress[]).find(row => row.operationId === operationId)?.sourceDocumentId : undefined;
+  return sourceDocumentId ? { operationId, sourceDocumentId } : undefined;
+}
+
 /** History is evidence of a former binding, never evidence that the card still belongs to it. */
 export async function addressPresentation(
   projectId: string, params: Record<string, unknown>, target: GenerationInvocationContext["storyboardTarget"],
@@ -32,18 +41,13 @@ export async function addressPresentation(
       resolveNamedGenerationShots(plan.map(row => row.shotId), names);
     }
   }
-  // 他自己新建 / 复制的分镜只在文稿里，账本里一镜都没有：说「整份都生成」时，它在哪份文稿也只有窗口知道。
-  const wholePlanInDocument = planId && !names && !target && !history.length;
-  if (planId && !history.some(row => row.nodeIds.length) && (!(names || wholePlanInDocument) || !requestRenderer)) return;
+  if (planId && !names && !target && !history.length) return wholePlanInDocument(projectId, planId, requestRenderer);
+  if (planId && !history.some(row => row.nodeIds.length) && (!names || !requestRenderer)) return;
   if (!requestRenderer) return reject("The current bindings could not be verified.");
   const canvasTargets = target ? [] : history.filter(row => !row.sourceDocumentId && row.nodeIds.length);
   const reply = await requestRenderer("storyboard.has-design", { projectId, inspectTargets: true, forPresentation: true,
     ...(target ? { documentId: target.sourceDocumentId } : {}), canvasTargets }, 15_000);
   if (!Array.isArray(reply)) return reject("The current bindings could not be verified.");
-  if (wholePlanInDocument) {
-    const sourceDocumentId = (reply as ShotAddress[]).find(row => row.operationId === planId)?.sourceDocumentId;
-    return sourceDocumentId ? { operationId: planId, sourceDocumentId } : undefined;
-  }
 
   const allowed = (row: ShotAddress) => !target || (row.sourceDocumentId === target.sourceDocumentId
     && target.plans.some(plan => plan.id === row.operationId) && (!target.designId || row.operationId === target.designId)

@@ -78,11 +78,4 @@ describe("readShotCandidateFacts: references and durations from one read of the 
     const without = await handler({ capability: "create", params: { candidate: candidate({ candidateId: "candidate-2" }) }, lease }) as { operation: { operationId: string } };
     await expect(adapterFor(handler).readShotCandidateFacts!(without.operation.operationId)).resolves.toEqual({ references: { "": [] }, durationSeconds: {} });
   });
-
-  it("no draft at all (his own storyboard) = nothing to compare; any other failed read throws, so no card is shown", async () => {
-    const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations: createInMemoryGenerationOperationStore(), now: () => "2026-08-23T00:00:00.000Z" }));
-    await expect(adapterFor(handler).readShotCandidateFacts!("his-own-storyboard")).resolves.toEqual({ references: {}, durationSeconds: {} });
-    const broken = (async () => { throw new Error("ledger unreadable"); }) as unknown as typeof handler;
-    await expect(adapterFor(broken).readShotCandidateFacts!("his-own-storyboard")).rejects.toThrow("ledger unreadable");
-  });
 });
