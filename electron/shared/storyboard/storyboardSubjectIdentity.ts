@@ -1,6 +1,6 @@
 import type { PlanAnchor, PlanShot, StoryboardPlan } from './storyboardPlan'
 import { collectShotFrameAutoReferenced, collectShotFrameBindings } from './shotFrames'
-import { planDefaultAspect } from './storyboardShotScope'
+import { commonShotAspect } from './storyboardShotScope'
 
 /**
  * 分镜方案里**一行是谁、排第几**的唯一 owner：锚（参考卡）的 id、镜头的 id 与镜号都只在这里发、只在这里认。
@@ -157,7 +157,7 @@ export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPl
     ...(options.assignIds ? {} : { shotId: isAnchor(subject) ? subject.id : subject.shotId }),
   })))
   const inheritedAspect = roles.includes('shot') && plan.aspectRatio === undefined && plan.shots.length > 0
-    ? planDefaultAspect(plan)
+    ? commonShotAspect(plan)
     : ''
   const anchors = [...plan.anchors]
   let shots = renumberStoryboardShots(plan.shots)

@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
+import { arrangeStoryboardToTimeline } from '../../generationCanvas/agent/sendStoryboardToTimeline'
+import { resetAdoptionRegistry } from '../../adoption/adoptionProposalRegistry'
 import { selectPrimaryAspect } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { ownPendingCanvasWrite, whenCanvasWriteBoundarySettled } from '../../generationCanvas/events/canvasWriteBoundary'
 import { createEmptyStoryboardPlan, isUntouchedStarterPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { StoryboardDesign } from '../../workbenchTypes'
-import { overriddenAspectCount, planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
+import { overriddenAspectCount, planDefaultAspect, resolveShotParams, setPlanDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
+import { storyboardProfileForKey } from '../../generationCanvas/agent/storyboardProfiles'
+import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from '../../project/workbenchProjectSession'
+import { normalizePayload } from '../../project/projectNormalize'
 
 const context = vi.hoisted(() => ({ projectId: 'p', current: true }))
 vi.mock('../../project/projectCanvasReadSurface', () => ({
@@ -388,6 +393,12 @@ describe('先写参考卡、再写镜头：整片画幅跟着第一批镜头', (
     expect([planDefaultAspect(designs()[0].plan), overriddenAspectCount(designs()[0].plan)]).toEqual(['9:16', 1])
   })
 
+  it('参考卡已经明确选横版时，第一批全竖也不改整片选择', () => {
+    upsert('op-1', { ...cards(), aspectRatio: '16:9' })
+    extend(vertical(1), vertical(2))
+    expect([planDefaultAspect(designs()[0].plan), overriddenAspectCount(designs()[0].plan)]).toEqual(['16:9', 2])
+  })
+
   it('这批镜头没说画幅、或说得不一样：整片保持原来的', () => {
     upsert('op-1', cards())
     extend(vertical(1), vertical(2, '1:1'))
@@ -440,8 +451,11 @@ describe('a refused plan is explained in the shared field words, never as raw zo
 describe('Agent / 划词拆镜新建方案的默认画幅跟随当前项目画幅（UX-B3）', () => {
   it('未指定画幅且各镜未统一钉死画幅时，新建方案跟随项目画幅（默认 16:9，切换后跟 9:16）', () => {
     upsert('op-default', plan('Landscape', 'A'))
-    expect(designs().find(d => d.id === 'op-default')?.plan.aspectRatio).toBe('16:9')
-    expect(planDefaultAspect(designs().find(d => d.id === 'op-default')!.plan)).toBe('16:9')
+    const draft = designs().find(d => d.id === 'op-default')!.plan
+    expect(draft.aspectRatio).toBeUndefined()
+    expect(storyboardProfileForKey(draft.profileKey)).toEqual(storyboardProfileForKey())
+    expect(planDefaultAspect(draft)).toBe('16:9')
+    expect(resolveShotParams(draft, draft.shots[0]!)).toEqual({ aspect_ratio: '16:9' })
 
     useWorkbenchStore.getState().setCompositionAspect('9:16')
     upsert('op-portrait', plan('Portrait', 'B'))
@@ -556,5 +570,104 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
       ['Clean 1', 5],
       ['Clean 2', 5],
     ])
+  })
+})
+
+describe('写完分镜后全片改竖', () => {
+  const designId = 'draft-vertical'
+  const store = useWorkbenchStore.getState
+  const twoShots = (): StoryboardPlan => ({
+    title: '窗前', anchors: [], shots: [1, 2].map(index => ({
+      index, shotId: 'shot-' + index, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '向窗边走 ' + index,
+    })),
+  })
+  const makeVertical = () => patchAgentStoryboardDesign({
+    projectId: 'p', documentId: 'doc', designId,
+    patches: [1, 2].map(index => ({ shotId: 'shot-' + index, patch: { parameters: { aspect_ratio: '9:16' } } })),
+  })
+
+  it.each(['新建空白', '起手式选回横版', '旧空白横版'] as const)('%s：保存重开再让助手写镜，未选和明选不能靠数值猜', mode => {
+    const starter = store().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })!
+    if (mode === '旧空白横版') {
+      const legacy = { title: '', anchors: [], shots: starter.plan.shots, aspectRatio: '16:9' }
+      store().hydrateStoryboardDesigns({ doc: [{ ...starter, plan: legacy }] })
+    } else if (mode === '起手式选回横版') {
+      const portrait = setPlanDefaultAspect(starter.plan, '9:16')
+      store().setStoryboardPlan(portrait, 'doc', starter.id)
+      store().setStoryboardPlan(setPlanDefaultAspect(portrait, '16:9'), 'doc', starter.id)
+    }
+    const snapshot = JSON.stringify(readCurrentWorkbenchProjectPayload())
+    restoreWorkbenchProjectPayload(normalizePayload(JSON.parse(snapshot)), 'p')
+    const blank = designs()[0]!.plan
+    expect(blank.aspectRatio).toBe(mode === '新建空白' ? undefined : '16:9')
+    expect(isUntouchedStarterPlan(blank)).toBe(true)
+    expect(upsert(designId, twoShots())).toMatchObject({ status: 'saved', savedRows: [{ aspect: '16:9' }, { aspect: '16:9' }] })
+    expect(designs().map(design => design.id)).toEqual([designId])
+    expect(makeVertical()).toMatchObject({ status: 'saved' })
+    const expected = mode === '新建空白' ? '9:16' : '16:9'
+    expect([planDefaultAspect(designs()[0]!.plan), selectPrimaryAspect(store())]).toEqual([expected, expected])
+  })
+
+  it('起手式明确选横版后直接补两镜，不能用一致的竖镜替换整片选择', () => {
+    const starter = store().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })!
+    store().setStoryboardPlan(setPlanDefaultAspect(starter.plan, '16:9'), 'doc', starter.id)
+    const subjects = twoShots().shots.map(shot => ({ ...shot, params: { aspect_ratio: '9:16' } }))
+    expect(extendAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: starter.id, subjects })).toMatchObject({ status: 'saved' })
+    const saved = designs()[0]!.plan
+    expect([saved.aspectRatio, overriddenAspectCount(saved), selectPrimaryAspect(store())]).toEqual(['16:9', 2, '16:9'])
+  })
+
+  it('逐镜追加到两镜，回执和实际出图仍用项目默认，后改两镜才跟着竖过来', () => {
+    const [first, second] = twoShots().shots
+    expect(upsert(designId, { ...twoShots(), shots: [first!] })).toMatchObject({
+      status: 'saved', savedRows: [{ shotId: 'shot-1', aspect: '16:9' }],
+    })
+    expect(extendAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId, subjects: [second!] }))
+      .toMatchObject({ status: 'saved', savedRows: [{ shotId: 'shot-2', aspect: '16:9' }] })
+    const draft = designs()[0]!.plan
+    expect(draft.shots.map(shot => resolveShotParams(draft, shot).aspect_ratio)).toEqual(['16:9', '16:9'])
+    expect(makeVertical()).toMatchObject({ status: 'saved', savedRows: [{ aspect: '9:16' }, { aspect: '9:16' }] })
+    expect(selectPrimaryAspect(store())).toBe('9:16')
+  })
+
+  it.each(['未指定', '保存重开', '同值手选', '明定整片横版', '项目先选横版', '手调时间轴', '旧档横版'] as const)('%s：两镜均改竖后，预览、按顺序排好都尊重明确选择', async mode => {
+    resetAdoptionRegistry()
+    const wide = { ...twoShots(), aspectRatio: '16:9' }
+    if (mode === '项目先选横版') store().setCompositionAspect('16:9')
+    if (mode === '旧档横版') {
+      store().hydrateStoryboardDesigns({ doc: [{
+        id: designId, documentId: 'doc', title: wide.title, plan: wide, committed: false, status: 'draft',
+        sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1,
+      }] })
+    } else {
+      expect(upsert(designId, mode === '明定整片横版' ? wide : twoShots())).toMatchObject({ status: 'saved' })
+    }
+    if (mode === '同值手选') store().setStoryboardPlan(setPlanDefaultAspect(designs()[0]!.plan, '16:9'), 'doc', designId)
+    if (mode !== '未指定') {
+      const snapshot = JSON.stringify(readCurrentWorkbenchProjectPayload())
+      restoreWorkbenchProjectPayload(normalizePayload(JSON.parse(snapshot)), 'p')
+      expect(planDefaultAspect(designs()[0]!.plan)).toBe('16:9')
+    }
+    if (mode === '手调时间轴') {
+      store().setCompositionAspect('16:9')
+      expect(store().timeline.aspectAuthority).toBe('explicit')
+    }
+    expect(selectPrimaryAspect(store())).toBe('16:9')
+    expect(makeVertical()).toMatchObject({ status: 'saved', shotIds: ['shot-1', 'shot-2'] })
+    const saved = designs()[0]!.plan
+    expect(saved.shots.map(shot => shot.params?.aspect_ratio)).toEqual(['9:16', '9:16'])
+    const preview = selectPrimaryAspect(store())
+    useGenerationCanvasStore.setState({ edges: [], nodes: saved.shots.map(({ index }) => ({
+      id: 'video-' + index, kind: 'video', shotIndex: index, title: '镜头 ' + index, position: { x: 0, y: 0 },
+      meta: { storyboardDesignId: designId, aspect_ratio: '9:16' },
+      result: { id: 'take-' + index, type: 'video', url: 'portrait-' + index + '.mp4', durationSeconds: 5, createdAt: index },
+    })) })
+    const placed = await arrangeStoryboardToTimeline({ storyboardDesignId: designId })
+    expect(placed).toMatchObject({ ok: true, placed: 2 })
+    expect(placed.sent.map(clip => clip.nodeId)).toEqual(['video-1', 'video-2'])
+    const expected = mode === '未指定' || mode === '保存重开' ? '9:16' : '16:9'
+    expect({ preview, placed: selectPrimaryAspect(store()) }).toEqual({ preview: expected, placed: expected })
+    if (mode !== '手调时间轴') expect(planDefaultAspect(saved)).toBe(expected)
+    if (mode === '手调时间轴') expect(store().timeline.aspectAuthority).toBe('explicit')
   })
 })

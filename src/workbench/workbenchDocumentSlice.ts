@@ -4,6 +4,7 @@ import { createEmptyStoryboardPlan, isEmptyStoryboardPlan, isUntouchedStarterPla
 import { isPreviewAspectRatio } from './preview/previewAspectRatios'
 import { applyPlanEdit, type StoryboardPlanEdit } from './generationCanvas/agent/storyboardPlanEdits'
 import { planDefaultAspect } from './generationCanvas/agent/storyboardShotScope'
+import { storyboardProjectAspect } from './generationCanvas/agent/storyboardProfiles'
 import { selectPrimaryAspect } from './timeline/composition'
 import { commitTimelineEdit, type TimelineHost } from './timeline/timelineCommit'
 import {
@@ -265,10 +266,10 @@ function waitingStarter(state: WorkbenchState, documentId: string): StoryboardDe
 export const hasWrittenStoryboard = (state: Pick<WorkbenchState, 'storyboardDesignsByDocumentId'>, documentId: string): boolean =>
   (state.storyboardDesignsByDocumentId[documentId] ?? []).some((design) => !isUntouchedStarterPlan(design.plan))
 
-/** 交来的一份没说画幅时用哪个：他在等着的起手式上选过就跟他选的，否则跟项目预览。 */
-export function defaultAspectOfWrittenPlan(state: WorkbenchState, documentId: string): string {
-  const chosen = waitingStarter(state, documentId)?.plan.aspectRatio
-  return chosen !== undefined && chosen !== createEmptyStoryboardPlan().aspectRatio ? chosen : selectPrimaryAspect(state)
+/** 起手式或时间轴上明确选过的值原样保留。项目沿用自由格式时，交给片种提供默认值。 */
+export function defaultAspectOfWrittenPlan(state: WorkbenchState, documentId: string): string | undefined {
+  return waitingStarter(state, documentId)?.plan.aspectRatio
+    ?? storyboardProjectAspect(selectPrimaryAspect(state), state.timeline.aspectAuthority === 'explicit')
 }
 
 function createDesign(documentId: string, plan: StoryboardPlan, sourceDocumentUpdatedAt: number, title?: string): StoryboardDesign {
@@ -409,7 +410,7 @@ export const createWorkbenchDocumentSlice = (
     const document = state.workbenchDocuments.find((item) => item.id === target)
     if (!document) return null
     if (identity && findDesign(state, identity.id, target)) return null
-    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectPrimaryAspect(state))
+    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectPrimaryAspect(state), state.timeline.aspectAuthority === 'explicit')
     const starter = identity ? waitingStarter(state, target) : undefined
     const existing = (state.storyboardDesignsByDocumentId[target] ?? []).filter((design) => design !== starter)
     const fallback = i18n.t('storyboardEditor.planCard.defaultTitle')
