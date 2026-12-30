@@ -5,7 +5,7 @@ import { landedDraftReceipt } from "./generationPlanPatch";
 import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_DRAFT_FIELDS, WRITTEN_SHOT_IDS, draftCanvasLandingOf, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
 import { undecidedShotIds, type GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 import { GenerationScopeRefusal, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../shared/agentCapabilities/generationShotScope';
-import { productionTaskAbsenceCode } from '../productionRun/productionRunErrors';
+import { GenerationOperationNotFoundError, productionTaskAbsenceCode } from '../productionRun/productionRunErrors';
 import { GenerationProviderCapabilityError, GenerationProviderObservationError, GenerationRuntimeBindingError } from './generationRuntimeAdapter';
 import { ProductionGenerationAuthorizationError } from '../productionRun/productionGenerationAuthorization';
 import { z } from "zod";
@@ -53,7 +53,8 @@ export type PiGenerationTransportAdapter = Readonly<{
   /**
    * 宿主内部、只读：这份草稿每一镜的**候选**带了哪些参考素材（shotId → assetId[]）、要生成多长（shotId → 秒，
    * 按候选参数的唯一 owner shotDurationSeconds 读；没声明就不出现）。同一次 read 读出，两样事实不会来自两版草稿。
-   * 3D-BOX 出卡前预检用它核对「就绪的预演进没进真正付费的那份载荷、和它是不是一样长」。读不到 → 抛，调用方 fail-closed（不出卡）。
+   * 3D-BOX 出卡前预检用它核对「就绪的预演进没进真正付费的那份载荷、和它是不是一样长」。没有草稿（分镜只在文稿里）→ 空；
+   * 别的读失败 → 抛，调用方 fail-closed（不出卡）。
    */
   readShotCandidateFacts?(operationId: string): Promise<ShotCandidateFacts>;
   /** 宿主内部、只读：停它是不是一样都收不回了（`stopHasNothingToRecall`）。读不到 → false，照旧弹确认卡。 */
@@ -639,12 +640,14 @@ export function createPiGenerationTransportAdapter(
     async readShotCandidateFacts(operationIdToRead) {
       if (disposed) throw new Error("surface_port_unavailable");
       const signal = new AbortController().signal;
-      const read = await plan("read", { operationId: operationIdToRead }, await lease(signal), signal) as {
-        operation?: {
-          candidate?: ReadCandidate;
-          shots?: ReadonlyArray<{ shotId?: unknown; candidate?: ReadCandidate }>;
-        };
-      };
+      let read: { operation?: { candidate?: ReadCandidate; shots?: ReadonlyArray<{ shotId?: unknown; candidate?: ReadCandidate }> } };
+      try {
+        read = await plan("read", { operationId: operationIdToRead }, await lease(signal), signal) as typeof read;
+      } catch (error) {
+        // 他自己新建 / 复制的分镜只在文稿里，主进程没有第二份候选可以和预演对不上：预演照样按画布上的卡查。id 是编的，下一步出价会照实拒。
+        if (error instanceof GenerationOperationNotFoundError) return { references: {}, durationSeconds: {} };
+        throw error;
+      }
       const operation = read?.operation;
       if (!operation) throw new Error("generation_operation_not_found");
       const assetIdsOf = (references: ReadonlyArray<{ assetId?: unknown } | undefined> | undefined) =>
