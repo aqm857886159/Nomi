@@ -18,7 +18,7 @@ export const zhAppShell = {
       cutFilm: '剪一条片子',
       remakeFilm: '照一条片子拍',
       changeArea: '改图上一块',
-      samePerson: '每一镜都是她',
+      samePerson: '每一镜同一个人',
       makeMove: '让图动起来',
     },
     shortcuts: '快捷键',

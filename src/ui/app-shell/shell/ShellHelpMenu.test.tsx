@@ -140,6 +140,10 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
     expect(tutorialBtns.map((btn) => btn.getAttribute('data-shell-help-tutorial'))).toEqual(
       HELP_TUTORIALS.map((entry) => entry.id),
     )
+    const samePersonLabel = i18n.t('appShell.help.tutorials.samePerson')
+    expect(samePersonLabel).not.toContain('她')
+    expect(samePersonLabel.length).toBeLessThanOrEqual(7)
+    expect(menu!.querySelector('[data-shell-help-tutorial="same-person"]')?.textContent).toBe(samePersonLabel)
 
     const shortcutsBtn = menu!.querySelector<HTMLButtonElement>('[data-shell-help-shortcuts]')!
     expect(shortcutsBtn.textContent).toContain(i18n.t('appShell.help.shortcuts'))
@@ -166,6 +170,7 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
     for (const entry of HELP_TUTORIALS) {
       expect(menu.textContent).toContain(i18n.t(entry.labelKey))
     }
+    expect(menu.querySelector('[data-shell-help-tutorial="same-person"]')?.textContent).toBe(i18n.t('appShell.help.tutorials.samePerson'))
     expect(menu.textContent).toContain(i18n.t('appShell.help.shortcuts'))
     expect(menu.textContent).toContain(i18n.t(helpShortcutsContextKey('preview')!))
     expect(menu.textContent).toContain(i18n.t('appShell.help.whatsNew'))
