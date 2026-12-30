@@ -2,16 +2,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { SCREEN_DIRS, TILE_LOCK_GROUPS } from '../src/devlab/designLab/tileLock/tileRoutes.testkit.mts'
+import tileRoutes from '../src/devlab/designLab/tileLock/tileRoutes.json' with { type: 'json' }
 import { joinedPatterns } from './pre-push-related-tests.mjs'
 import { gitPaths, splitNulPaths } from './lib/gitPaths.mjs'
 import { assertTestsClaimed, findOrphanTests, isDefaultVitestFile, isTestStyleFile, otherLaneOf } from './lib/testLanes.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import { HEADROOM_OUT_ENV, HEADROOM_RATIO, formatHeadroomFailure, headroomViolations } from './vitest-headroom-reporter.mjs'
 
+const { SCREEN_DIRS, TILE_LOCK_GROUPS } = tileRoutes
+
 // 快检车道的每条 Vitest 命令都设 NOMI_VITEST_HEADROOM_OUT，让 vitest.config.ts 里常挂的余量量具写出结果，跑完在这里判红
 // （见 vitest-headroom-reporter.mjs 顶部：PR 上单跑就用掉一半超时的，合入后满载分片必超时）。
-
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 

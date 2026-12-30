@@ -2,9 +2,18 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LAB_SCREENS } from '../labScreens'
 import type { LabScreen } from '../labScreen'
-import { SCREEN_DIRS, TILE_LOCK_GROUPS } from './tileRoutes.testkit.mts'
+import tileRoutes from './tileRoutes.json'
 
-export { SCREEN_DIRS, TILE_LOCK_GROUPS }
+/**
+ * 每个样张屏在 `src/devlab/designLab/` 下的目录名映射（与 `tests/ux/design-lab/labStates.mjs` 对应），
+ * 用来把一格一份的 `.snap` 文本快照和样张源码放一起。
+ */
+export const SCREEN_DIRS: Record<string, string> = tileRoutes.SCREEN_DIRS
+
+/**
+ * 8 个并行测试分组，确保全量样张格并行跑完远低于 60 秒预算。
+ */
+export const TILE_LOCK_GROUPS: Record<string, readonly string[]> = tileRoutes.TILE_LOCK_GROUPS
 
 const DESIGN_LAB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
