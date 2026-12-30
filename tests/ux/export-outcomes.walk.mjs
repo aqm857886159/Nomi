@@ -30,6 +30,7 @@ import { requireLiveWin } from './_liveWindow.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkScenes } from './_walkScenes.mjs'
 import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
@@ -40,6 +41,7 @@ import { startPreviewExport } from './_previewExport.mjs'
 
 const { desktopT } = load('../../electron/desktopStrings.ts', import.meta.url)
 const { timelineTimecodePrecise } = load('../../src/workbench/timeline/timelineTimecode.ts', import.meta.url)
+const scenes = walkScenes()
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 const outDir = walkEvidenceDir()
 const root = makeTempDir('nomi-export-outcomes-')
@@ -51,7 +53,6 @@ execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', video, '-vn', '-c:a', 'copy', s
 
 const FPS = 30, ID = 'export-outcomes'
 const WINDOW = { width: 1440, height: 900 }
-const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null
 /** 一段视频放多长（帧）。LONG：渲染要跑好几秒，来得及在途中刷新、关窗、强行结束。 */
 const SHORT = 60, LONG = 450, LONG_CLIPS = 4
 
@@ -89,7 +90,7 @@ function timelineOf(clips, textClips) {
 }
 
 async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes = [], files = {}, projectsDir, agent = false }, steps) {
-  if (only && only !== name) return
+  if (!scenes.includes(name)) return
   console.log(`\n${name}`)
   const world = buildWorld({ rootDir: path.join(root, name), projectsDir, builtinSeeds: false, projects: [{ id: ID, name: '导出结局', payload: {
     timeline: timelineOf(clips, textClips), generationCanvas: { nodes, edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } },
@@ -199,6 +200,7 @@ async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes
     await fixture?.close()
     if (!failure) fixture?.assertClean()
   }
+  scenes.complete(name)
 }
 
 /** 画面和时间轴一样长（差不到一帧），整条解得开。 */
@@ -429,7 +431,7 @@ try {
     await shot('ended')
   })
 
-  if (process.platform === 'darwin' && (!only || only === 'disk-full')) {
+  if (process.platform === 'darwin' && scenes.includes('disk-full')) {
     const image = path.join(root, 'small-disk'), mount = `/Volumes/NomiExportWalk-${process.pid}`
     execFileSync('hdiutil', ['create', '-size', '60m', '-fs', 'HFS+', '-volname', path.basename(mount), '-type', 'SPARSE', image], { stdio: 'pipe' })
     execFileSync('hdiutil', ['attach', '-nobrowse', '-owners', 'on', '-mountpoint', mount, `${image}.sparseimage`], { stdio: 'pipe' })
@@ -519,10 +521,11 @@ try {
     await until('任务有结局', () => jobs().every((job) => job.status === 'succeeded'), 2)
     check(jobs().length === 1, '一个任务，导出成功')
   })
+  scenes.checkedCount(passed)
 } catch (error) {
   walkError = error
 } finally {
-  const report = await finalizeRuntimeWalk({ name: ID, outputDir: outDir, only, passed }, {
+  const report = await finalizeRuntimeWalk({ name: ID, outputDir: outDir, only: scenes.only, passed }, {
     error: walkError, cleanup: [detachVolume, () => cleanupTestTemp(root)],
   })
   if (report.result === 'passed') console.log(`\n${passed} 项都过；截图在 ${outDir}`)

@@ -15,12 +15,14 @@ import { screenshotSettled } from './_assert.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkScenes } from './_walkScenes.mjs'
 import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 
+const scenes = walkScenes({ list: true })
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 export const outDir = walkEvidenceDir()
 export const root = makeTempDir('nomi-export-web-media-')
@@ -40,10 +42,9 @@ fs.writeFileSync(certFile, pems.cert)
 export const FPS = 24, CLIP_FRAMES = 96, SECONDS = CLIP_FRAMES / FPS
 export const ID = 'export-web-media'
 export const local = (name) => `nomi-local://asset/${ID}/assets/imported/${name}`
-const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null
 
 let passed = 0
-export const passedChecks = () => passed
+export const passedChecks = () => scenes.checkedCount(passed)
 export const finish = () => cleanupTestTemp(root)
 
 export function check(ok, label, detail) {
@@ -125,7 +126,7 @@ export async function until(label, read, operations = 4) {
  * probeCanWait：让 holdProbe 在真实导出请求到达、任务未创建时停住，不替换媒体探测程序。
  */
 export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent = false, into = 'preview', deaf = false, probeCanWait = false, serve = () => ({}), change, prepare }, steps) {
-  if (only && !only.split(',').includes(name)) return
+  if (!scenes.includes(name)) return
   console.log(`\n${name}`)
   // 状态码，或者 'half'（给一半就断）、'hold'（存到本机的那一遍给一半停住，等 release；页面照样放得出），或者按地址分别答。
   let status = whileOpening
@@ -259,6 +260,7 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
     server.close()
     if (!failed) fixture?.assertClean()
   }
+  scenes.complete(name)
 }
 
 /** 时间轴、画面流、声音流三个数对齐（差不到一帧），而且配乐真的有声响。 */

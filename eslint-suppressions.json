@@ -1867,11 +1867,6 @@
       "count": 1
     }
   },
-  "tests/ux/production-flow-fixes.walk.mjs": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
   "tests/ux/production-mcp-journey.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
