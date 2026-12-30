@@ -12,7 +12,7 @@ import React from 'react'
  * - 下行：顶栏卡片确认画幅后才导出。任务面板的取消只针对这次导出，剩余画幅不再开始。
  * - 上行：顶栏只看有无任务，阶段与进度交给任务面板。
  */
-export const PREVIEW_EXPORT_EVENT = 'nomi-preview-export'
+const PREVIEW_EXPORT_EVENT = 'nomi-preview-export'
 /** 快捷键 → 顶栏把小卡打开。 */
 export const PREVIEW_EXPORT_CARD_EVENT = 'nomi-preview-export-card'
 const PREVIEW_EXPORT_CANCEL_EVENT = 'nomi-preview-export-cancel'
@@ -110,8 +110,25 @@ export function registerPreviewExportCancelHandler(handler: () => void): () => v
   }
 }
 
+const askForExport = (aspects: readonly PreviewAspectRatio[]): boolean => window.dispatchEvent(new CustomEvent(PREVIEW_EXPORT_EVENT, { detail: aspects, cancelable: true }))
+
 export function requestPreviewExport(aspects: readonly PreviewAspectRatio[]): void {
-  window.dispatchEvent(new CustomEvent(PREVIEW_EXPORT_EVENT, { detail: aspects }))
+  askForExport(aspects)
+}
+
+let exportWaiting: readonly PreviewAspectRatio[] | null = null
+
+/** 从预览页外面点的「导出」：预览页这次还没打开过就没人听，先记着，它一挂上就接着导，不让那一下白点。 */
+export function requestExportWhenPreviewOpens(aspects: readonly PreviewAspectRatio[]): void {
+  exportWaiting = askForExport(aspects) ? aspects : null
+}
+
+/** 导出的那一头：听到就认领（`preventDefault`），有等着的那一下当场接住。 */
+export function onPreviewExportRequested(handle: (aspects: readonly PreviewAspectRatio[]) => void): () => void {
+  const listener = (event: Event) => { event.preventDefault(); handle((event as CustomEvent<readonly PreviewAspectRatio[]>).detail) }
+  window.addEventListener(PREVIEW_EXPORT_EVENT, listener)
+  if (exportWaiting) { const aspects = exportWaiting; exportWaiting = null; handle(aspects) }
+  return () => window.removeEventListener(PREVIEW_EXPORT_EVENT, listener)
 }
 
 export function openPreviewExportCard(): void {

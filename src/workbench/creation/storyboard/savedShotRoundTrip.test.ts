@@ -13,7 +13,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { applySplitSuggestion } from '../../generationCanvas/agent/storyboardStrategy'
 import { editShot, insertShotAt } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { parseStoryboardPlan, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
-import { migrateLegacyShotKeyframeInput, openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
+import { appendEmptyGeneratedFrame, migrateLegacyShotKeyframeInput, openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { patchAgentStoryboardDesign } from './agentStoryboardDesign'
 
 vi.mock('../../project/projectCanvasReadSurface', () => ({
@@ -50,7 +50,7 @@ describe('老项目打开再存，分镜一个字不少', () => {
 
 describe('这一版不认得的格子，改了别处再存还在', () => {
   const source = oldProjects.find(({ name }) => name.startsWith('v0.24.1-storyboard'))!.payload
-  const NEWER = { learnedFrom: { photo: 'p-1' }, title: '推门' }
+  const NEWER = { futureNote: { photo: 'p-1' }, title: '推门' }
   const [documentId, [design]] = Object.entries(source.storyboardDesignsByDocumentId!)[0] as [string, StoryboardDesign[]]
   const at = { documentId, designId: design!.id }
 
@@ -115,10 +115,35 @@ describe('这一版不认得的格子，改了别处再存还在', () => {
     expect(authored.shots[1]!.inactiveFirstFrameDraft).toBeUndefined()
   })
 
+  it('旧首帧加第二幅后，助手改首帧仍照原片两行，改时长只更新这镜的秒数', () => {
+    const payload = newer()
+    const learnedFrom = { tableNodeId: 'table', rowIds: ['fact-3', 'fact-4'], seconds: 4.5, note: '两段并成一镜' }
+    Object.assign(payload.storyboardDesignsByDocumentId![documentId]![0]!.plan.shots[0]!, { learnedFrom })
+    const store = useWorkbenchStore.getState()
+    store.hydrateStoryboardDesigns(normalizePayload(payload).storyboardDesignsByDocumentId!)
+    store.editStoryboardPlan(at, latest => editShot(latest, ids[0]!, shot => appendEmptyGeneratedFrame(shot).patch))
+    const [before, other] = shotsSaved()
+    expect(before!.frames).toHaveLength(2)
+    const amend = (patch: Record<string, unknown>) => patchAgentStoryboardDesign({ projectId: 'p', ...at, shotId: ids[0], patch })
+    expect(amend({ storyboard: { keyframe: { enabled: true, prompt: '雨停后推开门' } } })).toMatchObject({ status: 'saved' })
+    const [edited] = shotsSaved()
+    expect(edited).toMatchObject({ ...NEWER, learnedFrom, durationSec: 5 })
+    expect(edited!.frames).toEqual([
+      { ...before!.frames![0]!, source: { ...before!.frames![0]!.source, prompt: '雨停后推开门' } },
+      before!.frames![1],
+    ])
+    expect(amend({ parameters: { duration: 6 } })).toMatchObject({ status: 'saved' })
+    const [retimed, untouched] = shotsSaved()
+    expect(retimed).toMatchObject({ ...NEWER, durationSec: 6, learnedFrom: { ...learnedFrom, seconds: 6 } })
+    expect(retimed!.frames).toEqual(edited!.frames)
+    expect(retimed).not.toHaveProperty('keyframe')
+    expect(untouched).toEqual(other)
+  })
+
   it('助手交来的整份方案照旧不留不认得的格子，也不收镜名', () => {
     const plan = parseStoryboardPlan(newer().storyboardDesignsByDocumentId![documentId]![0]!.plan)
     for (const shot of plan.shots) {
-      expect(shot).not.toHaveProperty('learnedFrom')
+      expect(shot).not.toHaveProperty('futureNote')
       expect(shot).not.toHaveProperty('title')
     }
     const migratedDesignPlan = {

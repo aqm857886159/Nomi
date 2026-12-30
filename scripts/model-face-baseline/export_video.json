@@ -30,7 +30,7 @@
     "additionalProperties": false,
     "properties": {
       "expectedRevision": {
-        "description": "The timeline revision from read_timeline.\nmaxLength=64.",
+        "description": "From read_timeline.\nmaxLength=64.",
         "pattern": "\\S",
         "type": "string"
       },

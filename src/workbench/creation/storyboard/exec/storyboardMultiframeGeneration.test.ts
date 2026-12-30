@@ -11,6 +11,7 @@ import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approve
 import { buildCatalogTaskRequest } from '../../../generationCanvas/runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../../../generationCanvas/runner/generationReferenceResolver'
 import { resolveModelArchetype, EVERY_VARIANT } from '../../../../../electron/shared/modelArchetypes'
+import { savedShotSchema } from '../../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { patchGeneratedFramePlanById, setShotEndpointChoice, type ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { storyboardShotToCreateNodesArgs, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
@@ -479,6 +480,33 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     expect({ nodes: canvas().nodes, edges: canvas().edges, groups: canvas().groups }).toEqual(before)
     expect(calls.confirm).not.toHaveBeenCalled()
     expect(calls.consent).not.toHaveBeenCalled()
+    expect(calls.execute).not.toHaveBeenCalled()
+  })
+
+  it('旧首帧迁入后加尾图，原片行和剪辑秒数不改变首尾与视频的三笔报价请求', async () => {
+    const base: PlanShot = {
+      index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
+      modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '穿过车站',
+    }
+    const first = { prompt: '站台入口', modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
+    const old = { ...base, keyframe: { enabled: true, ...first } }
+    const original = structuredClone(old)
+    const migrated = savedShotSchema.parse(old)
+    const learnedFrom = { tableNodeId: 'table', rowIds: ['fact-3', 'fact-4'], seconds: 4.5, note: '合并站台两镜' }
+    const tail = generatedFrames(2)[1]!
+    const remade = savedShotSchema.parse({ ...migrated, learnedFrom, frames: [...migrated.frames!, tail] })
+    const direct: PlanShot = { ...base, frames: [{ id: 'frame-1', source: { kind: 'generate', ...first } }, tail] }
+    expect(remade).toEqual({ ...direct, learnedFrom })
+    const entries = lazyModelEntryIndex()
+    const prices = async (shot: PlanShot) => {
+      const ctx = { documentId: 'doc', designId: 'design', plan: { title: '末班车', anchors: [], shots: [shot] } }
+      const drafts = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, KLING_I2V), entries)
+      return drafts.map(({ price }) => price)
+    }
+    const baseline = await prices(direct)
+    expect(baseline.map(({ request }) => request?.request.extras?.modelKey)).toEqual(['gpt-image-2', 'gpt-image-2', 'kling-v4'])
+    expect(await prices(remade)).toEqual(baseline)
+    expect(old).toEqual(original)
     expect(calls.execute).not.toHaveBeenCalled()
   })
 

@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, options or refs. New shots: add_shots; links: link_canvas_nodes; text nodes: write_node_text. Patches supplied fields only; shotId from look_at_canvas or last reply. reset clears to default; lists replace; options merge by name. Repeat style across prompts. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, options or refs. New shots: add_shots; links: link_canvas_nodes; text nodes: write_node_text. Patches supplied fields; shotId from look_at_canvas/last reply. reset clears; lists replace; options merge. Repeat style. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -80,7 +80,7 @@
               "type": "string"
             },
             "media": {
-              "description": "image or video",
+              "description": "Media",
               "enum": [
                 "image",
                 "video"

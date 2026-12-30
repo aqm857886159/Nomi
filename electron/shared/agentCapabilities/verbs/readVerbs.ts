@@ -192,7 +192,7 @@ export function readVerbs(): VerbDeclaration[] {
     effectGroups: ["job-status-cancel"],
     describe: {
       does: "Read generation/export job status, progress, result and cost.",
-      useWhen: "Checking job status or before cancel_job.",
+      useWhen: "Checking status/cost, before cancel_job, or untilDone to wait when the next step needs the results.",
       notWhen: "Read-only; stop jobs with cancel_job.",
       params: "Copy domain+jobId from taskRef (never node ids).",
     },

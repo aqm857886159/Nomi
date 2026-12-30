@@ -4,7 +4,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkbenchButton } from '../../../design/actions'
 import { cn } from '../../../utils/cn'
-import type { flowWithReceipts } from '../pointer/generationReceiptFacts'
+import type { flowWithFilm } from '../pointer/generationReceiptFacts'
 import { IconArrowBackUp, IconChevronRight, ToolStatusIcon } from './AgentPanelV4Icons'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row } from './AgentPanelV4Row'
@@ -12,7 +12,7 @@ import type { ToolReceipt, V4FlowItem } from './agentPanelV4Types'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { UndoRequest, useReceiptUndo } from './useReceiptUndo'
 
-export type FlowRow = ReturnType<typeof flowWithReceipts>[number]
+export type FlowRow = ReturnType<typeof flowWithFilm>[number]
 
 /** 点撤销可能立刻从完整对话跳到片段属性。两边认同一张回执，手改退掉或换对话就忘掉这次点击。 */
 export function V4ReceiptUndoScope({ rows, conversationKey, children }: {
@@ -187,7 +187,7 @@ function projectEditingTurn(turn: readonly FlowRow[]): EditingRow[] {
       return
     }
     if (item.kind === 'process') {
-      if (item.running) {
+      if (item.running || item.stopped) {
         body.push({ kind: 'flow', key: baseKey, row })
         return
       }

@@ -17,7 +17,10 @@ import { useProductionCanvasLandingStore } from '../../production/productionCanv
 import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { generationFeedback } from '../../observability/generationFeedback'
 import { revealNodeFromChat } from './revealNodeFromChat'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { GenerationReceiptPointers } from './GenerationReceiptPointers'
+import { receiptLine, receiptNodeForLine, receiptShots } from './generationReceiptFacts'
+import { canvasRunRecordIdOf } from '../../../../electron/shared/canvas/canvasRunIdentity'
 import { NodePointer } from './NodePointer'
 
 let host: HTMLDivElement
@@ -43,10 +46,10 @@ const offer = (count: number, patch: Partial<SpendOfferRows> = {}): SpendOfferRo
   ...patch,
 })
 
-async function mount(operationId: string, value: SpendOfferRows | null, stopped = false): Promise<void> {
+async function mount(operationId: string, value: SpendOfferRows | null, stopped = false, presentationId?: string): Promise<void> {
   const store = createSpendOfferRowsStore()
   store.setState({ offer: value })
-  await act(async () => root.render(<SpendOfferRowsContext.Provider value={store}><GenerationReceiptPointers operationId={operationId} stopped={stopped} /></SpendOfferRowsContext.Provider>))
+  await act(async () => root.render(<SpendOfferRowsContext.Provider value={store}><GenerationReceiptPointers operationId={operationId} presentationId={presentationId} stopped={stopped || undefined} /></SpendOfferRowsContext.Provider>))
 }
 
 beforeEach(async () => {
@@ -83,6 +86,152 @@ function closedBatch(nodes: GenerationCanvasNode[], stop?: 'sent' | 'unsent') {
   useProductionCanvasLandingStore.getState().setRuns('project-receipt', { batch: run } as never)
   useGenerationCanvasStore.setState({ nodes })
 }
+
+describe('照一条片子拍自己的：同一单先出人物图、再拍一镜', () => {
+  it('两回各说各的：第一回是放大的人物图，点「重出」替他说一句、不直接花钱；第二回是拍好的那一镜', async () => {
+    const at = '2026-12-27T00:00:00Z'
+    const image = (id: string, prompt: string): GenerationCanvasNode => ({ ...video(id), kind: 'image', title: id, prompt, status: 'success', result: { id, type: 'image', url: `nomi-local://${id}.png`, createdAt: 1 } })
+    const shot: GenerationCanvasNode = { ...video('shot'), status: 'success', shotIndex: 1, result: { id: 'take', type: 'video', url: 'nomi-local://take.mp4', createdAt: 1 }, meta: { modelKey: 'seedance-2', modelVendor: 'apimart', learnedFrom: { tableNodeId: 'table', rowIds: [] } } }
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [image('老叮', '一只秒表'), image('产品图', ''), shot], groups: [],
+      edges: ['老叮', '产品图'].map((source) => ({ id: source, source, target: 'shot', mode: 'reference' as const })),
+    }, 'project-receipt')
+    const round = (presentationId: string, shotId: string) => ({
+      presentationId, shotIds: [shotId], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
+      handOvers: [{ shotId, by: 'gesture', at, canvasRunId: shotId, settled: { at, outcome: 'accepted' } }],
+    })
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', { film: { runId: 'film', gates: [], jobs: [], generationPlan: {
+      operationId: 'op-1', shots: ['老叮', 'shot'].map((id) => ({ shotId: id, nodeId: id })), presentations: [round('r1', '老叮'), round('r2', 'shot')],
+    } } } as never)
+    const say = vi.fn()
+    useWorkbenchStore.setState({ remakeLauncher: say })
+    try {
+      await mount('op-1', null, false, 'r1')
+      expect(all('[data-v4-block]').map((el) => el.dataset.v4Block)).toEqual(['remake-pictures'])
+      expect(all('img').map((el) => el.getAttribute('src'))).toEqual(['nomi-local://老叮.png', 'nomi-local://产品图.png'])
+      const again = host.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('shotTable.remade.paintAgain', { name: '老叮' })}"]`)!
+      await act(async () => { again.click() })
+      expect(say).toHaveBeenCalledExactlyOnceWith({ text: expect.stringContaining('[node=老叮]'), options: { displayText: i18n.t('agentResident.repaintPicture', { name: '老叮' }) } })
+      await mount('op-1', null, false, 'r2')
+      expect(all('[data-v4-block]').map((el) => el.dataset.v4Block)).toEqual(['remake-take'])
+    } finally {
+      useWorkbenchStore.setState({ remakeLauncher: null })
+    }
+  })
+
+  it('停下之前已经发出去、后来拍成了的那一镜照样摆成片；只有旧片时不冒充', async () => {
+    const at = '2026-12-27T00:00:00Z'
+    const shot = (runId: string): GenerationCanvasNode => ({
+      ...video('shot'), status: 'success', shotIndex: 1, result: { id: 'take', type: 'video', url: 'nomi-local://take.mp4', createdAt: 1 },
+      runs: [{ id: runId, status: 'success', startedAt: 0, updatedAt: 1 }], meta: { learnedFrom: { tableNodeId: 'table', rowIds: ['r1'] } },
+    })
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', { film: { runId: 'film', gates: [], jobs: [], generationPlan: {
+      operationId: 'op-1', shots: [{ shotId: 'shot', nodeId: 'shot' }], presentations: [{
+        presentationId: 'r1', shotIds: ['shot'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
+        handOvers: [{ shotId: 'shot', by: 'gesture', at, canvasRunId: 'canvas-this', settled: { at, outcome: 'accepted' } }],
+      }],
+    } } } as never)
+    const blocks = async (runId: string) => {
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [shot(runId)], groups: [], edges: [] }, 'project-receipt')
+      await mount('op-1', null, true, 'r1')
+      return all('[data-v4-block]').map((el) => el.dataset.v4Block)
+    }
+    expect(await blocks('this')).toEqual(['remake-take'])
+    expect(await blocks('older')).not.toContain('remake-take')
+  })
+
+  it('停下时一镜说不准、一镜没决定：节点上只有上一回的旧片，不摆成这一回的成片；缺运行号也一样', async () => {
+    const at = '2026-12-27T00:00:00Z'
+    const old: GenerationCanvasNode = {
+      ...video('s1'), status: 'success', shotIndex: 1, result: { id: 'old', type: 'video', url: 'nomi-local://old.mp4', createdAt: 1 },
+      runs: [{ id: 'older', status: 'success', startedAt: 0, updatedAt: 1 }], meta: { learnedFrom: { tableNodeId: 'table', rowIds: ['r1'] } },
+    }
+    const blocks = async (shotIds: string[], handOver: Record<string, unknown>) => {
+      useProductionCanvasLandingStore.getState().setRuns('project-receipt', { film: { runId: 'film', gates: [], jobs: [], generationPlan: {
+        operationId: 'op-1', shots: shotIds.map((id) => ({ shotId: id, nodeId: id })), presentations: [{
+          presentationId: 'r1', shotIds, fromGate: 0, openedAt: at, closed: { at, by: 'stopped' },
+          handOvers: [{ shotId: 's1', by: 'gesture', at, ...handOver }],
+        }],
+      } } } as never)
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [old, video('s2')], groups: [], edges: [] }, 'project-receipt')
+      await mount('op-1', null, true, 'r1')
+      return all('[data-v4-block]').map((el) => el.dataset.v4Block)
+    }
+    const unknown = { settled: { at, outcome: 'unknown' } }
+    expect(await blocks(['s1', 's2'], { canvasRunId: 'canvas-this', ...unknown })).not.toContain('remake-take')
+    expect(await blocks(['s1', 's2'], unknown)).not.toContain('remake-take')
+    expect(await blocks(['s1'], { settled: { at, outcome: 'accepted' } })).not.toContain('remake-take')
+  })
+
+  it('停下时有一镜没发出去、节点上还留着旧片：算没成，不算这一回做好的；运行号都缺时仍按「段」数', () => {
+    const at = '2026-12-27T00:00:00Z'
+    const film = (id: string, runId: string): GenerationCanvasNode => ({ ...video(id), status: 'success', runs: [{ id: canvasRunRecordIdOf(runId), status: 'success', startedAt: 0, updatedAt: 1 }] })
+    const nodes = [film('s1', 'canvas-this'), film('s2', 'canvas-older')]
+    const line = (handOvers: Record<string, unknown>[]) => {
+      const runs = { film: { runId: 'film', gates: [], jobs: [], generationPlan: {
+        operationId: 'op-1', shots: ['s1', 's2'].map((id) => ({ shotId: id, nodeId: id })), presentations: [{
+          presentationId: 'r1', shotIds: ['s1', 's2'], fromGate: 0, openedAt: at, closed: { at, by: 'stopped' },
+          handOvers: handOvers.map((handOver) => ({ by: 'gesture', at, ...handOver })),
+        }],
+      } } } as never
+      return receiptLine(receiptShots(runs, 'op-1', { presentationId: 'r1', stopped: true }).map((shot) => receiptNodeForLine(shot, nodes.find(({ id }) => id === shot.nodeId), false)))
+    }
+    const accepted = { shotId: 's1', canvasRunId: 'canvas-this', settled: { at, outcome: 'accepted' } }
+    const notSent = { shotId: 's2', settled: { at, outcome: 'not_sent' } }
+    expect(line([accepted, notSent])).toMatchObject({ phase: 'partial', total: 2, completed: 1, failed: 1 })
+    expect(line([notSent])).toMatchObject({ unit: 'video', completed: 0 })
+    expect(line([{ ...accepted, canvasRunId: undefined }])).toMatchObject({ unit: 'video', completed: 0 })
+  })
+
+  it('同一单两回确认，第二回停下了：第一回的收据不变、第二回说「停下了」且不出成片卡', async () => {
+    const at = '2026-12-27T00:00:00Z'
+    const takeNode = (id: string, shotIndex: number): GenerationCanvasNode => ({
+      ...video(id), status: 'success', shotIndex,
+      result: { id: `res-${id}`, type: 'video', url: `nomi-local://${id}.mp4`, createdAt: 1 },
+      meta: { modelKey: 'seedance-2', modelVendor: 'apimart', learnedFrom: { tableNodeId: 'table', rowIds: [] } },
+    })
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [takeNode('s1', 1), takeNode('s2', 2), takeNode('s3', 3)],
+      edges: [],
+      groups: [],
+    }, 'project-receipt')
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', {
+      film: {
+        runId: 'film', gates: [], jobs: [],
+        generationPlan: {
+          operationId: 'op-1',
+          shots: ['s1', 's2', 's3'].map((id) => ({ shotId: id, nodeId: id })),
+          presentations: [
+            {
+              presentationId: 'r1', shotIds: ['s1'], fromGate: 0, openedAt: at,
+              closed: { at, by: 'handed_to_canvas' },
+              handOvers: [{ shotId: 's1', by: 'gesture', at, canvasRunId: 'canvas-s1', settled: { at, outcome: 'accepted' } }],
+            },
+            {
+              presentationId: 'r2', shotIds: ['s2', 's3'], fromGate: 0, openedAt: at,
+              closed: { at, by: 'stopped' },
+              handOvers: [],
+            },
+            {
+              presentationId: 'r3', shotIds: ['s2'], fromGate: 0, openedAt: at,
+              closed: { at, by: 'stopped' },
+              handOvers: [],
+            },
+          ],
+        },
+      },
+    } as never)
+
+    await mount('op-1', null, false, 'r1')
+    expect(all('[data-v4-block]').map((el) => el.dataset.v4Block)).toEqual(['remake-take'])
+    await mount('op-1', null, true, 'r2')
+    expect(all('[data-v4-block]').map((el) => el.dataset.v4Block)).toEqual([])
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(i18n.t('agentToolFailure.generation_cancelled'))
+    await mount('op-1', null, true, 'r3')
+    expect(all('[data-v4-block]').map((el) => el.dataset.v4Block)).not.toContain('remake-take')
+    expect(receipt()?.textContent).toContain(i18n.t('agentPanelV4.spendCard.receiptUnsent'))
+  })
+})
 
 /** 一条都没失败、只是没出全：平平地说出好了几条，没有图标、不转圈、不用警示色。 */
 function expectQuietCount(copy: string): void {

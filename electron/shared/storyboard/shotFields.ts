@@ -64,6 +64,13 @@ export { referenceBindingsSchema }
 /** 镜头、参考卡、生成画面选的模型是同一份形状（`PlanModelChoice`）：少登记一个字段，zod 就在存盘时把它静默丢掉。 */
 export const planModelChoiceShape = frameModelChoiceShape satisfies Record<keyof PlanModelChoice, z.ZodOptional<z.ZodString>>
 
+/** 这一镜照着参考片的哪几镜写的；只给人对照和让助手回头读，从不发给出片模型。 */
+export const shotLearnedFromSchema = z.object({
+  tableNodeId: z.string().min(1), rowIds: z.array(z.string().min(1)),
+  seconds: z.number().positive().optional(), note: z.string().optional(),
+}).strict()
+  .describe('Shots of a taken-apart film this one follows: its table node id, row ids in film order (none = newly added), its seconds in the new film (the clip may run longer), and a note on what was cut and what changed.')
+
 const NOT_FOR_AGENTS = '只由产品自己写'
 const UNREAD = '出图不读它，画面写在 prompt 里'
 const unreadAsk = { whole: off(UNREAD), patch: off(UNREAD), inApp: off(UNREAD) }
@@ -77,6 +84,15 @@ export const SHOT_FIELDS = {
   sceneId: cell(z.string().min(1).optional().describe('Scene id; omit when the story has no scene grouping.'), {
     ask: { whole: z.string().min(1).optional().describe('Group adjacent shots by scene ID.'), patch: off('分场在分镜表里拖'), inApp: ['sceneId'] },
     goesWith: false, inherit: true,
+  }),
+  /** 照着参考片写的那一镜才有；拆解表据它把「原片这一镜」和「新的这一镜」摆在一行。 */
+  learnedFrom: cell(shotLearnedFromSchema.optional(), {
+    ask: {
+      whole: off('照着参考片写走起草（add_shots）'),
+      patch: off('照着哪几镜在写镜时定，改镜不换对应原片行'),
+      inApp: off('只在 add_shots 传 filmTableId / filmRowIds / filmNote，改镜不换来处'),
+    },
+    goesWith: false, inherit: false,
   }),
   /**
    * 'image' = 图片镜（落 image 节点、绑图片模型）；'video' = 视频镜。盘上缺省（旧草稿）按 'video' 兜底，不加默认值。

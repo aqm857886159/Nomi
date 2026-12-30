@@ -66,7 +66,7 @@ export async function openAppBatch(input: {
   input.count.quoted(unanswered.length);
   signal.throwIfAborted();
   const { origin, projectId, projectName, nodeId } = input;
-  const agreement = await askForAppBatch({ origin, projectId, ...(projectName ? { projectName } : {}), nodeId, lines: unanswered });
+  const agreement = await askForAppBatch({ origin, projectId, ...(projectName ? { projectName } : {}), nodeId, lines: unanswered, signal });
   if (!agreement) return null;
 
   let broken: Error | null = null;

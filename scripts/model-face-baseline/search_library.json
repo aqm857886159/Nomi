@@ -30,7 +30,7 @@
     "additionalProperties": false,
     "properties": {
       "kind": {
-        "description": "Filter: image, video or skill.",
+        "description": "Kind filter.",
         "enum": [
           "image",
           "video",
@@ -39,7 +39,7 @@
         "type": "string"
       },
       "language": {
-        "description": "Preferred language rank boost (never filters).",
+        "description": "Ranks this language first.",
         "enum": [
           "zh-CN",
           "en"
