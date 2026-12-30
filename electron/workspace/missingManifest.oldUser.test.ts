@@ -1,0 +1,136 @@
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../../scripts/_test-temp.mjs";
+import { legacyProjectFile } from "./legacyProjectMigration";
+import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
+import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
+import { WORKSPACE_BACKUP_ROTATE_INTERVAL_MS } from "./workspaceProjectWrite";
+import { bindWorkspaceLocation } from "./workspaceRegistry";
+import {
+  diagnoseWorkspaceProject, listWorkspaceProjects, readWorkspaceProject, readWorkspaceProjectAsync, recoverWorkspaceProject,
+  resolveWorkspaceProjectDir, saveWorkspaceProject, updateWorkspaceProject, type WorkspaceRepositoryDeps,
+} from "./workspaceRepository";
+
+/**
+ * 老版本升上来的项目，根目录一直留着升级前的 project.json。.nomi/project.json 丢了（网盘同步、清理工具、手动删）时，
+ * 那份旧稿不是答案：创作者最后的稿子在备份里，要由他点头恢复。
+ */
+const id = "old-film";
+// 0.24.1 自己落的一份真分镜稿，去掉新版外壳就是更早版本放在根目录的那种文件。
+const SAMPLE = path.resolve("tests/fixtures/old-user-data/projects/v0.24.1-storyboard/project/.nomi/project.json");
+const { payload: oldPayload } = JSON.parse(fs.readFileSync(SAMPLE, "utf8"));
+const draft = { id, name: "Old film", version: 1, createdAt: 100, updatedAt: 200, savedAt: 300, revision: 2, payload: oldPayload };
+
+let deps: WorkspaceRepositoryDeps;
+let root: string;
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T08:00:00Z") });
+  deps = { settingsRoot: makeTempDir("nomi-missing-manifest-settings-"), defaultProjectsRoot: makeTempDir("nomi-missing-manifest-default-") };
+  root = path.join(deps.defaultProjectsRoot, "Old film");
+  fs.mkdirSync(root);
+  await withWorkspaceManifestStagedTransaction(root, (tx) => {
+    tx.replaceJson(path.join(tx.canonicalRootPath, path.basename(legacyProjectFile(root))), draft);
+  });
+  fs.rmSync(workspaceNomiDir(root), { recursive: true });
+  bindWorkspaceLocation(deps.settingsRoot, { id, name: "Old film", rootPath: root, origin: { source: "folder" } });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const files = () => Object.fromEntries(fs.readdirSync(root, { recursive: true, encoding: "utf8" }).sort().map((name) => {
+  const file = path.join(root, name);
+  return [name, fs.statSync(file).isFile() ? fs.readFileSync(file).toString("base64") : "folder"];
+}));
+const payloadIn = (file: string) => JSON.parse(fs.readFileSync(file, "utf8")).payload;
+
+const save = (step: string) => {
+  const opened = readWorkspaceProject(id, deps)!;
+  return saveWorkspaceProject(id, { kind: "content", baseRevision: opened.revision, expectedRootPath: root, payload: { step } }, deps);
+};
+
+/** 升级、打开、改了两次：正本是最后一版，备份是它的上一版，根目录还是升级前那份。 */
+async function upgradedAndEdited(): Promise<void> {
+  await readWorkspaceProjectAsync(id, deps);
+  await ensureWorkspaceProjectIdentity(root, { settingsRoot: deps.settingsRoot });
+  await save("kept in backup");
+  vi.setSystemTime(Date.now() + WORKSPACE_BACKUP_ROTATE_INTERVAL_MS);
+  await save("latest");
+  expect(payloadIn(workspaceProjectBackupFile(root))).toEqual({ step: "kept in backup" });
+  expect(payloadIn(legacyProjectFile(root))).toEqual(oldPayload);
+}
+
+const STALE = "project_binding_stale";
+// 读不出就是读不出；写不进要说出来，不能当成「没什么要写」。
+const entrances: Array<[name: string, enter: () => unknown, answer: unknown]> = [
+  ["打开", () => readWorkspaceProjectAsync(id, deps), null],
+  ["同步读取", () => readWorkspaceProject(id, deps), null],
+  ["认目录", () => resolveWorkspaceProjectDir(id, deps), null],
+  ["自动存盘", () => saveWorkspaceProject(id, { kind: "content", baseRevision: 4, expectedRootPath: root, payload: { step: "next" } }, deps), STALE],
+  ["存视角", () => saveWorkspaceProject(id, { kind: "viewports", expectedRootPath: root, payload: { categoryViewports: { cast: { offset: { x: 1, y: 1 }, zoom: 1 } } } }, deps), STALE],
+  ["后台写", () => updateWorkspaceProject(id, (current) => ({ ...current, payload: { step: "background" } }), deps), STALE],
+];
+
+describe.each(["不见了", "内容是 null"])("升级过的项目，清单%s", (lost) => {
+  // 根目录有没有旧稿，答案必须一模一样。
+  it.each(entrances.flatMap(([name, enter, answer]) => [true, false].map((hasDraft) => ({ name, enter, answer, hasDraft }))))(
+    "$name：不拿旧稿当答案，备份一个字节不动（根目录有旧稿：$hasDraft）", async ({ enter, answer, hasDraft }) => {
+      await upgradedAndEdited();
+      if (!hasDraft) fs.rmSync(legacyProjectFile(root));
+      if (lost === "不见了") fs.rmSync(workspaceProjectFile(root));
+      else await withWorkspaceManifestStagedTransaction(root, (tx) => { tx.replaceJson(tx.manifestPath, null); });
+      const before = files();
+
+      expect.soft((await listWorkspaceProjects(deps)).map((card) => [card.id, card.name, card.missing])).toEqual([[id, "Old film", false]]);
+      const outcome = await Promise.resolve().then(enter).catch((error: Error) => error.message);
+
+      expect.soft(outcome).toEqual(answer);
+      expect.soft(files()).toEqual(before);
+      expect.soft(diagnoseWorkspaceProject(id, deps)).toMatchObject({ recoverable: true, backupAvailable: true });
+      expect.soft(recoverWorkspaceProject(id, deps).payload).toEqual({ step: "kept in backup" });
+      expect.soft((await readWorkspaceProjectAsync(id, deps))?.payload).toEqual({ step: "kept in backup" });
+    });
+});
+
+// 移除标记、事件日志、锁都会先在没升级过的项目里建出 .nomi，所以「有没有这个文件夹」说明不了升没升级过。
+it.each(["没有 .nomi", ".nomi 里只有日志和锁留下的东西"])("第一次从老版本升上来（%s）：内容完整，升级那一刻就有备份", async (state) => {
+  if (state !== "没有 .nomi") {
+    fs.mkdirSync(path.join(workspaceNomiDir(root), "logs"), { recursive: true });
+    fs.writeFileSync(path.join(workspaceNomiDir(root), "logs", "events.jsonl"), "{}\n");
+    await withWorkspaceManifestStagedTransaction(root, () => undefined);
+  }
+
+  const opened = await readWorkspaceProjectAsync(id, deps);
+
+  expect(opened).toMatchObject({ id, name: "Old film", revision: 2, createdAt: 100, updatedAt: 200, savedAt: 300 });
+  expect(payloadIn(workspaceProjectFile(root))).toEqual(oldPayload);
+  expect(payloadIn(workspaceProjectBackupFile(root))).toEqual(oldPayload);
+  expect(payloadIn(legacyProjectFile(root))).toEqual(oldPayload);
+
+  // 照真实的先后走下去：补身份、存一次、重开。
+  await ensureWorkspaceProjectIdentity(root, { settingsRoot: deps.settingsRoot });
+  await save("first edit");
+  expect((await readWorkspaceProjectAsync(id, deps))?.payload).toEqual({ step: "first edit" });
+  expect(payloadIn(workspaceProjectBackupFile(root))).toEqual(oldPayload);
+  expect(diagnoseWorkspaceProject(id, deps)).toMatchObject({ status: "ok", backupAvailable: true });
+});
+
+it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("没有权限读清单：如实说没有权限，不恢复、不拿旧稿顶上", async () => {
+  await upgradedAndEdited();
+  const before = files();
+  fs.chmodSync(workspaceProjectFile(root), 0o000);
+  try {
+    const outcome = await readWorkspaceProjectAsync(id, deps).catch((error: NodeJS.ErrnoException) => error.code);
+    expect.soft([null, "EACCES"]).toContain(outcome);
+    expect.soft(diagnoseWorkspaceProject(id, deps)).toMatchObject({ status: "no-permission", recoverable: false, backupAvailable: true });
+    expect.soft(() => recoverWorkspaceProject(id, deps)).toThrow("not recoverable");
+  } finally {
+    fs.chmodSync(workspaceProjectFile(root), 0o644);
+  }
+  expect(files()).toEqual(before);
+  expect((await readWorkspaceProjectAsync(id, deps))?.payload).toEqual({ step: "latest" });
+});
