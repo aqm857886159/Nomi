@@ -61,6 +61,7 @@ const hoisted = vi.hoisted(() => {
     projectAgentApprovalPolicy: { mode: 'request' as const },
     setProjectAgentApprovalPolicy: vi.fn(),
     setStoryboardPlannerLauncher: vi.fn(),
+    setRemakeLauncher: vi.fn(),
     beginStoryboardWriting: vi.fn(),
     endStoryboardWriting: vi.fn(),
     timeline: null,

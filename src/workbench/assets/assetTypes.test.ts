@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { WorkspaceFileNode } from '../../../electron/workspace/workspaceFileIndex'
 import {
-  assetAspectRatio,
   assetAspectRatioFromMetadata,
   assetDimensionsFromMetadata,
   canvasNodeToAssetRefs,
@@ -169,8 +168,6 @@ describe('asset display metadata', () => {
   it('uses an existing ratio when only ratio metadata is available', () => {
     expect(assetAspectRatioFromMetadata({ videoAspectRatio: 16 / 9 }, 'video')).toBeCloseTo(16 / 9)
     expect(assetAspectRatioFromMetadata({ imageAspectRatio: 0 }, 'image')).toBeUndefined()
-    expect(assetAspectRatio({ dimensions: { width: 2, height: 3 } })).toBeCloseTo(2 / 3)
-    expect(assetAspectRatio({ dimensions: { width: 1, height: 0 }, aspectRatio: 4 / 3 })).toBeCloseTo(4 / 3)
   })
 })
 

@@ -4,10 +4,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { resources } from '../../i18n/resources'
 import { collapseAgent, openAgent, setPreviewCardFits } from '../../ui/app-shell/shell/agentFormStore'
 import { EditingBatchProvider } from '../assets/EditingDropZone'
+import { createGenerationNode } from '../generationCanvas/model/graphOps'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { createLayoutHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { EDITING_PANEL_DEFAULTS } from './panelLayout'
@@ -186,7 +188,21 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
   const stageRowSeparator = () => host.querySelector<HTMLElement>('#editing-surface-stage-row > [role="separator"]')
 
   it('真宽度下按收起再按展开：不抛错、页面都在；收起后片库宽 0 且不留边框底色、分隔线隐藏禁用、无片库落点；打开钮在播放栏最左边、开着时没有；焦点往返', async () => {
+    const { nodes } = useGenerationCanvasStore.getState()
+    onTestFinished(() => useGenerationCanvasStore.setState({ nodes }))
+    const shot = createGenerationNode({ id: 'reopen-shot', kind: 'video' })
+    shot.result = {
+      id: 'reopen-result', type: 'video', durationSeconds: 7.25, createdAt: 1,
+      url: 'nomi-local://fixture/shot.mp4', thumbnailUrl: 'nomi-local://fixture/shot.jpg',
+    }
+    useGenerationCanvasStore.setState({ nodes: [shot] })
+    const expectShot = () => {
+      const card = sourcePanel()?.querySelector('[data-testid="preview-source-shot"][data-node-id="reopen-shot"]')
+      expect(card?.querySelector('[data-shot-duration]')?.textContent).toBe(locale.t('timelinePreview.seconds', { value: '7.25' }))
+      expect(card?.closest('[data-media-tile]')?.querySelectorAll('button[data-add-to-timeline]')).toHaveLength(1)
+    }
     await renderWorkspace()
+    expectShot()
     expect(sourcePanel()).not.toBeNull()
     expect(sourcePanel()!.querySelector('.workbench-preview-source')).not.toBeNull()
     expect(Number.parseFloat(sourcePanel()!.style.flexGrow)).toBeGreaterThan(0)
@@ -246,6 +262,7 @@ describe('剪辑页片库收起：整个消失，原地展开，焦点往返，�
     expect(expandButton()).toBeNull()
     expect(controlBar()!.querySelector('div')?.firstElementChild).toBe(controlBar()!.querySelector('[data-preview-timecode]'))
     expect(document.activeElement).toBe(collapseButton())
+    expectShot()
   })
 
   it('键盘在片库分隔线上按 Enter 收起，焦点不留在隐藏的分隔线上', async () => {

@@ -16,6 +16,7 @@ const labels: LaneViewModelLabels = {
   formatCost: (usd) => `$${usd.toFixed(4)}`,
   attachmentUnavailable: '[attachment-unavailable]',
   answered: '[answered]',
+  interrupted: '[interrupted]',
   rereadAfterHandEdit: '[reread-after-hand-edit]',
   skillLabel: (key) => `[skill:${key}]`,
 }

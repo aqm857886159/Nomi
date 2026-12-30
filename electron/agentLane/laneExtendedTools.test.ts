@@ -133,6 +133,36 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction?.userSees).not.toMatch(/card|approv|confirm/i)
   })
 
+  it('等出完回来：剪好的、点名没好的；他插了话就先答他，不说任务停了', async () => {
+    const check = async (result: unknown) => (await runVerb('check_job', result, undefined, { domain: 'generation', jobId: 'plan-1' })).nextAction?.userSees
+    const progress = (running: string[], ready: string[], failed: string[]) => {
+      const named = (titles: string[]) => titles.map((title) => ({ shotId: `id-${title}`, title }))
+      return { inFlightShots: named(running), completedShots: named(ready), attentionShots: named(failed) }
+    }
+    const partly = await check({ batchProgress: progress([], ['挤一条', '刷牙'], ['照镜子']) })
+    expect(partly).toMatch(/^Ready: 挤一条, 刷牙\. Carry on with these\. Did not come out: 照镜子\./)
+    expect(partly).toMatch(/do not generate them again on your own/)
+    const interrupted = await check({ waitEnded: 'user_wrote', batchProgress: progress(['刷牙'], ['挤一条'], []) })
+    expect(interrupted).toMatch(/Nothing was stopped.*Answer him first/)
+    expect(await check({ batchProgress: progress([], ['挤一条'], []) })).toBeUndefined()
+    const again = progress([], ['挤一条', '刷牙'], [])
+    const retaken = await check({ batchProgress: { ...again, inCutShots: [again.completedShots[1]] } })
+    expect(retaken).toMatch(/^Already in the cut: 刷牙\. The cut keeps playing/)
+  })
+
+  it('重拍的一镜：他那句话里说过要换就直接换、不再问；没说过才先给他看；有一镜没出来也不漏这句', async () => {
+    const shot = (title: string) => ({ shotId: `id-${title}`, title })
+    const receipt = async (failed: string[]) => (await runVerb('check_job', { batchProgress: {
+      inFlightShots: [], completedShots: [shot('刷牙')], attentionShots: failed.map(shot), inCutShots: [shot('刷牙')],
+    } }, undefined, { domain: 'generation', jobId: 'plan-1' })).nextAction?.userSees ?? ''
+    for (const said of [await receipt([]), await receipt(['照镜子'])]) {
+      const [alreadyAsked, notAsked] = said.split('otherwise')
+      expect(alreadyAsked).toMatch(/already asked for the new take to go into the cut, use swap_clip_media on its clip now without asking again/)
+      expect(notAsked).toMatch(/show him the new take first and swap it once he agrees/)
+    }
+    expect(await receipt(['照镜子'])).toMatch(/Did not come out: 照镜子\./)
+  })
+
   it('停生成：有镜已经发给供应商时，回执不许说取消了', async () => {
     const shot = (number: number) => ({ shotId: `shot-${number}`, number })
     const receipt = async (alreadySent: unknown[], notSent: unknown[]) => (await runVerb('cancel_job',
@@ -178,6 +208,16 @@ describe('工具回执从真实审批结论派生', () => {
     expect(timeline.nextAction?.userSees).toBe('The timeline is back to before your changes of that turn.')
   })
 
+  it('同一单分几回问：收据带着这一回的号给对话摆位置，写给模型的那一行不多出它', async () => {
+    const outcome = await runVerb('generate', {
+      drafted: { operation: { operationId: 'op-7', presentationId: 'op-7:presentation:2' } },
+      spendDecision: { decidedBy: 'policy:full_auto', receiptId: 'receipt-1' },
+      started: { ok: true },
+    }, 'auto-granted', { operationId: 'op-7' })
+    expect(outcome.nextAction).toMatchObject({ operationId: 'op-7', presentationId: 'op-7:presentation:2' })
+    expect(renderLaneToolNextAction(outcome.nextAction!)).not.toContain('presentation')
+  })
+
   it('不可逆动词的 kind 也从结论取：没出过卡就不说出过', async () => {
     const confirmed = await runVerb('delete_from_canvas', {}, 'granted-once', { nodeIds: ['node-1'] })
     expect(confirmed.nextAction?.kind).toBe('user_sees_confirm_card')
@@ -191,6 +231,7 @@ describe('工具回执从真实审批结论派生', () => {
     expect(action?.userSees).not.toMatch(/task list|progress shows/i)
     expect(action?.userSees).toContain('status and results appear automatically in the chat and on the canvas')
     expect(action?.userSees).toContain('do not tell the user it is still running or point them elsewhere to check progress')
+    expect(action?.userSees).toMatch(/call check_job with untilDone and carry on when it returns; otherwise finish here\.$/)
   }
 
   it('全自动档代答的 generate 已经开跑：不许再把模型停在一张不存在的报价卡上', async () => {

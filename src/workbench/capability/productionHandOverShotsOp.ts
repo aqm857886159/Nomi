@@ -62,6 +62,7 @@ function dispatchHandedOverShots(project: ProjectExecutionContext, plan: Generat
     canvasConsents: consents,
     unsendable,
     claimAdmittedByHost: true,
+    keepsCut: true,
     // 交过去的派发（供应商受理 / 拒）主进程已经落定；这一下收回只对还没派发的那一份同意生效（例如提交前发现节点变了）。
     onNodeResult: (event) => {
       if (event.ok) return

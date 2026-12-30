@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { createDeconstructionShotTable, deconstructionResultToShotTable } from '../nodes/shotTable/shotTableFacts'
 import { arrivalBounds, composerOverflowSide, isNodeSeen, nextComposerWatch, nextUnseenArrivals, resolveArrivalHint } from './canvasArrivalModel'
 
 const node = (id: string, x: number, y: number, categoryId = 'shots'): GenerationCanvasNode =>
@@ -31,6 +32,33 @@ describe('nextUnseenArrivals', () => {
     expect(pending).toEqual(['far'])
     const afterDelete = after.filter((entry) => entry.id !== 'far')
     expect(nextUnseenArrivals({ previousIds: new Set(after.map((entry) => entry.id)), unseen: pending, nodes: afterDelete, activeCategoryId: 'shots', visible })).toEqual([])
+  })
+})
+
+describe('照片子拍的那几张卡：拆解表里已经列着，不再提示', () => {
+  const card = (id: string, kind: string, plan?: string, meta: Record<string, unknown> = {}): GenerationCanvasNode =>
+    ({ ...node(id, 5000, 0), kind, meta: { ...(plan ? { materializationOperationId: plan, materializationClientId: id } : {}), ...meta } }) as GenerationCanvasNode
+  const film = node('film', 100, 100)
+  const table = card('table', 'shot_table', undefined, { shotTable: deconstructionResultToShotTable(
+    createDeconstructionShotTable('film', '拆解表'),
+    { shots: [{ index: 1, startSeconds: 0, endSeconds: 2, durationSeconds: 2, carriedOver: false, visionFailed: false, sourceFrameUrl: '', shotSize: '', motionPrompt: '', visual: '', dialogue: '', onScreenText: '', mood: '', custom: {}, imagePrompt: '' }] } as unknown as Parameters<typeof deconstructionResultToShotTable>[1],
+  ) })
+  const shot = (id: string, plan: string, learned: boolean) => card(id, 'video', plan, learned ? { learnedFrom: { tableNodeId: 'table', rowIds: ['fact-1'] } } : {})
+  /** 一批一批落到画布上（都落在屏外），最后还提示哪几张。 */
+  const landed = (...batches: GenerationCanvasNode[][]) => batches.reduce(({ nodes, unseen }, batch) => {
+    const next = [...nodes, ...batch]
+    return { nodes: next, unseen: nextUnseenArrivals({ previousIds: new Set(nodes.map((item) => item.id)), unseen, nodes: next, activeCategoryId: 'shots', visible }) }
+  }, { nodes: [film], unseen: [] as string[] }).unseen
+
+  it('先画的人、后写的镜都不提示；拆解表自己落在屏外照旧提示', () => {
+    expect(landed([table])).toEqual(['table'])
+    expect(landed([table], [card('person', 'character', 'plan')])).toEqual(['table'])
+    expect(landed([table], [card('person', 'character', 'plan')], [shot('a', 'plan', true), shot('b', 'plan', true)])).toEqual(['table'])
+  })
+
+  it('没有拆解表的方案、同一张画布上不是照片子写的方案：照旧提示', () => {
+    expect(landed([card('person', 'character', 'plan')], [shot('a', 'plan', false)])).toEqual(['person', 'a'])
+    expect(landed([table], [shot('mine', 'plan', true)], [shot('other', 'another', false)])).toEqual(['table', 'other'])
   })
 })
 

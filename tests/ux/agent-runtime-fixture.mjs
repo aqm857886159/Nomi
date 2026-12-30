@@ -852,6 +852,23 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, locale =
       jsonResponse(response, 200, { request_id: taskId, status: 'queued' })
       return
     }
+    // 原生 Gemini 的读图口：没指定模型时，拆片逐镜读画面自动选的就是它（`autoImageReader`）。一镜一问、次数不定，只接常驻应答。
+    const geminiReader = /^\/v1beta\/models\/[^/:]+:streamGenerateContent/.test(record.path)
+      ? standing.find((entry) => entry.match(record.body, record)) : undefined
+    if (geminiReader) {
+      geminiReader.hits += 1
+      record.standing = geminiReader.label
+      // 应答可以是一个还没落定的 promise：走查据此停在「读到一半」。
+      const reply = await (typeof geminiReader.reply === 'function' ? geminiReader.reply(record.body, record) : geminiReader.reply)
+      validateReply(reply, false)
+      if (!canWrite(response)) return
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      response.end(`data: ${JSON.stringify({
+        candidates: [{ index: 0, content: { role: 'model', parts: [{ text: reply.text }] }, finishReason: 'STOP' }],
+        usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 160, totalTokenCount: 1360 },
+      })}\n\n`)
+      return
+    }
     if (!textRequest) {
       rejectRequest(record, response, `Unexpected route: ${request.method} ${record.path}`)
       return

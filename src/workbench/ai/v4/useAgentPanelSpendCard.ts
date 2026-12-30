@@ -18,7 +18,9 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { productionRunApi, type ProductionActionResult } from '../../production/productionRunApi'
-import { captureApprovedGenerationInputs } from '../../generationCanvas/runner/runProjectDelivery'
+import { captureApprovedGenerationInputs, type RunGraph } from '../../generationCanvas/runner/runProjectDelivery'
+import { graphAwaiting, upstreamInBatch } from '../../generationCanvas/runner/approvedCanvasRequest'
+import { planCanvasGenerationScope } from '../../generationCanvas/runner/generationScopeFacts'
 import { handOverPrecheck } from '../../production/handOverPrecheck'
 import { toast, useToastStore } from '../../../ui/toast'
 import { logRendererWarn } from '../../../desktop/rendererLog'
@@ -47,11 +49,15 @@ import { useCatalogModelName } from '../../generation/list/generationListModelLa
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
-import { projectSpendCard, spendCardPayeeKey, spendCardStoppedMessage, type SpendCardModel, type SpendCardShotFacts } from './agentPanelSpendCard'
+import { remadeShotNumber } from '../../generationCanvas/nodes/shotTable/remadeShots'
+import { setShotDropped } from '../../generationCanvas/nodes/shotTable/shotTableActions'
+import { droppedNodeIds, shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
+import { projectSpendCard, spendCardBatchNodeIds, spendCardPayeeKey, spendCardStoppedMessage, type SpendCardModel, type SpendCardShotFacts } from './agentPanelSpendCard'
 import { spendActionFailureCopy, type SpendActionOutcome } from './spendCardFailure'
 import { missingCardReasonOfUnreadable, missingInterventionCard } from './missingInterventionCard'
 import type { InterventionData } from './agentPanelV4Types'
 import type { SpendCardBodyProps } from './AgentPanelV4SpendCardBody'
+import { selectFilmOffer, type FilmOffer } from './remakeSpendCard'
 
 /**
  * 推过来的那份读结果 → 此刻卡上那一笔。`off`（本会话按配置没装这条面 / 还在起 / 已停）**不是失败**：
@@ -88,19 +94,40 @@ const cardIdentity = (card: PendingSpendConfirm): PendingSpendActionIdentity => 
   planVersion: card.planVersion,
 })
 
-type PrecheckMemo = { nodes: unknown; edges: unknown; ids: string; value: string }
+export type CanvasTables = Pick<GenerationCanvasState, 'nodes' | 'edges'>
+export type SignatureMemo = { nodes: unknown; edges: unknown; ids: string; value: string }
 
-/**
- * 还没决定的那几镜此刻本机判得出发不出去的那些（`handOverPrecheck`，和交接那一步同一个判据），压成一个字符串给订阅比对：
- * 结论不变就不重渲。画布两张表没换（只改了选区之类）就不重算。
- */
-function precheckSignature(state: Pick<GenerationCanvasState, 'nodes' | 'edges'>, ids: string, memo: { current: PrecheckMemo | null }): string {
+/** 只跟着画布两张表和这几个 id 变的一个字符串：表没换（只改了选区之类）就不重算，结论不变就不重渲。 */
+export function memoSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }, read: () => string): string {
   const cached = memo.current
   if (cached && cached.nodes === state.nodes && cached.edges === state.edges && cached.ids === ids) return cached.value
-  const failures = handOverPrecheck(ids.split('\n'), state)
-  const value = failures.size ? JSON.stringify([...failures]) : ''
+  const value = read()
   memo.current = { nodes: state.nodes, edges: state.edges, ids, value }
   return value
+}
+
+/** 还没决定的那几镜此刻本机判得出发不出去的那些（`handOverPrecheck`，和交接那一步同一个判据），压成一个字符串给订阅比对。 */
+function precheckSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
+  return memoSignature(state, ids, memo, () => {
+    const failures = handOverPrecheck(ids.split('\n'), state)
+    return failures.size ? JSON.stringify([...failures]) : ''
+  })
+}
+
+/** 他在拆解表里说了「不拍了」的那几个节点，和只给它们用的静帧。 */
+function droppedSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
+  return memoSignature(state, ids, memo, () => {
+    const dropped = droppedNodeIds(state.nodes, state.edges)
+    return ids.split('\n').filter((id) => dropped.has(id)).join('\n')
+  })
+}
+
+/** 这一批和照片子拍的那条新片是什么关系（第几镜、还剩几镜、谁没带产品图）。 */
+function filmSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
+  return memoSignature(state, ids, memo, () => {
+    const film = selectFilmOffer(ids.split('\n'), state.nodes, state.edges)
+    return film ? JSON.stringify(film) : ''
+  })
 }
 
 /**
@@ -119,29 +146,29 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const projectId = pending?.projectId
   const canvasReady = useGenerationCanvasStore((state) => Boolean(projectId) && state.isReady && state.projectId === projectId)
   const undecidedIds = React.useMemo(() => (shots ?? []).filter((shot) => shot.offer === 'undecided' && shot.nodeId).map((shot) => shot.nodeId!).join('\n'), [shots])
-  const precheckMemo = React.useRef<PrecheckMemo | null>(null)
+  const precheckMemo = React.useRef<SignatureMemo | null>(null)
   const precheckKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? precheckSignature(state, undecidedIds, precheckMemo) : ''))
   const blocked = React.useMemo(() => new Map<string, GenerationHandOverFailure>(precheckKey ? JSON.parse(precheckKey) as Array<[string, GenerationHandOverFailure]> : []), [precheckKey])
+  const filmMemo = React.useRef<SignatureMemo | null>(null)
+  const filmKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? filmSignature(state, undecidedIds, filmMemo) : ''))
+  const film = React.useMemo(() => (filmKey ? JSON.parse(filmKey) as FilmOffer : null), [filmKey])
+  const shotNodeIds = nodeIds.filter(Boolean).join('\n')
+  const droppedMemo = React.useRef<SignatureMemo | null>(null)
+  const droppedKey = useGenerationCanvasStore((state) => (canvasReady && shotNodeIds ? droppedSignature(state, shotNodeIds, droppedMemo) : ''))
+  const droppedIds = React.useMemo(() => new Set(droppedKey.split('\n').filter(Boolean)), [droppedKey])
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const modelName = useCatalogModelName()
   // 没定过默认视频模型的新装的人才有两格；老用户是 null，下面问的价、画的卡都和以前一样。
   const unpicked = React.useSyncExternalStore(subscribeGenerationModelDefaults, getUnpickedVideoResolution, getUnpickedVideoResolution)
   React.useEffect(() => { void loadGenerationModelDefaults() }, [])
-  // 逐镜价：每一镜问的就是它发送键问的那一份请求（同一条 IPC、同一个价目主人），印法也跟着键上选的单位走。
-  const { prices, settled, currentFor } = useSpendCardPrices(nodeIds, unpicked !== null)
   const [priceUnit] = useSendCostUnit()
 
-  const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
+  const rows = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
     const node = nodes[index]
     const label = node ? resolveStoryboardShotLabel(node, storyboardLabelSource(designs)) : null
     const summary = nodePointerSummaryFacts(node, modelName(node) ?? '')
     const address = node ? nodeSelectedModelAddress(node.meta || {}) : null
     const precheck = shot.offer === 'undecided' && shot.nodeId ? blocked.get(shot.nodeId) : undefined
-    const priced = node ? prices?.[index] : undefined
-    const resolution = unpicked ? starterResolutionOfNode(node) : null
-    // 归两格管的那一镜两档都问了：此刻的价就是停着的那一格的价。份数对不上 = 节点刚换过出法、新价还没回来，不拿旧数充数。
-    const [cheap, sharp] = resolution && priced?.length === 2 ? priced : []
-    const pricedItem = resolution ? (resolution === '720p' ? sharp : cheap) : priced?.length === 1 ? priced[0] : undefined
     return {
       // 画布还没载入完 / 不是这个项目的画布：不知道就不说已删除（按「在」算，交接那一步会再判一遍）。
       present: canvasReady ? Boolean(node) : true,
@@ -151,12 +178,41 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       durationSec: summary.durationSec,
       resolution: summary.resolution,
       selected: address?.modelKey ? { providerId: address.vendorKey, modelId: address.modelKey } : null,
+      price: null,
+      ...(precheck ? { blocked: precheck } : {}),
+      ...(shot.nodeId && droppedIds.has(shot.nodeId) ? { dropped: true } : {}),
+    }
+  }), [shots, nodes, canvasReady, designs, modelName, blocked, droppedIds, t])
+  // 和交接共用同批上游。两档只排一次，旧图不能代替这次要重拍的图。
+  const priceBatch = React.useMemo(() => {
+    const ids = spendCardBatchNodeIds(shots ?? [], rows)
+    return {
+      ids,
+      prepare(canvas: RunGraph) {
+        const plan = planCanvasGenerationScope('hand-over', ids, canvas, { busy: 'status' })
+        return (id: string, graph: RunGraph) => graphAwaiting(graph, upstreamInBatch(plan, id))
+      },
+    }
+  }, [shots, rows])
+  const { prices, settled, currentFor } = useSpendCardPrices(nodeIds, unpicked !== null, priceBatch)
+  const filmNumbers = useGenerationCanvasStore(useShallow(state => canvasReady
+    ? nodeIds.map(id => remadeShotNumber(selectCanvasNodeById(state, id), state.nodes))
+    : []))
+  const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => rows.map((row, index) => {
+    const node = nodes[index]
+    const priced = node ? prices?.[index] : undefined
+    const resolution = unpicked ? starterResolutionOfNode(node) : null
+    // 归两格管的那一镜两档都问了：此刻的价就是停着的那一格的价。份数对不上 = 节点刚换过出法、新价还没回来，不拿旧数充数。
+    const [cheap, sharp] = resolution && priced?.length === 2 ? priced : []
+    const pricedItem = resolution ? (resolution === '720p' ? sharp : cheap) : priced?.length === 1 ? priced[0] : undefined
+    return {
+      ...row,
+      ...(filmNumbers[index] ? { shotRef: t('shotTable.remade.shotNumber', { shot: filmNumbers[index] }) } : {}),
       ...(pricedItem?.vendorKey ? { vendorKey: pricedItem.vendorKey } : {}),
       price: pricedItem?.price ?? null,
       ...(resolution ? { starter: { resolution, prices: { '480p': cheap?.price ?? null, '720p': sharp?.price ?? null } } } : {}),
-      ...(precheck ? { blocked: precheck } : {}),
     }
-  }), [shots, nodes, canvasReady, designs, modelName, blocked, prices, unpicked, t])
+  }), [nodes, rows, prices, unpicked, filmNumbers, t])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)
@@ -178,12 +234,13 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     ? projectSpendCard(readable, facts, {
       busy,
       stopping: stoppingFor === readable.operationId && sendingNow,
+      film,
       repricing: !settled,
     }, t, {
       locale: i18n.language, unit: priceUnit,
       ...(payeeKey && payeeName ? { payee: { vendorKey: payeeKey, vendorName: payeeName, topUpUrl: balance?.topUpUrl ?? null, balance } } : {}),
     })
-    : undefined), [readable, facts, busy, stoppingFor, sendingNow, settled, t, i18n.language, priceUnit, payeeKey, payeeName, balance])
+    : undefined), [readable, facts, busy, stoppingFor, sendingNow, film, settled, t, i18n.language, priceUnit, payeeKey, payeeName, balance])
 
   // 「完成时各亮一下」（SpendCardQ1 板 card.done）：卡自己关掉（每一镜都定了）那一刻，交出去的那几镜在画布上一起闪一下。
   // 用户点「取消」关掉的不闪（那是停下，不是完成）；卡换成了另一笔也不闪。只认这个会话里亲眼看着关掉的那一次，重开不补闪。
@@ -366,9 +423,39 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       })
   }, [t])
 
+  // 照着片子拍的镜，「拍不拍」只有拆解表里那一份名单说了算；宿主那本账跟着它改（助手读到的回执、「生成剩下 N 段」都读那本账）。
+  // 出价来之前就划掉的、卡开着的时候在表里划掉 / 找回的，走的都是这一处。宿主不收就留个日志：卡上已经不数它，交接那一步也不发它。
+  // 一份出价里每一镜只问一次：改成了主进程会推一份新的来，没改成也不追着问。
+  const mirrored = React.useRef(new WeakMap<PendingSpendConfirm, Set<string>>())
+  // 静帧跟着它那一镜去掉、跟着找回；他自己在卡上去掉的静帧不替他放回来。
+  const followed = React.useRef(new Set<string>())
+  React.useEffect(() => {
+    if (!pending || !canvasReady || busy) return
+    const card = pending.shots.find((shot, index) => {
+      const node = nodes[index]
+      if (!node) return false
+      const behind = droppedIds.has(node.id)
+        ? shot.offer === 'undecided' || shot.offer === 'not_sent'
+        : shot.offer === 'removed' && (Boolean(shotLearnedFrom(node.meta)) || followed.current.has(shot.shotId))
+      return behind && !mirrored.current.get(pending)?.has(shot.shotId)
+    })
+    if (!card) return
+    const removing = card.offer !== 'removed'
+    followed.current[removing ? 'add' : 'delete'](card.shotId)
+    mirrored.current.set(pending, (mirrored.current.get(pending) ?? new Set()).add(card.shotId))
+    void (removing ? productionRunApi.removeSpendShot : productionRunApi.restoreSpendShot)(pending.projectId, pending.operationId, pending.quoteId, card.shotId, cardIdentity(pending))
+      .then((result) => { if (!result.ok) logRendererWarn('spend-drop-not-mirrored', { code: result.message ?? result.code, reason: result.reason }) })
+      .catch((error: unknown) => logRendererWarn('spend-drop-not-mirrored', { code: 'ipc' }, error))
+  }, [pending, nodes, droppedIds, canvasReady, busy])
+
   const exclusion = React.useCallback((shotId: string, restore: boolean): void => {
     const target = pendingRef.current
     if (!target) return
+    const shotNodeId = target.shots.find((shot) => shot.shotId === shotId)?.nodeId
+    if (shotNodeId && shotLearnedFrom(shownCard.current.nodes.find((node) => node?.id === shotNodeId)?.meta)) {
+      setShotDropped(shotNodeId, !restore)
+      return
+    }
     act(target, () => (restore ? productionRunApi.restoreSpendShot : productionRunApi.removeSpendShot)(target.projectId, target.operationId, target.quoteId, shotId, cardIdentity(target)))
   }, [act])
 
@@ -405,9 +492,11 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   }, [])
 
   const operationId = pending?.operationId
+  const presentationId = pending?.presentationId
   const body = React.useMemo<SpendCardBodyProps | undefined>(() => (model && operationId
     ? {
       operationId,
+      ...(presentationId ? { presentationId } : {}),
       pointers: model.pointers,
       ...(model.asking ? { asking: model.asking } : {}),
       ...(model.summary ? { summary: model.summary } : {}),
@@ -418,7 +507,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       onExclude: (shotId: string) => exclusion(shotId, false),
       onRestore: (shotId: string) => exclusion(shotId, true),
     }
-    : undefined), [model, operationId, busy, exclusion, switchTier, canvasReady])
+    : undefined), [model, operationId, presentationId, busy, exclusion, switchTier, canvasReady])
 
   return { pending, slot, body, primary, discard, resolution: model?.tier?.selected ?? null, settleTier }
 }

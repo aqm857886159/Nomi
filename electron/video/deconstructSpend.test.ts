@@ -7,8 +7,9 @@ import { detectShotCuts } from "./detectShotCuts";
 import { reply, startTextUpstream, type UpstreamReply, type UpstreamRequest } from "../../tests/fixtures/textTasks/textUpstream";
 import { FIXTURE_PNG } from "../../tests/fixtures/textTasks/textTaskCallerState";
 import { buildWorld, type World } from "../../tests/world";
+import * as bridge from "../capabilityCore/rendererBridge";
 import { desktopT } from "../i18n";
-import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
+import { DECONSTRUCT_ASK_ABOVE_CALLS, type DeconstructionReading, type DeconstructionShot } from "../shared/canvas/shotTable";
 
 type Card = { intent: string; callCount: number; quote: { lines: unknown[] }; legs: unknown[] };
 const stand = vi.hoisted(() => ({ shots: 3, audio: false, say: true, cards: [] as unknown[], whileAsking: null as null | (() => void), projectDir: "", png: Buffer.alloc(0) }));
@@ -29,7 +30,7 @@ vi.mock("./detectShotCuts", () => ({ detectShotCuts: vi.fn(async () => ({
 const file = (name: string, bytes: Buffer) => { fs.writeFileSync(path.join(stand.projectDir, "assets", name), bytes); return `nomi-local://asset/film/assets/${name}`; };
 vi.mock("./extractVideoFrame", () => ({
   resolveVideoLocalPath: async () => ({ filePath: "/unused.mp4", cleanup: () => undefined }),
-  extractVideoFrameToAsset: async ({ which }: { which: number }) => ({ url: file(`frame-${Math.ceil(which / 2)}.png`, stand.png) }),
+  extractFilmFrame: async ({ seconds }: { seconds: number }) => ({ url: file(`frame-${Math.ceil(seconds / 2)}.png`, stand.png) }),
 }));
 vi.mock("./extractAudioTrack", () => ({ extractAudioTrack: async () => ({ url: file("track.mp3", Buffer.from("ID3-audio")), hasAudio: true, durationSeconds: stand.shots * 2 }) }));
 
@@ -105,7 +106,7 @@ describe("问几次", () => {
     expect(sent()).toEqual(upTo(shots, audio));
     expect(fs.readdirSync(ledgerDir())).toHaveLength(shots + (audio ? 1 : 0));
     if (!asked) return;
-    expect(cards()[0]).toMatchObject({ intent: "deconstruct", projectName: "雨夜", nodeId: "table-1", callCount: sent().length,
+    expect(cards()[0]).toMatchObject({ intent: "deconstruct", projectName: "雨夜", nodeId: "table-1", callCount: sent().length, shotCount: shots,
       legs: [{ role: "vision", vendor: "reader", modelKey: "eyes-1" }, ...(audio ? [{ role: "transcribe", vendor: "reader", modelKey: "ears-1" }] : [])] });
     expect(cards()[0].quote.lines).toHaveLength(sent().length);
   });
@@ -151,7 +152,7 @@ describe("断了重来，不重买", () => {
     answer = reading;
     const table = await deconstruct({ origin: { kind: "remote" } });
     expect(sent()).toEqual([5, 6]);
-    expect(cards().at(-1)).toMatchObject({ callCount: 2 });
+    expect(cards().at(-1)).toMatchObject({ callCount: 2, shotCount: 2 });
     expect(table.shots.map((shot) => shot.visual)).toEqual(upTo(6).map((nth) => `第 ${nth} 镜`));
     expect(table.shots[0].dialogue).toBe("你好");
 
@@ -177,7 +178,7 @@ describe("断了重来，不重买", () => {
     expect(await deconstruct()).toMatchObject({ failedShotIndexes: [2] });
     answer = reading;
     expect(await deconstruct({ origin: { kind: "remote" } })).toMatchObject({ failedShotIndexes: [] });
-    expect(cards()).toMatchObject([{ callCount: 1 }]);
+    expect(cards()).toMatchObject([{ callCount: 1, shotCount: 1 }]);
     expect(sent()).toEqual([1, 2, 2, 3]);
   });
 
@@ -234,6 +235,32 @@ describe("断了重来，不重买", () => {
 });
 
 describe("点停与连点", () => {
+  it("拆解报价未答就停止：只撤这一问，不等用户点，迟到的同意不发单", async () => {
+    stand.shots = DECONSTRUCT_ASK_ABOVE_CALLS + 1;
+    const stop = new AbortController();
+    let answerLater: ((value: unknown) => void) | undefined;
+    const ask = vi.spyOn(bridge, "requestRendererDecision")
+      .mockImplementationOnce(() => new Promise((resolve) => { answerLater = resolve; }))
+      .mockResolvedValueOnce({ ok: true });
+    const ended = deconstruct({ signal: stop.signal }).then(() => null, (error: unknown) => error);
+    try {
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1), 20_000);
+      const [channel, card] = ask.mock.calls[0]!;
+      expect(channel).toBe("spend.confirm");
+      const { quote: { quoteId } } = card as { quote: { quoteId: string } };
+      expect(quoteId).toBeTruthy();
+      stop.abort();
+      await vi.waitFor(() => expect(ask).toHaveBeenNthCalledWith(2, "generation.gate.withdraw", { challengeId: quoteId }));
+      await expect(ended).resolves.toMatchObject({ name: "DeconstructCancelledError" });
+    } finally {
+      stop.abort();
+      answerLater?.({ confirmed: true });
+      await ended;
+      ask.mockRestore();
+    }
+    expect(sent()).toEqual([]);
+  });
+
   it("连点两下：每镜还是只发一次，两边都拿到结果", async () => {
     const tables = await Promise.all([deconstruct(), deconstruct()]);
     expect(tables).toMatchObject([{ failedShotIndexes: [] }, { failedShotIndexes: [] }]);
@@ -276,6 +303,17 @@ describe("说给他听的", () => {
     expect(said).toEqual([1, 2, 3].map((nth) => `读到第 ${nth} 镜，共 3 镜`));
     expect(projectFiles()).toEqual(before);
     expect(fs.existsSync(path.join(stand.projectDir, ".nomi", "runs"))).toBe(false);
+  });
+
+  it("边读边报：先摆出切好的几镜，读回一镜报一镜，再报台词——和最后那张表是同一份", async () => {
+    stand.audio = true;
+    const told: DeconstructionReading[] = [];
+    const { shots } = await deconstruct({ onReading: (reading) => told.push(reading) });
+    expect(told[0]).toEqual({ cut: [1, 2, 3].map((index) => ({ index, startSeconds: index * 2 - 2, endSeconds: index * 2 })) });
+    const facts = ({ visual, shotSize, sourceFrameUrl }: DeconstructionShot) => ({ visual, shotSize, sourceFrameUrl });
+    const reported = told.flatMap((reading) => "shot" in reading ? [reading.shot] : []).sort((a, b) => a.index - b.index);
+    expect(reported.map(facts)).toEqual(shots.map(facts));
+    expect(told.flatMap((reading) => "lines" in reading ? reading.lines : [])).toContainEqual({ index: 1, text: "你好" });
   });
 
   it.each<[string, UpstreamReply, string]>([

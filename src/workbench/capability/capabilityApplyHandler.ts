@@ -43,6 +43,8 @@ import { projectSavedForReceipt } from './projectSavedForReceipt'
 import { handleMcpHostSurfaceOp } from './mcpHostSurfaceOps'
 import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
+import { agentTakingApart, takeApartVideoOp } from './takeApartVideoOp'
+import { TAKE_APART_VIDEO_OP } from '../../../electron/shared/agentCapabilities/takeApartVideo'
 import { resolveCanvasAssetIdsOp } from '../timeline/agent/mediaToolCall'
 import { handOverShotsOp } from './productionHandOverShotsOp'
 import { AREA_EDIT_OP, AREA_EDIT_WITHDRAW_OP } from '../../../electron/shared/agentCapabilities/areaEdit'
@@ -77,13 +79,15 @@ type SpendConfirmPayload = {
   vendor?: string
   modelKey?: string
   prompt?: string
-  /** 主进程带上：这次确认还会换来「本会话该项目后续生成免问」→ 卡上多写一句授权范围。 */
-  quote?: SpendQuoteLine
+  /** 主进程逐单问好的价。 */
+  quote?: { quoteId?: string; lines?: readonly SpendQuoteLine[] }
   /**
    * 这一张卡覆盖几次付费调用（批量确认）。>1 时卡上必须显示——用户点的是「这一批」，
    * 只给一个总价，他无从知道自己刚批掉的是 1 次还是 13 次。
    */
   callCount?: number
+  /** 仅本批待读的镜头，不含转写。 */
+  shotCount?: number
   /** 一次动作分几条腿（拆解 = 读图 + 转写）：给了就每条腿一行，取代单独那一行「模型」。 */
   legs?: ReadonlyArray<{ role: 'vision' | 'transcribe'; vendor: string; modelKey: string }>
 }
@@ -206,7 +210,11 @@ async function confirmSpendFromMainProcess(info: SpendConfirmPayload): Promise<{
     ].join('\n'),
     confirmLabel: i18n.t(isDeconstruct ? 'runtime.capability.confirmDeconstruct' : 'runtime.capability.confirmGenerate'),
     source: isDeconstruct ? 'user' : 'agent',
-    // 不印金额行（2026-09-26 用户拍板：官方额度上线前隐藏价格维度）。
+    ...(info.quote?.lines?.length ? { quoted: info.quote.lines } : {}),
+    ...(isDeconstruct && info.quote?.quoteId ? { challengeId: info.quote.quoteId } : {}),
+    ...(isDeconstruct && info.projectId && info.shotCount && Number.isInteger(info.shotCount)
+      && info.shotCount > 0 && info.shotCount <= callCount && info.quote?.lines?.length === callCount && agentTakingApart(info.nodeId)
+      ? { agentDeconstruction: { projectId: info.projectId, shots: info.shotCount } } : {}),
     details: [
       // 批量确认必须报出「这一下批掉几次调用」，用户才看得出批量有多大。
       ...(callCount ? [{ label: i18n.t('runtime.capability.callCount'), value: String(callCount) }] : []),
@@ -438,6 +446,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (landed !== null) return landed
   if (op === 'storyboard.present') return presentStoryboard(data)
   if (op === 'director.preview-blocks') return directorPreviewBlocksOp(data)
+  if (op === TAKE_APART_VIDEO_OP) return takeApartVideoOp(data, loaded)
   if (op === 'canvas.resolve-asset-ids') return resolveCanvasAssetIdsOp(data)
   // Agent 付费卡 / 「直接生成」档把几镜交给画布（D2 第③步）：主进程记了交接、落好了节点，这里开同意并照画布批量那条路发。
   if (op === HAND_OVER_SHOTS_OP) return handOverShotsOp(data)
