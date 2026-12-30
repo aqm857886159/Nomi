@@ -1,0 +1,30 @@
+# agent-panel-v4/v4-wired-thinking-streaming
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+字：No m i
+字：正在做…
+按钮 「历史会话」 图标：history
+按钮 「收起面板」 图标：layout-sidebar-right-collapse
+字：读一遍当前文稿，告诉我最长的一段是哪个。
+图标：brain
+字：执行了 2 步操作
+图标：chevron-right
+图标：layers-subtract
+字：读取画布
+字：只查看，不改动
+图标：check
+字：完成
+图标：timeline
+字：检查时间线
+字：只查看，不改动
+图标：check
+字：完成
+字：最长的是第二段「她把红色杯子放在白色桌面上…」，共 61 字。已在文稿里标出来。
+输入框 「给 Nomi 的消息」 占位：可继续输入，将排队发送…
+按钮 「加参考」 图标：pointer
+按钮 「添加文件」 图标：plus
+按钮 「选择模型」 图标：chevron-down
+按钮 「技能」 图标：package
+按钮 「请求批准」 图标：hand-stop
+按钮 「停止」

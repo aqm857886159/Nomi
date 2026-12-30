@@ -1,0 +1,54 @@
+# generation-list/list-detail-done-en
+字：Storyboard · Rainy convenience store 3
+按钮 「Shot 01 5s Wide shot, Lin Wei by the store awning after rain」
+按钮 「Shot 02 Generating Close-up, Lin Wei in profile, droplets run from her hair」 图标：photo
+按钮 「Shot 03 Not generated Top down, wet lanes under neon geometry」 图标：photo
+字：Poster pass 2
+按钮 「Poster 01 Vertical poster, store neon and puddle reflections」
+按钮 「Poster 02 Generation failed Square poster, a pocket watch in a puddle」 图标：photo
+字：Ungrouped 8
+按钮 「Street push-in 8s Rainy street corner, slow push-in」
+按钮 「Empty video Not generated No prompt yet」 图标：photo
+按钮 「Voiceover · opening Whispered: the rain never stopped that night」 图标：wave-sine
+按钮 「Ambience Generation failed Rain and distant traffic」 图标：wave-sine
+按钮 「Shot notes Scene one: a rainy convenience store. Lin Wei pushes the door open and shakes out her umbrella. The clerk looks up and recognises her. A horn sounds in the distance.」 图标：file-text
+按钮 「Empty text No prompt yet」 图标：file-text
+按钮 「Asset 03 Not generated No prompt yet」 图标：photo
+按钮 「Watch close-up Pocket watch close-up, chain around fingers」
+分组「Shot 01」
+  按钮 「Back to list」 图标：arrow-left
+  字：Shot 01
+  字：Generated
+  字：5s · Seedance 2
+  按钮 「Add to timeline」 图标：timeline
+  按钮 「Open canvas」 图标：eye
+  按钮 「More actions」 图标：dots
+  按钮 「Play preview」 图标：player-play 不能点
+  滑块 「Seek video」 值：0 不能点
+  字：0:00.0
+  按钮 「Unmute」 图标：volume-off 不能点
+  按钮 「Current frame」 图标：camera 不能点
+  按钮 「Older version」 图标：chevron-left 不能点
+  字：Version 1 of 1
+  按钮 「Newer version」 图标：chevron-right 不能点
+  分组「Video actions」
+    按钮 「Capture frame」 图标：photo,chevron-down
+    按钮 「Trim」 图标：cut
+    按钮 「Break down」 图标：layout-rows,chevron-down
+    按钮 「Extract depth」 提示：Run this clip through a local depth pass to use as a motion reference. Keeps body motion and near/far; no finger, face or cloth detail, and not guaranteed to beat the original clip. 图标：shadow
+  按钮「Lin Wei」
+    图片（有）「Lin Wei」
+    按钮 「Disconnect」 图标：x
+  按钮 「Add reference: upload or pick from library」 图标：plus
+  字：1 reference
+  输入框 占位：Describe the camera, action, and pacing... 值：Wide shot, Lin Wei by the store awning after rain
+  按钮 「Seedance 2」 语义名：Model 图标：chevron-down
+  按钮 「Reference」 语义名：Mode 图标：stack-2,chevron-down
+  按钮 「16:9 · 1080p · 5s」 语义名：Generation parameters 图标：chevron-down
+  分组「Prompt helpers」
+    按钮 「Prompt presets」 图标：file-text
+    按钮 「Translate prompt (Chinese ↔ English; select text to translate only that part)」 图标：language
+    按钮 「Write with Nomi」 图标：pencil
+  按钮 「Regenerate」 图标：arrow-up
+按钮 「Capture frame」
+按钮 「Break down」

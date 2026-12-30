@@ -1,0 +1,29 @@
+# spend-card/spend-done-sending-en-dark
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+字：No m i
+按钮 「Conversation history」 图标：history
+按钮 「Collapse panel」 图标：layout-sidebar-right-collapse
+字：Generate 3 paper-boat shots at 480p · 4s.
+图标：file-text
+字：1 step
+图标：chevron-right
+图标：list-check
+字：Prepare generation
+字：Prepare a media generation
+图标：check
+字：Done
+字：Submitted 3 videos. Live status updates appear below as each shot finishes.
+按钮 「1 A paper boat is set on a quiet morning stream; the camera follows it at water level」 语义名：1 A paper boat is set on a quiet morning stream; the camera follows it at water level. Opens it on the canvas 提示：A paper boat is set on a quiet morning stream; the camera follows it at water level Ready 图标：player-play-filled
+按钮 「2 The boat threads through floating leaves that brush its sides as it turns Generating」 语义名：2 The boat threads through floating leaves that brush its sides as it turns, Generating. Opens it on the canvas 提示：The boat threads through floating leaves that brush its sides as it turns Generating
+按钮 「3 Wide shot: the boat drifts away until it is a small white dot on the river Queued」 语义名：3 Wide shot: the boat drifts away until it is a small white dot on the river, Queued. Opens it on the canvas 提示：Wide shot: the boat drifts away until it is a small white dot on the river Queued
+图标：loader-2
+字：Generating · 1/3 done
+输入框 「Message Nomi」 占位：Tell Nomi what to change…
+按钮 「Add files」 图标：plus
+按钮 「GPT-5.6」 图标：chevron-down
+按钮 「Skills」 图标：package 不能点
+按钮 「62% full. Click to summarize」 图标：svg(0 0 16 16)
+按钮 「Ask first」 图标：hand-stop
+按钮 「Send」 图标：arrow-up 不能点

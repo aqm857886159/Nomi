@@ -1,0 +1,23 @@
+# agent-panel-v4/v4-empty-first-time-short
+字：No m i
+按钮 「历史会话」 图标：history
+按钮 「收起面板」 图标：layout-sidebar-right-collapse
+字：照着一条，拍你的
+视频（有）
+按钮 「放一遍」 图标：player-play-filled
+字：给 牙膏 拍一条 30 秒 的广告，让人看见 泡沫由蓝变白 。
+按钮 「改成你的」
+分组「照着一条，拍你的」
+  按钮 「广告」 选中
+  按钮 「短剧」
+  按钮 「动画」
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+输入框 「给 Nomi 的消息」 占位：想做什么？
+按钮 「加参考」 图标：pointer
+按钮 「添加文件」 图标：plus
+按钮 「选择模型」 图标：chevron-down
+按钮 「技能」 图标：package
+按钮 「请求批准」 图标：hand-stop
+按钮 「发送」 图标：arrow-up 不能点

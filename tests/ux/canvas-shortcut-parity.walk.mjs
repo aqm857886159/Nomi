@@ -27,7 +27,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
-import { canvasControlsHelpDialog, canvasControlsHelpTrigger, canvasFitViewButton, canvasFrameToolPressed, collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
+import { canvasControlsHelpDialog, canvasControlsHelpTrigger, canvasFitViewButton, canvasFrameToolPressed, collapseAgentPanel, ensureAgentPanelOpen, openCanvasControlsHelp } from './_shell.mjs'
 
 const LOCALE = process.argv[2] === 'en' ? 'en' : 'zh-CN'
 const EN = LOCALE === 'en'
@@ -361,7 +361,7 @@ try {
       results.help.push(row)
       continue
     }
-    await (await helpButton()).click()
+    await openCanvasControlsHelp(win, `画布操作帮助（${layout.name}）`)
     const panel = canvasControlsHelpDialog(win)
     try {
       const reach = await expectOverlayReachable(panel, `画布操作帮助面板（${layout.name}）`)
@@ -390,7 +390,7 @@ try {
   }
   const helpText = await (async () => {
     await resize(1280, 900)
-    await (await helpButton()).click()
+    await openCanvasControlsHelp(win, '读取画布操作帮助字形')
     const panel = canvasControlsHelpDialog(win)
     const text = await panel.innerText()
     await win.keyboard.press('Escape')

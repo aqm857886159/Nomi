@@ -1,0 +1,12 @@
+# node-quick-actions/qa-11-derive-menu-image
+图片（有）
+字：雨夜街口 · 定场
+图标：plus
+按钮 「用这个节点生成」 展开
+菜单「用这个节点生成」
+  分组「用这个节点生成」
+    字：用这个节点生成
+    菜单项 「图片」 图标：photo
+    菜单项 「视频」 图标：video
+    菜单项 「声音」 图标：wave-sine
+    菜单项 「文字」 图标：typography

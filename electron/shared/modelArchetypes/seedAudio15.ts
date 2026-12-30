@@ -1,5 +1,5 @@
 import type { ModelArchetype } from "./types";
-import { seedAudioDubbingParams, seedAudioGenerateParams, seedAudioSeparateParams } from "../audioCapabilities/seedAudio15WireFacts";
+import { SEED_AUDIO_GENERATE_MAX_AUDIOS, seedAudioDubbingParams, seedAudioGenerateParams, seedAudioSeparateParams } from "../audioCapabilities/seedAudio15WireFacts";
 
 export const SEED_AUDIO_15_ARCHETYPE: ModelArchetype = {
   id: "seed-audio-1.5",
@@ -37,7 +37,7 @@ export const SEED_AUDIO_15_ARCHETYPE: ModelArchetype = {
       hint: "用台词生成声音，可带参考音频、视频或一张图",
       promptRequired: true,
       slots: [
-        { kind: "audio_ref", label: "参考音频", min: 0, max: 6, inputKey: "audio_urls", excludes: ["image_ref"] },
+        { kind: "audio_ref", label: "参考音频", min: 0, max: SEED_AUDIO_GENERATE_MAX_AUDIOS, inputKey: "audio_urls", excludes: ["image_ref"] },
         { kind: "video_ref", label: "参考视频", min: 0, max: 1, inputKey: "video_urls", excludes: ["image_ref"] },
         { kind: "image_ref", label: "参考图", min: 0, max: 1, inputKey: "image_urls", excludes: ["audio_ref", "video_ref"] },
       ],

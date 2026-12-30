@@ -18,6 +18,7 @@ import { PROJECT_FILE, ensureDir, getProjectLocationState, getProjectsRoot, getS
 import { logWarn } from "../logging/logger";
 import {
   discoverLegacyProjectsOnce,
+  hasEverHadManifest,
   isLegacyProjectSuppressed,
   legacyProjectFile,
   renamedNativeForRemoval,
@@ -138,15 +139,15 @@ function unregisteredProjectById(projectId: string) {
     if (!entry.isDirectory()) continue;
     const projectDir = path.join(root, entry.name);
     if (isLegacyProjectSuppressed(projectDir)) continue;
-    // 和项目库发现按同一顺序。现代清单只定位素材，正文交给登记后的工作区读取。
-    let manifest: string;
+    // 现代清单只定位素材，正文交给登记后的工作区读取。有过清单的文件夹不再读根目录旧稿。读不出的只跳过它自己。
+    let modern: boolean;
+    let file: string;
     try {
-      manifest = workspaceProjectFile(projectDir);
+      modern = hasEverHadManifest(projectDir);
+      file = modern ? workspaceProjectFile(projectDir) : legacyProjectFile(projectDir);
     } catch {
       continue;
     }
-    const modern = fs.existsSync(manifest);
-    const file = modern ? manifest : legacyProjectFile(projectDir);
     const record = readJson<ProjectRecord | null>(file, null);
     if (record?.id !== projectId) continue;
     // 同一路径也可能已经换了目录。已登记项目的旧格式迁移只能走工作区入口。
@@ -401,11 +402,7 @@ async function writeUnregisteredProject(
 ): Promise<ProjectRecord> {
   const file = path.join(projectDir, PROJECT_FILE);
   const stamp = async () => {
-    const manifest = path.join(workspaceNomiDir(projectDir), PROJECT_FILE);
-    if (findRecentWorkspace(settingsRoot, id)
-      || await fs.promises.access(manifest).then(() => true, (error: NodeJS.ErrnoException) => error.code !== "ENOENT")) {
-      throw new Error("project_binding_stale");
-    }
+    if (findRecentWorkspace(settingsRoot, id) || hasEverHadManifest(projectDir)) throw new Error("project_binding_stale");
     const stat = await fs.promises.lstat(file, { bigint: true });
     if (!stat.isFile()) throw new Error("project_binding_stale");
     return workspaceFileStamp(stat);
@@ -471,13 +468,18 @@ export async function updateProject(
 
 /**
  * 移除时已登记的在位目录，或无登记的旧项目。改名后的原件另凭目录身份认定。
+ * 清单丢了但备份认得出是它的目录也算：根目录的旧稿会让下次启动的发现又把它找回来。
  * 目录在但读不出来（损坏）、或 `.nomi` 指到根外（越界）= null：不往里面写东西，下次启动的发现也只坏它自己。
  */
 function folderToSuppress(id: string, deps: ReturnType<typeof getWorkspaceRepositoryDeps>): string | null {
   try {
     const dir = resolveWorkspaceProjectDir(id, deps) ?? legacyProjectDirById(id);
-    if (dir) workspaceNomiDir(dir);
-    return dir;
+    if (dir) {
+      workspaceNomiDir(dir);
+      return dir;
+    }
+    const lost = diagnoseWorkspaceProject(id, deps);
+    return lost.status === "missing-manifest" && lost.recoverable ? lost.rootPath ?? null : null;
   } catch {
     return null;
   }

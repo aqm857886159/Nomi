@@ -1,0 +1,33 @@
+# update-reminder/update-05-dialog-downloading-en
+弹窗「Downloading 0.23.0」
+  图标：nomi-logo
+  字：Downloading 0.23.0
+  按钮 「Close」 图标：svg(0 0 15 15)
+  字：v0.22.5 → v0.23.0 Confirm each shot one by one. Stop means stop, and when Nomi is unsure it says so
+  字：More improvements & fixes
+  字：Agent confirmation card
+  列表
+    字：Decide per shot
+    字：Closing stops it at once
+  字：No duplicate submits on a bad network
+  列表
+    字：No automatic resend after a dropped connection
+    字：Submits time out
+    字：Restarting mid-generation
+  字：Canvas and production
+  列表
+    字：Switching projects mid-generation
+    字：One owner per shot
+    字：Cleaner nodes and a one-row toolbar
+  字：Models, providers and security
+  列表
+    字：Each model is listed once
+    字：Sora 2 is retired
+    字：A Windows window that popped back up is fixed
+  字：1 more section — see full release notes below
+  进度 值：42%
+  字：42% downloaded. It continues in the background, so keep working
+  图标：shield-check
+  字：Your local projects and media stay intact
+  链接 「Full release notes」 图标：external-link
+  按钮 「Keep creating」

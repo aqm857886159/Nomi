@@ -1,0 +1,10 @@
+# primitives-surfaces/ps-07-modal
+字：DesignModal（Mantine Modal + token 外壳，zIndex 走 overlayLayers.dialog）
+弹窗「编辑工作流」
+  字：编辑工作流
+  按钮 图标：svg(0 0 15 15)
+  输入框 「工作流名称」 值：夏日短片 · 分镜工作流
+  输入框 「工作流说明」 值：从一句话拆十镜，逐镜生图再连视频。
+  输入框 「标签」 值：短片, 分镜, 图生视频
+  按钮 「取消」 图标：x
+  按钮 「保存」 图标：device-floppy

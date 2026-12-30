@@ -1,0 +1,28 @@
+# spend-card/spend-images-en-dark-narrow
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+字：No m i
+按钮 「Conversation history」 图标：history
+按钮 「Collapse panel」 图标：layout-sidebar-right-collapse
+字：Draw 3 rainy paper-boat images and let me confirm the drafts.
+图标：photo
+字：Prepare generation
+图标：loader-2
+字：Running
+按钮 「Paper boat — sets off」 语义名：Paper boat — sets off, Waiting for you. Opens it on the canvas 图标：photo
+按钮 「Skip Shot 1」 图标：x
+按钮 「Paper boat — drifts by」 语义名：Paper boat — drifts by, Waiting for you. Opens it on the canvas 图标：photo
+按钮 「Skip Shot 2」 图标：x
+按钮 「Paper boat — rests」 语义名：Paper boat — rests, Waiting for you. Opens it on the canvas 图标：photo
+按钮 「Skip Shot 3」 图标：x
+字：GPT Image 2 (Nomi's pick) · 16:9 · 1K
+按钮 「Cancel」
+按钮 「Generate 3 · about 2.1 credits ⏎」
+输入框 「Message Nomi」 占位：Tell Nomi what to change…
+按钮 「Add files」 图标：plus
+按钮 「GPT-5.6」 图标：chevron-down
+按钮 「Skills」 图标：package 不能点
+按钮 「62% full. Click to summarize」 图标：svg(0 0 16 16)
+按钮 「Ask first」 图标：hand-stop
+按钮 「Send」 图标：arrow-up 不能点

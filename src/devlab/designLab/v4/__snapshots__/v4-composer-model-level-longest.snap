@@ -1,0 +1,9 @@
+# agent-panel-v4/v4-composer-model-level-longest
+输入框 「给 Nomi 的消息」 占位：继续告诉 Nomi 要改什么…
+按钮 「加参考」 图标：pointer
+按钮 「添加文件」 图标：plus
+按钮 「Sonnet 5.5 · 超高」 语义名：Claude Sonnet 5.5 · 超高 图标：chevron-down
+按钮 「技能」 图标：package 不能点
+按钮 「占了 62%，点开整理」 图标：svg(0 0 16 16)
+按钮 「请求批准」 图标：hand-stop
+按钮 「发送」 图标：arrow-up 不能点

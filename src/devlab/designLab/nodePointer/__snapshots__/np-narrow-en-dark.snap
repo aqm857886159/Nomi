@@ -1,0 +1,34 @@
+# node-pointer/np-narrow-en-dark
+字：① Chat floats over the canvas
+字：Shot 01 · Paper boat departs
+图标：video
+字：Shot 02 · Past the leaves
+图标：video
+字：Shot 03 · Drifting away
+图标：video
+字：Nomi
+字：Drafted 3 shots on the canvas. Click one to edit it.
+按钮 「Shot 01 Paper boat departs」 语义名：Shot 01 Paper boat departs. Opens it on the canvas 图标：video
+按钮 「Shot 02 Past the leaves」 语义名：Shot 02 Past the leaves. Opens it on the canvas 图标：video
+按钮 「Shot 03 Drifting away」 语义名：Shot 03 Drifting away. Opens it on the canvas 图标：video
+字：② Click Shot 02: chat collapses, the target flashes
+字：Shot 02 · Past the leaves
+图标：video
+按钮 「Back」 语义名：Back to chat 图标：message
+按钮 「Shot 02 · Back」 语义名：Shot 02 · Back to chat 图标：video
+按钮 「Open Nomi (Ctrl+J) · Nomi is here」 图标：layout-sidebar-right-expand
+字：③ Back to chat: Shot 02 stays “Located”
+字：Shot 01 · Paper boat departs
+图标：video
+字：Shot 02 · Past the leaves
+图标：video
+字：Shot 03 · Drifting away
+图标：video
+字：Nomi
+字：Drafted 3 shots on the canvas. Click one to edit it.
+按钮 「Shot 01 Paper boat departs」 语义名：Shot 01 Paper boat departs. Opens it on the canvas 图标：video
+按钮 「Shot 02 Past the leaves Located」 语义名：Shot 02 Past the leaves. Opens it on the canvas 图标：focus-2
+按钮 「Shot 03 Drifting away」 语义名：Shot 03 Drifting away. Opens it on the canvas 图标：video
+按钮 「1 Paper boat departs」 语义名：1 Paper boat departs. Opens it on the canvas 提示：Paper boat departs 图标：video
+按钮 「2 Past the leaves」 语义名：2 Past the leaves. Opens it on the canvas 提示：Past the leaves 图标：video
+按钮 「3 Drifting away」 语义名：3 Drifting away. Opens it on the canvas 提示：Drifting away 图标：video

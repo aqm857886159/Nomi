@@ -1,0 +1,9 @@
+# primitives-forms/pf-07-nomi-select-triggers
+字：size=xs（24px · 22/48 是它，分镜条/紧凑工具条的默认）
+按钮 「选择模型」 语义名：模型 图标：chevron-down
+按钮 「N Nano Banana Pro」 语义名：模型 提示：Nano Banana Pro 图标：chevron-down
+字：leadingLabel + size=xs（参数控件：小灰标签在值左边）
+按钮 「画幅 16:9」 语义名：画幅 提示：16:9 图标：chevron-down
+字：size=sm（28px，默认）· triggerBadge tone=accent · disabled
+按钮 「调用范围 K Kling 2.5 Turbo 已配置」 语义名：调用范围 提示：Kling 2.5 Turbo 图标：chevron-down
+按钮 「S Seedream 4.5」 语义名：模型 提示：Seedream 4.5 图标：chevron-down 不能点

@@ -1,0 +1,41 @@
+# node-pointer/np-en
+字：Waiting
+按钮 「Shot 01 Paper boat departs Waiting for you Seedance 2 · 16:9 · 480p · 4s」 语义名：Shot 01 Paper boat departs, Waiting for you. Opens it on the canvas 图标：clock
+字：Queued
+按钮 「Shot 02 Past the leaves Queued · 1/3 Seedance 2 · 16:9 · 480p · 5s」 语义名：Shot 02 Past the leaves, Queued · 1/3. Opens it on the canvas 图标：clock
+字：Generating
+按钮 「Shot 02 Past the leaves Generating Seedance 2 · 16:9 · 480p · 5s」 语义名：Shot 02 Past the leaves, Generating. Opens it on the canvas 图标：loader-2
+字：Done
+按钮 「Shot 01 Paper boat departs Located Seedance 2 · 16:9 · 480p · 4s」 语义名：Shot 01 Paper boat departs. Opens it on the canvas 图标：focus-2
+字：Failed
+按钮 「Shot 03 Drifting away Cannot reach the provider Not sent」 语义名：Shot 03 Drifting away, Cannot reach the provider, Not sent. Opens it on the canvas 图标：alert-triangle
+字：Deleted (not clickable)
+按钮 「Shot 05 Sunrise Deleted No longer on the canvas」 语义名：Shot 05 Sunrise, deleted 图标：link-off 不能点
+字：Group · mixed states
+按钮 「Shot 01 Paper boat departs Located」 语义名：Shot 01 Paper boat departs. Opens it on the canvas 图标：focus-2
+按钮 「Shot 02 Past the leaves Generating」 语义名：Shot 02 Past the leaves, Generating. Opens it on the canvas 图标：loader-2
+按钮 「Shot 03 Drifting away Cannot reach the provider」 语义名：Shot 03 Drifting away, Cannot reach the provider. Opens it on the canvas 图标：alert-triangle
+字：5 shots: 3 tiles, the 3rd says “2 more”
+按钮 「Shot 01 Paper boat departs」 语义名：Shot 01 Paper boat departs. Opens it on the canvas
+按钮 「Shot 02 Past the leaves」 语义名：Shot 02 Past the leaves. Opens it on the canvas
+按钮 「Shot 03 Drifting away 2 more」 语义名：2 more, show all
+字：P2 · inline chips
+字：Drafted 3 shots:
+按钮 「Shot 01 Paper boat departs」 语义名：Shot 01 Paper boat departs. Opens it on the canvas
+按钮 「Shot 02 Past the leaves」 语义名：Shot 02 Past the leaves, Generating. Opens it on the canvas
+按钮 「Shot 03 Drifting away」 语义名：Shot 03 Drifting away, Cannot reach the provider. Opens it on the canvas 图标：video
+按钮 「Shot 01 Paper boat departs」 语义名：Shot 01 Paper boat departs. Opens it on the canvas
+按钮 「Shot 02 Past the leaves」 语义名：Shot 02 Past the leaves. Opens it on the canvas
+按钮 「Shot 03 Drifting away」 语义名：Shot 03 Drifting away. Opens it on the canvas
+按钮 「+2」 语义名：2 more, show all
+字：P2 · list rows
+按钮 「1 Paper boat departs」 语义名：1 Paper boat departs. Opens it on the canvas 提示：Paper boat departs Ready 图标：player-play-filled
+按钮 「2 Past the leaves Generating」 语义名：2 Past the leaves, Generating. Opens it on the canvas 提示：Past the leaves Generating
+按钮 「3 Drifting away Not sent」 语义名：3 Drifting away, Cannot reach the provider, Not sent. Opens it on the canvas 提示：Drifting away Not sent 图标：video
+按钮 「Shot 05 Sunrise Deleted」 语义名：Shot 05 Sunrise, deleted 不能点
+字：Vertical: fixed slot, true ratio centred
+按钮 「Shot 01 Paper boat departs Located」 语义名：Shot 01 Paper boat departs. Opens it on the canvas 图标：focus-2
+按钮 「Shot 02 Past the leaves」 语义名：Shot 02 Past the leaves. Opens it on the canvas
+按钮 「Shot 03 Drifting away」 语义名：Shot 03 Drifting away. Opens it on the canvas 图标：video
+字：Single vertical: two-line summary
+按钮 「Shot 02 Past the leaves Seedance 2 9:16 · 5s · 480p」 语义名：Shot 02 Past the leaves. Opens it on the canvas

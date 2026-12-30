@@ -4850,10 +4850,6 @@
       "reason": "画布上的业务组件：批量计划、到达提示等"
     },
     {
-      "path": "src/workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx",
-      "reason": "画布上的业务组件：批量计划、到达提示等"
-    },
-    {
       "path": "src/workbench/generationCanvas/components/applyCanvasExample.ts",
       "reason": "用户点画布示例后的单次画布编辑，复用既有节点工厂、连线校验与撤销。"
     },
@@ -5863,10 +5859,6 @@
     },
     {
       "path": "src/workbench/onboarding/HandbookPanel.tsx",
-      "reason": "首次使用引导界面"
-    },
-    {
-      "path": "src/workbench/onboarding/Onboarding*",
       "reason": "首次使用引导界面"
     },
     {
@@ -7408,6 +7400,26 @@
     {
       "path": "src/devlab/designLab/storyboardFrames/storyboardFramesStates.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/tileLock/renderLabTile.testkit.tsx",
+      "reason": "样张锁：把一格 Nomi 样张在 jsdom 里按真实 Provider、语言和主题渲染出来，只服务设计实验室，不进产物；快照比对归 Vitest toMatchFileSnapshot"
+    },
+    {
+      "path": "src/devlab/designLab/tileLock/runTileLockGroup.testkit.ts",
+      "reason": "样张锁：按 Nomi 样张屏分组逐格登记 Vitest 用例，只服务设计实验室，不进产物；比对归 Vitest toMatchFileSnapshot"
+    },
+    {
+      "path": "src/devlab/designLab/tileLock/screenDirs.testkit.ts",
+      "reason": "样张锁：Nomi 样张屏与源码目录、快照路径的对应表，只服务设计实验室，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/tileLock/serializeTileDom.testkit.ts",
+      "reason": "样张锁：只记人看得见的字、控件、图标名、图/视频与弹窗菜单层级，词表是 Nomi 样张自己的图标与媒体约定，不进产物；渲染归 react-dom 与 jsdom"
+    },
+    {
+      "path": "src/devlab/designLab/tileLock/workbenchPanelCoverage.testkit.ts",
+      "reason": "样张锁：核对 Nomi 工作台里被页面直接挂的面板是否进了样张格，只服务设计实验室，不进产物"
     },
     {
       "path": "src/devlab/directorAssetCatalog.tsx",

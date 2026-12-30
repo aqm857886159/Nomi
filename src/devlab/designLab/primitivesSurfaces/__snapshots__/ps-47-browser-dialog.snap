@@ -1,0 +1,31 @@
+# primitives-surfaces/ps-47-browser-dialog
+弹窗「浏览器」
+  按钮
+    图标：world
+    字：Nomi
+    按钮 「关闭 Nomi」 图标：x
+  按钮 「新建标签页」 图标：plus
+  按钮 「关闭浏览器」 图标：x
+  按钮 「后退」 图标：arrow-left 不能点
+  按钮 「前进」 图标：arrow-right 不能点
+  按钮 「刷新」 图标：refresh 不能点
+  图标：external-link
+  输入框 「地址栏」 占位：输入网址或搜索关键词 值：about:blank
+  按钮 「保存为书签」 图标：star
+  按钮 「素材网站」 图标：world
+  按钮 「截图提取提示词」 图标：camera 不能点
+  按钮 「素材盒」 语义名：打开素材盒 提示：素材盒：网页素材，可多选拖上画布 图标：box
+  图标：nomi-logo
+  字：打开网页参考
+  图标：search
+  输入框 「搜 Bing 或输入网址」 占位：搜 Bing 或输入网址 值：about:blank
+  按钮 「打开」
+  字：常用参考站点
+  按钮 「P Pinterest 视觉灵感」 提示：https://www.pinterest.com/
+  按钮 「B Behance 设计作品集」 提示：https://www.behance.net/
+  按钮 「D Dribbble UI 灵感」 提示：https://dribbble.com/
+  按钮 「A ArtStation 概念美术」 提示：https://www.artstation.com/
+  按钮 「小 小红书 中文种草」 提示：https://www.xiaohongshu.com/
+  按钮 「Y YouTube 视频参考」 提示：https://www.youtube.com/
+  按钮 「F Film Grab 电影分镜」 提示：https://film-grab.com/
+  按钮 「X X 创作者动态」 提示：https://x.com/
