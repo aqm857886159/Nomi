@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { FIXTURE_IMAGE_MODEL } from '../agent-runtime-fixture.mjs'
 import { checkNeeds, CORE_SMOKE_NEEDS, provisionNeeds } from './needs.mjs'
 import { checkCoreSmokeScenarios, CORE_SMOKE_FIXTURES, CORE_SMOKE_SCENARIOS, expandCoreSmokeRuns } from './scenarios.mjs'
 import { checkWorkingTreeUntouched, parseCoreSmokeArgv } from './run.mjs'
@@ -106,8 +107,17 @@ describe('core smoke needs', () => {
         vendorKey: provisioned.handles.fixtureTextModel.vendorKey,
         modelKey: provisioned.handles.fixtureTextModel.modelKey,
       })
-      const response = await fetch(`${provisioned.handles.loopbackProvider.baseURL}/v1/images/generations`, { method: 'POST', body: '{}' })
+      const provider = provisioned.handles.loopbackProvider
+      const url = `${provider.baseURL}/v1/images/generations`
+      const response = await fetch(url, {
+        method: 'POST', body: JSON.stringify({ model: FIXTURE_IMAGE_MODEL, prompt: 'fixture' }),
+      })
       expect(response.status).toBe(200)
+      expect((await response.json()).data[0].url).toMatch(/^data:image\//)
+      provider.assertClean()
+      const empty = await fetch(url, { method: 'POST', body: '{}' })
+      expect(empty.status).toBe(400)
+      expect(() => provider.assertClean()).toThrow(/unexpected request/)
     } finally {
       await provisioned.close()
     }
@@ -139,6 +149,14 @@ describe('core smoke needs', () => {
       // 目录里真的有那家内置档案（异步协议那条路），否则提交层拿不到 task id。
       const catalog = JSON.parse(fs.readFileSync(path.join(paidDir, 'model-catalog.json'), 'utf8'))
       expect(catalog.vendors.map((vendor) => vendor.key)).toContain(paid.handles.paidGenerationRoute.vendorKey)
+      const provider = paid.handles.loopbackProvider
+      const missing = await fetch(`${provider.baseURL}/v1/videos/generations`, {
+        method: 'POST', body: JSON.stringify({ prompt: 'fixture' }),
+      })
+      expect(missing.status).toBe(400)
+      expect(provider.videos).toHaveLength(1)
+      expect(provider.videos[0].taskId).toBeUndefined()
+      expect(provider.unexpected).toEqual(provider.videos)
     } finally {
       await paid.close()
     }

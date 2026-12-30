@@ -16,6 +16,20 @@ async function post(body) {
 const DRAFT = { model: 'seedance-2.5', prompt: '一个镜头', resolution: '480p', duration: 5, draft: true }
 
 describe('替身：Seedance 2.5 样片两步', () => {
+  it('生成缺少 POST、有效 JSON 或模型名时不建任务', async () => {
+    const before = server.created.length
+    for (const [route, init] of [
+      ['images', { method: 'GET' }],
+      ['videos', { method: 'POST', body: '{' }],
+      ['videos', { method: 'POST', body: JSON.stringify({ ...DRAFT, model: '  ' }) }],
+    ]) {
+      const res = await fetch(`${server.origin}/v1/${route}/generations`, init)
+      expect(res.status).toBe(400)
+      expect((await res.json()).error.type).toBe('invalid_request_error')
+    }
+    expect(server.created).toHaveLength(before)
+  })
+
   it('样片 → 出高清（只带 model / draft_task_id / resolution）走通，同一样片能再出一次', async () => {
     const draft = await post(DRAFT)
     expect(draft.status).toBe(200)

@@ -189,6 +189,13 @@ export function flattenRequestText(body) {
   }).filter(Boolean).join('\n')
 }
 
+// 两个生成端点都由模型名指定能力。样片转高清等合法请求可以不重发提示词。
+export function mediaCreateViolation(method, body) {
+  if (method !== 'POST') return 'Generation requires POST'
+  if (typeof body?.model !== 'string' || !body.model.trim()) return 'Generation requires a model'
+  return null
+}
+
 function imageMapping(taskKind, vendorKey = FIXTURE_VENDOR) {
   return {
     id: `${FIXTURE_IMAGE_MODEL}-${taskKind}${vendorKey === FIXTURE_VENDOR ? '' : `-${vendorKey}`}`,
@@ -798,6 +805,10 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, locale =
     if (request.method !== 'POST') {
       rejectRequest(record, response, `Unexpected route: ${request.method} ${record.path}`)
       return
+    }
+    if (record.path === '/v1/images/generations' || (apimartMode && record.path === '/v1/videos/generations')) {
+      const violation = mediaCreateViolation(request.method, record.body)
+      if (violation) return rejectRequest(record, response, violation)
     }
     if (record.path === '/v1/images/generations') {
       const behavior = mediaBehavior?.({ kind: 'image', body: record.body, index: images.indexOf(record) }) ?? null

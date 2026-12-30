@@ -8,6 +8,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { encryptFixtureKey as encryptSyntheticKey } from './_launchApp.mjs'
+import { mediaCreateViolation } from './agent-runtime-fixture.mjs'
 
 const require = createRequire(import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -136,7 +137,9 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
       // 回放一份真实的服务商拒绝体：状态码 + 回包原样发回，不建任务（被拒的单不算 created）。
       if (create && rejectSubmit) { json(rejectSubmit.body, rejectSubmit.status); return }
       const parsedBody = create ? parseJsonBody(body) : null
-      const violation = create ? draftRuleViolation(parsedBody, tasks, expired) : null
+      const violation = create
+        ? mediaCreateViolation(req.method, parsedBody) ?? draftRuleViolation(parsedBody, tasks, expired)
+        : null
       if (violation) { json({ code: 400, error: { message: violation, type: 'invalid_request_error' } }, 400); return }
       if (create) {
         const taskId = `mcp-l2-${++sequence}`
