@@ -428,6 +428,11 @@ test('SM-gates-B2 全量真实 ESLint 配置内存正反单测（9 道退役门�
     )
   }
 
+  // ── 按中文字样判断（原 check-i18n-fragile-match）──
+  const byChinese = async (file, code) => (await errorsOf(file, code)).filter((m) => m.ruleId === 'chinese-text-match/no-restricted-syntax').length
+  assert.equal(await byChinese('src/textProbe.ts', 'export const a = (s: string) => s.includes("超时了") || s.includes(`${s}未开通`)\n'), 2)
+  assert.equal(await byChinese('src/textProbe.ts', 'export const a = (s: string) => s.includes("timeout") || ["超时了"].includes(s)\n'), 0)
+
   // ── B2-2: llm-stream-owner（禁 ai/@ai-sdk/* + 禁非主人 .streamSimple/.completeSimple）──
   for (const badImport of [
     'import { streamText } from "ai"; export { streamText };',

@@ -353,6 +353,13 @@ const mainSyncWaitSelectors = [{
   message: 'Do not add Atomics.wait in the main process: synchronous sleep blocks IPC and window events. Use an asynchronous retry; existing debt may only decrease.',
 }]
 
+const chineseTextMatchPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const CHINESE_TEXT_MATCH_MESSAGE = '别按中文字样判断是哪种情况：换个语言、供应商改句话就悄悄失效。供应商的错看 structured.category；自己抛的错带 electron/shared/nomiErrorCodes.ts 的码，按码判。'
+const chineseTextMatchSelectors = [
+  { selector: "CallExpression[callee.property.name='includes'][arguments.0.value=/[\\u3400-\\u9fff]/]", message: CHINESE_TEXT_MATCH_MESSAGE },
+  { selector: "CallExpression[callee.property.name='includes'] > TemplateLiteral > TemplateElement[value.raw=/[\\u3400-\\u9fff]/]", message: CHINESE_TEXT_MATCH_MESSAGE },
+]
+
 const windowsPathSelectors = [
   {
     selector: 'MemberExpression[property.name="pathname"][object.type="NewExpression"][object.callee.name="URL"]:has(MetaProperty)',
@@ -1000,6 +1007,13 @@ export default tseslint.config(
     ignores: ['electron/**/*.{test,spec}.{ts,tsx,mts,cts,js,mjs,cjs,jsx}', 'electron/**/__tests__/**'],
     plugins: { 'main-sync-wait': mainSyncWaitPlugin },
     rules: { 'main-sync-wait/no-restricted-syntax': ['error', ...mainSyncWaitSelectors] },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}', 'electron/**/*.{ts,tsx,mts,cts}'],
+    // 后两个文件的活就是读供应商回的原话，中文字样是它们的输入。
+    ignores: ['**/*.{test,spec}.{ts,tsx,mts,cts}', 'electron/shared/generationFailureDetect.ts', 'electron/catalog/imageRouteFallback.ts'],
+    plugins: { 'chinese-text-match': chineseTextMatchPlugin },
+    rules: { 'chinese-text-match/no-restricted-syntax': ['error', ...chineseTextMatchSelectors] },
   },
   {
     // 节点锁（2026-11-17 整个删掉）不许回来：创作者不该为防助手乱动而多学一个概念。
