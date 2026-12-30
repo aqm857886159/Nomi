@@ -127,7 +127,7 @@ test('主线本来就有的高危不堵没碰它的请求：打印出来，不�
   const { errors, printed } = await repo.run(repo.main)
   assert.deepEqual(errors, [])
   assert.equal(printed.length, 1)
-  assert.match(printed[0], /主线上本来就有，不算这份的：marketing-docs\/pnpm-lock\.yaml：js-yaml@4\.3\.2 GHSA-2xrw-5p2q-h55j/)
+  assert.match(printed[0], /^主线上本来就有，不算这份的：marketing-docs.pnpm-lock\.yaml：js-yaml@4\.3\.2 GHSA-2xrw-5p2q-h55j/)
 })
 
 test('请求自己加一个高危包、把好版本换成坏版本、把旧的高危带进另一份锁文件：红，只点名新带进来的', async (t) => {
@@ -158,8 +158,8 @@ test('分叉点读不到、是当前提交、旧锁文件解析不出包：红',
 test('扫全部（定时、手动、出包）照样红；到期的例外只在扫全部时算红', async (t) => {
   const repo = incidentRepo(t)
   const full = await repo.run(undefined)
-  assert.equal(full.errors.length, 1)
-  assert.match(full.errors[0], /js-yaml@4\.3\.2/)
+  // 整行全等：每天那次红了以后，是照着这一行的形状认「哪份锁文件、哪个包、哪条公告」的。
+  assert.deepEqual(full.errors, [`${path.normalize(LOCKFILES[1])}：js-yaml@4.3.2 GHSA-2xrw-5p2q-h55j（7.5） https://osv.dev/GHSA-2xrw-5p2q-h55j`])
   repo.write(EXCEPTIONS, table({ name: 'js-yaml', version: '4.3.2', id: 'GHSA-2xrw-5p2q-h55j', reason: 'r', until: '2026-12-01' }))
   repo.commit()
   assert.ok((await repo.run(undefined)).errors.some((error) => error.includes('已到期')))
