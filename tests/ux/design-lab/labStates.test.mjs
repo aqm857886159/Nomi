@@ -86,16 +86,40 @@ describe('注册表解析器', () => {
   // 时就红过一次），那种红既不指向 bug 又逼人改测试，久了就会被改成松断言。
   // 也不假设某个文件用的是标识符写法：#542 已经把 04-wired.tsx 的 `SOURCE` 内联成字面量了，
   // 「哪个文件用哪种写法」是会漂的，能不能解析得动才是这里要钉的。
-  it('每个屏：解析器数出的条数 = 最笨的 grep 数出的条数', () => {
+  it('每个屏：解析器数出的条数 = 字面量与工厂调用之和，且每个导出 LabState[] 的文件都非空', () => {
     for (const screen of LAB_SCREEN_IDS) {
       const dir = LAB_SCREENS[screen].registryDir
-      const naive = fs.readdirSync(dir).filter((n) => n.endsWith('.tsx')).reduce((sum, name) => {
+      const files = fs.readdirSync(dir).filter((n) => n.endsWith('.tsx')).sort()
+      let naive = 0
+      for (const name of files) {
         const text = fs.readFileSync(path.join(dir, name), 'utf8')
-        return sum + (text.match(/\bid:\s*'[a-z0-9-]+',\s*\n\s*name:\s*'/g) ?? []).length
-      }, 0)
+        const literals = (text.match(/\bid:\s*'[a-z0-9-]+',\s*\n\s*name:\s*'/g) ?? []).length
+        const factories = [...text.matchAll(/(?:^|\n)(?:const\s+([A-Za-z_$][\w$]*)\s*=\s*|function\s+([A-Za-z_$][\w$]*)\s*)\([^)\n]*\)\s*:\s*LabState\s*(?:=>|\{)/g)]
+          .map((m) => m[1] ?? m[2])
+        const calls = factories.reduce((sum, fn) => sum + (text.match(new RegExp(`\\b${fn}\\(\\s*'[a-z0-9-]+'\\s*,\\s*'`, 'g')) ?? []).length, 0)
+        naive += literals + calls
+        if (/\bexport\s+const\s+\w+\s*:\s*(?:readonly\s+)?LabState\[\]/.test(text)) {
+          expect(parseLabStateFile(text, `${screen}/${name}`).length, `${screen}/${name} 导出了 LabState[] 却一条没解析出来`).toBeGreaterThan(0)
+        }
+      }
       expect(naive, `${screen} 的注册表一条都没数到，判据本身失效了`).toBeGreaterThan(0)
       expect(readLabStates(screen), `${screen} 解析漏项`).toHaveLength(naive)
     }
+  })
+
+  it('工厂函数写法的注册表也能数全（2026-12-27 05-empty.tsx 回归），解析不出 0 条时当场抛', () => {
+    const ids = readLabStates('agent-panel-v4').map((s) => s.id)
+    for (const expected of [
+      'v4-empty-first-time',
+      'v4-empty-first-time-narrow',
+      'v4-empty-first-time-short',
+      'v4-empty-new-talk',
+      'v4-empty-canvas-teaches',
+    ]) {
+      expect(ids).toContain(expected)
+    }
+    const unparseable = `export const BROKEN_STATES: readonly LabState[] = buildDynamicStates()\n`
+    expect(() => parseLabStateFile(unparseable, 'demo/broken.tsx')).toThrow(/导出了 LabState\[\]，但解析器一条都没读出来/)
   })
 
   // 标识符写法今天在仓里没有实例（#542 内联掉了），但解析器仍然必须认得它——

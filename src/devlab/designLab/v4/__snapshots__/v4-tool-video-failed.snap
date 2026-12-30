@@ -1,0 +1,11 @@
+# agent-panel-v4/v4-tool-video-failed
+图标：movie
+字：生成 3 秒视频
+图标：alert-triangle
+字：失败
+图标：alert-triangle
+字：这一轮没跑完：生成失败 完整的原始报文见「技术详情」。
+按钮 「换个模型」
+按钮 「复制详情」
+按钮 「反馈问题」
+按钮 「技术详情」 图标：chevron-right

@@ -1,0 +1,33 @@
+# update-reminder/update-03-dialog-windows-en
+弹窗「Nomi 0.25.0 is available」
+  图标：nomi-logo
+  字：Nomi 0.25.0 is available
+  按钮 「Close」 图标：svg(0 0 15 15)
+  字：v0.24.1 → v0.25.0 Connect your models with one account in a few steps, see estimated cost right on the send button, and shoot low-cost video drafts or split image layers on the canvas
+  字：More improvements & fixes
+  字：Connecting models and seeing costs
+  列表
+    字：Connect a full set of models with one APIMart account
+    字：Estimated cost right beside the send button
+    字：Redesigned 800×600 fixed-frame Settings dialog with a cleaner structured layout
+  字：Canvas, sample mode and composer
+  列表
+    字：Sample mode
+    字：Layer split
+    字：Seven canvas fixes across Ctrl/⌘+C/V placement, Seedance 2.5 reference sync & @ mentions, presets, timeline handles, zoom continuity and moderation errors
+  字：Agent, spending confirmation and shot review
+  列表
+    字：Spending confirmation split into chat shot rows and one fixed bar above the input
+    字：Reasoning level merged into the chat model button (active on GPT-6 Astra and GPT-6.1 Sol, with compact family omission on narrow panes)
+    字：Calm streaming Markdown, clean tables, and single-row composer
+  字：Top bar and half-screen windows
+  列表
+    字：44 px top bar with 36 px action cluster, single-on-screen 48/38 px 6-pose Nomi mascot, and right-docked canvas Agent
+    字：Redesigned 380 px Task Center with unified progress ring, non-overlapping Agent clearance and localized errors
+    字：Redesigned update dialog with grouped cards and a pinned action bar
+  字：4 more sections — see full release notes below
+  图标：shield-check
+  字：Your local projects and media stay intact
+  链接 「Full release notes」 图标：external-link
+  按钮 「Remind me later」
+  按钮 「Update now · 272 MB」

@@ -1,0 +1,23 @@
+# node-quick-actions/qa-21-top-edge-more-effects-en
+分组「Image actions」
+  按钮 「Ask Nomi」 图标：nomi-logo
+  按钮 「Video」 图标：video 不能点
+  按钮 「Remove background」 提示：Remove the background, add the result to the stack, and set it as primary 图标：scissors
+  按钮 「Edit」 图标：adjustments-horizontal,chevron-down
+  按钮 「Angles & Grid」 图标：camera,chevron-down 展开
+  按钮 「More」 图标：dots
+  按钮 「Add to timeline」 图标：timeline
+图片（有）
+字：雨夜街口 · 定场
+按钮 「Edit image」
+按钮 「Angles & Grid」 展开
+按钮 「More image actions」
+菜单「Angles & Grid」
+  分组「Angles & Variations」
+    字：Angles & Variations
+    菜单项 「Multi-angle grid」 图标：camera
+    菜单项 「Next moment」 图标：player-track-next
+    菜单项 「Previous moment」 图标：player-track-prev
+    菜单项 「Turnaround」 图标：user
+    菜单项 「Four-beat story」 图标：layout-board
+  菜单项 「Split into grid」 图标：layout-grid

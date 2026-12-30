@@ -1,5 +1,5 @@
-// 样张每天比一次：现在该不该起、从哪一版比起（--start，main-full-round.yml 调）；比完把结果写到那条固定的 Issue（--publish，lab-daily.yml 调）。
-// 怎么拍、怎么比、怎么列，都在 tests/ux/design-lab；这里不碰。
+// 样张每天比一次：现在该不该起、从哪一版比起（--start，main-full-round.yml 调）；比完把结果写到那条固定的 Issue（--publish，lab-daily.yml 调）；
+// 没比成当天让主干红出来（--check，quality-gate.yml 仅主干调）。怎么拍、怎么比、怎么列，都在 tests/ux/design-lab；这里不碰。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { execGhReadSync, execGhWriteSync } from '../lib/transientRetry.mjs'
@@ -23,6 +23,29 @@ export function nextRound({ now, runs }) {
   const last = runs.find((run) => run.conclusion === 'success')
   if (!last) return { wait: `还没有一次绿的，第一次手动起：gh workflow run ${WORKFLOW} -f base=<主干上的提交>` }
   return { base: last.head_sha }
+}
+
+/**
+ * 今天样张有没有比成（--check，quality-gate.yml 仅在主干上调）。
+ * 没到清早 5 点、今天还没起、正在比、或今天已经绿过 → ok: true；
+ * 今天跑过且全未绿（失败 / 超时 / 取消 / 有格画不出来）→ ok: false，让主干那条当天红出来，不许只留在 Issue 里。
+ */
+export function dailyHealth({ now, runs }) {
+  const today = beijing(now).slice(0, 10)
+  const cutoff = Date.parse(`${today}T05:00:00+08:00`)
+  if (now < cutoff) return { ok: true, note: '还没到今天清早 5 点' }
+  const rounds = runs.filter((run) => Date.parse(run.created_at) >= cutoff)
+  if (!rounds.length) return { ok: true, note: '今天还没起' }
+  if (rounds.some((run) => run.conclusion === 'success')) return { ok: true, note: '今天已比成' }
+  if (rounds.some((run) => run.status !== 'completed')) return { ok: true, note: '今天正在比' }
+  const latest = rounds[0]
+  const lastGreen = runs.find((run) => run.conclusion === 'success')
+  const rerun = lastGreen ? `gh workflow run ${WORKFLOW} -f base=${lastGreen.head_sha}` : `gh workflow run ${WORKFLOW} -f base=<主干提交>`
+  return {
+    ok: false,
+    reason: `今天样张没比成（${rounds.length} 次均未绿，最近一次 ${latest.conclusion}：${latest.html_url ?? latest.id}）。修好后重跑：${rerun}`,
+    url: latest.html_url,
+  }
 }
 
 /** 那条 Issue 的标题和正文。review 是对照的产物（没比成就没有），problems 是这次运行里红掉的那几步。 */
@@ -74,8 +97,21 @@ function publish() {
   console.log(title)
 }
 
+function check() {
+  const repo = process.env.GITHUB_REPOSITORY
+  const { workflow_runs: runs } = JSON.parse(execGhReadSync(['api', `repos/${repo}/actions/workflows/${WORKFLOW}/runs?branch=main&per_page=30`]))
+  const verdict = dailyHealth({ now: Date.now(), runs })
+  if (!verdict.ok) {
+    console.error(`✖ ${verdict.reason}`)
+    process.exitCode = 1
+    return
+  }
+  console.log(`✅ 样张每天比一次：${verdict.note}`)
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv[2] === '--start') start()
   else if (process.argv[2] === '--publish') publish()
-  else throw new Error('--start 或 --publish')
+  else if (process.argv[2] === '--check') check()
+  else throw new Error('--start、--publish 或 --check')
 }

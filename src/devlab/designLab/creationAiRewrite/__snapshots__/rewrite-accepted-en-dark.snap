@@ -1,0 +1,11 @@
+# creation-ai-rewrite/rewrite-accepted-en-dark
+分组「Creation document editor」
+  按钮 「Scene 3 · Lin Wei’s home · Night」 语义名：Switch document: Scene 3 · Lin Wei’s home · Night 图标：file-text,chevron-down
+  按钮 「Paragraph」 图标：typography,chevron-down
+  按钮 「Undo」 图标：arrow-back-up 不能点
+  按钮 「Redo」 图标：arrow-forward-up 不能点
+  按钮 「More formatting」 图标：dots
+  按钮 「Split draft」 语义名：Split draft into shots 图标：layout-rows 不能点
+  输入框 值：Scene 3 · Lin Wei’s home · Night △ Lin Wei gets home without turning on the main light. Under the desk lamp she pries open the pocket watch and slides out a note folded in four. She stared at the note for a long time before slowly unfolding it. △ The ink has bled in the damp; only a single character is still legible.
+按钮 「Switch document: Scene 3 · Lin Wei’s home · Night」
+按钮 「More formatting」

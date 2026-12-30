@@ -1,0 +1,10 @@
+# update-reminder/update-04-dialog-mac-steps-en
+弹窗「Get 0.23.1 from the website」
+  字：Get 0.23.1 from the website Mac hotfix: upgrading, opening old projects, and quitting now work
+  按钮 「Close」 图标：svg(0 0 15 15)
+  列表
+    字：1 When the download finishes, open the .dmg file
+    字：2 Quit Nomi, drag the new version into Applications, and choose Replace
+    字：3 Open Nomi again. Your projects are all there
+  按钮 「Download page」 图标：external-link
+  按钮 「Got it」

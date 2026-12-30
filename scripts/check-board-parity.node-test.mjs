@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PRIOR_ART_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
+import { BOARD_MANIFEST_FROZEN_FROM, BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PRIOR_ART_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkNoNewBoardManifest, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
 import { BRAND_PLACES } from '../src/design/brandPlaces.mts'
 import { makeTempDir } from './_test-temp.mjs'
 const base = () => ({
@@ -735,6 +735,7 @@ describe('用户拍板来源只查相对共同祖先新增或修改的板', () =
     git('init', '-q')
     for (const board of BOARD_NAMES) write(board, { approver: '用户' })
     write('PromptAssistInline', { approver: '用户' })
+    write('PromptSlashMenu', { approver: '用户' })
     git('add', '.')
     git('commit', '-qm', 'legacy')
     git('tag', 'baseline')
@@ -858,5 +859,49 @@ describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）'
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('R19 停掉手填清单（2026-12-31 起不许新增 board.json，批过的格就是清单；旧板不追溯）', () => {
+  const mkManifest = (over = {}) => ({
+    board: 'NewBoard',
+    approvedOn: '2026-12-30',
+    stage: 'built',
+    priorArt: 'designs/editing/2026-12-30-demo@abcdef1',
+    brand: { shows: 'none', why: '编辑区不放形象' },
+    boundarySheet: { none: '固定按钮' },
+    appearsIn: { none: '只在一处出现' },
+    priorDecisions: { notFound: '首次拍板' },
+    elements: [],
+    functionCensus: [],
+    ...over,
+  })
+
+  it('正例：2026-12-30 及更早的已有旧板仍通过，不追溯', () => {
+    const oldManifest = mkManifest({ approvedOn: '2026-12-30' })
+    assert.deepEqual(checkBoardManifest({ board: 'NewBoard', manifest: oldManifest, date: '2026-12-30' }), [])
+  })
+
+  it('反例 1：2026-12-31 起日期目录新建 board.json → 红', () => {
+    const errors = checkBoardManifest({ board: 'NewBoard', manifest: mkManifest({ approvedOn: BOARD_MANIFEST_FROZEN_FROM }), date: BOARD_MANIFEST_FROZEN_FROM })
+    assert.match(errors.join('\n'), /手填清单（board\.json）已停掉，不许新增.*批过的格就是清单/)
+  })
+
+  it('反例 2：旧目录名但 approvedOn ≥ 2026-12-31 → 同样红', () => {
+    const errors = checkNoNewBoardManifest({ board: 'NewBoard', manifest: mkManifest({ approvedOn: '2027-01-02' }) })
+    assert.match(errors.join('\n'), /2027-01-02 起手填清单（board\.json）已停掉/)
+  })
+
+  it('反例 3：即使塞进旧日期目录，只要是新增的 board.json 文件也判红', async () => {
+    const { checkChangedBoardApprovals } = await import('./lib/boardApprovalSource.mjs')
+    const errors = checkChangedBoardApprovals({
+      repoRoot: process.cwd(),
+      baseRef: 'HEAD',
+      dir: 'docs/design/boards/2026-10-08',
+      records: [],
+      boardNames: [],
+      addedFiles: new Set(['docs/design/boards/2026-12-26-editing/FakeNew.board.json']),
+    })
+    assert.match(errors.join('\n'), /FakeNew\.board\.json.*手填清单（board\.json）已停掉，不许新增/)
   })
 })

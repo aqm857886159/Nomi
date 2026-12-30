@@ -1,0 +1,16 @@
+# creation-ai-rewrite/rewrite-empty-en-dark
+分组「Creation document editor」
+  按钮 「Scene 3 · Lin Wei’s home · Night」 语义名：Switch document: Scene 3 · Lin Wei’s home · Night 图标：file-text,chevron-down
+  按钮 「Paragraph」 图标：typography,chevron-down
+  按钮 「Undo」 图标：arrow-back-up 不能点
+  按钮 「Redo」 图标：arrow-forward-up 不能点
+  按钮 「More formatting」 图标：dots
+  按钮 「Split draft」 语义名：Split draft into shots 图标：layout-rows 不能点
+  输入框
+  字：Write it here, then shoot it
+  按钮 「1 2 3 Split into shots One line, one shot. Then make each one」 语义名：Split into shots
+  按钮 「Turn a line into a shot Image or video, placed on your canvas」 语义名：Turn a line into a shot
+  按钮 「Every night he brushes very carelessly, then turns around and goes to sleep. He brushes twice and goes to bed. Shorten Accept Edit with AI Shorten, expand, change tone, translate」 语义名：Edit with AI
+  按钮 「Insert sample」
+按钮 「Switch document: Scene 3 · Lin Wei’s home · Night」
+按钮 「More formatting」

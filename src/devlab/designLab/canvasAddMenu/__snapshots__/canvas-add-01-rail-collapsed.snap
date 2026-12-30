@@ -1,0 +1,9 @@
+# canvas-add-menu/canvas-add-01-rail-collapsed
+输入框
+按钮 「图片」 语义名：添加图片节点 图标：photo
+按钮 「视频」 语义名：添加视频节点 图标：video
+按钮 「声音」 语义名：添加声音节点 图标：wave-sine
+按钮 「文字」 语义名：添加文字节点 图标：typography
+按钮 「剪辑」 语义名：添加剪辑节点 图标：scissors
+按钮 「文件…」 语义名：导入文件 图标：upload
+按钮 「更多」 图标：plus

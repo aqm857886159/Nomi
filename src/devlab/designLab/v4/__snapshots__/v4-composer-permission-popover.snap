@@ -1,0 +1,4 @@
+# agent-panel-v4/v4-composer-permission-popover
+分组「Agent 权限」
+  单选 「请求批准 先给你看要出什么、花多少」 图标：hand-stop,check,check 选中
+  单选 「直接生成 不再问，直接出，照常扣费」 图标：bolt

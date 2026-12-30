@@ -1,0 +1,20 @@
+# agent-panel-v4/v4-composer-model-popover-seven
+列表「模型分类」
+  页签 「对话」 选中
+  页签 「图片默认」
+  页签 「视频默认」
+字：推理深度 越高想得越久，难题更稳
+分组「推理」
+  单选 「关闭」 选中
+  单选 「极简」
+  单选 「低」
+  单选 「中」
+  单选 「高」
+  单选 「超高」
+  单选 「最高」
+菜单「对话」
+  菜单项 「GPT-5.6 APIMart · 读图」 图标：check 选中
+  菜单项 「Claude Sonnet 5.5 APIMart · 读图」
+  菜单项 「DeepSeek V4 Pro APIMart」
+按钮 「连接模型」 图标：plus,chevron-right
+按钮 「去设置」 提示：用 AI 帮我接入

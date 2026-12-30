@@ -1,0 +1,12 @@
+# canvas-grouping/canvas-grouping-interaction
+字：组件实拍 临时多选 · transient selection
+字：首帧 · 海边公路
+字：视频 · 推近
+字：参考 · 沙漠公路
+图标：stack-2
+字：已选节点 · 3
+按钮 「编组」 语义名：创建编组 图标：folder-plus
+按钮 「总览图」 语义名：生成总览图（3 张） 图标：cards
+按钮 「存流程」 语义名：保存为流程 图标：route
+按钮 「清除选择」 图标：x
+字：临时多选：虚线只表示这一次选择，不会改变节点归属。

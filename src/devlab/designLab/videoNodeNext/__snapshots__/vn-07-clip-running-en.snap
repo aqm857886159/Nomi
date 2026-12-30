@@ -1,0 +1,30 @@
+# video-node-next/vn-07-clip-running-en
+字：Interactive study · real preview, simulated analysis and outputs
+分组「Video actions」
+  按钮 「Ask Nomi」 图标：nomi-logo
+  按钮 「Capture frame」 图标：photo,chevron-down 不能点
+  按钮 「Trim clip」 图标：cut 不能点
+  按钮 「Break down」 图标：layout-rows,chevron-down
+  按钮 「Extract depth」 提示：Run this clip through a local depth pass to use as a motion reference. Keeps body motion and near/far; no finger, face or cloth detail, and not guaranteed to beat the original clip. 图标：shadow
+  按钮 「Duplicate as variant」 图标：copy
+  按钮 「Preview video fullscreen」 提示：Fullscreen preview 图标：maximize
+  按钮 「Download」 提示：Save to computer 图标：download
+  按钮 「View generation record」 提示：Generation record 图标：info-circle
+  按钮 「Add to timeline」 图标：timeline
+字：Visitor in the rain
+视频（有）
+按钮 「Unmute」 图标：volume-off
+按钮 「Play」 图标：player-play 不能点
+字：0:01.0
+滑块 「Playback position」 值：1 不能点
+字：0:05.0
+按钮 「Capture current frame」 图标：camera 不能点
+分组「Trim」
+  按钮 「Seek in filmstrip」 不能点
+  滑块 「In point」 值：1.0s 不能点
+  滑块 「Out point」 值：4.0s 不能点
+  字：3.00s
+  字：Processing 48 %
+  按钮 「Cancel processing」 图标：x
+按钮 「Capture frame」
+按钮 「Break down」
