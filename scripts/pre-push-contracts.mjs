@@ -609,7 +609,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   // 标题、正文、创建时间同一次从 gh 取，尚无 PR 时读本地草稿。推送档只提醒独立验收的报告链接。
   const bodyGates = BODY_GATES.filter((name) => selected.has(name))
   if (bodyGates.length) {
-    const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'] })
+    const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushTarget: decision.pushTarget })
     if (!pr.available && (pr.required || !hooked)) {
       // 指定了来源却读不了 / gh 超时，或手动重跑却拿不到正文：明确报错退出，不能当「查过了」
       console.error(`[pre-push] BLOCKED：取不到 PR 正文：${pr.reason}。手动跑请给 NOMI_PR_BODY 或 NOMI_PR_BODY_FILE，或先写好 .tmp-pr-body.md`)
@@ -618,6 +618,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     }
     const args = [path.join(repoRoot, 'scripts/check-pr-judgement.mjs')]
     const env = { NOMI_PR_JUDGEMENT_STAGE: 'push' }
+    if (decision.pushTarget) env.PR_JUDGEMENT_HEAD_REF = headSha
     if (pr.available) {
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
       args.push('--pr')

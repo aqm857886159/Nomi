@@ -4,7 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { makeTempDir } from './_test-temp.mjs'
-import { pushDecision } from './lib/pushRound.mjs'
+import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
+import { resolvePullRequestBody } from './lib/prBody.mjs'
+import { checkSelfWrittenLine } from './lib/prBodyBlockers.mjs'
 
 const branch = 'docs/h1-h2-design-cards-batch'
 const remote = 'git@github.com:example/nomi.git'
@@ -108,6 +110,41 @@ test('草稿、还没开请求：只看落后，不查在途轮次；有一份�
   assert.deepEqual(offline.decision, { check: true })
   assert.match(offline.logs, /按正式的查.*offline/)
   assert.match(push({ drafts: () => [true], checkBase: () => { throw new Error('conflict') } }).decision.blocked, /conflict/, '草稿落后到要并照样拦')
+})
+
+test('推送 SHA:远端分支时，按远端旧头找正文，用新头的实测净增提示，不等新头签字', () => {
+  const head = 'a'.repeat(40), old = 'b'.repeat(40), branchName = 'fix/editing-as-drawn'
+  const refs = parsePushRefs([head, head, 'refs/heads/' + branchName, old].join(' '))
+  for (const [remoteSha, drafts] of [[old, [true]], ['0'.repeat(40), []]]) {
+    const backup = [{ ...refs[0], remoteSha }]
+    assert.deepEqual(decide({ refs: backup, drafts: () => drafts }), { check: true, draft: true })
+  }
+  const { pushTarget } = decide({ refs, read: () => '[]' })
+  const calls = []
+  const pull = {
+    title: 'fix: 更新剪辑', body: '自写多 126 行：比较过已有编辑工具，缺少按镜头回执的能力',
+    state: 'OPEN', headRefName: branchName, headRefOid: old, isCrossRepository: false,
+  }
+  const lookup = (extra = {}, env = {}) => resolvePullRequestBody({
+    argv: ['--pr'], env, pushTarget, readDraft: () => null,
+    fetchBody(args) {
+      calls.push(args)
+      if (args[2] !== branchName) throw new Error('no pull requests found for branch int/local')
+      return JSON.stringify({ ...pull, ...extra })
+    },
+  })
+  const pr = lookup()
+  assert.deepEqual(calls.map(args => args.slice(0, 5)), [['pr', 'view', branchName, '--repo', 'example/nomi']])
+  assert.equal(pr.body, pull.body)
+  const warning = checkSelfWrittenLine(pr.body, { growth: 137, stage: 'push' })
+  assert.equal(warning.ok, true)
+  assert.match(warning.lines.join(), /⚠.*126.*137/)
+  assert.equal(checkSelfWrittenLine(pr.body, { growth: 137, stage: 'merge' }).ok, false)
+  for (const other of [{ headRefOid: head }, { headRefName: 'int/local' }, { isCrossRepository: true }, { state: 'CLOSED' }]) {
+    assert.equal(lookup(other).required, true)
+  }
+  assert.equal(lookup({}, { NOMI_PR_BODY: '本次拟用正文' }).body, '本次拟用正文')
+  assert.equal(calls.length, 5)
 })
 
 // 一份请求的几轮：新的在前，每轮写红了哪几条（空 = 绿）。main 同理。

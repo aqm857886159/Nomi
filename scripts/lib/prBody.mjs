@@ -50,6 +50,7 @@ export function resolvePullRequestBody({
   env = process.env,
   argv = process.argv,
   cwd = process.cwd(),
+  pushTarget,
   fetchBody = ghPullRequestBody,
   readDraft = readLocalDraft,
   readFile = (file) => fs.readFileSync(file, 'utf8'),
@@ -79,12 +80,20 @@ export function resolvePullRequestBody({
   // CI 的 checkout 是游离 HEAD，`gh pr view` 认不出分支，所以 PR 号由工作流显式传进来。
   // 一并取 files、headRefOid、comments 与 url：再按 REST /issues/{num}/comments 取回带可信 updated_at（最后编辑时间）的完整留言，
   // 防止「编辑旧留言为不通过」在仅按 createdAt 排序时判反（#358）。
-  const number = String(env.NOMI_PR_NUMBER ?? '').trim()
+  // SHA:refs/heads/x 的本地分支未必是 x。沿用这一趟查询，不能拿同名分叉或另一版正文代答。
+  const target = inPullRequest ? undefined : pushTarget
+  const number = target ? '' : String(env.NOMI_PR_NUMBER ?? '').trim()
   const args = ['pr', 'view']
-  if (number) args.push(number)
-  args.push('--json', 'title,body,createdAt,files,headRefOid,comments,url')
+  if (target) args.push(target.branch, '--repo', target.repo)
+  else if (number) args.push(number)
+  const command = ['gh', ...args].join(' ')
+  args.push('--json', 'title,body,createdAt,files,headRefOid,comments,url' + (target ? ',headRefName,isCrossRepository,state' : ''))
   try {
     const parsed = JSON.parse(fetchBody(args, cwd))
+    if (target && (parsed.state !== 'OPEN' || parsed.isCrossRepository !== false ||
+        parsed.headRefName !== target.branch || parsed.headRefOid !== target.remoteSha)) {
+      return { available: false, required: true, reason: `PR 不是本次目标 ${target.repo}:${target.branch} 的远端旧头，请核对 PR 和远端更新` }
+    }
     const { title, body, createdAt } = parsed
     if (typeof title !== 'string' || !title.trim() || typeof body !== 'string') {
       return { available: false, required: true, reason: 'gh pr view 缺少 PR 标题或正文' }
@@ -141,7 +150,7 @@ export function resolvePullRequestBody({
       ...(prFiles ? { files: prFiles } : {}),
       ...(headRefOid ? { headRefOid } : {}),
       ...(comments ? { comments } : {}),
-      source: number ? `gh pr view ${number}` : 'gh pr view',
+      source: command,
     }
   } catch (error) {
     // 只有能识别出的「这个分支没有 PR」才允许走草稿 / 跳过；其余（超时、没装 gh、没登录、没权限、网络错）一律是明确的红，写清下一步

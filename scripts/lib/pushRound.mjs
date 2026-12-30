@@ -22,7 +22,7 @@ const isTagRef = (ref) => ref.remoteRef.startsWith('refs/tags/')
  *   · 具名豁免 TAG_IN_MAIN：只对 refs/tags/*，且本地 SHA 已是 origin/main 的祖先（inMain(sha)）→ 跳过并打印 TAG_IN_MAIN_NOTICE；
  *   · 其余所有非零更新（分支、非 tag 的 ref、不在 main 的 tag）→ 都要判，且 SHA 必须等于当前工作树 HEAD——
  *     门岗跑的是工作树，不一致就阻断（fail-closed），哪怕那个 SHA 在 main 上。
- * 没有任何 ref 行（手动重跑）= 判当前 HEAD。返回 { check, reason?, blocked?, draft? }；draft = 云端这时不跑全套，见 onlyDrafts。
+ * 没有任何 ref 行（手动重跑）= 判当前 HEAD。返回 { check, reason?, blocked?, draft?, pushTarget? }；draft = 云端这时不跑全套，见 onlyDrafts。
  */
 export function pushDecision(refs, headSha, inMain = () => false, options = {}) {
   const live = refs.filter((ref) => !ZERO_SHA.test(ref.localSha))
@@ -39,7 +39,11 @@ export function pushDecision(refs, headSha, inMain = () => false, options = {}) 
   if (branches.size && options.remoteUrl) {
     try {
       // 标签、别的 ref 和分支一起推时按正式的算。
-      if (checkPushRound(branches, { ...options, onlyBranches: branches.size === toCheck.length })) return { check: true, draft: true }
+      const round = checkPushRound(branches, {
+        ...options, onlyBranches: branches.size === toCheck.length,
+        remoteSha: toCheck.length === 1 ? toCheck[0].remoteSha : undefined,
+      })
+      return { check: true, ...round }
     } catch (error) {
       return { check: true, blocked: error.message }
     }
@@ -65,19 +69,19 @@ function onlyDrafts({ repo, branches, ask, log }) {
   }
 }
 
-// 只检查非删除的远端分支。手动快检、tag 和本地镜像没有对应的 Actions 运行。返回「这次推的全是草稿」。
+// 只检查非删除的远端分支。手动快检、tag 和本地镜像没有对应的 Actions 运行。正式更新同时交回这次推送的唯一目标。
 function checkPushRound(branches, {
-  remoteUrl, onlyBranches = true, cwd = process.cwd(), checkBase = checkFreshBase,
+  remoteUrl, onlyBranches = true, remoteSha, cwd = process.cwd(), checkBase = checkFreshBase,
   read = execGhReadSync, changedFiles = [], log = console.error, ...rest
 }) {
   checkBase(cwd)
   let repo
   try { repo = parseGitHubRepository(remoteUrl) } catch {
     log('[pre-push] 非 GitHub 远端，未查询 Quality Gate。')
-    return false
+    return {}
   }
   const ask = (args) => JSON.parse(read(args, { cwd, timeout: 20_000, killSignal: 'SIGKILL' }, { attempts: 2 }))
-  if (onlyBranches && onlyDrafts({ repo, branches, ask, log })) return true
+  if (onlyBranches && onlyDrafts({ repo, branches, ask, log })) return { draft: true }
   for (const branch of branches) {
     // 一次取回所有状态再挑，不分开查排队和运行中，也就不会漏掉两次查询之间变了状态的那一轮。
     let runs
@@ -91,7 +95,10 @@ function checkPushRound(branches, {
     if (live) checkLiveRound({ repo, branch, live, ask, cwd, log, size: changedFiles?.length ?? 0, ...rest })
     checkRedRounds({ repo, branch, runs, ask, cwd, log, ...rest })
   }
-  return false
+  // PR 此刻仍指向远端旧头，待推的新头已在 pushDecision 核过。首次备份没有旧头。
+  const [branch] = branches
+  if (remoteSha && !ZERO_SHA.test(remoteSha) && branch !== 'main') return { pushTarget: { repo, branch, remoteSha } }
+  return {}
 }
 
 const runsOf = (repo, branch) => ['api', `repos/${repo}/actions/workflows/quality-gate.yml/runs?branch=${encodeURIComponent(branch)}&per_page=50`,
