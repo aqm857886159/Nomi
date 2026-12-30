@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { test } from 'node:test'
 import { makeTempDir } from './_test-temp.mjs'
-import { audit, blockingFindings, CANARY, EXCEPTIONS, LOCKFILES, OSV_SCANNER_ASSETS, OSV_SCANNER_VERSION, readExceptions, sha256Matches, unexcepted, unparsedLockfiles } from './dependency-audit.mjs'
+import { audit, blockingFindings, CANARY, EXCEPTIONS, LOCKFILES, OSV_SCANNER_ASSETS, OSV_SCANNER_VERSION, readExceptions, sha256Matches, splitPreexisting, unexcepted, unparsedLockfiles } from './dependency-audit.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const today = new Date('2026-12-26T00:00:00Z')
@@ -90,14 +90,15 @@ test('日历上不存在的日期算没写', () => {
 
 // 2026-12-31 那次事故的回放：真 git 仓、真分叉点，只把联网的扫描器换掉（按锁文件内容报）。
 // 测试里的「锁文件」一行一个 包@版本；下面这几个版本算有高危。
-const ADVISORIES = { 'js-yaml@4.3.2': 'GHSA-2xrw-5p2q-h55j', 'lodash@4.17.20': 'GHSA-new-package', 'left-pad@2.0.0': 'GHSA-bad-version' }
+const ADVISORIES = { 'js-yaml@4.3.2': 'GHSA-2xrw-5p2q-h55j', 'lodash@4.17.20': 'GHSA-new-package', 'left-pad@2.0.0': 'GHSA-bad-version', 'js-yaml@4.0.0': 'GHSA-2xrw-5p2q-h55j' }
 const fakeScan = (dir, lockfiles) => ({ results: lockfiles.map((lockfile) => ({
   source: { path: path.join(dir, lockfile) },
   packages: lockfile === CANARY.lockfile
     ? [{ package: { name: 'xlsx', version: '0.18.5' }, groups: CANARY.ids.map((id) => ({ ids: [id], max_severity: '7.8' })) }]
     : fs.readFileSync(path.join(dir, lockfile), 'utf8').split('\n').filter(Boolean).map((spec) => {
-      const [name, version] = spec.split('@')
-      return { package: { name, version }, groups: ADVISORIES[spec] ? [{ ids: [ADVISORIES[spec]], max_severity: '7.5' }] : [] }
+      const [pinned, commit] = spec.split('#')
+      const [name, version] = pinned.split('@')
+      return { package: { name, version, commit }, groups: ADVISORIES[pinned] ? [{ ids: [ADVISORIES[pinned]], max_severity: '7.5' }] : [] }
     }),
 })) })
 
@@ -139,6 +140,21 @@ test('请求自己加一个高危包、把好版本换成坏版本、把旧的�
     assert.equal(errors.length, 1, lockfile)
     assert.match(errors[0], name)
   }
+  // 主线本来就有高危的包，换一个版本（公告号一样）、git 依赖只换提交：都算这次带进来的。
+  for (const [before, after] of [['js-yaml@4.3.2', 'js-yaml@4.0.0'], ['js-yaml@4.3.2#aaa', 'js-yaml@4.3.2#bbb']]) {
+    const repo = incidentRepo(t)
+    repo.write(LOCKFILES[1], `${before}\n`)
+    const base = repo.commit()
+    repo.write(LOCKFILES[1], `${after}\n`)
+    repo.commit()
+    const { errors, printed } = await repo.run(base)
+    assert.equal(errors.length, 1, after)
+    assert.ok(errors[0].includes(`：${after.split('#')[0]} GHSA-2xrw-5p2q-h55j`), errors[0])
+    assert.deepEqual(printed, [], after)
+  }
+  // 公告号只能直接喂给相减：两边是同一次扫描、同一个公告库，同包同版本同提交不会只有一边多一条。
+  const finding = (dir, id) => ({ lockfile: path.join(dir, LOCKFILES[0]), name: 'a', version: '1.0.0', id })
+  assert.deepEqual(splitPreexisting([finding('/head', 'GHSA-new')], '/head', [finding('/base', 'GHSA-old')], '/base').preexisting, [])
 })
 
 test('分叉点读不到、是当前提交、旧锁文件解析不出包：红', async (t) => {
