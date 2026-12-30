@@ -3,19 +3,28 @@
 // node scripts/site/click-site.mjs [网址，默认线上] [--links-only]   有一处打不开就退出码 1。上线走 go-live.sh，它会来叫这里。
 // 只从页面出发找地址，不从源码猜；相对地址、锚点、站内绝对地址全按浏览器的规则算。
 import path from 'node:path'
+import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
 import { refs } from './settled.mjs'
 const a = process.argv.slice(2), base = new URL(a.find((x) => /^https?:/.test(x)) ?? 'https://nomiaqm.com')
 const seen = new Map(), from = new Map(), ids = new Map(), hashes = [], queue = [], long = new Map()
 const push = (u, page) => { const k = u.pathname + u.search; if (!from.has(k)) { from.set(k, page); queue.push(k) } }
 async function visit(k) {
   for (let n = 0; ; n++) try {
-    const page = !path.extname(k.split('?')[0]) || /\.(html|md)$/.test(k)
-    const r = await fetch(new URL(k, base), { method: page ? 'GET' : 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'nomi-site-click' } })
+    const url = new URL(k, base)
+    const page = !path.extname(url.pathname) || /\.(html|md)$/.test(url.pathname)
+    const r = await fetch(url, { method: page ? 'GET' : 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'nomi-site-click' } })
     if (page && new URL(r.url).origin !== base.origin) return void seen.set(k, '页面跳到站外')
     seen.set(k, r.status)
-    if (!page || !r.ok || !/html/.test(r.headers.get('content-type') ?? '')) return
+    if (!page || !r.ok) return
+    const demo = url.pathname === LIVE_DEMO_ENTRY
+    if (!/html/.test(r.headers.get('content-type') ?? '')) {
+      if (demo) seen.set(k, '演示未返回 HTML')
+      return
+    }
     const html = await r.text(), here = new URL(r.url); long.set(k, html.length); ids.set(here.pathname, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])))
-    for (const [tag, v] of refs(html)) {
+    const links = refs(html)
+    if (demo && (!ids.get(here.pathname).has('site-demo-root') || !links.some(([tag]) => tag === 'script'))) return void seen.set(k, '演示入口缺少挂载点或脚本')
+    for (const [tag, v] of links) {
       if (/^(mailto|tel|data|javascript|nomi):/.test(v)) continue
       let u; try { u = new URL(v, here) } catch { seen.set(v, '地址写坏了'); from.set(v, k); continue }
       if (u.host === 'nomiaqm.com') u = new URL(u.pathname + u.search + u.hash, base) // 预览地址上也查写死的正式地址

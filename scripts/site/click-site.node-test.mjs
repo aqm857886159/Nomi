@@ -53,3 +53,30 @@ test('封面和视频分开查，外部脚本只查一次，不访问行内示�
   }
   assert.ok(!requests.includes('/inline.png') && !requests.includes('/comment.png'))
 })
+
+test('首页滚到才挂的演示也要真读入口，脚本和样式缺一件都拦住', async () => {
+  const url = '/assets/demo/site-demo.html?demo=list-view&lang=zh&scheme=dark'
+  const home = '<figure data-live-demo="' + url.replaceAll('&', '&amp;') + '"></figure>'
+  const missing = await run({ '/': home })
+  assert.equal(missing.code, 1)
+  assert.ok(missing.out.includes('404 ' + url + ' '), missing.out)
+  assert.equal(missing.requests.filter((item) => item === url).length, 1)
+
+  const fallback = await run({ '/': home, [url]: '<h1>404</h1><script src="/main.js"></script>', '/main.js': 'ok' })
+  assert.equal(fallback.code, 1)
+  assert.ok(fallback.out.includes(url), fallback.out)
+
+  const entry = '<div id="site-demo-root"></div><script type="module" src="./assets/demo.js"></script><link rel="stylesheet" href="./tailwind.generated.css">'
+  const partial = await run({ '/': home, [url]: entry })
+  assert.equal(partial.code, 1)
+  for (const item of ['/assets/demo/assets/demo.js', '/assets/demo/tailwind.generated.css']) {
+    assert.ok(partial.out.includes('404 ' + item + ' '), partial.out)
+  }
+  const full = await run({
+    '/': home,
+    [url]: entry,
+    '/assets/demo/assets/demo.js': 'ok',
+    '/assets/demo/tailwind.generated.css': 'ok',
+  })
+  assert.equal(full.code, 0, full.out)
+})

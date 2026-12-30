@@ -18,6 +18,8 @@ export function refs(html) {
         if (attr) result.push([node.tagName, attr.value])
       }
     }
+    const demo = node.attrs?.find((item) => item.name === 'data-live-demo')
+    if (demo) result.push(['iframe', demo.value])
     for (const child of node.content?.childNodes ?? node.childNodes ?? []) visit(child)
   }
   visit(parse(html, { scriptingEnabled: false }))
