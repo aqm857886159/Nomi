@@ -480,7 +480,7 @@ export function briefCapabilityHints(text, { root = REPO_ROOT, registries = null
   const { buildCapabilityIndex, loadRegistries } = capabilityIndexMod()
   let loaded = registries
   if (!loaded) {
-    try { loaded = loadRegistries(root) } catch { return '' }
+    try { loaded = loadRegistries(root) } catch (error) { return `【已有主人与现成库】这次没查成（${error.message}），派之前自己搜一遍。` }
   }
   const primary = paths[0]
   const index = buildCapabilityIndex({ ...loaded, targetRel: primary, maxBytes: 2200 })
@@ -528,10 +528,9 @@ function checkFile(file) {
 
 const report = (file, problems) => `派工书检查：${problems.length} 项缺失（${path.basename(file)}）\n${problems.map((p) => `  · ${p}`).join('\n')}`
 
-/** 派工钩子：stdin 是 Claude 给 PreToolUse 钩子的 JSON。缺项写 stderr、返回 2；通过不出声。 */
+/** 派工钩子：stdin 是 Claude 给 PreToolUse 钩子的 JSON。缺项写 stderr、返回 2；通过不出声。读不出来就抛，钩子按没过算。 */
 async function checkPrompt() {
-  let prompt
-  try { prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt } catch { return 0 }
+  const prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt
   let blocked = false
   const block = (file, problems, warnings = []) => {
     if (!problems.length) return
