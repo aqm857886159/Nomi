@@ -4,6 +4,7 @@
 分组「Global actions」
   按钮 「Downloading update 42%」 图标：download
   按钮 「Open browser」 图标：browser
+  按钮 「Help」 图标：help
   按钮 「Settings」 图标：settings
 列表「Library tabs」
   页签 「Projects」 选中
@@ -11,7 +12,6 @@
   页签 「Prompts」
 图标：search
 输入框 「Search projects」 占位：Search projects
-按钮 「Tour」 图标：player-play
 按钮 「Open folder」 图标：folder-open
 按钮 「New project」 图标：plus
 按钮
