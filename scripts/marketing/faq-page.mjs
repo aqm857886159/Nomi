@@ -6,7 +6,8 @@ import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { PRICE_CHECKED, renderPriceTable } from './prices.mjs'
-import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from './shell.mjs'
+import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, renderFaqList } from './shell.mjs'
+import { priceCss } from './styles.mjs'
 
 const zhCN = {
   path: '/faq',
@@ -24,7 +25,7 @@ const zhCN = {
         { q: 'Nomi 会在模型账单上额外抽成或加价吗？', a: '不抽成、不经手资金。点击生成前，画布输入框旁的胶囊按 APIMart 公开价做单次预估，最终扣费以你实际接入的上游服务商结算账单为准。' },
         { q: '可灵 3.0、Seedance 2.0、Veo 3.1 Fast、Suno V6 这些模型怎么看各自参考价？', a: `可灵 3.0、Nano Banana Pro、GPT Image 2 等已对照厂商官网公开价的行展示在本节末尾的参考价表与「价格」页；Seedance 2.0、Seedance 2.5、Veo 3.1 Fast 与 Suno V6 均在「价格」页单列 ${PRICE_CHECKED} 核对的 APIMart 公开参考价，并在画布发送键旁实时预估。` },
         { q: '点击生成前能知道这一镜大概花多少吗？', a: '可以。Nomi 在画布发送按钮旁提供悬浮计费胶囊，根据你当前选定的模型、清晰度和时长提前估出参考用量；生成完成后按服务商实际返回记账。' },
-        { q: '有没有不花钱也能跑通测试的方法？', a: '有两条路：一是在设置接入魔搭社区等提供免费额度的渠道，二是把计算路由切到你自己的本地 ComfyUI；另外在做高清成片前也可以先用画布的样片模式低成本验证构图。' },
+        { home: true, q: '有没有不花钱也能跑通测试的方法？', a: '有两条路：一是在设置接入魔搭社区等提供免费额度的渠道，二是把计算路由切到你自己的本地 ComfyUI；另外在做高清成片前也可以先用画布的样片模式低成本验证构图。' },
         { q: '为什么不同页面上不直接写死绝对低价？', a: `各模型渠道与官方定价随时间动态调整，Nomi 不经手交易也不保证任意渠道在任意时段一定最低；我们只展示标注了核对日期（${PRICE_CHECKED}）和公开出处的参考价对照表。` },
       ],
     },
@@ -46,17 +47,17 @@ const zhCN = {
       items: [
         { q: '从一句话写脚本到导出 MP4，Nomi 里的完整步骤是什么？', a: '先在左侧文稿区起草剧本或让 Nomi 拆分成结构化分镜表；在表头锁定角色、道具和场景定妆卡；再到生成画布（或列表视图）生成多版本画面与视频并挑选最佳版；最后一键送入多轨时间轴补齐配乐和字幕，导出 MP4 到项目 exports/ 文件夹。' },
         { q: '分镜表、空间画布、列表视图有什么区别？', a: '三者共用同一份底层项目数据：分镜表一镜一行，适合改提示词、切模型与调时长；画布适合多版本派生、截帧剪辑与看连线关系；列表视图适合镜头较多时按序号总览和批量发起。' },
-        { q: '怎么让同一个角色在多个镜头里保持外观一致？', a: '开拍前在分镜表「跨镜头要一致的」区域生成并锁定角色、场景、道具定妆参考卡，并在后续提示词里用 @ 引用该素材。实际一致性受所选模型自身能力限制，Nomi 不做零漂移的绝对人脸一致性承诺。' },
+        { home: true, q: '怎么让同一个角色在多个镜头里保持外观一致？', a: '开拍前在分镜表「跨镜头要一致的」区域生成并锁定角色、场景、道具定妆参考卡，并在后续提示词里用 @ 引用该素材。实际一致性受所选模型自身能力限制，Nomi 不做零漂移的绝对人脸一致性承诺。' },
         { q: '画布上的「样片模式」适合什么时候用？', a: '需要快速试镜头的景别、机位和大致运镜节奏时，先选支持样片模式的规格（例如 Seedance 2.5 样片模式）出低成本草稿；确认构图后再切到 720p、1080p 或 4K 出正片。' },
-        { q: 'Agent 会不会在我没确认的情况下直接大量花钱？', a: '默认处于「请求批准」档：改文案、摆节点这些可撤销操作会直接完成；凡是要发起生成或不可撤销的动作，都会先停下来展示确认卡等你批准。只有你自己手动切到「直接生成」后才会连续执行。' },
-        { q: '导出 MP4 前能加音乐和字幕吗？', a: '可以。在底部时间轴的预览模式中提供了图片轨、视频轨、配乐与文字字幕轨；也可以直接在工作台内用 Suno V6 生成纯音乐配乐拖入时间轴后一键导出 1080p MP4。' },
+        { home: true, q: 'Agent 会不会在我没确认的情况下直接大量花钱？', a: '默认处于「请求批准」档：改文案、摆节点这些可撤销操作会直接完成；凡是要发起生成或不可撤销的动作，都会先停下来展示确认卡等你批准。只有你自己手动切到「直接生成」后才会连续执行。' },
+        { home: true, q: '导出 MP4 前能加音乐和字幕吗？', a: '可以。在底部时间轴的预览模式中提供了图片轨、视频轨、配乐与文字字幕轨；也可以直接在工作台内用 Suno V6 生成纯音乐配乐拖入时间轴后一键导出 1080p MP4。' },
       ],
     },
     {
       id: 'privacy',
       title: '隐私安全、系统支持与做不到的事',
       items: [
-        { q: '「本地优先」和完全云端工具到底有什么区别？项目文件存在哪？', a: 'Nomi 的项目就是你电脑硬盘上的一个普通文件夹，文稿、分镜、画布、每一张生成图和导出的 MP4（在 exports/ 目录）都在你本地；软件没有账号系统也不会把你的作品同步到 Nomi 云端。需要注意的是生成云端模型时仍需联网把本次请求发给你配置的模型平台，因此并非纯本地无网运行。' },
+        { home: true, q: '「本地优先」和完全云端工具到底有什么区别？项目文件存在哪？', a: 'Nomi 的项目就是你电脑硬盘上的一个普通文件夹，文稿、分镜、画布、每一张生成图和导出的 MP4（在 exports/ 目录）都在你本地；软件没有账号系统也不会把你的作品同步到 Nomi 云端。需要注意的是生成云端模型时仍需联网把本次请求发给你配置的模型平台，因此并非纯本地无网运行。' },
         { q: '我的 API Key 存在哪？会上传到 Nomi 服务器吗？', a: '所有 API Key 均在 Nomi 设置界面录入，通过操作系统底层钥匙串机制（Electron safeStorage）加密保存在你电脑的用户配置目录，不会上传到任何 Nomi 服务器，外部 MCP 助手也无法读取私钥原文。' },
         { q: '默认会收集匿名统计或操作日志吗？', a: '中国大陆默认开启基础匿名使用数据（仅功能成没成、失败原因类别、耗时与版本），并在首次使用后不打断操作地明确告知；Agent 对话内容需单独勾选才会附上（上传前在本机去掉 Key、邮箱、手机号和带用户名的路径，30 天后删除）。欧盟、英国、瑞士、韩国等需先征询的地区默认关闭并先询问。任何时候都可在「设置 › 通用 › 隐私与诊断」一键关闭并清除本机待发记录，绝不出售、不给第三方、不用于训练 AI 模型。' },
         { q: 'Nomi 目前支持精确对口型（唇形同步）吗？', a: '目前不支持精确对口型或唇形同步。如果你的成片中有强对口型需求，建议在外部专用工具处理完口型后再把视频片段导入 Nomi 时间轴统一编排。' },
@@ -83,7 +84,7 @@ const english = {
         { q: 'Does Nomi add any platform fee or surcharge on model calls?', a: 'No Nomi surcharge and no Nomi billing layer. Before generating on the canvas, a hover capsule previews an estimate from public APIMart rates, while final settlement happens directly with your chosen provider.' },
         { q: 'Where can I check reference rates for Kling 3.0, Seedance 2.0, Veo 3.1 Fast, and Suno V6?', a: `Rates verified against vendor public pricing (Kling 3.0, Nano Banana Pro, GPT Image 2) appear in the table at the end of this section and on the Pricing page. Seedance 2.0, Seedance 2.5, Veo 3.1 Fast, and Suno V6 APIMart rates as of ${PRICE_CHECKED} are listed separately on the Pricing page and estimated live in the canvas composer.` },
         { q: 'Can I preview estimated cost before clicking Generate?', a: 'Yes. Selecting a model, resolution, and duration on the canvas updates the pre-run estimate capsule beside the send button before your task launches.' },
-        { q: 'Can I test workflows without paying first?', a: 'Yes — connect free model tiers such as ModelScope or route image/video generation through your own local ComfyUI setup, and use lower-cost draft/sample modes to validate framing before final renders.' },
+        { home: true, q: 'Can I test workflows without paying first?', a: 'Yes — connect free model tiers such as ModelScope or route image/video generation through your own local ComfyUI setup, and use lower-cost draft/sample modes to validate framing before final renders.' },
         { q: 'Why does Nomi avoid blanket lowest-price claims?', a: `Provider pricing moves dynamically and Nomi does not control upstream billing. We publish checked reference sheets stamped with an exact date (${PRICE_CHECKED}) and public source links.` },
       ],
     },
@@ -105,17 +106,17 @@ const english = {
       items: [
         { q: 'What is the end-to-end filmmaking workflow inside Nomi?', a: 'Draft a script or ask the Agent to split it into a storyboard table; lock character and location reference anchors at the top; generate and compare takes on the canvas (or list view); then push approved shots to the timeline with music and captions and export an MP4.' },
         { q: 'How do storyboard table, spatial canvas, and list view differ?', a: 'All three stay synced on one project graph: the storyboard table edits shot prompts, models, and durations row by row; the canvas supports multi-version branching and frame capture; list view gives a scannable overview for large shot counts.' },
-        { q: 'How do I keep characters and scenes consistent across shots?', a: 'Lock character, wardrobe, and location sheets in the storyboard consistency strip and cite them with @ mentions in your prompts. Final fidelity depends on the chosen model, so Nomi does not promise guaranteed identical faces.' },
+        { home: true, q: 'How do I keep characters and scenes consistent across shots?', a: 'Lock character, wardrobe, and location sheets in the storyboard consistency strip and cite them with @ mentions in your prompts. Final fidelity depends on the chosen model, so Nomi does not promise guaranteed identical faces.' },
         { q: 'When should I use Sample mode?', a: 'Use sample mode (such as Seedance 2.5 sample mode) to check camera blocking, timing, and composition quickly before switching to 720p, 1080p, or 4K renders.' },
-        { q: 'Will the Agent spend money without asking me first?', a: 'By default Nomi runs in Ask-first mode: reversible edits happen directly while any generation or irreversible step waits for confirmation. You can manually switch to Auto-run when desired.' },
-        { q: 'Can I add background music, captions, and sound effects before exporting?', a: 'Yes. The Preview timeline includes image, video, audio/music, and caption tracks, and you can generate custom instrumental scores with Suno V6 straight into the project before exporting 1080p MP4.' },
+        { home: true, q: 'Will the Agent spend money without asking me first?', a: 'By default Nomi runs in Ask-first mode: reversible edits happen directly while any generation or irreversible step waits for confirmation. You can manually switch to Auto-run when desired.' },
+        { home: true, q: 'Can I add background music, captions, and sound effects before exporting?', a: 'Yes. The Preview timeline includes image, video, audio/music, and caption tracks, and you can generate custom instrumental scores with Suno V6 straight into the project before exporting 1080p MP4.' },
       ],
     },
     {
       id: 'privacy',
       title: 'Privacy, licensing & what is not supported yet',
       items: [
-        { q: 'What does “local-first” mean compared to cloud video tools?', a: 'Every Nomi project is a plain folder on your drive containing scripts, storyboard, canvas state, media, and exports/. There is no Nomi cloud sync or account, though calling cloud models still requires internet access to reach your selected provider.' },
+        { home: true, q: 'What does “local-first” mean compared to cloud video tools?', a: 'Every Nomi project is a plain folder on your drive containing scripts, storyboard, canvas state, media, and exports/. There is no Nomi cloud sync or account, though calling cloud models still requires internet access to reach your selected provider.' },
         { q: 'Where are my API keys stored?', a: 'Keys entered in Settings are encrypted at rest inside your local user config directory using your OS keychain (Electron safeStorage) and never sent to Nomi servers.' },
         { q: 'Does Nomi collect telemetry by default?', a: 'Basic anonymous usage diagnostics (whether features worked, failure categories, durations, and app version) are on by default in Mainland China and the US with an in-app notice, while regions requiring prior consent (such as the EU, UK, Switzerland, and South Korea) stay off and ask first. In Mainland China and ask-first regions, including Agent conversations is a separate unchecked option; when enabled, Keys, emails, phone numbers, and paths with your user name are scrubbed locally before upload and deleted after 30 days. You can turn everything off in one click under Settings › General › Privacy & diagnostics, and data is never sold, shared with third parties, or used to train AI models.' },
         { q: 'Does Nomi support precise lip sync right now?', a: 'Not supported yet. For dialogue shots requiring exact mouth synchronization, render the synced clip in a dedicated lip-sync tool first and import it onto Nomi’s timeline.' },
@@ -141,7 +142,7 @@ const japanese = {
         { q: '生成料金に手数料が上乗せされますか？', a: 'Nomiの手数料はありません。キャンバスにはAPIMartの公開料金を基にした概算が表示されます。請求額は実際に利用したサービスで確認してください。' },
         { q: 'Kling 3.0やSeedanceの参考料金はどこで見られますか？', a: `この項目の末尾の表ではKling 3.0、Nano Banana Pro、GPT Image 2の公式料金を比較できます。料金ページにはSeedance 2.0と2.5、Veo 3.1 Fast、Suno V6の参考料金も掲載しています（${PRICE_CHECKED}確認）。` },
         { q: '生成前に費用を確認できますか？', a: 'はい。キャンバスでモデル、解像度、尺を選ぶと、送信ボタンの横に概算料金が表示されます。条件を変えると金額も更新されます。' },
-        { q: '無料で制作の流れを試せますか？', a: 'ModelScopeなどの無料枠や、手元のComfyUIを使えます。有料モデルで構図を試すなら、低コストのサンプルモードも便利です。' },
+        { home: true, q: '無料で制作の流れを試せますか？', a: 'ModelScopeなどの無料枠や、手元のComfyUIを使えます。有料モデルで構図を試すなら、低コストのサンプルモードも便利です。' },
         { q: '料金表に確認日があるのはなぜですか？', a: '料金は提供元が変更することがあります。比較した時点と条件がわかるよう、確認日と公開ページへのリンクを添えています。' },
       ],
     },
@@ -161,16 +162,16 @@ const japanese = {
       items: [
         { q: '脚本から完成までの流れは？', a: '脚本を絵コンテに分け、人物や背景の参照画像を固定します。キャンバスでテイクを比べ、採用したカットをタイムラインに送ります。音楽と字幕を重ねてMP4に書き出せば完成です。' },
         { q: '絵コンテ、キャンバス、リストの使い分けは？', a: '各カットの指示や尺を詰めるなら絵コンテ、テイクを枝分かれさせたりフレームを切り出したりするならキャンバス、全体を見渡すならリストが便利です。編集内容は同期されます。' },
-        { q: 'カットが変わっても人物や背景をそろえるには？', a: '絵コンテ上部に人物、衣装、背景の参照カードを固定し、プロンプト内で「@」を使って指定します。再現の精度はモデルによって変わります。' },
+        { home: true, q: 'カットが変わっても人物や背景をそろえるには？', a: '絵コンテ上部に人物、衣装、背景の参照カードを固定し、プロンプト内で「@」を使って指定します。再現の精度はモデルによって変わります。' },
         { q: 'サンプルモードはいつ使いますか？', a: '本番の解像度で生成する前に、構図やカメラの動き、間の取り方を確かめたいときに使います。Seedance 2.5などで利用できます。' },
-        { q: 'エージェントが確認なしで料金のかかる生成を始めることはありますか？', a: '初期設定では、やり直せる編集はすぐに行い、生成前には確認を求めます。自動実行を選ぶと個別の確認なしで生成が進みます。取り消せない操作は毎回確認します。' },
-        { q: '書き出す前に音楽や効果音、字幕を加えられますか？', a: 'はい。プレビューのタイムラインで映像、音声、音楽、字幕を重ねられます。Suno V6で作品に合わせた劇伴をつくり、1080pのMP4に仕上げることもできます。' },
+        { home: true, q: 'エージェントが確認なしで料金のかかる生成を始めることはありますか？', a: '初期設定では、やり直せる編集はすぐに行い、生成前には確認を求めます。自動実行を選ぶと個別の確認なしで生成が進みます。取り消せない操作は毎回確認します。' },
+        { home: true, q: '書き出す前に音楽や効果音、字幕を加えられますか？', a: 'はい。プレビューのタイムラインで映像、音声、音楽、字幕を重ねられます。Suno V6で作品に合わせた劇伴をつくり、1080pのMP4に仕上げることもできます。' },
       ],
     },
     {
       id: 'privacy', title: 'プライバシーと現在の制限',
       items: [
-        { q: 'プロジェクトはどこに保存されますか？', a: '脚本、絵コンテ、キャンバス、素材、書き出した映像はパソコン上の通常のフォルダーに保存されます。Nomiのクラウド同期はありません。外部モデルを使うときは通信が必要で、生成に必要な内容が接続先に送られます。' },
+        { home: true, q: 'プロジェクトはどこに保存されますか？', a: '脚本、絵コンテ、キャンバス、素材、書き出した映像はパソコン上の通常のフォルダーに保存されます。Nomiのクラウド同期はありません。外部モデルを使うときは通信が必要で、生成に必要な内容が接続先に送られます。' },
         { q: 'APIキーはどこに保存されますか？', a: 'OSの暗号化機能をElectronのsafeStorage経由で使い、手元のユーザー設定フォルダーに保存します。キーがNomiのサーバーに送られることはありません。' },
         { q: '診断情報は自動で送信されますか？', a: '匿名の基本診断は中国本土と米国では初期設定で有効で、アプリ内に案内が出ます。事前同意が必要な地域では許可するまで無効です。中国本土と事前同意が必要な地域では会話の共有を別途選べます。共有時はキーやメールアドレス、電話番号、ユーザー名を含むパスを端末上で除去し、送信した会話は30日後に削除します。設定の「一般」から診断を無効にできます。' },
         { q: 'セリフに口の動きを合わせられますか？', a: '正確なリップシンクにはまだ対応していません。専用ツールで口の動きを合わせてから、動画をタイムラインに読み込んでください。' },
@@ -192,17 +193,11 @@ export function renderFaqPage(locale, runtimeFacts) {
   ]
   const anchors = page.groups.map((g) => ({ id: g.id, label: g.title, count: g.items.length }))
   const groupsHtml = page.groups.map((group) => {
-    const qaHtml = group.items.map((item) => `<details class="faq-item">
-  <summary>${escapeText(item.q)}</summary>
-  <p>${escapeText(item.a)}</p>
-</details>`).join('\n')
-    const tableBlock = group.id === 'billing'
-      ? `<div class="faq-price-box">${renderPriceTable(locale)}</div>`
-      : ''
-    return `<section class="block faq-group" id="${escapeAttr(group.id)}" aria-labelledby="${escapeAttr(group.id)}-title">
-  <div class="wrap">
+    const table = group.id === 'billing' ? renderPriceTable(locale) : ''
+    return `<section class="block" id="${escapeAttr(group.id)}" aria-labelledby="${escapeAttr(group.id)}-title">
+  <div class="wrap reading">
     <h2 id="${escapeAttr(group.id)}-title">${escapeText(group.title)}</h2>
-    <div class="faq-list">${qaHtml}</div>${tableBlock ? `\n    ${tableBlock}` : ''}
+    <div class="stack">${renderFaqList(group.items)}${table}</div>
   </div>
 </section>`
   }).join('\n')
@@ -242,34 +237,14 @@ ${renderDownloadBand(locale)}`
     pageKey: 'faq',
     runtimeFacts,
     metadata,
-    css: libraryCss() + faqCss,
+    css: libraryCss() + priceCss,
     main,
     alternateHref: byLocale[otherLocale(locale)].path,
   })
 }
 
-const faqCss = `
-.faq-group { padding-block: 44px; border-top: 1px solid var(--line-soft); }
-.faq-group h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); }
-.faq-price-box { margin-top: 22px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; }
-.faq-price-box .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
-.faq-price-box table { width: 100%; border-collapse: collapse; text-align: left; }
-.faq-price-box th, .faq-price-box td { padding: 12px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; font-size: 14px; }
-.faq-price-box tbody tr:last-child th, .faq-price-box tbody tr:last-child td { border-bottom: 0; }
-.faq-price-box thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
-.faq-price-box .price-official { color: var(--ink-3); white-space: nowrap; }
-.faq-price-box .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.faq-price-box .price-unit { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-3); font-weight: 400; }
-.faq-price-box .note { margin: 10px 0 0; }
-.faq-list { margin-top: 22px; }
-.faq-item { border-top: 1px solid var(--line); padding-block: 18px; }
-.faq-item:last-child { border-bottom: 1px solid var(--line); }
-.faq-item summary { cursor: pointer; font-weight: 600; font-size: 17px; line-height: 1.5; list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: var(--ink); }
-.faq-item summary::-webkit-details-marker { display: none; }
-.faq-item summary::after { content: "+"; font-family: var(--font-mono, var(--font-ui)); font-weight: 500; color: var(--accent); flex-shrink: 0; }
-.faq-item[open] summary::after { content: "–"; }
-.faq-item p { margin: 10px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.75; max-width: 56em; }
-`
+/** 首页那几问：同一份内容，在上面的条目里标 home: true，不另写。 */
+export const homeQuestions = (locale) => byLocale[locale].groups.flatMap((group) => group.items).filter((item) => item.home)
 
 export function faqPages() {
   return [{ render: renderFaqPage, output: { 'zh-CN': 'marketing/faq.html', en: 'marketing/en/faq.html' } }]

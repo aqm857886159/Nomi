@@ -63,3 +63,13 @@ export function localizedPath(locale, pathname) {
   if (!target) throw new Error('Unknown marketing locale: ' + locale)
   return target + pathname.slice(path.length)
 }
+
+/** 顶栏：六个站内去处（教程站顶栏也读这一份）。GitHub 是站外链接，单独排在最后，不进这张表。`pageKey` 决定哪一项高亮。 */
+export const NAV_ITEMS = [
+  { key: 'features', path: '/features' },
+  { key: 'models', path: '/models' },
+  { key: 'prompts', path: '/prompts' },
+  { key: 'skills', path: '/skills' },
+  { key: 'pricing', path: '/pricing' },
+  { key: 'quickstart', path: '/quickstart' },
+]

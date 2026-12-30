@@ -1,0 +1,59 @@
+/* 官网唯一的数：主站、技能库、文档站的字号、间距、宽度、圆角、颜色都从这里取名字用（用户 2026-12-31 点头的底子）。
+   别处的样式里再写一个字号、颜色、圆角、间距或宽度的数，check:site 当场红（scripts/lib/siteStyleRules.mjs）。
+   缺一档时先问「能不能用已有的」，真要加就加在这里，不在页面里现取。 */
+:root {
+  --bg-canvas: #0b0b0c;
+  --bg-surface: #141416;
+  --border-subtle: #26262a;
+  --fg-primary: #f2f1ed;
+  --fg-secondary: #a8a6a0;
+  --fg-muted: #76746e;
+  --accent: #7db4ff;
+  --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+
+  --text-display: 80px; /* 只给首页第一句 */
+  --text-hero: 56px;
+  --text-h2: 32px;
+  --text-lead: 20px;
+  --text-body: 17px;
+  --text-caption: 14px;
+  --leading-tight: 1.12;
+  --leading-heading: 1.3;
+  --leading-body: 1.75;
+  --leading-caption: 1.5;
+
+  /* Inter Fallback：网页字没到之前用本机 Arial 按 Inter 的字宽顶着（styles.mjs），换字时不跳行。 */
+  --font-sans: "Inter", "Inter Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 40px;
+  --space-6: 64px;
+  --space-7: 96px;
+
+  --track-wide: 1120px;
+  --track-prose: 720px;
+  --rail-toc: 272px;
+  --gutter: 32px;
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --header-height: 64px;
+
+  color-scheme: dark;
+}
+:root:lang(ja) {
+  --font-sans: "Inter", "Inter Fallback", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+}
+@media (max-width: 760px) {
+  :root {
+    --text-display: 32px;
+    --text-hero: 32px;
+    --text-h2: 24px;
+    --text-lead: 18px;
+    --gutter: 20px;
+  }
+}

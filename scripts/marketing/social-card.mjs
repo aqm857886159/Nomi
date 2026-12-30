@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { contentByLocale, homeShot } from './content.mjs'
+import { contentByLocale } from './content.mjs'
 
 // 分享卡（1200×630，og:image / twitter:image 用）：A 稿「片场暗房」（D-1207-site-style-a），跟首页首屏同一句主张、同一张海报。
 // 主句直接读 content.mjs 的 hero.titleLines（唯一来源），首页改主句，重新跑 scripts/render-marketing-social-previews.mjs 即可。
@@ -19,7 +19,7 @@ export function renderSocialCard(locale) {
   const content = contentByLocale[locale]
   if (!content || !points[locale]) throw new Error(`Unknown social-card locale: ${locale}`)
   const title = content.hero.titleLines
-  const poster = dataUri(`marketing${homeShot('poster', locale).src}`, 'image/webp')
+  const poster = dataUri(`marketing/assets/home-2026-12-07/poster-${locale === 'zh-CN' ? 'zh' : 'en'}.webp`, 'image/webp')
   const serifText = [...new Set([...`Nomi${title.join('')}`].filter((char) => char.trim()))].join('')
   const fonts = `https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&display=block&text=${encodeURIComponent(serifText)}`
   return `<!doctype html>

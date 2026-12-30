@@ -26,7 +26,8 @@ export default defineConfig({
       },
       routeMiddleware: './src/docs-routes.mjs',
       favicon: '/assets/nomi-logo.svg',
-      customCss: ['./src/styles/nomi.css'],
+      // 字号、颜色、间距只有一处：官网的 tokens.css；nomi.css 只把 Starlight 的变量接过去。
+      customCss: ['../scripts/marketing/tokens.css', './src/styles/nomi.css'],
       components: {
         Head: './src/components/Head.astro',
         SiteTitle: './src/components/SiteTitle.astro',
@@ -36,7 +37,7 @@ export default defineConfig({
       head: [
         { tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' } },
         { tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' } },
-        { tag: 'link', attrs: { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap' } },
+        { tag: 'link', attrs: { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap' } },
       ],
       sidebar: [
         { slug: 'docs', label: '教程首页', translations: { en: 'Docs home' } },

@@ -51,6 +51,7 @@ export function renderMarkdown(markdown, { idPrefix = '', resolveLink = null, re
       } : {}),
     },
   })
-  const html = marked.parse(markdown)
+  // 表格一律套上可横滑的外框（原文里的 HTML 已转义成文字，这里替换到的只会是渲染出来的表）。
+  const html = marked.parse(markdown).replaceAll('<table>', '<div class="table-wrap"><table>').replaceAll('</table>', '</table></div>')
   return { html, toc }
 }

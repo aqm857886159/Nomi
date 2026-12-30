@@ -45,15 +45,34 @@ export const shared = Object.freeze({
 
 export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`
 
-/** 首页用到的真实界面截图（out-ui2 裁出的 WebP，见 docs/plan/2026-12-07-site-style-a.md）。中英各一张，尺寸写死防跳版。 */
+/**
+ * 首页的画面，全部来自我们自己的片子和真组件（中英各一张，日文用英文版）。尺寸写死防跳版。
+ * hero = 宣传片循环的第 1 帧（循环盖上去时不跳）；live-demo = 在线演示自己的截图；step-* = 每一步只放大一处。
+ */
 const HOME_SHOT_SIZES = Object.freeze({
-  poster: { width: 1600, height: 900 },
-  apimart: { width: 1145, height: 125 },
-  custom: { width: 1165, height: 545 },
-  canvas: { width: 2400, height: 1008 },
+  hero: { width: 1920, height: 1080 },
+  'live-demo': { width: 1948, height: 1096 },
+  'step-script': { width: 1120, height: 549 },
+  'step-reference': { width: 1120, height: 402 },
+  'step-layer': { width: 1840, height: 1208 },
+  'step-sound': { width: 2000, height: 990 },
+  'step-formats': { width: 1120, height: 579 },
 })
 export const homeShot = (name, locale) => {
   const size = HOME_SHOT_SIZES[name]
   if (!size) throw new Error(`Unknown homepage shot: ${name}`)
-  return { src: `/assets/home-2026-12-07/${name}-${locale === 'zh-CN' ? 'zh' : 'en'}.webp`, ...size }
+  return { src: `/assets/home/${name}-${locale === 'zh-CN' ? 'zh' : 'en'}.webp`, ...size }
+}
+
+/** 没有字的成片画面，三种语言共用。 */
+const HOME_STILL_SIZES = Object.freeze({
+  'film-ember': { width: 2112, height: 1188 },
+  'film-apex': { width: 1060, height: 596 },
+  'film-roast': { width: 1060, height: 596 },
+  'nomi-window': { width: 1120, height: 886 },
+})
+export const homeStill = (name) => {
+  const size = HOME_STILL_SIZES[name]
+  if (!size) throw new Error(`Unknown homepage still: ${name}`)
+  return { src: `/assets/home/${name}.webp`, ...size }
 }

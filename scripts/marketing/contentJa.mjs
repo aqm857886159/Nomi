@@ -16,14 +16,18 @@ export const japanese = {
   },
   hero: {
     eyebrow: 'オープンソース · AGPL-3.0 · Mac / Windows',
-    titleLines: ['AIで映像をつくる。', 'サブスクなしで。'],
-    lede: '脚本を書いて、カットをつないで、一本の作品に。手持ちのAPIキーや中継サービス、ローカルのComfyUIが使えます。生成料金は利用先に直接お支払いください。',
-    download: '無料ダウンロード', github: 'GitHubでソースを見る',
-    macNotice: 'Mac版は署名・公証前のため、初回起動時に警告が出ることがあります。', macInstallHelp: '開き方を確認する',
-    filmLabel: '紹介映像', posterAlt: 'Nomiが宇宙飛行士に向かって首をかしげる。明日は誰が起こしてくれるのか、娘が英語で尋ねる。',
+    titleLines: ['AI広告の世界で、', 'いちばんヤバいキャンバスへ。'],
+    lede: '商品写真を入れれば、完成した広告に。無料・オープンソース。料金は使ったモデルの分だけ。',
+    download: '無料ダウンロード',
+    platforms: 'Mac / Windows',
+    filmLabel: '紹介映像',
+    posterAlt: 'Nomiの編集画面。点火のカットを再生中で、下に4つのカットと音楽が並ぶ（英語版）',
     play: '紹介映像を見る（90秒・英語）',
-    filmMetaTitle: 'Nomi「Dual Control」90秒の紹介映像（英語版）', filmMetaDesc: '「ママ、明日の朝は誰が起こしてくれるの？」宇宙に向かう母と娘の約束。初飛行の広告を手がける監督が、Nomiで脚本を書き直し、3カット目の点火シーンを撮り直します。',
+    filmMetaTitle: 'Nomi「Dual Control」90秒の紹介映像（英語版）',
+    filmMetaDesc: '「ママ、明日の朝は誰が起こしてくれるの？」宇宙に向かう母と娘の約束。初飛行の広告を手がける監督が、Nomiで脚本を書き直し、3カット目の点火シーンを撮り直します。',
   },
+  films: { title: 'まずは映像で。', body: '1本90秒。前半は作業の画面、後半は完成した広告です（英語）。' },
+  stepLabels: { script: '脚本', storyboard: '絵コンテ', reference: '画づくり', layer: '修正', sound: '音', formats: '納品' },
   price: {
     titleLines: ['同じモデルでも、', '料金に差が出ます。'],
     body: 'APIMartのキーがひとつあれば、動画・画像・音楽の主要モデルを使えます。生成する前に、カットごとに費用の目安がわかります。',
@@ -32,12 +36,6 @@ export const japanese = {
   yours: {
     titleLines: ['月額料金は不要。', '接続先も自由です。'],
     body: 'APIキーを使うか、中継サービスを通すか、手元でComfyUIを動かすか。作品に合わせて選べます。プロジェクトも完成映像も自分のパソコンに残ります。',
-    ways: [
-      { id: 'apimart', title: 'APIMartに接続', body: 'キーはひとつ。パソコン上で暗号化して保存します。', shotAlt: 'APIMartの接続設定' },
-      { id: 'custom', title: '中継サービスや独自のAPI', body: 'OpenAI互換の接続先なら、URLとキーを入力するだけです。', shotAlt: 'ローカル環境と独自APIの接続設定' },
-      { id: 'comfyui', title: 'ComfyUI', body: 'ローカルでもクラウドでも、使い慣れたワークフローを読み込めます。', shotAlt: '' },
-    ],
-    repoLabel: 'GitHubでNomiを見る',
   },
   flow: {
     titleLines: ['カットを重ねて、', 'ひとつの物語に。'],
@@ -45,8 +43,9 @@ export const japanese = {
     shotAlt: '6カットを並べた生成キャンバス', more: 'すべての機能を見る',
     liveDemoTitle: 'Nomiのリスト表示デモ（英語版）。同じ作品をキャンバスとリストで切り替えられます。',
   },
+  questions: { more: 'すべての質問を見る' },
+  closing: { titleLines: ['無料。', 'あなたのパソコンの中で。'], alt: '宇宙船の窓辺に座るNomi' },
   community: {
-    label: 'コミュニティ', title: '手元でつくる、オープンソースの映像制作ツール。',
     description: 'Nomiは一人の開発者から始まりました。制作中に困ったことがあれば、ぜひお知らせください。新しいモデルの接続や開発に参加したい方も歓迎します。',
     discussion: '意見交換', issues: '不具合を報告', bilibili: 'Bilibili',
     authorAlt: '開発者のWeChatのQRコード', groupAlt: 'NomiユーザーグループのWeChatのQRコード',

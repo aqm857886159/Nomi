@@ -291,7 +291,7 @@ export function renderFilmFrame({
 }
 
 /** 画面外「看整片」小入口（不开脚本时是指向 MP4 的普通链接，开了脚本点它就地播有声整片）。 */
-export function renderWatchFilmLink({ filmSrc, targetId, label, className = 'film-watch' }) {
+export function renderWatchFilmLink({ filmSrc, targetId, label, className = 'button' }) {
   const target = targetId ? ` data-film-target="${escapeAttr(targetId)}"` : ''
   return `<a class="${escapeAttr(className)}" data-watch-film${target} href="${escapeAttr(filmSrc)}">${PLAY_TRIANGLE_SVG}${escapeText(label)}</a>`
 }
@@ -326,14 +326,14 @@ export function renderFilmShowcase({
   })
   const watchHtml = hasFilm ? renderWatchFilmLink({ filmSrc: assets.full, targetId: frameId, label: copy.watch }) : ''
   const linkHtml = link
-    ? `<a class="feature-link" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`
+    ? `<a class="text-link" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`
     : ''
   const actions = [watchHtml, linkHtml, extraHtml].filter(Boolean).join('')
   const inner = `${frame}
   <div class="film-showcase-copy">
     <h2>${escapeText(copy.title)}</h2>
     <p class="body">${escapeText(copy.body)}</p>
-    ${actions ? `<div class="film-showcase-actions">${actions}</div>` : ''}
+    ${actions ? `<div class="actions">${actions}</div>` : ''}
   </div>`
   const idAttr = id ? ` id="${escapeAttr(id)}"` : ''
   if (!wrap) return `<${tag} class="${escapeAttr(className)}"${idAttr}>\n  ${inner}\n</${tag}>`
@@ -381,5 +381,5 @@ export function renderFilmDisclosure(locale, { hasSyntheticVoice = false, includ
     <p>${escapeText(demoText)}</p>${earth}
   </aside>`
   if (!wrap) return aside
-  return `<section class="film-disclosure-band"><div class="wrap">${aside}</div></section>`
+  return `<section class="block fine-print"><div class="wrap">${aside}</div></section>`
 }

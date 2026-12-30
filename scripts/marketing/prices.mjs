@@ -224,7 +224,7 @@ function renderVerifiedTable(rows, locale, copy, withNote) {
     return `<tr><th scope="row">${escapeHtml(row.label[locale])}<span class="price-unit">${escapeHtml(UNITS[row.unit][locale])}</span></th><td class="price-official"><s>${escapeHtml(row.official)}</s></td><td class="price-apimart">${escapeHtml(row.apimart)}</td></tr>`
   }).join('')
   return `<div class="price-table" data-price-table data-checked="${PRICE_CHECKED}">
-  <div class="price-scroll"><table><caption class="visually-hidden">${escapeHtml(copy.caption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.official)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${tr}</tbody></table></div>
+  <div class="table-wrap"><table><caption class="visually-hidden">${escapeHtml(copy.caption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.official)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${tr}</tbody></table></div>
   ${withNote ? note(escapeHtml(copy.note)) : ''}
 </div>`
 }
@@ -234,7 +234,7 @@ function renderReferenceOnlyTable(rows, locale, copy, withNote) {
     return `<tr><th scope="row">${escapeHtml(row.label[locale])}<span class="price-unit">${escapeHtml(UNITS[row.unit][locale])}</span></th><td class="price-apimart">${escapeHtml(row.apimart)}</td></tr>`
   }).join('')
   return `<div class="price-table" data-price-table data-checked="${PRICE_CHECKED}">
-  <div class="price-scroll"><table><caption class="visually-hidden">${escapeHtml(copy.refCaption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${tr}</tbody></table></div>
+  <div class="table-wrap"><table><caption class="visually-hidden">${escapeHtml(copy.refCaption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${tr}</tbody></table></div>
   ${withNote ? note(escapeHtml(copy.note)) : ''}
 </div>`
 }
@@ -263,7 +263,7 @@ export function renderAllPricesTable(locale, modelHref) {
     return `${group.label ? `<tr class="price-group"><th scope="rowgroup" colspan="3">${escapeHtml(group.label[locale])}</th></tr>` : ''}${rows}`
   }).join('')
   return `<div class="price-table" data-price-table data-checked="${PRICE_CHECKED}" data-board="pricing.table">
-  <div class="price-scroll"><table><caption class="visually-hidden">${escapeHtml(copy.caption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.official)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${body}</tbody></table></div>
+  <div class="table-wrap"><table><caption class="visually-hidden">${escapeHtml(copy.caption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.official)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${body}</tbody></table></div>
 </div>`
 }
 
@@ -430,8 +430,8 @@ export function renderPriceExamples(locale) {
   if (!copy) throw new Error(`Unknown price-example locale: ${locale}`)
   const model = VERIFIED_PRICING_ROWS.find((row) => row.id === PRICING_PAGE_EXAMPLE_STATE.video).label[locale]
   return `<section class="price-examples" data-price-examples data-checked="${PRICE_CHECKED}" data-board="pricing.examples">
-  <ul>${PRICE_EXAMPLES.map((item) => `<li><span class="price-example-name">${escapeHtml(item.label[locale])}</span><strong>${escapeHtml(item.total)}</strong><span class="price-example-shots">${escapeHtml(copy.shots(item.shots))}</span></li>`).join('')}</ul>
-  <p>${escapeHtml(copy.note(model, PRICING_PAGE_EXAMPLE_STATE.takes))}</p>
+  <ul class="card-grid">${PRICE_EXAMPLES.map((item) => `<li class="card"><h3>${escapeHtml(item.label[locale])}</h3><strong class="price-total">${escapeHtml(item.total)}</strong><span class="card-text">${escapeHtml(copy.shots(item.shots))}</span></li>`).join('')}</ul>
+  <p class="price-basis">${escapeHtml(copy.note(model, PRICING_PAGE_EXAMPLE_STATE.takes))}</p>
 </section>`
 }
 
@@ -571,7 +571,7 @@ export function renderPriceCalculator(locale, { catalog = CALCULATOR_CATALOG, st
   const perSecondSuffix = copy.perSecondSuffix ? escapeHtml(copy.perSecondSuffix) : ''
   return `<section class="calc-section" aria-label="${escapeHtml(copy.ariaLabel)}" data-price-calculator data-checked="${CALCULATOR_CHECKED}" data-board="calculator.panel">
   <div class="calc-grid">
-    <div class="calc-controls">
+    <div class="card calc-controls">
       <fieldset class="calc-group" data-board="calculator.presets">
         <legend class="calc-label">${escapeHtml(copy.presetLegend)}</legend>
         <div class="calc-chips">${presetButtons}</div>
@@ -604,15 +604,15 @@ export function renderPriceCalculator(locale, { catalog = CALCULATOR_CATALOG, st
       </fieldset>
       ${musicRow}
     </div>
-    <div class="calc-summary" aria-live="polite" data-board="calculator.summary">
+    <div class="card calc-summary" aria-live="polite" data-board="calculator.summary">
       <p class="calc-label">${escapeHtml(copy.resultLabel)}</p>
       <p class="calc-total" data-calc-total>${escapeHtml(estimate.formatted.total)}</p>
       <p class="calc-sub">${escapeHtml(copy.runtimePrefix)}<span data-calc-length>${escapeHtml(durationLabel)}</span>${escapeHtml(copy.perSecondPrefix)}<span class="calc-mono" data-calc-per-second>${escapeHtml(estimate.formatted.perSecond)}</span>${perSecondSuffix}</p>
       <div class="calc-lines" data-calc-lines>${linesHtml}</div>
       ${note(escapeHtml(copy.disclaimer), 'data-board="calculator.disclaimer"')}
-      <div class="calc-actions">
-        <a class="button primary small" data-download-nomi href="#download-options">${escapeHtml(copy.downloadCta)}</a>
-        <a class="button quiet small" href="#prices">${escapeHtml(copy.pricesCta)}</a>
+      <div class="actions">
+        <a class="button primary" data-download-nomi href="#download-options">${escapeHtml(copy.downloadCta)}</a>
+        <a class="button" href="#prices">${escapeHtml(copy.pricesCta)}</a>
       </div>
     </div>
   </div>

@@ -1,19 +1,19 @@
-import { PLAY_TRIANGLE_SVG, renderFilmFrame, siteMediaExists } from './films.mjs'
+import { FILMS, filmAssets, renderFilmDisclosure, renderFilmFrame, renderWatchFilmLink, siteMediaExists } from './films.mjs'
 import { localizedRoutes } from './routes.mjs'
 import { formatExpiry, fillTemplate, versionedAsset } from './community-qr.mjs'
-import { contentByLocale, homeShot } from './content.mjs'
-import { renderDownloadBand } from './library/common.mjs'
+import { contentByLocale, homeShot, homeStill } from './content.mjs'
+import { homeQuestions } from './faq-page.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { note } from './note.mjs'
-import { renderPriceTable } from './prices.mjs'
+import { renderPriceExamples, renderPriceTable } from './prices.mjs'
 import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions } from './shell.mjs'
-import { pageCss } from './styles.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions, renderFaqList } from './shell.mjs'
+import { homeCss, quickstartCss } from './styles.mjs'
 import { compareEntry, lessonEntry } from './watch-pages.mjs'
 
-// 首页：A 稿「片场暗房」（D-1207-site-style-a）。顺序是 首屏 → 宣传片位 → 01 价格 → 02 是你的 → 03 好用 → 下载 → 社区。
-// 首页上的每句话、每个数字都要在事实卡（nomi_growth/video/2026-12-06-film-facts.md）或仓库真源里找得到出处，
-// 对照表见 docs/plan/2026-12-07-site-style-a.md。
+// 首页的次序：这是什么、给谁用 → 真片子 → 按他干活的顺序一步放大一处 → 花多少钱 → 他会问的几个问题 → 社区 → 下载。
+// 有响有静：首屏、分镜、改图、声音整宽放大画面，其余左边一句话、右边一张放大的图，都落在全站那两条左边线上；首屏不提「没签名」，那句话在他点下载时弹出来，配着怎么做。
+// 字能引就引，不写第二份：片子和每一步的字来自 films.mjs，价钱来自 prices.mjs，问答来自 faq-page.mjs。
 
 /** 某个页面在某种语言下的地址：唯一来源是 content.mjs 里的 path（hreflang 互指、语言切换都从这里读）。 */
 const pagePath = (pageKey, locale) => (pageKey === 'home' ? contentByLocale[locale].path : contentByLocale[locale].quickstart.path)
@@ -29,25 +29,6 @@ const shotImg = (shot, alt, { eager = false } = {}) => `<img src="${escapeAttr(s
 // 日文页把首次安装步骤放在正文中，避免缩小操作说明的字号。
 const installHelp = (content, html) => content.htmlLang === 'ja' ? `<p class="body">${html}</p>` : note(html)
 
-function renderHero(content, shared, filmSrc) {
-  const hero = content.hero
-  const watchFilm = filmSrc
-    ? `\n      <a class="button quiet" data-watch-film href="${escapeAttr(filmSrc)}">${PLAY_TRIANGLE_SVG}${escapeText(hero.play)}</a>`
-    : ''
-  const macHelp = `${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a> · <a data-github-hero href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(hero.github)}</a>`
-  return `<section class="hero" id="top">
-  <div class="wrap">
-    <p class="eyebrow">${escapeText(hero.eyebrow)}</p>
-    <h1>${lines(hero.titleLines)}</h1>
-    <p class="lede">${escapeText(hero.lede)}</p>
-    <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>${watchFilm}
-    </div>
-    ${installHelp(content, macHelp)}
-  </div>
-</section>`
-}
-
 /**
  * 官网活演示（src/siteDemo：真实的 Nomi 列表视图 + 应用自带示例项目，按脚本自动演示、访客一碰就接手）。
  * 由 build:site 现打包到 /assets/demo/（嵌入件，不算页面；产物不进仓库）。页面无条件挂上这两个属性——
@@ -60,26 +41,89 @@ function liveDemoAttrs(demo, locale, title) {
 }
 
 /**
- * 宣传片位：海报永远在（预加载、首屏最大的图），画面上不压播放键。片子文件进了仓库才出对应的东西：
- * 循环底片 → 静音循环盖在海报上；本语言的整片 → 点画面或点标题下「看片子」按钮就地播有声全片。都没有就只放海报。
+ * 首屏：一句大字、一句小字、下载，下面整宽就是软件正在剪一条片。
+ * 海报永远在（预加载、首屏最大的图），画面上不压字也不压播放键。片子登记了才出对应的东西：
+ * 循环底片静音循环盖在海报上；本语言的整片点画面或点「看片子」就地播。都没有就只放海报。
  */
-function renderFilm(content, shared, locale, poster, fileExists) {
-  const film = shared.promoFilm[locale]
+function renderHero(content, shared, locale, poster, filmSrc, fileExists) {
+  const hero = content.hero
   const loopSrc = typeof shared.promoLoop === 'string' ? shared.promoLoop : shared.promoLoop?.[locale]
-  const frame = renderFilmFrame({
-    poster,
-    alt: content.hero.posterAlt,
-    loopSrc,
-    filmSrc: film,
-    ariaLabel: content.hero.play,
-    eager: true,
-    fileExists,
-  })
-  return `<section class="film-slot" id="film" aria-label="${escapeAttr(content.hero.filmLabel)}">
+  const frame = renderFilmFrame({ poster, alt: hero.posterAlt, loopSrc, filmSrc: shared.promoFilm[locale], ariaLabel: hero.play, eager: true, fileExists })
+  return `<section class="page-hero home-hero" id="top">
   <div class="wrap">
-    ${frame}
+    <h1>${lines(hero.titleLines)}</h1>
+    <p class="lede">${escapeText(hero.lede)}</p>
+    <div class="actions">
+      <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>${filmSrc ? `\n      ${renderWatchFilmLink({ filmSrc, label: hero.play })}` : ''}
+      <span class="caption">${escapeText(hero.platforms)}</span>
+    </div>
+    <div id="film" role="group" aria-label="${escapeAttr(hero.filmLabel)}">${frame}</div>
   </div>
 </section>`
+}
+
+/** 真片子：一条整宽、两条并排。封面是成片里的画面，点一下就地播整片。 */
+const HOME_FILMS = ['ember', 'apex', 'roast']
+
+function renderFilms(content, locale, fileExists) {
+  const [first, ...rest] = HOME_FILMS.map((key) => {
+    const copy = FILMS[key].copy[locale] ?? FILMS[key].copy.en
+    const { full } = filmAssets(key, locale)
+    const frameId = `film-${key}`
+    const frame = renderFilmFrame({ id: frameId, poster: homeStill(`film-${key}`), alt: copy.title, filmSrc: full, ariaLabel: copy.watch, fileExists })
+    const watch = fileExists(full) ? `<div class="actions">${renderWatchFilmLink({ filmSrc: full, targetId: frameId, label: copy.watch })}</div>` : ''
+    return `<article class="stack">${frame}<h3>${escapeText(copy.title)}</h3><p class="body">${escapeText(copy.body)}</p>${watch}</article>`
+  })
+  return `<section class="block" aria-labelledby="films-title">
+  <div class="wrap">
+    <h2 id="films-title">${escapeText(content.films.title)}</h2>
+    <p class="section-intro">${escapeText(content.films.body)}</p>
+    ${first}
+    <div class="card-grid two">${rest.join('')}</div>
+  </div>
+</section>`
+}
+
+/** 每一步放大一处：图来自哪条片子，字就用那条片子的一句话。wide = 整宽、大字。 */
+const HOME_STEPS = [
+  { id: 'script', film: 'river', feature: 'script-rewrite' },
+  { id: 'storyboard', demo: 'list-view', wide: true },
+  { id: 'reference', film: 'pelagic', feature: 'canvas-versions' },
+  { id: 'layer', film: 'kite', feature: 'storyboard-table', wide: true },
+  { id: 'sound', film: 'tempo', feature: 'timeline-audio', wide: true },
+  { id: 'formats', film: 'polar', feature: 'timeline-send-to' },
+]
+
+function renderSteps(content, locale) {
+  const flow = content.flow
+  const guide = HOME_GUIDE_LINKS[locale]?.flowSteps
+  const textLink = (path, label) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, path))}">${escapeText(label)} →</a>`
+  return HOME_STEPS.map((step) => {
+    const copy = step.film ? (FILMS[step.film].copy[locale] ?? FILMS[step.film].copy.en) : null
+    const title = copy ? escapeText(copy.title) : lines(flow.titleLines)
+    const text = `<p class="eyebrow">${escapeText(content.stepLabels[step.id])}</p>
+      <h2 id="step-${step.id}-title">${title}</h2>
+      <p class="body">${escapeText(copy ? copy.body : flow.body)}</p>
+      <div class="actions">${copy
+        ? textLink(`/features#${step.feature}`, copy.watch)
+        : [textLink('/features', flow.more), guide ? textLink(guide.path, guide.label) : ''].join('')}</div>`
+    const figure = copy
+      ? `<figure class="shot">${shotImg(homeShot(`step-${step.id}`, locale), copy.posterAlt)}</figure>`
+      : `<figure class="shot live-slot" data-board="home.flow-live-demo"${liveDemoAttrs(step.demo, locale, flow.liveDemoTitle)}>${shotImg(homeShot('live-demo', locale), flow.shotAlt)}</figure>`
+    const attrs = `class="block${step.wide ? ' loud' : ''}" id="step-${step.id}" aria-labelledby="step-${step.id}-title"`
+    if (step.wide) return `<section ${attrs}>
+  <div class="wrap">
+    <div>${text}</div>
+    ${figure}
+  </div>
+</section>`
+    return `<section ${attrs}>
+  <div class="wrap reading">
+    <div>${text}</div>
+    ${figure}
+  </div>
+</section>`
+  }).join('\n')
 }
 
 function videoGraph(content, shared, locale, poster, pageUrl) {
@@ -122,60 +166,54 @@ const QUICKSTART_GUIDE_ENTRIES = {
   ],
 }
 
-function renderPrice(content, locale) {
-  const price = content.price
-  const extra = HOME_GUIDE_LINKS[locale]?.priceCalc
-  const primary = `<a class="more-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a>`
-  const links = extra
-    ? `<div class="more-links">${primary}<a class="more-link" href="${escapeAttr(localizedPath(locale, extra.path))}">${escapeText(extra.label)} →</a></div>`
-    : primary
+function renderCost(content, locale) {
+  const { yours, price } = content
+  const calculator = HOME_GUIDE_LINKS[locale]?.priceCalc
+  const links = [{ path: '/pricing', label: price.more }, calculator].filter(Boolean)
+    .map((item) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)} →</a>`).join('')
   return `<section class="block" id="price" aria-labelledby="price-title">
+  <div class="wrap">
+    <h2 id="price-title">${lines(yours.titleLines)}</h2>
+    <p class="section-intro">${escapeText(yours.body)}</p>
+    ${renderPriceExamples(locale)}
+  </div>
+</section>
+<section class="block" aria-labelledby="same-models-title">
+  <div class="wrap reading">
+    <div class="stack">
+      <h2 id="same-models-title">${lines(price.titleLines)}</h2>
+      <p class="note">${escapeText(price.body)}</p>
+    </div>
+    <div class="stack">${renderPriceTable(locale)}<div class="actions">${links}</div></div>
+  </div>
+</section>`
+}
+
+function renderQuestions(content, locale) {
+  return `<section class="block" id="questions" aria-labelledby="questions-title">
+  <div class="wrap reading">
+    <h2 id="questions-title">${escapeText(content.footer.faq)}</h2>
+    <div class="stack">
+      ${renderFaqList(homeQuestions(locale))}
+      <a class="text-link" href="${escapeAttr(localizedPath(locale, '/faq'))}">${escapeText(content.questions.more)} →</a>
+    </div>
+  </div>
+</section>`
+}
+
+/** 最后再放一次下载：一句大字，旁边是 Nomi。 */
+function renderClosing(content) {
+  const { closing, hero } = content
+  return `<section class="block closing" id="download" aria-labelledby="download-title-home">
   <div class="wrap pair">
-    <div class="pair-copy stack">
-      <h2 id="price-title">${lines(price.titleLines)}</h2>
-      <p class="body">${escapeText(price.body)}</p>
+    <div>
+      <h2 id="download-title-home">${lines(closing.titleLines)}</h2>
+      <div class="actions">
+        <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>
+        <span class="caption">${escapeText(hero.platforms)}</span>
+      </div>
     </div>
-    <div class="pair-visual">${renderPriceTable(locale)}${links}</div>
-  </div>
-</section>`
-}
-
-function renderYours(content, shared, locale) {
-  const yours = content.yours
-  const ways = yours.ways.map((way) => {
-    const visual = way.id === 'comfyui'
-      ? `<a class="repo-box" href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs} aria-label="${escapeAttr(yours.repoLabel)}">${escapeText(shared.repositoryUrl.replace(/^https:\/\//, ''))} · ${escapeText(shared.licenseName.replace(/-only$/, ''))}</a>`
-      : shotImg(homeShot(way.id, locale), way.shotAlt)
-    return `<article class="way" id="way-${escapeAttr(way.id)}"><h3>${escapeText(way.title)}</h3><p>${escapeText(way.body)}</p>${visual}</article>`
-  }).join('\n      ')
-  return `<section class="block" id="open" aria-labelledby="open-title">
-  <div class="wrap">
-    <div class="stack section-head">
-      <h2 id="open-title">${lines(yours.titleLines)}</h2>
-      <p class="body">${escapeText(yours.body)}</p>
-    </div>
-    <div class="ways">
-      ${ways}
-    </div>
-  </div>
-</section>`
-}
-
-function renderFlow(content, locale) {
-  const flow = content.flow
-  const extra = HOME_GUIDE_LINKS[locale]?.flowSteps
-  const primary = `<a class="more-link" href="${escapeAttr(localizedPath(locale, '/features'))}">${escapeText(flow.more)} →</a>`
-  const links = extra
-    ? `<div class="more-links">${primary}<a class="more-link" href="${escapeAttr(localizedPath(locale, extra.path))}">${escapeText(extra.label)} →</a></div>`
-    : primary
-  return `<section class="block" id="features" aria-labelledby="features-title">
-  <div class="wrap">
-    <div class="stack section-head">
-      <h2 id="features-title">${lines(flow.titleLines)}</h2>
-      <p class="body">${escapeText(flow.body)}</p>
-    </div>
-    <figure class="flow-shot live-slot" data-board="home.flow-live-demo"${liveDemoAttrs('list-view', locale, flow.liveDemoTitle)}>${shotImg(homeShot('canvas', locale), flow.shotAlt)}</figure>
-    ${links}
+    <div><figure class="shot">${shotImg(homeStill('nomi-window'), closing.alt)}</figure></div>
   </div>
 </section>`
 }
@@ -196,27 +234,22 @@ function renderQrRow(c, shared, locale) {
 
 function renderCommunity(content, shared, locale) {
   const c = content.community
+  const links = [[shared.repositoryUrl, 'GitHub'], [shared.discussionUrl, c.discussion], [shared.issuesUrl, c.issues], [shared.bilibiliUrl, c.bilibili]]
+    .map(([href, label]) => `<a class="button" href="${escapeAttr(href)}" ${externalAttrs}>${escapeText(label)}</a>`).join('')
   return `<section class="block" id="community" aria-labelledby="community-title">
-  <div class="wrap">
-    <div class="pair">
-      <div class="pair-copy stack">
-        <p class="section-label">${escapeText(c.label)}</p>
-        <h2 id="community-title">${escapeText(c.title)}</h2>
-        <p class="body">${escapeText(c.description)}</p>
-      </div>
-      <div class="pair-visual">${renderQrRow(c, shared, locale)}</div>
-    </div>
-    <div class="link-row">
-      <a class="button quiet" href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>GitHub</a>
-      <a class="button quiet" href="${escapeAttr(shared.discussionUrl)}" ${externalAttrs}>${escapeText(c.discussion)}</a>
-      <a class="button quiet" href="${escapeAttr(shared.issuesUrl)}" ${externalAttrs}>${escapeText(c.issues)}</a>
-      <a class="button quiet" href="${escapeAttr(shared.bilibiliUrl)}" ${externalAttrs}>${escapeText(c.bilibili)}</a>
-    </div>
-    <div class="teams">
-      <div><h3>${escapeText(c.teamsTitle)}</h3><p>${escapeText(c.teamsDescription)}</p></div>
-      <div class="link-row">
-        <span class="teams-wechat">${escapeText(fillTemplate(c.teamsWechat, { wechatId: shared.wechatId }))}</span>
-        <a class="button quiet" href="${escapeAttr(shared.businessUrl)}" ${externalAttrs}>${escapeText(c.submit)}</a>
+  <div class="wrap reading">
+    <h2 id="community-title">${escapeText(content.footer.community)}</h2>
+    <div class="stack community">
+      <p>${escapeText(c.description)}</p>
+      ${renderQrRow(c, shared, locale)}
+      <div class="actions">${links}</div>
+      <div class="card">
+        <h3>${escapeText(c.teamsTitle)}</h3>
+        <p>${escapeText(c.teamsDescription)}</p>
+        <div class="actions">
+          <a class="button" href="${escapeAttr(shared.businessUrl)}" ${externalAttrs}>${escapeText(c.submit)}</a>
+          <span class="caption">${escapeText(fillTemplate(c.teamsWechat, { wechatId: shared.wechatId }))}</span>
+        </div>
       </div>
     </div>
   </div>
@@ -225,47 +258,55 @@ function renderCommunity(content, shared, locale) {
 
 function renderQuickstartMain(content, shared, version) {
   const q = content.quickstart
+  const locale = content.htmlLang
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
-      ? `<div><p class="latest"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${installHelp(content, escapeText(q.installTip))}</div>`
-      : `<div class="shot"><img src="${escapeAttr(step.image)}" alt="${escapeAttr(step.imageAlt)}" width="1920" height="1080" loading="lazy" decoding="async" /></div>`
-    return `<li class="pair step" id="step-${escapeAttr(step.id)}">
-      <div>
-        <p class="step-label">${escapeText(step.label)}</p>
-        <h2>${escapeText(step.title)}</h2>
-        <p>${escapeText(step.description)}</p>
-      </div>
-      ${aside}
-    </li>`
+      ? `<div class="stack"><p class="caption"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${installHelp(content, escapeText(q.installTip))}</div>`
+      : `<div><figure class="shot"><img src="${escapeAttr(step.image)}" alt="${escapeAttr(step.imageAlt)}" width="1920" height="1080" loading="lazy" decoding="async" /></figure></div>`
+    return `<section class="block step" id="step-${escapeAttr(step.id)}">
+  <div class="wrap pair">
+    <div>
+      <p class="eyebrow">${escapeText(step.label)}</p>
+      <h2>${escapeText(step.title)}</h2>
+      <p class="body">${escapeText(step.description)}</p>
+    </div>
+    ${aside}
+  </div>
+</section>`
   }).join('\n')
-  const faq = q.faq.map((item) => `<details><summary>${escapeText(item.question)}</summary><p>${escapeText(item.answer)}</p></details>`).join('')
-  const locale = content.htmlLang
   // 「我想做 X」与「卡住了」是原一页手册里最有用的两块（2026-09-28 并进来，手册页跳转到这里）。
-  const routes = q.routes.map((route) => `<article class="route" id="route-${escapeAttr(route.id)}">
+  const routes = q.routes.map((route) => `<article class="card" id="route-${escapeAttr(route.id)}">
       <h3>${escapeText(route.title)}</h3>
       <p>${escapeText(route.body)}</p>
-      ${route.link ? `<a href="${escapeAttr(localizedPath(locale, route.link))}">${escapeText(route.linkLabel)} →</a>` : ''}
+      ${route.link ? `<a class="text-link" href="${escapeAttr(localizedPath(locale, route.link))}">${escapeText(route.linkLabel)} →</a>` : ''}
     </article>`).join('\n')
-  const gotchas = q.gotchas.map((item) => `<details id="stuck-${escapeAttr(item.id)}"><summary>${escapeText(item.title)}</summary><p>${escapeText(item.body)}</p></details>`).join('')
+  const answers = (id, title, items) => `<section class="block"${id ? ` id="${id}"` : ''}>
+  <div class="wrap reading">
+    <h2>${escapeText(title)}</h2>
+    ${renderFaqList(items)}
+  </div>
+</section>`
   // 分镜课、对比总表和接单指南只有中英两版，日文上手页不接。
   const entries = locale === 'ja' ? [] : [...(QUICKSTART_GUIDE_ENTRIES[locale] ?? []), lessonEntry(locale), compareEntry(locale)].filter(Boolean)
-  const next = [...q.next, ...entries].map((item) => `<a class="button quiet" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)}</a>`).join('')
-  return `<section class="qs-hero">
+  const next = [...q.next, ...entries].map((item) => `<a class="button" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)}</a>`).join('')
+  return `<section class="page-hero">
   <div class="wrap">
-    <h1 class="display"><span>${escapeText(q.titleLead)}</span> <em>${escapeText(q.titleEmphasis)}</em></h1>
+    <h1><span>${escapeText(q.titleLead)}</span> <em>${escapeText(q.titleEmphasis)}</em></h1>
   </div>
 </section>
-<section class="block qs-steps">
+${steps}
+<section class="block" id="routes">
   <div class="wrap">
-    <ol class="steps">${steps}</ol>
-    <div class="block-head faq-head" id="routes"><h2>${escapeText(q.routesTitle)}</h2></div>
-    <div class="routes">${routes}</div>
-    <div class="block-head faq-head" id="stuck"><h2>${escapeText(q.gotchasTitle)}</h2></div>
-    <div class="faq">${gotchas}</div>
-    <div class="block-head faq-head"><h2>${escapeText(q.faqTitle)}</h2></div>
-    <div class="faq">${faq}</div>
-    <div class="block-head faq-head"><h2>${escapeText(q.nextTitle)}</h2></div>
-    <div class="next-links">${next}<a class="button quiet" href="${escapeAttr(shared.mcpGuideUrl)}" ${externalAttrs}>${escapeText(q.mcpGuide)} ↗</a></div>
+    <h2>${escapeText(q.routesTitle)}</h2>
+    <div class="card-grid">${routes}</div>
+  </div>
+</section>
+${answers('stuck', q.gotchasTitle, q.gotchas.map((item) => ({ id: `stuck-${item.id}`, q: item.title, a: item.body })))}
+${answers('', q.faqTitle, q.faq.map((item) => ({ q: item.question, a: item.answer })))}
+<section class="block">
+  <div class="wrap reading">
+    <h2>${escapeText(q.nextTitle)}</h2>
+    <div class="actions">${next}<a class="button" href="${escapeAttr(shared.mcpGuideUrl)}" ${externalAttrs}>${escapeText(q.mcpGuide)} ↗</a></div>
   </div>
 </section>`
 }
@@ -283,7 +324,7 @@ const faqGraph = (faq, canonical) => ({
 function renderPage(locale, runtimeFacts, pageKey) {
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
-  const heroPoster = homeShot('poster', locale)
+  const heroPoster = homeShot('hero', locale)
   // 测试可以传 runtimeFacts.siteFileExists 换掉「看仓库里有没有这个文件」，验证片子到了以后的样子。
   const fileExists = runtimeFacts.siteFileExists ?? siteFileExists
   const pageUrl = `${runtimeFacts.siteUrl}${pagePath(pageKey, locale)}`
@@ -302,13 +343,14 @@ function renderPage(locale, runtimeFacts, pageKey) {
   }
   const main = pageKey === 'home'
     ? [
-        renderHero(content, runtimeFacts, filmSrc),
-        renderFilm(content, runtimeFacts, locale, heroPoster, fileExists),
-        renderPrice(content, locale),
-        renderYours(content, runtimeFacts, locale),
-        renderFlow(content, locale),
-        renderDownloadBand(locale, { id: 'download', titleLines: content.hero.titleLines }),
+        renderHero(content, runtimeFacts, locale, heroPoster, filmSrc, fileExists),
+        renderFilms(content, locale, fileExists),
+        renderSteps(content, locale),
+        renderCost(content, locale),
+        renderQuestions(content, locale),
         renderCommunity(content, runtimeFacts, locale),
+        renderClosing(content),
+        renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: true }),
       ].join('\n')
     : renderQuickstartMain(content, runtimeFacts, runtimeFacts.version)
   return renderDocument({
@@ -316,7 +358,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
     pageKey,
     runtimeFacts,
     metadata: buildMetadata(locale, page, runtimeFacts),
-    css: pageCss(pageKey),
+    css: pageKey === 'home' ? homeCss : quickstartCss,
     main,
     alternateHref: pagePath(pageKey, otherLocale(locale)),
     heroPoster: pageKey === 'home' ? heroPoster.src : undefined,

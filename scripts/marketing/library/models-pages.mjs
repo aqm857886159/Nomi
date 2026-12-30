@@ -12,7 +12,7 @@ import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
-import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
+import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderCardGrid, renderDownloadBand, renderJump, renderLibraryHero } from './common.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { renderMarkdown } from './markdown.mjs'
@@ -28,7 +28,7 @@ import {
   renderPromptsSection,
 } from './model-detail-sections.mjs'
 import { phonebarObserverJs, renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
-import { libraryCss } from './styles.mjs'
+import { libraryCss, modelCss } from './styles.mjs'
 import { selectWorksForLocale } from './works.mjs'
 
 const KIND_ORDER = ['video', 'image', 'audio']
@@ -151,17 +151,16 @@ function modelCard(model, locale, detailLocale) {
   const facts = model.facts
   const duration = formatDurationRangeText(model, locale)
   const summary = [duration, resolutionsOf(model).at(-1), facts.audio ? copy.model.audioShort : null].filter(Boolean).join(' · ')
-  return renderNodeCard({
-    nodeTitle: editorial?.maker ?? '',
+  return {
     title: editorial?.name ?? model.label,
     // 日文详情暂时指向英文，列表保留唯一的日文简介。
-    body: locale === 'ja' ? copy.models.headlines[model.slug] : null,
+    body: locale === 'ja' ? copy.models.headlines[model.slug] : editorial?.maker ?? null,
     chips: intentLabels(model, locale),
     // A provider name is one label. Wrap between providers, never inside a name.
     meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name.replaceAll(' ', '\u00a0')).join(' · ')}`].filter(Boolean).join('\n'),
     href: editorial ? libraryPaths.model(model.slug) : null,
     locale,
-  }).replace(/^[ \t]+$/gm, '')
+  }
 }
 
 export function renderModelIndex(locale, runtimeFacts, data) {
@@ -173,10 +172,10 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
   const path = localizedPath(locale, libraryPaths.models)
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.models.name, path: libraryPaths.models }]
-  const sections = byKind.map(({ kind, items }) => `<section class="block lib-section" id="${kind}" aria-labelledby="${kind}-title">
+  const sections = byKind.map(({ kind, items }) => `<section class="block" id="${kind}" aria-labelledby="${kind}-title">
   <div class="wrap">
     <div class="section-head"><h2 id="${kind}-title">${escapeText(copy.models.sections[kind])}</h2></div>
-    <div class="card-grid">${items.map((model) => modelCard(model, locale, detailLocale)).join('\n')}</div>
+    ${renderCardGrid(items.map((model) => modelCard(model, locale, detailLocale)))}
   </div>
 </section>`).join('\n')
   const main = [
@@ -299,7 +298,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   if (faqHtml) tocItems.push({ id: 'faq', label: isZh ? '常见问题' : 'FAQ' })
   tocItems.push({ id: 'details', label: isZh ? '详细介绍' : 'Full guide' })
 
-  const tocHtml = `<nav class="mp-toc" aria-label="${isZh ? '本页目录' : 'On this page'}" data-board="model.sticky-toc">${tocItems.map((item) => `<a href="#${escapeAttr(item.id)}">${escapeText(item.label)}</a>`).join('')}</nav>`
+  const tocHtml = `<div class="jump-bar" data-board="model.sticky-toc"><div class="wrap">${renderJump(tocItems, isZh ? '本页目录' : 'On this page')}</div></div>`
 
   const statsHtml = heroStats.length > 0
     ? `<div class="mp-stats" data-board="model.hero-stats">${heroStats.map((s) => `<div class="mp-stat"${s.isPrice ? ' data-hero-price-stat' : ''}><span class="mp-stat-val">${escapeText(s.value)}</span><span class="mp-stat-lbl">${escapeText(s.label)}</span></div>`).join('')}</div>`
@@ -309,27 +308,24 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   const heroPriceAttrs = hasHeroPrice ? ` data-model-hero-price data-checked="${PRICE_CHECKED}"` : ''
   const heroLede = formatHeroLede(editorial, resolvedEvaluations, locale)
 
-  // 首屏三种形态：没有片段 = 只有文字；1 条 = 文字左、片子右；2 条及以上 = 文字带（左模型名，右数字和按钮）+ 下方作品网格
-  const heroMode = { none: 'is-text-only', single: 'is-single', wall: 'is-band' }[works.mode]
-  const heroHtml = `<section class="mp-hero ${heroMode}"${heroPriceAttrs} data-board="model.hero">
-  <div class="mp-hero-copy" data-board="model.hero-copy">
-    <div class="mp-hero-topmeta">
-      ${renderBreadcrumbs(crumbs, locale)}
-      <p class="mp-maker-line">${escapeText(makerParts.join(' · '))}</p>
-    </div>
-    <h1 class="mp-h1">${escapeText(name)}</h1>
-    <p class="mp-lede">${escapeText(heroLede)}</p>
+  // 首屏：左边模型名、一句话、按钮、三个数；只有一条作品时放右半边，两条及以上在下面铺成整宽的墙。
+  const heroCopy = `<div data-board="model.hero-copy">
+      <h1>${escapeText(name)}</h1>
+      <p class="maker-line">${escapeText(makerParts.join(' · '))}</p>
+      <p class="lede">${escapeText(heroLede)}</p>
+      <div class="actions" data-board="model.hero-actions">
+        <a class="button primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>
+        <a class="button" href="#prompts">${isZh ? '抄一条提示词' : 'Copy a prompt'}</a>
+      </div>
+      ${statsHtml}
+    </div>`
+  const topHtml = `<section class="page-hero"${heroPriceAttrs} data-board="model.hero">
+  <div class="wrap">
+    ${renderBreadcrumbs(crumbs, locale)}
+    ${works.mode === 'single' ? `<div class="pair">${heroCopy}${worksWallHtml}</div>` : heroCopy}
+    ${works.mode === 'wall' ? worksWallHtml : ''}
   </div>
-  <div class="mp-hero-aside">
-    ${statsHtml}
-    <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>
-      <a class="mp-pill is-quiet" href="#prompts">${isZh ? '抄一条提示词' : 'Copy a prompt'}</a>
-    </div>
-  </div>
-${works.mode === 'single' ? '  ' + worksWallHtml : ''}
 </section>`
-  const topHtml = `<div class="mp-top">\n${[heroHtml, works.mode === 'wall' ? worksWallHtml : ''].filter(Boolean).join('\n')}\n</div>`
 
   const bottomBandHtml = renderBottomBandAndSources({
     model,
@@ -343,10 +339,7 @@ ${works.mode === 'single' ? '  ' + worksWallHtml : ''}
     pricingMap, metasoPricingMap,
   })
 
-  const main = `<div class="mp-shell">
-${[topHtml, tocHtml, scoresHtml, promptsHtml, priceSectionHtml, faqHtml, detailsHtml].filter(Boolean).join('\n')}
-</div>
-${bottomBandHtml}`
+  const main = [topHtml, tocHtml, scoresHtml, promptsHtml, priceSectionHtml, faqHtml, detailsHtml, bottomBandHtml].filter(Boolean).join('\n')
 
   const extraScripts = [phonebarObserverJs(), ...(works.mode === 'none' ? [] : [worksWallClientJs()])]
 
@@ -389,7 +382,7 @@ ${bottomBandHtml}`
     pageKey: 'models',
     runtimeFacts,
     metadata,
-    css: libraryCss(),
+    css: modelCss(),
     main,
     alternateHref: localizedPath(otherLocale(locale), libraryPaths.model(model.slug)),
     extraScripts,

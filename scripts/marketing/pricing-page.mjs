@@ -5,6 +5,7 @@ import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from './fil
 import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
+import { priceCss } from './styles.mjs'
 import { PRICE_CHECKED, renderAllPricesTable, renderPriceExamples } from './prices.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from './shell.mjs'
 
@@ -88,21 +89,21 @@ export function renderPricingPage(locale, runtimeFacts) {
     crumbs,
     locale,
   })}
-<section class="pricing-section">
+<section class="block">
   <div class="wrap">
     <h2>${escapeText(page.examplesTitle)}</h2>
     ${renderPriceExamples(locale)}
-    <a class="pricing-more" data-board="pricing.calculator-link" href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(page.calculator)} →</a>
+    <a class="text-link" data-board="pricing.calculator-link" href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(page.calculator)} →</a>
   </div>
 </section>
 ${renderFilmShowcase({ filmKey: 'ember', locale, id: 'look-test' })}
-<section class="pricing-section">
+<section class="block">
   <div class="wrap">
     <h2>${escapeText(page.tableTitle)}</h2>
     ${renderAllPricesTable(locale, (slug) => localizedPath(locale, `/models/${slug}`))}
-    <details class="pricing-sources">
+    <details class="attribution">
       <summary>${escapeText(page.sources)} · ${PRICE_CHECKED}</summary>
-      <ul>${sources}</ul>
+      <ul class="bullets">${sources}</ul>
     </details>
   </div>
 </section>
@@ -121,58 +122,11 @@ ${renderDownloadBand(locale)}`
     pageKey: 'pricing',
     runtimeFacts,
     metadata,
-    css: libraryCss() + filmShowcaseCss + pricingCss,
+    css: libraryCss() + filmShowcaseCss + priceCss,
     main,
     alternateHref: byLocale[otherLocale(locale)].path,
   })
 }
-
-const pricingCss = `
-.lib-hero .lede { max-width: none; word-break: keep-all; overflow-wrap: anywhere; }
-.pricing-section { padding-block: 40px 56px; }
-.pricing-section h2 { margin: 0 0 24px; font-size: clamp(26px, 2.8vw, 36px); }
-.price-examples ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--line); }
-.price-examples li { display: grid; gap: 10px; padding: 28px 24px; }
-.price-examples li + li { border-left: 1px solid var(--line); }
-.price-examples li:first-child { padding-left: 0; }
-.price-example-name { font-size: 17px; color: var(--ink); }
-.price-examples strong { font-weight: 500; font-size: clamp(40px, 5vw, 64px); line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.price-example-shots, .price-examples p { font-size: 15px; color: var(--ink-3); }
-.price-examples p { margin: 16px 0 0; }
-.pricing-more { display: inline-block; margin-top: 20px; font-size: 16px; color: var(--accent); text-decoration: none; }
-.pricing-more:hover { text-decoration: underline; }
-.pricing-section .price-table table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 16px; text-align: left; }
-.pricing-section .price-table th, .pricing-section .price-table td { padding: 14px 0; vertical-align: baseline; font-weight: 400; border-top: 1px solid var(--line-soft); }
-.pricing-section .price-table thead th { border-top: 0; padding-top: 0; font-size: 14px; color: var(--ink-3); }
-.pricing-section .price-table thead th:first-child { width: 50%; }
-.pricing-section .price-table tbody th a { color: var(--ink); text-decoration: none; }
-.pricing-section .price-table tbody th a:hover { color: var(--accent); }
-.pricing-section .price-table .price-group th { padding-top: 36px; font-size: 18px; font-weight: 500; color: var(--ink); border-top-color: var(--line); }
-.price-official { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.price-apimart { font-variant-numeric: tabular-nums; }
-.price-apimart .price-unit { margin-left: 8px; font-size: 14px; color: var(--ink-3); }
-.pricing-sources { margin-top: 16px; font-size: 14px; color: var(--ink-3); }
-.pricing-sources summary { cursor: pointer; }
-.pricing-sources ul { margin: 12px 0 0; padding-left: 1.2em; display: grid; gap: 6px; }
-.pricing-sources a { color: var(--ink-2); }
-@media (max-width: 640px) {
-  .lib-title em { display: block; }
-  .price-examples ul { grid-template-columns: 1fr; }
-  .price-examples li, .price-examples li:first-child { grid-template-columns: 1fr auto; align-items: baseline; padding: 18px 0; }
-  .price-examples li + li { border-left: 0; border-top: 1px solid var(--line); }
-  .price-examples strong { font-size: 34px; grid-row: span 2; }
-  .price-example-name { grid-column: 1; }
-  .price-example-shots { grid-column: 1; grid-row: 2; }
-  .price-examples strong { grid-column: 2; grid-row: 1 / span 2; }
-  .pricing-section .price-table table { font-size: 15px; }
-  .pricing-section .price-table th, .pricing-section .price-table td { padding-right: 10px; }
-  .pricing-section .price-table thead th:first-child { width: 48%; }
-  .pricing-section .price-table thead th:nth-child(2) { width: 20%; }
-  .price-apimart .price-unit { display: block; margin: 2px 0 0; }
-  /* 日文「100万トークンあたり」放不下时只在零宽断点处换行，不把「トークン」拆开 */
-  :lang(ja) .price-apimart .price-unit { word-break: keep-all; }
-}
-`
 
 export function pricingPages() {
   return [{ render: renderPricingPage, output: { 'zh-CN': 'marketing/pricing.html', en: 'marketing/en/pricing.html' } }]

@@ -6,7 +6,7 @@ import { contentByLocale } from './content.mjs'
 import { FILMS, filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from './films.mjs'
 import { libraryPaths } from './library/data.mjs'
 import { lessonLink } from './watch-pages.mjs'
-import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
+import { renderDownloadBand, renderJump, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from './shell.mjs'
@@ -329,7 +329,7 @@ export function assertFeaturesParity() {
 export function renderFeatures(locale, runtimeFacts) {
   const content = contentByLocale[locale]
   const page = featuresByLocale[locale]
-  const flow = `<nav class="flow" aria-label="${escapeAttr(page.flowLabel)}"><ol>${page.items.map((item) => `<li><a href="#${escapeAttr(item.id)}">${escapeText(item.kicker)}</a></li>`).join('')}</ol></nav>`
+  const flow = renderJump(page.items.map((item) => ({ id: item.id, label: item.kicker })), page.flowLabel)
   let shotIndex = 0
   const sections = page.items.map((item, index) => {
     if (item.film) {
@@ -340,36 +340,33 @@ export function renderFeatures(locale, runtimeFacts) {
         link: item.link,
         extraHtml: lessonLink(item.id, locale),
         eager: index === 0,
-        tag: 'article',
-        className: 'film-showcase',
-        wrap: false,
       })
     }
     const shot = featureShotFor(item.id, locale)
     const flip = shotIndex++ % 2 ? ' flip' : ''
-    const link = item.link ? `<a class="feature-link" href="${escapeAttr(localizedPath(locale, item.link.path))}">${escapeText(item.link.label)} →</a>` : ''
-    return `<article class="pair feature-row${flip}" id="${escapeAttr(item.id)}">
-  <div class="feature-copy">
-    <h2>${escapeText(item.title)}</h2>
-    <p class="body">${escapeText(item.body)}</p>
-    <ul class="feature-points">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
-    ${link}${lessonLink(item.id, locale)}
+    const link = item.link ? `<a class="text-link" href="${escapeAttr(localizedPath(locale, item.link.path))}">${escapeText(item.link.label)} →</a>` : ''
+    return `<section class="block" id="${escapeAttr(item.id)}">
+  <div class="wrap pair${flip}">
+    <div class="feature-copy">
+      <h2>${escapeText(item.title)}</h2>
+      <p class="body">${escapeText(item.body)}</p>
+      <ul class="bullets">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
+      <div class="actions">${link}${lessonLink(item.id, locale)}</div>
+    </div>
+    <figure class="shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async" /></figure>
   </div>
-  <figure class="feature-shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async" /></figure>
-</article>`
+</section>`
   }).join('\n')
   const main = `${renderLibraryHero({ eyebrow: page.eyebrow, titleLead: page.titleLead, titleEmphasis: page.titleEmphasis, lede: page.lede, locale })}
-<section class="block features-body">
-  <div class="wrap">
-    ${flow}
-    ${sections}
-    <div class="feature-limits">
-      <div><h2>${escapeText(page.limitsTitle)}</h2><ul>${page.limits.map((limit) => `<li>${escapeText(limit)}</li>`).join('')}</ul></div>
-      <div><h2>${escapeText(page.localTitle)}</h2><p>${escapeText(page.localBody)}</p></div>
-    </div>
-    ${renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: true, wrap: false })}
+<div class="jump-bar"><div class="wrap">${flow}</div></div>
+${sections}
+<section class="block">
+  <div class="wrap card-grid two">
+    <div class="card"><h3>${escapeText(page.limitsTitle)}</h3><ul class="bullets">${page.limits.map((limit) => `<li>${escapeText(limit)}</li>`).join('')}</ul></div>
+    <div class="card"><h3>${escapeText(page.localTitle)}</h3><p>${escapeText(page.localBody)}</p></div>
   </div>
 </section>
+${renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: true })}
 ${renderDownloadBand(locale)}`
   const metadata = buildMetadata(locale, {
     path: page.path,
@@ -379,49 +376,8 @@ ${renderDownloadBand(locale)}`
     alternates: localizedRoutes(page.path),
     breadcrumbs: [{ name: locale === 'ja' ? 'ホーム' : locale === 'zh-CN' ? '首页' : 'Home', path: localizedPath(locale, '/') }, { name: page.eyebrow, path: page.path }],
   }, runtimeFacts)
-  return renderDocument({ locale, pageKey: 'features', runtimeFacts, metadata, css: libraryCss() + filmShowcaseCss + featuresCss, main, alternateHref: featuresByLocale[otherLocale(locale)].path })
+  return renderDocument({ locale, pageKey: 'features', runtimeFacts, metadata, css: libraryCss() + filmShowcaseCss, main, alternateHref: featuresByLocale[otherLocale(locale)].path })
 }
-
-const featuresCss = `
-.features-body { padding-block: 24px 56px; }
-.flow ol { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.flow li { display: flex; align-items: center; }
-.flow a {
-  display: inline-flex; align-items: center; padding: 7px 14px;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--paper);
-  font-family: var(--font-ui); font-size: 13px; text-decoration: none; color: var(--ink-2);
-  transition: border-color .16s ease, color .16s ease, background .16s ease;
-}
-.flow a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
-.feature-row { padding-block: 64px; border-bottom: 1px solid var(--line-soft); }
-@media (max-width: 768px) { .feature-row { padding-block: 40px; } }
-.feature-row h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); line-height: 1.2; }
-.feature-row .body { margin-top: 12px; color: var(--ink-2); }
-.feature-points { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 9px; }
-.feature-points li { position: relative; padding-left: 22px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
-.feature-points li::before {
-  content: ""; position: absolute; left: 2px; top: 0.56em;
-  width: 10px; height: 5px; border-left: 1.8px solid var(--accent); border-bottom: 1.8px solid var(--accent);
-  transform: rotate(-45deg);
-}
-.feature-link {
-  display: inline-flex; align-items: center; gap: 6px; margin-top: 20px;
-  font-family: var(--font-ui); font-size: 14px; font-weight: 500; color: var(--accent); text-decoration: none;
-}
-.feature-link:hover { text-decoration: underline; }
-.feature-link + .feature-link { display: flex; width: fit-content; margin-top: 12px; }
-.feature-shot {
-  margin: 0; border-radius: var(--radius-lg); overflow: hidden;
-  border: 1px solid var(--line); background: var(--ground);
-}
-.feature-shot img { width: 100%; height: auto; display: block; }
-.feature-limits { margin-top: 52px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-@media (max-width: 760px) { .feature-limits { grid-template-columns: 1fr; } }
-.feature-limits > div { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 24px 26px; }
-.feature-limits h2 { margin: 0; font-size: 20px; }
-.feature-limits ul, .feature-limits p { margin: 12px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.65; }
-.feature-limits ul { padding-left: 1.2em; display: grid; gap: 6px; }
-`
 
 export function featurePages() {
   return [{ render: renderFeatures, output: { 'zh-CN': 'marketing/features.html', en: 'marketing/en/features.html' } }]

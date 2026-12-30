@@ -2,6 +2,7 @@
 // 1) 为每份资料生成一份中英日共用的独立小页（/skills/<skill>/files/<slug>，noindex，不进 sitemap）；
 // 2) 在技能详情页底部渲染「里面的资料」双栏阅读器（1 份时直接摊开，多份时左侧目录 + 右侧正文，手机端目录收成下拉）；
 // 3) 重写技能正文与资料互引里的相对路径与行内代码路径；指向不存在文件的去掉链接只留文字并登记清单。
+import { skillPageCss } from './styles.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -316,9 +317,9 @@ export function renderReferencesSection(item, refs, locale, missingCollector = n
       : ''
     const displayTitle = tocTitleForLocale(only, locale)
     return `<section class="block skill-refs skill-refs-single" id="skill-refs" aria-labelledby="skill-refs-title" data-ref-single data-ref-locale="${escapeAttr(locale)}">
-  <div class="wrap">
-    <div class="measure">
-      <div class="section-head"><h2 id="skill-refs-title">${escapeText(copy.skill.refsHeading)}</h2></div>
+  <div class="wrap reading">
+    <h2 id="skill-refs-title">${escapeText(copy.skill.refsHeading)}</h2>
+    <div class="ref-pane">
       <h3 class="ref-pane-title" id="${escapeAttr(only.refId)}">${escapeText(displayTitle)}</h3>
       ${langBanner}
       <div class="prose ref-pane-body" data-ref-body${isJa ? ` data-ref-autoload-url="${escapeAttr(only.subpageUrl)}"` : ''}${!isJa && only.lang !== locale ? ` lang="${escapeAttr(only.lang)}"` : ''}>${rendered}</div>
@@ -361,13 +362,13 @@ export function renderReferencesSection(item, refs, locale, missingCollector = n
 
   return `<section class="block skill-refs" id="skill-refs" aria-labelledby="skill-refs-title" data-ref-reader data-ref-locale="${escapeAttr(locale)}">
   <div class="wrap">
-    <div class="section-head"><h2 id="skill-refs-title">${escapeText(copy.skill.refsHeading)}</h2><span class="stage-count">${refs.length}</span></div>
+    <div class="section-head"><h2 id="skill-refs-title">${escapeText(copy.skill.refsHeading)}</h2><span class="count">${refs.length}</span></div>
     <div class="ref-mobile-bar">
       <label class="visually-hidden" for="ref-select">${escapeText(copy.skill.refsSelectLabel)}</label>
       <select id="ref-select" class="ref-select" data-ref-select>${selectOptions}</select>
     </div>
-    <div class="ref-reader cols">
-      <nav class="ref-toc" aria-label="${escapeAttr(copy.skill.refsHeading)}">${tocBody}</nav>
+    <div class="reading">
+      <nav class="toc ref-toc" aria-label="${escapeAttr(copy.skill.refsHeading)}">${tocBody}</nav>
       <div class="ref-pane" data-ref-pane>
         <div class="ref-pane-head">
           <h3 class="ref-pane-title" data-ref-heading>${escapeText(firstTitle)}</h3>
@@ -379,35 +380,6 @@ export function renderReferencesSection(item, refs, locale, missingCollector = n
   </div>
 </section>`
 }
-
-const SUBPAGE_CSS = `:root{color-scheme:dark;--ground:#0b0b0c;--paper:#131316;--ink:#ece8df;--ink-2:#c8c3b8;--ink-3:#9a958b;--line:rgba(236,232,223,.12);--line-soft:rgba(236,232,223,.07);--accent:#7db4ff;--radius:14px;--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.8 var(--font-ui);-webkit-font-smoothing:antialiased;text-wrap:pretty}
-a{color:var(--accent);text-underline-offset:3px}
-.ref-topbar{position:sticky;top:0;z-index:10;background:rgba(11,11,12,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.ref-topbar-inner{max-width:760px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
-.ref-topbar a{text-decoration:none;font-weight:500}
-.ref-topbar a:hover{text-decoration:underline}
-.ref-subpage-wrap{max-width:760px;margin:0 auto;padding:36px 20px 72px}
-.ref-subpage-head{margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
-.ref-subpage-head h1{margin:0;font-size:clamp(26px,3.6vw,36px);line-height:1.25;color:var(--ink)}
-.prose{font-size:17px;line-height:1.8;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
-.prose h1,.prose h2{margin:36px 0 12px;font-size:24px;line-height:1.3;color:var(--ink)}
-.prose h2:first-child,.prose h1:first-child{margin-top:0}
-.prose h3{margin:26px 0 8px;font-size:19px;color:var(--ink)}
-.prose h4{margin:20px 0 6px;font-size:17px;color:var(--ink)}
-.prose p,.prose ul,.prose ol{margin:12px 0 0}
-.prose ul,.prose ol{padding-left:1.35em}
-.prose li+li{margin-top:6px}
-.prose strong{color:var(--ink)}
-.prose code{font-family:var(--font-mono);font-size:.88em;background:var(--line-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
-.prose pre{margin:16px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
-.prose pre code{background:none;padding:0;font-size:inherit}
-.prose table{display:block;width:100%;overflow-x:auto;border-collapse:collapse;margin-top:16px;font-size:15px}
-.prose th,.prose td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
-.prose th{color:var(--ink);font-weight:700}
-.prose blockquote{margin:16px 0 0;padding:2px 0 2px 16px;border-left:3px solid var(--accent);color:var(--ink-3)}
-.prose hr{border:0;border-top:1px solid var(--line);margin:28px 0}`
 
 /** 为单份附属资料生成中英日共用的轻量小页：noindex、不进站点地图、顶上有返回技能页的路。 */
 export function renderReferenceSubpage(item, ref, refs, runtimeFacts, missingCollector = null) {
@@ -431,20 +403,20 @@ export function renderReferenceSubpage(item, ref, refs, runtimeFacts, missingCol
 <meta name="robots" content="noindex,follow" />
 <title>${escapeText(ref.title)} · ${escapeText(parentTitle)}｜Nomi</title>
 <link rel="canonical" href="${escapeAttr(canonical)}" />
-<style>${SUBPAGE_CSS}</style>
+<style>${skillPageCss()}</style>
 </head>
 <body>
-<header class="ref-topbar">
-  <div class="ref-topbar-inner">
-    <a href="${escapeAttr(parentPath)}">← 返回「${escapeText(parentTitle)}」</a>
-    <a href="${escapeAttr(readerHash)}">在技能页中阅读</a>
+<main id="main" class="page-hero">
+  <div class="wrap reading">
+    <nav class="toc"><ul>
+      <li><a href="${escapeAttr(parentPath)}">返回「${escapeText(parentTitle)}」</a></li>
+      <li><a href="${escapeAttr(readerHash)}">在技能页中阅读</a></li>
+    </ul></nav>
+    <div class="ref-pane">
+      <h1>${escapeText(ref.title)}</h1>
+      <article class="prose ref-doc-body ref-pane-body" data-ref-id="${escapeAttr(ref.refId)}" data-ref-lang="${escapeAttr(ref.lang)}" data-ref-title="${escapeAttr(ref.title)}">${html}</article>
+    </div>
   </div>
-</header>
-<main id="main" class="ref-subpage-wrap">
-  <header class="ref-subpage-head">
-    <h1>${escapeText(ref.title)}</h1>
-  </header>
-  <article class="prose ref-doc-body" data-ref-id="${escapeAttr(ref.refId)}" data-ref-lang="${escapeAttr(ref.lang)}" data-ref-title="${escapeAttr(ref.title)}">${html}</article>
 </main>
 </body>
 </html>

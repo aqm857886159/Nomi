@@ -1,52 +1,65 @@
-/* 教程站样式：A 稿「片场暗房」（D-1207-site-style-a），统一映射到官网设计 token，全站只有暗色一套。 */
+/* 教程站样式：不另起一套数，只把 Starlight 的变量接到官网的底子上（scripts/marketing/tokens.css，由 astro.config.mjs 先引入）。
+   这里直接写字号、颜色、圆角、间距或宽度的数，check:site 当场红（scripts/lib/siteStyleRules.mjs）。只有暗色一套。 */
 
 :root,
 :root[data-theme='dark'],
 :root[data-theme='light'] {
   color-scheme: dark;
-  --nomi-ground: #0b0b0c;
-  --nomi-bg-soft: #1a1a1d;
-  --nomi-paper: #141416;
-  --nomi-ink: #f2efe8;
-  --nomi-ink-2: #b9b4aa;
-  --nomi-ink-3: #8e897f;
-  --nomi-ink-4: #6a665e;
-  --nomi-line: #24231f;
-  --nomi-line-soft: #1a1a1d;
-  --nomi-accent: #7db4ff;
-  --nomi-accent-soft: #1a2433;
-  --nomi-accent-ink: #a8cbff;
 
-  --sl-color-white: var(--nomi-ink);
-  --sl-color-gray-1: var(--nomi-ink);
-  --sl-color-gray-2: var(--nomi-ink-2);
-  --sl-color-gray-3: var(--nomi-ink-3);
-  --sl-color-gray-4: var(--nomi-ink-4);
-  --sl-color-gray-5: var(--nomi-line);
-  --sl-color-gray-6: var(--nomi-line-soft);
-  --sl-color-gray-7: var(--nomi-paper);
-  --sl-color-black: var(--nomi-ground);
-  --sl-color-accent-low: var(--nomi-accent-soft);
-  --sl-color-accent: var(--nomi-accent);
-  --sl-color-accent-high: var(--nomi-accent-ink);
-  --sl-color-blue-low: var(--nomi-accent-soft);
-  --sl-color-blue: var(--nomi-accent);
-  --sl-color-blue-high: var(--nomi-accent-ink);
-  --sl-color-bg-inline-code: var(--nomi-bg-soft);
-}
+  --sl-color-white: var(--fg-primary);
+  --sl-color-gray-1: var(--fg-primary);
+  --sl-color-gray-2: var(--fg-secondary);
+  --sl-color-gray-3: var(--fg-secondary);
+  --sl-color-gray-4: var(--fg-muted);
+  --sl-color-gray-5: var(--border-subtle);
+  --sl-color-gray-6: var(--bg-surface);
+  --sl-color-gray-7: var(--bg-surface);
+  --sl-color-black: var(--bg-canvas);
+  --sl-color-text: var(--fg-secondary);
+  --sl-color-text-accent: var(--accent);
+  --sl-color-accent-low: var(--accent-tint);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--accent);
+  --sl-color-blue-low: var(--accent-tint);
+  --sl-color-blue: var(--accent);
+  --sl-color-blue-high: var(--accent);
+  --sl-color-bg: var(--bg-canvas);
+  --sl-color-bg-nav: var(--bg-canvas);
+  --sl-color-bg-sidebar: var(--bg-canvas);
+  --sl-color-bg-inline-code: var(--bg-surface);
+  --sl-color-hairline: var(--border-subtle);
+  --sl-color-hairline-light: var(--border-subtle);
+  --sl-color-hairline-shade: var(--border-subtle);
 
-:root {
-  --sl-color-bg: var(--nomi-ground);
-  --sl-color-bg-nav: rgba(11, 11, 12, 0.86);
-  --sl-color-bg-sidebar: var(--nomi-ground);
-  --sl-color-hairline: var(--nomi-line);
-  --sl-color-hairline-light: var(--nomi-line-soft);
-  --sl-color-hairline-shade: var(--nomi-line);
-  --sl-font: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
-  --sl-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --sl-content-width: 46rem;
-  --sl-text-body: 1rem;
-  --sl-line-height: 1.75;
+  --sl-font: var(--font-sans);
+  --sl-font-mono: var(--font-mono);
+
+  /* 字号：全部落到底子的六档里 */
+  --sl-text-2xs: var(--text-caption);
+  --sl-text-xs: var(--text-caption);
+  --sl-text-sm: var(--text-caption);
+  --sl-text-base: var(--text-body);
+  --sl-text-lg: var(--text-body);
+  --sl-text-xl: var(--text-lead);
+  --sl-text-2xl: var(--text-lead);
+  --sl-text-3xl: var(--text-h2);
+  --sl-text-4xl: var(--text-h2);
+  --sl-text-5xl: var(--text-hero);
+  --sl-text-6xl: var(--text-hero);
+  --sl-text-h1: var(--text-hero);
+  --sl-text-h2: var(--text-h2);
+  --sl-text-h3: var(--text-lead);
+  --sl-text-h4: var(--text-body);
+  --sl-text-h5: var(--text-body);
+  --sl-text-h6: var(--text-caption);
+  --sl-line-height: var(--leading-body);
+  --sl-line-height-headings: var(--leading-heading);
+
+  --sl-content-width: var(--track-prose);
+  --sl-sidebar-width: var(--rail-toc);
+  --sl-nav-height: var(--header-height);
+  --sl-content-pad-x: var(--gutter);
+
   /* 换行规则的唯一主人（与主站 styles.mjs 的 body 同一条默认，会继承）：别在各选择器上再写 text-wrap */
   text-wrap: balance;
 }
@@ -55,132 +68,108 @@
    标题单独成块，balance 才作用在它自己身上（换行规则仍只有上面根上那一条）。 */
 .pagination-links .link-title {
   display: block;
+  font-size: var(--text-lead);
 }
 
-/* 与主站 A 稿一致：标题统一用宋体衬线（Noto Serif SC），只有暗色一套，隐藏旧日/夜开关 */
+/* 只有暗色一套，藏掉日夜开关 */
 starlight-theme-select {
   display: none !important;
 }
 
-header.header {
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--nomi-line-soft);
-}
-
-.sl-markdown-content h1,
-.sl-markdown-content h2,
-.sl-markdown-content h3,
+.sl-markdown-content :is(h1, h2, h3, h4),
 h1#_top {
-  font-family: 'Noto Serif SC', Georgia, 'Songti SC', serif;
   font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--nomi-ink);
+  letter-spacing: -0.02em;
+  color: var(--fg-primary);
+}
+h1#_top {
+  line-height: var(--leading-tight);
 }
 
-/* 顶栏：衬线字标 + mono 徽标 + 官网导航 */
+/* 顶栏：和主站同一个字标、同一档字 */
 .nomi-brand {
   display: inline-flex;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  gap: var(--space-2);
   text-decoration: none;
-  color: var(--nomi-ink);
+  color: var(--fg-primary);
 }
 .nomi-brand .wordmark {
-  font-family: 'Noto Serif SC', Georgia, 'Songti SC', serif;
   font-weight: 700;
-  font-size: 22px;
+  font-size: var(--text-lead);
   letter-spacing: -0.02em;
   line-height: 1;
 }
 .nomi-brand .docs-tag {
-  font-family: var(--sl-font-mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--nomi-accent);
-  background: var(--nomi-accent-soft);
-  border: 1px solid rgba(125, 180, 255, 0.25);
-  border-radius: 999px;
-  padding: 3px 10px;
+  font-size: var(--text-caption);
+  color: var(--fg-secondary);
 }
 .nomi-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 22px;
-  font-size: 14px;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-caption);
 }
-.nomi-nav a {
-  color: var(--nomi-ink-2);
+.nomi-nav a,
+.nomi-locale {
+  color: var(--fg-secondary);
+  font-size: var(--text-caption);
   text-decoration: none;
   white-space: nowrap;
-  transition: color 0.16s ease;
 }
-.nomi-nav a:hover {
-  color: var(--nomi-ink);
+.nomi-nav a:hover,
+.nomi-locale:hover {
+  color: var(--accent);
 }
 .nomi-nav a.nomi-download {
   font-weight: 600;
-  color: var(--nomi-accent);
-}
-.nomi-locale {
-  font-family: var(--sl-font-mono);
-  font-size: 12px;
-  color: var(--nomi-ink-2);
-  background: var(--nomi-paper);
-  border: 1px solid var(--nomi-line);
-  border-radius: 999px;
-  padding: 6px 12px;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: border-color 0.16s ease, color 0.16s ease;
-}
-.nomi-locale:hover {
-  color: var(--nomi-ink);
-  border-color: var(--nomi-accent);
+  color: var(--fg-primary);
 }
 @media (max-width: 49.99rem) {
   .nomi-nav {
     flex-direction: column;
-    padding-block: 0.5rem;
+    padding-block: var(--space-2);
   }
   .nomi-nav a {
-    font-size: 16px;
-    padding-block: 6px;
+    font-size: var(--text-body);
+    padding-block: var(--space-1);
   }
-  /* 菜单底部：语言胶囊别跟着左边那一列链接拉成长条。 */
+  /* 菜单底部：语言入口别跟着左边那一列链接拉成长条。 */
   .mobile-preferences {
     align-items: flex-start;
   }
 }
 
-/* 正文里的截图和短动图：暗房电影感发光边框 */
+/* 正文里的截图和短动图：和主站同一个框 */
 .sl-markdown-content img,
 .sl-markdown-content video {
-  border: 1px solid var(--nomi-line);
-  border-radius: 14px;
-  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.48), 0 0 60px rgba(125, 180, 255, 0.08);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
 }
 .sl-markdown-content figure {
-  margin: 1.5rem 0;
+  margin: var(--space-4) 0;
 }
 .sl-markdown-content figcaption {
-  margin-top: 0.6rem;
-  font-family: var(--sl-font-mono);
-  font-size: 0.8125rem;
-  color: var(--nomi-ink-3);
+  margin-top: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--fg-secondary);
 }
 
 /* 提示框、侧边栏当前项与卡片 */
 .sidebar-content a[aria-current='page'] {
-  background: var(--nomi-accent-soft);
-  color: var(--nomi-accent-ink);
-  border: 1px solid rgba(125, 180, 255, 0.28);
+  background: var(--accent-tint);
+  color: var(--accent);
 }
 .starlight-aside {
-  border-radius: 12px;
-  background: var(--nomi-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+}
+.starlight-aside__title {
+  font-size: var(--text-body);
 }
 .card {
-  background: var(--nomi-paper);
-  border-color: var(--nomi-line);
-  border-radius: 14px;
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  border-radius: var(--radius-card);
 }

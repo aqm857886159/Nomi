@@ -6,11 +6,12 @@ import { buildMetadata } from '../metadata.mjs'
 import { localizedRoutes } from '../routes.mjs'
 import { fitDescription } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
-import { authorCredit, copyFor, localized, renderAttribution, renderBreadcrumbs, renderCopyButton, renderDownloadBand, renderLibraryHero, renderNodeCard, renderPromptText } from './common.mjs'
+import { authorCredit, copyFor, localized, renderAttribution, renderCardGrid, renderLibraryBand, renderLibraryHero, renderPromptBlock } from './common.mjs'
 import { libraryPaths } from './data.mjs'
 import { isEnglishText, localizedChanges, skillChineseBody, skillSummary, skillTitle } from './skill-i18n.mjs'
 import { loadSkillReferences, renderReferencesSection, renderSkillMarkdown, SKILL_REF_READER_JS } from './skill-references.mjs'
 import { skillStages } from './skill-stages.mjs'
+import { skillMedia, skillStrips } from './skill-stills.mjs'
 import { skillPageCss } from './styles.mjs'
 
 const appliesToLabel = (item, locale) => item.appliesTo.map((kind) => copyFor(locale).kindWord[kind] ?? kind).join(' · ')
@@ -45,7 +46,7 @@ function renderSkillBody(item, group, locale, refs) {
       `<p>${escapeText(`${kindText}（${stageText} · ${appliesToLabel(item, 'ja')}）`)}</p>`,
       `<h2 id="original-spec">${escapeText(copy.skill.jaFullSpecHeading)}</h2>`,
       `<p>${escapeText(copy.skill.jaFullSpecBody)}</p>`,
-      `<p class="skill-lang-links"><a href="${escapeAttr(enHref)}">${escapeText(copy.skill.jaOpenEn)}</a> · <a href="${escapeAttr(zhHref)}">${escapeText(copy.skill.jaOpenZh)}</a></p>`,
+      `<p><a href="${escapeAttr(enHref)}">${escapeText(copy.skill.jaOpenEn)}</a> · <a href="${escapeAttr(zhHref)}">${escapeText(copy.skill.jaOpenZh)}</a></p>`,
     ].join('\n')
     return { html, toc: [], bodyLang: 'ja' }
   }
@@ -54,11 +55,11 @@ function renderSkillBody(item, group, locale, refs) {
     const summary = skillSummary(item, locale)
     const isEnPrompt = isEnglishText(item.body)
     const explain = locale === 'zh-CN' && isEnPrompt
-      ? `<p class="prompt-explain">${escapeText(copy.skill.recipeExplainLead)}${escapeText(summary)}</p>\n<p class="prompt-explain">${escapeText(copy.skill.recipeSlotTip)}</p>`
-      : `<p class="prompt-explain">${escapeText(summary)}</p>${locale === 'en' ? `\n<p class="prompt-explain">${escapeText(copy.skill.recipeSlotTip)}</p>` : ''}`
+      ? `<p>${escapeText(copy.skill.recipeExplainLead)}${escapeText(summary)}</p>\n<p>${escapeText(copy.skill.recipeSlotTip)}</p>`
+      : `<p>${escapeText(summary)}</p>${locale === 'en' ? `\n<p>${escapeText(copy.skill.recipeSlotTip)}</p>` : ''}`
     const recipeId = 'recipe'
-    const html = `<h2 id="${recipeId}">${escapeText(copy.skill.recipeHeading)}</h2>\n${explain}\n<div class="prompt-block recipe">${renderPromptText(item.body, `${recipeId}-text`)}${renderCopyButton(`${recipeId}-text`, locale)}</div>\n`
-    return { html, toc: [], bodyLang: locale }
+    const html = `${explain}\n${renderPromptBlock(item.body, `${recipeId}-text`, locale)}\n`
+    return { html, toc: [], bodyLang: locale, label: { id: recipeId, text: copy.skill.recipeHeading } }
   }
 
   const bodyText = locale === 'zh-CN' ? skillChineseBody(item.name, item.body) : item.body
@@ -72,7 +73,7 @@ function renderSkillBody(item, group, locale, refs) {
   const text = recipe.split('\n').slice(1).join('\n').trim()
   const after = renderSkillMarkdown({ skillName: item.name, markdown: sections.slice(recipeIndex + 1).join(''), refs, idPrefix: 'b-' })
   const recipeId = 'recipe'
-  const recipeHtml = `<h2 id="${recipeId}">${escapeText(heading)}</h2>\n<div class="prompt-block recipe">${renderPromptText(text, `${recipeId}-text`)}${renderCopyButton(`${recipeId}-text`, locale)}</div>\n`
+  const recipeHtml = `<h2 id="${recipeId}">${escapeText(heading)}</h2>\n${renderPromptBlock(text, `${recipeId}-text`, locale)}\n`
   return {
     html: before.html + recipeHtml + after.html,
     toc: [...before.toc, { id: recipeId, text: heading }, ...after.toc],
@@ -80,24 +81,25 @@ function renderSkillBody(item, group, locale, refs) {
   }
 }
 
-function skillCard(item, locale) {
-  const title = skillTitle(item, locale)
-  return renderNodeCard({
-    nodeTitle: appliesToLabel(item, locale),
-    title,
-    body: skillSummary(item, locale),
-    media: item.preview ? { src: item.preview[640], alt: title } : null,
-    meta: item.license,
-    href: libraryPaths.skill(item.name),
-    locale,
-  })
+const skillCard = (item, locale) => ({
+  title: skillTitle(item, locale),
+  body: skillSummary(item, locale),
+  media: skillMedia(item, locale, skillTitle(item, locale)),
+  href: libraryPaths.skill(item.name),
+  locale,
+})
+
+/** 相关技能只放一行三张：凑得齐三张有画面的就放有画面的，凑不齐就按目录次序放三张只有字的。 */
+function pickRelated(cards) {
+  const pictured = cards.filter((card) => card.media)
+  return pictured.length >= 3 ? pictured.slice(0, 3) : cards.slice(0, 3).map((card) => ({ ...card, media: null }))
 }
 
 const STAGE_FOLD_LIMIT = 6
 
 /** 渐进增强：1) 点击工序标签立刻筛选到对应工序；2) 每组默认露 6 张卡，点「看全部 N 个」展开；不开脚本时全部卡直接露出来。 */
 const SKILL_STAGE_FILTER_JS = `(() => {
-  const nav = document.querySelector('.group-anchors');
+  const nav = document.querySelector('[data-stage-jump]');
   const sections = [...document.querySelectorAll('section[data-stage-section]')];
   if (!nav || !sections.length) return;
   const links = [...nav.querySelectorAll('a[data-stage-anchor]')];
@@ -167,17 +169,17 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     crumbs,
     locale,
   })
-  const stageBar = `<div class="skill-stage-bar"><div class="wrap"><nav class="group-anchors" aria-label="${escapeAttr(copy.skills.name)}">${stageAnchors}</nav></div></div>`
+  const stageBar = `<div class="jump-bar"><div class="wrap"><nav class="jump" data-stage-jump aria-label="${escapeAttr(copy.skills.name)}">${stageAnchors}</nav></div></div>`
   const sections = groups.map((group) => {
     const foldable = group.items.length > STAGE_FOLD_LIMIT
     const moreBtn = foldable
-      ? `\n    <div class="stage-more-wrap"><button class="button quiet stage-more" type="button" data-stage-more aria-expanded="true" hidden>${escapeText(copy.skills.showAllCount(group.items.length))}</button></div>`
+      ? `\n    <div class="actions"><button class="button" type="button" data-stage-more aria-expanded="true" hidden>${escapeText(copy.skills.showAllCount(group.items.length))}</button></div>`
       : ''
-    return `<section class="block lib-section" id="${escapeAttr(group.id)}" data-stage-section aria-labelledby="${escapeAttr(group.id)}-title">
+    return `<section class="block" id="${escapeAttr(group.id)}" data-stage-section aria-labelledby="${escapeAttr(group.id)}-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2><span class="stage-count">${group.items.length}</span></div>
-    <p class="stage-intro">${escapeText(localized(locale, group.intro))}</p>
-    <div class="card-grid"${foldable ? ' data-fold-grid' : ''}>${group.items.map((item) => skillCard(item, locale)).join('\n')}</div>${moreBtn}
+    <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2><span class="count">${group.items.length}</span></div>
+    <p class="section-intro">${escapeText(localized(locale, group.intro))}</p>
+    <div${foldable ? ' data-fold-grid' : ''}>${renderCardGrid(group.items.map((item) => skillCard(item, locale)), { foldAfter: foldable ? STAGE_FOLD_LIMIT : 0 })}</div>${moreBtn}
   </div>
 </section>`
   }).join('\n')
@@ -187,7 +189,7 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     stageBar,
     sections,
     renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: false }),
-    renderDownloadBand(locale),
+    renderLibraryBand(locale),
   ].join('\n')
   const path = localizedPath(locale, libraryPaths.skills)
   const items = groups.flatMap((group) => group.items)
@@ -232,53 +234,57 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     { name: title, path },
   ]
   const refs = loadSkillReferences(item.name)
-  const { html, toc, bodyLang } = renderSkillBody(item, group, locale, refs)
+  const { html, toc, bodyLang, label = { id: 'method', text: copy.skill.method } } = renderSkillBody(item, group, locale, refs)
   const refsSection = renderReferencesSection(item, refs, locale)
   const tocEntries = refs.length ? [...toc, { id: 'skill-refs', text: copy.skill.refsHeading }] : toc
   // 目录只在够长时出现：两三节的配方不需要目录。
   const tocHtml = tocEntries.length >= 3
     ? `<nav class="toc" aria-label="${escapeAttr(copy.skill.toc)}"><p>${escapeText(copy.skill.toc)}</p><ol>${tocEntries.map((entry) => `<li><a href="#${escapeAttr(entry.id)}">${escapeText(entry.text)}</a></li>`).join('')}</ol></nav>`
     : ''
-  const preview = item.preview
-    ? `<figure class="skill-preview${item.preview.provenance === 'illustration' ? ' compact-preview' : ''}"><img src="${escapeAttr(item.preview[item.preview.provenance === 'illustration' ? 640 : 1280])}" alt="${escapeAttr(title)}" width="${item.preview.provenance === 'illustration' ? 640 : 1280}" height="${item.preview.provenance === 'illustration' ? 360 : 720}" decoding="async" />${item.preview.provenance === 'upstream-output' ? `<figcaption class="attribution">${escapeText(copy.skill.previewProvenance)}</figcaption>` : ''}</figure>`
-    : ''
-  const related = group.items.filter((other) => other.name !== item.name).slice(0, 6)
-  const main = `<section class="lib-hero skill-hero">
+  const media = skillMedia(item, locale, title)
+  const strips = skillStrips(item.name, locale)
+  const image = (picture) => `<img src="${escapeAttr(picture.large ?? picture.src)}" alt="${escapeAttr(picture.alt)}" width="${picture.width}" height="${picture.height}" decoding="async" />`
+  const heroMedia = strips.hero
+    ? `<div class="stills">${strips.hero.map(image).join('')}</div>`
+    : media ? `<div class="shot">${image(media)}</div>` : ''
+  const bodyStrip = strips.body ? `<div class="stills wide">${strips.body.map(image).join('')}</div>` : ''
+  const related = group.items.filter((other) => other.name !== item.name)
+  const relatedCards = renderCardGrid(pickRelated(related.map((other) => skillCard(other, locale))))
+  const pictures = media ? (media.ownFilm ? copy.ownFilmPictures : copy.skill.previewProvenance) : ''
+  const main = `${renderLibraryHero({
+    titleLead: title,
+    lede: summary,
+    chips: [groupLabel, appliesToLabel(item, locale)],
+    actions: [{ label: copy.downloadNomi, href: '#download-options', download: true, primary: true }],
+    media: heroMedia,
+    crumbs,
+    locale,
+  })}
+<section class="block" aria-label="${escapeAttr(copy.skill.useTitle)}">
   <div class="wrap">
-    ${renderBreadcrumbs(crumbs, locale)}
-    <h1 class="display lib-title"><span>${escapeText(title)}</span></h1>
-    <p class="lede">${escapeText(summary)}</p>
-    <ul class="chips hero-chips"><li>${escapeText(copy.skill.group)}${colon(locale)}${escapeText(groupLabel)}</li><li>${escapeText(copy.skill.appliesTo)}${colon(locale)}${escapeText(appliesToLabel(item, locale))}</li><li>${escapeText(copy.license)}${colon(locale)}${escapeText(item.license)}</li></ul>
-    <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">${escapeText(copy.downloadNomi)}</a>
+    <div class="card-grid two">
+      <article class="card"><h3>${escapeText(copy.skill.useInNomi)}</h3><p>${escapeText(copy.skill.useInNomiBody)}</p></article>
+      <article class="card"><h3>${escapeText(copy.skill.useElsewhere)}</h3><p>${escapeText(item.nomiTools.length ? copy.skill.useElsewhereNomiTools : copy.skill.useElsewhereBody)}</p></article>
     </div>
   </div>
 </section>
-<section class="block skill-use">
-  <div class="wrap">
-    <div class="use-grid" aria-label="${escapeAttr(copy.skill.useTitle)}">
-      <div class="use-box"><h2>${escapeText(copy.skill.useInNomi)}</h2><p>${escapeText(copy.skill.useInNomiBody)}</p></div>
-      <div class="use-box"><h2>${escapeText(copy.skill.useElsewhere)}</h2><p>${escapeText(item.nomiTools.length ? copy.skill.useElsewhereNomiTools : copy.skill.useElsewhereBody)}</p></div>
-    </div>${preview}
-  </div>
-</section>
-<section class="block skill-body">
-  <div class="wrap skill-layout${tocHtml ? '' : ' no-toc'}">
-    ${tocHtml}
+<section class="block">
+  <div class="wrap reading">
+    ${tocHtml || `<h2 id="${escapeAttr(label.id)}">${escapeText(label.text)}</h2>`}
     <div class="skill-main">
-      <article class="prose"${bodyLang !== content.htmlLang ? ` lang="${bodyLang}"` : ''}>${html}</article>
-      ${renderAttribution({ source: item.source, license: item.license, licenseText: item.licenseText, repositoryPath: null, locale, shared: runtimeFacts, changes: localizedChanges(item, locale) })}
+      <article class="prose"${bodyLang !== content.htmlLang ? ` lang="${bodyLang}"` : ''}>${bodyStrip}${html}</article>
+      ${renderAttribution({ source: item.source, license: item.license, licenseText: item.licenseText, repositoryPath: null, locale, shared: runtimeFacts, changes: localizedChanges(item, locale), pictures })}
     </div>
   </div>
 </section>
 ${refsSection}
-${related.length ? `<section class="block lib-section" aria-labelledby="related-title">
+${related.length ? `<section class="block" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">${escapeText(copy.skill.related)}</h2></div>
-    <div class="card-grid">${related.map((other) => skillCard(other, locale)).join('\n')}</div>
+    <div class="section-head"><h2 id="related-title">${escapeText(copy.skill.related)}</h2><a class="text-link" href="${escapeAttr(localizedPath(locale, libraryPaths.skills))}#${escapeAttr(group.id)}">${escapeText(copy.skills.showAllCount(group.items.length))} →</a></div>
+    ${relatedCards}
   </div>
 </section>` : ''}
-${renderDownloadBand(locale)}`
+${renderLibraryBand(locale)}`
   const canonical = `${runtimeFacts.siteUrl}${localizedPath(locale, path)}`
   const metadata = buildMetadata(locale, {
     path: localizedPath(locale, path),

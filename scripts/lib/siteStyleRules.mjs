@@ -1,0 +1,202 @@
+// 官网底子的两把尺子（check-site-layout.mjs 用）：
+//   1. 样式里只许写名字：字号、行高、颜色、圆角、间距、宽度的数只活在 scripts/marketing/tokens.css。
+//      扫的是构建产物里真正发给浏览器的 <style> 和 style=、svg 属性，不扫生成器源码（CSS 散在十来个模块里，`#add` 这种锚点会误报）。
+//   2. 整页量一遍：1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、同一行卡片标题齐平；390 宽没有吸住不放的目录。
+//      左右摇（390 横向溢出）由 check-site-orphan-lines.mjs 逐页量，不在这里写第二遍。
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import postcss from 'postcss'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+export const TOKENS_FILE = 'scripts/marketing/tokens.css'
+export const siteTokensCss = () => fs.readFileSync(path.join(repoRoot, TOKENS_FILE), 'utf8')
+
+export const MAX_FONT_SIZES = 6
+export const MAX_LEFT_EDGES = 2
+export const MAX_RIGHT_EDGES = 1
+export const EDGE_TOLERANCE_PX = 4
+export const CARD_TITLE_TOLERANCE_PX = 2
+
+const NAMED = /^(?:inherit|initial|unset|revert|normal|none|auto|0|transparent|currentcolor)$/i
+const RAW_COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|(?<![\w-])(?:white|black|gr[ae]y|silver|red|blue|green|yellow|orange|purple|pink|gold|navy|teal|beige|ivory)(?![\w-])/i
+const RAW_LENGTH = /(?<![\w.-])-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|ch|ex|vw|vh|svh|dvh|lvh|vmin|vmax|pt|cm|mm|in)\b/gi
+const SPACING = /^(?:margin|padding)(?:-|$)|^(?:gap|row-gap|column-gap|grid-gap)$|^scroll-(?:margin|padding)/
+const WIDTH = /^(?:max-width|min-width|width|inline-size|max-inline-size|min-inline-size|flex-basis|flex|grid-template-columns|grid-auto-columns|columns|column-width)$/
+/** 1px 是一根线，不是一档间距；视口单位只许写进 calc / min 里配合轨道用。 */
+const HAIRLINE = new Set(['1px', '-1px'])
+
+function rawLengths(value) {
+  return (value.replace(/url\([^)]*\)/g, '').match(RAW_LENGTH) ?? []).filter((n) => !HAIRLINE.has(n) && !/^-?0(?:\.0+)?[a-z]+$/i.test(n))
+}
+
+/** 一条声明里有没有现取的数；没有返回空串，有就返回哪一类。 */
+export function rawValueKind(prop, value) {
+  const name = prop.toLowerCase()
+  const text = value.trim()
+  if (name === 'src' || name === 'content' || name === 'unicode-range' || NAMED.test(text)) return ''
+  if (RAW_COLOR.test(text.replace(/url\([^)]*\)/g, '').replace(/"[^"]*"|'[^']*'/g, ''))) return '颜色'
+  if (name === 'font-size') return /^var\(--(?:text|sl-text)-[\w-]+\)$/.test(text) ? '' : '字号'
+  if (name === 'font') return '字号'
+  if (name === 'line-height') return /^var\(--leading-[\w-]+\)$/.test(text) || text === '1' ? '' : '行高'
+  if (/radius$/.test(name)) return text.split(/[\s/]+/).every((part) => /^(?:var\(--radius-[\w-]+\)|0|50%|inherit)$/.test(part)) ? '' : '圆角'
+  if (SPACING.test(name)) return rawLengths(text).length ? '间距' : ''
+  if (WIDTH.test(name)) return rawLengths(text.replace(/\b100(?:vw|vh|svh|dvh)\b/g, '')).length ? '宽度' : ''
+  if (name.startsWith('--') && /size|text|radius|space|gap|width|track/.test(name)) return rawLengths(text).length ? '另起的数' : ''
+  return ''
+}
+
+/** 扫一段 CSS。`tokens` 是 tokens.css 原文：原样出现的那一份先拿掉，剩下的只许写名字。 */
+export function rawStyleValues(css, { tokens = siteTokensCss() } = {}) {
+  const problems = []
+  const rest = css.replaceAll(tokens, '')
+  postcss.parse(rest).walkDecls((decl) => {
+    let owner = decl.parent
+    while (owner && owner.type !== 'rule' && owner.type !== 'atrule') owner = owner.parent
+    // 字体换上之前的顶替字：那些百分比是量出来的字形数据，不是一档字号。
+    if (owner?.type === 'atrule' && owner.name === 'font-face') return
+    // 看不见的占位（读屏文字、藏起来的表头）写 1px / -1px 是固定写法，由 1px 那条放行。
+    const kind = rawValueKind(decl.prop, decl.value)
+    if (kind) problems.push({ kind, selector: owner?.selector ?? `@${owner?.name ?? ''}`, declaration: `${decl.prop}: ${decl.value}` })
+  })
+  return problems
+}
+
+const STYLE_TAG = /<style\b[^>]*>([\s\S]*?)<\/style>/gi
+const STYLE_ATTR = /\sstyle=(?:"([^"]*)"|'([^']*)')/gi
+const SVG_ATTR = /\s(fill|stroke|stop-color|flood-color|color|font-size)=(?:"([^"]*)"|'([^']*)')/gi
+
+/** 一页真正发给浏览器的样式里现取的数：<style>、style=、svg 上的颜色和字号。脚本与 noscript 不算。 */
+export function rawPageStyles(html, { tokens = siteTokensCss() } = {}) {
+  const problems = []
+  const sheets = [...html.matchAll(STYLE_TAG)].map((match) => match[1])
+  if (!sheets.some((css) => css.includes(tokens))) problems.push({ kind: '没用底子', selector: '<style>', declaration: `页面没有带上 ${TOKENS_FILE}` })
+  for (const css of sheets) problems.push(...rawStyleValues(css, { tokens }))
+  const body = html.replace(STYLE_TAG, '').replace(/<script\b[\s\S]*?<\/script>/gi, '')
+  for (const match of body.matchAll(STYLE_ATTR)) {
+    for (const item of rawStyleValues(`x{${(match[1] ?? match[2]).replaceAll('&quot;', '"')}}`, { tokens })) problems.push({ ...item, selector: 'style=' })
+  }
+  for (const match of body.matchAll(SVG_ATTR)) {
+    const value = match[2] ?? match[3]
+    const kind = rawValueKind(match[1], value)
+    if (kind) problems.push({ kind, selector: `svg ${match[1]}=`, declaration: `${match[1]}="${value}"` })
+  }
+  return problems
+}
+
+/** 浏览器里跑：整页量字号、左右边线、同行卡片标题、手机上吸住不放的目录。自带全部依赖，直接传给 page.evaluate。 */
+export function probeFoundation({ edges = true } = {}) {
+  const vw = document.documentElement.clientWidth
+  const shown = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+  const label = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).join('.') : ''}`
+
+  // 字号：看得见的每一段字的计算字号；svg 里的字按画出来的大小算。
+  const sizes = new Map()
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement
+    if (!node.textContent.trim() || !el || el.closest('script,style,noscript,template') || !shown(el)) continue
+    const box = el.getBoundingClientRect()
+    if (box.width <= 1 || box.height <= 1 || box.bottom < 0) continue
+    let size = Number.parseFloat(getComputedStyle(el).fontSize)
+    const svg = el.closest('svg')
+    if (svg && el.getScreenCTM) size = Math.round(size * el.getScreenCTM().a)
+    size = Math.round(size * 10) / 10
+    if (!sizes.has(size)) sizes.set(size, `${label(el)}「${node.textContent.trim().slice(0, 16)}」`)
+  }
+
+  // 边线：从 main 往下走。占满整屏的往里走；带框、带底、图和表是一块；字块、列表和单个按钮只算左边；一行几块只算这一行的外框，
+  // 其中有一块占到这行一半以上（目录旁的正文）再走进去。目录、面包屑、绝对定位的不算主内容。
+  const left = []
+  const right = []
+  const MEDIA = new Set(['IMG', 'SVG', 'VIDEO', 'IFRAME', 'CANVAS', 'PICTURE', 'TABLE'])
+  const clear = (color) => color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color)
+  const boxed = (el, style) => MEDIA.has(el.tagName.toUpperCase())
+    || !clear(style.backgroundColor)
+    || (Number.parseFloat(style.borderLeftWidth) > 0 && Number.parseFloat(style.borderRightWidth) > 0 && !clear(style.borderLeftColor))
+  const hasOwnText = (el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())
+  const add = (list, at, el) => list.push({ at: Math.round(at * 10) / 10, el: label(el) })
+  const walk = (el) => {
+    if (!shown(el)) return
+    const style = getComputedStyle(el)
+    const box = el.getBoundingClientRect()
+    if (box.width <= 1 || box.height <= 1 || style.position === 'absolute' || style.position === 'fixed' || el.tagName === 'NAV') return
+    if (style.display.startsWith('inline')) return
+    const innerLeft = box.left + Number.parseFloat(style.paddingLeft)
+    const innerRight = box.right - Number.parseFloat(style.paddingRight)
+    const full = box.width >= vw - 2
+    if (/^(?:A|BUTTON|INPUT|SELECT)$/.test(el.tagName) && box.height <= 64) { add(left, box.left, el); return }
+    if (!full && boxed(el, style)) { add(left, box.left, el); add(right, box.right, el); return }
+    if (!full && (hasOwnText(el) || /^(?:H[1-6]|P)$/.test(el.tagName))) { add(left, el.tagName === 'BLOCKQUOTE' ? box.left : innerLeft, el); return }
+    const kids = [...el.children].filter((kid) => shown(kid) && !/^(?:absolute|fixed)$/.test(getComputedStyle(kid).position))
+    // 一行里有没有左右并排的两块（不看书写次序：图文互换过左右的也是一行）。
+    const boxes = kids.map((kid) => kid.getBoundingClientRect())
+    const row = /grid|flex/.test(style.display) && boxes.some((a) => boxes.some((b) => b.left >= a.right - 1 && b.top < a.bottom && b.bottom > a.top))
+    if (row && !full) {
+      add(left, innerLeft, el); add(right, innerRight, el)
+      for (const kid of kids) {
+        const kidBox = kid.getBoundingClientRect()
+        // 并排的卡是这一行自己的格子，不是另一条线；目录旁的正文才走进去。
+        if (kidBox.width > (innerRight - innerLeft) * 0.55 && kidBox.width < innerRight - innerLeft - 1 && !boxed(kid, getComputedStyle(kid))) walk(kid)
+      }
+      return
+    }
+    // 列表的圆点是缩进，不是一条新的线：整个列表按它自己的外框算。
+    if (/^(?:UL|OL|DL|BLOCKQUOTE|DETAILS)$/.test(el.tagName)) { add(left, box.left, el); return }
+    for (const kid of kids) walk(kid)
+  }
+  const main = document.querySelector('main')
+  if (edges && main) for (const kid of main.children) walk(kid)
+
+  // 同一行的卡片：同样写法的兄弟块上沿齐时，各自第一个标题也要齐。
+  const titles = []
+  for (const parent of (main ?? document.body).querySelectorAll('*')) {
+    const display = getComputedStyle(parent).display
+    if (!/grid|flex/.test(display) || !shown(parent)) continue
+    const rows = new Map()
+    for (const kid of parent.children) {
+      if (!shown(kid)) continue
+      const heading = kid.matches('h2,h3,h4') ? null : kid.querySelector('h2,h3,h4')
+      if (!heading || !shown(heading)) continue
+      const key = `${kid.tagName}.${kid.className}|${Math.round(kid.getBoundingClientRect().top)}`
+      rows.set(key, [...(rows.get(key) ?? []), heading.getBoundingClientRect().top])
+    }
+    for (const tops of rows.values()) if (tops.length > 1) titles.push({ el: label(parent), delta: Math.max(...tops) - Math.min(...tops) })
+  }
+
+  // 手机上还吸着的大块（目录压正文）：顶栏和横向一条的不算。
+  const stuck = [...(main ?? document.body).querySelectorAll('*')].filter((el) => {
+    if (!shown(el) || getComputedStyle(el).position !== 'sticky') return false
+    return el.getBoundingClientRect().height > 96
+  }).map(label)
+
+  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, titles, stuck }
+}
+
+/** 把相差不超过容差的边归成一条线：返回 [{ at, el, count }]。 */
+export function distinctEdges(points, tolerance = EDGE_TOLERANCE_PX) {
+  const lines = []
+  for (const point of [...points].sort((a, b) => a.at - b.at)) {
+    const last = lines.at(-1)
+    if (last && point.at - last.at <= tolerance) last.count += 1
+    else lines.push({ at: point.at, el: point.el, count: 1 })
+  }
+  return lines
+}
+
+/** 量到的数判红：每条说清哪一页、多了什么、是谁。 */
+export function foundationProblems(page, probe, { phone = false } = {}) {
+  const problems = []
+  if (phone) {
+    for (const el of probe.stuck) problems.push(`${page} @390px：${el} 还吸在屏幕上，会压住正文（手机上要跟着正文走）`)
+    return problems
+  }
+  if (probe.sizes.length > MAX_FONT_SIZES) problems.push(`${page}：字号 ${probe.sizes.length} 种（最多 ${MAX_FONT_SIZES}）：${probe.sizes.map(({ size, where }) => `${size}px ${where}`).join('、')}`)
+  const lefts = distinctEdges(probe.left)
+  const rights = distinctEdges(probe.right)
+  const list = (lines) => lines.map(({ at, el, count }) => `${at}px ×${count} ${el}`).join('、')
+  if (lefts.length > MAX_LEFT_EDGES) problems.push(`${page}：主内容左边线 ${lefts.length} 条（最多 ${MAX_LEFT_EDGES}）：${list(lefts)}`)
+  if (rights.length > MAX_RIGHT_EDGES) problems.push(`${page}：主内容右边线 ${rights.length} 条（最多 ${MAX_RIGHT_EDGES}）：${list(rights)}`)
+  for (const { el, delta } of probe.titles) if (delta > CARD_TITLE_TOLERANCE_PX) problems.push(`${page}：${el} 同一行的标题高低差 ${delta.toFixed(1)}px（最多 ${CARD_TITLE_TOLERANCE_PX}px）`)
+  return problems
+}

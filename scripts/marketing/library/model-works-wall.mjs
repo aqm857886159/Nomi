@@ -50,11 +50,11 @@ function renderDialog(locale) {
   <div class="mp-clip-info">
     <div class="mp-clip-close">${btn(t.close, I_CLOSE, 'data-close')}</div>
     <p class="mp-clip-author" data-f="author"></p>
-    <p class="mp-clip-meta" data-f="meta"></p>
-    <p class="mp-clip-range" data-f="range"></p>
-    <div class="mp-clip-actions">
-      <a class="mp-pill is-quiet" data-f="url" href="#" ${externalAttrs}>${escapeText(t.open)}</a>
-      <button type="button" class="mp-pill is-quiet" data-sound aria-pressed="false" data-on="${escapeAttr(t.soundOn)}" data-off="${escapeAttr(t.soundOff)}">${escapeText(t.soundOn)}</button>
+    <p data-f="meta"></p>
+    <p data-f="range"></p>
+    <div class="actions">
+      <a class="button" data-f="url" href="#" ${externalAttrs}>${escapeText(t.open)}</a>
+      <button type="button" class="button" data-sound aria-pressed="false" data-on="${escapeAttr(t.soundOn)}" data-off="${escapeAttr(t.soundOff)}">${escapeText(t.soundOn)}</button>
     </div>
     <div class="mp-clip-nav">${btn(t.prev, I_PREV, 'data-prev')}${btn(t.next, I_NEXT, 'data-next')}<span class="mp-clip-count" data-f="count"></span></div>
   </div>
@@ -71,7 +71,7 @@ export function renderWorksZone(selection, locale) {
   const t = LABELS[locale]
   const heading = selection.borrowed && selection.ownerName ? t.headingBorrowed(selection.ownerName) : t.heading
   const foot = selection.borrowed && selection.ownerName ? t.footBorrowed(selection.ownerName) : t.foot
-  const head = `<h2 id="cases">${escapeText(heading)}</h2>`
+  const head = `<h2 id="cases" class="visually-hidden">${escapeText(heading)}</h2>`
   const footHtml = note(escapeText(foot))
 
   if (clips.length === 1) {
@@ -87,7 +87,7 @@ export function renderWorksZone(selection, locale) {
   )
   return {
     mode: 'wall',
-    html: `<section class="mp-works" aria-labelledby="cases" data-board="model.works-wall" data-works-count="${clips.length}">${head}<div class="mp-wall" data-wall>${tiles.join('')}</div>${footHtml}${renderDialog(locale)}</section>`,
+    html: `<section class="mp-works is-wall" aria-labelledby="cases" data-board="model.works-wall" data-works-count="${clips.length}">${head}<div class="mp-wall" data-wall>${tiles.join('')}</div>${footHtml}${renderDialog(locale)}</section>`,
   }
 }
 
@@ -177,7 +177,7 @@ export function worksWallClientJs() {
 export function phonebarObserverJs() {
   return `(() => {
   const bar = document.querySelector('.mp-phonebar')
-  const heroActions = document.querySelector('.mp-hero .mp-actions')
+  const heroActions = document.querySelector('[data-board="model.hero-actions"]')
   const band = document.getElementById('in-nomi')
   if (!bar || !heroActions) return
   const sync = () => {

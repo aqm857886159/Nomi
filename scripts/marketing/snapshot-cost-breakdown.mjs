@@ -327,21 +327,25 @@ export function renderAdCostBreakdown(locale) {
   if (!copy) throw new Error(`Unknown ad-cost-breakdown locale: ${locale}`)
   const rowsHtml = TIER_ROWS.map((row) => `<tr><th scope="row">${escapeHtml(row.label[locale])}</th><td>${escapeHtml(row.rateText)}</td><td>${escapeHtml(row.onceText)}</td><td>${escapeHtml(row.twiceText)}</td><td>${escapeHtml(row.thriceText)}</td></tr>`).join('')
   const stepsHtml = copy.twoStepRows.map((line) => `<li>${escapeHtml(line)}</li>`).join('')
-  return `<section class="ad-cost-breakdown" data-price-snapshot-breakdown data-checked="${SNAPSHOT_COST_AS_OF}">
-  <h2>${escapeHtml(copy.heading)}</h2>
-  <p class="ad-cost-body">${escapeHtml(copy.intro)}</p>
-  <div class="ad-cost-table-wrap">
-    <table>
-      <thead><tr><th scope="col">${escapeHtml(copy.colModel)}</th><th scope="col">${escapeHtml(copy.colRate)}</th><th scope="col">${escapeHtml(copy.col1x)}</th><th scope="col">${escapeHtml(copy.col2x)}</th><th scope="col">${escapeHtml(copy.col3x)}</th></tr></thead>
-      <tbody>${rowsHtml}</tbody>
-    </table>
+  return `<section class="block" data-price-snapshot-breakdown data-checked="${SNAPSHOT_COST_AS_OF}">
+  <div class="wrap reading">
+    <h2>${escapeHtml(copy.heading)}</h2>
+    <div class="stack">
+      <p>${escapeHtml(copy.intro)}</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">${escapeHtml(copy.colModel)}</th><th scope="col">${escapeHtml(copy.colRate)}</th><th scope="col">${escapeHtml(copy.col1x)}</th><th scope="col">${escapeHtml(copy.col2x)}</th><th scope="col">${escapeHtml(copy.col3x)}</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <h3>${escapeHtml(copy.retakeHeading)}</h3>
+      <p>${escapeHtml(copy.retakeBody)}</p>
+      <h3>${escapeHtml(copy.twoStepHeading)}</h3>
+      <p>${escapeHtml(copy.twoStepIntro)}</p>
+      <ul class="bullets">${stepsHtml}</ul>
+      <p>${escapeHtml(copy.sampleHonest)}</p>
+      <p class="note">${escapeHtml(copy.sourceLine)}</p>
+    </div>
   </div>
-  <h3>${escapeHtml(copy.retakeHeading)}</h3>
-  <p class="ad-cost-body">${escapeHtml(copy.retakeBody)}</p>
-  <h3>${escapeHtml(copy.twoStepHeading)}</h3>
-  <p class="ad-cost-body">${escapeHtml(copy.twoStepIntro)}</p>
-  <ul class="ad-cost-list">${stepsHtml}</ul>
-  <p class="ad-cost-body">${escapeHtml(copy.sampleHonest)}</p>
-  <p class="ad-cost-source">${escapeHtml(copy.sourceLine)}</p>
 </section>`
 }

@@ -14,6 +14,10 @@ const zhCN = {
   viewOnGithub: '在 GitHub 看原文件',
   download: '下载 Nomi',
   downloadNomi: '下载 Nomi',
+  downloadBand: { title: '免费。就在你电脑里。', body: '开源，项目和成片都在你自己的硬盘上。' },
+  libraryBand: { title: '装上 Nomi，这些都在里面', body: '免费，开源，项目都在你自己电脑上。' },
+  pictures: '配图',
+  ownFilmPictures: 'Nomi 自己拍的片子里的画面',
   kindWord: { video: '视频', image: '图片', audio: '音频', text: '文字' },
   intents: {
     video: { text: '文生视频', single: '首帧生视频', firstlast: '首尾帧', character: '多参考', edit: '视频编辑' },
@@ -234,6 +238,10 @@ const english = {
   viewOnGithub: 'View the file on GitHub',
   download: 'Download Nomi',
   downloadNomi: 'Download Nomi',
+  downloadBand: { title: 'Free. On your own computer.', body: 'Open source. Projects and finished films stay on your own drive.' },
+  libraryBand: { title: 'It all comes with Nomi', body: 'Free, open source, and your projects stay on your own computer.' },
+  pictures: 'Pictures',
+  ownFilmPictures: 'Frames from Nomi’s own films',
   kindWord: { video: 'video', image: 'image', audio: 'audio', text: 'text' },
   intents: {
     video: { text: 'Text to video', single: 'First frame to video', firstlast: 'First and last frame', character: 'Multi-reference', edit: 'Video editing' },
@@ -452,6 +460,10 @@ const japanese = {
   viewOnGithub: 'GitHubで原ファイルを見る',
   download: 'Nomiをダウンロード',
   downloadNomi: 'Nomiをダウンロード',
+  downloadBand: { title: '無料。あなたのパソコンで。', body: 'オープンソース。プロジェクトも完成した動画も、手元のディスクに残ります。' },
+  libraryBand: { title: 'Nomiを入れれば、全部そろっています', body: '無料、オープンソース。プロジェクトは手元のパソコンに保存されます。' },
+  pictures: '画像',
+  ownFilmPictures: 'Nomiが制作した映像の一場面',
   kindWord: { video: '動画', image: '画像', audio: '音声', text: '文章' },
   vendorNames: english.vendorNames,
   intents: {
