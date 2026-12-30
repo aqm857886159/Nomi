@@ -340,7 +340,7 @@ export default function InlineWhiteboard({
             }),
             prompt: '',
             position: {
-              x: Math.round((latestSource?.position.x || 120) + (latestSource ? resolveNodeVisualSize(latestSource).width : 0) + 80),
+              x: latestSource ? Math.round((latestSource.position.x || 120) + resolveNodeVisualSize(latestSource).width + 80) : 520,
               y: Math.round((latestSource?.position.y || 360) + 260),
             },
             categoryId: latestSource?.categoryId || 'shots',
