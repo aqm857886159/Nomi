@@ -58,6 +58,7 @@ export function controlDisplayValue(control: DynamicModelControl, meta: Record<s
  * 数小的先退；时长最后（它直接决定价格）。不在表里的值不进摘要。
  */
 const HEADLINE_DROP_RANK: Record<string, number> = { aspect_ratio: 0, size: 0, ratio: 0, generate_audio: 1, audio: 1, resolution: 2, duration: 3 }
+const RATIO_KEYS = new Set(['aspect_ratio', 'size', 'ratio'])
 
 export type HeadlinePart = { key: string; text: string; dropRank: number }
 
@@ -99,6 +100,12 @@ export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta
     })
     .filter((part) => part.text)
   return parts
+}
+
+/** 只改变浮框量宽与绘制的候选，悬停、分镜和成品详情仍能看到完整的自动比例。 */
+export function compactHeadlineParts<T extends { key?: string; text: string }>(parts: readonly T[], autoLabel: string): readonly T[] {
+  const compact = parts.filter(({ key, text }) => !key || !RATIO_KEYS.has(key) || text !== autoLabel)
+  return compact.length ? compact : parts
 }
 
 /** 摘要从全到简的几档：全部 → 去掉退让序最小的一批 → …，至少留一个值。 */

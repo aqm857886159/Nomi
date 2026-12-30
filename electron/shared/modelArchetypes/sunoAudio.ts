@@ -20,8 +20,9 @@ const SUNO_SFX_MODES: ModelArchetype["modes"] = [
     slots: [],
     params: [
       { key: "sound_type", label: "类型", type: "select", options: enumOptions(["one-shot", "loop"]), defaultValue: "one-shot" },
-      { key: "sound_tempo", label: "BPM", type: "number", options: [], min: 1, max: 300 },
+      { key: "sound_tempo", label: "BPM", type: "number", options: [], min: 1, max: 300, step: 1 },
       { key: "sound_key", label: "调性", type: "select", options: opt(SOUND_KEYS) },
+      { key: "audio_format", label: "输出格式", type: "select", options: opt(["mp3", "m4a", "wav"]) },
     ],
   },
 ];

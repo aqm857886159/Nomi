@@ -87,6 +87,11 @@
       "file": "google.json",
       "api": "google-generative-ai",
       "declareReasoning": true,
+      "relayOverrides": {
+        "inputModalities": ["text"],
+        "checkedAt": "2026-12-30",
+        "evidence": "2026-12-23 APIMart live probe dropped inline PNG tool results; declared text-only."
+      },
       "thinkingProbe": {
         "checkedAt": "2026-12-27",
         "evidence": "APIMart live probe (#350): LOW (200, reasoningTokens=171) vs HIGH (200, reasoningTokens=148), includeThoughts=true, cost $0.00219",
@@ -113,13 +118,23 @@
         "levels": ["high", "max"]
       }
     },
+    "deepseek-v4.1-flash": {
+      "file": "qwen-token-plan.json",
+      "api": "openai-completions",
+      "declareReasoning": false
+    },
     "qwen3.8-max": {
       "file": "qwen-token-plan.json",
       "api": "openai-completions",
-      "declareReasoning": false,
+      "declareReasoning": true,
+      "relayOverrides": {
+        "offToken": null,
+        "checkedAt": "2026-12-30",
+        "evidence": "Official APIMart qwen3.8-max guide states thinking cannot be turned off (enable_thinking: false ignored in stream); live probe #350 verified low/xhigh."
+      },
       "thinkingProbe": {
         "checkedAt": "2026-12-27",
-        "evidence": "APIMart live probe (#350): low (200, reasoningTokens=124) vs xhigh (200, reasoningTokens=120), cost $0.00135; kept declareReasoning=false because upstream pi-ai omits explicit offToken",
+        "evidence": "APIMart live probe (#350): low (200, reasoningTokens=124) vs xhigh (200, reasoningTokens=120), cost $0.00135",
         "levels": ["low", "xhigh"]
       }
     },
@@ -132,6 +147,18 @@
         "evidence": "APIMart live probe (#350): low (200, reasoningTokens=130) vs xhigh (200, reasoningTokens=131), cost $0.00010; kept declareReasoning=false because upstream pi-ai omits explicit offToken",
         "levels": ["low", "xhigh"]
       }
+    },
+    "qwen3.8-27b": {
+      "file": "huggingface.json",
+      "api": "openai-completions",
+      "id": "Qwen/Qwen3.8-27B",
+      "declareReasoning": false
+    },
+    "qwen3.8-2.4t-a95b": {
+      "file": "huggingface.json",
+      "api": "openai-completions",
+      "id": "Qwen/Qwen3.8-2.4T-A95B",
+      "declareReasoning": false
     },
     "glm-5.3": {
       "file": "zai.json",

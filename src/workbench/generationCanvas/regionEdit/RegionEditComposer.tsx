@@ -129,6 +129,7 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
           onParameterControlChange={(control, value) => setMeta(parameterControlChangePatch(control, value))}
           footer={{
             className: 'mt-auto pt-1',
+            singleLine: true,
             trailing: demo ? (
               <span
                 data-region-demo-hint=""
@@ -143,7 +144,7 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
               busy,
               ariaLabel: t('generationCommon.regionEdit.send'),
               cost: cost.description ? {
-                credits: cost.credits,
+                credits: cost.hudEstimate ?? cost.credits,
                 description: cost.description,
                 unit: cost.unit,
                 unitOptions: cost.unitOptions,

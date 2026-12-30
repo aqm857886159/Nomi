@@ -12,10 +12,25 @@ const LANGUAGE_OPTIONS: ModelParameterControl["options"] = [
   { value: "en", label: "英文" },
   { value: "ja", label: "日文" },
   { value: "ko", label: "韩文" },
+  { value: "es", label: "西班牙文" },
+  { value: "fr", label: "法文" },
+  { value: "de", label: "德文" },
+  { value: "pt", label: "葡萄牙文" },
+  { value: "ru", label: "俄文" },
+  { value: "ar", label: "阿拉伯文" },
+  { value: "hi", label: "印地文" },
+  { value: "it", label: "意大利文" },
+  { value: "nl", label: "荷兰文" },
+  { value: "pl", label: "波兰文" },
+  { value: "tr", label: "土耳其文" },
+  { value: "vi", label: "越南文" },
+  { value: "th", label: "泰文" },
+  { value: "id", label: "印尼文" },
 ];
 
 const TRANSCRIBE_PARAMS: ModelParameterControl[] = [
   { key: "language", label: "语言", type: "select", options: LANGUAGE_OPTIONS, defaultValue: "" },
+  { key: "temperature", label: "采样温度", type: "number", options: [], min: 0, max: 1, step: 0.1, placeholder: "默认 0" },
 ];
 
 export const APIMART_WHISPER_ARCHETYPE: ModelArchetype = {
@@ -29,9 +44,9 @@ export const APIMART_WHISPER_ARCHETYPE: ModelArchetype = {
   sources: [
     {
       url: "https://docs.apimart.ai/en/api-reference/audios/whisper-1.md",
-      checkedAt: "2026-12-27",
+      checkedAt: "2026-12-30",
       vendorKey: "apimart",
-      covers: "POST /v1/audio/transcriptions model whisper-1; multipart file up to 25 MB, optional language, verbose_json segments.",
+      covers: "POST /v1/audio/transcriptions model whisper-1; multipart file up to 25 MB, optional language (ISO-639-1), optional temperature (0-1), verbose_json segments.",
     },
   ],
   modes: [

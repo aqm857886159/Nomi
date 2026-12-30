@@ -42,13 +42,20 @@ export type ComposerYieldStep = {
 /** 每一行留给量具误差的余量（px），见 `composerYieldPick`。 */
 export const COMPOSER_FIT_MARGIN = 0.5
 
+/**
+ * 画布 / 列表详情 / 局部改图 600px 定宽浮框的单行保护下限（px）：
+ * 正常浮框底栏内宽 574px（≥ 480px）一律锁死单行，不把右半组踹到第二行；
+ * 仅低于此阈值的极窄单元格（实验室窄列 252 / 325 / 342 / 394 / 400px）退回两行。
+ */
+export const COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH = 480
+
 export const COMPOSER_YIELD_NONE: ComposerYieldStep = Object.freeze({ sendIconOnly: false, sendCostHidden: false, modeIconOnly: false, statusIconOnly: false, summaryIndex: 0, wrapped: false })
 
 /**
  * 按上面的清单挑这只底栏的样子。`lines(step)` 给出这个样子每一行要多宽（`composerBarLines`，由底栏用量到的宽算，这里不碰 DOM），
  * `available` 是整条底栏的宽。某一件在这只底栏上没有东西可让（画布的生成钮本来就没字、方式没有图标、摘要只有一个值）就不进清单。
  */
-export function composerYieldPick({ sendCollapsible, costCollapsible, modeCollapsible, statusCollapsible, summaryCandidates, lines, available }: {
+export function composerYieldPick({ sendCollapsible, costCollapsible, modeCollapsible, statusCollapsible, summaryCandidates, lines, available, allowWrap = true }: {
   sendCollapsible: boolean
   /** 生成钮的字后面印着约价。 */
   costCollapsible: boolean
@@ -58,6 +65,8 @@ export function composerYieldPick({ sendCollapsible, costCollapsible, modeCollap
   summaryCandidates: number
   lines: (step: ComposerYieldStep) => readonly number[]
   available: number
+  /** 为 false 时锁死单行（画布 600px 浮框 ≥ 480px），永不整组折成两行。 */
+  allowWrap?: boolean
 }): ComposerYieldStep {
   const collapsed: ComposerYieldStep = {
     sendIconOnly: sendCollapsible,
@@ -70,8 +79,8 @@ export function composerYieldPick({ sendCollapsible, costCollapsible, modeCollap
   // 浏览器 flex-wrap 按真宽一点不差地比，量到的宽却有亚像素误差：每一行留半像素，宁可多让一件、多折一行，
   // 不许比浏览器乐观（乐观了，浏览器自己把后半组折下去，却没按「折行」的样子靠右，2026-12-17 实验室实测）。
   const room = available - COMPOSER_FIT_MARGIN
-  // ① 全收了一行还放不下就两行。
-  const step0 = lines(collapsed).every((width) => width <= room) ? collapsed : { ...collapsed, wrapped: true }
+  // ① 允许折行时，全收了一行还放不下就两行；锁单行的浮框始终留在一行。
+  const step0 = !allowWrap || lines(collapsed).every((width) => width <= room) ? collapsed : { ...collapsed, wrapped: true }
   // 每一行的上限是整条宽；全收了还放不下的那一行（名字比整条还宽，只能在格内折行）放回什么都不许比全收时更宽。
   const limits = lines(step0).map((width) => Math.max(room, width))
   const fits = (next: ComposerYieldStep): boolean => lines(next).every((width, index) => width <= limits[index]!)

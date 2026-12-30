@@ -66,7 +66,7 @@ export const GPT_IMAGE_2_ARCHETYPE: ModelArchetype = {
   transportTaskKind: "text_to_image",
   // 含旧的两个独立 model key → 老节点按身份自动套上档案（无需数据迁移）。
   // `gpt_image_2` 是 Runway 侧的判别串（同一个产品的第三家接入，P4：档案 = 模型身份，供应商无关）。
-  identifierPatterns: ["gpt-image-2", "gpt-image-2-text-to-image", "gpt-image-2-image-to-image", "gpt-4o-image", "gpt_image_2"],
+  identifierPatterns: ["gpt-image-2", "gpt-image-2-ext", "gpt-image-2-text-to-image", "gpt-image-2-image-to-image", "gpt-4o-image", "gpt_image_2"],
   sources: [{
     vendorKey: "kie", url: "https://docs.kie.ai/market/gpt/gpt-image-2-text-to-image.md",
     checkedAt: "2026-12-24", covers: "Resolution-specific aspect ratio exclusions for the KIE generation and edit endpoints.",
