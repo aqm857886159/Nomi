@@ -94,7 +94,7 @@ function extractDocumentedModels(markdown: string): string[] {
   }
   const requestSection = requestSectionOf(markdown);
   const modelBlock = requestSection.match(
-    /^\*\*model\*\*\s+`[^`]+`[^\n]*\n([\s\S]*?)(?=^\*\*[A-Za-z0-9_\\.-]+\*\*\s+`|^##\s|\Z)/m,
+    /^\*\*model\*\*\s+`[^`]+`[^\n]*\n([\s\S]*?)(?=^\*\*[A-Za-z0-9_\\.-]+\*\*\s+`|^##\s|(?![\s\S]))/m,
   );
   if (modelBlock) {
     for (const match of modelBlock[1].matchAll(/`([A-Za-z0-9._:/-]+)`/g)) {
@@ -117,7 +117,7 @@ function extractRequestFields(requestSection: string): {
   // Remove header section blocks (`## Request headers` / `## Authorizations` / `## Auth...`)
   // while keeping body / request parameters / top-level parameter declarations.
   const withoutHeaderSections = requestSection.replace(
-    /^##\s+(?:Authorizations?|Request headers|Auth\b[^\n]*)\n[\s\S]*?(?=^##\s|\Z)/gim,
+    /^##\s+(?:Authorizations?|Request headers|Auth\b[^\n]*)\n[\s\S]*?(?=^##\s|(?![\s\S]))/gim,
     "",
   );
 
