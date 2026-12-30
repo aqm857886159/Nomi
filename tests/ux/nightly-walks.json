@@ -313,7 +313,7 @@
     "自定义接口：手填、分类、勾选、确认": "model-pick-confirm.walk.mjs",
     "中转站接入后，请求发得对": "newapi-relay.e2e.mjs",
     "填完地址和密钥，自动拉出模型列表": "onboarding-auto-fetch.walk.mjs",
-    "上手清单上的勾说真话": "onboarding-checkmark-honesty.walk.mjs",
+    "凭据不可用时提示连接并保留拆镜头请求": "onboarding-checkmark-honesty.walk.mjs",
     "拉到清单不等于验过能用": "provider-model-discovery.walk.mjs",
     "单个连接能单独填代理": "provider-proxy-field.walk.mjs",
     "助手接好中转站后，参数显示对、发得对": "relay-capability-projection.walk.mjs",

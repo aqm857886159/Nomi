@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import {
   CANVAS_ADD_BAR, CANVAS_NAV_STACK, CANVAS_ADD_MORE_MENU, CANVAS_ZOOM_BAR, canvasAddMoreMenu, canvasZoomSlider,
   AGENT_PANEL, NOMI_ENTRY, NOMI_ENTRY_COLLAPSED, backToLibrary, canvasAddBar, canvasFitView, canvasFitViewButton, canvasToggleFrameTool, canvasViewOption, canvasZoomPercent, canvasZoomStep,
-  closeCanvasViewOptions, openCanvasViewOptions, openRailDrawer, canvasResetView, canvasSetZoomPercent,
+  closeCanvasViewOptions, openCanvasViewOptions, openRailDrawer, openShellHelp, canvasResetView, canvasSetZoomPercent,
 } from './_shell.mjs'
 import { CANVAS_PANEL, COMPOSER_INPUT, clearComposerText, expectComposerFocused, expectComposerText } from './agent-runtime-walk-support.mjs'
 
@@ -264,16 +264,14 @@ try {
       const addBar = await rect(CANVAS_ADD_BAR)
       const zoomBar = await rect(CANVAS_ZOOM_BAR)
       const help = await rect('[data-view-option="controls-help"]')
-      expect(Boolean(addBar?.width && zoomBar?.width && help?.width), `${canvasWidth}: 底边有一组看不见`).toBe(true)
+      expect(Boolean(addBar?.width && zoomBar?.width) && !help, `${canvasWidth}: 底边缩放条与加节点条应可见且左下旧问号已删`).toBe(true)
       const buttons = await win.evaluate((bar) => [...document.querySelectorAll(`${bar} [data-add-intent]`)].map((el) => ({ intent: el.getAttribute('data-add-intent'), top: Math.round(el.getBoundingClientRect().top) })), CANVAS_ADD_BAR)
       expect(buttons.map((b) => b.intent), '常驻位：图片 视频 声音 文字 剪辑 导入').toEqual(['image', 'video', 'audio', 'text', 'clip', 'import-file'])
       expect(new Set(buttons.map((b) => b.top)).size, `${canvasWidth}: 加节点条不是一条横排`).toBe(1)
       expect(Math.abs(zoomBar.bottom - addBar.bottom), `${canvasWidth}: 两组不在同一排`).toBeLessThanOrEqual(1)
-      expect(Math.abs(help.bottom - addBar.bottom), `${canvasWidth}: 帮助不在同一排`).toBeLessThanOrEqual(1)
       expect(stage.bottom - addBar.bottom, `${canvasWidth}: 加节点条没贴着底`).toBeLessThanOrEqual(24)
       expect(zoomBar.left - stage.left, `${canvasWidth}: 缩放簇不在左下`).toBeLessThanOrEqual(24)
-      expect(help.left, `${canvasWidth}: 帮助压住缩放簇`).toBeGreaterThanOrEqual(zoomBar.right)
-      expect(addBar.left, `${canvasWidth}: 加节点条压住帮助`).toBeGreaterThanOrEqual(help.right)
+      expect(addBar.left, `${canvasWidth}: 加节点条压住缩放簇`).toBeGreaterThanOrEqual(zoomBar.right)
       const corner = await rect('[data-generation-agent-corner-slot] button')
       if (corner) {
         const fits = stage.right - 12 - corner.width >= addBar.right + 8
@@ -281,9 +279,9 @@ try {
         expect(corner.left >= addBar.right + 8 || corner.bottom <= addBar.top - 8, `${canvasWidth}: 加节点条压住右下角的 Nomi`).toBe(true)
       }
       const stageCenter = stage.left + stage.width / 2
-      if (stageCenter - addBar.width / 2 >= help.right + 8) expect(Math.abs(addBar.cx - stageCenter), `${canvasWidth}: 放得下却没在正中`).toBeLessThanOrEqual(2)
-      else expect(Math.abs(addBar.left - help.right - 8), `${canvasWidth}: 放不下时没贴着帮助`).toBeLessThanOrEqual(1)
-      measures.bottomRow = { ...(measures.bottomRow ?? {}), [canvasWidth]: { zoomBar: [zoomBar.left, zoomBar.right], help: [help.left, help.right], addBar: [addBar.left, addBar.right], corner: corner ? [corner.left, corner.right] : null } }
+      if (stageCenter - addBar.width / 2 >= zoomBar.right + 8) expect(Math.abs(addBar.cx - stageCenter), `${canvasWidth}: 放得下却没在正中`).toBeLessThanOrEqual(2)
+      else expect(Math.abs(addBar.left - zoomBar.right - 8), `${canvasWidth}: 放不下时没贴着缩放簇`).toBeLessThanOrEqual(1)
+      measures.bottomRow = { ...(measures.bottomRow ?? {}), [canvasWidth]: { zoomBar: [zoomBar.left, zoomBar.right], addBar: [addBar.left, addBar.right], corner: corner ? [corner.left, corner.right] : null } }
       await shoot(win, 'check-canvas-chrome')
     }
     await resizeContent(startWidth)
@@ -294,9 +292,10 @@ try {
     await canvasZoomStep(win, 'in')
     await expect.poll(() => canvasZoomPercent(win), { message: '点 + 没放大', timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(zoomBefore)
     await canvasZoomStep(win, 'out')
-    for (const option of ['minimap', 'tidy', 'frame-tool', 'fit-view', 'controls-help']) {
+    for (const option of ['minimap', 'tidy', 'frame-tool', 'fit-view']) {
       await expect(canvasViewOption(win, option), `1 键导航少了「${option}」`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     }
+    await expect(win.locator('[data-shell-help]').first(), '顶栏右上少了「？」帮助入口').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await openCanvasViewOptions(win)
     for (const option of ['fit-view', 'reset-view', 'zoom-50', 'zoom-200']) {
       await expect(win.locator(`[data-canvas-view-options] [data-view-option="${option}"]`).first(), `缩放浮层里少了「${option}」`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
@@ -804,15 +803,24 @@ try {
     await expectAbsent(browser, { provenBy: canvasForBrowser, message: '#2 浏览器关不掉' })
     parity2.browser = browserRect
 
-    // #6 上手清单：设置钮上的点 → 设置「关于 › 上手指引」（SettingsRedesign 板迁入），四步都在。
-    await clickOrFail(win.locator('[data-shell-settings]'), '#6 顶栏 · 设置')
-    await clickOrFail(win.locator('[data-settings-tab-id="about"]').first(), '#6 设置 · 关于')
-    await clickOrFail(win.locator('[data-about-onboarding-entry="true"]').first(), '#6 关于 · 上手指引')
-    const checklist = win.locator('[data-onboarding-checklist="settings"]')
-    await expect(checklist, '#6 设置关于里没有上手清单').toBeVisible({ timeout: stationTimeout() })
-    expect(await checklist.locator('li[data-step]').count(), '#6 上手清单不是四步').toBe(4)
-    await clickOrFail(win.locator('[data-settings-close]').first(), '#6 关设置')
-    parity2.onboarding = 'settings › about › onboarding, 4 steps'
+    // #6 图 35：六张教程的次序、实图和版本回看都由同一个问号入口负责。
+    const helpMenu = await openShellHelp(win, '#6 右上问号')
+    const tutorials = helpMenu.locator('[data-shell-help-tutorial]')
+    const tutorialKeys = ['firstFilm', 'cutFilm', 'remakeFilm', 'changeArea', 'samePerson', 'makeMove']
+    await expect(tutorials, '#6 教程的顺序和名称').toHaveText(tutorialKeys.map((key) => uiText('zh-CN', `appShell.help.tutorials.${key}`)))
+    await expect.poll(() => tutorials.evaluateAll((buttons, expected) => buttons.length === expected && buttons.every((button) => {
+      const image = button.querySelector('img')
+      return image?.complete && image.naturalWidth > 0
+    }), tutorialKeys.length), { message: '#6 每张教程封面都要加载完成', timeout: stationTimeout() }).toBe(true)
+    const installedVersion = await win.evaluate(async () => (await window.nomiDesktop.update.appInfo()).version)
+    await clickOrFail(helpMenu.locator('[data-shell-help-whats-new]'), '#6 这一版更新了什么')
+    const replay = win.locator('[data-testid="whats-new-dialog"]')
+    await expect(replay, '#6 回看弹窗可见').toBeVisible()
+    await expect(replay, '#6 打开的确实是当前版本的亮点').toContainText(installedVersion)
+    await win.keyboard.press('Escape')
+    await expect(replay, '#6 关闭回看').toBeHidden()
+    await expect(win.locator('.workbench-generation__canvas'), '#6 回到画布').toBeVisible()
+    parity2.onboarding = { tutorials: tutorialKeys, replay: installedVersion }
 
     // #43 底边窄条 ^ 展开时间轴、再收回窄条。
     const strip = win.locator('[data-timeline-strip]')

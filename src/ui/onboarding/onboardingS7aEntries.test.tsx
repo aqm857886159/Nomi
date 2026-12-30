@@ -16,22 +16,10 @@ import {
 } from '../../workbench/common/useDedupedModelSelect'
 import StoryboardPlanStrategyPanel from '../../workbench/creation/storyboard/StoryboardPlanStrategyPanel'
 import InlineParameterBar from '../../workbench/generationCanvas/nodes/InlineParameterBar'
-import { OnboardingChecklistSection } from '../../workbench/onboarding/OnboardingChecklist'
 import { handbookContentForLocale } from '../../workbench/onboarding/handbookContent'
 import { adapterFailureAdvice } from './adapterFailureAdvice'
 import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect } from './apimartConnectRoute'
 import { noGenericContractFailure } from '../../../electron/capabilityCore/modelOnboarding/envelope'
-
-vi.mock('../../workbench/onboarding/onboardingProgress', () => ({
-  useOnboardingProgress: () => ({
-    active: true,
-    doneCount: 0,
-    total: 4,
-    nextKey: 'model',
-    effective: { model: false, storyboard: false, generated: false, exported: false },
-    dismiss: vi.fn(),
-  }),
-}))
 
 function renderWithTheme(node: React.ReactElement): string {
   return renderToStaticMarkup(<MantineProvider theme={buildNomiTheme()}>{node}</MantineProvider>)
@@ -276,11 +264,7 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     )
   })
 
-  it('entry.copy-unify：上手清单第 1 步、分镜策略无视频模型卡、新手手册中英四处与运行时术语全部统一且零旧词残留', () => {
-    const checklistHtml = renderWithTheme(<OnboardingChecklistSection />)
-    expect(checklistHtml).toContain('data-onboarding-step-connect="true"')
-    expect(stripTags(checklistHtml)).toContain(i18n.t('onboarding.steps.model.label'))
-
+  it('entry.copy-unify：分镜策略无视频模型卡、新手手册中英四处与运行时术语全部统一且零旧词残留', () => {
     const strategyHtml = renderWithTheme(
       <StoryboardPlanStrategyPanel
         plan={{ shots: [] } as never}

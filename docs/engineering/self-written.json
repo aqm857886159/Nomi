@@ -4850,10 +4850,6 @@
       "reason": "画布上的业务组件：批量计划、到达提示等"
     },
     {
-      "path": "src/workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx",
-      "reason": "画布上的业务组件：批量计划、到达提示等"
-    },
-    {
       "path": "src/workbench/generationCanvas/components/applyCanvasExample.ts",
       "reason": "用户点画布示例后的单次画布编辑，复用既有节点工厂、连线校验与撤销。"
     },
@@ -5863,10 +5859,6 @@
     },
     {
       "path": "src/workbench/onboarding/HandbookPanel.tsx",
-      "reason": "首次使用引导界面"
-    },
-    {
-      "path": "src/workbench/onboarding/Onboarding*",
       "reason": "首次使用引导界面"
     },
     {

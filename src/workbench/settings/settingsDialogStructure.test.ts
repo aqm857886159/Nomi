@@ -481,7 +481,6 @@ describe('settings dialog structure', () => {
       'src/workbench/settings/ScreenshotHotkeySection.tsx',
       'src/workbench/settings/TelemetrySection.tsx',
       'src/ui/community/FeedbackShareContent.tsx',
-      'src/workbench/onboarding/OnboardingChecklist.tsx',
       'src/ui/onboarding/AdapterTaskWorkspace.tsx',
       'src/ui/onboarding/ModelCapabilitySummary.tsx',
       'src/ui/onboarding/ModelCapabilityEditor.tsx',
