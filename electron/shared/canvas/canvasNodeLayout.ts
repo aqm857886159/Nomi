@@ -300,6 +300,8 @@ const CLEARANCE_Y = 80
 const FALLBACK_SIZE = { width: 340, height: 280 }
 // 分镜网格每排镜头数（用户拍板 2026-06-15）。
 const STORYBOARD_SHOTS_PER_ROW = 4
+/** 参考卡排一行；每镜一张静帧时会有几十张，一行放不下才折。 */
+const STORYBOARD_ANCHORS_PER_ROW = 10
 
 export type ExistingNodeLite = { kind: string; size?: Size; position?: { x: number; y: number } }
 
@@ -402,15 +404,21 @@ export function layoutStoryboardNodesWith(
   const positions: Point[] = []
 
   let anchorX = origin.x
+  let anchorTop = origin.y
   let anchorMaxHeight = 0
   for (let i = 0; i < anchors; i += 1) {
     const size = cards[i].size
-    positions.push({ x: anchorX, y: origin.y })
+    if (i > 0 && i % STORYBOARD_ANCHORS_PER_ROW === 0) {
+      anchorX = origin.x
+      anchorTop += anchorMaxHeight
+      anchorMaxHeight = 0
+    }
+    positions.push({ x: anchorX, y: anchorTop })
     anchorX += size.width
     anchorMaxHeight = Math.max(anchorMaxHeight, size.height)
   }
 
-  const shotTop = anchors > 0 ? origin.y + anchorMaxHeight + CLEARANCE_Y : origin.y
+  const shotTop = anchors > 0 ? anchorTop + anchorMaxHeight + CLEARANCE_Y : origin.y
   let cellWidth = 0
   let cellHeight = 0
   for (let i = anchors; i < cards.length; i += 1) {

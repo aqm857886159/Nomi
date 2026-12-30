@@ -14,7 +14,7 @@ import { applyColorSchemeForShot, clickOrFail, expect, expectAbsent, proveProbe,
 import { GROUP_TOOLBAR } from './_groupGenerate.mjs'
 import { canvasResetView } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { frameBlankPosition, groupFrameCount, groupFrameGenerateAll, groupFrameHeader, groupFrameTitle, groupToolbarAction, groupToolbarTitle, openFrameMenuByRightClick } from './_groupFrame.mjs'
+import { frameBlankPosition, groupFrameCount, groupFrameGenerateAll, groupFrameHeader, groupFrameTitle, groupToolbarAction, groupToolbarTitle, openFrameMenuByRightClick, selectFrameByBlankClick } from './_groupFrame.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const CASES = {
@@ -159,8 +159,20 @@ try {
   const menu = win.locator('[data-frame-menu="true"]').first()
   await expect(menu, '右键打开框菜单').toBeVisible()
   check('右键框菜单保留完整六项', (await menu.locator('button').count()) === 6, `items=${await menu.locator('button').count()}`)
+  const storyMenuProof = await proveProbe(menu, '分镜组右键菜单可见')
   await win.keyboard.press('Escape')
+  await expectAbsent(menu, { provenBy: storyMenuProof, message: 'Esc 关闭分镜组菜单' })
   await waitForVisualQuiescence(win)
+
+  // 点另一个框的空白会选中它，不能留下仍能删除原框的菜单。选回原框再继续。
+  await openFrameMenuByRightClick(storyFrame)
+  const reopened = await proveProbe(menu, '分镜组右键菜单再次打开')
+  await selectFrameByBlankClick(oceanFrame)
+  await expect(oceanFrame, '同一次点击已选中海蓝组').toHaveAttribute('data-frame-selected', 'true')
+  await expectAbsent(menu, { provenBy: reopened, message: '改选海蓝组时关闭旧分镜组菜单' })
+  await win.screenshot({ path: path.join(outDir, '03b-switch-dismisses-menu.png') })
+  await selectFrameByBlankClick(storyFrame)
+  await expect(storyFrame, '选回分镜组').toHaveAttribute('data-frame-selected', 'true')
 
   // ── 4. 框头「生成全部」：只走到付费确认框，然后取消 ──
   const generateAll = groupFrameGenerateAll(storyFrame)

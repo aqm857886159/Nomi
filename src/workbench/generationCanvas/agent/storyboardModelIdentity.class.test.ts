@@ -18,6 +18,7 @@ import { normalizeStoryboardAnchorDefaults } from './storyboardAnchorPolicy'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { storyboardPlanToCreateNodesArgs, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { applyLegacyKeyframePatch, type LegacyKeyframeInput } from '../../../../electron/shared/storyboard/shotFrames'
 import {
   addShot,
   insertShotAt,
@@ -199,7 +200,7 @@ describe('持久化边界：方案解析（重开项目 / materialize 能力）�
       title: 't', anchors: [],
       shots: [{ index: 1, durationSec: 5, anchorIds: [], prompt: 'p', modelKey: 'seedance', modelVendor: 'kie', keyframe: { enabled: true, modelKey: 'gpt-image-2', modelVendor: 'apimart' } }],
     })
-    expect(parsed.shots[0]).toMatchObject({ modelKey: 'seedance', modelVendor: 'kie', keyframe: { modelKey: 'gpt-image-2', modelVendor: 'apimart' } })
+    expect(parsed.shots[0]).toMatchObject({ modelKey: 'seedance', modelVendor: 'kie', frames: [{ id: 'frame-1', source: { kind: 'generate', modelKey: 'gpt-image-2', modelVendor: 'apimart' } }] })
   })
 })
 
@@ -209,8 +210,9 @@ describe('首帧图点到某一档：从助手那句话到要发出去的那张�
       toolCallId: 'c', toolName: 'add_shots',
       args: { media: 'video', firstFrameModel: 'qwen-image-3-0-pro', shots: [{ prompt: '推门', firstFramePrompt: '门缝里的光' }] },
     }, [{ vendor: 'apimart', modelId: 'qwen-image-3.0', modelAlias: null, kind: 'image' }])!.call.args
-    const drafted = generationPlanInputSchema.parse(sent) as { shots: { storyboard: Pick<PlanShot, 'keyframe'> }[] }
-    const plan = planOf([shot({ shotId: 'shot-1', shotKind: 'video', durationSec: 5, ...drafted.shots[0]!.storyboard })])
+    const drafted = generationPlanInputSchema.parse(sent) as { shots: { storyboard: { keyframe?: LegacyKeyframeInput } }[] }
+    const baseShot = shot({ shotId: 'shot-1', shotKind: 'video', durationSec: 5 })
+    const plan = planOf([drafted.shots[0]!.storyboard.keyframe ? { ...baseShot, ...applyLegacyKeyframePatch(baseShot, drafted.shots[0]!.storyboard.keyframe) } : baseShot])
     const node = storyboardPlanToCreateNodesArgs(plan).nodes.find((candidate) => candidate.storyboardKeyframe)!
     const entries = buildAgentModelEntries([{ value: 'qwen-image-3.0', modelKey: 'qwen-image-3.0', label: 'Qwen Image 3.0', vendor: 'apimart', kind: 'image', meta: { archetypeId: 'qwen-image-3' } } as ModelOption])
     expect(buildPlannedNodeMeta(node, buildModelEntryIndex(entries))).toMatchObject({ modelKey: 'qwen-image-3.0', modelVendor: 'apimart', archetype: { variantId: 'pro' } })

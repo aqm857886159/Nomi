@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { createInternalCanvasReadVerifiedInvocationFactory } from '../capabilityCore/verifiedCapabilityInvocation'
 import { createMainCapabilityExecutorRegistry } from '../capabilityCore/capabilityExecutorRegistry'
+import { desktopT } from '../desktopStrings'
 import { logWarn } from '../logging/logger'
 import { modelFacingToolSpecs } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE, MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE } from '../shared/agentCapabilities/verbDeclaration'
@@ -98,9 +99,19 @@ it('stops a still-pending descriptor immediately on user abort and removes the g
   await vi.advanceTimersByTimeAsync(0)
   expect(settled).toHaveBeenCalledWith(parent.signal.reason)
   await vi.advanceTimersByTimeAsync(MODEL_TOOL_READ_TIMEOUT_MS_VALUE + 5_000)
-  expect(takeLaneToolFailure('call')).toBeUndefined()
+  // 他自己按的停：记下「中断了」和怎么接着走，面板不能写成「没做成」。
+  expect(takeLaneToolFailure('call')).toMatchObject({ code: 'capability_cancelled', creatorSentence: desktopT('agent.toolStopped') })
   expect(logWarn).not.toHaveBeenCalled()
   await result
+})
+
+it('说得出停在哪的动作，停下时写它自己最后那句', async () => {
+  const parent = new AbortController()
+  const result = callTool((_params, { ifStopped }) => { ifStopped?.('读到一半。'); ifStopped?.('快读完了。'); return never() }, parent.signal).catch(() => undefined)
+  await vi.advanceTimersByTimeAsync(0)
+  parent.abort()
+  await result
+  expect(takeLaneToolFailure('call')).toMatchObject({ code: 'capability_cancelled', creatorSentence: '快读完了。' })
 })
 
 it('derives every published internal tool catalog timeout strictly inside the lane deadlock guard', () => {

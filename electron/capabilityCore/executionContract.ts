@@ -293,7 +293,8 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
     }
     // 值门：字段的类型（数字 / 数字串枚举）就是声明；枚举字段按它的取值当下拉的档位看。
     const admitted = admitParamValue({ type: field.type === "enum" ? "select" : field.type, options: field.enum?.map((option) => ({ value: option })) }, value);
-    if (!parameterMatches(field.type, admitted)) {
+    const declaredNumber = field.type === "enum" && isFiniteNumber(admitted) && field.enum?.includes(admitted);
+    if (!declaredNumber && !parameterMatches(field.type, admitted)) {
       throw new ContractCompilationError(
         `参数 parameters.${key} 的类型不对：${model} 要 ${field.type}，收到的是 ${typeof value}。${allowedOptionsSuffix()}`,
         { code: "parameter_type_mismatch", path: `parameters.${key}`, expectedType: field.type, allowedKeys },

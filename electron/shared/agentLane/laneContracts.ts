@@ -69,6 +69,8 @@ export interface LaneToolMeta {
   readonly nextAction?: LaneToolNextAction
   /** Structured failure envelope for localized error copy & details. */
   readonly failure?: LaneToolPublicFailure
+  /** Only a creator's explicit stop. A dispatched change may still have landed. */
+  readonly stopOutcome?: LaneStopOutcome
   /** Entry identity of the settled tool-result message in the pi transcript (when present). */
   readonly resultEntryId?: string
   readonly resultEntrySeq?: number
@@ -77,6 +79,8 @@ export interface LaneToolMeta {
   /** A running tool's one-line progress for the creator. */
   readonly progressNote?: string
 }
+
+export type LaneStopOutcome = 'stopped' | 'check'
 
 export type LaneToolCallPart = LanePartIdentity & {
   readonly kind: 'tool'

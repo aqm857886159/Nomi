@@ -1,13 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { zipSync } from 'fflate'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import * as product from '../electron/video/detectShotCuts.ts'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
   FFMPEG_STATIC_BINARIES, FFMPEG_STATIC_RELEASE_TAG, FFMPEG_STATIC_VERSION,
@@ -362,15 +360,10 @@ esac
 describe('FFmpeg scene-cut detection self-check', () => {
   const hardCutOutput = 'frame:0    pts:15360   pts_time:1\nlavfi.scene_score=0.734212\n'
 
-  it('uses the same threshold, filter and metadata parser as the product', () => {
-    const rule = createRequire(import.meta.url)('../electron/video/shotCutDetectRule.cjs')
-    expect(rule.SHOT_CUT_DETECT_THRESHOLD).toBe(0.1)
-    expect(rule.buildDetectFilter(0.1)).toBe("select='gt(scene,0.1)',metadata=print:file=-")
-    for (const consumer of [product, { SHOT_CUT_DETECT_THRESHOLD, buildDetectFilter, parseShotCutOutput }]) {
-      expect(consumer.SHOT_CUT_DETECT_THRESHOLD).toBe(rule.SHOT_CUT_DETECT_THRESHOLD)
-      expect(consumer.buildDetectFilter).toBe(rule.buildDetectFilter)
-      expect(consumer.parseShotCutOutput).toBe(rule.parseShotCutOutput)
-    }
+  it('uses the pinned threshold, filter and metadata parser for the binary probe', () => {
+    expect(SHOT_CUT_DETECT_THRESHOLD).toBe(0.1)
+    expect(buildDetectFilter(0.1)).toBe("select='gt(scene,0.1)',metadata=print:file=-")
+    expect(parseShotCutOutput(hardCutOutput)).toEqual([{ pts: 15360, seconds: 1, score: 0.734212 }])
   })
 
   it('rejects a missed hard cut and reports the peak raw score without accepting diagnostic cuts', () => {

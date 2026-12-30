@@ -1,3 +1,5 @@
+const zhSplitDocument = '拆整篇'
+
 export const zhCreationAi = {
   workspace: {
     aria: '创作区',
@@ -27,7 +29,7 @@ export const zhCreationAi = {
     keepOneDocument: '项目至少需要保留一篇文稿',
   },
   editor: {
-    placeholder: '贴入产品文案、广告需求，或写下脚本与故事。选中一段可拆成镜头，拆整篇点右上「拆成镜头」。',
+    placeholder: `贴入产品文案、广告需求，或写下脚本与故事。选中一段可拆成镜头，或点右上「${zhSplitDocument}」。`,
     examples: {
       title: '写在这里，写完就能拍',
       split: { title: '拆成镜头', detail: '一句一镜，每镜接着出图、出视频' },
@@ -40,7 +42,11 @@ export const zhCreationAi = {
     },
     toolbarAria: '文本工具栏',
     moreTools: '更多格式',
-    splitDocument: '拆成镜头',
+    paragraph: '正文',
+    outline: '大纲',
+    untitledHeading: '未命名标题 {{number}}',
+    splitDocument: zhSplitDocument,
+    splitDocumentTitle: '拆整篇为镜头',
     documentAria: '创作文档编辑区',
   },
   selection: {
@@ -64,7 +70,8 @@ export const zhCreationAi = {
     generate: '生成',
     image: '生成图片',
     video: '生成视频',
-    storyboard: '拆成镜头',
+    storyboard: '拆选段',
+    storyboardTitle: '拆选段为镜头',
     bulletList: '项目符号',
     orderedList: '编号列表',
     blockquote: '引用',
@@ -158,6 +165,8 @@ type TranslationShape<T> = {
   [K in keyof T]: T[K] extends string ? string : TranslationShape<T[K]>
 }
 
+const enSplitDocument = 'Split draft'
+
 export const enCreationAi = {
   workspace: {
     aria: 'Creation workspace',
@@ -185,7 +194,7 @@ export const enCreationAi = {
     keepOneDocument: 'A project must keep at least one document',
   },
   editor: {
-    placeholder: 'Paste a product brief, ad copy, or script. Select a passage to turn into shots, or click “To shots” at the top right for the whole draft.',
+    placeholder: `Paste a product brief, ad copy, or script. Select a passage to turn into shots, or click “${enSplitDocument}” at the top right for the whole draft.`,
     examples: {
       title: 'Write it here, then shoot it',
       split: { title: 'Split into shots', detail: 'One line, one shot. Then make each one' },
@@ -198,7 +207,11 @@ export const enCreationAi = {
     },
     toolbarAria: 'Text toolbar',
     moreTools: 'More formatting',
-    splitDocument: 'To shots',
+    paragraph: 'Paragraph',
+    outline: 'Outline',
+    untitledHeading: 'Untitled heading {{number}}',
+    splitDocument: enSplitDocument,
+    splitDocumentTitle: 'Split draft into shots',
     documentAria: 'Creation document editor',
   },
   selection: {
@@ -222,7 +235,8 @@ export const enCreationAi = {
     generate: 'Generate',
     image: 'Image',
     video: 'Video',
-    storyboard: 'To shots',
+    storyboard: 'Split selection',
+    storyboardTitle: 'Split selection into shots',
     bulletList: 'Bulleted list',
     orderedList: 'Numbered list',
     blockquote: 'Quote',

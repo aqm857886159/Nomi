@@ -23,8 +23,14 @@ function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentity>[0], 
 }
 
 const identityOf = (ref: PlanModelChoice) => JSON.stringify([ref.modelKey ?? '', ref.modelVendor ?? '', ref.variantId ?? ''])
-const refs = (value?: StoryboardPlan): PlanModelChoice[] => [...(value?.anchors ?? []), ...(value?.shots ?? []), ...(value?.shots.map((shot) => shot.keyframe) ?? [])]
-  .filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey || ref?.variantId))
+const refs = (value?: StoryboardPlan): PlanModelChoice[] => [
+  ...(value?.anchors ?? []),
+  ...(value?.shots ?? []),
+  ...(value?.shots.flatMap((shot) => [
+    ...(shot.frames ?? []).flatMap((frame) => (frame.source.kind === 'generate' ? [frame.source] : [])),
+    ...(shot.inactiveFirstFrameDraft ? [shot.inactiveFirstFrameDraft] : []),
+  ]) ?? []),
+].filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey || ref?.variantId))
 
 /** 写来的档位换成这个模型自己的那个 id；没有这一档（或没点模型）就退回并列出有哪几档——落地时认不出的档位会按默认档发。 */
 function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choice: PlanModelChoice, field: string): string | undefined {
@@ -72,7 +78,19 @@ function withCatalogNames<P extends StoryboardPlan>(plan: P, kept: ReadonlySet<s
     anchors: plan.anchors.map((anchor, index) => resolved(anchor, `anchors.${index}`)),
     shots: plan.shots.map((shot, index) => {
       const next = resolved(shot, `shots.${index}`)
-      return shot.keyframe ? { ...next, keyframe: resolved(shot.keyframe, `shots.${index}.keyframe`) } : next
+      const frames = next.frames?.map((frame, frameIndex) => (
+        frame.source.kind === 'generate'
+          ? { ...frame, source: resolved(frame.source, `shots.${index}.frames.${frameIndex}.source`) }
+          : frame
+      ))
+      const inactiveFirstFrameDraft = next.inactiveFirstFrameDraft
+        ? resolved(next.inactiveFirstFrameDraft, `shots.${index}.inactiveFirstFrameDraft`)
+        : undefined
+      return {
+        ...next,
+        ...(frames ? { frames } : {}),
+        ...(inactiveFirstFrameDraft ? { inactiveFirstFrameDraft } : {}),
+      }
     }),
   }
 }

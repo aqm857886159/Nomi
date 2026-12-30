@@ -1,0 +1,191 @@
+{
+  "modelKey": "gemini-omni-1.2-flash",
+  "fetchedAt": "2026-12-27",
+  "modes": {
+    "t2v": {
+      "why": "文生视频只使用文字描述和输出参数",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+        "fetchedAt": "2026-12-27",
+        "quote": "{\n    \"model\": \"gemini-omni-1.2-flash\",\n    \"prompt\": \"A marble rolling fast on a chain reaction style track, continuous smooth shot.\",\n    \"aspect_ratio\": \"16:9\",\n    \"resolution\": \"720p\",\n    \"duration\": 15\n  }",
+        "evidenceLevel": "text-only-example",
+        "interpretation": "纯文字示例没有参考素材，不能据此判断同一接口拒绝图片或视频。"
+      }
+    },
+    "i2v": {
+      "wireModel": "gemini-omni-1.2-flash",
+      "referenceKeys": {
+        "first_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Starting frame. Used alone, generation starts from this image"
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "first_frame_image"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Starting frame. Used alone, generation starts from this image"
+        }
+      ]
+    },
+    "firstlast": {
+      "wireModel": "gemini-omni-1.2-flash",
+      "referenceKeys": {
+        "first_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Starting frame. Used alone, generation starts from this image"
+        },
+        "last_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Ending frame; requires `first_frame_image`"
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "first_frame_image"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Ending frame; requires `first_frame_image`"
+        },
+        {
+          "when": [],
+          "anyOf": [
+            "last_frame_image"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "with `last_frame_image`, it enables first/last-frame interpolation."
+        }
+      ]
+    },
+    "edit": {
+      "wireModel": "gemini-omni-1.2-flash",
+      "referenceKeys": {
+        "video_urls": {
+          "shape": "string[]",
+          "max": 1,
+          "min": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Video to edit or extend: at most 1 clip, no longer than 15 seconds."
+        },
+        "extend_from_task_id": {
+          "shape": "string",
+          "max": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference your own previous generation task ID to reuse its video without uploading it again."
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "video_urls",
+            "extend_from_task_id"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "both `video_urls` and `extend_from_task_id` default to editing"
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "omni_reference_task_type",
+          "values": [
+            "edit",
+            "auto"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "When omitted or set to `auto`, both `video_urls` and `extend_from_task_id` default to editing"
+        }
+      ]
+    },
+    "extend": {
+      "wireModel": "gemini-omni-1.2-flash",
+      "referenceKeys": {
+        "video_urls": {
+          "shape": "string[]",
+          "max": 1,
+          "min": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Video to edit or extend: at most 1 clip, no longer than 15 seconds."
+        },
+        "extend_from_task_id": {
+          "shape": "string",
+          "max": 1,
+          "countsAsInput": false,
+          "exercised": false,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "Reference your own previous generation task ID to reuse its video without uploading it again."
+        }
+      },
+      "requires": [
+        {
+          "when": [],
+          "anyOf": [
+            "video_urls",
+            "extend_from_task_id"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "To extend an uploaded video, replace `extend_from_task_id` with `video_urls` and keep `\"omni_reference_task_type\": \"extend\"`."
+        },
+        {
+          "when": [],
+          "anyOf": [
+            "omni_reference_task_type"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "extension requires `\"omni_reference_task_type\": \"extend\"`"
+        }
+      ],
+      "discriminators": [
+        {
+          "key": "omni_reference_task_type",
+          "values": [
+            "extend"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+          "fetchedAt": "2026-12-27",
+          "quote": "extension requires an explicit `extend` value."
+        }
+      ]
+    }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/gemini-omni-1.2-flash/generation.md",
+      "fetchedAt": "2026-12-27",
+      "quote": "Must be `gemini-omni-1.2-flash`."
+    }
+  ]
+}

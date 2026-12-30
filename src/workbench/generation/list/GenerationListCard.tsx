@@ -121,7 +121,7 @@ function ToolCard({ card, node, onOpenInCanvas }: { card: GenerationListCard; no
       data-list-card={card.key}
       data-list-card-kind={node?.kind ?? 'tool'}
       data-list-tool-card
-      className="relative flex w-[256px] min-w-0 items-center gap-3 self-start rounded-panel border border-nomi-line bg-nomi-paper p-2.5 transition-colors hover:border-nomi-ink-30"
+      className="relative flex w-[min(256px,100%)] min-w-0 items-center gap-3 self-start rounded-panel border border-nomi-line bg-nomi-paper p-2.5 transition-colors hover:border-nomi-ink-30"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-nomi-sm bg-nomi-ink text-nomi-paper">
         <Icon size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden />
@@ -181,7 +181,7 @@ export function GenerationListCardView({
     <article
       data-list-card={card.key}
       data-list-card-kind={draft ? 'draft' : kind}
-      className="group relative w-[256px] min-w-0 text-left"
+      className="group relative w-[min(256px,100%)] min-w-0 text-left"
     >
       <WorkbenchButton
         variant="text" data-list-open-detail

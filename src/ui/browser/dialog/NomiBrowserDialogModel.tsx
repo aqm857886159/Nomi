@@ -1,7 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
 import i18n from '../../../i18n'
-import { IconBrowser, IconBrush, IconPalette, IconWorld } from '../../../vendor/tablerIcons'
+import { IconBrowser, IconBrush, IconDots, IconPalette, IconWorld } from '../../../vendor/tablerIcons'
+import { WorkbenchIconButton, WorkbenchMenu, WORKBENCH_MENU_TRIGGER_OPEN_CLASS } from '../../../design'
 import type { DesktopBrowserAssetOverlayCaptureRequest, DesktopBrowserPromptCaptureEvent, DesktopBrowserResourceCaptureEvent, DesktopBrowserViewBounds } from '../../../desktop/bridge'
 import { cn } from '../../../utils/cn'
 import { BROWSER_PROMPT_EXTRACTION_MODE_LABEL_KEYS, type BrowserPromptExtractionMode } from '../prompt/browserPromptExtraction'
@@ -460,5 +462,66 @@ export function PromptModeOption({
         </span>
       </span>
     </button>
+  )
+}
+
+export type BrowserBookmarkOverflowMenuProps = {
+  bookmarks: readonly BrowserBookmark[]
+  onOpenChange?: (open: boolean) => void
+  onOpenBookmark: (url: string) => void
+  onRenameBookmark?: (bookmark: BrowserBookmark) => void
+  onRemoveBookmark?: (bookmarkId: string) => void
+}
+
+export function BrowserBookmarkOverflowMenu({
+  bookmarks,
+  onOpenChange,
+  onOpenBookmark,
+  onRenameBookmark,
+  onRemoveBookmark,
+}: BrowserBookmarkOverflowMenuProps): React.ReactElement | null {
+  const { t } = useTranslation()
+  if (bookmarks.length === 0) return null
+  return (
+    <WorkbenchMenu
+      align="end"
+      ariaLabel={t('browserAssets.moreBookmarks')}
+      onOpenChange={onOpenChange}
+      className="w-[280px]"
+      trigger={
+        <WorkbenchIconButton
+          icon={<IconDots aria-hidden="true" />}
+          label={t('browserAssets.moreBookmarks')}
+          size="sm"
+          className={cn('shrink-0', WORKBENCH_MENU_TRIGGER_OPEN_CLASS)}
+        />
+      }
+      items={() => bookmarks.map((bookmark) => ({
+        kind: 'group' as const,
+        id: bookmark.id,
+        label: bookmark.title,
+        labelClassName: 'truncate',
+        items: [
+          {
+            id: `open-${bookmark.id}`,
+            label: t('browserAssets.open'),
+            onSelect: () => onOpenBookmark(bookmark.url),
+          },
+          {
+            id: `rename-${bookmark.id}`,
+            label: t('browserAssets.rename'),
+            disabled: !onRenameBookmark,
+            onSelect: () => onRenameBookmark?.(bookmark),
+          },
+          {
+            id: `remove-${bookmark.id}`,
+            label: t('browserAssets.delete'),
+            danger: true,
+            disabled: !onRemoveBookmark,
+            onSelect: () => onRemoveBookmark?.(bookmark.id),
+          },
+        ],
+      }))}
+    />
   )
 }

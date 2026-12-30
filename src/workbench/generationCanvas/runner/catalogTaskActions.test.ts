@@ -12,6 +12,7 @@ import {
 } from './catalogTaskPolling'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { resolveTaskKind } from './catalogTaskResolve'
+import { archetypeModeParams } from '../nodes/controls/archetypeModePresentation'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { encodeMention } from '../../assets/promptMentions'
@@ -1197,4 +1198,50 @@ describe('resolveTaskKind — kind × 能力面穷举（防「档案桶/兜底�
       }
     }
   })
+})
+
+it('uses the visible Muse task input only for explicit video operations and never replays wire metadata', () => {
+  const modelKey = 'muse-video-ext'
+  const profile = MODEL_ARCHETYPES.find(item => item.id === modelKey)!
+  const requestFor = (modeId: string, value: string) => buildCatalogTaskRequest({
+    id: 'muse', kind: 'video', title: '', position: { x: 0, y: 0 }, prompt: 'waves',
+    meta: {
+      modelKey, modelVendor: 'apimart', vendor: 'apimart',
+      archetype: { id: modelKey, modeId, modeChosenBy: 'human' },
+      museSourceTaskId: value, extend_from_task_id: 'task_stale', source_task_id: 'task_stale',
+      document_urls: ['https://example.invalid/stale.pdf'],
+    },
+  }).request
+  for (const mode of profile.modes) {
+    const field = archetypeModeParams(mode).find(item => item.key === 'museSourceTaskId')
+    if (!['v2v', 'edit', 'extend'].includes(mode.id)) {
+      expect(field).toBeUndefined()
+      continue
+    }
+    expect(field?.type).toBe('text')
+    const request = requestFor(mode.id, 'task_chosen')
+    expect(request.kind).toBe('image_to_video')
+    expect(request.extras).toMatchObject({
+      generation_type: mode.id, extend_from_task_id: 'task_chosen',
+      archetype: { modeId: mode.id },
+    })
+    expect(JSON.stringify(request)).not.toMatch(/stale|museSourceTaskId/)
+    expect(requestFor(mode.id, '').extras?.extend_from_task_id).toBeUndefined()
+  }
+  expect(JSON.stringify(requestFor('t2v', 'task_chosen'))).not.toMatch(/task_chosen|stale/)
+})
+
+it('opens a stored Muse text card with defaults and leaves any old source task and PDF behind', () => {
+  const node: GenerationCanvasNode = {
+    id: 'muse', kind: 'video', title: '', position: { x: 0, y: 0 }, prompt: 'waves',
+    meta: {
+      modelKey: 'muse-video-ext', modelVendor: 'apimart', vendor: 'apimart',
+      archetype: { id: 'muse-video-ext', modeId: 't2v' }, aspect_ratio: '16:9',
+      source_task_id: 'task_stale', extend_from_task_id: 'task_stale', document_urls: ['https://example.invalid/stale.pdf'],
+    },
+  }
+  const { request } = buildCatalogTaskRequest(node)
+  expect(request.extras).toMatchObject({ modelKey: 'muse-video-ext', duration: 10, generate_audio: true, aspect_ratio: '16:9' })
+  expect(JSON.stringify(request)).not.toContain('stale')
+  expect(node.meta?.source_task_id).toBe('task_stale')
 })

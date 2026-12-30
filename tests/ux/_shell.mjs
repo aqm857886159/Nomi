@@ -954,7 +954,7 @@ export async function openTimelineClipMenu(win, label = 'open timeline clip menu
 export async function showCreationDocument(win, label = 'show creation document') {
   const editor = win.locator('[data-creation-editor="true"]:visible').first()
   if (await editor.isVisible().catch(() => false)) return
-  const back = win.locator('[data-storyboard-plan-footer="true"]:visible').getByRole('button', { name: new RegExp(`^(${alternatives(['storyboardEditor.backToCreation'])})$`) }).first()
+  const back = win.locator('[data-storyboard-plan-header="true"]:visible').getByRole('button', { name: new RegExp(`^(${alternatives(['storyboardEditor.backToCreation'])})$`) }).first()
   await clickOrFail(back, `${label}：点分镜编辑器底栏「返回原稿」`)
   await expect(editor, `${label}：点了「返回原稿」，文稿编辑器没出来`).toBeVisible()
 }

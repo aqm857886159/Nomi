@@ -113,11 +113,13 @@ export const CANVAS_FRAME_STATES: readonly LabState[] = [
     name: '⋯ 菜单 · 框边右键与工具条末尾「⋯」同一份（10-10 起框头无 ⋯）',
     source: '现役 FrameContextMenu.tsx ← canvasPointerGestureModel 的右键落点四分表',
     coverage: 'shell',
+    capture: 'viewport',
     // 「解散」下面那句灰字是刻意的：它是「解散 ≠ 删除」这个区别本身，不写用户不敢点。
     render: () => (
       <CanvasFrameStage frame={FILLED_FRAME} members={MEMBERS}>
         <FrameContextMenu
-          className="!left-[300px] !top-[80px]"
+          point={{ x: 300, y: 80 }}
+          onClose={NOOP}
           frameName="第二幕 · 咖啡馆"
           canGenerate
           canSendToTimeline={false}

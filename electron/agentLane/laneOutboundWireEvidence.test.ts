@@ -89,7 +89,7 @@ async function capture(protocol: number, enabled: boolean, tools: Tool[]) {
 
 const preferred = [
   'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
-  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill', 'tidy_canvas', 'set_aspect_ratio', 'replace_clip_audio',
+  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill', 'tidy_canvas', 'set_aspect_ratio', 'replace_clip_audio', 'take_apart_video',
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
 const optional: Record<string, JsonObject> = {
@@ -98,6 +98,7 @@ const optional: Record<string, JsonObject> = {
   write_node_text: { mode: null },
   start_model_setup: { provider: null },
   ask_user: { questions: [{ question: 'x', options: null, multiSelect: null, note: null }] },
+  check_job: { untilDone: null },
   search_library: { kind: null, language: null, model: null },
   undo: { changeId: null },
   tidy_canvas: { categoryId: null },
@@ -110,9 +111,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([9, 34, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(70)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(79)
+    .toEqual([9, 35, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(71)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(80)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -153,7 +154,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'search_media', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(128)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(131)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -313,7 +314,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [128, 18, 18, 11] : [128, 17, 17, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [131, 18, 18, 12] : [131, 17, 17, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2,
     stage_scene: 2, stage_cast: 1, stage_camera: 1, inspect_media: 2,
@@ -438,6 +439,8 @@ const inputs: Sample[] = [
   ['start_model_setup', 'default', {}, 'normal', 'ok', '省略 provider'],
   ['start_model_setup', 'named', {"provider":"p"}, 'both', 'ok', '名称非空'],
   ['start_model_setup', 'blank', {"provider":" "}, 'neither', 'too_small:provider', '名称去空白后为空'],
+  ['take_apart_video', 'film', {"nodeId":"n"}, 'both', 'ok', '点名一条片子'],
+  ['take_apart_video', 'blank', {"nodeId":" "}, 'neither', 'too_small:nodeId', '名称去空白后为空'],
   ['ask_user', 'ask', {"questions":[{"question":"x"}]}, 'normal', 'ok', '问题非空'],
   ['ask_user', 'option', {"questions":[{"question":"x","options":[{"label":" "}]}]}, 'neither', 'too_small:questions.0.options.0.label', '选项去空白后为空'],
   ['ask_user', 'empty', {"questions":[]}, 'neither', 'too_small:questions', '至少一个问题'],
@@ -454,7 +457,8 @@ const inputs: Sample[] = [
   ['inspect_media', 'half', {"assetId":"a","startFrame":1}, 'both', 'custom:endFrame', '帧缺右端'],
   ['inspect_media', 'reverse', {"assetId":"a","startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '帧区间倒置'],
   ['inspect_media', 'query', {"assetId":"a","query":"x"}, 'neither', 'unrecognized_keys:', '检查不接受搜索词'],
-  ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'both', 'ok', '任务号非空'],
+  ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'normal', 'ok', '任务号非空、省略 untilDone'],
+  ['check_job', 'wait', {"domain":"generation","jobId":"a","untilDone":true}, 'both', 'ok', '等到出完'],
   ['check_job', 'blank', {"domain":"generation","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
   ['search_library', 'query', {"query":"x"}, 'normal', 'ok', '仅给关键词'],
   ['search_library', 'full', {"query":"x","kind":"video","language":"en","model":"m"}, 'both', 'ok', '过滤条件齐全'],

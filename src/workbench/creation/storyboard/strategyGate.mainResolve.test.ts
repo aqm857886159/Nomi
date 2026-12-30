@@ -85,7 +85,7 @@ const vendorShot = (over: Partial<PlanShot> & Pick<PlanShot, "index" | "shotId" 
   modelKey: DEFAULT_MODEL_KEY,
   modelVendor: "apimart",
   modeId: "i2v",
-  keyframe: { enabled: true },
+  frames: [{ id: "frame-1", source: { kind: "generate", prompt: "" } }],
   ...over,
 });
 

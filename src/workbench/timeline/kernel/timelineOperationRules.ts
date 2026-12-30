@@ -10,10 +10,11 @@ import type { TextFontId } from '../textFonts'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { applyTextLayout, atFreeSpan, requireTextRange, retimeText, written } from './timelineCaptions'
-import { allClipIds, bringIn, choose, dropEmptiedRows, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type ClipReplacement, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
-import { closeShots, closeTime, dropBrokenSeams, followShots, freedBy, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
+import { allClipIds, bringIn, choose, dropEmptiedRows, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, rippleLane, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type ClipReplacement, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { clampShift, closeShots, closeTime, cutSideOperation, dropBrokenSeams, followShots, freedBy, gapAt, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, sourceLeft, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
+export { cutSideOperation, gapAt }
 import { changeRow, frameBefore, insertTogether, placeInOrder, reorder, type PlaceInOrder } from './timelineOrder'
 import { copyOf, paste, type TimelineClipboard } from './timelinePaste'
 
@@ -50,6 +51,7 @@ type HostOperations = {
 type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
 /** 模型那张表里也有的操作，我们自己另外多填的。 */
 type HostFields = {
+  trim: { fillGap?: boolean }
   move: Pick<TimelineRowTarget, 'insert'> & { /** 选中的几段一起挪，clipId 是手里那一段。 */ withClipIds?: readonly string[] }
   'clip-audio': Pick<TimelineClip, 'audioPairClipId'>
 }
@@ -59,46 +61,6 @@ export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }
 
 /** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。 */
 type Rule<K extends TimelineOperationKind> = (timeline: KeptTimeline, operation: OperationOf<K>, notes: Notes) => KeptTimeline | KeptShots
-
-/** 成组拖动最多能挪多少：选中的不压到没选中的，也不越过 0。跟着选中镜头一起走的不算挡路。 */
-function clampShift(timeline: TimelineState, ids: ReadonlySet<string>, deltaFrame: number): number {
-  let low = -Number.MAX_SAFE_INTEGER
-  let high = Number.MAX_SAFE_INTEGER
-  const shots = shotsOf(timeline)
-  for (const track of timeline.tracks) {
-    const others = track.clips.filter((clip) => !ids.has(clip.id) && !ids.has(shotUnder(shots, clip)?.id ?? ''))
-    for (const clip of track.clips.filter((item) => ids.has(item.id))) {
-      low = Math.max(low, lastEndOf(others.filter((other) => other.endFrame <= clip.startFrame)) - clip.startFrame)
-      high = others.reduce((limit, other) => other.startFrame >= clip.endFrame ? Math.min(limit, other.startFrame - clip.endFrame) : limit, high)
-    }
-  }
-  return low > high ? 0 : Math.max(low, Math.min(high, deltaFrame))
-}
-
-/** 这一帧落在哪一段空当里（后面还有镜头才算）。没有 = null。 */
-export function gapAt(timeline: TimelineState, frame: number): Span | null {
-  const shots = shotsOf(timeline).all
-  return uncovered({ startFrame: 0, endFrame: lastEndOf(shots) }, shots).find((gap) => gap.startFrame <= frame && frame < gap.endFrame) ?? null
-}
-
-/** Q/W 只裁段内。拖柄给相对按下时的位移，越界仍交给 trim 按素材、字幕和邻居限幅。 */
-export function cutSideOperation(timeline: TimelineState, clipId: string, at: number | { deltaFrame: number; keepGap?: boolean }, side: 'left' | 'right') {
-  const clip = findClip(timeline, clipId)?.clip
-  const drag = typeof at !== 'number'
-  if (!clip || (!drag && (at <= clip.startFrame || at >= clip.endFrame))) return null
-  const deltaFrame = drag ? at.deltaFrame : at - (side === 'left' ? clip.startFrame : clip.endFrame)
-  const shorter = side === 'left' ? deltaFrame > 0 : deltaFrame < 0
-  const ripple = shorter && !(drag && at.keepGap) && shotsOf(timeline).all.includes(clip)
-  return { kind: 'trim' as const, clipId, edge: side, deltaFrame, ripple }
-}
-
-function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T[], fromFrame: number, deltaFrame: number, path: string): T[] {
-  const staying = clips.filter((clip) => clip.startFrame < fromFrame)
-  const shifted = clips.filter((clip) => clip.startFrame >= fromFrame).map((clip) => shiftClip(clip, deltaFrame))
-  if (shifted.some((clip) => clip.startFrame < 0)) refuse('ripple_before_zero', path, `${deltaFrame} frames would move a clip before frame 0`)
-  if (deltaFrame < 0 && shifted.some((clip) => clip.startFrame < lastEndOf(staying))) refuse('ripple_overlap', path, `${deltaFrame} frames would push a clip onto an earlier one`)
-  return [...staying, ...shifted]
-}
 
 /** 这种素材该去哪条轨。 */
 const trackFor = (timeline: TimelineState, { type }: TimelineClip, path: string): string =>
@@ -216,16 +178,19 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const captions = timeline.textClips.filter((item) => item.startFrame >= clip.startFrame && item.startFrame <= clip.endFrame && !item.spoken && shotUnder(shots, item) === clip).length
     // 变长多少（负数是变短），停在先碰到的那条边界上。现在的边永远算合法：老项目里已经重叠的片段也能照常裁。
     const wanted = edge === 'left' ? -deltaFrame : deltaFrame, least = Math.min(0, Math.max(1, captions) - clip.endFrame + clip.startFrame)
-    const toNeighbour = ripple ? Infinity : edge === 'left' ? clip.startFrame - lastEndOf(track.clips.slice(0, index)) : (track.clips[index + 1]?.startFrame ?? Infinity) - clip.endFrame
-    const grow = Math.max(least, Math.min(wanted, Math.max(0, Math.min(sourceLeft(clip, edge), toNeighbour))))
+    const toNeighbour = edge === 'left' ? clip.startFrame - lastEndOf(track.clips.slice(0, index)) : (track.clips[index + 1]?.startFrame ?? Infinity) - clip.endFrame
+    const grow = Math.max(least, Math.min(wanted, Math.max(0, Math.min(sourceLeft(clip, edge), ripple ? Infinity : toNeighbour))))
     if (grow === 0) return timeline
-    const tail = edge === 'right' || Boolean(ripple && image)
+    const tail = edge === 'right' || Boolean(ripple && image && !operation.fillGap)
     const trimmed = tail ? withVisibleRange(clip, clip.startFrame, clip.endFrame + grow) : withVisibleRange(clip, clip.startFrame - grow, clip.endFrame)
     if (!ripple) return { after: withClip(timeline, at, trimmed), resized: true }
-    const from = tail ? clip.endFrame : clip.startFrame
-    const time = grow > 0 ? openTime(from, grow) : closeTime(uncovered(tail ? { startFrame: from + grow, endFrame: from } : { startFrame: from, endFrame: from - grow }, shots.all.filter((shot) => shot !== clip)))
+    // 手动往外拉先吃掉这一侧的空当，只给剩下的帧让位。
+    const filled = operation.fillGap && grow > 0 ? Math.min(grow, Math.max(0, toNeighbour)) : 0
+    if (filled === grow) return { after: withClip(timeline, at, trimmed), resized: true }
+    const from = tail ? clip.endFrame + filled : clip.startFrame
+    const time = grow > 0 ? openTime(from, grow - filled) : closeTime(uncovered(tail ? { startFrame: from + grow, endFrame: from } : { startFrame: from, endFrame: from - grow }, shots.all.filter((shot) => shot !== clip)))
     const rippled = mapMainRow(timeline, (item) => item === clip ? item : moveTo(item, time(item.startFrame)))
-    return { after: withClip(rippled, requireClip(rippled, clipId), moveTo(trimmed, grow > 0 ? clip.startFrame : time(trimmed.startFrame))), resized: true, time }
+    return { after: withClip(rippled, requireClip(rippled, clipId), moveTo(trimmed, grow > 0 ? clip.startFrame - (tail ? 0 : filled) : time(trimmed.startFrame))), resized: true, time }
   },
   'source-window'(timeline, { clipId, sourceStartFrame, sourceEndFrame }) {
     const at = requireClip(timeline, clipId), { clip, track, index } = at

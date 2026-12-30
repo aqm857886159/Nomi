@@ -27,7 +27,7 @@ import { billingKindForTaskKind, selectTaskMapping } from "../catalog/types";
 import type { BillingModelKind, CatalogState, HttpOperation, Mapping, Model, ProfileKind, Vendor } from "../catalog/types";
 import { derivePublishedExecution } from "../shared/modelPublication";
 import { buildProfileHttpRequest, profileBodySnapshot, sendProfileJson, transformProfileBodySync, type ProfileRequestBody } from "../catalog/profileHttpRequest";
-import { applyHeadlessParamDefaults } from "../catalog/taskParams";
+import { prepareHeadlessTaskParams } from "../catalog/taskParams";
 import { imageEditGuardError } from "../catalog/taskParamsGuard";
 import { modelReferenceSelection } from "../catalog/modelCatalogListing";
 import { resolveCustomCallExecution } from "../catalog/customCallMode";
@@ -184,7 +184,7 @@ function projectionRequest(
 ): { body: JsonRecord; sealed: ProfileRequestBody; request: TaskRequest } {
   if (!input.prompt || !input.prompt.trim()) throw new CatalogGenerationProviderError(`${vendorKey} prompt is required`);
   // 参考图落哪条通道由**用户选的档案模式**回答（与画布同一份声明、同一个降级函数），不由 body 猜；
-  // 没有模式可读的，说成标准输入键，交给 applyHeadlessParamDefaults 里同一个降级函数按 body 推出的声明放。
+  // 没有模式可读的，说成标准输入键，交给 prepareHeadlessTaskParams 里同一个降级函数按 body 推出的声明放。
   const createBody = selection.mapping.create.body;
   const { meta, kind, modelKey } = selection.model;
   const modeIdentity = { meta, kind, modelKey, vendorKey, modeId: input.modeId, variantId: input.variantId };
@@ -196,15 +196,16 @@ function projectionRequest(
   const archetypeId = selection.model.meta && typeof selection.model.meta === "object" && !Array.isArray(selection.model.meta)
     ? (selection.model.meta as Record<string, unknown>).archetypeId
     : undefined;
-  let defaulted: Record<string, unknown>;
+  let prepared: ReturnType<typeof prepareHeadlessTaskParams>;
   try {
     // 封进合同的变体随请求交给主人（extras.archetype.variantId，与画布路同口径；没有就不带）。与引擎 A（runtime.ts）、清单、第三闸同一份完整身份：自写能力合同声明的参考上限在这里（出网前）就拒。
-    defaulted = applyHeadlessParamDefaults(input.variantId ? { ...parameters, archetype: { variantId: input.variantId } } : parameters, modelReferenceSelection(vendorKey, selection.model, selection.mapping.taskKind, input.modeId),
-      selection.mapping.create.defaultParams, selection.mapping.create.body) || {};
+    prepared = prepareHeadlessTaskParams(input.variantId ? { ...parameters, archetype: { variantId: input.variantId } } : parameters, modelReferenceSelection(vendorKey, selection.model, selection.mapping.taskKind, input.modeId),
+      selection.mapping.create.defaultParams, selection.mapping.create.body);
   } catch (error) {
     // 拒发的原话（「这个模型最多收 N 张图片参考。」）原样交给调用方，不改写成笼统的「defaults 无效」。
     throw new CatalogGenerationProviderError(error instanceof Error ? error.message : String(error), { cause: error });
   }
+  const defaulted = prepared.extras ?? {};
   // 发哪个 model 串不在这里决定：把封进合同的档案选择（模式 / 变体）交给参数层，由线上模型名的唯一 owner
   // （wireModelIdentity.resolveWireModel）按这条 mapping 的声明与连接名决定——与画布那条路同一个函数。
   // 以前这里自己用 transportModelId / headless 默认补 model，自建中转于是收到档案里别家的线上名（2026-10-16）。
@@ -239,6 +240,9 @@ function projectionRequest(
     true,
     selection.model.labelZh || selection.model.modelKey,
     selection.mapping.create.body,
+    undefined,
+    undefined,
+    { sends: "mapping-body", checkedVideoMode: prepared.checkedVideoMode, paramMap: selection.mapping.create.paramMap },
   );
   if (guardError) throw new CatalogGenerationProviderError(guardError);
   let built: ReturnType<typeof buildProfileHttpRequest>;
@@ -291,6 +295,7 @@ function applyCatalogRequestTransform(
   if (!name) return body;
   const context = {
     baseUrl: strictBaseUrl(selection.vendor.baseUrlHint, vendorKey),
+    ...(options.requireStable ? { sealedCatalogModelKey: selection.model.modelKey } : {}),
     request,
   };
   try {

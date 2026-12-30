@@ -8,7 +8,7 @@ import { isLaneFilmStateMessage, isLaneInputMessage, isLaneResumeMessage } from 
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
 import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
-import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
+import { toSemanticInput, verbMutates, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { CREATOR_WORDS_HEADING, splitLaneSummary } from '../shared/agentLane/laneProjection.js';
@@ -132,7 +132,10 @@ const isSnapshotRead = (spec: ModelFacingToolSpec): spec is SnapshotRead =>
   spec.effect === 'read' && spec.nextAction === 'none' && spec.name !== 'preview_timeline';
 
 /** 请求里还整份带着的读数，从旧到新。读失败的、已经清掉的、只回了一句「没变」的都不算。 */
-export function readsInContext(session: LaneSession, specs: readonly ModelFacingToolSpec[]): LaneReadInContext[] {
+export function readsInContext(
+  session: LaneSession, specs: readonly ModelFacingToolSpec[], scope: 'all' | 'since-write' = 'all',
+): LaneReadInContext[] {
+  const writes = scope === 'since-write' ? new Set(specs.filter(tool => verbMutates(tool.effect)).map(tool => tool.name)) : undefined;
   const snapshots = new Map(specs.filter(isSnapshotRead).map((spec) => [spec.name, spec]));
   const edited = new Set(session.manager.getBranch().flatMap((entry) => (entry.type === 'context_edit' ? [entry.targetId] : [])));
   const keys = new Map<string, string>();
@@ -144,7 +147,11 @@ export function readsInContext(session: LaneSession, specs: readonly ModelFacing
         const key = spec && part.type === 'toolCall' ? readResourceKey(spec, part.arguments) : undefined;
         if (key && part.type === 'toolCall') keys.set(part.id, key);
       }
-    } else if (message?.role === 'toolResult' && !message.isError && !edited.has(sourceEntry.id)) {
+    } else if (message?.role === 'toolResult' && !message.isError) {
+      // 写完又被用户撤销，读数会与写前逐字相同。要把它重新交给模型，编辑记忆才会认回当前版。
+      // 只隔开重复读取，整理上下文仍需看到被后续读取取代的全部旧结果。
+      if (writes?.has(message.toolName)) reads.length = 0;
+      if (edited.has(sourceEntry.id)) continue;
       const key = keys.get(message.toolCallId);
       const text = textFromMessageContent(message.content);
       if (key && text !== unchangedReadNote(message.toolName)) reads.push({ id: sourceEntry.id, toolName: message.toolName, key, text });
@@ -186,7 +193,7 @@ export function unchangedRead(
   const text = textFromMessageContent(read.content);
   if (text.length < UNCHANGED_READ_MIN_CHARACTERS || read.content.some(({ type }) => type !== 'text') || !spec || !isSnapshotRead(spec)) return undefined;
   const key = readResourceKey(spec, read.args);
-  const last = key && readsInContext(session, specs).filter((earlier) => earlier.key === key).at(-1);
+  const last = key && readsInContext(session, specs, 'since-write').filter((earlier) => earlier.key === key).at(-1);
   return last && last.text === text ? unchangedReadNote(read.toolName) : undefined;
 }
 

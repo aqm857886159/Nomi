@@ -1,5 +1,5 @@
 // scripts/pre-push-contracts.mjs（pre-push 钩子入口）的真入口测试：在一份仓库副本里改文件、提交、起真的入口脚本，看它该叫谁、叫没叫到、红了拦不拦。
-// 被叫的门在副本里全换成一句话的假命令（见 fakeCommand），类型检查、vitest、lint 都不真跑：那些门自己会不会红，由各自的测试证明；
+// 除工具说明字节数外，被叫的门在副本里换成一句话的假命令（见 fakeCommand），类型检查、vitest、lint 都不真跑：那些门自己会不会红，由各自的测试证明；
 // 选哪几道门（纯函数）在 scripts/pre-push-structure.node-test.mjs。
 // 以前这里真起五份 tsc 和整批 vitest，云端一轮 12 分钟，本机一个进程占三个核、4 G 内存（2026-12-27）。
 import assert from 'node:assert/strict'
@@ -36,8 +36,8 @@ const commit = (message) => git('-c', 'user.name=t', '-c', 'user.email=t@example
 /** 假命令：记下自己被叫了、带着什么参数；PREPUSH_RED 点到它的名字就红。 */
 const fakeCommand = (name) => `import fs from 'node:fs'\nfs.appendFileSync(process.env.PREPUSH_CALLS, ['${name}', ...process.argv.slice(2)].join(' ') + '\\n')\nif (process.env.PREPUSH_RED === '${name}') { console.log('${name} 红了'); process.exit(1) }\n`
 
-/** 副本里把每一道门换成假命令。入口脚本自己，和它挑门时用的模块，一个字不改。 */
-function fakeEveryGate() {
+/** 副本里仅保留真实的工具说明字节检查。入口脚本自己，和它挑门时用的模块，一个字不改。 */
+function stubUnrelatedGates() {
   const pkg = JSON.parse(fs.readFileSync(path.join(work, 'package.json'), 'utf8'))
   for (const { name } of PRE_PUSH_GATES) {
     const file = `scripts/fake/${name.replace(':', '-')}.mjs`
@@ -50,6 +50,7 @@ function fakeEveryGate() {
   }
   write('package.json', JSON.stringify(pkg, null, 2))
   for (const scan of SCAN_TESTS) {
+    if (scan.name === 'check:mcp-payload') continue // 要从真实入口的 import 闭包选门，并测出实际字节差。
     for (const file of scan.argv.filter((arg) => /^(?:scripts|electron|src|tests|evals)\//.test(arg))) write(file, fakeCommand(scan.name))
   }
   write(LINT_GATE.script, fakeCommand(LINT_GATE.name))
@@ -81,7 +82,7 @@ before(() => {
   if (process.platform === 'win32') git('config', '--local', 'core.longpaths', 'true')
   git('sparse-checkout', 'set', '--no-cone', '/*', '!/marketing/', '!/skills/', '!/docs/design/') // 素材 300 MB，挑门用不到，不落盘
   git('checkout', '-q', '--detach', head)
-  fakeEveryGate()
+  stubUnrelatedGates()
   git('add', '-A')
   commit('fixture: every gate is a fake command')
   baseSha = git('rev-parse', 'HEAD')
@@ -149,6 +150,24 @@ test('改了代码：选中的每道门都真叫到；一道红就拦，点名�
   assert.equal(selected.includes('test:related'), related)
   assert.equal(called.some((line) => line.startsWith('vitest ') && line.includes('src/prepushProbe.test.ts')), related)
   assert.equal(names.has('node-probe'), related)
+})
+
+test('工具说明超长时，真实推送入口拦下并报出精确超额字节数', () => {
+  const file = 'electron/shared/agentCapabilities/verbs/readVerbs.ts'
+  const source = fs.readFileSync(path.join(work, file), 'utf8')
+  const marker = 'export const READ_GUIDELINES = Object.freeze(['
+  assert.ok(source.includes(marker), '工具说明的来源变了，请改成当前入口再验')
+  const { maxBytes } = JSON.parse(fs.readFileSync(path.join(work, 'scripts/mcp-payload-baseline.json'), 'utf8'))
+  commitChange({ [file]: source.replace(marker, marker + '\n  "x".repeat(' + maxBytes + '),') })
+  const { status, stderr } = prePush()
+  assert.equal(status, 1, stderr)
+  assert.match(stderr, /BLOCKED/)
+  assert.deepEqual([...new Set(marked(stderr, '✖'))], ['check:mcp-payload'], stderr)
+  const excess = /MCP payload ratchet failed: (\d+) > (\d+) \(over by (\d+) bytes\)/.exec(stderr)
+  assert.ok(excess, stderr)
+  assert.equal(Number(excess[2]), maxBytes)
+  assert.ok(Number(excess[3]) > 0)
+  assert.equal(Number(excess[3]), Number(excess[1]) - maxBytes)
 })
 
 test('只改文档：代码那几道一道不叫；全过就放行', () => {

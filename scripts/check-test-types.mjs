@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 测试文件类型门岗（棘轮，基线只减不增）。
+// 测试文件类型门岗。
 //
 // 应用和主进程配置都排除了测试。vitest 转译时不核对类型，pnpm typecheck 因此单列这个检查。
 // 直接用 tsx 运行的 scripts/**/*.ts 也归这个工程覆盖。2026-09-17 生产端给
@@ -13,12 +13,6 @@
 // 为什么另起一份 tsconfig.test.json 而不是删那两处 exclude：electron 的测试会 import
 // src/ 下的东西（违反它 rootDir: "."）且用 ESM 顶层 await（与 module: CommonJS 冲突），
 // 直接删 exclude 会炸出 112 个纯配置形状错（TS6059/TS1378/TS1343），全是噪音。
-//
-// 棘轮语义：基线按「文件 → 错误数」记账。
-//   · src/ 已清零 → 不在基线里 → 新增任何 src 测试类型错当场报红。
-//   · electron/、evals/ 与 scripts/ 有存量 → 记在基线里，只许变少不许变多，后续慢慢清零。
-// 重记基线：node ./scripts/check-test-types.mjs --update-baseline
-import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
@@ -27,7 +21,6 @@ import { TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const BASELINE_FILE = path.join(repoRoot, 'scripts/test-types-baseline.json')
 const PROJECT = TYPECHECK_PROJECTS.test
 const NATIVE_PROJECT = TYPECHECK_PROJECTS.nativeTest
 
@@ -62,78 +55,13 @@ function runTypecheck(project) {
   })
 }
 
-// Native node:test suites use the same strict NodeNext boundary as production.
-// They have no baseline: even --update-baseline must not admit a native error.
-const [native, tsc] = await Promise.all([runTypecheck(NATIVE_PROJECT), runTypecheck(PROJECT)])
-if (native.status !== 0) {
-  console.error(`✖ agent-runtime 测试类型门岗未通过（必须 0 错误）
-${native.stdout}${native.stderr}`)
-  process.exit(1)
-}
-console.log('✅ agent-runtime 测试类型通过：0 个错误')
-
-// tsc 的错误行形如：src/a/b.test.ts(12,34): error TS2345: ...
-// 续行（缩进的补充说明）不计数，只认带 file(line,col) 的那一行。
-const ERROR_LINE = /^([^\s(][^(]*)\((\d+),(\d+)\): error (TS\d+): (.*)$/
-const perFile = new Map()
-const details = new Map()
-const compilerErrors = []
-for (const line of `${tsc.stdout}${tsc.stderr}`.split('\n')) {
-  const m = ERROR_LINE.exec(line.trim())
-  if (!m) {
-    if (/error TS\d+:/.test(line)) compilerErrors.push(line)
-    continue
+const projects = [NATIVE_PROJECT, PROJECT]
+const results = await Promise.all(projects.map(runTypecheck))
+for (const [i, result] of results.entries()) {
+  if (result.status !== 0) {
+    console.error(`✖ 测试类型检查失败（${projects[i]}）\n${result.stdout}${result.stderr}`)
+    process.exitCode = 1
+  } else {
+    console.log(`✅ ${projects[i]} 测试类型通过：0 个错误`)
   }
-  const file = m[1].replace(/\\/g, '/')
-  if (/\.json$/i.test(file)) {
-    compilerErrors.push(line)
-    continue
-  }
-  perFile.set(file, (perFile.get(file) ?? 0) + 1)
-  if (!details.has(file)) details.set(file, [])
-  details.get(file).push(`${file}:${m[2]}  ${m[4]}: ${m[5]}`)
-}
-
-// Missing/invalid projects and compiler/process failures are not zero type debt.
-if (compilerErrors.length || (tsc.status !== 0 && perFile.size === 0)) {
-  console.error(`✖ 测试类型编译失败（不能记为基线）\n${tsc.stdout}${tsc.stderr}`)
-  process.exit(1)
-}
-
-const current = Object.fromEntries([...perFile.entries()].sort(([a], [b]) => a.localeCompare(b)))
-
-if (process.argv.includes('--update-baseline')) {
-  fs.writeFileSync(BASELINE_FILE, `${JSON.stringify(current, null, 2)}\n`)
-  const total = Object.values(current).reduce((a, b) => a + b, 0)
-  console.log(`✅ 已写入测试类型基线：${Object.keys(current).length} 个文件 / ${total} 个错误`)
-  process.exit(0)
-}
-
-const baseline = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')) : {}
-
-const regressions = []
-for (const [file, count] of Object.entries(current)) {
-  const allowed = Number.isFinite(baseline[file]) ? baseline[file] : 0
-  if (count > allowed) regressions.push({ file, allowed, count })
-}
-
-if (regressions.length) {
-  console.log('\n✖ 测试文件类型门岗未通过（棘轮只减不增）')
-  for (const { file, allowed, count } of regressions) {
-    console.log(`\n  ${file}：基线 ${allowed} → 现在 ${count}（新增 ${count - allowed} 处）`)
-    for (const detail of (details.get(file) ?? []).slice(0, 8)) console.log(`    ${detail}`)
-  }
-  console.log('\n可用 `pnpm run check:test-types` 单独重跑测试工程的类型检查。')
-  console.log('→ 修掉上面的类型错；确属基线下降后的重记账才跑 --update-baseline。')
-  process.exit(1)
-}
-
-const totalNow = Object.values(current).reduce((a, b) => a + b, 0)
-const totalBase = Object.values(baseline).reduce((a, b) => a + b, 0)
-const cleared = Object.keys(baseline).filter((file) => !current[file])
-if (totalNow < totalBase) {
-  console.log(`✅ 测试类型门岗通过：${totalNow} 个错（基线 ${totalBase}，少了 ${totalBase - totalNow} 个）`)
-  if (cleared.length) console.log(`   已清零 ${cleared.length} 个文件 → 记得跑 --update-baseline 把棘轮拧紧`)
-} else {
-  console.log(`✅ 测试类型门岗通过：src/ 0 错；存量 ${totalNow} 个（electron/ + evals/ + scripts/，棘轮只减不增）`)
 }

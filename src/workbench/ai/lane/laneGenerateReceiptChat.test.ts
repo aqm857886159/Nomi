@@ -61,7 +61,7 @@ describe('Agent 交给画布之后，聊天里那一次生成', () => {
     ['请求批准档（整卡批准）', { operation: { operationId: 'op-7' }, nextAction: 'await_user', userDecision: { outcome: 'approved' } }],
   ])('%s：收据带出价身份，下面挂得上那几镜；面板上没有一处在「排队 / 进行中」', async (_name, hostResult) => {
     const view = panelFor(await generateToolResult(hostResult))
-    expect(view.items.flatMap(flowItemGenerations), '收据下面要挂那一次出价的几镜').toEqual(['op-7'])
+    expect(view.items.flatMap(flowItemGenerations), '收据下面要挂那一次出价的几镜').toEqual([{ operationId: 'op-7' }])
     // 面板上的状态只有两家：工具行自己的结局，和收据下面那几镜的节点。交接落定后，没有第三家再说「排队 / 进行中」。
     const statuses = view.items.flatMap((item) => {
       if (item.kind === 'tool') return [item.receipt.status]
@@ -70,6 +70,11 @@ describe('Agent 交给画布之后，聊天里那一次生成', () => {
     })
     expect(statuses.filter((status) => /queued|running|input-available|input-streaming/.test(status))).toEqual([])
     expect(view.items.map((item) => item.kind)).not.toContain('task')
+  })
+
+  it('同一单分几回问：收据带着这一回的号，前几回的画面不会挤到第一回下面', async () => {
+    const view = panelFor(await generateToolResult({ operation: { operationId: 'op-7', presentationId: 'op-7:presentation:2' }, nextAction: 'await_user', userDecision: { outcome: 'approved' } }))
+    expect(view.items.flatMap(flowItemGenerations)).toEqual([{ operationId: 'op-7', presentationId: 'op-7:presentation:2' }])
   })
 
   it.each([

@@ -15,10 +15,12 @@
 //
 // revision 不再是组件私有计数器：它就是文档的 `updatedAt`（store 每次改正文都盖新戳），基线与
 // 增强两边读到的是同一个数，一次发送在两种端口之间切换也对得上。
+import type { JSONContent } from '@tiptap/core'
 import type { DocumentAnchorRef, PreconditionSet, TargetRef } from '../../../electron/shared/capabilityTargeting'
 import type { DocumentWriteMutation } from '../../../electron/shared/agentCapabilities/documentWrite'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { documentContentHash, documentPlainText, writeDocumentContent } from '../../../electron/shared/document/documentContent'
+import { editorDocumentContent, parseRichText } from '../common/richTextContent'
 import { assertDocumentWritePreconditions } from '../creation/documentWriteTarget'
 import type { WorkbenchDocument } from '../workbenchTypes'
 import { useWorkbenchStore, type WorkspaceMode } from '../workbenchStore'
@@ -74,6 +76,8 @@ const baselineDocumentPort: DocumentSessionPort = Object.freeze({
     // 带位置的写入（光标/选区/文末哈希；插入必带位置，见 bindDocumentWrite）只有编辑器能验；这里只认整篇，直接改 store。
     if (operation === 'insert' || anchor.kind !== 'whole-document') positionUnavailable()
     assertDocumentWritePreconditions(preconditions.document, documentSessionState(document))
+    // 只读稿没有增强端口。按目标稿的原文和编辑器同判，不能拿归一后的纯文字判断格式。
+    if (!parseRichText(editorDocumentContent(document.contentJson as JSONContent))) throw new SurfacePortWireError('document_read_only')
     useWorkbenchStore.getState().setWorkbenchDocument({
       ...document, contentJson: writeDocumentContent(document.contentJson, { operation, content }), updatedAt: Date.now(),
     })
@@ -104,6 +108,21 @@ export function overrideDocumentSessionPort(port: DocumentSessionPort): () => vo
   return () => {
     if (overridePort === port) overridePort = null
   }
+}
+
+/** 外部请求只认创作者当前页面、当前文稿里的真实非空选区。 */
+export function readCurrentDocumentSelection(documentId?: string): { text: string } {
+  const { activeDocumentId, workspaceMode } = useWorkbenchStore.getState()
+  if (!activeDocumentId || (documentId !== undefined && documentId !== activeDocumentId)) {
+    positionUnavailable()
+  }
+
+  const { anchor } = documentStateOnPage(workspaceMode)
+  if (anchor.kind !== 'range' || anchor.from >= anchor.to) positionUnavailable()
+
+  const text = getDocumentSessionPort().readSelectionText()
+  if (!text.length) positionUnavailable()
+  return { text }
 }
 
 /**

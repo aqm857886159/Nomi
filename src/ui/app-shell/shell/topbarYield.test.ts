@@ -10,22 +10,17 @@ type Bar = {
   segment: number
   meta: number
   switcher: number
-  /** 窄于 900 时右簇全放开多宽（「新版本」只有点、入口是脸 + 角标）。 */
-  toolbarNarrow: number
-  /** 900 起右簇多出来的（「新版本」的字 + 胶囊比脸宽的那段）。 */
-  roomyExtra: number
+  toolbar: number
   exportSaving: number
   updateSaving: number
 }
 
-const CROWDED: Bar = { leftMinRight: 136, segment: 262, meta: 74, switcher: 0, toolbarNarrow: 300, roomyExtra: 170, exportSaving: 82, updateSaving: 84 }
+const CROWDED: Bar = { leftMinRight: 136, segment: 262, meta: 74, switcher: 0, toolbar: 470, exportSaving: 82, updateSaving: 84 }
 
 function settle(bar: Bar, width: number, current: TopbarYieldStep): TopbarYieldStep {
   let step = current
   // 真窗口里每改一次 DOM，ResizeObserver 再回调一次；最多三轮就该稳。
   for (let round = 0; round < 3; round += 1) {
-    const roomy = width >= 900
-    const toolbarFull = bar.toolbarNarrow + (roomy ? bar.roomyExtra : 0)
     const next = resolveTopbarYield({
       barWidth: width,
       center: width / 2,
@@ -33,10 +28,10 @@ function settle(bar: Bar, width: number, current: TopbarYieldStep): TopbarYieldS
       leftMinRight: bar.leftMinRight,
       segmentWidth: bar.segment - (step >= 3 ? bar.meta : 0),
       switcherWidth: bar.switcher,
-      toolbarWidth: toolbarFull - (step >= 1 ? bar.exportSaving : 0) - (step >= 4 && roomy ? bar.updateSaving : 0),
+      toolbarWidth: bar.toolbar - (step >= 1 ? bar.exportSaving : 0) - (step >= 4 ? bar.updateSaving : 0),
       metaSaving: bar.meta,
       exportSaving: bar.exportSaving,
-      updateSaving: roomy ? bar.updateSaving : 0,
+      updateSaving: bar.updateSaving,
     }, step).step
     if (next === step) return step
     step = next
@@ -62,14 +57,8 @@ describe('resolveTopbarYield（NomiEntryTopbar 板 topbar.yield-order）', () =>
     const down = sweep(CROWDED, 1440, 700)
     const up = sweep(CROWDED, 700, 1440)
     for (const [width, step] of down) expect(up.get(width), `${width}px`).toBe(step)
-    // 900 本身是一道阈值（窄于它「新版本」只剩点、入口只出角标，右簇一下子窄 170，步数会往回落一档），不在让位顺序里（C3）。
-    // 所以分两段数：900 以上、900 以下各自单调，每个让位阈值只翻一次；跨 900 那一下再翻一次。两个方向翻的次数一样。
-    const range = (map: Map<number, TopbarYieldStep>, lo: number, hi: number): TopbarYieldStep[] => [...map.entries()].filter(([width]) => width >= lo && width <= hi).sort((a, b) => b[0] - a[0]).map(([, step]) => step)
-    const roomyDown = range(down, 900, 1440)
-    const narrowDown = range(down, 700, 899)
-    expect(new Set(roomyDown).size).toBeGreaterThan(2)
-    expect(flips(roomyDown)).toBe(new Set(roomyDown).size - 1)
-    expect(flips(narrowDown)).toBe(new Set(narrowDown).size - 1)
+    expect(new Set(down.values()).size).toBe(5)
+    expect(flips([...down.values()])).toBe(4)
     expect(flips([...up.values()])).toBe(flips([...down.values()]))
   })
 
@@ -93,10 +82,10 @@ describe('resolveTopbarYield（NomiEntryTopbar 板 topbar.yield-order）', () =>
     expect(resolveTopbarYield({ ...base, segmentWidth: 262, toolbarWidth: 640 }, 0).step).toBe(4)
   })
 
-  it('窄于 900 没有第 ④ 步：「新版本」本来就只有点', () => {
-    const narrow = resolveTopbarYield({ barWidth: 700, center: 350, rightEdge: 692, leftMinRight: 136, segmentWidth: 262, switcherWidth: 0, toolbarWidth: 600, metaSaving: 74, exportSaving: 82, updateSaving: 0 }, 0)
-    expect(narrow.step).toBe(3)
-    expect(topbarUpdateCompact(899, 0)).toBe(true)
+  it('窄窗按实测余量决定是否收起新版本', () => {
+    const narrow = resolveTopbarYield({ barWidth: 700, center: 350, rightEdge: 692, leftMinRight: 136, segmentWidth: 262, switcherWidth: 0, toolbarWidth: 600, metaSaving: 74, exportSaving: 82, updateSaving: 84 }, 0)
+    expect(narrow.step).toBe(4)
+    expect(topbarUpdateCompact(899, 0)).toBe(false)
     expect(topbarUpdateCompact(900, 3)).toBe(false)
     expect(topbarUpdateCompact(900, 4)).toBe(true)
   })

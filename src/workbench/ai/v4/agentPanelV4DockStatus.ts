@@ -91,12 +91,14 @@ export function dockStatusLabel(status: V4DockStatus, pendingCount: number, labe
 export function useV4DockStatus({
   conversation,
   running,
+  toolInterrupted = false,
   pendingCount,
   failed,
 }: {
   /** 说的是哪一段对话：「刚做完」只属于跑完的那一段，切到别的对话不带过去。 */
   conversation: string
   running: boolean
+  toolInterrupted?: boolean
   pendingCount: number
   failed: boolean
 }): V4DockStatuses {
@@ -105,10 +107,14 @@ export function useV4DockStatus({
   React.useEffect(() => {
     const finished = runningIn.current === conversation && !running
     runningIn.current = running ? conversation : null
+    if (toolInterrupted) {
+      setFinishedIn(null)
+      return undefined
+    }
     if (!finished) return undefined
     setFinishedIn(conversation)
     const timer = setTimeout(() => setFinishedIn(null), V4_DOCK_DONE_HOLD_MS)
     return () => clearTimeout(timer)
-  }, [conversation, running])
-  return resolveDockStatuses({ running, pendingCount, failed, justFinished: finishedIn === conversation })
+  }, [conversation, running, toolInterrupted])
+  return resolveDockStatuses({ running, pendingCount, failed, justFinished: finishedIn === conversation && !toolInterrupted })
 }

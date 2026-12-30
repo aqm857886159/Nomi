@@ -12,7 +12,7 @@ export function readElementWidth(element: HTMLElement, box: ElementWidthBox): nu
 /**
  * 量**某一个元素自己**有多宽（一条 ResizeObserver）。
  *
- * 调用方：分镜**行容器**量一次决定整组行走宽档还是窄档（`storyboardRowDensity.useStoryboardRowsDensity`，
+ * 调用方：分镜**行容器**量一次决定整组行走宽档还是窄档（`storyboardRowDensity.useStoryboardRowsMetrics`，
  * 表格行区 / 参考卡行区各一次——不是每行一次）；导演台顶栏量自己决定收起哪些按钮（`RefineTopBar`）。
  *
  * 为什么是量、而不是一个容器查询断点：同一个容器宽度下，中文那行装得下、英文那行装不下

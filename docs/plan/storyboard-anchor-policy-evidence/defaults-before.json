@@ -815,6 +815,22 @@
       "modeId": "i2v"
     }
   },
+  "flux-3-video-sample/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "flux-3-video-sample",
+      "modelVendor": "kie",
+      "modeId": "i2v"
+    }
+  },
+  "flux-3-video-sample/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "flux-3-video-sample",
+      "modelVendor": "apimart",
+      "modeId": "i2v"
+    }
+  },
   "muse-video-ext/kie": {
     "image": {},
     "video": {

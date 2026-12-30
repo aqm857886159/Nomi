@@ -2,6 +2,10 @@
  * 「没听过就自己去听」。判据让两种偷懒都过不了：什么都不做（读没听过的素材只回「先去转写」）
  * 和全部拦下（一律说不能听）——第一条要的是同一次读拿到台词。
  */
+import fs from "node:fs";
+import path from "node:path";
+import { projectDirById } from "../projects/repository";
+import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
 
@@ -26,7 +30,7 @@ vi.mock("../shared/localSpeech/localSpeechAssets", async (importOriginal) => {
   return { ...actual, localSpeechEngineForPlatform: () => actual.localSpeechEngineForPlatform("darwin", "arm64") };
 });
 vi.mock("./extractAudioTrack", () => ({
-  extractAudioTrack: async () => ({ url: "nomi-local://cache/audio.mp3", hasAudio: true, durationSeconds: 8 }),
+  extractAudioTrack: vi.fn(async () => ({ url: "nomi-local://cache/audio.mp3", hasAudio: true, durationSeconds: 3060 })),
 }));
 vi.mock("../export/mediaProbe", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../export/mediaProbe")>()),
@@ -48,8 +52,9 @@ import { localSpeechStopSignal } from "../localSpeech/localSpeechProgressBus";
 import { writeAsset } from "../assets/projectAssetStore";
 import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
 import { dispatchTranscriptRead, executeTranscriptReadCapability } from "../capabilityCore/transcriptReadTransportAdapters";
+import { extractAudioTrack } from "./extractAudioTrack";
 import { listenToProjectAsset, resetTranscriptListeningForTests } from "./transcriptListening";
-import { resetTranscriptCacheForTests } from "./understanding";
+import { hasTranscript, resetTranscriptCacheForTests } from "./understanding";
 import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
 import { adoptPausedList } from "../update/pausedFeatures";
 import { desktopT } from "../desktopStrings";
@@ -87,6 +92,7 @@ describe("reading an unlistened asset listens to it", () => {
   it("returns the sentences with their seconds from the same call, for both the lane and external agents", async () => {
     const { projectId } = setup();
     const result = await read(projectId);
+    expect(extractAudioTrack).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ enforceCloudDurationLimit: false }));
     expect(result).toMatchObject({ status: "complete", segments: [{ start: 1, end: 2.5, text: "先听一遍素材。" }] });
     await expect(dispatchTranscriptRead(projectId, { operation: "read_transcript" })).resolves.toMatchObject({ status: "complete" });
     expect(state.asr).toBe(1);
@@ -233,4 +239,36 @@ describe("reading an unlistened asset listens to it", () => {
     await expect(LOCAL_ONLY_ADMISSION.spendGate({ vendorKey: "local-speech", modelKey: "local-speech/whisper-cpp-local", request })).resolves.toBeUndefined();
     await expect(LOCAL_ONLY_ADMISSION.spendGate({ vendorKey: "openai", modelKey: "whisper-1", request })).rejects.toThrow();
   });
+});
+
+it("does not join a previous file's listening job after replacement at the same URL", async () => {
+  const { projectId, url } = setup();
+  let release!: () => void;
+  state.gate = new Promise<void>(resolve => { release = resolve; });
+  try {
+    expect((await listenToProjectAsset({ projectId, waitMs: 10 })).state).toBe("listening");
+    await vi.waitFor(() => expect(state.asr).toBe(1));
+    fs.writeFileSync(absolutePathFromLocalAssetUrl(url, projectId)!, "replacement bytes");
+    state.gate = null;
+    expect((await listenToProjectAsset({ projectId, waitMs: 1000 })).state).toBe("heard");
+    expect(state.asr).toBe(2);
+  } finally {
+    release();
+  }
+});
+
+it("evicts successful jobs even when the only listener timed out", async () => {
+  const { projectId, url } = setup();
+  let release!: () => void;
+  state.gate = new Promise<void>(resolve => { release = resolve; });
+  const first = await listenToProjectAsset({ projectId, waitMs: 10 });
+  release();
+  expect(first.state).toBe("listening");
+  await vi.waitFor(() => expect(hasTranscript(projectId, url)).toBe(true));
+  // Remove the isolated world's cache so a retained job cannot hide behind a cache hit.
+  resetTranscriptCacheForTests();
+  const dir = path.join(projectDirById(projectId)!, ".nomi", "cache", "transcripts");
+  fs.renameSync(dir, dir + "-old");
+  expect((await listenToProjectAsset({ projectId })).state).toBe("heard");
+  expect(state.asr).toBe(2);
 });

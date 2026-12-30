@@ -28,7 +28,6 @@ on:
       - scripts/packaging/installer-manifest.cjs
       - scripts/after-pack-mac.cjs
       - scripts/ensure-ffmpeg-binary.mjs
-      - electron/video/shotCutDetectRule.cjs
       - tests/installer/**
       - .github/workflows/win-installer.yml
   schedule:

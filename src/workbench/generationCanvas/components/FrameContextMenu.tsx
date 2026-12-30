@@ -19,12 +19,18 @@ import {
   IconTrash,
 } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
+import {
+  WorkbenchMenu,
+  WORKBENCH_MENU_CONTENT_WIDTH as WIDTH,
+  type WorkbenchMenuNode,
+} from '../../../design/menu'
 
 export type FrameContextMenuAction = 'edit' | 'generate' | 'timeline' | 'collapse' | 'dissolve' | 'delete'
 
 type FrameContextMenuProps = {
   className?: string
-  style?: React.CSSProperties
+  point: { x: number; y: number }
+  onClose: () => void
   frameName: string
   /** 框里一个可生成的节点都没有 → 禁用并说明为什么（§1.6 C1：可点即有效，否则禁用+解释）。 */
   canGenerate: boolean
@@ -35,12 +41,12 @@ type FrameContextMenuProps = {
   timelineDisabledReason?: string
   onAction: (action: FrameContextMenuAction) => void
   onPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void
-  onContextMenu?: (event: React.MouseEvent<HTMLDivElement>) => void
 }
 
 export default function FrameContextMenu({
   className,
-  style,
+  point,
+  onClose,
   frameName,
   canGenerate,
   generateDisabledReason,
@@ -48,7 +54,6 @@ export default function FrameContextMenu({
   timelineDisabledReason,
   onAction,
   onPointerDown,
-  onContextMenu,
 }: FrameContextMenuProps): JSX.Element {
   const { t } = useTranslation()
   const items: {
@@ -91,58 +96,32 @@ export default function FrameContextMenu({
     },
   ]
 
+  const nodes: WorkbenchMenuNode[] = []
+
+  for (const { action, hint, ...item } of items) {
+    if (action === 'dissolve') {
+      nodes.push({ kind: 'separator', id: 'before-dissolve' })
+    }
+    nodes.push({
+      ...item,
+      id: action,
+      description: hint,
+      button: <button type="button" />,
+      onSelect: () => onAction(action),
+    })
+  }
+
   return (
-    <div
-      className={cn(
-        'generation-canvas-v2-toolbar__frame-menu',
-        'absolute grid gap-0.5 w-[212px] p-[6px]',
-        'border border-workbench-border rounded-nomi',
-        'bg-nomi-paper shadow-workbench-pop',
-        className,
-      )}
-      role="menu"
-      aria-label={t('generationCommon.canvas.group.moreActions', { name: frameName })}
-      data-frame-menu="true"
-      style={style}
-      onContextMenu={onContextMenu}
+    <WorkbenchMenu
+      open
+      point={point}
+      items={nodes}
+      onOpenChange={(open) => { if (!open) onClose() }}
+      ariaLabel={t('generationCommon.canvas.group.moreActions', { name: frameName })}
+      contentData={{ 'data-frame-menu': 'true' }}
+      className={cn('generation-canvas-v2-toolbar__frame-menu', WIDTH, className)}
+      itemClassName="border-0 bg-transparent py-1 text-left"
       onPointerDown={onPointerDown}
-    >
-      {items.map((item) => {
-        const Icon = item.icon
-        return (
-          <React.Fragment key={item.action}>
-            {/* 「拆掉 / 删掉框」那一段从解散起，前面画一条分隔线。 */}
-            {item.action === 'dissolve' ? (
-              <div className={cn('h-px my-1 mx-2 bg-nomi-line')} aria-hidden="true" />
-            ) : null}
-            {/* 禁用的 <button> 自己不触发 title（浏览器行为）→ 外层包一层承载它（§1.6 C1）。 */}
-            <span title={item.disabled ? item.disabledReason : undefined} className={cn('contents')}>
-              <button
-                type="button"
-                className={cn(
-                  'grid w-full min-h-8 px-2 py-1 border-0 rounded-nomi text-left',
-                  'bg-workbench-surface-solid font-[inherit] text-caption',
-                  '[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.8]',
-                  item.disabled
-                    ? 'text-nomi-ink-40 cursor-not-allowed [&_svg]:text-nomi-ink-30'
-                    : 'text-workbench-ink cursor-pointer hover:bg-nomi-ink-05 [&_svg]:text-nomi-ink-60',
-                )}
-                role="menuitem"
-                disabled={item.disabled}
-                onClick={() => onAction(item.action)}
-              >
-                <span className={cn('inline-flex items-center gap-1.5')}>
-                  <Icon />
-                  {item.label}
-                </span>
-                {item.hint ? (
-                  <span className={cn('pl-[22px] text-micro text-nomi-ink-40')}>{item.hint}</span>
-                ) : null}
-              </button>
-            </span>
-          </React.Fragment>
-        )
-      })}
-    </div>
+    />
   )
 }
