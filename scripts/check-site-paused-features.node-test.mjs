@@ -29,6 +29,21 @@ test('写对的名单放行，并说清停了什么', () => {
   assert.doesNotMatch(said, /停不住/)
 })
 
+test('按原文 UTF-8 字节计，刚好 64 KiB 能发，超一个字节就拦住整份名单', () => {
+  const json = JSON.stringify({
+    pausedFeatures: [],
+    pausedModels: [{ vendor: 'relay', model: '本地' }],
+    heldUpdates: [{ version: '0.26.0', platform: 'win32' }],
+  })
+  const full = json + ' '.repeat(64 * 1024 - Buffer.byteLength(json))
+  const valid = check(full)
+  assert.equal(valid.status, 0, valid.said)
+  assert.match(valid.said, /0\.26\.0 win32/)
+  const tooLarge = check(full + ' ')
+  assert.equal(tooLarge.status, 1, tooLarge.said)
+  assert.match(tooLarge.said, /65536/)
+})
+
 test('模型名或供应商打错一个字：放行但当场说出来，并列出认得的名字', () => {
   for (const [entry, saying] of [
     [{ vendor: 'apimart', model: 'gpt-image2' }, /没有「gpt-image2」.*停不住.*gpt-image-2/],

@@ -36,10 +36,11 @@ async function open() {
   vi.resetModules();
   world.sent.length = 0;
   const feed = await import("./pausedFeaturesFeed");
+  const config = await import("../configFileStore");
   const { isFeaturePaused } = await import("./pausedFeatures");
   feed.registerPausedFeaturesIpc();
   running = feed.startPausedFeatures(file());
-  return { isFeaturePaused, shown: () => world.handlers.get("nomi:paused-features:snapshot")!({}) };
+  return { config, isFeaturePaused, shown: () => world.handlers.get("nomi:paused-features:snapshot")!({}) };
 }
 
 beforeEach(() => {
@@ -100,6 +101,31 @@ describe("取名单", () => {
     await vi.advanceTimersByTimeAsync(40 * MINUTE);
     expect(again.isFeaturePaused("tidy")).toBe(false);
     expect(world.sent.at(-1)).toEqual(["nomi:paused-features:changed", []]);
+  });
+
+  it("名单切换后写盘失败，下一轮收到相同内容也补存，断网重开沿用新名单", async () => {
+    const first = listOf("jianying");
+    const changed = listOf("deconstruct");
+    world.fetchText.mockResolvedValue(reply(first));
+    const app = await open();
+    const { readConfigFile, recordConfigReadFailure } = app.config;
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(app.shown()).toEqual(["jianying"]);
+
+    recordConfigReadFailure(file(), "unreadable", "busy");
+    world.fetchText.mockResolvedValue(reply(changed));
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(app.shown()).toEqual(["deconstruct"]);
+    // 重新读通旧缓存才解除写保护。下一轮名单相同，仍应补落盘。
+    expect(readConfigFile(file())).toMatchObject({ status: "ok", value: { text: first } });
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(world.fetchText).toHaveBeenCalledTimes(3);
+
+    world.fetchText.mockRejectedValue(new Error("offline"));
+    const offline = await open();
+    expect(offline.isFeaturePaused("jianying")).toBe(false);
+    expect(offline.isFeaturePaused("deconstruct")).toBe(true);
+    expect(offline.shown()).toEqual(["deconstruct"]);
   });
 
   it("官网那份写坏了、大得离谱：写坏的当没停；大得离谱的当没取到", async () => {

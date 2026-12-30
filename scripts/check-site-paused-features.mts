@@ -7,10 +7,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BUILTIN_VENDOR_SEEDS } from '../electron/catalog/builtinVendorSeeds'
 import { builtinCatalogModelKeys } from '../electron/catalog/seedBuiltins'
-import { PAUSABLE_FEATURES, readPausedList } from '../electron/shared/contracts/pausedFeatures'
+import { PAUSABLE_FEATURES, PAUSED_LIST_MAX_BYTES, readPausedList } from '../electron/shared/contracts/pausedFeatures'
 
 const file = process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'marketing', 'paused-features.json')
-const { list, problems } = readPausedList(fs.readFileSync(file, 'utf8'))
+const bytes = fs.readFileSync(file)
+const { list, problems } = readPausedList(bytes.toString('utf8'))
+if (bytes.byteLength > PAUSED_LIST_MAX_BYTES) {
+  problems.push(`名单有 ${bytes.byteLength} 字节，软件最多接收 ${PAUSED_LIST_MAX_BYTES} 字节`)
+}
 if (problems.length) {
   console.error(`✖ 停用名单有 ${problems.length} 处软件读不懂：\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
   console.error(`  能停的功能只有：${PAUSABLE_FEATURES.join('、')}。写法见 docs/engineering/pause-a-broken-feature.md`)

@@ -9,7 +9,7 @@ import { isJsonRecord } from "../jsonUtils";
 import { logWarn } from "../logging/logger";
 import { outsidePaidDispatch } from "../outboundDispatchEvidence";
 import { getSettingsRoot } from "../settings/settingsRoot";
-import { readPausedList, type PausableFeature } from "../shared/contracts/pausedFeatures";
+import { PAUSED_LIST_MAX_BYTES, readPausedList, type PausableFeature } from "../shared/contracts/pausedFeatures";
 import { isAutomatedLaunch } from "../telemetry/telemetryEvents";
 import { createAutoCheckScheduler } from "./autoCheck";
 import { adoptPausedList, announcePausedChange, onPausedChange, pausedNow } from "./pausedFeatures";
@@ -19,7 +19,6 @@ const FILE_NAME = "paused-features.json";
 export const PAUSED_LIST_FIRST_DELAY_MS = 2_000;
 export const PAUSED_LIST_INTERVAL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 10_000;
-const MAX_BYTES = 64 * 1024;
 /** 名单没变也隔这么久重记一次时间：一直开着的软件，断网那一刻存着的那份不至于已经旧了一天。 */
 const RESAVE_AFTER_MS = 60 * 60 * 1000;
 
@@ -40,7 +39,7 @@ export function startPausedFeatures(filePath: string = path.join(getSettingsRoot
   const refresh = async (): Promise<void> => {
     try {
       const { text, truncated } = await outsidePaidDispatch(() => hardenedFetchText(walkListUrl() ?? LIST_URL, {
-        timeoutMs: FETCH_TIMEOUT_MS, maxBytes: MAX_BYTES, allowRedirect: false,
+        timeoutMs: FETCH_TIMEOUT_MS, maxBytes: PAUSED_LIST_MAX_BYTES, allowRedirect: false,
       }));
       if (truncated) throw new Error("paused-features list is too large");
       const { list, problems } = readPausedList(text);
@@ -48,8 +47,9 @@ export function startPausedFeatures(filePath: string = path.join(getSettingsRoot
       const fetchedAt = Date.now();
       adoptPausedList(list, fetchedAt);
       if (text !== stored.text || fetchedAt - stored.fetchedAt > RESAVE_AFTER_MS) {
-        stored = { version: 1, fetchedAt, text };
-        writeConfigFileAtomic(filePath, stored);
+        const next: Stored = { version: 1, fetchedAt, text };
+        writeConfigFileAtomic(filePath, next);
+        stored = next;
       }
     } finally {
       announcePausedChange();

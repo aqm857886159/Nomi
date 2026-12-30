@@ -4,6 +4,9 @@
 // 读法对软件是宽的（认得的照办，不认得的跳过），对改名单的人是严的：`problems` 不空，名单上不了官网。
 import { z } from 'zod'
 
+/** 客户端接收和官网校验用同一个原文字节上限。 */
+export const PAUSED_LIST_MAX_BYTES = 64 * 1024
+
 /** 能停的功能。每样只在一个入口停「开新的」，入口写在各行后面。 */
 export const PAUSABLE_FEATURES = [
   /** 去剪映接着改：`electron/export/exportJobIpc.ts` */
