@@ -27,12 +27,10 @@
     "DesignNumberInput": "src/design/forms.tsx",
     "DesignProgress": "src/design/status.tsx",
     "DesignSearchInput": "src/design/searchInput.tsx",
-    "DesignSegmentedControl": "src/design/forms.tsx",
     "DesignSwitch": "src/design/forms.tsx",
     "DesignTextInput": "src/design/forms.tsx",
     "DesignTextarea": "src/design/forms.tsx",
     "IconActionButton": "src/design/actions.tsx",
-    "NomiAILabel": "src/design/identity.tsx",
     "NomiBrand": "src/design/identity.tsx",
     "NomiImage": "src/design/media.tsx",
     "NomiLoadingMark": "src/design/identity.tsx",
@@ -96,9 +94,6 @@
       "viewport": "900x280"
     },
     "NomiBrand": {
-      "viewport": "900x280"
-    },
-    "NomiAILabel": {
       "viewport": "900x280"
     },
     "DesignProgress": {

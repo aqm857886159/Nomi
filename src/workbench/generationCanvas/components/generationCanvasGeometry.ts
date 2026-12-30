@@ -11,11 +11,6 @@ export function getCanvasNodeVisualSize(node: GenerationCanvasNode): { width: nu
   return resolveNodeVisualSize(node)
 }
 
-
-export function clampNumber(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
-}
-
 export function getSelectedBounds(nodes: readonly GenerationCanvasNode[], selectedNodeIds: readonly string[]): {
   minX: number
   minY: number

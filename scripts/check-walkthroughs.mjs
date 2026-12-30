@@ -79,7 +79,9 @@ const SRC_TEXT = (() => {
       else if (/\.(tsx?|css)$/.test(entry.name)) chunks.push(fs.readFileSync(full, 'utf8'))
     }
   }
-  walk(path.join(repoRoot, 'src'))
+  for (const dir of [path.join(repoRoot, 'src'), path.join(repoRoot, 'electron/browser')]) {
+    if (fs.existsSync(dir)) walk(dir)
+  }
   return chunks.join('\n')
 })()
 

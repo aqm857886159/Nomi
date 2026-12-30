@@ -68,7 +68,7 @@ export function CanvasViewOptionsPopover({
   return (
     <AnchoredPopover anchorRef={anchorRef} align="start" side="top" gap={8} onClose={onClose}>
       <div
-        className="grid w-[200px] gap-0.5 rounded-nomi border border-workbench-border bg-nomi-paper p-1.5 shadow-workbench-pop"
+        className="grid w-max min-w-[min(12.5rem,calc(100vw-16px))] max-w-[min(22rem,calc(100vw-16px))] gap-0.5 rounded-nomi border border-workbench-border bg-nomi-paper p-1.5 shadow-workbench-pop"
         ref={optionsRef}
         role="group"
         aria-label={t('generationCommon.navigation.viewOptions')}
