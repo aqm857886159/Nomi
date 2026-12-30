@@ -13,7 +13,7 @@ import { isProjectImportCancellation, type ProjectExecutionContext } from '../..
 import { surfacePortFailure } from '../../../../electron/shared/surfacePortBinding'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { dropKindFromFile } from '../model/nodeAssetDrop'
-import { readImagePixelSize, readVideoDurationSeconds } from '../../../media/videoDurationProbe'
+import { readImagePixelSize, readVideoDurationSeconds, readVideoMetadata, type VideoMetadata } from '../../../media/videoDurationProbe'
 import { getGenerationNodeDefaultSize, getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
 import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlacement'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -66,7 +66,8 @@ export type ImportImageFilesOptions = {
   createObjectUrl?: (file: File) => string
   revokeObjectUrl?: (url: string) => void
   readImageDimensions?: (url: string) => Promise<ImageDimensions | null>
-  readVideoDuration?: (url: string) => Promise<number | null>
+  /** 一次读出视频的时长和像素大小：摆之前要大小，存好以后要时长，同一个文件只开一次。 */
+  readVideoMetadata?: (url: string) => Promise<Pick<VideoMetadata, 'durationSeconds' | 'dimensions'> | null>
   uploadFile?: typeof importWorkbenchLocalAssetFile
   recoverFile?: (file: File) => Promise<WorkbenchAssetDto | null>
   exactPosition?: boolean
@@ -104,7 +105,7 @@ function isValidImageDimensions(value: ImageDimensions | null): value is ImageDi
 }
 
 /** 落点按可见卡面定位，节点足迹还要预留卡下方控件。尺寸和回执都取这一次量到的像素。 */
-function initialImageLayout(dimensions: ImageDimensions | null) {
+function initialMediaLayout(kind: 'image' | 'video', dimensions: ImageDimensions | null) {
   if (!isValidImageDimensions(dimensions)) return { visible: getGenerationNodeDefaultSize('asset') }
   const aspectRatio = dimensions.width / dimensions.height
   const width = aspectRatio >= 1.75 ? 420 : aspectRatio <= 0.72 ? 260 : 340
@@ -113,7 +114,7 @@ function initialImageLayout(dimensions: ImageDimensions | null) {
     visible: { width, height: previewHeight },
     size: { width, height: previewHeight + 188 },
     meta: {
-      ...(computeMediaMetaPatch({ resultType: 'image', meta: {}, width: dimensions.width, height: dimensions.height })?.meta || {}),
+      ...(computeMediaMetaPatch({ resultType: kind, meta: {}, width: dimensions.width, height: dimensions.height })?.meta || {}),
       previewHeight,
     },
   }
@@ -462,6 +463,7 @@ async function importFilesInProject(
   const createObjectUrl = options.createObjectUrl ?? ((file: File) => URL.createObjectURL(file))
   const revokeObjectUrl = options.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url))
   const readImageDimensions = options.readImageDimensions ?? readImagePixelSize
+  const readVideo = options.readVideoMetadata ?? readVideoMetadata
   const capacity = options.capacity !== undefined ? options.capacity : await readStorageCapacitySnapshot(context.binding.projectId)
   context.assertCurrent()
   const { files: accepted, ...admission } = filterImportableMediaFiles('generation-canvas', inputFiles, capacity)
@@ -472,16 +474,20 @@ async function importFilesInProject(
     // 排队期间项目可能已经换掉：换掉了就不再开始。
     context.assertCurrent()
     const kind = dropKindFromFile(file) === 'video' ? 'video' as const : 'image' as const
-    // 视频不在导入时离屏读尺寸（节点渲染的 onLoadedMetadata 会回填 W/H + 真实时长，单源 catch-all）；
-    // 图片仍即时读尺寸以定节点初始大小。
+    // 摆之前先读大小：卡一出现就按真实占位排开，不等节点渲染时回填。读不出按默认大小摆，文件照进。
+    const objectUrl = createObjectUrl(file)
     let dimensions: ImageDimensions | null = null
-    if (kind === 'image') {
-      const objectUrl = createObjectUrl(file)
-      try { dimensions = await readImageDimensions(objectUrl) }
-      finally { revokeObjectUrl(objectUrl) }
-      context.assertCurrent()
-    }
-    return { file, kind, ...initialImageLayout(dimensions) }
+    let durationSeconds: number | null = null
+    try {
+      if (kind === 'image') dimensions = await readImageDimensions(objectUrl)
+      else {
+        const video = await readVideo(objectUrl).catch(() => null)
+        dimensions = video?.dimensions ?? null
+        durationSeconds = video?.durationSeconds ?? null
+      }
+    } finally { revokeObjectUrl(objectUrl) }
+    context.assertCurrent()
+    return { file, kind, durationSeconds, ...initialMediaLayout(kind, dimensions) }
   })))
   context.assertCurrent()
   const positions = layoutImportPositions(
@@ -489,7 +495,7 @@ async function importFilesInProject(
       ? placementOrigin({ point: options.basePosition, anchor: options.anchor }, prepared[0]!.visible)
       : options.basePosition,
     // iPhone 照片进来之前量不出多大：按竖拍的位置留，几张一起放进来不叠。
-    prepared.map(({ kind, size }) => size ?? (kind === 'image' ? initialImageLayout({ width: 3, height: 4 }).size : undefined)),
+    prepared.map(({ kind, size }) => size ?? (kind === 'image' ? initialMediaLayout('image', { width: 3, height: 4 }).size : undefined)),
   )
 
   // 一个撤销点：建第一张卡之前打一个屏障，之后这次导入的每一笔写都压住自己的屏障。
@@ -519,14 +525,18 @@ async function importFilesInProject(
 
   const deps: AssetUploadDeps = {
     target: 'placeholder',
-    probeVideoDuration: options.readVideoDuration ?? readVideoDurationSeconds,
+    // 摆之前没读出时长的，存好以后对项目里那份再问一次。
+    probeVideoDuration: async (url) => (await readVideo(url))?.durationSeconds ?? null,
     uploadFile: options.uploadFile ?? importWorkbenchLocalAssetFile,
     recoverFile: options.recoverFile,
   }
   const release = ownLocalImports(nodes, context.signal)
   try {
-    const uploaded = await Promise.all(created.map(({ node, file, kind }) =>
-      limit(() => uploadAndApplyAssetToNode(node.id, file, kind, deps, context, undoTxn))))
+    const uploaded = await Promise.all(created.map(({ node, file, kind }, index) => {
+      const known = prepared[index]!.durationSeconds
+      const own = known ? { ...deps, probeVideoDuration: async () => known } : deps
+      return limit(() => uploadAndApplyAssetToNode(node.id, file, kind, own, context, undoTxn))
+    }))
     context.assertCurrent()
     const succeededNodeIds = nodes.filter((_, index) => uploaded[index] === true).map(node => node.id)
     const rejected = [...admission.rejected]

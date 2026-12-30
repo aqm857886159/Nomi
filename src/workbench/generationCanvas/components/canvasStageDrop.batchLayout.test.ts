@@ -6,7 +6,7 @@ import { occupiedSize } from '../store/resolveInsertionPosition'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { handleCanvasStageDrop } from './canvasStageDrop'
 
-// 一次拖一批图：三条路 × 横 / 竖 / 方 / 混着来 × 3 / 5 / 12 张，谁也不压谁，行距列距一致，一次撤销撤整批。
+// 一次拖一批图和视频：三条路 × 横 / 竖 / 方 / 混着来 × 3 / 5 / 12 张，外加竖视频、图和视频混着来 × 3 / 5 个，谁也不压谁，行距列距一致，一次撤销撤整批。
 vi.mock('../../project/projectCanvasReadSurface', () => {
   const project = { binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 }, signal: new AbortController().signal, assertCurrent: () => undefined }
   return { withProjectAction: (run: (issued: typeof project) => unknown) => run(project), isProjectExecutionContextCurrent: () => true, isProjectImportCancellation: () => false }
@@ -36,8 +36,30 @@ class FakeImage {
   removeAttribute() {}
 }
 
+/** 离屏视频元素的替身：同样按地址里的像素大小回答。 */
+class FakeVideo {
+  videoWidth = 0
+  videoHeight = 0
+  duration = 5
+  onloadedmetadata: (() => void) | null = null
+  onerror: (() => void) | null = null
+  set src(url: string) {
+    const match = /(\d+)x(\d+)/.exec(url)
+    queueMicrotask(() => {
+      if (!match) return this.onerror?.()
+      this.videoWidth = Number(match[1])
+      this.videoHeight = Number(match[2])
+      this.onloadedmetadata?.()
+    })
+  }
+  removeAttribute() {}
+  load() {}
+}
+
 beforeAll(() => {
   vi.stubGlobal('Image', FakeImage)
+  vi.stubGlobal('document', { createElement: () => new FakeVideo() })
+  vi.stubGlobal('window', { setTimeout, clearTimeout })
   vi.spyOn(URL, 'createObjectURL').mockImplementation((file) => `blob:${(file as File).name}`)
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
 })
@@ -49,8 +71,15 @@ beforeEach(() => {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
 })
 
-const nameOf = (size: Size, index: number) => `${index}-${size.width}x${size.height}.png`
-const urlOf = (size: Size, index: number) => `nomi-local://asset/project-a/assets/${nameOf(size, index)}`
+type Media = Size & { type?: 'video' }
+const typeOf = (media: Media) => media.type ?? 'image'
+const VIDEO_SHAPES: Record<string, readonly Media[]> = {
+  竖视频: [{ ...PORTRAIT, type: 'video' }],
+  图视频混: [{ ...PORTRAIT, type: 'video' }, PORTRAIT, { ...LANDSCAPE, type: 'video' }, SQUARE],
+}
+
+const nameOf = (media: Media, index: number) => `${index}-${media.width}x${media.height}.${typeOf(media) === 'video' ? 'mp4' : 'png'}`
+const urlOf = (size: Media, index: number) => `nomi-local://asset/project-a/assets/${nameOf(size, index)}`
 
 function drop(data: Record<string, string>, files: File[] = []): void {
   const event = {
@@ -63,29 +92,33 @@ function drop(data: Record<string, string>, files: File[] = []): void {
   handleCanvasStageDrop(event, { readOnly: false, toCanvasPoint: () => ({ x: 400, y: 300 }), activeCategoryId: 'shots' })
 }
 
-function libraryItem(size: Size, index: number, recorded: boolean): AssetLibraryDragPayload {
+function libraryItem(size: Media, index: number, recorded: boolean): AssetLibraryDragPayload {
   return {
-    kind: 'image',
+    kind: typeOf(size),
     name: nameOf(size, index),
     renderUrl: urlOf(size, index),
-    ...(recorded ? { dimensions: size } : {}),
+    ...(recorded ? { dimensions: { width: size.width, height: size.height } } : {}),
     origin: { source: 'project', projectId: 'project-a', relativePath: `assets/${nameOf(size, index)}` },
   }
 }
 
-const PATHS: Record<string, (sizes: readonly Size[]) => void> = {
+const PATHS: Record<string, (sizes: readonly Media[]) => void> = {
   素材库: (sizes) => drop({ [ASSET_LIBRARY_DRAG_MIME]: serializeAssetLibraryDrag(sizes.map((size, i) => libraryItem(size, i, true))) }),
   '素材库（没记尺寸的老素材）': (sizes) => drop({ [ASSET_LIBRARY_DRAG_MIME]: serializeAssetLibraryDrag(sizes.map((size, i) => libraryItem(size, i, false))) }),
-  内置浏览器: (sizes) => drop({ 'application/x-nomi-assets': JSON.stringify(sizes.map((size, i) => ({ id: `b${i}`, type: 'image', title: nameOf(size, i), url: urlOf(size, i) }))) }),
-  电脑文件: (sizes) => drop({}, sizes.map((size, i) => new File(['x'], nameOf(size, i), { type: 'image/png' }))),
+  内置浏览器: (sizes) => drop({ 'application/x-nomi-assets': JSON.stringify(sizes.map((size, i) => ({ id: `b${i}`, type: typeOf(size), title: nameOf(size, i), url: urlOf(size, i) }))) }),
+  电脑文件: (sizes) => drop({}, sizes.map((size, i) => new File(['x'], nameOf(size, i), { type: typeOf(size) === 'video' ? 'video/mp4' : 'image/png' }))),
 }
 
-async function landedBoxes(sizes: readonly Size[]) {
+async function landedBoxes(sizes: readonly Media[]) {
   await vi.waitFor(() => expect(useGenerationCanvasStore.getState().nodes).toHaveLength(sizes.length))
   // 卡面自己读完图以后会把像素写回节点（长高就在这一步）：照这个样子量。
   return useGenerationCanvasStore.getState().nodes.map((node, index) => {
-    const patch = computeMediaMetaPatch({ resultType: 'image', meta: node.meta || {}, ...sizes[index]! })
-    return { position: node.position, size: occupiedSize({ ...node, meta: patch?.meta ?? node.meta }) }
+    const media = sizes[index]!
+    const type = typeOf(media)
+    const patch = computeMediaMetaPatch({ resultType: type, meta: node.meta || {}, width: media.width, height: media.height })
+    // 电脑文件那条路要等存好盘才有 result；量的是存好以后的样子。
+    const result = node.result ?? { id: '', type, url: urlOf(media, index), createdAt: 0 }
+    return { position: node.position, size: occupiedSize({ ...node, result, meta: patch?.meta ?? node.meta }) }
   })
 }
 
@@ -104,8 +137,12 @@ const gaps = (values: number[]) => {
 
 for (const [path, run] of Object.entries(PATHS)) {
   describe(`一批图落到画布：${path}`, () => {
-    for (const [shape, cycle] of Object.entries(SHAPES)) {
-      for (const count of [3, 5, 12]) {
+    const table = [
+      ...Object.entries<readonly Media[]>(SHAPES).map(([shape, cycle]) => [shape, cycle, [3, 5, 12]] as const),
+      ...Object.entries(VIDEO_SHAPES).map(([shape, cycle]) => [shape, cycle, [3, 5]] as const),
+    ]
+    for (const [shape, cycle, counts] of table) {
+      for (const count of counts) {
         it(`${shape} × ${count} 张：不重叠、间距一致、整批选中`, async () => {
           const sizes = Array.from({ length: count }, (_, i) => cycle[i % cycle.length]!)
           run(sizes)
