@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { makeTempDir } from './_test-temp.mjs'
 import { audit, blockingFindings, CANARY, EXCEPTIONS, LOCKFILES, OSV_SCANNER_ASSETS, OSV_SCANNER_VERSION, readExceptions, sha256Matches, unexcepted, unparsedLockfiles } from './dependency-audit.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -102,7 +102,7 @@ const fakeScan = (dir, lockfiles) => ({ results: lockfiles.map((lockfile) => ({
 })) })
 
 function incidentRepo(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'audit-incident-')))
+  const dir = fs.realpathSync(makeTempDir('audit-incident-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' }).trim()
   const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text) }

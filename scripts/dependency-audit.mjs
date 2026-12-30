@@ -15,6 +15,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { makeTempDir } from './_test-temp.mjs'
 
 export const OSV_SCANNER_VERSION = '2.8.1'
 export const OSV_SCANNER_ASSETS = Object.freeze({
@@ -162,7 +163,7 @@ function checkoutBaseLockfiles(root, since) {
   }
   // 和自己比永远没有新增。
   if (commit === git(root, ['rev-parse', 'HEAD']).trim()) throw new Error(`比对用的提交 ${since} 就是当前提交，比不出新增`)
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-audit-base-')))
+  const dir = fs.realpathSync(makeTempDir('nomi-audit-base-'))
   // 那时还没有这份锁文件：它里面的全算新的。
   const lockfiles = LOCKFILES.filter((file) => gitPaths(['ls-tree', '--name-only', commit, '--', file], { cwd: root }).length > 0)
   for (const file of lockfiles) {
