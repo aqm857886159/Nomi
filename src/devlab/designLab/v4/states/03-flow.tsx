@@ -17,6 +17,10 @@ import { useV4Labels } from '../../../../workbench/ai/v4/agentPanelV4Labels'
 import { labViewModelLabels, useV4Fixtures, V4_LAB_SLOT_HANDLERS } from '../agentPanelV4LabKit'
 import { SpendCardPanel, SpendCardStage, type SpendLabScenario } from '../../spendCard/spendCardLabKit'
 import { laneFlowItems, laneSnapshotConnectionDropped } from '../laneDrivenFixtures'
+import { fixedEditorOwner } from '../../fixedEditorOwner'
+import { RIGHT_CARD_DEFAULT_WIDTH } from '../../../../workbench/preview/panelLayout'
+import type { V4FlowItem } from '../../../../workbench/ai/v4/AgentPanelV4Panel'
+import { useTranslation } from 'react-i18next'
 import type { LabState } from '../../labScreen'
 
 function FlowCreation(): JSX.Element {
@@ -199,7 +203,209 @@ function PanelInlineErrorBanner(): JSX.Element {
   )
 }
 
+const EDITING_SOURCE = 'designs/preview/2026-12-26-editing/07-什么都没选正聊到一半.png · 06-选着镜09说完话.png · #509'
+const EDITING_FLOW_HANDLERS = { onUndoTool: () => undefined, onErrorAction: () => undefined }
+
+function useEditingReceiptFlow({ undone = false, failed = false }: { undone?: boolean; failed?: boolean }): readonly V4FlowItem[] {
+  const { t, i18n } = useTranslation()
+  const en = i18n.language === 'en'
+  const details = en
+    ? [
+        '- Tighten the tail of “Shot 09 · No Rain Outside” by 1.00s, later shots close the gap',
+        '- “Shot 09 · No Rain Outside” volume -6 dB · fade out 0.50s',
+        '- Subtitle “Eyes / Reaction” shortened along so it stays inside the shot',
+      ].join('\n')
+    : [
+        '- 「镜 09 · 外面没下雨」结尾收紧 1.00 秒，后面往前合拢',
+        '- 「镜 09 · 外面没下雨」音量 -6 dB · 淡出 0.50 秒',
+        '- 字幕「眼神／反应」跟着变短，落在本镜内',
+      ].join('\n')
+  const userAsk = en ? 'Trim 1 second off the end and turn the rain down a bit' : '这镜短一点，雨声小一点'
+  const reply = en
+    ? 'Trimmed 1 second off the end and closed the gap. Lowered the rain inside this shot.'
+    : '结尾剪掉 1 秒，后面跟着往前挪。雨声在这镜自己的声音里，压低了些。'
+
+  if (failed) {
+    const partialLine = en
+      ? 'Extended “Shot 09” by 0.50s of the 2.00s asked: blocked by “Shot 10”'
+      : '「镜 09」要拉长 2.00 秒，只拉了 0.50 秒：碰到「镜 10」了'
+    return [
+      { kind: 'user', text: userAsk },
+      {
+        kind: 'process',
+        label: t('agentPanelV4.processSummary', { count: 2 }),
+        failed: t('agentPanelV4.processFailed', { name: t('agentResident.toolTimelineWrite') }),
+        segments: [],
+        details: [
+          {
+            index: 1,
+            item: {
+              kind: 'tool-failed',
+              count: 1,
+              receipt: {
+                action: 'timeline',
+                label: t('agentResident.toolTimelineWrite'),
+                status: 'output-error',
+                summary: t('agentPanelV4.capErrMoveOverlapSummary'),
+                failure: { code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' },
+              },
+            },
+          },
+        ],
+      },
+      {
+        kind: 'tool',
+        receipt: {
+          action: 'timeline',
+          label: t('agentResident.toolTimelineWrite'),
+          status: 'output-available',
+          toolCallId: 'lab-partial',
+          ownRow: true,
+          summary: partialLine,
+        },
+      },
+    ]
+  }
+
+  return [
+    { kind: 'user', text: userAsk },
+    { kind: 'process', label: t('agentPanelV4.processSummary', { count: 3 }), segments: [] },
+    {
+      kind: 'tool',
+      receipt: {
+        action: 'timeline',
+        label: t('agentResident.toolTimelineWrite'),
+        status: 'output-available',
+        toolCallId: undone ? 'lab-undone' : 'lab-done',
+        ownRow: true,
+        changes: 3,
+        output: details,
+        expanded: true,
+        ...(undone
+          ? { undone: true, trailing: t('agentPanelV4.receiptUndone') }
+          : { undoable: true, jumpable: true }),
+      },
+    },
+    { kind: 'assistant', text: reply, status: 'complete' },
+  ]
+}
+
+function EditingReceiptPanel({
+  openDetails = false,
+  undone = false,
+  failed = false,
+}: {
+  openDetails?: boolean
+  undone?: boolean
+  failed?: boolean
+}): JSX.Element {
+  const { t } = useTranslation()
+  const flow = useEditingReceiptFlow({ undone, failed })
+  const draft = React.useMemo(() => fixedEditorOwner(''), [])
+  const hostRef = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    if (!openDetails) return
+    const toggle = hostRef.current?.querySelector<HTMLButtonElement>('[data-v4-changes-details-toggle="true"]')
+    if (toggle && toggle.getAttribute('aria-expanded') === 'false') toggle.click()
+  }, [openDetails])
+  return (
+    <div ref={hostRef} data-design-lab-stage="editing-receipt">
+      <AgentPanelV4Panel
+        width={RIGHT_CARD_DEFAULT_WIDTH}
+        height={380}
+        flow={flow}
+        flowHandlers={EDITING_FLOW_HANDLERS}
+        slotHandlers={V4_LAB_SLOT_HANDLERS}
+        onHistory={() => undefined}
+        composer={{ draft }}
+        card={{
+          title: t('timelinePreview.rightCard.wholeFilm'),
+          detail: t('timelinePreview.seconds', { value: '56.03' }),
+          placeholder: t('timelinePreview.rightCard.askFilm'),
+        }}
+      />
+    </div>
+  )
+}
+
+function EditingComposerPanel({ focused = false, typing = false }: { focused?: boolean; typing?: boolean }): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const draftText = typing
+    ? (i18n.language === 'en' ? 'Trim 1s off the end and lower rain volume' : '结尾剪掉 1 秒，雨声压低一点')
+    : ''
+  const draft = React.useMemo(() => fixedEditorOwner(draftText), [draftText])
+  return (
+    <AgentPanelV4Panel
+      width={RIGHT_CARD_DEFAULT_WIDTH}
+      height={190}
+      flow={[]}
+      slotHandlers={V4_LAB_SLOT_HANDLERS}
+      onHistory={() => undefined}
+      composer={{
+        focused: focused || typing,
+        draft,
+        onAddFile: () => undefined,
+        onAddReference: () => undefined,
+      }}
+      card={{
+        title: t('timelinePreview.rightCard.wholeFilm'),
+        detail: t('timelinePreview.seconds', { value: '56.03' }),
+        placeholder: t('timelinePreview.rightCard.askFilm'),
+      }}
+    />
+  )
+}
+
 export const V4_FLOW_STATES: readonly LabState[] = [
+  {
+    id: 'editing-receipt-done',
+    name: '剪辑页助手 · 改完（一句人话 + 撤销这 3 处 + 看改了哪）',
+    source: EDITING_SOURCE,
+    coverage: 'component-only',
+    render: () => <EditingReceiptPanel />,
+  },
+  {
+    id: 'editing-receipt-details-open',
+    name: '剪辑页助手 · 点开清单（看改了哪展开，正常宽度换行）',
+    source: EDITING_SOURCE,
+    coverage: 'component-only',
+    render: () => <EditingReceiptPanel openDetails />,
+  },
+  {
+    id: 'editing-receipt-undone',
+    name: '剪辑页助手 · 已撤回（撤回后这一行变成已撤销）',
+    source: EDITING_SOURCE,
+    coverage: 'component-only',
+    render: () => <EditingReceiptPanel undone />,
+  },
+  {
+    id: 'editing-receipt-failed',
+    name: '剪辑页助手 · 没做成（失败与只做一半直接看得见，不印调整时间线）',
+    source: EDITING_SOURCE,
+    coverage: 'component-only',
+    render: () => <EditingReceiptPanel failed />,
+  },
+  {
+    id: 'editing-composer-idle',
+    name: '剪辑页输入框 · 平时（小人在左，提示语一行）',
+    source: EDITING_SOURCE,
+    coverage: 'component-only',
+    render: () => <EditingComposerPanel />,
+  },
+  {
+    id: 'editing-composer-focused',
+    name: '剪辑页输入框 · 点进去（小人让开，字从最左边起）',
+    source: EDITING_SOURCE,
+    coverage: 'component-only',
+    render: () => <EditingComposerPanel focused />,
+  },
+  {
+    id: 'editing-composer-typing',
+    name: '剪辑页输入框 · 写着字（小人一直让着，字从最左边写）',
+    source: EDITING_SOURCE,
+    coverage: 'component-only',
+    render: () => <EditingComposerPanel typing />,
+  },
   {
     id: 'v4-panel-tidying',
     name: '⑧ 整理前面的对话 · 对话里留下的那一行 + 正在整理时输入框上沿那一行',

@@ -2,12 +2,13 @@
 // 这个文件属于「交付闸门的执行体」（root-cause-contracts.mjs 的高风险名单里点名了 install-claude-hooks.cjs），
 // 它的失效形状是**静默放行**——闸门没挂上和闸门放行长得一模一样，只有测试能把两者分开。
 //
-// 判的三件事：
+// 判的五件事：
 //   ① 共享设置里不许有机器本地键（env / permissions 进了 git 就污染所有人）；
 //   ② 每条 hook 命令都指向仓库内 scripts/claude-hooks/ 下真实存在的脚本
 //      （指向 .claude/hooks/ 那种「装了才有」的路径 = 闸门靠运气，直接判不合法）；
 //   ③ 每个该注册的脚本都被注册（写了不挂等于没写），且不留旧安装副本（P1：不许有并行版）；
-//   ④ 每条命令都带「脚本文件缺失守卫」（见下）。
+//   ④ 每条命令都带「脚本文件缺失守卫」（见下）；
+//   ⑤ hook 引用的仓内脚本也必须存在。
 //
 // ④ 的起因（2026-09-07 实测）：一棵落后 main 的 worktree，`.claude/settings.json` 里
 // 好端端登记着 `bash "$CLAUDE_PROJECT_DIR/scripts/claude-hooks/commit-bypass-check.sh"`，
@@ -108,6 +109,7 @@ function validateRegistration({
   requiredScripts = [],
   existingScripts = [],
   scriptSources = {},
+  scriptExists,
   legacyCopies = 0,
 }) {
   const problems = []
@@ -116,6 +118,7 @@ function validateRegistration({
     return problems
   }
   const existing = new Set(existingScripts)
+  const exists = scriptExists ?? ((file) => existing.has(file))
   for (const key of LOCAL_ONLY_KEYS) {
     if (settings[key] !== undefined) {
       problems.push(`.claude/settings.json 里有机器本地键 \`${key}\` —— 它进了 git 就会污染所有人；跑 \`node scripts/install-claude-hooks.cjs\` 迁到 settings.local.json`)
@@ -145,6 +148,10 @@ function validateRegistration({
     if (source === undefined) {
       problems.push(`拿不到 ${script} 的正文，分不出拦截型 / 提示型 —— 分不出型就校验不了缺失守卫`)
       continue
+    }
+    const body = source.replace(/^\s*#.*$/gm, '')
+    for (const target of new Set(body.match(/\bscripts\/[\w./-]+\.(?:mjs|sh)\b/g))) {
+      if (!exists(target)) problems.push(`${script} 引用的脚本不存在：${target}`)
     }
     const expected = guardedCommand(script, hookKind(source))
     if (command !== expected) {

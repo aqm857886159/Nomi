@@ -51,6 +51,7 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
   const [activeTabId, setActiveTabId] = React.useState<string>(() => tabs[0]?.id ?? createTabId())
   const [addressValue, setAddressValue] = React.useState('')
   const [bookmarks, setBookmarks] = React.useState<BrowserBookmark[]>(() => readBookmarks())
+  const [bookmarkOverflowOpen, setBookmarkOverflowOpen] = React.useState(false)
   const [browserAssetPopoverOpen, setBrowserAssetPopoverOpen] = React.useState(false)
   const [browserAssetPopoverRect, setBrowserAssetPopoverRect] = React.useState<FloatingWindowBoundsRect | null>(null)
   const [browserAssetPopoverDockMode, setBrowserAssetPopoverDockMode] =
@@ -215,7 +216,7 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
   const syncActiveViewBounds = React.useCallback((): void => {
     const tab = tabsRef.current.find((item) => item.id === activeTabIdRef.current)
     const node = webContainerRef.current
-    if (!browserBridge || !tab?.viewId || !node) {
+    if (!browserBridge || !tab?.viewId || !node || bookmarkOverflowOpen) {
       if (tab) hideTabView(tab)
       return
     }
@@ -255,6 +256,7 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
       lastShownBrowserViewIdRef.current = tab.viewId
     }
   }, [
+    bookmarkOverflowOpen,
     browserAssetPopoverDockMode,
     browserAssetPopoverOpen,
     browserAssetPopoverRect,
@@ -507,6 +509,7 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
     tabsRef.current.forEach(hideTabView)
     browserBridge?.assetOverlay?.close()
     setWebContentBounds(null)
+    setBookmarkOverflowOpen(false)
     setBrowserAssetPopoverOpen(false)
     setBrowserAssetPopoverRect(null)
     setBrowserAssetPopoverDockMode(null)
@@ -612,6 +615,7 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
       bookmarkContextMenu={bookmarkContextMenu}
       bookmarkContextMenuRef={bookmarkContextMenuRef}
       bookmarks={bookmarks}
+      onBookmarkOverflowOpenChange={setBookmarkOverflowOpen}
       browserAssetPopoverOpen={browserAssetPopoverOpen}
       browserBridge={browserBridge}
       browserCaptureRequest={browserCaptureRequest}

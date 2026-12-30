@@ -1,6 +1,6 @@
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { AssetRef } from '../assets/assetTypes'
-import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
+import { generationTimelineIncoming } from '../generationCanvas/model/buildClipFromGenerationNode'
 import { DEFAULT_DURATION_SECONDS } from './buildClipFromAssetRef'
 import type { TimelineClipType } from './timelineTypes'
 
@@ -39,13 +39,18 @@ export function markTimelineIncomingAssets(data: DataTransfer, assets: readonly 
   const kind = assets[0]?.kind
   if (!kind || kind === 'model3d') return
   const seconds = assets.filter((asset) => (asset.kind === 'audio') === (kind === 'audio')).map((asset) => asset.kind === 'image' ? DEFAULT_DURATION_SECONDS.image : asset.durationSeconds)
-  markTimelineIncoming(data, { kind, seconds: seconds.every((each) => each !== undefined) ? seconds.reduce((sum, each) => sum + each, 0) : undefined })
+  const measured = seconds.every(
+    (each): each is number => typeof each === 'number' && Number.isFinite(each) && each > 0,
+  )
+  markTimelineIncoming(data, {
+    kind,
+    ...(measured ? { seconds: seconds.reduce((sum, each) => sum + each, 0) } : {}),
+  })
 }
 
 /** 这个镜头放到时间轴上是哪种素材、多长。还没出片就是 null。 */
 export function timelineIncomingOf(node: GenerationCanvasNode): TimelineIncoming | null {
-  const clip = buildClipFromGenerationNode(node, { fps: 100 })
-  return clip && { kind: clip.type, seconds: clip.frameCount / 100 }
+  return generationTimelineIncoming(node)
 }
 
 /** 把一个生成好的镜头拖出去：发起这种拖拽都走这里。 */

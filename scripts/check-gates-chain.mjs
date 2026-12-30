@@ -8,14 +8,10 @@
 //
 // 规矩：package.json 里定义的每个 `check:*` 脚本，都必须能从 `gates` 链**传递可达**。
 //
-// 为什么必须传递解析、不能只做字面 substring 匹配：
-//   check:site 自己内部就跑了一串子项（自 2026-10-02 起由 scripts/check-site.mjs 依次执行），
-//   所以 sitemap 等子检查事实上已被覆盖，只是**没有字面出现在 gates 那一行**。
-//   一个朴素的字面检查会对着这两个精确地误报。而误报的下场是有人把门岗关掉——
-//   那就正好重演了本门岗要防的那件事。所以宁可多写几十行解析，也不留假红。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parse } from 'shell-quote'
 import { TIER_COMMANDS } from './run-gates-tests.mjs'
 import { SLOW_TEST_FILES } from './pre-push-related-tests.mjs'
 
@@ -64,51 +60,41 @@ function readPackageJson() {
  * 不认得的写法宁可漏认（漏认 = 那个脚本没被算作已覆盖 = 报红），也不瞎认——
  * 本门岗的失败方向必须是「多报红」而不是「多报绿」：假红看得见，假绿看不见。
  */
+function* gateInvocations(command) {
+  const steps = [[]]
+  for (const token of parse(command, name => '$' + name)) {
+    if (['&&', '||', ';'].includes(token.op)) steps.push([])
+    else steps.at(-1).push(token)
+  }
+  for (const argv of steps) {
+    // 普通参数里写的命令只是文字。只有仓内锁的 --command 参数还要当作命令解析。
+    if (argv[0] !== 'python3' || !['scripts/with-gates-lock.py', './scripts/with-gates-lock.py'].includes(argv[1])) yield argv
+    else if (argv[2] === '--') yield argv.slice(3)
+    else if (argv[2] === '--command' && typeof argv[3] === 'string') yield* gateInvocations(argv[3])
+  }
+}
+
 function extractScriptRefs(command, knownScripts) {
   const refs = new Set()
-  const pattern = /\b(?:pnpm|npm|yarn)\s+(?:run\s+)?([\w:-]+)/g
-  for (const match of command.matchAll(pattern)) {
-    const name = match[1]
-    if (knownScripts.has(name)) refs.add(name)
-  }
-  // gates:contracts 的门岗清单自 2026-09-05 起是 runner 的**实参**（`node scripts/run-gates-contracts.mjs
-  // --advisory=a,b check:x check:y …`），不再是 `pnpm run x && pnpm run y` 长链——理由见该文件头
-  // （`&&` 早退把「违反 3 个门岗」变成 3 轮 CI）。这些裸名字仍然是「真的会被执行」的引用，
-  // 必须算进可达集合，否则本门岗会把整条链判成「全都不跑」。
-  //
-  // 为什么只对这一个实现文件放开裸名匹配、不做成通用规则：通用地把任何命令里出现的 check:* 都
-  // 当作「跑过了」，会在「只是提到名字」的命令上给出**假绿**——而本门岗的失败方向必须是假红。
-  // 这里的判据很紧：命令必须真的调用 runner 的实现文件，而 runner 的语义就是「把实参逐个跑掉」。
-  if (command.includes(GATES_RUNNER)) {
-    for (const token of command.split(/[\s,]+/)) {
-      const name = token.replace(/^--advisory=/, '')
+  for (const [bin, arg, ...args] of gateInvocations(command)) {
+    if (['pnpm', 'npm', 'yarn'].includes(bin)) {
+      const name = arg === 'run' ? args[0] : arg
       if (knownScripts.has(name)) refs.add(name)
     }
-  }
-  if (command.includes(TIER_RUNNER)) {
-    for (const args of Object.values(TIER_COMMANDS)) {
-      const name = args[args.length - 1]
-      if (knownScripts.has(name)) refs.add(name)
+    if (bin !== 'node' || typeof arg !== 'string') continue
+    const runner = arg.replace(/^\.\//, '')
+    if (runner === GATES_RUNNER) {
+      // runner 只执行独立实参，--advisory= 负责标记，不会另起一项。
+      for (const name of args) if (knownScripts.has(name)) refs.add(name)
+    }
+    if (runner === TIER_RUNNER) {
+      for (const tier of Object.values(TIER_COMMANDS)) {
+        const name = tier.at(-1)
+        if (knownScripts.has(name)) refs.add(name)
+      }
     }
   }
   return refs
-}
-
-/**
- * 一条命令是否**直接**跑了某个 check 脚本的实现文件。
- *
- * 覆盖 check:sitemap 这种情形：gates 没提它，check:site 也没 `pnpm run` 它，
- * 但 check:site 里原地跑了同一个 `build-marketing-sitemap.mjs --check`——
- * 即同一份检查确实执行了，只是没走脚本名这条路。判据是「实现文件 + 关键 flag 都在」。
- */
-function runsSameImplementation(command, targetCommand) {
-  const scriptFile = targetCommand.match(/([\w./-]+\.(?:mjs|cjs|js|ts))/)?.[1]
-  if (!scriptFile) return false
-  if (!command.includes(scriptFile)) return false
-  // 实现文件相同还不够：build-marketing-sitemap.mjs 带不带 --check 是两回事
-  //（一个是生成、一个是校验）。目标命令里的 flag 必须也在。
-  const flags = targetCommand.match(/\s(--[\w-]+)/g)?.map((f) => f.trim()) ?? []
-  return flags.every((flag) => command.includes(flag))
 }
 
 /**
@@ -133,11 +119,6 @@ export function resolveReachable(scripts, entry) {
     }
   }
   return reachable
-}
-
-/** 可达集合里所有命令拼起来——用于 runsSameImplementation 这条「同实现」旁路。 */
-function collectReachableCommands(scripts, reachable) {
-  return [...reachable].map((name) => scripts[name] ?? '').join('\n')
 }
 
 /**
@@ -176,7 +157,6 @@ async function main() {
   }
 
   const reachable = resolveReachable(scripts, 'gates')
-  const reachableCommands = collectReachableCommands(scripts, reachable)
   const fullLaneRunnerFiles = new Set(discoverFullLaneRunnerNodeTests(repoRoot, { scripts, ...inventory }))
   const slowProblems = slowTestFileProblems(scripts, reachable, SLOW_TEST_FILES, { fullLaneCoveredFiles: fullLaneRunnerFiles })
   if (slowProblems.length > 0) {
@@ -185,23 +165,7 @@ async function main() {
     process.exit(1)
   }
 
-  const allChecks = Object.keys(scripts).filter((name) => name.startsWith('check:'))
-  const missing = []
-  const staleExclusions = []
-
-  for (const name of allChecks) {
-    if (reachable.has(name)) {
-      // 已经在链里的，就不该同时还挂在豁免名单上——那说明名单过期了，
-      // 留着会让下一个人以为「这条本来就不用跑」。
-      if (INTENTIONALLY_OUT_OF_CHAIN.has(name)) staleExclusions.push(name)
-      continue
-    }
-    if (INTENTIONALLY_OUT_OF_CHAIN.has(name)) continue
-    // 最后一条旁路：脚本名没进链，但链里有命令跑了它同一份实现（含同样的 flag）。
-    if (runsSameImplementation(reachableCommands, scripts[name])) continue
-    missing.push(name)
-  }
-
+  const { allChecks, missing, staleExclusions } = checkCoverage(scripts, reachable)
   if (staleExclusions.length > 0) {
     console.error('❌ 豁免名单过期：下面这些 check 已经在 gates 链里了，请把它们从 INTENTIONALLY_OUT_OF_CHAIN 删掉：')
     for (const name of staleExclusions) console.error(`   · ${name}`)
@@ -230,3 +194,12 @@ async function main() {
 
 // 被别的脚本/测试 import 时不执行 CLI（它们要的是上面的可达性判据，不是退出码）。
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()
+
+export function checkCoverage(scripts, reachable = resolveReachable(scripts, 'gates')) {
+  const allChecks = Object.keys(scripts).filter((name) => name.startsWith('check:'))
+  return {
+    allChecks,
+    missing: allChecks.filter((name) => !reachable.has(name) && !INTENTIONALLY_OUT_OF_CHAIN.has(name)),
+    staleExclusions: allChecks.filter((name) => reachable.has(name) && INTENTIONALLY_OUT_OF_CHAIN.has(name)),
+  }
+}

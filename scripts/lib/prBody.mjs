@@ -21,7 +21,21 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { makeTempDir } from '../_test-temp.mjs'
 import { execGhReadSync } from './transientRetry.mjs'
+
+// Windows 子进程环境容不下长正文。分流时取到的远端正文由原有文件入口传递，退出时随临时目录回收。
+export function pushBodyEnv(pr, remote) {
+  const env = {}
+  if (pr === remote) {
+    const file = path.join(makeTempDir('nomi-pr-body-'), 'body.md')
+    fs.writeFileSync(file, pr.body, { mode: 0o600 })
+    env.NOMI_PR_BODY_FILE = file
+  } else env.NOMI_PR_BODY = pr.body
+  if (pr.title) env.NOMI_PR_TITLE = pr.title
+  if (typeof pr.createdAt === 'string' && pr.createdAt.trim()) env.PR_JUDGEMENT_CREATED_AT = pr.createdAt
+  return env
+}
 
 /** 还没有 PR 时，实现线按约定把 PR 正文草稿写在仓库根的这个文件（已 gitignore）；推送前就用它按合并前的标准判。 */
 export const LOCAL_PR_BODY_DRAFT = '.tmp-pr-body.md'
@@ -50,9 +64,9 @@ export function resolvePullRequestBody({
   env = process.env,
   argv = process.argv,
   cwd = process.cwd(),
-  pushTarget,
   fetchBody = ghPullRequestBody,
   readDraft = readLocalDraft,
+  pushRequest,
   readFile = (file) => fs.readFileSync(file, 'utf8'),
 } = {}) {
   const inPullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
@@ -80,20 +94,14 @@ export function resolvePullRequestBody({
   // CI 的 checkout 是游离 HEAD，`gh pr view` 认不出分支，所以 PR 号由工作流显式传进来。
   // 一并取 files、headRefOid、comments 与 url：再按 REST /issues/{num}/comments 取回带可信 updated_at（最后编辑时间）的完整留言，
   // 防止「编辑旧留言为不通过」在仅按 createdAt 排序时判反（#358）。
-  // SHA:refs/heads/x 的本地分支未必是 x。沿用这一趟查询，不能拿同名分叉或另一版正文代答。
-  const target = inPullRequest ? undefined : pushTarget
-  const number = target ? '' : String(env.NOMI_PR_NUMBER ?? '').trim()
+  const number = String(env.NOMI_PR_NUMBER ?? '').trim()
+  // 真推送时可能从临时分支推往已开 PR 的远端分支。只在没有显式来源时复用分流时的结果。
+  if (pushRequest && !inPullRequest && !number) return pushRequest
   const args = ['pr', 'view']
-  if (target) args.push(target.branch, '--repo', target.repo)
-  else if (number) args.push(number)
-  const command = ['gh', ...args].join(' ')
-  args.push('--json', 'title,body,createdAt,files,headRefOid,comments,url' + (target ? ',headRefName,isCrossRepository,state' : ''))
+  if (number) args.push(number)
+  args.push('--json', 'title,body,createdAt,files,headRefOid,comments,url')
   try {
     const parsed = JSON.parse(fetchBody(args, cwd))
-    if (target && (parsed.state !== 'OPEN' || parsed.isCrossRepository !== false ||
-        parsed.headRefName !== target.branch || parsed.headRefOid !== target.remoteSha)) {
-      return { available: false, required: true, reason: `PR 不是本次目标 ${target.repo}:${target.branch} 的远端旧头，请核对 PR 和远端更新` }
-    }
     const { title, body, createdAt } = parsed
     if (typeof title !== 'string' || !title.trim() || typeof body !== 'string') {
       return { available: false, required: true, reason: 'gh pr view 缺少 PR 标题或正文' }
@@ -150,7 +158,7 @@ export function resolvePullRequestBody({
       ...(prFiles ? { files: prFiles } : {}),
       ...(headRefOid ? { headRefOid } : {}),
       ...(comments ? { comments } : {}),
-      source: command,
+      source: number ? `gh pr view ${number}` : 'gh pr view',
     }
   } catch (error) {
     // 只有能识别出的「这个分支没有 PR」才允许走草稿 / 跳过；其余（超时、没装 gh、没登录、没权限、网络错）一律是明确的红，写清下一步

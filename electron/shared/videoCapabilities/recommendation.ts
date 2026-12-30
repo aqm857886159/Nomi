@@ -1,8 +1,15 @@
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype, ModelParameterControl, ModelParameterControlOption } from "./types";
 import { aspectRatioControlKey, aspectRatioControlsOf } from "../aspectRatioValue";
+import {
+  constrainParameterControls,
+  normalizeConditionalParameters,
+  validateModeConstraints,
+  type ReferenceCounts,
+} from "./crossFieldConstraints";
 import { nearestNumber } from "./paramConstraints";
 import { declaredNumericOptions } from "./paramValue";
 import { resolveArchetypeVariant } from "../modelArchetypes/variantResolution";
+import { modeTakesAllInputs, slotCountsForMode, type ModeInput } from "../modelArchetypes/modeForInputs";
 import { rescopeArchetypeVariant } from "../modelArchetypes/entry";
 
 type Scalar = ModelParameterControlOption["value"];
@@ -79,29 +86,18 @@ const summarizeReferences = (references: readonly VideoReferenceInput[]): Refere
   characterImages: references.filter((reference) => reference.kind === "image" && reference.role === "character").length,
 });
 
-const countFitsSlot = (count: number, slot: ArchetypeReferenceSlot | undefined): boolean =>
-  count === 0 ? true : Boolean(slot && count >= slot.min && (slot.max === undefined || count <= slot.max));
-
-const modeMatchesReferences = (mode: ArchetypeMode, summary: ReferenceSummary): boolean => {
-  if (!summary.hasAny) return mode.intent === "text";
-  if (mode.intent === "text") return false;
-  if (summary.first > 0 && !countFitsSlot(summary.first, slotForKind(mode, "first_frame"))) return false;
-  if (summary.last > 0 && !countFitsSlot(summary.last, slotForKind(mode, "last_frame"))) return false;
-  if (summary.images > 0 && !countFitsSlot(summary.images, slotForKind(mode, "image_ref"))) return false;
-  if (summary.videos > 0 && !countFitsSlot(summary.videos, slotForKind(mode, "video_ref"))) return false;
-  if (summary.audios > 0) {
-    const audioSlot = slotForKind(mode, "audio_ref");
-    if (!countFitsSlot(summary.audios, audioSlot)) return false;
-    if (audioSlot?.requiresAnyOf && !audioSlot.requiresAnyOf.some((kind) => {
-      if (kind === "image_ref") return summary.images > 0;
-      if (kind === "video_ref") return summary.videos > 0;
-      return false;
-    })) return false;
-  }
-  if (summary.first > 0 && summary.last > 0 && mode.intent !== "firstlast") return false;
-  if (summary.characterImages > 0 && mode.intent === "single" && mode.slots.some((slot) => slot.kind === "image_ref")) return true;
-  return summary.first + summary.last + summary.images + summary.videos + summary.audios > 0;
-};
+// 推荐保留明确的首尾帧和角色用途，不把普通视频截成首帧。只有模型没有普通图槽时，
+// 单张未指定用途的图片才交给首帧槽。每个方式实际能接几件由 modeForInputs 分配。
+function recommendationInputs(references: readonly VideoReferenceInput[], modes: readonly ArchetypeMode[]): ModeInput[] {
+  const singleFrame = references.length === 1 && !modes.some((mode) => slotForKind(mode, "image_ref"));
+  return references.map(({ kind, role }): ModeInput => {
+    if (role === "first_frame" || role === "last_frame") return { asset: kind, slots: kind === "image" ? [role] : [] };
+    if (kind === "video") return { asset: kind, slots: ["video_ref", "source_video"] };
+    if (kind === "audio") return { asset: kind, slots: ["audio_ref"] };
+    const plain = role === undefined || role === "reference";
+    return { asset: kind, slots: plain && singleFrame ? ["first_frame"] : ["image_ref"] };
+  });
+}
 
 /**
  * 这个档案声明过的全部变体 id（含别名指向的 id，去重、保声明序）。
@@ -141,8 +137,8 @@ const chooseParamValue = (control: ModelParameterControl, input: VideoGeneration
   return control.defaultValue;
 };
 
-const durationSupport = (mode: ArchetypeMode, target: number): { supported: boolean; description: string } | null => {
-  const control = mode.params.find((item) => item.key === "duration");
+const durationSupport = (controls: readonly ModelParameterControl[], target: number): { supported: boolean; description: string } | null => {
+  const control = controls.find((item) => item.key === "duration");
   if (!control) return null;
   const options = declaredNumericOptions(control);
   if (options.length > 0) {
@@ -154,27 +150,43 @@ const durationSupport = (mode: ArchetypeMode, target: number): { supported: bool
   return { supported: target >= min && target <= max, description: `${min}–${max} 秒` };
 };
 
-const buildParams = (mode: ArchetypeMode, input: VideoGenerationRecommendationInput): { params: Record<string, Scalar>; editableParams: string[] } => {
+const buildParams = (
+  mode: ArchetypeMode,
+  input: VideoGenerationRecommendationInput,
+  counts: ReferenceCounts,
+): { params: Record<string, Scalar>; editableParams: string[]; constrainedControls: ModelParameterControl[] } => {
   const params: Record<string, Scalar> = {};
-  for (const control of mode.params) {
-    const value = chooseParamValue(control, input);
-    if (typeof value !== "undefined") params[control.key] = value;
+  for (const [key, value] of Object.entries(mode.fixedParams ?? {})) params[key] = value;
+  for (let index = 0; index < mode.params.length; index += 1) {
+    const constrained = constrainParameterControls(mode.params, params, counts)[index] ?? mode.params[index]!;
+    const value = chooseParamValue(constrained, input);
+    if (typeof value !== "undefined") params[constrained.key] = value;
+  }
+  const normalized = normalizeConditionalParameters(mode.params, params, counts);
+  for (const [key, value] of Object.entries(normalized)) {
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") params[key] = value;
   }
   for (const [key, value] of Object.entries(mode.fixedParams ?? {})) params[key] = value;
-  return { params, editableParams: mode.params.map((control) => control.key) };
+  const constrainedControls = constrainParameterControls(mode.params, params, counts);
+  return { params, editableParams: mode.params.map((control) => control.key), constrainedControls };
 };
 
-const scoreMode = (mode: ArchetypeMode, summary: ReferenceSummary, input: VideoGenerationRecommendationInput): number => {
+const scoreMode = (
+  mode: ArchetypeMode,
+  summary: ReferenceSummary,
+  input: VideoGenerationRecommendationInput,
+  constrainedControls: readonly ModelParameterControl[],
+): number => {
   let score = 0;
   if (!summary.hasAny) score += mode.intent === "text" ? 100 : 0;
   if (summary.first > 0 && summary.last > 0) score += mode.intent === "firstlast" ? 140 : 0;
   else if (summary.first > 0) score += mode.intent === "single" ? 105 : mode.intent === "firstlast" ? 80 : 0;
   if (summary.characterImages > 0) score += mode.intent === "character" ? 130 : mode.intent === "single" ? 90 : 0;
-  if (summary.videos > 0) score += mode.slots.some((slot) => slot.kind === "video_ref") ? 110 : 0;
+  if (summary.videos > 0) score += 110;
   if (summary.audios > 0) score += mode.slots.some((slot) => slot.kind === "audio_ref") ? 90 : 0;
   if (input.goals?.preserveTransition && mode.intent === "firstlast") score += 35;
   if (input.goals?.preserveCharacter && mode.intent === "character") score += 30;
-  if (typeof input.goals?.durationSeconds === "number") score += durationSupport(mode, input.goals.durationSeconds)?.supported ? 30 : -30;
+  if (typeof input.goals?.durationSeconds === "number") score += durationSupport(constrainedControls, input.goals.durationSeconds)?.supported ? 30 : -30;
   return score;
 };
 
@@ -204,7 +216,11 @@ const expressionChannelsFor = (mode: ArchetypeMode) => {
   };
 };
 
-const buildLimitations = (mode: ArchetypeMode, input: VideoGenerationRecommendationInput): string[] => {
+const buildLimitations = (
+  mode: ArchetypeMode,
+  input: VideoGenerationRecommendationInput,
+  constrainedControls: readonly ModelParameterControl[],
+): string[] => {
   const limitations: string[] = [];
   if (input.cameraIntent) {
     const channels = expressionChannelsFor(mode);
@@ -230,7 +246,7 @@ const buildLimitations = (mode: ArchetypeMode, input: VideoGenerationRecommendat
   if (mode.fixedParams?.size === "adaptive") limitations.push("当前供应商要求此模式使用 adaptive 比例，比例不能自由改");
   if (input.goals?.generateAudio && !mode.params.some((control) => control.key === "generate_audio")) limitations.push("当前模式没有可验证的生成音频参数");
   if (typeof input.goals?.durationSeconds === "number") {
-    const support = durationSupport(mode, input.goals.durationSeconds);
+    const support = durationSupport(constrainedControls, input.goals.durationSeconds);
     if (support && !support.supported) limitations.push(`目标时长 ${input.goals.durationSeconds} 秒超出当前模式范围，已选 ${support.description} 内的最近值`);
   }
   return limitations;
@@ -243,13 +259,20 @@ const hasDependentAudioMode = (candidates: readonly VideoModelCandidate[]): bool
 const modeLabel = (mode: ArchetypeMode): string => mode.vendorTerm || mode.id;
 
 export function recommendVideoGeneration(input: VideoGenerationRecommendationInput, candidates: readonly VideoModelCandidate[]): VideoGenerationRecommendationResult {
-  const summary = summarizeReferences(input.references ?? []);
+  const references = input.references ?? [];
+  const summary = summarizeReferences(references);
   const recommendations = candidates.flatMap((candidate) => {
     const modes = effectiveVideoModes(candidate);
-    return modes.filter((mode) => modeMatchesReferences(mode, summary)).map((mode) => {
-      const built = buildParams(mode, input);
+    const demands = recommendationInputs(references, modes);
+    return modes.flatMap((mode) => {
+      if (summary.hasAny ? mode.intent === "text" : mode.intent !== "text") return [];
+      if (summary.first > 0 && summary.last > 0 && mode.intent !== "firstlast") return [];
+      if (!modeTakesAllInputs(mode, demands)) return [];
+      const counts = slotCountsForMode(mode, demands);
+      const built = buildParams(mode, input, counts);
+      if (validateModeConstraints(mode, built.params, counts) !== null) return [];
       const familyBonus = input.preferredFamily && candidate.archetype.family === input.preferredFamily ? 25 : 0;
-      return {
+      return [{
         provider: candidate.provider,
         modelKey: candidate.modelKey,
         label: candidate.label,
@@ -259,9 +282,9 @@ export function recommendVideoGeneration(input: VideoGenerationRecommendationInp
         params: built.params,
         editableParams: built.editableParams,
         reasons: buildReasons(mode, summary, input),
-        limitations: buildLimitations(mode, input),
-        score: scoreMode(mode, summary, input) + familyBonus,
-      } satisfies VideoGenerationRecommendation;
+        limitations: buildLimitations(mode, input, built.constrainedControls),
+        score: scoreMode(mode, summary, input, built.constrainedControls) + familyBonus,
+      } satisfies VideoGenerationRecommendation];
     });
   }).sort((left, right) => right.score - left.score);
 

@@ -167,8 +167,8 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
 }
 
 // 形态自明的内层渲染,被 56px 参考块和 48px picker 项共用(单一真相源,避免两份渲染逻辑)。
-/** `face`：小方格里认人用，有脸就只取脸；看整张图的地方（素材库、悬停大图）不带。 */
-export function AssetThumb({ asset, face = false }: { asset: AssetRef; face?: boolean }): JSX.Element {
+/** `face`：小方格里认人用，有脸就只取脸；看整张图的地方（素材库、悬停大图）不带。`fit="contain"` 时按原比例整张居中。 */
+export function AssetThumb({ asset, face = false, fit = 'cover' }: { asset: AssetRef; face?: boolean; fit?: 'cover' | 'contain' }): JSX.Element {
   const { t } = useTranslation()
   const faceView = useFaceView(face && asset.kind === 'image' ? asset.thumbUrl || asset.renderUrl : undefined)
   if (asset.kind === 'audio') {
@@ -183,7 +183,7 @@ export function AssetThumb({ asset, face = false }: { asset: AssetRef; face?: bo
   if (asset.kind === 'video') {
     return (
       <>
-        <AssetVideoCover asset={asset} />
+        <AssetVideoCover asset={asset} className={fit === 'contain' ? 'object-contain' : undefined} />
         {/* 三角跟着格子走：圆占短边四成、最大 30px。格子从 16px 到整张大图都用这一颗，调用方不报尺寸，也就报不错。 */}
         <span className={cn('absolute inset-0 flex items-center justify-center z-[1] [container-type:size]')} aria-hidden>
           {/* 只在三角底下垫一小块深色，画面保持原色。不加 drop-shadow：CSS 滤镜在 Windows（ANGLE/D3D11）上每次启动首次绘制都要现编译着色器，
@@ -201,8 +201,8 @@ export function AssetThumb({ asset, face = false }: { asset: AssetRef; face?: bo
   return (
     <NomiImage
       // 竖图取上部：人站着的图，方格里留的是脸。横图上下本来就不裁。
-      className={cn('w-full h-full object-cover object-top')}
-      style={faceView ? { objectViewBox: faceView } : undefined}
+      className={cn('w-full h-full', fit === 'contain' ? 'object-contain' : 'object-cover object-top')}
+      style={faceView && fit !== 'contain' ? { objectViewBox: faceView } : undefined}
       thumbnailSrc={asset.thumbUrl}
       src={asset.renderUrl}
       alt={asset.name}

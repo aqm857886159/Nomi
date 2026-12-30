@@ -86,9 +86,10 @@ it('review uses the management card’s own handshake and never hands off to a b
   expect(find('[data-settings-action="manage-mcp-connections"]')).toBeTruthy()
   await click('[data-mcp-client-row="codex"]')
   const panel = '[data-settings-section="mcp-assistant-connections"]'
-  expect(find(`${panel} input[value="codex"]:checked`)).toBeTruthy()
-  await click(`${panel} input[value="claude"]`)
-  expect(find(`${panel} input[value="claude"]:checked`)).toBeTruthy()
+  expect(find(`${panel} [role="radio"][data-assistant-client="codex"][aria-checked="true"]`)).toBeTruthy()
+  await click(`${panel} [role="radio"][data-assistant-client="claude"]`)
+  expect(find(`${panel} [role="radio"][data-assistant-client="claude"][aria-checked="true"]`)).toBeTruthy()
+  expect(find(`${panel} [role="radio"][data-assistant-client="codex"][aria-checked="false"]`)).toBeTruthy()
   await click('[data-settings-tab-id="models"]')
   expect(find('[data-model-home-assisted-onboarding="codex"]')).toBeTruthy()
   expect(find('[data-assisted-onboarding-copy]')).toBeTruthy()

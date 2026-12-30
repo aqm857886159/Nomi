@@ -56,14 +56,18 @@ describe.each(['zh-CN', 'en'])('group timeline feedback (%s)', locale => {
       await act(async () => rootEl.querySelector('button')!.click())
       const label = i18n.t('generationCommon.canvas.group.toolbarTimeline')
       const toolbar = rootEl.querySelector<HTMLButtonElement>(`[data-group-toolbar] button[aria-label="${label}"]`)!
-      const menu = Array.from(rootEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
-        .find(item => item.textContent?.includes(i18n.t('generationCommon.canvas.group.menuTimeline')))!
+      const menu = document.querySelector(
+        '[data-frame-menu="true"] [data-menu-item="timeline"]',
+      )!
+      expect(menu.textContent).toContain(
+        i18n.t('generationCommon.canvas.group.menuTimeline'),
+      )
       const reason = key && i18n.t(key)
       if (key) expect(reason).not.toBe(key)
-      for (const button of [toolbar, menu]) {
-        expect(button.disabled).toBe(Boolean(key))
-        expect(button.parentElement?.getAttribute('title')).toBe(reason)
-      }
+      expect(toolbar.disabled).toBe(Boolean(key))
+      expect(toolbar.parentElement?.getAttribute('title')).toBe(reason)
+      expect(menu.getAttribute('aria-disabled') === 'true').toBe(Boolean(key))
+      expect(menu.getAttribute('title')).toBe(reason)
       expect(toolbar.parentElement?.getAttribute('data-group-timeline-reason')).toBe(key ? 'true' : null)
       expect(toolbar.getAttribute('title')).toBe(key ? null : label)
       if (locale === 'en' && key === 'timelineEditor.frameDisabled.mixed') {

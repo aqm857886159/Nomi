@@ -1,26 +1,75 @@
-import type { JSX } from 'react'
+import type { WorkbenchMenuAction } from '../../../design/menu'
 import { useTranslation } from 'react-i18next'
 import { useCanvasMenuPreferenceStore } from '../store/canvasMenuPreferenceStore'
 import { DEFAULT_CANVAS_MENU_PREFERENCE_SETTINGS } from '../../../../electron/shared/contracts/canvasMenuPreference'
 import { notify } from '../../../ui/notificationPolicy'
 import { moveCanvasIntentUp, type CanvasAddIntentId } from './canvasToolbarModel'
 
-export function CanvasAddPreferenceActions({ intentId, previousIntentId, onDone, onFeedback }: { intentId?: CanvasAddIntentId; previousIntentId?: CanvasAddIntentId; onDone?: () => void; onFeedback: (message: string) => void }): JSX.Element | null {
+type AddMenuPreferenceActionId = 'reset' | 'hide' | 'up'
+
+const ADD_MENU_DATA_ATTRIBUTES: Record<AddMenuPreferenceActionId, Record<string, string>> = {
+  reset: { 'data-add-menu-reset': 'true' },
+  hide: { 'data-add-menu-hide': 'true' },
+  up: { 'data-add-menu-up': 'true' },
+}
+
+export function useCanvasAddPreferenceActions(onFeedback: (message: string) => void) {
   const { t } = useTranslation()
   const preference = useCanvasMenuPreferenceStore((state) => state.preference)
   const save = useCanvasMenuPreferenceStore((state) => state.save)
-  const apply = (value: typeof preference) => {
-    onFeedback('')
-    void save(value).then(() => { onFeedback(''); onDone?.() }).catch(() => notify({ identity: `canvas-menu:${intentId ?? 'reset'}`, reason: 'save-failed', message: t('canvas.menuPreference.saveFailed'), type: 'error', level: 'inline', present: onFeedback }))
+
+  return (
+    intentId?: CanvasAddIntentId,
+    previousIntentId?: CanvasAddIntentId,
+    onDone?: () => void,
+  ): WorkbenchMenuAction[] => {
+    const apply = (value: typeof preference) => {
+      onFeedback('')
+      void save(value).then(() => {
+        onFeedback('')
+        onDone?.()
+      }).catch(() => notify({
+        identity: `canvas-menu:${intentId ?? 'reset'}`,
+        reason: 'save-failed',
+        message: t('canvas.menuPreference.saveFailed'),
+        type: 'error',
+        level: 'inline',
+        present: onFeedback,
+      }))
+    }
+
+    const action = (
+      id: AddMenuPreferenceActionId,
+      label: string,
+      value: typeof preference,
+    ): WorkbenchMenuAction => ({
+      id,
+      label,
+      button: <button type="button" />,
+      closeOnSelect: false,
+      dataAttributes: ADD_MENU_DATA_ATTRIBUTES[id],
+      onSelect: () => apply(value),
+    })
+
+    if (!intentId) {
+      return preference.hiddenIntentIds.length || preference.orderedIntentIds.length
+        ? [action('reset', t('canvas.menuPreference.reset'), DEFAULT_CANVAS_MENU_PREFERENCE_SETTINGS)]
+        : []
+    }
+
+    const moved = previousIntentId
+      ? moveCanvasIntentUp(preference, intentId, previousIntentId)
+      : preference
+
+    return [
+      action('hide', t('canvas.menuPreference.hide'), {
+        ...preference,
+        hiddenIntentIds: [...preference.hiddenIntentIds, intentId],
+      }),
+      {
+        ...action('up', t('canvas.menuPreference.moveUp'), moved),
+        disabled: moved === preference,
+      },
+    ]
   }
-  const buttonClass = 'px-2 py-1 text-micro text-nomi-ink-60 rounded-nomi hover:bg-nomi-ink-05 disabled:opacity-40'
-  if (!intentId) {
-    if (!preference.hiddenIntentIds.length && !preference.orderedIntentIds.length) return null
-    return <button type="button" role="menuitem" data-add-menu-reset className={buttonClass} onClick={() => apply(DEFAULT_CANVAS_MENU_PREFERENCE_SETTINGS)}>{t('canvas.menuPreference.reset')}</button>
-  }
-  const moved = previousIntentId ? moveCanvasIntentUp(preference, intentId, previousIntentId) : preference
-  return <div className="flex items-center" onPointerDown={(event) => event.stopPropagation()}>
-    <button type="button" role="menuitem" data-add-menu-hide className={buttonClass} onClick={() => apply({ ...preference, hiddenIntentIds: [...preference.hiddenIntentIds, intentId] })}>{t('canvas.menuPreference.hide')}</button>
-    <button type="button" role="menuitem" data-add-menu-up className={buttonClass} disabled={moved === preference} onClick={() => apply(moved)}>{t('canvas.menuPreference.moveUp')}</button>
-  </div>
 }

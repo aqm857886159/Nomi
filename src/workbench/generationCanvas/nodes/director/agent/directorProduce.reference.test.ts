@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { rescopeArchetypeVariant } from '../../../../../../electron/shared/modelArchetypes'
+import type { VariantWithInputs } from '../../../../../../electron/shared/modelArchetypes/entry'
 import { MODEL_ARCHETYPES } from '../../../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { generationCanvasTools } from '../../../agent/generationCanvasTools'
 import { applyProposalBatch } from '../../../agent/proposalTxn'
@@ -153,15 +154,19 @@ describe('3D-BOX produce: 预演参考真的进付费请求，编号指向它', 
   })
 })
 
-it('档案变体只收窄参数与受限方式，不改参考槽形状也不增减视频参考能力，因此不算换模型', () => {
+it('变体按声明调整参考限制，保持预演挂接的槽类型、输入键和视频参考能力', () => {
   const hasVideoRef = (modes: readonly { slots: readonly { kind: string }[] }[]) =>
     modes.some((mode) => mode.slots.some((slot) => slot.kind === 'video_ref'))
   for (const archetype of MODEL_ARCHETYPES) {
     for (const variant of archetype.variants ?? []) {
-      const allowed = variant.allowedModeIds
+      const { allowedModeIds: allowed, modeInputs }: VariantWithInputs = variant
       const expected = archetype.modes
         .filter((mode) => !allowed || allowed.includes(mode.id))
-        .map((mode) => ({ id: mode.id, slots: mode.slots }))
+        .map((mode) => {
+          const slots = modeInputs?.[mode.id]?.slots ?? mode.slots
+          expect(slots.map(s => [s.kind, s.inputKey])).toEqual(mode.slots.map(s => [s.kind, s.inputKey]))
+          return { id: mode.id, slots }
+        })
       const specialized = rescopeArchetypeVariant(archetype, { variantId: variant.id, modelId: undefined })
       expect(
         specialized.modes.map((mode) => ({ id: mode.id, slots: mode.slots })),

@@ -21,7 +21,7 @@ import { MCP_ONBOARDING_CLIENTS, type McpOnboardingClient, type McpTarget, type 
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { FoldableModelCard } from './FoldableModelCard'
-import { DesignButton, DesignSegmentedControl, DesignSwitch, IconActionButton, ICON_TIERS } from '../../design'
+import { DesignButton, DesignSwitch, IconActionButton, ICON_TIERS, NomiSegmented } from '../../design'
 import { getAssistantBrandIcon } from '../../config/assistantIcons'
 import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
 import type { McpInfo, McpMigrationResult, McpMigrationState, McpVerifyReason, McpWriteRefusal } from '../../desktop/mcpBridgeTypes'
@@ -616,12 +616,12 @@ export function ConnectAssistantCard({
       ) : (
         <>
           {listed.some((key) => info.clients[key]?.appInstalled) ? migrationBlock : null}
-          <DesignSegmentedControl
-            size="xs"
-            fullWidth
+          <NomiSegmented
+            ariaLabel={t('onboardingProviders.assistant.name')}
+            density="compact"
             value={target}
             onChange={(value) => selectTarget(value as ClientKey)}
-            data={listed.map((key) => ({
+            options={listed.map((key) => ({
               label: (
                 <span className="inline-flex items-center gap-1.5">
                   <AssistantBrandLogo icon={getAssistantBrandIcon(key)} size={14} framed={false} />
@@ -630,6 +630,7 @@ export function ConnectAssistantCard({
                 </span>
               ),
               value: key,
+              dataAttrs: { 'data-assistant-client': key },
             }))}
           />
 

@@ -59,6 +59,7 @@
     "electron/catalog/taskParams.ts",
     "electron/capabilityCore/mcpGenerationVideoResolve.ts",
     "electron/shared/agentLane/draftCanvasLanding.ts",
+    "electron/shared/videoCapabilities/recommendation.ts",
     "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
     "src/workbench/generationCanvas/runner/catalogTaskActions.ts"
   ],

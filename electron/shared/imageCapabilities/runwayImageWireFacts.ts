@@ -7,7 +7,7 @@ import type { ModelParameterControl } from "../videoCapabilities/types";
  *   https://raw.githubusercontent.com/runwayml/openapi/main/openapi.json
  *   API version `2024-11-06`，checkedAt `2026-09-02`。
  *   `/v1/text_to_image` 是 **10 变体的 `oneOf` 判别联合**，discriminator = `model`，
- *   每个变体各自声明 `properties.ratio.enum` / 有没有 `outputCount`（及其 min/max）/
+ *   每个变体各自声明 `properties.ratio.enum` / 有没有 `outputCount`（及其范围或枚举）/
  *   `referenceImages.maxItems` / `referenceImages` 是否在 `required` 里。
  *   下面每张表都是逐字抄自该 spec，不是记忆、不是推断。
  *
@@ -93,22 +93,15 @@ export const RUNWAY_IMAGE_REFERENCE_MAX: Record<RunwayImageModelKey, number> = {
  */
 export const RUNWAY_IMAGE_REFERENCE_REQUIRED: readonly RunwayImageModelKey[] = ["gen4_image_turbo"];
 
-/**
- * 该变体**发布了 `outputCount` 属性**及其上限（逐字抄自 spec 的 `properties.outputCount`）。
- * 未登记的模型 = 变体里根本没有这个属性，发过去就是未知字段 → 能力面不许出这个控件。
- *
- * 注：`gemini_image3_pro` 与 `gemini_image3.1_flash` 的 spec 里 `outputCount` 属性**存在但没有
- * min/max 约束**（空对象）。此时按「属性存在即支持」处理，上限取 Runway 图像侧通用的 10
- * ——这是本文件里**唯一一处 spec 没给死数字**的地方，故在此显式标注，不假装它有出处。
- */
-export const RUNWAY_IMAGE_OUTPUT_COUNT_MAX: Partial<Record<RunwayImageModelKey, number>> = {
+/** 数字是连续范围的上限，数组是离散枚举。未声明 outputCount 的模型不提供控件。 */
+const OUTPUT_COUNTS: Partial<Record<RunwayImageModelKey, number | readonly number[]>> = {
   gpt_image_2: 10,
   muse_image: 10,
   seedream5_pro: 4,
   seedream5_lite: 4,
   grok_imagine_image_2: 4,
-  gemini_image3_pro: 10,
-  "gemini_image3.1_flash": 10,
+  gemini_image3_pro: [1, 4],
+  "gemini_image3.1_flash": [1, 4],
 };
 
 /** 该 `model` 判别串是不是我们已建模的 Runway 图像模型（窄化用）。 */
@@ -160,8 +153,9 @@ export function runwayImageRatioControl(model: RunwayImageModelKey, label = "比
  * 调用方据此**不放**这个控件（发过去是未知字段）。
  */
 export function runwayImageOutputCountControl(model: RunwayImageModelKey, label = "张数"): ModelParameterControl | null {
-  const max = RUNWAY_IMAGE_OUTPUT_COUNT_MAX[model];
-  if (!max) return null;
+  const max = OUTPUT_COUNTS[model];
+  if (max === undefined) return null;
+  if (typeof max !== "number") return { key: "output_count", label, type: "select", options: toOptions(max), defaultValue: 1 };
   return { key: "output_count", label, type: "number", options: [], min: 1, max, defaultValue: 1 };
 }
 

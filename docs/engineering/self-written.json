@@ -6818,6 +6818,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/editing/states/06-editing-library-add.tsx",
+      "reason": "设计实验室：剪辑页片库与素材库样张状态集（对标 ChatCut 2026-12-29 与剪映素材格），不进产物"
+    },
+    {
       "path": "src/devlab/designLab/emptyNodeRatios/emptyNodeRatiosLabKit.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -9644,6 +9648,27 @@
       ],
       "whyNotIntegrated": "要按本页真实功能选择样稿和选区，停在生成与计费之前。助手可以浮在文稿或画布任意一侧，示例只占其余空间，不能改用户的助手位置。",
       "revisitWhen": "设计系统提供能随工作台助手避让的示例区时，移交布局和卡片，仅保留各页示例与动作归属。"
+    },
+    {
+      "id": "writing-tools-and-outline",
+      "capability": "写作页在顶栏和选段浮条分配格式动作，按标题数、正文可用宽度和助手开关决定章节目录的位置。跳章和末行跟随只滚动文稿视口。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/WritingTools.tsx",
+        "src/workbench/creation/useWritingOutline.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "既有格式动作沿用 useRichTextActions 与 RichTextActionButton，切回正文用 Tiptap 的 setParagraph，菜单和溢出操作用 WorkbenchMenu 与 NomiOverflowRow。",
+          "source": "src/workbench/common/richTextActions.tsx:150"
+        },
+        {
+          "name": "Tiptap Table of Contents 提供标题索引与当前章节。写作页用 MutationObserver 读取现有标题，用 ResizeObserver 观察文稿视口。",
+          "source": "https://github.com/ueberdosis/tiptap/blob/main/packages/extension-table-of-contents/src/tableOfContents.ts"
+        }
+      ],
+      "whyNotIntegrated": "旧稿跳章不能写入锚点、移动选区或增加撤销记录。满三个标题才显示目录，助手打开或正文两侧空间不足时收进顶栏，给选段生成和拆镜保留操作空间。",
+      "revisitWhen": "当 Tiptap 目录可在旧稿上只读定位且支持文稿独立滚动容器时，复用其标题索引和当前章节，保留写作页的入口布局。"
     },
     {
       "id": "rich-text-action-button",

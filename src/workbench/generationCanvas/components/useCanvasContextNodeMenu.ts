@@ -1,5 +1,4 @@
 import React from 'react'
-import { clampNumber } from './generationCanvasGeometry'
 import {
   canvasDragExceededThreshold,
   isCanvasContextMenuPointer,
@@ -11,14 +10,6 @@ import type { CanvasContextMenuTarget } from './canvasPointerGestureModel'
 type Offset = { x: number; y: number }
 
 export type CanvasContextNodeMenu = {
-  stageX: number
-  stageY: number
-  /**
-   * 右键那一下的**视口坐标**（`event.clientX/clientY`）。
-   * 2026-09-08 刀 1 加：节点菜单迁到 `WorkbenchMenu`（Radix Portal 到 body）后按视口定位，
-   * 由 Radix 量真实盒子做边缘避让——不再需要 `NODE_MENU_HEIGHT` 那个猜出来的高度。
-   * `stageX/stageY` 仍留着：空白「添加节点」菜单与框菜单还在用 stage 相对定位（批 2 迁）。
-   */
   clientX: number
   clientY: number
   canvasX: number
@@ -81,13 +72,8 @@ const CONTEXT_TARGET_GUARD =
 const NODE_SELECTOR = '.generation-canvas-v2-node'
 /** 框体上带 data-group-id（与拖线落点同一套命中法）。 */
 const FRAME_SELECTOR = '[data-group-id]'
-const MENU_WIDTH = 148
-const MENU_HEIGHT = 330
-/** 节点操作菜单只有 5 项 + 1 条分隔线，比添加菜单矮得多。 */
-const NODE_MENU_HEIGHT = 196
-const MENU_EDGE_GAP = 8
 
-/** 菜单落点几何的唯一 owner：右键与键盘打开共用（视口坐标 → 舞台内夹边位置 + 画布坐标）。 */
+/** 菜单落点几何的唯一 owner：右键与键盘打开共用（视口坐标 → 画布坐标）。 */
 function buildMenuAt(
   clientX: number,
   clientY: number,
@@ -97,18 +83,12 @@ function buildMenuAt(
   zoomValue: number,
 ): CanvasContextNodeMenu {
   const rect = stage.getBoundingClientRect()
-  const stageX = clientX - rect.left
-  const stageY = clientY - rect.top
   const zoom = zoomValue || 1
-  // 节点菜单比添加菜单矮：按各自高度夹边，免得贴着视口下缘弹出时被切掉。
-  const menuHeight = hit.target === 'blank' ? MENU_HEIGHT : NODE_MENU_HEIGHT
   return {
     clientX,
     clientY,
-    stageX: clampNumber(stageX, MENU_EDGE_GAP, Math.max(MENU_EDGE_GAP, rect.width - MENU_WIDTH - MENU_EDGE_GAP)),
-    stageY: clampNumber(stageY, MENU_EDGE_GAP, Math.max(MENU_EDGE_GAP, rect.height - menuHeight - MENU_EDGE_GAP)),
-    canvasX: Math.round((stageX - offset.x) / zoom),
-    canvasY: Math.round((stageY - offset.y) / zoom),
+    canvasX: Math.round((clientX - rect.left - offset.x) / zoom),
+    canvasY: Math.round((clientY - rect.top - offset.y) / zoom),
     ...hit,
   }
 }

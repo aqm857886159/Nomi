@@ -87,6 +87,7 @@ function validate() {
     requiredScripts: hookScripts(),
     existingScripts: existingScripts(),
     scriptSources: scriptSources(),
+    scriptExists: (file) => !file.includes('..') && fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isFile(),
     legacyCopies: legacyCopyCount(),
   })
 }

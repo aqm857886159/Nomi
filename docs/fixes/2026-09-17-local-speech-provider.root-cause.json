@@ -168,7 +168,7 @@
   },
   "migration": "没有存量数据要迁。老装机第一次选到本地转写时才下载引擎与权重；换引擎版本会换缓存目录名，旧目录不会被误当成新版本（用户可以手动删 userData/model-cache/local-speech 下的旧目录回收空间）。",
   "residual_risks": [
-    "英文真素材本机没有，英文这条只有 whisper 本身的多语言能力作背书，没有我们自己的 CER 数字——已登记为 docs/engineering/real-media-debt.json 的 local-speech-english-real-media，到期 2026-10-14",
+    "英文真素材本机没有，英文这条只有 whisper 本身的多语言能力作背书，没有我们自己的 CER 数字——当时登记为 local-speech-english-real-media，到期 2026-10-14",
     "Windows 真机未跑（SSH 测试机 C 盘仅剩 8GB，装不下 575MB 权重 + 现有 worktree）——win32-x64 这一格的二进制与 DLL 清单是实下载校验过的，但「在真 Windows 上起得来」仍是 unverified",
     "无 GPU 的纯 CPU 机器上 turbo 档会慢很多；估时提示的文案已就位，但没有真机数字",
     "sidecar 是外部构建的二进制：sha256 保证「下到的是我们钉的那个」，不保证那个二进制本身没有漏洞。它只听回环、任务结束即收，暴露面限于本机"

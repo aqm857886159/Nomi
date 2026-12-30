@@ -6,7 +6,9 @@ import { filmFrame } from '../../../../electron/shared/filmFrameColors'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { decibelsFromPercent, resolveClipAudio, volumePercent } from '../../timeline/clipAudio'
-import { resolveClipFraming } from '../../timeline/clipFraming'
+import { previewRatioOf } from '../previewAspectRatios'
+import { clampFramingScale, hasFramingBarsChoice, resolveClipFraming } from '../../timeline/clipFraming'
+import { FRAMING_SCALE_MIN, FRAMING_SCALE_MAX } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { useTimelineSlider } from '../../timeline/timelineGesture'
 import { parseTimelineTimecode, timelineSeconds, timelineTimecodePrecise } from '../../timeline/timelineTimecode'
 import { pictureRows, type TimelineClip, type TimelineState } from '../../timeline/timelineTypes'
@@ -18,7 +20,6 @@ import { fullClipName } from '../../timeline/timelineClipFace'
 import { useSpokenClipName, useTimelineClipName } from '../../timeline/useTimelineClipName'
 import { isPortrait } from '../../timeline/kernel/timelineReading'
 import { selectViewedAspect } from '../../timeline/composition'
-import { previewRatioOf } from '../previewAspectRatios'
 import { ShotCover } from '../ShotCover'
 import { InspectorGroup, InspectorRow } from './InspectorRow'
 import { TextClipFields } from './TextClipFields'
@@ -53,11 +54,11 @@ function ClipSize({ clip, was }: { clip: TimelineClip; was?: TimelineClip }): JS
   const slide = useTimelineSlider((next) => setFraming([clip.id], { scale: next }))
   const label = t('timelinePreview.previewInspector.scale')
   return <InspectorRow label={label}>
-    <DesignSlider filled aria-label={label} min={0.5} max={3} step={0.05} value={scale} className="flex-1" {...slide} />
+    <DesignSlider filled aria-label={label} min={FRAMING_SCALE_MIN} max={FRAMING_SCALE_MAX} step={0.05} value={scale} className="flex-1" {...slide} />
     {scale !== 1 || offsetX !== 0 || offsetY !== 0
       ? <WorkbenchIconButton size="sm" className="-mx-2 size-6" icon={<IconArrowBackUp />} label={t('timelinePreview.previewInspector.reset')} onClick={() => setFraming([clip.id], { fit, scale: 1, offsetX: 0, offsetY: 0 })} />
       : null}
-    <DesignPercentInput aria-label={label} value={Math.round(scale * 100)} was={was && Math.round(resolveClipFraming(was, aspect).scale * 100)} onCommit={(percent) => setFraming([clip.id], { scale: percent / 100 })} />
+    <DesignPercentInput aria-label={label} value={Math.round(scale * 100)} was={was && Math.round(resolveClipFraming(was, aspect).scale * 100)} onCommit={(percent) => setFraming([clip.id], { scale: clampFramingScale(percent / 100) })} />
   </InspectorRow>
 }
 
@@ -70,8 +71,7 @@ function ClipBars({ clip }: { clip: TimelineClip }): JSX.Element | null {
   const shots = useWorkbenchStore((state) => state.timeline.tracks).find((track) => track.clips.some((shot) => shot.id === clip.id))?.clips ?? []
   const { width, height } = previewRatioOf(aspect)
   const { fit } = resolveClipFraming(clip, aspect)
-  // 差得少、已经自动铺满的，没有黑边可说；不知道原片什么形状的照样给选。
-  if (clip.sourceAspectRatio && Math.abs(Math.log(clip.sourceAspectRatio * height / width)) < (fit === 'cover' ? 0.031 : 0.005)) return null
+  if (!hasFramingBarsChoice(clip, aspect)) return null
   const frame = Math.min(56, Math.round(30 * width / height))
   const same = shots.every((shot) => resolveClipFraming(shot, aspect).fit === fit)
   return <>

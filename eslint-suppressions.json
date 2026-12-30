@@ -172,11 +172,6 @@
       "count": 1
     }
   },
-  "electron/catalog/agnesVideoContract.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/catalog/assetLocalization.ts": {
     "complexity": {
       "count": 1
@@ -664,11 +659,6 @@
     }
   },
   "scripts/check-git-path-quoting.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/check-icon-semantics.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -1404,11 +1394,6 @@
   },
   "tests/ux/assisted-onboarding-entry.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/audio-timeline.walk.mjs": {
-    "no-useless-assignment": {
       "count": 1
     }
   },

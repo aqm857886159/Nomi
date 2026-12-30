@@ -25,6 +25,15 @@ vi.mock('../../../design/tooltip', () => {
   const pass = ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children)
   return { TooltipProvider: pass, Tooltip: pass, TooltipTrigger: pass, TooltipContent: () => null }
 })
+vi.mock('@radix-ui/react-dropdown-menu', () => {
+  const pass = ({ children }: { children?: React.ReactNode }) => React.createElement(React.Fragment, null, children)
+  const none = () => null
+  return {
+    Root: pass, Trigger: pass, Portal: none, Content: none,
+    Item: none, CheckboxItem: none, RadioGroup: none, RadioItem: none,
+    ItemIndicator: none, Group: none, Label: none, Separator: none,
+  }
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
