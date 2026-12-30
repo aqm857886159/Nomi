@@ -39,7 +39,7 @@ function firstScreen(lang) {
   const words = readmeWords[lang]
   const languages = [...Object.values(readmeWords).map(({ file, language }) => [file, language]), ...otherLanguages]
     .filter(([file]) => file !== words.file)
-  const section = `#${words.downloadHeading.toLowerCase()}`
+  const section = `#${words.installHeading.toLowerCase().replaceAll(' ', '-')}`
   const button = (system, url) => `<a href="${url}"><img src="${buttonPicture(lang, system)}" alt="${words.download[system]}" height="${BUTTON.height}"></a>`
   const film = (slug) => `  <a href="${clip(`film-${slug}-${lang}`)}"><img src="${PICTURES}/film-${slug}.webp" alt="${words.films[slug]}" width="32%"></a>`
   // 走错语言的人一上来就要换：最上面只放中英互换那一个，其余七种排在首屏最后，不占手机头两行。

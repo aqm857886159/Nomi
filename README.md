@@ -15,14 +15,14 @@
   <a href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><img src="docs/assets/readme/en/download-windows.svg" alt="Download for Windows" height="42"></a>
 </p>
 
-<p align="center"><sub>On an Intel Mac? <a href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg">Use this installer</a> · <a href="#download">First&nbsp;launch&nbsp;blocked?&nbsp;Read&nbsp;this</a></sub></p>
+<p align="center"><sub><a href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg">Intel Mac</a> · <a href="#install-guide">Install guide</a></sub></p>
 
 <p align="center"><a href="https://nomiaqm.com/clips/nomi-promo-en.mp4"><picture>
   <source media="(max-width: 600px)" srcset="docs/assets/readme/en/hero-phone.webp">
   <img src="docs/assets/readme/en/hero.webp" alt="Inside Nomi: one product photo of a hand cream on the canvas, three shots made from it, then the finished vertical ad playing above the timeline." width="100%">
 </picture></a></p>
 
-<p align="center"><sub>One product photo, one 14-second vertical ad. The project is there the first time you open Nomi. <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">Watch the Nomi film (90s)</a></sub></p>
+<p align="center"><sub>One product photo, one 14-second vertical ad. The photo and the three shots cost about $0.33 to generate at 480p; assistant chat is extra.<br>The project is there the first time you open Nomi. <a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">Watch&nbsp;the&nbsp;Nomi&nbsp;film&nbsp;(90s)</a></sub></p>
 
 <h3 align="center">Watch the films first.</h3>
 
@@ -56,6 +56,10 @@ The latest installers are on [GitHub Releases](https://github.com/aqm857886159/N
 
 Supported release targets are macOS arm64/x64 and Windows x64. Linux, Windows arm64, and macOS universal installers are not currently published.
 
+### Install guide
+
+The installers are not signed yet, so your system will stop Nomi the first time you open it. Open the steps for your system below to let it through.
+
 <details>
 <summary><b>First launch on macOS</b></summary>
 
@@ -78,6 +82,8 @@ Do not disable Gatekeeper globally. To update, download the matching DMG, quit N
 
 The installer has no Authenticode signature. In the SmartScreen prompt, choose **More info** → **Run anyway**.
 </details>
+
+**Slow download?** The installers are only on GitHub for now. If a download stops halfway, resume it from your browser's download list instead of starting over. If it still will not finish, tell us in [GitHub Discussions](https://github.com/aqm857886159/Nomi/discussions).
 
 ## Quick start
 

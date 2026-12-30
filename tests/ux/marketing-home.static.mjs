@@ -291,8 +291,8 @@ expect(headers.includes('/en/index.html'), 'English HTML cache rule')
 expect(headers.includes('/ja/index.html'), 'Japanese HTML cache rule')
 expect(headers.includes('/assets/video/*') && headers.includes('max-age=3600, must-revalidate'), 'stable media filenames revalidate')
 
-// README：中文保留夸克镜像与转化入口；英文保留社区与团队服务；两边都如实披露签名状态。
-for (const label of ['加入用户群', '团队合作', '夸克网盘镜像', 'TZ857886159']) {
+// README：中文保留转化入口；英文保留社区与团队服务；两边都如实披露签名状态。
+for (const label of ['加入用户群', '团队合作', 'TZ857886159']) {
   expect(readmeZh.includes(label), `Chinese README conversion survives: ${label}`)
 }
 expect(readmeZh.includes('https://nomiaqm.com/community/qr.png'), 'Chinese README keeps the community QR URL')
@@ -302,8 +302,15 @@ for (const label of ['Community', 'For Teams', 'Custom builds', 'Integrations', 
 }
 expect(readmeEn.includes('github.com/aqm857886159/Nomi/discussions'), 'English README keeps GitHub Discussions')
 expect(readmeEn.includes('business_inquiry.yml'), 'English README keeps business inquiry')
-expect(/href="#download"|\]\(#download\)/.test(readmeEn) && readmeEn.includes('## Download'), 'English README download shortcut leads to direct installers')
-expect(/href="#下载"|\]\(#下载\)/.test(readmeZh) && readmeZh.includes('## 下载'), 'Chinese README download shortcut leads to direct installers')
+// 首屏只留「安装说明」这个中性的链接：没签名、第一次会被拦、下载慢怎么办，都得在它落到的那一段里说清。
+for (const [readme, label, { installHeading: heading }, words] of [
+  [readmeEn, 'English', readmeWords.en, ['not signed', 'Open Anyway', 'Run anyway', 'Slow download?']],
+  [readmeZh, 'Chinese', readmeWords.zh, ['没有签名', '仍要打开', '仍要运行', '下载慢怎么办']],
+]) {
+  const guide = readme.split(`\n### ${heading}\n`)[1]?.split('\n## ')[0] ?? ''
+  expect(readme.includes(`href="#${heading.toLowerCase().replaceAll(' ', '-')}"`), `${label} README first screen links to the install guide`)
+  for (const word of words) expect(guide.includes(word), `${label} README install guide still says: ${word}`)
+}
 expect(readmeEn.includes('Windows 10 / 11 x64'), 'English README labels the Windows architecture')
 expect(readmeEn.includes('not Apple Developer ID signed or notarized'), 'English README discloses macOS signing status')
 expect(readmeEn.includes('no Authenticode signature'), 'English README discloses Windows signing status')

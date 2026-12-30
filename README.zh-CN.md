@@ -15,14 +15,14 @@
   <a href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><img src="docs/assets/readme/zh/download-windows.svg" alt="下载 Windows 版" height="42"></a>
 </p>
 
-<p align="center"><sub>Intel 芯片的 Mac <a href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg">下这个</a> · <a href="#下载">下载慢、第一次打不开，看这里</a></sub></p>
+<p align="center"><sub><a href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg">Intel 芯片的 Mac</a> · <a href="#安装说明">安装说明</a></sub></p>
 
 <p align="center"><a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4"><picture>
   <source media="(max-width: 600px)" srcset="docs/assets/readme/zh/hero-phone.webp">
   <img src="docs/assets/readme/zh/hero.webp" alt="Nomi 里的真界面：画布上一张护手霜产品图，照它拍出三段画面，再到剪辑页放成片。" width="100%">
 </picture></a></p>
 
-<p align="center"><sub>一张护手霜的产品图，做成 14 秒的竖屏广告。装好 Nomi 第一次打开，这份项目就在里面。<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">看 Nomi 的 90 秒宣传片</a></sub></p>
+<p align="center"><sub>一张护手霜的产品图，做成 14 秒的竖屏广告。这张图和三段画面，生成花了约 2.2 元（480p），和助手聊天另算。<br>装好 Nomi 第一次打开，这份项目就在里面。<a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">看&nbsp;Nomi&nbsp;的&nbsp;90&nbsp;秒宣传片</a></sub></p>
 
 <h3 align="center">先看片子。</h3>
 
@@ -54,9 +54,11 @@
 | Windows | Windows 10 / 11 x64 | [Nomi-windows-setup.exe](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe) |
 <!-- /generated: downloads -->
 
-> 🇨🇳 **国内下载与源码镜像：** [AtomGit 国内托管](https://atomgit.com/aqm857886159/Nomi) · [夸克网盘镜像](https://pan.quark.cn/s/d3322c17e7b6)。GitHub 打不开或下载慢时可优先使用上述国内通道；最新版本以 [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) 和 [官网](https://nomiaqm.com/) 为准。
-
 暂时没有 Linux、Windows arm64 和 macOS 通用版安装包。
+
+### 安装说明
+
+安装包还没有签名，系统第一次打开时会拦一下。点开你用的系统，照步骤放行就能用。
 
 <details>
 <summary><b>macOS 第一次打开</b></summary>
@@ -80,6 +82,8 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 
 安装包暂时没有 Authenticode 签名。在 SmartScreen 提示里点“更多信息”→“仍要运行”。
 </details>
+
+**下载慢怎么办：** 安装包现在只放在 GitHub 上，国内还没有镜像。下到一半断了，在浏览器的下载列表里点继续，不用从头来；一直下不动，到[用户群](#社区)里说一声。只要源码的话，国内可以从 [AtomGit](https://atomgit.com/aqm857886159/Nomi) 拿。
 
 ## 快速上手
 

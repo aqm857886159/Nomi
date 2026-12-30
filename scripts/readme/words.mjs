@@ -1,18 +1,21 @@
 // GitHub 首页首屏的字。结构只有一份（build.mjs），这里只放每种语言说什么。
 // 换行都断在半句上：手机一行放得下的才写成一行，放不下的地方用不断行的空格把后半句整个挪下去。
 // 标语、「先看片子」和片子说明跟官网新首页同一句，改就两边一起改。
+// 图下面那个价钱是随包片子（resources/first-film/）2026-12-26 真做时供应商结算的实付，不是按价目算的：
+// 产品图 $0.053444 + 三段 480p 画面各 $0.090756 = $0.325712，人民币按 sendCostFormat.ts 的参考汇率 6.712 折。
+// 换了随包的画面，就拿新画面的结算数重加一遍。
 
 export const readmeWords = {
   en: {
     file: 'README.md',
     language: 'English',
-    downloadHeading: 'Download',
+    installHeading: 'Install guide',
     title: 'Out to be the most badass canvas in AI advertising.',
     lede: 'Nomi is a desktop app for AI video ads:<br>product photo in, finished ad out.<br>Free and open source. Pay&nbsp;only&nbsp;for&nbsp;the&nbsp;models&nbsp;you&nbsp;use.',
     download: { mac: 'Download for Mac', windows: 'Download for Windows' },
-    otherDownloads: (intel, section) => `On an Intel Mac? <a href="${intel}">Use this installer</a> · <a href="${section}">First&nbsp;launch&nbsp;blocked?&nbsp;Read&nbsp;this</a>`,
+    otherDownloads: (intel, section) => `<a href="${intel}">Intel Mac</a> · <a href="${section}">Install guide</a>`,
     heroAlt: 'Inside Nomi: one product photo of a hand cream on the canvas, three shots made from it, then the finished vertical ad playing above the timeline.',
-    heroCaption: (film) => `One product photo, one 14-second vertical ad. The project is there the first time you open Nomi. <a href="${film}">Watch the Nomi film (90s)</a>`,
+    heroCaption: (film) => `One product photo, one 14-second vertical ad. The photo and the three shots cost about $0.33 to generate at 480p; assistant chat is extra.<br>The project is there the first time you open Nomi. <a href="${film}">Watch&nbsp;the&nbsp;Nomi&nbsp;film&nbsp;(90s)</a>`,
     filmsHeading: 'Watch the films first.',
     filmsLede: 'Click any picture. Ninety seconds each: how it was made, then the finished ad.',
     films: { ember: 'Perfume', apex: 'Sports car', tempo: 'Watch', roast: 'Coffee', river: 'Lantern festival', kite: 'Film festival' },
@@ -25,13 +28,13 @@ export const readmeWords = {
   zh: {
     file: 'README.zh-CN.md',
     language: '简体中文',
-    downloadHeading: '下载',
+    installHeading: '安装说明',
     title: '成为 AI 广告界<br>最牛逼的画布。',
     lede: 'Nomi 是做 AI 广告片的桌面软件：<br>产品图进去，成片出来。<br>免费开源，模型用多少付多少。',
     download: { mac: '下载 Mac 版', windows: '下载 Windows 版' },
-    otherDownloads: (intel, section) => `Intel 芯片的 Mac <a href="${intel}">下这个</a> · <a href="${section}">下载慢、第一次打不开，看这里</a>`,
+    otherDownloads: (intel, section) => `<a href="${intel}">Intel 芯片的 Mac</a> · <a href="${section}">安装说明</a>`,
     heroAlt: 'Nomi 里的真界面：画布上一张护手霜产品图，照它拍出三段画面，再到剪辑页放成片。',
-    heroCaption: (film) => `一张护手霜的产品图，做成 14 秒的竖屏广告。装好 Nomi 第一次打开，这份项目就在里面。<a href="${film}">看 Nomi 的 90 秒宣传片</a>`,
+    heroCaption: (film) => `一张护手霜的产品图，做成 14 秒的竖屏广告。这张图和三段画面，生成花了约 2.2 元（480p），和助手聊天另算。<br>装好 Nomi 第一次打开，这份项目就在里面。<a href="${film}">看&nbsp;Nomi&nbsp;的&nbsp;90&nbsp;秒宣传片</a>`,
     filmsHeading: '先看片子。',
     filmsLede: '点一张就放。每条 90 秒：前面看怎么做的，后面看成片。',
     films: { ember: '香水', apex: '跑车', tempo: '手表', roast: '咖啡', river: '灯会', kite: '电影节' },
