@@ -84,7 +84,12 @@ const everything: Required<Omit<TimelineState, 'unseen'>> = {
   ],
   textClips: [words], transitions: [seam],
 }
-const everyField: KernelTimeline = { ...loadTimeline().timeline, ...everything }
+// 内存那一份只能读盘读出来，所以照文件的写法放进去：主画幅单写一格，黑边按主画幅和别的画幅分开写，主行里的图片写在图片格里。
+const clipsOnFile = (row: string) => everything.tracks.flatMap((track) => track.clips.filter(({ type }) => (type === 'image' ? 'imageTrack' : track.id) === row))
+  .map(({ framings, ...rest }) => ({ ...rest, framing: framings?.['9:16'], framingIn: { '16:9': framings?.['16:9'] }, ...(rest.type === 'image' ? { trackId: 'videoTrack' } : {}) }))
+const everyField = loadTimeline({
+  ...everything, aspect: '9:16', otherAspects: ['16:9'], tracks: everything.tracks.map((track) => ({ ...track, clips: clipsOnFile(track.id) })),
+}).timeline
 
 type Path = (string | number)[]
 const at = (value: unknown, where: Path): unknown => where.reduce<unknown>((found, key) => found && typeof found === 'object' ? (found as Record<string | number, unknown>)[key] : undefined, value)
@@ -104,7 +109,7 @@ it('每个「空的就不写进文件」的字段，空着留一版、存盘、�
   const full = everyField
   // 去掉它、存盘再读，那样东西还在、这个字段没回来：它就是「空的就不写」的。没了它连存都存不了的是必填的，内存里不会没有。
   const reread = (timeline: KernelTimeline) => { try { return loadTimeline(onDisk(saveTimeline(timeline, null))).timeline } catch { return null } }
-  expect(reread(full), '样例里每个字段都是真能存下来的').toEqual(full)
+  expect(reread(full), '样例里每个字段都是真能存下来的').toEqual(everything)
   const optional = pathsIn(full).filter((where) => {
     const [parent, key] = [at(reread(withEmpty(full, where, undefined)), where.slice(0, -1)), String(where.at(-1))]
     return parent !== null && typeof parent === 'object' && !(key in parent)
