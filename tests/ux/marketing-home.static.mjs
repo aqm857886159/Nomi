@@ -59,7 +59,7 @@ const sitemap = read('marketing/sitemap.xml')
 const headers = read('marketing/_headers')
 const readmeEn = read('README.md')
 const readmeZh = read('README.zh-CN.md')
-const readmeJa = read('README.ja.md')
+const readmeJa = read('docs/readme/README.ja.md')
 const { releasedVersion: releaseVersion, releasedElectronVersion } = JSON.parse(read('marketing/data/site-data.json'))
 const macFloor = macFloorForElectron(releasedElectronVersion)
 // README 仍链 0.22 的片子文件（README 归另一条线管），这个文件留着；官网首页改用宣传片位（片子到了才出播放键）。
@@ -325,18 +325,18 @@ expectBefore(readmeZh.slice(readmeZh.indexOf('## 下载')), 'atomgit.com/aqm8578
 const readmeLocales = [
   { file: 'README.md', label: 'English README', downloadHeading: '## Download', communityHeading: '## Community', content: readmeEn },
   { file: 'README.zh-CN.md', label: 'Chinese README', downloadHeading: '## 下载', communityHeading: '## 社区', content: readmeZh },
-  { file: 'README.ja.md', label: 'Japanese README', downloadHeading: '## ダウンロード', communityHeading: '## コミュニティ', content: readmeJa },
-  { file: 'README.tr.md', label: 'Turkish README', downloadHeading: '## İndir', communityHeading: '## Topluluk', content: read('README.tr.md') },
-  { file: 'README.ko.md', label: 'Korean README', downloadHeading: '## 다운로드', communityHeading: '## 커뮤니티', content: read('README.ko.md') },
-  { file: 'README.es.md', label: 'Spanish README', downloadHeading: '## Descargar', communityHeading: '## Comunidad', content: read('README.es.md') },
-  { file: 'README.fr.md', label: 'French README', downloadHeading: '## Téléchargement', communityHeading: '## Communauté', content: read('README.fr.md') },
-  { file: 'README.de.md', label: 'German README', downloadHeading: '## Download', communityHeading: '## Community', content: read('README.de.md') },
-  { file: 'README.pt-BR.md', label: 'Portuguese README', downloadHeading: '## Download', communityHeading: '## Comunidade', content: read('README.pt-BR.md') },
+  { file: 'docs/readme/README.ja.md', label: 'Japanese README', downloadHeading: '## ダウンロード', communityHeading: '## コミュニティ', content: readmeJa },
+  { file: 'docs/readme/README.tr.md', label: 'Turkish README', downloadHeading: '## İndir', communityHeading: '## Topluluk', content: read('docs/readme/README.tr.md') },
+  { file: 'docs/readme/README.ko.md', label: 'Korean README', downloadHeading: '## 다운로드', communityHeading: '## 커뮤니티', content: read('docs/readme/README.ko.md') },
+  { file: 'docs/readme/README.es.md', label: 'Spanish README', downloadHeading: '## Descargar', communityHeading: '## Comunidad', content: read('docs/readme/README.es.md') },
+  { file: 'docs/readme/README.fr.md', label: 'French README', downloadHeading: '## Téléchargement', communityHeading: '## Communauté', content: read('docs/readme/README.fr.md') },
+  { file: 'docs/readme/README.de.md', label: 'German README', downloadHeading: '## Download', communityHeading: '## Community', content: read('docs/readme/README.de.md') },
+  { file: 'docs/readme/README.pt-BR.md', label: 'Portuguese README', downloadHeading: '## Download', communityHeading: '## Comunidade', content: read('docs/readme/README.pt-BR.md') },
 ]
-const rootReadmes = fs.readdirSync(root).filter((name) => /^README(?:\.[^.]+)?\.md$/.test(name)).sort()
+const readmeFiles = ['.', 'docs/readme'].flatMap((dir) => fs.readdirSync(path.join(root, dir)).filter((name) => /^README(?:\.[^.]+)?\.md$/.test(name)).map((name) => path.posix.join(dir, name))).sort()
 expect(
-  rootReadmes.join(',') === readmeLocales.map((entry) => entry.file).sort().join(','),
-  `every root README*.md is registered in marketing-home.static.mjs (disk: ${rootReadmes.join(', ')})`,
+  readmeFiles.join(',') === readmeLocales.map((entry) => entry.file).sort().join(','),
+  `every README translation is registered in marketing-home.static.mjs (disk: ${readmeFiles.join(', ')})`,
 )
 const githubHeadingSlug = (heading) =>
   heading
@@ -361,15 +361,17 @@ for (const entry of readmeLocales) {
     expect(content.includes(`/releases/latest/download/${installer}`), `${label} keeps direct link for ${installer}`)
   }
   expect(content.includes('business_inquiry.yml'), `${label} keeps business inquiry link`)
-  for (const image of content.matchAll(/(?:src|srcset)="((?:marketing\/assets|docs\/assets|docs\/media)\/[^"]+)"|\]\(((?:marketing\/assets|docs\/assets|docs\/media)\/[^)]+)\)/g)) {
-    const relative = image[1] ?? image[2]
-    expect(fs.existsSync(path.join(root, relative)), `${label} image ${relative} exists`)
+  // 仓内的每一条链接和每一张图，都从这份 README 自己所在的目录找得到。
+  for (const link of content.matchAll(/(?:src|srcset|href)="([^"]+)"|\]\(([^)\s]+)\)/g)) {
+    const target = (link[1] ?? link[2]).split('#')[0]
+    if (!target || /^[a-z]+:/i.test(target)) continue
+    expect(fs.existsSync(path.join(root, path.posix.dirname(file), target)), `${label} link ${target} exists`)
   }
   expectCommunityConversion(content, communityHeading, '\n## ', label)
   expectBefore(content, downloadHeading, communityHeading, `${label} puts downloads before the community section`)
   for (const other of readmeLocales) {
     if (other.file === file) continue
-    expect(content.includes(`href="${other.file}"`), `${label} language switcher links to ${other.file}`)
+    expect(content.includes(`href="${path.posix.relative(path.posix.dirname(file), other.file)}"`), `${label} language switcher links to ${other.file}`)
   }
   const headingSlugs = new Set([...content.matchAll(/^#{1,6}\s+(.+)$/gm)].map((match) => githubHeadingSlug(match[1])))
   for (const anchor of content.matchAll(/(?:href="#([^"]+)"|\]\(#([^)]+)\))/g)) {

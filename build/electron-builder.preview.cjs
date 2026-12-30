@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /* global require, module */
 
-const sharedBuild = { ...require("./package.json").build };
+const sharedBuild = { ...require("../package.json").build };
 delete sharedBuild.publish;
 
 module.exports = {

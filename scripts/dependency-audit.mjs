@@ -22,7 +22,7 @@ export const OSV_SCANNER_ASSETS = Object.freeze({
 
 export const LOCKFILES = ['pnpm-lock.yaml', 'marketing-docs/pnpm-lock.yaml']
 export const CANARY = { lockfile: 'scripts/fixtures/dependency-canary/pnpm-lock.yaml', ids: ['GHSA-4r6h-8v6p-xvw6', 'GHSA-5pgg-2g8v-p4x9'] }
-export const EXCEPTIONS = 'dependency-exceptions.json'
+export const EXCEPTIONS = 'scripts/dependency-exceptions.json'
 const EXCEPTION_FIELDS = ['name', 'version', 'id', 'reason', 'until']
 const BLOCK_AT = 7 // CVSS 7.0 起算高危
 const MAX_EXCEPTION_DAYS = 90
@@ -151,7 +151,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const errors = await audit({ root: process.cwd(), reportFile: reportFlag > 0 ? process.argv[reportFlag + 1] : undefined })
   if (errors.length > 0) {
     console.error(errors.map((error) => `✗ ${error}`).join('\n'))
-    console.error('先升级依赖；升不了的在 dependency-exceptions.json 里写一条带理由和到期日（最远 90 天）的例外。')
+    console.error('先升级依赖；升不了的在 scripts/dependency-exceptions.json 里写一条带理由和到期日（最远 90 天）的例外。')
     process.exit(1)
   }
   console.log('✔ 依赖漏洞扫描：两份锁文件没有未处置的高危漏洞')

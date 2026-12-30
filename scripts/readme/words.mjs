@@ -44,6 +44,6 @@ export const readmeWords = {
 
 /** 还没换成新首屏的几种语言，只在语言那一行里露个名字。 */
 export const otherLanguages = [
-  ['README.ja.md', '日本語'], ['README.ko.md', '한국어'], ['README.es.md', 'Español'], ['README.fr.md', 'Français'],
-  ['README.de.md', 'Deutsch'], ['README.pt-BR.md', 'Português'], ['README.tr.md', 'Türkçe'],
+  ['docs/readme/README.ja.md', '日本語'], ['docs/readme/README.ko.md', '한국어'], ['docs/readme/README.es.md', 'Español'], ['docs/readme/README.fr.md', 'Français'],
+  ['docs/readme/README.de.md', 'Deutsch'], ['docs/readme/README.pt-BR.md', 'Português'], ['docs/readme/README.tr.md', 'Türkçe'],
 ]

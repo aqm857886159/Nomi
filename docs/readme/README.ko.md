@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://nomiaqm.com/en/">
-    <img src="docs/assets/readme/en/hero.webp" alt="Nomi: 구독료 없는 프로급 AI 비디오 캔버스. 생성된 6개 샷이 담긴 Nomi 캔버스." width="100%" />
+    <img src="../../docs/assets/readme/en/hero.webp" alt="Nomi: 구독료 없는 프로급 AI 비디오 캔버스." width="100%" />
   </a>
 </p>
 
@@ -25,8 +25,8 @@
   <a href="https://atomgit.com/aqm857886159/Nomi">AtomGit 미러</a> ·
   <a href="#커뮤니티">커뮤니티</a>
   <br />
-  <a href="README.md">English</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="../../README.md">English</a> ·
+  <a href="../../README.zh-CN.md">简体中文</a> ·
   <a href="README.ja.md">日本語</a> ·
   <a href="README.es.md">Español</a> ·
   <a href="README.fr.md">Français</a> ·
@@ -37,9 +37,9 @@
 
 <p align="center">
   <a href="https://github.com/aqm857886159/Nomi/releases/latest"><img src="https://img.shields.io/github/v/release/aqm857886159/Nomi?label=release&color=1a1816" alt="최신 릴리스" /></a>
-  <a href="docs/release-notes/v0.25.0.md"><img src="https://img.shields.io/badge/highlight-v0.25.0-1a1816" alt="v0.25.0 하이라이트" /></a>
+  <a href="../../docs/release-notes/v0.25.0.md"><img src="https://img.shields.io/badge/highlight-v0.25.0-1a1816" alt="v0.25.0 하이라이트" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-1a1816" alt="플랫폼" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-1a1816" alt="라이선스" /></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-1a1816" alt="라이선스" /></a>
 </p>
 
 <p align="center">
@@ -50,7 +50,7 @@
 
 <p align="center">
   <a href="https://nomiaqm.com/en/?film=1#film">
-    <img src="docs/assets/nomi-overview-en.gif" alt="Nomi v0.25.0 애니메이션 개요: 모델 가격 비교, 전송 버튼 옆 샷별 예상 비용, 캔버스 워크플로 및 타임라인" width="100%" />
+    <img src="../../docs/assets/nomi-overview-en.gif" alt="Nomi v0.25.0 애니메이션 개요: 모델 가격 비교, 전송 버튼 옆 샷별 예상 비용, 캔버스 워크플로 및 타임라인" width="100%" />
   </a>
   <br />
   <sub><b>v0.25.0 한눈에 보기</b> — 클릭해서 <a href="https://nomiaqm.com/en/?film=1#film">사운드 포함 90초 전체 영상</a>을 보거나 <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4를 바로 스트리밍</a>하세요.</sub>
@@ -65,11 +65,11 @@
 - **로컬 우선 및 투명한 진단:** Nomi 계정이 필요 없으며 프로젝트, 프롬프트, 암호화된 API 키는 로컬 디스크에 저장됩니다. 기본적인 익명 오류 및 상태 진단은 전송 전에 앱 내에서 먼저 안내되며(지역에 따라 기본 켜짐 또는 옵트인으로 시작), **Settings → General → Privacy & diagnostics**에서 언제든 끌 수 있습니다. API 키, 사용자 파일, 이미지, 동영상은 절대 수집하지 않습니다.
 - **플랫폼 및 라이선스:** macOS(Apple Silicon 및 Intel)와 Windows; 2026-08-01부터 `AGPL-3.0-only`(v0.18.1 이하 릴리스는 `Apache-2.0` 유지).
 - **이름 안내:** 이 Nomi는 AI 비디오 앱이며, nomi.ai의 AI 동반자 챗봇 Nomi와는 무관합니다.
-- **nomiaqm.com 둘러보기:** [기능](https://nomiaqm.com/en/features) · [모델](https://nomiaqm.com/en/models) · [프롬프트](https://nomiaqm.com/en/prompts) · [스킬](https://nomiaqm.com/en/skills) · [가격 정책](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [빠른 시작](https://nomiaqm.com/en/quickstart) · [문서](https://nomiaqm.com/en/docs) · [릴리스 노트](https://github.com/aqm857886159/Nomi/releases) ([v0.25.0](docs/release-notes/v0.25.0.md) · [Changelog](CHANGELOG.md))
+- **nomiaqm.com 둘러보기:** [기능](https://nomiaqm.com/en/features) · [모델](https://nomiaqm.com/en/models) · [프롬프트](https://nomiaqm.com/en/prompts) · [스킬](https://nomiaqm.com/en/skills) · [가격 정책](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [빠른 시작](https://nomiaqm.com/en/quickstart) · [문서](https://nomiaqm.com/en/docs) · [릴리스 노트](https://github.com/aqm857886159/Nomi/releases) ([v0.25.0](../../docs/release-notes/v0.25.0.md) · [Changelog](../../CHANGELOG.md))
 
 ## 다운로드
 
-최신 빌드는 [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest)에 게시됩니다 — 이번 마일스톤의 전체 변경 사항은 [v0.25.0 릴리스 노트](docs/release-notes/v0.25.0.md)에서 확인하세요.
+최신 빌드는 [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest)에 게시됩니다 — 이번 마일스톤의 전체 변경 사항은 [v0.25.0 릴리스 노트](../../docs/release-notes/v0.25.0.md)에서 확인하세요.
 
 | 운영체제 | 빌드 | 다운로드 |
 |---|---|---|
@@ -104,13 +104,13 @@ Gatekeeper를 전역으로 비활성화하지 마세요. 업데이트할 때는 
 
 ## 빠른 시작
 
-1. **모델 연결하기.** 내장 APIMart를 골라 키 하나만 붙여 넣거나, 내 릴레이·OpenAI 호환 엔드포인트·로컬 또는 클라우드 ComfyUI를 추가하세요. 직접 설정하기 번거롭다면 [AI로 Nomi 연결하기](docs/integrate-with-your-agent-en.md)를 Claude Code나 Codex에 전달하세요.
+1. **모델 연결하기.** 내장 APIMart를 골라 키 하나만 붙여 넣거나, 내 릴레이·OpenAI 호환 엔드포인트·로컬 또는 클라우드 ComfyUI를 추가하세요. 직접 설정하기 번거롭다면 [AI로 Nomi 연결하기](../../docs/integrate-with-your-agent-en.md)를 Claude Code나 Codex에 전달하세요.
 2. **만들고 싶은 영상 말하기.** 에이전트 패널에 입력하거나 스토리보드에서 스토리로 시작하세요.
 3. **연출하고 내보내기.** 마음에 드는 테이크를 남기고 타임라인을 다듬어 MP4로 내보내세요.
 
 > **안내:** APIMart 링크에는 추천 코드가 포함되어 있습니다. 언제나 자신의 키로 제공사에 직접 결제합니다. Nomi는 추론을 프록시하거나 재판매하지 않으며, 모든 제공사는 원하는 엔드포인트로 교체할 수 있습니다.
 
-더 보기: [빠른 시작](https://nomiaqm.com/en/quickstart) · [기능](https://nomiaqm.com/en/features) · [모델](https://nomiaqm.com/en/models) · [프롬프트](https://nomiaqm.com/en/prompts) · [스킬](https://nomiaqm.com/en/skills) · [가격 정책](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [첫 모델 연결하기(영어)](docs/guide/model-connection-en.md) · [사용자 가이드](docs/user-guide.md) · [제공사 연동](docs/provider-integration.md)
+더 보기: [빠른 시작](https://nomiaqm.com/en/quickstart) · [기능](https://nomiaqm.com/en/features) · [모델](https://nomiaqm.com/en/models) · [프롬프트](https://nomiaqm.com/en/prompts) · [스킬](https://nomiaqm.com/en/skills) · [가격 정책](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [첫 모델 연결하기(영어)](../../docs/guide/model-connection-en.md) · [사용자 가이드](../../docs/user-guide.md) · [제공사 연동](../../docs/provider-integration.md)
 
 ## 스폰서
 
@@ -118,15 +118,15 @@ Gatekeeper를 전역으로 비활성화하지 마세요. 업데이트할 때는 
 
 <table>
 <tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/media/sponsors/runninghub-logo-dark.png" /><img src="../../docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — 하나의 API로 400개 이상의 주요 AI 모델(Seedance, Kling, MiniMax, Nano Banana, Veo 등 8,000개 이상 버전)에 접근하며, 높은 동시성, 종량제 탄력 과금, 종단 간 암호화, 무료 API 테스트를 지원합니다. Nomi에는 이미 선택형 제공사로 내장되어 있어 본인의 Enterprise-Shared API 키를 붙여 넣기만 하면 바로 쓸 수 있습니다. <b><a href="https://www.runninghub.ai/call-api?source=github">무료 API 테스트 →</a></b> (할인 및 무료 테스트 문의: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Nomi를 후원해 준 RunningHub에 감사드립니다!</td>
 </tr>
 <tr>
-<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/media/sponsors/metaso-logo-dark.png" /><img src="../../docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
 <td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">동영상 생성 API｜Metaso</a></b><br />【MiniMax H3】 GPU 8,000개로 초당 0.01위안부터 동영상을 생성할 수 있습니다. 768p는 ¥0.01/s부터, 1080p는 ¥0.016/s부터 시작합니다. OpenAI 호환 API와 ComfyUI를 지원하며, 30초 동영상을 한 번에 생성할 수 있습니다. 로컬에서 직접 운영하는 것보다 저렴합니다.<br />【HappyWan】 기간 한정 42% 할인!<br />🎁 <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi 전용 링크</a></b>로 가입하면 보너스 크레딧과 특별 할인 혜택을 받을 수 있습니다.<br /><i>Nomi에는 아직 Metaso용 내장 프리셋이 없습니다. OpenAI 호환 엔드포인트로 직접 추가하거나 <b>Let AI connect it for me</b>를 클릭하세요. 버튼을 클릭하면 Claude Code 또는 Codex가 사용자의 키로 연결을 설정합니다. Nomi를 후원해 주신 Metaso에 감사드립니다!</i></td>
 </tr>
 <tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../../docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — AI 비디오 및 멀티 이미지 레퍼런스 생성에 특화된 API 플랫폼입니다. Seedance 2.0 / 2.5, Wan 3, MiniMax 등 주요 모델을 OpenAI 호환 종량제 방식으로 제공합니다. Nomi에는 아직 내장 프리셋이 없지만, <b>Let AI connect it for me</b>를 클릭하면 Claude Code 또는 Codex가 내 키로 연결해 줍니다. Nomi를 후원해 준 Gway에 감사드립니다! <i>(Gway 링크에는 추천 코드가 포함되어 있습니다.)</i></td>
 </tr>
 </table>
@@ -135,23 +135,23 @@ Gatekeeper를 전역으로 비활성화하지 마세요. 업데이트할 때는 
 
 ### 1. 무한 스토리보드 & 생성 캔버스
 
-<img src="docs/assets/readme/en/storyboard.webp" alt="스토리보드 표: 한 줄에 한 샷씩 프롬프트, 모델, 길이를 배치하고 상단에 레퍼런스 바를 둠" width="100%" />
+<img src="../../docs/assets/readme/en/storyboard.webp" alt="스토리보드 표: 한 줄에 한 샷씩 프롬프트, 모델, 길이를 배치하고 상단에 레퍼런스 바를 둠" width="100%" />
 
 - **구조화된 스토리보드 표:** 한 줄에 한 샷씩 프롬프트, 모델, 길이, 화면비를 관리하고, 상단 레퍼런스 바("Keep consistent across shots")에 캐릭터·배경·소품 레퍼런스 카드를 고정해 모든 샷에서 일관되게 참조합니다.
 
-<img src="docs/assets/readme/en/canvas.webp" alt="6개의 샷 노드가 있는 생성 캔버스" width="100%" />
+<img src="../../docs/assets/readme/en/canvas.webp" alt="6개의 샷 노드가 있는 생성 캔버스" width="100%" />
 
 - **프레임 그룹화 및 다중 레퍼런스 연결:** 무한 캔버스 위에서 샷 노드를 자유롭게 연결하고 분기하며 그룹으로 묶고, 프롬프트 안에서 `@`로 프로젝트 에셋을 바로 언급하며, 노드 버전 히스토리에 생성된 모든 테이크를 보존합니다.
 
-<img src="docs/assets/readme/en/list.webp" alt="리스트 뷰: 같은 샷을 카드로 정렬하고 Generate all 제공" width="100%" />
+<img src="../../docs/assets/readme/en/list.webp" alt="리스트 뷰: 같은 샷을 카드로 정렬하고 Generate all 제공" width="100%" />
 
 - **캔버스와 리스트 뷰 동기화:** **Generate** 옆 아이콘을 한 번 클릭해 공간 배치형 캔버스와 카드형 전체 보기를 자유롭게 전환할 수 있습니다.
 
-<img src="docs/assets/readme/en/price.webp" alt="전송 버튼 옆 예상 비용 칩과 툴팁" width="100%" />
+<img src="../../docs/assets/readme/en/price.webp" alt="전송 버튼 옆 예상 비용 칩과 툴팁" width="100%" />
 
 - **지출 *전* 비용 미리보기 및 샘플 모드:** 전송 버튼 옆에 지원되는 APIMart 모델의 실행 전 예상 비용을 표시합니다(크레딧·위안화·달러 단위 전환 가능, 비용이 드는 작업은 매번 승인을 받으며, 승인한 내용이 그대로 전송됨). **샘플 모드(Sample Mode)**(`Seedance 2.5` 샘플 모드 등)를 사용하면 먼저 저렴한 480p 초안으로 테스트한 뒤 원클릭으로 1080p HD로 업그레이드할 수 있습니다.
 
-<img src="docs/assets/readme/en/agent.webp" alt="에이전트 권한 메뉴: Ask first 및 Auto-run" width="100%" />
+<img src="../../docs/assets/readme/en/agent.webp" alt="에이전트 권한 메뉴: Ask first 및 Auto-run" width="100%" />
 
 - **명시적인 지출 권한:** 내장 에이전트가 비용을 사용하는 방식을 직접 고릅니다.
   - **Ask first** (기본값). 텍스트 수정이나 노드 배치처럼 되돌릴 수 있는 편집은 바로 진행합니다. 생성이 발생하거나 되돌릴 수 없는 작업은 먼저 사용자의 확인을 기다립니다.
@@ -159,7 +159,7 @@ Gatekeeper를 전역으로 비활성화하지 마세요. 업데이트할 때는 
 
 ### 2. BYOK / 종량제로 120개 이상의 비디오·이미지·오디오 모델 사용
 
-<img src="docs/assets/readme/en/comfyui.webp" alt="설정: 로컬 또는 클라우드 ComfyUI 및 커스텀 워크플로 가져오기" width="100%" />
+<img src="../../docs/assets/readme/en/comfyui.webp" alt="설정: 로컬 또는 클라우드 ComfyUI 및 커스텀 워크플로 가져오기" width="100%" />
 
 - **비디오·이미지·오디오 125개 모델 내장:** **Seedance 2.5**, **Kling 3.0 / 4.0**, **Veo 3.1**, **Wan 3.0**, **MiniMax H3 / H3 Max**, **MAGI-2**, **HappyWan**, **Nano Banana 3 & 2**, **GPT Image 2.6**, **Seedream 5.0 / 5.5**, **Suno V6** 등을 바로 사용할 수 있습니다.
 - **원하는 채널 또는 커스텀 엔드포인트:** 내장 APIMart, Kie.ai, Volcano Engine, ModelScope, RunningHub뿐 아니라 모든 OpenAI 호환 릴레이를 지원합니다. **Let AI connect it for me**를 클릭하면 Claude Code나 Codex가 엔드포인트와 파라미터 계약을 찾아주고, 사용자는 Nomi 자체 창에 키만 붙여 넣으면 됩니다.
@@ -231,7 +231,7 @@ node scripts/nomi.mjs canvas read <projectId>
 
 > **이 스니펫을 직접 타이핑하지 말고 반드시 Nomi에서 복사하세요:** Nomi는 지원하는 호스트마다 머신 서명이 포함된 `NOMI_MCP_CLIENT` / `NOMI_MCP_CLIENT_PROOF` 항목을 생성하므로, API 키를 노출하지 않고도 신뢰할 수 있는 어시스턴트를 안전하게 실행할 수 있습니다.
 
-참고 자료: [빠른 시작](https://nomiaqm.com/en/quickstart) · [스킬](https://nomiaqm.com/en/skills) · [문서](https://nomiaqm.com/en/docs) · [MCP 클라이언트 연결](https://nomiaqm.com/en/docs/mcp/connect-clients) · [모델](https://nomiaqm.com/en/models) · [CLI + MCP 가이드](docs/guide/capability-core-cli-mcp.md) · [AI로 Nomi 연결하기](docs/integrate-with-your-agent-en.md).
+참고 자료: [빠른 시작](https://nomiaqm.com/en/quickstart) · [스킬](https://nomiaqm.com/en/skills) · [문서](https://nomiaqm.com/en/docs) · [MCP 클라이언트 연결](https://nomiaqm.com/en/docs/mcp/connect-clients) · [모델](https://nomiaqm.com/en/models) · [CLI + MCP 가이드](../../docs/guide/capability-core-cli-mcp.md) · [AI로 Nomi 연결하기](../../docs/integrate-with-your-agent-en.md).
 
 ## APIMart 참고 가격
 
@@ -257,7 +257,7 @@ QR 코드를 스캔해 WeChat 사용자 그룹에 참여하세요(그룹 코드�
   <img src="https://nomiaqm.com/community/qr.png" alt="Nomi 사용자 그룹 WeChat QR 코드" width="200" />
 </p>
 
-버그를 발견했나요? 코드는 공개되어 있습니다 — 오류 메시지와 [이슈 수정 프롬프트](docs/guide/codex-issue-fix-prompt-en.md)를 Claude Code 또는 Codex에 보내면 많은 경우 자동으로 패치를 만들어 줍니다. 모두가 겪는 문제라면 알려주세요. 메인라인에 반영합니다.
+버그를 발견했나요? 코드는 공개되어 있습니다 — 오류 메시지와 [이슈 수정 프롬프트](../../docs/guide/codex-issue-fix-prompt-en.md)를 Claude Code 또는 Codex에 보내면 많은 경우 자동으로 패치를 만들어 줍니다. 모두가 겪는 문제라면 알려주세요. 메인라인에 반영합니다.
 
 ## 팀을 위한 서비스
 
@@ -283,7 +283,7 @@ skills/      Skill Pack v2; see docs/skill-pack-format.md
 
 유용한 검사: `pnpm run test` · `pnpm run typecheck` · `pnpm run gates`
 
-리서치 도구(Douyin / Xiaohongshu / Bilibili / X에서 크리에이터 의견을 검색)는 `TIKHUB_API_KEY` 환경 변수에서만 키를 읽습니다 — [`docs/research/tikhub-api-notes.md`](docs/research/tikhub-api-notes.md)를 참고하세요.
+리서치 도구(Douyin / Xiaohongshu / Bilibili / X에서 크리에이터 의견을 검색)는 `TIKHUB_API_KEY` 환경 변수에서만 키를 읽습니다 — [`docs/research/tikhub-api-notes.md`](../../docs/research/tikhub-api-notes.md)를 참고하세요.
 
 ## 기여하기
 
@@ -297,4 +297,4 @@ skills/      Skill Pack v2; see docs/skill-pack-format.md
 
 현재 릴리스는 AGPL-3.0-only로 배포되며, Apache-2.0으로 공개된 과거 릴리스는 기존 라이선스를 유지합니다.
 
-[LICENSE](LICENSE)를 참고하세요. 유료 서비스에는 AGPL을 준수하는 맞춤 개발, 통합, 배포, 교육 및 지속적인 개선이 포함될 수 있습니다. Nomi는 해당 소스 코드를 제공하지 않는 비공개 소스 배포판을 제공하지 않습니다.
+[LICENSE](../../LICENSE)를 참고하세요. 유료 서비스에는 AGPL을 준수하는 맞춤 개발, 통합, 배포, 교육 및 지속적인 개선이 포함될 수 있습니다. Nomi는 해당 소스 코드를 제공하지 않는 비공개 소스 배포판을 제공하지 않습니다.

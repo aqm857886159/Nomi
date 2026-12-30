@@ -29,7 +29,7 @@ function fixture(t) {
 test('each glossary retirement is reported in public copy, including rendered image alt text', (t) => {
   const { write, run } = fixture(t)
   assert.ok(terms.length)
-  const files = ['README.fr.md', 'marketing/en/index.html', 'marketing-docs/src/content/docs/docs/start/page.mdx', 'docs/help/agent.md']
+  const files = ['docs/readme/README.fr.md', 'marketing/en/index.html', 'marketing-docs/src/content/docs/docs/start/page.mdx', 'docs/help/agent.md']
   for (const file of files) write(file, terms.map((term) => `<img src="panel.webp" alt="${term}">`).join('\n'))
   const result = run()
   assert.equal(result.status, 1)

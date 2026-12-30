@@ -12,7 +12,7 @@
 // 缺素材时这里照样硬红，并打印缺的是哪几件。
 
 import { defineConfig } from "vitest/config";
-import base, { BUILD_ARTIFACTS, REAL_MEDIA_TESTS } from "./vitest.config";
+import base, { BUILD_ARTIFACTS, REAL_MEDIA_TESTS } from "../vitest.config";
 
 // 注意：这里**不能**用 mergeConfig —— 它把数组字段按「拼接」合并，include 会变成
 // 「默认车道全量 + 真素材腿」，于是这条车道会把 1507 个单测一起跑掉，而真素材那条

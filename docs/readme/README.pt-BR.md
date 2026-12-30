@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://nomiaqm.com/en/">
-    <img src="docs/assets/readme/en/hero.webp" alt="Nomi: Canvas de vídeo com IA de nível profissional. Sem assinatura. O canvas do Nomi com seis planos gerados." width="100%" />
+    <img src="../../docs/assets/readme/en/hero.webp" alt="Nomi: Canvas de vídeo com IA de nível profissional. Sem assinatura." width="100%" />
   </a>
 </p>
 
@@ -25,8 +25,8 @@
   <a href="https://atomgit.com/aqm857886159/Nomi">Espelho AtomGit</a> ·
   <a href="#comunidade">Comunidade</a>
   <br />
-  <a href="README.md">English</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="../../README.md">English</a> ·
+  <a href="../../README.zh-CN.md">简体中文</a> ·
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.es.md">Español</a> ·
@@ -37,9 +37,9 @@
 
 <p align="center">
   <a href="https://github.com/aqm857886159/Nomi/releases/latest"><img src="https://img.shields.io/github/v/release/aqm857886159/Nomi?label=release&color=1a1816" alt="Última versão" /></a>
-  <a href="docs/release-notes/v0.25.0.md"><img src="https://img.shields.io/badge/highlight-v0.25.0-1a1816" alt="Destaques v0.25.0" /></a>
+  <a href="../../docs/release-notes/v0.25.0.md"><img src="https://img.shields.io/badge/highlight-v0.25.0-1a1816" alt="Destaques v0.25.0" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-1a1816" alt="Plataforma" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-1a1816" alt="Licença" /></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-1a1816" alt="Licença" /></a>
 </p>
 
 <p align="center">
@@ -50,7 +50,7 @@
 
 <p align="center">
   <a href="https://nomiaqm.com/en/?film=1#film">
-    <img src="docs/assets/nomi-overview-en.gif" alt="Visão geral animada do Nomi v0.25.0: comparação de preços de modelos, prévia de custo por plano ao lado de Enviar, fluxo no canvas e linha do tempo" width="100%" />
+    <img src="../../docs/assets/nomi-overview-en.gif" alt="Visão geral animada do Nomi v0.25.0: comparação de preços de modelos, prévia de custo por plano ao lado de Enviar, fluxo no canvas e linha do tempo" width="100%" />
   </a>
   <br />
   <sub><b>v0.25.0 em um relance</b> — Clique para assistir ao <a href="https://nomiaqm.com/en/?film=1#film">filme completo de 90s com áudio</a> ou transmitir o <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4 direto</a>.</sub>
@@ -65,11 +65,11 @@
 - **Local-first e diagnóstico transparente:** Nenhuma conta Nomi necessária; projetos, prompts e chaves de API criptografadas permanecem localmente no disco. Diagnósticos básicos e anônimos de falhas e integridade são anunciados no aplicativo antes de qualquer envio (dependendo da sua região, começam ativados ou via opt-in) e podem ser desativados a qualquer momento em **Settings → General → Privacy & diagnostics**. Chaves de API, seus arquivos, imagens e vídeos nunca são coletados.
 - **Plataformas e licença:** macOS (Apple Silicon e Intel) e Windows; `AGPL-3.0-only` desde 2026-08-01 (versões até a v0.18.1 mantêm `Apache-2.0`).
 - **Nome:** este Nomi é um aplicativo de vídeo com IA. Não tem relação com o chatbot companheiro Nomi AI em nomi.ai.
-- **Explore nomiaqm.com:** [Recursos](https://nomiaqm.com/en/features) · [Modelos](https://nomiaqm.com/en/models) · [Prompts](https://nomiaqm.com/en/prompts) · [Habilidades](https://nomiaqm.com/en/skills) · [Preços](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [Início rápido](https://nomiaqm.com/en/quickstart) · [Documentação](https://nomiaqm.com/en/docs) · [Notas de versão](https://github.com/aqm857886159/Nomi/releases) ([v0.25.0](docs/release-notes/v0.25.0.md) · [Changelog](CHANGELOG.md))
+- **Explore nomiaqm.com:** [Recursos](https://nomiaqm.com/en/features) · [Modelos](https://nomiaqm.com/en/models) · [Prompts](https://nomiaqm.com/en/prompts) · [Habilidades](https://nomiaqm.com/en/skills) · [Preços](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [Início rápido](https://nomiaqm.com/en/quickstart) · [Documentação](https://nomiaqm.com/en/docs) · [Notas de versão](https://github.com/aqm857886159/Nomi/releases) ([v0.25.0](../../docs/release-notes/v0.25.0.md) · [Changelog](../../CHANGELOG.md))
 
 ## Download
 
-Os builds mais recentes são publicados no [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) — veja as [notas de versão v0.25.0](docs/release-notes/v0.25.0.md) para tudo o que foi entregue neste marco.
+Os builds mais recentes são publicados no [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) — veja as [notas de versão v0.25.0](../../docs/release-notes/v0.25.0.md) para tudo o que foi entregue neste marco.
 
 | Sistema | Build | Download |
 |---|---|---|
@@ -104,13 +104,13 @@ O instalador não possui assinatura Authenticode. No aviso do SmartScreen, escol
 
 ## Início rápido
 
-1. **Conecte um modelo.** Escolha o APIMart integrado e cole uma chave, ou adicione seu próprio relay, endpoint compatível com OpenAI ou ComfyUI local ou na nuvem. Prefere não configurar manualmente? Entregue [Deixe sua IA conectar o Nomi](docs/integrate-with-your-agent-en.md) ao Claude Code ou Codex.
+1. **Conecte um modelo.** Escolha o APIMart integrado e cole uma chave, ou adicione seu próprio relay, endpoint compatível com OpenAI ou ComfyUI local ou na nuvem. Prefere não configurar manualmente? Entregue [Deixe sua IA conectar o Nomi](../../docs/integrate-with-your-agent-en.md) ao Claude Code ou Codex.
 2. **Diga o que você quer fazer.** Digite no painel do agente ou comece por uma história no storyboard.
 3. **Dirija e exporte.** Guarde as tomadas de que gostar, organize a linha do tempo e exporte em MP4.
 
 > **Transparência:** o link da APIMart contém um código de indicação. Você sempre paga diretamente aos provedores com sua própria chave. O Nomi nunca faz proxy nem revende inferência, e todo provedor pode ser trocado pelo seu próprio endpoint.
 
-Mais: [início rápido](https://nomiaqm.com/en/quickstart) · [recursos](https://nomiaqm.com/en/features) · [modelos](https://nomiaqm.com/en/models) · [prompts](https://nomiaqm.com/en/prompts) · [habilidades](https://nomiaqm.com/en/skills) · [preços](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [conecte seu primeiro modelo (inglês)](docs/guide/model-connection-en.md) · [guia do usuário](docs/user-guide.md) · [provedores](docs/provider-integration.md)
+Mais: [início rápido](https://nomiaqm.com/en/quickstart) · [recursos](https://nomiaqm.com/en/features) · [modelos](https://nomiaqm.com/en/models) · [prompts](https://nomiaqm.com/en/prompts) · [habilidades](https://nomiaqm.com/en/skills) · [preços](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [conecte seu primeiro modelo (inglês)](../../docs/guide/model-connection-en.md) · [guia do usuário](../../docs/user-guide.md) · [provedores](../../docs/provider-integration.md)
 
 ## Patrocinadores
 
@@ -118,15 +118,15 @@ Os patrocinadores ajudam a manter o Nomi gratuito e de código aberto. Um patroc
 
 <table>
 <tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/media/sponsors/runninghub-logo-dark.png" /><img src="../../docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — acesse mais de 400 modelos líderes de IA (mais de 8.000 versões, incluindo Seedance, Kling, MiniMax, Nano Banana, Veo e mais) por uma única API, com alta concorrência, cobrança elástica conforme o uso, criptografia de ponta a ponta e teste gratuito da API. O Nomi já inclui o RunningHub como provedor opcional — basta colar sua própria chave de API Enterprise-Shared para usar. <b><a href="https://www.runninghub.ai/call-api?source=github">Testar a API gratuitamente →</a></b> (descontos e testes gratuitos: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Obrigado à RunningHub por patrocinar o Nomi!</td>
 </tr>
 <tr>
-<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/media/sponsors/metaso-logo-dark.png" /><img src="../../docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
 <td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">API de geração de vídeo｜Metaso</a></b><br />【MiniMax H3】 A Metaso conta com 8.000 GPUs para gerar vídeos a partir de ¥0.01/s (RMB). Os preços começam em ¥0.01/s para 768p e ¥0.016/s para 1080p. Com a API compatível com a OpenAI ou com o ComfyUI, você gera vídeos de 30 segundos de uma só vez e paga menos do que gastaria para executar o modelo localmente.<br />【HappyWan】 Aproveite 42% de desconto por tempo limitado!<br />🎁 Cadastre-se pelo <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">link exclusivo do Nomi</a></b> para receber créditos extras e descontos exclusivos.<br /><i>O Nomi ainda não tem um preset integrado para a Metaso. Adicione a Metaso como um endpoint compatível com a OpenAI ou clique em <b>Let AI connect it for me</b> e o Claude Code ou o Codex configurará a conexão com sua chave. Obrigado à Metaso por patrocinar o Nomi!</i></td>
 </tr>
 <tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../../docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — plataforma de API focada em vídeo com IA e geração com referência de múltiplas imagens: Seedance 2.0 / 2.5, Wan 3, MiniMax e outros modelos principais, compatível com OpenAI e pagamento conforme o uso. O Nomi ainda não possui preset integrado para ela; clique em <b>Let AI connect it for me</b> e Claude Code ou Codex fazem a integração com sua chave. Obrigado à Gway por patrocinar o Nomi! <i>(Os links da Gway contêm um código de indicação.)</i></td>
 </tr>
 </table>
@@ -135,23 +135,23 @@ Os patrocinadores ajudam a manter o Nomi gratuito e de código aberto. Um patroc
 
 ### 1. Storyboard infinito e canvas de geração
 
-<img src="docs/assets/readme/en/storyboard.webp" alt="A tabela de storyboard: um plano por linha com prompt, modelo, duração e barra de referências no topo" width="100%" />
+<img src="../../docs/assets/readme/en/storyboard.webp" alt="A tabela de storyboard: um plano por linha com prompt, modelo, duração e barra de referências no topo" width="100%" />
 
 - **Tabela de storyboard estruturada:** um plano por linha com prompt, modelo, duração, proporção e uma faixa superior de consistência («Keep consistent across shots») para travar cartões de referência de personagens, cenários e objetos em todos os planos.
 
-<img src="docs/assets/readme/en/canvas.webp" alt="O canvas de geração com seis nós de plano" width="100%" />
+<img src="../../docs/assets/readme/en/canvas.webp" alt="O canvas de geração com seis nós de plano" width="100%" />
 
 - **Agrupamento de quadros e múltiplas referências:** conecte, ramifique e agrupe nós de plano livremente no canvas infinito, mencione arquivos do projeto inline com `@` e mantenha todas as tomadas geradas no histórico de versões de cada nó.
 
-<img src="docs/assets/readme/en/list.webp" alt="A visualização em lista: os mesmos planos em cartões, com Generate all" width="100%" />
+<img src="../../docs/assets/readme/en/list.webp" alt="A visualização em lista: os mesmos planos em cartões, com Generate all" width="100%" />
 
 - **Visualizações de canvas e lista em sincronia:** alterne entre as ligações espaciais no canvas e uma visão geral em cartões com um clique ao lado de **Generate**.
 
-<img src="docs/assets/readme/en/price.webp" alt="O selo de estimativa e dica ao lado do botão enviar" width="100%" />
+<img src="../../docs/assets/readme/en/price.webp" alt="O selo de estimativa e dica ao lado do botão enviar" width="100%" />
 
 - **Prévia de custo *antes* de gastar e Modo Amostra:** o botão de enviar exibe uma estimativa prévia para os modelos compatíveis da APIMart (alterne entre créditos, CNY ou USD; cada gasto precisa do seu ok, e o que você aprova é exatamente o que é enviado), e o **Modo Amostra (Sample Mode)** (como `Seedance 2.5` Sample mode) permite testar um rascunho econômico em 480p antes de atualizar para 1080p HD em um clique.
 
-<img src="docs/assets/readme/en/agent.webp" alt="O menu de permissões do agente: Ask first e Auto-run" width="100%" />
+<img src="../../docs/assets/readme/en/agent.webp" alt="O menu de permissões do agente: Ask first e Auto-run" width="100%" />
 
 - **Permissões explícitas de gasto:** escolha como o agente integrado gasta dinheiro:
   - **Ask first** (padrão). Edições reversíveis como reescrever texto ou posicionar nós acontecem diretamente. Tudo o que gera conteúdo ou não pode ser desfeito aguarda primeiro sua confirmação.
@@ -159,7 +159,7 @@ Os patrocinadores ajudam a manter o Nomi gratuito e de código aberto. Um patroc
 
 ### 2. Mais de 120 modelos de vídeo, imagem e áudio via BYOK / Pay-as-you-go
 
-<img src="docs/assets/readme/en/comfyui.webp" alt="Configurações: ComfyUI local ou na nuvem com Import custom workflow" width="100%" />
+<img src="../../docs/assets/readme/en/comfyui.webp" alt="Configurações: ComfyUI local ou na nuvem com Import custom workflow" width="100%" />
 
 - **125 modelos integrados de vídeo, imagem e áudio:** incluindo **Seedance 2.5**, **Kling 3.0 / 4.0**, **Veo 3.1**, **Wan 3.0**, **MiniMax H3 / H3 Max**, **MAGI-2**, **HappyWan**, **Nano Banana 3 & 2**, **GPT Image 2.6**, **Seedream 5.0 / 5.5** e **Suno V6**.
 - **Qualquer canal ou endpoint personalizado:** APIMart integrado, Kie.ai, Volcano Engine, ModelScope e RunningHub, além de qualquer relay compatível com OpenAI — clique em **Let AI connect it for me** e Claude Code ou Codex consultam o endpoint e o contrato de parâmetros enquanto você cola sua chave dentro da própria janela do Nomi.
@@ -231,7 +231,7 @@ Para outros hosts MCP (como Cline ou Windsurf), abra **Generic MCP client setup*
 
 > **Copie sempre do Nomi em vez de digitar este trecho manualmente:** o Nomi gera entradas assinadas pela máquina `NOMI_MCP_CLIENT` / `NOMI_MCP_CLIENT_PROOF` para cada host compatível, permitindo que assistentes confiáveis rodem com segurança sem expor suas chaves de API.
 
-Veja [Início rápido](https://nomiaqm.com/en/quickstart) · [Habilidades](https://nomiaqm.com/en/skills) · [Documentação](https://nomiaqm.com/en/docs) · [Conectar clientes MCP](https://nomiaqm.com/en/docs/mcp/connect-clients) · [Modelos](https://nomiaqm.com/en/models) · [Guia CLI + MCP](docs/guide/capability-core-cli-mcp.md) · [Deixe sua IA conectar o Nomi](docs/integrate-with-your-agent-en.md).
+Veja [Início rápido](https://nomiaqm.com/en/quickstart) · [Habilidades](https://nomiaqm.com/en/skills) · [Documentação](https://nomiaqm.com/en/docs) · [Conectar clientes MCP](https://nomiaqm.com/en/docs/mcp/connect-clients) · [Modelos](https://nomiaqm.com/en/models) · [Guia CLI + MCP](../../docs/guide/capability-core-cli-mcp.md) · [Deixe sua IA conectar o Nomi](../../docs/integrate-with-your-agent-en.md).
 
 ## Preços na APIMart
 
@@ -257,7 +257,7 @@ Escaneie para entrar no grupo de usuários do WeChat (quando o código do grupo 
   <img src="https://nomiaqm.com/community/qr.png" alt="QR Code do WeChat do grupo de usuários do Nomi" width="200" />
 </p>
 
-Encontrou um bug? O código é aberto — envie o erro e o [prompt de correção de issues](docs/guide/codex-issue-fix-prompt-en.md) para o Claude Code ou Codex, e ele frequentemente consegue corrigi-lo para você. Qualquer problema que afete todos, conte para nós para entrar na linha principal.
+Encontrou um bug? O código é aberto — envie o erro e o [prompt de correção de issues](../../docs/guide/codex-issue-fix-prompt-en.md) para o Claude Code ou Codex, e ele frequentemente consegue corrigi-lo para você. Qualquer problema que afete todos, conte para nós para entrar na linha principal.
 
 ## Para equipes
 
@@ -283,7 +283,7 @@ skills/      Skill Pack v2; see docs/skill-pack-format.md
 
 Verificações úteis: `pnpm run test` · `pnpm run typecheck` · `pnpm run gates`
 
-Ferramentas de pesquisa (para buscar o que criadores dizem no Douyin / Xiaohongshu / Bilibili / X) leem sua chave apenas da variável de ambiente `TIKHUB_API_KEY` — veja [`docs/research/tikhub-api-notes.md`](docs/research/tikhub-api-notes.md).
+Ferramentas de pesquisa (para buscar o que criadores dizem no Douyin / Xiaohongshu / Bilibili / X) leem sua chave apenas da variável de ambiente `TIKHUB_API_KEY` — veja [`docs/research/tikhub-api-notes.md`](../../docs/research/tikhub-api-notes.md).
 
 ## Contribuir
 
@@ -297,4 +297,4 @@ Relatos de bugs, propostas de recursos, documentação e contribuições de cód
 
 As versões atuais são licenciadas sob AGPL-3.0-only; versões históricas publicadas sob Apache-2.0 mantêm sua licença original.
 
-Veja [LICENSE](LICENSE). Serviços pagos podem incluir desenvolvimento personalizado, integração, implantação, treinamento e iteração contínua em conformidade com a AGPL. O Nomi não oferece uma distribuição de código fechado que retenha o código-fonte correspondente.
+Veja [LICENSE](../../LICENSE). Serviços pagos podem incluir desenvolvimento personalizado, integração, implantação, treinamento e iteração contínua em conformidade com a AGPL. O Nomi não oferece uma distribuição de código fechado que retenha o código-fonte correspondente.
