@@ -8,9 +8,11 @@ import cutsThumb from '../../../workbench/generationCanvas/assets/sample-cuts.we
 import personThumb from '../../../workbench/generationCanvas/assets/person.jpg'
 import waitThumb from '../../../workbench/generationCanvas/assets/wait.jpg'
 import { logRendererError } from '../../../desktop/rendererLog'
+import { isEmptyDocument } from '../../../workbench/creation/sameDocumentContent'
 import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
 import { applyCanvasExample, canvasStillEmpty } from '../../../workbench/generationCanvas/components/applyCanvasExample'
 import { prepareCanvasExample } from '../../../workbench/generationCanvas/components/canvasExampleAssets'
+import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { createLocalProject } from '../../../workbench/library/localProjectStore'
 import { applyEditingExample, timelineStillEmpty } from '../../../workbench/preview/applyEditingExample'
 import {
@@ -21,6 +23,8 @@ import {
 } from '../../../workbench/project/projectCanvasReadSurface'
 import type { InFlightSlot, ProjectCreationOutcome } from '../../../workbench/project/projectCreationFlight'
 import { projectOperationFailureText, type UserText } from '../../../workbench/project/projectOperationFailureText'
+import { isLookingBack } from '../../../workbench/timeline/timelineCommit'
+import { hasWrittenStoryboard } from '../../../workbench/workbenchDocumentSlice'
 import { useWorkbenchStore, type WorkspaceMode } from '../../../workbench/workbenchStore'
 
 export const NOMI_OPEN_HELP_TUTORIAL_EVENT = 'nomi-open-help-tutorial'
@@ -81,6 +85,16 @@ function revealCanvasSurface(): void {
   if (viewStore.view !== 'canvas') viewStore.setView('canvas')
 }
 
+/** 只允许在整份项目都空着时直接示范。切页和异步导入前后仍读同一份实时状态。 */
+function tutorialProjectStillEmpty(): boolean {
+  const state = useWorkbenchStore.getState()
+  const canvas = useGenerationCanvasStore.getState()
+  return !state.unreadTimelineContent && !isLookingBack(state) && timelineStillEmpty()
+    && !canvas.unreadCanvasContent && !canvas.nodes.length && !canvas.edges.length && !canvas.groups.length
+    && state.workbenchDocuments.every((doc) => !doc.title.trim() && isEmptyDocument(doc.contentJson))
+    && Object.keys(state.storyboardDesignsByDocumentId).every((id) => !hasWrittenStoryboard(state, id))
+}
+
 async function runEditingTutorial(
   editingExample: 'cut',
   project: ProjectExecutionContext,
@@ -94,7 +108,7 @@ async function runEditingTutorial(
   const ready = () =>
     isProjectExecutionContextCurrent(project)
     && (expectedProjectId === null || project.binding.projectId === expectedProjectId)
-    && timelineStillEmpty()
+    && tutorialProjectStillEmpty()
   if (!ready()) return
   try {
     await applyEditingExample(editingExample, project, ready, t)
@@ -117,6 +131,7 @@ async function runCanvasTutorial(
   const ready = () =>
     isProjectExecutionContextCurrent(project)
     && (expectedProjectId === null || project.binding.projectId === expectedProjectId)
+    && tutorialProjectStillEmpty()
     && canvasStillEmpty()
   if (!ready()) return
   try {
@@ -162,14 +177,13 @@ function applyCanvasTutorialOnCreatedProject(
 
 /**
  * 执行右上问号「再看一遍」里的六条真实交互教程（零花费，不覆盖已有项目内容）：
- * - 第一条复用既有「冬禾护手霜」首片入口；
- * - 其余五条优先在当前空白剪辑/画布同步签发项目上下文落地，当前已有内容或在项目库时新建示例项目打开后再按新建项目 ID 严格落地。
+ * - 已有作品时六条都另建示例。项目库的首片仍接着上次做，其他教程只在空白项目里原地示范。
  */
 export async function executeHelpTutorial(
   tutorialId: HelpTutorialId,
   host: {
     inProject: boolean
-    openFirstFilm: () => void
+    openFirstFilm: (mode: 'resume' | 'example') => void
     createAndOpenProject: (spec: { workspaceMode: WorkspaceMode; project: () => Promise<string> }) => Promise<{ projectId: string; opened: boolean }>
     createProject: (name: string) => Promise<string>
     setWorkspaceMode: (mode: WorkspaceMode) => void
@@ -179,13 +193,14 @@ export async function executeHelpTutorial(
 ): Promise<void> {
   const entry = findHelpTutorial(tutorialId)
   const { target } = entry
+  const protectProject = host.inProject && !tutorialProjectStillEmpty()
   if (target.kind === 'first-film') {
-    host.openFirstFilm()
+    host.openFirstFilm(protectProject ? 'example' : 'resume')
     return
   }
   if (target.kind === 'editing') {
     const editingExample = target.example
-    if (host.inProject && timelineStillEmpty()) {
+    if (host.inProject && !protectProject) {
       await startEditingTutorialOnCurrentProject(editingExample, () => host.setWorkspaceMode('preview'), host.t)
       return
     }
@@ -198,7 +213,7 @@ export async function executeHelpTutorial(
     return
   }
   const canvasExample = target.example
-  if (host.inProject && canvasStillEmpty()) {
+  if (host.inProject && !protectProject) {
     await startCanvasTutorialOnCurrentProject(
       canvasExample,
       () => {
@@ -234,14 +249,14 @@ export function useHelpTutorialHost(params: {
 }): () => void {
   const { inProject, isHydrating, creationFlightRef, hydrationSequenceRef, createAndOpenProject, report, language, t } = params
 
-  const openFirstFilm = React.useCallback(() => {
+  const openFirstFilm = React.useCallback((mode: 'resume' | 'example') => {
     void (async () => {
       const sequence = hydrationSequenceRef.current
       const { ensureFirstFilmProject, editUntouchedEnding } = await import('../../../workbench/onboarding/firstFilmEntry')
       if (sequence !== hydrationSequenceRef.current) return
       const { opened } = await createAndOpenProject({
         workspaceMode: 'preview',
-        project: () => ensureFirstFilmProject(language === 'en' ? 'en' : 'zh-CN'),
+        project: () => ensureFirstFilmProject(language === 'en' ? 'en' : 'zh-CN', mode),
       })
       if (opened) editUntouchedEnding()
     })().catch((error) => {
@@ -272,5 +287,5 @@ export function useHelpTutorialHost(params: {
     return () => window.removeEventListener(NOMI_OPEN_HELP_TUTORIAL_EVENT, handleHelpTutorial)
   }, [createAndOpenProject, creationFlightRef, inProject, isHydrating, openFirstFilm, report, t])
 
-  return openFirstFilm
+  return React.useCallback(() => openFirstFilm('resume'), [openFirstFilm])
 }

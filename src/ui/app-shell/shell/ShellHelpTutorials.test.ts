@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SURFACE_PORT_BINDING_VERSION, type CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'
 import i18n from '../../../i18n'
 import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
+import { createEmptyStoryboardPlan } from '../../../workbench/generationCanvas/agent/storyboardPlan'
 import { clearHistory } from '../../../workbench/generationCanvas/events/canvasPatchHistory'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import {
@@ -17,7 +18,7 @@ import {
 import { createTimelineHistory } from '../../../workbench/history/historyMiddleware'
 import { commitTimelineEdit, shownTimeline } from '../../../workbench/timeline/timelineCommit'
 import { useWorkbenchStore, type WorkspaceMode } from '../../../workbench/workbenchStore'
-import { executeHelpTutorial } from './ShellHelpTutorials'
+import { executeHelpTutorial, HELP_TUTORIALS } from './ShellHelpTutorials'
 
 const { write, readImageAspectRatio, readVideoMetadata } = vi.hoisted(() => ({
   write: vi.fn(),
@@ -97,17 +98,22 @@ describe('ShellHelpTutorials runtime invariants（#2639 review regressions）', 
     await epoch.commitCanvasRead(projectId)
   }
 
-  beforeEach(() => {
+  const resetProject = () => {
     clearHistory()
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] })
     useGenerationViewStore.setState({ view: 'canvas', reveal: null, inspectorKey: null })
     useWorkbenchStore.setState({
+      ...useWorkbenchStore.getInitialState(),
       workspaceMode: 'generation',
       activeCategoryId: 'shots',
       timeline: structuredClone(initialTimeline),
       timelineHistory: createTimelineHistory(),
       selectedTimelineClipIds: [],
     })
+  }
+
+  beforeEach(() => {
+    resetProject()
     coordinator = createProjectCanvasReadSurfaceCoordinator({
       getSurfaceBridge: () => createTestSurfaceBridge(),
       createSurfaceInstanceId: () => 'help-tutorial-test-surface',
@@ -126,16 +132,91 @@ describe('ShellHelpTutorials runtime invariants（#2639 review regressions）', 
     await coordinator.releaseCurrent()
     unregisterCoordinator?.()
     unregisterCoordinator = null
-    clearHistory()
-    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] })
-    useGenerationViewStore.setState({ view: 'canvas', reveal: null, inspectorKey: null })
-    useWorkbenchStore.setState({
-      workspaceMode: 'generation',
-      activeCategoryId: 'shots',
-      timeline: structuredClone(initialTimeline),
-      timelineHistory: createTimelineHistory(),
-      selectedTimelineClipIds: [],
+    resetProject()
+  })
+
+  const writeDraft = () => {
+    const state = useWorkbenchStore.getState()
+    state.setWorkbenchDocument({
+      ...state.workbenchDocuments[0],
+      contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '我的开场' }] }] },
     })
+    state.addWorkbenchDocument() // 当前空稿，作品在另一篇。
+  }
+
+  it.each([...HELP_TUTORIALS])('已有作品，$id 只给新示例项目写素材', async ({ id, target }) => {
+    await openProject('proj-a')
+    const state = useWorkbenchStore.getState()
+    if (target.kind === 'editing') {
+      useGenerationCanvasStore.getState().addNode({ kind: 'image', title: '我的画面', prompt: '雨夜' })
+    } else if (id === 'change-area') {
+      const edit = commitTimelineEdit(state, [{
+        kind: 'text', action: 'add', id: 'caption', text: '我的字幕', style: 'caption', startFrame: 0, endFrame: 60,
+      }])
+      if (!edit) throw new Error('字幕未写入')
+      useWorkbenchStore.setState(edit)
+    } else if (id === 'same-person') {
+      const source = createEmptyStoryboardPlan()
+      source.shots[0].prompt = '我的镜头'
+      expect(state.addStoryboardDesign({ initiator: 'user', source })).not.toBeNull()
+    } else {
+      writeDraft()
+    }
+
+    const openFirstFilm = vi.fn()
+    const createProject = vi.fn(async () => 'proj-new')
+    await executeHelpTutorial(id, {
+      inProject: true,
+      openFirstFilm,
+      createProject,
+      createAndOpenProject: async ({ project, workspaceMode }) => {
+        expect(write).not.toHaveBeenCalled()
+        const projectId = await project()
+        resetProject()
+        useWorkbenchStore.getState().setWorkspaceMode(workspaceMode)
+        await openProject(projectId)
+        return { projectId, opened: true }
+      },
+      setWorkspaceMode: (mode) => useWorkbenchStore.getState().setWorkspaceMode(mode),
+      setActiveCategoryId: (categoryId) => useWorkbenchStore.getState().setActiveCategoryId(categoryId),
+      t: i18n.t,
+    })
+
+    if (target.kind === 'first-film') {
+      expect(openFirstFilm).toHaveBeenCalledWith('example')
+      expect(write).not.toHaveBeenCalled()
+      return
+    }
+    expect(createProject).toHaveBeenCalledTimes(1)
+    expect(write).toHaveBeenCalled()
+    for (const call of write.mock.calls) expect(call[2]?.projectBinding?.projectId).toBe('proj-new')
+    if (target.kind === 'editing') {
+      expect(shownTimeline(useWorkbenchStore.getState()).tracks.some((track) => track.clips.length)).toBe(true)
+    } else {
+      expect(useGenerationCanvasStore.getState().nodes.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('空稿打开示例后开始写另一篇，导入返回时不再追加画布节点', async () => {
+    await openProject('proj-a')
+    const state = useWorkbenchStore.getState()
+    state.setWorkbenchDocument({ ...state.workbenchDocuments[0], contentJson: { type: 'doc', content: [{ type: 'paragraph' }] } })
+    write.mockImplementationOnce(async () => {
+      writeDraft()
+      return { id: 'asset-1', name: 'person.jpg', data: { url: 'nomi-local://asset/proj-a/asset-1', relativePath: 'person.jpg' } }
+    })
+    await executeHelpTutorial('change-area', {
+      inProject: true,
+      openFirstFilm: vi.fn(),
+      createAndOpenProject: vi.fn(),
+      createProject: vi.fn(),
+      setWorkspaceMode: (mode) => useWorkbenchStore.getState().setWorkspaceMode(mode),
+      setActiveCategoryId: (categoryId) => useWorkbenchStore.getState().setActiveCategoryId(categoryId),
+      t: i18n.t,
+    })
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(useWorkbenchStore.getState().workbenchDocuments).toHaveLength(2)
+    expect(useGenerationCanvasStore.getState().nodes).toHaveLength(0)
   })
 
   it('项目 A 触发教程期间切到项目 B，绝不把教程素材写进项目 B（含原地与新建分支）', async () => {
