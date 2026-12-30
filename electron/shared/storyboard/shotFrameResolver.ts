@@ -1,6 +1,5 @@
-import { resolveModelArchetype } from '../modelArchetypes'
+import { builtInArchetypesWithMode, resolveModelArchetype } from '../modelArchetypes'
 import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy'
-import { MODEL_ARCHETYPES } from '../modelArchetypes/builtInCatalog'
 import { modeForInputs, statedMode, type ModeInput } from '../modelArchetypes/modeForInputs'
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from '../modelArchetypes/types'
 import { migrateSavedShotKeyframeInput, type ShotFrame, type ShotFrameFields } from './shotFrames'
@@ -172,7 +171,7 @@ export function migrateSavedShotInput(raw: unknown): unknown {
   if (!modeId || !Array.isArray(shot.frames) || !shot.frames.length) return next
   const own = shot.modelKey ? resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } }) : null
   // 没记模型（跟默认）或认不出：叫这个名字的方式在哪个视频模型上都不收画面，才算。
-  const named = own ? [own] : MODEL_ARCHETYPES.filter((archetype) => archetype.kind === 'video' && archetype.modes.some((mode) => mode.id === modeId))
+  const named = own ? [own] : builtInArchetypesWithMode('video', modeId)
   const drops = named.length > 0 && named.every((archetype) => modeDropsPictures(archetype, { ...shot, modeId }))
   return drops ? shot : next
 }

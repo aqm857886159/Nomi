@@ -207,6 +207,12 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
   };
 }
 
+/** 只写一镜的那一份：`shots` 去核准和报价，`rows` 写进分镜表。 */
+export function singleDraftShot(shotId: string, { candidate, row, storyboard }: AuthoredCandidate): Record<"shots" | "rows", GenerationOperationDraftShot[]> {
+  const shot = { shotId, candidate, ...(storyboard ? { storyboard, ...shotAuthorFields(storyboard) } : {}) };
+  return { shots: [shot], rows: [{ ...shot, candidate: row ?? candidate }] };
+}
+
 export function draftContinuationNextAction(names: DraftNamesReceipt) {
   return names.scriptBatch?.hasMore ? "nomi_operation_plan" : "preview";
 }

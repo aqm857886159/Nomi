@@ -4,7 +4,6 @@ import { GenerationOperationNotFoundError } from '../productionRun/productionRun
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
 import { shotsOnOffer } from "../shared/agentCapabilities/generationShotScope";
 import crypto from "node:crypto";
-import { shotAuthorFields } from "../shared/generationShotEnvelope";
 import { hasMentions } from "../shared/storyboard/promptMentions";
 import { unsavedTitleNote } from "../shared/storyboard/storyboardSubjectAdapter";
 import {
@@ -31,7 +30,7 @@ import { addressPresentation, type AddressedPresentation } from "./generationPre
 import { applyShotRevision, executeCanvasPlanPatchBatch, newDraftReceipt, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
 import { withShotStills, withStillEdits } from "./shotStills";
-import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
+import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, singleDraftShot, type DraftNamesReceipt } from "./generationDraftAdmission";
 import { settingReceipt, type DraftStage } from "./generationAuthoredSettings";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
@@ -127,12 +126,7 @@ async function handleCreateOperation(
   const multi = await ctx.admitDraftShots(projectId, params, registry, noteName, current?.shots, documentRow);
   const singleId = !multi && current ? hostAssignedSubjectIds([{}], current.shots)[0]! : operationId;
   const single = multi ? undefined : ctx.admitSingleCandidate(projectId, singleId, params, registry, noteName, documentRow);
-  const shots = multi?.shots ?? [{
-    shotId: current ? singleId : single!.candidate.candidateId,
-    candidate: single!.candidate,
-    ...(single!.storyboard ? { storyboard: single!.storyboard, ...shotAuthorFields(single!.storyboard) } : {}),
-  }];
-  const rows = multi?.rows ?? [{ ...shots[0]!, candidate: single!.row ?? single!.candidate }];
+  const { shots, rows } = multi ?? singleDraftShot(current ? singleId : single!.candidate.candidateId, single!);
   const namesReceipt = {
     ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
     ...(multi?.receipt ?? settingReceipt([{ shotId: shots[0]!.shotId, ...single! }])),
