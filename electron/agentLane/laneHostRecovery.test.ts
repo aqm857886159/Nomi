@@ -232,15 +232,15 @@ it('驱动交给运行时之前就拒绝最终列表中漏标的工具', () => {
 
 it('权限选择不提示撤销，文稿写入的撤销提示不声称用户开启了直接模式', async () => {
   const gate = createLaneApprovalGate({
-    specs: LANE_MODEL_TOOL_CATALOG, hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
+    specs: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: createLaneNativeApprovalResolver({
       projectDir: process.cwd(), sandboxActive: true, effects: { nomi_request_tools: 'reversible_local' },
     }),
   })
-  const settle = async (name: string, args: unknown) => {
+  const settle = async (name: string, args: unknown, details?: unknown) => {
     const approval = await gate.preflight({ toolCallId: name, toolName: name, args }, undefined)
     expect(approval.decision).toBe('auto-granted')
-    const result = { content: [{ type: 'text', text: 'Done.' }] }
+    const result = { content: [{ type: 'text', text: 'Done.' }], details }
     const settled = settleLaneToolResult({
       toolCall: { id: name, name }, args, result, isError: false, options: {}, gate,
       directlyApplied: new Set(approval.undoable ? [name] : []),
@@ -252,6 +252,10 @@ it('权限选择不提示撤销，文稿写入的撤销提示不声称用户开�
   const text = await settle('write_script', { where: 'end', content: 'More.' })
   expect(text).toContain('Cmd+Z / Ctrl+Z')
   expect(text).not.toContain('Direct mode')
+  const aspect = { aspectRatio: '9:16' }
+  expect(await settle('set_aspect_ratio', aspect, { ...aspect, applied: true })).toBe('Done.')
+  expect(await settle('set_aspect_ratio', aspect, { applied: false })).toBe('Done.')
+  expect(await settle('set_aspect_ratio', aspect, { ...aspect, applied: true, changeId: 'timeline:v1:one' })).toContain('Cmd+Z / Ctrl+Z')
 })
 
 it.each(['interactive', 'headless', 'no-gate'])('直接模式重启续跑不能自动生成 (%s)', async mode => {
