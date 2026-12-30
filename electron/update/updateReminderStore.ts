@@ -62,13 +62,15 @@ export function openUpdateReminderStore(currentVersion: string, filePath: string
     earlyAccess: data.earlyAccess, rollbackVersion: data.rollbackVersion,
   });
   const save = (changes: Partial<Persisted>): UpdateReminderMemory => {
-    data = { ...data, ...changes };
+    const next = { ...data, ...changes };
     try {
-      writeConfigFileAtomic(filePath, data);
+      writeConfigFileAtomic(filePath, next);
     } catch (error) {
-      // 读不出来的旧文件不覆盖（写门会拒绝）：本次运行只在内存里有效，下次启动照旧；留一条日志，不打扰用户。
+      // 提醒可只在本次生效。抢先体验决定能否跳过放量，写失败不能当成已保存。
       logWarn("update", "reminder-store-write-failed", undefined, error);
+      if (changes.earlyAccess !== undefined) throw new Error("reminder-store-write-failed", { cause: error });
     }
+    data = next;
     return memory();
   };
 

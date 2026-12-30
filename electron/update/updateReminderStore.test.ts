@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { recordConfigReadFailure } from "../configFileStore";
 import { EMPTY_UPDATE_MEMORY, type VersionNotes } from "../shared/updateReminder";
 import { openUpdateReminderStore } from "./updateReminderStore";
 
@@ -66,6 +67,22 @@ describe("更新提醒的跨重启记忆", () => {
     expect(store.dismissBanner("0.23.1").dismissedBanners).toEqual(["0.23.1"]);
     expect(openUpdateReminderStore("0.23.0", file).memory().dismissedBanners).toEqual(["0.23.1"]);
     expect(openUpdateReminderStore("0.22.9", file).memory().updatedCard).toBeNull();
+  });
+
+  it("关闭抢先体验被拒写时不报成功，提醒仍可在本次关闭，重试成功后才跨重启生效", () => {
+    const store = openUpdateReminderStore("0.25.1", file);
+    expect(store.setEarlyAccess(true).earlyAccess).toBe(true);
+    const saved = fs.readFileSync(file);
+    recordConfigReadFailure(file, "unreadable", "busy");
+    expect(() => store.setEarlyAccess(false)).toThrow("reminder-store-write-failed");
+    expect(store.memory().earlyAccess).toBe(true);
+    expect(store.dismissBanner("0.25.2").dismissedBanners).toEqual(["0.25.2"]);
+    expect(fs.readFileSync(file)).toEqual(saved);
+
+    const retry = openUpdateReminderStore("0.25.1", file);
+    expect(retry.memory().earlyAccess).toBe(true);
+    expect(retry.setEarlyAccess(false).earlyAccess).toBe(false);
+    expect(openUpdateReminderStore("0.25.1", file).memory().earlyAccess).toBe(false);
   });
 
   it("文件损坏：本次按空记忆运行，不抛", () => {
