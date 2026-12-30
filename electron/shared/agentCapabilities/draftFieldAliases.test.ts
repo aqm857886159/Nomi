@@ -19,3 +19,8 @@ describe("放错位置的字段对照表", () => {
     expect(draftFieldForMisplacedParameter("seed")).toBeUndefined();
   });
 });
+
+it("redirects duration and aspect options to draft fields", () => {
+  for (const key of ["duration", "duration_sec", "durationSeconds"]) expect(draftFieldForMisplacedParameter(key)).toBe("durationSec");
+  for (const key of ["aspect_ratio", "ratio"]) expect(draftFieldForMisplacedParameter(key)).toBe("aspectRatio");
+});

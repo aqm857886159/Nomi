@@ -19,6 +19,7 @@ import { captureAssetWriteContext } from "../assets/assetWriteContext";
 import { ignoreExpectedError } from "../shared/expectedError";
 import type { ProjectBinding } from "../shared/projectBinding";
 import { resolveVideoLocalPath } from "./extractVideoFrame";
+import { trimDurationMs } from "../shared/canvas/videoTrimRange";
 import { buildTrimVideoArgs, clampTrimRange } from "./trimVideoArgs";
 
 type TrimVideoPayload = {
@@ -141,7 +142,7 @@ export async function trimVideoToAsset(
     });
     if (controller.signal.aborted) throw new TrimVideoError("已取消");
     const range = clampTrimRange(payload.startSeconds, payload.endSeconds, typeof meta?.durationSeconds === "number" ? meta.durationSeconds : 0);
-    const duration = range.end - range.start;
+    const duration = trimDurationMs(range.start, range.end) / 1000;
     await runFfmpeg(ffmpegPath, buildTrimVideoArgs({ inputPath: source.filePath, outputPath: outPath, startSeconds: range.start, durationSeconds: duration }), controller.signal, (seconds) => {
       options.onProgress?.(Math.max(0, Math.min(0.99, seconds / duration)));
     });

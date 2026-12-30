@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
 
-const mock = vi.hoisted(() => ({ root: "", spawns: [] as string[][], fail: false, onSwept: (_: Record<string, string>) => {} }));
+const mock = vi.hoisted(() => ({ root: "", encodedSeconds: 12, spawns: [] as string[][], fail: false, onSwept: (_: Record<string, string>) => {} }));
 vi.mock("../logging/logger", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../logging/logger")>()),
   logInfo: (_scope: string, event: string, fields: Record<string, string>) => {
@@ -37,7 +37,7 @@ vi.mock("../export/ffmpegRunner", () => ({ resolveFfmpegPath: () => "/isolated/f
 vi.mock("../export/ensureExecutable", () => ({ ensureExecutable: () => undefined }));
 vi.mock("../export/mediaProbe", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../export/mediaProbe")>()),
-  probeMediaMetadata: async () => ({ durationSeconds: 12, hasAudio: true, fps: 25 }),
+  probeMediaMetadata: async (file: string) => ({ durationSeconds: file.endsWith(".mp3") ? mock.encodedSeconds : 12, hasAudio: true, fps: 25 }),
 }));
 vi.mock("electron", () => ({
   app: { getPath: () => "/isolated/nomi-app-data", getAppPath: () => process.cwd(), getName: () => "Nomi" },
@@ -72,6 +72,7 @@ beforeEach(() => {
   payload.projectId = project.id;
   payload.videoUrl = `nomi-local://asset/${project.id}/assets/clip.mp4`;
   mock.fail = false;
+  mock.encodedSeconds = 12;
   fs.mkdirSync(path.join(mock.root, "assets"), { recursive: true });
   fs.writeFileSync(source(), "first cut");
 });
@@ -89,6 +90,15 @@ describe("重开项目用盘上那一份", () => {
     expect(mock.spawns).toHaveLength(0);
     expect(again.url).toBe(first.url);
     expect(cached("filmstrip")).toHaveLength(1);
+  });
+
+  it("云端复核本地抽好的 MP3，即使源文件低估了时长", async () => {
+    mock.encodedSeconds = 3060;
+    await expect((await reopened()).extractAudioTrack(payload, { enforceCloudDurationLimit: false })).resolves.toMatchObject({ hasAudio: true });
+    await expect((await reopened()).extractAudioTrack(payload)).rejects.toThrow(/50/);
+    expect(mock.spawns).toHaveLength(0);
+    mock.encodedSeconds = 3000.072;
+    await expect((await reopened()).extractAudioTrack(payload)).resolves.toMatchObject({ hasAudio: true });
   });
 
   it("声音：重开后 FFmpeg 起 0 次、1 个文件", async () => {
