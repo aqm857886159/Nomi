@@ -366,7 +366,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
               : undefined;
             throw Object.assign(
               new SubmissionNotDispatchedError(error instanceof Error ? error : new Error(String(error)), observed.notDispatched),
-              rawCode === "generation_reference_scope_changed" ? { code: rawCode } : {},
+              rawCode === "generation_reference_scope_changed" || rawCode === "generation_input_changed" ? { code: rawCode } : {},
             );
           }
           // 只有「结果未知」才记进信封。确定的答复——供应商当场明确拒绝（收到了 4xx / 失败信封、没有任务号），或答了、结果在
