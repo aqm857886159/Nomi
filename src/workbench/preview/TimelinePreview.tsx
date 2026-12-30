@@ -118,7 +118,6 @@ export default function TimelinePreview({
 }: TimelinePreviewProps): JSX.Element {
   const { t } = useTranslation()
   const playerRef = React.useRef<HTMLDivElement | null>(null)
-  const stageRef = React.useRef<HTMLDivElement | null>(null)
   const startEditSession = useTimelineEditSession()
   const roomRef = React.useRef<HTMLDivElement | null>(null)
   const [room, setRoom] = React.useState({ width: 0, height: 0 })
@@ -187,7 +186,7 @@ export default function TimelinePreview({
 
   // 全屏态跟随：用 fullscreenchange 同步图标，避免 document.fullscreenElement 在渲染期不反应。
   React.useEffect(() => {
-    const onChange = () => setIsFullscreen(document.fullscreenElement === stageRef.current)
+    const onChange = () => setIsFullscreen(document.fullscreenElement === roomRef.current)
     document.addEventListener('fullscreenchange', onChange)
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [])
@@ -199,7 +198,7 @@ export default function TimelinePreview({
   }, [setTimelinePlayhead])
 
   const toggleFullscreen = React.useCallback(() => {
-    const el = stageRef.current
+    const el = roomRef.current
     if (!el) return
     if (document.fullscreenElement) void document.exitFullscreen()
     else void el.requestFullscreen?.()
@@ -396,9 +395,8 @@ export default function TimelinePreview({
         'workbench-preview-player__stage-area relative flex w-full min-w-0 flex-1 flex-col p-3',
         visibleExportError?.failure.sentence ? 'min-h-52' : 'min-h-0',
       )}>
-      <div ref={roomRef} className="grid min-h-0 w-full flex-1 place-items-center">
+      <div ref={roomRef} className="grid min-h-0 w-full flex-1 place-items-center [&:fullscreen]:bg-black">
       <div
-        ref={stageRef}
         className={cn(
           'workbench-preview-player__stage',
           'relative max-w-full max-h-full grid place-items-center overflow-hidden rounded-field',

@@ -1021,7 +1021,17 @@ try {
     await clickOrFail(win.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute'), exact: true }), '#33 解除静音')
     await clickOrFail(bar.locator('[data-preview-volume]'), '#33 收起喇叭')
     await clickOrFail(bar.getByRole('button', { name: '全屏' }), '#33 全屏')
-    await expect.poll(() => win.evaluate(() => Boolean(document.fullscreenElement)), { message: '#33 全屏没进去', timeout: stationTimeout() }).toBe(true)
+    await expect.poll(() => win.evaluate(() => {
+      const stage = document.querySelector('.workbench-preview-player__stage')
+      const room = document.fullscreenElement
+      if (!stage || !room || stage.parentElement !== room) return false
+      const rect = stage.getBoundingClientRect()
+      const [w, h] = (stage.getAttribute('data-aspect-ratio') ?? '').split(':').map(Number)
+      const width = Math.min(room.clientWidth, room.clientHeight * w / h)
+      return Math.abs(rect.width - width) <= 1 &&
+        Math.abs(rect.height - width * h / w) <= 1 &&
+        getComputedStyle(room).backgroundColor === 'rgb(0, 0, 0)'
+    }), { message: '#33 全屏预览须按房间尺寸保持画幅', timeout: stationTimeout() }).toBe(true)
     expect(await launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((one) => one.isFullScreen())), '#33 走查占走了整块屏幕（_quietWalk.cjs 该拦住）').toBe(false)
     // 不等 exitFullscreen 的承诺（它可能永远不回来），按「退没退出来」判，到点就红。
     await expect.poll(() => win.evaluate(() => { if (document.fullscreenElement) void document.exitFullscreen(); return Boolean(document.fullscreenElement) }), { message: '#33 全屏退不出来', timeout: stationTimeout() }).toBe(false)

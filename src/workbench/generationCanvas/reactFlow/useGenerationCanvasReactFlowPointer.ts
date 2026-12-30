@@ -233,8 +233,6 @@ export function useGenerationCanvasReactFlowPointer({
   }, [finishPan])
   const handlePointerEndRef = React.useRef(handleCanvasPointerEnd)
   handlePointerEndRef.current = handleCanvasPointerEnd
-  const hostRefLatest = React.useRef(hostRef)
-  hostRefLatest.current = hostRef
 
   React.useEffect(() => () => cancelPanRef.current(), [activeCategoryId, readOnly])
 
@@ -248,17 +246,14 @@ export function useGenerationCanvasReactFlowPointer({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.code !== 'Space' && event.key !== ' ') return
       spaceHeldRef.current = true
-      hostRefLatest.current.current?.setAttribute('data-space-pan', 'true')
     }
     const handleKeyUp = (event: KeyboardEvent) => {
       if (event.code !== 'Space' && event.key !== ' ') return
       spaceHeldRef.current = false
-      hostRefLatest.current.current?.removeAttribute('data-space-pan')
       if (auxiliaryPanRef.current) handlePointerEndRef.current()
     }
     const handleBlur = () => {
       spaceHeldRef.current = false
-      hostRefLatest.current.current?.removeAttribute('data-space-pan')
       cancelPanRef.current()
     }
     canvasWindowInput.addEventListener('keydown', handleKeyDown)

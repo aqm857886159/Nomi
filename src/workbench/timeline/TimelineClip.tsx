@@ -193,8 +193,10 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
           store.resizeTimelineClip(clip.id, edge, deltaFrame, { keepGap })
           const now = clipNow(clip), reached = now[EDGE_FIELD[edge]]
           const wantedGrow = edge === 'left' ? -deltaFrame : deltaFrame
-          const spent = wantedGrow > clipVisibleFrames(now) - trim.length && sourceLeft(now, edge) <= 0
-          applySnapGuide(heldSnap(snap, [reached], useWorkbenchStore.getState().timeline, targets))
+          const actualGrow = clipVisibleFrames(now) - trim.length
+          const spent = wantedGrow > actualGrow && sourceLeft(now, edge) <= 0
+          const arrived = from + (edge === 'left' ? -actualGrow : actualGrow)
+          applySnapGuide(heldSnap(snap, [arrived], useWorkbenchStore.getState().timeline, targets))
           // 刚按下、还没挪出一帧时不算在裁。裁开了再拖回原处也接着显示，大画面一直看着手里这一头。
           if (deltaFrame === 0 && useWorkbenchStore.getState().timelineTrimFrame === null) return
           setTrimming((was) => was?.spent === spent ? was : { ...trim, spent })
