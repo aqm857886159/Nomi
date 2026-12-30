@@ -299,7 +299,7 @@ export function resolveGenerationPlan(input: GenerationResolutionInput): Generat
       nextIndex += 1;
     }
     if (group.length >= 2) {
-      const [durationSec] = allocateDuration(sum, first.durationRange, true);
+      const [durationSec] = allocateDuration(Math.max(sum, first.durationMin), first.durationRange, true);
       if (durationSec === undefined) {
         index += 1;
         continue;

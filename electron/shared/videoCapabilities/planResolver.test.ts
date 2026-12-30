@@ -255,6 +255,24 @@ describe("planResolver · 拆条建议", () => {
       advisory: false,
     });
   });
+
+  it("多条 0s 超短镜合并仍给出合法最低档位，不再丢掉合并建议或给出 0s", () => {
+    const { mergeProposals } = resolveGenerationPlan({
+      shots: [
+        { id: "z1", durationSec: 0, sceneAnchorId: "s1" },
+        { id: "z2", durationSec: 0, sceneAnchorId: "s1" },
+        { id: "z3", durationSec: 0, sceneAnchorId: "s1" },
+      ],
+      candidates: [H3],
+    });
+    expect(mergeProposals).toHaveLength(1);
+    expect(mergeProposals[0]).toMatchObject({
+      shotDurations: [0, 0, 0],
+      totalSec: 0,
+      durationSec: 4,
+      advisory: false,
+    });
+  });
 });
 
 describe("planResolver · 引擎不产文案（R15）", () => {
