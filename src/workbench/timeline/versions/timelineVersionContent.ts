@@ -1,6 +1,6 @@
 import type { useWorkbenchStore } from '../../workbenchStore'
 import { sorted, timelineContentText } from '../kernel/timelineKernel'
-import { loadTimeline, saveTimeline, type SavedTimeline } from '../kernel/timelineSavedForm'
+import { loadTimeline, saveTimeline, type KernelTimeline, type SavedTimeline, type UnreadTimelineContent } from '../kernel/timelineSavedForm'
 
 /**
  * 内容号：剪得一样就是同一个号。全仓只有这一个算法，只收存盘那一份，读回来是什么样就按什么样算：
@@ -15,6 +15,12 @@ export async function contentIdOf({ scale: _scale, playheadFrame: _playhead, vie
   return Array.from(new Uint8Array(digest, 0, 8), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-/** 现在这条片子的内容号：按它存下来的样子算。 */
-export const contentNow = ({ timeline, unreadTimelineContent }: Pick<ReturnType<typeof useWorkbenchStore.getState>, 'timeline' | 'unreadTimelineContent'>): Promise<string> =>
-  contentIdOf(saveTimeline(timeline, unreadTimelineContent))
+const known = new WeakMap<KernelTimeline, { unread: UnreadTimelineContent | null | undefined; content: Promise<string> }>()
+/** 现在这条片子的内容号：按它存下来的样子算。没动过就不重算，列表一打开「现在」就标在那一行上。 */
+export function contentNow({ timeline, unreadTimelineContent: unread }: Pick<ReturnType<typeof useWorkbenchStore.getState>, 'timeline' | 'unreadTimelineContent'>): Promise<string> {
+  const last = known.get(timeline)
+  if (last && last.unread === unread) return last.content
+  const content = contentIdOf(saveTimeline(timeline, unread))
+  known.set(timeline, { unread, content })
+  return content
+}

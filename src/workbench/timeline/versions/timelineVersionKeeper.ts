@@ -15,7 +15,7 @@ import { liveTimeline } from '../timelineCommit'
 import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
 import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineClip } from '../timelineTypes'
-import { contentIdOf } from './timelineVersionContent'
+import { contentNow } from './timelineVersionContent'
 import { listOpenVersions, newestFirst, timelineVersionBridge, useTimelineVersionStore } from './timelineVersionStore'
 import { openedFacts, versionFacts } from './versionFacts'
 
@@ -28,7 +28,7 @@ const QUIET_MS = 5 * 60_000
 const LONGEST_MS = 15 * 60_000
 const SAID_LENGTH = 200
 
-/** saved = 要写进盘的那一份；content = 剪得一不一样，看这个号，就是照那一份算的。 */
+/** saved = 要写进盘的那一份；content = 剪得一不一样，看这个号。 */
 type Cut = { timeline: KernelTimeline; saved: SavedTimeline; content: Promise<string> }
 type Who = { by: 'assistant' | 'you'; turnId?: string; said?: string }
 /** 同一个人接连动的这一段。base = 他动手之前。 */
@@ -37,8 +37,7 @@ type Stretch = Who & { base: Cut; startedAt: number; lastAt: number }
 function cutNow(): Cut {
   const state = useWorkbenchStore.getState()
   const timeline = liveTimeline(state)
-  const saved = saveTimeline(timeline, state.unreadTimelineContent)
-  return { timeline, saved, content: contentIdOf(saved) }
+  return { timeline, saved: saveTimeline(timeline, state.unreadTimelineContent), content: contentNow(state) }
 }
 const isEmpty = ({ timeline }: Cut) => itemsOf(timeline).length === 0
 

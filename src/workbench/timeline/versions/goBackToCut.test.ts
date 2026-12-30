@@ -231,6 +231,46 @@ describe('回到那一版', () => {
     expect(store().timelinePlayheadFrame).toBeLessThanOrEqual(450)
   })
 
+  it('点了就一定换过去：途中算号、读盘、留版，停在哪一步时片子又动了一下，都不会当成「一样」，动过的那份也留住了', async () => {
+    const { timelineVersions } = window.nomiDesktop!.projects as unknown as { timelineVersions: Record<string, (...args: unknown[]) => Promise<unknown>> }
+    const digest = crypto.subtle.digest.bind(crypto.subtle)
+    let steps = 0
+    let onStep = (_step: number) => {}
+    const stop = async <T>(run: () => Promise<T>) => { const step = (steps += 1); onStep(step); const value = await run(); onStep(step + 0.5); return value }
+    const slowed = vi.spyOn(crypto.subtle, 'digest').mockImplementation((...args) => stop(() => digest(...args)))
+    for (const name of ['keep', 'read']) { const real = timelineVersions[name]; timelineVersions[name] = (...args) => stop(() => real(...args)) }
+
+    const ids = () => itemsOf(store().timeline).map(({ id }) => id).join()
+    const wrong: string[] = []
+    let tried = 0
+    /** 途中动的那一下：剪成又一个样子，或者正好撤成要回去的那个样子。 */
+    const moves = { 又剪一刀: () => store().removeTimelineClips(['s2'], true), 撤成那一版: () => store().undoTimeline() }
+    for (const [name, move] of Object.entries(moves)) {
+      for (let at = 1, reached = true; reached; at += 0.5) {
+        fs.rmSync(path.join(dir, '.nomi'), { recursive: true, force: true })
+        onStep = () => {}
+        open()
+        for (const [index, { clip: shot }] of shots(3).entries()) store().addTimelineClipAtFrame(shot, index * 90)
+        await settleTimelineVersions()
+        const [target, wanted] = [rows()[0], await contentNow(store())]
+        store().removeTimelineClips(['s3'], true)
+        steps = 0
+        reached = false
+        let moved = ''
+        onStep = (step) => { if (step !== at || ids() === 's1,s2,s3') return; reached = true; onStep = () => {}; move(); moved = ids() }
+        const left = await goBackToCut(target.id)
+        onStep = () => {}
+        if (!reached) break // 已经换上了，之后再动就是另一步
+        tried += 1
+        const back = left ? itemsOf((await readCut(left)).timeline).map(({ id }) => id).join() : ''
+        if (await contentNow(store()) !== wanted || back !== moved) wrong.push(`${name}，第 ${at} 步：现在 ${ids()}，换掉的是 ${moved}，给回的是 ${back}`)
+      }
+    }
+    slowed.mockRestore()
+    expect(wrong).toEqual([])
+    expect(tried, '换上之前真的停过好几处').toBeGreaterThan(6)
+  })
+
   it('现在这版留不下来就停住，片子一处不动', async () => {
     const first = await afternoon()
     store().nudgeTimelineClip('music', 15)

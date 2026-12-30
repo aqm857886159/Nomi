@@ -130,6 +130,12 @@ async function openList() {
   await clickOrFail(versionsButton(), '点「历史版本」')
   await expect(rows().first(), '看得见留过的每一版').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
 }
+/** 列表里恰好一行标「现在」，是最近的那一行。 */
+async function oneNow(count, message) {
+  await expect(rows(), message).toHaveCount(count)
+  await expect(rows().first().locator('[data-version-current]'), `${message}：最上面那行标着「现在」`).toHaveText(word('now'))
+  await expect(rows().locator('[data-version-current]'), `${message}：恰好一行标「现在」`).toHaveCount(1)
+}
 async function look(text) {
   await clickOrFail(rowOf(text).locator('button').first(), `先看「${text}」那一版`)
   await expect(bar(), '时间轴上面说在看哪一版').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
@@ -257,8 +263,22 @@ try {
   expect((await savedVersions()).map(({ id, at }) => [id, at]), '关掉重开，每一版都在').toEqual(kept)
   expect(await savedCut(), '关掉重开，片子是关之前那样').toEqual(last)
   await openList()
+  await oneNow(6, '关掉重开')
   await goBack(FIRST, first, '重开以后照样回得到第一轮')
   await goBack(THIRD, last, '重开以后也回得来')
+
+  // 删掉带着唯一一处叠化的那一镜（叠化没了，存盘就不写转场这一格），再关掉重开：还认得哪一行是现在，回去也不多一行。
+  expect(last.transitions?.length, '删之前只有一处叠化').toBe(1)
+  const bare = await byHand('推门进店', 'Backspace')
+  expect(bare.transitions ?? [], '那一镜一删，叠化也没了').toEqual([])
+  await app.close()
+  await openProject()
+  expect(await savedCut(), '关掉重开，片子是关之前那样').toEqual(bare)
+  await openList()
+  await oneNow(7, '删掉唯一一处叠化，关掉重开')
+  await shot('11-reopened')
+  await goBack(FIRST, first, '从这里照样回得到第一轮')
+  await expect(rows(), '回去不多出一行').toHaveCount(7)
 
   // 那一版用着的素材后来被移走了：说清是哪一镜，那里空着，后面的不往前挤。
   fs.renameSync(path.join(assetsDir, 'imported', 'short.mp4'), path.join(staged, 'short.moved.mp4'))

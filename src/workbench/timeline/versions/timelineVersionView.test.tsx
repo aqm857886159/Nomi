@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from 'node:crypto'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { SWRConfig } from 'swr'
@@ -77,6 +78,8 @@ beforeEach(async () => {
       read: (_project: string, id: string) => ok(structuredClone(disk.get(id)!)),
     } },
   } })
+  // 真的算内容号走系统线程，机器一忙会晚到几百毫秒。这里看的是点了以后界面怎么变，不看它多快：当场算完，不用猜等多久。
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (_name, data) => Uint8Array.from(createHash('sha256').update(data as Uint8Array).digest()).buffer)
   startKeepingVersions('project-1', Date.now())
 })
 afterEach(() => {

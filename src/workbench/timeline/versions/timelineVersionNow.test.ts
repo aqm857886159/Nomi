@@ -11,6 +11,7 @@ import { loadTimeline, saveTimeline, type KernelTimeline } from '../kernel/timel
 import { liveTimeline } from '../timelineCommit'
 import type { TimelineClip, TimelineClipAudio, TimelineState, TimelineTextClip, TimelineTrack, TimelineTransition } from '../timelineTypes'
 import { goBackToCut } from './goBackToCut'
+import { contentNow } from './timelineVersionContent'
 import { openVersionKeeper, settleTimelineVersions, startKeepingVersions, stopKeepingVersions } from './timelineVersionKeeper'
 import { recentVersions } from './timelineVersionLines'
 import { useTimelineVersionStore } from './timelineVersionStore'
@@ -150,6 +151,14 @@ it('怎么看、怎么导出不是怎么剪：挪播放头、缩放、换着看�
   open('view', saved())
   await settleTimelineVersions()
   expect([rows().length, await linesNow('view')]).toEqual([1, 1])
+})
+
+it('片子没动就不重算：关掉列表再打开，「现在」当场标在那一行，点它就是不看了', async () => {
+  open('again', onDisk(saveTimeline(everyField, null)))
+  const { content } = await openVersionKeeper()!.keepNow()
+  const digest = vi.spyOn(crypto.subtle, 'digest')
+  expect([await contentNow(store()), await contentNow(store()), digest.mock.calls.length]).toEqual([content, content, 0])
+  digest.mockRestore()
 })
 
 it('老版本留下的旧号照样认得：同一个剪法只列最早那一行，文件一个字节不动，回去再换回来行数不变', async () => {
