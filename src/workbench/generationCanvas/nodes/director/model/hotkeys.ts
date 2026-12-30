@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 无依赖（纯数据 + 纯函数）
- * [OUTPUT]: 对外提供 DirectorHotkeyId / DIRECTOR_HOTKEYS（默认键位单一真相）/ matchesHotkey / formatHotkey
+ * [OUTPUT]: 对外提供 DirectorHotkeyId / DIRECTOR_HOTKEYS（默认键位单一真相）/ DIRECTOR_HELP_SECTIONS/ matchesHotkey / formatHotkey
  * [POS]: director/model 的快捷键表：视口、时间轴、全局三个作用域；帮助对话框、注册器、tooltip 都从这里读，
  *        键位固定（app 级自定义不在导演台页面范围内，见 docs/plan/2026-09-02-director-console-v2.md §0.1）。
  *        「meta」在 macOS 是 ⌘、其它平台是 Ctrl；额外的另一平台修饰键不得命中无修饰动作。
@@ -91,3 +91,72 @@ export function formatHotkey(binding: DirectorHotkeyBinding, mac: boolean = isMa
   const parts = [binding.meta ? 'Ctrl' : '', binding.alt ? 'Alt' : '', binding.shift ? 'Shift' : '', keyLabel].filter(Boolean)
   return parts.join('+')
 }
+
+// 导演台帮助按原四组显示。视口鼠标和连续漫游直接读输入，只有这两组固定键名。
+type HelpRow = { labelKey: string } & ({ id: DirectorHotkeyId } | { keys: string })
+
+export const DIRECTOR_HELP_SECTIONS = [
+  {
+    title: 'director.help.colTools',
+    rows: [
+      { id: 'select', labelKey: 'director.help.keys.select' },
+      { id: 'translate', labelKey: 'director.help.keys.translate' },
+      { id: 'rotate', labelKey: 'director.help.keys.rotate' },
+      { id: 'scale', labelKey: 'director.help.keys.scale' },
+      { id: 'drawPencil', labelKey: 'director.help.keys.drawPencil' },
+      { id: 'waypoint', labelKey: 'director.help.keys.waypoint' },
+      { id: 'focusEntity', labelKey: 'director.help.keys.focusEntity' },
+      { id: 'captureCamera', labelKey: 'director.help.keys.captureCamera' },
+      { id: 'recordMotion', labelKey: 'director.help.keys.recordMotion' },
+      { id: 'screenshot', labelKey: 'director.help.keys.screenshot' },
+      { id: 'group', labelKey: 'director.help.keys.group' },
+      { id: 'ungroup', labelKey: 'director.help.keys.ungroup' },
+      { id: 'pasteBackward', labelKey: 'director.help.keys.cloneEntity' },
+      { id: 'deleteSelection', labelKey: 'director.help.keys.deleteSelection' },
+      { id: 'undo', labelKey: 'director.help.keys.undo' },
+      { id: 'redo', labelKey: 'director.help.keys.redo' },
+    ],
+  },
+  {
+    title: 'director.help.colMouse',
+    rows: [
+      { keys: 'LMB', labelKey: 'director.help.mouse.pick' },
+      { keys: 'LMB ⇄', labelKey: 'director.help.mouse.orbit' },
+      { keys: 'RMB ⇄', labelKey: 'director.help.mouse.pan' },
+      { keys: 'Wheel', labelKey: 'director.help.mouse.zoom' },
+      { keys: 'LMB ×2', labelKey: 'director.help.mouse.pov' },
+      { keys: 'Esc', labelKey: 'director.help.mouse.escape' },
+    ],
+  },
+  {
+    title: 'director.help.colTimeline',
+    rows: [
+      { id: 'togglePlay', labelKey: 'director.help.keys.togglePlay' },
+      { id: 'insertKeyframe', labelKey: 'director.help.keys.insertKeyframe' },
+      { id: 'prevFrame', labelKey: 'director.help.keys.prevFrame' },
+      { id: 'nextFrame', labelKey: 'director.help.keys.nextFrame' },
+      { id: 'prev10Frames', labelKey: 'director.help.keys.prev10Frames' },
+      { id: 'next10Frames', labelKey: 'director.help.keys.next10Frames' },
+      { id: 'prevSplitPoint', labelKey: 'director.help.keys.prevSplitPoint' },
+      { id: 'nextSplitPoint', labelKey: 'director.help.keys.nextSplitPoint' },
+      { id: 'copy', labelKey: 'director.help.keys.copy' },
+      { id: 'paste', labelKey: 'director.help.keys.paste' },
+      { id: 'pasteBackward', labelKey: 'director.help.keys.pasteBackward' },
+      { id: 'cutLeft', labelKey: 'director.help.keys.cutLeft' },
+      { id: 'cutRight', labelKey: 'director.help.keys.cutRight' },
+      { id: 'splitClip', labelKey: 'director.help.keys.splitClip' },
+      { id: 'deleteSelection', labelKey: 'director.help.keys.deleteClip' },
+    ],
+  },
+  {
+    title: 'director.help.colRoam',
+    rows: [
+      { keys: 'W A S D', labelKey: 'director.help.roam.move' },
+      { keys: 'E / Q', labelKey: 'director.help.roam.lift' },
+      { keys: 'Shift', labelKey: 'director.help.roam.boost' },
+      { keys: '← → ↑ ↓', labelKey: 'director.help.roam.turn' },
+      { id: 'resetCamera', labelKey: 'director.help.keys.resetCamera' },
+      { id: 'focusEntity', labelKey: 'director.help.keys.focusEntity' },
+    ],
+  },
+] as const satisfies readonly { title: string; rows: readonly HelpRow[] }[]

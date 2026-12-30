@@ -29,7 +29,7 @@
     },
     {
       "where": "快捷键弹窗全量键位",
-      "max": "画布 16 条键位 + 剪辑 18 条键位，英文长标签 + Mac/Win 修饰键",
+      "max": "画布 24 行、剪辑 31 行、导演 43 行，英文长标签与 Mac/Win 修饰键",
       "source": "src/ui/app-shell/shell/ShellShortcutsDialog.tsx",
       "layout": "双列网格每行采用 minmax(0,1fr)_auto，说明列可折行、键位列不换行不裁切，弹窗内部独立滚动。",
       "board": "HelpMenu",
@@ -67,6 +67,22 @@
       ],
       "board": "HelpMenu",
       "element": "topbar.help-button"
+    },
+    {
+      "place": "导演台快捷键入口（导演组优先）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/director/panels/dialogs/HelpDialog.tsx"
+      ],
+      "board": "HelpMenu",
+      "element": "help-menu.footer-actions"
+    },
+    {
+      "place": "时间轴快捷键入口（剪辑组优先）",
+      "files": [
+        "src/workbench/timeline/TimelineShortcutsDialog.tsx"
+      ],
+      "board": "HelpMenu",
+      "element": "help-menu.footer-actions"
     },
     {
       "place": "教程执行宿主（响应六条教程点击）",

@@ -99,7 +99,7 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
   const renderBar = async (workspaceMode: null | 'creation' | 'generation' | 'preview') => {
     await act(async () => {
       root.render(
-        <MantineProvider><TooltipProvider>
+        <MantineProvider env="test"><TooltipProvider>
           <ShellTopBar
             workspaceMode={workspaceMode}
             onWorkspaceModeChange={() => undefined}
@@ -217,6 +217,23 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
       await act(async () => dialog.querySelector<HTMLButtonElement>('button')!.click())
     }
     expect(close).toHaveBeenCalledOnce()
+  })
+
+  it('关闭快捷键后把焦点交还给仍在顶栏的问号', async () => {
+    await renderBar('generation')
+    const trigger = host.querySelector<HTMLButtonElement>('[data-shell-help]')!
+    await act(async () => trigger.click())
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-shell-help-shortcuts]')!.click())
+    const dialog = await vi.waitFor(() => {
+      const activeDialog = document.querySelector<HTMLElement>('[role="dialog"]')
+      expect(activeDialog?.contains(document.activeElement)).toBe(true)
+      return activeDialog!
+    })
+    await act(async () => {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger))
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('英文轨完整呈现图 35 文案且点击三行动作分别打开快捷键弹窗、版本亮点与反馈', async () => {

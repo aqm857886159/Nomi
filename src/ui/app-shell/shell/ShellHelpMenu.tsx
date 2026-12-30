@@ -211,13 +211,12 @@ export function ShellHelpMenu({ workspaceMode }: ShellHelpMenuProps): JSX.Elemen
         </AnchoredPopover>
       ) : null}
 
-      {shortcutsOpen ? (
-        <ShellShortcutsDialog
-          opened={shortcutsOpen}
-          workspaceMode={inDirector ? 'director' : workspaceMode}
-          onClose={() => setShortcutsOpen(false)}
-        />
-      ) : null}
+      {/* Mantine 的 useFocusReturn 需要看到打开和关闭两次状态变化。 */}
+      <ShellShortcutsDialog
+        opened={shortcutsOpen}
+        workspaceMode={inDirector ? 'director' : workspaceMode}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </>
   )
 }

@@ -10,7 +10,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import { expect, screenshotSettled } from './_assert.mjs'
+import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { closeSettings, newProjectEntry, openSettings, switchWorkspace } from './_shell.mjs'
@@ -121,7 +121,12 @@ try {
   const currentVersion = uiTextWith('zh-CN', 'about.currentVersion', { version: appInfo.version })
   await expect(about, '关于页显示当前安装版本').toContainText(currentVersion)
   const aboutTexts = await about.innerText()
-  const checklistEntries = await about.locator('[data-about-onboarding-entry], [data-onboarding-checklist]').count()
+  const provenBy = await proveProbe(about.getByText(currentVersion, { exact: false }), '关于页版本文案可见')
+  for (const key of ['settings.about.onboardingRowTitle', 'updateReminder.showcase.title']) {
+    await expectAbsent(about.getByText(uiText('zh-CN', key), { exact: false }), {
+      provenBy, message: '关于页不能重复问号菜单里的教程和版本亮点',
+    })
+  }
   const updateText = uiText('zh-CN', appInfo.canCheckUpdates === false ? 'about.previewUpdatesDisabled' : 'about.checkUpdate')
   note('设置·关于', aboutTexts.slice(0, 160))
   await snap('03-settings-about.png')
@@ -180,7 +185,6 @@ try {
   check('设置·通用有语言分段 2 段、恰好一段选中', localeBtns === 2 && activeLocales === 1)
   check('设置·通用有外观切换', hasAppearance > 0)
   check('语言和外观都不在顶栏常驻', barLabels.length > 0 && !barLabels.some((l) => /语言|中文|English|外观|亮色|暗色|主题/.test(l)))
-  check('关于页不再重复上手清单和版本亮点', checklistEntries === 0 && !aboutTexts.includes(uiText('zh-CN', 'updateReminder.showcase.title')))
   check('设置·关于保留更新入口或预览版状态，以及反馈和分享', aboutTexts.includes(updateText) && aboutTexts.includes(uiText('zh-CN', 'about.feedbackShare')))
   check('设置·关于已没有开屏回放', aboutTexts.length > 0 && !/重看|回放/.test(aboutTexts))
   // 任务入口必须常驻：否则重启后内存队列为空，用户连任务面板和通知设置都找不到。

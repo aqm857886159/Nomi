@@ -5862,10 +5862,6 @@
       "reason": "首次使用引导界面"
     },
     {
-      "path": "src/workbench/onboarding/Onboarding*",
-      "reason": "首次使用引导界面"
-    },
-    {
       "path": "src/workbench/onboarding/handbookContent.ts",
       "reason": "首次使用引导界面"
     },
