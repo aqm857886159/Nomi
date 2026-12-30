@@ -4,7 +4,11 @@ import { dialog } from "electron";
 import { downloadsDialogDirectory } from "../runtimePaths";
 import path from "node:path";
 import { existsSync, statSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { access, constants, mkdir, open, readFile, realpath, unlink, writeFile } from "node:fs/promises";
+import { fileVersionStamp, lstatIfPresent, sameFileAtPath } from "../fileIdentity";
+import { renameOnce } from "../jsonFile";
+import { retryOnSharingViolationAsync } from "../sharingRetry";
 import { resolveProjectRelativePath } from "../projects/repository";
 import { logBreadcrumb, logCrash } from "../crashLog";
 import { fetchProviderMedia } from "./providerMediaFetch";
@@ -49,7 +53,42 @@ export async function fetchAssetBytes(rawUrl: string): Promise<Buffer> {
   throw new Error("不支持的资源地址");
 }
 
-// 同一时刻只允许一个保存对话框。对话框不再 modal（见下方根因注释），系统不会再替我们挡住
+// 用户确认的是此刻的目标。先独占同目录暂存，再交给统一改名入口；写盘中换了文件就不替换。
+async function publishDownload(selected: string, bytes: Buffer): Promise<void> {
+  await mkdir(path.dirname(selected), { recursive: true });
+  const linked = lstatIfPresent(selected)?.isSymbolicLink();
+  const target = linked ? await realpath(selected) : selected;
+  const previous = lstatIfPresent(target);
+  if (previous) await access(target, constants.W_OK);
+  const staged = path.join(path.dirname(target), `.nomi-${randomUUID()}.part`);
+  const handle = await open(staged, "wx", 0o600);
+  let owned: import("node:fs").BigIntStats | undefined;
+  try {
+    try {
+      owned = await handle.stat({ bigint: true });
+      await writeFile(handle, bytes);
+      await handle.sync();
+      owned = await handle.stat({ bigint: true });
+      if (owned.size !== BigInt(bytes.length)) throw new Error("Incomplete download");
+    } finally {
+      await handle.close();
+    }
+    const ready = fileVersionStamp(owned);
+    await retryOnSharingViolationAsync(async () => {
+      if (linked && await realpath(selected) !== target) throw new Error("Download link changed");
+      const current = lstatIfPresent(target);
+      const temp = lstatIfPresent(staged);
+      if ((previous ? !current || fileVersionStamp(previous) !== fileVersionStamp(current) : current)
+        || !temp || ready !== fileVersionStamp(temp)) throw new Error("Download paths changed");
+      await renameOnce(staged, target);
+    });
+  } catch (error) {
+    if (owned && sameFileAtPath(owned, lstatIfPresent(staged))) await unlink(staged).catch(() => undefined);
+    throw error;
+  }
+}
+
+// 同一时刻只有一个另存任务。对话框不再 modal（见下方根因注释），系统不会再替我们挡住
 // 第二次点击；没有这个闸，连点两次下载会开出两个原生对话框叠在一起。
 let saveDialogInFlight = false;
 
@@ -59,6 +98,18 @@ export async function downloadAssetToDisk(
   const rawUrl = String(payload?.url || "").trim();
   if (!rawUrl) throw new Error("url is required");
   if (saveDialogInFlight) return { ok: false, canceled: true };
+  saveDialogInFlight = true;
+  try {
+    return await saveDownloadedAsset(rawUrl, payload?.suggestedName);
+  } catch (error) {
+    logCrash("assets:download", error);
+    return { ok: false };
+  } finally {
+    saveDialogInFlight = false;
+  }
+}
+
+async function saveDownloadedAsset(rawUrl: string, requestedName: unknown) {
   const bytes = await fetchAssetBytes(rawUrl);
   const fallbackExt = (() => {
     try {
@@ -68,7 +119,7 @@ export async function downloadAssetToDisk(
       return "";
     }
   })();
-  let suggested = sanitizeDownloadName(String(payload?.suggestedName || ""));
+  let suggested = sanitizeDownloadName(String(requestedName || ""));
   if (!suggested) suggested = `nomi-asset${fallbackExt || ".bin"}`;
   else if (!path.extname(suggested) && fallbackExt) suggested += fallbackExt;
   // 默认目录：上次另存到的目录（仍存在）优先，否则系统下载夹——省得每次手动导航（fb-20260724）。
@@ -92,20 +143,11 @@ export async function downloadAssetToDisk(
   // try/catch 只能兜 JS 异常：原生 access violation 不走 JS，进程会直接消失。所以前后各打一条同步
   // 面包屑——万一还崩，日志最后一行停在 open 就能锤死"崩在原生对话框里"，配 Crashpad minidump 看模块名。
   const dialogOptions = { defaultPath: path.join(baseDir, suggested) };
-  saveDialogInFlight = true;
   logBreadcrumb("assets:download", `save-dialog:open name=${suggested}`);
-  try {
-    const result = await dialog.showSaveDialog(dialogOptions);
-    logBreadcrumb("assets:download", `save-dialog:closed canceled=${result.canceled}`);
-    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
-    await mkdir(path.dirname(result.filePath), { recursive: true }).catch(() => undefined); // 目标目录兜底
-    await writeFile(result.filePath, bytes);
-    rememberDownloadDir(path.dirname(result.filePath)); // 记住这次目录，下次默认弹到这里
-    return { ok: true, path: result.filePath };
-  } catch (error) {
-    logCrash("assets:download", error);
-    return { ok: false };
-  } finally {
-    saveDialogInFlight = false;
-  }
+  const result = await dialog.showSaveDialog(dialogOptions);
+  logBreadcrumb("assets:download", `save-dialog:closed canceled=${result.canceled}`);
+  if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+  await publishDownload(result.filePath, bytes);
+  rememberDownloadDir(path.dirname(result.filePath));
+  return { ok: true, path: result.filePath };
 }

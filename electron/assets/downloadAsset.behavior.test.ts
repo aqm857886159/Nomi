@@ -6,7 +6,10 @@
 //   ④ 面包屑：进对话框前同步落盘，原生崩溃时日志最后一行就是崩点铁证；
 //   ⑤ native/IO 异常 → 落 crashLog + 返回失败，绝不冒泡成 unhandledRejection；⑥ 取消不写盘。
 // 「不许传父窗口」这条还有一条全仓扫描的结构闸：electron/nativeDialogParent.invariant.test.ts。
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   showSaveDialog: vi.fn(),
@@ -15,60 +18,66 @@ const mocks = vi.hoisted(() => ({
   logCrash: vi.fn(),
   logBreadcrumb: vi.fn(),
   writeFile: vi.fn(),
-  mkdir: vi.fn(),
+  remember: vi.fn(),
 }));
 
 vi.mock("electron", () => ({
   app: { getPath: mocks.getPath },
   dialog: { showSaveDialog: mocks.showSaveDialog },
 }));
-vi.mock("../hardenedFetch", () => ({ hardenedFetch: mocks.hardenedFetch }));
+vi.mock("../hardenedFetch", () => ({ hardenedFetch: mocks.hardenedFetch, hardenedFetchDiagnostics: () => undefined }));
 vi.mock("../crashLog", () => ({ logCrash: mocks.logCrash, logBreadcrumb: mocks.logBreadcrumb }));
 vi.mock("../projects/repository", () => ({ resolveProjectRelativePath: (p: string, r: string) => `/proj/${p}/${r}` }));
 vi.mock("./downloadPrefs", () => ({
   getLastDownloadDir: () => "",
   pickDownloadDir: (_last: string, downloads: string) => downloads,
-  rememberDownloadDir: () => undefined,
+  rememberDownloadDir: mocks.remember,
 }));
-vi.mock("node:fs/promises", () => ({
+vi.mock("node:fs/promises", async (importOriginal) => ({
+  ...await importOriginal<typeof import("node:fs/promises")>(),
   writeFile: mocks.writeFile,
-  mkdir: mocks.mkdir,
-  readFile: () => Promise.resolve(Buffer.from("")),
+  readFile: () => Promise.resolve(Buffer.from("本地素材")),
 }));
 
 import { downloadAssetToDisk } from "./downloadAsset";
 
+let dir: string;
 beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-save-result-"));
   Object.values(mocks).forEach((m) => m.mockReset());
   mocks.hardenedFetch.mockResolvedValue({ bytes: Buffer.from([1, 2, 3, 4]) });
-  mocks.getPath.mockReturnValue("/tmp/dl");
-  mocks.mkdir.mockResolvedValue(undefined);
-  mocks.writeFile.mockResolvedValue(undefined);
+  mocks.getPath.mockReturnValue(dir);
+  mocks.writeFile.mockImplementation(fs.promises.writeFile);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 describe("downloadAssetToDisk — 下载改名闪退根因修复的逻辑分支", () => {
   it("没有系统下载目录时保留文件名，只有用户选择位置后才写出所选版本", async () => {
     mocks.getPath.mockImplementation(() => { throw new Error("Downloads folder unavailable"); });
     mocks.showSaveDialog.mockResolvedValueOnce({ canceled: true })
-      .mockResolvedValueOnce({ canceled: false, filePath: "/chosen/version.svg" });
+      .mockResolvedValueOnce({ canceled: false, filePath: path.join(dir, "version.svg") });
     const payload = { url: "nomi-local://asset/p/assets/generated/rain-3.svg", suggestedName: "rain" };
     await expect(downloadAssetToDisk(payload)).resolves.toEqual({ ok: false, canceled: true });
     expect(mocks.showSaveDialog).toHaveBeenCalledWith({ defaultPath: "rain.svg" });
     expect(mocks.writeFile).not.toHaveBeenCalled();
-    await expect(downloadAssetToDisk(payload)).resolves.toEqual({ ok: true, path: "/chosen/version.svg" });
+    await expect(downloadAssetToDisk(payload)).resolves.toEqual({ ok: true, path: path.join(dir, "version.svg") });
     expect(mocks.writeFile).toHaveBeenCalledTimes(1);
-    expect(mocks.writeFile).toHaveBeenCalledWith("/chosen/version.svg", expect.anything());
+    expect(fs.readFileSync(path.join(dir, "version.svg"), "utf8")).toBe("本地素材");
   });
 
   it("改名场景：写到用户改后的路径（filePath ≠ 默认名），不崩", async () => {
-    mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: "/tmp/dl/我改的名.png" });
+    mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: path.join(dir, "我改的名.png") });
     const r = await downloadAssetToDisk({ url: "https://x.com/a.png", suggestedName: "默认名" });
-    expect(mocks.writeFile).toHaveBeenCalledWith("/tmp/dl/我改的名.png", expect.anything());
-    expect(r).toEqual({ ok: true, path: "/tmp/dl/我改的名.png" });
+    expect(fs.readFileSync(path.join(dir, "我改的名.png"))).toEqual(Buffer.from([1, 2, 3, 4]));
+    expect(r).toEqual({ ok: true, path: path.join(dir, "我改的名.png") });
   });
 
   it("根因：永不给保存对话框传父窗口——只收一个 options 参数（跨线程属主=搜狗输入法闪退源）", async () => {
-    mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: "/tmp/dl/a.png" });
+    mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: path.join(dir, "a.png") });
     await downloadAssetToDisk({ url: "https://x.com/a.png", suggestedName: "a" });
     const call = mocks.showSaveDialog.mock.calls[0];
     expect(call).toHaveLength(1);
@@ -76,7 +85,7 @@ describe("downloadAssetToDisk — 下载改名闪退根因修复的逻辑分支"
   });
 
   it("面包屑：进对话框前先落盘 open，返回后落 closed（原生崩溃时最后一行=崩点）", async () => {
-    mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: "/tmp/dl/a.png" });
+    mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: path.join(dir, "a.png") });
     await downloadAssetToDisk({ url: "https://x.com/a.png", suggestedName: "a" });
     const details = mocks.logBreadcrumb.mock.calls.map((c) => String(c[1]));
     expect(details[0]).toContain("save-dialog:open");
@@ -101,8 +110,8 @@ describe("downloadAssetToDisk — 下载改名闪退根因修复的逻辑分支"
     expect(second).toEqual({ ok: false, canceled: true });
     expect(mocks.showSaveDialog).toHaveBeenCalledOnce();
 
-    release?.({ canceled: false, filePath: "/tmp/dl/a.png" });
-    await expect(first).resolves.toEqual({ ok: true, path: "/tmp/dl/a.png" });
+    release?.({ canceled: false, filePath: path.join(dir, "a.png") });
+    await expect(first).resolves.toEqual({ ok: true, path: path.join(dir, "a.png") });
   });
 
   it("单飞闸用完即放：上一次结束后还能再下载（别把功能永久锁死）", async () => {
@@ -117,6 +126,50 @@ describe("downloadAssetToDisk — 下载改名闪退根因修复的逻辑分支"
     const r = await downloadAssetToDisk({ url: "https://x.com/a.png", suggestedName: "a" });
     expect(mocks.logCrash).toHaveBeenCalledWith("assets:download", expect.any(Error));
     expect(r).toEqual({ ok: false });
+  });
+
+  it("取回中连点只发一次，取回失败没有弹窗，下一次仍能保存", async () => {
+    const request = { url: "https://x.com/a.png" };
+    let fail!: (reason: Error) => void;
+    mocks.hardenedFetch.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const target = path.join(dir, "结果.png");
+    mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: target });
+    const first = downloadAssetToDisk(request);
+    const duplicate = downloadAssetToDisk(request);
+    fail(new Error("offline"));
+    const results = await Promise.allSettled([first, duplicate]);
+    expect(mocks.hardenedFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.showSaveDialog).not.toHaveBeenCalled();
+    expect(results).toEqual([
+      { status: "fulfilled", value: { ok: false } },
+      { status: "fulfilled", value: { ok: false, canceled: true } },
+    ]);
+    await expect(downloadAssetToDisk(request)).resolves.toEqual({ ok: true, path: target });
+    expect(fs.readFileSync(target)).toEqual(Buffer.from([1, 2, 3, 4]));
+  });
+
+  it.each(["短写", "盘满", "无法替换"])("%s保留原件且清掉自己的暂存，下一次可明确覆盖", async (failure) => {
+    const request = { url: "https://x.com/a.png" };
+    const target = path.join(dir, "交付.png");
+    fs.writeFileSync(target, "旧件");
+    mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: target });
+    if (failure === "无法替换") {
+      vi.spyOn(fs.promises, "rename").mockRejectedValueOnce(Object.assign(new Error("rename"), { code: "EIO" }));
+    } else {
+      mocks.writeFile.mockImplementationOnce(async (file) => {
+        await fs.promises.writeFile(file, Buffer.from([1]));
+        if (failure === "盘满") throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+      });
+    }
+    const result = await downloadAssetToDisk(request);
+    expect(fs.readFileSync(target, "utf8")).toBe("旧件");
+    expect(fs.readdirSync(dir)).toEqual(["交付.png"]);
+    expect(mocks.remember).not.toHaveBeenCalled();
+    expect(result).toEqual({ ok: false });
+    await expect(downloadAssetToDisk(request)).resolves.toEqual({ ok: true, path: target });
+    expect(fs.readFileSync(target)).toEqual(Buffer.from([1, 2, 3, 4]));
+    expect(fs.readdirSync(dir)).toEqual(["交付.png"]);
+    expect(mocks.remember).toHaveBeenCalledOnce();
   });
 
   it("用户取消 → {ok:false,canceled:true}，不写盘", async () => {
