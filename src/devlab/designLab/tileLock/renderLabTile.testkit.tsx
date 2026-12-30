@@ -10,7 +10,7 @@ import { releaseWorkbenchProjectRuntimeState } from '../../../workbench/project/
 import { designLabHoldCount } from '../labReadyHold'
 import { pendingSuspenseBoundaryCount } from '../labSuspenseProbe'
 import type { LabState } from '../labScreen'
-import { serializeTileDom } from './serializeTileDom'
+import { serializeTileDom } from './serializeTileDom.testkit'
 
 const FROZEN_LAB_NOW = Date.UTC(2026, 11, 29, 12, 0, 0)
 const nextMacrotask = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { LAB_SCREENS } from '../labScreens'
-import { registerTileLockGroup } from './runTileLockGroup'
-import { SCREEN_DIRS, TILE_LOCK_GROUPS, UNRENDERABLE_SCREENS, UNRENDERABLE_TILES } from './screenDirs'
+import { registerTileLockGroup } from './runTileLockGroup.testkit'
+import { SCREEN_DIRS, TILE_LOCK_GROUPS, UNRENDERABLE_SCREENS, UNRENDERABLE_TILES } from './screenDirs.testkit'
 
 registerTileLockGroup('08-primitives')
 

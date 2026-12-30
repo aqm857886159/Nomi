@@ -39,7 +39,7 @@
     // 测试和测试夹具不算产品代码。
     "!**/*.test.*!",
     "!**/{__tests__,testSupport,tests}/**!",
-    "!**/*{TestUtils,TestKit,testkit,TestHelpers,TestSupport,test.utils,testUtils,testFixtures,TestFixture,TestHarness}.ts!",
+    "!**/*{TestUtils,TestKit,testkit,TestHelpers,TestSupport,test.utils,testUtils,testFixtures,TestFixture,TestHarness}.{ts,tsx}!",
     "!electron/parity/**!",
     "!electron/capabilityCore/mcpGenerationOperationMemoryStore.ts!",
     "!electron/catalog/comfyuiWorkflowFixtures.ts!",

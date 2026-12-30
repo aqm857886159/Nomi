@@ -1,4 +1,4 @@
 // @vitest-environment jsdom
-import { registerTileLockGroup } from './runTileLockGroup'
+import { registerTileLockGroup } from './runTileLockGroup.testkit'
 
 registerTileLockGroup('04-storyboard-core')

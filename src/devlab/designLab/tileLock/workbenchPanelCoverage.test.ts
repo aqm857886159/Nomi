@@ -7,7 +7,7 @@ import {
   ENFORCED_WORKBENCH_DIRS,
   missingWorkbenchPanels,
   scanWorkbenchPanelCoverage,
-} from './workbenchPanelCoverage'
+} from './workbenchPanelCoverage.testkit'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 
