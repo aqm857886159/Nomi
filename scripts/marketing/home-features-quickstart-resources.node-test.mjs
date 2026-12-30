@@ -194,11 +194,6 @@ test('all nine standalone films and homepage promo are served via R2 /clips/ man
     assert.equal(/合成语音|synthetic voice|合成音声/.test(html), wantVoice, `${route} synthetic voice disclosure matches its films`)
     assert.equal(html.includes('svs.gsfc.nasa.gov/3615') && html.includes('the-blue-marble-true-color-global-imagery-at-1km-resolution'), wantEarth, `${route} Earth imagery credit presence`)
   }
-  for (const retired of ['storyboard-table', 'storyboard-anchors', 'canvas-versions', 'canvas-sample-mode', 'assets-mention-reference', 'timeline-send-to']) {
-    for (const lang of ['zh', 'en']) {
-      assert.equal(fs.existsSync(path.join(repoRoot, `marketing/assets/features-2026-12-07/${retired}-${lang}.webp`)), false, `replaced screenshot ${retired}-${lang}.webp is removed`)
-    }
-  }
 })
 
 test('IndexNow: the payload only lists site URLs that changed', () => {

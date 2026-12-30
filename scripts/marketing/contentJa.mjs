@@ -110,6 +110,9 @@ export const japanese = {
     macIntel: 'Intel搭載Mac', macIntelHint: `macOS ${macFloor}以降 · Intelプロセッサ · .dmg形式`,
     startedTitle: 'ダウンロードを開始しました',
     switchVersion: '違う版ですか？ 別の版を選ぶ',
+    windowsGuideTitle: 'Windowsで初めて起動するとき',
+    windowsGuideSummary: 'デジタル署名はありません。このサイトかNomiのGitHubからのみ入手してください。',
+    windowsSteps: ['ダウンロードした.exeを開きます。', '「WindowsによってPCが保護されました」と出たら「詳細情報」→「実行」を選びます。'],
     macGuideTitle: 'Macで初めて起動するとき',
     macGuideSummary: 'Appleの署名はありません。このサイトかNomiのGitHubからのみ入手してください。',
     macSteps: [

@@ -143,6 +143,9 @@ export const english = {
     macIntelHint: `macOS ${macFloor}+ · Intel processor · .dmg installer`,
     startedTitle: 'Your download has started',
     switchVersion: 'Wrong one? Pick another version',
+    windowsGuideTitle: 'First launch on Windows',
+    windowsGuideSummary: 'The installer is not signed. Download it only from this site or Nomi’s GitHub.',
+    windowsSteps: ['Open the downloaded .exe.', 'If “Windows protected your PC” appears, click More info, then Run anyway.'],
     macGuideTitle: 'First launch on macOS',
     macGuideSummary: 'The app is not signed by Apple. Download it only from this site or Nomi’s GitHub.',
     macSteps: [

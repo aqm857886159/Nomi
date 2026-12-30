@@ -486,6 +486,9 @@ async function auditDirectDownloads(browser) {
     'Windows download button resolves directly to the x64 installer',
   )
   await expectInstallerDownload(windowsPage, windowsUrl, 'Windows')
+  await expect(windowsPage.locator('#download-dialog[data-started="windows"] [data-windows-install-guide] ol')).toBeVisible()
+  await expect(windowsPage.locator('#download-dialog [data-mac-install-guide]')).toBeHidden()
+  await windowsPage.screenshot({ path: path.join(shotsDir, 'home-windows-install-guide.png') })
   await windowsContext.close()
 
   // 伪装 Mac 时连 userAgent 一起换：在 Windows 机器上跑时，真实 UA 里的 Windows 会先命中 Windows 分支。
@@ -507,7 +510,8 @@ async function auditDirectDownloads(browser) {
     'Apple silicon download button resolves directly to the arm64 installer',
   )
   await expectInstallerDownload(armPage, armUrl, 'Apple silicon')
-  await expect(armPage.locator('#download-dialog[data-started] [data-mac-install-guide] ol')).toBeVisible()
+  await expect(armPage.locator('#download-dialog[data-started="mac"] [data-mac-install-guide] ol')).toBeVisible()
+  await expect(armPage.locator('#download-dialog [data-windows-install-guide]')).toBeHidden()
   await armPage.screenshot({ path: path.join(shotsDir, 'home-mac-install-guide.png') })
   await armContext.close()
 

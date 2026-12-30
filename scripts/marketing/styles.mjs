@@ -4,7 +4,7 @@
 // 换行规则的唯一主人：body 上那一条 `text-wrap: balance`（会继承，全站文字自动带上）。
 // 不用 pretty：Chromium 的 pretty 对中文只避免末行剩 1 个字，剩 2 个字照样出现（12-13 实测：不加 70 处、全 pretty 41、全 balance 16）；
 // 超过 6 行的段落 Chromium 自动退回普通换行。别在各个选择器上再单独写 text-wrap；
-// 唯一例外是下载那三步（.mac-install-guide）：窄屏上照着做的说明要排到边再换行。
+// 唯一例外是下载那三步（.install-guide）：窄屏上照着做的说明要排到边再换行。
 import fs from 'node:fs'
 
 export const siteTokensCss = fs.readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
@@ -190,10 +190,10 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
 .download-option strong, .download-option small { display: block; }
 .download-option small { color: var(--fg-secondary); }
 .download-option > span:last-child { color: var(--accent); font-family: var(--font-mono); font-size: var(--text-caption); white-space: nowrap; }
-.mac-install-guide { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--fg-secondary); font-size: var(--text-caption); text-wrap: wrap; }
-.mac-install-guide > * + * { margin-top: var(--space-2); }
-.mac-install-guide-title { color: var(--fg-primary); }
-.mac-install-guide ol { padding-left: var(--space-4); }
+.install-guide { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--fg-secondary); font-size: var(--text-caption); text-wrap: wrap; }
+.install-guide > * + * { margin-top: var(--space-2); }
+.install-guide-title { color: var(--fg-primary); }
+.install-guide ol { padding-left: var(--space-4); }
 .mac-install-command { display: block; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
 .mac-install-copy { display: flex; align-items: flex-start; gap: var(--space-2); }
 .mac-install-copy .mac-install-command { flex: 1; min-width: 0; }
@@ -202,7 +202,8 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
 /* 安装包开下之后：标题换成「开始下载了」，第一次打开那三步排到最前。 */
 #download-dialog:not([data-started]) .when-started, #download-dialog[data-started] .when-choosing { display: none; }
 #download-dialog[data-started] .download-dialog-body { display: flex; flex-direction: column; }
-#download-dialog[data-started] .mac-install-guide { order: -1; margin-top: 0; font-size: var(--text-body); color: var(--fg-primary); }
+#download-dialog:not([data-started="windows"]) [data-windows-install-guide], #download-dialog[data-started="windows"] [data-mac-install-guide] { display: none; }
+#download-dialog[data-started] .install-guide { order: -1; margin-top: 0; font-size: var(--text-body); color: var(--fg-primary); }
 #download-title:focus { outline: none; }
 #download-dialog:not([data-started]) .download-switch > summary { display: none; }
 .download-switch > summary { margin-block: var(--space-3); font-size: var(--text-caption); color: var(--fg-secondary); }

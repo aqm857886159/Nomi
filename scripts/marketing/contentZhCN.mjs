@@ -144,6 +144,9 @@ export const zhCN = {
     macIntelHint: `macOS ${macFloor}+ · Intel 处理器 · .dmg 安装包`,
     startedTitle: '安装包开始下载了',
     switchVersion: '下错了？换一个版本',
+    windowsGuideTitle: 'Windows 第一次打开',
+    windowsGuideSummary: '安装包没有数字签名，请只从本页或 Nomi 的 GitHub 下载。',
+    windowsSteps: ['打开下载好的 .exe。', '弹出“Windows 已保护你的电脑”时，点“更多信息”，再点“仍要运行”。'],
     macGuideTitle: 'macOS 第一次打开',
     macGuideSummary: '安装包没有苹果签名，请只从本页或 Nomi 的 GitHub 下载。',
     macSteps: [

@@ -1,5 +1,5 @@
 // 点下载之后发生什么：跑页面里真正下发的那段脚本（homepageClientJs），配一份最小的假页面。
-// 两条要同时成立：安装包确实开始下；Mac 安装包开下时「第一次打开」那三步看得见。
+// 两条要同时成立：安装包确实开始下；开下时那台电脑「第一次打开」的放行办法看得见。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
@@ -17,7 +17,7 @@ function element(attributes = {}) {
     addEventListener(type, listener) { (listeners[type] ||= []).push(listener) },
     async emit(type) { for (const listener of listeners[type] ?? []) await listener({ preventDefault() {}, target: this }) },
     getAttribute(name) { return this.attributes[name] ?? null },
-    toggleAttribute(name, on) { if (on) this.attributes[name] = ''; else delete this.attributes[name] },
+    setAttribute(name, value) { this.attributes[name] = value },
     removeAttribute(name) { delete this.attributes[name] },
     querySelector: () => null,
     querySelectorAll: () => [],
@@ -63,7 +63,7 @@ async function visit({ platform, userAgent, architecture, search = '' }) {
   }
   vm.runInNewContext(homepageClientJs(downloadUrls, { home: false }), { document, navigator, location, history: { replaceState() {} }, URL, URLSearchParams })
   await flush()
-  return { button, dialog, options, requested, versions, title, order: () => list.order.map((option) => option.href), stepsVisible: () => dialog.open && 'data-started' in dialog.attributes }
+  return { button, dialog, options, requested, versions, title, order: () => list.order.map((option) => option.href), stepsFor: () => (dialog.open ? dialog.attributes['data-started'] : undefined) }
 }
 
 const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36'
@@ -75,37 +75,37 @@ for (const [name, identity, url] of [['苹果芯片 Chrome', mac('arm'), downloa
     const page = await visit(identity)
     await page.button.emit('click')
     assert.deepEqual(page.requested, [url])
-    assert.ok(page.stepsVisible())
+    assert.equal(page.stepsFor(), 'mac')
   })
   test(`${name}：打开 ?download=1，安装包开下且三步看得见`, async () => {
     const page = await visit({ ...identity, search: '?download=1' })
     assert.deepEqual(page.requested, [url])
-    assert.ok(page.stepsVisible())
+    assert.equal(page.stepsFor(), 'mac')
   })
 }
 
 test('认不出芯片的 Mac（Safari）：先让人选；点 Mac 安装包后弹窗不关、三步留在眼前', async () => {
   const page = await visit(mac(''))
   await page.button.emit('click')
-  assert.ok(page.dialog.open && !page.stepsVisible(), '还没开下，先选版本')
+  assert.ok(page.dialog.open && !page.stepsFor(), '还没开下，先选版本')
   assert.deepEqual(page.requested, [])
   await page.options.find((option) => option.getAttribute('href') === downloadUrls.macArm64).emit('click')
-  assert.ok(page.stepsVisible())
+  assert.equal(page.stepsFor(), 'mac')
 })
 
-test('弹窗里点 Windows 安装包：照旧关掉', async () => {
+test('弹窗里点 Windows 安装包：弹窗不关，换成 Windows 的放行办法', async () => {
   const page = await visit(mac(''))
   await page.button.emit('click')
   await page.options.find((option) => option.getAttribute('href') === downloadUrls.windowsX64).emit('click')
-  assert.equal(page.dialog.open, false)
+  assert.equal(page.stepsFor(), 'windows')
 })
 
 for (const search of ['', '?download=1']) {
-  test(`Windows ${search || '点按钮'}：直接开下，不弹任何东西`, async () => {
+  test(`Windows ${search || '点按钮'}：安装包开下，Windows 的放行办法看得见`, async () => {
     const page = await visit({ ...windows, search })
     if (!search) await page.button.emit('click')
     assert.deepEqual(page.requested, [downloadUrls.windowsX64])
-    assert.equal(page.dialog.open, false)
+    assert.equal(page.stepsFor(), 'windows')
   })
 }
 

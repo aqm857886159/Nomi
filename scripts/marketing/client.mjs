@@ -243,13 +243,14 @@ ${filmJs}${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
     })
   })
 
-  // 下载只走这一条路。Mac 安装包没有苹果签名，不照「第一次打开」那三步打不开，
-  // 所以开下的同时一定把三步留在眼前（data-started）；认不出芯片时先让人选。Windows 直接开下。
+  // 下载只走这一条路。两种安装包都没签名，第一次打开都会被系统拦一下，
+  // 所以开下的同时一定把那台电脑的放行办法留在眼前（data-started=mac / windows）；认不出芯片时先让人选。
   const downloadDialog = document.querySelector('#download-dialog')
-  const needsFirstOpenSteps = (url) => url === downloadUrls.macArm64 || url === downloadUrls.macX64
+  const systemOf = (url) => (url === downloadUrls.windowsX64 ? 'windows' : 'mac')
   const showDownloadDialog = (started) => {
     if (!downloadDialog || typeof downloadDialog.showModal !== 'function') return
-    downloadDialog.toggleAttribute('data-started', started)
+    if (started) downloadDialog.setAttribute('data-started', started)
+    else downloadDialog.removeAttribute('data-started')
     // 开下之后三个版本收起来，只留一行「换一个版本」；还在选版本时摊开。
     const versions = downloadDialog.querySelector('.download-switch')
     if (versions) versions.open = !started
@@ -264,15 +265,12 @@ ${filmJs}${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
     windowsOption?.parentElement.append(windowsOption)
   }
   const startDownload = (url) => {
-    if (!url) return showDownloadDialog(false)
-    if (needsFirstOpenSteps(url)) showDownloadDialog(true)
+    if (!url) return showDownloadDialog()
+    showDownloadDialog(systemOf(url))
     location.href = url
   }
   downloadDialog?.addEventListener('close', () => downloadDialog.removeAttribute('data-started'))
-  downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => {
-    if (needsFirstOpenSteps(link.getAttribute('href'))) showDownloadDialog(true)
-    else downloadDialog.close()
-  }))
+  downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => showDownloadDialog(systemOf(link.getAttribute('href')))))
 
   const resolvePlatformDownload = async () => {
     const platform = navigator.platform || ''

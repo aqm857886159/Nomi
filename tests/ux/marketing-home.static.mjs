@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
 import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/check-site-pricing.mjs'
 import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
@@ -133,6 +134,9 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
 
   // 价格：只有 prices.mjs 写得出价，带核对日期和「预估」；块外一个报价都没有。
   expect((html.match(/data-price-examples/g) || []).length === 1, 'one price block on the homepage')
+  expect((html.match(/data-price-table/g) || []).length === 1, 'one price table on the homepage')
+  expect(html.includes(PRICE_NOTES[locale]) && html.includes(PRICE_ESTIMATE_LABELS[locale]), 'the price table carries the source + checked date once and marks the amount column as an estimate')
+  expect(/<td class="price-official"><s>\$[\d.]+<\/s><\/td>/.test(html), 'the official price is struck through')
   expect(priceBlockProblems(html).length === 0, `price table is clean: ${priceBlockProblems(html).join('; ')}`)
   expect(findPriceMentions(pageText(html)).length === 0, 'no price outside the price table')
 
@@ -143,7 +147,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
 
   expect(!html.includes('author-dialog'), 'the maintainer WeChat dialog and its button are gone (the QR card and the plain-text ID replace them)')
   expect(html.includes('<dialog id="download-dialog"'), 'ambiguous platforms get an in-page download chooser')
-  expect((html.match(/data-mac-install-guide/g) || []).length === 2, 'dialog and no-JS fallback explain macOS first launch')
+  for (const system of ['mac', 'windows']) expect(html.split(`<section class="install-guide" data-${system}-install-guide>`).length === 3, `dialog and no-JS fallback explain first launch on ${system}`)
   expect(html.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), 'macOS damaged-app recovery uses the scoped quarantine command')
   expect(!html.includes('spctl --master-disable'), 'macOS guidance never disables Gatekeeper globally')
   expect((html.match(/data-download-nomi href="#download-options"/g) || []).length === 3, 'nav, hero and download-band buttons use the in-page fallback')
@@ -220,7 +224,7 @@ for (const { locale, home, quickstart, names, monterey, rightClick } of macFirst
       expect(options.length > 0 && options.every(([, , label]) => label.includes(requirement)), `${locale} ${page} ${arch} downloads must show ${requirement} for Electron ${releasedElectronVersion}`)
     }
   }
-  const guides = [...home.matchAll(/<section class="mac-install-guide" data-mac-install-guide>([\s\S]*?)<\/section>/g)].map((match) => match[1])
+  const guides = [...home.matchAll(/<section class="install-guide" data-mac-install-guide>([\s\S]*?)<\/section>/g)].map((match) => match[1])
   const tip = quickstart.match(/<section [^>]*id="step-install"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? ''
   expect(guides.length === 2, `${locale} macOS guide renders in the dialog and the no-JS fallback`)
   for (const [where, text] of [...guides.map((guide) => ['guide', guide]), ['quickstart tip', tip]]) {

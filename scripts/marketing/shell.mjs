@@ -171,8 +171,8 @@ function renderMacInstallGuide(content, commandId = '') {
     ? `<div class="mac-install-copy"><code class="mac-install-command" id="${commandId}">${escapeText(content.download.macCommand)}</code>${renderCopyButton(commandId, content.htmlLang)}</div>`
     : `<code class="mac-install-command">${escapeText(content.download.macCommand)}</code>`
   const steps = content.download.macSteps.map((step) => `<li>${escapeText(step)}</li>`).join('')
-  return `<section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">${escapeText(content.download.macGuideTitle)}</strong>
+  return `<section class="install-guide" data-mac-install-guide>
+  <strong class="install-guide-title">${escapeText(content.download.macGuideTitle)}</strong>
   <p>${escapeText(content.download.macGuideSummary)}</p>
   <ol>${steps}</ol>
   <p>${escapeText(content.download.macDamaged)}</p>
@@ -180,15 +180,23 @@ function renderMacInstallGuide(content, commandId = '') {
 </section>`
 }
 
+function renderWindowsInstallGuide(content) {
+  return `<section class="install-guide" data-windows-install-guide>
+  <strong class="install-guide-title">${escapeText(content.download.windowsGuideTitle)}</strong>
+  <p>${escapeText(content.download.windowsGuideSummary)}</p>
+  <ol>${content.download.windowsSteps.map((step) => `<li>${escapeText(step)}</li>`).join('')}</ol>
+</section>`
+}
+
 function renderDialogs(content) {
   return `<dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title" tabindex="-1"><span class="when-choosing">${escapeText(content.download.title)}</span><span class="when-started">${escapeText(content.download.startedTitle)}</span></strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
-  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>${escapeText(content.download.switchVersion)}</summary><div class="download-options">${renderDownloadOptions(content)}</div></details>${renderMacInstallGuide(content, 'mac-install-command')}</div>
+  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>${escapeText(content.download.switchVersion)}</summary><div class="download-options">${renderDownloadOptions(content)}</div></details>${renderWindowsInstallGuide(content)}${renderMacInstallGuide(content, 'mac-install-command')}</div>
 </dialog>`
 }
 
 function renderNoScriptDownload(content) {
-  return `<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>${escapeText(content.download.title)}</h2><div class="download-options">${renderDownloadOptions(content)}</div>${renderMacInstallGuide(content)}</div></section></noscript>`
+  return `<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>${escapeText(content.download.title)}</h2><div class="download-options">${renderDownloadOptions(content)}</div>${renderWindowsInstallGuide(content)}${renderMacInstallGuide(content)}</div></section></noscript>`
 }
 
 // Tripo 联盟计划（走 impact.com）的站点归属验证：它抓首页 <head> 找这一行，原样照抄、不能改写法。
