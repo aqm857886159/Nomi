@@ -133,9 +133,14 @@ describe('SkillLibraryContent', () => {
       })
       type(state.items[0].label)
       expect(cards()).toEqual(['skill:camera-previs-guide'])
-      act(() => container.querySelector<HTMLButtonElement>('[data-skill-card]')!.click())
+      const source = container.querySelector<HTMLButtonElement>('[data-skill-card]')!
+      source.focus()
+      act(() => source.click())
       expect(container.querySelector('[data-skill-detail]')?.getAttribute('data-skill-detail')).toBe('camera-previs-guide')
-      act(() => container.querySelector<HTMLButtonElement>('[data-detail-close]')!.click())
+      const close = container.querySelector<HTMLButtonElement>('[data-detail-close]')!
+      close.focus()
+      act(() => close.click())
+      expect(document.activeElement).toBe(source)
       type('')
       expect(cards()).toHaveLength(2)
       expect(container.querySelector('[data-library-mine-empty]')).toBeNull()

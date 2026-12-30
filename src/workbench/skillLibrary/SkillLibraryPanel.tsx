@@ -8,6 +8,7 @@
  * 版本戳与安全校验都在主进程 skillPackage.ts。创建只走 AI（复用创作区「让 AI 帮我写技能」）。
  */
 import React, { type JSX } from 'react'
+import { useFocusReturn } from '@mantine/hooks'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconUpload, IconWand } from '@tabler/icons-react'
@@ -92,6 +93,8 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
     () => (selectedDirectory ? allEntries.find((entry) => skillDirectory(entry) === selectedDirectory) ?? null : null),
     [allEntries, selectedDirectory],
   )
+  // 详情关闭即卸载。仅在直接关闭时回到来处，发送、删除不从新目标抢焦点。
+  const returnToSkill = useFocusReturn({ opened: selected !== null, shouldReturnFocus: false })
   const blocked = useWorkbenchStore(s => selected ? skillConflict(s, selected.skill.name) : undefined)
   const authorBlocked = useWorkbenchStore(s => skillConflict(s, SKILL_AUTHOR_KEY))
 
@@ -405,7 +408,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
         <SkillDetail
           entry={selected}
           addToChatBlockedReason={needsProjectReason ?? (blocked ? t(blocked) : undefined)}
-          onClose={() => setSelectedDirectory(null)}
+          onClose={() => { setSelectedDirectory(null); returnToSkill() }}
           onAddToChat={() => handleAddToChat(selected.skill)}
           onExport={() => { void handleExport(selected.skill) }}
           onDelete={selected.skill.origin === 'user' ? () => { void handleDelete(selected.skill); setSelectedDirectory(null) } : undefined}

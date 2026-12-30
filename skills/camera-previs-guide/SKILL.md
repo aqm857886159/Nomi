@@ -21,7 +21,7 @@ metadata:
         en: "Pure Markdown camera-control & clay previs guide: 137-template catalog, prompt anatomy, stills-first QA, failure ladder & rig physics (no bulk media)."
       creatorSummary:
         zh-CN: "先定好机位和镜头走法，附 137 套常用运镜参考和静态画面自查方法。"
-        en: "Plan camera angles and movement up front with 137 shot templates and stills-first checks."
+        en: "137 shot templates to plan camera moves and check stills."
       appliesTo:
         - text
         - image
