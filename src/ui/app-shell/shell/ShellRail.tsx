@@ -14,6 +14,7 @@ import { Drawer } from '@mantine/core'
 import { useWindowEvent } from '@mantine/hooks'
 import { IconBooks, IconBulb, IconFileText, IconFolder, IconLayoutSidebarLeftCollapse, IconListTree, IconPlus, IconRoute } from '@tabler/icons-react'
 import { NOMI_OVERLAY_Z_INDEX, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchIconButton, useFloatingOutsideDismiss } from '../../../design'
+import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { lazyWithChunkBoundary } from '../../chunkBoundary'
 import type { CategoryTreeActions } from '../../../workbench/sidebar/CategoryTree'
@@ -212,6 +213,8 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   // （#1136 复核实测：在素材抽屉里双击开全屏预览，按 Esc 预览和抽屉一起没了）。所以不用 Drawer 自带的 closeOnEscape。
   useWindowEvent('keydown', (event) => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !open) return
+    // 上层可能已在捕获期卸载。输入层会保留到这次 Escape 派发完，DOM 此时可能已经查不到它。
+    if (drawerNode && modalInputLayerCovers(drawerNode)) return
     const ownDialog = drawerNode?.closest('[role="dialog"]') ?? null
     const otherLayer = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].some((node) => node !== ownDialog && !ownDialog?.contains(node))
     if (!otherLayer) setOpen(null)

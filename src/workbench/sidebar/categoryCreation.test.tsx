@@ -3,6 +3,7 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { openModalInputLayer } from '../../design/modalInputLayer'
 import i18n from '../../i18n'
 import { ShellRail } from '../../ui/app-shell/shell/ShellRail'
 import { useShellLayoutStore } from '../../ui/app-shell/shell/shellLayoutStore'
@@ -43,6 +44,27 @@ afterEach(async () => {
   await act(async () => root.unmount())
   document.body.replaceChildren()
   vi.unstubAllGlobals()
+})
+
+it('上层在捕获阶段关闭后，同一次 Escape 留在抽屉，下一次才关闭抽屉', async () => {
+  const original = panel()
+  expect(original).toBeTruthy()
+  const modal = openModalInputLayer()
+  const escape = async () => act(async () => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  })
+  try {
+    // 与 modalInputLayer.test.ts 的 Mantine 捕获期卸载用例相同，这里让真实 ShellRail 接冒泡。
+    window.addEventListener('keydown', modal.close, { once: true, capture: true })
+    await escape()
+    expect(modal.isTop()).toBe(false)
+    expect(panel()).toBe(original)
+    await escape()
+    expect(panel()).toBeNull()
+  } finally {
+    window.removeEventListener('keydown', modal.close, true)
+    modal.close()
+  }
 })
 
 it('目录加号只打开命名，Esc 留在抽屉，重开不重放，确认才增加一组', async () => {
