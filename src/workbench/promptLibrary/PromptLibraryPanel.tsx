@@ -9,7 +9,7 @@
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconBulb, IconPlus, IconRefresh } from '@tabler/icons-react'
+import { IconPlus, IconRefresh } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { DesignEmptyState, DesignSearchInput, NomiLoadingMark, NomiSegmented, WorkbenchIconButton } from '../../design'
 import { showInfoToast } from '../../utils/showInfoToast'
@@ -20,7 +20,7 @@ import { applyPromptReferenceImages } from '../generationCanvas/nodes/promptRefe
 import { matchesPromptQuery, type LibraryPrompt, type PromptCategory } from '../api/promptLibraryApi'
 import { isBuiltinPromptSourceId } from '../../../electron/shared/contracts/promptLibrary'
 import { usePromptLibrary } from './usePromptLibrary'
-import { useUserPrompts } from './useUserPrompts'
+import { useUserPrompts, type UseUserPrompts } from './useUserPrompts'
 import { PromptCard } from './PromptCard'
 import { UserPromptComposer } from './UserPromptComposer'
 import { clearUnsavedPromptComposerSession, readUnsavedPromptComposerSession } from './userPromptList'
@@ -60,6 +60,13 @@ type PromptLibraryContentProps = {
 
 type Selected = { prompt: LibraryPrompt; rect?: DOMRect | null; requestId?: number }
 
+// 只在已读到完整个人库且确实为空时露出内置卡。类型过滤、搜索和编辑都不能替代判空。
+function personalListState(category: string, hasEditor: boolean, source: UseUserPrompts) {
+  if (category !== LIBRARY_SECTION_MINE || hasEditor || source.items.length) return 'normal'
+  if (source.loading || source.loaded === false) return 'loading'
+  return source.error == null ? 'builtins' : 'failed'
+}
+
 export function PromptLibraryContent({ host, toolbarHost, className }: PromptLibraryContentProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const page = host === 'page'
@@ -90,7 +97,7 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
     consumeContentDeepLink(requestId)
     if (matched) {
       setSelected({ prompt: matched, rect: null, requestId })
-    } else if (!failed && !user.error) {
+    } else if (!failed && user.error == null) {
       showInfoToast(t('libraries.prompt.deepLinkNotFound', { slug }), `prompt-deep-link:${slug}`)
     }
   }, [pendingDeepLink, loading, userLoading, loaded, userLoaded, failed, user.error, items, user.items, t])
@@ -127,11 +134,18 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
   const width = useElementWidth(scrollElementRef, 'content') ?? 0
   const columns = libraryColumns(width, { minCardWidth: spec.minCardWidth, gap: spec.columnGap, max: spec.maxColumns })
   const trimmedQuery = query.trim()
-  const views = React.useMemo(() => librarySectionsView(sections, {
-    category,
-    match: trimmedQuery ? (prompt) => matchesPromptQuery(prompt, trimmedQuery) : undefined,
-    homeCount: libraryHomeCount(columns),
-  }), [sections, category, trimmedQuery, columns])
+  const mine = personalListState(category, composing || editing !== null, user)
+  const mineFailed = mine === 'failed'
+  const showBuiltins = mine === 'builtins'
+  const effectiveCategory = showBuiltins ? LIBRARY_CATEGORY_ALL : category
+  const views = React.useMemo(() => librarySectionsView(
+    showBuiltins ? sections.filter((section) => section.segment === 'builtin') : sections,
+    {
+      category: effectiveCategory,
+      match: trimmedQuery ? (prompt) => matchesPromptQuery(prompt, trimmedQuery) : undefined,
+      homeCount: libraryHomeCount(columns),
+    },
+  ), [sections, showBuiltins, effectiveCategory, trimmedQuery, columns])
 
   const handleOpen = React.useCallback((prompt: LibraryPrompt, rect: DOMRect) => setSelected({ prompt, rect }), [])
 
@@ -241,20 +255,20 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
 
   // 内置与公开库是同一次读取（主进程聚合，公开库离线时用磁盘缓存 / 打包快照兜底）；只有整次读取没回来才走这两种状态。
   // 我的库是另一次读取，照常列在它们上面（LibraryStates 板：只影响那一段）。
-  const publicPending = !items.length && category !== LIBRARY_SECTION_MINE
-  const status = publicPending && loading ? (
+  const publicPending = !items.length && effectiveCategory !== LIBRARY_SECTION_MINE
+  const status = mine === 'loading' || (publicPending && (!loaded || loading)) ? (
     <div className="flex flex-col items-center justify-center gap-3 py-16 text-nomi-ink-40" data-library-loading>
       <NomiLoadingMark size={28} />
       <span className="text-caption">{t('libraries.prompt.fetching')}</span>
     </div>
-  ) : publicPending && error ? (
-    <div data-library-error title={error}>
+  ) : mineFailed || (publicPending && (failed || error != null)) ? (
+    <div data-library-error role="alert" title={mineFailed ? undefined : error ?? undefined}>
       <DesignEmptyState
         title={t('libraries.prompt.fetchFailed')}
-        description={t('libraries.prompt.fetchFailedHint')}
+        description={mineFailed ? undefined : t('libraries.prompt.fetchFailedHint')}
         density="inline"
         action={(
-          <button type="button" onClick={reload} data-library-retry className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-pill border border-nomi-line bg-transparent px-3 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
+          <button type="button" onClick={mineFailed ? user.reload : reload} data-library-retry className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-pill border border-nomi-line bg-transparent px-3 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink">
             <IconRefresh size={14} stroke={1.8} aria-hidden="true" />{t('common.retry')}
           </button>
         )}
@@ -262,16 +276,7 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
     </div>
   ) : null
   const hasRows = views.some((view) => view.items.length > 0)
-  const mineEmpty = category === LIBRARY_SECTION_MINE && !trimmedQuery && !composer && user.items.length === 0
-  const emptyState = mineEmpty ? (
-    <div className="flex min-h-full items-center justify-center" data-library-mine-empty>
-      <DesignEmptyState
-        icon={<span className="grid size-11 place-items-center rounded-panel bg-nomi-ink-05 text-nomi-ink-40"><IconBulb size={20} stroke={1.5} /></span>}
-        title={t('libraries.prompt.noMine')}
-        description={t('libraries.prompt.mineEmptyHint')}
-      />
-    </div>
-  ) : !hasRows && !composer && !status ? (
+  const emptyState = !hasRows && !composer && !status ? (
     <div data-library-no-match>
       <DesignEmptyState
         title={t('libraries.prompt.noMatch')}
@@ -308,7 +313,7 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
       keyOf={keyOf}
       renderItem={renderCard}
       onShowAll={setCategory}
-      showCounts={category !== LIBRARY_CATEGORY_ALL || Boolean(trimmedQuery)}
+      showCounts={effectiveCategory !== LIBRARY_CATEGORY_ALL || Boolean(trimmedQuery)}
       scrollRef={setScrollElement}
       footer={status}
       className={page ? 'pb-8 pr-1' : 'px-3 pb-3 pt-1'}
