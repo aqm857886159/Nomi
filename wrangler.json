@@ -2,6 +2,7 @@
   "name": "nomi",
   "compatibility_date": "2026-05-04",
   "main": "./worker/index.ts",
+  "workers_dev": true,
   "build": {
     "command": "node scripts/site/check-shallow-site-build.mjs --wrangler",
     "watch_dir": "./worker"

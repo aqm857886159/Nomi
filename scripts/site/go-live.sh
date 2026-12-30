@@ -13,6 +13,7 @@ L=$(mktemp -d) || exit 1
 export NODE_USE_ENV_PROXY=1
 clean() { state=$(git status --porcelain) && [ -z "$state" ] || fail "无法确认工作区干净，先检查本地改动"; }
 clean
+git merge-base --is-ancestor HEAD origin/main || echo "提醒：这一版还不在主线上。它上线以后，谁再从主线发，会把它盖掉"
 # check:site 先生成文档、页面和站点地图再核对，并且不改写入库素材。独立演示在这里补打包。
 { pnpm run check:site &&
   pnpm run build:site-demo && node scripts/check-site-live-demos.mjs --built; } > "$L/查" 2>&1 ||
@@ -26,12 +27,30 @@ d=json.load(open("wrangler.json"))
 if d["name"]!="nomi" or d.pop("durable_objects")!={"bindings":[{"name":"DOWNLOAD_COUNTER","class_name":"DownloadCounter"}]} or d.pop("migrations")!=[{"tag":"v1-download-counter","new_sqlite_classes":["DownloadCounter"]}]:
     raise SystemExit("计数器配置变化，先核对预览和迁移方式")
 d["preview_urls"]=True
+d.setdefault("triggers",{}).setdefault("crons",[])
 with tempfile.NamedTemporaryFile(mode="w", dir=".", suffix=".json", delete=False) as f:
     json.dump(d,f)
     print(f.name)
 ') || fail "无法生成预览配置"
-trap 'rm -f "$C"' EXIT
+T="${C%.json}.crons.json"
+trap 'rm -f "$C" "$T"' EXIT
 worker() { npx --yes wrangler@4 "$@" --name nomi --config "$C"; }
+# 定时不跟着版本切换走，得单独设。读和写都用上面那份配置，只换里面的定时。
+triggers() {
+  python3 -I -c '
+import json, sys
+d=json.load(open(sys.argv[1])); d["triggers"]["crons"]=json.loads(sys.argv[3])
+json.dump(d,open(sys.argv[2],"w"))
+' "$C" "$T" "$1" && C="$T" FORCE_COLOR=0 worker triggers deploy "${@:2}"
+}
+# 只读：线上的定时、workers.dev 和预览地址，和这份配置有没有差别。
+crons_are() { triggers "$1" --dry-run --show-diff > "$L/定时" 2>&1 && grep -q '^No changes detected' "$L/定时"; }
+# 线上现在的定时：拿「一条都没有」去比，被减掉的就是现有的。读出来再比一次，对得上才算数。
+crons_now() {
+  local now='[]'
+  crons_are "$now" || { now=$(python3 -I -c 'import json, re, sys; print(json.dumps(re.findall(r"^-\s+\"([^\"]+)\"", sys.stdin.read(), re.M)))' < "$L/定时") && crons_are "$now"; } && echo "$now"
+}
+set_crons() { triggers "$1" > "$L/设定时" 2>&1 && crons_are "$1"; }
 # 只读结构化回执。不把部署留言、分流第一项或部署 ID 当作可退的版本。
 receipt() {
   python3 -I -c '
@@ -63,6 +82,9 @@ else:
 ' "$@"
 }
 current() { worker deployments status --json | receipt status; }
+crons=$(python3 -I -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))["triggers"]["crons"]))' "$C") &&
+  crons_before=$(crons_now) || fail "线上的定时读不出来，或者 workers.dev、预览地址和配置不一样，未上线，详见 $L/定时"
+echo "定时：线上现在 $crons_before，这一版 $crons"
 if [ "$#" = 0 ]; then
   before=$(current) || fail "旧版不是可确认的单版本全量部署，未上线"
   read -r previous OLD <<< "$before"
@@ -96,6 +118,12 @@ if ! node scripts/site/click-site.mjs; then
   fail "线上检查失败，已核对回退至 $OLD 的全量部署，边缘传播仍需确认"
 fi
 ours
+# 线上点通了才动定时，所以上面退回旧版的时候，定时还是发布前的样子。
+if ! set_crons "$crons"; then
+  set_crons "$crons_before" && fail "已上线 $V，线上点击通过，但定时没设成，已恢复成发布前的 $crons_before。未通知，详见 $L/设定时"
+  fail "已上线 $V，线上点击通过，但定时没设成，也没能确认恢复，立即核查定时"
+fi
+echo "定时已设好，读回来是 $crons"
 [ "$settled" = 1 ] || fail "已提交切换，线上点击通过，但传播未确认。未回退、未通知"
 echo "✅ 已上线 $V（上一版 $OLD）"
 node scripts/site/indexnow-notify.mjs --send 2>&1 | tail -1 || fail "已上线，只有 IndexNow 通知失败，勿重复上线"
