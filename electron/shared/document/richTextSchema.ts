@@ -6,7 +6,7 @@ import type { Node as ProseMirrorNode, Schema } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 
 import { SurfacePortWireError } from '../surfacePortBinding'
-import { normalizeWorkbenchContentJson, unreadDocumentContent } from './documentContent'
+import { unreadDocumentContent } from './documentContent'
 
 // ==高亮== 输入/粘贴规则：Tiptap 默认规则要求 `==` 前是行首或空白，中文「这是==重点==」
 // 无空格场景会失效；这里放宽为任意位置触发，对齐 ColaMD 的 `/==([^=]+)==/`。
@@ -56,10 +56,23 @@ export function parseRichText(body: unknown, schema = richTextSchema()): ProseMi
   }
 }
 
-/** Only a script uses this write policy. Canvas text has its own append contract. */
-export function assertWritableScript(body: unknown): void {
-  if (parseRichText(editorDocumentContent(body as JSONContent))) return
-  // 旧稿里的空文本会在打开时去掉。只允许无损归一，再交给同一份编辑器规则，写入仍保留原块。
-  if (!unreadDocumentContent(body) && parseRichText(editorDocumentContent(normalizeWorkbenchContentJson(body)))) return
+// 只清掉旧稿行内的空字。不能用展示用的归一结果写回，它会给损坏的列表等补上子块。
+function withoutEmptyText(node: JSONContent): JSONContent {
+  if (!Array.isArray(node?.content)) return node
+  const inline = node.type && richTextSchema().nodes[node.type]?.inlineContent
+  const kept = inline ? node.content.filter(child =>
+    child?.type !== 'text' || child.text !== '' || Object.keys(child).some(key => key !== 'text' && key !== 'type'),
+  ) : node.content
+  return { ...node, content: kept.map(withoutEmptyText) }
+}
+
+/** Return precisely the script blocks that passed the editor's check. Canvas text has its own append contract. */
+export function assertWritableScript(body: unknown): JSONContent {
+  const original = body as JSONContent
+  if (original?.type === 'doc' && !unreadDocumentContent(original)) {
+    if (parseRichText(editorDocumentContent(original))) return original
+    const cleaned = withoutEmptyText(original)
+    if (parseRichText(editorDocumentContent(cleaned))) return cleaned
+  }
   throw new SurfacePortWireError('document_read_only')
 }

@@ -44,7 +44,7 @@ export function withDocumentWritten(
   current: ProjectRecord,
   documentId: string | undefined,
   mutation: DocumentWholeWrite,
-  assertWritableScript: (body: unknown) => void,
+  assertWritableScript: typeof import('../shared/document/richTextSchema').assertWritableScript,
 ): { record: ProjectRecord; receipt: DocumentWriteResult } {
   const payload = record(current.payload)
   const { documents, at } = locate(payload, documentId)
@@ -53,8 +53,8 @@ export function withDocumentWritten(
   const id = typeof document.id === 'string' && document.id.trim() ? document.id : mintDocumentId()
   const original = documents[at] === document ? document.contentJson : documents[at]
   // Keep legacy plain text, empty drafts and malformed envelopes on their existing path.
-  if (record(original).type === 'doc') assertWritableScript(original)
-  const contentJson = writeDocumentContent(original, mutation)
+  const checked = record(original).type === 'doc' ? assertWritableScript(original) : original
+  const contentJson = writeDocumentContent(checked, mutation)
   const written = { version: 1, title: '', ...document, id, contentJson, updatedAt: Date.now() }
   const next = [...documents]
   next[at] = written

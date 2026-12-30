@@ -1,3 +1,4 @@
+import { sameDocumentContent } from './creation/sameDocumentContent'
 import { mintDocumentId, normalizeWorkbenchContentJson } from '../../electron/shared/document/documentContent'
 
 export type WorkbenchDocument = {
@@ -29,13 +30,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+// 读盘、恢复到会话各会规整一次。原稿只跟本次正文走，不写进项目，也不按文稿号跨项目沿用。
+const scriptSources = new WeakMap<object, { original: object; displayed: object }>()
+export function scriptSourceForWrite(content: unknown): unknown {
+  const restored = isRecord(content) && scriptSources.get(content)
+  return restored && (restored.displayed === content || sameDocumentContent(restored.displayed, content)) ? restored.original : content
+}
+
+// 撤销会生成新的 JSON。只有恢复到同一份正文时，才重新核这次打开的原稿。
+export function retainScriptSourceOnEdit(previous: unknown, next: unknown): void {
+  const restored = isRecord(previous) && scriptSources.get(previous)
+  if (restored && isRecord(next)) scriptSources.set(next, restored)
+}
+
 export function normalizeWorkbenchDocument(input: unknown): WorkbenchDocument {
   if (!isRecord(input)) return createDefaultWorkbenchDocument()
+  const contentJson = normalizeWorkbenchContentJson(input.contentJson)
+  const source = scriptSourceForWrite(input.contentJson)
+  if (isRecord(source) && Object.keys(source).length) scriptSources.set(contentJson, { original: source, displayed: contentJson })
   return {
     id: typeof input.id === 'string' && input.id.trim() ? input.id.trim() : mintDocumentId(),
     version: 1,
     title: typeof input.title === 'string' ? input.title : '',
-    contentJson: normalizeWorkbenchContentJson(input.contentJson),
+    contentJson,
     updatedAt: typeof input.updatedAt === 'number' && Number.isFinite(input.updatedAt) ? input.updatedAt : Date.now(),
   }
 }

@@ -21,7 +21,7 @@ import { SurfacePortWireError } from '../../../electron/shared/surfacePortBindin
 import { documentContentHash, documentPlainText, writeDocumentContent } from '../../../electron/shared/document/documentContent'
 import { assertWritableScript } from '../../../electron/shared/document/richTextSchema'
 import { assertDocumentWritePreconditions } from '../creation/documentWriteTarget'
-import type { WorkbenchDocument } from '../workbenchTypes'
+import { scriptSourceForWrite, type WorkbenchDocument } from '../workbenchTypes'
 import { useWorkbenchStore, type WorkspaceMode } from '../workbenchStore'
 
 export type DocumentSessionState = Readonly<{ revision: number; contentHash: string; anchor: DocumentAnchorRef }>
@@ -65,6 +65,11 @@ function assertDocumentTarget(target: TargetRef, documentId: string): Extract<Ta
   return target
 }
 
+// 两个助手写入口都要先核对目标原稿；人仍可在编辑器里处理隔离后留下的可读部分。
+export function assertWritableDocument(document: WorkbenchDocument) {
+  return assertWritableScript(scriptSourceForWrite(document.contentJson))
+}
+
 const baselineDocumentPort: DocumentSessionPort = Object.freeze({
   readFullText: () => documentPlainText(activeDocument().contentJson),
   readSelectionText: () => positionUnavailable(),
@@ -75,10 +80,9 @@ const baselineDocumentPort: DocumentSessionPort = Object.freeze({
     // 带位置的写入（光标/选区/文末哈希；插入必带位置，见 bindDocumentWrite）只有编辑器能验；这里只认整篇，直接改 store。
     if (operation === 'insert' || anchor.kind !== 'whole-document') positionUnavailable()
     assertDocumentWritePreconditions(preconditions.document, documentSessionState(document))
-    // 只读稿没有增强端口。按目标稿的原文和编辑器同判，不能拿归一后的纯文字判断格式。
-    assertWritableScript(document.contentJson)
+    const checked = assertWritableDocument(document)
     useWorkbenchStore.getState().setWorkbenchDocument({
-      ...document, contentJson: writeDocumentContent(document.contentJson, { operation, content }), updatedAt: Date.now(),
+      ...document, contentJson: writeDocumentContent(checked, { operation, content }), updatedAt: Date.now(),
     })
     const settled = documentSessionState(activeDocument())
     return Object.freeze({ applied: true as const, revision: settled.revision, contentHash: settled.contentHash })

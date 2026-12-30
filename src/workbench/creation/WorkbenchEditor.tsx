@@ -30,7 +30,7 @@ import {
   resolveDocumentWriteRange,
   type DocumentTextReader,
 } from './documentWriteTarget'
-import { documentSessionState, overrideDocumentSessionPort, type DocumentSessionPort } from '../project/documentSessionPort'
+import { assertWritableDocument, documentSessionState, overrideDocumentSessionPort, type DocumentSessionPort } from '../project/documentSessionPort'
 import { sameDocumentContent } from './sameDocumentContent'
 
 /** 离开一篇时留下的撤销记录，回来接着用（怎么认、什么时候放掉见 NomiEditorOwner.leftUndo）。 */
@@ -322,6 +322,7 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
             : input.operation === 'replace' ? { from: 0, to: size }
               : (() => { throw new SurfacePortWireError('document_position_unavailable') })()
           : resolveDocumentWriteRange(documentReader(), input.target.anchor, input.operation)
+        assertWritableDocument(liveDocument())
         const end = tools.applyAtRange(input.content, range)
         if (end === null) throw new SurfacePortWireError('capability_input_invalid')
         const { revision, contentHash } = documentSessionState(liveDocument())

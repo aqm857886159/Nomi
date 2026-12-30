@@ -14,7 +14,8 @@ import { markdownToTiptapContent } from "../shared/document/markdownToTiptap";
 import { handleCapabilityApply } from "../../src/workbench/capability/capabilityApplyHandler";
 import { getDocumentSessionPort, writeDocumentThroughSessionPort } from "../../src/workbench/project/documentSessionPort";
 import { createProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
-import type { WorkbenchProjectRecordV1 } from "../../src/workbench/project/projectRecordSchema";
+import { normalizePayloadWithQuarantine } from "../../src/workbench/project/projectNormalize";
+import { createDefaultWorkbenchProjectPayload, type WorkbenchProjectRecordV1 } from "../../src/workbench/project/projectRecordSchema";
 import { setActiveWorkbenchProjectSaveTarget } from "../../src/workbench/project/workbenchProjectSession";
 import { useWorkbenchStore, type WorkspaceMode } from "../../src/workbench/workbenchStore";
 import { createDefaultWorkbenchDocument } from "../../src/workbench/workbenchTypes";
@@ -226,6 +227,42 @@ describe("whole-script format protection", () => {
       const t = i18n.getFixedT(lng);
       expect(laneToolFailureSummary((key) => t(key as never), laneToolPublicFailure(result.failure))).toBe(i18n.t("generationCommon.textDocument.unread", { lng }));
     }
+  });
+
+  it("checks the stored script behind an editable projection in both session ports", async () => {
+    const { host, unmount } = await openScript();
+    const { write, saved } = await act(connectOutside);
+    const clean = { ...createDefaultWorkbenchDocument(), contentJson: script("第一场") };
+    const mixed = { ...clean, contentJson: { type: "doc", content: [...clean.contentJson.content, { type: "futureBlock" }] } };
+    const missing = { ...createDefaultWorkbenchDocument(), contentJson: {
+      type: "doc", content: [{ type: "taskList", content: [{ type: "taskItem", attrs: { checked: false } }] }],
+    } };
+    const { payload, quarantined } = normalizePayloadWithQuarantine({
+      ...createDefaultWorkbenchProjectPayload(), workbenchDocuments: [mixed, missing], activeDocumentId: mixed.id,
+    });
+    expect(quarantined).toMatchObject([{ container: "documentPart", raw: mixed }]);
+    const store = useWorkbenchStore.getState();
+    act(() => store.hydrateWorkbenchDocuments(payload.workbenchDocuments!, mixed.id));
+    expect(host.querySelector(".tiptap")?.textContent).toBe("第一场");
+    const editor = host.querySelector<TiptapEditorHTMLElement>(".tiptap")!.editor!;
+    act(() => { editor.commands.insertContent("补记"); });
+    expect(getDocumentSessionPort().readFullText()).toContain("补记");
+    act(() => { editor.commands.undo(); });
+    expect(getDocumentSessionPort().readFullText()).toBe("第一场");
+    const before = JSON.stringify(useWorkbenchStore.getState().workbenchDocuments);
+    expect.soft(await write("append", addition)).toMatchObject({ code: "document_read_only" });
+    await unmount();
+    store.setActiveDocumentId(missing.id);
+    expect.soft(await write("append", addition)).toMatchObject({ code: "document_read_only" });
+    store.setActiveDocumentId(mixed.id);
+    expect.soft(await write("replace", addition)).toMatchObject({ code: "document_read_only" });
+    expect.soft(JSON.stringify(useWorkbenchStore.getState().workbenchDocuments)).toBe(before);
+    expect.soft(saved).not.toHaveBeenCalled();
+
+    store.hydrateWorkbenchDocuments([clean], clean.id);
+    expect(await write("append", addition)).toMatchObject({ applied: true });
+    expect(getDocumentSessionPort().readFullText()).toBe("第一场\n" + addition);
+    expect(saved).toHaveBeenCalledOnce();
   });
 
   it("rechecks the active script off page, refusing both whole writes but saving an ordinary continuation", async () => {

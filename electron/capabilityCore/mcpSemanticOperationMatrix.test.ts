@@ -24,6 +24,7 @@ import { dispatch } from './dispatcher'
 import { startRpcTransport } from './mcpRpcTransportTestUtils'
 import { createProjectGateway } from './gateway'
 import { MCP_CAPABILITY_RESOLVER } from './mcpCapabilityProjection'
+import { parseRichText } from '../shared/document/richTextSchema'
 import { readProjectDocument } from './documentSurface'
 
 const PROJECT_ID = 'semantic-matrix-project'
@@ -222,6 +223,9 @@ describe('MCP semantic operation production-path matrix', () => {
         { id: 'doc-3', version: 1, title: 'C', updatedAt: 1, contentJson: {
           type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '' }] }],
         } },
+        { id: 'doc-4', version: 1, title: 'D', updatedAt: 1, contentJson: {
+          type: 'doc', content: [{ type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: false } }] }],
+        } },
       ] },
     }, fixture.deps)
     const rpc = await startRpcTransport(fixture)
@@ -246,6 +250,15 @@ describe('MCP semantic operation production-path matrix', () => {
     const empty = await client.call(5, 'nomi_document_edit', { ...target, documentId: 'doc-3', where: 'end' })
     expect(empty.result?.structuredContent).toMatchObject({ applied: true })
     expect(readProjectDocument(PROJECT_ID, 'doc-3').text).toContain(target.content)
+    const saved = readWorkspaceProject(PROJECT_ID, fixture.deps)!.payload as { workbenchDocuments: Array<{ id: string; contentJson: unknown }> }
+    const cleaned = saved.workbenchDocuments.find(item => item.id === 'doc-3')!.contentJson
+    expect.soft(parseRichText(cleaned)).not.toBeNull()
+    expect.soft(cleaned).toMatchObject({ type: 'doc', content: [{ type: 'paragraph', content: [] }, { type: 'paragraph' }] })
+
+    const beforeMissing = projectFile()
+    const missing = await client.call(6, 'nomi_document_edit', { ...target, documentId: 'doc-4', where: 'end' })
+    expect.soft(outcomeCode(missing)).toBe('document_read_only')
+    expect(projectFile().equals(beforeMissing)).toBe(true)
   })
 
   it('proves document read/edit H/B/E/T/N through MCP and persisted repository state', async () => {

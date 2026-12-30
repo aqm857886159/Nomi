@@ -10,6 +10,7 @@ import {
   createDefaultWorkbenchDocument,
   mintStoryboardDesignId,
   normalizeWorkbenchDocument,
+  retainScriptSourceOnEdit,
   type StoryboardDesign,
   type WorkbenchDocument,
 } from './workbenchTypes'
@@ -318,7 +319,9 @@ export const createWorkbenchDocumentSlice = (
   setWorkbenchDocument: (workbenchDocument) => {
     const normalized = normalizeWorkbenchDocument(workbenchDocument)
     set((state) => {
-      const exists = state.workbenchDocuments.some((d) => d.id === normalized.id)
+      const previous = state.workbenchDocuments.find((d) => d.id === normalized.id)
+      if (previous) retainScriptSourceOnEdit(previous.contentJson, normalized.contentJson)
+      const exists = Boolean(previous)
       return {
         workbenchDocuments: exists
           ? state.workbenchDocuments.map((d) => (d.id === normalized.id ? normalized : d))
