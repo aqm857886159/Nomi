@@ -239,12 +239,12 @@ function expectSameEverywhere(results: Record<string, Outcome>, expected: Outcom
 /**
  * 方式主人对「这个模型 + 这组输入 + 这一桶」的答案（主进程归一必须等于它）；`undefined` = 这一类它做不了。
  * 带图却没有图生那一桶时（例：KIE 的 H3 把文生、图生、参考都收在文生视频那一个端点上），照画布的问法在全部方式里按图选；
- * 一张都收不下的（例：只认任务号的 H3 再生成）照旧拒，不许收了图又悄悄不发。
+ * 有一张收不下就照旧拒（例：HappyHorse 的首帧加尾帧、只认任务号的 H3 再生成），不许收了图又少发一张。
  */
 function ownerChoice(archetype: ModelArchetype, vendor: string, kind: string, demands: readonly ReferenceDemand[]) {
   if (modesInTask(archetype, { kind, vendor }).length > 0) return modeForInputs(archetype, demands, null, { task: { kind, vendor } });
   const anywhere = kind === "image_to_video" && demands.length > 0 ? modeForInputs(archetype, demands, null) : undefined;
-  return anywhere && anywhere.taken > 0 ? anywhere : undefined;
+  return anywhere && anywhere.taken === demands.length ? anywhere : undefined;
 }
 
 function ownerOutcome(providerId: string, modelId: string, references: InputCombo["references"]): Outcome {
