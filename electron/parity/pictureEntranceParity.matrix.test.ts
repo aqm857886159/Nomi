@@ -4,6 +4,8 @@
  * 为什么有它：放宽一个模型的单图上限时，全档案都测过，但只测了画布的卡；分镜行走另一段代码，一次没量，
  * 结果一镜放了画面、花了钱，拿回一条和图无关的片子。所以量的单位是「入口 × 摆法」，换个入口不许再漏。
  *
+ * 分镜行还多一问：画面是谁放上去的（加号、恢复草稿、整片「先出首帧」、助手补首帧、从别的镜复制）。放法不同，结果得是同一份。
+ *
  * 每一格比四样东西（全走真函数，只看拼好的请求，不发、不花钱）：
  *   放进去的 = 界面写在用的 ∪ 界面明说这次不发的（一张都不许悄悄没了）；
  *   界面写在用的 = 报价那份请求里的 = 真要发的那份请求里的，方式也同一个。
@@ -12,6 +14,8 @@
  * 模型从真目录全量取，不写名单：新接一个自动进来；没有目录行的档案补一行占位目录。
  * 每一行目录都量自动和它的每一种方式，不抽样：几百行 × 几种方式，整份几十秒。
  */
+import { createElement, type ChangeEvent, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", async () => {
@@ -67,10 +71,13 @@ import { writeVerbs } from "../shared/agentCapabilities/verbs/writeVerbs";
 import { EVERY_VARIANT, everyBuiltInArchetype, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { resolveTemporalFrameCapability } from "../shared/storyboard/shotFrameResolver";
-import type { ShotFrame } from "../shared/storyboard/shotFrames";
+import { removeShotFrameById, setOpeningGeneratedFrameEnabled, type ShotFrame } from "../shared/storyboard/shotFrames";
 import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { handleCapabilityApply } from "../../src/workbench/capability/capabilityApplyHandler";
+import StoryboardFilmFirstFrameSwitch from "../../src/workbench/creation/storyboard/StoryboardFilmFirstFrameSwitch";
 import { resolveShotArchetypeMode, shotModelOption } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { useShotFrameEditing } from "../../src/workbench/creation/storyboard/shotRow/useShotFrameEditing";
+import { rowsNeedingOpeningFrame } from "../../src/workbench/creation/storyboard/exec/storyboardFrameActions";
 import { materializeShotRow } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
@@ -78,7 +85,7 @@ import { autoReferencePlan } from "../../src/workbench/creation/storyboard/exec/
 import { loadStoryboardDefaultModels } from "../../src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import { shotFrameClientId, type PlanShot, type StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
-import { editShot } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
+import { duplicateShotAt, editShot, type EditStoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { applyHumanModeChoice, effectiveArchetypeMode } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { addAssetUrlToNode } from "../../src/workbench/generationCanvas/nodes/nodeAssetWrite";
@@ -161,6 +168,8 @@ const takesOnePicture = (mode: ArchetypeMode) => mode.slots.some((slot) => IMAGE
   && mode.slots.reduce((sum, slot) => sum + slot.min, 0) <= 1;
 
 const assetUrl = (name: string) => `nomi-local://asset/p/${name}.png`;
+/** 续写、编辑类方式要的那条源视频。 */
+const SOURCE = "source";
 const names = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index + 1}`);
 
 // ── 量出来的四样 ──
@@ -168,8 +177,11 @@ const names = (prefix: string, count: number) => Array.from({ length: count }, (
 type Request = { kind: string; extras?: Record<string, unknown> } | null | undefined;
 /** `lists`：请求里每个数组各装了哪几张（先后要紧）；`asFrame`：当首帧 / 尾帧发的。 */
 type Sent = { mode: string | undefined; media: string[]; lists: string[][]; asFrame: string[] };
-/** `frames`：只有这几张许当首帧 / 尾帧发（分镜行：参考图是给模型看的样子，不是片子的头尾）。 */
-type Measured = { frames?: string[]; given: string[]; using: string[]; notSent: string[]; mode: string | undefined; blocked: boolean; requests: Record<string, Sent | null> };
+/**
+ * `frames`：只有这几张许当首帧 / 尾帧发（分镜行：参考图是给模型看的样子，不是片子的头尾）。
+ * `toDraw`：行上写发、又还没出图的画面有几张；`drawn`：每一处真要替他先出几张（出一张花一张的钱）。
+ */
+type Measured = { frames?: string[]; toDraw?: number; drawn?: Record<string, number>; given: string[]; using: string[]; notSent: string[]; mode: string | undefined; blocked: boolean; requests: Record<string, Sent | null> };
 
 const nameIn = (url: string) => url.split("/").at(-1)!.replace(/\.[a-z0-9]+$/, "");
 const FRAME_KEY = /first|last|^end_/i;
@@ -287,10 +299,14 @@ async function measureStoryboardShot(subject: Subject, plan: StoryboardPlan, ref
     frames: frameNames, given: [...frameNames.map(pictureOf), ...refNames], mode: row.mode?.id, blocked: row.exec.status === "missing-required",
     using: [...display.items.filter((item) => item.included).map((item) => pictureOf(item.frame.id)), ...refNames.filter((name) => !ignored.has(name))],
     notSent: [...display.items.filter((item) => !item.included).map((item) => pictureOf(item.frame.id)), ...refNames.filter((name) => ignored.has(name))],
-    requests: {},
+    requests: {}, toDraw: display.items.filter((item) => item.included && item.frame.source.kind === "generate").length, drawn: {},
   };
   if (measured.blocked) return measured;
-  measured.requests.报价 = sentIn((await storyboardRowRequests(context, { shots: [{ shot, mode: row.mode }], cards: [] })).get(shotPriceKey(shot))?.at(-1)?.request as Request, nameOf);
+  const quoted = (await storyboardRowRequests(context, { shots: [{ shot, mode: row.mode }], cards: [] })).get(shotPriceKey(shot)) ?? [];
+  measured.requests.报价 = sentIn(quoted.at(-1)?.request as Request, nameOf);
+  const stills = () => canvas().nodes.filter((node) => typeof node.meta?.storyboardFrameId === "string" && !node.result).length;
+  measured.drawn!.报价 = quoted.length - 1;
+  if (!measured.toDraw) measured.drawn!["整片「先出首帧」"] = rowsNeedingOpeningFrame({ designId: "design" }, [row]).length;
 
   // 待生成的画面都出好以后，视频卡自己会拼出什么。
   const landed = (videoNode: (nodes: readonly GenerationCanvasNode[]) => GenerationCanvasNode | undefined): Request => {
@@ -302,9 +318,11 @@ async function measureStoryboardShot(subject: Subject, plan: StoryboardPlan, ref
   };
   const { shotNodeId } = await materializeShotRow(context, shot, row.mode);
   measured.requests.真发 = sentIn(landed((nodes) => nodes.find((node) => node.id === shotNodeId)));
+  measured.drawn!.真发 = stills();
   clearCanvas();
   await handleCapabilityApply("production.materialize-storyboard", { projectId: PROJECT_ID, plan });
-  measured.requests.整份方案落画布 = sentIn(landed((nodes) => nodes.find((node) => node.meta?.shotId === "shot-1" && typeof node.meta?.storyboardFrameId !== "string")));
+  measured.requests.整份方案落画布 = sentIn(landed((nodes) => nodes.find((node) => node.meta?.shotId === shot.shotId && typeof node.meta?.storyboardFrameId !== "string")));
+  measured.drawn!.整份方案落画布 = stills();
   return measured;
 }
 
@@ -360,7 +378,7 @@ const operations = createInMemoryGenerationOperationStore();
 const lane = createPiGenerationTransportAdapterForTest(BINDING, { leaseFor: () => LEASE, planning: createGenerationPlanningHandler(withFixedCatalog({
   registry, operations, videoModelCandidates: videoCandidates, now: () => NOW,
   requestRenderer: (op, payload) => handleCapabilityApply(op, payload as Record<string, unknown>),
-  resolveAssetReferenceIdentity: (_projectId, assetId) => ({ contentHash: `hash-${assetId}`, version: 1, kind: "image" as const }),
+  resolveAssetReferenceIdentity: (_projectId, assetId) => ({ contentHash: `hash-${assetId}`, version: 1, kind: assetId === SOURCE ? "video" as const : "image" as const }),
   resolveStoryboardReferenceUrl: (_projectId, reference) => assetUrl(reference.assetId),
 })) });
 let turns = 0;
@@ -376,14 +394,15 @@ async function assistantTurn(requestId: string, toolName: "add_shots" | "update_
 }
 const designs = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId[DOCUMENT.documentId] ?? [];
 
-type Written = { firstFrame: boolean; references: number; /** 先写好这一镜，下一句话才放画面。 */ pictureLater?: boolean; /** 写完以后，提示词里点到名字的参考卡出了图，自动补进来。 */ card?: boolean };
-type WrittenRow = Measured & { savedModeId: string | undefined; checkedModeId: string | undefined; carded: boolean };
-async function assistantWritesRow(subject: Subject, modeId: string | undefined, { firstFrame, references, pictureLater, card }: Written): Promise<WrittenRow | { refused: string }> {
+type Written = { firstFrame: boolean; references: number; /** 先写好这一镜，下一句话才放画面。 */ pictureLater?: boolean; /** 写完以后，提示词里点到名字的参考卡出了图，自动补进来。 */ card?: boolean; /** 给的参考是一条源视频。 */ source?: boolean };
+/** `told`：回执里说到了首帧图存下但不发。 */
+type WrittenRow = Measured & { savedModeId: string | undefined; checkedModeId: string | undefined; carded: boolean; told: boolean };
+async function assistantWritesRow(subject: Subject, modeId: string | undefined, { firstFrame, references, pictureLater, card, source }: Written): Promise<WrittenRow | { refused: string }> {
   const store = useWorkbenchStore.getState();
   store.hydrateWorkbenchDocuments([{ id: DOCUMENT.documentId, version: 1, title: "Doc", updatedAt: 1, contentJson: { type: "doc", content: [] } }], DOCUMENT.documentId);
   store.hydrateStoryboardDesigns({});
   const requestId = `request-${turns}`;
-  const refNames = names("ref", references);
+  const refNames = source ? [SOURCE] : names("ref", references);
   const picture = { firstFramePrompt: "门前" };
   const drafted = await assistantTurn(requestId, "add_shots", { media: "video", model: `${subject.modelKey}@${subject.vendorKey}`, ...(modeId ? { modeId } : {}),
     shots: [{ title: "推门", prompt: "林薇推门", ...(references ? { references: refNames } : {}), ...(firstFrame && !pictureLater ? picture : {}) }] });
@@ -400,7 +419,8 @@ async function assistantWritesRow(subject: Subject, modeId: string | undefined, 
   const checked = (await operations.read(PROJECT_ID, designId))!.shots?.[0]?.candidate.modeId;
   const measured = await measureStoryboardShot(subject, plan, refNames);
   // 没有画面时，没写用途的图落进首帧那一格就是首帧，不算把参考当了头尾帧。
-  return { ...measured, ...(firstFrame ? {} : { frames: undefined }), savedModeId: plan.shots[0]!.modeId, checkedModeId: checked, carded };
+  return { ...measured, ...(firstFrame ? {} : { frames: undefined }), savedModeId: plan.shots[0]!.modeId, checkedModeId: checked, carded,
+    told: JSON.stringify(drafted.result).includes('"field":"firstFramePrompt"') };
 }
 
 // ── 判 ──
@@ -410,12 +430,13 @@ async function assistantWritesRow(subject: Subject, modeId: string | undefined, 
  * 方式：报价和真发永远同一个。界面上的方式只在真有图要发时比——手选了「全能参考」却一张都发不出去时，
  * 行上写着他选的方式、每张都标「这次不发」，请求按文生走；没有图在里面丢，也没有哪一份另算。
  */
-function problemsOf({ frames, given, using, notSent, mode, blocked, requests }: Measured): string[] {
+function problemsOf({ frames, given, using, notSent, mode, blocked, requests, toDraw = 0, drawn = {} }: Measured): string[] {
   const lost = given.filter((name) => !using.includes(name) && !notSent.includes(name));
   const entries = Object.entries(requests);
   const quoted = entries[0]?.[1];
   return [
     ...(lost.length ? [`悄悄没了 ${lost.join("、")}`] : []),
+    ...Object.entries(drawn).filter(([, count]) => count !== toDraw).map(([where, count]) => `行上写要先出 ${toDraw} 张画面，${where}要出 ${count} 张`),
     ...(blocked ? [] : entries.flatMap(([where, sent]) => {
       if (!sent) return [`${where}拼不出请求`];
       const shown = [...using].sort();
@@ -571,11 +592,16 @@ it("没有文稿、助手直接在画布上起草：写了首帧图，它就连�
 
 // ── 存盘里的方案（真读口 `normalizePayload`，读盘、存盘都过它） ──
 
+const DESIGN = { documentId: DOCUMENT.documentId, designId: "design" };
 const reopened = (shots: readonly unknown[]): StoryboardPlan => {
   const design = { id: "design", documentId: DOCUMENT.documentId, title: "Doc", plan: { title: "Doc", anchors: [], shots }, committed: false, status: "draft",
     sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 };
   const payload = JSON.parse(JSON.stringify({ ...createDefaultWorkbenchProjectPayload(), storyboardDesignsByDocumentId: { [DOCUMENT.documentId]: [design] } })) as unknown;
-  return normalizePayload(payload).storyboardDesignsByDocumentId![DOCUMENT.documentId]![0]!.plan as StoryboardPlan;
+  const saved = normalizePayload(payload).storyboardDesignsByDocumentId!;
+  const store = useWorkbenchStore.getState();
+  store.hydrateWorkbenchDocuments([{ id: DOCUMENT.documentId, version: 1, title: "Doc", updatedAt: 1, contentJson: { type: "doc", content: [] } }], DOCUMENT.documentId);
+  store.hydrateStoryboardDesigns(saved);
+  return saved[DOCUMENT.documentId]![0]!.plan as StoryboardPlan;
 };
 /** 有「只写文字」的方式、放一张图也能跑的视频模型，和它那个文字方式。 */
 const withTextMode = subjects.flatMap((subject) => {
@@ -597,18 +623,119 @@ it("0.25.2 存下的方案打开：宿主替他存的「文生」不算他选的
   expect(problems).toEqual([]);
 }, 60_000);
 
-it("在这一版里他自己点了文生：存盘重开还是文生，行上写这次不发，请求里一张都没有", async () => {
+it("在这一版里他自己点了文生：再改别的、删掉画面又撤销、存盘重开，都还是文生，行上写这次不发，请求里一张都没有", async () => {
   const problems: string[] = [];
   for (const { subject, text } of withTextMode) {
-    const before = reopened([{ index: 1, shotId: "shot-1", shotKind: "video", durationSec: 5, anchorIds: [], prompt: "推门",
+    reopened([{ index: 1, shotId: "shot-1", shotKind: "video", durationSec: 5, anchorIds: [], prompt: "推门",
       modelKey: subject.modelKey, modelVendor: subject.vendorKey, frames: [{ id: "frame-1", source: { kind: "generate", prompt: "门前" } }] }]);
-    const chosen = editShot(before, "shot-1", () => ({ modeId: text.id }));
-    const plan = reopened(chosen.shots);
+    editPlan((latest) => editShot(latest, "shot-1", () => ({ modeId: text.id })));
+    editPlan((latest) => editShot(latest, "shot-1", () => ({ prompt: "推门进来" })));
+    editPlan((latest) => editShot(latest, "shot-1", (shot) => removeShotFrameById(shot, "frame-1").patch));
+    if (savedPlan().shots[0]!.frames?.length || !useWorkbenchStore.getState().undoStoryboardPlan(DESIGN.documentId, DESIGN.designId)) problems.push(`${subject.label}：没删掉、或没撤销成`);
+    const plan = reopened(savedPlan().shots);
     const measured = await measureStoryboardShot(subject, plan, []);
     if (plan.shots[0]!.modeId !== text.id || measured.using.length || measured.notSent.join() !== "frame-1") {
       problems.push(`${subject.label}：存着 ${plan.shots[0]!.modeId}，发 [${measured.using.join("、")}]，写不发 [${measured.notSent.join("、")}]`);
     }
     problems.push(...problemsOf(measured).map((problem) => `${subject.label}：${problem}`));
   }
+  expect(problems).toEqual([]);
+}, 60_000);
+
+// ── 画面是谁放上去的（从界面、助手自己的那个口进去，量 store 里落下的那一行） ──
+
+/** 分镜编辑器的写口（`StoryboardPlanEditor.editPlan` 就是这一句）。 */
+const editPlan: EditStoryboardPlan = (edit) => useWorkbenchStore.getState().editStoryboardPlan(DESIGN, edit)?.plan ?? null;
+const savedPlan = () => designs()[0]!.plan as StoryboardPlan;
+/** 挂上分镜行自己的编辑口，按一下它的按钮。 */
+async function pressOnRow(button: "addFrame" | "restoreDraft") {
+  const shot = savedPlan().shots[0]!;
+  const modelOption = shotModelOption(await preloadModelOptions("video", "any-published"), shot, null, null);
+  const { archetype, mode, frameDisplay } = resolveShotArchetypeMode(modelOption, shot)!;
+  let pressed = false;
+  renderToStaticMarkup(createElement(function Row() {
+    const editing = useShotFrameEditing({ shot, isImageShot: false, archetype, mode, frameDisplay, modelOption,
+      onUpdate: (edit) => editPlan((latest) => editShot(latest, "shot-1", edit))?.shots[0] ?? null });
+    if (!pressed) { pressed = true; editing[button](); }
+    return null;
+  }));
+}
+/** 挂上整片「先出首帧」，拿它自己接在开关上的那个处理打开。 */
+function turnOnFilmFirstFrames() {
+  let turnOn = () => {};
+  renderToStaticMarkup(createElement(function Bar() {
+    const bar = StoryboardFilmFirstFrameSwitch({ plan: savedPlan(), onChange: editPlan }) as ReactElement<{ children: ReactElement<{ onChange: (event: ChangeEvent<HTMLInputElement>) => void }> }>;
+    turnOn = () => bar.props.children.props.onChange({ currentTarget: { checked: true } } as ChangeEvent<HTMLInputElement>);
+    return null;
+  }));
+  turnOn();
+}
+/** 界面上放画面的几下；`fields` = 这一下之前行上还得有什么。 */
+const PLACED_BY: Record<string, { fields?: Partial<PlanShot>; place: () => unknown }> = {
+  加号: { place: () => pressOnRow("addFrame") },
+  恢复草稿: { fields: { inactiveFirstFrameDraft: { prompt: "门前" } }, place: () => pressOnRow("restoreDraft") },
+  "整片「先出首帧」": { place: turnOnFilmFirstFrames },
+  助手补首帧: { place: () => assistantTurn("placed", "update_shots", { operationId: DESIGN.designId, items: [{ shotId: "shot-1", firstFramePrompt: "门前" }] }) },
+  整份方案写回: { place: () => useWorkbenchStore.getState().setStoryboardPlan(
+    { ...savedPlan(), shots: savedPlan().shots.map((shot) => ({ ...shot, ...setOpeningGeneratedFrameEnabled(shot, true) })) }, DESIGN.documentId, DESIGN.designId) },
+  "整片「先出首帧」以后复制这一镜": { place: () => { turnOnFilmFirstFrames(); editPlan((latest) => ({ ...duplicateShotAt(latest, 0), shots: duplicateShotAt(latest, 0).shots.slice(1) })); } },
+};
+const rowBefore = (subject: Subject, modeId: string, fields: Partial<PlanShot> = {}) => ({ index: 1, shotId: "shot-1", shotKind: "video", durationSec: 5, anchorIds: [], prompt: "推门",
+  modelKey: subject.modelKey, modelVendor: subject.vendorKey, modeId, ...fields });
+
+it("行上存着文生、还没有画面：不管画面是谁放上去的，它都发得出去；撤销退回文生，重做又是放上去的那份", async () => {
+  const problems: string[] = [];
+  for (const { subject, text } of withTextMode) {
+    for (const [way, { fields, place }] of Object.entries(PLACED_BY)) {
+      const [before] = reopened([rowBefore(subject, text.id, fields)]).shots;
+      await place();
+      const plan = savedPlan();
+      const measured = await measureStoryboardShot(subject, plan, []);
+      const label = `${subject.label} · ${way}`;
+      if (measured.blocked || measured.using.length !== 1) problems.push(`${label}：行上按 ${measured.mode}，发 [${measured.using.join("、")}]，写不发 [${measured.notSent.join("、")}]`);
+      problems.push(...problemsOf(measured).map((problem) => `${label}：${problem}`));
+      const store = useWorkbenchStore.getState();
+      while (store.undoStoryboardPlan(DESIGN.documentId, DESIGN.designId));
+      if (JSON.stringify(savedPlan().shots[0]) !== JSON.stringify(before)) problems.push(`${label}：撤销没有原样退回，存着 ${savedPlan().shots[0]!.modeId}`);
+      while (store.redoStoryboardPlan(DESIGN.documentId, DESIGN.designId));
+      if (JSON.stringify(savedPlan().shots) !== JSON.stringify(plan.shots)) problems.push(`${label}：重做不是放上去的那份，存着 ${savedPlan().shots[0]!.modeId}`);
+    }
+  }
+  expect(problems).toEqual([]);
+}, 60_000);
+
+/** 不收画面、又非要别的素材不可的方式（续写、编辑一条源视频），而同一个模型有收画面的方式。 */
+const withSourceMode = subjects.flatMap((subject) => (subject.kind === "video" && subject.archetype.modes.some(takesOnePicture)
+  ? subject.archetype.modes.filter((mode) => mode.slots.length && resolveTemporalFrameCapability(subject.archetype, mode).maxFrames === 0).map((mode) => ({ subject, mode })) : []));
+
+it("续写、编辑类方式：源视频放着就照它发，首帧写这次不发、也不替他出图；还没放，就按图生把首帧发出去", async () => {
+  const problems: string[] = [];
+  const settle = (label: string, measured: Measured, savedModeId: string | undefined, expected: { using: string[]; modeId: string | undefined }) => {
+    if (measured.blocked || measured.using.join() !== expected.using.join() || savedModeId !== expected.modeId) {
+      problems.push(`${label}：存着 ${savedModeId}，行上按 ${measured.mode}${measured.blocked ? "（被拦下）" : ""}，发 [${measured.using.join("、")}]，写不发 [${measured.notSent.join("、")}]`);
+    }
+    problems.push(...problemsOf(measured).map((problem) => `${label}：${problem}`));
+  };
+  for (const { subject, mode } of withSourceMode) {
+    const slot = mode.slots.find(({ min }) => min > 0)!;
+    for (const placed of [true, false]) {
+      const bindings = placed ? { referenceBindings: { [slot.kind]: [{ url: `nomi-local://asset/p/${SOURCE}.mp4` }] } } : {};
+      for (const [way, { fields, place }] of Object.entries(PLACED_BY)) {
+        reopened([rowBefore(subject, mode.id, { ...fields, ...bindings })]);
+        await place();
+        const plan = savedPlan();
+        const measured = await measureStoryboardShot(subject, plan, placed ? [SOURCE] : []);
+        settle(`${subject.label} ${mode.id} · 源视频${placed ? "已放" : "没放"} · ${way}`, measured, plan.shots[0]!.modeId,
+          placed ? { using: [SOURCE], modeId: mode.id } : { using: [plan.shots[0]!.frames?.[0]?.id ?? "没放上"], modeId: undefined });
+      }
+    }
+    const written = await assistantWritesRow(subject, mode.id, { firstFrame: true, references: 1, source: true });
+    if ("refused" in written) problems.push(`${subject.label} ${mode.id} · 助手一句话写全：被退回 ${written.refused}`);
+    else {
+      settle(`${subject.label} ${mode.id} · 助手一句话写全`, written, written.savedModeId, { using: [SOURCE], modeId: mode.id });
+      if (!written.told) problems.push(`${subject.label} ${mode.id} · 助手一句话写全：回执没说首帧图不发`);
+    }
+  }
+  expect(withSourceMode.length).toBeGreaterThan(0);
   expect(problems).toEqual([]);
 }, 60_000);

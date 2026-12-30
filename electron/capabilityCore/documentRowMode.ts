@@ -29,6 +29,10 @@ export type SettledRow = {
   adjustment?: DraftParameterAdjustment;
 };
 
+const bindingsOf = (references: PlanCandidate["references"]): NonNullable<RowInputs["referenceBindings"]> =>
+  Object.fromEntries([...new Set(references.map(storyboardReferenceSlot))].map((slot) =>
+    [slot, references.filter((reference) => storyboardReferenceSlot(reference) === slot).map(({ assetId }) => ({ url: assetId }))]));
+
 /** 没点名（或点名的不采用）就由行的主人现算；给了新参考就换掉行上原来的，没给照行上的算。 */
 export function settleRowMode(
   archetype: ModelArchetype,
@@ -36,12 +40,11 @@ export function settleRowMode(
   row: RowInputs,
   references?: PlanCandidate["references"],
 ): SettledRow {
-  const { kept, refused } = statedShotMode(archetype, choice, row);
+  const { kept, refused } = statedShotMode(archetype, choice, references ? { ...row, referenceBindings: bindingsOf(references) } : row);
   const placed = references && !row.frames?.length ? placeReferences(archetype, kept, references) : references ?? [];
   const shot: ShotModeResolutionInput = {
     ...row, shotKind: "video", modeId: kept?.id,
-    ...(references ? { referenceBindings: Object.fromEntries([...new Set(placed.map(storyboardReferenceSlot))].map((slot) =>
-      [slot, placed.filter((reference) => storyboardReferenceSlot(reference) === slot).map(({ assetId }) => ({ url: assetId }))])) } : {}),
+    ...(references ? { referenceBindings: bindingsOf(placed) } : {}),
   };
   const { mode, frameDisplay } = resolveShotModeFromInputs(archetype, shot);
   const settled = mode ?? archetype.modes[0]!;
@@ -50,7 +53,10 @@ export function settleRowMode(
     inputs: settled.slots.length ? shotInputsForMode(archetype, references ? { ...shot, referenceBindings: undefined } : shot, frameDisplay) : [],
     pendingPicture: Boolean(row.frames?.some(({ source }) => source.kind === "generate")),
     ...(refused ? { adjustment: { field: "modeId", requested: refused.as, applied: settled.id,
-      reason: "that mode takes no picture and this shot has one" } } : {}),
+      reason: "that mode takes no picture and this shot has one" } }
+      // 刚写的首帧图存下了，这个方式却收不了它：不画也不发。不说，它会告诉用户片子从这张图开始。
+      : !choice.hadPictures && row.frames?.length && frameDisplay.capability.maxFrames === 0 ? { adjustment: { field: "firstFramePrompt", requested: "first frame", applied: null,
+        reason: `"${settled.id}" takes no picture, so the first frame is saved but not generated or sent` } } : {}),
   };
 }
 

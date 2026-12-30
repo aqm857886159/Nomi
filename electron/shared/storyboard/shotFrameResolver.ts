@@ -134,11 +134,19 @@ export function resolveTemporalFrameCapability(
   return pictureCapabilityOf(pictureModeOf(archetype) ?? archetype.modes[0]!)
 }
 
-/** 这一行记着的方式一张画面都收不了，这一镜却放着画面、这个模型又有收得了的方式。没人亲手选过的话，这个方式不作数，按自动算。 */
-function modeDropsPictures(archetype: ModelArchetype, shot: ShotModeResolutionInput): boolean {
-  if (shot.shotKind === 'image' || !shot.frames?.length) return false
+const hasUrl = (binding: { url?: string } | null | undefined): boolean => typeof binding?.url === 'string' && Boolean(binding.url.trim())
+/** 这一镜放着画面（图片镜暂存的不算）。 */
+export const hasPictures = (shot: ShotModeResolutionInput): boolean => shot.shotKind !== 'image' && Boolean(shot.frames?.length)
+const takesPictures = (archetype: ModelArchetype): boolean => resolveTemporalFrameCapability(archetype).maxFrames !== 0
+
+/**
+ * 放上画面时，行上记着的这个方式让不让位：它一张画面都收不了、这个模型又有收得了的方式，就让，按自动算。
+ * 例外是这一镜已经放着它要的素材（续写、编辑的那条源视频）：让了就会换成另一种片子，所以留着，画面写「这次不发」。
+ */
+function modeYieldsToPicture(archetype: ModelArchetype, shot: ShotModeResolutionInput): boolean {
   const stated = archetype.modes.find((mode) => mode.id === shot.modeId)
-  return Boolean(stated) && pictureCapabilityOf(stated!).maxFrames === 0 && resolveTemporalFrameCapability(archetype).maxFrames !== 0
+  return Boolean(stated) && pictureCapabilityOf(stated!).maxFrames === 0 && takesPictures(archetype)
+    && !stated!.slots.some(({ kind }) => { const bound = shot.referenceBindings?.[kind]; return Array.isArray(bound) && bound.some(hasUrl) })
 }
 
 /**
@@ -151,7 +159,7 @@ export function statedShotMode(
   { named, saved, hadPictures }: { named?: string; saved?: string; hadPictures?: boolean },
   shot: ShotModeResolutionInput,
 ): { kept?: ArchetypeMode; refused?: { mode: ArchetypeMode; as: string } } {
-  const fits = (mode: ArchetypeMode) => !modeDropsPictures(archetype, { ...shot, modeId: mode.id })
+  const fits = (mode: ArchetypeMode) => !hasPictures(shot) || !modeYieldsToPicture(archetype, { ...shot, modeId: mode.id })
   const before = archetype.modes.find((mode) => mode.id === saved)
   const asked = named ? statedMode(archetype, named) : undefined
   const changed = asked && asked !== before ? asked : undefined
@@ -161,22 +169,28 @@ export function statedShotMode(
 }
 
 /**
+ * 一行刚从没有画面变成有画面：存着的方式要让位就放开，回到自动；不用让就原样交回同一个对象。
+ * `archetypes` = 这一行会发给的模型；没给就按行上记的型号认，认不出问遍内置的。认不准是哪个时，有这个方式、又收画面的那几个全都让才放开。
+ */
+export function releaseModeForPicture<T extends ShotModeResolutionInput>(shot: T, archetypes?: readonly ModelArchetype[]): T {
+  if (!shot.modeId || !hasPictures(shot)) return shot
+  const own = shot.modelKey ? resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } }) : null
+  const takers = (archetypes ?? (own ? [own] : builtInArchetypesWithMode('video', shot.modeId)))
+    .filter((archetype) => takesPictures(archetype) && archetype.modes.some((mode) => mode.id === shot.modeId))
+  if (!takers.length || !takers.every((archetype) => modeYieldsToPicture(archetype, shot))) return shot
+  const { modeId: _released, ...rest } = shot
+  return rest as T
+}
+
+/**
  * 读存盘的一镜：旧首帧图（`keyframe`）折成画面，同一步清掉收不了画面的方式。旧版里那张图照样发，方式多半是替他写的；
  * 不清，升级后就成了「选着文生」，图不出、也不发。只认旧形状：新版存的没有 `keyframe`，他自己点的方式不碰。
  */
 export function migrateSavedShotInput(raw: unknown): unknown {
   const next = migrateSavedShotKeyframeInput(raw)
   if (next === raw || (raw as { frames?: unknown }).frames !== undefined) return next
-  const { modeId, ...shot } = next as ShotModeResolutionInput
-  if (!modeId || !Array.isArray(shot.frames) || !shot.frames.length) return next
-  const own = shot.modelKey ? resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } }) : null
-  // 没记模型（跟默认）或认不出：叫这个名字的方式在哪个视频模型上都不收画面，才算。
-  const named = own ? [own] : builtInArchetypesWithMode('video', modeId)
-  const drops = named.length > 0 && named.every((archetype) => modeDropsPictures(archetype, { ...shot, modeId }))
-  return drops ? shot : next
+  return releaseModeForPicture(next as ShotModeResolutionInput)
 }
-
-const hasUrl = (binding: { url?: string } | null | undefined): boolean => Boolean(binding?.url?.trim())
 
 /** 这一镜只有一张画面，而且标着尾帧。 */
 function isLoneLastFrame(frames: readonly ShotFrame[]): boolean {
@@ -329,12 +343,12 @@ export function resolveShotModeFromInputs(
   shot: ShotModeResolutionInput,
 ): { mode: ArchetypeMode | null; frameDisplay: ResolvedShotFrameDisplay } {
   if (!archetype) return { mode: null, frameDisplay: resolveShotFrameDisplay(shot, UNKNOWN_MODEL_CAPABILITY) }
-  const hasFrames = shot.shotKind !== 'image' && Boolean(shot.frames?.length)
+  const hasFrames = hasPictures(shot)
   const onModel = resolveTemporalFrameCapability(archetype)
   const explicit = shot.modeId ? archetype.modes.find((candidate) => candidate.id === shot.modeId) : undefined
   if (explicit) {
-    // 选着文字方式、一张都没放：加第一张画面会把这个选择清掉（useShotFrameEditing.addFrame），所以加号问的是这个模型。
-    const capability = hasFrames || explicit.slots.length > 0 ? pictureCapabilityOf(explicit) : onModel
+    // 一张都没放、放上第一张它就让位（落笔那一处照同一个判断放开）：加号问的是这个模型。
+    const capability = !hasFrames && modeYieldsToPicture(archetype, shot) ? onModel : pictureCapabilityOf(explicit)
     return { mode: explicit, frameDisplay: resolveShotFrameDisplay(shot, capability) }
   }
   const modelDisplay = resolveShotFrameDisplay(shot, onModel)

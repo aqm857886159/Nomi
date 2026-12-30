@@ -3,6 +3,7 @@ import i18n from '../i18n'
 import { createEmptyStoryboardPlan, isEmptyStoryboardPlan, isUntouchedStarterPlan, type StoryboardPlan } from './generationCanvas/agent/storyboardPlan'
 import { isPreviewAspectRatio } from './preview/previewAspectRatios'
 import { applyPlanEdit, type StoryboardPlanEdit } from './generationCanvas/agent/storyboardPlanEdits'
+import { releaseModesForFirstPictures } from './generationCanvas/agent/storyboardFirstPicture'
 import { planDefaultAspect } from './generationCanvas/agent/storyboardShotScope'
 import { selectPrimaryAspect } from './timeline/composition'
 import { commitTimelineEdit, type TimelineHost } from './timeline/timelineCommit'
@@ -574,7 +575,7 @@ export const createWorkbenchDocumentSlice = (
         }
       }
       const nextDesign = active
-        ? withPlan(state, active, storyboardPlan, syncSource)
+        ? withPlan(state, active, releaseModesForFirstPictures(active.plan, storyboardPlan), syncSource)
         : createDesign(target, storyboardPlan, state.workbenchDocuments.find((document) => document.id === target)?.updatedAt ?? Date.now())
       if (!designWritable(nextDesign, 'setStoryboardPlan')) return state
       appliedDesign = nextDesign
