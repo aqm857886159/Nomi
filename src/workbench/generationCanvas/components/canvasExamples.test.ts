@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { useGenerationPageLayerTenants } from '../../generation/pageLayerContext'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { applyStarterFlowToCanvas } from '../../library/libraryStarterFlows'
+import { viewedAspect } from '../../timeline/composition'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { readClipNodeMeta, clipNodeTimeline } from '../nodes/clipNodeModel'
 import { DIRECTOR_PROJECT_META_KEY } from '../nodes/director/model/directorNodeMeta'
@@ -99,6 +101,37 @@ describe('canvas examples', () => {
     }
     state().undo()
     expect(state().readDocumentSnapshot()).toEqual(before)
+  })
+
+  it('keeps the three-picture starter and its saved copy linked to exactly three five-second inputs', async () => {
+    const before = state().readDocumentSnapshot()
+    const verifyClip = (clipId: string) => {
+      const { nodes, edges } = state()
+      const inputs = edges.filter(edge => edge.target === clipId).map(edge => edge.source)
+      expect(new Set(inputs).size).toBe(3)
+      const meta = readClipNodeMeta(nodes.find(node => node.id === clipId)!.meta)
+      const timeline = clipNodeTimeline(meta)
+      const clips = timeline.tracks[0]!.clips
+      expect(clips.map(clip => clip.sourceNodeId)).toEqual(inputs)
+      expect(clips.map(clip => clip.url)).toEqual(inputs.map(id => nodes.find(node => node.id === id)!.result!.url))
+      expect(clips.map(clip => [clip.startFrame, clip.endFrame])).toEqual([[0, 150], [150, 300], [300, 450]])
+      expect(viewedAspect(timeline)).toBe('9:16')
+    }
+    expect(await applyStarterFlowToCanvas('starter-three-pics-vertical-film', project, position, i18n.t)).toBe(true)
+    expect(write).toHaveBeenCalledTimes(3)
+    const clip = state().nodes.find(node => node.kind === 'clip')!
+    verifyClip(clip.id)
+    state().undo()
+    expect(state().readDocumentSnapshot()).toEqual(before)
+    state().redo()
+    state().selectAllNodes('shots')
+    const template = state().saveSelectedAsWorkflowTemplate('three')!
+    const copy = state().instantiateWorkflowTemplateSnapshot(template, { x: 1500, y: 200 })
+    const next = copy.find(node => node.kind === 'clip')!
+    expect(next.id).not.toBe(clip.id)
+    verifyClip(next.id)
+    verifyClip(clip.id)
+    expect(write).toHaveBeenCalledTimes(3)
   })
 
   it('leaves the graph alone when an import fails or the guide closes during import', async () => {
