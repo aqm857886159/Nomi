@@ -13,7 +13,6 @@ import { reportCanvasFeedback } from '../components/canvasFeedback'
 import { finalsMadeFrom } from '../model/sampleFacts'
 import type { GenerationRunInputOptions } from './generationNodeReadiness'
 import { confirmGenerationResend, spendCostKind } from '../spend/spendConfirm'
-import { sampleFinalCredits } from '../spend/useSendCost'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationRunOutcome } from './generationRunOutcome'
 import { shouldSuggestRetrieval } from './retrievalRecovery'
@@ -49,6 +48,7 @@ export async function resolveSingleNodeResendPrompt(input: {
   fallbackNode: GenerationCanvasNode | undefined
   decision: Extract<CanvasResendDecision, { action: 'ask' }>
   sampleFinal?: GenerationRunInputOptions['sampleFinal']
+  secondFinalCredits: () => Promise<string | undefined>
   precheckBeforeRelease?: (
     releasing: ReadonlyArray<{ readonly runId: string; readonly jobId: string }>,
   ) => Promise<string | null> | string | null
@@ -60,8 +60,8 @@ export async function resolveSingleNodeResendPrompt(input: {
   const current = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? fallbackNode
   let secondSampleFinal: Parameters<typeof confirmGenerationResend>[0]['secondSampleFinal']
   if (sampleFinal && current && !decision.resultUnknown && !decision.open.length && finalsMadeFrom(current, sampleFinal.request.draftTaskId).length) {
-    const { source, request } = sampleFinal
-    const price = await sampleFinalCredits(source, request.resolution, i18n.language)
+    const { request } = sampleFinal
+    const price = await input.secondFinalCredits()
     if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
     secondSampleFinal = { resolution: request.resolution, ...(price ? { credits: price } : {}) }
   }

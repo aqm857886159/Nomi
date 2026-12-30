@@ -38,7 +38,7 @@ vi.mock('../../api/modelCatalogApi', async (original) => ({
   listWorkbenchModelCatalogVendors: async () => { throw new Error('no catalog bridge in tests') },
 }))
 
-import { CANVAS_TEST_PROJECT as PROJECT, setupCanvasShots } from '../../../../electron/capabilityCore/canvasShotTestUtils'
+import { CANVAS_TEST_PROJECT as PROJECT, canvasTestRequest, setupCanvasShots } from '../../../../electron/capabilityCore/canvasShotTestUtils'
 import * as canvasCore from '../../../../electron/capabilityCore/canvasShotRunApi'
 import { registerTaskIpcHandlers } from '../../../../electron/tasks/taskIpcHandlers'
 import { registerProductionRunIpc } from '../../../../electron/productionRun/productionRunIpc'
@@ -48,10 +48,13 @@ import { canvasRunIdFor, openCanvasRuns } from '../../../../electron/productionR
 import { markSingleShotAttention } from '../../../../electron/productionRun/singleShotRunLifecycle'
 import { jobAwaitsRetrieval } from '../../../../electron/shared/productionShotPhase'
 import type { RunCommand } from '../../../../electron/shared/contracts/productionRunTypes'
+import { batchPlacement } from '../components/batchPlacement'
+import { confirmAndRunPlan } from '../components/batchPlanPreview'
+import { planCanvasGenerationScope } from './generationScopeFacts'
 import { confirmAndRunNode } from './generationRunController'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useGenerationQueueStore } from './generationQueueStore'
-import { confirmGenerationResend, useSpendConfirmStore } from '../spend/spendConfirm'
+import { confirmGenerationResend, type SpendConfirmRequest, useSpendConfirmStore } from '../spend/spendConfirm'
 import { canvasResendDecide } from '../../api/taskApi'
 import { productionRunApi } from '../../production/productionRunApi'
 import { releaseUnknownSubmission } from '../../production/releaseUnknownSubmission'
@@ -62,7 +65,28 @@ import { useToastStore } from '../../../ui/toast'
 import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import { findExecutableModel } from '../../../../electron/catalog/executableModel'
 import { peekGenerationNodeModelOptions, hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
+import { parseVendorErrorFromMessage } from '../../../../electron/shared/generationFailureWire'
+import type { PriceCandidate } from '../spend/useNodePricePreview'
+import { registerOnboardingIpc } from '../../../../electron/ai/onboarding/onboardingIpc'
+import { buildWorld } from '../../../../tests/world'
+import { readCatalog } from '../../../../electron/catalog/catalogStore'
+import { quoteFinalRequest, quoteSpendLine } from '../../../../electron/ai/onboarding/vendorPricePreview'
+import { ledgerShotPriceOf } from '../../../../electron/productionRun/shotPricing'
+import { spendAuthorizationGates } from '../../../../electron/shared/productionSpendAuthority'
+import { priceTotalsForDisplay, priceTotalsText, printableQuote, sendCostPrinted } from '../spend/sendCostFormat'
 import i18n from '../../../i18n'
+import React from 'react'
+import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
+import { useAgentPanelSpendCard, type AgentPanelSpendCard } from '../../ai/v4/useAgentPanelSpendCard'
+import type { PendingSpendHandOverInput } from '../../../desktop/productionRunBridgeTypes'
+import { registerProductionActionIpc } from '../../../../electron/productionRun/productionActionIpc'
+import * as pendingCore from '../../../../electron/capabilityCore/appIntegrationSpendConfirm'
+import { createCanvasHandOver } from '../../../../electron/capabilityCore/canvasHandOver'
+import { landingThatBinds } from '../../../../electron/productionRun/landFirstTestUtils'
+import { handOverShotsOp } from '../../capability/productionHandOverShotsOp'
+import { captureApprovedGenerationInputs } from './runProjectDelivery'
+import { currentPresentation } from '../../../../electron/shared/productionGenerationPresentation'
+import { HAND_OVER_SHOTS_OP } from '../../../../electron/shared/contracts/canvasHandOver'
 
 const RESEND_LABEL = () => i18n.t('generationCommon.observability.action.releaseRegenerate.main')
 const queued = (id: string) => ({ id, kind: 'text_to_image' as const, status: 'queued' as const, assets: [], raw: {} })
@@ -89,6 +113,7 @@ beforeEach(async () => {
   reconcileTaskHandler = null
   ipc.handlers.clear()
   h = setupCanvasShots({
+    quote: entry => restorePrices ? ledgerShotPriceOf(quoteSpendLine(entry, readCatalog('shared')).price) : { known: false },
     reconcileProviderTask: async (job) => {
       if (reconcileTaskHandler) return reconcileTaskHandler(job)
       return { status: 'queued' }
@@ -119,6 +144,7 @@ beforeEach(async () => {
 afterEach(() => {
   resetCatalogStoreForTests()
   reconcileTaskHandler = null
+  restorePrices?.()
   session?.dispose()
   canvasCore.installCanvasShotRuns(null)
   vi.unstubAllGlobals()
@@ -137,6 +163,237 @@ function addImageNode() {
   return node.id
 }
 const resendCards = () => confirm.mock.calls.filter(([request]) => (request as { confirmLabel?: string }).confirmLabel === RESEND_LABEL())
+
+// 目录和规格价交测试世界的主人写入。在同一设置目录变价，预览、封存和发出前都读它。
+let rate = 7
+let restorePrices: (() => void) | undefined
+let priceSettings: string | undefined
+const imagePrice = (cost: number) => ({
+  vendorKey: 'acme',
+  modelKey: 'img-model',
+  labelZh: 'img-model',
+  enabled: true,
+  kind: 'image',
+  pricing: { cost, enabled: true, specCosts: [{ enabled: true, cost: 12, specKey: 'aspectRatio:16:9' }] },
+})
+function priceWorld(start: number) {
+  rate = start
+  const world = buildWorld({ builtinSeeds: false, projects: [], catalog: {
+    vendors: [{ key: 'acme', name: 'Acme', enabled: true, authType: 'none', providerKind: 'openai-compatible', baseUrlHint: 'https://acme.invalid' }],
+    models: [imagePrice(start)],
+    mappings: [{ vendorKey: 'acme', modelKey: 'img-model', taskKind: 'text_to_image', name: 'image', enabled: true, create: { method: 'POST', path: '/v1/images', body: { model: 'img-model', prompt: '{{prompt}}', n: 1 } } }],
+  } })
+  priceSettings = world.settingsDir
+  const restore = world.activate()
+  restorePrices = () => { restore(); world.cleanup(); restorePrices = undefined; priceSettings = undefined }
+}
+function setPrice(next: number | null) {
+  if (next !== null) rate = next
+  if (!priceSettings) throw new Error('price fixture missing')
+  buildWorld({ settingsDir: priceSettings, builtinSeeds: false, projects: [], catalog: { models: [next === null ? { ...imagePrice(7), pricing: { enabled: false, cost: 0, specCosts: [] } } : imagePrice(next)] } }).cleanup()
+}
+
+it.each(['batch-increase', 'retry-increase', 'batch-same', 'retry-same', 'batch-cancel', 'batch-after'] as const)(
+  '卡片到主账 %s',
+  async (path) => {
+    const id = addImageNode()
+    const nodeIds = [id, addImageNode()]
+    const retry = path.startsWith('retry')
+    priceWorld(retry ? 3 : 7)
+    let opened = 0
+    registerOnboardingIpc()
+    confirm.mockImplementation(async (req: SpendConfirmRequest & { price: readonly PriceCandidate[] }) => {
+      // 新卡展示主进程给的逐行报价。旧版红例走原先的只读预览 IPC。
+      const items =
+        req.quoted ??
+        (await Promise.all(
+          req.price.map(async ({ request, rowId }) => ({
+            vendorKey: request?.vendorKey ?? '',
+            rowId,
+            price: request
+              ? ((await ipc.handlers.get('nomi:onboarding:vendor-price-preview')!(ipc.state.event, request)) as ReturnType<
+                  typeof quoteFinalRequest
+                >)
+              : null,
+          })),
+        ))
+      const amounts = items.map((x) => ledgerShotPriceOf(x.price))
+      const totals = priceTotalsForDisplay(items)
+      const printed = priceTotalsText(totals, i18n.language, 'credits', i18n.t.bind(i18n))
+      expect(amounts).toEqual(req.price.map(() => ({ known: true, amount: rate })))
+      expect(printed.bare).toBeTruthy()
+      opened += 1
+      if (path.endsWith('increase') && (!retry || opened === 2)) setPrice(19)
+      if (path === 'batch-cancel') {
+        setPrice(19)
+        return false
+      }
+      return true
+    })
+    const placement = batchPlacement({ kind: 'selection', nodeIds })
+    const plan = planCanvasGenerationScope('group', nodeIds, useGenerationCanvasStore.getState())
+    const initial = await confirmAndRunPlan(plan, {
+      placement,
+      initiator: 'user',
+      onConsented: () => {
+        if (retry) setPrice(7)
+        if (path === 'batch-after') setPrice(19)
+      },
+    })
+    if (retry) expect(h.vendor.executes).toHaveLength(0)
+    const final = retry ? await confirmAndRunNode(id, { initiator: 'user' }) : initial
+    const receipts = nodeIds.map((key) => {
+      const node = useGenerationCanvasStore.getState().nodes.find((n) => n.id === key)
+      const runKey = node?.runs?.[0]?.id
+      const run = runKey ? h.repository.read(PROJECT, canvasRunIdFor(runKey)) : null
+      return {
+        status: node?.status,
+        knownMaximum: run ? spendAuthorizationGates(run).flatMap((g) => g.authorizationEnvelope.jobs.map((j) => j.price.maximum)) : [],
+        approvals: run ? h.repository.readApprovals(PROJECT, run.runId).length : 0,
+      }
+    })
+    expect(opened).toBe(retry ? 2 : 1)
+    const count = path.endsWith('same') ? (retry ? 1 : 2) : 0
+    expect(h.vendor.executes).toHaveLength(count)
+    expect(receipts.flatMap((row) => row.knownMaximum)).toEqual(Array(count).fill(7))
+    expect(receipts.map((row) => row.approvals)).toEqual([count >= 1 ? 1 : 0, count === 2 ? 1 : 0])
+    expect(final).toBe(path === 'batch-cancel' ? 'declined' : 'started')
+  },
+)
+
+it.each([0, 1])('同一张卡只核最终选中的模板 %s', async requested => {
+  priceWorld(7)
+  const id = addImageNode()
+  const nodeId = id, runRecordId = 'two-templates', projectId = PROJECT
+  const first = canvasTestRequest(id, 'first', { aspectRatio: '16:9' })
+  const second = canvasTestRequest(id, 'second', { aspectRatio: '1:1' })
+  const quote = await previewRow(id, second)
+  expect(ledgerShotPriceOf(quote.price)).toEqual({ known: true, amount: 7 })
+  const catalog = readCatalog('shared')
+  const amounts = [first, second].map(request => ledgerShotPriceOf(quoteFinalRequest({
+    vendorKey: 'acme', request: { ...request, kind: 'text_to_image' },
+  }, catalog)))
+  expect(amounts).toEqual([{ known: true, amount: 19 }, { known: true, amount: 7 }])
+  const identity = { nodeId, runRecordId }
+  await runtimeBridge.tasks.canvasConsent({ projectId, shots: [{
+    ...identity, vendor: 'acme', quoteId: quote.quoteId, approved: { requests: [first, second], awaits: [] },
+    shownPrice: { known: true, amount: 19 },
+  }] })
+  const send = () => runtimeBridge.tasks.canvasSubmit({ ...identity, projectId, fill: { request: requested, values: {} } })
+  if (requested === 0) {
+    const failure = await send().then(() => null, (error: Error) => parseVendorErrorFromMessage(error.message))
+    expect(failure).toMatchObject({ code: 'generation_input_changed', reason: 'generation_requote_required' })
+    await expect(send()).rejects.toThrow('canvas_generation_withdrawn')
+  } else {
+    await expect(send()).resolves.toMatchObject({ status: 'succeeded' })
+    await expect(send()).resolves.toMatchObject({ status: 'succeeded' })
+  }
+  const runId = canvasRunIdFor(runRecordId)
+  expect(h.repository.readApprovals(projectId, runId)).toHaveLength(requested)
+  expect(h.vendor.executes).toHaveLength(requested)
+  if (requested) expect(h.repository.read(projectId, runId)?.budget.authorized).toBe(7)
+})
+
+async function previewRow(nodeId: string, request = canvasTestRequest(nodeId)) {
+  const rows = [{ nodeId, request: { vendorKey: 'acme', request: { ...request, prompt: '' } } }]
+  const lines = await runtimeBridge.tasks.canvasQuote({ projectId: PROJECT, rows })
+  expect(lines[0].quoteId).toEqual(expect.any(String))
+  return lines[0]
+}
+
+it('卡片引用在单镜批准后遇到涨价也须释放预留，再点重试还会问', async () => {
+  priceWorld(7)
+  let sent = 0
+  h = setupCanvasShots({
+    quote: entry => ledgerShotPriceOf(quoteSpendLine(entry, readCatalog('shared')).price),
+    transport: {
+      networkTransport: 'app-fetch',
+      execute: async (_payload, options) => {
+        await Promise.resolve()
+        setPrice(19)
+        await options.beforeSend!()
+        sent += 1
+        throw new Error('unexpected transport')
+      },
+      fetchResult: async () => { throw new Error('unexpected poll') },
+    },
+  })
+  canvasCore.installCanvasShotRuns(h.runs)
+  const id = addImageNode()
+  await expect(confirmAndRunNode(id, { initiator: 'agent' })).resolves.toBe('started')
+  const node = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === id)
+  expect(node?.status).toBe('error')
+  const runId = canvasRunIdFor(node!.runs![0].id)
+  expect(h.repository.read(PROJECT, runId)?.budget).toMatchObject({ authorized: 7, reserved: 0, actual: 0 })
+  expect(Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations).map(row => row.status)).toEqual(['released'])
+  expect(h.repository.readApprovals(PROJECT, runId)).toHaveLength(1)
+  confirm.mockResolvedValueOnce(false)
+  await expect(confirmAndRunNode(id, { initiator: 'user' })).resolves.toBe('declined')
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(sent).toBe(0)
+})
+
+it.each(['uncheck', 'switch'] as const)('卡片引用在取消一行或切换项目后不能补发 %s', async choice => {
+  priceWorld(7)
+  const nodeIds = [addImageNode(), addImageNode()]
+  const rows = nodeIds.map(id => ({ id, label: id, checked: true }))
+  let removed: string | undefined
+  confirm.mockImplementationOnce(async (req: SpendConfirmRequest) => {
+    removed = (req.quoted?.[1] as { quoteId?: string } | undefined)?.quoteId
+    if (choice === 'switch') await session.open('another-project')
+    else req.onPlanToggle!(rows[1], false)
+    return true
+  })
+  const outcome = await confirmAndRunPlan(planCanvasGenerationScope('group', nodeIds, useGenerationCanvasStore.getState()), {
+    placement: batchPlacement({ kind: 'selection', nodeIds }), initiator: 'user', itemized: { rows },
+  })
+  expect(outcome).toBe(choice === 'switch' ? 'unavailable' : 'started')
+  expect(removed).toEqual(expect.any(String))
+  await expect(runtimeBridge.tasks.canvasSubmit({
+    projectId: PROJECT, nodeId: nodeIds[1], runRecordId: 'removed', vendor: 'acme', request: canvasTestRequest(nodeIds[1]), quoteId: removed,
+  })).rejects.toThrow('generation_requote_required')
+  expect(h.vendor.executes.map(item => item.request.extras?.nodeId)).toEqual(choice === 'switch' ? [] : [nodeIds[0]])
+})
+
+it.each([7, 19])('报价卡打开时同节点新交了一笔，再发确认时目录价 %i 仍要核原价', async next => {
+  priceWorld(7)
+  const id = addImageNode()
+  useGenerationCanvasStore.getState().updateNode(id, { status: 'error', error: 'generation_requote_required' })
+  const answer = h.vendor.answer
+  h.vendor.answer = async call => call === 1 ? queued('late-b') : answer(call)
+  confirm.mockImplementationOnce(async (req: SpendConfirmRequest) => {
+    expect(req.quoted?.[0]).toMatchObject({ quoteId: expect.any(String) })
+    expect(ledgerShotPriceOf(req.quoted![0].price)).toEqual({ known: true, amount: 7 })
+    // 同一节点另一个批次的 B 在这张卡开着时排到了。第一张卡没有同意替换 B。
+    h.consent([{ nodeId: id, runRecordId: 'late-b' }])
+    await h.take(id, 'late-b')
+    return true
+  }).mockImplementationOnce(async () => {
+    expect(h.vendor.executes).toHaveLength(1)
+    setPrice(next)
+    return true
+  })
+
+  await confirmAndRunNode(id, { initiator: 'user' })
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(resendCards()).toHaveLength(1)
+  const node = useGenerationCanvasStore.getState().nodes.find(n => n.id === id)!
+  const runId = canvasRunIdFor(node.runs![0].id)
+  const run = h.repository.read(PROJECT, runId)
+  const ok = next === 7
+  expect(h.vendor.executes).toHaveLength(ok ? 2 : 1)
+  expect(h.repository.readApprovals(PROJECT, runId)).toHaveLength(ok ? 1 : 0)
+  expect(node.status).toBe(ok ? 'success' : 'error')
+  if (ok) {
+    expect(run?.budget.authorized).toBe(7)
+    expect(Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations)).toHaveLength(1)
+    expect(spendAuthorizationGates(run!).flatMap(g => g.authorizationEnvelope.jobs.map(j => j.price.maximum))).toEqual([7])
+  } else {
+    expect(run).toBeFalsy()
+    expect(node.error).toContain('generation_requote_required')
+    expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: id }).map(row => row.runId)).toEqual([canvasRunIdFor('late-b')])
+  }
+})
 
 it('U2：卡开着时同节点冒出一笔 B，这一次确认只算卡上那一笔；B 被主进程拒、再问一次，供应商不多收', async () => {
   const id = addImageNode()
@@ -747,5 +1004,107 @@ it.each([
         reason: i18n.t(hydratedReasonKey!),
       }),
     }))
+  }
+})
+
+// Agent 卡 → 出价投影 → 落画布 → 真实审批与提交，只替换供应商和 Electron 传输。
+it.each(['same', 'before-click', 'after-click', 'expired'] as const)('Agent 付费卡逐镜价 %s', async change => {
+  await i18n.changeLanguage('zh-CN')
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn(), clear: vi.fn(), length: 0 })
+  const nodeId = addImageNode()
+  useGenerationCanvasStore.setState({ projectId: PROJECT, isReady: true })
+  priceWorld(7)
+  const runId = 'agent-price-card'
+  const shotId = 's1'
+  const store = useGenerationCanvasStore.getState()
+  const node = store.nodes.find(n => n.id === nodeId)!
+  store.updateNode(nodeId, { meta: { ...node.meta, productionRunId: runId, productionShotId: shotId,
+    productionCandidateId: shotId, productionCandidateRevision: 1 } })
+  const repo = h.repository
+  const candidate = { candidateId: shotId, revision: 1, moduleId: 'generation.single-shot', providerId: 'acme',
+    modelId: 'img-model', mode: 'text-to-image', modeId: 't2i', prompt: 'a red cube', parameters: {}, references: [] }
+  repo.createGenerationDraft({ operationId: runId, projectId: PROJECT, origin: { host: 'nomi', actorId: 'project-agent-host' },
+    candidate, shots: [{ shotId, candidate }] })
+  const read = () => repo.read(PROJECT, runId)!
+  repo.execute(PROJECT, runId, { commandId: 'fixture-land:' + runId, expectedRevision: read().revision,
+    type: 'plan.bind-shot-nodes', payload: { bindings: [{ shotId, nodeId }] }, issuedAt: new Date().toISOString() })
+  const hand = createCanvasHandOver({
+    runs: repo, landShots: landingThatBinds(repo), subscribe: () => () => {},
+    requestRenderer: async (op, payload) => {
+      if (op !== HAND_OVER_SHOTS_OP) throw new Error('unexpected handover operation')
+      return handOverShotsOp(payload as Record<string, unknown>)
+    },
+  })
+  pendingCore.installPendingSpendActions(pendingCore.pendingSpendDependencies({
+    isProjectOpen: key => key === PROJECT, repository: repo, handOver: hand.handOver, operations: {} as never,
+  }))
+  registerProductionActionIpc({ getActiveProjectId: () => PROJECT, loadCore: async () => pendingCore as never })
+  registerOnboardingIpc()
+  const channel = 'nomi:production-runs:hand-over-spend'
+  const handOver = vi.fn(ipc.handlers.get(channel)!)
+  ipc.handlers.set(channel, handOver)
+  const consent = ipc.handlers.get('nomi:tasks:canvas-consent')!
+  const approve = vi.fn(async (event: unknown, payload: unknown) => {
+    if (change === 'after-click') setPrice(19)
+    const clock = change === 'expired' ? vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 30 * 60 * 1000 + 1) : undefined
+    try { return await consent(event, payload) } finally { clock?.mockRestore() }
+  })
+  ipc.handlers.set('nomi:tasks:canvas-consent', approve)
+  const preview = vi.fn(async (request: unknown) => ipc.handlers.get('nomi:onboarding:vendor-price-preview')!(ipc.state.event, request))
+  vi.stubGlobal('window', { nomiDesktop: { ...runtimeBridge, onboarding: { vendorPricePreview: preview } } })
+  const pending = () => pendingCore.readInstalledPendingSpend(PROJECT)
+  const initial = pending()
+  const stamp = () => captureApprovedGenerationInputs([nodeId]).inputStamp(nodeId)
+  const before = stamp()
+  const renderer = createReactTestRenderer()
+  let card!: AgentPanelSpendCard
+  function Probe() {
+    card = useAgentPanelSpendCard(initial)
+    return null
+  }
+  const seePrice = (credits: number) => vi.waitFor(async () => {
+    renderer.flushPassiveEffects()
+    const value = printableQuote(await preview.mock.results.at(-1)?.value)
+    expect(ledgerShotPriceOf(value)).toEqual({ known: true, amount: credits })
+    expect(card.slot?.confirmLabel).toContain(sendCostPrinted(value!, 'zh-CN', 'credits', i18n.t).text)
+    expect(card.slot?.actionsDisabled).not.toBe(true)
+  })
+  try {
+    renderer.render(React.createElement(Probe))
+    await seePrice(7)
+    const label = card.slot?.confirmLabel
+    const quoteId = initial.rows[0]!.quoteId
+    if (change === 'before-click') setPrice(19)
+    expect(stamp()).toEqual(before)
+    expect(pending().rows[0]!.quoteId).toEqual(quoteId)
+    expect(card.slot?.confirmLabel).toEqual(label)
+    card.primary()
+    if (change === 'before-click') {
+      await seePrice(19)
+      expect(handOver).not.toHaveBeenCalled()
+      expect(approve).not.toHaveBeenCalled()
+      expect(currentPresentation(read().generationPlan)?.handOvers ?? []).toEqual([])
+      expect(h.vendor.executes).toHaveLength(0)
+      card.primary()
+    }
+    await vi.waitFor(() => {
+      expect(approve).toHaveBeenCalledTimes(1)
+      expect(hand.outcome(PROJECT, runId, [shotId]).pending).toEqual([])
+    })
+    expect(handOver).toHaveBeenCalledTimes(1)
+    const submitted = handOver.mock.calls[0]![1] as PendingSpendHandOverInput
+    expect(submitted).toMatchObject({ inputStamps: { s1: before }, quoteId, priceQuoteIds: { s1: expect.any(String) } })
+    expect(approve.mock.calls[0]![1]).toMatchObject({ shots: [{ nodeId, quoteId: submitted.priceQuoteIds!.s1 }] })
+    const entry = currentPresentation(read().generationPlan)?.handOvers?.[0]
+    const canvas = entry?.canvasRunId ? repo.read(PROJECT, entry.canvasRunId) : null
+    const maxima = canvas ? spendAuthorizationGates(canvas).flatMap(g => g.authorizationEnvelope.jobs.map(j => j.price.maximum)) : []
+    const accepted = change === 'same' || change === 'before-click'
+    expect(maxima).toEqual(accepted ? [change === 'same' ? 7 : 19] : [])
+    expect(canvas ? repo.readApprovals(PROJECT, canvas.runId) : []).toHaveLength(Number(accepted))
+    expect(h.vendor.executes).toHaveLength(Number(accepted))
+    if (change === 'expired') expect(entry?.settled).toMatchObject({ outcome: 'not_sent', failure: { code: 'generation_requote_required' } })
+  } finally {
+    renderer.close()
+    pendingCore.installPendingSpendActions(null)
   }
 })

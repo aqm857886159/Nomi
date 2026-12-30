@@ -65,6 +65,7 @@ import { createReactTestRenderer } from './testReactRenderer'
 import { spendActionFailureCopy } from './spendCardFailure'
 import { pendingSpendOfRead, useAgentPanelSpendCard, type AgentPanelSpendCard } from './useAgentPanelSpendCard'
 
+const tasks = { canvasQuote: vi.fn(), canvasWithdraw: vi.fn(async () => undefined) }
 const PROJECT = 'project-1'
 
 const node = (id: string, meta: Record<string, unknown> = {}): GenerationCanvasNode => ({
@@ -146,6 +147,9 @@ beforeEach(async () => {
   host.restoreSpendShot.mockResolvedValue(OK('shot_restored'))
   for (const fn of [storage.getItem, storage.setItem, storage.removeItem]) fn.mockClear()
   vi.stubGlobal('localStorage', storage)
+  tasks.canvasQuote.mockReset().mockImplementation(async ({ rows }: { rows: unknown[] }) => rows.map(() => ({ price: null })))
+  tasks.canvasWithdraw.mockClear()
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { nomiDesktop: { tasks } }))
   seedCanvas([node('n1'), node('n2'), node('n3')])
 })
 
@@ -214,17 +218,21 @@ const CARD_ACTIONS = [
 ] as const
 
 describe('卡上每一个动作都带着此刻卡上那一张的身份（动作清单矩阵）', () => {
-  it.each(CARD_ACTIONS)('$action：带着卡上那一张的出价 / 呈现 / 计划版本', ({ press, channel, identityOf }) => {
-    mount(ready(offer([shot(1), shot(2)])))
+  it.each(CARD_ACTIONS)('$action：带着卡上那一张的出价 / 呈现 / 计划版本', async ({ press, channel, identityOf }) => {
+    const view = mount(ready(offer([shot(1), shot(2)])))
+    await view.settle()
     press()
+    await view.settle()
     expect(channel).toHaveBeenCalledTimes(1)
     expect(identityOf(channel.mock.calls[0]!)).toMatchObject(IDENTITY_A)
   })
 
-  it.each(CARD_ACTIONS)('$action：宿主再推一份新卡之后，带的是新卡的身份（不是按下前那一张的闭包）', ({ press, channel, identityOf }) => {
+  it.each(CARD_ACTIONS)('$action：宿主再推一份新卡之后，带的是新卡的身份（不是按下前那一张的闭包）', async ({ press, channel, identityOf }) => {
     const view = mount(ready(offer([shot(1), shot(2)])))
     view.render(ready(offer([shot(1), shot(2)], IDENTITY_B)))
+    await view.settle()
     press()
+    await view.settle()
     expect(channel).toHaveBeenCalledTimes(1)
     const sent = identityOf(channel.mock.calls[0]!)
     expect(sent).toMatchObject(IDENTITY_B)
@@ -237,8 +245,9 @@ describe('「取消」不排队，卡上一下在路上时第二下不进', () =
     const handOver = deferred<ProductionActionResult>()
     host.handOverSpend.mockReturnValue(handOver.promise)
     const view = mount(ready(offer([shot(1), shot(2)])))
+    await view.settle()
     api.primary()
-    view.flush()
+    await view.settle()
     expect(host.handOverSpend).toHaveBeenCalledTimes(1)
     expect(api.slot).toMatchObject({ actionsDisabled: true })
     expect(api.body?.busy).toBe(true)
@@ -263,6 +272,7 @@ describe('「取消」不排队，卡上一下在路上时第二下不进', () =
     const refused: ProductionActionResult = { ok: false, code: 'failed', message: 'generation_quote_changed' }
     host.handOverSpend.mockResolvedValue(refused)
     const view = mount(ready(offer([shot(1), shot(2)])))
+    await view.settle()
     api.primary()
     await view.settle()
     expect(host.toast).toHaveBeenCalledTimes(1)
@@ -272,7 +282,7 @@ describe('「取消」不排队，卡上一下在路上时第二下不进', () =
 })
 
 describe('按下那一刻：卡上画着的 = 交出去的', () => {
-  it('节点刚改了、卡还没重渲就按下 → 不交，说「卡刚变了」；重渲之后再按 → 照节点此刻的样子交', () => {
+  it('节点刚改了、卡还没重渲就按下 → 不交，说「卡刚变了」；重渲之后再按 → 照节点此刻的样子交', async () => {
     const view = mount(ready(offer([shot(1), shot(2)])))
     editNode('n2', { aspect_ratio: '9:16' })
     // 画布 store 已经变了，卡上那一下渲染还排着（同一拍里按下）。
@@ -281,9 +291,40 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(host.toast).toHaveBeenCalledWith(i18n.t('agentPanelV4.spendActionCardChanged'), 'error')
 
     view.flush()
+    await view.settle()
     api.primary()
+    await view.settle()
     expect(host.handOverSpend).toHaveBeenCalledTimes(1)
     expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2'] })
+  })
+
+  it.each(['swap', 'missing', 'unknown', 'input', 'cancel'] as const)('批量按镜锁价：%s 不交，收回未用价号', async change => {
+    const quote = (credits: number) => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10,
+      credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:acme/img-model' } as const)
+    const vendorPricePreview = vi.fn().mockResolvedValueOnce(quote(7)).mockResolvedValueOnce(quote(3)).mockResolvedValue(null)
+    vi.stubGlobal('window', { nomiDesktop: { tasks, onboarding: { vendorPricePreview } } })
+    const lock = deferred<unknown[]>()
+    tasks.canvasQuote.mockReturnValueOnce(lock.promise)
+    const view = mount(ready(offer([shot(1), shot(2)])))
+    api.primary()
+    expect(tasks.canvasQuote).not.toHaveBeenCalled()
+    await view.settle()
+    api.primary()
+    expect(tasks.canvasQuote).toHaveBeenCalledExactlyOnceWith({ projectId: PROJECT, rows: [
+      expect.objectContaining({ nodeId: 'n1' }), expect.objectContaining({ nodeId: 'n2' }),
+    ] })
+    if (change === 'input') editNode('n1', { aspect_ratio: '9:16' })
+    if (change === 'cancel') api.discard()
+    lock.resolve([
+      { price: change === 'unknown' ? null : quote(change === 'swap' ? 3 : 7),
+        ...(['missing', 'unknown'].includes(change) ? {} : { quoteId: 'one' }) },
+      { price: quote(change === 'swap' ? 7 : 3), quoteId: 'two' },
+    ])
+    await view.settle()
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+    expect(tasks.canvasWithdraw).toHaveBeenCalledWith(expect.objectContaining({
+      quoteIds: ['missing', 'unknown'].includes(change) ? ['two'] : ['one', 'two'],
+    }))
   })
 
   it.each(['reference', 'resolution'] as const)('付费卡换输入时只承认眼前这份价，更新后只交一次 %s', async change => {
@@ -292,7 +333,7 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     const replacement = deferred<ReturnType<typeof quote>>()
     const vendorPricePreview = vi.fn().mockResolvedValueOnce(quote(2)).mockResolvedValueOnce(quote(3))
       .mockReturnValueOnce(replacement.promise).mockResolvedValueOnce(quote(3))
-    vi.stubGlobal('window', { nomiDesktop: { onboarding: { vendorPricePreview } } })
+    vi.stubGlobal('window', { nomiDesktop: { tasks, onboarding: { vendorPricePreview } } })
     const view = mount(ready(offer([shot(1), shot(2)])))
     await view.settle()
     const prices = (first: number) => ({ price: { perItem: [first, 3].map(credits => ({
@@ -320,10 +361,13 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     replacement.resolve(quote(7))
     await view.settle()
     expect(api.slot).toMatchObject(prices(7))
+    tasks.canvasQuote.mockResolvedValueOnce([{ price: quote(7), quoteId: 'one' }, { price: quote(3), quoteId: 'two' }])
     api.primary()
+    await view.settle()
     expect(host.handOverSpend).toHaveBeenCalledTimes(1)
     const digest = expect.stringMatching(/^sha256-[a-f0-9]{64}$/)
     expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2'], inputStamps: { s1: digest, s2: digest } })
+    expect(host.handOverSpend.mock.calls[0]![0].priceQuoteIds).toEqual({ s1: 'one', s2: 'two' })
   })
 
   it('确认条的共同参数读节点：节点上改了比例，条上那一行和那一镜那一行跟着变（不等宿主再推一份）', () => {
@@ -355,7 +399,7 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
 
   it('同批上游未出图时按一张输入图问价；上游另已送达时只读真实结果', async () => {
     const vendorPricePreview = vi.fn().mockResolvedValue(null)
-    vi.stubGlobal('window', { nomiDesktop: { onboarding: { vendorPricePreview } } })
+    vi.stubGlobal('window', { nomiDesktop: { tasks, onboarding: { vendorPricePreview } } })
     const model = { modelVendor: 'apimart', modelKey: 'seedream-5-5', resolution: '2K' }
     const draftedModel = { providerId: model.modelVendor, modelId: model.modelKey }
     seedCanvas([
@@ -391,7 +435,7 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     const next = deferred<typeof price>()
     const vendorPricePreview = vi.fn().mockResolvedValue({ ...price, credits: 3, usd: 0.3 })
       .mockResolvedValueOnce(null).mockReturnValueOnce(next.promise)
-    vi.stubGlobal('window', { nomiDesktop: { onboarding: { vendorPricePreview } } })
+    vi.stubGlobal('window', { nomiDesktop: { tasks, onboarding: { vendorPricePreview } } })
     const draftedModel = { providerId: 'apimart', modelId: 'doubao-seedance-2.0' }
     // 要改真实模型的可见参数。普通图片夹具没有视频清晰度控件，改任意 meta 不会改变批准摘要。
     seedCanvas([node('n1'), {
@@ -420,13 +464,16 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(host.handOverSpend).not.toHaveBeenCalled()
     const current = captureApprovedGenerationInputs(['n2']).inputStamp('n2')
     expect(current).not.toBe(old)
+    tasks.canvasQuote.mockResolvedValueOnce([{ price, quoteId: 'video' }])
     api.primary()
     api.primary()
+    await view.settle()
     expect(host.handOverSpend).toHaveBeenCalledTimes(1)
     expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({
       ...IDENTITY_A, projectId: PROJECT, operationId: 'op-1', handOverRevision: 2, shotIds: ['s2'], inputStamps: { s2: current },
     })
     await view.settle()
+    expect(host.handOverSpend.mock.calls[0]![0].priceQuoteIds).toEqual({ s2: 'video' })
   })
 
   it.each(['切项目未重绘', '等待时交接已推进', '等待时重开同项目'] as const)('旧卡切档不改新画布或新批次，当前卡仍能切档：%s', async (change) => {
@@ -526,6 +573,7 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
         expect(now.inputStamp(id)).not.toBe(before.inputStamp(id))
       }
       api.primary()
+      await view.settle()
       expect(host.handOverSpend).toHaveBeenCalledTimes(1)
       const [input] = host.handOverSpend.mock.calls[0]!
       expect(input).toMatchObject({ ...IDENTITY_A, projectId: PROJECT, operationId: 'op-1', handOverRevision: 1, shotIds: ['s2', 's3'] })
@@ -536,15 +584,17 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     }
   })
 
-  it('画布载入完，镜 2 的节点被删了，主按钮不交它', () => {
+  it('画布载入完，镜 2 的节点被删了，主按钮不交它', async () => {
     seedCanvas([node('n1'), node('n3')])
-    mount(ready(offer([shot(1), shot(2), shot(3)])))
+    const view = mount(ready(offer([shot(1), shot(2), shot(3)])))
+    await view.settle()
     api.primary()
+    await view.settle()
     expect(host.handOverSpend).toHaveBeenCalledTimes(1)
     expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's3'] })
   })
 
-  it('画布载入时保留三镜但不交，等画布就绪后可按原顺序确认', () => {
+  it('画布载入时保留三镜但不交，等画布就绪后可按原顺序确认', async () => {
     seedCanvas([node('n1'), node('n3')], { ready: false })
     const view = mount(ready(offer([shot(1), shot(2), shot(3)])))
     expect(api.body?.pointers).toHaveLength(3)
@@ -554,8 +604,10 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
 
     seedCanvas([node('n1'), node('n2'), node('n3')])
     view.flush()
+    await view.settle()
     expect(api.slot?.actionsDisabled).not.toBe(true)
     api.primary()
+    await view.settle()
     expect(host.handOverSpend).toHaveBeenCalledTimes(1)
     expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2', 's3'],
       inputStamps: { s1: expect.any(String), s2: expect.any(String), s3: expect.any(String) } })
@@ -572,9 +624,10 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     const rejected = { kind: 'parameter_rejected', code: 'prompt_required' } as const
     host.precheck.mockImplementation((ids: readonly string[]) => new Map(ids.filter((id) => id === 'n2').map((id) => [id, rejected])))
     const view = mount(ready(offer([shot(1), shot(2)])))
-    api.primary()
-    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1'] })
     await view.settle()
+    api.primary()
+    await view.settle()
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1'] })
 
     host.handOverSpend.mockClear()
     view.render(ready(offer([shot(2)])))
@@ -647,6 +700,7 @@ describe('完成时各亮一下（SpendCardQ1 card.done）', () => {
   ])('$how → 闪 $flash', async ({ result, flash }) => {
     host.handOverSpend.mockResolvedValue(result())
     const view = mount(ready(offer([shot(1), shot(2), shot(3)])))
+    await view.settle()
     api.primary()
     await view.settle()
     view.render(ready())
@@ -656,6 +710,7 @@ describe('完成时各亮一下（SpendCardQ1 card.done）', () => {
   it('按下去之后送宿主那一下抛了：不算交出去，卡关掉也不闪', async () => {
     host.handOverSpend.mockRejectedValue(new Error('ipc down'))
     const view = mount(ready(offer([shot(1), shot(2)])))
+    await view.settle()
     api.primary()
     await view.settle()
     view.render(ready())
@@ -709,8 +764,8 @@ describe('拆解表里说了「不拍了」的镜', () => {
     await card.settle()
     expect(host.removeSpendShot.mock.calls.map((call) => call[3])).toEqual(['s2'])
     api.primary()
-    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's3'] })
     await card.settle()
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's3'] })
     card.render(ready(offer([shot(1), shot(2, { offer: 'removed' }), shot(3)], { handOverRevision: 1 })))
     editNode('table', { remake: { dropped: [] } })
     await card.settle()

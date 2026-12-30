@@ -1,3 +1,4 @@
+import { requiresGenerationRequote } from '../../../../electron/shared/generationFailureDetect'
 import type { GateDismissal } from '../../../../electron/shared/capabilityApplyReply'
 import { parameterReferenceModelIdentity } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
@@ -140,7 +141,7 @@ export function generationNodeLedger(node: GenerationCanvasNode | undefined): 'r
 // 付费生成确认（渲染层单一收口）。
 // 方案：docs/plan/2026-06-21-spend-confirmation-gate.md；发动机收敛第一刀（2026-10-05）之后，批准住在制作流程的 Run 里：
 // 单节点 ↑ 那一下点击由主进程铸手势收据批；批量卡点了确认，卡上每一镜在主进程各开一份出价（consentCanvasShots）。
-// 这张卡只回答「他同意没有」，不再向主进程要报价、也不再铸令牌。Agent 发起的一律走这张卡（initiator: 'agent' 必问）。
+// 卡展示主进程这次的逐笔问价。引用只能把那一笔的价交回主进程，不是批准。Agent 发起的一律走这张卡。
 
 export type SpendConfirmRequest = {
   title: string
@@ -316,6 +317,17 @@ export function spendConfirmationRequirement(input: {
   return input.initiator === 'agent' || input.runCount > 1 || input.changedSinceShown === true
 }
 
+export function generationSpendNeedsCard(
+  nodes: readonly (GenerationCanvasNode | undefined)[],
+  opts: { initiator: SpendInitiator; changedSinceShown?: boolean },
+): boolean {
+  return generationSpendsCredits(nodes) && spendConfirmationRequirement({
+    initiator: opts.initiator,
+    runCount: nodes.length,
+    changedSinceShown: opts.changedSinceShown || requiresGenerationRequote(nodes[0]?.error),
+  })
+}
+
 /**
  * 出卡前的最后一步：点的时候那个项目还在屏幕上才出卡。
  *
@@ -328,6 +340,50 @@ function askInProject(project: ProjectExecutionContext | null, req: SpendConfirm
   return useSpendConfirmStore.getState().requestConfirm(req)
 }
 
+/** 本次确认里每一笔的身份按问价单保留，不能拿 rowId 做键（一镜可能有首帧和视频）。 */
+export type CardPrices = { shown: ReadonlyMap<PriceCandidate, PriceCandidate>; release: () => void }
+
+export async function prepareCardPrices(projectId: string, price: readonly PriceCandidate[], drafts = false) {
+  const tasks = getDesktopBridge()?.tasks
+  const rows = price.map(({ rowId, request }) => ({ ...(drafts ? {} : { nodeId: rowId }), request }))
+  if (rows.length && tasks?.canvasSubmit && !tasks.canvasQuote) throw new Error('generation_requote_required')
+  const quoted = rows.length && tasks?.canvasQuote ? await tasks.canvasQuote({ projectId, rows }) : undefined
+  const quoteIds = quoted?.flatMap(line => line.quoteId ? [line.quoteId] : []) ?? []
+  const release = () => {
+    if (quoteIds.length) void tasks?.canvasWithdraw?.({ projectId, quoteIds: quoteIds.splice(0), runRecordIds: [], by: 'stopped' })?.catch(() => undefined)
+  }
+  if (quoted && quoted.length !== rows.length) {
+    release()
+    throw new Error('generation_requote_required')
+  }
+  const shown = new Map(price.map((candidate, index) => {
+    const quoteId = quoted?.[index]?.quoteId
+    return [candidate, quoteId ? { ...candidate, quoteId } : candidate] as const
+  }))
+  return { shown, release, quoted }
+}
+
+async function askWithPrices(
+  project: ProjectExecutionContext | null,
+  req: SpendConfirmRequest & { price: readonly PriceCandidate[] },
+  onConfirmed: ((card: CardPrices) => void) | undefined,
+  drafts = false,
+): Promise<boolean> {
+  if (!project || !onConfirmed) return askInProject(project, req)
+  const card = await prepareCardPrices(project.binding.projectId, req.price, drafts)
+  let transferred = false
+  try {
+    const accepted = await askInProject(project, card.quoted ? { ...req, quoted: card.quoted } : req)
+    if (accepted && isProjectExecutionContextCurrent(project)) {
+      onConfirmed(card)
+      transferred = true
+    }
+    return accepted
+  } finally {
+    if (!transferred) card.release()
+  }
+}
+
 /**
  * 付费确认（不花额度就直接放行，不弹卡；判据见 `spendConfirmationRequirement`）。返回 false = 用户取消。
  * 卡上印这一批的**预估**（用户 2026-11-15 改口：可以印标明「预估」的约数，不断言实扣、算不出不写 0）：
@@ -338,18 +394,12 @@ function askInProject(project: ProjectExecutionContext | null, req: SpendConfirm
  */
 export async function confirmGenerationSpend(
   nodes: readonly (GenerationCanvasNode | undefined)[],
-  opts: { project: ProjectExecutionContext | null; title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; graph?: ComposerGraph; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
+  opts: { project: ProjectExecutionContext | null; title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; graph?: ComposerGraph; changedSinceShown?: boolean; onPriceConfirmed?: (card: CardPrices) => void; drafts?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
 ): Promise<boolean> {
-  if (!generationSpendsCredits(nodes)) return true
-  const required = spendConfirmationRequirement({
-    initiator: opts.initiator,
-    runCount: nodes.length,
-    changedSinceShown: opts.changedSinceShown,
-  })
-  if (!required) return true
+  if (!generationSpendNeedsCard(nodes, opts)) return true
   const graph = opts.graph ?? useGenerationCanvasStore.getState()
   const made = new Map(await Promise.all(nodes.map(async (node) => [node?.id, node ? await nodeMadeWith(node, graph) : null] as const)))
-  return askInProject(opts.project, {
+  return askWithPrices(opts.project, {
     title: opts.title,
     message: opts.message,
     ...(opts.confirmLabel ? { confirmLabel: opts.confirmLabel } : {}),
@@ -360,7 +410,7 @@ export async function confirmGenerationSpend(
         ...(opts.onPlanToggle ? { onPlanToggle: opts.onPlanToggle } : {}),
       }
       : { details: madeWithDetails([...made.values()]) }),
-  })
+  }, opts.onPriceConfirmed, opts.drafts)
 }
 
 /**
@@ -380,8 +430,9 @@ export async function confirmStoryboardPlanBatch(opts: {
   onPlanToggle: (row: PlanRow, checked: boolean) => void
   /** 每一行要问的价（`rowId` = 行 id；一镜可以有首帧 + 镜头两笔）。同 `confirmGenerationSpend` 的 `price`，必填。 */
   price: readonly PriceCandidate[]
+  onPriceConfirmed?: (card: CardPrices) => void
 }): Promise<boolean> {
-  return askInProject(opts.project, {
+  return askWithPrices(opts.project, {
     ...opts.labelsFor(countTickedSpendItems(opts.planRows)),
     labelsFor: opts.labelsFor,
     message: '',
@@ -390,7 +441,7 @@ export async function confirmStoryboardPlanBatch(opts: {
     planRows: opts.planRows,
     onPlanToggle: opts.onPlanToggle,
     price: opts.price,
-  })
+  }, opts.onPriceConfirmed, true)
 }
 
 /** Explicitly resending an unfinished request always requires the existing spend card. */

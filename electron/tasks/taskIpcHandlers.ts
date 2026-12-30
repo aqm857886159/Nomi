@@ -1,7 +1,9 @@
 import { ipcMain } from "electron";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
-import { approvedFillSchema, approvedRequestSchema, sendableRequestSchema } from "../shared/canvas/approvedRequestSchema";
+import { createCanvasCardQuotes } from "../capabilityCore/canvasResendDecision";
+import type { CanvasQuoteRow } from "../shared/contracts/spendQuote";
+import { canvasQuoteSchema, approvedFillSchema, approvedRequestSchema, sendableRequestSchema } from "../shared/canvas/approvedRequestSchema";
 import { canvasScopeStampSchema } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
 import { runTaskWithIdempotency } from "../submissionLedger";
@@ -19,13 +21,14 @@ const str = (value: unknown): string => (typeof value === "string" ? value.trim(
 
 /** Register the renderer task boundary, with canvas approvals owned by single-shot Runs. */
 export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCore: CoreLoader): void {
+  const quotes = createCanvasCardQuotes();
   const owners = new Set<number>();
   registerQuitDrain("antigravity-image-jobs", () => antigravityImageJobs.cancelAll(), { required: true, timeoutMs: 2500 });
   // 发起任务的窗口没了：它的本地任务取消，它在等的画布 Run 交给主进程观察者收完。
   const trackOwner = (sender: Electron.WebContents): void => {
     if (owners.has(sender.id)) return;
     const owner = sender.id; owners.add(owner);
-    sender.once("destroyed", () => { owners.delete(owner); void antigravityImageJobs.cancelOwner(owner); void loadCore().then((core) => core.releaseCanvasShotSender(owner)).catch(() => undefined); });
+    sender.once("destroyed", () => { owners.delete(owner); quotes.dropSender(owner); void antigravityImageJobs.cancelOwner(owner); void loadCore().then((core) => core.releaseCanvasShotSender(owner)).catch(() => undefined); });
   };
 
   // 不花钱的渲染层调用（本地 ComfyUI）：同 idempotencyKey 的提交内核在进程内只执行一次。
@@ -39,6 +42,22 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     });
   });
 
+  // 开卡只问价，不开同意。沿用 vendor-price-preview 的同一入口，一张卡只读一次目录。
+  ipcMain.handle("nomi:tasks:canvas-quote", async (event, payload) => {
+    assertTrustedSender(event);
+    trackOwner(event.sender);
+    const senderId = event.sender.id;
+    const { projectId, rows } = canvasQuoteSchema.parse(payload);
+    const [{ readCatalog }, { quoteFinalRequest }] = await Promise.all([
+      import("../catalog/catalogStore"), import("../ai/onboarding/vendorPricePreview"),
+    ]);
+    if (event.sender.isDestroyed()) throw new Error("generation_requote_required");
+    const catalog = readCatalog("shared");
+    return (rows as CanvasQuoteRow[]).map(row => quotes.issue(
+      { projectId, senderId }, row, row.request ? quoteFinalRequest(row.request, catalog) : null,
+    ));
+  });
+
   // 批量卡上点了确认（「生成全部」、分镜整批、框选生成），或 Agent 付费卡 / 「直接生成」档把几镜交给画布：每一镜各建一个
   // 单镜 Run，出价开着 = 这一镜他同意了（交给画布的那几镜带 `production`，主进程把它绑到那一笔交接上——交接本身渲染层写不出）。
   // 同意的是每一镜带来的那一份请求，主进程此刻就封住；什么都还没交，轮到它时 canvas-submit 批、交的就是这一份。
@@ -50,8 +69,11 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     const shots = Array.isArray(raw.shots) ? raw.shots.map((shot) => {
       const value = (shot || {}) as Record<string, unknown>;
       const production = value.production && typeof value.production === "object" ? value.production as Record<string, unknown> : undefined;
+      const nodeId = str(value.nodeId), vendor = str(value.vendor);
+      const approved = approvedRequestSchema.parse(value.approved);
       return {
-        nodeId: str(value.nodeId), runRecordId: str(value.runRecordId), vendor: str(value.vendor), approved: approvedRequestSchema.parse(value.approved),
+        nodeId, runRecordId: str(value.runRecordId), vendor, approved,
+        ...(value.quoteId === undefined ? {} : { shownPrice: quotes.bind(value.quoteId, { projectId, nodeId, senderId: event.sender.id }, vendor, approved.requests[0]).take() }),
         ...(production ? { production: { runId: str(production.runId), shotId: str(production.shotId) } } : {}),
       };
     }) : [];
@@ -64,8 +86,9 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
   // 排队的那一镜被去掉 / 整批 ×：还没交的收回出价，再也交不出去。
   ipcMain.handle("nomi:tasks:canvas-withdraw", async (event, payload) => {
     assertTrustedSender(event);
-    const raw = (payload || {}) as { projectId?: unknown; runRecordIds?: unknown; by?: unknown };
+    const raw = (payload || {}) as { projectId?: unknown; runRecordIds?: unknown; quoteIds?: unknown; by?: unknown };
     const projectId = str(raw.projectId);
+    if (projectId && Array.isArray(raw.quoteIds)) for (const id of raw.quoteIds) quotes.drop({ projectId, senderId: event.sender.id }, str(id));
     const runRecordIds = Array.isArray(raw.runRecordIds) ? raw.runRecordIds.map(str).filter(Boolean) : [];
     const by = raw.by === "removed" || raw.by === "user_closed" ? raw.by : "stopped";
     if (projectId && runRecordIds.length > 0) (await loadCore()).withdrawCanvasShots({ projectId, runRecordIds, by });
@@ -102,6 +125,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     if (str(request.extras?.projectId) !== projectId || str(request.extras?.nodeId) !== nodeId) throw new Error("TASK_PROJECT_MISMATCH: canvas request identity disagrees");
     return runTaskIpcGuard({ request }, async () => withTaskOwner(event.sender.id, async () => (await loadCore()).submitCanvasShot({
       ...origin, vendor, request,
+      ...(raw.quoteId === undefined ? {} : { shownQuote: quotes.bind(raw.quoteId, origin, vendor, request) }),
       ...(str(raw.resendDecisionId) ? { resendDecisionId: str(raw.resendDecisionId) } : {}),
     })));
   });

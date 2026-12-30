@@ -9,6 +9,18 @@ export const sendableRequestSchema = z.object({
   extras: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
+export const canvasQuoteSchema = z.object({
+  projectId: z.string().trim().min(1),
+  rows: z.array(z.object({
+    nodeId: z.string().trim().min(1).optional(),
+    request: z.object({
+      vendorKey: z.string().trim().min(1),
+      request: sendableRequestSchema,
+      spokenSeconds: z.number().positive().finite().optional(),
+    }).strict().nullable(),
+  }).strict()).min(1).max(500),
+}).strict();
+
 export const approvedRequestSchema = z.object({
   requests: z.tuple([sendableRequestSchema]).rest(sendableRequestSchema),
   awaits: z.array(z.object({ token: z.string().min(1), from: z.string().min(1), gives: z.enum(["media", "frame", "words"]) }).strict()),

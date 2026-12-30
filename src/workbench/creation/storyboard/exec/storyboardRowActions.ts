@@ -53,7 +53,7 @@ import {
 } from './storyboardRowDrafts'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
 import { missingRequiredSlots } from '../shotRow/shotRowModel'
-import { confirmStoryboardPlanBatch, planRowTicked, settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
+import { type CardPrices, confirmStoryboardPlanBatch, planRowTicked, settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
 
 /**
@@ -248,8 +248,15 @@ export async function generateShotRow(
       draftNodes,
       price: drafts.map((draft) => draft.price),
       graph: drafts[drafts.length - 1].graph,
-      materialize: async () => {
+      materialize: async (landed) => {
         const materialized = await finishMaterializedShotRow(ctx, prepared, false)
+        if (landed) {
+          for (const frameId of prepared.includedFrameIds) {
+            const draftId = prepared.existing.frameNodes[frameId]?.id ?? shotFrameClientId(prepared.shot, frameId)
+            landed(draftId, materialized.frameNodeIds[frameId])
+          }
+          landed(drafts[drafts.length - 1].node.id, materialized.shotNodeId)
+        }
         const state = canvasState()
         const pendingFrameIds = prepared.includedFrameIds
           .map((frameId) => materialized.frameNodeIds[frameId])
@@ -380,6 +387,7 @@ async function confirmStoryboardBatch(
   ctx: RowActionContext,
   rows: readonly StoryboardRowRuntime[],
   project: ProjectExecutionContext | null,
+  held: { card?: CardPrices },
   options?: { firstFramesOnly?: boolean },
 ): Promise<ConfirmedStoryboardBatch | null> {
   const projectId = project?.binding.projectId
@@ -402,6 +410,7 @@ async function confirmStoryboardBatch(
   const sendable = planRows.some(planRowTicked)
   if (ctx.targetCurrent) await ctx.assertCurrent?.()
   const ok = await confirmStoryboardPlanBatch({
+    onPriceConfirmed: card => { held.card = card },
     project,
     labelsFor: (count) => ({
       title: i18n.t(sendable ? 'storyboardEditor.batch.title' : 'storyboardEditor.batch.noneSendable', { count }),
@@ -421,7 +430,10 @@ async function confirmStoryboardBatch(
   if (ctx.targetCurrent) await ctx.assertCurrent?.()
   const picked = new Set(settlePlanRows(planRows.map((row) => ({ ...row, checked: checked.has(row.id) }))).filter(planRowTicked).map((row) => row.id))
   return {
-    skipped, confirmations, drafts,
+    skipped, confirmations,
+    drafts: new Map([...drafts].map(([id, row]) => [
+      id, row.map(draft => ({ ...draft, price: held.card?.shown.get(draft.price) ?? draft.price })),
+    ])),
     rows: selection.rows.filter((row) => picked.has(shotRowId(row.shot))),
     anchors: selection.anchors.filter((anchor) => picked.has(anchorRowId(anchor))),
   }
@@ -469,6 +481,17 @@ export async function runStoryboardBatch(
   /** 卡上点了确认、出价开好的那一刻（见 `confirmAndRunPlan` 的同名项）。Agent 的 `generate` 据此当场交回，不等整批跑完。 */
   onConsented?: (runIds: string[]) => void,
 ): Promise<GenerationRunOutcome> {
+  const held: { card?: CardPrices } = {}
+  try { return await runStoryboardWithPrices(held, ctx, rows, landing, onConsented) } finally { held.card?.release() }
+}
+
+async function runStoryboardWithPrices(
+  held: { card?: CardPrices },
+  ctx: RowActionContext,
+  rows: readonly StoryboardRowRuntime[],
+  landing?: Parameters<typeof runStoryboardBatch>[2],
+  onConsented?: (runIds: string[]) => void,
+): Promise<GenerationRunOutcome> {
   const firstFramesOnly = landing?.firstFramesOnly === true
   const targetRows = firstFramesOnly ? rowsNeedingOpeningFrame(ctx, rows) : rows
   if (targetRows.length === 0 && !landing?.placementOnly) return 'nothing-to-run'
@@ -506,7 +529,7 @@ export async function runStoryboardBatch(
   }))
   const confirmed: ConfirmedStoryboardBatch | null = landing?.placementOnly
     ? { rows: [...targetRows], anchors: [], skipped: 0, confirmations: 0, drafts: new Map() }
-    : await confirmStoryboardBatch(ctx, targetRows, project, firstFramesOnly ? { firstFramesOnly: true } : undefined)
+    : await confirmStoryboardBatch(ctx, targetRows, project, held, firstFramesOnly ? { firstFramesOnly: true } : undefined)
   if (!confirmed) return project && !isProjectExecutionContextCurrent(project) ? 'unavailable' : 'declined'
   if (!landing?.placementOnly && confirmed.rows.length === 0 && confirmed.anchors.length === 0) {
     if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)

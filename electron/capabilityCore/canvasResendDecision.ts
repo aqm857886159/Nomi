@@ -5,6 +5,11 @@
 // 放行旧单（`covers`）只认号里列出的那几笔；提交（`take`）只放行号里那几笔仍在路上的，多出来的一笔照旧拒。
 // 号只在主进程内存里：过期、用过、发起的窗口没了都作废；渲染层拿不到号以外的任何许可。
 import crypto from "node:crypto";
+import { BoundedCache } from "../shared/boundedCache";
+import type { ShotPrice } from "../shared/contracts/shotPricingRule";
+import { ledgerShotPriceOf } from "../productionRun/shotPricing";
+import type { CanvasQuoteLine, CanvasQuoteRow } from "../shared/contracts/spendQuote";
+import { modelKeyOf } from "./canvasShotApproval";
 
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import type { CanvasAdmission, CanvasResendDecidePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
@@ -30,6 +35,50 @@ type ResendDecision = ResendDecisionScope & {
 };
 
 const DECISION_TTL_MS = 30 * 60 * 1000;
+
+/** 只留卡上已知的价，不留正文、文件、凭据，也不造 Run。短期引用跟重发决定同寿命。 */
+export function createCanvasCardQuotes() {
+  type Scope = Pick<ResendDecisionScope, "projectId" | "senderId">;
+  type Line = ResendDecisionScope & { vendor: string; model: string; kind: string; price: ShotPrice };
+  const pending = new BoundedCache<string, Line>({ maxEntries: 2048, ttlMs: DECISION_TTL_MS });
+  const stale = () => Object.assign(new Error("generation_requote_required"), { code: "generation_input_changed", reason: "generation_requote_required" });
+  const ours = (line: Line, scope: Scope) => line.projectId === scope.projectId && line.senderId === scope.senderId;
+  return {
+    issue(scope: Scope, row: CanvasQuoteRow, price: CanvasQuoteLine["price"]): CanvasQuoteLine {
+      const request = row.request?.request;
+      const vendorKey = row.request?.vendorKey ?? "";
+      const modelKey = request ? modelKeyOf(request) : "";
+      const amount = ledgerShotPriceOf(price);
+      if (!request || !amount.known) return { vendorKey, modelKey, price };
+      const quoteId = crypto.randomUUID();
+      pending.set(quoteId, { ...scope, nodeId: row.nodeId, vendor: vendorKey, model: modelKey, kind: request.kind, price: amount });
+      return { vendorKey, modelKey, price, quoteId };
+    },
+    bind(id: unknown, scope: Scope & { nodeId: string }, vendor: string, request: Parameters<typeof modelKeyOf>[0]) {
+      if (typeof id !== "string") throw stale();
+      const line = pending.get(id);
+      if (!line || !ours(line, scope) || (line.nodeId && line.nodeId !== scope.nodeId)
+        || line.vendor !== vendor || line.kind !== request.kind || line.model !== modelKeyOf(request))
+        throw stale();
+      // 先核身份，准入后再消费。等待期间撤回、过期或被另一次点击用掉都不能再取。
+      return {
+        price: line.price,
+        take() {
+          if (pending.get(id) !== line) throw stale();
+          pending.delete(id);
+          return line.price;
+        },
+      };
+    },
+    drop(scope: Scope, id: string) {
+      const line = pending.get(id);
+      if (line && ours(line, scope)) pending.delete(id);
+    },
+    dropSender(senderId: number) {
+      for (const [id, line] of [...pending.entries()]) if (line.senderId === senderId) pending.delete(id);
+    },
+  };
+}
 
 export function createResendDecisions(now: () => number = Date.now) {
   const decisions = new Map<string, ResendDecision>();

@@ -1,3 +1,13 @@
+import i18n from '../../../i18n'
+import { requiresGenerationRequote } from '../../../../electron/shared/generationFailureDetect'
+import { failedSampleFinalOf } from '../model/sampleFacts'
+import { failedRegionEditOf } from '../regionEdit/regionEditRuns'
+import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
+import type { GenerationRunInputOptions } from '../runner/generationNodeReadiness'
+import { sampleFinalCredits } from './useSendCost'
+import { prepareCardPrices, confirmGenerationSpend, describeGenerationCost, generationCostContextForNode, generationSpendNeedsCard, spendCostKind, withGenerationEtaStats, type CardPrices } from './spendConfirm'
 import { sameApprovableRequest, withAwaitedFilled } from '../../../../electron/shared/canvas/approvedRequest'
 import type { GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import type { VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
@@ -35,4 +45,58 @@ export function stillAsShown(shown: PriceCandidate | undefined, now: PriceCandid
 /** 卡上那一份里还没出的图，现在有了着落（出好了的地址，或者换成了画布上的节点号）：填进去再比。 */
 export function shownWith(shown: PriceCandidate, landed: Readonly<Record<string, string>>): PriceCandidate {
   return shown.request ? { ...shown, request: { ...shown.request, request: withAwaitedFilled(shown.request.request, landed) } } : shown
+}
+
+/** 普通单点免弹。改一块、出高清重问的是自己的失败记录，合并卡吻合时沿用原行。 */
+export function singleNodeSpendCard(input: {
+  project: ProjectExecutionContext
+  nodeId: string
+  node: GenerationCanvasNode | undefined
+  spending: GenerationCanvasNode | undefined
+  graph: ComposerGraph
+  sampleFinal: GenerationRunInputOptions['sampleFinal']
+  regionEdit: GenerationRunInputOptions['regionEdit']
+  opts: Parameters<typeof import('../runner/generationRunController').confirmAndRunNode>[1]
+}) {
+  const { project, nodeId, node, spending, graph, sampleFinal, regionEdit, opts } = input
+  const current = (): PriceCandidate => opts.deferredMaterialization?.price ?? (node
+    ? priceCandidateOf(node, graph, { sampleFinal: sampleFinal?.request, regionEdit })
+    : { rowId: nodeId, request: null })
+  const shown = opts.initiator === 'user' && opts.shown?.rowId === nodeId && stillAsShown(opts.shown, current()) ? opts.shown : undefined
+  const failure = sampleFinal ? failedSampleFinalOf(node?.runs) : regionEdit ? failedRegionEditOf(node?.runs) : null
+  const changedSinceShown = Boolean(opts.shown && !shown) || requiresGenerationRequote(failure?.error)
+  const show = !shown && generationSpendNeedsCard([spending], { initiator: opts.initiator, changedSinceShown })
+  let quoteId = shown?.quoteId
+  let card: CardPrices | undefined
+  return {
+    show,
+    get quoteId() { return quoteId },
+    release: () => card?.release(),
+    async secondFinalCredits(): Promise<string | undefined> {
+      if (!sampleFinal) return undefined
+      const row = current()
+      card?.release()
+      const next = await prepareCardPrices(project.binding.projectId, [row])
+      card = next
+      quoteId = next.shown.get(row)?.quoteId
+      return sampleFinalCredits(sampleFinal.source, sampleFinal.request.resolution, i18n.language, next.quoted?.[0]?.price)
+    },
+    async ask(): Promise<boolean> {
+      if (shown) return true
+      const variant = opts.rerun && i18n.t('generationCommon.spend.generateVariant')
+      const kind = node ? spendCostKind(node.kind) : 'image'
+      const eta = show && await withGenerationEtaStats(generationCostContextForNode(spending, project.binding.projectId))
+      const price = show ? [current()] : []
+      const spendGraph = sampleFinal && spending ? { nodes: [spending], edges: [] } : opts.deferredMaterialization?.graph
+      return confirmGenerationSpend([spending], {
+        project, price, changedSinceShown, initiator: opts.initiator,
+        drafts: Boolean(opts.rerun || opts.deferredMaterialization),
+        onPriceConfirmed: accepted => { card = accepted; quoteId = accepted.shown.get(price[0])?.quoteId },
+        ...(spendGraph ? { graph: spendGraph } : {}),
+        title: variant || opts.title || i18n.t('generationCommon.spend.startGeneration'),
+        message: eta ? describeGenerationCost(1, kind, eta, price) : '',
+        confirmLabel: variant || opts.confirmLabel || i18n.t('generationCommon.spend.generate'),
+      })
+    },
+  }
 }

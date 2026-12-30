@@ -1,5 +1,5 @@
 import type { TaskRequest } from '../../taskTypes'
-import type { VendorPricePreview } from './vendorPricePreview'
+import type { VendorPricePreview, VendorPriceRequest } from './vendorPricePreview'
 
 /**
  * 一次会真正发出去的付费调用：报价按它的请求算（价目主人 `quoteFinalRequest`，和发送键同一个函数）。
@@ -13,3 +13,8 @@ export type SpendQuoteInput = {
 
 /** 带单位的报价（美元 / 某家点数）；`null` = 这条连接没价目、用户也没填价——是「估不出」，不是免费。 */
 export type SpendQuoteLine = { vendorKey: string; modelKey: string; price: VendorPricePreview | null }
+
+/** 画布确认卡的只读问价。草稿落地前没有节点号，一行可含多笔。 */
+export type CanvasQuoteRow = { nodeId?: string; request: VendorPriceRequest | null }
+/** 只把主进程发的单笔引用带回提交口。引用不算同意，不能创建任务。 */
+export type CanvasQuoteLine = SpendQuoteLine & { quoteId?: string }
