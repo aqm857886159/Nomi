@@ -53,3 +53,16 @@ test('封面和视频分开查，外部脚本只查一次，不访问行内示�
   }
   assert.ok(!requests.includes('/inline.png') && !requests.includes('/comment.png'))
 })
+
+test('单独跑也读代理设置：要走代理才连得上预览地址的电脑不会误报打不开', async () => {
+  let asked = 0
+  const refuse = (q, r) => { asked++; r.writeHead(502); r.end() }
+  const proxy = http.createServer(refuse).on('connect', (q, socket) => { asked++; socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n') }).listen(0, '127.0.0.1')
+  await new Promise((done) => proxy.once('listening', done))
+  const { NODE_USE_ENV_PROXY: _switch, NO_PROXY: _upper, no_proxy: _lower, ...env } = process.env
+  const url = `http://127.0.0.1:${proxy.address().port}`
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', 'http://preview.invalid', '--links-only'], { env: { ...env, HTTP_PROXY: url, http_proxy: url } })
+  const code = await new Promise((done) => child.once('exit', done)); proxy.close()
+  assert.equal(code, 1)
+  assert.ok(asked > 0, '请求没有经过代理')
+})

@@ -35,7 +35,7 @@ export const english = {
     filmMetaTitle: 'Dual Control · A 90-second film by Nomi',
     filmMetaDesc: '“Mom, who’ll wake me up tomorrow?” An astronaut has a promise to keep. Follow the director of a launch film from a rewrite in Nomi to a second take of shot three.',
   },
-  films: { title: 'Watch the films first.', body: 'Ninety seconds each: how it was made, then the finished ad.' },
+  films: { title: 'Watch the films first.', body: 'Each one shows how it was made, then the finished ad.' },
   stepLabels: { script: 'Script', storyboard: 'Storyboard', reference: 'Pictures', layer: 'Retouch', sound: 'Sound', formats: 'Delivery' },
   price: {
     titleLines: ['Same models,', 'lower prices.'],

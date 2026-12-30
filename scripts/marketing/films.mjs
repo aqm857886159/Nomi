@@ -343,7 +343,7 @@ export function renderFilmShowcase({
 const DISCLOSURE_COPY = Object.freeze({
   'zh-CN': {
     label: '演示与影像说明',
-    demo: '片中使用 Nomi 桌面组件演示，项目、部分助手回复和生成素材已预先准备，等待时间经过剪辑。部分审批、费用与导出状态为演示，实际功能、价格与处理方式取决于所选版本、模型服务和配置。画面包含三维渲染、后期合成和 AI 辅助制作。',
+    demo: '片子用 Nomi 的真界面演示。项目、素材、部分助手回复和花费数字是提前备好的，等待时间剪掉了；画面里有三维渲染、后期合成和 AI 生成。实际功能和价格以你用的版本和模型为准。',
     syntheticVoice: '片尾品牌名含合成语音。',
     earthHeading: '地球影像署名',
     earthLine1: `Greg Shirah, <a href="https://svs.gsfc.nasa.gov/3615" ${externalAttrs}>NASA Goddard Scientific Visualization Studio, 3615</a>. Blue Marble Next Generation by Reto Stöckli. Cloud composite by NOAA CPC.`,
@@ -352,7 +352,7 @@ const DISCLOSURE_COPY = Object.freeze({
   },
   en: {
     label: 'Production & imagery credits',
-    demo: 'Filmed with Nomi desktop components and prepared projects, including selected assistant replies and generated assets. Waiting times are condensed. Selected approvals, estimates and export states are illustrative. Features, pricing and processing depend on the software version, provider and settings. The production combines 3D rendering, compositing and AI-assisted imagery.',
+    demo: 'The films show Nomi’s real interface. Projects, assets, some assistant replies and the cost figures were prepared in advance, and the waiting is cut out. The picture includes 3D rendering, compositing and AI-generated imagery. Actual features and prices depend on the version and models you use.',
     syntheticVoice: 'The closing brand name uses a synthetic voice.',
     earthHeading: 'Earth imagery credits',
     earthLine1: `Greg Shirah, <a href="https://svs.gsfc.nasa.gov/3615" ${externalAttrs}>NASA Goddard Scientific Visualization Studio, 3615</a>. Blue Marble Next Generation by Reto Stöckli. Cloud composite by NOAA CPC.`,
@@ -361,7 +361,7 @@ const DISCLOSURE_COPY = Object.freeze({
   },
   ja: {
     label: 'デモ映像と出典について',
-    demo: '映像にはNomiのデスクトップ画面と事前準備したプロジェクト、一部のアシスタント応答および生成素材を使用しています。待機時間は編集で短縮しています。一部の承認・概算表示・書き出し状態はデモ用であり、実際の機能・料金・処理はご利用のバージョン、モデル提供元および設定によって異なります。映像には3Dレンダリング、合成、AI補助制作が含まれます。',
+    demo: '映像はNomiの実際の画面で見せています。プロジェクト、素材、アシスタントの返答の一部、費用の数字は事前に用意したもので、待ち時間は省いています。映像には3Dレンダリング、合成、AI生成を含みます。実際の機能と料金は、お使いのバージョンとモデルによって異なります。',
     syntheticVoice: '末尾のブランド名には合成音声を使用しています。',
     earthHeading: '地球映像の出典',
     earthLine1: `地球映像：Greg Shirah（<a href="https://svs.gsfc.nasa.gov/3615" ${externalAttrs}>NASA Goddard Scientific Visualization Studio 3615（公式ページ）</a>、Blue Marble Next Generation：Reto Stöckli、雲合成：NOAA CPC）`,

@@ -2,8 +2,11 @@
 // 像用户一样把官网点一遍：每一页的每个链接、图片、视频都真的打开；每种页面挑一张，把能点的按钮逐个点一下。
 // node scripts/site/click-site.mjs [网址，默认线上] [--links-only]   有一处打不开就退出码 1。上线走 go-live.sh，它会来叫这里。
 // 只从页面出发找地址，不从源码猜；相对地址、锚点、站内绝对地址全按浏览器的规则算。
+import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { refs } from './settled.mjs'
+// 单独跑也读代理设置，和 go-live.sh 是同一个开关。Node 只在启动时认它，所以带上它再启动一次自己。
+if (!process.env.NODE_USE_ENV_PROXY) process.exit(spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } }).status ?? 1)
 const a = process.argv.slice(2), base = new URL(a.find((x) => /^https?:/.test(x)) ?? 'https://nomiaqm.com')
 const seen = new Map(), from = new Map(), ids = new Map(), hashes = [], queue = [], long = new Map()
 const push = (u, page) => { const k = u.pathname + u.search; if (!from.has(k)) { from.set(k, page); queue.push(k) } }

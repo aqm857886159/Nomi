@@ -16,6 +16,7 @@ import { renderSiteOutputs, sitePages } from './marketing/pages.mjs'
 import { lessonTracks } from './marketing/watch-pages.mjs'
 import { fileCandidatesForPath, routeFromOutputPath } from './marketing/routes.mjs'
 import { renderNotFound } from './marketing/shell.mjs'
+import { isRegisteredSiteFilmPath } from './marketing/site-films-manifest.mjs'
 import { parseRedirects } from './seo/seo-audit.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -71,7 +72,7 @@ export const expectedOutputPaths = computeExpectedOutputPaths()
 /**
  * 下线页面 301 去向的唯一判定函数（构建与 scripts/site/check-retired-page-redirects.mjs 共用）：
  * 每个被删除的已上线页面（publishedRoutes：基线 sitemap / 基线 _redirects 来源 / 当前待删孤儿 HTML）
- * 必须在 marketing/_redirects 有一条 301，且所有 301 的目标页在本次构建产物里存在。
+ * 必须在 marketing/_redirects 有一条 301，且所有 301 的目标在本次构建产物里存在；片子不在产物里，认 site-films.json 的登记。
  * 规则从 marketing/_redirects 读取，不手抄映射。构建只喂已提交数据（孤儿 HTML），基线比对在 CI 检查里。
  */
 export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes, redirectsText }) {
@@ -96,7 +97,7 @@ export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes,
     if (resolvesInExpected(rule.from)) {
       problems.push(`${rule.from} -> ${rule.to}: 来源页仍在本次产物中生成，不能同时保留静态页与 301`)
     }
-    if (!resolvesInExpected(rule.to)) {
+    if (!resolvesInExpected(rule.to) && !isRegisteredSiteFilmPath(rule.to)) {
       problems.push(`${rule.from} -> ${rule.to}: 301 目标页在本次构建产物中不存在`)
     }
   }

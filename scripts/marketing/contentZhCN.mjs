@@ -36,7 +36,7 @@ export const zhCN = {
     filmMetaTitle: '双重驾驶 · Nomi 90 秒宣传片',
     filmMetaDesc: '“妈，明早谁叫我起床？”妈妈要上太空，女儿只担心这一件事。首航广告的导演在 Nomi 里改了剧本，又把第三镜的点火重拍了一遍。',
   },
-  films: { title: '先看片子。', body: '每条 90 秒：前面看怎么做的，后面看成片。' },
+  films: { title: '先看片子。', body: '前面看怎么做的，后面看成片。' },
   stepLabels: { script: '剧本', storyboard: '分镜', reference: '画面', layer: '改图', sound: '声音', formats: '交片' },
   price: {
     titleLines: ['同样的模型，', '价格更低。'],

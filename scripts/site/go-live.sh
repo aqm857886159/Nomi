@@ -9,6 +9,8 @@ if [ "$#" -gt 0 ]; then
 fi
 cd "$(dirname "$0")/../.." || exit 1
 L=$(mktemp -d) || exit 1
+# Node 默认不读系统的代理设置，要走代理才连得上预览地址的电脑会停在「预览没通过」。没设代理时这句不起作用。
+export NODE_USE_ENV_PROXY=1
 clean() { state=$(git status --porcelain) && [ -z "$state" ] || fail "无法确认工作区干净，先检查本地改动"; }
 clean
 # check:site 先生成文档、页面和站点地图再核对，并且不改写入库素材。独立演示在这里补打包。

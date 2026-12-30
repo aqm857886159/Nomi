@@ -30,3 +30,7 @@
 # 2026-12-28 模型退役（#469）：suno-v6 已下线，301 跳转到模型总览页。
 /models/suno-v6                            /models     301
 /en/models/suno-v6                         /en/models  301
+
+# 首页宣传片 2026-12-29 搬到 /clips/。GitHub 首页和别处已经发出去的直达链接还指着旧地址。
+/assets/video/nomi-promo-zh.mp4  /clips/nomi-promo-zh.mp4  301
+/assets/video/nomi-promo-en.mp4  /clips/nomi-promo-en.mp4  301

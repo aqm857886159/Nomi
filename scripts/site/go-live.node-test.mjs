@@ -30,6 +30,7 @@ node() {
     */check-site-live-demos.mjs) log "$2" ;;
     */settled.mjs) read -r page && [ "$CASE" != pending ] ;;
     */click-site.mjs)
+      [ "$NODE_USE_ENV_PROXY" = 1 ] || return 1 # 不读代理设置，有的电脑连不上预览地址
       if [ -n "$2" ]; then log "preview $2"; [ "$CASE" != broken-preview ]
       else
         log live

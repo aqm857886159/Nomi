@@ -25,7 +25,7 @@ export const japanese = {
     filmMetaTitle: 'Nomi「Dual Control」90秒の紹介映像（英語版）',
     filmMetaDesc: '「ママ、明日の朝は誰が起こしてくれるの？」宇宙に向かう母と娘の約束。初飛行の広告を手がける監督が、Nomiで脚本を書き直し、3カット目の点火シーンを撮り直します。',
   },
-  films: { title: 'まずは映像で。', body: '1本90秒。前半は作業の画面、後半は完成した広告です（英語）。' },
+  films: { title: 'まずは映像で。', body: '前半は作業の画面、後半は完成した広告です（英語）。' },
   stepLabels: { script: '脚本', storyboard: '絵コンテ', reference: '画づくり', layer: '修正', sound: '音', formats: '納品' },
   price: {
     titleLines: ['同じモデルでも、', '料金に差が出ます。'],
