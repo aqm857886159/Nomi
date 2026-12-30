@@ -218,11 +218,14 @@ function versionSources(repoRoot, ref) {
   return { skills, locales, readFile }
 }
 
+function receiver(call, method, arity = 1) {
+  return ts.isCallExpression(call) && call.arguments.length === arity &&
+    ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === method && call.expression.expression
+}
+
 // Interpret only the data projection Object.fromEntries(Object.values(rows).map(r => [r.key, r.label])).
 // Never execute a callback or import tagged source as a live module.
 function projectedEntries(node, value) {
-  const receiver = (call, method) => ts.isCallExpression(call) && call.arguments.length === 1 &&
-    ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === method && call.expression.expression
   const from = receiver(node, 'fromEntries')
   if (!from || !ts.isIdentifier(from) || from.text !== 'Object') return
   const map = node.arguments[0]
@@ -268,6 +271,15 @@ function dictionaryWords({ locales, readFile }) {
       const node = unwrapExpression(expr)
       if (ts.isStringLiteralLike(node)) return node.text
       if (ts.isIdentifier(node)) return resolve(node.text)
+      // Freezing a shared label table does not change its data. Still interpret
+      // the argument statically so unsupported calls inside it fail closed.
+      const frozenBy = receiver(node, 'freeze')
+      if (frozenBy && ts.isIdentifier(frozenBy) && frozenBy.text === 'Object') return value(node.arguments[0])
+      const replaced = receiver(node, 'replace', 2)
+      if (replaced && node.arguments.every(ts.isStringLiteralLike)) {
+        const text = value(replaced)
+        if (typeof text === 'string') return text.replace(node.arguments[0].text, node.arguments[1].text)
+      }
       if (ts.isArrayLiteralExpression(node)) return node.elements.map(value)
       if (ts.isObjectLiteralExpression(node)) {
         const obj = Object.create(null)

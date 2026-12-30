@@ -206,8 +206,8 @@ test('highlight audit finds bundled and closed PRs by their own commits and comp
   const prevTag = commit()
   fs.unlinkSync(path.join(tempRepo, 'src/i18n/locales/before.ts'))
   write('src/i18n/locales/after.ts', "import { copy } from '../../../electron/shared/copy'\n" +
-    "export const zh = { renamed: '保留', nested: { word: `新${copy.zh}` }, duplicate: '新增' } as const")
-  write('electron/shared/copy.ts', "export const copy = { zh: '增' }")
+    "export const zh = { renamed: '保留', nested: { word: `新${copy.zh.replace('旧', '增')}` }, duplicate: '新增' } as const")
+  write('electron/shared/copy.ts', "export const copy = Object.freeze({ word: Object.freeze({ zh: '旧' }) }).word")
   write('src/i18n/locales/fake.test.ts', "export const zh = { test: '测试文案' }")
   write('electron/shared/voices.ts', "export const voices = { a: { name: '甲', label: '旧值' }, b: { name: '甲', label: '新名' }, c: { name: '乙', label: 'Other' } }")
   const dictionary = (pair) => "import { voices as presets } from '../../../electron/shared/voices'\n" +
@@ -231,6 +231,10 @@ test('highlight audit finds bundled and closed PRs by their own commits and comp
   assert.deepEqual(report.commits.product.map(({ pr, whole }) => [pr, whole]), [[2438, false], [2465, true], [2469, true]])
   assert.deepEqual(report.uiText, { before: 2, after: 3, added: { after: ['新增'], voices: ['新名'] }, removed: { before: ['删除'] } })
   assert.deepEqual(report.skills, { before: 1, after: 1, added: ['added'], removed: ['old'] })
+  write('electron/shared/copy.ts', "export const copy = Object.freeze({ zh: '增'.replace('前', () => globalThis.doNotRun()) })")
+  assert.throws(() => auditReleaseHighlights({ repoRoot: tempRepo, prevTag, targetRef: commit(), pullRequests: [] }),
+    /Unsupported dictionary expression in electron\/shared\/copy\.ts/)
+  write('electron/shared/copy.ts', "export const copy = { zh: '增' }")
   write('src/i18n/locales/voices.ts', dictionary('globalThis.doNotRun(v)'))
   const unsafe = commit()
   assert.throws(() => auditReleaseHighlights({ repoRoot: tempRepo, prevTag, targetRef: unsafe, pullRequests: [] }),
