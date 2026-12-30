@@ -9,6 +9,7 @@
  */
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
+import { useFocusReturn } from '@mantine/hooks'
 import { useTranslation } from 'react-i18next'
 import { IconPackage, IconUpload, IconWand } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
@@ -74,6 +75,8 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const [category, setCategory] = React.useState<string>(LIBRARY_CATEGORY_ALL)
   const [query, setQuery] = React.useState('')
   const [selected, setSelected] = React.useState<SkillGalleryEntry | null>(null)
+  // 详情关闭就卸载，由常驻列表归还焦点。放进对话和删除另有去处，不自动抢回。
+  const returnFocus = useFocusReturn({ opened: selected !== null, shouldReturnFocus: false })
   const [feedback, setFeedback] = React.useState<Record<string, string>>({})
   const report = React.useCallback((identity: string, message: string) => notify({ identity: `skill-library:${identity}`, reason: 'operation', level: 'inline', message, present: (value) => setFeedback((old) => ({ ...old, [identity]: value })) }), [])
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -388,7 +391,10 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
         <SkillDetail
           entry={selected}
           addToChatBlockedReason={needsProjectReason ?? (blocked ? t(blocked) : undefined)}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null)
+            returnFocus()
+          }}
           onAddToChat={() => handleAddToChat(selected.skill)}
           onExport={() => { void handleExport(selected.skill) }}
           onDelete={selected.skill.origin === 'user' ? () => { void handleDelete(selected.skill); setSelected(null) } : undefined}

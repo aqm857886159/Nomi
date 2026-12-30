@@ -25,6 +25,7 @@ import i18n from './src/i18n';
 import { buildNomiTheme } from './src/theme/nomiTheme';
 import { DesignModal } from './src/design/overlays';
 import { SkillDetail } from './src/workbench/skillLibrary/SkillDetail';
+import { ShellRail } from './src/ui/app-shell/shell/ShellRail';
 import { SpendConfirmDialog } from './src/workbench/generationCanvas/spend/SpendConfirmDialog';
 import { useSpendConfirmStore } from './src/workbench/generationCanvas/spend/spendConfirm';
 import { UpdateDialog, UpdateDialogCard } from './src/ui/app-shell/UpdateDialog';
@@ -71,6 +72,7 @@ function SettingsScene() {
 }
 function Scene({ scene }) {
   if (scene === 'keyboard') return <ShortcutScene />;
+  if (scene === 'skill-drawer') return <ShellRail projectId="draft" />;
   if (scene === 'settings') return <SettingsScene />;
   if (scene === 'plain') return <DesignModal opened onClose={nop} title="Plain title"><p>Body</p></DesignModal>;
   if (scene === 'slot') return <DesignModal opened onClose={nop} title="Slot title"
@@ -83,6 +85,7 @@ function Scene({ scene }) {
 }
 window.__mount = async (scene) => {
   await i18n.changeLanguage('en');
+  if (scene === 'skill-drawer') window.nomiDesktop = { skill: { list: async () => [{ ...skill.skill, label: skill.title }] } };
   if (scene === 'keyboard') {
     useNodePointerStore.getState().setReturnTo({ surface: 'generation', nodeId: 'n1', label: 'Shot' });
     useUpdateStore.setState(({ updater }) => ({ updater: { ...updater, phase: 'available', latestVersion: '0.25.0' } }));
@@ -113,6 +116,7 @@ async function mount(scene: string): Promise<{ page: Page; expected: string | nu
   page.on('pageerror', (error) => errors.push(error.message))
   await openProductPage(page, { scripts: [script] })
   await page.evaluate((name) => (window as unknown as { __mount: (s: string) => Promise<void> }).__mount(name), scene)
+  if (scene === 'skill-drawer') await page.locator('[data-shell-rail-item="skills"]').click()
   await page.locator(scene === 'keyboard' ? '[data-node-pointer-return]' : '[role="dialog"]').first().waitFor({ state: 'visible', timeout: 15_000 })
   const expected = await page.evaluate(() => (window as unknown as { __expected: string | null }).__expected)
   return { page, expected, errors }
@@ -121,6 +125,26 @@ async function mount(scene: string): Promise<{ page: Page; expected: string | nu
 const closePage = (page: Page): Promise<void> => page.context().close()
 
 describe('Escape ownership', () => {
+  it('returns focus to the searched skill before the next Escape closes the drawer', async () => {
+    const { page, errors } = await mount('skill-drawer')
+    try {
+      const drawer = page.locator('[data-shell-drawer="skills"]')
+      const search = drawer.getByRole('searchbox')
+      await search.fill(SKILL_TITLE)
+      const card = drawer.locator('[data-skill-card]').filter({ hasText: SKILL_TITLE })
+      await card.click()
+      const detail = page.getByRole('dialog', { name: SKILL_TITLE, exact: true })
+      await expect.poll(() => detail.evaluate(el => el.contains(document.activeElement))).toBe(true)
+      await page.keyboard.press('Escape')
+      await detail.waitFor({ state: 'detached' })
+      expect(await search.inputValue()).toBe(SKILL_TITLE)
+      await expect.poll(() => card.evaluate(el => el === document.activeElement)).toBe(true)
+      await page.keyboard.press('Escape')
+      await drawer.waitFor({ state: 'detached' })
+      expect(errors).toEqual([])
+    } finally { await closePage(page) }
+  }, 30_000)
+
   it.each(['Help', 'Update'])('%s traps focus, returns it and leaves Back to chat for the next Escape', async (name) => {
     const { page, errors } = await mount('keyboard')
     try {
