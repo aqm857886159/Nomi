@@ -110,6 +110,7 @@ try {
 
   const overflow = page.getByRole('button', { name: uiText('zh-CN', 'browserAssets.moreBookmarks') })
   await expect(overflow).toBeVisible()
+  const overflowProof = await proveProbe(overflow, '超过 10 条书签时显示更多书签按钮')
   const barHeight = await overflow.evaluate((button) =>
     button.parentElement.getBoundingClientRect().height)
 
@@ -138,7 +139,7 @@ try {
     barHeight,
   )
   await page.locator('[data-menu-item="remove-bookmark-11"]').click()
-  await expect(overflow).toHaveCount(0)
+  await expectAbsent(overflow, { provenBy: overflowProof, message: '删回 10 条后更多书签按钮收起' })
   assert.equal(
     await page.evaluate(() =>
       JSON.parse(localStorage.getItem('nomi.browser.bookmarks.v1')).length),

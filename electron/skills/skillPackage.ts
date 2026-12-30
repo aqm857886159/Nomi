@@ -37,7 +37,7 @@ export type SkillPackage = {
   files: Record<string, string>;
 };
 
-export { isExecutableSkillPath, isSafeSkillFilePath } from "../shared/skillPackageRules";
+export { isSafeSkillFilePath } from "../shared/skillPackageRules";
 
 /** 打包（纯）：把文件表组装成 SkillPackage。 */
 export function buildSkillPackage(

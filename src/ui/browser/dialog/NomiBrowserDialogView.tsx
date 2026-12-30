@@ -20,7 +20,6 @@ import {
 import type { DesktopBrowserAssetOverlayDockMode } from '../../../desktop/bridge'
 import type { DesktopBrowserSurface } from '../../../desktop/bridgeBrowserTypes'
 import { BodyPortal, NomiLogoMark } from '../../../design'
-import { BrowserBookmarkOverflowMenu } from './BrowserBookmarkOverflowMenu'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { NomiBrowserAssetPopover, type BrowserAssetCaptureRequest } from '../popover/NomiBrowserAssetPopover'
@@ -31,6 +30,7 @@ import type { FloatingWindowBoundsRect } from '../window/useResizableFloatingWin
 import { useOpenProjectId } from '../../../workbench/project/useOpenProjectId'
 import {
   BROWSER_START_SHORTCUTS,
+  BrowserBookmarkOverflowMenu,
   MATERIAL_SITE_SHORTCUTS,
   PromptModeOption,
   TAB_CONTEXT_MENU_ITEM_CLASS,

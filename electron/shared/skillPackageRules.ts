@@ -14,6 +14,7 @@ function normalizeSkillPath(raw: string): string {
   return String(raw || "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/{2,}/g, "/");
 }
 
+/** @internal 只给测试用 */
 export function isExecutableSkillPath(raw: string): boolean {
   const p = normalizeSkillPath(raw);
   const top = p.split("/")[0]?.toLowerCase() ?? "";
