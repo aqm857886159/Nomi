@@ -586,7 +586,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         fallbackNode: node,
         decision,
         sampleFinal: approvedFinal,
-        secondFinalCredits: card.secondFinalCredits,
+        resendPrice: card.resendPrice,
         precheckBeforeRelease: async (releasing) => {
           const liveGraph = useGenerationCanvasStore.getState()
           const liveNode = opts.deferredMaterialization?.draftNode ?? liveGraph.nodes.find((candidate) => candidate.id === nodeId)

@@ -341,7 +341,11 @@ function askInProject(project: ProjectExecutionContext | null, req: SpendConfirm
 }
 
 /** 本次确认里每一笔的身份按问价单保留，不能拿 rowId 做键（一镜可能有首帧和视频）。 */
-export type CardPrices = { shown: ReadonlyMap<PriceCandidate, PriceCandidate>; release: () => void }
+export type CardPrices = {
+  shown: ReadonlyMap<PriceCandidate, PriceCandidate>
+  quoted?: SpendConfirmRequest['quoted']
+  release: () => void
+}
 
 export async function prepareCardPrices(projectId: string, price: readonly PriceCandidate[], drafts = false) {
   const tasks = getDesktopBridge()?.tasks
@@ -444,19 +448,23 @@ export async function confirmStoryboardPlanBatch(opts: {
   }, opts.onPriceConfirmed, true)
 }
 
+export type ResendPrice = {
+  quoted?: SpendConfirmRequest['quoted']
+  /**
+   * 同一条样片第二次出高清（第一次不问）：同一张「再发一次」卡，只换文案、主按钮印 1080p 价（估不出不印数）。
+   * 板 SampleMode：sample.confirm-second-hd。
+   */
+  secondSampleFinal?: { resolution: string; credits?: string }
+}
+
 /** Explicitly resending an unfinished request always requires the existing spend card. */
-export async function confirmGenerationResend(input: {
+export async function confirmGenerationResend(input: ResendPrice & {
   resultUnknown: boolean
   /** True only when an existing order still has a providerTaskId and can be retrieved for free. */
   unretrieved?: boolean
   /** True when the original canvas card was deleted: confirming only dismisses the old unconfirmed record and sends 0 new requests. */
   nodeDeleted?: boolean
   kind: string
-  /**
-   * 同一条样片第二次出高清（第一次不问）：同一张「再发一次」卡，只换文案、主按钮印 1080p 价（估不出不印数）。
-   * 板 SampleMode：sample.confirm-second-hd。
-   */
-  secondSampleFinal?: { resolution: string; credits?: string }
 }): Promise<boolean> {
   if (input.nodeDeleted) {
     return useSpendConfirmStore.getState().requestConfirm({
@@ -482,6 +490,7 @@ export async function confirmGenerationResend(input: {
   return useSpendConfirmStore.getState().requestConfirm({
     kind: 'generation',
     title: kind === 'image' ? i18n.t('generationCommon.spend.resend.title.image') : kind === 'video' ? i18n.t('generationCommon.spend.resend.title.video') : i18n.t('generationCommon.spend.resend.title.other'),
+    ...(input.quoted ? { quoted: input.quoted } : {}),
     message: input.unretrieved
       ? i18n.t('generationCommon.spend.resend.unretrieved')
       : input.resultUnknown

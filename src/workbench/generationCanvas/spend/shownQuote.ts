@@ -7,7 +7,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import type { GenerationRunInputOptions } from '../runner/generationNodeReadiness'
 import { sampleFinalCredits } from './useSendCost'
-import { prepareCardPrices, confirmGenerationSpend, describeGenerationCost, generationCostContextForNode, generationSpendNeedsCard, spendCostKind, withGenerationEtaStats, type CardPrices } from './spendConfirm'
+import { prepareCardPrices, confirmGenerationSpend, describeGenerationCost, generationCostContextForNode, generationSpendNeedsCard, generationSpendsCredits, spendCostKind, withGenerationEtaStats, type CardPrices, type ResendPrice } from './spendConfirm'
 import { sameApprovableRequest, withAwaitedFilled } from '../../../../electron/shared/canvas/approvedRequest'
 import type { GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import type { VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
@@ -72,14 +72,19 @@ export function singleNodeSpendCard(input: {
     show,
     get quoteId() { return quoteId },
     release: () => card?.release(),
-    async secondFinalCredits(): Promise<string | undefined> {
-      if (!sampleFinal) return undefined
-      const row = current()
-      card?.release()
-      const next = await prepareCardPrices(project.binding.projectId, [row])
-      card = next
-      quoteId = next.shown.get(row)?.quoteId
-      return sampleFinalCredits(sampleFinal.source, sampleFinal.request.resolution, i18n.language, next.quoted?.[0]?.price)
+    async resendPrice(secondFinal: boolean): Promise<ResendPrice> {
+      // 重发警示也是这次付款的确认卡。若已有单镜或整批批准，用原价，不能趁警示弹出改签新价。
+      if (!card && !quoteId && (secondFinal || generationSpendsCredits([spending]))) {
+        const row = current()
+        card = await prepareCardPrices(project.binding.projectId, [row], Boolean(opts.rerun || opts.deferredMaterialization))
+        quoteId = card.shown.get(row)?.quoteId
+      }
+      if (secondFinal && sampleFinal) {
+        const { resolution } = sampleFinal.request
+        const credits = await sampleFinalCredits(sampleFinal.source, resolution, i18n.language, card?.quoted?.[0]?.price)
+        return { secondSampleFinal: { resolution, ...(credits ? { credits } : {}) } }
+      }
+      return { quoted: card?.quoted }
     },
     async ask(): Promise<boolean> {
       if (shown) return true

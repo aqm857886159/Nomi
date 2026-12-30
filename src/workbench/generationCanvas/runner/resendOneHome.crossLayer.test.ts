@@ -395,6 +395,31 @@ it.each([7, 19])('报价卡打开时同节点新交了一笔，再发确认时�
   }
 })
 
+it.each(['cancel', 'rise', 'same'] as const)('变价被拦后同节点仍有在途任务，重试 %s 一张卡展示并绑定新报价', async choice => {
+  priceWorld(19)
+  const id = addImageNode()
+  const answer = h.vendor.answer
+  h.vendor.answer = async call => call === 1 ? queued('in-flight') : answer(call)
+  await h.submit(id, 'previous')
+  useGenerationCanvasStore.getState().updateNode(id, { status: 'error', error: 'generation_requote_required' })
+  confirm.mockImplementationOnce(async () => {
+    if (choice === 'rise') setPrice(31)
+    return choice !== 'cancel'
+  })
+
+  await confirmAndRunNode(id, { initiator: 'user' })
+
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(resendCards()).toHaveLength(1)
+  expect(h.vendor.executes).toHaveLength(choice === 'same' ? 2 : 1)
+  if (choice !== 'same') {
+    expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: id }).map(row => row.runId)).toEqual([canvasRunIdFor('previous')])
+  }
+  const request = confirm.mock.calls[0][0] as SpendConfirmRequest
+  expect(request.quoted?.[0]).toMatchObject({ quoteId: expect.any(String) })
+  expect(ledgerShotPriceOf(request.quoted![0].price)).toEqual({ known: true, amount: 19 })
+})
+
 it('U2：卡开着时同节点冒出一笔 B，这一次确认只算卡上那一笔；B 被主进程拒、再问一次，供应商不多收', async () => {
   const id = addImageNode()
   // A：这个节点上一笔还在供应商那边跑（窗口重载过，渲染层的节点已经空闲）。

@@ -12,7 +12,7 @@ import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '
 import { reportCanvasFeedback } from '../components/canvasFeedback'
 import { finalsMadeFrom } from '../model/sampleFacts'
 import type { GenerationRunInputOptions } from './generationNodeReadiness'
-import { confirmGenerationResend, spendCostKind } from '../spend/spendConfirm'
+import { confirmGenerationResend, spendCostKind, type ResendPrice } from '../spend/spendConfirm'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationRunOutcome } from './generationRunOutcome'
 import { shouldSuggestRetrieval } from './retrievalRecovery'
@@ -48,7 +48,7 @@ export async function resolveSingleNodeResendPrompt(input: {
   fallbackNode: GenerationCanvasNode | undefined
   decision: Extract<CanvasResendDecision, { action: 'ask' }>
   sampleFinal?: GenerationRunInputOptions['sampleFinal']
-  secondFinalCredits: () => Promise<string | undefined>
+  resendPrice: (secondFinal: boolean) => Promise<ResendPrice>
   precheckBeforeRelease?: (
     releasing: ReadonlyArray<{ readonly runId: string; readonly jobId: string }>,
   ) => Promise<string | null> | string | null
@@ -58,18 +58,15 @@ export async function resolveSingleNodeResendPrompt(input: {
   if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
   synchronizeCanvasOpenRuns(projectId, decision.open)
   const current = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? fallbackNode
-  let secondSampleFinal: Parameters<typeof confirmGenerationResend>[0]['secondSampleFinal']
-  if (sampleFinal && current && !decision.resultUnknown && !decision.open.length && finalsMadeFrom(current, sampleFinal.request.draftTaskId).length) {
-    const { request } = sampleFinal
-    const price = await input.secondFinalCredits()
-    if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
-    secondSampleFinal = { resolution: request.resolution, ...(price ? { credits: price } : {}) }
-  }
+  const secondFinal = Boolean(sampleFinal && current && !decision.resultUnknown && !decision.open.length
+    && finalsMadeFrom(current, sampleFinal.request.draftTaskId).length)
+  const price = await input.resendPrice(secondFinal)
+  if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
   const confirmed = await confirmGenerationResend({
     resultUnknown: decision.resultUnknown,
     unretrieved: shouldSuggestRetrieval(current, decision),
     kind: current ? spendCostKind(current.kind) : 'image',
-    secondSampleFinal,
+    ...price,
   })
   if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
   if (!confirmed) return { outcome: 'declined' }
