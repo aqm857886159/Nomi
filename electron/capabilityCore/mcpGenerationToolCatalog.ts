@@ -27,10 +27,8 @@ const identity = { providerId: true, modelId: true } as const;
 const selection = { model: create.shape.modelId };
 // External agents have no video-deconstruct tool, so learnedFrom stays in-app only;
 // if an external plan passes it anyway, the strict storyboard schema rejects it as an extra key.
-const externalStoryboard = z.lazy(() => storyboardAuthorFieldsSchema.schema.omit({ learnedFrom: true }).strict());
-// Emit recursive JSON parameters here first so shots, patches and storyboard
-// fields reference #/properties/parameters instead of a nested continuity path.
-export const generationCreateMcpSchema = create.pick({ parameters: true }).merge(create.omit(identity)).extend({
+const externalStoryboard = z.lazy(() => storyboardAuthorFieldsSchema.unwrap().omit({ learnedFrom: true }));
+export const generationCreateMcpSchema = create.omit(identity).extend({
   storyboard: externalStoryboard.optional(),
   ...selection,
   shots: z.array(create.shape.shots.unwrap().element.omit(identity).extend({ storyboard: externalStoryboard.optional(), ...selection })).optional(),

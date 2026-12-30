@@ -172,6 +172,14 @@ test('pr:open Ready PR（正例：纯 UI 文案改动 + 5 行正文 + 零人工�
   assert.match(realErr.output, /开启自动合并失败/)
 })
 
+test('pr:open 给全仓上新锁的请求照开，但不挂自动合并，说清接下来怎么做', () => {
+  const run = fixture('package.json', '{"scripts":{"check:new-lock":"node x.mjs"}}\n')
+  const created = run(FIVE_LINE_BODY, ['create', '--title', 'chore: new lock'])
+  assert.equal(created.status, 0, created.output)
+  assert.deepEqual(created.calls.map((call) => call[1]), ['create', 'view'])
+  assert.match(created.output, /没开自动合并：它给全仓上了新锁（新检查 check:new-lock）[\s\S]*merge:pr -- 2431/)
+})
+
 test('pr:open --head 只指定远端分支，判据和同仓自动合并锁定当前工作树的提交', () => {
   const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
   const branch = 'fix/keep-original-version-size'

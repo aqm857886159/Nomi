@@ -18,15 +18,15 @@ export const storyboardDesignSchema = z.object({
   plan: storyboardDraftPlanSchema,
   committed: z.boolean(),
   status: z.enum(STORYBOARD_DESIGN_STATUSES),
-  sourceDocumentUpdatedAt: z.number().finite(),
-  createdAt: z.number().finite(),
-  updatedAt: z.number().finite(),
+  sourceDocumentUpdatedAt: z.number(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
 })
 
 /** 一处不合格：`path` 是字段路径（`shots[2].durationSec`），`problem` 是人话（不带收到的值，也不是 zod 原文）。 */
 export type SchemaFieldIssue = Readonly<{ path: string; problem: string }>
 
-type RawIssue = { path: PropertyKey[]; code: string; message: string; expected?: string; received?: string; unionErrors?: readonly { issues: readonly RawIssue[] }[] }
+type RawIssue = z.core.$ZodIssue
 
 /** `['shots', 2, 'durationSec']` → `shots[2].durationSec`。 */
 function fieldPathText(path: readonly PropertyKey[]): string {
@@ -35,31 +35,34 @@ function fieldPathText(path: readonly PropertyKey[]): string {
     : text ? `${text}.${String(part)}` : String(part)), '') || '(root)'
 }
 
-function leaves(issues: readonly RawIssue[]): readonly RawIssue[] {
-  return issues.flatMap(issue => (issue.unionErrors ? issue.unionErrors.flatMap(branch => leaves(branch.issues)) : [issue]))
+/** Zod union branches report paths relative to the enclosing union. */
+export function issueLeaves(issues: readonly RawIssue[], prefix: PropertyKey[] = []): RawIssue[] {
+  return issues.flatMap(issue => {
+    const path = [...prefix, ...issue.path]
+    return issue.code === 'invalid_union' && issue.errors.length
+      ? issue.errors.flatMap(branch => issueLeaves(branch, path))
+      : [{ ...issue, path }]
+  })
 }
 
-/** 只说「要什么」，不回显用户 / 模型写的值（值可能是私有内容）。 */
-function problemOf(issue: RawIssue): string {
-  if (issue.code === 'invalid_type') {
-    return issue.received === 'undefined' ? `is required (${issue.expected})` : `needs ${issue.expected}, got ${issue.received}`
-  }
-  if (issue.code === 'invalid_enum_value' || issue.code === 'invalid_literal') {
-    return issue.message.replace(/, received .*$/, '')
-  }
-  if (issue.code === 'too_small' || issue.code === 'too_big' || issue.code === 'not_finite') return issue.message
-  return issue.message
+/** Only use the type of the original value. Never echo project text. */
+function problemOf(issue: RawIssue, input: unknown): string {
+  if (issue.code !== 'invalid_type') return issue.message
+  if (input === undefined) return `needs ${issue.expected}`
+  const value = issue.path.reduce<unknown>((node, key) =>
+    node && typeof node === 'object' ? Reflect.get(node, key) : undefined, input)
+  return value === undefined ? `is required (${issue.expected})` : `needs ${issue.expected}, got ${z.core.util.parsedType(value)}`
 }
 
-export function issuesOfZodError(issues: readonly RawIssue[], limit = 8): SchemaFieldIssue[] {
+export function issuesOfZodError(issues: readonly RawIssue[], input?: unknown, limit = 8): SchemaFieldIssue[] {
   const seen = new Set<string>()
   const out: SchemaFieldIssue[] = []
-  for (const issue of leaves(issues)) {
+  for (const issue of issueLeaves(issues)) {
     const path = fieldPathText(issue.path)
     const key = `${path}|${issue.code}`
     if (seen.has(key)) continue
     seen.add(key)
-    out.push({ path, problem: problemOf(issue) })
+    out.push({ path, problem: problemOf(issue, input) })
     if (out.length >= limit) break
   }
   return out
@@ -67,11 +70,11 @@ export function issuesOfZodError(issues: readonly RawIssue[], limit = 8): Schema
 
 export function storyboardDesignIssues(design: unknown): SchemaFieldIssue[] {
   const parsed = storyboardDesignSchema.safeParse(design)
-  return parsed.success ? [] : issuesOfZodError(parsed.error.issues as readonly RawIssue[])
+  return parsed.success ? [] : issuesOfZodError(parsed.error.issues, design)
 }
 
 /** 只校验方案（Agent 写口用它回「哪个字段、要什么」）。 */
 export function storyboardPlanIssues(plan: unknown): SchemaFieldIssue[] {
   const parsed = storyboardDraftPlanSchema.safeParse(plan)
-  return parsed.success ? [] : issuesOfZodError(parsed.error.issues as readonly RawIssue[])
+  return parsed.success ? [] : issuesOfZodError(parsed.error.issues, plan)
 }

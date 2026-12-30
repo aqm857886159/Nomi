@@ -25,8 +25,8 @@ describe("published keyword subset", () => {
 describe("transportSchemaFromZod", () => {
   it("flattens a discriminated union into a property superset with an intersected required list", () => {
     const union = z.discriminatedUnion("operation", [
-      z.object({ operation: z.literal("a"), only_a: z.string().min(2) }).strict(),
-      z.object({ operation: z.literal("b"), only_b: z.number().int().min(3), shared: z.string() }).strict(),
+      z.strictObject({ operation: z.literal("a"), only_a: z.string().min(2) }),
+      z.strictObject({ operation: z.literal("b"), only_b: z.int().min(3), shared: z.string() }),
     ]);
     const schema = transportSchemaFromZod(union, { label: "test" });
     expect(schema.properties).toHaveProperty("only_a");
@@ -40,8 +40,8 @@ describe("transportSchemaFromZod", () => {
     const schema = transportSchemaFromZod(
       z.object({
         select: z.union([
-          z.object({ kind: z.literal("all") }).strict(),
-          z.object({ kind: z.literal("indexes"), indexes: z.array(z.number().int()).min(1) }).strict(),
+          z.strictObject({ kind: z.literal("all") }),
+          z.strictObject({ kind: z.literal("indexes"), indexes: z.array(z.int()).min(1) }),
         ]),
       }),
       { label: "test" },
@@ -83,7 +83,7 @@ describe("the published canvas.write transport schema is derived, not hand-writt
 
   it("carries the Zod prompt-writing guidance all the way to tools/list", () => {
     const nodePrompt = ((properties.nodes?.items as Record<string, unknown>)?.properties as Record<string, { description?: string }>)?.prompt;
-    expect(nodePrompt?.description).toContain(plannedNodeSchema.innerType().shape.prompt.description);
+    expect(nodePrompt?.description).toContain(plannedNodeSchema.shape.prompt.description);
     expect(nodePrompt?.description).toContain("maxLength=262144");
     expect(nodePrompt?.description).toMatch(/Generation prompt/);
     // 应用内怎么写提示词归共享身份（`agentContext.ts`「出片原则」）；外部宿主读不到身份，
