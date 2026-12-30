@@ -45,6 +45,7 @@ export async function driveEntrance(
         ...testCase.parameters,
         modelKey: testCase.modelKey,
         modelAlias: testCase.modelKey,
+        ...(entrance.engine === "runtime" ? { idempotencyKey: "parity-idempotency-key" } : {}),
         projectId: "parity-project",
         nodeId: "parity-node",
         nodeKind: nodeKindForTaskKind(testCase.taskKind),

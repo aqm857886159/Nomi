@@ -183,13 +183,11 @@ export async function driveEngineA(capture: FetchCapture, input: EngineATaskInpu
  */
 export async function driveEngineCanvasRun(capture: FetchCapture, input: EngineATaskInput): Promise<OutboundRecord> {
   capture.reset();
-  const { runTask } = await import("../runtime");
-  const { admitApprovedRequest } = await import("../productionRun/runApprovedAdmission");
-  const { createCanvasTransportProvider } = await import("../capabilityCore/canvasTransportProvider");
+  const { createCanvasTransportProvider, lazyCanvasTransport } = await import("../capabilityCore/canvasTransportProvider");
   const { createGenerationRuntimeAdapter } = await import("../capabilityCore/generationRuntimeAdapter");
   const { freezeCanvasExecutionContract } = await import("../capabilityCore/executionContract");
   const provider = createCanvasTransportProvider(input.vendorKey, {
-    execute: (payload, options) => runTask(payload, admitApprovedRequest(options.approvedRequestHash)) as never,
+    execute: lazyCanvasTransport().execute,
     fetchResult: async () => { throw new Error("the parity matrix only compares the submission"); },
   });
   const request = { kind: input.kind, prompt: input.prompt, extras: input.extras };

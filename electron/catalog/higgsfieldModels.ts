@@ -74,7 +74,11 @@ export const HIGGSFIELD_MODELS = [
       id: "seed-higgsfield-soul-2-t2i",
       taskKind: "text_to_image" as ProfileKind,
       name: "Soul 2 · 文生图",
-      create: soulCreate("/higgsfield-ai/soul/v2/standard"),
+      create: {
+        ...soulCreate("/higgsfield-ai/soul/v2/standard"),
+        // https://docs.higgsfield.ai/docs/models/soul-2/generate 只核实了这个端点。
+        idempotency: { header: "Idempotency-Key", shape: "uuid" as const },
+      },
       query: HIGGSFIELD_IMAGE_QUERY_OP,
       statusMapping: HIGGSFIELD_STATUS_MAPPING,
     }],

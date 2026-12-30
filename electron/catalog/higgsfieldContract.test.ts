@@ -7,7 +7,13 @@
  * 裸字符串而不是 apimart 那种数组。
  */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createCatalogGenerationProvider } from "../capabilityCore/apimartGenerationProvider";
+import { input } from "../capabilityCore/generationProvider.testFixtures";
+import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
+import { checkpointPaidResponse, withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
+import { bindIdempotencyKey, deriveWireIdempotencyKey } from "../shared/generationIdempotencyKey";
+import { applyBuiltinSeeds } from "./seedBuiltins";
 import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
 import { resolveTaskStatus } from "../tasks/responseParsing";
 import { CURATED_ASSET_INGESTION } from "./assetIngestionRegistry";
@@ -38,6 +44,84 @@ describe("Higgsfield 鉴权", () => {
   it("方案词是 Key，不是 Bearer —— 换成 Bearer 供应商会回 401", () => {
     const built = buildCreate("higgsfield-ai/soul/v2/standard", "x", {});
     expect(built.headers.Authorization).toBe("Key id123:secret456");
+  });
+});
+
+describe("Higgsfield Soul 2 提交身份", () => {
+  const vendorKey = HIGGSFIELD_VENDOR_SEED.key;
+  const modelId = "higgsfield-ai/soul/v2/standard";
+  const apiKey = "id123:secret456";
+  function setup() {
+    const { state } = applyBuiltinSeeds({ version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "now");
+    const fetchImpl = vi.fn<typeof fetch>();
+    const make = () => createCatalogGenerationProvider({
+      vendorKey, catalogReader: () => state, resolveConnection: () => ({ apiKey }), fetchImpl,
+    });
+    const request = input({ providerId: vendorKey, modelId, mode: "text_to_image", parameters: {} });
+    return { state, fetchImpl, make, request };
+  }
+
+  it("仅已核端点带键，确定未写出时同体同键重连，受理记内部身份", async () => {
+    const { state, make, fetchImpl, request } = setup();
+    const accepted = fixture("soul2-create.json");
+    fetchImpl.mockRejectedValueOnce(Object.assign(new Error("connect failed"), { syscall: "connect", code: "ECONNREFUSED" }))
+      .mockResolvedValueOnce(Response.json(accepted));
+    const provider = make();
+    const receipts: PaidSubmissionReceipt[] = [];
+    const result = await observeSubmissionHandoffs(provider.networkTransport, () =>
+      withPaidReceiptWriter(receipt => receipts.push(receipt), () =>
+        provider.submitWithContext(provider.buildRequest(request), request.idempotencyKey, request)));
+    expect(result).toMatchObject({ ok: true, value: { providerTaskId: accepted.request_id } });
+    expect(receipts).toMatchObject([{ idempotencyKey: request.idempotencyKey, remoteTaskId: accepted.request_id }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const wire = deriveWireIdempotencyKey(bindIdempotencyKey(request.idempotencyKey), "uuid");
+    for (const [url, init] of fetchImpl.mock.calls) {
+      expect(String(url)).toBe("https://api.higgsfield.ai/" + modelId);
+      expect(init?.method).toBe("POST");
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Key " + apiKey);
+      expect(new Headers(init?.headers).get("Idempotency-Key")).toBe(wire);
+      expect(JSON.parse(String(init?.body))).toMatchObject({ prompt: request.prompt });
+    }
+    expect(fetchImpl.mock.calls[0]![1]?.body).toBe(fetchImpl.mock.calls[1]![1]?.body);
+    expect(state.mappings.filter(m => m.vendorKey === vendorKey && m.create.idempotency).map(m => m.modelKey)).toEqual([modelId]);
+  });
+
+  it("付费回包失联，无受理号只报待核，禁止猜测重发", async () => {
+    const { make, fetchImpl, request } = setup();
+    fetchImpl.mockRejectedValueOnce(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+    const provider = make();
+    const body = provider.buildRequest(request);
+    const result = await observeSubmissionHandoffs(provider.networkTransport, () => provider.submit(body, request.idempotencyKey));
+    expect(result).toMatchObject({ ok: false, notDispatched: null });
+    await expect(make().reconcile!({ idempotencyKey: request.idempotencyKey })).resolves.toEqual({ disposition: "indeterminate" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(new Headers(fetchImpl.mock.calls[0]![1]?.headers).has("Idempotency-Key")).toBe(true);
+  });
+
+  it("旧回执没有防重键，重建后只查原号，不补键", async () => {
+    const { state, make, fetchImpl } = setup();
+    const mapping = structuredClone(state.mappings.find(m => m.vendorKey === vendorKey && m.modelKey === modelId)!);
+    delete mapping.create.idempotency;
+    const accepted = fixture("soul2-create.json");
+    const taskId = String(accepted.request_id);
+    const receipts: PaidSubmissionReceipt[] = [];
+    withPaidReceiptWriter(receipt => receipts.push(receipt), () => checkpointPaidResponse({
+      source: "catalog", mapping, taskId, remoteTaskId: taskId, rawAcceptance: accepted,
+      vendor: state.vendors.find(v => v.key === vendorKey)!,
+      model: state.models.find(m => m.vendorKey === vendorKey && m.modelKey === modelId)!,
+    }));
+    const terminal = fixture("soul2-terminal.json");
+    fetchImpl.mockResolvedValueOnce(Response.json(terminal));
+    const provider = make();
+    await expect(provider.query!(taskId, { acceptance: receipts[0]! })).resolves.toMatchObject({ raw: terminal });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.higgsfield.ai/requests/" + taskId + "/status");
+    expect(init?.method).toBe("GET");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Key " + apiKey);
+    expect(new Headers(init?.headers).has("Idempotency-Key")).toBe(false);
+    expect(receipts[0]!.idempotencyKey).toBeUndefined();
+    expect(mapping.create.idempotency).toBeUndefined();
   });
 });
 
