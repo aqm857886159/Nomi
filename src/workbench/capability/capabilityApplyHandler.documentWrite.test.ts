@@ -173,4 +173,63 @@ describe("document.write renderer capability boundary", () => {
     })).rejects.toThrow();
     expect(port.applyDocumentWrite).not.toHaveBeenCalled();
   });
+
+  it("reads only the live selection of the requested creation document", async () => {
+    const port = fakePort({
+      kind: "range", from: 2, to: 7, selectedTextHash: "fnv1a-text",
+    });
+    const readFullText = vi.fn(() => "完整文稿，不应返回");
+    const readSelectionText = vi.fn(() => "第三句选段");
+    restoreOverride = overrideDocumentSessionPort({
+      ...port,
+      readFullText,
+      readSelectionText,
+    });
+    useWorkbenchStore.setState({
+      activeDocumentId: "document-live",
+      workspaceMode: "creation",
+    });
+
+    const request = {
+      projectId: PROJECT,
+      documentId: "document-live",
+      scope: "selection",
+    };
+
+    await expect(handleCapabilityApply("document.read", request))
+      .resolves.toEqual({ text: "第三句选段" });
+
+    await expect(handleCapabilityApply("document.read", {
+      ...request, documentId: "other",
+    })).resolves.toBeNull();
+
+    readSelectionText.mockReturnValue("");
+    await expect(handleCapabilityApply("document.read", request))
+      .resolves.toBeNull();
+
+    expect(readFullText).not.toHaveBeenCalled();
+  });
+
+  it("does not treat a cursor as a document selection", async () => {
+    const port = fakePort({
+      kind: "cursor", position: 1, beforeHash: "a", afterHash: "b",
+    });
+    const readSelectionText = vi.fn(() => "过期选区");
+    restoreOverride = overrideDocumentSessionPort({
+      ...port,
+      readSelectionText,
+    });
+    useWorkbenchStore.setState({
+      activeDocumentId: "document-live",
+      workspaceMode: "creation",
+    });
+
+    await expect(handleCapabilityApply("document.read", {
+      projectId: PROJECT,
+      documentId: "document-live",
+      scope: "selection",
+    })).resolves.toBeNull();
+
+    expect(readSelectionText).not.toHaveBeenCalled();
+  });
 });

@@ -38,7 +38,7 @@ export const GATE_INPUTS = Object.freeze({
   // 对齐 check-control-contract 的界面入口和词典。只选门；按钮、文案等判定仍由原扫描器负责。
   'check:controls': {
     roots: [], exts: [],
-    files: ['scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'src/design/iconTiers.ts', 'docs/GLOSSARY.md'],
+    files: ['scripts/design-bypass-baseline.json', 'src/design/iconTiers.ts', 'docs/GLOSSARY.md'],
     entries: ['scripts/check-control-contract.mjs'],
     match: /^src\/(?!.*\.(?:test|spec)\.tsx?$)(?:.*\.tsx|i18n\/.*\.ts)$/,
   },

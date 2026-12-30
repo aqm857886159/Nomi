@@ -20,8 +20,6 @@
 //
 // 诚实边界：只看走 i18n 的文案（硬编码中文由 check:i18n 拦，不重做）；
 // 「一屏是不是只有一个主动作」「这个动作有没有公认图形」是构图与隐喻判断，任何 AST 都测不了。
-//
-// 棘轮：scripts/control-copy-baseline.json，只减不增。
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -145,13 +143,13 @@ function flatten(node, file, cache, prefix, out) {
 
 /** key → { zh, en }。取不到的键不出现（动态 key、非字符串值）。 */
 export function loadLocaleStrings(root) {
-  const resources = path.join(root, 'src', 'i18n', 'resources.ts')
+  const resourceModulePath = path.join(root, 'src', 'i18n', 'resources.ts')
   const cache = new Map()
   const zh = new Map()
   const en = new Map()
-  const mod = moduleOf(resources, cache)
-  if (mod.objects.get('zhCN')) flatten(mod.objects.get('zhCN'), resources, cache, '', zh)
-  if (mod.objects.get('en')) flatten(mod.objects.get('en'), resources, cache, '', en)
+  const mod = moduleOf(resourceModulePath, cache)
+  if (mod.objects.get('zhCN')) flatten(mod.objects.get('zhCN'), resourceModulePath, cache, '', zh)
+  if (mod.objects.get('en')) flatten(mod.objects.get('en'), resourceModulePath, cache, '', en)
   const merged = new Map()
   for (const [key, value] of zh) merged.set(key, { zh: value, en: en.get(key) ?? null })
   return merged

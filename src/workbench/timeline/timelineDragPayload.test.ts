@@ -59,4 +59,55 @@ describe('拖着的时候就知道是哪种、多长', () => {
     expect(incoming((data) => startGenerationNodeDrag(data, node({ result: undefined })))).toBeNull()
     expect(readTimelineIncoming(['Files', 'text/plain'])).toBeNull()
   })
+
+  it.each(['video', 'audio'] as const)(
+    'canvas and library both omit unmeasured %s duration',
+    (kind) => {
+      const source = node({
+        result: { id: 'r', type: kind, url: `nomi-local://a.${kind}`, createdAt: 1 },
+      })
+      const canvas = incoming(data => startGenerationNodeDrag(data, source))
+      const library = incoming(data => markTimelineIncomingAssets(data, [{ kind }]))
+      expect(canvas).toEqual({ kind })
+      expect(canvas).toEqual(library)
+    },
+  )
+
+  it.each(['video', 'audio'] as const)(
+    'preserves recorded %s seconds on both drag paths',
+    (kind) => {
+      const source = node({
+        result: {
+          id: 'r',
+          type: kind,
+          url: `nomi-local://a.${kind}`,
+          durationSeconds: 7.25,
+          createdAt: 1,
+        },
+      })
+      const canvas = incoming(data => startGenerationNodeDrag(data, source))
+      const library = incoming(data => markTimelineIncomingAssets(data, [
+        { kind, durationSeconds: 7.25 },
+      ]))
+      expect(canvas).toEqual({ kind, seconds: 7.25 })
+      expect(canvas).toEqual(library)
+    },
+  )
+
+  it('keeps configured canvas still-image timing', () => {
+    const still = node({
+      kind: 'image',
+      meta: { imageDurationSec: 7 },
+      result: { id: 'r', type: 'image', url: 'nomi-local://a.png', createdAt: 1 },
+    })
+    expect(incoming(data => startGenerationNodeDrag(data, still)))
+      .toEqual({ kind: 'image', seconds: 7 })
+  })
+
+  it('does not advertise a poster-only video', () => {
+    const poster = node({
+      result: { id: 'r', type: 'video', thumbnailUrl: 'poster.jpg', createdAt: 1 },
+    })
+    expect(incoming(data => startGenerationNodeDrag(data, poster))).toBeNull()
+  })
 })

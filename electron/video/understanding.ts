@@ -294,9 +294,13 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
 
   const runPromise = (async (): Promise<TranscribeVideoOutcome> => {
     const base = { sourceAssetId, sourceUrl: videoUrl, sourceFingerprint, language, vendorKey: leg.vendorKey, modelKey: leg.modelKey };
+    // A slow result for an old file must not displace the replacement's cached transcript.
+    const persistIfCurrent = (asset: TranscriptAsset) => {
+      if (transcriptSourceOf(projectId, videoUrl, sourceAssetId).fingerprint === sourceFingerprint) persistCachedTranscriptAsset(projectId, asset);
+    };
     let track: Awaited<ReturnType<typeof extractAudioTrack>>;
     try {
-      track = await extractAudioTrack({ videoUrl, projectId }, { signal });
+      track = await extractAudioTrack({ videoUrl, projectId }, { signal, sourceFingerprint, enforceCloudDurationLimit: !servesTranscribeLocally(leg) });
     } catch (error) {
       if (signal.aborted) throw new TranscriptCancelledError();
       logError("tasks", "deconstruct.audio-track-failed", error, { projectId });
@@ -306,7 +310,7 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
 
     if (!track.hasAudio || !track.url) {
       const noAudioAsset = buildAssetEnvelope({ ...base, durationSeconds: track.durationSeconds }, { hasAudio: false, status: "no_audio", complete: true, segments: [] });
-      persistCachedTranscriptAsset(projectId, noAudioAsset);
+      persistIfCurrent(noAudioAsset);
       return { asset: noAudioAsset, segments: [], language, hasAudio: false, fromCache: false };
     }
 
@@ -330,14 +334,14 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
         { ...base, language: detectedLang, durationSeconds: track.durationSeconds },
         { hasAudio: true, status: "complete", complete: true, segments },
       );
-      persistCachedTranscriptAsset(projectId, completeAsset);
+      persistIfCurrent(completeAsset);
       return { asset: completeAsset, segments: projectTranscriptSegments(segments, fps), language: detectedLang, hasAudio: true, fromCache: false };
     } catch (error) {
       if (signal.aborted) throw new TranscriptCancelledError();
       // 「听完了，没人说话」是一个结论，不是失败：落进缓存，下次读直接给，不重听。
       if (isLocalSpeechSilence(error)) {
         const silent = buildAssetEnvelope({ ...base, durationSeconds: track.durationSeconds }, { hasAudio: true, status: "complete", complete: true, segments: [] });
-        persistCachedTranscriptAsset(projectId, silent);
+        persistIfCurrent(silent);
         return { asset: silent, segments: [], language, hasAudio: true, fromCache: false };
       }
       logError("tasks", "deconstruct.transcribe-failed", error, { projectId });

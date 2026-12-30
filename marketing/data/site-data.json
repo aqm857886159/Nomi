@@ -2312,21 +2312,7 @@
           "max": 30
         },
         "audio": false,
-        "variants": [],
-        "durationByVendor": {
-          "elevenlabs": {
-            "min": 0.5,
-            "max": 22
-          },
-          "fal": {
-            "min": 0.5,
-            "max": 22
-          },
-          "runway": {
-            "min": 0.5,
-            "max": 30
-          }
-        }
+        "variants": []
       }
     },
     {
@@ -3967,7 +3953,7 @@
           "改图"
         ],
         "references": {
-          "image_ref": 14
+          "image_ref": null
         },
         "resolutions": [
           "1K",
@@ -4025,7 +4011,7 @@
           "改图"
         ],
         "references": {
-          "image_ref": 14
+          "image_ref": null
         },
         "resolutions": [
           "1K",

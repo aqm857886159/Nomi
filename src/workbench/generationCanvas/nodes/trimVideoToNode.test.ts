@@ -83,6 +83,14 @@ describe('直接剪辑：落卡 / 进度 / 结果', () => {
     expect(state().nodes.find((node) => node.id === 'video')).toMatchObject({ status: 'success', result: { url: 'nomi-local://video' } })
   })
 
+  it('把恰好 100 毫秒的区间原样传给主进程', async () => {
+    fixture.trim.mockResolvedValue({ url: 'nomi-local://trimmed', durationSeconds: 0.1 })
+    const range = { startSeconds: 1.1, endSeconds: 1.2 }
+    expect(startVideoTrim(video, range, vi.fn())).not.toBeNull()
+    expect(fixture.trim).toHaveBeenCalledWith(expect.objectContaining(range))
+    await flush()
+  })
+
   it('区间短于 0.1 秒：不建卡、说清原因', () => {
     const feedback = vi.fn()
     expect(startVideoTrim(video, { startSeconds: 5, endSeconds: 5.04 }, feedback)).toBeNull()

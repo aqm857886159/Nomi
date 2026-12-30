@@ -56,7 +56,7 @@ export function pendingTaskCount(summary: TaskCenterSummary): number {
   return summary.running + summary.queued + summary.attention
 }
 
-/** 顶栏按钮的状态：有没结束的 → accent 进度环；都结束了但有活跃失败 → 提醒态；否则安静。 */
+/** 顶栏按钮色调：有未结束任务时忙碌，只有失败时提醒；活动环由制作任务单独决定。 */
 export function resolveTaskButtonTone(summary: TaskCenterSummary): 'busy' | 'failed' | 'idle' {
   if (pendingTaskCount(summary) > 0) return 'busy'
   return summary.failed > 0 ? 'failed' : 'idle'

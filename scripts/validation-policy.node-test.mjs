@@ -894,3 +894,20 @@ test('pure test files and colocated non-runtime markdown stay on focused unit wi
     assert.equal(policy.desktop, true, eventName)
   }
 })
+
+test('renames retain the risk of both paths, including validation infrastructure', () => {
+  const rename = { status: 'R100', oldPath: 'scripts/validation-policy.mjs', newPath: 'docs/notes.md' }
+  const policy = classifyValidationPolicy([rename])
+  assert.equal(policy.unit, 'full')
+  assert.equal(policy.desktop, true)
+  assert.equal(shouldRunSiteDeployRebuild([rename]), true)
+  assert.equal(shouldRunSiteDeployRebuild([{ status: 'R100', oldPath: 'marketing/old.html', path: 'docs/page.md' }]), true)
+  assert.equal(shouldRunSiteDeployRebuild([{ status: 'R100', oldPath: 'docs/page.md', newPath: 'docs/new.md' }]), false)
+})
+
+test('site demo entry, config, sources and Tailwind build trigger deployment', () => {
+  for (const file of ['site-demo.html', 'vite.siteDemo.config.ts', 'src/siteDemo/nested/view.tsx', 'scripts/build-tailwind.mjs']) {
+    assert.equal(shouldRunSiteDeployRebuild([file]), true, file)
+    assert.equal(shouldRunSiteDeployRebuild([{ status: 'R100', oldPath: file, path: 'docs/demo.md' }]), true, file)
+  }
+})

@@ -121,9 +121,9 @@ function MusicVolume(): JSX.Element {
 
 function PreviewTimecode({ fps, totalTime }: { fps: number; totalTime: string }): JSX.Element {
   const currentTime = useWorkbenchStore((state) => timelineTimecodePrecise(state.timelinePlayheadFrame || 0, fps))
-  // 播放时每帧都在变：现在这个数的宽先定好（冒号和点各占半格），整页不用跟着重排。总长写不下就整个换到看不见的第二行，不切半个数。
-  return <p className="m-0 flex h-5 min-w-0 flex-1 flex-wrap gap-x-1 overflow-hidden whitespace-pre text-body-sm leading-5 tabular-nums text-nomi-ink-60" data-preview-timecode>
-    <span className="h-5 text-nomi-ink [contain:strict]" style={{ width: `${Math.max(currentTime.length, totalTime.length) - 1}ch` }}>{currentTime}</span><span>/ {totalTime}</span>
+  return <p className="m-0 flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap text-body-sm leading-5 tabular-nums text-nomi-ink-60 [container-type:inline-size]" title={`${currentTime} / ${totalTime}`} data-preview-timecode>
+    <span className="shrink-0 text-nomi-ink [contain:layout_style]" style={{ minWidth: `${totalTime.length - 1}ch` }}>{currentTime}</span>
+    <span className="shrink-0 [@container_(max-width:21ch)]:hidden">/ {totalTime}</span>
   </p>
 }
 

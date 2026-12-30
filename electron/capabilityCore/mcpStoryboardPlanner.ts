@@ -1,5 +1,5 @@
 import { DETERMINISTIC_PLANNER_PARAMS_POLICY, resolveModelParams } from '../shared/videoCapabilities/resolveModelParams';
-import type { ParamRange } from "../shared/videoCapabilities/paramConstraints";
+import { tieredDurations, type ParamRange } from "../shared/videoCapabilities/paramConstraints";
 import type { ScriptBatch, StoryboardPlanInput, StoryboardPlanResult, StoryboardShotDraft } from "./mcpGenerationMultiShot";
 
 export const MAX_SHOTS = 48;
@@ -20,41 +20,6 @@ function scriptSegments(scriptText: string): string[] {
     }
   }
   return segments;
-}
-
-/** For each reachable sum above the shortest clips, record the fewest clips
- * needed to add those seconds. Fill the other slots with the shortest tier. */
-function tieredDurations(seconds: number, minimum: number, limit: number, tiers: readonly number[]): number[] {
-  const shortest = Math.min(...tiers);
-  const increments = tiers.filter(t => t > shortest).map(t => t - shortest);
-  let best = { count: minimum, extra: 0, total: Infinity };
-  const upgrades: number[] = [];
-  const lastStep: number[] = [];
-  // Once we pass the target, at most one more tier increment is needed.
-  const maxExtra = Math.max(0, seconds - minimum * shortest) + Math.max(0, ...increments);
-  for (let extra = 0; extra <= maxExtra; extra++) {
-    upgrades[extra] = extra === 0 ? 0 : Infinity;
-    for (const step of increments) {
-      if (step <= extra && upgrades[extra - step] + 1 < upgrades[extra]) {
-        upgrades[extra] = upgrades[extra - step] + 1;
-        lastStep[extra] = step;
-      }
-    }
-    if (upgrades[extra] > limit) continue;
-    const count = Math.max(minimum, upgrades[extra], Math.ceil((seconds - extra) / shortest));
-    const total = count * shortest + extra;
-    if (count <= limit && (total < best.total || (total === best.total && count < best.count))) {
-      best = { count, extra, total };
-      if (total === seconds && count === minimum) break;
-    }
-  }
-  const durations = Array<number>(best.count).fill(shortest);
-  for (let i = 0, extra = best.extra; extra > 0; i++) {
-    const step = lastStep[extra];
-    durations[i] += step;
-    extra -= step;
-  }
-  return durations;
 }
 
 /** The cursor addresses source segments, independent of how many clips carry each one. */

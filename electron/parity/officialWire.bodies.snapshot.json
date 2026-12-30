@@ -555,9 +555,9 @@
       "canvas": "40580ca6851e1080",
       "run": "40580ca6851e1080"
     },
-    "gemini-nano-banana-2.1-ext|i2i|n=14": {
-      "canvas": "d7b9292bbe7629ed",
-      "run": "d7b9292bbe7629ed"
+    "gemini-nano-banana-2.1-ext|i2i|n=3": {
+      "canvas": "75965937cdb13fd3",
+      "run": "75965937cdb13fd3"
     },
     "gemini-nano-banana-2.1-ext|t2i|n=0": {
       "canvas": "cebc18fe9551d608",
@@ -571,9 +571,9 @@
       "canvas": "8234f443584279a6",
       "run": "8234f443584279a6"
     },
-    "gemini-nano-banana-2.1|i2i|n=14": {
-      "canvas": "a28bf3426097143e",
-      "run": "a28bf3426097143e"
+    "gemini-nano-banana-2.1|i2i|n=3": {
+      "canvas": "384e6c05ea0a0d3c",
+      "run": "384e6c05ea0a0d3c"
     },
     "gemini-nano-banana-2.1|t2i|n=0": {
       "canvas": "7b4192a3f3591e10",

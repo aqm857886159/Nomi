@@ -9,6 +9,7 @@ import { TaskCenterButton } from './TaskCenterButton'
 import { TaskCenterPanel } from './TaskCenterPanel'
 import { useTaskCenterOverlayStore } from './taskCenterOverlayStore'
 import { useProductionRunStore } from '../production/productionRunStore'
+import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 
 vi.mock('./TaskCenterPanel', () => ({ TaskCenterPanel: vi.fn(() => null) }))
 
@@ -79,6 +80,47 @@ describe('TaskCenterButton project snapshots', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
+  })
+
+  it('keeps the production activity ring during generation and export', async () => {
+    const { entries, batches } = useGenerationQueueStore.getState()
+    try {
+      await view.render('a')
+      act(() => useGenerationQueueStore.setState({
+        entries: [{
+          id: 'b1:shot',
+          batchId: 'b1',
+          nodeId: 'shot',
+          waveIndex: 0,
+          state: 'queued',
+          enqueuedAt: 1000,
+        }],
+        batches: {
+          b1: {
+            id: 'b1', projectId: 'a', createdAt: 0, total: 1,
+            cancelRequested: false, paused: false, consecutiveFailures: 0,
+          },
+        },
+      }))
+      expect(view.pending()).toBe('1')
+      expect(view.ring()).toBeNull()
+
+      view.change({ type: 'upsert', summary: run('running', 1) })
+      expect(view.pending()).toBe('2')
+      expect(view.ring()?.querySelector('circle[stroke-dasharray="28 54"]')).toBeTruthy()
+      expect(view.ring()?.querySelector('[stroke-dashoffset]')).toBeNull()
+      expect(view.progress()).toBeNull()
+
+      view.pushJob('progress', job('encoding', 0.65))
+      expect(view.ring()).toBeTruthy()
+      expect(view.progress()).toBeNull()
+
+      view.change({ type: 'upsert', summary: run('completed', 2) })
+      expect(view.ring()).toBeNull()
+      expect(view.pending()).toBe('2')
+    } finally {
+      act(() => useGenerationQueueStore.setState({ entries, batches }))
+    }
   })
 
   it('loads both snapshots once and stays idle after 3500ms', async () => {

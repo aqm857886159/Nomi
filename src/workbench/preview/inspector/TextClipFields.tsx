@@ -8,6 +8,7 @@ import { drawTextBox } from '../../timeline/textOverlayCanvas'
 import { CAPTION_PRESETS, captionPreset, resolveOverlayTransform } from '../../timeline/textLayout'
 import { TEXT_FONTS, DEFAULT_TEXT_FONT_ID } from '../../timeline/textFonts'
 import { clampScale } from '../../timeline/overlayTransform'
+import { OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { useTimelineSlider } from '../../timeline/timelineGesture'
 import { InspectorGroup, InspectorRow } from './InspectorRow'
 
@@ -81,7 +82,7 @@ export function TextClipFields({ clip, was, portrait, children }: { clip: Timeli
       })}
     </div>
     <InspectorRow label={size}>
-      <DesignSlider filled aria-label={size} min={0.5} max={2} step={0.05} value={scale} className="flex-1" {...slide} />
+      <DesignSlider filled aria-label={size} min={OVERLAY_SCALE_MIN} max={OVERLAY_SCALE_MAX} step={0.05} value={scale} className="flex-1" {...slide} />
       <DesignPercentInput aria-label={size} value={Math.round(scale * 100)} was={before && Math.round(before.scale * 100)} onCommit={(percent) => setScale(percent / 100)} />
     </InspectorRow>
     {caption ? <InspectorRow label={all} end>

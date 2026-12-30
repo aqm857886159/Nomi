@@ -76,7 +76,7 @@ const B2_DELETED_FILES = [
 // 账本里「真问题」的门岗。check:test-types 现在由 typecheck 编排器并发带起（见 scripts/typecheck.node-test.mjs），
 // 所以在名单里以 typecheck 的身份出现。
 const REAL_PROBLEM_GATES = [
-  'typecheck', // 含 check:test-types（生产 tsc x3 + 测试类型棘轮）
+  'typecheck', // 含 check:test-types（生产 tsc x3 + 测试类型检查）
   'check:filesize',
   'check:walkthroughs',
   'check:design-lab',
@@ -306,11 +306,10 @@ test('SM-gates-B2 锁死受控主人白名单、package.json 禁包与 dependenc
   ])
   assert.deepEqual(Object.keys(MODEL_IDENTITY_FROZEN_ALLOWLIST).sort(), [
     'src/workbench/ai/assistantModelIdentity.ts',
-    'src/workbench/api/taskApi.ts',
     'src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts',
     'src/workbench/observability/classifyError.ts',
   ])
-  assert.equal(Object.values(MODEL_IDENTITY_FROZEN_ALLOWLIST).flat().length, 5)
+  assert.equal(Object.values(MODEL_IDENTITY_FROZEN_ALLOWLIST).flat().length, 3)
   assert.deepEqual([...SCRIPT_NETWORK_RETRY_OWNER_FILES], ['scripts/lib/transientRetry.mjs'])
 
   // 4) .dependency-cruiser.mjs 两条新增硬零模块边在位且正则精确

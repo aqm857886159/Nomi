@@ -31,6 +31,70 @@ export function nearestNumber(wanted: number, values: readonly number[]): number
 /** 一个参数的合法取值范围：枚举档位（`enum` 非空）或连续区间。 */
 export type ParamRange = { min: number; max: number; enum?: number[] };
 
+/** For each reachable sum above the shortest clips, record the fewest clips
+ * needed to add those seconds. Fill the other slots with the shortest tier. */
+export function tieredDurations(seconds: number, minimum: number, limit: number, tiers: readonly number[]): number[] {
+  const shortest = Math.min(...tiers);
+  const increments = tiers.filter(t => t > shortest).map(t => t - shortest);
+  let best = { count: minimum, extra: 0, total: Infinity };
+  const upgrades: number[] = [];
+  const lastStep: number[] = [];
+  // Once we pass the target, at most one more tier increment is needed.
+  const maxExtra = Math.max(0, seconds - minimum * shortest) + Math.max(0, ...increments);
+  for (let extra = 0; extra <= maxExtra; extra++) {
+    upgrades[extra] = extra === 0 ? 0 : Infinity;
+    for (const step of increments) {
+      if (step <= extra && upgrades[extra - step] + 1 < upgrades[extra]) {
+        upgrades[extra] = upgrades[extra - step] + 1;
+        lastStep[extra] = step;
+      }
+    }
+    if (upgrades[extra] > limit) continue;
+    const count = Math.max(minimum, upgrades[extra], Math.ceil((seconds - extra) / shortest));
+    const total = count * shortest + extra;
+    if (count <= limit && (total < best.total || (total === best.total && count < best.count))) {
+      best = { count, extra, total };
+      if (total === seconds && count === minimum) break;
+    }
+  }
+  const durations = Array<number>(best.count).fill(shortest);
+  for (let i = 0, extra = best.extra; extra > 0; i++) {
+    const step = lastStep[extra];
+    durations[i] += step;
+    extra -= step;
+  }
+  return durations;
+}
+
+export function durationAllowed(value: number, range: ParamRange): boolean {
+  return Number.isFinite(value)
+    && value > 0
+    && value >= range.min
+    && value <= range.max
+    && (!range.enum || range.enum.includes(value));
+}
+
+/** Cover the requested performance time using supported generation durations. */
+export function allocateDuration(total: number, range: ParamRange, single = false): number[] {
+  const { min, max, enum: tiers } = range;
+  if (!Number.isFinite(total) || total <= 0 || !(min > 0 && max >= min)) return [];
+  if (tiers && (!tiers.length || !tiers.every(t => Number.isSafeInteger(t) && t > 0))) return [];
+
+  const seconds = Math.ceil(total);
+  const count = Math.ceil(seconds / max);
+  if (single && count > 1) return [];
+
+  const pieces = tiers
+    ? tieredDurations(seconds, count, single ? 1 : Math.ceil(seconds / min), tiers)
+    : Array.from({ length: count }, (_, i) =>
+        Math.max(min, Math.min(max, seconds - i * max - (count - i - 1) * min)));
+
+  return pieces.every(piece => durationAllowed(piece, range))
+    && pieces.reduce((sum, piece) => sum + piece, 0) >= total
+    ? pieces
+    : [];
+}
+
 /** 读出某个数值参数的合法范围。读不到（无此参数 / 既无档位也无 min-max）= null。 */
 export function numericRangeOf(control: ModelParameterControl | undefined): ParamRange | null {
   if (!control) return null;
