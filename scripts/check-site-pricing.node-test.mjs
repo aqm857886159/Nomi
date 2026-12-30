@@ -267,7 +267,7 @@ test('价格页先答「拍一条大概多少钱」，单价只有一张表（�
     const tables = [...html.matchAll(/<table\b[\s\S]*?<\/table>/g)]
     assert.equal(tables.length, 1, `${file}: 单价表应只有一张，实际 ${tables.length} 张`)
     const answer = html.slice(at, tables[0].index)
-    for (const { total } of PRICE_EXAMPLES) assert.ok(answer.includes(`<strong>${total}</strong>`), `${file}: 表前缺片型预估 ${total}`)
+    for (const { total } of PRICE_EXAMPLES) assert.ok(answer.includes(`<strong class="price-total">${total}</strong>`), `${file}: 表前缺片型预估 ${total}`)
     assert.equal(tables[0][0].match(/class="price-apimart"/g)?.length, ALL_PRICING_ROWS.length, `${file}: 单价表行数不对`)
   }
 })

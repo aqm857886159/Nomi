@@ -146,7 +146,7 @@ test('built Japanese static pages have reciprocal language switches, sitemap ent
     }
   }
   const models = pages.get('marketing/ja/models.html')
-  const cards = (html) => tagAttributes(html, 'a').filter((a) => a.class === 'card-frame').map((a) => a.href)
+  const cards = (html) => tagAttributes(html, 'a').filter((a) => /^(?:media-)?card$/.test(a.class ?? '')).map((a) => a.href)
   assert.deepEqual(cards(models), cards(pages.get('marketing/en/models.html')), 'same published models and destinations')
   const summaries = [...models.matchAll(/<p class="card-text">([^<]+)<\/p>/g)]
   assert.ok(summaries.length > 0)

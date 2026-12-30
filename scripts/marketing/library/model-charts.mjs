@@ -11,7 +11,7 @@ import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { resolveFactOwner } from './works.mjs'
 
 /** 图里的字按说明档排版（tokens.css 的 --text-caption）。这里只用来估字宽、摆标签，不写进 SVG。 */
-const CHART_TEXT_PX = Number(/--text-caption:\s*(\d+)px/.exec(siteTokensCss)[1])
+export const CHART_TEXT_PX = Number(/--text-caption:\s*(\d+)px/.exec(siteTokensCss)[1])
 
 function shortRowLabel(row, includeRankPrefix = false, maxLen = 18) {
   let label = String(row.model ?? '')

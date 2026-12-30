@@ -91,13 +91,13 @@ test('中、英、日三语技能列表与详情页都按真实总数渲染，�
     items: siteData.library.filter((entry) => entry.kind === 'effect' && entry.groupId === 'camera'),
   }
   const cameraZh = renderEffectGroup('zh-CN', runtimeFacts, siteData, cameraGroup)
-  assert.match(cameraZh, /class="effect-summary">用无人空镜缓慢平移并停顿/)
+  assert.match(cameraZh, /class="card-text">用无人空镜缓慢平移并停顿/)
   assert.match(cameraZh, /Slow drift across an empty/)
 
   const evolink = siteData.collections.find((c) => c.id === 'evolink-gpt-image-2')
   const collectionZh = renderCollection('zh-CN', runtimeFacts, evolink)
   assert.match(collectionZh, /电商主图：微缩景观护肤品广告/)
-  assert.match(collectionZh, /class="prompt-explain"/)
+  assert.equal([...collectionZh.matchAll(/<h3>[^<]*<\/h3><p class="card-text">[^<]+<\/p>/g)].length, evolink.prompts.length, '每条都有中文说明')
   assert.match(collectionZh, /hyper-realistic miniature diorama/)
 })
 

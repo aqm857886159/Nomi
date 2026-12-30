@@ -25,7 +25,6 @@ export const english = {
     localeHint: { text: '查看中文版 →', close: '关闭', lang: 'zh-CN', prefix: 'zh' },
   },
   hero: {
-    eyebrow: 'OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS',
     titleLines: ['Out to be the most badass', 'canvas in AI advertising.'],
     lede: 'Product photo in, finished ad out. Free and open source. Pay only for the models you use.',
     download: 'Free download',

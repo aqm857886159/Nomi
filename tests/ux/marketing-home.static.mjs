@@ -5,15 +5,12 @@ import { fileURLToPath } from 'node:url'
 import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/check-site-pricing.mjs'
 import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
-import { contentByLocale, macFloorForElectron, shared } from '../../scripts/marketing/content.mjs'
-import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
+import { homeShot, macFloorForElectron, shared } from '../../scripts/marketing/content.mjs'
 import { isRegisteredSiteFilmPath } from '../../scripts/marketing/site-films-manifest.mjs'
-import { serifSubset } from '../../scripts/marketing/shell.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
 
 // 官网首页 + 快速上手 + README 的静态合同。
-// 2026-12-07 换成 A 稿「片场暗房」（D-1207-site-style-a，设计卡 docs/plan/2026-12-07-site-style-a.md）：
-// 首屏主句「不收订阅费的商业级 AI 视频画布」→ 宣传片位 → 01 价格（官方价 → APIMart 价对照表）→ 02 是你的 → 03 好用 → 下载 → 社区。
+// 次序跟着客人的问题走：这是什么 → 真片子 → 按他干活的顺序一步一段真操作 → 花多少钱 → 他会问的几个问题 → 社区 → 下载。
 // 旧口号（模型按原价 / Models at their real price / no markup / 0 抽成）删掉，不许回来。
 // 下载直链、macOS 安全放行、无 JS 兜底、语言偏好、SEO、二维码与 README 同图这些功能/安全断言沿用旧版，不许放松。
 
@@ -83,67 +80,64 @@ const files = [
 
 expect(/<html lang="zh-CN">/.test(zh), 'Chinese lang is static')
 expect(/<html lang="en">/.test(en), 'English lang is static')
-expect(/<h1><span class="title-line">不收订阅费的<\/span><span class="title-line">商业级 AI 视频画布<\/span><\/h1>/.test(zh), 'Chinese headline is the approved one')
-expect(/<h1><span class="title-line">Pro-grade AI video canvas\.<\/span><span class="title-line">No subscription\.<\/span><\/h1>/.test(en), 'English headline is the approved one')
+// 大标题只有中文那句是用户点过头的（2026-12-29 首页第一版），改它要先问。
+expect(/<h1><span class="title-line">成为 AI 广告界<\/span><span class="title-line">最牛逼的画布。<\/span><\/h1>/.test(zh), 'Chinese headline is the approved one')
+expect((en.match(/<h1><span class="title-line">/g) || []).length === 1, 'English headline renders')
 const retiredSlogans = ['模型按原价', '按原价', '供应商原价', 'Models at their real price', 'at their real price', 'no markup', 'No markup', '0 抽成', '把 AI 视频的成本', 'Bring the cost of AI video', "provider’s price"]
 for (const slogan of retiredSlogans) expect(!zh.includes(slogan) && !en.includes(slogan), `retired slogan stays gone: ${slogan}`)
 
 for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
-  // 字体：衬线标题字一条（text= 子集）+ 正文字一条，都不挡首屏，不开脚本的人由 <noscript> 拿到同一个地址。
+  // 字体：一条请求，不挡首屏，不开脚本的人由 <noscript> 拿到同一个地址。
   const fontStyles = (markup) => tagAttributes(markup, 'link').filter((link) =>
     link.rel === 'stylesheet' && link.href.startsWith('https://fonts.googleapis.com/css2?'))
   const noScripts = [...html.matchAll(/<noscript>(<link [^>]+>)<\/noscript>/g)].map((match) => match[1])
   const fallbacks = noScripts.flatMap(fontStyles)
   const styles = fontStyles(noScripts.reduce((markup, noScript) => markup.replace(noScript, ''), html))
-  expect(styles.length === 2 && styles.every((style) => style.media === 'print' && style.onload?.includes("this.media='all'")), 'screen rendering can proceed while both font stylesheets load')
-  expect(fallbacks.map((style) => style.href).join() === styles.map((style) => style.href).join() && fallbacks.every((style) => !style.media), 'no-JS visitors receive the same font stylesheets')
-  const serif = styles.find((style) => style.href.includes('Noto+Serif+SC'))
-  const subset = new URL(serif?.href ?? 'https://x.invalid/').searchParams.get('text') ?? ''
-  expect([...serifSubset(html)].every((char) => subset.includes(char)), 'the serif subset covers every headline character on the page')
+  expect(styles.length === 1 && styles.every((style) => style.media === 'print' && style.onload?.includes("this.media='all'")), 'screen rendering can proceed while the font stylesheet loads')
+  expect(fallbacks.map((style) => style.href).join() === styles.map((style) => style.href).join() && fallbacks.every((style) => !style.media), 'no-JS visitors receive the same font stylesheet')
 
-  for (const section of ['film', 'price', 'open', 'features', 'download', 'community']) {
-    expect(html.includes(`id="${section}"`), `${section} section exists in both locales`)
-  }
-  expectBefore(html, 'id="film"', 'id="price"', 'film slot sits right under the hero')
-  expectBefore(html, 'id="price"', 'id="open"', '01 price comes before 02 yours')
-  expectBefore(html, 'id="open"', 'id="features"', '02 yours comes before 03 flow')
-  expectBefore(html, 'id="features"', 'id="download"', 'the download band follows 03 flow')
+  const order = ['film', 'films-title', 'step-script', 'step-storyboard', 'step-reference', 'step-layer', 'step-sound', 'step-formats', 'price', 'questions', 'community', 'download']
+  for (const section of order) expect(html.includes(`id="${section}"`), `${section} section exists in both locales`)
+  order.slice(1).forEach((section, index) => expectBefore(html, `id="${order[index]}"`, `id="${section}"`, `${order[index]} comes before ${section}`))
+  // 没签名、第一次要手动放行：只在他点下载那一刻说，首屏不放。
+  const hero = html.slice(html.indexOf('<section class="page-hero'), html.indexOf('</section>', html.indexOf('<section class="page-hero')))
+  expect(!/未签名|没有签名|没有做签名|unsigned|not signed|隐私与安全性|Privacy &amp; Security/i.test(hero), 'the unsigned-app note stays out of the first screen')
+  // 他会问的几个问题和常见问题页是同一份内容。
+  const faqPage = read(locale === 'en' ? 'marketing/en/faq.html' : 'marketing/faq.html')
+  const questionBlock = html.slice(html.indexOf('id="questions"'), html.indexOf('id="community"'))
+  const questions = [...questionBlock.matchAll(/<summary>([\s\S]*?)<\/summary>/g)].map((match) => match[1])
+  expect(questions.length >= 4 && questions.every((question) => faqPage.includes(question)), `every homepage question is on the FAQ page (${questions.length} found)`)
   expect((html.match(/<h1[ >]/g) || []).length === 1, 'exactly one H1 per locale')
   expect(!html.includes('role="tab"'), 'retired cost/workflow tabs are gone')
-  expect(html.includes('class="hero-actions"'), 'hero actions remain present')
-  expect(html.includes('data-github-hero'), 'hero GitHub CTA is marked for verification')
-  expect(html.includes('https://github.com/aqm857886159/Nomi'), 'hero GitHub CTA uses the canonical repository')
+  expect(/data-download-nomi/.test(hero), 'the first screen carries the download button')
+  expect(html.includes('https://github.com/aqm857886159/Nomi'), 'the page links the canonical repository')
   expect(html.includes('target="_blank" rel="noreferrer"'), 'external links open safely')
 
   // 宣传片位：海报一直在，预加载的就是它；画面上不压播放键、也不挂活演示。片子文件进了仓库才出看片按钮、循环底片与可点画面，没进就只放海报、不报错。
-  const posterSrc = `/assets/home-2026-12-07/poster-${locale === 'en' ? 'en' : 'zh'}.webp`
+  const poster = homeShot('hero', locale)
+  const posterSrc = poster.src
   expect(html.includes(`<link rel="preload" as="image" href="${posterSrc}" fetchpriority="high" />`), 'the head preloads the film-slot poster')
   const localFilm = shared.promoFilm[locale]
   const localLoop = shared.promoLoop[locale]
   const filmOnDisk = Boolean(localFilm) && (isRegisteredSiteFilmPath(localFilm, root) || fs.existsSync(path.join(root, 'marketing', localFilm)))
   const loopOnDisk = Boolean(localLoop) && (isRegisteredSiteFilmPath(localLoop, root) || fs.existsSync(path.join(root, 'marketing', localLoop)))
   const framePattern = filmOnDisk
-    ? `<div class="film-frame" data-film-frame data-film-src="${localFilm}" role="button" tabindex="0" aria-label="[^"]+"><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`
-    : `<div class="film-frame" data-film-frame><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`
+    ? `<div class="film-frame" data-film-frame data-film-src="${localFilm}" role="button" tabindex="0" aria-label="[^"]+"><img src="${posterSrc}" alt="[^"]+" width="${poster.width}" height="${poster.height}" fetchpriority="high"`
+    : `<div class="film-frame" data-film-frame><img src="${posterSrc}" alt="[^"]+" width="${poster.width}" height="${poster.height}" fetchpriority="high"`
   expect(new RegExp(framePattern).test(html), 'the film slot shows the poster with its intrinsic size and accessible film trigger')
   expect(!html.includes('film-play'), 'the retired center play overlay is gone')
-  expect(html.includes('<a class="button quiet" data-watch-film') === filmOnDisk, `the hero watch-film CTA appears exactly when ${localFilm ?? 'this locale’s film'} is in the repo`)
+  expect(html.includes('<a class="button" data-watch-film') === filmOnDisk, `the hero watch-film CTA appears exactly when ${localFilm ?? 'this locale’s film'} is in the repo`)
   expect(html.includes('<video class="film-loop" data-film-loop') === loopOnDisk, `the muted loop appears exactly when ${localLoop ?? 'this locale’s loop'} is in the repo`)
   expect(html.includes('"@type":"VideoObject"') === filmOnDisk && (!filmOnDisk || html.includes('"duration":"PT1M30S"')), 'VideoObject JSON-LD matches the 90s film presence')
   expect(!html.includes('data-segment') && !html.includes('data-open-dialog="launch-film"'), 'retired feature segments and launch-film dialog are gone')
 
-  // 价格：只有 prices.mjs 那张对照表能写价（D-1207-site-style-a），表里带核对日期和「金额为预估」；块外一个报价都没有。
-  expect((html.match(/data-price-table/g) || []).length === 1, 'one price table on the homepage')
-  expect(html.includes(PRICE_NOTES[locale]) && html.includes(PRICE_ESTIMATE_LABELS[locale]), 'the price table carries the source + checked date once and marks the amount column as an estimate')
+  // 价格：只有 prices.mjs 写得出价，带核对日期和「预估」；块外一个报价都没有。
+  expect((html.match(/data-price-examples/g) || []).length === 1, 'one price block on the homepage')
   expect(priceBlockProblems(html).length === 0, `price table is clean: ${priceBlockProblems(html).join('; ')}`)
   expect(findPriceMentions(pageText(html)).length === 0, 'no price outside the price table')
-  expect(/<td class="price-official"><s>\$[\d.]+<\/s><\/td>/.test(html), 'the official price is struck through')
 
-  // 02 是你的：三种接法（内置 APIMart、中转站 / 自定义 API、ComfyUI），开源仓库地址直接写出来。
-  for (const way of contentByLocale[locale].yours.ways) expect(html.includes(`id="way-${way.id}"`), `${way.id} way card exists`)
-  expect(html.includes('github.com/aqm857886159/Nomi · AGPL-3.0'), 'the open-source repo box names the license')
-  // 截图只用当前真界面（out-ui2 裁出来的 WebP，见设计卡），每张都在仓库里、写明尺寸。
-  for (const [, src, width, height] of html.matchAll(/<img src="(\/assets\/home-2026-12-07\/[^"]+\.webp)" alt="[^"]*" width="(\d+)" height="(\d+)"/g)) {
+  // 图只用真界面和我们自己的片子，每张都在仓库里、写明尺寸。
+  for (const [, src, width, height] of html.matchAll(/<img src="(\/assets\/(?:home|stills)\/[^"]+\.webp)" alt="[^"]*" width="(\d+)" height="(\d+)"/g)) {
     expect(fs.existsSync(path.join(root, 'marketing', src)) && Number(width) > 0 && Number(height) > 0, `${src} exists with an intrinsic size`)
   }
 
@@ -171,9 +165,9 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!html.includes('data-open-dialog="group'), 'community QR does not require a dialog trigger')
   expect(!/qr-content|微信截图|7 天内/.test(html), 'no WeChat screenshot leftovers on the page')
   expect(html.includes('<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />'), 'official Nomi mark stays the favicon')
-  // 03 段：真实 Nomi 列表视图的活演示（build:site 现打包；入口与演示 id 由 check-site-live-demos 守）；宣传片位不挂活演示。
+  // 分镜那一步：真实 Nomi 列表视图的活演示（build:site 现打包；入口与演示 id 由 check-site-live-demos 守）；宣传片位不挂活演示。
   expect(!html.includes('demo=canvas-tour') && !html.includes('home.film-live-demo'), 'the film slot never mounts the retired canvas-tour live demo')
-  expect(/<figure class="flow-shot live-slot" data-board="home.flow-live-demo" data-live-demo="\/assets\/demo\/site-demo\.html\?demo=list-view&amp;/.test(html), 'section 03 carries the live list-view demo over its still')
+  expect(/<figure class="shot live-slot" data-board="home.flow-live-demo" data-live-demo="\/assets\/demo\/site-demo\.html\?demo=list-view&amp;/.test(html), 'the storyboard step carries the live list-view demo over its still')
   expect(!/data-demo-canvas|class="demo-/.test(html), 'the hand-built fake canvas is gone')
   expect(html.includes(`href="${locale === 'en' ? '/en/docs' : '/docs'}"`), 'footer links to docs')
   expect(!html.includes('AI 剪辑') && !html.includes('AI editing.'), 'community copy dropped the retired AI-editing narrative')
@@ -228,7 +222,7 @@ for (const { locale, home, quickstart, names, monterey, rightClick } of macFirst
     }
   }
   const guides = [...home.matchAll(/<section class="mac-install-guide" data-mac-install-guide>([\s\S]*?)<\/section>/g)].map((match) => match[1])
-  const tip = quickstart.match(/<li [^>]*id="step-install"[^>]*>([\s\S]*?)<\/li>/)?.[1] ?? ''
+  const tip = quickstart.match(/<section [^>]*id="step-install"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? ''
   expect(guides.length === 2, `${locale} macOS guide renders in the dialog and the no-JS fallback`)
   for (const [where, text] of [...guides.map((guide) => ['guide', guide]), ['quickstart tip', tip]]) {
     expect(names.every((name) => text.includes(name)), `${locale} ${where} sends a blocked first launch to ${names.join(' → ')}`)

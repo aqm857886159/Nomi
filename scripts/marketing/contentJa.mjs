@@ -15,7 +15,6 @@ export const japanese = {
     localeHint: { text: '查看中文版 →', close: '关闭', lang: 'zh-CN', prefix: 'zh' },
   },
   hero: {
-    eyebrow: 'オープンソース · AGPL-3.0 · Mac / Windows',
     titleLines: ['AI広告の世界で、', 'いちばんヤバいキャンバスへ。'],
     lede: '商品写真を入れれば、完成した広告に。無料・オープンソース。料金は使ったモデルの分だけ。',
     download: '無料ダウンロード',

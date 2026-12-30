@@ -218,6 +218,7 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
   .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .reading { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .download-band-inner { flex-wrap: wrap; }
+  .download-band-inner > :last-child { flex: 0 1 auto; }
   .toc { position: static; max-height: none; }
   .cols { grid-template-columns: minmax(0, 1fr); }
   .block { padding-block: var(--space-5); }

@@ -81,3 +81,9 @@ export const homeStill = (name) => {
   if (!size) throw new Error(`Unknown homepage still: ${name}`)
   return { src: `/assets/home/${name}.webp`, ...size }
 }
+
+/** 首页那批图的全部文件名和尺寸：测试拿它和文件夹对，缺一张、多一张、尺寸写错都红。 */
+export const homeImages = () => [
+  ...Object.keys(HOME_SHOT_SIZES).flatMap((name) => ['zh-CN', 'en'].map((locale) => homeShot(name, locale))),
+  ...Object.keys(HOME_STILL_SIZES).map(homeStill),
+]

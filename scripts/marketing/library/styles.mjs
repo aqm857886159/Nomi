@@ -16,12 +16,17 @@ export const proseCss = `
 .prose strong { color: var(--fg-primary); font-weight: 600; }
 .prose a { color: var(--accent); }
 .prose code { padding: 1px var(--space-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--fg-primary); overflow-wrap: anywhere; }
+.prose :is(h2, h3, h4) code { padding: 0; border: 0; background: none; font-size: inherit; line-height: inherit; }
 .prose pre { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); line-height: var(--leading-body); overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose pre code { padding: 0; border: 0; background: none; color: inherit; line-height: inherit; }
 .prose .table-wrap { margin-top: var(--space-4); }
-/* 四列以上的表：字多的列不把第一列挤到折不折行全看字体。手机上不套。 */
-@media (min-width: 761px) { .prose td:first-child { min-width: calc(var(--space-7) + var(--space-3)); color: var(--fg-primary); } }
-@media (max-width: 760px) { .prose .table-wrap :is(th, td) { min-width: calc(var(--space-7) * 1.75); } }
+/* 四列以上的表：给字多的列封顶，不把第一列挤到折不折行全看字体。手机上不套。 */
+.prose td:first-child { color: var(--fg-primary); }
+@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: calc(var(--space-7) * 5); } }
+@media (max-width: 760px) {
+  .prose .table-wrap :is(th, td) { min-width: calc(var(--space-7) * 2); }
+  .prose ul, .prose ol { padding-left: var(--space-3); }
+}
 .prose blockquote { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-left: 3px solid var(--accent); border-radius: var(--radius-card); background: var(--bg-surface); }
 .prose blockquote > :first-child { margin-top: 0; }
 .prose hr { margin: var(--space-5) 0; border: 0; border-top: 1px solid var(--border-subtle); }
@@ -67,6 +72,7 @@ const libraryOnlyCss = `
 .compare-tier { display: block; margin-top: var(--space-1); font-weight: 400; color: var(--fg-secondary); }
 .cmp-table tbody th a { color: var(--accent); }
 .compare-matrix thead th { min-width: var(--space-7); word-break: keep-all; }
+.compare-matrix thead th:first-child { min-width: calc(var(--space-7) * 1.5); }
 @media (max-width: 760px) {
   .cmp-wrap { overflow: visible; }
   .cmp-table, .cmp-table tbody, .cmp-table tr, .cmp-table th, .cmp-table td { display: block; width: auto; min-width: 0; }

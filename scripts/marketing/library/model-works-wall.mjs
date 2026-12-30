@@ -87,7 +87,7 @@ export function renderWorksZone(selection, locale) {
   )
   return {
     mode: 'wall',
-    html: `<section class="mp-works is-wall" aria-labelledby="cases" data-board="model.works-wall" data-works-count="${clips.length}">${head}<div class="mp-wall" data-wall>${tiles.join('')}</div>${footHtml}${renderDialog(locale)}</section>`,
+    html: `<div class="mp-works is-wall" role="region" aria-labelledby="cases" data-board="model.works-wall" data-works-count="${clips.length}">${head}<div class="mp-wall" data-wall>${tiles.join('')}</div>${footHtml}${renderDialog(locale)}</div>`,
   }
 }
 

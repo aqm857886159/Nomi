@@ -9,11 +9,12 @@ import { siteFilmById } from './site-films-manifest.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
 import { contentByLocale, homeShot, macFloorForElectron, shared } from './content.mjs'
 import { tagAttributes } from './html-scan.mjs'
+import { homeImages } from './contentShared.mjs'
+import { stillFiles } from './library/skill-stills.mjs'
 import { INDEXNOW_KEY, indexNowPayload } from './indexnow.mjs'
 import { loadSiteData } from './library/data.mjs'
 import { siteOutputPlan } from './pages.mjs'
 import { localizedPath } from './routes.mjs'
-import { serifSubset } from './shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runtimeFacts = { ...shared, version: '0.24.1' }
@@ -40,7 +41,7 @@ const PAGE_MATRIX = [
 const fontStylesheets = (html) => tagAttributes(html.replace(/<noscript>[\s\S]*?<\/noscript>/g, ''), 'link')
   .filter((link) => link.rel === 'stylesheet' && link.href.startsWith('https://fonts.googleapis.com/css2'))
 
-// 2026-12-07 A 稿（D-1207-site-style-a）：每页两条字体请求（衬线标题字 text= 子集 + 正文字），都不挡首屏；
+// 每页一条字体请求（中文用系统字，只下英文和等宽），不挡首屏；
 // 首页首屏最大的图是宣传片位的海报，<head> 预加载的就是它。
 test('zh-CN and en home, features and quickstart pages load their intended fonts and media', () => {
   for (const row of PAGE_MATRIX) {
@@ -49,26 +50,20 @@ test('zh-CN and en home, features and quickstart pages load their intended fonts
     assert.equal(html.includes('media="print" onload="this.media=\'all\'"'), true, `${row.file}: the renderer emits async fonts`)
 
     const fonts = fontStylesheets(html)
-    assert.equal(fonts.length, 2, `${row.file}: serif subset + UI fonts`)
+    assert.equal(fonts.length, 1, `${row.file}: one font request`)
     for (const font of fonts) {
       assert.equal(font.media, 'print', `${row.file}: ${font.href} does not block first paint`)
       assert.match(font.onload ?? '', /this\.media='all'/)
       assert.ok(html.includes(`<noscript><link rel="stylesheet" href="${font.href.replaceAll('&', '&amp;')}" /></noscript>`), `${row.file}: no-JS twin for ${font.href}`)
       assert.match(font.href, /display=swap/)
     }
-    const subset = new URL(fonts.find((font) => font.href.includes('Noto+Serif+SC')).href).searchParams.get('text')
-    assert.ok(subset.length > 0)
-    for (const char of serifSubset(html)) assert.ok(subset.includes(char), `${row.file}: serif subset misses 「${char}」`)
-    for (const family of ['Noto Serif SC', 'Inter']) {
-      const fallback = `"${family} Fallback"`
-      const face = html.match(/@font-face\s*\{[^}]+\}/g)?.find((rule) => rule.includes(fallback))
-      assert.ok(face?.includes('size-adjust:'), `${row.file}: ${fallback} has metric overrides`)
-      assert.ok(html.includes(`"${family}", ${fallback}`), `${row.file}: ${fallback} in font stack`)
-    }
+    const face = html.match(/@font-face\s*\{[^}]+\}/g)?.find((rule) => rule.includes('"Inter Fallback"'))
+    assert.ok(face?.includes('size-adjust:'), `${row.file}: the fallback font has metric overrides`)
+    assert.match(html, /"?Inter"?, "Inter Fallback"/, `${row.file}: the fallback is in the font stack`)
 
     const imagePreloads = tagAttributes(html, 'link').filter((link) => link.rel === 'preload' && link.as === 'image')
     if (row.isHome) {
-      const poster = homeShot('poster', row.locale)
+      const poster = homeShot('hero', row.locale)
       assert.deepEqual(imagePreloads.map((link) => link.href), [poster.src], row.file)
       const posterImg = tagAttributes(html, 'img').find((img) => img.src === poster.src)
       assert.equal(posterImg?.fetchpriority, 'high', `${row.file}: the poster is the high-priority image`)
@@ -79,21 +74,12 @@ test('zh-CN and en home, features and quickstart pages load their intended fonts
       assert.equal(imagePreloads.length, 0, row.file)
     }
 
-    assert.equal(/(?:src|poster)="\/assets\/promo-0\.22\/still-[^"]+\.jpg"/.test(html), false, `${row.file}: no rendered JPEG stills`)
-    for (const [, stillPath] of html.matchAll(/\/assets\/promo-0\.22\/(still-[^"']+\.webp)/g)) {
-      assert.ok(fs.existsSync(path.join(repoRoot, 'marketing/assets/promo-0.22', stillPath)), `${row.file}: missing ${stillPath}`)
-    }
-
     for (const [imgTag] of html.matchAll(/<img\b[^>]*>/g)) {
       assert.match(imgTag, /\bwidth="\d+"/, `${row.file}: <img> missing width: ${imgTag}`)
       assert.match(imgTag, /\bheight="\d+"/, `${row.file}: <img> missing height: ${imgTag}`)
-      if (imgTag.includes('/assets/community/') || imgTag.includes('/assets/home-2026-12-07/') && !imgTag.includes('fetchpriority="high"')) {
-        assert.match(imgTag, /\bloading="lazy"/, `${row.file}: below-the-fold <img> should lazy-load: ${imgTag}`)
-        assert.match(imgTag, /\bdecoding="async"/, `${row.file}: below-the-fold <img> should decode async: ${imgTag}`)
-      } else if (imgTag.includes('/assets/promo-0.22/still-')) {
-        assert.match(imgTag, /\bloading="(?:lazy|eager)"/, `${row.file}: still <img> should declare loading: ${imgTag}`)
-        assert.match(imgTag, /\bdecoding="async"/, `${row.file}: still <img> should decode async: ${imgTag}`)
-      }
+      assert.match(imgTag, /\bdecoding="async"/, `${row.file}: <img> should decode async: ${imgTag}`)
+      if (/fetchpriority="high"/.test(imgTag) || /src="\/(?:logo|assets\/brand)/.test(imgTag)) continue
+      assert.match(imgTag, /\bloading="lazy"/, `${row.file}: below-the-fold <img> should lazy-load: ${imgTag}`)
     }
   }
 })
@@ -102,8 +88,8 @@ test('zh-CN and en home, features and quickstart pages load their intended fonts
 test('the film slot only offers the promo film and loop once those files exist', () => {
   for (const locale of ['zh-CN', 'en', 'ja']) {
     const missing = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => false })
-    assert.ok(!missing.includes('film-play') && !missing.includes('<a class="button quiet" data-watch-film') && !missing.includes('<video class="film-loop"') && !missing.includes('VideoObject'), `${locale}: nothing but the poster while the films are missing`)
-    assert.ok(new RegExp(`<div class="film-frame" data-film-frame><img src="${homeShot('poster', locale).src}"`).test(missing), `${locale}: the poster is always there without overlay controls or live demo`)
+    assert.ok(!missing.includes('film-play') && !missing.includes('<a class="button" data-watch-film') && !missing.includes('<video class="film-loop"') && !missing.includes('VideoObject'), `${locale}: nothing but the poster while the films are missing`)
+    assert.ok(new RegExp(`<div class="film-frame" data-film-frame><img src="${homeShot('hero', locale).src}"`).test(missing), `${locale}: the poster is always there without overlay controls or live demo`)
     assert.ok(!missing.includes('demo=canvas-tour') && !missing.includes('home.film-live-demo'), `${locale}: hero film slot never mounts canvas-tour`)
 
     const present = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => true })
@@ -113,8 +99,8 @@ test('the film slot only offers the promo film and loop once those files exist',
     assert.match(present.match(/<video class="film-loop"[^>]*>/)[0], /\smuted\s+loop\s+playsinline\s/, `${locale}: the loop is muted, loops and plays inline`)
     const film = shared.promoFilm[locale]
     const watch = tagAttributes(present, 'a').find((link) => link.href === film)
-    assert.equal(watch?.class, 'button quiet', `${locale}: the watch-film CTA uses the existing quiet button style`)
-    assert.ok(present.includes(`<a class="button quiet" data-watch-film href="${film}"><svg width="14" height="14"`), `${locale}: the watch-film CTA links this locale’s film with a 14px triangle icon`)
+    assert.equal(watch?.class, 'button', `${locale}: only the download button is filled`)
+    assert.ok(present.includes(`<a class="button" data-watch-film href="${film}"><svg width="14" height="14"`), `${locale}: the watch-film CTA links this locale’s film with a 14px triangle icon`)
     const frame = tagAttributes(present, 'div').find((div) => div.class === 'film-frame')
     assert.equal(frame?.['data-film-src'], film, `${locale}: the film frame opens the same film on click`)
     assert.equal(frame?.role, 'button', `${locale}: the film frame exposes button semantics`)
@@ -220,4 +206,27 @@ test('IndexNow: the payload only lists site URLs that changed', () => {
   const sitemap = '<url><loc>https://nomiaqm.com/a</loc><lastmod>2026-01-01</lastmod></url><url><loc>https://nomiaqm.com/b</loc><lastmod>2026-02-01</lastmod></url>'
   assert.deepEqual(indexNowPayload(sitemap, shared.siteUrl), { host: 'nomiaqm.com', key: INDEXNOW_KEY, urlList: ['https://nomiaqm.com/b'] })
   assert.equal(indexNowPayload(sitemap, shared.siteUrl, '2026-01-01').urlList.length, 2)
+})
+
+/** WebP 文件头里的真实宽高（VP8X / VP8L / VP8 三种都认）。 */
+function webpSize(file) {
+  const bytes = fs.readFileSync(file)
+  const kind = bytes.toString('ascii', 12, 16)
+  if (kind === 'VP8X') return { width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 }
+  if (kind === 'VP8L') {
+    const bits = bytes.readUInt32LE(21)
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 }
+  }
+  return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff }
+}
+
+test('every registered picture is on disk at the written size, none is left over, and none is over 300 KB', () => {
+  const inDir = (dir) => fs.readdirSync(path.join(repoRoot, 'marketing/assets', dir)).filter((name) => !name.startsWith('.')).sort()
+  const home = homeImages()
+  assert.deepEqual(home.map((image) => path.basename(image.src)).sort(), inDir('home'))
+  assert.deepEqual([...stillFiles()].sort(), inDir('stills'))
+  for (const { src, width, height } of home) assert.deepEqual(webpSize(path.join(repoRoot, 'marketing', src)), { width, height }, src)
+  for (const dir of ['home', 'stills']) {
+    for (const name of inDir(dir)) assert.ok(fs.statSync(path.join(repoRoot, 'marketing/assets', dir, name)).size <= 300 * 1024, `${dir}/${name}`)
+  }
 })
