@@ -21,7 +21,7 @@ function round(href: string): JSX.Element | null {
 
 function Side({ title, children }: { title: string; children: React.ReactNode }): JSX.Element {
   return (
-    <div className="flex w-[390px] flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <span className="text-caption text-nomi-ink-60">{title}</span>
       <div className="rounded-panel bg-nomi-paper p-4 ring-1 ring-nomi-line-soft">{children}</div>
     </div>
@@ -37,7 +37,7 @@ export const ROUND_OR_SQUARE_STATES: readonly LabState[] = [
     capture: 'viewport',
     render: () => (
       <PointedThingsStage>
-        <div className="flex h-full items-center justify-center gap-10 bg-nomi-chrome">
+        <div className="grid h-full grid-cols-[390px_390px] content-center items-start justify-center gap-10 bg-nomi-chrome">
           <Side title="圆的 · 10 月 23 日那一版">
             <NomiMarkdown compact profile="agent-answer" renderLink={round}>{WORDS}</NomiMarkdown>
           </Side>
