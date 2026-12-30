@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { commitTimelineEdit } from '../timelineCommit'
+import { contentNow } from '../versions/timelineVersionContent'
 import { pictureShownAt } from '../timelineMath'
 import { drawnRows, pictureRows, soundRows, underRows, type TimelineClip, type TimelineRowTarget } from '../timelineTypes'
 import type { TimelineOperation } from './timelineKernel'
@@ -68,8 +69,9 @@ function holds(timeline: KernelTimeline): void {
 }
 
 describe('随手乱剪', () => {
-  it('几十步里同一行不叠、长短不变负、空行不留；存下再打开一样；一路撤销回到最开始', () => {
+  it('几十步里同一行不叠、长短不变负、空行不留；存下再打开一样，内容号也一样；一路撤销回到最开始', async () => {
     let changed = 0
+    const reopenings: [KernelTimeline, KernelTimeline][] = []
     fc.assert(fc.property(fc.array(step, { minLength: 1, maxLength: UNDO_STEPS, size: 'max' }), (steps) => {
       const start = FILM()
       useWorkbenchStore.setState({ timeline: start, timelinePlayheadFrame: 0, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [], detachedTimelineClips: {} })
@@ -81,6 +83,7 @@ describe('随手乱剪', () => {
       }
       const kept = JSON.stringify(saveTimeline(live(), null))
       const reopened = loadTimeline(JSON.parse(kept)).timeline
+      reopenings.push([live(), reopened])
       expect(byId(reopened)).toEqual(byId(live()))
       for (let frame = 0; frame < 600; frame += 7) expect(pictureShownAt(reopened, frame)?.id, `第 ${frame} 帧`).toBe(pictureShownAt(live(), frame)?.id)
       expect(JSON.stringify(saveTimeline(reopened, null))).toBe(kept)
@@ -89,5 +92,7 @@ describe('随手乱剪', () => {
     }), { numRuns: 100, seed: 331 })
     // 全部拒绝也能「什么都没坏」：一半以上的步子要真改到东西。
     expect(changed).toBeGreaterThan(1000)
+    const contents = (at: 0 | 1) => Promise.all(reopenings.map((pair) => contentNow({ timeline: pair[at], unreadTimelineContent: null })))
+    expect(await contents(1)).toEqual(await contents(0))
   })
 })

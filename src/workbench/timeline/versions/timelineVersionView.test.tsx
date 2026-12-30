@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from 'node:crypto'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { SWRConfig } from 'swr'
@@ -40,7 +41,7 @@ const saved = () => JSON.stringify(saveTimeline(liveTimeline(store()), store().u
 
 const disk = new Map<string, TimelineVersion>()
 let gone: string[] = []
-const rowOf = ({ timeline: _timeline, files: _files, ...row }: TimelineVersion, id: string) => ({ ...row, id })
+const rowOf = ({ timeline: _timeline, files: _files, content: _content, ...row }: TimelineVersion, id: string) => ({ ...row, id })
 const ok = async <T,>(value: T) => ({ ok: true as const, value })
 
 /** 第一版三镜；之后删了第三镜、加一句字幕。正看着第一版。 */
@@ -71,12 +72,14 @@ beforeEach(async () => {
       keep: (_project: string, version: TimelineVersion) => {
         const id = String(disk.size + 1).padStart(3, '0')
         disk.set(id, structuredClone(version))
-        return ok({ row: rowOf(version, id), fresh: true })
+        return ok(rowOf(version, id))
       },
       list: () => ok({ rows: [...disk].map(([id, version]) => rowOf(version, id)).reverse(), files: [] }),
       read: (_project: string, id: string) => ok(structuredClone(disk.get(id)!)),
     } },
   } })
+  // 真的算内容号走系统线程，机器一忙会晚到几百毫秒。这里看的是点了以后界面怎么变，不看它多快：当场算完，不用猜等多久。
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (_name, data) => Uint8Array.from(createHash('sha256').update(data as Uint8Array).digest()).buffer)
   startKeepingVersions('project-1', Date.now())
 })
 afterEach(() => {
@@ -199,9 +202,8 @@ describe('列表和顶上那一行', () => {
     </>
   }
   const show = () => act(async () => root.render(<MantineProvider><TooltipProvider><SWRConfig value={{ provider: () => new Map() }}><Page /></SWRConfig></TooltipProvider></MantineProvider>))
-  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-  const press = async (target: Element | null | undefined) => { act(() => (target as HTMLElement).click()); await settle() }
-  const esc = async () => { act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) }); await settle() }
+  const press = async (target: Element | null | undefined) => { await act(async () => (target as HTMLElement).click()) }
+  const esc = async () => { await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) }) }
   const lines = () => [...host.querySelectorAll('[data-version-row]')]
   const versionsButton = () => host.querySelector('[data-toolbar-item="versions"]')
   const bar = () => host.querySelector('[data-version-bar]')
@@ -266,7 +268,6 @@ describe('列表和顶上那一行', () => {
   it('那一版的素材没了：说清是哪一镜，回去以后那里空着，后面的不往前挤', async () => {
     gone = [file('s2')]
     await press(lines()[1].querySelector('button'))
-    await settle()
     expect(bar()?.textContent).toContain(text('timelineVersions.lostAfter', { lost: text('timelineEditor.clip.lost', { clip: text('timelineVersions.titled', { title: 's2' }) }) }))
     await press(host.querySelector('[data-version-go-back]'))
     expect(store().timeline.tracks.flatMap((track) => track.clips).map(({ id, startFrame }) => [id, startFrame])).toEqual([['s1', 0], ['s2', 90], ['s3', 180]])

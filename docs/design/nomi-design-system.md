@@ -844,7 +844,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 **破坏性操作确认**（先分流，见 §1.9.2：可撤销的用撤销提示，不弹框）：不可逆的用 `confirmDialog / alertDialog / promptDialog`（promise 风格，`src/design/confirmDialog.tsx`，宿主 `ConfirmDialogHost` 已挂 App 根部）。**禁用原生 `window.confirm/alert/prompt`**——脱设计系统、E2E 驱动自动 dismiss 测不到、Electron/macOS 有焦点丢失史（2026-06-13 审计 A7）。危险动作传 `danger: true`。
 
-**花钱那一下**（用户 2026-12-27「花钱的大弹窗一处不留，换成写在按钮上、写在那一行」）：
+**花钱那一下**（用户 2026-12-27：「为什么依然有这个确认弹窗」。不弹窗，写在按钮上、写在那一行）：
 
 - 几镜、多少钱写在他按的那颗按钮上（§1.8.1）；点一下出多份的先等 5 秒才真发，撤回不扣钱（正在做，还没上）；只出一份的点了就发。先报价、再凭那份报价发，不变。
 - 助手替他发的，付费卡长在对话里，没有倒计时，不自动决定。

@@ -33,7 +33,7 @@ export const testWaitBlocks = [
     '别写死等多久再断言，机器一忙就红。等它发生：vi.waitFor / expect.poll / 等那件事自己的 Promise；定时器用 vi.useFakeTimers。要证的是「没有发生」，就在上一行写 eslint-disable-next-line test-waits/wall-clock -- 理由。', [
       `${SLEEP} + ExpressionStatement:has(CallExpression[callee.name=/^(expect|assert)$/], CallExpression[callee.object.name="assert"]):not(:has(${NOTHING_HAPPENED}))`,
       `CallExpression[callee.name="act"] ${TIMER}`,
-    ], ['src/workbench/timeline/versions/timelineVersionView.test.tsx']), // #2682 正在改这份，合入后删掉这个放行
+    ]),
   block('private-poll', [`**/*.test.${EXT}`],
     '别自己写等待循环。用 vi.waitFor / expect.poll；生产编排用 productionRunTestHelpers 的 waitForProduction；几个进程要同时起跑，等各自报到再放行，别猜一个时刻。', [
       ':matches(FunctionDeclaration, VariableDeclarator)[id.name="waitFor"]',
