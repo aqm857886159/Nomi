@@ -181,7 +181,6 @@ it('locks singleLine HUD bars to flex-nowrap at >= 480px and falls back to wrap 
   try {
     await render(undefined, true)
     const row = host.querySelector<HTMLElement>('[data-node-composer-footer]')!
-    const observer = observers.find(item => item.targets.has(row))!
     const identity = row.querySelector('[data-yield-item]')
     const summary = row.querySelector<HTMLElement>('[data-parameter-summary]')!
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -235,7 +234,6 @@ it('preserves focused currency unit switcher at 574px tight singleLine while sti
       },
     })
     const row = host.querySelector<HTMLElement>('[data-node-composer-footer]')!
-    const observer = observers.find(item => item.targets.has(row))!
     const identity = row.querySelector('[data-yield-item]')
     const summary = row.querySelector<HTMLElement>('[data-parameter-summary]')!
     const unitButton = host.querySelector<HTMLButtonElement>('[data-send-cost-group] button[aria-haspopup="menu"]')!
