@@ -58,6 +58,13 @@ test('底子·种坏样子 3：页面自己多用一档字号、手机上目录�
   assert.ok(stuck.some((line) => line.includes('@390px')), stuck.join(' | '))
 })
 
+test('底子·种坏样子 4：竖图不设上限（换底子那天的样子），手机上开头一张图超过半屏，红；设了上限不红', async () => {
+  const page = '/skills/curated-boardwalk-eyewear-heat-haze.html'
+  assert.deepEqual(await foundationOf(page, ''), [])
+  const tall = await foundationOf(page, '.page-hero .shot img { max-height: none !important; }')
+  assert.ok(tall.some((line) => line.includes('超过半屏')), tall.join(' | '))
+})
+
 test('正例：首页、功能页、快速上手中英在 1440 和 1024 宽下，每个两栏内容块中线都对齐', async () => {
   const rows = await measurePairs({ siteDir, pages: PAGES })
   assert.ok(rows.length >= 30, `应量到不少两栏，实际 ${rows.length}`)

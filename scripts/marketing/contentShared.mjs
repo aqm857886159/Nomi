@@ -47,21 +47,23 @@ export const shared = Object.freeze({
 /**
  * 首页的画面，全部来自我们自己的片子和真组件（中英各一张，日文用英文版）。尺寸写死防跳版。
  * hero = 宣传片循环的第 1 帧（循环盖上去时不跳）；live-demo = 在线演示自己的截图；step-* = 每一步只放大一处。
+ * 截图时四边和里面的卡片都不许切到半行字，也要和旁边那句话讲的是同一件事：换图后 zh、en 各按原尺寸看一遍。
  */
 const HOME_SHOT_SIZES = Object.freeze({
   hero: { width: 1920, height: 1080 },
-  'live-demo': { width: 1948, height: 1096 },
+  'live-demo': { width: 1742, height: 980 },
   'step-script': { width: 1120, height: 549 },
-  'step-reference': { width: 1120, height: 402 },
+  'step-reference': { width: 830, height: 324 },
   'step-layer': { width: 1840, height: 1208 },
   'step-sound': { width: 2000, height: 990 },
-  'step-formats': { width: 1120, height: 579 },
-  // 上手页和功能页：前两张是片子里的真组件画面（RELAY 36 秒、37 秒），后三张是真软件截图的局部放大。
+  'step-formats': { width: 1156, height: 584 },
+  // 上手页、功能页、计算器页：前两张是片子里的真组件画面（RELAY 36 秒、37 秒），后四张是 0.25.2 的真组件深色截图。
   'step-ask': { width: 1120, height: 456 },
   'agent-reply': { width: 1120, height: 519 },
-  'step-connect': { width: 548, height: 206 },
-  'agent-permission': { width: 450, height: 482 },
-  'agent-connect': { width: 872, height: 600 },
+  'step-connect': { width: 1280, height: 724 },
+  'agent-permission': { width: 920, height: 920 },
+  'agent-connect': { width: 1280, height: 1024 },
+  'calculator-estimate': { width: 1256, height: 499 },
 })
 export const homeShot = (name, locale) => {
   const size = HOME_SHOT_SIZES[name]

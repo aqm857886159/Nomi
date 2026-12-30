@@ -19,19 +19,19 @@ export const FILMS = Object.freeze({
     copy: {
       'zh-CN': {
         title: '一条片子，横竖各自取景',
-        body: '横版预告硬裁进手机车头出了画，切到竖屏重排取景，把列车找回画面中央。',
+        body: '横版裁成竖版，人出了画？拖一下，人就回到中间。',
         watch: '看 90 秒整片',
         posterAlt: '极夜列车竖屏重排构图，机车迎面破雪驶回画面中央',
       },
       en: {
         title: 'Reframe landscape and portrait together',
-        body: 'A straight phone crop cuts off the locomotive; reframing for vertical brings the train back into center view.',
+        body: 'Went vertical and lost the actor? Drag once to bring them back to center.',
         watch: 'Watch 90s full film',
         posterAlt: 'The Polar Night Express reframed vertically with the locomotive centered in snow',
       },
       ja: {
         title: '1本の映像を、横も縦も個別に組む',
-        body: '横長予告をそのままスマホ用に切ると先頭が見切れますが、縦用に構図を組み直して列車を中央へ戻します。',
+        body: '縦長に切ったら人が見切れた？ドラッグすれば中央に戻ります。',
         watch: '90秒の本編を見る（英語）',
         posterAlt: '縦長構図で雪原を進む極夜列車の先頭車両',
       },
@@ -45,19 +45,19 @@ export const FILMS = Object.freeze({
     copy: {
       'zh-CN': {
         title: '声音差半秒，拖一下就准',
-        body: '腕表咔哒声抢了半拍，时间轴上只把拟音轨往后挪 0.5 秒，画面一帧不动。',
+        body: '音效和画面对不上？拖声音那一条，画面不会动。',
         watch: '开声看 90 秒整片',
-        posterAlt: '时间轴上只将心跳拟音轨往后拖移半秒以对齐机械表齿轮落锁',
+        posterAlt: '时间轴上只把音效往后拖半秒，和表里齿轮落锁对齐',
       },
       en: {
         title: 'Slide an audio track to lock the beat',
-        body: 'The watch click lands half a beat early; sliding only the Foley track back 0.5s locks it to the gear without touching a frame.',
+        body: 'Sound out of step with the picture? Drag the sound; the picture stays put.',
         watch: 'Watch 90s full film (sound on)',
         posterAlt: 'Timeline audio track shifting the heartbeat Foley click by half a second to lock with the watch gears',
       },
       ja: {
         title: '音のズレを半秒だけ動かして合わせる',
-        body: '腕時計のクリック音が半拍早い場面で、映像は1フレームも動かさず効果音トラックだけを0.5秒ずらします。',
+        body: '効果音が映像とずれた？音だけドラッグすれば、映像は動きません。',
         watch: '音声付きで90秒の本編を見る（英語）',
         posterAlt: 'タイムライン上で腕時計の効果音トラックを半秒ずらす編集画面',
       },
@@ -71,19 +71,19 @@ export const FILMS = Object.freeze({
     copy: {
       'zh-CN': {
         title: '把主体拆出图层，只改这一处',
-        body: '帆船挡住了电影节日期，拆出独立船层左移缩小，其余画面原样不动。',
+        body: '人挡住了标题？点「图层分离」，单独把人挪开。',
         watch: '看 90 秒整片',
         posterAlt: '海报拆出独立帆船图层并左移缩小，完整露出 10.18 日期',
       },
       en: {
         title: 'Split into layers; move one part',
-        body: 'A sail covers the festival date; separating the ship onto its own layer lets you nudge and scale it left while keeping the rest intact.',
+        body: 'Someone covering the title? Click “Split layers” and move only them.',
         watch: 'Watch 90s full film',
         posterAlt: 'Separated ship layer nudged and scaled left on the poster to reveal the full 10.18 date',
       },
       ja: {
         title: '要素を分けて、1箇所だけ動かす',
-        body: '帆船が映画祭の日付を隠す場面で、船だけを別レイヤーに分けて左へ縮小し、ほかは変えずに日付を見せます。',
+        body: '人物が文字に重なった？レイヤーに分けて、人物だけ動かせます。',
         watch: '90秒の本編を見る（英語）',
         posterAlt: '帆船レイヤーだけを左へ動かして日付を見せたポスター編集画面',
       },
@@ -97,19 +97,19 @@ export const FILMS = Object.freeze({
     copy: {
       'zh-CN': {
         title: '拍法存进库，打 / 随时用',
-        body: '沿用上周存好的六镜拍法，输入框键入 / 调出预设，只改本周浅烘和逆光要求。',
+        body: '好用的拍法每次重写？存一次，下回打 / 就调出来。',
         watch: '看 90 秒整片',
         posterAlt: '输入框键入斜杠调出已保存的六镜拍法预设第一杯',
       },
       en: {
         title: 'Save proven prompts; recall with /',
-        body: 'Type / in the composer to recall last week’s six-shot preset, then adjust only the roast and lighting notes.',
+        body: 'Retyping the same prompt every time? Save it once, then type / to bring it back.',
         watch: 'Watch 90s full film',
         posterAlt: 'Typing a slash in the composer to recall the saved First Cup prompt preset',
       },
       ja: {
         title: '撮り方を保存して、/ で呼び出す',
-        body: '入力欄で / を打って先週保存した6カットの型を呼び出し、今回の焙煎と光だけ書き足します。',
+        body: '同じ指示を毎回書いている？一度保存すれば、/ ですぐ呼び出せます。',
         watch: '90秒の本編を見る（英語）',
         posterAlt: '入力欄でスラッシュを打ち保存済みプロンプトを呼び出す画面',
       },
@@ -123,19 +123,19 @@ export const FILMS = Object.freeze({
     copy: {
       'zh-CN': {
         title: '先出静帧比选，定稿再做视频',
-        body: '同一瓶香水先出冰川、沙漠、火山三张样图，客户拍板后只把火山送去生成视频。',
+        body: '怕客户改主意白花钱？先出几张图，选中再做视频。',
         watch: '看 90 秒整片',
         posterAlt: '同一瓶香水在冰川、沙漠、火山三张静帧并列比选，选定火山后再生成视频',
       },
       en: {
         title: 'Compare stills first; animate the winner',
-        body: 'One perfume bottle is pitched across glacier, desert, and volcano stills; once approved, only the volcano shot becomes video.',
+        body: 'Worried the client will change their mind? Pick from stills, then make the video.',
         watch: 'Watch 90s full film',
         posterAlt: 'Three perfume look-test stills across glacier, desert, and volcano before animating the winning take',
       },
       ja: {
         title: '静止画で比べ、決まった1枚だけ動画化',
-        body: '同じ香水瓶を氷河・砂漠・火山の3案で静止画試作し、選ばれた火山だけを動画生成へ送ります。',
+        body: 'あとから変更されたら困る？先に静止画で選び、決まったものだけ動画にします。',
         watch: '90秒の本編を見る（英語）',
         posterAlt: '氷河・砂漠・火山の3案を静止画で比較してから動画化する画布画面',
       },
@@ -149,19 +149,19 @@ export const FILMS = Object.freeze({
     copy: {
       'zh-CN': {
         title: '拆出好片节奏，照着写新的',
-        body: '拆解腕表广告四个镜头并标出第 6 秒重音，让助手按同一拍写出耳机、相机、跑车三条脚本。',
+        body: '看中一条片子？点「拆解」，照它的节奏写你的脚本。',
         watch: '开声看 120 秒整片',
         posterAlt: '拆解腕表广告四个镜头节奏，按同一拍写出耳机、相机、跑车三条新广告',
       },
       en: {
         title: 'Break down one spot; script new ones',
-        body: 'A reference watch spot is split into four shots with its 6-second accent marked, then reused to draft headphone, camera, and car scripts.',
+        body: 'Found a video you like? Click “Break down” and write yours to the same rhythm.',
         watch: 'Watch 120s full film (sound on)',
         posterAlt: 'Four-shot breakdown table of a reference watch spot used to script three new ads on the same beat',
       },
       ja: {
         title: '参考映像を分解し、同じ拍で新作を書く',
-        body: '参考の腕時計広告を4カットに分解して6秒目のアクセントを押さえ、そのテンポで3本の新作脚本を起こします。',
+        body: '気に入った動画がある？カットに分解して、同じテンポで脚本を書けます。',
         watch: '音声付きで120秒の本編を見る（英語）',
         posterAlt: '4カット分解表から同じテンポで3本の広告脚本を組む画面',
       },
@@ -175,19 +175,19 @@ export const FILMS = Object.freeze({
     copy: {
       'zh-CN': {
         title: '重做不覆盖，随时挑回上一版',
-        body: '用 @ 绑定角色和潜器，从画布历史版本里把带三道光的那一版挑回主图。',
+        body: '越改越不如前一张？点「设为主图」，就换回来。',
         watch: '看 90 秒整片',
         posterAlt: '画布历史版本对比，将保留三道琥珀光的第 1 版挑回为主图',
       },
       en: {
         title: 'Keep every take; switch back anytime',
-        body: 'Tag the creature and sub with @, then pull the earlier take with three amber lights back as primary.',
+        body: 'New version worse than the last? Click “Make primary” to go back.',
         watch: 'Watch 90s full film',
         posterAlt: 'Canvas version history comparing takes and restoring version 1 with three amber lights as primary',
       },
       ja: {
         title: '前のテイクを残し、いつでも戻す',
-        body: '@参照で被写体と潜水艇を紐づけ、履歴から三筋の光が残る前のテイクを主画像に戻します。',
+        body: '直すほど前のほうがよかった？ワンクリックで前の版に戻せます。',
         watch: '90秒の本編を見る（英語）',
         posterAlt: 'キャンバスの履歴から前のテイクを主画像に戻す画面',
       },
@@ -201,19 +201,19 @@ export const FILMS = Object.freeze({
     copy: {
       'zh-CN': {
         title: '先搭个场，机位想清楚再拍',
-        body: '尾标被桥墩挡住晨光，在三维导演台外移末机位并重放预演，确认视线再出片。',
+        body: '不知道镜头放哪？在三维场景里拖着看，看准再拍。',
         watch: '看 90 秒整片',
-        posterAlt: '三维导演台里外移末机位绕开桥墩并预演三个镜头视线',
+        posterAlt: '三维导演台里把镜头往外移，绕开桥墩，先看一遍三个镜头',
       },
       en: {
         title: 'Block the camera in 3D before rolling',
-        body: 'A bridge pillar blocks sunrise on the rear badge; nudging the final camera in 3D clears the sightline before rendering.',
+        body: 'Not sure where the camera goes? Try it in a 3D scene, then shoot.',
         watch: 'Watch 90s full film',
         posterAlt: '3D Director Stage nudging the final camera position past a bridge pillar to clear sunrise sightlines',
       },
       ja: {
         title: '3Dで場を組み、カメラを決めてから撮る',
-        body: '橋脚が朝日を遮る場面で、3D演出台の最終カメラを外側へ動かし、プレビューで視線を確かめてから書き出します。',
+        body: 'カメラの位置に迷う？3Dの場面で動かして、確かめてから撮れます。',
         watch: '90秒の本編を見る（英語）',
         posterAlt: '3D演出台でカメラ位置を調整して視線を確かめる画面',
       },
@@ -227,19 +227,19 @@ export const FILMS = Object.freeze({
     copy: {
       'zh-CN': {
         title: '哪句不对，选中就改',
-        body: '在剧本里改写第二场，等鱼灯过桥后再让满河灯起。',
+        body: '台词拗口？选中那句，说要改成什么，它当场重写。',
         watch: '看 90 秒整片',
         posterAlt: '剧本编辑器改写第二场桥下逆风段落，推迟亮灯时机',
       },
       en: {
         title: 'Highlight a line to rewrite it',
-        body: 'Scene two is rewritten in the script so the river lights wait until the fish lantern clears the bridge.',
+        body: 'A line sounds off? Select it, say what you want, and it is rewritten on the spot.',
         watch: 'Watch 90s full film',
         posterAlt: 'Script workspace rewriting scene two so the river lanterns wait until after the stone bridge',
       },
       ja: {
         title: '直したい行を選んで書き換える',
-        body: '第2場の脚本を書き換え、魚灯が石橋を抜けたあとに川の灯りが広がる流れに直します。',
+        body: 'セリフがしっくりこない？その行を選んで伝えれば、その場で書き直します。',
         watch: '90秒の本編を見る（英語）',
         posterAlt: '第2場の脚本を書き換えて演出のタイミングを整える画面',
       },

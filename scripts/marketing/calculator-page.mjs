@@ -1,7 +1,7 @@
 // AI 视频成本计算器与 30 秒 AI 广告片预算拆解页（/tools/ai-video-cost-calculator 与 /en/tools/ai-video-cost-calculator）。
 // 所有价格、预设与默认算术结果只来自 scripts/marketing/prices.mjs（renderPriceCalculator + renderAdCostBreakdown）；
 // 本文件不写任何价格数字。无 JS 时直接输出默认预设与 30 秒广告片快照算例，开 JS 后计算器原地响应交互。
-import { contentByLocale } from './content.mjs'
+import { contentByLocale, homeShot } from './content.mjs'
 import { renderBreadcrumbs } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
@@ -32,10 +32,8 @@ const zhCN = {
     '动作和节奏通过后，普通模型再切到 720p 或 1080p 重跑成片，Seedance 2.5（样片模式）可直接点「出高清」照着样片升 1080p，不满意的只重跑那一镜。',
   ],
   workflowShot: {
-    src: '/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-zh.webp',
-    alt: 'Nomi 画布上参考图和首尾帧接好后，发送键旁显示这一镜约多少积分',
-    width: 1280,
-    height: 800,
+    ...homeShot('calculator-estimate', 'zh-CN'),
+    alt: '首尾帧放好、写好提示词，发送键旁写着这一镜约 7.1 积分',
   },
   caseTitle: '我们自己做过的一条实测片：为什么重做预算不能按 1 次算',
   caseBody: '我们做过一条 22.25 秒的雪夜车站短片，最后成片只用了 2 镜（1 条远景接 1 条已有近景）。就为了远景里四只小鸟落位不乱，那一轮 MiniMax H3 跑了 8 次有效生成才挑出第 7 条，而且第 56 帧还是多飞进来一只鸟，最后在第 53 帧切走并用落地声接上。',
@@ -85,10 +83,8 @@ const english = {
     'Once timing and camera motion are approved, re-run standard models at 720p or 1080p — or click Make HD on a Seedance 2.5 draft — and only re-roll shots that miss.',
   ],
   workflowShot: {
-    src: '/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-en.webp',
-    alt: 'Nomi canvas showing reference and start/end frames wired to a shot with the pre-run credit estimate next to Send',
-    width: 1280,
-    height: 800,
+    ...homeShot('calculator-estimate', 'en'),
+    alt: 'First and last frames in place, prompt written, and about 7.1 credits shown next to Send',
   },
   caseTitle: 'A real short we built: why 1-take budgets fail in practice',
   caseBody: 'In our 22.25-second snow-station short, the final edit uses just 2 shots (one wide shot cut into an existing close-up). Getting the wide shot clean took 8 completed MiniMax H3 takes before we picked take 7 — and an extra bird still entered at frame 56, so we cut away at frame 53 and landed the fourth thump over the close-up.',

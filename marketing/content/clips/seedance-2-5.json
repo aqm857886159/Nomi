@@ -120,36 +120,6 @@
         "celeb": "none",
         "weak": "none"
       }
-    },
-    {
-      "id": "yt-fxs4p6ihkxs-244",
-      "workUrl": "https://www.youtube.com/watch?v=fxS4P6IhKxs",
-      "start": 244,
-      "end": 252,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 1280,
-        "h": 720
-      },
-      "width": 1280,
-      "height": 720,
-      "bytes": 2744733,
-      "sha256": "443888abb074fa64b6963ae4468f0fed24cf9b9556ea84c4798fae7787431604",
-      "posterSha256": "41be50f70959a57e538be85e4b19fd74b476072d9441ab8cf573878b74a4e22b",
-      "previewBytes": 207813,
-      "previewSha256": "5a2959b6c5d2936eacf409ffe4425d88425f0200359a7fb0d8e658009ebd22bc",
-      "durationSec": 8,
-      "curation": {
-        "reviewer": "L-1935-curation",
-        "date": "2026-12-14",
-        "ip": "none",
-        "music": "none",
-        "sexual": "none",
-        "ui": "none",
-        "celeb": "none",
-        "weak": "none"
-      }
     }
   ]
 }

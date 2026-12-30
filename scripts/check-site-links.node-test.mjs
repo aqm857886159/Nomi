@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findLinkProblems } from './check-site-links.mjs'
+import { SITE_STEPS, runSiteChecks } from './check-site.mjs'
 
 const files = new Set([
   'marketing/index.html',
@@ -92,4 +93,13 @@ test('green: valid relative links resolving to existing sub-pages or assets pass
     fileExists: (relativePath) => localFiles.has(relativePath),
   })
   assert.deepEqual(problems, [])
+})
+
+test('check:site：页面没生成出来就当场停，只报那一步；别的红照旧一次报全', () => {
+  const step = (label, code, generates = false) => ({ label, command: process.execPath, args: ['-e', `process.exit(${code})`], generates })
+  assert.deepEqual(runSiteChecks([step('生成', 1, true), step('链接', 1)]), { failed: ['生成'], stoppedAt: '生成' })
+  assert.deepEqual(runSiteChecks([step('生成', 0, true), step('链接', 1), step('价格', 1)]), { failed: ['链接', '价格'], stoppedAt: null })
+  const labels = SITE_STEPS.map(({ label }) => label)
+  const lastBuild = SITE_STEPS.findLastIndex(({ generates }) => generates)
+  assert.ok(lastBuild >= 0 && lastBuild < labels.findIndex((label) => label.startsWith('check-site-')), '生成页面要排在每一项页面检查之前')
 })

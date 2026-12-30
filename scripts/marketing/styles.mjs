@@ -19,6 +19,9 @@ ${siteTokensCss}
 html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-height) + var(--space-4)); -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body { text-wrap: balance; margin: 0; background: var(--bg-canvas); color: var(--fg-primary); font-family: var(--font-sans); font-size: var(--text-body); line-height: var(--leading-body); -webkit-font-smoothing: antialiased; }
+/* 日文按词断行，不断在「ワ／ンクリック」中间。窄格子（卡片、表格）里照旧按字断：一个长词放不下时按词断反而甩出一个字。 */
+body:lang(ja) { word-break: auto-phrase; }
+:lang(ja) :is(.card, .media-card, table) { word-break: normal; }
 body.modal-open { overflow: hidden; }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure, pre, blockquote { margin: 0; }
 h1, h2, h3, h4 { color: var(--fg-primary); }
@@ -33,7 +36,8 @@ small, .meta { font-size: var(--text-caption); line-height: var(--leading-captio
 .meta { color: var(--fg-secondary); }
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--accent); }
-img, video { max-width: 100%; display: block; }
+/* 高度永远跟着宽度走：标签上的 width/height 只用来占位，不许把图撑成别的比例。 */
+img, video { max-width: 100%; height: auto; display: block; }
 summary { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-control); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -125,7 +129,7 @@ a.media-card:hover, .media-card:target { border-color: var(--accent); color: inh
 .chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chips li, .chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); background: var(--accent-tint); color: var(--accent); font-size: var(--text-caption); line-height: var(--leading-caption); }
 .shot { border: 1px solid var(--border-subtle); border-radius: var(--radius-card); overflow: hidden; background: var(--bg-surface); }
-.shot img, .shot video { width: 100%; height: auto; }
+.shot img, .shot video { width: 100%; }
 
 /* 分组跳转：一排小按钮。 */
 .jump { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; }
@@ -303,7 +307,7 @@ export const homeCss = `${baseCss}${filmShowcaseCss}${priceCss}
 .community > p { color: var(--fg-secondary); }
 .qr-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--rail-toc)), 1fr)); gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
 .qr-card { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
-.qr-card img { flex: none; width: calc(var(--space-7) + var(--space-5)); height: auto; padding: var(--space-2); border-radius: var(--radius-control); background: var(--fg-primary); }
+.qr-card img { flex: none; width: calc(var(--space-7) + var(--space-5)); padding: var(--space-2); border-radius: var(--radius-control); background: var(--fg-primary); }
 .qr-card figcaption { display: grid; min-width: 0; font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--fg-secondary); overflow-wrap: anywhere; }
 .qr-card strong { color: var(--fg-primary); }
 .qr-card .qr-lapsed { display: none; }

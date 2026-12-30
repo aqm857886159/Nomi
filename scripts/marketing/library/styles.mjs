@@ -38,6 +38,7 @@ const libraryOnlyCss = `
 .maker-line { margin-top: var(--space-3); font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--fg-secondary); }
 .page-hero .pair { align-items: center; }
 .page-hero .pair > .shot { display: block; }
+@media (max-width: 760px) { .page-hero .shot img { max-height: 50svh; object-fit: cover; object-position: top; } }
 .stills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .stills img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--radius-card); }
 .stills.wide img { aspect-ratio: 16 / 9; border-radius: var(--radius-control); }

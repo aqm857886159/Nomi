@@ -48,7 +48,7 @@ export const english = {
   },
   flow: {
     titleLines: ['One story,', 'shot by shot.'],
-    body: 'Script, storyboard, canvas and timeline in one window, exported as MP4.',
+    body: 'Got a script but no shots yet? Click “To shots” and every shot gets its own card.',
     shotAlt: 'Real UI: the generation canvas with six shots',
     more: 'See all features',
     liveDemoTitle: 'Live Nomi list view demo: one project, switching between canvas and list, ready to click',
@@ -97,7 +97,7 @@ export const english = {
     titleEmphasis: 'to your first shot.',
     steps: [
       { id: 'install', label: 'Install', title: 'Download the build for your computer', description: 'The installers are not code-signed yet, so the first launch gets a warning. Here’s how to get past it.' },
-      { id: 'connect', label: 'Connect', title: 'Connect a model with one key', description: 'Open Settings → Models, pick APIMart or Kie.ai, and paste the key from their site — the common image, video and chat models are ready. You can also add your own relay or local ComfyUI, or click “Let AI connect it for me” and hand it to Claude Code or Codex.', imageAlt: '“Add model service” in settings: Connect APIMart, Connect Kie.ai' },
+      { id: 'connect', label: 'Connect', title: 'Connect a model with one key', description: 'Open Settings → Models, pick APIMart or Kie.ai, and paste the key from their site — the common image, video and chat models are ready. You can also add your own relay or local ComfyUI, or click “Let AI connect it for me” and hand it to Claude Code or Codex.', imageAlt: 'Connecting APIMart: three steps, then the box where the key goes' },
       { id: 'ask', label: 'Ask', title: 'Say what you want to make', description: `Create a project and tell the agent panel on the right, in plain words: what, how many shots, roughly how long. ${enPermissionSummary}`, imageAlt: 'A request typed into Nomi, with Ask and Send at the bottom right' },
       { id: 'export', label: 'Export', title: 'Keep the good takes, arrange, export', description: 'For a shot you don’t like, change the prompt or the model in the storyboard and generate again; lock a reference card to keep a character consistent. Arrange the timeline and export MP4.', imageAlt: 'Preview: four shots on the timeline, Export MP4 at the top right' },
     ],

@@ -171,7 +171,12 @@ export function probeFoundation({ edges = true } = {}) {
     return el.getBoundingClientRect().height > 96
   }).map(label)
 
-  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, titles, stuck }
+  // 一页开头的图：手机上超过半屏，打开就只剩一张图，看不见这页是什么。
+  const tallHero = [...document.querySelectorAll('.page-hero img')].filter(shown)
+    .map((el) => ({ el: label(el.parentElement), height: Math.round(el.getBoundingClientRect().height) }))
+    .filter(({ height }) => height > innerHeight / 2)
+
+  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, titles, stuck, tallHero }
 }
 
 /** 把相差不超过容差的边归成一条线：返回 [{ at, el, count }]。 */
@@ -189,6 +194,7 @@ export function distinctEdges(points, tolerance = EDGE_TOLERANCE_PX) {
 export function foundationProblems(page, probe, { phone = false } = {}) {
   const problems = []
   if (phone) {
+    for (const { el, height } of probe.tallHero) problems.push(`${page} @390px：开头那张图 ${el} 高 ${height}px，超过半屏，打开页面只看得见一张图`)
     for (const el of probe.stuck) problems.push(`${page} @390px：${el} 还吸在屏幕上，会压住正文（手机上要跟着正文走）`)
     return problems
   }
