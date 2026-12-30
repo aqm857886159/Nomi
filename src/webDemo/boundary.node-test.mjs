@@ -31,6 +31,33 @@ test('the browser bundle embeds all three onboarding shots without desktop or ne
   }
 })
 
+test('read-only frame blocks export shortcuts, live requests and deferred export without leaving a queued job', t => {
+  const preview = tsxRequire('../workbench/preview/previewExportRequest.ts', import.meta.url)
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const host = new globalThis.EventTarget()
+  Object.defineProperty(globalThis, 'window', { value: host, configurable: true })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'window', original)
+    else delete globalThis.window
+  })
+
+  const calls = []
+  preview.requestExportWhenPreviewOpens(['9:16'])
+  const stop = preview.onPreviewExportRequested({ onBlocked: () => calls.push('blocked') })
+  preview.requestExportWhenPreviewOpens(['16:9'])
+  const release = preview.onPreviewExportRequested(aspects => calls.push(aspects))
+  host.addEventListener(preview.PREVIEW_EXPORT_CARD_EVENT, () => calls.push('card'))
+  preview.openPreviewExportCard()
+  preview.requestPreviewExport(['9:16'])
+  assert.deepEqual(calls, ['blocked', 'blocked', 'blocked', 'blocked'])
+
+  stop()
+  preview.openPreviewExportCard()
+  preview.requestPreviewExport(['16:9'])
+  release()
+  assert.deepEqual(calls.slice(4), ['card', ['16:9']])
+})
+
 function frame() {
   const calls = []
   const host = {

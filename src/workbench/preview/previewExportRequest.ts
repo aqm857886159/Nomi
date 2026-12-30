@@ -123,12 +123,24 @@ export function requestExportWhenPreviewOpens(aspects: readonly PreviewAspectRat
   exportWaiting = askForExport(aspects) ? aspects : null
 }
 
-/** 导出的那一头：听到就认领（`preventDefault`），有等着的那一下当场接住。 */
-export function onPreviewExportRequested(handle: (aspects: readonly PreviewAspectRatio[]) => void): () => void {
-  const listener = (event: Event) => { event.preventDefault(); handle((event as CustomEvent<readonly PreviewAspectRatio[]>).detail) }
-  window.addEventListener(PREVIEW_EXPORT_EVENT, listener)
+/** 播放器认领请求并接住等候的一次。只读宿主在捕获阶段接管，快捷键也只提示，不能继续传给播放器。 */
+export function onPreviewExportRequested(
+  receiver: ((aspects: readonly PreviewAspectRatio[]) => void) | { onBlocked: () => void },
+): () => void {
+  const readOnly = typeof receiver !== 'function'
+  const handle = readOnly ? () => receiver.onBlocked() : receiver
+  const listener = (event: Event) => {
+    event.preventDefault()
+    if (readOnly) event.stopImmediatePropagation()
+    handle((event as CustomEvent<readonly PreviewAspectRatio[]>).detail)
+  }
+  const events = readOnly ? [PREVIEW_EXPORT_EVENT, PREVIEW_EXPORT_CARD_EVENT] : [PREVIEW_EXPORT_EVENT]
+  const options = { capture: readOnly }
+  for (const type of events) window.addEventListener(type, listener, options)
   if (exportWaiting) { const aspects = exportWaiting; exportWaiting = null; handle(aspects) }
-  return () => window.removeEventListener(PREVIEW_EXPORT_EVENT, listener)
+  return () => {
+    for (const type of events) window.removeEventListener(type, listener, options)
+  }
 }
 
 export function openPreviewExportCard(): void {

@@ -12,7 +12,7 @@ import { EMPTY_LANE_WORKSPACE, laneClient } from '../workbench/ai/lane/laneClien
 import { useGenerationViewStore } from '../workbench/generation/list/generationViewStore'
 import { priceRequest } from '../workbench/generationCanvas/spend/useNodePricePreview'
 import { useGenerationCanvasStore } from '../workbench/generationCanvas/store/generationCanvasStore'
-import { PREVIEW_EXPORT_EVENT } from '../workbench/preview/previewExportRequest'
+import { onPreviewExportRequested } from '../workbench/preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbench/workbenchStore'
 import { createDemoBridge } from './bridge'
 import { loadMedia } from './media'
@@ -90,10 +90,7 @@ export async function mountWebDemo(locale: Locale, prices: PublicPrices, report:
       block(action, button.closest('[data-node-id]')?.getAttribute('data-node-id') ?? canvas().selectedNodeIds[0])
     } else block(action)
   }
-  window.addEventListener(PREVIEW_EXPORT_EVENT, event => {
-    event.stopImmediatePropagation()
-    block('export')
-  }, true)
+  onPreviewExportRequested({ onBlocked: () => block('export') })
   window.addEventListener('nomi-open-browser', () => block('project'))
 
   tour.go('script')
