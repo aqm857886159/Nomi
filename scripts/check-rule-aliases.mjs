@@ -30,14 +30,17 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 /** 家规面：这些文件是「现在照着做」的，不是历史记录。 */
 export const RULE_HOMES = 'docs/engineering/rule-homes.json'
-const SCANNED = [...new Set([
+const RULE_SURFACES = [
   ...Object.keys(JSON.parse(fs.readFileSync(path.join(repoRoot, RULE_HOMES), 'utf8')).files),
-  ...fs.readdirSync(path.join(repoRoot, 'scripts/claude-hooks')).filter((name) => name.endsWith('.sh')).map((name) => `scripts/claude-hooks/${name}`),
   'CLAUDE.md', 'AGENTS.md', RULES_VIEW,
   'docs/lessons/INDEX.md',
   'docs/engineering/acceptance-walkthrough-doctrine.md',
   'docs/engineering/direction-check-template.md',
-])]
+]
+function ruleFiles(tracked = trackedFiles({ cwd: repoRoot, roots: ['scripts/claude-hooks'] })) {
+  const hooks = tracked.filter((file) => /^scripts\/claude-hooks\/[^/]+\.sh$/.test(file))
+  return [...new Set([...RULE_SURFACES, ...hooks])]
+}
 
 export const DEBT_LISTS = 'docs/engineering/debt-lists.json'
 export const RULE_REPLAY = 'scripts/fixtures/rule-replay.json'
@@ -171,7 +174,7 @@ export function checkReviews({ data, baseData = null, today = null }) {
 }
 
 /** ⑨ 家规面里写明的仓库文件和 pnpm 命令要真的在。带通配、占位符、省略号的写法不算指路，跳过。 */
-export function checkPointers({ readFile, files = SCANNED, exists, scripts }) {
+export function checkPointers({ readFile, files = ruleFiles(), exists, scripts }) {
   const errors = []
   for (const file of files) {
     (readFile(file) ?? '').split('\n').forEach((line, i) => {
@@ -363,7 +366,7 @@ export function checkDebtLists({ debt, baseDebt = null, files }) {
   return errors
 }
 
-export function collectReferences(readFile, files = SCANNED) {
+export function collectReferences(readFile, files = ruleFiles()) {
   const refs = []
   for (const file of files) {
     const text = readFile(file)
@@ -462,7 +465,9 @@ function main() {
     if (since) console.log(h.added === null ? `读不到 ${since} 上的 ${RULES_JSON}` : `相对 ${since}：新增 ${h.added.join('、') || '无'}；删除 ${h.removed.join('、') || '无'}`)
     return
   }
-  const references = collectReferences(read)
+  const tracked = trackedFiles({ cwd: repoRoot })
+  const files = ruleFiles(tracked)
+  const references = collectReferences(read, files)
   const baseData = readBaseRules()
   const pkg = JSON.parse(read('package.json') ?? '{}')
   const checkExists = makeEnforcementChecker({ scripts: pkg.scripts ?? {}, exists: (p) => fs.existsSync(path.join(repoRoot, p)) })
@@ -471,7 +476,6 @@ function main() {
     const full = path.join(repoRoot, file)
     return fs.existsSync(full) ? fs.statSync(full).size : null
   }
-  const tracked = trackedFiles({ cwd: repoRoot })
   const parse = (file) => {
     const text = read(file)
     return text === null ? null : JSON.parse(text)
@@ -481,7 +485,7 @@ function main() {
   const mustScan = Object.keys(homes?.files ?? {}).filter((f) => f !== RULES_JSON)
   const errors = [
     ...checkSecondCopies({ data, files: tracked, readFile: read, mustScan }),
-    ...checkPointers({ readFile: read, exists, scripts: pkg.scripts ?? {} }),
+    ...checkPointers({ readFile: read, files, exists, scripts: pkg.scripts ?? {} }),
     ...checkReplay({ data, replay: parse(RULE_REPLAY) }),
     ...evaluate({ data, baseData, viewText: read(RULES_VIEW) ?? '', hostText: read(RULES_HOST) ?? '', evidenceText: read(RULE_EVIDENCE) ?? '', references, checkExists, today: new Date().toISOString().slice(0, 10) }),
     ...checkRuleHomes({ homes, baseHomes: readBaseJson(repoRoot, mergeBase, RULE_HOMES), sizeOf }),
