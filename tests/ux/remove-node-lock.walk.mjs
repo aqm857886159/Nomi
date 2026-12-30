@@ -100,7 +100,7 @@ async function replayOldJournal(backup) {
 async function legacy() {
   const { launchNomiApp } = await import('./_launchApp.mjs')
   const shell = await import('./_shell.mjs')
-  const { expect } = await import('./_assert.mjs')
+  const { expect, expectAbsent, proveProbe } = await import('./_assert.mjs')
   const { createAgentRuntimeFixture, flattenRequestText, FIXTURE_TEXT_MODEL_LABEL } = await import('./agent-runtime-fixture.mjs')
   const { chooseAssistantModel, sendCanvas, hasToolResult, recorded, waitForV4TurnIdle, CANVAS_PANEL, approvePendingIntervention } = await import('./agent-runtime-walk-support.mjs')
   assert(backupPath && path.isAbsolute(backupPath), '--backup must name the legacy fixture')
@@ -204,10 +204,16 @@ async function legacy() {
       const unfrozenAgain = await state()
       await snap('reference-unfrozen-again')
       const menu = win.locator('[data-storyboard-row-menu-trigger="1"]')
+      const rowMenu = win.locator('[data-storyboard-row-menu="1"]')
+      const finalize = rowMenu.getByRole('button', { name: text('storyboardEditor.frame.freeze'), exact: true })
+      const undoFinalize = rowMenu.getByRole('button', { name: text('storyboardEditor.frame.undoFinalize'), exact: true })
       await menu.click()
-      const menuText = await win.locator('[data-storyboard-row-menu="1"]').innerText()
-      await snap('shot-menu')
-      assert(menuText.includes(text('storyboardEditor.frame.freeze')))
+      const emptyMenu = await proveProbe(
+        rowMenu.getByRole('button', { name: text('storyboardEditor.rowMenu.deleteUndoable'), exact: true }),
+        'First shot menu is open before its image exists',
+      )
+      await expectAbsent(finalize.or(undoFinalize), { provenBy: emptyMenu })
+      await snap('shot-menu-before-generation')
       await win.keyboard.press('Escape')
       assert(unfrozen.enabled && frozen.enabled && unfrozenAgain.enabled, 'Reference look toggles must not disable these runnable shots')
       await batch.click()
@@ -216,6 +222,13 @@ async function legacy() {
         const shots = nodes(await save()).filter(n => n.meta?.shotId?.startsWith('L_SHOT_'))
         return fixture.images.length === 3 && shots.length === 2 && shots.every(n => n.status === 'success' && n.result?.url)
       })
+      await menu.click()
+      const doneMenu = await proveProbe(finalize, 'First shot with a saved image can be finalized')
+      await expectAbsent(undoFinalize, { provenBy: doneMenu })
+      const menuText = await rowMenu.innerText()
+      await snap('shot-menu')
+      assert(menuText.includes(text('storyboardEditor.frame.freeze')))
+      await win.keyboard.press('Escape')
       result.checks.storyboard = { unfrozen, frozen, unfrozenAgain, menuText, imageRequests: fixture.images.length }
       write('storyboard-persisted.json', await save())
       await snap('batch-after')

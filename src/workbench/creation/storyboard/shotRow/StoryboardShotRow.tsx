@@ -12,6 +12,7 @@ import {
   IconFocus2,
   IconGripVertical,
   IconLock,
+  IconLockOpen,
   IconPlus,
   IconRefresh,
   IconTrash,
@@ -350,7 +351,13 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           ) : null}
           {props.onLocateInCanvas ? <ShotRowMenuItem icon={<IconFocus2 />} label={t('storyboardEditor.rowMenu.locateInCanvas')} onClick={() => { props.onLocateInCanvas?.(); closeMenus() }} /> : null}
           {/* 画幅不再住这里：参数面板里「比例」那一组就是它的家；首帧总开关已移到分镜表表头。 */}
-          {onToggleFrozen ? <ShotRowMenuItem icon={<IconLock />} label={t('storyboardEditor.frame.freeze')} onClick={() => { onToggleFrozen(); closeMenus() }} /> : null}
+          {onToggleFrozen && exec?.resultUrl ? (
+            <ShotRowMenuItem
+              icon={exec.locked ? <IconLockOpen /> : <IconLock />}
+              label={exec.locked ? t('storyboardEditor.frame.undoFinalize') : t('storyboardEditor.frame.freeze')}
+              onClick={() => { onToggleFrozen(); closeMenus() }}
+            />
+          ) : null}
           <span className="my-0.5 h-px bg-nomi-line-soft" aria-hidden />
           <ShotRowMenuItem icon={<IconTrash />} label={t('storyboardEditor.rowMenu.deleteUndoable')} danger onClick={() => { onRemove(); closeMenus() }} />
         </div>
