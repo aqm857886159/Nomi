@@ -100,7 +100,7 @@
       "rule": "RW",
       "says": [
         "同一条线派第 3 轮及以上修补",
-        "先写特征测试钉住现状"
+        "先写测试说创作者该得到什么"
       ],
       "caughtBy": "coordinator-tool:scripts/fix-churn.mjs",
       "level": "l2",
