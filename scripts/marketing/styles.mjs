@@ -314,6 +314,3 @@ export const homeCss = `${baseCss}${filmShowcaseCss}${priceCss}
 .qr-row[data-expired="true"] [data-group-qr], .qr-row[data-expired="true"] .qr-card .qr-live { display: none; }
 .qr-row[data-expired="true"] .qr-card .qr-lapsed { display: grid; }
 `
-
-/** 上手页：四步图文、分流卡、问答，全是共用零件。 */
-export const quickstartCss = baseCss

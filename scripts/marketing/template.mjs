@@ -8,7 +8,7 @@ import { note } from './note.mjs'
 import { renderPriceExamples, renderPriceTable } from './prices.mjs'
 import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions, renderFaqList } from './shell.mjs'
-import { homeCss, quickstartCss } from './styles.mjs'
+import { baseCss, homeCss } from './styles.mjs'
 import { compareEntry, lessonEntry } from './watch-pages.mjs'
 
 // 首页的次序：这是什么、给谁用 → 真片子 → 按他干活的顺序一步放大一处 → 花多少钱 → 他会问的几个问题 → 社区 → 下载。
@@ -361,7 +361,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
     pageKey,
     runtimeFacts,
     metadata: buildMetadata(locale, page, runtimeFacts),
-    css: pageKey === 'home' ? homeCss : quickstartCss,
+    css: pageKey === 'home' ? homeCss : baseCss,
     main,
     alternateHref: pagePath(pageKey, otherLocale(locale)),
     heroPoster: pageKey === 'home' ? heroPoster.src : undefined,
