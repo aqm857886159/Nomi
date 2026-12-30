@@ -373,6 +373,8 @@ try {
   await answerNextFolderPicker(app, pickInsideApp)
   await clickOrFail(section.getByRole('button', { name: uiText(locale, 'settings.file.projectLocationChange') }), '设置：更改新项目默认位置（应用数据目录里）')
   await expect(feedback, '设置：被拒，文案说清为什么').toHaveText(uiText(locale, 'settings.file.projectLocationErrorInsideApp'))
+  const configured = section.getByText(uiText(locale, 'settings.file.projectLocationConfigured'), { exact: true })
+  await expect(configured, '设置：报错时不同时承诺可在另一台电脑继续编辑').toHaveCount(0)
   // 被拒的这一行读起来要是"出事了"：危险色，和旁边普通灰字不是同一个颜色。
   await expect(feedback, '设置：被拒的那一行用危险色').toHaveClass(/\btext-workbench-danger\b/)
   await waitForVisualQuiescence(win)
@@ -391,6 +393,7 @@ try {
   await clickOrFail(section.getByRole('button', { name: uiText(locale, 'settings.file.projectLocationChange') }), '设置：更改新项目默认位置（一个正常文件夹）')
   await expect(shownPath, '设置：默认位置换成了所选文件夹').toHaveText(normalDefault)
   await expect(feedback, '设置：换成功后，上一次被拒的那行字清掉了').toBeEmpty()
+  await expect(configured, '设置：已成功换到可用目录，恢复配置提示').toBeVisible()
   check('设置：新位置写进了设置文件', JSON.parse(fs.readFileSync(path.join(settingsDir, 'project-location.json'), 'utf8')).projectsRoot === normalDefault)
   await snap(win, '07b-settings-default-location-changed')
 
