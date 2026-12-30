@@ -389,7 +389,7 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
   })
 
   it('样片过期 / 不在了：如实留着失败，不给任何重试（不退回重新出样片）', () => {
-    const expired = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 72 * HOUR })
+    const expired = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 168 * HOUR })
     expect(expired.rows[0]).toMatchObject({ outcome: 'error', action: null })
     const gone = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode({ result: undefined })], fallbackTitle: 'Shot', now: T0 + 2 * HOUR })
     expect(gone.rows[0]).toMatchObject({ outcome: 'error', action: null })
@@ -488,7 +488,7 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     expect(view.rows.find((r) => r.nodeId === 'n-recov')?.action).toEqual({ kind: 'recover_generation', nodeId: 'n-recov' })
     expect(view.rows.find((r) => r.nodeId === 'n-sample-ok')).toMatchObject({
       settledCredits: 1.5,
-      sampleExpiry: { kind: 'hours', count: 5, warning: false },
+      sampleExpiry: { kind: 'days', count: 6, warning: false },
     })
     expect(view.rows.find((r) => r.nodeId === 'n-refund')).toMatchObject({
       settledCredits: 0,
@@ -632,9 +632,10 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     // 今日账单只计今天（0.8），绝不混入昨天的 9.9
     expect(view.todayLedger).toEqual({ spentCredits: 0.8, refundedCount: 0, hasReceipts: true })
 
-    // 样片过期后不提供「出高清」按钮
-    const expiredView = buildTaskCenterView({ projectId: 'project-test', entries: [], batches: {}, nodes: [nodes[0]!], fallbackTitle: 'Shot', now: T0 + 8 * HOUR })
-    expect(expiredView.rows[0]?.action).toBeNull()
+    // 重开后，下载链接已过期仍可凭样片号出高清，直到任务到期。
+    const reopened = (now: number) => buildTaskCenterView({ projectId: 'project-test', entries: [], batches: {}, nodes: [nodes[0]!], fallbackTitle: 'Shot', now })
+    expect(reopened(T0 + 73 * HOUR).rows[0]?.action).toEqual(view.rows.find((r) => r.nodeId === 's-sample')?.action)
+    expect(reopened(T0 + 168 * HOUR).rows[0]?.action).toBeNull()
   })
 
   it('同镜头 60 秒内先失败再重试在跑：失败条目绝不误匹配新在跑 run，折叠历史恰好 1 条不重复', () => {

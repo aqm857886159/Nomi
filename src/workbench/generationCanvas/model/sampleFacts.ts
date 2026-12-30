@@ -18,8 +18,6 @@ export type SampleFacts = {
   archetype: SampleArchetype
   /** 样片任务创建的时刻：能证明的最早时刻（这次运行开始 / 来历时刻 / 落地时刻取最早；缓存复用的结果来历是原任务的）。 */
   createdAt: number
-  /** 上游返回的远端链接精确过期时刻（毫秒）；存在时优先于 createdAt + ttlHours。 */
-  remoteExpiresAt?: number
   /** 样片当时冻结的请求参数（约价用：时长、音频等计价项取样片那次的）。 */
   extras: Record<string, unknown>
   /** 样片那次的任务种类（约价用）。 */
@@ -73,9 +71,6 @@ export function sampleFactsOf(node: Pick<GenerationCanvasNode, 'runs'>, result: 
   const moments = [run?.startedAt, result.provenance?.timestamp, result.createdAt]
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0)
   if (!moments.length) return null
-  // 未声明样片有效期时，视频下载链接的到期时间不能当作任务号失效时间。
-  const remoteExpiresAt = archetype.sampleOf.spec.ttlHours === undefined ? undefined : [result.remoteExpiresAt, run?.remoteExpiresAt]
-    .find((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0)
   const recordedKind = text(result.taskKind)
   return {
     draftTaskId,
@@ -83,7 +78,6 @@ export function sampleFactsOf(node: Pick<GenerationCanvasNode, 'runs'>, result: 
     modelKey,
     archetype: archetype as SampleArchetype,
     createdAt: Math.min(...moments),
-    ...(remoteExpiresAt !== undefined ? { remoteExpiresAt } : {}),
     extras,
     taskKind: findArchetypeMode(archetype, selection.modeId)?.transportTaskKind
       || (recordedKind === 'text_to_video' || recordedKind === 'image_to_video' ? recordedKind : '')
@@ -175,7 +169,7 @@ export function sampleFinalRetryOf(node: Pick<GenerationCanvasNode, 'result' | '
   if (!sample) return null
   if (expected && (sample.vendorKey !== expected.vendorKey || sample.modelKey !== expected.modelKey)) return null
   const spec = sample.archetype.sampleOf.spec
-  if (sampleExpiry(sample.createdAt, spec.ttlHours, now, sample.remoteExpiresAt)?.kind === 'expired') return null
+  if (sampleExpiry(sample.createdAt, spec.ttlHours, now)?.kind === 'expired') return null
   // 升级前只有默认档。新记录有明确档位时，既不借节点当前设置，也不静默降档。
   const resolution = requestedResolution ?? sampleFinalResolution(spec)
   return spec.finalResolutions.includes(resolution) ? { draftTaskId, resolution } : null
@@ -190,14 +184,12 @@ const HOUR_MS = 3_600_000
 const SAMPLE_EXPIRY_WARNING_MS = 2 * HOUR_MS
 
 /**
- * 还剩多久（协调裁定 C-D3）：优先使用上游真实返回的 `remoteExpiresAt`（毫秒），缺省按 `createdAt + ttlHours` 算；
+ * 样片任务按创建时刻和模型档案判定。remoteExpiresAt 只表示下载地址的期限。
  * ≥24 小时按天（向下取整）、1–24 小时按小时（向下取整）、不到 1 小时按分钟（向上取整，不出 0）；不到 2 小时换提醒色；到点 = 已过期。
  */
-export function sampleExpiry(createdAt: number, ttlHours: number | undefined, now: number, remoteExpiresAt?: number): SampleExpiry | null {
-  const hasRemote = typeof remoteExpiresAt === 'number' && Number.isFinite(remoteExpiresAt) && remoteExpiresAt > 0
-  if (!hasRemote && (typeof ttlHours !== 'number' || !Number.isFinite(ttlHours) || ttlHours <= 0)) return null
-  const deadline = hasRemote ? remoteExpiresAt : createdAt + (ttlHours as number) * HOUR_MS
-  const remaining = deadline - now
+export function sampleExpiry(createdAt: number, ttlHours: number | undefined, now: number): SampleExpiry | null {
+  if (typeof ttlHours !== 'number' || !Number.isFinite(ttlHours) || ttlHours <= 0) return null
+  const remaining = createdAt + ttlHours * HOUR_MS - now
   if (remaining <= 0) return { kind: 'expired', warning: false }
   const warning = remaining < SAMPLE_EXPIRY_WARNING_MS
   if (remaining >= 24 * HOUR_MS) return { kind: 'days', count: Math.floor(remaining / (24 * HOUR_MS)), warning }

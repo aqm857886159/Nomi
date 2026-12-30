@@ -13,8 +13,8 @@ describe("样片档案由父档案推出（父改子跟，不另抄一份）", (
   const parent = SEEDANCE_2_5_APIMART_ARCHETYPE;
   const sample = SEEDANCE_2_5_APIMART_SAMPLE_ARCHETYPE;
 
-  it("父档案声明 72 小时 480p 样片，成片默认 1080p，另可选 4k", () => {
-    expect(parent.sampleMode).toEqual({ ttlHours: 72, draftResolution: "480p", finalResolutions: ["1080p", "4k"] });
+  it("父档案声明 168 小时 480p 样片，成片默认 1080p，另可选 4k", () => {
+    expect(parent.sampleMode).toEqual({ ttlHours: 168, draftResolution: "480p", finalResolutions: ["1080p", "4k"] });
   });
 
   it("注册进内置档案，按 id 取得到；样片档案不带自己的样片规格，只带 sampleOf", () => {

@@ -116,7 +116,7 @@ async function makeSample(h: Host) {
     createdAt: restored.result.provenance!.timestamp, extras: { ...JSON.parse(JSON.stringify(request.extras)), projectId } });
   expect(restored.result).toMatchObject({ durationSeconds: 5.25, provenance: { cost: { amount: 3, currency: "credits", unit: "actual" } } });
   expect(sampleRowOf(restored)?.sample).toEqual(sample);
-  expect(sampleExpiry(sample.createdAt, sample.archetype.sampleOf.spec.ttlHours, sample.createdAt + 1)).toMatchObject({ kind: "days", count: 2 });
+  expect(sampleExpiry(sample.createdAt, sample.archetype.sampleOf.spec.ttlHours, sample.createdAt + 1)).toMatchObject({ kind: "days", count: 6 });
   expect(posts()).toHaveLength(1);
   const finalRequest = (id: string, resolution = "1080p") => {
     const final = { draftTaskId: sample.draftTaskId, resolution };

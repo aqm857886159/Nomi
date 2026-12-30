@@ -44,14 +44,14 @@ export const SEEDANCE_2_5_APIMART_ARCHETYPE: ModelArchetype = {
   sources: [
     {
       url: "https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md",
-      checkedAt: "2026-12-27",
+      checkedAt: "2026-12-30",
       vendorKey: "apimart",
-      covers: "480p / 720p (default) / 1080p / 4k; 2160p is invalid. Drafts use 480p; 4k finals require a 4k-capable draft channel.",
+      covers: "480p / 720p (default) / 1080p / 4k; 2160p is invalid. Drafts use 480p and expire 7 days after creation; 4k finals require a 4k-capable draft channel.",
     },
     { url: "https://api.apimart.ai/api/pricing/model?model=doubao-seedance-2.5", checkedAt: "2026-12-06", vendorKey: "apimart", covers: "Resolution prices include 4K and 4K-input." },
   ],
   // 4k 需要原样片的通道支持。只在收到明确拒绝后提示改选，不自动另发。
-  sampleMode: { ttlHours: 72, draftResolution: "480p", finalResolutions: ["1080p", "4k"] },
+  sampleMode: { ttlHours: 168, draftResolution: "480p", finalResolutions: ["1080p", "4k"] },
   defaultModeId: "t2v",
   transportTaskKind: "text_to_video",
   identifierPatterns: ["doubao-seedance-2.5", "doubao-seedance-2-5"],

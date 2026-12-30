@@ -260,7 +260,7 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
   const resolution = choice !== blocked && spec.finalResolutions.includes(choice) ? choice : sampleFinalResolution(spec)
   React.useEffect(() => { if (choice !== resolution) setChoice(resolution) }, [choice, resolution])
   // 每秒按同一格时钟算一次，只在小标要换字 / 换色时重渲。
-  const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now, sample.remoteExpiresAt)))
+  const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now)))
   const expiry = React.useMemo(() => JSON.parse(expiryKey) as SampleExpiry | null, [expiryKey])
   React.useEffect(() => { setActionError('') }, [node.id, node.status, sample.draftTaskId, run?.phase])
   const expired = expiry?.kind === 'expired'

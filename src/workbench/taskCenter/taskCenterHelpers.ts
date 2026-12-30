@@ -275,7 +275,7 @@ export function readSettlementAndSample(
   const resultModel = typeof result?.model === 'string' && result.model.trim() ? result.model.trim() : undefined
   const sampleFacts = node && result && result.type === 'video' && result.taskId ? sampleFactsOf(node, result) : null
   const expiry = sampleFacts
-    ? sampleExpiry(sampleFacts.createdAt, sampleFacts.archetype.sampleOf.spec.ttlHours, now, sampleFacts.remoteExpiresAt)
+    ? sampleExpiry(sampleFacts.createdAt, sampleFacts.archetype.sampleOf.spec.ttlHours, now)
     : null
   const sampleFinalRequest = sampleFacts && expiry?.kind !== 'expired'
     ? { draftTaskId: sampleFacts.draftTaskId, resolution: sampleFinalResolution(sampleFacts.archetype.sampleOf.spec) }
