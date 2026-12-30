@@ -4,6 +4,7 @@ import { findModelOptionByIdentifier } from '../../../config/modelOptionResolver
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotAspect, planDefaultAspect, resolveShotParams } from '../../generationCanvas/agent/storyboardShotScope'
 import { composerEntryIndex, storyboardComposerControls, storyboardComposerMeta } from './shotRow/storyboardComposerModel'
+import { localizeAutoOption } from '../../generationCanvas/nodes/parameterOptionPresentation'
 import { isParameterControl } from '../../generationCanvas/nodes/controls/parameterControlModel'
 import { aspectRatioControlsOf, isAutoOptionValue, offeredAspectRatios, placeAspectRatio, shapeControlKey } from '../../../../electron/shared/aspectRatioValue'
 
@@ -34,11 +35,13 @@ export function projectAspectOptions(
 }
 
 /** 同一份下拉值供整片画幅和持久化属性门使用；空串明确表示按模型默认。 */
-export function storyboardBulkAspectOptions(derived: readonly string[] | null, current: string): Array<{ value: string; label: string; disabled?: boolean }> {
+export function storyboardBulkAspectOptions(derived: readonly string[] | null, current: string, autoLabel: string): Array<{ value: string; label: string; disabled?: boolean }> {
+  // 存的值原样留着，只换给人看的字：自动那一档和底栏、面板同一个说法。
+  const label = (value: string): string => localizeAutoOption(value, value, autoLabel).text
   return [
     { value: '', label: '' },
-    ...[...new Set(derived ?? [])].filter(Boolean).map(value => ({ value, label: value })),
+    ...[...new Set(derived ?? [])].filter(Boolean).map(value => ({ value, label: label(value) })),
     // 旧值照常显示，不因切换连接重写项目。已知不在交集里的值不能再选。
-    ...(current && !derived?.includes(current) ? [{ value: current, label: current, disabled: derived !== null }] : []),
+    ...(current && !derived?.includes(current) ? [{ value: current, label: label(current), disabled: derived !== null }] : []),
   ]
 }

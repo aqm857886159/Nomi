@@ -62,7 +62,7 @@ import { nodeMadeWith } from "../../src/workbench/generationCanvas/spend/nodeMad
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { materializeShotRow, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
-import { projectAspectOptions } from "../../src/workbench/creation/storyboard/storyboardBulkAspectOptions";
+import { projectAspectOptions, storyboardBulkAspectOptions } from "../../src/workbench/creation/storyboard/storyboardBulkAspectOptions";
 
 const capture = installFetchCapture();
 const NOW = "2026-12-31T00:00:00.000Z";
@@ -195,6 +195,11 @@ describe("画幅：目录里每个有画幅的模型都列得出、写得出、�
     else if (portrait && !listed.includes(portrait)) wrong.push(`① 整片画幅没列出 ${portrait}：${listed.join(" ")}`);
     const unplaceable = listed.filter((value) => placeAspectRatio({ aspect_ratio: value }, aspectRatioControlsOf(cell.mode.params)).outcome !== "placed");
     if (unplaceable.length) wrong.push(`① 列了做不了的：${unplaceable.join(" ")}`);
+    for (const lng of ["zh-CN", "en"] as const) {
+      const autoLabel = i18n.t("generationCommon.parameters.auto", { lng });
+      const raw = storyboardBulkAspectOptions(listed, "", autoLabel).map((option) => option.label).filter((label) => label !== autoLabel && /^(auto|adaptive)/i.test(label));
+      if (raw.length) wrong.push(`⑤ ${lng} 下拉露出原值：${raw.join(" ")}`);
+    }
     if (shape) {
       if (!written || !headline.split(" · ").includes(written)) wrong.push(`② 底栏没写画幅 ${written}：「${headline}」`);
       if (!written || !card.split(" · ").includes(written)) wrong.push(`③ 确认卡没写画幅 ${written}：「${card}」`);
