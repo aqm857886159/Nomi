@@ -630,7 +630,7 @@ describe('写完分镜后全片改竖', () => {
     expect(selectPrimaryAspect(store())).toBe('9:16')
   })
 
-  it.each(['未指定', '保存重开', '同值手选', '明定整片横版', '项目先选横版', '手调时间轴', '旧档横版'] as const)('%s：两镜均改竖后，预览、按顺序排好都尊重明确选择', async mode => {
+  it.each(['未指定', '保存重开', '首镜明设后追加同值', '整片明设后追加同值', '同值手选', '明定整片横版', '项目先选横版', '手调时间轴', '旧档横版'] as const)('%s：两镜均改竖后，预览、按顺序排好都尊重明确选择', async mode => {
     resetAdoptionRegistry()
     const wide = { ...twoShots(), aspectRatio: '16:9' }
     if (mode === '项目先选横版') store().setCompositionAspect('16:9')
@@ -639,6 +639,16 @@ describe('写完分镜后全片改竖', () => {
         id: designId, documentId: 'doc', title: wide.title, plan: wide, committed: false, status: 'draft',
         sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1,
       }] })
+    } else if (mode === '首镜明设后追加同值' || mode === '整片明设后追加同值') {
+      const [first, second] = wide.shots.map(shot => ({ ...shot, params: { aspect_ratio: '16:9' } }))
+      const initial = mode === '整片明设后追加同值' ? wide : twoShots()
+      expect(upsert(designId, { ...initial, shots: [first!] })).toMatchObject({ status: 'saved' })
+      expect(extendAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId, subjects: [second!] }))
+        .toMatchObject({ status: 'saved', savedRows: [{ shotId: 'shot-2', aspect: '16:9' }] })
+      expect(patchAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId, shotId: 'shot-1', patch: { prompt: '看向窗外' } }))
+        .toMatchObject({ status: 'saved', savedRows: [{ shotId: 'shot-1', aspect: '16:9' }] })
+      const draft = designs()[0]!.plan
+      expect(draft.shots.map(shot => resolveShotParams(draft, shot).aspect_ratio)).toEqual(['16:9', '16:9'])
     } else {
       expect(upsert(designId, mode === '明定整片横版' ? wide : twoShots())).toMatchObject({ status: 'saved' })
     }
@@ -665,7 +675,7 @@ describe('写完分镜后全片改竖', () => {
     const placed = await arrangeStoryboardToTimeline({ storyboardDesignId: designId })
     expect(placed).toMatchObject({ ok: true, placed: 2 })
     expect(placed.sent.map(clip => clip.nodeId)).toEqual(['video-1', 'video-2'])
-    const expected = mode === '未指定' || mode === '保存重开' ? '9:16' : '16:9'
+    const expected = mode === '未指定' || mode === '保存重开' || mode === '首镜明设后追加同值' ? '9:16' : '16:9'
     expect({ preview, placed: selectPrimaryAspect(store()) }).toEqual({ preview: expected, placed: expected })
     if (mode !== '手调时间轴') expect(planDefaultAspect(saved)).toBe(expected)
     if (mode === '手调时间轴') expect(store().timeline.aspectAuthority).toBe('explicit')
