@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { gitNameStatus } from './lib/gitPaths.mjs'
+import { gitNameStatus, gitPaths } from './lib/gitPaths.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
 
 const REPO = 'aqm857886159/Nomi'
@@ -26,7 +26,7 @@ function commandsAt(cwd, rev) {
 }
 
 function lintRulesAt(cwd, rev) {
-  const files = git(cwd, 'ls-tree', '-r', '--name-only', rev, '--', ...LINT_HOMES).split('\n').filter((file) => file && !/[.-]test\./.test(file))
+  const files = gitPaths(['ls-tree', '-r', '--name-only', rev, '--', ...LINT_HOMES], { cwd }).filter((file) => !/[.-]test\./.test(file))
   return files.flatMap((file) => git(cwd, 'show', `${rev}:${file}`).split('\n')).filter((line) => LINT_RULE.test(line)).map((line) => line.trim())
 }
 
