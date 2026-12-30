@@ -543,7 +543,7 @@ export default function DocumentListSidebar(): JSX.Element {
                           </span>
                           {excerpt ? (
                             <span
-                              className="mt-0.5 line-clamp-2 block break-words text-caption leading-[1.45] text-nomi-ink-60"
+                              className="mt-0.5 line-clamp-2 break-words text-caption leading-[1.45] text-nomi-ink-60"
                               data-document-excerpt="true"
                               data-board="docs-drawer.doc-excerpt"
                             >
