@@ -90,6 +90,9 @@ const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabil
  */
 const TRANSLATOR_CONSUMED = {
   'check_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；域内宿主只接收自己的 jobId/operationId，不再次选择任务域',
+  'check_job/untilDone': 'laneExtendedDesktopPorts 在预检期自己消费（等到没有在跑的再读一次）；域内宿主只管读，不知道有人在等',
+  'add_shots/filmTableId': 'draftShotsProjection 把它和每一镜的 filmRowIds、durationSec 合成 storyboard.learnedFrom',
+  'add_shots/filmNote': '同上：合进 storyboard.learnedFrom.note；没给 filmTableId 就没有表可以写它',
   'cancel_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；laneExtendedDesktopPorts 先要求明确任务域，禁止用取消失败探测另一个域',
   'look_at_canvas/nodeIds': '读口照旧整张画布一份；laneCanvasTools 拿它决定回执里哪几张给整句提示词，不下传宿主',
   'read_script/scope': 'scope 是契约的 operation 判别值，翻译成 full/selection 后由方法名承载',
@@ -403,6 +406,8 @@ function fieldProbes(verb, published, minimal) {
         parent[key] = instanceFor(child, false)
         // 首帧模型只传给要求画首帧的镜头。在探针里实际要一张，才能检验模型有没有传下去。
         if (verb.name === 'add_shots' && key === 'firstFrameModel') attempt.shots[0].firstFramePrompt = 'still'
+        // 拆解表的行号归属于那张表：给一个表号，探针才检验得出 filmRowIds 真的落进了 storyboard.learnedFrom.rowIds。
+        if (verb.name === 'add_shots' && key === 'filmRowIds') attempt.filmTableId = 'table-1'
         const parsed = verb.schema.safeParse(attempt)
         if (parsed.success) probes.push({ path: pathLabel, field: key, args: parsed.data })
       } else if (isRecord(child) && child.type === 'object') {

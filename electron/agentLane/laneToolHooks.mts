@@ -7,9 +7,10 @@ import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
 import { sanitizeCapabilityErrorText, toolFailureAdvice, toolField } from '../shared/agentCapabilities/capabilityErrorProjection.js';
 import { modelToolCapabilityId } from '../shared/agentCapabilities/modelFacingTools.js';
 import { capabilityContractById } from '../shared/agentCapabilities/registry.js';
+import { TAKE_APART_VIDEO_CAPABILITY } from '../shared/agentCapabilities/takeApartVideo.js';
 import { LANE_APPROVAL_NOTE_TYPE, type LaneApprovalNote } from '../shared/agentLane/laneContracts.js';
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts.js';
-import { laneFailureOfThrown, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
+import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
 import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import { unchangedRead } from './laneContextBudget.mjs';
@@ -17,10 +18,12 @@ import { fallbackToolFailure, settleLaneToolResult, toolCallArgsInTranscript, tr
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
-import type { LaneExecutableTool } from './laneTools.mjs';
+import { stoppedToolFailure, type LaneExecutableTool } from './laneTools.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
 
+/** pi-agent-core `agent-loop.js`：停下以后还没跑起来的调用，正文就是这一句。 */
+const PI_ABORTED_RESULT = 'Operation aborted';
 type ToolRefusal = { block: true; reason?: string };
 type ToolResultMessage = Extract<AgentMessage, { role: 'toolResult' }>;
 
@@ -44,12 +47,13 @@ export function createLaneToolHooks(deps: {
   trace: ReturnType<typeof attachLaneTrace>;
   getLiveOperation: () => LiveLaneOperation | null;
   consumedContext: () => LaneComposerContext | undefined;
+  hasQueuedMessages: () => boolean;
   appendCustomDuringOrAfterRun: (customType: string, data?: JsonValue) => Promise<void>;
   publish: () => void;
 }) {
   const {
     session, options, tools, registeredToolNames, gate, turn, toolInput, toolAccessDenial, trace,
-    getLiveOperation, consumedContext, appendCustomDuringOrAfterRun, publish,
+    getLiveOperation, consumedContext, hasQueuedMessages, appendCustomDuringOrAfterRun, publish,
   } = deps;
   const directlyApplied = new Set<string>();
   const refuseTool = (name: string, reason: string): ToolRefusal => ({ block: true, reason: toolInput.refuse(name, reason) });
@@ -146,6 +150,12 @@ export function createLaneToolHooks(deps: {
             settle: (outcome) => gate.settleHold(toolCallId, outcome),
           };
         },
+        userWrote: hasQueuedMessages,
+        onProgress: (note) => {
+          if (preflightSignal.aborted) return;
+          trackRunningTool(op, { type: 'started', toolCallId, toolName, args });
+          if (trackRunningTool(op, { type: 'tool_execution_update', toolCallId, partialResult: { content: [{ type: 'text', text: note }] } })) publish();
+        },
       },
     );
     if (!signal?.aborted && op) {
@@ -165,7 +175,9 @@ export function createLaneToolHooks(deps: {
         content: [{ type: 'text', text: turn.unknownToolReply() }],
       };
     }
-    const failure = toolInput.failureOf({
+    // 还没轮到它跑（在准备、在等他点头）就叫停：pi 只留这一句，不经过 `tool_result`。
+    const stopped = toolResultText(message.content) === PI_ABORTED_RESULT;
+    const failure = stopped ? laneToolPublicFailure(stoppedToolFailure(message.toolName)) : toolInput.failureOf({
       toolName: message.toolName,
       toolCallId: message.toolCallId,
       args: toolCallArgsInTranscript(session.activeTranscript(), message.toolCallId),
@@ -217,11 +229,18 @@ export function createLaneToolHooks(deps: {
         const result = message ?? event.message;
         const stopOutcome = result.isError && getLiveOperation()?.creatorStops?.get(result.toolCallId);
         if (!stopOutcome) return message && { message };
+        // Keep the shot to resume from, without treating a pending write as a confirmed stop.
+        const progress = stopOutcome === 'check' && result.toolName === TAKE_APART_VIDEO_CAPABILITY.aliases.pi
+          ? laneToolFailureOf(result.details) : undefined;
         // One durable result for executed and gated calls. Keep pi's isError and model content unchanged.
         const details = {
           ...(isRecord(result.details) ? result.details : {}),
           stopOutcome,
-          ...(stopOutcome === 'check' ? { failure: { code: 'capability_receipt_unresolved' } } : {}),
+          ...(stopOutcome === 'check' ? { failure: {
+            code: 'capability_receipt_unresolved',
+            ...(progress?.code === 'capability_cancelled' && progress.creatorSentence
+              ? { creatorSentence: progress.creatorSentence } : {}),
+          } } : {}),
         } as JsonValue;
         return { message: { ...result, details } };
       });

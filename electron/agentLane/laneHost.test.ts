@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { extendedLaneInputs } from '../../tests/setup/extendedLanePorts'
+import { desktopT } from '../desktopStrings'
 import { createAskUserLaneTools } from './laneAskUserTool'
 import { createLaneExtendedDesktopPorts } from './laneExtendedDesktopPorts'
 import { modelFacingToolSpecs } from '../shared/agentCapabilities/modelFacingToolRegistry'
@@ -63,13 +64,15 @@ it.for([
   if (name === 'generate') expect(withdrawPresentation).toHaveBeenCalledExactlyOnceWith('op-1', 'user_wrote')
 })
 
-it.for(['stop', 'window', 'pending', 'write', 'cancelled-elsewhere', 'failed', 'completed', 'late-stop'] as const)(
+it.for(['stop', 'window', 'pending', 'write', 'film', 'cancelled-elsewhere', 'failed', 'completed', 'late-stop'] as const)(
   'persists the outcome of the actual call across restart and another turn · %s',
   async (scenario, { onTestFinished }) => {
     const projectDir = makeTempDir('lane-stop-receipt-')
     onTestFinished(() => cleanupTestTemp(projectDir))
-    const name = scenario === 'pending' ? 'ask_user' : scenario === 'write' ? 'move_clips' : 'preview_timeline'
+    const name = scenario === 'film' ? 'take_apart_video'
+      : scenario === 'pending' ? 'ask_user' : scenario === 'write' ? 'move_clips' : 'preview_timeline'
     const args = name === 'ask_user' ? { questions: [{ question: '要横屏还是竖屏？' }] }
+      : name === 'take_apart_video' ? { nodeId: 'video-1' }
       : name === 'move_clips' ? { moves: [{ clipId: 'clip-1', startFrame: 0 }] } : {}
     const http = await createHttpFixture([
       { type: 'tool', calls: [{ id: 'first', name, arguments: args }] },
@@ -80,7 +83,8 @@ it.for(['stop', 'window', 'pending', 'write', 'cancelled-elsewhere', 'failed', '
     let running: AbortSignal | undefined
     let stopAtSettlement: (() => void) | undefined
     const tools = name === 'ask_user' ? createAskUserLaneTools() : [
-      bindLaneTool(modelFacingToolSpecs('internal').find(tool => tool.name === name)!, async (_, { signal, toolCallId }) => {
+      bindLaneTool(modelFacingToolSpecs('internal').find(tool => tool.name === name)!, async (_, { signal, toolCallId, ifStopped }) => {
+        if (scenario === 'film') ifStopped?.(desktopT('agent.takeApartStoppedAt', { shot: 4 }))
         if (toolCallId === 'again' || scenario === 'completed' || scenario === 'late-stop') return { ok: true, text: 'Ten frames.' }
         if (scenario === 'failed') throw new Error('decoder failed')
         if (scenario === 'cancelled-elsewhere') throw new Error('capability_cancelled')
@@ -102,7 +106,7 @@ it.for(['stop', 'window', 'pending', 'write', 'cancelled-elsewhere', 'failed', '
     if (scenario === 'pending') {
       await vi.waitFor(() => expect(lane.projection().pending?.toolCallId).toBe('first'))
       await lane.execute({ kind: 'abort' })
-    } else if (scenario === 'stop' || scenario === 'window' || scenario === 'write') {
+    } else if (scenario === 'stop' || scenario === 'window' || scenario === 'write' || scenario === 'film') {
       await vi.waitFor(() => expect(running?.aborted).toBe(false))
       if (scenario === 'window') await lane.close()
       else await lane.execute({ kind: 'abort' })
@@ -122,6 +126,10 @@ it.for(['stop', 'window', 'pending', 'write', 'cancelled-elsewhere', 'failed', '
     const meta = laneToolMetaOf(first!)
     if (scenario === 'stop' || scenario === 'pending') expect(meta).toMatchObject({ stopOutcome: 'stopped' })
     else if (scenario === 'write') expect(meta).toMatchObject({ stopOutcome: 'check', failure: { code: 'capability_receipt_unresolved' } })
+    else if (scenario === 'film') expect(meta).toMatchObject({
+      stopOutcome: 'check',
+      failure: { code: 'capability_receipt_unresolved', creatorSentence: desktopT('agent.takeApartStoppedAt', { shot: 4 }) },
+    })
     else expect(meta).not.toHaveProperty('stopOutcome')
     if (scenario === 'cancelled-elsewhere') expect(meta?.failure?.code).toBe('capability_cancelled')
     if (scenario === 'failed') expect(meta?.failure?.code).toBe('tool_execution_failed')

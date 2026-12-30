@@ -216,7 +216,9 @@ function codeSentence(t: Translate, code: string): string {
 
 /** 行尾摘要：一句话，不带结构化细节（展开体才摆细节）。 */
 export function laneToolFailureSummary(t: Translate, failure: LaneToolPublicFailure): string {
-  if (failure.creatorSentence) return failure.creatorSentence
+  if (failure.creatorSentence) return failure.code === 'capability_receipt_unresolved'
+    ? [codeSentence(t, failure.code), failure.creatorSentence].join(' ')
+    : failure.creatorSentence
   // 起草被拒、且抛出时就定了原因：说原因（「没有这个模型」「时长要在 4–15 秒之间」），不说「不接受这组参数」。
   const reason = failure.problem ? problemSentence(t, failure.problem) : undefined
   if (reason) return reason
@@ -235,7 +237,7 @@ export function laneToolFailureSummary(t: Translate, failure: LaneToolPublicFail
  * 用户文稿正文、素材路径都可能在参数里）。
  */
 export function laneToolFailureDetail(t: Translate, failure: LaneToolPublicFailure): string {
-  if (failure.creatorSentence) return failure.creatorSentence
+  if (failure.creatorSentence) return laneToolFailureSummary(t, failure)
   // 有闭合原因时，原因句 + 它自己的那一行就是全部：字段行说的是同一件事，再印一遍只会更长。
   const reason = failure.problem ? problemSentence(t, failure.problem) : undefined
   if (reason && failure.problem) return [reason, ...problemDetailLines(t, failure.problem)].join('\n')

@@ -291,6 +291,10 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/capabilityCore/shotStills.ts",
+      "reason": "一镜的静帧在画布草稿里怎么落：自己一行、照那一镜的人物卡和产品图、出好了接回那一镜"
+    },
+    {
       "path": "electron/capabilityCore/canvas*",
       "reason": "画布领域的读写能力：节点工厂、版式、画布图、读写面端口与传输适配"
     },
@@ -607,6 +611,10 @@
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
+      "path": "electron/shared/agentCapabilities/takeApartVideo.ts",
+      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
       "path": "electron/shared/agentCapabilities/taskReference.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -648,6 +656,10 @@
     },
     {
       "path": "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/takeApartVerb.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
@@ -1105,6 +1117,14 @@
     {
       "path": "electron/shared/canvas/externalCanvasWrite.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/filmRhythm.ts",
+      "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/remake.ts",
+      "reason": "照着原片拍的新片：哪一镜照原片哪几行、哪几镜他说不拍了"
     },
     {
       "path": "electron/shared/canvas/anchorBible.ts",
@@ -2067,6 +2087,10 @@
       "reason": "项目素材库：导入、本地化、解码判定、素材声明与引用"
     },
     {
+      "path": "electron/agentLane/laneTakeApart.ts",
+      "reason": "拆参考片：助手起拆、等报价点头、陪着读到第几镜、停了读过的留着"
+    },
+    {
       "path": "electron/video/deconstruct*",
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
@@ -2527,6 +2551,18 @@
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
     },
     {
+      "path": "src/workbench/ai/pointer/RemakeFilmCards.tsx",
+      "reason": "对话里照片子拍的三张卡：先拍的那一镜、新旧两条挑一条、片子剪好了，都指向画布上那几镜"
+    },
+    {
+      "path": "src/workbench/ai/pointer/RemakePicturesCard.tsx",
+      "reason": "对话里照片子拍的一张卡：参考图出好了放大给他认，指向画布上那几张图；放大看用现成的素材预览窗"
+    },
+    {
+      "path": "src/workbench/ai/pointer/remakeFilmFacts.ts",
+      "reason": "对话里照片子拍的三张卡：先拍的那一镜、新旧两条挑一条、片子剪好了，都指向画布上那几镜"
+    },
+    {
       "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
     },
@@ -2545,6 +2581,10 @@
     {
       "path": "src/workbench/ai/v4/agentPanelSpendCard*",
       "reason": "付费卡的领域投影（D2）：出价 × 那几镜节点的事实 → 标题、一行只读摘要、主按钮、说明行"
+    },
+    {
+      "path": "src/workbench/ai/v4/remakeSpendCard.ts",
+      "reason": "付费卡的领域投影：照片子拍时写清拍第几镜、哪几张产品图带上了、哪一镜没带"
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4SpendCard*",
@@ -4026,6 +4066,30 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/FilmFrame.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/LoopingClip.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/RemadeRow.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/RemadeTable.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/ReshootMenu.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/shotTable/Shot*",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -4040,6 +4104,26 @@
     {
       "path": "src/workbench/generationCanvas/nodes/shotTable/factBridge.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/remadeSummary.ts",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/remadeText.ts",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/remadeShots.ts",
+      "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/reshootChoices.ts",
+      "reason": "重拍一镜：替他把话说给助手，挑哪一档、约多少钱"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/reshootRequest.ts",
+      "reason": "重拍一镜：替他把话说给助手，挑哪一档、约多少钱"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/shotTable/selectShotTableRows.ts",
@@ -4260,6 +4344,10 @@
     {
       "path": "src/workbench/generationCanvas/spend/confirmEnter.ts",
       "reason": "画布上的花钱确认：哪一下回车算点头花钱（⌘ 回车发送的连发不算）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/filmCost.ts",
+      "reason": "一条片子花了多少、还要约多少：按每一镜的价目和已扣的钱算，各家积分不相加"
     },
     {
       "path": "src/workbench/generationCanvas/spend/nodeMadeWith.ts",
@@ -5071,6 +5159,10 @@
     },
     {
       "path": "src/workbench/capability/uncertainPriorTrialSpendCard.ts",
+      "reason": "能力落地到画布 / 分镜的渲染层写入点"
+    },
+    {
+      "path": "src/workbench/capability/takeApartVideoOp.ts",
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
     {
@@ -7018,7 +7110,19 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/shotTable/RemadeChatStage.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/shotTable/RemadeStage.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/shotTable/states/01-table.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/shotTable/states/02-chat.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
@@ -9372,6 +9476,26 @@
       "revisitWhen": "画板文档尺寸不再跟着画框走（例如画框只做视图缩放、尺寸只由比例和尺寸框决定），或节点外壳把「拖把手结束」交给节点自己处理时，删掉这份判定，改在拖完那一下提交。"
     },
     {
+      "id": "resident-agent-launchers",
+      "capability": "别处点一下，由常驻助手替他把那句话说出去：创作页的「拆分镜」，拆解表上的「重拍」，对话里的「用新的」",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/resident/useResidentLaunchers.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 的 useEffect 与 Zustand 的 workbenchStore：登记和摘掉都直接用它们，没有自写订阅或事件总线",
+          "source": "src/workbench/workbenchStore.ts"
+        },
+        {
+          "name": "助手面板自己的 send：说出去、排队、失败怎么显示照旧归它一处，这里只递一句话",
+          "source": "src/workbench/ai/v4/useAgentPanelV4Actions.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：哪一句话替他说、在哪个工作区才接得住、画布上收着的助手要不要先打开让他看见花多少，是 Nomi 的创作流程，没有现成库管这个。原来就写在常驻壳里，壳超过体积上限后原样拆出来。",
+      "revisitWhen": "发送入口能直接被别的界面调用、不再需要常驻壳登记自己时，删掉这个钩子和 workbenchStore 里的两个启动器。"
+    },
+    {
       "id": "agent-canvas-reference-version",
       "capability": "助手引用画布结果时，区分本次选择的版本与消息实际发出的版本",
       "status": "justified",
@@ -9716,7 +9840,7 @@
     },
     {
       "id": "send-cost-public-estimate",
-      "capability": "画布发送键、批量条和确认卡共用的约价。按节点最终请求询价，发送键显示单项估价，批量条和确认卡按单位展示所选项的合计及未计入的未知项数。",
+      "capability": "画布发送键、批量条和确认卡共用的约价。按节点最终请求询价，发送键显示单项估价，批量条和确认卡按单位展示所选项的合计及未计入的未知项数；拆解表表底把照着原片拍的那几镜（读原片、参考图、每一镜、重拍）用同一份合计写成一行。",
       "status": "justified",
       "plan": "docs/plan/2026-11-17-cost-step1-estimate.md",
       "paths": [
@@ -9727,6 +9851,7 @@
         "src/workbench/generationCanvas/spend/useStarterClipPrice.ts",
         "src/workbench/generationCanvas/spend/useRewriteCost.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
+        "src/workbench/generationCanvas/spend/useFilmCost.ts",
         "src/workbench/generationCanvas/spend/sendCostFormat.ts",
         "src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx",
         "electron/shared/contracts/vendorPriceTotals.ts"
@@ -9987,6 +10112,30 @@
       ],
       "whyNotIntegrated": "领域约束：Nomi 同时维护对话文本模型偏好与图片/视频默认生成模型目录；通用设置库不认识 assistantModelPref 下架或停用后的自动续任规则与单发入口静音切换，必须由 1 份薄适配收口全部 4 处单发调用。",
       "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
+    },
+    {
+      "id": "lane-wait-for-paid-job",
+      "capability": "助手在同一轮里等已经发出去的出图 / 出片 / 导出做完，再接着做下一步；他打了字就放手，按停只是不等，已付的照出",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneWaitForJob.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的 sendMessage + triggerTurn（活做完时另起一轮叫醒助手）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/extensions.md:1648"
+        },
+        {
+          "name": "p-wait-for（按间隔问一次直到成立，带总时限）",
+          "source": "https://github.com/sindresorhus/p-wait-for"
+        },
+        {
+          "name": "画布那边的查结果等待 catalogTaskPolling（管的是一个供应商任务的收尾，在渲染层）",
+          "source": "src/workbench/generationCanvas/runner/catalogTaskPolling.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：等的是已经付过钱的活，放手的三种结局各有花钱上的意思——他插话 = 先答他、活照跑；按停 = 不等了、不取消；有一条没出来 = 别的照剪、不自己重拍。计时只用 Node 自带的 timers/promises，看进度只读任务账本那一份，没有第二套轮询供应商的代码。pi 的 triggerTurn 是一轮结束以后另起一轮，他会看到助手先说「做完了」又自己冒出来，而且这一轮记着的剧本和点头要重新交代；通用等待库只有「成立 / 超时」两种结局。",
+      "revisitWhen": "pi 提供「工具在后台跑、做完再把结果递回同一轮」的原语时"
     },
     {
       "id": "catalog-task-result-wait",

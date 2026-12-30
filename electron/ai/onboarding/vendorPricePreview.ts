@@ -49,6 +49,12 @@ const LAYER_SPLIT_RESERVE_TIER: Readonly<Record<string, Readonly<Record<string, 
 };
 
 /**
+ * 读一张图大约用多少 token：这一路实测过的单次用量（`gemini-3.8-flash` 的前任读一镜：1178 进、1160 出，见 `electron/catalog/apimartTexts.ts` 文件头）。
+ * 读图按 token 结算，发之前不知道会写多长，所以只能乘官方单价给个约数；只给人看，不进授权、不进账本。
+ */
+const ONE_IMAGE_READING_TOKENS = { input: 1178, output: 1160 } as const;
+
+/**
  * 按 token 结算的图片模型，快照里只有出图那部分；每张输入图（含蒙版）另收。数 = 官方每张预扣 token × 价目接口 image_input 折后价，2026-12-27 核：
  * GPT Image 2.5 / 2.6 每张 1536 × 6.4 美元 / 百万（/en/api-reference/images/gpt-image-2.6/generation.md「The reservation estimates 1536 image input tokens per reference image」）；
  * Nano Banana 3 每张 1120 × 1.2 美元 / 百万（/en/api-reference/images/gemini-nano-banana-3/generation.md，media_resolution 默认 high）。
@@ -549,6 +555,13 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   if (payload?.request?.kind === "prompt_refine") return roughRewritePrice(model, payload.request.prompt, snapshot, vendorName);
   // 音频只对快照已收录的目录行查公开价。其余音频仍只用用户填价。
   const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
+  // 读一张图（拆片逐镜读画面、反推提示词）：目录行带着官方 token 单价，乘一次读图的实测用量给约数。
+  if (snapshot && payload.request.kind === "image_to_prompt" && model?.tokenPricing) {
+    const { inputPerMTokUsd, outputPerMTokUsd, source } = model.tokenPricing;
+    const usd = (ONE_IMAGE_READING_TOKENS.input * inputPerMTokUsd + ONE_IMAGE_READING_TOKENS.output * outputPerMTokUsd) / 1e6;
+    const rough = snapshot.unit === "usd" ? buildSnapshotRoughQuote("image", "official-token", usd, { ...snapshot, asOf: source.checkedAt }, source.url, undefined, vendorName) : null;
+    return rough ? { ...rough, perCall: true } : null;
+  }
   if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
   if (requestKind === "audio" && (!model || snapshot.models[snapshotModelId(snapshot, model.modelKey)]?.category !== "audio")) return null;
   if (snapshot.coverage === "listed-models" && (!model || !snapshot.models[snapshotModelId(snapshot, model.modelKey)])) return null;

@@ -150,14 +150,17 @@ export type ToolReceipt = Readonly<{
    */
   notice?: string
   /**
-   * 这一行是 `generate` 交出去的那一次出价（工具结果信封里的 `operationId`，`laneViewModel` 是唯一产地）。
+   * 这一行是 `generate` 交出去的那一次出价（工具结果信封里的单号和回号，`laneViewModel` 是唯一产地）。
    * 这一行下面挂这一次生成的那一组镜头（一行一个，实时读节点，点了照样定位；SpendAskSplit 板 chat.rows / chat.receipt），
    * 画在流水行外面、不随过程行收起：出价开着时是等确认的那一批，关了以后同一组下面加一行「✓ 已发出 N 段」。
    */
-  generation?: Readonly<{ operationId: string; stopped?: true }>
+  generation?: GenerationOffer
   /** 这一行写成（或改过）的那份分镜。这一回合末尾挂着指到它的那一条（`StoryboardPointer`）。 */
   storyboard?: WrittenStoryboard
 }>
+
+/** 一次出价：哪一单（`operationId`）的哪一回（`presentationId`）。同一单可以分几回问；升级前的对话没记哪一回，就当最后一回。 */
+export type GenerationOffer = Readonly<{ operationId: string; presentationId?: string; stopped?: true }>
 
 /** 写进哪一份。`documentId` = 他说那句话时看着的原稿；缺席 = 在画布 / 剪辑页说的，写出来的是画布上的草稿镜头。 */
 export type WrittenStoryboard = Readonly<{ operationId: string; documentId?: string }>
@@ -317,6 +320,8 @@ export type V4FlowItem = { readonly identity?: string } & (
       kind: 'process'; label: string; segments: readonly string[]; running?: boolean; toolCount?: number; retries?: number; elapsed?: string
       /** 哪一步没成（「准备生成没成」）：只算**还没解决**的失败，回合落定后才有。写在收起的那一行上，过程行不自己展开。 */
       failed?: string
+      /** 他叫停或关了软件，停在这儿：`label` 就是停在哪、怎么接着来那一句。不是失败。 */
+      stopped?: true
       /** 回合**进行中**、这一步正在重来时，展开过程行才看见的那句灰字。 */
       retryNote?: string
       details?: readonly { item: V4FlowItem; index: number }[]

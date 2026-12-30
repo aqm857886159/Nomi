@@ -53,7 +53,9 @@ function toolGroupFor(receipts: readonly ToolReceipt[], t: Translate): V4FlowIte
       : normalizedLastStatus
   // 原因取**第一条**失败的摘要：后面几次是同一个错的复读，第一条才是模型撞上的那堵墙。
   const reason = failures[0]?.summary
-  const trailing = allFailed
+  // 全停在同一个词上（都是「中断」）就写那个词：他自己叫停的几步不是「全部失败」。
+  const said = (allFailed || allDenied) && receipts.every((receipt) => receipt.trailing === last.trailing) ? last.trailing : undefined
+  const trailing = said ? said : allFailed
     ? t('agentPanelV4.toolGroupAllFailed')
     : allDenied
       ? t('agentPanelV4.toolGroupAllDenied')
@@ -110,9 +112,10 @@ function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<Too
   return out
 }
 
-/** 只认宿主的停止回执和旧生成单的停止指针。未标明来由的工具错误仍按失败显示。 */
+// 「待核对」优先。旧生成单认停止指针，关闭时的读片进度认工具留下的具名回执；裸取消码可能来自别处。
 const stoppedByUser = (receipt: ToolReceipt): boolean => receipt.stopOutcome !== 'check'
-  && (receipt.stopOutcome === 'stopped' || receipt.generation?.stopped === true)
+  && (receipt.stopOutcome === 'stopped' || receipt.generation?.stopped === true
+    || (receipt.failure?.code === 'capability_cancelled' && Boolean(receipt.failure.creatorSentence)))
 
 type FlowTiming = {
   turns: readonly { turnId: string; createdAt: string; updatedAt: string }[]
@@ -251,11 +254,13 @@ export function collapseV4Flow(
         : unresolved.length === 1 && t('agentPanelV4.processFailed', { name: unresolved[0]!.label }),
       checks.length > 0 && t('agentPanelV4.spendCard.pointerUnclear'),
     ].filter(Boolean).join(' · ')
-    const stopped = !running && !failed && !retried.length && receipts.some(stoppedByUser)
-      && !stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')
-    const summaryLabel = retried.length
-      ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
-      : stopped ? t('agentPanelV4.stoppedNotice') : t('agentPanelV4.processSummary', { count: receipts.length })
+    // 拆片的中断句带着镜号，比通用的停止提示更具体。真正的失败和待核对仍优先。
+    const progress = last.failure?.code === 'capability_cancelled' && stoppedByUser(last) ? last.summary : undefined
+    const stopped = !running && !failed && (progress || (!retried.length && receipts.some(stoppedByUser)
+      && !stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')))
+    const summaryLabel = stopped ? progress ?? t('agentPanelV4.stoppedNotice')
+      : retried.length ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
+      : t('agentPanelV4.processSummary', { count: receipts.length })
     out.push({
       identity: stretch[0]?.identity ? `${stretch[0].identity}:process` : undefined, kind: 'process', running, toolCount: receipts.length, retries: retried.length,
       ...(failed ? { failed } : {}),
@@ -272,6 +277,7 @@ export function collapseV4Flow(
         summaryLabel,
         t,
       }),
+      ...(stopped ? { stopped: true as const } : {}),
       ...(elapsed ? { elapsed } : {}), details,
       segments: work.flatMap(item => item.kind === 'thinking' ? [item.meta || item.label] : []),
     })

@@ -275,7 +275,7 @@ export function prepareGenerationRequest(input: {
   );
   const label = input.residueLabel ?? `${model.modelKey}/${modeId || "-"}`;
   const { extras, checkedVideoMode } = prepareHeadlessTaskParams(
-    assertNoReferenceResidueBeforeSend(input.request.extras, label),
+    assertNoReferenceResidueBeforeSend(input.request.extras, label, input.request.kind),
     referenceSelection,
     mapping?.create?.defaultParams,
     mapping?.create?.body,

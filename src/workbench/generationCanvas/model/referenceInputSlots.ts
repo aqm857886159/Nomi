@@ -12,7 +12,7 @@ import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNo
 import { resolveReferencePlacement, resolveReferenceSlots } from '../runner/referenceSlots'
 import { isImageUploadSlot, withReferenceList } from '../nodes/controls/referenceList'
 import { effectiveArchetypeModeWithInputs, referenceSlotAccept, referenceSlotStorage, type ArchetypeMode } from '../nodes/controls/archetypeMeta'
-import { readParameterReferenceSlots, parameterReferenceMetaPatch } from './parameterReferenceSlots'
+import { readParameterReferenceSlots, parameterReferenceMetaPatch, resolveParameterReferenceAssignments } from './parameterReferenceSlots'
 import { resultUrl } from '../runner/referenceUrl'
 import { archetypeForNode, edgeModeForReferenceRole, referenceDemandForRole } from '../agent/referenceEdgeCapability'
 
@@ -136,6 +136,42 @@ function edgeReferenceInputs(
     }
   }
   return inputs
+}
+
+export type CarriedReference = Readonly<{
+  url: string | null
+  kind: ReferenceInputKind
+  /** 连着画布上哪张卡；直接放进自己格子里的没有。 */
+  sourceNodeId?: string
+}>
+
+/**
+ * 这一镜照此刻的样子发出去会带哪几件参考（连着的、放在自己格子里的都算；连着但还没出图的 url 是 null）。
+ * 空 = 一件都不带。放不进当前生成方式的不算——它不会发。
+ */
+export function carriedReferences(
+  target: GenerationCanvasNode,
+  nodes: readonly GenerationCanvasNode[],
+  edges: readonly GenerationCanvasEdge[],
+): CarriedReference[] {
+  return [
+    ...resolveReferenceSlots(target, nodes as GenerationCanvasNode[], edges as GenerationCanvasEdge[])
+      .flatMap((slot) => slot.fills.map((fill) => ({
+        url: fill.url, kind: referenceSlotAccept(slot.slotKind), ...(fill.origin.type === 'edge' ? { sourceNodeId: fill.origin.sourceNodeId } : {}),
+      }))),
+    ...resolveParameterReferenceAssignments(target, nodes, edges).flatMap(({ slot, edge }) => {
+      const url = edge ? resultUrl(nodes.find((node) => node.id === edge.source)?.result) || null : target.meta?.[slot.key]
+      return edge || (typeof url === 'string' && url)
+        ? [{ url: typeof url === 'string' ? url : null, kind: slot.mediaKind ?? 'image' as const, ...(edge ? { sourceNodeId: edge.source } : {}) }]
+        : []
+    }),
+  ]
+}
+
+/** 一批镜里别的都带着参考、只有它们一件没带的那几个：发之前要看得见，不然那一镜是盲拍。整批都没带就不算（本来就是纯文字拍）。 */
+export function shotsLeftWithoutReferences(carried: ReadonlyMap<string, readonly CarriedReference[]>): ReadonlySet<string> {
+  const bare = [...carried].flatMap(([id, references]) => references.length ? [] : [id])
+  return new Set(bare.length < carried.size ? bare : [])
 }
 
 /** 节点此刻在用的所有参考地址（连线 + 自己槽里的值）。 */

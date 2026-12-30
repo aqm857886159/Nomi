@@ -110,6 +110,8 @@ export type RunGenerationNodeOptions = GenerationRunInputOptions & {
   batchId?: string
   /** 这次运行所属的项目（提交那一刻签发的完整绑定）。**必填**：运行期间只认它，不重读当前项目。 */
   target: RunProjectTarget
+  /** 片子里排着的那一条先不换：新的先给他看，他说行才换进去（助手替他重拍）。缺省 = 出好就换上（他自己点的重新生成）。 */
+  keepsCut?: true
 }
 
 class QueueGateStoppedError extends Error {}
@@ -255,7 +257,7 @@ export async function runGenerationNode(
     // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
     // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
     const latest = results[results.length - 1]!
-    whenRunTargetLoaded(target, () => {
+    if (!options.keepsCut) whenRunTargetLoaded(target, () => {
       const live = useGenerationCanvasStore.getState()
       const current = live.nodes.find(node => node.id === id)
       if (current?.result?.id !== latest.id) return
@@ -358,9 +360,6 @@ export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'led
   ) => void
 }
 
-
-
-
 /**
  * Run a batch of generation nodes with bounded concurrency. Each node
  * goes through the same submission and failure handling as `runGenerationNode`,
@@ -428,6 +427,7 @@ export async function runGenerationNodesBatch(
           executor: options.executor,
           target: options.target,
           ...(options.claimAdmittedByHost ? { claimAdmittedByHost: true as const } : {}),
+          ...(options.keepsCut ? { keepsCut: true as const } : {}),
           ...(options.canvasConsents?.has(nodeId) ? { ledger: 'run' as const, ...options.canvasConsents.get(nodeId)! } : {}),
           ...(options.batchId ? { batchId: options.batchId } : {}),
         })
