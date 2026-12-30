@@ -86,6 +86,37 @@ describe("autoSaveAssetToDisk", () => {
     expect(probe).toHaveBeenCalledExactlyOnceWith(dir);
   });
 
+  it.each([
+    ["关闭", false, false],
+    ["关闭再开", false, true],
+    ["改目录", true, false],
+    ["改目录再换回", true, true],
+  ] as const)("%s后，取字节中的同名任务不再写旧目录或改投新目录", async (_what, move, restore) => {
+    const other = path.join(root, "另一个目录");
+    fs.mkdirSync(other);
+    const original = path.join(dir, "镜头.png");
+    fs.writeFileSync(original, "原来的");
+    // fetchAssetBytes 返回已兑现的 Promise，两个 await 都要等本轮同步修改结束才会继续。
+    const pending = ["a", "b"].map((id) => autoSaveAssetToDisk(`nomi-local://asset/test/${id}.png`, "镜头"));
+    expect(mocks.fetchAssetBytes).toHaveBeenCalledTimes(2);
+    setAutoSavePrefs({ enabled: move, dir: move ? other : dir });
+    if (restore) setAutoSavePrefs({ enabled: true, dir });
+
+    const results = await Promise.all(pending);
+    expect(fs.readdirSync(dir)).toEqual(["镜头.png"]);
+    expect(fs.readFileSync(original, "utf8")).toBe("原来的");
+    expect(fs.readdirSync(other)).toEqual([]);
+    const missed = { ok: false, reason: move || restore ? "failed" : "off" };
+    expect(results).toEqual([missed, missed]);
+
+    // 新任务仍可写，手动下载更新 lastDir 不影响它。
+    setAutoSavePrefs({ enabled: true, dir });
+    const fresh = autoSaveAssetToDisk("nomi-local://asset/test/c.png", "镜头");
+    rememberDownloadDir(other);
+    await expect(fresh).resolves.toEqual({ ok: true, path: path.join(dir, "镜头-1.png") });
+    expect(fs.readFileSync(path.join(dir, "镜头-1.png"), "utf8")).toBe("x");
+  });
+
   it("开着 → 复制进选好的文件夹；同名的排 -1、-2，不互相顶掉", async () => {
     for (const name of ["镜头.png", "镜头-1.png", "镜头-2.png"]) {
       await expect(autoSaveAssetToDisk("https://x.com/a.png", "镜头")).resolves.toEqual({ ok: true, path: path.join(dir, name) });

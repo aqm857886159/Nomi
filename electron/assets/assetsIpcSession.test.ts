@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { FileClipboard } from './clipboardFilePaths'
@@ -12,7 +15,6 @@ vi.mock('electron', () => ({ clipboard: { read: mocks.readClipboard }, dialog: {
 } }))
 vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: mocks.trusted, assertTrustedUiSender: mocks.trusted }))
 vi.mock('./projectAssetStore', () => ({ copyProjectAsset: vi.fn(), importRemoteAsset: mocks.importRemote }))
-vi.mock('./downloadPrefs', () => ({ getAutoSavePrefs: vi.fn(), setAutoSavePrefs: vi.fn() }))
 vi.mock('./localFileImport', async importOriginal => ({
   ...await importOriginal<typeof import('./localFileImport')>(),
   importLocalFile: mocks.importFile,
@@ -28,6 +30,34 @@ describe('interactive asset IPC publication authority', () => {
   // 导入经中立的在途请求登记：sender 要有窗口的样子（生产里 event.sender 永远是 WebContents）。
   const sender = { id: 1, isDestroyed: () => false, once: () => undefined, removeListener: () => undefined }
   const event = { sender, senderFrame: {} } as unknown as IpcMainInvokeEvent
+
+  it('自动另存已经写入后临时读不到配置，窗口仍收到这次提交的实际开关和目录', async () => {
+    const dir = makeTempDir('nomi-auto-save-reply-')
+    const settings = path.join(dir, 'settings')
+    const file = path.join(settings, 'download-prefs.json')
+    vi.stubEnv('NOMI_SETTINGS_DIR', settings)
+    const original = fs.readFileSync
+    const lock = vi.spyOn(fs, 'readFileSync').mockImplementation((...args) => {
+      if (args[0] === file && fs.existsSync(file)) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+      return original(...args)
+    })
+    try {
+      registerAssetsIpc(() => undefined)
+      const save = mocks.handlers.get('nomi:settings:auto-save-set')!
+      const [reply] = await Promise.allSettled([save(event, { enabled: true, dir: ` ${dir} ` })])
+      expect(JSON.parse(original(file, 'utf8'))).toMatchObject({ autoSaveEnabled: true, autoSaveDir: dir })
+      const expected = { enabled: true, dir, folderMissing: false }
+      expect(reply).toEqual({ status: 'fulfilled', value: expected })
+      // 证明提交后的重读当前确实会失败，开关回执只来自成功提交的值。
+      await expect(mocks.handlers.get('nomi:settings:auto-save-get')!(event, undefined)).rejects.toThrow('download_prefs_unreadable')
+      lock.mockImplementation(original)
+      await expect(mocks.handlers.get('nomi:settings:auto-save-get')!(event, undefined)).resolves.toEqual(expected)
+    } finally {
+      lock.mockRestore()
+      vi.unstubAllEnvs()
+      cleanupTestTemp(dir)
+    }
+  })
 
   it('checks the main window before reading file paths and returns the async clipboard result', async () => {
     registerAssetsIpc(createProjectInteractionCapture({} as CanvasReadSurfaceIpcCapture, () => undefined))
