@@ -116,12 +116,16 @@ export function useGenerationCanvasReactFlowHostEffects({
     const host = hostRef.current
     if (host) {
       // 对焦框住的是「节点 + 选中后出现的生成框」，可见区要扣掉浮层（浮动 Agent 窗、迷你画面窗、缩放条、工具条）。
-      const view = editingView(host, selectedEditor(host, decision.node, flow.getViewport().zoom))
+      // 生成框只在选中时出现：只去看、没选中的，不给它留位置。
+      const selected = useGenerationCanvasStore.getState().selectedNodeIds
+      const editing = selected.length === 1 && selected[0] === decision.node.id
+      const view = editingView(host, editing ? selectedEditor(host, decision.node, flow.getViewport().zoom) : null)
       const position = safeNodePosition(decision.node)
       const next = resolveCanvasFocusViewport({
         node: { x: position.x, y: position.y, width: size.width, height: size.height },
         composer: composerFocusFootprint(decision.node.kind),
         view,
+        editing,
       })
       cancelViewportAnimation()
       animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)

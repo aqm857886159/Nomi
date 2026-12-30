@@ -81,6 +81,12 @@ let sentence: Editor | null = null
 export function connectSentence(editor: Editor): void { sentence = editor }
 const liveSentence = (): Editor | null => (sentence && !sentence.isDestroyed ? sentence : null)
 
+/** 指着它的那条链接：句子里已经有它就用同一条（号也是同一个），没有就接着往下数。 */
+export function linkInSentence(thing: Thing): string {
+  const things = thingsIn(useWorkbenchStore.getState().projectAgentDraft)
+  return things.find((entry) => sameThing(entry.thing, thing))?.url ?? thingUrl({ thing, n: nextNumber(things) })
+}
+
 /** 指到一样东西：在光标那里写进一枚标签。已经指着它就不重复，让那一枚亮一下。 */
 export function pointAt(thing: Thing): void {
   const editor = liveSentence()
@@ -94,7 +100,7 @@ export function pointAt(thing: Thing): void {
   }
   // 还没点进过输入框时光标停在最前面：那就接在句尾。
   const untouched = !editor.isFocused && editor.state.selection.from <= 1
-  editor.chain().focus(untouched ? 'end' : undefined).insertAssetMention(thingUrl({ thing, n: nextNumber(things) })).run()
+  editor.chain().focus(untouched ? 'end' : undefined).insertAssetMention(linkInSentence(thing)).run()
 }
 
 function eachTag(editor: Editor, url: string, visit: (pos: number, size: number) => void): void {

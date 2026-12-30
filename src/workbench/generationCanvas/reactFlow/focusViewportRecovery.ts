@@ -40,6 +40,8 @@ export type FocusComposerFootprint = { gap: number; height: number }
 /** 对焦是为了读 / 点，不是为了放大：缩放不超过 100%（小节点也不会被放大成一堵墙）。 */
 export const CANVAS_FOCUS_MAX_ZOOM = 1
 export const CANVAS_FOCUS_PADDING = 16
+/** 只去看一眼时，这张卡最多占可见区多宽：两边各留一条，看得见挨着它的是哪一镜。 */
+export const CANVAS_LOOK_WIDTH_SHARE = 0.7
 
 /**
  * 舞台里扣掉浮在上面的东西（浮动 Agent 面板、迷你画面窗、缩放条、工具条……）后，最大的那块空地。
@@ -77,16 +79,19 @@ export function resolveFreeViewRect(
  * 对焦的唯一算式：把「节点 + 选中后浮在它下面的生成框」当成一整块，框进扣掉浮层后的可见区。
  * 缩放 = 整块装得下的最大值，封顶 100%（下限 CANVAS_MIN_ZOOM）；整块在可见区里居中。
  * 即使缩到下限还装不下，也让生成框那一端贴着可见区底边——主操作（↑）可见优先于节点完整。
+ * `editing` = 这张卡此刻是选中的。没选中就没有生成框，不给它留位置，只管把卡看清，两边留出邻镜。
  */
 export function resolveCanvasFocusViewport(input: {
   node: { x: number; y: number; width: number; height: number }
   composer: FocusComposerFootprint | null
   view: FocusViewRect
+  editing: boolean
 }): CanvasFocusViewport {
-  const { node, composer, view } = input
+  const { node, view } = input
+  const composer = input.editing ? input.composer : null
   const composerHeight = composer?.height ?? 0
   const gap = composer?.gap ?? 0
-  const usableWidth = Math.max(1, view.width - CANVAS_FOCUS_PADDING * 2)
+  const usableWidth = Math.max(1, input.editing ? view.width - CANVAS_FOCUS_PADDING * 2 : view.width * CANVAS_LOOK_WIDTH_SHARE)
   const usableHeight = Math.max(1, view.height - CANVAS_FOCUS_PADDING * 2)
   const fitHeight = (usableHeight - composerHeight) / (node.height + gap)
   const fitWidth = usableWidth / node.width

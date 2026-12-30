@@ -197,7 +197,7 @@ function ShotLine({ subject, index, count, layout, sent, accessory, tailFrom }: 
       data-node-pointer-located={located ? 'true' : undefined}
       data-node-pointer-hot={hover.hot && locatable ? 'true' : undefined}
       data-board="rows.line"
-      onClick={() => { if (locatable) void revealNodeFromChat({ nodeId: subject.nodeId, label: model.shotText ?? model.name }) }}
+      onClick={() => { if (locatable) void revealNodeFromChat({ nodeId: subject.nodeId, label: model.shotText ?? model.name, select: false }) }}
       onPointerEnter={hover.on}
       onPointerLeave={hover.off}
       onFocus={hover.on}

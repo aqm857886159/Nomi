@@ -14,7 +14,7 @@ function showTimeline(): void {
 
 export async function revealThing(thing: Thing, label: string): Promise<void> {
   if (thing.kind === 'node' || thing.kind === 'area') {
-    await revealNodeFromChat({ nodeId: thing.nodeId, label })
+    await revealNodeFromChat({ nodeId: thing.nodeId, label, select: false })
     flashThing(thing)
     return
   }

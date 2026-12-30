@@ -78,7 +78,7 @@ describe('focus keeps the node and its composer in the visible area', () => {
   it('the 3D shot node: the submit arrow is inside the free area and not covered by any overlay', () => {
     const view = resolveFreeViewRect(stage, [agentFloat, zoomBar])
     const box = { x: 900, y: 600, width: 320, height: 180 }
-    const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('video'), view })
+    const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('video'), view, editing: true })
     const arrow = submitCenter(next, box, 'video')
     expect(inside(arrow, view)).toBe(true)
     expect(covers(arrow, agentFloat)).toBe(false)
@@ -88,7 +88,7 @@ describe('focus keeps the node and its composer in the visible area', () => {
   it('never zooms in past 100%, however small the node or the current zoom', () => {
     const view = resolveFreeViewRect(stage, [])
     for (const box of [{ x: 0, y: 0, width: 60, height: 40 }, { x: 0, y: 0, width: 320, height: 180 }]) {
-      expect(resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('image'), view }).zoom).toBe(1)
+      expect(resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('image'), view, editing: true }).zoom).toBe(1)
     }
   })
 
@@ -100,7 +100,7 @@ describe('focus keeps the node and its composer in the visible area', () => {
       for (const size of sizes) {
         for (const kind of ['image', 'video']) {
           const box = { x: 1234, y: -567, ...size }
-          const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint(kind), view })
+          const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint(kind), view, editing: true })
           const arrow = submitCenter(next, box, kind)
           expect(inside(arrow, view), `${kind} ${size.width}x${size.height}`).toBe(true)
         }
@@ -110,7 +110,7 @@ describe('focus keeps the node and its composer in the visible area', () => {
 
   it('a node that has no composer is just centred at actual size', () => {
     const view = resolveFreeViewRect(stage, [])
-    const next = resolveCanvasFocusViewport({ node: { x: 0, y: 0, width: 300, height: 200 }, composer: composerFocusFootprint('whiteboard'), view })
+    const next = resolveCanvasFocusViewport({ node: { x: 0, y: 0, width: 300, height: 200 }, composer: composerFocusFootprint('whiteboard'), view, editing: true })
     expect(next.zoom).toBe(1)
     expect(next.x + 150).toBeCloseTo(640)
     expect(next.y + 100).toBeCloseTo(466.5)
@@ -119,9 +119,38 @@ describe('focus keeps the node and its composer in the visible area', () => {
   it('fits oversized nodes down to the floor, and the composer end stays on screen', () => {
     const view = resolveFreeViewRect(stage, [])
     const box = { x: 0, y: 0, width: 300, height: 5000 }
-    const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('video'), view })
+    const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('video'), view, editing: true })
     expect(next.zoom).toBeCloseTo(0.2)
     expect(inside(submitCenter(next, box, 'video'), view)).toBe(true)
+  })
+})
+
+describe('only looking: no composer opens, so none is reserved', () => {
+  const at = (stage: { width: number; height: number }, size: { width: number; height: number }, editing: boolean) => {
+    const view = resolveFreeViewRect(stage, [])
+    return { view, next: resolveCanvasFocusViewport({ node: { x: 300, y: 40, ...size }, composer: composerFocusFootprint('image'), view, editing }) }
+  }
+  // 时间轴开着、助手停在右边时画布剩下的那一块；最窄窗口；三种画幅。
+  const stages = [{ width: 984, height: 512 }, { width: 420, height: 560 }]
+  const sizes = [{ width: 519, height: 519 }, { width: 412, height: 232 }, { width: 292, height: 519 }]
+
+  it('shows the card larger than when it opens for editing', () => {
+    for (const stage of stages) for (const size of sizes) {
+      expect(at(stage, size, false).next.zoom, `${stage.width} / ${size.width}x${size.height}`).toBeGreaterThan(at(stage, size, true).next.zoom)
+    }
+  })
+
+  it('the whole card is in view and a neighbour 40px away still shows on both sides', () => {
+    for (const stage of stages) for (const size of sizes) {
+      const { view, next } = at(stage, size, false)
+      const left = next.x + 300 * next.zoom
+      const right = left + size.width * next.zoom
+      const top = next.y + 40 * next.zoom
+      expect(top).toBeGreaterThanOrEqual(view.top)
+      expect(top + size.height * next.zoom).toBeLessThanOrEqual(view.top + view.height)
+      expect(left - 40 * next.zoom).toBeGreaterThan(view.left + 20)
+      expect(right + 40 * next.zoom).toBeLessThan(view.left + view.width - 20)
+    }
   })
 })
 

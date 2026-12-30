@@ -1,5 +1,5 @@
 // 「指到的东西」怎么写成一条链接（纯函数）。同一条链接，用户的话里、助手的回话里、历史里都能用：
-//   画布上的卡    nomi:canvas/<节点>
+//   画布上的卡    nomi:canvas/<节点>（挑的是它的旧版本就带 ?v=<哪一版>）
 //   卡上圈的一处  nomi:canvas/<节点>?v=<哪一版>&box=<左,上,宽,高>（0–1，按图的宽高算）
 //   时间轴的一段  nomi:clip/<片段>
 //   片子的第几秒  nomi:time/<秒>
@@ -7,7 +7,7 @@
 import { MIN_REGION_SIDE, type RegionRect } from '../../generationCanvas/regionEdit/regionEdit'
 
 export type Thing =
-  | Readonly<{ kind: 'node'; nodeId: string }>
+  | Readonly<{ kind: 'node'; nodeId: string; take?: string }>
   | Readonly<{ kind: 'area'; nodeId: string; take: string; box: RegionRect }>
   | Readonly<{ kind: 'clip'; clipId: string }>
   | Readonly<{ kind: 'time'; seconds: number }>
@@ -22,15 +22,16 @@ const short = (value: number): string => String(Number(value.toFixed(4)))
 
 export function thingUrl({ thing, n }: ThingLink): string {
   const query = new URLSearchParams()
+  if ('take' in thing && thing.take) query.set('v', thing.take)
   if (thing.kind === 'area') {
-    query.set('v', thing.take)
     query.set('box', [thing.box.x, thing.box.y, thing.box.width, thing.box.height].map(short).join(','))
   }
   if (n !== undefined) query.set('n', String(n))
   const path = thing.kind === 'clip' ? `clip/${encodeURIComponent(thing.clipId)}`
     : thing.kind === 'time' ? `time/${short(thing.seconds)}`
       : `canvas/${encodeURIComponent(thing.nodeId)}`
-  const tail = query.toString()
+  // 逗号不用转义：这条链接助手也要会写，人也看得懂。
+  const tail = query.toString().replace(/%2C/g, ',')
   return `${SCHEME}${path}${tail ? `?${tail}` : ''}`
 }
 
@@ -46,9 +47,9 @@ function thingOf(place: string, id: string, query: URLSearchParams): Thing | nul
   if (place === 'clip') return { kind: 'clip', clipId: id }
   if (place === 'time') return Number(id) >= 0 ? { kind: 'time', seconds: Number(id) } : null
   if (place !== 'canvas') return null
-  if (!query.has('box')) return { kind: 'node', nodeId: id }
-  const box = boxOf(query.get('box'))
   const take = query.get('v')
+  if (!query.has('box')) return take ? { kind: 'node', nodeId: id, take } : { kind: 'node', nodeId: id }
+  const box = boxOf(query.get('box'))
   return box && take ? { kind: 'area', nodeId: id, take, box } : null
 }
 
@@ -78,7 +79,7 @@ const SAME_SPOT = 0.7
 
 export function sameThing(a: Thing | null, b: Thing | null): boolean {
   if (!a || !b) return false
-  if (a.kind === 'node' && b.kind === 'node') return a.nodeId === b.nodeId
+  if (a.kind === 'node' && b.kind === 'node') return a.nodeId === b.nodeId && a.take === b.take
   if (a.kind === 'area' && b.kind === 'area') return a.nodeId === b.nodeId && a.take === b.take && overlap(a.box, b.box) >= SAME_SPOT
   if (a.kind === 'clip' && b.kind === 'clip') return a.clipId === b.clipId
   return a.kind === 'time' && b.kind === 'time' && Math.abs(a.seconds - b.seconds) < 0.05

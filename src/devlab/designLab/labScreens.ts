@@ -59,6 +59,8 @@ import { NO_ACCENT_OUTLINE_STATES } from './noAccentOutline/noAccentOutlineState
 import { EMPTY_NODE_RATIOS_HEIGHT, EMPTY_NODE_RATIOS_WIDTH } from './emptyNodeRatios/emptyNodeRatiosLabKit'
 import { NODE_POINTER_STATES } from './nodePointer/states/01-node-pointer'
 import { POINTED_THINGS_STATES } from './pointedThings/states/01-point-and-say'
+import { REPLY_STATES } from './pointedThings/states/02-reply'
+import { ROUND_OR_SQUARE_STATES } from './pointedThings/states/03-round-or-square'
 import { POINTED_CELL_HEIGHT, POINTED_CELL_WIDTH } from './pointedThings/pointedThingsLabKit'
 import { NODE_POINTER_CELL_HEIGHT, NODE_POINTER_CELL_WIDTH } from './nodePointer/nodePointerLabKit'
 import { SPEND_CARD_STATES } from './spendCard/states/01-spend-card'
@@ -80,7 +82,7 @@ export const LAB_SCREENS: readonly LabScreen[] = [
   { id: 'empty-node-ratios', label: '空节点比例', states: EMPTY_NODE_RATIOS_STATES, cell: { width: EMPTY_NODE_RATIOS_WIDTH, height: EMPTY_NODE_RATIOS_HEIGHT } },
   // 聊天里的指向元素（NodePointer 板，2026-10-23 D2 第②步）：生产组件搭全状态，先不接进聊天。
   // 整页：在画布上圈一处、在时间轴上点一段、说一句。真顶栏 + 真画布 + 真时间轴 + 真助手。
-  { id: 'pointed-things', label: '指到的东西（圈一处、点一段、回话里点回去）', states: POINTED_THINGS_STATES, cell: { width: POINTED_CELL_WIDTH, height: POINTED_CELL_HEIGHT } },
+  { id: 'pointed-things', label: '指到的东西（圈一处、点一段、回话里点回去）', states: [...POINTED_THINGS_STATES, ...REPLY_STATES, ...ROUND_OR_SQUARE_STATES], cell: { width: POINTED_CELL_WIDTH, height: POINTED_CELL_HEIGHT } },
   { id: 'node-pointer', label: '指向元素（聊天里代表画布节点）', states: NODE_POINTER_STATES, cell: { width: NODE_POINTER_CELL_WIDTH, height: NODE_POINTER_CELL_HEIGHT } },
   // Agent 面板的付费确认（SpendAskSplit 板，2026-11-15 拆开）：镜头在对话里一行一个，输入框上方一条确认（共同参数 + 「生成 N 段」）。
   { id: 'spend-card', label: '付费确认（镜头在对话里 + 输入框上方一条确认）', states: SPEND_CARD_STATES, cell: { width: SPEND_CARD_CELL_WIDTH, height: SPEND_CARD_CELL_HEIGHT } },

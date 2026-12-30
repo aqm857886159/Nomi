@@ -349,7 +349,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     const action = card.primary
     if (action.kind === 'none' || (action.kind === 'retry' && card.slot.actionsDisabled)) return
     if (action.kind === 'locate') {
-      if (action.nodeId) void revealNodeFromChat({ nodeId: action.nodeId, label: action.label })
+      if (action.nodeId) void revealNodeFromChat({ nodeId: action.nodeId, label: action.label, select: action.edit })
       return
     }
     if (action.kind === 'topUp') {

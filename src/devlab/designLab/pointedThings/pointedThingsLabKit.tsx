@@ -9,6 +9,7 @@ import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/st
 import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
 import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
 import { laneClient } from '../../../workbench/ai/lane/laneClient'
+import { setAssistantModelPref } from '../../../workbench/ai/assistantModelPref'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import type { StoryboardDesign } from '../../../workbench/workbenchTypes'
 import { chooseAgentPlacement } from '../../../ui/app-shell/shell/agentFormStore'
@@ -40,8 +41,8 @@ const SHOTS = [
 const projectName = (locale: LabLocale): string => (locale === 'en' ? 'Slow morning · 30s ad' : '慢一点 · 咖啡广告 30 秒')
 
 function design(locale: LabLocale): StoryboardDesign {
-  const shots = SHOTS.map((_, index) => ({ shotId: `s${index + 1}`, index: index + 1, shotKind: 'image' as const, durationSec: 4, anchorIds: [], prompt: '' }))
-  return { id: DESIGN_ID, documentId: DOCUMENT_ID, title: projectName(locale), committed: true, status: 'draft', createdAt: 1, updatedAt: 1, sourceDocumentUpdatedAt: 1, plan: { title: '', anchors: [], shots } } as unknown as StoryboardDesign
+  const shots = SHOTS.map((shot, index) => ({ shotId: `s${index + 1}`, index: index + 1, shotKind: 'image' as const, durationSec: 3, anchorIds: [], prompt: locale === 'en' ? shot.en : shot.zh }))
+  return { id: DESIGN_ID, documentId: DOCUMENT_ID, title: projectName(locale), committed: true, status: 'draft', createdAt: 1, updatedAt: 1, sourceDocumentUpdatedAt: 1, plan: { title: projectName(locale), anchors: [], shots } } as unknown as StoryboardDesign
 }
 
 function canvasNodes(locale: LabLocale): GenerationCanvasNode[] {
@@ -57,27 +58,50 @@ function canvasNodes(locale: LabLocale): GenerationCanvasNode[] {
   })
 }
 
-/** 助手那一头：给它一段预先放好的对话；点发送只把那句话接在后面。 */
-function connectLane(before: readonly (readonly LanePart[])[]): void {
+/** 目录里多一个会说话的模型，并且已经选好它：不选就发不出去。只是个名字，没有谁会真去叫它。 */
+function chooseAssistantModel(): void {
+  const { modelCatalog } = (window as unknown as { nomiDesktop: { modelCatalog: { listModels: (params?: { kind?: string }) => Array<Record<string, unknown>> } } }).nomiDesktop
+  const others = modelCatalog.listModels
+  const brain = { modelKey: 'deepseek-v4-pro', vendorKey: 'apimart', labelZh: 'DeepSeek V4 Pro', kind: 'text', meta: { supportsTools: true }, enabled: true, published: true, availability: { usable: true } }
+  modelCatalog.listModels = (params) => [...others(params), ...(!params?.kind || params.kind === 'text' ? [brain] : [])]
+  setAssistantModelPref({ vendorKey: brain.vendorKey, modelKey: brain.modelKey })
+}
+
+/** 助手那一头：开着的一条对话，里面是预先放好的几句；点发送只把那句话接在后面。 */
+async function openLane(before: readonly (readonly LanePart[])[]): Promise<void> {
   let items = [...before]
   let push: ((snapshot: ReturnType<typeof labHostState>) => void) | null = null
+  const workspaceId = 'lab-pointed-things'
+  const snapshot = () => ({ ...labHostState({ items }), workspaceId })
   laneClient.connect({
-    onProjection: (listener) => { push = listener; listener(labHostState({ items })); return () => { push = null } },
+    onProjection: (listener) => { push = listener; return () => { push = null } },
     send: async (command) => {
+      if (command.kind === 'workspace-open') { push?.(snapshot()); return { ok: true as const, workspaceId } }
       if (command.kind === 'prompt') {
         items = [...items, [{ sequence: 0, entrySeq: 0, contentIndex: 0, kind: 'user', text: command.text }]]
-        push?.(labHostState({ items }))
+        push?.(snapshot())
       }
       return { ok: true as const }
     },
   } as Parameters<typeof laneClient.connect>[0])
+  await laneClient.open({ projectId: workspaceId, immutableProjectUuid: workspaceId, projectGeneration: 1 })
 }
 
-async function seed(locale: LabLocale, before: readonly (readonly LanePart[])[]): Promise<void> {
+/** 打开时对话里已经有的几句：预先放好的，不是谁答的。片段的号是排进时间轴那一刻才有的，所以要现拿。 */
+export type LabTalk = (clipOf: (shot: number) => string) => readonly (readonly LanePart[])[]
+
+function clipOfShot(shot: number): string {
+  const clips = useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips)
+  return clips.find((clip) => clip.sourceNodeId === SHOTS[shot - 1]!.id)!.id
+}
+
+async function seed(locale: LabLocale, talk: LabTalk | undefined): Promise<void> {
   installPointerCatalog()
+  chooseAssistantModel()
   await Promise.all(SHOTS.map((shot) => { const image = new Image(); image.src = picture(shot.picture); return image.decode().catch(() => undefined) }))
+  const draft = { ...useWorkbenchStore.getState().workbenchDocuments[0]!, id: DOCUMENT_ID, title: projectName(locale) }
   useWorkbenchStore.setState({
-    workspaceMode: 'generation', activeCategoryId: 'shots', storyboardDesignsByDocumentId: { [DOCUMENT_ID]: [design(locale)] },
+    workspaceMode: 'generation', workbenchDocuments: [draft], activeDocumentId: DOCUMENT_ID, activeStoryboardId: DESIGN_ID, activeCategoryId: 'shots', storyboardDesignsByDocumentId: { [DOCUMENT_ID]: [design(locale)] },
     projectAgentDockCollapsed: false, projectAgentDraft: '', projectAgentAttachments: [], creationActiveSkill: null,
   })
   useGenerationViewStore.setState({ view: 'canvas', inspectorKey: null })
@@ -85,27 +109,27 @@ async function seed(locale: LabLocale, before: readonly (readonly LanePart[])[])
   chooseAgentPlacement('generation', 'dock')
   await arrangeStoryboardToTimeline({ storyboardDesignId: DESIGN_ID })
   useWorkbenchStore.getState().setTimelinePanelCollapsed(false)
-  connectLane(before)
+  await openLane(talk?.(clipOfShot) ?? [])
 }
 
-/** 整页取景台。`before` = 打开时对话里已经有的几条。 */
-export function PointedThingsStage({ locale = 'zh-CN', before = [] }: { locale?: LabLocale; before?: readonly (readonly LanePart[])[] }): JSX.Element {
+/** 整页取景台。`talk` = 打开时对话里已经有的几句；给了 `children` 就只摆它，片子还是这一部。 */
+export function PointedThingsStage({ locale = 'zh-CN', talk, children }: { locale?: LabLocale; talk?: LabTalk; children?: React.ReactNode }): JSX.Element {
   const [seeded, setSeeded] = React.useState(false)
   React.useEffect(() => {
     const release = holdDesignLabReady('pointed-things:seed')
     let gone = false
-    void seed(locale, before).then(() => {
+    void seed(locale, talk).then(() => {
       if (gone) return
       setSeeded(true)
       window.setTimeout(() => { useWorkbenchStore.getState().requestCanvasFit('shots'); window.setTimeout(release, 700) }, 300)
     })
     return () => { gone = true; release(); laneClient.connect(undefined) }
-  }, [before, locale])
+  }, [talk, locale])
   return (
     <LabLocaleGate locale={locale}>
       <TooltipProvider>
-        <div data-design-lab-stage="pointed-things" className="relative overflow-hidden" style={{ width: POINTED_CELL_WIDTH, height: POINTED_CELL_HEIGHT }}>
-          {seeded ? <WorkbenchShell generation={<GenerationCanvas />} projectId="lab-pointed-things" projectName={projectName(locale)} /> : null}
+        <div data-design-lab-stage="pointed-things" className="relative overflow-hidden" style={{ width: `min(${POINTED_CELL_WIDTH}px, 100vw)`, height: `min(${POINTED_CELL_HEIGHT}px, 100vh)` }}>
+          {seeded ? children ?? <WorkbenchShell generation={<GenerationCanvas />} projectId="lab-pointed-things" projectName={projectName(locale)} /> : null}
         </div>
       </TooltipProvider>
     </LabLocaleGate>

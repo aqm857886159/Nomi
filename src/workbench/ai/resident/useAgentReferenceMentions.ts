@@ -10,7 +10,9 @@ import type { MentionSuggestionItem } from '../../assets/AssetMentionSuggestionL
 import { composerMediaReferences } from '../projectAgentAttachments'
 import { contentToPrompt } from '../../assets/promptEditorContent'
 import type { ComposerAttachment } from '../composer/composerAttachmentTypes'
-import { connectSentence } from '../pointer/pointedThings'
+import { connectSentence, linkInSentence } from '../pointer/pointedThings'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
 import type { UseComposerAttachments } from '../composer/useComposerAttachments'
 
 const kindOf = (item: ComposerAttachment) => dropKindFromFile({ type: item.contentType, name: item.fileName })
@@ -84,7 +86,13 @@ export function useAgentReferenceMentions({ projectId, conversationKey, attachme
   const onMentionSelect = React.useCallback((item:MentionSuggestionItem) => {
     if (item.group==='current') return (item.index ?? 0)+1
     const asset=assets.find(candidate=>candidate.id===item.key)
-    return asset ? select(asset) : null
+    if (!asset) return null
+    if (asset.origin.source !== 'canvas') return select(asset)
+    // 画布上的那张：和「指一下」点到它是同一枚标签。挑的是旧版本就带上哪一版。
+    const { nodeId, resultId } = asset.origin
+    const shown = useGenerationCanvasStore.getState().nodes.find(node => node.id === nodeId)?.result
+    const older = resultId && (!shown || resultIdentity(shown) !== resultId)
+    return Promise.resolve({ url: linkInSentence(older ? { kind: 'node', nodeId, take: resultId } : { kind: 'node', nodeId }), index: 1 })
   }, [assets, select])
   const onChange = React.useCallback((next:string, previous = draft) => {
     for (const url of droppedMentionUrls(previous,next)) {

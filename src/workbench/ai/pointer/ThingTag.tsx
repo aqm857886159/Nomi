@@ -31,10 +31,10 @@ import { PointedNumber } from './PointedNumber'
 import { lightThing, unlightThing, usePointing, useThingGlow } from './pointedThings'
 import { revealThing } from './revealThing'
 import { parseThingUrl, type Thing } from './thingLink'
-import { ClipPicture, StillPicture } from './ThingPicture'
+import { ClipPicture, StillPicture, type PictureSize } from './ThingPicture'
 
-const PICTURE = 20
-const BIG_PICTURE = 160
+const SMALL: PictureSize = { height: 20 }
+const BIG: PictureSize = { height: 160, widest: 216 }
 const BIG_PICTURE_AFTER_MS = 280
 
 /** 输入框里的标签多一颗 ×；历史和回话里没有。 */
@@ -49,10 +49,10 @@ type FaceProps = TagProps & Readonly<{
   /** 大图下面那一两行：全名，和它在时间轴上从几秒到几秒。 */
   full: readonly string[]
   gone?: boolean
-  picture: (height: number) => JSX.Element | null
+  picture: (size: PictureSize) => JSX.Element | null
 }>
 
-function TagFace({ url, thing, n, name, note, full, gone = false, picture }: FaceProps): JSX.Element {
+function TagFace({ url, thing, n, words, name, note, full, gone = false, picture }: FaceProps): JSX.Element {
   const { t } = useTranslation()
   const remove = React.useContext(ThingTagRemoval)
   const ref = React.useRef<HTMLSpanElement>(null)
@@ -77,11 +77,14 @@ function TagFace({ url, thing, n, name, note, full, gone = false, picture }: Fac
   const leaveRef = React.useRef(leave)
   React.useEffect(() => { leaveRef.current = leave })
   React.useEffect(() => () => leaveRef.current(), [])
-  const spoken = gone ? t('nodePointer.deleted') : name || t('nodePointer.untitled')
+  // 没了的东西：话里叫过它名字的，名字划掉留着，后面写「已删除」；没叫过的只写「已删除」。
+  const deleted = t('nodePointer.deleted')
+  const spoken = gone ? words || deleted : name || t('nodePointer.untitled')
+  const aside = gone ? (words ? deleted : undefined) : note
   return (
     <span ref={ref} contentEditable={false} data-thing-tag={thing.kind} data-thing-url={url} data-hot={hot || undefined} data-flash={flash || undefined}
       className="group/thing relative -top-px mx-0.5 inline-flex align-middle" onPointerEnter={enter} onPointerLeave={leave}>
-      <button type="button" disabled={gone} aria-label={[n, spoken, note].filter(Boolean).join(' ')}
+      <button type="button" disabled={gone} aria-label={[n, spoken, aside].filter(Boolean).join(' ')}
         tabIndex={remove ? -1 : undefined}
         onFocus={remove ? undefined : enter} onBlur={remove ? undefined : leave}
         onMouseDown={remove ? (event) => event.preventDefault() : undefined}
@@ -91,9 +94,9 @@ function TagFace({ url, thing, n, name, note, full, gone = false, picture }: Fac
             : flash ? '[box-shadow:0_0_0_1.5px_var(--nomi-ink),0_0_0_5px_color-mix(in_oklab,var(--nomi-ink)_12%,transparent)]'
               : hot ? '[box-shadow:0_0_0_1.5px_var(--nomi-ink)]' : '[box-shadow:0_0_0_1px_var(--nomi-line)]')}>
         {n ? <PointedNumber n={n} className={cn('ml-0.5', gone && 'bg-nomi-ink-30')} /> : null}
-        {gone ? null : picture(PICTURE)}
-        <span className={cn('truncate', n || !gone ? 'pl-0.5' : 'pl-1.5', !note && 'pr-1')}>{spoken}</span>
-        {note && !gone ? <span className="shrink-0 pr-1 font-normal tabular-nums text-nomi-ink-60">{note}</span> : null}
+        {gone ? null : picture(SMALL)}
+        <span className={cn('truncate', n || !gone ? 'pl-0.5' : 'pl-1.5', !aside && 'pr-1', gone && words && 'line-through')}>{spoken}</span>
+        {aside ? <span className={cn('shrink-0 pr-1 font-normal tabular-nums', !gone && 'text-nomi-ink-60')}>{aside}</span> : null}
       </button>
       {remove ? (
         <button type="button" tabIndex={-1} aria-label={t('agentPanelV4.pointing.remove', { name: spoken })} data-thing-remove=""
@@ -105,7 +108,7 @@ function TagFace({ url, thing, n, name, note, full, gone = false, picture }: Fac
       {big ? (
         <AnchoredPopover anchorRef={ref} gap={8} side="top" passThrough>
           <span data-thing-big="" className="block w-min rounded-nomi border border-nomi-line bg-nomi-paper p-1 text-caption text-nomi-ink-80 shadow-nomi-md">
-            {picture(BIG_PICTURE)}
+            {picture(BIG)}
             {full.map((line) => <span key={line} className="block w-0 min-w-full px-1 pt-1 tabular-nums last:pb-0.5">{line}</span>)}
           </span>
         </AnchoredPopover>
@@ -121,11 +124,11 @@ function pictureUrl(result: GenerationNodeResult | undefined): string {
 }
 
 /** 圈住的一处：小图只露那一块，大图是整张加上那个框。 */
-function AreaPicture({ src, box, height }: { src: string; box: RegionRect; height: number }): JSX.Element {
-  if (height <= PICTURE) return <StillPicture src={src} box={box} height={height} />
+function AreaPicture({ src, box, size }: { src: string; box: RegionRect; size: PictureSize }): JSX.Element {
+  if (size === SMALL) return <StillPicture src={src} box={box} size={size} />
   return (
     <span className="relative block w-fit">
-      <StillPicture src={src} height={height} />
+      <StillPicture src={src} size={size} />
       <span aria-hidden="true" className="absolute [box-shadow:inset_0_0_0_1.5px_var(--nomi-media-ink),0_0_0_1px_var(--nomi-media-veil)]"
         style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }} />
     </span>
@@ -134,21 +137,20 @@ function AreaPicture({ src, box, height }: { src: string; box: RegionRect; heigh
 
 function CanvasTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: 'node' | 'area' }> }): JSX.Element {
   const { t } = useTranslation()
-  const take = thing.kind === 'area' ? thing.take : null
   const node = useGenerationCanvasStore(useShallow((state) => {
     const found = selectCanvasNodeById(state, thing.nodeId)
-    if (!found) return { here: false, ready: state.isReady, title: '', kind: '', src: '' }
-    const shown = take === null ? found.result : listNodeMediaResults(found).find((entry) => resultIdentity(entry) === take)
+    if (!found) return { here: false, ready: state.isReady, title: '', kind: null, src: '' }
+    const shown = thing.take ? listNodeMediaResults(found).find((entry) => resultIdentity(entry) === thing.take) : found.result
     return { here: true, ready: true, title: found.title ?? '', kind: found.kind, src: pictureUrl(shown) }
   }))
   const label = useDisplayShotLabel(thing.nodeId)
   const live = usePointing((state) => (state.live?.url === tag.url ? state.live.box : null))
   const name = nodeDisplayName(node.title, label, t)
   const box = thing.kind === 'area' ? live ?? thing.box : null
-  const KindIcon = getGenerationNodeIcon(node.kind)
+  const KindIcon = node.kind && getGenerationNodeIcon(node.kind)
   return (
     <TagFace {...tag} thing={thing} name={tag.words || shortName(name)} full={[fullClipName(name) || t('nodePointer.untitled')]} gone={node.ready && !node.here}
-      picture={(height) => (!node.src ? <KindIcon size={14} stroke={1.8} aria-hidden="true" /> : box ? <AreaPicture src={node.src} box={box} height={height} /> : <StillPicture src={node.src} height={height} />)} />
+      picture={(size) => (!node.src ? KindIcon && <KindIcon size={14} stroke={1.8} aria-hidden="true" /> : box ? <AreaPicture src={node.src} box={box} size={size} /> : <StillPicture src={node.src} size={size} />)} />
   )
 }
 
@@ -165,7 +167,7 @@ function ClipTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: '
     <TagFace {...tag} thing={thing} name={tag.words || shortName(name)} gone={!clip}
       note={clip ? at(clip.startFrame) : undefined}
       full={clip ? [fullClipName(name), `${at(clip.startFrame)}–${at(clip.endFrame)}`].filter(Boolean) : []}
-      picture={(height) => (clip && (clip.type === 'video' || clip.type === 'image') ? <ClipPicture clip={clip} height={height} /> : <ActionIcon action={clip?.type === 'audio' ? 'audio' : 'document'} />)} />
+      picture={(size) => (clip && (clip.type === 'video' || clip.type === 'image') ? <ClipPicture clip={clip} size={size} /> : <ActionIcon action={clip?.type === 'audio' ? 'audio' : 'document'} />)} />
   )
 }
 
@@ -175,7 +177,7 @@ function TimeTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: '
   const clip = useWorkbenchStore((state) => state.timeline.tracks.flatMap((track) => track.clips)
     .find((entry) => (entry.type === 'video' || entry.type === 'image') && entry.startFrame <= frame && frame < entry.endFrame))
   const at = timelineTimecodePrecise(frame, fps, true)
-  return <TagFace {...tag} thing={thing} name={at} full={[at]} picture={(height) => (clip ? <ClipPicture clip={clip} height={height} /> : null)} />
+  return <TagFace {...tag} thing={thing} name={at} full={[at]} picture={(size) => (clip ? <ClipPicture clip={clip} size={size} /> : null)} />
 }
 
 /** 一条链接画成一枚标签。`words` = 回话里写的那几个字（东西还在就照它叫）。 */
