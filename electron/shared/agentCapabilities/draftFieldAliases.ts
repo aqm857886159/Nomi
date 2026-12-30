@@ -6,11 +6,6 @@
 // **真实存在**的字段名（`updateShotsSchema`）。`draftFieldAliases.test.ts` 逐个核「值都是 draft schema 里真有的字段」——
 // 字段改名而这里没跟上，测试当场红。
 export const DRAFT_FIELD_FOR_MISPLACED_PARAMETER: Readonly<Record<string, string>> = Object.freeze({
-  duration: "durationSec",
-  durationsec: "durationSec",
-  durationseconds: "durationSec",
-  aspectratio: "aspectRatio",
-  ratio: "aspectRatio",
   variant: "variantId",
   variantid: "variantId",
   model: "model",
