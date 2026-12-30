@@ -42,7 +42,7 @@ const LOCALE_LABEL_KEY: Record<AppLocale, string> = { 'zh-CN': 'common.chinese',
 
 // 2026-11-29 设置栏重设计方案 S-A v2（SettingsRedesign.board.json）：
 // 保留 6 个页签 ID 与全部深链兼容，理顺左栏顺序为：通用 / 模型 / AI 策略 / 自动化与权限 / 文件 / 关于；
-// 窗口尺寸永久锁定 800×600px（data-settings-frame="fixed"，Δheight === 0px），删除动态撑缩与 yOffset。
+// 窗口尺寸上限 800×600px，矮窗上下各留 32px（data-settings-frame="fixed"，Δheight === 0px），删除动态撑缩与 yOffset。
 export type SettingsTab = 'file' | 'models' | 'ai' | 'automation' | 'general' | 'about'
 export type SettingsInitialSection = 'automation' | 'ai-models' | 'model-box-subpage' | 'tikhub-connector' | 'telemetry' | null
 
@@ -251,7 +251,7 @@ export function SettingsDialog({
         ref={(node) => { dialogRef.current = node?.closest<HTMLDivElement>('[role="dialog"]') ?? null }}
         data-settings-frame="fixed"
         data-board="settings.fixed-frame"
-        className="relative flex h-[600px] max-h-full w-full flex-col overflow-hidden sm:flex-row"
+        className="relative flex h-[min(600px,calc(100dvh-64px))] w-full flex-col overflow-hidden sm:flex-row"
       >
         <aside
           ref={navRef}

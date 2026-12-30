@@ -12,12 +12,12 @@ import { isTimelineShortcutsHelpKey, TIMELINE_SHORTCUT_ROWS, timelineKeyLabel } 
  * 走查 `tests/ux/editing-real-user-pass.walk.mjs` 第 8 步按 `getByRole('dialog', { name: '快捷键' })`
  * 和面板上写的键位逐条对账，改这里的措辞会当场把那条走查判红。
  */
-export function TimelineShortcutsDialog({ opened = true, onClose }: { opened?: boolean; onClose: () => void }): JSX.Element {
+export function TimelineShortcutsDialog({ opened = true, withinPortal = true, onClose }: { opened?: boolean; withinPortal?: boolean; onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
   return (
-    <DesignModal opened={opened} onClose={onClose} title={t('timelineEditor.shortcuts.title')} centered size={320} zIndex={40}
+    <DesignModal opened={opened} onClose={onClose} title={t('timelineEditor.shortcuts.title')} centered size={320}
       initialFocus="dialog"
-      withinPortal={false}
+      withinPortal={withinPortal}
       onKeyDown={(event) => {
         if (event.defaultPrevented || !isTimelineShortcutsHelpKey(event)) return
         event.preventDefault()
@@ -25,7 +25,7 @@ export function TimelineShortcutsDialog({ opened = true, onClose }: { opened?: b
       }}
       closeButtonProps={{ 'aria-label': t('common.close') }}
     >
-      <div className="grid max-h-[60vh] grid-cols-[1fr_auto] gap-x-3 gap-y-2 overflow-auto text-micro">
+      <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-micro">
         {TIMELINE_SHORTCUT_ROWS.map((row) => (
           <React.Fragment key={row}><span>{t(`timelineEditor.shortcuts.rows.${row}`)}</span><kbd>{timelineKeyLabel(row)}</kbd></React.Fragment>
         ))}
