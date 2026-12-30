@@ -122,6 +122,21 @@ test('命令选取：平时只跑检查脚本本体；改到门岗自己的单�
   assert.throws(() => gateCommands('pnpm exec tsx scripts/x.ts', []), /只认 node 命令/)
 })
 
+test('check:icons：只按需跳过自测，两个生产检查始终按原顺序执行', () => {
+  const script = pkg.scripts['check:icons']
+  const validators = [
+    ['./scripts/check-app-icons.cjs'],
+    ['./scripts/packaging/check-dmg-assets.mjs'],
+  ]
+  const files = ['build/icon.ico']
+  assert.ok(selectGates(files).includes('check:icons'))
+  assert.deepEqual(gateCommands(script, files), validators)
+  assert.deepEqual(gateCommands(script, ['scripts/packaging/dmg-assets.node-test.mjs']), [
+    ['--test', './scripts/packaging/dmg-assets.node-test.mjs'],
+    ...validators,
+  ])
+})
+
 test('按改动选门岗：该片地没动就不跑；纯文档只跑登记类；算不出改动全跑', () => {
   const always = PRE_PUSH_GATES.filter((gate) => gate.when === null).map((gate) => gate.name)
   assert.ok(always.includes('check:filesize') && always.includes('check:self-written'))
