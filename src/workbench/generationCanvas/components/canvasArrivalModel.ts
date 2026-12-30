@@ -1,6 +1,7 @@
 import { unionCanvasFitBounds } from '../model/canvasFitBounds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
+import { remakeFlowNodeIds } from '../nodes/shotTable/remadeShots'
 import type { CanvasRect, StageRect } from '../store/canvasVisibleArea'
 
 /**
@@ -43,6 +44,7 @@ export function isNodeSeen(node: GenerationCanvasNode, activeCategoryId: string,
 /**
  * 待提示集合的下一步：加上这次多出来的节点、去掉已删除的、去掉已经看见的。
  * `previousIds` 为 null 表示还没有基线（项目刚打开）：这一次只登记，不算新到。
+ * 照片子拍的那几张卡不提示：拆解表里每一镜旁边已经列着，再指一次只会挡住他正在看的那几行。
  */
 export function nextUnseenArrivals(input: {
   previousIds: ReadonlySet<string> | null
@@ -56,7 +58,10 @@ export function nextUnseenArrivals(input: {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const arrived = nodes.filter((node) => !previousIds.has(node.id)).map((node) => node.id)
   const merged = [...unseen.filter((id) => byId.has(id)), ...arrived.filter((id) => !unseen.includes(id))]
-  return merged.filter((id) => !isNodeSeen(byId.get(id)!, activeCategoryId, visible))
+  const pending = merged.filter((id) => !isNodeSeen(byId.get(id)!, activeCategoryId, visible))
+  if (!pending.length) return pending
+  const listedInTable = remakeFlowNodeIds(nodes)
+  return pending.filter((id) => !listedInTable.has(id))
 }
 
 /**

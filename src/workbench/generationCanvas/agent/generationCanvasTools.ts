@@ -21,6 +21,10 @@ export type CreateGenerationNodeToolInput = {
   categoryId?: string
   /** bug①：agent 建议的模型/参数（modelKey/modelVendor/archetype/标量参数），写入 node.meta。 */
   meta?: Record<string, unknown>
+  /** 不给 = 这种卡的缺省大小。 */
+  size?: { width: number; height: number }
+  /** 建完选不选中它（缺省选中最后一个）。 */
+  select?: boolean
 }
 
 /** Renderer-owned document snapshot primitive for local planning and write RMW. */

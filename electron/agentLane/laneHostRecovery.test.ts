@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { desktopT } from '../desktopStrings'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
 import { openLane } from './laneHost.mts'
 import { bindLaneTool, type LaneToolFailureEvent, type LaneTurnCompletedEvent } from './laneRuntimePort'
@@ -56,6 +57,32 @@ it('工具跑着报的一句进度：对话里那一行当场换上，跑完就�
   expect(progress()).toEqual([undefined])
   expect(http.requests.at(-1)!.raw).toContain('读完了')
   expect(http.requests.at(-1)!.raw).not.toContain('在听 口播.mp4')
+})
+
+it('还在等的那一步也报进度；他这时按停，那一行写「中断了」，不写没做成', async ({ onTestFinished }) => {
+  const projectDir = makeTempDir('lane-wait-progress-')
+  const http = await createHttpFixture([{ type: 'tool', calls: [{ id: 'call-1', name: 'read_script', arguments: {} }] }])
+  onTestFinished(async () => { await http.close(); cleanupTestTemp(projectDir) })
+  const lane = await openLane({
+    projectDir, systemPrompt: 'You are Nomi.', fetch: globalThis.fetch,
+    tools: [bindLaneTool(LANE_MODEL_TOOL_CATALOG.find(({ name }) => name === 'read_script')!, async () => ({ ok: true, text: '不该跑到这里' }))],
+    toolLifecycle: {
+      prepare: async () => {},
+      approved: async (_call, _record, host) => {
+        host!.onProgress('在等 8 个出完，好了 3 个')
+        await new Promise((_resolve, reject) => host!.signal.addEventListener('abort', () => reject(host!.signal.reason), { once: true }))
+      },
+      settled: () => {},
+    },
+    model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'model', baseURL: http.baseURL, authType: 'none', contextWindow: 96_000 },
+  })
+  onTestFinished(() => lane.close())
+  const metas = () => lane.projection().parts.flatMap((part) => (part.kind === 'tool' ? [laneToolMetaOf(part.toolCall)] : []))
+  const turn = lane.execute({ kind: 'prompt', text: '拍完接着剪' })
+  await vi.waitFor(() => expect(metas()).toMatchObject([{ progressNote: '在等 8 个出完，好了 3 个' }]))
+  await lane.execute({ kind: 'abort' })
+  await turn
+  expect(metas()).toMatchObject([{ failure: { code: 'capability_cancelled', creatorSentence: desktopT('agent.toolStopped') } }])
 })
 
 it('重启同批 read_script 执行失败和准备拒收只算一次，再试原参数后第二次请求停下', async ({ onTestFinished }) => {

@@ -94,6 +94,22 @@ describe('等他点头的时候', () => {
     expect(lines().map((line) => line.textContent)).toEqual(['1「您好，外卖到了。」', '2「小周？你是……」', '3画面 3'])
   })
 
+  it.each([[8], [1, 2, 3, 4, 5, 6, 7, 9]].map(numbers => ({ numbers })))('按新片镜号显示和定位，单拍与其余镜不重编号 $numbers', async ({ numbers }) => {
+    const film = Array.from({ length: 9 }, (_, index) => ({
+      ...shots()[0]!, id: `take-${index + 1}`, shotIndex: 21 + index,
+      meta: { learnedFrom: { tableNodeId: 'table', rowIds: [] } },
+    }))
+    await paint([...film].reverse())
+    const pointers = numbers.map(n => ({ ...offer.pointers[0]!, nodeId: film[n - 1]!.id, shotId: `pick-${n}` }))
+    store.setState({ offer: { ...offer, pointers, asking: undefined } })
+    await mount()
+    expect(lines().map(line => line.querySelector('[data-line-number]')?.textContent)).toEqual(numbers.map(String))
+    const last = lines().at(-1)!
+    await act(async () => last.click())
+    expect(revealNodeFromChat).toHaveBeenCalledWith(expect.objectContaining({ nodeId: pointers.at(-1)!.nodeId }))
+    expect(offer.onExclude).not.toHaveBeenCalled()
+  })
+
   it('点哪一行去哪一张；不点画布不动', async () => {
     await mount()
     expect(revealNodeFromChat).not.toHaveBeenCalled()

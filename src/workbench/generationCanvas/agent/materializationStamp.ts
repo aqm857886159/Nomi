@@ -33,6 +33,11 @@ function trimmed(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+/** 这张卡是哪一次落地（哪一份方案）建出来的；不是方案落地的就没有。 */
+export function materializationOperationOf(node: MaterializedNodeLike): string | undefined {
+  return trimmed((node.meta as Record<string, unknown> | undefined)?.[MATERIALIZATION_OPERATION_META_KEY]) || undefined
+}
+
 /** 从一个 create_canvas_nodes 的节点入参里读章（章住在 `metadata`，与节点 meta 的键名一致）。 */
 export function readNodeInputStamp(raw: unknown): MaterializationStamp | null {
   const node = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
@@ -101,7 +106,7 @@ export function indexMaterializedNodes(nodes: readonly MaterializedNodeLike[]): 
   for (const node of nodes) {
     const meta = node.meta as Record<string, unknown> | undefined
     if (!meta) continue
-    const operationId = trimmed(meta[MATERIALIZATION_OPERATION_META_KEY])
+    const operationId = materializationOperationOf(node)
     const storedId = trimmed(meta[MATERIALIZATION_CLIENT_META_KEY])
     if (!operationId || !storedId) continue
     const clientId = normalizedStampClientId(node, storedId)
@@ -125,7 +130,7 @@ export function materializedNodeIdsByClientId(
   const opNodes: Array<{ id: string; kind: unknown; storedId: string; normalizedId: string }> = []
   for (const node of nodes) {
     const meta = node.meta as Record<string, unknown> | undefined
-    if (!meta || trimmed(meta[MATERIALIZATION_OPERATION_META_KEY]) !== operationId) continue
+    if (!meta || materializationOperationOf(node) !== operationId) continue
     const storedId = trimmed(meta[MATERIALIZATION_CLIENT_META_KEY])
     if (!storedId) continue
     opNodes.push({ id: node.id, kind: node.kind, storedId, normalizedId: normalizedStampClientId(node, storedId) })

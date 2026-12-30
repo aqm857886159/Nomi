@@ -3,7 +3,7 @@ import { shallow } from 'zustand/shallow'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { LaneCanvasReference, LanePart } from '../../../../electron/shared/agentLane/laneContracts'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import { listStableNodeMediaResults } from '../../generationCanvas/model/nodeResultLifecycle'
+import { listNodeResultVersions } from '../../generationCanvas/model/nodeResultLifecycle'
 import { canvasImageSourceOf, canvasVideoPosterOf } from '../../generationCanvas/nodes/canvasImageSource'
 import type { GenerationCanvasState } from '../../generationCanvas/store/canvasStoreTypes'
 
@@ -45,8 +45,8 @@ export function sentCanvasMediaSelector(parts: readonly LanePart[], projectId?: 
     const media = new Map<LaneCanvasReference, string | null>()
     for (const [id, references] of byCard) {
       const card = cards.get(id)
-      // Read existing numbers only. Version assignment belongs to the node lifecycle.
-      const versions = card ? listStableNodeMediaResults(card) : []
+      // 与发出前（residentContextSnapshot.selectCanvas）共用同一套版本读口：刚拖入/粘贴、尚未重开补号的卡照样有第 1 版，不会在发出当场误判成「已删除」。
+      const versions = card ? listNodeResultVersions(card) : []
       for (const reference of references) {
         if (!card) {
           media.set(reference, null)

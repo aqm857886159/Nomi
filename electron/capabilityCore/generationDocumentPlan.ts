@@ -153,6 +153,7 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
       included: prior?.included,
       title: prior?.title,
       anchorIds: subject.anchorIds,
+      learnedFrom: subject.learnedFrom,
     };
   };
   const shots = [...plan.anchors, ...plan.shots].map(subject => ({

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { LEGACY_OMITTED_SHOT_KIND, type PlanShot, type StoryboardPlan } from './storyboardPlan'
-import { SHOT_FIELDS, planModelChoiceShape, referenceBindingsSchema, storedShape } from './shotFields'
+import { SHOT_FIELDS, planModelChoiceShape, referenceBindingsSchema, shotLearnedFromSchema, storedShape } from './shotFields'
 import { checkShotFrameInvariants, migrateLegacyShotKeyframeInput, migrateSavedShotKeyframeInput, savedFrameFields } from './shotFrames'
+export { shotLearnedFromSchema }
 import { jsonTolerantArray } from '../agentCapabilities/jsonArgTolerance'
 import { admitNumber } from '../videoCapabilities/paramValue'
 
